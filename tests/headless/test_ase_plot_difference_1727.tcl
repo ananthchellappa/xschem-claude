@@ -40,15 +40,17 @@
 #   GX  ESC cancels and plots nothing
 #   GR  every refusal leaves the mode armed on the same step
 #   GS  a second difference from the same analysis of the same results leaves
-#       the first one drawing, and so does one plotted after the results
-#       changed: each is evaluated again on the new numbers; the plot is appended
+#       the first one drawing; one plotted after the results changed reads the
+#       new numbers and leaves the two before it on the run they show, kept
+#       (issue 1780's ruling of 2026-11-26); the plot is appended
 #   GA  a real Direct Plot (Ctrl-4, a click, ESC) after a difference: the
 #       difference still reads second minus first on the readout bar, in the
 #       tab shown and in a tab that is not
 #   GB  the same difference plotted twice: two traces, one label
-#   GJ  the bench run again: the differences follow the new numbers; a net
-#       the new result lacks leaves its trace in the strip, empty, with one
-#       sentence, and the trace draws again when the net is back
+#   GJ  the bench run again: a Direct Plot leaves the differences on the run
+#       they show, Ctrl-R and a finished run's plot bring them the new
+#       numbers; a net the new result lacks leaves its trace in the strip,
+#       empty, with one sentence, and the trace draws again when the net is back
 #   GI  the label: v(<second>)-v(<first>) in the viewer's model, on the strip's
 #       node token, on the readout bar and in the CIW, for the transient, the
 #       DC sweep and AC (mag(...)), on a net inside a block spelled with capitals
@@ -1228,6 +1230,33 @@ proc dplot {args} {
     key Escape
     return $m
 }
+# A REAL Ctrl-R ON THE VIEWER (issue 1766): every trace is brought to the
+# result in view and the result read again. Since issue 1780's ruling of
+# 2026-11-26 a Direct Plot or a difference made after another run leaves the
+# traces already in the viewer on the run they show, so this is the gesture
+# that brings a new run's numbers to the differences plotted before it.
+# Answers {} or the error.
+proc vreload {} {
+    if {[catch {
+        set w [wviewer::window_for $::key].drw
+        update
+        for {set i 0} {$i < 40} {incr i} {
+            focus -force $w ; update
+            if {[focus -displayof $w] eq $w} break
+            after 25
+        }
+        set px [expr {[winfo width $w] / 2}]
+        set py [expr {[winfo height $w] / 2}]
+        event generate $w <Motion> -x $px -y $py -when now
+        event generate $w <KeyPress> -keysym r -state $::CTRL -x $px -y $py -when now
+        event generate $w <KeyRelease> -keysym r -state $::CTRL -x $px -y $py -when now
+        update
+    } e]} { return "ERR:$e" }
+    return {}
+}
+# the labels of the traces the readout bar names with a kept trace's cue, cue
+# taken off, sorted
+proc cued_labels {x} { return [lsort [lmap c [rd_cue $x] {rd_plain $c}]] }
 # every load of results into a viewer, counted where the load is made
 set ::NATT 0
 proc att_seen {args} { incr ::NATT }
@@ -1529,9 +1558,11 @@ group GS {
     set third [lindex [lindex [newtraces $mid] 0] 0]
     set kept {}
     foreach v [list $first $second] { lappend kept [expr {[lsearch -exact [lmap t [traces] {lindex $t 0}] $v] >= 0}] }
-    check "GS3 after the bench was run again, the next difference loads the new result: that one reads the second run's numbers, and the two plotted before it, still in their strips, are evaluated again on them: each is the second run's second minus first and neither is what it was" \
-        [list [near [vvals $third] [pd_sub $::T2(e) $::T2(b)]] [near [vvals $first] [pd_sub $::T2(b) $::T2(a)]] \
-              [near [vvals $second] [pd_sub $::T2(e) $::T2(a)]] $kept [expr {[vvals $first] eq $v1 ? {OLD} : {new}}]] {ok ok ok {1 1} new}
+    set l1 [label_of $first] ; set l2 [label_of $second]
+    check "GS3 after the bench was run again, the next difference loads the new result and reads the second run's numbers; the two plotted before it stay in their strips on the first run, kept there: the bar reads the first run's second minus first under their labels, with the cue of a kept trace (issue 1780's ruling of 2026-11-26, which a difference follows as a Direct Plot does; before it the two were evaluated again on the second run)" \
+        [list [near [vvals $third] [pd_sub $::T2(e) $::T2(b)]] [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T(b) $::T(a)]] 2e-3] \
+              [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T(e) $::T(a)]] 2e-3] $kept \
+              [expr {[lsearch -exact [cued_labels 1e-9] $l1] >= 0 && [lsearch -exact [cued_labels 1e-9] $l2] >= 0}]] {ok ok ok {1 1} 1}
     set ::RUNSEL 1
     pd_raw $::rawpath {tran ac dc op}
     unset -nocomplain ::calc_plot_dest
@@ -1621,8 +1652,11 @@ group GB {
 # the expression is not in the new result the trace stays in its strip, empty,
 # and one sentence says which trace, what is missing and what to do; it is not
 # said again while nothing changes, and the trace draws again when the net is
-# back. Two doors load a new result: a Direct Plot after the run, and the plot
-# a finished run makes itself.
+# back. Two doors bring a new result to the differences: Ctrl-R in the viewer,
+# and the plot a finished run makes itself. A Direct Plot after the run reads
+# the new result too, but since issue 1780's ruling of 2026-11-26 it leaves
+# every trace that has data on the run it shows (GJ1): a trace with nothing to
+# show is kept on no run and follows its read (GJ5).
 # ---------------------------------------------------------------------------
 group GJ {
     at_top
@@ -1645,9 +1679,13 @@ group GJ {
     set ::RUNSEL 2
     pd_raw $::rawpath {tran ac dc op}
     set m [dplot e]
-    check "GJ1 the bench run again -- the results file written again with a second run's numbers -- and a real Direct Plot after it: each difference is evaluated again on the new result: the bar and every point of its vector read the second run's second minus first" \
-        [list $m [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T2(b) $::T2(a)]] 2e-3] [near [vvals $d1] [pd_sub $::T2(b) $::T2(a)]] \
-              [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T2(e) $::T2(a)]] 2e-3] [near [vvals $d2] [pd_sub $::T2(e) $::T2(a)]]] {plot ok ok ok ok}
+    check "GJ1 the bench run again -- the results file written again with a second run's numbers -- and a real Direct Plot after it: both differences stay on the first run (issue 1780's ruling of 2026-11-26), the bar reading the first run's second minus first under their labels, each with the cue of a kept trace" \
+        [list $m [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T(b) $::T(a)]] 2e-3] [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T(e) $::T(a)]] 2e-3] \
+              [cued_labels 1e-9]] [list plot ok ok [lsort [list $l1 $l2]]]
+    set r [vreload]
+    check "GJ1 ...and a real Ctrl-R in the viewer then brings every trace to the new result, each difference evaluated again on it: the bar and every point of its vector read the second run's second minus first" \
+        [list $r [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T2(b) $::T2(a)]] 2e-3] [near [vvals $d1] [pd_sub $::T2(b) $::T2(a)]] \
+              [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T2(e) $::T2(a)]] 2e-3] [near [vvals $d2] [pd_sub $::T2(e) $::T2(a)]] [cued_labels 1e-9]] {{} ok ok ok ok {}}
     # ...and the plot a finished run makes itself: the session's Outputs hold
     # one row to plot, net b, and the destination is Append
     set ::RUNSEL 1
@@ -1668,9 +1706,9 @@ group GJ {
     set ::OMIT {b}
     pd_raw $::rawpath {tran ac dc op}
     set ::notices {}
-    set m [dplot e]
-    check "GJ3 run again with net b no longer in the result, then a real Direct Plot: the difference b minus a stays in its strip and is empty -- no entry on the readout bar, no vector in the viewer's data -- and one sentence, said once, names the trace, the net the result lacks and what to do" \
-        [list $m [expr {[lsearch -exact [lmap t [traces] {lindex $t 0}] $d1] >= 0}] [rd_at $l1 {1e-9}] [vidx $d1] [nsaid $gone]] {plot 1 MISSING -1 1}
+    set m [vreload]
+    check "GJ3 run again with net b no longer in the result, then a real Ctrl-R in the viewer: the difference b minus a stays in its strip and is empty -- no entry on the readout bar, no vector in the viewer's data -- and one sentence, said once, names the trace, the net the result lacks and what to do" \
+        [list $m [expr {[lsearch -exact [lmap t [traces] {lindex $t 0}] $d1] >= 0}] [rd_at $l1 {1e-9}] [vidx $d1] [nsaid $gone]] {{} 1 MISSING -1 1}
     check "GJ3 ...while the difference e minus a, whose two nets the result holds, still reads" \
         [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T(e) $::T(a)]] 2e-3] ok
     set ::notices {}
@@ -1695,7 +1733,7 @@ group GJ {
     pd_raw $::rawpath {tran ac dc op}
     set ::notices {}
     set m [dplot e]
-    check "GJ5 run again with net b back, then a real Direct Plot: the difference b minus a draws again, with the numbers of that result, and nothing is said about an empty trace" \
+    check "GJ5 run again with net b back, then a real Direct Plot: the difference b minus a, which had nothing to show and so is kept on no run, draws again with the numbers of that result, and nothing is said about an empty trace" \
         [list $m [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T(b) $::T(a)]] 2e-3] [near [vvals $d1] [pd_sub $::T(b) $::T(a)]] \
               [llength [lsearch -all -glob $::notices {wviewer: trace * is empty*}]]] {plot ok ok 0}
     pcall ase::session_update $::key $st0
@@ -2939,11 +2977,11 @@ group GG {
     set ::OMIT {b}
     pd_raw $::rawpath {tran ac dc op}
     set ::notices {}
-    set m [dplot a]
-    check "GG8 an expression that names another expression's trace, after a run without the net that one needs and a real Direct Plot: the first is told to save the net, and the second is told that it is computed from the first, which is empty, and is not told to save anything" \
+    set m [vreload]
+    check "GG8 an expression that names another expression's trace, after a run without the net that one needs and a real Ctrl-R in the viewer: the first is told to save the net, and the second is told that it is computed from the first, which is empty, and is not told to save anything" \
         [list $e1 $e2 $r0 $m [nsaid "wviewer: trace 'twice' is empty: v(b) is not in the results the viewer now shows (the transient analysis of [file tail $::rawpath]); save it in ASE-L (Outputs > To Be Saved) and run again, and the trace draws again"] \
               [nsaid "wviewer: trace 'more' is empty: it is computed from trace 'twice', which is empty; it draws again when that trace does"] [llength [gg_lost]]] \
-        {{} {} ok plot 1 1 2}
+        {{} {} ok {} 1 1 2}
     # ...and with that trace deleted (the Delete key's command)
     set gi -1 ; set ti -1
     catch {

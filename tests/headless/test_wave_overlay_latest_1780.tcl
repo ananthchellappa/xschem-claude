@@ -14,9 +14,10 @@
 # Issue    doc/claude/issues/1780-*.md
 # Spec     doc/claude/specs/waveform_viewer.md, "Overlay Latest"
 # Code     src/wave_viewer.tcl wviewer::overlay_latest, ovl_versions, ovl_tidy,
-#          select_keep_pre, select_keep_post, graph_props; src/ase_window.tcl
-#          ase::ui::rsel_commit; src/draw.c draw_graph(); src/xinit.c
-#          graph_shade()
+#          select_keep_pre, select_keep_post, plot_keep, plot_keep_wanted,
+#          graph_props; src/ase_window.tcl ase::ui::rsel_commit,
+#          ase::ui::dp_finish, ase::ui::pd_finish; src/draw.c draw_graph();
+#          src/xinit.c graph_shade()
 # Fixture  a transient raw written here (ov_tran): v(a) rises 0..amp, v(b)
 #          falls amp..0. A "run" is the file written again with another amp
 #          and a later time, so v(b)'s first point says which run a trace
@@ -62,7 +63,10 @@
 #   OV20 the analysis the waveforms show decides how the result is read
 #   OV21 a later version left alone is an ordinary trace again; a pasted one;
 #        a finished run of another analysis
-#   OV22 a load made by another door leaves the versions on their data
+#   OV22 a Direct Plot after another run leaves every waveform on its data; a
+#        load that keeps the versions alone (wviewer::attach_raw, as a
+#        finished run's plot under Append loads) leaves the versions on their
+#        data, and a waveform with one version follows it
 #   OV23 the legend cue after a failed read; the read-out and the Delete
 #        dialog; a press that only read; the undo point; the scripting door
 #   OV24 a colour with no room towards white or black
@@ -76,6 +80,36 @@
 #        shows two; a saved result of another analysis
 #   OV28 a version in a tab that is not shown at a finished run; who is blamed
 #        after a Direct Plot; a saved copy of the kept run
+# The user's ruling of 2026-11-26 on the builder's fifth choice: a Direct Plot
+# after another run leaves the waveforms where they are
+#   OP8  (both arms) whether a plot sent from the schematic keeps the
+#        waveforms before it reads (wviewer::plot_keep_wanted)
+#   OV30 the user's own scenario: OUT and IN from run 1, Auto Plot off, run 2,
+#        a Direct Plot of VB; `u` and `U`; Alt-Shift-P; Ctrl-R; the viewer on
+#        the latest run already, after a select of the last run too; an empty
+#        viewer; a read that finds nothing; another analysis; no run yet, with
+#        nothing loaded and with a file loaded by hand; the difference of two
+#        nets (ase::ui::pd_finish)
+#   OV31 the same by the real gesture: src/cadence_style_rc's Ctrl-4 on the
+#        design canvas, a real click on a wire, ESC; a real `u` on the viewer.
+#        Last, for the profile it sources stays sourced
+# The rows of the review of the fifth choice
+#   OP9  (both arms) the analysis a read brings (wviewer::plot_read_type); the
+#        X of a kept strip (wviewer::x_kept_resolve); a kept strip's view at
+#        new data (wviewer::view_new_data); the undo steps pinned as the model
+#        (wviewer::hist_pin_stack)
+#   OV32 a fresh strip joins the zoom the kept strips show, whose Y does not
+#        move; a re-run whose file has the time and size of the run before it
+#        (ase::ui::run_after_read), for a Direct Plot and a difference; two
+#        `u` past the keep, a load, two `U`; a session that names no analysis
+# The rows of the repairs made when the fifth choice was brought into this tree
+#   OP9  (both arms, further checks) a step pinned to a kept copy that is
+#        gone (wviewer::hist_pin_stack's `loaded`); a results path the node
+#        grammar cannot carry (wviewer::x_kept_resolve)
+#   OV33 `u` past a second keep, with a reload between the two and with none;
+#        a results directory with a space in its name; a load made by hand,
+#        which is not timed; the records a closed window and a closed session
+#        leave; two differences that take one vector name
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -493,6 +527,115 @@ group OP7 {
 }
 
 # =============================================================================
+# OP8 -- THE USER'S RULING OF 2026-11-26: WHETHER A PLOT SENT FROM THE
+# SCHEMATIC KEEPS THE WAVEFORMS BEFORE IT READS (the act is OV30 and OV31)
+# =============================================================================
+group OP8 {
+    check "OP8 the decision's arguments, by info args: the database in view, its analysis, the analysis read, whether the data in view is the result; and the keep's, whose digital databases may be left out and whose run since the read is not known unless said" \
+        [list [info args wviewer::plot_keep_wanted] [info args wviewer::plot_keep] \
+              [pcall apply {{} { list [info default wviewer::plot_keep vcdfiles d] $d }}] \
+              [pcall apply {{} { list [info default wviewer::plot_keep newer d] $d }}]] \
+        {{cur ct sim_type shows} {token rawfile sim_type vcdfiles newer} {1 {}} {1 0}}
+    set db {/r/tb_ase.raw tran}
+    check "OP8 another run of the analysis in view is kept; the result in view, nothing loaded and another analysis are not" \
+        [list [wviewer::plot_keep_wanted $db tran tran 0] [wviewer::plot_keep_wanted $db tran tran 1] \
+              [wviewer::plot_keep_wanted {} {} tran 0] [wviewer::plot_keep_wanted $db tran ac 0]] {1 0 0 0}
+    ## (the review of the fifth choice: an analysis the session does not name is
+    ## resolved before the decision, by wviewer::plot_read_type below, so {} here
+    ## is a read whose analysis cannot be told at all, which hold_settle settles)
+    check "OP8 ...and an analysis that cannot be told before the read, or that the data in view does not name, does not count as another" \
+        [list [wviewer::plot_keep_wanted $db tran {} 0] [wviewer::plot_keep_wanted $db {} tran 0]] {1 1}
+}
+
+# =============================================================================
+# OP9 -- THE REVIEW OF THE FIFTH CHOICE: the analysis a read brings, the X of a
+# kept strip, the view of a kept strip at new data, and the undo history
+# pinned as the model (the acts are OV32's)
+# =============================================================================
+proc op9_sig {args} { return [dict create x {{} {} 0} y {{} {} 0} tr $args] }
+group OP9 {
+    check "OP9 the signatures of the procs the review added" \
+        [list [pcall info args wviewer::plot_read_type] [pcall info args wviewer::x_kept_resolve] \
+              [pcall info args wviewer::hist_pin_stack] [pcall info args wviewer::hist_pin] \
+              [pcall info args wviewer::result_rewritten] [pcall info args wviewer::read_ms] \
+              [pcall info args ase::ui::run_after_read] [pcall info args wviewer::view_mark_held]] \
+        {{sim_type analyses} {sigs cur} {st map have loaded texts} {token map} {token rf} token key view}
+    check "OP9 the analysis a read brings: the one it names; else the first the file holds, which the engine reads; else none" \
+        [list [pcall wviewer::plot_read_type tran {ac tran}] [pcall wviewer::plot_read_type {} {ac tran}] \
+              [pcall wviewer::plot_read_type {} {}]] {tran ac {}}
+    set rt [pcall wviewer::plot_read_type {} {ac}]
+    check "OP9 ...so a read that names no analysis of a file that holds AC alone, while a transient is in view, keeps nothing (it kept, asked about {})" \
+        [list $rt [pcall wviewer::plot_keep_wanted {/r/tb_ase.raw tran} tran $rt 0]] {ac 0}
+    set cur {/r/tb_ase.raw tran}
+    set kept [tr v(out) rawfile /r/tb_ase.raw@held1 sim_type tran]
+    set plain [tr v(vb)]
+    set rs [pcall wviewer::x_kept_resolve [list [op9_sig $kept] [op9_sig $plain]] $cur]
+    check "OP9 x_kept_resolve: a trace kept on an earlier run of the data now current reads as a trace of it, which names none; the strip of a trace that names none is handed back as it is" \
+        [list [pcall dict get [lindex [pcall dict get [lindex $rs 0] tr] 0] expr] \
+              [pcall dict exists [lindex [pcall dict get [lindex $rs 0] tr] 0] rawfile] \
+              [pcall dict exists [lindex [pcall dict get [lindex $rs 0] tr] 0] sim_type] \
+              [expr {[lindex $rs 1] eq [op9_sig $plain]}]] {v(out) 0 0 1}
+    check "OP9 ...so the kept strip and a strip of a net picked from the new run have the same X (x_same), which they had not before it" \
+        [list [pcall wviewer::x_same [lindex $rs 0] [lindex $rs 1]] \
+              [pcall wviewer::x_same [op9_sig $kept] [op9_sig $plain]]] {1 0}
+    set other [list [tr v(out) rawfile /r/b.raw@held1 sim_type tran] [tr v(out) rawfile /r/tb_ase.raw@held2 sim_type ac] \
+                    [tr v(out) rawfile /r/tb_ase.raw@heldx3 sim_type tran] [tr v(out) rawfile /r/tb_ase.raw sim_type tran]]
+    check "OP9 ...a trace kept on another file, of another analysis, one that named its file itself, and one of a file that is not kept stay as they are; nothing changes with no data current" \
+        [list [expr {[pcall wviewer::x_kept_resolve [list [op9_sig {*}$other]] $cur] eq [list [op9_sig {*}$other]]}] \
+              [expr {[pcall wviewer::x_kept_resolve [list [op9_sig $kept]] {}] eq [list [op9_sig $kept]]}]] {1 1}
+    ## view_new_data: a strip whose every trace is kept keeps its whole view
+    set vcur {x1 6e-9 x2 8e-9 y1 0.5 y2 1 ypos1 0 ypos2 1 dataset -1}
+    set vleft {x1 0 x2 1e-8 y1 0.5 y2 1 ypos1 0 ypos2 1}
+    set was {type tran x0 time cur {/r/tb_ase.raw@held1 tran}}
+    set now {type tran x0 time cur {/r/tb_ase.raw tran}}
+    set rk [dict create x {{} {} 0} y {{} {} 0} tr [list $kept] left $vleft cur $vcur]
+    set rm [dict create x {{} {} 0} y {{} {} 0} tr [list $kept [tr v(in)]] left $vleft cur $vcur]
+    set mk [pcall wviewer::view_mark_held [list $rk $rm [dict create tr {}] {a b c}]]
+    check "OP9 view_mark_held: the record whose every trace is kept is marked; one with a trace that follows the read, one with no trace and one that is no dict are not" \
+        [list [pcall dict get [pcall lindex $mk 0] heldsame] [pcall dict exists [pcall lindex $mk 1] heldsame] \
+              [pcall dict exists [pcall lindex $mk 2] heldsame] [pcall lindex $mk 3]] {1 0 0 {a b c}}
+    set nd [pcall wviewer::view_new_data [list [dict replace $rk heldsame 1] $rk $rm] $was $now]
+    check "OP9 view_new_data: a marked strip is handed back as it is, less the mark (its Y, which nobody moved, is not fitted again over its zoomed X); the same strip unmarked (kept by a finished run's plot, issue 1765) and a strip with a trace that follows the read are judged as new data (X with xnew, no Y)" \
+        [list [expr {[pcall lindex $nd 0] eq $rk}] [pcall dict get [pcall lindex $nd 1] cur] [pcall dict get [pcall lindex $nd 2] cur]] \
+        [list 1 {x1 6e-9 x2 8e-9 xnew 1} {x1 6e-9 x2 8e-9 xnew 1}]
+    ## hist_pin_stack: the undo steps pinned as the model
+    set map [dict create {} {/r/tb_ase.raw@held1 tran} {/r/tb_ase.raw tran} /r/tb_ase.raw@held1]
+    set snap [list [list [strip [tr v(out)] [tr v(gone)]] [strip [tr v(in) rawfile /r/tb_ase.raw sim_type tran]]] 0]
+    set ps [pcall wviewer::hist_pin_stack [list $snap [list {} 0]] $map {v(out)}]
+    check "OP9 hist_pin_stack: in each undo step a trace that names no database is pinned to the kept name when the kept data holds its vector, one that named the kept file follows its name; a trace of a vector the data lacks, and a step with nothing to pin, stay" \
+        [list [pcall ov_marks [pcall lindex $ps 0 0 0]] [pcall lindex $ps 0 1] [pcall lindex $ps 1]] \
+        [list [list [list {v(out) /r/tb_ase.raw@held1 {} {} {}} {v(gone) {} {} {} {}}] [list {v(in) /r/tb_ase.raw@held1 {} {} {}}]] \
+              [list {} 0] 1]
+    ## --- the repairs made when the change was brought into this tree (the
+    ## acts are OV33's) ---
+    ## a step pinned at an earlier keep, whose kept copy is gone
+    set map2 [dict create {} {/r/tb_ase.raw@held2 tran}]
+    set snap2 [list [list [strip [tr v(out) rawfile /r/tb_ase.raw@held1 sim_type tran] [tr v(in) rawfile /r/tb_ase.raw@held2 sim_type tran] \
+                                 [tr v(vb) rawfile /r/tb_ase.raw@held3 sim_type tran]]] 0]
+    set ps2 [pcall wviewer::hist_pin_stack [list $snap2] $map2 {v(out) v(in) v(vb)} [list {/r/tb_ase.raw@held2 tran} {/r/tb_ase.raw@held3 tran}]]
+    set ps3 [pcall wviewer::hist_pin_stack [list $snap2] $map2 {v(out) v(in) v(vb)}]
+    check "OP9 hist_pin_stack: a trace an earlier keep pinned to a copy that is not loaded any more is pinned to this keep's copy (it stayed on the name that is gone, and came back at u on the result read since), a trace pinned to a copy still loaded stays on it, this keep's own copy or the copy of an earlier keep; with no list of what is loaded every pin is left as it is" \
+        [list [pcall ov_marks [pcall lindex $ps2 0 0 0]] [pcall lindex $ps2 1] [expr {[pcall lindex $ps3 0] eq [list $snap2]}] [pcall lindex $ps3 1]] \
+        [list [list [list {v(out) /r/tb_ase.raw@held2 {} {} {}} {v(in) /r/tb_ase.raw@held2 {} {} {}} {v(vb) /r/tb_ase.raw@held3 {} {} {}}]] 1 1 0]
+    ## an expression trace is pinned only when its vector still holds its postfix
+    set d1 [tr expr1 expr {v(vb) v(in) -}]
+    set snap3 [list [list [strip $d1 [tr v(out)]]] 0]
+    set po [pcall wviewer::hist_pin_stack [list $snap3] $map2 {expr1 v(out)} - [dict create expr1 {v(vb) v(out) -}]]
+    set pt [pcall wviewer::hist_pin_stack [list $snap3] $map2 {expr1 v(out)} - [dict create expr1 {v(vb) v(in) -}]]
+    set pn [pcall wviewer::hist_pin_stack [list $snap3] $map2 {expr1 v(out)}]
+    check "OP9 hist_pin_stack: an expression trace of a step is left as it is when the vector of its name holds another expression now (it was pinned by the name, and came back drawing the other expression's numbers under its own legend name); it is pinned when the vector holds its own postfix, and when no record names the vector; a trace that is no expression is pinned by its name" \
+        [list [pcall info args wviewer::hist_pin_own] [pcall ov_marks [pcall lindex $po 0 0 0]] [pcall ov_marks [pcall lindex $pt 0 0 0]] [pcall ov_marks [pcall lindex $pn 0 0 0]]] \
+        [list {before after texts} [list [list {expr1 {} {} {} {}} {v(out) /r/tb_ase.raw@held2 {} {} {}}]] \
+              [list [list {expr1 /r/tb_ase.raw@held2 {} {} {}} {v(out) /r/tb_ase.raw@held2 {} {} {}}]] \
+              [list [list {expr1 /r/tb_ase.raw@held2 {} {} {}} {v(out) /r/tb_ase.raw@held2 {} {} {}}]]]
+    ## a results path the node grammar cannot carry: its kept name spells it with `_`
+    set skn [pcall wviewer::held_name {/r/my sims/tb_ase.raw} 1]
+    set srs [pcall wviewer::x_kept_resolve [list [op9_sig [tr v(out) rawfile $skn sim_type tran]]] [list {/r/my sims/tb_ase.raw} tran]]
+    check "OP9 x_kept_resolve: a trace kept on an earlier run of a results file in a directory with a space in its name is read as a trace of that data too (the kept name spells the path with _, and it was compared with the path as it is)" \
+        [list $skn [pcall dict exists [lindex [pcall dict get [lindex $srs 0] tr] 0] rawfile]] {/r/my_sims/tb_ase.raw@held1 0}
+}
+
+# =============================================================================
 # THE DISPLAY ARM
 # =============================================================================
 proc ov_ready {key} {
@@ -512,8 +655,9 @@ proc ov_gs {key} {
     if {[catch {dict get [wviewer::layout_for $key] graphs} gs]} { return {} }
     return $gs
 }
-## which run a trace dict shows: v(b)'s first point in the database it names
-proc ov_run_of_tr {key tr} {
+## which run a trace dict shows: v(b)'s first point (or `probe`'s) in the
+## database it names
+proc ov_run_of_tr {key tr {probe v(b)}} {
     if {[catch {xschem new_schematic switch [ov_drw $key]} e]} { return ERR:$e }
     set cur [dict get [wviewer::rawinfo_parse [xschem raw info]] cur]
     if {[dict exists $tr rawfile]} {
@@ -523,15 +667,15 @@ proc ov_run_of_tr {key tr} {
         }
     }
     set v ERR
-    catch {set v [format %.4g [xschem raw value v(b) 0]]}
+    catch {set v [format %.4g [xschem raw value $probe 0]]}
     catch {xschem raw switch $cur}
     return $v
 }
 ## per strip, per trace: `vec:run` and, for a later version, `:gen shade`
-proc ov_shows {key} {
+proc ov_shows {key {probe v(b)}} {
     lmap G [ov_gs $key] {
         lmap t [wviewer::dget $G traces {}] {
-            set s "[wviewer::dget $t vec {}]:[ov_run_of_tr $key $t]"
+            set s "[wviewer::dget $t vec {}]:[ov_run_of_tr $key $t $probe]"
             if {[wviewer::dget $t ogen {}] ne {}} { append s ":[dict get $t ogen][wviewer::dget $t shade {}]" }
             set s
         }
@@ -1516,7 +1660,11 @@ group OV21 {
 }
 
 group OV22 {
-    ## D4: a load made by another door leaves the versions on their data
+    ## D4: a load made by another door leaves the versions on their data. A
+    ## Direct Plot, since the user's ruling of 2026-11-26 (the builder's fifth
+    ## choice), leaves every waveform on its data (the band OV30); the door that
+    ## keeps the versions alone is wviewer::attach_raw itself, the load of a
+    ## finished run's plot under Append
     set key [ov_session ov22 tbov22 {} 1.0 {} 1]
     pcall wviewer::open $key
     ov_ready $key
@@ -1540,14 +1688,20 @@ group OV22 {
         return $by
     }
     set by [ov_by $key]
-    check "OV22 v(b) has two versions (runs 1 and 2), v(a) one; another run; a net picked in the schematic reads run 3: the versions stay on runs 1 and 2 (the one that followed the result used to move to run 3, and run 2 was gone), the waveform with one version follows the load as it always did" \
-        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)] [pcall wviewer::held_traces $key]] {{1 2:1} 3 3 2}
+    check "OV22 v(b) has two versions (runs 1 and 2), v(a) one, on run 2; another run; a net picked in the schematic reads run 3: every waveform stays on the data it shows, v(a) with its one version too (the ruling; before it v(a) followed the read to run 3), and only the net picked is on run 3" \
+        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)] [pcall wviewer::held_traces $key]] {{1 2:1} 2 3 3}
     ov_key $key <Alt-Shift-Key-P>
     set by [ov_by $key]
-    check "OV22 ...and Alt-Shift-P then adds run 3 as the third version; the nets that read run 3 already get none" \
-        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)]] {{1 2:1 3:2} 3 3}
-    ## a read that fails at that door: the versions are as they were
+    check "OV22 ...and Alt-Shift-P then adds run 3 beside v(b) and v(a), each as its next version; v(c), on run 3 already, gets none" \
+        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)]] {{1 2:1 3:2} {2 3:1} 3}
+    ## another run, read by the door that keeps the versions alone
     ov_rerun 4.0 21 1
+    pcall wviewer::attach_raw $key $::ov_raw tran
+    update
+    set by [ov_by $key]
+    check "OV22 another run read by wviewer::attach_raw itself (the load of a finished run's plot under Append): the versions of v(b) and v(a) stay on runs 1 to 3, the ones that followed the result included, and v(c), a waveform with one version, follows the read to run 4" \
+        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)]] {{1 2:1 3:2} {2 3:1} 4}
+    ## a read that fails at that door: the versions are as they were
     ov_key $key <Alt-Shift-Key-P>
     file stat $::ov_raw a0
     ov_ac $::ov_raw
@@ -1565,8 +1719,8 @@ group OV22 {
     pcall wviewer::attach_raw $key $::ov_raw tran
     update
     set by [ov_by $key]
-    check "OV22 ...and the next load by that door keeps them again: every waveform has versions by now, and none of them moved to run 5" \
-        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)]] {{1 2:1 3:2 4:3} {3 4:1} {3 4:1}}
+    check "OV22 ...and the next load by that door keeps the versions again, none of them moved to run 5, and v(c), still a waveform with one version, follows it" \
+        [list [dict get $by v(b)] [dict get $by v(a)] [dict get $by v(c)]] {{1 2:1 3:2 4:3} {2 3:1 4:2} 5}
     check "OV22 no background error" $::ov_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}
@@ -2111,7 +2265,8 @@ group OV28 {
     catch {wviewer::close $key}
     catch {ase::session_close $key}
 
-    ## X8: a Direct Plot is why the waveforms are on the latest run
+    ## X8: who is blamed after a Direct Plot (it leaves ASE-L's row on run 2
+    ## since the ruling of the fifth choice; the load is recorded as made by hand)
     set key [ov_session ov28b tbov28b {{name A expr v(a) save 1 plot 1}} 1.0 {} 1]
     pcall wviewer::open $key
     ov_ready $key
@@ -2128,8 +2283,11 @@ group OV28 {
     update
     pcall ase::ui::set_plot_after_sim $key 1
     ov_key $key <Alt-Shift-Key-P>
-    check "OV28 a run that plotted; the option off, another run that plotted nothing, a net picked in the schematic moves ASE-L's row to it; the option on again: the Direct Plot is why the waveforms are on the latest run, and the window does not blame the option" \
-        [list [ov_shows $key] [lindex [ov_notice $key] 1]] {{v(c):3 v(a):3} {There is nothing newer to overlay.}}
+    check "OV28 a run that plotted; the option off, another run that plotted nothing, a net picked in the schematic reads it and leaves ASE-L's row on run 2 (the ruling of 2026-11-26; before it the row moved to run 3); the option on again; Alt-Shift-P draws run 3 beside the row, and no window comes up" \
+        [list [ov_shows $key] [ov_notice $key]] {{v(c):3 {v(a):2 v(a):3:1+40}} {}}
+    ov_key $key <Alt-Shift-Key-P>
+    check "OV28 ...pressed again, every waveform has a version on run 3, which the Direct Plot read: the window says nothing is newer and does not blame the option" \
+        [list [pcall wviewer::data_from $key] [lindex [ov_notice $key] 1]] {hand {There is nothing newer to overlay.}}
     ov_notice_close $key
     check "OV28 no background error" $::ov_bg {}
     catch {wviewer::close $key}
@@ -2485,8 +2643,728 @@ group OV15 {
     catch {wviewer::close $tok}
     catch {ase::session_close $tok}
 }
+
+# =============================================================================
+# THE USER'S RULING OF 2026-11-26 (the builder's fifth choice), asked "Direct
+# Plot (Ctrl-4) after a second run: should the waveforms already in the viewer
+# switch to the new run?": "Stay on run 1 -- Direct Plot adds only the net you
+# clicked. OUT and IN keep showing run 1, with names like OUT@14:02:11.
+# Alt-Shift-P can then overlay run 2 on them, and Ctrl-R moves everything to
+# run 2."
+# =============================================================================
+## the fixture of that scenario: a transient of v(out), v(in) and v(vb), where
+## v(vb) stands at `amp` throughout, so its first point in the database a
+## trace names says which run the trace shows (ov_shows with the probe v(vb))
+proc ov_oiv {path amp {np 41}} {
+    set f [open $path w]
+    fconfigure $f -translation binary
+    puts -nonewline $f "Title: ov fixture\nDate: Thu Nov 26 00:00:00  2026\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: 4\nNo. Points: $np\nVariables:\n\t0\ttime\ttime\n\t1\tv(out)\tvoltage\n\t2\tv(in)\tvoltage\n\t3\tv(vb)\tvoltage\nBinary:\n"
+    for {set i 0} {$i < $np} {incr i} {
+        set u [expr {$i / ($np - 1.0)}]
+        puts -nonewline $f [binary format q4 [list [expr {10e-9 * $u}] [expr {$amp * (1.0 + $u)}] [expr {$amp * (1.0 - 0.5 * $u)}] $amp]]
+    }
+    close $f
+}
+## ...written again: another amplitude, a later time
+proc ov_oiv_rerun {amp dt} {
+    file stat $::ov_raw a0
+    ov_oiv $::ov_raw $amp
+    file mtime $::ov_raw [expr {$a0(mtime) + $dt}]
+    return [expr {[file mtime $::ov_raw] != $a0(mtime)}]
+}
+## ...the same nets as an AC analysis alone
+proc ov_oiv_ac {path {np 21}} {
+    set f [open $path w]
+    fconfigure $f -translation binary
+    puts -nonewline $f "Title: ov fixture\nDate: Thu Nov 26 00:00:00  2026\nPlotname: AC Analysis\nFlags: complex\nNo. Variables: 4\nNo. Points: $np\nVariables:\n\t0\tfrequency\tfrequency\n\t1\tv(out)\tvoltage\n\t2\tv(in)\tvoltage\n\t3\tv(vb)\tvoltage\nBinary:\n"
+    for {set i 0} {$i < $np} {incr i} {
+        set fr [expr {pow(10.0, 6.0 * $i / ($np - 1.0))}]
+        set m [expr {1.0 / (1.0 + $i)}]
+        puts -nonewline $f [binary format q8 [list $fr 0.0 $m 0.0 [expr {2 * $m}] 0.0 0.5 0.0]]
+    }
+    close $f
+}
+## every legend name of the window, strip after strip
+proc ov_names {key} {
+    set out {}
+    for {set i 0} {$i < [llength [ov_gs $key]]} {incr i} { lappend out {*}[ov_legend $key $i] }
+    return $out
+}
+## how many of `names` are `base` with the legend cue of a kept trace after it
+proc ov_cued {names base} {
+    return [llength [lsearch -all -regexp $names "^[string map {( \\( ) \\)} $base]@$::ov_when\$"]]
+}
+## vec -> the runs its traces show, in the order of the strips
+proc ov_runs_by {key probe} {
+    set by [dict create]
+    foreach G [ov_gs $key] { foreach t [dict get $G traces] { dict lappend by [dict get $t vec] [ov_run_of_tr $key $t $probe] } }
+    return $by
+}
+
+group OV30 {
+    ## the user's own scenario: OUT and IN plotted from run 1, Auto Plot off,
+    ## run 2, a Direct Plot of VB
+    set an_ac {{type op enabled 1} {type dc enabled 0} {type ac enabled 1 points 10 start 1 stop 1e6} {type tran enabled 0 stop 10n step 100p}}
+    set outs {{name OUT expr v(out) save 1 plot 1} {name IN expr v(in) save 1 plot 1}}
+    set key [ov_session ov30 tbov30 $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    check "OV30 fixture: OUT and IN plotted from run 1 by ASE-L's plot button; Auto Plot off, so run 2 plots nothing" \
+        [list [ov_oiv_rerun 2.0 7] [pcall ase::ui::auto_plot_idle $key] [ov_shows $key v(vb)] [pcall wviewer::held_traces $key]] \
+        {1 {} {v(in):1 v(out):1} 0}
+    ## a zoom on IN's strip, which the Direct Plot below must leave (issue 1733)
+    catch {
+        xschem new_schematic switch [ov_drw $key]
+        xschem graph_axis_zoom 0 x 2e-9 5e-9
+    }
+    update
+    set h0 [lindex [wviewer::history_depth $key] 0]
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    set s1 [ov_shows $key v(vb)]
+    set gin -1
+    set gi 0
+    foreach G [ov_gs $key] { foreach t [dict get $G traces] { if {[dict get $t vec] eq {v(in)}} { set gin $gi } } ; incr gi }
+    check "OV30 ...IN's strip, zoomed in X before the Direct Plot, keeps its window (issue 1733) with its trace kept on run 1" \
+        [list [ov_x $key $gin] [ov_run_of_tr $key [lindex [dict get [lindex [ov_gs $key] $gin] traces] 0] v(vb)]] [list {2e-9 5e-9} 1]
+    check "OV30 a Direct Plot of VB after run 2: OUT and IN stay on run 1, kept there, and VB is drawn from run 2 beside them (before the ruling OUT and IN followed the read to run 2); the keep is settled, so no record of it is left for the next load" \
+        [list $s1 [pcall wviewer::held_traces $key] [ov_ndbs $key] [info exists ::wviewer::holdundo($key)]] {{v(vb):2 v(in):1 v(out):1} 2 2 0}
+    set nm [ov_names $key]
+    check "OV30 ...the legend names of OUT and IN end in the time of run 1's data, and VB's is its plain name" \
+        [list [ov_cued $nm OUT] [ov_cued $nm IN] [lsearch -all -inline -exact $nm v(vb)] [llength $nm]] {1 1 v(vb) 3}
+    check "OV30 ...the Direct Plot is one undo step" [expr {[lindex [wviewer::history_depth $key] 0] - $h0}] 1
+    ov_key $key <Key-u>
+    set nm [ov_names $key]
+    check "OV30 a real u on the viewer takes the Direct Plot back as one step: VB goes, OUT and IN stay on run 1, kept, with the cue" \
+        [list [ov_shows $key v(vb)] [pcall wviewer::held_traces $key] [ov_cued $nm OUT] [ov_cued $nm IN]] {{v(in):1 v(out):1} 2 1 1}
+    ov_key $key <Key-U>
+    check "OV30 ...and U puts VB back on run 2" [ov_shows $key v(vb)] $s1
+    set ::ov_said {}
+    ov_key $key <Alt-Shift-Key-P>
+    check "OV30 Alt-Shift-P then draws run 2 beside OUT and IN, each in the first shade, and nothing beside VB, which shows run 2 already" \
+        [list [ov_shows $key v(vb)] [lsearch -all -inline -glob $::ov_said {wviewer: overlaid*}]] \
+        [list {v(vb):2 {v(in):1 v(in):2:1+40} {v(out):1 v(out):2:1+40}} \
+              [list {wviewer: overlaid tbov30_ase.raw (tran): 2 traces added beside the earlier versions. Ctrl-R goes back to one version of each.}]]
+    ov_key $key <Control-Key-r>
+    check "OV30 Ctrl-R: one trace of each waveform, all on run 2, nothing kept, one database, and no legend name with a cue" \
+        [list [ov_shows $key v(vb)] [ov_marks [ov_gs $key]] [pcall wviewer::held_traces $key] [ov_ndbs $key] [lsearch -all -inline -glob [ov_names $key] *@*]] \
+        [list {v(vb):2 v(in):2 v(out):2} [list [list {v(vb) {} {} {} {}}] [list {v(in) {} {} {} {}}] [list {v(out) {} {} {} {}}]] 0 1 {}]
+    ## the viewer shows the latest run already: Ctrl-R read it
+    pcall ase::ui::dp_finish $key {v(out)}
+    update
+    check "OV30 a Direct Plot when the viewer shows the latest run already: nothing is kept, no legend name gets a cue, and the net is drawn from run 2" \
+        [list [dict get [ov_runs_by $key v(vb)] v(out)] [pcall wviewer::held_traces $key] [ov_ndbs $key] [lsearch -all -inline -glob [ov_names $key] *@*]] \
+        {{2 2} 0 1 {}}
+    ## ...also when the window has forgotten its last read: Results > Select of
+    ## the last run, which the viewer shows, drops that record (issue 1733)
+    ov_select $key $::ov_raw tran lastrun
+    pcall ase::ui::dp_finish $key {v(in)}
+    update
+    check "OV30 a select of the last run the viewer shows, then a Direct Plot: the data in view is the file as it stands, so nothing is kept and no name gets a cue" \
+        [list [dict get [ov_runs_by $key v(vb)] v(in)] [pcall wviewer::held_traces $key] [ov_ndbs $key] [lsearch -all -inline -glob [ov_names $key] *@*]] \
+        {{2 2} 0 1 {}}
+    ## an empty viewer
+    pcall wviewer::clear_all $key
+    ov_oiv_rerun 3.0 14
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV30 a Direct Plot into an empty viewer after another run: VB is drawn from run 3, nothing is kept, one database" \
+        [list [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [ov_ndbs $key]] {{v(vb) 3} 0 1}
+    ## a read that finds nothing: the file written again with an AC analysis
+    ## alone, of which the session's transient finds nothing
+    file stat $::ov_raw a0
+    ov_oiv_ac $::ov_raw
+    file mtime $::ov_raw [expr {$a0(mtime) + 7}]
+    set h0 [lindex [wviewer::history_depth $key] 0]
+    pcall ase::ui::dp_finish $key {v(out)}
+    update
+    check "OV30 a Direct Plot whose read finds nothing: VB is not kept and shows run 3 as before, no legend name has a cue, no database was added, no undo step was taken, and the net picked is drawn from the data in view, as before the ruling" \
+        [list [lsort -stride 2 -index 0 [ov_runs_by $key v(vb)]] [pcall wviewer::held_traces $key] [ov_ndbs $key] [lsearch -all -inline -glob [ov_names $key] *@*] \
+              [expr {[lindex [wviewer::history_depth $key] 0] - $h0}]] {{v(out) 3 v(vb) 3} 0 1 {} 0}
+    ## another analysis: the session runs an AC analysis alone, and the file holds it
+    set st [ase::session_state $key]
+    dict set st analyses $an_ac
+    pcall ase::session_update $key $st
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV30 a Direct Plot of another analysis than the waveforms show (the session now runs AC alone): nothing is kept beside it, the waveforms follow the read as before the ruling (a transient kept beside it would put seconds and hertz on one axis)" \
+        [list [ov_cur $key] [pcall wviewer::held_traces $key] [ov_ndbs $key] [lsearch -all -inline -glob [ov_names $key] *@*]] \
+        {{tbov30_ase.raw ac} 0 1 {}}
+    check "OV30 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## no run yet and nothing loaded: the trace is queued, and resolves after the run
+    set key [ov_session ov30q tbov30q {} {}]
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    set vq [lmap G [ov_gs $key] { lmap t [dict get $G traces] {dict get $t vec} }]
+    check "OV30 a Direct Plot with no run yet and nothing loaded: the trace is recorded in the model, nothing is kept and nothing loaded" \
+        [list [lsearch -all -inline -exact [join $vq] v(vb)] [pcall wviewer::held_traces $key] [ov_ndbs $key]] {v(vb) 0 0}
+    ov_oiv $::ov_raw 1.0
+    pcall ase::ui::plot_outputs $key
+    update
+    check "OV30 ...the run comes, and the plot button brings the queued trace to it with no cue" \
+        [list [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [lsearch -all -inline -glob [ov_names $key] *@*]] {{v(vb) 1} 0 {}}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## no run yet: a session with no results file; a trace of a file read
+    ## through the viewer's Location bar
+    set key [ov_session ov30n tbov30n {} {}]
+    set f [file join $::scratch ov30n.raw]
+    ov_oiv $f 1.0
+    check "OV30 fixture: a session with no results yet; a file read through the viewer's Location bar, and v(out) plotted from it" \
+        [list [pcall ase::last_rawfile $key] [pcall wviewer::open $key] [ov_ready $key] [pcall wviewer::rawbar_load $key $f] [pcall wviewer::add_trace $key 0 v(out)]] {{} 1 1 1 {}}
+    update
+    set ::ov_said {}
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV30 a Direct Plot with no run yet says so and keeps nothing: v(out) shows the file it was plotted from, with its plain name" \
+        [list [expr {[lsearch -glob $::ov_said {ase: no simulation results yet*}] >= 0}] [dict get [ov_runs_by $key v(vb)] v(out)] \
+              [pcall wviewer::held_traces $key] [lsearch -all -inline -glob [ov_names $key] *@*]] {1 1 0 {}}
+    check "OV30 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## the difference of two nets picked on the schematic reads the result
+    ## through the same load, and lands where a Direct Plot lands
+    set key [ov_session ov30d tbov30d $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    ov_oiv_rerun 2.0 7
+    pcall ase::ui::auto_plot_idle $key
+    update
+    set h0 [lindex [wviewer::history_depth $key] 0]
+    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    update
+    set by [ov_runs_by $key v(vb)]
+    set dv [lsearch -all -inline -not -regexp [dict keys $by] {^v\((out|in)\)$}]
+    check "OV30 the difference of two nets after run 2 (ase::ui::pd_finish): OUT and IN stay on run 1, kept, the difference is drawn from run 2, the plot is one undo step, the keep is settled, and the difference is recorded as the one that loaded" \
+        [list $r [dict get $by v(out)] [dict get $by v(in)] [llength $dv] [dict get $by [lindex $dv 0]] [pcall wviewer::held_traces $key] \
+              [expr {[lindex [wviewer::history_depth $key] 0] - $h0}] [info exists ::wviewer::holdundo($key)] [pcall wviewer::data_from $key]] {1 1 1 1 2 2 1 0 hand}
+    ov_key $key <Key-u>
+    set by [ov_runs_by $key v(vb)]
+    check "OV30 ...u takes the difference back, and OUT and IN stay on run 1, kept" \
+        [list [lsort [dict keys $by]] [dict get $by v(out)] [dict get $by v(in)] [pcall wviewer::held_traces $key]] {{v(in) v(out)} 1 1 2}
+    check "OV30 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+}
+
+# =============================================================================
+# OV32 -- THE REVIEW OF THE FIFTH CHOICE: the zoom a fresh strip joins and the
+# Y of a kept strip; a re-run whose file has the same time and size; `u` past
+# the keep and a load after it; a session that names no analysis
+# =============================================================================
+## the index of the strip holding a trace of `vec`, -1 for none
+proc ov_gi_of {key vec} {
+    set gi 0
+    foreach G [ov_gs $key] {
+        foreach t [dict get $G traces] { if {[dict get $t vec] eq $vec} { return $gi } }
+        incr gi
+    }
+    return -1
+}
+## `{x1 x2} {y1 y2}` of the strip holding `vec`
+proc ov_xy_of {key vec} {
+    set gi [ov_gi_of $key $vec]
+    if {$gi < 0} { return NOSTRIP }
+    return [list [ov_x $key $gi] [ov_y $key $gi]]
+}
+## a finished run of the session, as the run's own callback says it (exit 0);
+## the annotation it schedules is not this suite's
+proc ov_finished {key} {
+    set ::execute(exitcode,last) 0
+    set ::execute(data,last) {}
+    catch {ase::session_setattr $key stopped 0}
+    pcall ase::ui::run_finished $key
+    catch {after cancel [list ase::ui::annot_refresh_idle $key]}
+    update
+}
+group OV32 {
+    set outs {{name OUT expr v(out) save 1 plot 1} {name IN expr v(in) save 1 plot 1}}
+    ## (a) the zoom: X zoomed on every strip (the X link), Y left as fitted
+    set key [ov_session ov32a tbov32a $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    catch {
+        xschem new_schematic switch [ov_drw $key]
+        xschem graph_axis_zoom 0 x 6e-9 8e-9
+    }
+    update
+    set out0 [ov_xy_of $key v(out)]
+    set in0 [ov_xy_of $key v(in)]
+    check "OV32 fixture: OUT and IN from run 1, the X of both strips zoomed to 6n..8n by one zoom (the X link), their Y as fitted, and Y not the same window on the two" \
+        [list [lindex $out0 0] [lindex $in0 0] [expr {[lindex $out0 1] ne [lindex $in0 1]}] [ov_oiv_rerun 2.0 7]] {{6e-9 8e-9} {6e-9 8e-9} 1 1}
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV32 a Direct Plot of VB after run 2 into the zoomed window: VB's strip comes up at the window the kept strips show (the user's report of 2026-11-16, which held before the ruling); OUT and IN kept on run 1" \
+        [list [lindex [ov_xy_of $key v(vb)] 0] [ov_shows $key v(vb)] [pcall wviewer::held_traces $key]] \
+        {{6e-9 8e-9} {v(vb):2 v(in):1 v(out):1} 2}
+    check "OV32 ...and the kept strips draw what they drew: X and Y exactly as before the Direct Plot (their Y, which nobody moved, is not fitted again over the zoomed X)" \
+        [list [ov_xy_of $key v(out)] [ov_xy_of $key v(in)]] [list $out0 $in0]
+    ov_key $key <Key-u>
+    check "OV32 ...a real u takes VB out and the kept strips' X and Y stay as they were" \
+        [list [ov_gi_of $key v(vb)] [ov_xy_of $key v(out)] [ov_xy_of $key v(in)]] [list -1 $out0 $in0]
+    ## the mark the keep leaves is the next load's alone: a load by another door
+    ## (wviewer::attach_raw, as a finished run's plot under Append loads) after
+    ## another run judges the kept strips as it always did, and fits the Y nobody
+    ## moved over the zoomed X (issue 1780, Open 7)
+    ov_oiv_rerun 3.0 7
+    pcall wviewer::attach_raw $key $::ov_raw tran
+    update
+    set out1 [ov_xy_of $key v(out)]
+    check "OV32 ...the mark is that load's alone: a later load by another door after run 3 leaves OUT on run 1 and fits its Y over the zoomed X, as before the review (the Y the Direct Plot kept was not carried again)" \
+        [list [dict get [ov_runs_by $key v(vb)] v(out)] [lindex $out1 0] [expr {[lindex $out1 1] ne [lindex $out0 1]}]] \
+        {1 {6e-9 8e-9} 1}
+    check "OV32 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## (b) a re-run whose file has the time and the size of the run before it
+    set key [ov_session ov32b tbov32b $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    set st1 [wviewer::file_stamp $::ov_raw]
+    after 5
+    ov_oiv_rerun 2.0 0
+    check "OV32 fixture: run 2 written with run 1's time and size (one file state), other data" \
+        [list [expr {[wviewer::file_stamp $::ov_raw] eq $st1}] [llength $st1]] {1 2}
+    ## no run of the session is known to have finished: the file state alone
+    ## says the data in view is the result (issue 1780's Known list)
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV32 control: with no finished run on record, the file state alone decides, and calls the data in view the result: nothing is kept" \
+        [list [pcall ase::ui::run_after_read $key] [pcall wviewer::held_traces $key]] {0 0}
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    after 5
+    ov_oiv_rerun 3.0 0
+    ov_finished $key
+    check "OV32 fixture: run 3 written with the time and size of the run in view, and the session's run finished after the viewer read" \
+        [list [expr {[wviewer::file_stamp $::ov_raw] eq $st1}] [pcall ase::ui::run_after_read $key] [ov_shows $key v(vb)]] \
+        {1 1 {v(in):2 v(out):2}}
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    set nm [ov_names $key]
+    check "OV32 a Direct Plot after that run: OUT and IN stay on run 2, kept, with the cue, and VB is drawn from run 3 (the waveforms followed it: the time and size said the data in view was the result)" \
+        [list [ov_shows $key v(vb)] [pcall wviewer::held_traces $key] [ov_cued $nm OUT] [ov_cued $nm IN] [pcall ase::ui::run_after_read $key]] \
+        {{v(vb):3 v(in):2 v(out):2} 2 1 1 0}
+    set ::ov_said {}
+    ov_key $key <Alt-Shift-Key-P>
+    check "OV32 ...Alt-Shift-P then draws run 3 beside OUT and IN, as after a run of another second" \
+        [list [ov_shows $key v(vb)] [lsearch -all -inline -glob $::ov_said {wviewer: overlaid*}]] \
+        [list {v(vb):3 {v(in):2 v(in):3:1+40} {v(out):2 v(out):3:1+40}} \
+              [list {wviewer: overlaid tbov32b_ase.raw (tran): 2 traces added beside the earlier versions. Ctrl-R goes back to one version of each.}]]
+    ov_key $key <Control-Key-r>
+    after 5
+    ov_oiv_rerun 4.0 0
+    ov_finished $key
+    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    update
+    set by [ov_runs_by $key v(vb)]
+    set dv [lsearch -all -inline -not -regexp [dict keys $by] {^v\((out|in|vb)\)$}]
+    check "OV32 the difference of two nets after another such run: OUT, IN and VB stay on run 3, kept, and the difference is read from run 4 (it was drawn from the data in view)" \
+        [list $r [dict get $by v(out)] [dict get $by v(in)] [dict get $by v(vb)] [llength $dv] [dict get $by [lindex $dv 0]] [pcall wviewer::held_traces $key]] \
+        {1 3 3 3 1 4 3}
+    check "OV32 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## (c) `u` past the keep, and a load after it
+    set key [ov_session ov32c tbov32c $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    pcall wviewer::add_graph $key
+    update
+    ov_oiv_rerun 2.0 7
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV32 fixture: OUT and IN from run 1, an undo step taken by a new empty strip, run 2, then a Direct Plot of VB (into that strip) that kept them" \
+        [list [dict get [ov_runs_by $key v(vb)] v(out)] [dict get [ov_runs_by $key v(vb)] v(in)] [dict get [ov_runs_by $key v(vb)] v(vb)] \
+              [pcall wviewer::held_traces $key] [expr {[lindex [wviewer::history_depth $key] 0] >= 2}]] {1 1 2 2 1}
+    ov_key $key <Key-u>
+    ov_key $key <Key-u>
+    set nm [ov_names $key]
+    check "OV32 two real u, past the keep, to the step before the new strip: OUT and IN still show run 1, kept, with the cue (they came back as traces that follow the result, and drew run 2)" \
+        [list [ov_shows $key v(vb)] [pcall wviewer::held_traces $key] [ov_cued $nm OUT] [ov_cued $nm IN]] {{v(in):1 v(out):1} 2 1 1}
+    ## a load that keeps nothing of its own (a finished run's plot under Append
+    ## loads so): the kept copy is named by the traces, so it stays
+    pcall wviewer::attach_raw $key $::ov_raw tran
+    update
+    ov_key $key <Key-U>
+    ov_key $key <Key-U>
+    check "OV32 ...a load, then two real U: VB is back on run 2, and OUT and IN still on run 1 (the kept copy had been dropped by the load, for good)" \
+        [list [ov_shows $key v(vb)] [pcall wviewer::held_traces $key] [ov_ndbs $key]] {{v(in):1 v(out):1 v(vb):2} 2 2}
+    check "OV32 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## (d) a session that enables no analysis the viewer plots: the engine reads
+    ## the file's first analysis, AC here, while a transient is in view
+    set key [ov_session ov32d tbov32d $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    file stat $::ov_raw a0
+    ov_oiv_ac $::ov_raw
+    file mtime $::ov_raw [expr {$a0(mtime) + 7}]
+    set st [ase::session_state $key]
+    dict set st analyses {{type op enabled 0} {type dc enabled 0} {type ac enabled 0 points 10 start 1 stop 1e6} {type tran enabled 0 stop 10n step 100p}}
+    pcall ase::session_update $key $st
+    check "OV32 fixture: the session names no analysis to plot, the results file holds AC alone, a transient in view" \
+        [list [pcall ase::plot_sim_type [ase::session_state $key]] [pcall calc::raw_analyses $::ov_raw] [ov_cur $key]] \
+        [list {} ac {tbov32d_ase.raw tran}]
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV32 a Direct Plot then reads AC, and nothing is kept beside it: the waveforms follow the read, no legend name has a cue (OUT and IN were kept on the transient beside a net drawn from AC)" \
+        [list [ov_cur $key] [pcall wviewer::held_traces $key] [ov_ndbs $key] [lsearch -all -inline -glob [ov_names $key] *@*]] \
+        {{tbov32d_ase.raw ac} 0 1 {}}
+    check "OV32 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+}
+
+# =============================================================================
+# OV33 -- THE REPAIRS MADE WHEN THE FIFTH CHOICE WAS BROUGHT INTO THIS TREE: `u`
+# past a second keep; a results directory with a space in its name; a load
+# made by hand, which is not timed; the records a closed window and a closed
+# session leave; two differences that take one vector name
+# =============================================================================
+## OUT and IN of a new session plotted from run 1, Auto Plot off
+proc ov33_open {sub cell} {
+    set outs {{name OUT expr v(out) save 1 plot 1} {name IN expr v(in) save 1 plot 1}}
+    set key [ov_session $sub $cell $outs {}]
+    ov_oiv $::ov_raw 1.0
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    return $key
+}
+## the value at the last point of trace `tr`'s vector in the database it names
+proc ov33_last {key tr} {
+    if {[catch {xschem new_schematic switch [ov_drw $key]} e]} { return ERR:$e }
+    set cur [dict get [wviewer::rawinfo_parse [xschem raw info]] cur]
+    if {[dict exists $tr rawfile]} {
+        if {[catch {xschem raw switch [dict get $tr rawfile] [dict get $tr sim_type]} r] || $r ne {1}} {
+            catch {xschem raw switch {*}$cur}
+            return NODB
+        }
+    }
+    set v NOVEC
+    catch {set v [format %.4g [xschem raw value [dict get $tr vec] 40]]}
+    catch {xschem raw switch {*}$cur}
+    return $v
+}
+## the expression traces of the window: `{postfix kept last-point}` each
+proc ov33_exprs {key} {
+    set o {}
+    foreach G [ov_gs $key] {
+        foreach t [dict get $G traces] {
+            set e [wviewer::dget $t expr {}]
+            if {[llength $e] > 1} { lappend o [list $e [dict exists $t rawfile] [ov33_last $key $t]] }
+        }
+    }
+    return $o
+}
+group OV33 {
+    ## (a) run, Direct Plot, Ctrl-R, run, Direct Plot, u, u
+    set key [ov33_open ov33a tbov33a]
+    pcall wviewer::add_graph $key
+    update
+    ov_oiv_rerun 2.0 7
+    ov_finished $key
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    ov_key $key <Control-Key-r>
+    ov_oiv_rerun 3.0 7
+    ov_finished $key
+    pcall ase::ui::dp_finish $key {v(in)}
+    update
+    check "OV33 fixture: OUT and IN from run 1 and an undo step; run 2, a Direct Plot of VB that kept them; a real Ctrl-R (everything on run 2, the kept copy of run 1 dropped); run 3, a Direct Plot of IN that kept OUT, IN and VB on run 2" \
+        [list [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [ov_ndbs $key]] \
+        {{v(in) {3 2} v(out) 2 v(vb) 2} 3 2}
+    ov_key $key <Key-u>
+    ov_key $key <Key-u>
+    set nm [ov_names $key]
+    check "OV33 two real u, past the second keep, to the step the first Direct Plot took: OUT and IN come back on run 2, kept, with the cue, as they were just before the second Direct Plot (that step named the copy Ctrl-R dropped, the second keep passed it over, and they came back on run 3 with no cue)" \
+        [list [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [ov_cued $nm OUT] [ov_cued $nm IN]] \
+        {{v(in) 2 v(out) 2} 2 1 1}
+    check "OV33 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## ...and with no Ctrl-R between the two Direct Plots: the copy of run 1 is
+    ## still loaded at the second keep, so the step stays on it
+    set key [ov33_open ov33a2 tbov33a2]
+    pcall wviewer::add_graph $key
+    update
+    ov_oiv_rerun 2.0 7
+    ov_finished $key
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    ov_oiv_rerun 3.0 7
+    ov_finished $key
+    pcall ase::ui::dp_finish $key {v(in)}
+    update
+    ov_key $key <Key-u>
+    ov_key $key <Key-u>
+    set nm [ov_names $key]
+    check "OV33 the same with no Ctrl-R between the two Direct Plots: after two real u OUT and IN are on run 1, kept, with the cue (the copy of run 1 was still loaded at the second keep, so the step of the first Direct Plot stays pinned to it and is not pinned again to run 2)" \
+        [list [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [ov_cued $nm OUT] [ov_cued $nm IN]] \
+        {{v(in) 1 v(out) 1} 2 1 1}
+    check "OV33 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## (b) OV32 (a)'s act in a results directory with a space in its name
+    set key [ov33_open {ov33 sp} tbov33s]
+    catch {
+        xschem new_schematic switch [ov_drw $key]
+        xschem graph_axis_zoom 0 x 6e-9 8e-9
+    }
+    update
+    ov_oiv_rerun 2.0 7
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV33 a results file in a directory with a space in its name (a path the node grammar cannot carry): a Direct Plot of VB after run 2 into the window zoomed to 6n..8n comes up at that window too, OUT and IN kept on run 1 (VB came up at the full sweep)" \
+        [list [pcall wviewer::db_path_safe $::ov_raw] [lindex [ov_xy_of $key v(vb)] 0] [ov_shows $key v(vb)] [pcall wviewer::held_traces $key]] \
+        {0 {6e-9 8e-9} {v(vb):2 v(in):1 v(out):1} 2}
+    check "OV33 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+
+    ## (c) a load made by hand is not timed: after one the file state alone
+    ## says whether the result is new (issue 1780, choice 19)
+    set key [ov33_open ov33d tbov33d]
+    set st1 [wviewer::file_stamp $::ov_raw]
+    set t0 [expr {[pcall wviewer::read_ms $key] ne {}}]
+    set r [pcall wviewer::rawbar_load $key $::ov_raw]
+    update
+    set t1 [expr {[pcall wviewer::read_ms $key] ne {}}]
+    after 5
+    ov_oiv_rerun 2.0 0
+    ov_finished $key
+    set nr [pcall ase::ui::run_after_read $key]
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    check "OV33 a load by the viewer's Location bar is not timed: the read of the plot button was, the load by hand drops that, so a run that finished since with the time and size of the data in view is not told from it and a Direct Plot keeps nothing (choice 19)" \
+        [list $t0 $t1 [expr {[wviewer::file_stamp $::ov_raw] eq $st1}] $nr [pcall wviewer::held_traces $key]] {1 0 1 0 0}
+    ## (d) what a closed window and a closed session leave: another run, and a
+    ## keep made by the key (its record of the names it pinned to stays set)
+    ov_oiv_rerun 3.0 7
+    ov_finished $key
+    ov_key $key <Alt-Shift-Key-P>
+    set had [list [expr {[pcall wviewer::read_ms $key] ne {}}] [info exists ::wviewer::holdmap($key)] [info exists ::ase::ui::rundone($key)]]
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+    pcall ase::ui::close $key
+    check "OV33 the records of the fifth choice go with the window and the session: the time of the window's last read, the names its last keep pinned to, and the time the session's last run finished (all three stayed)" \
+        [list $had [pcall wviewer::read_ms $key] [info exists ::wviewer::holdmap($key)] [info exists ::ase::ui::rundone($key)]] \
+        {{1 1 1} {} 0 0}
+    ov_finished $key
+    check "OV33 ...and a run that ends after its session was closed records no finish (the callback of the run still comes, and put the time back)" \
+        [list [pcall ase::session_exists $key] [info exists ::ase::ui::rundone($key)]] {0 0}
+    check "OV33 no background error" $::ov_bg {}
+
+    ## (e) two differences that take one vector name: D1 = VB-IN (0.5 x the run's
+    ## amplitude at the last point), deleted; D2 = VB-OUT (-1 x) takes the name
+    set key [ov33_open ov33e tbov33e]
+    set r1 [pcall ase::ui::pd_finish $key tran v(in) v(vb)]
+    update
+    ov_oiv_rerun 2.0 7
+    ov_finished $key
+    pcall ase::ui::dp_finish $key {v(vb)}
+    update
+    set e1 [ov33_exprs $key]
+    set gd -1 ; set gi 0
+    foreach G [ov_gs $key] { foreach t [dict get $G traces] { if {[llength [wviewer::dget $t expr {}]] > 1} { set gd $gi } } ; incr gi }
+    pcall wviewer::delete_items {} [list [list $gd 0]] {} $key
+    update
+    ov_key $key <Control-Key-r>
+    set r2 [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    update
+    set e2 [ov33_exprs $key]
+    ov_oiv_rerun 3.0 7
+    ov_finished $key
+    pcall ase::ui::dp_finish $key {v(in)}
+    update
+    check "OV33 fixture: a difference of VB and IN on run 1, kept there by the Direct Plot after run 2; it is deleted, a real Ctrl-R, a difference of VB and OUT takes the vector's name on run 2, and the Direct Plot after run 3 keeps that one on run 2" \
+        [list $r1 $r2 $e1 $e2 [ov33_exprs $key]] \
+        {1 1 {{{v(vb) v(in) -} 1 0.5}} {{{v(vb) v(out) -} 0 -2}} {{{v(vb) v(out) -} 1 -2}}}
+    ov_key $key <Key-u>
+    ov_key $key <Key-u>
+    check "OV33 two real u bring the first difference back: it is evaluated on the data in view (run 3: 1.5 at the last point) and is not kept (it was pinned by its vector's name to the copy of run 2, where that vector holds the other difference, and drew -2 under its own name and run 2's time)" \
+        [list [ov33_exprs $key] [llength [lsearch -all -glob [ov_names $key] {*v(in)@*}]]] \
+        {{{{v(vb) v(in) -} 0 1.5}} 0}
+    check "OV33 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+}
+
+# =============================================================================
+# OV31 -- THE SAME, BY THE REAL GESTURE: the Cadence profile's Ctrl-4 on the
+# design canvas, a real click on a net's wire and ESC; then a real u on the
+# viewer. Last of the bands: the profile it sources stays sourced.
+# =============================================================================
+## a schematic point -> pixels of the design canvas (X_TO_SCREEN, src/xschem.h)
+proc ov_px {x y} {
+    set xo [xschem get xorigin] ; set yo [xschem get yorigin]
+    set z [xschem get zoom]
+    if {$z == 0} { return {0 0} }
+    return [list [expr {int(round(($x + $xo) / $z))}] [expr {int(round(($y + $yo) / $z))}]]
+}
+## a real key on the design canvas, the keyboard put there first
+proc ov_dkey {ks {st 0}} {
+    catch {xschem new_schematic switch .drw}
+    update
+    for {set i 0} {$i < 40} {incr i} {
+        focus -force .drw ; update
+        if {[focus -displayof .drw] eq {.drw}} break
+        after 25
+    }
+    event generate .drw <KeyPress> -keysym $ks -state $st -x 300 -y 300 -when now
+    update
+}
+## one real click at a schematic point: a motion (read back), a press, a release
+set ::OVET 900000
+proc ov_click {x y} {
+    set p [ov_px $x $y]
+    update
+    event generate .drw <Motion> -x [lindex $p 0] -y [lindex $p 1]
+    update
+    set gx [xschem get mousex] ; set gy [xschem get mousey]
+    if {abs($gx - $x) > 2 || abs($gy - $y) > 2} { lappend ::OVMISSED "wanted $x,$y got $gx,$gy" }
+    incr ::OVET 5000
+    event generate .drw <ButtonPress-1> -x [lindex $p 0] -y [lindex $p 1] -time $::OVET
+    update
+    event generate .drw <ButtonRelease-1> -x [lindex $p 0] -y [lindex $p 1] -state 256 -time [expr {$::OVET + 80}]
+    update
+}
+
+group OV31 {
+    set ::ov_rcrc [catch {source [file join $::repo src cadence_style_rc]} ::ov_rcerr]
+    ## a sheet of three labelled wires in a library of its own, read after the
+    ## profile, as a user's rc is read before a session exists
+    set lib [file join $::scratch ovlib]
+    file mkdir $lib
+    set top [file normalize [file join $lib ovdp_top.sch]]
+    set f [open $top w]
+    puts $f {v {xschem version=3.4.8RC file_version=1.3}}
+    foreach k {G K V S F E} { puts $f "$k {}" }
+    set y 0
+    foreach n {out in vb} {
+        puts $f "N 0 $y 200 $y {}"
+        puts $f "C {devices/lab_pin} 0 $y 0 0 {name=l$y sig_type=std_logic lab=$n}"
+        set ovat($n) [list 100 $y]
+        incr y 100
+    }
+    close $f
+    set f [open [file join $::scratch library.defs] w]
+    puts $f "DEFINE ovlib $lib"
+    puts $f "DEFINE devices [file join $::repo xschem_libs_newsym devices]"
+    close $f
+    set ::XSCHEM_LIBRARY_DEFS [file join $::scratch library.defs]
+    set ::library_registry_defs_only 1
+    set ::XSCHEM_LIBRARY_PATH {}
+    check "OV31 fixture: src/cadence_style_rc sourced, and binds Direct Plot on the design canvas; the sheet loads and resolves to a registered cellview" \
+        [list $::ov_rcrc [expr {[bind .drw <Control-Key-4>] ne {}}] [catch {xschem load $top}] [pcall ase::design_of_path $top]] \
+        {0 1 0 {ovlib ovdp_top schematic}}
+    xschem zoom_full
+    update
+    set key [pcall ase::new_session ovlib ovdp_top schematic]
+    set rundir [file normalize [file join $::scratch ovdp_run]]
+    file mkdir $rundir
+    set st [pcall ase::session_state $key]
+    catch {
+        dict set st rundir $rundir
+        set rows {}
+        foreach a [dict get $st analyses] { lappend rows [dict replace $a enabled [expr {[dict get $a type] in {op tran} ? 1 : 0}]] }
+        dict set st analyses $rows
+        dict set st outputs {{name OUT expr v(out) save 1 plot 1} {name IN expr v(in) save 1 plot 1}}
+    }
+    pcall ase::session_update $key $st
+    set ::ov_raw [file join $rundir ovdp_top_ase.raw]
+    ov_oiv $::ov_raw 1.0
+    check "OV31 fixture: a session bound to the sheet plots its transient and finds the results file where a run leaves it" \
+        [list [expr {[lindex [pcall ase::session_for_current] 0] eq $key}] [pcall ase::plot_sim_type [pcall ase::session_state $key]] [pcall ase::last_rawfile $key]] \
+        [list 1 tran $::ov_raw]
+    pcall wviewer::open $key
+    ov_ready $key
+    pcall wviewer::set_plot_mode multi $key
+    pcall wviewer::clear_all $key
+    pcall ase::ui::plot_outputs $key
+    update
+    pcall ase::ui::set_plot_after_sim $key 0
+    ov_oiv_rerun 2.0 7
+    pcall ase::ui::auto_plot_idle $key
+    update
+    set before [ov_shows $key v(vb)]
+    set ::OVMISSED {}
+    ov_dkey 4 4
+    set mode {}
+    catch {set mode $::ase::ui::sod($key,mode)}
+    ov_click {*}$ovat(vb)
+    ov_dkey Escape
+    update
+    check "OV31 fixture: OUT and IN plotted from run 1, run 2 plotted nothing; the profile's Ctrl-4 armed Direct Plot, and the click landed on VB's wire" \
+        [list $before $mode $::OVMISSED] [list {v(in):1 v(out):1} plot {}]
+    set nm [ov_names $key]
+    check "OV31 ESC: OUT and IN stay on run 1, kept, their legend names end in the time of run 1's data, and VB is drawn from run 2" \
+        [list [ov_shows $key v(vb)] [pcall wviewer::held_traces $key] [ov_cued $nm OUT] [ov_cued $nm IN]] {{v(vb):2 v(in):1 v(out):1} 2 1 1}
+    ov_key $key <Key-u>
+    check "OV31 a real u on the viewer takes the Direct Plot back: VB goes, OUT and IN stay on run 1, kept" \
+        [list [ov_shows $key v(vb)] [pcall wviewer::held_traces $key]] {{v(in):1 v(out):1} 2}
+    check "OV31 no background error" $::ov_bg {}
+    catch {wviewer::close $key}
+    catch {ase::session_close $key}
+}
 } else {
-    puts "skip: OV1 to OV29 need a display (no Tk on this arm)"
+    puts "skip: OV1 to OV33 need a display (no Tk on this arm)"
 }
 
 catch {test_scratch_drop $scratch}

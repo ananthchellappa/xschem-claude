@@ -1291,6 +1291,25 @@ They should not influence the input to the simulator."* ADE-L is the floor
     Between 2026-10-16 and 2026-11-16 Direct Plot followed the drop-down (*"Direct Plot
     follows the drop-down; default is Replace"*), so under the default each batch emptied the
     target subwindow first.
+  - **Direct Plot leaves the waveforms where they are** (issue 1780, the user's ruling of
+    2026-11-26 on the builder's fifth choice): *"Stay on run 1 -- Direct Plot adds only the
+    net you clicked. OUT and IN keep showing run 1, with names like OUT@14:02:11.
+    Alt-Shift-P can then overlay run 2 on them, and Ctrl-R moves everything to run 2."*
+    When the batch reads a result the viewer does not show (Auto Plot off, another run),
+    every trace already in the viewer that has data, ASE-L's rows included, is kept on the
+    data it shows before the read (`wviewer::plot_keep`), its legend name ending in the time
+    of that data; only the nets picked are drawn from the new result. Such a batch is one
+    undo step, taken after the keep. Until the ruling a Direct Plot moved every waveform with
+    one version to the new result. Nothing is kept when the viewer already shows the result,
+    into an empty viewer, with no run yet, or when the batch reads another analysis than
+    the data in view (the waveforms follow it, as before). The difference of two nets
+    (Alt-Shift-D) lands where a Direct Plot lands and keeps the waveforms the same way.
+    A run of the session that finished after the viewer last read is a new result for
+    both, whatever the results file's time and size say (`ase::ui::run_after_read`, the
+    review of the ruling: a re-run of one bench can write a file of the same size, and one
+    that ends within the second of the run before it has its time too).
+    Spec: `doc/claude/specs/waveform_viewer.md`, "Overlay Latest"; rows `OP8`, `OV30`,
+    `OV31`, `OP9`, `OV32` of `test_wave_overlay_latest_1780`.
   - **The rc default** (user 2026-10-16, issue 1663): `ase_plot_dest` (`set_ne` in
     `src/xschem.tcl`) = `append` | `replace` | `newsubwin` | `newwin` (labels and any case
     accepted); empty = Replace; anything else = Replace with ONE CIW warning per bad value
@@ -3522,7 +3541,11 @@ its rows.
   or the Calculator's destination setting says). Before the plot the viewer is opened or
   raised and made to show the analysis that was read (`wviewer::attach_raw`) — unless it
   already draws from that very result read as that analysis (`ase::ui::pd_shown`), in which
-  case the file is not read again.
+  case the file is not read again. Since issue 1780's ruling of 2026-11-26 (R-OUT15's
+  *Direct Plot leaves the waveforms where they are*), the waveforms already in the viewer
+  are kept on the data they show before that read (`wviewer::plot_keep`), as a Direct Plot
+  keeps them, and a plot that kept them is one undo step; this was a choice of the builder
+  (issue 1780, choice 16), for the gesture shares Direct Plot's load and destination.
   **The label** (the user, 2026-11-23: *"the waveform name needs to be
   v(x1.PLUS)-v(x1.MINUS) and not expr1. expr1 is meaningless to the user"*). The trace is
   shown under the difference written out with its two nets, `ase::diff_label`:

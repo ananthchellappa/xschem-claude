@@ -931,13 +931,27 @@ if {[file isfile $awf]} {
   set f [open $awf r]; set awtxt [read $f]; close $f
   # Issue 1765: ase::ui::auto_plot needs the session's VCDs twice (the keep of an
   # earlier run asks for them before the load), so it reads them once into `vcds`
-  # and hands that to attach_raw. The pin holds each site by its own spelling:
-  # dp_finish's call with the reader inline, auto_plot's with the variable, and
-  # the one line that fills the variable from the reader.
+  # and hands that to attach_raw. Since issue 1780's ruling of 2026-11-26
+  # ase::ui::dp_finish needs them twice as well (the keep of the waveforms asks
+  # for them before the load) and does the same. The pin holds each site by its
+  # own spelling, in the text of its own proc (from its `proc` line to the next
+  # one in the file): the call with the variable, and the line that fills the
+  # variable from the reader. A text scan: a call reached through another proc
+  # or spelled another way is not seen.
+  proc wv9_body {txt name} {
+    set at [string first "\nproc $name " $txt]
+    if {$at < 0} { return {} }
+    set end [string first "\nproc " $txt [expr {$at + 1}]]
+    if {$end < 0} { set end [string length $txt] }
+    return [string range $txt $at $end]
+  }
+  set dpb [wv9_body $awtxt ase::ui::dp_finish]
+  set apb [wv9_body $awtxt ase::ui::auto_plot]
   eqcheck WV9-both-call-sites-pass-vcds \
-    [list [regexp -all {wviewer::attach_raw \$key \$rf \$sim_t \[ase::last_vcdfiles \$key\]} $awtxt] \
-          [regexp -all {wviewer::attach_raw \$key \$rf \$sim_t \$vcds \$leave 1} $awtxt] \
-          [expr {[regexp -all {set vcds \[ase::last_vcdfiles \$key\]} $awtxt] >= 1}]] {1 1 1}
+    [list [regexp -all {wviewer::attach_raw \$key \$rf \$sim_t \$vcds\]} $dpb] \
+          [regexp -all {set vcds \[ase::last_vcdfiles \$key\]} $dpb] \
+          [regexp -all {wviewer::attach_raw \$key \$rf \$sim_t \$vcds \$leave 1} $apb] \
+          [expr {[regexp -all {set vcds \[ase::last_vcdfiles \$key\]} $apb] >= 1}]] {1 1 1 1}
 } else {
   puts "SKIPPED: WV9 (src/ase_window.tcl not found from $repo)"
 }

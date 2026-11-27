@@ -775,6 +775,10 @@ proc ase::ui::close {key} {
   variable wins; variable wnum; variable meta; variable idlebg
   variable loglen; variable selclear; variable edrow; variable edchk
   variable dlg; variable annot; variable simuse
+  # issue 1780 (the fifth choice): when the session's last run finished. Before
+  # the guard: a run can finish in a session that has no window
+  variable rundone
+  catch {unset rundone($key)}
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   ase::ui::drop_trace $key
@@ -6658,6 +6662,20 @@ proc ase::ui::dedupe_plot_queue {exprs {colors {}}} {
 # (per-trace add errors are reported and skipped); an empty queue just
 # leaves the raised viewer. The mode itself already exited clean before this
 # runs, whatever happens here.
+#
+# ISSUE 1780, THE USER'S RULING OF 2026-11-26: THE WAVEFORMS STAY WHERE THEY
+# ARE. "Direct Plot adds only the net you clicked. OUT and IN keep showing run
+# 1, with names like OUT@14:02:11. Alt-Shift-P can then overlay run 2 on them,
+# and Ctrl-R moves everything to run 2." Before step (3) reads a result the
+# viewer does not show, every trace that has data is kept on what it shows
+# (wviewer::plot_keep, which says when nothing is kept); a read that finds
+# nothing takes the keep back (wviewer::hold_settle). When the keep was made,
+# the plot is ONE undo step, taken after the keep and before the nets land:
+# `u` takes the picked nets out and leaves the waveforms on what they show.
+# (A point taken before the keep would hold traces that name no database.
+# Since the review of this change wviewer::plot_keep pins the undo history
+# with the model, such a step would come back kept all the same, so no row can
+# tell the order, as issue 1780 declares.)
 proc ase::ui::dp_finish {key queue {qcolors {}}} {
   set st [ase::session_state $key]
   set sim_t [ase::plot_sim_type $st]
@@ -6671,8 +6689,15 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   }
   set rf [ase::last_rawfile $key]
   set attached 0
+  set kept 0
   if {$rf ne {}} {
-    if {[wviewer::attach_raw $key $rf $sim_t [ase::last_vcdfiles $key]]} { set attached 1 }
+    set vcds [ase::last_vcdfiles $key]
+    # issue 1780 (the ruling above): the waveforms kept on what they show; a
+    # run that finished since the viewer read is a new result whatever the
+    # file's time and size say (ase::ui::run_after_read)
+    catch {set kept [wviewer::plot_keep $key $rf $sim_t $vcds [ase::ui::run_after_read $key]]}
+    if {[wviewer::attach_raw $key $rf $sim_t $vcds]} { set attached 1 }
+    if {$kept && ![wviewer::hold_settle $key]} { set kept 0 }
     # issue 1780: who put the data there (the viewer's small window names the
     # Auto Plot option only when a finished run's plot did)
     catch {wviewer::data_from_read $key hand}
@@ -6714,6 +6739,14 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   # issue 0153: `qcolors` are the colors the picker already painted onto the
   # schematic nets, passed through verbatim so each trace lands in ITS wire's
   # color. Empty (a scripted/replayed call) -> plot_signals derives them itself.
+  # issue 1780: the undo point of a plot that kept the waveforms (see above),
+  # after the fold, as every undo point is taken (a convention: attach_raw has
+  # just rebuilt, so no row can tell the fold from its absence, as issue 1780
+  # declares)
+  if {$kept} {
+    catch {wviewer::capture_live_view_state $key}
+    catch {wviewer::push_undo $key}
+  }
   foreach pair [wviewer::plot_signals $key $queue $qcolors [ase::ui::dp_dest]] {
     lassign $pair ex err
     catch {::ase::echo "ase: cannot plot '$ex': $err" error}
@@ -6726,6 +6759,27 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
 # (pd_finish), which lands where Direct Plot lands and not where the
 # Calculator's own destination setting says.
 proc ase::ui::dp_dest {} { return append }
+
+# HAS A RUN OF SESSION `key` FINISHED SINCE ITS VIEWER LAST READ? 1 when the
+# session's last run that finished well (ase::ui::run_finished's record) ended
+# after the viewer's last read of results (wviewer::read_ms); 0 when either is
+# not known (no run here yet, or data loaded by hand, whose read the viewer
+# does not time), which leaves the question to the file's time and size
+# (wviewer::shows_result). Issue 1780, the review of the fifth choice: a
+# re-run of one bench can write a results file of the same size, and one that
+# ends within the second of the run before it has the same time too, so a
+# Direct Plot took the new run for the data in view and the waveforms followed
+# it, against the user's ruling of 2026-11-26. Asked by the two plots sent from
+# the schematic (dp_finish, pd_finish).
+proc ase::ui::run_after_read {key} {
+  variable rundone
+  if {![info exists rundone($key)]} { return 0 }
+  set ms {}
+  catch {set ms [wviewer::read_ms $key]}
+  # `wide`: a clock in milliseconds is past what `string is integer` takes
+  if {![string is wide -strict $ms] || ![string is wide -strict $rundone($key)]} { return 0 }
+  return [expr {$rundone($key) > $ms}]
+}
 
 # Results > Direct Plot (item 13, D13): the Select-On-Design mode in the
 # `plot` flavor — clicks queue traces; the flavor content is inert in plot
@@ -7013,7 +7067,10 @@ proc ase::ui::pd_shown {key rf an vcds} {
 #      the viewer with no data, so the question is put here, before the load;
 #   3. the viewer is made to show the analysis that was read: the results are
 #      attached as `an` unless it draws from that very data already
-#      (pd_shown). What it showed before plays no part in what is read;
+#      (pd_shown). What it showed before plays no part in what is read. The
+#      waveforms already in the viewer are kept on what they show before the
+#      read (wviewer::plot_keep; issue 1780, the ruling recorded in
+#      ase::ui::dp_finish), and a plot that kept them is one undo step;
 #   4. the text (ase::diff_text) goes through the Calculator's translator and
 #      the Calculator's plot, with Direct Plot's destination. Whatever those
 #      refuse is said with their own sentence;
@@ -7046,13 +7103,29 @@ proc ase::ui::pd_finish {key an first second} {
     return 0
   }
   set vcds [ase::last_vcdfiles $key]
-  set pd_shown_ [ase::ui::pd_shown $key $rf $an $vcds]
+  # issue 1780 (the review of the fifth choice): a run that finished since the
+  # viewer read is a new result whatever the file's time and size say, so it
+  # is read (ase::ui::run_after_read), as a Direct Plot reads it
+  set newer [ase::ui::run_after_read $key]
+  set pd_shown_ [expr {!$newer && [ase::ui::pd_shown $key $rf $an $vcds]}]
+  # issue 1780, the user's ruling of 2026-11-26 (ase::ui::dp_finish): the
+  # waveforms the viewer shows are kept on what they show before the result is
+  # read, and only the difference is drawn from it
+  set pkept 0
+  if {!$pd_shown_} { catch {set pkept [wviewer::plot_keep $key $rf $an $vcds $newer]} }
   if {!$pd_shown_ && ![wviewer::attach_raw $key $rf $an $vcds]} {
+    # the keep taken back when the viewer could not be switched to the results
+    # (no row reaches a refused attach, as issue 1780 declares)
+    if {$pkept} { catch {wviewer::hold_settle $key} }
     catch {::ase::echo "$h — $what not plotted: the waveform viewer could not be switched to\
  the results in $rf, as happens while a run or another command is in progress; when it has\
  finished, press the key and click the two nets again" error}
     return 0
   }
+  # (a read that found nothing took the keep back: no undo step for it. The
+  # analyses were asked above, so no fixture reaches this, as issue 1780
+  # declares)
+  if {$pkept && ![wviewer::hold_settle $key]} { set pkept 0 }
   if {!$pd_shown_} { catch {wviewer::data_from_read $key hand} }   ;# issue 1780, as for a Direct Plot
   set r [calc::ix_route [ase::diff_text $an $first $second]]
   if {[dict get $r mode] eq {refuse}} {
@@ -7060,6 +7133,13 @@ proc ase::ui::pd_finish {key an first second} {
     return 0
   }
   set label [ase::diff_label $an $first $second]
+  # ...and a plot that kept them is one undo step, as a Direct Plot's is (the
+  # fold before it is the convention of every undo point; attach_raw has just
+  # rebuilt, so no row can tell it from its absence, as issue 1780 declares)
+  if {$pkept} {
+    catch {wviewer::capture_live_view_state $key}
+    catch {wviewer::push_undo $key}
+  }
   wviewer::expr_label_arm $key $label
   set code [catch {calc::plot_in_token $key [dict get $r rpn] [ase::ui::dp_dest]} d]
   wviewer::expr_label_take $key
@@ -18849,6 +18929,14 @@ proc ase::ui::run_finished {key} {
   set ec -1
   if {[info exists ::execute(exitcode,last)]} { set ec $::execute(exitcode,last) }
   if {$ec == 0} {
+    # issue 1780 (the review of the fifth choice): when the run finished, so a
+    # Direct Plot knows the results file was written again since the viewer
+    # read it, whatever the file's time and size say (ase::ui::run_after_read).
+    # A record only: nothing here reads it. Not for a session that was closed
+    # while the run was live (ase::ui::close dropped the record, and the
+    # run's callback still comes here)
+    variable rundone
+    if {[ase::session_exists $key]} { set rundone($key) [clock milliseconds] }
     # UI v2 Value column: per-SESSION results (a global last_result would
     # bleed session A's numbers into session B); display-only, never
     # serialized to the state file

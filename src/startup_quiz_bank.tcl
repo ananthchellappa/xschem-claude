@@ -1380,6 +1380,25 @@ startup_quiz::add wave-overlay-latest {
          && [P_body ::ase::ui::rsel_commit {catch {set kn_ [wviewer::select_keep_post $key $keeppre]}}]
          && [P_has src/wave_viewer.tcl "set_ne wviewer_overlay_shades {40 -35 65 -60}"]}
 }
+# Issue 1780, the user's ruling of 2026-11-26: a Direct Plot after another run
+# leaves the waveforms already in the viewer on the run they show.
+startup_quiz::add direct-plot-keeps-waveforms {
+  type tf  kind myth  topic {Plots after a run}
+  q   {The waveform viewer shows OUT and IN from one run. You run again with "Auto Plot
+       Outputs After Simulation" off and Direct Plot another net. OUT and IN now show
+       the new run too.}
+  ok  false
+  why {A Direct Plot draws only the nets you click from the new run. The waveforms already
+       in the viewer stay on the run they show, and their legend names end in that run's
+       time (OUT@14:02:11). Alt-Shift-P then draws the new run beside them, Ctrl-R moves
+       everything to it, and u takes the picked nets back out.}
+  proof {[P_proc ::wviewer::plot_keep] && [P_proc ::wviewer::plot_keep_wanted]
+         && [P_body ::ase::ui::dp_finish {catch {set kept [wviewer::plot_keep $key $rf $sim_t $vcds [ase::ui::run_after_read $key]]}}]
+         && [P_body ::ase::ui::dp_finish {if {$kept && ![wviewer::hold_settle $key]} { set kept 0 }}]
+         && [P_body ::ase::ui::dp_finish {catch {wviewer::push_undo $key}}] && [P_proc ::wviewer::held_cue]
+         && [P_body ::wviewer::plot_keep {set n [wviewer::hold_manual $token $rawfile $sim_type $vcdfiles 1]}]
+         && [P_body ::wviewer::plot_keep_wanted {if {[llength $cur] != 2 || $shows eq {1}} { return 0 }}]}
+}
 # The double-click grow is the Cadence profile's (`set cadence_compat 1` in its rc),
 # so this one is asked where the others above are.
 startup_quiz::add dblclick-labels {

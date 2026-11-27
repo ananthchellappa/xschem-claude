@@ -248,14 +248,22 @@ is materialised as a <b>new raw vector</b> named after your <b>Name</b> (or
 <div class="note">
 <b>After a re-run or a Direct Plot.</b> Each run overwrites the session's
 <code>.raw</code> file and the viewer re-attaches it; a Direct Plot re-attaches
-it too. Ordinary traces simply show fresh data, and so does an <b>RPN expression
+it too, but after another run that plotted nothing (Auto Plot off) it leaves
+every waveform already in the window on the run it shows, its legend name ending
+in that run's time
+(<code>OUT@14:02:11</code>), and draws only the nets you click from the new
+run. Where the data does move under them (a run's plot, <kbd>~</kbd>,
+<kbd>Ctrl-R</kbd>), ordinary traces simply show fresh data, and so does an <b>RPN expression
 trace</b>: the viewer evaluates it again on the data it has just read, in every
 tab. An expression that names a signal the new result does not hold, or that was
 computed on another analysis than the window now shows, stays in its strip and
 draws <b>nothing</b>, and one line in the CIW names the trace and says what to
 do; it draws again when the data can answer it. A wave the Calculator plotted
 against its own X stays as it was made. A trace that <kbd>u</kbd> brings back
-after a re-run or a Direct Plot is evaluated on the data the window then has.
+after a re-run is evaluated on the data the window then has; after a Direct Plot
+that left the waveforms on an earlier run it comes back on that run, with the
+run's time in its name, when that run's data still holds it, and is evaluated on
+the data the window then has when it does not.
 The plot ASE-L makes under its <b>Replace</b> destination replaces ASE-L's own
 plots only; a trace you plotted yourself stays, and after a finished run it
 goes on showing the run it was plotted from, its legend name ending in the
@@ -574,7 +582,8 @@ nothing and says so.</td>
 <td>Overlay Latest — draw the result in view <b>beside</b> what each waveform
 shows, where <kbd>Ctrl-R</kbd> replaces it. Every waveform that shows an earlier
 result (after a run that plotted nothing, after a run whose plot left your own
-traces on the earlier run, after Results &gt; Select in ASE-L) gets a second
+traces on the earlier run, after Results &gt; Select in ASE-L, after a Direct
+Plot made after another run) gets a second
 trace in its strip, in a lighter shade of the same colour; the earlier trace
 stays, and its legend name says which data it shows
 (<code>v(out)@14:02:11</code>, or <code>v(out)@golden</code> for a saved
@@ -1408,7 +1417,7 @@ plotted from, and their legend names end in that run's time
 and so does <kbd>Ctrl-R</kbd> in this window. Pick <b>Append</b> to add to what
 ASE-L plotted before; under <b>Append</b>, <b>New SubWin</b> and <b>New Win</b>
 a finished run moves every trace to the new run, except the ones that are
-kept on earlier data (after Results &gt; Select) and every trace of a waveform
+kept on earlier data (after Results &gt; Select or a Direct Plot) and every trace of a waveform
 that <kbd>Alt-Shift-P</kbd> gave a second trace to: those stay until
 <kbd>~</kbd> or <kbd>Ctrl-R</kbd>. Whether a finished run plots
 at all is ASE-L's <b>Results &gt; Auto Plot Outputs After Simulation</b> (on
@@ -1425,7 +1434,15 @@ session's own result). That is how a saved result is compared with the latest
 run: select it, then <kbd>Alt-Shift-P</kbd>.
 <b>Direct Plot</b> (<kbd>Ctrl-4</kbd> on the schematic) and <b>Plot
 Difference</b> (<kbd>Alt-Shift-D</kbd> on the schematic) do not use this
-drop-down: their signals are always added to the target subwindow. To start every
+drop-down: their signals are always added to the target subwindow. After
+another run that plotted nothing (Auto Plot off) they draw only the nets you
+clicked from it: every waveform
+already in the window stays on the run it shows, ASE-L's own included, and its
+legend name ends in that run's time (<code>OUT@14:02:11</code>);
+<kbd>Alt-Shift-P</kbd> then draws the new run beside those, <kbd>Ctrl-R</kbd>
+or <kbd>~</kbd> moves everything to it, and <kbd>u</kbd> takes the picked nets
+back out. A plot of another analysis than the window shows moves the waveforms
+to it, as a run does. To start every
 new session on another choice, put it in your rc file: the <code>--script</code> rc you
 launch with (a PDK workarea's <code>cadence_style_rc</code>), else your
 <code>xschemrc</code>. Run from the source tree, xschem does not read

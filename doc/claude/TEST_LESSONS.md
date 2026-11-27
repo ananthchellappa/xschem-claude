@@ -284,6 +284,22 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the unbroken answer and the row stayed green. It needed a file that holds both (row
   `OV27`).
 
+- **A break of the ORDER of two statements needs a variant that changes nothing else.**
+  Break `s5` of issue 1780 moved the undo point of a Direct Plot to before its keep, which
+  also made the point unconditional, and the one row that turned red was the row for "no
+  step when nothing was kept". With the step dropped again when nothing was kept, nothing
+  turned red on any arm: a later repair (the undo history pinned with the model) had made
+  the order invisible, and the comment beside it still said what the other order "would"
+  do. When a table of breaks is carried from another tree or an earlier pass, run it again
+  on the code as it is and read WHY each row is red.
+
+- **A fixture where "it stays" and "it is made again" give the same value fences neither.**
+  A check said a trace pinned to a copy still loaded stays on it, and the only loaded copy
+  in the fixture was the very copy the keep pins to, so a step made plain and pinned again
+  read the same. With every pin made plain the whole suite stayed green while the user saw
+  run 2 where run 1 was kept. The fixture needed a third copy, loaded and not the keep's
+  own (issue 1780, B11). Ask of each "stays" row what the wrong code would leave there.
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **Never put a comment between two `switch` patterns.** The trailing argument is parsed
@@ -754,6 +770,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   what it draws. The fit covers the visible X window only, so after a zoom two runs that
   differ in amplitude can fit to the same number: pick the window so the expected values
   differ (rows RK3 and RL4, issues 1765 and 1766).
+
+- **The engine's full X fit is the union over the strips that share X.** `xschem setprop
+  rect 2 <n> fullxzoom` fits the whole shared-X group (`graph_fullxzoom`), every database
+  behind any of its strips. So a row cannot expect one strip fitted to its own, shorter
+  sweep beside strips zoomed elsewhere, and a test of "does this window overlap what X fits
+  to" on one strip reads the group's union. A repair built on that test did nothing and
+  was taken out (issue 1780, B5).
 
 - The linked binary's md5 is not a restore proof (`src/scheduler.c` embeds `__DATE__` and
   `__TIME__`); an object such as `save.o` is reproducible and is the witness.

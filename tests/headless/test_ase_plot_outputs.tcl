@@ -1568,7 +1568,11 @@ group PV1 {
     catch {ase::session_close $key}
 }
 
-## (b) R2: the raw REWRITTEN with other data; the overlap and the analysis controls
+## (b) R2: the raw REWRITTEN with other data; the overlap and the analysis controls.
+## The rewritten raw is read by wviewer::attach_raw itself, the load of a finished
+## run's plot under Append: since issue 1780's ruling of 2026-11-26 a Direct Plot
+## made after a rewrite keeps every trace on the data it shows (row OV30 of
+## test_wave_overlay_latest_1780), so it brings no strip new data to fit.
 group PV2 {
     set key [pv_session pv2 tbpv2 {} 10e-9 1.0]
     pcall wviewer::open $key
@@ -1583,7 +1587,7 @@ group PV2 {
     ## the same size, the data doubled: only the mtime can tell the rewrite
     check "PV2 fixture: a same-size rewrite really moved the mtime and not the size" \
         [pv_rewrite 10e-9 2.0 7] {1 0}
-    pcall ase::ui::dp_finish $key {}
+    pcall wviewer::attach_raw $key $::pv_raw tran
     update
     set a [pv_byvecs $key]
     check "PV2 the rewrite is new data (R2)" [pv_same $key] 0
@@ -1610,7 +1614,7 @@ group PV2 {
     check "PV2 fixture: Y zoomed on one strip, X as fitted" \
         [list [lrange [pv_at $z v(a)] 2 3] [lrange [pv_at $z v(a)] 0 1]] [list {0.25 0.5} [pv_xfit $key $gi_a]]
     check "PV2 fixture: a same-size rewrite to a longer sweep" [pv_rewrite 15e-9 3.0 14] {1 0}
-    pcall ase::ui::dp_finish $key {}
+    pcall wviewer::attach_raw $key $::pv_raw tran
     update
     set a [pv_byvecs $key]
     check "PV2 Y moved: the Y is kept exactly, and the X nobody moved is fitted to the new sweep" \
@@ -1624,7 +1628,7 @@ group PV2 {
     check "PV2 fixture: X zoomed to 6n..8n on every strip" \
         [lsort -unique [lmap r [pv_axes $key] {lrange $r 0 1}]] [list [pv_n 6e-9 8e-9]]
     pv_rewrite 3e-9 1.0 21
-    pcall ase::ui::dp_finish $key {}
+    pcall wviewer::attach_raw $key $::pv_raw tran
     update
     check "PV2 a new sweep (0..3n) that does not overlap the kept window (6n..8n): X is fitted" \
         [lsort -unique [lmap r [pv_axes $key] {lrange $r 0 1}]] [list [pv_n 0 3e-9]]
@@ -1634,8 +1638,8 @@ group PV2 {
     check "PV2 ...while the Y that was moved stays as it was moved" \
         [lrange [lindex [pv_axes $key] $gi_a] 2 3] {0.25 0.5}
     check "PV2 control: a window that DOES overlap (1n..2n) on the same new sweep is kept" \
-        [list [pv_zoom $key 0 x 1e-9 2e-9] [pv_rewrite 3e-9 1.5 28] [pcall ase::ui::dp_finish $key {}] \
-              [lsort -unique [lmap r [pv_axes $key] {lrange $r 0 1}]]] [list {} {1 0} {} [list [pv_n 1e-9 2e-9]]]
+        [list [pv_zoom $key 0 x 1e-9 2e-9] [pv_rewrite 3e-9 1.5 28] [pcall wviewer::attach_raw $key $::pv_raw tran] \
+              [lsort -unique [lmap r [pv_axes $key] {lrange $r 0 1}]]] [list {} {1 0} 1 [list [pv_n 1e-9 2e-9]]]
 
     ## another analysis through the real attach: the X is not the same thing
     set acf [file join $::scratch pv2 tbpv2_ac.raw]
@@ -1806,11 +1810,16 @@ group PV4 {
     pcall xschem raw read $other tran
     check "PV4 a raw read straight into the viewer's context makes it the current one" \
         [pv_curdb] [file normalize $other]
-    pcall ase::ui::dp_finish $key {}
+    ## issue 1780 (the review of the user's ruling of 2026-11-26): a Direct Plot
+    ## here keeps v(a) on the data it shows, the file read straight in, so its
+    ## strip draws what it drew and keeps its whole view; issue 1733's rule for
+    ## new data is reached by the load itself, as a finished run's plot under
+    ## Append loads (wviewer::attach_raw), where the traces follow the read
+    pcall wviewer::attach_raw $key $::pv_raw tran
     update
     set a [pv_byvecs $key]
     set gi_a [lsearch -exact [pv_vecs $key] v(a)]
-    check "PV4 ...so the next Direct Plot is new data: the moved X kept, Y fitted over it" \
+    check "PV4 ...so the next load of the session's result is new data: the moved X kept, Y fitted over it" \
         [list [pv_same $key] [lrange [pv_at $a v(a)] 0 1] [lrange [pv_at $a v(a)] 2 3] \
               [expr {[lrange [pv_at $a v(a)] 2 3] ne [lrange [pv_at $z v(a)] 2 3]}]] \
         [list 0 [pv_n 6e-9 8e-9] [pv_yfit $key $gi_a] 1]

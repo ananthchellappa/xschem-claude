@@ -18,7 +18,9 @@ Newest entries on top.
 
 - **Asked:** 2026-11-26 (the user's request)
 - **Project state:** branch `ovl-latest` on `fluid-editing` at `40a61028e`, issue 1780
-  (`doc/claude/specs/waveform_viewer.md`, "Overlay Latest").
+  (`doc/claude/specs/waveform_viewer.md`, "Overlay Latest"). Amended 2026-11-26 (branch `dp-stay` at
+  `b308680e8`) for the user's ruling of the builder's fifth choice: a Direct Plot leaves
+  every waveform where it is.
 
 **Press Alt-Shift-P in the Waveform Viewer** (File > Overlay Latest). Every waveform that
 shows an earlier result gets a second trace in its strip, showing the result ASE-L has in
@@ -39,9 +41,17 @@ view, in a lighter shade of the same colour. The earlier trace stays.
   towards white, 60 % towards black, then the list starts again. `set wviewer_overlay_shades
   {40 -35 65 -60}` in an rc file changes it. A waveform that already has a trace on the
   result in view gets none, so going back and forth between two results adds nothing twice.
-- **The versions stay on their data.** A Direct Plot made after another run reads the new
-  result; the versions do not move to it. (A waveform with a single trace follows such a
-  load, as it always did.)
+- **A Direct Plot leaves every waveform where it is** (your ruling of 2026-11-26: *"Stay
+  on run 1 -- Direct Plot adds only the net you clicked. OUT and IN keep showing run 1,
+  with names like OUT@14:02:11. Alt-Shift-P can then overlay run 2 on them, and Ctrl-R
+  moves everything to run 2."*). After another run with Auto Plot off, Ctrl-4 (or Results >
+  Direct Plot) draws only the nets you click from the new run; every waveform already in
+  the viewer stays on the run it shows, with that run's time in its name, versions and
+  single traces alike. `u` takes the picked nets back out. When the viewer already shows
+  the latest run, nothing is kept and nothing is renamed. The difference of two nets
+  (Alt-Shift-D) does the same. A finished run under Append still moves a waveform that
+  follows the result to the new run; the versions, and the waveforms a Direct Plot or a
+  select left on an earlier run, stay until `~` or Ctrl-R.
 - **Back to one trace of each:** Ctrl-R in the viewer, or `~` in ASE-L. The first trace
   stays, in its own colour, on the result in view. `u` takes back the last press only.
 - **Nothing to overlay?** A small window says why and nothing changes: every waveform is on
