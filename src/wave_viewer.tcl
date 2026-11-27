@@ -12956,8 +12956,13 @@ proc wviewer::split_target_strip {{token {}}} {
 # are deliberately outside it: they are not edits of the plot content, and an
 # undo that silently flipped the plot mode would be a surprise.
 #
-# Snapshots are taken AFTER capture_live_graph_state, so "what the user was
-# looking at" (a mouse pan/zoom, the bold trace) is what comes back.
+# A command takes its snapshot AFTER it has folded the strips into the model,
+# so "what the user was looking at" is what comes back: the bold trace always,
+# and a mouse pan or zoom either as a range in the model (the commands that
+# take the full fold, wviewer::capture_live_graph_state) or carried from the
+# screen when the step is applied (wviewer::state_apply's `view`). The step
+# that `u` or `U` itself pushes writes no range into the model and holds the
+# moved windows beside it (issue 1781, wviewer::step_view).
 
 # The undoable state of `token`: {graphs target}. With two or more subwindows
 # every subwindow's mode and grid are stamped explicitly (sw_props_stamp): a
@@ -12979,9 +12984,16 @@ proc wviewer::state_snapshot {token} {
 # did. An axis it leaves auto used to be fitted again, which threw away a zoom
 # the snapshot never held; with a view it keeps what the strip shows instead
 # (wviewer::view_entries decides which strip takes which).
+#
+# A STEP THAT `u` OR `U` PUSHED HOLDS ITS OWN VIEW as a third element
+# (wviewer::step_view, issue 1781), and then no axis is taken from the screen:
+# a strip the step names in it shows the windows it showed when the step was
+# pushed, and every other auto axis is fitted (wviewer::step_keep). A step a
+# command pushed (wviewer::push_undo) has no third element and goes the way
+# described above.
 proc wviewer::state_apply {token snap {view {}}} {
   variable target
-  lassign $snap gs tgt
+  lassign $snap gs tgt own
   # issue 1765: a trace the snapshot holds pinned to an earlier run's data that
   # is no longer loaded (a `~` or a reload has put every trace back on the
   # result since) comes back as the plain trace it was; one whose kept data is
@@ -13005,9 +13017,77 @@ proc wviewer::state_apply {token snap {view {}}} {
   # holds its vector's name is given a vector of its own (expr_unshare).
   catch {wviewer::expr_unshare $token}
   catch {wviewer::expr_remake $token {} 1}
-  wviewer::regenerate $token [wviewer::view_keep $token $view \
-    [wviewer::pinned_axes [wviewer::shared_graphs [wviewer::layout_for $token]]]]
+  set gsn [wviewer::shared_graphs [wviewer::layout_for $token]]
+  wviewer::regenerate $token [wviewer::step_keep \
+    [wviewer::view_keep $token $view [wviewer::pinned_axes $gsn]] $own [llength $gsn]]
   return 1
+}
+
+# --- THE VIEW A STEP OF THE HISTORY HOLDS (issue 1781) -----------------------
+# The user's ruling on issue 1780 (2026-11-26): after `u` or `U` a strip whose
+# Y was automatic is still automatic, so the next Alt-Shift-P or Ctrl-R fits
+# it, and a Y the user moved still comes back as moved.
+#
+# wviewer::history_step used to fold every rect's X and Y into the model before
+# it pushed the state on the opposite stack. A rect always answers a number, so
+# that step held a range on both axes of every strip, and once it came back
+# (`U`, or a `u` after a `U`) every strip was held at those numbers: a later
+# run, read with Ctrl-R or overlaid with Alt-Shift-P, was drawn in the Y window
+# of the run before it, and a longer sweep in the X window of the shorter one.
+#
+# An automatic axis is a blank end in the model (wviewer::empty_graph), and
+# the step now keeps it blank: the fold writes no range
+# (wviewer::capture_live_view_state). What the engine alone knew, a box zoom,
+# an axis drag or a pan on a strip, would then be lost with the strip that `u`
+# takes out, so the step carries it beside the model: the windows of each strip
+# an axis of which the engine moved since it was last fitted or set, by strip
+# index (wviewer::step_view). When the step comes back those strips show these
+# windows again, still known as moved, and every other strip is rebuilt from
+# its model: a stored range as stored, a blank one fitted (wviewer::step_keep).
+# On the same data that is the picture the numbers gave.
+#
+# Folding only the moved axes into the model was rejected: a strip zoomed in X
+# alone would get its Y stored with it (the fault stays), or fitted again over
+# the zoomed X when the step comes back (the screen changes at `U`).
+
+# PURE: what each strip of `view` (a wviewer::view_take answer) shows that its
+# model does not say, for a step of the history. {} for a strip no axis of which
+# the engine moved since it was last fitted or set; else the rect's axis tokens,
+# both axes, and `left`, so the moved axis still counts as moved when the step
+# comes back and the other does not. Not the tracked dataset: it numbers the
+# data loaded when it was read.
+proc wviewer::step_view {view} {
+  set out {}
+  foreach r $view {
+    set e {}
+    if {![catch {dict size $r}]} {
+      set cur [wviewer::dget $r cur {}]
+      set left [wviewer::dget $r left {}]
+      if {[llength [wviewer::view_zoomed $cur $left]]} {
+        set e [dict replace [dict remove $cur dataset] left $left]
+      }
+    }
+    lappend out $e
+  }
+  return $out
+}
+
+# PURE: the rebuild's `keep` for a step that holds its own view. `keep` is the
+# answer for the view on screen (wviewer::view_keep), `own` the step's
+# (wviewer::step_view), `n` the step's strips. With one `own` entry per strip
+# every axis is the step's: the entry's where it names one, else the model's or
+# the fit; `keep` gives the tracked dataset alone. Any other `own` (a step a
+# command pushed has none): `keep` as it is.
+proc wviewer::step_keep {keep own n} {
+  if {$n < 1 || [llength $own] != $n} { return $keep }
+  if {[llength $keep] != $n} { set keep [lrepeat $n {}] }
+  set out {}
+  foreach k $keep o $own {
+    if {[catch {dict size $k}]} { set k {} }
+    if {[catch {dict size $o}]} { set o {} }
+    lappend out [dict merge [dict remove [wviewer::view_drop $k xy] left xnew] $o]
+  }
+  return $out
 }
 
 # PURE: `{index axes ...}` (wviewer::view_entries' `drop`) naming, per strip of
@@ -13092,12 +13172,18 @@ proc wviewer::history_step {dir token} {
   if {![wviewer::switch_ctx $token]} { return {} }
   # the view on screen, for the axes the snapshot leaves auto (state_apply)
   set view [wviewer::view_take $token]
-  # freeze what the mouse wrote into the rects first, so the state pushed on the
-  # opposite stack is the one the user is actually looking at
-  wviewer::capture_live_graph_state $token
+  # The state pushed on the opposite stack is the one the user is looking at:
+  # the bold trace, the selection and the markers are folded into the model,
+  # and no range is (issue 1781: a range folded here made every automatic axis
+  # a stored one once the step came back). The windows the engine moved go
+  # beside the model instead, as the step's own view (wviewer::step_view).
+  wviewer::capture_live_view_state $token
   set snap [lindex $from($token) end]
   set from($token) [lrange $from($token) 0 end-1]
-  lappend to($token) [wviewer::state_snapshot $token]
+  set step [wviewer::state_snapshot $token]
+  set own [wviewer::step_view $view]
+  if {[llength $own]} { lappend step $own }
+  lappend to($token) $step
   # THE TRACE HIGHLIGHTS GO (doc/claude/specs/wave_trace_hilight.md D4). The set
   # is deliberately NOT in the undo unit -- it is view state, like the plot mode
   # and the cursors, and spec §14 keeps window state out of a snapshot. But the
