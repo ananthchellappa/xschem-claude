@@ -119,12 +119,25 @@ proc ag_callgraph {src} {
   foreach nm $names { set bare([namespace tail $nm]) $nm }
   array set edge {}
   foreach nm $names { set edge($nm) {} }
+  set odd {}
+  foreach b [array names bare] {
+    if {![regexp {^[A-Za-z_][A-Za-z0-9_]*$} $b]} { lappend odd $b }
+  }
   set cur {}
   foreach line [split $src "\n"] {
     if {[regexp {^proc[ \t]+(\S+)} $line -> nm]} { set cur $nm; continue }
     if {[regexp {^\s*#} $line]} { continue }
     if {$cur eq {}} continue
-    foreach b [array names bare] {
+    # Only the names that occur in the line as a word are handed to
+    # ag_cmd_word_hits, which decides: a hit needs the bare name as a whole
+    # identifier, so a name the line does not hold as one can make no edge. Asking
+    # every proc of the file about every line made this band's time grow with
+    # the square of the file. A name that is no plain identifier is always asked.
+    set cand $odd
+    foreach w [regexp -all -inline {[A-Za-z_][A-Za-z0-9_]*} $line] {
+      if {[info exists bare($w)] && [lsearch -exact $cand $w] < 0} { lappend cand $w }
+    }
+    foreach b $cand {
       if {[llength [ag_cmd_word_hits $line $b]]} {
         if {[lsearch -exact $edge($cur) $bare($b)] < 0} { lappend edge($cur) $bare($b) }
       }
