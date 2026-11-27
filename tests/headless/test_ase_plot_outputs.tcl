@@ -768,7 +768,10 @@ proc po14_stub {} {
         return 1
     }
     proc ::wviewer::window_for {token} { expr {$::po14_up ? {.po14} : {}} }
-    proc ::wviewer::attach_raw {args} { return {} }
+    ## the stand-in says of itself what the real load says: it read. The plot
+    ## button asks (wviewer::hold_settle), and puts no row in the viewer for a
+    ## load that read nothing (issue 1780)
+    proc ::wviewer::attach_raw {token args} { set ::wviewer::lastread($token) 1 ; return {} }
     proc ::wviewer::regenerate {args} { return {} }
     proc ::wviewer::capture_live_view_state {args} { return 0 }
     proc ::wviewer::repair_currents {token exprs} { list $exprs {} }
@@ -794,6 +797,7 @@ proc po14_unstub {key} {
     catch {dict unset ::wviewer::windows $key}
     catch {unset ::wviewer::mode($key)}
     catch {unset ::wviewer::target($key)}
+    catch {unset ::wviewer::lastread($key)}
 }
 ## The viewer's strips as {auto {trace exprs}} pairs, top first, or a sentinel.
 proc po14_strips {key} {
@@ -1290,7 +1294,7 @@ group PO16k {
     set key [po_session po16k2 tbpk2 {{name A expr v(sq) save 1 plot 1}} 1]
     po14_stub
     po16_tabstub
-    proc ::wviewer::attach_raw {args} { return 0 }
+    proc ::wviewer::attach_raw {token args} { set ::wviewer::lastread($token) 1 ; return 0 }
     set ::wviewer_plot_mode single
     pcall ase::ui::plot_outputs $key
     check "PO16k fixture: ~ put the run's row in one strip, and the drop-down reads the default Replace" \

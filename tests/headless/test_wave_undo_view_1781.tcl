@@ -2,7 +2,7 @@
 # Waveform Viewer a strip whose axis was automatic is still automatic, and an
 # axis the user moved comes back as moved (issue 1781).
 #
-# The user's ruling on issue 1780 (2026-11-26): after `u` or `U` a strip whose
+# The user's ruling on issue 1780 (2026-11-27): after `u` or `U` a strip whose
 # Y was automatic is still automatic, so the next Alt-Shift-P or Ctrl-R fits
 # it; a Y the user moved still comes back as moved.
 #
@@ -47,6 +47,10 @@
 #        the u after it brings the zoom back
 #   RY10 Shared X: the X range each strip stores is still its own after u
 #        and U, so turning Shared X off shows it again
+#   RY11 Shared X: the X window each strip SHOWS is still the first strip's
+#        after u and after U, where the first strip was zoomed on the strip
+#        and the others store a range of their own (the review of the rulings
+#        of issue 1780, H5)
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -525,8 +529,48 @@ group RY10 {
     check "RY10 no background error" $::ry_bg {}
     ry_close $key
 }
+
+group RY11 {
+    ## THE WINDOW SHOWN under Shared X (RY10 reads the stored one). The first
+    ## strip is zoomed in X on the strip (the engine's axis zoom), the others
+    ## store an X range of their own (Graph > Axes); Shared X is then turned on,
+    ## which hands the first strip's window as shown to the others
+    set key [ry_open ry11]
+    pcall wviewer::plot_signals $key [list v(vb)]
+    update
+    set vecs [lmap G [ry_gs $key] {dict get [lindex [dict get $G traces] 0] vec}]
+    set first [lindex $vecs 0]
+    foreach v [lrange $vecs 1 end] { pcall wviewer::apply_range $key [ry_gi_of $key $v] 0 1e-8 {} {} }
+    update
+    ry_zoom $key $first x 2e-9 6e-9
+    pcall wviewer::add_graph $key
+    pcall wviewer::add_graph $key
+    update
+    set n0 [ry_keys $key <Key-u>]
+    set fx [lmap v $vecs {ry_x_of $key $v}]
+    set ::wviewer::sharedx($key) 1
+    pcall wviewer::sharedx_toggle $key
+    update
+    set on [lmap v $vecs {ry_x_of $key $v}]
+    check "RY11 fixture: three strips of one trace each and an empty one; the first zoomed in X to 2n..6n by a drag on its axis, the other two at an X range of 0..10n set through Graph > Axes; Shared X on, and every strip shows the first strip's 2n..6n" \
+        [list [llength $vecs] $n0 $fx $on [ry_win $key 3 x]] \
+        {3 4 {{2e-09 6e-09} {0 1e-08} {0 1e-08}} {{2e-09 6e-09} {2e-09 6e-09} {2e-09 6e-09}} {2e-09 6e-09}}
+    set n1 [ry_keys $key <Key-u>]
+    set au [lmap v $vecs {ry_x_of $key $v}]
+    set n2 [ry_keys $key <Key-U>]
+    check "RY11 a real u under Shared X takes the empty strip out, and a real U brings it back: after each, every strip still shows one X window, the first strip's 2n..6n, the empty strip too (the other strips were rebuilt from their own stored 0..10n and the empty one fitted, with Shared X on)" \
+        [list $n1 $au $n2 [lmap v $vecs {ry_x_of $key $v}] [ry_win $key 3 x]] \
+        {3 {{2e-09 6e-09} {2e-09 6e-09} {2e-09 6e-09}} 4 {{2e-09 6e-09} {2e-09 6e-09} {2e-09 6e-09}} {2e-09 6e-09}}
+    set ::wviewer::sharedx($key) 0
+    pcall wviewer::sharedx_toggle $key
+    update
+    check "RY11 ...and Shared X turned off shows each strip's own X again: the range the other two store was not written over" \
+        [lmap v $vecs {ry_x_of $key $v}] {{2e-09 6e-09} {0 1e-08} {0 1e-08}}
+    check "RY11 no background error" $::ry_bg {}
+    ry_close $key
+}
 } else {
-    puts "skip: RY0 to RY10 need a display (no Tk on this arm)"
+    puts "skip: RY0 to RY11 need a display (no Tk on this arm)"
 }
 
 catch {test_scratch_drop $scratch}

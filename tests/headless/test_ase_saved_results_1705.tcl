@@ -1122,6 +1122,13 @@ group SVR-D1 {
   ## reader -> must reach result_state/last_rawfile (never session_state alone
   ## for artifact paths); writer -> must never reach result_state; neither ->
   ## run-completion/run-time readers of the live run, path definitions.
+  ## wviewer::own_result is `neither`: it does not read a result, it asks what
+  ## the window noted when a file was read (wviewer::read_noted) and, with no
+  ## such note, which file the session's own run writes (ase::live_writes, the
+  ## live run whatever is in view), to name a kept waveform by a time or by
+  ## its file.
+  ## ase::live_rawpath is `neither` too: a path definition, the live run's
+  ## results file whether it is on disk or not (issue 1780).
   set CLASS {
     ase::campaign_index_row neither  ase::ckpt_path neither  ase::ckpt_report neither
     ase::ckpt_tmp_path neither  ase::cosim_file neither  ase::cosim_load_map neither
@@ -1144,9 +1151,12 @@ group SVR-D1 {
     ase::saved_runstate_raw neither  ase::live_rawfile listing
     ase::result_plotmap_state neither  ase::ui::meas_results_list reader
     ase::ui::reload_source reader
+    ase::ui::plot_outputs reader
     ase::ui::netlist_display_text writer
     ase::probe_report neither  ase::ui::sod_terminal_pick reader
     ase::ui::plot_difference reader  ase::ui::pd_finish reader
+    wviewer::own_result neither  ase::live_rawpath neither
+    ase::ui::plot_picked_digital_say reader
   }
   set pat {raw_file|log_file|plotmap_path|meas_path|deck_file|cosim_file|event_vcd_files|s2p_file|ckpt_path|last_rawfile|last_vcdfiles}
   set found {}

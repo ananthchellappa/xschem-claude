@@ -1118,6 +1118,55 @@ They should not influence the input to the simulator."* ADE-L is the floor
     `~` or the next run, never the old expression's number — under the old name as well as
     the new one when a rename and a new expression arrive together.
   - **After a failed run** it says the run failed instead (R-OUT13).
+  - **A file picked by path in Results > Select is what it plots, until the next run**
+    (issue 1780, the user's ruling of 2026-11-27: *"The plot button reads it too"*;
+    `ase::ui::plot_picked`). Three sentences above then read differently. The picked file
+    is plotted whatever the session's own run did: with no results of its own, and after
+    a failed run, the button still draws the file and says nothing of that run. The
+    Values are filled from the session's own run as always (quietly), and once the
+    viewer has read the file the CIW says `ase: plotted from <file>, the file picked in
+    Results > Select; the Values are the last run's`. And a ticked row whose Value is a
+    sentence is offered to the viewer (`ase::ui::plot_targets`): the sentence speaks of
+    the session's own run, not of the file about to be read. The file is read as the
+    analysis of the row the dialog chose, with no digital database of the session's run
+    beside it. When the picked file is no longer on disk the button says so (`ase:
+    <file>, picked in Results > Select, is no longer there; the last run is plotted. Pick
+    a result again in Results > Select.`, without "the last run is plotted" when there is
+    none to plot) and does what it does with no pick. A saved result, the last run, a
+    file inside a saved result's folder and the session's own results file are no such
+    pick. Bands `OP6` and `OV36` of `test_wave_overlay_latest_1780`.
+    Since the review of that build (2026-11-27) the sentences are said after the plot,
+    of what the plot did (`ase::ui::plot_read_since`: the viewer read a result for this
+    press and has a waveform on screen). "plotted from" and "the last run is plotted"
+    are said only then. A session with no results of its own reads `ase: plotted from
+    <file>, the file picked in Results > Select; there are no Values, because the
+    session has no results of its own`. When the session's run left digital results the
+    sentence goes on `. The run's digital waveforms are not drawn from a picked file:
+    select Last run in Results > Select and plot again to see them`. A picked file that
+    is on disk and was written again without the analysis it was picked as leaves the
+    rows as they are and is said: `ase: could not plot from <file>, the file picked in
+    Results > Select: nothing was read as its <analysis> analysis; the viewer shows
+    what it showed. Pick a result again in Results > Select.`
+    (`ase::ui::lbl_plot_picked`, `ase::ui::lbl_plot_picked_gone`,
+    `ase::ui::lbl_plot_picked_unread`). And Direct Plot and Plot Difference read the
+    picked file too (R-OUT15).
+    Since the second review (2026-11-27; issue 1780 choice 52, not ruled) the button
+    says the like of the SESSION'S OWN results file: when that file is the result in
+    view and gave the viewer nothing to read as its analysis (a run wrote it again with
+    another analysis alone), a press leaves ASE-L's rows and their earlier versions as
+    they are, puts no row in the viewer and takes no undo step (`ase::ui::auto_plot`
+    returns after its settle; it redrew the row from the copy in memory until then),
+    and the CIW says `ase: could not plot from <file>: nothing was read as its
+    <analysis> analysis; the viewer shows what it showed. Run the simulation again, or
+    pick a result in Results > Select.` (`ase::ui::lbl_plot_picked_unread` with `picked`
+    0, in `ase::ui::plot_outputs`). A finished run's plot on such a file goes on as it
+    did. Bands `OP6`, `OV36`; `RK27` of `test_ase_replace_keeps_1765`.
+    Since the check of the third round (2026-11-27; issue 1780 choice 59, not ruled):
+    both `could not plot` sentences leave out `; the viewer shows what it showed` when
+    the press took ASE-L's rows out before anything was read: no row ticked, the
+    destination Replace, and a trace of ASE-L's in the target subwindow
+    (`ase::ui::plot_outputs` asks before the press and hands
+    `ase::ui::lbl_plot_picked_unread` `same` 0).
   - The Measurements dialog is not repainted by `~`: its Values are the simulator's own
     measurement output, which only a run changes. The Measures tab's own measurement rows
     (R-OUT18) are re-read with the other Values; a measurement that was not in the run
@@ -1221,8 +1270,10 @@ They should not influence the input to the simulator."* ADE-L is the floor
     Browser, the Calculator, Add Trace: there the user picks Replace for a plot of their own).
     **Which run a plot made by hand shows** depends on who asked (`ase::ui::auto_plot`'s
     `why`): after a **finished run** it goes on showing the run it was plotted from
-    (`wviewer::hold_manual`; its legend name ends in `@HH:MM:SS`, the time that run's data was
-    written), while ASE-L's rows are drawn from the new run; **`~`** brings every trace to
+    (`wviewer::hold_manual`; its legend name ends in `@HH:MM`, the time that run's data was
+    written, with the seconds only where two kept runs on screen would read the same or
+    with `wviewer_legend_seconds` 1: issue 1780, the ruling of 2026-11-27; a file loaded
+    by hand says its file name instead), while ASE-L's rows are drawn from the new run; **`~`** brings every trace to
     the result in view (`wviewer::hold_release`), under every destination, and so does the
     viewer's Reload (Ctrl-R, issue 1766). Under Append, New SubWin and New Win a finished run
     moves every trace to the new run, as before, except a trace that is kept on earlier
@@ -1231,7 +1282,34 @@ They should not influence the input to the simulator."* ADE-L is the floor
     stay until `~` or Ctrl-R. Nothing is kept across a run of another
     analysis than the viewer shows, for a trace with nothing to show on the earlier run, or
     when the new file cannot be read (waveform_viewer.md, "An earlier run, kept for the
-    traces plotted by hand").
+    traces plotted by hand"). Since the review of issue 1780's rulings (2026-11-27) a
+    run of another analysis also moves what an earlier plot had kept, under every
+    destination (`wviewer::load_other_release` for Append, New SubWin and New Win),
+    unless a kept waveform is of the analysis the run brings. The undo history follows
+    the keep of a finished run's plot (`wviewer::hist_pin_last`): `u` brings a trace
+    made by hand back on the run it was left on. And when the run's sweep does not
+    reach the X window a kept strip holds, the CIW names the waveforms the plot drew
+    outside it: `<names> have no data in the window shown, press f in the viewer to
+    fit.` (`ase::ui::plot_unseen_say`; not after `~`, which fits).
+    Since the second review (2026-11-27; issue 1780 choices 50 and 56, not ruled): when
+    a run of another analysis under Append, New SubWin or New Win moved what an earlier
+    plot had kept, one line says so, `Auto Plot: the result read is of another analysis,
+    so <n> traces kept on an earlier run show it again.` (`ase::ui::plot_follow_say`;
+    under Replace the same release said nothing until the check of the third round,
+    2026-11-27: it says the line too now, from the count `wviewer::hold_manual` notes,
+    and when later versions of a waveform went with the move the line ends `; 1 later
+    version of a waveform was taken out.`. Under Replace the count is of the kept
+    traces that stay on screen (not ASE-L's own in the target subwindow, which Replace
+    draws again), and nothing is said when a kept trace is of the analysis read;
+    choice 58, not ruled). And `u` brings a trace made by hand
+    back on the run it was left on also when it was DELETED before the run finished
+    (Replace), and deleted versions under every destination: the run before stays
+    loaded for that step, one of the two runs the history alone keeps
+    (`wviewer::hold_manual` over `wviewer::hist_vecs_kind`). Not for a step taken
+    back with `u` (the redo side of the tab shown) when the plot takes an undo point of
+    its own, which throws that side away: it takes one when the target subwindow holds
+    a trace of ASE-L's (`wviewer::owned_clear`), and nothing is kept for such a step
+    then (`wviewer::hist_stacks_of`; the check of the third round, choice 60).
     **Whether a finished run plots at all** is Results > Auto Plot Outputs After Simulation
     (`ase::ui::set_plot_after_sim`): the state key `plot_after_sim`, written only when it is
     not the default; the default is the rc variable `ase_plot_after_sim`, yes when unset. Off,
@@ -1243,11 +1321,17 @@ They should not influence the input to the simulator."* ADE-L is the floor
     results plotted"*). The Outputs, the title, the status and the schematic's annotation
     follow the result in view as before; the viewer's waveforms stay on the data they show,
     their legend names say which, and `~`, Ctrl-R or Alt-Shift-P brings the selected result
-    in. The dialog's status names the gestures that reach it: all three for a saved result
-    or the last run, Ctrl-R and Alt-Shift-P for a file picked by path (`~` plots the
-    session's own result), Ctrl-R alone when the selected analysis is not the one the
+    in. The dialog's status names the gestures that reach it: all three for a result of
+    the analysis the session plots (a saved result, the last run, and since the ruling of
+    2026-11-27 a file picked by path, which `~` now reads: R-OUT12), Ctrl-R and
+    Alt-Shift-P for a result of another analysis than the session plots, Ctrl-R alone when
+    the selected analysis is not the one the
     waveforms show (`ase::ui::rsel_commit`, `ase::ui::rsel_kept_how`; waveform_viewer.md,
-    "Overlay Latest"). `~` reads a saved result or the last run as the analysis of the row
+    "Overlay Latest"). For a file picked by path of another analysis than the session
+    plots the plot button is named too, since `~` reads such a file as the analysis of
+    its row: all three gestures, or the plot button and Ctrl-R when the waveforms show
+    another analysis than the one selected (the review of 2026-11-27). `~` reads a saved result, the last run or a picked file as the
+    analysis of the row
     the dialog chose (`ase::ui::auto_plot`), which a finished run forgets.
     Then, as before, R-OUT14's auto strips. A window the viewer's own zoom, View > Fit or a marker stored
     on a strip goes back to the rows that strip held, by traces (`wviewer::sw_stored`,
@@ -1258,7 +1342,12 @@ They should not influence the input to the simulator."* ADE-L is the floor
     A strip that comes back with the traces it had takes the view it showed (issue
     1733, user ruling 2026-11-22: *"yes, re-run which then plots in Replace mode should retain
     zoom level, not reset it"*): as shown for the same data, the axes the user moved for new
-    data (`doc/claude/specs/waveform_viewer.md`, "Keeping the view across a rebuild", R1-R3),
+    data, and for a strip whose every trace stays on an earlier run its Y as shown and
+    its X as shown when somebody zoomed it (issue 1780, the ruling of 2026-11-27: such a
+    strip draws none of the new data; since the review of that build an X nobody moved
+    follows the fit of its subwindow, so stacked strips stay on one time axis, where
+    this sentence said "both axes as shown")
+    (`doc/claude/specs/waveform_viewer.md`, "Keeping the view across a rebuild", R1-R3),
     matched among the target subwindow's old strips only; every other subwindow shows what it
     showed. Append keeps the strips already there the same way, and so do New SubWin and New
     Win for the plot already on screen. **Append**: the viewer's append rule in the target subwindow
@@ -1275,7 +1364,8 @@ They should not influence the input to the simulator."* ADE-L is the floor
     review round: the rebuild after the clear was plain and fitted them again, measured on
     band PV6 of `test_ase_plot_outputs`; it now carries the live view).
   - Failed runs, refusals and the op-only notice are unchanged (R-OUT12/R-OUT13), under every
-    choice.
+    choice. One exception since the ruling of 2026-11-27: with a file picked by path in
+    Results > Select, `~` plots that file whatever the session's own run did (R-OUT12).
   - **Direct Plot ALWAYS APPENDS** (user 2026-11-16, reversing the 2026-10-16 ruling of issue
     1663 from option (a) to option (c)): *"The Direct Plot, which is same as Ctrl-4 should
     always Append to the destination. The destination drop down is only for the ~ plot button
@@ -1298,18 +1388,72 @@ They should not influence the input to the simulator."* ADE-L is the floor
     When the batch reads a result the viewer does not show (Auto Plot off, another run),
     every trace already in the viewer that has data, ASE-L's rows included, is kept on the
     data it shows before the read (`wviewer::plot_keep`), its legend name ending in the time
-    of that data; only the nets picked are drawn from the new result. Such a batch is one
-    undo step, taken after the keep. Until the ruling a Direct Plot moved every waveform with
+    of that data (hours and minutes, `OUT@14:02`, since the ruling of 2026-11-27); only the
+    nets picked are drawn from the new result, and one line in the CIW says how many
+    waveforms stay on which run (`ase::ui::plot_stay_say`: `Direct Plot: 2 waveforms stay
+    on the run of 14:02. In the viewer, Alt-Shift-P draws the new run beside them and
+    Ctrl-R moves them to it.`). **Every batch is one undo step** (the user's ruling of
+    2026-11-27; until then only a batch that kept was one): `u` takes out exactly the nets
+    of the last batch, also when it was the first thing done in the viewer
+    (`wviewer::plot_undo_open`, `wviewer::plot_undo_close`, which gives the point back when
+    the plot changed nothing). A picked net whose strip shows an X window the new result
+    does not reach is named in the CIW with the key that fits (`ase::ui::plot_unseen_say`:
+    `v(vb) has no data in the window shown, press f in the viewer to fit.`). Until the
+    ruling of 2026-11-26 a Direct Plot moved every waveform with
     one version to the new result. Nothing is kept when the viewer already shows the result,
-    into an empty viewer, with no run yet, or when the batch reads another analysis than
-    the data in view (the waveforms follow it, as before). The difference of two nets
+    with no run yet, or when the batch reads another analysis than
+    the data in view (the waveforms follow it, as before); into a viewer with no waveform
+    on screen that follows the data in view, that data is kept only for a step of the undo
+    history that holds one. The difference of two nets
     (Alt-Shift-D) lands where a Direct Plot lands and keeps the waveforms the same way.
     A run of the session that finished after the viewer last read is a new result for
     both, whatever the results file's time and size say (`ase::ui::run_after_read`, the
     review of the ruling: a re-run of one bench can write a file of the same size, and one
     that ends within the second of the run before it has its time too).
+    **Under a file picked by path in Results > Select both read that file** (the review
+    of 2026-11-27; not ruled by the user, issue 1780 choice 37): `ase::ui::dp_finish`
+    asks `ase::ui::plot_picked_as`, and `ase::ui::pd_finish` and the key's entry
+    `ase::ui::plot_difference` ask `ase::ui::plot_picked`, so the net just picked comes
+    from the file the plot button, Ctrl-R and Alt-Shift-P read, until the next run. It
+    is read as the analysis of the row the dialog chose, with no digital database of the
+    session's run beside it, and a session that never ran is not told to run first.
+    The CIW line names the two keys only when they would read what the batch read
+    (`ase::ui::plot_keys_read`), and a waveform kept on a copy of the very result the
+    batch read goes back to its plain name before the line counts
+    (`ase::ui::plot_same_release`).
+    Since the second review (2026-11-27; choices 50 to 52, not ruled):
+    that release runs after every load of a batch that read, and an expression
+    waveform let go is computed again (`wviewer::expr_remake`). A click on a device
+    pin asks the PICKED file whether it holds the pin's current
+    (`ase::ui::sod_terminal_pick`; until then it asked the session's own results), and
+    a current that file lacks is refused with the file named (T9). A net the picked
+    file lacks is refused with the clause `; it was read from <file>, the file picked
+    in Results > Select: select Last run in Results > Select to plot from the session's
+    run` (`ase::ui::lbl_plot_picked_from`); in a session with no results file of its
+    own on disk (`ase::ui::plot_lastrun_there`) the clause ends after `the file picked
+    in Results > Select`, since Last run cannot be selected there (the check of the
+    third round, 2026-11-27; choice 59). When the session's run left digital results
+    the batch says once `ase: Direct Plot read <file>, the file picked in Results >
+    Select. The run's digital waveforms are not drawn from a picked file: select Last
+    run in Results > Select and plot again to see them`
+    (`ase::ui::plot_picked_digital_say`). A picked file that is on disk and gave
+    nothing to read as its analysis plots nothing, takes no undo step and is said in
+    the plot button's sentence (`ase::ui::lbl_plot_picked_unread`, R-OUT12); with no
+    pick the batch draws from the data in view as before. Since the check of the third
+    round (2026-11-27; choice 57, not ruled) a batch with no pick in force whose result
+    does not hold the analysis the session plots reads it as the analysis of the row
+    Results > Select noted (`ase::ui::rsel_noted`, `calc::raw_analyses`): with a saved
+    AC result selected under a session that plots its transient, the waveforms left on
+    the earlier run follow it and the line below is said, where the net used to land
+    in hertz beside waveforms left on a transient. A result that holds the session's
+    analysis is read as that one, as before. And a batch whose read lets
+    waveforms left on an earlier run follow another analysis, which now includes a
+    picked file of another analysis than the waveforms show, says one line: `Direct
+    Plot: the result read is of another analysis, so <n> traces kept on an earlier run
+    show it again.` (`ase::ui::plot_follow_say`); `u` does not bring them back.
     Spec: `doc/claude/specs/waveform_viewer.md`, "Overlay Latest"; rows `OP8`, `OV30`,
-    `OV31`, `OP9`, `OV32` of `test_wave_overlay_latest_1780`.
+    `OV31`, `OP9`, `OV32`, `OP11`, `OV34`, `OV37`, `OP6`, `OV36` of
+    `test_wave_overlay_latest_1780`; `RK28`, `RK30` of `test_ase_replace_keeps_1765`.
   - **The rc default** (user 2026-10-16, issue 1663): `ase_plot_dest` (`set_ne` in
     `src/xschem.tcl`) = `append` | `replace` | `newsubwin` | `newwin` (labels and any case
     accepted); empty = Replace; anything else = Replace with ONE CIW warning per bad value
@@ -2794,7 +2938,14 @@ half is R-OUT17.
   The plot flavour writes no session row, so the next deck would carry no
   probe for the pick. The trace is queued when the session's results file
   lists the vector (`ase::raw_vectors_present` on `ase::last_rawfile`; no
-  viewer and no loaded database needed) and otherwise the click says why the
+  viewer and no loaded database needed; while a file picked by path in
+  Results > Select is what the plots read, `ase::ui::plot_picked`, that file
+  is the one asked, and a current it lacks is refused with *"ase: terminal
+  current 'i(x1.xm1:d)' is not in <file>, the file picked in Results > Select:
+  select Last run in Results > Select to plot from the session's run"*: issue
+  1780, the second review of 2026-11-27; in a session with no results file of its
+  own the sentence ends *"... the file picked in Results > Select — pick it under
+  Outputs > To Be Saved > Select On Design and run"*, the check of the third round) and otherwise the click says why the
   results do not hold it, where that is known, and what to do next
   (`ase::probe_absent_groups`), each sentence opening *"ase: terminal current
   'i(x1.xm1:d)' is not in this session's results"* (several vectors of one
@@ -3544,8 +3695,22 @@ its rows.
   case the file is not read again. Since issue 1780's ruling of 2026-11-26 (R-OUT15's
   *Direct Plot leaves the waveforms where they are*), the waveforms already in the viewer
   are kept on the data they show before that read (`wviewer::plot_keep`), as a Direct Plot
-  keeps them, and a plot that kept them is one undo step; this was a choice of the builder
-  (issue 1780, choice 16), for the gesture shares Direct Plot's load and destination.
+  keeps them; this was a choice of the builder
+  (issue 1780, choice 16; confirmed by the user on 2026-11-27), for the gesture shares
+  Direct Plot's load and destination. Since the rulings of that day every difference is
+  one undo step, whether or not it kept (`wviewer::plot_undo_open`,
+  `wviewer::plot_undo_close`), the CIW says how many waveforms stay on which run in a
+  line that opens `Plot Difference:`, and a difference that lands in an X window the
+  result does not reach is named in the CIW, as after a Direct Plot (R-OUT15). Since the
+  review of that build (2026-11-27) the key arms on, and the difference reads, a file
+  picked by path in Results > Select while one is in force, as a Direct Plot does
+  (`ase::ui::plot_difference`, `ase::ui::pd_finish` over `ase::ui::plot_picked`); when
+  that file no longer holds the analysis the key chose, the refusal names the file and
+  what it holds. Since the second review (2026-11-27) a difference that read a picked
+  file says what a Direct Plot says there (R-OUT15): the run's digital waveforms are
+  not drawn from a picked file, a refusal of the Calculator's plot ends in the clause
+  that names the picked file and the cure, and waveforms left on an earlier run that
+  follow a read of another analysis are named in a line that opens `Plot Difference:`.
   **The label** (the user, 2026-11-23: *"the waveform name needs to be
   v(x1.PLUS)-v(x1.MINUS) and not expr1. expr1 is meaningless to the user"*). The trace is
   shown under the difference written out with its two nets, `ase::diff_label`:

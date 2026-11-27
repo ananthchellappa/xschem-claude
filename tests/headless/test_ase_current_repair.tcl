@@ -381,6 +381,11 @@ rename wviewer::clear_graph_traces wviewer::clear_graph_traces_real
 rename wviewer::regenerate wviewer::regenerate_real
 rename wviewer::add_trace wviewer::add_trace_real
 rename ase::session_state ase::session_state_real
+## issue 1780: the plot button asks whether its load read (wviewer::hold_settle)
+## and puts no row in the viewer for one that read nothing; the stand-in for
+## the load, above, stands for one that read
+rename wviewer::hold_settle wviewer::hold_settle_real
+proc wviewer::hold_settle {token} { return 1 }
 proc wviewer::ensure_auto_graph {token} { return 0 }
 proc wviewer::clear_graph_traces {token gi} { return }
 proc wviewer::regenerate {token args} { return }
@@ -537,7 +542,7 @@ proc wviewer::signal_list_all {token {statusVar {}}} { return {} }
 
 ## --- restore every stub before the engine legs -----------------------------
 foreach p {signal_list_all open attach_raw plot_signals ensure_auto_graph \
-           clear_graph_traces regenerate add_trace} {
+           clear_graph_traces regenerate add_trace hold_settle} {
   rename wviewer::$p {}
   rename wviewer::${p}_real wviewer::$p
 }

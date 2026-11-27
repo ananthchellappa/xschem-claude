@@ -1178,11 +1178,12 @@ proc readout {x} {
     return $out
 }
 # A name on the bar without the cue of a trace kept on an earlier run. Since
-# issue 1780 the bar names such a trace as its legend does (`v(b)-v(a)@01:02:03`),
+# issue 1780 the bar names such a trace as its legend does (`v(b)-v(a)@01:02`,
+# with seconds when two kept runs of one minute are on screen),
 # so that the versions of a waveform are told apart there too; the rows here
 # ask for a trace by its label, and rd_cue for the cue itself.
 proc rd_plain {name} {
-    regsub {@(([A-Z][a-z][a-z][0-9][0-9]_)?[0-9][0-9]:[0-9][0-9]:[0-9][0-9]|earlier)$} $name {} name
+    regsub {@(([A-Z][a-z][a-z][0-9][0-9]_)?[0-9][0-9]:[0-9][0-9](:[0-9][0-9])?|earlier)$} $name {} name
     return $name
 }
 # what the bar reads under `label` at each of `times` (the first entry of that
@@ -2817,12 +2818,16 @@ group GG {
     set we [at_rt [pd_sub $::T2(e) $::T2(a)]]
     set r2 [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3]
     set ::notices {}
+    # every difference is one undo step (issue 1780, as ruled): the first
+    # press takes the later difference out, the second brings the first back
+    gz_vkeys 0 1 u 0
+    set one [gg_labels]
     gz_vkeys 0 1 u 0
     set undone [list [gg_labels] [near [rd_at {v(b)-v(a)} $::RT] $wb 2e-3]]
-    gz_vkeys 0 1 U $::SHIFT
-    check "GG14 a difference removed (the subwindow cleared, then the ~ button under Replace) after a run, a second difference of two other nets computed into the vector name the first one left free, and one press of the real undo key: the first difference is back under its label and the bar reads the new run's b minus a there, which the row's own numbers put well apart from e minus a; one press of the real redo key then puts the later difference back, and the bar reads e minus a under that label; nothing is said about an empty trace" \
-        [list [expr {$v1 ne {} && $v1 eq $v2}] $had $r2 [expr {[apart $wb $we] > 0.3}] $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
-        {1 {NEG v(e)-v(a)} ok 1 {{NEG v(b)-v(a)} ok} {NEG v(e)-v(a)} ok {}}
+    gz_vkeys 0 2 U $::SHIFT
+    check "GG14 a difference removed (the subwindow cleared, then the ~ button under Replace) after a run, a second difference of two other nets computed into the vector name the first one left free, and two presses of the real undo key (the first takes the later difference out: it is a step of its own): the first difference is back under its label and the bar reads the new run's b minus a there, which the row's own numbers put well apart from e minus a; two presses of the real redo key then put the later difference back, and the bar reads e minus a under that label; nothing is said about an empty trace" \
+        [list [expr {$v1 ne {} && $v1 eq $v2}] $had $r2 [expr {[apart $wb $we] > 0.3}] $one $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
+        {1 {NEG v(e)-v(a)} ok 1 NEG {{NEG v(b)-v(a)} ok} {NEG v(e)-v(a)} ok {}}
     # the same with net b gone from the result: the first difference, brought
     # back, cannot be evaluated, and the later trace's numbers are not its own
     set ::OMIT {} ; set ::RUNSEL 1
@@ -2839,12 +2844,14 @@ group GG {
     set had [gg_labels]
     set ::notices {}
     gz_vkeys 0 1 u 0
+    set one [gg_labels]
+    gz_vkeys 0 1 u 0
     set undone [list [gg_labels] [rd_at {v(b)-v(a)} $::RT] [nsaid $gone] [llength [gg_lost]]]
     set ::notices {}
-    gz_vkeys 0 1 U $::SHIFT
-    check "GG15 the same with net b not in the new result: the first difference, back by one press of the undo key, is empty -- the bar has no entry under its label, where the later difference's numbers would stand -- and the sentence that names it, the net and what to do is said once; after one press of the redo key the later difference reads e minus a again, with nothing said" \
-        [list $had $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
-        [list {NEG v(e)-v(a)} [list {NEG v(b)-v(a)} {MISSING MISSING MISSING} 1 1] {NEG v(e)-v(a)} ok {}]
+    gz_vkeys 0 2 U $::SHIFT
+    check "GG15 the same with net b not in the new result: the first press of the undo key takes the later difference out, and the first difference, back by the second press, is empty -- the bar has no entry under its label, where the later difference's numbers would stand -- and the sentence that names it, the net and what to do is said once; after two presses of the redo key the later difference reads e minus a again, with nothing said" \
+        [list $had $one $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
+        [list {NEG v(e)-v(a)} NEG [list {NEG v(b)-v(a)} {MISSING MISSING MISSING} 1 1] {NEG v(e)-v(a)} ok {}]
     # the same across analyses: the first difference is of the transient, the
     # run that follows is the DC sweep's, and an expression added while the
     # viewer shows the sweep takes the vector's name. Brought back, the first

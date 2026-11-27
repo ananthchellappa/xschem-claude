@@ -20,7 +20,26 @@ Newest entries on top.
 - **Project state:** branch `ovl-latest` on `fluid-editing` at `40a61028e`, issue 1780
   (`doc/claude/specs/waveform_viewer.md`, "Overlay Latest"). Amended 2026-11-26 (branch `dp-stay` at
   `b308680e8`) for the user's ruling of the builder's fifth choice: a Direct Plot leaves
-  every waveform where it is.
+  every waveform where it is. Amended 2026-11-27 (branch `rulings-1780` on `b047b77b3`)
+  for the user's rulings of that day: the names end in hours and minutes, a file loaded
+  by hand is named by its file, the CIW says what a Direct Plot left where, every Direct
+  Plot is one `u`, `u` brings a waveform back on the run it showed, a strip that stays
+  keeps its view, and the plot button reads a file picked by path (issue 1780, "The
+  rulings of 2026-11-27, built"; issue 1781). Amended 2026-11-27 once more (branch
+  `repairs`, on that build over `b047b77b3`) for the repairs made after its review: a
+  Direct Plot and a Plot Difference read a picked file too, a strip that stays keeps its
+  Y and a zoomed X while an X nobody zoomed follows its subwindow, a finished run's plot
+  and Alt-Shift-P say when data lies outside the window, `u` brings a waveform back
+  after a finished run's plot too, and the undo history alone keeps the two newest runs
+  (issue 1780, "The review of the rulings"; choices 37 to 46 there are not ruled yet).
+  Amended 2026-11-27 a third time (branch `repairs2`, on those repairs) for the third
+  repair round, made after a second review: two runs of one minute show their seconds
+  whichever trace shows them, a plot under a picked file says more of what it read, a
+  line says when waveforms left on an earlier run follow another analysis, and a trace
+  deleted before a finished run's plot comes back on the run it showed (issue 1780,
+  "The second review and the third repair round"; choices 47 to 56, not ruled yet).
+  A last check of that round brought eight small repairs more ("The check of the third
+  round"; choices 57 to 60, not ruled yet).
 
 **Press Alt-Shift-P in the Waveform Viewer** (File > Overlay Latest). Every waveform that
 shows an earlier result gets a second trace in its strip, showing the result ASE-L has in
@@ -33,9 +52,15 @@ view, in a lighter shade of the same colour. The earlier trace stays.
 | selected a saved result (Results > Select) | what it showed: **a select plots nothing** | Alt-Shift-P adds the saved result beside it; Ctrl-R or `~` replaces |
 
 - **Which trace is which.** The earlier one's legend name ends in the time its data was
-  written (`v(out)@14:02:11`; `@Nov25_14:02:11` for another day) or, for a result saved in
-  ASE-L, in the name it was saved under (`v(out)@golden`). The one on the result in view has
-  the plain name. The cursor read-out and the Delete dialog name them the same way.
+  written, in hours and minutes (`v(out)@14:02`; `@Nov25_14:02` for another day); for a
+  result saved in ASE-L, in the name it was saved under (`v(out)@golden`); for a file you
+  loaded by hand, in its file name without the directory (`v(out)@f12foo`). The seconds
+  show (`v(out)@14:02:11`) only where two earlier runs on screen in one window would
+  otherwise read the same, whichever trace shows each of them (an analog or a digital
+  one), or always with `set wviewer_legend_seconds 1` in an rc file.
+  The analog and the digital waveforms of one run read the same time.
+  The one on the result in view has the plain name. The cursor read-out, the Delete
+  dialog and the heading of the right-click menu on a trace name them the same way.
 - **Again and again.** Each press after another run (or another select) adds one more
   version of each waveform, in the next shade: 40 % towards white, 35 % towards black, 65 %
   towards white, 60 % towards black, then the list starts again. `set wviewer_overlay_shades
@@ -44,14 +69,61 @@ view, in a lighter shade of the same colour. The earlier trace stays.
 - **A Direct Plot leaves every waveform where it is** (your ruling of 2026-11-26: *"Stay
   on run 1 -- Direct Plot adds only the net you clicked. OUT and IN keep showing run 1,
   with names like OUT@14:02:11. Alt-Shift-P can then overlay run 2 on them, and Ctrl-R
-  moves everything to run 2."*). After another run with Auto Plot off, Ctrl-4 (or Results >
+  moves everything to run 2."*). The time in such a name now reads hours and minutes,
+  `OUT@14:02` (your ruling of 2026-11-27; the seconds as above). After another run with
+  Auto Plot off, Ctrl-4 (or Results >
   Direct Plot) draws only the nets you click from the new run; every waveform already in
   the viewer stays on the run it shows, with that run's time in its name, versions and
-  single traces alike. `u` takes the picked nets back out. When the viewer already shows
-  the latest run, nothing is kept and nothing is renamed. The difference of two nets
-  (Alt-Shift-D) does the same. A finished run under Append still moves a waveform that
+  single traces alike. The CIW says it in one line: `Direct Plot: 2 waveforms stay on the
+  run of 14:02. In the viewer, Alt-Shift-P draws the new run beside them and Ctrl-R moves
+  them to it.` (The sentence about the two keys is left out in the rare case that they
+  would read another result than the plot read.) When the viewer already shows
+  the latest run, nothing is kept, nothing is renamed and nothing is said. The difference
+  of two nets (Alt-Shift-D) does the same, and its line opens `Plot Difference:`. A
+  finished run under Append still moves a waveform that
   follows the result to the new run; the versions, and the waveforms a Direct Plot or a
-  select left on an earlier run, stay until `~` or Ctrl-R.
+  select left on an earlier run, stay until `~` or Ctrl-R. A plot or a run of another
+  analysis than the window shows moves every waveform to it, the ones left on an earlier
+  run too: seconds and hertz do not share a window. So does a plot that reads a file of
+  another analysis you picked by its path, or a saved result you selected in Results >
+  Select that does not hold the analysis your session plots (choice 57). When waveforms
+  left on an earlier run move
+  this way the CIW says so: `Direct Plot: the result read is of another analysis, so 2
+  traces kept on an earlier run show it again.` (`Plot Difference:` for a difference,
+  `Auto Plot:` for a finished run; when a waveform's later versions go with the move
+  the line adds `; 1 later version of a waveform was taken out`). `u` after it
+  takes out the nets you sent and does not move them back (issue 1780, choice 50, waits
+  for your word).
+- **Every Direct Plot is one `u`.** `u` takes out exactly the nets of the last Direct Plot
+  (or the last difference) and nothing more, whether or not waveforms stayed, and also
+  when that plot was the first thing done in the viewer; `U` puts them back.
+- **`u` and `U` bring a waveform back on the run it showed**, whichever gesture left it
+  there: a Direct Plot, a difference, Alt-Shift-P, Results > Select, and a finished run's
+  plot for the traces it left behind (your own under Replace, the versions under the
+  other destinations; ASE-L's outputs follow each run and come back on the result in
+  view). A net you deleted before a Direct Plot comes back showing what it showed, with
+  that run's time in its name, and so does a trace of your own that you deleted before
+  a finished run's plot under Replace: it comes back on the run it showed, not on the
+  new one (under Append a trace of your own follows each run, on screen and at `u`
+  alike). For a waveform that is no longer on screen the viewer keeps the two earlier
+  results it set aside last; a step older than that comes back on the
+  result in view under its plain name, and so does every step after Ctrl-R or `~`, or
+  after a result of another analysis was loaded.
+  After `u` or `U` an axis that was automatic is still automatic, so
+  the next Ctrl-R or Alt-Shift-P fits it (issue 1781).
+- **A strip whose waveforms all stay keeps its Y exactly, and its X when you zoomed
+  it**: at a finished run's plot under every destination, at a Direct Plot, and at
+  Alt-Shift-P for a strip that gets no second trace. An X you did not zoom or pan
+  follows the strips beside it to the new run's sweep, so stacked strips stay on one
+  time axis. `~` and Ctrl-R fit the strip to the result. (Your ruling of 2026-11-27
+  says "keeps its X and Y exactly"; the unzoomed X is a decision made at the repair and
+  waits for your word: issue 1780, choice 39.)
+- **A waveform with no data in the window.** The strip of a net you send joins the X
+  window the strips beside it show. When the new run does not reach that window (a
+  shorter re-run, into a window zoomed past its end) the strip is empty and the CIW says
+  `v(vb) has no data in the window shown, press f in the viewer to fit.` A finished run's
+  plot says the same line for the waveforms it drew outside the window, and Alt-Shift-P
+  for the traces it added. `~` and Ctrl-R never say it: they fit the strips.
 - **Back to one trace of each:** Ctrl-R in the viewer, or `~` in ASE-L. The first trace
   stays, in its own colour, on the result in view. `u` takes back the last press only.
 - **Nothing to overlay?** A small window says why and nothing changes: every waveform is on
@@ -67,16 +139,56 @@ view, in a lighter shade of the same colour. The earlier trace stays.
   shown (the analyses were changed before the run), the key says so and Ctrl-R replaces
   the waveforms with the result, read as the analysis ASE-L names.
 - **A file typed into the viewer's Location bar** is loaded into every waveform, after a
-  select too.
+  select too. A waveform that a later gesture leaves on such a file is named by the file,
+  `v(out)@f12foo`, not by a time; two files of one name in two directories read the same.
+  Only `.raw` and `.vcd` are taken off the name. An earlier state of a file that stays
+  beside a later state of the same file adds its time, `v(out)@f12foo_14:02`.
 - **Only what is in the viewer gets a version.** An output ticked Plot in ASE-L that is not
   in the viewer is not added; `~` plots those.
 - **What changed for Results > Select.** Until this issue a select redrew every waveform
   from the selected result at once. It no longer does: the Outputs values, the title and
   the annotation follow the selection as before, the waveforms wait for `~`, Ctrl-R or
   Alt-Shift-P, and the dialog's status line says so and names the gestures that work: all
-  three for a saved result or the last run; Ctrl-R and Alt-Shift-P for a file picked by
-  path (`~` plots the session's own result); Ctrl-R alone when the selected analysis is
-  not the one the waveforms show.
+  three for a result of the analysis the session plots (a saved result, the last run, a
+  file picked by path); Ctrl-R and Alt-Shift-P for one of another analysis; Ctrl-R alone
+  when the selected analysis is not the one the waveforms show. For a file picked by
+  path of another analysis the plot button is named too, since it reads such a file as
+  the analysis of its row: `... which are of another analysis. The plot button (~) here,
+  or Ctrl-R in the viewer, brings them to this result.`
+- **The plot button (~) reads a file picked by path** in Results > Select, until the next
+  run (your ruling of 2026-11-27; before it `~` plotted the session's own result). It
+  plots the file also when the session's own last run failed or there is none. The
+  Values of the Outputs pane are still the session's own run's, and the CIW says so:
+  `ase: plotted from f12foo.raw, the file picked in Results > Select; the Values are the
+  last run's`, or `... there are no Values, because the session has no results of its
+  own`. When the file is gone: `ase: f12foo.raw, picked in Results > Select, is no
+  longer there; the last run is plotted. Pick a result again in Results > Select.` When
+  it is there but no longer holds the analysis it was picked as: `ase: could not plot
+  from f12foo.raw, the file picked in Results > Select: nothing was read as its tran
+  analysis; the viewer shows what it showed. Pick a result again in Results > Select.`
+  The run's digital waveforms are not drawn from a picked file; the button says so (and
+  so do a Direct Plot and a Plot Difference, below), and
+  Results > Select > Last run and a plot bring them back. With no pick, when the
+  session's own results file no longer holds the analysis the viewer shows, the button
+  moves nothing and says `ase: could not plot from <file>: nothing was read as its tran
+  analysis; the viewer shows what it showed. Run the simulation again, or pick a result
+  in Results > Select.` (Pressed with no row ticked under Replace, the button takes
+  ASE-L's rows out as it always does, and both sentences then leave out `the viewer
+  shows what it showed`.)
+- **Direct Plot and Plot Difference read the picked file too**, while it is picked
+  (decided at the repair of 2026-11-27, not ruled yet: issue 1780, choice 37). So the
+  net you send, the plot button, Ctrl-R and Alt-Shift-P all read one file, and a session
+  that never ran can plot from a picked file without being told to run first. What
+  they say there (choice 52, not ruled yet): when your run left digital waveforms,
+  `ase: Direct Plot read f12foo.raw, the file picked in Results > Select. The run's
+  digital waveforms are not drawn from a picked file: select Last run in Results >
+  Select and plot again to see them`; for a net the picked file does not hold, the
+  refusal ends `; it was read from f12foo.raw, the file picked in Results > Select:
+  select Last run in Results > Select to plot from the session's run` (in a session
+  that has no run of its own it ends after the file's name); a click on a
+  device pin asks the picked file whether it holds that pin's current; and when the
+  picked file no longer holds the analysis it was picked as, a Direct Plot plots
+  nothing and says the plot button's `could not plot from f12foo.raw ...`.
 - **A saved state** holds one trace of each waveform; the earlier results live in memory
   only.
 
@@ -232,7 +344,8 @@ the same.
 Why a trace can lag behind: under the plot destination Replace a finished run replaces
 only the plots ASE-L made itself, and leaves what you plotted yourself on the run it was
 plotted from (Q107). Such a trace's legend name ends in that run's time, for example
-`v(out)@14:02:11`.
+`v(out)@14:02` (hours and minutes since 2026-11-27; the seconds show only where two
+earlier runs on screen would otherwise read the same, Q112).
 
 Rows: `tests/headless/test_wave_reload_1766.tcl`.
 

@@ -623,7 +623,16 @@ bind .drw <Alt-Shift-Key-6>     {cadence::annot_tran;             break}
 #                           second, and so on, as whole percents: above zero
 #                           towards white, below zero towards black. Past the
 #                           end of the list it starts again.
+#   wviewer_legend_seconds  a waveform left on an earlier run says which in
+#                           its legend name: OUT@14:02 for the session's own
+#                           run, OUT@golden for a saved result, OUT@f12foo for
+#                           a file loaded by hand.
+#                           0 = DEFAULT: the time has no seconds, except
+#                           where two kept runs on screen in one viewer window
+#                           would read the same (OUT@14:02:11, OUT@14:02:40).
+#                           1 = the time always has its seconds.
 # set wviewer_overlay_shades {40 -35 65 -60}
+# set wviewer_legend_seconds 0
 
 # Waveform-viewer GRID density. The dashed grid inside each strip used to light
 # half its pixels (a 2-on/2-off dash); it now lights a quarter (1-on/3-off),

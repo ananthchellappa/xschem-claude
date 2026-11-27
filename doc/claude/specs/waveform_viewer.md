@@ -419,7 +419,10 @@ terminal current" (the pick) and R-OUT17 (the deck and the report).
   says so (ase_l.md T12).
 - **Direct Plot plots a terminal only if the last run saved it.** Direct Plot
   writes no session row, so it adds no probe to a deck. The click queues the
-  trace when the session's results file lists the vector, and otherwise says
+  trace when the session's results file lists the vector (while a file picked
+  by path in Results > Select is what the plots read, that file is asked, and
+  a current it lacks is refused with the file named: issue 1780, the second
+  review of 2026-11-27), and otherwise says
   *"ase: terminal current 'i(x1.xm1:d)' is not in this session's results"*
   and why, where that is known (`ase::ui::sod_terminal_pick`,
   `ase::probe_absent_groups`; ase_l.md T9): *"…: <program>, the simulator of
@@ -1445,7 +1448,11 @@ viewer. Rows named here are in `tests/headless/test_wave_overlay_latest_1780.tcl
   analysis ASE-L has in view, and the waveforms of the other one are left and counted.
   Ctrl-R follows the same rule unless the dialog chose the row, and the plot button reads
   a saved result or the last run as the row the dialog chose (`ase::ui::auto_plot`), so the
-  three agree. Where the file holds none of the analysis shown (the session's analyses
+  three agree. Since the user's ruling of 2026-11-27 the plot button reads a file picked
+  by path the same way, in place of the session's own file, until the next run
+  (`ase::ui::plot_picked`; "Results > Select plots nothing" below), and since the review
+  of that build a Direct Plot and a Plot Difference read it too
+  (`ase::ui::plot_picked_as`). Where the file holds none of the analysis shown (the session's analyses
   were changed and it ran again), Ctrl-R reads it as the analysis ASE-L names and
   replaces the waveforms, as the small window says. Rows `OV12`, `OV20`, `OV27`, `OV29`.
 - **What happens** (`wviewer::overlay_latest`):
@@ -1457,7 +1464,9 @@ viewer. Rows named here are in `tests/headless/test_wave_overlay_latest_1780.tcl
      (`wviewer::ovl_versions`): its latest version as it was before it was kept, appended
      to its strip, in the same layer and a shade. A waveform one of whose versions follows
      the data in view gets none, whichever version that is. A version kept on the very
-     data that is loaded again just loses its pin. That covers a finished run that plotted
+     data that is loaded again just loses its pin (`wviewer::ovl_member`; the file is
+     the one the kept copy's record names, handed in as `heldpath`, so this holds in a
+     run directory with a space in its name too). That covers a finished run that plotted
      nothing, a finished run whose plot left the traces made by hand on the earlier run,
      and Results > Select, alike.
   The versions added to the tab shown are one undo step; a press that changes only a tab
@@ -1477,12 +1486,72 @@ viewer. Rows named here are in `tests/headless/test_wave_overlay_latest_1780.tcl
   second, ... later version are `wviewer_overlay_shades` (default `40 -35 65 -60`; past
   the end the list starts again). Rows `OP1`, `OV5`, `OV24`.
 - **The earlier versions say which data they show**: the legend cue of a kept trace
-  (`wviewer::held_cue`), which the cursor read-out and the Delete dialog carry too. A
-  result saved in ASE-L says its name (`@golden`); data of another day says the day too
-  (`@Nov25_14:02:11`, `wviewer::when_text`). The time is the kept database's own
+  (`wviewer::held_cue`: `@` and the ending `wviewer::held_end` makes), which the cursor
+  read-out and the Delete dialog carry too. The ending is one of four
+  (`wviewer::held_base`), recorded when the data is kept (`wviewer::held_rec`) from
+  what the load that read the file noted of it (`wviewer::read_note`, in the second
+  item):
+  - a result saved in ASE-L says its name (`@golden`);
+  - a file loaded by hand says its file name, with no directory and no results
+    extension: `.raw` and `.vcd` go, in any case, and any other ending stays, so `run.1`
+    reads `@run.1` (`@f12foo`, `wviewer::file_end`; the user's ruling of 2026-11-27: *"It
+    is named by its file name, without the directory: v(out)@f12foo. Two files of one
+    name in two directories would then read the same."*). A file is loaded by hand when
+    it is neither a saved result nor the session's own result, which is the results
+    file of a run of the window's session or one of that run's digital results
+    (`wviewer::own_result`); a window with no ASE-L session has no file of its own.
+    **Whose result a file is, is noted when the file is READ** (the second review of
+    the rulings, N2-8). Every load of `wviewer::attach_raw` notes, of each database it
+    read, whether the file was the session's own on that day and when the results file
+    of that load was written (`wviewer::read_note`), and a keep reads that note
+    (`wviewer::read_noted`) for as long as the database still holds the file state the
+    load recorded. So the session's own earlier run keeps its time after Setup > Run
+    Directory was changed between two runs; asked at the keep, it was named as a file.
+    Where no note stands (a file read by Results > Select or by the Location bar, or
+    read again by hand since), the session is asked at the keep, by the PATH it
+    writes, on disk or not (`ase::live_writes`, `ase::live_rawpath`): a launch deletes
+    the results file and a run that fails writes none, and a waveform kept at such a
+    moment still shows the session's own earlier run (the review of the rulings, N1).
+    Two kept states of one such file that both have a trace on screen add their time
+    after `_` (`@f12foo_14:02`), and so does one kept state when the result in view is
+    that very file as it was written later (`wviewer::held_in_view`). Two states are of
+    one file when the path in their kept names is the same, so two files of one name in
+    two directories never add a time;
+  - the session's own run says when its data was written, in hours and minutes
+    (`@14:02`; `@Nov25_14:02` for another day, `wviewer::when_text`). The user,
+    2026-11-27: *"For @time, I believe HR:MIN should be sufficient. Don't add seconds.
+    Allow user to add seconds if she wishes through a setting variable"*, and, asked about
+    two runs of one minute: *"Yes, for that unlikely case of two runs sharing same HH:MM,
+    we will then display HH:MM:SS."* So the seconds show (`@14:02:11`) where another kept
+    RUN of the same window, of the same minute and written at another time, has a trace
+    on screen in any tab, whichever file shows it (`wviewer::held_tell`,
+    `wviewer::held_shown`), and always with the rc
+    variable `wviewer_legend_seconds` 1 (`wviewer::legend_seconds`; default 0). The name
+    is made at every redraw, so it gains and loses its seconds as traces come and go.
+    Two runs of one minute read apart also when one is on screen by an analog waveform
+    and the other by a digital one (the second review of the rulings, N2-1 and N2-2;
+    between the two reviews a twin had to be another kept copy of the same file, which
+    is now the rule for a file loaded by hand only).
+    One run is one run: a keep records a mixed-signal run's results file and its
+    digital result under ONE time, and records of one time are no twins. That time is
+    the one of the results file the digital result was read with, as the load noted it
+    (`wviewer::run_when`, asked by `wviewer::hold_manual`; N2-3), also when that file
+    is not the data in view at the keep. So the analog and the digital waveforms of one
+    run read the same time (the review of the rulings, N3 and R2; until then they read
+    a second, or a minute, apart). A digital result of which no load noted anything,
+    kept with no results file of the session in the window, keeps its own file's time;
+  - data of which nothing was noted says `@earlier`.
+
+  The time is the kept database's own
   (`wviewer::when_of`: the file state noted at its load), so a read that failed between
   two presses does not turn it into `@earlier`, and a file loaded beside the result does
-  not get the result's time. Rows `OP5`, `OV23`.
+  not get the result's time (since the ruling it says its file name). A sentence that
+  names what a waveform is left on words it from the same ending
+  (`wviewer::held_kind_text`, `wviewer::held_words`), and the right-button menu on a
+  waveform is headed by the whole legend name (`wviewer::trace_menu_build`). A kept name
+  is numbered over every viewer window (`wviewer::held_name_new`, `wviewer::held_number`),
+  so two sessions that write one results file never read each other's kept runs. Rows
+  `OP5`, `OV23`, `OV35`, `OV38`.
 - **A version stays on its data.** A load made by a door that knows nothing of versions (a
   finished run under Append) keeps the versions that follow the result on what they show
   before it reads (`wviewer::attach_raw`, `wviewer::hold_manual` with `every` 2: the
@@ -1495,25 +1564,103 @@ viewer. Rows named here are in `tests/headless/test_wave_overlay_latest_1780.tcl
   waveforms already in the viewer switch to the new run?"*, answered *"Stay on run 1 --
   Direct Plot adds only the net you clicked. OUT and IN keep showing run 1, with names like
   OUT@14:02:11. Alt-Shift-P can then overlay run 2 on them, and Ctrl-R moves everything to
-  run 2."*). Before `ase::ui::dp_finish` reads a result the viewer does not show, every
+  run 2."*; since the ruling of 2026-11-27 the time in such a name reads hours and
+  minutes, `OUT@14:02`, as the bullet above says). Before `ase::ui::dp_finish` reads a result the viewer does not show, every
   trace that has data is kept on what it shows, ASE-L's own rows included, as Alt-Shift-P
   keeps them (`wviewer::plot_keep`: `wviewer::hold_manual` with `every` 1); the read then
   brings the result in and only the nets picked are drawn from it, and the kept traces'
   legend names carry the cue. Alt-Shift-P afterwards draws the result beside each kept
   waveform and none beside the nets just picked; Ctrl-R and the plot button bring
-  everything to the result, one trace of each. A Direct Plot that kept is one undo step,
-  taken after the keep: `u` takes the picked nets out and leaves the waveforms on what they
+  everything to the result, one trace of each. **Every Direct Plot is one undo step** (the
+  user's ruling of 2026-11-27: *"`u` always takes out exactly the nets of the last Direct
+  Plot, nothing more, also when that plot was the first thing done in the viewer. Plot
+  Difference the same."*; until then only a plot that kept took a point).
+  `wviewer::plot_undo_open` takes the point after the load and its settle, right before
+  the nets land, having folded the strips without their axis ranges, and
+  `wviewer::plot_undo_close` gives it back, with the redo side as it was, when the plot
+  left the model as the point holds it (every net refused in single-plot). `u` takes the
+  picked nets out and leaves the waveforms on what they
   show. **Nothing is kept** (`wviewer::plot_keep_wanted`) when the data in view is the
   result as it stands on disk (`wviewer::shows_result`; also after a select of the last
   run, which drops the window's record of its last read), when nothing is loaded, or when
   the read brings another analysis than the data in view is of (the waveforms follow it,
-  as before the ruling: seconds and hertz do not share an axis); a viewer with no trace
-  that has data, and a plot with no run yet, keep nothing either. A read that finds
-  nothing takes the keep back (`wviewer::hold_settle`) and takes no undo step. The
+  as before the ruling: seconds and hertz do not share an axis); a plot with no run yet
+  keeps nothing either. Since the review of the rulings of 2026-11-27 the waveforms an
+  EARLIER plot left on a run follow such a read too (`wviewer::kept_follow`, reached from
+  `wviewer::plot_keep` and, for a finished run's plot under Append, New SubWin and New
+  Win, from `wviewer::load_other_release`), unless one of
+  the kept waveforms is of the analysis the read brings; a read that finds nothing puts
+  them back (`wviewer::hold_settle`). `wviewer::plot_keep` asks it in two cases. The
+  read brings another analysis than the data in view is of (`wviewer::plot_other_type`).
+  Or, since the second review, the data in view already IS the result as it stands and
+  no waveform on screen shows its analysis (`wviewer::shown_types`): that is the state
+  Results > Select of a file by path leaves, so a plot that reads a picked file of
+  another analysis moves the kept waveforms too, where an AC net landed beside
+  waveforms left on a transient. A picked file of the analysis the waveforms show
+  moves nothing, and a kept digital waveform, which names its own database, is not a
+  waveform of another analysis. **One line in the CIW says how many traces followed**
+  (`ase::ui::plot_follow_text`, said by `ase::ui::plot_follow_say` from the count
+  `wviewer::kept_followed` hands out once), in the words Ctrl-R has for the same
+  release: `Direct Plot: the result read is of another analysis, so 2 traces kept on an
+  earlier run show it again.`; a difference opens `Plot Difference:`, a finished run's
+  plot `Auto Plot:` (under Append, New SubWin and New Win from the third repair round;
+  under Replace too since the check of that round, 2026-11-27, where
+  `wviewer::hold_manual` notes the count in its "another analysis" arm: the kept
+  traces that stay on screen, so not ASE-L's own in the target subwindow, which
+  Replace draws again, and no note when a kept trace is of the analysis read). When later
+  versions of a waveform went with the move (they would have drawn one curve twice)
+  the line ends `; 1 later version of a waveform was taken out.`, as Ctrl-R says it
+  (`wviewer::held_stay`, `wviewer::kept_followed`'s second answer; choice 58, not
+  ruled). It is not said when the read found nothing. `u` after such a plot takes the plotted nets out and does not put the
+  waveforms back on the run they were left on (issue 1780, choice 50, not ruled).
+  Rows `RK28` and `RK30` of `test_ase_replace_keeps_1765`. A read that finds
+  nothing takes the keep back (`wviewer::hold_settle`); the plot is one undo step all the
+  same. The
   difference of two nets picked on the schematic (`ase::ui::pd_finish`) reads the same
   result through the same load and lands where a Direct Plot lands, and keeps the
   waveforms the same way. Rows `OP8`, `OV30`, `OV31` (the real Ctrl-4, click and ESC of
-  `src/cadence_style_rc`). The review of that change (rows `OP9`, `OV32`):
+  `src/cadence_style_rc`), `OV37`.
+  **What the plot says** (the user's rulings of 2026-11-27; rows `OP11`, `OV37`). When the
+  plot read a new result and waveforms are left on an earlier one, one line in the CIW
+  (`ase::ui::plot_stay_text`, said by `ase::ui::plot_stay_say` right after the settle):
+  `Direct Plot: 2 waveforms stay on the run of 14:02. In the viewer, Alt-Shift-P draws the
+  new run beside them and Ctrl-R moves them to it.`; one waveform reads `1 waveform
+  stays`, `beside it`, `moves it to it`, and a difference opens `Plot Difference:`. What
+  is counted is the waveforms, as Alt-Shift-P counts them, whose every version is kept,
+  over every tab (`wviewer::held_summary`, `wviewer::held_waves`); each data set is named
+  once (`the run of <time>`, `the saved result <name>`, `the file <name>`, `an earlier
+  run`), with the ending the legend shows. Nothing is said when no new result was read.
+  The second sentence is said only when the two keys would read the result the plot read
+  (`ase::ui::plot_keys_read`: what `wviewer::reload_source` answers against what the
+  window attached last); otherwise the line ends after what the waveforms stay on. And
+  before the count a waveform kept on a copy of the very result the plot just read goes
+  back to its plain name (`ase::ui::plot_same_release` over
+  `wviewer::held_same_release`). Since the second review that release runs after every
+  load of a plot that read, whether or not the plot kept a waveform: a version left on
+  the picked file in view is kept again by the load itself, and stood renamed beside
+  the net just drawn from the same file. An expression waveform let go is computed
+  again in the data in view (`wviewer::expr_remake`, there and after the dialog's
+  release in `ase::ui::rsel_commit`): its vector was made in the copy that went. And a
+  trace kept on a copy of a database it named itself, the session's digital result,
+  is let go when that file is loaded again in the state the copy holds. Rows `OP6`,
+  `OV36`, `OV34`.
+  And when a net the plot added has no data in the X window its strip shows, one more
+  line (`ase::ui::plot_unseen_text`, `ase::ui::plot_unseen_say`): `v(vb) has no data in
+  the window shown, press f in the viewer to fit.` `wviewer::plot_unseen` judges the
+  traces the plot added to the tab shown that follow the result and are drawn against its
+  own X: the sweep of the data now current (`wviewer::sweep_span`) against the window on
+  the strip's rect (`wviewer::x_outside`), in decades on a logarithmic X. A trace drawn
+  from another database, or against an X column of its own, is not judged.
+  Two more doors say that line since the review of the rulings of 2026-11-27, in the
+  words of one proc (`wviewer::unseen_text`). A finished run's plot
+  (`ase::ui::auto_plot` with `why` `run`) hands `ase::ui::plot_unseen_say` nothing to
+  tell added traces by, so every trace of the tab shown that follows the result is
+  judged: its rows come back as the traces they were and would not count as added.
+  Alt-Shift-P says it after its own sentence for the versions it added to the tab shown
+  (`wviewer::unseen_after`, by the view the key read before they landed). The plot
+  button and Ctrl-R do not say it: they fit. Rows `RK25` of
+  `test_ase_replace_keeps_1765`, `OV32` (f) and (g).
+  The review of the ruling of 2026-11-26 (rows `OP9`, `OV32`):
   - a session that names no analysis the viewer plots is read by the engine as the first
     analysis in the file, and that is the analysis the decision is asked about
     (`wviewer::plot_read_type`): a transient is not kept beside a net drawn from AC;
@@ -1524,6 +1671,9 @@ viewer. Rows named here are in `tests/headless/test_wave_overlay_latest_1780.tcl
     and one that ends within the second of the run before it has its time too. What the
     window noted of the data in view is then forgotten (`wviewer::result_rewritten`), so
     the keep carries no file state and Alt-Shift-P afterwards draws the new run beside it.
+    What it noted of the session's digital results that are loaded is forgotten with
+    it (the second review), so a kept copy of one is never taken for the digital result
+    the new run wrote, also when that has the size and the second of the one before.
     A load by hand is not timed, and the file state alone decides after one;
   - the undo history of every tab is pinned as the model (`wviewer::hist_pin`): `u` past
     the Direct Plot brings the earlier steps back on the run they showed, and a later load
@@ -1531,11 +1681,69 @@ viewer. Rows named here are in `tests/headless/test_wave_overlay_latest_1780.tcl
     dropped (Ctrl-R) is pinned again, to the data in view just before this keep (row
     `OV33`); an expression trace of such a step only when the vector of its name still
     holds its own postfix (`wviewer::hist_pin_own`), else it comes back plain and is
-    evaluated on the data in view. A plot that finds every trace on screen kept already keeps nothing and pins
-    nothing: a step that holds a trace following the result then comes back on the result
-    read since (issue 1780, Open 5);
+    evaluated on the data in view. Since the user's ruling of 2026-11-27 on issue 1780's
+    Open 5 (*"`u` brings a waveform back on the run it showed, whichever gesture left it
+    there"*) the same pin is made after Alt-Shift-P (`wviewer::overlay_latest`) and after
+    Results > Select (`wviewer::select_keep_post`; by which rule is the first point
+    below). A plot or a
+    press that finds every trace on screen kept already still keeps the data in view when
+    a step of the history holds a trace that would draw from it (`wviewer::hold_manual`
+    with `every` 1, over `wviewer::hist_vecs`), and pins that step: a net deleted before
+    the plot comes back at `u` on the run it showed (since the second review a keep of
+    any kind does this: the last point below). A load keeps kept copies that a step
+    names (`wviewer::attach_raw` over `wviewer::hist_dbs`; how many is the third point
+    below), but not the copies of another
+    analysis than it reads (`wviewer::hist_keep`: such a step comes back on the result in
+    view, as the waveforms on screen move to another analysis); the load after Ctrl-R or
+    the plot button lets them all go (`wviewer::hold_release`). Rows `OP10`, `OV34`.
+    The review of the rulings of 2026-11-27 changed four things here:
+    - **Results > Select pins by the rule it gives the model**, not by the vectors the
+      data held: every trace of a step that names no database (`wviewer::hist_pin` with
+      `-`), one the data holds no vector for too. Such a trace stays empty and kept at
+      `u`, where it was plotted from the selected result. `wviewer::select_keep_pre`
+      counts the history's traces, so the data is kept also when only a step holds one.
+    - **A finished run's plot pins the history too, by the kind of its keep**
+      (`wviewer::hist_pin_last` over `wviewer::hist_pin_kind`): after the keep of the
+      hand-made traces under Replace (`ase::ui::auto_plot`, kind 0: the traces made by
+      hand and the versions of a waveform; ASE-L's own rows in a step follow the run, as
+      on screen) and after the keep of the versions at the load (`wviewer::attach_raw`,
+      kind 2: the versions alone). The steps are pinned as the model was. Pinning every
+      trace there moved a row on screen to another run at an unrelated `u`.
+    - **The history alone keeps two runs.** Of the kept copies that only a step names
+      (no trace of any tab does), a load keeps the newest `hist_copies`, a namespace
+      variable that stands at two (`wviewer::hist_keep` over `wviewer::hist_of_type` and
+      `wviewer::hist_newest`). Newest is the copy kept last: every keep writes a count
+      into its kept record (`wviewer::held_seq`), and `wviewer::attach_raw` hands the
+      bound that order (`wviewer::held_order`); a name with no count goes by the number
+      in its kept name. Until the second review the number alone decided, and a file
+      state that is kept a second time answers to the name it had, so the copy kept
+      last could be the first to go. The copies of
+      results that were in view count together; the copies of a database a trace named
+      itself count per file and analysis. A copy the bound lets go is marked
+      (`wviewer::hist_let`, `wviewer::hist_after_load`): its step is left alone by every
+      later keep and comes back on the result in view under a plain name. Without the
+      bound one whole results database stayed loaded for every run a step named.
+    - **After Ctrl-R or the plot button the steps are made plain at once**
+      (`wviewer::hist_after_load`), and the records of kept names that nothing names any
+      more are dropped (`wviewer::held_forget_gone`).
+    - **A keep of any kind keeps for a step alone** (the second review of 2026-11-27,
+      H2-1). `wviewer::hold_manual` keeps the data in view when no trace on screen
+      follows it and a step of the history holds a trace OF THE KIND THE KEEP PINS that
+      would (`wviewer::hist_vecs_kind`: every trace for a Direct Plot, a difference and
+      Alt-Shift-P; the traces made by hand and the versions for a finished run under
+      Replace; the versions alone for a load that keeps them), and the callers pin the
+      steps with the map it leaves, also when every such waveform on screen is kept
+      already. `wviewer::attach_raw` makes its keep of the versions also when only a
+      step holds one. So a waveform deleted before a finished run's plot comes back at
+      `u` on the run it showed, where it came back on the new run. Not when the load
+      reads the very result in view (`wviewer::shows_result`): the step would be kept
+      on a second copy of that result. Under Append a waveform made by hand follows
+      each run, on screen and in a step alike.
+
+    Rows `OP10`, `OV34` (k) to (y);
   - a strip of a net picked after the keep joins the X window the kept strips show, and a
-    strip it kept keeps its whole view at the load that follows ("Keeping the view across
+    strip whose every trace is kept keeps its view at that load and at every later
+    load of new data: its Y, and its X when somebody zoomed it ("Keeping the view across
     a rebuild").
 - **The zoom across a finished run under Replace** (issue 1733's ruling) holds for a row
   that was kept, by its versions or by Results > Select: the row comes back as a trace
@@ -1607,11 +1815,27 @@ until this issue every trace that names no database drew from it at once. Now:
 - A trace kept on the very data just selected again shows the result in view: its pin
   comes off, and a kept copy no trace names any more is unloaded unless a model in the undo
   history is pinned to it (`wviewer::held_same_release`, `wviewer::held_sweep`,
-  `wviewer::undo_names`), so `u` finds the data its model names. A load does drop such a
-  copy (Ctrl-R, once no trace names it), so a file state that is kept again gets the kept
+  `wviewer::undo_names`), so `u` finds the data its model names. Since the ruling of
+  2026-11-27 a select pins the undo history as it pins the waveforms
+  (`wviewer::select_keep_post` through `wviewer::hist_pin`), and when the waveforms on
+  screen let go of a copy here the steps of the history let go of it with them
+  (`wviewer::hist_rewrite`): otherwise each round trip between two results would leave
+  one more copy loaded, and `u` would bring a waveform back with a time in its name on
+  the very data in view. A copy that only a step names (its waveform was deleted) is left
+  to the step when it only MATCHES the result in view as a saved result matches the run
+  it was saved from; a copy of the very file now in view, in the state it has, is let go
+  by the steps too, whether or not a trace on screen names it (the review of the rulings,
+  H2: with every waveform deleted before the round trip the steps stayed pinned and `u`
+  brought the waveforms back with a time in their names on the result in view). The
+  file is compared by the path the kept copy's record holds, not by the path its kept
+  name spells, which writes `_` for a character it cannot carry: in a run directory
+  with a space in its name nothing was ever let go (the second review, H2-2). The
+  load after Ctrl-R or the plot button drops every kept copy, the ones
+  the history names too (any other load keeps the newest of those since the ruling), so a file state
+  that is kept again gets the kept
   name it had when that name is not loaded any more (`wviewer::held_name_new`, by the
   file state noted at its load): the model `u` brings back then finds its data under the
-  name it knows. Row `OV29`. The Signal Browser
+  name it knows. Rows `OV29`, `OV34`. The Signal Browser
   reads its databases again after the keep. The dialog's Loaded list has no row for a kept
   copy. Rows `OV11`, `OV18`, `OV26`.
 - The dialog remembers the file and the analysis of the row it selected
@@ -1622,10 +1846,107 @@ until this issue every trace that names no database drew from it at once. Now:
 - When a waveform is left that does not show the selected result
   (`wviewer::behind_count`), the dialog's status and the CIW say that the waveforms
   stayed and name the gestures that reach the result (`ase::ui::rsel_kept_how`): the plot
-  button, Ctrl-R and Alt-Shift-P for a saved result or the last run of the analysis the
-  session plots; Ctrl-R and Alt-Shift-P for a file picked by path (the plot button plots
-  the session's own result); Ctrl-R alone when the selected analysis is not the one the
-  waveforms show. Rows `OV10`, `OV18`, `OV19`, `OV20`.
+  button, Ctrl-R and Alt-Shift-P for a result of the analysis the session plots, whatever
+  its row (a saved result, the last run, and since the ruling of 2026-11-27 a file picked
+  by path or from the loaded list); Ctrl-R and Alt-Shift-P for a result of another
+  analysis than the session plots; Ctrl-R alone when the selected analysis is not the one
+  the waveforms show. For a file picked by path the plot button is named in those two
+  cases too, since it reads such a file as the analysis of its row (the review of the
+  rulings): all three gestures in the first, and in the second `The Waveform Viewer still
+  shows the waveforms it showed, which are of another analysis. The plot button (~) here,
+  or Ctrl-R in the viewer, brings them to this result.` (`ase::ui::lbl_rsel_plots_kept`).
+  A saved result and the last run of another analysis are as before, though the plot
+  button draws them too (issue 1780, "Known, and left"). Rows `OV10`, `OV18`, `OV19`,
+  `OV20`, `OP6`.
+- **The plot button reads a file picked by path, until the next run** (the user's ruling
+  of 2026-11-27; until then it plotted the session's own result). `ase::ui::plot_picked`
+  is that file while it is the session's selection and is on disk. A saved result, the
+  last run, a file inside a saved result's folder and the session's own results file are
+  not it: the session's view follows those, and the plot button reaches them as it always
+  did. `ase::ui::auto_plot` reads the picked file in place of the session's own in both
+  of its loads, as the analysis of the row the dialog chose, with no digital database of
+  the session's run beside it, and never for a finished run's plot.
+  `ase::ui::plot_outputs` plots it also when the session's own last run failed or there
+  is none; the Values are read from the session's own run as always, and once the viewer
+  has read the file the CIW says `ase: plotted from <file>, the file picked in Results >
+  Select; the Values are the last run's` (`ase::ui::lbl_plot_picked`). With a picked file
+  a ticked row whose Value is a sentence is offered to the viewer
+  (`ase::ui::plot_targets`): the sentence speaks of the session's own run. A picked file
+  that is no longer on disk (`ase::ui::plot_picked_gone`) is said, `ase: <file>, picked
+  in Results > Select, is no longer there; the last run is plotted. Pick a result again
+  in Results > Select.` (`ase::ui::lbl_plot_picked_gone`; without "the last run is
+  plotted" when there is none to plot), and the button does what it does with no pick.
+  Rows `OP6`, `OV36`.
+  Since the review of the rulings of 2026-11-27:
+  - **A Direct Plot and a Plot Difference read the picked file too**
+    (`ase::ui::plot_picked_as` in `ase::ui::dp_finish`; `ase::ui::pd_finish` and the
+    key's entry `ase::ui::plot_difference` ask `ase::ui::plot_picked`), as the analysis
+    of the row the dialog chose (the difference: the analysis its key chose from that
+    file), with no digital database beside it. One rule for every gesture that plots,
+    until the next run; a session that never ran plots from the picked file and is not
+    told to run first. Not ruled by the user (issue 1780, choice 37).
+  - **What is said of a picked file is said after the plot, of what the plot did.**
+    "Plotted" is that the viewer read a result for this press and has a waveform on
+    screen (`ase::ui::plot_read_since`, from the viewer's own record of its last read):
+    with no row ticked and no viewer up neither "plotted from" nor "the last run is
+    plotted" is said. With no results of the session's own the first sentence ends
+    `there are no Values, because the session has no results of its own`. When the
+    session's run left digital results it goes on `. The run's digital waveforms are not
+    drawn from a picked file: select Last run in Results > Select and plot again to see
+    them`. A picked file that is on disk and gave the viewer nothing to read (written
+    again without the analysis it was picked as) leaves the rows as they are
+    (`ase::ui::auto_plot` returns after its settle) and is said in Ctrl-R's words for
+    that state, `ase: could not plot from <file>, the file picked in Results > Select:
+    nothing was read as its <analysis> analysis; the viewer shows what it showed. Pick a
+    result again in Results > Select.` (`ase::ui::lbl_plot_picked_unread`).
+
+  Since the second review of 2026-11-27 (issue 1780, choices 50 and 52, not ruled):
+  - **The two plots sent from the schematic say what the plot button says.** A Direct
+    Plot or a Plot Difference that read a picked file, in a session whose run left
+    digital results, says once `ase: Direct Plot read <file>, the file picked in
+    Results > Select. The run's digital waveforms are not drawn from a picked file:
+    select Last run in Results > Select and plot again to see them`
+    (`ase::ui::plot_picked_digital_say` over `ase::ui::lbl_plot_picked_digital`, the
+    clause of the plot button's sentence). A Direct Plot on a picked file that is on
+    disk and gave nothing to read plots nothing, takes no undo step and says the
+    "could not plot" sentence above; a difference refuses such a file before its load.
+  - **A refusal under a pick names the picked file.** A net the picked file lacks is
+    refused with the sentence it always had, and the clause `; it was read from
+    <file>, the file picked in Results > Select: select Last run in Results > Select
+    to plot from the session's run` (`ase::ui::lbl_plot_picked_from`, in
+    `ase::ui::dp_finish` and `ase::ui::pd_finish`). In Direct Plot the click on a
+    device pin asks the picked file whether it holds the pin's current
+    (`ase::ui::sod_terminal_pick`), and refuses one it lacks with `ase: terminal
+    current '<name>' is not in <file>, the file picked in Results > Select: select Last
+    run in Results > Select to plot from the session's run`.
+  - **The plot button says the like of the session's own results file.** When that
+    file is the result in view and gave nothing to read as its analysis, a press
+    leaves ASE-L's rows and their earlier versions as they are, puts no row in the
+    viewer, takes no undo step (`ase::ui::auto_plot` returns after its settle) and
+    says `ase: could not plot from <file>: nothing was read as its <analysis> analysis;
+    the viewer shows what it showed. Run the simulation again, or pick a result in
+    Results > Select.` (`ase::ui::lbl_plot_picked_unread` with `picked` 0, in
+    `ase::ui::plot_outputs`). A finished run's plot goes on as it did.
+  - **Since the check of the third round (2026-11-27; issue 1780 choices 57 and 59, not
+    ruled).** A Direct Plot with no pick in force, of a result that does not hold the
+    analysis the session plots, reads it as the analysis of the row Results > Select
+    noted (`ase::ui::dp_finish` over `ase::ui::rsel_noted` and `calc::raw_analyses`):
+    with a saved AC result selected under a session that plots its transient the
+    waveforms left on the earlier run follow it and the line below is said; the net
+    used to land in hertz beside waveforms left on a transient, without a word. A
+    result that holds the session's analysis is read as that one, as before, so a
+    Direct Plot and a Plot Difference stay on one analysis at a result that holds two
+    (the plot button reads the row's, choice 13). The two `could not plot` sentences
+    leave out `; the viewer shows what it showed` when the press took ASE-L's rows out
+    (no row ticked, Replace, a trace of ASE-L's in the target subwindow). And in a session with no results file of its own on disk
+    (`ase::ui::plot_lastrun_there`) the refusal clause ends after `the file picked in
+    Results > Select`, and the device-pin sentence ends `— pick it under Outputs > To
+    Be Saved > Select On Design and run`: Last run cannot be selected there.
+  - **A picked file of another analysis than the waveforms show** moves the waveforms
+    kept on the other analysis at a Direct Plot and at a difference, and one line says
+    so ("A Direct Plot leaves every waveform where it is", above).
+
+  Rows `OP6`, `OV36`; `RK27`, `RK28`, `RK30` of `test_ase_replace_keeps_1765`.
 - The viewer's own Location bar loads the file typed there into the plots, as it always
   did: the pins a select (or a finished run) made come off first (`wviewer::rawbar_load`),
   and go back on when the engine refuses the file. Row `OV26`.
@@ -1636,11 +1957,44 @@ until this issue every trace that names no database drew from it at once. Now:
   move to the new result. A Direct Plot is no such door since the ruling of 2026-11-26
   (above), and a waveform that a Direct Plot or a select left on an earlier run is kept: it
   stays at such a load too, until `~` or Ctrl-R.
-- **A Direct Plot that keeps nothing is no undo step of its own**, as before issue 1780
-  (the viewer shows the latest result, an empty viewer, no run yet, another analysis):
-  `u` after it takes back the step before it, and the picked nets with it. A Direct Plot
-  that kept is one step, and when every net picked then fails to plot, that step changes
-  no waveform (it takes out the empty strip the failed plot left).
+- **A Direct Plot that changed nothing is no undo step** (`wviewer::plot_undo_close`: every
+  net refused in single-plot), and one with nothing picked takes none. Every other Direct
+  Plot and difference is one step since the ruling of 2026-11-27, whether or not it kept
+  (until then one that kept nothing took none, and `u` after it took back the step before
+  it and the picked nets with it). When a failed plot leaves an empty strip behind, the
+  step stands and changes no waveform: `u` takes that strip out.
+- **A picked net with no data in the window its strip shows** (a shorter re-run, into a
+  window zoomed past its end) is drawn as an empty strip, as before; since the ruling of
+  2026-11-27 (*"Leave it, but say so"*) the CIW names the net and the key that fits, and
+  since the review of that build it does so after a finished run's plot and after
+  Alt-Shift-P too.
+- **Under Append a waveform made by hand and deleted before a finished run's plot comes
+  back on the new run**, as it would have followed that run on screen: the load there
+  keeps the versions of a waveform alone. Under Replace it comes back on the run it
+  showed, whatever else is on screen, and so do deleted versions under every
+  destination (`wviewer::hold_manual` over `wviewer::hist_vecs_kind`; rows `OV34` (y)).
+  (Until the second review of 2026-11-27 this bullet said that such a waveform under
+  Replace comes back on the new run when no other waveform made by hand was on screen
+  at that run; before the first review it said that a finished run's plot pins no undo
+  history at all.)
+- **A Direct Plot on the session's own results file that gave nothing to read still
+  draws the net from the data in view** and says nothing; under a pick it plots
+  nothing and says so, and the plot button and Ctrl-R say so for either file.
+- **A finished run of another analysis under Replace lets kept waveforms go without
+  the CIW line**: that release is `wviewer::hold_manual`'s own arm for another
+  analysis, not `wviewer::kept_follow`, so nothing is noted for
+  `ase::ui::plot_follow_say`.
+- **Other gestures that store an axis as numbers** (`f`, a strip or trace move, a split, a
+  delete, a marker, the viewer's own wheel zoom and pan) leave a strip that a later load
+  does not fit, as undo and redo did until issue 1781. So does a tab that is not shown:
+  it is put back with the windows its strips had (`wviewer::tab_view_read`,
+  `wviewer::tab_view_apply`), also for a strip whose waveforms moved to a new run
+  meanwhile. Asked of the user there.
+- **Alt-Shift-P pressed in one tab is no undo step in the other tabs it changes**: there
+  `u` takes its versions out together with the step before it.
+- **A file named like a time** (`01:02.raw`) reads like the run of that time, and a
+  refused loan of the viewer's context makes `wviewer::held_in_view` answer no, so the
+  earlier state of a file then reads by its bare name.
 - **After a select, a finished run under Append, New SubWin or New Win** adds its rows
   from the new run and leaves the waveforms the select kept on the data they show, until
   `~`, Ctrl-R or Alt-Shift-P.
@@ -1653,7 +2007,8 @@ until this issue every trace that names no database drew from it at once. Now:
   the limit. A Direct Plot and the difference of two nets tell such
   a run by its finish since the review of the ruling of 2026-11-26; Alt-Shift-P and a
   finished run's plot (its same-data test, `wviewer::attach_is_same`) do not, as read in
-  the code (no row).
+  the code (no row). Ruled by the user on 2026-11-27: left so, only the two plots sent
+  from the schematic ask whether a run finished.
 - A tab that is not shown and loses its later versions (Ctrl-R) loses its trace
   highlights.
 - `u` takes back the versions of the tab shown; the versions the same press added to
@@ -1693,12 +2048,22 @@ Replace has to leave what the user plotted by hand on the run it was plotted fro
   the renamed databases their names back and takes the pins off (after `hold_manual`), or
   puts the pins back (after `hold_release`).
 
-A kept trace's legend name ends in `@HH:MM:SS`, the time its data was written
-(`wviewer::held_cue`, on the rect only); where a database is named it reads `<file> of
-<HH:MM:SS>` (`wviewer::db_label`). Since issue 1780 data of another day says the day too
-(`@Nov25_14:02:11`), a result saved in ASE-L says its name (`@golden`), and the time is
+A kept trace's legend name ends in `@` and the time its data was written
+(`wviewer::held_cue`, on the rect only): `@HH:MM` since the user's ruling of 2026-11-27
+on issue 1780, with the seconds only where two kept data sets on screen would read the
+same or with `wviewer_legend_seconds` 1 ("Overlay Latest", *The earlier versions say
+which data they show*; it was `@HH:MM:SS` until then). Where a database is named it
+reads `<file> of <HH:MM:SS>` (`wviewer::db_label` over `wviewer::held_label`), always
+with the seconds: a list of every loaded database has to tell two kept copies of one
+file apart whatever is on screen. For the session's own digital result that time is the
+one of its run's results file, the time its waveforms' names end in (`wviewer::run_when`).
+Since issue 1780 data of another day says the day too
+(`@Nov25_14:02`), a result saved in ASE-L says its name (`@golden`), a file loaded by
+hand its file name (`@f12foo`), and the time is
 the kept database's own (`wviewer::when_of`). The time is the result file's own at the load that
-read it (`wviewer::attach_raw`, `wviewer::restore`); for data loaded by hand the window
+read it (`wviewer::attach_raw`, `wviewer::restore`, and since issue 1780 the Location bar
+and Results > Select when they read); for a database the engine loaded by a door that
+notes nothing the window
 does not know it and says `@earlier` / `<file>, earlier run`. `wviewer::hold_release`
 takes the pins off (`~` in ASE-L, Reload here) and drops the window's record of its last
 attach, so the load that follows is new data for the strips (the X the user moved is kept,
@@ -1991,7 +2356,9 @@ strip "should retain zoom".
   trace is the strip on screen sharing the most traces with it; a strip sharing
   none (a new strip, the first trace into an empty one, every trace replaced)
   takes nothing from them, bar the X window below. No strip on screen serves
-  two.
+  two. (One view goes by the order of the strips and not by their traces: the
+  view a step of the undo history holds for itself since issue 1781, *Undo and
+  redo* below.)
 - **What a strip takes** (`wviewer::view_entries`, pure), X and Y judged
   separately. "Moved" is an axis the engine moved since it was last fitted or
   set, i.e. a zoom or a pan (`wviewer::view_zoomed`):
@@ -2002,9 +2369,18 @@ strip "should retain zoom".
   - an axis whose range or scale the MODEL changed since the rect was drawn is
     the model's (`wviewer::axis_sigs`), so a range written with `set_graphs`
     reaches the screen at the next rebuild instead of being hidden;
-  - a strip with the traces it was drawn with, and an axis moved, keeps BOTH
-    axes as shown. Fitting the untouched one again would fit it over the zoomed
-    window and change a view the command had no business with;
+  - a strip with the traces it was drawn with, and X moved, keeps BOTH axes as
+    shown. Fitting Y again would fit it over the zoomed window and change a view
+    the command had no business with;
+  - the same strip with Y moved and X not keeps Y, and its X is fitted again
+    (issue 1780, the review of the rulings of 2026-11-27; until then it kept
+    both). An X nobody moved is automatic: it shows the fit of its subwindow,
+    which the strips of the subwindow share, and that fit is the window it
+    showed unless the data of the subwindow changed. Carried as shown, a strip
+    whose Y alone was dragged stayed at 0..10n when a run of 20n arrived, beside
+    strips nobody had touched, which went to 0..20n: stacked strips on two time
+    axes, and a net plotted next joined the shorter one. The rule is for every
+    strip, kept on an earlier run or not;
   - a strip whose traces changed keeps only the axes that were moved. The other
     is fitted again, so a trace added to a strip zoomed in X only gets Y fitted
     over that X window. A trace added to a strip zoomed on both axes leaves both
@@ -2031,7 +2407,9 @@ strip "should retain zoom".
   characters count as one here. The window is taken whether or not run 2's sweep reaches
   it: the strips of a subwindow share their X, so after a shorter re-run, into
   a window zoomed past its end, the picked net's strip is empty until the
-  window is fitted (`f`). Its Y is fitted over the window
+  window is fitted (`f`); since the user's ruling of 2026-11-27 the CIW names
+  the net and that key (`wviewer::plot_unseen`, "Overlay Latest", *What the
+  plot says*). Its Y is fitted over the window
   it ends up with. With nothing zoomed there is no known window and the strip
   is fitted as before. The model is not written.
 - **"Moved since last fitted"** needs a memory: `regenerate` records, per strip
@@ -2056,7 +2434,27 @@ strip "should retain zoom".
   storing the same window keeps the X it shows.
 - **Undo and redo** (`wviewer::history_step`, `state_apply`). An axis the
   snapshot pins shows the snapshot's window, as before. An axis it leaves auto
-  keeps what the strip shows instead of being fitted again.
+  keeps what the strip shows instead of being fitted again. That is the rule
+  for a step a command pushed (`wviewer::push_undo`). **A step that `u` or `U`
+  pushes on the other stack holds its own view** (issue 1781, 2026-11-27):
+  `wviewer::history_step` folds without the axis ranges
+  (`capture_live_view_state`; the full fold wrote every strip's window into the
+  model, so after `U`, and after a `u` that brought such a step back, every
+  axis was a stored range and no later load fitted it) and pushes beside the
+  model, as a third element, what each strip shows that its model does not say
+  (`wviewer::step_view`, pure: both axis windows and what each was last fitted
+  to, for a strip the engine moved an axis of; nothing for any other strip).
+  When that step comes back no axis is taken from the screen
+  (`wviewer::step_keep`, pure): a strip the step names shows the step's
+  windows, every other auto axis is fitted, and only the tracked dataset comes
+  from the screen. So an axis that was automatic is automatic after `u` and
+  `U`, an axis the user moved comes back as moved, and a zoom made between `u`
+  and `U` goes at `U`, as before. Under Shared X `wviewer::state_apply` then
+  hands the first strip's X of each subwindow to its other strips, as the
+  toggle does (`wviewer::sharedx_keep`): a window Shared X gave a strip is not
+  "moved", so without that the strips stood at their own stored X after `u`
+  and `U` (the review of issue 1780's rulings, 2026-11-27; row `RY11`). Rows:
+  `tests/headless/test_wave_undo_view_1781.tcl`.
 - **A Direct Plot, a re-run and `~` (issue 1733, 2026-11-22).** User report:
   after a run, a strip zoomed, then another signal sent with Direct Plot: every
   strip snapped back to the full sweep, because `ase::ui::dp_finish` attaches
@@ -2093,14 +2491,44 @@ strip "should retain zoom".
     read) is new data and leaves no record. Since issue 1780's ruling of
     2026-11-26 a Direct Plot after a re-run keeps every trace that has data on
     the data it shows ("Overlay Latest", *A Direct Plot leaves every waveform
-    where it is*). At the load that follows such a keep, a strip whose every
-    trace was kept is handed back as it is (the review of that change: the
-    keep leaves a mark, `wviewer::attach_raw` reads and drops it,
-    `wviewer::view_mark_held` marks the strips): a load never reads a kept
+    where it is*). At a load of new data, a strip whose every
+    trace is kept on an earlier result is handed back as it is
+    (`wviewer::attach_raw` marks the view with `wviewer::view_mark_held`, and
+    `wviewer::view_new_data` hands a marked record back): a load never reads a kept
     database again, so the strip keeps its whole view, as a strip on the same
     data does. Judged as new data, its Y, which nobody moved, was fitted again
-    over its zoomed X. A strip that a finished run's plot keeps (issue 1765) is
-    judged as before, which issue 1780 leaves open (Open 7). Band PV2 and the
+    over its zoomed X. The review of the ruling of 2026-11-26 did this for the
+    one load after a Direct Plot's or a difference's keep (the keep left a mark
+    that load read and dropped). Since the user's ruling of 2026-11-27 on issue
+    1780's Open 7 (*"A strip whose waveforms all stay on the run they show keeps
+    its X and Y exactly, at every finished run's plot"*) every load of new data
+    does it and there is no mark: a finished run's plot under any destination
+    (the strips issue 1765 keeps under Replace, the strips a Direct Plot left
+    on an earlier run), a Direct Plot, a difference, and Alt-Shift-P for a strip
+    that gets no version. A strip with one trace that follows the load is
+    judged by R2 as before. `~` and Ctrl-R take the pins off before their load
+    (`wviewer::hold_release`), so no strip of theirs is kept and they fit to
+    the result. Rows `OV32` of `test_wave_overlay_latest_1780`, `RK13` and
+    `RK20` to `RK22` of `test_ase_replace_keeps_1765`, `RL12` of
+    `test_wave_reload_1766`.
+    **What "its whole view" is, since the review of the rulings (2026-11-27).**
+    A strip handed back by that rule is judged as a strip on the same data, by
+    `wviewer::view_entries`: its Y stays as shown, an X somebody zoomed or
+    panned stays exactly, and an X NOBODY moved is not carried and shows the fit
+    of its subwindow again. So a kept strip beside a run with a longer sweep
+    goes to that sweep with the strips around it, whether or not its Y was
+    dragged, and its X still counts as automatic afterwards
+    (`wviewer::drawn_records` notes the new fit), so the load after that treats
+    it the same. The ruling's sentence says "keeps its X and Y exactly"; the
+    unzoomed X departs from its letter so that stacked strips stay on one time
+    axis, and is not ruled (issue 1780, choice 39). As built before the review
+    a kept strip with nothing moved followed the new sweep and one whose Y alone
+    had been dragged stayed behind. And a Ctrl-R or a `~` whose load reads
+    nothing leaves every strip in the X and Y it showed: `wviewer::hold_release`
+    records the view before the load and `wviewer::hold_settle` puts that one
+    back (the view read after the failed load's rebuild had the kept strips' Y
+    fitted to the data in view). Rows `RK23`, `RK24`, `RK27` and `RK29` of
+    `test_ase_replace_keeps_1765`. Band PV2 and the
     last check of PV4 of `test_ase_plot_outputs` read the rewritten
     file through attach_raw itself, the load of a finished run's plot under
     Append.
@@ -2111,7 +2539,12 @@ strip "should retain zoom".
     re-run, or `~` again) takes its view by R1 or R2, matched by traces
     (`view_map`) **among that subwindow's old strips only**
     (`wviewer::view_keep_subwin`, its pure half `wviewer::view_within`); a strip
-    there that matches none joins its subwindow's X window (`view_align`).
+    there that matches none joins its subwindow's X window (`view_align`). A
+    strip kept on an earlier run of the result in view hands its X window to
+    such a strip, as it does at a Direct Plot (`wviewer::x_kept_resolve`,
+    through `wviewer::view_within_x`; the review of the rulings of 2026-11-27:
+    the row a finished run added beside kept, zoomed strips came up at the full
+    sweep; row `RK26` of `test_ase_replace_keeps_1765`).
     Every strip of every other subwindow shows exactly what it showed: the
     rebuild that reflects the destination's window half carries the live view
     (`live_axes`), as attach_raw and `clear_subwin` did before it. So does the
@@ -2125,7 +2558,8 @@ strip "should retain zoom".
     same way and a new strip joins its subwindow's X window. Under **New
     SubWin** the subwindows already on screen keep their view by R1 or R2 (the
     first cut's plain rebuild there reset them, on the same data too; review
-    round) and the new subwindow's strips fit: nothing in their subwindow to
+    round; a strip there whose every trace is kept on an earlier result keeps
+    its whole view, by R2's rule for such a strip) and the new subwindow's strips fit: nothing in their subwindow to
     take a view from. Under **New Tab** the tab left behind keeps its view in
     the tab stash (`tab_freeze`) and the new tab's strips fit.
   - **R4, every other loader** keeps today's behaviour: a file opened from the
@@ -2166,7 +2600,8 @@ strip "should retain zoom".
   - **Declared limit.** The stamp is `file stat`'s mtime (whole seconds) and
     size: a rewrite of the same file to the same size within the same second
     as the attach before it is taken for the same data (R1), and its strips
-    keep both axes as shown. A real re-run takes longer than that between two
+    are carried as on the same data (a zoomed X and Y as shown) where R2 would
+    fit what nobody moved. A real re-run takes longer than that between two
     attaches.
   - **R6, the stored view across a Replace** (issue 1736; the user's report of
     2026-11-23: a strip plotted after `~` in a multi-plot viewer came up on an

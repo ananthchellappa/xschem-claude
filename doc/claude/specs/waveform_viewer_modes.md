@@ -893,6 +893,20 @@ Snapshots are taken **after `capture_live_graph_state`**, so the pan/zoom/bold
 the user made with the mouse before the edit comes back with the undo instead of
 being replaced by whatever the model last remembered.
 
+That holds for the commands that take the full fold before their snapshot: the
+strip and trace moves, the split and the deletes (row `GX3` of
+`tests/headless/test_wave_grid.tcl`). Two later changes narrow it. Every other
+command folds with `capture_live_view_state`, which writes the bold trace, the
+selection and the markers and no axis range (issue 0194), so its snapshot
+leaves an automatic axis automatic. And since issue 1781
+(2026-11-27) the snapshot that `u` or `U` itself pushes on the opposite stack is
+taken after that same fold, not the full one: the full fold made every axis a
+stored range once the step came back, and no later load fitted it. Such a step
+is `{graphs target view}`: `view` holds, per strip, the axis windows of a strip
+whose axis the engine moved (`wviewer::step_view`), and `wviewer::state_apply`
+shows them when the step comes back and fits every other automatic axis
+(`wviewer::step_keep`). A snapshot a command pushed stays `{graphs target}`.
+
 ### 14.2 Surface
 
 ```tcl
@@ -920,7 +934,12 @@ The mutations that participate today:
 | **`delete_items`** (§16, issue 0176) | the ONE trace/strip/marker deleter, shared by the Delete dialog and the DEL key. ⚠ Its dialog half had NO undo point and NO log line before 0176 — a pre-existing defect repaired by the extraction, not by this feature |
 
 `clear_all` and `plot_signals` deliberately do **not**: they replace the whole
-plot rather than editing it.
+plot rather than editing it. One caller of `plot_signals` takes a point around
+it since issue 1780's ruling of 2026-11-27: a Direct Plot sent from the
+schematic (`ase::ui::dp_finish`), and likewise the difference of two nets
+(`ase::ui::pd_finish`), is one undo step. `wviewer::plot_undo_open` takes the
+point right before the nets land and `wviewer::plot_undo_close` gives it back,
+with the redo branch as it was, when the plot changed nothing.
 
 The history is transient — created on open, dropped by `forget`, cleared by
 `restore` (which replaces the model wholesale) and never serialized: a saved

@@ -284,6 +284,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the unbroken answer and the row stayed green. It needed a file that holds both (row
   `OV27`).
 
+- **A repair that asks a question at another moment needs a row at each moment.** Whether
+  a result is the session's own was asked when a waveform was kept; the third repair
+  round of issue 1780 notes it when the file is read (`wviewer::read_note`) and asks the
+  session only where no note stands. Two legs of band `OV38` that used to turn red when
+  the question at the keep was broken stayed green under the same two breaks afterwards:
+  the note answered first. The old question is still asked, by a door that notes nothing
+  (Results > Select of the last run), and it needed a leg of its own (`OV38` (r)) beside
+  the pure checks of `OP5`. When a fact moves from "asked then" to "noted earlier", keep
+  one row where the note answers and one where it cannot, and run the old breaks again.
+
 - **A break of the ORDER of two statements needs a variant that changes nothing else.**
   Break `s5` of issue 1780 moved the undo point of a Direct Plot to before its keep, which
   also made the point unconditional, and the one row that turned red was the row for "no
@@ -291,7 +301,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   turned red on any arm: a later repair (the undo history pinned with the model) had made
   the order invisible, and the comment beside it still said what the other order "would"
   do. When a table of breaks is carried from another tree or an earlier pass, run it again
-  on the code as it is and read WHY each row is red.
+  on the code as it is and read WHY each row is red. (Since the user's ruling of
+  2026-11-27 every Direct Plot is one undo step, so the row this entry names now asserts
+  a step where it asserted none, and `s5` can no longer be built as written: the point
+  is `wviewer::plot_undo_open`'s. The builder of that change built the same break again,
+  the point taken before the keep, and it still turns no row red.)
 
 - **A fixture where "it stays" and "it is made again" give the same value fences neither.**
   A check said a trace pinned to a copy still loaded stays on it, and the only loaded copy
@@ -787,6 +801,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   on a private Xvfb (redirect `TMPDIR`).
 - A suite killed from outside prints `FATAL: signal 15` and is scored a death: recognise
   that before diagnosing a hang.
+- **A suite that asks every proc of a source file about every line of it grows with the
+  square of the file.** `tests/headless/test_wave_add_graph_undo.tcl` derived a call
+  graph that way. Measured 2026-11-27, after `src/wave_viewer.tcl` had grown with issue
+  1780: 167 s without a display, 140 s of it in that one loop, against the default limit
+  of 200 s in `run_suites.sh` (`SUITE_TIMEOUT`). It now asks each line only about the
+  names the line holds as a word, and the same graph comes out (compared as sets, the
+  old derivation against the new). When a row derives its population from the product's
+  text, work out how its time grows with the file before the suite is registered.
+- **A suite at 99 % CPU is slow, not stalled.** Before stopping a suite that runs long,
+  look at its CPU, then time it once with a long limit (`SUITE_TIMEOUT=600`) and find
+  where the time goes. A `TIMEOUT` verdict from the default limit says only that the
+  limit was reached.
 
 ## 7. Scope
 

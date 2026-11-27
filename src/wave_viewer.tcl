@@ -347,6 +347,15 @@ set_ne wviewer_grid_show 1
 # anything that is not such a list reads as this default.
 set_ne wviewer_overlay_shades {40 -35 65 -60}
 
+# The time in the legend name of a waveform kept on an earlier run (issue 1780,
+# the user's ruling on the ending of a legend name). 0, the default: hours and
+# minutes (`OUT@14:02`), and the seconds only where two kept data sets on
+# screen in one viewer window would otherwise read the same (`OUT@14:02:11`
+# beside `OUT@14:02:40`). 1: always with seconds. Read each time a strip is
+# drawn (wviewer::legend_seconds), so a change shows at the next redraw;
+# anything that is not a boolean reads as 0.
+set_ne wviewer_legend_seconds 0
+
 # Mid-drag shrink preview of the trace being dragged to another strip (viewer
 # plan item 6, decision D-E: the TRACE drag, not the strip reorder). The
 # vertical scale applied to that one trace while the drag is live, about the
@@ -787,6 +796,13 @@ namespace eval wviewer {
   variable redo_hist;   array set redo_hist {}
   # how many edits back `u` can go, per window
   variable undo_depth 50
+  # how many earlier results the undo history ALONE keeps loaded, per window
+  # (issue 1780, Open 5 as ruled; wviewer::hist_keep): the kept copies that no
+  # trace on screen names any more and a step of the history still does. Not a
+  # user setting. An older such copy goes at the next load of results, and its
+  # step then comes back on the result in view. Anything that is not a whole
+  # number of 0 or more sets no bound.
+  variable hist_copies 2
   # NET-HIGHLIGHT STYLES ON WAVEFORM TRACES
   # (doc/claude/specs/wave_trace_hilight.md D4). token -> list of {gi ni style},
   # `ni` a NODE index (landmine 34). Same lifetime class as the drag/undo arrays
@@ -1012,12 +1028,18 @@ proc wviewer::forget {token} {
   variable dbstamps; variable tidied; variable tidychanged; variable datafrom; variable heldname
   catch {unset heldname($token)}
   # ...and the fifth choice's: when the window last read, and the names its
-  # last keep pinned to (the mark a plot sent from the schematic leaves is read
-  # and dropped by the load on the next line of its caller, wviewer::attach_raw)
+  # last keep pinned to
   variable readms; variable holdmap
   catch {unset readms($token)}
   catch {unset holdmap($token)}
+  # ...and the mark of a release whose load has not been settled (Open 5 as
+  # ruled, wviewer::hold_release)
+  variable histdrop
+  catch {unset histdrop($token)}
   catch {unset dbstamps($token)}
+  # ...and what its last load noted of the databases it read (wviewer::read_note)
+  variable readnote
+  catch {unset readnote($token)}
   catch {unset tidied($token)}
   catch {unset tidychanged($token)}
   catch {unset datafrom($token)}
@@ -2931,9 +2953,23 @@ proc wviewer::db_label {path type} {
   set hl [wviewer::held_label $path]
   if {$hl ne {}} { set tail $hl }
   # ISSUE 1705 (R916): a saved result labels by its NAME.
-  if {[info commands ::ase::saved_name_of] ne {}} {
+  # Asked of the file the data was read from: a kept name spells the
+  # characters a strip's node token cannot carry as `_` (a run directory with a
+  # space), so the saved result was looked for in a directory that is not there
+  # and the label said the session's file and a time where the legend names the
+  # saved result (the check of the third round of repairs; the kept record
+  # holds the real path, wviewer::held_find).
+  # And a kept copy of a saved result says the name it was kept under, as the
+  # legend does (wviewer::held_base), also when the saved result's folder has
+  # gone from the disk since.
+  set kr [lindex [wviewer::held_find $path] 1]
+  if {[wviewer::dget $kr saved {}] ne {}} {
+    set tail [dict get $kr saved]
+  } elseif {[info commands ::ase::saved_name_of] ne {}} {
+    set sp $path
+    if {[wviewer::dget $kr path {}] ne {}} { set sp [dict get $kr path] }
     set sn {}
-    catch {set sn [::ase::saved_name_of $path]}
+    catch {set sn [::ase::saved_name_of $sp]}
     if {$sn ne {}} { set tail $sn }
   }
   if {$t eq {}} { return $tail }
@@ -4913,8 +4949,10 @@ proc wviewer::graph_props {G {active 0} {grid 1}} {
       # legend is `find_nth(ntok,";",..,1)` = the display name (draw.c:4424-4425).
       if {$nm eq {} || $nm eq $vec} { set nm $vec }
       # issue 1765: a trace kept on an earlier run says which, after its name
-      # (wviewer::held_cue: `@HH:MM:SS`), so a trace that did not follow the
-      # run is told from one that did. On the rect only, never in the model.
+      # (wviewer::held_cue: `@HH:MM`, a saved result's name, a file's name),
+      # so a trace that did not follow the run is told from one that did. On
+      # the rect only, never in the model: the ending depends on what else is
+      # on screen (wviewer::held_tell).
       append nm [wviewer::held_cue $tr]
       lappend ntoks "\\\"$nm;$vec$sfx\\\""
     } elseif {$nm ne {} && $nm ne $vec} {
@@ -5469,29 +5507,49 @@ proc wviewer::held_name {path n {explicit 0}} {
 # name by wviewer::held_name, except when this very file state was kept before
 # under a name that is not loaded any more: then that name again. A model in
 # the undo history is pinned to the name its data had when the model was
-# taken. A load drops every kept copy no trace names (Ctrl-R after the pins
-# came off), and the same data is kept once more at the next Results > Select:
-# under a new name the model that `u` brings back would find its data gone and
-# draw the data in view under that trace, with no cue (found by the last check
-# of this change, after the code had been taken out once as unreachable: the
-# sweep of wviewer::held_sweep spares the copies the history names, a load
-# does not). The file state is the one noted at the database's load
-# (wviewer::stamp_of); with none noted the name is always new. The context
-# must be the viewer's.
+# taken. The load of Ctrl-R or `~` drops every kept copy (the pins on screen
+# came off, and the copies the history names go with them,
+# wviewer::hold_release), and the same data is kept once more at the next
+# Results > Select: under a new name the model that `u` brings back would find
+# its data gone and draw the data in view under that trace, with no cue (found
+# by the last check of this change, after the code had been taken out once as
+# unreachable: the sweep of wviewer::held_sweep spares the copies the history
+# names, and that load does not). The file state is the one noted at the
+# database's load (wviewer::stamp_of); with none noted the name is always new.
+# The context must be the viewer's.
+#
+# A NEW NAME IS NUMBERED OVER EVERY WINDOW (wviewer::held_number; the review of
+# the rulings on issue 1780). Two ASE-L sessions of one cell share a run
+# directory and so one results file, and each has its own viewer. Numbered per
+# window, both held `<file>@held1` for two different runs, and what a kept name
+# is told by is looked up by the name alone (wviewer::held_find,
+# wviewer::held_when, wviewer::held_saved): the second window's legend and its
+# CIW sentence named the run the first window had kept.
 proc wviewer::held_name_new {token path type {explicit 0}} {
-  variable heldn
   variable heldname
-  if {![info exists heldn($token)]} { set heldn($token) 0 }
   set st [wviewer::stamp_of $token [list $path $type]]
-  if {[llength $st] != 2} { return [wviewer::held_name $path [incr heldn($token)] $explicit] }
+  if {[llength $st] != 2} { return [wviewer::held_name $path [wviewer::held_number $token] $explicit] }
   set k [list $path $type $explicit $st]
   if {[info exists heldname($token)] && [dict exists $heldname($token) $k]} {
     set hn [dict get $heldname($token) $k]
     if {![dict exists [wviewer::loaded_dbs] [list $hn $type]]} { return $hn }
   }
-  set hn [wviewer::held_name $path [incr heldn($token)] $explicit]
+  set hn [wviewer::held_name $path [wviewer::held_number $token] $explicit]
   dict set heldname($token) $k $hn
   return $hn
+}
+
+# The number of the next kept name of `token`: one more than the largest that
+# any window on record has used, noted as this window's last. So no two
+# windows hold one kept name, and a name on record names one window's data. A
+# closed window's count goes with its records (wviewer::forget).
+proc wviewer::held_number {token} {
+  variable heldn
+  set n 0
+  foreach tk [array names heldn] {
+    if {[string is integer -strict $heldn($tk)] && $heldn($tk) > $n} { set n $heldn($tk) }
+  }
+  return [set heldn($token) [incr n]]
 }
 
 # PURE: `{path explicit n}` for a name wviewer::held_name made, {} for any
@@ -5737,6 +5795,12 @@ proc wviewer::loaded_dbs {} {
 # (wviewer::attach_raw) keeps the versions of a waveform alone (the traces that
 # carry `ovl`), for a load made by a door that knows nothing of them.
 #
+# A keep of any kind also keeps the data in view when no trace on screen
+# follows it and a step of the undo history holds a trace of that kind that
+# would (Open 5 as ruled; the header above wviewer::hist_stacks): the answer
+# is then 0 with `holdundo` and `holdmap` set, and the caller pins the history
+# (wviewer::hist_pin, wviewer::hist_pin_last).
+#
 # The viewer's context is borrowed and given back. Returns how many traces
 # were pinned.
 proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
@@ -5749,8 +5813,13 @@ proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
   # issue 1780 (the review of the fifth choice): the names this call pinned to,
   # for wviewer::plot_keep, which gives the undo history the same pins
   variable holdmap
+  variable followed
   catch {unset holdundo($token)}
   catch {unset holdmap($token)}
+  # what an earlier plot let go is no longer this one's to say (the keep of a
+  # finished run's plot alone: wviewer::plot_keep and wviewer::load_other_release
+  # take their own note before they come here or instead of it)
+  if {$every == 0} { catch {unset followed($token)} }
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
   if {$rawfile eq {} || ![file isfile $rawfile]} { return 0 }
   # the traces plotted by hand: the vectors of the ones that name no database
@@ -5775,7 +5844,41 @@ proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
     }
   }
   set washeld [wviewer::held_count $all]
-  if {![llength $plain] && ![llength $named] && !$washeld} { return 0 }
+  # issue 1780, Open 5 as ruled: a keep also keeps for the undo history. A
+  # step may hold a trace that would draw from the data in view (a net deleted
+  # since, a waveform cleared), while no trace on screen does: the data is
+  # then kept for that step alone, so `u` brings the trace back on the run it
+  # showed. Asked first without the context (any step with a trace that is not
+  # pinned to a copy still loaded counts), then, in the viewer's context
+  # below, with what is loaded.
+  # AT EVERY KIND OF KEEP, FOR THE TRACES THAT KIND PINS (wviewer::hist_vecs_kind;
+  # the second review of the rulings, H2-1: "whichever gesture left it there").
+  # While only a keep of every trace asked, a waveform plotted by hand and
+  # deleted before a finished run's plot came back at `u` on the new run,
+  # unless another waveform made by hand happened to be on screen and not kept
+  # yet; and so did the versions of a waveform deleted before that plot. The
+  # callers pin the steps with the map left below (wviewer::hist_pin_last).
+  # NOT FOR A STEP THE PLOT THAT FOLLOWS THROWS AWAY (the check of the third
+  # round of repairs). The plot of a finished run under Replace (`every` 0)
+  # takes an undo point of its own when the target subwindow of the tab shown
+  # holds a trace of ASE-L's (wviewer::owned_clear, whose test this is), and
+  # that point drops the redo side of the tab shown: kept for a step there (a
+  # net plotted by hand and taken out with `u`), the run before stayed loaded
+  # with no trace and no step to name it, and the Signal Browser listed it,
+  # until the next load. Where the plot takes no point (no trace of ASE-L's
+  # there) the redo side stands, and `U` brings its net back on the run it
+  # showed.
+  set redo 1
+  if {$every == 0} {
+    catch {
+      set gs_ [dict get [wviewer::layout_for $token] graphs]
+      lassign [wviewer::sw_range $gs_ [wviewer::target_index $token]] f_ l_
+      if {[wviewer::owned_in $gs_ $f_ $l_]} { set redo 0 }
+    }
+  }
+  set stacks [wviewer::hist_stacks_of $token $redo]
+  set hist [llength [wviewer::hist_vecs_in $every $token {} $stacks]]
+  if {![llength $plain] && ![llength $named] && !$washeld && !$hist} { return 0 }
   set ticket [wviewer::enter_ctx $token]
   if {![lindex $ticket 0]} { return 0 }
   set n 0
@@ -5786,13 +5889,60 @@ proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
     set prev {}
     if {[info exists attached($token)]} { set prev $attached($token) }
     set rec [wviewer::attach_stamp $rawfile $sim_type $vcdfiles]
+    # the vectors of the history's traces that follow the data in view count
+    # with the ones on screen: the current database is kept when it holds one
+    # NOT WHEN THE DATA IN VIEW IS THE FILE ABOUT TO BE READ, as it stands on
+    # disk (wviewer::shows_result; the doors that keep every trace ask that
+    # before they call, the load's own keep of the versions does not): a
+    # step's trace would be kept on a copy of the very result in view, one
+    # more database loaded, and come back at `u` with that result's time in
+    # its name (measured: the versions deleted, Results > Select of a saved
+    # result and back, a Direct Plot with no new run).
+    if {$hist && ![wviewer::shows_result $token $rawfile $sim_type]} {
+      set plain [concat $plain [wviewer::hist_vecs_in $every $token [dict keys [wviewer::loaded_dbs]] $stacks]]
+    }
     if {[wviewer::attach_is_same $prev $rec $cur]} {
       # the same data: nothing to keep apart
     } elseif {$every == 0 && [llength $cur] == 2 && $sim_type ne {} && $ctype ne {} && $ctype ne $sim_type} {
       # another analysis: nothing is kept, and what was kept follows the load.
       # issue 1780: the versions of a waveform then all show that load, so the
-      # later ones go (they stood as one curve drawn twice, in two colours)
-      if {$washeld} { wviewer::unpin_and_tidy $token [list wviewer::held_plain] }
+      # later ones go (they stood as one curve drawn twice, in two colours).
+      # HOW MANY FOLLOW IS NOTED for the caller's one line in the CIW, as
+      # wviewer::kept_follow notes it for the other destinations (the check of
+      # the third round of repairs: under Replace, the default, the waveforms an
+      # earlier plot left on a run went to the new analysis without a word)
+      # NOT WHEN A KEPT WAVEFORM IS OF THE ANALYSIS READ (wviewer::kept_follow's
+      # own test): this arm asks the data in view, and after Results > Select of
+      # a result of another analysis the waveforms left on a transient go to a
+      # new transient run, as they did before the line; "of another analysis"
+      # would be false of them, so nothing is said.
+      # AND NOT OF ASE-L'S OWN TRACES IN THE TARGET SUBWINDOW of the tab shown:
+      # Replace takes those out and draws its rows again whatever they were
+      # kept on, so they are not waveforms that "show it again" (counted, the
+      # line named two traces with neither left on screen).
+      if {$washeld} {
+        if {[wviewer::ovl_any $token]} { catch {wviewer::capture_live_view_state $token} }
+        set sameType 0
+        foreach G [wviewer::all_graphs $token] {
+          foreach tr [wviewer::dget $G traces {}] {
+            if {[wviewer::trace_held $tr] && [wviewer::dget $tr sim_type {}] eq $sim_type} { set sameType 1 }
+          }
+        }
+        set mine {}
+        catch {
+          set gs_ [dict get [wviewer::layout_for $token] graphs]
+          lassign [wviewer::sw_range $gs_ [wviewer::target_index $token]] f_ l_
+          for {set li $f_} {$li <= $l_} {incr li} { lappend mine o$li }
+        }
+        set rest [wviewer::all_graphs $token $mine]
+        set stay [wviewer::held_stay $rest]
+        set gone 0
+        catch {
+          dict for {gi_ idx_} [lindex [wviewer::ovl_tidy [wviewer::held_plain $rest]] 3] { incr gone [llength $idx_] }
+        }
+        wviewer::unpin_and_tidy $token [list wviewer::held_plain]
+        if {!$sameType && $stay > 0} { set followed($token) [list $stay $gone] }
+      }
     } elseif {$every == 2 && [llength $cur] == 2 && $sim_type ne {} && $ctype ne {} && $ctype ne $sim_type} {
       # the versions alone, and another analysis arrives: left to follow it, as
       # a trace with no version does
@@ -5803,6 +5953,9 @@ proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
       set when {}
       if {[info exists datawhen($token)]} { set when $datawhen($token) }
       set loaded [wviewer::loaded_dbs]
+      # ...and when the run in the window was written, for its digital result
+      # (asked before anything is renamed)
+      set runwhen [wviewer::run_when $token $cur $when $loaded $named]
       set map [dict create]
       set have {}
       set made {}
@@ -5827,7 +5980,9 @@ proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
             set hn [wviewer::held_name_new $token $cp $ct 0]
             if {![catch {xschem raw rekey [dict get $loaded $cur] $hn} r] && $r eq {1}} {
               set curname $hn
-              dict set held($token) $hn [wviewer::held_rec $cp $ct [wviewer::when_of $token $cur $when]]
+              dict set held($token) $hn [wviewer::held_rec $cp $ct [wviewer::when_of $token $cur $when] $token]
+              # ...and which keep of the window this is (wviewer::held_seq)
+              dict set held($token) $hn seq [wviewer::held_seq $token]
               wviewer::stamp_move $token $cur [list $hn $ct]
               lappend made [list $hn $cp $ct]
             }
@@ -5853,8 +6008,14 @@ proc wviewer::hold_manual {token rawfile sim_type {vcdfiles {}} {every 0}} {
         set hn [wviewer::held_name_new $token $kp $kt 1]
         if {![catch {xschem raw rekey [dict get $loaded $k] $hn} r] && $r eq {1}} {
           dict set map $k $hn
-          # the time of ITS file: the window's own time is the result's
-          dict set held($token) $hn [wviewer::held_rec $kp $kt [wviewer::when_of $token $k {}]]
+          # the time of ITS file: the window's own time is the result's. The
+          # session's own digital result says the time of its run's results
+          # file (one run is one run, wviewer::run_when)
+          set kw [wviewer::when_of $token $k {}]
+          if {$runwhen ne {} && [wviewer::own_result $token $kp]} { set kw $runwhen }
+          dict set held($token) $hn [wviewer::held_rec $kp $kt $kw $token]
+          # ...and which keep of the window this is (wviewer::held_seq)
+          dict set held($token) $hn seq [wviewer::held_seq $token]
           wviewer::stamp_move $token $k [list $hn $kt]
           lappend made [list $hn $kp $kt]
         }
@@ -5884,9 +6045,11 @@ proc wviewer::held_pin_kind_fn {kind map have gs} { return [wviewer::held_pin $g
 # named no database names none again, one that named a file names it again.
 # The kept databases then have no trace, and the load that follows drops them
 # (ase::attach_dbs keeps what wviewer::mem_dbs names, and that names none of
-# them now). Returns how many traces were unpinned. Model only: the caller
-# loads next and then calls wviewer::hold_settle, which puts the pins back
-# when the load read nothing.
+# them now), the ones a step of the undo history names too (`histdrop`, which
+# wviewer::attach_raw reads; issue 1780, Open 5 as ruled): a step that names
+# one comes back on the result in view. Returns how many traces were
+# unpinned. Model only: the caller loads next and then calls
+# wviewer::hold_settle, which puts the pins back when the load read nothing.
 #
 # THE LOAD THAT FOLLOWS IS NEW DATA for the traces unpinned here, even when the
 # window attached that very file already (the plot of the finished run did):
@@ -5900,9 +6063,16 @@ proc wviewer::hold_release {token} {
   variable tabstash
   variable relundo
   variable tidied
+  variable histdrop
   catch {unset relundo($token)}
   set tidied($token) 0
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  # issue 1780, Open 5 as ruled: the load that follows also drops the kept
+  # copies only a step of the undo history names (wviewer::attach_raw keeps
+  # them at any other load). Set before the test below: a window with nothing
+  # kept on screen may still hold such copies. wviewer::hold_settle takes the
+  # mark off after the load.
+  set histdrop($token) 1
   set n [wviewer::held_count [wviewer::all_graphs $token]]
   if {!$n} {
     # issue 1780: nothing is kept, but versions that show the same data may
@@ -5917,11 +6087,36 @@ proc wviewer::hold_release {token} {
   set save [dict create graphs [dict get [wviewer::layout_for $token] graphs]]
   if {[info exists tabstash($token)]} { dict set save stash $tabstash($token) }
   dict set save hl [wviewer::wave_hilights $token]
+  # issue 1780 (the review of the rulings of 2026-11-27): and the view the
+  # strips show now, for wviewer::hold_settle to put back when the load reads
+  # nothing. That load rebuilds with the pins off, so a kept strip's Y is fitted
+  # to the data in view; read after it, the view put the strip back in the Y
+  # window of another run with its waveform outside, while the sentence said
+  # "the viewer shows what it showed". Read on a loan of the viewer's context:
+  # this proc changes the model only.
+  set ticket [wviewer::enter_ctx $token]
+  if {[lindex $ticket 0]} {
+    catch {dict set save view [wviewer::view_take $token]}
+    wviewer::leave_ctx $token $ticket
+  }
   set relundo($token) $save
   # issue 1780: how many of the kept traces stay: the ones that go as later
   # versions (wviewer::ovl_tidy) are not "back on the result"
-  set all [wviewer::all_graphs $token]
-  set stay $n
+  set stay [wviewer::held_stay [wviewer::all_graphs $token]]
+  # every version of a waveform shows the result now, so the later ones go and
+  # the first trace stays in its own colour
+  set tidied($token) [wviewer::unpin_and_tidy $token [list wviewer::held_plain]]
+  wviewer::attach_forget $token
+  return $stay
+}
+
+# PURE: how many of the kept traces of the strips `all` stay on screen once
+# every pin is off: the kept traces, less the ones that then go as later
+# versions of a waveform that show the same data (wviewer::ovl_tidy). The
+# number Ctrl-R says "show it again" of (wviewer::hold_release), and the one a
+# finished run of another analysis notes under Replace (wviewer::hold_manual).
+proc wviewer::held_stay {all} {
+  set stay [wviewer::held_count $all]
   catch {
     set delt [lindex [wviewer::ovl_tidy [wviewer::held_plain $all]] 3]
     dict for {gi idx} $delt {
@@ -5930,10 +6125,6 @@ proc wviewer::hold_release {token} {
       }
     }
   }
-  # every version of a waveform shows the result now, so the later ones go and
-  # the first trace stays in its own colour
-  set tidied($token) [wviewer::unpin_and_tidy $token [list wviewer::held_plain]]
-  wviewer::attach_forget $token
   return $stay
 }
 
@@ -5943,7 +6134,8 @@ proc wviewer::hold_release {token} {
 #   hold_manual   the databases it renamed get their own names again and its
 #                 pins come off: the viewer is as it was before the run's plot;
 #   hold_release  the pins come back on: the traces go on showing the run
-#                 they were kept on, whose data is still loaded.
+#                 they were kept on, whose data is still loaded, and every
+#                 strip shows the X and Y it showed before the release.
 # A load that read is the ordinary case and only drops the two records.
 # The test is wviewer::attach_raw's own word about its last call (`lastread`).
 # Returns 1 when the load read, 0 when it did not (and the step before it was
@@ -5954,7 +6146,11 @@ proc wviewer::hold_settle {token} {
   variable holdundo
   variable relundo
   variable held
+  variable histdrop
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  # issue 1780, Open 5 as ruled: the load wviewer::hold_release announced is
+  # over, so the next one keeps the copies the undo history names again
+  catch {unset histdrop($token)}
   variable lastread
   set read [expr {[info exists lastread($token)] && $lastread($token) eq {1}}]
   set made {}
@@ -6003,8 +6199,15 @@ proc wviewer::hold_settle {token} {
     # of a waveform went (wviewer::ovl_tidy_model)
     if {[dict exists $save hl]} { catch {wviewer::wavehl_remap_apply $token [dict get $save hl]} }
   }
-  wviewer::regenerate $token [wviewer::view_keep $token \
-    [wviewer::view_follow $view $before [dict get [wviewer::layout_for $token] graphs]]]
+  set carried [wviewer::view_follow $view $before [dict get [wviewer::layout_for $token] graphs]]
+  # issue 1780 (the review of the rulings of 2026-11-27): after a release the
+  # view to put back is the one wviewer::hold_release recorded, which names the
+  # traces as the model just put back has them. The one read above was made
+  # after the load's rebuild, with the pins off: a kept strip's Y was fitted
+  # there to the data in view, and handed on it left the strip in that window
+  # with the waveform it is kept on outside.
+  if {[llength $save] && [llength [wviewer::dget $save view {}]]} { set carried [dict get $save view] }
+  wviewer::regenerate $token [wviewer::view_keep $token $carried]
   return 0
 }
 
@@ -6038,8 +6241,8 @@ proc wviewer::held_traces {{token {}}} {
 }
 
 # When the data kept under `name` was written, as clock seconds, or {} when no
-# window on record kept it or the window did not know (data it had loaded by
-# hand: the Location bar, Results > Select).
+# window on record kept it or the window noted nothing of that data at its
+# load (a file read with `xschem raw read` beside the result).
 proc wviewer::held_when {name} {
   variable held
   foreach tk [array names held] {
@@ -6054,43 +6257,438 @@ proc wviewer::held_when {name} {
 # PURE-ish: the words a kept database is shown by where a database is named
 # (wviewer::db_label): `<file> of <HH:MM:SS>`, the time its data was written;
 # `<file>, earlier run` when that time is not known. Never the time of the
-# load that followed: that is the run the kept data is NOT.
+# load that followed: that is the run the kept data is NOT. For the session's
+# own digital result it is the time of its run's results file, the one its
+# waveforms' names end in (wviewer::run_when). Always with the
+# seconds, whatever a legend name says (wviewer::held_end): the label names a
+# database in a list of all that are loaded (the Signal Browser's headers),
+# where two kept copies of one file have to differ whatever is on screen.
 proc wviewer::held_label {name} {
   set h [wviewer::held_parse $name]
   if {$h eq {}} { return {} }
   set tail [file tail [lindex $h 0]]
   set w [wviewer::held_when $name]
-  if {$w ne {}} { return "$tail of [wviewer::when_text $w]" }
+  if {$w ne {}} { return "$tail of [wviewer::when_text $w {} 1]" }
   return "$tail, earlier run"
 }
 
+# THE ENDING OF A KEPT WAVEFORM'S LEGEND NAME (issue 1765; the user's ruling on
+# issue 1780). A trace pinned to a kept database says which data it still
+# shows, after its name:
+#   OUT@14:02        the session's own run, by the time its data was written:
+#                    hours and minutes;
+#   OUT@14:02:11     the same with seconds, when another kept run ON SCREEN in
+#                    this viewer window would read `@14:02` too, or when
+#                    `wviewer_legend_seconds` asks for seconds always. The
+#                    analog and the digital waveforms of one run read the same
+#                    time, the one of the run's results file
+#                    (wviewer::run_when);
+#   OUT@golden       a result saved in ASE-L, by the name it was saved under;
+#   OUT@f12foo       a file the user loaded by hand (the Location bar, Results >
+#                    Select by path, `xschem raw read`), by its file name, and
+#                    `@f12foo_14:02` when two kept states of that file are on
+#                    screen, or when the result in view is that file as it was
+#                    written later;
+#   OUT@earlier      the session's own data when the window noted no time.
+# The ending is worked out when a strip is drawn (wviewer::graph_props) and is
+# never written into the model, so a name on screen gains its seconds at the
+# redraw that brings the second data set and loses them at the one that takes
+# it away. wviewer::held_tell decides, wviewer::held_end spells it,
+# wviewer::held_cue puts the `@` in front for the legend, the cursor read-out
+# and the Delete dialog, and wviewer::held_kind_text hands kind and ending to
+# a sentence that names the data.
+
+# The setting `wviewer_legend_seconds` as 1 or 0 (0 for anything that is not a
+# boolean, and when it is not set).
+proc wviewer::legend_seconds {} {
+  if {![info exists ::wviewer_legend_seconds]} { return 0 }
+  set v [string trim $::wviewer_legend_seconds]
+  return [expr {[string is boolean -strict $v] && $v ? 1 : 0}]
+}
+
+# PURE: a file's name as a legend ending: no directory, no results extension,
+# and `_` for every character a strip's node token cannot carry. Only the
+# extension of a results file goes (`.raw`, `.vcd`, in any case: the two kinds
+# of file the viewer's doors offer and a run writes), so `run.1` and `run.2`
+# keep what tells them apart. `file tail` puts `./` before a name that starts
+# with `~`, which is taken off again, and refuses a path that is such a name
+# alone (it looks for a user of that name): the name is then cut at the last
+# `/` by hand.
+proc wviewer::file_end {path} {
+  if {[catch {file tail $path} t]} { set t [lindex [split $path /] end] }
+  if {[string match {./~*} $t]} { set t [string range $t 2 end] }
+  set r $t
+  if {[string tolower [file extension $t]] in {.raw .vcd}} { set r [file rootname $t] }
+  if {$r eq {}} { set r $t }
+  regsub -all {[][{}%\"\\$;[:space:][:cntrl:]]} $r _ r
+  return $r
+}
+
+# WHAT A LOAD NOTED OF THE DATABASES IT READ (the second review of the rulings
+# on issue 1780). wviewer::attach_raw calls this where it records the file
+# state of each database it read: the result, `cur` (`{path type}` as `xschem
+# raw info` spells them), and each digital result of the attach record `rec`
+# (wviewer::attach_stamp). Noted per database:
+#   stamp   the file state that load recorded for it (wviewer::stamp_note);
+#   own     1 when the file was the session's own result on the day of the
+#           load (wviewer::own_result, asked here before any note stands);
+#   run     when the results file of that load was written: for a digital
+#           result, the time of the run it was read with.
+# A keep reads these (wviewer::read_noted) where it used to ask the session on
+# the day of the keep. The notes of the load before are dropped: a load that
+# read leaves no database of an earlier load under its own name
+# (ase::attach_dbs), and a kept record holds what the keep took from its note.
+# Returns how many databases were noted.
+proc wviewer::read_note {token rec cur} {
+  variable readnote
+  catch {unset readnote($token)}
+  set run [lindex [lindex [wviewer::dget $rec stamp {}] 0] 0]
+  set vp [wviewer::dget $rec vcds {}]
+  set note [dict create]
+  foreach k [dict keys [wviewer::loaded_dbs]] {
+    if {$k ne $cur && [lsearch -exact $vp [file normalize [lindex $k 0]]] < 0} { continue }
+    set st [wviewer::stamp_of $token $k]
+    if {[llength $st] != 2} { continue }
+    dict set note $k [dict create stamp $st own [wviewer::own_result $token [lindex $k 0]] run $run]
+  }
+  set readnote($token) $note
+  return [dict size $note]
+}
+
+# The note the last load of `token` left of the database it read from `path`
+# (wviewer::read_note), {} for none; `type` narrows it to that analysis. A
+# note stands only while the database still holds the file state that load
+# recorded (wviewer::stamp_of): a file read again by hand since is a file
+# loaded by hand, and a database given a kept name is asked no more.
+proc wviewer::read_noted {token path {type {}}} {
+  variable readnote
+  if {![info exists readnote($token)]} { return {} }
+  dict for {k n} $readnote($token) {
+    if {[lindex $k 0] ne $path || ($type ne {} && [lindex $k 1] ne $type)} { continue }
+    if {[wviewer::stamp_of $token $k] eq [wviewer::dget $n stamp {}]} { return $n }
+  }
+  return {}
+}
+
+# 1 when `path` is the results file the ASE-L session of `token` writes, or
+# one of its digital results. The test is the file itself and not its
+# directory: by default every cell's runs share one run directory. A window
+# with no ASE-L session has no file of its own, so every file in it was
+# loaded by hand.
+# THE PATH IS ASKED, NOT THE DISK (ase::live_writes; the review of the rulings
+# on issue 1780): a launch deletes the session's results file and a run that
+# fails writes none, and a waveform kept at such a moment still shows the
+# session's own earlier run. Asked of the disk, that run was named as a file
+# loaded by hand, and stayed so named after the file was back.
+# WHAT THE READ NOTED COMES FIRST (wviewer::read_noted; the second review of
+# the rulings): for a database the window's last load read, and still holds as
+# read, the answer is the one given on the day of that read. The session may
+# write to another path by the day of the keep (Setup > Run Directory between
+# two runs), and the waveforms of its earlier run were then named as a file
+# loaded by hand. The session is asked only where no such note stands: a file
+# read by hand, a path no load read.
+proc wviewer::own_result {token path} {
+  set n [wviewer::read_noted $token $path]
+  if {[dict size $n]} { return [expr {[wviewer::dget $n own 0] eq {1} ? 1 : 0}] }
+  return [wviewer::own_today $token $path]
+}
+# ...and the session's answer of today alone, whatever a load noted: 1 when
+# `path` is a file the ASE-L session of `token` writes NOW. For
+# wviewer::own_result where no note stands, and for wviewer::result_rewritten,
+# whose question is which files the run that just finished wrote again.
+proc wviewer::own_today {token path} {
+  if {[info commands ::ase::session_exists] eq {}} { return 0 }
+  if {[catch {::ase::session_exists $token} ok] || !$ok} { return 0 }
+  if {[catch {::ase::live_writes $token $path} own]} { return 0 }
+  return [expr {$own eq {1} ? 1 : 0}]
+}
+
+# WHEN THE RUN IN THE WINDOW WAS WRITTEN (the review of the rulings on issue
+# 1780: one run is one run). A run of a mixed-signal bench writes its results
+# file and, a moment later, its digital result. Kept each under the time of
+# its own file, the analog and the digital waveforms of one run read a second
+# apart, or a minute apart when that second crossed the minute. So a keep
+# records for the session's own digital result the time of the run's results
+# file (wviewer::hold_manual). That time is asked in two places:
+#   first   of the load that read a digital result about to be kept (`named`,
+#           the databases the traces name; wviewer::read_noted): the time of
+#           the results file it was READ WITH, when that load read it as the
+#           session's own. The results file need not be the data in view any
+#           more, nor the file the session writes today (the second review of
+#           the rulings: with a picked file or a saved result in view at the
+#           keep the digital result took its own file's time, and one run read
+#           as two; with the results file read again by hand after a later run
+#           it would take that later run's);
+#   else    of the window of `token`, as it holds the session's results file:
+#           the database current in the viewer's context (`cur`, with `when`,
+#           the window's own word about it) when that is the results file or a
+#           kept copy of it, else another loaded database (`loaded`,
+#           wviewer::loaded_dbs) that is that file.
+# Never the file on disk: a keep is made before the load of the NEXT run, whose
+# results file is on disk already. {} when neither answers or the token has no
+# ASE-L session; the digital result then says the time of its own file.
+proc wviewer::run_when {token cur when loaded {named {}}} {
+  variable held
+  set rp {}
+  if {[info commands ::ase::live_rawpath] ne {}} { catch {set rp [::ase::live_rawpath $token]} }
+  if {$rp eq {} || [catch {file normalize $rp} rp]} { return {} }
+  foreach k $named {
+    set n [wviewer::read_noted $token [lindex $k 0] [lindex $k 1]]
+    set w [wviewer::dget $n run {}]
+    if {[wviewer::dget $n own 0] eq {1} && [string is integer -strict $w]} { return $w }
+  }
+  set keys {}
+  if {[llength $cur] == 2} { lappend keys $cur }
+  foreach k [dict keys $loaded] { if {$k ne $cur} { lappend keys $k } }
+  foreach k $keys {
+    lassign $k p t
+    if {[wviewer::held_parse $p] ne {}} {
+      # a kept copy counts only when it is what is current: any other shows
+      # an earlier run
+      if {$k ne $cur || ![info exists held($token)] || ![dict exists $held($token) $p]} { continue }
+      set rec [dict get $held($token) $p]
+      if {[catch {file normalize [wviewer::dget $rec path {}]} n] || $n ne $rp} { continue }
+      set w [wviewer::dget $rec when {}]
+    } else {
+      if {[catch {file normalize $p} n] || $n ne $rp} { continue }
+      set w [wviewer::when_of $token $k [expr {$k eq $cur ? $when : {}}]]
+    }
+    if {[string is integer -strict $w]} { return $w }
+  }
+  return {}
+}
+
+# `{token record}` of the kept database `name` (wviewer::held_rec), {} when no
+# window on record kept it.
+proc wviewer::held_find {name} {
+  variable held
+  foreach tk [array names held] {
+    if {[dict exists $held($tk) $name]} { return [list $tk [dict get $held($tk) $name]] }
+  }
+  return {}
+}
+
+# PURE: what a kept record is named by, as `{kind text}`: `saved` and the name
+# it was saved under (when the strip's node token can carry that name), `file`
+# and the name of a file loaded by hand, `when` and the hours and minutes its
+# data was written, `none` and the word `earlier` when nothing is known.
+proc wviewer::held_base {rec {now {}}} {
+  set s [wviewer::dget $rec saved {}]
+  if {$s ne {} && ![regexp {[";\\%[:cntrl:]]} $s]} { return [list saved $s] }
+  set f [wviewer::dget $rec file {}]
+  if {$f ne {}} { return [list file $f] }
+  set w [wviewer::dget $rec when {}]
+  if {[string is integer -strict $w]} { return [list when [wviewer::when_text $w $now]] }
+  return [list none earlier]
+}
+
+# Which of the kept names `names` a trace of `token` draws from, in any tab of
+# its window. The record of a window holds more than the screen shows: a copy
+# kept for a step of the undo history stays on record after its trace is
+# deleted, and such a copy must not put seconds on the names that are left.
+# For a token with no window every name is handed back.
+proc wviewer::held_shown {token names} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return $names }
+  set out {}
+  foreach G [wviewer::all_graphs $token] {
+    foreach tr [wviewer::dget $G traces {}] {
+      if {[catch {dict size $tr}] || ![dict exists $tr rawfile]} { continue }
+      set n [dict get $tr rawfile]
+      if {[lsearch -exact $names $n] >= 0 && [lsearch -exact $out $n] < 0} { lappend out $n }
+    }
+  }
+  return $out
+}
+
+# 1 when the result in view in the window of `tk` is the very file the kept
+# record `rec` was read from, in another state than the one kept (the review
+# of the rulings on issue 1780): a file loaded by hand that was written again
+# and read again while a waveform stays on its earlier state. The result in
+# view is the database current in the viewer's context, which is borrowed for
+# the question and given back (wviewer::enter_ctx; where a strip is drawn it
+# is the current one already, and nothing is switched). Another state: the
+# file state noted for that database (wviewer::stamp_of) does not carry the
+# kept one's time; a database nothing is noted of counts as another. 0 for a
+# token with no window, when the loan is refused, and when what is current is
+# a kept copy itself (its name is not the file's path).
+proc wviewer::held_in_view {tk rec} {
+  variable windows
+  if {$tk eq {} || ![dict exists $windows $tk]} { return 0 }
+  set path [wviewer::dget $rec path {}]
+  if {$path eq {} || [catch {file normalize $path} want]} { return 0 }
+  set ticket [wviewer::enter_ctx $tk]
+  if {![lindex $ticket 0]} { return 0 }
+  set cur {}
+  catch {
+    set info [wviewer::rawinfo_parse [xschem raw info]]
+    foreach d [dict get $info dbs] {
+      if {[dict get $d idx] == [dict get $info cur]} { set cur [list [dict get $d path] [dict get $d type]] }
+    }
+  }
+  wviewer::leave_ctx $tk $ticket
+  if {[llength $cur] != 2} { return 0 }
+  if {[catch {file normalize [lindex $cur 0]} have] || $have ne $want} { return 0 }
+  return [expr {[lindex [wviewer::stamp_of $tk $cur] 0] ne [wviewer::dget $rec when {}]}]
+}
+
+# What the kept database `name` is told by: `{kind text time twin}`. `kind` and
+# `text` are wviewer::held_base's. `time` is when its data was written ({}
+# when not known): hours and minutes, and the seconds too when the setting
+# asks for them or when a twin of the same minute is on screen. A twin is
+# another kept record of the same window that would be named the same (the
+# same kind and text) and carries another time; `twin` is 1 when a trace on
+# screen draws from one (wviewer::held_shown).
+#   A `when` (a run of the session) has for twin ANY such record, whichever
+#   file it was read from: two runs of one minute are told apart by their
+#   seconds also when one is shown by an analog and the other by a digital
+#   waveform (the user's ruling: "for that unlikely case of two runs sharing
+#   same HH:MM, we will then display HH:MM:SS"; the second review of the
+#   rulings on issue 1780). ONE RUN IS STILL ONE RUN: a keep records the
+#   run's results file and its digital result under one time
+#   (wviewer::run_when), and records of one time are no twins.
+#   A `file` (loaded by hand) has for twin only another kept copy of the SAME
+#   FILE (the path in the kept name, wviewer::held_parse): two files of one
+#   name in two directories read the same, by that name. It has one also when
+#   the result in view is that very file in another state
+#   (wviewer::held_in_view): the earlier state then reads `f12foo_14:02`
+#   beside the plain name of the one in view.
+# A saved result has no twin: its name is its own.
+proc wviewer::held_tell {name {now {}}} {
+  variable held
+  lassign [wviewer::held_find $name] tk rec
+  if {$tk eq {}} { return [list none earlier {} 0] }
+  set base [wviewer::held_base $rec $now]
+  lassign $base kind text
+  set w [wviewer::dget $rec when {}]
+  if {![string is integer -strict $w]} { return [list $kind $text {} 0] }
+  set secs [wviewer::legend_seconds]
+  set twins {}
+  set twin 0
+  if {$kind in {when file}} {
+    set path [lindex [wviewer::held_parse $name] 0]
+    dict for {hn r} $held($tk) {
+      if {$hn eq $name || [wviewer::dget $r when {}] eq $w} { continue }
+      if {$kind eq {file} && [lindex [wviewer::held_parse $hn] 0] ne $path} { continue }
+      if {[wviewer::held_base $r $now] eq $base} { lappend twins $hn }
+    }
+    if {[llength $twins]} { set twins [wviewer::held_shown $tk $twins] }
+    foreach hn $twins {
+      set rw [wviewer::dget [dict get $held($tk) $hn] when {}]
+      if {[string is integer -strict $rw]
+          && [wviewer::when_text $rw $now] eq [wviewer::when_text $w $now]} { set secs 1 }
+    }
+    set twin [expr {[llength $twins] > 0}]
+    if {!$twin && $kind eq {file}} { set twin [wviewer::held_in_view $tk $rec] }
+  }
+  return [list $kind $text [wviewer::when_text $w $now $secs] $twin]
+}
+
+# The ending of the legend name of a trace kept on `name`, without the `@`: a
+# time for the session's own run, the saved name, the file's name (with its
+# time after `_` when a twin is on screen), or `earlier`.
+proc wviewer::held_end {name {now {}}} {
+  lassign [wviewer::held_tell $name $now] kind text time twin
+  if {$kind eq {when}} { return $time }
+  if {$kind eq {file} && $twin && $time ne {}} { return "${text}_$time" }
+  return $text
+}
+
+# For a sentence that names the data a waveform is kept on: `{kind ending}`,
+# the ending exactly as the legend spells it (wviewer::held_end), so that the
+# sentence and the legend never disagree about seconds. `kind` says how to
+# word it: `when` (the run of <ending>), `file` (the file <ending>), `saved`
+# (the saved result <ending>), `none` (an earlier run; the ending is then the
+# word `earlier`). {} for a name that is not a kept one.
+proc wviewer::held_kind_text {name {now {}}} {
+  if {[wviewer::held_parse $name] eq {}} { return {} }
+  return [list [lindex [wviewer::held_tell $name $now] 0] [wviewer::held_end $name $now]]
+}
+
 # PURE-ish: what a trace pinned to a kept database adds to its legend name, so
-# a trace that did not follow the run says so: `@HH:MM:SS`, the time the data
-# it shows was written, `@earlier` when that is not known ({} for any other
-# trace).
+# a trace that did not follow the run says so: `@` and wviewer::held_end's
+# ending ({} for any other trace).
 proc wviewer::held_cue {tr} {
   if {[catch {dict size $tr}] || ![dict exists $tr rawfile]} { return {} }
   set name [dict get $tr rawfile]
   if {[wviewer::held_parse $name] eq {}} { return {} }
-  # issue 1780: a result saved in ASE-L says its name, which tells two saved
-  # results apart where a time of day would not
-  set s [wviewer::held_saved $name]
-  if {$s ne {}} { return "@$s" }
-  set w [wviewer::held_when $name]
-  if {$w ne {}} { return "@[wviewer::when_text $w]" }
-  return "@earlier"
+  return "@[wviewer::held_end $name]"
+}
+
+# What a waveform kept on the database `name` is left on, in the words of a
+# sentence: `the run of 14:02`, `the file f12foo`, `the saved result golden`,
+# `an earlier run`. Kind and ending are wviewer::held_kind_text's, so the
+# ending is the one the legend name shows, with its seconds when the legend
+# has them. {} for a name that is not a kept one.
+proc wviewer::held_words {name {now {}}} {
+  lassign [wviewer::held_kind_text $name $now] kind end
+  switch -- $kind {
+    when  { return "the run of $end" }
+    file  { return "the file $end" }
+    saved { return "the saved result $end" }
+    none  { return {an earlier run} }
+  }
+  return {}
+}
+
+# PURE-ish: `{n words}` for the strips `gs`: how many waveforms are left on an
+# earlier result, and the words for what they are left on
+# (wviewer::held_words), each once, in the order of the strips. A waveform is
+# what Alt-Shift-P counts (wviewer::ovl_versions): the traces of one strip
+# that share an `ovl`, or one trace that has none. It is left on an earlier
+# result when every version of it is kept. So a waveform with two kept
+# versions counts once and names both runs, and one with a version that
+# follows the result in view is not counted: it shows that result already,
+# and Alt-Shift-P would add nothing beside it.
+proc wviewer::held_waves {gs {now {}}} {
+  set n 0
+  set words {}
+  foreach G $gs {
+    if {[catch {dict size $G}]} { continue }
+    set fam [dict create]
+    set ti 0
+    foreach tr [wviewer::dget $G traces {}] {
+      if {![catch {dict size $tr}] && [wviewer::dget $tr vec {}] ne {}} {
+        set f [wviewer::dget $tr ovl {}]
+        dict lappend fam [expr {$f ne {} ? "f$f" : "t$ti"}] $tr
+      }
+      incr ti
+    }
+    dict for {k mem} $fam {
+      set all 1
+      foreach tr $mem {
+        if {![wviewer::trace_held $tr]} { set all 0 ; break }
+      }
+      if {!$all} { continue }
+      incr n
+      foreach tr $mem {
+        set w [wviewer::held_words [dict get $tr rawfile] $now]
+        if {$w ne {} && [lsearch -exact $words $w] < 0} { lappend words $w }
+      }
+    }
+  }
+  return [list $n $words]
+}
+
+# wviewer::held_waves over every tab of `token`'s window: Alt-Shift-P and
+# Ctrl-R, which the sentence names, act on every tab. `{0 {}}` for a token
+# with no window.
+proc wviewer::held_summary {token} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return [list 0 {}] }
+  return [wviewer::held_waves [wviewer::all_graphs $token]]
 }
 
 # PURE: when data was written, for a legend name and a label: the time of day
-# for today's (`14:02:11`), the day and the time for an earlier day's
+# for today's (`14:02`), the day and the time for an earlier day's
 # (`Nov25_14:02`; no blank, the node token it stands in splits on none but is
-# easier read without). `now` is for the tests.
-proc wviewer::when_text {w {now {}}} {
+# easier read without). `secs` 1 adds the seconds (`14:02:11`). `now` is for
+# the tests.
+proc wviewer::when_text {w {now {}} {secs 0}} {
   if {$now eq {}} { set now [clock seconds] }
-  if {[clock format $w -format %Y%m%d] eq [clock format $now -format %Y%m%d]} {
-    return [clock format $w -format %H:%M:%S]
-  }
-  return [clock format $w -format %b%d_%H:%M:%S]
+  set f [expr {$secs ? {%H:%M:%S} : {%H:%M}}]
+  if {[clock format $w -format %Y%m%d] ne [clock format $now -format %Y%m%d]} { set f %b%d_$f }
+  return [clock format $w -format $f]
 }
 
 # WHAT A RELOAD OF `token` READS (issue 1766): `{rawfile sim_type vcdfiles}`,
@@ -6421,14 +7019,23 @@ proc wviewer::shows_result {token rf type} {
 
 # The record of a database kept under a name of the viewer's own: where its
 # data was read from, its analysis, when the data was written ({} when the
-# window does not know) and, for a result saved in ASE-L, the name it was saved
-# under ({} for any other).
-proc wviewer::held_rec {path type when} {
+# window does not know), for a result saved in ASE-L the name it was saved
+# under ({} for any other) and, for a file the user loaded by hand, the file's
+# name as a legend ending (wviewer::file_end; {} for any other). A file is one
+# loaded by hand when it is neither a saved result nor the session's own
+# result (wviewer::own_result): as the load that read it noted, and for data
+# no load noted as the session of `token` writes on the day of the keep. With
+# no `token` the record names no file.
+proc wviewer::held_rec {path type when {token {}}} {
   set saved {}
   if {[info commands ::ase::saved_name_of] ne {}} {
     catch {set saved [::ase::saved_name_of $path]}
   }
-  return [dict create path $path type $type when $when saved $saved]
+  set file {}
+  if {$token ne {} && $saved eq {} && ![wviewer::own_result $token $path]} {
+    set file [wviewer::file_end $path]
+  }
+  return [dict create path $path type $type when $when saved $saved file $file]
 }
 
 # The name a kept database's data was SAVED under in ASE-L, {} when it is not a
@@ -6462,7 +7069,11 @@ proc wviewer::held_saved {name} {
 # result beside them. Both are called inside the dialog's loan of the viewer's
 # context, and the caller owes the rebuild.
 
-# -> {cur have np when}, {} when there is nothing to keep the plots on.
+# -> {cur have np when plain hist}, {} when there is nothing to keep the plots
+# on. `plain` counts the traces on screen that name no database, `hist` the
+# vectors of the traces in the undo history that would draw from the database
+# now current if their step came back (wviewer::hist_vecs), whether or not it
+# holds them.
 proc wviewer::select_keep_pre {token} {
   variable windows
   variable datawhen
@@ -6476,8 +7087,13 @@ proc wviewer::select_keep_pre {token} {
           && [wviewer::db_suffix $tr] eq {}} { lappend plain [dict get $tr vec] }
     }
   }
+  # issue 1780, Open 5 as ruled: and of the traces in the undo history that
+  # would draw from this database if their step came back now
+  # (wviewer::hist_vecs): they are asked here, while it is current, and
+  # wviewer::select_keep_post pins their steps with the model
   set have {}
-  foreach v [lsort -unique $plain] {
+  set hv [wviewer::hist_vecs $token [dict keys [wviewer::loaded_dbs]]]
+  foreach v [lsort -unique [concat $plain $hv]] {
     set ix -1
     catch {set ix [xschem raw index $v]}
     if {[string is integer -strict $ix] && $ix >= 0} { lappend have $v }
@@ -6486,10 +7102,11 @@ proc wviewer::select_keep_pre {token} {
   catch {set np [xschem raw points]}
   set when {}
   if {[info exists datawhen($token)]} { set when $datawhen($token) }
-  return [dict create cur $cur have $have np $np when $when plain [llength $plain]]
+  return [dict create cur $cur have $have np $np when $when plain [llength $plain] hist [llength $hv]]
 }
 
-# -> how many traces were pinned to the data that was in view before the select.
+# -> how many traces were pinned to the data that was in view before the
+# select, plus how many steps of the undo history were.
 proc wviewer::select_keep_post {token pre} {
   variable windows
   variable held
@@ -6497,7 +7114,13 @@ proc wviewer::select_keep_post {token pre} {
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
   if {[catch {dict size $pre} n] || $n == 0} { return 0 }
   set was [wviewer::dget $pre cur {}]
-  if {[llength $was] != 2 || ![wviewer::dget $pre plain 0]} { return 0 }
+  # nothing to keep the data for: no trace on screen names no database, and
+  # (issue 1780, Open 5 as ruled) no step of the undo history holds a trace
+  # that would draw from the data now. A step's trace counts whether or not
+  # the data that was in view holds its vector, as a trace on screen does:
+  # left to follow, `u` would plot it from the selected result (the review of
+  # the rulings, H1)
+  if {[llength $was] != 2 || !([wviewer::dget $pre plain 0] || [wviewer::dget $pre hist 0])} { return 0 }
   set now [wviewer::dget [wviewer::attach_db] cur {}]
   if {$now eq $was} { return 0 }
   lassign $was cp ct
@@ -6516,7 +7139,9 @@ proc wviewer::select_keep_post {token pre} {
       if {![catch {xschem raw rekey [dict get $loaded $was] $hn} r] && $r eq {1}} {
         set name $hn
         dict set held($token) $hn \
-          [wviewer::held_rec $cp $ct [wviewer::when_of $token $was [wviewer::dget $pre when {}]]]
+          [wviewer::held_rec $cp $ct [wviewer::when_of $token $was [wviewer::dget $pre when {}]] $token]
+        # ...and which keep of the window this is (wviewer::held_seq)
+        dict set held($token) $hn seq [wviewer::held_seq $token]
         wviewer::stamp_move $token $was [list $hn $ct]
       }
     }
@@ -6527,7 +7152,20 @@ proc wviewer::select_keep_post {token pre} {
   # stays empty, where following the select would have plotted it
   wviewer::graphs_rewrite $token \
     [list wviewer::held_pin_all_fn [dict create {} [list $name $ct]] -]
-  return [expr {[wviewer::held_count [wviewer::all_graphs $token]] - $before}]
+  # issue 1780, Open 5 as ruled: the undo history is pinned to the same kept
+  # name, so `u` after the select brings a waveform back on the data it showed
+  # (it came back on the selected result, with no cue). BY THE RULE THE MODEL
+  # WAS JUST GIVEN (`-`): every trace of a step that names no database, one
+  # the data that was in view holds no vector for too. Pinned only where that
+  # data held the vector (wviewer::select_keep_pre's `have`), a net the last
+  # run no longer saved stood empty and kept on screen, and `u` of any other
+  # edit drew it from the selected result under its plain name; `U` emptied it
+  # again (the review of the rulings, H1). A difference of two nets is pinned
+  # the same way. The steps pinned count in the answer: the caller reads the
+  # Signal Browser's databases again when anything was given a kept name.
+  set hn 0
+  catch {set hn [wviewer::hist_pin $token [dict create {} [list $name $ct]] -]}
+  return [expr {[wviewer::held_count [wviewer::all_graphs $token]] - $before + $hn}]
 }
 
 # After the dialog's select went through: what is known of the database now
@@ -6549,9 +7187,14 @@ proc wviewer::select_note {token path how} {
 # IS the data now current (the same file, analysis and file state) shows the
 # result in view, so its pin comes off and its legend name loses the cue; a
 # later version that then shows the same data as its first trace goes
-# (wviewer::ovl_tidy_model). Called inside the dialog's loan, after
-# wviewer::select_note; the caller owes the rebuild. Returns how many traces
-# were unpinned.
+# (wviewer::ovl_tidy_model). So does a trace kept on a copy of a database it
+# named itself, when that database is loaded again in the file state the copy
+# holds. Called inside the dialog's loan, after wviewer::select_note, and
+# after the load of a plot sent from the schematic
+# (ase::ui::plot_same_release); the caller owes the rebuild. Returns how many traces
+# were unpinned, plus how many steps of the undo history were (a copy that only
+# a step named is unloaded here too, and the caller reads the Signal Browser's
+# databases again by this answer).
 proc wviewer::held_same_release {token} {
   variable windows
   variable held
@@ -6565,27 +7208,85 @@ proc wviewer::held_same_release {token} {
   if {[llength $cs] != 2} { return 0 }
   set keep {}
   set same 0
+  # the copies released that were read from the very file now current, or
+  # from a file a trace named itself that is loaded again as it was (`here`);
+  # the others released match the file now current only as a result saved in
+  # ASE-L matches the run it is a copy of (wviewer::same_place's second half)
+  set here {}
   set cursaved 0
   if {[info commands ::ase::saved_name_of] ne {}} {
     catch {set cursaved [expr {[::ase::saved_name_of $cp] ne {}}]}
   }
+  set loaded [wviewer::loaded_dbs]
   dict for {hn rec} $held($token) {
     set t [wviewer::dget $rec type {}]
-    lassign [wviewer::held_parse $hn] op explicit
-    if {$explicit eq {0} && $t eq $ct && [wviewer::stamp_of $token [list $hn $t]] eq $cs
+    lassign [wviewer::held_parse $hn] np explicit
+    # THE COPY'S REAL PATH, which its record holds (wviewer::held_rec), is what
+    # is compared with the path of the data in view. The kept name spells a
+    # character the node grammar cannot carry with `_` (wviewer::held_name): a
+    # run directory with a space in its name. Compared by the path the name
+    # gives, no copy read from such a directory was ever the file in view, so
+    # none was let go (the second review of the rulings, H2-2).
+    set op [wviewer::dget $rec path $np]
+    set hs [wviewer::stamp_of $token [list $hn $t]]
+    if {$explicit eq {0} && $t eq $ct && $hs eq $cs
         && [wviewer::same_place $op $cp [expr {[wviewer::dget $rec saved {}] ne {}}] $cursaved]} {
       incr same
+      if {[wviewer::same_place $op $cp]} { lappend here [list $hn $t] }
+    } elseif {$explicit eq {1} && [llength $hs] == 2 && [dict exists $loaded [list $op $t]]
+              && [wviewer::stamp_of $token [list $op $t]] eq $hs} {
+      # A COPY OF A DATABASE A TRACE NAMED ITSELF (the session's digital
+      # result) beside that very database, loaded again in the file state the
+      # copy holds: the trace shows what a trace of the loaded one shows. It
+      # is let go like a copy of the result in view, and its trace names the
+      # file again (wviewer::held_plain_trace). A plot that read the run the
+      # waveforms were left on let the analog ones go and left the digital one
+      # with a time in its name, and the CIW counted it as left on an earlier
+      # run (the second review of the rulings, P2-5).
+      incr same
+      lappend here [list $hn $t]
     } else {
       lappend keep [list $hn $t]
     }
   }
   if {!$same} { return 0 }
   set before [wviewer::held_count [wviewer::all_graphs $token]]
+  # issue 1780, Open 5 as ruled: THE UNDO HISTORY LETS GO WITH THE WAVEFORMS ON
+  # SCREEN. Since wviewer::select_keep_post pins the history too, a step would
+  # go on naming the copy released here: the sweep below would spare that copy
+  # (one more database at every round trip between two results), and `u` would
+  # bring a waveform back with a time in its legend name on the very data in
+  # view. So a step's pin to a copy comes off when the waveforms on screen let
+  # go of that copy here, AND WHEN THE COPY IS OF THE VERY FILE NOW IN VIEW, IN
+  # THE STATE IT HAS, whether or not a trace on screen names it: with every
+  # waveform deleted before the round trip (only steps held them), the steps
+  # stayed pinned, one more copy of the result in view stayed loaded, and `u`
+  # brought the waveforms back with a time in their names on the result in
+  # view; a Direct Plot then showed three waveforms of one run, two of them
+  # reading as left on an earlier run (the review of the rulings, H2). A copy
+  # that only MATCHES a saved result of the same data, and that no trace on
+  # screen names (its waveform was deleted, and only a step holds it), is left
+  # to the step: `u` brings that waveform back kept on the run it showed, where
+  # the result in view may be another run by then (row OV26: a hand trace kept
+  # on run 1, deleted, a select of the saved run 1 and back).
+  set shown {}
+  foreach G [wviewer::all_graphs $token] {
+    foreach tr [wviewer::dget $G traces {}] {
+      if {[wviewer::trace_held $tr]} { lappend shown [list [dict get $tr rawfile] [wviewer::dget $tr sim_type {}]] }
+    }
+  }
+  set hkeep {}
+  foreach k [wviewer::hist_dbs $token] {
+    if {[lsearch -exact $keep $k] >= 0
+        || ([lsearch -exact $shown $k] < 0 && [lsearch -exact $here $k] < 0)} { lappend hkeep $k }
+  }
   wviewer::graphs_rewrite $token [list wviewer::held_plain_fn $keep]
+  set hn 0
+  catch {set hn [wviewer::hist_rewrite $token [list wviewer::held_plain_fn $hkeep]]}
   wviewer::ovl_tidy_model $token
   # the kept copies no trace names any more go
   wviewer::held_sweep $token
-  return [expr {$before - [wviewer::held_count [wviewer::all_graphs $token]]}]
+  return [expr {$before - [wviewer::held_count [wviewer::all_graphs $token]] + $hn}]
 }
 
 # --- a plot sent from the schematic leaves the waveforms where they are -------
@@ -6609,18 +7310,34 @@ proc wviewer::held_same_release {token} {
 # NOTHING IS KEPT, and the plot reads the result as it did before the ruling:
 #   the result shown   the data the viewer's context has current is the file
 #                      as it stands (wviewer::shows_result): every trace that
-#                      names no database shows the result already;
+#                      names no database shows the result already (and the
+#                      waveforms left on another analysis than it follow the
+#                      read, as in the next case: the answer is then 1);
 #   another analysis   the load brings another analysis than the one the data
 #                      in view is of: a transient kept beside an AC run would
 #                      put seconds and hertz on one X window (the rule of
 #                      wviewer::hold_manual for a finished run's plot), so the
-#                      waveforms follow the load;
-#   no data            nothing is loaded in the viewer's context;
-#   nothing to keep    no trace has data there (an empty viewer, or one whose
-#                      traces are all kept already): hold_manual finds none.
-# The first three are wviewer::plot_keep_wanted's, a pure proc. Returns 1 when
-# a keep was made, and the caller owes wviewer::hold_settle after its load; 0
-# when nothing was kept.
+#                      waveforms follow the load, and so do the ones an
+#                      earlier plot left on a run (wviewer::kept_follow; the
+#                      answer is then 1 when one was let go);
+#   no data            nothing is loaded in the viewer's context.
+# The three are wviewer::plot_keep_wanted's, a pure proc, and the answer is
+# then 0. Any other plot reads a result the viewer does not show, of the
+# analysis its waveforms are of: the answer is 1, and the caller owes
+# wviewer::hold_settle after its load.
+#
+# THE ANSWER IS 1 ALSO WHEN NO TRACE HAD TO BE KEPT FOR IT: no trace has data
+# in the data in view, on screen or in a step of the undo history
+# (wviewer::hold_manual finds none). That is an empty viewer whose history
+# holds no waveform, and it is a viewer whose waveforms were all left on an
+# earlier result by an earlier plot. (A viewer like that with a step that
+# holds a waveform the data in view shows does keep, for that step alone:
+# issue 1780, Open 5 as ruled.) The waveforms on screen stay where they are
+# all the same, and the caller says so in the CIW by this answer
+# (ase::ui::plot_stay_say), so it must not depend on whether the history
+# happened to need the data. (While the answer there was 0, a Direct Plot made
+# after a `u` and one more edit left the waveforms on the earlier run and the
+# CIW said nothing of it.)
 #
 # THE ANALYSIS THE READ BRINGS (the review of the fifth choice): a plot that
 # names none (`sim_type` {}: the session enables no analysis the viewer plots,
@@ -6637,16 +7354,27 @@ proc wviewer::held_same_release {token} {
 # data in view the result and keep nothing. What the window noted of the data
 # in view is then forgotten (wviewer::result_rewritten) before it is asked.
 #
-# THE STRIPS KEPT KEEP THEIR VIEW (the review of the fifth choice): a keep
-# leaves a mark for the load that follows (`plotheld`), which then hands every
-# strip whose every trace is kept its whole view (wviewer::view_mark_held,
-# wviewer::view_new_data): the data it draws did not change.
+# THE STRIPS KEPT KEEP THEIR VIEW (the review of the fifth choice; issue 1780,
+# Open 7 as ruled): the load that follows treats every strip whose every trace
+# is kept as a strip on the same data (wviewer::view_mark_held in
+# wviewer::attach_raw, wviewer::view_new_data): the data it draws did not
+# change, so its Y stays as shown and an X somebody moved stays exactly; an X
+# nobody moved goes with its subwindow (the header of wviewer::view_new_data
+# has the rule). The keep leaves nothing behind for that: the load judges each strip
+# by its traces, so the strips a finished run's plot keeps and the strips kept
+# at an earlier plot keep their view the same way.
 #
 # THE UNDO HISTORY FOLLOWS THE KEEP (the review of the fifth choice): every
 # step of the history of every tab holds its traces pinned to the same kept
 # names as the model (wviewer::hist_pin). Without it, `u` past the Direct Plot
 # brought the waveforms back as traces that follow the result in view, so they
-# drew the new run, and a later load dropped the kept copy for good.
+# drew the new run, and a later load dropped the kept copy for good. Since the
+# ruling on Open 5 a load keeps copies a step names (wviewer::attach_raw; of
+# the copies the history alone names, the newest runs up to its bound,
+# wviewer::hist_keep),
+# and a plot that finds no waveform on screen to keep still keeps the data in
+# view for a step that holds one (wviewer::hold_manual): a net deleted before
+# the plot comes back at `u` on the run it showed.
 #
 # The guard on a missing file and the refused context switch answer 0 before
 # anything is read; wviewer::hold_manual repeats the first, so no row can tell
@@ -6655,6 +7383,8 @@ proc wviewer::plot_keep {token rawfile sim_type {vcdfiles {}} {newer 0}} {
   variable windows
   variable holdundo
   variable holdmap
+  # what an earlier call let go is no longer this plot's to say
+  wviewer::kept_followed $token
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
   if {$rawfile eq {} || ![file isfile $rawfile]} { return 0 }
   set an {}
@@ -6665,26 +7395,51 @@ proc wviewer::plot_keep {token rawfile sim_type {vcdfiles {}} {newer 0}} {
   set ticket [wviewer::enter_ctx $token]
   if {![lindex $ticket 0]} { return 0 }
   set want 0
+  set other 0
+  set shown 0
   catch {
     if {$newer eq {1}} { wviewer::result_rewritten $token $rawfile }
     set db [wviewer::attach_db]
+    set shows [wviewer::shows_result $token $rawfile $sim_type]
     set want [wviewer::plot_keep_wanted [wviewer::dget $db cur {}] [wviewer::dget $db type {}] \
-                $rt [wviewer::shows_result $token $rawfile $sim_type]]
+                $rt $shows]
+    set other [wviewer::plot_other_type [wviewer::dget $db cur {}] [wviewer::dget $db type {}] $rt $shows]
+    # the data in view is the result as it stands, and the waveforms show
+    # another analysis than the read brings (wviewer::shown_types: what Ctrl-R
+    # asks; a kept digital waveform names its own database and is not counted)
+    if {$shows eq {1} && $rt ne {}} {
+      set st [wviewer::shown_types $token]
+      set shown [expr {[llength $st] && [lsearch -exact $st $rt] < 0}]
+    }
   }
   wviewer::leave_ctx $token $ticket
+  # ANOTHER ANALYSIS: what an earlier plot kept goes back to following the read
+  # (wviewer::kept_follow, whose header gives the ruling). The answer is then 1
+  # when a waveform was let go: the caller owes the settle that puts it back on
+  # its run when the read finds nothing.
+  #
+  # ALSO WHEN THE DATA IN VIEW ALREADY IS THE RESULT AS IT STANDS AND NO
+  # WAVEFORM SHOWS ITS ANALYSIS (`shown`). Results > Select of a file by path
+  # makes that file the data in view and leaves the waveforms on what they
+  # showed, so a plot that reads the picked file (ase::ui::plot_picked_as) has
+  # nothing to keep, and the waveforms left on a transient stood beside the
+  # net it drew from an AC file (the second review of the rulings). A picked
+  # file of the analysis the waveforms show moves nothing, and neither does a
+  # plot of the run in view beside a digital waveform left on an earlier run.
+  if {!$want && ($other || $shown)} { return [wviewer::kept_follow $token $rt] }
   if {!$want} { return 0 }
   catch {unset holdmap($token)}
   set n [wviewer::hold_manual $token $rawfile $sim_type $vcdfiles 1]
-  # a rename that pinned no trace still owes the settle that gives the name
-  # back (defensive: no fixture reaches it, as issue 1780 declares)
+  # a rename that pinned no trace on screen is a keep too: the data in view was
+  # kept for the undo history alone (issue 1780, Open 5 as ruled: every
+  # waveform on screen was kept already, or the viewer was empty). It owes the
+  # settle that gives the name back, and the history its pins, like any other.
   set kept [expr {$n > 0 || [info exists holdundo($token)]}]
   if {$kept && [info exists holdmap($token)]} { catch {wviewer::hist_pin $token $holdmap($token)} }
   catch {unset holdmap($token)}
-  # ...and the load that follows keeps the whole view of the strips kept here
-  # (wviewer::attach_raw reads and drops the mark; wviewer::view_mark_held)
-  variable plotheld
-  if {$kept} { set plotheld($token) 1 }
-  return $kept
+  # 1 whether or not a trace had to be kept (the header says why): the settle
+  # the caller then owes has nothing to take back when nothing was kept
+  return 1
 }
 # PURE: does a plot sent from the schematic keep the waveforms before it reads
 # (wviewer::plot_keep)? `cur` is the database the viewer's context has current
@@ -6697,6 +7452,116 @@ proc wviewer::plot_keep {token rawfile sim_type {vcdfiles {}} {newer 0}} {
 proc wviewer::plot_keep_wanted {cur ct sim_type shows} {
   if {[llength $cur] != 2 || $shows eq {1}} { return 0 }
   return [expr {$sim_type eq {} || $ct eq {} || $ct eq $sim_type}]
+}
+# PURE: does a read bring ANOTHER ANALYSIS than the data in view is of? The
+# arguments are wviewer::plot_keep_wanted's, and it is 1 exactly where that
+# proc refuses a keep for the analysis: data is in view, it is not the result
+# as it stands, and both analyses are named and differ.
+proc wviewer::plot_other_type {cur ct sim_type shows} {
+  if {[llength $cur] != 2 || $shows eq {1}} { return 0 }
+  return [expr {$sim_type ne {} && $ct ne {} && $ct ne $sim_type}]
+}
+# THE WAVEFORMS KEPT EARLIER FOLLOW THE READ THAT COMES NEXT (issue 1780, the
+# seventeenth choice as the user ruled it: "Yes, they move"; not taken: "keep
+# them in the same window"). A plot that reads a result of another analysis
+# than the data in view keeps nothing, and what an earlier plot left on a run
+# of the analysis in view would stay there beside it: seconds and hertz on one
+# X window, the kept waveform a sliver at its edge. A finished run under
+# Replace lets such waveforms go (wviewer::hold_manual, its "another analysis"
+# arm); this is the same for the doors that do not pass there: a plot sent from
+# the schematic (wviewer::plot_keep) and a finished run's plot under Append,
+# New SubWin and New Win (wviewer::load_other_release).
+#
+# The pins come off as Ctrl-R takes them off (wviewer::hold_release), so the
+# caller's wviewer::hold_settle puts them back, and the view with them, when
+# the read finds nothing: a session set to another analysis and not run yet
+# reads nothing, and the waveforms then stay on the run they were kept on. The
+# copies a step of the undo history names go with that load as they go at
+# Ctrl-R: they are of the analysis in view, which the load does not read, and
+# a load drops those by its own rule too (wviewer::hist_keep).
+#
+# NOT WHEN A WAVEFORM IS KEPT ON THE ANALYSIS THE READ BRINGS (`type`). The
+# data in view can be of another analysis than the waveforms kept: a file of
+# another analysis chosen in Results > Select leaves them on what they show
+# (the twelfth choice, ruled: after a select a finished run under Append
+# "leaves the kept traces on the data they show"). A run of THEIR analysis
+# then puts no second X unit in the window, and they stay. With waveforms kept
+# on both analyses none is let go, as before this rule.
+# Returns 1 when the waveforms were let go (the caller owes the settle), 0
+# when none was: nothing is then marked for the load that follows.
+#
+# HOW MANY WERE LET GO is noted for the caller's one line in the CIW (the
+# second review of the rulings: the waveforms left on an earlier run went
+# without a word): wviewer::hold_release's own count, the one Ctrl-R says, and
+# wviewer::kept_followed hands it out once.
+proc wviewer::kept_follow {token type} {
+  variable windows
+  variable relundo
+  variable followed
+  variable tidied
+  if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  set n 0
+  foreach G [wviewer::all_graphs $token] {
+    foreach tr [wviewer::dget $G traces {}] {
+      if {![wviewer::trace_held $tr]} { continue }
+      if {[wviewer::dget $tr sim_type {}] eq $type} { return 0 }
+      incr n
+    }
+  }
+  if {!$n} { return 0 }
+  set back [wviewer::hold_release $token]
+  if {![info exists relundo($token)]} { return 0 }
+  # ...with how many later versions of a waveform went as the pins came off
+  # (the release's own count, which Ctrl-R says in its second clause)
+  set gone 0
+  if {[info exists tidied($token)] && [string is integer -strict $tidied($token)]} { set gone $tidied($token) }
+  set followed($token) [list $back $gone]
+  return 1
+}
+# How many traces the last wviewer::kept_follow of `token` put back on the
+# result (or the "another analysis" arm of wviewer::hold_manual, for a finished
+# run's plot under Replace), 0 when it let none go. The note is taken: asked
+# again, the answer is 0, so one gesture says its line once and no later one
+# says it again. `goneVar` names a variable of the caller that is given how
+# many later versions of a waveform were taken out with them (0 for none): a
+# version that left the screen is said too, as Ctrl-R says it.
+proc wviewer::kept_followed {token {goneVar {}}} {
+  variable followed
+  if {$goneVar ne {}} { upvar 1 $goneVar gone ; set gone 0 }
+  if {![info exists followed($token)]} { return 0 }
+  lassign $followed($token) n g
+  unset followed($token)
+  if {$goneVar ne {} && [string is integer -strict $g]} { set gone $g }
+  return $n
+}
+# ...for a load a plot is about to make of `rawfile` as `sim_type`
+# (wviewer::attach_raw's arguments) where nothing asks wviewer::plot_keep: the
+# plot of a finished run under Append, New SubWin and New Win
+# (ase::ui::auto_plot). The analysis the read brings is found as plot_keep
+# finds it, and the question is wviewer::plot_other_type's. Returns
+# wviewer::kept_follow's answer, 0 when the read is of the analysis in view.
+proc wviewer::load_other_release {token rawfile sim_type} {
+  variable windows
+  # what an earlier call let go is no longer this plot's to say
+  wviewer::kept_followed $token
+  if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  if {$rawfile eq {} || ![file isfile $rawfile]} { return 0 }
+  set an {}
+  if {$sim_type eq {} && [info commands ::calc::raw_analyses] ne {}} {
+    catch {set an [calc::raw_analyses $rawfile]}
+  }
+  set rt [wviewer::plot_read_type $sim_type $an]
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} { return 0 }
+  set other 0
+  catch {
+    set db [wviewer::attach_db]
+    set other [wviewer::plot_other_type [wviewer::dget $db cur {}] [wviewer::dget $db type {}] $rt \
+                 [wviewer::shows_result $token $rawfile $sim_type]]
+  }
+  wviewer::leave_ctx $token $ticket
+  if {!$other} { return 0 }
+  return [wviewer::kept_follow $token $rt]
 }
 # PURE: the analysis a read of a results file brings: `sim_type` when the read
 # names one; when it names none the engine reads the first analysis the file
@@ -6713,9 +7578,31 @@ proc wviewer::plot_read_type {sim_type analyses} {
 # state the window's record of its last read holds (so wviewer::attach_is_same
 # calls the next read new data). Data read from another file, or kept already,
 # is left. The context must be the viewer's. Returns 1 when anything was
-# forgotten.
+# forgotten of the result. What was noted of the session's digital results
+# that are loaded is forgotten first, whichever data is current (the body says
+# why); the answer does not count them.
 proc wviewer::result_rewritten {token rf} {
   variable attached
+  # THE RUN WROTE ITS DIGITAL RESULTS AGAIN TOO: what the window noted of each
+  # one it has loaded is forgotten with the result's, whichever database is
+  # current. A kept copy of one then carries no file state, so it is never
+  # taken for the file the next read brings (wviewer::held_same_release lets
+  # go a copy that is; a new run whose digital result has the size and the
+  # second of the one before would otherwise move the digital waveform to the
+  # new run beside analog waveforms left on the earlier one).
+  # THE FILES THE SESSION WRITES TODAY, AND NO OTHER (wviewer::own_today; the
+  # check of the third round of repairs): those are the ones this run wrote
+  # again. Asked what the last load noted (wviewer::own_result), the results of
+  # an earlier run in ANOTHER run directory (Setup > Run Directory between two
+  # runs) lost their file state too, the note that calls them the session's
+  # own no longer stood, and a Direct Plot named that run as a file loaded by
+  # hand.
+  foreach k [dict keys [wviewer::loaded_dbs]] {
+    lassign $k p t
+    if {[wviewer::held_parse $p] ne {} || [catch {file normalize $p} a] || [catch {file normalize $rf} b]
+        || $a eq $b || ![wviewer::own_today $token $p]} { continue }
+    wviewer::stamp_forget $token $k
+  }
   set cur [wviewer::dget [wviewer::attach_db] cur {}]
   if {[llength $cur] != 2} { return 0 }
   lassign $cur cp ct
@@ -6728,7 +7615,8 @@ proc wviewer::result_rewritten {token rf} {
   return 1
 }
 # THE UNDO HISTORY OF EVERY TAB OF `token` PINNED AS THE MODEL WAS
-# (wviewer::plot_keep, after wviewer::hold_manual): each step's traces are
+# (wviewer::plot_keep and wviewer::overlay_latest, after wviewer::hold_manual;
+# wviewer::select_keep_post, with `given`): each step's traces are
 # given the kept names of `map` (hold_manual's: `{path type}` -> kept name, the
 # key `{}` -> `{name type}` for a trace that names no database) by
 # wviewer::held_pin with every trace kept (kind 1). A trace that names no
@@ -6751,8 +7639,39 @@ proc wviewer::result_rewritten {token rf} {
 # AN EXPRESSION TRACE IS PINNED ONLY WHEN ITS VECTOR STILL HOLDS ITS POSTFIX
 # (wviewer::hist_pin_own over the window's record of what each computed
 # vector holds, wviewer::expr_note).
+#
+# `given` (issue 1780, Open 5 as ruled) is for a door whose data has moved
+# already when it pins: Results > Select has made another database current, so
+# the data that was current cannot be asked here any more. The door hands in
+# the rule it gave the model: `-`, every trace that names no database, one
+# the data holds no vector for too (wviewer::select_keep_post; such a trace
+# stays empty and kept, where following the select would have plotted it). A
+# list of vectors is taken as the vectors that data holds. `?`, the default,
+# asks the current database as described above.
+#
+# A STEP WHOSE COPY THE HISTORY'S BOUND LET GO (wviewer::hist_let) is not made
+# plain and not pinned again: it comes back on the result in view under a plain
+# name when `u` reaches it (wviewer::state_apply), never on a run it did not
+# show.
 # Returns how many steps changed.
-proc wviewer::hist_pin {token map} {
+proc wviewer::hist_pin {token map {given ?}} {
+  return [wviewer::hist_pin_kind 1 $token $map $given]
+}
+# ...BY THE KIND OF THE KEEP (`kind`, wviewer::pin_wanted's): 1 every trace,
+# for the doors that keep every trace (a Direct Plot, a difference,
+# Alt-Shift-P, Results > Select); 0 the traces made by hand and the versions
+# of a waveform, for the plot a finished run makes under Replace; 2 the
+# versions of a waveform alone, for a load made by a door that knows nothing
+# of them (a finished run's plot under Append). The steps are pinned AS THE
+# MODEL WAS: a trace of a step that the keep left to follow the load on screen
+# follows it in the step too, so `u` of an edit made before that run does not
+# move a waveform on screen to another run. Before this, those two keeps
+# pinned the model alone: a waveform plotted by hand that a finished run's
+# plot left on run 1 came back at `u`, after a later Direct Plot, on run 2
+# under run 2's time, and a version left on run 2 came back plain on run 3
+# (the review of the rulings, H3; the ruling: "whichever gesture left it
+# there").
+proc wviewer::hist_pin_kind {kind token map {given ?}} {
   variable windows
   variable undo_hist
   variable redo_hist
@@ -6779,10 +7698,11 @@ proc wviewer::hist_pin {token map} {
   # made plain then); the vectors of the traces that name no database, or
   # name a copy that is gone; and which of them the data that was current holds
   set loaded -
-  set have {}
+  set have [expr {$given ne {?} ? $given : {}}]
   set ticket [wviewer::enter_ctx $token]
   if {[lindex $ticket 0]} {
-    catch {set loaded [dict keys [wviewer::loaded_dbs]]}
+    # a copy the bound let go reads as loaded here: its steps stay as they are
+    catch {set loaded [concat [dict keys [wviewer::loaded_dbs]] [wviewer::hist_let $token]]}
     set plain {}
     foreach st $stacks {
       foreach snap $st {
@@ -6798,7 +7718,7 @@ proc wviewer::hist_pin {token map} {
         }
       }
     }
-    if {[dict exists $map {}]} {
+    if {$given eq {?} && [dict exists $map {}]} {
       foreach v [lsort -unique $plain] {
         set ix -1
         catch {set ix [xschem raw index $v]}
@@ -6809,11 +7729,11 @@ proc wviewer::hist_pin {token map} {
   }
   set n 0
   if {[info exists undo_hist($token)]} {
-    lassign [wviewer::hist_pin_stack $undo_hist($token) $map $have $loaded $texts] undo_hist($token) k
+    lassign [wviewer::hist_pin_stack_kind $kind $undo_hist($token) $map $have $loaded $texts] undo_hist($token) k
     incr n $k
   }
   if {[info exists redo_hist($token)]} {
-    lassign [wviewer::hist_pin_stack $redo_hist($token) $map $have $loaded $texts] redo_hist($token) k
+    lassign [wviewer::hist_pin_stack_kind $kind $redo_hist($token) $map $have $loaded $texts] redo_hist($token) k
     incr n $k
   }
   if {[llength $recs]} {
@@ -6822,7 +7742,7 @@ proc wviewer::hist_pin {token map} {
     foreach rec $recs {
       if {$i != $cur && ![catch {dict size $rec}]} {
         foreach f {undo redo} {
-          lassign [wviewer::hist_pin_stack [wviewer::dget $rec $f {}] $map $have $loaded $texts] st k
+          lassign [wviewer::hist_pin_stack_kind $kind [wviewer::dget $rec $f {}] $map $have $loaded $texts] st k
           dict set rec $f $st
           incr n $k
         }
@@ -6834,6 +7754,18 @@ proc wviewer::hist_pin {token map} {
   }
   return $n
 }
+# The undo history pinned with the map the last keep of `token` left
+# (wviewer::hold_manual's `holdmap`), by that keep's `kind`: for the two keeps
+# that are made for a finished run's plot, ase::ui::auto_plot's under Replace
+# (kind 0) and wviewer::attach_raw's of the versions of a waveform (kind 2).
+# Called right after the keep, while the data it kept is still current. No
+# map (the keep kept nothing, neither for a waveform on screen nor for a step
+# alone): 0. Returns how many steps changed.
+proc wviewer::hist_pin_last {token {kind 1}} {
+  variable holdmap
+  if {![info exists holdmap($token)]} { return 0 }
+  return [wviewer::hist_pin_kind $kind $token $holdmap($token)]
+}
 # PURE: the undo steps `st` (wviewer::state_snapshot answers) with their
 # strips pinned by wviewer::held_pin (kind 1) over `map` and `have`, and how
 # many steps changed: `{steps n}`. `loaded` lists the kept databases still
@@ -6843,13 +7775,18 @@ proc wviewer::hist_pin {token map} {
 # computed vector holds (vector -> postfix): an expression trace whose vector
 # holds another postfix is not pinned (wviewer::hist_pin_own).
 proc wviewer::hist_pin_stack {st map have {loaded -} {texts {}}} {
+  return [wviewer::hist_pin_stack_kind 1 $st $map $have $loaded $texts]
+}
+# PURE: ...by the kind of the keep (`kind`, wviewer::pin_wanted's; the header
+# of wviewer::hist_pin_kind says which door gives which).
+proc wviewer::hist_pin_stack_kind {kind st map have {loaded -} {texts {}}} {
   set out {}
   set n 0
   foreach snap $st {
     set gs [lindex $snap 0]
     set g1 $gs
     if {$loaded ne {-}} { set g1 [wviewer::held_plain $g1 $loaded] }
-    set g2 [wviewer::hist_pin_own $g1 [wviewer::held_pin $g1 $map $have 1] $texts]
+    set g2 [wviewer::hist_pin_own $g1 [wviewer::held_pin $g1 $map $have $kind] $texts]
     if {$g2 ne $gs} { set snap [lreplace $snap 0 0 $g2] ; incr n }
     lappend out $snap
   }
@@ -6895,6 +7832,352 @@ proc wviewer::hist_pin_own {before after texts} {
     lappend out $Ga
   }
   return $out
+}
+
+# --- the undo history at every door that keeps (issue 1780, Open 5 as ruled) --
+# The user's ruling of 2026-11-27, "Same rule everywhere": "`u` brings a
+# waveform back on the run it showed, whichever gesture left it there. This
+# also closes the corner of Direct Plot named above." The gestures are a Direct
+# Plot and Plot Difference (pinned since the review of the fifth choice),
+# Alt-Shift-P and Results > Select; the corner is a plot that finds every
+# waveform on screen kept already. Three things carry it:
+#   the pin    each door that keeps gives the steps of the history the kept
+#              names it gave the model, by the kind of its keep
+#              (wviewer::hist_pin_kind): every trace for wviewer::plot_keep,
+#              wviewer::overlay_latest and wviewer::select_keep_post
+#              (wviewer::hist_pin), and for the plot of a finished run the
+#              traces made by hand under Replace (ase::ui::auto_plot) and the
+#              versions of a waveform (wviewer::attach_raw), through
+#              wviewer::hist_pin_last;
+#   the keep   such a door keeps the data in view when only a step of the
+#              history would draw from it (wviewer::hold_manual, for the
+#              traces the kind of its keep pins; wviewer::select_keep_post),
+#              where it used to keep nothing because no trace on screen
+#              followed that data;
+#   the load   a load of results keeps the kept copies a step names
+#              (wviewer::attach_raw), where it used to keep only what a trace
+#              on screen names, so the copy was gone when `u` asked for it.
+#              A copy of another analysis than the load reads is not kept, and
+#              of the copies that only the history names the `hist_copies`
+#              kept last are (wviewer::hist_keep).
+# Ctrl-R and `~` let those copies go with the pins on screen
+# (wviewer::hold_release), and a step that names one then comes back on the
+# result in view, as before; so does a step whose copy the bound let go
+# (wviewer::hist_let). Until then a copy stays in memory, about the size of
+# its results file, while a trace on screen names it, or while a step of any
+# tab does and it is one of the newest.
+
+# The undo and redo stacks of every tab of `token`: the two of the tab shown,
+# then the two frozen with each tab that is not.
+proc wviewer::hist_stacks {token} { return [wviewer::hist_stacks_of $token 1] }
+# ...with `redo` 0, without the redo stack of the tab shown: what is left of
+# the history once a step is taken there (wviewer::push_undo drops that side).
+proc wviewer::hist_stacks_of {token redo} {
+  variable undo_hist
+  variable redo_hist
+  set out {}
+  foreach a {undo_hist redo_hist} {
+    if {$a eq {redo_hist} && !$redo} { continue }
+    if {[info exists ${a}($token)]} { lappend out [set ${a}($token)] }
+  }
+  set cur [wviewer::tab_index $token]
+  set i 0
+  foreach rec [wviewer::tab_records $token] {
+    if {$i != $cur && ![catch {dict size $rec}]} {
+      lappend out [wviewer::dget $rec undo {}] [wviewer::dget $rec redo {}]
+    }
+    incr i
+  }
+  return $out
+}
+# The vectors, each once, of the traces in those steps that would draw from the
+# data in view if their step came back now: a trace that names no database, and
+# one pinned to a kept copy that is not among `loaded` (`{name type}` pairs;
+# wviewer::state_apply makes such a trace plain). With `loaded` {} every pin
+# reads as gone, which needs no context: the cheap first question of
+# wviewer::hold_manual, "is there any step at all". A trace pinned to a copy
+# the history's bound let go (wviewer::hist_let) is not among them: its step
+# comes back on the result in view whenever `u` reaches it, so no data is kept
+# for it and no keep pins it again.
+proc wviewer::hist_vecs {token loaded} {
+  return [wviewer::hist_vecs_kind 1 $token $loaded]
+}
+# ...of the traces a keep of kind `kind` pins (wviewer::pin_wanted's: 1 every
+# trace, 0 the traces made by hand and the versions of a waveform, 2 the
+# versions alone), each judged in its step's strip as wviewer::held_pin judges
+# it. For wviewer::hold_manual, which keeps the data in view for a step of the
+# history by the kind of its keep.
+proc wviewer::hist_vecs_kind {kind token loaded} {
+  return [wviewer::hist_vecs_in $kind $token $loaded [wviewer::hist_stacks $token]]
+}
+# ...read in the stacks given (wviewer::hist_stacks' answer, or
+# wviewer::hist_stacks_of's for a caller about to take a step).
+proc wviewer::hist_vecs_in {kind token loaded stacks} {
+  set out {}
+  set loaded [concat $loaded [wviewer::hist_let $token]]
+  foreach st $stacks {
+    foreach snap $st {
+      foreach G [wviewer::held_plain [lindex $snap 0] $loaded] {
+        if {[catch {dict size $G}]} { continue }
+        set own [wviewer::owned_indices $G]
+        set ti -1
+        foreach tr [wviewer::dget $G traces {}] {
+          incr ti
+          if {![catch {dict size $tr}] && ![dict exists $tr rawfile] && [wviewer::dget $tr vec {}] ne {}
+              && [wviewer::pin_wanted $kind $own $ti $tr]} {
+            lappend out [dict get $tr vec]
+          }
+        }
+      }
+    }
+  }
+  return [lsort -unique $out]
+}
+# The kept copies those steps are pinned to, as `{name type}` pairs: what a
+# load keeps beside the copies the traces on screen name (wviewer::attach_raw).
+proc wviewer::hist_dbs {token} {
+  set out {}
+  foreach st [wviewer::hist_stacks $token] {
+    foreach snap $st {
+      foreach G [lindex $snap 0] {
+        if {[catch {dict size $G}]} { continue }
+        foreach tr [wviewer::dget $G traces {}] {
+          if {[wviewer::trace_held $tr]} {
+            set k [list [dict get $tr rawfile] [wviewer::dget $tr sim_type {}]]
+            if {[lsearch -exact $out $k] < 0} { lappend out $k }
+          }
+        }
+      }
+    }
+  }
+  return $out
+}
+# PURE: which of the kept copies the undo history names (`dbs`, of
+# wviewer::hist_dbs' answer) a load that reads the analysis `sim_type` keeps.
+# A copy of the data that was in view (a kept name that is not explicit,
+# wviewer::held_parse) is kept only when it is of that analysis: a waveform of
+# a transient that `u` brought back beside an AC result would put seconds and
+# hertz on one X window, which is why a finished run of another analysis keeps
+# nothing on screen either (wviewer::hold_manual, row RK15 of
+# tests/headless/test_ase_replace_keeps_1765.tcl) and why the user ruled that
+# waveforms move to another analysis (issue 1780, choice 17). Its step then
+# comes back on the result in view, as before the ruling on Open 5. A copy of
+# a database a trace named itself (a digital database, a file loaded beside
+# the result) is no analysis of the result and stays. A load that names no
+# analysis ({}: the engine reads the first one in the file) keeps them all.
+#
+# AND ONLY THE NEWEST (the review of the rulings, W6). `dbs` are the copies
+# the history ALONE names: the caller leaves out the ones a trace on screen
+# names, which are kept whatever is said here (wviewer::mem_dbs). Of what the
+# rule above keeps, the `hist_copies` newest stay (a namespace variable beside
+# `undo_depth`; wviewer::hist_newest, which `order` tells which copy was kept
+# last). Without the bound every round of "a
+# run, a Direct Plot, the net deleted" left one more whole results database
+# loaded for a step of the history, as many as the history is deep, with one
+# waveform on screen. A step whose copy goes this way comes back on the result
+# in view under a plain name, as every such step did before the ruling
+# (wviewer::hist_after_load marks it).
+proc wviewer::hist_keep {dbs sim_type {order {}}} {
+  variable hist_copies
+  return [wviewer::hist_newest [wviewer::hist_of_type $dbs $sim_type] $hist_copies $order]
+}
+# PURE: the first half of wviewer::hist_keep, the rule of the analysis.
+proc wviewer::hist_of_type {dbs sim_type} {
+  if {$sim_type eq {}} { return $dbs }
+  set out {}
+  foreach k $dbs {
+    lassign $k name type
+    if {[lindex [wviewer::held_parse $name] 1] eq {1} || $type eq $sim_type} { lappend out $k }
+  }
+  return $out
+}
+# PURE: the second half, the bound: of the kept copies `dbs` (`{name type}`
+# pairs) the `n` newest, in the order given. NEWEST IS THE COPY KEPT LAST:
+# `order` (wviewer::held_order) says for each kept name which keep of its
+# window made it, and wviewer::attach_raw hands it in. A name `order` does not
+# hold, and every name when none is given, counts by the number in the kept
+# name (wviewer::held_name), which goes up with every NEW name. That number
+# alone is not the order kept: a file state kept a second time answers to the
+# name it had (wviewer::held_name_new), so the copy kept last can carry the
+# lowest number; counted by it, the bound let that copy go and left two older
+# ones loaded (the second review of the rulings, H2-3). The
+# copies of the results that were in view (a kept name that is not explicit)
+# count together, whichever file they were read from: `n` earlier runs. The
+# copies of a database a trace named itself (a digital database, a file loaded
+# beside the result) count per file and analysis, `n` of each, so the digital
+# results of those runs stay with them. A name that is no kept name stays.
+# `n` that is not a whole number of 0 or more: no bound.
+proc wviewer::hist_newest {dbs n {order {}}} {
+  if {![string is integer -strict $n] || $n < 0} { return $dbs }
+  set nums [dict create]
+  set of {}
+  foreach k $dbs {
+    lassign $k name type
+    set h [wviewer::held_parse $name]
+    if {$h eq {}} { lappend of {} ; continue }
+    lassign $h p explicit num
+    if {![catch {dict exists $order $name} has] && $has} { set num [dict get $order $name] }
+    set g [expr {$explicit ? [list x $p $type] : {r}}]
+    dict lappend nums $g $num
+    lappend of [list $g $num]
+  }
+  dict for {g l} $nums {
+    dict set nums $g [lrange [lsort -integer -decreasing -unique $l] 0 [expr {$n - 1}]]
+  }
+  set out {}
+  foreach k $dbs o $of {
+    if {$o eq {} || [lsearch -exact [dict get $nums [lindex $o 0]] [lindex $o 1]] >= 0} { lappend out $k }
+  }
+  return $out
+}
+# The kept copies the history's bound let go, as `{name type}` pairs: the
+# records of `token`'s table of kept names that wviewer::hist_after_load
+# marked. A step pinned to one is left alone by every later keep
+# (wviewer::hist_pin_kind, wviewer::hist_vecs) and comes back on the result in
+# view (wviewer::state_apply makes a trace plain when its copy is not loaded).
+# The mark goes with the record: when no step names the copy any more, and at
+# Ctrl-R or `~` (wviewer::hist_after_load).
+proc wviewer::hist_let {token} {
+  variable held
+  if {![info exists held($token)]} { return {} }
+  set out {}
+  dict for {hn rec} $held($token) {
+    if {[wviewer::dget $rec let 0] eq {1}} { lappend out [list $hn [wviewer::dget $rec type {}]] }
+  }
+  return $out
+}
+# WHICH KEEP OF ITS WINDOW MADE EACH KEPT COPY OF `token`, as a dict kept name
+# -> count: the `seq` its record carries, written at every keep
+# (wviewer::hold_manual, wviewer::select_keep_post), also at a keep that gives
+# a file state the name it had before. A larger count is a later keep. For the
+# history's bound (wviewer::hist_newest). A record that carries no count is
+# left out.
+proc wviewer::held_order {token} {
+  variable held
+  set out [dict create]
+  if {![info exists held($token)]} { return $out }
+  dict for {hn rec} $held($token) {
+    set s [wviewer::dget $rec seq {}]
+    if {[string is integer -strict $s]} { dict set out $hn $s }
+  }
+  return $out
+}
+# The count for the keep `token` is making: one more than the largest its
+# table of kept names holds. Records leave the table (wviewer::held_forget_gone,
+# wviewer::held_sweep), so a count can be given twice over a session, but never
+# to two records that are in the table together: a new keep always counts
+# above every copy still on record, which is all the bound compares.
+proc wviewer::held_seq {token} {
+  set n 0
+  dict for {hn s} [wviewer::held_order $token] { if {$s > $n} { set n $s } }
+  return [incr n]
+}
+# AFTER A LOAD OF RESULTS THAT READ (wviewer::attach_raw; the context is the
+# viewer's), the history and the table of kept names are brought in line with
+# what is still loaded:
+#   a release   `dropall` 1, the load of Ctrl-R or `~` (wviewer::hold_release):
+#               every waveform on screen is back on the result in view, and
+#               every step that names a copy that went is made plain, so it
+#               comes back on the result in view too, and a later keep pins it
+#               as it pins any trace that names no database. (It was left
+#               pinned to the name that was gone, which came to the same at
+#               `u` and at the next keep, but held its record in the table.)
+#   the bound   any other load: the copies in `let` (what wviewer::hist_keep's
+#               bound did not keep) that are gone are marked in the table
+#               (wviewer::hist_let).
+# Then the records whose copy is not loaded and that no trace of any tab and
+# no step of any tab names are dropped (wviewer::held_forget_gone): they
+# stayed in the table after Ctrl-R, one for every run that had been kept.
+# Returns how many went.
+proc wviewer::hist_after_load {token let dropall} {
+  variable held
+  set loaded [dict keys [wviewer::loaded_dbs]]
+  if {$dropall} {
+    wviewer::hist_rewrite $token [list wviewer::held_plain_fn $loaded]
+  } elseif {[info exists held($token)]} {
+    foreach k $let {
+      set hn [lindex $k 0]
+      if {[lsearch -exact $loaded $k] < 0 && [dict exists $held($token) $hn]} {
+        dict set held($token) $hn [dict replace [dict get $held($token) $hn] let 1]
+      }
+    }
+  }
+  return [wviewer::held_forget_gone $token $loaded]
+}
+# The records of `token`'s table of kept names whose copy is not among
+# `loaded` (`{name type}` pairs), is not the database now current, and is
+# named by no trace of any tab and no step of any tab's history are dropped,
+# with what was noted of their file state. The name a file state was kept
+# under (wviewer::held_name_new's own table) stays on record: the same state
+# kept again answers to the name it had (row OV29 of
+# tests/headless/test_wave_overlay_latest_1780.tcl). The context must be the
+# viewer's. Returns how many records went.
+proc wviewer::held_forget_gone {token loaded} {
+  variable held
+  if {![info exists held($token)] || ![dict size $held($token)]} { return 0 }
+  set named [wviewer::undo_names $token]
+  foreach G [wviewer::all_graphs $token] {
+    foreach tr [wviewer::dget $G traces {}] {
+      if {![catch {dict size $tr}] && [wviewer::trace_held $tr]} { lappend named [dict get $tr rawfile] }
+    }
+  }
+  set cur [wviewer::dget [wviewer::attach_db] cur {}]
+  set n 0
+  dict for {hn rec} $held($token) {
+    set k [list $hn [wviewer::dget $rec type {}]]
+    if {[lsearch -exact $loaded $k] >= 0 || $k eq $cur || [lsearch -exact $named $hn] >= 0} { continue }
+    dict unset held($token) $hn
+    wviewer::stamp_forget $token $k
+    incr n
+  }
+  return $n
+}
+# PURE: the undo steps `st` with `fn` (a command prefix that takes a strip list
+# and answers one, as wviewer::graphs_rewrite's) written over the strips of
+# each, and how many steps changed: `{steps n}`. Only the strips of a step are
+# handed to `fn`; whatever else a step carries stays as it is.
+proc wviewer::hist_rewrite_stack {st fn} {
+  set out {}
+  set n 0
+  foreach snap $st {
+    set g [{*}$fn [lindex $snap 0]]
+    if {$g ne [lindex $snap 0]} { set snap [lreplace $snap 0 0 $g] ; incr n }
+    lappend out $snap
+  }
+  return [list $out $n]
+}
+# ...over every stack of every tab of `token` (wviewer::hist_stacks' set,
+# written back where each was read). Returns how many steps changed.
+proc wviewer::hist_rewrite {token fn} {
+  variable undo_hist
+  variable redo_hist
+  variable tabstash
+  set n 0
+  foreach a {undo_hist redo_hist} {
+    if {[info exists ${a}($token)]} {
+      lassign [wviewer::hist_rewrite_stack [set ${a}($token)] $fn] st k
+      set ${a}($token) $st
+      incr n $k
+    }
+  }
+  if {[info exists tabstash($token)]} {
+    set cur [wviewer::tab_index $token]
+    set out {}
+    set i 0
+    foreach rec $tabstash($token) {
+      if {$i != $cur && ![catch {dict size $rec}]} {
+        foreach f {undo redo} {
+          lassign [wviewer::hist_rewrite_stack [wviewer::dget $rec $f {}] $fn] st k
+          dict set rec $f $st
+          incr n $k
+        }
+      }
+      lappend out $rec
+      incr i
+    }
+    set tabstash($token) $out
+  }
+  return $n
 }
 
 # --- the versions of one waveform ---------------------------------------------
@@ -7138,8 +8421,11 @@ proc wviewer::data_from {token args} {
 # were kept on: without this every round trip left one more copy of a result
 # in memory until the next load). A copy that a model in the undo history is
 # pinned to stays (wviewer::undo_names): `u` brings its trace back on its
-# data, as after a select it always did. What stays goes at the next load of
-# results, which keeps only what a trace names. The database that
+# data, as after a select it always did. What stays is kept by a load of
+# results too while a step names it (wviewer::attach_raw; issue 1780, Open 5
+# as ruled), and goes at the load of Ctrl-R or `~`, at a load of another
+# analysis, or at a load that finds newer copies kept for the history alone
+# (wviewer::hist_keep). The database that
 # is current stays current. The context must be the viewer's. Returns how many
 # went.
 proc wviewer::held_sweep {token} {
@@ -7331,7 +8617,9 @@ proc wviewer::ovl_versions {info gs} {
 #   same      1 when the data it is kept on IS the data now loaded under the
 #             name it had: the same file (or a saved copy of it,
 #             wviewer::same_place; `info` then carries `cursaved` and
-#             `heldsaved`), analysis and file state
+#             `heldsaved`), analysis and file state. The file is the one the
+#             kept copy's record names (`heldpath` of `info`); the path the
+#             kept name spells stands in only where no record is handed
 proc wviewer::ovl_member {tr info} {
   set cur [wviewer::dget $info cur {}]
   set loaded [wviewer::dget $info loaded {}]
@@ -7347,7 +8635,9 @@ proc wviewer::ovl_member {tr info} {
     if {[llength $cur] != 2} { return [dict create ok 0 why gone explicit 0 same 0] }
     if {$curt ne $kt} { return [dict create ok 0 why other explicit 0 same 0] }
     set pkey $cur
-    set samepath [wviewer::same_place $op $curp \
+    set kp [wviewer::dget [wviewer::dget $info heldpath {}] [dict get $tr rawfile] {}]
+    if {$kp eq {}} { set kp $op }
+    set samepath [wviewer::same_place $kp $curp \
       [wviewer::dget [wviewer::dget $info heldsaved {}] [dict get $tr rawfile] 0] [wviewer::dget $info cursaved 0]]
   }
   set ks [wviewer::dget $stamps [list [dict get $tr rawfile] $kt] {}]
@@ -7509,6 +8799,7 @@ proc wviewer::overlay_none_why {token label} {
 proc wviewer::overlay_latest {{token {}}} {
   variable windows
   variable ovldone
+  variable holdmap
   set token [wviewer::resolve_token $token]
   if {$token eq {} || ![dict exists $windows $token]} {
     wviewer::echo "wviewer: no waveform viewer window to overlay a result in" error
@@ -7566,6 +8857,13 @@ proc wviewer::overlay_latest {{token {}}} {
   set read 0
   if {!$shows} {
     wviewer::hold_manual $token $rf $type $vcds 1
+    # issue 1780, Open 5 as ruled: the undo history is pinned to the same kept
+    # names as the model, as a Direct Plot pins it (wviewer::plot_keep), here
+    # while the data that was in view is still current, which wviewer::hist_pin
+    # asks. Without it two `u` past the key brought the waveforms back on the
+    # result just read, with no cue. The names stay on record after the pin
+    # (wviewer::forget drops them with the window).
+    if {[info exists holdmap($token)]} { catch {wviewer::hist_pin $token $holdmap($token)} }
     wviewer::attach_raw $token $rf $type $vcds {} 1
     if {![wviewer::hold_settle $token]} {
       if {[info exists asked]} {
@@ -7589,10 +8887,18 @@ proc wviewer::overlay_latest {{token {}}} {
     # for wviewer::same_place: which of the files in play is a saved result
     variable held
     set hs [dict create]
+    # ... and the file each kept copy was read from, as its record has it: a
+    # kept NAME spells a path the node grammar cannot carry with `_` (a run
+    # directory with a space), so the name is no path to compare
+    set hp [dict create]
     if {[info exists held($token)]} {
-      dict for {hn_ rec_} $held($token) { dict set hs $hn_ [expr {[wviewer::dget $rec_ saved {}] ne {}}] }
+      dict for {hn_ rec_} $held($token) {
+        dict set hs $hn_ [expr {[wviewer::dget $rec_ saved {}] ne {}}]
+        dict set hp $hn_ [wviewer::dget $rec_ path {}]
+      }
     }
     dict set info heldsaved $hs
+    dict set info heldpath $hp
     dict set info cursaved 0
     if {[info commands ::ase::saved_name_of] ne {}} {
       catch {dict set info cursaved [expr {[::ase::saved_name_of [lindex [dict get $info cur] 0]] ne {}}]}
@@ -7669,6 +8975,9 @@ proc wviewer::overlay_latest {{token {}}} {
   if {[llength $more]} { append msg " ([join $more {; }])" }
   append msg ". Ctrl-R goes back to one version of each."
   wviewer::echo $msg
+  # issue 1780, the ruling "Leave it, but say so" at this door: a version added
+  # in an X window the result does not reach is named, with the key that fits
+  catch {wviewer::unseen_after $token $view}
   wviewer::log_action [list wviewer::overlay_latest $token]
   return 1
 }
@@ -8478,7 +9787,9 @@ proc wviewer::display_raw {token rawfile sim_type node {color 4}} {
 #     analysis or X column is another plot: nothing kept), an X window only
 #     while it overlaps the new sweep (wviewer::view_new_data, regenerate's
 #     `xnew`); every other axis is fitted to the new data, and a strip nobody
-#     zoomed is rebuilt exactly as before.
+#     zoomed is rebuilt exactly as before. A strip whose every trace is kept
+#     on an earlier result draws none of the new data, so it keeps both axes
+#     as shown (wviewer::view_mark_held; issue 1780, Open 7 as ruled).
 # A failed attach is NEW DATA too: the registry may have lost the stale copy.
 # The record (`attached`) is written here and dropped by the hand loads and by
 # wviewer::forget (wviewer::attach_forget).
@@ -8490,14 +9801,6 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
   # always did), and the record of the last attach may be an earlier call's.
   variable lastread
   set lastread($token) 0
-  # issue 1780 (the review of the fifth choice): did a plot sent from the
-  # schematic keep the waveforms just before this load (wviewer::plot_keep)?
-  # Then a strip whose every trace it kept draws what it drew, and keeps its
-  # whole view (wviewer::view_mark_held). Read and dropped here, before any
-  # return, so it never reaches a later load by another door
-  variable plotheld
-  set heldview [info exists plotheld($token)]
-  catch {unset plotheld($token)}
   if {![dict exists $windows $token]} { return 0 }
   if {$rawfile eq {} || ![file isfile $rawfile]} { return 0 }
   if {![wviewer::switch_ctx $token]} { return 0 }   ;# never clear a foreign ctx
@@ -8524,16 +9827,22 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
   # what they show (wviewer::hold_manual, kind 2: the traces that carry `ovl`
   # and no others; a trace with no version follows the load as it always
   # did). Not when a caller has kept or released already (its record stands),
-  # and not in a window with no version.
+  # and not in a window with no version, on screen or in a step of its undo
+  # history (versions deleted before this load: the keep is then made for
+  # that step alone, wviewer::hold_manual).
   variable holdundo
   variable relundo
   set inner 0
   if {!$same && ![info exists holdundo($token)] && ![info exists relundo($token)]
-      && [wviewer::ovl_any $token]} {
+      && ([wviewer::ovl_any $token] || [llength [wviewer::hist_vecs_kind 2 $token {}]])} {
     set gb_ [dict get [wviewer::layout_for $token] graphs]
     if {[wviewer::hold_manual $token $rawfile $sim_type $vcdfiles 2] > 0} {
       set view [wviewer::view_follow $view $gb_ [dict get [wviewer::layout_for $token] graphs]]
     }
+    # issue 1780, Open 5 as ruled ("whichever gesture left it there"): the
+    # undo history follows this keep as it follows a Direct Plot's, by the
+    # kind of the keep, the versions alone (wviewer::hist_pin_kind)
+    catch {wviewer::hist_pin_last $token 2}
     set inner 1
   }
   # issue 1734: the load keeps the databases this window's traces draw from
@@ -8542,7 +9851,33 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
   # the strips in `leave` excepted, and one that cannot be evaluated is told
   # of unless the caller will say it (`quiet`). A load that read nothing left
   # the data, and the vectors in it, as they were.
-  set att [ase::attach_dbs $rawfile $sim_type $vcdfiles [wviewer::mem_dbs $token]]
+  #
+  # issue 1780, Open 5 as ruled: and the kept copies a step of the undo
+  # history is pinned to (wviewer::hist_dbs), so `u` and `U` find the run their
+  # waveform showed still loaded. Not at the load that follows
+  # wviewer::hold_release (Ctrl-R, `~`): that one lets them go, and a step
+  # that names one then comes back on the result in view. And not a copy of
+  # another analysis than the one this load reads, and of the copies that the
+  # history ALONE names (no trace of any tab does: those are kept whatever the
+  # history says, wviewer::mem_dbs) only the newest (wviewer::hist_keep).
+  # `let` is what that bound lets go at this load, for wviewer::hist_after_load.
+  variable histdrop
+  set keepdbs [wviewer::mem_dbs $token]
+  set dropall [info exists histdrop($token)]
+  set let {}
+  if {!$dropall} {
+    set has_ [dict keys [wviewer::loaded_dbs]]
+    set alone {}
+    foreach k_ [wviewer::hist_dbs $token] {
+      if {[lsearch -exact $keepdbs $k_] < 0 && [lsearch -exact $has_ $k_] >= 0} { lappend alone $k_ }
+    }
+    set hk_ [wviewer::hist_keep $alone $sim_type [wviewer::held_order $token]]
+    foreach k_ [wviewer::hist_of_type $alone $sim_type] {
+      if {[lsearch -exact $hk_ $k_] < 0} { lappend let $k_ }
+    }
+    set keepdbs [concat $keepdbs $hk_]
+  }
+  set att [ase::attach_dbs $rawfile $sim_type $vcdfiles $keepdbs]
   foreach v [dict get $att skipped] {
     catch {::ase::echo "ase: digital database not attached (missing or unreadable): $v" error}
   }
@@ -8574,6 +9909,12 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
         if {$at_ >= 0} { wviewer::stamp_note $token $k_ [lindex $vs_ $at_] }
       }
     }
+    # ...and, of each of them, whether it is the session's own result and
+    # which run it was read with, for a later keep (wviewer::read_note)
+    catch {wviewer::read_note $token $rec [wviewer::dget $now cur {}]}
+    # issue 1780, Open 5 as ruled: the undo history and the table of kept
+    # names follow what this load left loaded
+    catch {wviewer::hist_after_load $token $let $dropall}
     catch {wviewer::expr_remake $token $leave 0 $quiet}
   } else {
     set same 0
@@ -8592,9 +9933,17 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
   # re-run of the same file silently discards it and puts the tick back on
   # `auto`. Costs one field write, no resolution. See casemode_reapply.
   wviewer::casemode_reapply $token $rawfile
-  # issue 1780 (the review of the fifth choice): the strips a plot sent from
-  # the schematic kept just now keep their whole view (the mark read above)
-  if {!$same && $heldview} { set view [wviewer::view_mark_held $view] }
+  # issue 1780, Open 7 as ruled: a strip whose every trace is kept on an earlier
+  # result draws what it drew at any load (a load never reads a kept database
+  # again, wviewer::mem_dbs), so it keeps its view (Y as shown, an X somebody
+  # moved exactly; the header of wviewer::view_new_data has the rule), whichever
+  # door made the load: a finished run's plot under any destination, a plot
+  # sent from the schematic, the key that draws the result beside what is
+  # shown. Judged here, after this load's own keep made the view name the
+  # traces as they are (wviewer::view_follow above). `~` and Ctrl-R take the
+  # pins off before their load (wviewer::hold_release), so no strip of theirs
+  # is kept and they fit as they did.
+  if {!$same} { set view [wviewer::view_mark_held $view] }
   if {$same} {
     set keep [wviewer::view_keep $token $view]
   } else {
@@ -10208,9 +11557,17 @@ proc wviewer::capture_live_view_state {token} {
 #     left to the model: the rect shows something the model has since replaced
 #     (a range written with set_graphs and brought to the screen by the next
 #     rebuild is the case, row SWG10 of tests/headless/test_wave_subwindows.tcl);
-#   * a strip whose traces are the ones it was drawn with, and with an axis
-#     moved, keeps BOTH axes as shown: fitting the other one again would fit it
-#     over the zoomed window and change a view the command had no business with;
+#   * a strip whose traces are the ones it was drawn with, and with X moved,
+#     keeps BOTH axes as shown: fitting Y again would fit it over the zoomed
+#     window and change a view the command had no business with;
+#   * the same strip with Y moved and X not keeps Y, and its X is fitted again
+#     (issue 1780, the review of the rulings of 2026-11-27). An X nobody moved
+#     is automatic: it shows the fit of its subwindow, which the strips of the
+#     subwindow share (the engine fits X over all of them), and the fit is the
+#     one it shows unless the data of the subwindow changed. Carried as shown,
+#     a strip whose Y alone was dragged stayed at 0..10n when a run of 20n
+#     arrived, beside strips nobody had touched, which went to 0..20n: stacked
+#     strips on two time axes, and a net plotted next joined the shorter one;
 #   * a strip whose traces changed (it received one, or lost one) keeps only the
 #     axes that were moved. The other is fitted again, so a trace added to a
 #     strip zoomed in X comes into view over that X window;
@@ -10509,7 +11866,16 @@ proc wviewer::view_keep_subwin {token view old new} {
   if {![dict exists $windows $token] || ![llength $view]} { return {} }
   set gs [wviewer::shared_graphs [wviewer::layout_for $token]]
   set sigs [wviewer::axis_sigs $gs]
-  return [wviewer::view_within [wviewer::view_take $token] $view $sigs $old $new \
+  # issue 1780 (the review of the rulings of 2026-11-27): as in view_keep, a
+  # strip kept on an earlier run of the result in view has the X of a strip
+  # drawn from that result, so it hands its X window to the strips this plot
+  # adds (wviewer::x_kept_resolve). Without it the row a finished run added
+  # beside kept, zoomed strips came up at the full sweep.
+  set xsigs $sigs
+  if {[wviewer::held_count $gs]} {
+    set xsigs [wviewer::x_kept_resolve $sigs [wviewer::dget [wviewer::attach_db_of $token] cur {}]]
+  }
+  return [wviewer::view_within_x [wviewer::view_take $token] $view $sigs $xsigs $old $new \
             [wviewer::sw_runs $gs]]
 }
 
@@ -10522,7 +11888,19 @@ proc wviewer::view_keep_subwin {token view old new} {
 # `view`: every strip is then judged by `live` alone, never by `view` across
 # subwindows.
 proc wviewer::view_within {live view sigs old new runs {skip {}}} {
+  return [wviewer::view_within_x $live $view $sigs $sigs $old $new $runs $skip]
+}
+# PURE: view_within with the strips as view_align compares their X given
+# apart, `xsigs` (wviewer::x_kept_resolve of `sigs`: a strip kept on an earlier
+# run of the result in view reads as a strip of that result, so it hands its
+# X window to a strip the plot adds). Which strip takes which view is still
+# decided by `sigs`, the traces as they are named: the records on screen name
+# a kept trace by the database it is kept on, so read as a plain trace the
+# kept strip would not find the record it was drawn with, and would lose its
+# view. A list of another length than `sigs` is not used.
+proc wviewer::view_within_x {live view sigs xsigs old new runs {skip {}}} {
   set n [llength $sigs]
+  if {[llength $xsigs] != $n} { set xsigs $sigs }
   if {[llength $live] == $n} {
     set keep [wviewer::view_entries $live $sigs]
     set lfresh [wviewer::view_fresh $live $sigs]
@@ -10537,7 +11915,7 @@ proc wviewer::view_within {live view sigs old new runs {skip {}}} {
   if {$ok && ($f < 0 || $l < $f || $l >= [llength $view]
               || $f2 < 0 || $l2 < $f2 || $l2 >= $n)} { set ok 0 }
   if {!$ok} {
-    return [wviewer::view_align $keep $sigs $runs $lfresh $skip]
+    return [wviewer::view_align $keep $xsigs $runs $lfresh $skip]
   }
   set fresh {}
   foreach j $lfresh { if {$j < $f2 || $j > $l2} { lappend fresh $j } }
@@ -10545,7 +11923,7 @@ proc wviewer::view_within {live view sigs old new runs {skip {}}} {
   set subs [lrange $sigs $f2 $l2]
   set keep [lreplace $keep $f2 $l2 {*}[wviewer::view_entries $subv $subs]]
   foreach j [wviewer::view_fresh $subv $subs] { lappend fresh [expr {$f2 + $j}] }
-  return [wviewer::view_align $keep $sigs $runs [lsort -integer $fresh] $skip]
+  return [wviewer::view_align $keep $xsigs $runs [lsort -integer $fresh] $skip]
 }
 
 # PURE: one regenerate `keep` entry per strip of `sigs` (wviewer::axis_sigs of
@@ -10583,7 +11961,12 @@ proc wviewer::view_entries {view sigs {drop {}} {gone {}}} {
       set e [wviewer::axes_same $cur $rec $s]
       set z [wviewer::view_zoomed $cur $left]
       if {$how eq {same}} {
-        if {![llength $z]} { set e [wviewer::view_drop $e xy] }
+        if {![llength $z]} {
+          set e [wviewer::view_drop $e xy]
+        } elseif {{x} ni $z} {
+          # an X nobody moved is automatic: it follows the fit of its subwindow
+          set e [wviewer::view_drop $e x]
+        }
       } else {
         foreach ax {x y} {
           if {$ax ni $z} { set e [wviewer::view_drop $e $ax] }
@@ -10866,13 +12249,23 @@ proc wviewer::sw_stored_settle {token had {gi {}}} {
 #
 # A RECORD MARKED `heldsame` (wviewer::view_mark_held; issue 1780, the review
 # of the fifth choice) is handed back as it is, less the mark: a strip whose
-# every trace a Direct Plot or a difference kept just before the load. A load
-# never reads a kept database again (wviewer::mem_dbs), so such a strip draws
-# what it drew and keeps its view as a strip on the same data does. Judged as
-# new data, a strip zoomed in X had its Y, which nobody moved, fitted again
-# over that X window, and `u` did not put it back. Only those plots mark: the
-# strips a finished run's plot keeps (issue 1765) are judged as they were
-# (issue 1780, Open 7).
+# every trace is kept on an earlier result. A load never reads a kept database
+# again (wviewer::mem_dbs), so such a strip draws what it drew and keeps its
+# view as a strip on the same data does. Judged as new data, a strip zoomed in
+# X had its Y, which nobody moved, fitted again over that X window, and `u` did
+# not put it back. Every load of new data marks (wviewer::attach_raw; issue
+# 1780, Open 7 as ruled): the strips a finished run's plot keeps (issue 1765)
+# keep their view as the strips a Direct Plot or a difference keeps do. A
+# strip with one trace that follows the load is not marked and is judged below.
+#
+# WHAT "ITS VIEW" IS (the review of the rulings of 2026-11-27): the rule of a
+# strip on the same data (wviewer::view_entries). Its Y stays as shown; an X
+# somebody zoomed or panned stays exactly; an X NOBODY moved is not carried and
+# shows the fit of its subwindow again, whose strips share one time axis. So a
+# kept strip beside a run with a longer sweep goes to that sweep with the
+# strips around it, whether or not its Y was dragged, and X still counts as
+# automatic afterwards (wviewer::drawn_records notes the new fit), so the load
+# after that treats it the same.
 proc wviewer::view_new_data {view was now} {
   set out {}
   foreach r $view {
@@ -10924,6 +12317,18 @@ proc wviewer::x_overlaps {a1 a2 b1 b2} {
   set lo [expr {max(min($a1, $a2), min($b1, $b2))}]
   set hi [expr {min(max($a1, $a2), max($b1, $b2))}]
   return [expr {$lo < $hi}]
+}
+
+# PURE: 1 when the sweep lo..hi lies wholly outside the X window x1..x2, so
+# that a strip showing that window draws none of it. A sweep that touches an
+# edge of the window is inside, and so is a sweep of one point inside it
+# (which wviewer::x_overlaps calls no overlap: it asks for more than a point).
+# A side that is not a number: 0, there is nothing to judge by.
+proc wviewer::x_outside {x1 x2 lo hi} {
+  foreach v [list $x1 $x2 $lo $hi] {
+    if {![string is double -strict $v]} { return 0 }
+  }
+  return [expr {max($lo, $hi) < min($x1, $x2) || min($lo, $hi) > max($x1, $x2)}]
 }
 
 # PURE: strip `s` (an axis_sigs entry or a drawn record) with each trace that
@@ -11980,7 +13385,9 @@ proc wviewer::node_count {G} {
 # PURE: the name the LEGEND shows for trace dict `tr` — the alias when it has a
 # distinct one, else the vector. Deliberately the SAME rule graph_props applies
 # when it builds the `node` token (the `$nm ne {} && $nm ne $vec` test), so the
-# context menu names a trace exactly the way its own strip labels it. {} for a
+# context menu's heading starts with the name its own strip shows; the ending
+# of a version kept on an earlier result is the caller's to add
+# (wviewer::held_cue, in wviewer::trace_menu_build). {} for a
 # trace that reaches no node slot at all.
 proc wviewer::trace_label {tr} {
   set vec [wviewer::dget $tr vec {}]
@@ -13017,14 +14424,27 @@ proc wviewer::state_apply {token snap {view {}}} {
   # holds its vector's name is given a vector of its own (expr_unshare).
   catch {wviewer::expr_unshare $token}
   catch {wviewer::expr_remake $token {} 1}
-  set gsn [wviewer::shared_graphs [wviewer::layout_for $token]]
-  wviewer::regenerate $token [wviewer::step_keep \
+  set lay [wviewer::layout_for $token]
+  set gsn [wviewer::shared_graphs $lay]
+  set keep [wviewer::step_keep \
     [wviewer::view_keep $token $view [wviewer::pinned_axes $gsn]] $own [llength $gsn]]
+  # SHARED X: the strips of a subwindow show ONE X window, the first strip's
+  # as shown. The step's own view (wviewer::step_view) and the view on screen
+  # name an X only for a strip whose X the engine moved; a window that Shared
+  # X handed to the other strips when it was turned on is not "moved", so they
+  # were rebuilt from their model and stood at another window than the first
+  # strip (the review of the rulings, H5: after `u` then `U` the strips no
+  # longer showed one X window, where `U` used to bring them back to it). So
+  # the first strip's X is handed to the others here as the toggle hands it
+  # (wviewer::sharedx_keep, turned on); the model is not written, and each
+  # strip's stored X is still its own when Shared X is turned off.
+  if {[wviewer::dget $lay sharedx 0]} { set keep [wviewer::sharedx_keep $gsn $keep 0 1] }
+  wviewer::regenerate $token $keep
   return 1
 }
 
 # --- THE VIEW A STEP OF THE HISTORY HOLDS (issue 1781) -----------------------
-# The user's ruling on issue 1780 (2026-11-26): after `u` or `U` a strip whose
+# The user's ruling on issue 1780 (2026-11-27): after `u` or `U` a strip whose
 # Y was automatic is still automatic, so the next Alt-Shift-P or Ctrl-R fits
 # it, and a Y the user moved still comes back as moved.
 #
@@ -13142,6 +14562,54 @@ proc wviewer::history_depth {{token {}}} {
   if {[info exists undo_hist($token)]} { set u [llength $undo_hist($token)] }
   if {[info exists redo_hist($token)]} { set r [llength $redo_hist($token)] }
   return [list $u $r]
+}
+
+# --- a plot sent from the schematic is one undo step --------------------------
+# Issue 1780, the user's ruling of 2026-11-27 ("Every Direct Plot is one
+# step"): "`u` always takes out exactly the nets of the last Direct Plot,
+# nothing more, also when that plot was the first thing done in the viewer.
+# Plot Difference the same." Until then only a plot that kept the waveforms
+# on an earlier run took an undo point: after any other plot `u` took the
+# edit before it back together with the plot, or said there was nothing to
+# undo.
+#
+# ase::ui::dp_finish and ase::ui::pd_finish call wviewer::plot_undo_open after
+# their load and its settle, right before the nets land, and
+# wviewer::plot_undo_close after the plot.
+#
+# plot_undo_open folds the strips first, as every undo point does, and
+# without their axis ranges (wviewer::capture_live_view_state): a point that
+# took the ranges would bring every axis back at `u` as a fixed window. Then
+# it takes the point (wviewer::push_undo, which drops the redo side). It
+# answers the two stacks as they were before it, `{undo redo}`, or {} when no
+# point was taken.
+proc wviewer::plot_undo_open {token} {
+  variable windows
+  variable undo_hist
+  variable redo_hist
+  if {$token eq {} || ![dict exists $windows $token]} { return {} }
+  catch {wviewer::capture_live_view_state $token}
+  set was [list {} {}]
+  if {[info exists undo_hist($token)]} { lset was 0 $undo_hist($token) }
+  if {[info exists redo_hist($token)]} { lset was 1 $redo_hist($token) }
+  if {![wviewer::push_undo $token]} { return {} }
+  return $was
+}
+# plot_undo_close, with plot_undo_open's answer: a plot that left the model as
+# the point holds it changed nothing (every net refused in single-plot), so it
+# is no step. Both stacks go back to what they were: `u` then takes the edit
+# before the plot, and `U` still finds what the redo side held. Answers 1
+# when the step stands, 0 when it was given back or `was` is no answer of
+# plot_undo_open.
+proc wviewer::plot_undo_close {token was} {
+  variable windows
+  variable undo_hist
+  variable redo_hist
+  if {[llength $was] != 2 || $token eq {} || ![dict exists $windows $token]
+      || ![info exists undo_hist($token)]} { return 0 }
+  if {[wviewer::state_snapshot $token] ne [lindex $undo_hist($token) end]} { return 1 }
+  lassign $was undo_hist($token) redo_hist($token)
+  return 0
 }
 
 # Shared body of undo/redo: `dir` is `undo` or `redo`. Pops one snapshot off its
@@ -14017,6 +15485,170 @@ proc wviewer::plot_signals {token exprs {colors {}} {destover {}}} {
   # (the same signal plotted again shows what it showed)
   wviewer::sw_stored_settle $token $had [lindex [dict get $plan targets] 0]
   return $errs
+}
+
+# --- a picked net with no data in the window its strip shows ------------------
+# Issue 1780, the user's ruling of 2026-11-27 ("Leave it, but say so"). A strip
+# a plot makes joins the X window its subwindow shows, and a net plotted into
+# a strip joins the window that strip shows (wviewer::view_keep): the user
+# zoomed there. After a re-run with a shorter sweep the new data may not reach
+# that window, and the net then comes up as an empty strip or draws nothing in
+# a full one. The view is left as it is, and the caller names the nets in the
+# CIW with the key that fits (ase::ui::plot_unseen_say). The four procs below
+# find them.
+
+# Every trace of the tab shown, strip after strip: taken before a plot, it is
+# what wviewer::traces_added tells the plot's own traces by.
+proc wviewer::shown_traces {token} {
+  variable windows
+  set out {}
+  if {$token eq {} || ![dict exists $windows $token]} { return $out }
+  foreach G [wviewer::dget [wviewer::layout_for $token] graphs {}] {
+    foreach tr [wviewer::dget $G traces {}] { lappend out $tr }
+  }
+  return $out
+}
+
+# PURE: the traces of the strips `gs` that the list `had` does not account
+# for, each with the index of its strip: `{gi trace} ...`. `had` is every
+# trace the strips held before a plot (wviewer::shown_traces). Each of its
+# items accounts for one equal trace, so a net plotted a second time into a
+# strip that holds it already is still told as added, once.
+proc wviewer::traces_added {gs had} {
+  set out {}
+  set gi 0
+  foreach G $gs {
+    if {![catch {dict size $G}]} {
+      foreach tr [wviewer::dget $G traces {}] {
+        set at [lsearch -exact $had $tr]
+        if {$at >= 0} {
+          set had [lreplace $had $at $at]
+        } else {
+          lappend out [list $gi $tr]
+        }
+      }
+    }
+    incr gi
+  }
+  return $out
+}
+
+# The X the database now current spans, over every dataset: `{lo hi}`, the
+# smallest and the largest of the first and the last point of each dataset;
+# {} when it cannot be read. The context must be the viewer's. Two points per
+# dataset keep it cheap on a long run, and they are the ends of every sweep a
+# simulator writes in one direction. A sweep that turns back inside one
+# dataset reaches further than its ends, and is judged by its ends all the
+# same (no row drives one).
+proc wviewer::sweep_span {} {
+  set x0 [lindex [split [xschem raw list] "\n"] 0]
+  set nd [xschem raw datasets]
+  if {$x0 eq {} || ![string is integer -strict $nd]} { return {} }
+  set lo {}
+  set hi {}
+  for {set d 0} {$d < $nd} {incr d} {
+    set np [xschem raw points $d]
+    if {![string is integer -strict $np] || $np < 1} { continue }
+    foreach p [list 0 [expr {$np - 1}]] {
+      set v [xschem raw value $x0 $p $d full]
+      if {![string is double -strict $v]} { continue }
+      if {$lo eq {} || $v < $lo} { set lo $v }
+      if {$hi eq {} || $v > $hi} { set hi $v }
+    }
+  }
+  if {$lo eq {}} { return {} }
+  return [list $lo $hi]
+}
+
+# The legend names of the traces a plot added to the tab shown of `token`
+# (`had`: wviewer::shown_traces before the plot) that have no data in the X
+# window their strip shows now, each once, in the order of the strips.
+# A trace is judged when it follows the result in view and is drawn against
+# the result's own X: the sweep of the database now current
+# (wviewer::sweep_span) is then compared with the window on the strip's rect,
+# as the plot's last rebuild left it (wviewer::x_outside). On a logarithmic X
+# the rect counts decades, so the sweep is taken to its logarithm first; a
+# sweep that reaches zero or below has none and is not judged. NOT judged: a
+# trace drawn from another database (a file loaded beside the result, a VCD:
+# wviewer::add_trace names the database on such a trace) or against an X
+# column of its own, whose sweep is not the one read here; and a strip that
+# shows one dataset of several is judged by the span of them all. With
+# nothing loaded there is no sweep, and no trace is judged.
+#
+#
+# AN EMPTY `had` JUDGES EVERY TRACE of the tab shown (the review of the rulings
+# of 2026-11-27): none is accounted for. That is what the plot of a finished
+# run hands in (ase::ui::auto_plot): its load drew every waveform that follows
+# the result again, and its rows come back as the traces they were, so told
+# by what the strips held before none of them would count as added. A trace
+# left on an earlier run names its database and is not judged, as above.
+proc wviewer::plot_unseen {token had} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return {} }
+  set gs [wviewer::dget [wviewer::layout_for $token] graphs {}]
+  set new [wviewer::traces_added $gs $had]
+  if {![llength $new]} { return {} }
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} { return {} }
+  set out {}
+  catch {
+    set span [wviewer::sweep_span]
+    if {[llength $span] == 2} {
+      foreach item $new {
+        lassign $item gi tr
+        if {[catch {dict size $tr}] || [dict exists $tr rawfile]} { continue }
+        if {[string trim [wviewer::dget $tr sweep {}]] ne {}} { continue }
+        lassign $span lo hi
+        if {[wviewer::dget [lindex $gs $gi] logx 0] eq {1}} {
+          if {$lo <= 0 || $hi <= 0} { continue }
+          set lo [expr {log10($lo)}]
+          set hi [expr {log10($hi)}]
+        }
+        set x1 {}
+        set x2 {}
+        catch {set x1 [xschem getprop rect 2 $gi x1]}
+        catch {set x2 [xschem getprop rect 2 $gi x2]}
+        if {![wviewer::x_outside $x1 $x2 $lo $hi]} { continue }
+        set nm [wviewer::trace_label $tr]
+        if {$nm ne {} && [lsearch -exact $out $nm] < 0} { lappend out $nm }
+      }
+    }
+  }
+  wviewer::leave_ctx $token $ticket
+  return $out
+}
+
+# PURE: the line of the ruling for the legend names `names`, {} for none
+# ("v(vb) has no data in the window shown, press `f` in the viewer to fit.").
+# One sentence for every door that says it (ase::ui::plot_unseen_text is this).
+proc wviewer::unseen_text {names} {
+  if {![llength $names]} { return {} }
+  return "[join $names {, }] [expr {[llength $names] == 1 ? {has} : {have}}] no data in the window\
+ shown, press f in the viewer to fit."
+}
+
+# THE SAME LINE FROM THE VIEWER'S OWN KEY (Alt-Shift-P, wviewer::overlay_latest;
+# the review of the rulings of 2026-11-27). The key draws the result in view
+# beside what each waveform shows, in the X window its strip shows; a strip
+# left zoomed where a shorter run does not reach then holds a new version
+# that draws nothing, and "1 trace added" was all the Command window said.
+# `view` is the wviewer::view_take answer the key read before its versions
+# landed: its records hold the traces the strips had, which tells the versions
+# added from the rest (wviewer::traces_added). Said once for the tab shown,
+# through the viewer's own channel; nothing with an empty view (there is
+# nothing to tell the versions by). Answers how many names were said.
+proc wviewer::unseen_after {token view} {
+  if {![llength $view]} { return 0 }
+  set had {}
+  foreach r $view {
+    if {[catch {dict size $r}]} { continue }
+    foreach tr [wviewer::dget $r tr {}] { lappend had $tr }
+  }
+  set names [wviewer::plot_unseen $token $had]
+  set line [wviewer::unseen_text $names]
+  if {$line eq {}} { return 0 }
+  wviewer::echo $line
+  return [llength $names]
 }
 
 # --- Clear All (issue 0171) --------------------------------------------------
@@ -25821,6 +27453,11 @@ proc wviewer::trace_menu_build {token gi ti} {
   set trs [wviewer::dget [lindex $gs $gi] traces {}]
   if {$ti < 0 || $ti >= [llength $trs]} { return {} }
   set lab [wviewer::trace_label [lindex $trs $ti]]
+  # issue 1780: a version kept on an earlier result is headed by its whole
+  # legend name, ending included (wviewer::held_cue), as the legend, the
+  # read-out and the Delete dialog name it. With the bare name three versions
+  # of one waveform were all headed `A`, above a Delete Trace that takes one.
+  if {$lab ne {}} { append lab [wviewer::held_cue [lindex $trs $ti]] }
   set m [wviewer::ctx_menu_widget $token wvtracemenu]
   if {$m eq {}} { return {} }
   if {$lab ne {}} {

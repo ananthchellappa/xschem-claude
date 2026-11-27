@@ -789,6 +789,25 @@ startup_quiz::add viewer-plot-mode-key {
          && [P_has src/wave_viewer.tcl {add cascade -label {Plot Mode}}]
          && [P_hasre src/cadence_style_rc {bind \.drw <Control-Shift-Key-4>\s+\{ase::plot_mode_for_current invert;\s+break\}}]}
 }
+# Issue 1780, the user's ruling of 2026-11-27: every Direct Plot is one undo
+# step in the viewer.
+startup_quiz::add direct-plot-one-undo {
+  type tf  kind shipped  topic {Plotting}
+  q   {In the waveform viewer, pressing u right after a Direct Plot takes out exactly the
+       nets that plot added, and nothing more.}
+  ok  true
+  why {Every Direct Plot is one undo step, and so is every difference of two nets sent
+       from the schematic: u takes the nets of the last one out and U puts them back, also
+       when that plot was the first thing done in the viewer, and whether or not it left
+       waveforms on an earlier run. A plot that changed nothing is no step.}
+  proof {[P_proc ::wviewer::plot_undo_open] && [P_proc ::wviewer::plot_undo_close]
+         && [P_body ::ase::ui::dp_finish {catch {set ut [wviewer::plot_undo_open $key]}}]
+         && [P_body ::ase::ui::dp_finish {catch {wviewer::plot_undo_close $key $ut}}]
+         && [P_body ::ase::ui::pd_finish {catch {set ut [wviewer::plot_undo_open $key]}}]
+         && [P_body ::ase::ui::pd_finish {catch {wviewer::plot_undo_close $key $ut}}]
+         && [P_body ::wviewer::plot_undo_open {if {![wviewer::push_undo $token]} { return {} }}]
+         && [P_body ::wviewer::plot_undo_close {lassign $was undo_hist($token) redo_hist($token)}]}
+}
 
 # ---------------------------------------------------------------- Waveform viewer
 startup_quiz::add wv-open {
@@ -1293,6 +1312,28 @@ startup_quiz::add ase-run-key-on-design {
          && [P_body ::ase::ui::run_for_window {set key [ase::ui::last_used $keys]}]
          && [P_has src/xschem.tcl {-accelerator Ctrl+Alt+Shift+R -command "ase::ui::run_for_current ${topwin}.drw"}]}
 }
+# Issue 1780, the user's ruling of 2026-11-27: the plot button reads a results
+# file picked by path in Results > Select.
+startup_quiz::add plot-button-reads-picked-file {
+  type tf  kind shipped  topic {ASE-L window}
+  q   {In Results > Select you picked a results file by its path. The plot button (~) of the
+       ASE-L window then plots that file, until the next run.}
+  ok  true
+  why {The button reads the picked file in place of the session's own results, also when
+       the session's last run failed or there is none. The Values in the Outputs pane are
+       still read from the session's own run, and the Command window says so. Ctrl-R and
+       Alt-Shift-P in the viewer read the picked file too, and so do a Direct Plot and a
+       Plot Difference sent from the schematic.}
+  proof {[P_proc ::ase::ui::plot_picked] && [P_proc ::ase::ui::plot_picked_gone]
+         && [P_proc ::ase::ui::plot_picked_as]
+         && [P_body ::ase::ui::dp_finish {lassign [ase::ui::plot_picked_as $key [ase::plot_sim_type $st]] pf sim_t}]
+         && [P_body ::ase::ui::pd_finish {set pf [ase::ui::plot_picked $key]}]
+         && [P_body ::ase::ui::auto_plot {set pf [ase::ui::plot_picked $key]}]
+         && [P_body ::ase::ui::auto_plot {if {$pf ne {}} { set rf $pf }}]
+         && [P_body ::ase::ui::plot_outputs {catch {::ase::echo [ase::ui::lbl_plot_picked $pf $own $dig] note}}]
+         && [P_body ::ase::ui::lbl_plot_picked {the file picked in Results > Select; the Values are the last run's}]
+         && [P_body ::ase::ui::rsel_kept_how {if {$type eq {} || $type eq [ase::plot_sim_type $st]} { return all }}]}
+}
 startup_quiz::add ase-replace-keeps-hand-plots {
   type mc  kind howto  topic {Plots after a run}
   q   {The viewer shows ASE-L's plotted outputs and a net you plotted yourself with Direct
@@ -1312,8 +1353,8 @@ startup_quiz::add ase-replace-keeps-hand-plots {
          && [P_body ::ase::ui::auto_plot {replace   { wviewer::owned_clear $key }}]
          && [P_body ::ase::ui::auto_plot {if {$dest eq {replace}} { wviewer::hold_manual $key $rf $sim_t $vcds }}]
          && [P_body ::ase::ui::auto_plot_idle {ase::ui::auto_plot $key run}]
-         && [P_body ::wviewer::held_cue {return "@[wviewer::when_text $w]"}]
-         && [P_body ::wviewer::when_text {return [clock format $w -format %H:%M:%S]}]}
+         && [P_body ::wviewer::held_cue {return "@[wviewer::held_end $name]"}]
+         && [P_body ::wviewer::held_end {if {$kind eq {when}} { return $time }}]}
 }
 startup_quiz::add ase-auto-plot-after-sim {
   type mc  kind howto  topic {Plots after a run}
@@ -1368,11 +1409,14 @@ startup_quiz::add wave-overlay-latest {
   ok  0
   why {Alt-Shift-P is File > Overlay Latest: each waveform that shows an earlier result
        gets a second trace in its strip, in a lighter shade of its colour; the earlier
-       one stays, its legend name ending in the time of its run or the saved result's
-       name. Ctrl-R replaces instead, and goes back to one trace of each. Results >
-       Select in ASE-L plots nothing by itself.}
+       one stays, its legend name ending in the time of its run (OUT@14:02), a saved
+       result's name or the name of a file you loaded by hand. Ctrl-R replaces instead,
+       and goes back to one trace of each. Results > Select in ASE-L plots nothing by
+       itself.}
   proof {[P_has src/wave_viewer.tcl {bind WaveViewer <Alt-Shift-Key-P> {wviewer::overlay_latest_at %W; break}}]
          && [P_proc ::wviewer::overlay_latest] && [P_proc ::wviewer::ovl_versions]
+         && [P_proc ::wviewer::file_end] && [P_body ::wviewer::held_base {if {$f ne {}} { return [list file $f] }}]
+         && [P_body ::wviewer::held_base {if {[string is integer -strict $w]} { return [list when [wviewer::when_text $w $now]] }}]
          && [P_has src/wave_viewer.tcl {$mb.file add command -label {Overlay Latest} -accelerator Alt+Shift+P}]
          && [P_body ::wviewer::overlay_latest {wviewer::hold_manual $token $rf $type $vcds 1}]
          && [P_body ::wviewer::ovl_versions {set new [dict replace [wviewer::held_plain_trace $tr] ovl $f ogen $ng]}]
@@ -1389,15 +1433,42 @@ startup_quiz::add direct-plot-keeps-waveforms {
        the new run too.}
   ok  false
   why {A Direct Plot draws only the nets you click from the new run. The waveforms already
-       in the viewer stay on the run they show, and their legend names end in that run's
-       time (OUT@14:02:11). Alt-Shift-P then draws the new run beside them, Ctrl-R moves
-       everything to it, and u takes the picked nets back out.}
+       in the viewer stay on the run they show, their legend names end in that run's time
+       (OUT@14:02), and the Command window says how many stay and on which run.
+       Alt-Shift-P then draws the new run beside them, Ctrl-R moves everything to it, and
+       u takes the picked nets back out.}
   proof {[P_proc ::wviewer::plot_keep] && [P_proc ::wviewer::plot_keep_wanted]
+         && [P_body ::ase::ui::dp_finish {if {$kept} { catch {ase::ui::plot_stay_say $key {Direct Plot}} }}]
+         && [P_body ::ase::ui::plot_stay_text {In the viewer, Alt-Shift-P draws the new run}]
          && [P_body ::ase::ui::dp_finish {catch {set kept [wviewer::plot_keep $key $rf $sim_t $vcds [ase::ui::run_after_read $key]]}}]
          && [P_body ::ase::ui::dp_finish {if {$kept && ![wviewer::hold_settle $key]} { set kept 0 }}]
-         && [P_body ::ase::ui::dp_finish {catch {wviewer::push_undo $key}}] && [P_proc ::wviewer::held_cue]
+         && [P_body ::ase::ui::dp_finish {catch {set ut [wviewer::plot_undo_open $key]}}]
+         && [P_proc ::wviewer::plot_undo_open] && [P_proc ::wviewer::held_cue]
          && [P_body ::wviewer::plot_keep {set n [wviewer::hold_manual $token $rawfile $sim_type $vcdfiles 1]}]
          && [P_body ::wviewer::plot_keep_wanted {if {[llength $cur] != 2 || $shows eq {1}} { return 0 }}]}
+}
+# Issue 1780, the user's rulings of 2026-11-27: the time in the name of a
+# waveform left on an earlier run is hours and minutes; seconds by a setting,
+# or by themselves where two earlier runs on screen would read the same.
+startup_quiz::add legend-time-seconds {
+  type mc  kind howto  topic {Plots after a run}
+  q   {A waveform left on an earlier run is named with that run's time, like OUT@14:02.
+       How do you have the seconds shown always?}
+  a   {{Put 'set wviewer_legend_seconds 1' in an rc file}
+       {Press Ctrl-R in the viewer}
+       {Press f in the viewer}
+       {Select the result again in ASE-L}}
+  ok  0
+  why {The time is hours and minutes. The seconds appear by themselves only where two
+       earlier runs on screen in one viewer window would otherwise read the same
+       (OUT@14:02:11, OUT@14:02:40). A result saved in ASE-L is named by its name, and a
+       file you loaded by hand by its file name.}
+  proof {[P_has src/wave_viewer.tcl {set_ne wviewer_legend_seconds 0}] && [P_proc ::wviewer::legend_seconds]
+         && [P_body ::wviewer::when_text {set f [expr {$secs ? {%H:%M:%S} : {%H:%M}}]}]
+         && [P_body ::wviewer::held_tell {set secs [wviewer::legend_seconds]}]
+         && [P_body ::wviewer::held_tell {[wviewer::when_text $rw $now] eq [wviewer::when_text $w $now]}]
+         && [P_body ::wviewer::held_end {if {$kind eq {file} && $twin && $time ne {}} { return "${text}_$time" }}]
+         && [P_has src/cadence_style_rc {# set wviewer_legend_seconds 0}]}
 }
 # The double-click grow is the Cadence profile's (`set cadence_compat 1` in its rc),
 # so this one is asked where the others above are.

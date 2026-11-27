@@ -42,8 +42,8 @@
 #   RL10 while the session's run is live the key reads nothing and says so
 #   RL11 a file that cannot be read as the analysis shown: the viewer is as it
 #        was, a kept trace stays kept, the sentence says so, nothing is logged
-#   RL12 a kept strip zoomed in X: Ctrl-R keeps the X window and fits Y to the
-#        result
+#   RL12 a kept strip zoomed in X keeps its Y through the finished run; Ctrl-R
+#        keeps the X window and fits Y to the result
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -526,8 +526,8 @@ group RL12 {
     rl_key $key <Control-Key-r>
     set gb [rl_gi $key v(b)]
     set y1 [pcall apply {{key gb} { xschem new_schematic switch [rl_drw $key] ; list [format %.4g [xschem getprop rect 2 $gb y1]] [format %.4g [xschem getprop rect 2 $gb y2]] }} $key $gb]
-    check "RL12 a hand strip zoomed in X and kept on run 1 (Y 0.5 to 0.8): Ctrl-R keeps the X window and shows run 3 in a Y window fitted to it (1.5 to 2.4)" \
-        [list $y0 [rl_x $key $gb] $y1 [rl_run_of $key v(b)]] [list {0.5 0.8} [list 2e-9 5e-9] {1.5 2.4} 3]
+    check "RL12 a hand strip zoomed in X and kept on run 1 keeps the Y it showed (0 to 1) through the finished run; Ctrl-R keeps the X window and fits Y to run 3 (1.5 to 2.4)" \
+        [list $y0 [rl_x $key $gb] $y1 [rl_run_of $key v(b)]] [list {0 1} [list 2e-9 5e-9] {1.5 2.4} 3]
     catch {wviewer::close $key}
     catch {ase::session_close $key}
 }

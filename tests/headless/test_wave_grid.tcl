@@ -1573,8 +1573,16 @@ set fp [open $aw r]; set asrc [read $fp]; close $fp
 # they show, to draw it. Like the last site it needs no fold of its own (it
 # follows the add_trace loop, whose every call folds), carries the live view,
 # and has its own order leg below.
-check "GX9 ase_window.tcl has exactly the five known regenerate sites" \
-  [pcall {count_emitters $aw {wviewer::regenerate \$key}}] 5
+# ⚠ RESTATED 2026-11-27 (the review of issue 1780's rulings), from FIVE to SIX,
+# by the same rule: a plot sent from the schematic that has just read the very
+# result a waveform is kept on a copy of lets that waveform go
+# (ase::ui::plot_same_release, wviewer::held_same_release), which changes the
+# name the strip shows and unloads the copy, so the strips are rebuilt as they
+# show. It needs no fold of its own -- it follows the plot's own attach_raw,
+# which folds and rebuilds, and nothing reaches the rects between the two -- and
+# has its own order legs below.
+check "GX9 ase_window.tcl has exactly the six known regenerate sites" \
+  [pcall {count_emitters $aw {wviewer::regenerate \$key}}] 6
 # auto_plot's no-plottable-rows branch clears the AUTO strip's traces and
 # regenerates — every other strip carries forward, so it owes the fold, and it
 # must take it BEFORE the model mutation. Since ase_l.md R-OUT14 that mutation is
@@ -1651,12 +1659,14 @@ check_true "GX9 auto_plot's zero-rows rebuild, after ASE-L's traces leave and th
          && [string first {wviewer::auto_plot_strips $key 0} $gx_zb] < $gx_zl}]
 # issue 1765: the same branch then reads the result for `~`, never after a run,
 # so what the user plotted by hand follows the result: the kept traces put
-# back first, the load after its own rebuild
+# back first, the load after its own rebuild. (Issue 1780, the user's ruling:
+# the result is `zrf`, the file picked by path in Results > Select when there
+# is one, else the session's own.)
 set gx_zh [string first {wviewer::hold_release $key} $gx_zb]
 check_true "GX9 auto_plot's zero-rows branch reads the result for ~ only: guarded by !\$run, the kept traces put back, then the load, after its rebuild" \
   [expr {$gx_zh > $gx_zl
-         && [string first {wviewer::attach_raw $key [ase::last_rawfile $key]} $gx_zb] > $gx_zh
-         && [regexp {if \{!\$run && \$sim_t ni \{op \{\}\} && \[ase::last_rawfile \$key\] ne \{\}\} \{\s*wviewer::hold_release \$key} $gx_zb]}]
+         && [string first {wviewer::attach_raw $key $zrf} $gx_zb] > $gx_zh
+         && [regexp {if \{!\$run && \$sim_t ni \{op \{\}\} && \$zrf ne \{\}\} \{\s*wviewer::hold_release \$key} $gx_zb]}]
 # ...so no plain rebuild is left anywhere in auto_plot: each of its sites
 # hands regenerate a view
 check "GX9 auto_plot has no plain rebuild left (every site it has carries a view)" \
@@ -1683,6 +1693,29 @@ check_true "GX9 the Select dialog folds before the door and regenerates after" \
          [string first {wviewer::regenerate $key} $gx_rs] &&
          [string first {wviewer::regenerate $key} $gx_rs] <
          [string last {ase::ui::rsel_release $key $b} $gx_rs]}]
+# THE SIXTH SITE (the review of issue 1780's rulings): the release of a waveform
+# kept on a copy of the result a plot just read. The rebuild is made only when
+# something was let go, after the release, inside the context loan and carrying
+# every strip as it shows; and both plots call it after their own load, whose
+# fold and rebuild it relies on, and before the line that counts what stays.
+set gx_sr [wvproc_body $asrc ase::ui::plot_same_release]
+check_true "GX9 the release after a plot rebuilds only when it let something go, after the release and inside the loan, carrying the live view" \
+  [expr {[string first {wviewer::held_same_release $key} $gx_sr] > 0 &&
+         [string first {wviewer::held_same_release $key} $gx_sr] <
+         [string first {if {$n > 0} } $gx_sr] &&
+         [string first {if {$n > 0} } $gx_sr] <
+         [string first {wviewer::regenerate $key [wviewer::live_axes $key]} $gx_sr] &&
+         [string first {wviewer::regenerate $key} $gx_sr] <
+         [string first {wviewer::leave_ctx $key $t} $gx_sr]}]
+foreach {gx_p gx_say} {ase::ui::dp_finish {ase::ui::plot_stay_say $key {Direct Plot}} ase::ui::pd_finish {ase::ui::plot_stay_say $key {Plot Difference}}} {
+  set gx_pb [wvproc_body $asrc $gx_p]
+  check_true "GX9 $gx_p lets such a waveform go after its own load and before it counts what stays" \
+    [expr {[string first {wviewer::attach_raw $key $rf} $gx_pb] > 0 &&
+           [string first {wviewer::attach_raw $key $rf} $gx_pb] <
+           [string first {ase::ui::plot_same_release $key} $gx_pb] &&
+           [string first {ase::ui::plot_same_release $key} $gx_pb] <
+           [string first $gx_say $gx_pb]}]
+}
 
 # ============================================================================
 # GH* — the USER GUIDE's shortcut table must match the shipped bindings

@@ -1326,11 +1326,51 @@ trace that names no database drew from the selected result at the regenerate abo
 kept name and pins every trace that named none to it. The regenerate then carries every
 strip as it shows (`wviewer::live_axes`). The dialog notes the file and the analysis of
 the row (`ase::ui::rsel_note`), which is what the viewer's Ctrl-R and Alt-Shift-P read
-until the next run; `~` in ASE-L plots the session's result in view. The status names
-the gestures that reach the selected result (`ase::ui::rsel_kept_how`), and says nothing
-of it when every waveform shows that result already.
+until the next run; `~` in ASE-L plots the session's result in view, and since the
+user's ruling of 2026-11-27 a file picked by path too, which the session's view does not
+follow (`ase::ui::plot_picked`; ase_l.md R-OUT12 has what the button then says and does).
+Since the review of that build (2026-11-27) a Direct Plot and a Plot Difference read a
+file picked by path too, until the next run (`ase::ui::plot_picked_as`; not ruled, issue
+1780 choice 37).
+Since the second review (2026-11-27; issue 1780 choices 50 to 53, not ruled) three
+things follow for the dialog. When the picked file is of another analysis than any
+waveform on screen shows, a Direct Plot or a Plot Difference that reads it lets the
+waveforms this select left on the other analysis follow the read, and one CIW line says
+so (`wviewer::plot_keep`, `ase::ui::plot_follow_say`). Those two plots say that the
+run's digital waveforms are not drawn from a picked file, and name the picked file when
+they refuse a net it lacks (ase_l.md R-OUT15). And when the dialog goes back to the
+result the waveforms show, the release of the kept waveforms
+(`wviewer::held_same_release`) compares the real path of each kept copy, so it lets go
+in a run directory with a space in its name too, and an expression waveform it lets go
+is computed again in the data in view (`wviewer::expr_remake`, in
+`ase::ui::rsel_commit`); until then a difference of two nets stood empty after the
+round trip.
+The status names
+the gestures that reach the selected result (`ase::ui::rsel_kept_how`: the plot button
+with the two keys for any result of the analysis the session plots, a picked file
+included), and says nothing
+of it when every waveform shows that result already. What `ase::ui::rsel_kept_how`
+answers, and the sentence `ase::ui::lbl_rsel_plots_kept` makes of it, each opening `The
+Waveform Viewer still shows the waveforms it showed`:
+
+| answer | when (asked in this order) | the sentence goes on |
+|---|---|---|
+| `reload` | the selected analysis is not among the ones the waveforms show, for a saved result or the last run | `, which are of another analysis. Ctrl-R in the viewer brings them to this result.` |
+| `button` | the same, for a file picked by path | `, which are of another analysis. The plot button (~) here, or Ctrl-R in the viewer, brings them to this result.` |
+| `all` | else: a result of the analysis the session plots (or a row that names no analysis), whatever its row; and a file picked by path of another analysis | `. The plot button (~) here, or Ctrl-R in the viewer, brings them to this result; Alt-Shift-P in the viewer draws this result beside them.` |
+| `keys` | else: a saved result or the last run of another analysis than the session plots | `. Ctrl-R in the viewer brings them to this result; Alt-Shift-P in the viewer draws this result beside them.` |
+
+A file picked by path is any row but a saved result and the last run. The plot button
+is named for it also under another analysis because `~` reads such a file as the
+analysis of its row, whatever the session plots (the review of 2026-11-27; until then
+the sentence named the keys alone). For a saved result and the last run of another
+analysis the sentence still leaves the plot button out, though the button draws them
+too (issue 1780, "Known, and left"; rows `OV20`). Rows `OP6`. A select now pins the undo history
+of the viewer as it pins the waveforms (`wviewer::select_keep_post` through
+`wviewer::hist_pin`), so `u` after it brings a waveform back on the data it showed.
 The viewer's own Location bar (`wviewer::rawbar_load`) loads the file typed into the
-viewer into its plots as before: the pins this dialog made come off there first. Rows OV10 and OV11 of
+viewer into its plots as before: the pins this dialog made come off there first. Rows OV10, OV11,
+OV19, OV34 and OV36 of
 `tests/headless/test_wave_overlay_latest_1780.tcl`; the full account is in
 waveform_viewer.md, "Overlay Latest".
 

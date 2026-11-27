@@ -6277,7 +6277,9 @@ proc ase::ui::sod_term_odd_inst {iname} {
 # probe for the pick: the current can be plotted only if the LAST run's deck
 # asked for it. It is queued when the session's results file lists the vector
 # (`ase::raw_vectors_present` on `ase::last_rawfile`: the file's own header, no
-# viewer and no loaded database needed) and otherwise the click says why the
+# viewer and no loaded database needed; while a file picked by path in Results
+# > Select is what the plots read, that file is the one asked, and a current
+# it lacks is refused with the file named) and otherwise the click says why the
 # results do not hold it, where that is known, and what to do next
 # (ase::probe_absent_groups): the last run's simulator cannot save it and
 # which registered one can; the reason the last run's report gave; the row is
@@ -6379,6 +6381,15 @@ proc ase::ui::sod_terminal_pick {key term} {
   set absent {}
   set rows {}
   set first 1
+  ## THE FILE THE PLOT WILL READ is the one asked whether it holds the current:
+  ## the session's results file, or the file picked by path in Results > Select
+  ## while one is in force (ase::ui::plot_picked_as; issue 1780). Asked of the
+  ## session's own file under a pick, a current the picked file holds was
+  ## refused with "run again", and one only the session's run holds was queued
+  ## and then failed at the plot.
+  set gate [ase::last_rawfile $key]
+  set pf [expr {$plot ? [ase::ui::plot_picked $key] : {}}]
+  if {$pf ne {}} { set gate $pf }
   ## the pin the click took, as the marker is asked for: its instance and pin
   ## indexes on the sheet shown
   set pin [list [dict get $term inst] [dict get $term pin]]
@@ -6391,8 +6402,7 @@ proc ase::ui::sod_terminal_pick {key term} {
     }
     set held 0
     catch {
-      set held [expr {[llength [ase::raw_vectors_present [ase::last_rawfile $key] \
-                                  [list $ex]]] == 1}]
+      set held [expr {[llength [ase::raw_vectors_present $gate [list $ex]]] == 1}]
     }
     if {!$held} {
       lappend absent $ex
@@ -6421,6 +6431,25 @@ proc ase::ui::sod_terminal_pick {key term} {
   ## sentence below, which is kept for the vectors nothing is known about.
   set groups [list [list $absent {}]]
   catch {set groups [ase::probe_absent_groups $key $absent]}
+  if {$pf ne {} && [llength $absent]} {
+    ## under a pick the reasons above are about a run the plot does not read:
+    ## the sentence names the picked file, and the cure a Direct Plot's
+    ## refusal names there (ase::ui::lbl_plot_picked_from)
+    ## (a session with no run of its own to select is told what it can do:
+    ## save the current and run)
+    set many [expr {[llength $absent] > 1}]
+    set head "ase: terminal current[expr {$many ? {s} : {}}] '[join $absent {', '}]'\
+ [expr {$many ? {are} : {is}}] not in [file tail $pf], the file picked in Results > Select"
+    if {[ase::ui::plot_lastrun_there $key]} {
+      catch {::ase::echo "$head: select\
+ Last run in Results > Select to plot from the session's run"}
+    } else {
+      catch {::ase::echo "$head —\
+ pick [expr {$many ? {them} : {it}}] under Outputs > To Be Saved > Select On Design\
+ and run"}
+    }
+    set groups {}
+  }
   foreach grp $groups {
     lassign $grp gone why
     if {![llength $gone]} { continue }
@@ -6668,17 +6697,69 @@ proc ase::ui::dedupe_plot_queue {exprs {colors {}}} {
 # 1, with names like OUT@14:02:11. Alt-Shift-P can then overlay run 2 on them,
 # and Ctrl-R moves everything to run 2." Before step (3) reads a result the
 # viewer does not show, every trace that has data is kept on what it shows
-# (wviewer::plot_keep, which says when nothing is kept); a read that finds
-# nothing takes the keep back (wviewer::hold_settle). When the keep was made,
-# the plot is ONE undo step, taken after the keep and before the nets land:
-# `u` takes the picked nets out and leaves the waveforms on what they show.
-# (A point taken before the keep would hold traces that name no database.
-# Since the review of this change wviewer::plot_keep pins the undo history
-# with the model, such a step would come back kept all the same, so no row can
-# tell the order, as issue 1780 declares.)
+# (wviewer::plot_keep, whose header says when nothing is kept); a read that
+# finds nothing takes the keep back (wviewer::hold_settle).
+#
+# THE USER'S RULINGS OF 2026-11-27 ON WHAT THE PLOT SAYS AND UNDOES:
+#   * "One line in the CIW" when the read brought a new result and waveforms
+#     stay on an earlier one: how many, on which run, and the two keys that
+#     follow them up (ase::ui::plot_stay_say), said right after the settle,
+#     so also by a plot with nothing picked.
+#   * "Every Direct Plot is one step": the undo point is taken after the load
+#     and its settle, right before the nets land (wviewer::plot_undo_open), so
+#     `u` takes the picked nets out and nothing more, whether or not the plot
+#     kept, and also when the plot was the first thing done in the viewer. A
+#     plot that changed nothing gives the point back
+#     (wviewer::plot_undo_close); one with nothing picked takes none. The
+#     point is taken at this place so that the step holds the screen as it
+#     is when the nets land, the waveforms on the names they were kept under.
+#   * "Leave it, but say so": a picked net whose strip shows an X window the
+#     new result does not reach is named in the CIW, with the key that fits
+#     (ase::ui::plot_unseen_say).
+#
+# A FILE PICKED BY PATH IN RESULTS > SELECT IS WHAT IT READS, until the next
+# run (the review of the build of those rulings; ase::ui::plot_picked_as says
+# the rule and why). The session's own results file and its digital databases
+# then play no part: a session that never ran plots from the picked file like
+# any other, and is not told to run first.
+#
+# WHAT ELSE THE PLOT SAYS OF ITS READ (the second review of those rulings),
+# each once: the waveforms an earlier plot left on a run of another analysis
+# followed it (ase::ui::plot_follow_say); a picked file was read, and the
+# run's digital waveforms are not drawn from one
+# (ase::ui::plot_picked_digital_say); the picked file is there and gave
+# nothing to read as its analysis, and then nothing is plotted
+# (ase::ui::lbl_plot_picked_unread); a net is refused under a pick, and the
+# refusal names the picked file (ase::ui::lbl_plot_picked_from).
 proc ase::ui::dp_finish {key queue {qcolors {}}} {
   set st [ase::session_state $key]
-  set sim_t [ase::plot_sim_type $st]
+  lassign [ase::ui::plot_picked_as $key [ase::plot_sim_type $st]] pf sim_t
+  # WITH NO PICK IN FORCE, A RESULT THAT DOES NOT HOLD THE ANALYSIS THE SESSION
+  # PLOTS IS READ AS THE ANALYSIS OF THE ROW RESULTS > SELECT NOTED (the check
+  # of the third round of repairs). A saved AC result selected under a session
+  # that plots its transient was read "as tran", gave nothing, and the net was
+  # drawn from the AC data the dialog had left in view beside the waveforms
+  # kept on the transient: hertz beside seconds in one window, the kept
+  # waveform a sliver, and no word of it. Read as the row's analysis, the kept
+  # waveforms follow it (the seventeenth choice as ruled, wviewer::plot_keep)
+  # and the line says so, as after a Plot Difference in that state.
+  #
+  # ONLY THERE. The file about to be read is asked what it holds
+  # (calc::raw_analyses): while it holds the analysis the session plots, that
+  # one is read, as before, so a Direct Plot and a Plot Difference stay on one
+  # analysis at a result that holds two; and a row whose analysis the file no
+  # longer holds is not followed (the file was written again since the select
+  # by something that is not this session's run, or the row is of a file
+  # inside a saved result's folder while the plots read that result's own
+  # file). A launch and a finished run forget the row (ase::result_view_reset).
+  if {$pf eq {}} {
+    lassign [ase::ui::rsel_noted $key] np_ nt_
+    if {$np_ ne {} && $nt_ ni {{} op <NULL>} && $nt_ ne $sim_t} {
+      set holds_ {}
+      catch {set holds_ [calc::raw_analyses [ase::last_rawfile $key]]}
+      if {$nt_ in $holds_ && $sim_t ni $holds_} { set sim_t $nt_ }
+    }
+  }
   if {$sim_t eq {op}} {
     catch {::ase::echo "ase: op results have no sweep — nothing to plot"}
     return
@@ -6688,19 +6769,51 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     return
   }
   set rf [ase::last_rawfile $key]
+  if {$pf ne {}} { set rf $pf }
   set attached 0
   set kept 0
   if {$rf ne {}} {
     set vcds [ase::last_vcdfiles $key]
+    if {$pf ne {}} { set vcds {} }
     # issue 1780 (the ruling above): the waveforms kept on what they show; a
     # run that finished since the viewer read is a new result whatever the
     # file's time and size say (ase::ui::run_after_read)
     catch {set kept [wviewer::plot_keep $key $rf $sim_t $vcds [ase::ui::run_after_read $key]]}
     if {[wviewer::attach_raw $key $rf $sim_t $vcds]} { set attached 1 }
     if {$kept && ![wviewer::hold_settle $key]} { set kept 0 }
+    # did the load read? The settle's answer, asked also when nothing was kept
+    # (it then has nothing to take back): what follows is owed after every
+    # load that read
+    set read [expr {$kept || [wviewer::hold_settle $key]}]
+    # the waveforms an earlier plot left on a run of another analysis followed
+    # this read: one line says so (ase::ui::plot_follow_say)
+    catch {ase::ui::plot_follow_say $key {Direct Plot} $read}
+    # ...and a waveform that was kept on a copy of the very result just read
+    # shows the result in view: it is let go before anything is counted. After
+    # every load that read, not only one the plot kept for: a version left on
+    # the picked file in view was kept again by the load itself and read as
+    # left on that file beside the net just drawn from it (the second review)
+    if {$read} { catch {ase::ui::plot_same_release $key} }
+    # issue 1780, as ruled: a new result was read (the plot asked for one and
+    # the settle found data), so the CIW says which waveforms stay behind
+    if {$kept} { catch {ase::ui::plot_stay_say $key {Direct Plot}} }
     # issue 1780: who put the data there (the viewer's small window names the
     # Auto Plot option only when a finished run's plot did)
     catch {wviewer::data_from_read $key hand}
+    # THE PICKED FILE IS ON DISK AND GAVE NOTHING TO READ AS ITS ANALYSIS (it
+    # was written again without it): the nets would be drawn from the copy of
+    # it still in memory, which is no longer on disk, under a plain name. One
+    # sentence, the plot button's and Ctrl-R's for that state, and nothing is
+    # plotted (ase::ui::pd_finish refuses the same file before its load). With
+    # no pick the plot goes on as it always did: the net is drawn from the
+    # data in view (a session set to another analysis and not run yet).
+    if {$pf ne {} && !$read} {
+      catch {::ase::echo [ase::ui::lbl_plot_picked_unread $pf $sim_t] error}
+      return
+    }
+    # the picked file was read with no digital database beside it: said, with
+    # the cure, when the session's run left one (ase::ui::plot_picked_digital_say)
+    if {$pf ne {}} { catch {ase::ui::plot_picked_digital_say $key {Direct Plot} $pf} }
   } else {
     catch {::ase::echo "ase: no simulation results yet — run first (queued\
  traces are recorded and resolve after the run)"}
@@ -6739,18 +6852,23 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   # issue 0153: `qcolors` are the colors the picker already painted onto the
   # schematic nets, passed through verbatim so each trace lands in ITS wire's
   # color. Empty (a scripted/replayed call) -> plot_signals derives them itself.
-  # issue 1780: the undo point of a plot that kept the waveforms (see above),
-  # after the fold, as every undo point is taken (a convention: attach_raw has
-  # just rebuilt, so no row can tell the fold from its absence, as issue 1780
-  # declares)
-  if {$kept} {
-    catch {wviewer::capture_live_view_state $key}
-    catch {wviewer::push_undo $key}
-  }
+  # issue 1780, as ruled: the plot is one undo step, taken here whatever was
+  # kept (see above), and given back when the plot changed nothing. `had` is
+  # what the strips hold before the nets land, to tell the nets by afterwards.
+  set ut {}
+  catch {set ut [wviewer::plot_undo_open $key]}
+  set had {}
+  catch {set had [wviewer::shown_traces $key]}
+  # under a pick a refusal names the file the net was looked for in, and the
+  # cure (the session's own run may hold it)
+  set from [expr {$pf ne {} ? [ase::ui::lbl_plot_picked_from $pf [ase::ui::plot_lastrun_there $key]] : {}}]
   foreach pair [wviewer::plot_signals $key $queue $qcolors [ase::ui::dp_dest]] {
     lassign $pair ex err
-    catch {::ase::echo "ase: cannot plot '$ex': $err" error}
+    catch {::ase::echo "ase: cannot plot '$ex': $err$from" error}
   }
+  catch {wviewer::plot_undo_close $key $ut}
+  # ...and a net that landed in a window the result does not reach is named
+  catch {ase::ui::plot_unseen_say $key $had}
 }
 
 # WHERE A PLOT SENT FROM THE SCHEMATIC LANDS: appended to the viewer's target
@@ -6759,6 +6877,161 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
 # (pd_finish), which lands where Direct Plot lands and not where the
 # Calculator's own destination setting says.
 proc ase::ui::dp_dest {} { return append }
+
+# THE CIW LINE OF A PLOT THAT LEAVES WAVEFORMS ON AN EARLIER RUN (issue 1780,
+# the user's ruling of 2026-11-27: "One line in the CIW. For example: Direct
+# Plot: 2 waveforms stay on the run of 14:02:11. In the viewer, Alt-Shift-P
+# draws the new run beside them and Ctrl-R moves them to it.").
+#
+# PURE: the sentence. `what` opens it (`Direct Plot`, `Plot Difference`), `n`
+# is how many waveforms stay and `words` what they stay on, each as
+# wviewer::held_words puts it (`the run of 14:02`, `the saved result golden`);
+# several are joined with `and`. {} when none stays. `keys` 0 leaves the two
+# keys out and the line ends after what the waveforms stay on: the caller found
+# that the keys would read another result than the plot did
+# (ase::ui::plot_keys_read), so the second sentence would not be true.
+proc ase::ui::plot_stay_text {what n words {keys 1}} {
+  if {![string is integer -strict $n] || $n < 1 || ![llength $words]} { return {} }
+  set it [expr {$n == 1 ? {it} : {them}}]
+  set stay [expr {$n == 1 ? {1 waveform stays} : "$n waveforms stay"}]
+  set line "$what: $stay on [join $words { and }]."
+  if {$keys ne {1}} { return $line }
+  return "$line In the viewer, Alt-Shift-P draws the new run beside $it and Ctrl-R moves $it to it."
+}
+# Says it for the viewer of session `key`, after a plot that read a result
+# the viewer did not show (the caller's test: wviewer::plot_keep answered 1
+# and the load read). What is counted is the waveforms on screen that are
+# left on an earlier result now (wviewer::held_summary), not the traces this
+# plot kept: a plot that finds every waveform left there already says it too,
+# and a waveform with two versions left on two runs counts once. The time in
+# it is spelled as the legend names spell it. The two keys are named only
+# when they would read what the plot read (ase::ui::plot_keys_read). Answers
+# how many stay; 0 says nothing.
+proc ase::ui::plot_stay_say {key what} {
+  lassign [wviewer::held_summary $key] n words
+  set line [ase::ui::plot_stay_text $what $n $words [ase::ui::plot_keys_read $key]]
+  if {$line eq {}} { return 0 }
+  catch {::ase::echo $line}
+  return $n
+}
+# WOULD Ctrl-R AND Alt-Shift-P READ THE RESULT THE PLOT JUST READ? 1 or 0.
+# Both keys read what wviewer::reload_source answers, which for a session's
+# window is the result ASE-L has in view (ase::ui::reload_source): the last
+# run, a saved result, or the file the dialog picked by path. The plot read
+# what the window attached last (wviewer::attach_record; the callers ask right
+# after their load read). The two are one file whenever the plot and the keys
+# follow one rule, and they do since a plot reads a picked file too
+# (ase::ui::plot_picked_as). Where they still part (the dialog was given a
+# file inside a saved result's folder that is not that result's own results
+# file: the plots follow the saved result, the keys read the file), the line
+# must not promise what the keys will not do.
+proc ase::ui::plot_keys_read {key} {
+  set read {}
+  catch {set read [wviewer::dget [wviewer::attach_record $key] path {}]}
+  set src {}
+  catch {set src [wviewer::reload_source $key]}
+  set f [lindex $src 0]
+  if {$read eq {} || $f eq {}} { return 0 }
+  if {[catch {file normalize $f} f]} { return 0 }
+  return [expr {$f eq $read}]
+}
+# THE CIW LINE OF A PLOT WHOSE READ BROUGHT ANOTHER ANALYSIS THAN THE ONE THE
+# WAVEFORMS LEFT ON AN EARLIER RUN SHOW (issue 1780, the second review of the
+# rulings). Those waveforms follow the read (the seventeenth choice as ruled,
+# wviewer::kept_follow), and until this line they went without a word. The
+# words are Ctrl-R's for the same release (wviewer::reload).
+#
+# PURE: the sentence. `what` opens it (`Direct Plot`, `Plot Difference`,
+# `Auto Plot` for a finished run's plot) and `n` is how many traces follow; {}
+# for none.
+# `gone` is how many later versions of a waveform were taken out as they
+# followed (they would have drawn the same curve twice): said in a second
+# clause, as Ctrl-R says it.
+proc ase::ui::plot_follow_text {what n {gone 0}} {
+  if {![string is integer -strict $n] || $n < 1} { return {} }
+  set s "$what: the result read is of another analysis, so [wviewer::plural_traces $n] kept on\
+ an earlier run [expr {$n == 1 ? {shows} : {show}}] it again"
+  if {[string is integer -strict $gone] && $gone > 0} {
+    set v [expr {$gone == 1 ? {1 later version of a waveform was} : "$gone later versions of waveforms were"}]
+    append s "; $v taken out"
+  }
+  return "$s."
+}
+# Says it for the viewer of session `key` after the plot's load and its
+# settle. `read` is the settle's answer: a load that read nothing put the
+# waveforms back on their run, and nothing is said. The viewer's note of how
+# many it let go is taken either way (wviewer::kept_followed), so the line is
+# said once. Answers how many were named.
+proc ase::ui::plot_follow_say {key what read} {
+  set n 0
+  set gone 0
+  catch {set n [wviewer::kept_followed $key gone]}
+  if {!$read} { return 0 }
+  set line [ase::ui::plot_follow_text $what $n $gone]
+  if {$line eq {}} { return 0 }
+  catch {::ase::echo $line}
+  return $n
+}
+# A WAVEFORM KEPT ON A COPY OF THE VERY RESULT A PLOT JUST READ GOES BACK TO
+# ITS PLAIN NAME (issue 1780, the review of the build of the rulings). Results
+# > Select of a file by path leaves the waveforms on the session's run under a
+# name that ends in its time (`A@01:02`) and makes the file the data in view.
+# A plot that then reads the session's run again (the picked file was deleted)
+# reads the data those waveforms are kept on: same file, same analysis, same
+# state on disk. The CIW line counted
+# them as left "on the run of 01:02" and called the run just read "the new
+# run", which is that run. So before the line is counted the viewer lets such
+# waveforms go, by the rule the dialog applies when it goes back to the result
+# the plots show (wviewer::held_same_release, which also lets the undo history
+# go and drops the copy). Called after every load of a plot that read (a
+# version left on the picked file in view is kept again by the load itself,
+# on a copy of that file), and an expression waveform let go is computed again
+# in the data in view; the strips are rebuilt as they show when anything was
+# let go. Answers how many traces were.
+proc ase::ui::plot_same_release {key} {
+  if {[catch {wviewer::enter_ctx $key} t] || ![lindex $t 0]} { return 0 }
+  set n 0
+  catch {set n [wviewer::held_same_release $key]}
+  if {$n > 0} {
+    # an expression waveform let go draws from the data in view again, and its
+    # vector was made in the copy that has just gone: it is computed again
+    # there, as a load computes it (wviewer::attach_raw; the difference of two
+    # nets stood empty until the next `u`, plot or Ctrl-R)
+    catch {wviewer::expr_remake $key {} 1}
+    # a database was unloaded: the Signal Browser's list is read again, and the
+    # strips are rebuilt as they show (nothing a strip draws changed), before
+    # anything folds them over the model again
+    catch {wviewer::browser_refresh $key 1}
+    catch {wviewer::regenerate $key [wviewer::live_axes $key]}
+  }
+  catch {wviewer::leave_ctx $key $t}
+  return $n
+}
+
+# THE CIW LINE FOR A PICKED NET WITH NO DATA IN THE WINDOW ITS STRIP SHOWS
+# (issue 1780, the user's ruling of 2026-11-27: "Leave it, but say so. One
+# line in the CIW: v(vb) has no data in the window shown, press `f` in the
+# viewer to fit.").
+#
+# PURE: the sentence for the legend names `names`, {} for none. The viewer's
+# own key says the same line (wviewer::overlay_latest), so the words are the
+# viewer's (wviewer::unseen_text).
+proc ase::ui::plot_unseen_text {names} {
+  return [wviewer::unseen_text $names]
+}
+# Says it for the nets a plot just added to the viewer of session `key`.
+# `had` is wviewer::shown_traces' answer from before the plot;
+# wviewer::plot_unseen finds the nets and says which traces it judges.
+# The plot of a finished run (ase::ui::auto_plot) hands in an empty `had`: its
+# load drew every waveform that follows the result again, so each of them is
+# judged. Answers how many were named.
+proc ase::ui::plot_unseen_say {key had} {
+  set names [wviewer::plot_unseen $key $had]
+  set line [ase::ui::plot_unseen_text $names]
+  if {$line eq {}} { return 0 }
+  catch {::ase::echo $line}
+  return [llength $names]
+}
 
 # HAS A RUN OF SESSION `key` FINISHED SINCE ITS VIEWER LAST READ? 1 when the
 # session's last run that finished well (ase::ui::run_finished's record) ended
@@ -7070,14 +7343,20 @@ proc ase::ui::pd_shown {key rf an vcds} {
 #      (pd_shown). What it showed before plays no part in what is read. The
 #      waveforms already in the viewer are kept on what they show before the
 #      read (wviewer::plot_keep; issue 1780, the ruling recorded in
-#      ase::ui::dp_finish), and a plot that kept them is one undo step;
+#      ase::ui::dp_finish), and the CIW says how many stay there and on which
+#      run (ase::ui::plot_stay_say), as after a Direct Plot;
 #   4. the text (ase::diff_text) goes through the Calculator's translator and
 #      the Calculator's plot, with Direct Plot's destination. Whatever those
 #      refuse is said with their own sentence;
 #   5. the trace is shown under the difference written out with its two nets
 #      (ase::diff_label), which is armed for the viewer before the plot and
 #      taken back after it (wviewer::expr_label_arm), and the CIW says what
-#      was plotted under that label.
+#      was plotted under that label;
+#   6. every difference is one undo step, as every Direct Plot is (the user's
+#      ruling of 2026-11-27; wviewer::plot_undo_open before the plot,
+#      wviewer::plot_undo_close after it, which gives the point back when the
+#      plot changed nothing); and a difference that lands in an X window the
+#      result does not reach is named in the CIW (ase::ui::plot_unseen_say).
 # Every refusal names the two nets, says what stopped the plot and what to do,
 # and plots nothing.
 proc ase::ui::pd_finish {key an first second} {
@@ -7088,7 +7367,14 @@ proc ase::ui::pd_finish {key an first second} {
  open it from the session's ASE-L window (the ~ button), then press the key again" error}
     return 0
   }
+  # issue 1780 (the review of the build of the rulings): a file picked by path
+  # in Results > Select is what is read, as for a Direct Plot
+  # (ase::ui::plot_picked_as): no results file of the session's own is asked
+  # for then, and no digital database goes beside the picked file. The analysis
+  # is the one the key chose from that file (ase::ui::plot_difference).
   set rf [ase::last_rawfile $key]
+  set pf [ase::ui::plot_picked $key]
+  if {$pf ne {}} { set rf $pf }
   if {$rf eq {}} {
     catch {::ase::echo "$h — $what not plotted: the session's results file is gone; run\
  again, then press the key again" error}
@@ -7098,11 +7384,17 @@ proc ase::ui::pd_finish {key an first second} {
   if {$an ni $held} {
     set now {no analysis that can be read}
     if {[llength $held]} { set now [ase::diff_listed [lmap t $held {ase::diff_word $t}]] }
-    catch {::ase::echo "$h — $what not plotted: the session's results no longer hold the\
+    if {$pf ne {}} {
+      catch {::ase::echo "$h — $what not plotted: [file tail $pf], the file picked in Results >\
+ Select, no longer holds the [ase::diff_word $an] analysis (it holds $now); press the key again" error}
+    } else {
+      catch {::ase::echo "$h — $what not plotted: the session's results no longer hold the\
  [ase::diff_word $an] analysis (they hold $now); press the key again" error}
+    }
     return 0
   }
   set vcds [ase::last_vcdfiles $key]
+  if {$pf ne {}} { set vcds {} }
   # issue 1780 (the review of the fifth choice): a run that finished since the
   # viewer read is a new result whatever the file's time and size say, so it
   # is read (ase::ui::run_after_read), as a Direct Plot reads it
@@ -7122,33 +7414,58 @@ proc ase::ui::pd_finish {key an first second} {
  finished, press the key and click the two nets again" error}
     return 0
   }
-  # (a read that found nothing took the keep back: no undo step for it. The
-  # analyses were asked above, so no fixture reaches this, as issue 1780
-  # declares)
+  # (a read that found nothing took the keep back, and the CIW then says
+  # nothing of waveforms that stay. The analyses were asked above, so no
+  # fixture reaches this, as issue 1780 declares)
   if {$pkept && ![wviewer::hold_settle $key]} { set pkept 0 }
+  # did a load read? Asked of every load made (the settle's answer, also when
+  # nothing was kept), as ase::ui::dp_finish asks it, and what follows is said
+  # and done as there
+  set pread [expr {!$pd_shown_ && ($pkept || [wviewer::hold_settle $key])}]
+  # ...the waveforms left on a run of another analysis followed the read
+  catch {ase::ui::plot_follow_say $key {Plot Difference} $pread}
+  # ...a waveform kept on a copy of the very result just read is let go first
+  # (ase::ui::plot_same_release), after every load that read
+  if {$pread} { catch {ase::ui::plot_same_release $key} }
+  # issue 1780, as ruled: a new result was read, so the CIW says which
+  # waveforms stay behind, as after a Direct Plot
+  if {$pkept} { catch {ase::ui::plot_stay_say $key {Plot Difference}} }
   if {!$pd_shown_} { catch {wviewer::data_from_read $key hand} }   ;# issue 1780, as for a Direct Plot
+  # ...and the picked file was read with no digital database beside it
+  if {$pread && $pf ne {}} { catch {ase::ui::plot_picked_digital_say $key {Plot Difference} $pf} }
   set r [calc::ix_route [ase::diff_text $an $first $second]]
   if {[dict get $r mode] eq {refuse}} {
     catch {::ase::echo "$h — $what not plotted: [dict get $r msg]" error}
     return 0
   }
   set label [ase::diff_label $an $first $second]
-  # ...and a plot that kept them is one undo step, as a Direct Plot's is (the
-  # fold before it is the convention of every undo point; attach_raw has just
-  # rebuilt, so no row can tell it from its absence, as issue 1780 declares)
-  if {$pkept} {
-    catch {wviewer::capture_live_view_state $key}
-    catch {wviewer::push_undo $key}
-  }
+  # issue 1780, as ruled: the difference is one undo step whatever was kept,
+  # taken here, after the load and its settle, as a Direct Plot's is, and
+  # given back when the plot changed nothing. `had` is what the strips hold
+  # before the trace lands, to tell it by afterwards.
+  set ut {}
+  catch {set ut [wviewer::plot_undo_open $key]}
+  set had {}
+  catch {set had [wviewer::shown_traces $key]}
   wviewer::expr_label_arm $key $label
   set code [catch {calc::plot_in_token $key [dict get $r rpn] [ase::ui::dp_dest]} d]
   wviewer::expr_label_take $key
+  catch {wviewer::plot_undo_close $key $ut}
   if {$code} { return -code error $d }
   if {![dict get $d ok]} {
-    catch {::ase::echo "$h — $what not plotted: [dict get $d msg]" error}
+    # under a pick the refusal names the file the nets were looked for in, and
+    # the cure, as a Direct Plot's does (the Calculator's sentence ends in a
+    # full stop, which the clause takes the place of)
+    set why [dict get $d msg]
+    if {$pf ne {}} {
+      set why "[string trimright $why .][ase::ui::lbl_plot_picked_from $pf [ase::ui::plot_lastrun_there $key]]"
+    }
+    catch {::ase::echo "$h — $what not plotted: $why" error}
     return 0
   }
   catch {::ase::echo "$h — plotted $what as trace '$label'"}
+  # ...and a difference that landed in a window the result does not reach is named
+  catch {ase::ui::plot_unseen_say $key $had}
   return 1
 }
 
@@ -7174,7 +7491,13 @@ proc ase::ui::plot_difference {key {word tran}} {
       return 0
     }
   }
+  # issue 1780 (the review of the build of the rulings): the file the plot will
+  # read is the one asked here, and that is a file picked by path in Results >
+  # Select while one is in force (ase::ui::pd_finish, ase::ui::plot_picked_as).
+  # A session that never ran arms on the picked file and is not told to run.
   set rf [ase::last_rawfile $key]
+  set pf [ase::ui::plot_picked $key]
+  if {$pf ne {}} { set rf $pf }
   if {$rf eq {}} {
     catch {::ase::echo "ase: Plot Difference — no simulation results yet — run first, then\
  press the key again" error}
@@ -8326,6 +8649,9 @@ proc ase::ui::rsel_commit {key} {
     # ...and a trace kept on the very data just selected again shows the
     # result in view: its pin comes off
     catch {set rn_ [wviewer::held_same_release $key]}
+    # ...and an expression waveform among them is computed again in the data
+    # in view (ase::ui::plot_same_release says why)
+    if {$rn_} { catch {wviewer::expr_remake $key {} 1} }
     # the door refreshed the Signal Browser before the two steps above gave a
     # database another name or unloaded one: its list of databases is read
     # again, or a signal picked under one header was plotted from another
@@ -16117,27 +16443,40 @@ proc ase::ui::lbl_rsel_plots_kept {{how all}} {
   switch -exact -- $how {
     keys   { return "$head. Ctrl-R in the viewer brings them to this result; Alt-Shift-P in the viewer draws this result beside them." }
     reload { return "$head, which are of another analysis. Ctrl-R in the viewer brings them to this result." }
+    button { return "$head, which are of another analysis. The plot button (~) here, or Ctrl-R in the viewer, brings them to this result." }
   }
   return "$head. The plot button (~) here, or Ctrl-R in the viewer, brings them to this result; Alt-Shift-P in the viewer draws this result beside them."
 }
 
 # WHICH GESTURES BRING A RESULT THE DIALOG SELECTED TO THE WAVEFORMS (issue
-# 1780, found by the review: the one sentence there was promised the plot
-# button for a file picked by path, which the plot button never reads, and an
-# overlay for a result of another analysis than the waveforms').
-#   all     a saved result or the last run, of the analysis the session plots:
-#           the plot button, Ctrl-R, Alt-Shift-P.
-#   keys    a file picked by path or from the loaded list, or a result of
-#           another analysis than the session plots: the plot button plots the
-#           session's own result, so Ctrl-R and Alt-Shift-P only.
+# 1780, found by the review: the one sentence there was promised an overlay
+# for a result of another analysis than the waveforms').
+#   all     a result of the analysis the session plots, whatever its row: a
+#           saved result, the last run, and since the user's ruling a file
+#           picked by path or from the loaded list too (the plot button reads
+#           it, ase::ui::plot_picked): the plot button, Ctrl-R, Alt-Shift-P.
+#   keys    a result of another analysis than the session plots: Ctrl-R and
+#           Alt-Shift-P only.
 #   reload  the selected analysis is not the one the waveforms show (`shown`,
 #           wviewer::shown_types): an overlay would put seconds beside hertz,
 #           so Ctrl-R only.
+#   button  that same state for a file picked by path: the plot button and
+#           Ctrl-R, and no overlay.
+# `kind` is the row's kind, and it decides for a file picked by path (any kind
+# but a saved result and the last run), found by the review of the build of
+# the ruling: the plot button reads such a file as the analysis of the row the
+# dialog chose, whatever the session plots (ase::ui::auto_plot), so it brings
+# the waveforms to a picked file of another analysis too, and the sentence
+# left it out. So `keys` becomes `all` for such a file and `reload` becomes
+# `button`. A saved result and the last run are left as they were.
 proc ase::ui::rsel_kept_how {key kind type shown} {
-  if {$type ne {} && [llength $shown] && [lsearch -exact $shown $type] < 0} { return reload }
+  set bypath [expr {$kind ni {saved lastrun}}]
+  if {$type ne {} && [llength $shown] && [lsearch -exact $shown $type] < 0} {
+    return [expr {$bypath ? {button} : {reload}}]
+  }
   set st [ase::session_state $key]
-  if {$kind in {saved lastrun} && ($type eq {} || $type eq [ase::plot_sim_type $st])} { return all }
-  return keys
+  if {$type eq {} || $type eq [ase::plot_sim_type $st]} { return all }
+  return [expr {$bypath ? {all} : {keys}}]
 }
 
 # WHAT THE DIALOG CHOSE LAST, per session: the file, the analysis of the row
@@ -16145,7 +16484,8 @@ proc ase::ui::rsel_kept_how {key kind type shown} {
 # (ase::result_sel_note) and its view follows a saved result or the last run
 # only (ase::result_view), so a file picked by path, and the analysis of any
 # row, were known to nobody once the dialog's select stopped plotting. The
-# viewer's Ctrl-R and Alt-Shift-P read it through ase::ui::reload_source.
+# viewer's Ctrl-R and Alt-Shift-P read it through ase::ui::reload_source, and
+# the plot button through ase::ui::plot_picked.
 namespace eval ase::ui {
   variable rselnote
   if {![info exists rselnote]} { set rselnote [dict create] }
@@ -16179,6 +16519,146 @@ proc ase::ui::rsel_noted {key} {
   }
   if {![file isfile $p]} { return {} }
   return [list $p [dict get $n type] [dict get $n kind]]
+}
+# THE FILE RESULTS > SELECT PICKED BY PATH, FOR THE PLOT BUTTON (issue 1780,
+# the user's ruling: the plot button reads such a file until the next run, as
+# Ctrl-R and Alt-Shift-P do) AND FOR THE TWO PLOTS SENT FROM THE SCHEMATIC
+# (ase::ui::plot_picked_as): its path while it is the session's selection and
+# is on disk, else {}. Some picks are not it, because the plot button reaches
+# them the way it always did, with the Values and the digital traces of that
+# result: a saved result or the last run (the session's view follows those), a
+# file inside a saved result's folder typed as a path (the view follows it
+# too), and the session's own results file picked from the loaded list or
+# typed.
+proc ase::ui::plot_picked {key} {
+  lassign [ase::ui::rsel_noted $key] p t k
+  if {$p eq {} || $k in {saved lastrun}} { return {} }
+  if {[ase::result_view $key] ne {}} { return {} }
+  set live [ase::live_rawfile $key]
+  if {$live ne {} && [file normalize $live] eq $p} { return {} }
+  return $p
+}
+# ...and that file when it is no longer on disk, else {}: the plot button says
+# so and plots the last run (ase::ui::plot_outputs). The note is left as it
+# is, so a file written again is read again.
+proc ase::ui::plot_picked_gone {key} {
+  variable rselnote
+  if {![dict exists $rselnote $key]} { return {} }
+  set n [dict get $rselnote $key]
+  if {[dict get $n kind] in {saved lastrun}} { return {} }
+  lassign [ase::result_sel_get $key] has sel
+  set p [dict get $n path]
+  if {!$has || $sel ne $p || [file isfile $p]} { return {} }
+  return $p
+}
+# ONE RULE FOR EVERY GESTURE THAT PLOTS (issue 1780, the review of the build
+# of the user's ruling). While a file picked by path is in force
+# (ase::ui::plot_picked: still the session's selection, and on disk) the plot
+# button, a Direct Plot, the difference of two nets, Ctrl-R and Alt-Shift-P all
+# read THAT file, as the analysis of the row the dialog chose and with no
+# digital database beside it. As first built only the plot button and the two
+# keys did, and the two plots sent from the schematic read the session's own
+# run: the net just picked came from one result and the keys the CIW named
+# brought another, and a session that never ran was told to run first while
+# the plot button plotted. The launch of the next run ends the pick
+# (ase::ui::run_started), and a picked file that
+# is gone from the disk is no pick, for every one of them alike.
+# -> `{file analysis}`: the picked file and the analysis it is read as, which
+# is `sim_t` (the caller's own: the analysis the session plots) when the row
+# names none that has a sweep; `{{} <sim_t>}` with no picked file in force.
+proc ase::ui::plot_picked_as {key sim_t} {
+  set pf [ase::ui::plot_picked $key]
+  if {$pf eq {}} { return [list {} $sim_t] }
+  set nt [lindex [ase::ui::rsel_noted $key] 1]
+  if {$nt ni {{} op <NULL>}} { set sim_t $nt }
+  return [list $pf $sim_t]
+}
+# What the plot button says in the CIW about a picked file. The Outputs
+# pane's Values are read from the session's own run whatever was picked, so
+# the sentence about a plot says whose they are. `own` 0: the session has no
+# results of its own to read them from (it never ran, or what it has is older
+# than its netlist: ase::has_results), so there are none, and the sentence
+# does not speak of a last run. `digital` 1: the session's run left digital
+# results, which are not read beside a picked file, so a digital waveform on
+# screen draws nothing; the sentence says so and how to get them back.
+# `plotted` 0, for a file that is gone: nothing was plotted in its place (the
+# last run failed, or there is none, and the sentence that says why has just
+# been said; or no row is ticked and no waveform is on screen).
+proc ase::ui::lbl_plot_picked {path {own 1} {digital 0}} {
+  set s "ase: plotted from [file tail $path]"
+  if {$own} {
+    append s ", the file picked in Results > Select; the Values are the last run's"
+  } else {
+    append s ", the file picked in Results > Select; there are no Values, because the session has\
+ no results of its own"
+  }
+  if {$digital} { append s ". [ase::ui::lbl_plot_picked_digital]" }
+  return $s
+}
+# The digital clause of that sentence, in one place: the plot button says it
+# after its own (ase::ui::lbl_plot_picked), and a Direct Plot and a Plot
+# Difference that read a picked file say it after naming the file
+# (ase::ui::plot_picked_digital_say).
+proc ase::ui::lbl_plot_picked_digital {} {
+  return "The run's digital waveforms are not drawn from a picked file: select Last run in\
+ Results > Select and plot again to see them"
+}
+# A PLOT SENT FROM THE SCHEMATIC READ A PICKED FILE, with no digital database
+# beside it (ase::ui::plot_picked_as): a digital waveform that was drawing
+# draws nothing from then on. Said once for the plot, by the test the plot
+# button makes for its own sentence (ase::ui::plot_outputs): the session's run
+# left digital results. `what` is `Direct Plot` or `Plot Difference`, `path`
+# the picked file. Answers 1 when it said it.
+proc ase::ui::plot_picked_digital_say {key what path} {
+  if {![llength [ase::last_vcdfiles $key]]} { return 0 }
+  catch {::ase::echo "ase: $what read [file tail $path], the file picked in Results > Select.\
+ [ase::ui::lbl_plot_picked_digital]" note}
+  return 1
+}
+# What a refusal to plot a net gains while a picked file is what the plots
+# read (the second review of the rulings): the net was looked for in that
+# file, and the session's own run, which may hold it, is one select away.
+# `lastrun` 0: the session has no results file of its own on disk (it never
+# ran, ase::ui::plot_lastrun_there), so Last run cannot be selected and the
+# clause names the file alone (the check of the third round of repairs: it
+# named a cure that the dialog then refused).
+proc ase::ui::lbl_plot_picked_from {path {lastrun 1}} {
+  set s "; it was read from [file tail $path], the file picked in Results > Select"
+  if {!$lastrun} { return $s }
+  return "$s: select Last\
+ run in Results > Select to plot from the session's run"
+}
+# 1 when Results > Select can select Last run for session `key`: the row
+# carries the session's own results file while that is on disk
+# (ase::ui::rsel_saved_rows, ase::live_rawfile).
+proc ase::ui::plot_lastrun_there {key} {
+  set f {}
+  catch {set f [ase::live_rawfile $key]}
+  return [expr {$f ne {}}]
+}
+proc ase::ui::lbl_plot_picked_gone {path {plotted 1}} {
+  set head "ase: [file tail $path], picked in Results > Select, is no longer there"
+  if {!$plotted} { return "$head. Pick a result again in Results > Select." }
+  return "$head; the last run is plotted. Pick a result again in Results > Select."
+}
+# ...and about a picked file that is there and gave the viewer nothing to
+# read: it was written again without the analysis it was picked as. The words
+# are Ctrl-R's for the same state (wviewer::reload), with the cure. `picked` 0
+# is the same of the session's own results file, when no pick is in force: the
+# plot button says it, and the cure is a run.
+# `same` 0 leaves out "the viewer shows what it showed": the press was made
+# with no row ticked under Replace and took ASE-L's own rows out before
+# anything was read (ase::ui::auto_plot), so the clause would not be true (the
+# check of the third round of repairs; ase::ui::plot_outputs says when).
+proc ase::ui::lbl_plot_picked_unread {path type {picked 1} {same 1}} {
+  set as [expr {$type ne {} ? " as its $type analysis" : {}}]
+  set shows [expr {$same ? {; the viewer shows what it showed} : {}}]
+  if {!$picked} {
+    return "ase: could not plot from [file tail $path]: nothing was read$as$shows. Run the\
+ simulation again, or pick a result in Results > Select."
+  }
+  return "ase: could not plot from [file tail $path], the file picked in Results > Select: nothing\
+ was read$as$shows. Pick a result again in Results > Select."
 }
 proc ase::ui::lbl_rsave_title {} { return {Save Results} }
 proc ase::ui::lbl_rdel_title {} { return {Delete Results} }
@@ -18537,7 +19017,11 @@ proc ase::ui::reload_noted {key} {
 #              plots the transient), and a row with no Value yet is offered.
 # On an operating-point-only view nothing is filtered: auto_plot says that
 # view has no sweep.  -> {rows <rows> refused <pairs>}.  No Tk.
-proc ase::ui::plot_targets {key} {
+# `picked` 1 (issue 1780): the plot reads a file picked by path in Results >
+# Select (ase::ui::plot_picked). The Values are still the session's own run's,
+# so a sentence in a Value cell speaks of that run and not of the file about
+# to be read: such a row is offered.
+proc ase::ui::plot_targets {key {picked 0}} {
   set st [ase::session_state $key]
   set results [ase::session_getattr $key results]
   set sim_t [ase::plot_sim_type $st]
@@ -18556,7 +19040,7 @@ proc ase::ui::plot_targets {key} {
     if {$why ne {}} { lappend refused [list $ex $why] ; continue }
     set v [ase::ui::output_value $o $results]
     set rank [ase::ui::value_rank $v]
-    if {$rank == 1 && [string trim $v] ne {}} { continue }
+    if {$rank == 1 && [string trim $v] ne {} && !$picked} { continue }
     if {![ase::output_is_plain $ex] && $rank == 0} { continue }
     lappend keep $o
   }
@@ -18601,19 +19085,126 @@ proc ase::ui::evaluate_outputs {key} {
 # simulator's own measurement output, which only a run changes, and
 # run_finished repaints it then.  The Measures tab's own measurement rows
 # (issue 1768) are re-read with the other Values, by refresh_output_values.
-# -> 1 when it evaluated, 0 when there was nothing to evaluate against.
+#
+# A FILE PICKED BY PATH IN RESULTS > SELECT IS WHAT IT PLOTS, until the next
+# run (issue 1780, the user's ruling; ase::ui::plot_picked). The session's own
+# run does not stop that plot: failed, stale or never made, the picked file is
+# still drawn. The Values are read as always, from the session's own run, and
+# one sentence says so once the viewer has read the file. When the picked file
+# is gone from the disk a sentence says that, and the button does what it does
+# with no pick.
+#
+# WHAT IS SAID OF A PICKED FILE IS SAID AFTER THE PLOT, OF WHAT THE PLOT DID
+# (the review of the build of that ruling). "Plotted", for both sentences, is
+# that the viewer read a result for this press and has a waveform to show it
+# (ase::ui::plot_read_since): with no row ticked and no viewer up, or a viewer
+# with nothing in it, nothing was plotted, and neither "plotted from" nor "the
+# last run is plotted" is said. A picked file that is there and gave the
+# viewer nothing to read (it was written again without the analysis it was
+# picked as) is said in Ctrl-R's words for that state, with the cure
+# (ase::ui::lbl_plot_picked_unread); ase::ui::auto_plot then leaves the rows
+# as they are. The session's own results file that gave nothing to read is
+# said the same way, in its own wording, and the rows are left the same way.
+# -> 1 when it evaluated, or had a picked file to plot; 0 when there was
+# nothing to evaluate against.
 proc ase::ui::plot_outputs {key} {
-  if {![ase::ui::evaluate_outputs $key]} { return 0 }
+  if {[catch {ase::session_exists $key} ok] || !$ok} { return 0 }
+  set gone [ase::ui::plot_picked_gone $key]
+  set pf [ase::ui::plot_picked $key]
+  if {$pf eq {}} {
+    if {![ase::ui::evaluate_outputs $key]} {
+      # the last run is not plotted either (it failed, or there is none, and
+      # the sentence that says so has just been said)
+      if {$gone ne {}} { catch {::ase::echo [ase::ui::lbl_plot_picked_gone $gone 0] error} }
+      return 0
+    }
+  } else {
+    # the Values of the session's own run, as its results stand; nothing is
+    # said of that run here, for the plot is not of it
+    catch {ase::quiet [list ase::ui::results_refill $key]}
+  }
   set sim_t [ase::plot_sim_type [ase::session_state $key]]
-  set t [ase::ui::plot_targets $key]
+  set t [ase::ui::plot_targets $key [expr {$pf ne {}}]]
   if {$sim_t ni {op {}} && ![llength [dict get $t rows]]
       && ![llength [dict get $t refused]]} {
     catch {::ase::echo [ase::ui::lbl_plot_outputs_nowave] note}
   }
+  # DOES THE PRESS LEAVE THE SCREEN AS IT WAS when its load reads nothing? Not
+  # when no row is ticked, the destination is Replace and the target subwindow
+  # holds a trace of ASE-L's: such a press takes those out whatever the load
+  # reads (ase::ui::auto_plot, wviewer::owned_clear's own test), and the
+  # sentences below then do not say that the viewer shows what it showed.
+  # Asked before the press.
+  set ticked 1
+  if {![llength [dict get $t rows]] && [wviewer::window_for $key] ne {}
+      && [ase::plot_dest_of [ase::session_state $key]] eq {replace}} {
+    catch {
+      set gs_ [dict get [wviewer::layout_for $key] graphs]
+      lassign [wviewer::sw_range $gs_ [wviewer::target_index $key]] f_ l_
+      if {[wviewer::owned_in $gs_ $f_ $l_]} { set ticked 0 }
+    }
+  }
+  set ms0 {}
+  catch {set ms0 [wviewer::read_ms $key]}
   if {[catch {ase::ui::auto_plot $key user} err]} {
     catch {::ase::echo "ase: the waveform viewer could not be opened: $err" error}
   }
+  lassign [ase::ui::plot_read_since $key $ms0] read shown
+  if {$gone ne {}} {
+    catch {::ase::echo [ase::ui::lbl_plot_picked_gone $gone [expr {$read ne {} && $shown}]] error}
+  }
+  if {$pf ne {}} {
+    set ptype [lindex [ase::ui::plot_picked_as $key $sim_t] 1]
+    if {$read eq $pf} {
+      if {$shown} {
+        set own [expr {[ase::run_failed $key] ne {} || [ase::has_results $key]}]
+        set dig [expr {[llength [ase::last_vcdfiles $key]] > 0}]
+        catch {::ase::echo [ase::ui::lbl_plot_picked $pf $own $dig] note}
+      }
+    } elseif {$read eq {} && $ptype ni {op {}} && [wviewer::window_for $key] ne {}} {
+      # the load was made (a viewer is up, and the analysis has a sweep) and
+      # read nothing
+      catch {::ase::echo [ase::ui::lbl_plot_picked_unread $pf $ptype 1 $ticked] error}
+    }
+  } elseif {$read eq {} && [wviewer::window_for $key] ne {}} {
+    # ...and the same of the session's own results file (the result in view),
+    # read as ase::ui::auto_plot reads it: as the analysis of the row Results >
+    # Select noted, else the one the session plots
+    set otype $sim_t
+    lassign [ase::ui::rsel_noted $key] np_ nt_
+    if {$np_ ne {} && $nt_ ni {{} op <NULL>}} { set otype $nt_ }
+    if {$otype ni {op {}}} {
+      catch {::ase::echo [ase::ui::lbl_plot_picked_unread [ase::last_rawfile $key] $otype 0 $ticked] error}
+    }
+  }
   return 1
+}
+
+# WHAT THE VIEWER OF `key` READ SINCE `ms0` (wviewer::read_ms' answer taken
+# before a plot was asked for) -> `{file shown}`: the results file its last
+# load read when that load was made since, {} when it made none or the load
+# read nothing; and 1 when a waveform is on screen in some tab of it, 0 when
+# not. The viewer times every load that reads (wviewer::attach_raw) and forgets
+# the time at a load that reads nothing after waveforms were let go
+# (wviewer::hold_release), so a time that is there and is not `ms0` is a read
+# made since. Asked by the plot button, whose sentences about a picked file
+# say what was plotted (ase::ui::plot_outputs).
+proc ase::ui::plot_read_since {key ms0} {
+  set shown 0
+  catch {
+    foreach G [wviewer::all_graphs $key] {
+      foreach tr [wviewer::dget $G traces {}] {
+        if {![catch {dict size $tr}] && [wviewer::dget $tr vec {}] ne {}} { set shown 1 ; break }
+      }
+      if {$shown} { break }
+    }
+  }
+  set ms {}
+  catch {set ms [wviewer::read_ms $key]}
+  if {$ms eq {} || $ms eq $ms0} { return [list {} $shown] }
+  set p {}
+  catch {set p [wviewer::dget [wviewer::attach_record $key] path {}]}
+  return [list $p $shown]
 }
 
 # Auto-plot after a successful run (item 13, D5): every outputs row with
@@ -18670,16 +19261,25 @@ proc ase::ui::auto_plot {key {why user}} {
   # and the row was drawn from whatever the dialog had left current (the
   # second review). The row the dialog noted says the analysis, as it does for
   # the viewer's Ctrl-R (ase::ui::reload_source); a finished run forgets it.
+  #
+  # THE USER'S RULING ON THAT ISSUE: AND IT READS A FILE PICKED BY PATH, until
+  # the next run. `pf` is that file (ase::ui::plot_picked), {} for none and
+  # for a finished run's plot. It takes the place of the session's own results
+  # file in both loads below, with no digital databases beside it (the VCDs of
+  # the session's run belong to that run), and it is read as the analysis of
+  # the row the dialog chose, whatever the row's kind.
+  set pf {}
   if {!$run} {
     lassign [ase::ui::rsel_noted $key] np_ nt_ nk_
-    if {$np_ ne {} && $nk_ in {saved lastrun} && $nt_ ni {{} op <NULL>}} { set sim_t $nt_ }
+    if {$np_ ne {} && $nt_ ni {{} op <NULL>}} { set sim_t $nt_ }
+    set pf [ase::ui::plot_picked $key]
   }
   # R208c/R208d: a row qualified for an analysis the viewer does not show is
   # refused with a sentence (plot_row_refusal), never drawn from the shown one.
   # Before the viewer opens, so the sentence is said even where it cannot; a
   # run whose every plot row is refused empties the auto graph like one with
   # none.
-  set t [ase::ui::plot_targets $key]
+  set t [ase::ui::plot_targets $key [expr {$pf ne {}}]]
   foreach r [dict get $t refused] {
     lassign $r ex why
     catch {::ase::echo "ase: cannot auto-plot '$ex': $why" error}
@@ -18709,10 +19309,13 @@ proc ase::ui::auto_plot {key {why user}} {
     }
     # issue 1765: `~` with nothing ticked still brings what the user plotted by
     # hand to the result in view (the load of the plotting path below). Not
-    # after a run, and not where there is no sweep to show.
-    if {!$run && $sim_t ni {op {}} && [ase::last_rawfile $key] ne {}} {
+    # after a run, and not where there is no sweep to show. The result is the
+    # file picked by path when there is one (`pf`).
+    set zrf [expr {$pf ne {} ? $pf : [ase::last_rawfile $key]}]
+    set zvc [expr {$pf ne {} ? {} : [ase::last_vcdfiles $key]}]
+    if {!$run && $sim_t ni {op {}} && $zrf ne {}} {
       wviewer::hold_release $key
-      wviewer::attach_raw $key [ase::last_rawfile $key] $sim_t [ase::last_vcdfiles $key]
+      wviewer::attach_raw $key $zrf $sim_t $zvc
       catch {wviewer::data_from_read $key user}
       # a load that read nothing: the kept traces stay on the run they show
       wviewer::hold_settle $key
@@ -18726,6 +19329,7 @@ proc ase::ui::auto_plot {key {why user}} {
   set wasup [expr {[wviewer::window_for $key] ne {}}]
   if {![wviewer::open $key]} { return }
   set rf [ase::last_rawfile $key]
+  if {$pf ne {}} { set rf $pf }
   if {$rf eq {}} {
     # the run just succeeded, so this is exceptional (raw write failed?)
     catch {::ase::echo "ase: no raw file from the run — nothing to auto-plot"}
@@ -18745,8 +19349,16 @@ proc ase::ui::auto_plot {key {why user}} {
   # load will find them. A finished run under Replace keeps those traces on
   # the run they show; `~` puts every kept trace back on the result.
   set vcds [ase::last_vcdfiles $key]
+  if {$pf ne {}} { set vcds {} }
   if {$run} {
     if {$dest eq {replace}} { wviewer::hold_manual $key $rf $sim_t $vcds }
+    # issue 1780, the seventeenth choice as ruled ("Yes, they move"): under the
+    # other destinations a run of another analysis than the one in view lets go
+    # what an earlier plot kept, as Replace does just above
+    if {$dest ne {replace}} { catch {wviewer::load_other_release $key $rf $sim_t} }
+    # issue 1780, Open 5 as ruled ("whichever gesture left it there"): the undo
+    # history follows that keep, by its kind (wviewer::hist_pin_kind)
+    if {$dest eq {replace}} { catch {wviewer::hist_pin_last $key 0} }
   } else {
     wviewer::hold_release $key
   }
@@ -18789,7 +19401,26 @@ proc ase::ui::auto_plot {key {why user}} {
   # issue 1765: a load that read nothing leaves the viewer's data as it was,
   # so what was done to the traces plotted by hand just above is taken back
   # (the names of the kept data, the pins): wviewer::hold_settle
-  wviewer::hold_settle $key
+  set pread_ [wviewer::hold_settle $key]
+  # issue 1780 (the review of the build of the ruling): A PICKED FILE THAT GAVE
+  # NOTHING TO READ (written again without the analysis it was picked as)
+  # leaves the rows as they are. Drawn again from here they would come from the
+  # copy of the file still in memory, which is no longer on disk, and lose the
+  # name that says which run they show; Ctrl-R in that state moves nothing.
+  # The settle has put every waveform back where it was, and the plot button
+  # says the sentence (ase::ui::plot_outputs).
+  #
+  # THE SAME FOR THE SESSION'S OWN RESULTS FILE, at a press of the plot button
+  # (the second review of the rulings): the earlier versions of ASE-L's rows
+  # went, the row was drawn again from the copy in memory and one more undo
+  # step was taken, without a word, where Ctrl-R in that state moves nothing
+  # and says so. A finished run's plot goes on as it did.
+  if {!$run && !$pread_} { return }
+  # issue 1780, the seventeenth choice: the waveforms an earlier plot left on
+  # a run of another analysis followed this run's read (let go above: by
+  # wviewer::hold_manual under Replace, by wviewer::load_other_release under
+  # Append, New SubWin and New Win), and one line says so
+  if {$run} { catch {ase::ui::plot_follow_say $key {Auto Plot} $pread_} }
   # ISSUE 1733 (user ruling 2026-11-22: "yes, re-run which then plots in
   # Replace mode should retain zoom level, not reset it"). attach_raw has just
   # kept each strip's view by the same-data or the new-data rule; this is that
@@ -18876,6 +19507,12 @@ proc ase::ui::auto_plot {key {why user}} {
     set nsw [wviewer::sw_range [dict get [wviewer::layout_for $key] graphs] $gi0]
     wviewer::regenerate $key [wviewer::view_keep_subwin $key $view $vsw $nsw]
   }
+  # issue 1780, the ruling "Leave it, but say so" at this door: a finished
+  # run's plot leaves a strip beside a kept one in the X window it showed, and
+  # a waveform the shorter run draws outside it is named with the key that
+  # fits (every waveform that follows the result is asked about: the empty
+  # list). Not after `~`, which fits every strip to the result.
+  if {$run} { catch {ase::ui::plot_unseen_say $key {}} }
 }
 
 # The deferred auto-plot entry run_finished schedules (item 13, D5). WHY

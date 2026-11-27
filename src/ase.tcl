@@ -25376,6 +25376,48 @@ proc ase::live_rawfile {key} {
   return {}
 }
 
+# R912a, BY PATH ALONE (issue 1780) -- where the LIVE run of session KEY writes
+# its results file, on disk or not: ase::live_rawfile's answer without its test
+# that the file exists; {} for an unknown session. A launch deletes the file
+# (ase::run_deck) and a run that fails writes none, while the waveforms of the
+# run before it are still on screen and still the session's own
+# (wviewer::own_result: such a waveform is named by the time of its run, not
+# as a file loaded by hand).
+proc ase::live_rawpath {key} {
+  set state [ase::session_state $key]
+  if {$state eq {}} { return {} }
+  set sim [ase::state_get $state simulator]
+  if {[catch {[ase::backend_hook $sim raw_file] $state} rf]} { return {} }
+  return $rf
+}
+
+# 1 when PATH is a file the LIVE run of session KEY writes, on disk or not: its
+# results file (ase::live_rawpath) or one of its digital results. The digital
+# results are the ones ase::last_vcdfiles serves, asked of the session's own
+# state (never the saved result in view) and without that proc's tests that a
+# file exists: a co-simulation VCD of the run's map that is not `multi`, or an
+# event VCD. An event VCD is told by ase::event_vcd_path alone: number 1, or
+# the number PATH itself ends in. 0 for an unknown session.
+proc ase::live_writes {key path} {
+  set state [ase::session_state $key]
+  if {$state eq {} || $path eq {}} { return 0 }
+  if {[catch {file normalize $path} p]} { return 0 }
+  set own [list [ase::live_rawpath $key]]
+  if {[ase::cosim_policy $state attach 1] ne {0}} {
+    foreach e [ase::cosim_load_map $state] {
+      if {[ase::state_get $e multi 0] eq {1}} { continue }
+      lappend own [ase::state_get $e vcd]
+    }
+    set nums 1
+    if {[regexp {_([1-9][0-9]*)\.[^./]*$} $p -> i] && $i > 1 && $i <= [ase::event_vcd_max]} { lappend nums $i }
+    foreach i $nums { catch {lappend own [ase::event_vcd_path $state $i]} }
+  }
+  foreach f $own {
+    if {$f ne {} && ![catch {file normalize $f} n] && $n eq $p} { return 1 }
+  }
+  return 0
+}
+
 # R911a -- back to the live run. Every launch door calls this AFTER the launch
 # succeeded; Delete calls it when the deleted result was in view.
 # FORCE 1 repaints even when the was/now test cannot see the move (Delete

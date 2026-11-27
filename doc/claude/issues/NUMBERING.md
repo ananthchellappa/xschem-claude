@@ -5107,7 +5107,17 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   and a look into every worktree: no checkout holds an issue file or an entry for 1780, nor
   for 1774 to 1779.
 
-**The next free number is 1781.**
+~~**The next free number is 1781.**~~
+- **1781**: after `u` or `U` in the Waveform Viewer every strip was held at the X and Y
+  numbers it showed, so the next run read with Ctrl-R or drawn beside with Alt-Shift-P was
+  not fitted. An axis that was automatic is now automatic after undo and redo, and an axis
+  the user moved comes back as moved (found by the review of issue 1780; the user's ruling
+  of 2026-11-27: "File it as its own issue and fix it"). Added by the change that adds its
+  issue file. Minted 2026-11-27 after the two checks of CLAUDE.md, with the gate clones
+  under the home directory added to the globs and a look into every worktree: no checkout
+  holds an issue file or an entry for 1781; only pointer lines name the number.
+
+**The next free number is 1782.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
