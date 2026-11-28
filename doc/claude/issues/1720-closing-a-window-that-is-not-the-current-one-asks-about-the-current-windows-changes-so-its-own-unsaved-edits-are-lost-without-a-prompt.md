@@ -173,6 +173,12 @@ one case the pointer decides, as it did before and as it does for a waveform vie
 the main window, where the key was typed and the pointer is, is the current context
 afterwards.
 
+**The user ruled on this limit on 2026-11-28: keep it as built.** The case was put as two
+windows, the keyboard in B after Alt-Tab, the pointer still resting inside A's drawing area,
+Delete typed: the key acts on A, the window under the pointer. The other choice (the key
+acts on B there too) was declined; it would need a click to switch windows as well, since
+only the pointer moving onto a canvas does that today. It is not owed and not planned.
+
 **The record of the tab in front, and a tab the tab menu only looks at.** The repairs above
 lean on `drw_front_win` (issue 0073), and the review found it moved by a switch that does not
 draw: the tab menu's Save, Edit netlist and its own posting switch to a tab and back without
