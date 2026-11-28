@@ -61,3 +61,51 @@ https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd and in the owed ledger under 1
 **Time.** Nine agents, 93 minutes from launch to the last receipt (the estimate was 90).
 Every fix and close agent overran its box. The driver's part took about an hour against an
 estimate of 45 minutes; 24 of them were the full regression.
+
+## Second pass, 2026-11-28: the user's rulings, built by the driver
+
+The user answered the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd) the
+same day: all eight "choices made while building" as built; the main window acts on its own
+sheet; a key acts on the window it is typed in; OK at the close question removes the backup;
+repair "Quit asks twice" and "the question names the wrong cell" (issue 1783, items 1 and 5).
+Two looks were as expected; the third (the memory-undo sentence) was not seen.
+
+Not crews this time: the five repairs sit in one area of code (window close, Quit, keys), so
+the driver built them in one clone, `/home/analog/bk2`, and had the build reviewed.
+
+| step | what | result |
+|---|---|---|
+| build | the five repairs, the sibling "the main canvas shows the tab in front", the CIW line for issue 1725 | suite 54 -> 99 checks, 37 red on `a88a9405f` |
+| review 1 | four lenses, each finding checked by a second reader (8 agents, 46 minutes) | 27 findings as the reviewers graded them: 4 blockers, 10 shoulds, 13 notes; none refuted |
+| repairs 1 | the backup rule (named, owned, not relied on elsewhere), the Quit flow (others first, a Cancel keeps all), the visit record, the key rule's pointer limit and copy guard | suite 117 checks |
+| review 2 | three lenses over the repairs (3 agents, 10 minutes) | every repair holds; 12 new findings: 1 blocker, 5 shoulds, 6 notes |
+| repairs 2 | the record after a cancelled tab-menu Close and after a look that stays, a busy context in Quit, Ctrl-W answered No, the sweep guard | suite 124 checks |
+
+The blockers, each now held by a row of `tests/headless/test_close_other_window_1720.tcl`:
+OK removed a `~` another open window relied on (`B5`, `B5.deep`, `B5.same`, `B8`); Quit
+dropped a sheet after Yes with a save that failed (`Q4`) and a window that became current
+during a prompt (`Q5`); the main window acted on a hidden tab after the tab menu looked at it
+(`F5`, `F6`), and again after the menu's Close was cancelled (`F7`).
+
+Deliberate breaks, each built in a copy and run against the suite, each turning the rows it
+should: the scripts and their verdicts are kept outside the tree
+(`/home/analog/bks/r2/breaks/summary.txt`, `summary2.txt`, `summary3.txt`).
+
+**Gate**, `/home/analog/bk2`, `T1_DISPLAY=private`, `DISPLAY` unset, no other run live in the
+tree:
+
+```
+T1-RUN-END pid=1563096 cases=265 blocks=264 counted_failures=0 skips=119 elapsed=1944s end=2026-11-28 11:32:35
+```
+
+`planned_cases=265`: no registration changed. `skips=` moved from 118 to 119: row `E8` of
+`test_undo_dir_fail_1725` (the CIW line) has no display in the `hcases` arm.
+
+One red before the gate, not reproduced: row `DS8i` of `test_cmdmode_descend_0201` (a real
+left click picked a neighbouring device) in a neighbour run made while break builds were
+loading the machine; green three times alone, green on the base, green in the gate. The same
+row was red once under load in the first pass.
+
+Not done: nothing was run on `:0` or on the user's screen; no patch for the private tree.
+What is left is in issues 1720 and 1783.
+
