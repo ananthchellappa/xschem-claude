@@ -800,6 +800,21 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one was added (GX9 of `test_wave_grid`). Anchor on the line that ends the branch
   (`"\n    return\n"`), and on the call's own arguments when the proc gains a second
   call of the same name (`wviewer::attach_raw $key $rf`).
+- **The suites of one run share the test HOME, and `~/.xschem/geometry` in it carries one
+  suite's windows into the next.** xschem stores a window's place under its schematic's
+  name when the window closes and when xschem exits (`store_geom`), and opens the next
+  window of that name there (`set_geom`). `test_close_other_window_1720` pins its main
+  window with `wm geometry . 900x700+0+0`; the exit stored that as `untitled.sch`, the
+  windows `test_undo_dir_fail_1725` opened next came up on top of it and were stored as
+  `untitled-1.sch` and `untitled-2.sch` at the same place, and the IX-zoom rows of
+  `test_wave_viewer`, which read the strip under the real pointer, went red when that
+  suite ran after the two in one `run_suites.sh` list. Alone, and in the regression's
+  order, it passed, so the red looked like a flake of a loaded machine; eight loaded
+  repeats alone were green, and one list run in the failing order was red every time.
+  **A red that follows the order of a list is shared state: run the list again with
+  `XSCHEM_TEST_HOME=<dir>` and read what the first suites left there.** A suite that
+  pins a window puts the geometry file back at its end and keeps its exit from storing
+  (row Z1 of `test_close_other_window_1720`).
 
 ## 6. Measuring
 

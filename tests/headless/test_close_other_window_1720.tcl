@@ -149,7 +149,7 @@ proc band {name body} {
 
 if {[info commands winfo] eq {} || ![winfo exists .drw]} {
     puts "skip: T0-T6 (tabbed interface off and on), U1, U1c, U2, U3, X1-X6, N1, N2, M1-M3, B1-B4, H1, H2,\
-          B5-B8, Q1-Q6, C1-C3, P1-P4, Y1-Y10, F1-F8, N4, N5 -- a window's close button, its prompt, its menus, a key typed in\
+          B5-B8, Q1-Q6, C1-C3, P1-P4, Y1-Y10, F1-F8, N4, N5, Z1 -- a window's close button, its prompt, its menus, a key typed in\
           it and a live drag need a display; this suite runs on the display arm"
     puts "OVERALL: ok ($npass checks)"
     puts "RESULT: SKIP (no X)"
@@ -198,6 +198,22 @@ catch {destroy .libmgr}
 fixture_paths
 ## a crash-recovery offer can never block a load here
 proc ::xschem_recover_backup {args} { return 0 }
+## The saved-geometry file as the suite found it. xschem stores a window's place there under its
+## schematic's name when the window closes and when xschem exits, and opens the next window of
+## that name at the stored place; the suites of one run share the test HOME. The main window
+## pinned at +0+0 below would be stored as `untitled.sch` at exit, and every later suite's main
+## window, and the untitled windows it opens, would start there. The file is put back at the end
+## (row Z1).
+set ::cow_geom_file [file join $::USER_CONF_DIR geometry]
+set ::cow_geom0 {0 {}}
+if {[file exists $::cow_geom_file]} {
+    set gfd [open $::cow_geom_file]; set ::cow_geom0 [list 1 [read $gfd]]; close $gfd
+}
+proc geom_now {} {
+    if {![file exists $::cow_geom_file]} { return {0 {}} }
+    set gfd [open $::cow_geom_file]; set r [list 1 [read $gfd]]; close $gfd
+    return $r
+}
 wm geometry . 900x700+0+0; update
 
 ## THE USER'S ANSWER. The product's own prompt is a tk_messageBox call; this stand-in records
@@ -1666,6 +1682,21 @@ band X6 {
 reset_all
 tabbed 1
 } bigerr]} { puts "UNEXPECTED ERROR: $bigerr"; puts $::errorInfo; incr fail }
+
+## The saved-geometry file goes back as the suite found it, and the exit below does not store
+## the pinned main window into it (store_geom is what xschem's exit calls). Measured 2026-11-28
+## with tests/headless/run_suites.sh, whose list shares one test HOME: after this suite and
+## test_undo_dir_fail_1725, whose windows then opened on top of the pinned main window and were
+## stored there as untitled-1.sch and untitled-2.sch, the IX-zoom rows of test_wave_viewer went
+## red (they read the strip under the real pointer, and that suite's own untitled-1 window opened
+## at the stored place); with the file put back they pass.
+if {[lindex $::cow_geom0 0]} {
+    set gfd [open $::cow_geom_file w]; puts -nonewline $gfd [lindex $::cow_geom0 1]; close $gfd
+} else {
+    file delete -force $::cow_geom_file
+}
+proc ::store_geom {args} {}
+check "Z1 the saved-geometry file is as the suite found it (present, text)" [geom_now] $::cow_geom0
 
 rename ::tk_messageBox {}; rename ::cow_real_mb ::tk_messageBox
 catch {rename ::ask_save {}; rename ::cow_real_ask_save ::ask_save}

@@ -179,6 +179,13 @@ Delete typed: the key acts on A, the window under the pointer. The other choice 
 acts on B there too) was declined; it would need a click to switch windows as well, since
 only the pointer moving onto a canvas does that today. It is not owed and not planned.
 
+**The suite leaves the saved-geometry file as it found it (row `Z1`, added 2026-11-28).** The
+suite pins its main window at `+0+0`, xschem's exit stored that place in `~/.xschem/geometry`
+of the test HOME, and suites run after it in one `run_suites.sh` list opened their windows
+there; the IX-zoom rows of `test_wave_viewer` went red after this suite and
+`test_undo_dir_fail_1725`. Found while the port to the private tree was cut; the product is
+not involved. The lesson is in `doc/claude/TEST_LESSONS.md` (section 5).
+
 **The record of the tab in front, and a tab the tab menu only looks at.** The repairs above
 lean on `drw_front_win` (issue 0073), and the review found it moved by a switch that does not
 draw: the tab menu's Save, Edit netlist and its own posting switch to a tab and back without
