@@ -846,6 +846,23 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   look at its CPU, then time it once with a long limit (`SUITE_TIMEOUT=600`) and find
   where the time goes. A `TIMEOUT` verdict from the default limit says only that the
   limit was reached.
+- **From the backlog batch of 2026-11-28** (`doc/claude/backlog_1128_batch/`):
+  - A suite that flips `tabbed_interface` must also call `setup_tabbed_interface`, as the View
+    menu does, or the main window keeps the other mode's close script.
+  - The wire count of a sheet as loaded is not the count of `N` lines in its file: a load
+    splits wires at connections.
+  - A scripted `$menu invoke` runs no `-postcommand`: a row about what a menu entry does for
+    the user posts the menu first.
+  - `xschem log <file>`, the call, then `xschem log` reads a `dbg` line in the same process,
+    for a row about a message.
+  - A row that destroys a toplevel from Tcl leaves a context nothing can close (issue 1783)
+    and goes last in its suite.
+  - **`cp -p` of a saved source keeps its old time, so `make` rebuilds nothing** and the break
+    (or the restore) runs on the binary from before. Two crews and the driver each lost a run
+    to it. `touch` the file after putting it back and look for its name in the make log.
+  - A reviewer's proposed cure is a hypothesis: `xctx->pop_undo(0, 0)` for an aborted kissing
+    move agreed with the disk engine on a display and crashed without one (issue 1785, item
+    4). Run a cure on both arms before it goes in.
 
 ## 7. Scope
 

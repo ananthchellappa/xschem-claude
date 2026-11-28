@@ -5117,7 +5117,17 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   under the home directory added to the globs and a look into every worktree: no checkout
   holds an issue file or an entry for 1781; only pointer lines name the number.
 
-**The next free number is 1782.**
+~~**The next free number is 1782.**~~
+- **1782** to **1785**: taken on 2026-11-28 by the driver of the backlog batch
+  (`doc/claude/backlog_1128_batch/`) for what its three crews handed over: 1782 the
+  scripting doors left by the sweep of issue 1719, 1783 the window-close neighbours of issue
+  1720, 1784 suites that gate nothing, hang on a display or leave backup files in the tree
+  root, 1785 a refused hierarchical print and two messages about a directory. Both checks
+  were made for each number: no checkout under `~/dev` or `~/private`, no worktree and no
+  crew clone holds an issue file with it, and the only other `NUMBERING.md` that names 1782
+  (the private tree's) names it in pointer lines; no reserved band holds any of the four.
+
+**The next free number is 1786.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
