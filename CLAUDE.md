@@ -102,9 +102,10 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   the names. The counted arm is tested first, so a `skip:` line whose reason ends in
   `FAIL` still counts (rows `V5a`–`V5f`, `test_regression_concurrency_1476.tcl`).
 - **Read the trailer first**: `T1-RUN-BEGIN pid= script= start= planned_cases= verdict=
-  home= binary= canonical=` (line-buffered; survives a kill) and `T1-RUN-END pid= cases=
+  home= binary= lanes= canonical=` (line-buffered; survives a kill) and `T1-RUN-END pid= cases=
   blocks= counted_failures= skips= elapsed= end=`. `home=` is `throwaway`, `real` or `custom`;
-  `binary=` is the path `auto_execok` resolved (a PATH fallback shows). Both are
+  `lanes=` is the lanes the run set out with (`T1_LANES`, below); `binary=` is the path
+  `auto_execok` resolved (a PATH fallback shows). Both are
   sanitised and precede `canonical=`, so no value can plant a counted shape or a fake
   sentinel (D6, D13.10, D13.17; row `V4a`). **No `T1-RUN-END` means the run did not
   finish**, whatever the contents; an unfamiliar pid or start time is someone else's run
@@ -146,9 +147,22 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
 - **`T1_DISPLAY=auto|dev|private` (default `auto`) picks the display arm.** `auto` attaches
   to the dev display unless another live run is on it (an `xschem` with `DISPLAY=:99`, or a
   T1, `run_suites.sh` or `full_audit.sh` on the same state dir, matched by `/proc` identity),
-  then takes a private Xvfb and prints `display arm: the dev display :99 is IN USE by …`; the
-  `hcases` rows gated on `devdisplay.sh status` follow it there. `dev` attaches regardless;
-  `private` never attaches. Fenced by `test_t1_display_arm`.
+  then takes a private Xvfb and prints `display arm: the dev display :99 is IN USE by …`; with
+  one lane the `hcases` rows gated on `devdisplay.sh status` follow it there. `dev` attaches
+  regardless; `private` never attaches. Fenced by `test_t1_display_arm`.
+- **`T1_LANES=1|2` (default `2`) runs the two arms side by side.** With 2, after the `tcases`, the
+  `dcases` run in a second process (the *display lane*: the driver re-entered, with its own
+  throwaway HOME, its own startup `$PWD`, and the display `T1_DISPLAY` picks), while the run does
+  the `hcases`, whose display rows get a private Xvfb of their own. The run alone writes the
+  verdict, in registration order, from the lane's recorded exit statuses, so blocks, counts and
+  trailer equal a one-lane run's; the header adds `lanes=` (mask it, with pids and times, to diff
+  two verdicts). A suite whose text says `# T1 LANES: runs alone` is run by the run itself once the
+  lane has ended (none here yet; row VL8 requires the declaration of any suite comparing `git
+  status` or every file under the checkout). `1`, or a real/custom home, an empty list or no Xvfb,
+  is the serial run as before. Fenced by `test_regression_concurrency_1476` (VL),
+  `test_t1_display_arm` (TDL), `test_home_isolation` (H8, X5). An unsaved buffer's
+  `untitled~.sch` lands in the startup directory, which is `$PWD`, not `[pwd]`: a row watching it
+  globs `scratch.tcl`'s `test_startup_dir`.
 - The lock is only a publish mutex around the final copy. Knobs: `T1_LOG_LOCK_WAIT`
   (60 s), `T1_LOG_LOCK_TTL` (300 s), `T1_VERDICT_KEEP` (86400 s; sweeps dead runs'
   `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken

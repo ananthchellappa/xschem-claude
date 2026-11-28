@@ -50,7 +50,7 @@ set draw_crosshair 0      ;# crosshair_layer default == 2, keep it off the share
 # A real sheet in scratch first: the first edit of a sheet writes its `~` backup, and for the
 # untitled startup sheet that is untitled~.sch in the directory xschem started in (tests/ under
 # T1). Row U1 at the foot asserts none was left there.
-set here_untitled [lsort [glob -nocomplain -directory [pwd] untitled*]]
+set here_untitled [lsort [glob -nocomplain -directory [test_startup_dir] untitled*]]
 set dir [test_scratch gridselgc]
 set f [open [file join $dir grid.sch] w]
 puts $f "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}"
@@ -111,7 +111,7 @@ foreach look {bright brightbox halo} {
 set selection_style brightbox; xschem build_colors
 xschem set modified 0
 check "U1 no untitled backup was left in the directory xschem started in" \
-  [lsort [glob -nocomplain -directory [pwd] untitled*]] $here_untitled
+  [lsort [glob -nocomplain -directory [test_startup_dir] untitled*]] $here_untitled
 
 if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; puts "OVERALL: ok"; exit 0 } \
 else { puts "RESULT: $fail FAILED ($npass passed)"; puts "OVERALL: notok"; exit 1 }

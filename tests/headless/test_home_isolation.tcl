@@ -1822,6 +1822,41 @@ fi} $h7r]
   foreach p $rp7 { if {[running $p]} { catch {exec kill -TERM $p} } }
   foreach p [list $win7 $x7] { if {[string is integer -strict $p] && [running $p]} { stop_pid $p } }
   reap_scratch_displays
+
+  ## H8 -- TWO LANES (T1_LANES=2, 2026-11-28): EACH LANE A THROWAWAY OF ITS OWN,
+  ## UNDER THE SAME RULES. The display lane is this driver re-entered with HOME
+  ## set to the real home, so its OWN t1_arm_home makes it a fresh throwaway --
+  ## named with the lane's pid, owned by it, deleted by its release -- instead of
+  ## reusing the run's. One headless case and one display case, both reporting
+  ## the HOME they were handed. H8a: two throwaways, the headless case in the
+  ## run's and the display case in the lane's, the lane's named by the lane's
+  ## pid. H8b: afterwards neither exists, nothing carries either as HOME, no
+  ## reaper of either is left, and the tester's home never saw a thing.
+  set cH8 [mkcanary canaryH8]
+  set tH8 [mktroot trootH8]
+  set sH8 [snap $cH8]
+  lassign [mkfdir drvH8] fH8 injH8
+  set injH8 [mkdrv [slurp $RRSRC] [file join $fH8 drv.tcl] \
+    "set tcases {} ; set hcases \[list hp\] ; set dcases \[list st1\] ; set xschem_cmd \[list [file join $fH8 standin.sh]\]"]
+  lassign [rundrv $fH8 [list HOME=$cH8 TMPDIR=$tH8 DEVDISPLAY_WM=none DEVDISPLAY_NUM=$n1 T1_LANES=2 T1_DISPLAY=private]] rch8 outh8
+  set th8 [regexp -all -inline -line {^test home: throwaway (\S+) } $outh8]
+  set th8a [lindex $th8 1] ; set th8b [lindex $th8 3]
+  set lp8 {} ; regexp -line {^lanes: 2 -- the display arm runs beside the headless arm, in a lane of its own \(pid ([0-9]+)\)} $outh8 -> lp8
+  set hh8 {} ; regexp {STANDIN DISPLAY=\S+ HOME=(\S+)} [slurp [file join $fH8 hp.log]] -> hh8
+  set dh8 {} ; regexp {STANDIN DISPLAY=\S+ HOME=(\S+)} [slurp [file join $fH8 st1.disp.log]] -> dh8
+  check H8a-two-lanes-two-throwaways-the-display-lane-arms-its-own-named-by-its-pid \
+    [expr {$injH8 && $rch8 == 0 && [llength $th8] == 4 && $th8a ne $th8b && $lp8 ne {}
+           && [file normalize [file dirname $th8a]] eq [file normalize $tH8] && [file normalize [file dirname $th8b]] eq [file normalize $tH8]
+           && [regexp "^xschem-test-home\\.$lp8\\." [file tail $th8b]] && $hh8 eq $th8a && $dh8 eq $th8b}] \
+    "-- rc=$rch8; throwaways announced: [list $th8a $th8b] (two, different, both directly under $tH8); the lane's pid $lp8 must name the second;\
+ the headless case saw HOME=$hh8 (must be the run's), the display case HOME=$dh8 (must be the lane's)"
+  check H8b-two-lanes-both-throwaways-are-gone-with-nothing-left-carrying-them \
+    [expr {$th8a ne {} && $th8b ne {} && ![file exists $th8a] && ![file exists $th8b]
+           && [llength [procs_with_env HOME $th8a]] == 0 && [llength [procs_with_env HOME $th8b]] == 0
+           && [llength [reapers_in $th8a]] == 0 && [llength [reapers_in $th8b]] == 0
+           && [entries $tH8] eq {} && [snap $cH8] eq $sH8 && ($lp8 eq {} || ![running $lp8])}] \
+    "-- left: run home=[file exists $th8a] lane home=[file exists $th8b]; processes with either as HOME: [list [procs_with_env HOME $th8a] [procs_with_env HOME $th8b]]; reapers: [list [reapers_in $th8a] [reapers_in $th8b]]; entries left under $tH8: [list [entries $tH8]]; the lane still running=[expr {$lp8 ne {} && [running $lp8]}]; the canary home unchanged=[expr {[snap $cH8] eq $sH8}]"
+  reap_scratch_displays
 }
 
 ## =========================================================================
@@ -2758,6 +2793,40 @@ check X4-the-tcases-arm-starts-tclsh-and-every-registered-tcase-runs-the-binary-
  [llength $X_TC] registered tcase(s) ([join $X_TC {, }]) contributing $X_TCSEEN command line(s) that run the binary\
  (0 would make this row vacuous, which is exactly how it rots);\
  lines missing `--nogui` (must be none): [expr {[llength $X_TCBAD] ? [join $X_TCBAD {; }] : {none}}]"
+
+## X5 -- THE DISPLAY LANE'S ARM (T1_LANES=2, 2026-11-28). A fifth `eval exec`
+## site starts the display lane: X1 derives it like the others and calls it
+## `no-binary` (it starts tclsh), so -- as X4 does for `tcases` -- this row asks
+## the questions that keep it safe from the other end. Its command must
+##   * strip DISPLAY (`-u DISPLAY`), so nothing the lane starts can inherit the
+##     launching shell's screen even if a later edit adds an un-routed child;
+##   * start tclsh on THIS driver ($::t1_script, set from `info script`), so the
+##     lane's children are exactly X1's own population (the dcases arm, routed
+##     through `$dd exec`) and the lane is armed by the driver's own
+##     `source test_utility.tcl` -- the reason G2 lists run_regression.tcl as armed;
+##   * hand it HOME as the REAL home, so its arm makes a FRESH throwaway rather
+##     than nesting in the run's (H8a measures that it does).
+## And a plant: the same predicate on a copy with the lane's `-u DISPLAY`
+## removed must say no, or the row is green on a scan that reads nothing.
+proc dx_lane {txt} {
+  set v {}
+  foreach x [dx_sites $txt] { if {[lindex $x 0] eq {lanecmd}} { set v $x } }
+  if {$v eq {}} { return [list 0 {no `eval exec $lanecmd` site}] }
+  set c [lindex $v 2]
+  set ok [expr {[lindex $v 3] eq {no-binary} && [regexp -- {env\s+-u\s+DISPLAY\s} $c]
+                && [regexp {\stclsh\s+\$::t1_script\]} $c] && [regexp {\sHOME=\$::t1_home\(real\)\s} $c]}]
+  return [list $ok $c]
+}
+lassign [dx_lane $X_RR] x5ok x5code
+set x5script [regexp -line {^\s*set\s+t1_script\s+\[file normalize \[info script\]\]} [join [dx_code $X_RR] \n]]
+set x5copy [string map [list {env -u DISPLAY HOME=$::t1_home(real)} {env HOME=$::t1_home(real)}] $X_RR]
+lassign [dx_lane $x5copy] x5sab -
+set x5armed [expr {[lsearch -exact [dict get $g2 armed] tests/run_regression.tcl] >= 0}]
+check X5-the-display-lane-is-started-with-DISPLAY-stripped-on-this-driver-with-the-real-HOME-and-the-plant-is-caught \
+  [expr {$x5ok && $x5script && $x5armed && $x5copy ne $X_RR && !$x5sab}] \
+  "-- the lane's command: `$x5code` (must strip DISPLAY, start `tclsh \$::t1_script`, pass HOME=\$::t1_home(real)): ok=$x5ok;\
+ \$t1_script is this driver's own `info script`=$x5script; G2 lists tests/run_regression.tcl as armed=$x5armed;\
+ the copy with the lane's `-u DISPLAY` removed was edited=[expr {$x5copy ne $X_RR}] and judged safe=$x5sab (must be 0)"
 
 cleanup_started
 if {$fail == 0} {

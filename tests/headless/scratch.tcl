@@ -123,6 +123,21 @@ proc test_scratch {tag} {
   return $d
 }
 
+## The directory xschem took as its STARTUP directory: where it names an
+## untitled buffer and writes that buffer's `untitled~.sch` autosave. It is
+## $PWD when set, else getcwd() -- Tcl_AppInit in src/xinit.c prefers $PWD
+## because it keeps symlinks -- and it is NOT always [pwd]: run_suites.sh hands
+## every run a private $PWD (suite_cwd.sh), and T1's display lane hands its
+## cases one of their own (T1_LANES, tests/run_regression.tcl), while the cwd
+## stays where it was. A row asserting "no untitled backup was written in the
+## startup directory" must look HERE, or it watches a directory xschem never
+## writes and passes on a suite that does -- and, under T1_LANES=2, watches the
+## one the OTHER lane writes.
+proc test_startup_dir {} {
+  if {[info exists ::env(PWD)] && $::env(PWD) ne {}} { return $::env(PWD) }
+  return [pwd]
+}
+
 ## Drop a scratch dir early (optional; exit-time cleanup already covers it).
 proc test_scratch_drop {d} {
   set i [lsearch -exact $::__scratch_dirs $d]

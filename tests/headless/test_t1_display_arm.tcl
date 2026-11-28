@@ -36,6 +36,11 @@
 # the detector keys on, started as siblings of the driver copy (a driver never
 # counts its own ancestors or descendants -- row TD6 is that half).
 #
+# TWO LANES (T1_LANES=2, 2026-11-28): rows TD1-TD12 pin T1_LANES=1, the
+# one-lane contract; rows TDL1-TDL4 run the same fixture with T1_LANES=2, where
+# the display arm runs in a lane of its own and the headless arm's display rows
+# get a private display the run takes for them alone.
+#
 # TD11 is the population row: every registered hcases suite that prints a
 # `skip:` line gated on `devdisplay.sh status` is run with a state dir and
 # number naming the fixture display -- the shape the private arm hands them --
@@ -157,9 +162,15 @@ proc mkdrv {name} {
 ## Run a driver copy with a clean environment naming the fixture dev display.
 ## `anc`, when given, is a shell binary renamed so that it is the driver's
 ## ANCESTOR (row TD6); the shell is kept alive around tclsh on purpose.
+## ⚠ T1_LANES=1 UNLESS A ROW SAYS OTHERWISE (2026-11-28, T1_LANES). Rows TD1-TD12
+## are the ONE-LANE contract -- the headless arm's display rows follow the
+## display arm's display -- and that contract still holds whenever T1_LANES=1,
+## so they pin it rather than inherit a default that may change. The two-lane
+## contract (each arm a display of its own) is rows TDL1-TDL4, which pass
+## T1_LANES=2 in `extra`; a later word in `env -i` wins.
 proc rundrv {fd extra {anc {}}} {
   global FH FSD FN
-  set envl [list PATH=$::PATHV HOME=$FH TMPDIR=$::S DEVDISPLAY_NUM=$FN DEVDISPLAY_WM=none {*}$extra]
+  set envl [list PATH=$::PATHV HOME=$FH TMPDIR=$::S DEVDISPLAY_NUM=$FN DEVDISPLAY_WM=none T1_LANES=1 {*}$extra]
   if {$anc eq {}} {
     set cmd [list sh -c {cd "$1" && exec tclsh drv.tcl} sh $fd]
   } else {
@@ -226,7 +237,7 @@ proc unhold {ps} {
 ## ---------------------------------------------------------------------------
 set FN [free_num]
 if {[auto_execok Xvfb] eq {} || $FN eq {}} {
-  skip TD0-TD11 "no Xvfb, or no free fixture display number from [expr {[info exists ::env(XSCHEM_T1DA_BASE)] ? $::env(XSCHEM_T1DA_BASE) : 240}] up, so nothing here could run"
+  skip TD0-TD12-TDL1-TDL4 "no Xvfb, or no free fixture display number from [expr {[info exists ::env(XSCHEM_T1DA_BASE)] ? $::env(XSCHEM_T1DA_BASE) : 240}] up, so nothing here could run"
   cleanup
   puts "RESULT: ALL PASS ($npass checks)"
   puts "OVERALL: ok ($npass checks)"
@@ -511,6 +522,77 @@ foreach {lab extra holds} [list private [list T1_DISPLAY=private] 0 auto-in-use 
 check TD12-no-display-arm-at-all-the-hcases-child-is-not-handed-the-dev-display \
   [expr {$td12n == 2 && [llength $td12] == 0}] \
   "-- $td12n drive(s) with an Xvfb that will not start; the hcases stand-in must see a devdisplay.sh status that is NOT 0 (and the arm must say NONE). Not so (must be none): [expr {[llength $td12] ? [join $td12 {; }] : {none}}]"
+
+## ---------------------------------------------------------------------------
+## TDL -- TWO LANES (T1_LANES=2, 2026-11-28): EACH ARM A DISPLAY OF ITS OWN.
+## With a display lane the display arm's display is chosen by the lane, with
+## the one-lane code (so TD1-TD9's choices hold for it), and the headless arm's
+## display rows get a PRIVATE Xvfb the run takes for them alone -- never the
+## display arm's, so no headless window can land where a pixel suite is
+## reading. TDL1 idle: the lane attaches, the headless rows get a private
+## display that is not the dev display. TDL2 T1_DISPLAY=private: two private
+## displays, and different. TDL3 an xschem on the dev display: the lane steps
+## aside and names exactly that holder -- not its own run (an ancestor) nor the
+## run's headless children. TDL4 the headless arm's display will not start: one
+## lane, said, and then the one-lane contract (TD12's) holds.
+## ---------------------------------------------------------------------------
+proc lane_hnum {out} {
+  set n {} ; regexp -line {^lanes: the headless arm's display rows get a PRIVATE Xvfb :([0-9]+) } $out -> n
+  return $n
+}
+proc lane_on {out} { regexp -line {^lanes: 2 -- the display arm runs beside the headless arm} $out }
+proc lane_blocks {fd} {
+  set b {}
+  foreach l [split [slurp [file join $fd results.log]] \n] { if {[regexp {^\S+\.log$} $l]} { lappend b $l } }
+  return $b
+}
+lassign [mkdrv dl1] fdl1 injdl1
+lassign [rundrv $fdl1 [list T1_LANES=2]] rcdl1 outdl1
+set adl1 [arm_of $outdl1]
+set sdl1 [standin [file join $fdl1 st1.disp.log]]
+set hdl1 [standin [file join $fdl1 hprobe.log]]
+set ndl1 [lane_hnum $outdl1]
+check TDL1-two-lanes-idle-the-lane-attaches-and-the-headless-rows-get-a-private-display-of-their-own \
+  [expr {$injdl1 && $rcdl1 == 0 && [lane_on $outdl1] && [lindex $adl1 0] eq {attached} && [dict get $sdl1 DISPLAY] eq ":$FN"
+         && $ndl1 ne {} && $ndl1 != $FN && [dict get $hdl1 DISPLAY] eq {unset} && [dict get $hdl1 DDNUM] eq $ndl1
+         && [file normalize [dict get $hdl1 DDDIR]] ne [file normalize $FSD] && [dict get $hdl1 DDSTATUS] eq {0}
+         && [lane_blocks $fdl1] eq {hprobe.log st1.disp.log}}] \
+  "-- rc=$rcdl1 lanes-line=[lane_on $outdl1] arm=[list $adl1] (must be attached); the display case saw DISPLAY=[dict get $sdl1 DISPLAY] (must be :$FN);\
+ the headless arm's own display :$ndl1 (must exist and not be :$FN); the hcases stand-in saw [list $hdl1] (DISPLAY unset, DDNUM=$ndl1, not the fixture state dir, status 0);\
+ blocks [list [lane_blocks $fdl1]] (must be hprobe.log then st1.disp.log)"
+
+lassign [mkdrv dl2] fdl2 injdl2
+lassign [rundrv $fdl2 [list T1_LANES=2 T1_DISPLAY=private]] rcdl2 outdl2
+set adl2 [arm_of $outdl2]
+set sdl2 [standin [file join $fdl2 st1.disp.log]]
+set hdl2 [standin [file join $fdl2 hprobe.log]]
+set ndl2 [lane_hnum $outdl2]
+check TDL2-two-lanes-private-two-private-displays-and-different \
+  [expr {$injdl2 && $rcdl2 == 0 && [lane_on $outdl2] && [lindex $adl2 0] eq {private}
+         && [dict get $sdl2 DISPLAY] eq ":[lindex $adl2 1]" && $ndl2 ne {} && $ndl2 != [lindex $adl2 1]
+         && [dict get $hdl2 DDNUM] eq $ndl2 && [dict get $hdl2 DDSTATUS] eq {0} && [dict get $hdl2 DISPLAY] eq {unset}}] \
+  "-- rc=$rcdl2 arm=[list $adl2] (must be private); the display case saw [dict get $sdl2 DISPLAY]; the headless rows' display :$ndl2 and the stand-in saw [list $hdl2] (DDNUM=$ndl2, which must differ from the display arm's, status 0)"
+
+set pxl3 [hold [list DISPLAY=:$FN] $hx $NAP]
+lassign [mkdrv dl3l] fdl3l injdl3l
+lassign [rundrv $fdl3l [list T1_LANES=2]] rcdl3 outdl3
+unhold [list $pxl3]
+set adl3 [arm_of $outdl3]
+check TDL3-two-lanes-the-lane-steps-aside-for-a-holder-and-names-only-it \
+  [expr {$injdl3l && $rcdl3 == 0 && [lane_on $outdl3] && [lindex $adl3 0] eq {private}
+         && [named_pids $outdl3] eq [list $pxl3] && [lindex $adl3 1] ne [lane_hnum $outdl3]}] \
+  "-- holder pid $pxl3 (comm xschem, DISPLAY=:$FN): rc=$rcdl3 arm=[list $adl3] (must be private, and not the headless arm's :[lane_hnum $outdl3]); IN-USE names [list [named_pids $outdl3]] (must be exactly the holder: the lane's own run is its ancestor and the run's headless children are not on the dev display)"
+
+lassign [mkdrv dl4] fdl4 injdl4
+lassign [rundrv $fdl4 [list PATH=$fxb:$::PATHV T1_LANES=2 T1_DISPLAY=private]] rcdl4 outdl4
+set hdl4 [standin [file join $fdl4 hprobe.log]]
+check TDL4-two-lanes-whose-headless-display-will-not-start-run-one-lane-and-say-so \
+  [expr {$injdl4 && $rcdl4 == 0 && ![lane_on $outdl4]
+         && [regexp -line {^lanes: the headless arm's own display would not start .* -- running one lane} $outdl4]
+         && [regexp -line {^display arm: NONE} $outdl4] && [dict get $hdl4 DDSTATUS] ne {<absent>} && [dict get $hdl4 DDSTATUS] ne {0}
+         && [lane_blocks $fdl4] eq {hprobe.log st1.disp.log}}] \
+  "-- an Xvfb that exits at once, first on PATH: rc=$rcdl4, two-lanes line present=[lane_on $outdl4] (must be 0), fallback line present=[regexp -line {^lanes: the headless arm's own display would not start} $outdl4] (must be 1),\
+ display arm NONE=[regexp -line {^display arm: NONE} $outdl4], the hcases stand-in saw [list $hdl4] (status must not be 0: TD12's contract), blocks [list [lane_blocks $fdl4]]"
 
 ## ---------------------------------------------------------------------------
 ## TL -- THE LAUNCHERS STEP ASIDE TOO (stage E). xvfb_arm.sh asks the same
