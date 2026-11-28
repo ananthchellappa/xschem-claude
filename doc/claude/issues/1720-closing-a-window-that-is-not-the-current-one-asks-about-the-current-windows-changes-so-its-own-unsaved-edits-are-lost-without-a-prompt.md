@@ -187,20 +187,28 @@ merged result with probes. Three things were the public code's and are repaired 
   current context, and with the question up the third window closed by its own button (a
   window manager's delete request passes the dialog's grab). `destroy_window()` then went
   back to the freed context on either answer and xschem died. It now looks the context up
-  again after the question and goes back to the main window. Rows `N6` (tabbed interface
-  off and on, OK and Cancel). The two reviews here had not tried a third window; the private
-  tree's older code had this check, which is how its reviewers saw it.
+  again after the question; when it is gone, the window the question was about takes its
+  place: after Cancel it is the current context, after OK the close goes where a close of
+  the current window goes (the tab last visited, else the main window). Rows `N6` (tabbed
+  interface off, on, and on with a second tab in front; OK and Cancel). A first cut went
+  back to the main window's first slot; the review of the repair showed that with a second
+  tab in front the main window then turned to its first tab and a wire drawn there went
+  into a sheet that was not shown. The two reviews here had not tried a third window; the
+  private tree's older code had this check, which is how its reviewers saw it.
 - **A copy stranded by a menu.** With a copy riding the pointer in one window, posting a menu
   of another window made that window current; the window with the copy takes the pointer
   back only as a redraw, so the copy could not be placed and the clicks meant for it acted
   on the other window's sheet. A posted menu no longer takes the context from a window with
   a copy up (`menu_window_current`, `src/xschem.tcl`), the limit the key rule already had.
-  Rows `P5` and `M4`.
+  Rows `P5` and `M4`. The price, as before issue 1720: while a copy rides the pointer, a
+  menu of another window acts on the window with the copy (`File > Close schematic` in the
+  main window's menu then closes the separate window that holds the copy).
 - **`xschem new_schematic destroy .drw` with tabs** asked, closed nothing, and OK had removed
   the `~`: issue 1783 item 12, row `X7`.
 
-Three more were measured and left, the same before and after this work: issue 1783 items 13
-to 15.
+Six more were measured and left: issue 1783 items 13 to 18 (13 to 16 the same before and
+after this work; 17 and 18 reachable by a script, or by a close button pressed while a
+question of Quit is up).
 
 **The suite leaves the saved-geometry file as it found it (row `Z1`, added 2026-11-28).** The
 suite pins its main window at `+0+0`, xschem's exit stored that place in `~/.xschem/geometry`

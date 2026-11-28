@@ -854,12 +854,18 @@ band N {
     ## main window, a second window with an edit, and a third window that is the CURRENT context
     ## when the second window's close button is pressed. With the question up the third window's own
     ## close button is pressed; it has no edit and closes. The call that was waiting used to make
-    ## that freed context current on either answer, and xschem died. It goes back to the main
-    ## window. Found by the review of the port to the private tree, whose own older repair of the
-    ## close button looked the context up again after the question.
-    foreach {tb tname} {0 off 1 on} {
+    ## that freed context current on either answer, and xschem died. The window the question was
+    ## about takes its place: after Cancel it is the current context, after OK the close goes where
+    ## a close of the current window goes: the tab last visited (the legs "front", with a second tab
+    ## in front in the main window), else the main window. Found by the review of the port to the
+    ## private tree, whose own older repair of the close button looked the context up again after
+    ## the question; the legs "front" by the review of this repair, whose first cut went to the
+    ## main window's first tab.
+    foreach {tb tname} {0 off 1 on 1 front} {
         foreach {ans left} {ok 0 cancel 1} {
             reset_all; tabbed $tb
+            set back .drw
+            if {$tname eq "front"} { set back [tab2 $LV] }
             set k1 [second]; set top1 [winfo toplevel $k1]; edit
             xschem new_schematic create_window {} $LV; update
             set k2 [xschem get current_win_path]; set top2 [winfo toplevel $k2]
@@ -869,10 +875,16 @@ band N {
             set pre [xschem get current_win_path]
             set err [press_close $k1]
             set ::MBHOOK {}
-            check "N6.$tname.$ans tabbed interface $tname, a third window current, the second window's close button                   pressed, the third window closed by its own button while the question is up, answered $ans:                   xschem lives, ONE prompt, the second window [expr {$left ? "stays" : "goes"}], the third is                   gone, and the main window is the current context (err/the nested close/prompts/second/                   third/current/semaphore; current before: [expr {$pre eq $k2 ? {the third window} : $pre}])" \
+            check "N6.$tname.$ans tabbed interface [expr {$tb ? "on" : "off"}][expr {$tname eq "front" ? ", a second tab in front" : ""}],\
+                   a third window current, the second window's close button pressed, the third window closed\
+                   by its own button while the question is up, answered $ans: xschem lives, ONE prompt, the\
+                   second window [expr {$left ? "stays and is the current context" : "goes and the main window's sheet in front is the current context"}],\
+                   the third is gone, and the tab in front is the one that was (err/the nested close/prompts/\
+                   second/third/current/tab in front/semaphore; current before:\
+                   [expr {$pre eq $k2 ? {the third window} : $pre}])" \
                 [list $err $::again [lindex [asked] 0] [winfo exists $top1] [winfo exists $top2] \
-                      [xschem get current_win_path] [xschem get semaphore]] \
-                [list {} {{}} 1 $left 0 .drw 0]
+                      [xschem get current_win_path] [frontwin] [xschem get semaphore]] \
+                [list {} {{}} 1 $left 0 [expr {$left ? $k1 : $back}] $back 0]
         }
     }
     reset_all; tabbed 0

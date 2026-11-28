@@ -3116,10 +3116,17 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
       /* THE CONTEXT THIS CALL GOES BACK TO was closed while the prompt was up: a third window, the
        * current one when this window's close button was pressed, closed by its own close button (a
        * window manager's delete request passes the dialog's grab). savectx then pointed at a freed
-       * context and the tail below made it current: xschem died on either answer. The main window
-       * takes its place. Row N6 of tests/headless/test_close_other_window_1720.tcl. */
+       * context and the tail below made it current: xschem died on either answer. The window the
+       * question was about takes its place, as if it had been the current one all along: after
+       * Cancel it stays current, and after OK the tail goes where a close of the current window
+       * goes (the tab last visited, else the main window). Going to the main window's first slot
+       * instead left the main window on its first tab whichever tab was in front.
+       * Row N6 of tests/headless/test_close_other_window_1720.tcl. */
       for(i = 0; i < MAX_NEW_WINDOWS; ++i) if(save_xctx[i] == savectx) break;
-      if(i == MAX_NEW_WINDOWS) savectx = save_xctx[0];
+      if(i == MAX_NEW_WINDOWS) {
+        savectx = closectx;
+        other = 0;
+      }
       closectx->semaphore--;
       if(strcmp(tclresult(),"ok")==0) close = 1;
     }

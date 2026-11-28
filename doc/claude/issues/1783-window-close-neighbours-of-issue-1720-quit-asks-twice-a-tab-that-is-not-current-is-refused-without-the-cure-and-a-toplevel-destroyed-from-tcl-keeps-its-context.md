@@ -1,6 +1,6 @@
 # 1783 — window-close neighbours of issue 1720: Quit asks twice, a tab that is not current is refused without the cure, and a toplevel destroyed from Tcl keeps its context
 
-**STAMP:** `v1 claim=partial tree=21480dcfc stamped=2026-11-28 fix=partial open=11 by=backlog1128-driver`
+**STAMP:** `v1 claim=partial tree=21480dcfc stamped=2026-11-28 fix=partial open=14 by=backlog1128-driver`
 
 Found on 2026-11-28 by crew B of the backlog batch while it repaired the close button of a
 window that is not the current one (issue 1720). Each has another cause than that issue, so
@@ -165,6 +165,38 @@ before and after the second pass the sheet stays on screen with its edit and rea
 unmodified, because nothing is left to swap in. Since the second pass its `~` is gone as
 well; before, the `~` stayed and the next open offered the edit back. Measured by the review
 of the port to the private tree, not repaired.
+
+## 16. A click on a tab button of the main window strands a copy being placed in a separate window
+
+Tabs on, a copy riding the pointer in a separate window, a tab button of the main window
+clicked (the pointer reaches the tab strip without crossing the main canvas): the tab becomes
+current, and back in the separate window the Enter only borrows it for a redraw. The copy
+stays frozen, and the click meant to place it selects in the main window's sheet. The same
+before the second pass. It is the mechanism the menus had (issue 1720, rows `P5`, `M4`),
+through a door that repair did not touch. Measured by the review of that repair, not
+repaired.
+
+## 17. A scripted `xschem exit closewindow force` while a window's question is up clears its modified flag and closes nothing
+
+While a window's `UNSAVED` question is up, a script runs `xschem exit closewindow force`:
+the command acts on that window, sets it unmodified, and the guard for a question that is
+already up closes nothing. The question answered Cancel: the window stays open with its edit
+and reads unmodified, so its next close asks nothing. Before issue 1720's repair the window
+closed at once, as the script asked. Only a script gets there. Measured by the review of
+the repair, not repaired.
+
+## 18. With tabs, the main window's close button pressed while a question of Quit's sweep is up
+
+Three tabs, the sweep asking about the second: the main window's close button makes the first
+tab current, `xschem exit closewindow` asks about it if it is modified, swaps it with the
+second tab and clears its modified flag, and `destroy_tab()` then refuses because the sweep
+is asking. With the sweep answered Cancel the two tabs have changed places, and a first tab
+that was modified and answered OK stays open, reads unmodified and keeps its edit in memory.
+With the sweep answered OK the sheet that was in the first tab is closed in place of the
+tab asked about, which survives, still modified; Quit then asks about it again. No sheet is
+dropped without a question. A cure by reading: let `xschem exit` return before it asks or
+swaps while a question of the sweep is up. Measured by the review of the repair, not
+repaired.
 
 ## Seen and left: two prompts for one window through Quit
 
