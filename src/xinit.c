@@ -52,6 +52,14 @@ static char drw_front_win[WINDOW_PATH_SIZE] = ".drw";
 /* ==0 if no additional windows/tabs, ==1 if one additional window/tab, ... */
 static int window_count = 0;
 static int last_created_window = -1;
+/* Non-zero while a question of Quit's sweep is up (destroy_all_windows(), destroy_all_tabs()).
+ * A window's close button is a window manager's delete request and gets through the dialog's
+ * grab: pressed for another window and answered OK while the sweep waited, it freed a context
+ * the sweep still held (the one it goes back to at its end) and xschem died. While it is set,
+ * destroy_window() and destroy_tab() close nothing: the question that is up comes first.
+ * The sibling, for the sweep, of the guard destroy_window() has for its own question
+ * (issue 1783; row N5 of tests/headless/test_close_other_window_1720.tcl). */
+static int sweep_asking = 0;
 static Xschem_ctx *old_xctx;
 /* Cadence-style window numbering (doc/claude/specs/window_numbering.md): 1 and 2 are
  * reserved for the CIW and the Library Manager, so editor contexts start at 3 and the
@@ -233,6 +241,55 @@ static void note_drw_front(void)
 {
   if((!xctx->top_path || !xctx->top_path[0]) && xctx->current_win_path && xctx->current_win_path[0])
     my_strncpy(drw_front_win, xctx->current_win_path, S(drw_front_win));
+}
+
+/* A VISIT (issue 1720). The tab menu (tab_context_menu and tab_ctx_cmd, xschem.tcl) looks at a
+ * tab without showing it: `xschem new_schematic switch <tab> {} 0`, something read or saved
+ * there, then a switch back. While the visited tab is current the record above names it, which
+ * the highlight guards rely on. When the visit started in a SEPARATE window, the way back does
+ * not touch the record (note_drw_front() is for tabs), so it went on naming a tab the canvas
+ * never showed: the main window's close button and menus then acted on that hidden tab, and
+ * the pointer coming back onto the main canvas turned the window to it. So the record as it
+ * stood when such a visit began is kept here and put back by new_schematic() when the context
+ * returns to a separate window; anything that draws a tab on the canvas ends the visit first
+ * (note_drw_front_drawn(), and note_tab_drawn() from draw()), because the canvas then shows
+ * that tab. The tab menu's Close answered Cancel comes back with a drawing switch and has
+ * drawn no tab: the record is put back there too (row F7). Rows F5 and F6 of tests/headless/test_close_other_window_1720.tcl. */
+static char drw_front_before_visit[WINDOW_PATH_SIZE] = "";
+
+/* the record after a tab was DRAWN on the main canvas: a visit, if one was on, is over */
+static void note_drw_front_drawn(void)
+{
+  drw_front_before_visit[0] = '\0';
+  note_drw_front();
+}
+
+/* draw() says a tab is being drawn on the main canvas: the canvas shows the current tab from
+ * now on, so a visit that stayed where it went (`xschem load -window <tab>` from a separate
+ * window: a switch that does not draw, then the load draws there) is no visit any more and
+ * the record kept for the way back is dropped. Not for a separate window's draw. */
+void note_tab_drawn(void)
+{
+  if(drw_front_before_visit[0] && xctx && (!xctx->top_path || !xctx->top_path[0]))
+    drw_front_before_visit[0] = '\0';
+}
+
+/* THE CONTEXT THE MAIN WINDOW SHOWS: `.drw`, or with tabs the tab in front of it. Whoever asks
+ * "what does the main window act on" asks here (the user's ruling of 2026-11-28 on issue 1720):
+ * its close button and its menus (main_window_current, xschem.tcl, through `xschem get
+ * drw_front_win`), and an event that arrives through its canvas while a separate window is the
+ * current context (handle_window_switching(), callback.c).
+ * This is drw_front_win CHECKED against the contexts that exist: destroy_all_tabs() does not
+ * move the record when it drops the tab in front, and the place of a closed tab can be taken by
+ * a separate window (row F4). A record that no longer names a live tab answers `.drw`. A tab
+ * the tab menu only visited is not in the record once the visit is over (drw_front_before_visit
+ * above). */
+const char *main_window_ctx_path(void)
+{
+  int n = get_tab_or_window_number(drw_front_win);
+  if(n > 0 && n < MAX_NEW_WINDOWS && save_xctx[n] && !strcmp(drw_front_win, window_path[n]) &&
+     (!save_xctx[n]->top_path || !save_xctx[n]->top_path[0])) return drw_front_win;
+  return ".drw";
 }
 
 static int window_state (Display *disp, Window win, char *arg) {/*{{{*/
@@ -2516,7 +2573,15 @@ static int switch_window(int *window_count, const char *win_path, int tcl_ctx)
     dbg(0, "new_schematic(\"switch\"...): no window to switch to found: %s\n", win_path);
     return 1;
   }
-  if(n == 0) my_snprintf(my_win_path, S(my_win_path), ".drw");
+  /* my_win_path is the WIDGET the context draws on, tested below for existence. The tab in front
+   * has none of its own: it is what the main canvas shows. This function is also the redraw-only
+   * switch of callback() (`switch_no_tcl_ctx`), which borrows the tab in front for an Expose of
+   * the main canvas and goes BACK to that tab after borrowing a separate window; with the tab's
+   * own path here both were refused as "has been destroyed" and the context stayed where it was
+   * (issue 1720; row F3 of tests/headless/test_close_other_window_1720.tcl holds the way back).
+   * A tab that is not in front is refused as before: nothing shows it. */
+  if(n == 0 || !strcmp(window_path[n], main_window_ctx_path()))
+    my_snprintf(my_win_path, S(my_win_path), ".drw");
   /* else my_snprintf(my_win_path, S(my_win_path), ".x%d.drw", n); */
   else my_snprintf(my_win_path, S(my_win_path), "%s", window_path[n]);
   if(*window_count) {
@@ -2576,6 +2641,10 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
     dbg(1, "new_schematic() switch_tab: %s\n", new_path);
     /* if no matching tab found --> do nothing */
     if(n >= 0 && n < MAX_NEW_WINDOWS) {
+      /* a switch that does not draw, made from a separate window, begins a visit: keep the
+       * record of the tab the canvas shows (drw_front_before_visit) */
+      if(!dr && xctx->top_path && xctx->top_path[0] && !drw_front_before_visit[0])
+        my_strncpy(drw_front_before_visit, drw_front_win, S(drw_front_before_visit));
       tclvareval("save_ctx ", xctx->current_win_path, NULL);
       /* xctx->menu_removed should be unique for all tabs in tabbed interface */
       /* same for tcl vars fullscreen and toolbar_visible */
@@ -2608,7 +2677,8 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
         tcleval(nwcmd);
       }
       tcleval("tab_queue STORE");
-      note_drw_front(); /* issue 0073: track the tab now shown on .drw */
+      /* issue 0073: track the tab now shown on .drw. A switch that draws ends a visit. */
+      if(dr) note_drw_front_drawn(); else note_drw_front();
       return 0;
     } else return 1;
   }
@@ -2879,7 +2949,7 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
   }
   load_schematic(1,fname, 1, confirm);
   if(dr & 1) {
-    note_drw_front(); /* issue 0073: this new tab now owns the shared .drw canvas */
+    note_drw_front_drawn(); /* issue 0073: this new tab now owns the shared .drw canvas */
     if(!loaded && !(dr & 2) ) zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97); /* draw */
     else draw();
   }
@@ -3016,6 +3086,7 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
      * and the call that was waiting on the dialog came back and wrote into the freed context.
      * Band N of tests/headless/test_close_other_window_1720.tcl. */
     if(asking[slot]) return;
+    if(sweep_asking) return; /* a question of Quit's sweep is up: see sweep_asking */
     if(closectx != xctx) {
       other = 1;
       if(xctx->current_win_path) tclvareval("save_ctx ", xctx->current_win_path, NULL);
@@ -3032,9 +3103,7 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
        * again afterwards (row X3) */
       closectx->semaphore++;
       asking[slot] = 1;
-      tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-              "[get_cell [xschem get schname] 0]"
-              ": UNSAVED data: want to exit?\"");
+      ask_drop_unsaved();
       asking[slot] = 0;
       /* ANOTHER door closed this window while its prompt was up (no pointer or key gets through
        * the dialog's grab, a script does: `xschem new_schematic destroy_all force`). Its context is
@@ -3138,11 +3207,10 @@ static void destroy_tab(int *window_count, const char *win_path)
       dbg(0, "new_schematic(\"destroy_tab\", %s): must be in this tab to destroy\n", win_path);
       return;
     }
+    if(sweep_asking) return; /* a question of Quit's sweep is up: see sweep_asking */
     end_live_fluid_drag(); /* issue 1716 G1: see end_live_fluid_drag() (callback.c) and destroy_window() */
     if(hierarchy_modified() && has_x) { /* current level OR a dirty ancestor (deep-close guard) */
-      tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-              "[get_cell [xschem get schname] 0]"
-              ": UNSAVED data: want to exit?\"");
+      ask_drop_unsaved();
       if(strcmp(tclresult(),"ok")==0) close = 1;
     }
     else close = 1;
@@ -3191,7 +3259,7 @@ static void destroy_tab(int *window_count, const char *win_path)
       resetwin(1, 1, 1, 0, 0);
       set_modify(-1); /* sets window title */
       tcleval("tab_queue STORE");
-      note_drw_front(); /* issue 0073: the surviving tab now owns the shared .drw canvas */
+      note_drw_front_drawn(); /* issue 0073: the surviving tab now owns the shared .drw canvas */
       draw();
     }
   } else {
@@ -3199,7 +3267,9 @@ static void destroy_tab(int *window_count, const char *win_path)
   }
 }
 
-static void destroy_all_windows(int *window_count, int force)
+/* keep: NULL, or the path of one window that is neither asked about nor closed (Quit asks the
+ * window it was pressed in first and closes it last: quit_ask_others, xschem.tcl; issue 1783) */
+static void destroy_all_windows(int *window_count, int force, const char *keep)
 {
   int i;
   Xschem_ctx *savectx;
@@ -3214,6 +3284,7 @@ static void destroy_all_windows(int *window_count, int force)
      * tests/headless/test_close_other_window_1720.tcl. */
     if(xctx->current_win_path) tclvareval("save_ctx ", xctx->current_win_path, NULL);
     for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
+      if(keep && !strcmp(window_path[i], keep)) continue;
       if(window_path[i][0]) {
         if(has_x) {
           tkwin = Tk_NameToWindow(interp, window_path[i], mainwindow); /* NULL if win_path not existing */
@@ -3231,9 +3302,9 @@ static void destroy_all_windows(int *window_count, int force)
           /* reset old focused window so callback() will force repaint on expose events */
           dbg(1, "destroy_all_windows(): top_path=%s\n", xctx->top_path);
           if(!force && hierarchy_modified() && has_x) { /* current level OR a dirty ancestor */
-            tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-                    "[get_cell [xschem get schname] 0]"
-                    ": UNSAVED data: want to exit?\"");
+            sweep_asking++;
+            ask_drop_unsaved();
+            sweep_asking--;
             if(strcmp(tclresult(),"ok")==0) close = 1;
           }
           else close = 1;
@@ -3277,7 +3348,7 @@ static void destroy_all_windows(int *window_count, int force)
   }
 }
 
-static void destroy_all_tabs(int *window_count, int force)
+static void destroy_all_tabs(int *window_count, int force, const char *keep) /* keep: see destroy_all_windows() */
 {
   int i;
   Xschem_ctx *savectx;
@@ -3288,6 +3359,7 @@ static void destroy_all_tabs(int *window_count, int force)
     /* issue 1720: the tab left current keeps its Tcl side -- see destroy_all_windows() (row U3.on) */
     if(xctx->current_win_path) tclvareval("save_ctx ", xctx->current_win_path, NULL);
     for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
+      if(keep && !strcmp(window_path[i], keep)) continue;
       if(window_path[i][0]) {
         xctx = save_xctx[i];
         close = 0;
@@ -3296,9 +3368,9 @@ static void destroy_all_tabs(int *window_count, int force)
         if(!force) end_live_fluid_drag();
         /* reset old focused window so callback() will force repaint on expose events */
         if(!force && hierarchy_modified() && has_x) { /* current level OR a dirty ancestor */
-          tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-                  "[get_cell [xschem get schname] 0]"
-                  ": UNSAVED data: want to exit?\"");
+          sweep_asking++;
+          ask_drop_unsaved();
+          sweep_asking--;
           if(strcmp(tclresult(),"ok")==0) close = 1;
         }
         else close = 1;
@@ -3379,17 +3451,30 @@ int new_schematic(const char *what, const char *win_path, const char *fname, int
       destroy_tab(&window_count, win_path);
     }
   } else if(!strcmp(what, "destroy_all")) {
+    /* win_path: empty asks about each window, `keep:<path>` asks about each but <path>, which is
+     * left alone, anything else closes them all unasked (force) */
+    const char *keep = (win_path && !strncmp(win_path, "keep:", 5)) ? win_path + 5 : NULL;
+    int force = (!keep && win_path && win_path[0]) ? 1 : 0;
     if(!tabbed_interface) {
-      destroy_all_windows(&window_count, (win_path && win_path[0]) ? 1 : 0);
+      destroy_all_windows(&window_count, force, keep);
     } else {
-      destroy_all_tabs(&window_count, (win_path && win_path[0]) ? 1 : 0);
+      destroy_all_tabs(&window_count, force, keep);
     }
   } else if(!strcmp(what, "switch")) {
     /* a real window switches like windowed mode (keeps its own X canvas); only pure
      * tabs use switch_tab (shared canvas). Holds even in tabbed mode so windows and
      * tabs can coexist (doc/claude/specs/multi_window_detach.md) */
     int ret;
-    if(is_window_context(win_path)) ret = switch_window(&window_count, win_path, 1);
+    if(is_window_context(win_path)) {
+      ret = switch_window(&window_count, win_path, 1);
+      /* Back in a separate window after a visit to a tab that was not shown: no tab was
+       * drawn meanwhile (that would have ended the visit), so the main canvas still shows
+       * what it showed before, and the record is put back (drw_front_before_visit, above). */
+      if(!ret && drw_front_before_visit[0]) {
+        my_strncpy(drw_front_win, drw_front_before_visit, S(drw_front_win));
+        drw_front_before_visit[0] = '\0';
+      }
+    }
     else if(tabbed_interface) ret = switch_tab(&window_count, win_path, dr);
     else ret = switch_window(&window_count, win_path, 1);
     /* Pass 2a: the now-front schematic may (or may not) have blinking highlights; (re)start

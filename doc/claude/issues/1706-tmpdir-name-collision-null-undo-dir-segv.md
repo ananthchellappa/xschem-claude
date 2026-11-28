@@ -397,3 +397,8 @@ header of the suite names the pair each row holds.
 
 The third sighting's remark that `tests/headless/run_suites.sh` scored a run that died at
 exit as PASS is about the harness and is not changed by this work.
+
+## The user's ruling of 2026-11-28
+
+Entered on the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd): `sig_handler()` making no emergency directory
+for a window that pushed nothing, and printing one line instead, stays as built.

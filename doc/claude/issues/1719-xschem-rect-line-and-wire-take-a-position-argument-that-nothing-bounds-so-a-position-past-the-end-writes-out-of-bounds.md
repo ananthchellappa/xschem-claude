@@ -1,6 +1,6 @@
 # 1719 — `xschem rect`, `xschem line` and `xschem wire` take a position argument that nothing bounds, so a position past the end or below -1 writes outside the object array
 
-**STAMP:** `v1 claim=fixed tree=21480dcfc stamped=2026-11-28 fix=taken open=1 by=backlog1128-A`
+**STAMP:** `v1 claim=fixed tree=21480dcfc stamped=2026-11-28 fix=taken open=0 by=backlog1128-A`
 
 Found by the selection-look batch's crew in an old fixture of `test_grid_toggle_sel_gc`, which
 called `xschem rect 4 0 0 100 100` meaning layer 4. The verb has no layer argument (its usage is
@@ -153,7 +153,7 @@ Everything above this heading is the record as filed and describes the tree befo
   process under valgrind (a `skip:` line where valgrind is not installed). It also holds that
   the results file was loaded when the raw calls were made.
 
-### Still open
+### Kept on purpose (ruled on 2026-11-28, see the end of this file)
 
 1. **A position that is not a number is still read as 0**, as `atoi()` always read it, and so is
    stored at the front. This is kept on purpose: the scripts of `tests/create_save/tests` write
@@ -170,14 +170,12 @@ a position with the ellipse attributes of the LAST rectangle of the layer; `xsch
 without a display prints two `tclvareval(): error executing .statusbar.12 ...` lines a call; and
 `xschem logic_set <n> <num>` with a very large `num` does not come back.
 
-### Decisions that are the user's
+### The user's rulings of 2026-11-28
 
-On the rulings page of 2026-11-28 (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd), each with what is built and the other choices:
+Entered on the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd), all three as built:
 
 1. Text where a position is expected is still accepted and read as position 0 (item 1 of
-   "Still open").
+   "Still open", which is thereby decided and no longer open).
 2. `xschem raw value` and `xschem raw values` answer nothing, with no error, for a dataset the
-   file does not hold. The other choice is a Tcl error naming the datasets it holds;
-   `calc::overshoot` (`src/calculator.tcl`) tests for the empty answer.
-3. The test-only verb `xschem test_store_pos` ships in the binary. Without it the bound in the
-   store functions has no row.
+   file does not hold.
+3. The test-only verb `xschem test_store_pos` stays in the binary.

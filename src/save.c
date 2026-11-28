@@ -6741,6 +6741,8 @@ int backup_file_name(char *dest, int destsize, const char *src)
   return 1;
 }
 
+static int backup_claimed_elsewhere(const char *bak);
+
 /* Autosave: write the current schematic content to its "~" backup file WITHOUT
  * touching the live buffer's identity, selection, timestamp or title (unlike
  * save_schematic). Used as the on-disk persistence of unsaved edits, so a descend
@@ -6808,7 +6810,9 @@ void remove_backup_if_owned(void)
   if(!name || !name[0]) return;
   if(!backup_file_name(bak, S(bak), name)) return;
   if(strcmp(bak, xctx->backup_owned)) return; /* not ours: leave it where it is */
-  xunlink(bak);
+  /* nor while another open window or tab still relies on it (issue 1720): this context gives
+   * up its claim, the file stays for the other one (backup_claimed_elsewhere(), below) */
+  if(!backup_claimed_elsewhere(bak)) xunlink(bak);
   xctx->backup_owned[0] = '\0';
 }
 
@@ -6897,6 +6901,115 @@ int hierarchy_modified(void)
       return 1;
   }
   return 0;
+}
+
+/* 1 when a context OTHER than the current one still relies on the "~" file `bak`: it wrote that
+ * path last (backup_owned), or it left one of the levels above it with unsaved edits in that
+ * file at descend (sch_backup_mine[]). Ownership of a "~" is recorded per context, the file is
+ * one per cell: two windows on one cell, or a window opened on an instance of a sheet that has
+ * unsaved edits (open_sub_schematic, xschem.tcl: the new window loads that "~" and copies the
+ * marks of the levels above), claim the same file. Removing it under the other context left
+ * that window reading modified with nothing behind it: its next descend and return loaded the
+ * cell from disk, the edit gone, nothing asked. For ask_drop_unsaved() below and for
+ * remove_backup_if_owned() (the No of a close or quit, `xschem backup drop`; go_back's No). */
+static int backup_claimed_elsewhere(const char *bak)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  char other[PATH_MAX];
+  int w, i;
+
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx) continue;
+    if(!strcmp(bak, c->backup_owned)) return 1;
+    for(i = 0; i < c->currsch; ++i) {
+      if(c->sch_backup_mine[i] && c->sch[i] &&
+         backup_file_name(other, S(other), c->sch[i]) && !strcmp(bak, other)) return 1;
+    }
+  }
+  return 0;
+}
+
+/* THE ONE QUESTION EVERY CLOSE ASKS: "<cells>: UNSAVED data: want to exit?", for the current
+ * context. Asked by every door that drops a schematic without saving it: destroy_window(),
+ * destroy_tab(), destroy_all_windows() and destroy_all_tabs() (xinit.c), the arms of `xschem
+ * exit` and `xschem ask_unsaved` (scheduler.c). Each of them tests hierarchy_modified() first;
+ * this function is what they ask with. Returns 1 for OK, and leaves "ok" or "cancel" as the Tcl
+ * result, which is what its callers read.
+ *
+ * WHICH CELLS IT NAMES (issue 1783, item 5). The question used to name the cell on screen,
+ * whichever cell held the edit: a window on a parent sheet, edited, then descended into a clean
+ * child asked about the child. hierarchy_modified() answers for the current level AND for every
+ * level above it whose edits this session left in its "~" backup at descend; the question now
+ * names exactly those, the one on screen first, then upwards, separated by ", ". With only the
+ * level on screen modified the text is what it was.
+ *
+ * WHAT OK DROPS (the user's ruling of 2026-11-28 on issue 1720). OK means "drop these edits",
+ * so the "~" files that hold them go too, as No at Quit's "Save changes before quitting?" has
+ * always done (hierarchy_close, xschem.tcl): a "~" left beside a cell means a crash, and the next
+ * open of that cell offers it back (spec B8, doc/claude/specs/descend_hierarchy_in_memory.md).
+ * Three limits, each a way OK could otherwise remove work nobody agreed to drop:
+ *  - only the files of the cells the question NAMED. With the autosave switched off at close
+ *    time the levels above are not named (hierarchy_modified() cannot vouch for them), so their
+ *    files stay (row B7);
+ *  - only files this session wrote (issue 1486): a level above by xctx->sch_backup_mine[], the
+ *    level on screen by xctx->backup_owned (rows B4, B6);
+ *  - not a file another open window or tab still relies on: backup_claimed_elsewhere() (row B5).
+ * Cancel removes nothing. Nothing is removed either when the context that was asked about is no
+ * longer the current one when the answer comes back: a script can close it, or switch away,
+ * while the dialog is up, and the files of whatever context is current then are not this
+ * question's to remove (row N4).
+ * Rows: bands B and H and row N4 of tests/headless/test_close_other_window_1720.tcl. */
+int ask_drop_unsaved(void)
+{
+  char *msg = NULL;
+  char bak[PATH_MAX];
+  char named[CADMAXHIER]; /* 1 for each level above the one on screen that the question names */
+  int named_cur = 0;      /* 1 when it names the level on screen */
+  struct stat sb;
+  int i, ok;
+  Xschem_ctx *asked = xctx;
+
+  for(i = 0; i < CADMAXHIER; ++i) named[i] = 0;
+  if(xctx->modified) {
+    named_cur = 1;
+    my_strdup2(_ALLOC_ID_, &msg, get_cell_w_ext(xctx->sch[xctx->currsch], 0));
+  }
+  if(tclgetboolvar("autosave_backup")) {
+    for(i = xctx->currsch - 1; i >= 0; --i) {
+      if(xctx->sch_backup_mine[i] && xctx->sch[i] &&
+         backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb)) {
+        named[i] = 1;
+        if(msg) my_strcat(_ALLOC_ID_, &msg, ", ");
+        my_strcat(_ALLOC_ID_, &msg, get_cell_w_ext(xctx->sch[i], 0));
+      }
+    }
+  }
+  /* asked with nothing to name (a caller that did not test hierarchy_modified()): the cell on screen */
+  if(!msg) my_strdup2(_ALLOC_ID_, &msg, get_cell_w_ext(xctx->sch[xctx->currsch], 0));
+  my_strcat(_ALLOC_ID_, &msg, ": UNSAVED data: want to exit?");
+  /* through a variable: a cell name is data, never script */
+  tclsetvar("unsaved_prompt_msg", msg);
+  my_free(_ALLOC_ID_, &msg);
+  tcleval("tk_messageBox -type okcancel -parent [xschem get topwindow] -message $unsaved_prompt_msg");
+  ok = !strcmp(tclresult(), "ok");
+  if(ok && xctx == asked) {
+    for(i = 0; i < xctx->currsch; ++i) {
+      if(named[i] && backup_file_name(bak, S(bak), xctx->sch[i])) {
+        if(!backup_claimed_elsewhere(bak)) xunlink(bak);
+        if(!strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
+        xctx->sch_backup_mine[i] = 0;
+      }
+    }
+    if(named_cur && xctx->sch[xctx->currsch] &&
+       backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]) && !strcmp(bak, xctx->backup_owned)) {
+      if(!backup_claimed_elsewhere(bak)) xunlink(bak);
+      xctx->backup_owned[0] = '\0';
+    }
+  }
+  Tcl_SetResult(interp, ok ? "ok" : "cancel", TCL_STATIC);
+  return ok;
 }
 
 int save_schematic(const char *schname, int fast) /* 20171020 added return value */
@@ -7340,6 +7453,16 @@ static void undo_dir_failed(void)
   my_snprintf(msg, S(msg), "No undo directory could be created in %s: undo of %s is "
          "kept in memory. Options > Undo buffer on Disk tries the disk again.", dir, whose);
   statusmsg_hold(msg, 1);
+  /* The status bar keeps a held line until the next click (statusmsg_hold(), scheduler.c), and
+   * the edit that brings this one is usually followed by another click at once: in chained wire
+   * drawing the line was on screen for under a second, and the user who looked for it on
+   * 2026-11-28 did not see it. The CIW keeps what it is told, so the same sentence goes there
+   * too (row E8 of tests/headless/test_undo_dir_fail_1725.tcl). Through a variable: the
+   * directory name is data. */
+  if(has_x) {
+    tclsetvar("ciw_line", msg);
+    tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $ciw_line note}");
+  }
 }
 
 /* create undo directory in XSCHEM_TEMP_DIR

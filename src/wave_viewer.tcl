@@ -27857,6 +27857,9 @@ proc wviewer::strip_bindings {wp} {
   # the tag set_bindings puts first on every schematic canvas is not a
   # viewer's (wviewer::key_door_detach): the tags below go in by index
   wviewer::key_door_detach $wp
+  # nor is the tag that makes a schematic canvas's window current on a key (issue 1720,
+  # key_window_attach in src/xschem.tcl): a viewer's keys are its filter's
+  if {[info commands ::key_window_detach] ne {}} { key_window_detach $wp }
   # issue 0171: the viewer's OWN key defaults (Ctrl-D = Clear All) live on the
   # shared `WaveViewer` bindtag, which the sweep above cannot reach and an rc
   # file can bind before any viewer exists. Inserted at index 1 — right after

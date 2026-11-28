@@ -16755,9 +16755,7 @@ proc setup_tabbed_interface {} {
   }
   # update tabbed window close (X) function
   if {$tabbed_interface} {
-    wm protocol . WM_DELETE_WINDOW {
-      xschem exit closewindow
-    }
+    wm protocol . WM_DELETE_WINDOW main_window_close ;# issue 1720: see main_window_close
   # restore non tabbed window close function for main window
   } else {
     wm protocol . WM_DELETE_WINDOW {
@@ -17147,6 +17145,7 @@ proc get_lastopened {} {
 # should proceed with the actual teardown, 0 if the user cancelled (abort, stay put).
 # doc/claude/specs/descend_hierarchy_in_memory.md
 proc hierarchy_close {action} {
+  set ::hierarchy_close_no 0
   # Issue 1716 G1: Ctrl-Q / Ctrl-W pressed with Button-1 still held (or File > Quit during a
   # keyboard 'm' move) reach here with a fluid drag LIVE, whose shapes are committed on screen
   # while the sheet still reads clean. End it as its release would, so the prompts below ask about
@@ -17166,7 +17165,23 @@ proc hierarchy_close {action} {
     set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
     set ans [ask_save "Schematic \"$cell\" has unsaved changes.\n\nSave changes before $verb?"]
     if {$ans eq {}} { return 0 }                       ;# Cancel -> abort
-    if {$ans eq {yes}} { xschem save } else { xschem backup remove } ;# discard -> drop ~
+    if {$ans eq {yes}} {
+      xschem save
+      # Yes, and the save did not happen (the file could not be written, "Save anyway?" was
+      # declined, a Save As was cancelled): the sheet still reads modified, and the answer was
+      # not "drop it". The close or quit stops here. It used to go on, and a Quit with no other
+      # window open, or Ctrl-W, then dropped the sheet unasked (issue 1783; row Q4 of
+      # tests/headless/test_close_other_window_1720.tcl).
+      if {[xschem get modified]} { return 0 }
+    } else {
+      # discard -> drop the ~, if it is this window's and no other open window or tab still
+      # relies on it. It used to be `xschem backup remove`, which removes it whoever needs it:
+      # Ctrl-W answered No in a tab opened on an instance of an edited sheet took that sheet's
+      # ~ away, and the sheet lost its edit at its next descend and return (issue 1720, row B8
+      # of tests/headless/test_close_other_window_1720.tcl).
+      xschem backup drop
+      set ::hierarchy_close_no 1                       ;# the answer was No: read by quit_xschem
+    }
   }
   return 1
 }
@@ -17177,6 +17192,60 @@ proc close_schematic_window {} {
   xschem exit force   ;# prompts already handled above -> force skips the generic one
 }
 
+# Issue 1720 (the user's ruling of 2026-11-28): THE MAIN WINDOW ACTS ON ITS OWN SHEET. Its close
+# button and its menus run commands that act on the CURRENT context, and the current context
+# follows the pointer onto a canvas: from a separate window's canvas straight to the main window's
+# title bar or menu bar the separate window was still current, so the main window's close button
+# asked about and closed THAT window, and `File > Close schematic` in the main window's menu did
+# the same. This makes the context the main window shows the current one: `.drw`, or with tabs the
+# tab in front (`xschem get drw_front_win`). Returns the path that was current when it had to
+# switch, {} otherwise. A busy context refuses the switch, as ever, and the answer is then {}.
+# Bands C and P of tests/headless/test_close_other_window_1720.tcl.
+proc main_window_current {} {
+  set old [xschem get current_win_path]
+  set front [xschem get drw_front_win]
+  if {$old eq $front} { return {} }
+  xschem new_schematic switch $front
+  if {[xschem get current_win_path] ne $front} { return {} }
+  return $old
+}
+
+# The main window's close button with the tabbed interface on (the script of its window manager
+# delete request). It used to be a bare `xschem exit closewindow`. If xschem is still running
+# afterwards and the window that was current is still open, that window is current again, as it
+# is after the same button with the tabbed interface off.
+proc main_window_close {} {
+  set old [main_window_current]
+  xschem exit closewindow
+  if {$old eq {}} return
+  foreach w [xschem windows] {
+    if {[lindex $w 0] eq $old} { xschem new_schematic switch $old; return }
+  }
+}
+
+# Quit, after No at its own question for the window it was pressed in ($pressed): ask about every
+# OTHER sheet, each once, by the engine's own question, and close the ones that agree. Returns 1
+# when every one of them agreed (quit_xschem then closes $pressed unasked and exits). Returns 0
+# when one was kept: the quit stops, $pressed stays with its edit, and its "~" is written again
+# (hierarchy_close removed it at No). The main window's sheet is asked about last, without
+# closing it (`xschem ask_unsaved`). Issue 1783 item 1.
+proc quit_ask_others {pressed} {
+  xschem new_schematic destroy_all keep:$pressed
+  set agreed [expr {[xschem new_schematic ntabs] == ($pressed eq {.drw} ? 0 : 1)}]
+  if {$agreed && $pressed ne {.drw}} {
+    xschem new_schematic switch .drw
+    # a busy context refuses the switch: an answer about another sheet is not the main
+    # window's, so the quit stops with nothing dropped
+    if {[xschem get current_win_path] eq {.drw}} { set agreed [xschem ask_unsaved] } else { set agreed 0 }
+  }
+  catch {xschem new_schematic switch $pressed}
+  if {!$agreed} {
+    if {[xschem get current_win_path] eq $pressed} { xschem backup write }
+    return 0
+  }
+  return 1
+}
+
 proc quit_xschem { {force {}}} {
   global tabbed_interface
 
@@ -17184,6 +17253,7 @@ proc quit_xschem { {force {}}} {
   # per-cell prompts first. Only force the teardown when this is the sole window, so
   # any OTHER open windows still get their own unsaved-data prompt via destroy_all.
   if {$force eq {}} {
+    set pressed [xschem get current_win_path]
     if {![hierarchy_close quit]} return
     # item 16: prompt to save any dirty ASE-L session before exit; a Cancel on
     # any aborts the quit. No-op when no ASE window is open (and when ase_window
@@ -17192,6 +17262,20 @@ proc quit_xschem { {force {}}} {
       if {![ase::ui::prompt_all_on_quit]} return
     }
     if {[xschem new_schematic ntabs] == 0} { set force force }
+    # Issue 1783 item 1: QUIT ASKED TWICE about the window it was pressed in. hierarchy_close
+    # has put its question for this window, and after No ("do not save") the sheet still reads
+    # modified: with other windows or tabs open the unforced destroy_all below, or the `xschem
+    # exit closewindow` after it, asked "UNSAVED data: want to exit?" for the same sheet again.
+    # Now the others are asked first (quit_ask_others) and this window, already answered, is
+    # closed last and only if every one of them agreed: a Cancel anywhere stops the quit and
+    # this sheet stays, with its edit. Only after a real No, and only if this window is still
+    # the current one (the ASE-L prompt above runs an event loop); otherwise the old flow
+    # below asks as it always did. Band Q of tests/headless/test_close_other_window_1720.tcl.
+    if {$force eq {} && $::hierarchy_close_no && [xschem get modified]
+        && [xschem get current_win_path] eq $pressed} {
+      if {![quit_ask_others $pressed]} return
+      set force force
+    }
   }
   xschem new_schematic destroy_all $force
   xschem new_schematic switch .drw
@@ -17637,6 +17721,42 @@ proc _size_new_window_apply {win} {
   wm geometry $win ${w}x${h}+60+60
 }
 
+# Issue 1720 (the user's ruling of 2026-11-28): A KEY ACTS ON THE WINDOW IT IS TYPED IN, also a key
+# this file or an rc file binds on the canvas itself. Such a binding never reaches the engine's
+# event entry, where the same rule lives for every other key (handle_window_switching(),
+# callback.c): the Cadence-style profile binds many (i, q, X, Ctrl-X, Ctrl-N ...), each acting on
+# the current context, and the current context follows the pointer, not the keyboard.
+# So every schematic canvas carries this binding tag ahead of its own bindings; its one binding
+# makes the context the canvas shows current (`xschem callback_key_window`) and lets the key go on.
+# It stands AFTER the waveform viewer's key door (wviewer::key_door_tag): a key the viewer takes
+# never gets here. A viewer's own canvas does not carry it (wviewer::strip_bindings takes it off
+# with its own tag); a key the viewer's filter hands to the engine is settled there.
+# Rows Y6 (the binding) and Y10 (its place in the tag list) of
+# tests/headless/test_close_other_window_1720.tcl.
+proc key_window_tag {} { return XschemKeyWindow }
+proc key_window_attach {cv} {
+  if {[info commands bindtags] eq {} || ![winfo exists $cv]} { return 0 }
+  set tag [key_window_tag]
+  if {[bind $tag <KeyPress>] eq {}} { bind $tag <KeyPress> {catch {xschem callback_key_window %W}} }
+  set tags [bindtags $cv]
+  if {[lsearch -exact $tags $tag] < 0} {
+    set i 0
+    if {[info commands ::wviewer::key_door_tag] ne {}} {
+      set i [expr {[lsearch -exact $tags [wviewer::key_door_tag]] + 1}]
+    }
+    bindtags $cv [linsert $tags $i $tag]
+  }
+  return 1
+}
+proc key_window_detach {cv} {
+  if {[info commands bindtags] eq {} || ![winfo exists $cv]} { return 0 }
+  set tags [bindtags $cv]
+  set i [lsearch -exact $tags [key_window_tag]]
+  if {$i < 0} { return 0 }
+  bindtags $cv [lreplace $tags $i $i]
+  return 1
+}
+
 proc set_bindings {topwin} {
 global env has_x OS autofocus_mainwindow hi_descend_key
   ###
@@ -17717,6 +17837,8 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     # binds for it: a binding tag placed before the canvas's own asks first
     # (wviewer::key_door, src/wave_viewer.tcl, where the reasons are).
     if {[info commands ::wviewer::key_door_attach] ne {}} { wviewer::key_door_attach $topwin }
+    # a key acts on the window it is typed in, canvas-level bindings included (issue 1720)
+    key_window_attach $topwin
     if {$autofocus_mainwindow} {
       bind $topwin <Motion> "focus $topwin; xschem callback %W %T %x %y 0 0 0 %s"
     } else {
@@ -19807,9 +19929,7 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
   if { $rootwin ne {.} } {
     wm protocol $rootwin WM_DELETE_WINDOW "xschem new_schematic destroy $topwin.drw {}"
   } elseif {$tabbed_interface} {
-    wm protocol $rootwin WM_DELETE_WINDOW {
-      xschem exit closewindow
-    }
+    wm protocol $rootwin WM_DELETE_WINDOW main_window_close ;# issue 1720: see main_window_close
   } else {
     wm protocol $rootwin WM_DELETE_WINDOW {
        set old  [xschem get current_win_path]
@@ -19832,10 +19952,18 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
   # canvas does (a busy context refuses the switch, as ever). A menu that already has a
   # -postcommand keeps it, run after the switch: it reads the context too. Band M of
   # tests/headless/test_close_other_window_1720.tcl.
+  # The main window's menus are the mirror (the user's ruling of 2026-11-28): they make the context
+  # the main window shows current, which with tabs is the tab in front -- see main_window_current.
+  # Band P of the same suite.
   if { $rootwin ne {.} } {
     foreach m [winfo children $topwin.menubar] {
       if {[winfo class $m] ne {Menu}} continue
       $m configure -postcommand "[list xschem new_schematic switch $topwin.drw]\n[$m cget -postcommand]"
+    }
+  } else {
+    foreach m [winfo children $topwin.menubar] {
+      if {[winfo class $m] ne {Menu}} continue
+      $m configure -postcommand "main_window_current\n[$m cget -postcommand]"
     }
   }
 

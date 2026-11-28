@@ -42,3 +42,9 @@ is the tree.
 
 Cure, not tried: `scratch.tcl` switches `autosave_backup` off for every suite that does not
 ask for it, or the backup of an untitled sheet goes to the scratch directory.
+
+## The user's ruling of 2026-11-28
+
+On the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd), card "Defects the crews found beside the three":
+"Repair (a) and (b)", which are items 1 and 5 of issue 1783. Everything in this file is left
+filed.

@@ -86,6 +86,8 @@ switch -- $mode {
         leave
     }
     edit {
+        ## the CIW, where the user reads messages; it keeps what it is told (row E8)
+        if {[info commands winfo] ne {}} { catch {ciw_create} ; update }
         xschem new_schematic create .udf {}
         fail_here
         say undo_redo [undo_redo_seq 100]
@@ -104,6 +106,12 @@ switch -- $mode {
         xschem wire 0 0 100 0
         xschem push_undo
         say main_dirs [llength [undo_dirs $good]]
+        ## how often the CIW was told, after every edit above (- without a display or a CIW)
+        set ciw -
+        if {[info commands winfo] ne {} && [winfo exists .ciw.l.t]} {
+            set ciw [regexp -all {No undo directory could be created[^\n]*kept in memory} [.ciw.l.t get 1.0 end]]
+        }
+        say ciw $ciw
         leave
     }
     firstedit {

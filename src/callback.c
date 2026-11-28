@@ -10350,21 +10350,50 @@ static void handle_expose(int mx,int my,int button,int aux)
   XSetClipMask(display, xctx->gc[SELLAYER], None);
 }
 
+/* 1 when the pointer rests inside the canvas of the current context. For the key arm of
+ * handle_window_switching(): while it does, the pointer decides which window a key acts on, as
+ * it always has, whichever window has the keyboard. Asked of Tk (the window under the pointer);
+ * the main window's canvas is `.drw` for each of its tabs. Without a display there is no
+ * pointer and the answer is 0. */
+static int pointer_in_current_canvas(void)
+{
+  const char *cv;
+
+  if(!has_x) return 0;
+  cv = (xctx->top_path && xctx->top_path[0]) ? xctx->current_win_path : ".drw";
+  return !strcmp(tcleval("winfo containing [winfo pointerx .] [winfo pointery .]"), cv);
+}
+
 static int handle_window_switching(int event, int tabbed_interface, const char *win_path,
                                    char *restore_win)
 {
   int redraw_only = 0;
+  const char *canvas = win_path; /* the widget the event came through, whatever context it shows */
   int n = get_tab_or_window_number(win_path);
   Xschem_ctx **save_xctx = get_save_xctx();
+  int win_is_real, cur_is_real;
+  /* THE MAIN CANVAS SHOWS THE TAB IN FRONT (issue 1720, the user's ruling of 2026-11-28: the main
+   * window acts on its own sheet). Every event of the main window arrives with `.drw`, and `.drw`
+   * is also the name of its FIRST tab. With tabs and a separate window open together, an event
+   * through the main canvas while the separate window was current switched to that first tab,
+   * whichever tab was in front: the pointer coming back onto the main window turned its tab, and
+   * an Expose repainted the first tab's sheet over the one in front. From here on win_path is the
+   * context the canvas SHOWS (main_window_ctx_path(), xinit.c); `canvas` keeps the widget for the
+   * keyboard focus. A tab's own path, which only a script passes, is left as given.
+   * Band F of tests/headless/test_close_other_window_1720.tcl. */
+  if(n == 0) {
+    win_path = main_window_ctx_path();
+    n = get_tab_or_window_number(win_path);
+  }
   /* A real top-level window (non-empty top_path) owns its own X canvas, so focus/
    * expose/enter must switch xctx to it — even in tabbed mode, where windows and
    * tabs now coexist (doc/claude/specs/multi_window_detach.md). Pure tabs share the main
    * canvas and switch via the tab bar, so they stay out of this path. The switch
    * runs when either the event window OR the current context is a real window. */
-  int win_is_real = (n > 0 && save_xctx[n] && save_xctx[n]->top_path && save_xctx[n]->top_path[0]);
-  int cur_is_real = (xctx->top_path && xctx->top_path[0]);
+  win_is_real = (n > 0 && save_xctx[n] && save_xctx[n]->top_path && save_xctx[n]->top_path[0]);
+  cur_is_real = (xctx->top_path && xctx->top_path[0]);
   if(!tabbed_interface || win_is_real || cur_is_real) {
-    if((event == FocusIn  || event == Expose || event == EnterNotify) &&
+    if((event == FocusIn  || event == Expose || event == EnterNotify || event == KeyPress) &&
        strcmp(xctx->current_win_path, win_path) ) {
       struct stat buf;
 
@@ -10412,8 +10441,10 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
         redraw_only = 1;
         my_strncpy(restore_win, xctx->current_win_path, PATH_MAX);
         new_schematic("switch_no_tcl_ctx", win_path, "", 1);
-      /* This does a "temporary" switch just to redraw obscured window parts */
-      } else if(event == Expose || xctx->semaphore >= 1 ) {
+      /* This does a "temporary" switch just to redraw obscured window parts.
+       * Not for a key (issue 1720, below): a key that arrives while the current context is busy
+       * runs in the current context, as it always has. */
+      } else if(event == Expose || (xctx->semaphore >= 1 && event != KeyPress)) {
         dbg(1, "callback(): switching window context for redraw ONLY: %s --> %s\n",
                 xctx->current_win_path, win_path);
         redraw_only = 1;
@@ -10433,8 +10464,39 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
         dbg(1, "callback(): switching window context: %s --> %s, semaphore=%d\n",
                 xctx->current_win_path, win_path, xctx->semaphore);
         new_schematic("switch", win_path, "", 1);
-        if(event == EnterNotify) tclvareval("focus ", win_path, NULL);
+        if(event == EnterNotify) tclvareval("focus ", canvas, NULL);
         dbg(1, "switching to %s\n", win_path);
+      /* A KEY ACTS ON THE WINDOW IT IS TYPED IN (issue 1720, the user's ruling of 2026-11-28),
+       * unless the pointer rests inside the canvas of the window that is current.
+       * The current context follows the pointer onto a canvas; the keyboard focus need not.
+       * After a click on a window's title bar, with the pointer on no canvas, the focus is in
+       * one window while another is still current, and a key typed then ran in that other
+       * window: Ctrl-W in a second window dropped the MAIN window's sheet, unasked. A key press
+       * that arrives through a canvas which does not show the current context makes the context
+       * it shows current first, as the pointer entering that canvas does, and then runs there.
+       * Three limits:
+       *  - not while the pointer rests inside the current context's canvas
+       *    (pointer_in_current_canvas()). There the pointer decides, as before. A first cut let
+       *    the keyboard win there too: a bare Shift typed with the keyboard in another window
+       *    took the context away from under the pointer, no Enter followed (the pointer had
+       *    not moved), and the next click on the canvas under it was dropped or acted on the
+       *    other window's sheet (row Y8). It is also the waveform viewer's rule;
+       *  - idle only, like the arm above: the window that was current keeps whatever gesture
+       *    it had open, exactly as when the pointer leaves it;
+       *  - not away from a window with a copy up (STARTCOPY): the copy across windows owns the
+       *    switching then, through the two Enter arms above, and an Enter back into that
+       *    window would only borrow it for a redraw, leaving the copy out of the mouse's reach
+       *    (row Y9).
+       * A path that names no context is left alone (no line on stderr per key).
+       * callback() reads its per-window settings again after this (see there).
+       * Not reached while a waveform viewer is current and the pointer rests in it: that key is
+       * the viewer's (viewer_takes_foreign_key(), and wviewer::key_door before any canvas
+       * binding). Band Y of tests/headless/test_close_other_window_1720.tcl. */
+      } else if(event == KeyPress && n >= 0 && xctx->semaphore == 0 &&
+                !(xctx->ui_state & STARTCOPY) && !pointer_in_current_canvas()) {
+        dbg(1, "callback(): a key typed in another window: switching window context: %s --> %s\n",
+                xctx->current_win_path, win_path);
+        new_schematic("switch", win_path, "", 1);
       }
 
     }
@@ -10528,6 +10590,28 @@ static int viewer_takes_foreign_key(const char *win_path, int event, KeySym key,
   return !strcmp(tclresult(), "1");
 }
 
+/* THE TCL DOOR OF "A KEY ACTS ON THE WINDOW IT IS TYPED IN" (issue 1720, the user's ruling of
+ * 2026-11-28; the engine's door is the KeyPress arm of handle_window_switching()).
+ * A schematic canvas has key bindings of its own that never reach callback(): the Cadence-style
+ * profile binds many (i, q, X, Ctrl-X, Ctrl-N ...), each acting on the current context and
+ * ending in `break`. A binding tag that set_bindings puts on every schematic canvas, ahead of
+ * the canvas's own bindings (key_window_attach, xschem.tcl), asks here first through `xschem
+ * callback_key_window <canvas>`: the context that canvas shows becomes the current one by the
+ * same rules as for a key that does reach callback(). Returns 1 when the current context changed.
+ * Row Y6 of tests/headless/test_close_other_window_1720.tcl. */
+int key_window_switch(const char *win_path)
+{
+  char restore_win[PATH_MAX];
+  Xschem_ctx *before = xctx;
+
+  /* a widget path only: get_tab_or_window_number() also answers for a cell's file name */
+  if(!has_x || !xctx || !win_path || win_path[0] != '.') return 0;
+  if(get_tab_or_window_number(win_path) < 0) return 0; /* not a canvas of ours */
+  restore_win[0] = '\0';
+  handle_window_switching(KeyPress, tclgetboolvar("tabbed_interface"), win_path, restore_win);
+  return xctx != before;
+}
+
 /* main window callback */
 /* mx and my are set to the mouse coord. relative to window  */
 /* win_path: set to .drw or sub windows .x1.drw, .x2.drw, ...  */
@@ -10613,7 +10697,28 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
 
   /* Schematic window context switch */
   restore_win[0] = '\0';
-  redraw_only = handle_window_switching(event, tabbed_interface, win_path, restore_win);
+  {
+    Xschem_ctx *before = xctx;
+    redraw_only = handle_window_switching(event, tabbed_interface, win_path, restore_win);
+    /* issue 1720: a key typed in a window that was not the current one has just made that window
+     * current, and the key runs there. The settings read at the top of this function are
+     * per-window Tcl variables and the state of the window that WAS current: read them again for
+     * the one the key acts on (row Y4 of tests/headless/test_close_other_window_1720.tcl holds it
+     * for the infix interface). */
+    if(event == KeyPress && xctx != before && !redraw_only) {
+      enable_stretch = tclgetboolvar("enable_stretch");
+      draw_xhair = tclgetboolvar("draw_crosshair");
+      crosshair_size = tclgetintvar("crosshair_size");
+      infix_interface = tclgetboolvar("infix_interface");
+      snap_cursor = tclgetboolvar("snap_cursor");
+      cadence_compat = tclgetboolvar("cadence_compat");
+      persistent_command = tclgetboolvar("persistent_command");
+      wire_draw_active = (xctx->ui_state & STARTWIRE) ||
+                         ((xctx->ui_state2 & MENUSTARTWIRE) && (xctx->ui_state & MENUSTART)) ||
+                         (persistent_command && (xctx->last_command & STARTWIRE));
+      if(has_x) update_statusbar(persistent_command, wire_draw_active);
+    }
+  }
 
   /* artificially set semaphore to allow only redraw operations in switched schematic,
    * so we don't need  to switch tcl context which is costly performance-wise

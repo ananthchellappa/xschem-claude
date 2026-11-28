@@ -131,56 +131,94 @@ repaired tree answer alike.
 - The main window's close button with the tabbed interface off switches to the main window first
   (its own script) and asks about the main window. Unchanged.
 
+## Second pass, 2026-11-28: the user's rulings, built
+
+The user ruled on the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd) the same day. What each ruling was and
+what was built for it; the rows are bands of `tests/headless/test_close_other_window_1720.tcl`
+unless said, and each band is red on the tree as the first pass left it (`a88a9405f`).
+
+| ruling | built | rows |
+|---|---|---|
+| The main window acts on its own sheet (its close button and its menus, while a separate window is current) | `main_window_current` and `main_window_close` (`src/xschem.tcl`): the context the main window shows is made current first, which with tabs is the tab in front (`main_window_ctx_path()`, `src/xinit.c`, read through `xschem get drw_front_win`). The close button's script with the tabbed interface on is `main_window_close`; every top menu of the main window runs `main_window_current` when it is posted. After a close that was cancelled, or that closed a tab, the window that was current is current again. | `C`, `P` |
+| A key acts on the window it is typed in | A key press that arrives through a canvas which does not show the current context makes that context current first, then runs there: `handle_window_switching()` (`src/callback.c`) for a key that reaches the engine, and a binding tag on every schematic canvas (`key_window_attach`, `src/xschem.tcl`, through `xschem callback_key_window`) for a key the canvas binds itself, which never reaches the engine (the Cadence-style profile binds many). Three limits: not while the pointer rests inside the current window's canvas (see below), idle only, and not away from a window with a copy up. `callback()` reads its per-window settings again after such a switch. | `Y` |
+| OK at `UNSAVED data: want to exit?` removes the backup | Every close asks through `ask_drop_unsaved()` (`src/save.c`); on OK it removes the `~` files that hold the dropped edits. Three limits, each found by the review as a way OK removed work nobody agreed to drop: only the files of the cells the question named (`B7`), only files this session wrote (issue 1486; `B4`, `B6`), and not a file another open window or tab still relies on (`B5`: a sheet with unsaved edits whose instance was opened in a new tab lost its edit when that tab was closed). Rows `T2` and `T6` state the ruling for a separate window's close button. | `B`, `T2`, `T6`, `N4` |
+| A separate window's menus make it current (built in the first pass) | confirmed as built | `M` |
+| The refusal of a path that names no window is a message and no Tcl error | confirmed as built | `X5a`, `X5b` |
+| Repair "Quit asks twice" and "the question names the wrong cell" (issue 1783, items 1 and 5) | see that issue | `Q`, `H` |
+
+The two looks (the close button pressed from the main window, a pointer click on a second
+window's menu bar) were made by the user on their own screen the same day: both as expected.
+
+**Found while building, same cause, repaired with it: the main canvas shows the tab in
+front.** Every event of the main window arrives with the path `.drw`, which is also the path
+of its first tab. With tabs and a separate window open together, measured on `a88a9405f`:
+the pointer coming back onto the main canvas from the separate window made the FIRST tab
+current and turned the main window to it, whichever tab was in front; and an Expose of the
+separate window while a tab that is not the first was current left the context on the
+separate window (the way back to a tab was refused as "has been destroyed"). Now an event
+through the main canvas means the tab in front, and the redraw-only switch reaches the tab
+in front. Band `F`; row `F4` holds that a separate window which takes a closed tab's path is
+not taken for the tab in front.
+
+**The key rule has one limit the card did not show: the pointer still decides while it rests
+inside the current window's canvas.** The card's case was a key typed in a window whose title
+bar was clicked, the pointer on no canvas; that is what the rule now repairs. A first cut let
+the keyboard win everywhere. The review measured what that does when the pointer rests inside
+window A's canvas and the keyboard is in window B (after Alt-Tab without moving the pointer):
+a bare Shift typed in B took the context away from A, no Enter followed because the pointer
+had not moved, and the next click on A's canvas was dropped or acted on B's sheet. So in that
+one case the pointer decides, as it did before and as it does for a waveform viewer
+(`viewer_takes_foreign_key()`, `wviewer::key_door`): the key acts on A. Row `Y8`. Row `KM14`
+("the pointer decides") of `tests/headless/test_wave_viewer.tcl` changed one expected value:
+the main window, where the key was typed and the pointer is, is the current context
+afterwards.
+
+**The record of the tab in front, and a tab the tab menu only looks at.** The repairs above
+lean on `drw_front_win` (issue 0073), and the review found it moved by a switch that does not
+draw: the tab menu's Save, Edit netlist and its own posting switch to a tab and back without
+showing it. Started from a separate window, such a visit left the record on the visited tab,
+and the main window's close button then closed a hidden tab unasked. The record as it stood
+when the visit began is now put back when the context returns to the separate window
+(`drw_front_before_visit`, `src/xinit.c`), whether or not that return draws (the menu's Close
+answered Cancel comes back with a drawing switch); a tab that is really drawn on the canvas
+meanwhile ends the visit (`note_tab_drawn()`, called by `draw()`). Rows `F5` to `F8`.
+
+**Two more doors of the same loss, closed in the same pass.** Ctrl-W answered No in a tab
+opened on an instance of an edited sheet removed that sheet's `~` (`hierarchy_close` ran
+`xschem backup remove`, which removes the file whoever needs it; the tree before this work
+did the same). It now runs `xschem backup drop`: the file goes only if this window wrote it
+and no other open window or tab relies on it. Row `B8`. And a window's close button pressed
+while a question of Quit's sweep was up closed that window under the sweep and xschem died
+(older than this work too); such a press now closes nothing (`sweep_asking`, `src/xinit.c`).
+Row `N5`.
+
 ## What is left
 
-1. **The main window's close button with the tabbed interface on** still runs `xschem exit
-   closewindow`, so with a separate window current it asks about, and closes, that separate
-   window instead of the main window's tab. It asks about what it drops, so nothing is lost
-   silently, but it drops the wrong one. Measured, not repaired: which sheet the main window's
-   button should close there (the tab in front on the main canvas) needs that tab from the C
-   side, and the choice is written down in the receipt for the driver to file.
-2. **The main window's own menus while a separate window is current** act on that separate
-   window: the mirror of band `M`. Measured for `File > Close schematic` posted in the main
-   window's menu, tabbed interface off and on: it asks about and closes the other window. Not
-   repaired: with the tabbed interface on it is the choice of item 1.
-3. **A key typed while the keyboard is in a window the pointer has not entered** (Ctrl-W in the
-   verifier's probe) acts on the window the pointer last entered. Whether a key follows the
-   keyboard or the pointer is the user's decision, for the whole editor.
-4. **The menu switch was exercised with the menu's `post`, not with a pointer click on the menu
-   bar**: no tool in the batch presses a mouse button. A look for the user.
-5. **Whether the refusal of a path that names no window should be a Tcl error** is the user's
-   decision; a caller that destroys blindly would see it.
-6. **While a window's prompt is up, Quit's own prompt for that window** was not measured. The
-   driver added what the crew had left open here: `destroy_window()` looks at the window's place
-   again when its prompt comes back, and stops if another door closed the window meanwhile (row
-   `N3`: `xschem new_schematic destroy_all force` run from inside the prompt; red before the
-   guard for the answer OK, where the waiting close went looking for the window again; the
-   Cancel leg holds the behaviour only, the write into the freed context it used to make does
-   not show in a normal build). The main window's close button pressed during the prompt goes
-   through `xschem exit closewindow` into the guard of band `N` (read, not run). What is left is
-   `destroy_all_windows()` asking a second prompt for the same window; no pointer or key reaches
-   Quit through the dialog's grab, so only a script gets there.
-7. **A waveform viewer made by `wviewer::open` was not measured**, only a window branded as one.
-   Its close button is the same script; its menu bar is its own and is not touched here.
-8. **The suite has not run on `:0`** (Xwayland): the crew may not use that display.
+1. **A window's toolbar buttons and tab bar act on the current context.** Not measured and
+   not repaired: the same cause as the menus, for a click on a toolbar button of a window
+   the pointer reached without crossing its canvas.
+2. **While a window's prompt is up, Quit's own prompt for that window** was not measured.
+   `destroy_window()` looks at the window's place again when its prompt comes back and stops
+   if another door closed the window meanwhile (rows `N3`, `N4`). The Cancel leg of `N3`
+   holds the behaviour only.
+3. **A waveform viewer made by `wviewer::open` was not measured**, only a window branded as
+   one. Its close button is the same script; its menu bar and its keys are its own. A key the
+   viewer's filter hands to the engine while another window is current now makes the viewer
+   current (read, not probed).
+4. **The suite has not run on `:0`** (Xwayland), and nothing of the second pass was run on
+   the user's screen.
+5. **After the tab menu's Save, or its Close answered Cancel, for a hidden tab from a separate
+   window, the main window's TITLE names the hidden tab** until the next switch. The record
+   and the canvas are right. Measured by the second review; not repaired.
+6. **An error inside a tab-menu look at a hidden tab leaves that tab current** and the record
+   on it, as before this work. Measured by the second review; not repaired.
+7. **A claim that never ends keeps a `~`.** A window that reloaded its sheet goes on naming
+   the `~` it wrote (`backup_owned`), so OK in another window on that cell leaves the file,
+   and the next open of the cell offers it back. The safe side of the rule; not repaired.
+8. **Closing a clean window opened on an instance of an edited sheet still asks**, naming the
+   edited sheet above it, although that sheet stays open in the other window and OK drops
+   nothing. Not repaired.
 
-Neighbours with another cause, found by the same crew, are issue 1783 (Quit asking twice, a
-tab that is not current refused without the cure, a toplevel destroyed from Tcl, the prompt of
-a window one level down).
-
-## Decisions that are the user's
-
-On the rulings page of 2026-11-28 (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd):
-
-1. What the main window's close button and menus act on while a separate window is current
-   (items 1 and 2 of "What is left").
-2. Whether a key acts on the window it is typed in or on the one the pointer was last in
-   (item 3).
-3. Whether OK at `UNSAVED data: want to exit?` removes the `~` backup, as No at Quit's `Save
-   changes before quitting?` does (`hierarchy_close`, `src/xschem.tcl`). Today it stays; rows
-   `T2` and `T6` assert it as it is.
-4. Whether a separate window's menus make it current when they are posted (built, band `M`).
-5. Whether the refusal of a path that names no window is a Tcl error (item 5).
-
-Two looks are on the same page: the close button pressed from the main window on the user's
-own screen, and a pointer click on a second window's menu bar (item 4).
+Neighbours with another cause are issue 1783: a tab that is not current refused without the
+cure, a toplevel destroyed from Tcl, Quit ending a live drag with the wrong window's Tcl
+settings, a close without a display. Its items 1 and 5 were repaired in the second pass.

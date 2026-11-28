@@ -863,6 +863,37 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   - A reviewer's proposed cure is a hypothesis: `xctx->pop_undo(0, 0)` for an aborted kissing
     move agreed with the disk engine on a display and crashed without one (issue 1785, item
     4). Run a cure on both arms before it goes in.
+- **From the second pass of that batch (the user's rulings on issue 1720, 2026-11-28):**
+  - **A key rule needs two doors.** A key the canvas binds itself (`bind .drw <Key-i> {...;
+    break}`, many in the Cadence-style profile) never reaches `callback()`. A row that sends
+    the key with `xschem callback <canvas> 2 ...` holds the engine's door only; hold the other
+    with `event generate` on a canvas-level binding of the row's own (row `Y6` of
+    `test_close_other_window_1720`).
+  - **A row about which window a key or click acts on says where the real pointer is.** The
+    engine asks Tk for the widget under the pointer; park it with `event generate . <Motion>
+    -warp 1` over no canvas, or warp it into the canvas the row means, and assert `winfo
+    containing` in a fixture leg (rows `Y.f`, `Y8.f`).
+  - **Looking at a tab puts it in front.** A fixture helper that switches to a tab to read or
+    reset something leaves THAT tab in front; a row about "the tab in front" visits the tab
+    it means last and prints which one was in front before the action.
+  - **When a ruling changes a rule, grep the other suites for rows that hold the old one.**
+    `KM14` and `KM21` of `test_wave_viewer` held "the pointer decides" as a fence around the
+    waveform viewer's own rule; they went red only in the neighbour run, and `KM21` was right:
+    it described a case the first cut broke (the next click lost). A red fence row is a
+    reviewer; read what it protects before changing it.
+  - **A review of the repairs found the defects a suite of the builder's own cannot**: four
+    blockers in work whose 99 checks were green (a `~` another window relied on, two unasked
+    drops in Quit, a hidden tab closed). Each came from a second context or a second answer
+    the builder's rows never set up: two windows on one cell, Yes with a save that fails, a
+    visit that does not draw. Ask for those three shapes when a close or quit path changes.
+  - **`[winfo toplevel .drw].x1` is `..x1`**, a path that never exists, so `winfo exists` of
+    it is 0 whatever happened (row `B4`'s first form). Take the toplevel of the window the
+    row made (`set top [winfo toplevel $k]`) while it exists.
+  - **Two generated `<ButtonPress-1>` at one place are a double click** unless each carries
+    its own `-time`; the double click opens a dialog and the probe stalls.
+  - **A backslash before a newline inside a non-raw Python string is eaten**, so a Tcl
+    continuation line written through a patch script arrives joined. Harmless to Tcl, but a
+    later exact-text replace of that line then misses; match by its first words.
 
 ## 7. Scope
 

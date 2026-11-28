@@ -1883,6 +1883,26 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
       abort_operation(deselect);
     }
 
+    /* ask_unsaved
+     *   Ask "<cells>: UNSAVED data: want to exit?" for the current window if its hierarchy
+     *   holds unsaved edits (ask_drop_unsaved(), save.c). Returns 1 when nothing is unsaved,
+     *   when there is no display, or when the answer is OK (the "~" files holding the edits are
+     *   then removed, as at every close); 0 when the answer is Cancel. Nothing is closed.
+     *   For Quit, which asks about the main window's sheet before it closes the window it was
+     *   pressed in (quit_ask_others, xschem.tcl; issue 1783). */
+    else if(!strcmp(argv[1], "ask_unsaved"))
+    {
+      int ok = 1;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(has_x && hierarchy_modified()) {
+        Xschem_ctx *asked = xctx;
+        asked->semaphore++; /* no context switch while the dialog is shown, as destroy_all_windows() */
+        ok = ask_drop_unsaved();
+        if(xctx == asked) asked->semaphore--;
+      }
+      Tcl_SetResult(interp, ok ? "1" : "0", TCL_STATIC);
+    }
+
     /* activate_window <xid>
      *   Ask the WM to raise to the front + focus the top-level X window 'xid' (a hex id
      *   from Tcl `winfo id`) via EWMH _NET_ACTIVE_WINDOW. Raises WITHOUT re-mapping or
@@ -2855,6 +2875,8 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
      * Autosave "~" backup file for the current cell:
      *   write  -> write cellName~.sch from the current (unsaved) buffer
      *   remove -> delete cellName~.sch
+     *   drop   -> delete cellName~.sch if this window wrote it and no other open window or
+     *             tab still relies on it (what No at a close or quit question does)
      *   name   -> return the backup filename (or "" if not applicable)
      * (Hooked automatically to edits in set_modify(); also usable directly.) */
     else if(!strcmp(argv[1], "backup"))
@@ -2863,6 +2885,7 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc < 3) { Tcl_SetResult(interp, "xschem backup: missing subcommand", TCL_STATIC); return TCL_ERROR; }
       if(!strcmp(argv[2], "write")) write_backup();
       else if(!strcmp(argv[2], "remove")) remove_backup();
+      else if(!strcmp(argv[2], "drop")) remove_backup_if_owned();
       else if(!strcmp(argv[2], "name")) {
         char bak[PATH_MAX];
         if(xctx->sch[xctx->currsch] && backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]))
@@ -2907,6 +2930,21 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       dbg(2, "callback %s %s %s %s %s %s %s %s\n",
           argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], argv[9]);
       Tcl_ResetResult(interp);
+    }
+
+    /* callback_key_window win_path
+     *   Make the context that canvas win_path shows the current one, as a key typed in that
+     *   canvas does (issue 1720). For the binding tag every schematic canvas carries ahead of
+     *   its own key bindings (key_window_attach, xschem.tcl). Returns 1 if the current context
+     *   changed, else 0. */
+    else if(!strcmp(argv[1], "callback_key_window"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {
+        Tcl_SetResult(interp, "xschem callback_key_window: usage: callback_key_window win_path", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      Tcl_SetResult(interp, key_window_switch(argv[2]) ? "1" : "0", TCL_STATIC);
     }
 
     /* cellview_path <lib/cell> <view>
@@ -3950,9 +3988,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
            * Fall through to the clear/quit arm instead and leave the viewer alone. */
           if(wc > 0 && first_swappable_ctx() >= 0) {
             if(!force && hierarchy_modified()) {
-              tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-                        "[get_cell [xschem get schname] 0]"
-                        ": UNSAVED data: want to exit?\"");
+              ask_drop_unsaved();
             }
             if(force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
               if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
@@ -3963,9 +3999,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
             }
           } else {
             if(!force && hierarchy_modified()) {
-              tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-                        "[get_cell [xschem get schname] 0]"
-                        ": UNSAVED data: want to exit?\"");
+              ask_drop_unsaved();
             }
             if(force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
                if(closewindow) {
@@ -3995,9 +4029,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
            * workarea actually takes (tabbed_interface defaults to 1). */
           if(wc > 0 && first_swappable_ctx() >= 0) {
             if(has_x && !force && hierarchy_modified()) {
-              tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-                        "[get_cell [xschem get schname] 0]"
-                        ": UNSAVED data: want to exit?\"");
+              ask_drop_unsaved();
             }
             if(!has_x || force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
               if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
@@ -4007,9 +4039,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
             }
           } else {
             if(has_x && !force && hierarchy_modified()) {
-              tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
-                        "[get_cell [xschem get schname] 0]"
-                        ": UNSAVED data: want to exit?\"");
+              ask_drop_unsaved();
             }
             if(!has_x || force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
                if(closewindow) {
@@ -4766,6 +4796,9 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "draw_window")) { /* direct draw into window */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(xctx->draw_window),TCL_VOLATILE);
+          }
+          else if(!strcmp(argv[2], "drw_front_win")) { /* path of the context the main window shows: .drw, or with tabs its tab in front */
+            Tcl_SetResult(interp, (char *)main_window_ctx_path(), TCL_VOLATILE);
           }
           else if(!strcmp(argv[2], "drawwindowid")) { /* X Window id this context draws into; compare numerically to [winfo id <canvas>] */
             char b[32];

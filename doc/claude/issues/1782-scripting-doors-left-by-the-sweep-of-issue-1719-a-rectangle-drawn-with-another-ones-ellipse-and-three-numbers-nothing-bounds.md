@@ -57,3 +57,9 @@ call under valgrind, with no results file loaded and no graph on the sheet. The 
 (`get graph_*`, `graph_marker`, `wave_hilight`, `cursor`) were therefore not reached with data
 behind them; `xschem raw value` and `raw values` were, by the verifier, and are repaired in
 issue 1719.
+
+## The user's ruling of 2026-11-28
+
+On the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd), card "Defects the crews found beside the three":
+"Repair (a) and (b)", which are items 1 and 5 of issue 1783. Everything in this file is left
+filed.

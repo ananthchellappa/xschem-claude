@@ -71,3 +71,9 @@ the selection is after that restore, on both arms; `doc/claude/WIRING.md` applie
 
 `copy_objects()` has the same call. A scripted `xschem copy_objects kissing` made no stub wire
 in the verifier's probe, so that door was not reached either way.
+
+## The user's ruling of 2026-11-28
+
+On the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd), card "Defects the crews found beside the three":
+"Repair (a) and (b)", which are items 1 and 5 of issue 1783. Everything in this file is left
+filed.

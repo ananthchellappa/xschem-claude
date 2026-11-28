@@ -301,7 +301,11 @@
 #       the tag check and the check for a key typed in the second window;
 #       KM23. Green there by construction: KM14's "the pointer decides",
 #       KM21's first check (a fence: its expected values were taken there),
-#       KM22 (a control), the fixtures.
+#       KM22 (a control), the fixtures. (Issue 1720, 2026-11-28, changed what
+#       KM14's "the pointer decides" leaves behind: the main window is the
+#       current context afterwards. KM21's first check is unchanged by it: the
+#       pointer rests in the second window there, and the pointer still
+#       decides.)
 #       RED on the product of the build, before the repair, on the display arm
 #       and again with an action log open: G1f, KM18, KM23 and the error check
 #       of KM14. The repair's other new legs were right on that product,
@@ -4944,8 +4948,11 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
         # a viewer that has just opened leaves it so without the pointer in it),
         # the focus on the main canvas and the pointer over the main canvas: the
         # key is not the viewer's. Both doors ask, the viewer declines, and the
-        # engine gets the key as it always did. The key is the left Shift key,
-        # which the engine has no use for.
+        # engine gets the key. The key is the left Shift key, which the engine
+        # has no use for. Since issue 1720 (2026-11-28: a key typed in a window
+        # acts on that window unless the pointer rests in the current window's
+        # canvas) the main window, where the key was typed and the pointer is,
+        # is the current context afterwards; it used to stay the viewer's.
         raise . ; update
         km_warp .drw 60 60
         for {set i 0} {$i < 100} {incr i} {
@@ -4957,10 +4964,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
         set ::km_via {} ; set km_k14 $::kf_calls
         km_type .drw Shift_L 0
         km_type .drw Shift_L 1 KeyRelease
-        check "KM14 ...the pointer decides: with the viewer's context current, the focus on the main canvas and the pointer over the main canvas, a key typed there is not the viewer's: its filter is not called and the engine gets the key through the main canvas (the context, the window under the pointer, calls of the filter, what the engine was handed)" \
+        check "KM14 ...the pointer decides: with the viewer's context current, the focus on the main canvas and the pointer over the main canvas, a key typed there is not the viewer's: its filter is not called, the engine gets the key through the main canvas, and the main window, where it was typed and the pointer is, is the current context afterwards (issue 1720) (the context, the window under the pointer, calls of the filter, what the engine was handed)" \
           [list [::km_real_xschem get current_win_path] [winfo containing {*}[winfo pointerxy .]] \
                 [expr {$::kf_calls - $km_k14}] $::km_via] \
-          [list $vdrw .drw 0 {{.drw 65505 0}}]
+          [list .drw .drw 0 {{.drw 65505 0}}]
 
         # --- KM16: the editor keys do nothing --------------------------------------
         # The keys that ran an editor verb in a viewer from this state, stock

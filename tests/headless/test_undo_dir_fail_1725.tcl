@@ -31,8 +31,9 @@
 #   C1/C2-<kind>  issue 1725's probe with `create` and with `create_window`: the window
 #                 closes, xschem leaves cleanly, and the user was told once with the cure
 #   E0            the edit that met the bad directory can itself be undone
-#   E1..E7        undo, redo and the next edits in that window; the status bar; the main
-#                 window still on disk; the Options box (display); a clean exit
+#   E1..E8        undo, redo and the next edits in that window; the status bar; the main
+#                 window still on disk; the Options box (display); a clean exit; the CIW
+#                 is told too, once (display)
 #   D1            door `xschem set no_undo 0` and one edit
 #   D2a/D2b/D2c   door undo_shield_push(): a Verilog netlist of a context that failed
 #                 before, one whose own push meets the bad directory, and a SPICE netlist
@@ -178,6 +179,12 @@ if {$gui} {
           display; it runs on the display arm"
 }
 check "E7 that process leaves cleanly" [clean $rc $body] 1
+if {$gui} {
+    check "E8 the CIW is told too, once: the status bar loses its line at the next click, the CIW keeps it" \
+        [val $body ciw] 1
+} else {
+    puts "skip: E8 the CIW gets the sentence -- the CIW needs a display; it runs on the display arm"
+}
 
 # ===========================================================================
 # D -- the other doors of issue 1706 to the same NULL

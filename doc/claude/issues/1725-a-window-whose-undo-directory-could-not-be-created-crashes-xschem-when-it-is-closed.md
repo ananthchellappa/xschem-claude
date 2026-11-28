@@ -1,6 +1,6 @@
 # 1725 — a window whose undo directory could not be created crashes xschem when it is closed
 
-**STAMP:** `v1 claim=fixed tree=21480dcfc stamped=2026-11-28 fix=taken open=2 by=backlog1128-C`
+**STAMP:** `v1 claim=fixed tree=21480dcfc stamped=2026-11-28 fix=taken open=1 by=backlog1128-C`
 
 Found on 2026-11-19 by the second review of issue 1724, while it stress-ran the new
 `test_pin_marker_1724` suite. It is not caused by issue 1724: a binary built from this
@@ -142,33 +142,38 @@ was seen red on the base build `21480dcfc`, on both arms.
   suite's header says which pairs of layers each row holds.
 - **A print whose temporary file cannot be made** is issue 1706's part; rows `F1`, `F2`.
 
-## What is left (`open=2`)
+## The user's rulings of 2026-11-28, and the look
 
-1. **The choice of memory undo over no undo was taken by the crew, not by the user.** It
-   changes what a window does after such a failure and it unticks a box of the Options
-   menu. Going back to "undo disabled, told once" is `undo_dir_failed()` alone: set
-   `no_undo` there instead of the four function pointers. Rows `E0`, `E1`, `E2`, `E6`,
-   `D3`, `D6`, `D2b` and `D2c` state the memory behaviour and would change with it. What
-   speaks for memory undo is the measurement above: with no undo the netlist of a design
-   with sub-sheets comes out short, silently.
-2. **Whether a window opened from the failed one should start on memory undo at all** is
-   the user's as well. Today it does (with a display) and the message says so. Giving such
-   a window its own try at the disk needs a mark on the context, set by
-   `undo_dir_failed()`, and a test of it where a new context reads `undo_type`
-   (`alloc_xschem_data()` in `src/xinit.c`); row `W1` would then expect the disk on both
-   arms. Not built.
+Entered on the rulings page (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd):
+
+1. **Memory undo stays** for a window whose undo directory could not be made (the crew's
+   choice over "undo disabled, told once", now the user's).
+2. **A window or tab opened from such a window starts on memory undo too**, and the message
+   says so: as built.
+3. **The words of the message** are fine as built.
+4. `sig_handler()` making no emergency directory for a window that pushed nothing: as built
+   (the door of issue 1706).
+
+**The look did not find the message.** The user set `XSCHEM_TMP_DIR` to a directory that is
+not there, drew a wire in wire command mode and saw only `DRAW WIRE!` in the status bar.
+Measured afterwards on a hidden display with the same steps through the engine's event entry
+(probe kept outside the tree): the sentence does reach the status bar at the click that
+completes the first wire, in the stock setup and in the Cadence-style one. A held status
+line lasts until the next click (`statusmsg_hold()`), and in chained wire drawing the next
+click follows at once, so the line was on screen for under a second. Why the user saw
+nothing at all was not established beyond that.
+
+Built for it in the second pass of 2026-11-28: `undo_dir_failed()` sends the same sentence to
+the CIW as well, which keeps what it is told. Row `E8` of
+`tests/headless/test_undo_dir_fail_1725.tcl` (display arm) holds that the CIW is told once.
+
+## What is left (`open=1`)
+
+1. **The look is still owed**: the sentence in the CIW, on the user's own screen. Start
+   xschem, type `set XSCHEM_TMP_DIR /no/such/dir` in the CIW before any edit, draw a wire,
+   and read the CIW.
 
 Not an item of this issue, filed as item 4 of issue 1785: the two calls in `src/move.c`
 that name the disk `pop_undo()`. They no longer crash; under memory undo the aborted move is
 still not popped from the undo stack. The driver tried the cure the crew proposed (the call
 through `xctx->pop_undo`) and took it out again: it crashes without a display.
-
-## Decisions that are the user's
-
-On the rulings page of 2026-11-28 (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd): items 1 and 2 of "What is left", and
-
-3. the words of the two stderr lines and of the status bar line of `undo_dir_failed()`;
-4. `sig_handler()` makes no emergency directory for a window that pushed nothing and prints
-   one line instead (the door of issue 1706).
-
-One look is on the same page: the status bar line on the user's own screen.

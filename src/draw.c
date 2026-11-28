@@ -12491,6 +12491,7 @@ void draw(void)
   dbg(1, "draw()\n");
   if(!xctx || xctx->no_draw) return;
   draw_count++; /* test/introspection seam: a full draw is about to run (xschem get drawcount) */
+  note_tab_drawn(); /* issue 1720: the main canvas shows this tab from now on (xinit.c) */
   pin_names_sync_cache(); /* P6: refresh the show_pin_names cache read by the draw_symbol pin pass */
   /* `tk scaling` is a Tk command; under true headless (--nogui, has_x==0) there is no Tk
    * interpreter, so calling it errors ("invalid command name tk"). Skip it and keep the

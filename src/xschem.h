@@ -3329,6 +3329,8 @@ extern void net_hilight_set_sync_force_headless(int v);  /* TEST: run cross-wind
 extern Xschem_ctx *alloc_scratch_xschem_ctx(void);       /* windowless scratch ctx for the deep-gap relay's transient loads */
 extern void free_scratch_xschem_ctx(void);               /* tear down alloc_scratch_xschem_ctx()'s ctx (delete_schematic_data(0)) */
 extern const char *get_drw_front_win(void);              /* win-path of the tab currently shown on the shared .drw canvas (issue 0073) */
+extern void note_tab_drawn(void);                        /* a tab was drawn on the main canvas: a tab-menu visit is over (issue 1720) */
+extern const char *main_window_ctx_path(void);          /* the context the main window shows: .drw, or its tab in front (issue 1720) */
 /* Adaptive net-highlight tick bounds (ms): floor caps the wake rate near a blink edge; the
  * ceiling bounds reconcile lag after an external full draw; BUSY = paused-retry cadence. Shared
  * with scheduler.c's redraw_hilight_region busy path so the two retry cadences can't drift. */
@@ -3446,6 +3448,7 @@ extern int backannotate_at_cursor_b_nograph(void);
 extern int backannotate_at_time(double t);
 /* extern void snapped_wire(double c_snap); */
 extern void unselect_attached_floaters(void);
+extern int key_window_switch(const char *win_path); /* a key typed in a canvas makes the context it shows current (issue 1720) */
 extern int callback(const char *win_path, int event, int mx, int my, KeySym key,
                         int button, int aux, int state);
 /* Phase 3 (action-logging): act_* bodies shared with the `xschem
@@ -3751,6 +3754,7 @@ extern void drop_owned_backup(void);
 extern int level_backup_is_mine(void);
 extern int load_backup_as(const char *cellfile, int set_title);
 extern int hierarchy_modified(void);
+extern int ask_drop_unsaved(void); /* the UNSAVED question of every close; OK drops the "~" files too (save.c) */
 extern void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym);
 extern void push_undo(void);
 extern void pop_undo(int redo, int set_modify_status);
