@@ -1,10 +1,11 @@
 # 1725 — a window whose undo directory could not be created crashes xschem when it is closed
 
-**STAMP:** `v1 claim=open tree=d36cb429e stamped=2026-11-19 fix=untried open=2 by=driver`
+**STAMP:** `v1 claim=fixed tree=21480dcfc stamped=2026-11-28 fix=taken open=2 by=backlog1128-C`
 
 Found on 2026-11-19 by the second review of issue 1724, while it stress-ran the new
 `test_pin_marker_1724` suite. It is not caused by issue 1724: a binary built from this
-commit's `src/` crashes the same way. Filed, not fixed.
+commit's `src/` crashes the same way. Filed on that day, fixed on 2026-11-28: see "What
+was built" at the end. Everything between here and there is the record as filed.
 
 ## What happens
 
@@ -65,3 +66,109 @@ Related: issue 1706 is the same crash, filed on 2026-11-15 from the name-collisi
 (the seed, the alphabet, the three other doors that reach the same NULL, and what
 upstream has). Its section of 2026-11-19 has a full regression run that lost one case
 this way while other sessions were starting xschem on the same machine.
+
+
+## What was built (2026-11-28, backlog batch, crew C)
+
+Built on `21480dcfc` together with issue 1706, as uncommitted changes of the crew's clone;
+the receipt is `doc/claude/backlog_1128_batch/receipts/C-fix.md`.
+
+### The crash (open item 1)
+
+- `init_undo()` in `src/save.c` marks a context initialised only when `create_tmpdir()`
+  gave it a directory, and answers whether the context has one.
+- When the directory cannot be made, `undo_dir_failed()` (new, `src/save.c`) moves that
+  context to memory undo, the way `xschem undo_type memory` sets it, and `push_undo()`
+  hands the push that met the failure to `mem_push_undo()`, so the edit that met the bad
+  directory can itself be undone. **This is not what open item 1 proposed** (undo left
+  disabled). The reason is in issue 1706, "Fix direction, refined by this sighting": with
+  undo disabled the hierarchy walks lose their own save and restore, and a window with
+  no undo at all is worse for the user than one whose undo is in memory. What memory undo
+  lacks is the same in both cases: nothing to recover after a crash.
+- The user is told once per failure, on stderr (two lines: what happened, and what brings
+  undo on disk back) and in the status bar (`statusmsg_hold()`). With a display the Tcl
+  variable `undo_type` of that window becomes `memory`, so the box "Undo buffer on Disk"
+  of the Options menu is unticked there and ticking it is the retry. Without a display
+  the variable is one global for every context and is left alone.
+- `delete_undo()` and `pop_undo()` return when the context has no directory, whatever set
+  the flag. `pop_undo()` needs it for a door found while building this: `move_objects()`
+  and `copy_objects()` in `src/move.c` call the disk `pop_undo()` by name when a move that
+  connected two pins by touching is aborted, so a window on memory undo (the user's own
+  choice in the Options menu is enough) crashed there on the base.
+
+### The names (open item 2)
+
+`random_string()` declares its alphabet as an array, so the whole of it is drawn from, and
+seeds with `tmpname_seed()`: the second and the process id, each multiplied by an odd
+constant. Two processes alive in the same second cannot share a seed. The process id and
+not `mkdtemp()`, because the one generator serves `create_tmpdir()` and `open_tmpfile()`
+(whose names carry a suffix) on Unix and on Windows.
+
+### The suite
+
+`tests/headless/test_undo_dir_fail_1725.tcl`, registered in `tests/run_regression.tcl`
+in both lists, with its helper `tests/headless/undo_dir_fail_child.tcl`. Every door runs
+in a process of its own with a temporary directory inside the suite's scratch. Every row
+was seen red on the base build `21480dcfc`, on both arms.
+
+- `C1`/`C2` with `create` and with `create_window`: the probe described above; the window
+  closes, xschem leaves with status 0, the user was told once with the cure.
+- `E0` to `E7`: the edit that met the bad directory, undo, redo and the next edits in
+  that window; the status bar; the main window still on disk; the Options box (display
+  arm only, a `skip:` line without one); a clean exit.
+- `D1` to `D6`: the doors of issue 1706 (see there).
+- `N1` to `N3`: the names (see issue 1706).
+- `W1` and `F1`, `F2`: added by the closing pass, below.
+
+### The closing pass (same day, after the verifier; receipt `C2-fix.md` beside the first)
+
+- **A window opened from the failed one.** With a display the Tcl variable `undo_type` is
+  the window's own, and a context made while that window is the current one starts from it
+  (`alloc_xschem_data()` in `src/xinit.c`). So a window or tab opened from the failed one is
+  on memory undo as well, as after the user's own choice in the Options menu; without a
+  display it is on disk. Nothing told the user. `undo_dir_failed()` now says, with a
+  display, `this window, and every window or tab opened from it, keeps its undo in memory`
+  on stderr and the same in the status bar, and that the box is ticked `in each such
+  window`. Row `W1` states both arms.
+- **What the fall-back is for, measured.** With undo merely disabled, a netlist whose own
+  push meets the bad directory is written without the sub-sheet and without a word: the
+  walk cannot save the top sheet and does not descend. Rows `D2a`, `D2b` and the new `D2c`
+  (a SPICE netlist) now give the top sheet an unsaved edit and read the netlist for a
+  device of the sub-sheet; `D2b` and `D2c` are red in a build where `undo_dir_failed()`
+  sets `no_undo` instead. The same rows hold that an edit made with undo switched off
+  makes no undo directory (`init_undo()`).
+- **The layered tests of the directory name.** Row `D6` drives the failed window back to
+  the disk engine with nothing pushed, then undo, redo and `xschem undo_type memory`. The
+  suite's header says which pairs of layers each row holds.
+- **A print whose temporary file cannot be made** is issue 1706's part; rows `F1`, `F2`.
+
+## What is left (`open=2`)
+
+1. **The choice of memory undo over no undo was taken by the crew, not by the user.** It
+   changes what a window does after such a failure and it unticks a box of the Options
+   menu. Going back to "undo disabled, told once" is `undo_dir_failed()` alone: set
+   `no_undo` there instead of the four function pointers. Rows `E0`, `E1`, `E2`, `E6`,
+   `D3`, `D6`, `D2b` and `D2c` state the memory behaviour and would change with it. What
+   speaks for memory undo is the measurement above: with no undo the netlist of a design
+   with sub-sheets comes out short, silently.
+2. **Whether a window opened from the failed one should start on memory undo at all** is
+   the user's as well. Today it does (with a display) and the message says so. Giving such
+   a window its own try at the disk needs a mark on the context, set by
+   `undo_dir_failed()`, and a test of it where a new context reads `undo_type`
+   (`alloc_xschem_data()` in `src/xinit.c`); row `W1` would then expect the disk on both
+   arms. Not built.
+
+Not an item of this issue, filed as item 4 of issue 1785: the two calls in `src/move.c`
+that name the disk `pop_undo()`. They no longer crash; under memory undo the aborted move is
+still not popped from the undo stack. The driver tried the cure the crew proposed (the call
+through `xctx->pop_undo`) and took it out again: it crashes without a display.
+
+## Decisions that are the user's
+
+On the rulings page of 2026-11-28 (https://claude.ai/artifact/Mc4pfEu5VKddoDQdfVphRd): items 1 and 2 of "What is left", and
+
+3. the words of the two stderr lines and of the status bar line of `undo_dir_failed()`;
+4. `sig_handler()` makes no emergency directory for a window that pushed nothing and prints
+   one line instead (the door of issue 1706).
+
+One look is on the same page: the status bar line on the user's own screen.

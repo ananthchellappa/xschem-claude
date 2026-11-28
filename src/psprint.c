@@ -2566,6 +2566,16 @@ int ps_draw(int what, int fullzoom, int eps)
    }
  }
  create_ps(&psfile, what, fullzoom, eps);
+ /* Issue 1706, the open_tmpfile() callers: the prolog could not open its temporary file
+  * (create_ps() said so on stderr, returned before it changed anything, and left fd NULL).
+  * Answer 0, the answer a cancelled file dialog gives above. hier_psprint() calls the prolog,
+  * the pages and the trailer one by one and went on to print its pages to the NULL file; it
+  * now stops at the prolog. A one-call print no longer hands a file that was never made to
+  * convert_to_pdf. The destination is forgotten as after every print. */
+ if((what & 1) && !fd) {
+   my_strncpy(xctx->plotfile, "", S(xctx->plotfile));
+   return 0;
+ }
  if(what & 4) { /* trailer */
    if(xctx->plotfile[0]) {
      my_snprintf(tmp, S(tmp), "convert_to_pdf {%s} {%s}", psfile, xctx->plotfile);

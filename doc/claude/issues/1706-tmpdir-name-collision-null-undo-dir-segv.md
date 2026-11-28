@@ -1,9 +1,10 @@
 # 1706 — xschem processes started in the same second share temp-dir names, and a failed undo dir then SIGSEGVs
 
-**STAMP:** `v1 claim=open tree=bd14668b9 stamped=2026-11-15 fix=none open=3 by=driver`
+**STAMP:** `v1 claim=fixed tree=21480dcfc stamped=2026-11-28 fix=taken open=2 by=backlog1128-C`
 
-Filed, not fixed. Found by verifier crews running several `run_suites.sh` arms in
-parallel on separate private Xvfb displays. The code facts below were read in the tree
+Filed on 2026-11-15, fixed on 2026-11-28 together with issue 1725: see "What was built"
+at the end; everything between here and there is the record as filed. Found by verifier
+crews running several `run_suites.sh` arms in parallel on separate private Xvfb displays. The code facts below were read in the tree
 at `af9c26789`; the crash observation is the crews' report and was not reproduced
 while filing.
 
@@ -316,3 +317,83 @@ Evidence: `lead4/t1_r3/results.1865558.log` and `lead4/t1_r3/test_wave_subwindow
 under that session's scratchpad
 (`/tmp/claude-1000/-home-analog-dev-xschem-claude/478872cd-9a2b-4322-b146-d62b97914d06/scratchpad/`),
 which is session scratch and can be cleared; the lines above are copied from them.
+
+## What was built (2026-11-28, backlog batch, crew C)
+
+Built on `21480dcfc` together with issue 1725, as uncommitted changes of the crew's clone;
+the receipt is `doc/claude/backlog_1128_batch/receipts/C-fix.md`. The three open items of
+the list above, in its order.
+
+1. **The seed.** `random_string()` in `src/save.c` seeds with `tmpname_seed()` (new): the
+   second and the process id, each multiplied by an odd constant, so two processes alive
+   in the same second cannot share a seed. The process id and not `mkdtemp()`: the one
+   generator serves `create_tmpdir()` and `open_tmpfile()`, whose names carry a suffix, on
+   Unix and on Windows, and the names keep their shape.
+2. **The alphabet.** `charset` is an array, so its size is the alphabet's.
+3. **The NULL.** As "Fix direction, refined by this sighting" asks: `init_undo()` marks a
+   context initialised only with a directory, and a context that cannot get one is moved
+   to memory undo by `undo_dir_failed()` (new) and told so once, with what brings the disk
+   back. `delete_undo()` and `pop_undo()` also return when there is no directory, and
+   `sig_handler()` in `src/main.c` makes no emergency directory for a window that has no
+   undo directory and hands no NULL to `rename()`. `my_snprintf()` is unchanged.
+
+### Every caller of the two helpers
+
+- `create_tmpdir()`: `init_undo()` (above); `xinit()` for the `xschem_web_` directory, whose
+  failure leaves `xschem_web_dirname` empty, which every reader of it tests (`download_url`
+  in `src/xschem.tcl` says that remote downloads will not work); `sig_handler()` for the
+  emergency directory, which leaves through `exit 1` when it cannot be made. No NULL is
+  read at any of them; none was changed apart from `sig_handler()`.
+- `open_tmpfile()`: `print_hilight_net()` twice, `raw_read_from_attr()`, and `create_ps()`
+  for `ps_draw()`. Each tests the answer and reports. The first pass changed none; the
+  verifier then showed that the last one is not enough for a hierarchical print:
+  `hier_psprint()` calls `ps_draw()` once for the prolog, once per page and once for the
+  trailer, the prolog answered 1 although `create_ps()` had no file, and the first page
+  was printed to the NULL file (`FATAL: signal 11`, on the base build too). The closing
+  pass made `ps_draw()` in `src/psprint.c` answer 0 when its prolog got no file, the answer
+  a cancelled file dialog gives, so `hier_psprint()` stops at the prolog; a one-page print
+  no longer hands a file that was never made to `convert_to_pdf`. Rows `F1` and `F2`.
+  For the exclusive create see "What is left", item 2.
+
+### The doors, each with a row of `tests/headless/test_undo_dir_fail_1725.tcl`
+
+| door | row | on the base build |
+|---|---|---|
+| `delete_undo()` when the window is closed or xschem leaves | `C1-create`, `C1-create_window` | `FATAL: signal 11` |
+| `xschem set no_undo 0` and one edit | `D1` | `FATAL: signal 11` at the push |
+| `undo_shield_push()`: a Verilog netlist of a context that failed before | `D2a` | `FATAL: signal 11` at the walk's push |
+| the same, the walk's own push meeting the bad directory, for Verilog and for SPICE | `D2b`, `D2c` | the netlist is written without the sub-sheet and the sheet kept, then `FATAL: signal 11` at exit |
+| `xschem undo_type memory` | `D3`, `D3r` | `FATAL: signal 11` |
+| `sig_handler()`: SIGTERM to a window that never pushed, and to one that failed | `D4a`, `D4b` | `rename dir (null) to ...` and an empty emergency directory |
+| the disk `pop_undo()` called by name from `move_objects()` and `copy_objects()` (a door this list did not have: an aborted move that had connected two pins by touching, in a window on memory undo) | `D5a`, `D5b` | `FATAL: signal 11` at the abort under memory undo |
+| the failed window put back on the disk engine with nothing pushed, then undo, redo and `xschem undo_type memory` (the disk `delete_undo()` by name) | `D6` | `FATAL: signal 11` |
+| `hier_psprint()` going on after a prolog that got no temporary file (closing pass) | `F1` | `FATAL: signal 11` at the first page |
+| a one-page print converting a file that was never made (closing pass) | `F2` | a Tcl error about renaming it |
+
+The names: `N1` (six processes started together draw six different names), `N2` (the
+names of one process use letters beyond the first seven), `N3` (five processes get a
+directory in a place where a sixth, started with them, already holds eight names). On the
+base build all six drew one name, every letter was among the first seven, and none of the
+five got a directory.
+
+What rows `D2b` and `D2c` show about the base is narrower than the text above says: with
+this suite's two-level design the top sheet was still in the window after the walk (its
+unsaved edit included) although the walk's push had been refused. The replaced sheet of
+issue 0498 was not reproduced here. What the refused push does cost was measured by the
+verifier and is in the rows since the closing pass: the netlist comes out without the
+sub-sheet, with no message (issue 1725, "The closing pass").
+
+The four tests of the directory name (`init_undo()` twice, `delete_undo()`, `pop_undo()`)
+are layers: any one can be taken out with every row green, and they go red in pairs. The
+header of the suite names the pair each row holds.
+
+## What is left (`open=2`)
+
+1. **Upstream has the same defects** ("Upstream" above: the seed and the NULL at
+   `0fa7b0ed7`). Nothing was reported there.
+2. **`open_tmpfile()` still tests with `stat()` and then opens with `fopen(..., "w")`**, so
+   two processes that drew one name would share the file. With the process id in the seed
+   they no longer draw one name; an exclusive create was not built.
+
+The third sighting's remark that `tests/headless/run_suites.sh` scored a run that died at
+exit as PASS is about the harness and is not changed by this work.

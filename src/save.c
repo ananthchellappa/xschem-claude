@@ -5634,24 +5634,42 @@ char *read_line(FILE *fp, int dbg_level)
 
 /* return "/<prefix><random string of random_size characters>"
  * example: "/xschem_undo_dj5hcG38T2"
- */
+ *
+ * Issues 1706 and 1725. Two things made the names of every xschem started in one second
+ * the same list, drawn from a handful of letters:
+ *  - `charset` was a POINTER, so `sizeof(charset)-1` was the size of a pointer less one and
+ *    only the first letters of the alphabet were ever drawn. It is an ARRAY now, and its
+ *    size is the alphabet's.
+ *  - the seed was the wall-clock second alone. tmpname_seed() mixes the process id in, so
+ *    two processes alive in the same second never share a seed (both multipliers are odd,
+ *    which keeps the map from process id to seed one-to-one for a given second).
+ * The process id rather than mkdtemp(): one generator serves create_tmpdir() AND
+ * open_tmpfile() (whose names carry a suffix, which mkstemp() cannot give), on Unix and on
+ * Windows, and the names keep their shape. */
+static unsigned int tmpname_seed(void)
+{
+  unsigned int t = (unsigned int) time(NULL);
+  unsigned int p = (unsigned int) getpid();
+  return (t * 1000003u) ^ (p * 2654435761u);
+}
+
 static const char *random_string(const char *prefix)
 {
-  static const char *charset="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  static const char charset[]="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   static const int random_size=10;
   static char str[PATH_MAX]; /* safe even with multiple schematics, if immediately copied */
   size_t prefix_size, i;
   static unsigned short once=1; /* safe even with multiple schematics, set once and never changed */
   int idx;
   if(once) {
-    srand((unsigned short) time(NULL));
+    srand(tmpname_seed());
     once=0;
   }
   prefix_size = strlen(prefix);
   str[0]='/';
   memcpy(str+1, prefix, prefix_size);
   for(i=prefix_size+1; i < prefix_size + random_size+1; ++i) {
-    idx = rand()%(sizeof(charset)-1);
+    idx = rand() % (int)(sizeof(charset)-1);
     str[i] = charset[idx];
   }
   str[i] ='\0';
@@ -7243,9 +7261,13 @@ void delete_undo(void)
   char diff_name[PATH_MAX]; /* overflow safe 20161122 */
 
   dbg(1, "delete_undo(): undo_initialized = %d\n", xctx->undo_initialized);
-  if(!xctx->undo_initialized) {
+  /* no directory, nothing to delete. undo_initialized and undo_dirname go together since
+   * issue 1725 (init_undo()); the name is tested as well so that no path into here can
+   * hand a NULL to my_snprintf() again, whatever set the flag. */
+  if(!xctx->undo_initialized || !xctx->undo_dirname) {
     /* upstream 0fa7b0ed7: never leak the dir name on the early-return path */
     my_free(_ALLOC_ID_, &xctx->undo_dirname);
+    xctx->undo_initialized = 0;
     return;
   }
   clear_undo();
@@ -7263,18 +7285,78 @@ void delete_undo(void)
   xctx->undo_initialized = 0;
 }
 
-/* create undo directory in XSCHEM_TEMP_DIR */
-static void init_undo(void)
+/* Issues 1725 and 1706: the undo directory of this context could not be created.
+ *
+ * Before, init_undo() set no_undo, left undo_dirname NULL and STILL marked the context
+ * initialised. Every later reader of the name then handed NULL to my_snprintf(): delete_undo()
+ * when the window was closed or xschem exited, push_undo() once anything cleared no_undo
+ * (`xschem set no_undo 0`, which the annotation restore paths issue unconditionally, and
+ * undo_shield_push() of every hierarchy walk), and `xschem undo_type memory`.
+ *
+ * Now the context is never marked initialised without a directory, and instead of losing
+ * undo it keeps it IN MEMORY, exactly as `xschem undo_type memory` would have set it:
+ *  - with undo merely disabled the hierarchy walks (netlists, hier_psprint) lose their own
+ *    save/restore pair (undo_shield_push() in netlist.c says what that costs); the
+ *    fall-back keeps that pair working;
+ *  - the user keeps undo and redo in that window.
+ * What is lost is what memory undo always lacks: nothing to recover after a crash. The user
+ * is told once, on stderr and in the status bar, with what to do to get the disk back. The
+ * Tcl variable `undo_type` (the Options menu's "Undo buffer on Disk" box, saved per window)
+ * follows, so the box tells the truth and ticking it again is the retry. */
+static void undo_dir_failed(void)
 {
-  if(xctx->no_undo == 0 && !xctx->undo_initialized) {
-    /* create undo directory */
-    if( !my_strdup(_ALLOC_ID_, &xctx->undo_dirname, create_tmpdir("xschem_undo_") )) {
-      dbg(0, "init_undo(): problems creating tmp undo dir, Undo will be disabled\n");
-      dbg(0, "init_undo(): Check permissions in %s\n", tclgetvar("XSCHEM_TMP_DIR"));
-      xctx->no_undo = 1; /* disable undo */
-    }
-    xctx->undo_initialized = 1;
+  char msg[PATH_MAX + 300];
+  const char *dir = tclgetvar("XSCHEM_TMP_DIR");
+  /* Who is on memory undo from now on. With a display the Tcl variable set below is this
+   * window's own, and a context made while this window is the current one starts from it
+   * (alloc_xschem_data() in xinit.c reads `undo_type`): a window or tab opened from this one
+   * is on memory undo as well, whatever its own directory would have done, exactly as after
+   * the user's own choice in the Options menu. The message says so. Without a display the
+   * variable is left alone and only this context changes. */
+  const char *who = has_x ? "this window, and every window or tab opened from it, keeps"
+                          : "this window keeps";
+  const char *whose = has_x ? "this window, and of every window or tab opened from it,"
+                            : "this window";
+
+  if(!dir) dir = "";
+  my_free(_ALLOC_ID_, &xctx->undo_dirname);
+  xctx->undo_initialized = 0;
+  clear_undo(); /* nothing was pushed to disk: the memory stack starts empty */
+  xctx->push_undo = mem_push_undo;
+  xctx->pop_undo = mem_pop_undo;
+  xctx->delete_undo = mem_delete_undo;
+  xctx->clear_undo = mem_clear_undo;
+  xctx->undo_type = 1; /* memory */
+  /* only with a display: there the variable is saved and restored per window (save_ctx,
+   * restore_ctx); without one it is a single global that every later context reads */
+  if(has_x) tclsetvar("undo_type", "memory");
+  dbg(0, "init_undo(): no undo directory could be created in %s (XSCHEM_TMP_DIR): "
+         "%s its undo in memory instead, so after a crash there is nothing "
+         "of it to recover.\n", dir, who);
+  dbg(0, "init_undo(): to have undo on disk again make that directory writable, or point "
+         "XSCHEM_TMP_DIR at one that is (set XSCHEM_TMP_DIR <dir>), then tick "
+         "Options > Undo buffer on Disk%s (xschem undo_type disk; set undo_type disk).\n",
+         has_x ? " in each such window" : "");
+  my_snprintf(msg, S(msg), "No undo directory could be created in %s: undo of %s is "
+         "kept in memory. Options > Undo buffer on Disk tries the disk again.", dir, whose);
+  statusmsg_hold(msg, 1);
+}
+
+/* create undo directory in XSCHEM_TEMP_DIR
+ * return 1 when this context has (or just got) its directory, 0 otherwise: undo switched
+ * off by the caller (no_undo), or the directory could not be made and undo_dir_failed()
+ * moved the context to memory undo. */
+static int init_undo(void)
+{
+  if(xctx->undo_initialized && xctx->undo_dirname) return 1;
+  if(xctx->no_undo) return 0;
+  /* create undo directory */
+  if( !my_strdup(_ALLOC_ID_, &xctx->undo_dirname, create_tmpdir("xschem_undo_") )) {
+    undo_dir_failed();
+    return 0;
   }
+  xctx->undo_initialized = 1;
+  return 1;
 }
 
 /* ---- disk-undo id side-channel (issue 0043) -----------------------------
@@ -7397,7 +7479,13 @@ void push_undo(void)
 
     dbg(1, "push_undo(): cur_undo_ptr=%d tail_undo_ptr=%d head_undo_ptr=%d\n",
        xctx->cur_undo_ptr, xctx->tail_undo_ptr, xctx->head_undo_ptr);
-    init_undo();
+    if(!init_undo()) {
+      /* no directory. Either undo is off (no_undo), or the directory could not be created
+       * and undo_dir_failed() just moved this context to memory undo: this push is then
+       * the first one of that engine (issue 1725). */
+      if(!xctx->no_undo && xctx->undo_type == 1) mem_push_undo();
+      return;
+    }
     if(xctx->no_undo)return;
     #if HAS_POPEN==1
     my_snprintf(diff_name, S(diff_name), "gzip --fast -c > %s/undo%d",
@@ -7481,6 +7569,9 @@ void pop_undo(int redo, int set_modify_status)
   #endif
 
   if(xctx->no_undo) return;
+  /* nothing was ever pushed to disk for this context (issues 1725, 1706): there is no file
+   * to read and no name to build one from. */
+  if(!xctx->undo_initialized || !xctx->undo_dirname) return;
   dbg(1, "pop_undo: redo=%d, set_modify_status=%d\n", redo, set_modify_status);
   if(redo == 1) {
     if(xctx->cur_undo_ptr < xctx->head_undo_ptr) {

@@ -188,6 +188,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_wave_subwindows" \
                   "headless/test_drag_tclvar_reads" \
                   "headless/test_drag_abort_backup_1716" \
+                  "headless/test_undo_dir_fail_1725" \
                   "headless/test_selection_look_plumbing" \
                   "headless/test_selection_dim_1769" \
                   "headless/test_startup_quiz" \
@@ -328,6 +329,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## `headless/test_selection_look_pixels`, in `dcases`. Its epilogue was captured in
 ## exactly this loop's shape and scored with `banner_complete` SOURCED from
 ## tests/banner_rule.tcl before this entry went in.
+## `headless/test_undo_dir_fail_1725` IS IN BOTH LISTS, registered in the change that
+## creates it (issues 1725 and 1706: a window whose undo directory could not be created
+## keeps its undo in memory instead of crashing xschem when it is closed, and the names of
+## temporary directories no longer collide between processes started together). Every door
+## runs in a process of its own, started by the suite with --nogui on this arm, each with
+## its own temporary directory inside the suite's scratch. The row about the Options
+## menu's box needs the per-window Tcl variables of a display and prints one LOWERCASE
+## `skip:` line here.
 ## `headless/test_drag_abort_backup_1716` IS IN BOTH LISTS, registered in the commit
 ## that creates it (doc/claude/drag_perf_batch/, stage D): issue 1716 (an aborted or
 ## refused fluid drag must leave the modified flag and the cellName~ backup exactly as
@@ -1190,6 +1199,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_drag_abort_backup_1716" \
                   "headless/test_obj_pos_bounds_1719" \
                   "headless/test_close_other_window_1720" \
+                  "headless/test_undo_dir_fail_1725" \
                   "headless/test_selection_look_pixels" \
                   "headless/test_selection_dim_1769" \
                   "headless/test_grid_toggle_sel_gc" \
@@ -1338,6 +1348,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## `headless/test_obj_pos_bounds_1719` IS ALSO IN `hcases` (see the note there): this
 ## entry is its display arm. The rows are the same ones; what this arm adds is the doors'
 ## own drawing of each object they store, which the arm without a display never runs.
+## `headless/test_undo_dir_fail_1725` IS ALSO IN `hcases` (see the note there): this
+## entry is its display arm. The processes it starts open their windows on the display
+## the suite runs on, and the row about the Options menu's box runs.
 ## `headless/test_drag_abort_backup_1716` IS ALSO IN `hcases` (see the note there):
 ## this entry is its display arm, where band E drives issue 1716's own gesture with real
 ## Tk events (press, twelve motions, Escape, release) and issue 1715's walk, both with

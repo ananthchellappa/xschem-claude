@@ -38,7 +38,12 @@ static void sig_handler(int s){
     return;
   }
 
-  if(xctx->undo_type == 0 ) { /* on disk undo */
+  /* A window that has pushed nothing yet has no undo directory (undo_dirname is NULL until
+   * the first push_undo(), see init_undo() in save.c): there is nothing to keep, so no
+   * emergency directory is made for it and rename() is not handed a NULL (issue 1706). */
+  if(xctx->undo_type == 0 && !xctx->undo_dirname) {
+    fprintf(errfp, "No emergency save: this window has no undo directory, nothing was pushed in it\n");
+  } else if(xctx->undo_type == 0 ) { /* on disk undo */
     my_snprintf(emergency_prefix, S(emergency_prefix), "xschem_emergencysave_%s_",
              get_cell(xctx->sch[xctx->currsch], 0));
     if( !(emergency_dir = create_tmpdir(emergency_prefix)) ) {
