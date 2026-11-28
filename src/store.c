@@ -129,12 +129,35 @@ void check_polygon_storage(int c)
  }
 }
 
+/* issue 1719 -- the INSERT POSITION of every store factory below (store_arc(), store_poly(),
+ * storeobject(), wire_store()). Each makes room for ONE more object at the end of its array
+ * (check_*_storage()), shifts the array up from 'pos' and writes slot 'pos'; so a slot is only
+ * ever -1 (append) or 0 .. count (count itself is the append slot). A position past the count
+ * left the slot at the count unwritten and stored the object where nothing reads it; one past
+ * the capacity, or below -1, wrote outside the array.
+ * A position outside that range is a caller's bug. It is CLAMPED to an append, and said through
+ * dbg(0): not refused, because every caller goes on to use the object it asked for (the count
+ * went up by one, wire_store() returns the index it stored at, a verb reads slot count-1 back),
+ * and a store that silently did nothing would send those callers to slot -1 of an array that
+ * did not grow. place_symbol() (actions.c) clamps its own position the same way. The Tcl doors
+ * refuse a bad position before they get here (scheduler_insert_pos(), scheduler.c).
+ * 'who' names the factory for the message. Returns the position to use.
+ * Rows: band S of tests/headless/test_obj_pos_bounds_1719.tcl. */
+static int store_insert_pos(const char *who, int pos, int count)
+{
+  if(pos == -1 || (pos >= 0 && pos <= count)) return pos;
+  dbg(0, "%s: insert position %d is outside 0..%d, the object is appended instead\n",
+      who, pos, count);
+  return -1;
+}
+
 void store_arc(int pos, double x, double y, double r, double a, double b,
                unsigned int rectc, unsigned short sel, const char *prop_ptr)
 {
   int n, j;
   const char *dash, *fill_ptr;
   check_arc_storage(rectc);
+  pos = store_insert_pos("store_arc()", pos, xctx->arcs[rectc]);
   if(pos==-1) n=xctx->arcs[rectc];
   else
   {
@@ -177,6 +200,7 @@ void store_poly(int pos, double *x, double *y, int points, unsigned int rectc,
   int n, j;
   const char *dash, *fill_ptr;
   check_polygon_storage(rectc);
+  pos = store_insert_pos("store_poly()", pos, xctx->polygons[rectc]);
   if(pos==-1) n=xctx->polygons[rectc];
   else
   {
@@ -232,7 +256,7 @@ int storeobject(int pos, double x1,double y1,double x2,double y2,
     if(type == LINE)
     {
      check_line_storage(rectc);
-
+     pos = store_insert_pos("storeobject() LINE", pos, xctx->lines[rectc]);
      if(pos==-1) n=xctx->lines[rectc];
      else
      {
@@ -266,6 +290,7 @@ int storeobject(int pos, double x1,double y1,double x2,double y2,
     if(type == xRECT)
     {
      check_box_storage(rectc);
+     pos = store_insert_pos("storeobject() xRECT", pos, xctx->rects[rectc]);
      if(pos==-1) n=xctx->rects[rectc];
      else
      {
@@ -334,13 +359,15 @@ int storeobject(int pos, double x1,double y1,double x2,double y2,
 
 /* The single entry point for storing a wire into xctx->wire[] ("birth door"
  * of the wire lifecycle funnel — see doc/claude/code_analysis/wire_lifecycle_census.md).
- * pos == -1 appends, pos >= 0 inserts shifting up every index >= pos.
+ * pos == -1 appends, pos >= 0 inserts shifting up every index >= pos; a pos
+ * outside -1, 0 .. xctx->wires appends too (issue 1719, store_insert_pos()).
  * Returns the array index the wire was stored at. */
 int wire_store(int pos, double x1, double y1, double x2, double y2,
                unsigned short sel, const char *prop_ptr)
 {
  int n, j;
  check_wire_storage();
+ pos = store_insert_pos("wire_store()", pos, xctx->wires);
  if(pos==-1) n=xctx->wires;
  else
  {

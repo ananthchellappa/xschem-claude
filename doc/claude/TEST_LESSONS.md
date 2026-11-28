@@ -314,6 +314,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   run 2 where run 1 was kept. The fixture needed a third copy, loaded and not the keep's
   own (issue 1780, B11). Ask of each "stays" row what the wrong code would leave there.
 
+- **A bound is held by rows that stand ON its edges, on both sides.** Band `S` of
+  `test_obj_pos_bounds_1719` stored at positions well past the count and well below -1, and
+  with the store factories accepting the count plus one every row stayed green while the
+  saved file held a zero object: an off-by-one lets through the edge and nothing else. Give
+  each bound the first value past it on each side (`opb_seam_pos`, `opb_door_edge` in
+  `obj_pos_bounds_child.tcl`), and break the bound by one in a throwaway copy to see the
+  row turn red.
+- **A sweep of a verb's doors runs with the state the arm needs, or it measures the guard in
+  front of the arm.** A sweep of the index-taking verbs called `xschem raw value` and
+  `xschem raw values` with no results file loaded; `xschem raw` answers "No raw file loaded"
+  before any arm, so both came back clean with an unbounded read behind them (issue 1719,
+  band `R`). A leg that says what state the call was made in (`OPB rawfile ...`) keeps the
+  row from passing that way.
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **Never put a comment between two `switch` patterns.** The trailing argument is parsed
@@ -579,6 +593,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 
 - `xschem object_bbox` does not exist; the readers are `xschem wire_coord` and `xschem
   instance_bbox`.
+- **What `xschem rect|line|wire x1 y1 x2 y2 ...` answers on success can differ between
+  the arms**: `xschem wire` answered the empty string without a display and `0` with one
+  (whatever the door's drawing left in the interpreter). A row that compares the answer with
+  `{}` passes on one arm and fails on the other; read whether the call raised (`catch`) and
+  where the object went (rows `V1` to `V3` of `test_obj_pos_bounds_1719`).
+- **A call that can kill the process gets a process of its own**: a row must fail, not take
+  its suite with it. A helper that is not named `test_*.tcl` makes the one call, prints
+  lines the parent reads and ends with a fixed last line, so "alive to the end" is a leg
+  (`obj_pos_bounds_child.tcl`, `divis_zero_child.tcl`). A read just outside an array lands
+  inside the heap and answers the same on a broken tree: only valgrind tells, so give it a
+  leg that makes every call again in one process (band `M` of `test_obj_pos_bounds_1719`).
 - `object_at`'s fourth field is a session-stable id, not a file-stable one: compare fields
   0 and 1 only.
 - A net label is a `lab_pin.sym` instance. `lab=` on a wire loads without complaint and
@@ -777,6 +802,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   call of the same name (`wviewer::attach_raw $key $rf`).
 
 ## 6. Measuring
+
+- **A break harness that puts a file back with `cp -p` leaves the break in the binary.** The
+  restored file carries its old time, older than the object the break built, so `make`
+  compiles nothing and the next break is measured on top of the last one. Copy without
+  `-p`, or `touch` the file. And a job started with `setsid ... &` has another pid than the
+  `$!` the shell printed (setsid forks): a `kill` of that number stops nothing, and two
+  jobs then edit one tree. Find the job's own pid before starting a second (backlog batch
+  of 2026-11-28, crew A).
 
 - **Which data a trace shows is three measurements, and the engine's fit is over the X
   window on screen.** A value read in the database the trace names says what it is pinned

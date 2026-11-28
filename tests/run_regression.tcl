@@ -146,6 +146,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_selflog_grep_guard" \
                  "headless/test_registered_banner_1626" \
                  "headless/test_divis_zero_1628" \
+                 "headless/test_obj_pos_bounds_1719" \
                  "headless/test_sky130_fet_pin_voltage" \
                  "headless/test_upstream_memsafety_port" \
                  "headless/test_calc_engine" \
@@ -491,6 +492,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## nothing here while emitting no skip and moving no count, which is precisely the
 ## shape a count comparison is blind to, and the issue 1641 shape. The entry is kept as
 ## ruled and the gap is filed rather than papered over.
+## `headless/test_obj_pos_bounds_1719` IS IN BOTH LISTS, registered in the commit that
+## creates it (issue 1719: an insert position from the command line is -1 or 0 .. count).
+## It needs no window, so both arms run the same rows: the issue's table through `xschem
+## rect|line|wire`, one process a call (tests/headless/obj_pos_bounds_child.tcl, a helper
+## and not a suite), the store factories' own bound through the `xschem test_store_pos`
+## seam, a layer and a logic level far outside their tables, a dataset a results file does
+## not hold handed to `xschem raw value` and `xschem raw values`, valid positions landing
+## where they say, and every one of those calls again in one process under valgrind. Where
+## valgrind is not installed that last leg prints one lowercase `skip:` line, which
+## summarize_all counts, so there this entry shows in `skips=`.
 ## ⚠ `test_divis_zero_1628` IS `hcases` ALONE, AND IT IS NOT A CALCULATOR SUITE even
 ## though this batch filed it: issue 1628 is a C defect in the RPN ENGINE
 ## (`plot_raw_custom_data()`'s `DIVIS` arm, src/save.c), so it gates every caller --
@@ -1177,6 +1188,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_dc_param_sweep" \
                   "headless/test_wave_subwindows" \
                   "headless/test_drag_abort_backup_1716" \
+                  "headless/test_obj_pos_bounds_1719" \
                   "headless/test_selection_look_pixels" \
                   "headless/test_selection_dim_1769" \
                   "headless/test_grid_toggle_sel_gc" \
@@ -1322,6 +1334,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## --nogui it prints an uppercase `SKIP:` and zero checks. Both suites' epilogues were
 ## captured in exactly this loop's shape and scored with `banner_complete` SOURCED from
 ## tests/banner_rule.tcl before these entries went in.
+## `headless/test_obj_pos_bounds_1719` IS ALSO IN `hcases` (see the note there): this
+## entry is its display arm. The rows are the same ones; what this arm adds is the doors'
+## own drawing of each object they store, which the arm without a display never runs.
 ## `headless/test_drag_abort_backup_1716` IS ALSO IN `hcases` (see the note there):
 ## this entry is its display arm, where band E drives issue 1716's own gesture with real
 ## Tk events (press, twelve motions, Escape, release) and issue 1715's walk, both with

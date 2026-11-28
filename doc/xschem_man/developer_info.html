@@ -1047,6 +1047,8 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    layer (rectcolor) at indicated coordinates.
    if 'pos' is given insert at given position in line array.
    if 'pos' set to -1 append to last element in line array.
+   'pos' must be -1 or 0 ... number of lines on the layer; any other
+   position is refused with an error and nothing is stored.
    'propstring' is the attribute string. Set to empty if not given.
    if 'draw' is set to 1 (default) draw the new object, else don't
    If no coordinates are given start a GUI operation of line placement
@@ -1479,6 +1481,8 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
      layer (rectcolor) at indicated coordinates.
      if 'pos' is given insert at given position in rectangle array.
      if 'pos' set to -1 append rectangle to last element in rectangle array.
+     'pos' must be -1 or 0 ... number of rectangles on the layer; any other
+     position is refused with an error and nothing is stored.
      'propstring' is the attribute string. Set to empty if not given.
      if 'draw' is set to 1 (default) draw the new object, else don't
    rect
@@ -1819,6 +1823,9 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    wire
    wire gui
    Place a new wire
+   if 'pos' is given insert at given position in wire array, -1 (default)
+   appends. 'pos' must be -1 or 0 ... number of wires; any other position
+   is refused with an error and nothing is stored.
    if no coordinates are given start a GUI wire placement
    if `gui` argument is given start a GUI placement of a wire with 1st point
    starting from current mouse coordinates </pre>

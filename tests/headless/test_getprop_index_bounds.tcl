@@ -18,8 +18,12 @@ proc check {name got exp} {
 }
 
 # Give the happy path real objects to read: one wire (index 0) and one rect on layer 4.
+# The rect verb has no layer argument: the layer is the current one. This fixture used to
+# pass the layer first, which made its last number the insert position; issue 1719 refuses
+# a position past the end, so the layer is set and the rectangle is drawn the plain way.
 xschem wire 0 0 100 0
-xschem rect 4 0 0 50 50
+xschem set rectcolor 4
+xschem rect 0 0 50 50
 check "wire created"  [expr {[xschem get wires] >= 1}] 1
 
 # Valid in-range reads must still succeed (no regression of the happy path).

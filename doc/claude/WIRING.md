@@ -104,7 +104,8 @@ its exact center. Consequences:
 - Sub-grid jitter breaks connectivity; tolerance is inconsistent (§7.6).
 
 ### 1.3 Mutation funnel (all wire birth/death goes through these — store.c:339-433)
-`wire_store` (birth; pos>=0 shifts every index ≥ pos), `wire_store_split`,
+`wire_store` (birth; pos>=0 shifts every index ≥ pos; a pos outside -1, 0..`xctx->wires`
+is appended, `store_insert_pos()`, issue 1719), `wire_store_split`,
 `wire_delete_compact` (death; every index ≥ first deletion changes). Callers own hash/
 netlist invalidation (`prep_hash_wires/prep_net_structs/prep_hi_structs = 0`).
 Normalizers: `trim_wires` (check.c:182 — break at T, dedup, merge collinear pin-aware;

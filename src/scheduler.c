@@ -324,6 +324,55 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
   return 1;
 }
 
+/* issue 1719 -- an INSERT POSITION given on the command line (`xschem rect|line|wire x1 y1 x2 y2
+ * pos ...`). The store functions (storeobject(), wire_store(), store.c) shift the array up from
+ * 'pos' and write slot 'pos', so the only positions that mean anything are -1 (append) and
+ * 0 .. count (count itself is the append slot). Anything else used to be handed on as given: a
+ * position past the count left a zero object in the file and lost the real one, one past the
+ * capacity or below -1 wrote outside the array. It is refused HERE, before push_undo() and before
+ * anything is stored or marked modified, with an error that says what to give instead.
+ * The number is read the way atoi() read it (a leading integer, 0 for text that has none),
+ * because shipped scripts put the attribute string in this slot (tests/create_save/tests) and
+ * have always been stored at position 0; it goes through strtol() into a long so that a number
+ * too big for an int is refused instead of wrapping to a small or a negative one.
+ * 'what' names the array for the message, 'usage' is the verb's argument list and where the
+ * layer comes from. Returns 1 and sets *pos when the position is usable, else 0 with the Tcl
+ * error set. Rows: bands T and V of tests/headless/test_obj_pos_bounds_1719.tcl. */
+static int scheduler_insert_pos(Tcl_Interp *interp, const char *verb, const char *arg,
+                                int count, const char *what, const char *usage, int *pos)
+{
+  char msg[600];
+  long v = strtol(arg, NULL, 10);
+  if(v == -1 || (v >= 0 && v <= count)) {
+    *pos = (int)v;
+    return 1;
+  }
+  my_snprintf(msg, S(msg),
+    "xschem %s: position %ld is not in the array of %s, which holds %d: "
+    "give -1 to append, or a position from 0 to %d. Usage: xschem %s",
+    verb, v, what, count, count, usage);
+  Tcl_SetResult(interp, msg, TCL_VOLATILE);
+  return 0;
+}
+
+/* issue 1719 -- the LOGIC LEVEL of `xschem logic_set n` and `xschem logic_set_net net n`. It
+ * indexes the level table of logic_set() (hilight.c), so a number outside the documented ones
+ * read outside that table. Returns 1 when 'arg' is one of them and sets *level to what
+ * logic_set() takes (4 is the old spelling of the toggle), else 0 with a Tcl error that lists
+ * them. Rows: band F of tests/headless/test_obj_pos_bounds_1719.tcl. */
+static int scheduler_logic_level(Tcl_Interp *interp, const char *verb, const char *arg, int *level)
+{
+  long v = strtol(arg, NULL, 10);
+  if(v >= -1 && v <= 4) {
+    *level = (v == 4) ? -1 : (int)v;
+    return 1;
+  }
+  Tcl_ResetResult(interp);
+  Tcl_AppendResult(interp, "xschem ", verb, ": logic level ", arg, " is not one of 0, 1, "
+                   "2 (X), 3 (Z) or -1 (toggle)", NULL);
+  return 0;
+}
+
 /* --- issue 0266: `move_objects` argument-shape validation ---------------------------------
  * The move_objects verb dispatches on argv[2] with four bare strcmp()s against the LOWERCASE
  * literals "start"/"step"/"end"/"abort"; everything else falls through into the one-shot
@@ -7997,6 +8046,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   layer (rectcolor) at indicated coordinates.
      *   if 'pos' is given insert at given position in line array.
      *   if 'pos' set to -1 append to last element in line array.
+     *   'pos' must be -1 or 0 ... number of lines on the layer; any other
+     *   position is refused with an error and nothing is stored.
      *   'propstring' is the attribute string. Set to empty if not given.
      *   if 'draw' is set to 1 (default) draw the new object, else don't
      *   If no coordinates are given start a GUI operation of line placement
@@ -8017,7 +8068,14 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         y2=atof(argv[5]);
         ORDER(x1,y1,x2,y2);
         pos=-1;
-        if(argc > 6) pos=atoi(argv[6]);
+        if(argc > 6) {
+          /* issue 1719: a position outside -1, 0 .. count is refused, see scheduler_insert_pos() */
+          char what[60];
+          my_snprintf(what, S(what), "lines on layer %d", xctx->rectcolor);
+          if(!scheduler_insert_pos(interp, "line", argv[6], xctx->lines[xctx->rectcolor], what,
+               "line x1 y1 x2 y2 [pos] [propstring] [draw] "
+               "(the layer is the current one: xschem set rectcolor <layer>)", &pos)) return TCL_ERROR;
+        }
         if(argc > 7) prop_str = argv[7];
         if(argc > 8) draw = atoi(argv[8]);
         xctx->push_undo(); /* issue 0127: checkpoint like interactive new_line + the wire coord arm */
@@ -8752,8 +8810,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 4 ) num = atoi(argv[4]);
       if(argc > 3) {
-        int n = atoi(argv[3]);
-        if(n == 4) n = -1;
+        int n;
+        if(!scheduler_logic_level(interp, "logic_set_net", argv[3], &n)) return TCL_ERROR;
         logic_set(n, num, argv[2]);
       }
       Tcl_ResetResult(interp);
@@ -8775,8 +8833,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 3 ) num = atoi(argv[3]);
       if(argc > 2) {
-        int n = atoi(argv[2]);
-        if(n == 4) n = -1;
+        int n;
+        if(!scheduler_logic_level(interp, "logic_set", argv[2], &n)) return TCL_ERROR;
         logic_set(n, num, NULL);
       }
       Tcl_ResetResult(interp);
@@ -12039,7 +12097,12 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(idx >= 0) {
             double val;
             int have = 0;
-            if( (dataset >=0 && point >= 0 && point < raw->npoints[dataset]) ||
+            /* issue 1719: the dataset is bounded from above BEFORE npoints[] is read
+             * with it, as the `raw set` and `raw points` arms do. A dataset the file
+             * does not hold falls to the arm below, like a point it does not hold.
+             * Band R of tests/headless/test_obj_pos_bounds_1719.tcl. */
+            if( (dataset >=0 && dataset < raw->datasets &&
+                 point >= 0 && point < raw->npoints[dataset]) ||
                 (dataset == -1 && point >= 0 && point < raw->allpoints)
               ) {
               val = get_raw_value(dataset, idx, point);
@@ -12079,10 +12142,17 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(argc > 4) dataset = atoi(argv[4]);
           if(idx >= 0) {
             int np;
+            /* issue 1719: npoints[] is read only for a dataset the file holds. One it
+             * does not hold has no points, so the answer is empty every time (it used
+             * to be as long as whatever number lay behind the array), which is what
+             * calc::overshoot (src/calculator.tcl) measured once and builds on. Band R
+             * of tests/headless/test_obj_pos_bounds_1719.tcl. */
             if(dataset < 0 )
               np = raw->allpoints;
-            else
+            else if(dataset < raw->datasets)
               np = raw->npoints[dataset];
+            else
+              np = 0;
             Tcl_ResetResult(interp);
             for(p = 0; p < np; p++) {
               sprintf(n, "%.16g", get_raw_value(dataset, idx, p));
@@ -12418,6 +12488,8 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
      *     layer (rectcolor) at indicated coordinates.
      *     if 'pos' is given insert at given position in rectangle array.
      *     if 'pos' set to -1 append rectangle to last element in rectangle array.
+     *     'pos' must be -1 or 0 ... number of rectangles on the layer; any other
+     *     position is refused with an error and nothing is stored.
      *     'propstring' is the attribute string. Set to empty if not given.
      *     if 'draw' is set to 1 (default) draw the new object, else don't
      *   rect
@@ -12480,7 +12552,14 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
         y2=atof(argv[5]);
         RECTORDER(x1,y1,x2,y2);
         pos=-1;
-        if(argc > 6) pos=atoi(argv[6]);
+        if(argc > 6) {
+          /* issue 1719: a position outside -1, 0 .. count is refused, see scheduler_insert_pos() */
+          char what[60];
+          my_snprintf(what, S(what), "rectangles on layer %d", xctx->rectcolor);
+          if(!scheduler_insert_pos(interp, "rect", argv[6], xctx->rects[xctx->rectcolor], what,
+               "rect x1 y1 x2 y2 [pos] [propstring] [draw] "
+               "(the layer is the current one: xschem set rectcolor <layer>)", &pos)) return TCL_ERROR;
+        }
         if(argc > 7) prop_str = argv[7];
         if(argc > 8) draw = atoi(argv[8]);
         xctx->push_undo(); /* issue 0127: checkpoint like interactive new_rect + the wire coord arm */
@@ -13132,7 +13211,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(!strcmp(argv[2], "line") && argc > 4) {
         int c=atoi(argv[3]);
         int n=atoi(argv[4]);
-        int valid = n < xctx->lines[c] && n >= 0 && c < cadlayers && c >= 0;
+        /* issue 1719: the layer is checked BEFORE it indexes the count of that layer */
+        int valid = c >= 0 && c < cadlayers && n >= 0 && n < xctx->lines[c];
         if(valid) {
           select_line(c, n, sel, fast, 0);
           xctx->ui_state |= SELECTION;
@@ -13142,7 +13222,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(!strcmp(argv[2], "rect") && argc > 4) {
         int c=atoi(argv[3]);
         int n=atoi(argv[4]);
-        int valid = n < xctx->rects[c] && n >= 0 && c < cadlayers && c >= 0;
+        /* issue 1719: the layer is checked BEFORE it indexes the count of that layer */
+        int valid = c >= 0 && c < cadlayers && n >= 0 && n < xctx->rects[c];
         if(valid) {
           select_box(c, n, sel, fast, 0);
           xctx->ui_state |= SELECTION;
@@ -13152,7 +13233,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(!strcmp(argv[2], "arc") && argc > 4) {
         int c=atoi(argv[3]);
         int n=atoi(argv[4]);
-        int valid = n < xctx->arcs[c] && n >= 0 && c < cadlayers && c >= 0;
+        /* issue 1719: the layer is checked BEFORE it indexes the count of that layer */
+        int valid = c >= 0 && c < cadlayers && n >= 0 && n < xctx->arcs[c];
         if(valid) {
           select_arc(c, n, sel, fast, 0);
           xctx->ui_state |= SELECTION;
@@ -13162,7 +13244,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(!strcmp(argv[2], "poly") && argc > 4) {
         int c=atoi(argv[3]);
         int n=atoi(argv[4]);
-        int valid = n < xctx->polygons[c] && n >= 0 && c < cadlayers && c >= 0;
+        /* issue 1719: the layer is checked BEFORE it indexes the count of that layer */
+        int valid = c >= 0 && c < cadlayers && n >= 0 && n < xctx->polygons[c];
         if(valid) {
           select_polygon(c, n, sel, fast, 0);
           xctx->ui_state |= SELECTION;
@@ -15183,6 +15266,67 @@ static int xschem_cmds_t(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, my_itoa(done), TCL_VOLATILE);
     }
 
+    /* test_store_pos rect|line|wire|arc|polygon|instance pos at [symbol]
+     *   TEST-ONLY seam (issue 1719). Hands 'pos' AS GIVEN, with no check of its own, to the store
+     *   factory of that object type: storeobject() for rect, line and wire, store_arc(),
+     *   store_poly() (store.c) and place_symbol() (actions.c, which needs the 'symbol' name). The
+     *   object is put at coordinate 'at' (x and y alike) so a row can tell which one landed where.
+     *   Returns the object count of that array afterwards.
+     *   Why it has to exist: `xschem rect|line|wire` now refuse a position outside -1, 0 .. count
+     *   before the store is reached (scheduler_insert_pos()), and every other caller in the tree
+     *   passes -1, so the store factories' own bound (store_insert_pos(), store.c) could not be
+     *   driven from any verb and would ship with no row. A row that wants the DOOR's refusal
+     *   calls the door; a row that wants the factory's bound calls this.
+     *   No undo is pushed and the sheet is not marked modified. Not bound to any key, menu or
+     *   toolbar item, and not logged. */
+    else if(!strcmp(argv[1], "test_store_pos"))
+    {
+      int pos, cnt = -1, c;
+      double at;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(scheduler_readonly_reject(interp, "test_store_pos")) return TCL_ERROR;
+      if(argc < 5) {
+        Tcl_SetResult(interp, "xschem test_store_pos rect|line|wire|arc|polygon|instance pos at "
+                              "[symbol]: give the object type, the position and a coordinate",
+                      TCL_STATIC);
+        return TCL_ERROR;
+      }
+      pos = atoi(argv[3]);
+      at = atof(argv[4]);
+      c = xctx->rectcolor;
+      if(!strcmp(argv[2], "rect")) {
+        storeobject(pos, at, at, at + 10, at + 10, xRECT, c, 0, NULL);
+        cnt = xctx->rects[c];
+      } else if(!strcmp(argv[2], "line")) {
+        storeobject(pos, at, at, at + 10, at + 10, LINE, c, 0, NULL);
+        cnt = xctx->lines[c];
+      } else if(!strcmp(argv[2], "wire")) {
+        storeobject(pos, at, at, at + 10, at, WIRE, 0, 0, NULL);
+        xctx->prep_hi_structs = 0;
+        xctx->prep_net_structs = 0;
+        xctx->prep_hash_wires = 0;
+        cnt = xctx->wires;
+      } else if(!strcmp(argv[2], "arc")) {
+        store_arc(pos, at, at, 10.0, 0.0, 360.0, c, 0, NULL);
+        cnt = xctx->arcs[c];
+      } else if(!strcmp(argv[2], "polygon")) {
+        double px[3], py[3];
+        px[0] = at; px[1] = at + 10; px[2] = at;
+        py[0] = at; py[1] = at; py[2] = at + 10;
+        store_poly(pos, px, py, 3, c, 0, NULL);
+        cnt = xctx->polygons[c];
+      } else if(!strcmp(argv[2], "instance") && argc > 5) {
+        place_symbol(pos, argv[5], at, at, 0, 0, NULL, 0, 1, 0);
+        cnt = xctx->instances;
+      } else {
+        Tcl_SetResult(interp, "xschem test_store_pos: the type is one of rect line wire arc "
+                              "polygon instance (instance needs a symbol name after 'at')",
+                      TCL_STATIC);
+        return TCL_ERROR;
+      }
+      Tcl_SetResult(interp, my_itoa(cnt), TCL_VOLATILE);
+    }
+
     /* text x y rot flip text props size draw
      *   Create a text object
      *     x, y, rot, flip specify the position and orientation
@@ -16129,6 +16273,9 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   wire
      *   wire gui
      *   Place a new wire
+     *   if 'pos' is given insert at given position in wire array, -1 (default)
+     *   appends. 'pos' must be -1 or 0 ... number of wires; any other position
+     *   is refused with an error and nothing is stored.
      *   if no coordinates are given start a GUI wire placement
      *   if `gui` argument is given start a GUI placement of a wire with 1st point
      *   starting from current mouse coordinates */
@@ -16145,7 +16292,9 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
         x2=atof(argv[4]);
         y2=atof(argv[5]);
         ORDER(x1,y1,x2,y2);
-        if(argc > 6) pos=atoi(argv[6]);
+        /* issue 1719: a position outside -1, 0 .. count is refused, see scheduler_insert_pos() */
+        if(argc > 6 && !scheduler_insert_pos(interp, "wire", argv[6], xctx->wires, "wires",
+             "wire x1 y1 x2 y2 [pos] [prop] [sel]", &pos)) return TCL_ERROR;
         if(argc > 7) prop = argv[7];
         if(argc > 8) sel = atoi(argv[8]);
         xctx->push_undo();

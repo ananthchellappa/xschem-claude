@@ -3976,7 +3976,10 @@ int place_symbol(int pos, const char *symbol_name, double x, double y, short rot
  {
   if(first_call) hash_names(-1, XINSERT);
   check_inst_storage();
-  if(pos==-1 || pos > xctx->instances) n=xctx->instances;
+  /* issue 1719: a position below -1 appends too, like one past the count always did; it used
+   * to run the shift below from slot 0 downwards and write before the array. No caller passes
+   * anything but -1 today (row S6 of tests/headless/test_obj_pos_bounds_1719.tcl drives it). */
+  if(pos < 0 || pos > xctx->instances) n=xctx->instances;
   else
   {
    xctx->prep_hash_inst = 0; /* instances moved so need to rebuild hash */
