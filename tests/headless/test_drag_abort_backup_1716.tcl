@@ -97,8 +97,8 @@
 #            Cancel, No and Yes (K*n: the drag was live and undeclared before the key);
 #        K10  Ctrl-Q in the child; K11/K12  File > Close and File > Clear Schematic during an 'm'
 #            move; K13  Ctrl-O held; K14  Quit with another tab's drag left live; K15/K15b  a separate
-#            window's window-manager close, tabbed interface on / off (`xschem exit closewindow` /
-#            `new_schematic destroy`); K16  `new_schematic destroy` of the current tab;
+#            window's window-manager close, tabbed interface on / off (`new_schematic destroy
+#            <window>` in both since issue 1720); K16  `new_schematic destroy` of the current tab;
 #        K17  Quit with the tabbed interface off and another window's drag live;
 #        K18  Edit > Pop: the action log keeps the move line AND the menu's own line (needs the
 #            action log, so it prints SKIP under --nolog, which is run_suites.sh's default).
@@ -1304,8 +1304,9 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
                     xschem new_schematic destroy_all; update
                     xschem new_schematic switch $kwin; update
                 }
-                ## the close button runs `xschem exit closewindow` with the tabbed interface on and
-                ## `xschem new_schematic destroy <window>` with it off (set when the window is made)
+                ## the close button of a separate window runs `xschem new_schematic destroy <window>`
+                ## with the tabbed interface on or off (issue 1720; it ran `xschem exit closewindow` with
+                ## it on before, which closes the current context)
                 set what [expr {$row eq "K15" ? "its window manager close button (tabbed interface on)" : \
                     $row eq "K15b" ? "the close script of a window made with the tabbed interface off" : \
                     "Quit closing the other windows (tabbed interface off), with the main window current"}]

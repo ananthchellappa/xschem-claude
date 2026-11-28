@@ -2962,6 +2962,11 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
 {
   int i, n;
   Xschem_ctx *savectx;
+  Xschem_ctx *closectx = NULL; /* issue 1720: the context of the window being closed */
+  int other = 0;               /* issue 1720: 1 when that window is not the current one */
+  int slot = -1;               /* issue 1720: that window's place in save_xctx[] */
+  /* issue 1720: 1 while the UNSAVED prompt of the window in that place is up -- see the guard below */
+  static char asking[MAX_NEW_WINDOWS];
   Tk_Window tkwin=NULL;
   savectx = xctx;
   if(*window_count) {
@@ -2971,19 +2976,83 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
       dbg(0, "destroy_window(): no window path given\n");
       return;
     }
-    /* issue 1716 G1: closing the window whose fluid drag is live (its close button, when the window
-     * was made with the tabbed interface off, runs `xschem new_schematic destroy <window>`) ends the
-     * drag first, so the prompt below sees it -- see end_live_fluid_drag() (callback.c). Only the
-     * current context: another window's drag cannot be ended without switching to it. */
-    if(xctx->current_win_path && !strcmp(win_path, xctx->current_win_path)) end_live_fluid_drag();
-    if(hierarchy_modified() && has_x) { /* current level OR a dirty ancestor (deep-close guard) */
+    /* ISSUE 1720: ask about the window being CLOSED, not about the current one. A window's close
+     * button (build_widgets, xschem.tcl) runs `xschem new_schematic destroy <window>` whichever
+     * context is current, and the current context follows the pointer onto a CANVAS: from the main
+     * window's canvas straight to another window's title bar leaves the main window current. The
+     * check below used to read the current context, so that window's own unsaved edit was dropped
+     * with no prompt, a clean window was held back by a prompt naming the main window's cell, and a
+     * drag still live in it was lost.
+     * So the window's own context is made current here, C side and Tcl side, as switch_window()
+     * does (the drag's END reads per-window Tcl settings); the tail of this function puts the
+     * context that was current back. The current context's Tcl side is saved first: the tail's
+     * restore_ctx would otherwise bring back what it held when it was last left (row U1).
+     * A path that names no window is refused HERE, before anything is asked: the prompt used to be
+     * about the current window, for a close that then found nothing to close (row X1).
+     * Bands T, U and X of tests/headless/test_close_other_window_1720.tcl. */
+    for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
+      if(save_xctx[i] && !strcmp(win_path, window_path[i])) {
+        closectx = save_xctx[i];
+        slot = i;
+        break;
+      }
+    }
+    if(!closectx) {
+      /* the refusal says what to type instead (rows X5a, X5b) */
+      if(!strcmp(win_path, window_path[0]))
+        dbg(0, "new_schematic(\"destroy\", \"%s\"): this is the main window, which this command does not "
+               "close; nothing was closed. To close the main window type:  "
+               "xschem new_schematic switch %s ; xschem exit closewindow\n", win_path, win_path);
+      else
+        dbg(0, "new_schematic(\"destroy\", \"%s\"): no open window has this path; nothing was closed. "
+               "To list the open windows type:  xschem windows  (the path is the first word of each "
+               "entry)\n", win_path);
+      return;
+    }
+    /* issue 1720: this window's UNSAVED prompt is ALREADY UP and its close button was pressed again
+     * (a window manager's delete request is not a pointer or key event, so the dialog's grab does
+     * not hold it back). The prompt that is up is the answer: nothing is asked twice and nothing is
+     * closed from inside it. Without this the nested call closed the window and freed its context,
+     * and the call that was waiting on the dialog came back and wrote into the freed context.
+     * Band N of tests/headless/test_close_other_window_1720.tcl. */
+    if(asking[slot]) return;
+    if(closectx != xctx) {
+      other = 1;
+      if(xctx->current_win_path) tclvareval("save_ctx ", xctx->current_win_path, NULL);
+      xctx = closectx;
+      tclvareval("restore_ctx ", win_path, " ; housekeeping_ctx", NULL);
+    }
+    /* issue 1716 G1: closing the window whose fluid drag is live ends the drag first, so the prompt
+     * below sees it -- see end_live_fluid_drag() (callback.c). Since issue 1720 that window is the
+     * current context here whichever one was current when its close button was pressed. */
+    end_live_fluid_drag();
+    if(hierarchy_modified() && has_x) { /* this window's level OR a dirty ancestor (deep-close guard) */
+      /* issue 1720: as destroy_all_windows() does, no context switch while the dialog is shown:
+       * xctx must still be this window when it answers (row X2); a window that stays takes input
+       * again afterwards (row X3) */
+      closectx->semaphore++;
+      asking[slot] = 1;
       tcleval("tk_messageBox -type okcancel  -parent [xschem get topwindow] -message \""
               "[get_cell [xschem get schname] 0]"
               ": UNSAVED data: want to exit?\"");
+      asking[slot] = 0;
+      /* ANOTHER door closed this window while its prompt was up (no pointer or key gets through
+       * the dialog's grab, a script does: `xschem new_schematic destroy_all force`). Its context is
+       * freed and that door left a live context current: nothing more is read or written here.
+       * Row N3 of tests/headless/test_close_other_window_1720.tcl. */
+      if(save_xctx[slot] != closectx) {
+        Tcl_ResetResult(interp);
+        return;
+      }
+      closectx->semaphore--;
       if(strcmp(tclresult(),"ok")==0) close = 1;
     }
     else close = 1;
     Tcl_ResetResult(interp);
+    /* issue 1720: a window that stays keeps its Tcl side as it is now: what the drag's end reset
+     * (row T5) and whatever was changed in it since it was entered (row U2). The tail's restore_ctx
+     * used to bring back what the window held when it was last left, the current window included. */
+    if(!close) tclvareval("save_ctx ", win_path, NULL);
     if(close) {
       if(has_x) {
         tkwin =  Tk_NameToWindow(interp, win_path, mainwindow); /* NULL if win_path not existing */
@@ -2998,9 +3067,10 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
       }
       if(n == -1) {
         dbg(0, "new_schematic(\"destroy\"...): no window to destroy found: %s\n", win_path);
-        return;
+        if(!other) return;
+        close = 0; /* issue 1720: nothing is closed; the tail puts the context that was current back */
       }
-      if(tkwin && n >= 1 && n < MAX_NEW_WINDOWS) {
+      if(close && tkwin && n >= 1 && n < MAX_NEW_WINDOWS) {
         char *toplevel = NULL;
         /* record the close in the action log / CIW (replays the window close) */
         log_action("xschem new_schematic destroy %s", win_path);
@@ -3138,6 +3208,11 @@ static void destroy_all_windows(int *window_count, int force)
   if(*window_count) {
     int close;
     dbg(1, "new_schematic() destroy_all\n");
+    /* issue 1720: the context left current keeps its Tcl side. The restore_ctx at the tail used to
+     * bring back what it held when it was last LEFT, so a per-window setting changed since then was
+     * lost by a Quit that was cancelled -- see destroy_window(). Row U3.off of
+     * tests/headless/test_close_other_window_1720.tcl. */
+    if(xctx->current_win_path) tclvareval("save_ctx ", xctx->current_win_path, NULL);
     for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
       if(window_path[i][0]) {
         if(has_x) {
@@ -3210,6 +3285,8 @@ static void destroy_all_tabs(int *window_count, int force)
   if(*window_count) {
     int close;
     dbg(1, "new_schematic() destroy_all_tabs\n");
+    /* issue 1720: the tab left current keeps its Tcl side -- see destroy_all_windows() (row U3.on) */
+    if(xctx->current_win_path) tclvareval("save_ctx ", xctx->current_win_path, NULL);
     for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
       if(window_path[i][0]) {
         xctx = save_xctx[i];

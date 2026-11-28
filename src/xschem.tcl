@@ -19796,11 +19796,21 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
   wm  title $rootwin "xschem - "
   wm iconname $rootwin "xschem - "
   $rootwin configure  -background {}
-  if {$tabbed_interface} {
+  # Issue 1720: a separate window's close button names ITS window, with the tabbed interface on too
+  # (Ctrl-N under the Cadence-style profile, a detached tab, a waveform viewer). It used to run
+  # `xschem exit closewindow` there, which closes the CURRENT context -- and the current context
+  # follows the pointer onto a canvas, so from the main window's canvas straight to this window's
+  # title bar it was the main window's schematic that was asked about and dropped (this window's
+  # was moved into the main window), or xschem itself that quit when nothing could be moved in.
+  # destroy_window() (xinit.c) asks about the window it is given. Band T of
+  # tests/headless/test_close_other_window_1720.tcl.
+  if { $rootwin ne {.} } {
+    wm protocol $rootwin WM_DELETE_WINDOW "xschem new_schematic destroy $topwin.drw {}"
+  } elseif {$tabbed_interface} {
     wm protocol $rootwin WM_DELETE_WINDOW {
       xschem exit closewindow
     }
-  } elseif { $rootwin == {.}} {
+  } else {
     wm protocol $rootwin WM_DELETE_WINDOW {
        set old  [xschem get current_win_path]
        save_ctx $old
@@ -19813,8 +19823,20 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
        housekeeping_ctx
        xschem new_schematic switch $old
     }
-  } else {
-    wm protocol $rootwin WM_DELETE_WINDOW "xschem new_schematic destroy $topwin.drw {}"
+  }
+  # Issue 1720: a menu of a separate window acts on THAT window. `File > Close schematic` is
+  # `xschem exit`, which closes the CURRENT context, and nothing made this window current when one
+  # of its menus was used: from the main window's canvas straight to this window's menu bar it was
+  # the main window's sheet that was dropped, unasked, and this window's that was moved into it.
+  # So posting one of this window's menus makes its context current first, as an Enter on its
+  # canvas does (a busy context refuses the switch, as ever). A menu that already has a
+  # -postcommand keeps it, run after the switch: it reads the context too. Band M of
+  # tests/headless/test_close_other_window_1720.tcl.
+  if { $rootwin ne {.} } {
+    foreach m [winfo children $topwin.menubar] {
+      if {[winfo class $m] ne {Menu}} continue
+      $m configure -postcommand "[list xschem new_schematic switch $topwin.drw]\n[$m cget -postcommand]"
+    }
   }
 
   frame $topwin.statusbar   -takefocus 0

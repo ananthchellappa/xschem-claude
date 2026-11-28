@@ -1189,6 +1189,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_wave_subwindows" \
                   "headless/test_drag_abort_backup_1716" \
                   "headless/test_obj_pos_bounds_1719" \
+                  "headless/test_close_other_window_1720" \
                   "headless/test_selection_look_pixels" \
                   "headless/test_selection_dim_1769" \
                   "headless/test_grid_toggle_sel_gc" \
@@ -1342,6 +1343,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## Tk events (press, twelve motions, Escape, release) and issue 1715's walk, both with
 ## sky130A/cadence_style_rc sourced and its library registry replaced by the suite's
 ## scratch copy.
+## `headless/test_close_other_window_1720` IS IN THIS LIST ALONE (issue 1720), registered in
+## the change that creates it: a separate window's close button pressed while ANOTHER window
+## is the current context -- the script `wm protocol <toplevel> WM_DELETE_WINDOW` answers is
+## evaluated, the product's own UNSAVED prompt is answered by a stand-in for tk_messageBox,
+## and one band leaves a keyboard 'm' move live with real Tk events. Under --nogui it
+## prints a `skip:` line and runs no check (`RESULT: SKIP (no X)`), so a counted entry
+## would measure nothing. Its display-arm output was scored with `banner_complete` SOURCED
+## from tests/banner_rule.tcl before this entry went in.
 ## `headless/test_ase_dc_param_sweep` IS ALSO IN `hcases` (see the note there):
 ## this entry is its display arm, where band G builds the real DC form -- the
 ## Sweep variable radios, the relabelled and re-listed name picker, the hidden

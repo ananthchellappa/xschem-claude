@@ -3978,8 +3978,9 @@ static void end_move_copy_logged(int is_copy)
  * as the committed edit its release would make, so that a verb about to leave or discard the
  * document asks "save changes?" about it. Called at the START of those verbs and nowhere else:
  * go_back(confirm), clear_schematic(cancel), ask_new_file() loading in place, descend_schematic()
- * with a title, descend_symbol(), `xschem exit` without force, destroy_window()/destroy_tab() of the
- * current window, destroy_all_windows()/destroy_all_tabs() without force for each other one, and
+ * with a title, descend_symbol(), `xschem exit` without force, destroy_window() of the window it is
+ * given (issue 1720: it makes that window current first), destroy_tab() of the current tab,
+ * destroy_all_windows()/destroy_all_tabs() without force for each other one, and
  * hierarchy_close (quit and close, xschem.tcl) through `xschem end_live_drag`.
  * Why: the live steps of a fluid stretch commit the moved geometry under xctx->modify_hold, so the
  * sheet reads clean until the gesture ends. Before the hold every live step declared it, so a quit,

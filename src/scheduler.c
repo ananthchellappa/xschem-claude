@@ -3935,8 +3935,8 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!strcmp(argv[i], "force")) force = 1;
         if(strpbrk(argv[i], "0123456789-")) exit_status = argv[i];
       }
-      /* issue 1716 G1: File > Close and, with the tabbed interface on, a window's close button
-       * (`xschem exit closewindow`) end a live fluid drag first, so the UNSAVED prompt below sees
+      /* issue 1716 G1: File > Close and, with the tabbed interface on, the main window's close
+       * button (`xschem exit closewindow`) end a live fluid drag first, so the UNSAVED prompt below sees
        * it -- see end_live_fluid_drag() (callback.c). A forced exit has answered already. */
       if(!force) end_live_fluid_drag();
       if(!strcmp(xctx->current_win_path, ".drw")) {
