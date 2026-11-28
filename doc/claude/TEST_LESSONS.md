@@ -815,6 +815,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `XSCHEM_TEST_HOME=<dir>` and read what the first suites left there.** A suite that
   pins a window puts the geometry file back at its end and keeps its exit from storing
   (row Z1 of `test_close_other_window_1720`).
+- **A function carried into a tree that already repaired the same defect is reviewed
+  against THAT tree's version, clause by clause.** Two reviews of issue 1720's
+  `destroy_window()` compared it with its own base and passed it; the private tree's older
+  repair re-read the context to go back to after the question, the public one did not, and
+  a third window closed during the question killed xschem (row `N6`). The reviewers of the
+  port found it in minutes by diffing the two versions. Before a port replaces a function,
+  list what the replaced version guards and find each guard in the new one.
 
 ## 6. Measuring
 

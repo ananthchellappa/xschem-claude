@@ -3113,6 +3113,13 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
         Tcl_ResetResult(interp);
         return;
       }
+      /* THE CONTEXT THIS CALL GOES BACK TO was closed while the prompt was up: a third window, the
+       * current one when this window's close button was pressed, closed by its own close button (a
+       * window manager's delete request passes the dialog's grab). savectx then pointed at a freed
+       * context and the tail below made it current: xschem died on either answer. The main window
+       * takes its place. Row N6 of tests/headless/test_close_other_window_1720.tcl. */
+      for(i = 0; i < MAX_NEW_WINDOWS; ++i) if(save_xctx[i] == savectx) break;
+      if(i == MAX_NEW_WINDOWS) savectx = save_xctx[0];
       closectx->semaphore--;
       if(strcmp(tclresult(),"ok")==0) close = 1;
     }
@@ -3208,6 +3215,26 @@ static void destroy_tab(int *window_count, const char *win_path)
       return;
     }
     if(sweep_asking) return; /* a question of Quit's sweep is up: see sweep_asking */
+    /* issue 1783: the tab is looked up BEFORE anything is asked. `xschem new_schematic destroy .drw`
+     * with the main window's first tab current used to put the UNSAVED question and, after OK, find
+     * no tab to close: the sheet stayed, and since OK removes the "~" (ask_drop_unsaved(), save.c)
+     * its backup was gone. A path that names no closable tab is refused here, with what to type
+     * instead. Row X7 of tests/headless/test_close_other_window_1720.tcl. */
+    n = -1;
+    for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
+      if(!strcmp(win_path, window_path[i])) {
+        n = i;
+        break;
+      }
+    }
+    if(n == -1) {
+      if(!strcmp(win_path, window_path[0]))
+        dbg(0, "new_schematic(\"destroy\", \"%s\"): this is the main window's first tab, which this command "
+               "does not close; nothing was closed. To close it type:  xschem exit closewindow\n", win_path);
+      else
+        dbg(0, "new_schematic(\"destroy_tab\"...): no tab to destroy found: %s\n", win_path);
+      return;
+    }
     end_live_fluid_drag(); /* issue 1716 G1: see end_live_fluid_drag() (callback.c) and destroy_window() */
     if(hierarchy_modified() && has_x) { /* current level OR a dirty ancestor (deep-close guard) */
       ask_drop_unsaved();

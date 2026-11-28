@@ -179,6 +179,29 @@ Delete typed: the key acts on A, the window under the pointer. The other choice 
 acts on B there too) was declined; it would need a click to switch windows as well, since
 only the pointer moving onto a canvas does that today. It is not owed and not planned.
 
+**What the review of the port to the private tree found here (2026-11-28, after the gate).**
+The private tree had its own, older repair of the close button, and two readers went over the
+merged result with probes. Three things were the public code's and are repaired here:
+
+- **A crash.** Three windows: the second window's close button pressed while the THIRD is the
+  current context, and with the question up the third window closed by its own button (a
+  window manager's delete request passes the dialog's grab). `destroy_window()` then went
+  back to the freed context on either answer and xschem died. It now looks the context up
+  again after the question and goes back to the main window. Rows `N6` (tabbed interface
+  off and on, OK and Cancel). The two reviews here had not tried a third window; the private
+  tree's older code had this check, which is how its reviewers saw it.
+- **A copy stranded by a menu.** With a copy riding the pointer in one window, posting a menu
+  of another window made that window current; the window with the copy takes the pointer
+  back only as a redraw, so the copy could not be placed and the clicks meant for it acted
+  on the other window's sheet. A posted menu no longer takes the context from a window with
+  a copy up (`menu_window_current`, `src/xschem.tcl`), the limit the key rule already had.
+  Rows `P5` and `M4`.
+- **`xschem new_schematic destroy .drw` with tabs** asked, closed nothing, and OK had removed
+  the `~`: issue 1783 item 12, row `X7`.
+
+Three more were measured and left, the same before and after this work: issue 1783 items 13
+to 15.
+
 **The suite leaves the saved-geometry file as it found it (row `Z1`, added 2026-11-28).** The
 suite pins its main window at `+0+0`, xschem's exit stored that place in `~/.xschem/geometry`
 of the test HOME, and suites run after it in one `run_suites.sh` list opened their windows

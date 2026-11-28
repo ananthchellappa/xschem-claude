@@ -47,6 +47,10 @@
 #     X4  while the prompt is up the window asked about is current on the C side as on the Tcl side: a
 #         per-window setting changed on the Tcl side only reads the same on both
 #     X5  the refusal of a path that names no window, and of the main window's path, says what to type
+#     X7  with tabs, the main window's first tab closed by path: refused before anything is asked
+#     N6  the window the close goes back to is closed while the question is up: xschem lives
+#     P5, M4  a posted menu does not take the context from a window with a copy riding the pointer
+#     Z1  the saved-geometry file of the test HOME is left as the suite found it
 #     X6  (last, it leaves a context nothing can close) a window whose toplevel was destroyed from Tcl:
 #         closing it by path from the main window leaves the main window the current context
 #   band N -- the close button pressed AGAIN while its prompt is up (a window manager's delete request
@@ -149,7 +153,7 @@ proc band {name body} {
 
 if {[info commands winfo] eq {} || ![winfo exists .drw]} {
     puts "skip: T0-T6 (tabbed interface off and on), U1, U1c, U2, U3, X1-X6, N1, N2, M1-M3, B1-B4, H1, H2,\
-          B5-B8, Q1-Q6, C1-C3, P1-P4, Y1-Y10, F1-F8, N4, N5, Z1 -- a window's close button, its prompt, its menus, a key typed in\
+          B5-B8, Q1-Q6, C1-C3, P1-P4, Y1-Y10, F1-F8, N4, N5, N6, X7, P5, M4, Z1 -- a window's close button, its prompt, its menus, a key typed in\
           it and a live drag need a display; this suite runs on the display arm"
     puts "OVERALL: ok ($npass checks)"
     puts "RESULT: SKIP (no X)"
@@ -723,6 +727,25 @@ band X {
               [expr {[string first {xschem new_schematic switch .drw ; xschem exit closewindow} $t] >= 0}] \
               [asked] [winfo exists $top] [mainst]] \
         [list 1 1 1 0 1 {.drw tb_bandgap.sch 0 1}]
+
+    ## X7: with tabs, `xschem new_schematic destroy .drw` names the main window's first tab, which
+    ## this command does not close. It used to ask first and find no tab to close after OK: the
+    ## sheet stayed with its edit, and since OK removes the ~ its backup was gone. Now the tab is
+    ## looked up before anything is asked (found by the review of the port to the private tree).
+    reset_all; tabbed 1
+    tab2 $LV
+    xschem new_schematic switch .drw; update
+    edit
+    set pre [list [xschem get modified] [file exists $TBB] [xschem get current_win_path] [xschem new_schematic ntabs]]
+    set ::MB {}; set ::ANS ok
+    lassign [said .drw] r t
+    check "X7 tabbed interface on, the main window's first tab modified and current, closed by path: nothing is           asked, the sheet keeps its edit and its ~, and the refusal says what to type (prompts/modified/the           ~ is there/says first tab/says `xschem exit closewindow`) -- it said: $t" \
+        [list [lindex [asked] 0] [xschem get modified] [file exists $TBB] [regexp {first tab} $t] \
+              [expr {[string first {xschem exit closewindow} $t] >= 0}]] \
+        [list 0 1 1 1 1]
+    check "X7.f the fixture: the sheet modified and its ~ written before the command, the first tab current,\
+           one more tab open" $pre {1 1 .drw 1}
+    reset_all; tabbed 0
 }
 
 # ================================================================================================
@@ -826,6 +849,33 @@ band N {
            the sweep, and with Cancel both stay (err/questions/the two windows/current)" \
         [list $e [asked_names] [winfo exists $top1] [winfo exists $top2] [xschem get current_win_path]] \
         [list 0 [list [list bandgap.sch $top1 $k1] [list lvnand.sch $top2 $k2]] 1 1 .drw]
+
+    ## N6: THE WINDOW THIS CALL GOES BACK TO is closed while the question is up. Three contexts: the
+    ## main window, a second window with an edit, and a third window that is the CURRENT context
+    ## when the second window's close button is pressed. With the question up the third window's own
+    ## close button is pressed; it has no edit and closes. The call that was waiting used to make
+    ## that freed context current on either answer, and xschem died. It goes back to the main
+    ## window. Found by the review of the port to the private tree, whose own older repair of the
+    ## close button looked the context up again after the question.
+    foreach {tb tname} {0 off 1 on} {
+        foreach {ans left} {ok 0 cancel 1} {
+            reset_all; tabbed $tb
+            set k1 [second]; set top1 [winfo toplevel $k1]; edit
+            xschem new_schematic create_window {} $LV; update
+            set k2 [xschem get current_win_path]; set top2 [winfo toplevel $k2]
+            set ::N6K $k2; set ::nest 0; set ::again {}
+            set ::MBHOOK { if {[incr ::nest] == 1} { lappend ::again [press_close $::N6K] } }
+            set ::MB {}; set ::ANS $ans
+            set pre [xschem get current_win_path]
+            set err [press_close $k1]
+            set ::MBHOOK {}
+            check "N6.$tname.$ans tabbed interface $tname, a third window current, the second window's close button                   pressed, the third window closed by its own button while the question is up, answered $ans:                   xschem lives, ONE prompt, the second window [expr {$left ? "stays" : "goes"}], the third is                   gone, and the main window is the current context (err/the nested close/prompts/second/                   third/current/semaphore; current before: [expr {$pre eq $k2 ? {the third window} : $pre}])" \
+                [list $err $::again [lindex [asked] 0] [winfo exists $top1] [winfo exists $top2] \
+                      [xschem get current_win_path] [xschem get semaphore]] \
+                [list {} {{}} 1 $left 0 .drw 0]
+        }
+    }
+    reset_all; tabbed 0
 }
 
 # ================================================================================================
@@ -1355,7 +1405,36 @@ band P {
     check "P4 the main window's Edit menu, which has a -postcommand of its own, posted while a separate window\
            is current: the main window becomes current, and its own command is still the last thing run\
            (context once posted/first line/whether the last line is its own)" \
-        [list $posted [lindex $pc 0] [string match edit_menu_post* [lindex $pc end]]] {.drw main_window_current 1}
+        [list $posted [lindex $pc 0] [string match edit_menu_post* [lindex $pc end]]] {.drw menu_window_current 1}
+
+    ## P5 / M4: a COPY is being placed in one window (the objects ride the pointer) and a menu of
+    ## ANOTHER window is posted. The context stays with the copy. The window that holds a copy takes
+    ## the pointer back only as a redraw, so a switch made by the menu left the copy stranded there
+    ## and the clicks meant to place it acted on the other window's sheet (found by the review of the
+    ## port to the private tree). The key door has the same limit (row Y9).
+    reset_all; tabbed 0
+    set k [second]; set top [winfo toplevel $k]
+    xschem select_all; update
+    typed $k 99
+    set pre [list [xschem get current_win_path] [expr {[xschem get ui_state] & 64}]]
+    .menubar.file post [expr {[winfo rootx .] + 5}] [expr {[winfo rooty .] + 5}]; update
+    set got [list [xschem get current_win_path] [expr {[xschem get ui_state] & 64}]]
+    catch {.menubar.file unpost}; update
+    typed $k 65307
+    check "P5 a copy up in a separate window, a menu of the MAIN window posted: the separate window, with its           copy, stays the current context (current/its copy still up)" $got [list $k 64]
+    check "P5.f the fixture: the separate window current with a copy up before the menu is posted" $pre [list $k 64]
+    reset_all; tabbed 0
+    set k [second]; set top [winfo toplevel $k]
+    xschem new_schematic switch .drw; update
+    xschem select_all; update
+    typed .drw 99
+    set pre [list [xschem get current_win_path] [expr {[xschem get ui_state] & 64}]]
+    $top.menubar.file post [expr {[winfo rootx $top] + 5}] [expr {[winfo rooty $top] + 5}]; update
+    set got [list [xschem get current_win_path] [expr {[xschem get ui_state] & 64}]]
+    catch {$top.menubar.file unpost}; update
+    typed .drw 65307
+    check "M4 a copy up in the main window, a menu of a SEPARATE window posted: the main window, with its copy,           stays the current context (current/its copy still up)" $got {.drw 64}
+    check "M4.f the fixture: the main window current with a copy up before the menu is posted" $pre {.drw 64}
 }
 
 # ================================================================================================

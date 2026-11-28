@@ -1,6 +1,6 @@
 # 1783 — window-close neighbours of issue 1720: Quit asks twice, a tab that is not current is refused without the cure, and a toplevel destroyed from Tcl keeps its context
 
-**STAMP:** `v1 claim=partial tree=21480dcfc stamped=2026-11-28 fix=partial open=8 by=backlog1128-driver`
+**STAMP:** `v1 claim=partial tree=21480dcfc stamped=2026-11-28 fix=partial open=11 by=backlog1128-driver`
 
 Found on 2026-11-28 by crew B of the backlog batch while it repaired the close button of a
 window that is not the current one (issue 1720). Each has another cause than that issue, so
@@ -33,7 +33,9 @@ sheet first (`quit_ask_others`: the engine's question for each other window and 
 `xschem new_schematic destroy_all keep:<the window Quit was pressed in>`, then the main
 window's sheet through `xschem ask_unsaved`), and closes the window Quit was pressed in last,
 unasked, only if every one of them agreed. Each sheet is asked about once. A Cancel anywhere
-stops the quit: the sheet answered No stays, with its edit, and its `~` is written again.
+stops the quit and the sheet answered No stays, with its edit. Its `~` is written again when
+the Cancel comes from another SHEET's question; a Cancel at the ASE-L session question does
+not write it (item 13).
 Band `Q` of `tests/headless/test_close_other_window_1720.tcl` (pressed in a separate window,
 in the main window, on a tab; Quit from the main window is measured there now).
 
@@ -122,6 +124,47 @@ The tab still closes on OK and its `~` stays (the question removes nothing once 
 it asked about is no longer current), so the next open offers back edits the user dropped.
 `destroy_tab()` holds no semaphore around its question, unlike `destroy_window()`. Only a
 script gets there. Measured by the first review, not repaired.
+
+## 12. With tabs, `xschem new_schematic destroy .drw` asked, then closed nothing, and OK had removed the `~` (REPAIRED 2026-11-28)
+
+The main window's first tab modified and current, one more tab open: the command put the
+`UNSAVED` question, and after OK found no tab to close. The sheet stayed with its edit, and
+since OK removes the `~` its backup was gone. `destroy_tab()` (`src/xinit.c`) now looks the
+tab up before it asks and refuses a path that names no closable tab with what to type
+instead. Row `X7`. Only a script gets there (the tab menu's Close goes through `xschem exit`).
+Found by the review of the port to the private tree.
+
+## 13. Quit answered No, then Cancel at the ASE-L session question, leaves the sheet without its `~`
+
+No at Quit's own question drops the `~` (`hierarchy_close`). A Cancel at the question about
+unsaved ASE-L sessions (`ase::ui::prompt_all_on_quit`) then stops the quit: the sheet stays
+modified, with no `~` until its next edit. The same before the second pass (`xschem backup
+remove` then, `xschem backup drop` now). `quit_ask_others` writes the `~` again only when the
+Cancel comes from another sheet's question. A cure by reading: `xschem backup write` in
+`quit_xschem` when that question answers 0 after a No. Measured by the review of the port
+to the private tree, not repaired.
+
+## 14. A close button pressed while Quit's ASE-L session question is up is not held back
+
+`sweep_asking` (`src/xinit.c`) covers the questions of `destroy_all` only. Quit's own Save
+question and the ASE-L session question run an event loop too, and a window's close button
+gets through. Measured: the main window and a separate window both modified, Quit pressed in
+the separate window, No; with the session question up that window's close button is pressed
+and answered OK; No at the session question. No other window is left, so `quit_xschem`
+forces the teardown, and xschem exits with the main window's sheet modified and never asked
+about. Its `~` stays on disk, so the next open of the cell offers the edit back. The same
+before the second pass. A cure that held in a trial: force only when the window Quit was
+pressed in is still the current one. Measured by the review of the port to the private
+tree, not repaired.
+
+## 15. File > Close in the main window, another window's close button pressed meanwhile, OK: the sheet stays and its `~` is gone
+
+The main window modified, one other window open, `File > Close schematic` (`xschem exit`):
+while the question is up the other window's close button is pressed, then OK. In the trees
+before and after the second pass the sheet stays on screen with its edit and reads
+unmodified, because nothing is left to swap in. Since the second pass its `~` is gone as
+well; before, the `~` stayed and the next open offered the edit back. Measured by the review
+of the port to the private tree, not repaired.
 
 ## Seen and left: two prompts for one window through Quit
 

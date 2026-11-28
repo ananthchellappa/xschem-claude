@@ -17210,6 +17210,21 @@ proc main_window_current {} {
   return $old
 }
 
+# What a posted menu makes current: the window the menu belongs to ($win is that window's canvas;
+# {} is the main window, see main_window_current). NOT while the current context has a copy riding
+# the pointer (ui_state STARTCOPY, 64 in src/xschem.h): the window that holds a copy takes the
+# pointer back only as a redraw (handle_window_switching(), src/callback.c), so a switch made
+# here left the copy stranded in its window, and the clicks meant to place it acted on this
+# window's sheet. The menu then acts on the window with the copy, as it did before issue 1720.
+# The key door has the same limit (row Y9). Rows P5 and M4 of
+# tests/headless/test_close_other_window_1720.tcl.
+proc menu_window_current {{win {}}} {
+  if {[xschem get ui_state] & 64} { return {} }
+  if {$win eq {}} { return [main_window_current] }
+  xschem new_schematic switch $win
+  return {}
+}
+
 # The main window's close button with the tabbed interface on (the script of its window manager
 # delete request). It used to be a bare `xschem exit closewindow`. If xschem is still running
 # afterwards and the window that was current is still open, that window is current again, as it
@@ -19954,16 +19969,17 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
   # tests/headless/test_close_other_window_1720.tcl.
   # The main window's menus are the mirror (the user's ruling of 2026-11-28): they make the context
   # the main window shows current, which with tabs is the tab in front -- see main_window_current.
-  # Band P of the same suite.
+  # Band P of the same suite. Both go through menu_window_current, which leaves the context where
+  # it is while a copy is being placed.
   if { $rootwin ne {.} } {
     foreach m [winfo children $topwin.menubar] {
       if {[winfo class $m] ne {Menu}} continue
-      $m configure -postcommand "[list xschem new_schematic switch $topwin.drw]\n[$m cget -postcommand]"
+      $m configure -postcommand "[list menu_window_current $topwin.drw]\n[$m cget -postcommand]"
     }
   } else {
     foreach m [winfo children $topwin.menubar] {
       if {[winfo class $m] ne {Menu}} continue
-      $m configure -postcommand "main_window_current\n[$m cget -postcommand]"
+      $m configure -postcommand "menu_window_current\n[$m cget -postcommand]"
     }
   }
 
