@@ -68,6 +68,7 @@ int filter_data(const char *din,  const size_t ilen,
   int ret = 0, wstatus;
   pid_t pid;
   size_t bufsize = 32768, oalloc = 0, n = 0;
+  void (*old_sigpipe)(int);
 
   if(!cmd) { /* basic check */
     *dout = NULL;
@@ -85,7 +86,8 @@ int filter_data(const char *din,  const size_t ilen,
   dbg(1, "p2[1] = %d\n", p2[1]);
 
 
-  signal(SIGPIPE, SIG_IGN); /* so attempting write/read a broken pipe won't kill program */
+  /* so attempting write/read a broken pipe won't kill program */
+  old_sigpipe = signal(SIGPIPE, SIG_IGN);
 /*
  *                                  p2
  *  -------------------   p2[0] <--------- p2[1]   -------------------
@@ -170,7 +172,10 @@ int filter_data(const char *din,  const size_t ilen,
   }
   waitpid(pid, &wstatus, 0); /* write for child process to finish and unzombie it */
   close(p2[0]);
-  signal(SIGPIPE, SIG_DFL); /* restore default SIGPIPE signal action */
+  /* Put back what was in force, which is not the default action: Tcl ignores
+   * SIGPIPE from its start, and Tcl code that writes to a program that has
+   * ended (src/opserver.tcl) counts on the write failing, not on the signal. */
+  signal(SIGPIPE, old_sigpipe == SIG_ERR ? SIG_IGN : old_sigpipe);
 
   if(WIFEXITED(wstatus)) dbg(1, "Child exited normally\n");
   dbg(1, "Child exit status=%d\n", WEXITSTATUS(wstatus));

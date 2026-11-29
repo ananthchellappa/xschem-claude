@@ -28,6 +28,13 @@ namespace eval opa {
   variable A
   array set A {}
 
+  ## Where the decks ngspice saves of the fixtures are kept (section 4.1 of the
+  ## spec): {} is the folder `opa_cache` of the user's xschem folder, `none` keeps
+  ## none, anything else is the folder to use.
+  variable cache_root {}
+  ## In a kept fixture, the line the device's own sizes follow (opa::_shape).
+  variable sizes_mark "*@ sizes of the device: the .param lines below; they are sent again after a load"
+
   ## Instance values of a MOS model that ngspice may be able to print. The ones a
   ## device really has are found by asking the loaded device once (_probe).
   variable mos_candidates {
@@ -332,6 +339,14 @@ proc opa::new {ctx} {
   ## Commands put in front of every solve. Empty in use; a suite puts a pause
   ## here to have a solve that is still under way when the next thing happens.
   set A($id,pre_solve) {}
+  ## saved: the path, without its ending, of the fixture and the deck ngspice saved
+  ## of it; {} when there is none for this analyzer. tosave: the fixture was read
+  ## from its file and is to be saved once it has loaded.
+  set A($id,saved) {}
+  set A($id,tosave) 0
+  ## loadedfrom: `file` when the last load read the fixture from its file, `saved`
+  ## when it took the deck ngspice had saved of it.
+  set A($id,loadedfrom) {}
   return $id
 }
 
@@ -364,6 +379,7 @@ proc opa::status {id} { variable A; return $A($id,status) }
 proc opa::busy {id} { variable A; return $A($id,busy) }
 proc opa::match {id} { variable A; return $A($id,match) }
 proc opa::last_ms {id} { variable A; return $A($id,lastms) }
+proc opa::loaded_from {id} { variable A; return $A($id,loadedfrom) }
 
 ## Call `cmd <id> <what>` on every change; what is state, status, inputs or outputs.
 proc opa::listen {id cmd} {
@@ -437,34 +453,236 @@ proc opa::_cb {id gen handler args} {
   }
 }
 
+## The inputs a fixture is written with: the last sizes that solved (the opening
+## ones at first). Sizes changed since reach ngspice with the first solve, where
+## one the models have no device for is put back in the usual way.
+proc opa::_load_base {id} {
+  variable A
+  set base $A($id,in)
+  foreach kn [dict get $A($id,ctx) knobs] {
+    set n [lindex $kn 0]
+    dict set base $n [dict get $A($id,lastgood) $n]
+  }
+  return $base
+}
+
 proc opa::_load {id} {
   variable A
   set ctx $A($id,ctx)
   set srv $A($id,srv)
-  set dir [dict get $ctx dir]
-  ## The fixture is written with the last sizes that solved (the opening ones at
-  ## first). Sizes changed since reach ngspice with the first solve, where one the
-  ## models have no device for is put back in the usual way.
-  set base $A($id,in)
-  foreach kn [dict get $ctx knobs] {
-    set n [lindex $kn 0]
-    dict set base $n [dict get $A($id,lastgood) $n]
-  }
-  set f [open [file join $dir fixture.spice] w]
-  puts -nonewline $f [opa::deck $ctx $base]
-  close $f
-  set sent [dict create]
-  foreach {k kind v} [opa::token_values $ctx [opa::_geom $ctx $base]] {
-    if {$kind eq {num}} { dict set sent $k $v }
-  }
-  set A($id,sent) $sent
+  set base [opa::_load_base $id]
   set A($id,senttemp) [dict get $ctx temp]
-  set cmds {}
-  foreach pc [dict get $ctx pre] { lappend cmds $pc }
-  ## By its bare name: ngspice's working directory is the scratch folder.
-  lappend cmds "source fixture.spice"
-  opserver::request $srv [join $cmds \n] -timeout 180000 \
+  set A($id,tosave) 0
+  set A($id,loadedfrom) {}
+  ## The pre-commands are a request of their own, so that what the load answers
+  ## is about the load alone. Nobody waits for their answer: if they take the
+  ## server down, the load that is queued behind them fails with the reason.
+  set pre [dict get $ctx pre]
+  if {[llength $pre]} { opserver::request $srv [join $pre \n] -timeout 180000 }
+  set text [opa::deck $ctx $base]
+  set cf [opa::_saved_base $id $text]
+  set A($id,saved) $cf
+  if {$cf ne {} && [opa::_saved_usable $id $cf $text]} {
+    ## The saved deck holds the sizes of the device it was saved for: every size
+    ## is sent with the first solve.
+    set A($id,sent) [dict create]
+    opserver::request $srv "loaddeck $cf.deck" -timeout 180000 \
+        -command [list opa::_cb $id $A($id,gen) _loaded_saved $base]
+    return
+  }
+  opa::_load_fresh $id $base
+}
+
+## Read the fixture from its file, which reads the model libraries.
+proc opa::_load_fresh {id base} {
+  variable A
+  set ctx $A($id,ctx)
+  set dir [dict get $ctx dir]
+  set text [opa::deck $ctx $base]
+  set A($id,loadedfrom) file
+  set cf $A($id,saved)
+  if {$cf ne {}} {
+    ## The file ngspice reads is the one kept beside the saved deck: ngspice
+    ## takes a saved deck only while every file it was read from is unchanged.
+    ## It is written anew every time: what is there may hold sizes the models
+    ## refuse, left by an analyzer that failed on them.
+    if {[catch {
+      opa::_saved_prune [file dirname $cf] 24
+      file delete $cf.deck
+      set f [open $cf.spice.[pid] w]
+      puts -nonewline $f [opa::_saved_text $id $text]
+      close $f
+      file rename -force $cf.spice.[pid] $cf.spice
+    }]} {
+      catch {file delete $cf.spice.[pid]}
+      set cf {}
+      set A($id,saved) {}
+    }
+  }
+  if {$cf ne {}} {
+    ## Whose sizes the file holds when ngspice reads it is not known here (this
+    ## analyzer's, or those of another xschem that has written it since): every
+    ## size is sent with the first solve.
+    set A($id,sent) [dict create]
+    set A($id,tosave) 1
+    set cmd "source $cf.spice"
+  } else {
+    set sent [dict create]
+    foreach {k kind v} [opa::token_values $ctx [opa::_geom $ctx $base]] {
+      if {$kind eq {num}} { dict set sent $k $v }
+    }
+    set A($id,sent) $sent
+    set f [open [file join $dir fixture.spice] w]
+    puts -nonewline $f $text
+    close $f
+    ## By its bare name: ngspice's working directory is the scratch folder.
+    set cmd "source fixture.spice"
+  }
+  opserver::request $A($id,srv) $cmd -timeout 180000 \
       -command [list opa::_cb $id $A($id,gen) _loaded]
+}
+
+## The answer to `loaddeck`. A saved deck that ngspice does not take (a model file
+## has changed, the ngspice was built again) is no failure: the fixture is read
+## from its file and saved again.
+proc opa::_loaded_saved {id base answer} {
+  variable A
+  if {[dict get $answer ok] && [dict get $answer errors] ne {0}} {
+    opa::_load_fresh $id $base
+    return
+  }
+  if {[dict get $answer ok]} {
+    set A($id,loadedfrom) saved
+    ## For opa::_saved_prune: a deck is as new as its last load.
+    catch {file mtime $A($id,saved).deck [clock seconds]}
+  }
+  opa::_loaded $id $answer
+}
+
+## ------------------------------------------------------------ saved decks
+##
+## An ngspice that has `savedeck` and `loaddeck` writes the deck it built a circuit
+## from, with the model libraries already read and pruned, and builds the circuit
+## again from that file in a fraction of the time. The window keeps one per
+## fixture in the context's `cache` folder: `<name>.spice`, the fixture, and
+## `<name>.deck`, what ngspice saved of it. The saved deck holds every model bin of
+## the device, so it serves any size; the sizes are sent again after a load.
+## Whether a saved deck is still good is ngspice's own question (it keeps the size,
+## time and a sum of every file it read); whether it is the deck of this fixture is
+## answered here, by comparing the texts (opa::_saved_usable).
+
+## Where the fixture of this analyzer and its saved deck are kept, without the
+## ending; {} when this analyzer keeps none.
+proc opa::_saved_base {id text} {
+  variable A
+  set ctx $A($id,ctx)
+  set srv $A($id,srv)
+  if {![dict exists $ctx cache] || [dict get $ctx cache] eq {}} { return {} }
+  if {[opserver::transport $srv] ne {pipe}} { return {} }
+  if {[dict get [opserver::capabilities $srv] savedeck_version] eq {}} { return {} }
+  set cdir [file normalize [dict get $ctx cache]]
+  if {![opa::_cache_path_ok $cdir]} { return {} }
+  if {[catch {file mkdir $cdir}] || ![file writable $cdir]} { return {} }
+  return [file join $cdir f[opa::_hash [opa::_shape [opa::_saved_text $id $text]]]]
+}
+
+## Can ngspice be given this path in a command? It takes it as one word, and its
+## command language has a use for most characters that are not plain ones.
+proc opa::_cache_path_ok {path} {
+  return [regexp {^[A-Za-z0-9_./+@-]+$} $path]
+}
+
+## The fixture as it is kept beside its saved deck: without the name of the
+## instance, and with what else decides which models ngspice reads written into it
+## as comments. Two fixtures are for the same saved deck exactly when these texts
+## are equal but for the sizes, which are the `.param` lines below the line
+## `sizes_mark`.
+proc opa::_saved_text {id text} {
+  variable A
+  variable sizes_mark
+  set ctx $A($id,ctx)
+  set L [list "* OP analyzer fixture, kept beside the deck ngspice saved of it"]
+  lappend L "*@ ngspice [opserver::exe $A($id,srv)] [dict get $ctx args]"
+  foreach pc [dict get $ctx pre] { lappend L "*@ pre $pc" }
+  set init [file join [dict get $ctx dir] .spiceinit]
+  if {[file exists $init]} {
+    catch {
+      set f [open $init r]
+      set t [read $f]
+      close $f
+      foreach line [split $t \n] { lappend L "*@ init $line" }
+    }
+  }
+  ## opa::deck writes the title, then the head, then the device.
+  set lines [split $text \n]
+  set nhead [llength [split [join [dict get $ctx head] \n] \n]]
+  if {[llength [dict get $ctx head]] == 0} { set nhead 0 }
+  return [join [concat $L [lrange $lines 1 $nhead] [list $sizes_mark] [lrange $lines [expr {$nhead + 1}] end]] \n]
+}
+
+## A kept fixture's text without the values of its sizes. The head above the mark
+## stays whole: a design variable there may carry any name.
+proc opa::_shape {text} {
+  variable sizes_mark
+  ## The last one: a line of the head could read the same.
+  set i [string last "\n$sizes_mark\n" $text]
+  if {$i < 0} { return $text }
+  set i [expr {$i + [string length $sizes_mark] + 1}]
+  regsub -all -line {^(\.param p_[a-z0-9_]+)=.*$} [string range $text [expr {$i + 1}] end] {\1=} tail
+  return [string range $text 0 $i]$tail
+}
+
+## Is the fixture kept under this name the given one, but for the sizes?
+proc opa::_saved_same {cf mine} {
+  if {![file exists $cf.spice]} { return 0 }
+  if {[catch {
+    set f [open $cf.spice r]
+    set have [read $f]
+    close $f
+  }]} { return 0 }
+  return [expr {[opa::_shape $have] eq [opa::_shape $mine]}]
+}
+
+## A name for a text. Two texts can have one name; what is kept under a name is
+## compared before it is used.
+proc opa::_hash {text} {
+  set a 0
+  set b 5381
+  foreach c [split $text {}] {
+    scan $c %c n
+    set a [expr {($a * 31 + $n) & 0xffffffff}]
+    set b [expr {($b * 33 + $n) & 0xffffffff}]
+  }
+  return [format %08x%08x $a $b]
+}
+
+## Is there a saved deck under this name, and is it the one of this fixture?
+proc opa::_saved_usable {id cf text} {
+  if {![file exists $cf.deck]} { return 0 }
+  return [opa::_saved_same $cf [opa::_saved_text $id $text]]
+}
+
+## Keep the newest fixtures of the folder and remove the rest with their decks.
+## A fixture is as new as the last load of its deck. What a writer that was
+## stopped half way left behind goes too, once it is an hour old.
+proc opa::_saved_prune {cdir keep} {
+  set all {}
+  foreach f [glob -nocomplain -directory $cdir f*.spice] {
+    set t 0
+    catch {set t [file mtime $f]}
+    catch {set t [file mtime [file rootname $f].deck]}
+    lappend all [list $t $f]
+  }
+  foreach e [lrange [lsort -integer -decreasing -index 0 $all] [expr {$keep - 1}] end] {
+    set f [lindex $e 1]
+    catch {file delete $f [file rootname $f].deck}
+  }
+  set old [expr {[clock seconds] - 3600}]
+  foreach f [concat [glob -nocomplain -directory $cdir f*.deck.tmp*] [glob -nocomplain -directory $cdir f*.spice.*]] {
+    set t $old
+    catch {set t [file mtime $f]}
+    if {$t < $old} { catch {file delete $f} }
+  }
 }
 
 proc opa::_loaded {id answer} {
@@ -474,6 +692,25 @@ proc opa::_loaded {id answer} {
     set g [opa::_gist $answer]
     opa::_fail $id "the models could not be loaded: [dict get $answer why][expr {$g ne {} ? ": $g" : {}}]"
     return
+  }
+  if {$A($id,tosave)} {
+    set A($id,tosave) 0
+    if {[dict get $answer errors] ne {0}} {
+      ## The load from the cache folder counted an error. The file may not have
+      ## been this analyzer's when ngspice read it (another xschem can have
+      ## written it since, with sizes the models refuse), or a command of a
+      ## control section in an included file failed, which says nothing about
+      ## the circuit. Either way: once more from a fixture of its own in the
+      ## scratch folder, as an ngspice without saved decks is loaded, and with
+      ## nothing saved.
+      set A($id,saved) {}
+      opa::_load_fresh $id [opa::_load_base $id]
+      return
+    }
+    ## Read from its file without an error: saved for the next time. Nobody
+    ## waits for the answer: a deck that is not saved is read from its files
+    ## again. The deadline is the load's: ngspice sums every model file once more.
+    opserver::request $A($id,srv) "savedeck $A($id,saved).deck" -timeout 180000
   }
   set dev [dict get $A($id,ctx) devpath]
   set lines {op}
@@ -965,9 +1202,11 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
     return
   }
   set text "[dict get $answer reply]\n[dict get $answer stderr]"
-  if {[regexp -nocase {no internal deck|no circuit loaded|there is no circuit|circuit not parsed|could not find a valid modelname} $text]} {
-    ## A size outside every model bin loses the loaded circuit. Start again
-    ## with the last sizes that worked and say what happened.
+  ## A size outside every model bin. An ngspice whose `reset` is safe says so and
+  ## still has the circuit it had: the size is put back and solved again. Any other
+  ## has lost the circuit and is started again.
+  set kept [regexp -nocase {reset failed, the circuit is as it was} $text]
+  if {$kept || [regexp -nocase {no internal deck|no circuit loaded|there is no circuit|circuit not parsed|could not find a valid modelname} $text]} {
     if {$wantref} {
       opa::_fail $id "the models have no device of this size: [opa::_gist $answer]"
       return
@@ -988,6 +1227,16 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
       }
     }
     opa::_tell $id inputs
+    if {$kept} {
+      ## The deck ngspice keeps holds the refused size until every size has been
+      ## sent again, and the temperature may be the one this request asked for.
+      set A($id,sent) [dict create]
+      set A($id,senttemp) {}
+      set A($id,note) "the models have no device for [join $bad {, }]: put back"
+      opa::_status $id $A($id,note)
+      opa::_solve $id
+      return
+    }
     set A($id,note) {}
     opa::connect $id
     if {$A($id,state) ne {failed}} {
@@ -995,13 +1244,24 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
     }
     return
   }
-  set A($id,sent) $sent
-  set A($id,senttemp) $senttemp
+  if {[dict get $answer errors] ni {{} 0}} {
+    ## A command failed, and it may have been one that sets a size or the
+    ## temperature: the next solve sends them all again.
+    set A($id,sent) [dict create]
+    set A($id,senttemp) {}
+  } else {
+    set A($id,sent) $sent
+    set A($id,senttemp) $senttemp
+  }
   set d [opserver::parse_print [dict get $answer reply]]
   set why {}
   if {[regexp -nocase {DC solution failed|singular matrix|no convergence|iteration limit} $text]} {
     set why "no operating point: the solver did not converge"
   } elseif {(![dict exists $d id] && ![dict exists $d ids]) || ![dict exists $d v(d)] || ![dict exists $d v(g)]} {
+    set why "no operating point: [opa::_gist $answer]"
+  } elseif {[dict get $answer errors] ni {{} 0}} {
+    ## The pipe server counts the commands that did not do their work. One is
+    ## enough: the values would be those of a point nobody asked for.
     set why "no operating point: [opa::_gist $answer]"
   }
   if {$why eq {}} {
@@ -1672,12 +1932,22 @@ proc opa::context_from_instance {inst} {
   set tmp /tmp
   if {[info exists ::env(TMPDIR)] && [file isdir $::env(TMPDIR)]} { set tmp $::env(TMPDIR) }
   set dir [file join $tmp xschem-opa-[pid]-[incr seq]]
+  ## Where the decks ngspice saves of the fixtures are kept (opa::_saved_base).
+  variable cache_root
+  set cache {}
+  if {$cache_root eq {none}} {
+    set cache {}
+  } elseif {$cache_root ne {}} {
+    set cache $cache_root
+  } elseif {[info exists ::USER_CONF_DIR] && $::USER_CONF_DIR ne {}} {
+    set cache [file join $::USER_CONF_DIR opa_cache]
+  }
 
   set ctx [dict create inst $inst cell $cell type $type sgn $sgn model $model \
               nodes [join $nodes { }] devpath $devpath knobs $knobs kv [dict get $t kv] \
               props $props limits $limits grid 0.005 imax_per_w 2e-3 \
               bias $bias diode $diode drive [expr {$diode && [dict exists $bias id] ? {i} : {v}}] \
-              sim $sim simnote $simnote toplist $toplist notes $notes dir $dir \
+              sim $sim simnote $simnote toplist $toplist notes $notes dir $dir cache $cache \
               source [dict get $rs source] corner {}]
   catch {
     set sec {}

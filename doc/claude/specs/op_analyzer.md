@@ -187,7 +187,8 @@ marks the state dirty, and the newest inputs are solved when the answer arrives
 | What | What the user gets |
 |---|---|
 | a size outside the device's limits | the value stops at the limit, with a sentence that stays through the solve (row G7) |
-| a size the models have no bin for | the size is put back, ngspice is started again (row E10) |
+| a size the models have no bin for | the size is put back and the size before it is solved again. An ngspice whose `reset` is safe still has its circuit and goes on (rows E11, SD6, SD6b); any other has lost it and is started again (row E10) |
+| a command of a solve that failed, as the pipe server counts them | no values, "no operating point: ..."; the next solve sends every size and the temperature again (row SD8) |
 | a current far above what the width carries | the value is cut (`imax_per_w`), with a sentence |
 | a current the device cannot carry at this bias | no values, "the device cannot carry ..." |
 | no convergence | no values, "no operating point: ..." |
@@ -195,23 +196,109 @@ marks the state dirty, and the newest inputs are solved when the answer arrives
 
 ## 4. The resident ngspice (`src/opserver.tcl`)
 
-`ngspice -b` on a boot deck whose control section loops on `source <fifo>`. A
-request is a script written to the fifo, ending in `echo <marker>`; the answer is
-stdout up to the marker line. stderr goes to a file and each answer carries what
-arrived there during its request.
+One ngspice process per analyzer answers requests: control-language text in, what
+ngspice printed up to a marker line out. `opserver::start` asks the program once
+what it can do (`opserver::caps`: a short batch run that prints the capability
+variables the fork sets from ver_54 on) and talks to it in one of two ways.
+
+**The pipe way**, for an ngspice that sets `server_version`: `ngspice
+--pipe-server`, commands on its standard input, answers on its standard output.
+A request ends in `endreply <marker>`; the marker line carries how many commands
+of the request did not do their work, and that count is `errors` in the answer
+(rows VP1 to VP8). A solve with a count above zero shows no values.
+
+**The fifo way**, for every other ngspice: `ngspice -b` on a boot deck whose
+control section loops on `source <fifo>`. A request is a script written to the
+fifo, ending in `echo <marker>`. The answer cannot say whether a command failed;
+the engine reads that out of the text.
 
 * Batch mode because `ngspice -p` needs a terminal or a display to start.
 * `stdbuf -oL` because batch mode on a pipe holds its output until exit.
-* A guard shell watches the owner's pid and stops ngspice when the owner is gone:
-  between requests ngspice blocks opening the fifo and would outlive a dead xschem.
-  It then removes the scratch folder too (row V7).
 * Every start has its own fifo, so an ngspice of an earlier start that is still
   ending cannot take a request meant for the new one.
+
+Common to both:
+
+* stderr goes to a file and each answer carries what arrived there during its
+  request.
+* A guard shell is the parent of ngspice. It watches the owner's pid and stops
+  ngspice when the owner is gone, and then removes the scratch folder (rows V7,
+  VP7). In the fifo way that is the only thing that ends an ngspice whose xschem
+  died: it blocks opening the fifo. The pipe server ends by itself when its input
+  closes or the reader of its output is gone; it does so before the dying owner
+  has been collected by its parent. So an owner that has ended and was not
+  collected counts as gone, in the watch and after it (rows V7b, VP7b).
+* An ngspice that ends by itself takes the server down, and the guard then ends
+  soon (rows V9, VP9). What ngspice said before it ended goes to the first
+  request somebody waits for (rows V10, VP10).
+* The guard signals its command only while the command is its own child: not
+  after it has ended by itself, and with the second, unconditional signal only
+  when the first was not obeyed (rows GS1 to GS3).
 * One request at a time, more are queued; every request has a deadline, and one that
-  passes it takes the server down (rows V1 to V6).
+  passes it takes the server down (rows V1 to V6, VP1 to VP6). The engine then
+  starts another.
+* A request written to an ngspice that has ended fails, and the server is down.
+  That rests on xschem ignoring SIGPIPE, which Tcl sets up at its start and
+  `filter_data` (src/save.c) leaves as it found it (row F1 of the window suite).
 
 The working directory is a scratch folder under TMPDIR, removed when the analyzer
 is destroyed (row E14).
+
+`opserver::transport` (the namespace variable, `auto` or `fifo`) keeps every
+server on the fifo way when set to `fifo`.
+
+### 4.1 The deck ngspice saves of a fixture
+
+Reading the model library is what makes the window slow to open. An ngspice that
+sets `savedeck_version` writes the deck it built the circuit from, with the
+libraries read and pruned (`savedeck`), and builds the circuit again from that
+file without reading them (`loaddeck`). The engine uses this in the pipe way
+(`opa::_load`, `opa::_saved_base`):
+
+* The context names a folder (`cache`). From the schematic it is `opa_cache` in
+  the user's xschem folder; `opa::cache_root` names another one, or `none`.
+  Per fixture it holds `<name>.spice`, the fixture, and `<name>.deck`, what
+  ngspice saved of it.
+* The fixture is sourced from that folder, not from the scratch folder: ngspice
+  takes a saved deck only while every file it was read from is where it was, with
+  the same text, and the fixture is one of those files.
+* What is kept is the fixture without the instance's name and with everything else
+  that decides which models are read written into it as comments: the program,
+  its arguments, the pre-commands, and the start-up file of the bench's run
+  directory (`opa::_saved_text`). A start-up file in HOME is not in the text:
+  every session reads it, and what it sets acts at each load.
+* A saved deck is offered to ngspice only when that text equals this analyzer's
+  but for the device's own sizes, which are the `.param` lines below a marker
+  line (`opa::_shape`, `opa::_saved_usable`). The head above the marker stays
+  whole, so a design variable is part of the comparison whatever its name (rows
+  SD10, SD10b). The name of the file is a sum of the text and decides nothing.
+* The saved deck holds every model bin of the device and the sizes of the device
+  it was saved for. After a load every size is sent with the first solve (row
+  SD2), and a later size change reaches another bin as usual (row SD3).
+* The same after a load from the files: another xschem may have written the kept
+  fixture since, with its own sizes, so every size is sent with the first solve
+  (row SD1). The kept fixture is written anew with every such load (row SD4):
+  what is there may hold sizes the models refuse, left by an analyzer that failed
+  on them (row SD11).
+* A load from the cache folder that counts an error is done once more from a
+  fixture of the analyzer's own in the scratch folder, as an ngspice without
+  saved decks is loaded, and nothing is saved. The count may come from a kept
+  fixture that another xschem wrote in that moment, or from a command of a
+  control section in an included file, which says nothing about the circuit
+  (row SD12).
+* Whether a saved deck is out of date is ngspice's question: it refuses one when a
+  model file, the fixture or the program itself has changed. A refusal is no
+  failure: the fixture is read from its files and saved again (row SD4).
+* Another corner, temperature of the run, design variable or model setup is
+  another fixture with a saved deck of its own (rows SD5, SD5b, SD10). The folder
+  keeps the newest fixtures and removes what a writer that was stopped left
+  behind (`opa::_saved_prune`, row SD9).
+* A folder whose path is not made of plain characters keeps none: ngspice takes
+  the path as one word of a command, and its command language has a use for most
+  other characters (`opa::_cache_path_ok`; rows SD7, SD7b, SD7c).
+
+The pre-commands are sent as a request of their own before the load, so that the
+count of the load is about the load alone.
 
 ## 5. Not in prototype 1
 
@@ -221,10 +308,23 @@ is destroyed (row E14).
 * Saving the top rows; the window's size and place between sessions.
 * Bipolar devices, IHP devices, MOS that are not netlisted as a subcircuit,
   sizes written as expressions or with a unit suffix.
-* A slimmed-down model deck: the first load reads the whole model library.
+* With an ngspice that has no `savedeck`, every load reads the whole model
+  library.
+* An interrupt at the deadline of a solve (the pipe server takes one): a solve
+  that passes its deadline still takes the server down.
 
 ## 6. Requests to ngspice
 
 `/home/analog/ngreq_opserver` holds the requests to the ngspice session with a
-script that reproduces each point. The window works without any of them and would
-use each through a capability variable.
+script that reproduces each point, and that session's `RESPONSE.md`. The fork
+answers them from ver_54 on. The pipe way and the saved decks are found by a
+capability variable, the safe reset by the sentence it prints, and the window
+works without any of them.
+
+| Variable | What the window does with it |
+|---|---|
+| `server_version` | the pipe way of section 4 |
+| `savedeck_version` | the saved decks of section 4.1 |
+| `safereset_version` | nothing reads the variable: a circuit that was kept is known by the sentence `reset failed, the circuit is as it was` in the answer, and then there is no restart (section 3.4) |
+| `rebin_version` | nothing: the window never uses `alter` on the transistor |
+| `opvmax_version` | nothing: the fixture bounds its own sources, for every ngspice |

@@ -28,6 +28,8 @@ set scratch [test_scratch opa_window]
 set ::netlist_dir $scratch
 source [file join $repo sky130A cadence_style_rc]
 update
+## The decks ngspice saves of the fixtures stay in this suite's own folder.
+set ::opa::cache_root [file join $scratch saved_decks]
 
 set W .opa
 proc ent {name} { return $::opaw::W(.opa,entry,$name) }
@@ -52,6 +54,42 @@ proc type_in {name text} {
   type_only $name $text
   event generate [ent $name] <Key-Return>
   update
+}
+
+## ----------------------------------------- a write to a program that has ended
+## The pipe way of src/opserver.tcl writes its requests to ngspice. When ngspice
+## has ended, that write has to fail; it must not end xschem. Tcl sees to that
+## from its start (it ignores SIGPIPE), and drawing a picture through a filter
+## (filter_data in src/save.c) has to leave it so.
+proc pipe_signal_ignored {} {
+  set f [open /proc/[pid]/status r]; set t [read $f]; close $f
+  if {![regexp {SigIgn:\s+([0-9a-fA-F]+)} $t -> mask]} { return unknown }
+  scan $mask %llx m
+  return [expr {($m >> 12) & 1}]
+}
+if {![file readable /proc/[pid]/status]} {
+  skip F1 "needs /proc/<pid>/status to read which signals are ignored"
+} else {
+  ## A picture read from a file through a filter: every such picture goes through
+  ## filter_data. (One kept inside the schematic does only when it is an SVG.)
+  ## The filter leaves a copy of what it was given, to show that it ran.
+  set pic [file join $scratch picture.sch]
+  set mark [file join $scratch filter_ran.png]
+  file delete -force $mark
+  set f [open $pic w]
+  puts $f "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}"
+  puts $f "B 2 0 0 200 150 {flags=image\nimage=[file join $repo doc xschem_man auto_wiring1.png]\nfilter=\"tee $mark\"}"
+  close $f
+  set before [pipe_signal_ignored]
+  xschem load $pic
+  xschem zoom_full
+  update
+  if {[regexp {\s} $mark] || ![file exists $mark] || [file size $mark] == 0} {
+    skip F1 "the picture's filter did not run here (no cairo, or a scratch path with a blank): $mark"
+  } else {
+    check {F1 after a picture was drawn through a filter, a write to a program that has ended still fails instead of ending xschem} \
+      [list $before [pipe_signal_ignored]] {1 1}
+  }
 }
 
 ## The bench's models: a library that reads only what its nfet_01v8_lvt needs,

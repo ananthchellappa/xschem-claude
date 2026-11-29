@@ -6,8 +6,14 @@
 ##   tests/headless/run_suites.sh --nogui test_opa_engine
 ##
 ## The rows from V on need a real ngspice, `stdbuf` and `mkfifo`; the rows from E on
-## also need the sky130 models of this tree. Where one is missing each of those rows
-## prints a `skip:` line that names it.
+## also need the sky130 models of this tree. The VP and SD rows need an ngspice
+## with the pipe server (ver_54 of the fork): the one on the PATH, one registered
+## for ASE-L in the real home, or the one OPA_TEST_NGSPICE names. Where one is
+## missing each of those rows prints a `skip:` line that names it.
+##
+##   OPA_TEST_NGSPICE=<path>    an ngspice with the pipe server, for VP and SD
+##   OPA_TEST_TRANSPORT=fifo    keep every analyzer on the fifo way, also on an
+##                              ngspice that has the pipe server
 
 set fail 0; set npass 0; set ran {}
 proc check {name got exp} {
@@ -291,6 +297,29 @@ set lib [file join $repo sky130A models libs.tech combined sky130.lib.spice]
 set have_models [expr {$have_srv && [file exists $lib]
                        && [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8.spice]]}]
 
+## An ngspice that has the pipe server, for the rows about it: the one named in
+## OPA_TEST_NGSPICE, the one the rows above run, or one registered in the real
+## home. OPA_TEST_TRANSPORT=fifo keeps every analyzer of this run on the fifo way.
+set pexe {}
+set pcand {}
+if {[info exists ::env(OPA_TEST_NGSPICE)]} { lappend pcand $::env(OPA_TEST_NGSPICE) }
+if {$exe ne {}} { lappend pcand [lindex [auto_execok $exe] 0] }
+catch {
+  set f [open [file join [test_real_home] .xschem ase_simulators] r]
+  set t [read $f]
+  close $f
+  foreach ln [split $t \n] {
+    if {[regexp {^\s*ase::sim_reg[i]ster\s+(\S+)\s+(\S+)} $ln -> nm path]
+        && [string match *ngspice* [file tail $path]]} { lappend pcand $path }
+  }
+}
+foreach c $pcand {
+  if {$c eq {} || ![file executable $c] || [auto_execok sh] eq {}} { continue }
+  if {[dict get [opserver::caps $c $scratch] server_version] ne {}} { set pexe $c; break }
+}
+set no_pexe "needs an ngspice with a pipe server (ver_54 of the fork): none on the PATH, in OPA_TEST_NGSPICE or registered in [file join [test_real_home] .xschem ase_simulators]"
+if {[info exists ::env(OPA_TEST_TRANSPORT)]} { set ::opserver::transport $::env(OPA_TEST_TRANSPORT) }
+
 proc child_of {guard} {
   set kid {}
   catch {
@@ -313,59 +342,171 @@ proc gone {pid} {
 }
 proc pause {ms} { set ::pz 0; after $ms {set ::pz 1}; vwait ::pz }
 
-set v_from [llength $ran]
-if {!$have_srv} {
-  foreach r {V0 V1 V2 V3 V4 V5 V6 V7} { skip $r "needs ngspice, stdbuf and mkfifo" }
-} else {
-  set h [opserver::start -exe $exe -dir [file join $scratch srv]]
+## The rows of one server, in the way `tr` (fifo or pipe); their names start with P.
+proc server_rows {P exe tr} {
+  global scratch repo
+  set h [opserver::start -exe $exe -dir [file join $scratch srv_$tr] -transport $tr]
   set r [opserver::call $h "echo hello" 30000]
-  check {V1 a request is answered up to its marker} \
-    [list [dict get $r ok] [lindex [split [string trim [dict get $r reply]] \n] end] [dict get $r why]] {1 hello {}}
-  set got {}
+  check "${P}1 a request is answered up to its marker" \
+    [list [dict get $r ok] [lindex [split [string trim [dict get $r reply]] \n] end] [dict get $r why] [opserver::transport $h]] \
+    [list 1 hello {} $tr]
+  set ::got {}
   foreach v {1 2 3} {
     opserver::request $h "echo n$v" -command [list apply {{v a} { lappend ::got "$v:[string trim [dict get $a reply]]" }} $v]
   }
   opserver::call $h "echo last"
-  check {V2 queued requests are answered in order, each with its own text} $got {1:n1 2:n2 3:n3}
-  check {V3 print answers are read into a dict} \
+  check "${P}2 queued requests are answered in order, each with its own text" $::got {1:n1 2:n2 3:n3}
+  check "${P}3 print answers are read into a dict" \
     [opserver::parse_print "@m.x1.m1\[gm\] = 2.5e-04\nv(g) = 9.000000e-01\nnoise here\nx = notanumber\nnote = \{abc\nq = \"1\n"] \
     {gm 2.5e-04 v(g) 9.000000e-01}
+  ## The pipe server says how many commands of a request failed; the fifo way cannot.
+  set r0 [opserver::call $h "echo fine"]
+  set r1 [opserver::call $h "alter vnothere = 1\necho after"]
+  check "${P}8 the answer says how many commands failed, where the server counts them" \
+    [list [dict get $r0 errors] [dict get $r1 errors] [string trim [dict get $r1 reply]] \
+          [regexp {vnothere|no circuit} [dict get $r1 stderr]]] \
+    [expr {$tr eq {pipe} ? {0 1 after 1} : {{} {} after 1}}]
   set guard $::opserver::S($h,pid)
   pause 200
   set kid [child_of $guard]
   set r [opserver::call $h "shell sleep 5" 400]
-  check {V4 a request past its deadline fails with the reason and takes the server down} \
+  check "${P}4 a request past its deadline fails with the reason and takes the server down" \
     [list [dict get $r ok] [dict get $r why] [opserver::alive $h]] {0 {no answer within 400 ms} 0}
   set r [opserver::call $h "echo again"]
-  check {V5 a request to a server that is down fails at once with the same reason} \
+  check "${P}5 a request to a server that is down fails at once with the same reason" \
     [list [dict get $r ok] [dict get $r why]] {0 {no answer within 400 ms}}
   opserver::stop $h
-  check {V6 no process is left behind} [list [gone $guard] [gone $kid] [expr {$kid ne {}}]] {1 1 1}
+  check "${P}6 no process is left behind" [list [gone $guard] [gone $kid] [expr {$kid ne {}}]] {1 1 1}
 
-  ## The owner goes away without stopping its server: the guard has to end
-  ## ngspice and take the scratch folder with it.
-  set odir [file join $scratch orphan]
-  set f [open [file join $scratch owner.tcl] w]
+  ## The owner goes away without stopping its server: ngspice has to end and the
+  ## scratch folder has to go with it.
+  set odir [file join $scratch orphan_$tr]
+  set f [open [file join $scratch owner_$tr.tcl] w]
   puts $f "source [list [file join $repo src opserver.tcl]]"
-  puts $f {lassign $argv d exe; file mkdir $d; close [open [file join $d .opa-scratch] w]}
-  puts $f {set h [opserver::start -exe $exe -dir $d]}
+  puts $f {lassign $argv d exe tr; file mkdir $d; close [open [file join $d .opa-scratch] w]}
+  puts $f {set h [opserver::start -exe $exe -dir $d -transport $tr]}
   puts $f {set r [opserver::call $h "echo up" 30000]}
   puts $f {after 300; set kid {}; catch {set f [open /proc/$::opserver::S($h,pid)/task/$::opserver::S($h,pid)/children r]; set kid [lindex [read $f] 0]; close $f}}
   puts $f {puts "$::opserver::S($h,pid) $kid [dict get $r ok]"; exit 0}
   close $f
   if {[auto_execok tclsh] eq {}} {
-    skip V7 "needs tclsh on the PATH"
-    lappend ran V7
+    skip ${P}7 "needs tclsh on the PATH"
+    lappend ::ran ${P}7
   } else {
     set res {}
-    catch {set res [exec tclsh [file join $scratch owner.tcl] $odir $exe]}
+    catch {set res [exec tclsh [file join $scratch owner_$tr.tcl] $odir $exe $tr]}
     lassign $res oguard okid ook
     set dirgone 0
     for {set i 0} {$i < 80 && !$dirgone} {incr i} { if {[file exists $odir]} { after 100 } else { set dirgone 1 } }
-    check {V7 when the owner is gone the guard ends ngspice and removes the scratch folder} \
+    check "${P}7 when the owner is gone ngspice ends and the scratch folder is removed" \
       [list $ook [expr {$okid ne {}}] [gone $okid] [gone $oguard] $dirgone] {1 1 1 1 1}
+
+    ## The same with an owner that has ended and that nobody collects: its pid
+    ## still answers a signal for as long as its parent sleeps.
+    set zdir [file join $scratch zombie_$tr]
+    set zout [file join $scratch zombie_$tr.out]
+    file delete -force $zout
+    ## `exec sleep`: a shell that waited for its sleep would collect the owner too.
+    exec sh -c {"$@" > "$0" 2>&1 & exec sleep 9} $zout tclsh [file join $scratch owner_$tr.tcl] $zdir $exe $tr &
+    set res {}
+    for {set i 0} {$i < 80 && [llength $res] < 3} {incr i} {
+      after 100
+      catch { set f [open $zout r]; set res [read $f]; close $f }
+    }
+    lassign $res zguard zkid zok
+    set zgone 0
+    for {set i 0} {$i < 60 && !$zgone} {incr i} { if {[file exists $zdir]} { after 100 } else { set zgone 1 } }
+    ## The owner is the parent of the guard.
+    set zowner {}
+    foreach p [glob -nocomplain -directory /proc -tails {[0-9]*}] {
+      set st {}
+      catch { set f [open /proc/$p/stat r]; set st [read $f]; close $f }
+      if {[regexp {\((tclsh[^)]*)\) Z } $st]} { lappend zowner $p }
+    }
+    check "${P}7b an owner that ended and was not collected by its parent counts as gone" \
+      [list $zok [expr {$zkid ne {}}] $zgone [expr {$zgone ? [gone $zkid] : 0}] [expr {[llength $zowner] >= 1}]] {1 1 1 1 1}
   }
-  band_rows V0 $v_from {V1 V2 V3 V4 V5 V6 V7}
+
+  ## An ngspice that is killed: the next request is answered with a reason, the
+  ## call comes back, and the guard does not wait around for an owner that lives.
+  set h [opserver::start -exe $exe -dir [file join $scratch srv2_$tr] -transport $tr]
+  opserver::call $h "echo up" 30000
+  set guard $::opserver::S($h,pid)
+  pause 200
+  set kid [child_of $guard]
+  catch {exec kill -9 $kid}
+  ## Wait until it has ended, without serving an event: the server has not heard
+  ## of it when the request is made.
+  set kg [gone $kid]
+  set t0 [clock milliseconds]
+  set r [opserver::call $h "echo x" 4000]
+  set gg [gone $guard]
+  set ms [expr {[clock milliseconds] - $t0}]
+  check "${P}9 a request to an ngspice that was killed comes back with the reason, and the guard ends soon" \
+    [list [expr {$kid ne {}}] $kg [dict get $r ok] [expr {[dict get $r why] ne {}}] [opserver::alive $h] $gg [expr {$ms < 3500}]] \
+    {1 1 0 1 0 1 1}
+  opserver::stop $h
+
+  ## What ngspice said before it ended goes to the first request somebody waits
+  ## for, not to one in front of it that nobody listens to.
+  set h [opserver::start -exe $exe -dir [file join $scratch srv3_$tr] -transport $tr]
+  opserver::call $h "echo up" 30000
+  set ::r10 {}
+  opserver::request $h "alter vnothere = 1\nquit" -timeout 5000
+  opserver::request $h "echo never" -timeout 5000 -command [list apply {{a} { set ::r10 $a }}]
+  for {set i 0} {$i < 80 && $::r10 eq {}} {incr i} { pause 100 }
+  check "${P}10 what ngspice said before it ended reaches the first request that has a listener" \
+    [list [expr {$::r10 ne {}}] [expr {$::r10 ne {} && ![dict get $::r10 ok]}] \
+          [expr {$::r10 ne {} && [regexp {vnothere|no circuit} [dict get $::r10 stderr]]}]] {1 1 1}
+  opserver::stop $h
+}
+
+## Run the guard's text on a command under `sh -x`, end the guard with TERM after
+## `ms`, and return {how often its command was signalled once the guard waited for
+## it, how often of those with -9, is the command gone, is the guard gone}.
+proc guard_run {tag cmd ms} {
+  global scratch
+  set d [file join $scratch guard_$tag]
+  file mkdir $d
+  set tr [file join $scratch guard_$tag.trace]
+  set g [exec sh -x -c $::opserver::guard opserver-guard [pid] $d {*}$cmd < /dev/null > /dev/null 2> $tr &]
+  pause $ms
+  catch {exec kill $g}
+  set gg [gone $g]
+  set f [open $tr r]; set t [read $f]; close $f
+  if {![regexp -line {^\+ child=([0-9]+)$} $t -> kid]} { return [list no-child-line $t] }
+  set i [string first "\n+ wait $kid" $t]
+  set after [string range $t [expr {$i < 0 ? 0 : $i}] end]
+  return [list [regexp -all -line "^\\+ kill (-9 )?${kid}( |\$)" $after] [regexp -all -line "^\\+ kill -9 ${kid}\$" $t] [gone $kid] $gg]
+}
+set g_from [llength $ran]
+if {[auto_execok sh] eq {} || ![file isdirectory /proc/[pid]]} {
+  foreach r {GS0 GS1 GS2 GS3} { skip $r "needs sh and /proc" }
+} else {
+  ## A command that has ended by itself: the guard waits a moment for an owner
+  ## that lives, and a stop in that time signals nobody.
+  check {GS1 a stop after the command has ended by itself signals nothing} [guard_run ended {true} 400] {0 0 1 1}
+  ## A command that ends on TERM has been collected when the second signal is due.
+  check {GS2 a command that ends on the first signal gets no second one} [guard_run obeys {sleep 30} 400] {1 0 1 1}
+  ## One that does not is still the guard's own child, and is ended.
+  check {GS3 a command that ignores the first signal is ended with the second} \
+    [guard_run deaf [list sh -c {trap "" TERM; while :; do sleep 1; done}] 400] {2 1 1 1}
+  band_rows GS0 $g_from {GS1 GS2 GS3}
+}
+
+set v_from [llength $ran]
+if {!$have_srv} {
+  foreach r {V0 V1 V2 V3 V8 V4 V5 V6 V7 V7b V9 V10} { skip $r "needs ngspice, stdbuf and mkfifo" }
+} else {
+  server_rows V $exe fifo
+  band_rows V0 $v_from {V1 V2 V3 V8 V4 V5 V6 V7 V7b V9 V10}
+}
+set vp_from [llength $ran]
+if {$pexe eq {}} {
+  foreach r {VP0 VP1 VP2 VP3 VP8 VP4 VP5 VP6 VP7 VP7b VP9 VP10} { skip $r $no_pexe }
+} else {
+  server_rows VP $pexe pipe
+  band_rows VP0 $vp_from {VP1 VP2 VP3 VP8 VP4 VP5 VP6 VP7 VP7b VP9 VP10}
 }
 
 ## ------------------------------------------------------- the engine, live
@@ -374,7 +515,11 @@ proc out {id k} {
   if {[dict exists $o $k]} { return [dict get $o $k] }
   return nan
 }
-proc relerr {a b} { return [expr {abs($a - $b) / (abs($b) + 1e-30)}] }
+proc relerr {a b} {
+  ## A value that is no number (no operating point) is as far off as can be.
+  if {[catch {expr {abs($a - $b) / (abs($b) + 1e-30)}} r]} { return 1 }
+  return $r
+}
 ## Run one deck in a fresh ngspice and read what it prints.
 proc fresh {tag deck} {
   global scratch exe
@@ -580,10 +725,19 @@ if {!$have_models} {
   dict set ::opa::A($id,ctx) limits [dict create]
   set ::said {}
   opa::set_input $id L 500; set st [opa::wait $id]
-  check {E10 a size outside every model bin is put back and the models are loaded again} \
+  check {E10 a size outside every model bin is put back and the size before it is solved again} \
     [list $st [inp $id L] [expr {[out $id id] > 0}] [regexp {the models have no device for L = 500} [join $::said |]]] \
     {ready 0.2 1 1}
-  check {E11 the ngspice that lost its circuit is gone} [gone $g] 1
+  ## An ngspice whose reset is safe still has its circuit and goes on; any other
+  ## has lost it and is replaced.
+  if {[dict get [opserver::capabilities $::opa::A($id,srv)] safereset_version] ne {}} {
+    check {E11 an ngspice that kept its circuit is the one that goes on answering} \
+      [list [file exists /proc/$g] [expr {$::opserver::S($::opa::A($id,srv),pid) == $g}] \
+            [regexp {loading again} [join $::said |]]] {1 1 0}
+  } else {
+    check {E11 the ngspice that lost its circuit is gone, and the models were loaded again} \
+      [list [gone $g] [regexp {loading again} [join $::said |]]] {1 1}
+  }
   dict set ::opa::A($id,ctx) limits {L {0.15 500 {}}}
   set ::said {}
   opa::set_input $id L 600; set st [opa::wait $id]
@@ -660,9 +814,282 @@ if {!$have_models} {
   band_rows E0 $e_from $E_ROWS
 }
 
+## ------------------------------------- the deck ngspice saves of a fixture
+## Rows about an ngspice with the pipe server, `savedeck` and `loaddeck`. They run
+## on `pexe` whatever the rows above ran on.
+proc saved_files {cache} {
+  return [list [llength [glob -nocomplain -directory $cache f*.spice]] [llength [glob -nocomplain -directory $cache f*.deck]]]
+}
+## The largest relative difference between an analyzer's values and a fresh run.
+proc worst_of {id c keys} {
+  set w 0
+  foreach k $keys {
+    if {![dict exists $c $k]} { return 1 }
+    set e [relerr [out $id $k] [dict get $c $k]]
+    if {$e > $w} { set w $e }
+  }
+  return $w
+}
+set SD_ROWS {SD1 SD2 SD3 SD6 SD6b SD8 SD5 SD5b SD10 SD10b SD4 SD11 SD12 SD7 SD7b SD7c SD9}
+set sd_from [llength $ran]
+set have_saved [expr {$have_models && $pexe ne {} && $::opserver::transport ne {fifo}}]
+if {$have_saved} {
+  set have_saved [expr {[dict get [opserver::caps $pexe $scratch] savedeck_version] ne {}
+                        && [dict get [opserver::caps $pexe $scratch] safereset_version] ne {}}]
+}
+if {$have_saved && ![opa::_cache_path_ok [file join $scratch saved_decks]]} {
+  set have_saved 0
+  set no_pexe "a scratch folder ngspice can be told the name of; this one is [file join $scratch saved_decks]"
+}
+if {!$have_saved} {
+  foreach r [linsert $SD_ROWS 0 SD0] { skip $r "needs the sky130 models and the pipe way: $no_pexe" }
+} else {
+  set keep_exe $exe
+  set exe $pexe
+  set cache [file join $scratch saved_decks]
+  set KEYS {id gm gds vth}
+  ## Every request of these rows is written down, to see what was asked of ngspice.
+  set ::asked {}
+  rename ::opserver::request ::opserver::request_as_is
+  set ::asked_with {}
+  proc ::opserver::request {h cmds args} {
+    lappend ::asked $cmds
+    lappend ::asked_with "$cmds | $args"
+    return [::opserver::request_as_is $h $cmds {*}$args]
+  }
+  proc asked {pattern} {
+    set n 0
+    foreach c $::asked { foreach line [split $c \n] { if {[regexp $pattern $line]} { incr n } } }
+    return $n
+  }
+
+  set id [opa::new [ctx_nfet [file join $scratch sd1] [list exe $pexe cache $cache]]]
+  opa::connect $id
+  set st [opa::wait $id]
+  set i1 [out $id id]
+  check {SD1 the first analyzer reads the models from their files, has ngspice save the deck, and sends its sizes} \
+    [list $st [opa::loaded_from $id] [opserver::transport $::opa::A($id,srv)] [saved_files $cache] \
+          [asked {^source \S+/f[0-9a-f]+\.spice$}] [asked {^savedeck }] [asked {^loaddeck }] \
+          [expr {[asked {^alterparam p_}] >= 4}] [asked {^reset$}] \
+          [llength [lsearch -all -regexp $::asked_with {^savedeck \S+ \| .*-timeout 180000}]]] \
+    {ready file pipe {1 1} 1 1 0 1 1 1}
+  opa::destroy $id
+  set deckfile [lindex [glob -nocomplain -directory $cache f*.deck] 0]
+  set spicefile [file rootname $deckfile].spice
+  file mtime $deckfile 1000000
+  set ::asked {}
+
+  set id [opa::new [ctx_nfet [file join $scratch sd2] [list exe $pexe cache $cache inst M7 \
+                      knobs {{W len 2} {L len 0.5} {nf count 1} {mult count 1}}]]]
+  opa::connect $id
+  set st [opa::wait $id]
+  check {SD2 a device of the same kind and another size takes the saved deck and is solved at its own size} \
+    [list $st [opa::loaded_from $id] [saved_files $cache] \
+          [expr {[worst_of $id [cold $id [opa::inputs $id] sd2] $KEYS] < 1e-6}] [expr {[relerr [out $id id] $i1] > 0.01}] \
+          [asked {^loaddeck \S+/f[0-9a-f]+\.deck$}] [asked {^source }] [asked {^savedeck }] \
+          [expr {[file mtime $deckfile] > 1000000}]] \
+    {ready saved {1 1} 1 1 1 0 0 1}
+  opa::set_input $id L 1.0
+  set st [opa::wait $id]
+  check {SD3 a size change on the loaded deck reaches another model bin and equals a fresh run} \
+    [list $st [expr {[worst_of $id [cold $id [opa::inputs $id] sd3] $KEYS] < 1e-6}]] {ready 1}
+
+  ## A size the models have no device for: this ngspice keeps its circuit.
+  set g $::opserver::S($::opa::A($id,srv),pid)
+  dict set ::opa::A($id,ctx) limits [dict create]
+  opa::set_input $id L 500
+  set st [opa::wait $id]
+  check {SD6 a size outside every model bin is put back, and the same ngspice goes on} \
+    [list $st [expr {[inp $id L] == 1.0}] [opa::status $id] [expr {$::opserver::S($::opa::A($id,srv),pid) == $g}] \
+          [expr {[worst_of $id [cold $id [opa::inputs $id] sd6] $KEYS] < 1e-6}]] \
+    {ready 1 {the models have no device for L = 500: put back} 1 1}
+  opa::set_input $id W 3
+  set st [opa::wait $id]
+  check {SD6b the size change after a refused one is solved at the sizes on screen} \
+    [list $st [expr {[inp $id W] == 3 && [inp $id L] == 1.0}] \
+          [expr {[worst_of $id [cold $id [opa::inputs $id] sd6b] $KEYS] < 1e-6}]] {ready 1 1}
+
+  ## A command of the request that fails: the values would be those of another point.
+  set ::opa::A($id,pre_solve) {{alter vnothere = 1}}
+  opa::set_input $id vgs 0.8
+  set st [opa::wait $id]
+  set bad [list $st [regexp {^no operating point} [opa::status $id]] [dict size [opa::outputs $id]]]
+  set ::opa::A($id,pre_solve) {}
+  set ::asked {}
+  opa::set_input $id vgs 0.85
+  set st [opa::wait $id]
+  check {SD8 a request with a command that failed shows no values, and the next one sends every size again and is solved} \
+    [list $bad $st [expr {[asked {^alterparam p_}] >= 4}] [asked {^reset$}] \
+          [expr {[worst_of $id [cold $id [opa::inputs $id] sd8] $KEYS] < 1e-6}]] {{ready 1 0} ready 1 1 1}
+
+  ## Another corner is another fixture, with a saved deck of its own.
+  opa::set_corner $id ss
+  set st [opa::wait $id]
+  set from_ss [opa::loaded_from $id]
+  set w_ss [worst_of $id [cold $id [opa::inputs $id] sd5] $KEYS]
+  opa::set_corner $id tt
+  set st2 [opa::wait $id]
+  check {SD5 another corner is read from its files and saved beside the first, which is taken again on the way back} \
+    [list $st $from_ss [expr {$w_ss < 1e-6}] $st2 [opa::loaded_from $id] [saved_files $cache]] {ready file 1 ready saved {2 2}}
+  opa::set_corner $id ss
+  set st [opa::wait $id]
+  check {SD5b the second visit of a corner takes its saved deck} \
+    [list $st [opa::loaded_from $id] [expr {[worst_of $id [cold $id [opa::inputs $id] sd5b] $KEYS] < 1e-6}]] {ready saved 1}
+
+  ## What decides which models are read decides which saved deck is taken. Each of
+  ## these is the fixture of the analyzer with one thing changed; a size is not one.
+  set base_ctx $::opa::A($id,ctx)
+  set base_text [opa::deck $base_ctx [opa::inputs $id]]
+  set names [list [opa::_saved_base $id $base_text]]
+  set variants [list \
+    [list head [concat [dict get $base_ctx head] [list ".param p_w=1"]]] \
+    [list head [concat [dict get $base_ctx head] [list ".param p_w=2"]]] \
+    [list temp 85] \
+    [list pre [list "set xyz = 1"]] \
+    [list args -D]]
+  foreach v $variants {
+    set c [dict merge $base_ctx $v]
+    set ::opa::A($id,ctx) $c
+    lappend names [opa::_saved_base $id [opa::deck $c [opa::inputs $id]]]
+  }
+  set ::opa::A($id,ctx) $base_ctx
+  set f [open [file join [dict get $base_ctx dir] .spiceinit] w]; puts $f "set xyz = 2"; close $f
+  lappend names [opa::_saved_base $id $base_text]
+  file delete [file join [dict get $base_ctx dir] .spiceinit]
+  set other_size [opa::inputs $id]
+  dict set other_size W 7
+  check {SD10 a design variable, its value, the run's temperature, a pre-command, the arguments and the start-up file each have a saved deck of their own; a size has not} \
+    [list [llength [lsort -unique $names]] \
+          [expr {[opa::_saved_base $id [opa::deck $base_ctx $other_size]] eq [lindex $names 0]}]] {7 1}
+  opa::destroy $id
+
+  ## The same with ngspice: a design variable that the device line reads, at two
+  ## values. The second analyzer must not be given the deck of the first.
+  set vprops [dict merge $PROPS {mult p_user}]
+  set vres {}
+  foreach pv {1 4} {
+    set id [opa::new [ctx_nfet [file join $scratch sd10_$pv] [list exe $pexe cache $cache props $vprops \
+                        knobs {{W len 1} {L len 0.15} {nf count 1}} head [list ".lib $tiny tt" ".param p_user=$pv"]]]]
+    opa::connect $id
+    lappend vres [opa::wait $id] [opa::loaded_from $id] [out $id id]
+    opa::destroy $id
+  }
+  lassign $vres st1 from1 id1 st4 from4 id4
+  check {SD10b a design variable whose name starts like a size: its two values are two fixtures, and the current follows it} \
+    [list $st1 $from1 $st4 $from4 [expr {[string is double -strict $id1] && [string is double -strict $id4] && $id4 > 3.5 * $id1 && $id4 < 4.5 * $id1}]] \
+    {ready file ready file 1}
+
+  ## A saved deck that ngspice does not take: here one that names another build.
+  ## The fixture beside it is written anew with the load.
+  set f [open $deckfile r]; set whole [read $f]; close $f
+  regsub -line {^\*@ build .*$} $whole {*@ build of-another-day} other
+  set f [open $deckfile w]; puts -nonewline $f $other; close $f
+  file mtime $spicefile 1000000
+  set nfiles [saved_files $cache]
+  set ::asked {}
+  set id [opa::new [ctx_nfet [file join $scratch sd4] [list exe $pexe cache $cache]]]
+  opa::connect $id
+  set st [opa::wait $id]
+  set f [open $deckfile r]; set now [read $f]; close $f
+  check {SD4 a saved deck that ngspice refuses is read from its files again and saved again} \
+    [list [expr {$other ne $whole}] $st [opa::loaded_from $id] [expr {[relerr [out $id id] $i1] < 1e-9}] \
+          [regexp {of-another-day} $now] [expr {[saved_files $cache] eq $nfiles}] \
+          [asked {^loaddeck }] [asked {^source }] [asked {^savedeck }] [expr {[file mtime $spicefile] > 1000000}]] \
+    {1 ready file 1 0 1 1 1 1 1}
+  opa::destroy $id
+
+  ## An analyzer that opens on a size the models refuse leaves its fixture behind.
+  ## The next one of that kind must not trip over it, and gets its deck saved.
+  set n0 [saved_files $cache]
+  set id [opa::new [ctx_nfet [file join $scratch sd11a] [list exe $pexe cache $cache temp 40 limits {} \
+                      knobs {{W len 1} {L len 500} {nf count 1} {mult count 1}}]]]
+  opa::connect $id
+  set sta [opa::wait $id]
+  set n1 [saved_files $cache]
+  opa::destroy $id
+  set id [opa::new [ctx_nfet [file join $scratch sd11b] [list exe $pexe cache $cache temp 40]]]
+  opa::connect $id
+  set stb [opa::wait $id]
+  check {SD11 a fixture left behind by an analyzer that failed on its size does not stop the next one} \
+    [list $sta [expr {[lindex $n1 0] - [lindex $n0 0]}] [expr {[lindex $n1 1] - [lindex $n0 1]}] \
+          $stb [opa::loaded_from $id] [expr {[worst_of $id [cold $id [opa::inputs $id] sd11] $KEYS] < 1e-6}] \
+          [expr {[lindex [saved_files $cache] 1] - [lindex $n0 1]}]] {failed 1 0 ready file 1 1}
+  opa::destroy $id
+
+  ## A bench's include with a control section in which a command fails: the
+  ## server counts it in the answer of the load, and it says nothing about the
+  ## circuit. The analyzer is loaded once more as an ngspice without saved decks
+  ## is, and works.
+  set inc [file join $scratch ctl.inc]
+  set f [open $inc w]; puts $f "* an include with commands\n.control\nalter vnothere = 1\n.endc"; close $f
+  set n0 [saved_files $cache]
+  set ::asked {}
+  set id [opa::new [ctx_nfet [file join $scratch sd12] [list exe $pexe cache $cache head [list ".lib $tiny tt" ".include $inc"]]]]
+  opa::connect $id
+  set st [opa::wait $id]
+  check {SD12 a command that fails in a control section of an included file does not fail the load} \
+    [list $st [opa::loaded_from $id] [expr {[relerr [out $id id] $i1] < 1e-9}] [asked {^source fixture\.spice$}] \
+          [asked {^savedeck }] [expr {[lindex [saved_files $cache] 1] - [lindex $n0 1]}]] {ready file 1 1 0 0}
+  opa::destroy $id
+
+  ## A folder ngspice could not be told the name of: no saved deck, and it works.
+  set blank [file join $scratch "saved decks"]
+  set id [opa::new [ctx_nfet [file join $scratch sd7] [list exe $pexe cache $blank]]]
+  opa::connect $id
+  set st [opa::wait $id]
+  check {SD7 a folder with a blank in its name keeps no saved deck} \
+    [list $st [opa::loaded_from $id] [file exists $blank] [expr {[relerr [out $id id] $i1] < 1e-9}]] {ready file 0 1}
+  opa::destroy $id
+  ## Nor does one with a character that ngspice's command language has a use for.
+  set res {}
+  foreach odd [list "c;d" "c\$d" "c'd" "c,d" "c>d" "c&d" "c d" "c\\d" "c`d"] {
+    lappend res [opa::_cache_path_ok [file join $scratch $odd]]
+  }
+  lappend res [expr {![opa::_cache_path_ok [file join $scratch plain_Name-1.x+y]]}]
+  set id [opa::new [ctx_nfet [file join $scratch sd7b] [list exe $pexe cache [file join $scratch {c;d}]]]]
+  opa::connect $id
+  set st [opa::wait $id]
+  check {SD7b a folder whose name ngspice would not read as one word keeps no saved deck, and the analyzer works} \
+    [list [lsort -unique $res] $st [opa::loaded_from $id] [expr {[relerr [out $id id] $i1] < 1e-9}]] {0 ready file 1}
+  opa::destroy $id
+  ## An @, as the home folder of a domain account has, is a plain character.
+  set at [file join $scratch saved@decks]
+  set res {}
+  foreach round {1 2} {
+    set id [opa::new [ctx_nfet [file join $scratch sd7c$round] [list exe $pexe cache $at]]]
+    opa::connect $id
+    lappend res [opa::wait $id] [opa::loaded_from $id] [expr {[relerr [out $id id] $i1] < 1e-9}]
+    opa::destroy $id
+  }
+  check {SD7c a folder with an @ in its name keeps saved decks} [list $res [saved_files $at]] {{ready file 1 ready saved 1} {1 1}}
+
+  ## The folder keeps the newest fixtures only.
+  set pr [file join $scratch prune]; file mkdir $pr
+  foreach {n t} {a 100 b 400 c 200 d 300 e 500} {
+    close [open [file join $pr f$n.spice] w]; file mtime [file join $pr f$n.spice] $t
+    if {$n ne {d}} { close [open [file join $pr f$n.deck] w]; file mtime [file join $pr f$n.deck] $t }
+  }
+  file mtime [file join $pr fa.deck] 600
+  ## What a writer that was stopped half way left behind: two old ones, two of now.
+  foreach {n t} {fq.deck.tmp11 100 fq.spice.22 100 fr.deck.tmp33 now fr.spice.44 now} {
+    close [open [file join $pr $n] w]
+    if {$t ne {now}} { file mtime [file join $pr $n] $t }
+  }
+  opa::_saved_prune $pr 4
+  check {SD9 the oldest fixtures go with their decks, a deck that was loaded lately counts as new, and old leftovers of a writer go} \
+    [lsort [glob -nocomplain -tails -directory $pr *]] \
+    {fa.deck fa.spice fb.deck fb.spice fe.deck fe.spice fr.deck.tmp33 fr.spice.44}
+  rename ::opserver::request {}
+  rename ::opserver::request_as_is ::opserver::request
+  set exe $keep_exe
+  band_rows SD0 $sd_from $SD_ROWS
+}
+
 ## -------------------------------------------- from the schematic (in xschem)
-set X_ROWS {X1 X2 X3 X4 X4b X6 X5 X7 X8 X8b X9}
+set X_ROWS {X1 X2 X3 X3b X4 X4b X6 X5 X7 X8 X8b X9}
 set x_from [llength $ran]
+## The decks ngspice saves of the fixtures stay in this suite's own folder.
+set ::opa::cache_root [file join $scratch saved_decks_x]
 if {[info commands ::xschem] eq {}} {
   foreach r [linsert $X_ROWS 0 X0] { skip $r "needs xschem" }
 } elseif {!$have_models} {
@@ -712,6 +1139,15 @@ if {[info commands ::xschem] eq {}} {
   check {X3 with no results loaded the window starts at a named bias and says so} \
     [list [dict get $ctx bias] [regexp {^no operating point is loaded for M_DUT} [dict get $ctx simnote]]] \
     {{vgs 0.9 vds 0.9 vbs 0} 1}
+  set keep_root $::opa::cache_root
+  set c1 [dict get $ctx cache]
+  set ::opa::cache_root none
+  set c2 [dict get [opa::context_from_instance M_DUT] cache]
+  set ::opa::cache_root {}
+  set c3 [dict get [opa::context_from_instance M_DUT] cache]
+  set ::opa::cache_root $keep_root
+  check {X3b the saved decks go to the folder that is named, to none when told so, and else to the user's xschem folder} \
+    [list [expr {$c1 eq $keep_root}] $c2 [expr {$c3 eq [file join $::USER_CONF_DIR opa_cache]}]] {1 {} 1}
 
   ## The bench simulated for real, then the analyzer on its two transistors.
   catch {xschem netlist}
