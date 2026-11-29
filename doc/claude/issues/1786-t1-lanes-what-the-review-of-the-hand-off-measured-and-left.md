@@ -1,6 +1,6 @@
 # 1786 — T1 lanes: what the review of the hand-off measured and left
 
-**STAMP:** `v1 claim=open tree=182821d19 stamped=2026-11-28 fix=untried open=10 by=lanes-review`
+**STAMP:** `v1 claim=open tree=182821d19 stamped=2026-11-28 fix=untried open=11 by=lanes-review`
 
 `T1_LANES` (the display arm of the regression in a second process, commit `182821d19`) came
 as a hand-off from the private tree on 2026-11-28. It was reviewed here before it was gated:
@@ -77,6 +77,17 @@ It now leaves the directories that were there before it started. One that anothe
 makes for the same two cells while the suite runs is still deleted: the suite's children
 do not say which directory is theirs (`test_suite_watchdog_1403` shows how:
 `em_announced`, `em_reap`).
+
+## 11. Three edges of the repairs themselves (their own review)
+
+- In a lost-case or out-of-step block the driver's line stands AFTER the case's held-back
+  `RESULT:` line, where every other block has `RESULT:` just above `Total num fail:`.
+  No reader in `tests/` depends on the position.
+- If the case's log can be neither opened nor created, `summarize_all` takes its "missing"
+  branch and drops the driver's line: the block is still counted (1), but it says the case
+  produced no log, not that the lane was lost. By reading.
+- A place whose record line has vanished is reported as "the lane ran `` there ... the
+  driver changed": counted, with the wrong cause named.
 
 ## Also measured, nothing to do
 
