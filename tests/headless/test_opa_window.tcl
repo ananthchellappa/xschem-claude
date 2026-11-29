@@ -69,6 +69,14 @@ puts $f ".endl"
 close $f
 set ::ASE_DEFAULT_MODELS [list [list file $tiny section tt]]
 
+## The summary list of this session, set here: a tree can carry a settings file of
+## its own (<tree>/.xschem/op_param_lists.conf), and the rows below are about the
+## window following the list, whatever it is. `vdss` is another PDK's name for
+## vdsat; the window has to find this device's own.
+op_param_lists::reset
+set pinned [catch {op_param_lists::set_list class mos summary \
+                     {{id id 0} {gm gm 1} {vth vth 2} {gds gds 1} {vds vds 2} {vdss vdss 1}}} pinerr]
+
 xschem load [file join $repo sky130A xschem_libs sky130_tests_ase tb_ft_test schematic tb_ft_test.sch]
 update
 
@@ -117,8 +125,8 @@ if {!$have} {
   check {L3 the current is the found quantity: its field cannot be typed into} \
     [list [[ent vgs] cget -state] [[ent id] cget -state] [expr {[txt id] ne {}}]] {normal readonly 1}
   set tv $::opaw::W(.opa,tv)
-  check {L4 the top rows are the summary list, then the computed rows} \
-    [lrange [$tv children {}] 0 8] {id gm gds vgs vth vds headcalc vgst vdsm}
+  check {L4 the top rows are the summary list in its order, a name of another PDK as this device's own, then the computed rows} \
+    [list $pinned [lrange [$tv children {}] 0 8]] {0 {id gm vth gds vds vdsat headcalc vgst vdsm}}
   check {L5 every top row has a value, and the reference equals it at the start} \
     [lmap r {id gm gds vth} {expr {[lindex [$tv item $r -values] 0] ne {} && [lindex [$tv item $r -values] 0] eq [lindex [$tv item $r -values] 1]}}] \
     {1 1 1 1}
@@ -190,9 +198,9 @@ if {!$have} {
   $tv selection set gm_id
   .opa.tb.add invoke; .opa.tb.up invoke; update
   check {L15 Add brings a computed row to the top rows and Up moves it one place} \
-    [lrange [$tv children {}] 4 7] {vth gm_id vds headcalc}
+    [lrange [$tv children {}] 4 7] {vds gm_id vdsat headcalc}
   .opa.tb.del invoke; update
-  check {L15b Delete sends it back under the computed rows} [lrange [$tv children {}] 5 7] {vds headcalc vgst}
+  check {L15b Delete sends it back under the computed rows} [lrange [$tv children {}] 5 7] {vdsat headcalc vgst}
   $tv selection set headcalc
   .opa.tb.up invoke
   check {L15c a heading is not a row to move} $::opaw::W(.opa,status) {select a row of the operating point first}
