@@ -3614,6 +3614,11 @@ check "GF3c every schematic graph's text sizes and plot box equal HEAD's, fixed=
 
 # ---- GF4: refused or inapplicable textpx values are exactly "absent" --------
 set gf4_bad {}; set gf4_n 0; set gf4_dig 0; set gf4_live 0
+## No autosave backup for these edits: the loop changes every committed graph schematic in
+## memory and marks it unmodified again, and each edit used to leave a `<cell>~.sch` beside
+## the committed file (under xschem_library/), which the tcases open_close and netlisting
+## then counted and which wrote over a backup of the developer's own.
+set gf4_ab $::autosave_backup ; set ::autosave_backup 0
 foreach f $gf_files {
   gf_load [file join $repo $f] [gf_view_box [file join $repo $f]]
   set n [xschem get rects 2]
@@ -3639,6 +3644,7 @@ foreach f $gf_files {
   }
   xschem set_modify 0
 }
+set ::autosave_backup $gf4_ab
 check "GF4a refused textpx (0 -1 1e9 nan junk 2.99 400.01) and textpx on a digital rect change no metric" \
   [list [expr {$gf4_n > 800}] [expr {$gf4_dig > 0}] [lrange $gf4_bad 0 4]] {1 1 {}}
 check "GF4b control: a valid textpx on an analog schematic rect IS honoured" $gf4_live 1

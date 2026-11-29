@@ -104,17 +104,17 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
 - **Read the trailer first**: `T1-RUN-BEGIN pid= script= start= planned_cases= verdict=
   home= binary= lanes= canonical=` (line-buffered; survives a kill) and `T1-RUN-END pid= cases=
   blocks= counted_failures= skips= elapsed= end=`. `home=` is `throwaway`, `real` or `custom`;
-  `lanes=` is the lanes the run set out with (`T1_LANES`, below); `binary=` is the path
-  `auto_execok` resolved (a PATH fallback shows). Both are
-  sanitised and precede `canonical=`, so no value can plant a counted shape or a fake
-  sentinel (D6, D13.10, D13.17; row `V4a`). **No `T1-RUN-END` means the run did not
-  finish**, whatever the contents; an unfamiliar pid or start time is someone else's run
-  or a fossil.
+  `lanes=` is what the run set out with (`T1_LANES`, below); `binary=` is the path
+  `auto_execok` resolved (a PATH fallback shows). All three are sanitised and precede
+  `canonical=`, so no value can plant a counted shape or a fake sentinel (D6, D13.10,
+  D13.17; row `V4a`). **No `T1-RUN-END` means the run did not
+  finish**, whatever the contents.
 - **Every prefix of a green run is green** (counted shapes need a line to exist): a run
   killed mid-write (an outer `timeout` on the driver, any kill) can score zero (row
   `V3c`). The missing `T1-RUN-END` exposes it, as does a block count short of cases − 1.
   A per-case `T1_CASE_TIMEOUT` is instead scored as a counted `FAIL`.
-- **A stale file**: its header's pid and start time identify it; also check the mtime
+- **A stale or foreign file**: its header's pid and start time identify it; also check
+  the mtime
   moved off its pre-run value, and treat an empty log after a run as a death, never a
   zero. Don't hash it: pids and timestamps make every md5 differ.
 - `couldn't execute "xschem"` or `exit 127` anywhere: the binary never launched and
@@ -125,17 +125,12 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `Total num fail:` lines = cases − 1 on a green run (`xschemtest.tcl` writes one only on
   failure); `wc -l` moves with the failure count and the number of `skip:` and `RESULT:`
   lines, so never check it against an arithmetic figure.
-- **No figure is a baseline, this one included.** Last measured 2026-11-20 (issue 1724's
-  tree on `d36cb429e`, clone `~/g1724`, `T1_DISPLAY=private`): `cases=225 blocks=224
-  counted_failures=0 skips=13`, `wc -l` 679 (3 `tcases` + 148 `hcases` + 73 `dcases` +
-  `xschemtest`). Derive your own delta from the registration lists and check it against
-  `planned_cases` in the header: a registration moves the trailer, a suite's published
-  check count never does.
-- **Derive `skips=`, never predict it**: it counts lowercase `^skip:` lines only (an
-  uppercase `SKIP:` or a `RESULT: SKIP` costs none) and moves with the environment. The
-  method, and how to count a registration list, are in `doc/claude/TEST_LESSONS.md` §5.
-- **`Start`/`Finish` do not pair when the display arm cannot run.** Without a live dev
-  display T1 runs the `dcases` on a private Xvfb from `:100` (D8). With no Xvfb (an
+- **No figure is a baseline.** Derive your own delta from the registration lists and check
+  it against `planned_cases` in the header: a registration moves the trailer, a suite's
+  published check count never does. **Derive `skips=` too, never predict it**: it moves
+  with the environment. What it counts, the method, how to count a registration list and
+  the last dated figures are in `doc/claude/TEST_LESSONS.md` §5.
+- **`Start`/`Finish` do not pair when the display arm cannot run**: with no Xvfb (an
   uncounted `NODISPLAY:` per case) or one that won't start (a counted `HARNESS: <dc>
   display arm NOT RUN -- … : FAIL`), the `dcases` loop skips `Finish`. Count `Start`
   lines, or read `cases=`.
@@ -150,36 +145,28 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   then takes a private Xvfb and prints `display arm: the dev display :99 is IN USE by …`; with
   one lane the `hcases` rows gated on `devdisplay.sh status` follow it there. `dev` attaches
   regardless; `private` never attaches. Fenced by `test_t1_display_arm`.
-- **`T1_LANES=1|2` (default `2`) runs the two arms side by side.** With 2, after the `tcases`, the
-  `dcases` run in a second process (the *display lane*: the driver re-entered, with its own
-  throwaway HOME, its own startup `$PWD`, and the display `T1_DISPLAY` picks), while the run does
-  the `hcases`, whose display rows get a private Xvfb of their own. The run alone writes the
-  verdict, in registration order, from the lane's recorded exit statuses, so blocks, counts and
-  trailer equal a one-lane run's; the header adds `lanes=` (mask it, with pids and times, to diff
-  two verdicts). A suite whose text says `# T1 LANES: runs alone` is run by the run itself once the
-  lane has ended (none here yet; row VL8 requires the declaration of any suite comparing `git
-  status` or every file under the checkout). `1`, or a real/custom home, an empty list or no Xvfb,
-  is the serial run as before. Fenced by `test_regression_concurrency_1476` (VL),
-  `test_t1_display_arm` (TDL), `test_home_isolation` (H8, X5). An unsaved buffer's
-  `untitled~.sch` lands in the startup directory, which is `$PWD`, not `[pwd]`: a row watching it
-  globs `scratch.tcl`'s `test_startup_dir`.
+- **`T1_LANES=1|2` (default `2`) runs the two arms side by side**: after the `tcases`, the
+  `dcases` run in a second process, the *display lane* (its own throwaway HOME, a startup
+  `$PWD` for its cases, the display `T1_DISPLAY` picks), while the run does the `hcases`,
+  whose display rows get a private Xvfb. Only the run writes the verdict, which reads as a
+  one-lane run's once `lanes=`, pids and times are masked. `1`, a real/custom home, an
+  empty list or no Xvfb is the serial run. A suite whose text says `# T1 LANES: runs alone`
+  is run by the run after the lane (row VL8). Fenced by rows VL
+  (`test_regression_concurrency_1476`), TDL (`test_t1_display_arm`), H8 and X5
+  (`test_home_isolation`).
 - The lock is only a publish mutex around the final copy. Knobs: `T1_LOG_LOCK_WAIT`
   (60 s), `T1_LOG_LOCK_TTL` (300 s), `T1_VERDICT_KEEP` (86400 s; sweeps dead runs'
   `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken
   only on evidence (owner pid gone, or `/proc/<pid>/cmdline` no longer the script); one
   that can be neither taken nor broken lets the run proceed UNLOCKED with a warning.
 - **Diagnose a T1 red by case, never by count.** A red can be a flake or a real collision
-  (a suite hand-run while T1 was live has reddened a gate run); shared globals beyond
+  (a suite hand-run while T1 was live); shared globals beyond
   `/tmp/xschem_emergencysave_*` are unswept. **A failing-row set that moves between runs
   at one commit is the tell of a flake**, and a flake's red is still a red: re-gate the
   whole T1 at the same commit, and change nothing for one unreproduced observation (D8).
-  Known: `test_ase_optier_0963` (rows `X1`/`X2`/`X7`, intermittent inside a full T1 only,
-  on a quiet machine too; a missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read
-  the rc), and one-off fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`:
-  a failed Xvfb or `openbox` spawn).
-- **Do not serialise on memory, or blame it for a short verdict** (15.35 GiB RAM + 4 GiB
-  swap; concurrent T1s add no measurable peak, no OOM kill is recorded). "~7.8 GB" in
-  older briefs and ledgers is a fossil; leave dated records carrying it unedited.
+  Known flakes: `doc/claude/TEST_LESSONS.md` §5.
+- **Do not serialise on memory, or blame it for a short verdict**: no OOM kill is
+  recorded. "~7.8 GB" in older records is a fossil; leave them unedited.
 - **Match shared namespaces by identity, never by pattern or count.** Never ask
   `pgrep -af run_regression` whether a run is live (`-f` matches your own shell). Like
   `t1_live_runs`, count a `results.<pid>.log` as live only if `/proc/<pid>` exists; or
@@ -204,9 +191,9 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   never carry a count forward. Coverage is the second number: `skips=N` with N > 0 means
   rows that did not run, named in the blocks.
 - **Gate in a clone at a SHORT path** (e.g. `~/gc26`), never under `/tmp` (tmpfs, charged
-  to RAM) or the session scratchpad: `test_op_annot` and `test_annot_hier_0911` compare a
-  status-bar sentence that embeds an absolute path, which the product elides when long,
-  so a deep clone invents 11 failures. Sweep a finished stage's scratch out of `/tmp`.
+  to RAM) or the session scratchpad: two suites compare a
+  status-bar sentence whose absolute path the product elides when long, so a deep clone
+  invents failures (`TEST_LESSONS.md` §5). Sweep a finished stage's scratch out of `/tmp`.
 - **Run T1 detached (`setsid`) and poll in the foreground** (a bounded `grep` for
   `T1-RUN-END` plus a `/proc/<pid>` test): the harness kills background waiters with
   "system is running low on memory" at ~80% of RAM free. It is not a memory report;
@@ -228,7 +215,7 @@ Every test driver (T1, each tcase run alone, the launchers below) runs with `HOM
 a fresh `${TMPDIR:-/tmp}/xschem-test-home.<pid>.XXXXXX`, deleted at exit by its creator,
 sparing your clipboard, `~/.xschem/simulations` netlists and geometry.
 
-* **Armed** (one `test home: throwaway … (your HOME is untouched; …)` line per run): T1
+* **Armed** (a `test home: throwaway …` line per run, two with a display lane): T1
   and each tcase run alone with `tclsh` (`t1_arm_home`, on sourcing
   `tests/test_utility.tcl`); `run_suites.sh`, `full_audit.sh`, `gated_xschem.sh`, the
   standalone `test_*.sh` (via `xvfb_arm.sh --arm`), each shell debt `owed.sh drain` runs,

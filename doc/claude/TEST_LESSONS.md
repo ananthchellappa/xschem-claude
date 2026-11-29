@@ -822,9 +822,58 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   a third window closed during the question killed xschem (row `N6`). The reviewers of the
   port found it in minutes by diffing the two versions. Before a port replaces a function,
   list what the replaced version guards and find each guard in the new one.
+- **Two lanes (`T1_LANES`, 2026-11-28): each arm has its own test HOME, and what the
+  bullet on the shared HOME says holds inside one arm only.** The display lane arms a
+  throwaway of its own, so state the headless arm leaves in its HOME no longer reaches a
+  display case. `XSCHEM_TEST_HOME=<dir>` (the way to read what a list left behind) runs
+  one lane. A two-lane run prints two `test home: throwaway` lines. With two lanes
+  `Start X (display arm)` on stdout marks when the run SCORES the case, not when it
+  starts; the lane says `lanes: display arm ran X (exit N)` when it has run it.
+  A suite that declares `# T1 LANES: runs alone` is run by the run once the lane has
+  ended, in either arm; a display case run that way gets the headless arm's private
+  display and the run's HOME and startup directory. What was measured and left: issue
+  1786.
+- **An unsaved buffer's `untitled~.sch` lands in the startup directory, which is `$PWD`,
+  not `[pwd]`.** The display lane hands its cases a `$PWD` of their own. A row that
+  watches for the file globs `scratch.tcl`'s `test_startup_dir`
+  (`test_grid_toggle_sel_gc`). `test_calc_pick` (`pg_untitled_pre`) and
+  `test_rdw_keys_1245` (`S1_ROOT0`) still glob the repository root, which is the
+  startup directory only for a hand run from the root: by reading, their hygiene rows
+  cannot fail under T1 or `run_suites.sh` (not measured with a planted leak).
+- **What a killed two-lane run leaves.** The lane stops before its NEXT case; the case
+  it was in runs on to its own end or timeout, on the lane's display, and a run started
+  meanwhile is not told (the lane has no `results.<pid>.log`). So "zero live-peer lines"
+  says no other RUN was live, not that nothing of a killed run was still going. The
+  same holds for the case a dead lane was running.
+- **Two instances of `test_t1_display_arm` alive at once reddened each other** (rows TD4,
+  TD5, TL4; the one counted failure of a full run on 2026-11-28, when two regression runs
+  were started in the same second in two clones). `free_num` gave each instance one
+  fixture display number, so two instances got neighbours, and row TD5 plants its decoys
+  on the next number up: the decoys of one stood on the fixture display of the other.
+  Numbers are now taken in pairs. The red did not move between rows of one suite and
+  the suite passed alone, which read like a flake; **when a suite is red only while a
+  second run is live, look for a machine-wide name it takes (a display number, a file
+  under `/tmp`) before calling it load.**
+- **Known flakes, as CLAUDE.md pointed at them until 2026-11-28**: `test_ase_optier_0963`
+  (rows `X1`/`X2`/`X7`, intermittent inside a full T1 only, on a quiet machine too; a
+  missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
+  fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`: a failed Xvfb or
+  `openbox` spawn).
+- **Dated T1 figures (none is a baseline).** 2026-11-20, issue 1724's tree on
+  `d36cb429e`, clone `~/g1724`, `T1_DISPLAY=private`: `cases=225 blocks=224
+  counted_failures=0 skips=13`, `wc -l` 679 (3 `tcases` + 148 `hcases` + 73 `dcases` +
+  `xschemtest`). 2026-11-28, `af109173e`: `cases=265 blocks=264 counted_failures=0
+  skips=119`.
+- **A clone at a deep path invents failures.** `test_op_annot` and
+  `test_annot_hier_0911` compare a status-bar sentence that embeds an absolute path,
+  which the product elides when long; a deep clone showed 11 failures. Gate in a clone
+  at a short path.
 
 ## 6. Measuring
 
+- **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB
+  swap; concurrent T1s add no measurable peak and no OOM kill is recorded. "~7.8 GB" in
+  older briefs and ledgers is a fossil; leave dated records carrying it unedited.
 - **A break harness that puts a file back with `cp -p` leaves the break in the binary.** The
   restored file carries its old time, older than the object the break built, so `make`
   compiles nothing and the next break is measured on top of the last one. Copy without

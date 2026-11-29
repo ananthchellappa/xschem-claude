@@ -5127,7 +5127,15 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   crew clone holds an issue file with it, and the only other `NUMBERING.md` that names 1782
   (the private tree's) names it in pointer lines; no reserved band holds any of the four.
 
-**The next free number is 1786.**
+~~**The next free number is 1786.**~~
+- **1786**: `1786-t1-lanes-what-the-review-of-the-hand-off-measured-and-left.md`, what the
+  review of the T1_LANES hand-off measured and left (2026-11-28). Added by the change that
+  adds its issue file. Both checks made: no checkout under `~/dev` or `~/private`, no
+  worktree and no gate clone holds an issue file with the number; the private tree's
+  `NUMBERING.md` names it only where it says it skipped 1782 to 1789 and in the note of
+  the port of that day.
+
+**The next free number is 1787.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

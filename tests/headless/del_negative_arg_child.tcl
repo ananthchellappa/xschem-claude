@@ -48,6 +48,12 @@ proc dn_mkraw {path np} {
 }
 
 set dir $::env(DN_DIR)
+## No autosave backup: this child edits an unsaved buffer, whose backup lands in the startup
+## directory ($PWD). The parent starts it through `sh -c`, and a shell sets PWD back to its
+## working directory, tests/, whatever startup directory the regression's display lane handed
+## the parent: the backup then appeared as tests/untitled~.sch under rows of the headless arm
+## that watch that directory. The backup is not this child's subject.
+set ::autosave_backup 0
 set mode $::env(DN_MODE)
 
 if {$mode eq "mem"} {

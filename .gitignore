@@ -83,6 +83,8 @@ config.h
 # (issue 0148).
 _*_[0-9]*/
 tests/headless/.scratch/
+# state_roundtrip.tcl writes this for the length of one call; a suite killed inside it leaves it
+tests/headless/.state_rt_*.tmp
 
 # test-run DROPPINGS. A suite run from the repo root (rather than through
 # full_audit.sh, which uses a temp dir) leaves its own log next to the .tcl --

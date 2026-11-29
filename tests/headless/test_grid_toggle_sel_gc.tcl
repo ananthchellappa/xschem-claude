@@ -48,8 +48,8 @@ if {[xschem get gc_line_style $sel] eq "-1"} {
 set draw_crosshair 0      ;# crosshair_layer default == 2, keep it off the shared GC
 
 # A real sheet in scratch first: the first edit of a sheet writes its `~` backup, and for the
-# untitled startup sheet that is untitled~.sch in the directory xschem started in (tests/ under
-# T1). Row U1 at the foot asserts none was left there.
+# untitled startup sheet that is untitled~.sch in the directory xschem started in ($PWD: tests/
+# under T1, or the display lane's own directory). Row U1 at the foot asserts none was left there.
 set here_untitled [lsort [glob -nocomplain -directory [test_startup_dir] untitled*]]
 set dir [test_scratch gridselgc]
 set f [open [file join $dir grid.sch] w]

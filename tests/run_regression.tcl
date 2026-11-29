@@ -1822,7 +1822,10 @@ proc t1_carry_line {line} {
   return $line
 }
 
-proc summarize_all {fn fd {label {}}} {
+## $extra: counted lines the DRIVER adds to this block without writing them into
+## the log first (the display arm's lost-case line: another process may still be
+## writing that log). They go under the log's own lines, above `Total num fail:`.
+proc summarize_all {fn fd {label {}} {extra {}}} {
   if {$label eq {}} { set label $fn }
   incr ::t1_blocks
   puts $fd "$label"
@@ -1897,6 +1900,7 @@ proc summarize_all {fn fd {label {}}} {
     }
     if {$result_line eq {} && $banner_line ne {}} { set result_line $banner_line }
     if {$result_line ne {}} { puts $fd [t1_carry_line $result_line] }
+    foreach line $extra { puts $fd [t1_carry_line $line] ; incr num_fail }
     puts $fd "Total num fail: $num_fail"
     close $fdread
   } else {
@@ -2350,8 +2354,8 @@ proc t1_private_xvfb {dd} {
 ## ---------------------------------------------------------------------------
 ## TWO LANES (T1_LANES; the user's choice of 2026-11-28)
 ## ---------------------------------------------------------------------------
-## T1 ran every case one after another: ~55 minutes on a 20-CPU box that it kept
-## two or three of busy. With T1_LANES=2 the display arm (`dcases`) runs in a
+## T1 ran every case one after another and kept two or three CPUs busy. With
+## T1_LANES=2 the display arm (`dcases`) runs in a
 ## second process -- the DISPLAY LANE, this same file re-entered with
 ## T1_LANE=display -- while this process runs the headless arm (`hcases`), so
 ## the two arms cost the longer of the two instead of their sum. Two lanes and
@@ -2359,8 +2363,8 @@ proc t1_private_xvfb {dd} {
 ##
 ##     T1_LANES   1 = one lane: the serial run exactly as it was.
 ##                2 = two lanes, when the conditions below hold.
-##                Unset -> 2 (the default since it was measured green against
-##                one lane, doc/claude/gate_history.md 2026-11-28). Anything
+##                Unset -> 2 (the default; section VL of
+##                test_regression_concurrency_1476.tcl holds it). Anything
 ##                else -> 1, and said so: an unknown value falls to the shape
 ##                this file always had.
 ##
@@ -2375,7 +2379,9 @@ proc t1_private_xvfb {dd} {
 ##   * A KILLED RUN. The trailer is still written by this process alone, last.
 ##     The lane watches its run (pid AND start time) before every case and stops
 ##     when the run is gone; a lane that dies leaves each case it never recorded
-##     scored HERE as a COUNTED failure that says so, never as a gap.
+##     scored HERE as a COUNTED failure that says so, never as a gap. Nobody
+##     stops the case a dead lane was running: it runs on to its own end or
+##     its own timeout, on the lane's display, and no later run is told of it.
 ##   * THE SAFETY ARMS. The lane's children are the `dcases` loop's own, built on
 ##     the same line and routed through `$dd exec`; the lane process itself is
 ##     started with DISPLAY removed (row X5 of test_home_isolation.tcl).
@@ -2403,12 +2409,15 @@ proc t1_private_xvfb {dd} {
 ## (the fixtures of test_t1_display_arm, test_home_isolation and
 ## test_regression_concurrency_1476 inject them there), so a copy whose list is
 ## empty runs one lane under a header that planned two; and a run whose own
-## display will not start falls back to one lane and says so on stdout. Those
-## are the only two ways `lanes=2` can name a run that ran one lane.
+## display will not start falls back to one lane. So does a run with no run
+## directory, or whose lane will not start (t1_lane_spawn). Each of these says
+## so on stdout, in a line starting `lanes:`; the verdict file alone cannot
+## tell a header `lanes=2` that ran one lane.
 set t1_lanes      1      ;# what this run sets out to do: 1 or 2
 set t1_lane_henv  {}     ;# the headless arm's own private display, as dd_env spells one
 set t1_lane_pid   {}     ;# the display lane's pid
 set t1_lane_lost  {}     ;# why the display lane ended without a case, once it has
+set t1_lane_seen  0      ;# when this run last saw the lane's record move (or started the lane)
 set t1_script     [file normalize [info script]]
 proc t1_lanes_knob {} {
   if {![info exists ::env(T1_LANES)] || [string trim $::env(T1_LANES)] eq {}} { return [list 2 {}] }
@@ -2474,6 +2483,7 @@ proc t1_lane_spawn {dd} {
     return
   }
   set ::t1_lane_pid $lp
+  set ::t1_lane_seen [clock seconds]
   puts "lanes: 2 -- the display arm runs beside the headless arm, in a lane of its own (pid $lp)"
 }
 ## Is $p still the display lane this run started? Its exec-time environment names
@@ -2490,14 +2500,14 @@ proc t1_lane_is_mine {p} {
   return 0
 }
 ## The display lane's record, as a dict: lane <pid>, display {<alive> <why>},
-## done.<i> <exit status>, end 1.
+## done.<i> <exit status>, name.<i> <the case the lane ran at that place>, end 1.
 proc t1_lane_record {} {
   set r [dict create]
   if {[catch {open $::t1_lane_rec r} f]} { return $r }
   while {[gets $f l] >= 0} {
     if {[regexp {^lane ([0-9]+)$} $l -> p]} { dict set r lane $p
     } elseif {[regexp {^display ([01]) ?(.*)$} $l -> a w]} { dict set r display [list $a $w]
-    } elseif {[regexp {^done ([0-9]+) (-?[0-9]+) } $l -> i c]} { dict set r done.$i $c
+    } elseif {[regexp {^done ([0-9]+) (-?[0-9]+) (.*)$} $l -> i c n]} { dict set r done.$i $c ; dict set r name.$i $n
     } elseif {$l eq {end}} { dict set r end 1 }
   }
   close $f
@@ -2512,7 +2522,7 @@ proc t1_lane_await {key} {
   set budget [expr {$::t1_tmo > 0 ? $::t1_tmo + 140 : 0}]
   while {1} {
     set r [t1_lane_record]
-    if {[dict exists $r $key]} { return [dict get $r $key] }
+    if {[dict exists $r $key]} { set ::t1_lane_seen [clock seconds] ; return [dict get $r $key] }
     if {[dict exists $r end] || ![t1_lane_is_mine $::t1_lane_pid]} {
       set r [t1_lane_record]
       if {[dict exists $r $key]} { return [dict get $r $key] }
@@ -2522,7 +2532,11 @@ proc t1_lane_await {key} {
       }
       return {}
     }
-    if {$budget > 0 && ![catch {file mtime $::t1_lane_rec} m] && [clock seconds] - $m > $budget} {
+    ## A record that is not there (never opened, or deleted under a live lane) has
+    ## no mtime: the budget then runs from the last time this run saw the record
+    ## move, so the wait is bounded in that case too (row VL11).
+    if {[catch {file mtime $::t1_lane_rec} m]} { set m $::t1_lane_seen }
+    if {$budget > 0 && [clock seconds] - $m > $budget} {
       set ::t1_lane_lost "(pid $::t1_lane_pid) recorded nothing for over ${budget}s and was stopped"
       puts "lanes: the display lane $::t1_lane_lost"
       t1_home_kill $::t1_lane_pid
@@ -2886,7 +2900,9 @@ foreach tc $tcases {
   ## ⚠ `dd_cases` IS "THE DISPLAY CASES THIS PROCESS RUNS ITSELF", and the
   ## display arm's choice below keys on it: a run with a display lane runs none
   ## (its lane chooses, prints and owns that display), so the rule "no display
-  ## case, no display" keeps it from choosing one of its own.
+  ## case, no display" keeps it from choosing one of its own. The one exception
+  ## is a case that declares it runs alone: the run runs it itself, on the
+  ## headless arm's private display, with the run's HOME and startup directory.
   if {$t1_lane eq {main}} { t1_lane_spawn $dd }
   if {$t1_lane eq {display}} { set hcases {} }
   set dd_cases $dcases
@@ -2985,13 +3001,13 @@ foreach tc $tcases {
   ## arm's NODISPLAY / NOT RUN blocks itself, from this (t1_lane_await display).
   if {$t1_lane eq {display}} { puts $fd "display $dd_alive $dd_why" }
   ## A run with a display lane hands ITS OWN display -- the headless arm's,
-  ## started before the header -- to the hcases rows below, and stops it after
+  ## started in t1_lane_spawn -- to the hcases rows below, and stops it after
   ## the display arm like any private display of this run.
   if {$t1_lane eq {main}} { set dd_env $t1_lane_henv }
   ## ⚠ THE DISPLAY LANE'S CASES GET A STARTUP DIRECTORY OF THEIR OWN. xschem
   ## names an unsaved buffer `<$PWD>/untitled.sch` and autosaves it beside that
   ## on the first edit (suite_cwd.sh measured ~50 suites that write or delete
-  ## that `untitled~.sch`), and two dozen rows snapshot `untitled*` in the
+  ## that `untitled~.sch`), and rows snapshot `untitled*` in the
   ## startup directory and compare start with end (scratch.tcl
   ## test_startup_dir). With both lanes in tests/ each lane would write the file
   ## the other lane's rows are watching. So the lane hands its cases a private
@@ -3063,6 +3079,11 @@ foreach tc $tcases {
     ## silent direction is face 4 again, one file upstream of the verdict.
     set hclog [t1_run_file $hc .log]
     set childcode 0
+    ## A headless case that declares `# T1 LANES: runs alone` (t1_lane_alone) waits
+    ## here for the display lane to end, so nothing else of the run is running
+    ## beside it; the cases after it then run with no lane, and the display loop
+    ## below reads the records the lane left. Row VL7h.
+    if {$t1_lane eq {main} && [t1_lane_alone $hc]} { t1_lane_alone_wait $hc }
     ## ⚠⚠ `env -u DISPLAY` IS THE ONE THING STANDING BETWEEN THIS LOOP AND A REAL
     ## WINDOW ON THE HUMAN'S MONITOR, and it is here rather than in the suites
     ## because the suites are the thing that keeps getting it wrong.
@@ -3124,7 +3145,7 @@ foreach tc $tcases {
     set _ld [t1_lane_await display]
     if {$_ld eq {}} {
       set dd_alive 0
-      set dd_why "the display lane $t1_lane_lost before it had chosen a display"
+      set dd_why "lane-lost"
     } else {
       lassign $_ld dd_alive dd_why
     }
@@ -3160,6 +3181,13 @@ foreach tc $tcases {
         puts $fd "NODISPLAY: ${dc} display arm NOT RUN -- no Xvfb is installed here, so THIS ARM VERIFIED NOTHING. Install Xvfb (the xvfb package) and run again."
         puts $fd "Total num fail: 0"
         puts "NODISPLAY: ${dc} display arm NOT RUN -- this arm verified NOTHING"
+      } elseif {$dd_why eq {lane-lost}} {
+        ## the lane was gone before it recorded which display it chose: say that,
+        ## not that Xvfb failed
+        puts $fd "HARNESS: ${dc} display arm NOT RUN -- the display lane ended before it had chosen a display, $t1_lane_lost: FAIL"
+        puts $fd "Total num fail: 1"
+        incr t1_failures
+        puts "DISPLAY ARM FAILED: ${dc} not run -- the display lane ended before it had chosen a display"
       } else {
         puts $fd "HARNESS: ${dc} display arm NOT RUN -- Xvfb is installed but no display could be started ($dd_why): FAIL"
         puts $fd "Total num fail: 1"
@@ -3178,6 +3206,26 @@ foreach tc $tcases {
       ## ⚠ {} MEANS THE LANE NEVER RECORDED THIS CASE (it died, was stopped, or
       ## stopped itself): scored below as a COUNTED failure naming the lane.
       set childcode [t1_lane_await done.$t1_lane_i]
+      ## ⚠ THE RECORD NAMES THE CASE, AND THE NAME IS COMPARED. The lane reads this
+      ## file again when it starts, after the `tcases`. If the file changed in
+      ## between (a suite registered or moved while the run was going, in the same
+      ## checkout), the lane's i-th case is not this run's i-th, and its exit
+      ## status was scored under another name: a case that failed came out green
+      ## and a passing one red (measured by the review of this change). A place
+      ## whose names differ is scored as a counted failure that says so.
+      ## Row VL19 of test_regression_concurrency_1476.tcl.
+      if {$childcode ne {}} {
+        set _rn {} ; catch {set _rn [dict get [t1_lane_record] name.$t1_lane_i]}
+        if {$_rn ne $dc} {
+          set _swap "HARNESS: ${dc} (display arm) was not run at its place: the display lane ran `$_rn` there, so tests/run_regression.tcl changed after this run had started -- run it again: FAIL"
+          puts "DISPLAY LANE OUT OF STEP: ${dc} -- the lane ran `$_rn` at this place"
+          if {![file exists $dclog]} { catch {close [open $dclog a]} }
+          summarize_all $dclog $fd ${dc}.disp.log [list $_swap]
+          catch {t1_publish $dclog ${dc}.disp.log}
+          puts "Finish ${dc}.tcl (display arm)"
+          continue
+        }
+      }
     } else {
       if {$t1_lane eq {main}} { t1_lane_alone_wait $dc }
       ## ⚠ THE TIMEOUT GOES INSIDE devdisplay.sh's exec, NOT AROUND IT.
@@ -3195,8 +3243,11 @@ foreach tc $tcases {
       ## ⚠ $dd_env IS EMPTY ON THE DEV DISPLAY and names the private Xvfb's state
       ## dir and number otherwise (D8): the routing is `$dd exec` either way.
       ## $dd_pwd: the display lane's own startup directory (see `set dd_pwd`), or nothing.
+      ## `>>`: the log was deleted above, so this is the same file a `>` made; a case
+      ## that outlives a killed lane then ADDS to it and cannot write over a line
+      ## the run appended meanwhile (see the lost-case branch below).
       set dccmd [concat $dd_env [list $dd exec] $t1_pre $dd_pwd [list $xschem_cmd --pipe -q --logdir $dlogdir --script ${dc}.tcl]]
-      if {[catch {eval exec $dccmd > $dclog 2>@1} msg opt]} {
+      if {[catch {eval exec $dccmd >> $dclog 2>@1} msg opt]} {
         set ec [dict get $opt -errorcode]
         set childcode [expr {[lindex $ec 0] eq "CHILDSTATUS" ? [lindex $ec 2] : 1}]
       }
@@ -3206,15 +3257,33 @@ foreach tc $tcases {
         continue
       }
     }
+    if {$childcode eq {}} {
+      ## ⚠ THE LOST-CASE LINE GOES STRAIGHT INTO THE VERDICT, NOT THROUGH THE CASE'S
+      ## LOG. The lane is gone, but the case it was running may not be: nobody
+      ## stops that child, it still holds its log open, and it goes on writing
+      ## until it ends or its own timeout stops it. The line used to be appended
+      ## to that log and read back by summarize_all. A case that was still
+      ## printing wrote over it, and with the lane killed in its last case the run
+      ## reported counted_failures=0 (measured by the review of this change in the
+      ## public tree, three runs of three). So summarize_all is handed the line
+      ## (its `extra`): what the log holds at this moment is carried as ever, and
+      ## the line is counted whatever is written there afterwards. It is also
+      ## appended to the log for whoever reads that, which the append-mode launch
+      ## above now keeps. Row VL5b of test_regression_concurrency_1476.tcl.
+      set _lost "HARNESS: ${dc} (display arm) has no exit status: the display lane $t1_lane_lost -- nothing after this point ran: FAIL"
+      puts "DISPLAY LANE LOST: ${dc} has no exit status -- the display lane $t1_lane_lost"
+      if {![file exists $dclog]} { catch {close [open $dclog a]} }
+      summarize_all $dclog $fd ${dc}.disp.log [list $_lost]
+      catch { set af [open $dclog a] ; puts $af $_lost ; close $af }
+      catch {t1_publish $dclog ${dc}.disp.log}
+      puts "Finish ${dc}.tcl (display arm)"
+      continue
+    }
     set body ""
     if {![catch {open $dclog r} rf]} { set body [read $rf]; close $rf }
     set sentinel [banner_complete $body]
     set died     [banner_died $body]
-    if {$childcode eq {}} {
-      set af [open $dclog a]
-      puts $af "HARNESS: ${dc} (display arm) has no exit status: the display lane $t1_lane_lost -- nothing after this point ran: FAIL"
-      close $af
-    } elseif {[regression_case_failed $childcode $body]} {
+    if {[regression_case_failed $childcode $body]} {
       set af [open $dclog a]
       puts $af "HARNESS: ${dc} (display arm) did not complete cleanly (exit=$childcode, OVERALL_ok=$sentinel, died=$died) -- [t1_why $childcode $t1_tmo]: FAIL"
       close $af

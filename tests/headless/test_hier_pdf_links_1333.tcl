@@ -87,6 +87,12 @@ source [file join [file dirname [info script]] scratch.tcl]
 set dir [test_scratch h1links]
 
 set repo [file normalize [file join [file dirname [info script]] .. ..]]
+## the emergency-save directories of this suite's two cells that are there BEFORE it starts:
+## they are somebody else's (another run's crash) and the sweep at the end leaves them
+set em1333_before {}
+foreach pat {h1notype intuitive_interface_cheatsheet} {
+  foreach d [glob -nocomplain /tmp/xschem_emergencysave_${pat}_*] { lappend em1333_before $d }
+}
 set greycnt [file join $repo xschem_library examples greycnt.sch]
 set exdir   [file join $repo xschem_library examples]
 
@@ -2601,10 +2607,15 @@ check "N7 (H6) ... and the reason it CAN never overlap, asserted per page agains
          [llength [lsearch -all -inline -exact [lsort -unique $nvpsz] 595x842]] == 1}] \
   "(nav rects=$nvbandn violations={[lrange $nvband 0 3]} pagesizes={[lsort -unique $nvpsz]})"
 
-# A red 1333 row leaves an emergency-save directory behind; sweep only the ones this suite's own
-# schematic names can produce.
+# A red 1333 row leaves an emergency-save directory behind; sweep the ones this suite's own
+# schematic names can produce AND that appeared while it ran. It used to delete every directory
+# of those two names, whoever made it and whenever: another run's emergency save went with them.
+# (One that another run makes while this suite runs is still taken: the children here do not
+# say which directory is theirs.)
 foreach pat {h1notype intuitive_interface_cheatsheet} {
-  foreach d [glob -nocomplain /tmp/xschem_emergencysave_${pat}_*] { catch {file delete -force $d} }
+  foreach d [glob -nocomplain /tmp/xschem_emergencysave_${pat}_*] {
+    if {[lsearch -exact $em1333_before $d] < 0} { catch {file delete -force $d} }
+  }
 }
 
 ## ⚠ THIS SUITE PRINTS BOTH BANNERS, AND IT MUST.

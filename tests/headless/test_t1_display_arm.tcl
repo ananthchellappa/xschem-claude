@@ -111,6 +111,26 @@ proc cleanup {} {
 ## A display number with no server, lock or socket on it, RESERVED for this run
 ## by an O_EXCL file naming this pid (the same discipline as
 ## test_home_isolation's free_fixture_num, on its own range and file names).
+## Is display number $n taken: by a server, or by another instance's reservation?
+proc num_taken {n ss} {
+  if {[file exists /tmp/.X$n-lock] || [file exists /tmp/.X11-unix/X$n]} { return 1 }
+  if {[regexp "@/tmp/\\.X11-unix/X$n\\M" $ss]} { return 1 }
+  set r /tmp/xschem-t1da-fixture.$n
+  if {[file exists $r]} {
+    set o [string trim [slurp $r]]
+    if {[string is integer -strict $o] && [file isdirectory /proc/$o]} { return 1 }
+    if {[catch {file mtime $r} mt] || [clock seconds] - $mt <= 120} { return 1 }
+    catch {file delete -- $r}
+  }
+  return 0
+}
+## The fixture display number, taken WITH ITS NEIGHBOUR. Row TD5 plants decoys on
+## the next number up, and the detector of a display's users counts a process on a
+## display whatever state dir it names. Two instances alive at once (two regression
+## runs started together in two clones) used to get neighbouring numbers, so the
+## decoys of one stood on the fixture display of the other, whose TD4 and TD5 went
+## red (measured 2026-11-28: the one counted failure of a full run). So numbers go
+## in pairs: this instance owns $n and $n + 1.
 proc free_num {} {
   set base 240
   if {[info exists ::env(XSCHEM_T1DA_BASE)] && [string is integer -strict $::env(XSCHEM_T1DA_BASE)]} {
@@ -118,19 +138,18 @@ proc free_num {} {
   }
   set ss {}
   catch {set ss [exec ss -xl 2>/dev/null]}
-  for {set n $base} {$n < $base + 16} {incr n} {
-    if {[file exists /tmp/.X$n-lock] || [file exists /tmp/.X11-unix/X$n]} { continue }
-    if {[regexp "@/tmp/\\.X11-unix/X$n\\M" $ss]} { continue }
-    set r /tmp/xschem-t1da-fixture.$n
-    if {[file exists $r]} {
-      set o [string trim [slurp $r]]
-      if {[string is integer -strict $o] && [file isdirectory /proc/$o]} { continue }
-      if {[catch {file mtime $r} mt] || [clock seconds] - $mt <= 120} { continue }
-      catch {file delete -- $r}
+  for {set n $base} {$n < $base + 16} {incr n 2} {
+    set m [expr {$n + 1}]
+    if {[num_taken $n $ss] || [num_taken $m $ss]} { continue }
+    set got {}
+    foreach k [list $n $m] {
+      set r /tmp/xschem-t1da-fixture.$k
+      if {[catch {open $r {WRONLY CREAT EXCL}} f]} { break }
+      puts $f [pid] ; close $f
+      lappend got $r
     }
-    if {[catch {open $r {WRONLY CREAT EXCL}} f]} { continue }
-    puts $f [pid] ; close $f
-    lappend ::reserved $r
+    if {[llength $got] != 2} { foreach r $got { catch {file delete -- $r} } ; continue }
+    foreach r $got { lappend ::reserved $r }
     return $n
   }
   return {}

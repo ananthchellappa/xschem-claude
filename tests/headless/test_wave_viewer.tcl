@@ -1227,7 +1227,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "G6 ESC popped no dialog" [expr {$::mb_hits - $mbh_before}] 0
 
     # --- G7: display_raw sanity leg ------------------------------------------
-    set backups_before [lsort [glob -nocomplain *~.sch]]
+    ## the startup directory, not the working directory: an unsaved buffer's backup lands in
+    ## $PWD, which the display lane of T1 sets apart from tests/ (scratch.tcl test_startup_dir)
+    set backups_before [lsort [glob -nocomplain -directory [test_startup_dir] *~.sch]]
     if {$have_raw} {
       check "G7 display_raw returns 1" \
         [wviewer::display_raw $tok $rawpath dc {i(v1)}] 1
@@ -1248,7 +1250,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "G7 modified still 0 after display_raw" [xschem get modified] 0
     check "G7 readonly restored after display_raw" [xschem get readonly] 1
     check "G7 no untitled autosave backup appeared (D1 bracket)" \
-      [lsort [glob -nocomplain *~.sch]] $backups_before
+      [lsort [glob -nocomplain -directory [test_startup_dir] *~.sch]] $backups_before
 
     # --- G8: re-open raises the SAME window ----------------------------------
     set tls_before [toplevel_count]

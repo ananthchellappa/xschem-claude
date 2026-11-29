@@ -1062,7 +1062,9 @@ check V5h-a-banner-only-check-count-reaches-the-verdict-and-a-bare-banner-does-n
 #        next case and releases its own home;
 #   VL7  a display case that declares it runs alone (t1_lane_alone) runs only
 #        once the display lane has ended, beside no headless case, at its own
-#        place in the verdict;
+#        place in the verdict -- on a fixture of its own, where the alone case
+#        stands EARLY in the display list, so the lane still has cases to run
+#        when the run reaches it;
 #   VL8  every registered suite that asserts over the whole checkout (`git
 #        status`, or every file under it newer than a sentinel) declares that
 #        it runs alone -- the population derived from the suites' own text;
@@ -1071,10 +1073,40 @@ check V5h-a-banner-only-check-count-reaches-the-verdict-and-a-bare-banner-does-n
 #        three again, which no copy with `tcases {}` could see);
 #   VL9  the display lane's cases get a startup directory ($PWD) of their own,
 #        the headless arm's and the alone case's keep the run's, and one lane
-#        hands nobody a new one.
+#        hands nobody a new one;
+#   VL11 T1_LANES unset is TWO lanes: the header says so and the arms overlap
+#        (VL1 holds that the run does what the knob answers, this row what the
+#        answer is);
+#   VL12 a custom test home (XSCHEM_TEST_HOME=<dir>) keeps a run that asked
+#        for two lanes to one, and the run says why;
+#   VL13 so does an empty display list;
+#   VL14 the lane's role variables (T1_LANE, T1_LANE_REC, T1_LANE_OWNER) reach
+#        no case the display lane runs;
+#   VL15 the lane knows its run by pid AND start time (t1_lane_owner_alive,
+#        lifted from the driver and asked);
+#   VL16 a display lane that has recorded nothing for longer than its bound is
+#        stopped and the run says so; one within the bound, or with the bound
+#        switched off, is waited for (t1_lane_await, lifted and run on a
+#        stand-in lane);
+#   VL17 the skip line of the rows that need Xvfb names every one of them;
+#   VL5b a lane killed in its LAST case, which goes on printing, still leaves
+#        that case counted (the lost-case line goes to the verdict directly);
+#   VL5c the wait for the lane's record is bounded when the record is not there;
+#   VL7h a HEADLESS case that declares it runs alone waits for the lane to end;
+#   VL2b a two-lane run announces no live peer and ends once (one xschemtest,
+#        one VERDICT line);
+#   VL18 the run scores a display case from the exit status its lane recorded;
+#   VL19 a lane out of step with its run (the driver file changed after the
+#        run started) is counted, never scored under another case's name.
+# ⚠ HELD BY NO ROW: that the run waits for its display lane to exit before it
+# goes on (the call of t1_lane_finish after the display loop). From outside a
+# fixture cannot see it: the `exec ... 2>@1` that runs a driver copy returns
+# only once the lane has closed the stdout it shares with its run. From inside
+# the lane has as a rule exited before the run's next step could look.
 # The displays are private Xvfbs with no window manager; a box with no Xvfb
 # runs one lane (t1_lane_why_not) and this section says so as a skip.
 set vlh {h1 h2 h3} ; set vld {d1 d2 d3 d4}
+set vl_self [info script]
 set vlroot [file join $scratch vl] ; file mkdir $vlroot
 set vltmp  [file join $scratch vltmp] ; file mkdir $vltmp
 set vl_stub [spit [file join $vlroot stub.sh] {#!/bin/sh
@@ -1106,22 +1138,47 @@ if [ "$VL_KILL:$c" = lane:d2 ]; then
   exit 0
 fi
 if [ "$VL_KILL:$c" = run:h2 ]; then k=$(drv run); [ -n "$k" ] && kill -KILL "$k"; fi
+## d3 (the lane's last case in this fixture) kills its lane once the run is waiting for it
+## and then KEEPS PRINTING, as a real case that outlives its lane does (VL5b)
+if [ "$VL_KILL:$c" = lanelast:d3 ]; then
+  echo "STANDIN $c HOME=$HOME DISPLAY=${DISPLAY:-unset}"
+  sleep 1.5
+  k=$(drv lane); [ -n "$k" ] && kill -KILL "$k"
+  i=0
+  while [ $i -lt 300000 ]; do echo "row d3 filler $i : ok"; i=$((i+1)); done
+  echo "RESULT: ALL PASS (3 checks)"
+  echo "OVERALL: ok"
+  exit 0
+fi
+## how long this case sleeps: VL_SLEEP, or its own entry of VL_SLEEPS, which
+## reads "d2=2.5 d3=2.5"
+s=${VL_SLEEP:-1}
+for kv in $VL_SLEEPS; do [ "${kv%%=*}" = "$c" ] && s=${kv#*=}; done
 t0=$(date +%s.%N)
-sleep "${VL_SLEEP:-1}"
+sleep "$s"
 t1=$(date +%s.%N)
 echo "$c $t0 $t1" >> "$VL_TIMELINE"
 xpwd=$(tr '\0' '\n' < /proc/$$/environ 2>/dev/null | sed -n 's/^PWD=//p')
-echo "STANDIN $c HOME=$HOME DISPLAY=${DISPLAY:-unset} XPWD=${xpwd:-unset}"
+## every name of this case's exec-time environment that starts with T1_LANE:
+## the knob (T1_LANES) travels, the display lane's role variables must not
+lenv=$(tr '\0' '\n' < /proc/$$/environ 2>/dev/null | sed -n 's/^\(T1_LANE[A-Z_]*\)=.*/\1/p' | LC_ALL=C sort | tr '\n' ',')
+echo "STANDIN $c HOME=$HOME DISPLAY=${DISPLAY:-unset} XPWD=${xpwd:-unset} LANEENV=${lenv:-none}"
 case "$c" in
   h2) echo "skip: H2ROW -- a row that did not run" ;;
   d2) echo "row d2x : FAIL" ;;
 esac
 echo "RESULT: ALL PASS (3 checks)"
 echo "OVERALL: ok"
+## a case told to exits 3 AFTER its banner: only the exit status says it failed (VL18)
+[ "${VL_EXIT3:-}" = "$c" ] && exit 3
 exit 0
 }]
 catch {file attributes $vl_stub -permissions 0755}
-proc vl_fixture {name} {
+## One fixture directory: a copy of the driver with the stand-in for xschem and
+## the case lists $hl and $dl injected (`-`: the section's own, vlh and vld).
+proc vl_fixture {name {hl -} {dl -}} {
+  if {$hl eq {-}} { set hl $::vlh }
+  if {$dl eq {-}} { set dl $::vld }
   set d [file join $::vlroot $name]
   file mkdir [file join $d headless]
   foreach f {test_utility.tcl banner_rule.tcl cleanup_debug_file.awk} { file copy -force [file join $::tdir $f] $d }
@@ -1136,13 +1193,22 @@ set f [open t1$tag.log w] ; puts $f "t1 ran" ; close $f
 set m [open tcase.ran a] ; puts $m [pid] ; close $m
 }
   set ok [mkdrv $::RR [file join $d drv.tcl] \
-    "set tcases [list t1] ; set hcases [list $::vlh] ; set dcases [list $::vld] ; set xschem_cmd [list $::vl_stub]"]
+    "set tcases [list t1] ; set hcases [list $hl] ; set dcases [list $dl] ; set xschem_cmd [list $::vl_stub]"]
   return [list $d $ok]
 }
 ## One run of a fixture; T1_LANES is given (or `unset`). Returns {rc out}.
+## ⚠ `-u XSCHEM_TEST_HOME`: a tester who runs the regression with a home of
+## their own choice (XSCHEM_TEST_HOME=real or =<dir>) hands that choice to
+## every child, and a fixture that inherited it would run ONE lane
+## (t1_lane_why_not) under rows that ask for two: the section would be red
+## for that tester on rows that have nothing to do with the home. A fixture
+## arms a throwaway of its own under TMPDIR; VL12, whose subject the choice
+## is, hands its own directory over in $extra. `-u XSCHEM_TEST_KEEP_HOME`
+## likewise: with it a fixture's lane keeps its home as asked, and VL6, which
+## asserts the home is gone, was red for a tester who keeps homes.
 proc vl_run {d lanes {extra {}}} {
   set tl [file join $d timeline] ; file delete -force $tl
-  set envl [list -u DISPLAY -u T1_LANES TMPDIR=$::vltmp T1_DISPLAY=private DEVDISPLAY_WM=none \
+  set envl [list -u DISPLAY -u T1_LANES -u XSCHEM_TEST_HOME -u XSCHEM_TEST_KEEP_HOME TMPDIR=$::vltmp T1_DISPLAY=private DEVDISPLAY_WM=none \
                  T1_XVFB_REAPER_POLL=1 XSCHEM=$::xbin VL_TIMELINE=$tl {*}$extra]
   if {$lanes ne {unset}} { lappend envl T1_LANES=$lanes }
   set rc 0
@@ -1206,9 +1272,39 @@ proc vl_overlaps {spans} {
   }
   return $n
 }
+## One field of the STANDIN line a case's stand-in printed into its log.
+proc vl_case_field {d c name} {
+  set f [file join $d [expr {[string match h* $c] ? "$c.log" : "$c.disp.log"}]]
+  set w {} ; regexp -- "$name=(\\S+)" [slurp $f] -> w
+  return $w
+}
+## The text of proc $name out of $src, the way VL1 lifts t1_lanes_knob, or {}.
+proc vl_lift {src name} {
+  if {[regexp "(?w)^proc $name \\{\[^\\n\]*?\\} \\{.*?^\\}" $src body]} { return $body }
+  return {}
+}
+## The rows of the branch below that needs Xvfb, read from this file's own
+## text: every `check VL...` between the line that opens the branch and the
+## first line that is a closing brace alone. The skip line is built from this,
+## so it cannot fall behind the branch; row VL17 holds the reading.
+proc vl_gated_rows {} {
+  set rows {} ; set in 0
+  foreach l [split [slurp $::vl_self] \n] {
+    if {!$in} {
+      if {[regexp {^if \{\[auto_execok Xvfb\] eq \{\}\} \{$} $l]} { set in 1 }
+      continue
+    }
+    if {$l eq "\}"} break
+    if {[regexp {^\s*check (VL[0-9]+[a-z]?)-} $l -> r]} { lappend rows $r }
+  }
+  return $rows
+}
+set vl_gated [vl_gated_rows]
+set vl_gated_ran -1
+set vl_checks_before [expr {$npass + $fail}]
 
 if {[auto_execok Xvfb] eq {}} {
-  puts "skip: VL0-VL7 VL9 -- no Xvfb here, so a run cannot have two lanes (each needs a private display) and every run would be one lane"
+  puts "skip: [join $vl_gated { }] -- no Xvfb here, so a run cannot have two lanes (each needs a private display) and every run would be one lane"
 } else {
   lassign [vl_fixture one] vl1d vl1i ; lassign [vl_run $vl1d 1] vl1rc vl1out ; set V1 [vl_verdict $vl1d]
   lassign [vl_fixture two] vl2d vl2i ; lassign [vl_run $vl2d 2] vl2rc vl2out ; set V2 [vl_verdict $vl2d]
@@ -1288,16 +1384,38 @@ if {[auto_execok Xvfb] eq {}} {
     "-- header=[verdict_started $V6R] trailer=[verdict_finished $V6R] (must be 1 and 0); the lane (pid $vl6lp) said it stopped=$vl6stop and is still running=$vl6alive;\
  its home $vl6lane left=[expr {$vl6lane ne {} && [file exists $vl6lane]}] (must be 0); blocks the dead run wrote: [list [vl_blocks $V6R]]"
 
-  ## VL7: with two lanes d4 (alone) starts after every headless case and every
-  ## other display case has ENDED, and the lane said it left d4 to its run.
-  set vl7d4 {} ; set vl7last 0
-  foreach x $vl2sp {
+  ## VL7: d4 (alone) starts only after every other case has ENDED, the lane
+  ## said it left d4 to its run, and the run said it ran d4 once the lane had
+  ## ended.
+  ## ⚠ A FIXTURE OF ITS OWN, WITH d4 EARLY IN THE DISPLAY LIST. In the section's
+  ## fixtures d4 is the LAST display case: by the time the run's loop reaches
+  ## it the lane has nothing left, so d4 starts after everything else whether
+  ## the run waits for the lane (t1_lane_alone_wait) or not, and a row on them
+  ## cannot fail. Here the run reaches d4 when the lane has only recorded d1,
+  ## and d2 and d3, which sleep longer than the rest, are still to come:
+  ## without the wait d4 starts beside d2, seconds before d3 ends. And d4's
+  ## block still stands where it is registered.
+  set vl7slow {d2=2.5 d3=2.5}
+  lassign [vl_fixture alone {h1} {d1 d4 d2 d3}] vl7d vl7i
+  lassign [vl_run $vl7d 2 [list VL_SLEEP=0.3 VL_SLEEPS=$vl7slow]] vl7rc vl7out
+  set V7 [vl_verdict $vl7d]
+  set vl7d4 {} ; set vl7last 0 ; set vl7seen {}
+  foreach x [vl_spans $vl7d] {
+    lappend vl7seen [lindex $x 0]
     if {[lindex $x 0] eq {d4}} { set vl7d4 $x } elseif {[lindex $x 2] > $vl7last} { set vl7last [lindex $x 2] }
   }
-  set vl7said [regexp -line {^lanes: d4\.tcl runs alone -- its run will run it once this lane has ended$} $vl2out]
+  set vl7gap {}
+  if {$vl7d4 ne {}} { set vl7gap [format %.2f [expr {[lindex $vl7d4 1] - $vl7last}]] }
+  set vl7two   [regexp -line {^lanes: 2 -- the display arm runs beside the headless arm} $vl7out]
+  set vl7said  [regexp -line {^lanes: d4\.tcl runs alone -- its run will run it once this lane has ended$} $vl7out]
+  set vl7here  [regexp -line {^lanes: d4\.tcl runs alone, here, now that the display lane has ended$} $vl7out]
+  set vl7order {t1.log h1.log d1.disp.log d4.disp.log d2.disp.log d3.disp.log}
   check VL7-a-case-that-declares-it-runs-alone-runs-after-both-lanes-and-in-its-place \
-    [expr {$vl7d4 ne {} && [lindex $vl7d4 1] > $vl7last && $vl7said && [lindex [vl_blocks $V2] end] eq {d4.disp.log}}] \
-    "-- two lanes: d4 ran [list [lrange $vl7d4 1 2]], and every other case had ended by $vl7last (d4 must start after that); the lane's notice present=$vl7said; d4's block is the last display block=[expr {[lindex [vl_blocks $V2] end] eq {d4.disp.log}}]"
+    [expr {$vl7i && $vl7rc == 0 && [verdict_finished $V7] && $vl7two
+           && [lsort $vl7seen] eq {d1 d2 d3 d4 h1} && $vl7d4 ne {} && [lindex $vl7d4 1] > $vl7last
+           && $vl7said && $vl7here && [vl_blocks $V7] eq $vl7order}] \
+    "-- injection=$vl7i rc=$vl7rc trailer=[verdict_finished $V7] two lanes ran=$vl7two; cases that ran: [list [lsort $vl7seen]] (must be d1 d2 d3 d4 h1); d4, second of the display list {d1 d4 d2 d3}, started ${vl7gap}s after the last of the others had ended (must be more than 0: d2 and d3 stand after it in the list and sleep longer than the rest, VL_SLEEPS=`$vl7slow`, so a run that does not wait for its lane starts d4 beside d2);\
+ the lane's notice present=$vl7said, the run's=$vl7here; blocks [list [vl_blocks $V7]] (must be [list $vl7order])"
 
   ## VL10: each fixture's t1 marks every run of it in tcase.ran.
   set vl10 {}
@@ -1333,7 +1451,184 @@ if {[auto_execok Xvfb] eq {}} {
   check VL9-the-display-lanes-cases-get-a-startup-directory-of-their-own-and-nobody-else-does \
     [expr {$vl9lane ne {} && [llength $vl9one] == 14 && [llength $vl9two] == 14 && [llength $vl9bad] == 0}] \
     "-- one lane: [list $vl9one] (every case the run's own cwd); two lanes: [list $vl9two] (d1-d3 the lane's [file join $vl9lane t1_lane_startup], the rest the run's). Not so (must be none): [expr {[llength $vl9bad] ? [join $vl9bad {; }] : {none}}]"
+
+  ## VL11: the default. VL1 holds that a run with T1_LANES unset does what the
+  ## driver's knob answers, whatever that is; this row holds the answer itself,
+  ## on that same run: the header says two lanes and the two arms overlap.
+  set vlusp [vl_spans $vlud]
+  set vl11on [regexp -line {^lanes: 2 -- the display arm runs beside the headless arm} $vluout]
+  check VL11-T1_LANES-unset-is-two-lanes-in-the-header-and-in-fact \
+    [expr {[vl_hdrfield $VU lanes] eq {2} && $vl11on && [llength $vlusp] == 7 && [vl_overlaps $vlusp] > 0}] \
+    "-- T1_LANES unset: header lanes=[vl_hdrfield $VU lanes] (must be 2), its two-lane line present=$vl11on, [llength $vlusp] spans with [vl_overlaps $vlusp] headless/display overlap(s) (must be more than 0)"
+
+  ## VL12: a custom test home is ONE home the tester chose, which two lanes
+  ## would share: a run asked for two lanes runs one, and says why.
+  ## ⚠ THE HOME IS A DIRECTORY OF THIS SUITE'S SCRATCH, made here and deleted
+  ## here (the driver never deletes a custom home). The row also reads the HOME
+  ## each case was handed: it must be that directory, so no case of this run
+  ## ran in any other home.
+  set vl12home [file join $scratch vlhome] ; file mkdir $vl12home
+  lassign [vl_fixture home {h1} {d1}] vl12d vl12i
+  lassign [vl_run $vl12d 2 [list XSCHEM_TEST_HOME=$vl12home]] vl12rc vl12out
+  set V12 [vl_verdict $vl12d]
+  set vl12sp [vl_spans $vl12d]
+  set vl12said [regexp -line {^lanes: T1_LANES=2 was asked for, but the test home is `custom` \(XSCHEM_TEST_HOME\), one home that two lanes would share -- running one lane} $vl12out]
+  set vl12took [has_text $vl12out "test home: custom $vl12home (never deleted"]
+  set vl12homes [list [vl_case_field $vl12d h1 HOME] [vl_case_field $vl12d d1 HOME]]
+  file delete -force $vl12home
+  check VL12-a-custom-test-home-keeps-a-run-asked-for-two-lanes-to-one-and-says-so \
+    [expr {$vl12i && $vl12rc == 0 && [verdict_finished $V12]
+           && [vl_hdrfield $V12 home] eq {custom} && $vl12took && $vl12homes eq [list $vl12home $vl12home]
+           && [vl_hdrfield $V12 lanes] eq {1} && $vl12said && ![regexp -line {^lanes: 2 --} $vl12out]
+           && [llength $vl12sp] == 2 && [vl_overlaps $vl12sp] == 0 && ![file exists $vl12home]}] \
+    "-- injection=$vl12i rc=$vl12rc trailer=[verdict_finished $V12]; XSCHEM_TEST_HOME=$vl12home with T1_LANES=2: header home=[vl_hdrfield $V12 home] (must be custom), the run announced that directory=$vl12took, the HOME h1 and d1 were handed: [list $vl12homes] (both must be it);\
+ header lanes=[vl_hdrfield $V12 lanes] (must be 1), its notice naming the custom home present=$vl12said, a two-lane line present=[regexp -line {^lanes: 2 --} $vl12out] (must be 0), [llength $vl12sp] spans with [vl_overlaps $vl12sp] headless/display overlap(s) (must be 2 and 0); the directory left behind=[file exists $vl12home] (must be 0)"
+
+  ## VL13: a run asked for two lanes whose display list is empty has no second
+  ## arm to run beside the first: it says so and starts no lane.
+  lassign [vl_fixture nodisp {h1} {}] vl13d vl13i
+  lassign [vl_run $vl13d 2 [list VL_SLEEP=0.3]] vl13rc vl13out
+  set V13 [vl_verdict $vl13d]
+  set vl13said [regexp -line {^lanes: .*one of the two arms has no cases.* -- running one lane} $vl13out]
+  check VL13-an-empty-display-list-keeps-a-run-asked-for-two-lanes-to-one-and-says-so \
+    [expr {$vl13i && $vl13rc == 0 && [verdict_finished $V13] && $vl13said && ![regexp -line {^lanes: 2 --} $vl13out]
+           && [vl_blocks $V13] eq {t1.log h1.log}}] \
+    "-- injection=$vl13i rc=$vl13rc trailer=[verdict_finished $V13]; hcases {h1}, dcases {} with T1_LANES=2: the notice that one of the two arms has no cases present=$vl13said, a two-lane line present=[regexp -line {^lanes: 2 --} $vl13out] (must be 0); blocks [list [vl_blocks $V13]] (must be t1.log h1.log)"
+
+  ## VL14: the names starting with T1_LANE in the environment each case of the
+  ## two-lane fixture was started with. The lane takes its role from three
+  ## variables and removes them at once, so that no case it starts (a suite
+  ## that runs a copy of the driver, say) takes the role in its turn. The knob,
+  ## T1_LANES, does travel: finding it, and only it, in every case shows the
+  ## stand-in's scan reads the environment and that the role is not in it.
+  set vl14 {} ; set vl14bad {}
+  foreach c [concat $vlh $vld] {
+    set w [split [string trimright [vl_case_field $vl2d $c LANEENV] ,] ,]
+    lappend vl14 $c $w
+    if {$w ne {T1_LANES}} { lappend vl14bad $c }
+  }
+  set vl14ran [regexp -all -line {^lanes: display arm ran d[123]\.tcl \(exit [0-9]+\)$} $vl2out]
+  check VL14-the-lanes-role-variables-reach-no-case-the-display-lane-runs \
+    [expr {[llength $vl14] == 14 && $vl14ran == 3 && [llength $vl14bad] == 0}] \
+    "-- two lanes, the names starting with T1_LANE in each case's own environment: [list $vl14] (each must be T1_LANES alone: the knob, and none of T1_LANE, T1_LANE_REC, T1_LANE_OWNER); cases the display lane said it ran, of d1 d2 d3: $vl14ran (must be 3); cases with another answer (must be none): [expr {[llength $vl14bad] ? [join $vl14bad { }] : {none}}]"
+  ## VL5b: the lane is killed in its LAST case, and that case goes on printing.
+  ## Nobody stops a dead lane's case, and it still holds its log open. The
+  ## lost-case line used to be appended to that log and read back; the case
+  ## wrote over it, and the run reported the case, and with it the whole run,
+  ## as clean. The line is now handed to the summary directly and the launch
+  ## appends, so the line is counted and also stays in the log.
+  lassign [vl_fixture lanelast] vl5bd vl5bi
+  lassign [vl_run $vl5bd 2 [list VL_KILL=lanelast]] vl5brc vl5bout
+  set V5B [vl_verdict $vl5bd]
+  set vl5bh [regexp -all -line {^HARNESS: d3 \(display arm\) has no exit status: the display lane \(pid [0-9]+\) exited before recording it -- nothing after this point ran: FAIL$} $V5B]
+  set vl5blog {}
+  foreach f [glob -nocomplain -directory $vl5bd -- d3*.disp.log] { append vl5blog [slurp $f] }
+  set vl5bfill [regexp -all -line {^row d3 filler [0-9]+ : ok$} $vl5blog]
+  check VL5b-a-lane-killed-in-its-last-case-which-goes-on-printing-still-leaves-that-case-counted \
+    [expr {$vl5bi && $vl5brc == 0 && [verdict_finished $V5B] && $vl5bh == 1 && [vl_blocks $V5B] eq $vl_order
+           && [lindex [vl_endfields $V5B] 2] == 2 && $vl5bfill > 1000
+           && [regexp -line {^HARNESS: d3 \(display arm\) has no exit status} $vl5blog]
+           && [regexp -line {^DISPLAY LANE LOST: d3 has no exit status} $vl5bout]}] \
+    "-- rc=$vl5brc trailer=[verdict_finished $V5B]; the verdict's lost-case line for d3: $vl5bh (must be 1); counted_failures=[lindex [vl_endfields $V5B] 2] (must be 2: d2's own FAIL row and d3 lost);\
+ d3 printed $vl5bfill filler rows around the kill (must be many, or the case did not outlive its lane); the line is in d3's log too=[regexp -line {^HARNESS: d3 \(display arm\) has no exit status} $vl5blog]; stdout said the lane was lost=[regexp -line {^DISPLAY LANE LOST: d3 has no exit status} $vl5bout]"
+
+  ## VL7h: a HEADLESS case that declares it runs alone waits for the display
+  ## lane to end. The declaration used to be read in the display loop only, so
+  ## such a case ran beside the lane's cases.
+  lassign [vl_fixture alonehc] vl7hd vl7hi
+  spit [file join $vl7hd h2.tcl] "# a stand-in suite file\n# T1 LANES: runs alone -- VL7h's fixture\n"
+  lassign [vl_run $vl7hd 2] vl7hrc vl7hout
+  set V7H [vl_verdict $vl7hd]
+  set vl7hh2 {} ; set vl7hlast 0
+  foreach x [vl_spans $vl7hd] {
+    if {[lindex $x 0] eq {h2}} { set vl7hh2 $x } elseif {[lindex $x 0] in {d1 d2 d3} && [lindex $x 2] > $vl7hlast} { set vl7hlast [lindex $x 2] }
+  }
+  set vl7hsaid [regexp -line {^lanes: h2\.tcl runs alone, here, now that the display lane has ended$} $vl7hout]
+  check VL7h-a-headless-case-that-declares-it-runs-alone-waits-for-the-display-lane-to-end \
+    [expr {$vl7hi && $vl7hrc == 0 && [verdict_finished $V7H] && $vl7hh2 ne {} && $vl7hlast > 0
+           && [lindex $vl7hh2 1] > $vl7hlast && $vl7hsaid && [vl_blocks $V7H] eq $vl_order
+           && [vl_endfields $V7H] eq [vl_endfields $V1]}] \
+    "-- rc=$vl7hrc trailer=[verdict_finished $V7H]; h2 ran [list [lrange $vl7hh2 1 2]] and the lane's last case (d1-d3) ended at $vl7hlast (h2 must start after that); the run said so=$vl7hsaid;\
+ blocks in registration order=[expr {[vl_blocks $V7H] eq $vl_order}]; trailer fields [list [vl_endfields $V7H]] (must equal a one-lane run's [list [vl_endfields $V1]])"
+
+  ## VL2b: a two-lane run is ONE run on stdout: its lane announces no live peer
+  ## (the lane is part of the run, and a lane that asked would name its own
+  ## run), and the lane stops after the display arm, so xschemtest runs once and
+  ## one VERDICT line is printed.
+  check VL2b-a-two-lane-run-announces-no-peer-and-ends-once \
+    [expr {[regexp -all -line {another regression run is live} $vl2out] == 0
+           && [regexp -all -line {^Start xschemtest\.tcl} $vl2out] == 1
+           && [regexp -all -line {^VERDICT: } $vl2out] == 1}] \
+    "-- two lanes, on stdout: `another regression run is live` [regexp -all -line {another regression run is live} $vl2out] time(s) (must be 0), `Start xschemtest.tcl` [regexp -all -line {^Start xschemtest\.tcl} $vl2out] (must be 1), `VERDICT:` [regexp -all -line {^VERDICT: } $vl2out] (must be 1)"
+
+  ## VL18: the run scores a display case from the EXIT STATUS its lane recorded.
+  ## d1 prints a passing banner and exits 3; only the status says it failed.
+  lassign [vl_fixture exit3] vl18d vl18i
+  lassign [vl_run $vl18d 2 [list VL_EXIT3=d1]] vl18rc vl18out
+  set V18 [vl_verdict $vl18d]
+  set vl18h [regexp -all -line {^HARNESS: d1 \(display arm\) did not complete cleanly \(exit=3, } $V18]
+  check VL18-the-run-scores-a-display-case-from-the-exit-status-its-lane-recorded \
+    [expr {$vl18i && $vl18rc == 0 && [verdict_finished $V18] && $vl18h == 1
+           && [regexp -line {^lanes: display arm ran d1\.tcl \(exit 3\)$} $vl18out]
+           && [lindex [vl_endfields $V18] 2] == 2}] \
+    "-- two lanes, d1 exits 3 after a passing banner: the verdict's `did not complete cleanly (exit=3` line for d1: $vl18h (must be 1); the lane said exit 3=[regexp -line {^lanes: display arm ran d1\.tcl \(exit 3\)$} $vl18out]; counted_failures=[lindex [vl_endfields $V18] 2] (must be 2: d1's status and d2's own FAIL row)"
+
+  ## VL19: the lane reads the driver again when it starts, after the tcases. Here
+  ## the tcase itself swaps d1 and d2 in the driver copy, as a registration made
+  ## while a run is going would: the lane runs d2 at the place the run calls d1.
+  ## The record names the case, the run compares the name, and both places are
+  ## counted failures that say so; without the comparison d2's failure was
+  ## scored under d1's name and d1's pass under d2's.
+  lassign [vl_fixture swap] vl19d vl19i
+  set vl19t [slurp [file join $vl19d t1.tcl]]
+  append vl19t [join [list \
+    {set f [open drv.tcl r] ; set t [read $f] ; close $f} \
+    {set n [regsub {set dcases \{d1 d2 d3 d4\}} $t {set dcases {d2 d1 d3 d4}} t]} \
+    {set f [open drv.tcl w] ; puts -nonewline $f $t ; close $f} \
+    {set m [open swap.done w] ; puts $m $n ; close $m}] \n] \n
+  spit [file join $vl19d t1.tcl] $vl19t
+  lassign [vl_run $vl19d 2] vl19rc vl19out
+  set V19 [vl_verdict $vl19d]
+  set vl19sw [string trim [slurp [file join $vl19d swap.done]]]
+  set vl19a [regexp -line {^HARNESS: d1 \(display arm\) was not run at its place: the display lane ran `d2` there} $V19]
+  set vl19b [regexp -line {^HARNESS: d2 \(display arm\) was not run at its place: the display lane ran `d1` there} $V19]
+  check VL19-a-lane-out-of-step-with-its-run-is-counted-not-scored-under-another-name \
+    [expr {$vl19i && $vl19sw eq {1} && $vl19rc == 0 && [verdict_finished $V19] && $vl19a && $vl19b
+           && [vl_blocks $V19] eq $vl_order && [lindex [vl_endfields $V19] 2] == 3}] \
+    "-- the tcase swapped d1 and d2 in the driver copy (substitutions: $vl19sw, must be 1); rc=$vl19rc trailer=[verdict_finished $V19]; the verdict says d1's place ran d2=$vl19a and d2's place ran d1=$vl19b (both must be 1);\
+ blocks still the run's own order=[expr {[vl_blocks $V19] eq $vl_order}]; counted_failures=[lindex [vl_endfields $V19] 2] (must be 3: the two places, and d2's own FAIL row)"
+  set vl_gated_ran [expr {$npass + $fail - $vl_checks_before}]
 }
+
+## VL5c: the wait for the lane's record is bounded when the record is NOT
+## THERE (never opened, or deleted under a live lane). The budget ran from the
+## record's mtime only, so with no file the run waited as long as the lane
+## lived. t1_lane_await and t1_lane_record are lifted out of the driver and
+## run with a lane that stays alive for twelve polls and a record that does
+## not exist: the wait must stop the lane at once, not sit the polls out.
+set vl5c [interp create]
+set vl5cr {?} ; set vl5ck {?} ; set vl5cl {?} ; set vl5cp {?} ; set vl5cok 0
+if {[regexp {(?w)^proc t1_lane_await \{key\} \{.*?^\}} $RR vl5c_a] && [regexp {(?w)^proc t1_lane_record \{\} \{.*?^\}} $RR vl5c_r]} {
+  set vl5cok 1
+  $vl5c eval {
+    proc puts {args} {}
+    set ::t1_tmo 1 ; set ::t1_lane_rec /nonexistent/vl5c/lane.display ; set ::t1_lane_pid 4242
+    set ::t1_lane_lost {} ; set ::t1_lane_seen 0 ; set ::polls 0 ; set ::killed 0
+    proc t1_lane_is_mine {p} { if {$::killed} { return 0 } ; incr ::polls ; return [expr {$::polls < 12}] }
+    proc t1_home_kill {p} { set ::killed 1 }
+  }
+  catch {
+    $vl5c eval $vl5c_r ; $vl5c eval $vl5c_a
+    set vl5cr [$vl5c eval {t1_lane_await done.1}]
+    set vl5ck [$vl5c eval {set ::killed}] ; set vl5cl [$vl5c eval {set ::t1_lane_lost}] ; set vl5cp [$vl5c eval {set ::polls}]
+  }
+}
+interp delete $vl5c
+check VL5c-the-wait-for-the-lanes-record-is-bounded-when-the-record-is-not-there \
+  [expr {$vl5cok && $vl5cr eq {} && $vl5ck == 1 && $vl5cp < 5
+         && [regexp {recorded nothing for over [0-9]+s and was stopped} $vl5cl]}] \
+  "-- t1_lane_await and t1_lane_record lifted from the driver=$vl5cok; with no record file and a lane that stays alive: answer=`$vl5cr` (must be empty), the lane was stopped=$vl5ck (must be 1) after $vl5cp poll(s) (must be under 5; 12 means it sat the lane out), reason: $vl5cl"
+
 
 ## VL8 -- runs with or without Xvfb: the population is text. A suite asserts
 ## over the whole checkout when a line of its CODE (comments stripped) runs
@@ -1409,6 +1704,120 @@ if {[regexp {(?w)^proc t1_lane_alone \{case\} \{.*?^\}} $RR vl8src]} {
 check VL8-every-registered-suite-that-asserts-over-the-whole-checkout-declares-that-it-runs-alone \
   [expr {[llength $vl8reg] > 100 && $vl8live && [llength $vl8bad] == 0}] \
   "-- [llength $vl8reg] registered entries read from the driver's own lists; asserting over the whole checkout: [list $vl8pop] (may be none); the planted suites read [list $vl8ctl] (must be decl {1 1}, undecl {1 0}, none {0 0}, or the scan or the predicate reads nothing); not declared alone, by the driver's own t1_lane_alone (must be none): [expr {[llength $vl8bad] ? [join $vl8bad {, }] : {none}}]"
+
+## VL15 and VL16 -- two of the lanes' safety mechanisms, each asked of the
+## driver's OWN proc, lifted out of its text with everything it calls (as VL1
+## lifts the knob). Neither needs Xvfb; both need /proc, as the lanes do.
+if {![file isdirectory /proc/self]} {
+  puts "skip: VL15 VL16 -- no /proc here: the lanes watch each other through it, and a run without it is one lane (t1_lane_why_not)"
+} else {
+  ## VL15: the display lane stops when the run that started it is gone, and it
+  ## knows that run by pid AND start time -- a pid alone is handed out again.
+  ## Asked about THIS process: with the start time the driver's own
+  ## t1_self_starttime reads (what t1_lane_spawn puts in T1_LANE_OWNER) it must
+  ## say yes; with the same pid and the start time one tick either side, no.
+  ## The start time is also read here another way, so "the right one" is the
+  ## kernel's figure and not merely whatever the two procs agree on.
+  set vl15i [interp create] ; set vl15miss {}
+  foreach {src name} [list $UTIL t1_home_pid_alive $UTIL t1_home_pid_running $RR t1_self_starttime $RR t1_lane_owner_alive] {
+    set b [vl_lift $src $name]
+    if {$b eq {} || [catch {$vl15i eval $b}]} { lappend vl15miss $name }
+  }
+  proc vl15_ask {i owner} {
+    if {[catch {$i eval [list set ::t1_lane_owner $owner] ; $i eval t1_lane_owner_alive} r]} { return "ERR: $r" }
+    return $r
+  }
+  set vl15st {} ; catch {set vl15st [$vl15i eval t1_self_starttime]}
+  set vl15mine {} ; regexp {^.*\) (?:\S+ ){19}([0-9]+) } [slurp /proc/[pid]/stat] -> vl15mine
+  set vl15gone {} ; catch {set vl15gone [exec sh -c {echo $$}]}
+  set vl15 {}
+  if {[string is wideinteger -strict $vl15st]} {
+    set vl15 [list right [vl15_ask $vl15i [pid].$vl15st] \
+                   later [vl15_ask $vl15i [pid].[expr {$vl15st + 1}]] \
+                   earlier [vl15_ask $vl15i [pid].[expr {$vl15st - 1}]] \
+                   no-start-time [vl15_ask $vl15i [pid]] \
+                   pid-gone [vl15_ask $vl15i $vl15gone.$vl15st]]
+  }
+  interp delete $vl15i
+  check VL15-the-lane-knows-its-run-by-pid-AND-start-time \
+    [expr {[llength $vl15miss] == 0 && $vl15st ne {} && $vl15st eq $vl15mine
+           && $vl15 eq {right 1 later 0 earlier 0 no-start-time 0 pid-gone 0}}] \
+    "-- procs not lifted from the driver (must be none): [expr {[llength $vl15miss] ? [join $vl15miss { }] : {none}}]; this process (pid [pid]) started at `$vl15st` by the driver's t1_self_starttime and `$vl15mine` read here from /proc (must be equal);\
+ t1_lane_owner_alive answers [list $vl15] (must be right 1, later 0, earlier 0, no-start-time 0, pid-gone 0: the same pid with another start time is another process; pid-gone asked pid $vl15gone, a shell that has exited)"
+
+  ## VL16: the bound of t1_lane_await. The run waits for its lane's record, and
+  ## a lane stuck in itself would hold the run for ever: one that has recorded
+  ## nothing for longer than the case timeout plus its slack is stopped, and
+  ## the run says so. The proc runs in a child tclsh against a STAND-IN lane, a
+  ## process that carries the record's name in its environment as a lane does:
+  ##   over     the record is an hour old and the case timeout is 1 s: stopped;
+  ##   under    the same record with a case timeout of two hours: waited for,
+  ##            and the stand-in then records its case and is left running;
+  ##   nobound  the same record with the case timeout switched off (0, which
+  ##            removes this bound too): waited for likewise.
+  ## The stand-in lives 8 s, so an await with no bound returns when it exits,
+  ## with another reason -- the `over` leg cannot hang.
+  ## ⚠ THE STAND-IN IS ONE tclsh FROM START TO END, AND IS ASKED ABOUT ONLY ONCE
+  ## t1_lane_is_mine SEES IT. A process in the middle of an exec has, for an
+  ## instant, neither an environment nor a command line to be read in /proc,
+  ## and t1_lane_is_mine then answers no: a first draft whose stand-in was a
+  ## shell that exec'd `sleep`, asked about at once, came back "exited before
+  ## recording it" from a stand-in that was running. `seen` in each leg's line
+  ## says the stand-in was this record's lane before the await was called.
+  set vl16dir [file join $scratch vl16] ; file mkdir $vl16dir
+  set vl16src {} ; set vl16miss {}
+  foreach {src name} [list $UTIL t1_home_pid_alive $UTIL t1_home_pid_running $UTIL t1_home_kill \
+                           $RR t1_lane_is_mine $RR t1_lane_record $RR t1_lane_await] {
+    set b [vl_lift $src $name]
+    if {$b eq {}} { lappend vl16miss $name } else { append vl16src $b \n }
+  }
+  ## the stand-in lane: records its case after $wait ms (never, if negative)
+  set vl16lane [spit [file join $vl16dir lane.tcl] [string trimleft {
+set wait [lindex $argv 0]
+if {$wait >= 0} { after $wait ; set f [open $::env(T1_LANE_REC) a] ; puts $f "done 1 7 standin" ; close $f }
+after 8000
+}]]
+  set vl16probe [spit [file join $vl16dir probe.tcl] "$vl16src[string trimleft {
+lassign $argv dir lane
+proc leg {name tmo wait} {
+  set rec [file join $::dir $name.rec]
+  set f [open $rec w] ; puts $f "lane 1" ; close $f
+  file mtime $rec [expr {[clock seconds] - 3600}]
+  set ::t1_lane_rec $rec ; set ::t1_tmo $tmo ; set ::t1_lane_lost {}
+  set ::env(T1_LANE_REC) $rec
+  set ::t1_lane_pid [exec [info nameofexecutable] $::lane $wait &]
+  unset ::env(T1_LANE_REC)
+  for {set i 0} {$i < 250 && ![t1_lane_is_mine $::t1_lane_pid]} {incr i} { after 20 }
+  set seen [t1_lane_is_mine $::t1_lane_pid]
+  set r [t1_lane_await done.1]
+  set run [t1_home_pid_running $::t1_lane_pid]
+  puts "AWAIT $name seen=$seen ret=<$r> lost=<$::t1_lane_lost> running=$run"
+  if {$run} { catch {exec kill -KILL $::t1_lane_pid} }
+}
+leg over    1    -1
+leg under   7200 600
+leg nobound 0    600
+}]"]
+  set vl16out {}
+  catch {exec timeout 60 tclsh $vl16probe $vl16dir $vl16lane 2>@1} vl16out
+  set vl16over  [regexp -line {^AWAIT over seen=1 ret=<> lost=<\(pid [0-9]+\) recorded nothing for over [0-9]+s and was stopped> running=0$} $vl16out]
+  set vl16said  [regexp -all -line {^lanes: the display lane \(pid [0-9]+\) recorded nothing for over [0-9]+s and was stopped$} $vl16out]
+  set vl16under [regexp -line {^AWAIT under seen=1 ret=<7> lost=<> running=1$} $vl16out]
+  set vl16nob   [regexp -line {^AWAIT nobound seen=1 ret=<7> lost=<> running=1$} $vl16out]
+  check VL16-a-display-lane-silent-past-its-bound-is-stopped-and-one-within-it-is-waited-for \
+    [expr {[llength $vl16miss] == 0 && $vl16over && $vl16said == 1 && $vl16under && $vl16nob}] \
+    "-- procs not lifted from the driver (must be none): [expr {[llength $vl16miss] ? [join $vl16miss { }] : {none}}]; a stand-in lane whose record is an hour old: stopped and named as such with a case timeout of 1 s=$vl16over, the run's line saying so printed $vl16said time(s) (must be 1 and 1);\
+ waited for, its case read back and the stand-in left running, with a case timeout of two hours=$vl16under and with the timeout off=$vl16nob (must be 1 and 1). The probe printed: [join [split [string trim $vl16out] \n] { | }]"
+}
+
+## VL17 -- the skip line of the branch that needs Xvfb is built from this
+## file's own text (vl_gated_rows), so that a row added to the branch is named
+## by it without anyone remembering to. What holds the reading: where the
+## branch ran, it ran exactly as many checks as the reading found rows.
+check VL17-the-skip-line-of-the-rows-that-need-Xvfb-names-every-one-of-them \
+  [expr {[llength $vl_gated] > 0 && [llength [lsort -unique $vl_gated]] == [llength $vl_gated]
+         && ($vl_gated_ran < 0 || $vl_gated_ran == [llength $vl_gated])}] \
+  "-- rows read from the branch's own text, which its skip line names: [list $vl_gated] ([llength $vl_gated], each once); checks the branch ran here: [expr {$vl_gated_ran < 0 ? {none, it was skipped} : $vl_gated_ran}] (where it ran, must be as many)"
 
 # --- verdict -----------------------------------------------------------------
 if {$fail == 0} {
