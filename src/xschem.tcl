@@ -18665,6 +18665,11 @@ source $XSCHEM_SHAREDIR/calculator.tcl
 # NOT installed works in the source tree and segfaults for every installed
 # user (issue 0424).
 source $XSCHEM_SHAREDIR/rdw.tcl
+# The OP Analyzer (doc/claude/specs/op_analyzer.md): a resident ngspice, the
+# engine, the window. Installed by the same list as rdw.tcl above.
+source $XSCHEM_SHAREDIR/opserver.tcl
+source $XSCHEM_SHAREDIR/opa.tcl
+source $XSCHEM_SHAREDIR/opa_window.tcl
 # Slick per-field "Edit Properties" form (replaces the legacy raw-text dialog)
 source $XSCHEM_SHAREDIR/property_form.tcl
 # Alt-2 schematic<->symbol view toggle (action view.toggle_view_type;
@@ -19562,6 +19567,7 @@ proc build_widgets { {topwin {} } } {
   $topwin.menubar.tools add command -label [annot_lbl_launch_ase] -command "ase::launch_for_current"
   $topwin.menubar.tools add command -label "Calculator" -command "calc::open"
   $topwin.menubar.tools add command -label "Results Display Window" -command "rdw::open"
+  $topwin.menubar.tools add command -label "OP Analyzer" -command "opaw::key"
   # PLAN item 12: the schematic -> Signal Browser mirror of the viewer's
   # `Descend to here`. `${topwin}.drw` is the window the gesture happened in
   # (`{}` for the main window, so `.drw`) — the command switches context there

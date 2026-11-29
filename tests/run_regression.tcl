@@ -202,7 +202,13 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
-                  "headless/test_wire_drag_junction_1740"]
+                  "headless/test_wire_drag_junction_1740" \
+                  "headless/test_opa_engine"]
+## `headless/test_opa_engine` IS IN THIS LIST ALONE: the OP Analyzer's engine and its
+## resident ngspice (doc/claude/specs/op_analyzer.md), with no window. Its rows from V
+## on need a real ngspice, `stdbuf` and `mkfifo`, and from E on the sky130 models too;
+## without them each of those rows prints a lower-case `skip:` line, which adds to
+## `skips=`. The window is `headless/test_opa_window` in `dcases`.
 ## `headless/test_wire_drag_junction_1740` IS IN BOTH LISTS, registered in the change that
 ## creates it (issue 1740: the junctions at the two ends of a wire the user drags are placed
 ## by their shape, so a bar under a T stays where it is whatever the drag distance). This arm
@@ -1216,7 +1222,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
-                  "headless/test_wire_drag_junction_1740"]
+                  "headless/test_wire_drag_junction_1740" \
+                  "headless/test_opa_window"]
+## `headless/test_opa_window` IS IN THIS LIST ALONE: the OP Analyzer's window
+## (doc/claude/specs/op_analyzer.md) with real events, src/cadence_style_rc sourced. It
+## leaves at its first line when there is no window. From row L1 on it needs a real
+## ngspice, `stdbuf`, `mkfifo` and the sky130 models; without them each of those rows
+## prints a lower-case `skip:` line, which adds to `skips=`. Its engine, without a
+## window, is `headless/test_opa_engine` in `hcases`.
 ## `headless/test_wire_drag_junction_1740` IS ALSO IN `hcases` (see the note there): this
 ## entry is its display arm. It runs the same scripted rows and then the gesture itself on
 ## the schematic window: a click and a drag of the wire with button and motion events, the

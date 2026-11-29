@@ -197,6 +197,9 @@ bind .drw <Key-1> {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %
 bind .drw <Key-2> {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %s} else {rdw::key summary};    break}
 bind .drw <Key-3> {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %s} else {rdw::key all};        break}
 bind .drw <Key-4> {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %s} else {rdw::key refresh};    break}
+# 7: the OP Analyzer on the selected transistor (src/opa_window.tcl). The same
+# modifier guard as the keys 1 to 4 above, for the same reason: Ctrl-7 picks a layer.
+bind .drw <Key-7> {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %s} else {opaw::key}; break}
 
 # Alt-minus : step the highlight STYLE cursor back one (wrapping). The cursor
 # auto-advances after each highlight; this re-applies a recently used style to the

@@ -577,6 +577,10 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   tested an unnamed key. Read `%K` back, or type only keysyms the keymap has (`Super_L`,
   `ISO_Level3_Shift`), and test the rest through the pure helper (issue 1780, rows `OP7`
   and `OV29`).
+- **A proc named after a widget command hides that command for its whole namespace.**
+  `proc opaw::label` made every `label $path ...` inside `namespace opaw` call the proc
+  and raise "wrong # args"; the suite caught it at the first window. Name helpers so
+  that they cannot be a Tk command (`opaw::field_label`).
 
 ## 4. `xschem` command and data traps
 
@@ -724,6 +728,21 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   <type>` of a database that is not the current one moved the engine's current database
   (break `n13`: after it the viewer's plain traces drew from another file). Read the
   current database first and switch back to it (`wviewer::held_sweep`, row `OV18`).
+- **`xschem raw value <name> -1` answers only after the operating point was annotated.**
+  Point -1 is the one the annotation published; a raw file read by a suite that never
+  annotated gives an empty string there, while point 0 holds the value. `opa::raw_value`
+  reads -1 first and falls back to point 0 only when the result has a single point.
+- **`xschem setprop instance` goes through the PDK's size limits.** Setting W and then nf
+  on a MOS can move W: a width that was legal for the old finger count is raised for the
+  new one. A row that compares against `xschem translate` after such a change must set
+  the properties in an order every step allows, and read them back (row X6 of
+  `test_opa_engine`).
+- **`expr` around a formatted number undoes the format.** `[expr {$cond ? [fmt $x] : {}}]`
+  turns `0.770` into `0.77`: the branch result is parsed as a number again. Return a
+  formatted text with `if`, never through `expr` (`opa::cell`).
+- **`format %.17g` of a whole-numbered double has no decimal point**, so a text built for
+  `expr` from it divides as integers: `(3)/(2)` is 1. Use the string of
+  `[expr {double($v)}]`, which reads `3.0` (row F3 of `test_opa_engine`).
 
 ## 5. Registration, gates and flakes
 

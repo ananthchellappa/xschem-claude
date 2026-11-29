@@ -1161,12 +1161,14 @@ startup_quiz::add cad-annot {
        info on the schematic?}
   a   {{6} {7} {Ctrl+6} {Alt+6}}
   ok  0
-  why {6 adds the device info, Alt+6 the node voltages, and Ctrl+6 clears both.}
+  why {6 adds the device info, Alt+6 the node voltages, and Ctrl+6 clears both. 7 opens
+       the OP Analyzer on the selected transistor.}
   only  {[llength [info commands ::cadence::q_key]] > 0}
   proof {[P_hasre src/cadence_style_rc {bind \.drw <Key-6>\s+\{cadence::annot_mode op;\s+break\}}]
          && [P_hasre src/cadence_style_rc {bind \.drw <Alt-Key-6>\s+\{cadence::annot_mode opvolt;\s+break\}}]
          && [P_hasre src/cadence_style_rc {bind \.drw <Control-Key-6>\s+\{cadence::annot_mode none;\s+break\}}]
-         && ![P_has src/cadence_style_rc {bind .drw <Key-7>}]}
+         && ![P_hasre src/cadence_style_rc {bind \.drw <Key-7>[^\n]*annot_mode}]
+         && [P_hasre src/cadence_style_rc {bind \.drw <Key-7> [^\n]*opaw::key}]}
 }
 startup_quiz::add cad-rdw {
   type tf  kind shipped  topic {Cadence profile}
@@ -1179,6 +1181,24 @@ startup_quiz::add cad-rdw {
   proof {[P_has src/cadence_style_rc {rdw::key annotation}] && [P_has src/cadence_style_rc {rdw::key summary}]
          && [P_has src/cadence_style_rc {rdw::key all}] && [P_has src/cadence_style_rc {rdw::key refresh}]
          && [P_proc ::rdw::key]}
+}
+startup_quiz::add cad-opa {
+  type mc  kind howto  topic {Operating point}
+  q   {After a run with an operating point, how do you see what a longer L would do to
+       one transistor's current and gm without running the bench again?}
+  a   {{Select the transistor and press 7 (Tools > OP Analyzer)}
+       {Press 2 for its summary list}
+       {Change L in the property form and press 4}
+       {Open the Calculator on the transistor}}
+  ok  0
+  why {The OP Analyzer opens on that one device at the simulation's bias. Click a field,
+       then turn the wheel (Shift fast, Ctrl fine) or type a value: an ngspice that stays
+       running solves the device again each time, and the change column shows what moved.}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+  proof {[P_proc ::opaw::key] && [P_proc ::opa::step]
+         && [P_hasre src/cadence_style_rc {bind \.drw <Key-7> [^\n]*opaw::key}]
+         && [P_has src/xschem.tcl {-label "OP Analyzer" -command "opaw::key"}]
+         && [P_body ::opaw::field {Shift-$ev}] && [P_body ::opaw::field {Control-$ev}]}
 }
 startup_quiz::add cad-find {
   type tf  kind shipped  topic {Cadence profile}
