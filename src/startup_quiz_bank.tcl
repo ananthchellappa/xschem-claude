@@ -1241,6 +1241,51 @@ startup_quiz::add opa-design {
          && [P_body ::opaw::row_menu_make {as target}] && [P_body ::opaw::field_menu_make {as knob}]
          && [P_has src/xschem.tcl {-label "OP Analyzer" -command "opaw::key"}]}
 }
+startup_quiz::add opa-apply {
+  type mc  kind howto  topic {Operating point}
+  q   {In the OP Analyzer you found a W and an L you like. How do they get onto the
+       schematic?}
+  a   {{Press Apply to sheet in the window's toolbar}
+       {They are already there: the window edits the schematic as you type}
+       {Press Mark}
+       {Press Reset to sim}}
+  ok  0
+  why {The window changes nothing on the schematic until you press Apply to sheet. It
+       writes the sizes that differ, as one step of the schematic's undo, and leaves a
+       size the sheet writes as a parameter name alone. Mark only copies the values into
+       the ref column, and Reset to sim goes back to the sizes the window opened with.}
+  proof {[regexp {\.apply -text "Apply to sheet"[^\n]*opaw::do \$w apply} [info body ::opaw::build]]
+         && [regexp {apply\s+\{.*opaw::apply_text \$w} [info body ::opaw::do]]
+         && [regexp {opa::apply_to_sheet \$id} [info body ::opaw::apply_text]]
+         && [regexp {setprop instance \$inst allprops} [info body ::opa::apply_to_sheet]]
+         && [regexp {lappend kept \$name} [info body ::opa::sheet_plan]]
+         && [regexp {if \{abs\(\$v - \$cur\) > [^\n]*\n\s*if \{!\[opa::_sheet_seen[^\n]*\n\s*lappend changes \$name} [info body ::opa::sheet_plan]]
+         && [regexp {opa::mark \$id} [info body ::opaw::do]]
+         && [regexp {reset\s+\{\s*opa::reset \$id} [info body ::opaw::do]]
+         && [regexp {set A\(\$id,in\) \$A\(\$id,in0\)} [info body ::opa::reset]]}
+}
+startup_quiz::add opa-commands {
+  type mc  kind howto  topic {Operating point}
+  q   {Which command, typed in the CIW, finds the drain current at which transistor M1
+       has a vdsat of 250 mV, without opening the OP Analyzer window?}
+  a   {{op_design M1 measure=vdsat target=250m knob=id}
+       {op_analyze M1 vdsat=250m}
+       {op_design M1 vdsat=250m}
+       {op_analyze M1 id=250m output=vdsat}}
+  ok  0
+  why {op_design takes the row to bring to a value (measure), the value (target) and the
+       input the tool may change (knob). op_analyze sets inputs and reads rows:
+       op_analyze M1 id=4u output=vgs,vdsat,gm. With no name both take the selected
+       transistor. vdsat is a row, not an input, so it cannot be set directly.}
+  proof {[regexp {opa::command design} [info body ::op_design]]
+         && [regexp {opa::command analyze} [info body ::op_analyze]]
+         && [opa::cmd_words {M1 measure=vdsat target=250m knob=id}] eq
+            {inst M1 set {measure vdsat target 250m knob id} output {} quiet 0}
+         && [regexp {foreach need \{measure target knob\}} [info body ::opa::_cmd_body]]
+         && [regexp {opa::design_on \$id \$target \$knob \$want} [info body ::opa::_cmd_body]]
+         && [regexp {is not an input of this device} [info body ::opa::_cmd_body]]
+         && [regexp {rdw::_selected_instance} [info body ::opa::command]]}
+}
 startup_quiz::add cad-find {
   type tf  kind shipped  topic {Cadence profile}
   q   {In the Cadence profile, Ctrl+Shift+G opens a Find Navigator that finds ports,

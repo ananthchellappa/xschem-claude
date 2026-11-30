@@ -14,6 +14,48 @@ Newest entries on top.
 
 ---
 
+## Q114. I found a size I like in the OP Analyzer. How does it get onto the schematic? And can I ask for an operating point without opening the window?
+
+- **Asked:** 2026-11-30 (the user's answers on the questions page, and a request in the terminal)
+- **Project state:** branch `fluid-editing` at `124a8a29c`, spec `doc/claude/specs/op_analyzer.md` sections 3.6 and 3.7.
+
+**Apply to sheet** (the window's toolbar) writes the sizes the window shows, W, L, nf and
+mult, to the transistor it was opened on. Only the sizes that differ are written, as one
+step of the schematic's undo: one `u` there takes them all back. The status line says what
+was written and what it was. The schematic is marked as modified and is not saved; run the
+simulation again to see the change in its results.
+
+It writes what the window shows: a number typed into a field and not yet taken (no Return)
+is taken first, and a change that is still being solved is waited for. It refuses, saying
+why, when another schematic is in front, when the transistor is gone and when the schematic
+is read only. When a size was edited on the schematic after the window read it, the first
+press writes nothing and says what it would write over; press Apply to sheet again to write
+over it. A size the schematic writes as a name (`W=wn`) is never replaced by a number:
+change the name's value instead.
+
+**Without the window, in the CIW, a script or on a key:**
+
+```
+op_analyze M1 W=4u output=gm                       one row for a changed size
+op_analyze id=4u output=vgs,vdsat,gm               the selected transistor, at 4 uA
+op_design M1 measure=vdsat target=250m knob=id     the current that gives a vdsat of 250 mV
+```
+
+`op_analyze` sets what you give (a size, `vgs` or `id`, `vds`, `vbs`, `temp`, `corner`,
+`diode=1`) and prints the rows you ask for; with no `output=` it prints the summary list.
+`op_design` finds the knob that brings the measured row to the target. Both start at the
+simulation's bias and print in the CIW. In a script add `quiet=1`: the command then prints
+nothing and returns a dict (`inst`, `inputs`, `outputs`, `notes`, and for `op_design`
+`design`). `op_analyze help` prints the words a command takes.
+
+On a PMOS `vsg=0.9` and `vgs=-0.9` ask for the same thing; the answer names its voltages
+`vsg`, `vsd`, `vsb`. A size takes the sheet's unit (`W=4`) or metres with a unit (`W=4u`,
+`L=150n`). The first
+command on a transistor loads the models; the next ones on it reuse the running ngspice
+and answer at once.
+
+---
+
 ## Q113. My circuit is chopped: every clock period looks the same. How do I read a node once a period, average it per period, or look at one clock edge?
 
 - **Asked:** 2026-11-30 (a designer's hand-off of 2026-11-28)

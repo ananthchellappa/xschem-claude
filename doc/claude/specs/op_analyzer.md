@@ -6,14 +6,15 @@ bias. The user then changes the device or its bias and reads what that does to t
 operating point, without running the whole design again.
 
 This file describes what is built: explore mode (the user changes an input and
-reads the operating point) and design mode (the user sets a target, and the tool
-finds the knob), and what was decided for what comes after. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
+reads the operating point), design mode (the user sets a target, and the tool
+finds the knob), Apply to sheet, and the two commands that do the same without
+the window (`op_analyze`, `op_design`); and what was decided for what comes after. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
 (the engine, no Tk), `src/opa_window.tcl` (the window). Suites:
 `tests/headless/test_opa_engine.tcl`, `tests/headless/test_opa_window.tcl`.
 
 ## 1. What the user sees
 
-    toolbar   aA  Up  Down  Add  Delete                         Mark  Reset to sim
+    toolbar   aA  Up  Down  Add  Delete         Apply to sheet  Mark  Reset to sim
     info      corner, temperature, simulator, where the setup came from
     Device    | picture of the transistor | Operating point: name, now, ref, change
     Environment   (o) VGS [ ]  ( ) ID [ ]   VDS [ ]  VBS [ ]  [ ] gate tied to drain  T [ ]  corner
@@ -58,7 +59,32 @@ finds the knob), and what was decided for what comes after. Code: `src/opserver.
   voltage steps as a voltage input does and every other quantity by a factor
   (`opa::step_target`; rows KT1 to KT3, Z4, Z4b).
 * **Numbers**: three significant figures; voltages as plain numbers, the rest with a
-  suffix (`opa::fmt`). Sizes are shown exactly, as on the schematic.
+  suffix (`opa::fmt`). Sizes are shown with every figure they have, as on the
+  schematic (`opaw::field_text`; written with the same figures by
+  `opa::size_text`), and are typed in the sheet's unit. A size typed with a unit
+  of length is read as the metres it says, and the status line says so
+  (`opa::parse_input`): `4u`, `500n`. The unit says it, not the value: `u`, `n`,
+  `p`, `f` and `a` are never the sheet's unit. Everything else is: a plain
+  number, a power of ten, and `m`, a thousandth of the sheet's unit as it is of
+  a volt (`350m` is 0.35). What `m` after a size should mean is the user's to
+  rule.
+* **Apply to sheet**: writes the sizes the window shows (W, L and the counts, a
+  size that design mode found included) to the transistor on the schematic.
+  Section 3.6.
+* **Tips**: every control says what it does when the pointer rests on it: the
+  buttons, the fields, the boxes, the lists, the operating point, the picture and
+  the status line (row T1 walks the window for them). The tip is a small window
+  in the window's own font, so it grows with aA; it stands under the control, or
+  above it where the screen has no room below, never over the control
+  (`opaw::tip_place`). It goes by itself after `opaw::tip_linger`, so the tip of
+  the operating point does not lie over the row under it while the numbers are
+  read. It also goes when the pointer leaves, on a click, on a key and
+  on a turn of the wheel: its bind tag is the control's first, so the wheel and
+  the arrow keys of a field, which end the event there, still take it down. A
+  field's tip says how to set it or why it cannot be typed into: found from the
+  other of VGS and ID, the knob of the Design row, following the gate, the models
+  loading, the analyzer stopped. The Apply to sheet button's tip says the same
+  about itself (`opaw::apply_tip`). Rows T1 to T6 of the window suite.
 * **Status line**: after the first solve it says whether the window reproduces the
   simulation (`opa::_compare`: id, gm, gds, vth against what the run saved) or why it
   could not compare.
@@ -90,14 +116,33 @@ Answered on the questions page for this feature. Built in prototype 1 unless mar
 | Windows | one; the code keeps its state per window so that several is a later switch |
 | Status line | always says whether the simulation is reproduced |
 
+Answered on the second page, 2026-11-30, after design mode had been built:
+
+| Question | Ruling |
+|---|---|
+| Target and knob on the user's screen | "It does what I meant" |
+| The wheel with Shift and Ctrl | "All of it works" |
+| How the target and the knob are named | the Design row with two lists, and right-click as a shortcut (as built) |
+| A found size | rounded to the grid, the target's row showing what it then is (as built) |
+| A target that cannot be met | go as far as possible and say so (as built) |
+| What to build next | Apply to sheet (built, section 3.6) |
+| The rows on top | a copy of the key 2 summary list that then goes its own way (as built) |
+| When the analyzer reaches the design workarea | "Later. I will say when. I need more features to be incorporated" |
+
+Asked for in the terminal the same day, with those answers: tips on the buttons
+and the fields that do not cover the control's text, and a command for each of
+the two modes, for the CIW or a key (section 3.7; the user's sketch was
+`op_analyze M1 W=4u output=gm` and `op_design M1 measure=vdsat target=250m
+knob=id`).
+
 The user's own words for design mode: a **target** (an output the user sets, say
 ID or vdsat) and a **knob** (the input the tool may change, say W, L or VGS); the
 tool solves for the knob.
 
 Design mode was built on 2026-11-29 when the user asked for it ("find property
 values or environment settings - VGS or ID - for a given target Operating Point
-parameter"), before the second questions page was answered. Three things in it
-are therefore choices made here and still the user's to rule on:
+parameter"), before the second questions page was answered, on three choices
+made here. The user confirmed all three on that page (the table above):
 
 | Choice | As built |
 |---|---|
@@ -108,8 +153,10 @@ are therefore choices made here and still the user's to rule on:
 ## 3. The engine
 
 An analyzer is one id (`opa::new`) with a **context**, **inputs**, **outputs** and a
-**reference**. Nothing in the engine below `opa::context_from_instance` talks to
-xschem, so it runs on a hand-written context; the engine suite does that.
+**reference**. Three procs talk to xschem: `opa::context_from_instance` reads
+the schematic, `opa::apply_to_sheet` writes to it, and `opa::command` asks it for
+the device. Nothing else in the engine does, so it runs on a hand-written
+context; the engine suite does that.
 
 ### 3.1 Context (`opa::context_from_instance`)
 
@@ -329,6 +376,160 @@ What can go wrong during a search:
 | no operating point wherever the knob stands | no values, and the status line names the range that was tried (row DZ18a). A row that holds nothing while the device has an operating point is said to have no value |
 | the analyzer gives up | the search goes with it, and the Design row no longer says the target is met (rows DZ19, DZ19b) |
 
+### 3.6 Apply to sheet
+
+The button writes the sizes of the window to the transistor it was opened on:
+the device's properties that are sizes (W, L, nf, mult), each as the sheet
+writes it, with every figure it has.
+
+* **What the window shows is what is written.** Text typed into a field and not
+  yet taken is taken first; a text that is refused stops the Apply, and the
+  status line says which field and why. A change that is still being solved, or
+  a search of the Design row, is waited for (up to `opaw::apply_wait_ms`; past
+  that the status line says so and nothing is written); a second press during
+  that wait does nothing. A size Apply took from its field that the engine then
+  put back (the models have no device of that size) is named in the sentence,
+  and so is a device that has no operating point with the inputs it took: the
+  sizes are written all the same.
+* **What is written**: only the sizes whose value in the window is not the
+  sheet's, compared with what the sheet holds when the button is pressed, not
+  with what the window read when it opened (`opa::sheet_plan`). A size the
+  instance leaves to its symbol counts at the symbol's default. With nothing to
+  write the status line says the device already has these sizes.
+* **One step of the schematic's undo.** The sizes go in as one change of the
+  instance's properties (`xschem setprop instance <inst> allprops`), so one `u` on
+  the schematic takes all of them back, and the schematic's limits are applied as
+  for an edit in the property form. A size such a limit corrects is reported as
+  the sheet then holds it. The window takes that value where it can; where it
+  cannot (the size is the knob of the Design row, or the value is off the
+  window's grid) the sentence gives both, and the next Apply leaves that size
+  alone and says why, instead of writing it again. The schematic is marked as
+  modified and its file is not saved (xschem's autosave backup is written as
+  for any other edit).
+* **A size the sheet writes as a name** (a parameter of the cell, a design
+  variable) is never replaced by a number. When the window's value is no longer
+  the one the name stood for, the status line names the size and says it was
+  left: the name's value is what to change.
+* **A size edited on the schematic after the window read it** is not written
+  over without a word. The analyzer remembers the values it has seen each size
+  hold on the sheet: the one it opened with, each one it wrote (so Apply, undo,
+  Apply works), and a value the sheet holds that is the window's own. A size it
+  would write over a value it has never seen stops the first press: nothing is
+  written, and the status line names the size and both values. A second press
+  on the same edit, `opa::foreign_wait_ms` later or more, writes over it (two
+  presses in a row are one). This rule was chosen here and is the user's to
+  confirm.
+* **Refused, in the status line, each in its own words**: while the models load;
+  when the analyzer has stopped or not started; when the schematic on screen is
+  not the one the device was read from (the sentence names both); when that file
+  is in front in another schematic tab or window; when the instance is no longer
+  that device; when xschem refuses the change (a schematic that is read only).
+  A window that was closed, or moved to another transistor, while Apply waited
+  gets no word of that Apply.
+* **After it** the status line says what was written and what it was, and the
+  CIW the same at more length. A target of the Design row that is not met is
+  said with it: the sizes written are then not the ones that give the value
+  asked for. The operating point the simulation saved is from before the change:
+  the simulation has to run again to show it. Reset to sim means the sizes the
+  window opened with: the simulation's until the window is opened again on the
+  transistor, the sheet's (the applied ones) after that.
+* Bias inputs (VGS, ID, VDS, VBS, the temperature, the corner) are not
+  properties of the device and are not written.
+* **A limit.** The transistor is known by its name and its cell. An instance
+  that was given that name after the window opened is taken for it.
+
+Code: `opa::sheet_plan` (pure), `opa::apply_to_sheet`, `opaw::apply_text`. Rows
+CW5 to CW7, CW9 and CR13 of the engine suite, A1 to A16 of the window suite.
+
+### 3.7 The commands
+
+    op_analyze ?instance? ?name=value ...? ?output=row,row,...? ?quiet=1?
+    op_design  ?instance? measure=row target=value knob=input ?name=value ...?
+               ?output=row,row,...? ?quiet=1?
+
+For the CIW, a script, or a key. Each runs an analyzer of its own, without the
+window and without touching one that is open. It prints what it found in the CIW
+and returns nothing, so the CIW shows those lines and no dict under them (with
+no window system, as in `xschem --nogui`, the lines go to the standard output).
+With `quiet=1` it prints nothing and returns what it found as a dict: the form
+for a script.
+
+    op_analyze M1 W=4u output=gm
+    op_analyze id=4u output=vgs,vdsat,gm          (the selected transistor)
+    op_design M1 measure=vdsat target=250m knob=id
+
+* **The instance** is the first word unless that word is `name=value`; with none,
+  the transistor selected on the schematic. The device is read as the window
+  reads it (section 3.1), so the command starts at the simulation's bias.
+* **Inputs**: `W`, `L`, `nf`, `mult` (in any case), `vgs`, `vds`, `vbs`, `id`,
+  `temp`, `corner` (its name in any case), `diode` (gate tied to drain: 1 or 0;
+  yes, no, true, false, on and off are taken too).
+  `vsg`, `vsd` and `vsb` are the same voltages the other way round, for a PMOS or
+  by choice: `vgs` is gate minus source whatever the device. Values take a
+  suffix (`4u`, `250m`). A size in metres is read as the sheet writes it
+  (section 1, Numbers). `id=`
+  makes the current the given one of VGS and ID, `vgs=` the voltage; giving both
+  is refused. The inputs of one command are one change (`opa::set_inputs`): the
+  answer does not depend on the order of the words, a current being limited by
+  the width the same command gives.
+* **`output=`** names rows of the operating point, by their name, by the label
+  the window shows (`gm/id`, `fT`) or by another PDK's name for them, separated
+  by commas, or as the words that follow (`output=vgs vdsat gm`). With none, the
+  summary list a window opens with (section 1), whatever an open window's list
+  has become.
+* **`op_design`** needs `measure=` (the target row), `target=` (the value wanted,
+  in the sense its row has in the window: on a PMOS vgs, vds, vth and vdsat are
+  positive when the device is on) and `knob=` (the input to find: a size, `vgs`
+  or `id`, or `vds`). A knob of `id` or `vgs` makes that one the given one first.
+  The search is design mode's (section 3.5), with its outcomes: the answer's
+  `design` holds `how` (`met`, `grid`, `near`, ...), the value `reached` and the
+  sentence the window would show, which is also the line the command prints.
+* **The answer** (`quiet=1`): `inst`, `type`, `inputs`, `outputs`, `notes`,
+  `status`, and for `op_design` `design`. `inputs` holds every input as solved,
+  each under the name that asks for that value when it is written back by
+  itself: a size by the sheet's name, and on a PMOS the voltages as `vsg`,
+  `vsd`, `vsb`. (Both of VGS and ID are in it, the given one and the found one,
+  and `drive` says which is which; a command takes one of the two.)
+  `outputs` holds row and number as the window holds them: ngspice's values in
+  SI units, and the rows the window computes per the sheet's unit of width where
+  a width enters (id/W is amperes per micron on these symbols). `notes` holds
+  every input that is not in force as it was given, with the value that was
+  solved (a size beyond the device's limits or off its grid, a count that is no
+  whole number, a size the models have no device for, a size read as metres), a
+  voltage above what the device is made for, and, when there is no operating
+  point, the engine's word about why; the rows are empty then. `status` is the
+  engine's status line.
+* **Speed.** The analyzer of the last command is kept, with its ngspice, for the
+  next command on the same device at the same bias with the same model files,
+  which then starts from the opening state again (`opa::_cmd_analyzer`,
+  `opa::_cmd_signature`: the contexts are compared, and the time and size of each
+  model file, so a device edited on the sheet, a new simulation or a model file
+  written again gets a new one). The model files are the ones the deck names
+  and the ones those read in turn, section by section as ngspice reads them
+  (`opa::_cmd_includes`). A file written within the last two seconds never
+  counts as the same: a file's time is in whole seconds, and a second write in
+  the same second could not be told from the first. The kept analyzer ends
+  when no command has come for `opa::cmd_keep_ms`, counted from the last one,
+  refused or not, or by `opa::cmd_forget`.
+* **One at a time.** A command waits for its solves in the event loop. A second
+  one that starts meanwhile (a key pressed twice) is not run, and the first
+  answers for its own inputs. Typed or on a key, the second says so in the
+  CIW, once however often the key is pressed, and is no error; with `quiet=1`
+  it is an error, because an empty answer would pass for a dict in a script.
+* **Refused in a sentence**: a name that is no input, a row the device has not,
+  a value that is no number, both of VGS and ID given, an input given twice, a
+  knob that is also given, a design with no target, a `diode=` or `quiet=` that
+  says neither yes nor no, a corner the models have not. A refusal about the words
+  themselves (a bare word that follows no `output=`, a name written twice, no
+  transistor named or selected) carries the usage line under it, and `help` as
+  the only word prints it. A request that was refused leaves the kept analyzer
+  good for the next command; an analyzer that could not start is not kept.
+
+Code: `opa::cmd_words` (pure), `opa::cmd_input`, `opa::cmd_name`, `opa::cmd_row`,
+`opa::set_inputs`, `opa::cmd_run` (runs on a context, so on a hand-written one),
+`opa::command`. Rows CW1 to CW4b, CW8 and CW10 to CW12 and band CR of the engine
+suite, X4c of its schematic band, CM1 to CM8 of the window suite.
+
 ## 4. The resident ngspice (`src/opserver.tcl`)
 
 One ngspice process per analyzer answers requests: control-language text in, what
@@ -437,7 +638,10 @@ count of the load is about the load alone.
 
 ## 5. Not built yet
 
-* Apply to sheet; pulling a row onto the environment row to make it given.
+* Pulling a row onto the environment row to make it given.
+* Apply to sheet for a size the sheet writes as a name; the commands for a
+  device at a bias other than the simulation's that is not given in the
+  command's own words (they open as the window does).
 * In design mode: more than one target at a time; VBS and the temperature as
   knobs. A target that the row crosses twice between two steps of the walk
   outward is seen only next to the row's nearest point. With points of an

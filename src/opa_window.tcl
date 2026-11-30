@@ -10,6 +10,10 @@
 ## the Design row (a target, its value and the knob the tool turns to meet it), a
 ## status line at the bottom. The state is kept per window path, so a second window is a
 ## second path and nothing else.
+##
+## Every button, field, box and list has a tip (opaw::tip): what it does, in a
+## few words, shown under the control after the pointer has rested on it, never
+## over the control's own text.
 
 namespace eval opaw {
   variable W
@@ -133,7 +137,7 @@ proc opaw::bias_label {ctx name} {
 proc opaw::field_text {kind v} {
   if {![string is double -strict $v]} { return {} }
   switch -- $kind {
-    len   { return [format %.6g $v] }
+    len   { return [format %.9g $v] }
     volt  { return [format %.3f $v] }
     cur   { return [opa::eng $v] }
     count { return [expr {int(round($v))}] }
@@ -168,8 +172,17 @@ proc opaw::build {w} {
   button $tb.del -text Delete -font OpaFont -command [list opaw::row_cmd $w delete]
   button $tb.mark -text Mark -font OpaFont -command [list opaw::do $w mark]
   button $tb.reset -text "Reset to sim" -font OpaFont -command [list opaw::do $w reset]
+  button $tb.apply -text "Apply to sheet" -font OpaFont -command [list opaw::do $w apply]
   pack $tb.aa $tb.up $tb.down $tb.add $tb.del -side left -padx 2 -pady 3
-  pack $tb.reset $tb.mark -side right -padx 2 -pady 3
+  pack $tb.reset $tb.mark $tb.apply -side right -padx 2 -pady 3
+  opaw::tip $tb.aa "Larger text. Ctrl+click: smaller."
+  opaw::tip $tb.up "Move the selected top row up."
+  opaw::tip $tb.down "Move the selected top row down."
+  opaw::tip $tb.add "Bring the selected row up among the top rows."
+  opaw::tip $tb.del "Take the selected row out of the top rows."
+  opaw::tip $tb.mark "Copy the values shown now into the ref column."
+  opaw::tip $tb.reset "Put every input, the corner and the ref column back to the simulation's."
+  opaw::tip $tb.apply {} [list opaw::apply_tip $w]
   label $w.info -background $panel -foreground [opaw::color muted] -font OpaFont -anchor w
   set W($w,info) $w.info
 
@@ -181,6 +194,7 @@ proc opaw::build {w} {
     lassign $kn name kind
     label $dev.l$r -text $name -font OpaFont -background $panel -anchor w
     opaw::field $w $dev.e$r $name
+    opaw::tip $dev.e$r {} [list opaw::field_tip $w $name]
     grid $dev.l$r -row $r -column 0 -sticky w -padx {0 8} -pady 1
     grid $dev.e$r -row $r -column 1 -sticky ew -pady 1
     incr r
@@ -199,6 +213,7 @@ proc opaw::build {w} {
                -highlightthickness 1 -highlightbackground #b0b0b0]
   set W($w,pic) $pic
   opaw::draw_device $w
+  opaw::tip $pic "The device, with the voltages and the current it is solved at."
 
   set op [frame $body.op -background $panel]
   ttk::treeview $op.tv -columns {now ref change} -show {tree headings} -style Opa.Treeview \
@@ -219,6 +234,7 @@ proc opaw::build {w} {
   pack $op.tv -side left -fill both -expand 1
   set W($w,tv) $op.tv
   set W($w,roworder) {}
+  opaw::tip $op.tv "The operating point: now, the ref column, and the change from ref.\nRight-click a row to make it the target of the Design row."
 
   grid $dev -row 0 -column 0 -sticky nsew -padx {6 3} -pady 3
   grid $pic -row 0 -column 1 -sticky n -padx 3 -pady 3
@@ -248,6 +264,13 @@ proc opaw::build {w} {
   ttk::combobox $env.corner -width 6 -state readonly -font OpaFont
   bind $env.corner <<ComboboxSelected>> [list opaw::do $w corner]
   set W($w,corner) $env.corner
+  foreach {wdg name} [list $env.ev vgs $env.ei id $env.ed vds $env.eb vbs $env.et temp] {
+    opaw::tip $wdg {} [list opaw::field_tip $w $name]
+  }
+  opaw::tip $env.rv "You set [opaw::bias_label $ctx vgs]; ID is found."
+  opaw::tip $env.ri "You set ID; [opaw::bias_label $ctx vgs] is found."
+  opaw::tip $env.dio "[opaw::bias_label $ctx vds] follows [opaw::bias_label $ctx vgs], as on a diode-connected device."
+  opaw::tip $env.corner "The model corner the device is solved in."
   ## what is switched off while the models load
   set W($w,envctl) [list $env.rv $env.ri $env.dio]
   set col 0
@@ -259,6 +282,7 @@ proc opaw::build {w} {
   entry $w.status -font OpaFont -relief flat -readonlybackground $panel -state readonly \
       -textvariable ::opaw::W($w,status) -highlightthickness 0
   set W($w,status) {}
+  opaw::tip $w.status "What the analyzer did last, or why it refused. The text can be selected and copied."
 
   set dz [opaw::build_design $w]
 
@@ -386,22 +410,35 @@ proc opaw::focused {w name} {
 
 ## Take what was typed. A text that is not a number is refused in the status
 ## line, under the name the field has on the window, and the field goes back to
-## the engine's value.
+## the engine's value. Returns none (nothing was typed), taken or refused.
 proc opaw::commit {w name} {
   variable W
-  if {![info exists W($w,id)] || ![opaw::typed $w $name]} { return }
+  if {![info exists W($w,id)] || ![opaw::typed $w $name]} { return none }
   set id $W($w,id)
   set text [$W($w,entry,$name) get]
-  if {[catch {opa::parse $text} v]} {
-    opaw::status_text $w "[opaw::field_label $w $name]: $v"
-  } elseif {$name eq {@target}} {
-    if {[catch {opa::set_target $id $v} note]} { opaw::status_text $w "target: $note" }
-  } elseif {[catch {opa::set_input $id $name $v} note]} {
-    opaw::status_text $w "[opaw::field_label $w $name]: $note"
+  set how taken
+  if {$name eq {@target}} {
+    if {[catch {opa::parse $text} v]} {
+      opaw::status_text $w "target: $v"
+      set how refused
+    } elseif {[catch {opa::set_target $id $v} note]} {
+      opaw::status_text $w "target: $note"
+      set how refused
+    }
+  } elseif {[catch {opa::parse_input $id $name $text} pv]} {
+    opaw::status_text $w "[opaw::field_label $w $name]: $pv"
+    set how refused
+  } else {
+    ## (a size typed in metres, 4u, is read as the 4 the sheet would write)
+    lassign $pv v said
+    if {[catch {opa::set_input $id $name $v $said} note]} {
+      opaw::status_text $w "[opaw::field_label $w $name]: $note"
+      set how refused
+    }
   }
   opaw::put $w $name
+  return $how
 }
-
 
 proc opaw::wheel {w name notches mode} {
   variable W
@@ -419,13 +456,317 @@ proc opaw::wheel {w name notches mode} {
   }
 }
 
-## The toolbar and the environment controls.
+## ------------------------------------------------------------------- tips
+
+## A tip on a control: `text`, or, when `cmd` is given, what that command
+## answers when the tip is shown (a field's tip says whether the field is the
+## user's or found). The tip hangs off a bind tag of its own, put FIRST among
+## the control's. So nothing the control binds is replaced (a field keeps its
+## own <FocusOut>, which is how typed text is taken), and nothing the control
+## binds keeps an event from the tip: a field's wheel and arrow keys end in
+## `break`, and the tip must still go when the wheel turns.
+proc opaw::tip {wdg text {cmd {}}} {
+  variable W
+  if {![opaw::have_tk] || ![winfo exists $wdg]} { return }
+  set W(tip,$wdg) $text
+  set W(tipcmd,$wdg) $cmd
+  if {{OpawTip} ni [bindtags $wdg]} { bindtags $wdg [linsert [bindtags $wdg] 0 OpawTip] }
+  if {[bind OpawTip <Enter>] eq {}} {
+    bind OpawTip <Enter> {opaw::tip_arm %W}
+    bind OpawTip <Leave> {opaw::tip_off %W}
+    bind OpawTip <ButtonPress> {opaw::tip_off %W}
+    bind OpawTip <KeyPress> {opaw::tip_off %W}
+    bind OpawTip <MouseWheel> {opaw::tip_off %W}
+    bind OpawTip <Unmap> {opaw::tip_off %W}
+    bind OpawTip <Destroy> {opaw::tip_forget %W}
+  }
+}
+
+## Does this control have a tip?
+proc opaw::has_tip {wdg} {
+  variable W
+  return [expr {[info exists W(tip,$wdg)] && {OpawTip} in [bindtags $wdg]}]
+}
+
+## The text of a control's tip right now, or {}.
+proc opaw::tip_text {wdg} {
+  variable W
+  if {![info exists W(tip,$wdg)]} { return {} }
+  if {[info exists W(tipcmd,$wdg)] && $W(tipcmd,$wdg) ne {}} {
+    if {[catch {uplevel #0 $W(tipcmd,$wdg)} text]} { return {} }
+    return $text
+  }
+  return $W(tip,$wdg)
+}
+
+namespace eval opaw {
+  ## How long the pointer rests on a control before its tip shows, in ms.
+  variable tip_delay 700
+  ## How long a tip then stays while the pointer still rests there, in ms. A tip
+  ## on a large control (the operating point) would otherwise lie over the row
+  ## under it for as long as the user reads the numbers.
+  variable tip_linger 8000
+  ## The one tip window, and the control it is up for ({} when there is none).
+  variable tip_win .opaw_tip
+  variable tip_for {}
+}
+
+proc opaw::tip_arm {wdg} {
+  variable W
+  variable tip_delay
+  opaw::tip_off $wdg
+  set W(tipafter,$wdg) [after $tip_delay [list opaw::tip_show $wdg]]
+}
+
+## Where a tip of tw x th goes for a control at (x, y) of w x h on a screen of
+## sw x sh: {x y side}. Under the control; above it where the screen has no room
+## below; moved left where it would run off the right edge. Never over the
+## control, so its own text stays readable. Pure.
+proc opaw::tip_place {x y w h tw th sw sh} {
+  set gap 3
+  set side below
+  set ty [expr {$y + $h + $gap}]
+  if {$ty + $th > $sh && $y - $gap - $th >= 0} {
+    set side above
+    set ty [expr {$y - $gap - $th}]
+  }
+  set tx $x
+  if {$tx + $tw > $sw} { set tx [expr {$sw - $tw}] }
+  if {$tx < 0} { set tx 0 }
+  return [list $tx $ty $side]
+}
+
+## Show the tip: a small window of its own in the window's font, so it grows
+## with the aA button, placed by opaw::tip_place.
+proc opaw::tip_show {wdg} {
+  variable W
+  variable tip_win
+  variable tip_for
+  variable tip_linger
+  unset -nocomplain W(tipafter,$wdg)
+  if {![winfo exists $wdg] || ![winfo viewable $wdg]} { return }
+  set text [opaw::tip_text $wdg]
+  if {$text eq {}} { return }
+  catch {destroy $tip_win}
+  toplevel $tip_win -background #404040 -padx 1 -pady 1
+  wm overrideredirect $tip_win 1
+  label $tip_win.l -text $text -font OpaFont -justify left -background #ffffdd -foreground #000000 \
+      -padx 5 -pady 2 -wraplength [expr {46 * [font measure OpaFont 0]}]
+  pack $tip_win.l
+  ## (the label knows its size as soon as it is made; the border is 1 each side)
+  set tw [expr {[winfo reqwidth $tip_win.l] + 2}]
+  set th [expr {[winfo reqheight $tip_win.l] + 2}]
+  lassign [opaw::tip_place [winfo rootx $wdg] [winfo rooty $wdg] [winfo width $wdg] [winfo height $wdg] \
+             $tw $th [winfo screenwidth $wdg] [winfo screenheight $wdg]] x y
+  wm geometry $tip_win +$x+$y
+  set tip_for $wdg
+  set W(tiphide) [after $tip_linger [list opaw::tip_off $wdg]]
+}
+
+## The control the tip is up for, or {}.
+proc opaw::tip_now {} {
+  variable tip_win
+  variable tip_for
+  if {$tip_for ne {} && [winfo exists $tip_win]} { return $tip_for }
+  return {}
+}
+
+proc opaw::tip_off {wdg} {
+  variable W
+  variable tip_win
+  variable tip_for
+  if {[info exists W(tipafter,$wdg)]} {
+    catch {after cancel $W(tipafter,$wdg)}
+    unset W(tipafter,$wdg)
+  }
+  if {[info exists W(tiphide)]} {
+    catch {after cancel $W(tiphide)}
+    unset W(tiphide)
+  }
+  catch {destroy $tip_win}
+  set tip_for {}
+}
+
+proc opaw::tip_forget {wdg} {
+  variable W
+  opaw::tip_off $wdg
+  unset -nocomplain W(tip,$wdg) W(tipcmd,$wdg)
+}
+
+## What a field's tip says: how to set it while it is the user's, and why it
+## cannot be typed into while it is found, or while the analyzer is not ready.
+proc opaw::field_tip {w name} {
+  variable W
+  if {![info exists W($w,id)]} { return {} }
+  set id $W($w,id)
+  set lab [opaw::field_label $w $name]
+  set what [expr {$name eq {@target} ? {The target's value} : $lab}]
+  switch -- [opa::state $id] {
+    ready {}
+    loading { return "$what: the models are loading." }
+    failed { return "$what: the analyzer has stopped (the status line says why).\nReset to sim starts it again." }
+    default { return "$what: the analyzer has not started." }
+  }
+  if {$name eq {@target}} {
+    if {[opaw::settable $w $name]} {
+      return "The value wanted for the target row.\nType it and press Return, or click here and turn the wheel (Shift: fast, Ctrl: fine)."
+    }
+    return "The value the target row would start from. Tick Target to set it."
+  }
+  set d [opa::design $id]
+  if {[dict get $d on] && [dict get $d knob] eq $name} {
+    return "$lab is the knob of the Design row: the tool finds it.\nUntick Target to set it yourself."
+  }
+  if {![opa::is_given $id $name]} {
+    if {$name eq {vds}} { return "$lab follows [opaw::field_label $w vgs]: the gate is tied to the drain." }
+    set other [expr {$name eq {id} ? {vgs} : {id}}]
+    set olab [opaw::field_label $w $other]
+    if {[dict get $d on] && [dict get $d knob] eq $other} {
+      return "$lab is found from $olab, and $olab is the knob of the Design row.\nChoose another knob there to set $lab yourself."
+    }
+    return "$lab is found from $olab. Select it on the left to set it."
+  }
+  set how "Type a value and press Return, or click here and turn the wheel (Shift: fast, Ctrl: fine)."
+  switch -- [opa::input_kind $id $name] {
+    len   { return "$lab, in the sheet's unit (a size typed as 4u is read as 4).\n$how" }
+    count { return "$lab, a whole number.\n$how" }
+    cur   { return "$lab, in amperes: 4u is 4 microamperes.\n$how" }
+    volt  { return "$lab, in volts.\n$how" }
+    temp  { return "The temperature, in degrees Celsius.\n$how" }
+  }
+  return $how
+}
+
+## What the Apply to sheet button's tip says: what it would do right now.
+proc opaw::apply_tip {w} {
+  variable W
+  if {![info exists W($w,id)]} { return {} }
+  set id $W($w,id)
+  set inst [dict get [opa::ctx $id] inst]
+  switch -- [opa::state $id] {
+    ready { return "Write the sizes shown here to $inst on the schematic.\nOne undo there (u) takes it back." }
+    loading { return "Apply to sheet: the models are loading. It writes when they have." }
+    failed { return "Apply to sheet: the analyzer has stopped, so there is no solved device to write.\nReset to sim starts it again." }
+  }
+  return "Apply to sheet: the analyzer has not started."
+}
+
+## ---------------------------------------------------------- Apply to sheet
+
+namespace eval opaw {
+  ## How long Apply to sheet waits for the solve of what was just typed, in ms.
+  variable apply_wait_ms 20000
+}
+
+## Write the sizes to the schematic and say what was done, in one sentence for
+## the status line (the CIW gets a fuller one, where the change of the schematic
+## is told). {} when the window was closed meanwhile.
+proc opaw::apply_text {w} {
+  variable W
+  variable apply_wait_ms
+  set id $W($w,id)
+  set inst [dict get [opa::ctx $id] inst]
+  ## What is typed in a field and not yet taken is part of what the window
+  ## shows: it is taken first. A text that is refused stops the Apply.
+  set took [dict create]
+  foreach name $W($w,fields) {
+    switch -- [opaw::commit $w $name] {
+      refused { return "Apply to sheet: nothing was written. $W($w,status)" }
+      taken { if {$name ne {@target}} { dict set took $name [dict get [opa::inputs $id] $name] } }
+    }
+  }
+  ## It is solved before it is written (and a search of the Design row has
+  ## ended): what goes on the sheet is a device whose numbers the window shows.
+  if {[opa::state $id] eq {ready}} {
+    set st [opa::wait $id $apply_wait_ms]
+    if {![info exists W($w,id)] || ![opa::exists $id]} { return {} }
+    if {$st eq {timeout}} {
+      return "Apply to sheet: nothing was written. The solve has not ended after [expr {$apply_wait_ms / 1000}] s: press it again when it has."
+    }
+  }
+  ## A size this Apply took from a field and the engine then put back (the
+  ## models have no device of that size) is said: it is not what gets written.
+  set tail {}
+  dict for {name v} $took {
+    set now [dict get [opa::inputs $id] $name]
+    if {abs($now - $v) > 1e-9 * (abs($now) + abs($v))} {
+      set kind [opa::input_kind $id $name]
+      append tail " [opaw::field_label $w $name] = [opaw::field_text $kind $v] could not be solved and is [opaw::field_text $kind $now] again."
+    }
+  }
+  ## ...and so is a device that has no operating point with these inputs: the
+  ## sizes are written all the same, and the window shows no numbers for them.
+  if {![dict size [opa::outputs $id]]} {
+    append tail " No operating point with these inputs ([opa::status $id])."
+  }
+  if {[catch {opa::apply_to_sheet $id} plan]} { return "Apply to sheet: $plan" }
+  ## A size the schematic's limit corrected is solved again at the sheet's
+  ## value before the sentence is made: it then says what the window holds,
+  ## and no later solve takes it off the status line.
+  if {[llength [dict get $plan limited]] && [opa::state $id] eq {ready}} {
+    opa::wait $id $apply_wait_ms
+    if {![info exists W($w,id)] || ![opa::exists $id]} { return {} }
+  }
+  set did {}
+  set long {}
+  foreach {name text} [dict get $plan changes] {
+    set was [dict get [dict get $plan was] $name]
+    set lim {}
+    if {[dict exists [dict get $plan limited] $name]} {
+      ## (the window takes the sheet's value where it can; where it cannot, say so)
+      set lim " (the schematic's limit)"
+      set now [dict get [opa::inputs $id] $name]
+      if {abs($now - $text) > 1e-9 * (abs($now) + abs($text))} {
+        set lim " (the schematic's limit; the window holds [opaw::field_text [opa::input_kind $id $name] $now])"
+      }
+    }
+    lappend did "$name $was -> $text$lim"
+    lappend long "$name = $text$lim (was $was)"
+  }
+  set kept {}
+  foreach {name text} [dict get $plan kept] {
+    lappend kept "$name is '$text' on the sheet, a name, and was left"
+  }
+  ## a size the schematic's own limit keeps away from the window's value
+  set held {}
+  foreach {name text} [dict get $plan held] {
+    lappend held "$name stays $text on the sheet, the schematic's limit for the [opaw::field_text [opa::input_kind $id $name] [dict get [opa::inputs $id] $name]] here"
+  }
+  if {![llength $did]} {
+    if {[llength $kept]} { return "Apply to sheet: nothing was written. [join $kept {; }]: change that name's value instead.$tail" }
+    if {[llength $held]} { return "Apply to sheet: nothing was written. [join $held {; }].$tail" }
+    return "Apply to sheet: $inst already has these sizes.$tail"
+  }
+  ## A target of the Design row that was not met is said with it: the sizes
+  ## written are then not the ones that give the value asked for.
+  if {[llength $kept]} { append tail " [join $kept {; }]." }
+  if {[llength $held]} { append tail " [join $held {; }]." }
+  lassign [opaw::design_verdict $id] verdict miss
+  if {$miss} { append tail " Design: [opa::label [dict get [opa::design $id] target]] $verdict." }
+  opaw::say "OP Analyzer: $inst on the sheet now has [join $long {, }]. One undo there (u) takes it back; run the simulation again to see it there.$tail"
+  return "$inst on the sheet: [join $did {, }]. One undo there (u) takes it back.$tail"
+}
+
+## The toolbar, the environment controls and the Design row.
 proc opaw::do {w what} {
   variable W
   if {![info exists W($w,id)]} { return }
   set id $W($w,id)
   switch -- $what {
     mark   { opa::mark $id; opaw::status_text $w "the reference column now holds these values" }
+    apply  {
+      ## Apply waits for a solve in the event loop: a second press meanwhile
+      ## does nothing.
+      if {[info exists W($w,applying)]} { return }
+      set W($w,applying) 1
+      set rc [catch {opaw::apply_text $w} msg]
+      unset -nocomplain W($w,applying)
+      ## (closed, or moved to another transistor, while it waited: that Apply
+      ## is over, and the window that is there now gets no word of it)
+      if {![info exists W($w,id)] || $W($w,id) ne $id} { return }
+      if {$rc} { set msg "Apply to sheet: $msg" }
+      if {$msg ne {}} { opaw::status_text $w $msg }
+    }
     reset  {
       opa::reset $id
       ## every field shows the opening value again, typed text included
@@ -664,6 +1005,10 @@ proc opaw::build_design {w} {
     incr col
   }
   grid columnconfigure $dz 6 -weight 1
+  opaw::tip $dz.on "Design mode: the tool changes the knob until the target row has the value beside it."
+  opaw::tip $dz.target "The row of the operating point to bring to a value."
+  opaw::tip $dz.value {} [list opaw::field_tip $w @target]
+  opaw::tip $dz.knob "The input the tool may change to meet the target."
   ## What the row names while design mode is off; kept from device to device.
   foreach k {dz_target dz_knob} { if {![info exists W($w,$k)]} { set W($w,$k) {} } }
   set W($w,dz_tnames) {}

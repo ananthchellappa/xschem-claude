@@ -30,6 +30,9 @@ source [file join $repo sky130A cadence_style_rc]
 update
 ## The decks ngspice saves of the fixtures stay in this suite's own folder.
 set ::opa::cache_root [file join $scratch saved_decks]
+## A solve may take seconds on a machine that is busy with other work: the
+## analyzers of this suite wait long for one (see test_opa_engine.tcl).
+set ::opa::solve_timeout_ms 60000
 
 set W .opa
 proc ent {name} { return $::opaw::W(.opa,entry,$name) }
@@ -147,7 +150,7 @@ set exe {}
 catch { set s [ase::sim_status ngspice]; if {[dict get $s ok]} { set exe [dict get $s exe] } }
 set have [expr {$exe ne {} && [auto_execok stdbuf] ne {} && [auto_execok mkfifo] ne {}
                 && [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8_lvt.spice]]}]
-set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 C1 C1b L20 L19}
+set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 A7b L20 T4b L19 T7}
 set l_from [llength $ran]
 if {!$have} {
   foreach r [linsert $L_ROWS 0 L0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -380,13 +383,664 @@ if {!$have} {
   .opa.tb.reset invoke; settle
   check {C1b Reset to sim goes back to the opening corner} [list [dict get [opa::ctx $id] corner] [$::opaw::W(.opa,corner) get]] {tt tt}
 
+  ## ------------------------------------------------------- Apply to sheet
+  ## The bench's M_DUT is W=10 L=0.15 nf=1 mult=1 on the sheet. Nothing here is
+  ## saved: the schematic is changed in memory and put back with its own undo,
+  ## and xschem's autosave is parked so that no backup file is written beside
+  ## the bench either.
+  proc sheet {name} { return [string trim [opa::_tok [xschem getprop instance M_DUT] $name] "\"' "] }
+  ## A product call for a row: its answer, or RAISED and the first line of the
+  ## error, so that a product that raises fails the row it broke, by name.
+  proc safe {script} {
+    if {[catch {uplevel 1 $script} r]} { return "RAISED: [lindex [split $r \n] 0]" }
+    return $r
+  }
+  proc wpause {ms} { set ::wpz 0; after $ms {set ::wpz 1}; vwait ::wpz }
+  proc apply_now {} { safe {.opa.tb.apply invoke}; settle; return $::opaw::W(.opa,status) }
+  ## Put the transistor back as the bench has it, however many steps of the
+  ## schematic's undo that takes: a row that went wrong does not shift the rows
+  ## after it. Returns the steps it took.
+  proc sheet_back {} {
+    set n 0
+    while {$n < 8} {
+      if {![catch {xschem getprop instance M_DUT} p] && $p eq $::props0} { break }
+      xschem undo; update
+      incr n
+    }
+    return $n
+  }
+  ## A row that cannot run here: said, and counted as one of the band's rows.
+  proc skip_row {name why} { global ran; lappend ran $name; skip $name $why }
+  set bench [file join $repo sky130A xschem_libs sky130_tests_ase tb_ft_test schematic tb_ft_test.sch]
+  set bak [file join [file dirname $bench] tb_ft_test~.sch]
+  set ab_had [info exists ::autosave_backup]
+  if {$ab_had} { set ab0 $::autosave_backup }
+  set ::autosave_backup 0
+  set props0 [xschem getprop instance M_DUT]
+  set ::heard {}
+  check {A1 Apply to sheet with nothing changed writes nothing and says so} \
+    [safe {list [apply_now] [sheet W] [sheet L] [xschem get modified]}] \
+    [list {Apply to sheet: M_DUT already has these sizes.} 10 0.15 0]
+  type_in W 4; settle
+  type_in L 0.5; settle
+  set mod0 [xschem get modified]
+  set st [apply_now]
+  check {A2 with W and L changed in the window, Apply to sheet writes both to the transistor on the schematic and leaves the counts alone; the schematic is now modified; the status line says what was written and what it was, and the CIW the same at more length} \
+    [safe {list [sheet W] [sheet L] [sheet nf] [sheet mult] $mod0 [xschem get modified] $st [lindex $::heard end]}] \
+    [list 4 0.5 1 1 0 1 {M_DUT on the sheet: W 10 -> 4, L 0.15 -> 0.5. One undo there (u) takes it back.} \
+          {OP Analyzer: M_DUT on the sheet now has W = 4 (was 10), L = 0.5 (was 0.15). One undo there (u) takes it back; run the simulation again to see it there.}]
+  check {A3 a second Apply finds the sheet already there} [apply_now] {Apply to sheet: M_DUT already has these sizes.}
+  type_in vds 0.5; settle
+  check {A3b the bias is no property of the transistor: with VDS changed in the window as well there is still nothing to write} \
+    [apply_now] {Apply to sheet: M_DUT already has these sizes.}
+  xschem undo; update
+  check {A4 the two sizes were ONE step of the schematic's undo: one undo puts both back} \
+    [safe {list [sheet W] [sheet L]}] {10 0.15}
+  set st [apply_now]
+  check {A5 ...and Apply compares with what the sheet holds NOW, not with what the window remembers: after that undo it writes the two sizes again (the sheet's 10 and 0.15 are values the window opened on)} \
+    [safe {list [sheet W] [sheet L] $st}] {4 0.5 {M_DUT on the sheet: W 10 -> 4, L 0.15 -> 0.5. One undo there (u) takes it back.}}
+  ## a value the window itself wrote is one it has seen: the next change goes over it
+  type_in W 6; settle
+  set st [apply_now]
+  set got [sheet W]
+  ## (and once more, over a value that only this window's own write put there)
+  type_in W 7; settle
+  set st7 [apply_now]
+  set got7 [sheet W]
+  xschem undo; update
+  xschem undo; update
+  xschem undo; update
+  check {A5b Apply, another change, Apply again, and again: a size the window wrote before is written over without a question, and each Apply is one undo step of its own} \
+    [safe {list $got $st $got7 $st7 [sheet W] [sheet L]}] \
+    {6 {M_DUT on the sheet: W 4 -> 6. One undo there (u) takes it back.} 7 {M_DUT on the sheet: W 6 -> 7. One undo there (u) takes it back.} 10 0.15}
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## what is typed in a field and not yet taken is part of what the window shows
+  type_only W 6
+  set st [apply_now]
+  check {A6 a size that is typed and not yet taken (no Return, the focus still in the field) is taken by Apply to sheet and written} \
+    [safe {list [sheet W] [txt W] [dict get [opa::inputs $id] W] $st}] \
+    {6 6 6 {M_DUT on the sheet: W 10 -> 6. One undo there (u) takes it back.}}
+  xschem undo; update
+  type_only L wide
+  set st [apply_now]
+  check {A6b ...and a typed text that is no number stops it: nothing is written, and the status line says which field and why} \
+    [safe {list [sheet W] [sheet L] $st}] {10 0.15 {Apply to sheet: nothing was written. L: 'wide' is not a number}}
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## a solve under way: Apply waits for it, and a second press meanwhile is not a second write
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  type_in W 7
+  after 150 {catch {.opa.tb.apply invoke}}
+  set st [apply_now]
+  set ::opa::A($id,pre_solve) {}
+  set w7 [sheet W]
+  xschem undo; update
+  check {A7 pressed while the change is still being solved, Apply to sheet waits for the solve and then writes; pressed again during that wait it does nothing more: one write, one undo step} \
+    [safe {list $w7 $st [sheet W]}] {7 {M_DUT on the sheet: W 10 -> 7. One undo there (u) takes it back.} 10}
+  sheet_back; .opa.tb.reset invoke; settle
+  ## ...but not for ever: a solve that outlasts the wait is said, nothing is
+  ## written, and the next press, once it has ended, writes
+  set wait0 $::opaw::apply_wait_ms
+  set ::opaw::apply_wait_ms 1000
+  set ::opa::A($id,pre_solve) {{shell sleep 3}}
+  type_in W 7
+  safe {.opa.tb.apply invoke}
+  set st1 $::opaw::W(.opa,status)
+  set w1 [sheet W]
+  set ::opa::A($id,pre_solve) {}
+  set ::opaw::apply_wait_ms $wait0
+  settle
+  set st2 [apply_now]
+  set w2 [sheet W]
+  check {A7c a solve that has not ended when the wait runs out: Apply to sheet says so and writes nothing; pressed again when the solve has ended, it writes} \
+    [safe {list $st1 $w1 $st2 $w2}] \
+    {{Apply to sheet: nothing was written. The solve has not ended after 1 s: press it again when it has.} 10 {M_DUT on the sheet: W 10 -> 7. One undo there (u) takes it back.} 7}
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## a knob that design mode found is a size like any other
+  opaw::set_as_target .opa vdsat; settle
+  opaw::use_as_knob .opa L; settle
+  set e [ent @target]
+  focus -force $e; update
+  ## (at this bias vdsat grows with the channel's length: 0.25 needs a longer one)
+  $e delete 0 end; $e insert 0 0.25
+  event generate $e <Key-Return>; settle
+  set foundL [txt L]
+  set st [apply_now]
+  check {A8 a size that design mode found is written like one that was typed: the knob L, on the grid; a target that is met is not mentioned} \
+    [safe {list [expr {$foundL > 0.15}] [expr {abs($foundL / 0.005 - round($foundL / 0.005)) < 1e-6}] [sheet L] [sheet W] $st}] \
+    [list 1 1 $foundL 10 "M_DUT on the sheet: L 0.15 -> $foundL. One undo there (u) takes it back."]
+  xschem undo; update
+  ## a typed target that is refused stops Apply as a typed size does
+  type_only @target abc
+  set st [apply_now]
+  check {A8c a text typed into the target's field that is no number stops Apply to sheet too: nothing is written} \
+    [safe {list $st [sheet L]}] {{Apply to sheet: nothing was written. target: 'abc' is not a number} 0.15}
+  ## a target the knob cannot reach (vdsat grows with the length, and not to
+  ## 5 V): the size written is the end of the knob's range
+  $e delete 0 end; $e insert 0 5
+  event generate $e <Key-Return>; settle
+  set miss [lindex [opaw::design_verdict $id] 1]
+  set st [apply_now]
+  check {A8b with the Design target not met, Apply to sheet writes the knob where the search ended and says the target is not met: these sizes do not give the value asked for} \
+    [safe {list $miss [expr {[sheet L] eq [txt L]}] [regexp {^M_DUT on the sheet: L 0\.15 -> [0-9.]+\. One undo there \(u\) takes it back\. Design: vdsat not met: the nearest is [0-9.]+\.$} $st]}] \
+    {1 1 1}
+  xschem undo; update
+  .opa.dz.on invoke; settle
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## refusals: another schematic on screen; the same file in another window
+  type_in W 6; settle
+  set other [file join $scratch other.sch]
+  set f [open $other w]
+  puts $f "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}"
+  close $f
+  set tabs0 [xschem get ntabs]
+  xschem new_schematic create .opx2 {} $other
+  update
+  set refused [apply_now]
+  ## ...and the bench itself loaded into that second window
+  set rc2 [catch {xschem load $bench} e2]
+  update
+  set win2 [xschem get current_win_path]
+  set same2 [expr {[file tail [xschem get schname]] eq {tb_ft_test.sch} && $win2 ne {.drw}}]
+  set refused2 [apply_now]
+  set w2 [safe {sheet W}]
+  ## (the suite runs with tabs: the second schematic is a tab. It is closed
+  ## unasked, from the first one: were Apply to write into it, it would hold a
+  ## change, and closing it by itself would put a question on the screen)
+  xschem new_schematic switch .drw
+  update
+  catch {xschem new_schematic destroy_all force}
+  update
+  check {A9 with another schematic on screen Apply to sheet writes nothing and says which sheet the device is on} \
+    [safe {list [regexp {^Apply to sheet: the schematic on screen \(([^)]+)\) is not the one M_DUT was read from \(tb_ft_test\.sch\): go back to it, then Apply to sheet$} $refused -> onscreen] \
+          [expr {[info exists onscreen] && $onscreen ne {tb_ft_test.sch}}] [sheet W] \
+          [expr {[xschem get ntabs] == $tabs0}] [xschem get current_win_path]}] {1 1 10 1 .drw}
+  if {!$same2} {
+    skip_row A9b "the bench could not be loaded into a second schematic tab here (rc $rc2: $e2)"
+  } else {
+    check {A9b with the same file in front in ANOTHER schematic tab, Apply to sheet writes nothing there either and says so: the device was read from the first window} \
+      [safe {list $refused2 $w2 [sheet W]}] \
+      [list {Apply to sheet: the schematic window in front is not the one M_DUT was read from, though it shows the same file: go back to that window, then Apply to sheet} 10 10]
+  }
+
+  ## a size the sheet writes as a NAME: the plan, and the button on such a sheet
+  set plan [safe {opa::sheet_plan $id {W wn L 0.15 nf 1 mult 1}}]
+  check {A10 a size the sheet writes as a NAME is never replaced by a number: it is listed as kept, with the name, and nothing else is to be written} \
+    $plan {changes {} was {} kept {W wn} foreign {} held {}}
+  xschem setprop instance M_DUT W wn
+  set st1 [apply_now]
+  type_in L 0.5; settle
+  set st2 [apply_now]
+  set got [list [sheet W] [sheet L]]
+  xschem undo; update
+  xschem undo; update
+  check {A10b ...by the button: with W a name on the sheet and another value in the window, nothing is written and the sentence says to change that name's value; with L changed as well, L is written and W is named as left} \
+    [safe {list $st1 $st2 $got [sheet W] [sheet L]}] \
+    [list {Apply to sheet: nothing was written. W is 'wn' on the sheet, a name, and was left: change that name's value instead.} \
+          {M_DUT on the sheet: L 0.15 -> 0.5. One undo there (u) takes it back. W is 'wn' on the sheet, a name, and was left.} \
+          {wn 0.5} 10 0.15]
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## the sheet edited after the window read it: Apply must not undo that edit
+  ## without a word. The first press says what it would write over; a second
+  ## press on the same edit writes (after opa::foreign_wait_ms, so that two
+  ## presses in a row are one).
+  set fw0 $::opa::foreign_wait_ms
+  set ::opa::foreign_wait_ms 100000
+  type_in L 0.5; settle
+  xschem setprop instance M_DUT W 12
+  set st [apply_now]
+  set st1b [apply_now]
+  set got [list [sheet W] [sheet L]]
+  set ::opa::foreign_wait_ms 0
+  set st2 [apply_now]
+  set got2 [list [sheet W] [sheet L]]
+  set ::opa::foreign_wait_ms $fw0
+  set steps [sheet_back]
+  check {A11 a size that was edited on the schematic after the window read it, and that the window would write over, stops Apply to sheet: nothing is written, the sentence names the size, both values and the way on; pressed again at once it says the same} \
+    [safe {list $st $st1b $got}] \
+    [list {Apply to sheet: the sheet was changed after this window read it (W is 12 on the sheet and 10 here): press Apply to sheet again to write over it} \
+          {Apply to sheet: the sheet was changed after this window read it (W is 12 on the sheet and 10 here): press Apply to sheet again to write over it} {12 0.15}]
+  check {A11c ...and a second press, later, writes over it and says what it wrote over: one more step of the undo, after the edit's own} \
+    [safe {list $st2 $got2 $steps}] {{M_DUT on the sheet: W 12 -> 10, L 0.15 -> 0.5. One undo there (u) takes it back.} {10 0.5} 2}
+  sheet_back; .opa.tb.reset invoke; settle
+  ## ...and an edit that put there what the window holds is nothing to write
+  ## over; the window has then seen that value, and its next change goes over it
+  type_in L 0.5; settle
+  type_in W 12; settle
+  xschem setprop instance M_DUT W 12
+  set st [apply_now]
+  set got [list [sheet W] [sheet L]]
+  type_in W 30; settle
+  set st3 [apply_now]
+  set got3 [sheet W]
+  sheet_back
+  check {A11b ...but a size the sheet already holds at the window's value is not written and stops nothing: the other size is written; and that value is then one the window has seen, so the next change of the size is written over it without a question} \
+    [safe {list $st $got $st3 $got3 [sheet W] [sheet L]}] \
+    {{M_DUT on the sheet: L 0.15 -> 0.5. One undo there (u) takes it back.} {12 0.5} {M_DUT on the sheet: W 12 -> 30. One undo there (u) takes it back.} 30 10 0.15}
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## the transistor gone; the schematic read only
+  type_in W 6; settle
+  xschem unselect_all
+  xschem select instance M_DUT
+  xschem delete
+  update
+  set st [apply_now]
+  xschem undo; update
+  xschem unselect_all
+  check {A12 with the transistor deleted from the sheet Apply to sheet says that it is gone, in its own words} \
+    [safe {list [regexp {^Apply to sheet: M_DUT is no longer the \S+ this window opened on$} $st] [sheet W]}] {1 10}
+  xschem set readonly 1
+  set st [apply_now]
+  xschem set readonly 0
+  check {A13 on a schematic that is read only the sheet is not changed and Apply to sheet says that the schematic did not take it} \
+    [safe {list [regexp {^Apply to sheet: the schematic did not take the change: } $st] [sheet W]}] {1 10}
+  sheet_back; .opa.tb.reset invoke; settle
+
+  ## A size the schematic's own rules correct on the way in. The window's limit
+  ## is the same one, so the engine is given the size directly here.
+  dict set ::opa::A($id,in) W 0.2
+  set ::heard {}
+  set st [apply_now]
+  set again [apply_now]
+  set got [list [sheet W] [dict get [opa::inputs $id] W] [txt W]]
+  xschem undo; update
+  check {A14 a size the schematic's own limit corrects is reported as the sheet holds it, in the CIW and on the status line (where the sentence stays: the size is solved again before it is written there); the window takes that value, and a second Apply finds nothing more to write} \
+    [safe {list $got $st [lindex $::heard 0] $again}] \
+    [list {0.42 0.42 0.42} {M_DUT on the sheet: W 10 -> 0.42 (the schematic's limit). One undo there (u) takes it back.} {OP Analyzer: M_DUT on the sheet now has W = 0.42 (the schematic's limit) (was 10). One undo there (u) takes it back; run the simulation again to see it there.} \
+          {Apply to sheet: M_DUT already has these sizes.}]
+  sheet_back; .opa.tb.reset invoke; settle
+  ## ...and a limit of the schematic that the window cannot take (it is off the
+  ## window's grid): the size is written once, and not again on every Apply.
+  ## The schematic's limit is narrowed here after the window read its own.
+  rename devlim::spec devlim::spec_opa_suite
+  proc devlim::spec {cell model} { return [dict create rules {{W 0.42 5.003 nf} {L 0.15 20.2 {}}}] }
+  type_in W 8; settle
+  set ::heard {}
+  apply_now
+  set s2 [apply_now]
+  set s3 [apply_now]
+  set got [list [sheet W] [txt W]]
+  rename devlim::spec {}
+  rename devlim::spec_opa_suite devlim::spec
+  xschem undo; update
+  check {A14b a size the schematic's limit keeps at a value the window cannot take is written once: the sentence says what the sheet holds and what the window holds, the next Apply writes nothing and says why, and one undo takes it all back} \
+    [safe {list $got [lindex $::heard 0] $s2 $s3 [sheet W]}] \
+    [list {5.003 5.005} {OP Analyzer: M_DUT on the sheet now has W = 5.003 (the schematic's limit; the window holds 5.005) (was 10). One undo there (u) takes it back; run the simulation again to see it there.} \
+          {Apply to sheet: nothing was written. W stays 5.003 on the sheet, the schematic's limit for the 5.005 here.} \
+          {Apply to sheet: nothing was written. W stays 5.003 on the sheet, the schematic's limit for the 5.005 here.} 10]
+  sheet_back; .opa.tb.reset invoke; settle
+  ## a typed size the models have no device for: the engine puts it back, and
+  ## Apply, which took the text, says that it is not what was written
+  type_in nf 2; settle
+  type_only W 1500
+  set st [apply_now]
+  set got [list [sheet W] [sheet nf] [txt W]]
+  xschem undo; update
+  check {A14c a size that Apply took from its field and that could not be solved (the models have no device of that size) is put back, and the sentence says so beside what was written} \
+    [safe {list $got $st}] \
+    {{10 2 10} {M_DUT on the sheet: nf 1 -> 2. One undo there (u) takes it back. W = 1500 could not be solved and is 10 again.}}
+  sheet_back; .opa.tb.reset invoke; settle
+  ## the solve Apply waited for found no operating point
+  type_in L 0.5; settle
+  type_only temp -300
+  set st [apply_now]
+  set got [sheet L]
+  sheet_back
+  check {A14d with no operating point at the inputs Apply to sheet took, the sizes are written and the sentence says that the window has no numbers for them, and why} \
+    [safe {list $got [regexp {^M_DUT on the sheet: L 0\.15 -> 0\.5\. One undo there \(u\) takes it back\. No operating point with these inputs \(.+\)\.$} $st]}] {0.5 1}
+  sheet_back; .opa.tb.reset invoke; settle
+  type_in W 1005.005; settle
+  set st [apply_now]
+  set again [apply_now]
+  set got [list [txt W] [sheet W]]
+  xschem undo; update
+  check {A15 a size of seven figures is shown, solved and written with all of them, so a second Apply has nothing to write} \
+    [safe {list $got $st $again}] \
+    {{1005.005 1005.005} {M_DUT on the sheet: W 10 -> 1005.005. One undo there (u) takes it back.} {Apply to sheet: M_DUT already has these sizes.}}
+  sheet_back; .opa.tb.reset invoke; settle
+  ## a size the instance does not write itself is the symbol's default
+  xschem setprop instance M_DUT mult
+  set left [sheet mult]
+  type_in mult 2; settle
+  set st [apply_now]
+  set got [sheet mult]
+  sheet_back
+  check {A15b a size the instance leaves to its symbol counts at the symbol's default: with mult taken off the instance and 2 in the window, Apply to sheet writes it, as a change from 1} \
+    [safe {list $left $st $got [sheet mult]}] {{} {M_DUT on the sheet: mult 1 -> 2. One undo there (u) takes it back.} 2 1}
+  sheet_back; .opa.tb.reset invoke; settle
+  ## The park, measured on one edit of this run's own: a width no other run
+  ## writes must not turn up in the backup beside the bench. (Other suites load
+  ## this bench too, so the file's time says nothing about this run.)
+  xschem setprop instance M_DUT W 11.111
+  set inbak 0
+  if {[file exists $bak]} {
+    set fh [open $bak r]
+    set inbak [regexp {W=11\.111} [read $fh]]
+    close $fh
+  }
+  xschem undo; update
+  check {A16 after all of that the transistor on the sheet is as it was, and an edit made here does not reach the autosave backup beside the bench} \
+    [safe {list [expr {[xschem getprop instance M_DUT] eq $props0}] $inbak}] {1 0}
+
+  ## ------------------------------------------------------------------ tips
+  ## The pointer rests on a control and its tip comes up beside it; it goes when
+  ## the pointer leaves, on a click, a key and a turn of the wheel. The rows
+  ## move the real pointer; the wait is shortened for them.
+  set delay0 $::opaw::tip_delay
+  set ::opaw::tip_delay 150
+  proc descendants {w} {
+    set r {}
+    foreach c [winfo children $w] { lappend r $c; lappend r {*}[descendants $c] }
+    return $r
+  }
+  ## {viewable clear-of-its-control side on-screen} of the tip that is up for
+  ## this control, or none
+  proc tip_state {wdg} {
+    set b $::opaw::tip_win
+    if {[opaw::tip_now] ne $wdg || ![winfo exists $b]} { return none }
+    update idletasks
+    set bx1 [winfo rootx $b]; set by1 [winfo rooty $b]
+    set bx2 [expr {$bx1 + [winfo width $b]}]; set by2 [expr {$by1 + [winfo height $b]}]
+    set wx1 [winfo rootx $wdg]; set wy1 [winfo rooty $wdg]
+    set wx2 [expr {$wx1 + [winfo width $wdg]}]; set wy2 [expr {$wy1 + [winfo height $wdg]}]
+    set clear [expr {$bx2 <= $wx1 || $bx1 >= $wx2 || $by2 <= $wy1 || $by1 >= $wy2}]
+    set side [expr {$by1 >= $wy2 ? {below} : ($by2 <= $wy1 ? {above} : {beside})}]
+    set on [expr {$bx1 >= 0 && $by1 >= 0 && $bx2 <= [winfo screenwidth .] && $by2 <= [winfo screenheight .]}]
+    return [list [winfo viewable $b] $clear $side $on]
+  }
+  proc park {} { event generate .opa.info <Motion> -warp 1 -x 300 -y 4; update; wpause 60 }
+  proc rest_on {wdg} { event generate $wdg <Motion> -warp 1 -x 4 -y 4; update }
+  raise .opa; update
+  set controls {}
+  set missing {}
+  foreach wdg [descendants .opa] {
+    if {[winfo class $wdg] in {Button Entry Checkbutton Radiobutton TCombobox Treeview Canvas TButton TEntry TCheckbutton TRadiobutton Spinbox Listbox Scale Menubutton}} {
+      lappend controls $wdg
+      if {![opaw::has_tip $wdg] || [opaw::tip_text $wdg] eq {}} { lappend missing $wdg }
+    }
+  }
+  check {T1 every control of the window that takes input has a tip (they are found by walking the window for the classes of such controls; a scrollbar has none): the buttons, the fields, the boxes, the lists, the operating point, the picture and the status line} \
+    [safe {list $missing [expr {{.opa.tb.apply} in $controls && [ent W] in $controls && {.opa.body.op.tv} in $controls && {.opa.status} in $controls}]}] {{} 1}
+  set bad {}
+  foreach wdg $controls {
+    park
+    rest_on $wdg
+    set early [tip_state $wdg]
+    wpause 400
+    set st [tip_state $wdg]
+    park
+    set after [tip_state $wdg]
+    if {$early ne {none} || [lrange $st 0 1] ne {1 1} || [lindex $st 2] ni {below above} || [lindex $st 3] != 1
+        || $after ne {none} || [winfo exists $::opaw::tip_win]} {
+      lappend bad "$wdg: at once {$early}, rested {$st}, after leaving {$after}"
+    }
+  }
+  check {T2 by the pointer itself, on every one of them: nothing at once, the tip after the pointer has rested, on the screen, under or above its control and wholly outside the control's own rectangle, and gone when the pointer leaves} \
+    $bad {}
+  set gone {}
+  foreach {what script} {
+    wheel { event generate $e <Button-4> }
+    mwheel { event generate $e <MouseWheel> -delta 120 }
+    key   { event generate $e <Key-Up> }
+    typed { event generate $e <Key> -keysym 7 }
+    click { event generate $e <ButtonPress-1> -x 4 -y 4; event generate $e <ButtonRelease-1> -x 4 -y 4 }
+  } {
+    set e [ent W]
+    park
+    focus -force $e; update
+    set w0 [dict get [opa::inputs $id] W]
+    rest_on $e
+    wpause 400
+    set up [expr {[opaw::tip_now] eq $e}]
+    eval $script
+    update
+    lappend gone [list $what $up [opaw::tip_now] [expr {$what in {wheel mwheel key} ? [dict get [opa::inputs $id] W] > $w0 : {-}}]]
+    event generate $e <Key-Escape>; update
+    settle
+  }
+  park
+  check {T2b the tip goes when the wheel turns (as a button of the pointer, and as a wheel event) or an arrow key steps the field (and the field is still stepped), on a typed digit and on a click: it does not lie over the numbers the user is watching} \
+    $gone {{wheel 1 {} 1} {mwheel 1 {} 1} {key 1 {} 1} {typed 1 {} -} {click 1 {} -}}
+  .opa.tb.reset invoke; settle
+  ## a tip does not stay for as long as the pointer rests
+  set linger0 $::opaw::tip_linger
+  set ::opaw::tip_linger 1500
+  park
+  rest_on .opa.body.op.tv
+  wpause 500
+  set up1 [opaw::tip_now]
+  wpause 1800
+  set up2 [opaw::tip_now]
+  park
+  set ::opaw::tip_linger $linger0
+  check {T2f a tip goes by itself after a while though the pointer still rests on its control: the tip of the operating point does not lie over the row under it while the numbers are read} \
+    [list $up1 $up2] {.opa.body.op.tv {}}
+  check {T2c where a tip goes: under its control; above it where the screen has no room below; moved left where it would run off the right edge; under it when neither side has room} \
+    [safe {list [safe {opaw::tip_place 100 100 80 20 200 40 1920 1080}] [safe {opaw::tip_place 100 1050 80 20 200 40 1920 1080}] \
+          [safe {opaw::tip_place 1850 100 60 20 200 40 1920 1080}] [safe {opaw::tip_place 10 10 80 20 200 40 300 60}]}] \
+    {{100 123 below} {100 1007 above} {1720 123 below} {10 33 below}}
+  ## ...on the screen: the window at the foot of the screen, the status line on its last pixels
+  set geo0 [wm geometry .opa]
+  wm geometry .opa +200+[expr {[winfo screenheight .] - [winfo height .opa] - 30}]
+  update; wpause 300; update
+  set low [expr {[winfo rooty .opa.status] + [winfo height .opa.status] + 30 > [winfo screenheight .]}]
+  park
+  rest_on .opa.status
+  wpause 400
+  set st [tip_state .opa.status]
+  park
+  regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} $geo0 -> gx gy
+  wm geometry .opa +$gx+$gy
+  update; wpause 300; update
+  if {!$low} {
+    skip_row T2d "the window manager did not put the window at the foot of the screen"
+  } else {
+    check {T2d with the window at the foot of the screen the status line's tip is above it, on the screen, and still outside it} $st {1 1 above 1}
+  }
+  ## the tip is in the window's own font
+  proc tip_height {wdg} {
+    park; rest_on $wdg; wpause 400
+    set h [expr {[winfo exists $::opaw::tip_win] ? [winfo reqheight $::opaw::tip_win.l] : 0}]
+    set f [expr {[winfo exists $::opaw::tip_win] ? [$::opaw::tip_win.l cget -font] : {}}]
+    park
+    return [list $h $f]
+  }
+  lassign [tip_height .opa.tb.mark] h1 f1
+  for {set i 0} {$i < 6} {incr i} { opaw::font_step 1 }
+  update
+  lassign [tip_height .opa.tb.mark] h2 f2
+  for {set i 0} {$i < 6} {incr i} { opaw::font_step -1 }
+  update
+  check {T2e the tips are in the window's font and grow with the aA button} [safe {list $f1 [expr {$h1 > 0 && $h2 > $h1 + 5}]}] {OpaFont 1}
+  check {T3 what the tips say: Apply to sheet names the transistor it would write to; a field's says how to set it, and for a size that 4u is read as 4} \
+    [safe {list [opaw::tip_text .opa.tb.apply] [opaw::tip_text [ent W]]}] \
+    [list "Write the sizes shown here to M_DUT on the schematic.\nOne undo there (u) takes it back." \
+          "W, in the sheet's unit (a size typed as 4u is read as 4).\nType a value and press Return, or click here and turn the wheel (Shift: fast, Ctrl: fine)."]
+  set how "Type a value and press Return, or click here and turn the wheel (Shift: fast, Ctrl: fine)."
+  set t_off [opaw::tip_text [ent @target]]
+  .opa.dz.on invoke; settle
+  set t_on [opaw::tip_text [ent @target]]
+  .opa.dz.on invoke; settle
+  check {T3b ...and the other fields in their own words: a count, a voltage, the temperature; the target's value while the Design row is off, and while it is on} \
+    [safe {list [opaw::tip_text [ent nf]] [opaw::tip_text [ent vgs]] [opaw::tip_text [ent temp]] $t_off $t_on}] \
+    [list "nf, a whole number.\n$how" "VGS, in volts.\n$how" "The temperature, in degrees Celsius.\n$how" \
+          {The value the target row would start from. Tick Target to set it.} \
+          "The value wanted for the target row.\nType it and press Return, or click here and turn the wheel (Shift: fast, Ctrl: fine)."]
+  set t_id [opaw::tip_text [ent id]]
+  set t_knob [expr {[catch {opaw::use_as_knob .opa W; .opa.dz.on invoke; settle}] ? {RAISED} : [opaw::tip_text [ent W]]}]
+  ## VGS, the given one of the two, as the knob: ID cannot be made the given one then
+  set t_other [expr {[catch {opaw::use_as_knob .opa vgs; settle}] ? {RAISED} : [opaw::tip_text [ent id]]}]
+  check {T4 a field the tool finds says so instead: ID while VGS is given; a size that is the knob of the Design row; and ID while VGS is that knob, where the way out is another knob and not the selector} \
+    [safe {list $t_id $t_knob $t_other}] \
+    [list {ID is found from VGS. Select it on the left to set it.} \
+          "W is the knob of the Design row: the tool finds it.\nUntick Target to set it yourself." \
+          "ID is found from VGS, and VGS is the knob of the Design row.\nChoose another knob there to set ID yourself."]
+  .opa.dz.on invoke; settle
+  .opa.tb.reset invoke; settle
+  ## the tip must not have taken the field's own bindings: typed text is still
+  ## taken when the focus leaves, and the wheel still steps
+  type_only vds 0.7
+  focus -force [ent L]; settle
+  set took [txt vds]
+  click_into vds
+  event generate [ent vds] <Button-4>; settle
+  check {T5 the tip took nothing from the field: text typed into it is still taken when the focus leaves it, the wheel still steps it, and a size typed in metres is read as the sheet writes it, with a word in the status line} \
+    [safe {list $took [expr {[txt vds] > 0.7}] \
+          [expr {[catch {type_in W 4u; settle}] ? {RAISED} : [txt W]}] $::opaw::W(.opa,status)}] \
+    [list 0.700 1 4 {W: 4u is read as 4, the sheet's sizes being in microns}]
+  .opa.tb.reset invoke; settle
+  set ::opaw::tip_delay $delay0
+
+  ## ----------------------------------------------------------- the commands
+  ## op_analyze and op_design ask the schematic for the device as the window
+  ## does and run an analyzer of their own; the window's is not touched.
+  proc win_state {} {
+    set id [opaw::id]
+    return [list [opa::inputs $id] [lmap n $::opaw::W(.opa,fields) {txt $n}] [dict get [opa::design $id] on] \
+                 $::opaw::W(.opa,drive) $::opaw::W(.opa,diode) [dict get [opa::ctx $id] corner]]
+  }
+  set win0 [win_state]
+  set top0 {}
+  foreach r [opa::rows $id] { if {[lindex $r 1] eq {top}} { lappend top0 [lindex $r 0] } }
+  set ::heard {}
+  set r1 [safe {op_analyze M_DUT id=4u output=vgs,vdsat,gm}]
+  set said1 $::heard
+  set a [safe {op_analyze M_DUT id=4u output=vgs,vdsat,gm quiet=1}]
+  check {CM1 op_analyze names the device, sets what is given and answers the rows asked for: it prints them in the CIW and returns nothing, so the CIW shows the lines and no dict under them; with quiet=1 it prints nothing and returns the dict. With ID given, VGS is the found one} \
+    [safe {list $r1 [llength $said1] [llength $::heard] \
+          [regexp {^op_analyze M_DUT: W=10 L=0.15 nf=1 mult=1 VGS=0\.[0-9]+ VDS=0\.900 VBS=0 ID=4\.00u T=27\.0$} [lindex $said1 0]] \
+          [regexp {^  vgs = 0\.[0-9]+   vdsat = 0\.[0-9]+   gm = [0-9.]+u$} [lindex $said1 1]] \
+          [safe {dict get $a inst}] [safe {dict keys [dict get $a outputs]}] [safe {format %.3g [dict get $a inputs id]}] [safe {dict get $a inputs drive}] \
+          [safe {expr {[dict get $a outputs vgs] > 0.3 && [dict get $a outputs vgs] < 0.9}}]}] \
+    [list {} 2 2 1 1 M_DUT {vgs vdsat gm} 4e-06 i 1]
+  xschem unselect_all
+  xschem select instance M_DUT
+  set ::heard {}
+  set b [safe {op_analyze W=4u output=gm quiet=1}]
+  xschem unselect_all
+  catch {op_analyze id=4u} none
+  check {CM2 with no name the selected transistor is taken; a size typed in metres is read as the sheet writes it and the answer says so; with nothing selected the command says what to do, with the usage under it} \
+    [safe {list [safe {dict get $b inst}] [safe {dict get $b inputs W}] [safe {dict get $b notes}] [safe {expr {[dict get $b outputs gm] > 0}}] [llength $::heard] \
+          [lindex [split $none \n] 0] [expr {[lindex [split $none \n] 1] eq [opa::cmd_usage analyze]}]}] \
+    [list M_DUT 4 {{W: 4u is read as 4, the sheet's sizes being in microns}} 1 0 \
+          {name the transistor, or select one on the schematic first} 1]
+  ## the open window's list changed: the command's rows are not the window's
+  set lastrow [lindex $top0 end]
+  opa::row_delete $id $lastrow
+  set c [safe {op_analyze M_DUT quiet=1}]
+  opa::row_add $id $lastrow
+  set top1 {}
+  foreach r [opa::rows $id] { if {[lindex $r 1] eq {top}} { lappend top1 [lindex $r 0] } }
+  check {CM3 with no output= the rows are the summary list a window opens with, whatever an open window's list has become meanwhile} \
+    [safe {list [safe {dict keys [dict get $c outputs]}] [expr {$top1 eq $top0}]}] [list $top0 1]
+  set ::heard {}
+  set r4 [safe {op_design M_DUT measure=vdsat target=250m knob=id}]
+  set said4 $::heard
+  set d [safe {op_design M_DUT measure=vdsat target=250m knob=id quiet=1}]
+  check {CM4 op_design finds the knob: the current that gives a vdsat of 250 mV, with ID made the given one of VGS and ID for it; it prints the search's sentence under the device's line and returns nothing, or with quiet=1 the dict} \
+    [safe {list $r4 [regexp {^op_design M_DUT: } [lindex $said4 0]] [regexp {^  ID = [0-9.]+[a-z]* gives vdsat 0\.25} [lindex $said4 1]] \
+          [safe {dict get $d design target}] [safe {dict get $d design knob}] [safe {dict get $d design how}] [safe {format %.3f [dict get $d design reached]}] \
+          [safe {dict get $d inputs drive}] [safe {expr {[dict get $d design value] == [dict get $d inputs id]}}]}] \
+    {{} 1 1 vdsat id met 0.250 i 1}
+  set errs {}
+  foreach cmd {{op_analyze M_DUT vgs=0.7 id=4u} {op_analyze M_DUT foo=3} {op_analyze NOPE} {op_design M_DUT measure=vdsat knob=id}
+               {op_analyze M_DUT output=nosuchrow} {op_design M_DUT measure=vdsat target=250m knob=id id=4u} {op_analyze M_DUT W=wide}} {
+    catch $cmd e
+    lappend errs [lindex [split $e \n] 0]
+  }
+  check {CM5 a request that cannot be met is refused in a sentence: both of VGS and ID given, a name that is no input, a name that is no instance, a design with no target, a row the device has not, a knob that is also given, a value that is no number} \
+    $errs [list {vgs and id are both given: one of them is found from the other} \
+                {foo is not an input of this device (its inputs: W, L, nf, mult, vgs, vds, vbs, id, temp, corner, diode)} \
+                {there is no instance named NOPE} \
+                {op_design needs measure=<row> target=<value> knob=<input>; target is missing} \
+                {the operating point has no row named nosuchrow} \
+                {ID is the knob: it is found, so it cannot be given as well} \
+                {W: 'wide' is not a number}]
+  ## the commands keep their analyzer for the next one on the same device
+  set kid [lindex $::opa::cmd_kept 1]
+  set kpid [safe {set ::opserver::S($::opa::A($kid,srv),pid)}]
+  safe {op_analyze M_DUT vgs=0.8 quiet=1}
+  set same [safe {expr {[lindex $::opa::cmd_kept 1] eq $kid && $::opserver::S($::opa::A($kid,srv),pid) == $kpid}}]
+  xschem setprop instance M_DUT W 12
+  safe {op_analyze M_DUT quiet=1}
+  set kid2 [lindex $::opa::cmd_kept 1]
+  set fresh [expr {$kid2 ne $kid && ![opa::exists $kid]}]
+  set wnow [safe {dict get [op_analyze M_DUT quiet=1] inputs W}]
+  xschem undo; update
+  opa::cmd_forget
+  check {CM6 the next command on the same device finds the analyzer of the one before, with its ngspice still running; a device that has changed on the sheet gets a new one, which reads the new size; and opa::cmd_forget ends it} \
+    [safe {list $same $fresh $wnow [opa::exists $kid2] $::opa::cmd_kept [sheet W]}] {1 1 12 0 {} 10}
+  ## a key pressed twice: the second command starts while the first waits
+  set ::heard {}
+  set ::second NOTRUN
+  set ::third NOTRUN
+  set ::fourth NOTRUN
+  after 1 {set ::second [safe {op_analyze M_DUT vgs=0.7}]}
+  after 2 {set ::third [safe {op_design M_DUT measure=vdsat target=250m knob=id}]}
+  after 3 {set ::fourth [safe {op_analyze M_DUT vgs=0.7 quiet=1}]}
+  set first [safe {op_analyze M_DUT vgs=0.8 output=id quiet=1}]
+  wpause 50
+  check {CM7 a command that starts while another one waits for its solve is not run: typed or on a key it says so in the CIW, once however often the key is pressed, and is no error; with quiet=1, the form a script uses, it is an error and not an empty answer; the first answers for its own inputs} \
+    [safe {list $::second $::third $::fourth $::heard [safe {dict get $first inputs vgs}] $::opa::cmd_busy}] \
+    [list {} {} {RAISED: the command before this one is still running: this one was not run} \
+          {{op_analyze: the command before this one is still running: this one was not run}} 0.8 0]
+  opa::cmd_forget
+  check {CM8 none of these commands touched the open window: its inputs, its fields, the Design row and the environment are as they were} \
+    [safe {expr {[win_state] eq $win0}}] 1
+
+  ## ------------------------------------- the analyzer stopped, and loading
+  ## The window's ngspice is ended and cannot be started again: the fields'
+  ## tips and Apply to sheet say that, not that something is under way.
+  type_in W 5; settle
+  set exe0 [dict get [opa::ctx $id] exe]
+  dict set ::opa::A($id,ctx) exe /nonexistent/ngspice
+  catch {exec kill $::opserver::S($::opa::A($id,srv),pid)}
+  wpause 500; update
+  type_in L 0.4
+  for {set i 0} {$i < 60 && [opa::state $id] ne {failed}} {incr i} { wpause 200; update }
+  set st_failed [opa::state $id]
+  set tipW [opaw::tip_text [ent W]]
+  set tipT [opaw::tip_text [ent @target]]
+  set tipA [opaw::tip_text .opa.tb.apply]
+  set stA [apply_now]
+  dict set ::opa::A($id,ctx) exe $exe0
+  safe {.opa.tb.reset invoke}
+  set st_load [opa::state $id]
+  set tipWl [opaw::tip_text [ent W]]
+  set tipAl [opaw::tip_text .opa.tb.apply]
+  safe {.opa.tb.apply invoke}
+  set stL $::opaw::W(.opa,status)
+  settle
+  check {T6 with the analyzer stopped, a field's tip and the Apply to sheet button say so and name the way out, and Apply to sheet writes nothing; while the models load the tips say that, and the button pressed then says it and writes nothing; Reset to sim starts the analyzer again} \
+    [safe {list $st_failed $tipW $tipT $tipA [regexp {^Apply to sheet: the analyzer has stopped \(.+\): there is no solved device to write$} $stA] [sheet W] \
+          $st_load $tipWl $tipAl $stL [opa::state $id]}] \
+    [list failed "W: the analyzer has stopped (the status line says why).\nReset to sim starts it again." \
+          "The target's value: the analyzer has stopped (the status line says why).\nReset to sim starts it again." \
+          "Apply to sheet: the analyzer has stopped, so there is no solved device to write.\nReset to sim starts it again." 1 10 \
+          loading {W: the models are loading.} {Apply to sheet: the models are loading. It writes when they have.} \
+          {Apply to sheet: the models are loading: Apply to sheet when they have} ready]
+  if {$ab_had} { set ::autosave_backup $ab0 } else { unset -nocomplain ::autosave_backup }
+
   ## ------------------------------------------- the window moves to another device
+  ## ...while Apply to sheet waits for a solve of the device it is on: that
+  ## Apply is over, and nothing of it reaches the sheet or the new device.
   set srv $::opa::A($id,srv)
   set guard $::opserver::S($srv,pid)
-  xschem unselect_all
-  xschem select instance M_BIAS
-  set id2 [opaw::key]
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  type_in W 7
+  set ::id2 {}
+  after 200 {xschem unselect_all; xschem select instance M_BIAS; set ::id2 [opaw::key]}
+  safe {.opa.tb.apply invoke}
+  set moved_status $::opaw::W(.opa,status)
   settle
+  set id2 $::id2
+  check {A7b the window moved to another transistor while Apply to sheet waited for a solve: nothing is written to the first one, and the new device's status line carries no word of that Apply} \
+    [safe {list [sheet W] [regexp {Apply to sheet} $moved_status] [expr {$id2 ne {} && $id2 eq [opaw::id]}]}] {10 0 1}
   set gone 0
   for {set i 0} {$i < 60 && !$gone} {incr i} {
     set st {}
@@ -397,8 +1051,17 @@ if {!$have} {
     [list [wm title $W] [opa::exists $id] $gone [opa::state $id2] $::opaw::W(.opa,diode) [[ent vds] cget -state]] \
     {{OP Analyzer - M_BIAS  nfet_01v8_lvt} 0 1 ready 1 readonly}
   set id $id2
+  check {T4b on a transistor whose gate is tied to its drain the tip of VDS says that it follows VGS} \
+    [safe {opaw::tip_text [ent vds]}] {VDS follows VGS: the gate is tied to the drain.}
 
   ## ---------------------------------------------------------------- closing
+  ## (with a tip up: it must go with the window)
+  set ::opaw::tip_delay 150
+  park
+  rest_on .opa.tb.mark
+  wpause 400
+  set tip_up [opaw::tip_now]
+  set ::opaw::tip_delay $delay0
   set srv $::opa::A($id,srv)
   set guard $::opserver::S($srv,pid)
   destroy $W
@@ -411,6 +1074,8 @@ if {!$have} {
   }
   check {L19 closing the window ends its analyzer and its ngspice} \
     [list [opa::exists $id] $gone [opaw::id]] {0 1 {}}
+  check {T7 a tip that is up when the window is closed goes with it} \
+    [safe {list $tip_up [winfo exists $::opaw::tip_win] [opaw::tip_now]}] {.opa.tb.mark 0 {}}
   check {L0 the rows this band skips by name are the rows it runs} [lrange $ran $l_from end-0] $L_ROWS
 }
 

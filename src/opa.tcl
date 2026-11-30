@@ -5,9 +5,10 @@
 ## The pieces, in the order a session uses them:
 ##
 ##   context   a dict that describes the picked device and the run it came from.
-##             opa::context_from_instance builds it from the schematic and ASE-L;
-##             nothing below that proc talks to xschem, so the engine also runs
-##             on a hand-written context (the suites do that).
+##             opa::context_from_instance builds it from the schematic and ASE-L.
+##             Apart from it, opa::apply_to_sheet and opa::command (below),
+##             nothing talks to xschem, so the engine also runs on a
+##             hand-written context (the suites do that).
 ##   fixture   a one-device deck. Every `key=value` of the device's netlist line
 ##             is a deck parameter, so a size change is `alterparam` + `reset`
 ##             inside the running ngspice. One set of sources drives the device
@@ -25,6 +26,10 @@
 ##             along the knob finds the value that meets the target; every trial
 ##             of it is one solve.
 ##
+##   sheet     opa::apply_to_sheet writes the sizes back to the transistor on the
+##             schematic: the one place where this file changes the design.
+##   commands  op_analyze and op_design, the analyzer without its window.
+##
 ## Every analyzer is one id with its own state, server and listeners; nothing
 ## here assumes there is only one.
 
@@ -39,6 +44,9 @@ namespace eval opa {
   variable cache_root {}
   ## The most trials one search for a knob makes (the section on design mode).
   variable seek_max 200
+  ## How long a solve may take before ngspice is taken to have stopped
+  ## answering, in ms: what a new analyzer starts with (A($id,solve_timeout)).
+  variable solve_timeout_ms 5000
   ## In a kept fixture, the line the device's own sizes follow (opa::_shape).
   variable sizes_mark "*@ sizes of the device: the .param lines below; they are sent again after a load"
 
@@ -140,6 +148,30 @@ proc opa::parse {text} {
   }
   if {$v != $v || abs($v) > 1e300} { return -code error "'$t' is too large" }
   return $v
+}
+
+## What was typed for an input, as the number the engine takes: {value note}.
+## A size is in the sheet's own unit (on these symbols a W of 1 is one micron).
+## A size typed with a unit of length is read as the metres it says, and the note
+## says what it became: 4u, 500n. The unit says it, not the value: u, n, p, f
+## and a are never a size in the sheet's unit. Everything else is in the sheet's
+## unit, however small: a plain number, a power of ten, and `m`, which is a
+## thousandth of the sheet's unit as it is of a volt (350m is 0.35).
+proc opa::parse_input {id name text} {
+  variable A
+  set v [opa::parse $text]
+  set note {}
+  if {[opa::input_kind $id $name] ne {len} || $v <= 0} { return [list $v $note] }
+  set t [string trim $text]
+  if {[regexp {[unpfa]$} $t]} {
+    set v [format %.12g [expr {$v * 1e6}]]
+    ## (the note names the value on the device's grid, the one that is solved)
+    set grid [dict get $A($id,ctx) grid]
+    set shown $v
+    if {$grid > 0} { set shown [format %.12g [expr {round($v / $grid) * $grid}]] }
+    set note "$name: $t is read as $shown, the sheet's sizes being in microns"
+  }
+  return [list $v $note]
 }
 
 ## ----------------------------------------------- the device's netlist line
@@ -334,7 +366,8 @@ proc opa::new {ctx} {
   set A($id,match) {}
   set A($id,reloads) 0
   set A($id,lastgood) $in
-  set A($id,solve_timeout) 5000
+  variable solve_timeout_ms
+  set A($id,solve_timeout) $solve_timeout_ms
   set A($id,corner0) [dict get $ctx corner]
   set A($id,head0) [dict get $ctx head]
   ## gen: counts the ngspice processes this analyzer has started. An answer
@@ -362,6 +395,30 @@ proc opa::new {ctx} {
   set A($id,stale) 0
   set A($id,seek) {}
   set A($id,memo) {}
+  ## hold: opa::set_inputs is setting several inputs; the solve waits for the
+  ## last of them. held: a solve was asked for meanwhile.
+  set A($id,hold) 0
+  set A($id,held) 0
+  ## together: the names opa::set_inputs is setting as one change.
+  set A($id,together) {}
+  ## foreign_ok: the sizes Apply to sheet last refused to write over (as
+  ## opa::sheet_plan lists them); foreign_at: when it first refused them.
+  set A($id,foreign_ok) {}
+  set A($id,foreign_at) 0
+  ## sheetlimit: name -> {asked got}: the value Apply to sheet last asked the
+  ## sheet for and the one the schematic's own limit made of it.
+  set A($id,sheetlimit) [dict create]
+  ## seen: name -> the values of that size this analyzer knows the sheet to have
+  ## held: the one it opened with and each one it wrote (opa::apply_to_sheet).
+  set seen [dict create]
+  foreach kn [dict get $ctx knobs] {
+    lassign $kn n kind v
+    dict lappend seen $n $v
+    if {[dict exists $ctx sheet $n] && [string is double -strict [dict get $ctx sheet $n]]} {
+      dict lappend seen $n [dict get $ctx sheet $n]
+    }
+  }
+  set A($id,seen) $seen
   return $id
 }
 
@@ -396,6 +453,8 @@ proc opa::match {id} { variable A; return $A($id,match) }
 proc opa::last_ms {id} { variable A; return $A($id,lastms) }
 proc opa::loaded_from {id} { variable A; return $A($id,loadedfrom) }
 proc opa::design {id} { variable A; return $A($id,dz) }
+## The engine's word about the last change of an input ({} when it had none).
+proc opa::note {id} { variable A; return $A($id,note) }
 
 ## Call `cmd <id> <what>` on every change; what is state, status, inputs, outputs
 ## or design.
@@ -862,7 +921,7 @@ proc opa::clamp {id name v} {
       set v [format %.12g $v]
     }
     temp {
-      if {$v < -273.15} { set v -273.15 }
+      if {$v < -273.15} { set v -273.15; set note "T stops at -273.15: nothing is colder" }
       set v [format %.12g $v]
     }
     volt { set v [format %.12g $v] }
@@ -870,9 +929,12 @@ proc opa::clamp {id name v} {
   return [list $v $note]
 }
 
-## Set one input. `value` is a number; text the user typed goes through opa::parse
-## first. Returns the note from the clamp ({} when the value was taken as is).
-proc opa::set_input {id name value} {
+## Set one input. `value` is a number; text the user typed goes through
+## opa::parse_input first. Returns the note from the clamp ({} when the value was
+## taken as is). `said` is a word about how the text was read (a size typed in
+## metres): it goes in front of the clamp's note, so it stays on the status line
+## through the solve the change causes.
+proc opa::set_input {id name value {said {}}} {
   variable A
   if {![dict exists $A($id,in) $name] || $name in {drive diode}} {
     return -code error "opa: no input named $name"
@@ -882,6 +944,7 @@ proc opa::set_input {id name value} {
     return -code error "$name is found by the tool right now; it cannot be set"
   }
   lassign [opa::clamp $id $name $value] v note
+  if {$said ne {}} { set note [expr {$note eq {} ? $said : "$said; $note"}] }
   set in $A($id,in)
   if {[dict get $in $name] == $v} {
     if {$note ne {}} { set A($id,note) $note; opa::_status $id $note }
@@ -895,6 +958,9 @@ proc opa::set_input {id name value} {
   set limits [dict get $A($id,ctx) limits]
   dict for {other rule} $limits {
     if {$other eq $name || [lindex $rule 2] ne $name || ![dict exists $in $other]} { continue }
+    ## (a size that is set in the same change takes its own limit when its turn
+    ## comes: opa::set_inputs)
+    if {$other in $A($id,together)} { continue }
     lassign [opa::clamp $id $other [dict get $in $other]] ov onote
     if {$onote ne {}} {
       dict set in $other $ov
@@ -910,6 +976,50 @@ proc opa::set_input {id name value} {
   if {$note ne {}} { opa::_status $id $note }
   opa::schedule $id
   return $note
+}
+
+## Set several inputs as ONE change: `sets` is {name value ...} by the engine's
+## names. They are taken in a fixed order (the counts, the sizes, the
+## temperature, the voltages, the current), because the limit of one depends on
+## another: a W is limited per finger, a current by the width. So the answer
+## does not depend on the order the caller had them in, and there is one solve
+## for all of them. A count does not push back a size that the same change
+## sets: that size takes its own limit when its turn comes, so no word is left
+## about a value that was never in force. Returns {name note ...}: for each
+## input the note of opa::set_input ({} when the value was taken as given).
+proc opa::set_inputs {id sets} {
+  variable A
+  set order {}
+  foreach want {count len temp volt cur} {
+    dict for {name v} $sets {
+      if {$name ni {drive diode} && [dict exists $A($id,in) $name]
+          && [opa::input_kind $id $name] eq $want} { lappend order $name }
+    }
+  }
+  dict for {name v} $sets {
+    if {$name ni $order} { return -code error "opa: no input named $name" }
+  }
+  set notes {}
+  set A($id,hold) 1
+  set A($id,together) $order
+  set rc [catch {
+    foreach name $order {
+      lappend notes $name [opa::set_input $id $name [dict get $sets $name]]
+    }
+  } err opts]
+  if {![info exists A($id,state)]} {
+    ## a listener closed the analyzer while its inputs were being set
+    unset -nocomplain A($id,hold) A($id,held) A($id,together)
+    return -code error "opa: the analyzer was closed"
+  }
+  set A($id,hold) 0
+  set A($id,together) {}
+  if {$A($id,held)} {
+    set A($id,held) 0
+    opa::schedule $id
+  }
+  if {$rc} { return -options $opts $err }
+  return $notes
 }
 
 ## Which of VGS and ID the user sets: v or i. The other keeps its found value, so
@@ -1128,7 +1238,9 @@ proc opa::set_corner {id sec} {
 
 proc opa::schedule {id} {
   variable A
-  if {![info exists A($id,state)] || $A($id,state) ne {ready}} { return }
+  if {![info exists A($id,state)]} { return }
+  if {$A($id,hold)} { set A($id,held) 1; return }
+  if {$A($id,state) ne {ready}} { return }
   if {$A($id,busy)} { set A($id,dirty) 1; return }
   opa::_solve $id
 }
@@ -2622,8 +2734,9 @@ proc opa::wait {id {timeout 200000}} {
 
 ## ------------------------------------------- the context, from the schematic
 
-## Everything below talks to xschem and ASE-L. It reads; it changes nothing in the
-## schematic, in the session or in the run directory.
+## Everything below talks to xschem and ASE-L. Down to opa::apply_to_sheet it
+## reads: it changes nothing in the schematic, in the session or in the run
+## directory.
 
 proc opa::_tok {str name} {
   if {[info commands ::op_annot::_tok] ne {}} { return [::op_annot::_tok $str $name] }
@@ -2888,9 +3001,12 @@ proc opa::context_from_instance {inst} {
   ## from the number that name stands for.
   set knobs {}
   set notes {}
+  ## sheet: each size as the schematic writes it, a number or a name (opa::sheet_plan).
+  set sheet [dict create]
   foreach {name kind} {W len L len nf count mult count w len l len ng count m count} {
     if {![dict exists $props $name]} { continue }
     set raw [string trim [dict get $props $name] "\"' "]
+    dict set sheet $name $raw
     if {![string is double -strict $raw]} {
       set got {}
       catch {
@@ -3034,7 +3150,9 @@ proc opa::context_from_instance {inst} {
               props $props limits $limits grid 0.005 imax_per_w 2e-3 vmax $vmax \
               bias $bias diode $diode drive [expr {$diode && [dict exists $bias id] ? {i} : {v}}] \
               sim $sim simnote $simnote toplist $toplist notes $notes dir $dir cache $cache \
-              source [dict get $rs source] corner {}]
+              source [dict get $rs source] corner {} sheet $sheet schname {} winpath {}]
+  catch {dict set ctx schname [xschem get schname]}
+  catch {dict set ctx winpath [xschem get current_win_path]}
   catch {
     set sec {}
     foreach m [ase::state_get [dict get $rs state] models] { lappend sec [dict get $m section] }
@@ -3070,3 +3188,757 @@ proc opa::context_from_instance {inst} {
   dict set ctx literal $literal
   return $ctx
 }
+
+## ----------------------------------------------------- back to the schematic
+
+## From here on the engine also WRITES: opa::apply_to_sheet changes the sizes of
+## one instance on the schematic, and nothing else does.
+
+namespace eval opa {
+  ## How long after Apply to sheet refused to write over an edit of the sheet a
+  ## second press counts as "yes, write over it", in ms.
+  variable foreign_wait_ms 700
+}
+
+## A size as the sheet holds it now: the instance's own property, else the
+## symbol's default.
+proc opa::_sheet_text {inst name} {
+  set v [opa::_tok [xschem getprop instance $inst] $name]
+  if {$v eq {}} { set v [opa::_tok [xschem getprop instance $inst cell::template] $name] }
+  return [string trim $v "\"' "]
+}
+
+## A size as it is written on the sheet: every figure it has, so that what is
+## written is what was solved (W = 1005.005 keeps its last digit; six figures
+## would write 1005 and solve 1005.005). The window's fields show a size with
+## the same figures (opaw::field_text).
+proc opa::size_text {id name v} {
+  if {![string is double -strict $v]} { return $v }
+  if {[opa::input_kind $id $name] eq {count}} { return [expr {int(round($v))}] }
+  return [format %.9g $v]
+}
+
+## Has this analyzer seen that value of that size on the sheet (when it was
+## opened, or as something it wrote there)?
+proc opa::_sheet_seen {id name value} {
+  variable A
+  if {![dict exists $A($id,seen) $name]} { return 0 }
+  foreach s [dict get $A($id,seen) $name] {
+    if {abs($value - $s) <= 1e-9 * (abs($value) + abs($s))} { return 1 }
+  }
+  return 0
+}
+
+## What Apply to sheet would write, with nothing changed. `now` is name -> the
+## text the sheet holds (default: what it held when the context was read).
+## Returns
+##   {changes {name text ...} was {name text ...} kept {name text ...}
+##    foreign {name text ...} held {name text ...}}.
+## changes: the sizes whose value here is not the sheet's.
+## kept: a size the sheet writes as a NAME (a parameter of the cell, a design
+##   variable) is never replaced by a number; it is listed, with the name, when
+##   its value here is no longer the one the name stood for.
+## foreign: a size to be written over a value this analyzer has never seen on
+##   the sheet (not the one it opened with, not one it wrote): the sheet was
+##   edited after the window read it, and writing would undo that edit.
+##   opa::apply_to_sheet writes nothing then.
+## held: a size the schematic's own limit keeps at another value than the
+##   window's: Apply asked for the window's value before and the sheet made this
+##   of it. It is not written again.
+proc opa::sheet_plan {id {now {}}} {
+  variable A
+  set ctx $A($id,ctx)
+  if {$now eq {} && [dict exists $ctx sheet]} { set now [dict get $ctx sheet] }
+  set changes {}
+  set was {}
+  set kept {}
+  set foreign {}
+  set held {}
+  foreach kn [dict get $ctx knobs] {
+    lassign $kn name kind v0
+    set v [dict get $A($id,in) $name]
+    set cur {}
+    if {[dict exists $now $name]} { set cur [dict get $now $name] }
+    if {[string is double -strict $cur]} {
+      ## The schematic's own limit has made $cur of this very value before:
+      ## writing it again would only add a step to the schematic's undo.
+      if {[dict exists $A($id,sheetlimit) $name]} {
+        lassign [dict get $A($id,sheetlimit) $name] asked got
+        if {abs($v - $asked) <= 1e-9 * (abs($v) + abs($asked))
+            && abs($cur - $got) <= 1e-9 * (abs($cur) + abs($got))
+            && abs($v - $cur) > 1e-9 * (abs($v) + abs($cur))} {
+          lappend held $name $cur
+          continue
+        }
+      }
+      if {abs($v - $cur) > 1e-9 * (abs($v) + abs($cur))} {
+        if {![opa::_sheet_seen $id $name $cur]} { lappend foreign $name $cur }
+        lappend changes $name [opa::size_text $id $name $v]
+        lappend was $name $cur
+      }
+    } elseif {abs($v - $v0) > 1e-9 * (abs($v) + abs($v0))} {
+      lappend kept $name $cur
+    }
+  }
+  return [dict create changes $changes was $was kept $kept foreign $foreign held $held]
+}
+
+## Write the sizes of this analyzer to the transistor on the schematic: one
+## change of the instance's properties, so one step of the schematic's undo.
+## Returns opa::sheet_plan's answer for what was done, with `limited {name text
+## ...}` for a size the schematic's own rules corrected on the way in. The
+## analyzer takes the corrected value where it can; where it cannot (the size
+## is the knob of the Design row, or the value is off its grid) the next Apply
+## leaves that size alone and lists it as `held`. Raises, in words the status line can
+## show: while the models load or a solve is under way; when the analyzer has
+## stopped; when the schematic on screen, or the schematic window, is not the
+## one the device was read from; when the device is no longer there; when the
+## sheet was edited after the window read it (the first time: a second call on
+## the same edit, opa::foreign_wait_ms later or more, writes over it); when
+## xschem refuses the change (a schematic that is read only).
+proc opa::apply_to_sheet {id} {
+  variable A
+  variable foreign_wait_ms
+  set ctx $A($id,ctx)
+  set inst [dict get $ctx inst]
+  switch -- $A($id,state) {
+    ready {}
+    loading { return -code error "the models are loading: Apply to sheet when they have" }
+    failed { return -code error "the analyzer has stopped ($A($id,status)): there is no solved device to write" }
+    default { return -code error "the analyzer has not started: there is no solved device to write" }
+  }
+  if {$A($id,busy) || $A($id,dirty) || [llength $A($id,deferred)]} {
+    return -code error "a solve is under way: Apply to sheet when it has ended"
+  }
+  set here {}
+  catch {set here [xschem get schname]}
+  set there {}
+  if {[dict exists $ctx schname]} { set there [dict get $ctx schname] }
+  if {$there ne {} && $here ne $there} {
+    return -code error "the schematic on screen ([file tail $here]) is not the one $inst was read from ([file tail $there]): go back to it, then Apply to sheet"
+  }
+  set win {}
+  catch {set win [xschem get current_win_path]}
+  if {[dict exists $ctx winpath] && [dict get $ctx winpath] ne {} && $win ne [dict get $ctx winpath]} {
+    return -code error "the schematic window in front is not the one $inst was read from, though it shows the same file: go back to that window, then Apply to sheet"
+  }
+  if {[catch {xschem getprop instance $inst cell::name} cell] || $cell ne [dict get $ctx cell]} {
+    return -code error "$inst is no longer the [dict get $ctx cell] this window opened on"
+  }
+  set now [dict create]
+  foreach kn [dict get $ctx knobs] {
+    dict set now [lindex $kn 0] [opa::_sheet_text $inst [lindex $kn 0]]
+  }
+  ## A size the sheet holds at the window's own value is one the analyzer has
+  ## now seen there, whoever wrote it.
+  dict for {name text} $now {
+    if {[string is double -strict $text] && [dict exists $A($id,in) $name]
+        && abs($text - [dict get $A($id,in) $name]) <= 1e-9 * (abs($text) + abs([dict get $A($id,in) $name]))
+        && ![opa::_sheet_seen $id $name $text]} {
+      dict lappend A($id,seen) $name $text
+    }
+  }
+  set plan [opa::sheet_plan $id $now]
+  if {[llength [dict get $plan foreign]]} {
+    ## The first press says what it would write over and writes nothing. A
+    ## second press on the same edit, after the time it takes to read that,
+    ## writes: the user has been told. (Two presses in a row are one.)
+    set f [dict get $plan foreign]
+    set t [clock milliseconds]
+    if {$A($id,foreign_ok) ne $f || $t - $A($id,foreign_at) < $foreign_wait_ms} {
+      if {$A($id,foreign_ok) ne $f} { set A($id,foreign_at) $t }
+      set A($id,foreign_ok) $f
+      set said {}
+      foreach {name text} $f {
+        lappend said "$name is $text on the sheet and [opa::size_text $id $name [dict get $A($id,in) $name]] here"
+      }
+      return -code error "the sheet was changed after this window read it ([join $said {, }]): press Apply to sheet again to write over it"
+    }
+  }
+  set A($id,foreign_ok) {}
+  dict set plan limited {}
+  set changes [dict get $plan changes]
+  if {![llength $changes]} { return $plan }
+  set p [xschem getprop instance $inst]
+  foreach {name text} $changes { set p [xschem subst_tok $p $name $text] }
+  if {[catch {xschem setprop instance $inst allprops $p} err]} {
+    return -code error "the schematic did not take the change: $err"
+  }
+  ## What the sheet holds now. The schematic applies the PDK's limits to an edit,
+  ## so a size can come back corrected: that value is the one in force, on the
+  ## sheet and, from here on, in this analyzer.
+  set got {}
+  set limited {}
+  foreach {name text} $changes {
+    set back [opa::_sheet_text $inst $name]
+    lappend got $name $back
+    dict set A($id,ctx) sheet $name $back
+    if {[string is double -strict $back]} {
+      dict lappend A($id,seen) $name $back
+      if {abs($back - $text) > 1e-9 * (abs($back) + abs($text))} {
+        lappend limited $name $back
+        ## The analyzer takes the sheet's value where it can (not while the
+        ## size is the knob of the Design row, and only onto its own grid).
+        ## What it then holds is the value this limit has answered.
+        catch {opa::set_input $id $name $back "$name is $back on the sheet: the schematic's own limit for it"}
+        dict set A($id,sheetlimit) $name [list [dict get $A($id,in) $name] $back]
+      }
+    }
+  }
+  dict set plan changes $got
+  dict set plan limited $limited
+  return $plan
+}
+
+## -------------------------------------------------------------- commands
+
+## op_analyze and op_design: the analyzer without its window, for the CIW, a
+## script or a key. Spec: doc/claude/specs/op_analyzer.md, the section on
+## commands.
+##
+##   op_analyze ?instance? ?name=value ...? ?output=name,name,...? ?quiet=1?
+##   op_design  ?instance? measure=row target=value knob=input ?name=value ...?
+##              ?output=...? ?quiet=1?
+##
+## With no instance the transistor selected on the schematic is taken. A command
+## prints what it found in the CIW and returns nothing; with quiet=1 it prints
+## nothing and returns what it found as a dict.
+
+namespace eval opa {
+  ## The analyzer the last command used, kept so that the next command on the
+  ## same device at the same bias finds its ngspice running: {signature id}.
+  variable cmd_kept {}
+  ## How long it is kept with no command, in ms; and the timer that ends it.
+  variable cmd_keep_ms 300000
+  variable cmd_timer {}
+  ## How long a command waits for a solve, in ms.
+  variable cmd_timeout 120000
+  ## 1 while a command runs. A command waits for its solves in the event loop,
+  ## so a second one can start meanwhile (a key pressed twice); it is turned
+  ## away, because the two would share the one kept analyzer.
+  variable cmd_busy 0
+  ## 1 once the CIW has been told so while that command runs.
+  variable cmd_busy_said 0
+}
+
+## A line for the user: the CIW; with no window system (xschem --nogui, where
+## there is no CIW to read) the standard output.
+proc opa::say {msg} {
+  if {[info commands winfo] eq {} || [catch {xschem::notify $msg}]} { catch {puts $msg} }
+}
+
+## The names in a list written with commas, blanks, braces or quotes.
+proc opa::_cmd_list {text} {
+  return [regexp -all -inline {[^\s,{}\[\]"']+} $text]
+}
+
+## Split the words of a command: {inst <name or {}> set {name text ...} output
+## {names} quiet 0|1}. The first word is the instance unless it is name=value.
+## Names are lower case here. Words after output= that are not name=value are
+## more outputs, so `output=vgs vdsat gm` needs no quotes. Pure.
+proc opa::cmd_words {words} {
+  set inst {}
+  set kv {}
+  set outs {}
+  set quiet 0
+  set last {}
+  set i 0
+  foreach w $words {
+    if {[regexp {^([A-Za-z_][A-Za-z0-9_/\-]*)=(.*)$} $w -> k v]} {
+      set k [string tolower $k]
+      set last $k
+      if {$k in {output outputs}} {
+        set last output
+        foreach n [opa::_cmd_list $v] { lappend outs $n }
+      } elseif {$k eq {quiet}} {
+        set quiet [opa::_cmd_flag quiet $v]
+      } else {
+        if {[dict exists $kv $k]} { return -code error "$k is given twice" }
+        dict set kv $k [string trim $v "\"'{} "]
+      }
+    } elseif {$i == 0} {
+      set inst $w
+    } elseif {$last eq {output}} {
+      foreach n [opa::_cmd_list $w] { lappend outs $n }
+    } else {
+      return -code error "'$w' is neither name=value nor a name after output="
+    }
+    incr i
+  }
+  return [dict create inst $inst set $kv output $outs quiet $quiet]
+}
+
+## A word that says yes or no: 1 (or yes, true, on) or 0 (or no, false, off).
+## Anything else is refused, so `diode=maybe` is not read as a no.
+proc opa::_cmd_flag {name text} {
+  set t [string tolower [string trim $text "\"'{} "]]
+  if {$t in {1 yes true on}} { return 1 }
+  if {$t in {0 no false off}} { return 0 }
+  return -code error "$name is 1 or 0, not '$text'"
+}
+
+## The engine's name of an input as a command writes it, and the sign its value
+## takes: {name sign}, or {} for a name that is no input. vgs is V(gate) minus
+## V(source) and vsg the other way round, whatever the device; the engine works
+## with the one that is positive when the device is on.
+proc opa::cmd_input {id word} {
+  variable A
+  set w [string tolower $word]
+  foreach kn [dict get $A($id,ctx) knobs] {
+    if {[string tolower [lindex $kn 0]] eq $w} { return [list [lindex $kn 0] 1] }
+  }
+  set sgn [dict get $A($id,ctx) sgn]
+  switch -- $w {
+    vgs { return [list vgs $sgn] }
+    vsg { return [list vgs [expr {-$sgn}]] }
+    vds { return [list vds $sgn] }
+    vsd { return [list vds [expr {-$sgn}]] }
+    vbs { return [list vbs $sgn] }
+    vsb { return [list vbs [expr {-$sgn}]] }
+    id - ids { return [list id 1] }
+    temp - t { return [list temp 1] }
+  }
+  return {}
+}
+
+## The name an answer gives an input: the one that, written back as name=value
+## with the answer's value, asks for the same thing. A size keeps the name the
+## sheet gives it. On a PMOS the voltages are vsg, vsd and vsb, the ones the
+## engine holds (positive when the device is on).
+proc opa::cmd_name {id name} {
+  if {$name in {vgs vds vbs}} { return [string tolower [opa::input_label $id $name]] }
+  return $name
+}
+
+## The row of the operating point a command names: its own name or the label
+## the window shows (gm/id), in any case, or another PDK's name for it.
+proc opa::cmd_row {id word} {
+  variable alias
+  set w [string tolower $word]
+  set names {}
+  foreach r [opa::rows $id] { lappend names [lindex $r 0] }
+  foreach n $names {
+    if {[string tolower $n] eq $w || [string tolower [opa::label $n]] eq $w} { return $n }
+  }
+  if {[dict exists $alias $w] && [dict get $alias $w] in $names} { return [dict get $alias $w] }
+  return {}
+}
+
+## Wait for the analyzer; raise with its own sentence when it did not get there.
+proc opa::_cmd_wait {id} {
+  variable cmd_timeout
+  if {![opa::exists $id]} { return -code error "the command's analyzer was closed while it waited" }
+  set st [opa::wait $id $cmd_timeout]
+  if {$st ne {ready}} {
+    set why {the analyzer was closed while the command waited}
+    if {[opa::exists $id]} { set why [opa::status $id] }
+    if {$st eq {timeout}} { set why "no answer from ngspice within [expr {$cmd_timeout / 1000}] s" }
+    return -code error $why
+  }
+}
+
+## The files a model file reads in turn, as {path section} pairs: its
+## `.include` lines and its `.lib <file> <section>` lines, each path as it
+## stands or beside the file. With a section named, only the lines of that
+## section of the file (and the lines outside any) are followed, as ngspice
+## reads them. Remembered per file, section and version of the file, so a file
+## is read for this once.
+namespace eval opa { variable incl_of [dict create] }
+proc opa::_cmd_includes {file {section {}}} {
+  variable incl_of
+  set section [string tolower $section]
+  set key [list $file $section [file mtime $file] [file size $file]]
+  if {[dict exists $incl_of $key]} { return [dict get $incl_of $key] }
+  set found {}
+  if {![catch {open $file r} fh]} {
+    set text [read $fh]
+    close $fh
+    ## the section the scan is in; {} outside any. (Blanks and tabs, not \s:
+    ## that would run on into the next line.)
+    set in {}
+    foreach {all word rest} [regexp -all -inline -line -nocase {^[ \t]*\.(include|inc|lib|endl)\M[ \t]*(.*)$} $text] {
+      set word [string tolower $word]
+      set rest [string trim $rest]
+      if {$word eq {endl}} { set in {}; continue }
+      ## `.lib name` alone opens a section of this file
+      if {$word eq {lib} && ![regexp {\S\s+\S} $rest]} {
+        set in [string tolower [string trim $rest "\"'"]]
+        continue
+      }
+      if {$section ne {} && $in ne {} && $in ne $section} { continue }
+      set path {}
+      set sec {}
+      if {![regexp {^"([^"]+)"\s*(\S*)} $rest -> path sec] && ![regexp {^'([^']+)'\s*(\S*)} $rest -> path sec]} {
+        regexp {^(\S+)\s*(\S*)} $rest -> path sec
+      }
+      if {$path eq {}} { continue }
+      if {$word ne {lib}} { set sec {} }
+      if {[file pathtype $path] ne {absolute}} { set path [file join [file dirname $file] $path] }
+      set pair [list $path [string tolower [string trim $sec "\"'"]]]
+      if {[file isfile $path] && $pair ni $found} { lappend found $pair }
+    }
+  }
+  ## (one entry per file and section: an older version of the file is dropped)
+  dict for {k v} $incl_of {
+    if {[lindex $k 0] eq $file && [lindex $k 1] eq $section} { dict unset incl_of $k }
+  }
+  dict set incl_of $key $found
+  return $found
+}
+
+## What makes two commands' devices the same: the context without its own
+## folder, and the time and size of every model file: the ones the deck names
+## and the ones those read in turn. So a model file written again is read
+## again. A file written within the last two seconds never counts as the same
+## (a file's time is in whole seconds: a second write in the same second, at
+## the same length, could not be told from the first).
+proc opa::_cmd_signature {ctx} {
+  set sig [dict remove $ctx dir]
+  ## {path section} pairs still to look at
+  set todo {}
+  if {[dict exists $ctx head]} {
+    foreach h [dict get $ctx head] {
+      if {![regexp -nocase {^\s*\.(include|inc|lib)\M\s*(.*)$} $h -> word rest]} { continue }
+      set rest [string trim $rest]
+      set path {}
+      set sec {}
+      if {![regexp {^"([^"]+)"\s*(\S*)} $rest -> path sec] && ![regexp {^'([^']+)'\s*(\S*)} $rest -> path sec]} {
+        regexp {^(\S+)\s*(\S*)} $rest -> path sec
+      }
+      if {[string tolower $word] ne {lib}} { set sec {} }
+      set pair [list $path [string tolower [string trim $sec "\"'"]]]
+      if {$path ne {} && [file isfile $path] && $pair ni $todo} { lappend todo $pair }
+    }
+  }
+  set files {}
+  set now [clock seconds]
+  for {set i 0} {$i < [llength $todo] && $i < 400} {incr i} {
+    lassign [lindex $todo $i] f sec
+    set mt [file mtime $f]
+    lappend files $f $mt [file size $f]
+    if {$now - $mt < 2} { lappend files [clock clicks] }
+    foreach inc [opa::_cmd_includes $f $sec] { if {$inc ni $todo} { lappend todo $inc } }
+  }
+  return [list $sig $files]
+}
+
+## An analyzer for this context: the one the last command left when it was
+## made for the same device at the same bias with the same model files (put
+## back to its opening state), else a new one.
+proc opa::_cmd_analyzer {ctx} {
+  variable cmd_kept
+  variable cmd_timer
+  catch {after cancel $cmd_timer}
+  set same [opa::_cmd_signature $ctx]
+  if {[llength $cmd_kept] == 2} {
+    lassign $cmd_kept ksig kid
+    if {[opa::exists $kid] && $ksig eq $same && [opa::state $kid] eq {ready}} {
+      opa::reset $kid
+      return $kid
+    }
+    catch {opa::destroy $kid}
+    set cmd_kept {}
+  }
+  set id [opa::new $ctx]
+  opa::connect $id
+  set cmd_kept [list $same $id]
+  return $id
+}
+
+## Give up the kept analyzer (and its ngspice).
+proc opa::cmd_forget {} {
+  variable cmd_kept
+  variable cmd_timer
+  catch {after cancel $cmd_timer}
+  if {[llength $cmd_kept] == 2} { catch {opa::destroy [lindex $cmd_kept 1]} }
+  set cmd_kept {}
+}
+
+## Run one command on a context: `what` is analyze or design, `req` is
+## opa::cmd_words' answer. Returns the dict of what was found. Everything the
+## schematic is asked is in the context, so this runs on a hand-written one.
+## One command at a time: a second one that starts while the first waits for
+## its solve is refused.
+proc opa::cmd_run {what ctx req} {
+  variable cmd_keep_ms
+  variable cmd_timer
+  variable cmd_busy
+  variable cmd_busy_said
+  if {$cmd_busy} {
+    return -code error -errorcode {OPA BUSY} "the command before this one is still running: this one was not run"
+  }
+  set cmd_busy 1
+  set cmd_busy_said 0
+  set rc [catch {
+    set id [opa::_cmd_analyzer $ctx]
+    opa::_cmd_body $what $id $req
+  } res opts]
+  set cmd_busy 0
+  if {$rc} {
+    ## A request that was refused (a name that is no input, a value that is no
+    ## number) leaves the analyzer good for the next command, which puts it back
+    ## to its opening state anyway. One that is no longer ready is given up.
+    if {![info exists id] || ![opa::exists $id] || [opa::state $id] ne {ready}} {
+      opa::cmd_forget
+    } else {
+      set cmd_timer [after $cmd_keep_ms opa::cmd_forget]
+    }
+    return -options $opts $res
+  }
+  set cmd_timer [after $cmd_keep_ms opa::cmd_forget]
+  return $res
+}
+
+proc opa::_cmd_body {what id req} {
+  variable A
+  opa::_cmd_wait $id
+  set kv [dict get $req set]
+  set notes {}
+
+  ## design: what is asked for
+  set target {}
+  set knob {}
+  set want {}
+  if {$what eq {design}} {
+    foreach need {measure target knob} {
+      if {![dict exists $kv $need]} {
+        return -code error "op_design needs measure=<row> target=<value> knob=<input>; $need is missing"
+      }
+    }
+    set target [opa::cmd_row $id [dict get $kv measure]]
+    if {$target eq {}} {
+      return -code error "the operating point has no row named [dict get $kv measure]"
+    }
+    set k [opa::cmd_input $id [dict get $kv knob]]
+    set knob [lindex $k 0]
+    set sizes {}
+    foreach kn [dict get $A($id,ctx) knobs] { lappend sizes [lindex $kn 0] }
+    if {$knob eq {} || ($knob ni $sizes && $knob ni {vgs id vds})} {
+      return -code error "[dict get $kv knob] cannot be the knob: the knob is a size ([join $sizes {, }]), vgs or id, or vds"
+    }
+    ## The target is in the sense its row has in the window: on a PMOS the rows
+    ## vgs, vds, vth and vdsat are positive when the device is on.
+    if {[catch {opa::parse [dict get $kv target]} want]} {
+      return -code error "target: $want"
+    }
+    set kv [dict remove $kv measure target knob]
+  }
+
+  ## the inputs, by the engine's names
+  set sets {}
+  foreach {word text} $kv {
+    if {$word in {corner diode}} { continue }
+    set m [opa::cmd_input $id $word]
+    if {$m eq {}} {
+      set ok {}
+      foreach kn [dict get $A($id,ctx) knobs] { lappend ok [lindex $kn 0] }
+      return -code error "$word is not an input of this device (its inputs: [join $ok {, }], vgs, vds, vbs, id, temp, corner, diode)"
+    }
+    lassign $m name sign
+    if {[dict exists $sets $name]} { return -code error "[opa::input_label $id $name] is given twice" }
+    if {[catch {opa::parse_input $id $name $text} pv]} {
+      return -code error "[opa::input_label $id $name]: $pv"
+    }
+    lassign $pv v note
+    if {$note ne {}} { lappend notes $note }
+    dict set sets $name [expr {$sign < 0 ? -$v : $v}]
+  }
+  if {[dict exists $sets vgs] && [dict exists $sets id]} {
+    return -code error "vgs and id are both given: one of them is found from the other"
+  }
+  if {$knob ne {} && [dict exists $sets $knob]} {
+    return -code error "[opa::input_label $id $knob] is the knob: it is found, so it cannot be given as well"
+  }
+  if {$knob in {vgs id} && [dict exists $sets [expr {$knob eq {vgs} ? {id} : {vgs}}]]} {
+    return -code error "with [opa::input_label $id $knob] as the knob the other of VGS and ID is found from it: it cannot be given"
+  }
+  set diode {}
+  if {[dict exists $kv diode]} { set diode [opa::_cmd_flag diode [dict get $kv diode]] }
+  set tied [expr {$diode ne {} ? $diode : [dict get $A($id,in) diode]}]
+  if {$tied && ([dict exists $sets vds] || $knob eq {vds})} {
+    return -code error "the gate is tied to the drain, so [opa::input_label $id vds] follows [opa::input_label $id vgs]: give diode=0 to set it"
+  }
+
+  ## gate tied to drain, corner, which of VGS and ID is given
+  if {$diode ne {} && $diode != [dict get $A($id,in) diode]} {
+    opa::set_diode $id $diode
+    opa::_cmd_wait $id
+  }
+  if {[dict exists $kv corner]} {
+    set sec [dict get $kv corner]
+    if {$sec eq {}} { return -code error "corner= needs the name of a corner: one of [join [opa::corners $id] {, }]" }
+    ## a corner's name in any case
+    foreach c [opa::corners $id] {
+      if {[string tolower $c] eq [string tolower $sec]} { set sec $c }
+    }
+    if {$sec ne [dict get $A($id,ctx) corner]} {
+      opa::set_corner $id $sec
+      opa::_cmd_wait $id
+    }
+  }
+  set drive {}
+  if {[dict exists $sets id] || $knob eq {id}} { set drive i }
+  if {[dict exists $sets vgs] || $knob eq {vgs}} { set drive v }
+  if {$drive ne {} && $drive ne [dict get $A($id,in) drive]} {
+    opa::set_drive $id $drive
+    opa::_cmd_wait $id
+  }
+  ## every input as ONE change: the answer does not depend on the order of the
+  ## words (a current is limited by the width the same command gives)
+  set clamped [dict create]
+  set pre [dict create]
+  if {[dict size $sets]} {
+    set clamped [opa::set_inputs $id $sets]
+    dict for {name note} $clamped {
+      if {$note ne {} && $note ni $notes} { lappend notes $note }
+      dict set pre $name [dict get $A($id,in) $name]
+    }
+  }
+  opa::_cmd_wait $id
+
+  set found {}
+  set dmsg {}
+  if {$what eq {design}} {
+    opa::design_on $id $target $knob $want
+    opa::_cmd_wait $id
+    set dz [opa::design $id]
+    set dmsg [dict get $dz msg]
+    set found [dict create target $target wanted [dict get $dz value] knob [opa::cmd_name $id $knob] \
+                 value [dict get $A($id,in) $knob] how [dict get $dz how] \
+                 reached [dict get $dz reached] msg $dmsg]
+  }
+
+  ## An input that is not in force as it was given, where no sentence of the
+  ## engine has said so yet: a size off the grid, a count that is no whole
+  ## number, a size the models have no device for (put back after the solve).
+  dict for {name given} $sets {
+    set lab [opa::input_label $id $name]
+    set got [dict get $A($id,in) $name]
+    set was [dict get $pre $name]
+    if {abs($got - $was) > 1e-9 * (abs($got) + abs($was))} {
+      lappend notes "$lab: [opa::size_text $id $name $got] was solved, not [format %.9g $given] (the models have no device there: it was put back)"
+    } elseif {[dict get $clamped $name] eq {} && abs($got - $given) > 1e-9 * (abs($got) + abs($given))} {
+      set why [expr {[opa::input_kind $id $name] eq {len}
+                     ? "sizes are on a grid of [dict get $A($id,ctx) grid]" : "it is a whole number"}]
+      lappend notes "$lab: [opa::size_text $id $name $got] was solved, not [format %.9g $given] ($why)"
+    }
+    if {[dict exists $A($id,ctx) vmax $name] && abs($got) > [dict get $A($id,ctx) vmax $name] + 1e-9} {
+      lappend notes "$lab = [format %.4g $got] V is more than the [dict get $A($id,ctx) vmax $name] V this device is made for"
+    }
+  }
+  ## With no operating point the status line says why, and the rows are empty.
+  set st [opa::status $id]
+  if {![dict size $A($id,out)] && $st ne {} && $st ni $notes} { lappend notes $st }
+
+  ## the rows asked for; with none, the summary list a window opens with
+  set rows {}
+  foreach word [dict get $req output] {
+    set r [opa::cmd_row $id $word]
+    if {$r eq {}} { return -code error "the operating point has no row named $word" }
+    if {$r ni $rows} { lappend rows $r }
+  }
+  if {![llength $rows]} {
+    foreach r [opa::rows $id] { if {[lindex $r 1] eq {top}} { lappend rows [lindex $r 0] } }
+  }
+  set out {}
+  foreach r $rows {
+    lappend out $r [expr {[dict exists $A($id,out) $r] ? [dict get $A($id,out) $r] : {}}]
+  }
+  ## the inputs under the names that ask for them again (opa::cmd_name)
+  set in {}
+  dict for {k v} $A($id,in) {
+    if {$k in {drive diode}} { lappend in $k $v } else { lappend in [opa::cmd_name $id $k] $v }
+  }
+  set ans [dict create inst [dict get $A($id,ctx) inst] type [dict get $A($id,ctx) type] \
+             inputs $in outputs $out notes $notes status $st]
+  if {$what eq {design}} { dict set ans design $found }
+  return $ans
+}
+
+## What a command prints: one line for the device and what was given, a line
+## for each note, one for the knob when there is one, one for the rows.
+proc opa::cmd_lines {what ans} {
+  set in [dict get $ans inputs]
+  set head "[expr {$what eq {design} ? {op_design} : {op_analyze}}] [dict get $ans inst]:"
+  foreach k {W L nf mult w l ng m} {
+    if {[dict exists $in $k]} { append head " $k=[format %.9g [dict get $in $k]]" }
+  }
+  ## a PMOS reads VSG, VSD, VSB: the values are the ones that are positive when
+  ## the device is on
+  foreach {k kind} {vgs volt vsg volt vds volt vsd volt vbs volt vsb volt id cur temp temp} {
+    if {[dict exists $in $k]} {
+      append head " [expr {$k eq {temp} ? {T} : [string toupper $k]}]=[opa::fmt [dict get $in $k] $kind]"
+    }
+  }
+  set lines [list $head]
+  foreach n [dict get $ans notes] { lappend lines "  note: $n" }
+  if {[dict exists $ans design]} {
+    set d [dict get $ans design]
+    set m [dict get $d msg]
+    if {$m eq {}} { set m "[dict get $d knob] = [dict get $d value] ([dict get $d how])" }
+    lappend lines "  $m"
+  }
+  set row {}
+  foreach {name v} [dict get $ans outputs] {
+    ## (no expr around a formatted number: it would turn 0.520 back into 0.52)
+    set text ?
+    if {$v ne {}} { set text [opa::fmt $v [opa::output_kind $name]] }
+    lappend row "[opa::label $name] = $text"
+  }
+  if {[llength $row]} { lappend lines "  [join $row {   }]" }
+  return $lines
+}
+
+proc opa::cmd_usage {what} {
+  if {$what eq {design}} {
+    return {usage: op_design ?instance? measure=<row> target=<value> knob=<input> ?name=value ...? ?output=row,row,...? ?quiet=1?}
+  }
+  return {usage: op_analyze ?instance? ?name=value ...? ?output=row,row,...? ?quiet=1?   (names: the device's sizes, vgs vds vbs or vsg vsd vsb, id, temp, corner, diode)}
+}
+
+## The command as the user types it. `what` is analyze or design. It prints
+## what it found and returns nothing, so that the CIW, which shows what a
+## command returns, shows the lines and not the dict under them; with quiet=1 it
+## prints nothing and returns the dict. A second command that starts while one
+## is running is told so in the CIW and returns nothing: from a key that was
+## pressed twice an error would be a dialog.
+proc opa::command {what words} {
+  variable cmd_busy_said
+  set usage [opa::cmd_usage $what]
+  if {[lindex $words 0] in {help -help --help ?}} {
+    opa::say $usage
+    return {}
+  }
+  if {[catch {opa::cmd_words $words} req]} { return -code error "$req\n$usage" }
+  set inst [dict get $req inst]
+  if {$inst eq {}} {
+    set what_sel none
+    set name {}
+    catch {lassign [rdw::_selected_instance] what_sel name}
+    if {$what_sel ne {one}} {
+      return -code error "name the transistor, or select one on the schematic first\n$usage"
+    }
+    set inst $name
+  }
+  if {[catch {opa::context_from_instance $inst} ctx]} { return -code error $ctx }
+  if {[catch {opa::cmd_run $what $ctx $req} ans opts]} {
+    ## Typed or on a key, a command turned away because another is running
+    ## says so in the CIW, once while that one runs, and is no error (from a
+    ## key an error would be a dialog). A script (quiet=1) gets the error: an
+    ## empty answer would pass for a dict.
+    if {[dict get $opts -errorcode] eq {OPA BUSY} && ![dict get $req quiet]} {
+      if {!$cmd_busy_said} {
+        set cmd_busy_said 1
+        opa::say "[expr {$what eq {design} ? {op_design} : {op_analyze}}]: $ans"
+      }
+      return {}
+    }
+    return -options $opts $ans
+  }
+  if {[dict get $req quiet]} { return $ans }
+  foreach l [opa::cmd_lines $what $ans] { opa::say $l }
+  return {}
+}
+
+proc op_analyze {args} { return [opa::command analyze $args] }
+proc op_design {args} { return [opa::command design $args] }

@@ -46,6 +46,12 @@ if {[info commands ::opa::new] eq {}} {
   source [file join $repo src opserver.tcl]
   source [file join $repo src opa.tcl]
 }
+## A solve that ngspice does not answer in time is put back by the engine and
+## the device loaded again; the lines between the rows below take a change that
+## opa::wait has waited for to be in force. On a machine that is busy with other
+## work a solve can take seconds, so the analyzers of this suite wait long for
+## one; the rows about a solve that is not answered set their own time.
+set ::opa::solve_timeout_ms 60000
 
 ## ------------------------------------------------------------------ numbers
 check {N1 a current keeps three figures and a suffix} \
@@ -570,6 +576,194 @@ check {KT9 a row without a value where the device has an operating point is said
   [list $m1 $m2] {{vth has no value at any W the search tried  (2 solves, 5 ms)} {no operating point with W between 1 and 2  (2 solves, 5 ms)}}
 opa::destroy $kid
 
+## ---------------------------------------- the commands and Apply, no ngspice
+## The words of op_analyze and op_design, the names they take, a size typed in
+## metres, and what Apply to sheet would write. Nothing here solves anything.
+
+## A product call for a row: its answer, or RAISED and the first line of the
+## error, so that a product that raises fails the row it broke, by name.
+proc safe {script} {
+  if {[catch {uplevel 1 $script} r]} { return "RAISED: [lindex [split $r \n] 0]" }
+  return $r
+}
+check {CW1 the words of a command: the first is the instance unless it is name=value; names are lower case; output= takes names with commas, in braces, in quotes or as the words that follow it} \
+  [list [safe {opa::cmd_words {M1 id=4u output=vgs,vdsat,gm}}] \
+        [safe {opa::cmd_words {W=4u output=gm}}] \
+        [safe {opa::cmd_words {M1 ID=4u output=vgs vdsat gm}}] \
+        [safe {opa::cmd_words [list M1 "output={vgs" vdsat "gm}"]}] \
+        [safe {opa::cmd_words [list M1 {output=vgs vdsat gm} vds=0.5]}] \
+        [safe {opa::cmd_words {M1 measure=vdsat target=250m knob=id quiet=1}}]] \
+  [list {inst M1 set {id 4u} output {vgs vdsat gm} quiet 0} \
+        {inst {} set {w 4u} output gm quiet 0} \
+        {inst M1 set {id 4u} output {vgs vdsat gm} quiet 0} \
+        {inst M1 set {} output {vgs vdsat gm} quiet 0} \
+        {inst M1 set {vds 0.5} output {vgs vdsat gm} quiet 0} \
+        {inst M1 set {measure vdsat target 250m knob id} output {} quiet 1}]
+check {CW2 ...and what is not a command is refused: a bare word that follows no output=, a name given twice, a quiet= that is neither 1 nor 0} \
+  [list [safe {opa::cmd_words {M1 id=4u gm}}] [safe {opa::cmd_words {M1 id=4u id=5u}}] [safe {opa::cmd_words {M1 quiet=maybe}}] \
+        [safe {dict get [opa::cmd_words {M1 quiet=no}] quiet}] [safe {dict get [opa::cmd_words {M1 quiet=yes}] quiet}]] \
+  [list {RAISED: 'gm' is neither name=value nor a name after output=} {RAISED: id is given twice} \
+        {RAISED: quiet is 1 or 0, not 'maybe'} 0 1]
+set cid [opa::new [ctx_nfet [file join $scratch nosrv_cmd]]]
+set pid_ [opa::new [ctx_nfet [file join $scratch nosrv_cmdp] {type pmos sgn -1}]]
+check {CW3 an input by any of its names, with the sign its value takes: vgs is gate minus source and vsg the other way round, whatever the device, and the engine's value is the one that is positive when the device is on -- so on a PMOS vsg is taken as it is and vgs changes sign} \
+  [list [safe {opa::cmd_input $cid w}] [safe {opa::cmd_input $cid NF}] [safe {opa::cmd_input $cid vgs}] [safe {opa::cmd_input $cid vsg}] \
+        [safe {opa::cmd_input $cid ids}] [safe {opa::cmd_input $cid t}] [safe {opa::cmd_input $cid gm}] \
+        [safe {opa::cmd_input $pid_ vgs}] [safe {opa::cmd_input $pid_ vsg}] [safe {opa::cmd_input $pid_ vsd}] [safe {opa::cmd_input $pid_ vbs}]] \
+  {{W 1} {nf 1} {vgs 1} {vgs -1} {id 1} {temp 1} {} {vgs -1} {vgs 1} {vds 1} {vbs -1}}
+check {CW3b the name an answer gives an input asks for the same thing when it is written back: a size keeps the sheet's name; on a PMOS the voltages are vsg, vsd and vsb, the sense the answer's values have} \
+  [list [lmap n {W nf vgs vds vbs id temp} {safe {opa::cmd_name $cid $n}}] [lmap n {W vgs vds vbs id temp} {safe {opa::cmd_name $pid_ $n}}]] \
+  {{W nf vgs vds vbs id temp} {W vsg vsd vsb id temp}}
+## The unit says whether a size is in metres, not the value.
+## The unit says whether a size is in metres, not the value.
+check {CW4 a size typed in metres is read as the sheet writes it, with a word saying so; a size in the sheet's unit, a current and a voltage are taken as typed; a text that is no number is refused} \
+  [list [safe {opa::parse_input $cid W 4u}] [safe {opa::parse_input $cid L 150n}] [safe {opa::parse_input $cid W 4}] \
+        [safe {opa::parse_input $cid id 4u}] [safe {opa::parse_input $cid vgs 850m}] [safe {opa::parse_input $cid nf 2}] \
+        [safe {opa::parse_input $cid W wide}]] \
+  [list {4 {W: 4u is read as 4, the sheet's sizes being in microns}} \
+        {0.15 {L: 150n is read as 0.15, the sheet's sizes being in microns}} {4.0 {}} \
+        {4e-6 {}} {0.85 {}} {2.0 {}} {RAISED: 'wide' is not a number}]
+check {CW4b ...whatever the size: a millimetre and more written with u is metres too, and the word names the value on the grid; m is a thousandth of the sheet's unit, as of a volt; a power of ten and a plain number are in the sheet's unit however small} \
+  [list [safe {opa::parse_input $cid W 1200u}] [safe {opa::parse_input $cid W 0.4204u}] \
+        [safe {format %.12g [lindex [opa::parse_input $cid L 350m] 0]}] [safe {lindex [opa::parse_input $cid L 350m] 1}] \
+        [safe {lindex [opa::parse_input $cid W 2m] 0}] [safe {opa::parse_input $cid W 4e-6}] [safe {opa::parse_input $cid W 5e-1}] \
+        [safe {opa::parse_input $cid L 0.0005}] [safe {opa::parse_input $cid W 0.00099}]] \
+  [list {1200 {W: 1200u is read as 1200, the sheet's sizes being in microns}} \
+        {0.4204 {W: 0.4204u is read as 0.42, the sheet's sizes being in microns}} \
+        0.35 {} 0.002 {4e-6 {}} {0.5 {}} {0.0005 {}} {0.00099 {}}]
+check {CW4c the word about how a size was read stays in front of the engine's word about its limit: both are true of what was typed} \
+  [safe {list [expr {[lindex [opa::clamp $cid W 5000] 1] ne {}}] \
+              [expr {[opa::set_input $cid W 5000 {W: 5000u is read as 5000}] eq "W: 5000u is read as 5000; [lindex [opa::clamp $cid W 5000] 1]"}]}] {1 1}
+## Apply to sheet, as a plan: the window's sizes against what the sheet holds.
+## This analyzer opened on W 1, L 0.15, nf 1, mult 1: the values it has seen.
+set ::opa::A($cid,in) [dict merge [opa::inputs $cid] {W 2.5 L 0.15 nf 2}]
+check {CW5 Apply to sheet would write the sizes that are not the sheet's, as the sheet writes them, and nothing else; with the sheet already there, nothing} \
+  [list [safe {opa::sheet_plan $cid {W 1 L 0.15 nf 1 mult 1}}] [safe {opa::sheet_plan $cid {W 2.5 L 0.15 nf 2 mult 1}}] \
+        [safe {opa::sheet_plan $cid {W 2.50 L 0.150 nf 2 mult 1}}]] \
+  [list {changes {W 2.5 nf 2} was {W 1 nf 1} kept {} foreign {} held {}} {changes {} was {} kept {} foreign {} held {}} {changes {} was {} kept {} foreign {} held {}}]
+check {CW5b a size the sheet holds at a value this analyzer never saw there, and that Apply would write over, is named as foreign: the sheet was edited after the window read it} \
+  [list [safe {opa::sheet_plan $cid {W 3 L 0.15 nf 1 mult 1}}] [safe {opa::sheet_plan $cid {W 2.5 L 0.3 nf 1 mult 1}}]] \
+  [list {changes {W 2.5 nf 2} was {W 3 nf 1} kept {} foreign {W 3} held {}} {changes {L 0.15 nf 2} was {L 0.3 nf 1} kept {} foreign {L 0.3} held {}}]
+check {CW6 a size the sheet writes as a NAME is not replaced by a number: it is kept, and named, when the window's value is no longer the one the name stood for (W opened at 1); a name whose value was not changed is not mentioned} \
+  [list [safe {opa::sheet_plan $cid {W wn L 0.15 nf 1 mult 1}}] [safe {opa::sheet_plan $cid {W 1 L lch nf 1 mult 1}}]] \
+  [list {changes {nf 2} was {nf 1} kept {W wn} foreign {} held {}} {changes {W 2.5 nf 2} was {W 1 nf 1} kept {} foreign {} held {}}]
+## the four states Apply to sheet refuses in, each in its own words
+set cw7 {}
+lappend cw7 [safe {opa::apply_to_sheet $cid}]
+set ::opa::A($cid,state) loading
+lappend cw7 [safe {opa::apply_to_sheet $cid}]
+set ::opa::A($cid,state) failed
+set ::opa::A($cid,status) {ngspice ended}
+lappend cw7 [safe {opa::apply_to_sheet $cid}]
+set ::opa::A($cid,state) ready
+set ::opa::A($cid,busy) 1
+lappend cw7 [safe {opa::apply_to_sheet $cid}]
+set ::opa::A($cid,busy) 0
+set ::opa::A($cid,dirty) 1
+lappend cw7 [safe {opa::apply_to_sheet $cid}]
+set ::opa::A($cid,dirty) 0
+set ::opa::A($cid,state) new
+set ::opa::A($cid,status) {}
+check {CW7 Apply to sheet writes a solved device only: an analyzer that has not started, one whose models load, one that has stopped and one with a solve under way each refuse, each in its own sentence} $cw7 \
+  [list {RAISED: the analyzer has not started: there is no solved device to write} \
+        {RAISED: the models are loading: Apply to sheet when they have} \
+        {RAISED: the analyzer has stopped (ngspice ended): there is no solved device to write} \
+        {RAISED: a solve is under way: Apply to sheet when it has ended} \
+        {RAISED: a solve is under way: Apply to sheet when it has ended}]
+check {CW8 what a command prints: the device and what is given on one line, a note under it, the rows on the last; a PMOS reads VSG, VSD, VSB, the names its answer carries} \
+  [list [safe {opa::cmd_lines analyze {inst M1 type nmos inputs {W 4 L 0.15 nf 1 mult 1 vgs 0.8 vds 0.9 vbs 0 id 4e-06 temp 27 drive v diode 0} outputs {gm 8.86e-05 gm_id 22.1 vth 0.52} notes {{W: 4u is read as 4}} status {}}}] \
+        [safe {lindex [opa::cmd_lines design {inst MP type pmos inputs {W 4 L 0.15 nf 1 mult 1 vsg 0.8 vsd 0.9 vsb 0 id 4e-06 temp 27 drive i diode 0} outputs {} notes {} status {} design {target vdsat wanted 0.25 knob id value 4e-06 how met reached 0.25 msg {ID = 4.00u gives vdsat 0.25}}}] 0}] \
+        [safe {lindex [opa::cmd_lines design {inst MP type pmos inputs {W 4 L 0.15 nf 1 mult 1 vsg 0.8 vsd 0.9 vsb 0 id 4e-06 temp 27 drive i diode 0} outputs {} notes {} status {} design {target vdsat wanted 0.25 knob id value 4e-06 how met reached 0.25 msg {ID = 4.00u gives vdsat 0.25}}}] 1}]] \
+  [list [list {op_analyze M1: W=4 L=0.15 nf=1 mult=1 VGS=0.800 VDS=0.900 VBS=0 ID=4.00u T=27.0} \
+              {  note: W: 4u is read as 4} {  gm = 88.6u   gm/id = 22.1   vth = 0.520}] \
+        {op_design MP: W=4 L=0.15 nf=1 mult=1 VSG=0.800 VSD=0.900 VSB=0 ID=4.00u T=27.0} \
+        {  ID = 4.00u gives vdsat 0.25}]
+check {CW9 a size is written with every figure it has, so that what is written is what was solved; a count as a whole number} \
+  [list [safe {opa::size_text $cid W 1005.005}] [safe {opa::size_text $cid L 0.15}] [safe {opa::size_text $cid nf 2.0}] \
+        [safe {dict set ::opa::A($cid,in) W 1005.005; dict get [opa::sheet_plan $cid {W 1 L 0.15 nf 2 mult 1}] changes}]] \
+  {1005.005 0.15 2 {W 1005.005}}
+## Several inputs as one change. With ID given, a current is limited by the
+## width (2 mA per micron here): 5 mA needs the 4 that comes with it.
+set ::opa::A($cid,in) $::opa::A($cid,in0)
+opa::set_drive $cid i
+set o1 [safe {opa::set_inputs $cid {id 5e-3 W 4}}]
+set i1 [list [dict get [opa::inputs $cid] id] [dict get [opa::inputs $cid] W]]
+set ::opa::A($cid,in) [dict merge $::opa::A($cid,in0) {drive i}]
+set o2 [safe {opa::set_inputs $cid {W 4 id 5e-3}}]
+set i2 [list [dict get [opa::inputs $cid] id] [dict get [opa::inputs $cid] W]]
+set ::opa::A($cid,in) [dict merge $::opa::A($cid,in0) {drive i}]
+set o3 [safe {opa::set_inputs $cid {W 0.5 nf 2}}]
+set i3 [list [dict get [opa::inputs $cid] W] [dict get [opa::inputs $cid] nf]]
+set ::opa::A($cid,in) [dict merge $::opa::A($cid,in0) {drive i}]
+set o5 [safe {opa::set_inputs $cid {W 7 nf 4}}]
+set i5 [list [dict get [opa::inputs $cid] W] [dict get [opa::inputs $cid] nf]]
+set before [opa::inputs $cid]
+set o4 [safe {opa::set_inputs $cid {W 3 foo 1}}]
+check {CW10 several inputs are ONE change, taken in a fixed order (the counts, the sizes, the temperature, the voltages, the current), so the answer does not depend on the order they were written in: a current is limited by the width given with it, a width by the fingers given with it; the answer names each input with the engine's word about it, and has no word about a limit that the width of the same change never met (four fingers would push the opening width of 1 up, and 7 is given); a name that is no input changes nothing} \
+  [list $o1 $i1 $o2 $i2 $o3 $i3 $o5 $i5 $o4 [expr {[opa::inputs $cid] eq $before}] $::opa::A($cid,hold) $::opa::A($cid,together)] \
+  [list {W {} id {}} {0.005 4} {W {} id {}} {0.005 4} \
+        {nf {} W {W stops at 0.840: the smallest this device allows}} {0.84 2} {nf {} W {}} {7 4} {RAISED: opa: no input named foo} 1 0 {}]
+## What makes two commands' devices the same: a model file written again is not.
+set sigf [file join $scratch sig_models.lib]
+set sigi [file join $scratch sig_inner.spice]
+set sigo [file join $scratch sig_other.spice]
+set fh [open $sigi w]; puts $fh "* the models of the corner"; close $fh
+set fh [open $sigo w]; puts $fh "* another corner"; close $fh
+set fh [open $sigf w]
+puts $fh ".lib tt\n.include $sigi\n.endl\n.lib ss\n.include $sigo\n.endl"
+close $fh
+set old [expr {[clock seconds] - 1000}]
+foreach f [list $sigf $sigi $sigo] { file mtime $f $old }
+set sctx [ctx_nfet [file join $scratch sig_a] [list head [list ".lib $sigf tt" ".param x=1"]]]
+set s1 [safe {opa::_cmd_signature $sctx}]
+set s1b [safe {opa::_cmd_signature [dict merge $sctx [list dir [file join $scratch sig_b]]]}]
+file mtime $sigf [expr {$old + 7}]
+set s2 [safe {opa::_cmd_signature $sctx}]
+set fh [open $sigf a]; puts $fh "* one more line"; close $fh
+file mtime $sigf [expr {$old + 7}]
+set s3 [safe {opa::_cmd_signature $sctx}]
+file mtime $sigi [expr {$old + 9}]
+set s4 [safe {opa::_cmd_signature $sctx}]
+file mtime $sigo [expr {$old + 9}]
+set s5 [safe {opa::_cmd_signature $sctx}]
+file mtime $sigi [clock seconds]
+set s6 [safe {opa::_cmd_signature $sctx}]
+set s6b [safe {opa::_cmd_signature $sctx}]
+check {CW11 the commands keep an analyzer for the same device with the same model files: the folder it runs in does not count; a file the deck names that was written again (another time, another size) does, and so does a file that one reads in the section the deck names, but not one of another section; a file written this very second is never the same, because a second write in it could not be told from the first} \
+  [list [expr {$s1 eq $s1b}] [expr {$s1 ne $s2}] [expr {$s3 ne $s2}] [expr {$s4 ne $s3}] [expr {$s5 eq $s4}] [expr {$s6 ne $s6b}] \
+        [string match RAISED* $s1] [lmap {f m z} [lindex $s1 1] {file tail $f}]] {1 1 1 1 1 1 0 {sig_models.lib sig_inner.spice}}
+set ::said {}
+rename opa::say opa::say_real
+proc opa::say {m} { lappend ::said $m }
+set h1 [safe {opa::command analyze help}]
+set h2 [safe {opa::command design help}]
+set saidhelp $::said
+set h3 [safe {opa::command analyze {help quiet=1}}]
+catch {opa::command analyze {M1 id=4u gm}} werr
+rename opa::say {}
+rename opa::say_real opa::say
+check {CW12 `help` says the usage once and returns nothing, with other words after it too; the usage names quiet=1 and both spellings of the voltages; a refusal about the words themselves carries the usage on its second line} \
+  [list $h1 $h2 $h3 [llength $saidhelp] [expr {[lindex $saidhelp 0] eq [opa::cmd_usage analyze]}] [expr {[lindex $saidhelp 1] eq [opa::cmd_usage design]}] \
+        [regexp {quiet=1} [opa::cmd_usage analyze]] [regexp {vgs vds vbs or vsg vsd vsb} [opa::cmd_usage analyze]] \
+        [regexp {measure=<row> target=<value> knob=<input>.*quiet=1} [opa::cmd_usage design]] \
+        [expr {[lindex [split $werr \n] 1] eq [opa::cmd_usage analyze]}]] \
+  {{} {} {} 2 1 1 1 1 1 1}
+## where a command's lines go when there is no CIW to read them in
+if {[info commands winfo] ne {}} {
+  skip CW12b "this run has a window system: the lines go to the CIW"
+} else {
+  set ::putsaid {}
+  rename puts puts_suite
+  proc puts {args} { lappend ::putsaid $args }
+  set rc [catch {opa::say {a line of a command}} e]
+  rename puts {}
+  rename puts_suite puts
+  check {CW12b with no window system (xschem --nogui) what a command prints goes to the standard output: there is no CIW to read it in} \
+    [list $rc $::putsaid] {0 {{{a line of a command}}}}
+}
+opa::destroy $cid
+opa::destroy $pid_
+
 ## --------------------------------------------------- the resident ngspice
 set exe {}
 catch {
@@ -1038,7 +1232,7 @@ if {!$have_models} {
   set ::said {}
   opa::set_input $id vgs 0.7
   slow_off $id
-  set ::opa::A($id,solve_timeout) 5000
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
   set st [opa::wait $id]
   check {E12 a solve that is not answered in time starts a new ngspice on the inputs before it} \
     [list $st [inp $id vgs] [gone $g] [regexp {that point could not be solved \(no answer within 300 ms\)} [join $::said |]] \
@@ -1052,7 +1246,7 @@ if {!$have_models} {
   set held [llength $::opa::A($id,deferred)]
   set st [opa::wait $id]
   slow_off $id
-  set ::opa::A($id,solve_timeout) 5000
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
   check {E12a after three tries in a row the window says ngspice stopped answering, and what waited is dropped} \
     [list $st [regexp {^ngspice stopped answering} [opa::status $id]] $held [llength $::opa::A($id,deferred)]] {failed 1 1 0}
   opa::reset $id
@@ -1338,7 +1532,7 @@ proc design_rows {P E} {
   set ::opa::A($id,solve_timeout) 300
   opa::set_target $id 2e-4
   slow_off $id
-  set ::opa::A($id,solve_timeout) 5000
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
   set st [opa::wait $id]
   check "${P}17 a trial that is not answered in time stops the search: ngspice is started again, the knob stays, the Design row says why" \
     [list $st [dz $id on] [dz $id how] [inp $id W] [expr {[out $id id] > 0}] \
@@ -1351,7 +1545,7 @@ proc design_rows {P E} {
   set ::said {}
   opa::set_input $id vds 0.8
   slow_off $id
-  set ::opa::A($id,solve_timeout) 5000
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
   set st [opa::wait $id]
   check "${P}17b the user's own change that is not answered in time is put back, and the knob is found from there" \
     [list $st [inp $id vds] [found $id] [expr {[relerr [out $id id] 2e-4] < 5e-3}] \
@@ -1396,7 +1590,7 @@ proc design_rows {P E} {
   opa::listen $id [list apply {{id what} { if {$what eq {design} && [dict get [opa::design $id] msg] ne {}} { lappend ::dzmsgs [dict get [opa::design $id] msg] } }}]
   opa::set_target $id 3e-4
   slow_off $id
-  set ::opa::A($id,solve_timeout) 5000
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
   opa::design_on $id id L 3e-4
   set st [opa::wait $id]
   set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 0]
@@ -1414,7 +1608,7 @@ proc design_rows {P E} {
   opa::set_target $id 0.2
   set st [opa::wait $id]
   slow_off $id
-  set ::opa::A($id,solve_timeout) 5000
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
   check "${P}19 an analyzer that gives up drops the search with it" \
     [list $st [dz $id how] $::opa::A($id,seek) $::opa::A($id,stale)] {failed stopped {} 0}
   ## ... and one that gives up with no search under way takes back what the
@@ -1435,6 +1629,292 @@ if {!$have_models} {
   foreach n [linsert $DZ_NUMS 0 0] { skip DZ$n "needs ngspice, stdbuf, mkfifo and the sky130 models" }
 } else {
   design_rows DZ $exe
+}
+
+## ------------------------------------------- the commands, with an ngspice
+## opa::cmd_run is op_analyze and op_design after the schematic has been asked:
+## it runs on a context, so on the hand-written one of this suite.
+set CR_ROWS {CR1 CR2 CR3 CR3b CR4 CR4b CR5 CR5b CR6 CR7 CR7b CR7c CR7d CR7e CR7f CR7g CR8 CR8b CR8c CR9 CR10 CR10b CR11 CR12 CR13 CR14}
+if {!$have_models} {
+  foreach n [linsert $CR_ROWS 0 CR0] { skip $n "needs ngspice, stdbuf, mkfifo and the sky130 models" }
+} else {
+  set cr_from [llength $ran]
+  ## (the device is made for 1.8 V: a command says so when it is given more)
+  set cctx [ctx_nfet [file join $scratch cmdeng] [list exe $exe vmax {vgs 1.8 vds 1.8}]]
+  proc req {args} { return [opa::cmd_words [linsert $args 0 M1]] }
+  ## A command on the bench's context: its answer, or RAISED and the sentence.
+  proc run {what args} {
+    global cctx
+    return [safe {opa::cmd_run $what $cctx [opa::cmd_words [linsert $args 0 M1]]}]
+  }
+  ## The requests an analyzer's ngspice has answered; -1 when it is gone.
+  proc reqs_of {id} { if {[catch {reqs $id} n]} { return -1 }; return $n }
+  ## A value of an answer, or the answer itself when it is no dict (RAISED ...).
+  proc pick {ans args} {
+    if {[catch {dict get $ans {*}$args} v]} { return "NOT THERE: [string range $ans 0 80]" }
+    return $v
+  }
+  ## the reference: the window's own way of asking the same thing
+  set rid [opa::new [ctx_nfet [file join $scratch cmdref] [list exe $exe]]]
+  opa::connect $rid; opa::wait $rid
+  set g0 [out $rid gm]
+  opa::set_drive $rid i; opa::wait $rid
+  opa::set_input $rid id 4e-6; opa::wait $rid
+  set vg [out $rid vgs] ; set gi [out $rid gm]
+  ## ...and for the order of the words: 5 mA through a width of 20
+  opa::set_input $rid W 20; opa::wait $rid
+  opa::set_input $rid id 5e-3; opa::wait $rid
+  set vg5 [out $rid vgs]
+  opa::destroy $rid
+
+  set a [run analyze]
+  check {CR1 with nothing given a command answers the device at its opening bias: the rows of the summary list, with the values an analyzer opened on it has, and the engine's own word about the solve} \
+    [safe {list [dict keys [pick $a outputs]] [expr {[relerr [pick $a outputs gm] $g0] < 1e-9}] \
+          [pick $a inputs drive] [pick $a inputs W] [pick $a inst] [pick $a type] [pick $a notes] \
+          [expr {[pick $a status] ne {} && [pick $a status] eq [opa::status [lindex $::opa::cmd_kept 1]]}]}] \
+    {{id gm gds vgs vth vds vdsat} 1 v 1 M1 nmos {} 1}
+  set kid [lindex $::opa::cmd_kept 1]
+  set n0 [reqs_of $kid]
+  set b [run analyze id=4u output=vgs,gm]
+  check {CR2 id= makes the current the given one, and VGS the found one: the two rows are those of an analyzer set the same way; and the command found the analyzer of the one before, its ngspice still running} \
+    [safe {list [pick $b inputs drive] [format %.3g [pick $b inputs id]] [expr {[relerr [pick $b outputs vgs] $vg] < 1e-6}] \
+          [expr {[relerr [pick $b outputs gm] $gi] < 1e-6}] [expr {[lindex $::opa::cmd_kept 1] eq $kid}] [expr {[reqs_of $kid] > $n0}]}] \
+    {i 4e-06 1 1 1 1}
+  set c [run analyze W=4u L=0.5 vgs=0.8 output=id gm/id fT]
+  check {CR3 several inputs at once, a size in metres among them, and rows by the label the window shows: every command starts from the opening state, so the current of the one before is gone} \
+    [safe {list [pick $c inputs W] [pick $c inputs L] [pick $c inputs vgs] [pick $c inputs drive] \
+          [dict keys [pick $c outputs]] [pick $c notes] \
+          [expr {[relerr [pick $c outputs gm_id] [expr {[out $kid gm] / [out $kid id]}]] < 1e-9}]}] \
+    [list 4 0.5 0.8 v {id gm_id ft} {{W: 4u is read as 4, the sheet's sizes being in microns}} 1]
+  ## 5 mA is more than the engine lets the opening width of 1 carry (2 mA) and
+  ## well within what the 20 given with it can: the order of the two words must
+  ## not matter.
+  set o1 [run analyze id=5m W=20 output=vgs]
+  set o2 [run analyze W=20 id=5m output=vgs]
+  ## ...and they are ONE change: three inputs cost the solves that one costs
+  set q0 [reqs_of $kid]
+  run analyze W=20 output=id
+  set q1 [reqs_of $kid]
+  run analyze W=20 L=0.5 vds=0.8 output=id
+  set q3 [reqs_of $kid]
+  ## (the reference came to the same inputs by another road; ngspice's answers
+  ## for a forced current agree to its own tolerance, a few parts in 1e4)
+  check {CR3b the answer does not depend on the order of the words: a current is limited by the width the same command gives, not by the width the device opened with, and no word about a limit is left over; the inputs of a command are one change, solved once} \
+    [safe {list [format %.4g [pick $o1 inputs id]] [format %.4g [pick $o2 inputs id]] [pick $o1 notes] [pick $o2 notes] \
+          [expr {[relerr [pick $o1 outputs vgs] $vg5] < 1e-3}] [expr {[pick $o1 outputs vgs] == [pick $o2 outputs vgs]}] \
+          [expr {$q1 > $q0 && $q3 - $q1 == $q1 - $q0}]}] \
+    {0.005 0.005 {} {} 1 1 1}
+  set d [run design measure=vdsat target=250m knob=id]
+  check {CR4 op_design finds the knob: the current at which vdsat is 250 mV, ID made the given one for it, and the rows are those at that current} \
+    [safe {list [pick $d design target] [pick $d design knob] [pick $d design how] [format %.4f [pick $d design reached]] [pick $d inputs drive] \
+          [expr {[pick $d design value] == [pick $d inputs id]}] [expr {[relerr [out $kid vdsat] 0.25] < 1e-3}]}] \
+    {vdsat id met 0.2500 i 1 1}
+  ## a target no width reaches is not called met
+  set dn [run design measure=vdsat target=10m knob=W output=vdsat]
+  check {CR4b a target that is not reached is reported as it ended, not as met: the outcome, the nearest value, the sentence of the search, which is also the line the command prints} \
+    [safe {list [pick $dn design how] [expr {[pick $dn design reached] > 0.011}] [regexp {^vdsat = 0\.01 is not reached with W between } [pick $dn design msg]] \
+          [expr {[lindex [safe {opa::cmd_lines design $dn}] 1] eq "  [pick $dn design msg]"}] \
+          [expr {[pick $dn outputs vdsat] == [pick $dn design reached]}]}] \
+    {near 1 1 1 1}
+  set e [run design measure=id target=100u knob=W vgs=0.7 output=gm]
+  check {CR5 ...with another input given beside it: the width that carries 100 uA at VGS 0.7, on the size grid, and the row asked for} \
+    [safe {list [pick $e design knob] [expr {[pick $e design how] in {met grid}}] [pick $e inputs vgs] \
+          [expr {abs([pick $e inputs W] / 0.005 - round([pick $e inputs W] / 0.005)) < 1e-6}] \
+          [expr {[relerr [pick $e design reached] 1e-4] < 0.02}] [dict keys [pick $e outputs]]}] \
+    {W 1 0.7 1 1 gm}
+  set kv [run design measure=id target=20u knob=vds]
+  set kg [run design measure=id target=20u knob=vgs]
+  check {CR5b the knob can be VDS, and VGS, which is then the given one of VGS and ID: each is found, and the answer names it} \
+    [safe {list [pick $kv design knob] [expr {[pick $kv design how] in {met grid}}] [expr {[relerr [pick $kv design reached] 2e-5] < 0.02}] \
+                [pick $kg design knob] [expr {[pick $kg design how] in {met grid}}] [pick $kg inputs drive] \
+                [expr {[pick $kg design value] == [pick $kg inputs vgs]}]}] {vds 1 1 vgs 1 v 1}
+  set errs {}
+  foreach r {{analyze vgs=0.7 id=4u} {analyze foo=3} {design measure=vdsat knob=id}
+             {analyze output=nosuchrow} {design measure=vdsat target=250m knob=id id=4u}
+             {design measure=vdsat target=250m knob=vgs id=4u} {design measure=nosuch target=1 knob=W}
+             {design measure=vdsat target=1 knob=temp} {analyze W=wide} {analyze vds=0.5 diode=1}
+             {analyze diode=maybe} {analyze corner=} {analyze corner=zz} {analyze vgs=0.7 vsg=-0.7}} {
+    lappend errs [run {*}$r]
+  }
+  check {CR6 a request that cannot be met is refused in a sentence, and the analyzer stays good for the next command} \
+    [safe {list $errs [expr {[lindex $::opa::cmd_kept 1] eq $kid}] [opa::state $kid] $::opa::cmd_busy}] \
+    [list [list {RAISED: vgs and id are both given: one of them is found from the other} \
+                {RAISED: foo is not an input of this device (its inputs: W, L, nf, mult, vgs, vds, vbs, id, temp, corner, diode)} \
+                {RAISED: op_design needs measure=<row> target=<value> knob=<input>; target is missing} \
+                {RAISED: the operating point has no row named nosuchrow} \
+                {RAISED: ID is the knob: it is found, so it cannot be given as well} \
+                {RAISED: with VGS as the knob the other of VGS and ID is found from it: it cannot be given} \
+                {RAISED: the operating point has no row named nosuch} \
+                {RAISED: temp cannot be the knob: the knob is a size (W, L, nf, mult), vgs or id, or vds} \
+                {RAISED: W: 'wide' is not a number} \
+                {RAISED: the gate is tied to the drain, so VDS follows VGS: give diode=0 to set it} \
+                {RAISED: diode is 1 or 0, not 'maybe'} \
+                {RAISED: corner= needs the name of a corner: one of tt, ss} \
+                {RAISED: none of the model libraries has a corner named zz} \
+                {RAISED: VGS is given twice}] 1 ready 0]
+  set f [run analyze diode=1 id=10u output=vgs,vds]
+  check {CR7 diode=1 ties the gate to the drain: VDS follows VGS, at the current given} \
+    [safe {list [pick $f inputs diode] [expr {[pick $f inputs vds] == [pick $f inputs vgs]}] [format %.3g [pick $f inputs id]]}] \
+    {1 1 1e-05}
+  set kt [run analyze output=id]
+  set ks [run analyze corner=ss output=id]
+  set kS [run analyze corner=SS output=id]
+  set kb [run analyze output=id]
+  check {CR7b corner= solves the device in that corner, its name in any case: the slow corner carries less current; the next command is back in the corner the device opened in} \
+    [safe {list [expr {[pick $ks outputs id] < 0.9 * [pick $kt outputs id]}] [expr {[pick $kS outputs id] == [pick $ks outputs id]}] \
+          [expr {[pick $kb outputs id] == [pick $kt outputs id]}] [dict get [opa::ctx $kid] corner]}] \
+    {1 1 1 tt}
+  set n1 [run analyze W=0.2 output=id]
+  set n2 [run analyze L=0.151 output=id]
+  set n3 [run analyze vds=5 output=id]
+  set n4 [run analyze nf=2.4 output=id]
+  check {CR7c an input that is not in force as it was given is said in the answer's notes, with the value that was solved: a width below the device's smallest, a length off the grid, a count that is no whole number; and a voltage above what the device is made for is solved and said} \
+    [safe {list [pick $n1 inputs W] [pick $n1 notes] [pick $n2 inputs L] [pick $n2 notes] [pick $n3 inputs vds] [pick $n3 notes] \
+          [pick $n4 inputs nf] [pick $n4 notes] [safe {lindex [opa::cmd_lines analyze $n2] 1}]}] \
+    [list 0.42 {{W stops at 0.420: the smallest this device allows}} 0.15 {{L: 0.15 was solved, not 0.151 (sizes are on a grid of 0.005)}} \
+          5 {{VDS = 5 V is more than the 1.8 V this device is made for}} 2 {{nf: 2 was solved, not 2.4 (it is a whole number)}} \
+          {  note: L: 0.15 was solved, not 0.151 (sizes are on a grid of 0.005)}]
+  set n5 [run analyze temp=-300 output=id]
+  check {CR7d with no operating point the rows are empty, and the notes carry the limit that was applied and the engine's word about why: the answer is not read as numbers} \
+    [safe {list [pick $n5 inputs temp] [pick $n5 outputs] [lindex [pick $n5 notes] 0] [expr {[llength [pick $n5 notes]] == 2}] \
+          [expr {[lindex [pick $n5 notes] 1] eq [pick $n5 status]}] [regexp {no operating point} [pick $n5 status]]}] \
+    [list -273.15 {id {}} {T stops at -273.15: nothing is colder} 1 1 1]
+  set v1 [run analyze output=vdss]
+  check {CR7e a row by another PDK's name for it is found: vdss is this device's vdsat} [safe {dict keys [pick $v1 outputs]}] vdsat
+  ## a device that opens tied, with its current given (as one whose gate and drain share a net)
+  set tctx [ctx_nfet [file join $scratch cmdtied] [list exe $exe drive i diode 1 bias {vgs 0.9 vds 0.9 vbs 0 id 1e-5}]]
+  set tf [safe {opa::cmd_run analyze $tctx [req vgs=0.8 output=id]}]
+  check {CR7f vgs= makes the voltage the given one on a device that opens with its current given} \
+    [safe {list [pick $tf inputs drive] [pick $tf inputs vgs] [expr {[pick $tf outputs id] > 0}]}] {v 0.8 1}
+  ## a size the models have no device for (this context has no limits of its own to stop it)
+  set nctx [ctx_nfet [file join $scratch cmdnolim] [list exe $exe limits {}]]
+  set nb [safe {opa::cmd_run analyze $nctx [req L=500 output=id]}]
+  check {CR7g a size the models have no device for is put back by the engine, and the answer says so beside the numbers, which are those of the size that was solved} \
+    [safe {list [pick $nb inputs L] [lindex [pick $nb notes] end] [expr {[pick $nb outputs id] > 0}]}] \
+    {0.15 {L: 0.15 was solved, not 500 (the models have no device there: it was put back)} 1}
+  ## a context that differs (another size on the sheet) is another device: a new analyzer
+  set cctx2 [ctx_nfet [file join $scratch cmdeng2] [list exe $exe knobs {{W len 2} {L len 0.15} {nf count 1} {mult count 1}}]]
+  set g [safe {opa::cmd_run analyze $cctx2 [req output=id]}]
+  set kid2 [lindex $::opa::cmd_kept 1]
+  check {CR8 a context that is not the one before (another width on the sheet) gets an analyzer of its own, and the one before is ended} \
+    [safe {list [expr {$kid2 ne $kid}] [opa::exists $kid] [pick $g inputs W] [expr {[pick $g outputs id] > [pick $a outputs id]}]}] \
+    {1 0 2 1}
+  ## the same context with its model file written again is another device too
+  set tiny2 [file join $scratch nfet_copy.lib.spice]
+  file copy -force $tiny $tiny2
+  ## (well in the past: a file written this very second is never taken for the same)
+  file mtime $tiny2 [expr {[clock seconds] - 1000}]
+  set cctx3 [ctx_nfet [file join $scratch cmdeng3] [list exe $exe head [list ".lib $tiny2 tt"]]]
+  safe {opa::cmd_run analyze $cctx3 [req output=id]}
+  set k3 [lindex $::opa::cmd_kept 1]
+  safe {opa::cmd_run analyze $cctx3 [req output=id]}
+  set k3b [lindex $::opa::cmd_kept 1]
+  file mtime $tiny2 [expr {[file mtime $tiny2] + 9}]
+  safe {opa::cmd_run analyze $cctx3 [req output=id]}
+  set k3c [lindex $::opa::cmd_kept 1]
+  check {CR8b the kept analyzer is used again while the model file is the one it loaded, and not once that file was written again: the models are then read again} \
+    [safe {list [expr {$k3b eq $k3}] [expr {$k3c ne $k3}] [opa::exists $k3] [opa::exists $k3c]}] {1 1 0 1}
+  ## ...and the same for a file that the model file reads in turn, which is
+  ## where a library keeps its numbers: the corner's lines in a file of their own
+  set fh [open $tiny r]
+  regexp {\.lib tt\n(.*?)\n\.endl} [read $fh] -> ttbody
+  close $fh
+  set inner [file join $scratch nfet_inner.spice]
+  set outer [file join $scratch nfet_outer.lib.spice]
+  set fh [open $inner w]; puts $fh $ttbody; close $fh
+  set fh [open $outer w]; puts $fh ".lib tt\n.include $inner\n.endl"; close $fh
+  file mtime $inner [expr {[clock seconds] - 1000}]
+  file mtime $outer [expr {[clock seconds] - 1000}]
+  set cctx4 [ctx_nfet [file join $scratch cmdeng4] [list exe $exe head [list ".lib $outer tt"]]]
+  set i4 [safe {opa::cmd_run analyze $cctx4 [req output=id]}]
+  set k4a [lindex $::opa::cmd_kept 1]
+  safe {opa::cmd_run analyze $cctx4 [req output=id]}
+  set k4b [lindex $::opa::cmd_kept 1]
+  file mtime $inner [expr {[file mtime $inner] + 9}]
+  safe {opa::cmd_run analyze $cctx4 [req output=id]}
+  set k4c [lindex $::opa::cmd_kept 1]
+  set k3c $k4c
+  check {CR8c ...and not once a file that the model file includes was written again, though the file the deck names is as it was} \
+    [safe {list [expr {[pick $i4 outputs id] > 0}] [expr {$k4b eq $k4a}] [expr {$k4c ne $k4a}] [opa::exists $k4a]}] {1 1 1 0}
+  set kp 0
+  catch {set kp $::opserver::S($::opa::A($k3c,srv),pid)}
+  opa::cmd_forget
+  set gone 0
+  for {set i 0} {$i < 60 && !$gone} {incr i} {
+    set stt {}
+    catch { set fh [open /proc/$kp/stat r]; set stt [read $fh]; close $fh }
+    if {![file exists /proc/$kp] || [regexp {\) Z } $stt]} { set gone 1 } else { after 100 }
+  }
+  check {CR9 opa::cmd_forget ends the kept analyzer and its ngspice; nothing is kept after it} \
+    [safe {list [opa::exists $k3c] $gone $::opa::cmd_kept}] {0 1 {}}
+  ## the kept analyzer ends by itself when no command has come for a while
+  set keep0 $::opa::cmd_keep_ms
+  set ::opa::cmd_keep_ms 300
+  run analyze output=id
+  set k4 [lindex $::opa::cmd_kept 1]
+  set alive [opa::exists $k4]
+  pause 900
+  set ::opa::cmd_keep_ms $keep0
+  check {CR10 the analyzer a command leaves is kept for the next one and ended when none has come for opa::cmd_keep_ms} \
+    [safe {list $alive [opa::exists $k4] $::opa::cmd_kept}] {1 0 {}}
+  ## the time runs from the LAST command, and a command that was refused counts
+  set ::opa::cmd_keep_ms 600
+  run analyze output=id
+  set k6 [lindex $::opa::cmd_kept 1]
+  pause 400
+  run analyze output=id
+  pause 400
+  set alive2 [opa::exists $k6]
+  pause 700
+  set gone2 [opa::exists $k6]
+  set ::opa::cmd_keep_ms 300
+  run analyze output=id
+  set k7 [lindex $::opa::cmd_kept 1]
+  set refused [run analyze foo=3]
+  set alive3 [opa::exists $k7]
+  pause 900
+  set ::opa::cmd_keep_ms $keep0
+  check {CR10b ...counted from the last command: a second command inside that time keeps the analyzer past the first one's; and after a command that was refused the time runs as after any other} \
+    [safe {list $alive2 $gone2 [string match {RAISED: foo is not an input*} $refused] $alive3 [opa::exists $k7] $::opa::cmd_kept}] {1 0 1 1 0 {}}
+  ## A second command that starts while the first waits for its solve (a key
+  ## pressed twice): the two would share the one kept analyzer.
+  set ::second {}
+  after 1 {set ::second [run analyze vgs=0.7 output=id]}
+  set first [run analyze vgs=0.8 output=id]
+  pause 50
+  set third [run analyze vgs=0.7 output=id]
+  check {CR11 one command at a time: a second one that starts while the first waits is refused in a sentence and changes nothing of the first, whose answer is for its own inputs; the next one runs} \
+    [safe {list $::second [pick $first inputs vgs] [pick $third inputs vgs] [expr {[pick $third outputs id] < [pick $first outputs id]}] $::opa::cmd_busy}] \
+    [list {RAISED: the command before this one is still running: this one was not run} 0.8 0.7 1 0]
+  ## an analyzer that could not start is not kept for the next command
+  set bad [ctx_nfet [file join $scratch cmdbad] [list exe $exe head [list ".lib [file join $scratch no_such_models.lib] tt"]]]
+  set fb [safe {opa::cmd_run analyze $bad [req output=id]}]
+  check {CR12 a command whose analyzer cannot start (model file missing) is refused with the engine's own sentence, and that analyzer is not kept} \
+    [safe {list [string match {RAISED: *} $fb] [expr {[string length $fb] > 12}] $::opa::cmd_kept $::opa::cmd_busy}] {1 1 {} 0}
+  ## Apply to sheet during a real solve: refused before the schematic is asked anything
+  run analyze output=id
+  set k5 [lindex $::opa::cmd_kept 1]
+  set during [safe {slow_next $k5; opa::set_input $k5 vds 0.5; opa::apply_to_sheet $k5}]
+  catch {slow_off $k5; opa::wait $k5}
+  check {CR13 Apply to sheet with a solve under way is refused: what it would write is not solved yet} \
+    [safe {list $during [opa::busy $k5]}] {{RAISED: a solve is under way: Apply to sheet when it has ended} 0}
+  ## a PMOS, by a real command: the sense of the words that come back
+  set pctx [ctx_nfet [file join $scratch cmdpmos] [list exe $exe type pmos sgn -1 \
+              cell sky130_fd_pr/pfet_01v8 model sky130_fd_pr__pfet_01v8 \
+              devpath m.xm1.msky130_fd_pr__pfet_01v8 bias {vgs 0.85 vds 0.9 vbs 0}]]
+  set p1 [safe {opa::cmd_run analyze $pctx [req vsg=0.95 output=id]}]
+  set p2 [safe {opa::cmd_run analyze $pctx [req vgs=-0.95 output=id]}]
+  set p3 [safe {opa::cmd_run analyze $pctx [req vgs=0.95 output=id]}]
+  set p4 [safe {opa::cmd_run design $pctx [req measure=vdsat target=200m knob=id]}]
+  set p5 [safe {opa::cmd_run design $pctx [req measure=vdsat target=250m knob=vsg]}]
+  check {CR14 on a PMOS vsg= is taken as given and vgs= with the other sign, so the two ask for the same device (and vgs=0.95, a gate above the source, for another); the answer names its voltages vsg, vsd, vsb, in the sense its values have; a design target is in its row's sense, and a knob that is a voltage is named in the answer as its value reads (vsg)} \
+    [safe {list [dict keys [pick $p1 inputs]] [pick $p1 inputs vsg] [pick $p2 inputs vsg] [expr {[pick $p1 outputs id] == [pick $p2 outputs id]}] \
+          [pick $p3 inputs vsg] [expr {abs([pick $p3 outputs id]) < 0.01 * abs([pick $p1 outputs id])}] \
+          [pick $p4 design how] [format %.3f [pick $p4 design reached]] \
+          [pick $p5 design knob] [expr {[pick $p5 design how] in {met grid}}] [expr {[pick $p5 design value] == [pick $p5 inputs vsg]}]}] \
+    {{W L nf mult vsg vsd vsb id temp drive diode} 0.95 0.95 1 -0.95 1 met 0.200 vsg 1 1}
+  opa::cmd_forget
+  band_rows CR0 $cr_from $CR_ROWS
 }
 set dp_why {}
 if {!$have_models} {
@@ -1724,7 +2204,7 @@ if {!$have_saved} {
 }
 
 ## -------------------------------------------- from the schematic (in xschem)
-set X_ROWS {X1 X2 X3 X3b X4 X4b X6 X5 X7 X8 X8b X9}
+set X_ROWS {X1 X2 X3 X3b X4 X4b X4c X6 X5 X7 X8 X8b X9}
 set x_from [llength $ran]
 ## The decks ngspice saves of the fixtures stay in this suite's own folder.
 set ::opa::cache_root [file join $scratch saved_decks_x]
@@ -1765,6 +2245,11 @@ if {[info commands ::xschem] eq {}} {
     return $raw
   }
 
+  ## The rows on this bench change its sizes, in memory. xschem's autosave is
+  ## parked for them, so that no backup file is written beside the tree's bench.
+  set x_ab_had [info exists ::autosave_backup]
+  if {$x_ab_had} { set x_ab $::autosave_backup }
+  set ::autosave_backup 0
   xschem load [file join $_ws xschem_libs sky130_tests_ase tb_ft_test schematic tb_ft_test.sch]
   check {X1 something that is not a transistor is refused in plain words} \
     [list [catch {opa::context_from_instance Idref} e] [regexp {^Idref is not a MOS transistor} $e]] {1 1}
@@ -1808,6 +2293,13 @@ if {[info commands ::xschem] eq {}} {
   check {X4b on the simulated bench the first solve gives the six values the simulation saved, and says so} \
     [list [expr {$worst < 1e-5}] [expr {$id ne {} ? [regexp {^matches the simulation \(within [-0-9.e+]+ %\)$} [opa::match $id]] : 0}]] {1 1}
   if {$id ne {}} { opa::destroy $id }
+  ## a command, by its name, on the simulated bench
+  set xc [safe {opa::command analyze {M_DUT output=id quiet=1}}]
+  set xb [safe {dict get [opa::context_from_instance M_DUT] bias}]
+  opa::cmd_forget
+  check {X4c a command starts at the simulation's bias: with nothing given, its voltages are the ones the results hold for the device, and not the ones a device without results starts at} \
+    [safe {list [expr {[dict get $xc inputs vgs] == [dict get $xb vgs]}] [expr {[dict get $xc inputs vds] == [dict get $xb vds]}] \
+                [expr {[dict get $xb vgs] != 0.9 || [dict get $xb vds] != 0.9}] [expr {[dict get $xc outputs id] > 0}]}] {1 1 1 1}
 
   ## The netlist values this code works out for other sizes, against xschem's own.
   set rc [catch {opa::context_from_instance M_DUT} ctx]
@@ -1840,6 +2332,9 @@ if {[info commands ::xschem] eq {}} {
 
   ## A device one level down, in a cell that takes its sizes as parameters: a ring
   ## of inverters, each a PMOS and an NMOS with four terminals on the cell's ports.
+  ## (back on for the rows one level down: a descend keeps what was changed in
+  ## memory in that backup, and the way back up reads it)
+  if {$x_ab_had} { set ::autosave_backup $x_ab } else { unset -nocomplain ::autosave_backup }
   xschem load [file join $_ws xschem_libs sky130_tests_ase test_inv schematic test_inv.sch]
   xschem setprop instance x4 W_N 1 -fast
   xschem setprop instance x4 W_P 2 -fast
