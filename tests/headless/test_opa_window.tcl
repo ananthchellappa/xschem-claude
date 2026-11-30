@@ -97,13 +97,15 @@ if {![file readable /proc/[pid]/status]} {
 set C [file join $repo sky130A models libs.tech combined]
 set tiny [file join $scratch nfet_lvt.lib.spice]
 set f [open $tiny w]
-puts $f ".lib tt"
-foreach p {MC_MM_SWITCH=0 MC_PR_SWITCH=0 corner_factor=1 process_mc_factor=1 mismatch_factor=1} { puts $f ".param $p" }
-foreach inc {continuous/parameters_fet_tt.spice continuous/parameters_res_nom.spice continuous/parameters_cap_nom.spice
-             continuous/models_global.spice continuous/models_fet/sky130_fd_pr__nfet_01v8_lvt.spice corners/tt.spice} {
-  puts $f ".include [file join $C $inc]"
+foreach sec {tt ss} {
+  puts $f ".lib $sec"
+  foreach p {MC_MM_SWITCH=0 MC_PR_SWITCH=0 corner_factor=1 process_mc_factor=1 mismatch_factor=1} { puts $f ".param $p" }
+  foreach inc [list continuous/parameters_fet_$sec.spice continuous/parameters_res_nom.spice continuous/parameters_cap_nom.spice \
+                    continuous/models_global.spice continuous/models_fet/sky130_fd_pr__nfet_01v8_lvt.spice corners/$sec.spice] {
+    puts $f ".include [file join $C $inc]"
+  }
+  puts $f ".endl"
 }
-puts $f ".endl"
 close $f
 set ::ASE_DEFAULT_MODELS [list [list file $tiny section tt]]
 
@@ -145,7 +147,7 @@ set exe {}
 catch { set s [ase::sim_status ngspice]; if {[dict get $s ok]} { set exe [dict get $s exe] } }
 set have [expr {$exe ne {} && [auto_execok stdbuf] ne {} && [auto_execok mkfifo] ne {}
                 && [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8_lvt.spice]]}]
-set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b L20 L19}
+set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 C1 C1b L20 L19}
 set l_from [llength $ran]
 if {!$have} {
   foreach r [linsert $L_ROWS 0 L0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -256,6 +258,127 @@ if {!$have} {
   focus -force [ent L]; settle
   check {L18b Reset also drops a value that was typed and not yet taken} \
     [list [txt vgs] [format %.3f [dict get [opa::inputs $id] vgs]]] {0.900 0.900}
+
+  ## ------------------------------------------------------- the Design row
+  ## A target (a row of the operating point and the value wanted there) and a
+  ## knob (the input the tool changes to get it).
+  proc dz {k} { return [dict get [opa::design [opaw::id]] $k] }
+  check {Z1 the Design row is there and off: it names a target and a knob, and shows what the target's row holds} \
+    [list $::opaw::W(.opa,dzon) [.opa.dz.target get] [.opa.dz.knob get] [[ent @target] cget -state] \
+          [expr {[txt @target] ne {} && abs([txt @target] - [lindex [$tv item vdsat -values] 0]) < 1e-3}]] {0 vdsat W disabled 1}
+  set w0 [txt W]
+  .opa.dz.on invoke; settle
+  check {Z2 ticking the box switches design mode on where the device stands: the knob's field is a found one, nothing moved} \
+    [list [dz on] [dz target] [dz knob] [[ent W] cget -state] [expr {[txt W] eq $w0}] [[ent @target] cget -state] \
+          [.opa.dz.res cget -text] [$tv item vdsat -tags]] {1 vdsat W readonly 1 normal met target}
+  type_in @target 0.2; settle
+  check {Z3 a typed target is taken on Return, and the knob is found: the row holds the target} \
+    [list [txt @target] [expr {[txt W] ne $w0}] [lindex [$tv item vdsat -values] 0] [.opa.dz.res cget -text] \
+          [regexp {^W = [0-9.]+ gives vdsat 0\.2  \([0-9]+ solves?, [0-9]+ ms\)$} $::opaw::W(.opa,status)]] {0.2 1 0.200 met 1}
+  set w1 [txt W]
+  type_in @target abc
+  check {Z3b text that is no number is refused under the name `target`, and the field goes back} \
+    [list [txt @target] $::opaw::W(.opa,status)] {0.2 {target: 'abc' is not a number}}
+  click_into @target
+  event generate [ent @target] <Button-4>; settle
+  check {Z4 the wheel on the target's value moves it 10 mV, and the knob follows} \
+    [list [txt @target] [expr {[txt W] ne $w1}] [lindex [$tv item vdsat -values] 0]] {0.21 1 0.210}
+  event generate [ent @target] <Shift-Button-4>; settle
+  set a [txt @target]
+  event generate [ent @target] <Control-Button-5>; settle
+  set b [txt @target]
+  event generate [ent @target] <Shift-Button-5>; settle
+  event generate [ent @target] <Control-Button-4>; settle
+  check {Z4b with Shift a notch on the target is 100 mV, with Ctrl 1 mV} [list $a $b [txt @target]] {0.31 0.309 0.21}
+  set w1 [txt W]
+  click_into W
+  set n0 $::opserver::S($::opa::A($id,srv),n)
+  event generate [ent W] <Button-4>; settle
+  check {Z5 the wheel on the knob's own field does nothing: the tool sets it} \
+    [list [txt W] [expr {$::opserver::S($::opa::A($id,srv),n) - $n0}]] [list $w1 0]
+  type_in @target 0.01; settle
+  check {Z6 a target out of reach: the Design row and the target's row say so in the warning colour, with the nearest value} \
+    [list [regexp {^not met: the nearest is 0\.[0-9]+$} [.opa.dz.res cget -text]] \
+          [expr {[.opa.dz.res cget -foreground] eq [opaw::color accent]}] [$tv item vdsat -tags] \
+          [regexp {^vdsat = 0\.01 is not reached with W between } $::opaw::W(.opa,status)]] {1 1 {target miss} 1}
+  type_in @target 0.2; settle
+  set wfound [txt W]
+  ## right-click: a field as the knob, a row as the target
+  check {Z7 right-click on a field offers it as the knob, and on a row offers it as the target} \
+    [list [regexp {opaw::field_menu .opa L } [bind [ent L] <Button-3>]] [regexp {opaw::row_menu .opa } [bind $tv <Button-3>]] \
+          [[opaw::field_menu_make .opa L] entrycget 0 -label] [[opaw::field_menu_make .opa id] entrycget 0 -state] \
+          [[opaw::row_menu_make .opa gm_id] entrycget 0 -label]] \
+    {1 1 {Use L as knob} disabled {Set gm/id as target}}
+  [opaw::field_menu_make .opa L] invoke 0; settle
+  check {Z7b a new knob: the one before keeps what was found for it and is the user's again; the target keeps its value} \
+    [list [dz knob] [.opa.dz.knob get] [[ent L] cget -state] [[ent W] cget -state] [txt W] [txt @target] \
+          [lindex [$tv item vdsat -values] 0]] [list L L readonly normal $wfound 0.2 0.200]
+  opaw::use_as_knob .opa id
+  check {Z8 an input the tool finds anyway is refused as the knob, in words} \
+    [list [dz knob] [regexp {^ID cannot be the knob right now} $::opaw::W(.opa,status)]] {L 1}
+  [opaw::row_menu_make .opa gm_id] invoke 0; settle
+  check {Z9 a new target starts at the value its row holds, so nothing moves} \
+    [list [dz target] [.opa.dz.target get] [expr {abs([txt @target] - [lindex [$tv item gm_id -values] 0]) < 0.02}] \
+          [$tv item gm_id -tags] [$tv item vdsat -tags] [.opa.dz.res cget -text]] {gm_id gm/id 1 target {} met}
+  ## the lists of the Design row
+  .opa.dz.knob current [lsearch -exact [.opa.dz.knob cget -values] VGS]
+  event generate .opa.dz.knob <<ComboboxSelected>>; settle
+  check {Z10 the knob chosen from the list: VGS is offered while VGS is the one given, and its field becomes a found one} \
+    [list [.opa.dz.knob cget -values] [dz knob] [[ent vgs] cget -state] [[ent L] cget -state]] \
+    {{W L nf mult VGS VDS} vgs readonly normal}
+  .opa.env.ri invoke; settle
+  check {Z11 while VGS is the knob, choosing ID as the given one is refused, and the selector goes back} \
+    [list $::opaw::W(.opa,drive) [dict get [opa::inputs $id] drive] $::opaw::W(.opa,status)] \
+    {v v {VGS is the knob of the Design row: choose another knob there first}}
+  .opa.dz.target current [lsearch -exact [.opa.dz.target cget -values] gm]
+  event generate .opa.dz.target <<ComboboxSelected>>; settle
+  check {Z12 the target chosen from the list} [list [dz target] [$tv item gm -tags] [expr {[txt @target] ne {}}]] {gm target 1}
+  ## Things done while a search is under way: what was asked for is what the
+  ## Design row shows, also while it still waits for the search to end.
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  type_in @target [format %.6f [expr {2 * [dz value]}]]
+  set ::opa::A($id,pre_solve) {}
+  .opa.dz.target current [lsearch -exact [.opa.dz.target cget -values] gds]
+  event generate .opa.dz.target <<ComboboxSelected>>; update
+  set shown [list [.opa.dz.target get] [dz target] $::opaw::W(.opa,dzon) [[ent @target] cget -state] \
+                  [[opaw::row_menu_make .opa id] entrycget 1 -label]]
+  settle
+  check {Z12b another target chosen during a search stays in the list while it waits, with its value field off, and is the target once the search has ended} \
+    [list $shown [.opa.dz.target get] [dz target] [.opa.dz.res cget -text] [[ent @target] cget -state]] \
+    {{gds gm 1 disabled {Design off}} gds gds met normal}
+  ## a target of zero that is no voltage: the wheel says why it does nothing
+  type_in @target 0; settle
+  click_into @target
+  event generate [ent @target] <Button-4>; settle
+  check {Z12c the wheel on a target of zero that is no voltage says why it does nothing} \
+    [list [txt @target] $::opaw::W(.opa,status)] {0 {target: a target of 0 has no step to take: type a value}}
+  set vfound [txt vgs]
+  .opa.dz.on invoke; settle
+  check {Z13 unticking the box: the knob keeps its value and is the user's again; the target's field is off} \
+    [list [dz on] [[ent vgs] cget -state] [txt vgs] [[ent @target] cget -state] [$tv item gm -tags] [.opa.dz.res cget -text]] \
+    [list 0 normal $vfound disabled {} {}]
+  ## Ticked and unticked again while a solve is under way: design mode stays off.
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  type_in vds 0.8
+  set ::opa::A($id,pre_solve) {}
+  .opa.dz.on invoke; update
+  set mid [list $::opaw::W(.opa,dzon) [dz on] [opa::design_pending $id]]
+  .opa.dz.on invoke; update
+  set mid2 [list $::opaw::W(.opa,dzon) [opa::design_pending $id]]
+  settle
+  check {Z14 the box ticked during a solve stays ticked while the switch-on waits; unticked before the solve ends, design mode stays off} \
+    [list $mid $mid2 $::opaw::W(.opa,dzon) [dz on] [[ent @target] cget -state]] {{1 0 {gds vgs}} {0 {}} 0 0 disabled}
+  .opa.tb.reset invoke; settle
+
+  ## ---------------------------------------------------------- the corner box
+  set i0 [lindex [$tv item id -values] 0]
+  $::opaw::W(.opa,corner) set ss
+  event generate $::opaw::W(.opa,corner) <<ComboboxSelected>>; settle
+  check {C1 choosing another corner in the corner box loads it: the slow corner carries less current, against the same reference} \
+    [list [$::opaw::W(.opa,corner) cget -values] [dict get [opa::ctx $id] corner] [opa::state $id] \
+          [regexp {^-[0-9.]+%$} [lindex [$tv item id -values] 2]] [expr {[lindex [$tv item id -values] 1] eq $i0}]] {{tt ss} ss ready 1 1}
+  .opa.tb.reset invoke; settle
+  check {C1b Reset to sim goes back to the opening corner} [list [dict get [opa::ctx $id] corner] [$::opaw::W(.opa,corner) get]] {tt tt}
 
   ## ------------------------------------------- the window moves to another device
   set srv $::opa::A($id,srv)

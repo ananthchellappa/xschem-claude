@@ -6,8 +6,9 @@
 ## opaw::have_tk, so the file loads under --nogui.
 ##
 ## Layout: the device's properties on the left, a picture of the transistor in the
-## middle, the operating point on the right, the environment row below, a status
-## line at the bottom. The state is kept per window path, so a second window is a
+## middle, the operating point on the right, the environment row below, under it
+## the Design row (a target, its value and the knob the tool turns to meet it), a
+## status line at the bottom. The state is kept per window path, so a second window is a
 ## second path and nothing else.
 
 namespace eval opaw {
@@ -209,6 +210,10 @@ proc opaw::build {w} {
   $op.tv column #0 -width 130 -stretch 1
   foreach c {now ref change} { $op.tv column $c -width 78 -anchor e -stretch 0 }
   $op.tv tag configure head -foreground [opaw::color muted]
+  ## the target of the Design row, and the same when it is not met
+  $op.tv tag configure target -background [opaw::color hot] -font OpaBold
+  $op.tv tag configure miss -foreground [opaw::color accent]
+  bind $op.tv <Button-3> [list opaw::row_menu $w %x %y %X %Y]
   scrollbar $op.sb -orient vertical -command [list $op.tv yview]
   pack $op.sb -side right -fill y
   pack $op.tv -side left -fill both -expand 1
@@ -255,9 +260,12 @@ proc opaw::build {w} {
       -textvariable ::opaw::W($w,status) -highlightthickness 0
   set W($w,status) {}
 
+  set dz [opaw::build_design $w]
+
   pack $tb -side top -fill x -padx 4
   pack $w.info -side top -fill x -padx 8
   pack $w.status -side bottom -fill x -padx 8 -pady {0 4}
+  pack $dz -side bottom -fill x -padx 6 -pady {0 3}
   pack $env -side bottom -fill x -padx 6 -pady 3
   pack $body -side top -fill both -expand 1
 
@@ -275,7 +283,8 @@ proc opaw::_destroyed {w which} {
 ## One input field. The wheel and the arrow keys act on it only while it has the
 ## keyboard focus (a click puts it there), and only while the quantity is given.
 ## What is typed is taken on Return and when the focus leaves the field; Escape
-## puts the engine's value back.
+## puts the engine's value back. The field named `@target` is the value of the
+## Design row's target: no input of the engine, and a field like the others.
 proc opaw::field {w e name} {
   variable W
   entry $e -width 9 -font OpaMono -justify right -background [opaw::color table] \
@@ -295,6 +304,7 @@ proc opaw::field {w e name} {
     bind $e <Shift-$ev> "[list opaw::wheel $w $name $n fast]; break"
     bind $e <Control-$ev> "[list opaw::wheel $w $name $n fine]; break"
   }
+  if {$name ne {@target}} { bind $e <Button-3> [list opaw::field_menu $w $name %X %Y] }
   bind $e <MouseWheel> "[list opaw::wheel $w $name] \[expr {%D > 0 ? 1 : -1}\] normal; break"
   bind $e <Shift-MouseWheel> "[list opaw::wheel $w $name] \[expr {%D > 0 ? 1 : -1}\] fast; break"
   bind $e <Control-MouseWheel> "[list opaw::wheel $w $name] \[expr {%D > 0 ? 1 : -1}\] fine; break"
@@ -312,8 +322,19 @@ proc opaw::typed {w name} {
 ## What a field is called on the window: VSD on a PMOS, not vds.
 proc opaw::field_label {w name} {
   variable W
+  if {$name eq {@target}} { return target }
   if {$name in {vgs vds vbs id temp}} { return [opaw::bias_label [opa::ctx $W($w,id)] $name] }
   return $name
+}
+
+## Can the user set what this field holds right now?
+proc opaw::settable {w name} {
+  variable W
+  set id $W($w,id)
+  if {$name eq {@target}} {
+    return [expr {[dict get [opa::design $id] on] && ![llength [opa::design_pending $id]]}]
+  }
+  return [opa::is_given $id $name]
 }
 
 ## Write the engine's value into a field, whatever was typed there, and set
@@ -323,7 +344,23 @@ proc opaw::put {w name} {
   if {![info exists W($w,id)] || ![info exists W($w,entry,$name)]} { return }
   set id $W($w,id)
   set e $W($w,entry,$name)
-  set text [opaw::field_text [opa::input_kind $id $name] [dict get [opa::inputs $id] $name]]
+  if {$name eq {@target}} {
+    ## The value asked for while design mode is on; while it is off, what the
+    ## row holds now, which is where the target would start.
+    set d [opa::design $id]
+    if {[dict get $d on] && ![llength [opa::design_pending $id]]} {
+      set text [opa::target_text [opa::output_kind [dict get $d target]] [dict get $d value]]
+    } else {
+      set t {}
+      if {[info exists W($w,dz_target)]} { set t $W($w,dz_target) }
+      set text {}
+      if {$t ne {} && [dict exists [opa::outputs $id] $t]} {
+        set text [opa::target_text [opa::output_kind $t] [dict get [opa::outputs $id] $t]]
+      }
+    }
+  } else {
+    set text [opaw::field_text [opa::input_kind $id $name] [dict get [opa::inputs $id] $name]]
+  }
   $e configure -state normal
   if {[$e get] ne $text} {
     $e delete 0 end
@@ -332,6 +369,10 @@ proc opaw::put {w name} {
   set W($w,shown,$name) $text
   if {[opa::state $id] ne {ready}} {
     $e configure -state disabled
+  } elseif {$name eq {@target}} {
+    ## (also off while another target waits for a solve to end: the value in
+    ## force is the one of the target before)
+    if {![opaw::settable $w $name]} { $e configure -state disabled }
   } elseif {![opa::is_given $id $name]} {
     $e configure -state readonly
   }
@@ -353,6 +394,8 @@ proc opaw::commit {w name} {
   set text [$W($w,entry,$name) get]
   if {[catch {opa::parse $text} v]} {
     opaw::status_text $w "[opaw::field_label $w $name]: $v"
+  } elseif {$name eq {@target}} {
+    if {[catch {opa::set_target $id $v} note]} { opaw::status_text $w "target: $note" }
   } elseif {[catch {opa::set_input $id $name $v} note]} {
     opaw::status_text $w "[opaw::field_label $w $name]: $note"
   }
@@ -366,10 +409,14 @@ proc opaw::wheel {w name notches mode} {
   set id $W($w,id)
   set e $W($w,entry,$name)
   if {[opaw::have_tk] && [focus] ne $e} { return }
-  if {![opa::is_given $id $name] || [opa::state $id] ne {ready}} { return }
+  if {![opaw::settable $w $name] || [opa::state $id] ne {ready}} { return }
   ## The step starts from the engine's value; text typed and not committed goes.
   opaw::put $w $name
-  catch {opa::step $id $name $notches $mode}
+  if {$name eq {@target}} {
+    if {[catch {opa::step_target $id $notches $mode} e]} { opaw::status_text $w "target: $e" }
+  } else {
+    catch {opa::step $id $name $notches $mode}
+  }
 }
 
 ## The toolbar and the environment controls.
@@ -384,13 +431,52 @@ proc opaw::do {w what} {
       ## every field shows the opening value again, typed text included
       foreach name $W($w,fields) { opaw::put $w $name }
     }
-    drive  { opa::set_drive $id $W($w,drive) }
-    diode  { opa::set_diode $id $W($w,diode) }
+    drive  {
+      ## Refused while VGS or ID is the knob of the Design row.
+      if {[catch {opa::set_drive $id $W($w,drive)} e]} {
+        opaw::status_text $w $e
+        set W($w,drive) [dict get [opa::inputs $id] drive]
+      }
+    }
+    diode  {
+      if {[catch {opa::set_diode $id $W($w,diode)} e]} {
+        opaw::status_text $w $e
+        set W($w,diode) [dict get [opa::inputs $id] diode]
+      }
+    }
     corner {
       set sec [$W($w,corner) get]
       if {$sec ne {} && $sec ne [dict get [opa::ctx $id] corner]} {
         if {[catch {opa::set_corner $id $sec} e]} { opaw::status_text $w $e }
       }
+    }
+    design {
+      if {$W($w,dzon)} {
+        ## (what was asked for before and still waits is replaced by this)
+        opa::design_drop_pending $id
+        if {[catch {opa::design_on $id $W($w,dz_target) $W($w,dz_knob)} e]} {
+          opaw::status_text $w $e
+        }
+        opaw::refresh_design $w
+      } else {
+        opa::design_off $id
+      }
+    }
+    target {
+      ## Another row as the target: it starts at the value it holds now.
+      set i [$W($w,dz).target current]
+      if {$i < 0} { return }
+      set W($w,dz_target) [lindex $W($w,dz_tnames) $i]
+      if {[dict get [opa::design $id] on] || [llength [opa::design_pending $id]]} {
+        opa::design_drop_pending $id
+        if {[catch {opa::design_on $id $W($w,dz_target) $W($w,dz_knob)} e]} { opaw::status_text $w $e }
+      }
+      opaw::refresh_design $w
+    }
+    knob {
+      set i [$W($w,dz).knob current]
+      if {$i < 0} { return }
+      opaw::use_as_knob $w [lindex $W($w,dz_knames) $i]
     }
   }
 }
@@ -434,8 +520,9 @@ proc opaw::heard {w id what} {
   if {![opaw::have_tk] || ![winfo exists $w]} { return }
   switch -- $what {
     inputs  { opaw::refresh_inputs $w }
-    outputs { opaw::refresh_rows $w }
+    outputs { opaw::refresh_rows $w; opaw::refresh_design $w }
     state   { opaw::refresh_inputs $w; opaw::refresh_info $w }
+    design  { opaw::refresh_design $w; opaw::refresh_rows $w }
   }
 }
 
@@ -448,6 +535,7 @@ proc opaw::refresh_all {w} {
   opaw::refresh_info $w
   opaw::refresh_inputs $w
   opaw::refresh_rows $w
+  opaw::refresh_design $w
 }
 
 proc opaw::refresh_info {w} {
@@ -476,9 +564,11 @@ proc opaw::refresh_inputs {w} {
   foreach name $W($w,fields) {
     ## A field the user is typing into keeps its text, as long as it is still a
     ## field that can be typed into.
-    if {$ready && [opa::is_given $id $name] && [focus] eq $W($w,entry,$name) && [opaw::typed $w $name]} { continue }
+    if {$ready && [opaw::settable $w $name] && [focus] eq $W($w,entry,$name) && [opaw::typed $w $name]} { continue }
     opaw::put $w $name
   }
+  ## which inputs can be the knob follows what is given
+  opaw::refresh_design $w
   foreach c $W($w,envctl) { $c configure -state [expr {$ready ? {normal} : {disabled}}] }
   ## the corner box as well, where there is more than one corner to choose
   set cb $W($w,corner)
@@ -534,11 +624,217 @@ proc opaw::refresh_rows {w} {
     set W($w,roworder) $rows
     if {$sel ne {} && [$tv exists $sel]} { $tv selection set $sel }
   }
+  ## The target of the Design row stands out, and reads in the warning colour
+  ## while it is not met.
+  set d [opa::design $id]
+  set tgt [expr {[dict get $d on] ? [dict get $d target] : {}}]
+  set tags [expr {[lindex [opaw::design_verdict $id] 1] ? {target miss} : {target}}]
   foreach r $rows {
     set name [lindex $r 0]
-    $tv item $name -values [list [opa::cell $id $name now] [opa::cell $id $name ref] [opa::cell $id $name change]]
+    $tv item $name -values [list [opa::cell $id $name now] [opa::cell $id $name ref] [opa::cell $id $name change]] \
+        -tags [expr {$name eq $tgt ? $tags : {}}]
   }
   opaw::refresh_picture $w
+}
+
+## ------------------------------------------------------------- the Design row
+
+## A box that switches design mode on, the target (a row of the operating point)
+## with the value wanted there, the knob (the input the tool may change to get
+## it), and a few words on how the last search went.
+proc opaw::build_design {w} {
+  variable W
+  set panel [opaw::color panel]
+  set dz [labelframe $w.dz -text Design -font OpaBold -background $panel -padx 6 -pady 4]
+  set W($w,dz) $dz
+  set W($w,dzon) 0
+  checkbutton $dz.on -text Target -font OpaFont -background $panel \
+      -variable ::opaw::W($w,dzon) -command [list opaw::do $w design]
+  ttk::combobox $dz.target -width 9 -state readonly -font OpaFont
+  bind $dz.target <<ComboboxSelected>> [list opaw::do $w target]
+  label $dz.eq -text = -font OpaFont -background $panel
+  opaw::field $w $dz.value @target
+  label $dz.lk -text Knob -font OpaFont -background $panel
+  ttk::combobox $dz.knob -width 5 -state readonly -font OpaFont
+  bind $dz.knob <<ComboboxSelected>> [list opaw::do $w knob]
+  label $dz.res -text {} -font OpaFont -background $panel -anchor w
+  set col 0
+  foreach wdg [list $dz.on $dz.target $dz.eq $dz.value $dz.lk $dz.knob $dz.res] {
+    grid $wdg -row 0 -column $col -sticky w -padx 3
+    incr col
+  }
+  grid columnconfigure $dz 6 -weight 1
+  ## What the row names while design mode is off; kept from device to device.
+  foreach k {dz_target dz_knob} { if {![info exists W($w,$k)]} { set W($w,$k) {} } }
+  set W($w,dz_tnames) {}
+  set W($w,dz_knames) {}
+  return $dz
+}
+
+## What the Design row says about the last search: {text miss}; miss when the
+## target is not met.
+proc opaw::design_verdict {id} {
+  set d [opa::design $id]
+  if {![dict get $d on]} { return [list {} 0] }
+  set kind [opa::output_kind [dict get $d target]]
+  set got [opa::target_text $kind [dict get $d reached]]
+  switch -- [dict get $d how] {
+    seeking { return [list "searching ..." 0] }
+    met     { return [list met 0] }
+    grid {
+      ## The knob's next value is past the target. A difference that shows in
+      ## the figures written is said; one of more than a hundredth is a miss.
+      if {$got eq [opa::target_text $kind [dict get $d value]]} { return [list met 0] }
+      set off [expr {abs([dict get $d reached] - [dict get $d value])}]
+      set lim [expr {0.01 * abs([dict get $d value]) + ($kind eq {volt} ? 1e-3 : 0)}]
+      return [list "reached $got" [expr {$off > $lim}]]
+    }
+    near - budget { return [list "not met: the nearest is $got" 1] }
+    flat    { return [list "not met: the knob does not move it" 1] }
+    none    { return [list "no operating point" 1] }
+    stopped { return [list "the search stopped" 1] }
+  }
+  return [list {} 0]
+}
+
+proc opaw::refresh_design {w} {
+  variable W
+  if {![info exists W($w,id)] || ![info exists W($w,dz)] || ![winfo exists $W($w,dz)]} { return }
+  set id $W($w,id)
+  set dz $W($w,dz)
+  set d [opa::design $id]
+  set on [dict get $d on]
+  set ready [expr {[opa::state $id] eq {ready}}]
+  set tnames {}
+  set tlabels {}
+  foreach r [opa::rows $id] {
+    lappend tnames [lindex $r 0]
+    lappend tlabels [opa::label [lindex $r 0]]
+  }
+  set knames [opa::design_knobs $id]
+  set klabels {}
+  foreach k $knames { lappend klabels [opa::input_label $id $k] }
+  set W($w,dz_tnames) $tnames
+  set W($w,dz_knames) $knames
+  ## What the row names: what was asked for last while that waits for a solve
+  ## to end, else the engine's target and knob while design mode is on, else
+  ## what was named last, else a start (vdsat by W).
+  set pend [opa::design_pending $id]
+  if {[llength $pend]} {
+    lassign $pend W($w,dz_target) W($w,dz_knob)
+  } elseif {$on} {
+    set W($w,dz_target) [dict get $d target]
+    set W($w,dz_knob) [dict get $d knob]
+  }
+  if {$W($w,dz_target) ni $tnames} {
+    set W($w,dz_target) [lindex $tnames 0]
+    foreach n {vdsat vdss} { if {$n in $tnames} { set W($w,dz_target) $n; break } }
+  }
+  if {$W($w,dz_knob) ni $knames} {
+    ## VGS and ID stand in for each other: the one that is given can be the knob.
+    if {$W($w,dz_knob) in {vgs id}} {
+      set W($w,dz_knob) [expr {{vgs} in $knames ? {vgs} : {id}}]
+    } else {
+      set W($w,dz_knob) [lindex $knames 0]
+    }
+  }
+  ## (the lists are written only when they changed: this runs with every solve)
+  if {[$dz.target cget -values] ne $tlabels} { $dz.target configure -values $tlabels }
+  if {[$dz.target get] ne [opa::label $W($w,dz_target)]} { $dz.target set [opa::label $W($w,dz_target)] }
+  if {[$dz.knob cget -values] ne $klabels} { $dz.knob configure -values $klabels }
+  if {[$dz.knob get] ne [opa::input_label $id $W($w,dz_knob)]} { $dz.knob set [opa::input_label $id $W($w,dz_knob)] }
+  ## (the box stays ticked while the switch-on waits)
+  set W($w,dzon) [expr {$on || [llength $pend] > 0}]
+  ## A row that has just become the target is brought into view, once.
+  set tgt [expr {$on ? $W($w,dz_target) : {}}]
+  if {![info exists W($w,dz_seen)] || $W($w,dz_seen) ne $tgt} {
+    set W($w,dz_seen) $tgt
+    if {$tgt ne {}} { catch {$W($w,tv) see $tgt} }
+  }
+  $dz.on configure -state [expr {$ready ? {normal} : {disabled}}]
+  $dz.target configure -state [expr {$ready ? {readonly} : {disabled}}]
+  $dz.knob configure -state [expr {$ready ? {readonly} : {disabled}}]
+  ## the value, unless the user is typing one
+  if {!($ready && $on && [focus] eq $W($w,entry,@target) && [opaw::typed $w @target])} {
+    opaw::put $w @target
+  }
+  lassign [opaw::design_verdict $id] text miss
+  $dz.res configure -text $text -foreground [opaw::color [expr {$miss ? {accent} : {muted}}]]
+}
+
+## Right-click on a row of the operating point: make it the target. That switches
+## design mode on, with the knob the Design row names.
+proc opaw::set_as_target {w name} {
+  variable W
+  if {![info exists W($w,id)]} { return }
+  set W($w,dz_target) $name
+  set W($w,dzon) 1
+  opaw::do $w design
+}
+
+## Make an input the knob (the list of the Design row, or right-click on a
+## field). While design mode is off this only fills the Design row. While it is
+## on, the target keeps its value and the knob before keeps what was found for
+## it; a target that still waits for a solve to end takes the new knob with it.
+proc opaw::use_as_knob {w name} {
+  variable W
+  if {![info exists W($w,id)]} { return }
+  set id $W($w,id)
+  if {$name ni [opa::design_knobs $id]} {
+    opaw::status_text $w "[opaw::field_label $w $name] cannot be the knob right now: the knob is a size, a count, the one of VGS and ID that is given, or VDS"
+    opaw::refresh_design $w
+    return
+  }
+  set W($w,dz_knob) $name
+  set d [opa::design $id]
+  set pend [opa::design_pending $id]
+  if {[llength $pend]} {
+    opa::design_drop_pending $id
+    if {[catch {opa::design_on $id [lindex $pend 0] $name} e]} { opaw::status_text $w $e }
+  } elseif {[dict get $d on]} {
+    if {[catch {opa::design_on $id [dict get $d target] $name [dict get $d value]} e]} { opaw::status_text $w $e }
+  }
+  opaw::refresh_design $w
+}
+
+## The menus of a right-click: made here, shown by opaw::row_menu and
+## opaw::field_menu.
+proc opaw::row_menu_make {w name} {
+  variable W
+  set m $w.popup
+  catch {destroy $m}
+  menu $m -tearoff 0
+  $m add command -label "Set [opa::label $name] as target" -command [list opaw::set_as_target $w $name]
+  if {[dict get [opa::design $W($w,id)] on] || [llength [opa::design_pending $W($w,id)]]} {
+    $m add command -label "Design off" -command [list apply {{w} { set ::opaw::W($w,dzon) 0; opaw::do $w design }} $w]
+  }
+  return $m
+}
+
+proc opaw::field_menu_make {w name} {
+  variable W
+  set m $w.popup
+  catch {destroy $m}
+  menu $m -tearoff 0
+  $m add command -label "Use [opaw::field_label $w $name] as knob" -command [list opaw::use_as_knob $w $name] \
+      -state [expr {$name in [opa::design_knobs $W($w,id)] ? {normal} : {disabled}}]
+  return $m
+}
+
+proc opaw::row_menu {w x y X Y} {
+  variable W
+  if {![info exists W($w,id)]} { return }
+  set tv $W($w,tv)
+  set name [$tv identify row $x $y]
+  if {$name eq {} || [string match head* $name]} { return }
+  $tv selection set $name
+  tk_popup [opaw::row_menu_make $w $name] $X $Y
+}
+
+proc opaw::field_menu {w name X Y} {
+  variable W
+  if {![info exists W($w,id)]} { return }
+  tk_popup [opaw::field_menu_make $w $name] $X $Y
 }
 
 ## ------------------------------------------------------------------ the picture

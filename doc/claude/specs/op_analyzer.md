@@ -5,8 +5,9 @@ picks a MOS transistor, and the window opens on that device at the simulation's
 bias. The user then changes the device or its bias and reads what that does to the
 operating point, without running the whole design again.
 
-This file describes the first prototype (explore mode) and what was decided for
-the ones after it. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
+This file describes what is built: explore mode (the user changes an input and
+reads the operating point) and design mode (the user sets a target, and the tool
+finds the knob), and what was decided for what comes after. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
 (the engine, no Tk), `src/opa_window.tcl` (the window). Suites:
 `tests/headless/test_opa_engine.tcl`, `tests/headless/test_opa_window.tcl`.
 
@@ -16,6 +17,7 @@ the ones after it. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
     info      corner, temperature, simulator, where the setup came from
     Device    | picture of the transistor | Operating point: name, now, ref, change
     Environment   (o) VGS [ ]  ( ) ID [ ]   VDS [ ]  VBS [ ]  [ ] gate tied to drain  T [ ]  corner
+    Design        [ ] Target  <row>  =  [ ]   Knob  <input>     how the search went
     status line
 
 * **Device** (left): the properties the symbol has and that are plain numbers: W, L,
@@ -36,10 +38,25 @@ the ones after it. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
   move the operating point. "gate tied to drain" makes VDS follow VGS; a device
   whose gate and drain share a net in the schematic opens with the box set and its
   current given. A PMOS reads VSG, VSD, VSB, all positive when the device is on.
+* **Design**: a box that switches design mode on, the target (a list of the rows
+  of the operating point, the computed ones too) with the value wanted there, and
+  the knob (a list: the sizes and counts, the one of VGS and ID that is given, and
+  VDS unless the gate is tied to the drain). While the box is ticked the knob's
+  field is a found one, like ID when VGS is given, and every change of the target
+  or of another input finds the knob again. Ticking the box starts the target at
+  the value its row holds, so nothing moves until the user changes it. The
+  target's row stands out in the table and reads in the warning colour while the
+  target is not met; a few words beside the knob say how the search went (`met`,
+  `reached 0.151`, `not met: the nearest is 0.188`). Right-click on a row offers
+  "Set ... as target" (which ticks the box), right-click on a field "Use ... as
+  knob". Unticking the box leaves the knob at the value found and gives it back
+  to the user. Section 3.5.
 * **Wheel**: acts on a field only after a click put the keyboard focus there, and
   only on a quantity the user sets. Plain is a normal step, Shift a fast one, Ctrl
   a fine one; the arrow keys Up and Down do the same. The steps are in
-  `opa::step` and rows S1 to S12 of the engine suite.
+  `opa::step` and rows S1 to S12 of the engine suite. On the target's value a
+  voltage steps as a voltage input does and every other quantity by a factor
+  (`opa::step_target`; rows KT1 to KT3, Z4, Z4b).
 * **Numbers**: three significant figures; voltages as plain numbers, the rest with a
   suffix (`opa::fmt`). Sizes are shown exactly, as on the schematic.
 * **Status line**: after the first solve it says whether the window reproduces the
@@ -64,7 +81,7 @@ Answered on the questions page for this feature. Built in prototype 1 unless mar
 | Environment row | VGS, VDS, VBS and ID with one of VGS and ID selected; temperature; a corner selector |
 | Diode-connected device | opens with its current given |
 | Making an output a given | pull it, or right-click it (prototype 2) |
-| Design mode | target first, then the knob; one target at a time (prototype 3) |
+| Design mode | target first, then the knob; one target at a time (built, section 3.5) |
 | Wheel steps | normal, Shift fast, Ctrl fine |
 | Wheel focus | only after a click on the field |
 | nf and W | follow the symbol |
@@ -73,10 +90,20 @@ Answered on the questions page for this feature. Built in prototype 1 unless mar
 | Windows | one; the code keeps its state per window so that several is a later switch |
 | Status line | always says whether the simulation is reproduced |
 
-The user's own words for the mode after this one: a **target** (an output the user
-sets, say ID or vdsat) and a **knob** (the input the tool may change, say W, L or
-VGS); the tool solves for the knob. `opa::request_text` and `opa::_solved` are the
-single-point primitive that solver will call.
+The user's own words for design mode: a **target** (an output the user sets, say
+ID or vdsat) and a **knob** (the input the tool may change, say W, L or VGS); the
+tool solves for the knob.
+
+Design mode was built on 2026-11-29 when the user asked for it ("find property
+values or environment settings - VGS or ID - for a given target Operating Point
+parameter"), before the second questions page was answered. Three things in it
+are therefore choices made here and still the user's to rule on:
+
+| Choice | As built |
+|---|---|
+| How the target and the knob are named | a Design row with two lists, and right-click as a shortcut |
+| A found size | lands on the size grid; the target's row shows the value reached there, and the Design row keeps the value asked for |
+| A target that cannot be met | the knob goes as far as it can; the row, the Design row and the status line say how near that comes |
 
 ## 3. The engine
 
@@ -194,6 +221,114 @@ marks the state dirty, and the newest inputs are solved when the answer arrives
 | no convergence | no values, "no operating point: ..." |
 | no answer within the deadline | ngspice is started again on the inputs before; after three tries in a row the window says ngspice stopped answering, and Reset to sim starts it again (rows E12, E12a, E12b) |
 
+### 3.5 Design mode
+
+`opa::design_on <id> <target> <knob> ?value?` switches it on (or names another
+target or knob while it is on), `opa::set_target` and `opa::step_target` change
+the value, `opa::design_off` switches it off, `opa::design` answers what is asked
+for and how the last search ended (`how`: `met`, `grid`, `near`, `flat`, `none`,
+`budget`, `stopped`; `reached`: the value of the target's row at the knob found).
+
+**The knob** is one input the user would otherwise set (`opa::design_knobs`). While
+design mode is on, `opa::is_given` says no for it. The one of VGS and ID that is
+the knob cannot stop being the given one, and VDS as the knob cannot be tied to
+the gate: `opa::set_drive` and `opa::set_diode` refuse with a sentence (rows
+DZ10, DZ10b).
+
+**The knob's range** (`opa::knob_range`; rows KT5, KT6): the device's limits for a
+size, the counts that keep every size legal, what the width can carry for a
+current, and for a voltage zero to what the model's name says the device is made
+for. An end that nothing fixes is measured from the value the window opened
+with (a thousand times away for a size, twice the opening bias and 1.8 V at
+least for a voltage), not from where the knob stands. With the current given, a
+knob that makes the width starts at the width that current needs, on the grid.
+
+**The search** is `opa::seek_next`, which knows nothing of the engine or of
+ngspice: given what is known about the target's row along the knob, it names the
+next knob value to try or says how the search ends (the rows K hand it
+formulas). It works on sizes, counts and currents by their logarithm and on
+voltages as they are, and compares values of one sign by their ratio, because
+most rows follow a power of the knob.
+
+* Where the knob stands is tried first, and the search stays with the solution
+  nearest to it: a point that meets the target ends the search only when no pair
+  of neighbours with the target between them lies nearer (rows K5, K5c).
+* Two neighbouring points with the target between them are closed in on: the
+  line through the nearer one and its neighbour is taken where it lands between
+  that point and the middle. When such a trial helped too little, the next one
+  is the middle itself: a row that jumps past the target, as at the edge of a
+  model bin, is then closed in on by halves (row K13b).
+* Without such a pair it walks outward, first to the side on which the row comes
+  nearer to the target, then to the other, to the ends of the knob's range. A
+  step is at most a factor of four (0.3 V for a voltage), on every device; the
+  trials a search has allow for the widest range a device here has (rows K2,
+  K2b, K2c).
+* Between the two sides the row is looked at more closely next to its nearest
+  point, down to an eighth of a step (`opa::_sk_closer`): a hill narrower than a
+  step is found there, and a target above the hill ends on its top (row K5e).
+* A stretch between two known points that is wider than a step was never
+  looked at: the knob was moved by hand since those points were found. It is
+  walked from the knob's side before anything is concluded from what lies
+  beyond it (row K5d).
+* A size ends on the grid and a count on a whole number: of the two values the
+  target lies between, the one that comes nearer (rows K1b, DZ3b, DZ12).
+* A knob value where the device has no operating point bounds the search on
+  that side. Where the row comes nearest to the target next to it, the search
+  closes in on the last value that has an operating point (rows K6, K6d, DZ15);
+  on the other side it is met once and left alone (row K6c). A search that
+  starts at such a value walks away from it until it finds one that has (rows
+  K7, DZ18b).
+* A row is called flat only when it held one value over the whole range (rows
+  K4, K4b, DZ11b).
+* A knob that stands outside its range (a size the schematic has below the
+  device's smallest) stays there when the target is met there; every other
+  trial is inside the range, and a target that is met only between there and
+  the range ends at the range's end, as not met (rows K15, K15b). A voltage or a
+  current that the user has put beyond its range takes the range with it (row
+  KT10). A current that stands at zero starts at the low end of its range (rows
+  KT8, DZ18c).
+* A search makes at most `opa::seek_max` trials and then ends on the nearest
+  point it has (row DZ11d).
+
+**In the engine** every trial is one solve with the knob at the trial value
+(`opa::_seek_turn` before every request, `opa::_seek_note` after every answer).
+The values of a trial go to the search and are not shown (row DZ4d). When the
+search has ended, the knob takes the value found and the live inputs are solved
+as ever, which is what the window shows; that solve is the one whose found
+quantities go back into the inputs (row DZ3c compares it with a fresh run).
+
+* A change of the target, of another input, of what is given or of the corner
+  marks the knob as to be found again (`stale`). During a search such a change
+  starts the search again when the trial under way has answered (row DZ8), which
+  is the rule of section 3.3 for solves.
+* The points of a search serve the next one as long as only the target's value
+  has changed (`opa::_seek_sig`), so a notch of the wheel on the target costs a
+  few solves, and a target that was met before costs none but the solve of the
+  point itself (rows DZ4, DZ4b). Of more points than a search can use the
+  nearest are kept (row KT7).
+* A switch of what is given, and a target or knob named without a value, wait
+  for the search to end as they wait for a solve (row DZ8b).
+  `opa::design_pending` says what waits, so that the Design row can show it
+  (rows Z12b, Z14); switching off takes it back (`opa::design_drop_pending`;
+  rows DZ9c, Z14).
+* Reset to sim switches design mode off: the opening point is not one a search
+  found (row DZ13).
+* The sentences write the target's value and the value reached with four
+  figures (`opa::target_text`, row KT4), so that the two can be told apart.
+
+The band of live rows runs on the suite's ngspice (rows DZ) and, when that one
+has no safe `reset`, once more on one that has (rows DP).
+
+What can go wrong during a search:
+
+| What | What happens |
+|---|---|
+| a trial at a size the models have no device for | the search does not use that value, and the sentence names it as a size the models have no device for. An ngspice whose `reset` is safe goes on; any other is loaded again, once, and the search stays away from that value (rows DZ15, DP15) |
+| the user's own change is the size the models refuse | found at the first trial, which is the live inputs: put back as after any solve, and the knob is found for the inputs then in force (row DZ16) |
+| a trial is not answered in time | the search stops, ngspice is started again, the knob stays where it stood, and the Design row names the knob the trial moved (rows DZ17, DZ18e). What the user changed meanwhile is searched for once ngspice is back (row DZ18d). When it was the trial at the user's own change, that change is put back and the knob is found from there (row DZ17b) |
+| no operating point wherever the knob stands | no values, and the status line names the range that was tried (row DZ18a). A row that holds nothing while the device has an operating point is said to have no value |
+| the analyzer gives up | the search goes with it, and the Design row no longer says the target is met (rows DZ19, DZ19b) |
+
 ## 4. The resident ngspice (`src/opserver.tcl`)
 
 One ngspice process per analyzer answers requests: control-language text in, what
@@ -300,10 +435,18 @@ file without reading them (`loaddeck`). The engine uses this in the pipe way
 The pre-commands are sent as a request of their own before the load, so that the
 count of the load is about the load alone.
 
-## 5. Not in prototype 1
+## 5. Not built yet
 
-* Apply to sheet; pulling a row onto the environment row; right-click on a row.
-* Target and knob (design mode).
+* Apply to sheet; pulling a row onto the environment row to make it given.
+* In design mode: more than one target at a time; VBS and the temperature as
+  knobs. A target that the row crosses twice between two steps of the walk
+  outward is seen only next to the row's nearest point. With points of an
+  earlier search on one side of the knob only, a solution in the nearest known
+  pair is taken though a nearer one may lie on the knob's other side. A search
+  that starts
+  where the device has no operating point steps over a stretch that has one
+  when that stretch is narrower than half a step and reaches neither end of
+  the range.
 * Click-to-pick when nothing is selected: key 7 asks for a selection first.
 * Saving the top rows; the window's size and place between sessions.
 * Bipolar devices, IHP devices, MOS that are not netlisted as a subcircuit,

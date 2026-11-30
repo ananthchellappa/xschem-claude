@@ -1200,6 +1200,25 @@ startup_quiz::add cad-opa {
          && [P_has src/xschem.tcl {-label "OP Analyzer" -command "opaw::key"}]
          && [P_body ::opaw::field {Shift-$ev}] && [P_body ::opaw::field {Control-$ev}]}
 }
+startup_quiz::add opa-design {
+  type mc  kind howto  topic {Operating point}
+  q   {In the OP Analyzer, how do you have the tool find the W that gives the
+       transistor a vdsat of 0.15 V?}
+  a   {{Tick Target in the Design row, choose vdsat and the knob W, and type 0.15}
+       {Type 0.15 into the vdsat row of the operating point}
+       {Type vdsat=0.15 into the W field}
+       {Select the vdsat row and press Add}}
+  ok  0
+  why {The Design row takes a target (any row of the operating point) and a knob (a
+       size, a count, VGS or ID, VDS). The tool finds the knob for the value you type
+       or wheel, lands a size on its grid, and says how near it comes when the target
+       is out of reach. Right-click on a row offers it as the target, on a field as
+       the knob.}
+  proof {[P_proc ::opa::design_on] && [P_proc ::opa::seek_next] && [P_proc ::opaw::build_design]
+         && [P_body ::opaw::build_design {-text Target}] && [P_body ::opaw::build_design {-text Knob}]
+         && [P_body ::opaw::row_menu_make {as target}] && [P_body ::opaw::field_menu_make {as knob}]
+         && [P_has src/xschem.tcl {-label "OP Analyzer" -command "opaw::key"}]}
+}
 startup_quiz::add cad-find {
   type tf  kind shipped  topic {Cadence profile}
   q   {In the Cadence profile, Ctrl+Shift+G opens a Find Navigator that finds ports,

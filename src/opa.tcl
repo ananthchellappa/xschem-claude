@@ -20,6 +20,11 @@
 ##             is in flight a newer change only marks the state dirty, and the
 ##             newest inputs are solved when the answer arrives.
 ##
+##   design    one target (a row of the operating point and the value the user
+##             wants there) and one knob (an input the tool may change). A search
+##             along the knob finds the value that meets the target; every trial
+##             of it is one solve.
+##
 ## Every analyzer is one id with its own state, server and listeners; nothing
 ## here assumes there is only one.
 
@@ -32,6 +37,8 @@ namespace eval opa {
   ## spec): {} is the folder `opa_cache` of the user's xschem folder, `none` keeps
   ## none, anything else is the folder to use.
   variable cache_root {}
+  ## The most trials one search for a knob makes (the section on design mode).
+  variable seek_max 200
   ## In a kept fixture, the line the device's own sizes follow (opa::_shape).
   variable sizes_mark "*@ sizes of the device: the .param lines below; they are sent again after a load"
 
@@ -347,6 +354,14 @@ proc opa::new {ctx} {
   ## loadedfrom: `file` when the last load read the fixture from its file, `saved`
   ## when it took the deck ngspice had saved of it.
   set A($id,loadedfrom) {}
+  ## Design mode (the last section of the engine). dz: what the user asked for and
+  ## how the last search ended. stale: the knob is to be found again. seek: the
+  ## search under way. memo: the points of the last search, good for the next one
+  ## as long as nothing but the target's value has changed.
+  set A($id,dz) [dict create on 0 target {} knob {} value {} how off reached {} msg {} trials 0]
+  set A($id,stale) 0
+  set A($id,seek) {}
+  set A($id,memo) {}
   return $id
 }
 
@@ -380,8 +395,10 @@ proc opa::busy {id} { variable A; return $A($id,busy) }
 proc opa::match {id} { variable A; return $A($id,match) }
 proc opa::last_ms {id} { variable A; return $A($id,lastms) }
 proc opa::loaded_from {id} { variable A; return $A($id,loadedfrom) }
+proc opa::design {id} { variable A; return $A($id,dz) }
 
-## Call `cmd <id> <what>` on every change; what is state, status, inputs or outputs.
+## Call `cmd <id> <what>` on every change; what is state, status, inputs, outputs
+## or design.
 proc opa::listen {id cmd} {
   variable A
   lappend A($id,listeners) $cmd
@@ -758,6 +775,15 @@ proc opa::_fail {id why} {
   set A($id,busy) 0
   set A($id,dirty) 0
   set A($id,deferred) {}
+  opa::_seek_drop $id "the search stopped"
+  ## What the Design row said about the last search was about a point that is
+  ## no longer shown.
+  if {[dict get $A($id,dz) on] && [dict get $A($id,dz) how] ne {stopped}} {
+    dict set A($id,dz) how stopped
+    dict set A($id,dz) reached {}
+    dict set A($id,dz) msg {}
+    opa::_tell $id design
+  }
   opa::_status $id $why
   opa::_tell $id state
 }
@@ -782,6 +808,7 @@ proc opa::input_kind {id name} {
 proc opa::is_given {id name} {
   variable A
   set in $A($id,in)
+  if {[dict get $A($id,dz) on] && [dict get $A($id,dz) knob] eq $name} { return 0 }
   switch -- $name {
     vgs { return [expr {[dict get $in drive] eq {v}}] }
     id  { return [expr {[dict get $in drive] eq {i}}] }
@@ -878,6 +905,7 @@ proc opa::set_input {id name value} {
   set A($id,in) $in
   ## The sentence of a clamp stays on the status line through the solve it causes.
   set A($id,note) $note
+  opa::_restale $id
   opa::_tell $id inputs
   if {$note ne {}} { opa::_status $id $note }
   opa::schedule $id
@@ -897,8 +925,12 @@ proc opa::set_drive {id drive} {
     return
   }
   if {[dict get $A($id,in) drive] eq $drive} { return }
+  if {[dict get $A($id,dz) on] && [dict get $A($id,dz) knob] in {vgs id}} {
+    return -code error "[opa::input_label $id [dict get $A($id,dz) knob]] is the knob of the Design row: choose another knob there first"
+  }
   dict set A($id,in) drive $drive
   set A($id,note) {}
+  opa::_restale $id
   opa::_tell $id inputs
   opa::schedule $id
 }
@@ -913,9 +945,13 @@ proc opa::set_diode {id on} {
     return
   }
   if {[dict get $A($id,in) diode] == $on} { return }
+  if {$on && [dict get $A($id,dz) on] && [dict get $A($id,dz) knob] eq {vds}} {
+    return -code error "[opa::input_label $id vds] is the knob of the Design row: choose another knob there first"
+  }
   dict set A($id,in) diode $on
   if {$on} { dict set A($id,in) vds [dict get $A($id,in) vgs] }
   set A($id,note) {}
+  opa::_restale $id
   opa::_tell $id inputs
   opa::schedule $id
 }
@@ -928,7 +964,13 @@ proc opa::_run_deferred {id} {
          && $A($id,state) eq {ready} && !$A($id,busy) && !$A($id,dirty)} {
     set act [lindex $A($id,deferred) 0]
     set A($id,deferred) [lrange $A($id,deferred) 1 end]
-    if {[catch {{*}$act} err]} { opa::_status $id $err }
+    if {[catch {{*}$act} err]} {
+      opa::_status $id $err
+      ## What was asked for did not happen: who shows the inputs and the Design
+      ## row shows what is in force.
+      opa::_tell $id inputs
+      opa::_tell $id design
+    }
   }
 }
 
@@ -981,6 +1023,13 @@ proc opa::step {id name notches mode} {
 ## the reference again from that point.
 proc opa::reset {id} {
   variable A
+  ## The opening point is not one a search found: design mode goes off, and what
+  ## the Design row names stays for the next time.
+  opa::_seek_drop $id {}
+  dict set A($id,dz) on 0
+  dict set A($id,dz) how off
+  dict set A($id,dz) msg {}
+  opa::_tell $id design
   set A($id,in) $A($id,in0)
   set A($id,first) 1
   set A($id,reloads) 0
@@ -1070,6 +1119,8 @@ proc opa::set_corner {id sec} {
   }
   set A($id,reloads) 0
   set A($id,note) {}
+  ## In another corner the knob is to be found again.
+  opa::_restale $id
   opa::connect $id
 }
 
@@ -1142,23 +1193,28 @@ proc opa::request_text {id in} {
 
 proc opa::_solve {id} {
   variable A
-  set wantref $A($id,first)
-  if {$wantref} {
+  set what live
+  if {$A($id,first)} {
     ## The reference is the solve of the opening inputs, whatever was changed
     ## since; the inputs as they are now are solved right after it.
+    set what ref
     set in $A($id,in0)
     set A($id,first) 0
     set A($id,refpending) 1
-    set A($id,dirty) [expr {![opa::_same_inputs $A($id,in) $in]}]
+    set A($id,dirty) [expr {![opa::_same_inputs $A($id,in) $in] || $A($id,stale)}]
   } else {
-    set in $A($id,in)
     set A($id,dirty) 0
+    ## In design mode the next request may be a trial of the search for the knob.
+    set in [opa::_seek_turn $id]
+    ## (a listener that heard the search end may have closed the analyzer)
+    if {![info exists A($id,state)]} { return }
+    if {$in ne {}} { set what trial } else { set in $A($id,in) }
   }
   lassign [opa::request_text $id $in] text sent senttemp changed
   set A($id,busy) 1
   opa::_tell $id state
   opserver::request $A($id,srv) $text -timeout $A($id,solve_timeout) \
-      -command [list opa::_cb $id $A($id,gen) _solved $in $sent $senttemp $changed $wantref]
+      -command [list opa::_cb $id $A($id,gen) _solved $in $sent $senttemp $changed $what]
 }
 
 ## Are two sets of inputs the same point? Numbers are compared as numbers.
@@ -1174,8 +1230,13 @@ proc opa::_same_inputs {a b} {
   return 1
 }
 
-proc opa::_solved {id in sent senttemp changed wantref answer} {
+## The answer to a solve. `what` says which solve it was: `ref`, the opening point;
+## `live`, the inputs as they are; `trial`, one step of the search for the knob,
+## whose values are for the search and not for the window.
+proc opa::_solved {id in sent senttemp changed what answer} {
   variable A
+  set wantref [expr {$what eq {ref}}]
+  set trial [expr {$what eq {trial}}]
   set A($id,busy) 0
   if {$wantref} { set A($id,refpending) 0 }
   if {![dict get $answer ok]} {
@@ -1188,11 +1249,26 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
     }
     incr A($id,reloads)
     set msg "ngspice did not answer ([dict get $answer why]): loading again ..."
+    ## A search does not go on past a trial that was not answered: the next trial
+    ## could be the same one.
+    if {$trial} {
+      ## The knob the trial moved is the search's own, which need not be the one
+      ## the Design row names by now.
+      set k [dict get $A($id,dz) knob]
+      if {$A($id,seek) ne {}} { set k [dict get $A($id,seek) knob] }
+      set again $A($id,stale)
+      opa::_seek_drop $id "the search stopped: ngspice did not answer with [opa::input_label $id $k] at [opa::input_text $id $k [dict get $in $k]]"
+      ## What the user changed meanwhile is another search: it starts once
+      ## ngspice is back.
+      if {$again} { opa::_restale $id }
+    }
     ## The inputs go back to the last ones that solved only if they are still the
     ## ones that were not answered; what the user set since (a Reset) stays.
     ## (A Reset that is waiting for its turn has armed `first`: its inputs stay.)
     if {!$wantref && !$A($id,first) && [opa::_same_inputs $A($id,in) $in]} {
       set A($id,in) $A($id,lastgood)
+      ## From the inputs that solved the knob is found again.
+      opa::_restale $id
       opa::_tell $id inputs
       set msg "that point could not be solved ([dict get $answer why]): inputs put back, loading again ..."
     }
@@ -1211,11 +1287,39 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
       opa::_fail $id "the models have no device of this size: [opa::_gist $answer]"
       return
     }
+    if {$trial && $kept && ![opa::_same_inputs $A($id,in) $in]} {
+      ## A trial away from the live inputs: the search cannot use this value of
+      ## the knob, and nothing is put back. The ngspice has kept its circuit and
+      ## goes on.
+      opa::_seek_note $id $in {} nobin
+      set A($id,sent) [dict create]
+      set A($id,senttemp) {}
+      opa::_solve $id
+      return
+    }
     if {$A($id,reloads) >= 3} {
       opa::_fail $id "the models could not take the size: [opa::_gist $answer]"
       return
     }
     incr A($id,reloads)
+    if {$trial && ![opa::_same_inputs $A($id,in) $in]} {
+      ## The same with an ngspice that has lost its circuit: it is loaded again,
+      ## and the search then stays away from that value, because every trial
+      ## near it would cost another load.
+      opa::_seek_note $id $in {} hard
+      opa::connect $id
+      if {$A($id,state) ne {failed}} {
+        opa::_status $id "the models have no device for a size the search tried: loading again ..."
+      }
+      return
+    }
+    ## A trial at the live inputs themselves: the size the user set is the one
+    ## the models refuse. It is put back as after any solve, and from the inputs
+    ## that are then in force the knob is found again.
+    if {$trial} {
+      opa::_seek_drop $id {}
+      opa::_restale $id
+    }
     set bad {}
     foreach kn [dict get $A($id,ctx) knobs] {
       set n [lindex $kn 0]
@@ -1276,11 +1380,33 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
       }
     }
   }
+  if {$trial} {
+    ## What the target's row holds at this value of the knob; nothing where the
+    ## device has no operating point.
+    set y {}
+    set tag {}
+    if {$why eq {}} {
+      set A($id,reloads) 0
+      set A($id,lastms) [dict get $answer ms]
+      set t [dict get $A($id,dz) target]
+      if {[dict exists $out $t]} { set y [dict get $out $t] }
+      ## (the device has an operating point there, and the row no value)
+      if {![opa::_finite $y]} { set tag novalue }
+    }
+    opa::_seek_note $id $in $y $tag
+    ## The next trial; the live inputs when the search has ended, was switched
+    ## off, or starts again because the user changed something meanwhile.
+    opa::_solve $id
+    return
+  }
+  ## What the search said when it ended belongs on the status line with the
+  ## point it led to.
+  set dm [expr {[dict get $A($id,dz) on] ? [dict get $A($id,dz) msg] : {}}]
   if {$why ne {}} {
     if {$wantref} { set A($id,match) "the opening point could not be solved here" }
     set A($id,out) [dict create]
     opa::_tell $id outputs
-    if {!$A($id,dirty)} { opa::_status $id $why }
+    if {!$A($id,dirty)} { opa::_status $id [expr {$dm ne {} ? "$why; $dm" : $why}] }
   } else {
     set A($id,reloads) 0
     set A($id,lastms) [dict get $answer ms]
@@ -1310,7 +1436,11 @@ proc opa::_solved {id in sent senttemp changed wantref answer} {
     set A($id,out) $out
     opa::_tell $id outputs
     if {!$A($id,dirty)} {
-      opa::_status $id [expr {$A($id,note) ne {} ? $A($id,note) : [opa::_summary $id $changed]}]
+      if {$dm ne {}} {
+        opa::_status $id [expr {$A($id,note) ne {} ? "$dm; $A($id,note)" : $dm}]
+      } else {
+        opa::_status $id [expr {$A($id,note) ne {} ? $A($id,note) : [opa::_summary $id $changed]}]
+      }
     }
   }
   opa::_tell $id state
@@ -1406,6 +1536,948 @@ proc opa::_compare {id out in} {
   if {$n == 0} { return $none }
   if {[llength $bad]} { return "differs from the simulation: [join $bad {; }]" }
   return "matches the simulation (within [format %.2g [expr {$worst * 100}]] %)"
+}
+
+## ------------------------------------------------------------- design mode
+##
+## The user names a target (a row of the operating point and the value wanted
+## there) and a knob (an input the tool may change). The engine then finds the
+## knob: a search along it in which every trial is one solve. While design mode is
+## on the knob is a found quantity, like ID when VGS is given, and every change of
+## another input or of the target finds it again.
+##
+## The search is opa::seek_next, which knows nothing of the engine: it is given
+## what is known about the target's row along the knob and names the next value
+## to try. The engine asks it before every request (opa::_seek_turn) and writes
+## down what each trial answered (opa::_seek_note).
+
+## What an input is called in a sentence: VSG on a PMOS, not vgs.
+proc opa::input_label {id name} {
+  variable A
+  set p [expr {[dict get $A($id,ctx) sgn] < 0}]
+  switch -- $name {
+    vgs { return [expr {$p ? {VSG} : {VGS}}] }
+    vds { return [expr {$p ? {VSD} : {VDS}}] }
+    vbs { return [expr {$p ? {VSB} : {VBS}}] }
+    id { return ID }
+    temp { return T }
+  }
+  return $name
+}
+
+## The value of an input in a sentence.
+proc opa::input_text {id name v} {
+  if {![string is double -strict $v]} { return $v }
+  switch -- [opa::input_kind $id $name] {
+    len { return [format %.6g $v] }
+    volt { return [format %.4g $v] }
+    count { return [expr {int(round($v))}] }
+    cur { return [opa::eng $v] }
+  }
+  return [format %.6g $v]
+}
+
+## The inputs that can be the knob right now: the device's sizes and counts, the
+## one of VGS and ID that the user gives, and VDS unless it follows the gate.
+proc opa::design_knobs {id} {
+  variable A
+  set out {}
+  foreach kn [dict get $A($id,ctx) knobs] { lappend out [lindex $kn 0] }
+  lappend out [expr {[dict get $A($id,in) drive] eq {v} ? {vgs} : {id}}]
+  if {![dict get $A($id,in) diode]} { lappend out vds }
+  return $out
+}
+
+## Between which values the knob is searched, for the inputs as given: {lowest highest}.
+proc opa::knob_range {id name in} {
+  variable A
+  set ctx $A($id,ctx)
+  ## An end that nothing fixes is measured from the value the window opened
+  ## with, not from where the knob stands: a range that followed the knob would
+  ## grow with every search that ended at its end.
+  set x [dict get $A($id,in0) $name]
+  set grid 0
+  switch -- [opa::input_kind $id $name] {
+    len {
+      set grid [dict get $ctx grid]
+      set lo {}
+      set hi {}
+      if {[dict exists $ctx limits $name]} {
+        lassign [dict get $ctx limits $name] lo hi per
+        set div 1.0
+        if {$per ne {} && [dict exists $in $per]} { set div [expr {double([dict get $in $per])}] }
+        if {[string is double -strict $lo]} { set lo [expr {$lo * $div}] }
+        if {[string is double -strict $hi]} { set hi [expr {$hi * $div}] }
+      }
+      ## An end the device leaves open: a thousand times away from the opening size.
+      if {![string is double -strict $lo] || $lo <= 0} {
+        set lo [expr {abs($x) / 1000.0}]
+        if {$lo < $grid || $lo <= 0} { set lo [expr {$grid > 0 ? $grid : 1e-9}] }
+      }
+      if {![string is double -strict $hi]} { set hi [expr {abs($x) * 1000.0}] }
+    }
+    count {
+      set lo 1
+      set hi 1000
+      ## A count that divides a size's limit (the fingers, where W is the total
+      ## width): the size as it stands must stay legal.
+      dict for {other rule} [dict get $ctx limits] {
+        lassign $rule olo ohi per
+        if {$per ne $name || ![dict exists $in $other]} { continue }
+        set ov [dict get $in $other]
+        if {[string is double -strict $olo] && $olo > 0} {
+          set h [expr {int(floor($ov / $olo + 1e-9))}]
+          if {$h < $hi} { set hi $h }
+        }
+        if {[string is double -strict $ohi] && $ohi > 0} {
+          set l [expr {int(ceil($ov / $ohi - 1e-9))}]
+          if {$l > $lo} { set lo $l }
+        }
+      }
+    }
+    cur {
+      set lo 1e-12
+      set hi 1.0
+      set wt [opa::total_width $id $in]
+      if {$wt ne {} && [dict exists $ctx imax_per_w]} { set hi [expr {[dict get $ctx imax_per_w] * $wt}] }
+    }
+    default {
+      ## A voltage: from zero to what the device is made for, when the context
+      ## says that; else to twice the opening voltage, and to 1.8 V at least.
+      set lo 0.0
+      if {[dict exists $ctx vmax $name]} {
+        set hi [dict get $ctx vmax $name]
+      } else {
+        set hi [expr {2.0 * abs($x)}]
+        if {$hi < 1.8} { set hi 1.8 }
+      }
+    }
+  }
+  ## With the current given, a knob that makes the width (W, the multiplier) does
+  ## not go below the width that current needs: the limit opa::clamp holds a
+  ## typed current to.
+  if {$name ne {id} && [dict get $in drive] eq {i} && [dict exists $ctx imax_per_w] && $hi > $lo} {
+    set w1 [opa::total_width $id [dict replace $in $name $lo]]
+    set w2 [opa::total_width $id [dict replace $in $name $hi]]
+    set need [expr {[dict get $in id] / double([dict get $ctx imax_per_w])}]
+    if {$w1 ne {} && $w2 ne {} && $w2 > $w1 && $w1 < $need} {
+      set lo [expr {$lo + ($need - $w1) * ($hi - $lo) / ($w2 - $w1)}]
+      ## ... on the knob's own grid, the next value up
+      if {[opa::input_kind $id $name] eq {count}} {
+        set lo [expr {int(ceil($lo - 1e-9))}]
+      } elseif {$grid > 0} {
+        set lo [expr {ceil($lo / $grid - 1e-9) * $grid}]
+      }
+      if {$lo > $hi} { set lo $hi }
+    }
+  }
+  if {$hi < $lo} { set hi $lo }
+  return [list [format %.12g $lo] [format %.12g $hi]]
+}
+
+## Switch design mode on, or name another target or knob while it is on. Without
+## a value the target starts at what its row holds now, so that switching on
+## moves nothing.
+proc opa::design_on {id target knob {value {}}} {
+  variable A
+  set names {}
+  foreach r [opa::rows $id] { lappend names [lindex $r 0] }
+  if {$target ni $names} { return -code error "opa: the operating point has no row named $target" }
+  if {$knob ni [opa::design_knobs $id]} {
+    if {![dict exists $A($id,in) $knob] || $knob in {drive diode vbs temp}} {
+      return -code error "opa: $knob cannot be a knob"
+    }
+    set other [expr {$knob eq {vds} ? {the gate is tied to the drain} : "[opa::input_label $id [expr {$knob eq {id} ? {vgs} : {id}}]] is the one that is given"}]
+    return -code error "[opa::input_label $id $knob] cannot be the knob while $other"
+  }
+  if {$value eq {}} {
+    ## The row's value belongs to the inputs as they are; while the models load
+    ## or a solve is under way it is not there yet (opa::_run_deferred).
+    if {$A($id,state) eq {loading} || ($A($id,state) eq {ready} && ($A($id,busy) || $A($id,dirty)))} {
+      lappend A($id,deferred) [list opa::design_on $id $target $knob]
+      return
+    }
+    if {![dict exists $A($id,out) $target] || ![opa::_finite [dict get $A($id,out) $target]]} {
+      return -code error "[opa::label $target] has no value right now: type the value you want as the target"
+    }
+    set value [dict get $A($id,out) $target]
+  } elseif {![opa::_finite $value]} {
+    return -code error "opa: the target needs a number"
+  }
+  set dz $A($id,dz)
+  dict set dz on 1
+  dict set dz target $target
+  dict set dz knob $knob
+  dict set dz value [format %.12g $value]
+  dict set dz how seeking
+  dict set dz reached {}
+  dict set dz msg {}
+  set A($id,dz) $dz
+  set A($id,stale) 1
+  set A($id,note) {}
+  opa::_tell $id design
+  opa::_tell $id inputs
+  opa::schedule $id
+}
+
+## Switch design mode off. The knob keeps the value that was found and is the
+## user's to set again.
+proc opa::design_off {id} {
+  variable A
+  ## A switch-on that still waits for a solve to end is taken back as well.
+  set waited [opa::design_drop_pending $id]
+  if {![dict get $A($id,dz) on]} {
+    if {$waited} { opa::_tell $id design }
+    return
+  }
+  dict set A($id,dz) on 0
+  dict set A($id,dz) how off
+  dict set A($id,dz) msg {}
+  set A($id,stale) 0
+  set A($id,seek) {}
+  ## A trial that is under way says nothing about the live inputs: they are
+  ## solved once it has answered (opa::_solved). With nothing under way the
+  ## values shown are those of the live inputs already, and the sentence about
+  ## what the search found leaves the status line.
+  if {$A($id,state) eq {ready} && !$A($id,busy)} {
+    opa::_status $id [opa::_summary $id 0]
+  }
+  opa::_tell $id design
+  opa::_tell $id inputs
+}
+
+## Take back a switch-on (or another target) that still waits for a solve to
+## end. Returns 1 when there was one.
+proc opa::design_drop_pending {id} {
+  variable A
+  set left {}
+  foreach act $A($id,deferred) {
+    if {[lindex $act 0] ne {opa::design_on}} { lappend left $act }
+  }
+  set waited [expr {[llength $left] != [llength $A($id,deferred)]}]
+  set A($id,deferred) $left
+  return $waited
+}
+
+## The target and the knob of a switch-on that waits for a solve to end, {} when
+## none waits: what the Design row is to name until it has happened.
+proc opa::design_pending {id} {
+  variable A
+  set out {}
+  foreach act $A($id,deferred) {
+    if {[lindex $act 0] eq {opa::design_on}} { set out [lrange $act 2 3] }
+  }
+  return $out
+}
+
+## How a target's value is written: four figures, and no zeros at the end of a
+## fraction (0.15, 104.9u), so that a value reads as it was typed and a value
+## reached can be told from the one asked for.
+proc opa::target_text {kind v} {
+  if {![string is double -strict $v]} { return {} }
+  set s [expr {$kind eq {volt} ? [opa::plain $v 4] : [opa::eng $v 4]}]
+  if {[regexp {^(-?[0-9]+)\.([0-9]*?)0*([A-Za-z]?)$} $s -> a b c]} {
+    ## (put together as text: an expression would read ".21" as a number)
+    if {$b ne {}} { set a "$a.$b" }
+    set s $a$c
+  }
+  return $s
+}
+
+## Another value for the target.
+proc opa::set_target {id value} {
+  variable A
+  if {![dict get $A($id,dz) on]} { return -code error "design mode is off: there is no target to set" }
+  if {![opa::_finite $value]} { return -code error "opa: the target needs a number" }
+  set v [format %.12g $value]
+  if {[dict get $A($id,dz) value] == $v} { return }
+  dict set A($id,dz) value $v
+  set A($id,stale) 1
+  set A($id,note) {}
+  opa::_tell $id design
+  opa::schedule $id
+}
+
+## One turn of the wheel on the target's value: a voltage moves as a voltage
+## input does, every other quantity by a factor.
+proc opa::step_target {id notches mode} {
+  variable A
+  if {![dict get $A($id,dz) on]} { return }
+  set v [dict get $A($id,dz) value]
+  if {[opa::output_kind [dict get $A($id,dz) target]] eq {volt}} {
+    set d [dict get {fast 0.1 fine 0.001 normal 0.01} $mode]
+    set nv [expr {round(($v + $notches * $d) * 1e6) / 1e6}]
+  } else {
+    if {$v == 0} {
+      return -code error "a target of 0 has no step to take: type a value"
+    }
+    set f [dict get {fast 2.0 fine 1.01 normal 1.05} $mode]
+    set nv [expr {$v * pow($f, $notches)}]
+  }
+  opa::set_target $id $nv
+}
+
+## In design mode a change of anything the search depends on means that the knob
+## is to be found again.
+proc opa::_restale {id} {
+  variable A
+  if {[dict get $A($id,dz) on]} { set A($id,stale) 1 }
+}
+
+## Give up the search under way, if there is one, and say why.
+proc opa::_seek_drop {id msg} {
+  variable A
+  if {![info exists A($id,dz)]} { return }
+  set was [expr {$A($id,seek) ne {} || $A($id,stale)}]
+  set A($id,seek) {}
+  set A($id,stale) 0
+  if {$was && [dict get $A($id,dz) on]} {
+    dict set A($id,dz) how stopped
+    dict set A($id,dz) msg $msg
+    dict set A($id,dz) reached {}
+    opa::_tell $id design
+  }
+}
+
+## What a search depends on besides the target's value: the target and the knob,
+## the corner, and every input but the knob and the ones the solve itself finds.
+## The points of one search serve the next as long as this stays the same.
+proc opa::_seek_sig {id in} {
+  variable A
+  set dz $A($id,dz)
+  set knob [dict get $dz knob]
+  set L [list [dict get $dz target] $knob [dict get $A($id,ctx) corner]]
+  set found [expr {[dict get $in drive] eq {v} ? {id} : {vgs}}]
+  dict for {k v} $in {
+    if {$k eq $knob || $k eq $found} { continue }
+    if {$k eq {vds} && [dict get $in diode]} { continue }
+    lappend L $k [expr {[string is double -strict $v] ? [format %.12g $v] : $v}]
+  }
+  return $L
+}
+
+## Describe the knob and the target for opa::seek_next.
+proc opa::_seek_spec {id in} {
+  variable A
+  set dz $A($id,dz)
+  set knob [dict get $dz knob]
+  set kind [opa::input_kind $id $knob]
+  lassign [opa::knob_range $id $knob $in] lo hi
+  set T [dict get $dz value]
+  ## Where the knob stands is where the search starts, also when that is outside
+  ## the range (a size the schematic has below the device's smallest): a target
+  ## that is met there moves nothing. Every other trial is inside the range.
+  set x0 [dict get $in $knob]
+  ## (a current that stands at zero, as with no voltage across the device, has no
+  ## logarithm: such a search starts at the low end of the range)
+  if {$kind ne {volt} && $x0 <= 0} { set x0 $lo }
+  ## A voltage or a current that the user has put beyond the range takes the
+  ## range with it: there is nothing illegal out there, and the search can try
+  ## the values between. A size or a count beyond the device's limits does not.
+  if {$kind in {volt cur}} {
+    if {$x0 > $hi} { set hi $x0 }
+    if {$x0 < $lo} { set lo $x0 }
+  }
+  set tol [expr {1e-4 * abs($T)}]
+  if {[opa::output_kind [dict get $dz target]] eq {volt} && $tol < 2e-5} { set tol 2e-5 }
+  variable seek_max
+  set spec [dict create kind $kind lo $lo hi $hi x0 [format %.12g $x0] target $T tol $tol max $seek_max]
+  switch -- $kind {
+    len {
+      set grid [dict get $A($id,ctx) grid]
+      set spec [dict merge $spec [list log 1 res $grid e [expr {$grid > 0 ? 1e-9 : 1e-4}]]]
+    }
+    count { set spec [dict merge $spec {log 1 res 1 e 1e-9}] }
+    cur { set spec [dict merge $spec {log 1 res 0 e 1e-6}] }
+    default { set spec [dict merge $spec {log 0 res 0 e 1e-6}] }
+  }
+  return [opa::seek_spec $spec]
+}
+
+## Fill in what opa::seek_next needs beyond kind, lo, hi, x0, target, tol, log,
+## res and e: the first step away from a single point, the longest step, and how
+## near a point without a value is approached. All three in the coordinate the
+## search works in (opa::_sk_u).
+proc opa::seek_spec {spec} {
+  if {[dict get $spec log]} {
+    set d [dict create probe [expr {log(1.05)}] maxstep [expr {log(4.0)}]]
+  } else {
+    set d [dict create probe 0.02 maxstep 0.3]
+  }
+  set span [expr {[opa::_sk_u $spec [dict get $spec hi]] - [opa::_sk_u $spec [dict get $spec lo]]}]
+  set e [dict get $spec e]
+  set wres $e
+  if {[dict get $spec res] <= 0 && 1e-3 * $span > $wres} { set wres [expr {1e-3 * $span}] }
+  dict set d wres $wres
+  return [dict merge $d $spec]
+}
+
+## The knob in the coordinate of the search: sizes, counts and currents by their
+## logarithm (they span decades and the device follows power laws in them),
+## voltages as they are.
+proc opa::_sk_u {spec x} {
+  return [expr {[dict get $spec log] ? log($x) : double($x)}]
+}
+proc opa::_sk_x {spec u} {
+  return [expr {[dict get $spec log] ? exp($u) : $u}]
+}
+
+## A knob value on its grid and inside the range of the search.
+proc opa::_sk_snap {spec x} {
+  set res [dict get $spec res]
+  switch -- [dict get $spec kind] {
+    len { if {$res > 0} { set x [expr {round($x / $res) * $res}] } }
+    count { set x [expr {round($x)}] }
+    volt { set x [expr {round($x * 1e6) / 1e6}] }
+  }
+  if {$x < [dict get $spec lo]} { set x [dict get $spec lo] }
+  if {$x > [dict get $spec hi]} { set x [dict get $spec hi] }
+  return [format %.12g $x]
+}
+
+## How far a value is from the target, with the sign of value minus target. Two
+## values of one sign are compared by their ratio: most rows follow a power of
+## the knob, and a straight line through two points then lands close.
+proc opa::_sk_G {T y} {
+  if {$T > 0 && $y > 0} { return [expr {log($y / $T)}] }
+  if {$T < 0 && $y < 0} { return [expr {-log($y / $T)}] }
+  return [expr {$y - $T}]
+}
+
+## Of points {x y g u}, the one nearest to the target; of equals, the one nearest
+## to where the knob stands.
+proc opa::_sk_best {R u0} {
+  set best {}
+  foreach p $R {
+    set a [expr {abs([lindex $p 2])}]
+    set d [expr {abs([lindex $p 3] - $u0)}]
+    if {$best eq {} || $a < $ba || ($a == $ba && $d < $bd)} { set best $p; set ba $a; set bd $d }
+  }
+  return $best
+}
+
+## The next step of a search along the knob. `spec` describes the knob and the
+## target (opa::seek_spec). `pts` is what is known: {x y} where the target's row
+## holds y at the knob value x, and {x {}} where the device has no operating
+## point ({x {} hard}: and the search is not to come near x again), in the order
+## in which they were tried.
+##
+## Returns {try x}, or {done x how info}: how is
+##   met    the row holds the target at x, within the tolerance;
+##   grid   the target lies between x and the next value the knob can take, and x
+##          is the one that comes nearer;
+##   near   the target is not reached; x is where the row comes nearest;
+##   flat   the row holds one value wherever the knob stands;
+##   none   no operating point anywhere (x is {}).
+## info: `from` and `to`, the lowest and the highest knob value that has an
+## operating point among those tried, and `lw` and `hw`, the knob values below
+## and above them where the device has none ({} where no such value was met).
+##
+## The search stays with the solution nearest to where the knob stands. It looks
+## for two neighbouring points with the target between them and closes in on
+## them; without such a pair it walks outward, first to the side on which the
+## row comes nearer to the target, then to the other, in steps of at most a
+## factor of four (0.3 V for a voltage). A target that the row crosses twice
+## between two such steps is seen only next to the row's nearest point, which
+## is looked at more closely (opa::_sk_closer).
+proc opa::seek_next {spec pts} {
+  set x0 [dict get $spec x0]
+  ## Where the knob stands is tried before anything else is concluded: what is
+  ## known from an earlier search may hold a solution, but not the nearest one.
+  set known 0
+  foreach p $pts { if {[lindex $p 0] == $x0} { set known 1; break } }
+  if {!$known} { return [list try $x0] }
+  set T [dict get $spec target]
+  set u0 [opa::_sk_u $spec $x0]
+  set valid {}
+  set invalid {}
+  foreach p $pts {
+    lassign $p x y tag
+    if {[opa::_finite $y]} { lappend valid [list $x $y] } else { lappend invalid [list $x $tag] }
+  }
+  if {![llength $valid]} { return [opa::_sk_anywhere $spec $invalid $u0] }
+  ## The anchor: the point with a value that is nearest to where the knob stands.
+  set ax {}
+  foreach p $valid {
+    set d [expr {abs([opa::_sk_u $spec [lindex $p 0]] - $u0)}]
+    if {$ax eq {} || $d < $ad} { set ax [lindex $p 0]; set ad $d }
+  }
+  ## The walls: the nearest point without a value on either side of the anchor.
+  ## What lies beyond a wall is not looked at.
+  set lw {}
+  set hw {}
+  set lhard 0
+  set hhard 0
+  foreach p $invalid {
+    lassign $p x tag
+    if {$x < $ax && ($lw eq {} || $x > $lw)} { set lw $x; set lhard [expr {$tag eq {hard}}] }
+    if {$x > $ax && ($hw eq {} || $x < $hw)} { set hw $x; set hhard [expr {$tag eq {hard}}] }
+  }
+  set R {}
+  foreach p [lsort -real -index 0 $valid] {
+    lassign $p x y
+    if {($lw ne {} && $x <= $lw) || ($hw ne {} && $x >= $hw)} { continue }
+    lappend R [list $x $y [expr {$y - $T}] [opa::_sk_u $spec $x]]
+  }
+  set info [dict create from [lindex $R 0 0] to [lindex $R end 0] lw $lw hw $hw]
+  set best [opa::_sk_best $R $u0]
+  set tol [dict get $spec tol]
+  ## 1. The points that meet the target: the one nearest to where the knob stands.
+  set met {}
+  foreach p $R {
+    if {abs([lindex $p 2]) > $tol} { continue }
+    set d [expr {abs([lindex $p 3] - $u0)}]
+    if {$met eq {} || $d < $md} { set met $p; set md $d }
+  }
+  ## 2. The target between two neighbours: the pair nearest to where the knob
+  ## stands. (A pair with an end that meets the target says nothing new.)
+  set br {}
+  for {set i 0} {$i < [llength $R] - 1} {incr i} {
+    set a [lindex $R $i]
+    set b [lindex $R [expr {$i + 1}]]
+    if {[lindex $a 2] * [lindex $b 2] >= 0} { continue }
+    if {abs([lindex $a 2]) <= $tol || abs([lindex $b 2]) <= $tol} { continue }
+    set ua [lindex $a 3]
+    set ub [lindex $b 3]
+    set d [expr {$u0 < $ua ? $ua - $u0 : ($u0 > $ub ? $u0 - $ub : 0.0)}]
+    if {$br eq {} || $d < $bd} { set br $i; set bd $d }
+  }
+  ## 3. A stretch between two neighbours that is wider than the longest step
+  ## was never looked at: the knob was moved by hand since those points were
+  ## found. What lies in it may be nearer than anything known, so the stretch
+  ## nearest to the knob is walked from the knob's side, one step at a time.
+  ## (A stretch in which the knob can take no value does not count: the one
+  ## between a size that stands outside its range and the range's end.)
+  set gap {}
+  set ms [dict get $spec maxstep]
+  for {set i 0} {$i < [llength $R] - 1} {incr i} {
+    set ua [lindex $R $i 3]
+    set ub [lindex $R [expr {$i + 1}] 3]
+    if {$ub - $ua <= 1.05 * $ms} { continue }
+    set d [expr {$u0 < $ua ? $ua - $u0 : ($u0 > $ub ? $u0 - $ub : 0.0)}]
+    if {$gap ne {} && $d >= $gd} { continue }
+    set u [expr {$u0 >= $ub ? $ub - $ms : $ua + $ms}]
+    if {$ub - $ua < 2 * $ms} { set u [expr {($ua + $ub) / 2.0}] }
+    foreach c [list $u [expr {($ua + $ub) / 2.0}]] {
+      set x [opa::_sk_snap $spec [opa::_sk_x $spec $c]]
+      set ux [opa::_sk_u $spec $x]
+      if {$ux - $ua > [dict get $spec e] && $ub - $ux > [dict get $spec e]} {
+        set gap $x
+        set gd $d
+        break
+      }
+    }
+  }
+  ## A point that meets the target ends the search, unless a pair or such a
+  ## stretch lies nearer to the knob: the solution there would be the nearer one.
+  if {$met ne {} && ($br eq {} || $md <= $bd) && ($gap eq {} || $md <= $gd)} {
+    return [list done [lindex $met 0] met $info]
+  }
+  if {$gap ne {} && ($br eq {} || $gd <= $bd)} { return [list try $gap] }
+  if {$br ne {}} {
+    set t [opa::_sk_inside $spec $R $br [lindex $pts end 0]]
+    if {$t ne {}} { return [list try $t] }
+    ## The knob can take no value between the two: the one that comes nearer.
+    set a [lindex $R $br]
+    set b [lindex $R [expr {$br + 1}]]
+    ## An end outside the knob's range is where the knob stood (a size below the
+    ## device's smallest): the answer is the end inside the range, and the
+    ## target is not met.
+    set inside {}
+    foreach q [list $a $b] {
+      if {[lindex $q 0] >= [dict get $spec lo] && [lindex $q 0] <= [dict get $spec hi]} { lappend inside $q }
+    }
+    if {[llength $inside] == 1} { return [list done [lindex $inside 0 0] near $info] }
+    return [list done [lindex [expr {abs([lindex $a 2]) <= abs([lindex $b 2]) ? $a : $b}] 0] grid $info]
+  }
+  ## 4. The target on one side of everything known. A point without an
+  ## operating point is closed in on only where the row comes nearest to the
+  ## target next to it: there the answer is the last value that has one.
+  ## On the other side it bounds the search and no more.
+  set up [opa::_sk_outward $spec $R 1 $hw [expr {$hhard || [lindex $best 0] != [lindex $R end 0]}]]
+  set dn [opa::_sk_outward $spec $R -1 $lw [expr {$lhard || [lindex $best 0] != [lindex $R 0 0]}]]
+  ## Outward on the side where the row comes nearer to the target; the other
+  ## side when that one has nothing left.
+  set order [list $up $dn]
+  if {[llength $R] > 1 && [lindex $best 0] == [lindex $R 0 0]} { set order [list $dn $up] }
+  if {[lindex $order 0] ne {}} { return [list try [lindex $order 0]] }
+  ## That side has nothing left. Before the other side is walked, the row is
+  ## looked at more closely next to its nearest point: a hill narrower than a
+  ## step can reach the target between that point and its neighbour, and where
+  ## it does not, the nearest point is then known to an eighth of a step.
+  set ys [lsort -real [lmap p $R {lindex $p 1}]]
+  set flat [expr {[llength $R] > 1 && [lindex $ys end] - [lindex $ys 0] <= 1e-9 * (abs([lindex $ys end]) + abs([lindex $ys 0])) + 1e-300}]
+  if {!$flat} {
+    set t [opa::_sk_closer $spec $R $best]
+    if {$t ne {}} { return [list try $t] }
+  }
+  if {[lindex $order 1] ne {}} { return [list try [lindex $order 1]] }
+  ## Nothing left to try. A row that held one value all the way does not depend
+  ## on the knob; that is said only now, because a row can stand still over a
+  ## stretch and move beyond it.
+  if {$flat} { return [list done [lindex $best 0] flat $info] }
+  return [list done [lindex $best 0] near $info]
+}
+
+## The middle of the wider of the two stretches next to the point that comes
+## nearest to the target, as long as that stretch is wider than an eighth of the
+## longest step; {} when neither is, or the knob has no value in between.
+proc opa::_sk_closer {spec R best} {
+  set e [dict get $spec e]
+  set fine [expr {[dict get $spec maxstep] / 8.0}]
+  set i 0
+  foreach p $R {
+    if {[lindex $p 0] == [lindex $best 0]} { break }
+    incr i
+  }
+  set cands {}
+  foreach j [list [expr {$i - 1}] $i] {
+    if {$j < 0 || $j + 1 >= [llength $R]} { continue }
+    set ua [lindex $R $j 3]
+    set ub [lindex $R [expr {$j + 1}] 3]
+    if {$ub - $ua <= $fine} { continue }
+    set x [opa::_sk_snap $spec [opa::_sk_x $spec [expr {($ua + $ub) / 2.0}]]]
+    set ux [opa::_sk_u $spec $x]
+    if {$ux - $ua > $e && $ub - $ux > $e} { lappend cands [list [expr {$ub - $ua}] $x] }
+  }
+  if {![llength $cands]} { return {} }
+  return [lindex [lsort -real -decreasing -index 0 $cands] 0 1]
+}
+
+## A knob value to try between two neighbours R[i] and R[i+1] that have the
+## target between them, or {} when the knob can take none. The line through the
+## end that is nearer to the target and its neighbour on the far side (the two
+## ends, when there is no such neighbour) is taken where it lands between that
+## end and the middle. When the trial before this one became an end and helped
+## too little (the gap is not half of what it was, and that end is not twice as
+## near to the target as the end before it), the middle is taken instead: a row
+## that jumps, as at the edge of a model bin, would otherwise be closed in on
+## from one side only and never end. `lastx` is the knob value of the trial
+## before.
+proc opa::_sk_inside {spec R i lastx} {
+  set T [dict get $spec target]
+  set e [dict get $spec e]
+  set res [dict get $spec res]
+  set a [lindex $R $i]
+  set b [lindex $R [expr {$i + 1}]]
+  set ua [lindex $a 3]
+  set ub [lindex $b 3]
+  set um [expr {($ua + $ub) / 2.0}]
+  if {abs([lindex $a 2]) <= abs([lindex $b 2])} {
+    set near $a; set far $b; set j [expr {$i - 1}]; set side 1
+  } else {
+    set near $b; set far $a; set j [expr {$i + 2}]; set side -1
+  }
+  set un [lindex $near 3]
+  set Gn [opa::_sk_G $T [lindex $near 1]]
+  ## Did the trial before help? It is an end now; the end before it is its
+  ## neighbour on the outer side.
+  set helped 1
+  if {$lastx ne {}} {
+    set q {}
+    if {$lastx == [lindex $a 0] && $i > 0} { set q [lindex $R [expr {$i - 1}]]; set p $a; set wprev [expr {$ub - [lindex $q 3]}] }
+    if {$lastx == [lindex $b 0] && $i + 2 < [llength $R]} { set q [lindex $R [expr {$i + 2}]]; set p $b; set wprev [expr {[lindex $q 3] - $ua}] }
+    if {$q ne {} && [lindex $q 2] * [lindex $p 2] > 0
+        && ($ub - $ua) > 0.5 * $wprev
+        && abs([opa::_sk_G $T [lindex $p 1]]) > 0.5 * abs([opa::_sk_G $T [lindex $q 1]])} { set helped 0 }
+  }
+  set us $um
+  if {$helped} {
+    set lines [list $far]
+    if {$j >= 0 && $j < [llength $R]} { set lines [linsert $lines 0 [lindex $R $j]] }
+    foreach c $lines {
+      set Gc [opa::_sk_G $T [lindex $c 1]]
+      if {$Gc == $Gn} { continue }
+      set s [expr {$un - $Gn * ($un - [lindex $c 3]) / ($Gn - $Gc)}]
+      if {($s - $un) * ($um - $s) >= 0} { set us $s; break }
+    }
+  }
+  set cands [list [opa::_sk_x $spec $us]]
+  ## On a grid, a trial that falls onto the nearer end means the target is within
+  ## one step of it: the next grid value on the inner side settles it.
+  if {$res > 0 && $helped} { lappend cands [expr {[lindex $near 0] + $side * $res}] }
+  lappend cands [opa::_sk_x $spec $um]
+  if {$res > 0} {
+    lappend cands [expr {[lindex $near 0] + $side * $res}] [expr {[lindex $far 0] - $side * $res}]
+  }
+  foreach c $cands {
+    set x [opa::_sk_snap $spec $c]
+    set ux [opa::_sk_u $spec $x]
+    if {$ux - $ua > $e && $ub - $ux > $e} { return $x }
+  }
+  return {}
+}
+
+## The next knob value beyond the last known one on one side (dir 1 up, -1 down),
+## or {} when that side has nothing left. Toward a point without a value: half
+## way, until the gap is small; not at all when `hard` says to stay away. Else: a little past where the line through the
+## last two points meets the target, or twice the last step when that line
+## points the other way; never more than the longest step.
+proc opa::_sk_outward {spec R dir wall hard} {
+  set T [dict get $spec target]
+  set e [dict get $spec e]
+  set res [dict get $spec res]
+  set end [expr {$dir > 0 ? [lindex $R end] : [lindex $R 0]}]
+  set xe [lindex $end 0]
+  set ue [lindex $end 3]
+  if {$wall ne {}} {
+    if {$hard} { return {} }
+    set uw [opa::_sk_u $spec $wall]
+    if {abs($uw - $ue) <= [dict get $spec wres]} { return {} }
+    set x [opa::_sk_snap $spec [opa::_sk_x $spec [expr {($ue + $uw) / 2.0}]]]
+    set ux [opa::_sk_u $spec $x]
+    if {($ux - $ue) * $dir > $e && ($uw - $ux) * $dir > $e} { return $x }
+    return {}
+  }
+  set ub [opa::_sk_u $spec [expr {$dir > 0 ? [dict get $spec hi] : [dict get $spec lo]}]]
+  if {($ub - $ue) * $dir <= $e} { return {} }
+  set step [dict get $spec probe]
+  if {[llength $R] > 1} {
+    set nb [expr {$dir > 0 ? [lindex $R end-1] : [lindex $R 1]}]
+    set un [lindex $nb 3]
+    set Ge [opa::_sk_G $T [lindex $end 1]]
+    set Gn [opa::_sk_G $T [lindex $nb 1]]
+    set step [expr {2.0 * abs($ue - $un)}]
+    if {$Ge != $Gn} {
+      set s [expr {$ue - $Ge * ($ue - $un) / ($Ge - $Gn)}]
+      if {($s - $ue) * $dir > 0} { set step [expr {1.3 * abs($s - $ue)}] }
+    }
+    if {$step > [dict get $spec maxstep]} { set step [dict get $spec maxstep] }
+  }
+  set u [expr {$ue + $dir * $step}]
+  if {($u - $ub) * $dir > 0} { set u $ub }
+  set x [opa::_sk_snap $spec [opa::_sk_x $spec $u]]
+  if {([opa::_sk_u $spec $x] - $ue) * $dir <= $e} {
+    ## A step smaller than the knob's own: one step of the knob.
+    if {$res > 0} {
+      set x [opa::_sk_snap $spec [expr {$xe + $dir * $res}]]
+    } else {
+      set x [opa::_sk_snap $spec [opa::_sk_x $spec [expr {$ue + $dir * 2 * $e}]]]
+    }
+    if {([opa::_sk_u $spec $x] - $ue) * $dir <= $e} { return {} }
+  }
+  return $x
+}
+
+## No point with a value yet: away from the ones without, half the longest step
+## at a time, on the side that is nearer to where the knob stands. A side that
+## ends in a point the search is not to come near again is left alone.
+proc opa::_sk_anywhere {spec invalid u0} {
+  set e [dict get $spec e]
+  set res [dict get $spec res]
+  set inv [lsort -real -index 0 $invalid]
+  set xs [lmap p $inv {lindex $p 0}]
+  set cands {}
+  foreach {dir end bound} [list 1 [lindex $inv end] [dict get $spec hi] -1 [lindex $inv 0] [dict get $spec lo]] {
+    ## (past a point the search is not to come near again, nothing is tried)
+    if {[lindex $end 1] eq {hard}} { continue }
+    set xe [lindex $end 0]
+    set ue [opa::_sk_u $spec $xe]
+    set ub [opa::_sk_u $spec $bound]
+    if {($ub - $ue) * $dir <= $e} { continue }
+    set u [expr {$ue + $dir * [dict get $spec maxstep] / 2.0}]
+    if {($u - $ub) * $dir > 0} { set u $ub }
+    set x [opa::_sk_snap $spec [opa::_sk_x $spec $u]]
+    if {([opa::_sk_u $spec $x] - $ue) * $dir <= $e} {
+      if {$res <= 0} { continue }
+      set x [opa::_sk_snap $spec [expr {$xe + $dir * $res}]]
+      if {([opa::_sk_u $spec $x] - $ue) * $dir <= $e} { continue }
+    }
+    lappend cands [list [expr {abs([opa::_sk_u $spec $x] - $u0)}] $x]
+  }
+  if {![llength $cands]} {
+    return [list done {} none [dict create from [lindex $xs 0] to [lindex $xs end] lw {} hw {}]]
+  }
+  return [list try [lindex [lsort -real -index 0 $cands] 0 1]]
+}
+
+## Start a search from the live inputs. The points of the search before it are
+## kept when it depended on the same things.
+proc opa::_seek_begin {id} {
+  variable A
+  set in $A($id,in)
+  set sig [opa::_seek_sig $id $in]
+  if {![dict exists $A($id,memo) sig] || [dict get $A($id,memo) sig] ne $sig} {
+    set A($id,memo) [dict create sig $sig pts {}]
+  }
+  set spec [opa::_seek_spec $id $in]
+  ## Not more points than a search can use: the ones nearest to the knob stay,
+  ## and every one the search is not to come near again (each cost a load).
+  set pts [dict get $A($id,memo) pts]
+  if {[llength $pts] > 48} {
+    set u0 [opa::_sk_u $spec [dict get $spec x0]]
+    set keep {}
+    set byd {}
+    foreach p $pts {
+      if {[lindex $p 2] eq {hard}} { lappend keep $p; continue }
+      lappend byd [list [expr {abs([opa::_sk_u $spec [lindex $p 0]] - $u0)}] $p]
+    }
+    foreach q [lrange [lsort -real -index 0 $byd] 0 23] { lappend keep [lindex $q 1] }
+    set pts $keep
+    dict set A($id,memo) pts $pts
+  }
+  set A($id,seek) [dict create spec $spec knob [dict get $A($id,dz) knob] n 0 t0 [clock milliseconds]]
+  dict set A($id,dz) how seeking
+  dict set A($id,dz) msg {}
+  opa::_tell $id design
+}
+
+## What the next request is: the inputs of the next trial of the search, or {}
+## when the live inputs are to be solved (design mode is off, or the search has
+## just ended and what it found is in the live inputs).
+proc opa::_seek_turn {id} {
+  variable A
+  if {![dict get $A($id,dz) on]} {
+    set A($id,seek) {}
+    set A($id,stale) 0
+    return {}
+  }
+  if {$A($id,stale)} {
+    set A($id,stale) 0
+    opa::_seek_begin $id
+    ## (a listener that heard the search begin may have closed the analyzer)
+    if {![info exists A($id,state)]} { return {} }
+  }
+  if {$A($id,seek) eq {}} { return {} }
+  set spec [dict get $A($id,seek) spec]
+  set n [dict get $A($id,seek) n]
+  set pts [dict get $A($id,memo) pts]
+  set knob [dict get $A($id,dz) knob]
+  set verdict [opa::seek_next $spec $pts]
+  if {[lindex $verdict 0] eq {try}} {
+    set x [lindex $verdict 1]
+    set known 0
+    foreach p $pts { if {[lindex $p 0] == $x} { set known 1 } }
+    if {!$known && $n < [dict get $spec max]} {
+      dict set A($id,seek) n [expr {$n + 1}]
+      set in $A($id,in)
+      dict set in $knob $x
+      return $in
+    }
+    ## Out of trials (or a value that is known already, which must not be asked
+    ## for again): the search ends on the nearest point it has.
+    set verdict [opa::_seek_settle $spec $pts]
+  }
+  opa::_seek_end $id $verdict
+  return {}
+}
+
+## The verdict of a search that has to end where it is.
+proc opa::_seek_settle {spec pts} {
+  set T [dict get $spec target]
+  set u0 [opa::_sk_u $spec [dict get $spec x0]]
+  set R {}
+  foreach p [lsort -real -index 0 $pts] {
+    lassign $p x y
+    if {[opa::_finite $y]} { lappend R [list $x $y [expr {$y - $T}] [opa::_sk_u $spec $x]] }
+  }
+  if {![llength $R]} { return [list done {} none [dict create from {} to {} lw {} hw {}]] }
+  set best [opa::_sk_best $R $u0]
+  return [list done [lindex $best 0] budget [dict create from [lindex $R 0 0] to [lindex $R end 0] lw {} hw {}]]
+}
+
+## Write down what a trial answered: y is the value of the target's row, {} when
+## the device has no operating point there. A trial of a search that is no
+## longer the one in force (the user changed an input meanwhile) is not kept.
+proc opa::_seek_note {id in y tag} {
+  variable A
+  if {![dict get $A($id,dz) on] || ![dict exists $A($id,memo) sig]} { return }
+  if {[opa::_seek_sig $id $in] ne [dict get $A($id,memo) sig]} { return }
+  set x [dict get $in [dict get $A($id,dz) knob]]
+  if {![opa::_finite $y]} { set y {} }
+  set pts {}
+  foreach p [dict get $A($id,memo) pts] { if {[lindex $p 0] != $x} { lappend pts $p } }
+  lappend pts [list $x $y $tag]
+  dict set A($id,memo) pts $pts
+}
+
+## The search has ended: the knob takes the value found, and the Design row
+## learns how it went. The live inputs are solved next (opa::_solve).
+proc opa::_seek_end {id verdict} {
+  variable A
+  lassign $verdict - x how info
+  set sk $A($id,seek)
+  set A($id,seek) {}
+  set dz $A($id,dz)
+  set knob [dict get $dz knob]
+  set y {}
+  foreach p [dict get $A($id,memo) pts] { if {$x ne {} && [lindex $p 0] == $x} { set y [lindex $p 1] } }
+  if {$x ne {} && [dict get $A($id,in) $knob] != $x} {
+    dict set A($id,in) $knob $x
+    if {$knob eq {vgs} && [dict get $A($id,in) diode]} { dict set A($id,in) vds $x }
+    opa::_tell $id inputs
+  }
+  dict set dz how $how
+  dict set dz reached $y
+  dict set dz trials [dict get $sk n]
+  dict set dz msg [opa::_seek_msg $id $dz $x $how $info [dict get $sk n] [expr {[clock milliseconds] - [dict get $sk t0]}]]
+  set A($id,dz) $dz
+  opa::_tell $id design
+}
+
+## The sentence for the status line.
+proc opa::_seek_msg {id dz x how info n ms} {
+  set knob [dict get $dz knob]
+  set target [dict get $dz target]
+  set kind [opa::output_kind $target]
+  set K [opa::input_label $id $knob]
+  set lab [opa::label $target]
+  set asked [opa::target_text $kind [dict get $dz value]]
+  set got [opa::target_text $kind [dict get $dz reached]]
+  ## A knob value without a value of the row: the device has no operating point
+  ## there, or it has one and the row holds nothing, or the models have no
+  ## device of that size.
+  variable A
+  set novalue [dict create]
+  set nobin [dict create]
+  foreach p [dict get $A($id,memo) pts] {
+    if {[lindex $p 2] eq {novalue}} { dict set novalue [lindex $p 0] 1 }
+    if {[lindex $p 2] in {nobin hard}} { dict set nobin [lindex $p 0] 1 }
+  }
+  set cost "$n [expr {$n == 1 ? {solve} : {solves}}], $ms ms"
+  set range {}
+  if {[dict exists $info from] && [dict get $info from] ne {}} {
+    set range "$K between [opa::input_text $id $knob [dict get $info from]] and [opa::input_text $id $knob [dict get $info to]]"
+  }
+  switch -- $how {
+    met {
+      return "$K = [opa::input_text $id $knob $x] gives $lab $got  ($cost)"
+    }
+    grid {
+      ## The knob can take no value that comes nearer: the next one is past the
+      ## target. On a knob without a grid the row jumps there, or is too steep
+      ## for the knob's last digit.
+      set s "$K = [opa::input_text $id $knob $x] gives $lab $got"
+      if {$got ne $asked} {
+        append s " (asked $asked; [expr {[opa::input_kind $id $knob] in {len count} ? "the next $K is past it" : "no $K comes nearer"}])"
+      }
+      return "$s  ($cost)"
+    }
+    near {
+      set s "$lab = $asked is not reached with $range: the nearest is $got, at $K = [opa::input_text $id $knob $x]"
+      ## Where the search met a knob value without an operating point, that is
+      ## what ended it on that side, and not the device's limit.
+      set walls {}
+      set what "no operating point"
+      foreach k {lw hw} {
+        set wx [dict get $info $k]
+        if {$wx eq {}} { continue }
+        lappend walls [opa::input_text $id $knob $wx]
+        if {[dict exists $novalue $wx]} { set what "no value of $lab" }
+        if {[dict exists $nobin $wx]} { set what "the models have no device" }
+      }
+      if {[llength $walls]} { append s " ($what at $K = [join $walls { and }])" }
+      return "$s  ($cost)"
+    }
+    flat { return "$lab does not change with $K here ($range): choose another knob or another target" }
+    budget { return "the search for $lab = $asked stopped after $n solves: the nearest is $got, at $K = [opa::input_text $id $knob $x]" }
+    none {
+      if {[dict size $novalue]} { return "$lab has no value at any $K the search tried  ($cost)" }
+      if {$range eq {}} { return "no operating point at any $K the search tried  ($cost)" }
+      return "no operating point with $range  ($cost)"
+    }
+  }
+  return {}
 }
 
 ## ---------------------------------------------------------------- the rows
@@ -1943,9 +3015,23 @@ proc opa::context_from_instance {inst} {
     set cache [file join $::USER_CONF_DIR opa_cache]
   }
 
+  ## How far a search may take VGS and VDS when one of them is the knob: what the
+  ## model's name says the device is made for (sky130 writes 01v8, and g5v0d10v5
+  ## for 5 V at the gate and 10.5 V at the drain). A name that says nothing leaves
+  ## it to opa::knob_range.
+  set vmax [dict create]
+  set rated {}
+  foreach {all a b} [regexp -all -inline {([0-9]+)v([0-9]+)} [string tolower $model]] {
+    if {[scan "$a.$b" %f r] == 1 && $r > 0} { lappend rated $r }
+  }
+  if {[llength $rated]} {
+    dict set vmax vgs [lindex $rated 0]
+    dict set vmax vds [lindex $rated end]
+  }
+
   set ctx [dict create inst $inst cell $cell type $type sgn $sgn model $model \
               nodes [join $nodes { }] devpath $devpath knobs $knobs kv [dict get $t kv] \
-              props $props limits $limits grid 0.005 imax_per_w 2e-3 \
+              props $props limits $limits grid 0.005 imax_per_w 2e-3 vmax $vmax \
               bias $bias diode $diode drive [expr {$diode && [dict exists $bias id] ? {i} : {v}}] \
               sim $sim simnote $simnote toplist $toplist notes $notes dir $dir cache $cache \
               source [dict get $rs source] corner {}]
