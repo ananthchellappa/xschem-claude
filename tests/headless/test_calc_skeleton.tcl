@@ -2279,9 +2279,9 @@ set fnitems [pcall .calc.fn.list find withtag fnentry]
 if {[string match ERR:* $fnitems]} { set fnitems {} }
 set fnnames {}
 foreach id $fnitems { lappend fnnames [pcall .calc.fn.list itemcget $id -text] }
-check "S23 the default category renders all 64 of its entries" [llength $fnitems] 64
+check "S23 the default category renders all 69 of its entries" [llength $fnitems] 69
 check "S23 ...and they are the catalogue's names, alphabetically" \
-    [list [llength $fnnames] $fnnames] [list 64 [lsort -dictionary $fnnames]]
+    [list [llength $fnnames] $fnnames] [list 69 [lsort -dictionary $fnnames]]
 set catnames {}
 foreach row [pcall calc::fn_entries {Special Functions}] { lappend catnames [lindex $row 0] }
 check "S23 the rendered names are exactly the table's for that category" \
@@ -2309,7 +2309,7 @@ set firstcolnames {}
 foreach e [lsort -real -index 0 $firstcol] { lappend firstcolnames [lindex $e 1] }
 check "S23 the first column holds the first names, top to bottom (column-major)" \
     [list [llength $firstcolnames] $firstcolnames] \
-    [list 11 [lrange [lsort -dictionary $catnames] 0 \
+    [list 12 [lrange [lsort -dictionary $catnames] 0 \
                      [expr {[llength $firstcolnames] - 1}]]]
 
 # RULING-3: every N-route and every out-of-scope entry is RENDERED AND GREYED.
@@ -2324,7 +2324,7 @@ foreach id $fnitems {
     if {$fg ne $want} { lappend badgrey $nm=$fg }
 }
 check "S23 exactly the N-route and out-of-scope entries are greyed (RULING-3)" \
-    [list [llength $fnitems] $badgrey] [list 64 {}]
+    [list [llength $fnitems] $badgrey] [list 69 {}]
 check_true "S23 the greyed colour is not the live one (or the check above is vacuous)" \
     [expr {$c_disabledfg ne $c_fieldfg}]
 check "S23 all fourteen greyed entries are RENDERED, not removed" \
@@ -2347,7 +2347,7 @@ foreach id $fnitems {
     if {$fg ne $want} { lappend badcouple $nm=route[lindex $row 2]/$fg }
 }
 check "S23 the greying is read off the table's route field, not a second list" \
-    [list [llength $fnitems] $badcouple] [list 64 {}]
+    [list [llength $fnitems] $badcouple] [list 69 {}]
 # ...and the coupling check above only sees a DIVERGENCE, so MAKE one: move the
 # dead-route set at runtime and repaint. If fn_fill reads the table, every
 # T-route special greys out with it; if it carries its own list of names,
@@ -2385,7 +2385,7 @@ foreach id [pcall .calc.fn.list find withtag fnentry] {
 check "S23 moving the dead-route set repaints the greying (the table IS the source)" \
     [list $greybefore $greyafter $greyrestored \
           [expr {[lsearch -exact $greynames clip] >= 0}]] \
-    {14 55 14 1}
+    {14 60 14 1}
 # ⚠ two fn_fill calls have happened, so every canvas item id above is stale.
 # Re-read them, or the per-entry binding and gesture legs below address items
 # that no longer exist and pass over the wreckage.
@@ -2393,9 +2393,9 @@ set fnitems [pcall .calc.fn.list find withtag fnentry]
 if {[string match ERR:* $fnitems]} { set fnitems {} }
 set fnnames {}
 foreach id $fnitems { lappend fnnames [pcall .calc.fn.list itemcget $id -text] }
-check "S23 the repaint left the same 64 entries behind" \
+check "S23 the repaint left the same 69 entries behind" \
     [list [llength $fnitems] [lsort -dictionary $fnnames]] \
-    [list 64 [lsort -dictionary $catnames]]
+    [list 69 [lsort -dictionary $catnames]]
 # ...and the refusal a click gives comes from the SAME field, for every dead
 # entry the browser drew — not from a per-name string beside the renderer.
 set badrefuse {}
@@ -2441,7 +2441,7 @@ foreach id $fnitems {
     }
 }
 check "S23 every entry carries its own click and hover binding" \
-    [list [llength $fnitems] $badbind] [list 64 {}]
+    [list [llength $fnitems] $badbind] [list 69 {}]
 
 # R413: hover writes THE TABLE'S help for that entry — and does not record it.
 # ⚠ The no-record half is the crew's phase-1d amendment to R507 and it has
@@ -2662,8 +2662,20 @@ pcall calc::buf_sync
 # ...and the wiring really reaches the handler from a real pointer gesture, not
 # only from a direct call. A canvas dispatches item bindings off its own
 # current-item tracking, so the <Motion> is not optional.
+# The entry clicked is the first one of the list whose decision is INSERT,
+# found by asking `calc::fn_action` and not by position: the head of the alphabet is
+# whatever the catalogue's newest verb made it (since issue 1787 a measurement,
+# `around`, which asks for a result first and inserts nothing).
 set clickable [lindex $fnitems 0]
 set cname [pcall .calc.fn.list itemcget $clickable -text]
+foreach s23it $fnitems {
+    set s23nm [pcall .calc.fn.list itemcget $s23it -text]
+    if {[lindex [pcall calc::fn_action $s23nm] 0] eq {insert}} {
+        set clickable $s23it
+        set cname $s23nm
+        break
+    }
+}
 set bb [pcall .calc.fn.list bbox $clickable]
 set gestured NO-GESTURE
 set gesturedbuf NO-GESTURE
@@ -2713,7 +2725,7 @@ pcall event generate .calc.fn.cat <<ComboboxSelected>>
 update idletasks
 check "S23 the All category shows every row of the table" \
     [list [llength [pcall .calc.fn.list find withtag fnentry]] \
-          [llength [pcall calc::catalogue]]] {116 116}
+          [llength [pcall calc::catalogue]]] {121 121}
 
 # A REPOPULATE MUST ALSO RESET THE VIEW. A canvas keeps its xview/yview across
 # a `delete all`; only the scrollregion changes. Measured before the fix:
@@ -2773,7 +2785,7 @@ foreach id [pcall .calc.fn.list find withtag fnentry] {
 # alphabet is back — before the fix `average` itself was above the top edge.
 check "S23 ...and the head of the alphabet is on screen again" \
     [list $nseen [lsearch -exact $offview average] [lsearch -exact $offview bandwidth] \
-          [lsearch -exact $offview clip]] {64 -1 -1 -1}
+          [lsearch -exact $offview clip]] {69 -1 -1 -1}
 
 # --- S24 the catalogue table (R413's "one table, not two") -------------------
 # ⚠ THE SPEC'S §3.2 TOKEN LIST, WRITTEN OUT HERE. This is the whole point of
@@ -2839,9 +2851,9 @@ check "S24 every row is a well-formed six-field row" $badrow {}
 set catcounts {}
 foreach cat $fncats { lappend catcounts [llength [pcall calc::fn_entries $cat]] }
 check "S24 every §7.1 category has entries, in the spec's numbers" \
-    $catcounts {64 26 12 4 3 3 4 116}
+    $catcounts {69 26 12 4 3 3 4 121}
 check "S24 the DEFAULT category is the one that must not be empty (D1)" \
-    [llength [pcall calc::fn_entries {Special Functions}]] 64
+    [llength [pcall calc::fn_entries {Special Functions}]] 69
 # ...and no row carries a category that is not one of the eight (`All` being
 # synthetic, no row may carry it either)
 set badcat {}
@@ -2851,7 +2863,7 @@ foreach row $rows {
 }
 check "S24 every row's category is a §7.1 value, and never the synthetic All" $badcat {}
 check "S24 All is the union, not a category" \
-    [list [llength [pcall calc::fn_entries All]] [llength $rows]] {116 116}
+    [list [llength [pcall calc::fn_entries All]] [llength $rows]] {121 121}
 
 # NO TWO ROWS SHARE A NAME WITHIN A CATEGORY (and in fact not across the table:
 # calc::fn_row looks a name up globally, so a global duplicate would silently
@@ -2864,7 +2876,7 @@ foreach row $rows {
     set ::seen($key) 1
 }
 check "S24 no two rows share a name within a category" \
-    [list [llength $rows] $dupes] {116 {}}
+    [list [llength $rows] $dupes] {121 {}}
 array unset ::seen ; array set ::seen {}
 set gdupes {}
 foreach row $rows {
@@ -2873,7 +2885,7 @@ foreach row $rows {
     set ::seen($nm) 1
 }
 check "S24 no name is duplicated across the whole table either" \
-    [list [llength $rows] $gdupes] {116 {}}
+    [list [llength $rows] $gdupes] {121 {}}
 
 # THE PRIMITIVES ARE §3.2, EXACTLY: one entry per token, inserting the token
 # verbatim (§7.1: "everything in §3.2 is exposed through the non-Special
@@ -2953,7 +2965,7 @@ foreach row $rows {
     }
 }
 check "S24 P and C rows emit, T/N/X rows emit nothing" \
-    [list [llength $rows] $badempty] {116 {}}
+    [list [llength $rows] $badempty] {121 {}}
 
 # THE THREE AUDITED DEFECTS, each pinned by the row it was found in
 # (recon/catalogue_defects.md D1-D3, D6).
@@ -3023,7 +3035,7 @@ foreach row $rows {
     }
 }
 check "S24 every help line is short enough for the status entry" \
-    [list [llength $rows] $longhelp] {116 {}}
+    [list [llength $rows] $longhelp] {121 {}}
 # ⚠ AND THE STRING fn_click ACTUALLY COMPOSES, which is the one that overflowed.
 # The bound above covers the table's `help` field; the refusal a greyed entry
 # gives is `function <name> is not available: <reason>` and is built at click
@@ -3064,7 +3076,7 @@ update idletasks
 check "S23 a fresh window opens on Special Functions" \
     [pcall .calc.fn.cat get] {Special Functions}
 check "S23 a fresh window renders that category" \
-    [llength [pcall .calc.fn.list find withtag fnentry]] 64
+    [llength [pcall .calc.fn.list find withtag fnentry]] 69
 check "S22 a fresh window still has no digit key" \
     [list [winfo exists .calc.pad.k12] [winfo exists .calc.pad.k13]] {1 0}
 
@@ -4381,7 +4393,7 @@ foreach nm [ad_tnoproc] {
     if {[pcall .calc.stk.list size] != $ad_fallstk} { lappend ad_fallbad $nm=TOUCHED-STACK }
 }
 check "S28 every route-T verb with NO proc falls through legibly: each one speaks, none opens a dialog, and none touches the buffer or the Stack -- the set and the sweep count are both DERIVED from the catalogue and the namespace, so a blanket route-T branch that stranded them would redden here" \
-    [list $ad_nfall [llength [ad_verbs]] $ad_fallbad] {21 20 {}}
+    [list $ad_nfall [llength [ad_verbs]] $ad_fallbad] {21 25 {}}
 check_true "S28 fixture: the pre-sweep buffer snapshot is real text" \
     [expr {![string match ERR:* $ad_fallbuf]
            && [string match {*INERT SENTINEL*} $ad_fallbuf]}]
@@ -4412,7 +4424,7 @@ foreach nm [ad_verbs] {
     if {[string match {*is not available*} $said]} { lappend ad_liebad $nm=SAYS-UNAVAILABLE }
 }
 check "S28 no verb that IS built is told it is not: no member of the derived clickable set gets `calc::inert`'s phase-5 sentence and none gets `fn_reason`'s \"is not available\" one -- the replacement wording is unratified and deliberately NOT asserted here, so this row says only that the false sentence is gone" \
-    [list $ad_nlie $ad_liebad] {20 {}}
+    [list $ad_nlie $ad_liebad] {25 {}}
 }
 
 # --- S28/2  a REAL pointer gesture on a T entry opens a REAL modal ------------
@@ -4545,7 +4557,7 @@ foreach nm [ad_verbs] {
     set ad_c_stk  [pcall .calc.stk.list size]
 }
 check "S28 R412 Cancel leaves the buffer BYTE-IDENTICAL, measured on FIVE captures and not one: the text, `edit modified` (8.4+, never `edit canundo`), the status history, the status line and the Stack size -- PLUS the undo witness, because a dialog that touched the buffer and undid itself is byte-identical while having spent an undo; the cancelled count and the undo count both ride along, so \"no dialog opened\" and \"four opened and touched nothing\" are different greens" \
-    [list $ad_ncancel $ad_nundo $ad_cbad] {20 20 {}}
+    [list $ad_ncancel $ad_nundo $ad_cbad] {25 25 {}}
 check_true "S28 fixture: the pre-Cancel capture is a real, non-trivial expression and the history was non-empty" \
     [expr {$ad_c_text eq {time 3 - 2 *}
            && [string is boolean -strict $ad_c_mod]}]
@@ -5362,7 +5374,7 @@ check "S28/6 the RESULT GATE runs BEFORE the dialog: with no simulation result l
     [list [expr {[info commands ::ad_keep_rr] eq {} ? 1 : 0}] \
           [dg $ad_gate ok] [expr {$ad_gatemsg ne {} ? 1 : 0}] \
           $ad_ngate $ad_gatebad] \
-    {1 0 1 20 {}}
+    {1 0 1 25 {}}
 # ...and the same for an EMPTY buffer, with the gate back to answering `ok`.
 set ad_rr2 0
 if {[info commands ::calc::require_result] ne {} && [info commands ::ad_keep_rr] eq {}} {
@@ -5396,7 +5408,7 @@ if {$ad_rr2} {
 check "S28/6 ...and an EMPTY buffer is refused before the dialog too: a T verb measures the buffer's expression, so there is nothing to measure and nothing to ask about.  The sentence is unratified and NOT asserted; what is asserted is that one was written, that no form opened, and that the buffer stayed empty" \
     [list $ad_nempty $ad_emptybad \
           [expr {[info commands ::ad_keep_rr] eq {} ? 1 : 0}]] \
-    {20 {} 1}
+    {25 {} 1}
 }
 
 # --- S28/8  THE STATUS LINE'S BUDGET, AGAINST THE REAL ENTRY ------------------
@@ -5650,7 +5662,7 @@ foreach nm [ad_verbs] {
 check "S28/E R508 with no window a route-T click is a silent no-op that RETURNS -- it opens no dialog, enters no `tkwait` and raises nothing.  DECLARED PARTLY VACUOUS on the red run, where `fn_click` reaches `calc::has_win` through `calc::inert` anyway: it is a fence for the implementation, and `full_audit.sh` is the reader it protects, since it globs all three Calculator suites and none is in `nogui_tests`" \
     [list [llength [ad_verbs]] $ad_closedbad [expr {[winfo exists .calc.arg] ? 1 : 0}] \
           [grab current]] \
-    {20 {} 0 {}}
+    {25 {} 0 {}}
 }
 
 # --- S28/Z  HYGIENE ----------------------------------------------------------

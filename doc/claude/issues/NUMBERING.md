@@ -5135,7 +5135,15 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   `NUMBERING.md` names it only where it says it skipped 1782 to 1789 and in the note of
   the port of that day.
 
-**The next free number is 1787.**
+~~**The next free number is 1787.**~~
+- **1787**: `1787-calculator-strobe-winavg-around-sampling-at-a-steady-phase.md`, five
+  Calculator verbs for chopped and switched circuits, from a designer's hand-off
+  (2026-11-30). Added by the change that adds its issue file. Both checks made: no checkout
+  under `~/dev` or `~/private`, no worktree and no gate clone holds an issue file with the
+  number; the private tree's `NUMBERING.md` holds it only inside the range 1782 to 1789,
+  which it records as skipped by that clone.
+
+**The next free number is 1788.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

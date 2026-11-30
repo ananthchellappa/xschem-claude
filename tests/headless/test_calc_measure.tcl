@@ -3902,7 +3902,10 @@ group MT10 {
     # exactly this class, so a sixth member enlists itself.
     set stubargs5 [list \
         integBetween {{v(ramp)} 0.001 0.002 0} \
-        ymax {{v(ramp)}} ymin {{v(ramp)}} xmax {{v(ramp)}} xmin {{v(ramp)}}]
+        ymax {{v(ramp)}} ymin {{v(ramp)}} xmax {{v(ramp)}} xmin {{v(ramp)}} \
+        strobe {{v(ramp)} 0.0005 0.001 5} strobe_pp {{v(ramp)} 0.0005 0.001 5} \
+        strobe_mean {{v(ramp)} 0.0005 0.001 5} winavg {{v(ramp)} 0 0.002 5} \
+        around {{v(sq)} 0.001 0.0003}]
     set soBAD {} ; set soN 0
     foreach v $seriesonly {
         if {[mt_direct_raw $v] ne {no}} { lappend soBAD "$v=OWNDOOR" ; continue }
@@ -3919,7 +3922,7 @@ group MT10 {
         if {![string match {*MTSTUB*} [mt_at $soR 1]]} { lappend soBAD "$v=nomarker" ; continue }
         if {[mt_at $soR 2] ne {1}} { lappend soBAD "$v=calls:[mt_at $soR 2]" }
     }
-    check "MT10 T1 ...and the FIFTH class carries the claim that is true of IT: each of its verbs reads its samples through the ONE SHARED series door and through nothing else -- no direct engine verb, calc::cross nowhere, no own-door verb in its closure -- and with that door replaced by a REFUSING stub it refuses and carries the stub's own words, the stub called exactly once.  The class holds integBetween and the extremum verbs by derivation, a floor rides along, and the probe's argument table must name exactly this class" \
+    check "MT10 T1 ...and the FIFTH class carries the claim that is true of IT: each of its verbs reads its samples through the ONE SHARED series door and through nothing else -- no direct engine verb, calc::cross nowhere, no own-door verb in its closure -- and with that door replaced by a REFUSING stub it refuses and carries the stub's own words, the stub called exactly once.  The class holds integBetween, the extremum verbs and the steady-phase verbs (strobe and its kin, issue 1787) by derivation, a floor rides along, and the probe's argument table must name exactly this class" \
         [list $present $seriesonly $soBAD [mt_sized $soN [llength $seriesonly]] \
               [lsort [dict keys $stubargs5]] [mt_atleast [llength $seriesonly] 5] \
               [expr {[lsearch -exact $seriesonly ymax] >= 0 ? {has} : {MISSING}}] \
@@ -4389,6 +4392,33 @@ set AG_WANT [list \
         {from    {From (X)}            real                         0 {}}
         {to      {To (X)}              real                         0 {}}
     } \
+    strobe {
+        {t0      {First sample (X)}    real                         1 {}}
+        {period  {Period}              real                         1 {}}
+        {n       {Samples}             int                          0 {}}
+    } \
+    strobe_pp {
+        {t0      {First sample (X)}    real                         1 {}}
+        {period  {Period}              real                         1 {}}
+        {n       {Samples}             int                          0 {}}
+    } \
+    strobe_mean {
+        {t0      {First sample (X)}    real                         1 {}}
+        {period  {Period}              real                         1 {}}
+        {n       {Samples}             int                          0 {}}
+    } \
+    winavg {
+        {t0      {First window from (X)} real                       1 {}}
+        {dt      {Window width}        real                         1 {}}
+        {n       {Windows}             int                          0 {}}
+        {xaxis   {X axis}              {enum start mid number}      0 start}
+    } \
+    around {
+        {tedge   {Centre (X)}          real                         1 {}}
+        {span    {Span each side}      real                         1 {}}
+        {step    {Step}                real                         0 {}}
+        {xaxis   {X axis}              {enum offset time}           0 offset}
+    } \
     bandwidth {
         {drop     {Drop (dB)}          real                         1 {}}
         {units    {Units}              {enum magnitude dB}          0 magnitude}
@@ -4431,7 +4461,7 @@ group MT11 {
         [list [expr {[info procs ::calc::fn_argspec] ne {} ? 1 : 0}] \
               [pcall calc::fn_fields] \
               [llength [pcall calc::catalogue]] $agbadarity] \
-        [list 1 {name category route returns insert help} 116 {}]
+        [list 1 {name category route returns insert help} 121 {}]
     # ⚠ THE CONTROL FOR EVERY `{}` BELOW.  An empty answer and a missing proc are
     # the same empty string to a careless reader; `ag_spec` tells them apart, and
     # without this row the fall-through sweep would be green on a tree with no
@@ -4452,7 +4482,7 @@ group MT11 {
 
     # --- the clickable set, derived -----------------------------------------
     check "MT11 the clickable set is DERIVED from the tree -- every route-T catalogue row that has a proc of its own -- so a verb whose proc lands without its argument spec, or the reverse, reddens here and in the fall-through sweep below rather than composing a call to nothing" \
-        [ag_verbs] {bandwidth cross delay dutyCycle freq frequency gainBwProd gainMargin integBetween overshoot phaseMargin riseTime settlingTime slewRate value valueWhen xmax xmin ymax ymin}
+        [ag_verbs] {around bandwidth cross delay dutyCycle freq frequency gainBwProd gainMargin integBetween overshoot phaseMargin riseTime settlingTime slewRate strobe strobe_mean strobe_pp value valueWhen winavg xmax xmin ymax ymin}
     set agempty {}
     set agnswept 0
     set agnonempty 0
@@ -4468,7 +4498,7 @@ group MT11 {
         if {[llength $rows] != 0} { lappend agempty $nm=([ag_canon $rows]) }
     }
     check "MT11 the route-T fall-through is LEGIBLE rather than accidental: every catalogue name that is not one of the clickable set answers an EMPTY spec, and each member of that set answers a non-empty one -- swept over the whole table, with both counts riding along so neither direction can be vacuous" \
-        [list $agnswept $agnonempty $agempty] {116 20 {}}
+        [list $agnswept $agnonempty $agempty] {121 25 {}}
 
     # --- the specifications, by literal, ONE ROW EACH ------------------------
     # ⚠ TWO PAIRS OF CATALOGUE NAMES ARE NOW SERVED BY ONE `switch` ARM EACH
@@ -4482,7 +4512,8 @@ group MT11 {
     # GBW6 asserts the two are byte-identical through the interpreter as well.
     foreach agv {cross riseTime delay dutyCycle slewRate frequency freq settlingTime \
                  overshoot bandwidth gainBwProd gainMargin phaseMargin \
-                 valueWhen integBetween ymax ymin xmax xmin} {
+                 valueWhen integBetween ymax ymin xmax xmin \
+                 strobe strobe_pp strobe_mean winavg around} {
         check "MT11 the argument spec for $agv is exactly the ruled field list -- key, label, kind, requiredness and default, in DISPLAY order (labels and the edge default are UNRATIFIED: the `rule` debt names them and this row is where an overrule lands)" \
             [ag_canon [ag_rows $agv]] [ag_canon [dict get $AG_WANT $agv]]
     }
@@ -4532,7 +4563,7 @@ group MT11 {
         if {$n != $want} { lappend agbadrpn $agv=$n/want$want }
     }
     check "MT11 R421 the expression operand comes from the BUFFER and is not a dialog field -- so no spec offers an `rpn` field except the two verbs that take TWO operands and therefore cannot take either from the buffer alone: `delay`, whose B side no ruling supplies, and `gainMargin`, whose second operand is the loop PHASE and has no node-name spelling at all, because `xschem raw add` on an ac database creates one REAL column and no phase sibling -- and `valueWhen`, which reads the buffer's wave at a crossing of a SECOND wave and so asks for that one" \
-        [list [llength [ag_verbs]] $agbadrpn] {20 {}}
+        [list [llength [ag_verbs]] $agbadrpn] {25 {}}
 
     # --- the keys are the formals, in two directions ------------------------
     set agbadformal {} ; set agnchecked 0
@@ -5294,7 +5325,7 @@ group MT13 {
     check "MT13 ...and the four-way census of those decisions is the shape the catalogue really has: every row decides INSERT, MEASURE or UNAVAILABLE, ZERO rows decide `inert`, and ZERO decide nothing -- so `calc::inert`'s phase-5 promise is UNREACHABLE from a browser click today, which is a derived property of the live table and the reason the `inert` arm is a DEFENSIVE one" \
         [list $ac_cnt(insert) $ac_cnt(measure) $ac_cnt(unavailable) \
               $ac_cnt(inert) $ac_cnt(none) $ac_n] \
-        {61 41 14 0 0 116}
+        {61 46 14 0 0 121}
     # the census above pins four numbers; this row is what keeps the FIRST of
     # them honest against the field it is supposed to be counting, since
     # `insert` is the only one of the six catalogue fields the decision reads.
@@ -10006,6 +10037,11 @@ group MT21 {
         ymin         {}
         xmax         {}
         xmin         {}
+        strobe       {t0 0.0005 period 0.001}
+        strobe_pp    {t0 0.0005 period 0.001}
+        strobe_mean  {t0 0.0005 period 0.001}
+        winavg       {t0 0 dt 0.002}
+        around       {tedge 0.001 span 0.0003}
     }
     # the per-verb legs, plus the `real`-field SPLIT.
     #
@@ -14806,8 +14842,11 @@ proc m28_train {g} {
 #   freqgate  gated the OTHER way already, by issue 1653.
 #
 # `@R@` is the ramp, `@T@` the train, `@A@` the axis's first sample and `@B@`
-# its last -- substituted at the drive site, so the table holds no fixture
-# knowledge.
+# its last; `@U@` is the train raised by one (so no value of it is zero, which
+# a relative comparison of the two arms cannot hold a rounding hair against),
+# `@C@` the X of its first peak, `@D@` the distance to its second and `@H@` a
+# bump's half width (all in grid steps, as the train is) -- substituted at the
+# drive site, so the table holds no fixture knowledge.
 # ---------------------------------------------------------------------------
 proc m28_timegate {} {
     return [list \
@@ -14828,7 +14867,12 @@ proc m28_open {} {
                  ymin {@T@} \
                  xmax {@T@} \
                  xmin {@T@} \
-                 integBetween {@R@ @A@ @B@}]
+                 integBetween {@R@ @A@ @B@} \
+                 strobe {@U@ @C@ @D@ 2} \
+                 strobe_pp {@U@ @C@ @H@ 2} \
+                 strobe_mean {@U@ @C@ @H@ 2} \
+                 winavg {@U@ @C@ @D@ 1} \
+                 around {@U@ @C@ @H@ @H@}]
 }
 # the members of the open half whose answer is in the SWEEP'S OWN UNIT (an X, or
 # an area over X) and so is a different number on the two arms by construction:
@@ -14858,6 +14902,10 @@ proc m28_args {spec g} {
             @T@ { lappend m28out [m28_train $g] }
             @A@ { lappend m28out [bw_dget $g a] }
             @B@ { lappend m28out [bw_dget $g b] }
+            @U@ { lappend m28out "[m28_train $g] 1 +" }
+            @C@ { lappend m28out [expr {double([bw_dget $g a]) + 6*[bw_dget $g step]}] }
+            @D@ { lappend m28out [expr {9*[bw_dget $g step]}] }
+            @H@ { lappend m28out [expr {3*[bw_dget $g step]}] }
             default { lappend m28out $m28w }
         }
     }
@@ -15150,7 +15198,7 @@ group MT28 {
         [list $m28DBAD $m28FBAD [bw_sortg $m28DSAME] \
               [mt_sized $m28DN [llength [dict keys [m28_open]]]] \
               [mt_atleast $m28DN 3] [mt_atleast $m28FN 4]] \
-        [list {} {} {dutyCycle overshoot value valueWhen ymax ymin} sized atleast3 atleast4]
+        [list {} {} {around dutyCycle overshoot strobe strobe_mean strobe_pp value valueWhen winavg ymax ymin} sized atleast3 atleast4]
 
     # --- E: the NO-DATA path is not hijacked, which is why the gate is `eq ac`
     pcall xschem raw clear

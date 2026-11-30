@@ -1035,6 +1035,28 @@ startup_quiz::add calc-integ-between {
          && [lindex [calc::area_between {0 1 2 3} {0 2 2 0} 0.5 2.5] 1] == 3.5
          && [calc::meas_arity ymax] eq {1 to 3}}
 }
+startup_quiz::add calc-strobe {
+  type mc  kind howto  topic {Measurements}
+  q   {A chopped circuit runs on a 4 us clock. Which Calculator expression gives how far a
+       node's settled value still moves from one clock period to the next?}
+  a   {{strobe_pp(vt(vref), 100.5u, 4u, 70)}
+       {ymax(vt(vref), 100u, 380u) - ymin(vt(vref), 100u, 380u)}
+       {value(vt(vref), 380u) - value(vt(vref), 100u)}
+       {average(vt(vref))}}
+  ok  0
+  why {strobe reads the wave once a period from a first X. Put that X where the node has
+       settled, clear of both clock edges: a whole number of periods lands on an edge and
+       reads the spike. strobe_pp is the largest sample minus the smallest, strobe_mean
+       their mean; ymax minus ymin measures the spikes too. winavg averages each period in
+       turn, and around shows the wave close to one edge.}
+  proof {[calc::meas_verb strobe] && [calc::meas_verb strobe_pp]
+         && [calc::meas_verb strobe_mean] && [calc::meas_verb winavg]
+         && [calc::meas_verb around]
+         && [calc::strobe_xs 0.5 1.0 3 0.0 8.0] eq {ok {0.5 1.5 2.5}}
+         && [calc::grid_spread {3 1 4}] == 3.0 && [calc::grid_mean {1 2 6}] == 3.0
+         && [regexp {grid_spread} [info body ::calc::strobe_pp]]
+         && [calc::meas_arity strobe_pp] eq {3 to 4}}
+}
 startup_quiz::add ase-meas-in-measures {
   type mc  kind howto  topic {Measurements}
   q   {In ASE-L, a measurement set up in Outputs > Measurements is made by the simulator

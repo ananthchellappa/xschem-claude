@@ -14,6 +14,54 @@ Newest entries on top.
 
 ---
 
+## Q113. My circuit is chopped: every clock period looks the same. How do I read a node once a period, average it per period, or look at one clock edge?
+
+- **Asked:** 2026-11-30 (a designer's hand-off of 2026-11-28)
+- **Project state:** branch `fluid-editing` at `9b5dbf5c4`, issue 1787.
+
+**Once a period: `strobe(wave, first, period, n)`.** It reads the wave at `first`, then every
+`period`, `n` times; leave `n` out for "to the end of the run". The answer is a wave, one point
+per period. Two verbs with the same arguments answer one number, which an ASE-L Outputs row
+can show:
+
+```
+strobe_pp(vt(vref), 100.5u, 4u, 70)      the largest of the 70 samples minus the smallest
+strobe_mean(vt(vref), 100.5u, 4u, 70)    their mean
+```
+
+**Put the first sample where the node has settled, not on a clock edge.** A time that is a
+whole number of periods lands on the edge and reads the spike there: `100.5u`, not `100u`,
+for a clock that switches every 2 us. The first sample can be found for you:
+`cross(vt(clk), 0.9, 1, rising) + 1u`.
+
+**The average of each period: `winavg(wave, from, width, n)`.** One average per window, the
+windows in a row; plotted, it shows a slow tail that the ripple hides. Each one is
+`integBetween(wave, a, b)/(b - a)`, so the wave's own value counts at both ends of every
+window. A fifth argument chooses what the points are plotted against: `start` (where each
+window begins, the default), `mid` or `number`. In an Outputs row a wave is not a number;
+write one window as `integBetween(vt(x), 360u, 380u)/20u`.
+
+**One clock edge, close up: `around(wave, centre, span)`.** The wave from `span` before
+`centre` to `span` after it, plotted against the distance from the centre, so two edges can
+be laid over each other: `around(vt(lo), cross(vt(clk), 0.9, 3, rising), 200n)`. It keeps
+the wave's own samples, so a spike is not stepped over. Because its X axis is not time, it
+is drawn in a subwindow beside the others, and the next `around` joins it there as one more
+strip, so several edges line up on one axis; the strip your plots were going to stays the
+target. A fourth argument asks for a point
+every so often instead (`around(w, 396u, 200n, 5n)`), and a fifth, `time`, for the run's own
+time on the X axis.
+
+**Against the simulator's own rows.** A strobe sample is what a `FIND ... AT` row gives. A
+window average is the area under the wave as it is drawn. An ngspice whose `AVG` uses
+Simpson's rule over evenly spaced samples (the ver_53 and ver_54 builds here do) differs
+from it by about a part in a million on such a stretch; the issue file has the numbers.
+
+Press **Eval**, not Plot, on these: Plot draws signals, Eval draws the wave a measurement
+answers.
+
+Code: `calc::strobe_read`, `calc::winavg`, `calc::around` in `src/calculator.tcl`; spec R428
+to R432; `tests/headless/test_calc_strobe_1787.tcl`.
+
 ## Q112. I ran the bench again (or selected a saved result) and want to see the new waveforms beside the old ones. How?
 
 - **Asked:** 2026-11-26 (the user's request)

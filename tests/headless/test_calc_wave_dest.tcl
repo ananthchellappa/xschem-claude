@@ -2570,8 +2570,8 @@ group WD9 {
         [list $wd_defcallers $wd_wiredcallers $wd_bothsides \
               [wd_atleast [llength $wd_bothsides] 4]] \
         [list {cross_scalar delay} \
-              {dutyCycle_scalar frequency_scalar riseTime_scalar slewRate_scalar} \
-              [list cross_scalar delay dutyCycle_scalar frequency_scalar \
+              {dutyCycle_scalar frequency_scalar grid_surface riseTime_scalar slewRate_scalar} \
+              [list cross_scalar delay dutyCycle_scalar frequency_scalar grid_surface \
                     riseTime_scalar slewRate_scalar] atleast]
     check "WD9 R402 the band left no __calc_tmp* and no __wd_* behind" \
         [list [wd_leaked] [wd_probeleft]] {{} {}}

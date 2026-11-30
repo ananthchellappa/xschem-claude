@@ -199,6 +199,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   row and the row went red on a change that touched no wheel code (issue 1760). When two
   measured numbers are equal, check that neither is the end of its range: drive the same
   comparison where there is room left.
+- **A row that drives "the first entry" is a row about the alphabet.** Row `S23` of
+  `test_calc_skeleton` clicked the function list's first item and expected a token in the
+  buffer. A new verb whose name sorts first (`around`, issue 1787) is a measurement, which
+  asks for a result and inserts nothing, and the row went red on a change that touched no
+  click code. Pick the item by what the row is about (the first whose `calc::fn_action` is
+  `insert`), not by where it happens to stand.
+- **A relative comparison cannot hold a rounding hair against zero.** Band `MT28` of
+  `test_calc_measure` drives one shape on a transient and on an AC database and asks for the
+  same numbers on both. A drive whose answer is 0 on one arm and a rounding hair above 0 on
+  the other fails it, though the two agree. Drive a shape with no zero in it (the train raised by one), so the
+  comparison has something to be relative to (issue 1787).
 - **An expected number derived from the formula is not the number the product owes when the
   product works on samples.** `ymax` at a window limit between two samples of `x(5-x)` owes
   the straight line between them (5.7), not the parabola (5.76); the row was wrong and the

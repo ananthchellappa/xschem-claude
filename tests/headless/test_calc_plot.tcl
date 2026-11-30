@@ -1542,6 +1542,215 @@ group PL10 {
 }
 
 # =============================================================================
+# PL10S — THE WAVE VERBS OF ISSUE 1787, THROUGH THE REAL BUTTONS
+# =============================================================================
+# `strobe`, `winavg` and `around` answer a wave on every call, so the three
+# things below are theirs on every press and no counted suite can see them:
+#
+#   * WHERE THE WAVE LANDS.  The viewer draws the measured waves of one
+#     subwindow over one X window.  A wave on the sweep's own X goes under the
+#     target strip as a strip of its own and becomes the target, as it always
+#     has; one that declares an X of its own (`ownx <kind>`: `around`'s
+#     distance from its centre, a window's number) gets a SUBWINDOW the first
+#     time, the next wave of that kind joins it there as one more strip, and
+#     the strip the user's plots were landing on stays the target throughout,
+#     so the next wave on the sweep's X does not follow it there.
+#   * WHAT PLOT SAYS.  "answers a number, not a waveform" is false of a verb
+#     the catalogue says answers a wave.
+#   * WHAT A REFUSED PRESS LEAVES.  A wave verb inside arithmetic is refused,
+#     and the destination that was built before that could be known goes with
+#     the refusal.
+# =============================================================================
+group PL10S {
+    # the registry of the viewer's context, read inside it
+    proc pls_reg {} {
+        set t {}
+        if {[catch {wviewer::enter_ctx $::tok} t]} { return "ERR:$t" }
+        if {![lindex $t 0]} { return REFUSED }
+        set r [pcall xschem raw info]
+        catch {wviewer::leave_ctx $::tok $t}
+        return $r
+    }
+    proc pls_gs {} {
+        if {[catch {dict get [wviewer::layout_for $::tok] graphs} gs]} { return {} }
+        return $gs
+    }
+    # the subwindow (its first and last strip) holding the trace drawn out of
+    # database `$db`, or a word
+    proc pls_sw {db} {
+        set gs [pls_gs]
+        for {set i 0} {$i < [llength $gs]} {incr i} {
+            foreach tr [pcall dict get [lindex $gs $i] traces] {
+                if {[dg $tr rawfile] eq $db} { return [pcall wviewer::sw_range $gs $i] }
+            }
+        }
+        return "NOTRACE:$db"
+    }
+    # the strip holding the trace drawn out of database `$db`, or -1
+    proc pls_strip {db} {
+        set gs [pls_gs]
+        for {set i 0} {$i < [llength $gs]} {incr i} {
+            foreach tr [pcall dict get [lindex $gs $i] traces] {
+                if {[dg $tr rawfile] eq $db} { return $i }
+            }
+        }
+        return -1
+    }
+    # the database a hand-off sentence names
+    proc pls_db {said} {
+        if {[regexp {went to (__calc_dest[0-9]+) instead of the buffer} $said -> db]} { return $db }
+        return "NODB:$said"
+    }
+    set t0 {}
+    if {[catch {wviewer::enter_ctx $::tok} t0]} { set t0 {0 {}} }
+    if {[lindex $t0 0]} {
+        catch {wviewer::clear_all $::tok}
+        catch {wviewer::leave_ctx $::tok $t0}
+    }
+    update idletasks
+    pcall bufset {vf(lp)}
+    set pls_said0 [press .calc.mode.plot]
+    set pls_sw0 [pcall wviewer::sw_count [pls_gs]]
+    set pls_tg0 [pcall wviewer::target_index $::tok]
+    set pls_n0 [llength [alltraces $::tok]]
+    check "PL10S fixture: one ordinary trace is on the canvas, in the viewer's one subwindow" \
+        [list [string match {Plotted*} $pls_said0] $pls_sw0 $pls_n0] {1 1 1}
+
+    # --- a wave on the sweep's own X: a strip, the same subwindow ----------
+    pcall bufset {strobe(vf(lp), 200, 500, 3)}
+    set pls_s1 [press .calc.mode.eval]
+    update idletasks
+    set pls_db1 [pls_db $pls_s1]
+    check "PL10S Eval on strobe(...) hands its wave to the viewer and says where: one more trace, in the SAME subwindow as the ordinary one, and -- R421's hand-off, which issue 1787 leaves alone -- its strip is the TARGET now, as a measured strip always became; the buffer still holds the call" \
+        [list [string match {Measured wave: strobe went to __calc_dest* instead of the buffer.} $pls_s1] \
+              [expr {[llength [alltraces $::tok]] - $pls_n0}] [pcall wviewer::sw_count [pls_gs]] \
+              [expr {[pls_sw $pls_db1] eq [pcall wviewer::sw_range [pls_gs] 0]}] \
+              [expr {[pls_strip $pls_db1] == [pcall wviewer::target_index $::tok] ? {target} : {NOT-THE-TARGET}}] \
+              [expr {[pls_strip $pls_db1] != $pls_tg0 ? {moved} : {DID-NOT-MOVE}}] \
+              [pcall .calc.buf get 1.0 end-1c]] \
+        {1 1 1 1 target moved {strobe(vf(lp), 200, 500, 3)}}
+    set pls_tg1 [pcall wviewer::target_index $::tok]
+
+    # --- a wave with an X of its own: a subwindow, and the target stays -----
+    pcall bufset {around(vf(lp), 1000, 300)}
+    set pls_s2 [press .calc.mode.eval]
+    update idletasks
+    set pls_db2 [pls_db $pls_s2]
+    check "PL10S ⚠ Eval on around(...) puts its wave in a subwindow OF ITS OWN: its X is the distance from the centre, and under a sweep's strips it would be a sliver at the left edge.  The viewer has one subwindow more, the wave's strip is not in the first one, and the TARGET is still the strip it was -- the side view is not where the next plot should land" \
+        [list [string match {Measured wave: around went to __calc_dest* instead of the buffer.} $pls_s2] \
+              [pcall wviewer::sw_count [pls_gs]] \
+              [expr {[pls_sw $pls_db2] ne [pls_sw $pls_db1] ? {apart} : {SAME-SUBWINDOW}}] \
+              [expr {[pcall wviewer::target_index $::tok] == $pls_tg1 ? {kept} : {TARGET-MOVED}}]] \
+        {1 2 apart kept}
+
+    # --- a SECOND wave of that kind joins the first, and edges can be compared
+    pcall bufset {around(vf(lp), 500, 300)}
+    set pls_s2b [press .calc.mode.eval]
+    update idletasks
+    set pls_db2b [pls_db $pls_s2b]
+    check "PL10S ⚠ a second around does NOT open another subwindow: it is one more strip in the subwindow the first one has, so the two can be compared on one X, and the target is still where it was" \
+        [list [string match {Measured wave: around went to __calc_dest* instead of the buffer.} $pls_s2b] \
+              [pcall wviewer::sw_count [pls_gs]] \
+              [expr {[pls_sw $pls_db2b] eq [pls_sw $pls_db2] ? {together} : {APART}}] \
+              [expr {[pls_strip $pls_db2b] != [pls_strip $pls_db2] ? {own-strip} : {SAME-STRIP}}] \
+              [expr {[pcall wviewer::target_index $::tok] == $pls_tg1 ? {kept} : {TARGET-MOVED}}]] \
+        {1 2 together own-strip kept}
+
+    # --- and the next wave on the sweep's X does not follow it there --------
+    pcall bufset {winavg(vf(lp), 100, 500, 2)}
+    set pls_s3 [press .calc.mode.eval]
+    update idletasks
+    set pls_db3 [pls_db $pls_s3]
+    check "PL10S ...and the next wave on the sweep's own X lands with the first, not in the side view: winavg against the start of each window is a strip in the subwindow strobe's strip is in, and no subwindow was made for it" \
+        [list [string match {Measured wave: winavg went to __calc_dest* instead of the buffer.} $pls_s3] \
+              [pcall wviewer::sw_count [pls_gs]] \
+              [expr {[pls_sw $pls_db3] eq [pls_sw $pls_db1] ? {together} : {ELSEWHERE}}]] \
+        {1 2 together}
+    pcall bufset {winavg(vf(lp), 100, 500, 2, number)}
+    set pls_s4 [press .calc.mode.eval]
+    update idletasks
+    set pls_db4 [pls_db $pls_s4]
+    check "PL10S ...while winavg against the window's NUMBER is another KIND of X: a third subwindow, not the one the arounds are in" \
+        [list [string match {Measured wave: winavg went to __calc_dest* instead of the buffer.} $pls_s4] \
+              [pcall wviewer::sw_count [pls_gs]] \
+              [expr {[pls_sw $pls_db4] ne [pls_sw $pls_db2] ? {apart} : {WITH-THE-AROUNDS}}]] {1 3 apart}
+    # THE KEPT TARGET IS A STRIP, NOT A NUMBER.  With the target on the LAST
+    # strip (the window-number view), one more around adds a strip to the
+    # arounds' subwindow, which is BEFORE it: every strip after moves down
+    # by one, and the target must still be the strip it was.
+    pcall wviewer::set_target_strip [pls_strip $pls_db4] $::tok
+    set pls_tgdb $pls_db4
+    pcall bufset {around(vf(lp), 1500, 300)}
+    set pls_s5 [press .calc.mode.eval]
+    update idletasks
+    set pls_db5 [pls_db $pls_s5]
+    check "PL10S ⚠ ...and the kept target is a STRIP, not an index: with the target on the last strip, a third around adds a strip to the arounds' subwindow, before it, and the target is still the strip that holds the window-number wave" \
+        [list [pcall wviewer::sw_count [pls_gs]] \
+              [expr {[pls_sw $pls_db5] eq [pls_sw $pls_db2] ? {together} : {APART}}] \
+              [expr {[pls_strip $pls_db5] < [pls_strip $pls_tgdb] ? {before} : {NOT-BEFORE}}] \
+              [expr {[pcall wviewer::target_index $::tok] == [pls_strip $pls_tgdb] ? {same-strip} : {TARGET-ON-ANOTHER-STRIP}}]] \
+        {3 together before same-strip}
+    pcall wviewer::set_target_strip [pls_strip $pls_db1] $::tok
+
+    # --- Plot on a call that answers a wave ---------------------------------
+    set pls_n1 [llength [alltraces $::tok]]
+    pcall bufset {strobe(vf(lp), 200, 500, 3)}
+    set pls_p1 [press .calc.mode.plot]
+    pcall bufset {cross(vf(lp), 0.5, 1, falling)}
+    set pls_p2 [press .calc.mode.plot]
+    pcall bufset {strobe(vf(lp), 200, 500, 3)*2}
+    set pls_p3 [press .calc.mode.plot]
+    pcall bufset {strobe_mean(vf(lp), 200, 500, 3) + strobe(vf(lp), 200, 500, 3)}
+    set pls_p4 [press .calc.mode.plot]
+    pcall bufset {dutyCycle(vf(lp), 0.5, 0, 0, number)}
+    set pls_p5 [press .calc.mode.plot]
+    check "PL10S Plot on a call that answers a WAVE says so and names Eval, where it used to say the call answers a number; on a call that does answer a number it says what it always said; on a wave inside arithmetic it says what Eval says, also when the wave is not the first operand; on a verb that answers a number or a wave by its arguments it says neither and names Eval; none of the five draws anything" \
+        [list $pls_p1 $pls_p2 $pls_p3 $pls_p4 $pls_p5 [expr {[llength [alltraces $::tok]] - $pls_n1}]] \
+        [list {Cannot plot: strobe() answers a wave of its own; press Eval to draw it.} \
+              {Cannot plot: cross() answers a number, not a waveform.} \
+              {Cannot plot: strobe gives a waveform here, so it cannot be part of an expression.} \
+              {Cannot plot: strobe gives a waveform here, so it cannot be part of an expression.} \
+              {Cannot plot: dutyCycle() is a measurement; press Eval for its number, or for the wave it answers.} 0]
+
+    # --- a refused press leaves nothing --------------------------------------
+    set pls_reg0 [pls_reg]
+    pcall bufset {strobe(vf(lp), 200, 500, 3)*2}
+    set pls_e1 [press .calc.mode.eval]
+    pcall bufset {value(vf(lp), around(vf(lp), 1000, 300))}
+    set pls_e2 [press .calc.mode.eval]
+    update idletasks
+    check "PL10S ⚠ a wave verb inside arithmetic, or in a number argument, is refused by Eval and LEAVES NOTHING: the viewer's registry reads as it did before the two presses, where each used to leave a database that nothing drew and the signal browser listed" \
+        [list $pls_e1 [string match {*around gives a waveform here*} $pls_e2] \
+              [expr {[pls_reg] eq $pls_reg0 ? {same} : {REGISTRY-GREW}}] \
+              [expr {[string match "*$pls_db1 *" $pls_reg0] && [string match "*$pls_db2 *" $pls_reg0] ? {has-the-drawn-ones} : {THIS-BANDS-WAVES-ARE-NOT-THERE}}]] \
+        [list {Cannot evaluate: strobe gives a waveform here, so it cannot be part of an expression.} 1 same has-the-drawn-ones]
+
+    # --- and the two that answer a number put it in the buffer ---------------
+    pcall bufset {strobe_mean(vf(lp), 200, 500, 3)}
+    set pls_m [press .calc.mode.eval]
+    set pls_buf [pcall .calc.buf get 1.0 end-1c]
+    check "PL10S Eval on strobe_mean(...) puts the number in the buffer, with the call on the status line" \
+        [list [string match {strobe_mean(*) = *} $pls_m] [string is double -strict $pls_buf]] {1 1}
+
+    # --- hygiene ---------------------------------------------------------------
+    set t1 {}
+    if {[catch {wviewer::enter_ctx $::tok} t1]} { set t1 {0 {}} }
+    if {[lindex $t1 0]} {
+        catch {wviewer::clear_all $::tok}
+        foreach ln [split [pcall xschem raw info] \n] {
+            if {[regexp {(__calc_dest[0-9]+)\s+table} $ln -> db]} { catch {xschem raw clear $db table} }
+        }
+        catch {xschem raw switch $::fixture ac}
+        catch {wviewer::leave_ctx $::tok $t1}
+    }
+    pcall bufset {}
+    update idletasks
+    check "PL10S hygiene: the canvas is empty again and no destination of this band is left in the viewer's registry, so PL8 and PL9 below measure the session" \
+        [list [llength [alltraces $::tok]] [string match {*__calc_dest*} [pls_reg]] [pl_armleft $::tok]] \
+        {0 0 {}}
+}
+
+# =============================================================================
 # PL8 — R602 DECLINED, pinned as a row
 # =============================================================================
 # WARN THIS BAND PINS A DECLARED DEVIATION FROM THE SPEC, which is why it is a

@@ -147,6 +147,7 @@ set dcraw [file join $scratch ev_dc.raw]
 ev_dc_raw $dcraw
 
 set SIX {valueWhen integBetween ymax ymin xmax xmin}
+set STEADY {strobe strobe_pp strobe_mean winavg around}
 set RISE {cross(vt(sq), 0.5, 1, rising)}
 set FALL {cross(vt(sq), 0.5, 1, falling)}
 
@@ -470,15 +471,15 @@ group EVE {
     set one {} ; set n 0
     foreach row [pcall calc::catalogue] {
         set v [lindex $row 0]
-        if {![pcall calc::meas_verb $v] || $v in $SIX} continue
+        if {![pcall calc::meas_verb $v] || $v in $SIX || $v in $STEADY} continue
         incr n
         if {[llength [pcall calc::meas_optional $v]] \
             || [pcall calc::meas_arity $v] ne [llength [pcall calc::meas_formals $v]]} { lappend one $v }
     }
-    check {EVE2 NO OTHER VERB grew an optional argument: for every other verb a call can be composed for, the fewest arguments is all of them -- so a short cross() is still refused instead of being handed a default nobody saw; the count rides along} \
+    check {EVE2 NO OTHER VERB grew an optional argument: for every other verb a call can be composed for, the fewest arguments is all of them -- so a short cross() is still refused instead of being handed a default nobody saw; the count rides along.  The five steady-phase verbs of issue 1787 are set aside by name: theirs are fenced in band STG of test_calc_strobe_1787} \
         [list [expr {$n >= 14}] $one [msg {cross(vt(sq), 0.5)}] [msg {value(vt(ramp))}]] \
         [list 1 {} {cross takes 4 arguments.} {value takes 2 arguments.}]
-    check {EVE3 what a short call is filled with (calc::meas_typed_defaults): dataset 0, and a blank for a window limit, which the verb reads as that end of the sweep; the table holds the six verbs' trailing formals and nothing for a verb it does not name} \
+    check {EVE3 what a short call is filled with (calc::meas_typed_defaults): dataset 0, and a blank for a window limit, which the verb reads as that end of the sweep; for each of these six the table holds its trailing formals, and nothing for a verb it does not name} \
         [list [pcall calc::meas_vals integBetween {w 1 2}] [pcall calc::meas_vals ymax {w}] \
               [pcall calc::meas_vals ymax {w 1}] [pcall calc::meas_vals valueWhen {w t 0.5 rising 1}] \
               [pcall calc::meas_vals ymax {}] [pcall calc::meas_vals integBetween {w 1}] \

@@ -4118,7 +4118,16 @@ proc calc::et_sub_map {rpn subs} {
             return [dict create ok 0 msg [calc::arg_msg failed $name $d]]
         }
         set sink [calc::fn_sink $d]
-        if {$sink eq {destination}} { return [dict create ok 0 msg [calc::ix_msg nestwave $name]] }
+        if {$sink eq {destination}} {
+            # The wave was built before it could be known that it is an
+            # operand, and an operand is one number.  It is refused, and its
+            # destination goes with the refusal: nothing draws it and nothing
+            # names it, so left behind it is a database the signal browser
+            # lists for no reason (issue 1787; the three verbs that always
+            # answer a wave made every such press leave one).
+            catch {calc::wave_dest_drop $d}
+            return [dict create ok 0 msg [calc::ix_msg nestwave $name]]
+        }
         if {$sink ne {buffer}} {
             set msg [calc::et_get $d msg]
             if {$msg eq {}} { set msg [calc::ix_msg nestbad $name [calc::et_get $d value]] }
@@ -4474,6 +4483,8 @@ proc calc::plot_msg {kind {a {}} {b {}}} {
         empty    { return {Nothing to plot: the buffer is empty.} }
         badtoken { return "Cannot plot: $a." }
         number   { return "Cannot plot: $a answers a number, not a waveform." }
+        wavecall { return "Cannot plot: $a answers a wave of its own; press Eval to draw it." }
+        meascall { return "Cannot plot: $a is a measurement; press Eval for its number, or for the wave it answers." }
         noctx    { return {Plot: the result's waveform window is not there to plot into.} }
         busy     { return {Plot: the result's waveform window is busy. Try again.} }
         failed   { return "Plot failed: $a." }
@@ -4736,7 +4747,32 @@ proc calc::plot_click {} {
     if {![dict get $r ok]} { return [calc::status [calc::ix_plot_say [dict get $r msg]]] }
     set verb [dict get $r verb]
     if {$verb eq {} && [llength [dict get $r subs]]} { set verb [lindex [dict get $r subs] 0 0] }
-    if {$verb ne {}} { return [calc::status [calc::plot_msg number "${verb}()"]] }
+    if {$verb ne {}} {
+        # A verb the catalogue says answers a WAVE is drawn by Eval, which
+        # hands the wave to the viewer; "answers a number" would be false of
+        # it.  Inside arithmetic it is refused as Eval refuses it.
+        # A verb that answers a number OR a wave by its arguments
+        # (`scalar/wave`: a per-cycle verb asked for every cycle) is told
+        # neither, since which it is is not known before it is measured.
+        if {[dict get $r verb] ne {}} {
+            set ret [lindex [calc::fn_row $verb] 3]
+            if {$ret eq {wave}} {
+                return [calc::status [calc::plot_msg wavecall "${verb}()"]]
+            }
+            if {$ret eq {scalar/wave}} {
+                return [calc::status [calc::plot_msg meascall "${verb}()"]]
+            }
+            return [calc::status [calc::plot_msg number "${verb}()"]]
+        }
+        # ...and in arithmetic, the first operand that always answers a wave,
+        # wherever it stands, is what Eval would refuse the text for
+        foreach sub [dict get $r subs] {
+            if {[lindex [calc::fn_row [lindex $sub 0]] 3] eq {wave}} {
+                return [calc::status [calc::ix_plot_say [calc::ix_msg nestwave [lindex $sub 0]]]]
+            }
+        }
+        return [calc::status [calc::plot_msg number "${verb}()"]]
+    }
     set tok {}
     catch {set tok [dict get $g token]}
     set d [calc::plot_in_token $tok [dict get $r rpn] [calc::plot_dest_req]]
@@ -5031,6 +5067,37 @@ proc calc::cross_msg {kind {a {}} {b {}}} {
         exorder    { return "Extremum: the window's limits must be in order ($a, $b)." }
         exrange    { return "Extremum: window limit $a is outside the sweep ($b)." }
         exnone     { return {Extremum: no sample of that expression is a finite number in that window.} }
+        sbnum      { return "Strobe: $a must be a finite number ($b)." }
+        sbperiod   { return "Strobe: the period must be above zero ($a)." }
+        sbcount    { return "Strobe: the number of samples must be a whole number, 1 or more ($a)." }
+        sbmany     { return "Strobe: $a samples were asked for and the most is $b." }
+        sbmanyall  { return "Strobe: to the end of the sweep that is more than $a samples, the most there may be; give a count, or a longer period." }
+        sbnarrow   { return "Strobe: the period is too small for this sweep's X to tell two samples apart ($a)." }
+        sbxnan     { return {Strobe: the sweep's own X holds a value that is not a finite number.} }
+        sbrange    { return "Strobe: sample $a, outside the sweep ($b)." }
+        sbfold     { return "Strobe: the sweep turns back on itself, so one X names two places ($a)." }
+        sbnan      { return "Strobe: there is no finite value to read at $a." }
+        wanum      { return "Window average: $a must be a finite number ($b)." }
+        wawidth    { return "Window average: the window's width must be above zero ($a)." }
+        wacount    { return "Window average: the number of windows must be a whole number, 1 or more ($a)." }
+        waxaxis    { return "Window average: the X axis must be start, mid or number ($a)." }
+        wamany     { return "Window average: $a windows were asked for and the most is $b." }
+        wamanyall  { return "Window average: to the end of the sweep that is more than $a windows, the most there may be; give a count, or wider windows." }
+        wanarrow   { return "Window average: the width is too small for this sweep's X to tell a window's two ends apart ($a)." }
+        waxnan     { return {Window average: the sweep's own X holds a value that is not a finite number.} }
+        warange    { return "Window average: window $a, outside the sweep ($b)." }
+        wafold     { return "Window average: the sweep turns back on itself, so two X values do not bound one span ($a)." }
+        wanan      { return "Window average: there is no finite value somewhere in $a." }
+        arnum      { return "Around: $a must be a finite number ($b)." }
+        arspan     { return "Around: the span must be above zero ($a)." }
+        arstep     { return "Around: the step must be above zero ($a)." }
+        arxaxis    { return "Around: the X axis must be offset or time ($a)." }
+        arrange    { return "Around: the centre X $a is outside the sweep ($b)." }
+        armany     { return "Around: that is $a points and the most is $b; give a shorter span, or a longer step." }
+        armanyown  { return "Around: that window holds $a points of the wave and the most is $b; give a shorter span, or a step." }
+        arxnan     { return {Around: the sweep's own X holds a value that is not a finite number.} }
+        arfold     { return "Around: the sweep turns back on itself, so one X names two places ($a)." }
+        arnan      { return "Around: there is no finite value to read at $a." }
         bwnodrop   { return {Bandwidth: the drop in dB must be supplied.} }
         bwbaddrop  { return "Bandwidth: the drop is not a finite number ($a)." }
         bwzerodrop { return "Bandwidth: the drop must be a positive number of dB\
@@ -6886,6 +6953,9 @@ proc calc::dutyCycle_scalar {rpn level {cycle 0} {dataset 0} {xaxis start}} {
     }
     foreach k {db type xname yname n} { dict set m $k [dict get $h $k] }
     dict set m shape wave
+    # the cycle's NUMBER is an X of its own, not the sweep's: `calc::grid_surface`
+    # says what the declaration is for (issue 1787)
+    if {$xaxis eq {number}} { dict set m ownx number }
     return $m
 }
 
@@ -7123,6 +7193,8 @@ proc calc::frequency_scalar {rpn level {edge rising} {cycle 0} {dataset 0} \
     }
     foreach k {db type xname yname n} { dict set m $k [dict get $h $k] }
     dict set m shape wave
+    # as `calc::dutyCycle_scalar`: a cycle's number is an X of its own
+    if {$xaxis eq {number}} { dict set m ownx number }
     return $m
 }
 
@@ -8315,6 +8387,667 @@ proc calc::xmax {rpn {from {}} {to {}} {dataset 0}} {
 }
 proc calc::xmin {rpn {from {}} {to {}} {dataset 0}} {
     return [calc::span_extremum xmin min x $rpn $from $to $dataset]
+}
+
+# ---------------------------------------------------------------------------
+# SAMPLING AT A STEADY PHASE (issue 1787): `strobe`, `strobe_pp`, `strobe_mean`,
+# `winavg`, `around`.
+#
+# What they are for.  A chopped or switched circuit repeats every clock period,
+# and what a designer reads off it is not one instant but the SAME instant of
+# every period: the settled value late in each phase (`strobe`), how far that
+# value still moves from period to period (`strobe_pp`) and where it sits
+# (`strobe_mean`); the average over each period in turn, which shows a slow
+# tail under the ripple (`winavg`); and the wave close around one clock edge,
+# where the injection step and the spikes are (`around`).  Asked for by a
+# designer's hand-off of 2026-11-28, after a chopped reference had to be read
+# with a script outside ASE-L.
+#
+# ⚠ A SAMPLE ON A CLOCK EDGE READS THE EDGE.  The hand-off lost two rows to a
+# value read at a whole number of periods, where the node was mid-spike.  The
+# first sample's X is the user's and it is where the wave has settled, part of
+# the way into a phase and well clear of both edges (`100.5u`, not `100u` or
+# `102u`, for a clock that switches every 2 us).  Nothing here moves it.
+#
+# EVERY SAMPLE IS `value`'S AND EVERY WINDOW IS `integBetween`'S, to the last
+# digit and whichever way the sweep runs: `strobe` answers what
+# `value(wave, t0 + k*period)` answers, and `winavg` what
+# `integBetween(wave, a, b)/(b - a)` answers, the area of the trapezoids with
+# the wave interpolated at both ends of each window.  A sum of value times
+# step, which is what the hand-off's script did, is biased on a node that
+# spikes at every edge.  Band STB of tests/headless/test_calc_strobe_1787.tcl
+# compares each pair by identity on a series whose steps are not even, band
+# STH on a sweep that runs downward and holds one X twice.
+#
+# ALL FIVE READ THROUGH THE ONE SERIES DOOR by way of `calc::span_read`, as the
+# event-anchored verbs above do, so a DC sweep is read against its first
+# column.  The samples are found by bisection on the series put in ascending
+# order (`calc::grid_order`): a strobe of many samples costs one walk of the
+# wave to order it, not one walk per sample.  A sweep that ran downward is
+# turned round for that and REMEMBERED as turned (`rev`), because `value` and
+# `integBetween` read the file in its own order: at an X the file holds twice
+# they take the file's first sample, and their arithmetic runs from the
+# file's earlier sample to its later one.
+#
+# THE SHAPES.  `strobe`, `winavg` and `around` answer a WAVE: the measurement's
+# dict carries the Y list in `value` and the parallel X list in `sweep`, and
+# the surface wrapper (`calc::strobe_scalar` and its two siblings) hands both
+# to `calc::wave_dest` and declares `shape wave`, which is
+# `calc::dutyCycle_scalar`'s arrangement: the verb computes, the surface
+# decides where the answer goes.  `strobe_pp` and `strobe_mean` answer one
+# number, so an ASE-L Outputs row can show them.
+#
+# A SAMPLE OR A WINDOW OUTSIDE THE SWEEP IS REFUSED, never clamped
+# (`calc::value`'s rule and its reason), except by `calc::span_snap`'s rounding
+# hair.  A count left blank is every sample, or every whole window, from the
+# first to the end of the sweep.  `around` is a view and not a number: its
+# centre must be inside the sweep, and its window is cut at the sweep's ends.
+# ---------------------------------------------------------------------------
+
+# The most points one of these verbs answers.  A period far below the sweep's
+# own step would otherwise ask for a sample per femtosecond, and the
+# destination is filled one point at a time.
+proc calc::grid_max {} { return 20000 }
+
+# A count or an X as a sentence shows it.
+proc calc::grid_say {v} {
+    if {[catch {format %.12g $v} s]} { return $v }
+    return $s
+}
+
+# A count as a sentence shows it; one too large to count is said to be so.
+proc calc::grid_say_count {n} {
+    if {$n eq {} || ![calc::eval_finite $n] || $n > 1e15} { return {more than 1e15} }
+    return [calc::grid_say $n]
+}
+
+# The double of a text `calc::eval_finite` has accepted.  That predicate reads
+# `010` as ten; `expr` would read it as eight and raise on `09`, so the zeros
+# it looks past are taken off here too.
+proc calc::grid_num {v} {
+    return [expr {double([regsub {^(-?)0+([0-9])} [string trim $v] {\1\2}])}]
+}
+
+# The largest of a list of numbers minus the smallest, and their mean.  Pure.
+proc calc::grid_spread {ys} {
+    set lo {} ; set hi {}
+    foreach y $ys {
+        set y [expr {double($y)}]
+        if {$lo eq {} || $y < $lo} { set lo $y }
+        if {$hi eq {} || $y > $hi} { set hi $y }
+    }
+    if {$lo eq {}} { return {} }
+    return [expr {$hi - $lo}]
+}
+proc calc::grid_mean {ys} {
+    set sum 0.0
+    set cnt 0
+    foreach y $ys {
+        set sum [expr {$sum + double($y)}]
+        incr cnt
+    }
+    if {!$cnt} { return {} }
+    return [expr {$sum / $cnt}]
+}
+
+# The series with its X ascending: `{ok <xs> <ys> <rev>}`, the two lists cut
+# to their common length, and turned round (`rev` 1) when the sweep ran
+# downward; `{fold <x>}` when the sweep changes direction, so one X would name
+# two places; `{nan}` when an X is not a finite number.  Pure.
+proc calc::grid_order {xs ys} {
+    set n [llength $xs]
+    if {[llength $ys] < $n} { set n [llength $ys] }
+    set dir 0
+    set prev {}
+    for {set p 0} {$p < $n} {incr p} {
+        set x [lindex $xs $p]
+        if {![calc::eval_finite $x]} { return {nan} }
+        set x [expr {double($x)}]
+        if {$prev ne {} && $x != $prev} {
+            set d [expr {$x > $prev ? 1 : -1}]
+            if {$dir == 0} { set dir $d }
+            if {$d != $dir} { return [list fold $prev] }
+        }
+        set prev $x
+    }
+    set xs [lrange $xs 0 [expr {$n - 1}]]
+    set ys [lrange $ys 0 [expr {$n - 1}]]
+    if {$dir < 0} { return [list ok [lreverse $xs] [lreverse $ys] 1] }
+    return [list ok $xs $ys 0]
+}
+
+# The index of the first sample at or above X `$X` on an ascending series, or
+# the series' length when every sample is below it.  Pure.
+proc calc::grid_lower {xs X} {
+    set lo 0
+    set hi [llength $xs]
+    while {$lo < $hi} {
+        set mid [expr {($lo + $hi) / 2}]
+        if {[lindex $xs $mid] < $X} { set lo [expr {$mid + 1}] } else { set hi $mid }
+    }
+    return $lo
+}
+
+# ...and the index of the first sample ABOVE it.  Pure.
+proc calc::grid_upper {xs X} {
+    set lo 0
+    set hi [llength $xs]
+    while {$lo < $hi} {
+        set mid [expr {($lo + $hi) / 2}]
+        if {[lindex $xs $mid] <= $X} { set lo [expr {$mid + 1}] } else { set hi $mid }
+    }
+    return $lo
+}
+
+# The wave's value at X `$X` on an ascending series: a sample's own value at
+# its own X, else the straight line between the two samples around it.
+# `{ok <y>}`, or `{nan}` when `$X` is outside the series or a sample it needs
+# is not a finite number.  Pure.
+#
+# IT IS `calc::value_at`'S ANSWER, CHARACTER FOR CHARACTER, and `$rev` is what
+# keeps that true of a series `calc::grid_order` turned round.  `value_at`
+# reads the file in its own order: where one X is written twice it answers
+# the file's FIRST sample there, which on the turned series is the LAST of the
+# run; and it interpolates from the file's earlier sample to its later one,
+# which on the turned series is from the upper sample down.
+proc calc::grid_value {xs ys X {rev 0}} {
+    set n [llength $xs]
+    set i [calc::grid_lower $xs $X]
+    if {$i >= $n} { return {nan} }
+    set xb [lindex $xs $i]
+    if {$xb == $X} {
+        if {$rev} {
+            while {$i + 1 < $n && [lindex $xs [expr {$i + 1}]] == $X} { incr i }
+        }
+        set yb [lindex $ys $i]
+        if {![calc::eval_finite $yb]} { return {nan} }
+        return [list ok $yb]
+    }
+    if {$i == 0} { return {nan} }
+    set yb [lindex $ys $i]
+    set xa [lindex $xs [expr {$i - 1}]]
+    set ya [lindex $ys [expr {$i - 1}]]
+    if {![calc::eval_finite $ya] || ![calc::eval_finite $yb]} { return {nan} }
+    if {$rev} {
+        set y [expr {double($yb) + (double($ya) - double($yb)) * (double($X) - double($xb)) / (double($xa) - double($xb))}]
+    } else {
+        set y [expr {double($ya) + (double($yb) - double($ya)) * (double($X) - double($xa)) / (double($xb) - double($xa))}]
+    }
+    if {![calc::eval_finite $y]} { return {nan} }
+    return [list ok $y]
+}
+
+# The X of the sample NEAREST to `$X` when that is within `$tol` of it, else
+# `$X` itself.  Pure.  Nearest, and not the first one met: two samples can lie
+# closer together than the rounding hair, and an end that is one of them must
+# stay that one.
+proc calc::grid_near {xs X tol} {
+    set n [llength $xs]
+    set i [calc::grid_lower $xs $X]
+    set best {}
+    if {$i < $n} { set best [expr {double([lindex $xs $i])}] }
+    if {$i > 0} {
+        set below [expr {double([lindex $xs [expr {$i - 1}]])}]
+        if {$best eq {} || $X - $below < $best - $X} { set best $below }
+    }
+    if {$best ne {} && abs($best - $X) <= $tol} { return $best }
+    return $X
+}
+
+# The X of every sample of a strobe: `$n` of them from `$t0`, `$period` apart,
+# or, with `$n` blank, every one from `$t0` to the end of the sweep
+# `$lo`..`$hi`.  `{ok <xs>}`; `{range <ordinal> <x>}` for the first sample
+# outside the sweep; `{many <count>}` for a count typed past `calc::grid_max`
+# and `{manyall}` for a blank one that comes to more; `{narrow <x>}` when the
+# period is too small for X to tell two samples apart.  Pure.  Each X is
+# `$t0 + k*$period`, a product and not a running sum, so the last sample is no
+# further off than the first.
+#
+# THE ROUNDING HAIR IS FOR ONE SAMPLE.  A sample a hair past the end of the
+# sweep is the end (`calc::span_snap`); a SECOND one that would land on the
+# same end is past it, and is outside.  Without that a period below the hair
+# answers the end over and over.  The rule is about the END: samples a hair
+# BEFORE the start are the start, as many as there are, and what follows them
+# is inside the sweep.
+#
+# `manyall` carries no count: how many samples there would have been is not
+# what the loop knows when it stops, and a count worked out another way has
+# been wrong by one.  The sentence says "more than" the most.
+proc calc::strobe_xs {t0 period n lo hi} {
+    set max [calc::grid_max]
+    set all [expr {$n eq {}}]
+    if {!$all && $n > $max} { return [list many $n] }
+    set out {}
+    set praw {}
+    set px {}
+    for {set k 0} {$all || $k < $n} {incr k} {
+        set raw [expr {$t0 + $k * $period}]
+        if {$k > 0 && $raw <= $praw} { return [list narrow $raw] }
+        set x [calc::span_snap $raw $lo $hi]
+        if {$x < $lo || $x > $hi || ($k > 0 && $raw > $hi && $x <= $px)} {
+            if {$all && $k > 0} break
+            return [list range [expr {$k + 1}] $raw]
+        }
+        if {$k >= $max} { return [list manyall] }
+        lappend out $x
+        set praw $raw
+        set px $x
+    }
+    return [list ok $out]
+}
+
+# The edges of `$n` windows in a row from `$t0`, each `$dt` wide -- one more
+# edge than windows -- or, with `$n` blank, of every WHOLE window before the
+# end of the sweep.  Answers as `calc::strobe_xs` does, by the same rules; a
+# `range`'s ordinal is the window's, and the counts are of windows.  Pure.
+# Two windows that meet share one edge, the same number in both, and every
+# edge is above the one before it: two edges that come out the same inside
+# the sweep (both a hair before its start) are a width too small, `narrow`.
+proc calc::winavg_edges {t0 dt n lo hi} {
+    set max [calc::grid_max]
+    set all [expr {$n eq {}}]
+    if {!$all && $n > $max} { return [list many $n] }
+    set out {}
+    set px {}
+    for {set k 0} {$all || $k <= $n} {incr k} {
+        set raw [expr {$t0 + $k * $dt}]
+        set x [calc::span_snap $raw $lo $hi]
+        if {$k > 0 && $x <= $px && $raw <= $hi} { return [list narrow $raw] }
+        if {$x < $lo || $x > $hi || ($k > 0 && $x <= $px)} {
+            if {$all && $k > 1} break
+            return [list range [expr {$k < 1 ? 1 : $k}] $raw]
+        }
+        if {$k > $max} { return [list manyall] }
+        lappend out $x
+        set px $x
+    }
+    return [list ok $out]
+}
+
+# A count typed into one of these verbs: `{ok <whole number>}`, `{ok {}}` for
+# a blank one, or `{bad}`.  Whole-VALUED, not whole-spelled: `3.0` is three,
+# for the reason `calc::cross` gives at its own ordinal.
+proc calc::grid_count {n} {
+    set t [string trim $n]
+    if {$t eq {}} { return [list ok {}] }
+    # `+3` is three: the shape check of a whole-number field lets it through
+    if {[string index $t 0] eq {+}} { set t [string range $t 1 end] }
+    if {![calc::eval_finite $t]} { return {bad} }
+    set d [calc::grid_num $t]
+    if {$d != floor($d) || $d < 1.0} { return {bad} }
+    return [list ok [expr {entier($d)}]]
+}
+
+# The request half `strobe`, `strobe_pp` and `strobe_mean` share: the samples
+# as `{1 <dict: xs ys dest>}`, or `{0 <refusal or absence>}`.  `$who` is the
+# verb's name, for the sentences of `calc::span_read` that name it.
+proc calc::strobe_read {who rpn t0 period n dataset} {
+    if {![calc::eval_finite $t0]} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbnum {the first sample's X} $t0] $dataset]]
+    }
+    if {![calc::eval_finite $period]} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbnum {the period} $period] $dataset]]
+    }
+    if {[calc::grid_num $period] <= 0.0} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbperiod $period] $dataset]]
+    }
+    set c [calc::grid_count $n]
+    if {[lindex $c 0] ne {ok}} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbcount $n] $dataset]]
+    }
+    lassign [calc::span_read $who $rpn $dataset] ok d
+    if {!$ok} { return [list 0 $d] }
+    set dest [dict get $d dest]
+    set g {nan}
+    catch {set g [calc::grid_order [dict get $d xs] [dict get $d ys]]}
+    if {[lindex $g 0] eq {fold}} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbfold [lindex $g 1]] $dataset $dest]]
+    }
+    if {[lindex $g 0] ne {ok}} {
+        return [list 0 [calc::cross_absent [calc::cross_msg sbxnan] $dataset $dest]]
+    }
+    set xs [lindex $g 1]
+    set ys [lindex $g 2]
+    set rev [lindex $g 3]
+    set lo [expr {double([lindex $xs 0])}]
+    set hi [expr {double([lindex $xs end])}]
+    set p [calc::strobe_xs [calc::grid_num $t0] [calc::grid_num $period] [lindex $c 1] $lo $hi]
+    if {[lindex $p 0] eq {many}} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbmany \
+                    [calc::grid_say_count [lindex $p 1]] [calc::grid_max]] $dataset $dest]]
+    }
+    if {[lindex $p 0] eq {manyall}} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbmanyall [calc::grid_max]] $dataset $dest]]
+    }
+    if {[lindex $p 0] eq {narrow}} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbnarrow $period] $dataset $dest]]
+    }
+    if {[lindex $p 0] ne {ok}} {
+        return [list 0 [calc::cross_refusal [calc::cross_msg sbrange \
+                    "[lindex $p 1] is at X [calc::grid_say [lindex $p 2]]" \
+                    "[calc::grid_say $lo] to [calc::grid_say $hi]"] $dataset $dest]]
+    }
+    set sy {}
+    foreach x [lindex $p 1] {
+        set v [calc::grid_value $xs $ys $x $rev]
+        if {[lindex $v 0] ne {ok}} {
+            return [list 0 [calc::cross_absent [calc::cross_msg sbnan \
+                        "X [calc::grid_say $x]"] $dataset $dest]]
+        }
+        lappend sy [lindex $v 1]
+    }
+    return [list 1 [dict create xs [lindex $p 1] ys $sy dest $dest]]
+}
+
+# `strobe(wave, first, period ?, n?)`: the wave's value at the same phase of
+# every period, as a wave of `n` samples against the X each was read at.
+proc calc::strobe {rpn {t0 {}} {period {}} {n {}} {dataset 0}} {
+    lassign [calc::strobe_read strobe $rpn $t0 $period $n $dataset] ok d
+    if {!$ok} { return $d }
+    return [dict create ok 1 absent 0 value [dict get $d ys] sweep [dict get $d xs] \
+                dataset $dataset dest [dict get $d dest] msg {}]
+}
+
+# `strobe_pp(...)`: the largest of those samples minus the smallest -- how far
+# the settled value still moves from one period to the next.
+proc calc::strobe_pp {rpn {t0 {}} {period {}} {n {}} {dataset 0}} {
+    lassign [calc::strobe_read strobe_pp $rpn $t0 $period $n $dataset] ok d
+    if {!$ok} { return $d }
+    return [dict create ok 1 absent 0 value [calc::grid_spread [dict get $d ys]] \
+                dataset $dataset dest [dict get $d dest] msg {}]
+}
+
+# `strobe_mean(...)`: the mean of those samples.
+proc calc::strobe_mean {rpn {t0 {}} {period {}} {n {}} {dataset 0}} {
+    lassign [calc::strobe_read strobe_mean $rpn $t0 $period $n $dataset] ok d
+    if {!$ok} { return $d }
+    return [dict create ok 1 absent 0 value [calc::grid_mean [dict get $d ys]] \
+                dataset $dataset dest [dict get $d dest] msg {}]
+}
+
+# `winavg(wave, from, width ?, n, xaxis?)`: the wave's average over each of
+# `n` windows in a row, as a wave of `n` values.  R420's X axis, which is an
+# argument with a default because each is a thing a user may want to plot
+# against: `start` (the default) is where each window begins, `mid` its
+# middle, `number` its ordinal from 1.
+proc calc::winavg {rpn {t0 {}} {dt {}} {n {}} {xaxis start} {dataset 0}} {
+    if {![calc::eval_finite $t0]} {
+        return [calc::cross_refusal [calc::cross_msg wanum {the first window's start} $t0] $dataset]
+    }
+    if {![calc::eval_finite $dt]} {
+        return [calc::cross_refusal [calc::cross_msg wanum {the window's width} $dt] $dataset]
+    }
+    if {[calc::grid_num $dt] <= 0.0} {
+        return [calc::cross_refusal [calc::cross_msg wawidth $dt] $dataset]
+    }
+    set c [calc::grid_count $n]
+    if {[lindex $c 0] ne {ok}} {
+        return [calc::cross_refusal [calc::cross_msg wacount $n] $dataset]
+    }
+    if {[lsearch -exact {start mid number} $xaxis] < 0} {
+        return [calc::cross_refusal [calc::cross_msg waxaxis $xaxis] $dataset]
+    }
+    lassign [calc::span_read winavg $rpn $dataset] ok d
+    if {!$ok} { return $d }
+    set dest [dict get $d dest]
+    set g {nan}
+    catch {set g [calc::grid_order [dict get $d xs] [dict get $d ys]]}
+    if {[lindex $g 0] eq {fold}} {
+        return [calc::cross_refusal [calc::cross_msg wafold [lindex $g 1]] $dataset $dest]
+    }
+    if {[lindex $g 0] ne {ok}} {
+        return [calc::cross_absent [calc::cross_msg waxnan] $dataset $dest]
+    }
+    set xs [lindex $g 1]
+    set ys [lindex $g 2]
+    set rev [lindex $g 3]
+    set last [expr {[llength $xs] - 1}]
+    set lo [expr {double([lindex $xs 0])}]
+    set hi [expr {double([lindex $xs end])}]
+    set p [calc::winavg_edges [calc::grid_num $t0] [calc::grid_num $dt] [lindex $c 1] $lo $hi]
+    if {[lindex $p 0] eq {many}} {
+        return [calc::cross_refusal [calc::cross_msg wamany \
+                    [calc::grid_say_count [lindex $p 1]] [calc::grid_max]] $dataset $dest]
+    }
+    if {[lindex $p 0] eq {manyall}} {
+        return [calc::cross_refusal [calc::cross_msg wamanyall [calc::grid_max]] $dataset $dest]
+    }
+    if {[lindex $p 0] eq {narrow}} {
+        return [calc::cross_refusal [calc::cross_msg wanarrow $dt] $dataset $dest]
+    }
+    if {[lindex $p 0] ne {ok}} {
+        return [calc::cross_refusal [calc::cross_msg warange \
+                    "[lindex $p 1] reaches X [calc::grid_say [lindex $p 2]]" \
+                    "[calc::grid_say $lo] to [calc::grid_say $hi]"] $dataset $dest]
+    }
+    set edges [lindex $p 1]
+    set avs {}
+    set xo {}
+    for {set k 0} {$k < [llength $edges] - 1} {incr k} {
+        set a [lindex $edges $k]
+        set b [lindex $edges [expr {$k + 1}]]
+        set got {nan}
+        if {$b > $a} {
+            # only the samples that reach into this window: the one before its
+            # start to the first at or past its end -- handed over in the
+            # FILE's order, so the area is summed as `calc::integBetween` sums
+            # it and the two agree to the last digit on a downward sweep too
+            set i0 [expr {[calc::grid_lower $xs $a] - 1}]
+            if {$i0 < 0} { set i0 0 }
+            set i1 [calc::grid_lower $xs $b]
+            if {$i1 > $last} { set i1 $last }
+            set sx [lrange $xs $i0 $i1]
+            set sy [lrange $ys $i0 $i1]
+            if {$rev} {
+                set sx [lreverse $sx]
+                set sy [lreverse $sy]
+            }
+            catch {set got [calc::area_between $sx $sy $a $b]}
+        }
+        set av {}
+        if {[lindex $got 0] eq {ok}} { set av [expr {[lindex $got 1] / ($b - $a)}] }
+        if {![calc::eval_finite $av]} {
+            return [calc::cross_absent [calc::cross_msg wanan "window [expr {$k + 1}]"] $dataset $dest]
+        }
+        lappend avs $av
+        if {$xaxis eq {number}} {
+            lappend xo [expr {$k + 1}]
+        } elseif {$xaxis eq {mid}} {
+            lappend xo [expr {($a + $b) / 2.0}]
+        } else {
+            lappend xo $a
+        }
+    }
+    return [dict create ok 1 absent 0 value $avs sweep $xo \
+                dataset $dataset dest $dest msg {}]
+}
+
+# `around(wave, centre, span ?, step, xaxis?)`: the wave from `span` before X
+# `centre` to `span` after it.  With no step it is every sample the wave has
+# in that window, both ends counted, and its interpolated value at an end
+# that is not a sample, so a spike between two points of a grid is not stepped
+# over; with one it is a point every `step`, counted from the centre.  The X
+# axis is `offset` (the default: the distance from the centre, so two edges
+# can be laid over each other) or `time` (the sweep's own X).
+#
+# EVERY SAMPLE OF THE WINDOW, and where the file holds one X twice (a step at
+# a breakpoint) BOTH of them, at the window's ends as in its middle: the
+# window that starts on a step starts with the step.  An end a rounding hair
+# from a sample IS that sample, so the answer does not hold two points a hair
+# apart.
+proc calc::around {rpn {tedge {}} {span {}} {step {}} {xaxis offset} {dataset 0}} {
+    if {![calc::eval_finite $tedge]} {
+        return [calc::cross_refusal [calc::cross_msg arnum {the centre X} $tedge] $dataset]
+    }
+    if {![calc::eval_finite $span]} {
+        return [calc::cross_refusal [calc::cross_msg arnum {the span} $span] $dataset]
+    }
+    if {[calc::grid_num $span] <= 0.0} {
+        return [calc::cross_refusal [calc::cross_msg arspan $span] $dataset]
+    }
+    set st {}
+    if {[string trim $step] ne {}} {
+        if {![calc::eval_finite $step]} {
+            return [calc::cross_refusal [calc::cross_msg arnum {the step} $step] $dataset]
+        }
+        set st [calc::grid_num $step]
+        if {$st <= 0.0} {
+            return [calc::cross_refusal [calc::cross_msg arstep $step] $dataset]
+        }
+    }
+    if {[lsearch -exact {offset time} $xaxis] < 0} {
+        return [calc::cross_refusal [calc::cross_msg arxaxis $xaxis] $dataset]
+    }
+    lassign [calc::span_read around $rpn $dataset] ok d
+    if {!$ok} { return $d }
+    set dest [dict get $d dest]
+    set g {nan}
+    catch {set g [calc::grid_order [dict get $d xs] [dict get $d ys]]}
+    if {[lindex $g 0] eq {fold}} {
+        return [calc::cross_refusal [calc::cross_msg arfold [lindex $g 1]] $dataset $dest]
+    }
+    if {[lindex $g 0] ne {ok}} {
+        return [calc::cross_absent [calc::cross_msg arxnan] $dataset $dest]
+    }
+    set xs [lindex $g 1]
+    set ys [lindex $g 2]
+    set rev [lindex $g 3]
+    set nx [llength $xs]
+    set lo [expr {double([lindex $xs 0])}]
+    set hi [expr {double([lindex $xs end])}]
+    set tol [expr {1e-9 * ($hi - $lo)}]
+    set e [calc::span_snap [calc::grid_num $tedge] $lo $hi]
+    if {$e < $lo || $e > $hi} {
+        return [calc::cross_refusal [calc::cross_msg arrange $tedge \
+                    "[calc::grid_say $lo] to [calc::grid_say $hi]"] $dataset $dest]
+    }
+    set sp [calc::grid_num $span]
+    set max [calc::grid_max]
+    set px {}
+    set py {}
+    if {$st eq {}} {
+        set a [expr {$e - $sp > $lo ? $e - $sp : $lo}]
+        set b [expr {$e + $sp < $hi ? $e + $sp : $hi}]
+        # an end a rounding hair from a sample is that sample: the nearest one
+        set a [calc::grid_near $xs $a $tol]
+        set b [calc::grid_near $xs $b $tol]
+        # the samples of the closed window a..b are those from i0 up to, not
+        # including, i1; an end that is not one of them is interpolated
+        set i0 [calc::grid_lower $xs $a]
+        set i1 [calc::grid_upper $xs $b]
+        set ina [expr {$i0 < $nx && [lindex $xs $i0] == $a}]
+        set inb [expr {$i1 > 0 && [lindex $xs [expr {$i1 - 1}]] == $b}]
+        set cnt [expr {$i1 - $i0 + ($ina ? 0 : 1) + ($inb ? 0 : 1)}]
+        if {$cnt > $max} {
+            return [calc::cross_refusal [calc::cross_msg armanyown $cnt $max] $dataset $dest]
+        }
+        if {!$ina} {
+            set v [calc::grid_value $xs $ys $a $rev]
+            if {[lindex $v 0] ne {ok}} {
+                return [calc::cross_absent [calc::cross_msg arnan "X [calc::grid_say $a]"] $dataset $dest]
+            }
+            lappend px $a
+            lappend py [lindex $v 1]
+        }
+        for {set i $i0} {$i < $i1} {incr i} {
+            set x [expr {double([lindex $xs $i])}]
+            set y [lindex $ys $i]
+            if {![calc::eval_finite $y]} {
+                return [calc::cross_absent [calc::cross_msg arnan "X [calc::grid_say $x]"] $dataset $dest]
+            }
+            lappend px $x
+            lappend py $y
+        }
+        if {!$inb && $b > $a} {
+            set v [calc::grid_value $xs $ys $b $rev]
+            if {[lindex $v 0] ne {ok}} {
+                return [calc::cross_absent [calc::cross_msg arnan "X [calc::grid_say $b]"] $dataset $dest]
+            }
+            lappend px $b
+            lappend py [lindex $v 1]
+        }
+    } else {
+        # the grid's points that are inside the sweep, counted before any is
+        # built: the window is cut at the sweep's ends first.  Inside are the
+        # points from the sweep's start to its end and, at each end, ONE more
+        # when it lies within the rounding hair beyond it (it is that end).
+        set m [expr {floor($sp / $st + 1e-9)}]
+        set jlo [expr {ceil(($lo - $e) / $st)}]
+        set jhi [expr {floor(($hi - $e) / $st)}]
+        if {$e + ($jlo - 1) * $st >= $lo - $tol} { set jlo [expr {$jlo - 1}] }
+        if {$e + ($jhi + 1) * $st <= $hi + $tol} { set jhi [expr {$jhi + 1}] }
+        if {$jlo < -$m} { set jlo [expr {-$m}] }
+        if {$jhi > $m} { set jhi $m }
+        set cnt [expr {$jhi - $jlo + 1.0}]
+        if {![calc::eval_finite $cnt] || $cnt > $max} {
+            return [calc::cross_refusal [calc::cross_msg armany \
+                        [calc::grid_say_count $cnt] $max] $dataset $dest]
+        }
+        set jlo [expr {entier($jlo)}]
+        set jhi [expr {entier($jhi)}]
+        set last {}
+        for {set j $jlo} {$j <= $jhi} {incr j} {
+            set x [calc::span_snap [expr {$e + $j * $st}] $lo $hi]
+            if {$x < $lo || $x > $hi} continue
+            # a step too small for X to tell two points apart, or a second
+            # point snapped onto the same end: one point, not copies of it
+            if {$last ne {} && $x <= $last} continue
+            set v [calc::grid_value $xs $ys $x $rev]
+            if {[lindex $v 0] ne {ok}} {
+                return [calc::cross_absent [calc::cross_msg arnan "X [calc::grid_say $x]"] $dataset $dest]
+            }
+            lappend px $x
+            lappend py [lindex $v 1]
+            set last $x
+        }
+    }
+    set xo $px
+    if {$xaxis eq {offset}} {
+        set xo {}
+        foreach x $px { lappend xo [expr {$x - $e}] }
+    }
+    return [dict create ok 1 absent 0 value $py sweep $xo \
+                dataset $dataset dest $dest msg {}]
+}
+
+# The surface's half for the three that answer a wave: the measurement's own
+# dict with the destination's keys merged onto it and `shape wave` declared,
+# or the measurement's refusal or absence untouched.  `calc::dutyCycle_scalar`
+# says why each key is or is not merged, why `dest` keeps the retired
+# temporary's name, and why the destination is not dropped on success.
+# ⚠ `sweep` first, `value` second: `calc::wave_dest` takes X before Y.
+#
+# `$ownx`, when not empty, is declared as `ownx <kind>` beside the shape: the
+# wave's X is a quantity of its own and not the sweep's, and the word says
+# which (`offset`, a distance from a centre; `number`, a window's or a
+# cycle's ordinal).  The viewer draws the measured waves of one subwindow over
+# ONE X window, the union of theirs, so a wave on another kind of X among them
+# makes each a sliver of the other.  `calc::wave_show` reads the declaration
+# and keeps each kind in a subwindow of its own.
+proc calc::grid_surface {m dataset {ownx {}}} {
+    set mok 0
+    if {[catch {dict get $m ok} mok]} { return $m }
+    if {$mok ne {1}} { return $m }
+    set h [calc::wave_dest [dict get $m sweep] [dict get $m value]]
+    if {![dict get $h ok]} {
+        return [calc::cross_refusal [dict get $h msg] $dataset [dict get $m dest]]
+    }
+    foreach k {db type xname yname n} { dict set m $k [dict get $h $k] }
+    dict set m shape wave
+    if {$ownx ne {}} { dict set m ownx $ownx }
+    return $m
+}
+
+proc calc::strobe_scalar {rpn {t0 {}} {period {}} {n {}} {dataset 0}} {
+    return [calc::grid_surface [calc::strobe $rpn $t0 $period $n $dataset] $dataset]
+}
+proc calc::winavg_scalar {rpn {t0 {}} {dt {}} {n {}} {xaxis start} {dataset 0}} {
+    return [calc::grid_surface [calc::winavg $rpn $t0 $dt $n $xaxis $dataset] $dataset \
+                [expr {$xaxis eq {number} ? {number} : {}}]]
+}
+proc calc::around_scalar {rpn {tedge {}} {span {}} {step {}} {xaxis offset} {dataset 0}} {
+    return [calc::grid_surface [calc::around $rpn $tedge $span $step $xaxis $dataset] $dataset \
+                [expr {$xaxis eq {offset} ? {offset} : {}}]]
 }
 
 # ---------------------------------------------------------------------------
@@ -10156,6 +10889,47 @@ proc calc::wave_refusal {msg} {
 # and row SR5 of tests/headless/test_calc_scratch_reuse.tcl derives it), and no
 # `sweep=` token written onto a rect directly: `wviewer::graph_props` emits that
 # list in full or not at all, and a rect written here would bypass that rule.
+# WHERE THE WAVES OF ONE KIND OF X WERE PUT (issue 1787).  Per viewer and per
+# kind, the destinations handed over so far, newest last.  A destination's
+# name is made once and never again, so the strip that holds a trace drawn
+# from one of them is where that kind lives -- for as long as the user leaves
+# it there; when none is on the canvas any more the kind has no home and the
+# next wave of it gets a new subwindow.
+namespace eval calc { variable ownxdbs ; array set ownxdbs {} }
+
+# The strip (its index in the viewer's layout) that holds a trace drawn from
+# database `$db`, or -1.
+proc calc::ownx_strip {tok db} {
+    set gs {}
+    if {[catch {dict get [wviewer::layout_for $tok] graphs} gs]} { return -1 }
+    set i 0
+    foreach G $gs {
+        set trs {}
+        catch {set trs [dict get $G traces]}
+        foreach tr $trs {
+            if {[dict exists $tr rawfile] && [dict get $tr rawfile] eq $db} { return $i }
+        }
+        incr i
+    }
+    return -1
+}
+
+# The strip where the newest wave of kind `$kind` still on the canvas is, or -1.
+proc calc::ownx_home {tok kind} {
+    variable ownxdbs
+    if {![info exists ownxdbs($tok,$kind)]} { return -1 }
+    foreach db [lreverse $ownxdbs($tok,$kind)] {
+        set i [calc::ownx_strip $tok $db]
+        if {$i >= 0} { return $i }
+    }
+    return -1
+}
+
+proc calc::ownx_note {tok kind db} {
+    variable ownxdbs
+    lappend ownxdbs($tok,$kind) $db
+}
+
 proc calc::wave_show {tok d} {
     set db {} ; set xn {} ; set yn {} ; set ty table
     catch {set db [dict get $d db]}
@@ -10170,11 +10944,44 @@ proc calc::wave_show {tok d} {
     if {![string is integer -strict $idx] || $idx < 0} {
         return [calc::wave_refusal [calc::cross_msg destnoslot $db]]
     }
+    # A wave on the sweep's own X goes under the target strip as a strip of
+    # its own: R421's hand-off, and that strip becomes the target as it
+    # always has.  One that DECLARES an X of its own (`ownx <kind>`: a
+    # distance from a centre, a cycle's number) is kept apart, because the
+    # viewer draws the measured waves of one subwindow over one X window,
+    # the union of theirs, and a wave on another kind of X among them makes
+    # each a sliver of the other.  The first wave of a kind gets a SUBWINDOW;
+    # the next of that kind goes there too, as one more strip, so two edges
+    # can be compared on one X.  Either way it is a view to the side: the
+    # strip the user's plots were landing on stays the target, so the next
+    # wave on the sweep's X does not follow it there.
+    set where {New Strip}
+    set kind {}
+    catch {set kind [dict get $d ownx]}
+    set keep {}
+    if {$kind ne {}} {
+        catch {set keep [wviewer::target_index $tok]}
+        set home [calc::ownx_home $tok $kind]
+        if {$home >= 0} {
+            catch {wviewer::unlogged [list wviewer::set_target_strip $home $tok]}
+        } else {
+            set where {New SubWin}
+        }
+    }
     wviewer::plot_dbs_arm $tok [list $idx]
     wviewer::plot_sweeps_arm $tok [list $xn]
     set errs {}
     set rc [catch {wviewer::plot_signals $tok [list $yn] {} \
-                       [wviewer::dest_norm {New Strip}]} errs]
+                       [wviewer::dest_norm $where]} errs]
+    if {$kind ne {}} {
+        calc::ownx_note $tok $kind $db
+        if {$keep ne {}} {
+            # one strip was added: a kept strip at or after it moved down by one
+            set at [calc::ownx_strip $tok $db]
+            if {$at >= 0 && $at <= $keep} { incr keep }
+            catch {wviewer::unlogged [list wviewer::set_target_strip $keep $tok]}
+        }
+    }
     catch {wviewer::plot_dbs_take $tok}
     catch {wviewer::plot_sweeps_take $tok}
     if {$rc} {
@@ -13302,6 +14109,11 @@ proc calc::catalogue {} {
 {ymin {Special Functions} T scalar {} {Smallest Y value of the wave, over all of it or between two X values}}
 {xmax {Special Functions} T scalar {} {The X value where the wave is largest}}
 {xmin {Special Functions} T scalar {} {The X value where the wave is smallest}}
+{strobe {Special Functions} T wave {} {The wave once every period: N samples from a first X, a period apart}}
+{strobe_pp {Special Functions} T scalar {} {Largest minus smallest of the once-a-period samples strobe reads}}
+{strobe_mean {Special Functions} T scalar {} {Mean of the once-a-period samples strobe reads}}
+{winavg {Special Functions} T wave {} {Average of the wave over each of N windows in a row, ends interpolated}}
+{around {Special Functions} T wave {} {The wave close around one X point, such as a clock edge}}
 {dutyCycle {Special Functions} T scalar/wave {} {Fraction of a period the signal spends high}}
 {frequency {Special Functions} T scalar/wave {} {Frequency measured from the wave's crossings}}
 {freq {Special Functions} T scalar/wave {} {Frequency measured from the wave's crossings}}
@@ -13972,6 +14784,29 @@ proc calc::fn_argspec {name} {
             return {
                 {from {From (X)} real 0 {}}
                 {to   {To (X)}   real 0 {}}
+            }
+        }
+        strobe - strobe_pp - strobe_mean {
+            return {
+                {t0     {First sample (X)} real 1 {}}
+                {period {Period}           real 1 {}}
+                {n      {Samples}          int  0 {}}
+            }
+        }
+        winavg {
+            return {
+                {t0    {First window from (X)} real                    1 {}}
+                {dt    {Window width}          real                    1 {}}
+                {n     {Windows}               int                     0 {}}
+                {xaxis {X axis}                {enum start mid number} 0 start}
+            }
+        }
+        around {
+            return {
+                {tedge {Centre (X)}     real               1 {}}
+                {span  {Span each side} real               1 {}}
+                {step  {Step}           real               0 {}}
+                {xaxis {X axis}         {enum offset time} 0 offset}
             }
         }
         overshoot {
@@ -14935,15 +15770,15 @@ proc calc::meas_flat {s} {
 # composed only where the spec lets a field be blank (`calc::arg_blank_ok`), and
 # a trailing run of those is not composed at all when a typed call may leave
 # those arguments out (`calc::meas_optional`), so the extremum verbs' untouched
-# dialog gives `ymax(w)`.
+# dialog gives `ymax(w)`.  A choice left at the value a short call takes is
+# part of that run (`calc::meas_unsaid`): `winavg(w, 0, 4u)`.
 proc calc::meas_compose {name vals} {
     if {[llength $vals] == 0} { return {} }
     set spec [calc::fn_argspec $name]
-    set opt {}
-    foreach {k v} [calc::meas_optional $name] { lappend opt $k }
+    set opt [calc::meas_optional $name]
     set n [llength $vals]
-    while {$n >= 2 && [lindex $vals [expr {$n - 2}]] in $opt
-           && [calc::meas_flat [lindex $vals [expr {$n - 1}]]] eq {}} {
+    while {$n >= 2 && [calc::meas_unsaid $spec $opt [lindex $vals [expr {$n - 2}]] \
+                           [calc::meas_flat [lindex $vals [expr {$n - 1}]]]]} {
         incr n -2
     }
     set a {}
@@ -14965,6 +15800,22 @@ proc calc::meas_compose {name vals} {
     set s $name
     append s {(} $a {)}
     return $s
+}
+
+# 1 when the trailing argument `$k`, holding `$t`, need not be composed: a
+# typed call may leave it out (`$opt`, `calc::meas_optional`'s table) and it
+# says nothing that leaving it out does not -- it is blank, or it is a CHOICE
+# (an enum of `$spec`) still at the value a short call takes.  A number at
+# that value is composed as before: `integBetween(w, 1m, 2m, 0)`.
+proc calc::meas_unsaid {spec opt k t} {
+    if {![dict exists $opt $k]} { return 0 }
+    if {$t eq {}} { return 1 }
+    foreach f $spec {
+        if {[lindex $f 0] eq $k && [lindex [lindex $f 2] 0] eq {enum}} {
+            return [expr {$t eq [dict get $opt $k]}]
+        }
+    }
+    return 0
 }
 
 # Split on TOP-LEVEL commas only, so a nested `v(a,b)`-shaped operand cannot be
@@ -15047,11 +15898,23 @@ proc calc::meas_vals {name argl} {
     set opt [calc::meas_optional $name]
     set n [llength $argl]
     if {$n > [llength $fm] || $n < [llength $fm] - [llength $opt] / 2} { return {} }
+    set spec [calc::fn_argspec $name]
     set out {}
     set i 0
     foreach f $fm {
         if {$i < $n} {
-            lappend out $f [lindex $argl $i]
+            set a [lindex $argl $i]
+            # A CHOICE written blank is the choice left out, as the composer
+            # reads it (`calc::meas_unsaid`): `winavg(w, 0, 2m, 3, )`.  A
+            # number written blank stays blank and is judged as before.
+            if {[string trim $a] eq {} && [dict exists $opt $f]} {
+                foreach row $spec {
+                    if {[lindex $row 0] eq $f && [lindex [lindex $row 2] 0] eq {enum}} {
+                        set a [dict get $opt $f]
+                    }
+                }
+            }
+            lappend out $f $a
         } else {
             lappend out $f [dict get $opt $f]
         }
@@ -15065,12 +15928,17 @@ proc calc::meas_vals {name argl} {
 # reads dataset 0, and `ymax(w)` the whole sweep -- a blank limit is that end of
 # it (`calc::arg_blank_ok`).  Every other verb answers {} and keeps its one
 # arity, so a short `cross(...)` is refused rather than handed a default the
-# user never saw.  The dialog does not read this table: it composes what its
-# fields hold (`calc::meas_compose`).
+# user never saw.  The dialog composes what its fields hold
+# (`calc::meas_compose`) and reads this table for one thing: which trailing
+# arguments a call may leave out, and so which need not be written when they
+# say nothing (`calc::meas_unsaid`).
 proc calc::meas_typed_defaults {name} {
     switch -exact -- $name {
         valueWhen - integBetween { return {dataset 0} }
         ymax - ymin - xmax - xmin { return {from {} to {}} }
+        strobe - strobe_pp - strobe_mean { return {n {}} }
+        winavg { return {n {} xaxis start} }
+        around { return {step {} xaxis offset} }
     }
     return {}
 }

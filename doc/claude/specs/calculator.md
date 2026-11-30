@@ -1400,6 +1400,10 @@ opcode, **✘** = out of scope v1.
 | `integBetween` | scalar | area under the wave between two X values, the wave interpolated at both (R424) | T (the shared series door) |
 | `ymax` / `ymin` | scalar | largest / smallest Y of the wave, over all of it or between two X values (R426) | T (the shared series door) |
 | `xmax` / `xmin` | scalar | the X where the wave is largest / smallest (R426) | T (the shared series door) |
+| `strobe` | wave | the wave's value at the same phase of every period: N samples from a first X, one period apart (R428) | T (the shared series door) |
+| `strobe_pp` / `strobe_mean` | scalar | the spread (largest minus smallest) and the mean of those samples (R428) | T (the shared series door) |
+| `winavg` | wave | the wave's average over each of N windows in a row, the wave interpolated at every window's ends (R429) | T (the shared series door) |
+| `around` | wave | the wave close around one X point, such as a clock edge, against the distance from it (R430) | T (the shared series door) |
 | `dutyCycle` | scalar/wave | high fraction of a period — one value per cycle (§7.2ab) | T (on `cross`) |
 | `frequency` / `freq` | scalar/wave | frequency from crossings (one per period for `cycle` 0) | T (on `cross`) |
 | `period_jitter` / `freq_jitter` | scalar | period/frequency spread | T |
@@ -1801,6 +1805,126 @@ Decided 2026-10-02. Full reasoning and measurements:
   may be left blank in the dialog and written as an empty argument, `ymax(w, , 3m)`.
   - Fence for R424 to R427: bands EVB to EVE of `test_calc_event_verbs_1760`; the derived bands of
     `test_calc_measure` (MT10's fifth class, MT11, MT13, MT21, MT28).
+
+- **R428** (issue 1787, from a designer's hand-off of 2026-11-28) **`strobe(wave, first, period, n)`
+  — the wave's value at the same phase of every period.** A chopped or switched circuit repeats
+  every clock period, and what is read off it is the settled value late in each phase, period
+  after period. The answer is a wave of `n` samples, the k-th read at X `first + k*period` and
+  plotted against that X. **`strobe_pp(...)`** and **`strobe_mean(...)`** take the same arguments
+  and answer one number, the largest sample minus the smallest and the samples' mean, so an
+  ASE-L Outputs row can show how far the settled value still moves and where it sits.
+  - **Each sample is `value`'s** (R422): the wave's own sample at its own X, else the straight
+    line between the two samples around it. `strobe(w, t0, T, n)` answers what
+    `value(w, t0 + k*T)` answers, to the last digit, whichever way the sweep runs. Where the
+    file holds one X twice (a step at a breakpoint) both read the file's first sample there.
+  - **The first sample's X is the user's, and it is where the wave has settled:** part of the
+    way into a phase, clear of both clock edges. A sample taken at a whole number of periods
+    lands on an edge and reads the edge; the hand-off lost two rows to that. For a clock that
+    switches every 2 us, `100.5u`, not `100u` and not `102u`. It may be a measurement (R423):
+    `cross(vt(clk), 0.9, 1, rising) + 1u`.
+  - **`n` may be left out, or left blank:** every sample from the first to the end of the sweep.
+  - Refused: a sample outside the sweep, named by its number and its X (R422's rule: never
+    clamped to the sweep's end; ONE sample a rounding hair past the end is the end, a second
+    is outside); a period that is not above zero, or too small for the sweep's X to tell two
+    samples apart; a count that is not a whole number of 1 or more; more points than
+    `calc::grid_max` (a typed count is refused with that count; a blank one is told it comes
+    to more than the most, and what to give instead); a sweep that turns back on itself. A sample whose value
+    is not a finite number is an absence naming its X; a sweep whose own X holds such a value
+    is not read.
+  - A DC sweep is read against its first column, in either direction.
+
+- **R429** (issue 1787) **`winavg(wave, from, width, n, xaxis)` — the wave's average over each of
+  `n` windows in a row**, the k-th from `from + k*width` to `from + (k+1)*width`. The answer is a
+  wave of `n` averages: plotted, it shows a slow tail under a ripple that one window's average
+  hides.
+  - **Each window is `integBetween`'s** (R424): the area under the wave with the wave interpolated
+    at both ends of the window, over the window's width. `winavg` answers what
+    `integBetween(w, a, b)/(b - a)` answers, to the last digit, whichever way the sweep runs.
+    A sum of value times step is a different thing: on a node that spikes at every clock edge
+    it is biased, which is what the hand-off's own script measured against the simulator.
+  - **The X axis is an argument with a default** (R420): `start`, where each window begins;
+    `mid`, its middle; `number`, its ordinal from 1.
+  - **`n` may be left out, or left blank:** every WHOLE window from the first to the end of the
+    sweep. A part of a window at the end is not a window.
+  - Refused: a window that reaches outside the sweep, named by its number; a width that is not
+    above zero, or too small for the sweep's X to tell a window's two ends apart; a count that
+    is not a whole number of 1 or more; an X axis that is none of the three; more windows than
+    `calc::grid_max`.
+  - **Against the simulator's own AVG.** The area is the trapezoid's, which is the area under
+    the wave as it is drawn and what `integBetween` gives. An ngspice whose
+    AVG applies Simpson's rule where its samples are evenly spaced differs from it in the low
+    digits over such a stretch; the measurement is in the issue file. Whether `winavg` and
+    `integBetween` should follow that rule is the user's to rule (the owed ledger, `rule` 1787).
+
+- **R430** (issue 1787) **`around(wave, centre, span, step, xaxis)` — the wave from `span` before X
+  `centre` to `span` after it**, which is where a clock edge's injection step and spikes are.
+  - **With no step** it is every sample the wave has in that window, both ends counted, and its
+    interpolated value at an end that is not a sample, so a spike that sits between the points
+    of a grid is in the answer. Where the file holds one X twice (a step at a breakpoint) both
+    samples are in it, at the window's ends as in its middle: a window that starts on a step
+    starts with the step. An end a rounding hair from a sample is that sample, the nearest
+    one where two lie closer together than the hair.
+    **With a step** it is a point every `step`, counted from the centre.
+  - **The X axis** is `offset` (the default), the distance from the centre, so two edges can be
+    compared on one X (R432 keeps them in one subwindow); or `time`, the sweep's own X.
+  - It is a view and not a number: the centre must be inside the sweep (refused otherwise), and
+    a window that sticks out of the sweep is cut at the sweep's end, at either end. Refused
+    besides: a span or a step that is not above zero, an X axis that is neither word, more
+    points than `calc::grid_max` (the points of the answer, counted after the cut, in both
+    forms; each form's sentence names its own cure).
+  - The centre may be a measurement (R423): `around(vt(lo), cross(vt(clk), 0.9, 3, rising), 200n)`.
+
+- **R431** (issue 1787) **What a typed call of these may leave out** (R427's table,
+  `calc::meas_typed_defaults`): the count of the three strobe verbs; the count and the X axis of
+  `winavg`; the step and the X axis of `around`. *"winavg takes 3 to 5 arguments."* The dialog's
+  composed call leaves out a trailing argument that says nothing: a blank one, as before, and now
+  also a CHOICE still at the value a short call takes (`calc::meas_unsaid`), so an untouched
+  dialog gives `winavg(w, 0, 4u)` and not `winavg(w, 0, 4u, , start)`. A number at that value is
+  still written (`integBetween(w, 1m, 2m, 0)`). A typed call reads a choice the same way: one
+  written blank is the choice left out (`winavg(w, 0, 2m, 3, )`). A number written blank is
+  what it was: taken where the table's value for it is blank (a count, a step, a window
+  limit), refused where it is not (`integBetween`'s dataset).
+  - **In an ASE-L Outputs row** `strobe_pp` and `strobe_mean` are numbers; `strobe`, `winavg` and
+    `around` answer a wave, which the Outputs pane does not plot (R609's declared limit). One
+    window as a number is `integBetween(w, a, b)/(b - a)`.
+  - Fence for R428 to R431: `tests/headless/test_calc_strobe_1787.tcl`; the derived bands of
+    `test_calc_measure` (MT10's fifth class, MT11, MT13, MT21, MT28), band WD9 of
+    `test_calc_wave_dest`, bands S23, S24 and S28 of `test_calc_skeleton`, band CW14 of
+    `test_calc_widgets`.
+
+- **R432** (issue 1787) **Where a measured wave lands, and what the two buttons say of one.**
+  - **A strip, or a subwindow.** The viewer draws the measured waves of one subwindow over one
+    X window, the union of theirs. A measured wave on the sweep's own X (a strobe, a window
+    average against the window's start or middle, `around` against `time`, a per-cycle wave
+    against the cycle's start) goes under the target strip as a strip of its own and becomes
+    the target: R421's hand-off, unchanged. A wave that declares an X of its own (`ownx
+    <kind>` beside `shape wave`: `offset`, `around`'s distance from its centre; `number`,
+    `winavg`'s window number and the cycle number of `dutyCycle` and `frequency`, R420's
+    second axis) is kept apart from them, because among waves on another X each is a sliver
+    of the other. **The first wave of a kind gets a subwindow; the next of that kind joins it
+    there as one more strip**, so two edges are compared on one X. The strip the user's plots
+    were landing on stays the target throughout, so the next wave on the sweep's X does not
+    follow it into the side view. The Calculator remembers where a kind is by the waves it
+    drew; when the user has removed them all, the next wave of that kind gets a new
+    subwindow.
+  - **Plot.** Plot on a call the catalogue says answers a wave: *"Cannot plot: strobe() answers
+    a wave of its own; press Eval to draw it."* It used to say such a call answers a number.
+    A verb that answers a number or a wave by its arguments (`dutyCycle`, `frequency`,
+    `riseTime`, `slewRate`) is told neither: *"... is a measurement; press Eval for its
+    number, or for the wave it answers."* A call that answers a number is told so as before.
+    A verb that always answers a wave, anywhere inside arithmetic, is told what Eval tells it.
+  - **Declared limits.** An own-X wave drawn into a viewer with nothing on it leaves the first
+    subwindow empty beside it until something is plotted there. The first wave of a kind
+    opens a subwindow, which the viewer records as one step of its undo, where the
+    Calculator's other presses record none: one `u` after it takes the subwindow and what was
+    drawn since (redo brings it back).
+  - **A refused operand leaves nothing.** A wave verb used as an operand, or in a number
+    argument, is refused (*"... gives a waveform here, so it cannot be part of an
+    expression"*); the destination that was built before that could be known is dropped with
+    the refusal (`calc::et_sub_map`). It used to stay in the viewer's registry, listed by the
+    signal browser and drawn by nothing.
+  - Fence: band PL10S of `tests/headless/test_calc_plot.tcl` (the real buttons, on a display);
+    rows STF1c and STF1d of `test_calc_strobe_1787`.
 
 ### 7.2a Three corrections this table needed before it could build a catalogue
 
