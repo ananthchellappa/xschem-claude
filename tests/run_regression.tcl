@@ -207,7 +207,12 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_opa_engine" \
                   "headless/test_fluid_capture_1817" \
                   "headless/test_move_floating_pin_1819" \
-                  "headless/test_move_landing_1822_1824"]
+                  "headless/test_move_landing_1822_1824" \
+                  "headless/test_move_rail_tail_1825"]
+## `headless/test_move_rail_tail_1825` IS IN BOTH LISTS, registered in the change that creates it (issue
+## 1825): a wire dragged whole keeps its free ends and the labels on them, and what the drag itself left
+## over still goes. Band G (a real drag with pointer events) prints one LOWERCASE `skip:` line here: it
+## needs a window. Epilogue checked against `banner_complete` on real captured output of both arms.
 ## `headless/test_move_landing_1822_1824` IS IN BOTH LISTS, registered in the change that creates it
 ## (issues 1822, 1823, 1824): tied pins that land on their device's other net, a dragged wire that stays
 ## where it lands, a pin landed on an unnamed rail. Band G (a real drag with pointer events) prints one
@@ -1246,7 +1251,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_opa_window" \
                   "headless/test_fluid_capture_1817" \
                   "headless/test_move_floating_pin_1819" \
-                  "headless/test_move_landing_1822_1824"]
+                  "headless/test_move_landing_1822_1824" \
+                  "headless/test_move_rail_tail_1825"]
+## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
+## display arm, which adds band G.
 ## `headless/test_move_landing_1822_1824` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
 ## `headless/test_move_floating_pin_1819` IS ALSO IN `hcases` (see the note there): this entry is its

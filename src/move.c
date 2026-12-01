@@ -2304,6 +2304,8 @@ static const char *fcase_pin(int inst, int pin);
  * wire so the END redundant-route cleanup leaves the user's own net(s) untouched (defined after
  * fluid_wire_reach_set, the flood it uses). */
 static void fluid_mark_user_protected(unsigned char *prot);
+static int fluid_wire_is_user_selected(int k);
+static int fluid_users_part(double jx, double jy, double tx, double ty, int carried, double *kx, double *ky);
 /* issue 0092 (along-axis wire-drag overshoot): after a fluid stretch drags a same-net wire ALONG its own
  * axis, a dangling overshoot stub + solder dot is left instead of the riser being shoved. This END pass
  * shoves the riser column (or trims the stub) -- defined after fluid_straighten_reversals (shares its
@@ -2619,7 +2621,8 @@ static int point_on_moving_pin(double x, double y)
  * snap_pinnet / geo_snap_id must be replicated byte-identically in every consumer (landmine §7.5).
  * Declared HERE (ahead of fluid_slide_push_through, the first field consumer) so all fluid code sees it. */
 typedef struct { double x1, y1, x2, y2; char *lab;
-                 char *node; unsigned short sel; } fluid_startwire_t; /* issue 1819: its net, its held ends */
+                 char *node; unsigned short sel; /* issue 1819: its net, its held ends */
+                 int user; } fluid_startwire_t;  /* issue 1825: the user selected it */
 typedef struct {
   /* --- START snapshots (validity window: one whole gesture; armed/freed via arm/free) --- */
   int    *snap_id;         /* canonical NAME partition id per instance pin, captured at START. Keyed to
@@ -3698,7 +3701,7 @@ static void remove_move_orphan_wires(void)
   memset(doomed, 0, xctx->wires * sizeof(unsigned short));
   for(i = 0; i < xctx->wires; i++) {
     int free1, free2;
-    double ax, ay, bx, by, fx, fy, kx, ky;
+    double ax, ay, bx, by, fx, fy, kx, ky, ux, uy;
     ax = xctx->wire[i].x1; ay = xctx->wire[i].y1;
     bx = xctx->wire[i].x2; by = xctx->wire[i].y2;
     free1 = !point_on_any_pin(ax, ay) && !point_on_other_wire(ax, ay, i);
@@ -3709,6 +3712,7 @@ static void remove_move_orphan_wires(void)
     /* the free end must descend from a wire THIS move grabbed -- so a pre-existing
      * wire the moved pin merely landed on (TC11) is never deleted */
     if(!coord_was_grabbed(fx, fy)) continue;
+    if(fluid_users_part(kx, ky, fx, fy, 0, &ux, &uy)) continue; /* issue 1825: a wire the user dragged too */
     /* kept end must be on a MOVED pin (this move produced/dragged the stub there) ... */
     if(!point_on_moving_pin(kx, ky)) continue;
     /* ... and that pin must be redundantly served by another wire, else the stub is
@@ -4840,6 +4844,7 @@ static void fluid_snapshot_partition(void)
       fluid_g.start_wire[i].node = NULL;                   /* issue 1819: its net, and which end is held */
       my_strdup(_ALLOC_ID_, &fluid_g.start_wire[i].node, xctx->wire[i].node);
       fluid_g.start_wire[i].sel = xctx->wire[i].sel;
+      fluid_g.start_wire[i].user = fluid_wire_is_user_selected(i);   /* issue 1825 */
     }
   }
   /* issue 0104: GEOMETRIC partition at START (see the fluid_g.geo_snap_id declaration). Captured on the
@@ -5906,6 +5911,79 @@ static int fluid_start_deg_at(double x, double y)
   return c;
 }
 
+/* issue 1825: where the drag takes end e of START wire w, when the drag moves that end: as the commit's
+ * WIRE case moves it. */
+static void fluid_start_end_moved(const fluid_startwire_t *w, int e, double *x, double *y)
+{
+  double px = xctx->rotatelocal ? w->x1 : xctx->x1, py = xctx->rotatelocal ? w->y1 : xctx->y1;
+  double ex = e ? w->x2 : w->x1, ey = e ? w->y2 : w->y1;
+  ROTATION(xctx->move_rot, xctx->move_flip, px, py, ex, ey, *x, *y);
+  *x += xctx->deltax; *y += xctx->deltay;
+}
+
+/* issue 1825: did the user select START wire w, and drag it whole? One that the drag took along by both
+ * its ends is not that. */
+static int fluid_start_wire_is_users(const fluid_startwire_t *w)
+{
+  return w->user && ((w->sel & SELECTED) || w->sel == (SELECTED1 | SELECTED2));
+}
+
+/* issue 1825: is part of the stub that dangles from J to its tip T the user's own? 2: a free end that the
+ * drag carried is on it (no other wire met it at START); 1: no such end, but a wire the user dragged whole
+ * lies whole on it; 0: no. (kx,ky) is where that part ends, towards the tip. A wire takes its free ends
+ * along, so such an end is at a new place and yet it was there before: no pass may take it for a tail that
+ * the drag left. An end that met another wire at START and is left over now is such a tail (issue 0092).
+ * carried: a wire that fluid_place_wire_junctions() carries takes the end that nobody held along too. */
+static int fluid_users_part(double jx, double jy, double tx, double ty, int carried, double *kx, double *ky)
+{
+  int j, e, ret = 0;
+  double best = 0.0, x1 = jx, y1 = jy, x2 = tx, y2 = ty;
+  if(xctx->fluid_startsel_wires <= 0 || !fluid_g.start_wire) return 0;
+  ORDER(x1, y1, x2, y2);
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    if(!w->sel || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    for(e = 0; e < 2; ++e) {
+      double qx, qy, ox, oy, d;
+      int part = 0;
+      if(!(w->sel & (SELECTED | (e ? SELECTED2 : SELECTED1))) && !carried) continue;
+      fluid_start_end_moved(w, e, &qx, &qy);
+      fluid_start_end_moved(w, !e, &ox, &oy);
+      if(!touch(x1, y1, x2, y2, qx, qy) || (qx == jx && qy == jy)) continue;
+      if(fluid_start_deg_at(e ? w->x2 : w->x1, e ? w->y2 : w->y1) == 1) part = 2;
+      else if(fluid_start_wire_is_users(w) && touch(x1, y1, x2, y2, ox, oy)) part = 1;
+      if(part > ret) ret = part;
+      d = (qx - jx) * (qx - jx) + (qy - jy) * (qy - jy);
+      if(part && d > best) { best = d; *kx = qx; *ky = qy; }
+    }
+  }
+  return ret;
+}
+
+/* issue 1825: is wire k the user's own: one that was selected, or one that lies where a wire that was
+ * dragged whole now is? A trim that merges the user's wire with another may keep the other one's id, and
+ * the piece that a split makes gets a new one, so the id alone does not say it. */
+static int fluid_wire_is_users(int k)
+{
+  const xWire *n = &xctx->wire[k];
+  int j;
+  if(fluid_wire_is_user_selected(k)) return 1;
+  if(xctx->fluid_startsel_wires <= 0 || !fluid_g.start_wire || (n->x1 == n->x2 && n->y1 == n->y2)) return 0;
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    double ax, ay, bx, by, ux, uy, t1, t2;
+    if(!fluid_start_wire_is_users(w)) continue;
+    fluid_start_end_moved(w, 0, &ax, &ay);
+    fluid_start_end_moved(w, 1, &bx, &by);
+    ux = bx - ax; uy = by - ay;
+    if(ux * (n->y1 - ay) != uy * (n->x1 - ax) || ux * (n->y2 - ay) != uy * (n->x2 - ax)) continue;
+    t1 = ux * (n->x1 - ax) + uy * (n->y1 - ay);
+    t2 = ux * (n->x2 - ax) + uy * (n->y2 - ay);
+    if((t1 > 0.0 || t2 > 0.0) && (t1 < ux * ux + uy * uy || t2 < ux * ux + uy * uy)) return 1;
+  }
+  return 0;
+}
+
 /* Retract wire kw's ORPHANED dangling end back to its nearest interior junction, OR delete kw whole if
  * it is a fully-orphaned stub whose far end stays connected. Partition-verified against base; reverts on
  * any change. Returns 1 iff geometry changed. `ex,ey` is the dangling end (deg_now==1, verified by the
@@ -6092,7 +6170,7 @@ static void fluid_mark_user_protected(unsigned char *prot)
   for(k = 0; k < W; ++k) {
     int j;
     if(prot[k]) continue;                              /* already covered by an earlier flood */
-    if(!fluid_wire_is_user_selected(k)) continue;
+    if(!fluid_wire_is_users(k)) continue;              /* issue 1825: not by the id alone */
     fluid_wire_reach_set(k, reach);
     for(j = 0; j < W; ++j) if(reach[j]) prot[j] = 1;
   }
@@ -6487,8 +6565,9 @@ static void fluid_straighten_reversals(void)
  * Every mutation is pin-partition VERIFIED (pure touch(), node[]-independent) against the pass-entry base
  * and reverted on any change; a foreign-wire touch by a shoved segment (the pin-less-net short the
  * partition cannot see) also reverts. NOVELTY-scoped + strict-no-op otherwise. Deliberately does NOT
- * consult prot[] (the target is always drag-created junk on the grabbed net). Caller-gated on
- * fluid_editing (default off => never runs => byte-identical). */
+ * consult prot[] (the target is drag-created junk on the grabbed net). What is the user's own there is
+ * told by fluid_users_part() (issue 1825): a tip that was a free end at START is not an overshoot.
+ * Caller-gated on fluid_editing (default off => never runs => byte-identical). */
 static void fluid_collapse_axis_overshoot_stub(void)
 {
   int np, guard = 0, progress = 1, npins, changed_any = 0;
@@ -6513,8 +6592,8 @@ static void fluid_collapse_axis_overshoot_stub(void)
     for(ks = 0; ks < W && !progress; ++ks) {
       xWire *S = &xctx->wire[ks];
       double sx1 = S->x1, sy1 = S->y1, sx2 = S->x2, sy2 = S->y2;
-      int svert, m, kH = -1, kV = -1, bad = 0;
-      double Tx = 0, Ty = 0, Jx = 0, Jy = 0;                /* dangling tip T, junction J */
+      int svert, m, kH = -1, kV = -1, bad = 0, users;
+      double Tx = 0, Ty = 0, Jx = 0, Jy = 0, kx, ky;        /* dangling tip T, junction J */
       const char *lab;
 
       if(S->bus != 0.0) continue;
@@ -6561,6 +6640,19 @@ static void fluid_collapse_axis_overshoot_stub(void)
         }
       }
       if(bad || kH < 0 || kV < 0) continue;
+
+      /* issue 1825: up to the user's own free end the stub is the user's; only what is past it can go */
+      users = fluid_users_part(Jx, Jy, Tx, Ty, 0, &kx, &ky);
+      if(users == 2) {
+        if(kx == Tx && ky == Ty) continue;
+        if(S->x1 == Tx && S->y1 == Ty) { S->x1 = kx; S->y1 = ky; } else { S->x2 = kx; S->y2 = ky; }
+        fluid_loop_partition(NULL, now);
+        if(fluid_part_equal(now, base, np)) {
+          fltrace("FLTRACE overshoot: CUT stub=%d back to (%g,%g)\n", ks, kx, ky);
+          progress = 1; changed_any = 1;
+        } else { S->x1 = sx1; S->y1 = sy1; S->x2 = sx2; S->y2 = sy2; }
+        continue;
+      }
 
       {
         xWire *V = &xctx->wire[kV];
@@ -6656,7 +6748,7 @@ static void fluid_collapse_axis_overshoot_stub(void)
           my_free(_ALLOC_ID_, &idx); my_free(_ALLOC_ID_, &sav); my_free(_ALLOC_ID_, &reach);
         }
 
-        if(!shoved) {                                        /* --- TRIM fallback: delete the dangling stub --- */
+        if(!shoved && !users) {                              /* --- TRIM fallback: delete the dangling stub --- */
           unsigned short *doomed = my_malloc(_ALLOC_ID_, W * sizeof(unsigned short));
           int keep;
           memset(doomed, 0, W * sizeof(unsigned short));
@@ -7227,7 +7319,8 @@ static int fluid_ripup_foreign_pin_short(void)
  * left as a FRESH dangling stub past the sibling pin (before_5.sch (-40,+70): #net1 (-300,50)-(-260,50)) --
  * an orphan whose free end touched NO START copper, so straighten's START-scoped retract leaves it. Delete
  * such purely-novel dangling stubs, connectivity-VERIFIED (fluid_loop_partition preserved). Only called
- * when the rip-up fired, so it is a strict no-op (byte-identical) on every non-shorting drag. */
+ * when the rip-up fired, so it is a strict no-op (byte-identical) on every non-shorting drag. Not the
+ * user's own wires, nor a free end the drag carried (issue 1825). */
 static void fluid_prune_novel_orphan_stub(void)
 {
   int np, guard = 0, progress = 1, npins;
@@ -7246,11 +7339,14 @@ static void fluid_prune_novel_orphan_stub(void)
       int e;
       for(e = 0; e < 2 && !progress; ++e) {
         double ex = e ? xctx->wire[kd].x2 : xctx->wire[kd].x1;
-        double ey = e ? xctx->wire[kd].y2 : xctx->wire[kd].y1;
+        double ey = e ? xctx->wire[kd].y2 : xctx->wire[kd].y1, kx, ky;
         if(point_on_any_pin(ex, ey)) continue;             /* a pin end is never dangling */
         if(fluid_wire_explicit_lab(kd)) continue;          /* never delete named copper */
         if(fluid_deg_at(ex, ey, NULL, kd) != 0) continue;  /* still connected: not a dangling end */
         if(fluid_start_deg_at(ex, ey) != 0) continue;      /* touched START copper: not a fresh orphan */
+        if(fluid_wire_is_users(kd) ||                      /* issue 1825: the user's own */
+           fluid_users_part(e ? xctx->wire[kd].x1 : xctx->wire[kd].x2,
+                            e ? xctx->wire[kd].y1 : xctx->wire[kd].y2, ex, ey, fluid_g.junc_wrote, &kx, &ky)) continue;
         if(fluid_retract_orphan_tail(kd, ex, ey, base, np, now, 0)) progress = 1;
       }
     }

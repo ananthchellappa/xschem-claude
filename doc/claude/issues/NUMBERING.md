@@ -5150,6 +5150,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   (2026-11-30). Out of order, as 1817.
 - **1822**, **1823**, **1824**: a move that lands tied pins, a dragged wire or a pin on an unnamed rail; fixed
   (2026-11-30). Out of order, as 1817.
+- **1825**: a dragged rail that lands on a stub's end loses its free part, and its label moves; fixed
+  (2026-11-30). Out of order, as 1817.
 
 **The next free number is 1788.**
 
