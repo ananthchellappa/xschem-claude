@@ -760,7 +760,10 @@ spec digest). Enforcement TODAY:
   does not count a floating pin (on an automatic name at START, with no pin but its own device's on it:
   issue 1822) that the user's own move lands on its device's other net. `fluid_user_joins()` says what the
   move itself joins: the START sheet with only what the drag carries whole moved, and no router
-  (`fluid_user_picture()`); a pin that only a router-made leg reaches still counts. The same picture is
+  (`fluid_user_picture()`); a pin that only a router-made leg reaches still counts. The landing is excused
+  only when the move joined nothing else that the user's own move did not join
+  (`fluid_joins_are_users()`): beside a router's leg over a pin of another net it counts as before, or
+  that net would be merged with nothing left to count it (`test_move_landing_guard`). The same picture is
   read before the verdict, by the exit stub (1823) and the de-shorters (1824), with the labels that will
   ride left out: they are still at their START places then, and `label_ride_apply()` has yet to run. The
   label-short pass

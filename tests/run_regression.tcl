@@ -209,7 +209,12 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_move_floating_pin_1819" \
                   "headless/test_move_landing_1822_1824" \
                   "headless/test_move_rail_tail_1825" \
-                  "headless/test_label_ride_net_1831"]
+                  "headless/test_label_ride_net_1831" \
+                  "headless/test_move_landing_guard"]
+## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
+## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
+## so a router's leg over a pin of another net beside a landing is refused again. It sends no events and
+## maps no window. Epilogue checked against `banner_complete` on real captured output.
 ## `headless/test_label_ride_net_1831` IS IN `hcases` ONLY, registered in the change that creates it (issues
 ## 1831, 1827): a label rides only to copper of its own net, and a turned wire takes its labels along. It
 ## sends no events and maps no window. Epilogue checked against `banner_complete` on real captured output.

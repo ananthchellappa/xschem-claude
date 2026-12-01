@@ -5216,9 +5216,30 @@ static int fluid_leg_was_landed(int n)
  * landing (the END verdict, issue 1819): a floating pin has an automatic name, and no net to merge.
  * One that the user's own move puts on its device's other net is an ordinary connection and is not
  * counted, nor are two that it puts on one net. One that only the router's copper reaches is counted. */
+/* is every pin that is on one net now with a pin of another START net there by the user's own move
+ * (join: fluid_user_joins())? A leg that the router laid over a pin of another net joins what the user
+ * did not, and a landing is not excused beside that. A pin that had no net at START (the netlister skips
+ * its instance) joins nothing, as in fluid_user_picture(). */
+static int fluid_joins_are_users(int *join)
+{
+  int k, n, ok = 1, *rep, *now = fluid_partition_now(&n);
+  if(!now || n != fluid_g.snap_npins) { my_free(_ALLOC_ID_, &now); return 0; }
+  rep = my_malloc(_ALLOC_ID_, n * sizeof(int));
+  for(k = 0; k < n; ++k) rep[k] = -1;
+  for(k = 0; k < n && ok; ++k) {
+    int r = fluid_uf_find(join, fluid_g.snap_id[k]);
+    if(!fluid_g.snap_pinnet[k] || now[k] < 0 || now[k] >= n) continue;
+    if(rep[now[k]] < 0) rep[now[k]] = r;
+    else if(rep[now[k]] != r) ok = 0;
+  }
+  my_free(_ALLOC_ID_, &rep);
+  my_free(_ALLOC_ID_, &now);
+  return ok;
+}
+
 static int fluid_check_device_merge(char **why, int landing) /* why: issue 1817, the trace's text, or NULL */
 {
-  int i, p, q, k = 0, merges = 0, *join = NULL;
+  int i, p, q, k = 0, merges = 0, *join = NULL, users = 0;
   if(!fluid_g.snap_pinnet || fluid_g.snap_npins <= 0) return 0;
   if(fluid_count_pins() != fluid_g.snap_npins) return 0;   /* instance set changed: not comparable */
   for(i = 0; i < xctx->instances; ++i) {
@@ -5240,8 +5261,8 @@ static int fluid_check_device_merge(char **why, int landing) /* why: issue 1817,
         if(!bq || !bq[0] || !aq || !aq[0]) continue;
         if(strcmp(bp, bq) && !strcmp(ap, aq)) {          /* distinct before, one net now => merged */
           if(landing && (fluid_pin_was_floating(base + p) || fluid_pin_was_floating(base + q))) {
-            if(!join) join = fluid_user_joins(1);
-            if(fluid_uf_find(join, fluid_g.snap_id[base + p]) ==
+            if(!join) { join = fluid_user_joins(1); users = fluid_joins_are_users(join); }
+            if(users && fluid_uf_find(join, fluid_g.snap_id[base + p]) ==
                fluid_uf_find(join, fluid_g.snap_id[base + q])) {
               fltrace("FLTRACE landing: pins %d (%s) and %d (%s) of %s were put on net %s by the move itself\n",
                       p, bp, q, bq, xctx->inst[i].instname ? xctx->inst[i].instname : "", ap);

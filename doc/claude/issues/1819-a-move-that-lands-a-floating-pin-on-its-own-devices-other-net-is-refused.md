@@ -41,6 +41,16 @@ with `fluid_enforce_invariants 0`. Fence: `tests/headless/test_move_floating_pin
   with a dragged wire that a pass bent away from where the drag puts it (the exit stub no longer does,
   issue 1823); with a dragged wire that is turned in place (each turns about a pivot of its own).
 
+- A landing in a move that also joins what the user's own move did not join. Found when the fix was
+  reviewed in the public tree: with the landing excused, nothing counted a net of OTHER devices that a
+  leg laid by the router ran over in the same drag (a capacitor's open plate dropped on the ground rail,
+  the leg for its other plate over a pin of two neighbours: their net became ground, in silence). No
+  single device has a pin on each of the two nets, so the device-merge count cannot see it, and before
+  the fix the landing's own count refused the whole move. `fluid_joins_are_users()` asks whether every
+  net at the END holds pins of one START net or pins the user's move put together; if not, the landing
+  is counted as before. A pin that had no net at START (its instance is left out of the netlist) joins
+  nothing. Fence: `tests/headless/test_move_landing_guard.tcl`.
+
 Since issue 1822 pins that are tied to each other and to nothing else float as a lone pin does.
 
 ## Checked
