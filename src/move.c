@@ -2291,6 +2291,15 @@ static int fluid_seg_crosses_stationary_body(double x1, double y1, double x2, do
 /* issue 0086 companion: future-aware corner-slide decline (defined next to fluid_ml_future_covers) */
 static int fluid_slide_future_hazard(int n, double fx, double fy, double mx, double my);
 void fltrace(const char *fmt, ...);
+/* issue 1817: the text of a refusal, collected only while the trace is on (the block after
+ * fltrace_runtime_stop()) */
+static char *fcase_why = NULL;     /* shorts and merges, one line each */
+static char *fcase_held = NULL;    /* wires held in place, one line each */
+static char *fcase_base = NULL;    /* the ids of the labels on another net before the move */
+static char *fj_reason = NULL;     /* why the junction plan in hand was given up */
+static const char *fcase_xy(double x, double y);
+static const char *fcase_seg(double x1, double y1, double x2, double y2);
+static const char *fcase_pin(int inst, int pin);
 /* issue 0091 (per-component "selection wins"): mark every wire touch-connected to a user-selected
  * wire so the END redundant-route cleanup leaves the user's own net(s) untouched (defined after
  * fluid_wire_reach_set, the flood it uses). */
@@ -3322,6 +3331,14 @@ static int fj_point_stranded(const double *nc, const unsigned char *pl, int nw, 
   return 1;
 }
 
+/* issue 1817: keep the reason a plan is given up, for the trace; call it only under fluid_trace_on() */
+static int fj_no(const char *a, const char *b, const char *c, const char *d, const char *e, const char *f)
+{
+  my_free(_ALLOC_ID_, &fj_reason);
+  my_mstrcat(_ALLOC_ID_, &fj_reason, a, b, c, d, e, f, NULL);
+  return 1;
+}
+
 /* the three checks of the header; returns 1 when the plan must not be written */
 static int fj_verify(const double *nc, const unsigned char *pl, int nw)
 {
@@ -3332,11 +3349,11 @@ static int fj_verify(const double *nc, const unsigned char *pl, int nw)
   for(n = 0; n < nw; n++) {                            /* (1) every reshaped wire keeps its axis */
     if(!pl[n]) continue;
     if(wire[n].x1 == wire[n].x2 && wire[n].y1 == wire[n].y2) {   /* a point wire has none to keep: */
-      if(nc[4*n] != nc[4*n+2] && nc[4*n+1] != nc[4*n+3]) return 1; /* it may grow along either */
+      if(nc[4*n] != nc[4*n+2] && nc[4*n+1] != nc[4*n+3]) goto skewed; /* it may grow along either */
       continue;
     }
-    if(wire[n].x1 == wire[n].x2 && nc[4*n] != nc[4*n+2]) return 1;
-    if(wire[n].y1 == wire[n].y2 && nc[4*n+1] != nc[4*n+3]) return 1;
+    if(wire[n].x1 == wire[n].x2 && nc[4*n] != nc[4*n+2]) goto skewed;
+    if(wire[n].y1 == wire[n].y2 && nc[4*n+1] != nc[4*n+3]) goto skewed;
   }
   /* (2) nothing stationary is left off the copper: the ends of the wires outside the plan that
    * the drag does not move, and the ends of the wires INSIDE the plan that the plan does not
@@ -3345,15 +3362,19 @@ static int fj_verify(const double *nc, const unsigned char *pl, int nw)
     int st1, st2;
     if(pl[m]) { st1 = !(pl[m] & 1); st2 = !(pl[m] & 2); }
     else      { st1 = !(wire[m].sel & (SELECTED | SELECTED1)); st2 = !(wire[m].sel & (SELECTED | SELECTED2)); }
-    if(st1 && fj_point_stranded(nc, pl, nw, wire[m].x1, wire[m].y1, m)) return 1;
-    if(st2 && fj_point_stranded(nc, pl, nw, wire[m].x2, wire[m].y2, m)) return 1;
+    st1 = st1 && fj_point_stranded(nc, pl, nw, wire[m].x1, wire[m].y1, m);
+    if(st1 || (st2 && fj_point_stranded(nc, pl, nw, wire[m].x2, wire[m].y2, m)))
+      return !fluid_trace_on() ? 1 : fj_no("the end at ",
+        st1 ? fcase_xy(wire[m].x1, wire[m].y1) : fcase_xy(wire[m].x2, wire[m].y2), " of the wire ",
+        fcase_seg(wire[m].x1, wire[m].y1, wire[m].x2, wire[m].y2), " would be left unconnected", NULL);
   }
   for(inst = 0; inst < xctx->instances; inst++) {
     if(xctx->inst[inst].sel || xctx->inst[inst].ptr < 0) continue;
     rects = (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
     for(r = 0; r < rects; r++) {
       get_inst_pin_coord(inst, r, &px, &py);
-      if(fj_point_stranded(nc, pl, nw, px, py, -1)) return 1;
+      if(fj_point_stranded(nc, pl, nw, px, py, -1))
+        return !fluid_trace_on() ? 1 : fj_no(fcase_pin(inst, r), " would be left unconnected", NULL, NULL, NULL, NULL);
     }
   }
   /* (2b) no NEW contact with a stationary pin. A pin that rests on no planned wire now, and would
@@ -3374,7 +3395,8 @@ static int fj_verify(const double *nc, const unsigned char *pl, int nw)
         if((pl[n] & 4) &&
            fj_on_seg(px, py, wire[n].x1 + dx, wire[n].y1 + dy, wire[n].x2 + dx, wire[n].y2 + dy)) before = 1;
       }
-      if(now && !before) return 1;
+      if(now && !before)
+        return !fluid_trace_on() ? 1 : fj_no("a wire laid there would run over ", fcase_pin(inst, r), NULL, NULL, NULL, NULL);
     }
   }
   /* (3) no NEW contact with stationary copper of another net. Contact is an exact touch (an end of
@@ -3407,10 +3429,15 @@ static int fj_verify(const double *nc, const unsigned char *pl, int nw)
            fluid_seg_exact_touch(wire[q].x1 + dx, wire[q].y1 + dy, wire[q].x2 + dx, wire[q].y2 + dy,
                                  wire[m].x1, wire[m].y1, wire[m].x2, wire[m].y2)) old_touch = 1;
       }
-      if(!old_touch) return 1;
+      if(!old_touch)
+        return !fluid_trace_on() ? 1 : fj_no("a wire of net ", nn, " laid there would touch the wire ",
+          fcase_seg(wire[m].x1, wire[m].y1, wire[m].x2, wire[m].y2), " of net ", mn);
     }
   }
   return 0;
+ skewed:
+  return !fluid_trace_on() ? 1 : fj_no("the wire ", fcase_seg(wire[n].x1, wire[n].y1, wire[n].x2, wire[n].y2),
+                                       " would no longer run straight", NULL, NULL, NULL);
 }
 
 static int fluid_place_wire_junctions(void)
@@ -3419,6 +3446,7 @@ static int fluid_place_wire_junctions(void)
   double dx = xctx->deltax, dy = xctx->deltay;
   double *nc = NULL;         /* planned endpoints, 4 per wire, pristine where not targeted */
   unsigned char *pl = NULL;  /* per wire: 1 = end 1 targeted, 2 = end 2 targeted, 4 = a dragged wire */
+  char *why = NULL;          /* issue 1817: why the plans before this one were given up (trace only) */
 
   fluid_junction_clear();
   if(nw == 0 || xctx->fluid_startsel_nid == 0) return 0;
@@ -3433,6 +3461,7 @@ static int fluid_place_wire_junctions(void)
     frozen = 0;
     xWire * const wire = xctx->wire;
     nplan = 0;
+    if(fluid_trace_on()) my_free(_ALLOC_ID_, &fj_reason);
     memset(pl, 0, nw * sizeof(unsigned char));
     for(n = 0; n < nw; n++) {
       nc[4*n] = wire[n].x1; nc[4*n+1] = wire[n].y1; nc[4*n+2] = wire[n].x2; nc[4*n+3] = wire[n].y2;
@@ -3542,7 +3571,13 @@ static int fluid_place_wire_junctions(void)
       if(pl[n] && !(pl[n] & 4) && wire[n].sel == SELECTED && (pl[n] & 3) != 3) bad = 1;
     if(!bad) bad = fj_verify(nc, pl, nw);
     if(!bad) { ok = 1; break; }
-    fltrace("FLTRACE junction: plan of %d dragged wire(s) DECLINED at level %d\n", nplan, level);
+    if(fluid_trace_on()) {                             /* issue 1817 */
+      if(!fj_reason) my_strdup(_ALLOC_ID_, &fj_reason, "its ends cannot be placed there");
+      if(!why || !strstr(why, fj_reason))
+        my_mstrcat(_ALLOC_ID_, &why, why ? "; and " : "", fj_reason, NULL);
+    }
+    fltrace("FLTRACE junction: plan of %d dragged wire(s) DECLINED at level %d: %s\n", nplan, level,
+            fj_reason ? fj_reason : "");
     /* the next level that is a different plan; level 3 holds a dragged half in place */
     if(level == 0)      level = used_carry ? 1 : (used_corner ? 2 : (used_half ? 3 : 4));
     else if(level == 1) level = used_corner ? 2 : (used_half ? 3 : 4);
@@ -3550,6 +3585,7 @@ static int fluid_place_wire_junctions(void)
     else                level = 4;
   }
   if(ok) {
+    if(fluid_trace_on()) my_free(_ALLOC_ID_, &fcase_held);
     fluid_g.junc_placed = my_calloc(_ALLOC_ID_, nw, sizeof(unsigned char));
     fluid_g.junc_nplaced = nw;
     for(n = 0; n < nw; n++) {
@@ -3561,6 +3597,11 @@ static int fluid_place_wire_junctions(void)
       xctx->wire[n].x2 = nc[4*n+2]; xctx->wire[n].y2 = nc[4*n+3];
       order_wire_points(n);
       fluid_g.junc_placed[n] = 1;
+      if(frozen && (pl[n] & 4) && fluid_trace_on())    /* issue 1817 */
+        my_mstrcat(_ALLOC_ID_, &fcase_held, "the wire ",
+                   fcase_seg(xctx->wire[n].x1, xctx->wire[n].y1, xctx->wire[n].x2, xctx->wire[n].y2),
+                   " of net ", xctx->wire[n].node ? xctx->wire[n].node : "", " was held where it is: ",
+                   why ? why : "", "\n", NULL);
     }
     xctx->prep_hash_wires = 0;
     xctx->prep_net_structs = 0;
@@ -3574,6 +3615,7 @@ static int fluid_place_wire_junctions(void)
       fluid_g.junc_frozen = (!others && mine == nplan) ? 2 : 1;
     } else fluid_g.junc_frozen = 0;
   }
+  my_free(_ALLOC_ID_, &why);
   my_free(_ALLOC_ID_, &nc);
   my_free(_ALLOC_ID_, &pl);
   return ok ? nplan : 0;
@@ -4078,6 +4120,7 @@ static void fluid_discard_snapshot(void);
 static FILE *fltrace_fp = NULL;
 static int   fltrace_enabled = -1;
 static char  fltrace_curpath[1024] = "";
+static long  fcase_off = 0;             /* issue 1817: where the recorded gesture starts in the file */
 
 int fluid_trace_on(void)
 {
@@ -4117,16 +4160,287 @@ const char *fltrace_runtime_start(const char *path)
 {
   if(fltrace_fp) { fflush(fltrace_fp); fclose(fltrace_fp); fltrace_fp = NULL; }
   if(!path || !path[0]) path = "/tmp/xschem_fltrace.log";
+  fcase_off = 0;                        /* issue 1817: a gesture in hand has its part of the log from here */
   fltrace_fp = fopen(path, "w");
   if(fltrace_fp) { my_strncpy(fltrace_curpath, path, S(fltrace_curpath)); fltrace_enabled = 1; }
   else { fltrace_curpath[0] = '\0'; fltrace_enabled = 0; }
   return fltrace_curpath;
 }
+static void fcase_end(void);
 const char *fltrace_runtime_stop(void)
 {
+  fcase_end();                          /* issue 1817: a move in hand has no case, and leaves no file */
   if(fltrace_fp) { fflush(fltrace_fp); fclose(fltrace_fp); fltrace_fp = NULL; }
   fltrace_enabled = 0;
   return fltrace_curpath;
+}
+/* ==== issue 1817: a refused move leaves a test case ==================================================
+ * While the trace is on, the gesture in hand is recorded in the Tcl array fluid_case_now: the sheet and
+ * the selection as they are before the move grabs anything, the selection after the grab, the anchor,
+ * every live step, and at END the totals. When the END verdict gives one of its three messages,
+ * fluid_case::save (fluid_case.tcl) writes all of it into a folder beside the log, with a script that
+ * makes the same move again. With the trace off none of this runs (one int compare per site). */
+static Xschem_ctx *fcase_ctx = NULL;   /* the sheet whose gesture is recorded, NULL = none */
+static char fcase_file[2][PATH_MAX];   /* the sheet before the move, and the one it would have made */
+static char *fcase_pin_text = NULL;
+
+static const char *fcase_xy(double x, double y)
+{
+  static char b[80];
+  my_snprintf(b, S(b), "(%.16g,%.16g)", x, y);
+  return b;
+}
+static const char *fcase_seg(double x1, double y1, double x2, double y2)
+{
+  static char b[160];
+  my_snprintf(b, S(b), "(%.16g,%.16g)-(%.16g,%.16g)", x1, y1, x2, y2);
+  return b;
+}
+static const char *fcase_pin(int inst, int pin)   /* good until the next call */
+{
+  const xSymbol *sym = xctx->inst[inst].ptr + xctx->sym;
+  double x, y;
+  get_inst_pin_coord(inst, pin, &x, &y);
+  my_free(_ALLOC_ID_, &fcase_pin_text);
+  my_mstrcat(_ALLOC_ID_, &fcase_pin_text, "pin ", get_tok_value(sym->rect[PINLAYER][pin].prop_ptr, "name", 0),
+             " of instance ", xctx->inst[inst].instname ? xctx->inst[inst].instname : "", " at ",
+             fcase_xy(x, y), NULL);
+  return fcase_pin_text;
+}
+static void fcase_set(const char *key, const char *val)
+{
+  Tcl_SetVar2(interp, "fluid_case_now", key, val ? val : "", TCL_GLOBAL_ONLY);
+}
+static void fcase_num(const char *key, double v)
+{
+  char b[40];
+  my_snprintf(b, S(b), "%.16g", v);
+  fcase_set(key, b);
+}
+static void fcase_event(const char *what, double x, double y)
+{
+  char b[120];
+  if(fcase_ctx != xctx) return;
+  my_snprintf(b, S(b), "%s %.16g %.16g", what, x, y);
+  Tcl_SetVar2(interp, "fluid_case_now", "events", b, TCL_GLOBAL_ONLY | TCL_APPEND_VALUE | TCL_LIST_ELEMENT);
+}
+/* one selected object, as the list {type layer index bits where name}; for a polygon the name is the
+ * flags of its points */
+static void fcase_object(Tcl_DString *d, const char *type, int c, int n, int bits, const char *where,
+                         const char *name)
+{
+  char b[80];
+  Tcl_DStringStartSublist(d);
+  Tcl_DStringAppendElement(d, type);
+  my_snprintf(b, S(b), "%d", c);    Tcl_DStringAppendElement(d, b);
+  my_snprintf(b, S(b), "%d", n);    Tcl_DStringAppendElement(d, b);
+  my_snprintf(b, S(b), "%d", bits); Tcl_DStringAppendElement(d, b);
+  Tcl_DStringAppendElement(d, where);
+  Tcl_DStringAppendElement(d, name ? name : "");
+  Tcl_DStringEndSublist(d);
+}
+static void fcase_selected(const char *key)
+{
+  Tcl_DString d;
+  int c, n, k;
+  Tcl_DStringInit(&d);
+  for(n = 0; n < xctx->wires; n++) if(xctx->wire[n].sel)
+    fcase_object(&d, "wire", 0, n, xctx->wire[n].sel,
+      fcase_seg(xctx->wire[n].x1, xctx->wire[n].y1, xctx->wire[n].x2, xctx->wire[n].y2), NULL);
+  for(n = 0; n < xctx->instances; n++) if(xctx->inst[n].sel)
+    fcase_object(&d, "instance", 0, n, xctx->inst[n].sel, fcase_xy(xctx->inst[n].x0, xctx->inst[n].y0),
+      xctx->inst[n].instname);
+  for(n = 0; n < xctx->texts; n++) if(xctx->text[n].sel)
+    fcase_object(&d, "text", 0, n, xctx->text[n].sel, fcase_xy(xctx->text[n].x0, xctx->text[n].y0),
+      xctx->text[n].txt_ptr);
+  for(c = 0; c < cadlayers; c++) {
+    for(n = 0; n < xctx->rects[c]; n++) if(xctx->rect[c][n].sel)
+      fcase_object(&d, "rect", c, n, xctx->rect[c][n].sel, fcase_seg(xctx->rect[c][n].x1,
+        xctx->rect[c][n].y1, xctx->rect[c][n].x2, xctx->rect[c][n].y2), NULL);
+    for(n = 0; n < xctx->lines[c]; n++) if(xctx->line[c][n].sel)
+      fcase_object(&d, "line", c, n, xctx->line[c][n].sel, fcase_seg(xctx->line[c][n].x1,
+        xctx->line[c][n].y1, xctx->line[c][n].x2, xctx->line[c][n].y2), NULL);
+    for(n = 0; n < xctx->arcs[c]; n++) if(xctx->arc[c][n].sel)
+      fcase_object(&d, "arc", c, n, xctx->arc[c][n].sel, fcase_xy(xctx->arc[c][n].x, xctx->arc[c][n].y), NULL);
+    for(n = 0; n < xctx->polygons[c]; n++) if(xctx->poly[c][n].sel) {
+      char *pts = NULL;
+      for(k = 0; k < xctx->poly[c][n].points; k++)
+        my_mstrcat(_ALLOC_ID_, &pts, xctx->poly[c][n].selected_point[k] ? "1 " : "0 ", NULL);
+      fcase_object(&d, "poly", c, n, xctx->poly[c][n].sel, fcase_xy(xctx->poly[c][n].x[0],
+        xctx->poly[c][n].y[0]), pts);
+      my_free(_ALLOC_ID_, &pts);
+    }
+  }
+  fcase_set(key, Tcl_DStringValue(&d));
+  Tcl_DStringFree(&d);
+}
+/* `xschem fluid_trace select <type> <layer> <index> <bits> [<point flags>]`: a replay puts one recorded
+ * object into the selection, with the same bits (a wire held by one end, a polygon by some points) */
+int fluid_case_select(int argc, const char *argv[])
+{
+  int c, n, k, bits;
+  if(argc < 7) return 0;
+  c = atoi(argv[4]); n = atoi(argv[5]); bits = atoi(argv[6]);
+  if(c < 0 || c >= cadlayers || n < 0) return 0;
+  if(!strcmp(argv[3], "wire") && n < xctx->wires) xctx->wire[n].sel = (unsigned short)bits;
+  else if(!strcmp(argv[3], "instance") && n < xctx->instances) xctx->inst[n].sel = (short)bits;
+  else if(!strcmp(argv[3], "text") && n < xctx->texts) xctx->text[n].sel = (short)bits;
+  else if(!strcmp(argv[3], "rect") && n < xctx->rects[c]) xctx->rect[c][n].sel = (unsigned short)bits;
+  else if(!strcmp(argv[3], "line") && n < xctx->lines[c]) xctx->line[c][n].sel = (unsigned short)bits;
+  else if(!strcmp(argv[3], "arc") && n < xctx->arcs[c]) xctx->arc[c][n].sel = (unsigned short)bits;
+  else if(!strcmp(argv[3], "poly") && n < xctx->polygons[c]) {
+    const char *p = argc > 7 ? argv[7] : "";
+    xctx->poly[c][n].sel = (unsigned short)bits;
+    for(k = 0; k < xctx->poly[c][n].points && p[0]; k++, p += p[1] ? 2 : 1)
+      xctx->poly[c][n].selected_point[k] = (p[0] == '1');
+  }
+  else return 0;
+  xctx->ui_state |= SELECTION;
+  xctx->need_reb_sel_arr = 1;
+  return 1;
+}
+/* `xschem fluid_trace box <index> <x1> <y1> <x2> <y2>`: a replay gives an instance the box it had (with
+ * its text, so it depends on the zoom it was measured at); 1 = it had another one */
+int fluid_case_box(int n, double x1, double y1, double x2, double y2)
+{
+  xInstance *p;
+  int differs;
+  if(n < 0 || n >= xctx->instances) return 1;
+  p = &xctx->inst[n];
+  differs = (p->x1 != x1 || p->y1 != y1 || p->x2 != x2 || p->y2 != y2);
+  p->x1 = x1; p->y1 = y1; p->x2 = x2; p->y2 = y2;
+  return differs;
+}
+/* write the sheet as it is now to <log without .log>_<what>.tmp, for fluid_case::save to pick up */
+static void fcase_sheet(int which, const char *what)
+{
+  size_t n = strlen(fltrace_curpath);
+  if(n > 4 && !strcmp(fltrace_curpath + n - 4, ".log")) n -= 4;
+  my_snprintf(fcase_file[which], S(fcase_file[which]), "%s", fltrace_curpath);
+  my_snprintf(fcase_file[which] + n, S(fcase_file[which]) - n, "_%s.tmp", what);
+  fcase_set(what, write_sheet_copy(fcase_file[which]) ? fcase_file[which] : "");
+}
+/* the gesture is over: drop what it recorded */
+static void fcase_end(void)
+{
+  int i;
+  fcase_ctx = NULL;
+  for(i = 0; i < 2; i++) {
+    if(fcase_file[i][0]) xunlink(fcase_file[i]);
+    fcase_file[i][0] = '\0';
+  }
+  my_free(_ALLOC_ID_, &fcase_why);
+  my_free(_ALLOC_ID_, &fcase_held);
+  my_free(_ALLOC_ID_, &fcase_base);
+  my_free(_ALLOC_ID_, &fj_reason);
+  my_free(_ALLOC_ID_, &fcase_pin_text);
+  Tcl_UnsetVar(interp, "fluid_case_now", TCL_GLOBAL_ONLY);
+}
+/* select_attached_nets() calls this before it grabs anything: the sheet and the user's own selection */
+void fluid_case_begin(void)
+{
+  Tcl_DString d;
+  char b[160];
+  int i;
+  fcase_end();
+  fltrace("FLTRACE case: the sheet and the selection before the move\n"); /* opens the log if nothing had */
+  if(!fluid_trace_on()) return;         /* it could not be opened */
+  fcase_sheet(0, "before");
+  fcase_selected("selection");
+  Tcl_DStringInit(&d);                  /* the symbols, and the boxes the routing passes see */
+  for(i = 0; i < xctx->instances; i++) {
+    const char *name = xctx->inst[i].ptr >= 0 ? xctx->sym[xctx->inst[i].ptr].name : xctx->inst[i].name;
+    Tcl_DStringAppendElement(&d, strcmp(xctx->file_version, "1.0") ? name : add_ext(name, ".sym"));
+  }
+  fcase_set("refs", Tcl_DStringValue(&d));
+  Tcl_DStringSetLength(&d, 0);
+  for(i = 0; i < xctx->instances; i++) {
+    my_snprintf(b, S(b), "%.16g %.16g %.16g %.16g", xctx->inst[i].x1, xctx->inst[i].y1,
+                xctx->inst[i].x2, xctx->inst[i].y2);
+    Tcl_DStringAppendElement(&d, b);
+  }
+  fcase_set("boxes", Tcl_DStringValue(&d));
+  Tcl_DStringFree(&d);
+  fcase_num("modified", xctx->modified);
+  fcase_num("zoom", xctx->zoom);
+}
+/* move START, once the gesture is armed */
+static void fcase_start(void)
+{
+  fcase_ctx = NULL;
+  if(!xctx->stretch_select || !Tcl_GetVar2(interp, "fluid_case_now", "selection", TCL_GLOBAL_ONLY)) return;
+  fcase_ctx = xctx;
+  fcase_off = fltrace_fp ? ftell(fltrace_fp) : 0;
+  fcase_selected("grabbed");
+  fcase_num("kissing", xctx->connect_by_kissing == 2);
+  fcase_num("kissed", xctx->kissing);
+  fcase_num("drag", xctx->drag_elements);
+  fcase_num("manhattan_lines", xctx->manhattan_lines);
+  fcase_event("start", xctx->x1, xctx->y1);
+}
+/* move END, when the totals are known and the delta is not applied yet */
+static void fcase_totals(double dx, double dy)
+{
+  if(fcase_ctx != xctx) return;
+  fcase_event("end", dx, dy);
+  fcase_num("dx", xctx->deltax);
+  fcase_num("dy", xctx->deltay);
+  fcase_num("rot", xctx->move_rot);
+  fcase_num("flip", xctx->move_flip);
+  fcase_num("rotatelocal", xctx->rotatelocal);
+  fcase_num("anchor_x", xctx->x1);
+  fcase_num("anchor_y", xctx->y1);
+}
+static void fcase_trace_lines(const char *txt)
+{
+  const char *e;
+  for(; txt && txt[0]; txt = e + (e[0] == '\n')) {
+    e = strchr(txt, '\n');
+    if(!e) e = txt + strlen(txt);
+    fltrace("FLTRACE why: %.*s\n", (int)(e - txt), txt);
+  }
+}
+/* the CIW line of a verdict: 1 refused, 2 held (nothing moved), 3 a wire held, the rest moved. With the
+ * trace on it says where the test case is, or why there is none; nothing here can undo the verdict. */
+static void fluid_move_said(int said)
+{
+  static const char *kind[] = {"", "refused", "held", "part held"};
+  char *msg = NULL, *where = NULL;
+  if(fluid_trace_on()) {
+    if(fcase_ctx != xctx) my_strdup(_ALLOC_ID_, &where, "no test case: the trace was started during the move");
+    else {
+      if(said == 1) fcase_trace_lines(fcase_why);
+      fcase_trace_lines(fcase_held);
+      fcase_set("why", said == 1 ? fcase_why : "");
+      fcase_set("held", fcase_held);
+      fcase_set("kind", kind[said]);
+      fcase_set("log", fltrace_curpath);
+      fcase_num("log_off", fcase_off);
+      fcase_set("sheet", xctx->sch[xctx->currsch]);
+      fcase_set("sheet_path", xctx->sch_path[xctx->currsch]);
+      fcase_num("sheet_level", xctx->currsch);
+      fcase_set("window", xctx->current_win_path);
+      fcase_num("has_window", has_x);
+      fcase_set("version", XSCHEM_VERSION);
+      tcleval("catch {fluid_case::save} fluid_case_said");
+      my_strdup2(_ALLOC_ID_, &where, tclgetvar("fluid_case_said"));
+      fltrace("FLTRACE case: %s\n", where);
+    }
+  }
+  if(has_x) {
+    if(said == 1) my_mstrcat(_ALLOC_ID_, &msg,
+      "move refused: would short/merge nets -- schematic left unchanged "
+      "(set fluid_enforce_invariants 0 to override; ", where ? where :
+      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", ")", NULL);
+    else my_mstrcat(_ALLOC_ID_, &msg, said == 2 ?
+      "wire not moved: it cannot be laid there without running over a pin or another net" :
+      "a wire was not moved: it cannot be laid there without running over a pin or another net",
+      where ? " (" : "", where ? where : "", where ? ")" : "", NULL);
+    tclsetvar("fluid_case_msg", msg);
+    tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::fluid_case_msg}");
+    my_free(_ALLOC_ID_, &msg);
+  }
+  my_free(_ALLOC_ID_, &where);
 }
 /* Compact ui_state bitmask -> static string, for FLUID_TRACE forensics (issue 0123 arm desync: the
  * STARTMOVE-vs-START_SYMPIN split that mis-routes a placement click into a tip-grab). */
@@ -4595,7 +4909,7 @@ void fluid_gesture_free(void)   /* NOT static: clear_schematic() (actions.c) clo
  * instance (skip net labels -- node[] echoes lab=) with two pins that were on DISTINCT named nets
  * at START and now resolve to the SAME net = a merge. Requires the START name snapshot; both pins
  * must be named at both times (an unconnected pin is P1's concern). Returns the merge count. */
-static int fluid_check_device_merge(void)
+static int fluid_check_device_merge(char **why)   /* why: issue 1817, the trace's text, or NULL */
 {
   int i, p, q, k = 0, merges = 0;
   if(!fluid_g.snap_pinnet || fluid_g.snap_npins <= 0) return 0;
@@ -4622,6 +4936,11 @@ static int fluid_check_device_merge(void)
           dbg(0, "fluid_editing INVARIANT (P2 device): instance '%s' pins %d,%d were on distinct "
                  "nets ('%s','%s'), now both on '%s' after move -- device short/merge\n",
                  xctx->inst[i].instname, p, q, bp, bq, ap);
+          if(why) {
+            my_mstrcat(_ALLOC_ID_, why, fcase_pin(i, p), " was on net ", bp, " and ", NULL);
+            my_mstrcat(_ALLOC_ID_, why, fcase_pin(i, q), " on net ", bq,
+                       "; after the move both are on net ", ap, "\n", NULL);
+          }
         }
       }
     }
@@ -5191,7 +5510,7 @@ static void fluid_remove_redundant_loops(void)
    * island split or device merge the geometric model cannot see. Fail CLOSED if the snapshot is not
    * comparable. On a trip, re-create the removed wires and leave the loop (never-worse). */
   if(!(fluid_g.snap_npins > 0 && fluid_count_pins() == fluid_g.snap_npins) ||
-     fluid_partition_changed() || fluid_check_device_merge()) {
+     fluid_partition_changed() || fluid_check_device_merge(NULL)) {
     for(i = 0; i < nsav; ++i) {
       storeobject(-1, sav[i].x1, sav[i].y1, sav[i].x2, sav[i].y2, WIRE, 0, 0, sav[i].prop);
       order_wire_coords(xctx->wires - 1);        /* touch() (pin attach) fails on an unordered wire */
@@ -9878,8 +10197,10 @@ static void fluid_shove_connected_wire(int orthogonal_wiring)
  * + the enf_short_base capture at the pristine snapshot): a PRE-EXISTING naming short on a net the
  * gesture never touched must NOT veto an otherwise-valid move (issue 0123 -- moving an isolated
  * segment of a clean net was refused because a foreign net elsewhere carried conflicting labels).
- * Requires inst[].node[]/wire[].node fresh (caller runs prepare_netlist_structs). */
-static int fluid_count_label_shorts(void)
+ * Requires inst[].node[]/wire[].node fresh (caller runs prepare_netlist_structs).
+ * Issue 1817, only while the trace is on: `ids` (the count before the move) gets the ids of the
+ * labels found, `why` (the count after it) one line for each, saying which were found before. */
+static int fluid_count_label_shorts(char **ids, char **why)
 {
   int i, w, shorts = 0;
   for(i = 0; i < xctx->instances; ++i) {
@@ -9902,6 +10223,16 @@ static int fluid_count_label_shorts(void)
           ++shorts;
           dbg(0, "fluid_editing INVARIANT (P2): net label '%s' (%s) on net '%s' -- "
                  "possible short/merge\n", intended, xctx->inst[i].instname, phys);
+          if(ids || why) {
+            char id[40];
+            my_snprintf(id, S(id), " %u ", xctx->inst[i].id);
+            if(ids) my_mstrcat(_ALLOC_ID_, ids, id, NULL);
+            else my_mstrcat(_ALLOC_ID_, why, "net label ", intended, " (instance ",
+                   xctx->inst[i].instname ? xctx->inst[i].instname : "", ") at ", fcase_xy(px, py),
+                   " touches the wire ", fcase_seg(xctx->wire[w].x1, xctx->wire[w].y1, xctx->wire[w].x2,
+                   xctx->wire[w].y2), " of net ", phys, fcase_base && strstr(fcase_base, id) ?
+                   " (it was on another net before the move too)\n" : "\n", NULL);
+          }
         }
         break;                                           /* first wire at the pin is enough */
       }
@@ -10490,7 +10821,7 @@ static int fluid_check_move_invariants(int short_baseline)
   prepare_netlist_structs(0);
   /* --- P2: no-short/merge (wire-level, see comment above). DELTA vs the gesture-START baseline:
    * only shorts THIS gesture INTRODUCED count toward the refuse signal. --- */
-  shorts = fluid_count_label_shorts();
+  shorts = fluid_count_label_shorts(NULL, fluid_trace_on() ? &fcase_why : NULL);
   short_delta = shorts - short_baseline;
   if(short_delta < 0) short_delta = 0;                   /* a gesture that HEALS a pre-existing short */
   /* --- P1: connectivity partition unchanged (pin-level, vs START snapshot) --- */
@@ -10509,7 +10840,13 @@ static int fluid_check_move_invariants(int short_baseline)
   }
   /* --- P2 (general): device-pin-merge -- catches a DEVICE short (no net label), the R18/v8 class
    * the label pass above misses. Runs BEFORE the snapshot is freed. --- */
-  dev_merges = fluid_check_device_merge();
+  if(shorts && fluid_trace_on()) {                        /* issue 1817 */
+    char n[200];
+    my_snprintf(n, S(n), "net labels on another net: %d after the move, %d before it (the baseline), "
+                "so %d count against the move\n", shorts, short_baseline, short_delta);
+    my_mstrcat(_ALLOC_ID_, &fcase_why, n, NULL);
+  }
+  dev_merges = fluid_check_device_merge(fluid_trace_on() ? &fcase_why : NULL);
   /* wire_label_ride.md S0: strand count BEFORE fluid_gesture_free() -- it reads the START
    * baseline in fluid_g, which the next line destroys. */
   strands = fluid_count_label_strands();
@@ -10737,9 +11074,11 @@ void move_objects(int what, int merge, double dx, double dy)
                 S(xctx->fluid_reroute_sch));
      xctx->fluid_reroute_settled = 0;
    }
+   if(fluid_trace_on()) fcase_start();                  /* issue 1817 */
   }
   if(what & ABORT)  /* abort operation */
   {
+   if(fcase_ctx) fcase_end();                           /* issue 1817 */
    /* incremental_wire_reroute.md Phase II: a fluid stretch that committed >=1 live RUBBER step has
     * mutated the live geometry. Roll it back to the pristine snapshot FIRST, so the rest of this
     * ABORT block (and the kissing pop_undo below) sees exactly the post-kiss/pre-move state a
@@ -10814,6 +11153,7 @@ void move_objects(int what, int merge, double dx, double dy)
   if(what & RUBBER)  /* draw objects while moving */
   {
    if(xctx->mousex_snap == xctx->x2 && xctx->mousey_snap == xctx->y2) return;
+   if(fluid_trace_on()) fcase_event("step", xctx->mousex_snap, xctx->mousey_snap); /* issue 1817 */
    /* incremental_wire_reroute.md Phase II: when a fluid stretch owns a snapshot, reroute LIVE on
     * every snap-grid step -- restore the pristine geometry and re-apply the CURRENT TOTAL delta
     * through the reroute pipeline (the shared geometry-commit block below, reached via commit_now).
@@ -10850,6 +11190,9 @@ void move_objects(int what, int merge, double dx, double dy)
     * overlay-XOR erase + bottom draw_selection redraw, which already shows the transform at once.) */
    int fluid_live = tclgetboolvar("fluid_editing") && (xctx->ui_state & STARTMOVE) &&
                     xctx->stretch_select && xctx->fluid_reroute_active;
+   if((what & (ROTATE | FLIP)) && fluid_trace_on())      /* issue 1817 */
+     fcase_event((what & ROTATE) ? ((what & ROTATELOCAL) ? "rotate_in_place" : "rotate") :
+                 ((what & ROTATELOCAL) ? "flip_in_place" : "flip"), xctx->mousex_snap, xctx->mousey_snap);
    if(what & ROTATE) {
     if(!fluid_live) draw_selection(xctx->gctiled,0);
     xctx->move_rot= (xctx->move_rot+1) & 0x3;
@@ -10943,6 +11286,7 @@ void move_objects(int what, int merge, double dx, double dy)
       /* a dirty fluid drag committed live steps that the roll-back above reverted to pristine --
        * repaint so the stale committed route is cleared from the canvas. */
       if(end_was_dirty) draw();
+      if(fcase_ctx) fcase_end();                        /* issue 1817 */
       return;
    }
 
@@ -10972,7 +11316,8 @@ void move_objects(int what, int merge, double dx, double dy)
         * geometry, so the END gate refuses only on shorts THIS gesture INTRODUCES. A pre-existing
         * naming short on a foreign net (that the move never touches) had been vetoing valid moves. */
        prepare_netlist_structs(0);
-       enf_short_base = fluid_count_label_shorts();
+       if(fluid_trace_on()) my_free(_ALLOC_ID_, &fcase_base);          /* issue 1817 */
+       enf_short_base = fluid_count_label_shorts(fluid_trace_on() ? &fcase_base : NULL, NULL);
      }
    }
    if((xctx->ui_state & PLACE_SYMBOL)) {
@@ -10986,6 +11331,7 @@ void move_objects(int what, int merge, double dx, double dy)
      xctx->deltax = dx;
      xctx->deltay = dy;
    }
+   if(fluid_trace_on()) fcase_totals(dx, dy);           /* issue 1817 */
    } /* end if(!commit_now): END-only pre-commit finalizers */
 
    /* issue 1716: HOLD every set_modify() the commit pipeline below makes, on the two paths where
@@ -11116,6 +11462,7 @@ void move_objects(int what, int merge, double dx, double dy)
    fluid_g.junction_on = (attempt == 0);              /* issue 1740: same ladder, same reason */
    fluid_g.junc_wrote = 0;
    fluid_g.junc_frozen = 0;
+   if(fluid_trace_on()) my_free(_ALLOC_ID_, &fcase_held);
    for(leg = 0; leg < nlegs; ++leg) {
    /* issue 0085: attempt 2 runs the shared region with orthogonal relaying OFF (rigid diagonal
     * relay): place_moved_wire's else-branch just translates the moved endpoint, laying NO new
@@ -12063,6 +12410,7 @@ void move_objects(int what, int merge, double dx, double dy)
       * 0094/0098/0099 class the checker merely PRINTED while it shipped). */
      {
        int enforce = tclgetboolvar("fluid_enforce_invariants");
+       int said = 0;            /* issue 1817: which message the verdict gives, see fluid_move_said() */
        int p2bad = fluid_check_move_invariants(enf_short_base);  /* sets fluid_last_move_* AND returns delta-shorts+dev_merges */
        fltrace("FLTRACE move: fluid_enforce_invariants=%d p2_merges=%d short_base=%d enf_snapped=%d\n",
                enforce, p2bad, enf_short_base, enf_snapped);
@@ -12078,6 +12426,8 @@ void move_objects(int what, int merge, double dx, double dy)
           * (deterministic tool-wire ids), rebuild sel_array + movelastsel (dce0bea6 overflow guard). */
          unsigned int saved_ui = xctx->ui_state;
          int saved_preview_n = xctx->preview_sel_n; /* issue 0244 -- see fluid_reroute_restore() */
+         said = (junc_frozen_end == 2 && !(enforce && p2bad)) ? 2 : 1;
+         if(fcase_ctx == xctx) fcase_sheet(1, "attempted");    /* issue 1817 */
          mem_restore_slot(&enf_snap, 0);
          xctx->ui_state = saved_ui;
          xctx->preview_sel_n = saved_preview_n;
@@ -12112,23 +12462,15 @@ void move_objects(int what, int merge, double dx, double dy)
           * already dirtied the sheet and the passes had written the refused geometry to the ~. */
          if(enf_mod_before) set_modify(-1);
          else set_modify(0);
-         if(has_x && junc_frozen_end == 2 && !(enforce && p2bad))
-           tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {"
-                      "wire not moved: it cannot be laid there without running over a pin "
-                      "or another net}}", NULL);
-         else if(has_x)
-           tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {"
-                      "move refused: would short/merge nets -- schematic left unchanged "
-                      "(set fluid_enforce_invariants 0 to override; see FLUID_TRACE)}}", NULL);
          fltrace("FLTRACE move: ENFORCE REFUSED (P2 shorts+dev_merges=%d, held=%d) -- "
                  "restored pristine, dropped undo push\n", p2bad, junc_frozen_end);
        } else {
+         if(junc_frozen_end) said = 3;                 /* held, but something else did move */
+         if(said && fcase_ctx == xctx) fcase_sheet(1, "attempted");   /* issue 1817 */
          set_modify(1); /* must be before draw() if floaters present, to force cached-value update */
-         if(has_x && junc_frozen_end)                  /* held, but something else did move */
-           tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {"
-                      "a wire was not moved: it cannot be laid there without running over a pin "
-                      "or another net}}", NULL);
        }
+       if(said) fluid_move_said(said);
+       if(fcase_ctx || fluid_trace_on()) fcase_end();
      }
      draw();
      if(enf_snapped) mem_snapshot_free(&enf_snap);

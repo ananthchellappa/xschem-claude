@@ -4373,7 +4373,10 @@ static int xschem_cmds_f(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   Runtime FLUID_TRACE control for the Help>Debug menu (issue 0123). `start <path>` opens a
      *   fresh (truncated) trace file and enables tracing; `stop` flush+closes and disables; `status`
      *   reports on/off. start returns the open path (or "" on failure), stop the last path -- so the
-     *   caller can echo the filename in the CIW. No xctx needed: the trace file is process-global. */
+     *   caller can echo the filename in the CIW. No xctx needed: the trace file is process-global.
+     *   load | write | select | box: what the replay of a test case needs (issue 1817,
+     *   fluid_case.tcl): read and write a sheet with its wires as they are, put one object into
+     *   the selection with its bits, give an instance the box it had. */
     else if(!strcmp(argv[1], "fluid_trace"))
     {
       if(argc > 2 && !strcmp(argv[2], "start")) {
@@ -4384,8 +4387,23 @@ static int xschem_cmds_f(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_SetResult(interp, (char *)(p ? p : ""), TCL_VOLATILE);
       } else if(argc > 2 && !strcmp(argv[2], "status")) {
         Tcl_SetResult(interp, fluid_trace_on() ? "on" : "off", TCL_STATIC);
+      } else if(argc > 3 && xctx && !strcmp(argv[2], "load")) {
+        int ret;
+        if(argc > 5 && atof(argv[5]) > 0.0) { xctx->zoom = atof(argv[5]); xctx->mooz = 1 / xctx->zoom; }
+        ret = load_sheet_as_is(argv[3]);
+        if(argc > 4) xctx->manhattan_lines = atoi(argv[4]);
+        Tcl_SetResult(interp, ret ? "1" : "0", TCL_STATIC);
+      } else if(argc > 3 && xctx && !strcmp(argv[2], "write")) {
+        Tcl_SetResult(interp, write_sheet_copy(argv[3]) ? "1" : "0", TCL_STATIC);
+      } else if(argc > 6 && xctx && !strcmp(argv[2], "select")) {
+        Tcl_SetResult(interp, fluid_case_select(argc, argv) ? "1" : "0", TCL_STATIC);
+      } else if(argc > 7 && xctx && !strcmp(argv[2], "box")) {
+        Tcl_SetResult(interp, fluid_case_box(atoi(argv[3]), atof(argv[4]), atof(argv[5]), atof(argv[6]),
+                                             atof(argv[7])) ? "1" : "0", TCL_STATIC);
       } else {
-        Tcl_SetResult(interp, "usage: xschem fluid_trace start <path> | stop | status", TCL_STATIC);
+        Tcl_SetResult(interp, "usage: xschem fluid_trace start <path> | stop | status | load <file> [<manhattan_lines> <zoom>] | "
+          "write <file> | select <type> <layer> <index> <bits> [<point flags>] | "
+          "box <index> <x1> <y1> <x2> <y2>", TCL_STATIC);
         return TCL_ERROR;
       }
     }

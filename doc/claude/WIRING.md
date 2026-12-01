@@ -51,7 +51,12 @@ retrospective), `doc/claude/specs/nice_drag_rerouting.md` (the P1–P8 contract)
 11. **`prepare_netlist_structs(0)` frees every `wire[].node` string** — never hoist a
     `node` pointer across anything that might call it (UAF, move.c:3948-3953).
 12. **fltrace, not stderr** — GUI launch freopens stderr to /dev/null. `FLUID_TRACE=path`
-    writes to a dedicated file (move.c:1986-1997).
+    writes to a dedicated file (`fltrace()`, move.c). While the trace is on, a refused or held
+    move leaves a test case in `<log>_refused_<n>/` (issue 1817, `src/fluid_case.tcl`): read
+    `why.txt` first, then make the move again with
+    `./src/xschem --nogui --pipe -q --nolog --script <folder>/case.tcl`, which says whether the
+    verdict, the reasons and the geometry are the recorded ones. A variable move.c newly reads
+    goes into `fluid_case::vars` (row V1 of `test_fluid_capture_1817`).
 
 ---
 

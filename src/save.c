@@ -6080,6 +6080,26 @@ static void write_xschem_file(FILE *fd)
   save_inst(fd, 0);
 }
 
+/* issue 1817: write the sheet as it is in memory, split wires and all (as the autosave does, and as a
+ * save does not), and touch nothing else: not the backup, the flags, the timestamps or the EMBEDDED
+ * marks save_inst() rewrites. 0 = it could not be written. */
+int write_sheet_copy(const char *fname)
+{
+  FILE *fd;
+  int i, err, *flags;
+
+  if(!(fd = fopen(fname, "w"))) return 0;
+  flags = my_malloc(_ALLOC_ID_, (xctx->symbols + 1) * sizeof(int));
+  for(i = 0; i < xctx->symbols; i++) flags[i] = xctx->sym[i].flags & EMBEDDED;
+  write_xschem_file(fd);
+  for(i = 0; i < xctx->symbols; i++)
+    xctx->sym[i].flags = (xctx->sym[i].flags & ~EMBEDDED) | flags[i];
+  my_free(_ALLOC_ID_, &flags);
+  err = ferror(fd);
+  if(fclose(fd)) err = 1;
+  return !err;
+}
+
 static void load_text(FILE *fd)
 {
   int i;
@@ -7132,6 +7152,9 @@ void link_symbols_to_instances(int from)
   }
 }
 
+/* issue 1817: a replay must see the recorded sheet, not a tidied one (load_sheet_as_is()) */
+static int load_as_is = 0;
+
 /* ALWAYS use absolute pathname for fname!!!
  * alert = 0 --> do not show alert if file not existing */
 int load_schematic(int load_symbols, const char *fname, int reset_undo, int alert)
@@ -7322,14 +7345,14 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
      * on the first descend/close. Snapshot the clean state and restore it if the only
      * change came from this normalization. */
     int mod_before_norm = xctx->modified;
-    check_collapsing_objects();
+    if(!load_as_is) check_collapsing_objects();
     /* Wire-segment maintenance: split each wire at its interior attachment points into
      * independent clickable segments, then trim/merge (pin-aware). Runs inside the
      * mod_before_norm revert so a freshly-opened file is not flagged modified, and under
      * no_autosave. In-memory only: coalesce-on-save (W4, save_wire -> merge_collinear_wires)
      * re-joins these splits on save, so the on-disk .sch stays byte-stable (D1).
      * See doc/claude/specs/wire_segment_splitting.md (W1, W4). */
-    if(reset_undo && tclgetboolvar("autotrim_wires")) maintain_wire_segments();
+    if(reset_undo && !load_as_is && tclgetboolvar("autotrim_wires")) maintain_wire_segments();
     if(reset_undo && !mod_before_norm && xctx->modified) set_modify(0);
   }
   update_conn_cues(WIRELAYER, 0, 0);
@@ -7361,6 +7384,21 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
    * cleared, re-read or re-attached (the reverted 0683 attempt's data-loss
    * regression, 0683 section 7). */
   annot_show_check_root();
+  return ret;
+}
+
+/* issue 1817: load a sheet write_sheet_copy() wrote, for a replay: no split, trim or join, and no
+ * dropped zero-length wire, so the wires are the recorded ones in the recorded order */
+int load_sheet_as_is(const char *fname)
+{
+  int ret;
+  clear_all_hilights();
+  unselect_all(1);
+  xctx->currsch = 0;
+  remove_symbols();
+  load_as_is = 1;
+  ret = load_schematic(1, fname, 1, 0);
+  load_as_is = 0;
   return ret;
 }
 

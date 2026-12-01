@@ -5143,6 +5143,10 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   number; the private tree's `NUMBERING.md` holds it only inside the range 1782 to 1789,
   which it records as skipped by that clone.
 
+- **1817**: `1817-a-refused-move-leaves-nothing-to-reproduce-it-with.md`, done: with the FLUID trace
+  on, a refused move leaves a test case (the user, 2026-11-30). Out of order: the number came with
+  the change.
+
 **The next free number is 1788.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

@@ -31,7 +31,7 @@ put /local/install_shares {
  wave_viewer.tcl cmdmode.tcl calculator.tcl results.tcl op_annot.tcl op_param_lists.tcl
  rdw.tcl optexport_measures.py optexport_measures.tcl
  opserver.tcl opa.tcl opa_window.tcl
- startup_quiz.tcl startup_quiz_bank.tcl
+ startup_quiz.tcl startup_quiz_bank.tcl fluid_case.tcl
 }
 
 # generate a list of objects from the list of source files

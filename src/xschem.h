@@ -3912,6 +3912,12 @@ extern void fltrace(const char *fmt, ...);
 extern const char *fltrace_uistate(unsigned int s);
 extern const char *fltrace_runtime_start(const char *path);
 extern const char *fltrace_runtime_stop(void);
+/* issue 1817, the test case of a refused move (move.c, save.c, fluid_case.tcl) */
+extern void fluid_case_begin(void);
+extern int fluid_case_select(int argc, const char *argv[]);
+extern int fluid_case_box(int n, double x1, double y1, double x2, double y2);
+extern int write_sheet_copy(const char *fname);
+extern int load_sheet_as_is(const char *fname);
 extern void check_collapsing_objects();
 extern void redraw_w_a_l_r_p_z_rubbers(int force); /* redraw wire, arcs, line, polygon rubbers */
 extern void copy_objects(int what);

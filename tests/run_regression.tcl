@@ -204,7 +204,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
                   "headless/test_wire_drag_junction_1740" \
-                  "headless/test_opa_engine"]
+                  "headless/test_opa_engine" \
+                  "headless/test_fluid_capture_1817"]
+## `headless/test_fluid_capture_1817` IS IN BOTH LISTS, registered in the change that creates it (issue
+## 1817): with the FLUID trace on a refused move, or a held wire, leaves a test case; what it holds, that
+## nothing else changes, and its replay in a fresh process for every kind of move, with symbols changed
+## after the capture and with hostile names. Band G (the pointer, the keys, the CIW lines) prints one
+## LOWERCASE `skip:` line here: it needs a window. Epilogue checked against `banner_complete` on real
+## captured output of both arms.
 ## `headless/test_opa_engine` IS IN THIS LIST ALONE: the OP Analyzer's engine and its
 ## resident ngspice (doc/claude/specs/op_analyzer.md), with no window. Its rows from V
 ## on need a real ngspice, `stdbuf` and `mkfifo`, and from E on the sky130 models too;
@@ -1224,7 +1231,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
                   "headless/test_wire_drag_junction_1740" \
-                  "headless/test_opa_window"]
+                  "headless/test_opa_window" \
+                  "headless/test_fluid_capture_1817"]
+## `headless/test_fluid_capture_1817` IS ALSO IN `hcases` (see the note there): this entry is its display
+## arm, which adds band G.
 ## `headless/test_opa_window` IS IN THIS LIST ALONE: the OP Analyzer's window
 ## (doc/claude/specs/op_analyzer.md) with real events, src/cadence_style_rc sourced. It
 ## leaves at its first line when there is no window. From row L1 on it needs a real

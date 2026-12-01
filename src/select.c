@@ -2204,6 +2204,7 @@ void select_attached_nets(void)
    * position that the final redraw does not clear (issue 0117). Suppress the draw there. */
   int fast = xctx->select_attached_nodraw ? 3 : 1;
 
+  if(fluid_trace_on() && !xctx->select_attached_nodraw) fluid_case_begin(); /* issue 1817 */
   hash_wires();
   rebuild_selected_array();
   /* mark this move as a stretch move so move_objects(END) runs the Phase-5

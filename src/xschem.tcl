@@ -18672,6 +18672,9 @@ source $XSCHEM_SHAREDIR/opa.tcl
 source $XSCHEM_SHAREDIR/opa_window.tcl
 # Slick per-field "Edit Properties" form (replaces the legacy raw-text dialog)
 source $XSCHEM_SHAREDIR/property_form.tcl
+# The test case a refused move leaves while the FLUID trace is on, and its replay (issue
+# 1817). Proc definitions only. Listed in src/Makefile.in's install_shares (issue 0424).
+source $XSCHEM_SHAREDIR/fluid_case.tcl
 # Alt-2 schematic<->symbol view toggle (action view.toggle_view_type;
 # doc/claude/specs/alt2_toggle_view.md). Sourced unconditionally so the default keymap
 # binding works without cadence_style_rc; depends on library_defs.tcl above.
@@ -18761,15 +18764,12 @@ if {[catch {source $XSCHEM_SHAREDIR/startup_quiz.tcl} startup_quiz_source_err]} 
 # issue 0123: Help>Debug FLUID_TRACE control. Start picks a PID-named file in the system temp dir
 # and hands the path to the C side (`xschem fluid_trace start <path>`), then reports it in the CIW so
 # the user knows where to find it. Stop closes it. Portable temp-dir pick (TMPDIR/TEMP/TMP, else /tmp).
+# While it is on, a refused move is also saved as a test case beside the log (issue 1817, fluid_case.tcl).
 proc fluid_trace_start {} {
-  set tdir /tmp
-  foreach v {TMPDIR TEMP TMP} {
-    if {[info exists ::env($v)] && $::env($v) ne {}} { set tdir $::env($v); break }
-  }
-  set fn [file join $tdir "xschem_fltrace_[pid].log"]
+  set fn [file join [fluid_case::tmpdir] "xschem_fltrace_[pid].log"]
   set path [xschem fluid_trace start $fn]
   if {[info procs ciw_echo] ne {}} {
-    if {$path ne {}} { ciw_echo "FLUID trace STARTED -> $path" result } \
+    if {$path ne {}} { ciw_echo "FLUID trace STARTED -> $path (a refused move will be saved as a test case beside it)" result } \
     else { ciw_echo "FLUID trace: could NOT open $fn" error }
   }
 }
