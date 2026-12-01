@@ -208,7 +208,11 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_fluid_capture_1817" \
                   "headless/test_move_floating_pin_1819" \
                   "headless/test_move_landing_1822_1824" \
-                  "headless/test_move_rail_tail_1825"]
+                  "headless/test_move_rail_tail_1825" \
+                  "headless/test_label_ride_net_1831"]
+## `headless/test_label_ride_net_1831` IS IN `hcases` ONLY, registered in the change that creates it (issues
+## 1831, 1827): a label rides only to copper of its own net, and a turned wire takes its labels along. It
+## sends no events and maps no window. Epilogue checked against `banner_complete` on real captured output.
 ## `headless/test_move_rail_tail_1825` IS IN BOTH LISTS, registered in the change that creates it (issue
 ## 1825): a wire dragged whole keeps its free ends and the labels on them, and what the drag itself left
 ## over still goes. Band G (a real drag with pointer events) prints one LOWERCASE `skip:` line here: it

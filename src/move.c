@@ -2306,6 +2306,7 @@ static const char *fcase_pin(int inst, int pin);
 static void fluid_mark_user_protected(unsigned char *prot);
 static int fluid_wire_is_user_selected(int k);
 static int fluid_users_part(double jx, double jy, double tx, double ty, int carried, double *kx, double *ky);
+static int fluid_landed_on(double fx, double fy);
 /* issue 0092 (along-axis wire-drag overshoot): after a fluid stretch drags a same-net wire ALONG its own
  * axis, a dangling overshoot stub + solder dot is left instead of the riser being shoved. This END pass
  * shoves the riser column (or trims the stub) -- defined after fluid_straighten_reversals (shares its
@@ -3713,6 +3714,7 @@ static void remove_move_orphan_wires(void)
      * wire the moved pin merely landed on (TC11) is never deleted */
     if(!coord_was_grabbed(fx, fy)) continue;
     if(fluid_users_part(kx, ky, fx, fy, 0, &ux, &uy)) continue; /* issue 1825: a wire the user dragged too */
+    if(fluid_landed_on(fx, fy)) continue;          /* issue 1825: a moved pin only landed on it */
     /* kept end must be on a MOVED pin (this move produced/dragged the stub there) ... */
     if(!point_on_moving_pin(kx, ky)) continue;
     /* ... and that pin must be redundantly served by another wire, else the stub is
@@ -5960,27 +5962,55 @@ static int fluid_users_part(double jx, double jy, double tx, double ty, int carr
   return ret;
 }
 
+/* issue 1825: the stub from a moved pin to the free end (fx,fy): is it a piece of a wire that was on no moved
+ * pin at START? A wire grabbed at the end of a dragged one can be landed on like any other, and its free
+ * end is at a grabbed place (coord_was_grabbed()) all the same. */
+static int fluid_landed_on(double fx, double fy)
+{
+  int j, e, other = 0;
+  if(!fluid_g.start_wire || xctx->fluid_startsel_wires <= 0) return 0;
+  if(xctx->rotatelocal && (xctx->move_rot || xctx->move_flip)) return 0;  /* each pin has a pivot of its own */
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    if(!w->sel || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    for(e = 0; e < 2; ++e) {
+      double x, y;
+      if((e ? w->x2 : w->x1) != fx || (e ? w->y2 : w->y1) != fy) continue;
+      fluid_start_end_moved(w, !e, &x, &y);
+      if(point_on_moving_pin(x, y)) return 0;
+      other = 1;
+    }
+  }
+  return other;
+}
+
+/* issue 1825: does wire n lie, at more than a point, on START wire w -- where the drag took it, if moved? */
+static int fluid_wire_lies_on(const xWire *n, const fluid_startwire_t *w, int moved)
+{
+  double ax = w->x1, ay = w->y1, bx = w->x2, by = w->y2, ux, uy, t1, t2;
+  if(n->x1 == n->x2 && n->y1 == n->y2) return 0;
+  if(moved) {
+    fluid_start_end_moved(w, 0, &ax, &ay);
+    fluid_start_end_moved(w, 1, &bx, &by);
+  }
+  ux = bx - ax; uy = by - ay;
+  if(ux * (n->y1 - ay) != uy * (n->x1 - ax) || ux * (n->y2 - ay) != uy * (n->x2 - ax)) return 0;
+  t1 = ux * (n->x1 - ax) + uy * (n->y1 - ay);
+  t2 = ux * (n->x2 - ax) + uy * (n->y2 - ay);
+  return (t1 > 0.0 || t2 > 0.0) && (t1 < ux * ux + uy * uy || t2 < ux * ux + uy * uy);
+}
+
 /* issue 1825: is wire k the user's own: one that was selected, or one that lies where a wire that was
  * dragged whole now is? A trim that merges the user's wire with another may keep the other one's id, and
  * the piece that a split makes gets a new one, so the id alone does not say it. */
 static int fluid_wire_is_users(int k)
 {
-  const xWire *n = &xctx->wire[k];
   int j;
   if(fluid_wire_is_user_selected(k)) return 1;
-  if(xctx->fluid_startsel_wires <= 0 || !fluid_g.start_wire || (n->x1 == n->x2 && n->y1 == n->y2)) return 0;
-  for(j = 0; j < fluid_g.start_nwire; ++j) {
-    const fluid_startwire_t *w = &fluid_g.start_wire[j];
-    double ax, ay, bx, by, ux, uy, t1, t2;
-    if(!fluid_start_wire_is_users(w)) continue;
-    fluid_start_end_moved(w, 0, &ax, &ay);
-    fluid_start_end_moved(w, 1, &bx, &by);
-    ux = bx - ax; uy = by - ay;
-    if(ux * (n->y1 - ay) != uy * (n->x1 - ax) || ux * (n->y2 - ay) != uy * (n->x2 - ax)) continue;
-    t1 = ux * (n->x1 - ax) + uy * (n->y1 - ay);
-    t2 = ux * (n->x2 - ax) + uy * (n->y2 - ay);
-    if((t1 > 0.0 || t2 > 0.0) && (t1 < ux * ux + uy * uy || t2 < ux * ux + uy * uy)) return 1;
-  }
+  if(xctx->fluid_startsel_wires <= 0 || !fluid_g.start_wire) return 0;
+  for(j = 0; j < fluid_g.start_nwire; ++j)
+    if(fluid_start_wire_is_users(&fluid_g.start_wire[j]) &&
+       fluid_wire_lies_on(&xctx->wire[k], &fluid_g.start_wire[j], 1)) return 1;
   return 0;
 }
 
@@ -10743,6 +10773,128 @@ static int fluid_count_label_strands(void)
  * inconsistency between the two placement paths and is closed on its own merits, not by S1.
  */
 
+/* issue 1831: the rider's NET. Where the owner's id is gone the owner is any wire of the right direction
+ * through a point, and another net's wire can be there: the label named that net. So the gesture remembers
+ * what was on which net at START (geometry only, no names: two islands of one name are two nets here) --
+ * the device pins, and the wires -- and a wire at END is the rider's own if its connected copper has one
+ * of them. */
+typedef struct { int net; unsigned int id; unsigned short sel; double x1, y1, x2, y2; } Ride_net_wire;
+typedef struct { int net; unsigned int iid; int pin; } Ride_net_pin;
+static struct { Ride_net_wire *w; int nw; Ride_net_pin *p; int np;
+                int *end; } ride_net;             /* end: the net of each wire now, for one apply */
+
+static void ride_net_free(void)
+{
+  my_free(_ALLOC_ID_, &ride_net.w);
+  my_free(_ALLOC_ID_, &ride_net.p);
+  my_free(_ALLOC_ID_, &ride_net.end);
+  ride_net.nw = ride_net.np = 0;
+}
+
+static int ride_net_holds(int w, double x, double y)
+{
+  const xWire *n = &xctx->wire[w];
+  return !(n->x1 == n->x2 && n->y1 == n->y2) && touch(n->x1, n->y1, n->x2, n->y2, x, y);
+}
+
+/* the net of every wire as the sheet is now: the index of one of its wires */
+static void ride_net_flood(int *net)
+{
+  int k, m;
+  for(k = 0; k < xctx->wires; ++k) net[k] = k;
+  for(k = 0; k < xctx->wires; ++k)
+    for(m = 0; m < k; ++m)
+      if(fluid_wires_touch(k, m)) net[fluid_uf_find(net, k)] = fluid_uf_find(net, m);
+  for(k = 0; k < xctx->wires; ++k) net[k] = fluid_uf_find(net, k);
+}
+
+static void ride_net_start(void)
+{
+  int i, k, p, np;
+  int *net = my_malloc(_ALLOC_ID_, (xctx->wires + 1) * sizeof(int));
+  ride_net_free();
+  ride_net.w = my_malloc(_ALLOC_ID_, (xctx->wires + 1) * sizeof(Ride_net_wire));
+  ride_net_flood(net);
+  for(k = 0; k < xctx->wires; ++k) {
+    const xWire *n = &xctx->wire[k];
+    Ride_net_wire *w = &ride_net.w[ride_net.nw++];
+    w->net = net[k]; w->id = n->id; w->sel = n->sel; w->x1 = n->x1; w->y1 = n->y1; w->x2 = n->x2; w->y2 = n->y2;
+  }
+  for(i = 0; i < xctx->instances; ++i) {
+    if(xctx->inst[i].ptr < 0 || inst_is_netlabel(i)) continue;   /* a label is not what makes the net */
+    np = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    for(p = 0; p < np; ++p) {
+      double x, y;
+      get_inst_pin_coord(i, p, &x, &y);
+      for(k = 0; k < xctx->wires && !ride_net_holds(k, x, y); ++k) ;
+      if(k == xctx->wires) continue;
+      my_realloc(_ALLOC_ID_, &ride_net.p, (ride_net.np + 1) * sizeof(Ride_net_pin));
+      ride_net.p[ride_net.np].net = net[k];
+      ride_net.p[ride_net.np].iid = xctx->inst[i].id;
+      ride_net.p[ride_net.np++].pin = p;
+    }
+  }
+  my_free(_ALLOC_ID_, &net);
+}
+
+/* is a device pin on net `root`, as the sheet is now? */
+static int ride_net_has_pin(int root)
+{
+  int i, k, p;
+  for(i = 0; i < xctx->instances; ++i) {
+    if(xctx->inst[i].ptr < 0 || inst_is_netlabel(i)) continue;
+    for(p = 0; p < (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER]; ++p) {
+      double x, y;
+      get_inst_pin_coord(i, p, &x, &y);
+      for(k = 0; k < xctx->wires; ++k) if(ride_net.end[k] == root && ride_net_holds(k, x, y)) return 1;
+    }
+  }
+  return 0;
+}
+
+/* is wire `wi`, as the sheet is now, of START net `net`? A device pin that was on the net is on wi's copper,
+ * or a wire of the net is there. */
+static int ride_net_is(int net, int wi)
+{
+  int i, j, k, part = 0;
+  if(net < 0 || !ride_net.w || !ride_net.end) return 1;    /* nothing was remembered: no opinion */
+  for(j = 0; j < ride_net.np; ++j) {
+    double x, y;
+    if(ride_net.p[j].net != net) continue;
+    i = inst_index_from_id(ride_net.p[j].iid);
+    if(i < 0 || xctx->inst[i].ptr < 0) continue;
+    get_inst_pin_coord(i, ride_net.p[j].pin, &x, &y);
+    for(k = 0; k < xctx->wires; ++k) if(ride_net.end[k] == ride_net.end[wi] && ride_net_holds(k, x, y)) return 1;
+  }
+  for(j = 0; j < ride_net.nw; ++j) {
+    const Ride_net_wire *w = &ride_net.w[j];
+    fluid_startwire_t s;
+    double x[2], y[2];
+    int e, whole, ends = 0, on = 0;
+    if(w->net != net || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    s.x1 = w->x1; s.y1 = w->y1; s.x2 = w->x2; s.y2 = w->y2;
+    /* the wire is where its id is (the junction placement, for one, puts a dragged wire elsewhere). With
+     * the id gone in a merge it is where it was, or where the drag takes it. */
+    i = wire_index_from_id(w->id);
+    if(i >= 0 && ride_net.end[i] == ride_net.end[wi]) return 1;
+    if(i >= 0) continue;
+    whole = w->sel && w->sel != SELECTED1 && w->sel != SELECTED2;
+    for(e = 0; e < 2; ++e) {
+      x[e] = e ? w->x2 : w->x1; y[e] = e ? w->y2 : w->y1;
+      if(whole) fluid_start_end_moved(&s, e, &x[e], &y[e]);
+    }
+    for(k = 0; k < xctx->wires; ++k) {
+      if(ride_net.end[k] != ride_net.end[wi]) continue;
+      for(e = 0; e < 2; ++e) if(ride_net_holds(k, x[e], y[e])) ends |= 1 << e;
+      if(fluid_wire_lies_on(&xctx->wire[k], &s, whole)) on = 1;
+    }
+    /* all of it, or, where no other net's pin is on the copper, a part of it or its anchored end */
+    if(on && ends == 3) return 1;
+    if(w->sel == SELECTED1 ? ends & 2 : w->sel == SELECTED2 ? ends & 1 : on) part = 1;
+  }
+  return part && !ride_net_has_pin(ride_net.end[wi]);
+}
+
 /* Owner resolution, both steps mandatory (spec §11 hazard B -- the single most dangerous finding
  * in the preflight). wire_store_split() (store.c:404) gives the NEW head a fresh id while the
  * SOURCE keeps its id and is rewritten into the TAIL (check.c:719-721), so a captured id can
@@ -10756,7 +10908,7 @@ static int fluid_count_label_strands(void)
  * along the TRANSFORMED direction". Same two mandatory steps, same failure modes -- hazard (B)
  * says do not write a second resolver, so both modes call this one with their own (anchor,
  * direction) pair. */
-static int label_ride_owner_at(unsigned int wid, double ax, double ay, double dx, double dy)
+static int label_ride_owner_at(unsigned int wid, int net, double ax, double ay, double dx, double dy)
 {
   int i;
   if(!wid) return -1;                               /* pin anchor: there is no owner wire */
@@ -10777,7 +10929,8 @@ static int label_ride_owner_at(unsigned int wid, double ax, double ay, double dx
     double ex = xctx->wire[i].x2 - xctx->wire[i].x1, ey = xctx->wire[i].y2 - xctx->wire[i].y1;
     if(ex == 0.0 && ey == 0.0) continue;
     if(dx * ey - dy * ex != 0.0) continue;
-    if(touch(xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2, ax, ay))
+    if(touch(xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2, ax, ay) &&
+       ride_net_is(net, i))                          /* issue 1831: another net's wire can be there */
       return i;
   }
   return -1;
@@ -10786,7 +10939,7 @@ static int label_ride_owner_at(unsigned int wid, double ax, double ay, double dx
 /* LEASH's call: the START anchor, along the captured owner's START direction. */
 static int label_ride_owner(const Label_ride *r)
 {
-  return label_ride_owner_at(r->wid, r->ax, r->ay, r->sx2 - r->sx1, r->sy2 - r->sy1);
+  return label_ride_owner_at(r->wid, r->net, r->ax, r->ay, r->sx2 - r->sx1, r->sy2 - r->sy1);
 }
 
 /* Grow the resolved owner into the maximal COLLINEAR RUN of wires through the START anchor, and
@@ -10879,6 +11032,7 @@ void label_ride_free(void)
 {
   my_free(_ALLOC_ID_, &xctx->label_ride);
   xctx->label_ride_n = 0;
+  ride_net_free();
 }
 
 /* RIDE only (S3): is this anchor ALSO held by something that is NOT moving? A label whose copper
@@ -11010,11 +11164,13 @@ static void label_ride_capture(void)
        * The predicate is the one connect_by_kissing() used, read before the stub can matter. */
       if(owner < 0 && label_on_bare_device_pin(i)) continue;
     }
+    if(xctx->label_ride_n == 0) ride_net_start();          /* issue 1831 */
     my_realloc(_ALLOC_ID_, &xctx->label_ride, (xctx->label_ride_n + 1) * sizeof(Label_ride));
     {
       Label_ride *r = &xctx->label_ride[xctx->label_ride_n++];
       r->lid  = xctx->inst[i].id;
       r->mode = mode;
+      r->net = owner >= 0 ? ride_net.w[owner].net : -1;
       r->ax = ax; r->ay = ay;
       if(owner >= 0) {
         r->wid = xctx->wire[owner].id;
@@ -11029,6 +11185,42 @@ static void label_ride_capture(void)
              r->wid, r->sx1, r->sy1, r->sx2, r->sy2);
     }
   }
+}
+
+/* issue 1831: rider r's owner was not found. If the point (px,py), where the label is now, is on its own
+ * net, answer 0: it stays. If not, (*tx,*ty) is the point of its net's copper nearest to (nx,ny), or the
+ * nearest device pin when the net has no copper, and the answer is 1; 0 if neither is left. */
+static int label_ride_lost(const Label_ride *r, double px, double py, double nx, double ny,
+                           double *tx, double *ty)
+{
+  int j, k, *own;
+  double best = -1.0;
+  if(r->net < 0 || !ride_net.w) return 0;
+  for(k = 0; k < xctx->wires; ++k) if(ride_net_holds(k, px, py) && ride_net_is(r->net, k)) return 0;
+  own = my_malloc(_ALLOC_ID_, (xctx->wires + 1) * sizeof(int));     /* by net: the answer is the same */
+  for(k = 0; k < xctx->wires; ++k) if(ride_net.end[k] == k) own[k] = ride_net_is(r->net, k);
+  for(k = 0; k < xctx->wires; ++k) {
+    const xWire *n = &xctx->wire[k];
+    double x, y, d;
+    if((n->x1 == n->x2 && n->y1 == n->y2) || !own[ride_net.end[k]]) continue;
+    label_ride_project(n->x1, n->y1, n->x2, n->y2, nx, ny, &x, &y);
+    d = (x - nx) * (x - nx) + (y - ny) * (y - ny);
+    if(best < 0.0 || d < best) { best = d; *tx = x; *ty = y; }
+  }
+  my_free(_ALLOC_ID_, &own);
+  if(best >= 0.0) return 1;
+  for(j = 0; j < ride_net.np; ++j) {
+    double x, y, d;
+    int i;
+    if(ride_net.p[j].net != r->net) continue;
+    i = inst_index_from_id(ride_net.p[j].iid);
+    if(i < 0 || xctx->inst[i].ptr < 0) continue;
+    get_inst_pin_coord(i, ride_net.p[j].pin, &x, &y);
+    if(x == px && y == py) return 0;
+    d = (x - nx) * (x - nx) + (y - ny) * (y - ny);
+    if(best < 0.0 || d < best) { best = d; *tx = x; *ty = y; }
+  }
+  return best >= 0.0;
 }
 
 /* RIDE (S3 = R3): the WIRE moved, rotated or flipped and this STATIONARY label follows it,
@@ -11056,8 +11248,8 @@ static void label_ride_capture(void)
 static void label_ride_apply_ride(const Label_ride *r, int li)
 {
   double pvx, pvy, nx, ny, ndx, ndy, wdx, wdy;
-  double sx1, sy1, sx2, sy2, tx, ty, cx, cy, corr2, span2;
-  int wi;
+  double sx1, sy1, sx2, sy2, tx = 0.0, ty = 0.0, cx, cy, corr2, span2;
+  int wi, found = 0;
   /* hazard (E): the shared ELEMENT commit already moves every SELECTED label, so the user's own
    * selection owns it. Capture required !sel; re-assert it here because the selection can only have
    * grown since. NOT a double-move guard -- the placement below is absolute, so on a rigid
@@ -11080,7 +11272,7 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
    * direction rather than the START pair (that is why the resolver is parameterised: there is one
    * resolver, not two). Note the predicate is the exact INVERSE of LEASH's: LEASH declines when the
    * owner no longer holds the START anchor (the owner moved); RIDE expects precisely that. */
-  wi = label_ride_owner_at(r->wid, nx, ny, ndx, ndy);
+  wi = label_ride_owner_at(r->wid, r->net, nx, ny, ndx, ndy);
   if(wi < 0) {
     /* A PARTIALLY selected owner changes shape rather than translating, so the transformed anchor
      * can be off the final span and no wire contains it. Fall back to the surviving record and let
@@ -11088,30 +11280,28 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
      * hazard-(B) wrong half. */
     wi = wire_index_from_id(r->wid);
   }
-  if(wi < 0 ||
-     (xctx->wire[wi].x1 == xctx->wire[wi].x2 && xctx->wire[wi].y1 == xctx->wire[wi].y2)) {
-    dbg(1, "label_ride_apply(): DECLINE RIDE '%s': owner wid=%u is gone or degenerate\n",
-           xctx->inst[li].instname ? xctx->inst[li].instname : "?", r->wid);
-    return;
+  if(wi >= 0 &&
+     !(xctx->wire[wi].x1 == xctx->wire[wi].x2 && xctx->wire[wi].y1 == xctx->wire[wi].y2)) {
+    /* Grow the END owner into its maximal collinear RUN, seeded from a point ON that wire and along
+     * ITS OWN direction -- not from the anchor, which under a reshaping stretch is not on the line at
+     * all (LEASH can seed from its anchor because it verified touch() first). Split points stay
+     * invisible to the ride, which is what S2 made true of the data model. */
+    wdx = xctx->wire[wi].x2 - xctx->wire[wi].x1;
+    wdy = xctx->wire[wi].y2 - xctx->wire[wi].y1;
+    label_ride_run_at(xctx->wire[wi].x1, xctx->wire[wi].y1, wdx, wdy, wi, &sx1, &sy1, &sx2, &sy2);
+    if(touch(sx1, sy1, sx2, sy2, nx, ny)) { tx = nx; ty = ny; }   /* the rigid case: already there */
+    else label_ride_project(sx1, sy1, sx2, sy2, nx, ny, &tx, &ty);
+    /* Sanity gate, RIDE's form. A label rides a span, so the largest clamp it can legitimately need
+     * is that span's own length (an endpoint-to-endpoint correction). More than that means the
+     * resolution bound to copper this label was never on -- decline rather than teleport it. */
+    corr2  = (tx - nx) * (tx - nx) + (ty - ny) * (ty - ny);
+    span2  = (r->sx2 - r->sx1) * (r->sx2 - r->sx1) + (r->sy2 - r->sy1) * (r->sy2 - r->sy1);
+    found = corr2 <= span2 + 1e-6;
   }
-  /* Grow the END owner into its maximal collinear RUN, seeded from a point ON that wire and along
-   * ITS OWN direction -- not from the anchor, which under a reshaping stretch is not on the line at
-   * all (LEASH can seed from its anchor because it verified touch() first). Split points stay
-   * invisible to the ride, which is what S2 made true of the data model. */
-  wdx = xctx->wire[wi].x2 - xctx->wire[wi].x1;
-  wdy = xctx->wire[wi].y2 - xctx->wire[wi].y1;
-  label_ride_run_at(xctx->wire[wi].x1, xctx->wire[wi].y1, wdx, wdy, wi, &sx1, &sy1, &sx2, &sy2);
-  if(touch(sx1, sy1, sx2, sy2, nx, ny)) { tx = nx; ty = ny; }   /* the rigid case: already there */
-  else label_ride_project(sx1, sy1, sx2, sy2, nx, ny, &tx, &ty);
-  /* Sanity gate, RIDE's form. A label rides a span, so the largest clamp it can legitimately need
-   * is that span's own length (an endpoint-to-endpoint correction). More than that means the
-   * resolution bound to copper this label was never on -- decline rather than teleport it. */
-  corr2  = (tx - nx) * (tx - nx) + (ty - ny) * (ty - ny);
-  span2  = (r->sx2 - r->sx1) * (r->sx2 - r->sx1) + (r->sy2 - r->sy1) * (r->sy2 - r->sy1);
-  if(corr2 > span2 + 1e-6) {
-    dbg(1, "label_ride_apply(): DECLINE RIDE '%s': clamp %g exceeds owner span %g\n",
-           xctx->inst[li].instname ? xctx->inst[li].instname : "?", sqrt(corr2), sqrt(span2));
-    return;
+  if(!found) {
+    dbg(1, "label_ride_apply(): DECLINE RIDE '%s': owner wid=%u is gone, degenerate or too far\n",
+           xctx->inst[li].instname ? xctx->inst[li].instname : "?", r->wid);
+    if(!label_ride_lost(r, r->ax, r->ay, nx, ny, &tx, &ty)) return;  /* issue 1831 */
   }
   /* (3) R3: the label's own orientation rides too -- the text rotates and flips with the wire, as
    * in Cadence. VERBATIM from the ELEMENT commit, the `+2` TERM INCLUDED: a naive
@@ -11172,6 +11362,10 @@ static void label_ride_apply(void)
    * the whole loop is safe even though each leashed label invalidates prep_hash_inst: the only
    * entries that go stale are LABEL pins, and the predicate ignores those by construction. */
   prepare_netlist_structs(0);
+  if(ride_net.w) {                                         /* issue 1831: the nets as they are now */
+    my_realloc(_ALLOC_ID_, &ride_net.end, (xctx->wires + 1) * sizeof(int));
+    ride_net_flood(ride_net.end);
+  }
   for(j = 0; j < xctx->label_ride_n; ++j) {
     const Label_ride *r = &xctx->label_ride[j];
     const xSymbol *sym;

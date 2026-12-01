@@ -5152,6 +5152,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   (2026-11-30). Out of order, as 1817.
 - **1825**: a dragged rail that lands on a stub's end loses its free part, and its label moves; fixed
   (2026-11-30). Out of order, as 1817.
+- **1827**, **1831**: a label and a turned wire; a label that rides onto another net's wire; fixed (2026-11-30).
+  Out of order, as 1817.
 
 **The next free number is 1788.**
 

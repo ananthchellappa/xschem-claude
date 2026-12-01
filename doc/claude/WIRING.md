@@ -116,7 +116,7 @@ netlist invalidation (`prep_hash_wires/prep_net_structs/prep_hi_structs = 0`).
 Normalizers: `trim_wires` (check.c:182 — break at T, dedup, merge collinear pin-aware;
 heavy renumbering), `maintain_wire_segments` (= attach-split + trim, autotrim mode),
 `check_collapsing_objects` (move.c:151, kills zero-length), `remove_move_orphan_wires`
-(move.c:1706; not a wire the user dragged too, issue 1825). `break_wires_at_point/at_pins` push their OWN undo — **never call
+(move.c:1706; not a wire the user dragged too, nor one that the moved pin only landed on, issue 1825). `break_wires_at_point/at_pins` push their OWN undo — **never call
 mid-END-pipeline**. Save-time coalescer `merge_collinear_wires` works on a scratch copy.
 
 ### 1.4 Spatial hash
@@ -462,7 +462,7 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     with `inst[].sel` SET is a LEASH rider (the label is being dragged, gated on
     `connect_by_kissing`), a label with it CLEAR is a RIDE rider (its copper is being dragged, gated
     on `label_ride`). Getting either backwards is silent. Owner resolution is
-    `label_ride_owner_at(wid, anchor, direction)` / `label_ride_run_at(...)` — parameterised, NOT
+    `label_ride_owner_at(wid, net, anchor, direction)` / `label_ride_run_at(...)` — parameterised, NOT
     duplicated, because the two modes ask the SAME question about different anchors and LEASH's
     DECLINE condition ("the owner no longer holds the START anchor") is RIDE's entry condition.
     RIDE additionally requires that nothing STATIONARY still holds the anchor
@@ -472,6 +472,11 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     translate-then-rotate (an off-origin pin travels ~28 units under a 90° rotate), and never by
     accumulating a delta — which is also why a duplicate rider is a no-op on a rigid translate and
     the `sel` guard's real content is ROTATELOCAL and partially-selected owners, not a "2× delta".
+    **The re-find asks for the NET too** (issue 1831): a collinear wire through a point can be another
+    net's, and the label named it. `ride_net_start()` keeps, with the first rider, which device pins and
+    which wires were on which geometric net; `ride_net_is()` answers for a wire as it is now. Anything else
+    that finds a wire for a label by geometry has the same obligation. A label whose wire is not found, and
+    whose old place is not on its net any more, goes to the nearest copper of it (`label_ride_lost()`).
     The apply now has TWO call sites: the END one (landmine 13 above, unchanged) and a live one
     gated on `commit_now` at the tail of the shared commit block. The END call cannot be hoisted to
     the live site — it must also precede the refuse block — and the live call must not free the

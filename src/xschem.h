@@ -777,11 +777,11 @@ typedef int Tcl_Size;
 
 #define ROTATION(rot, flip, x0, y0, x, y, rx, ry) \
 { \
-  double xxtmp = (flip ? 2 * x0 -x : x); \
-  if(rot==0)      {rx = xxtmp;  ry = y;} \
-  else if(rot==1) {rx = x0 - y + y0; ry = y0 + xxtmp - x0;} \
-  else if(rot==2) {rx = 2 * x0 - xxtmp; ry = 2 * y0 - y;} \
-  else            {rx = x0 + y - y0; ry = y0 - xxtmp + x0;} \
+  double xxtmp = ((flip) ? 2 * (x0) - (x) : (x)); \
+  if((rot)==0)      {rx = xxtmp;  ry = (y);} \
+  else if((rot)==1) {rx = (x0) - (y) + (y0); ry = (y0) + xxtmp - (x0);} \
+  else if((rot)==2) {rx = 2 * (x0) - xxtmp; ry = 2 * (y0) - (y);} \
+  else              {rx = (x0) + (y) - (y0); ry = (y0) - xxtmp + (x0);} \
 }
 
 #define ORDER(x1,y1,x2,y2) {\
@@ -1858,6 +1858,7 @@ typedef struct {
   double sx1, sy1, sx2, sy2;   /* owner SPAN at capture -- the collinearity key for the geometric
                                 * re-find (§11 hazard B). Degenerate (== the anchor) for wid==0. */
   int mode;                    /* LABEL_RIDE_LEASH | LABEL_RIDE_RIDE */
+  int net;                     /* issue 1831: the owner's net at START (ride_net), -1 = bare pin anchor */
 } Label_ride;
 
 /* One PIN MARKER (issue 1724): the cue on an instance pin a caller has chosen -- a

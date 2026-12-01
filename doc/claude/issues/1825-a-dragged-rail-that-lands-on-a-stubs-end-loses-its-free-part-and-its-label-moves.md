@@ -29,7 +29,10 @@ Three more passes took a dragged wire for what the drag had left over:
   only. A trim that merges the dragged wire with another may keep the other one's id. A wire dragged onto the
   end of another, closing a ring with one device on it, took the whole ring with it.
 - `remove_move_orphan_wires()`: a device and a loose wire on its pin, both selected and put down where they
-  were, lost the wire.
+  were, lost the wire. And a device dragged with the pillar from its pin to a bar, so that the pin was on the
+  bar, lost the bar: its halves had a free end each and the moved pin on the other, which is how the pass
+  knows a wire that the drag left over. They were not on that pin when the drag started
+  (`fluid_landed_on()`, with 1831).
 
 ## The rule
 
@@ -50,5 +53,6 @@ Fence: `tests/headless/test_move_rail_tail_1825.tcl`.
 - What the pass that undoes a short leaves over goes, and so does a loose wire on the pin of a dragged device
   that is not selected itself.
 - The junction placement (1740, 1741) shortens, lengthens or holds a dragged wire at an end that meets
-  another one; the pass that undoes a short still slides or bends a dragged wire; a move that shorts two
+  another one, and leaves nothing of a pillar whose device is dragged until its pin is on the bar: the pin is
+  then on the copper the pillar led to; the pass that undoes a short still slides or bends a dragged wire; a move that shorts two
   nets is refused.

@@ -13,7 +13,7 @@
 #   V  the wires that meet the rail stay where they are (they were moved out to its free end)
 #   O  the pass that clears up after a short is undone leaves the dragged wire
 #   P  a dragged wire that a trim merges with another is still the user's
-#   T  a device and the loose wire on its pin, dragged together
+#   T  a device and the loose wire on its pin, or the pillar from its pin to a bar, dragged together
 #   K  as before: what the drag left over goes, a wire the device drag leaves behind, a real short
 #   S  a sweep of rails over stubs, with and without a tap, along both axes
 #   U  one undo step, the selection, the next drag
@@ -194,6 +194,21 @@ proc b_loose {} {
     w {0 0 100 0} {0 -60 0 0}
 }
 
+# a bar with two free ends, and a pillar from it to R1's pin
+proc b_pillar {at} {
+    fresh
+    res 0 40
+    w {-100 -60 100 -60} {0 -60 0 10}
+    set ::autotrim_wires $at
+}
+# a capacitor between a bar and a gnd rail, both its pins on gnd
+proc b_gate {} {
+    fresh
+    inst devices/capa -40 10 3 0 C1 m=1 value=1p
+    lab -80 0 gnd l1
+    w {-160 -60 20 -60} {-80 0 -80 160} {-70 -60 -70 10} {-80 10 -10 10}
+}
+
 # ============================================================================= F
 group F {
     b_rail
@@ -343,6 +358,20 @@ group T {
         [sorted {-40 0 0 0} {0 -60 0 0}]
     row "T3 (control) dragged off along the loose wire" b_loose {sel_i R1; also_w {0 -60 0 0}} {0 60} \
         [sorted {0 0 0 60} {0 0 100 0}]
+    # the pillar between a device and a bar, dragged with the device so that its pin is on the bar: nothing is
+    # left of the pillar (issue 1740), and the bar, which has no device, is whole
+    foreach at {1 0} {
+        foreach {n dx} {a 0 b 40} {
+            moved [list b_pillar $at] {sel_i R1; also_w {0 -60 0 10}} $dx -70
+            check "T4.$at$n a pillar shrunk to nothing on its bar, autotrim $at: the bar is whole, and R1's pin is on it" \
+                [list [covered -100 -60 100 -60] [at R1] [on_wire $dx -70] [on_wire $dx -50]] [list 1 [list $dx -30] 0 0]
+        }
+        moved {b_gate} {sel_i C1; also_w {-70 -60 -70 10}; set ::autotrim_wires 0} {*}[expr {$at ? {-90 -70} : {live -40 -30 -90 -70}}]
+        check "T5.$at the same beside a second rail: both pins are on the bar, and it is whole" \
+            [list [covered -160 -60 20 -60] [net C1 p] [net C1 m]] {1 gnd gnd}
+    }
+    moved {b_pillar 1; res 100 -90 0 0 R2} {sel_i R1; also_w {0 -60 0 10}} 0 -70
+    check "T6 a bar with a device on one end keeps the other end too" [list [covered -100 -60 100 -60] [net R1 P]] {1 ~}
 }
 
 # ============================================================================= K
@@ -379,6 +408,8 @@ group K {
         b_turned {sel_w {100 -160 100 -130}} {0 -80 1 0 -anchor 30 40} \
         [sorted {100 -130 230 -130} {140 -160 140 30} {140 30 230 30} {230 -130 230 30}]
     row "K4 a loose wire on the pin of a dragged device, not selected itself, goes" b_loose {sel_i R1} {0 0} [sorted {0 0 100 0}]
+    row "K10 the same when another wire is dragged with the device" {b_loose; w {200 0 300 0}} {sel_i R1; also_w {200 0 300 0}} {0 0} \
+        [sorted {0 0 100 0} {200 0 300 0}]
     row "K5 a rail on the net A dragged onto a stub of another net: refused" {b_one {20 0 40 0}; lab 20 0 A l2} $one {-20 0} \
         [concat [sorted {20 0 40 0} {60 -100 60 100}] {l1 {60 -100} l2 {20 0}}]
     check "K6 its nets are as they were" [net R1 P] A

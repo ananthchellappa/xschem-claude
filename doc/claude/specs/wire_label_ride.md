@@ -1670,3 +1670,24 @@ off" is a superset variant and exists to measure trap 1, not to isolate a predic
 shared by the `+2` and hazard-(E) variants, because V22's reference leg is itself an
 ELEMENT-committed selected label and the (E) sabotage perturbs the reference as well as the subject.
 Both are stated rather than engineered away.
+
+### 16.10 The re-find asks for the net (issue 1831)
+
+§11 (B)'s second step, and §16.1's use of it at the transformed anchor, take any collinear wire through the point.
+Under a RIDE whose owner is held by one end that point is not on the owner at all (§16.6), so whatever wire is
+there was taken: a device dragged sideways under another net's wire moved its net's name to that net. The re-find
+now also asks `ride_net_is()` whether the wire is of the net the owner was on at START. A net is geometry here (the
+copper that touches), not a name, because two islands of one name are two places for a label. It is told by what
+was on it: the device pins, or the wires, by their ids, or with the id gone by where they were or where the drag
+takes them. That last is weak (another net's copper can have come there), so where another net's pin is on the copper
+the whole of the wire has to be there. The record that still has the captured id needs no question, the id is the
+evidence.
+
+A DECLINE leaves the label where it was. If that place is not on its net any more, the label is put on the nearest
+copper of the net, or the nearest device pin of it where no copper is left (`label_ride_lost()`): §14.7's
+conservation rule, for RIDE. LEASH has no such step: a label that is dragged and whose owner is gone keeps the place
+the ELEMENT commit gave it, as §14.1 says.
+
+§5.4's "no re-attachment" holds for the net, not for the wire record: a split or a merge of the same net's copper
+is not a re-attachment (§14.4). Where the user's own move puts the owner on another net's copper the two are one
+net, and the label rides. Fence: `tests/headless/test_label_ride_net_1831.tcl`.
