@@ -775,8 +775,8 @@ if {!$have} {
   update
   catch {xschem new_schematic destroy_all force}
   update
-  check {A9 with another schematic on screen Apply to sheet writes nothing and says which sheet the device is on} \
-    [safe {list [regexp {^Apply to sheet: the schematic on screen \(([^)]+)\) is not the one M_DUT was read from \(tb_ft_test\.sch\): go back to it, then Apply to sheet$} $refused -> onscreen] \
+  check {A9 with another xschem window active (another sheet in a second tab, as a waveform viewer is) Apply to sheet writes nothing, and says which sheet is active, which sheet the device is on, and to click into that one} \
+    [safe {list [regexp {^Apply to sheet: another xschem window is the active one right now \(([^;]+); a waveform viewer is one too\), not the schematic M_DUT was read from \(tb_ft_test\.sch\): click into that schematic, then Apply to sheet$} $refused -> onscreen] \
           [expr {[info exists onscreen] && $onscreen ne {tb_ft_test.sch}}] [sheet W] \
           [expr {[xschem get ntabs] == $tabs0}] [xschem get current_win_path]}] {1 1 10 1 .drw}
   if {!$same2} {

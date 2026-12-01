@@ -187,7 +187,16 @@ Read from the schematic and ASE-L, changing neither:
   (`ase::backend::ngspice::run_cmd`), the include, model, parameter and option lines,
   the pre-commands and the temperature, as ASE-L's deck renderer writes them;
   and the start-up file of the bench's own run directory when it has one, copied
-  beside the fixture because ngspice reads it from its working directory;
+  beside the fixture because ngspice reads it from its working directory.
+  Two things differ from the bench's deck, both found on the user's own
+  benches on 2026-12-01. An include file that holds nothing but start values
+  for nodes (`.nodeset`, `.ic`) is left out, with a note: it names the bench's
+  nodes, which the fixture does not have, and ngspice then drops the whole
+  circuit (`opa::_only_start_values`; rows X4d, X4e). And the head sets a seed
+  (`.options seed=1`) unless the state sets one: a corner that draws mismatch
+  draws again at every `reset`, so without a seed the same size gave another
+  answer each time (row X4g). With the seed the lone device is one fixed sample,
+  which is not the sample the bench's instance drew;
 * the bias: the node voltages of the loaded operating point (`opa::net_voltage`,
   which asks xschem for the simulator's name of each net, so a net on a port
   resolves to the level that owns it; row X8), else the device's saved vgs and
@@ -509,8 +518,11 @@ writes it, with every figure it has.
   confirm.
 * **Refused, in the status line, each in its own words**: while the models load;
   when the analyzer has stopped or not started; when the schematic on screen is
-  not the one the device was read from (the sentence names both); when that file
-  is in front in another schematic tab or window; when the instance is no longer
+  not the one the device was read from (the sentence names both; row X9b); when
+  another xschem window is the active one, as a waveform viewer becomes when the
+  pointer crosses it (the sentence says to click into the schematic; row A9);
+  when that file is in front in another schematic tab or window (row A9b); when
+  the instance is no longer
   that device; when xschem refuses the change (a schematic that is read only).
   A window that was closed, or moved to another transistor, while Apply waited
   gets no word of that Apply.
@@ -742,7 +754,17 @@ count of the load is about the load alone.
 * Click-to-pick when nothing is selected: key 7 asks for a selection first.
 * Saving the top rows; the window's size and place between sessions.
 * Bipolar devices, IHP devices, MOS that are not netlisted as a subcircuit,
-  sizes written as expressions or with a unit suffix.
+  sizes written as expressions or with a unit suffix. On an IHP transistor the
+  refusal names the size's unit suffix and does not say that the PDK is not
+  handled yet.
+* An include file that mixes start values with other lines is included whole.
+* A vector instance (`M1[9:0]`) is taken as one transistor.
+* Which run the window stands for, when ASE-L holds more than one: it reads the
+  first session of the design and its last run, also while a saved result or a
+  run with values of its own (a point of a corner table) is the one on the
+  sheet. The status line then says `differs from the simulation`, and not why.
+* With no operating point loaded the status line does not say how to load one
+  (key 6, then key 7 again).
 * With an ngspice that has no `savedeck`, every load reads the whole model
   library.
 * An interrupt at the deadline of a solve (the pipe server takes one): a solve

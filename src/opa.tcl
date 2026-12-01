@@ -2926,8 +2926,38 @@ proc opa::run_state {} {
   return [dict create state $state source $source]
 }
 
+## Is this include file nothing but start values for nodes (.nodeset and .ic
+## statements, with their continuation lines and comments)? Such a file belongs
+## to the bench: it names the bench's nodes, which the fixture of one transistor
+## does not have, and ngspice then drops the whole circuit ("circuit not
+## parsed"). A file that holds anything else, or that cannot be read, is not one.
+proc opa::_only_start_values {file} {
+  if {[catch {
+    if {![file isfile $file] || [file size $file] > 4000000} { error {} }
+    set f [open $file r]
+    set text [read $f]
+    close $f
+  }]} { return 0 }
+  set n 0
+  set inside 0
+  foreach line [split $text \n] {
+    set line [string trim $line]
+    if {$line eq {} || [string index $line 0] eq {*}} { continue }
+    if {[string index $line 0] in {$ ;}} { continue }
+    if {[string index $line 0] eq {+}} {
+      if {!$inside} { return 0 }
+      continue
+    }
+    if {![regexp -nocase {^\.(nodeset|ic)(\s|$)} $line]} { return 0 }
+    set inside 1
+    incr n
+  }
+  return [expr {$n > 0}]
+}
+
 ## The simulator command and the deck lines that bring the models, as ASE-L would
-## write them for this state: {exe args head pre temp}.
+## write them for this state: {exe args head pre temp initfile left}. `left` are
+## the state's include files that were left out (opa::_only_start_values).
 proc opa::run_setup {state} {
   ## Which simulator a state names is applied process-wide by ASE-L; ask with
   ## the state's choice and put back what was in force, as ase::sim_session_view does.
@@ -2952,9 +2982,12 @@ proc opa::run_setup {state} {
     lappend args $a
   }
   set head {}
+  set left {}
   foreach inc [ase::state_get $state includes] {
     if {[llength $inc] >= 2 && [dict exists $inc file]} { set inc [dict get $inc file] }
-    lappend head ".include [ase::expand_path $inc]"
+    set file [ase::expand_path $inc]
+    if {[opa::_only_start_values $file]} { lappend left $file; continue }
+    lappend head ".include $file"
   }
   foreach m [ase::state_get $state models] {
     lappend head ".lib [ase::expand_path [dict get $m file]] [dict get $m section]"
@@ -2968,6 +3001,13 @@ proc opa::run_setup {state} {
       if {$line ne {}} { lappend head $line }
     }
   }
+  ## A corner that draws mismatch (a section whose models call a random number)
+  ## draws again at every `reset`, which is every change of a size: the same
+  ## size would give another answer each time. With a seed in the deck the
+  ## fixture draws the same sample every time. A seed the state sets stays.
+  set seeded 0
+  foreach line $head { if {[regexp -nocase {^\.options?\s.*\mseed\s*=} $line]} { set seeded 1 } }
+  if {!$seeded} { lappend head ".options seed=1" }
   set pre {}
   foreach pc [ase::state_get $state pre_commands] {
     if {[llength $pc] >= 2 && [dict exists $pc cmd]} { set pc [dict get $pc cmd] }
@@ -2990,7 +3030,7 @@ proc opa::run_setup {state} {
       if {[file isfile $f]} { set initfile $f }
     }
   }
-  return [dict create exe $exe args $args head $head pre $pre temp $temp initfile $initfile]
+  return [dict create exe $exe args $args head $head pre $pre temp $temp initfile $initfile left $left]
 }
 
 ## One value of the loaded operating point (or of a DC sweep at the annotated
@@ -3157,6 +3197,11 @@ proc opa::context_from_instance {inst} {
   ## from the number that name stands for.
   set knobs {}
   set notes {}
+  if {[dict exists $setup left]} {
+    foreach f [dict get $setup left] {
+      lappend notes "[file tail $f], which the bench includes, only sets start values for the bench's own nodes: it is left out of the lone device's deck"
+    }
+  }
   ## sheet: each size as the schematic writes it, a number or a name (opa::sheet_plan).
   set sheet [dict create]
   foreach {name kind} {W len L len nf count mult count w len l len ng count m count} {
@@ -3470,12 +3515,19 @@ proc opa::apply_to_sheet {id} {
   catch {set here [xschem get schname]}
   set there {}
   if {[dict exists $ctx schname]} { set there [dict get $ctx schname] }
-  if {$there ne {} && $here ne $there} {
-    return -code error "the schematic on screen ([file tail $here]) is not the one $inst was read from ([file tail $there]): go back to it, then Apply to sheet"
-  }
+  ## Which xschem window is the active one: the pointer coming onto another
+  ## window makes that one active, and a waveform viewer is an xschem window too
+  ## (it shows a sheet called untitled.sch that the user never opened).
   set win {}
   catch {set win [xschem get current_win_path]}
-  if {[dict exists $ctx winpath] && [dict get $ctx winpath] ne {} && $win ne [dict get $ctx winpath]} {
+  set other [expr {[dict exists $ctx winpath] && [dict get $ctx winpath] ne {} && $win ne [dict get $ctx winpath]}]
+  if {$there ne {} && $here ne $there} {
+    if {$other} {
+      return -code error "another xschem window is the active one right now ([file tail $here]; a waveform viewer is one too), not the schematic $inst was read from ([file tail $there]): click into that schematic, then Apply to sheet"
+    }
+    return -code error "the schematic on screen ([file tail $here]) is not the one $inst was read from ([file tail $there]): go back to it, then Apply to sheet"
+  }
+  if {$other} {
     return -code error "the schematic window in front is not the one $inst was read from, though it shows the same file: go back to that window, then Apply to sheet"
   }
   if {[catch {xschem getprop instance $inst cell::name} cell] || $cell ne [dict get $ctx cell]} {

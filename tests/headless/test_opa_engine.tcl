@@ -2585,7 +2585,7 @@ if {!$have_saved} {
 }
 
 ## -------------------------------------------- from the schematic (in xschem)
-set X_ROWS {X1 X2 X3 X3b X4 X4b X4c X6 X5 X7 X8 X8b X9}
+set X_ROWS {X1 X2 X3 X3b X4 X4b X4c X4d X4e X4g X6 X5 X7 X8 X8b X9 X9b}
 set x_from [llength $ran]
 ## The decks ngspice saves of the fixtures stay in this suite's own folder.
 set ::opa::cache_root [file join $scratch saved_decks_x]
@@ -2682,6 +2682,51 @@ if {[info commands ::xschem] eq {}} {
     [safe {list [expr {[dict get $xc inputs vgs] == [dict get $xb vgs]}] [expr {[dict get $xc inputs vds] == [dict get $xb vds]}] \
                 [expr {[dict get $xb vgs] != 0.9 || [dict get $xb vds] != 0.9}] [expr {[dict get $xc outputs id] > 0}]}] {1 1 1 1}
 
+  ## A bench that includes a file of start values for its own nodes (.nodeset,
+  ## .ic): the fixture of one transistor has none of those nodes, and ngspice
+  ## drops a circuit whose nodeset names a node that is not there.
+  proc putfile {name text} {
+    set p [file join $::scratch $name]
+    set f [open $p w]; puts -nonewline $f $text; close $f
+    return $p
+  }
+  set nsf [putfile bench_nodeset.spice "* start values of the bench\n.nodeset v(out)=0.9 v(xdut.n1)=0.4\n+ v(xdut.n2)=1.2\n\n.IC v(out)=0.9\n"]
+  set okf [putfile bench_extra.spice "* a parameter of the bench\n.param zz_bench_extra=1\n"]
+  set mixf [putfile bench_mixed.spice ".param zz_mixed=1\n.nodeset v(out)=0.9\n"]
+  set mix2f [putfile bench_mixed2.spice ".nodeset v(out)=0.9\n.param zz_mixed2=1\n"]
+  set contf [putfile bench_cont.spice "+ v(out)=0.9\n.nodeset v(a)=1\n"]
+  set remf [putfile bench_remarks.spice "* nothing here\n\n"]
+  check {X4d a file of start values is told from every other include: only .nodeset and .ic statements, with their continuation lines and comments} \
+    [safe {list [opa::_only_start_values $nsf] [opa::_only_start_values $okf] [opa::_only_start_values $mixf] [opa::_only_start_values $mix2f] [opa::_only_start_values $contf] \
+                [opa::_only_start_values $remf] [opa::_only_start_values [file join $scratch no_such_file.spice]] [opa::_only_start_values $tiny]}] \
+    {1 0 0 0 0 0 0 0}
+  ## (the suite has no ASE-L session: the setup with no session, plus the includes)
+  rename ::ase::state_default ::ase::state_default_suite
+  proc ::ase::state_default {} {
+    set st [::ase::state_default_suite]
+    dict set st includes $::x_includes
+    return $st
+  }
+  set ::x_includes [list $nsf $okf]
+  set su [safe {opa::run_setup [ase::state_default]}]
+  opa::cmd_forget
+  set xn [safe {opa::command analyze {M_DUT output=id quiet=1}}]
+  set xnotes [safe {dict get [opa::context_from_instance M_DUT] notes}]
+  opa::cmd_forget
+  check {X4e a bench that includes a file of start values for its own nodes: the file is left out of the lone device's deck, the other include stays, the device is solved as without them, and a note says what was left out} \
+    [safe {list [lsearch -all -inline -glob [dict get $su head] {.include *}] [dict get $su left] \
+                [expr {[relerr [dict get $xn outputs id] [dict get $xc outputs id]] < 1e-9}] \
+                [lsearch -all -inline -glob $xnotes {bench_*}]}] \
+    [list [list ".include $okf"] [list $nsf] 1 \
+          [list "bench_nodeset.spice, which the bench includes, only sets start values for the bench's own nodes: it is left out of the lone device's deck"]]
+  set ::x_includes {}
+  rename ::ase::state_default {}
+  rename ::ase::state_default_suite ::ase::state_default
+  ## the deck draws the same random sample every time: a seed, once
+  set su [safe {opa::run_setup [ase::state_default]}]
+  check {X4g the head of the fixture sets a seed, once, so that a corner that draws mismatch draws the same sample at every change of a size} \
+    [safe {lsearch -all -inline -regexp [dict get $su head] {(?i)seed}}] {{.options seed=1}}
+
   ## The netlist values this code works out for other sizes, against xschem's own.
   set rc [catch {opa::context_from_instance M_DUT} ctx]
   set same {}
@@ -2755,8 +2800,15 @@ if {[info commands ::xschem] eq {}} {
   }
   check {X9 the PMOS one level down: the first solve gives the six values the simulation saved} \
     [list [expr {$worst < 1e-5}] [expr {$id ne {} ? [regexp {^matches the simulation} [opa::match $id]] : 0}]] {1 1}
-  if {$id ne {}} { opa::destroy $id }
+  ## the same window showing another sheet (the level above): Apply to sheet
+  ## writes nothing and names both sheets
   catch {xschem go_back}
+  set up [file tail [xschem get schname]]
+  set ar [list [catch {opa::apply_to_sheet $id} ae] $ae]
+  check {X9b with the level above on screen in the same window, Apply to sheet is refused and names the sheet on screen and the one the device is on} \
+    [safe {list $ar [expr {$up ne [file tail [dict get $pctx schname]]}]}] \
+    [list [list 1 "the schematic on screen ($up) is not the one M2 was read from ([safe {file tail [dict get $pctx schname]}]): go back to it, then Apply to sheet"] 1]
+  if {$id ne {}} { opa::destroy $id }
   band_rows X0 $x_from $X_ROWS
 }
 
