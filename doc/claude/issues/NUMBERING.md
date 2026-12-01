@@ -1,6 +1,6 @@
 # Issue number reservations — read before filing
 
-Four blocks are reserved for other branches. Filing into them collides with work
+Five blocks are reserved for other branches. Filing into them collides with work
 this branch cannot see, and the 02xx renumbering recorded in `status.md` is what
 that costs to undo.
 
@@ -10,6 +10,7 @@ that costs to undo.
 | **0700–0799** | reserved (user, 2026-08-24) | after **0699**, the next number is **0800** |
 | **1000–1199** | reserved (user, 2026-08-30) | after **0999**, the next number is **1200** |
 | **1500–1599** | the op-wcard branch (hierarchical PDF links) | after **1499**, the next number is **1600** |
+| **1790–1899** | the private tree, `~/private/xschem-private` (see the tail of this file, 2026-12-01) | after **1789**, the next number is **1900** |
 
 So the filing sequence is:
 
@@ -5160,7 +5161,18 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   (2026-12-01): one limits table for the sky130 device library, read by the property form, the
   standing check and a cleanup utility for sheets that already hold such sizes.
 
-**The next free number is 1789.**
+~~**The next free number is 1789.**~~
+- **1789**: `1789-next-under-all-selected-leaves-the-previous-instances-name-in-the-greyed-name-field.md`,
+  fixed (2026-12-01); found by the review of 1788.
+- **1790 to 1899 are not this clone's.** `~/private/xschem-private` skipped 1782 to 1789 to
+  leave room for this clone, and that room is used up with 1789. From 1790 on the numbers
+  are that tree's: it holds issue files from 1790 up and its pointer stood at 1836 on
+  2026-12-01. This clone continues at **1900**, which leaves that tree 1836 to 1899; the
+  port of 1788 and 1789 (`/home/analog/port_1788`) enters the same sentence in that
+  tree's `NUMBERING.md`. Both checks of the minting procedure still apply to 1900 and
+  after.
+
+**The next free number is 1900.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

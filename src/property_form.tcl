@@ -613,8 +613,16 @@ proc slickprop::build_fields {parent prop template} {
       set cur(placeholder,name) 0
       set cur(normalfg,name)    [$e cget -foreground]
       lappend cur(tokens) name
+      # The Name field is greyed while the scope spans several instances
+      # (apply_scope_greying), and a disabled entry takes no delete or insert: on
+      # Next/Prev it kept the name of the instance left behind, the form counted as
+      # edited, and an Apply wrote that name back onto its own instance (issue 1789).
+      # Fill it enabled, then put its state back.
+      set est [$e cget -state]
+      $e configure -state normal
       $e delete 0 end
       if {$val ne {}} { $e insert 0 $val }
+      $e configure -state $est
       $cur(ind,name) configure -text " "
       bind $e <KeyRelease> [list slickprop::update_dirty name]
       bind $e <<Paste>>    [list after idle [list slickprop::update_dirty name]]
