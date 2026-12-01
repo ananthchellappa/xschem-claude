@@ -30,12 +30,13 @@ format="tcleval([
   \}
 ])"
 template="name=R1
-L=0.35
+L=0.5
 model=res_xhigh_po_0p35
 spiceprefix=X
 mult=1
 ns=1"
 edit_form=sky130_res
+drc="sky130_drc \{@name\\\\\} \{@symname\\\\\} \{@model\\\\\} L \{@L\\\\\} ns \{@ns\\\\\}"
 }
 V {}
 S {}

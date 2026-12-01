@@ -896,11 +896,17 @@ if {!$have} {
           {Apply to sheet: nothing was written. W stays 5.003 on the sheet, the schematic's limit for the 5.005 here.} 10]
   sheet_back; .opa.tb.reset invoke; settle
   ## a typed size the models have no device for: the engine puts it back, and
-  ## Apply, which took the text, says that it is not what was written
+  ## Apply, which took the text, says that it is not what was written. The PDK's limits
+  ## keep a width inside the model bins since issue 1788 (the whole width, not one finger,
+  ## is what the simulator picks the bin on), so W = 1500 no longer gets as far as a solve
+  ## by itself: the window's own limit on W is opened for this row.
+  set a14c_limits [dict get $::opa::A([opaw::id],ctx) limits]
+  dict set ::opa::A([opaw::id],ctx) limits W {0.42 {} nf total}
   type_in nf 2; settle
   type_only W 1500
   set st [apply_now]
   set got [list [sheet W] [sheet nf] [txt W]]
+  dict set ::opa::A([opaw::id],ctx) limits $a14c_limits
   xschem undo; update
   check {A14c a size that Apply took from its field and that could not be solved (the models have no device of that size) is put back, and the sentence says so beside what was written} \
     [safe {list $got $st}] \

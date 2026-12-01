@@ -5155,7 +5155,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **1827**, **1831**: a label and a turned wire; a label that rides onto another net's wire; fixed (2026-11-30).
   Out of order, as 1817.
 
-**The next free number is 1788.**
+~~**The next free number is 1788.**~~
+- **1788**: `1788-the-sky130-property-form-accepts-sizes-the-process-cannot-build.md`, fixed
+  (2026-12-01): one limits table for the sky130 device library, read by the property form, the
+  standing check and a cleanup utility for sheets that already hold such sizes.
+
+**The next free number is 1789.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

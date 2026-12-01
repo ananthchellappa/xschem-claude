@@ -1,0 +1,131 @@
+# sky130_geometry_limits.txt -- what a size property of a sky130_fd_pr instance may hold.
+#
+# ONE table, read by everything that judges a size:
+#   sky130_limits.tcl            the property form and `xschem setprop` (a value typed out of
+#                                range is set back, with a warning in the CIW), the check on
+#                                load / after an edit / at netlist time, the OP Analyzer's bounds
+#   sky130_geometry_cleanup.py   the utility that corrects the values already in .sch files
+# Fence: tests/headless/test_sky130_geometry_guards.tcl holds every model number below against
+# the model files of this tree, the layout numbers against the PDK where one is installed,
+# and every symbol's default against this table.
+#
+# A line is
+#   <models>  <token>  <rule>  <values ...>      # where the numbers come from
+# <models> is the instance's model= value (lower case, without the sky130_fd_pr__ prefix),
+# or several joined by commas; a trailing * matches any ending. Values are microns, as bare
+# numbers, which is how the sky130 decks take them (.option scale=1.0u).
+#   range   <min> <max>     the value lies between them; `-` leaves that end open
+#   pick    <v> <v> ...     the value is one of these
+#   fixed   <v> [unread]    the value is this one. `unread`: the model does not read the
+#                           token at all, so putting it right changes no simulation
+#   sizes   <token2> <a>/<b> <a>/<b> ...
+#                           the device comes in these sizes and no other: the token and
+#                           <token2> together are one of the pairs
+#   fingers <min> <max> <count>
+#                           a width that the token <count> divides into fingers: every finger
+#                           is at least <min>, the whole width at most <max>. On a cell whose
+#                           name ends in _nf the token is ONE finger's width (its netlist
+#                           multiplies by <count>), and the rule is the same rule
+#   count   <min>           a whole number, <min> or more (the netlister writes that many
+#                           devices, so nothing else will do)
+#   whole   <min>           a whole number, <min> or more, where it is a number at all; a
+#                           parameter of the cell is left alone
+# A line that states a count comes before the line of the width it divides.
+#
+# Why the two ends of a MOSFET's width are measured differently: ngspice picks the model bin
+# on the WHOLE width (the library sets no WNFLAG) and then evaluates the equations on one
+# finger. A whole width above the top bin stops the run ("could not find a valid modelname");
+# a finger below the minimum runs without a word, outside the model's data, and cannot be
+# drawn. Fence: tests/headless/test_sky130_model_bins.tcl runs those decks.
+#
+# Whether a model exists at all is not written here: the standing check reads the model
+# library in use.
+#
+# Sources named below:
+#   bins    the outer edges of the .model bins of the device's model file (under
+#           models/libs.tech/combined/continuous/models_fet, or models/libs.ref for a model
+#           the library includes from there). Every envelope of a `fingers` or `range` line
+#           is a full rectangle: no size inside it is without a bin
+#   magic   the device generators of the PDK's Magic tech file (sky130A.tcl, *_defaults):
+#           what the layout tool can draw
+#   a rule name (rpm.1b, difftap.2, ...) is the SkyWater periphery rule
+
+# ---------------------------------------------------------------------------- MOSFETs
+nfet_01v8,pfet_01v8,pfet_01v8_hvt,nfet_01v8_lvt,pfet_01v8_lvt  nf  whole 1
+nfet_g5v0d10v5,pfet_g5v0d10v5,nfet_g5v0d16v0,pfet_g5v0d16v0   nf  whole 1
+nfet_03v3_nvt,nfet_05v0_nvt                                    nf  whole 1
+nfet_01v8,pfet_01v8,pfet_01v8_hvt,nfet_01v8_lvt  W  fingers 0.42 1010 nf   # difftap.2; bins
+nfet_01v8,pfet_01v8,pfet_01v8_hvt,nfet_01v8_lvt  L  range   0.15 20.2      # bins
+pfet_01v8_lvt                   W  fingers 0.42 1010 nf   # difftap.2; bins
+pfet_01v8_lvt                   L  range   0.35 20.2      # poly.1b; bins
+nfet_g5v0d10v5,pfet_g5v0d10v5   W  fingers 0.42 1010 nf   # difftap.2; bins
+nfet_g5v0d10v5,pfet_g5v0d10v5   L  range   0.5 20.2       # hvpoly.13; bins
+# The 16 V pair. Width: a finger is at least what the generator draws; the top is the
+# bins'. Length: the bins' edge, which is the model wrapper's own default too. (The
+# generator states a minimum of its own for its l, with another default than the model's:
+# another drawn quantity, not taken here.)
+nfet_g5v0d16v0                  W  fingers 5 1010 nf      # magic wmin; bins
+nfet_g5v0d16v0                  L  range   0.7 20.2       # bins
+pfet_g5v0d16v0                  W  fingers 5 1010 nf      # magic wmin; bins
+pfet_g5v0d16v0                  L  range   0.66 20.2      # bins
+nfet_03v3_nvt                   W  fingers 0.42 101 nf    # difftap.2; bins
+nfet_03v3_nvt                   L  range   0.5 0.908      # bins
+nfet_05v0_nvt                   W  fingers 0.42 101 nf    # difftap.2; bins
+nfet_05v0_nvt                   L  range   0.9 25.25      # bins
+
+# ESD cells: fixed layouts.
+# The 1.8 V one comes in three sizes, each a model bin of its own a few nanometres wide:
+# any other width or length has no model and stops the run.
+esd_nfet_01v8,nfet_01v8_esd,esd_nfet_g5v0d10v5,esd_nfet_05v0_nvt  nf  whole 1
+esd_nfet_01v8                   W  sizes   L 20.35/0.165 40.31/0.165 5.4/0.18   # bins (libs.ref)
+# the same device as the combined library also models it, in one bin (no symbol names
+# this model by default)
+nfet_01v8_esd                   W  range   5.4 1035       # bins
+nfet_01v8_esd                   L  range   0.16 0.187     # bins
+# The 5 V ones have one bin each: the length is the cell's, the width stays in the bin.
+esd_nfet_g5v0d10v5              W  range   17.5 105       # bins
+esd_nfet_g5v0d10v5              L  fixed   0.55           # the cell's own length, inside its bin
+esd_nfet_05v0_nvt               W  range   10 1000        # bins
+esd_nfet_05v0_nvt               L  fixed   2              # the cell's own length, inside its bin
+
+# 20 V devices: a fixed drift structure, one bin each. The model wrapper sets the channel
+# length itself and does not read the instance's L, so L is the cell's 0.5 and nothing else.
+nfet_20v0                       W  range   20 1100        # bins
+nfet_20v0_iso,nfet_20v0_nvt     W  range   20 1000        # bins
+nfet_20v0_zvt                   W  range   30 1000        # bins
+pfet_20v0                       W  range   30 1010        # bins
+nfet_20v0,nfet_20v0_iso,nfet_20v0_nvt,nfet_20v0_zvt,pfet_20v0  L  fixed 0.5 unread   # the wrapper's own parameter
+
+# ---------------------------------------------------------------------------- resistors
+# series segments: the netlister writes that many devices
+res_*                           ns count   1
+# Precision poly: the process has five widths and no other (rpm.1b .. rpm.1f are a minimum
+# AND a maximum); the DRC decks check only the minimum, so an off-list width has no layout
+# and nothing else says so.
+res_high_po,res_xhigh_po        W  pick    0.35 0.69 1.41 2.85 5.73   # rpm.1b-1f; magic
+res_high_po*,res_xhigh_po*      L  range   0.5 -          # magic lmin
+res_iso_pw                      W  fixed   2.65           # pwres.2 (min = max); magic
+res_iso_pw                      L  range   26.5 265       # pwres.3, pwres.4; magic lmin
+res_generic_po                  W  range   0.33 -         # poly.3; magic
+res_generic_po                  L  range   1.65 -         # magic lmin
+res_generic_nd,res_generic_pd   W  range   0.42 -         # magic wmin
+res_generic_nd,res_generic_pd   L  range   2.1 -          # magic lmin
+res_generic_l1                  W  range   0.17 -         # magic wmin
+res_generic_l1                  L  range   0.17 -         # magic lmin
+res_generic_m1,res_generic_m2   W  range   0.14 -         # magic wmin
+res_generic_m1,res_generic_m2   L  range   0.14 -         # magic lmin
+res_generic_m3,res_generic_m4   W  range   0.3 -          # magic wmin
+res_generic_m3,res_generic_m4   L  range   0.3 -          # magic lmin
+res_generic_m5                  W  range   1.6 -          # magic wmin
+res_generic_m5                  L  range   1.6 -          # magic lmin
+
+# ---------------------------------------------------------------------------- capacitors
+# MiM plates: what the layout generator draws, both ends. The foundry does not publish a
+# largest plate (capm.6 and capm.12 are "N/A" in the periphery rules), and the KLayout
+# deck's capm.6 flags only plates far larger than the generator's limit, although its
+# message names a smaller figure. A larger capacitance is an array (MF) of plates inside
+# the limit.
+cap_mim_m3_1,cap_mim_m3_2       W  range   2 30           # magic wmin, wmax
+cap_mim_m3_1,cap_mim_m3_2       L  range   2 30           # magic lmin, lmax
+cap_var_lvt,cap_var_hvt         W  range   1 -            # varac.2; magic
+cap_var_lvt,cap_var_hvt         L  range   0.18 -         # varac.1; magic

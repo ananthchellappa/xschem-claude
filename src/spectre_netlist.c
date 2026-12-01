@@ -75,6 +75,8 @@ static int spectre_netlist(FILE *fd, int spectre_stop )
   if(lvs_netlist) my_strdup(_ALLOC_ID_, &xctx->format, "lvs_format");
   else my_strdup(_ALLOC_ID_, &xctx->format, xctx->custom_format);
   if(!spectre_stop) {
+    /* sizes outside what a device allows, named with this cell in the CIW (issue 1788) */
+    drc_check_cell();
     dbg(1, "spectre_netlist(): invoke prepare_netlist_structs for %s\n", xctx->current_name);
     xctx->prep_net_structs = 0;
     err |= prepare_netlist_structs(1);
@@ -188,6 +190,7 @@ int global_spectre_netlist(int global, int alert)  /* netlister driver */
  if(lvs_netlist) my_strdup(_ALLOC_ID_, &xctx->format, "lvs_format");
  else  my_strdup(_ALLOC_ID_, &xctx->format, xctx->custom_format);
  exit_code = 0; /* reset exit code */
+ drc_check_netlist_begin();
  split_f = tclgetboolvar("split_files");
  dbg(1, "global_spectre_netlist(): invoking push_undo()\n");
  /* issue 0498: shield this walk's own save/restore pair from a leaked

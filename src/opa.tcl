@@ -877,6 +877,27 @@ proc opa::is_given {id name} {
   return 1
 }
 
+## The two ends a size may take under its rule {min max count kind}, with the counts as
+## they stand in <in> (the fingers): what the PDK's rule (devlim, src/property_form.tcl)
+## measures each end on. Kind {} measures both on one finger (size / count); `total` the
+## minimum on one finger and the maximum on the whole size; `each`, where the size IS one
+## finger's, the minimum on it and the maximum on size x count. Either end is {} when the
+## rule leaves it open.
+proc opa::size_bounds {rule in} {
+  lassign $rule lo hi per kind
+  set n 1.0
+  if {$per ne {} && [dict exists $in $per]} { set n [expr {double([dict get $in $per])}] }
+  if {$n <= 0} { set n 1.0 }
+  switch -- $kind {
+    total   { set lm $n  ; set hm 1.0 }
+    each    { set lm 1.0 ; set hm [expr {1.0 / $n}] }
+    default { set lm $n  ; set hm $n }
+  }
+  set lo [expr {[string is double -strict $lo] ? $lo * $lm : {}}]
+  set hi [expr {[string is double -strict $hi] ? $hi * $hm : {}}]
+  return [list $lo $hi]
+}
+
 ## Bring a value inside what the device allows. Returns {value note}; note is {}
 ## or a sentence for the status line.
 proc opa::clamp {id name v} {
@@ -889,15 +910,19 @@ proc opa::clamp {id name v} {
       set grid [dict get $ctx grid]
       if {$grid > 0} { set v [expr {round($v / $grid) * $grid}] }
       if {[dict exists $ctx limits $name]} {
-        ## {lowest highest divisor}; either end may be open (empty).
-        lassign [dict get $ctx limits $name] lo hi per
-        set div 1.0
-        if {$per ne {} && [dict exists $A($id,in) $per]} { set div [expr {double([dict get $A($id,in) $per])}] }
-        if {[string is double -strict $lo] && $v / $div < $lo - 1e-12} {
-          set v [expr {$lo * $div}]
+        ## either end may be open (empty)
+        lassign [opa::size_bounds [dict get $ctx limits $name] $A($id,in)] lo hi
+        ## an end that is a share of a whole (the widest finger of several) need not be on
+        ## the grid: the nearest grid value inside it is the end
+        if {$grid > 0} {
+          if {$lo ne {}} { set lo [expr {ceil($lo / $grid - 1e-6) * $grid}] }
+          if {$hi ne {}} { set hi [expr {floor($hi / $grid + 1e-6) * $grid}] }
+        }
+        if {$lo ne {} && $v < $lo - 1e-12} {
+          set v $lo
           set note "$name stops at [opa::plain $v]: the smallest this device allows"
-        } elseif {[string is double -strict $hi] && $v / $div > $hi + 1e-12} {
-          set v [expr {$hi * $div}]
+        } elseif {$hi ne {} && $v > $hi + 1e-12} {
+          set v $hi
           set note "$name stops at [opa::plain $v]: the largest this device allows"
         }
       }
@@ -907,6 +932,17 @@ proc opa::clamp {id name v} {
     count {
       set v [expr {int(round($v))}]
       if {$v < 1} { set v 1; set note "$name cannot go below 1" }
+      ## more fingers than a width can have: where a size's minimum is per finger and its
+      ## maximum is on the whole size, a count beyond maximum / minimum leaves no size
+      if {[dict exists $ctx limits]} {
+        dict for {other rule} [dict get $ctx limits] {
+          lassign $rule olo ohi per okind
+          if {$per ne $name || $okind ni {total each}} { continue }
+          if {![string is double -strict $olo] || ![string is double -strict $ohi] || $olo <= 0} { continue }
+          set most [expr {int(floor($ohi / double($olo) + 1e-9))}]
+          if {$most >= 1 && $v > $most} { set v $most; set note "$name stops at $most: no $other is left for more" }
+        }
+      }
     }
     cur {
       if {$v <= 0} { set v 1e-12; set note "the current must be positive" }
@@ -1719,11 +1755,7 @@ proc opa::knob_range {id name in} {
       set lo {}
       set hi {}
       if {[dict exists $ctx limits $name]} {
-        lassign [dict get $ctx limits $name] lo hi per
-        set div 1.0
-        if {$per ne {} && [dict exists $in $per]} { set div [expr {double([dict get $in $per])}] }
-        if {[string is double -strict $lo]} { set lo [expr {$lo * $div}] }
-        if {[string is double -strict $hi]} { set hi [expr {$hi * $div}] }
+        lassign [opa::size_bounds [dict get $ctx limits $name] $in] lo hi
       }
       ## An end the device leaves open: a thousand times away from the opening size.
       if {![string is double -strict $lo] || $lo <= 0} {
@@ -1738,16 +1770,22 @@ proc opa::knob_range {id name in} {
       ## A count that divides a size's limit (the fingers, where W is the total
       ## width): the size as it stands must stay legal.
       dict for {other rule} [dict get $ctx limits] {
-        lassign $rule olo ohi per
+        lassign $rule olo ohi per okind
         if {$per ne $name || ![dict exists $in $other]} { continue }
         set ov [dict get $in $other]
-        if {[string is double -strict $olo] && $olo > 0} {
+        ## what each end of the size's rule is measured on (opa::size_bounds): a finger,
+        ## the whole width, or all the fingers of a size that is one finger's
+        if {$okind ne {each} && [string is double -strict $olo] && $olo > 0} {
           set h [expr {int(floor($ov / $olo + 1e-9))}]
           if {$h < $hi} { set hi $h }
         }
-        if {[string is double -strict $ohi] && $ohi > 0} {
+        if {$okind eq {} && [string is double -strict $ohi] && $ohi > 0} {
           set l [expr {int(ceil($ov / $ohi - 1e-9))}]
           if {$l > $lo} { set lo $l }
+        }
+        if {$okind eq {each} && [string is double -strict $ohi] && $ohi > 0 && $ov > 0} {
+          set h [expr {int(floor($ohi / $ov + 1e-9))}]
+          if {$h < $hi} { set hi $h }
         }
       }
     }
@@ -3251,8 +3289,13 @@ proc opa::context_from_instance {inst} {
   set limits [dict create]
   catch {
     foreach r [dict get [devlim::spec $cell $mname] rules] {
-      lassign $r n lo hi per
-      dict set limits $n [list $lo $hi $per]
+      ## a devlim rule (src/property_form.tcl): {token min max ?finger token? ?kind?}.
+      ## A list and a count are not sizes this window varies; a fixed value is a range
+      ## of one.
+      lassign $r n lo hi per kind
+      if {$kind in {pick count whole sizes}} { continue }
+      if {$kind eq {fixed}} { set kind {} }
+      dict set limits $n [list $lo $hi $per $kind]
     }
   }
 

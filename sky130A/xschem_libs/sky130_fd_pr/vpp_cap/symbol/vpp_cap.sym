@@ -29,6 +29,7 @@ cap_vpp_02p9x06p1_m1m2m3m4_shieldl1_fingercap2 = TBD
 cap_vpp_02p7x11p1_m1m2m3m4_shieldl1_fingercap  = TBD
 cap_vpp_02p7x21p1_m1m2m3m4_shieldl1_fingercap  = TBD
 cap_vpp_02p7x41p1_m1m2m3m4_shieldl1_fingercap  = TBD
+drc="sky130_drc \{@name\\\\\} \{@symname\\\\\} \{@model\\\\\}"
 }
 V {}
 S {}

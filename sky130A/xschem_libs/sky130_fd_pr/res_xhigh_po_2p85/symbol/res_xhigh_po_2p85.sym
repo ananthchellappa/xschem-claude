@@ -36,6 +36,7 @@ spiceprefix=X
 mult=1
 ns=1"
 edit_form=sky130_res
+drc="sky130_drc \{@name\\\\\} \{@symname\\\\\} \{@model\\\\\} L \{@L\\\\\} ns \{@ns\\\\\}"
 }
 V {}
 S {}

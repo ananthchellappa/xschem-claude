@@ -5,7 +5,7 @@
 # minimum, Xschem should print a warning in CIW and change the value to the minimum.
 # Same for maximum". apply_symbol_prop (src/editprop.c) calls devlim::clamp_edit
 # (src/property_form.tcl) with the limits each bundled workarea registers:
-# sg13g2_fet_limits, sky130_fet_limits, gf180_fet_limits.
+# sg13g2_fet_limits, sky130_limits::spec, gf180_fet_limits.
 #   DL1  IHP: w below its minimum is set to it; the message says so
 #   DL2  IHP: l above its maximum is set to it
 #   DL3  the limit is per finger: w/ng below the minimum sets w to minimum x ng
@@ -30,8 +30,12 @@
 #   DL19 gf180 3.3 V _dss: L and W below 0.28u / 0.22u are set to them
 #   DL20 gf180 6 V _dss: W below 0.3u is set to it, L above 50u to 50u, and L below
 #        every candidate minimum is left as typed (owed rule gf180-dss-lmin)
-#   DL21 sky130 and gf180 resistors and capacitors, and IHP sg13_svaricap, have no
-#        limit in this tree: a tiny W/L is left as typed and says nothing
+#   DL23 a size written with a leading zero is read in decimal (it was octal, or an error)
+#   DL22 a rule without a kind reads its finger count as it always has (issue 1788 gave
+#        sky130's rules a reading of their own)
+#   DL21 gf180 resistors and capacitors, and IHP sg13_svaricap, have no limit in this
+#        tree: a tiny W/L is left as typed and says nothing (the sky130 ones have theirs
+#        since issue 1788: test_sky130_geometry_guards)
 #
 # A scripted edit is clamped too: `xschem setprop instance <i> <tok> <val>` (scheduler.c)
 # calls devlim_clamp (src/editprop.c), the hook apply_symbol_prop uses.
@@ -90,9 +94,9 @@ set repo [file normalize [file join $here .. ..]]
 foreach f {ihp-sg13g2/sg13g2_procs.tcl sky130A/sky130_procs.tcl gf180mcuD/gf180_procs.tcl} {
   if {[catch {uplevel #0 [list source [file join $repo $f]]} e]} { puts "note: sourcing $f: $e" }
 }
-check {DL0 all three workareas register a limits provider (sky130 also the rule that keeps a resistor's ns a whole number)} \
+check {DL0 all three workareas register a limits provider (sky130 two: its limits table, and the resistor file's own, which stands aside where the table is loaded)} \
   [lsort $::devlim::providers] \
-  [lsort {sg13g2_fet_limits sg13g2_rescap_limits sky130_fet_limits sky130_res_limits gf180_fet_limits}]
+  [lsort {sg13g2_fet_limits sg13g2_rescap_limits sky130_limits::spec sky130_res_limits gf180_fet_limits}]
 
 proc symf {pdk lib cell} {
   global repo
@@ -205,7 +209,7 @@ check {DL11 the PDK drc= check runs: it reports l=0.05u, and nothing on a clean 
 check {DL12 sky130_fet_drc: an _nf symbol's W=0.5 nf=2 is legal by either name; a plain one at 0.25/finger is not} \
   [list [sky130_fet_drc M9 sky130_fd_pr/nfet_01v8_lvt_nf nfet_01v8_lvt 0.5 0.15 2] \
         [sky130_fet_drc M9 nfet_01v8_lvt_nf.sym nfet_01v8_lvt 0.5 0.15 2] \
-        [string match {*finger width is too small*} \
+        [string match {*W/nf=0.25 is below the minimum 0.42 per finger*} \
            [sky130_fet_drc M9 sky130_fd_pr/nfet_01v8_lvt nfet_01v8_lvt 0.5 0.15 2]]] \
   {{} {} 1}
 
@@ -306,8 +310,6 @@ check {DL20 gf180 6 V _dss: nfet L=0.3u stays and W=0.1u -> 0.3u (one line); pfe
 
 set got {}
 foreach {pdk lib cell props toks} [list \
-    sky130A sky130_fd_pr res_high_po {name=R1 W=1 L=1 model=res_high_po spiceprefix=X mult=1} {W 0.01 L 0.01} \
-    sky130A sky130_fd_pr cap_mim_m3_1 {name=C1 model=cap_mim_m3_1 W=1 L=1 MF=1 spiceprefix=X} {W 0.01 L 0.01} \
     gf180mcuD gf180mcu_pr ppolyf_u_1k {name=R1 W=1e-6 L=1e-6 model=ppolyf_u_1k spiceprefix=X m=1} {W 1e-9 L 1e-9} \
     gf180mcuD gf180mcu_pr cap_mim_2f0fF {name=C1 W=1e-6 L=1e-6 model=cap_mim_2f0fF spiceprefix=X m=1} {W 1e-9 L 1e-9} \
     ihp-sg13g2 sg13g2_pr sg13_svaricap {name=C1 model=sg13_hv_svaricap w=3.74u l=0.3u Nx=1 spiceprefix=X} {w 1n l 1n}] {
@@ -315,8 +317,33 @@ foreach {pdk lib cell props toks} [list \
   set n [edit_tok 0 $props {*}$toks]
   lappend got "$cell [tok 0 [lindex $toks 0]] [tok 0 [lindex $toks 2]] $n"
 }
-check {DL21 no limit in this tree: sky130/gf180 res and cap and IHP svaricap keep a tiny W/L, no line} $got \
-  {{res_high_po 0.01 0.01 0} {cap_mim_m3_1 0.01 0.01 0} {ppolyf_u_1k 1e-9 1e-9 0} {cap_mim_2f0fF 1e-9 1e-9 0} {sg13_svaricap 1n 1n 0}}
+check {DL21 no limit in this tree: gf180 res and cap and IHP svaricap keep a tiny W/L, no line} $got \
+  {{ppolyf_u_1k 1e-9 1e-9 0} {cap_mim_2f0fF 1e-9 1e-9 0} {sg13_svaricap 1n 1n 0}}
+
+# DL22 -- a rule without a kind (IHP, gf180) reads its finger count as Tcl reads a whole
+# number, and says nothing where there is none. Issue 1788 gave sky130 a reading of its
+# own (decimal: 08 is eight); these rules must not follow it.
+set dl22 {}
+foreach nf {08 010 0x10 +4 2.5 0} {
+  set p "W=1u L=0.28u nf=$nf"
+  lappend dl22 [xschem get_tok [lindex [devlim::corrections M1 nfet_03v3 nfet_03v3 {W=1u L=0.28u nf=1} $p $p] 0] W]
+}
+foreach ng {08 010 0x10} {
+  set p "w=1u l=0.13u ng=$ng"
+  lappend dl22 [xschem get_tok [lindex [devlim::corrections M1 sg13_lv_nmos sg13_lv_nmos {w=1u l=0.13u ng=1} $p $p] 0] w]
+}
+check {DL22 gf180 and IHP read a finger count as before: 08, 2.5 and 0 are no count and W is left; +4 is four fingers, which W=1u allows; 010 is eight fingers and 0x10 sixteen, and W is raised for them} \
+  $dl22 {1u 1.76u 3.52u 1u 1u 1u 1u 1.04u 2.08u}
+
+# DL23 -- a number is read in decimal whatever it begins with, for every PDK: Tcl's own
+# reading took 010 for octal 8 and stopped on 08 (issue 1788).
+set p {w=08u l=0.13u ng=1}
+check {DL23 a size written with a leading zero is the decimal number: 010 is ten, 08u eight microns and no error; IHP w=08u is left (legal), w=0.05u still goes to the minimum; a number too large to hold is no number} \
+  [list [devlim::to_um 010 {}] [devlim::to_um 08u u] [devlim::to_um 0.5 {}] \
+        [catch {devlim::corrections M1 sg13_lv_nmos sg13_lv_nmos {w=1u l=0.13u ng=1} $p $p} r] [lindex $r 1] \
+        [xschem get_tok [lindex [devlim::corrections M1 sg13_lv_nmos sg13_lv_nmos {w=1u l=0.13u ng=1} {w=0.05u l=0.13u ng=1} {w=0.05u l=0.13u ng=1}] 0] w] \
+        [devlim::to_um 1e400 {}]] \
+  {10.0 8.0 0.5 0 {} 0.13u {}}
 
 # SP1..SP7 -- `xschem setprop instance` goes through the same clamp. The CIW is recorded
 # (ciw_echo replaced for the band) and devlim::last holds the clamp's own messages.

@@ -755,6 +755,24 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `expr` from it divides as integers: `(3)/(2)` is 1. Use the string of
   `[expr {double($v)}]`, which reads `3.0` (row F3 of `test_opa_engine`).
 
+- **Read a symbol's template through `slickprop::template_of <path>`, never with a regexp
+  over the `.sym` file.** Inside the `K {}` block the file doubles every backslash, so an
+  escaped quote in the template (`ad=\\"expr(...)\\"`, every MOSFET symbol has them) reads
+  to a regexp as an escaped backslash followed by the closing quote: the match ends there
+  and every token after it, `model=` included, is silently missing
+  (`test_sky130_geometry_guards`, row T6 was red on all the MOSFETs for it).
+- **Inside a braced block, a brace in a quoted string still counts.** A fixture line such
+  as `"C {x} 0 0 0 0 {name=R1\n"` (an attribute brace left open on purpose) inside an
+  `if {...} {...}` body leaves the whole body unclosed: xschem then stops with `Line No`
+  at the `if`, and `info complete` of the file is 0. Write the brace `\{`
+  (`test_sky130_geometry_cleanup`, row GC10).
+- **A row about "after a preview of other files" needs a state that was never previewed.**
+  Restoring a file to bytes an earlier row previewed brings that row's permission back with
+  it (the utility's digest is of the bytes): the refusal under test then does not happen,
+  and rightly (`test_sky130_geometry_cleanup`, row GC4).
+- **`run_suites.sh` keeps no log.** To read a suite's `ok:` lines (did the display rows
+  run, or skip?), run its script through `gated_xschem.sh` with the output in a file.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of
@@ -898,6 +916,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `test_annot_hier_0911` compare a status-bar sentence that embeds an absolute path,
   which the product elides when long; a deep clone showed 11 failures. Gate in a clone
   at a short path.
+
+- **Row T5 of `test_sky130_geometry_guards` reads the PDK installed on the machine**
+  (`sky130A/libs.tech/magic/sky130A.tcl` under `$PDK_ROOT` or `~/pdk`; a skip without one).
+  A PDK update that moves a generator's limit reddens it with the tree unchanged: that is
+  the row doing its work, and the cure is the table, not the row.
+- **`test_sky130_model_bins` runs ngspice on the whole bundled library twice** (the second
+  run is the one that must stop). Allow it a minute or two on a loaded machine.
 
 ## 6. Measuring
 

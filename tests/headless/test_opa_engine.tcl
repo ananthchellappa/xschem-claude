@@ -2585,7 +2585,7 @@ if {!$have_saved} {
 }
 
 ## -------------------------------------------- from the schematic (in xschem)
-set X_ROWS {X1 X2 X3 X3b X4 X4b X4c X4d X4e X4g X6 X5 X7 X8 X8b X9 X9b}
+set X_ROWS {X1 X2 X2b X2c X2d X2e X3 X3b X4 X4b X4c X4d X4e X4g X6 X5 X7 X8 X8b X9 X9b}
 set x_from [llength $ran]
 ## The decks ngspice saves of the fixtures stay in this suite's own folder.
 set ::opa::cache_root [file join $scratch saved_decks_x]
@@ -2639,7 +2639,41 @@ if {[info commands ::xschem] eq {}} {
     [list $rc [dict get $ctx type] [dict get $ctx model] [dict get $ctx nodes] [dict get $ctx devpath] \
           [lmap k [dict get $ctx knobs] {join $k =}] [dict get $ctx limits]] \
     [list 0 nmos sky130_fd_pr__nfet_01v8_lvt {d g 0 b} m.xm1.msky130_fd_pr__nfet_01v8_lvt \
-          {W=len=10 L=len=0.15 nf=count=1 mult=count=1} {W {0.42 1010 nf} L {0.15 20.2 {}}}]
+          {W=len=10 L=len=0.15 nf=count=1 mult=count=1} {W {0.42 1010 nf total} L {0.15 20.2 {} {}}}]
+  # X2b -- the two measures of a sky130 width (issue 1788): the simulator picks the model
+  # bin on the whole width and evaluates one finger, so the PDK's rule (kind `total`) puts
+  # the minimum on a finger and the maximum on the whole. An _nf cell's W is one finger
+  # (kind `each`). A rule with no kind keeps measuring both ends on a finger.
+  check {X2b a size's two ends with four fingers: `total` 0.42 per finger and 1010 in all; `each` 0.42 and 1010 over the four; no kind, both per finger; one finger, all the same} \
+    [list [opa::size_bounds {0.42 1010 nf total} {nf 4}] [opa::size_bounds {0.42 1010 nf each} {nf 4}] \
+          [opa::size_bounds {0.42 1010 nf} {nf 4}] [opa::size_bounds {0.42 1010 nf total} {nf 1}] \
+          [opa::size_bounds {0.15 20.2 {} {}} {nf 4}] [opa::size_bounds {0.5 {} {} {}} {}]] \
+    {{1.68 1010.0} {0.42 252.5} {1.68 4040.0} {0.42 1010.0} {0.15 20.2} {0.5 {}}}
+  # X2c -- the same through the clamp and the search range of a window (a context made by
+  # hand: only what opa::clamp and opa::knob_range read)
+  set ::opa::A(x2c,ctx) [dict create knobs {{W len} {L len} {nf count} {mult count}} grid 0.005 \
+                           limits {W {0.42 1010 nf total} L {0.15 20.2 {} {}}}]
+  set ::opa::A(x2c,in)  [dict create W 10 L 0.15 nf 4 mult 1 drive v diode 0 vgs 0.9 vds 0.9 vbs 0 id 1e-4]
+  set ::opa::A(x2c,in0) $::opa::A(x2c,in)
+  check {X2c with four fingers the clamp stops W at 1.68 below and at 1010 above (not at 4040), a width between them stands; the search range of W is 1.68 to 1010; the fingers of W=10 may be 1 to 23} \
+    [list [lindex [opa::clamp x2c W 1] 0] [lindex [opa::clamp x2c W 2000] 0] [opa::clamp x2c W 500] \
+          [lrange [opa::knob_range x2c W $::opa::A(x2c,in)] 0 1] [lrange [opa::knob_range x2c nf $::opa::A(x2c,in)] 0 1]] \
+    {1.68 1010 {500 {}} {1.68 1010} {1 23}}
+  dict set ::opa::A(x2c,ctx) limits {W {0.42 1010 nf each} L {0.15 20.2 {} {}}}
+  check {X2d where W is one finger's (an _nf cell): the clamp holds four fingers of W inside 1010 in all, and the fingers of W=10 may be 1 to 101} \
+    [list [lindex [opa::clamp x2c W 500] 0] [lindex [opa::clamp x2c W 0.3] 0] \
+          [lrange [opa::knob_range x2c W $::opa::A(x2c,in)] 0 1] [lrange [opa::knob_range x2c nf $::opa::A(x2c,in)] 0 1]] \
+    {252.5 0.42 {0.42 252.5} {1 101}}
+  # X2e -- a finger count beyond what leaves any width stops at the most that fit; and a
+  # finger's width that is a share of the whole is put on the grid, inside its end
+  dict set ::opa::A(x2c,ctx) limits {W {0.42 1010 nf total} L {0.15 20.2 {} {}}}
+  set e1 [opa::clamp x2c nf 5000]
+  dict set ::opa::A(x2c,ctx) limits {W {0.42 1010 nf each} L {0.15 20.2 {} {}}}
+  dict set ::opa::A(x2c,in) nf 3
+  set e2 [lindex [opa::clamp x2c W 500] 0]
+  check {X2e a finger count of 5000 stops at 2404, the most fingers of 0.42 that fit in 1010, and says so; with three fingers of an _nf cell a width of 500 stops at 336.665, on the 5 nm grid inside a third of 1010} \
+    [list $e1 $e2] {{2404 {nf stops at 2404: no W is left for more}} 336.665}
+  array unset ::opa::A x2c,*
   check {X3 with no results loaded the window starts at a named bias and says so} \
     [list [dict get $ctx bias] [regexp {^no operating point is loaded for M_DUT} [dict get $ctx simnote]]] \
     {{vgs 0.9 vds 0.9 vbs 0} 1}

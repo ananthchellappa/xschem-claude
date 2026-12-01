@@ -551,6 +551,10 @@ proc slickprop::build_fields {parent prop template} {
     catch {set ischema [slickprop::inst_schema $::symbol]}
     catch {set iowned  [slickprop::inst_owned  $::symbol]}
   }
+  # the device's limits for the fields below (devlim, at the end of this file): what a
+  # field may hold goes in its hover line, a list rule gets a list to pick from, a fixed
+  # value is greyed (slickprop::limit_widgets)
+  set lim [slickprop::field_limits $prop $template]
   set r 0
   set extras_started 0
   set cell_rows_done 0
@@ -670,11 +674,20 @@ proc slickprop::build_fields {parent prop template} {
     set cur(placeholder,$tok) 0
     set cur(normalfg,$tok)    [$parent.e$r cget -foreground] ;# theme default, for placeholder restore
     lappend cur(tokens) $tok
-    if {[dict exists $cftips $tok]} { catch {balloon $parent.l$r [dict get $cftips $tok]} }
+    set tip {}
+    if {[dict exists $cftips $tok]} { set tip [dict get $cftips $tok] }
+    if {[dict exists $lim $tok]} {
+      set ltxt [devlim::rule_text {*}[dict get $lim $tok]]
+      if {$ltxt ne {}} { append tip [expr {$tip eq {} ? {} : "\n"}] "Allowed: $ltxt" }
+    }
+    if {$tip ne {}} { catch {balloon $parent.l$r $tip} }
     if {$val ne {}} {
       $parent.e$r insert 0 $val
     } elseif {$default ne {}} {
       slickprop::set_placeholder $tok $default
+    }
+    if {[dict exists $lim $tok]} {
+      slickprop::limit_widgets $parent $r $tok $val {*}[dict get $lim $tok]
     }
     # live modified-cue as the user edits
     bind $parent.e$r <KeyRelease> [list slickprop::update_dirty $tok]
@@ -712,6 +725,85 @@ proc slickprop::build_fields {parent prop template} {
   grid columnconfigure $parent 1 -minsize 90   ;# fixed label column so labels align
   slickprop::update_name_row   ;# show/hide the dedicated Name row per has_name_field (0058)
   return $cur(tokens)
+}
+
+# The limits of the device being edited, for build_fields: a dict token -> {rule unit},
+# the first rule a provider states for each token (devlim::spec, asked as limits_inputs
+# asks it: the cell of $::symbol, the model the property string holds, else the
+# template's). {} when no provider knows the device.
+proc slickprop::field_limits {prop template} {
+  set out [dict create]
+  if {![info exists ::symbol] || $::symbol eq {} || [info commands ::devlim::spec] eq {}} { return $out }
+  set cell [lindex [split $::symbol /] end]
+  set dot [string first .sym $cell]
+  if {$dot >= 0 && $dot == [string length $cell] - 4} { set cell [string range $cell 0 end-4] }
+  set model [xschem get_tok $prop model]
+  if {$model eq {}} { set model [xschem get_tok $template model] }
+  set d {}
+  catch {set d [devlim::spec $cell $model]}
+  if {![llength $d]} { return $out }
+  set unit {} ; catch {set unit [dict get $d unit]}
+  foreach rule [dict get $d rules] {
+    set tok [lindex $rule 0]
+    if {![dict exists $out $tok]} { dict set out $tok [list $rule $unit] }
+  }
+  # a rule on a pair of tokens (the fixed sizes of a device) is said on its second token
+  # too, where that one has no rule of its own
+  foreach rule [dict get $d rules] {
+    lassign $rule tok - - ftok kind
+    if {$kind eq {sizes} && $ftok ne {} && ![dict exists $out $ftok]} { dict set out $ftok [list $rule $unit] }
+  }
+  return $out
+}
+
+# What a limit adds to a text field's row <r>. A LIST rule gets a button beside the field
+# that drops the allowed values; the field stays a field, so a parameter name can still
+# be typed there, and a number typed off the list is set to the nearest when the field is
+# left (limits_check). A SIZES rule (a device that comes in fixed sizes) gets the same
+# button on its first token, each entry a size, and picking one fills both fields. A
+# FIXED rule whose value the instance already holds is greyed and says so in its label:
+# nothing else can be entered. An old sheet's other value stays a live field, so it can
+# be put right here; any edit of it is set to the fixed value.
+proc slickprop::limit_widgets {parent r tok val rule unit} {
+  variable cur
+  lassign $rule rtok min - ftok kind list
+  if {($kind eq {pick} || $kind eq {sizes}) && $rtok eq $tok} {
+    set b $parent.p$r
+    menubutton $b -text ▾ -relief raised -borderwidth 1 -padx 4 -pady 0 -takefocus 0 \
+      -font slickPropLabel -menu $b.m
+    menu $b.m -tearoff 0
+    foreach v $list {
+      if {$kind eq {sizes}} {
+        set t [devlim::fmt [lindex $v 0] $unit]
+        set t2 [devlim::fmt [lindex $v 1] $unit]
+        $b.m add command -label "$tok $t   $ftok $t2" -command [list slickprop::pick_value $tok $t $ftok $t2]
+      } else {
+        set t [devlim::fmt $v $unit]
+        $b.m add command -label $t -command [list slickprop::pick_value $tok $t]
+      }
+    }
+    grid $b -row $r -column 3 -sticky w -padx {0 6}
+    set cur(pick,$tok) $b
+  } elseif {$kind eq {fixed}} {
+    set um [devlim::to_um $val $unit]
+    if {$um ne {} && $min ne {} && abs($um - $min) < 1e-9} {
+      $parent.l$r configure -text "[$parent.l$r cget -text] (fixed)"
+      $parent.e$r configure -state disabled -takefocus 0
+      set cur(fixedrule,$tok) 1
+    }
+  }
+}
+
+# A value picked from a field's list: written into the field as if typed. A size picked
+# from a sizes list fills two fields: <args> is token value ?token value?.
+proc slickprop::pick_value {args} {
+  variable cur
+  foreach {tok value} $args {
+    if {![info exists cur(entry,$tok)] || $cur(entry,$tok) eq {} || ![winfo exists $cur(entry,$tok)]} continue
+    if {$cur(placeholder,$tok)} { slickprop::placeholder_in $tok }
+    slickprop::set_field $tok $value
+  }
+  slickprop::refresh_readouts
 }
 
 # One instance-form BOOL row (issue 1625) at grid row <r> of <parent>: the same three
@@ -958,7 +1050,7 @@ proc slickprop::limits_check {} {
   lassign [devlim::corrections $inst $cell $model $loaded_prop $new $new] out fixes
   foreach fix $fixes {
     lassign $fix tok value msg
-    if {[slickprop::set_field $tok $value]} { devlim::say $msg }
+    if {[slickprop::set_field $tok $value] && $msg ne {}} { devlim::say $msg }
   }
 }
 
@@ -1920,12 +2012,36 @@ proc slickprop::edit_form {txtlabel} {
 # is called as `<proc> <cell> <model>` and answers {} (not its device) or a dict:
 #   unit   u  -> values are SPICE numbers in metres with SI suffixes (IHP, gf180);
 #          {} -> bare numbers in microns (sky130, whose decks scale by 1e-6)
-#   rules  a list of {token min max ?finger_token?}, limits in microns, either
-#          limit {} for none; with a finger token the limit applies to token/fingers,
-#          which is what the BSIM4 bins and the PDK's own checks measure.
+#   rules  a list of {token min max ?finger_token? ?kind? ?list?}, limits in microns,
+#          either limit {} for none. What <kind> makes of them:
+#            {}     the value lies between min and max; with a finger token it is
+#                   value/fingers that does
+#            total  the value is a whole width: every finger (value/fingers) is at least
+#                   min, the whole value at most max. For a simulator that picks the
+#                   model bin on the whole width and evaluates one finger (ngspice on
+#                   sky130: issue 1788)
+#            each   the value is ONE finger's width: it is at least min, and
+#                   value x fingers at most max (a cell that netlists W x nf)
+#            pick   the value is one of <list>; another number is set to the nearest
+#                   (the smaller of two equally near)
+#            fixed  the value is min and nothing else
+#            sizes  the device comes in fixed sizes: the value and the token named in
+#                   the finger-token slot are together one of the pairs of <list>
+#            count  a whole number (below)
+#            whole  a whole number where it is a number; a parameter is left alone
+#                   (a finger count, which may be a parameter of the cell)
+#   grid   optional: what a width shared among fingers is rounded down to, in microns
 # Only a token THIS edit changed is checked (its finger token counts), so an old
 # out-of-range value elsewhere on the instance is left as the user had it. A value
-# that is not a plain number (a parameter, an expression) is never touched.
+# that is not a plain number (a parameter, an expression) is never touched. One rule
+# can set a second token: a finger count that is edited beyond what the device can
+# have comes down, and the width goes with it; a device's size is its width and length
+# together.
+#
+# The same rules, three more readers: devlim::violations says what is wrong with an
+# instance as it stands (a PDK's drc= checker: on load, after an edit, at netlist time);
+# the instance form reads them for a field's hover line, a list to pick from and a
+# greyed fixed value (slickprop::field_limits); the OP Analyzer for its bounds.
 # ============================================================================
 namespace eval devlim {
   variable providers {}
@@ -1945,17 +2061,21 @@ proc devlim::spec {cell model} {
   return {}
 }
 # <s> in microns, or {} when it is not a plain number in this unit system.
+# The digits are read in decimal whatever they begin with, as a simulator reads them:
+# Tcl's own reading takes a leading 0 for octal, so 010 was 8 and 08 an error that
+# stopped the check (issue 1788). A number too large to hold is not a plain number.
 proc devlim::to_um {s unit} {
   if {![regexp {^\s*([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?)\s*([a-zA-Z]*)\s*$} \
           $s -> n suf]} { return {} }
-  if {$unit eq {}} { return [expr {$suf eq {} ? double($n) : {}}] }
+  if {[catch {scan $n %f v} got] || $got != 1 || $v != $v || abs($v) > 1e300} { return {} }
+  if {$unit eq {}} { return [expr {$suf eq {} ? double($v) : {}}] }
   switch -- [string tolower $suf] {
-    {}  { return [expr {$n * 1e6}] }
-    f   { return [expr {$n * 1e-9}] }
-    p   { return [expr {$n * 1e-6}] }
-    n   { return [expr {$n * 1e-3}] }
-    u   { return [expr {double($n)}] }
-    m   { return [expr {$n * 1e3}] }
+    {}  { return [expr {$v * 1e6}] }
+    f   { return [expr {$v * 1e-9}] }
+    p   { return [expr {$v * 1e-6}] }
+    n   { return [expr {$v * 1e-3}] }
+    u   { return [expr {double($v)}] }
+    m   { return [expr {$v * 1e3}] }
     default { return {} }
   }
 }
@@ -1983,6 +2103,7 @@ proc devlim::corrections {inst cell model old new prop} {
   set d [devlim::spec $cell $model]
   if {![llength $d]} { return [list $prop $fixes] }
   set unit {} ; catch {set unit [dict get $d unit]}
+  set grid {} ; catch {set grid [dict get $d grid]}
   set out $prop
   foreach rule [dict get $d rules] {
     lassign $rule tok min max ftok kind
@@ -1990,14 +2111,22 @@ proc devlim::corrections {inst cell model old new prop} {
     if {$ftok ne {} && [xschem get_tok $old $ftok] ne [xschem get_tok $new $ftok]} { set touched 1 }
     if {!$touched} continue
     set raw [xschem get_tok $out $tok]
-    if {$kind eq {count}} {
+    if {$kind eq {count} || $kind eq {whole}} {
       set t [string trim $raw]
       if {$t eq {}} continue
       set lo [expr {$min ne {} ? $min : 1}]
       if {[regexp {^\+?0*([0-9]+)$} $t -> v]} {
-        # whole, possibly written +7 or 007: the plain decimal is what gets stored
+        # whole, possibly written +7 or 007. A count the netlister reads (count) is
+        # stored as the plain decimal; a finger count (whole) is the simulator's to
+        # read, and stays as typed where it is in range
+        if {$kind eq {whole} && $v >= $lo && ($max eq {} || $v <= $max)} continue
+      } elseif {$kind eq {whole} && [devlim::to_um $t {}] eq {}} {
+        # a parameter or an expression: left as typed
+        continue
       } elseif {[string is double -strict $t] && ![catch {expr {round($t)}} v]} {
         # 2.5, 1e1
+      } elseif {$kind eq {whole}} {
+        continue
       } else {
         set v [string trim [xschem get_tok $old $tok]]
         if {![regexp {^[1-9][0-9]*$} $v]} { set v $lo }
@@ -2009,32 +2138,257 @@ proc devlim::corrections {inst cell model old new prop} {
       lappend fixes [list $tok $v "$inst ($model): $tok=$t must be a whole number >= $lo; $tok set to $v"]
       continue
     }
-    set um [devlim::to_um $raw $unit]
-    if {$um eq {}} continue
-    set nf 1
-    if {$ftok ne {}} {
-      set f [xschem get_tok $out $ftok]
-      if {$f ne {}} {
-        if {![string is integer -strict $f] || $f < 1} continue
-        set nf $f
-      }
+    # was the rule's second token (the finger count) part of this edit? An old count
+    # that no width can satisfy is not rewritten by an edit of the width alone
+    set fedit [expr {$ftok eq {} || [xschem get_tok $old $ftok] ne [xschem get_tok $new $ftok]}]
+    set j [devlim::judge $rule $out $unit $grid $fedit]
+    if {![llength $j]} continue
+    lassign $j what sets
+    # the sentence goes with the first token set; a second one set by the same rule (the
+    # finger count, a size's other half) is in that sentence and has none of its own
+    set said {}
+    foreach {t v} $sets { lappend said "$t set to $v" }
+    set msg "$inst ($model): $what; [join $said {, }]"
+    foreach {t v} $sets {
+      set out [xschem subst_tok $out $t $v]
+      lappend fixes [list $t $v $msg]
+      set msg {}
     }
-    set per [expr {$um / $nf}]
-    set lim {} ; set word {}
-    if {$min ne {} && $per < $min - 1e-9} { set lim $min ; set word {below the minimum} }
-    if {$max ne {} && $per > $max + 1e-9} { set lim $max ; set word {above the maximum} }
-    if {$lim eq {}} continue
-    set fixed [devlim::fmt [expr {$lim * $nf}] $unit]
-    set out [xschem subst_tok $out $tok $fixed]
-    if {$nf > 1} {
-      set msg "$inst ($model): $tok/$ftok=[devlim::fmt $per $unit] is $word\
- [devlim::fmt $lim $unit] per finger; $tok set to $fixed"
-    } else {
-      set msg "$inst ($model): $tok=$raw is $word [devlim::fmt $lim $unit]; $tok set to $fixed"
-    }
-    lappend fixes [list $tok $fixed $msg]
   }
   return [list $out $fixes]
+}
+# A list of allowed values as a sentence reads it: 0.35, 0.69, 1.41
+proc devlim::fmt_list {list unit} {
+  set l {}
+  foreach v $list { lappend l [devlim::fmt $v $unit] }
+  return [join $l {, }]
+}
+# The sizes of a `sizes` rule as a sentence reads them: 20.35/0.165, 5.4/0.18
+proc devlim::fmt_sizes {list unit} {
+  set l {}
+  foreach pair $list { lappend l "[devlim::fmt [lindex $pair 0] $unit]/[devlim::fmt [lindex $pair 1] $unit]" }
+  return [join $l {, }]
+}
+# The finger count a property string holds in <ftok>: a whole number of 1 or more, read
+# in decimal (08 is eight); 1 when the token is not there; {} when it holds anything
+# else (0, 2.5, a parameter, an expression).
+proc devlim::fingers {prop ftok} {
+  set f [string trim [xschem get_tok $prop $ftok]]
+  if {$f eq {}} { return 1 }
+  if {[regexp {^\+?0*([0-9]+)$} $f -> n] && $n >= 1} { return $n }
+  return {}
+}
+# One rule against one property string, whatever the edit was. {} when the value is
+# allowed, when it is not a plain number, and for a count (corrections and violations
+# judge a count themselves); else {what sets}: what is wrong, as the middle of a
+# sentence, and {token value ...}, what to set to put it right. Most rules set their own
+# token; a width with more fingers than the device can have sets the finger count too,
+# and a `sizes` rule sets the pair. This is the one place a size is judged: the clamp
+# (corrections) and the standing check (violations) both ask it.
+# <grid>, when the provider gives one, is what a width divided among fingers is rounded
+# down to; a nanometre otherwise. <fedit> is 0 when the edit being judged did not touch
+# the rule's finger count: a count that no width can satisfy is then left as it was, and
+# the width held only to what holds for any count.
+proc devlim::judge {rule prop unit {grid {}} {fedit 1}} {
+  lassign $rule tok min max ftok kind list
+  if {$kind eq {count} || $kind eq {whole}} { return {} }
+  # (trimmed: a number in quotes may have blanks around it, and a sentence quotes it)
+  set raw [string trim [xschem get_tok $prop $tok]]
+  set um [devlim::to_um $raw $unit]
+  if {$kind eq {sizes}} {
+    # the device comes in these sizes and no other: <tok> and <ftok> together are one of
+    # the pairs of <list> (each a model bin a few nanometres wide around the pair). A half
+    # that is a parameter is not judged, and the other half is then held to the values
+    # that half has in some size. A second half that is not written at all would take
+    # the symbol's default, which this rule cannot see: it is written, from the size the
+    # first half names.
+    set raw2 [string trim [xschem get_tok $prop $ftok]]
+    set um2 [devlim::to_um $raw2 $unit]
+    if {$um eq {} && $um2 eq {}} { return {} }
+    set shown [devlim::fmt_sizes $list $unit]
+    if {$um eq {} || ($um2 eq {} && $raw2 ne {})} {
+      # one half only: is it the half of some size?
+      lassign [expr {$um eq {} ? [list $ftok $raw2 $um2 1] : [list $tok $raw $um 0]}] t r u col
+      set best {}
+      foreach pair $list {
+        set a [lindex $pair $col]
+        if {abs($u - $a) < 0.005 - 1e-9} { return {} }
+        set d [expr {abs($u - $a) / $a}]
+        if {$best eq {} || $d < $bd - 1e-12} { set best $a ; set bd $d }
+      }
+      if {$best eq {}} { return {} }
+      return [list "$t=$r is in no size this device has ($shown as $tok/$ftok)" [list $t [devlim::fmt $best $unit]]]
+    }
+    set best {}
+    foreach pair $list {
+      lassign $pair a b
+      if {abs($um - $a) < 0.005 - 1e-9 && $um2 ne {} && abs($um2 - $b) < 0.005 - 1e-9} { return {} }
+      set d [expr {abs($um - $a) / $a + ($um2 ne {} ? abs($um2 - $b) / $b : 0.0)}]
+      if {$best eq {} || $d < $bd - 1e-12} { set best $pair ; set bd $d }
+    }
+    if {$best eq {}} { return {} }
+    lassign $best a b
+    set sets {}
+    if {abs($um - $a) >= 0.005 - 1e-9} { lappend sets $tok [devlim::fmt $a $unit] }
+    if {$um2 eq {} || abs($um2 - $b) >= 0.005 - 1e-9} { lappend sets $ftok [devlim::fmt $b $unit] }
+    if {$um2 eq {}} {
+      return [list "$tok=$raw has no $ftok written with it, and the two are one size ($shown as $tok/$ftok)" $sets]
+    }
+    return [list "$tok=$raw $ftok=$raw2 is not a size this device has ($shown as $tok/$ftok)" $sets]
+  }
+  set nf 1
+  if {$ftok ne {} && $kind eq {}} {
+    # a rule without a kind reads the count as it always has (Tcl's own reading of a
+    # whole number), and says nothing where there is none: other PDKs' rules
+    set f [xschem get_tok $prop $ftok]
+    if {$f ne {}} {
+      if {![string is integer -strict $f] || $f < 1} { return {} }
+      set nf $f
+    }
+  } elseif {$ftok ne {}} {
+    # a count that cannot be read (0, 2.5, a parameter): what holds for any count is
+    # still held, one finger at least the minimum and the whole width at most the maximum
+    set nf [devlim::fingers $prop $ftok]
+    if {$nf eq {}} { set nf 1 }
+    # more fingers than the device can have: no width is right for that count, so the
+    # count comes down to what fits and the width into what that leaves. Said whatever
+    # the width is, a parameter too; not done to a count this edit did not touch
+    if {$min ne {} && $max ne {} && $min > 0 && $nf * $min > $max + 1e-9} {
+      if {!$fedit} {
+        set nf 1
+      } else {
+        set nmax [expr {int(floor(double($max) / $min + 1e-9))}]
+        if {$nmax < 1} { set nmax 1 }
+        set sets [list $ftok $nmax]
+        if {$um ne {}} {
+          set lo [expr {$kind eq {each} ? double($min) : double($min) * $nmax}]
+          set hi [expr {$kind eq {each} ? [devlim::floor_to [expr {double($max) / $nmax}] $grid] : double($max)}]
+          set w [expr {$um < $lo ? $lo : ($um > $hi ? $hi : $um)}]
+          if {abs($w - $um) > 1e-9} { lappend sets $tok [devlim::fmt $w $unit] }
+        }
+        return [list "$ftok=$nf is more fingers than fit: at least [devlim::fmt $min $unit] each\
+ and at most [devlim::fmt $max $unit] in all allows $nmax" $sets]
+      }
+    }
+  }
+  if {$um eq {}} { return {} }
+  if {$kind eq {pick}} {
+    set best {}
+    foreach v $list {
+      set d [expr {abs($um - $v)}]
+      if {$d < 1e-9} { return {} }
+      if {$best eq {} || $d < $bd - 1e-12} { set best $v ; set bd $d }
+    }
+    if {$best eq {}} { return {} }
+    return [list "$tok=$raw is not one of [devlim::fmt_list $list $unit]" [list $tok [devlim::fmt $best $unit]]]
+  }
+  if {$kind eq {fixed}} {
+    if {$min eq {} || abs($um - $min) < 1e-9} { return {} }
+    return [list "$tok=$raw, and $tok is fixed at [devlim::fmt $min $unit]" [list $tok [devlim::fmt $min $unit]]]
+  }
+  if {$min ne {}} {
+    # one finger's width: the value itself where the value is a finger's (each)
+    set on [expr {$kind eq {each} ? $um : $um / $nf}]
+    if {$on < $min - 1e-9} {
+      if {$kind eq {each} || $nf == 1} {
+        return [list "$tok=$raw is below the minimum [devlim::fmt $min $unit]" [list $tok [devlim::fmt $min $unit]]]
+      }
+      return [list "$tok/$ftok=[devlim::fmt $on $unit] is below the minimum [devlim::fmt $min $unit] per finger" \
+        [list $tok [devlim::fmt [expr {$min * $nf}] $unit]]]
+    }
+  }
+  if {$max ne {}} {
+    switch -- $kind {
+      total   { set on $um }
+      each    { set on [expr {$um * $nf}] }
+      default { set on [expr {$um / $nf}] }
+    }
+    if {$on > $max + 1e-9} {
+      if {$kind eq {total} || $nf == 1} {
+        return [list "$tok=$raw is above the maximum [devlim::fmt $max $unit]" [list $tok [devlim::fmt $max $unit]]]
+      }
+      if {$kind eq {each}} {
+        # the widest finger that keeps the whole width inside
+        set v [devlim::fmt [devlim::floor_to [expr {double($max) / $nf}] $grid] $unit]
+        return [list "$tok=$raw is above $v, the most each of $nf fingers can be for\
+ [devlim::fmt $max $unit] in all" [list $tok $v]]
+      }
+      return [list "$tok/$ftok=[devlim::fmt $on $unit] is above the maximum [devlim::fmt $max $unit] per finger" \
+        [list $tok [devlim::fmt [expr {$max * $nf}] $unit]]]
+    }
+  }
+  return {}
+}
+# <um> rounded down to a multiple of <grid> (a nanometre when no grid is given).
+proc devlim::floor_to {um grid} {
+  set g [expr {$grid ne {} && $grid > 0 ? double($grid) : 0.001}]
+  return [expr {floor($um / $g + 1e-6) * $g}]
+}
+# What is wrong with an instance as it stands: one sentence per rule its property string
+# <prop> breaks, in rule order, {} when nothing is. Every rule is asked, whatever was last
+# edited: this is the check a PDK's drc= checker runs on load, after an edit and when the
+# cell is netlisted. Nothing is changed here.
+proc devlim::violations {inst cell model prop} {
+  set out {}
+  set d [devlim::spec $cell $model]
+  if {![llength $d]} { return $out }
+  set unit {} ; catch {set unit [dict get $d unit]}
+  set grid {} ; catch {set grid [dict get $d grid]}
+  foreach rule [dict get $d rules] {
+    lassign $rule tok min max ftok kind
+    if {$kind eq {count} || $kind eq {whole}} {
+      set t [string trim [xschem get_tok $prop $tok]]
+      if {$t eq {}} continue
+      # a finger count may be a parameter of the cell, which is not judged; a count the
+      # netlister reads must be the plain whole number it can read (no sign, no leading 0)
+      if {$kind eq {whole} && [devlim::to_um $t {}] eq {}} continue
+      set lo [expr {$min ne {} ? $min : 1}]
+      set pat [expr {$kind eq {whole} ? {^\+?0*([0-9]+)$} : {^([1-9][0-9]*)$}}]
+      if {![regexp $pat $t -> v] || $v < $lo || ($max ne {} && $v > $max)} {
+        lappend out "$inst ($model): $tok=$t must be a whole number >= $lo"
+      }
+      continue
+    }
+    set j [devlim::judge $rule $prop $unit $grid]
+    if {[llength $j]} { lappend out "$inst ($model): [lindex $j 0]" }
+  }
+  return $out
+}
+# What a rule allows, as the end of a sentence ("Allowed: ..."): the instance form's
+# hover line for the field. {} for a rule with no limit to state.
+proc devlim::rule_text {rule unit} {
+  lassign $rule tok min max ftok kind list
+  set u [expr {$unit eq {} ? { um} : {}}]
+  set lo [expr {$min ne {} ? "[devlim::fmt $min $unit]$u" : {}}]
+  set hi [expr {$max ne {} ? "[devlim::fmt $max $unit]$u" : {}}]
+  switch -- $kind {
+    count - whole { return "a whole number, [expr {$min ne {} ? $min : 1}] or more" }
+    pick  { return "one of [devlim::fmt_list $list $unit]$u" }
+    fixed { return [expr {$lo ne {} ? "fixed at $lo" : {}}] }
+    sizes { return "$tok and $ftok together, one of [devlim::fmt_sizes $list $unit]$u" }
+  }
+  set parts {}
+  if {$ftok eq {}} {
+    if {$lo ne {} && $hi ne {}} { return "$lo to $hi" }
+    if {$lo ne {}} { return "at least $lo" }
+    if {$hi ne {}} { return "at most $hi" }
+    return {}
+  }
+  switch -- $kind {
+    total {
+      if {$lo ne {}} { lappend parts "each finger ($tok/$ftok) at least $lo" }
+      if {$hi ne {}} { lappend parts "the whole width at most $hi" }
+    }
+    each {
+      if {$lo ne {}} { lappend parts "at least $lo" }
+      if {$hi ne {}} { lappend parts "all fingers together ($tok x $ftok) at most $hi" }
+    }
+    default {
+      if {$lo ne {}} { lappend parts "each finger ($tok/$ftok) at least $lo" }
+      if {$hi ne {}} { lappend parts "each finger at most $hi" }
+    }
+  }
+  return [join $parts {, }]
 }
 # Say one correction in the CIW. Apply and the form's focus-out check both say it here.
 proc devlim::say {msg} {
@@ -2048,6 +2402,7 @@ proc devlim::clamp_edit {inst cell model old new prop} {
   set last {}
   lassign [devlim::corrections $inst $cell $model $old $new $prop] out fixes
   foreach fix $fixes {
+    if {[lindex $fix 2] eq {}} continue
     lappend last [lindex $fix 2]
     devlim::say [lindex $fix 2]
   }

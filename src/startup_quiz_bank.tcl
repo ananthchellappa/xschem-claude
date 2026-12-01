@@ -1678,11 +1678,11 @@ startup_quiz::add sky-pin-voltages {
   ok  true
   why {After an operating-point run, turn the node voltages on (Alt+6 in the Cadence
        profile, or ASE-L: Results > Annotate > DC Node Voltages).}
-  only  {[llength [info commands ::sky130_fet_limits]] > 0}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
   proof {[P_has sky130A/xschem_libs/sky130_fd_pr/nfet_01v8/symbol/nfet_01v8.sym {T {@#D:spice_get_voltage}}]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/nfet_01v8/symbol/nfet_01v8.sym {T {@#G:spice_get_voltage}}]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/nfet_01v8/symbol/nfet_01v8.sym {T {@#S:spice_get_voltage}}]
-         && [P_has sky130A/sky130_procs.tcl {proc sky130_fet_limits}]}
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_limits.tcl {proc sky130_fet_drc}]}
 }
 startup_quiz::add sky-res-series {
   type tf  kind shipped  topic {sky130 symbols}
@@ -1691,9 +1691,35 @@ startup_quiz::add sky-res-series {
   ok  true
   why {ns is 1 by default. With ns greater than 1 the one symbol netlists as a chain of
        that many segments.}
-  only  {[llength [info commands ::sky130_fet_limits]] > 0}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
   proof {[P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym {ns=@ns}]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym sky130_res_series]}
+}
+
+startup_quiz::add sky-geometry-guards {
+  type mc  kind howto  topic {sky130 symbols}
+  q   {You type W=1 for a sky130 precision poly resistor (res_high_po) and leave the field.
+       What happens?}
+  a   {{W stays 1}
+       {W becomes 0.69, and the CIW says why}
+       {The form refuses to close}
+       {The netlist stops}}
+  ok  1
+  why {The process has five widths and no other: 0.35, 0.69, 1.41, 2.85 and 5.73 um. The
+       button beside the field lists them, and a number off the list goes to the nearest.
+       Sheets that already hold such sizes are named when they are loaded or netlisted;
+       sky130_geometry_cleanup.py in the sky130_fd_pr library corrects them, preview first.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_limits.txt {res_high_po,res_xhigh_po        W  pick    0.35 0.69 1.41 2.85 5.73}]
+         && [P_body ::devlim::judge {is not one of}]
+         && [P_body ::slickprop::limit_widgets menubutton]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_limits.tcl {pick    { lappend rules [list $tok {} {} {} pick $v] }}]
+         && [P_has src/property_form.tcl {slickprop::limit_widgets $parent $r $tok $val}]
+         && [P_has src/save.c {drc_check(-1);}]
+         && [P_has src/spice_netlist.c {drc_check_cell();}]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym {drc="sky130_drc }]
+         && [P_file sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py {preview, nothing is changed}]}
 }
 
 # ----------------------------------------------------------------- User interface

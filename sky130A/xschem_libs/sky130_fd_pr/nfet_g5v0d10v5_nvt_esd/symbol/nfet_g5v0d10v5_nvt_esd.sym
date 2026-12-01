@@ -35,6 +35,7 @@ sa=0 sb=0 sd=0
 model=esd_nfet_05v0_nvt
 spiceprefix=X
 "
+drc="sky130_fet_drc \{@name\\\\\} \{@symname\\\\\} \{@model\\\\\} \{@W\\\\\} \{@L\\\\\} \{@nf\\\\\}"
 }
 V {}
 S {}

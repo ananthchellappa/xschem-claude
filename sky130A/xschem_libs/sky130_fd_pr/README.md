@@ -126,6 +126,37 @@ source in the node-voltage annotation mode (Alt-6 in the Cadence-style bindings,
   hidden texts instead of the annotation mode.
 - Fenced by `tests/headless/test_sky130_fet_pin_voltage.tcl`.
 
+## SIZES THE PROCESS CAN BUILD
+
+A size property of these symbols (W, L, the finger count `nf`, the series count `ns`) holds
+only what sky130 has a layout and a model for. `sky130_geometry_limits.txt` in this directory
+is the one table of those limits; its header says what each rule means and where each number
+comes from.
+
+- **In the property form** a value typed out of range is set back when the field is left,
+  with a warning in the CIW. A field with a list (a precision poly resistor's five widths,
+  the three sizes of the 1.8 V ESD transistor) has a button that drops it; a value the
+  device fixes is greyed; the hover text of a limited field says what it may hold. A
+  parameter name is left as typed.
+- **A sheet that already holds such a value** gets a warning in the CIW that names the
+  instance: when the sheet is loaded, after an edit of that instance, and when the sheet
+  is netlisted. At netlist time every cell of the hierarchy is checked and each line
+  names its cell too. xschem does not change the value.
+- **To correct the sheets you have**, run the utility in this directory:
+
+      sky130_geometry_cleanup.py <schematic or folder> ...            # preview
+      sky130_geometry_cleanup.py --apply <schematic or folder> ...    # write
+
+  It previews first and never writes on its first run. `--apply` writes the corrections
+  that keep each device's value: a resistor moves to the nearest width with its length
+  scaled, so L/W is kept; a MiM plate above the limit becomes an array of plates with the
+  same area. Corrections that change the circuit are written only by `--apply-all`. It
+  changes only files that git has committed exactly as they are, unless told otherwise,
+  and keeps a copy of each under `~/.sky130_geometry_cleanup/backups/`. `--help` has the rest.
+
+A MOSFET's width is measured twice: every finger (`W/nf`) is at least the minimum, and the
+whole width is at most the top model bin, because ngspice picks the bin on the whole width.
+
 ## SYMBOL IMAGES
 
 |   symbol image |   symbol image |   symbol image |   symbol image |

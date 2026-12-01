@@ -4,7 +4,8 @@ G {}
 K {type=capacitor
 lvs_format="@spiceprefix@name @pinlist sky130_fd_pr__@model W=@W L=@L m=@MF"
 format="@spiceprefix@name @pinlist sky130_fd_pr__@model W=@W L=@L MF=@MF m=@MF"
-template="name=C1 model=cap_mim_m3_2 W=1 L=1 MF=1 spiceprefix=X"
+template="name=C1 model=cap_mim_m3_2 W=2 L=2 MF=1 spiceprefix=X"
+drc="sky130_drc \{@name\\\\\} \{@symname\\\\\} \{@model\\\\\} W \{@W\\\\\} L \{@L\\\\\}"
 }
 V {}
 S {}

@@ -48,7 +48,8 @@
 #        exactly when its template does not declare W and its format does not netlist
 #        it, and the width in the name is the one its own text shows; for such a cell
 #        the form hook field_fixed answers one row, "W (fixed)" with the cell's width
-#        and a hover text naming the custom-size cell; a custom-size cell answers none.
+#        and a hover text naming the family's other fixed-width cells (the process has no
+#        other width, issue 1788); a custom-size cell answers none.
 #        The user, 2026-11-16: a W listed under "Extra (undeclared)" looked adjustable
 #        and changed nothing; show it as fixed, greyed, information only.
 #   RS15 a stray W on a fixed-width cell changes neither the netlist line nor the R text
@@ -340,9 +341,9 @@ proc ftip {rows} {
   set r [lindex $rows 0]
   return [expr {[dict exists $r tip] ? [dict get $r tip] : {}}]
 }
-check {RS14b a fixed-width cell answers one fixed row, W (fixed) with the cell's width and a hover text naming the custom-size cell, by path and by library reference; a custom-size cell answers none} \
-  [list [frow $ff] [string match {*fixed at 1.41 um*use res_xhigh_po.} [ftip $ff]] \
-        [frow $fr] [string match {*fixed at 0.69 um*use res_high_po.} [ftip $fr]] $fc \
+check {RS14b a fixed-width cell answers one fixed row, W (fixed) with the cell's width and a hover text naming the family's other fixed-width cells (the process has no other width: issue 1788), by path and by library reference; a custom-size cell answers none} \
+  [list [frow $ff] [string match {*fixed at 1.41 um*use res_xhigh_po_0p35, res_xhigh_po_0p69, res_xhigh_po_2p85, res_xhigh_po_5p73.} [ftip $ff]] \
+        [frow $fr] [string match {*fixed at 0.69 um*use res_high_po_0p35, res_high_po_1p41, res_high_po_2p85, res_high_po_5p73.} [ftip $fr]] $fc \
         [info commands ::sky130_res::field_labels]] \
   [list {1 W {W (fixed)} 1.41} 1 {1 W {W (fixed)} 0.69} 1 {} {}]
 
@@ -547,9 +548,9 @@ if {[catch {winfo exists .}]} {
   # read through catch: with no fixed row there are no widgets to ask, and the row must
   # say so as a FAIL rather than end the suite
   if {[catch {
-    list [llength $fx] $ftok [$flab cget -text] [$fent get] [$fent cget -state] [string match {*fixed at 1.41 um*use res_xhigh_po.*} [bind $flab <Enter>]] [expr {[grow $fent] < [grow [ent L]]}] [lsearch -exact $::slickprop::cur(tokens) W] [winfo exists [winfo parent $fent].xlbl] [r_row]
+    list [llength $fx] $ftok [$flab cget -text] [$fent get] [$fent cget -state] [string match {*fixed at 1.41 um*use res_xhigh_po_0p35, res_xhigh_po_0p69, res_xhigh_po_2p85, res_xhigh_po_5p73.*} [bind $flab <Enter>]] [expr {[grow $fent] < [grow [ent L]]}] [lsearch -exact $::slickprop::cur(tokens) W] [winfo exists [winfo parent $fent].xlbl] [r_row]
   } got6]} { set got6 "no fixed row ([llength $fx]): $got6" }
-  check {F6a on a fixed-width cell the form's first row is "W (fixed)": a disabled entry showing the cell's 1.41, a hover text giving the fixed width and the custom-size cell; W is not a field, and the W=5 left on the instance is not listed under Extra} $got6 {1 W {W (fixed)} 1.41 disabled 1 1 -1 0 28.37k}
+  check {F6a on a fixed-width cell the form's first row is "W (fixed)": a disabled entry showing the cell's 1.41, a hover text giving the fixed width and the family's other fixed-width cells; W is not a field, and the W=5 left on the instance is not listed under Extra} $got6 {1 W {W (fixed)} 1.41 disabled 1 1 -1 0 28.37k}
   set before [xschem getprop instance 0]
   .dialog.fb.ok invoke
   settle

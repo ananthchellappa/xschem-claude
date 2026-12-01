@@ -896,7 +896,12 @@ static int edit_text_property(int x)
   return modified;
 }
 
-int drc_check(int i)
+/* The findings of the PDK's drc= checkers for instance <i> of the current sheet, or for
+ * all of them (i < 0): one warning line each in the CIW, stderr without a window. With
+ * <cell> every line names it in front, which is how a netlister reports a finding in a
+ * subcircuit (drc_check_cell()). The lines of the call are left in the Tcl list
+ * devlim::drc_lines. Nothing on the sheet is changed. */
+static int drc_check_as(int i, const char *cell)
 {
   int j, ret = 0;
   char *drc = NULL, *res = NULL;
@@ -938,19 +943,50 @@ int drc_check(int i)
   }
   if(drc) my_free(_ALLOC_ID_, &drc);
   if(res) my_free(_ALLOC_ID_, &res);
+  tcleval("set devlim::drc_lines {}");
   if(check_result) {
+    tclsetvar("devlim::a_drc", check_result);
+    tclsetvar("devlim::a_cell", cell ? cell : "");
+    tcleval("foreach l [split $devlim::a_drc \\n] {"
+            " if {[string trim $l] eq {}} continue ;"
+            " if {$devlim::a_cell ne {}} { set l \"$devlim::a_cell: $l\" } ;"
+            " lappend devlim::drc_lines $l }");
     if(has_x) {
       /* to the CIW, one warning line per finding: a popup at every load of a design
        * that carries an old violation would be noise (user request 2026-11-12) */
-      tclsetvar("devlim::a_drc", check_result);
-      tcleval("foreach l [split $devlim::a_drc \\n] {"
-              " if {[string trim $l] ne {}} { catch {ciw_echo \"warning: $l\" note} } }");
+      tcleval("foreach l $devlim::drc_lines { catch {ciw_echo \"warning: $l\" note} }");
     } else {
-      dbg(0, "%s\n", check_result);
+      dbg(0, "%s\n", tcleval("join $devlim::drc_lines \\n"));
     }
     my_free(_ALLOC_ID_, &check_result);
   }
   return ret;
+}
+
+int drc_check(int i)
+{
+  return drc_check_as(i, NULL);
+}
+
+/* The same check for the sheet a netlister is writing (issue 1788): the simulation
+ * netlisters call it for the top cell and for every subcircuit they descend into, so an
+ * instance outside what its device allows is named, with its cell, when the netlist is
+ * made, and not only on the sheet that happens to be open. The findings of one netlist
+ * run are collected in the Tcl list devlim::netlist_drc, which the netlister empties
+ * first (drc_check_netlist_begin()). Netlisting goes on: this is a warning. */
+int drc_check_cell(void)
+{
+  int ret;
+  char cell[PATH_MAX];
+  my_strncpy(cell, get_cell(xctx->sch[xctx->currsch], 0), S(cell));
+  ret = drc_check_as(-1, cell);
+  if(ret) tcleval("lappend devlim::netlist_drc {*}$devlim::drc_lines");
+  return ret;
+}
+
+void drc_check_netlist_begin(void)
+{
+  tcleval("set devlim::netlist_drc {}");
 }
 
 /* Core apply: fan the change set (new_prop vs old_prop) out to the instances

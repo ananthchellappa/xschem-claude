@@ -78,6 +78,11 @@ So xschem core carries only this generic customization hook; the labels, widget,
 and netlist format all live in the library cell. Drop the cell dir into any
 library and symbol + form travel together.
 
+A field whose token has a device limit (`devlim`, src/property_form.tcl) needs no hook: the
+form reads the rule itself (`slickprop::field_limits`) and adds a hover line saying what the
+field may hold, a button that drops the values of a list rule, and greys a fixed value the
+instance already holds (`slickprop::limit_widgets`; `doc/claude/specs/sky130_geometry_guards.md`).
+
 ## Cells
 
 All four: `type=vsource|isource`, 2 pins p/m, netlist format in the `.sym`, the

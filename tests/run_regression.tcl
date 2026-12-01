@@ -109,6 +109,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_netlist_display" \
                  "headless/test_device_limits" \
                  "headless/test_sky130_res_series" \
+                 "headless/test_sky130_geometry_guards" \
+                 "headless/test_sky130_model_bins" \
+                 "headless/test_sky130_geometry_cleanup" \
                  "headless/test_ase_optsheet_1441" \
                  "headless/test_ase_effective_1442" \
                  "headless/test_ase_meas_1443" \
@@ -1190,6 +1193,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_prop_form_readonly" \
                  "headless/test_device_limits" \
                  "headless/test_sky130_res_series" \
+                 "headless/test_sky130_geometry_guards" \
                  "headless/test_ase_campaign_gui_1464" \
                  "headless/test_ase_trnoise_gui_1467" \
                  "headless/test_ase_simwin_variant_1471" \

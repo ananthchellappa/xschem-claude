@@ -119,11 +119,27 @@ proc sky130_res::fixed_w {symbol} {
 # W= token on such a cell (the shipped sky130 test sheets do); the symbol does not
 # declare it and the netlist never uses it, so the form does not offer it for editing
 # and leaves it as it is.
+# The hover text names the family's other fixed-width cells: the process has these widths
+# and no other (the limits table's list for the family, sky130_geometry_limits.txt), so
+# another width is another of these cells and not the generic one (issue 1788).
 proc sky130_res::field_fixed {} {
   if {![info exists ::symbol] || [set w [sky130_res::fixed_w $::symbol]] eq {}} { return {} }
-  regsub {_[0-9]p[0-9][0-9]$} [file rootname [file tail $::symbol]] {} base
-  return [list [list tok W label {W (fixed)} value $w \
-    tip "This cell's width is fixed at $w um.\nFor another width use $base."]]
+  set cell [file rootname [file tail $::symbol]]
+  regsub {_[0-9]p[0-9][0-9]$} $cell {} base
+  set others {}
+  if {[info commands ::sky130_limits::lines] ne {}} {
+    foreach line [sky130_limits::lines $base $base] {
+      lassign $line tok rule vals
+      if {$tok ne {W} || $rule ne {pick}} continue
+      foreach v $vals {
+        set c ${base}_[string map {. p} [format %.2f $v]]
+        if {$c ne $cell} { lappend others $c }
+      }
+    }
+  }
+  set tip "This cell's width is fixed at $w um."
+  if {[llength $others]} { append tip "\nFor another width use [join $others {, }]." }
+  return [list [list tok W label {W (fixed)} value $w tip $tip]]
 }
 
 proc sky130_res::field_tips {} {
@@ -188,7 +204,11 @@ proc sky130_res::total_r {vals} {
 # `ns` is a count: the property form and `xschem setprop` keep it a whole number >= 1
 # (devlim, src/property_form.tcl: on leaving the field, on OK/Apply, on setprop), saying
 # so in the CIW. <cell> is the bare cell name, as devlim hands it to every provider.
+# Where the library's limits table is loaded (sky130_limits.tcl, as sky130_procs.tcl loads
+# it) the table states this rule with the resistors' sizes, and this provider stands
+# aside: devlim takes the first provider that answers, so two would hide one another.
 proc sky130_res_limits {cell model} {
+  if {[info commands ::sky130_limits::spec] ne {}} { return {} }
   set m [string map {sky130_fd_pr__ {}} $model]
   if {![regexp {^res_(generic_(po|nd|pd|l1|m[1-5])|x?high_po(_[0-9]p[0-9][0-9])?|iso_pw)$} $m]
       && ![regexp {^res_(generic_(po|nd|pd|l1|m[1-5])|x?high_po(_[0-9]p[0-9][0-9])?|iso_pw)$} $cell]} {

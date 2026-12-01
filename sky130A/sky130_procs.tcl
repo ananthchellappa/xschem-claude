@@ -3,70 +3,8 @@
 # workarea is self-contained. Requires $::SKYWATER_MODELS to be set by the rc.
 # Path refs adapted to OA lib/cell form (registry-only mode).
 
-proc sky130_fet_drc {instance symbol model w l {nf 1}} {
-  set res {}
-  # puts "$instance $model $symbol w=$w l=$l nf=$nf"
-  if { [string is double $w] && [string is double $l] && [string is integer $nf]} {
-    # not *_nf devices: get single finger width. The *_nf symbols take W per finger
-    # already. The name may come without `.sym`: the registry-only workareas name
-    # symbols lib/cell (sky130_fd_pr/nfet_01v8_lvt_nf), and a `.sym`-only match divided
-    # those twice and warned on a legal device.
-    if {![regexp {fet.*_nf(\.sym)?$} $symbol]} {
-      set w [expr { double($w) / double($nf)}]
-    }
-    switch -regexp $model {
-      {[np]fet_01v8$} {
-        if { $w < 0.42 } {
-          append res "${instance} ($model): finger width is too small, w / nf = $w" \n
-        }
-        if { $l < 0.15 } {
-          append res "${instance} ($model): length is too small, l = $l" \n
-        }
-      }
-      {pfet_01v8_lvt$} {
-        if { $w < 0.42 } {
-          append res "${instance} ($model): finger width is too small, w / nf = $w" \n
-        }
-        if { $l < 0.35 } {
-          append res "${instance} ($model): length is too small, l = $l" \n
-        }
-      }
-      {nfet_01v8_lvt$} {
-        if { $w < 0.42 } {
-          append res "${instance} ($model): finger width is too small, w / nf = $w" \n
-        }
-        if { $l < 0.15 } {
-          append res "${instance} ($model): length is too small, l = $l" \n
-        }
-      }
-      {[np]fet_g5v0d10v5$} {
-        if { $w < 0.42 } {
-          append res "${instance} ($model): finger width is too small, w / nf = $w" \n
-        }
-        if { $l < 0.5 } {
-          append res "${instance} ($model): length is too small, l = $l" \n
-        }
-      }
-      {pfet_g5v0d16v0$} {
-        if { $w < 5 } {
-          append res "${instance} ($model): finger width is too small, w / nf = $w" \n
-        }
-        if { $l < 0.66 } {
-          append res "${instance} ($model): length is too small, l = $l" \n
-        }
-      }
-      {nfet_g5v0d16v0$} {
-        if { $w < 5 } {
-          append res "${instance} ($model): finger width is too small, w / nf = $w" \n
-        }
-        if { $l < 0.7 } {
-          append res "${instance} ($model): length is too small, l = $l" \n
-        }
-      }
-    } ;# switch
-  }
-  return $res
-}
+# sky130_fet_drc, the checker the MOSFET symbols name in drc=, is defined with the limits
+# it checks: xschem_libs/sky130_fd_pr/sky130_limits.tcl, sourced near the end of this file.
 
 
 
@@ -461,32 +399,16 @@ if {[info commands ::op_annot::register] ne {}} {
 }
 
 
-# Geometry limits for the property-edit clamp (devlim, src/property_form.tcl; user
-# request 2026-11-12). Bare numbers in microns, as the sky130 decks use them. Minimums
-# are sky130_fet_drc's; maximums are the model bins' outer edges
-# (models/libs.tech/combined/continuous/models_fet), beyond which ngspice finds no bin.
-# W is checked per finger (W/nf), as the bins and sky130_fet_drc measure it.
-# Native and 20 V devices come in fixed sizes and are not listed.
-# Resistors and capacitors are not listed: their symbols carry no drc= check and their
-# subcircuits (models/libs.tech/combined/continuous/models_resistors.spice,
-# models_capacitors.spice) state no geometry range.
-proc sky130_fet_limits {cell model} {
-  set m [string map {sky130_fd_pr__ {}} $model]
-  switch -regexp -- $m {
-    {^[np]fet_01v8$}      { set w {0.42 1010} ; set l {0.15 20.2} }
-    {^nfet_01v8_lvt$}     { set w {0.42 1010} ; set l {0.15 20.2} }
-    {^pfet_01v8_lvt$}     { set w {0.42 1010} ; set l {0.35 20.2} }
-    {^pfet_01v8_hvt$}     { set w {0.42 1010} ; set l {0.15 20.2} }
-    {^[np]fet_g5v0d10v5$} { set w {0.42 1010} ; set l {0.5 20.2} }
-    {^nfet_g5v0d16v0$}    { set w {5 1010}    ; set l {0.7 20.2} }
-    {^pfet_g5v0d16v0$}    { set w {5 1010}    ; set l {0.66 20.2} }
-    default { return {} }
-  }
-  # the *_nf symbols take W per finger already
-  set ftok [expr {[string match *_nf $cell] ? {} : {nf}}]
-  return [dict create unit {} rules [list [list W {*}$w $ftok] [list L {*}$l]]]
+# What a size property of a sky130_fd_pr instance may hold is one table beside the cells:
+# xschem_libs/sky130_fd_pr/sky130_geometry_limits.txt, read by sky130_limits.tcl there
+# (issue 1788). It serves the property-edit clamp (devlim, src/property_form.tcl; user
+# request 2026-11-12), the standing check the device symbols name in drc= (sky130_drc, and
+# sky130_fet_drc for the MOSFETs) and the property form's hints. Guarded like the
+# registrations above: a raise in that file would abandon the rest of cadence_style_rc.
+if {[catch {source [file join [file dirname [file normalize [info script]]] xschem_libs sky130_fd_pr sky130_limits.tcl]} _sky130_lim_err]} {
+  puts stderr "sky130_procs.tcl: sky130_limits.tcl not loaded: $_sky130_lim_err"
 }
-if {[info procs ::devlim::register] ne {}} { devlim::register sky130_fet_limits }
+unset -nocomplain _sky130_lim_err
 
 
 # The sky130 resistors' Tcl half (series segments `ns`, their property-form extras)
