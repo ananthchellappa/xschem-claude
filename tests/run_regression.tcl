@@ -205,7 +205,13 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_libmgr_raise_1738" \
                   "headless/test_wire_drag_junction_1740" \
                   "headless/test_opa_engine" \
-                  "headless/test_fluid_capture_1817"]
+                  "headless/test_fluid_capture_1817" \
+                  "headless/test_move_floating_pin_1819"]
+## `headless/test_move_floating_pin_1819` IS IN BOTH LISTS, registered in the change that creates it
+## (issue 1819): a move that lands a floating pin on the net its device's other pin is on is accepted,
+## and one where only a leg the router lays makes the contact is still refused. Band G (a real drag with
+## pointer events) prints one LOWERCASE `skip:` line here: it needs a window. Epilogue checked against
+## `banner_complete` on real captured output of both arms.
 ## `headless/test_fluid_capture_1817` IS IN BOTH LISTS, registered in the change that creates it (issue
 ## 1817): with the FLUID trace on a refused move, or a held wire, leaves a test case; what it holds, that
 ## nothing else changes, and its replay in a fresh process for every kind of move, with symbols changed
@@ -1232,7 +1238,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_libmgr_raise_1738" \
                   "headless/test_wire_drag_junction_1740" \
                   "headless/test_opa_window" \
-                  "headless/test_fluid_capture_1817"]
+                  "headless/test_fluid_capture_1817" \
+                  "headless/test_move_floating_pin_1819"]
+## `headless/test_move_floating_pin_1819` IS ALSO IN `hcases` (see the note there): this entry is its
+## display arm, which adds band G.
 ## `headless/test_fluid_capture_1817` IS ALSO IN `hcases` (see the note there): this entry is its display
 ## arm, which adds band G.
 ## `headless/test_opa_window` IS IN THIS LIST ALONE: the OP Analyzer's window

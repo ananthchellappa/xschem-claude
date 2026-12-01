@@ -5146,6 +5146,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **1817**: `1817-a-refused-move-leaves-nothing-to-reproduce-it-with.md`, done: with the FLUID trace
   on, a refused move leaves a test case (the user, 2026-11-30). Out of order: the number came with
   the change.
+- **1819**: `1819-a-move-that-lands-a-floating-pin-on-its-own-devices-other-net-is-refused.md`, fixed
+  (2026-11-30). Out of order, as 1817.
 
 **The next free number is 1788.**
 

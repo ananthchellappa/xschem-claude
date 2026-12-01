@@ -177,7 +177,8 @@ Four snapshots, all position-indexed by an instance×pin walk that must be repli
 byte-identically in every consumer (§7.5):
 - `fluid_snap_pinnet[]` — strdup'd per-pin net names (P2/device-merge checks).
 - `fluid_snap_id[]` — canonical name partition (rename-immune; `fluid_build_partition`).
-- `fluid_start_wire[]` — normalized span+lab set (novelty scoping, issue 0088).
+- `fluid_start_wire[]` — normalized span+lab set (novelty scoping, issue 0088), and each wire's net and
+  which of its ends are held (issue 1819).
 - `fluid_geo_snap_id[]` — **geometric** partition via `fluid_loop_partition` (issue 0104;
   the name partition merges disjoint same-name islands like GND/VDD and misses
   spice_ignore wires).
@@ -738,7 +739,11 @@ spec digest). Enforcement TODAY:
   default). A short no healer can repair (named-rail blackout, degenerate relay) is REFUSED,
   not saved. Escape hatch: `set fluid_enforce_invariants 0` reverts to log-only.
   Both P2 sub-signals are now **DELTA vs the gesture-START baseline**, not absolute: the
-  device-merge pass always was (compares `fluid_snap_pinnet[]` start-vs-end); the label-short pass
+  device-merge pass always was (compares `fluid_snap_pinnet[]` start-vs-end), and since issue 1819 it
+  does not count a floating pin (alone on an automatic name at START) that the user's own move lands on
+  its device's other net. `fluid_user_joins()` says what the move itself joins: the START sheet with only
+  what the drag carries whole moved, and no router; a pin that only a router-made leg reaches still
+  counts. The label-short pass
   (`fluid_count_label_shorts`) was ABSOLUTE until issue 0123 and vetoed valid moves whenever ANY
   pre-existing naming short existed on a FOREIGN net the gesture never touched. Now the pristine
   enforce snapshot also captures `enf_short_base = fluid_count_label_shorts()`, and the gate refuses

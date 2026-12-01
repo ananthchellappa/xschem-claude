@@ -2618,7 +2618,8 @@ static int point_on_moving_pin(double x, double y)
  * >= 0, for which -1 and 0 are equivalent). The instance x pin walk that position-indexes snap_id /
  * snap_pinnet / geo_snap_id must be replicated byte-identically in every consumer (landmine §7.5).
  * Declared HERE (ahead of fluid_slide_push_through, the first field consumer) so all fluid code sees it. */
-typedef struct { double x1, y1, x2, y2; char *lab; } fluid_startwire_t;
+typedef struct { double x1, y1, x2, y2; char *lab;
+                 char *node; unsigned short sel; } fluid_startwire_t; /* issue 1819: its net, its held ends */
 typedef struct {
   /* --- START snapshots (validity window: one whole gesture; armed/freed via arm/free) --- */
   int    *snap_id;         /* canonical NAME partition id per instance pin, captured at START. Keyed to
@@ -2638,6 +2639,8 @@ typedef struct {
                             * >=1 edge THIS drag produced (absent from this set) -- the novelty scope (H3)
                             * that keeps it off pre-existing user copper. Constant across the gesture. */
   int     start_nwire;     /* 0 => no snapshot => fluid_wire_is_novel() fails safe (not novel) */
+  int     end_rot, end_flip, end_local; /* issue 1819: the drag's own transform, noted at the real END before */
+  double  end_x, end_y, end_dx, end_dy; /* the gesture state is zeroed; read by fluid_user_joins() */
   unsigned int *strand_id; /* wire_label_ride.md S0 / issue 0237: session-stable INSTANCE ids of the
                             * type=label instances whose pin sat ON COPPER at START. The END strand
                             * count is a DELTA against this set, exactly as the label-short count is a
@@ -4796,9 +4799,9 @@ static void fluid_snapshot_partition(void)
   fluid_g.snap_id = my_malloc(_ALLOC_ID_, tot * sizeof(int));
   fluid_g.snap_npins = fluid_build_partition(fluid_g.snap_id, tot);
   /* Parallel capture of each pin's resolved net NAME (strdup -- node[] is freed/rebuilt across the
-   * move). The device-merge P2 check (spec §9) needs both pins be NAMED pre-move: an unconnected
-   * pin joining a net is a connect (P1's job), not a device short. Same walk order + skip rule as
-   * fluid_build_partition, so index k lines up with fluid_g.snap_id. */
+   * move), for the device-merge P2 check (spec §9). An unconnected pin has an automatic name of its
+   * own (issue 1819, fluid_pin_was_floating()); only a pin the netlister skips has none. Same walk
+   * order + skip rule as fluid_build_partition, so index k lines up with fluid_g.snap_id. */
   fluid_g.snap_pinnet = my_malloc(_ALLOC_ID_, fluid_g.snap_npins * sizeof(char *));
   k = 0;
   for(i = 0; i < xctx->instances && k < fluid_g.snap_npins; ++i) {
@@ -4825,6 +4828,9 @@ static void fluid_snapshot_partition(void)
       fluid_g.start_wire[i].x2 = bx; fluid_g.start_wire[i].y2 = by;
       fluid_g.start_wire[i].lab = NULL;
       my_strdup(_ALLOC_ID_, &fluid_g.start_wire[i].lab, get_tok_value(xctx->wire[i].prop_ptr, "lab", 0));
+      fluid_g.start_wire[i].node = NULL;                   /* issue 1819: its net, and which end is held */
+      my_strdup(_ALLOC_ID_, &fluid_g.start_wire[i].node, xctx->wire[i].node);
+      fluid_g.start_wire[i].sel = xctx->wire[i].sel;
     }
   }
   /* issue 0104: GEOMETRIC partition at START (see the fluid_g.geo_snap_id declaration). Captured on the
@@ -4856,7 +4862,10 @@ static void fluid_discard_snapshot(void)
     my_free(_ALLOC_ID_, &fluid_g.snap_pinnet);
   }
   if(fluid_g.start_wire) {                                  /* issue 0088 START wire snapshot */
-    for(k = 0; k < fluid_g.start_nwire; ++k) my_free(_ALLOC_ID_, &fluid_g.start_wire[k].lab);
+    for(k = 0; k < fluid_g.start_nwire; ++k) {
+      my_free(_ALLOC_ID_, &fluid_g.start_wire[k].lab);
+      my_free(_ALLOC_ID_, &fluid_g.start_wire[k].node);
+    }
     my_free(_ALLOC_ID_, &fluid_g.start_wire);
   }
   fluid_g.start_nwire = 0;
@@ -4903,15 +4912,136 @@ void fluid_gesture_free(void)   /* NOT static: clear_schematic() (actions.c) clo
   fluid_gesture_armed = 0;
 }
 
+static int fluid_uf_find(int *par, int i);                /* defined below (0088 block) */
+
+/* issue 1819: was pin k of the START snapshot floating: the only pin (net labels included) on a net
+ * with an automatic name? There may have been a dangling wire on it. */
+static int fluid_pin_was_floating(int k)
+{
+  int j;
+  const char *nm = fluid_g.snap_pinnet[k];
+  if(!is_auto_net_name(nm) || strpbrk(nm, "[:")) return 0;
+  for(j = 0; j < fluid_g.snap_npins; ++j)
+    if(j != k && fluid_g.snap_id[j] == fluid_g.snap_id[k]) return 0;
+  return 1;
+}
+
+/* issue 1819: the START net of START wire j, numbered as snap_id numbers the nets of the pins; a net
+ * with no pin on it gets a number after those. */
+static int fluid_start_wire_net(int j)
+{
+  int k;
+  const char *nm = fluid_g.start_wire[j].node;
+  for(k = 0; k < fluid_g.snap_npins; ++k)
+    if(fluid_g.snap_pinnet[k] && !strcmp(fluid_g.snap_pinnet[k], nm)) return fluid_g.snap_id[k];
+  for(k = 0; k < j; ++k)
+    if(fluid_g.start_wire[k].node && !strcmp(fluid_g.start_wire[k].node, nm)) break;
+  return fluid_g.snap_npins + k;
+}
+
+/* a pin (pin >= 0), a START wire, or one end of it: a point when both ends are the same. drag: a wire
+ * the drag carries, moved to where the drag puts it. */
+typedef struct { double x1, y1, x2, y2; int pin, wire, drag; } fluid_item_t;
+
+/* is (x,y) on item t? A dragged wire must be there too (the junction pass may hold it, or shorten it
+ * along itself): some wire along the same line holds the point now. */
+static int fluid_item_has(const fluid_item_t *t, double x, double y)
+{
+  int w;
+  if(t->x1 == t->x2 && t->y1 == t->y2) {                 /* touch() with a point matches a whole row */
+    if(t->x1 != x || t->y1 != y) return 0;
+  } else if(!touch(t->x1, t->y1, t->x2, t->y2, x, y)) return 0;
+  if(!t->drag) return 1;
+  for(w = 0; w < xctx->wires; ++w) {
+    const xWire *n = &xctx->wire[w];
+    if(n->x1 == n->x2 && n->y1 == n->y2) continue;
+    if((n->x2 - n->x1) * (t->y2 - t->y1) != (n->y2 - n->y1) * (t->x2 - t->x1)) continue;
+    if(touch(n->x1, n->y1, n->x2, n->y2, x, y)) return 1;
+  }
+  return 0;
+}
+
+static int fluid_items_touch(const fluid_item_t *a, const fluid_item_t *b)
+{
+  return (fluid_item_has(b, a->x1, a->y1) && fluid_item_has(a, a->x1, a->y1)) ||
+         (fluid_item_has(b, a->x2, a->y2) && fluid_item_has(a, a->x2, a->y2)) ||
+         (fluid_item_has(a, b->x1, b->y1) && fluid_item_has(b, b->x1, b->y1)) ||
+         (fluid_item_has(a, b->x2, b->y2) && fluid_item_has(b, b->x2, b->y2));
+}
+
+static int fluid_item_net(const fluid_item_t *t)
+{
+  return t->pin >= 0 ? fluid_g.snap_id[t->pin] : fluid_start_wire_net(t->wire);
+}
+
+/* issue 1819: the START nets the user's own move joins, with no router at all, as a union-find over
+ * their numbers (the caller frees it). Take the START sheet and move only what the drag carries whole:
+ * the pins of the selected instances, the wires held at both ends, and the held end of a wire held at
+ * one end. Everything else stays where it was, and the wires held at one end are left out: where they
+ * run is the router's choice. Two things that touch in that picture were put together by the user; a
+ * contact that only a leg laid by the router makes is not in it. Pins are read where they are now (no
+ * pass moves a device); the wires are the START ones, moved as the commit's WIRE case moves them. */
+static int *fluid_user_joins(void)
+{
+  int i, j, p, k = 0, nm = 0, ns = 0, nid = fluid_g.snap_npins + fluid_g.start_nwire;
+  int *join = my_malloc(_ALLOC_ID_, nid * sizeof(int));
+  fluid_item_t *moved = my_malloc(_ALLOC_ID_, nid * sizeof(fluid_item_t));
+  fluid_item_t *still = my_malloc(_ALLOC_ID_, nid * sizeof(fluid_item_t));
+  for(i = 0; i < nid; ++i) join[i] = i;
+  for(i = 0; i < xctx->instances; ++i) {
+    int npins;
+    if(xctx->inst[i].ptr < 0) continue;                  /* skip identically to the snapshot walk */
+    npins = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    for(p = 0; p < npins && k < fluid_g.snap_npins; ++p, ++k) {
+      fluid_item_t *t;
+      if(!fluid_g.snap_pinnet[k]) continue;              /* a pin the netlister skips joins nothing */
+      t = xctx->inst[i].sel ? &moved[nm++] : &still[ns++];
+      get_inst_pin_coord(i, p, &t->x1, &t->y1);
+      t->x2 = t->x1; t->y2 = t->y1; t->pin = k; t->wire = -1; t->drag = 0;
+    }
+  }
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    int e1 = (w->sel & (SELECTED | SELECTED1)) != 0, e2 = (w->sel & (SELECTED | SELECTED2)) != 0;
+    fluid_item_t *t;
+    if(!w->node || !w->node[0] || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    /* turned in place, each wire turns about a pivot of its own (issue 0100): left out */
+    if(w->sel && fluid_g.end_local && (fluid_g.end_rot || fluid_g.end_flip)) continue;
+    t = (e1 || e2) ? &moved[nm++] : &still[ns++];
+    t->x1 = w->x1; t->y1 = w->y1; t->x2 = w->x2; t->y2 = w->y2; t->pin = -1; t->wire = j;
+    t->drag = (e1 || e2);
+    if(!t->drag) continue;
+    ROTATION(fluid_g.end_rot, fluid_g.end_flip, fluid_g.end_x, fluid_g.end_y, w->x1, w->y1, t->x1, t->y1);
+    ROTATION(fluid_g.end_rot, fluid_g.end_flip, fluid_g.end_x, fluid_g.end_y, w->x2, w->y2, t->x2, t->y2);
+    t->x1 += fluid_g.end_dx; t->y1 += fluid_g.end_dy;
+    t->x2 += fluid_g.end_dx; t->y2 += fluid_g.end_dy;
+    if(!e1) { t->x1 = t->x2; t->y1 = t->y2; }
+    if(!e2) { t->x2 = t->x1; t->y2 = t->y1; }
+    ORDER(t->x1, t->y1, t->x2, t->y2);
+  }
+  for(i = 0; i < nm; ++i) for(j = 0; j < ns; ++j) {
+    if(!fluid_items_touch(&moved[i], &still[j])) continue;
+    p = fluid_uf_find(join, fluid_item_net(&moved[i]));
+    k = fluid_uf_find(join, fluid_item_net(&still[j]));
+    join[p] = k;
+  }
+  my_free(_ALLOC_ID_, &moved);
+  my_free(_ALLOC_ID_, &still);
+  return join;
+}
+
 /* incremental_wire_reroute.md §9 -- general device-pin-merge no-short (P2). The label-centric P2
  * pass below only sees a net-LABEL merge; a DEVICE short (a reroute laying a leg across a foreign
  * device between two of its pins) merges two nets with no label involved. Detect it directly: any
  * instance (skip net labels -- node[] echoes lab=) with two pins that were on DISTINCT named nets
  * at START and now resolve to the SAME net = a merge. Requires the START name snapshot; both pins
- * must be named at both times (an unconnected pin is P1's concern). Returns the merge count. */
-static int fluid_check_device_merge(char **why)   /* why: issue 1817, the trace's text, or NULL */
+ * must be named at both times. Returns the merge count.
+ * landing (the END verdict, issue 1819): a floating pin has an automatic name, and no net to merge.
+ * One that the user's own move puts on its device's other net is an ordinary connection and is not
+ * counted, nor are two that it puts on one net. One that only the router's copper reaches is counted. */
+static int fluid_check_device_merge(char **why, int landing) /* why: issue 1817, the trace's text, or NULL */
 {
-  int i, p, q, k = 0, merges = 0;
+  int i, p, q, k = 0, merges = 0, *join = NULL;
   if(!fluid_g.snap_pinnet || fluid_g.snap_npins <= 0) return 0;
   if(fluid_count_pins() != fluid_g.snap_npins) return 0;   /* instance set changed: not comparable */
   for(i = 0; i < xctx->instances; ++i) {
@@ -4932,6 +5062,15 @@ static int fluid_check_device_merge(char **why)   /* why: issue 1817, the trace'
         const char *aq = (xctx->inst[i].node && xctx->inst[i].node[q]) ? xctx->inst[i].node[q] : NULL;
         if(!bq || !bq[0] || !aq || !aq[0]) continue;
         if(strcmp(bp, bq) && !strcmp(ap, aq)) {          /* distinct before, one net now => merged */
+          if(landing && (fluid_pin_was_floating(base + p) || fluid_pin_was_floating(base + q))) {
+            if(!join) join = fluid_user_joins();
+            if(fluid_uf_find(join, fluid_g.snap_id[base + p]) ==
+               fluid_uf_find(join, fluid_g.snap_id[base + q])) {
+              fltrace("FLTRACE landing: pins %d (%s) and %d (%s) of %s were put on net %s by the move itself\n",
+                      p, bp, q, bq, xctx->inst[i].instname ? xctx->inst[i].instname : "", ap);
+              continue;
+            }
+          }
           ++merges;
           dbg(0, "fluid_editing INVARIANT (P2 device): instance '%s' pins %d,%d were on distinct "
                  "nets ('%s','%s'), now both on '%s' after move -- device short/merge\n",
@@ -4945,6 +5084,7 @@ static int fluid_check_device_merge(char **why)   /* why: issue 1817, the trace'
       }
     }
   }
+  my_free(_ALLOC_ID_, &join);
   return merges;
 }
 
@@ -5510,7 +5650,7 @@ static void fluid_remove_redundant_loops(void)
    * island split or device merge the geometric model cannot see. Fail CLOSED if the snapshot is not
    * comparable. On a trip, re-create the removed wires and leave the loop (never-worse). */
   if(!(fluid_g.snap_npins > 0 && fluid_count_pins() == fluid_g.snap_npins) ||
-     fluid_partition_changed() || fluid_check_device_merge(NULL)) {
+     fluid_partition_changed() || fluid_check_device_merge(NULL, 0)) {
     for(i = 0; i < nsav; ++i) {
       storeobject(-1, sav[i].x1, sav[i].y1, sav[i].x2, sav[i].y2, WIRE, 0, 0, sav[i].prop);
       order_wire_coords(xctx->wires - 1);        /* touch() (pin attach) fails on an unordered wire */
@@ -10846,7 +10986,7 @@ static int fluid_check_move_invariants(int short_baseline)
                 "so %d count against the move\n", shorts, short_baseline, short_delta);
     my_mstrcat(_ALLOC_ID_, &fcase_why, n, NULL);
   }
-  dev_merges = fluid_check_device_merge(fluid_trace_on() ? &fcase_why : NULL);
+  dev_merges = fluid_check_device_merge(fluid_trace_on() ? &fcase_why : NULL, 1);
   /* wire_label_ride.md S0: strand count BEFORE fluid_gesture_free() -- it reads the START
    * baseline in fluid_g, which the next line destroys. */
   strands = fluid_count_label_strands();
@@ -12396,6 +12536,10 @@ void move_objects(int what, int merge, double dx, double dy)
       * below; only the hilight-hash insert is early. */
      label_ride_apply();
      label_ride_free();
+     fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
+     fluid_g.end_local = xctx->rotatelocal;
+     fluid_g.end_x = xctx->x1; fluid_g.end_y = xctx->y1;
+     fluid_g.end_dx = xctx->deltax; fluid_g.end_dy = xctx->deltay;
      xctx->move_rot=xctx->move_flip=0;
      xctx->x1=xctx->y1=xctx->x2=xctx->y2=xctx->deltax=xctx->deltay=0.;
      /* P3 write-through: a moved pin-name view records its new offset on the owning pin;
