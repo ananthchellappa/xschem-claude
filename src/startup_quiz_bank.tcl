@@ -423,6 +423,24 @@ startup_quiz::add fluid-refuse {
        hatch, should you ever need it, is the fluid_enforce_invariants variable.}
   proof {[P_default fluid_enforce_invariants 1] && [P_has src/move.c fluid_enforce_invariants]}
 }
+startup_quiz::add fluid-refused-case {
+  type mc  kind howto  topic {Editing}
+  q   {A move was refused ("would short/merge nets") and you think the refusal is wrong.
+       How do you get something a developer can reproduce it with?}
+  a   {{Help > Debug > Start FLUID trace, then make the move again: the CIW line names a
+        folder that holds a test case}
+       {Save the schematic under another name right after the refusal}
+       {Set fluid_enforce_invariants to 0 and make the move again}}
+  ok  0
+  why {While the FLUID trace is on, a refused move, or a wire held in place, leaves a folder
+       beside the trace log: the sheet before the move, the sheet the move would have made,
+       the symbols, why.txt (which labels, pins and nets) and case.tcl, which makes the same
+       move again in a fresh xschem. With the trace off, the refusal line says how to get one.}
+  proof {[P_proc fluid_case::save] && [P_proc fluid_case::replay] && [P_sub fluid_trace]
+         && [P_has src/move.c {to save a test case: Help > Debug > Start FLUID trace, then repeat the move}]
+         && [P_has src/move.c {tcleval("catch {fluid_case::save} fluid_case_said");}]
+         && [P_has src/xschem.tcl {"Start FLUID trace"}]}
+}
 startup_quiz::add rotate-in-place {
   type tf  kind shipped  topic {Editing}
   q   {Alt+R rotates the selection where it stands, and it also turns objects that are in
