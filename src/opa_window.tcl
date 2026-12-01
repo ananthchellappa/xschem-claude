@@ -656,6 +656,10 @@ proc opaw::apply_tip {w} {
 namespace eval opaw {
   ## How long Apply to sheet waits for the solve of what was just typed, in ms.
   variable apply_wait_ms 20000
+  ## How long after the press that stopped a search the Design row's button,
+  ## which then reads Search, cannot be pressed: the second press of a double
+  ## click must not start the search again.
+  variable stop_guard_ms 400
 }
 
 ## Write the sizes to the schematic and say what was done, in one sentence for
@@ -682,6 +686,11 @@ proc opaw::apply_text {w} {
     if {![info exists W($w,id)] || ![opa::exists $id]} { return {} }
     if {$st eq {timeout}} {
       return "Apply to sheet: nothing was written. The solve has not ended after [expr {$apply_wait_ms / 1000}] s: press it again when it has."
+    }
+    ## Stop pressed while this waited for the search: the size the stop left is
+    ## one the user has not seen yet, and it is not written unasked.
+    if {[info exists W($w,apply_off)]} {
+      return "Apply to sheet: nothing was written. The search was stopped while Apply waited for it: press Apply to sheet again to write what the window shows now."
     }
   }
   ## A size this Apply took from a field and the engine then put back (the
@@ -759,8 +768,9 @@ proc opaw::do {w what} {
       ## does nothing.
       if {[info exists W($w,applying)]} { return }
       set W($w,applying) 1
+      unset -nocomplain W($w,apply_off)
       set rc [catch {opaw::apply_text $w} msg]
-      unset -nocomplain W($w,applying)
+      unset -nocomplain W($w,applying) W($w,apply_off)
       ## (closed, or moved to another transistor, while it waited: that Apply
       ## is over, and the window that is there now gets no word of it)
       if {![info exists W($w,id)] || $W($w,id) ne $id} { return }
@@ -802,6 +812,31 @@ proc opaw::do {w what} {
       } else {
         opa::design_off $id
       }
+    }
+    stop {
+      ## The Design row's button: Stop while a search is under way, Search after
+      ## the user stopped one.
+      lassign [opaw::stop_button $id $w] word state
+      if {$state ne {normal}} { return }
+      if {$word eq {Stop}} {
+        if {[opa::design_stop $id]} {
+          ## A second press that comes with the first (a double click) is not a
+          ## wish to search again: Search can be pressed a moment later.
+          set W($w,stop_ms) [clock milliseconds]
+          after [expr {$::opaw::stop_guard_ms + 20}] [list opaw::refresh_design $w]
+          ## An Apply to sheet that waits for this search is called off with it.
+          if {[info exists W($w,applying)]} { set W($w,apply_off) 1 }
+        }
+      } else {
+        ## What is typed as the target's value and not yet taken is what is to be
+        ## searched for (a press of the button does not take the focus from the
+        ## field). Another value starts the search by itself.
+        if {[opaw::commit $w @target] eq {refused}} { return }
+        if {[dict get [opa::design $id] how] eq {halt}} {
+          if {[catch {opa::design_again $id} e]} { opaw::status_text $w $e }
+        }
+      }
+      opaw::refresh_design $w
     }
     target {
       ## Another row as the target: it starts at the value it holds now.
@@ -998,17 +1033,25 @@ proc opaw::build_design {w} {
   label $dz.lk -text Knob -font OpaFont -background $panel
   ttk::combobox $dz.knob -width 5 -state readonly -font OpaFont
   bind $dz.knob <<ComboboxSelected>> [list opaw::do $w knob]
+  ## Stop while a search is under way; Search after the user stopped one
+  ## (opaw::refresh_design writes the word and whether it can be pressed).
+  button $dz.stop -text Stop -width 6 -font OpaFont -state disabled \
+      -command [list opaw::do $w stop]
   label $dz.res -text {} -font OpaFont -background $panel -anchor w
   set col 0
-  foreach wdg [list $dz.on $dz.target $dz.eq $dz.value $dz.lk $dz.knob $dz.res] {
+  foreach wdg [list $dz.on $dz.target $dz.eq $dz.value $dz.lk $dz.knob $dz.stop $dz.res] {
     grid $wdg -row 0 -column $col -sticky w -padx 3
     incr col
   }
-  grid columnconfigure $dz 6 -weight 1
+  grid columnconfigure $dz 7 -weight 1
   opaw::tip $dz.on "Design mode: the tool changes the knob until the target row has the value beside it."
   opaw::tip $dz.target "The row of the operating point to bring to a value."
   opaw::tip $dz.value {} [list opaw::field_tip $w @target]
   opaw::tip $dz.knob "The input the tool may change to meet the target."
+  opaw::tip $dz.stop {} [list opaw::stop_tip $w]
+  ## (the button is drawn again when the pointer comes onto it: the moment in
+  ## which Search cannot be pressed ends on a timer, and a timer can be late)
+  bind $dz.stop <Enter> "+[list opaw::refresh_design $w]"
   ## What the row names while design mode is off; kept from device to device.
   foreach k {dz_target dz_knob} { if {![info exists W($w,$k)]} { set W($w,$k) {} } }
   set W($w,dz_tnames) {}
@@ -1038,8 +1081,53 @@ proc opaw::design_verdict {id} {
     flat    { return [list "not met: the knob does not move it" 1] }
     none    { return [list "no operating point" 1] }
     stopped { return [list "the search stopped" 1] }
+    halt {
+      ## The user stopped it (the Stop button). The value is said while it is
+      ## the one the rows show: not after an input changed, and not while
+      ## another target waits to be switched on. As near as a search that ends
+      ## on the knob's grid counts as met, it is no miss.
+      if {$got eq {} || [llength [opa::design_pending $id]]} { return [list "stopped" 1] }
+      set off [expr {abs([dict get $d reached] - [dict get $d value])}]
+      set lim [expr {0.01 * abs([dict get $d value]) + ($kind eq {volt} ? 1e-3 : 0)}]
+      return [list "stopped: the nearest is $got" [expr {$off > $lim}]]
+    }
   }
   return [list {} 0]
+}
+
+## What the Design row's button is right now: {word state}. `Stop` while a
+## search is under way or about to begin (also while the models load again in
+## the middle of one); `Search` after the user stopped one, to look for the
+## target again; else `Stop`, which cannot be pressed. `Search` cannot be
+## pressed while the models load, while another target waits to be switched on
+## (that one is searched for by itself), and, when the window is named, for a
+## moment after the press that stopped the search.
+proc opaw::stop_button {id {w {}}} {
+  variable W
+  variable stop_guard_ms
+  if {[opa::design_busy $id]} { return [list Stop normal] }
+  set d [opa::design $id]
+  if {![dict get $d on] || [dict get $d how] ne {halt}} { return [list Stop disabled] }
+  if {[opa::state $id] ne {ready} || [llength [opa::design_pending $id]]} { return [list Stop disabled] }
+  if {$w ne {} && [info exists W($w,stop_ms)]} {
+    ## (a clock that was set back in between must not keep the button shut)
+    set since [expr {[clock milliseconds] - $W($w,stop_ms)}]
+    if {$since >= 0 && $since < $stop_guard_ms} { return [list Search disabled] }
+  }
+  return [list Search normal]
+}
+
+proc opaw::stop_tip {w} {
+  variable W
+  if {![info exists W($w,id)]} { return {} }
+  lassign [opaw::stop_button $W($w,id) $w] word state
+  if {$word eq {Search}} {
+    return "Search again for the target, from where the knob stands now.\nUntil then nothing is searched for: the knob stays, whatever you change."
+  }
+  if {$state eq {normal}} {
+    return "Stop the search that is under way.\nThe knob takes the nearest value found so far, and stays there until you press Search or change the target."
+  }
+  return "Stop: ends a search for the knob while one is under way.\nNothing is being searched for right now."
 }
 
 proc opaw::refresh_design {w} {
@@ -1105,6 +1193,9 @@ proc opaw::refresh_design {w} {
   }
   lassign [opaw::design_verdict $id] text miss
   $dz.res configure -text $text -foreground [opaw::color [expr {$miss ? {accent} : {muted}}]]
+  lassign [opaw::stop_button $id $w] word state
+  if {[$dz.stop cget -text] ne $word} { $dz.stop configure -text $word }
+  if {[$dz.stop cget -state] ne $state} { $dz.stop configure -state $state }
 }
 
 ## Right-click on a row of the operating point: make it the target. That switches
@@ -1136,7 +1227,10 @@ proc opaw::use_as_knob {w name} {
   if {[llength $pend]} {
     opa::design_drop_pending $id
     if {[catch {opa::design_on $id [lindex $pend 0] $name} e]} { opaw::status_text $w $e }
-  } elseif {[dict get $d on]} {
+  } elseif {[dict get $d on] && [dict get $d knob] ne $name} {
+    ## (the knob that is the knob already asks for nothing: the list sends its
+    ## event also for the item that was chosen before, and a search the user
+    ## stopped must not start over that)
     if {[catch {opa::design_on $id [dict get $d target] $name [dict get $d value]} e]} { opaw::status_text $w $e }
   }
   opaw::refresh_design $w

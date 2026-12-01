@@ -1302,7 +1302,7 @@ if {!$have_models} {
 proc dz {id k} { return [dict get [opa::design $id] $k] }
 proc reqs {id} { return $::opserver::S($::opa::A($id,srv),n) }
 proc found {id} { return [expr {[dz $id how] in {met grid}}] }
-set DZ_NUMS {1 2 3 3b 3c 4 4b 4c 4d 5 6 7 8 8b 9 9b 9c 10 10b 10c 11 11b 11c 11d 12 13 14 15 16 17 17b 18 18a 18b 18c 18d 18e 19 19b}
+set DZ_NUMS {1 2 3 3b 3c 4 4b 4c 4d 5 6 7 8 8b 9 9b 9c 10 10b 10c 11 11b 11c 11d 12 13 14 15 16 17 17b 18 18a 18b 18c 18d 18e 20 21 21b 21c 22 22c 22b 21d 23 23a 23b 23c 24 24a 24d 24b 24c 25 25b 25c 25d 26 27 27b 28 19 19b 19c}
 proc design_rows {P E} {
   global scratch exe ran DZ_NUMS
   set keep_exe $exe
@@ -1601,6 +1601,377 @@ proc design_rows {P E} {
     [list [llength [lsearch -all -regexp $::dzmsgs {^the search stopped: ngspice did not answer with W at [0-9.]+$}]] \
           [llength [lsearch -all -regexp $::dzmsgs {with L at}]]] {1 0}
 
+  ## ---- the user stops a search (opa::design_stop: the Design row's Stop button)
+  opa::reset $id; opa::wait $id
+  set r0 [opa::design_stop $id]
+  opa::design_on $id id W; opa::wait $id
+  set r1 [opa::design_stop $id]
+  check "${P}20 with no search under way there is nothing to stop: design mode off, and on with the target met" \
+    [list $r0 $r1 [opa::design_busy $id] [dz $id how] [inp $id W]] {0 0 0 met 1}
+
+  ## Run a script from the event loop once the nth trial of the search under way
+  ## has gone to ngspice, as a press of the button does. (By the time it runs a
+  ## later trial may be out: the rows read the count the stop saw.)
+  proc ::dz_at {id n script} {
+    set ::dz_at_done 0
+    opa::listen $id [list apply {{n script id what} {
+      if {$what ne {state} || $::dz_at_done || $::opa::A($id,seek) eq {}} { return }
+      if {[dict get $::opa::A($id,seek) n] >= $n} {
+        set ::dz_at_done 1
+        after 0 $script
+      }
+    }} $n $script]
+  }
+  proc ::dz_at_off {id} { set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 0] }
+  ## The stop itself, with what the search had and what the stop left. `before`
+  ## is what the user did just before the press.
+  proc ::dz_stop_now {id {before {}}} {
+    set ::dstop [dict create x0 [inp $id W]]
+    if {$before ne {}} { uplevel #0 $before }
+    dict set ::dstop pts [dict get $::opa::A($id,memo) pts]
+    dict set ::dstop n [dict get $::opa::A($id,seek) n]
+    dict set ::dstop reqs [reqs $id]
+    dict set ::dstop rc [opa::design_stop $id]
+    dict set ::dstop then [list [dz $id how] [opa::design_busy $id] $::opa::A($id,busy) [inp $id W] [dz $id reached] \
+                                $::opa::A($id,seek) $::opa::A($id,stale)]
+    dict set ::dstop msg [dz $id msg]
+  }
+  ## The point nearest to a target value among the ones a stop had, worked out here.
+  proc ::dz_best {pts T} {
+    set best {}
+    foreach p $pts {
+      lassign $p x y
+      if {$y eq {}} { continue }
+      if {$best eq {} || abs($y - $T) < $bd} { set best $p; set bd [expr {abs($y - $T)}] }
+    }
+    return $best
+  }
+  set kid [opa::output_kind id]
+
+  ## A search that takes many solves (twice the current, by the width), stopped
+  ## when its third trial has gone to ngspice.
+  set T [expr {2 * [out $id id]}]
+  set ::dstop {}
+  ::dz_at $id 3 [list ::dz_stop_now $id]
+  opa::set_target $id $T
+  set st [opa::wait $id]
+  ::dz_at_off $id
+  set best [safe { ::dz_best [dict get $::dstop pts] $T }]
+  set n [safe { dict get $::dstop n }]
+  check "${P}21 a search stopped in the middle ends there: no further trial, and the knob takes the nearest value found so far, which is not where it started" \
+    [list [safe { list [dict get $::dstop rc] [dict get $::dstop then] }] \
+          [safe { expr {[llength $best] == 3 && [lindex $best 0] != [dict get $::dstop x0]} }]] \
+    [list [list 1 [list halt 0 1 [lindex $best 0] [lindex $best 1] {} 0]] 1]
+  check "${P}21b ... the trial that was with ngspice is let go and its answer is kept, the live inputs are solved once, and the window shows the point the knob landed on" \
+    [list $st [dz $id how] [safe { expr {$n >= 3 && [dz $id trials] == $n - 1} }] [safe { expr {[reqs $id] - [dict get $::dstop reqs]} }] \
+          [safe { expr {[llength [dict get $::opa::A($id,memo) pts]] - [llength [dict get $::dstop pts]]} }] \
+          [expr {[relerr [out $id id] [dz $id reached]] < 1e-6}] [opa::is_given $id W]] {ready halt 1 1 1 1 0}
+  check "${P}21c ... and the status line says what was asked for, how many solves had answered (the one that was out is not counted), and the value and the width the stop left" \
+    [opa::status $id] \
+    [safe { format {the search for id = %s was stopped after %s solves: the nearest so far is %s, at W = %s} \
+              [opa::target_text $kid $T] [expr {$n - 1}] [opa::target_text $kid [lindex $best 1]] [opa::input_text $id W [lindex $best 0]] }]
+  set np [llength [dict get $::opa::A($id,memo) pts]]
+  opa::design_again $id
+  set mid [list [dz $id how] [opa::design_busy $id]]
+  set st [opa::wait $id]
+  check "${P}22 searching again after a stop finds the target from where the knob stands, and tries no value that the stopped search had tried" \
+    [list $mid $st [found $id] [expr {[relerr [out $id id] $T] < 5e-3}] [opa::design_busy $id] \
+          [expr {[dz $id trials] > 0 && [llength [dict get $::opa::A($id,memo) pts]] == $np + [dz $id trials]}]] {{seeking 1} ready 1 1 0 1}
+  ## another value for the target, stopped before a solve of that search has
+  ## answered: what the searches before found for these inputs is still good
+  set T2 [expr {1.3 * $T}]
+  slow_next $id
+  opa::set_target $id $T2
+  set pts [dict get $::opa::A($id,memo) pts]
+  set rc [opa::design_stop $id]
+  slow_off $id
+  set best [::dz_best $pts $T2]
+  set now [list $rc [dz $id how] [dz $id trials] [inp $id W] [dz $id msg]]
+  set st [opa::wait $id]
+  check "${P}22c a search stopped before a solve of it has answered, with values known from the searches before: the knob takes the nearest of those, and the sentence says where the value is from" \
+    [list $now $st [dz $id how]] \
+    [list [list 1 halt 0 [lindex $best 0] "the search for id = [opa::target_text $kid $T2] was stopped before its first solve had answered: the nearest value known from before is [opa::target_text $kid [lindex $best 1]], at W = [opa::input_text $id W [lindex $best 0]]"] ready halt]
+  opa::design_off $id
+  check "${P}22b with design mode off there is nothing to search again for" \
+    [list [catch {opa::design_again $id} e] $e [opa::design_busy $id]] {1 {design mode is off: there is nothing to search for} 0}
+
+  ## the nearest value is not the one tried last: towards a lower vdsat the first
+  ## step of this search goes the wrong way
+  opa::set_input $id vds 1.2; opa::wait $id
+  set w0 [inp $id W]
+  set T [expr {0.6 * [out $id vdsat]}]
+  set ::dstop {}
+  ::dz_at $id 3 [list ::dz_stop_now $id]
+  opa::design_on $id vdsat W $T
+  set st [opa::wait $id]
+  ::dz_at_off $id
+  set best [safe { ::dz_best [dict get $::dstop pts] $T }]
+  set last [safe { lindex [dict get $::dstop pts] end }]
+  check "${P}21d the value a stop leaves is the nearest one found, also when a later trial was further off" \
+    [list $st [dz $id how] [safe { expr {[llength $best] == 3 && [lindex $best 0] != [lindex $last 0]} }] \
+          [safe { expr {[inp $id W] == [lindex $best 0]} }] [safe { expr {[dz $id reached] == [lindex $best 1]} }]] {ready halt 1 1 1}
+  opa::design_off $id
+
+  ## stopped before a trial has answered: nothing is known, the knob stays
+  opa::set_input $id vds 1.0; opa::wait $id
+  set w0 [inp $id W]
+  set T [expr {3 * [out $id id]}]
+  opa::design_on $id id W $T
+  set mid [list [opa::design_busy $id] [llength [dict get $::opa::A($id,memo) pts]]]
+  set rc [opa::design_stop $id]
+  set now [list $rc [dz $id how] [dz $id reached] [expr {[inp $id W] == $w0}]]
+  set msg [dz $id msg]
+  set st [opa::wait $id]
+  check "${P}23 a search stopped before its first trial has answered: the knob stays where it stands" \
+    [list $mid $now $st [dz $id how] [expr {[inp $id W] == $w0}] [expr {[out $id id] > 0}]] {{1 0} {1 halt {} 1} ready halt 1 1}
+  check "${P}23a ... and the sentence says so, with the value asked for and the width that stays" \
+    $msg "the search for id = [opa::target_text $kid $T] was stopped before its first solve had answered: W stays at [opa::input_text $id W $w0]"
+
+  ## a stop holds: an input changed afterwards is solved, and no search starts
+  set n0 [reqs $id]
+  opa::set_input $id vds 1.05
+  set mid [list [opa::design_busy $id] [dz $id how]]
+  set st [opa::wait $id]
+  set c [cold $id [opa::inputs $id] dzheld]
+  check "${P}23b after a stop a change of an input searches for nothing: the point is solved once, the knob stays, and the status line says that the search is stopped" \
+    [list $mid $st [dz $id how] [opa::design_busy $id] [expr {[reqs $id] - $n0}] [expr {[inp $id W] == $w0}] [inp $id vds] \
+          [safe { expr {[relerr [out $id id] [dict get $c id]] < 1e-6} }] [opa::status $id]] \
+    [list {0 halt} ready halt 0 1 1 1.05 1 \
+          "the search for id = [opa::target_text $kid $T] is stopped: W stays at [opa::input_text $id W $w0] until Search is pressed or the target changes"]
+  ## ... and another value for the target is the user asking again
+  set T [expr {2 * [out $id id]}]
+  opa::set_target $id $T
+  set mid [list [opa::design_busy $id] [dz $id how]]
+  set st [opa::wait $id]
+  check "${P}23c ... another value for the target is a search asked for: it runs, and finds it" \
+    [list $mid $st [found $id] [expr {[relerr [out $id id] $T] < 5e-3}] [expr {[inp $id W] != $w0}]] {{1 seeking} ready 1 1 1}
+
+  ## the user changes an input in mid-search, when the search has already moved
+  ## nearer, and stops: the change stays, and nothing that was found is used
+  opa::design_off $id
+  opa::set_input $id W $w0
+  opa::set_input $id vds 1.0; opa::wait $id
+  set T [expr {3 * [out $id id]}]
+  set ::dstop {}
+  ::dz_at $id 3 [list ::dz_stop_now $id [list opa::set_input $id vds 1.1]]
+  opa::design_on $id id W $T
+  set st [opa::wait $id]
+  ::dz_at_off $id
+  set best [safe { ::dz_best [dict get $::dstop pts] $T }]
+  set c [cold $id [opa::inputs $id] dzstop]
+  check "${P}24 a stop after an input was changed in mid-search: the change stays in force, the knob stays although the search had found a nearer value for the inputs before, and that point is solved" \
+    [list [safe { list [dict get $::dstop rc] [dict get $::dstop then] }] [safe { expr {[llength $best] == 3 && [lindex $best 0] != $w0} }] \
+          $st [inp $id vds] [dz $id how] [safe { expr {[relerr [out $id id] [dict get $c id]] < 1e-6} }]] \
+    [list [list 1 [list halt 0 1 $w0 {} {} 0]] 1 ready 1.1 halt 1]
+  check "${P}24a ... and the sentence says why the knob stays" \
+    [safe { dict get $::dstop msg }] \
+    "the search for id = [opa::target_text $kid $T] was stopped after an input, the corner or the target had changed: what it had found was for the situation before, and W stays at [opa::input_text $id W $w0]"
+  ## another knob named in mid-search, then the stop: neither knob moves
+  opa::design_off $id
+  opa::set_input $id vds 0.97; opa::wait $id
+  set l0 [inp $id L]
+  set T [expr {3 * [out $id id]}]
+  set ::dstop {}
+  ::dz_at $id 3 [list ::dz_stop_now $id [list opa::design_on $id id L $T]]
+  opa::design_on $id id W $T
+  set st [opa::wait $id]
+  ::dz_at_off $id
+  check "${P}24d a stop after another knob was named in mid-search: neither knob moves, and the sentence says that another knob was chosen" \
+    [list [safe { list [dict get $::dstop rc] [lrange [dict get $::dstop then] 0 3] [dict get $::dstop msg] }] $st [dz $id knob] [dz $id how] [inp $id L]] \
+    [list [list 1 [list halt 0 1 $w0] "the search for id = [opa::target_text $kid $T] was stopped after another knob was chosen: L stays at [opa::input_text $id L $l0]"] ready L halt $l0]
+
+  ## another value for the target in mid-search, then the stop: what was found
+  ## is still good, and the nearest is the nearest to the value asked for now
+  opa::design_off $id
+  opa::set_input $id W $w0
+  opa::set_input $id vds 0.95; opa::wait $id
+  set T [expr {4 * [out $id id]}]
+  set T2 [expr {1.5 * [out $id id]}]
+  set ::dstop {}
+  ::dz_at $id 4 [list ::dz_stop_now $id [list opa::set_target $id $T2]]
+  opa::design_on $id id W $T
+  set st [opa::wait $id]
+  ::dz_at_off $id
+  set best [safe { ::dz_best [dict get $::dstop pts] $T2 }]
+  set far [safe { ::dz_best [dict get $::dstop pts] $T }]
+  check "${P}24b a stop after the target's value was changed in mid-search: the knob takes the value nearest to what is asked for now, and the sentence names that value" \
+    [list [safe { list [dict get $::dstop rc] [lrange [dict get $::dstop then] 0 4] }] \
+          [safe { expr {[llength $best] == 3 && [lindex $best 0] != [lindex $far 0] && [lindex $best 0] != $w0} }] $st [dz $id how] \
+          [safe { dict get $::dstop msg }]] \
+    [list [list 1 [list halt 0 1 [lindex $best 0] [lindex $best 1]]] 1 ready halt \
+          [safe { format {the search for id = %s was stopped after %s solves: the nearest so far is %s, at W = %s} \
+                    [opa::target_text $kid $T2] [expr {[dict get $::dstop n] - 1}] [opa::target_text $kid [lindex $best 1]] [opa::input_text $id W [lindex $best 0]] }]]
+
+  ## points of an older search are known, and the knob's own value, which the
+  ## user has set since, has not answered yet: nothing says that one of them is
+  ## nearer than where the knob stands
+  opa::design_off $id
+  opa::set_input $id W 5; opa::wait $id
+  set T [out $id id]
+  slow_next $id
+  opa::design_on $id id W $T
+  set mid [list [opa::design_busy $id] [expr {[llength [dict get $::opa::A($id,memo) pts]] > 0}]]
+  set rc [opa::design_stop $id]
+  slow_off $id
+  set now [list $rc [dz $id how] [inp $id W] [dz $id msg]]
+  set st [opa::wait $id]
+  check "${P}24c a stop before the knob's own value has answered leaves the knob there, whatever an older search had found" \
+    [list $mid $now $st [inp $id W] [dz $id how]] \
+    [list {1 1} [list 1 halt 5 "the search for id = [opa::target_text $kid $T] was stopped before its first solve had answered: W stays at 5"] ready 5 halt]
+
+  ## a stop does not wait for ngspice: with a trial that takes a second, the
+  ## Design row knows at once
+  opa::design_off $id
+  opa::set_input $id W 1
+  opa::set_input $id vds 0.8; opa::wait $id
+  slow_next $id
+  opa::design_on $id id W [expr {3 * [out $id id]}]
+  set t0 [clock milliseconds]
+  set rc [opa::design_stop $id]
+  set dt [expr {[clock milliseconds] - $t0}]
+  set now [list $rc [dz $id how] [expr {$dt < 300}] $::opa::A($id,busy)]
+  slow_off $id
+  set st [opa::wait $id]
+  check "${P}25 a stop does not wait for the trial that is with ngspice: the search is over at once, and the live inputs are solved when that trial has answered" \
+    [list $now $st [dz $id how] [expr {[out $id id] > 0}] [expr {[clock milliseconds] - $t0 >= 900}]] {{1 halt 1 1} ready halt 1 1}
+
+  ## what the user did before the press and what waits for the solve to end (the
+  ## gate tied to the drain) happens after the stop, and starts no search
+  opa::design_off $id
+  opa::set_input $id vds 0.85; opa::wait $id
+  slow_next $id
+  opa::design_on $id vdsat W [expr {0.8 * [out $id vdsat]}]
+  opa::set_diode $id 1
+  set mid [list [llength $::opa::A($id,deferred)] [inp $id diode]]
+  set rc [opa::design_stop $id]
+  slow_off $id
+  set st [opa::wait $id]
+  check "${P}25b a change that waited for the solve when the search was stopped is made after it, and the search stays stopped" \
+    [list $mid $rc $st [dz $id how] [opa::design_busy $id] [inp $id diode] [dz $id trials] [expr {[out $id id] > 0}]] {{1 0} 1 ready halt 0 1 0 1}
+  opa::set_diode $id 0; opa::wait $id
+
+  ## a size the models have no device for, typed in design mode and stopped
+  ## while its trial is out: the engine puts the size back, and searches for
+  ## nothing
+  opa::design_off $id
+  opa::set_input $id vds 0.9; opa::wait $id
+  opa::design_on $id id W; opa::wait $id
+  set l0 [inp $id L]
+  dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 500 {}}}
+  opa::set_input $id L 450
+  set mid [list [opa::design_busy $id] [inp $id L]]
+  set rc [opa::design_stop $id]
+  set st [opa::wait $id]
+  dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 20.2 {}}}
+  check "${P}25c a size the models refuse, stopped while its trial is out: the size is put back, and the search stays stopped" \
+    [list $mid $rc $st [dz $id how] [opa::design_busy $id] [expr {[inp $id L] == $l0}] [expr {[out $id id] > 0}]] {{1 450} 1 ready halt 0 1 1}
+  ## the stop moved the knob, and before the solve of that point a size the
+  ## models refuse is typed: the engine puts back the size and the knob with it
+  ## (the last point that solved), and the sentence names the knob as it is then
+  opa::design_off $id
+  opa::set_input $id vds 0.93; opa::wait $id
+  opa::design_on $id id W; opa::wait $id
+  set w_pre [inp $id W]
+  set T [expr {2 * [out $id id]}]
+  dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 500 {}}}
+  set ::dstop {}
+  ::dz_at $id 3 "::dz_stop_now $id; dict set ::dstop moved \[inp $id W\]; opa::set_input $id L 450"
+  opa::set_target $id $T
+  set st [opa::wait $id]
+  ::dz_at_off $id
+  dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 20.2 {}}}
+  check "${P}25d a size the models refuse, typed after a stop had moved the knob and before that point was solved: size and knob are put back, and the sentence says where the knob stays now" \
+    [list [safe { expr {[dict get $::dstop moved] != $w_pre} }] $st [dz $id how] [expr {[inp $id W] == $w_pre}] [expr {[inp $id L] == $l0}] [dz $id msg]] \
+    [list 1 ready halt 1 1 "the search for id = [opa::target_text $kid $T] is stopped: W stays at [opa::input_text $id W $w_pre] until Search is pressed or the target changes"]
+
+  ## a search that runs into sizes the models have no device for (row 15),
+  ## stopped there: with an ngspice that has to be loaded again, during the
+  ## load; with one that keeps its circuit, once such a size has been met
+  opa::design_off $id
+  opa::set_input $id vds 0.9; opa::wait $id
+  set safereset [expr {[dict get [opserver::capabilities $::opa::A($id,srv)] safereset_version] ne {}}]
+  set ::dstop [dict create done 0 safe $safereset]
+  opa::listen $id [list apply {{id what} {
+    if {$what ne {state} || [dict get $::dstop done] || $::opa::A($id,seek) eq {}} { return }
+    set hit 0
+    if {[dict get $::dstop safe]} {
+      foreach p [dict get $::opa::A($id,memo) pts] { if {[lindex $p 2] eq {nobin}} { set hit 1 } }
+    } else {
+      set hit [expr {[opa::state $id] eq {loading}}]
+    }
+    if {$hit} {
+      dict set ::dstop done 1
+      after 0 [list ::dz_stop_now $id]
+    }
+  }}]
+  proc ::dz_stop_now {id} {
+    dict set ::dstop state [opa::state $id]
+    dict set ::dstop rc [opa::design_stop $id]
+    dict set ::dstop then [list [dz $id how] [opa::design_busy $id]]
+  }
+  dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 500 {}}}
+  opa::design_on $id id L 1e-9
+  set st [opa::wait $id]
+  set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 0]
+  dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 20.2 {}}}
+  set got [safe { list [dict get $::dstop rc] [dict get $::dstop then] [expr {[dict get $::dstop state] eq ($safereset ? {ready} : {loading})}] }]
+  check "${P}26 a search stopped where the models have no device (while they load again, with an ngspice that needs it): it ends there, and a size the models have is solved" \
+    [list $got $st [dz $id how] [expr {[inp $id L] >= 0.15 && [inp $id L] < 500}] [expr {[out $id id] > 0}] \
+          [regexp {^the search for id = [0-9.]+[a-z]? was stopped after [0-9]+ solves: the nearest so far is } [opa::status $id]]] \
+    {{1 {halt 0} 1} ready halt 1 1 1}
+
+  ## a search that is about to begin can be stopped too: Search pressed while
+  ## the trial of the stopped search is still out, and Stop again
+  opa::design_off $id
+  opa::set_input $id L 0.15
+  opa::set_input $id vds 0.75; opa::wait $id
+  set w0 [inp $id W]
+  set T [expr {3 * [out $id id]}]
+  slow_next $id
+  opa::design_on $id id W $T
+  opa::design_stop $id
+  opa::design_again $id
+  set mid [list [dz $id how] [dz $id msg] [opa::design_busy $id] $::opa::A($id,stale) $::opa::A($id,seek)]
+  set rc [opa::design_stop $id]
+  set now [list $rc [dz $id how] [dz $id trials] [opa::design_busy $id] [dz $id msg]]
+  slow_off $id
+  set st [opa::wait $id]
+  check "${P}27 a search that has not begun yet (Search pressed while a solve is out) counts as one under way, and a stop ends it before it began" \
+    [list $mid $now $st [dz $id how] [expr {[inp $id W] == $w0}]] \
+    [list {seeking {} 1 1 {}} [list 1 halt 0 0 "the search for id = [opa::target_text $kid $T] was stopped before it began: W stays at [opa::input_text $id W $w0]"] ready halt 1]
+
+  ## another value for the target while the trial of a stopped search is still
+  ## out: the search is asked for again, and the Design row says so at once
+  slow_next $id
+  opa::design_again $id
+  opa::design_stop $id
+  set h0 [dz $id how]
+  opa::set_target $id [expr {1.1 * $T}]
+  set mid [list $h0 $::opa::A($id,busy) [dz $id how] [dz $id msg] [opa::design_busy $id]]
+  slow_off $id
+  set st [opa::wait $id]
+  check "${P}27b another value for the target while the trial of a stopped search is still out: the Design row says searching at once, and the search runs when that trial has answered" \
+    [list $mid $st [found $id] [expr {[relerr [out $id id] [expr {1.1 * $T}]] < 5e-3}]] {{halt 1 seeking {} 1} ready 1 1}
+
+  ## an analyzer in which no search has ever begun, stopped while its models load
+  set id2 [opa::new [ctx_nfet [file join $scratch dzeng2_$P] [list exe $exe]]]
+  opa::connect $id2
+  set s0 [opa::state $id2]
+  opa::design_on $id2 id W 1e-4
+  set mid [list $s0 [opa::design_busy $id2]]
+  set rc [catch {opa::design_stop $id2} e]
+  set now [list $rc $e [dz $id2 how] [opa::design_busy $id2] [dz $id2 msg]]
+  set st [opa::wait $id2]
+  check "${P}28 a stop in an analyzer that has not searched yet, while its models load: no error, the search is over before it began, and the analyzer comes up stopped" \
+    [list $mid $now $st [dz $id2 how] [opa::design_busy $id2] [expr {[out $id2 id] > 0}]] \
+    [list {loading 1} [list 0 1 halt 0 "the search for id = [opa::target_text $kid 1e-4] was stopped before it began: W stays at [opa::input_text $id2 W [inp $id2 W]]"] ready halt 0 1]
+  opa::destroy $id2
+
+  ## (the rows below start with design mode on)
+  opa::design_off $id
+  opa::set_input $id L 0.15; opa::wait $id
+  opa::design_on $id id L 3e-4; opa::wait $id
+
   ## an analyzer that fails drops its search
   set ::opa::A($id,reloads) 3
   set ::opa::A($id,pre_solve) {{shell sleep 2}}
@@ -1619,6 +1990,16 @@ proc design_rows {P E} {
   opa::_fail $id {a failure made by this suite}
   check "${P}19b an analyzer that gives up with no search under way: the Design row no longer says met" \
     [list $h0 [dz $id on] [dz $id how] [dz $id reached] [opa::state $id]] {met 1 stopped {} failed}
+  ## ... in which a target named now finds no search to wait for, and nothing
+  ## to stop or to search again
+  opa::design_on $id gm W 1e-3
+  set now [list [dz $id target] [dz $id how] [opa::design_busy $id] $::opa::A($id,stale)]
+  ## (an input changed there is a search to come for an analyzer that solves;
+  ## this one solves nothing)
+  catch {opa::set_input $id vds 0.7}
+  check "${P}19c an analyzer that has given up starts no search: a target named there is not being searched for, an input changed there starts none, and there is nothing to stop or to search again" \
+    [list $now [inp $id vds] [opa::design_busy $id] [opa::design_stop $id] [dz $id how] [catch {opa::design_again $id} e] $e] \
+    {{gm stopped 0 0} 0.7 0 0 stopped 1 {the analyzer has stopped: there is nothing to search with}}
   opa::destroy $id
   set exe $keep_exe
   set rows {}

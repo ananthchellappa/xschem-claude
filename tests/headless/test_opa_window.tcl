@@ -150,7 +150,7 @@ set exe {}
 catch { set s [ase::sim_status ngspice]; if {[dict get $s ok]} { set exe [dict get $s exe] } }
 set have [expr {$exe ne {} && [auto_execok stdbuf] ne {} && [auto_execok mkfifo] ne {}
                 && [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8_lvt.spice]]}]
-set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 A7b L20 T4b L19 T7}
+set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 ZS1 ZS2 ZS2b ZS3 ZS3b ZS3c ZS4 ZS4b ZS6 ZS6b ZS6c ZS7 ZS8 ZS5 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A8d A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 T6b A7b L20 T4b L19 T7}
 set l_from [llength $ran]
 if {!$have} {
   foreach r [linsert $L_ROWS 0 L0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -373,6 +373,199 @@ if {!$have} {
     [list $mid $mid2 $::opaw::W(.opa,dzon) [dz on] [[ent @target] cget -state]] {{1 0 {gds vgs}} {0 {}} 0 0 disabled}
   .opa.tb.reset invoke; settle
 
+  ## ------------------------------------------- the Design row's Stop button
+  ## Stop while a search is under way; Search after the user stopped one.
+  ## (A product call that raises fails its row by name: zsafe.)
+  proc zsafe {script} {
+    if {[catch {uplevel 1 $script} r]} { return "RAISED: [lindex [split $r \n] 0]" }
+    return $r
+  }
+  proc stopbtn {} { return [zsafe {list [.opa.dz.stop cget -text] [.opa.dz.stop cget -state]}] }
+  proc stoptip {} { return [zsafe {opaw::tip_text .opa.dz.stop}] }
+  set s_off [stopbtn]
+  set t_off [stoptip]
+  ## (another VDS: nothing a search before this one found is of use here)
+  type_in vds 1.2; settle
+  zsafe {opaw::use_as_knob .opa W}
+  zsafe {opaw::set_as_target .opa vdsat}; settle
+  check {ZS1 the Design row has a Stop button, between the knob and the verdict: it cannot be pressed while design mode is off, nor while the target is met} \
+    [list $s_off [stopbtn] [dz how] [zsafe {expr {[dict get [grid info .opa.dz.stop] -column] == [dict get [grid info .opa.dz.knob] -column] + 1
+                                                    && [dict get [grid info .opa.dz.res] -column] == [dict get [grid info .opa.dz.stop] -column] + 1}}]] \
+    {{Stop disabled} {Stop disabled} met 1}
+  ## A press of the button with the pointer.
+  proc press_stop {} {
+    zsafe {
+      event generate .opa.dz.stop <Enter>
+      event generate .opa.dz.stop <ButtonPress-1> -x 5 -y 5
+      event generate .opa.dz.stop <ButtonRelease-1> -x 5 -y 5
+    }
+  }
+  ## Wait until the moment after a stop in which Search cannot be pressed is over.
+  proc past_guard {} {
+    set ::zs_w 0
+    after [expr {$::opaw::stop_guard_ms + 80}] {set ::zs_w 1}
+    vwait ::zs_w
+    update
+  }
+  set kv [opa::output_kind vdsat]
+  ## A search whose first trial takes a second: the button can be pressed, and a
+  ## press ends the search at once. Pressed twice, as a double click does.
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  set w_before [txt W]
+  set v_before [dict get [opa::outputs $id] vdsat]
+  type_in @target 0.12
+  set ::opa::A($id,pre_solve) {}
+  set mid [list [stopbtn] [dz how] [.opa.dz.res cget -text]]
+  set t_run [stoptip]
+  press_stop
+  set one [list [stopbtn] [dz how]]
+  press_stop
+  set now [list [stopbtn] [dz how] [.opa.dz.res cget -text] \
+             [expr {[.opa.dz.res cget -foreground] eq [opaw::color accent]}] [$tv item vdsat -tags] [opa::design_busy $id]]
+  set t_halt [stoptip]
+  settle
+  check {ZS2 while a search is under way the button can be pressed, and a press ends the search at once: the Design row says stopped, in the colour of a target that is not met, and the button reads Search; the second press of a double click starts nothing} \
+    [list $mid $one $now] \
+    [list {{Stop normal} seeking {searching ...}} {{Search disabled} halt} \
+          [list {Search disabled} halt "stopped: the nearest is [opa::target_text $kv $v_before]" 1 {target miss} 0]]
+  past_guard
+  check {ZS2b ... the knob stays where it stood (the one value known so far is the one it started from), it is still the tool's, the status line says what was asked for and what is there, and a moment later Search can be pressed} \
+    [list [txt W] [[ent W] cget -state] [dz how] [stopbtn] $::opaw::W(.opa,status)] \
+    [list $w_before readonly halt {Search normal} \
+          "the search for vdsat = 0.12 was stopped before its first solve had answered: the nearest value known from before is [opa::target_text $kv $v_before], at W = 10"]
+  ## Search, pressed with the pointer: the search runs to its end
+  press_stop
+  set mid [list [stopbtn] [dz how]]
+  settle
+  check {ZS3 Search, pressed with the pointer, looks for the target again: the button is Stop while that runs, and cannot be pressed once the search has ended by itself} \
+    [list $mid [stopbtn] [expr {[dz how] in {met grid near}}] [regexp {^(not met: the nearest is|met|reached)} [.opa.dz.res cget -text]]] \
+    {{{Stop normal} seeking} {Stop disabled} 1 1}
+  ## Stopped before the first trial of a search has answered (another VDS, and
+  ## that solve slow): the Design row has no value to name
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  set w_here [txt W]
+  type_in vds 1.25
+  set ::opa::A($id,pre_solve) {}
+  press_stop
+  set now [list [dz how] [.opa.dz.res cget -text] [expr {[.opa.dz.res cget -foreground] eq [opaw::color accent]}]]
+  settle; past_guard
+  check {ZS3b a search stopped before a solve of it has answered: the Design row says stopped, with no value, the knob stays, and the status line says why} \
+    [list $now [txt W] [stopbtn] $::opaw::W(.opa,status)] \
+    [list {halt stopped 1} $w_here {Search normal} \
+          "the search for vdsat = 0.12 was stopped before its first solve had answered: W stays at $w_here"]
+  ## A value typed as the target and not yet taken (no Return; a press of the
+  ## button leaves the focus in the field) is what Search looks for
+  type_only @target 0.2
+  press_stop
+  set mid [list [dz value] [dz how] [stopbtn]]
+  settle
+  check {ZS3c a target value that is typed and not yet taken is the one Search looks for} \
+    [list $mid [expr {[dz how] in {met grid}}] [expr {abs([dz reached] - 0.2) < 0.005}] [txt @target] [expr {[txt W] ne $w_here}]] \
+    {{0.2 seeking {Stop normal}} 1 1 0.2 1}
+  ## A search stopped in the middle, by a press that comes from the event loop
+  ## when its third trial has gone to ngspice (another VDS: a new search). By
+  ## the time the press comes a later trial may be out: the rows read the count
+  ## the press saw.
+  zsafe {.opa.dz.on invoke}; settle
+  type_in vds 1.0; settle
+  set v0 [dict get [opa::outputs $id] id]
+  set w_start [txt W]
+  set ::zstop [dict create done 0]
+  opa::listen $id [list apply {{id what} {
+    if {$what ne {state} || [dict get $::zstop done] || $::opa::A($id,seek) eq {}} { return }
+    if {[dict get $::opa::A($id,seek) n] >= 3} {
+      dict set ::zstop done 1
+      after 0 {
+        dict set ::zstop pts [dict get $::opa::A([opaw::id],memo) pts]
+        dict set ::zstop n [dict get $::opa::A([opaw::id],seek) n]
+        dict set ::zstop btn [stopbtn]
+        zsafe {.opa.dz.stop invoke}
+      }
+    }
+  }}]
+  zsafe {opa::design_on $id id W [expr {2 * $v0}]}
+  settle
+  set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 0]
+  ## the nearest of the points the search had at the press, worked out here
+  set best {}
+  if {[dict exists $::zstop pts]} {
+    foreach p [dict get $::zstop pts] {
+      lassign $p x y
+      if {$y eq {}} { continue }
+      if {$best eq {} || abs($y - 2 * $v0) < $bd} { set best $p; set bd [expr {abs($y - 2 * $v0)}] }
+    }
+  }
+  set ki [opa::output_kind id]
+  check {ZS4 a press in the middle of a search: the knob's field shows the nearest value found so far (not the one the search started from), the target's row the value there, and the Design row says which} \
+    [zsafe {list [dict get $::zstop btn] [dz how] [expr {[dict get $::zstop n] >= 3 && [dz trials] == [dict get $::zstop n] - 1}] \
+                 [expr {[llength $best] >= 2 && [lindex $best 0] != $w_start}] \
+                 [expr {abs([txt W] - [lindex $best 0]) < 1e-9}] \
+                 [expr {abs([dict get [opa::outputs $id] id] - [lindex $best 1]) < 1e-6 * [lindex $best 1]}] \
+                 [expr {[lindex [$tv item id -values] 0] eq [opa::cell $id id now]}] [$tv item id -tags] \
+                 [.opa.dz.res cget -text]}] \
+    [list {Stop normal} halt 1 1 1 1 1 {target miss} "stopped: the nearest is [opa::target_text $ki [lindex $best 1]]"]
+  check {ZS4b ... and the status line, with the value asked for, the number of solves, and the value and the width the stop left} \
+    $::opaw::W(.opa,status) \
+    [zsafe {format {the search for id = %s was stopped after %s solves: the nearest so far is %s, at W = %s} \
+              [opa::target_text $ki [expr {2 * $v0}]] [expr {[dict get $::zstop n] - 1}] [opa::target_text $ki [lindex $best 1]] [txt W]}]
+  ## A stop holds: an input changed afterwards is solved, and nothing is
+  ## searched for until Search is pressed
+  past_guard
+  set w_halt [txt W]
+  set n0 [dz trials]
+  type_in vds 0.9; settle
+  check {ZS6 after a stop a change of an input searches for nothing: the knob stays, the Design row says stopped with no value, the status line says that the search is stopped, and Search can be pressed} \
+    [list [dz how] [opa::design_busy $id] [txt W] [dz trials] [.opa.dz.res cget -text] [stopbtn] $::opaw::W(.opa,status)] \
+    [list halt 0 $w_halt $n0 stopped {Search normal} \
+          "the search for id = [opa::target_text $ki [expr {2 * $v0}]] is stopped: W stays at $w_halt until Search is pressed or the target changes"]
+  ## the knob that is the knob already, chosen again in its list (the list sends
+  ## its event for that too): nothing is asked for
+  .opa.dz.knob current [lsearch -exact [.opa.dz.knob cget -values] W]
+  event generate .opa.dz.knob <<ComboboxSelected>>; settle
+  check {ZS6b the knob that is the knob already, chosen again in its list after a stop, starts no search} \
+    [list [dz how] [dz knob] [opa::design_busy $id] [txt W] [stopbtn]] [list halt W 0 $w_halt {Search normal}]
+  ## the moment in which Search cannot be pressed does not outlast a clock that
+  ## was set back, and the pointer coming onto the button draws it again
+  set ::opaw::W(.opa,stop_ms) [expr {[clock milliseconds] + 3600000}]
+  set b1 [zsafe {opaw::stop_button $id .opa}]
+  .opa.dz.stop configure -state disabled
+  event generate .opa.dz.stop <Enter>; update
+  set b2 [stopbtn]
+  event generate .opa.dz.stop <Leave>; update
+  check {ZS6c a clock set back after a stop does not keep Search shut, and the button is drawn again when the pointer comes onto it (a button under the pointer reads active)} \
+    [list $b1 $b2] {{Search normal} {Search active}}
+  ## ... and while the models of another corner load, Search cannot be pressed
+  $::opaw::W(.opa,corner) set ss
+  event generate $::opaw::W(.opa,corner) <<ComboboxSelected>>; update
+  set mid [list [opa::state $id] [stopbtn]]
+  settle
+  check {ZS7 while the models load after a stop the button cannot be pressed; when they have, the search is still stopped and Search can be pressed} \
+    [list $mid [opa::state $id] [dz how] [txt W] [stopbtn]] [list {loading {Stop disabled}} ready halt $w_halt {Search normal}]
+  ## Another target chosen while a search is under way (it waits for the solve),
+  ## then the stop: the target that waits is switched on by itself, so the
+  ## button does not offer a search for the old one
+  ## (Search first, to its end: the stop below then has a value to name)
+  press_stop; settle
+  set ::opa::A($id,pre_solve) {{shell sleep 1}}
+  zsafe {opa::set_target $id [expr {1.5 * [dz value]}]}
+  set ::opa::A($id,pre_solve) {}
+  set mid [list [stopbtn] [dz how]]
+  .opa.dz.target current [lsearch -exact [.opa.dz.target cget -values] gm]
+  event generate .opa.dz.target <<ComboboxSelected>>; update
+  press_stop
+  set now [list [opa::design_pending $id] [dz how] [expr {[dz reached] ne {}}] [.opa.dz.res cget -text] [stopbtn]]
+  set w_halt [txt W]
+  settle; past_guard
+  check {ZS8 another target chosen in mid-search, then Stop: the Design row names no value of the old target although the stop left one, the button offers no search for it, and the new target is switched on where the knob stands} \
+    [list $mid $now [dz target] [dz how] [txt W] [stopbtn]] \
+    [list {{Stop normal} seeking} {{gm W} halt 1 stopped {Stop disabled}} gm met $w_halt {Stop disabled}]
+  check {ZS5 the button's tip says what a press does in each of its three states} \
+    [list $t_off $t_run $t_halt] \
+    [list "Stop: ends a search for the knob while one is under way.\nNothing is being searched for right now." \
+          "Stop the search that is under way.\nThe knob takes the nearest value found so far, and stays there until you press Search or change the target." \
+          "Search again for the target, from where the knob stands now.\nUntil then nothing is searched for: the knob stays, whatever you change."]
+  .opa.tb.reset invoke; settle
+
   ## ---------------------------------------------------------- the corner box
   set i0 [lindex [$tv item id -values] 0]
   $::opaw::W(.opa,corner) set ss
@@ -527,6 +720,34 @@ if {!$have} {
     [safe {list $miss [expr {[sheet L] eq [txt L]}] [regexp {^M_DUT on the sheet: L 0\.15 -> [0-9.]+\. One undo there \(u\) takes it back\. Design: vdsat not met: the nearest is [0-9.]+\.$} $st]}] \
     {1 1 1}
   xschem undo; update
+  .opa.dz.on invoke; settle
+  sheet_back; .opa.tb.reset invoke; settle
+  ## Stop pressed while Apply to sheet waits for the search: nothing is written
+  ## (the size the stop leaves is one the user has not seen yet), and Apply
+  ## pressed again writes what the window then shows
+  type_in vds 1.3; settle
+  safe {opaw::use_as_knob .opa W}
+  safe {opaw::set_as_target .opa id}; settle
+  set i1 [dict get [opa::outputs $id] id]
+  set ::zstop [dict create done 0]
+  opa::listen $id [list apply {{id what} {
+    if {$what ne {state} || [dict get $::zstop done] || $::opa::A($id,seek) eq {}} { return }
+    if {[dict get $::opa::A($id,seek) n] >= 3} {
+      dict set ::zstop done 1
+      after 0 { safe {.opa.dz.stop invoke} }
+    }
+  }}]
+  safe {opa::set_target $id [expr {2 * $i1}]}
+  set st [apply_now]
+  set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 0]
+  set got [list [dict get $::zstop done] [dz how] [sheet W] [expr {[txt W] ne {10}}] $st]
+  set st2 [apply_now]
+  set got2 [list [expr {[sheet W] eq [txt W]}] \
+              [regexp {^M_DUT on the sheet: W 10 -> [0-9.]+\. One undo there \(u\) takes it back\. Design: id stopped: the nearest is [0-9.]+[a-z]?\.$} $st2]]
+  xschem undo; update
+  check {A8d Stop pressed while Apply to sheet waits for the search calls the Apply off: nothing is written and the sentence says so; Apply pressed again writes the knob the stop left, and says that the search was stopped} \
+    [safe {list $got $got2}] \
+    {{1 halt 10 1 {Apply to sheet: nothing was written. The search was stopped while Apply waited for it: press Apply to sheet again to write what the window shows now.}} {1 1}}
   .opa.dz.on invoke; settle
   sheet_back; .opa.tb.reset invoke; settle
 
@@ -688,7 +909,12 @@ if {!$have} {
   ## the solve Apply waited for found no operating point
   type_in L 0.5; settle
   type_only temp -300
+  ## (a solve that does not converge takes seconds, and many more on a machine
+  ## that is busy: Apply waits here as long as this suite lets a solve take)
+  set wait14 $::opaw::apply_wait_ms
+  set ::opaw::apply_wait_ms $::opa::solve_timeout_ms
   set st [apply_now]
+  set ::opaw::apply_wait_ms $wait14
   set got [sheet L]
   sheet_back
   check {A14d with no operating point at the inputs Apply to sheet took, the sizes are written and the sentence says that the window has no numbers for them, and why} \
@@ -1004,6 +1230,7 @@ if {!$have} {
   type_in L 0.4
   for {set i 0} {$i < 60 && [opa::state $id] ne {failed}} {incr i} { wpause 200; update }
   set st_failed [opa::state $id]
+  set btnF [safe {list [.opa.dz.stop cget -text] [.opa.dz.stop cget -state]}]
   set tipW [opaw::tip_text [ent W]]
   set tipT [opaw::tip_text [ent @target]]
   set tipA [opaw::tip_text .opa.tb.apply]
@@ -1011,6 +1238,7 @@ if {!$have} {
   dict set ::opa::A($id,ctx) exe $exe0
   safe {.opa.tb.reset invoke}
   set st_load [opa::state $id]
+  set btnL [safe {list [.opa.dz.stop cget -text] [.opa.dz.stop cget -state]}]
   set tipWl [opaw::tip_text [ent W]]
   set tipAl [opaw::tip_text .opa.tb.apply]
   safe {.opa.tb.apply invoke}
@@ -1024,6 +1252,8 @@ if {!$have} {
           "Apply to sheet: the analyzer has stopped, so there is no solved device to write.\nReset to sim starts it again." 1 10 \
           loading {W: the models are loading.} {Apply to sheet: the models are loading. It writes when they have.} \
           {Apply to sheet: the models are loading: Apply to sheet when they have} ready]
+  check {T6b with the analyzer stopped, and while the models load with no search to come, the Design row's button cannot be pressed} \
+    [list $btnF $btnL] {{Stop disabled} {Stop disabled}}
   if {$ab_had} { set ::autosave_backup $ab0 } else { unset -nocomplain ::autosave_backup }
 
   ## ------------------------------------------- the window moves to another device

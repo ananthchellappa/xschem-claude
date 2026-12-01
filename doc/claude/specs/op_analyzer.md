@@ -51,7 +51,13 @@ the window (`op_analyze`, `op_design`); and what was decided for what comes afte
   `reached 0.151`, `not met: the nearest is 0.188`). Right-click on a row offers
   "Set ... as target" (which ticks the box), right-click on a field "Use ... as
   knob". Unticking the box leaves the knob at the value found and gives it back
-  to the user. Section 3.5.
+  to the user. Between the knob and those words stands a button: **Stop** while a
+  search is under way (it cannot be pressed otherwise), which ends the search at
+  once and leaves the knob at the nearest value found so far (`stopped: the
+  nearest is 0.188`); after such a stop it reads **Search**, and nothing is
+  searched for until that is pressed or the target, its value or the knob is
+  changed (`opaw::stop_button`; rows ZS1 to ZS8 and T6b of the window suite).
+  Section 3.5.
 * **Wheel**: acts on a field only after a click put the keyboard focus there, and
   only on a quantity the user sets. Plain is a normal step, Shift a fast one, Ctrl
   a fine one; the arrow keys Up and Down do the same. The steps are in
@@ -128,6 +134,10 @@ Answered on the second page, 2026-11-30, after design mode had been built:
 | What to build next | Apply to sheet (built, section 3.6) |
 | The rows on top | a copy of the key 2 summary list that then goes its own way (as built) |
 | When the analyzer reaches the design workarea | "Later. I will say when. I need more features to be incorporated" |
+
+Asked for in the terminal on 2026-11-30, after the user had tried all of it
+("OP Analyzer/Designer is working perfectly"): a Stop button for a design run the
+user wishes to interrupt (section 3.5, "Stopping a search").
 
 Asked for in the terminal the same day, with those answers: tips on the buttons
 and the fields that do not cover the control's text, and a command for each of
@@ -274,7 +284,9 @@ marks the state dirty, and the newest inputs are solved when the answer arrives
 target or knob while it is on), `opa::set_target` and `opa::step_target` change
 the value, `opa::design_off` switches it off, `opa::design` answers what is asked
 for and how the last search ended (`how`: `met`, `grid`, `near`, `flat`, `none`,
-`budget`, `stopped`; `reached`: the value of the target's row at the knob found).
+`budget`, `stopped`, and `halt` when the user stopped it; `reached`: the value of
+the target's row at the knob found). `opa::design_stop` stops the search under
+way and `opa::design_again` searches again (see "Stopping a search" below).
 
 **The knob** is one input the user would otherwise set (`opa::design_knobs`). While
 design mode is on, `opa::is_given` says no for it. The one of VGS and ID that is
@@ -363,6 +375,81 @@ quantities go back into the inputs (row DZ3c compares it with a fresh run).
 * The sentences write the target's value and the value reached with four
   figures (`opa::target_text`, row KT4), so that the two can be told apart.
 
+**Stopping a search** (asked for by the user on 2026-11-30: "a Stop button for a
+design run the user wishes to interrupt"). A search is a row of solves, and one
+solve can be slow: a point ngspice cannot solve keeps it busy until the solve's
+time is up, and a size the models have no device for costs a load with an ngspice
+that has no safe `reset`. `opa::design_stop` ends the search at once
+(`opa::design_busy` says whether there is one under way or about to begin, row
+DZ27; never in an analyzer that has given up, row DZ19c):
+
+* No further trial is sent. The trial that is with ngspice at that moment is not
+  waited for (row DZ25); when it answers, its value is kept (row DZ21b) and the
+  live inputs are solved, once.
+* The knob takes the nearest value known for the inputs as they are, as it does
+  when a search runs out of trials, and the sentence says so: "the search for id
+  = 104.9u was stopped after 2 solves: the nearest so far is 55.2u, at W = 1.05"
+  (rows DZ21, DZ21c; the nearest, not the value tried last, row DZ21d). The
+  solves counted are the ones that have answered; the one that was out is not.
+  When the target's value was changed in the middle of the search, that is the
+  value the nearest is nearest to (row DZ24b). A value that an earlier search
+  found for the same inputs counts, and when no solve of this search has
+  answered the sentence says that the value is "known from before" (rows DZ22c,
+  ZS2b).
+* The knob stays where it stands when nothing says that another value is nearer,
+  and the sentence says which of these it was: the search had not begun (rows
+  DZ27, DZ28); another knob was named in the middle of it (row DZ24d); an input,
+  the corner or the target was changed in the middle of it, so that what was
+  found belongs to the situation before (the change stays in force, rows DZ24,
+  DZ24a); the knob's own value, which is the first trial, has not answered,
+  whatever an older search had found for other values (rows DZ23, DZ23a,
+  DZ24c); or no trial gave a value.
+* It works while the models load, in the middle of a search (row DZ26) and
+  before the first one (row DZ28).
+* **The stop holds.** Design mode stays on, with `how` at `halt`, and nothing
+  starts a search again but the user asking for one: `opa::design_again` (the
+  button, which then reads Search; it tries no value again that the stopped
+  search had tried, row DZ22), another value for the target (rows DZ23c, DZ27b),
+  another target or another knob. A change of an input or of the corner is solved as it
+  is with design mode off, the knob stays, and the status line says "the search
+  for id = 104.9u is stopped: W stays at 1.05 until Search is pressed or the
+  target changes" (`opa::_restale`; rows DZ23b, ZS6, ZS7). The same holds for
+  what follows from something done before the press: a change that waited for
+  the solve to end (row DZ25b) and a size the engine puts back because the
+  models refuse it (row DZ25c). A put-back that takes the knob with it, because
+  the point the stop left had not been solved yet, is said too: the sentence
+  names the knob as it is then (row DZ25d).
+
+In the window (`opaw::do <w> stop`, `opaw::stop_button`):
+
+* For a moment after the press that stopped a search (`opaw::stop_guard_ms`) the
+  button, which reads Search by then, cannot be pressed: the second press of a
+  double click starts nothing (row ZS2). A clock set back in that moment does
+  not keep it shut, and the button is drawn again when the pointer comes onto
+  it (row ZS6c).
+* The knob that is the knob already, chosen again in its list, asks for nothing
+  (row ZS6b).
+* Search takes a target value that is typed and not yet taken, as Apply to sheet
+  takes every field (row ZS3c).
+* Stop pressed while Apply to sheet waits for the search calls that Apply off:
+  the size the stop leaves is one the user has not seen, so nothing is written
+  and the sentence says to press Apply again (row A8d).
+* While another target waits to be switched on, the Design row names no value of
+  the old one and the button offers no search for it (row ZS8); while the models
+  load after a stop the button cannot be pressed (row ZS7).
+* The Design row says `stopped: the nearest is 55.2u` while the stop's value is
+  the one the rows show (the knob may be where it already stood, row ZS2), and
+  `stopped` alone when the stop left no value or an input has changed since
+  (rows ZS3b, ZS6); in the colour of a target that is not met, unless the
+  nearest value is as near as a search that ends on the knob's grid may be.
+* A Stop pressed while Apply to sheet waits calls that Apply off for good: a
+  Search pressed during the same wait does not bring it back.
+
+Two choices here are the user's to confirm: that a stop leaves the knob at the
+nearest value found, and not where it was before the search; and that a stop
+holds until the user asks again, so that a change of an input after it searches
+for nothing.
+
 The band of live rows runs on the suite's ngspice (rows DZ) and, when that one
 has no safe `reset`, once more on one that has (rows DP).
 
@@ -375,6 +462,7 @@ What can go wrong during a search:
 | a trial is not answered in time | the search stops, ngspice is started again, the knob stays where it stood, and the Design row names the knob the trial moved (rows DZ17, DZ18e). What the user changed meanwhile is searched for once ngspice is back (row DZ18d). When it was the trial at the user's own change, that change is put back and the knob is found from there (row DZ17b) |
 | no operating point wherever the knob stands | no values, and the status line names the range that was tried (row DZ18a). A row that holds nothing while the device has an operating point is said to have no value |
 | the analyzer gives up | the search goes with it, and the Design row no longer says the target is met (rows DZ19, DZ19b) |
+| the user presses Stop | see "Stopping a search" above |
 
 ### 3.6 Apply to sheet
 

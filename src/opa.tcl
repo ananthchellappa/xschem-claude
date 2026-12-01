@@ -388,9 +388,10 @@ proc opa::new {ctx} {
   ## when it took the deck ngspice had saved of it.
   set A($id,loadedfrom) {}
   ## Design mode (the last section of the engine). dz: what the user asked for and
-  ## how the last search ended. stale: the knob is to be found again. seek: the
-  ## search under way. memo: the points of the last search, good for the next one
-  ## as long as nothing but the target's value has changed.
+  ## how the last search ended (`halt`: the user stopped it, opa::design_stop).
+  ## stale: the knob is to be found again. seek: the search under way. memo: the
+  ## points of the last search, good for the next one as long as nothing but the
+  ## target's value has changed.
   set A($id,dz) [dict create on 0 target {} knob {} value {} how off reached {} msg {} trials 0]
   set A($id,stale) 0
   set A($id,seek) {}
@@ -1442,6 +1443,9 @@ proc opa::_solved {id in sent senttemp changed what answer} {
         dict set A($id,in) $n [dict get $A($id,lastgood) $n]
       }
     }
+    ## (a stop that holds says where the knob stays, and that may be one of the
+    ## sizes just put back)
+    if {[dict get $A($id,dz) on] && [dict get $A($id,dz) how] eq {halt}} { opa::_restale $id }
     opa::_tell $id inputs
     if {$kept} {
       ## The deck ngspice keeps holds the refused size until every size has been
@@ -1824,9 +1828,20 @@ proc opa::design_on {id target knob {value {}}} {
   dict set dz how seeking
   dict set dz reached {}
   dict set dz msg {}
+  set A($id,note) {}
+  if {$A($id,state) eq {failed}} {
+    ## An analyzer that has given up solves nothing: the Design row says what it
+    ## says of a search that such an analyzer dropped (opa::_fail), and not that
+    ## one is under way.
+    dict set dz how stopped
+    set A($id,dz) $dz
+    set A($id,stale) 0
+    opa::_tell $id design
+    opa::_tell $id inputs
+    return
+  }
   set A($id,dz) $dz
   set A($id,stale) 1
-  set A($id,note) {}
   opa::_tell $id design
   opa::_tell $id inputs
   opa::schedule $id
@@ -1882,6 +1897,99 @@ proc opa::design_pending {id} {
   return $out
 }
 
+## Is a search for the knob under way, or about to begin (it starts with the
+## next solve)? This is when opa::design_stop has something to stop.
+proc opa::design_busy {id} {
+  variable A
+  if {![info exists A($id,state)] || ![dict get $A($id,dz) on]} { return 0 }
+  ## (an analyzer that has given up solves nothing: no search will come)
+  if {$A($id,state) eq {failed}} { return 0 }
+  return [expr {$A($id,seek) ne {} || $A($id,stale)}]
+}
+
+## Stop the search under way, because the user says so (the Stop button of the
+## Design row). No further trial is sent, and a trial that is with ngspice at
+## this moment is not waited for: the live inputs are solved after it.
+##
+## The knob takes the nearest value known for the inputs as they are, as it does
+## when a search runs out of trials (a value an earlier search found for the
+## same inputs counts). It stays where it stands when nothing says that another
+## value is nearer: the search had not begun, another knob was named or an
+## input, the corner or the target was changed in the middle of it (what was
+## found was for the situation before), the knob's own value, which is the
+## first trial, has not answered, or no trial gave a value. A target value
+## changed in the middle of the search is the one the nearest value is nearest
+## to.
+##
+## Design mode stays on, and the stop holds (opa::_restale): nothing starts a
+## search again but the user asking for one, with opa::design_again or another
+## target, target value or knob. Returns 1 when there was a search to stop.
+proc opa::design_stop {id} {
+  variable A
+  if {![opa::design_busy $id]} { return 0 }
+  set sk $A($id,seek)
+  set dz $A($id,dz)
+  set n 0
+  set why {}
+  set verdict {}
+  if {$sk eq {}} {
+    set why notbegun
+  } else {
+    ## The solves of this search that have answered: the one that is with
+    ## ngspice right now has not.
+    set n [dict get $sk n]
+    if {$A($id,busy) && $n > 0} { incr n -1 }
+    dict set A($id,seek) n $n
+    set spec [dict get $sk spec]
+    set pts {}
+    if {[dict exists $A($id,memo) pts]} { set pts [dict get $A($id,memo) pts] }
+    if {[dict get $sk knob] ne [dict get $dz knob]} {
+      set why knob
+    } elseif {![dict exists $A($id,memo) sig] || [dict get $A($id,memo) sig] ne [opa::_seek_sig $id $A($id,in)]} {
+      set why changed
+    } else {
+      set first 0
+      foreach p $pts { if {[lindex $p 0] == [dict get $spec x0]} { set first 1 } }
+      if {!$first} {
+        set why first
+      } else {
+        dict set spec target [dict get $dz value]
+        set verdict [opa::_seek_settle $spec $pts]
+        if {[lindex $verdict 1] eq {}} { set why novalue }
+      }
+    }
+  }
+  set A($id,stale) 0
+  if {$why eq {}} {
+    opa::_seek_end $id [lreplace $verdict 2 2 halt]
+  } else {
+    set A($id,seek) {}
+    dict set dz how halt
+    dict set dz reached {}
+    dict set dz trials $n
+    dict set dz msg [opa::_seek_msg $id $dz {} halt [dict create why $why] $n 0]
+    set A($id,dz) $dz
+    opa::_tell $id design
+  }
+  ## (with a trial under way this only marks the live inputs as still to solve)
+  opa::schedule $id
+  return 1
+}
+
+## Search again for the target as it stands, from where the knob stands: what the
+## Design row's button does after a search was stopped.
+proc opa::design_again {id} {
+  variable A
+  if {![dict get $A($id,dz) on]} { return -code error "design mode is off: there is nothing to search for" }
+  if {$A($id,state) eq {failed}} { return -code error "the analyzer has stopped: there is nothing to search with" }
+  set A($id,stale) 1
+  set A($id,note) {}
+  dict set A($id,dz) how seeking
+  dict set A($id,dz) msg {}
+  opa::_tell $id design
+  opa::schedule $id
+}
+
 ## How a target's value is written: four figures, and no zeros at the end of a
 ## fraction (0.15, 104.9u), so that a value reads as it was typed and a value
 ## reached can be told from the one asked for.
@@ -1904,8 +2012,15 @@ proc opa::set_target {id value} {
   set v [format %.12g $value]
   if {[dict get $A($id,dz) value] == $v} { return }
   dict set A($id,dz) value $v
-  set A($id,stale) 1
   set A($id,note) {}
+  if {$A($id,state) ne {failed}} {
+    set A($id,stale) 1
+    ## (another value is asked for: a search the user stopped is on again)
+    if {[dict get $A($id,dz) how] eq {halt}} {
+      dict set A($id,dz) how seeking
+      dict set A($id,dz) msg {}
+    }
+  }
   opa::_tell $id design
   opa::schedule $id
 }
@@ -1931,9 +2046,26 @@ proc opa::step_target {id notches mode} {
 
 ## In design mode a change of anything the search depends on means that the knob
 ## is to be found again.
+##
+## Not after the user stopped the search (opa::design_stop): that stop holds
+## until the user asks for a search again, whatever changes meanwhile, be it an
+## input, the corner, a change that waited for a solve to end, or a point the
+## engine puts back. What the Design row said was reached belongs to the inputs
+## of before and is taken back.
 proc opa::_restale {id} {
   variable A
-  if {[dict get $A($id,dz) on]} { set A($id,stale) 1 }
+  if {![dict get $A($id,dz) on]} { return }
+  if {[dict get $A($id,dz) how] eq {halt} && !$A($id,stale) && $A($id,seek) eq {}} {
+    set dz $A($id,dz)
+    dict set dz reached {}
+    dict set dz msg [opa::_seek_msg $id $dz {} halt [dict create why held] 0 0]
+    if {$dz ne $A($id,dz)} {
+      set A($id,dz) $dz
+      opa::_tell $id design
+    }
+    return
+  }
+  set A($id,stale) 1
 }
 
 ## Give up the search under way, if there is one, and say why.
@@ -2542,7 +2674,10 @@ proc opa::_seek_msg {id dz x how info n ms} {
   variable A
   set novalue [dict create]
   set nobin [dict create]
-  foreach p [dict get $A($id,memo) pts] {
+  ## (no search has begun in an analyzer that has no points yet)
+  set known {}
+  if {[dict exists $A($id,memo) pts]} { set known [dict get $A($id,memo) pts] }
+  foreach p $known {
     if {[lindex $p 2] eq {novalue}} { dict set novalue [lindex $p 0] 1 }
     if {[lindex $p 2] in {nobin hard}} { dict set nobin [lindex $p 0] 1 }
   }
@@ -2583,6 +2718,27 @@ proc opa::_seek_msg {id dz x how info n ms} {
     }
     flat { return "$lab does not change with $K here ($range): choose another knob or another target" }
     budget { return "the search for $lab = $asked stopped after $n solves: the nearest is $got, at $K = [opa::input_text $id $knob $x]" }
+    halt {
+      ## Stopped by the user (opa::design_stop). Where the knob did not move, the
+      ## sentence says why not (`why` of the verdict's last part).
+      set s "the search for $lab = $asked"
+      if {$x ne {}} {
+        set at "$got, at $K = [opa::input_text $id $knob $x]"
+        ## (no solve of this search has answered: the value is one an earlier
+        ## search found for the same inputs)
+        if {$n == 0} { return "$s was stopped before its first solve had answered: the nearest value known from before is $at" }
+        return "$s was stopped after $n [expr {$n == 1 ? {solve} : {solves}}]: the nearest so far is $at"
+      }
+      set here "$K stays at [opa::input_text $id $knob [dict get $A($id,in) $knob]]"
+      switch -- [expr {[dict exists $info why] ? [dict get $info why] : {}}] {
+        notbegun { return "$s was stopped before it began: $here" }
+        knob     { return "$s was stopped after another knob was chosen: $here" }
+        changed  { return "$s was stopped after an input, the corner or the target had changed: what it had found was for the situation before, and $here" }
+        first    { return "$s was stopped before its first solve had answered: $here" }
+        held     { return "$s is stopped: $here until Search is pressed or the target changes" }
+        default  { return "$s was stopped before a solve gave a value: $here" }
+      }
+    }
     none {
       if {[dict size $novalue]} { return "$lab has no value at any $K the search tried  ($cost)" }
       if {$range eq {}} { return "no operating point at any $K the search tried  ($cost)" }

@@ -1223,7 +1223,7 @@ startup_quiz::add cad-rdw {
          && [P_proc ::rdw::key]}
 }
 startup_quiz::add cad-opa {
-  type mc  kind howto  topic {Operating point}
+  type mc  kind howto  topic {OP Analyzer}
   q   {After a run with an operating point, how do you see what a longer L would do to
        one transistor's current and gm without running the bench again?}
   a   {{Select the transistor and press 7 (Tools > OP Analyzer)}
@@ -1241,7 +1241,7 @@ startup_quiz::add cad-opa {
          && [P_body ::opaw::field {Shift-$ev}] && [P_body ::opaw::field {Control-$ev}]}
 }
 startup_quiz::add opa-design {
-  type mc  kind howto  topic {Operating point}
+  type mc  kind howto  topic {OP Analyzer}
   q   {In the OP Analyzer, how do you have the tool find the W that gives the
        transistor a vdsat of 0.15 V?}
   a   {{Tick Target in the Design row, choose vdsat and the knob W, and type 0.15}
@@ -1259,8 +1259,31 @@ startup_quiz::add opa-design {
          && [P_body ::opaw::row_menu_make {as target}] && [P_body ::opaw::field_menu_make {as knob}]
          && [P_has src/xschem.tcl {-label "OP Analyzer" -command "opaw::key"}]}
 }
+startup_quiz::add opa-stop {
+  type mc  kind howto  topic {OP Analyzer}
+  q   {In the OP Analyzer a search for the knob is taking long (the Design row says
+       "searching ..."). What does the Stop button beside the knob do?}
+  a   {{It ends the search at once and leaves the knob at the nearest value found so
+        far}
+       {It switches design mode off and puts every input back}
+       {It ends ngspice, and Reset to sim starts it again}}
+  ok  0
+  why {Stop can be pressed while a search is under way, also while the models load
+       again in the middle of one. No further trial is sent, the knob takes the nearest
+       value found so far, and the status line says how near that is. Design mode stays
+       on, and the stop holds: the button now reads Search, and nothing is searched for
+       until you press it or change the target, its value or the knob.}
+  proof {[P_proc ::opa::design_stop] && [P_proc ::opa::design_again] && [P_proc ::opaw::stop_button]
+         && [P_body ::opaw::build_design {button $dz.stop -text Stop}]
+         && [P_body ::opaw::build_design {-command [list opaw::do $w stop]}]
+         && [P_body ::opaw::do {opa::design_stop $id}] && [P_body ::opaw::do {opa::design_again $id}]
+         && [P_body ::opaw::stop_button {return [list Search normal]}]
+         && [P_body ::opa::design_stop {opa::_seek_settle}]
+         && [P_body ::opa::_restale {how] eq {halt}}]
+         && [P_body ::opa::_seek_msg {the nearest so far is}]}
+}
 startup_quiz::add opa-apply {
-  type mc  kind howto  topic {Operating point}
+  type mc  kind howto  topic {OP Analyzer}
   q   {In the OP Analyzer you found a W and an L you like. How do they get onto the
        schematic?}
   a   {{Press Apply to sheet in the window's toolbar}
@@ -1283,7 +1306,7 @@ startup_quiz::add opa-apply {
          && [regexp {set A\(\$id,in\) \$A\(\$id,in0\)} [info body ::opa::reset]]}
 }
 startup_quiz::add opa-commands {
-  type mc  kind howto  topic {Operating point}
+  type mc  kind howto  topic {OP Analyzer}
   q   {Which command, typed in the CIW, finds the drain current at which transistor M1
        has a vdsat of 250 mV, without opening the OP Analyzer window?}
   a   {{op_design M1 measure=vdsat target=250m knob=id}
