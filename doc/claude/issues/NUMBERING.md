@@ -5148,6 +5148,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   the change.
 - **1819**: `1819-a-move-that-lands-a-floating-pin-on-its-own-devices-other-net-is-refused.md`, fixed
   (2026-11-30). Out of order, as 1817.
+- **1822**, **1823**, **1824**: a move that lands tied pins, a dragged wire or a pin on an unnamed rail; fixed
+  (2026-11-30). Out of order, as 1817.
 
 **The next free number is 1788.**
 

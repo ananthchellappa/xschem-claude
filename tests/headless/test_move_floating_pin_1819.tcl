@@ -17,7 +17,8 @@
 #      dangling wire; rotate and flip; live steps
 #   M  accepted: the MOS bulk, nfet and pfet, the device moved or the rail moved
 #   K  still refused: a leg the router lays over a floating pin, of a device that moves and of one
-#      that does not; two real nets; a net with a name; a floating pin beside a real merge
+#      that does not; two real nets; a net with a name; a floating pin beside a real merge (K7, once
+#      refused, is accepted since issue 1823: test_move_landing_1822_1824)
 #   V  the published variables, undo, and the selection
 #   C  the capture (issue 1817): no case for a landing, and why.txt does not list one
 #   G  (display arm) a real drag with pointer events
@@ -370,10 +371,10 @@ group K {
         {sel_i C1} C1 1 {N N} 0 -150
     refused "K6 a pin landed on the free end of the wire the same drag stretches" \
         {fresh; cap 0 0; w {0 -30 0 -100}} {sel_i C1} C1 1 {~1 ~1} 0 -130
-    refused "K7 a dragged wire the router bent aside, joined to the net elsewhere" \
+    accepted "K7 a wire of the device dragged onto the net: accepted since issue 1823, the exit stub leaves it there" \
         {fresh; res 100 100 2 1; lab 140 -20 B l0
          w {100 70 100 -20} {100 -20 140 -20} {140 -20 140 130} {0 130 100 130}} \
-        {sel_i R1; also_w {0 130 100 130}} R1 1 {B B} 120 0
+        {sel_i R1; also_w {0 130 100 130}} R1 {B B} 120 0
     refused "K8 two real nets: the named rail of issue 0105" b_merge {sel_i R18} R18 1 {VDD VDD} -90 -40
     refused "K9 an automatic net with another device's pin on it" \
         {b_cap; res 60 -30 0 0 R8; w {0 30 60 30} {60 30 60 0}} {sel_i C1} C1 1 {gnd gnd} 100 70

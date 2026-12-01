@@ -38,8 +38,10 @@ with `fluid_enforce_invariants 0`. Fence: `tests/headless/test_move_floating_pin
 - A pin that only a leg laid by the router reaches, whether its device is dragged or stays.
 - Two pins that each have a net: a name, or another pin on it.
 - A contact this cannot tell from the router's: with the free end of a wire that the same drag stretches;
-  with a dragged wire that the router bent away from where the drag puts it; with a dragged wire that is
-  turned in place (each turns about a pivot of its own).
+  with a dragged wire that a pass bent away from where the drag puts it (the exit stub no longer does,
+  issue 1823); with a dragged wire that is turned in place (each turns about a pivot of its own).
+
+Since issue 1822 pins that are tied to each other and to nothing else float as a lone pin does.
 
 ## Checked
 

@@ -2669,6 +2669,9 @@ typedef struct {
                             * Set at each ci top before the delete; never read at its init value. */
   int     manh_doomed_from;/* window: one fluid_try_reanchor call / one manhattanize ci-iteration. Watermark
                             * for fluid_manh_is_doomed; set at each entry before the delete. */
+  int     land_n;          /* window: one ATTEMPT. issue 1824: (instance, pin) of the bare pins that the user's */
+  int     land[64][2];     /* own move landed, see fluid_mark_landings() */
+  int     land_held;       /* window: one ATTEMPT. issue 1824: a pass was kept from parting them again */
   int     junction_on;     /* window: one ATTEMPT. issue 1740: the junction placement of a dragged wire
                             * (fluid_place_wire_junctions) runs on attempt 0 only, so a result the P2
                             * safety net rolls back is retried as the route the generic elbow lays. */
@@ -3822,6 +3825,8 @@ static int fluid_seg_touches_foreign_lab(double ax, double ay, double bx, double
   return 0;
 }
 
+static int fluid_leg_was_landed(int n);                   /* issue 1823, beside fluid_user_joins() */
+
 static void insert_exit_stubs(void)
 {
   int inst, r, rects, n, m;
@@ -3950,6 +3955,10 @@ static void insert_exit_stubs(void)
         if(!found) {
           fltrace("FLTRACE exitstub: DECLINE slide inst=%d pin=%d n=(%g,%g) graze=%d dmax=%d -- no clean row\n",
                   inst, r, nx, ny, graze, dmax);
+          continue;
+        }
+        if(fe && fluid_leg_was_landed(n)) {               /* issue 1823: the user put this wire on a net */
+          fltrace("FLTRACE exitstub: inst=%d pin=%d: the dragged wire stays where it landed\n", inst, r);
           continue;
         }
         if(graze)
@@ -4913,16 +4922,45 @@ void fluid_gesture_free(void)   /* NOT static: clear_schematic() (actions.c) clo
 }
 
 static int fluid_uf_find(int *par, int i);                /* defined below (0088 block) */
+static int *fluid_partition_now(int *n);
 
 /* issue 1819: was pin k of the START snapshot floating: the only pin (net labels included) on a net
- * with an automatic name? There may have been a dangling wire on it. */
+ * with an automatic name? There may have been a dangling wire on it. Issue 1822: other pins of its own
+ * device may be on that net too, wired to it: it is still no net but the device's own. A vectored
+ * instance is several devices, so there it must be the only pin. */
 static int fluid_pin_was_floating(int k)
 {
-  int j;
+  int i, j, mult = 1, base = 0, np = 0;
   const char *nm = fluid_g.snap_pinnet[k];
   if(!is_auto_net_name(nm) || strpbrk(nm, "[:")) return 0;
+  for(i = 0; i < xctx->instances; ++i, base += np) {        /* k's instance, and where its pins start */
+    np = xctx->inst[i].ptr < 0 ? 0 : (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    if(k < base + np) break;
+  }
+  if(i < xctx->instances) expandlabel(xctx->inst[i].instname, &mult);
   for(j = 0; j < fluid_g.snap_npins; ++j)
-    if(j != k && fluid_g.snap_id[j] == fluid_g.snap_id[k]) return 0;
+    if(j != k && fluid_g.snap_id[j] == fluid_g.snap_id[k] && (mult != 1 || j < base || j >= base + np)) return 0;
+  return 1;
+}
+
+static int fluid_start_deg_at(double x, double y);
+
+/* issue 1824: was pin k floating, with no wire that leads anywhere: one with an end that the drag does not
+ * hold and that nothing is on? A pin with such a wire has a net drawn on it, which the de-shorters keep
+ * apart from the others (issues 0098, 0138). A wire that only ties pins of the device has no such end. */
+static int fluid_pin_was_bare(int k)
+{
+  int j, e;
+  if(!fluid_pin_was_floating(k)) return 0;
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    if(!w->node || strcmp(w->node, fluid_g.snap_pinnet[k]) || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    for(e = 0; e < 2; ++e) {
+      double x = e ? w->x2 : w->x1, y = e ? w->y2 : w->y1;
+      if(w->sel & (SELECTED | (e ? SELECTED2 : SELECTED1))) continue;
+      if(fluid_start_deg_at(x, y) < 2 && !point_on_fixed_pin(x, y)) return 0;
+    }
+  }
   return 1;
 }
 
@@ -4974,20 +5012,36 @@ static int fluid_item_net(const fluid_item_t *t)
   return t->pin >= 0 ? fluid_g.snap_id[t->pin] : fluid_start_wire_net(t->wire);
 }
 
-/* issue 1819: the START nets the user's own move joins, with no router at all, as a union-find over
- * their numbers (the caller frees it). Take the START sheet and move only what the drag carries whole:
+/* is instance i a net label on a wire that the drag holds, and so about to ride away with it? Not one on
+ * the anchored end of a wire held at the other. Asked before label_ride_apply(). */
+static int fluid_label_rides(int i)
+{
+  int j;
+  double x, y;
+  if(xctx->inst[i].sel || !inst_is_netlabel(i)) return 0;
+  get_inst_pin_coord(i, 0, &x, &y);
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    if(!w->sel || !touch(w->x1, w->y1, w->x2, w->y2, x, y)) continue;
+    if(w->sel == SELECTED1 ? (x == w->x2 && y == w->y2) : w->sel == SELECTED2 && x == w->x1 && y == w->y1) continue;
+    return 1;
+  }
+  return 0;
+}
+
+/* issue 1819: the user's own move, with no router at all: what moved (the count is returned) and what
+ * stayed (the caller frees both). Take the START sheet and move only what the drag carries whole:
  * the pins of the selected instances, the wires held at both ends, and the held end of a wire held at
  * one end. Everything else stays where it was, and the wires held at one end are left out: where they
  * run is the router's choice. Two things that touch in that picture were put together by the user; a
  * contact that only a leg laid by the router makes is not in it. Pins are read where they are now (no
- * pass moves a device); the wires are the START ones, moved as the commit's WIRE case moves them. */
-static int *fluid_user_joins(void)
+ * pass moves a device); the wires are the START ones, moved as the commit's WIRE case moves them.
+ * settled: the labels are where the move leaves them. Before that the ones that will ride are left out. */
+static int fluid_user_picture(fluid_item_t **pmoved, fluid_item_t **pstill, int *pns, int settled)
 {
   int i, j, p, k = 0, nm = 0, ns = 0, nid = fluid_g.snap_npins + fluid_g.start_nwire;
-  int *join = my_malloc(_ALLOC_ID_, nid * sizeof(int));
   fluid_item_t *moved = my_malloc(_ALLOC_ID_, nid * sizeof(fluid_item_t));
   fluid_item_t *still = my_malloc(_ALLOC_ID_, nid * sizeof(fluid_item_t));
-  for(i = 0; i < nid; ++i) join[i] = i;
   for(i = 0; i < xctx->instances; ++i) {
     int npins;
     if(xctx->inst[i].ptr < 0) continue;                  /* skip identically to the snapshot walk */
@@ -4995,6 +5049,7 @@ static int *fluid_user_joins(void)
     for(p = 0; p < npins && k < fluid_g.snap_npins; ++p, ++k) {
       fluid_item_t *t;
       if(!fluid_g.snap_pinnet[k]) continue;              /* a pin the netlister skips joins nothing */
+      if(!settled && fluid_label_rides(i)) continue;
       t = xctx->inst[i].sel ? &moved[nm++] : &still[ns++];
       get_inst_pin_coord(i, p, &t->x1, &t->y1);
       t->x2 = t->x1; t->y2 = t->y1; t->pin = k; t->wire = -1; t->drag = 0;
@@ -5019,6 +5074,18 @@ static int *fluid_user_joins(void)
     if(!e2) { t->x2 = t->x1; t->y2 = t->y1; }
     ORDER(t->x1, t->y1, t->x2, t->y2);
   }
+  *pmoved = moved; *pstill = still; *pns = ns;
+  return nm;
+}
+
+/* issue 1819: the START nets that move joins, as a union-find over their numbers (the caller frees it) */
+static int *fluid_user_joins(int settled)
+{
+  int i, j, p, k, nm, ns, nid = fluid_g.snap_npins + fluid_g.start_nwire;
+  int *join = my_malloc(_ALLOC_ID_, nid * sizeof(int));
+  fluid_item_t *moved, *still;
+  for(i = 0; i < nid; ++i) join[i] = i;
+  nm = fluid_user_picture(&moved, &still, &ns, settled);
   for(i = 0; i < nm; ++i) for(j = 0; j < ns; ++j) {
     if(!fluid_items_touch(&moved[i], &still[j])) continue;
     p = fluid_uf_find(join, fluid_item_net(&moved[i]));
@@ -5028,6 +5095,109 @@ static int *fluid_user_joins(void)
   my_free(_ALLOC_ID_, &moved);
   my_free(_ALLOC_ID_, &still);
   return join;
+}
+
+/* are the pins on one net now exactly where START, or the user's own move when one of the two was bare
+ * (fluid_pin_was_bare()), put them on one? The labels that will ride are not asked. */
+static int fluid_at_landing(void)
+{
+  int i, j, k, n, np, ok = 0, *now = fluid_partition_now(&n), *join = NULL, *land = NULL;
+  if(now && n == fluid_g.snap_npins) {
+    land = my_malloc(_ALLOC_ID_, n * sizeof(int));
+    for(i = k = 0; i < xctx->instances && k < n; ++i, k += np) {
+      np = xctx->inst[i].ptr < 0 ? 0 : (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+      if(np && fluid_label_rides(i)) now[k] = -1;
+    }
+    for(k = 0; k < n; ++k) ok |= land[k] = fluid_pin_was_bare(k);
+    if(ok) join = fluid_user_joins(0);
+    for(k = 0; k < n && join; ++k) land[k] += 2 * fluid_uf_find(join, fluid_g.snap_id[k]);
+    for(i = 1; i < n && ok; ++i) for(j = 0; j < i && ok && now[i] >= 0; ++j)
+      ok = now[j] < 0 || (now[i] == now[j]) == (fluid_g.snap_id[i] == fluid_g.snap_id[j] ||
+                                                (land[i] / 2 == land[j] / 2 && ((land[i] | land[j]) & 1)));
+  }
+  my_free(_ALLOC_ID_, &join);
+  my_free(_ALLOC_ID_, &land);
+  my_free(_ALLOC_ID_, &now);
+  return ok;
+}
+
+/* issue 1824: when all that the move changed is the user's own landings (the nets are fresh), note the
+ * pins that landed. There is nothing to de-short then, and the passes whose verify is that the START
+ * partition is restored could restore it only by parting such a pin again: fluid_landing_stays() keeps
+ * them from it. */
+static void fluid_mark_landings(void)
+{
+  int i, j, k, p, n, np, *now = NULL;
+  fluid_g.land_n = 0;
+  if(fluid_at_landing() && (now = fluid_partition_now(&n)))
+    for(i = k = 0; i < xctx->instances && k < n; ++i, k += np) {
+      np = xctx->inst[i].ptr < 0 ? 0 : (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+      for(p = 0; p < np && k + p < n && fluid_g.land_n < 64; ++p) {
+        for(j = 0; j < n; ++j) if(now[j] == now[k + p] && fluid_g.snap_id[j] != fluid_g.snap_id[k + p]) break;
+        if(j >= n || !fluid_pin_was_bare(k + p)) continue;
+        fluid_g.land[fluid_g.land_n][0] = i; fluid_g.land[fluid_g.land_n++][1] = p;
+      }
+    }
+  my_free(_ALLOC_ID_, &now);
+}
+
+/* must the change that a pass has just proved to restore the START partition be taken back, because it
+ * parts what the user's own move joined (issue 1824)? From here on the net of that counts as named. */
+static int fluid_landing_stays(void)
+{
+  if(!fluid_g.land_n) return 0;
+  if(!fluid_g.land_held) fltrace("FLTRACE landing: a de-short would part what the move itself joined: kept\n");
+  fluid_g.land_held = 1;
+  return 1;
+}
+
+/* is lab the automatic name of a net that fluid_landing_stays() protects? A wire's lab= and a pin's net
+ * are both of the last prepare_netlist_structs(). */
+static int fluid_net_was_landed(const char *lab)
+{
+  int n;
+  if(!fluid_g.land_held || !is_auto_net_name(lab)) return 0;
+  for(n = 0; n < fluid_g.land_n; ++n) {
+    const xInstance *in = &xctx->inst[fluid_g.land[n][0]];
+    if(in->node && in->node[fluid_g.land[n][1]] && !strcmp(lab, in->node[fluid_g.land[n][1]])) return 1;
+  }
+  return 0;
+}
+
+static int fluid_item_holds_wire(const fluid_item_t *t, int n)
+{
+  return t->wire >= 0 && (t->x1 != t->x2 || t->y1 != t->y2) &&
+         fluid_item_has(t, xctx->wire[n].x1, xctx->wire[n].y1) && fluid_item_has(t, xctx->wire[n].x2, xctx->wire[n].y2);
+}
+
+/* must insert_exit_stubs() leave wire n on its line, because it is there that the user's own move made a
+ * connection? Issue 1823: n lies on a wire that the drag carries whole, where the drag put it, and that
+ * put the wire (all its pieces along the line) on a net it was not on. Issue 1824: n lies on a wire that
+ * stays, of a net that fluid_landing_stays() protects. */
+static int fluid_leg_was_landed(int n)
+{
+  int i, j, nm, ns, more, landed = 0;
+  fluid_item_t *moved, *still;
+  if(!fluid_g.snap_pinnet || fluid_g.snap_npins <= 0 || fluid_count_pins() != fluid_g.snap_npins) return 0;
+  nm = fluid_user_picture(&moved, &still, &ns, 0);
+  for(i = 0; i < nm; ++i) if(fluid_item_holds_wire(&moved[i], n)) moved[i].drag = 2;   /* the pieces */
+  do {
+    more = 0;
+    for(i = 0; i < nm; ++i) for(j = 0; j < nm; ++j) {
+      const fluid_item_t *a = &moved[i], *b = &moved[j];
+      if(a->drag != 2 || b->drag != 1 || (b->x1 == b->x2 && b->y1 == b->y2)) continue;
+      if((a->x2 - a->x1) * (b->y2 - b->y1) != (b->x2 - b->x1) * (a->y2 - a->y1)) continue;
+      if(fluid_items_touch(a, b)) { moved[j].drag = 2; more = 1; }
+    }
+  } while(more);
+  for(i = 0; i < nm && !landed; ++i) if(moved[i].drag == 2)
+    for(j = 0; j < ns && !landed; ++j)
+      landed = fluid_items_touch(&moved[i], &still[j]) && fluid_item_net(&moved[i]) != fluid_item_net(&still[j]);
+  if(!landed && fluid_net_was_landed(get_tok_value(xctx->wire[n].prop_ptr, "lab", 0)))
+    for(j = 0; j < ns && !landed; ++j) landed = fluid_item_holds_wire(&still[j], n);
+  my_free(_ALLOC_ID_, &moved);
+  my_free(_ALLOC_ID_, &still);
+  return landed;
 }
 
 /* incremental_wire_reroute.md §9 -- general device-pin-merge no-short (P2). The label-centric P2
@@ -5063,7 +5233,7 @@ static int fluid_check_device_merge(char **why, int landing) /* why: issue 1817,
         if(!bq || !bq[0] || !aq || !aq[0]) continue;
         if(strcmp(bp, bq) && !strcmp(ap, aq)) {          /* distinct before, one net now => merged */
           if(landing && (fluid_pin_was_floating(base + p) || fluid_pin_was_floating(base + q))) {
-            if(!join) join = fluid_user_joins();
+            if(!join) join = fluid_user_joins(1);
             if(fluid_uf_find(join, fluid_g.snap_id[base + p]) ==
                fluid_uf_find(join, fluid_g.snap_id[base + q])) {
               fltrace("FLTRACE landing: pins %d (%s) and %d (%s) of %s were put on net %s by the move itself\n",
@@ -5263,11 +5433,14 @@ static int fluid_wire_pretracked_shrink(int e, int xmove)
  * `lab=#foo` net, and the old test read it as tool copper and let every de-shorter reshape it. The
  * engine only ever generates "#net<N>", so the strict test is exactly the "is this mine to reshape?"
  * question. Measured on the 0105 topology: with the backbone named `#foo`, the jog rebuilt the user's
- * net (16 -> 17 wires) where a `VDD` backbone is a repair blackout and the move is REFUSED. */
+ * net (16 -> 17 wires) where a `VDD` backbone is a repair blackout and the move is REFUSED.
+ *
+ * An unnamed net on which the user's own move landed a bare pin, and which a de-shorter would have
+ * taken off that pin again, counts as named (issue 1824, fluid_landing_stays()). */
 static int fluid_wire_explicit_lab(int k)
 {
   const char *lab = get_tok_value(xctx->wire[k].prop_ptr, "lab", 0);
-  return lab && lab[0] && (!is_auto_net_name(lab) || strpbrk(lab, "[:") != NULL);
+  return lab && lab[0] && (!is_auto_net_name(lab) || strpbrk(lab, "[:") != NULL || fluid_net_was_landed(lab));
 }
 
 /* touch-degree of point (x,y): number of wires whose segment covers it. `doomed` (if non-NULL) skips
@@ -6700,6 +6873,11 @@ static void fluid_prune_shorting_anchor_tails(void)
               i, ax, ay, bx, by);
     }
   } while(progress && curdiff > 0);
+  if(removed && curdiff == 0 && fluid_landing_stays()) {   /* issue 1824: no doom is applied */
+    removed = 0;
+    xctx->prep_hash_wires = xctx->prep_net_structs = xctx->prep_hi_structs = 0;
+    prepare_netlist_structs(0);                            /* the rip-up may have left older names */
+  }
   if(removed && curdiff == 0) {                            /* full START restore proven: commit */
     wire_delete_compact(wire_doomed_flag, doomed);
     check_collapsing_objects(); trim_wires();              /* re-merge the route split at the anchor */
@@ -6845,7 +7023,7 @@ static int fluid_jog_pin_off_backbone(double qx, double qy, int vertaxis)
     }
     xctx->prep_hash_wires = xctx->prep_net_structs = xctx->prep_hi_structs = 0;
     prepare_netlist_structs(0);
-    if(fluid_partition_changed() == 0) {                         /* START pin-partition RESTORED: keep */
+    if(fluid_partition_changed() == 0 && !fluid_landing_stays()) { /* START pin-partition RESTORED: keep */
       fltrace("FLTRACE ripup: jogged backbone around pin (%g,%g) %s side=%g (%d bb,%d extra)\n",
               qx, qy, vertaxis ? "vert" : "horiz", dir, nbb, nex);
       my_free(_ALLOC_ID_, &bbprop);
@@ -6890,6 +7068,7 @@ static int fluid_ripup_foreign_pin_short(void)
     prepare_netlist_structs(0);
     if(fluid_count_pins() != fluid_g.snap_npins) break;
     if(fluid_partition_changed() == 0) break;              /* no move-created merge/disconnect (common) */
+    if(guard == 1) fluid_mark_landings();                  /* issue 1824 */
     k = 0;
     for(i = 0; i < xctx->instances && !fixed; ++i) {
       int base, npins;
@@ -6994,6 +7173,7 @@ static int fluid_ripup_foreign_pin_short(void)
               for(b = 0; b < W; ++b)
                 if(!reach[b] && fluid_wires_touch(b, slid[a])) { ok = 0; break; }
           }
+          if(ok && fluid_landing_stays()) ok = 0;          /* issue 1824: the user's own connection */
           /* NB: no P5 no-body-cross guard here (unlike the straighten staircase collapse). A slid
            * backbone that grazes a stationary device body WITHOUT hitting its pins is electrically
            * clean (a pin-hitting cross is a merge the partition-verify above already rejects), so
@@ -7009,6 +7189,10 @@ static int fluid_ripup_foreign_pin_short(void)
               xWire *w = &xctx->wire[slid[m]];
               w->x1 = sv[4*m+0]; w->y1 = sv[4*m+1]; w->x2 = sv[4*m+2]; w->y2 = sv[4*m+3];
               order_wire_coords(slid[m]);
+            }
+            if(fluid_g.land_held) {                         /* issue 1824: the nets as they are again */
+              xctx->prep_hash_wires = xctx->prep_net_structs = xctx->prep_hi_structs = 0;
+              prepare_netlist_structs(0);
             }
             /* issue 0098: the slide could not move the anchored backbone off Q -- try the local
              * route-around jog (bump the backbone one grid AROUND Q's pin). Q is the pin that landed
@@ -11516,6 +11700,10 @@ void move_objects(int what, int merge, double dx, double dy)
     * the Phase-II commit_now fall-through discipline; the body indentation is intentionally not
     * re-flowed to keep this a minimal, auditable diff (`git diff -w` shows only the scaffolding). */
    totdx = xctx->deltax; totdy = xctx->deltay;
+   fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
+   fluid_g.end_local = xctx->rotatelocal;
+   fluid_g.end_x = xctx->x1; fluid_g.end_y = xctx->y1;
+   fluid_g.end_dx = totdx; fluid_g.end_dy = totdy;
    if(tclgetboolvar("fluid_editing") && xctx->stretch_select && orthogonal_wiring &&
       xctx->move_rot == 0 && xctx->move_flip == 0 && xctx->fluid_startsel_wires == 0 &&
       totdx != 0.0 && totdy != 0.0) {
@@ -11602,6 +11790,7 @@ void move_objects(int what, int merge, double dx, double dy)
    fluid_g.junction_on = (attempt == 0);              /* issue 1740: same ladder, same reason */
    fluid_g.junc_wrote = 0;
    fluid_g.junc_frozen = 0;
+   fluid_g.land_n = fluid_g.land_held = 0;
    if(fluid_trace_on()) my_free(_ALLOC_ID_, &fcase_held);
    for(leg = 0; leg < nlegs; ++leg) {
    /* issue 0085: attempt 2 runs the shared region with orthogonal relaying OFF (rigid diagonal
@@ -12303,6 +12492,7 @@ void move_objects(int what, int merge, double dx, double dy)
                xctx->wire[wi].sel, get_tok_value(xctx->wire[wi].prop_ptr, "lab", 0));
    }
    pchg = fluid_partition_changed();
+   if(pchg && fluid_g.land_held && fluid_at_landing()) pchg = 0;   /* issue 1824: only as the user meant it */
    fltrace("FLTRACE move: attempt=%d done (nlegs=%d diag_relay=%d), partition_changed=%d %s\n",
            attempt, nlegs, diag_relay, pchg,
            pchg == 0 ? "-> ACCEPT" : attempt == 0 ? "-> ROLLBACK to single diagonal pass" :
@@ -12404,6 +12594,7 @@ void move_objects(int what, int merge, double dx, double dy)
    junc_frozen_end = fluid_g.junc_frozen;              /* issue 1741: read by the END verdict below */
    fluid_g.junc_wrote = 0;
    fluid_g.junc_frozen = 0;
+   fluid_g.land_n = fluid_g.land_held = 0;
    fluid_junction_clear();
    if(j_snapped) mem_snapshot_free(&j_snap);
    my_free(_ALLOC_ID_, &j_part);
@@ -12536,10 +12727,6 @@ void move_objects(int what, int merge, double dx, double dy)
       * below; only the hilight-hash insert is early. */
      label_ride_apply();
      label_ride_free();
-     fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
-     fluid_g.end_local = xctx->rotatelocal;
-     fluid_g.end_x = xctx->x1; fluid_g.end_y = xctx->y1;
-     fluid_g.end_dx = xctx->deltax; fluid_g.end_dy = xctx->deltay;
      xctx->move_rot=xctx->move_flip=0;
      xctx->x1=xctx->y1=xctx->x2=xctx->y2=xctx->deltax=xctx->deltay=0.;
      /* P3 write-through: a moved pin-name view records its new offset on the owning pin;

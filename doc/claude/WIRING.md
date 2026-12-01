@@ -227,7 +227,9 @@ Outer scaffold: `for(attempt=0..2)` × `for(leg=0..nlegs-1)`.
   Verdict per attempt: `prepare_netlist_structs(0)` + `fluid_partition_changed()==0`
   accepts; attempt-2-still-dirty restores attempt-1's result from `alt_snap`
   (**zero/nonzero only — partition-diff counts are cascade-sensitive, never compare
-  magnitudes**, move.c:7012-7034).
+  magnitudes**, move.c:7012-7034). An attempt in which a pass was kept from undoing the user's
+  own landing of a bare pin (issue 1824, `fluid_g.land_held`) is accepted when the partition is
+  START's plus the landings (`fluid_at_landing()`).
 
 Ordered passes per leg (gates in brackets):
 
@@ -324,15 +326,15 @@ Hard ordering edges (all documented in-code, all discovered by bugs):
 | `fluid_shove_connected_wire` :5709 | shove decision | pure-axis, rot-free | shove perpendicular stub/riser | partition |
 | `fluid_reroute_around_obstacles` :5148 | 0083 | one moving-pin endpoint, straddle detected | 3-leg detour outside body, outward row search | 9 guards/candidate, declines to baseline |
 | `fluid_offset_foreign_pin_landing` :5467 | 0083 | pure-axis leg | V-H-V offset solder joint | partition |
-| `fluid_ripup_foreign_pin_short` :3918 | 0094/0098/0105 | device pin-pair merge, axis-aligned pair only | slide whole backbone / jog around pin | restore-START (name) |
-| `fluid_jog_pin_off_backbone` :3769 | 0098/0106 | called from ripup only | gap + 3-seg bump ±1 grid, 0106 gap expansion | restore-START |
-| `fluid_prune_shorting_anchor_tails` :3682 | 0104 | novel-span, no-pin free end, live deg≥1 | delete-only, greedy, commit only at full restore | restore-START (**geometric**) |
+| `fluid_ripup_foreign_pin_short` :3918 | 0094/0098/0105 | device pin-pair merge, axis-aligned pair only | slide whole backbone / jog around pin | restore-START (name); **1824: a commit that would part the user's own landing is taken back, `fluid_landing_stays()` — asked by all three rows here** |
+| `fluid_jog_pin_off_backbone` :3769 | 0098/0106 | called from ripup only | gap + 3-seg bump ±1 grid, 0106 gap expansion | restore-START; 1824 |
+| `fluid_prune_shorting_anchor_tails` :3682 | 0104 | novel-span, no-pin free end, live deg≥1 | delete-only, greedy, commit only at full restore | restore-START (**geometric**); 1824 |
 | `fluid_remove_redundant_loops` :2761 | 0088 | chord + clean interior + novelty commit gate; START-cycle decline | delete-only fixpoint | preserve-entry (geometric) |
 | `fluid_prune_anchor_tails` :3577 | 0103 | **only !rotfree**; deg-0 free end at pristine junction | delete-only | preserve-entry |
 | `fluid_straighten_reversals` :3093 | 0089/0090/0096/0110/0111/**0137**/**0138** | novel-SPAN, deg==1 corners, not prot[], no explicit lab. **0137: ALSO admits a non-novel jog that is a moved-pin escape-stub OVERSHOOT (`fluid_jog_is_moved_pin_escape_overshoot`: same-side reversal, nearer neighbour on a MOVED pin, stub >1 grid, rot==flip==0) — min-copper compaction of the push-only pipeline's un-reclaimed retreat slack; the verified 0111 pin-landing slide then compacts it to the 1-grid escape.** **0138: the escape-overshoot admits EXPLICIT (named) nets too (buses excluded) — the slide is a same-net inward shorten the partition/foreign verify keeps rename-safe; the pass-1 explicit-lab skip is bypassed ONLY for a verified overshoot. Adds an OUTWARD SEARCH (pin+1,+2,… nearest verifying row, ≤8) so a sibling holding the 1-grid row (after_41: TRIANG at y=130) pushes the other net one grid out (CTRL1 y=140), and a mandatory BODY GUARD on every overshoot slide (else a named trunk shoved clear of a device — 0136 — gets pulled back THROUGH it).** | slide jog (near→far; 0111 pin-landing reschedule + 0138 outward search), tail retract | preserve-entry + foreign-merge + (0138) body guard |
 | `fluid_collapse_axis_overshoot_stub` :3362 | 0092 | brand-new dangle (START-deg==0); **deliberately not prot[]-gated** | shove riser or trim stub | preserve-entry |
 | `fluid_prune_novel_orphan_stub` :4085 | 0094-tail | `if(ripped)` only; free-end START-deg==0 | retract/delete | preserve-entry |
-| `insert_exit_stubs` :1816 | P3 / 0132 / **0135 D2** | rot-free, one wire exactly on pin | slide the perpendicular pin-incident leg out along the escape normal + fill the pin gap with a stub. **DISTANCE: normally 1 grid; 0135 D2 — when the CURRENT feed leg grazes/crosses the moved instance's OWN pin-inclusive body (`graze`), OUTWARD-SEARCH `d=1..6` for the nearest row that clears the body AND shorts no foreign net (walks a grazing whole-TRANSLATED feed off its body edge — the two-leg/diagonal decomposition pure-translates a `SELECTED`-whole feed so the elbow/P6 layer never re-orients it, after_39 REF)** | **0132: DECLINE if stub/leg threads the own PIN-INCLUSIVE body (`fluid_seg_crosses_sel_body`, escape-normal exempt) — guards the `get_pin_escape_normal` text-inflated-bbox mis-pick on corner pins. 0134: DECLINE if the slid stub/leg touches a DIFFERENT-net-label wire (`fluid_seg_touches_foreign_lab`). 0135 D2 search per-distance: own-body-cross → continue; STATIONARY-body cross → BREAK/decline (local beautifier never detours a feed past another device — this is what stops R18's grazing feed from flinging 8 grids past C12 in the 0090 staircase); foreign short → continue (try a farther row → walks REF past LED's row). NON-grazing keeps `dmax==1` → byte-identical. NO partition snapshot: the slide never disconnects by construction (pin gap stubbed, corner + its wires dragged together); the foreign-lab guard is the short guard (as 0134); `mem_restore_slot` `unselect_all`s and would strip the pin loop's `.sel`. Unlabeled-foreign gap pre-existing/shared with 0134, B3-backstopped** |
+| `insert_exit_stubs` :1816 | P3 / 0132 / **0135 D2** / **1823** | rot-free, one wire exactly on pin; **1823: not a leg of a wire the drag carries whole that the user's own move put on a net it was not on; 1824: not a wire that stays, of a net a landing is held on (`fluid_leg_was_landed()`)** | slide the perpendicular pin-incident leg out along the escape normal + fill the pin gap with a stub. **DISTANCE: normally 1 grid; 0135 D2 — when the CURRENT feed leg grazes/crosses the moved instance's OWN pin-inclusive body (`graze`), OUTWARD-SEARCH `d=1..6` for the nearest row that clears the body AND shorts no foreign net (walks a grazing whole-TRANSLATED feed off its body edge — the two-leg/diagonal decomposition pure-translates a `SELECTED`-whole feed so the elbow/P6 layer never re-orients it, after_39 REF)** | **0132: DECLINE if stub/leg threads the own PIN-INCLUSIVE body (`fluid_seg_crosses_sel_body`, escape-normal exempt) — guards the `get_pin_escape_normal` text-inflated-bbox mis-pick on corner pins. 0134: DECLINE if the slid stub/leg touches a DIFFERENT-net-label wire (`fluid_seg_touches_foreign_lab`). 0135 D2 search per-distance: own-body-cross → continue; STATIONARY-body cross → BREAK/decline (local beautifier never detours a feed past another device — this is what stops R18's grazing feed from flinging 8 grids past C12 in the 0090 staircase); foreign short → continue (try a farther row → walks REF past LED's row). NON-grazing keeps `dmax==1` → byte-identical. NO partition snapshot: the slide never disconnects by construction (pin gap stubbed, corner + its wires dragged together); the foreign-lab guard is the short guard (as 0134); `mem_restore_slot` `unselect_all`s and would strip the pin loop's `.sel`. Unlabeled-foreign gap pre-existing/shared with 0134, B3-backstopped** |
 | `fluid_manhattanize_relay_diagonals` :4214 (`fluid_try_reanchor` :4188) | 0107/0108/0130/0133/0132 | accepted relay, entry partition-clean | re-anchor to live same-net copper (**0132: body-aware — reject a candidate whose leg crosses a moved body**), else `fluid_manh_route` (body-free L/Z/escaped-stub route around the PIN-INCLUSIVE body, else body-crossing, else keep diagonal); stale-feed prune; **then `fluid_reroute_body_crossing_feeds` (0132)** | restore-START per candidate |
 | `fluid_reroute_body_crossing_feeds` / `_delete_body_crossing_copper` / `_wire_end_on_moved_pin` / `_nearest_outside_body_anchor` / `_net_crosses_sel_body` :4520+ | 0132 (§11.9e P-D) | body dropped on its OWN copper: a moved pin's net crosses the body (2nd incremental drag) | re-route the pin feed to nearest same-net vertex OUTSIDE the union body box (`fluid_manh_route`), then verified-delete the redundant through-body backbone — **deletes even NAMED copper** when the pin partition is provably unchanged without it (§11.1 crack). **§11.9e: NEVER delete a wire whose endpoint is on a moved pin (`fluid_wire_end_on_moved_pin`) — that is the pin's own lead; when the pin sits inside the pin-inclusive box its lead MUST cross the box, and the partition-verify is fooled by a transient relay weld a later prune removes → the delete would orphan the pin (after_37 REF-net-drop)** | `fluid_manh_route` partition-verify + per-delete restore-START + moved-pin-lead protect |
 | `fluid_manh_route` / `_manh_commit_path` / `_manh_pushpath` :4498 | 0133 | manhattanize per relay diagonal | enumerate L / Z (grid channels) / escaped-stub L/Z, index-sort by (len,legs), commit first body-free (pref0) else any (pref1) | partition-verify + exact revert per candidate |
@@ -377,7 +379,10 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
   own sole-carrier logic :2719-2735). Note this makes **every named rail and every bus a
   repair blackout** (risk §11.1). The test was `lab[0] != '#'` until issue 0162: a
   user-authored `lab=#foo` failed it and every de-shorter treated the user's net as tool
-  copper. The H2 sole-carrier guard in `fluid_loop_eligible` carries the same swap.
+  copper. The H2 sole-carrier guard in `fluid_loop_eligible` carries the same swap. Since issue
+  1824 the unnamed net of a landing that a de-shorter was kept from undoing counts as explicit
+  too, for the rest of that attempt (`fluid_net_was_landed()`): its names are compared as of the
+  last `prepare_netlist_structs()`, so a pass that takes a change back must have the nets re-read.
 - **START-degree thresholds** — see pass catalog note.
 
 ## 7. Landmines checklist (walk before ANY move.c change)
@@ -740,10 +745,13 @@ spec digest). Enforcement TODAY:
   not saved. Escape hatch: `set fluid_enforce_invariants 0` reverts to log-only.
   Both P2 sub-signals are now **DELTA vs the gesture-START baseline**, not absolute: the
   device-merge pass always was (compares `fluid_snap_pinnet[]` start-vs-end), and since issue 1819 it
-  does not count a floating pin (alone on an automatic name at START) that the user's own move lands on
-  its device's other net. `fluid_user_joins()` says what the move itself joins: the START sheet with only
-  what the drag carries whole moved, and no router; a pin that only a router-made leg reaches still
-  counts. The label-short pass
+  does not count a floating pin (on an automatic name at START, with no pin but its own device's on it:
+  issue 1822) that the user's own move lands on its device's other net. `fluid_user_joins()` says what the
+  move itself joins: the START sheet with only what the drag carries whole moved, and no router
+  (`fluid_user_picture()`); a pin that only a router-made leg reaches still counts. The same picture is
+  read before the verdict, by the exit stub (1823) and the de-shorters (1824), with the labels that will
+  ride left out: they are still at their START places then, and `label_ride_apply()` has yet to run. The
+  label-short pass
   (`fluid_count_label_shorts`) was ABSOLUTE until issue 0123 and vetoed valid moves whenever ANY
   pre-existing naming short existed on a FOREIGN net the gesture never touched. Now the pristine
   enforce snapshot also captures `enf_short_base = fluid_count_label_shorts()`, and the gate refuses
