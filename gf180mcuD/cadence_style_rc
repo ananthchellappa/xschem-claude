@@ -1,5 +1,8 @@
 # gf180mcuD/cadence_style_rc
-# Launch:  xschem --script /path/to/gf180mcuD/cadence_style_rc [cell.sch]
+# Launch:  ./gf180mcuD/run.sh [cell.sch ...]
+#     or:  xschem --script /path/to/gf180mcuD/cadence_style_rc [cell.sch]
+#          (xschem then reads the sheet before this file has registered the libraries;
+#          the last line of this file reads it again)
 #
 # Cadence-style GlobalFoundries 180MCU (gf180mcuD) design workarea. Layers three
 # things, exactly like ../sky130A/cadence_style_rc:
@@ -105,3 +108,8 @@ if {[info exists ::has_x]} {
 # set wviewer_text_size 14
 
 unset _ws
+
+# LAST LINE: the sheets this launch names, opened now that the libraries above are
+# registered (xschem itself reads its sheet before it runs this file). Keep it last: what a
+# line after it sets was not there when the sheet was read.
+cadence::open_launch_sheet [info script]

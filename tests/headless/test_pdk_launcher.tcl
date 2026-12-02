@@ -109,9 +109,30 @@ check_true "no empty-string argument is ever passed" [expr {[lsearch -exact $c {
 check_true "whitespace-only logdir is treated as blank" \
   [expr {[lsearch -exact [cmdfor sky130A logdir "   "] --logdir] < 0}]
 
-# The schematic is positional, so it has to come after every option.
+# The schematic. With an rc it is handed to the rc in the environment and is not an
+# argument of xschem at all: xschem reads a sheet on its command line before it runs
+# --script, that is before the rc has registered the PDK's libraries (issue 1900; the
+# launch itself is row WL10 of test_workarea_launch_sheet_1900). Without an rc it is
+# positional, so it has to come after every option.
 set c [cmdfor sky130A logdir /tmp cell /tmp/x.sch extra "-d 2"]
-check "schematic is the LAST argument" [lindex $c end] /tmp/x.sch
+check "with an rc the schematic is handed over in the environment, in front of xschem" \
+  [lrange $c 0 2] [list env XSCHEM_WORKAREA_SHEET=/tmp/x.sch $xs]
+check_true "with an rc the schematic is not an argument of xschem" \
+  [expr {[lsearch -exact [lrange $c 3 end] /tmp/x.sch] < 0}]
+check "without a schematic the command starts with xschem, with an rc too" \
+  [lindex [cmdfor sky130A logdir /tmp extra "-d 2"] 0] $xs
+# `env` reads a word with an equals sign as an assignment, so a checkout whose own path
+# has one cannot be started behind `env`: the schematic stays positional there.
+# (build_cmd reads the launcher's global of that name; nothing is started here)
+set eqpath [string map [list /src/ /a=b/src/] $xs]
+set keep [set ::XSCHEM]
+set ::XSCHEM $eqpath
+set e [cmdfor sky130A logdir /tmp cell /tmp/x.sch extra "-d 2"]
+set ::XSCHEM $keep
+check "an equals sign in xschem's own path: no env, the schematic is the LAST argument" \
+  [list [lindex $e 0] [lindex $e end]] [list $eqpath /tmp/x.sch]
+set p [cmdfor "(plain xschem — no rc)" logdir /tmp cell /tmp/x.sch extra "-d 2"]
+check "without an rc the schematic is the LAST argument" [list [lindex $p 0] [lindex $p end]] [list $xs /tmp/x.sch]
 check_true "extra args are split into separate words" \
   [expr {[lsearch -exact $c -d] >= 0 && [lsearch -exact $c 2] >= 0}]
 

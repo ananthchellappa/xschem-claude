@@ -5172,7 +5172,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   tree's `NUMBERING.md`. Both checks of the minting procedure still apply to 1900 and
   after.
 
-**The next free number is 1900.**
+~~**The next free number is 1900.**~~
+- **1900**: `1900-a-sheet-named-when-a-pdk-workarea-is-launched-opens-with-every-symbol-missing.md`,
+  fixed (2026-12-01): xschem reads the sheet on its command line before the `--script` rc
+  that registers a workarea's libraries; the launchers now hand the sheet to the rc.
+
+**The next free number is 1901.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

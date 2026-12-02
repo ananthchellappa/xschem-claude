@@ -98,6 +98,7 @@ proc save_conf {} {
 proc build_cmd {} {
     global S PDKS XSCHEM
     set cmd [list $XSCHEM]
+    set rc ""
     foreach pair $PDKS {
         if {[lindex $pair 0] eq $S(pdk)} {
             set rc [lindex $pair 1]
@@ -113,7 +114,23 @@ proc build_cmd {} {
     # launch opened a window and immediately exited. There is no quiet flag.
     if {$S(norecent)} { lappend cmd --norecent }
     foreach a [string trim $S(extra)] { lappend cmd $a }
-    if {[string trim $S(cell)] ne ""} { lappend cmd [string trim $S(cell)] }
+    # The schematic. With an rc it is NOT put on xschem's command line: xschem reads a
+    # sheet named there before it runs --script, that is before the rc has registered the
+    # PDK's libraries, and every symbol of the sheet comes up missing (issue 1900). The rc
+    # opens the sheet named in XSCHEM_WORKAREA_SHEET once the libraries are there
+    # (cadence::open_launch_sheet in src/cadence_style_rc), so the command starts with
+    # `env`. Without an rc the schematic is positional and comes after every option. It is
+    # positional too when the path of xschem itself holds an equals sign: `env` would read
+    # that word as a second assignment and start nothing. The rc then reads the schematic
+    # again, and says so.
+    set cell [string trim $S(cell)]
+    if {$cell ne ""} {
+        if {$rc ne "" && [string first = $XSCHEM] < 0} {
+            set cmd [linsert $cmd 0 env XSCHEM_WORKAREA_SHEET=$cell]
+        } else {
+            lappend cmd $cell
+        }
+    }
     return $cmd
 }
 
@@ -127,8 +144,9 @@ proc refresh_preview {args} {
     .f.prev delete 1.0 end
     .f.prev insert 1.0 [join [build_cmd] " "]
     # Grow to fit. A fixed height silently CLIPS the tail of the command — and the
-    # tail is where the schematic and the flags land, i.e. exactly what you came to
-    # check. Long workarea paths plus a long --logdir overflow 4 lines easily.
+    # tail is where the flags land (and the schematic, when there is no rc), i.e.
+    # exactly what you came to check. Long workarea paths plus a long --logdir
+    # overflow 4 lines easily.
     # Counted in DISPLAY lines (post-wrap), not logical lines, which are always 1.
     set dl [.f.prev count -displaylines 1.0 end]
     if {$dl < 2} { set dl 2 }
@@ -185,7 +203,7 @@ proc do_launch {} {
         tk_messageBox -icon error -title "Launch failed" -message $e
         return
     }
-    set ::status "launched: [file tail [lindex $cmd 0]] ([clock format [clock seconds] -format %H:%M:%S])"
+    set ::status "launched: [file tail $::XSCHEM] ([clock format [clock seconds] -format %H:%M:%S])"
     if {$S(quit)} { exit 0 }
 }
 

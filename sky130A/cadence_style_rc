@@ -1,5 +1,8 @@
 # sky130A/cadence_style_rc
-# Launch:  xschem --script /path/to/sky130A/cadence_style_rc [cell.sch]
+# Launch:  ./sky130A/run.sh [cell.sch ...]
+#     or:  xschem --script /path/to/sky130A/cadence_style_rc [cell.sch]
+#          (xschem then reads the sheet before this file has registered the libraries;
+#          the last line of this file reads it again)
 #
 # Cadence-style sky130 design workarea. Layers three things:
 #   1. the repo's Cadence UX + keybindings + forms (find_helper Ctrl+Shift+G,
@@ -127,3 +130,8 @@ if {[info exists ::has_x]} {
 # set wviewer_text_size 14
 
 unset _ws
+
+# LAST LINE: the sheets this launch names, opened now that the libraries above are
+# registered (xschem itself reads its sheet before it runs this file). Keep it last: what a
+# line after it sets was not there when the sheet was read.
+cadence::open_launch_sheet [info script]

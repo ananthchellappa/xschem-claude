@@ -4869,6 +4869,11 @@ int Tcl_AppInit(Tcl_Interp *inter)
     my_strncpy(cli_opt_filename, tcleval("get_lastopened"), S(cli_opt_filename));
  }
 
+ /* mirror for an rc run with --script, which runs AFTER this step: the sheet this launch
+  * read by itself (named on the command line, or the one --lastopened / --lastclosed gave),
+  * as loaded; empty when the window holds the start sheet. Read by
+  * cadence::open_launch_sheet (src/cadence_style_rc), issue 1900. */
+ tclsetvar("cli_opt_filename", "");
  if(cli_opt_filename[0]) {
     int file_loaded = 1;
    /* check if local_netlist_dir is set and set netlist_dir accordingly
@@ -4896,6 +4901,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
    if(cli_opt_do_netlist) if(!file_loaded) tcleval("exit 1");
    if(cli_opt_do_netlist) set_modify(-1); /* set tab/window title */
    tcl_call("update_recent_file", fname, NULL, NULL);
+   tclsetvar("cli_opt_filename", fname);
  } else /* if(!cli_opt_filename[0]) */
  {
    char *tmp;

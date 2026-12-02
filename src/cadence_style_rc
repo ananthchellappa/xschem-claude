@@ -949,3 +949,136 @@ catch {ciw_set_font_size 12}
 # never clamped. Drives all four roles: AseEntryFont (data), AseBodyFont
 # (chrome), AseLabelFont (headings, bold) and AseMonoFont (the run log).
 set ::ase_font_size 12
+
+# --- The sheets a launch names ------------------------------------------------------------
+# xschem reads its sheet BEFORE it runs --script (Tcl_AppInit in xinit.c: the file, then the
+# script). A workarea whose libraries are registered by its --script rc therefore got a
+# sheet named at launch with every symbol missing. Two cures, both in
+# cadence::open_launch_sheet, which an rc calls as its last line with its own path:
+#   * <workarea>/run.sh (and the GUI launcher) keep the sheets off xschem's command line and
+#     name them in XSCHEM_WORKAREA_SHEET, one per line. They are opened here, once, with the
+#     libraries registered: the first in the main window, the others in windows of their
+#     own, which is what xschem does with several sheets on its command line;
+#   * the sheet that xschem did read before this file (`xschem --script <rc> cell.sch`,
+#     run.sh with an option before the sheet, --lastopened, a start sheet of the user's) is
+#     read again when that finds a symbol it has not, and one line says so.
+# Only when RC is the --script of this launch: sourced by another file (a workarea rc
+# sources this one, a test sources a workarea rc) it opens and re-reads nothing.
+# Keep the call last in an rc: what a line after it sets was not there when the sheet was
+# read. Fence: tests/headless/test_workarea_launch_sheet_1900.tcl.
+
+# The symbol references of the current sheet's instances that have no symbol, one per
+# instance.
+proc cadence::missing_symbols {} {
+  set refs {}
+  set last [xschem get instances]
+  for {set i 0} {$i < $last} {incr i} {
+    if {[xschem getprop instance $i cell::type] eq {missing}} {
+      lappend refs [xschem getprop instance $i cell::name]
+    }
+  }
+  return $refs
+}
+
+# Read the current sheet again when that finds a symbol it has not, and say so in one line
+# (terminal and CIW). A symbol that is in no library of this launch is as missing
+# afterwards: a sheet with only such symbols is left as xschem read it, and nothing is said.
+# HINT: name <workarea>/run.sh in the line (the user named a sheet, and not through it).
+proc cadence::reread_sheet {rc hint} {
+  set refs [cadence::missing_symbols]
+  set found 0
+  foreach ref [lsort -unique $refs] {
+    set p {}
+    catch {set p [abs_sym_path $ref]}
+    if {$p ne {} && [file isfile $p]} { set found 1 ; break }
+  }
+  if {!$found} return
+  # a plain load, not `xschem reload`: that one writes a line in the action log, for a
+  # command the user did not give
+  xschem load [xschem get schname]
+  set still [llength [cadence::missing_symbols]]
+  set msg "[file tail $rc]: [xschem get schname] was read before this file had registered\
+its libraries (xschem reads its sheet before it runs --script), and [llength $refs] of its\
+instances had no symbol. It was read again:"
+  if {$still} {
+    append msg " $still still have none."
+  } else {
+    append msg " every symbol is found now."
+  }
+  if {$hint && [file exists [file join [file dirname $rc] run.sh]]} {
+    append msg " [file tail [file dirname $rc]]/run.sh <sheet> opens a sheet in one go."
+  }
+  puts stderr $msg
+  catch {ciw_echo $msg note}
+}
+
+proc cadence::open_launch_sheet {rc} {
+  if {![info exists ::cli_opt_script] || $::cli_opt_script eq {}} return
+  if {[file normalize $::cli_opt_script] ne [file normalize $rc]} return
+  set who [file tail $rc]
+  # run.sh always sets the variable, empty when it was given no sheet
+  set via_launcher [info exists ::env(XSCHEM_WORKAREA_SHEET)]
+  set sheets {}
+  if {$via_launcher} {
+    foreach s [split $::env(XSCHEM_WORKAREA_SHEET) \n] {
+      if {$s ne {}} { lappend sheets $s }
+    }
+    # for this launch only: not for a simulator or a second xschem started from this one
+    unset ::env(XSCHEM_WORKAREA_SHEET)
+  }
+  # What is in the window was read before this file: the sheet xschem read by itself (C
+  # says which, ::cli_opt_filename, set at the file step of Tcl_AppInit), or, when that is
+  # empty, its start sheet.
+  set own {}
+  if {[info exists ::cli_opt_filename]} { set own $::cli_opt_filename }
+  # It stays in the window unless it is the start sheet and the launch names a sheet.
+  if {$own ne {} || ![llength $sheets]} {
+    cadence::reread_sheet $rc [expr {$own ne {} && !$via_launcher}]
+  }
+  if {![llength $sheets]} return
+
+  # A sheet the user names goes in the recent list, as one named on xschem's command line
+  # does. C switches the list off for as long as a --script body runs and keeps the user's
+  # own setting in ::_saved_uref (the --script step of Tcl_AppInit): use that one here.
+  set gate {}
+  if {[info exists ::_saved_uref] && [info exists ::update_recent_files]} {
+    set gate $::update_recent_files
+    set ::update_recent_files $::_saved_uref
+  }
+  # The first sheet takes the main window from the start sheet. When xschem read a sheet
+  # itself, that one has the main window and every sheet named here gets one of its own:
+  # the places they have when all of them stand on xschem's command line.
+  set inplace [expr {$own eq {}}]
+  set notice {}
+  foreach s $sheets {
+    if {!$inplace} {
+      if {[catch {xschem load_new_window $s} err]} { puts stderr "$who: $s: $err" }
+      continue
+    }
+    set inplace 0
+    if {[catch {xschem load $s} err]} { puts stderr "$who: $s: $err" ; continue }
+    # The rest is what xschem does for the sheet of its own command line.
+    # It gives the window the place and size kept for this sheet, and fits the sheet in it.
+    # (set_geom ends with an `update`, so the new size is there when it returns)
+    catch {
+      set g [wm geometry .]
+      set_geom . [xschem get current_name]
+      if {[wm geometry .] ne $g} { xschem zoom_full }
+    }
+    # And it says when there is no such file (the sheet is then empty and has that name).
+    set f [xschem get schname]
+    if {![file exists $f] && ![regexp {^[a-z]+://|\(} $s]} {
+      set notice "Unable to open file: $f"
+      puts stderr "$who: $notice. An empty sheet of that name is open; saving it makes the file."
+    }
+  }
+  if {$gate ne {}} { set ::update_recent_files $gate }
+  # The same in a dialog, as xschem raises one for a sheet of its command line: left for
+  # the event loop, so that it comes up when the sheets are open and not between two of
+  # them. Not when a script drives this session through stdin (--pipe): nobody is there to
+  # close it.
+  if {$notice ne {} && (![info exists ::cli_opt_pipe] || !$::cli_opt_pipe)} {
+    catch {after idle [list catch [list alert_ $notice]]}
+  }
+}
+cadence::open_launch_sheet [info script]

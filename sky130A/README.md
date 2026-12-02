@@ -8,10 +8,14 @@ simulate (ngspice) with the Cadence-compatible UX.
 ## Launch
 
 ```sh
-./sky130A/run.sh [cell.sch]            # from the repo root
+./sky130A/run.sh [cell.sch ...]        # from the repo root
 # or directly:
 src/xschem --script sky130A/cadence_style_rc [cell.sch]
 ```
+
+Name the sheet before any xschem option. `run.sh` hands it to the rc, which opens it once
+the libraries are registered. In the direct form xschem reads the sheet first, without the
+libraries (it prints `Symbol not found` lines), and the rc then reads it again.
 
 The Library Manager opens showing the migrated libraries. Cadence UX is active:
 crosshair, `cadence_compat`, connected stretch/move, and the custom forms

@@ -13,8 +13,10 @@ Third sibling of [`sky130A/`](../sky130A/README.md) and
 
 ```sh
 ./ihp-sg13g2/run.sh                 # from the repo root
-./ihp-sg13g2/run.sh some_cell.sch   # opening a cell
+./ihp-sg13g2/run.sh some_cell.sch   # opening a cell (name it before any xschem option)
 ```
+
+`run.sh` hands the cell to the rc, which opens it once the libraries are registered.
 
 equivalently
 

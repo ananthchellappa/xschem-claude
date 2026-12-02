@@ -595,6 +595,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 
 ## 4. `xschem` command and data traps
 
+- **xschem reads the sheet on its command line before it runs `--script`** (`Tcl_AppInit`:
+  the file, then the script). A probe that sources an rc and then loads a sheet does not
+  check the launch a user types, in which the sheet was read without that rc's libraries
+  (issue 1900: a look step handed to the user as `run.sh <sheet>` was checked that way and
+  showed every symbol missing). Check a launch by starting it: `--pipe -q --command
+  "source <report>"` after the user's own words, as `test_workarea_launch_sheet_1900` does.
 - **A command run from a key press runs inside the editor's event handler, where
   `xschem go_back` and `xschem descend` do nothing** (`xctx->semaphore`). A row that
   calls the action's proc directly passes on a product that fails from the key: the run

@@ -1195,6 +1195,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_sky130_res_series" \
                  "headless/test_sky130_geometry_guards" \
                  "headless/test_prop_form_name_scope_1789" \
+                 "headless/test_workarea_launch_sheet_1900" \
                  "headless/test_ase_campaign_gui_1464" \
                  "headless/test_ase_trnoise_gui_1467" \
                  "headless/test_ase_simwin_variant_1471" \
