@@ -56,7 +56,8 @@ may hold, and everything that judges a size reads it (`doc/claude/specs/sky130_g
    20 um. A review of the work found that it does not: the deck's expression flags only plates
    far larger, its message alone names 20, and the foundry publishes no largest plate. The one
    number a tool on this machine enforces is the layout generator's, 30 um, and that is what
-   the table has: **2 to 30 um**. Put back to the user as owed ruling `1788`.
+   the table has: **2 to 30 um**. Put back to the user as owed ruling `1788`; the user ruled
+   on 2026-12-01: keep 30.
 3. Varactors. Decided as "keep the cells, warn that the library has no model". The library
    does have their models (it includes them from outside its own folder; the hand-off and the
    first version of this work read only the folder). So there is nothing to warn about: the
