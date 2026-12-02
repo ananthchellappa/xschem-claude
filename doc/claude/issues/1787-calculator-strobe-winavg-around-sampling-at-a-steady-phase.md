@@ -104,6 +104,16 @@ ngspice's. So the hand-off's premise ("ngspice AVG is trapezoidal") holds only w
 simulator's steps are uneven, and its requirement that the two agree *"to the last digit"*
 is met there and missed by about a part in a million where the steps are even.
 
+**On a real chopped bench the gap is larger** (measured 2026-12-01 for the port to the
+private tree: a transistor-level chopped reference of the design workarea, 12370 points,
+the same ver_54 build, its deck run again in a scratch folder). A node that is smooth
+between the clock edges agrees to eight figures. The average of a supply current that
+spikes at every edge differs in the fourth figure, by 1.3 parts in ten thousand, and the
+small difference of two node averages by 0.08 % of itself. The simulator's rule recomputed
+in Python gives the simulator's row for that current to its six printed figures, and the
+trapezoid gives `winavg`'s number to eight. So a part in a million is the figure of a
+smooth RC, not of a node with spikes.
+
 `winavg` keeps the trapezoid: it is the area under the wave as the viewer draws it, and it
 is what `integBetween` and the engine's `integ()` already give. Following one build's rule
 would make the Calculator's area depend on which simulator wrote the file. This is the
@@ -257,7 +267,8 @@ it (2026-11-30). The rows named went red; every one is green on the tree.
    trapezoid, as built and as `integBetween` has been since issue 1760; or the rule of the
    ngspice builds the user runs, so that a `winavg` window and an `AVG` row agree in every
    figure where steps are even too. The second would change `calc::area_between`, so
-   `integBetween` with it, by about a part in a million on such runs.
+   `integBetween` with it, by about a part in a million on a smooth wave and in the fourth
+   figure on a node that spikes at every clock edge (measured on a real bench, above).
 2. **A wave in an Outputs row.** `strobe`, `winavg` and `around` answer a wave, and the
    Outputs pane shows a wave as a wave and does not plot it (R609's declared limit, older
    than this). The numbers a row can show are `strobe_pp`, `strobe_mean` and one window as
@@ -266,4 +277,6 @@ it (2026-11-30). The rows named went red; every one is green on the tree.
 3. **The names.** They are the hand-off's. `strobe` does what Cadence's `sample` does with a
    linear step; the catalogue's `sample` entry is still unbuilt and was left alone.
 4. **The design workarea runs the private xschem**, so the requester gets these verbs only
-   through a port. None was built.
+   through a port. One was cut on 2026-12-01 (`/home/analog/port_1787`, tried on a copy of
+   that tree and on the requester's own bench); the point stays until that tree has taken
+   it.
