@@ -1853,8 +1853,8 @@ Decided 2026-10-02. Full reasoning and measurements:
   - **Against the simulator's own AVG.** The area is the trapezoid's, which is the area under
     the wave as it is drawn and what `integBetween` gives. An ngspice whose
     AVG applies Simpson's rule where its samples are evenly spaced differs from it in the low
-    digits over such a stretch; the measurement is in the issue file. Whether `winavg` and
-    `integBetween` should follow that rule is the user's to rule (the owed ledger, `rule` 1787).
+    digits over such a stretch; the measurement is in the issue file. The user ruled on
+    2026-12-02 that `winavg` and `integBetween` keep the trapezoid.
 
 - **R430** (issue 1787) **`around(wave, centre, span, step, xaxis)` — the wave from `span` before X
   `centre` to `span` after it**, which is where a clock edge's injection step and spikes are.

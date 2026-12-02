@@ -1,6 +1,6 @@
 # 1787 — Calculator: strobe, strobe_pp, strobe_mean, winavg and around, for a circuit that repeats every clock period
 
-**STAMP:** `v1 claim=fixed tree=9b5dbf5c4 stamped=2026-11-30 fix=taken open=4 by=driver-1787`
+**STAMP:** `v1 claim=fixed tree=57aec0d23 stamped=2026-12-02 fix=taken open=2 by=driver-1787`
 
 Asked for by the user on 2026-11-30, as a hand-off written by the session that works in
 their design workarea (dated 2026-11-28, with a section added 2026-11-29), and built the
@@ -116,8 +116,8 @@ smooth RC, not of a node with spikes.
 
 `winavg` keeps the trapezoid: it is the area under the wave as the viewer draws it, and it
 is what `integBetween` and the engine's `integ()` already give. Following one build's rule
-would make the Calculator's area depend on which simulator wrote the file. This is the
-first item under "Open".
+would make the Calculator's area depend on which simulator wrote the file. The user ruled
+so on 2026-12-02 ("Ruled and closed", below).
 
 ## How it was checked
 
@@ -263,20 +263,24 @@ it (2026-11-30). The rows named went red; every one is green on the tree.
 
 ## Open
 
-1. **Which area is the average's** (a ruling, in the owed ledger as `rule` 1787). The
-   trapezoid, as built and as `integBetween` has been since issue 1760; or the rule of the
-   ngspice builds the user runs, so that a `winavg` window and an `AVG` row agree in every
-   figure where steps are even too. The second would change `calc::area_between`, so
-   `integBetween` with it, by about a part in a million on a smooth wave and in the fourth
-   figure on a node that spikes at every clock edge (measured on a real bench, above).
-2. **A wave in an Outputs row.** `strobe`, `winavg` and `around` answer a wave, and the
+1. **A wave in an Outputs row.** `strobe`, `winavg` and `around` answer a wave, and the
    Outputs pane shows a wave as a wave and does not plot it (R609's declared limit, older
    than this). The numbers a row can show are `strobe_pp`, `strobe_mean` and one window as
    `integBetween(w, a, b)/(b - a)`. The table of windows the hand-off describes is a plot in
    the Calculator, not rows.
-3. **The names.** They are the hand-off's. `strobe` does what Cadence's `sample` does with a
+2. **The names.** They are the hand-off's. `strobe` does what Cadence's `sample` does with a
    linear step; the catalogue's `sample` entry is still unbuilt and was left alone.
-4. **The design workarea runs the private xschem**, so the requester gets these verbs only
-   through a port. One was cut on 2026-12-01 (`/home/analog/port_1787`, tried on a copy of
-   that tree and on the requester's own bench); the point stays until that tree has taken
-   it.
+
+## Ruled and closed
+
+- **Which area is the average's.** The question was the trapezoid, as built and as
+  `integBetween` has been since issue 1760, or the rule of the ngspice builds the user runs,
+  so that a `winavg` window and an `AVG` row agree in every figure where steps are even too.
+  **The user ruled on 2026-12-02: keep the trapezoid.** So a `winavg` window and an `AVG` row
+  agree to about a part in a million on a wave that is smooth between the clock edges, and
+  to three or four figures on a node that spikes at every edge (the figures above); a number
+  that must equal a simulator row is that row.
+- **The design workarea runs the private xschem**, so the requester gets these verbs only
+  through a port. One was cut on 2026-12-01 (`/home/analog/port_1787`, tried on a copy of
+  that tree and on the requester's own bench), and that tree has taken it (seen there on
+  2026-12-02).
