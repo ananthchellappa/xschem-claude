@@ -922,6 +922,27 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `test_annot_hier_0911` compare a status-bar sentence that embeds an absolute path,
   which the product elides when long; a deep clone showed 11 failures. Gate in a clone
   at a short path.
+- **Scratch that nobody removes fills the Windows C: drive, and then every session
+  dies.** 2026-12-02 and 2026-12-03: WSL stopped five times in two days, each time with
+  Bun's `Bus error` in every Claude session, and the Linux log simply ended. The chain,
+  each link measured: `/tmp` is on the Linux root disk here (`df /tmp`; CLAUDE.md called
+  it tmpfs until then); that disk is one file on C: (`ext4.vhdx`), which grows the first
+  time Linux writes a block and does not shrink when Linux deletes; Linux's own `df /`
+  showed over 600 GB free throughout, so nothing on the Linux side said stop. The
+  sessions' scratch folders under `/tmp/claude-1000` held 217 GB of the 303 GB in Linux
+  (one session's alone 121 GB: about 400 sub-folders, 375 git clones), agent worktrees
+  another 28 GB, and ten gate and port clones made for one issue had stood for a day. C: had
+  106 GB free until 2026-12-01 05:40 and none 27 hours later.
+  - Read `df -h /mnt/c`, never `df /`, before a clone, a crew or a full T1.
+  - Remove a clone, a worktree or a build copy when its stage is done. Save first what
+    its source repository lacks: `git diff --binary HEAD`, the untracked files, and any
+    commit the source has no object for.
+  - Deleting in Linux gives Windows nothing back; the file shrinks only when it is
+    compacted with WSL shut down (`diskpart`, `compact vdisk`).
+  - To see when the space went, read Windows' own log: event 142 of
+    `Microsoft-Windows-Ntfs/Operational` carries the lowest and highest free space of
+    each hour for about a month. A restart gives a few GB back only because Windows
+    shrinks its page file.
 
 - **Row T5 of `test_sky130_geometry_guards` reads the PDK installed on the machine**
   (`sky130A/libs.tech/magic/sky130A.tcl` under `$PDK_ROOT` or `~/pdk`; a skip without one).

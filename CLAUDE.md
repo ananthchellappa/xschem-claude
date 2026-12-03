@@ -190,10 +190,12 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   unset). A standing red is a defect, not furniture: name the case and why, per case;
   never carry a count forward. Coverage is the second number: `skips=N` with N > 0 means
   rows that did not run, named in the blocks.
-- **Gate in a clone at a SHORT path** (e.g. `~/gc26`), never under `/tmp` (tmpfs, charged
-  to RAM) or the session scratchpad: two suites compare a
-  status-bar sentence whose absolute path the product elides when long, so a deep clone
-  invents failures (`TEST_LESSONS.md` §5). Sweep a finished stage's scratch out of `/tmp`.
+- **Gate in a clone at a SHORT path** (e.g. `~/gc26`), never under `/tmp` or the session
+  scratchpad: a deep path fails two suites (`TEST_LESSONS.md` §5).
+- **Remove a scratch clone, worktree or build copy when its stage is done**, and read
+  `df -h /mnt/c` (never `df /`) before making one: the WSL disk, `/tmp` included, is one
+  file on C: that deleting does not shrink, and a full C: kills every session
+  (`TEST_LESSONS.md` §5).
 - **Run T1 detached (`setsid`) and poll in the foreground** (a bounded `grep` for
   `T1-RUN-END` plus a `/proc/<pid>` test): the harness kills background waiters with
   "system is running low on memory" at ~80% of RAM free. It is not a memory report;
