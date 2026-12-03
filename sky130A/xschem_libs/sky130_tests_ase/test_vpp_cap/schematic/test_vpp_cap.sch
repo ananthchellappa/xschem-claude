@@ -55,6 +55,10 @@ N 580 -380 580 -350 { lab=#net1}
 N 1010 -380 1010 -350 { lab=#net2}
 N 1290 -380 1290 -350 { lab=#net3}
 N 1590 -380 1590 -350 { lab=#net4}
+N 580 -350 580 -290 {lab=G1}
+N 1010 -350 1010 -290 {lab=G2}
+N 1290 -350 1290 -290 {lab=G3}
+N 1590 -350 1590 -290 {lab=G4}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/lab_pin} 580 -230 0 0 {name=p4 lab=G1}
 C {devices/isource} 580 -410 0 0 {name=I1 value="pwl 0 0 1000n 0 1010n 100n"}
@@ -119,7 +123,3 @@ m=1
 value=42.11f
 footprint=1206
 device="ceramic capacitor"}
-C {devices/ammeter} 580 -320 0 0 {name=Vc1 savecurrent=true}
-C {devices/ammeter} 1010 -320 0 0 {name=Vc2 savecurrent=true}
-C {devices/ammeter} 1290 -320 0 0 {name=Vc3 savecurrent=true}
-C {devices/ammeter} 1590 -320 0 0 {name=Vc4 savecurrent=true}

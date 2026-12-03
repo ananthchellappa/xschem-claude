@@ -79,9 +79,21 @@ proc om_table {} {
     }
     return $out
 }
+# A STATE IS READ AS IT STOOD BEFORE ISSUE 1901 (tests/headless/p2s_1901_states.tcl).
+# tools/migrate/probes_to_saves.py took the ammeters out of the ASE benches on 2026-12-02
+# and rewrote the rows that named them, some of which are this table's: `idc(Vd)` is
+# committed as `-idc(vds)` now. What R-OUT11 did is held here on the text that run found;
+# what that run did to it is held by test_probes_to_saves_1901 row PS13.
+source [file join $here p2s_1901_states.tcl]
 proc om_read {rel} {
     set fh [open [file join $::repo $rel] r] ; set t [read $fh] ; close $fh
-    return $t
+    return [p2s1901::before_text $rel $t]
+}
+# Is the table row's signal a current whose ammeter issue 1901 took away? Such a row
+# cannot be run against the bench any more: the bench has no such source.
+proc om_gone {rel text} {
+    if {![regexp -nocase {^i(?:dc)?\((.*)\)$} [string trim $text] -> sig]} { return 0 }
+    return [expr {[lsearch -exact [p2s1901::gone $rel] [string tolower $sig]] >= 0}]
 }
 proc om_outputs {text} {
     foreach ln [split $text "\n"] { if {[string match {outputs *} $ln]} { return [lindex $ln 1] } }
@@ -410,12 +422,17 @@ if {$NG eq {}} {
             }
         }
         set norun {} ; set notnum {} ; set rawoff {} ; set prtoff {} ; set same {}
-        set absent {} ; set pair {} ; set nconv 0 ; set nbench 0 ; set shown {}
+        set absent {} ; set pair {} ; set nconv 0 ; set nbench 0 ; set shown {} ; set n1901 0
         dict for {rel rs} $bystate {
             set k [string map {/ %} $rel]
             set dir [file join $::scratch run $k]
             set r [opm::run $repo $rel $dir]
-            set conv [lsearch -all -inline -index 4 -not -exact $rs {}]
+            set conv {}
+            foreach c [lsearch -all -inline -index 4 -not -exact $rs {}] {
+                # a current whose ammeter issue 1901 took away is not in the bench
+                if {[om_gone $rel [lindex $c 4]]} { incr n1901 ; continue }
+                lappend conv $c
+            }
             if {[llength $conv]} { incr nbench }
             if {[dict get $r rc] ne {0}} { lappend norun "$rel: [dict get $r rc] [dict get $r why]" ; continue }
             set raw [dict get $r raw]
@@ -487,6 +504,8 @@ if {$NG eq {}} {
             }
         }
         foreach s $shown { puts "note: OM7 shown $s" }
+        check "OM7 the converted currents whose ammeter issue 1901 took out of the bench are passed over here (there are some): no bench holds such a source any more, and what stands in for each is held by test_probes_to_saves_1901 and that issue's receipt" \
+            [expr {$n1901 > 0}] 1
         check "OM7 every bench holding a converted row RUNS on the registry ngspice -- ASE-L's pre-flight admits each measure, the simulator exits 0 (benches > 0; benches that did not)" \
             [list [expr {$nbench > 0}] $norun] {1 {}}
         check "OM7 every converted row is in the MEASURES tree and the Value cell that tree shows is a NUMBER -- not a save without a value, not a refusal, not wave, not blank (rows > 0; rows that are not)" \

@@ -89,7 +89,7 @@ foreach {- b} [regexp -all -inline -line {^\s*group\s+(AR[0-9]+)\s} $::ax_src] {
 # =============================================================================
 group AX1 {
     foreach {ex want} {
-        {i(vd) i(vg) / abs() db20()}   dB
+        {i(c1:n2) i(l1:n1) / abs() db20()}   dB
         {v(out) abs() db20()}          dB
         {v(out) db20()}                dB
         {v(out) abs() log10() 10 *}    dB
@@ -98,13 +98,13 @@ group AX1 {
         {db(v(out))}                   dB
         {vdb(out)}                     dB
         {ph(out)}                      deg
-        {ph(i(vd))}                    deg
+        {ph(i(c1:n2))}                    deg
         {v(out) cph()}                 deg
         {phase(v(out))}                deg
         {phaseDeg(v(out))}             deg
         {vp(out)}                      deg
         {v(out)}                       {}
-        {i(vd)}                        {}
+        {i(c1:n2)}                        {}
         {out}                          {}
         {v(out) abs()}                 {}
         {v(out) abs() log10()}         {}
@@ -118,7 +118,7 @@ group AX1 {
     ## the ASE-L rows the bundled benches really carry, through the same mapping
     ## auto_plot applies before add_trace sees them
     foreach {row want} {
-        {db(if(vd)/if(vg))}  dB
+        {db(if(c1:n2)/if(l1:n1))}  dB
         {dB20(vf(out))}      dB
         {dB10(vf(out))}      dB
         {ph(out)}            deg
@@ -243,7 +243,7 @@ if {!$GUI} {
         }
         return -1
     }
-    set DBX {i(vd) i(vg) / abs() db20()}
+    set DBX {i(c1:n2) i(l1:n1) / abs() db20()}
     group AR1 {
         xschem load $sch
         set key [ase::session_key {*}[ase::design_of_path [file normalize $sch]]]
@@ -260,6 +260,16 @@ if {!$GUI} {
             lappend an $a
         }
         dict set st analyses $an
+        ## THE ROWS ARE THIS SUITE'S OWN since issue 1901. The bench's ammeters Vd and Vg
+        ## are gone, and the rows that stand in for them name the transistor's own pins,
+        ## which the build this suite runs (ver_51) cannot save. The axes are what is
+        ## tested here, so the suite takes two currents of top-level devices that every
+        ## ngspice saves -- a capacitor's and an inductor's terminal -- and their ratio.
+        dict set st outputs {
+            {name ivg expr i(l1:n1) save 1 plot 1}
+            {name ivd expr i(c1:n2) save 1 plot 1}
+            {name dbivdivg expr db(if(c1:n2)/if(l1:n1)) save 1 plot 1}
+        }
         ase::session_update $key $st
         set top [ase::ui::open $key sky130_tests_ase tb_ft_test_2 ngspice_state1]
         update
@@ -275,11 +285,11 @@ if {!$GUI} {
         ax_settle
         set s [ax_strips $key]
         check "AR2 multi-plot: three strips, the dB row's in dB, all log X" \
-            [lsort $s] [lsort [list [list [list $DBX] 1 dB] {i(vd) 1 {}} {i(vg) 1 {}}]]
+            [lsort $s] [lsort [list [list [list $DBX] 1 dB] {i(c1:n2) 1 {}} {i(l1:n1) 1 {}}]]
         set gi [ax_strip_of $key $DBX]
         check "AR2 ...the dB strip's rect carries logx=1 yunit=dB subdivx=8" \
             [lmap t {logx yunit subdivx} {ax_rect $key $gi $t}] {1 dB 8}
-        set gc [ax_strip_of $key i(vd)]
+        set gc [ax_strip_of $key i(c1:n2)]
         check "AR2 ...a current strip's rect: logx=1, no yunit" \
             [lmap t {logx yunit} {ax_rect $key $gc $t}] {1 {}}
         ## the analysis is 1 kHz .. 1000 GHz: X in decades spans it
@@ -330,14 +340,14 @@ if {!$GUI} {
             [lmap e $mine {lrange $e 1 2}] {{1 {}}}
     }
     group AR5 {
-        set errs [pcall wviewer::plot_signals $key [list {ph(i(vd))}] {} newsubwin]
+        set errs [pcall wviewer::plot_signals $key [list {ph(i(c1:n2))}] {} newsubwin]
         ax_settle
-        set gp [ax_strip_of $key ph(i(vd))]
+        set gp [ax_strip_of $key ph(i(c1:n2))]
         check "AR5 a phase column through plot_signals: yunit=deg, log X" \
             [list $errs [lmap t {logx yunit} {ax_rect $key $gp $t}]] {{} {1 deg}}
-        set errs [pcall wviewer::plot_signals $key [list {i(vd) abs() db20()}] {} newsubwin]
+        set errs [pcall wviewer::plot_signals $key [list {i(c1:n2) abs() db20()}] {} newsubwin]
         ax_settle
-        set gd [ax_strip_of $key {i(vd) abs() db20()}]
+        set gd [ax_strip_of $key {i(c1:n2) abs() db20()}]
         check "AR5 a dB RPN through plot_signals: yunit=dB" \
             [list $errs [ax_rect $key $gd yunit]] {{} dB}
     }

@@ -57,6 +57,7 @@ N 180 -620 180 -590 { lab=#net1}
 N 470 -620 470 -580 { lab=OUT}
 N 320 -420 410 -420 { lab=S}
 N 180 -420 320 -420 { lab=S}
+N 320 -390 320 -330 {lab=S}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {sky130_fd_pr/nfet3_01v8_lvt} 160 -500 0 0 {name=M1
 L=0.3
@@ -132,7 +133,6 @@ C {devices/vsource} 750 -470 0 0 {name=V4 value=0.7 only_toplevel=true}
 C {devices/gnd} 750 -440 0 0 {name=l5 lab=GND}
 C {devices/lab_pin} 750 -530 0 1 {name=l6 sig_type=std_logic lab=MINUS}
 C {devices/ngspice_get_expr} 1070 -470 0 1 {name=r10 node="[ngspice::get_current v3]"}
-C {devices/ammeter} 320 -360 0 0 {name=V5}
 C {devices/ngspice_get_expr} 400 -160 0 1 {name=r2 node="[to_eng [ngspice::get_current \{xm5.msky130_fd_pr__nfet_01v8[id]\}] * [ngspice::get_voltage s] ]W"
 descr="power"}
 C {sky130_fd_pr/annotate_fet_params} 180 -340 0 0 {name=annot5 ref=M5}

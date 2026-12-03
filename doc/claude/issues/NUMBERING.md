@@ -5177,7 +5177,13 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   fixed (2026-12-01): xschem reads the sheet on its command line before the `--script` rc
   that registers a workarea's libraries; the launchers now hand the sheet to the rc.
 
-**The next free number is 1901.**
+~~**The next free number is 1901.**~~
+- **1901**: `1901-probes-and-ammeters-in-the-ase-libraries-become-saved-outputs.md`, fixed
+  (2026-12-02): `tools/migrate/probes_to_saves.py` takes spice_probe and ammeter instances
+  out of the two ASE libraries and makes the states save what they saved; Select On Design
+  marks the pins whose currents a session already saves.
+
+**The next free number is 1902.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

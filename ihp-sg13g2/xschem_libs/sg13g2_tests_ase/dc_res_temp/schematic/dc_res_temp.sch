@@ -33,16 +33,16 @@ N 90 -110 240 -110 {
 lab=Vcc}
 N 240 -110 420 -110 {
 lab=Vcc}
+N 90 -70 90 -10 {lab=Vcc}
+N 240 -70 240 -10 {lab=Vcc}
+N 420 -70 420 -10 {lab=Vcc}
 C {devices/gnd} 90 90 0 0 {name=l1 lab=GND}
 C {devices/vsource} -140 0 0 0 {name=Vres value=1.5}
 C {devices/gnd} -140 90 0 0 {name=l3 lab=GND}
 C {devices/title} -130 260 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/lab_pin} -140 -60 2 0 {name=p1 sig_type=std_logic lab=Vcc}
-C {devices/ammeter} 90 -40 0 0 {name=Vsil}
 C {devices/gnd} 240 90 0 0 {name=l2 lab=GND}
-C {devices/ammeter} 240 -40 0 0 {name=Vppd}
 C {devices/gnd} 420 90 0 0 {name=l4 lab=GND}
-C {devices/ammeter} 420 -40 0 0 {name=Vrh}
 C {sg13g2_pr/sub} -30 90 0 0 {name=l6 lab=sub!}
 C {sg13g2_pr/ptap1} -30 60 0 0 {name=R4
 model=ptap1

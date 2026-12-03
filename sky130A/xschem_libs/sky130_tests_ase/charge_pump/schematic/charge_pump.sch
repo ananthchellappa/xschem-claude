@@ -295,6 +295,26 @@ N 240 -610 260 -610 {
 lab=VCC}
 N 1300 -950 2520 -950 {
 lab=HV}
+N 1880 -610 1940 -610 {lab=HV1B}
+N 1210 -800 1270 -800 {lab=HV}
+N 2430 -800 2490 -800 {lab=HV}
+N 640 -610 700 -610 {lab=HV1A}
+N 1480 -610 1540 -610 {lab=VCC}
+N 260 -610 320 -610 {lab=VCC}
+N 2020 -610 2080 -610 {lab=HV2B}
+N 780 -610 840 -610 {lab=HV2A}
+N 350 -740 350 -680 {lab=VCC}
+N 750 -740 750 -680 {lab=HV1A}
+N 1570 -740 1570 -680 {lab=VCC}
+N 1990 -740 1990 -680 {lab=HV1B}
+N 1600 -610 1660 -610 {lab=HV1B}
+N 380 -610 440 -610 {lab=HV1A}
+N 350 -500 350 -560 {lab=G1A}
+N 750 -500 750 -560 {lab=G2A}
+N 1160 -500 1160 -560 {lab=G3A}
+N 1570 -500 1570 -560 {lab=G1B}
+N 1990 -500 1990 -560 {lab=G2B}
+N 2380 -500 2380 -560 {lab=G3B}
 C {sky130_fd_pr/nfet_g5v0d10v5} 350 -590 3 0 {name=M1
 L=0.5
 W=8
@@ -481,23 +501,3 @@ C {devices/lab_wire} 1560 -410 0 0 {name=p31 sig_type=std_logic lab=G1B}
 C {devices/lab_wire} 1980 -410 0 0 {name=p32 sig_type=std_logic lab=G2B}
 C {devices/lab_wire} 2370 -410 0 0 {name=p33 sig_type=std_logic lab=G3B}
 C {devices/lab_pin} 1360 -610 0 0 {name=p34 lab=VCC}
-C {devices/ammeter} 1910 -610 3 0 {name=V1 savecurrent=true}
-C {devices/ammeter} 1240 -800 3 0 {name=V2 savecurrent=true}
-C {devices/ammeter} 2460 -800 3 0 {name=V3 savecurrent=true}
-C {devices/ammeter} 670 -610 3 0 {name=V4 savecurrent=true}
-C {devices/ammeter} 1510 -610 3 0 {name=V5 savecurrent=true}
-C {devices/ammeter} 290 -610 3 0 {name=V6 savecurrent=true}
-C {devices/ammeter} 2050 -610 3 0 {name=V7 savecurrent=true}
-C {devices/ammeter} 810 -610 3 0 {name=V8 savecurrent=true}
-C {devices/ammeter} 350 -710 0 0 {name=V9 savecurrent=true}
-C {devices/ammeter} 750 -710 0 0 {name=V10 savecurrent=true}
-C {devices/ammeter} 1570 -710 0 0 {name=V11 savecurrent=true}
-C {devices/ammeter} 1990 -710 0 0 {name=V12 savecurrent=true}
-C {devices/ammeter} 1630 -610 3 0 {name=V13 savecurrent=true}
-C {devices/ammeter} 410 -610 3 0 {name=V14 savecurrent=true}
-C {devices/ammeter} 350 -530 2 0 {name=V15 savecurrent=true}
-C {devices/ammeter} 750 -530 2 0 {name=V16 savecurrent=true}
-C {devices/ammeter} 1160 -530 2 0 {name=V17 savecurrent=true}
-C {devices/ammeter} 1570 -530 2 0 {name=V18 savecurrent=true}
-C {devices/ammeter} 1990 -530 2 0 {name=V19 savecurrent=true}
-C {devices/ammeter} 2380 -530 2 0 {name=V20 savecurrent=true}

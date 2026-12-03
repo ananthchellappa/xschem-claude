@@ -33,6 +33,7 @@ N 400 -200 450 -200 {
 lab=VTH2}
 N 140 -200 190 -200 {
 lab=VTH1}
+N 230 -420 230 -360 {lab=VSS}
 C {devices/lab_pin} 260 -200 0 1 {name=p23 lab=VSS}
 C {sky130_fd_pr/nfet_01v8} 210 -200 0 0 {name=M18
 L=0.15
@@ -55,7 +56,6 @@ spiceprefix=X}
 C {devices/lab_pin} 490 -250 0 1 {name=l1 lab=VTH2}
 C {devices/lab_pin} 490 -120 0 0 {name=p2 lab=VSS}
 C {devices/lab_pin} 490 -440 0 0 {name=p3 lab=VSS}
-C {devices/ammeter} 230 -390 0 0 {name=V1 savecurrent=true}
 C {devices/title} 160 -30 0 0 {name=l2 author="Stefan Schippers"}
 C {devices/isource} 490 -310 0 0 {name=I1 value=100n
 lvs_format=" "}

@@ -238,6 +238,7 @@ group TD {
 # "state#index" -> the measure the row now holds.  A row R-OUT11 made a
 # measure on purpose is exempt from TM and supersedes TR's save, but only at
 # exactly the table's text.
+source [file join $here p2s_1901_states.tcl]
 proc tm_opmeasures {} {
     set out [dict create]
     set fh [open [file join $::here data op_measures.txt] r] ; set t [read $fh] ; close $fh
@@ -259,10 +260,13 @@ group TM {
     set nst 0 ; set nrows 0 ; set nsave 0 ; set bare {} ; set neg 0 ; set nopm 0
     foreach f $files {
         if {[catch {set fh [open $f r]; set t [read $fh]; close $fh}]} continue
+        set rel [string range [file normalize $f] [string length $repo/] end]
+        ## read as it stood before issue 1901 (tests/headless/p2s_1901_states.tcl): that
+        ## run rewrote rows of this table's, `idc(Vd)` being `-idc(vds)` now
+        set t [p2s1901::before_text $rel $t]
         set outs {}
         foreach ln [split $t "\n"] { if {[string match {outputs *} $ln]} { set outs [lindex $ln 1] } }
         incr nst
-        set rel [string range [file normalize $f] [string length $repo/] end]
         set i -1
         foreach o $outs {
             incr i
@@ -314,7 +318,8 @@ group TR {
         lassign $r rel idx name pre migrated reverted
         if {![dict exists $cache $rel]} {
             set outs {}
-            catch {set fh [open [file join $repo $rel] r]; set outs [tr_outputs [read $fh]]; close $fh}
+            ## as it stood before issue 1901, as in TM
+            catch {set fh [open [file join $repo $rel] r]; set outs [tr_outputs [p2s1901::before_text $rel [read $fh]]]; close $fh}
             dict set cache $rel $outs
         }
         set o [lindex [dict get $cache $rel] $idx]

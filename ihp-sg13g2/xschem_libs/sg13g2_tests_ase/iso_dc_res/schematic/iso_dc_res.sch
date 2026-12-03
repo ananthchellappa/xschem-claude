@@ -52,12 +52,12 @@ N 40 -460 160 -460 {lab=Vss}
 N 170 -100 170 -80 {lab=GND}
 N 40 -320 260 -320 {lab=Vss}
 N 40 -460 40 -320 {lab=Vss}
+N 160 -620 160 -560 {lab=Vcc}
+N 310 -620 310 -560 {lab=Vcc}
+N 490 -620 490 -560 {lab=Vcc}
 C {devices/vsource} 40 -550 0 0 {name=Vres value=1.2}
 C {devices/title} 170 0 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/lab_pin} 40 -610 2 0 {name=p1 sig_type=std_logic lab=Vcc}
-C {devices/ammeter} 160 -590 0 0 {name=Vsil}
-C {devices/ammeter} 310 -590 0 0 {name=Vppd}
-C {devices/ammeter} 490 -590 0 0 {name=Vrh}
 C {sg13g2_pr/rsil} 160 -510 0 0 {name=R1
 w=1.5e-6
 l=10.5e-6

@@ -137,20 +137,33 @@ N 2840 -180 2840 -150 {
 lab=#net17}
 N 2840 -470 2840 -240 {
 lab=D5v0}
+N 690 -370 690 -310 {lab=D1v8}
+N 1190 -370 1190 -310 {lab=D3v3}
+N 940 -370 940 -310 {lab=D1v8}
+N 1440 -370 1440 -310 {lab=D5v0}
+N 1690 -370 1690 -310 {lab=D10v5}
+N 1940 -370 1940 -310 {lab=D16v0}
+N 2190 -370 2190 -310 {lab=D1v8}
+N 2430 -370 2430 -310 {lab=D1v8}
+N 2670 -370 2670 -310 {lab=D1v8}
+N 790 -230 790 -170 {lab=D1v8}
+N 1040 -230 1040 -170 {lab=D1v8}
+N 1290 -230 1290 -170 {lab=D3v3}
+N 1540 -230 1540 -170 {lab=D5v0}
+N 1790 -230 1790 -170 {lab=D10v5}
+N 2040 -230 2040 -170 {lab=D16v0}
+N 2290 -230 2290 -170 {lab=D1v8}
+N 2840 -240 2840 -180 {lab=D5v0}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/lab_pin} 640 -390 0 0 {name=p17 lab=D1v8}
 C {devices/lab_pin} 690 -210 0 1 {name=p3 lab=S}
 C {devices/lab_pin} 710 -260 0 1 {name=p4 lab=B}
-C {devices/ammeter} 690 -340 0 0 {name=Vd1 current=5.7132e-04}
 C {devices/lab_pin} 1190 -210 0 1 {name=p12 lab=S}
 C {devices/lab_pin} 1210 -260 0 1 {name=p13 lab=B}
-C {devices/ammeter} 1190 -340 0 0 {name=Vd3 current=5.6511e-04}
 C {devices/lab_pin} 940 -210 0 1 {name=p16 lab=S}
 C {devices/lab_pin} 960 -260 0 1 {name=p21 lab=B}
-C {devices/ammeter} 940 -340 0 0 {name=Vd2  current=5.0094e-04}
 C {devices/lab_pin} 1440 -210 0 1 {name=p7 lab=S}
 C {devices/lab_pin} 1460 -260 0 1 {name=p8 lab=B}
-C {devices/ammeter} 1440 -340 0 0 {name=Vd4 current=6.2333e-04}
 C {devices/lab_pin} 640 -430 0 0 {name=p9 lab=D3v3}
 C {devices/lab_pin} 640 -470 0 0 {name=p14 lab=D5v0}
 C {devices/vcvs} 960 -670 0 0 {name=E1 value='5/1.8'}
@@ -179,7 +192,6 @@ C {devices/lab_pin} 1130 -260 0 0 {name=p11 lab=G3v3}
 C {devices/lab_pin} 1380 -260 0 0 {name=p15 lab=G5v0}
 C {devices/lab_pin} 1690 -210 0 1 {name=p1 lab=S}
 C {devices/lab_pin} 1710 -260 0 1 {name=p5 lab=B}
-C {devices/ammeter} 1690 -340 0 0 {name=Vd5 current=0.005218}
 C {devices/lab_pin} 1630 -260 0 0 {name=p10 lab=G5v0}
 C {devices/lab_pin} 640 -510 0 0 {name=p22 lab=D10v5}
 C {devices/vcvs} 1140 -670 0 0 {name=E5 value='10.5/1.8'}
@@ -196,11 +208,9 @@ C {devices/lab_pin} 1280 -690 0 0 {name=p36 lab=D1v8}
 C {devices/lab_pin} 1320 -640 0 1 {name=p37 lab=0}
 C {devices/lab_pin} 1320 -720 0 1 {name=p38 lab=D16v0}
 C {devices/lab_pin} 1280 -650 0 0 {name=p39 lab=0}
-C {devices/ammeter} 1940 -340 0 0 {name=Vd6 current=0.003311}
 C {devices/lab_pin} 2190 -210 0 1 {name=p40 lab=S}
 C {devices/lab_pin} 2210 -260 0 1 {name=p41 lab=B}
 C {devices/lab_pin} 2130 -260 0 0 {name=p42 lab=G1v8}
-C {devices/ammeter} 2190 -340 0 0 {name=Vd7 current=0.001217}
 C {devices/lab_pin} 640 -590 0 0 {name=p43 lab=D20v0}
 C {devices/vcvs} 1490 -670 0 0 {name=E7 value='20.0/1.8'}
 C {devices/lab_pin} 1450 -690 0 0 {name=p44 lab=D1v8}
@@ -250,7 +260,6 @@ spiceprefix=X}
 C {devices/lab_pin} 2430 -210 0 1 {name=p51 lab=S}
 C {devices/lab_pin} 2450 -260 0 1 {name=p52 lab=B}
 C {devices/lab_pin} 2370 -260 0 0 {name=p53 lab=G1v8}
-C {devices/ammeter} 2430 -340 0 0 {name=Vd8 current=0.001321}
 C {sky130_fd_pr/nfet_20v0} 2170 -260 0 0 {name=M7
 L=0.5
 W=40
@@ -267,7 +276,6 @@ spiceprefix=X
 }
 C {devices/lab_pin} 2670 -210 0 1 {name=p54 lab=S}
 C {devices/lab_pin} 2690 -260 0 1 {name=p55 lab=B}
-C {devices/ammeter} 2670 -340 0 0 {name=Vd9 current=5.4633e-04}
 C {devices/lab_pin} 2610 -260 0 0 {name=p56 lab=G1v8}
 C {sky130_fd_pr/nfet_01v8_lvt_nf} 2650 -260 0 0 {name=M9
 L=0.15
@@ -280,26 +288,19 @@ C {devices/ngspice_probe} 780 -720 0 0 {name=r1}
 C {devices/ngspice_probe} 1100 -690 0 1 {name=r1}
 C {devices/ngspice_probe} 640 -260 0 1 {name=r1}
 C {devices/lab_pin} 790 -70 0 1 {name=p57 lab=S}
-C {devices/ammeter} 790 -200 0 0 {name=Vd10 current=5.7132e-04}
 C {devices/lab_pin} 1290 -70 0 1 {name=p59 lab=S}
-C {devices/ammeter} 1040 -200 0 0 {name=Vd11 current=5.6511e-04}
 C {devices/lab_pin} 1040 -70 0 1 {name=p61 lab=S}
-C {devices/ammeter} 1290 -200 0 0 {name=Vd12  current=5.0094e-04}
 C {devices/lab_pin} 1540 -70 0 1 {name=p63 lab=S}
-C {devices/ammeter} 1540 -200 0 0 {name=Vd13 current=6.2333e-04}
 C {devices/lab_pin} 730 -120 0 0 {name=p65 lab=G1v8}
 C {devices/lab_pin} 980 -120 0 0 {name=p66 lab=G1v8}
 C {devices/lab_pin} 1230 -120 0 0 {name=p67 lab=G3v3}
 C {devices/lab_pin} 1480 -120 0 0 {name=p68 lab=G5v0}
 C {devices/lab_pin} 1790 -70 0 1 {name=p69 lab=S}
-C {devices/ammeter} 1790 -200 0 0 {name=Vd14 current=0.005218}
 C {devices/lab_pin} 1730 -120 0 0 {name=p71 lab=G5v0}
 C {devices/lab_pin} 2040 -70 0 1 {name=p72 lab=S}
 C {devices/lab_pin} 1980 -120 0 0 {name=p74 lab=G5v0}
-C {devices/ammeter} 2040 -200 0 0 {name=Vd15 current=0.003311}
 C {devices/lab_pin} 2290 -70 0 1 {name=p75 lab=S}
 C {devices/lab_pin} 2230 -120 0 0 {name=p77 lab=G1v8}
-C {devices/ammeter} 2290 -200 0 0 {name=Vd16 current=0.001217}
 C {sky130_fd_pr/nfet3_01v8_lvt} 770 -120 0 0 {name=M10
 L=0.15
 W=1
@@ -362,7 +363,6 @@ spiceprefix=X
 C {devices/lab_pin} 2840 -70 0 1 {name=p58 lab=S}
 C {devices/lab_pin} 2860 -120 0 1 {name=p60 lab=B}
 C {devices/lab_pin} 2800 -120 0 0 {name=p64 lab=G5v0}
-C {devices/ammeter} 2840 -210 0 0 {name=Vd17 current=5.4633e-04}
 C {devices/code} -10 -1390 0 0 {name=ASE_KEEP1
 only_toplevel=true
 value="

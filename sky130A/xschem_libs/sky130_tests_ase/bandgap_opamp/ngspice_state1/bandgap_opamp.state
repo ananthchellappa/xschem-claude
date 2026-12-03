@@ -6,7 +6,7 @@ temperature 27
 models {{file {$::SKYWATER_MODELS/sky130.lib.spice} section tt}}
 variables {}
 analyses {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 0}}
-outputs {{name vbg expr vbg save 1 plot 1} {name x1plus expr x1.plus save 1 plot 1} {name x1minus expr x1.minus save 1 plot 1} {name x1adj expr x1.adj save 1 plot 1}}
+outputs {{name vbg expr vbg save 1 plot 1} {name x1plus expr x1.plus save 1 plot 1} {name x1minus expr x1.minus save 1 plot 1} {name x1adj expr x1.adj save 1 plot 1} {name {} expr v(g2) plot 0 save 1} {name {} expr i(xm6:s) plot 0 save 1} {name {} expr i(xm20:s) plot 0 save 1} {name {} expr i(xm5:s) plot 0 save 1} {name {} expr i(xm11:s) plot 0 save 1} {name {} expr i(xm3:s) plot 0 save 1} {name {} expr i(xm4:d) plot 0 save 1}}
 save_all_v 0
 save_all_i 0
 options {}

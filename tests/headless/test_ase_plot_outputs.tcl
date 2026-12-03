@@ -2412,7 +2412,11 @@ if {!$GUI} {
         set want {}
         foreach o [ase::state_get [ase::session_state $key] outputs] {
             if {[ase::state_get $o plot 0] eq {1} && [ase::output_is_plain [ase::state_get $o expr]]} {
-                lappend want [ase::state_get $o expr]
+                ## a trace holds the row's text as the viewer takes it (ase::ui::plot_map_expr):
+                ## the row itself, but for a negated signal, which is its postfix. The bench
+                ## has had one since issue 1901: its supply current is `-i(v2)`, the source
+                ## that stood behind the ammeter the row used to name.
+                lappend want [ase::ui::plot_map_expr [ase::state_get $o expr]]
             }
         }
         check "PR5 the auto graph holds exactly the ticked signal rows (derived from the state), and no measure" \

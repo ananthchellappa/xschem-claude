@@ -3796,6 +3796,21 @@ proc ase::ui::sod_prompt_pump {key} {
   variable sod
   if {![info exists sod(active)] || $sod(active) ne $key} return
   if {![info exists sod($key,canvas)] || ![info exists sod($key,prompt)]} return
+  ## issue 1901: a sheet shown for the first time since the mode was entered (a
+  ## descend, another tab) gets the marks of what the session saves there; one
+  ## that was marked and shows no marker any more (`unhilight_all`, the file
+  ## loaded again) gets them back. Otherwise a tick costs three reads of the
+  ## engine, and a fourth on a sheet that carries marks.
+  if {[info exists sod($key,mode)] && $sod($key,mode) eq {outputs}} {
+    set sid [ase::ui::sod_sheet_id]
+    if {$sid ne {}} {
+      if {![info exists sod($key,marked,$sid)]} {
+        catch {ase::ui::sod_mark_saved $key}
+      } elseif {$sod($key,marked,$sid) > 0 && [ase::ui::sod_marks_shown] == 0} {
+        catch {ase::ui::sod_mark_saved $key}
+      }
+    }
+  }
   if {![ase::ui::sod_covered $sod($key,canvas)]} {
     set text $sod($key,prompt)
     catch {set text [ase::ui::sod_prompt_now $key]}
@@ -4192,6 +4207,9 @@ proc ase::ui::select_on_design {key flavor {mode outputs} {do_raise 1} {recs {}}
   set sod($key,prompt) [ase::ui::sod_prompt_base $mode]
   if {$mode eq {diff}} { set sod($key,prompt) [ase::ui::pd_prompt $key] }
   set sod(active) $key
+  ## issue 1901: the terminal currents the session already saves show as
+  ## ellipses on their pins from the moment the mode is entered
+  if {$mode eq {outputs}} { catch {ase::ui::sod_mark_saved $key} }
   ase::ui::sod_prompt_set $cv $sod($key,prompt)
   ase::ui::sod_prompt_pump $key
   if {$mode eq {diff}} {
@@ -6208,6 +6226,171 @@ proc ase::ui::sod_source_standin_notes {term nm exs} {
 # pick.
 proc ase::ui::sod_mark_pin {pin} {
   return [expr {[catch {xschem pin_marker add -layer 16 -tag save {*}$pin}] ? 0 : 1}]
+}
+
+# WHAT IS ALREADY SAVED SHOWS ON THE SHEET (issue 1901). Entering either Outputs
+# flavour of Select On Design marks the pins of the sheet shown whose terminal
+# current the session already asks its simulator for, with the same ellipse a
+# pick leaves (sod_mark_pin: layer 16, tag `save`). Until this the ellipse was
+# only on pins clicked during the mode, so a bench whose currents were chosen
+# in an earlier sitting showed none of them.
+#
+# "Asks for" is ase::probe_asked, the list the deck's `.probe` cards are written
+# from: a Saves row with Save or Plot ticked, and every terminal a Measures row
+# or a measurement reads. A source's own current (`i(v1)`) is no pin's and gets
+# no mark. Nor does a pin whose current cannot be named on this sheet
+# (sod_terminal_resolve refuses it: flat netlisting, a block above that carries
+# a spiceprefix).
+#
+# The names a session holds, as a dict (a set): lower case, unless the session
+# asks its simulator to tell upper case from lower, when `RA` and `ra` are two
+# devices.
+proc ase::ui::sod_saved_terminals {key} {
+  set out [dict create]
+  set st {}
+  catch {set st [ase::session_state $key]}
+  if {$st eq {}} { return $out }
+  set fold [expr {[ase::ui::sod_case_mode $key] ne {distinguish}}]
+  foreach sg [ase::probe_asked $st] { dict set out [expr {$fold ? [string tolower $sg] : $sg}] 1 }
+  return $out
+}
+
+# The pins of the SHEET SHOWN whose terminal current session `key` saves, each
+# as {<instance index> <pin index>}: what sod_mark_pin takes.
+#
+# A saved name is `i(<path>:<tname>)`, and only the engine knows what a pin's
+# current is called (ase::ui::sod_terminal_resolve: the element's letter, the
+# callee's ports, the model files). So the question is put forwards, pin by
+# pin, and never by taking a name apart. To keep that to the instances that
+# can matter, a name is first cut to what stands between this sheet's own path
+# and the colon -- the element, `xm6` -- and an instance is asked only when its
+# own name is part of one of those (`M6` in `xm6`; a bus `M1[3:0]` by the part
+# ahead of the bracket). That test only saves work: a pin is named when its
+# whole resolved name is a saved one. A sheet none of whose instances pass
+# costs one walk of its instance list.
+#
+# {} when the window does not show the session's design or a sheet below it
+# (sod_design_shown): the names are of that design's deck.
+proc ase::ui::sod_saved_pins {key} {
+  set saved [ase::ui::sod_saved_terminals $key]
+  if {![dict size $saved]} { return {} }
+  if {![ase::ui::sod_design_shown $key]} { return {} }
+  set cmode [ase::ui::sod_case_mode $key]
+  set fold [expr {$cmode ne {distinguish}}]
+  set rel [ase::ui::sod_rel_path [ase::ui::sod_base_level $key]]
+  if {$fold} { set rel [string tolower $rel] }
+  set elems {}
+  dict for {sg _} $saved {
+    set sp [ase::probe_split $sg]
+    if {$sp eq {}} { continue }
+    set path [lindex $sp 0]
+    if {$rel ne {} && [string first $rel $path] != 0} { continue }
+    set rest [string range $path [string length $rel] end]
+    if {$rest ne {}} { lappend elems [string tolower $rest] }
+  }
+  if {![llength $elems]} { return {} }
+  set out {}
+  set n -1
+  foreach {iname sym type} [xschem instance_list] {
+    incr n
+    set part [string tolower [lindex [split $iname {[}] 0]]
+    if {$part eq {}} { continue }
+    set may 0
+    foreach e $elems { if {[string first $part $e] >= 0} { set may 1; break } }
+    if {!$may} { continue }
+    if {[catch {ase::ui::sod_term_pins $n} pins]} { continue }
+    foreach row $pins {
+      if {[lindex $row 2]} { continue }
+      set j [lindex $row 0]
+      if {[catch {ase::ui::sod_terminal_resolve $key [dict create inst $n pin $j]} nm]} { continue }
+      if {[catch {dict get $nm ok} ok] || !$ok} { continue }
+      foreach t [dict get $nm tokens] {
+        set ex [ase::ui::sod_expr terminal $t $cmode]
+        if {$fold} { set ex [string tolower $ex] }
+        if {[dict exists $saved $ex]} {
+          lappend out [list $n $j]
+          break
+        }
+      }
+    }
+  }
+  return $out
+}
+
+# Which sheet a window shows, as one word list: what sod_mark_saved remembers
+# having marked and the prompt's timer looks up.
+proc ase::ui::sod_sheet_id {} {
+  set id {}
+  catch {set id [list [xschem get current_win_path] [xschem get sch_path] [xschem get schname]]}
+  return $id
+}
+
+# How many pin markers stand on the sheet shown, of any tag.
+proc ase::ui::sod_marks_shown {} {
+  set n 0
+  catch {
+    foreach m [xschem pin_marker list] { if {[lindex $m 5] ne {}} { incr n } }
+  }
+  return $n
+}
+
+# Mark them. Answers how many pins of the sheet shown carry a marker for a
+# saved current afterwards, or -1 when nothing was done because the editor is in
+# the middle of a command (a move, a wire): the pass redraws, so it waits, and
+# the timer asks again on its next tick.
+#
+# EACH SHEET IS MARKED ONCE WHILE THE MODE IS UP, the first time it is shown:
+# the count is kept per sheet (window, hierarchy path, file), and a marker is
+# kept by the engine per hierarchy path, so the ones of a sheet left behind are
+# there again on the way back and coming back to a window costs nothing. The
+# timer (sod_prompt_pump) asks again only for a sheet that was marked and shows
+# no marker at all any more -- after `unhilight_all`, or after the file was
+# loaded again -- so those come back within a tick.
+#
+# A PIN THAT CARRIES A MARKER ALREADY KEEPS IT. Direct Plot's ellipse is in its
+# trace's colour and has to outlive this mode; marking over it would give it
+# this mode's tag, and the mode's end would take it away.
+#
+# One redraw for all of them. Nothing here may break the mode: every engine
+# call is under catch, and a sheet whose pins could not be worked out counts as
+# marked with nothing (the pass costs tens of milliseconds, and the timer must
+# not repeat it on every tick).
+#
+# NOT FOLLOWED: a row added to or deleted from the Outputs pane while the mode
+# is up changes no mark on a sheet already marked, until the mode is entered
+# again. (A pick in the mode marks its own pin, as before.)
+proc ase::ui::sod_mark_saved {key} {
+  variable sod
+  ## (bit 8 of the editor's state only says that something is selected)
+  set busy 0
+  catch {set busy [xschem get ui_state]}
+  if {[string is integer -strict $busy] && ($busy & ~8) != 0} { return -1 }
+  set id [ase::ui::sod_sheet_id]
+  if {[catch {ase::ui::sod_saved_pins $key} pins]} {
+    ## recorded as marked with nothing, so the timer does not ask on every tick
+    set sod($key,marked,$id) 0
+    return 0
+  }
+  set have [dict create]
+  set path {}
+  catch {set path [xschem get sch_path]}
+  catch {
+    foreach m [xschem pin_marker list] {
+      if {[lindex $m 0] eq $path} { dict set have [list [lindex $m 1] [lindex $m 2]] 1 }
+    }
+  }
+  set names {}
+  catch { foreach {iname sym type} [xschem instance_list] { lappend names $iname } }
+  set n 0
+  set shown 0
+  foreach p $pins {
+    lassign $p i j
+    if {[dict exists $have [list [lindex $names $i] $j]]} { incr shown ; continue }
+    if {![catch {xschem pin_marker add -fast -layer 16 -tag save {*}$p}]} { incr n ; incr shown }
+  }
+  if {$n} { catch {xschem redraw} }
+  set sod($key,marked,$id) $shown
+  return $shown
 }
 
 # WOULD THE ROWS OF A PIN PICK BE TERMINAL ROWS? `toks` are the tokens the pin

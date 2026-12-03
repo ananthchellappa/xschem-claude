@@ -1608,6 +1608,9 @@ group PG20 {
         [list $amark [pg_binds $cv] [pg20_marked] [pg20_sodup] [pcall calc::pick_running] [pg20_sel $cv]] \
         [list R9 [pg_free] {} 0 0 $r9]
     # --- B: Select On Design is up, and a selector is pressed ---------------------
+    # (From here on a list of marked pins also holds the pins picked in the bands
+    # before: their rows are in the session, and since issue 1901 entering Select On
+    # Design marks every pin whose current the session already saves.)
     set sodr [pg20_sod]
     pg_click $cv {*}[pg19_pin R8 M]
     set b0 [list $sodr [pg20_sodup] [pg20_marked] [pg20_press $cv]]
@@ -1618,8 +1621,8 @@ group PG20 {
     check "PG20 B fixture: Select On Design is up with R8's pin marked, and a selector that REFUSES to arm -- `vs`, this run wrote no DC sweep -- leaves it exactly so: still active, its marker still on the sheet, the press slot still its own, and nothing armed here.  Only an arm that is going ahead ends the other mode" \
         [list $b0 [lindex [pcall calc::status_history] 0] [pcall calc::pick_running] \
               [pg20_sodup] [pg20_marked] [pg20_press $cv]] \
-        [list [list 1 1 R8 sod] {selector vs: this result has no DC sweep analysis} 0 \
-              1 R8 sod]
+        [list [list 1 1 {R9 R8} sod] {selector vs: this result has no DC sweep analysis} 0 \
+              1 {R9 R8} sod]
     set ::pg20_order {}
     trace add execution ::calc::pick_end_sod enter {pg20_note sod}
     trace add execution ::ase::ui::design_window enter {pg20_note window}
@@ -1655,7 +1658,7 @@ group PG20 {
     check "PG20 J, the sequence the miss sentence invites: `it`, a miss, Select On Design, a pin picked there, then `it` pressed again -- which now ARMS, because entering Select On Design had ended the pick, and ends Select On Design with its marker -- a miss, Escape, Select On Design once more and Escape.  At the end the five slots are an unseized canvas's, no marker is left, neither mode is up, nothing is armed in the grid, and an ordinary click selects" \
         [list $jmark $j1 [pg_binds $cv] [pg20_marked] [pg20_sodup] [pcall calc::pick_running] \
               [set ::calc::selmode] [pg20_sel $cv]] \
-        [list Vsq {1 0 {}} [pg_free] {} 0 0 {} $r9]
+        [list {R9 R8 Vsq} {1 0 {}} [pg_free] {} 0 0 {} $r9]
     # --- W: Select On Design first ---------------------------------------------
     # Before, this order ended on Select On Design's dead press script, and
     # nothing in the session took it off the canvas again.
@@ -1673,7 +1676,7 @@ group PG20 {
     check "PG20 W, the other order: Select On Design, then `it` and a miss, Select On Design again from its menu, a pin picked, Escape -- which already leaves the canvas free -- then `it` pressed and pressed again.  At the end the five slots are an unseized canvas's, no marker is left, neither mode is up, nothing is armed in the grid, and an ordinary click selects" \
         [list $wmark $w1 [pg_binds $cv] [pg20_marked] [pg20_sodup] [pcall calc::pick_running] \
               [set ::calc::selmode] [pg20_sel $cv]] \
-        [list V1 [list [pg_free] 0 0] [pg_free] {} 0 0 {} $r9]
+        [list {Vsq R9 R8 V1} [list [pg_free] 0 0] [pg_free] {} 0 0 {} $r9]
     pcall calc::pick_end cancel
     pcall xschem unselect_all
     .calc.buf delete 1.0 end

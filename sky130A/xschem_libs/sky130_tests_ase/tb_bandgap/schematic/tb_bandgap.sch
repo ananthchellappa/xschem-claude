@@ -47,6 +47,7 @@ N 240 -500 300 -500 {
 lab=START}
 N 240 -480 300 -480 {
 lab=CLK}
+N 650 -340 650 -400 {lab=VCC}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {sky130_tests_ase/bandgap} 450 -460 0 0 {name=x1}
 C {devices/lab_pin} 600 -500 0 1 {name=p1 lab=VBG}
@@ -80,11 +81,3 @@ C {devices/lab_pin} 650 -140 0 0 {name=l6 sig_type=std_logic lab=VSS}
 C {devices/lab_pin} 650 -220 0 1 {name=p6 lab=CLK}
 C {devices/lab_pin} 240 -500 0 0 {name=p8 lab=START}
 C {devices/lab_pin} 240 -480 0 0 {name=p9 lab=CLK}
-C {devices/spice_probe} 600 -500 0 0 {name=p10 attrs=""}
-C {devices/spice_probe} 300 -500 0 1 {name=p11 attrs=""}
-C {devices/spice_probe} 300 -480 0 1 {name=p12 attrs=""}
-C {devices/spice_probe} 300 -460 0 1 {name=p13 attrs=""}
-C {devices/spice_probe} 300 -440 0 1 {name=p14 attrs=""}
-C {devices/spice_probe} 300 -420 0 1 {name=p15 attrs=""}
-C {devices/spice_probe} 240 -220 0 1 {name=p16 attrs=""}
-C {devices/ammeter} 650 -370 2 0 {name=VCC}

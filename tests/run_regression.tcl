@@ -112,6 +112,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_sky130_geometry_guards" \
                  "headless/test_sky130_model_bins" \
                  "headless/test_sky130_geometry_cleanup" \
+                 "headless/test_probes_to_saves_1901" \
                  "headless/test_ase_optsheet_1441" \
                  "headless/test_ase_effective_1442" \
                  "headless/test_ase_meas_1443" \
@@ -1258,6 +1259,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
+                  "headless/test_ase_sod_saved_marks_1901" \
                   "headless/test_ase_plot_difference_1727" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \

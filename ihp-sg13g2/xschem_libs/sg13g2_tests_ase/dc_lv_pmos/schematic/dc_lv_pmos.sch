@@ -32,6 +32,7 @@ N 20 -110 20 -30 {
 lab=#net2}
 N 150 -110 150 -30 {
 lab=#net3}
+N 110 -110 50 -110 {lab=#net3}
 C {devices/gnd} 20 90 0 0 {name=l1 lab=GND}
 C {devices/gnd} -110 90 0 0 {name=l2 lab=GND}
 C {devices/vsource} -110 40 0 0 {name=Vgs value=-0.75}
@@ -47,5 +48,4 @@ m=1
 model=sg13_lv_pmos
 spiceprefix=X
 }
-C {devices/ammeter} 80 -110 1 0 {name=Vd}
 C {sg13g2_pr/annotate_fet_params} 10 -270 0 0 {name=annot1 ref=M1}

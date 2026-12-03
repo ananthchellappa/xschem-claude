@@ -41,9 +41,9 @@ N 670 -140 690 -140 {lab=G}
 N 730 -190 730 -170 {lab=#net1}
 N 730 -110 730 -90 {lab=S}
 N 730 -270 730 -250 { lab=D}
+N 730 -250 730 -190 {lab=D}
 C {devices/lab_pin} 730 -90 0 1 {name=p16 lab=S}
 C {devices/lab_pin} 750 -140 0 1 {name=p21 lab=B}
-C {devices/ammeter} 730 -220 0 0 {name=Vd2  current=5.0094e-04}
 C {devices/lab_pin} 670 -140 0 0 {name=p6 lab=G}
 C {sky130_fd_pr/nfet_01v8} 710 -140 0 0 {name=M2
 L=LENGTH

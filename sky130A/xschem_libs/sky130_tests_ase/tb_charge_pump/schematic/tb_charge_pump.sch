@@ -75,6 +75,10 @@ N 1730 -620 1730 -600 {
 lab=GND}
 N 60 -620 60 -590 {
 lab=VCC}
+N 1730 -200 1730 -140 {lab=HV}
+N 1730 -380 1730 -320 {lab=HV2}
+N 1730 -560 1730 -500 {lab=HV_IDEAL}
+N 1730 -740 1730 -680 {lab=HV_IDEAL2}
 C {sky130_tests_ase/charge_pump} 1480 -210 0 0 {name=x1}
 C {sky130_tests/charge_pump_phasegen} 1230 -120 0 0 {name=x2}
 C {devices/vsource} 60 -560 0 0 {name=V1 value='VCC'}
@@ -102,7 +106,6 @@ C {devices/isource} 1730 -110 0 0 {name=I0 value="pwl 0 0
 + 3u 150u 3.01u 200u
 + 4u 200u 4.01u 250u"}
 C {devices/lab_pin} 1730 -60 0 0 {name=p10 sig_type=std_logic lab=GND}
-C {devices/ammeter} 1730 -170 0 0 {name=Vload}
 C {sky130_tests_ase/charge_pump2} 1480 -390 0 0 {name=x3}
 C {devices/vsource} 60 -300 0 0 {name=V3 value="pulse \{VCC\} 0 0 100p 100p
 + \{PER/2-0.1n\} \{PER\}"}
@@ -123,7 +126,6 @@ C {devices/isource} 1730 -290 0 0 {name=I1 value="pwl 0 0
 + 3u 150u 3.01u 200u
 + 4u 200u 4.01u 250u"}
 C {devices/lab_pin} 1730 -240 0 0 {name=p18 sig_type=std_logic lab=GND}
-C {devices/ammeter} 1730 -350 0 0 {name=Vload1}
 C {devices/noconn} 60 -510 0 1 {name=l3}
 C {devices/capa} 1660 -530 0 0 {name=C3
 m=1
@@ -132,7 +134,6 @@ footprint=1206
 device="ceramic capacitor"}
 C {devices/lab_pin} 1660 -480 0 0 {name=p19 sig_type=std_logic lab=GND}
 C {devices/lab_pin} 1730 -420 0 0 {name=p20 sig_type=std_logic lab=GND}
-C {devices/ammeter} 1730 -530 0 0 {name=Vload2}
 C {devices/lab_pin} 1820 -560 0 1 {name=p21 lab=HV_IDEAL}
 C {sky130_tests/charge_pump_ideal} 1480 -570 0 0 {name=x7}
 C {devices/lab_pin} 1460 -510 0 0 {name=p22 lab=CK}
@@ -157,7 +158,6 @@ footprint=1206
 device="ceramic capacitor"}
 C {devices/lab_pin} 1660 -660 0 0 {name=p26 sig_type=std_logic lab=GND}
 C {devices/lab_pin} 1730 -600 0 0 {name=p27 sig_type=std_logic lab=GND}
-C {devices/ammeter} 1730 -710 0 0 {name=Vload3}
 C {devices/isource} 1730 -650 0 0 {name=I3 value="pwl 0 0 
 + 1u 0 1.01u 100u
 + 2u 100u 2.01u 150u

@@ -35,11 +35,11 @@ N -140 180 -100 180 {
 lab=#net1}
 N -350 40 -350 80 {
 lab=#net1}
+N 40 -60 -20 -60 {lab=Vcc}
 C {devices/title} -130 260 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/gnd} -220 180 0 0 {name=l2 lab=GND}
 C {devices/vsource} 80 10 0 0 {name=Vres value=1.5}
 C {devices/lab_pin} 130 -60 2 0 {name=p2 sig_type=std_logic lab=Vcc}
-C {devices/ammeter} 10 -60 1 0 {name=Vr}
 C {devices/vsource} -170 180 3 0 {name=Vres2 value=0}
 C {sg13g2_pr/ntap1} -100 10 0 0 {name=R4
 model=ntap1

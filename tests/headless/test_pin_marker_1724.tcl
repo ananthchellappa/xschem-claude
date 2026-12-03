@@ -971,6 +971,16 @@ group G5 {
     pg_enter outputs
     pg_at R9 P
     set m1 [pg_marks]
+    # Entering the mode marks the pins the session already saves (issue 1901), and the
+    # first pick's row is one by now. With the row left in, the second entry shows that
+    # pin again, by the row and not by the old mode's marker: that is `m2saved`. Then
+    # the rows are taken out, so that the entry after it shows what this row was
+    # written for: the marker of the mode that was up goes with it.
+    set again0 [pg_enter outputs]
+    set m2saved [pg_marks]
+    set g5st [ase::session_state $PGKEY]
+    dict set g5st outputs {}
+    ase::session_update $PGKEY $g5st
     # entering the mode again ends the one that is up
     set again [pg_enter outputs]
     set m2 [pg_marks]
@@ -984,6 +994,8 @@ group G5 {
     check "G5 THE OTHER WAYS THE MODE ENDS: a second entry ends the mode that is up, and its marker is gone before the new mode's first click; a mode that is only SUSPENDED keeps its marker; and when the window it was on is gone at the resume, the mode is dropped and its marker with it (markers after the first pick; the second entry's answer and the markers after it; after a pick in the new mode; suspended, and the markers then; the resume's answer, the markers, and whether a mode is still up)" \
         [list $m1 $again $m2 $m3 $suspended $m4 $resumed [pg_marks] [pg_mode]] \
         {{{R9 0 16 save}} 1 {} {{R9 1 16 save}} 1 {{R9 1 16 save}} 0 {} 0}
+    check "G5 ...and a second entry while the first pick's row is still in the session marks that pin again, as a current the session saves (issue 1901)" \
+        [list $again0 $m2saved] {1 {{R9 0 16 save}}}
     # the session window closing: it needs a window, so it is read, not driven
     set closecode {}
     foreach l [split [info body ::ase::ui::close] "\n"] { if {![regexp {^\s*#} $l]} { append closecode $l "\n" } }

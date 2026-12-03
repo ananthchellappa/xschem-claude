@@ -1075,6 +1075,8 @@ set G2ALLOW {
     "a PRODUCT tool copied into a user's export directory (ASE-L Tools > Export for Optimizer, FAQ Q92): it starts xschem with DISPLAY removed and its own throwaway HOME by design; fenced by test_ase_optexport OX6"
   tools/migrate/ase_migrate.py *
     "a migration TOOL a person runs on their own library: --verify starts their own xschem on purpose; its test, tools/migrate/test_ase_migrate.py, is armed"
+  tools/migrate/probes_to_saves.py *
+    "a migration TOOL a person runs on their own library (issue 1901): it starts this tree's xschem with DISPLAY removed and a throwaway HOME of its own making (run_helper), to ask it for connectivity and for ASE-L's names; fenced by tests/headless/test_probes_to_saves_1901.tcl, which runs inside xschem"
   tools/migrate/build_ihp_sg13g2.sh {XSCHEM_SRC=$SRC/xschem}
     "names the PDK's libs.tech/xschem DIRECTORY (a source of symbols), not the binary; the script copies files and starts nothing"
   doc/claude/batch_F/eyeball_fixtures.sh {DISPLAY=:0 ./src/xschem}

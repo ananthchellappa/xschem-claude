@@ -91,15 +91,25 @@ N 2080 -580 2080 -560 {lab=#net12}
 N 2080 -660 2080 -640 {lab=S}
 N 2080 -500 2080 -290 { lab=D20v0}
 N 2020 -610 2040 -610 {lab=G5v0}
+N 680 -390 680 -330 {lab=D1v8}
+N 930 -390 930 -330 {lab=D1v8}
+N 1180 -390 1180 -330 {lab=D1v8}
+N 1430 -390 1430 -330 {lab=D10v5}
+N 1690 -390 1690 -330 {lab=D16v0}
+N 1950 -390 1950 -330 {lab=D20v0}
+N 810 -560 810 -500 {lab=D1v8}
+N 1060 -560 1060 -500 {lab=D1v8}
+N 1310 -560 1310 -500 {lab=D1v8}
+N 1560 -560 1560 -500 {lab=D10v5}
+N 1820 -560 1820 -500 {lab=D16v0}
+N 2080 -560 2080 -500 {lab=D20v0}
 C {devices/lab_pin} 680 -490 2 1 {name=p19 lab=S}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/lab_pin} 620 -440 0 0 {name=p2 lab=G1v8}
 C {devices/lab_pin} 700 -440 0 1 {name=p4 lab=B}
-C {devices/ammeter} 680 -360 0 1 {name=Vd1}
 C {devices/lab_pin} 870 -440 0 0 {name=p3 lab=G1v8}
 C {devices/lab_pin} 930 -490 2 0 {name=p12 lab=S}
 C {devices/lab_pin} 950 -440 0 1 {name=p13 lab=B}
-C {devices/ammeter} 930 -360 0 1 {name=Vd2}
 C {devices/lab_pin} 540 -90 0 0 {name=p15 lab=D1v8}
 C {devices/lab_pin} 540 -130 0 0 {name=p16 lab=D3v3}
 C {devices/lab_pin} 540 -170 0 0 {name=p21 lab=D5v0}
@@ -132,7 +142,6 @@ C {devices/lab_pin} 840 -770 0 0 {name=p42 lab=0}
 C {devices/lab_pin} 1120 -440 0 0 {name=p1 lab=G1v8}
 C {devices/lab_pin} 1180 -490 2 0 {name=p5 lab=S}
 C {devices/lab_pin} 1200 -440 0 1 {name=p6 lab=B}
-C {devices/ammeter} 1180 -360 0 1 {name=Vd3}
 C {sky130_fd_pr/pfet_01v8_hvt} 1160 -440 0 0 {name=M3
 L=0.15
 W=1
@@ -143,7 +152,6 @@ spiceprefix=X
 C {devices/lab_pin} 1370 -440 0 0 {name=p7 lab=G5v0}
 C {devices/lab_pin} 1430 -490 2 0 {name=p8 lab=S}
 C {devices/lab_pin} 1450 -440 0 1 {name=p9 lab=B}
-C {devices/ammeter} 1430 -360 0 1 {name=Vd4}
 C {sky130_fd_pr/pfet_g5v0d10v5} 1410 -440 0 0 {name=M4
 L=0.5
 W=1
@@ -168,7 +176,6 @@ spiceprefix=X
 C {devices/lab_pin} 1630 -440 0 0 {name=p10 lab=G5v0}
 C {devices/lab_pin} 1690 -490 2 0 {name=p11 lab=S}
 C {devices/lab_pin} 1710 -440 0 1 {name=p14 lab=B}
-C {devices/ammeter} 1690 -360 0 1 {name=Vd5}
 C {sky130_fd_pr/pfet_g5v0d16v0} 1670 -440 0 0 {name=M5
 L=0.66
 W=5.0
@@ -200,17 +207,13 @@ spiceprefix=X
 }
 C {devices/lab_pin} 1950 -490 2 0 {name=p48 lab=S}
 C {devices/lab_pin} 1970 -440 0 1 {name=p49 lab=B}
-C {devices/ammeter} 1950 -360 0 1 {name=Vd6}
 C {devices/lab_pin} 1890 -440 0 0 {name=p55 lab=G5v0}
 C {devices/lab_pin} 810 -660 2 1 {name=p56 lab=S}
 C {devices/lab_pin} 750 -610 0 0 {name=p57 lab=G1v8}
-C {devices/ammeter} 810 -530 0 1 {name=Vd7}
 C {devices/lab_pin} 1000 -610 0 0 {name=p59 lab=G1v8}
 C {devices/lab_pin} 1060 -660 2 0 {name=p60 lab=S}
-C {devices/ammeter} 1060 -530 0 1 {name=Vd8}
 C {devices/lab_pin} 1250 -610 0 0 {name=p62 lab=G1v8}
 C {devices/lab_pin} 1310 -660 2 0 {name=p63 lab=S}
-C {devices/ammeter} 1310 -530 0 1 {name=Vd9}
 C {sky130_fd_pr/pfet3_01v8_hvt} 1290 -610 0 0 {name=M9
 L=0.15
 W=1
@@ -220,7 +223,6 @@ spiceprefix=X
 body=B}
 C {devices/lab_pin} 1500 -610 0 0 {name=p65 lab=G5v0}
 C {devices/lab_pin} 1560 -660 2 0 {name=p66 lab=S}
-C {devices/ammeter} 1560 -530 0 1 {name=Vd10}
 C {sky130_fd_pr/pfet3_g5v0d10v5} 1540 -610 0 0 {name=M10
 L=0.5
 W=1
@@ -244,7 +246,6 @@ spiceprefix=X
 body=B}
 C {devices/lab_pin} 1760 -610 0 0 {name=p68 lab=G5v0}
 C {devices/lab_pin} 1820 -660 2 0 {name=p69 lab=S}
-C {devices/ammeter} 1820 -530 0 1 {name=Vd11}
 C {sky130_fd_pr/pfet3_g5v0d16v0} 1800 -610 0 0 {name=M11
 L=0.66
 W=5.0
@@ -260,7 +261,6 @@ model=pfet_20v0
 spiceprefix=X
 body=B}
 C {devices/lab_pin} 2080 -660 2 0 {name=p71 lab=S}
-C {devices/ammeter} 2080 -530 0 1 {name=Vd12}
 C {devices/lab_pin} 2020 -610 0 0 {name=p73 lab=G5v0}
 C {devices/code} 0 -1290 0 0 {name=ASE_KEEP1
 only_toplevel=true

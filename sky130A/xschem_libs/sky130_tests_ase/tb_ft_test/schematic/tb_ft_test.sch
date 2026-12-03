@@ -55,6 +55,8 @@ N 340 -460 340 -420 {lab=#net2}
 N 310 -420 340 -420 {lab=#net2}
 N 310 -300 350 -300 {lab=G}
 N 410 -300 430 -300 {lab=#net3}
+N 470 -410 470 -350 {lab=D}
+N 350 -300 410 -300 {lab=G}
 C {sky130_fd_pr/nfet3_01v8_lvt} 450 -300 0 0 {name=M_DUT
 L=0.15
 W=10
@@ -69,8 +71,6 @@ C {devices/gnd} 470 -110 0 0 {name=l1 lab=GND}
 C {devices/lab_wire} 260 -340 0 0 {name=l3 sig_type=std_logic lab=G}
 C {devices/title} 160 -30 0 0 {name=l4 author="Rafael Marinho"}
 C {sky130_fd_pr/annotate_fet_params} 460 -232.6817735695556 0 1 {name=annot1 ref=M_DUT}
-C {devices/ammeter} 470 -380 0 0 {name=Vd savecurrent=true spice_ignore=0}
-C {devices/ammeter} 380 -300 3 0 {name=Vg savecurrent=true spice_ignore=0}
 C {sky130_fd_pr/nfet3_01v8_lvt} 200 -300 0 1 {name=M_BIAS
 L=0.15
 W=10

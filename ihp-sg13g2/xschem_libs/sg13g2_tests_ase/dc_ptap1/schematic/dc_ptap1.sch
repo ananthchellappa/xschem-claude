@@ -35,11 +35,11 @@ N -300 180 -280 180 {
 lab=GND}
 N -220 180 -200 180 {
 lab=sub!}
+N -40 -60 -100 -60 {lab=Vcc}
 C {devices/gnd} -300 180 0 0 {name=l1 lab=GND}
 C {devices/vsource} 0 10 0 0 {name=Vres value=1.5}
 C {devices/title} -100 240 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/lab_pin} 50 -60 2 0 {name=p1 sig_type=std_logic lab=Vcc}
-C {devices/ammeter} -70 -60 1 0 {name=Vr}
 C {sg13g2_pr/ptap1} -430 10 0 0 {name=R5
 model=ptap1
 spiceprefix=X

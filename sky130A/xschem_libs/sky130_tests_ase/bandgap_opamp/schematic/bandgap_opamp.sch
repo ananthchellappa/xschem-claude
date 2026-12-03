@@ -87,6 +87,12 @@ N 1300 -560 1300 -520 { lab=DIFFOUT}
 N 1300 -560 1450 -560 { lab=DIFFOUT}
 N 1210 -770 1210 -370 {
 lab=G2}
+N 550 -550 550 -490 {lab=SP}
+N 820 -550 820 -490 {lab=SP}
+N 340 -550 340 -490 {lab=SP}
+N 1450 -260 1450 -200 {lab=VSS}
+N 1450 -870 1450 -810 {lab=VCC}
+N 680 -710 680 -650 {lab=SP}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/ipin} 90 -520 0 0 { name=p93 lab=PLUS }
 C {devices/ipin} 90 -550 0 0 { name=p94 lab=MINUS }
@@ -142,7 +148,6 @@ model=pfet_01v8_lvt
 spiceprefix=X
  }
 C {devices/lab_pin} 590 -340 0 1 {name=l3 lab=G1}
-C {devices/ammeter} 550 -520 0 0 {name=v1}
 C {devices/parax_cap} 770 -580 0 0 {name=C4  value=2f}
 C {devices/parax_cap} 830 -410 3 1 {name=C1  value=2f}
 C {devices/lab_pin} 1480 -370 0 1 {name=p2 lab=VSS}
@@ -155,7 +160,6 @@ nf=1 mult=5
 model=nfet_01v8_lvt
 spiceprefix=X
  }
-C {devices/ammeter} 820 -520 0 0 {name=v2}
 C {devices/lab_pin} 1450 -900 0 0 {name=p3 lab=VCC}
 C {devices/lab_pin} 1350 -720 0 0 {name=l2 lab=EN_N}
 C {devices/lab_pin} 370 -460 0 1 {name=p4 lab=VCC}
@@ -167,10 +171,6 @@ nf=1 mult=1
 model=pfet_01v8_lvt
 spiceprefix=X
  }
-C {devices/ammeter} 340 -520 0 1 {name=v3}
-C {devices/ammeter} 1450 -230 0 0 {name=v4}
-C {devices/ammeter} 1450 -840 0 0 {name=v5}
-C {devices/ammeter} 680 -680 0 0 {name=v6}
 C {devices/lab_pin} 820 -340 0 1 {name=l5 lab=G2}
 C {devices/lab_pin} 1630 -300 0 1 {name=p5 lab=VSS}
 C {sky130_fd_pr/nfet_01v8} 1580 -300 0 0 {name=M7
@@ -243,4 +243,3 @@ L=5
 model=res_xhigh_po_0p69
 spiceprefix=X
 mult=1 }
-C {devices/spice_probe} 1020 -370 0 1 {name=p1 attrs=""}

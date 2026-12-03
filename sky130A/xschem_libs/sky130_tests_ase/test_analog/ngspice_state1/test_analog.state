@@ -6,7 +6,7 @@ temperature 27
 models {{file {$::SKYWATER_MODELS/sky130.lib.spice} section tt}}
 variables {}
 analyses {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 0}}
-outputs {{name mx2xm5msky130fdprnfet01v8vth expr {@m.x2.xm5.msky130_fd_pr__nfet_01v8[vth]} save 1 plot 0}}
+outputs {{name mx2xm5msky130fdprnfet01v8vth expr {@m.x2.xm5.msky130_fd_pr__nfet_01v8[vth]} save 1 plot 0} {name {} expr i(x1.xm5:d) plot 0 save 1} {name {} expr i(x2.xm5:d) plot 0 save 1}}
 save_all_v 1
 save_all_i 1
 options {{name savecurrents value 1}}

@@ -25,13 +25,13 @@ N -170 -100 -170 -90 {
 lab=#net1}
 N -350 -100 -170 -100 {
 lab=#net1}
+N -350 -90 -350 -30 {lab=#net1}
+N -170 -90 -170 -30 {lab=#net1}
 C {devices/gnd} -500 40 0 0 {name=l2 lab=GND}
 C {devices/title} -360 130 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/gnd} -170 50 0 0 {name=l3 lab=GND}
 C {devices/gnd} -350 50 0 0 {name=l1 lab=GND}
 C {devices/vsource} -500 -10 0 0 {name=V1 value=0.7}
-C {devices/ammeter} -350 -60 0 0 {name=Vmda}
-C {devices/ammeter} -170 -60 0 0 {name=Vmdp}
 C {sg13g2_pr/dpantenna} -350 10 2 0 {name=D2
 model=dpantenna
 l=0.78u

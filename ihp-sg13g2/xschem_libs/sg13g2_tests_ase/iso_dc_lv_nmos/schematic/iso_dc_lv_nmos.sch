@@ -40,11 +40,11 @@ N 140 -130 140 -110 {lab=GND}
 N 140 -170 140 -130 {lab=GND}
 N 300 -130 400 -130 {lab=sub!}
 N 400 -130 400 -110 {lab=sub!}
+N 130 -550 190 -550 {lab=D}
 C {devices/gnd} 140 -110 0 0 {name=l1 lab=GND}
 C {devices/vsource} 140 -400 0 0 {name=Vgs value=1.2}
 C {devices/vsource} 40 -440 0 0 {name=Vds value=1.5}
 C {devices/title} 160 -30 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
-C {devices/ammeter} 160 -550 3 1 {name=Vd}
 C {sg13g2_pr/annotate_fet_params} 510 -470 0 0 {name=annot1 ref=M1}
 C {devices/lab_pin} 140 -460 0 0 {name=p1 sig_type=std_logic lab=G}
 C {devices/lab_pin} 40 -530 0 1 {name=p2 sig_type=std_logic lab=D}

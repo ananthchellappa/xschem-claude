@@ -86,6 +86,7 @@ proc val {res k} {
 
 set no_recent_files 1
 set here [file normalize [file dirname [info script]]]
+source [file join $here p2s_1901_states.tcl]
 set scratch [test_scratch ase_outputs_eval]
 set fixture [file join $here data calc_fixture.raw]
 set ::oea_real {}   ;# OE7's real-run {state log}, for band OE-A
@@ -714,6 +715,10 @@ group OE17 {
             lappend nostate $fn
             continue
         }
+        ## read as it stood before issue 1901 (tests/headless/p2s_1901_states.tcl): that
+        ## run rewrote rows of this table's, `vdc(Vcc)/idc(Vr)` being
+        ## `vdc(Vcc)/(-idc(vres))` now
+        set st [p2s1901::before_text $fn $st]
         set have [dict create]
         foreach o [dict get $st outputs] {
             if {[dict exists $o name]} { dict set have [dict get $o name] [dict get $o expr] }
@@ -928,6 +933,10 @@ if {$NG eq {}} {
             set fp [file join [file normalize [file join $::here .. ..]] $fn]
             if {[catch {set fh [open $fp r]}]} continue
             set t [read $fh] ; close $fh
+            ## as it stood before issue 1901, as in OE17: the expression rows that run
+            ## wrote read the pins of real devices, which the stand-in circuit below
+            ## cannot make; they are held by that issue's own simulations
+            set t [p2s1901::before_text $fn $t]
             if {[catch {dict get $t outputs} outs]} continue
             set an {}
             catch {set an [dict get $t analyses]}

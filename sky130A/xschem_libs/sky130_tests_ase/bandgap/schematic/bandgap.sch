@@ -76,6 +76,12 @@ N 840 -360 840 -270 {lab=MINUS}
 N 840 -600 840 -510 {lab=PLUS}
 N 840 -690 840 -660 {lab=VSS}
 N 840 -210 840 -180 {lab=VSS}
+N 80 -280 80 -220 {lab=VSS}
+N 170 -280 170 -220 {lab=VSS}
+N 240 -280 240 -220 {lab=VSS}
+N 330 -280 330 -220 {lab=VSS}
+N 80 -930 80 -870 {lab=VBG}
+N 330 -930 330 -870 {lab=VBG}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/ipin} 80 -130 0 0 {name=p1 lab=EN_N}
 C {devices/opin} 150 -130 0 0 {name=p2 lab=VBG}
@@ -88,10 +94,6 @@ model=pnp_05v5_W0p68L0p68 m=20
 spiceprefix=X
 }
 C {devices/lab_pin} 710 -930 0 1 {name=l2 sig_type=std_logic lab=VBG}
-C {devices/ammeter} 80 -250 0 0 {name=Vc1 }
-C {devices/ammeter} 170 -250 0 0 {name=Vb1 }
-C {devices/ammeter} 240 -250 0 0 {name=Vb2 }
-C {devices/ammeter} 330 -250 0 0 {name=Vc2 }
 C {devices/lab_pin} 80 -540 0 1 {name=l26 sig_type=std_logic lab=PLUS}
 C {devices/lab_pin} 330 -350 0 1 {name=l27 sig_type=std_logic lab=E2}
 C {devices/lab_pin} 330 -480 0 1 {name=l28 sig_type=std_logic lab=MINUS}
@@ -102,8 +104,6 @@ C {devices/lab_pin} 530 -390 0 0 {name=l32 sig_type=std_logic lab=EN_N}
 C {devices/ipin} 80 -110 0 0 {name=p3 lab=VCC}
 C {devices/lab_pin} 80 -220 0 0 {name=l3 sig_type=std_logic lab=VSS}
 C {devices/ipin} 80 -90 0 0 {name=p4 lab=VSS}
-C {devices/ammeter} 80 -900 0 0 {name=V1 }
-C {devices/ammeter} 330 -900 0 0 {name=V2 }
 C {devices/lab_pin} 530 -410 0 0 {name=p5 lab=ADJ}
 C {devices/lab_pin} 530 -430 0 0 {name=p6 lab=START}
 C {sky130_tests/zero_opamp} 1130 -470 0 0 {name=x2}
@@ -165,10 +165,6 @@ C {sky130_fd_pr/cap_mim_m3_2} 1490 -500 0 0 {name=C2 model=cap_mim_m3_2 W=10 L=1
 C {devices/lab_pin} 1490 -190 0 0 {name=l40 sig_type=std_logic lab=VSS}
 C {sky130_fd_pr/cap_mim_m3_2} 1490 -220 0 0 {name=C1 model=cap_mim_m3_2 W=10 L=10 MF=20 spiceprefix=X }
 C {devices/lab_pin} 940 -450 0 1 {name=l39 sig_type=std_logic lab=ZMINUS}
-C {devices/spice_probe} 1680 -530 0 1 {name=p14 attrs=""}
-C {devices/spice_probe} 1680 -250 0 1 {name=p17 attrs=""}
-C {devices/spice_probe} 1640 -700 0 0 {name=p18 attrs=""}
-C {devices/spice_probe} 1640 -860 2 1 {name=p19 attrs=""}
 C {devices/lab_pin} 310 -410 0 0 {name=l6 sig_type=std_logic lab=VSS}
 C {devices/lab_pin} 60 -840 0 0 {name=l4 sig_type=std_logic lab=VSS}
 C {devices/lab_pin} 60 -780 0 0 {name=l7 sig_type=std_logic lab=VSS}
@@ -180,10 +176,6 @@ C {devices/lab_pin} 310 -780 0 0 {name=l46 sig_type=std_logic lab=VSS}
 C {devices/lab_pin} 310 -720 0 0 {name=l47 sig_type=std_logic lab=VSS}
 C {devices/lab_pin} 310 -660 0 0 {name=l48 sig_type=std_logic lab=VSS}
 C {devices/lab_pin} 310 -600 0 0 {name=l49 sig_type=std_logic lab=VSS}
-C {devices/spice_probe} 1050 -440 0 1 {name=p15 attrs=""}
-C {devices/spice_probe} 240 -530 0 1 {name=p1 attrs=""}
-C {devices/spice_probe} 470 -470 0 1 {name=p2 attrs=""}
-C {devices/spice_probe} 620 -280 0 1 {name=p3 attrs=""}
 C {sky130_fd_pr/res_xhigh_po_1p41} 330 -840 0 0 {name=R12
 W=1.41
 L=20

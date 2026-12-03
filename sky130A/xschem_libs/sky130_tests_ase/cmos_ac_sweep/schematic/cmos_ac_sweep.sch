@@ -105,6 +105,9 @@ lab=VCC}
 N 500 -510 500 -480 {
 lab=VCC}
 N 570 -190 570 -160 {lab=#net4}
+N 690 -400 690 -340 {lab=DIFFOUT}
+N 570 -250 570 -190 {lab=#net1}
+N 500 -400 500 -340 {lab=G}
 C {devices/lab_pin} 750 -360 0 0 {name=p20 lab=0  }
 C {devices/lab_pin} 30 -220 0 0 {name=p17 lab=0  }
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"  }
@@ -130,7 +133,6 @@ footprint=1206
 device="ceramic capacitor"  }
 C {devices/lab_pin} 500 -430 0 0 {name=p12 lab=G  }
 C {devices/ngspice_probe} 570 -260 0 0 {name=r3}
-C {devices/ammeter} 690 -370 0 1 {name=Vright}
 C {devices/vsource} 40 -460 0 0 {name=V3 value="dc 0 ac 1 0"  }
 C {devices/lab_pin} 40 -350 0 0 {name=p19 lab=0  }
 C {devices/vsource} 40 -380 0 0 {name=V2 value='VCM'  }
@@ -194,8 +196,6 @@ mult=1
 model=nfet_01v8
 spiceprefix=X
 }
-C {devices/ammeter} 570 -220 0 1 {name=Vtail}
-C {devices/ammeter} 500 -370 0 1 {name=Vleft}
 C {sky130_fd_pr/annotate_fet_params} 410 -550 0 1 {name=annot1 ref=M2}
 C {sky130_fd_pr/annotate_fet_params} 780 -550 0 0 {name=annot2 ref=M7}
 C {sky130_fd_pr/annotate_fet_params} 440 -260 0 1 {name=annot3 ref=M6}

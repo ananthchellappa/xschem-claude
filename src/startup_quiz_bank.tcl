@@ -792,6 +792,24 @@ startup_quiz::add direct-plot {
          && [P_body ::ase::ui::sod_source_standin_notes {is the negative of that trace}]
          && [P_sub pin_marker] && [P_body ::ase::ui::dp_hilight {xschem pin_marker add}]}
 }
+startup_quiz::add sod-shows-saved-pins {
+  type tf  kind shipped  topic {Plotting}
+  q   {When you enter Outputs > To Be Saved > Select On Design, the pins whose currents the
+       session already saves are marked on the schematic.}
+  ok  true
+  why {ASE-L draws an ellipse on each pin whose terminal current the session already asks the
+       simulator for: a ticked row of the Saves tab, or a pin an expression on the Measures
+       tab reads. Descend into a block and the pins saved there are marked too. The marks go
+       when you press Esc. So a schematic needs no ammeter to show where a pin's current is
+       saved; tools/migrate/probes_to_saves.py takes the old ones out.}
+  proof {[P_proc ::ase::ui::sod_mark_saved] && [P_proc ::ase::ui::sod_saved_pins]
+         && [P_body ::ase::ui::select_on_design {ase::ui::sod_mark_saved $key}]
+         && [P_body ::ase::ui::sod_prompt_pump {ase::ui::sod_mark_saved $key}]
+         && [P_body ::ase::ui::sod_saved_terminals {ase::probe_asked}]
+         && [P_body ::ase::ui::sod_mark_saved {pin_marker add -fast -layer 16 -tag save}]
+         && [P_body ::ase::ui::sod_mark_saved {dict exists $have}]
+         && [P_sub pin_marker] && [P_file tools/migrate/probes_to_saves.py]}
+}
 startup_quiz::add viewer-plot-mode-key {
   type tf  kind shipped  topic {Plotting}
   q   {In a waveform viewer window, Ctrl+Shift+M switches the plot between single-plot and

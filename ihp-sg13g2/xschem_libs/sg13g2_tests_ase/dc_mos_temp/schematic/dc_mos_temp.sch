@@ -76,6 +76,10 @@ N 390 110 420 110 {
 lab=Vgsp}
 N 390 -100 400 -100 {
 lab=Vdsp}
+N -20 0 -20 60 {lab=Vds}
+N 190 0 190 60 {lab=Vds}
+N 660 0 660 60 {lab=Vdsp}
+N 870 0 870 60 {lab=Vdsp}
 C {devices/gnd} -20 200 0 0 {name=l1 lab=GND}
 C {devices/gnd} -280 200 0 0 {name=l2 lab=GND}
 C {devices/vsource} -280 150 0 0 {name=Vgs value=0.75}
@@ -86,22 +90,18 @@ C {devices/title} -130 260 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/lab_pin} -250 110 2 0 {name=p1 sig_type=std_logic lab=Vgs}
 C {devices/lab_pin} -130 110 0 0 {name=p2 sig_type=std_logic lab=Vgs}
 C {devices/lab_pin} -270 -100 2 0 {name=p3 sig_type=std_logic lab=Vds}
-C {devices/ammeter} -20 30 0 0 {name=Vm1}
 C {devices/lab_pin} -20 -20 2 0 {name=p4 sig_type=std_logic lab=Vds}
 C {devices/gnd} 190 200 0 0 {name=l6 lab=GND}
 C {devices/gnd} 240 200 0 0 {name=l7 lab=GND}
 C {devices/lab_pin} 80 110 0 0 {name=p5 sig_type=std_logic lab=Vgs}
-C {devices/ammeter} 190 30 0 0 {name=Vm2}
 C {devices/lab_pin} 190 -20 2 0 {name=p6 sig_type=std_logic lab=Vds}
 C {devices/gnd} 660 200 0 0 {name=l8 lab=GND}
 C {devices/gnd} 710 200 0 0 {name=l9 lab=GND}
 C {devices/lab_pin} 550 110 0 0 {name=p7 sig_type=std_logic lab=Vgsp}
-C {devices/ammeter} 660 30 0 0 {name=Vm3}
 C {devices/lab_pin} 660 -20 2 0 {name=p8 sig_type=std_logic lab=Vdsp}
 C {devices/gnd} 870 200 0 0 {name=l10 lab=GND}
 C {devices/gnd} 920 200 0 0 {name=l11 lab=GND}
 C {devices/lab_pin} 760 110 0 0 {name=p9 sig_type=std_logic lab=Vgsp}
-C {devices/ammeter} 870 30 0 0 {name=Vm4}
 C {devices/lab_pin} 870 -20 2 0 {name=p10 sig_type=std_logic lab=Vdsp}
 C {devices/gnd} 390 200 0 0 {name=l12 lab=GND}
 C {devices/vsource} 390 150 0 0 {name=Vgs1 value=-0.75}

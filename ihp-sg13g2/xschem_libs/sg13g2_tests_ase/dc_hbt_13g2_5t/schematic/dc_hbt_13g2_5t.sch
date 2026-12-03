@@ -53,6 +53,8 @@ N 40 -80 150 -80 {
 lab=#net3}
 N 330 -0 400 -0 {
 lab=#net4}
+N -80 -80 -140 -80 {lab=#net3}
+N 150 -80 210 -80 {lab=#net3}
 C {devices/gnd} -170 80 0 0 {name=l1 lab=GND}
 C {devices/gnd} -300 80 0 0 {name=l2 lab=GND}
 C {devices/vsource} 40 -10 0 0 {name=Vce value=1.5}
@@ -60,7 +62,6 @@ C {devices/gnd} 40 80 0 0 {name=l3 lab=GND}
 C {devices/gnd} -140 80 0 0 {name=l4 lab=GND}
 C {devices/title} -130 260 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/isource} -300 30 2 0 {name=I0 value=1u}
-C {devices/ammeter} -110 -80 1 0 {name=Vc}
 C {devices/res} -80 40 0 0 {name=R1
 value=10G
 footprint=1206
@@ -72,7 +73,6 @@ C {devices/gnd} 400 90 0 0 {name=l7 lab=GND}
 C {devices/isource} 400 40 2 0 {name=I1 value=1u}
 C {devices/gnd} 290 80 0 0 {name=l8 lab=GND}
 C {devices/gnd} 250 80 0 0 {name=l9 lab=GND}
-C {devices/ammeter} 180 -80 3 0 {name=Vc1}
 C {sg13g2_pr/npn13G2} 310 0 0 1 {name=Q1
 model=npn13G2
 spiceprefix=X

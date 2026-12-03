@@ -35,16 +35,16 @@ N 610 -100 760 -100 {
 lab=Vcc}
 N 760 -100 940 -100 {
 lab=Vcc}
+N 610 -60 610 0 {lab=Vcc}
+N 760 -60 760 0 {lab=Vcc}
+N 940 -60 940 0 {lab=Vcc}
 C {devices/gnd} 610 100 0 0 {name=l1 lab=GND}
 C {devices/vsource} 380 10 0 0 {name=Vres value=1.5}
 C {devices/gnd} 380 100 0 0 {name=l3 lab=GND}
 C {devices/title} -130 260 0 0 {name=l5 author="Copyright 2023 IHP PDK Authors"}
 C {devices/lab_pin} 380 -50 2 0 {name=p1 sig_type=std_logic lab=Vcc}
-C {devices/ammeter} 610 -30 0 0 {name=Vsil}
 C {devices/gnd} 760 100 0 0 {name=l2 lab=GND}
-C {devices/ammeter} 760 -30 0 0 {name=Vppd}
 C {devices/gnd} 940 100 0 0 {name=l4 lab=GND}
-C {devices/ammeter} 940 -30 0 0 {name=Vrh}
 C {sg13g2_pr/rppd} 760 50 0 0 {name=R1
 w=0.5e-6
 l=0.5e-6

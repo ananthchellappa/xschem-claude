@@ -1136,6 +1136,12 @@ set AS_SHIPPED [list \
   [file join $SKY sky130_tests_ase tb_bandgap schematic tb_bandgap.sch] \
   [file join $SKY sky130_tests tb_bandgap_opamp schematic tb_bandgap_opamp.sch] \
   [file join $SKY sky130_tests_ase tb_bandgap_opamp schematic tb_bandgap_opamp.sch]]
+# THE SECOND AND THE FOURTH FINGERPRINT WERE MOVED ON PURPOSE on 2026-12-02 (issue 1901):
+# tools/migrate/probes_to_saves.py took the ammeters and probes out of the ASE copies of
+# bandgap and tb_bandgap, so those two decks lost their ammeter lines and `.save` cards.
+# That utility's own check held both to the same circuit but for the ammeters
+# (compare_netlists; tests/headless/test_probes_to_saves_1901.tcl rows PS10), and the
+# four other decks did not move.
 set AS_FP {}
 set AS_SEEN 0
 foreach s $AS_SHIPPED {
@@ -1151,7 +1157,7 @@ check {AS26 NO OTHER DECK MOVES: every shipped sheet this change could possibly\
  the same deck it writes today, to the byte. A single one of these moving is a\
  stop, not a detail} \
   [list $AS_SEEN $AS_FP] \
-  {6 {ef8229a9 6d587df9 ac4eacfe 63ff78b7 561e2e30 64c14554}}
+  {6 {ef8229a9 49351792 ac4eacfe 80a18240 561e2e30 64c14554}}
 
 set AS_TB 0
 set AS_TBLOST 0

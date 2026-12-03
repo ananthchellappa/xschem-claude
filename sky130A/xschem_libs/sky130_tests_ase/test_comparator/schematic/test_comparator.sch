@@ -378,6 +378,14 @@ lab=VCC}
 N 430 -170 430 -140 {lab=VSS}
 N 920 -1190 990 -1190 {
 lab=VSS}
+N 1020 -280 1020 -220 {lab=VSSI}
+N 2070 -250 2070 -190 {lab=VSSI}
+N 2210 -830 2210 -770 {lab=VSSI}
+N 1720 -830 1720 -770 {lab=VSSI}
+N 2560 -250 2560 -190 {lab=VSSI}
+N 2700 -830 2700 -770 {lab=VSSI}
+N 1030 -1280 1030 -1220 {lab=VCC}
+N 1560 -260 1560 -200 {lab=VSSI}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/ipin} 110 -490 0 0 { name=p92 lab=CAL }
 C {devices/ipin} 110 -520 0 0 { name=p93 lab=PLUS }
@@ -428,21 +436,11 @@ C {devices/parax_cap} 1780 -480 0 0 {name=C1  value=15f}
 C {devices/lab_pin} 900 -320 0 0 {name=p198 lab=VCC}
 C {devices/lab_pin} 850 -450 0 0 {name=l54 lab=PLUS}
 C {devices/lab_pin} 1190 -450 0 1 {name=l55 lab=MINUS}
-C {devices/ammeter} 1020 -250 0 0 {name=vndiff
-current=5.5476e-07}
-C {devices/ammeter} 2070 -220 0 0 {name=v3
-current=6.1104e-06}
-C {devices/ammeter} 2210 -800 0 0 {name=v4
-current=2.4124e-06}
-C {devices/ammeter} 1720 -800 0 0 {name=v6
-current=4.2035e-06}
 C {devices/lab_pin} 2590 -290 0 1 {name=p9 lab=VSS}
 C {devices/lab_pin} 2590 -580 0 1 {name=p10 lab=VCC}
 C {devices/lab_pin} 2530 -660 0 0 {name=p11 lab=VCC}
 C {devices/lab_pin} 2530 -150 0 0 {name=p12 lab=VSSI}
 C {devices/parax_cap} 2630 -480 0 0 {name=C13  value=15f}
-C {devices/ammeter} 2560 -220 0 0 {name=v1
-current=3.7104e-06}
 C {devices/lab_pin} 2890 -490 0 1 {name=l3 lab=SAOUT}
 C {devices/lab_pin} 2440 -1070 0 1 {name=l5 sig_type=std_logic lab=CALB}
 C {devices/lab_pin} 2440 -1010 0 1 {name=l6 sig_type=std_logic lab=CALBB}
@@ -451,8 +449,6 @@ C {devices/lab_pin} 2730 -1120 0 1 {name=p14 lab=VCC}
 C {devices/lab_pin} 2700 -1200 0 0 {name=p16 lab=VCC}
 C {devices/lab_pin} 2670 -730 0 0 {name=p17 lab=VSSI}
 C {devices/lab_pin} 2560 -1100 0 0 {name=l8 lab=ZERO2}
-C {devices/ammeter} 2700 -800 0 0 {name=v5
-current=4.6610e-06}
 C {devices/lab_pin} 2810 -590 0 1 {name=p18 lab=VCC}
 C {devices/lab_pin} 2750 -670 0 0 {name=p19 lab=VCC}
 C {devices/lab_pin} 2740 -590 0 0 {name=l2 lab=EN}
@@ -691,8 +687,6 @@ spiceprefix=X
  }
 C {devices/lab_pin} 600 -1020 0 0 {name=p31 lab=VCC}
 C {devices/lab_pin} 540 -970 0 0 {name=l17 lab=GP2}
-C {devices/ammeter} 1030 -1250 0 0 {name=vpdiff
-current=6.0224e-06}
 C {devices/vsource} 120 -1110 0 0 {name=VVSS value=0}
 C {devices/lab_pin} 120 -1200 0 0 {name=p3 lab=VSS}
 C {devices/lab_pin} 120 -1080 0 0 {name=p4 lab=0}
@@ -760,6 +754,4 @@ C {devices/lab_pin} 640 -240 0 1 {name=p113 lab=TEMPERAT}
 C {devices/lab_pin} 640 -160 0 0 {name=p114 lab=VSS}
 C {devices/noconn} 640 -240 0 0 {name=l12}
 C {devices/title} 3180 -120 0 0 {name=lx author="Stefan Schippers"}
-C {devices/ammeter} 1560 -230 0 0 {name=v2
-current=2.9544e-06}
 C {devices/lab_wire} 1010 -450 0 1 {name=l21 lab=VSS}

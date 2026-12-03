@@ -6,7 +6,7 @@ temperature 27
 models {{file {$::MODELS_NGSPICE/cornerHBT.lib} section hbt_typ}}
 variables {{name temp value 27}}
 analyses {{type op enabled 1} {type dc enabled 1 source I0 start 5n stop 100u step 0.05u} {type ac enabled 0} {type tran enabled 0}}
-outputs {{name e1 expr e1 save 1 plot 1}}
+outputs {{name e1 expr e1 save 1 plot 1} {name {} expr i(xq1:e) plot 0 save 1} {name {} expr i(xq1:b) plot 0 save 1} {name {} expr i(xq1:c) plot 0 save 1}}
 save_all_v 1
 save_all_i 0
 options {}

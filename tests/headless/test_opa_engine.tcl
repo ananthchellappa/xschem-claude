@@ -2693,7 +2693,9 @@ if {[info commands ::xschem] eq {}} {
   foreach i {M_DUT M_BIAS} { lappend devs [string trimleft [op_annot::devpath $i] @] }
   catch {xschem raw read [simulate tb_ft_test $devs {} {}] op}
   set rc [catch {opa::context_from_instance M_DUT} ctx]
-  set vg [opa::raw_value v(net3)]; set vdr [opa::raw_value v(net1)]
+  ## the gate and the drain of M_DUT are the labelled nets G and D since issue 1901 took
+  ## the two ammeters out of this bench (they were net3 and net1 behind them)
+  set vg [opa::raw_value v(g)]; set vdr [opa::raw_value v(d)]
   check {X4 the bias of the device is the difference of its node voltages in the results} \
     [list $rc [expr {$vg ne {} && $vdr ne {} && $vg > 0.3}] \
           [expr {!$rc && $vg ne {} && [relerr [dict get $ctx bias vgs] $vg] < 1e-8}] \

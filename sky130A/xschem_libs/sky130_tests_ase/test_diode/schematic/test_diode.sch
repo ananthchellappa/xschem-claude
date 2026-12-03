@@ -53,6 +53,8 @@ N 900 -110 900 -80 { lab=0}
 N 1440 -390 1440 -360 { lab=0}
 N 1440 -240 1440 -170 { lab=K3}
 N 1440 -110 1440 -80 { lab=0}
+N 900 -300 900 -240 {lab=K2}
+N 1440 -300 1440 -240 {lab=K3}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {devices/lab_pin} 400 -200 0 0 {name=p4 lab=K1}
 C {devices/isource} 400 -330 2 0 {name=I1 value="dc 0 pwl 0 0 5n 0 6n 10u 10n 10u 12n -10u 16n -10u 17n 0"
@@ -66,7 +68,6 @@ perim=4e6
 C {devices/lab_pin} 400 -80 0 0 {name=p2 lab=0}
 C {devices/lab_pin} 900 -200 0 0 {name=p3 lab=K2}
 C {devices/lab_pin} 900 -390 0 0 {name=p5 lab=0}
-C {devices/ammeter} 900 -270 0 0 {name=Vk2 }
 C {sky130_fd_pr/lvsdiode} 900 -140 0 0 {name=D2
 model=diode_pw2nd_11v0
 area=1e12
@@ -79,6 +80,5 @@ model=photodiode
 }
 C {devices/lab_pin} 1440 -200 0 0 {name=p7 lab=K3}
 C {devices/lab_pin} 1440 -390 0 0 {name=p8 lab=0}
-C {devices/ammeter} 1440 -270 0 0 {name=Vk3 }
 C {devices/lab_pin} 1440 -80 0 0 {name=p9 lab=0}
 C {devices/cccs} 1440 -330 0 0 {name=F2 vnam=vk1 value=1}

@@ -5168,9 +5168,9 @@ opa_l_annot 0
 set o18a [opa_l_print2 svg [file join $scratch o_bgp0.svg] $O_VP_BG]
 opa_l_annot 1
 set o18d [opa_o_delta {set o18b [opa_l_print svg [file join $scratch o_bgp1.svg] $O_VP_BG]}]
-check {O18 sky130_tests_ase/bandgap has 115 instances and ZERO annotatable — the plan named the wrong cell} \
+check {O18 sky130_tests_ase/bandgap has 101 instances (115 before issue 1901 took its ammeters and probes out) and ZERO annotatable — the plan named the wrong cell} \
   [list [xschem get instances] $o18n [expr {$o18a eq $o18b}] $o18d] \
-  {115 0 1 0}
+  {101 0 1 0}
 
 set XSCHEM_LIBRARY_PATH $S_LIBS
 opa_l_annot 0
@@ -10218,7 +10218,7 @@ if {![file isfile $W_BG]} {
   check {W19a I4/0495 a walk over a byte-copy of the shipped bandgap_opamp, `~` planted beside it, leaves modified 0, the instance count and every byte on disk unchanged} \
     [list [lindex $w19a 0] $w19a_bak $w19a_st0 $w19a_st1 \
           [expr {$w19a_sig1 eq $w19a_sig0}]] \
-    [list 0 1 {73 0 0} {73 0 0} 1]
+    [list 0 1 {66 0 0} {66 0 0} 1]
 
   ## W19b: the same bench, byte-copied, with a PLANTED `~` that differs by one
   ## instance. Deterministically red without the autosave parking — measured.
@@ -10242,7 +10242,7 @@ if {![file isfile $W_BG]} {
   set w19b_st1 [list [xschem get instances] [xschem get modified]]
   check {W19b I4/0495 with a DIFFERING `~` beside it, the walk leaves the buffer holding the DISK content, still clean} \
     [list $w19b_cut [lindex $w19b 0] $w19b_st0 $w19b_st1] \
-    [list 1 0 {73 0} {73 0}]
+    [list 1 0 {66 0} {66 0}]
 
   # =========================================================================
   # W31 — THE SAVE GATE (new issue 0626), AND WHY IT IS A REFUSAL
@@ -10281,7 +10281,7 @@ if {![file isfile $W_BG]} {
     [list $w31_a0 [lindex $w31_a 0] [lindex $w31_a1 1] \
           $w31_b0 [lindex $w31_b 0] \
           [regexp -nocase {unsaved|autosave} [lindex $w31_b 1]] $w31_b1] \
-    [list {72 1} 0 1 {72 1 0} 1 1 {72 1 0}]
+    [list {65 1} 0 1 {65 1 0} 1 1 {65 1 0}]
 
   # =========================================================================
   # W30a/W30 — ISSUE 0496 ON THE BENCH THAT REFUTED ATTEMPT 4

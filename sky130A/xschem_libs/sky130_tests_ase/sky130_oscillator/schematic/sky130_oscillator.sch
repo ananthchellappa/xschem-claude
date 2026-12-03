@@ -85,6 +85,8 @@ N 1040 -330 1040 -170 {
 lab=RSTB}
 N 1410 -330 1410 -170 {
 lab=RSTA}
+N 1190 -420 1190 -360 {lab=VCC}
+N 1560 -420 1560 -360 {lab=VCC}
 C {sky130_tests_ase/lvnand} 520 -360 2 1 {name=x9 WidthN=0.5 LenN=0.15 WidthP=1 LenP=0.15 m=1}
 C {sky130_tests_ase/lvnand} 520 -160 0 0 {name=x1 WidthN=0.5 LenN=0.15 WidthP=1 LenP=0.15 m=1}
 C {sky130_fd_pr/pfet_01v8} 1170 -330 0 0 {name=M1
@@ -175,8 +177,6 @@ model=res_xhigh_po_1p41
 spiceprefix=X
 mult=1}
 C {devices/gnd} 1170 -250 0 1 {name=l7 lab=VSS}
-C {devices/ammeter} 1190 -390 0 0 {name=VB savecurrent=false}
-C {devices/ammeter} 1560 -390 0 0 {name=VA savecurrent=false}
 C {devices/code} 20 -550 0 0 {name=ASE_KEEP1
 only_toplevel=true
 value="

@@ -88,6 +88,7 @@ N 760 -690 760 -550 {
 lab=OUT}
 N 760 -550 760 -520 {
 lab=OUT}
+N 410 -270 410 -210 {lab=S}
 C {sky130_fd_pr/nfet_01v8_lvt} 290 -360 0 0 {name=M1
 L=2
 W=4
@@ -142,8 +143,6 @@ spiceprefix=X
 C {devices/lab_wire} 410 -570 0 0 {name=l1 sig_type=std_logic lab=VCC}
 C {devices/lab_wire} 420 -500 0 0 {name=l1 sig_type=std_logic lab=G}
 C {devices/lab_pin} 410 -130 0 0 {name=l1 sig_type=std_logic lab=GND}
-C {devices/ammeter} 410 -240 0 0 {name=Vtail
-current=8.3431e-06}
 C {devices/lab_pin} 270 -360 0 0 {name=l1 sig_type=std_logic lab=PLUS}
 C {devices/lab_pin} 860 -360 0 1 {name=l1 sig_type=std_logic lab=MINUS}
 C {devices/title} 160 -30 0 0 {name=l2}

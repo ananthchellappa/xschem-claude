@@ -24,8 +24,6 @@ N 560 -220 560 -190 { lab=#net1}
 N 650 -470 650 -440 { lab=0}
 N 650 -320 650 -250 { lab=E1}
 N 560 -130 720 -130 { lab=0}
-N 590 -260 650 -260 {
-lab=E1}
 N 560 -750 610 -750 {
 lab=#net2}
 N 560 -780 560 -750 {
@@ -35,12 +33,15 @@ lab=B2}
 N 650 -930 650 -900 { lab=0}
 N 650 -750 690 -750 {
 lab=0}
+N 650 -190 650 -130 {lab=0}
+N 560 -190 560 -130 {lab=0}
+N 650 -720 650 -660 {lab=0}
+N 650 -840 650 -780 {lab=B2}
+N 560 -840 560 -780 {lab=B2}
 C {devices/title} 160 -30 0 0 {name=l1 author="Stefan Schippers"}
 C {sky130_fd_pr/pnp_05v5} 630 -220 0 0 {name=Q1
 spiceprefix=X
 }
-C {devices/ammeter} 650 -160 0 0 {name=Vc1 }
-C {devices/ammeter} 560 -160 0 0 {name=Vb1 }
 C {devices/lab_pin} 720 -130 0 1 {name=p3 lab=0}
 C {devices/lab_pin} 650 -280 0 0 {name=p4 lab=E1}
 C {devices/isource} 650 -410 0 0 {name=I0 value=1u}
@@ -56,11 +57,7 @@ node="[format %.4g [expr \{
 \}]]"
 descr="Beta="
 }
-C {devices/spice_probe_vdiff} 590 -240 0 0 {name=p1}
 C {devices/lab_pin} 650 -660 0 1 {name=p2 lab=0}
-C {devices/ammeter} 650 -690 0 0 {name=Ve2 }
-C {devices/ammeter} 650 -810 0 0 {name=Vc2 }
-C {devices/ammeter} 560 -810 0 0 {name=Vb2 }
 C {devices/lab_pin} 650 -930 0 0 {name=p5 lab=0}
 C {devices/lab_pin} 690 -750 0 1 {name=p6 lab=0}
 C {devices/ngspice_get_expr} 520 -730 0 1 {name=r2 

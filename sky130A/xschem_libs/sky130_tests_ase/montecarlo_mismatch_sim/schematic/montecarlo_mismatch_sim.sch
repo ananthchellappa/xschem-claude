@@ -61,4 +61,3 @@ C {devices/lab_pin} 230 -220 0 0 {name=p2 sig_type=std_logic lab=VCM}
 C {devices/title} 160 -30 0 0 {name=l8 author="Nithin P"}
 C {sky130_tests/ota1tb} 490 -250 0 0 {name=x2}
 C {devices/lab_pin} 230 -340 0 0 {name=p3 sig_type=std_logic lab=VM}
-C {devices/spice_probe_vdiff} 230 -250 0 0 {name=p1}

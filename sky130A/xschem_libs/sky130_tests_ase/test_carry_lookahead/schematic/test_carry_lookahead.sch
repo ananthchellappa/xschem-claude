@@ -59,14 +59,6 @@ C {devices/vdd} 320 -280 0 0 {name=l1 lab=VCC}
 C {devices/noconn} 320 -280 0 0 {name=l3}
 C {devices/gnd} 320 -220 0 0 {name=l4 lab=VSS}
 C {devices/noconn} 320 -220 0 0 {name=l5}
-C {devices/spice_probe} 280 -380 0 0 {name=p10 attrs=""}
-C {devices/spice_probe} 280 -360 0 0 {name=p14 attrs=""}
-C {devices/spice_probe} 280 -340 0 0 {name=p15 attrs=""}
-C {devices/spice_probe} 920 -270 0 0 {name=p16 attrs=""}
-C {devices/spice_probe} 1040 -250 0 0 {name=p17 attrs=""}
-C {devices/spice_probe} 650 -430 0 0 {name=p18 attrs=""}
-C {devices/spice_probe} 650 -350 0 0 {name=p19 attrs=""}
-C {devices/spice_probe} 320 -280 1 0 {name=p20 attrs=""}
 C {devices/parax_cap} 650 -340 0 0 {name=C7[255:0] gnd=0 value=5f m=1}
 C {devices/parax_cap} 650 -420 0 0 {name=C8[255:0] gnd=0 value=5f m=1}
 C {sky130_tests/adder_32bit} 610 -110 0 0 {name=xadd32}
@@ -77,7 +69,6 @@ C {devices/lab_pin} 920 -140 0 1 {name=p27 lab=S2[31:0]}
 C {devices/lab_pin} 1040 -120 0 1 {name=p28 lab=COUT2}
 C {devices/lab_pin} 760 -100 0 1 {name=p29 lab=SG2}
 C {devices/lab_pin} 760 -80 0 1 {name=p30 lab=SP2}
-C {devices/spice_probe} 1040 -120 0 0 {name=p31 attrs=""}
 C {devices/lab_pin} 990 -350 0 0 {name=p32 lab=CARRY1[30:0],CIN}
 C {devices/lab_pin} 1110 -430 0 1 {name=p33 lab=CARRY1[31:0]}
 C {devices/lab_pin} 1110 -350 0 1 {name=p34 lab=S1[31:0]}
@@ -85,9 +76,6 @@ C {sky130_stdcells/fah_1} 1050 -390 0 0 {name=xaddcarry32[31:0]
 VGND=VSS VNB=VSS VPB=VCC VPWR=VCC}
 C {devices/lab_pin} 990 -430 0 0 {name=p35 lab=A[31:0]}
 C {devices/lab_pin} 990 -390 0 0 {name=p36 lab=B[31:0]}
-C {devices/spice_probe} 1110 -430 0 0 {name=p37 attrs=""}
-C {devices/spice_probe} 1110 -350 0 0 {name=p38 attrs=""}
-C {devices/spice_probe} 920 -140 0 0 {name=p39 attrs=""}
 C {devices/parax_cap} 870 -280 2 0 {name=C2[255:0] gnd=0 value=5f m=1}
 C {devices/parax_cap} 870 -150 2 0 {name=C3[255:0] gnd=0 value=5f m=1}
 C {devices/parax_cap} 870 -240 0 0 {name=C6 gnd=0 value=5f m=1}

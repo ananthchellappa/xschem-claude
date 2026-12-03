@@ -72,19 +72,21 @@ N 1100 -600 1140 -600 { lab=GND}
 N 1100 -650 1100 -600 { lab=GND}
 N 580 -680 580 -600 { lab=GND}
 N 540 -600 580 -600 { lab=GND}
+N 480 -520 480 -460 {lab=#net7}
+N 260 -400 320 -400 {lab=G}
+N 210 -590 270 -590 {lab=D}
+N 430 -350 430 -290 {lab=GND}
 C {devices/vsource} 30 -410 0 0 {name=VDS value=1.5}
 C {devices/gnd} 400 -190 0 0 {name=l1 lab=GND}
 C {devices/lab_wire} 90 -590 0 0 {name=l2 sig_type=std_logic lab=D}
 C {devices/title} 160 -30 0 0 {name=l4 author="Rafael Marinho"}
 C {devices/vsource} 140 -250 0 0 {name=VGS value=1}
 C {devices/lab_wire} 190 -400 0 0 {name=l3 sig_type=std_logic lab=G}
-C {devices/ammeter} 480 -490 0 0 {name=Vd current=0.0000e+00}
 C {devices/ind} 140 -340 0 0 {name=L1
 m=1
 value=1m
 footprint=1206
 device=inductor}
-C {devices/ammeter} 290 -400 3 0 {name=Vg current=0.0000e+00}
 C {devices/ind} 400 -550 0 0 {name=L2
 m=1
 value=1m
@@ -101,10 +103,6 @@ value=1m
 footprint=1206
 device="ceramic capacitor"}
 C {devices/vsource} 220 -250 0 0 {name=VGS1 value="ac 1 0 sin(0 0.01 10G)"}
-C {devices/ammeter} 240 -590 3 1 {name=Vd_dc current=6.6592e-04}
-C {devices/spice_probe} 140 -400 0 1 {name=p1 attrs="" voltage=1}
-C {devices/spice_probe} 30 -490 0 0 {name=p2 attrs="" voltage=1.5}
-C {devices/ammeter} 430 -320 0 0 {name=Vb current=1.8163e-10}
 C {sky130_fd_pr/nfet_01v8_lvt} 830 -650 0 0 {name=M2
 L=0.18
 W=5.05

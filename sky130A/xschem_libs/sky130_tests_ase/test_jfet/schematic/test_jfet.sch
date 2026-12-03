@@ -29,6 +29,10 @@ N 340 -610 340 -570 {
 lab=D1}
 N 340 -830 340 -730 {
 lab=GND}
+N 260 -220 200 -220 {lab=G}
+N 340 -360 340 -300 {lab=D}
+N 260 -700 200 -700 {lab=G1}
+N 340 -670 340 -610 {lab=D1}
 C {devices/title} 160 -30 0 0 {name=l9 
 author="tcleval(Stefan Schippers[
   if \{$show_pin_net_names == 0\} \{
@@ -44,14 +48,10 @@ C {devices/lab_pin} 340 -110 0 0 {name=p3 sig_type=std_logic lab=GND}
 C {devices/noconn} 340 -140 0 0 {name=l1}
 C {devices/noconn} 340 -390 0 0 {name=l2}
 C {devices/noconn} 180 -220 1 0 {name=l3}
-C {devices/ammeter} 230 -220 1 0 {name=Vgate}
-C {devices/ammeter} 340 -330 0 0 {name=Vdrain}
 C {devices/pjfet} 320 -700 0 0 {name=J2 model=2N2609 area=1 m=1
 }
 C {devices/lab_pin} 150 -700 0 0 {name=p4 sig_type=std_logic lab=G1}
 C {devices/lab_pin} 340 -830 0 0 {name=p6 sig_type=std_logic lab=GND}
-C {devices/ammeter} 230 -700 1 0 {name=Vgate1}
-C {devices/ammeter} 340 -640 0 0 {name=Vdrain1}
 C {devices/vcvs} 340 -540 0 0 {name=E1 value=-1}
 C {devices/lab_pin} 300 -520 0 0 {name=p7 sig_type=std_logic lab=GND}
 C {devices/lab_pin} 300 -560 0 0 {name=p8 sig_type=std_logic lab=D}

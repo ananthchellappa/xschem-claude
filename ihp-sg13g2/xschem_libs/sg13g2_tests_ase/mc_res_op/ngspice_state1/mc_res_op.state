@@ -6,7 +6,7 @@ temperature 27
 models {{file {$::MODELS_NGSPICE/cornerRES.lib} section res_typ_stat}}
 variables {{name temp value 27} {name mc_ok value 1}}
 analyses {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 0}}
-outputs {}
+outputs {{name {} expr i(xr2:1) plot 0 save 1} {name {} expr i(xr1:1) plot 0 save 1} {name {} expr i(xr3:1) plot 0 save 1}}
 save_all_v 0
 save_all_i 0
 options {}
