@@ -1,6 +1,6 @@
 # 1901 — Probes and ammeters in the ASE libraries become saved outputs
 
-**STAMP:** `v1 claim=fixed tree=176a27eb4 stamped=2026-12-02 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=d6570f3b4 stamped=2026-12-02 fix=taken open=2`
 Asked by the user on 2026-12-02: the `devices/spice_probe` and `devices/ammeter` instances
 that a schematic needed before ASE-L could save a chosen voltage or terminal current are
 "nothing but clutter" now. Take them out of every cell the PDK launcher serves, keep the
@@ -102,16 +102,24 @@ and each held by a row of the two suites:
 
 ## Open
 
-1. **A look.** The ellipses on the user's own screen, on a converted bench: Outputs > To
-   Be Saved > Select On Design on `sky130_tests_ase/tb_bandgap`, then descend into `x1`.
-   Recorded in the owed ledger.
-2. **A checkout with states of its own.** The script plans from the sheets, so a state
+1. **A checkout with states of its own.** The script plans from the sheets, so a state
    that still names an ammeter after its sheet arrived converted through git cannot be
    repaired by a later run. The way round is to run the script in that checkout instead
    of taking the converted sheets; the README says so.
-3. **Two benches do not simulate, before or after**: `test_vpp_cap` ("incomplete or empty
+2. **Two benches do not simulate, before or after**: `test_vpp_cap` ("incomplete or empty
    netlist") and, in a throwaway test home, `tb_charge_pump` (it wants the standard-cell
    library under `$PDK_ROOT`). Not this change's, and not looked into.
+
+## Looked at by the user (2026-12-02)
+
+Two looks were owed and both are paid: "answered. all looks good".
+
+- **The ellipses.** Outputs > To Be Saved > Select On Design on `sky130_tests_ase/tb_bandgap`:
+  none on the bench, six in the bandgap, six in its op-amp, gone on Esc. To descend while
+  the mode is up: `e` on the schematic, a click on the block, OK in the Descend dialog
+  (measured with real events before the steps were written).
+- **The sheets.** `tb_bandgap`, `bandgap` and `bandgap_opamp` beside their pictures from
+  before the conversion: one wire where an ammeter stood and nothing else moved.
 
 ## Limits that are declared, not open
 
