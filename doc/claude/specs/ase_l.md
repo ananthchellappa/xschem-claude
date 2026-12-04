@@ -2598,7 +2598,9 @@ icons welcome where Tk can do them, e.g. unicode ▶ ■)
 **Select On Design v1 scope** (item 08; applies to the `-->` choose-from-
 design flow, both Outputs > To Be Saved/Plotted > Select On Design and
 Results > Direct Plot; the pin arm is issue 1724, 2026-11-19). One click,
-`ase::ui::sod_click`. A click in a window that shows neither the session's
+`ase::ui::sod_click`, taken at the RELEASE of the button at the point of its
+press (`ase::ui::sod_up`; issue 1902: the press cannot know whether it starts
+a rectangle). A click in a window that shows neither the session's
 design nor a sheet below it queues nothing and says so (T12); otherwise it
 is classified in this order, first match wins:
 
@@ -2621,11 +2623,80 @@ is classified in this order, first match wins:
 Generated tokens are lowercased unless the session's simulator is asked to
 keep case (`ase::ui::sod_expr`, `ase::ui::sod_case_mode`). Queueing dedupes
 on the exact expression string: an existing row gets the flavor's plot/save
-flags ORed in, an identical re-queue writes nothing. The mode's entry echo
-names all three picks (`ase::ui::sod_entry_notice`): *"… click wires/net
-labels for voltages, pins for terminal currents, sources for currents; ESC
-ends"*, and for Direct Plot *"… for voltage traces, pins for terminal
-currents, sources for current traces; ESC plots"*.
+flags ORed in. The mode's entry echo names all three picks and the two
+gestures below (`ase::ui::sod_entry_notice`, `ase::ui::sod_entry_gestures`):
+*"… click wires/net labels for voltages, pins for terminal currents, sources
+for currents; drag a rectangle for the nets inside it (dragged leftward: every
+net it crosses); click a picked one again to take it back; ESC ends"*, and
+for Direct Plot *"… for voltage traces, pins for terminal currents, sources
+for current traces; … ; ESC plots"*.
+
+**A rectangle takes nets** (issue 1902, BUILT 2026-12-03; the user: *"the tool
+is only permitting LMB clicks to choose … also permit selection-rectangles …
+you cross a net to select - and you can easily select multiple nets to plot"*).
+In the Outputs flavours and in Direct Plot a press, a drag of more than
+`ase::ui::sod_drag_slop` screen pixels and a release take the nets of the
+rectangle between the two points (`ase::ui::sod_down`, `sod_drag`, `sod_up`,
+`sod_rect`):
+
+- **By the editor's own rule for its selection rectangle.** Dragged to the
+  right: the wires and net labels wholly inside. Dragged to the left: every
+  one the rectangle crosses, while the editor's `select_touch` is on (its
+  default). The engine answers which (`xschem nets_in`, select_inside()'s and
+  select_touch()'s tests for those objects, read-only).
+- **Nets only.** A pin and a source inside the rectangle are not taken: they
+  are a click's.
+- **It only adds.** A net that is picked already stays picked and is counted
+  in the one sentence the rectangle ends with.
+- **Order:** top to bottom, then left to right, by where each net is first met
+  in the rectangle; each net once.
+- **A bus opens its bit dialog**, as a click on it does (the user's ruling,
+  with the condition that the dialog can select every bit: its `All` button),
+  one bus after the other; Cancel leaves that bus out and the sentence names it.
+- **The band is the area select's own with the selecting taken out** (`xschem
+  pick_band`): the editor's selection is never touched, and its state word
+  carries the rectangle's bit only while the button is down.
+- **ESC with the button down cancels the rectangle**, not the mode
+  (`ase::ui::sod_esc`); the release then picks nothing.
+- **A rectangle whose release never comes to the mode does not stay**: the
+  press notes its window (`ase::ui::sod_ctx_is`), the prompt's timer takes a
+  rectangle away when another click mode was seized over this one, and a band
+  left in a window goes at the next left press there, the mode's or the
+  editor's own.
+- The difference flavour (R-PD3) takes one net per click and no rectangle.
+
+**A click on what is picked takes it back** (issue 1903, BUILT 2026-12-03; the
+user: *"Yes, click again drops it - that's how Cadence works. That's how
+Cadence works for plotting too"*). A click all of whose signals are picked
+already -- a net, a source, a pin; for a bus the bits chosen in its dialog --
+takes them back (`ase::ui::sod_all_picked`, `sod_take_back`); a click of which
+only some are picked adds the rest and says `already queued` for the others.
+
+- **Direct Plot** (`ase::ui::dp_unqueue`): the trace, its colour and its cue
+  leave the queue together, and the object's colour leaves the schematic with
+  the last trace that carries it (`xschem unhilight_netname`, `xschem
+  unhilight_instname`, `xschem pin_marker remove`). What stays keeps its
+  colour; the colour that came free is the next one given
+  (`ase::ui::dp_next_color`), so nothing on the sheet changes colour because
+  something else was dropped.
+- **The Outputs flavours** (`ase::ui::sod_unqueue`): the row goes back to what
+  it was before the mode picked it -- a row the mode added is removed, one it
+  only added a flag to is as it was, one that carried the flavour's flags
+  before the mode loses them (and is removed when neither Plot nor Save is
+  left) and comes back whole, its name with it and in its place, at the next
+  click -- while it is still as the take-back left it: a row changed or
+  deleted in the Outputs pane in between is taken as it stands. A pin's
+  ellipse goes with its rows unless the session still asks for another vector
+  of that pin. The mode's last sentence counts what the table gained and
+  lost, not the clicks.
+- **A pick that no longer LOOKS picked is not taken back**
+  (`ase::ui::sod_cue_lost`): after `xschem unhilight_all` took the colours and
+  markers away, a click on a queued net, source or pin says `already queued`
+  and puts the mark back, as before this issue. (In the Outputs flavours a net
+  and a source carry no mark, so there is none to lose.)
+- **A double click is one click**: the second and every further press of a
+  multiple click is not taken, or one gesture would pick and take back.
+- A rectangle never takes back.
 
 **A click on a device pin queues its terminal current** (issue 1724,
 BUILT 2026-11-19; reviewed twice and repaired after each review the same

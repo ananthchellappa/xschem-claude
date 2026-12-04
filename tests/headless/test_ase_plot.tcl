@@ -348,14 +348,15 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # against a real script and not against an empty slot. The third leg says
     # the Destroy slot changed while the mode was up, so its restore row cannot
     # pass on a slot the mode never touched.
-    check "P2 mode armed: Double-Button-1 holds the press's own script over the editor's, and Destroy is hooked" \
+    check "P2 mode armed: Double-Button-1 holds the mode's press, marked as a further press of a multiple click, over the editor's, and Destroy is hooked" \
       [list [string match {xschem callback %W -3 *} $pre_dbl] \
-            [expr {[bind $cv <Double-Button-1>] eq [bind $cv <ButtonPress-1>]}] \
+            [expr {[bind $cv <ButtonPress-1>] eq [ase::ui::sod_down_script $key] && [bind $cv <Double-Button-1>] eq [ase::ui::sod_down_script $key 1]}] \
             [expr {[bind $cv <Destroy>] ne $pre_gone}]] {1 1 1}
-    # ...and the motion with the left button held, which it swallows: left to
-    # the editor that motion starts the selection rectangle under a pick.
-    check "P2 mode armed: B1-Motion is swallowed (the slot holds `break`, and held something else before)" \
-      [list [bind $cv <B1-Motion>] [expr {$pre_drag ne {break} ? 1 : 0}]] {break 1}
+    # ...and the motion with the left button held: left to the editor that
+    # motion starts the selection rectangle under a pick. Since issue 1902 the
+    # slot holds the mode's own rectangle, which selects nothing.
+    check "P2 mode armed: B1-Motion is the mode's rectangle (the slot holds the mode's drag script, and held something else before)" \
+      [list [expr {[bind $cv <B1-Motion>] eq [ase::ui::sod_drag_script $key]}] [expr {$pre_drag ne [bind $cv <B1-Motion>] ? 1 : 0}]] {1 1}
     ase::ui::sod_click $key 550 -330                   ;# the D-net wire
     update
     ase::ui::sod_end $key
@@ -521,12 +522,12 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       update
       check_true "P4 mode armed (ButtonPress-1 seized)" \
         [expr {[bind $cv <ButtonPress-1>] ne $pre_press}]
-      check "P4 mode armed: Double-Button-1 holds the press's own script over the editor's, and Destroy is hooked" \
+      check "P4 mode armed: Double-Button-1 holds the mode's press, marked as a further press of a multiple click, over the editor's, and Destroy is hooked" \
         [list [string match {xschem callback %W -3 *} $pre_dbl] \
-              [expr {[bind $cv <Double-Button-1>] eq [bind $cv <ButtonPress-1>]}] \
+              [expr {[bind $cv <ButtonPress-1>] eq [ase::ui::sod_down_script $key] && [bind $cv <Double-Button-1>] eq [ase::ui::sod_down_script $key 1]}] \
               [expr {[bind $cv <Destroy>] ne $pre_gone}]] {1 1 1}
-      check "P4 mode armed: B1-Motion is swallowed (the slot holds `break`, and held something else before)" \
-        [list [bind $cv <B1-Motion>] [expr {$pre_drag ne {break} ? 1 : 0}]] {break 1}
+      check "P4 mode armed: B1-Motion is the mode's rectangle (the slot holds the mode's drag script, and held something else before)" \
+        [list [expr {[bind $cv <B1-Motion>] eq [ase::ui::sod_drag_script $key]}] [expr {$pre_drag ne [bind $cv <B1-Motion>] ? 1 : 0}]] {1 1}
       ase::ui::sod_click $key 550 -330                 ;# wire -> v(d)
       update
       # issue 0153: the click must have painted net d in the color its trace will

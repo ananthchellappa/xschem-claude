@@ -1725,6 +1725,93 @@ int hilight_netname(const char *name, int fast)
   return node_entry ? 1 : 0;
 }
 
+/* The reverse of hilight_netname() (issue 1903): take the highlight off net `name`, the
+ * net's token on its sheet (a bus token takes all its bits). `path` NULL or the path of the
+ * sheet shown: that sheet's net, and the sheet is repainted unless `fast`. Any other path: the
+ * entry of that sheet goes and nothing is drawn; the sheet reads the table when it is shown.
+ * With `fast` the caller finishes: nothing is drawn and the windows linked by a descend are
+ * not told (the next highlight command without it does both), as for hilight_netname().
+ * ONE SHEET'S ENTRY, as the editor's own unhighlight takes one: a net that reaches further
+ * sheets through ports keeps the entries it has there, and going back up from a sheet that
+ * still holds one colours the sheet above again (hilight_parent_pins()).
+ * Returns 1 if a highlight was removed. */
+int unhilight_netname(const char *name, const char *path, int fast)
+{
+  int here, found;
+  if(!name || !name[0]) return 0;
+  here = (!path || !path[0] || !strcmp(path, xctx->sch_path[xctx->currsch]));
+  prepare_netlist_structs(0);
+  if(here) {
+    found = bus_hilight_hash_lookup(name, 0, XLOOKUP) ? 1 : 0;
+    if(found) bus_hilight_hash_lookup(name, 0, XDELETE);
+  } else {
+    found = hier_hilight_hash_lookup(name, 0, path, XLOOKUP) ? 1 : 0;
+    if(found) hier_hilight_hash_lookup(name, 0, path, XDELETE);
+  }
+  if(found) {
+    if(here) propagate_hilights(0, 1, XINSERT_NOREPLACE); /* the labels and pins the net lit */
+    if(!fast) {
+      if(here) draw();
+      net_hilight_anim_update();
+      net_hilight_sync_descend_windows(); /* a linked window may show the sheet that lost it */
+    }
+  }
+  return found;
+}
+
+/* Is net `name` highlighted on the sheet at `path` (NULL: the sheet shown)? A bus token answers
+ * for any of its bits. Read-only: it names the nets and looks the token up. */
+int netname_hilighted(const char *name, const char *path)
+{
+  if(!name || !name[0]) return 0;
+  prepare_netlist_structs(0);
+  if(!path || !path[0] || !strcmp(path, xctx->sch_path[xctx->currsch]))
+    return bus_hilight_hash_lookup(name, 0, XLOOKUP) ? 1 : 0;
+  return hier_hilight_hash_lookup(name, 0, path, XLOOKUP) ? 1 : 0;
+}
+
+/* ...and is instance index `inst`: a net label or a pin by its net, any other by itself; an
+ * instance whose symbol is not loaded (INST_UNBOUND) is not. */
+int instname_hilighted(int inst)
+{
+  char *type;
+  if(inst < 0 || inst >= xctx->instances || INST_UNBOUND(inst)) return 0;
+  prepare_netlist_structs(0);
+  type = (xctx->inst[inst].ptr + xctx->sym)->type;
+  if(type && xctx->inst[inst].node && IS_LABEL_SH_OR_PIN(type))
+    return bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XLOOKUP) ? 1 : 0;
+  return inst_hilight_hash_lookup(inst, 0, XLOOKUP) ? 1 : 0;
+}
+
+/* ...and of `xschem hilight_instname` for instance index `inst`: a net label or a pin loses
+ * the highlight of its net, any other instance its own. An instance whose symbol is not
+ * loaded (INST_UNBOUND) carries none. Returns 1 if a highlight was removed. */
+int unhilight_instname(int inst, int fast)
+{
+  char *type;
+  int found;
+  if(inst < 0 || inst >= xctx->instances || INST_UNBOUND(inst)) return 0;
+  prepare_netlist_structs(0);
+  type = (xctx->inst[inst].ptr + xctx->sym)->type;
+  if(type && xctx->inst[inst].node && IS_LABEL_SH_OR_PIN(type)) {
+    found = bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XLOOKUP) ? 1 : 0;
+    if(found) bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XDELETE);
+  } else {
+    found = inst_hilight_hash_lookup(inst, 0, XLOOKUP) ? 1 : 0;
+    if(found) inst_hilight_hash_lookup(inst, 0, XDELETE);
+  }
+  if(found) {
+    xctx->inst[inst].color = -10000;
+    propagate_hilights(0, 1, XINSERT_NOREPLACE);
+    if(!fast) {
+      draw();
+      net_hilight_anim_update();
+      net_hilight_sync_descend_windows();
+    }
+  }
+  return found;
+}
+
 static void send_net_to_bespice(int simtype, const char *node)
 {
   int c, k, tok_mult;

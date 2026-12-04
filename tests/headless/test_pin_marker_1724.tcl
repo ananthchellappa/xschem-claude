@@ -782,8 +782,9 @@ proc pg_fresh {} {
 proc pg_enter {mode} {
     return [pcall ase::ui::select_on_design $::PGKEY [expr {$mode eq {plot} ? {save 0 plot 1} : {save 1 plot 0}}] $mode 0]
 }
-# the script the mode binds on the left press and on the double click
-proc pg_press {} { return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_click $::PGKEY]; break" }
+# the script the mode binds on the left press: since issue 1902 it notes where
+# the press is, and the release picks
+proc pg_press {} { return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_down $::PGKEY] %W %x %y 0; break" }
 # one real click at schematic coordinates; the notices it made are ::pg_notices
 proc pg_click {x y} {
     set ::pg_notices {} ; set ::pg_dlg_asked {}
@@ -831,13 +832,18 @@ group G1 {
         [list 1 {} {i(r9:n1)} [list "ase: queued output 'i(r9:n1)' (added)"] [list [list . R9 0 16 save {*}[pm_coord R9 P]]]]
     pg_at R9 P
     set said2 $::pg_notices
-    set rows2 [llength [pm_list]]
+    set rows2 [pg_outputs]
+    set marks2 [pm_list]
+    pg_at R9 P
+    check "G1b A SECOND CLICK ON THE SAME PIN TAKES IT BACK (issue 1903): the row is gone, the click says so and how to undo it, and the pin's marker goes with the row; a third click queues the row again and marks the pin again (what the second click said; the rows and the markers after it; then the rows, what the third click said, and the markers)" \
+        [list $said2 $rows2 $marks2 [pg_outputs] $::pg_notices [pg_marks]] \
+        [list [list "ase: took back output 'i(r9:n1)' (row removed) — click it again to put it back"] {} {} {i(r9:n1)} [list "ase: queued output 'i(r9:n1)' (added)"] {{R9 0 16 save}}]
     pcall xschem pin_marker clear -fast
     set cleared [pm_list]
     pg_at R9 P
-    check "G1b ALREADY QUEUED STILL MARKS: the same pin clicked again says `already queued` and adds neither a row nor a second marker; and with the marker taken away in between, the click that queues nothing puts it back (what the second click said; markers after it; markers once cleared; then the rows, what the third click said, and the markers)" \
-        [list $said2 $rows2 $cleared [pg_outputs] $::pg_notices [pg_marks]] \
-        [list [list "ase: output 'i(r9:n1)' already queued"] 1 {} {i(r9:n1)} [list "ase: output 'i(r9:n1)' already queued"] {{R9 0 16 save}}]
+    check "G1b2 A PIN WHOSE MARKER IS GONE IS NOT TAKEN BACK: with the marker taken away while the row stays, the pin looks unpicked, and a click on it says `already queued`, keeps the row and puts the marker back (the markers once cleared; then the rows, what the click said, and the markers)" \
+        [list $cleared [pg_outputs] $::pg_notices [pg_marks]] \
+        [list {} {i(r9:n1)} [list "ase: output 'i(r9:n1)' already queued"] {{R9 0 16 save}}]
     pg_at R9 M
     check "G1c the OTHER pin of the same instance is its own row and its own marker, listed after the first" \
         [list [pg_outputs] [pg_marks]] {{i(r9:n1) i(r9:n2)} {{R9 0 16 save} {R9 1 16 save}}}
@@ -1530,10 +1536,10 @@ group P5 {
     lassign [pm_coord R9 P] rx ry
     set entered [pg_enter outputs]
     pm_settle
-    check "P5 fixture: entering the mode seized the design canvas's <ButtonPress-1> for the pick and its <Key-Escape> for ase::ui::sod_end -- the two bindings the rows below drive with real events -- and neither is what the canvas had before" \
+    check "P5 fixture: entering the mode seized the design canvas's <ButtonPress-1> for the press of a pick and its <Key-Escape> for ase::ui::sod_esc, which ends the mode -- the two bindings the rows below drive with real events -- and neither is what the canvas had before" \
         [list $entered [bind $cv <ButtonPress-1>] [bind $cv <Key-Escape>] \
               [expr {[bind $cv <ButtonPress-1>] ne $pre_press}] [expr {[bind $cv <Key-Escape>] ne $pre_esc}]] \
-        [list 1 [pg_press] "[list ase::ui::sod_end $PGKEY]; break" 1 1]
+        [list 1 [pg_press] "[list ase::ui::sod_esc $PGKEY]; break" 1 1]
     pm_snap 0
     pg_real_click $cv $rx $ry
     pm_snap 1
@@ -1781,8 +1787,8 @@ group PC {
         pg_real_click $first $rx $ry
         set m [pg_marks]
         set esc [pg_real_esc $first $pre_esc]
-        check "PC3 the mode can be entered again on the first window: a real click marks the pin again and a real ESC ends the mode and clears it (entered; the marker; ESC ended it; the list and the mode at the end)" \
-            [list $again $m $esc [pm_list] [pg_mode]] {1 {{R9 0 16 save}} 1 {} 0}
+        check "PC3 the mode can be entered again on the first window, and its clicks are live: the entry marks the pin whose row the session saves, a real click on that pin takes the row back and the marker with it (issue 1903), and a real ESC ends the mode (entered; the marker after the click; the rows; ESC ended it; the list and the mode at the end)" \
+            [list $again $m [pg_outputs] $esc [pm_list] [pg_mode]] {1 {} i(x1.r1:n1) 1 {} 0}
     }
     catch {ase::ui::sod_end $PGKEY}
     if {[llength [pm_wins]] > 1} { pm_close_ctx $below $first }
@@ -1885,8 +1891,9 @@ proc pg_real_key {cv args} {
 # ONE REAL PRESS, DRAG AND RELEASE on canvas `cv`: a pointer motion to
 # schematic (x,y), a press there, `steps` motions with the left button held,
 # each `step` pixels further right and down than the one before, and the
-# release where the last one ended.  Answers what the editor holds while the
-# button is still down: {its state word, the number of objects selected}.
+# release where the last one ended (a negative `step` drags left and up).
+# Answers what the editor holds while the button is still down: {its state
+# word, the number of objects selected, whether the mode's rectangle is up}.
 proc pg_real_drag {cv x y steps step} {
     lassign [pg_px $x $y] px py
     set ::pg_notices {} ; set ::pg_dlg_asked {}
@@ -1902,38 +1909,48 @@ proc pg_real_drag {cv x y steps step} {
             -time [expr {$::pg_clock + 20 * $i}]
         update
     }
-    set mid [list [pcall xschem get ui_state] [pcall xschem get lastsel]]
+    set mid [list [pcall xschem get ui_state] [pcall xschem get lastsel] [pcall xschem pick_band active]]
     event generate $cv <ButtonRelease-1> -x [expr {$px + $steps * $step}] -y [expr {$py + $steps * $step}] -state 256 \
         -time [expr {$::pg_clock + 20 * $steps + 20}]
     update
     return $mid
 }
-# the rows of one drag in the mode on canvas `cv`, which the caller has given
-# a selection of one instance and then the mode: a long drag that starts on the
-# wire below R2, then a click on R2's upper pin that drifts by two pixels, then
-# the real ESC.  `pre` is the canvas's slots before the mode.  Answers the
-# list the PD rows and the profile's row in P8 both assert:
-#   the motions were made where asked; what the editor held with the button
-#   down in the long drag, against before; its state word and selection after
-#   that release; what the drag said; the pixels the canvas differs by from
-#   before the drag; the same two things for the drifting click; the rows and
-#   the markers then; ESC ended the mode; the state word and the selection
-#   after it, the markers, the pixels differing from before the drag, and the
-#   slots against `pre`
+# What the editor held with the button down, against before the press: its
+# state word with the rectangle's bit taken out, whether that bit was set, the
+# number of objects selected, and whether the mode's rectangle was up.
+proc pg_held {mid ui0 nsel0} {
+    lassign $mid ui nsel band
+    return [list [expr {($ui & ~16) == $ui0 ? {as before} : $ui}] [expr {($ui & 16) ? {band} : {no band}}] \
+                 [expr {$nsel == $nsel0 ? {as before} : $nsel}] $band]
+}
+# the rows of the drags in the mode on canvas `cv`, which the caller has given
+# a selection of one instance and then the mode: a long drag to the RIGHT that
+# starts on the wire below R2, the same drag to the LEFT, then a click on R2's
+# upper pin that drifts by two pixels, then the real ESC.  `pre` is the
+# canvas's slots before the mode.  Answers the list the PD rows and the
+# profile's row in P8 both assert:
+#   the motions were made where asked; for each long drag what the editor held
+#   with the button down (pg_held), its state word and selection after the
+#   release, what the drag said, and the pixels the canvas differs by from
+#   before the drags; the held and released state of the drifting click; the
+#   rows and the markers then; ESC ended the mode; the state word and the
+#   selection after it, the markers, the pixels differing from before the
+#   drags, and the slots against `pre`
 proc pg_drag_rows {cv pre} {
     set ui0 [pcall xschem get ui_state]
     set sel0 [list [pcall xschem get lastsel] [pcall xschem selected_set]]
     set clob0 $::pg_clobber
     pm_snap 0
-    set mid [pg_real_drag $cv 500 55 5 8]
-    set held [expr {$mid eq [list $ui0 [lindex $sel0 0]] ? {as before} : $mid}]
-    set now [list [pcall xschem get ui_state] [pcall xschem get lastsel] [pcall xschem selected_set]]
-    set rel [expr {$now eq [list $ui0 {*}$sel0] ? {as before} : $now}]
-    set said $::pg_notices
-    pm_snap 1
-    set px1 [pm_get [pm_diff 0 1] n]
+    set out {}
+    foreach step {8 -8} {
+        set mid [pg_real_drag $cv 500 55 5 $step]
+        set now [list [pcall xschem get ui_state] [pcall xschem get lastsel] [pcall xschem selected_set]]
+        pm_snap 1
+        lappend out [pg_held $mid $ui0 [lindex $sel0 0]] [expr {$now eq [list $ui0 {*}$sel0] ? {as before} : $now}] \
+                    $::pg_notices [pm_get [pm_diff 0 1] n]
+    }
     set mid2 [pg_real_drag $cv {*}[pm_coord R2 P] 2 1]
-    set held2 [expr {$mid2 eq [list $ui0 [lindex $sel0 0]] ? {as before} : $mid2}]
+    set held2 [pg_held $mid2 $ui0 [lindex $sel0 0]]
     set now [list [pcall xschem get ui_state] [pcall xschem get lastsel] [pcall xschem selected_set]]
     set rel2 [expr {$now eq [list $ui0 {*}$sel0] ? {as before} : $now}]
     set rows [pg_outputs] ; set marks [pg_marks]
@@ -1941,12 +1958,17 @@ proc pg_drag_rows {cv pre} {
     set now [list [pcall xschem get ui_state] [pcall xschem get lastsel] [pcall xschem selected_set]]
     set end [expr {$now eq [list $ui0 {*}$sel0] ? {as before} : $now}]
     pm_snap 2
-    return [list [expr {$::pg_clobber - $clob0}] $held $rel $said $px1 $held2 $rel2 $rows $marks $esc [pg_mode] $end [pm_list] \
+    return [list [expr {$::pg_clobber - $clob0}] {*}$out $held2 $rel2 $rows $marks $esc [pg_mode] $end [pm_list] \
                  [pm_get [pm_diff 0 2] n] [expr {[pg_slots $cv] eq $pre ? {as before} : [pg_slots $cv]}]]
 }
-# ...and what those rows are when the mode holds the held motion
-set PG_DRAG [list 0 {as before} {as before} [list "ase: queued output 'v(neta)' (added)"] 0 {as before} {as before} \
-                  {v(neta) i(r2:n1)} {{R2 0 16 save}} 1 0 {as before} {} 0 {as before}]
+# ...and what those rows are: a drag is the mode's rectangle (issue 1902)
+set PG_DRAG [list 0 \
+    {{as before} band {as before} 1} {as before} \
+    [list "ase: Select On Design — no net lies wholly inside that rectangle; drag it leftward to take every net it crosses"] 0 \
+    {{as before} band {as before} 1} {as before} \
+    [list "ase: queued output 'v(neta)' (added)" "ase: Select On Design — the rectangle took 1 net: 1 output queued"] 0 \
+    {{as before} {no band} {as before} 0} {as before} \
+    {v(neta) i(r2:n1)} {{R2 0 16 save}} 1 0 {as before} {} 0 {as before}]
 group PD {
     pg_fresh ; pm_settle
     pcall xschem zoom_box 200 -100 800 150
@@ -1959,10 +1981,10 @@ group PD {
     set sel0 [list [pcall xschem get lastsel] [pcall xschem selected_set]]
     set entered [pg_enter outputs]
     pm_settle
-    check "PD fixture: an instance is selected before the mode, the mode is entered over it, and the canvas then holds the mode's `break` on the motion with the left button held, where it held nothing before; the editor is in the middle of no selection rectangle (the selection: its count and its set; entered; the held-motion slot before and now; the rectangle bit of the editor's state word)" \
+    check "PD fixture: an instance is selected before the mode, the mode is entered over it, and the canvas then holds the mode's rectangle on the motion with the left button held, where it held nothing before; the editor is in the middle of no selection rectangle (the selection: its count and its set; entered; the held-motion slot before and now; the rectangle bit of the editor's state word)" \
         [list $sel0 $entered [lindex $pre 3] [bind $cv <B1-Motion>] [expr {[pcall xschem get ui_state] & 16}]] \
-        {{1 {{R9}}} 1 {} break 0}
-    check "PD1 A DRAG IN THE MODE IS A PICK AND NOTHING ELSE: a real press on the wire below R2, the pointer dragged forty pixels away with the button down, and the release -- the net is queued once; while the button is down and after the release the editor's state word and the selection are what they were before the press, and not one pixel of the canvas has changed; a real click on R2's upper pin whose hand drifts by two pixels queues that terminal and marks it, the selection again untouched; and the real ESC ends the mode with the editor as it was before the drag, the marker gone, the canvas pixel for pixel the one captured before the drag, and every slot handed back (the motions were made where asked; the long drag: held, released, said, pixels; the drifting click: held, released; the rows; the markers; ESC ended the mode; the mode; the editor after it; the markers; the pixels; the slots)" \
+        [list {1 {{R9}}} 1 {} [ase::ui::sod_drag_script $PGKEY] 0]
+    check "PD1 A DRAG IN THE MODE IS THE MODE'S RECTANGLE AND NOTHING OF THE EDITOR'S (issue 1902): a real press on the wire below R2, the pointer dragged forty pixels to the right and down with the button down, and the release -- the rectangle holds no net whole, says so, and queues nothing; the same drag to the left and up crosses that wire and queues its net; in both, while the button is down the editor's state word carries the rectangle's bit and nothing else new, the mode's rectangle is up and the selection is what it was, and after the release the state word and the selection are what they were before the press and not one pixel of the canvas has changed; a real click on R2's upper pin whose hand drifts by two pixels starts no rectangle, queues that terminal and marks it, the selection again untouched; and the real ESC ends the mode with the editor as it was before the drags, the marker gone, the canvas pixel for pixel the one captured before them, and every slot handed back (the motions were made where asked; each long drag: held, released, said, pixels; the drifting click: held, released; the rows; the markers; ESC ended the mode; the mode; the editor after it; the markers; the pixels; the slots)" \
         [pg_drag_rows $cv $pre] $PG_DRAG
     # whatever a failing build left behind: a rectangle in progress, a selection
     catch {ase::ui::sod_end $PGKEY}
@@ -2048,9 +2070,9 @@ group PS {
     after cancel $::pg_guard_id
     bindtags $cv [lsearch -all -inline -not -exact [bindtags $cv] PgDblSeen]
     bind PgDblSeen <Double-Button-1> {}
-    check "PS3 ...AND THE SECOND PRESS OF A DOUBLE CLICK, which no motion precedes: two presses on R2's upper pin 120 ms apart with the overwrite between them -- Tk sees one double click, the first press queues the terminal and the second, made from its own position, finds it queued already; one row, one marker for it, nothing selected and no dialog opened (the motion was made where asked; farther than fifty units between the presses; the double clicks Tk saw; what the two presses said; the rows; the markers; the selection count; the dialogs the guard had to close)" \
+    check "PS3 ...AND A DOUBLE CLICK IS ONE CLICK (issue 1903): two presses on R2's upper pin 120 ms apart with the overwrite between them -- Tk sees one double click, the first click queues the terminal and the second is not taken, so the row it queued is not taken back; one row, one marker for it, nothing selected and no dialog opened (the motion was made where asked; farther than fifty units between the presses; the double clicks Tk saw; what the double click said; the rows; the markers; the selection count; the dialogs the guard had to close)" \
         [list $::pg_clobber [expr {$off > 50 ? 1 : $off}] $::pg_dbl $::pg_notices [pg_outputs] [pg_marks] [pcall xschem get lastsel] $::pg_closed] \
-        [list 0 1 1 [list "ase: queued output 'i(r2:n1)' (added)" "ase: output 'i(r2:n1)' already queued"] \
+        [list 0 1 1 [list "ase: queued output 'i(r2:n1)' (added)"] \
               {i(r9:n1) v(neta) i(r2:n1)} {{R9 0 16 save} {R2 0 16 save}} 0 {}]
     set esc [pg_real_esc $cv $pre_esc]
     check "PS4 the real ESC ends that mode (ended; the mode; the markers)" [list $esc [pg_mode] [pm_list]] {1 0 {}}
@@ -2495,9 +2517,9 @@ group P8 {
     set sel0 [list [pcall xschem get lastsel] [pcall xschem selected_set]]
     set entered [pg_enter outputs]
     pm_settle
-    check "P8d A DRAG IN THE MODE, WITH THE PROFILE IN: the rows of group PD's drag hold with the Cadence-style profile sourced -- the long drag from the wire, the click on a pin that drifts by two pixels, the real ESC -- with the selection made before the mode kept throughout and nothing drawn (the selection before the mode; entered; the held-motion slot now; then PD1's list)" \
+    check "P8d A DRAG IN THE MODE, WITH THE PROFILE IN: the rows of group PD's drags hold with the Cadence-style profile sourced -- the two long drags from the wire, the click on a pin that drifts by two pixels, the real ESC -- with the selection made before the mode kept throughout and nothing left drawn (the selection before the mode; entered; the held-motion slot now; then PD1's list)" \
         [list $sel0 $entered [bind $cv <B1-Motion>] [pg_drag_rows $cv $pre]] \
-        [list {1 {{R9}}} 1 break $PG_DRAG]
+        [list {1 {{R9}}} 1 [ase::ui::sod_drag_script $PGKEY] $PG_DRAG]
     catch {ase::ui::sod_end $PGKEY}
     pg_real_key $cv <Key-Escape>
     pcall xschem unselect_all

@@ -1256,6 +1256,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_cmdmode_0201" \
                   "headless/test_cmdmode_descend_0201" \
                   "headless/test_sod_pick_no_select_0204" \
+                  "headless/test_sod_rect_1902" \
+                  "headless/test_sod_take_back_1903" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1341,6 +1343,16 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ##   test_sod_pick_no_select_0204  a pick in that mode does not change the
 ##                                 selection (issue 0204), a pick whose hand
 ##                                 drifts with the button down included.
+## `headless/test_sod_rect_1902` AND `headless/test_sod_take_back_1903` ARE IN THIS
+## LIST ALONE, for the same reason as the two above them: they drive the mode with
+## real events and leave at their first line when there is no window.
+##   test_sod_rect_1902            a press and a drag in that mode take the nets
+##                                 of a rectangle (issue 1902): the engine's
+##                                 answer for a box, the band that selects
+##                                 nothing, the order, buses, and the gesture.
+##   test_sod_take_back_1903       a click on what is picked takes it back
+##                                 (issue 1903): the trace or the row, the colour
+##                                 on the sheet, and a double click as one click.
 ##   test_ase_plot                 where the results of a finished ASE-L run are
 ##                                 plotted, and Direct Plot's mode from its entry
 ##                                 to its end, with the simulator found on PATH.

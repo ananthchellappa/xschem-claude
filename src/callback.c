@@ -9460,6 +9460,12 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
    /* This press is not a double-click's `-3` grow: mark it so the matching release runs the
     * escalation-reset (dblclick_connected_select.md). The grow sets the flag back to 1. */
    if(button == Button1) xctx->dblgrow_last_press_was_grow = 0;
+   /* A probe band (`xschem pick_band`, issue 1902) that is still up when the editor itself gets
+    * a left press was left behind: the release that would have ended it never came to the mode
+    * that drew it (another window became the current one under the drag, a grab took it). With
+    * it up this press would select nothing and the drag that follows would be a band that
+    * selects nothing. It is ended here, so the press is an ordinary one. */
+   if(button == Button1 && xctx->nl_probe && (xctx->ui_state & STARTSELECT)) select_rect(0, END, -1);
    /* terminate a schematic pan action */
    if(xctx->ui_state & STARTPAN) {
      xctx->ui_state &=~STARTPAN;

@@ -3005,9 +3005,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # the canvas must have back when the mode ends
     set prevdbl NORECORD
     if {[info exists ::ase::ui::sod($key,prevdbl)]} { set prevdbl $::ase::ui::sod($key,prevdbl) }
-    set heldbl  [expr {[bind $cv <Double-Button-1>] eq [bind $cv <ButtonPress-1>] ? 1 : 0}]
-    # ...and so is the motion with the left button held, swallowed while the
-    # mode is up
+    # (the mode's press, marked as a further press of a multiple click; issue 1903)
+    set heldbl  [expr {[bind $cv <ButtonPress-1>] eq [ase::ui::sod_down_script $key] && [bind $cv <Double-Button-1>] eq [ase::ui::sod_down_script $key 1] ? 1 : 0}]
+    # ...and so is the motion with the left button held: the mode's own
+    # rectangle while the mode is up (issue 1902)
     set prevmotion NORECORD
     if {[info exists ::ase::ui::sod($key,prevmotion)]} { set prevmotion $::ase::ui::sod($key,prevmotion) }
     set heldmotion [bind $cv <B1-Motion>]
@@ -3021,8 +3022,8 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "GE16 the double click was the mode's while it was up, and is the editor's own script again (held; the editor's script was what the mode kept; the slot now)" \
       [list $heldbl [string match {xschem callback %W -3 *} $prevdbl] \
             [expr {[bind $cv <Double-Button-1>] eq $prevdbl ? 1 : 0}]] {1 1 1}
-    check "GE16 the motion with the left button held was swallowed while the mode was up, and the slot holds what the mode kept for it again (the slot while up; the slot now against the record)" \
-      [list $heldmotion [expr {[bind $cv <B1-Motion>] eq $prevmotion ? 1 : 0}]] {break 1}
+    check "GE16 the motion with the left button held was the mode's rectangle while the mode was up, and the slot holds what the mode kept for it again (the slot while up; the slot now against the record)" \
+      [list [expr {$heldmotion eq [ase::ui::sod_drag_script $key] ? 1 : 0}] [expr {[bind $cv <B1-Motion>] eq $prevmotion ? 1 : 0}]] {1 1}
   }
 
   } geerr]} {

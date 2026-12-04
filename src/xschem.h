@@ -2413,6 +2413,7 @@ typedef struct {
   double nl_xr, nl_yr, nl_xr2, nl_yr2;
   int nl_sel, nl_sem; /* nl_sel is the select mode (select) the select_rect() was called with */
   int nl_dir; /* direction of the drag select_rect was called with: 0=to the right, 1=to the left */
+  int nl_probe; /* the band select_rect() draws is a probe: it selects nothing (`xschem pick_band`) */
   /* compare_schematics */
   char sch_to_compare[PATH_MAX];
   /* pan */
@@ -4332,6 +4333,10 @@ extern void print_verilog_param(FILE *fd, int symbol);
 extern void hilight_net(int to_waveform);
 extern void logic_set(int v, int num, const char *net_name);
 extern int hilight_netname(const char *name, int fast);
+extern int unhilight_netname(const char *name, const char *path, int fast);
+extern int unhilight_instname(int inst, int fast);
+extern int netname_hilighted(const char *name, const char *path);
+extern int instname_hilighted(int inst);
 extern void unhilight_net(int keep_sel);
 extern void hilight_net_styled(void);
 extern void propagate_hilights(int set, int clear, int mode);

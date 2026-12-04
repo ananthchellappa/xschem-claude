@@ -389,8 +389,13 @@ bind .drw <Control-Shift-Key-2> {cadence::make_readonly;          break}
 # if the last run saved it, except on the pin of a source/ammeter, which plots
 # the source's own current -- on the source's second pin that is the negative
 # of the pin's own, and the CIW says so; the pin gets an ellipse in the trace's
-# colour; issue 1724); ESC plots the queue into the session's waveform viewer
-# (opening it if needed). A bottom-status-line prompt shows while the mode is
+# colour; issue 1724); press and drag for a rectangle, which takes the nets
+# wholly inside it when dragged to the right and every net it crosses when
+# dragged to the left, as the editor's own selection rectangle does (nets only;
+# issue 1902); click a net, a source or a pin that is queued again to take it
+# back (issue 1903); ESC plots the queue into the session's waveform viewer
+# (opening it if needed; with a rectangle being dragged ESC cancels the
+# rectangle). A bottom-status-line prompt shows while the mode is
 # armed, and names the pin a click would take while the pointer is on one in
 # the window the mode is on. Closing that window instead of pressing ESC plots
 # nothing, and the CIW says how many queued traces were dropped.

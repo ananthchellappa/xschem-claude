@@ -218,14 +218,19 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # The canvas binds the double click itself (set_bindings: the editor's
     # double click), and Tk hands the second press of a double click to that
     # binding unless the mode holds it too.
-    check "I1 Double-Button-1 seized with the press's own script, over the editor's (the editor's script was there; the slot now equals the press slot)" \
+    # Since issue 1902 the press only notes where it is and the release picks;
+    # the double click's slot holds the same press marked as a further press
+    # of a multiple click, whose click is not taken again (issue 1903).
+    check "I1 Double-Button-1 seized with the mode's press, over the editor's (the editor's script was there; the press slot holds the mode's press and the double click's the same marked as a further press)" \
       [list [string match {xschem callback %W -3 *} $pre_dbl] \
-            [expr {[bind $cv <Double-Button-1>] eq [bind $cv <ButtonPress-1>]}]] {1 1}
+            [expr {[bind $cv <ButtonPress-1>] eq [ase::ui::sod_down_script $key]}] \
+            [expr {[bind $cv <Double-Button-1>] eq [ase::ui::sod_down_script $key 1]}]] {1 1 1}
 
     # The motion with the left button held is the mode's as well: left to the
     # editor it starts the selection rectangle under a pick whose hand drifts.
-    check "I1 B1-Motion seized and swallowed (the slot now holds `break`)" \
-      [bind $cv <B1-Motion>] break
+    # The mode draws its own rectangle there, which selects nothing (issue 1902).
+    check "I1 B1-Motion seized: the slot holds the mode's rectangle" \
+      [bind $cv <B1-Motion>] [ase::ui::sod_drag_script $key]
 
     # I2: REAL generated click gesture queues v(g) — Motion at the target
     # pixel FIRST (that is what refreshes mousex_snap), then Press/Release.
@@ -251,13 +256,14 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
         [string match "*{name {} expr v(g) plot 0 save 1}*" $outs]
 
       # I2b: a REAL DOUBLE CLICK on the same wire, then a third press. Every
-      # press is the mode's: the pick runs each time (finding the row
-      # queued), nothing is selected and no editor dialog opens. Without the
-      # mode's hold on the double-click binding the second press goes to the
-      # editor, which selects the wire and opens its property dialog -- a
-      # MODAL one, and so does the third, so this leg is bounded: a timer
-      # that re-arms itself destroys any toplevel that appears, and the check
-      # reports each one.
+      # press is the mode's, nothing is selected and no editor dialog opens;
+      # and the multiple click is ONE click (issue 1903): the pick runs once.
+      # The row is queued, so that one click takes it back (I2c puts it back).
+      # Without the mode's hold on the double-click binding the second press
+      # goes to the editor, which selects the wire and opens its property
+      # dialog -- a MODAL one, and so does the third, so this leg is bounded:
+      # a timer that re-arms itself destroys any toplevel that appears, and
+      # the check reports each one.
       set ::i2b_picks 0
       rename ase::ui::sod_click ase::ui::i2b_real_sod_click
       proc ase::ui::sod_click {args} { incr ::i2b_picks ; return [ase::ui::i2b_real_sod_click {*}$args] }
@@ -294,9 +300,18 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       set outs [ase::state_get [ase::session_state $key] outputs]
       set nvg 0
       foreach o $outs { if {[ase::state_get $o expr] eq {v(g)}} { incr nvg } }
-      check "I2b BOTH presses of a real double click reach the pick, so does the third press of a triple click, and none reaches the editor (picks after two presses, and after three; dialogs the guard had to close; toplevels left open; what is selected; still one v(g) row)" \
+      check "I2b A REAL DOUBLE CLICK IS ONE CLICK, so is a triple one, and no press of it reaches the editor: the pick runs once, and on a row that is queued it takes the row back (picks after two presses, and after three; dialogs the guard had to close; toplevels left open; what is selected; v(g) rows left)" \
         [list $i2b_two $::i2b_picks $::i2b_killed $i2b_new [xschem selected_set] [xschem get lastsel] $nvg] \
-        {2 3 {} {} {} 0 1}
+        {1 1 {} {} {} 0 0}
+      # I2c: a click of its own, a second later on the event clock, puts the
+      # row back, so the rows below find the table the single click of I2 left
+      event generate $cv <Motion> -x $px -y $py
+      update
+      event generate $cv <ButtonPress-1>   -x $px -y $py -time [expr {$i2b_t + 3000}]
+      event generate $cv <ButtonRelease-1> -x $px -y $py -time [expr {$i2b_t + 3040}]
+      update
+      check_true "I2c a later click on the same wire queues v(g) again" \
+        [string match "*{name {} expr v(g) plot 0 save 1}*" [ase::state_get [ase::session_state $key] outputs]]
       xschem unselect_all
     }
 
@@ -310,11 +325,17 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check_true "I3 row visible in the Outputs pane's Saves tab immediately" \
       [expr {[tv_find $top.body.saves.tv name {v(d)}] ne {}}]
 
-    # I4: net-label click resolves the SAME net -> nochange, no state write
+    # I4: a net-label click resolves the SAME net, whose row is queued: the
+    # click takes it back (issue 1903), and the next one puts it back
     set before [ase::state_get [ase::session_state $key] outputs]
     ase::ui::sod_click $key 500 -330
     update
-    check "I4 net-label click dedupes (outputs unchanged)" \
+    check "I4 net-label click on the net the wire click queued takes the row back (no v(d) row; the other rows as they were)" \
+      [list [lsearch -glob [ase::state_get [ase::session_state $key] outputs] {*expr v(d) *}] \
+            [expr {[llength [ase::state_get [ase::session_state $key] outputs]] == [llength $before] - 1}]] {-1 1}
+    ase::ui::sod_click $key 500 -330
+    update
+    check "I4 ...and the same click again queues it again (the table as it was after the wire click)" \
       [ase::state_get [ase::session_state $key] outputs] $before
 
     # I5: vsource click queues the source current i(v1); the committed
@@ -671,7 +692,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     }
     # is the press slot of canvas $c Select On Design's click for session $k
     proc i12_sods {c k} {
-      return [expr {[string match "*[list ase::ui::sod_click $k]; break" [bind $c <ButtonPress-1>]] ? 1 : 0}]
+      return [expr {[bind $c <ButtonPress-1>] eq [ase::ui::sod_down_script $k] ? 1 : 0}]
     }
     # the rows of session $k that save the G net
     proc i12_vg {k} {

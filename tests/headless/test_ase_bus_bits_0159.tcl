@@ -248,8 +248,12 @@ C {devices/lab_pin} 0 100 0 0 {name=lS lab=OUT}}
   ase::ui::sod_click k 100 0
   check "BB29 a real bus click queues ONE trace per chosen bit" \
     $::queued [list {v(a[1])} {v(a[0])}]
-  check "BB30 the schematic cue is painted once, for the first bit only" \
-    $::hilit [list {A[1:0]} {}]
+  # issue 1903: the queue is handed the bus wire with EVERY bit and paints it
+  # once itself, for the first (row TB5 of test_sod_take_back_1903): it keeps
+  # the wire with each trace, so a take-back knows what the trace coloured.
+  # This stub records what it is handed.
+  check "BB30 the plot queue is handed the bus wire with every bit; it is the queue that paints it once" \
+    $::hilit [list {A[1:0]} {A[1:0]}]
 
   # outputs mode
   array set ase::ui::sod [list k,flavor tobesaved k,mode outputs]

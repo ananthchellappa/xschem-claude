@@ -1570,11 +1570,11 @@ proc pg20_marked {} {
 proc pg20_note {what args} { lappend ::pg20_order $what }
 # WHOSE press script a canvas holds: `sod` for Select On Design's click of this
 # file's session, `calc` for this pick's, otherwise the script itself.  Select
-# On Design's is known by its tail -- the click for this session, then `break`
-# -- so the row does not pin what that mode runs in front of its click.
+# On Design's is the press of a mode that takes a rectangle (issue 1902): it
+# notes where the press is, and the release picks.
 proc pg20_press {cv} {
     set s [pcall bind $cv <ButtonPress-1>]
-    if {[string match "*[list ase::ui::sod_click $::tok]; break" $s]} { return sod }
+    if {$s eq [pcall ase::ui::sod_down_script $::tok]} { return sod }
     if {$s eq $::PG_PRESS} { return calc }
     return $s
 }

@@ -7324,6 +7324,12 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
           xctx->hilight_color = saved_col; /* restore on the error path too */
           Tcl_SetResult(interp, "xschem hilight_instname: instance not found", TCL_STATIC);
           return TCL_ERROR;
+        } else if(INST_UNBOUND(inst)) {
+          /* its symbol is not loaded: there is no type to read and nothing to light (issue 1903;
+           * the read below crashed on such an instance) */
+          xctx->hilight_color = saved_col;
+          Tcl_SetResult(interp, "xschem hilight_instname: the instance's symbol is not loaded", TCL_STATIC);
+          return TCL_ERROR;
         } else {
           type = (xctx->inst[inst].ptr+ xctx->sym)->type;
           if( type && xctx->inst[inst].node && IS_LABEL_SH_OR_PIN(type) ) { /* instance must have a pin! */
@@ -7452,6 +7458,26 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       incr_hilight_color();
       my_snprintf(res, S(res), "%d", xctx->hilight_color);
       Tcl_SetResult(interp, res, TCL_VOLATILE);
+    }
+    /* instname_hilighted inst
+     *   1 if instance 'inst' (a name or a number) is highlighted, else 0 (issue
+     *   1903). A net label or a schematic pin answers for its net; an instance whose
+     *   symbol is not loaded answers 0. An unknown instance is an error. READ-ONLY: it
+     *   draws nothing and logs nothing. */
+    else if(!strcmp(argv[1], "instname_hilighted"))
+    {
+      int inst;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {
+        Tcl_SetResult(interp, "usage: xschem instname_hilighted inst", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      prepare_netlist_structs(0);
+      if((inst = get_instance(argv[2])) < 0) {
+        Tcl_SetResult(interp, "xschem instname_hilighted: instance not found", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      Tcl_SetResult(interp, instname_hilighted(inst) ? "1" : "0", TCL_STATIC);
     }
     /* inst_name_text inst
      *   For the named/indexed instance, find the symbol text that displays the net/pin
@@ -9667,6 +9693,113 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_AppendResult(interp, xctx->wire[n].node, NULL);
     }
 
+    /* netname_hilighted [-path <p>] net
+     *   1 if net 'net' is highlighted, else 0 (issue 1903). 'net' is the net's token
+     *   on its sheet, with its '#' when the net is unnamed; a bus token answers for
+     *   any of its bits. -path <p>: the net of the sheet at hierarchy path p (as
+     *   `xschem get sch_path` gives it) instead of the sheet shown.
+     *   READ-ONLY: it draws nothing and logs nothing. */
+    else if(!strcmp(argv[1], "netname_hilighted"))
+    {
+      int i;
+      const char *net = NULL, *path = NULL;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* the net is the last word; `-path` wants a word after it that is not the last */
+      for(i = 2; i < argc - 1; i++) {
+        if(!strcmp(argv[i], "-path") && i + 1 < argc - 1) path = argv[++i];
+        else break;
+      }
+      if(i == argc - 1 && strcmp(argv[i], "-path")) net = argv[i];
+      if(!net) {
+        Tcl_SetResult(interp, "usage: xschem netname_hilighted [-path p] net", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      Tcl_SetResult(interp, netname_hilighted(net, path) ? "1" : "0", TCL_STATIC);
+    }
+
+    /* nets_in <x1> <y1> <x2> <y2> [-touch]
+     *   The nets a rectangle takes, by the area select's own tests (issue 1902): a wire
+     *   that lies wholly inside the box, and a net label or a schematic pin whose
+     *   bounding box does. With -touch: every wire the box crosses or holds, and every
+     *   such symbol whose bounding box it touches. Those are select_inside()'s and
+     *   select_touch()'s tests for the same objects. The corners may come in any order.
+     *   Returns a list with one row per object,
+     *       <net> <x> <y> <kind> <index>
+     *   the net's token as `net_name_at` gives it (with its `#`, in its own case), the
+     *   upper left end of the part of the wire that is in the box (the end with the
+     *   smaller y, then the smaller x) or the symbol's origin, `wire` or `instance`,
+     *   and the object's index. An object the active netlist type gives no net is left
+     *   out. Several rows may name one net: the caller chooses the order and drops the
+     *   repeats.
+     *   READ-ONLY: it selects nothing, draws nothing and logs nothing. A lock=true
+     *   object answers like any other: a lock gates edits, and this cannot edit.
+     *   A corner that is no number, and a seventh word that is not -touch, are errors.
+     *   Example: xschem nets_in -10 -10 200 100 -touch
+     *            --> {out 0 0 wire 3} {#net2 40 20 wire 5} {out 120 0 instance 7} */
+    else if(!strcmp(argv[1], "nets_in"))
+    {
+      double x1, y1, x2, y2;
+      int i, touch = 0;
+      char num[200];
+      Tcl_DString ds;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 6) {
+        Tcl_SetResult(interp, "usage: xschem nets_in x1 y1 x2 y2 [-touch]", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      if(Tcl_GetDouble(interp, argv[2], &x1) != TCL_OK || Tcl_GetDouble(interp, argv[3], &y1) != TCL_OK ||
+         Tcl_GetDouble(interp, argv[4], &x2) != TCL_OK || Tcl_GetDouble(interp, argv[5], &y2) != TCL_OK) {
+        return TCL_ERROR; /* Tcl's own sentence names the word that is no number */
+      }
+      RECTORDER(x1, y1, x2, y2);
+      if(argc > 6) {
+        if(argc == 7 && !strcmp(argv[6], "-touch")) touch = 1;
+        else {
+          Tcl_SetResult(interp, "usage: xschem nets_in x1 y1 x2 y2 [-touch]", TCL_STATIC);
+          return TCL_ERROR;
+        }
+      }
+      prepare_netlist_structs(0); /* names the nets; frees and rebuilds every .node string */
+      Tcl_DStringInit(&ds);
+      for(i = 0; i < xctx->wires; i++) {
+        double lx1 = xctx->wire[i].x1, ly1 = xctx->wire[i].y1;
+        double lx2 = xctx->wire[i].x2, ly2 = xctx->wire[i].y2;
+        if(!xctx->wire[i].node || !xctx->wire[i].node[0]) continue;
+        if(touch) {
+          if(!lineclip(&lx1, &ly1, &lx2, &ly2, x1, y1, x2, y2)) continue;
+        } else if(!RECT_INSIDE(lx1, ly1, lx2, ly2, x1, y1, x2, y2)) continue;
+        if(ly2 < ly1 || (ly2 == ly1 && lx2 < lx1)) { lx1 = lx2; ly1 = ly2; }
+        Tcl_DStringStartSublist(&ds);
+        Tcl_DStringAppendElement(&ds, xctx->wire[i].node);
+        my_snprintf(num, S(num), "%.16g", lx1); Tcl_DStringAppendElement(&ds, num);
+        my_snprintf(num, S(num), "%.16g", ly1); Tcl_DStringAppendElement(&ds, num);
+        Tcl_DStringAppendElement(&ds, "wire");
+        my_snprintf(num, S(num), "%d", i); Tcl_DStringAppendElement(&ds, num);
+        Tcl_DStringEndSublist(&ds);
+      }
+      for(i = 0; i < xctx->instances; i++) {
+        char *type;
+        if(xctx->inst[i].ptr < 0) continue;
+        type = (xctx->inst[i].ptr + xctx->sym)->type;
+        if(!type || !IS_LABEL_SH_OR_PIN(type)) continue;
+        if(!xctx->inst[i].node || !xctx->inst[i].node[0] || !xctx->inst[i].node[0][0]) continue;
+        if(touch) {
+          if(!RECT_TOUCH(xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2,
+                         x1, y1, x2, y2)) continue;
+        } else if(!RECT_INSIDE(xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2,
+                               x1, y1, x2, y2)) continue;
+        Tcl_DStringStartSublist(&ds);
+        Tcl_DStringAppendElement(&ds, xctx->inst[i].node[0]);
+        my_snprintf(num, S(num), "%.16g", xctx->inst[i].x0); Tcl_DStringAppendElement(&ds, num);
+        my_snprintf(num, S(num), "%.16g", xctx->inst[i].y0); Tcl_DStringAppendElement(&ds, num);
+        Tcl_DStringAppendElement(&ds, "instance");
+        my_snprintf(num, S(num), "%d", i); Tcl_DStringAppendElement(&ds, num);
+        Tcl_DStringEndSublist(&ds);
+      }
+      Tcl_ResetResult(interp);
+      Tcl_DStringResult(interp, &ds);
+    }
+
     /* net_pin_mismatch
      *   Highlight nets attached to selected symbols with
      *   a different name than symbol pin */
@@ -10320,6 +10453,83 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
         merge_file(2, ".sch");
       }
       Tcl_ResetResult(interp);
+    }
+
+    /* pick_band start <x> <y> | rubber | end | cancel | active
+     *   A rubber band on the canvas that selects nothing (issue 1902): the rectangle
+     *   of a pick mode. It is the area select's own band -- select_rect(), with the
+     *   same look, the same state bit and the same way of being erased -- with the
+     *   selecting taken out, so the editor's selection is as it was when the band goes.
+     *   start: begin a band anchored at the schematic point (x,y). Returns 1, or 0 and
+     *     starts nothing while the editor is in the middle of a gesture of its own (or
+     *     a band is up already).
+     *   rubber: move the band's free corner to the pointer the engine last heard of.
+     *     Returns 1, or 0 when no band is up.
+     *   end: erase the band and return its box and direction,
+     *       <x1> <y1> <x2> <y2> <dir>
+     *     in schematic units with x1 <= x2 and y1 <= y2; dir is 1 when the free corner
+     *     ended left of the anchor, else 0. Returns "" when no band is up.
+     *   cancel: erase the band. Returns 1, or 0 when no band was up.
+     *   active: 1 while a band is up, else 0.
+     *   Not written to the action log: a band is a gesture in progress.
+     *   Example: xschem pick_band start 0 0 ; (pointer moves to -40,30)
+     *            xschem pick_band rubber --> 1
+     *            xschem pick_band end --> -40 0 0 30 1 */
+    else if(!strcmp(argv[1], "pick_band"))
+    {
+      const char *sub = argc > 2 ? argv[2] : "";
+      int up;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      up = (xctx->nl_probe && (xctx->ui_state & STARTSELECT)) ? 1 : 0;
+      if(!strcmp(sub, "start")) {
+        if(argc < 5) {
+          Tcl_SetResult(interp, "usage: xschem pick_band start x y", TCL_STATIC);
+          return TCL_ERROR;
+        }
+        /* SELECTION only says that something is selected; any other bit is a gesture */
+        if(up || (xctx->ui_state & ~SELECTION)) {
+          Tcl_SetResult(interp, "0", TCL_STATIC);
+        } else {
+          select_rect(0, START, 1);
+          xctx->nl_xr = xctx->nl_xr2 = atof(argv[3]);
+          xctx->nl_yr = xctx->nl_yr2 = atof(argv[4]);
+          xctx->nl_dir = 0;
+          xctx->nl_probe = 1;
+          Tcl_SetResult(interp, "1", TCL_STATIC);
+        }
+      } else if(!strcmp(sub, "rubber")) {
+        if(up) {
+          xctx->nl_dir = (xctx->mousex < xctx->nl_xr) ? 1 : 0;
+          /* with no display there is nothing to draw: the free corner alone moves */
+          if(has_x) select_rect(0, RUBBER, 1);
+          else { xctx->nl_xr2 = xctx->mousex; xctx->nl_yr2 = xctx->mousey; }
+        }
+        Tcl_SetResult(interp, up ? "1" : "0", TCL_STATIC);
+      } else if(!strcmp(sub, "end") || !strcmp(sub, "cancel")) {
+        int end = !strcmp(sub, "end");
+        char box[200];
+        box[0] = '\0';
+        if(up) {
+          int dir = (xctx->nl_xr2 < xctx->nl_xr) ? 1 : 0;
+          if(has_x) select_rect(0, END, -1); /* orders the box, erases the band, clears the flag */
+          else {
+            RECTORDER(xctx->nl_xr, xctx->nl_yr, xctx->nl_xr2, xctx->nl_yr2);
+            xctx->ui_state &= ~STARTSELECT;
+            xctx->nl_sem = 0;
+            xctx->nl_probe = 0;
+          }
+          my_snprintf(box, S(box), "%.16g %.16g %.16g %.16g %d",
+                      xctx->nl_xr, xctx->nl_yr, xctx->nl_xr2, xctx->nl_yr2, dir);
+        }
+        if(end) Tcl_SetResult(interp, box, TCL_VOLATILE);
+        else Tcl_SetResult(interp, up ? "1" : "0", TCL_STATIC);
+      } else if(!strcmp(sub, "active")) {
+        Tcl_SetResult(interp, up ? "1" : "0", TCL_STATIC);
+      } else {
+        Tcl_SetResult(interp,
+          "usage: xschem pick_band start x y | rubber | end | cancel | active", TCL_STATIC);
+        return TCL_ERROR;
+      }
     }
 
     /* pin_at <x> <y> [-all]
@@ -15718,6 +15928,69 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       unhilight_net(0);
+    }
+
+    /* unhilight_netname [-fast] [-path <p>] net
+     *   Remove the highlight of net 'net', the reverse of hilight_netname (issue 1903).
+     *   'net' is the net's token on its sheet, with its '#' when the net is unnamed; a
+     *   bus token takes all its bits.
+     *   -path <p>  the net of the sheet at hierarchy path p (as `xschem get sch_path`
+     *              gives it) instead of the sheet shown. Nothing is drawn for a sheet
+     *              that is not shown; it reads the table when it is shown again.
+     *   -fast      do not redraw, and do not tell the windows linked by a descend: the
+     *              caller follows with a highlight command that does both.
+     *   It takes ONE sheet's entry, as the editor's own unhighlight does: a net that
+     *   reaches other sheets through ports keeps the colour it has there.
+     *   The net is the last word; anything else is answered with the usage.
+     *   Returns 1 if a highlight was removed, else 0. Not written to the action log:
+     *   like the -layer form of hilight_netname it is a cue derived from a pick. */
+    else if(!strcmp(argv[1], "unhilight_netname"))
+    {
+      int i, fast = 0, ret = 0;
+      const char *net = NULL, *path = NULL;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* the net is the last word; `-path` wants a word after it that is not the last */
+      for(i = 2; i < argc - 1; i++) {
+        if(!strcmp(argv[i], "-fast")) fast = 1;
+        else if(!strcmp(argv[i], "-path") && i + 1 < argc - 1) path = argv[++i];
+        else break;
+      }
+      if(i == argc - 1 && strcmp(argv[i], "-path") && strcmp(argv[i], "-fast")) net = argv[i];
+      if(!net) {
+        Tcl_SetResult(interp, "usage: xschem unhilight_netname [-fast] [-path p] net", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      ret = unhilight_netname(net, path, fast);
+      Tcl_SetResult(interp, ret ? "1" : "0", TCL_STATIC);
+    }
+
+    /* unhilight_instname [-fast] inst
+     *   Remove the highlight of instance 'inst' (a name or a number), the reverse of
+     *   hilight_instname (issue 1903). For a net label or a schematic pin it is the
+     *   highlight of its net that goes.
+     *   -fast      do not redraw, and do not tell the windows linked by a descend.
+     *   Returns 1 if a highlight was removed, else 0 (also for an instance whose symbol
+     *   is not loaded). An unknown instance is an error. Not written to the action log. */
+    else if(!strcmp(argv[1], "unhilight_instname"))
+    {
+      int i, fast = 0, inst, ret;
+      const char *instname = NULL;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      for(i = 2; i < argc; i++) {
+        if(!instname && !strcmp(argv[i], "-fast")) fast = 1;
+        else { instname = argv[i]; break; }
+      }
+      if(!instname) {
+        Tcl_SetResult(interp, "usage: xschem unhilight_instname [-fast] inst", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      prepare_netlist_structs(0);
+      if((inst = get_instance(instname)) < 0) {
+        Tcl_SetResult(interp, "xschem unhilight_instname: instance not found", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      ret = unhilight_instname(inst, fast);
+      Tcl_SetResult(interp, ret ? "1" : "0", TCL_STATIC);
     }
 
     /* unhilight_net_interactive

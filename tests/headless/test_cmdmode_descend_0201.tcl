@@ -131,7 +131,13 @@ proc click   {ux uy} { press $ux $uy; release $ux $uy; update idletasks }
 proc esc     {} { xschem callback .drw $::KEY 0 0 $::XK_Escape 0 0 0; update idletasks }
 proc armed   {} { expr {([xschem get ui_state] & $::MENUSTART) && ([xschem get ui_state2] & $::MENUSTARTDESC) ? 1 : 0} }
 
-proc seized {} { expr {[string match "*ase::ui::sod_click*" [bind .drw <ButtonPress-1>]] ? 1 : 0} }
+# the press of the mode: since issue 1902 it notes where it is, and the release picks
+proc seized {} { expr {[string match "*ase::ui::sod_down *" [bind .drw <ButtonPress-1>]] ? 1 : 0} }
+# the mode's press and its double click on canvas `cv`: the same script, the double
+# click's marked as a further press of a multiple click (issue 1903)
+proc dbl_seized {cv {k K}} {
+  expr {[bind $cv <ButtonPress-1>] eq [ase::ui::sod_down_script $k] && [bind $cv <Double-Button-1>] eq [ase::ui::sod_down_script $k 1] ? 1 : 0}
+}
 # Every sod() reader is absence-tolerant on purpose: under sabotage (or a real regression)
 # the records are GONE, and a leg that throws would abort the file before the RESULT
 # banner -- turning a precise red leg into an unreadable NORESULT.
@@ -207,12 +213,12 @@ proc arm_sod {} {
 arm_sod
 check "CS1a select_on_design seized Button-1"        [seized] 1
 check "CS1b and it is the active mode"               [sod_active] K
-check "CS1c the double click is seized with the press's own script, over the editor's" \
-  [list [string match {xschem callback %W -3 *} $PRE_D] [expr {[bind .drw <Double-Button-1>] eq [bind .drw <ButtonPress-1>]}]] [list 1 1]
+check "CS1c the double click is seized with the mode's press, over the editor's" \
+  [list [string match {xschem callback %W -3 *} $PRE_D] [dbl_seized .drw]] [list 1 1]
 check "CS1d and the canvas carries the mode's hook for its own destruction" \
   [bind .drw <Destroy>] [list ase::ui::sod_canvas_gone K %W]
-check "CS1e and swallows the motion with the left button held" \
-  [bind .drw <B1-Motion>] break
+check "CS1e and holds the motion with the left button held: the mode's rectangle (issue 1902)" \
+  [bind .drw <B1-Motion>] [ase::ui::sod_drag_script K]
 check "CS1f the mode reports every slot it holds on this canvas to cmdmode: one group per slot, each naming .drw and the script that slot holds" \
   [lmap {c s o p} [held_now] { expr {$c eq {.drw} && $s ne {} && [bind .drw $s] eq $o ? $s : "WRONG:$c $s"} }] \
   {<ButtonPress-1> <Double-Button-1> <ButtonRelease-1> <B1-Motion> <Key-Escape> <Destroy>}
@@ -237,8 +243,8 @@ check "CS6 THE POINT: a suspend does not plot"       $::nplot 0
 
 check "CS7a resume_all put it back"                  [cmdmode::resume_all .drw] 1
 check "CS7b Button-1 is seized again"                [seized] 1
-check "CS7c and the double click with it"            [expr {[bind .drw <Double-Button-1>] eq [bind .drw <ButtonPress-1>]}] 1
-check "CS7d and the motion with the button held"     [bind .drw <B1-Motion>] break
+check "CS7c and the double click with it"            [dbl_seized .drw] 1
+check "CS7d and the motion with the button held"     [bind .drw <B1-Motion>] [ase::ui::sod_drag_script K]
 check "CS8a the queue is still there after resume"   [qval queue] {v(alpha) v(beta)}
 check "CS8b the count is unreset"                    [qval count] 2
 check "CS8c the suspended mark is gone"              [suspended_flag] 0
@@ -310,7 +316,7 @@ check "DS5f nothing was plotted on the way"          $::nplot 0
 # a click while descended still queues, and 0161 qualifies its name -- the mode is not
 # merely re-bound, it is functional in the new context
 set before [llength [qval queue]]
-check "DS5g the resumed seize is a working binding"  [expr {[string match "*sod_click K*" [bind .drw <ButtonPress-1>]] ? 1 : 0}] 1
+check "DS5g the resumed seize is a working binding"  [expr {[string match "*sod_down K *" [bind .drw <ButtonPress-1>]] ? 1 : 0}] 1
 check "DS5h count untouched by the descend"          [qval count] 2
 
 ase::ui::sod_end K
@@ -370,7 +376,7 @@ update idletasks
 # bindings verbatim. Had the seize still been up, the child would have inherited a COPY of
 # it -- with the parent's key already substituted -- and its sod_end would restore
 # bindings on the parent only, leaving the child permanently seized with dead scripts.
-proc seized_on {cv} { expr {[string match "*ase::ui::sod_click*" [bind $cv <ButtonPress-1>]] ? 1 : 0} }
+proc seized_on {cv} { expr {[string match "*ase::ui::sod_down *" [bind $cv <ButtonPress-1>]] ? 1 : 0} }
 set ::use_real_views 1
 while {[xschem get currsch] > 0} { xschem go_back }
 update idletasks
@@ -393,9 +399,9 @@ check "DS6h the suspension is over"                  [cmdmode::is_suspended] 0
 # the parent must have the editor's back -- a second press of a double click on either
 # window must not go to a mode that is not there, nor to the editor where the mode is.
 check "DS6i the double click is seized on the NEW canvas, and is the editor's again on the parent" \
-  [list [expr {[bind $NEW <Double-Button-1>] eq [bind $NEW <ButtonPress-1>]}] [bind .drw <Double-Button-1>]] [list 1 $PRE_D]
-check "DS6k the held motion is swallowed on the NEW canvas, and is as it was on the parent" \
-  [list [bind $NEW <B1-Motion>] [bind .drw <B1-Motion>]] [list break $PRE_M]
+  [list [dbl_seized $NEW] [bind .drw <Double-Button-1>]] [list 1 $PRE_D]
+check "DS6k the held motion is the mode's on the NEW canvas, and is as it was on the parent" \
+  [list [bind $NEW <B1-Motion>] [bind .drw <B1-Motion>]] [list [ase::ui::sod_drag_script K] $PRE_M]
 ase::ui::sod_end K
 update idletasks
 check "DS6j ending the mode there hands the NEW canvas its own bindings back: nothing on the press, the editor's double click, no destroy hook, nothing on the held motion" \
@@ -567,7 +573,7 @@ proc rdw_val {f} { if {[info exists ::rdw::pick($f)]} { return $::rdw::pick($f) 
 proc press_of {cv} {
   set p [bind $cv <ButtonPress-1>]
   if {[string match {*rdw::pick_click*} $p]} { return rdw }
-  if {[string match {*ase::ui::sod_click*} $p]} { return sod }
+  if {[string match {*ase::ui::sod_down *} $p]} { return sod }
   return [expr {$p eq {} ? {none} : {other}}]
 }
 # A device of the current sheet whose middle the engine reads as that device (and not as

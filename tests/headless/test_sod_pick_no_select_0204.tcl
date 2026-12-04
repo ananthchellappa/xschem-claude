@@ -40,6 +40,10 @@
 #   SO15      a pick whose hand drifts with the button down, through real Tk events:
 #             one pick, and the selection made before the mode is still there
 #
+# Since issue 1902 the mode takes a rectangle: its press notes the point, the release
+# picks, and the motion with the button held is the mode's own rectangle. Since issue
+# 1903 a double click is ONE click. SO13 and SO15 are the rows of those two.
+#
 # MUST run under X (real <Key-e> events, `xschem callback` dispatch):
 #   ./src/xschem --pipe -q --nolog --script tests/headless/test_sod_pick_no_select_0204.tcl
 # or, gated:
@@ -81,7 +85,9 @@ proc armed {} {
 }
 proc sx {u} { expr {int(($u + [xschem get xorigin]) / [xschem get zoom])} }
 proc sy {v} { expr {int(($v + [xschem get yorigin]) / [xschem get zoom])} }
-proc seized {} { expr {[string match "*ase::ui::sod_click*" [bind .drw <ButtonPress-1>]] ? 1 : 0} }
+# the press of a mode that takes a rectangle only notes where it is; the release picks
+# (issue 1902)
+proc seized {} { expr {[string match "*ase::ui::sod_down K *" [bind .drw <ButtonPress-1>]] ? 1 : 0} }
 
 # ESC is the only way to drop an armed pick -- ui_state is read-only from Tcl. It also
 # resumes whatever command the arm suspended, which is exactly the clean state each leg
@@ -363,7 +369,7 @@ check "SO12a a pre-existing instance selection still takes noun-verb" $::resolve
 check "SO12b so E did NOT arm the pick"                        [armed] 0
 disarm ; xschem unselect_all
 
-# --- SO13  a REAL DOUBLE CLICK is two picks, and selects nothing ----------------
+# --- SO13  a REAL DOUBLE CLICK is ONE pick, and selects nothing -----------------
 # A design canvas binds <Double-Button-1> itself (set_bindings): the editor's double
 # click, which selects what is under the pointer and opens its property dialog (with the
 # Cadence-style profile it grows the selection instead). Tk hands the second press of a
@@ -391,8 +397,10 @@ proc so13_guard {before} {
   set ::so13_guard_id [after 1500 [list so13_guard $before]]
 }
 set ::so13_guard_id [after 1500 [list so13_guard $so13_before]]
-check "SO13a the mode holds the double click as well as the press (the editor's script was there before; the two slots now hold one script)" \
-  [list [string match {xschem callback %W -3 *} $so13_pre] [seized] [expr {[bind .drw <Double-Button-1>] eq [bind .drw <ButtonPress-1>]}]] {1 1 1}
+check "SO13a the mode holds the double click as well as the press (the editor's script was there before; the two slots now hold the mode's press, the double click's marked as a further press)" \
+  [list [string match {xschem callback %W -3 *} $so13_pre] [seized] \
+        [expr {[bind .drw <ButtonPress-1>] eq [ase::ui::sod_down_script K] && [bind .drw <Double-Button-1>] eq [ase::ui::sod_down_script K 1]}] \
+        [ase::ui::sod_own_script [bind .drw <Double-Button-1>]]] {1 1 1 1}
 update
 event generate .drw <Motion>          -x [sx $WNX] -y [sy $WNY]
 update
@@ -406,8 +414,8 @@ event generate .drw <ButtonRelease-1> -x [sx $WNX] -y [sy $WNY] -time [expr {$so
 update
 after cancel $::so13_guard_id
 set so13_new [lmap w [winfo children .] { expr {[winfo toplevel $w] eq $w && [lsearch -exact $so13_before $w] < 0 ? $w : [continue]} }]
-check "SO13b BOTH presses of a real double click on the named wire reach the pick (the pointer was on the wire; what the two presses queued)" \
-  [list $so13_at $::queued] {{1 1} {v(named) v(named)}}
+check "SO13b A REAL DOUBLE CLICK ON THE NAMED WIRE IS ONE PICK: both presses are the mode's, and the second click is not taken again (the pointer was on the wire; what the double click queued)" \
+  [list $so13_at $::queued] {{1 1} v(named)}
 check "SO13c ... and neither reached the editor: no dialog opened, and nothing is selected (dialogs the guard had to close; toplevels left open; the selection)" \
   [list $::so13_killed $so13_new [selstate]] {{} {} {{} 0}}
 event generate .drw <Key-e>
@@ -445,10 +453,11 @@ update
 event generate .drw <Motion>          -x [expr {[sx $WNX] + 2}] -y [sy $WNY] -state 256 -time [expr {$so15_t + 60}]
 update
 set so15_mid [list [selstate] [expr {[xschem get ui_state] == $so15_ui ? {as before} : [xschem get ui_state]}]]
+set so15_band [xschem pick_band active]
 event generate .drw <ButtonRelease-1> -x [expr {[sx $WNX] + 2}] -y [sy $WNY] -state 256 -time [expr {$so15_t + 90}]
 update
-check "SO15a the mode swallows the motion with the left button held (the slot while the mode is up)" \
-  $so15_held break
+check "SO15a the mode holds the motion with the left button held: its own rectangle, which a drift of two pixels does not start (the slot while the mode is up; no rectangle while the button was down)" \
+  [list [expr {$so15_held eq [ase::ui::sod_drag_script K]}] $so15_band] {1 0}
 check "SO15b A PICK THAT DRIFTS TWO PIXELS WITH THE BUTTON DOWN IS ONE PICK AND CHANGES NO SELECTION: the net is queued once; with the button down and after the release the device selected before the mode is still the selection, and the editor's state word is what it was before the press (the pointer was on the wire; what was queued; with the button down: the selection against before, the state word; after the release: the same two)" \
   [list $so15_at $::queued [list [expr {[lindex $so15_mid 0] eq $so15_sel ? {as before} : [lindex $so15_mid 0]}] [lindex $so15_mid 1]] \
         [list [expr {[selstate] eq $so15_sel ? {as before} : [selstate]}] [expr {[xschem get ui_state] == $so15_ui ? {as before} : [xschem get ui_state]}]]] \

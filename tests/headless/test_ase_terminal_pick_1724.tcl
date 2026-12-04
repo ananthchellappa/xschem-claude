@@ -2593,9 +2593,9 @@ group TPP-source {
         [list $m $mk [llength $mn] [string match {ase: terminal current 'i(vb\[0\]:n1)' is not in this session's results*} [lindex $mn 0]]] \
         {{{i(vb[1]:n1)}} terminal 1 1}
     set vbpin [list [tp_inst {VB[1:0]}] 0]
-    check "TPP9b ONE pin, however many vectors: the plot queue is handed the pin ONCE per pick, with the first vector the results hold -- with one of two held (the first, then the second) it rides on that one, with both held on the first and the second is handed nothing" \
+    check "TPP9b ONE pin, however many vectors: the plot queue is handed the pin with EVERY vector the results hold, and with none they do not hold -- the queue marks the pin once, for the first of them, and keeps the pin with each so a take-back knows what it coloured (issue 1903; row TB6 of test_sod_take_back_1903 is the marking) -- with one of two held (the first, then the second) the pin rides on that one, with both held on both" \
         [list $mt1 $m2 $mt2 $m3 $mt3] \
-        [list [list $vbpin] {{i(vb[1]:n1)} {i(vb[0]:n1)}} [list $vbpin {}] {{i(vb[0]:n1)}} [list $vbpin]]
+        [list [list $vbpin] {{i(vb[1]:n1)} {i(vb[0]:n1)}} [list $vbpin $vbpin] {{i(vb[0]:n1)}} [list $vbpin]]
     check "TPP9c the SECOND pin of that bus source with no results: a source pick is ONE token whatever the instance's width, so one trace stands in, as on its body, and the one sentence names that trace" \
         [list $b2 $bk2 $bn2] \
         [list {{i(vb[1:0])}} current \
@@ -3478,6 +3478,14 @@ group TPK {
               [expr {$ase::ui::sod($TOPKEY,count) eq $n1}] $::notices \
               [lmap m [pcall xschem pin_marker list] { lrange $m 1 4 }]] \
         [list {} 0 1 1 1 [list "ase: trace 'i(r9:n1)' already queued"] [list [list R9 0 [lindex $qc1 0] plot]]]
+    # ...and once more, with the marker on the pin: the click takes the trace
+    # back (issue 1903)
+    set ::notices {}
+    set r3 [catch { ase::ui::sod_click $TOPKEY {*}[tp_pin R9 P] } e3]
+    check "TPK5c THE SAME PIN CLICKED AGAIN WITH ITS MARKER ON IT IS TAKEN BACK: the trace, its colour and its place in the count leave the queue together, the click says so and how to undo it, and the marker is gone from the pin" \
+        [list $r3 $ase::ui::sod($TOPKEY,queue) $ase::ui::sod($TOPKEY,qcolors) $ase::ui::sod($TOPKEY,qcues) \
+              $ase::ui::sod($TOPKEY,count) $::notices [pcall xschem pin_marker list]] \
+        [list 0 {} {} {} 0 [list "ase: took back trace 'i(r9:n1)' — click it again to queue it"] {}]
     rename ::ase::ui::dp_queue ::ase::ui::tp_real_dp_queue
     rename ::ase::ui::tp_stub_dp_queue ::ase::ui::dp_queue
     pcall xschem unhilight_all
@@ -3689,8 +3697,17 @@ proc tp_life_off {} { foreach c {bind winfo focus} { catch {rename ::ase::ui::$c
 # double click, the release, the motion with the button held, ESC, the
 # canvas's destruction
 set TP_SLOTS {<ButtonPress-1> <Double-Button-1> <ButtonRelease-1> <B1-Motion> <Key-Escape> <Destroy>}
-# the script the mode binds on the press and on the double click for `key`
-proc tp_press {key} { return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_click $key]; break" }
+# the scripts a mode that takes a rectangle binds for `key` (issues 1902 and
+# 1903): the press, which notes where it is; the double click, the same press
+# marked as a further press of a multiple click; the release, which picks; the
+# motion with the button held, the mode's rectangle; and ESC
+proc tp_press {key} { return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_down $key] %W %x %y 0; break" }
+proc tp_dbl {key}   { return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_down $key] %W %x %y 1; break" }
+proc tp_rel {key}   { return "[list ase::ui::sod_up $key] %W %x %y %s; break" }
+proc tp_drag {key}  { return "[list ase::ui::sod_drag $key] %W %x %y %s; break" }
+proc tp_esc {key}   { return "[list ase::ui::sod_esc $key]; break" }
+# ...the five of them in the order of TP_SLOTS, without the destroy hook
+proc tp_five {key} { return [list [tp_press $key] [tp_dbl $key] [tp_rel $key] [tp_drag $key] [tp_esc $key]] }
 # what those slots of canvas `w` hold in the table
 proc tp_slots {w} {
     return [lmap s $::TP_SLOTS { expr {[info exists ::tp_slot($w,$s)] ? $::tp_slot($w,$s) : {}} }]
@@ -3809,9 +3826,9 @@ group TPL {
     set seized [tp_slots $cv]
     set wrote_in [lsort -unique [lmap e $::tp_log { expr {[lindex $e 0] eq {write} ? [lindex $e 2] : [continue]} }]]
     set pick [tp_press kL]
-    check "TPL2 THE SLOTS THE MODE SEIZES, THE DOUBLE CLICK AND THE HELD MOTION AMONG THEM: the press and the double click both run the pick, each after handing the engine the press's own position as a pointer motion; the release and the motion with the button held are swallowed; ESC ends the mode; and the hook for the canvas going away is added BEHIND the handler the canvas already had for it (armed; what the slots hold, in the order press, double click, release, held motion, ESC, destroy; the sequences written)" \
+    check "TPL2 THE SLOTS THE MODE SEIZES, THE DOUBLE CLICK AND THE HELD MOTION AMONG THEM: the press and the double click both note the press, each after handing the engine the press's own position as a pointer motion, the double click's marked as a further press of a multiple click; the release picks; the motion with the button held is the mode's rectangle; ESC cancels a rectangle or ends the mode; and the hook for the canvas going away is added BEHIND the handler the canvas already had for it (armed; what the slots hold, in the order press, double click, release, held motion, ESC, destroy; the sequences written)" \
         [list $rc $seized $wrote_in] \
-        [list 1 [list $pick $pick break break "ase::ui::sod_end kL; break" "their destroy %W\nase::ui::sod_canvas_gone kL %W"] [lsort $TP_SLOTS]]
+        [list 1 [list {*}[tp_five kL] "their destroy %W\nase::ui::sod_canvas_gone kL %W"] [lsort $TP_SLOTS]]
     set ::tp_log {}
     set rel [pcall ase::ui::sod_release kL]
     set wrote_out [lsort -unique [lmap e $::tp_log { expr {[lindex $e 0] eq {write} ? [lindex $e 2] : [continue]} }]]
@@ -3837,7 +3854,7 @@ group TPL {
     check "TPL3 A PAUSED MODE THAT COMES BACK UP ON ANOTHER CANVAS takes what THAT canvas holds as its previous bindings: pausing hands the first canvas its own back; resuming on the second seizes the second and leaves the first alone; and the release gives the second its own double-click and ESC scripts back, not the first canvas's (paused, and the first canvas then; resumed, the first and the second canvas then; the second after the release)" \
         [list $sus $paused $res $up_first $up_second [tp_slots .tpd]] \
         [list 1 [list {} $TP_EDITOR {} {} {} {}] 1 [list {} $TP_EDITOR {} {} {} {}] \
-              [list $pick $pick break break "ase::ui::sod_end kL; break" "ase::ui::sod_canvas_gone kL %W"] \
+              [list {*}[tp_five kL] "ase::ui::sod_canvas_gone kL %W"] \
               [list {} {the other canvas's double click} {} {} {the other canvas's escape} {}]]
     tp_life_drop kL
 
@@ -3872,13 +3889,13 @@ group TPL {
     check "TPL4 A SLOT THAT ALREADY HOLDS THE MODE'S OWN SCRIPT IS NEVER KEPT AS THE PREVIOUS BINDING: a canvas seized twice for one session is handed back what it had before the first; a canvas carrying the scripts of a mode that is no longer there -- the press as an earlier build spelled it, the bare `break` on the release and on the held motion -- is seized over them and left with none of them, its own double-click script kept; and a `break` that somebody else bound on the release and on the held motion, beside a press of their own, is theirs and is handed back (released; the slots after a double seize; the slots seized over dead scripts, and after; the slots after the foreign three)" \
         [list $twice $after_twice $over_dead $after_dead $after_theirs] \
         [list 1 [list {} $TP_EDITOR {} {} {} {}] \
-              [list $pick $pick break break "ase::ui::sod_end kL; break" "ase::ui::sod_canvas_gone kL %W"] \
+              [list {*}[tp_five kL] "ase::ui::sod_canvas_gone kL %W"] \
               [list {} $TP_EDITOR {} {} {} {}] [list {their press} {} break break {} {}]]
 
     # ---- the double click, with no record of what the slot held
     array unset ::tp_slot
-    foreach {s scr} [list <ButtonPress-1> [tp_press dead] <Double-Button-1> [tp_press dead] <ButtonRelease-1> break \
-                          <B1-Motion> break <Key-Escape> {ase::ui::sod_end dead; break} <Double-Button-2> $TP_EDITOR] {
+    foreach {s scr} [list <ButtonPress-1> [tp_press dead] <Double-Button-1> [tp_dbl dead] <ButtonRelease-1> [tp_rel dead] \
+                          <B1-Motion> [tp_drag dead] <Key-Escape> [tp_esc dead] <Double-Button-2> $TP_EDITOR] {
         set ::tp_slot(.tpd,$s) $scr
     }
     pcall ase::ui::sod_seize kL .tpd
@@ -3888,7 +3905,7 @@ group TPL {
     tp_life_drop kL
     array unset ::tp_slot
     set ::tp_slot(.tpd,<ButtonPress-1>) [tp_press dead]
-    set ::tp_slot(.tpd,<Double-Button-1>) [tp_press dead]
+    set ::tp_slot(.tpd,<Double-Button-1>) [tp_dbl dead]
     pcall ase::ui::sod_seize kL .tpd
     pcall ase::ui::sod_release kL
     set lost_bare [tp_slots .tpd]
@@ -3997,8 +4014,8 @@ group TPL {
     foreach {c s o p} [pcall ase::ui::sod_held] { lappend groups [list $c $s $o $p] }
     set in_slot [lmap g $groups { expr {[info exists ::tp_slot([lindex $g 0],[lindex $g 1])] && $::tp_slot([lindex $g 0],[lindex $g 1]) eq [lindex $g 2] ? 1 : 0} }]
     set ask {}
-    lappend ask [pcall cmdmode::pristine $cv <ButtonPress-1> $pick] [pcall cmdmode::pristine $cv <Double-Button-1> $pick] \
-                [pcall cmdmode::pristine $cv <B1-Motion> break] \
+    lappend ask [pcall cmdmode::pristine $cv <ButtonPress-1> $pick] [pcall cmdmode::pristine $cv <Double-Button-1> [tp_dbl kL]] \
+                [pcall cmdmode::pristine $cv <B1-Motion> [tp_drag kL]] \
                 [pcall cmdmode::pristine $cv <Destroy> "their destroy %W\nase::ui::sod_canvas_gone kL %W"] \
                 [pcall cmdmode::pristine $cv <Key-Escape> {a script of somebody else}] [pcall cmdmode::pristine .tpd <ButtonPress-1> $pick]
     pcall ase::ui::sod_suspend
@@ -4010,9 +4027,9 @@ group TPL {
     set ask_ended [pcall cmdmode::pristine $cv <ButtonPress-1> $pick]
     check "TPL9 WHAT THE MODE REPORTS IT HOLDS: nothing with no mode up; with the mode up one group per slot -- the canvas, the sequence, the script bound there and the script the slot held before, the destroy group holding the WHOLE bound script with the canvas's own handler as its predecessor -- and each group's script is what that slot holds; nothing while the mode is paused; the other canvas once it has come back up there; nothing after it ended (no mode; the groups; each is in its slot; paused; the canvas after the resume; ended)" \
         [list $held_none $groups $in_slot $held_paused $held_moved $held_ended] \
-        [list {} [list [list $cv <ButtonPress-1> $pick {}] [list $cv <Double-Button-1> $pick $TP_EDITOR] \
-                       [list $cv <ButtonRelease-1> break {}] [list $cv <B1-Motion> break {}] \
-                       [list $cv <Key-Escape> "ase::ui::sod_end kL; break" {their escape; break}] \
+        [list {} [list [list $cv <ButtonPress-1> $pick {}] [list $cv <Double-Button-1> [tp_dbl kL] $TP_EDITOR] \
+                       [list $cv <ButtonRelease-1> [tp_rel kL] {}] [list $cv <B1-Motion> [tp_drag kL] {}] \
+                       [list $cv <Key-Escape> [tp_esc kL] {their escape; break}] \
                        [list $cv <Destroy> "their destroy %W\nase::ui::sod_canvas_gone kL %W" {their destroy %W}]] \
               {1 1 1 1 1 1} {} .tpd {}]
     check "TPL9b ...AND src/cmdmode.tcl IS GIVEN THAT LIST: the mode is registered with it as its fourth word, and while the mode is up the script a slot holds underneath it is asked for through cmdmode -- nothing under the press and under the held motion, the editor's script under the double click, the canvas's own handler under the destroy hook; a script of somebody else's and the same script on another canvas come back unchanged; and once the mode has ended the press script is nobody's and comes back unchanged (the registration; the six answers; after the end)" \
@@ -4063,7 +4080,7 @@ group TPL {
     set ::tp_slot($cv,<Double-Button-1>) $TP_EDITOR
     set ::tp_slot($cv,<Destroy>) {their destroy %W}
     set free [tp_slots $cv]
-    set sodsix [list $pick $pick break break "ase::ui::sod_end kL; break" "their destroy %W\nase::ui::sod_canvas_gone kL %W"]
+    set sodsix [list {*}[tp_five kL] "their destroy %W\nase::ui::sod_canvas_gone kL %W"]
     set r_none [pcall ase::ui::sod_reseat]
     # the other mode first, Select On Design over it
     tpo_seize $cv
@@ -4276,6 +4293,7 @@ group TPL {
     tp_set_radius 6
     pcall ase::ui::select_on_design kL {save 1 plot 0} outputs 0
     set script [expr {[info exists ::tp_slot($cv,<ButtonPress-1>)] ? $::tp_slot($cv,<ButtonPress-1>) : {NOT BOUND}}]
+    set rscript [expr {[info exists ::tp_slot($cv,<ButtonRelease-1>)] ? $::tp_slot($cv,<ButtonRelease-1>) : {NOT BOUND}}]
     lassign [tp_pin R9 P] rx ry
     set pz [xschem get zoom]
     set ppx [expr {int(round(($rx + [xschem get xorigin]) / $pz))}]
@@ -4290,13 +4308,19 @@ group TPL {
     set q_bare $::queued
     set ::queued {} ; set ::notices {}
     set code [catch {uplevel #0 [string map [list %W .drw %x $ppx %y $ppy %s 0] $script]}]
+    set q_press $::queued
+    # ...and the same overwrite again, between the press and its release: the
+    # release picks at the point of the press, wherever it is itself
+    pcall xschem callback .drw 22 0 47 0 900 700 0
+    set d_off2 [tp_dist [pcall xschem get mousex] [pcall xschem get mousey] $rx $ry]
+    set code2 [catch {uplevel #0 [string map [list %W .drw %x [expr {$ppx + 3}] %y [expr {$ppy + 2}] %s 256] $rscript]}]
     set q_script $::queued
     set d_back [tp_dist [pcall xschem get mousex] [pcall xschem get mousey] $rx $ry]
     pcall xschem pin_marker clear -fast
     tp_life_drop kL
-    check "TPL10 THE PRESS SCRIPT HANDS THE ENGINE ITS OWN POSITION BEFORE THE CLICK: with the pointer moved onto R9's pin and the engine then sent a <Configure> of the canvas -- which leaves the pointer it holds far from the pin -- a click that reads that pointer, as the bare call does, queues nothing; the script the mode bound on the press, run as Tk runs it for a press at the pin's pixel, queues the pin's current, ends in `break`, and leaves the engine's pointer on the pin (the pointer on the pin to half a unit; then farther than 50 units; the bare click's queue; the script's queue; its completion code, 3 being `break`; the pointer back on the pin)" \
-        [list [tp_less $d_on 0.5] [tp_less 50 $d_off] $q_bare $q_script $code [tp_less $d_back 0.5]] \
-        [list 1 1 {} i(r9:n1) 3 1]
+    check "TPL10 THE PRESS HANDS THE ENGINE ITS OWN POSITION, AND THE RELEASE PICKS AT THE POINT OF THE PRESS: with the pointer moved onto R9's pin and the engine then sent a <Configure> of the canvas -- which leaves the pointer it holds far from the pin -- a click that reads that pointer, as the bare call does, queues nothing; the script the mode bound on the press, run as Tk runs it for a press at the pin's pixel, picks nothing yet and ends in `break`; with the engine's pointer overwritten again, the script bound on the release, run for a release three pixels off, queues the pin's current, ends in `break`, and leaves the engine's pointer on the pin (the pointer on the pin to half a unit; then farther than 50 units; the bare click's queue; the press's queue and its completion code, 3 being `break`; the pointer far again; the release's queue and its code; the pointer back on the pin)" \
+        [list [tp_less $d_on 0.5] [tp_less 50 $d_off] $q_bare $q_press $code [tp_less 50 $d_off2] $q_script $code2 [tp_less $d_back 0.5]] \
+        [list 1 1 {} {} 3 1 i(r9:n1) 3 1]
 
     # ---- the canvas of a design in a tab that is not the first
     # Inside namespace ase::ui, and nowhere else, two questions the lifecycle

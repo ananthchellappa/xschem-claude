@@ -8126,6 +8126,8 @@ void fix_restore_rect(double x1, double y1, double x2, double y2)
  *   xctx->nl_sel: selection mode (1=select, 0=unselect) as set in what == START
  *   xctx->nl_dir: drag direction: 1=right, 1=left
  *   xctx->nl_sem: semaphore used internally to detect misuse of the function.
+ *   xctx->nl_probe: the band is a probe (`xschem pick_band`): drawn and erased as any other,
+ *                   and no object is selected or unselected by it. START clears it.
  */
 void select_rect(int stretch, int what, int select)
 {
@@ -8151,7 +8153,9 @@ void select_rect(int stretch, int what, int select)
     else drawtemprect(xctx->gctiled,NOW, nl_xx1,nl_yy1,nl_xx2,nl_yy2);
     xctx->nl_xr2=xctx->mousex;xctx->nl_yr2=xctx->mousey;
 
-    if(!xctx->nl_sel || (incremental_select && xctx->nl_dir == 0))
+    /* a probe band (xctx->nl_probe, `xschem pick_band`) is drawn like this one and selects nothing */
+    if(xctx->nl_probe) ;
+    else if(!xctx->nl_sel || (incremental_select && xctx->nl_dir == 0))
        select_inside(stretch, nl_xx1, nl_yy1, nl_xx2, nl_yy2, xctx->nl_sel);
     else if(incremental_select && xctx->nl_dir == 1 && sel_touch)
        select_touch(nl_xx1, nl_yy1, nl_xx2, nl_yy2, xctx->nl_sel);
@@ -8178,6 +8182,7 @@ void select_rect(int stretch, int what, int select)
      * }
      */
     xctx->nl_sel = select;
+    xctx->nl_probe = 0; /* `xschem pick_band start` sets it after this call */
     xctx->ui_state |= STARTSELECT;
 
     /*  use m[xy]_double_save instead of mouse[xy]_snap */
@@ -8196,7 +8201,8 @@ void select_rect(int stretch, int what, int select)
     if(styled) sel_band_damage(xctx->nl_xr,xctx->nl_yr,xctx->nl_xr2,xctx->nl_yr2);
     else drawtemprect(xctx->gctiled, NOW, xctx->nl_xr,xctx->nl_yr,xctx->nl_xr2,xctx->nl_yr2);
 
-    if(!sel_touch || xctx->nl_dir == 0)
+    if(xctx->nl_probe) ; /* a probe band selects nothing: its caller reads the box */
+    else if(!sel_touch || xctx->nl_dir == 0)
       select_inside(stretch, xctx->nl_xr,xctx->nl_yr,xctx->nl_xr2,xctx->nl_yr2, xctx->nl_sel);
     else
       select_touch(xctx->nl_xr,xctx->nl_yr,xctx->nl_xr2,xctx->nl_yr2, xctx->nl_sel);
@@ -8207,6 +8213,7 @@ void select_rect(int stretch, int what, int select)
     } else draw_selection(xctx->gc[SELLAYER], 0);
     xctx->ui_state &= ~STARTSELECT;
     xctx->nl_sem=0;
+    xctx->nl_probe = 0;
  }
 }
 

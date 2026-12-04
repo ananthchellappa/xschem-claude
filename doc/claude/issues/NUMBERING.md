@@ -5183,7 +5183,15 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   out of the two ASE libraries and makes the states save what they saved; Select On Design
   marks the pins whose currents a session already saves.
 
-**The next free number is 1902.**
+~~**The next free number is 1902.**~~
+- **1902**: `1902-direct-plot-and-select-on-design-take-clicks-only-a-drag-should-take-the-nets-of-a-rectangle.md`,
+  fixed (2026-12-03): a press and a drag in the two pick modes take the nets of a
+  rectangle, by the editor's own inside/crossing rule; `xschem pick_band`, `xschem nets_in`.
+- **1903**: `1903-a-second-click-on-a-picked-signal-says-already-queued-it-should-take-the-pick-back.md`,
+  fixed (2026-12-03): a click on what is picked takes it back, in Direct Plot and in Select
+  On Design; `xschem unhilight_netname`, `xschem unhilight_instname`.
+
+**The next free number is 1904.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

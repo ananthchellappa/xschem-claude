@@ -2521,7 +2521,7 @@ if {[rdw::have_tk]} {
   proc e6_press {} {
     set p [bind .drw <ButtonPress-1>]
     if {$p eq $::KX_PRESS} { return rdw }
-    if {[string match "*[list ase::ui::sod_click kxsod]; break" $p]} { return sod }
+    if {$p eq [ase::ui::sod_down_script kxsod]} { return sod }
     return [expr {$p eq $::PRE_P ? {editor} : $p}]
   }
   ## what Select On Design has on record as the canvas's own, in this suite's

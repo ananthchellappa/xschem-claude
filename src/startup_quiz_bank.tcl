@@ -792,6 +792,42 @@ startup_quiz::add direct-plot {
          && [P_body ::ase::ui::sod_source_standin_notes {is the negative of that trace}]
          && [P_sub pin_marker] && [P_body ::ase::ui::dp_hilight {xschem pin_marker add}]}
 }
+startup_quiz::add direct-plot-rectangle {
+  type mc  kind howto  topic {Plotting}
+  q   {In ASE-L's Direct Plot, how do you pick several nets in one stroke?}
+  a   {{Press and drag a rectangle to the left across them}
+       {Double-click any one of them}
+       {Select them first, then start Direct Plot}
+       {It cannot be done: one click per net}}
+  ok  0
+  why {A rectangle dragged to the left takes every net it crosses; dragged to the right it
+       takes the nets wholly inside it. That is the editor's own rule for its selection
+       rectangle (select_touch). Nets only: a pin or a source is picked by a click. A bus
+       opens its bit dialog. Esc while you drag cancels the rectangle. The same works in
+       Outputs > Select On Design.}
+  proof {[P_proc ::ase::ui::sod_rect] && [P_sub nets_in] && [P_sub pick_band]
+         && [P_body ::ase::ui::sod_rect {xschem nets_in}]
+         && [P_body ::ase::ui::sod_drag {xschem pick_band start}]
+         && [P_body ::ase::ui::sod_slots {ase::ui::sod_drag_script}]
+         && [P_body ::ase::ui::sod_esc {xschem pick_band cancel}]
+         && [P_default select_touch 1]}
+}
+startup_quiz::add direct-plot-take-back {
+  type tf  kind shipped  topic {Plotting}
+  q   {In Direct Plot, clicking a net that is already queued takes it out of the plot
+       again.}
+  ok  true
+  why {A second click on a queued net, source or pin takes it back and takes its colour off
+       the schematic; the other picks keep their colours. In Outputs > Select On Design the
+       row goes back to what it was before you picked it. A rectangle never takes anything
+       back, and a double click counts as one click.}
+  proof {[P_proc ::ase::ui::dp_unqueue] && [P_proc ::ase::ui::sod_unqueue]
+         && [P_body ::ase::ui::sod_click {ase::ui::sod_take_back}]
+         && [P_body ::ase::ui::sod_terminal_pick {ase::ui::sod_take_back}]
+         && [P_sub unhilight_netname] && [P_sub unhilight_instname]
+         && [P_body ::ase::ui::dp_unhilight {xschem unhilight_netname}]
+         && [P_body ::ase::ui::sod_up {$again eq {1}}]}
+}
 startup_quiz::add sod-shows-saved-pins {
   type tf  kind shipped  topic {Plotting}
   q   {When you enter Outputs > To Be Saved > Select On Design, the pins whose currents the

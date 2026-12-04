@@ -3725,6 +3725,11 @@ proc ase::ui::output_editor_cancel {key} {
 #   a wire or a net label         the voltage of its net, `v(<net>)`
 #   the BODY of a voltage source  that source's branch current, `i(<inst>)`
 #   or an ammeter
+# A CLICK ON WHAT IS PICKED ALREADY TAKES IT BACK (issue 1903; sod_all_picked,
+# dp_unqueue, sod_unqueue), and a DRAG takes the nets of a rectangle (issue 1902;
+# sod_down, sod_drag, sod_up and sod_rect): nets only, never a pin or a source,
+# and it only ever adds. Both hold in the Outputs flavours and in Direct Plot;
+# the difference flavour (issue 1727) takes one net per click and has neither.
 # ESC ends the mode, restores the seized canvas bindings VERBATIM and returns
 # focus to the ASE window. Entry points: Outputs > To Be Saved/To Be Plotted >
 # Select On Design and the Add/Edit Output dialog's "From Design…" button.
@@ -3737,7 +3742,8 @@ proc ase::ui::output_editor_cancel {key} {
 # <Double-Button-1> is seized as well, because the canvas binds that sequence
 # itself and Tk would hand it the second press of a double click; and so is
 # <B1-Motion>, the motion with the left button held, which would otherwise
-# start the editor's selection rectangle under a pick whose hand drifts. Every
+# start the editor's selection rectangle under a pick whose hand drifts (the
+# mode draws a rectangle of its own there, which selects nothing). Every
 # seized script ends in `break` so the generic class/all bindtags never see the
 # event. The previous binding STRINGS are saved at entry and restored verbatim
 # at exit, which composes with the addpin/addlabel forms' shared
@@ -3810,6 +3816,12 @@ proc ase::ui::sod_prompt_pump {key} {
         catch {ase::ui::sod_mark_saved $key}
       }
     }
+  }
+  ## issue 1902: a rectangle whose release went to a mode that was seized over
+  ## this one in the middle of the drag is taken away, with the press it started
+  ## with
+  if {[info exists sod($key,band)] && [ase::ui::sod_covered $sod($key,canvas)]} {
+    ase::ui::sod_band_drop $key
   }
   if {![ase::ui::sod_covered $sod($key,canvas)]} {
     set text $sod($key,prompt)
@@ -3897,6 +3909,11 @@ proc ase::ui::sod_pointer_elsewhere {key} {
 # changed.
 proc ase::ui::sod_prompt_now {key} {
   variable sod
+  ## issue 1902: while a rectangle is being dragged the prompt says what its
+  ## release will take, which follows the side it is dragged to
+  if {[info exists sod($key,band)] && $sod($key,band) eq {up}} {
+    return [ase::ui::sod_band_words $key]
+  }
   set x [xschem get mousex]
   set y [xschem get mousey]
   set cv {}
@@ -3931,40 +3948,96 @@ proc ase::ui::sod_press_script {key} {
   return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_click $key]; break"
 }
 
+# DOES THE MODE OF SESSION `key` TAKE A RECTANGLE (issue 1902)? The Outputs
+# flavours and Direct Plot do. The difference flavour does not: it takes one
+# net per click and ends with its second. A mode with no flavour on record is
+# read as an Outputs flavour, as everywhere else in this file.
+proc ase::ui::sod_takes_rect {key} {
+  variable sod
+  return [expr {[info exists sod($key,mode)] && $sod($key,mode) eq {diff} ? 0 : 1}]
+}
+
+# THE SCRIPTS OF A MODE THAT TAKES A RECTANGLE (issue 1902), one for each slot
+# of the left button. A click and a drag start with the same press, so the press
+# only notes where it is (sod_down, after handing the engine the press's own
+# position as sod_press_script does and for the same reason), the motion with
+# the button held draws the rectangle once the pointer has left the press by
+# more than a hand's drift (sod_drag), and the RELEASE picks: the nets of the
+# rectangle, or with no rectangle the click at the point of the press (sod_up).
+# Escape cancels a rectangle that is being dragged and otherwise ends the mode
+# (sod_esc).
+#
+# `again` 1 is the script of the SECOND AND EVERY FURTHER PRESS OF A MULTIPLE
+# CLICK (the <Double-Button-1> slot): such a press may start a rectangle like
+# any other, and its click is not taken. A click on what is picked takes it
+# back (issue 1903), so a double click that counted twice would pick and drop
+# in one gesture; it counts once, as the first click.
+proc ase::ui::sod_down_script {key {again 0}} {
+  return "xschem callback %W 6 %x %y 0 0 0 %s; [list ase::ui::sod_down $key] %W %x %y $again; break"
+}
+proc ase::ui::sod_drag_script {key} {
+  return "[list ase::ui::sod_drag $key] %W %x %y %s; break"
+}
+proc ase::ui::sod_up_script {key} {
+  return "[list ase::ui::sod_up $key] %W %x %y %s; break"
+}
+proc ase::ui::sod_esc_script {key} {
+  return "[list ase::ui::sod_esc $key]; break"
+}
+
 # THE SLOTS THE MODE TAKES ON A CANVAS for session `key`, as a flat list
 #   <record> <sequence> <script>   ...
 # `record` is where sod($key,...) keeps what the slot held before the mode.
-#   <ButtonPress-1>    the pick (sod_press_script)
-#   <Double-Button-1>  the pick as well. A design canvas binds this sequence
+#   <ButtonPress-1>    the press of a pick: it notes where it is (sod_down_script).
+#                      In the difference flavour it is the pick (sod_press_script)
+#   <Double-Button-1>  the same script, marked as a further press of a multiple
+#                      click, whose click is not taken a second time
+#                      (sod_down_script); in the difference flavour the pick
+#                      again. A design canvas binds this sequence
 #                      itself (set_bindings: the editor's double click), and Tk
 #                      hands the second and every further press of a multiple
 #                      click to the most specific binding -- left alone, those
 #                      presses would go to the editor in the middle of the mode.
-#   <ButtonRelease-1>  swallowed: the press it pairs with never reached the
-#                      editor. In a mode that ends with its last click (the
-#                      difference flavour, sod(<key>,done)) the release of
-#                      that click ends the mode instead (sod_done_script)
-#   <B1-Motion>        swallowed: a pointer motion with the left button held.
-#                      Left to the editor it starts the selection rectangle,
-#                      which clears the selection and which only the editor's
-#                      own handling of the release ends -- and the release is
-#                      swallowed (issue 1304). A hand that drifts by a pixel
-#                      during a pick is enough.
-#   <Key-Escape>       ends the mode
+#   <ButtonRelease-1>  the pick: the rectangle's nets, or the click
+#                      (sod_up_script). In the difference flavour it is
+#                      swallowed -- the press it pairs with never reached the
+#                      editor -- and the release of that flavour's last click
+#                      ends the mode instead (sod(<key>,done), sod_done_script)
+#   <B1-Motion>        a pointer motion with the left button held: the mode's
+#                      rectangle (sod_drag_script). Left to the editor it starts
+#                      the selection rectangle, which clears the selection and
+#                      which only the editor's own handling of the release
+#                      ends -- and the release is the mode's (issue 1304). The
+#                      mode's rectangle is the engine's band with the selecting
+#                      taken out (`xschem pick_band`). In the difference
+#                      flavour the motion is swallowed.
+#   <Key-Escape>       ends the mode; while a rectangle is being dragged it
+#                      cancels the rectangle (sod_esc_script)
 #   <Destroy>          the canvas going away under the mode (sod_canvas_gone)
 # One table for the seize (sod_seize) and for what the mode reports it holds
 # (sod_held). sod_release spells the sequences again, each beside its record.
 proc ase::ui::sod_slots {key} {
   variable sod
-  set press [ase::ui::sod_press_script $key]
-  set rel {break}
-  if {[info exists sod($key,done)]} { set rel [ase::ui::sod_done_script $key] }
+  if {[ase::ui::sod_takes_rect $key]} {
+    set press  [ase::ui::sod_down_script $key]
+    set dbl    [ase::ui::sod_down_script $key 1]
+    set rel    [ase::ui::sod_up_script $key]
+    set motion [ase::ui::sod_drag_script $key]
+    set esc    [ase::ui::sod_esc_script $key]
+  } else {
+    set press  [ase::ui::sod_press_script $key]
+    set dbl    $press
+    set rel    {break}
+    set motion {break}
+    set esc    "[list ase::ui::sod_end $key]; break"
+    if {[info exists sod($key,done)]} { set rel [ase::ui::sod_done_script $key] }
+  }
   return [list \
       prevpress   <ButtonPress-1>   $press \
-      prevdbl     <Double-Button-1> $press \
+      prevdbl     <Double-Button-1> $dbl \
       prevrel     <ButtonRelease-1> $rel \
-      prevmotion  <B1-Motion>       {break} \
-      prevesc     <Key-Escape>      "[list ase::ui::sod_end $key]; break" \
+      prevmotion  <B1-Motion>       $motion \
+      prevesc     <Key-Escape>      $esc \
       prevdestroy <Destroy>         [list ase::ui::sod_canvas_gone $key %W]]
 }
 
@@ -3979,12 +4052,17 @@ proc ase::ui::sod_done_script {key} {
 }
 
 # Is `script` one this mode binds on a canvas, for any session: the pick, the
-# end, or the hook for the canvas going away? (A bare `break`, which the
-# release and the held-motion slots hold, cannot be told from anybody else's;
-# sod_seize judges those by the press slot beside them.)
+# press, the drag and the release of a mode that takes a rectangle, the end, or
+# the hook for the canvas going away? (A bare `break`, which the release and the
+# held-motion slots of the difference flavour hold, cannot be told from anybody
+# else's; sod_seize judges those by the press slot beside them.)
 proc ase::ui::sod_own_script {script} {
   if {[string match {*ase::ui::sod_click *; break} $script]} { return 1 }
+  if {[string match {*ase::ui::sod_down * %W %x %y ?; break} $script]} { return 1 }
+  if {[string match {ase::ui::sod_drag * %W %x %y %s; break} $script]} { return 1 }
+  if {[string match {ase::ui::sod_up * %W %x %y %s; break} $script]} { return 1 }
   if {[string match {ase::ui::sod_end *; break} $script]} { return 1 }
+  if {[string match {ase::ui::sod_esc *; break} $script]} { return 1 }
   return [expr {[string first {ase::ui::sod_canvas_gone } $script] >= 0}]
 }
 
@@ -4061,8 +4139,10 @@ proc ase::ui::sod_seize {key cv} {
   foreach {rec seq script} [ase::ui::sod_slots $key] {
     set cur [bind $cv $seq]
     set own [ase::ui::sod_own_script $cur]
+    ## a bare `break` is the mode's only beside a press of the mode's; a script
+    ## that names one of the mode's procs is the mode's wherever it stands
     if {$rec eq {prevrel} || $rec eq {prevmotion}} {
-      set own [expr {$pressown && ($cur eq {break} || $own)}]
+      set own [expr {$own || ($pressown && $cur eq {break})}]
     }
     if {!$own} {
       set sod($key,$rec) $cur
@@ -4188,7 +4268,7 @@ proc ase::ui::select_on_design {key flavor {mode outputs} {do_raise 1} {recs {}}
   }
   set sod($key,flavor)    $flavor
   set sod($key,mode)      $mode
-  if {$mode eq {plot}} { set sod($key,queue) {}; set sod($key,qcolors) {} }
+  if {$mode eq {plot}} { set sod($key,queue) {}; set sod($key,qcolors) {}; set sod($key,qcues) {} }
   set sod($key,count)     0
   foreach {rk rv} $recs { set sod($key,$rk) $rv }
   ase::ui::sod_seize $key $cv
@@ -4227,10 +4307,20 @@ proc ase::ui::select_on_design {key flavor {mode outputs} {do_raise 1} {recs {}}
 proc ase::ui::sod_entry_notice {mode} {
   if {$mode eq {plot}} {
     return "ase: Direct Plot — click wires/net labels for voltage traces, pins for\
- terminal currents, sources for current traces; ESC plots"
+ terminal currents, sources for current traces; [ase::ui::sod_entry_gestures]; ESC plots"
   }
   return "ase: Select On Design — click wires/net labels for voltages, pins for\
- terminal currents, sources for currents; ESC ends"
+ terminal currents, sources for currents; [ase::ui::sod_entry_gestures]; ESC ends"
+}
+
+# ...and the two gestures both flavours share (issues 1902 and 1903): the
+# rectangle, with what the side it is dragged to decides, and the take-back.
+proc ase::ui::sod_entry_gestures {} {
+  set drag {drag a rectangle for the nets inside it}
+  if {[ase::ui::sod_tclbool select_touch]} {
+    append drag { (dragged leftward: every net it crosses)}
+  }
+  return "$drag; click a picked one again to take it back"
 }
 
 # End the mode: restore the seized bindings verbatim (catch — the
@@ -4269,6 +4359,8 @@ proc ase::ui::sod_release {key} {
   if {![info exists sod($key,canvas)]} { return 0 }
   if {[info exists sod($key,suspended)]} { return 1 }
   set cv $sod($key,canvas)
+  ## issue 1902: a rectangle being dragged goes with the bindings that draw it
+  ase::ui::sod_band_drop $key
   catch {bind $cv <ButtonPress-1>   $sod($key,prevpress)}
   catch {bind $cv <Double-Button-1> $sod($key,prevdbl)}
   catch {bind $cv <ButtonRelease-1> $sod($key,prevrel)}
@@ -4368,6 +4460,8 @@ proc ase::ui::sod_end {key} {
   if {[info exists sod($key,queue)]} { set queue $sod($key,queue) }
   set qcolors {}                        ;# issue 0153: colors already on the schematic
   if {[info exists sod($key,qcolors)]} { set qcolors $sod($key,qcolors) }
+  set back 0                            ;# issue 1903: rows a click took back
+  if {[info exists sod($key,back)]} { set back $sod($key,back) }
   # issue 1727: the difference flavour's analysis and its two nets, as far as
   # they were picked
   set diff {}
@@ -4386,7 +4480,8 @@ proc ase::ui::sod_end {key} {
     ase::ui::pd_end $key $diff
     return
   }
-  catch {::ase::echo "ase: Select On Design ended — $n output(s) queued"}
+  catch {::ase::echo "ase: Select On Design ended — $n output(s)\
+ queued[expr {$back ? ", $back taken back" : {}}]"}
   if {[dict exists $wins $key]} {
     set top [dict get $wins $key]
     if {[winfo exists $top]} {
@@ -4766,19 +4861,413 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
   # a bus's bits cannot disagree with each other.
   set base [ase::ui::sod_base_level $key]
   set cmode [ase::ui::sod_case_mode $key]
-  set first 1
+  set exs {}
   foreach t $toks {
-    set ex [ase::ui::sod_expr $kind [ase::ui::sod_qualify $kind $t $base] $cmode]
+    lappend exs [ase::ui::sod_expr $kind [ase::ui::sod_qualify $kind $t $base] $cmode]
+  }
+  # issue 1903: a click on what is picked already takes it back -- unless the
+  # colour that showed it picked is gone from the sheet (sod_cue_lost): then
+  # the click says `already queued` and puts the colour back, as before
+  if {[ase::ui::sod_all_picked $key $exs] && ![ase::ui::sod_cue_lost $key $kind $token $exs]} {
+    ase::ui::sod_take_back $key $exs $kind $token
+    return
+  }
+  foreach ex $exs {
     if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} {
-      # 0153's schematic cue: colour the picked object ONCE, in the first
-      # trace's colour. The bus is a single wire, so N cues would just repaint
-      # it N times and end on the last bit's colour; and the per-bit token is
-      # not a highlightable net name in its own right.
-      ase::ui::dp_queue $key $ex $kind [expr {$first ? $token : {}}]
+      # 0153's schematic cue: the picked object is coloured ONCE, in the colour
+      # of the first trace it gave. The bus is a single wire, and the per-bit
+      # token is not a highlightable net name in its own right; dp_queue knows
+      # an object that already carries its colour and leaves it.
+      ase::ui::dp_queue $key $ex $kind $token
     } else {
       ase::ui::sod_queue $key $ex
     }
-    set first 0
+  }
+}
+
+# --- The rectangle and the take-back (issues 1902 and 1903) --------------------
+#
+# THE RECTANGLE. A press, a drag past a hand's drift and a release take the
+# nets of the rectangle between the two points, by the editor's own rule for
+# its selection rectangle: dragged to the right, the wires and net labels that
+# lie wholly inside it; dragged to the left, every one it crosses -- while the
+# editor's `select_touch` is on, which it is unless the user turned it off.
+# NETS ONLY: a pin and a source inside the rectangle are not taken (a
+# rectangle cannot say which terminal of a device it means), and it ONLY ADDS:
+# a net that is picked already stays picked. A bus opens its bit dialog, as a
+# click on it does, one bus after the other; Cancel leaves that bus out.
+#
+# THE BAND is the engine's own (`xschem pick_band`): the selection rectangle
+# with the selecting taken out. The editor's selection is not touched.
+#
+# THE CLICK IS TAKEN AT THE RELEASE, at the point of the press, because the
+# press cannot know yet whether it starts a rectangle. A double click is one
+# click (sod_down_script).
+#
+# THE TAKE-BACK. A click whose signals are ALL picked already takes them back:
+# a net, a source, a pin; for a bus, the bits chosen in its dialog. A click of
+# which only some are picked adds the rest, as before. And a click on a picked
+# object whose mark is gone from the sheet puts the mark back and takes
+# nothing back (sod_cue_lost).
+
+# How far, in screen pixels, the pointer may leave the press and the gesture
+# still be a click. The editor's own selection rectangle waits as long before
+# it touches the selection (callback(), the area select).
+proc ase::ui::sod_drag_slop {} { return 8 }
+
+# The hierarchy path of the sheet shown, or empty when it cannot be asked.
+proc ase::ui::sod_sheet_path {} {
+  set p {}
+  catch {set p [xschem get sch_path]}
+  return $p
+}
+
+# What the mode calls itself in a sentence.
+proc ase::ui::sod_mode_name {key} {
+  variable sod
+  if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} { return {Direct Plot} }
+  return {Select On Design}
+}
+
+# IS `ctx` THE WINDOW CONTEXT THAT IS CURRENT NOW? The engine's band is the
+# current context's, and so is the pointer it reads. A press notes the context
+# it was made in; where a key or the window manager has made another window or
+# tab current since, the band is not the one this drag started and must not be
+# moved, ended or cancelled from here. 1 as well when the question cannot be
+# asked.
+proc ase::ui::sod_ctx_is {ctx} {
+  if {$ctx eq {}} { return 1 }
+  set now {}
+  catch {set now [xschem get current_win_path]}
+  return [expr {$now eq {} || $now eq $ctx ? 1 : 0}]
+}
+
+# Take the rectangle away and forget the press it started with. The engine is
+# asked to take down whatever band of this kind the CURRENT window holds, also
+# with none on record here: one can have been left there by a release that
+# never came to the mode (a grab took it, another window was made current under
+# the drag), and only this mode draws such a band. Under catch: the window may
+# be gone. A rectangle of a window that is no longer the current one is left to
+# that window, where the next press takes it away -- this mode's, through this
+# proc, or the editor's own (callback.c).
+proc ase::ui::sod_band_drop {key} {
+  variable sod
+  set ctx {}
+  if {[info exists sod($key,press)]} { set ctx [lindex $sod($key,press) 6] }
+  if {[ase::ui::sod_ctx_is $ctx]} { catch {xschem pick_band cancel} }
+  unset -nocomplain sod($key,band) sod($key,press)
+}
+
+# The prompt while a rectangle is being dragged: the mode's words and what the
+# release will take, which follows the side the pointer is on.
+proc ase::ui::sod_band_words {key} {
+  variable sod
+  set text [ase::ui::sod_prompt_words $key]
+  set left 0
+  catch {set left [expr {[xschem get mousex] < [lindex $sod($key,press) 3] ? 1 : 0}]}
+  if {$left && [ase::ui::sod_tclbool select_touch]} {
+    return "$text — rectangle: every net it crosses"
+  }
+  return "$text — rectangle: the nets wholly inside it"
+}
+
+# THE PRESS: where it is, in screen pixels of canvas `w` and in schematic units
+# (the engine was handed the press's position just before, sod_down_script).
+# Nothing is picked yet. A rectangle left up by a release that never came is
+# taken away first. `again` 1: a further press of a multiple click, whose click
+# the release does not take (sod_down_script).
+proc ase::ui::sod_down {key w x y {again 0}} {
+  variable sod
+  if {![info exists sod($key,flavor)]} { return }
+  ase::ui::sod_band_drop $key
+  set ax {}
+  set ay {}
+  set ctx {}
+  catch {set ax [xschem get mousex] ; set ay [xschem get mousey]}
+  catch {set ctx [xschem get current_win_path]}
+  set sod($key,press) [list $w $x $y $ax $ay $again $ctx]
+}
+
+# THE MOTION WITH THE BUTTON HELD. Nothing until the pointer has left the press
+# by more than sod_drag_slop; then the rectangle starts, anchored where the
+# button went down, and follows the pointer. The engine is handed the motion
+# with no button in its state, so the editor sees a pointer that moves -- its
+# crosshair follows -- and starts no selection rectangle of its own.
+#
+# A rectangle the engine will not start (the editor is in the middle of a
+# command) leaves the press dead: its release picks nothing.
+proc ase::ui::sod_drag {key w x y state} {
+  variable sod
+  if {![info exists sod($key,press)]} { return }
+  lassign $sod($key,press) pw px py ax ay again ctx
+  if {$pw ne $w} { return }
+  if {![info exists sod($key,band)]} {
+    set slop [ase::ui::sod_drag_slop]
+    if {abs($x - $px) <= $slop && abs($y - $py) <= $slop} { return }
+    set ok 0
+    if {$ax ne {} && $ay ne {} && [ase::ui::sod_ctx_is $ctx]} {
+      ## a rectangle left up in this window by a release that never came here
+      ## (the window changed under an earlier drag) goes first
+      catch {xschem pick_band cancel}
+      catch {set ok [xschem pick_band start $ax $ay]}
+    }
+    set sod($key,band) [expr {$ok eq {1} ? {up} : {dead}}]
+  }
+  if {$sod($key,band) ne {up}} { return }
+  ## another window or tab became the current one under the drag: the engine's
+  ## band is no longer this drag's, and the release will pick nothing
+  if {![ase::ui::sod_ctx_is $ctx]} { set sod($key,band) dead ; return }
+  catch {xschem callback $w 6 $x $y 0 0 0 [expr {$state & ~0x1f00}]}
+  catch {xschem pick_band rubber}
+}
+
+# THE RELEASE IS THE PICK. With a rectangle up: its nets (sod_rect). With none:
+# the click, at the point of the press (sod_click reads the pointer the engine
+# last heard of, so the engine is handed that point first). A release whose
+# press this mode did not see does nothing.
+#
+# Nothing raised in here may leave the proc: it is a canvas binding followed by
+# `break`, and an error would hand the release to the editor.
+proc ase::ui::sod_up {key w x y state} {
+  variable sod
+  if {![info exists sod($key,press)]} { return }
+  lassign $sod($key,press) pw px py ax ay again ctx
+  set band {}
+  if {[info exists sod($key,band)]} { set band $sod($key,band) }
+  unset -nocomplain sod($key,press) sod($key,band)
+  if {$band eq {dead}} { return }
+  set st [expr {$state & ~0x1f00}]
+  if {$band eq {up}} {
+    ## the window changed under the drag (sod_ctx_is): its rectangle is not
+    ## the current window's to end, and nothing is picked
+    if {![ase::ui::sod_ctx_is $ctx]} { return }
+    catch {xschem callback $w 6 $x $y 0 0 0 $st}
+    catch {xschem pick_band rubber}
+    set box {}
+    catch {set box [xschem pick_band end]}
+    ## the editor ended the band behind the mode's back (another button's
+    ## release, a command that clears the selection): the release must not
+    ## pick nothing without a word
+    if {[llength $box] != 5} {
+      catch {::ase::echo "ase: [ase::ui::sod_mode_name $key] — the rectangle was ended by\
+ another command before the button was released; nothing taken"}
+      return
+    }
+    if {[catch {ase::ui::sod_rect $key {*}$box} err]} {
+      catch {::ase::echo "ase: [ase::ui::sod_mode_name $key] — the rectangle could not be\
+ read ($err); drag again, or click the nets one by one" error}
+    }
+    return
+  }
+  ## a double click is one click: the first one's
+  if {$again eq {1}} { return }
+  catch {xschem callback $pw 6 $px $py 0 0 0 $st}
+  if {[catch {ase::ui::sod_click $key} err]} {
+    catch {::ase::echo "ase: [ase::ui::sod_mode_name $key] — this click could not be read\
+ ($err); click again, or press ESC to leave the mode" error}
+  }
+}
+
+# ESCAPE. While a rectangle is being dragged it cancels the rectangle and the
+# mode stays up -- a rectangle only adds, so this is the way out of one that
+# was started in the wrong place. The button is still held: the press is left
+# dead, so the release that follows picks nothing. Otherwise it ends the mode.
+proc ase::ui::sod_esc {key} {
+  variable sod
+  if {[info exists sod($key,band)] && $sod($key,band) eq {up}} {
+    if {[info exists sod($key,press)] && [ase::ui::sod_ctx_is [lindex $sod($key,press) 6]]} {
+      catch {xschem pick_band cancel}
+    }
+    set sod($key,band) dead
+    catch {::ase::echo "ase: [ase::ui::sod_mode_name $key] — rectangle cancelled, nothing\
+ taken"}
+    return
+  }
+  ase::ui::sod_end $key
+}
+
+# THE NETS OF A RECTANGLE (x1 y1 x2 y2, schematic units; `dir` 1 when it was
+# dragged to the left). The engine answers which wires and net labels the
+# rectangle takes (`xschem nets_in`); here they are put in the order the eye
+# reads them -- top to bottom, then left to right, by where each is first met
+# -- and each net is taken once. Then every net goes the way a click on it
+# goes: a bus through its bit dialog, the name through the hierarchy and the
+# session's case mode, the row or the trace through the queue. A net that is
+# picked already is counted and left as it is. One sentence at the end says
+# what the rectangle did.
+proc ase::ui::sod_rect {key x1 y1 x2 y2 dir} {
+  variable sod
+  if {![info exists sod($key,flavor)]} { return }
+  set what [ase::ui::sod_mode_name $key]
+  if {![ase::ui::sod_design_shown $key]} {
+    catch {::ase::echo [ase::ui::sod_elsewhere_notice $key] error}
+    return
+  }
+  set cross [ase::ui::sod_tclbool select_touch]
+  set touch [expr {$dir && $cross ? 1 : 0}]
+  if {$touch} {
+    set hits [xschem nets_in $x1 $y1 $x2 $y2 -touch]
+  } else {
+    set hits [xschem nets_in $x1 $y1 $x2 $y2]
+  }
+  # lsort is stable: by x, then by y, leaves equal heights in x order
+  set hits [lsort -real -index 2 [lsort -real -index 1 $hits]]
+  set nets {}
+  foreach h $hits {
+    set n [lindex $h 0]
+    if {[lsearch -exact $nets $n] < 0} { lappend nets $n }
+  }
+  if {![llength $nets]} {
+    if {$touch} {
+      catch {::ase::echo "ase: $what — the rectangle crosses no net"}
+    } elseif {$cross} {
+      catch {::ase::echo "ase: $what — no net lies wholly inside that rectangle; drag it\
+ leftward to take every net it crosses"}
+    } else {
+      catch {::ase::echo "ase: $what — no net lies wholly inside that rectangle (with the\
+ editor's select_touch on, a rectangle dragged leftward takes every net it crosses)"}
+    }
+    return
+  }
+  set plot [expr {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}}]
+  set base [ase::ui::sod_base_level $key]
+  set cmode [ase::ui::sod_case_mode $key]
+  set added 0
+  set already 0
+  set left {}
+  foreach net $nets {
+    set toks [ase::ui::sod_pick_tokens $key voltage $net]
+    ## a bus dialog runs the event loop: the mode may have ended under it
+    if {![info exists sod($key,flavor)]} { return }
+    if {![llength $toks]} { lappend left $net ; continue }
+    foreach t $toks {
+      set ex [ase::ui::sod_expr voltage [ase::ui::sod_qualify voltage $t $base] $cmode]
+      if {[ase::ui::sod_has $key $ex]} { incr already ; continue }
+      if {$plot} {
+        ase::ui::dp_queue $key $ex voltage $net
+      } else {
+        ase::ui::sod_queue $key $ex
+      }
+      incr added
+    }
+  }
+  set msg "ase: $what — the rectangle took [llength $nets]\
+ net[expr {[llength $nets] == 1 ? {} : {s}}]: $added\
+ [expr {$plot ? "trace[expr {$added == 1 ? {} : {s}}]" : "output[expr {$added == 1 ? {} : {s}}]"}]\
+ queued"
+  if {$already} { append msg ", $already picked already" }
+  if {[llength $left]} {
+    append msg ", [llength $left] bus[expr {[llength $left] == 1 ? {} : {es}}] left out\
+ ([join $left {, }])"
+  }
+  catch {::ase::echo $msg}
+}
+
+# IS `ex` PICKED: in Direct Plot, a trace of the queue; in the Outputs
+# flavours, a row that carries every flag of the flavour (what sod_merge calls
+# `nochange`).
+proc ase::ui::sod_has {key ex} {
+  variable sod
+  if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} {
+    if {![info exists sod($key,queue)]} { return 0 }
+    return [expr {[lsearch -exact $sod($key,queue) $ex] >= 0 ? 1 : 0}]
+  }
+  if {![info exists sod($key,flavor)]} { return 0 }
+  set outs {}
+  catch {set outs [ase::state_get [ase::session_state $key] outputs]}
+  return [expr {[lindex [ase::ui::sod_merge $outs $ex $sod($key,flavor)] 1] eq {nochange} ? 1 : 0}]
+}
+
+# ...and are they all? 0 for an empty list.
+proc ase::ui::sod_all_picked {key exs} {
+  if {![llength $exs]} { return 0 }
+  foreach ex $exs { if {![ase::ui::sod_has $key $ex]} { return 0 } }
+  return 1
+}
+
+# IS THE MARK OF A PICKED OBJECT GONE FROM THE SHEET? A take-back is a click on
+# something the sheet SHOWS as picked. `xschem unhilight_all` (the key that
+# clears the highlights) takes the colours and the pin markers away while the
+# mode stays up, and a click on a net or a pin that looks unpicked must not
+# drop it: such a click says `already queued` and puts the mark back, as it
+# did before a click could take anything back.
+#   Direct Plot      the object the click is on -- a net, a source, a pin --
+#                    carries no colour, and the trace that coloured it has one
+#                    to give (a queue whose colours could not be worked out
+#                    never coloured anything, and nothing is lost there);
+#   Outputs flavours a pin without its ellipse. A net and a source get no
+#                    mark in those flavours, so there is none to lose.
+#
+# `exs` are the click's expressions. In Direct Plot the colour to give back is
+# the one of the first of them that is queued, whichever sheet its trace was
+# picked on: the same net reached through a port on another sheet is the same
+# trace, and the object clicked here must show it before a click drops it.
+proc ase::ui::sod_cue_lost {key kind token {exs {}}} {
+  variable sod
+  if {$kind eq {} || $token eq {}} { return 0 }
+  if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} {
+    if {![info exists sod($key,queue)]} { return 0 }
+    if {[ase::ui::dp_cue_shown [list $kind $token [ase::ui::sod_sheet_path]]]} { return 0 }
+    ase::ui::dp_cues_level $key
+    foreach ex $exs {
+      set at [lsearch -exact $sod($key,queue) $ex]
+      if {$at >= 0} { return [expr {[lindex $sod($key,qcolors) $at] ne {} ? 1 : 0}] }
+    }
+    return 0
+  }
+  if {$kind eq {terminal}} { return [expr {[ase::ui::sod_pin_marked $token] ? 0 : 1}] }
+  return 0
+}
+
+# Does pin {<instance index> <pin index>} of the sheet shown carry a marker,
+# of any tag? 0 when the engine cannot be asked.
+proc ase::ui::sod_pin_marked {pin} {
+  lassign $pin i j
+  set name {}
+  catch {set name [xschem getprop instance $i name]}
+  set here [ase::ui::sod_sheet_path]
+  set rows {}
+  catch {set rows [xschem pin_marker list]}
+  foreach m $rows {
+    if {[lindex $m 0] eq $here && [lindex $m 1] eq $name && [lindex $m 2] eq $j} { return 1 }
+  }
+  return 0
+}
+
+# Is the colour of a cue {<kind> <token> <path>} on the schematic: the net's
+# highlight (asked of the sheet it was picked on), the source's, the pin's
+# marker? A source and a pin of a sheet that is not shown cannot be asked and
+# count as shown. 0 when the engine cannot be asked.
+proc ase::ui::dp_cue_shown {cue} {
+  if {[llength $cue] != 3} { return 0 }
+  lassign $cue kind token path
+  set r 0
+  if {$kind eq {voltage}} {
+    catch {set r [xschem netname_hilighted -path $path $token]}
+    return [expr {$r eq {1} ? 1 : 0}]
+  }
+  if {$path ne [ase::ui::sod_sheet_path]} { return 1 }
+  if {$kind eq {current}} {
+    catch {set r [xschem instname_hilighted $token]}
+    return [expr {$r eq {1} ? 1 : 0}]
+  }
+  if {$kind eq {terminal}} { return [ase::ui::sod_pin_marked $token] }
+  return 0
+}
+
+# TAKE BACK what a click picked again (issue 1903): each of `exs` leaves the
+# plot queue, or its row loses what the flavour gave it. `kind` and `token` are
+# the object the click was on (a net's token, a source's name, a pin), for the
+# colour it carries in Direct Plot.
+proc ase::ui::sod_take_back {key exs {kind {}} {token {}}} {
+  variable sod
+  set plot [expr {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}}]
+  foreach ex $exs {
+    if {$plot} {
+      ase::ui::dp_unqueue $key $ex $kind $token
+    } else {
+      ase::ui::sod_unqueue $key $ex
+    }
   }
 }
 
@@ -6072,12 +6561,20 @@ proc ase::ui::sod_terminal_as_source {key term {exvar {}}} {
   if {$src eq {}} { return 0 }
   set base [ase::ui::sod_base_level $key]
   set cmode [ase::ui::sod_case_mode $key]
-  set first 1
+  set mine {}
   foreach t [ase::ui::sod_pick_tokens $key current $src] {
-    set ex [ase::ui::sod_expr current [ase::ui::sod_qualify current $t $base] $cmode]
-    ase::ui::dp_queue $key $ex current [expr {$first ? $src : {}}]
+    lappend mine [ase::ui::sod_expr current [ase::ui::sod_qualify current $t $base] $cmode]
+  }
+  ## issue 1903: a click on the pin again takes the source's current back, as a
+  ## click on its body does. `exs` stays empty then: nothing was queued, and the
+  ## caller's notes about what was plotted (sod_source_standin_notes) say nothing
+  if {[ase::ui::sod_all_picked $key $mine] && ![ase::ui::sod_cue_lost $key current $src $mine]} {
+    ase::ui::sod_take_back $key $mine current $src
+    return 1
+  }
+  foreach ex $mine {
+    ase::ui::dp_queue $key $ex current $src
     lappend exs $ex
-    set first 0
   }
   return 1
 }
@@ -6226,6 +6723,25 @@ proc ase::ui::sod_source_standin_notes {term nm exs} {
 # pick.
 proc ase::ui::sod_mark_pin {pin} {
   return [expr {[catch {xschem pin_marker add -layer 16 -tag save {*}$pin}] ? 0 : 1}]
+}
+
+# ...and the cue taken away again, after a click took the pin's rows back
+# (issue 1903): the ellipse means "the session asks for a current of this pin"
+# (sod_mark_saved), so it goes only when the session asks for none of the
+# pin's vectors any more. `toks` are all the vectors of the pin
+# (sod_terminal_resolve), also the bits the bit dialog did not offer back.
+# Answers 1 when the marker went.
+proc ase::ui::sod_unmark_pin {key pin toks} {
+  set saved [dict create]
+  catch {set saved [ase::ui::sod_saved_terminals $key]}
+  set cmode [ase::ui::sod_case_mode $key]
+  set fold [expr {$cmode ne {distinguish}}]
+  foreach t $toks {
+    set ex [ase::ui::sod_expr terminal $t $cmode]
+    if {$fold} { set ex [string tolower $ex] }
+    if {[dict exists $saved $ex]} { return 0 }
+  }
+  return [expr {[catch {xschem pin_marker remove {*}$pin} r] || $r ne {1} ? 0 : 1}]
 }
 
 # WHAT IS ALREADY SAVED SHOWS ON THE SHEET (issue 1901). Entering either Outputs
@@ -6561,6 +7077,17 @@ proc ase::ui::sod_terminal_pick {key term} {
     set toks [ase::ui::bus_dialog $key [dict get $nm label] $toks]
   }
   if {![llength $toks]} { return }
+  ## issue 1903: a click on a pin whose vectors are all picked takes them back.
+  ## In the Outputs flavours the pin's ellipse goes with them, unless the
+  ## session still asks for another vector of the same pin.
+  set mine {}
+  foreach t $toks { lappend mine [ase::ui::sod_expr terminal $t $cmode] }
+  set pin [list [dict get $term inst] [dict get $term pin]]
+  if {[ase::ui::sod_all_picked $key $mine] && ![ase::ui::sod_cue_lost $key terminal $pin $mine]} {
+    ase::ui::sod_take_back $key $mine terminal $pin
+    if {!$plot} { ase::ui::sod_unmark_pin $key $pin [dict get $nm tokens] }
+    return
+  }
   set absent {}
   set rows {}
   set first 1
@@ -6591,7 +7118,7 @@ proc ase::ui::sod_terminal_pick {key term} {
       lappend absent $ex
       continue
     }
-    ase::ui::dp_queue $key $ex terminal [expr {$first ? $pin : {}}]
+    ase::ui::dp_queue $key $ex terminal $pin
     set first 0
   }
   if {!$plot} {
@@ -6711,19 +7238,148 @@ proc ase::ui::sod_queue {key ex} {
   variable sod
   if {![info exists sod($key,flavor)]} { return }
   set st [ase::session_state $key]
-  lassign [ase::ui::sod_merge [ase::state_get $st outputs] $ex \
-             $sod($key,flavor)] rows status
+  set outs [ase::state_get $st outputs]
+  lassign [ase::ui::sod_merge $outs $ex $sod($key,flavor)] rows status
   if {$status eq {nochange}} {
     catch {::ase::echo "ase: output '$ex' already queued"}
     return
   }
+  ## issue 1903: WHAT THE MODE REMEMBERS OF A ROW IT TOUCHED (sod($key,rows), by
+  ## expression), for a take-back (sod_unqueue) and for putting a row back:
+  ##   orig  the row as it stood when the mode first touched it, {} for none
+  ##   put   the row of this expression as the last pick left it
+  ##   left  {<the row of this expression after the last take-back, {} for none>
+  ##          <1 when that take-back removed a row> <where the row was>}
+  ## A row the mode took back and that carried the flavour's flags before the
+  ## mode comes back as it was, its name with it, in its place -- while the
+  ## table is still as the take-back left it. A row that was changed since (in
+  ## the Outputs pane: edited, deleted, added by hand) is the user's: what the
+  ## mode remembered of it is dropped and the pick is an ordinary one. "The row
+  ## of this expression" is the first one the table holds (sod_row_index), so
+  ## where two rows carry one expression and the take-back removed the first,
+  ## the second is what the take-back left, and the first is put back in front
+  ## of it.
+  set i [ase::ui::sod_row_index $outs $ex]
+  set now [expr {$i >= 0 ? [lindex $outs $i] : {}}]
+  set mem [dict create]
+  if {[info exists sod($key,rows)] && [dict exists $sod($key,rows) $ex]} { set mem [dict get $sod($key,rows) $ex] }
+  ## a pick of the mode's that is no longer picked was changed in the pane
+  if {[dict exists $mem put] && [dict get $mem put] ne $now} { set mem [dict create] }
+  set back 0
+  if {[dict exists $mem left]} {
+    lassign [dict get $mem left] lrow lgone lat
+    set o [dict get $mem orig]
+    if {$now ne $lrow} {
+      set mem [dict create]
+    } elseif {$o ne {} && [lindex [ase::ui::sod_merge [list $o] $ex $sod($key,flavor)] 1] eq {nochange}} {
+      if {$lgone} {
+        set rows [linsert $outs [expr {$lat > [llength $outs] ? [llength $outs] : $lat}] $o]
+      } else {
+        set rows [lreplace $outs $i $i $o]
+      }
+      set status restored
+      set back 1
+    }
+    if {[dict exists $mem left]} { dict unset mem left }
+  }
+  if {![dict exists $mem orig]} { dict set mem orig $now }
+  dict set mem put [lindex $rows [ase::ui::sod_row_index $rows $ex]]
+  dict set sod($key,rows) $ex $mem
   dict set st outputs $rows
   ase::session_update $key $st
   ase::ui::populate $key
   # R-OUT10: the row is shown where it lives
   ase::ui::outputs_tab $key [ase::output_tab $ex]
-  incr sod($key,count)
+  ## the two figures of the mode's last sentence are what the table gained and
+  ## lost: a row put back takes one off the take-backs
+  if {$back && [info exists sod($key,back)] && $sod($key,back) > 0} {
+    incr sod($key,back) -1
+  } else {
+    incr sod($key,count)
+  }
   catch {::ase::echo "ase: queued output '$ex' ($status)"}
+}
+
+# Where the row of `ex` is in the outputs list, by the exact expression as
+# sod_merge finds it; -1 when there is none.
+proc ase::ui::sod_row_index {outputs ex} {
+  for {set i 0} {$i < [llength $outputs]} {incr i} {
+    if {[ase::state_get [lindex $outputs $i] expr] eq $ex} { return $i }
+  }
+  return -1
+}
+
+# TAKE A ROW BACK (issue 1903): the reverse of sod_queue, for a click on what is
+# picked already. The row goes back to what it was before the mode picked it:
+#   the mode added it                  the row is removed;
+#   the mode only added a flag to it   the row is as it was before;
+#   it carried the flavour's flags     those flags are cleared, and a row left
+#   before the mode was entered        with neither Plot nor Save is removed.
+# In the last case the row as it was is kept (sod($key,rows), described in
+# sod_queue), so the next click on the same thing puts it back whole, where it
+# was. The Outputs pane shows the change at once; one sentence says what
+# happened and how to undo it. Answers 1 when a row changed.
+proc ase::ui::sod_unqueue {key ex} {
+  variable sod
+  if {![info exists sod($key,flavor)]} { return 0 }
+  set st [ase::session_state $key]
+  set outs [ase::state_get $st outputs]
+  set i [ase::ui::sod_row_index $outs $ex]
+  if {$i < 0} { return 0 }
+  set row [lindex $outs $i]
+  set mem [dict create]
+  if {[info exists sod($key,rows)] && [dict exists $sod($key,rows) $ex]} { set mem [dict get $sod($key,rows) $ex] }
+  ## a row that is no longer as the mode's pick left it, or that is picked
+  ## again after the mode took it back, was changed in the Outputs pane: it is
+  ## taken as found, a row that was there before the mode
+  if {[dict exists $mem put] && [dict get $mem put] ne $row} { set mem [dict create] }
+  if {[dict exists $mem left] && [lindex [dict get $mem left] 0] ne $row} { set mem [dict create] }
+  if {![dict exists $mem orig]} { dict set mem orig $row }
+  set o [dict get $mem orig]
+  set what {row removed}
+  set mine 1
+  set gone 1
+  if {$o eq {}} {
+    set outs [lreplace $outs $i $i]
+  } elseif {[lindex [ase::ui::sod_merge [list $o] $ex $sod($key,flavor)] 1] ne {nochange}} {
+    set outs [lreplace $outs $i $i $o]
+    set what {row as it was before}
+    set gone 0
+  } else {
+    set mine 0
+    set fp [expr {[ase::state_get $sod($key,flavor) plot 0] eq {1} ? 1 : 0}]
+    set fs [expr {[ase::state_get $sod($key,flavor) save 0] eq {1} ? 1 : 0}]
+    set np [expr {!$fp && [ase::state_get $row plot 0] eq {1} ? 1 : 0}]
+    set ns [expr {!$fs && [ase::state_get $row save 0] eq {1} ? 1 : 0}]
+    if {!$np && !$ns} {
+      set outs [lreplace $outs $i $i]
+    } else {
+      dict set row plot $np
+      dict set row save $ns
+      set outs [lreplace $outs $i $i $row]
+      set what "row kept, [expr {$fp ? {Plot} : {Save}}] cleared"
+      set gone 0
+    }
+  }
+  ## the row of this expression as the table holds it now, for the next pick
+  set j [ase::ui::sod_row_index $outs $ex]
+  dict set mem left [list [expr {$j >= 0 ? [lindex $outs $j] : {}}] $gone $i]
+  if {[dict exists $mem put]} { dict unset mem put }
+  dict set sod($key,rows) $ex $mem
+  dict set st outputs $outs
+  ase::session_update $key $st
+  ase::ui::populate $key
+  ## the mode's last sentence counts what the table gained and lost: a pick of
+  ## this mode taken back is one pick less, a row that was picked before the
+  ## mode is one take-back more
+  if {$mine} {
+    if {[info exists sod($key,count)] && $sod($key,count) > 0} { incr sod($key,count) -1 }
+  } else {
+    if {![info exists sod($key,back)]} { set sod($key,back) 0 }
+    incr sod($key,back)
+  }
+  catch {::ase::echo "ase: took back output '$ex' ($what) — click it again to put it back"}
+  return 1
 }
 
 # Direct Plot queue step (item 13, D1/D2): collect the trace expression into
@@ -6739,24 +7395,131 @@ proc ase::ui::sod_queue {key ex} {
 # `terminal`, whose pin marker is put back in the colour the queued trace
 # already has: the pin is still chosen, and `xschem unhilight_all` may have
 # taken its marker away since the first click.
+#
+# THE CUE IS KEPT WITH THE TRACE (issue 1903): `qcues`, parallel to the queue,
+# holds {<kind> <token> <hierarchy path of the sheet>} for each trace, the
+# object it coloured -- so a take-back (dp_unqueue) can take the colour off
+# again. Several traces can share one object (the bits of a bus, the vectors of
+# a pin): it is coloured once, by the first of them, and the others are queued
+# with the same cue and paint nothing.
 proc ase::ui::dp_queue {key ex {kind {}} {token {}}} {
   variable sod
   if {![info exists sod($key,queue)]} { return }
+  ase::ui::dp_cues_level $key
+  set cue {}
+  if {$kind ne {} && $token ne {}} { set cue [list $kind $token [ase::ui::sod_sheet_path]] }
   set at [lsearch -exact $sod($key,queue) $ex]
   if {$at >= 0} {
     catch {::ase::echo "ase: trace '$ex' already queued"}
-    if {$kind eq {terminal}} {
-      catch {ase::ui::dp_hilight terminal $token [lindex $sod($key,qcolors) $at]}
+    ## the object's colour is put back when it is gone from the sheet (`xschem
+    ## unhilight_all` took it), in the colour of the first queued trace that
+    ## carries it; a pin's marker is put back whether or not it is there
+    if {$cue ne {} && ($kind eq {terminal} || ![ase::ui::dp_cue_shown $cue])} {
+      ## (a trace picked on another sheet carries no cue of this one: the
+      ## object clicked here gets the colour of the trace itself)
+      set first [lsearch -exact $sod($key,qcues) $cue]
+      if {$first < 0} { set first $at }
+      catch {ase::ui::dp_hilight $kind $token [lindex $sod($key,qcolors) $first]}
     }
     return
   }
+  set shown [expr {$cue ne {} && [lsearch -exact $sod($key,qcues) $cue] >= 0}]
   lappend sod($key,queue) $ex
   incr sod($key,count)
-  set col {}
-  catch {set col [lindex [wviewer::predict_colors $key [llength $sod($key,queue)]] end]}
+  set col [ase::ui::dp_next_color $key]
   lappend sod($key,qcolors) $col
-  ase::ui::dp_hilight $kind $token $col
+  lappend sod($key,qcues) $cue
+  if {!$shown} { ase::ui::dp_hilight $kind $token $col }
   catch {::ase::echo "ase: queued trace '$ex'"}
+}
+
+# `qcues` and the colours as long as the queue: a queue that was set up without
+# them (a script, a test) has traces with no cue and no colour.
+proc ase::ui::dp_cues_level {key} {
+  variable sod
+  foreach rec {qcues qcolors} {
+    if {![info exists sod($key,$rec)]} { set sod($key,$rec) {} }
+    while {[llength $sod($key,$rec)] < [llength $sod($key,queue)]} { lappend sod($key,$rec) {} }
+  }
+}
+
+# THE COLOUR OF THE TRACE JUST PUT AT THE END OF THE QUEUE: the first colour the
+# viewer would give a batch of this length (wviewer::predict_colors, which is
+# prefix-stable) that no queued trace has. With nothing taken back that is the
+# batch's last colour, as it always was. After a take-back it is the colour
+# that came free, so the traces that stayed keep theirs -- nothing on the
+# schematic changes colour because something else was dropped -- and no two
+# queued traces share one while the viewer has colours left. Empty when the
+# viewer cannot be asked.
+proc ase::ui::dp_next_color {key} {
+  variable sod
+  set cols {}
+  catch {set cols [wviewer::predict_colors $key [llength $sod($key,queue)]]}
+  foreach c $cols {
+    if {[lsearch -exact $sod($key,qcolors) $c] < 0} { return $c }
+  }
+  return [lindex $cols end]
+}
+
+# Take the colour of a cue {<kind> <token> <path>} off the schematic: a pin's
+# ellipse, a source's body, a net. A pin and a source are of the sheet shown
+# and are left when another sheet is shown; a net is taken off the sheet it was
+# picked on, whichever is shown (`xschem unhilight_netname -path`). With `fast`
+# the sheet is not redrawn (the caller paints next). Never raises.
+proc ase::ui::dp_unhilight {cue {fast 0}} {
+  if {[llength $cue] != 3} { return 0 }
+  lassign $cue kind token path
+  set f [expr {$fast ? {-fast} : {}}]
+  if {$kind eq {voltage}} {
+    return [expr {[catch {xschem unhilight_netname {*}$f -path $path $token} r] || $r ne {1} ? 0 : 1}]
+  }
+  if {$path ne [ase::ui::sod_sheet_path]} { return 0 }
+  if {$kind eq {terminal}} {
+    return [expr {[catch {xschem pin_marker remove {*}$f {*}$token} r] || $r ne {1} ? 0 : 1}]
+  }
+  if {$kind eq {current}} {
+    return [expr {[catch {xschem unhilight_instname {*}$f $token} r] || $r ne {1} ? 0 : 1}]
+  }
+  return 0
+}
+
+# TAKE A TRACE BACK OUT OF THE QUEUE (issue 1903): the reverse of dp_queue, for
+# a click on what is queued already. The trace, its colour and its cue leave
+# the three lists together, so what dp_finish plots is what is left, in the
+# colours it has. The object's colour goes with the last trace that carries it;
+# while another trace of the same object stays queued (a bus bit, a vector of
+# the same pin) the object shows that trace's colour.
+#
+# `kind` and `token` are the object the click was on. They stand in for the cue
+# of a trace queued without one, and for a NET they are also taken off the
+# sheet shown when the trace was picked on another sheet: the same net, reached
+# through a port, carries the colour on both.
+# Answers 1 when a trace left the queue.
+proc ase::ui::dp_unqueue {key ex {kind {}} {token {}}} {
+  variable sod
+  if {![info exists sod($key,queue)]} { return 0 }
+  set at [lsearch -exact $sod($key,queue) $ex]
+  if {$at < 0} { return 0 }
+  ase::ui::dp_cues_level $key
+  set cue [lindex $sod($key,qcues) $at]
+  set sod($key,queue)   [lreplace $sod($key,queue) $at $at]
+  set sod($key,qcolors) [lreplace $sod($key,qcolors) $at $at]
+  set sod($key,qcues)   [lreplace $sod($key,qcues) $at $at]
+  if {[info exists sod($key,count)] && $sod($key,count) > 0} { incr sod($key,count) -1 }
+  set here [ase::ui::sod_sheet_path]
+  if {$cue eq {} && $kind ne {} && $token ne {}} { set cue [list $kind $token $here] }
+  if {$cue ne {}} {
+    set other [lsearch -exact $sod($key,qcues) $cue]
+    ase::ui::dp_unhilight $cue [expr {$other >= 0}]
+    if {$other >= 0 && [lindex $cue 2] eq $here} {
+      ase::ui::dp_hilight [lindex $cue 0] [lindex $cue 1] [lindex $sod($key,qcolors) $other]
+    }
+    if {$kind eq {voltage} && $token ne {} && [lindex $cue 2] ne $here} {
+      catch {xschem unhilight_netname $token}
+    }
+  }
+  catch {::ase::echo "ase: took back trace '$ex' — click it again to queue it"}
+  return 1
 }
 
 # POST-LOAD CURRENT REPAIR — casemode batch item 12 (PLAN.md §3b item 12 and

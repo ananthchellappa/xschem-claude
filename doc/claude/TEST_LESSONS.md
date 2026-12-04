@@ -431,9 +431,21 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the arithmetic.
 - **`callback()` writes `xctx->mousex/mousey` for every event, and the design canvas's own
   `<Configure>` (a re-layout or resize) overwrites the pair** (issue 1659). The three
-  click modes (`ase::ui::sod_press_script`, `calc::_pick_seize`, `rdw::_pick_seize`) run
+  click modes (`ase::ui::sod_down_script` and, in the difference flavour,
+  `ase::ui::sod_press_script`; `calc::_pick_seize`; `rdw::_pick_seize`) run
   `xschem callback %W 6 %x %y 0 0 0 %s` ahead of their click; any other reader after a
   re-layout with no motion sees a stale pair.
+- **A Select On Design or Direct Plot click is taken at the RELEASE, at the point of its
+  press** (issue 1902: `ase::ui::sod_up`; the press cannot know whether it starts a
+  rectangle). A row that generates only the press, or reads the queue between the press
+  and the release, reads nothing. And the second click of a double click is not taken at
+  all (issue 1903), so two generated clicks with no `-time` between them are ONE pick:
+  give each press a `-time` two seconds later than the last (`ev_press` in
+  `test_sod_rect_1902`).
+- **A motion handed to `xschem callback` with a button in its state is the editor's
+  drag**: it starts the editor's own selection rectangle. A mode that draws something of
+  its own while the button is down takes the button bits out first
+  (`$state & ~0x1f00`, `ase::ui::sod_drag`).
 - **In a click helper, know what the `update` after the motion does.** With `-when now`
   the event is delivered synchronously and that `update` only exposes the pair to a
   `<Configure>`: move it in front of the motion (`kx_click`). Without `-when now` that
@@ -778,6 +790,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   and rightly (`test_sky130_geometry_cleanup`, row GC4).
 - **`run_suites.sh` keeps no log.** To read a suite's `ok:` lines (did the display rows
   run, or skip?), run its script through `gated_xschem.sh` with the output in a file.
+- **`xschem <command>` is dispatched by the command's first letter** into
+  `xschem_cmds_<letter>` (`src/scheduler.c`). A branch written into another letter's
+  function compiles, is never reached, and the command answers `invalid command`
+  (measured 2026-12-03: `instname_hilighted` written beside `hilight_buried`). Call a new
+  command once from a probe before building on it.
+- **`xschem hilight_netname` does not recolour a net that is highlighted already**
+  (the table is written with `XINSERT_NOREPLACE`). To change a colour take it off first
+  (`xschem unhilight_netname -fast <net>`), then highlight (`ase::ui::dp_unqueue`).
+- **The box the area select tests a net label by is the symbol's own small box, not its
+  text** (`inst[].xx1` and its three neighbours): a rectangle round the end of a wire
+  holds the label on that end too, while `xschem instance_bbox` prints the larger box
+  with the text. Rows `E1` and `E4` of `test_sod_rect_1902` read both ways.
 
 ## 5. Registration, gates and flakes
 
@@ -950,6 +974,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the row doing its work, and the cure is the table, not the row.
 - **`test_sky130_model_bins` runs ngspice on the whole bundled library twice** (the second
   run is the one that must stop). Allow it a minute or two on a loaded machine.
+- **A probe run in the gate clone can leave a file that a suite counts.** On 2026-12-03 a
+  reviewer's probe left `xschem_library/devices/res~.sym` (an autosave, ignored by git)
+  in the gate clone, and row `X8` of `test_op_annot`, which counts the `*.sym` files of
+  that folder, went red on both arms of the next full run: four counted lines, none of
+  them the change's. Before a gate that follows probes in the same clone, list what git
+  ignores there and is new (`git status --short --ignored | /usr/bin/grep '~\.'`), and
+  give reviewers a copy of the clone when the gate clone must stay clean.
 
 ## 6. Measuring
 
