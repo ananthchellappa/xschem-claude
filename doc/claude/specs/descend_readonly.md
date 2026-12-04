@@ -15,8 +15,12 @@ descend). When **1**, `descend_schematic()` forces `xctx->readonly = 1` right af
 the child loads (and refreshes the title marker). `cadence_style_rc` sets it to 1.
 
 Only the descended level is affected: ascending (`go_back`) reloads the parent via
-`load_schematic`, which resets `readonly` to the **parent's own** file writability —
-so the top stays editable if it was. The flag is read in C via
+`load_schematic` and gives it back **the mode it was left in** (issue 1905,
+`xctx->sch_readonly[]`, recorded by `descend_schematic()` and `descend_symbol()`): the
+top stays editable if it was, and a sheet that was read-only -- opened read-only, or
+itself reached by a read-only descend -- is read-only again. Until issue 1905 the reload
+alone decided, from the file's writability, and a read-only sheet two levels up came back
+editable. A file that cannot be written is read-only either way. The flag is read in C via
 `tclgetboolvar("descend_readonly")`; no C struct/mirror needed.
 
 This covers **every** descend path (double-click, `Ctrl-X` / `cadence::descend_into_inst`,

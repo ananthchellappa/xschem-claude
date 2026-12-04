@@ -5196,7 +5196,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   fixed (2026-12-03): a crossing rectangle takes a net label or a schematic pin by its name
   text too, in the editor's leftward selection drag and in the pick rectangle of issue 1902.
 
-**The next free number is 1905.**
+~~**The next free number is 1905.**~~
+- **1905**: `1905-going-back-up-a-level-makes-a-read-only-sheet-editable.md`, fixed
+  (2026-12-03): `go_back()` puts back the read-only state a level had when it was
+  descended from; the reload had set it from the file's writability alone.
+
+**The next free number is 1906.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

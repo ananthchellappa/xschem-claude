@@ -4262,6 +4262,7 @@ int copy_hierarchy_data(const char *from_win_path, const char *to_win_path)
     /* issue 1715: the per-level record of which ancestors left their unsaved edits in a ~ this
      * session wrote travels with the hierarchy, so the new window's go_back restores them too */
     to->sch_backup_mine[i] = from->sch_backup_mine[i];
+    to->sch_readonly[i] = from->sch_readonly[i]; /* issue 1905: and how each level above was open */
     to->zoom_array[i].x = zoom_array[i].x;
     to->zoom_array[i].y = zoom_array[i].y;
     to->zoom_array[i].zoom = zoom_array[i].zoom;
@@ -6467,6 +6468,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
    /* issue 1715: record, for the level being left, whether its unsaved edits are in a ~ THIS
     * session wrote -- go_back() adopts that file on the way up and nothing else. */
    xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine();
+   xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905: go_back() puts it back */
    xctx->currsch++;
    hilight_child_pins();
    unselect_all(1);
@@ -6544,9 +6546,9 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
    /* Cadence-style browse mode: a descended schematic opens READ-ONLY by default.
     * Off by default (descend_readonly=0 -> normal editable descend, unchanged);
     * cadence_style_rc turns it on. Only the descended level is forced: ascending
-    * (go_back) reloads the parent via load_schematic, which restores the parent's
-    * own writability. Edit it with Ctrl-2 / View > Toggle Read Only / the
-    * "Descend schematic (edit)" context-menu item. */
+    * (go_back) reloads the parent via load_schematic and gives it back the mode it
+    * was in when it was left (sch_readonly[], issue 1905). Edit it with Ctrl-2 /
+    * View > Toggle Read Only / the "Descend schematic (edit)" context-menu item. */
    /* ISSUE 0979. Was `descend_ok && tclgetboolvar(...)`. A reader would assume a
     * FAILED descend left nothing behind and so needed no read-only stamp. It does
     * not: xctx->currsch was already incremented above, so the window is one level
@@ -6677,6 +6679,18 @@ void go_back(int what)
       load_schematic(1, filename, set_title, 1);
     }
   }
+  /* ISSUE 1905: THE LEVEL COMES BACK IN THE MODE IT WAS LEFT IN. The load above sets the
+   * read-only flag from the file's writability alone, so a sheet that was read-only for
+   * another reason -- opened read-only (ASE-L's Design Window, Open Recent), or reached by a
+   * descend in browse mode (descend_readonly) -- came back EDITABLE: read-only, descend,
+   * descend, back up one level, and the sheet could be edited. descend recorded the mode in
+   * sch_readonly[]; a level that was read-only is read-only again. A level that was editable
+   * stays as the load left it: editable, or read-only when its file is not writable. */
+  if(xctx->sch_readonly[xctx->currsch] && !xctx->readonly) {
+    xctx->readonly = 1;
+    set_modify(-1); /* the window title carries the marker */
+  }
+  xctx->sch_readonly[xctx->currsch] = 0; /* consumed: this level is current again */
   /* if we are returning from a symbol created from a generator don't set modified flag on parent
    * as these symbols can not be edited / saved as embedded
    * xctx->sch_inst_number[xctx->currsch + 1] == -1 --> we came from an inst with no embed flag set */

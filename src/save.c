@@ -9266,6 +9266,7 @@ int descend_symbol(void)
     remove_symbols(); /* must follow save (if) embedded */
     /* load_symbol(name_embedded); */
     xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine(); /* issue 1715, see go_back() */
+    xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     ++xctx->currsch; /* increment level counter */
     load_schematic(1, name_embedded, 1, 1);
   } else {
@@ -9293,6 +9294,7 @@ int descend_symbol(void)
     }
     dbg(1, "descend_symbol(): name=%s, sympath=%s, dirname=%s\n", name, sympath, xctx->current_dirname);
     xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine(); /* issue 1715, see go_back() */
+    xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     ++xctx->currsch; /* increment level counter */
     load_schematic(1, sympath, 1, 1);
     if(web_url) {

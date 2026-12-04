@@ -1942,6 +1942,10 @@ typedef struct {
                                     * new window). A ~ beside an ancestor that this flag does not vouch for is a
                                     * previous session's file: go_back loads the cell from disk and
                                     * leaves that file alone (issue 1486). */
+  int sch_readonly[CADMAXHIER]; /* ISSUE 1905: the read-only state of level i at the moment it was descended
+                                 * FROM. go_back() reloads the level it returns to, and the load sets the
+                                 * flag from the file's writability alone, which made a sheet that had been
+                                 * opened or reached read-only come back editable. go_back() puts this back. */
   Zoom zoom_array[CADMAXHIER];
   double xorigin,yorigin;
   double zoom;
