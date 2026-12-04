@@ -1,6 +1,6 @@
 # 1905 — Going back up a level makes a read-only sheet editable
 
-**STAMP:** `v1 claim=fixed tree=76e2f9af1 stamped=2026-12-03 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=76e2f9af1 stamped=2026-12-03 fix=taken open=0`
 Reported by the user on 2026-12-03, from a design workarea that runs the Cadence-style
 profile: a bench's saved state launched, ASE-L's Session > Design Window "shows Read-only.
 Good. Then, Descend into [a block], then [a block of that block]. Go back up one level,
@@ -47,5 +47,9 @@ before the fix rows `R1`, `R2`, `E2`, `N1` and `N2` are red.
 
 ## Open
 
-1. **Look debt.** The user's own flow in the design workarea has been replayed on a hidden
-   display only. Owed ledger: `look` go_back_readonly_1905.
+Nothing.
+
+**Looked at by the user on 2026-12-04**, on the bench of the report in the design
+workarea: "both of these are good", of the look step "open the bench read-only, descend
+twice, then go back up. Each level should still be read-only". The look debt
+`go_back_readonly_1905` is cleared.

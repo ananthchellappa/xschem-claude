@@ -1,6 +1,6 @@
 # 1903 — A second click on a picked signal says "already queued"; it should take the pick back
 
-**STAMP:** `v1 claim=fixed tree=141a01003 stamped=2026-12-03 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=141a01003 stamped=2026-12-03 fix=taken open=1`
 Ruled by the user on 2026-12-03, when the rectangle of issue 1902 was specified. Asked
 whether the mode should get a way to take a pick back, now that a rectangle can take a
 net that was not wanted: "Yes, click again drops it - that's how Cadence works. That's
@@ -98,5 +98,7 @@ several sheets, and Save without Plot.
    the Outputs pane and the CIW. Cadence highlights what is selected. To be ruled by the
    user: colour the nets and sources a session saves while the mode is up, as the pins
    are marked. Owed ledger: `rule` 1903.
-2. **Look debt.** A take-back's colours have been seen by suites only. Owed ledger:
-   `look` 1903.
+
+**Looked at by the user on 2026-12-04**: "both of these are good", of the look step "a
+second click on a picked wire removes its colour, and the CIW says took back trace". The
+look debt `direct_plot_take_back_1903` is cleared. The ruling above stays open.
