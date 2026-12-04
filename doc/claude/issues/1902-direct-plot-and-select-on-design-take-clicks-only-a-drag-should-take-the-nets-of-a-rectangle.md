@@ -1,6 +1,6 @@
 # 1902 — Direct Plot and Select On Design take clicks only; a drag should take the nets of a rectangle
 
-**STAMP:** `v1 claim=fixed tree=141a01003 stamped=2026-12-03 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=141a01003 stamped=2026-12-03 fix=taken open=0`
 Asked by the user on 2026-12-03: in the Ctrl-4 "select signals to plot" mode of a
 schematic linked to ASE-L only a click can choose a signal. In Cadence a press and a drag
 choose too, and with crossing enabled one stroke across several nets picks them all. In
@@ -80,5 +80,9 @@ slot scripts were rewritten to the new contract.
 
 ## Open
 
-1. **Look debt.** The band, the prompt while dragging and the colours after a release
-   have been seen by suites only. Owed ledger: `look` 1902.
+Nothing.
+
+**Looked at by the user on 2026-12-03**, in the public tree's own xschem on
+`sky130_tests_ase/tb_bandgap`: "Looking at new feature implemented - save/plot with
+selection rectangle - it works." The look debt `direct_plot_rectangle_1902` is cleared.
+What the user found in the same sitting, a label crossed by its name only, is issue 1904.

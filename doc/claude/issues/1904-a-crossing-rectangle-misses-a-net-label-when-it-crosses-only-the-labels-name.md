@@ -1,6 +1,6 @@
 # 1904 — A crossing rectangle misses a net label when it crosses only the label's name
 
-**STAMP:** `v1 claim=fixed tree=58168ed2e stamped=2026-12-03 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=58168ed2e stamped=2026-12-03 fix=taken open=0`
 Reported by the user on 2026-12-03, trying the pick rectangle of issue 1902 in Direct Plot:
 "leftward drag is not selecting a wire label when I cross just the text of the wire label.
 So that issue belongs in another place."
@@ -48,4 +48,7 @@ are red and the other eight green.
 
 ## Open
 
-1. **Look debt.** Owed ledger: `look` crossing_label_text_1904.
+Nothing.
+
+**Looked at by the user on 2026-12-03**, in the public tree's own xschem: "label-name
+crossing works now". The look debt `crossing_label_text_1904` is cleared.
