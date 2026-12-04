@@ -2644,6 +2644,9 @@ rectangle between the two points (`ase::ui::sod_down`, `sod_drag`, `sod_up`,
   one the rectangle crosses, while the editor's `select_touch` is on (its
   default). The engine answers which (`xschem nets_in`, select_inside()'s and
   select_touch()'s tests for those objects, read-only).
+  A net label and a schematic pin are crossed by their name text as well as
+  by their square or arrow (issue 1904, `inst_touched_by_rect()`), in the
+  editor's own crossing select too.
 - **Nets only.** A pin and a source inside the rectangle are not taken: they
   are a click's.
 - **It only adds.** A net that is picked already stays picked and is counted

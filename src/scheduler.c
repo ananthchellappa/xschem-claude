@@ -9721,8 +9721,9 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   The nets a rectangle takes, by the area select's own tests (issue 1902): a wire
      *   that lies wholly inside the box, and a net label or a schematic pin whose
      *   bounding box does. With -touch: every wire the box crosses or holds, and every
-     *   such symbol whose bounding box it touches. Those are select_inside()'s and
-     *   select_touch()'s tests for the same objects. The corners may come in any order.
+     *   such symbol whose bounding box or whose name text it touches (issue 1904). Those
+     *   are select_inside()'s and select_touch()'s tests for the same objects. The corners
+     *   may come in any order.
      *   Returns a list with one row per object,
      *       <net> <x> <y> <kind> <index>
      *   the net's token as `net_name_at` gives it (with its `#`, in its own case), the
@@ -9784,8 +9785,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!type || !IS_LABEL_SH_OR_PIN(type)) continue;
         if(!xctx->inst[i].node || !xctx->inst[i].node[0] || !xctx->inst[i].node[0][0]) continue;
         if(touch) {
-          if(!RECT_TOUCH(xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2,
-                         x1, y1, x2, y2)) continue;
+          if(!inst_touched_by_rect(i, x1, y1, x2, y2)) continue; /* also by its text (issue 1904) */
         } else if(!RECT_INSIDE(xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2,
                                x1, y1, x2, y2)) continue;
         Tcl_DStringStartSublist(&ds);

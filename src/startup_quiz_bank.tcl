@@ -802,10 +802,12 @@ startup_quiz::add direct-plot-rectangle {
   ok  0
   why {A rectangle dragged to the left takes every net it crosses; dragged to the right it
        takes the nets wholly inside it. That is the editor's own rule for its selection
-       rectangle (select_touch). Nets only: a pin or a source is picked by a click. A bus
-       opens its bit dialog. Esc while you drag cancels the rectangle. The same works in
-       Outputs > Select On Design.}
+       rectangle (select_touch). Nets only: a pin or a source is picked by a click. A net
+       label counts when the rectangle crosses its name. A bus opens its bit dialog. Esc
+       while you drag cancels the rectangle. The same works in Outputs > Select On Design.}
   proof {[P_proc ::ase::ui::sod_rect] && [P_sub nets_in] && [P_sub pick_band]
+         && [P_has src/select.c {int inst_touched_by_rect(}]
+         && [P_has src/scheduler.c {inst_touched_by_rect(i, x1, y1, x2, y2)}]
          && [P_body ::ase::ui::sod_rect {xschem nets_in}]
          && [P_body ::ase::ui::sod_drag {xschem pick_band start}]
          && [P_body ::ase::ui::sod_slots {ase::ui::sod_drag_script}]

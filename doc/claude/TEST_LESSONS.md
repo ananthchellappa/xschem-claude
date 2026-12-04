@@ -798,10 +798,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **`xschem hilight_netname` does not recolour a net that is highlighted already**
   (the table is written with `XINSERT_NOREPLACE`). To change a colour take it off first
   (`xschem unhilight_netname -fast <net>`), then highlight (`ase::ui::dp_unqueue`).
-- **The box the area select tests a net label by is the symbol's own small box, not its
-  text** (`inst[].xx1` and its three neighbours): a rectangle round the end of a wire
-  holds the label on that end too, while `xschem instance_bbox` prints the larger box
-  with the text. Rows `E1` and `E4` of `test_sod_rect_1902` read both ways.
+- **An instance has two boxes, and `xschem instance_bbox` prints the larger one.** A
+  click is tested against the box with the instance's texts; a rectangle that must hold
+  an instance against the box without them (`inst[].xx1` and its three neighbours), which
+  for a net label is the small square at the end of its name. So a box round the end of a
+  wire holds the label on that end too (rows `E1`, `E4` of `test_sod_rect_1902`). A
+  CROSSING rectangle takes a net label or a pin by its text as well since issue 1904
+  (`inst_touched_by_rect()`), and a device still by its body only.
+- **A generated drag that starts ON an object is a click on it, and the motion moves
+  it.** A test rectangle must start on empty canvas: assert `xschem object_at` of the
+  start point is empty, with the instance's box WITH its texts in mind (a point on a
+  label's name is on the label). Row `F0b` of `test_select_label_text_1904`; its first
+  form started one drag on the label's name and read the wreck of the next row.
 
 ## 5. Registration, gates and flakes
 

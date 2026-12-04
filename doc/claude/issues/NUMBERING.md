@@ -5191,7 +5191,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   fixed (2026-12-03): a click on what is picked takes it back, in Direct Plot and in Select
   On Design; `xschem unhilight_netname`, `xschem unhilight_instname`.
 
-**The next free number is 1904.**
+~~**The next free number is 1904.**~~
+- **1904**: `1904-a-crossing-rectangle-misses-a-net-label-when-it-crosses-only-the-labels-name.md`,
+  fixed (2026-12-03): a crossing rectangle takes a net label or a schematic pin by its name
+  text too, in the editor's leftward selection drag and in the pick rectangle of issue 1902.
+
+**The next free number is 1905.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

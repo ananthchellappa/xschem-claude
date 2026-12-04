@@ -1258,6 +1258,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_sod_pick_no_select_0204" \
                   "headless/test_sod_rect_1902" \
                   "headless/test_sod_take_back_1903" \
+                  "headless/test_select_label_text_1904" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1353,6 +1354,11 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ##   test_sod_take_back_1903       a click on what is picked takes it back
 ##                                 (issue 1903): the trace or the row, the colour
 ##                                 on the sheet, and a double click as one click.
+## `headless/test_select_label_text_1904` IS IN THIS LIST ALONE, for the same
+## reason: real pointer events on a real canvas.
+##   test_select_label_text_1904   a crossing rectangle takes a net label or a
+##                                 pin by its name (issue 1904), in the editor's
+##                                 own selection and in the pick rectangle.
 ##   test_ase_plot                 where the results of a finished ASE-L run are
 ##                                 plotted, and Direct Plot's mode from its entry
 ##                                 to its end, with the simulator found on PATH.

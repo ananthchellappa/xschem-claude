@@ -67,6 +67,10 @@ the status line says what the release will take.
   still not a pick (issue 0205 is that question); the rectangle asks the engine with no
   lock in the way, since it cannot edit.
 
+- **A net label crossed by its name only was not taken** (the editor's own rule tested a
+  label by the small square at the end of its name). Found by the user the same evening
+  and fixed for both the editor and this rectangle: issue 1904.
+
 ## Tests
 
 `tests/headless/test_sod_rect_1902.tcl` (registered, display arm): the engine's two

@@ -2550,6 +2550,29 @@ void select_inside(int stretch, double x1,double y1, double x2, double y2, int s
 
 }
 
+/* DOES A CROSSING RECTANGLE TAKE INSTANCE i (issue 1904)? An instance is crossed where the
+ * box of its own shapes is touched (inst[].xx1 and its three neighbours, the box without
+ * texts): the texts beside a device, its name and its value, are not the device. A net label
+ * and a schematic pin are different. Their name is nearly all the eye sees of them, and it is
+ * where a click takes them (find_closest_element() tests the box WITH the texts), while the
+ * box of their shapes is the small square or arrow at the name's end. So for those two the
+ * box with the text counts as well: a rectangle dragged across the name of a net label takes
+ * the label. One rule for the editor's crossing select (select_touch()) and for the pick
+ * rectangle of ASE-L (`xschem nets_in -touch`). The rule for a rectangle that must HOLD the
+ * instance (select_inside()) is not changed. */
+int inst_touched_by_rect(int i, double x1, double y1, double x2, double y2)
+{
+  const char *type;
+  if(RECT_TOUCH(xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2, x1, y1, x2, y2))
+    return 1;
+  if(INST_UNBOUND(i)) return 0;
+  type = (xctx->inst[i].ptr + xctx->sym)->type;
+  if(type && IS_LABEL_SH_OR_PIN(type) &&
+     RECT_TOUCH(xctx->inst[i].x1, xctx->inst[i].y1, xctx->inst[i].x2, xctx->inst[i].y2, x1, y1, x2, y2))
+    return 1;
+  return 0;
+}
+
 void select_touch(double x1,double y1, double x2, double y2, int sel) /*added unselect (sel param) */
 {
  int c,i, tmpint;
@@ -2605,7 +2628,7 @@ void select_touch(double x1,double y1, double x2, double y2, int sel) /*added un
  }
  for(i=0;i<xctx->instances; ++i)
  {
-  if(RECT_TOUCH(xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2, x1,y1,x2,y2))
+  if(inst_touched_by_rect(i, x1, y1, x2, y2)) /* a net label and a pin also by their text (issue 1904) */
   {
    xctx->ui_state |= SELECTION; /* set xctx->ui_state to SELECTION also if unselecting by area ???? */
    if(sel) {

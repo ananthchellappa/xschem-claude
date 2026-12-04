@@ -3386,6 +3386,7 @@ extern void drag_sel_restore_now(void);   /* restore the pre-press selection aft
 extern void select_attached_nets(void);
 extern void select_inside(int stretch, double x1,double y1, double x2, double y2, int sel);
 extern void select_touch(double x1,double y1, double x2, double y2, int sel);
+extern int inst_touched_by_rect(int i, double x1, double y1, double x2, double y2);
 /*  Select all nets that are dangling, ie not attached to any non pin/port/probe components */
 extern int select_dangling_nets(void);
 extern void tclmainloop(void);
