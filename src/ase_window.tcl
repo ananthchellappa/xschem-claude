@@ -3805,8 +3805,8 @@ proc ase::ui::sod_prompt_pump {key} {
   ## issue 1901: a sheet shown for the first time since the mode was entered (a
   ## descend, another tab) gets the marks of what the session saves there; one
   ## that was marked and shows no marker any more (`unhilight_all`, the file
-  ## loaded again) gets them back. Otherwise a tick costs three reads of the
-  ## engine, and a fourth on a sheet that carries marks.
+  ## loaded again) gets them back. Otherwise a tick costs a few reads of the
+  ## engine and of the session, and no pass over the sheet.
   if {[info exists sod($key,mode)] && $sod($key,mode) eq {outputs}} {
     set sid [ase::ui::sod_sheet_id]
     if {$sid ne {}} {
@@ -3814,6 +3814,20 @@ proc ase::ui::sod_prompt_pump {key} {
         catch {ase::ui::sod_mark_saved $key}
       } elseif {$sod($key,marked,$sid) > 0 && [ase::ui::sod_marks_shown] == 0} {
         catch {ase::ui::sod_mark_saved $key}
+      }
+      ## issue 1906: the colours of the saved nets and sources follow the sheet
+      ## shown -- every time another sheet comes up (a net reaches other sheets
+      ## through its ports, and a take-back on one of them must show on the
+      ## others), when a sheet that had some shows no highlight at all
+      ## (`unhilight_all`, the file loaded again), and when the session's rows
+      ## are not the ones the sheet was brought in line with (a row added to,
+      ## changed in or deleted from the Outputs pane)
+      if {![info exists sod($key,hisid)] || $sod($key,hisid) ne $sid} {
+        catch {ase::ui::sod_hi_saved $key}
+      } elseif {[info exists sod($key,hilit)] && $sod($key,hilit) > 0 && ![ase::ui::sod_hi_any]} {
+        catch {ase::ui::sod_hi_saved $key}
+      } elseif {[info exists sod($key,hirows)] && [ase::ui::sod_hi_rows $key] ne $sod($key,hirows)} {
+        catch {ase::ui::sod_hi_saved $key}
       }
     }
   }
@@ -4287,9 +4301,17 @@ proc ase::ui::select_on_design {key flavor {mode outputs} {do_raise 1} {recs {}}
   set sod($key,prompt) [ase::ui::sod_prompt_base $mode]
   if {$mode eq {diff}} { set sod($key,prompt) [ase::ui::pd_prompt $key] }
   set sod(active) $key
+  ## issue 1906: the highlights that stand are set aside and the sheet cleared,
+  ## so that what the mode shows is its own (sod_hi_take, which says when they
+  ## come back); the difference flavour colours nothing and leaves them
+  if {$mode ne {diff}} { catch {ase::ui::sod_hi_take $key} }
   ## issue 1901: the terminal currents the session already saves show as
-  ## ellipses on their pins from the moment the mode is entered
-  if {$mode eq {outputs}} { catch {ase::ui::sod_mark_saved $key} }
+  ## ellipses on their pins from the moment the mode is entered; issue 1906:
+  ## and the nets and sources it saves show in the same colour
+  if {$mode eq {outputs}} {
+    catch {ase::ui::sod_mark_saved $key}
+    catch {ase::ui::sod_hi_saved $key}
+  }
   ase::ui::sod_prompt_set $cv $sod($key,prompt)
   ase::ui::sod_prompt_pump $key
   if {$mode eq {diff}} {
@@ -4379,12 +4401,17 @@ proc ase::ui::sod_release {key} {
 # sod_resume ends it where the window it was on is gone. Direct Plot's markers
 # are left: like its net and source colours they are the map from a trace back
 # to the schematic, and stay until the highlights are cleared (`xschem
-# unhilight_all`, which takes the outputs flavours' markers too).
+# unhilight_all`, which takes the outputs flavours' markers too) or the next
+# pick mode sets them aside (issue 1906, sod_hi_take).
 #
 # This takes away every marker tagged `save`, in every window and tab. Markers
 # of another tag -- Direct Plot's `plot`, or one a script added -- are not
-# touched. Answers how many went, 0 when the engine could not be asked: a
-# marker must never stand in the way of the mode ending.
+# touched by it. (Since issue 1906 the end of a mode also puts back the
+# highlights that stood at its entry, sod_hi_restore, which clears the windows
+# of the design first: a marker of any tag made while the mode was up goes
+# then, and the ones that stood before it come back.) Answers how many went, 0
+# when the engine could not be asked: a marker must never stand in the way of
+# the mode ending.
 proc ase::ui::sod_marks_clear {} {
   set n 0
   catch {set n [xschem pin_marker clear -tag save -all]}
@@ -4396,29 +4423,40 @@ proc ase::ui::sod_marks_clear {} {
 # and one sentence says so. Nothing is plotted: a queue the user can no longer
 # see or add to is not plotted behind their back.
 #
+# THE HIGHLIGHTS THE MODE SET ASIDE COME BACK (issue 1906) in the windows that
+# are left: nothing was plotted, so there is nothing of the mode's to keep on
+# the schematic (sod_hi_restore).
+#
 # IN DIRECT PLOT WITH TRACES QUEUED the sentence also says how many were not
-# plotted, and that the colours their picks left on the schematic -- a net's, a
-# source's, the ellipse on a pin -- stay until the highlights are cleared. They
-# are not taken away here: clearing Direct Plot's pin markers would also take
-# the markers of earlier plots, whose traces are still in the viewer, and the
-# net and source colours would stay all the same.
+# plotted. A mode that set nothing aside -- its records were made by hand, by a
+# script or a test -- leaves the colours its picks put up, and the sentence
+# then says, as it did before issue 1906, that they stay until the highlights
+# are cleared.
 proc ase::ui::sod_drop {key} {
   variable sod
   set lost 0
   if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} {
     catch {set lost [llength $sod($key,queue)]}
   }
-  set msg "ase: the design window the pick mode was on is gone — mode dropped"
-  if {$lost} {
-    append msg "; [expr {$lost == 1 ? {1 queued trace was} : "$lost queued traces were"}]\
- not plotted, and the colours [expr {$lost == 1 ? {its pick} : {their picks}}] left on the\
- schematic stay until the highlights are cleared (Highlight > Un-highlight all net/pins,\
- or its key)"
-  }
-  catch {::ase::echo $msg error}
+  set snap {}
+  if {[info exists sod($key,snap)]} { set snap $sod($key,snap) }
   array unset sod $key,*
   if {[info exists sod(active)] && $sod(active) eq $key} { unset sod(active) }
   ase::ui::sod_marks_clear
+  ase::ui::sod_hi_restore $snap
+  ## every window of the design that is left was put back or filled afresh
+  set back [expr {$snap ne {}}]
+  set msg "ase: the design window the pick mode was on is gone — mode dropped"
+  if {$lost} {
+    append msg "; [expr {$lost == 1 ? {1 queued trace was} : "$lost queued traces were"}]\
+ not plotted"
+    if {!$back} {
+      append msg ", and the colours [expr {$lost == 1 ? {its pick} : {their picks}}] left on the\
+ schematic stay until the highlights are cleared (Highlight > Un-highlight all net/pins,\
+ or its key)"
+    }
+  }
+  catch {::ase::echo $msg error}
 }
 
 # THE SEIZED CANVAS IS BEING DESTROYED UNDER THE MODE (its window was closed
@@ -4462,6 +4500,8 @@ proc ase::ui::sod_end {key} {
   if {[info exists sod($key,qcolors)]} { set qcolors $sod($key,qcolors) }
   set back 0                            ;# issue 1903: rows a click took back
   if {[info exists sod($key,back)]} { set back $sod($key,back) }
+  set snap {}                           ;# issue 1906: the highlights set aside
+  if {[info exists sod($key,snap)]} { set snap $sod($key,snap) }
   # issue 1727: the difference flavour's analysis and its two nets, as far as
   # they were picked
   set diff {}
@@ -4473,13 +4513,36 @@ proc ase::ui::sod_end {key} {
   ase::ui::sod_marks_clear
   if {$mode eq {plot}} {
     catch {::ase::echo "ase: Direct Plot — $n trace(s) queued"}
-    ase::ui::dp_finish $key $queue $qcolors
+    ## issue 1906, the user's rule: a plot keeps the colours of its picks on
+    ## the schematic and the highlights set aside at entry are let go; ESC with
+    ## nothing picked puts them back. So does a plot that drew nothing:
+    ## dp_finish answers 0 when the viewer took no trace (nothing picked,
+    ## operating-point results, a viewer that would not open, a picked file
+    ## that could not be read, every trace refused), and an error counts as
+    ## that too. Any other answer is a plot.
+    set bad [catch {ase::ui::dp_finish $key $queue $qcolors} drawn opts]
+    if {$bad || ![llength $queue] || $drawn eq {0}} {
+      if {[info exists sod(active)] && [info exists sod($sod(active),snap)]} {
+        ## the plot step runs the event loop (it opens the viewer), and a mode
+        ## was entered under it: what that mode set aside is this plot's
+        ## colours, which were not to stay. What stood before THIS mode is what
+        ## that mode's end has to put back, so it is handed over, and nothing
+        ## is put back over a mode that is up.
+        set sod($sod(active),snap) $snap
+      } else {
+        ase::ui::sod_hi_restore $snap
+      }
+    }
+    if {$bad} { return -options $opts $drawn }
     return
   }
   if {$mode eq {diff}} {
     ase::ui::pd_end $key $diff
     return
   }
+  ## issue 1906: the colours of the saved nets and sources go with the mode,
+  ## and the highlights it set aside come back
+  ase::ui::sod_hi_restore $snap
   catch {::ase::echo "ase: Select On Design ended — $n output(s)\
  queued[expr {$back ? ", $back taken back" : {}}]"}
   if {[dict exists $wins $key]} {
@@ -4749,11 +4812,11 @@ proc ase::ui::sod_elsewhere_notice {key} {
 # longer happens, so keeping it would have been a lie — and replaying it never
 # re-created the pick anyway (it re-selects an object; it does not re-enter
 # Direct Plot or queue anything). An honest SOD-pick log line is a separate
-# piece of work. (b) In `plot` flavour dp_hilight still paints the picked object
-# in its future trace colour (issue 0153), but `outputs` flavour paints nothing
-# for a net or a source, so there the selection highlight WAS the only on-canvas
-# acknowledgement; its feedback is now the CIW echo and the Outputs pane only.
-# (A PIN picked in the `outputs` flavour does get a cue of its own, the marker
+# piece of work. (b) In `plot` flavour dp_hilight paints the picked object in
+# its future trace colour (issue 0153). The `outputs` flavours painted nothing
+# for a net or a source until issue 1906; now a saved one carries the colour of
+# the saved pins' ellipses while the mode is up (sod_hi_saved, sod_hi_object).
+# (A PIN picked in the `outputs` flavour has a cue of its own, the marker
 # sod_terminal_pick asks for.)
 proc ase::ui::sod_click {key {x {}} {y {}}} {
   variable sod
@@ -4870,6 +4933,7 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
   # the click says `already queued` and puts the colour back, as before
   if {[ase::ui::sod_all_picked $key $exs] && ![ase::ui::sod_cue_lost $key $kind $token $exs]} {
     ase::ui::sod_take_back $key $exs $kind $token
+    ase::ui::sod_hi_object $key $kind $token
     return
   }
   foreach ex $exs {
@@ -4883,6 +4947,8 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
       ase::ui::sod_queue $key $ex
     }
   }
+  ## issue 1906: in the outputs flavours the object shows what its rows say now
+  ase::ui::sod_hi_object $key $kind $token
 }
 
 # --- The rectangle and the take-back (issues 1902 and 1903) --------------------
@@ -5151,6 +5217,8 @@ proc ase::ui::sod_rect {key x1 y1 x2 y2 dir} {
       incr added
     }
   }
+  ## issue 1906: in the outputs flavours the nets show what their rows say now
+  if {!$plot} { ase::ui::sod_hi_sync $key $nets {} }
   set msg "ase: $what — the rectangle took [llength $nets]\
  net[expr {[llength $nets] == 1 ? {} : {s}}]: $added\
  [expr {$plot ? "trace[expr {$added == 1 ? {} : {s}}]" : "output[expr {$added == 1 ? {} : {s}}]"}]\
@@ -5195,8 +5263,8 @@ proc ase::ui::sod_all_picked {key exs} {
 #                    carries no colour, and the trace that coloured it has one
 #                    to give (a queue whose colours could not be worked out
 #                    never coloured anything, and nothing is lost there);
-#   Outputs flavours a pin without its ellipse. A net and a source get no
-#                    mark in those flavours, so there is none to lose.
+#   Outputs flavours a pin without its ellipse; a net and a source without
+#                    the colour of a saved one (issue 1906, sod_hi_saved).
 #
 # `exs` are the click's expressions. In Direct Plot the colour to give back is
 # the one of the first of them that is queued, whichever sheet its trace was
@@ -5216,7 +5284,15 @@ proc ase::ui::sod_cue_lost {key kind token {exs {}}} {
     return 0
   }
   if {$kind eq {terminal}} { return [expr {[ase::ui::sod_pin_marked $token] ? 0 : 1}] }
-  return 0
+  ## issue 1906: a saved net or source shows its colour while the mode is up
+  if {![info exists sod($key,snap)]} { return 0 }
+  set r 1
+  if {$kind eq {voltage}} {
+    catch {set r [xschem netname_hilighted $token]}
+  } elseif {$kind eq {current}} {
+    catch {set r [xschem instname_hilighted $token]}
+  }
+  return [expr {$r eq {0} ? 1 : 0}]
 }
 
 # Does pin {<instance index> <pin index>} of the sheet shown carry a marker,
@@ -5269,6 +5345,307 @@ proc ase::ui::sod_take_back {key exs {kind {}} {token {}}} {
       ase::ui::sod_unqueue $key $ex
     }
   }
+}
+
+# --- The mode shows its own colours and nothing else (issue 1906) --------------
+#
+# THE USER'S RULE OF 2026-12-04. "We want to save the prevailing highlights of
+# nets BEFORE we enter the mode (be it selecting for save or selecting for
+# plot) -- and remove all, and now highlight/draw-ellipses one at a time (or
+# multiple if user does multiple net select using selection rectangle) and,
+# when user exits this mode after being satisfied with selection, we revert to
+# the prevailing highlights. Actually, this is true only for selecting for
+# saving. For the plotting thing, there is no going back, because, after we
+# press ESC to exit select-to-plot mode, the waveforms get plotted, and we do
+# want those colors of the plots on the schematic. But, we start afresh from no
+# highlight each time we do Ctrl-4 - with ONE CAVEAT - if user does Ctrl-4 ...
+# and then presses ESC without selecting any to plot, then we DO RESTORE
+# PREVAILING HIGHLIGHTS!"
+#
+# WHAT IS SET ASIDE: the net and instance colours of every sheet of the window
+# the mode is entered in, its pin ellipses, and those of every other window of
+# the same design (the same top sheet), whichever sheet each shows. The engine
+# hands them over as one value (`xschem hilight_snapshot -clear`) kept in
+# sod(<key>,snap), and puts them back from it (`xschem hilight_restore`).
+#
+# WHEN THEY COME BACK:
+#   an outputs flavour     always, when the mode ends: ESC, another mode
+#                          entered, the session window closed, the design
+#                          window gone;
+#   Direct Plot            when it ends with nothing handed to the viewer:
+#                          nothing picked, or a plot that drew nothing
+#                          (dp_finish answers 0), or the design window gone.
+#                          A plot keeps the colours of its picks and the
+#                          highlights set aside are let go;
+#   the difference flavour sets nothing aside: it colours nothing.
+#
+# WHAT AN OUTPUTS FLAVOUR SHOWS MEANWHILE: a net and a source carry the colour
+# of the saved pins' ellipses (sod_saved_layer) exactly when a click on them
+# would take them back -- their row carries every flag of the flavour
+# (sod_has): Save in To Be Saved, Save and Plot in To Be Plotted. So the nets
+# and sources the session saves already show from the moment To Be Saved is
+# entered, as its pins do (issue 1901), a pick colours its object and a
+# take-back uncolours it. A bus shows the colour when any of its bits is
+# picked, and a wire of one of its bits shows it for that bit alone. The sheet
+# follows the session's rows: when another sheet comes up, when a row is added
+# to, changed in or deleted from the Outputs pane, and when the clear-all key
+# took the colours (the timer, sod_prompt_pump). On a sheet that shows neither
+# the session's design nor a sheet below it nothing carries the colour.
+#
+# ONLY ITS OWN COLOUR IS THE MODE'S TO TAKE AWAY: a net the user highlights in
+# another colour while the mode is up is left as it is -- until the mode ends,
+# when everything highlighted since its entry goes and what stood before it
+# comes back. (The mode knows its own by the colour: a highlight a script puts
+# up in the saved layer's plain colour counts as the mode's.)
+#
+# A PIN'S ELLIPSE IS NOT THE SAME STATEMENT (recorded, for the user to rule
+# on): it says the session asks for the pin's current -- a row with Save or
+# Plot, or a current a measurement reads (issue 1901) -- in every flavour. In
+# To Be Plotted a pin whose row has Save alone therefore shows its ellipse
+# while a net whose row has Save alone shows no colour.
+#
+# LIMITS, recorded: a pin's mark does not follow the Outputs pane while the
+# mode is up (issue 1901). A window that shows a sheet ABOVE the one it showed
+# when the mode was entered gets its highlights back as they stood; a net that
+# was highlighted only on the lower sheet shows on the sheet above after the
+# next descend and return, as it would have without the mode.
+
+# Set aside what the window shows and clear it; one sentence says so when there
+# was anything, and when it comes back. Answers 1 when the engine handed the
+# value over.
+proc ase::ui::sod_hi_take {key} {
+  variable sod
+  if {[catch {xschem hilight_snapshot -clear} snap]} { return 0 }
+  set sod($key,snap) $snap
+  if {[ase::ui::sod_hi_held $snap]} {
+    set what [ase::ui::sod_mode_name $key]
+    if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} {
+      catch {::ase::echo "ase: $what — the highlights that were on the schematic are set\
+ aside; they come back if the mode ends with nothing plotted"}
+    } else {
+      catch {::ase::echo "ase: $what — the highlights that were on the schematic are set\
+ aside; they come back when the mode ends"}
+    }
+  }
+  return 1
+}
+
+# How many highlights and pin ellipses a value of `xschem hilight_snapshot`
+# holds, over all its windows; 0 for one that does not read.
+proc ase::ui::sod_hi_held {snap} {
+  set n 0
+  catch {
+    foreach {win rec} $snap {
+      incr n [llength [dict get $rec nets]]
+      incr n [llength [dict get $rec markers]]
+    }
+  }
+  return $n
+}
+
+# Put back what sod_hi_take set aside. Answers how many windows got their
+# highlights back; 0 for an empty value and when the engine cannot be asked.
+# Never raises: the mode's end must not depend on it.
+#
+# THE OUTPUTS FLAVOURS' OWN MARKERS ARE SWEPT AGAIN AFTERWARDS (sod_marks_clear):
+# a marker tagged `save` that stood when the mode was entered -- left by a mode
+# that never ended properly -- would otherwise come back with the highlights and
+# be carried from one mode to the next for good.
+proc ase::ui::sod_hi_restore {snap} {
+  if {$snap eq {}} { return 0 }
+  set n 0
+  catch {set n [xschem hilight_restore $snap]}
+  ase::ui::sod_marks_clear
+  if {![string is integer -strict $n]} { return 0 }
+  return $n
+}
+
+# Does the window shown carry any highlight at all? 1 when the engine cannot be
+# asked: the timer must not repaint on every tick for that.
+proc ase::ui::sod_hi_any {} {
+  set r 1
+  catch {set r [xschem get hilight_nets]}
+  return [expr {$r eq {0} ? 0 : 1}]
+}
+
+# THE EXPRESSIONS AN OUTPUTS FLAVOUR COUNTS AS PICKED, as a dict (a set): each
+# expression whose row carries every flag of the flavour. The first row of an
+# expression decides, as sod_merge finds it; so membership is sod_has, asked
+# once for the whole table.
+proc ase::ui::sod_picked_set {key} {
+  variable sod
+  set out [dict create]
+  if {![info exists sod($key,flavor)]} { return $out }
+  set outs {}
+  catch {set outs [ase::state_get [ase::session_state $key] outputs]}
+  set seen [dict create]
+  foreach row $outs {
+    set ex [ase::state_get $row expr]
+    if {[dict exists $seen $ex]} { continue }
+    dict set seen $ex 1
+    if {[lindex [ase::ui::sod_merge [list $row] $ex $sod($key,flavor)] 1] eq {nochange}} {
+      dict set out $ex 1
+    }
+  }
+  return $out
+}
+
+# The session's rows as the timer compares them: the outputs table, {} when
+# the session cannot be asked.
+proc ase::ui::sod_hi_rows {key} {
+  set outs {}
+  catch {set outs [ase::state_get [ase::session_state $key] outputs]}
+  return $outs
+}
+
+# WHAT HAS TO CHANGE ON THE SHEET SHOWN so that the nets `tokens` and the
+# sources `srcs` (instance names) show what the session's rows say:
+#   {<steps> <lit>}
+# `steps` are {on|off net|inst <word>}, only those that change something, the
+# `off` ones first; `lit` is how many bits and sources are picked. A net is
+# asked bit by bit (sod_bits): each bit is named as a click on it would name it
+# (sod_qualify, sod_expr) and is lit when that expression is picked.
+#
+# With `shown` 0 nothing counts as picked: the window shows neither the
+# session's design nor a sheet below it, and what carries the mode's colour
+# there (a net that reaches it through a port) loses it.
+#
+# ONLY THE SAVED LAYER'S COLOUR IS TAKEN OFF. What the sheet shows is read from
+# the engine's table (`xschem hilight_snapshot`, the current window's record,
+# the rows of the sheet shown: a net's bit by its name, an instance by its name
+# behind one blank). A bit or a source that is not picked and carries the saved
+# layer's plain colour is turned off: that colour is the mode's, whoever put it
+# there. One highlighted in any other colour or style is the user's and is
+# left, picked or not.
+proc ase::ui::sod_hi_steps {key tokens srcs {shown 1}} {
+  set picked [expr {$shown ? [ase::ui::sod_picked_set $key] : [dict create]}]
+  set base [ase::ui::sod_base_level $key]
+  set cmode [ase::ui::sod_case_mode $key]
+  set mine [expr {-[ase::ui::sod_saved_layer]}]
+  set cur [dict create]
+  catch {
+    set here [xschem get sch_path]
+    foreach r [dict get [xschem hilight_snapshot] [xschem get current_win_path] nets] {
+      if {[lindex $r 0] eq $here} { dict set cur [lindex $r 1] [lindex $r 2] }
+    }
+  }
+  set on {}
+  set off {}
+  set lit 0
+  set seen [dict create]
+  foreach token $tokens {
+    foreach b [ase::ui::sod_bits $token] {
+      if {$b eq {} || [dict exists $seen $b]} { continue }
+      dict set seen $b 1
+      set ex [ase::ui::sod_expr voltage [ase::ui::sod_qualify voltage $b $base] $cmode]
+      set want [dict exists $picked $ex]
+      set has [dict exists $cur $b]
+      if {$want} { incr lit }
+      if {$want && !$has} { lappend on [list on net $b] }
+      if {!$want && $has && [dict get $cur $b] == $mine} { lappend off [list off net $b] }
+    }
+  }
+  set seen [dict create]
+  foreach src $srcs {
+    if {$src eq {} || [dict exists $seen $src]} { continue }
+    dict set seen $src 1
+    set ex [ase::ui::sod_expr current [ase::ui::sod_qualify current $src $base] $cmode]
+    set want [dict exists $picked $ex]
+    set has [dict exists $cur " $src"]
+    if {$want} { incr lit }
+    if {$want && !$has} { lappend on [list on inst $src] }
+    if {!$want && $has && [dict get $cur " $src"] == $mine} { lappend off [list off inst $src] }
+  }
+  return [list [concat $off $on] $lit]
+}
+
+# Do the steps. All but the last without a redraw; the last one repaints the
+# sheet and tells the windows linked by a descend. The `off` steps come first
+# (sod_hi_steps), so the step that repaints is an `on` one whenever there is
+# one: its pass is the one that gives the net labels and pins of a net lit
+# without a redraw their colour. Answers how many steps were done.
+proc ase::ui::sod_hi_apply {steps} {
+  set layer [ase::ui::sod_saved_layer]
+  set n [llength $steps]
+  set i 0
+  foreach st $steps {
+    incr i
+    lassign $st how what word
+    set f [expr {$i < $n ? {-fast} : {}}]
+    if {$how eq {on} && $what eq {net}} {
+      catch {xschem hilight_netname {*}$f -layer $layer $word}
+    } elseif {$how eq {on}} {
+      catch {xschem hilight_instname {*}$f -layer $layer $word}
+    } elseif {$what eq {net}} {
+      catch {xschem unhilight_netname {*}$f $word}
+    } else {
+      catch {xschem unhilight_instname {*}$f $word}
+    }
+  }
+  return $n
+}
+
+# Make the nets `tokens` and the sources `srcs` of the sheet shown show what
+# the session's rows say. Outputs flavours only, and only where the window
+# shows the session's design or a sheet below it. Answers how many steps were
+# done.
+proc ase::ui::sod_hi_sync {key tokens srcs} {
+  variable sod
+  if {![info exists sod($key,flavor)] || ![info exists sod($key,mode)]} { return 0 }
+  if {$sod($key,mode) ne {outputs} || ![info exists sod($key,snap)]} { return 0 }
+  if {![ase::ui::sod_design_shown $key]} { return 0 }
+  lassign [ase::ui::sod_hi_steps $key $tokens $srcs] steps lit
+  set n [ase::ui::sod_hi_apply $steps]
+  if {$n && [info exists sod($key,hilit)]} { set sod($key,hilit) [expr {$sod($key,hilit) > $lit ? $sod($key,hilit) : $lit}] }
+  ## the rows as they stand are what the sheet was brought in line with: the
+  ## mode's own pick is not a change of the pane's for the timer to follow
+  set sod($key,hirows) [ase::ui::sod_hi_rows $key]
+  return $n
+}
+
+# ...for the object a click was on: a net by its token, a source by its name.
+# A pin has its own mark (sod_terminal_pick).
+proc ase::ui::sod_hi_object {key kind token} {
+  if {$token eq {}} { return 0 }
+  if {$kind eq {voltage}} { return [ase::ui::sod_hi_sync $key [list $token] {}] }
+  if {$kind eq {current}} { return [ase::ui::sod_hi_sync $key {} [list $token]] }
+  return 0
+}
+
+# ...and for THE WHOLE SHEET SHOWN: every net and every voltage source and
+# ammeter on it. Called when the mode is entered and by the timer
+# (sod_prompt_pump) each time another sheet comes up. Answers how many bits and
+# sources are picked on the sheet, or -1 when nothing was done because the
+# editor is in the middle of a command (the pass redraws; the timer asks again
+# on its next tick), as sod_mark_saved does. The sheet is noted as done
+# (sod(<key>,hisid)), with its count (sod(<key>,hilit)) and the session's rows
+# it was brought in line with (sod(<key>,hirows)), for the timer. In a window
+# that shows neither the session's design nor a sheet below it the pass only
+# takes the mode's colour off (sod_hi_steps).
+proc ase::ui::sod_hi_saved {key} {
+  variable sod
+  if {![info exists sod($key,mode)] || $sod($key,mode) ne {outputs}} { return 0 }
+  if {![info exists sod($key,snap)]} { return 0 }
+  ## (bit 8 of the editor's state only says that something is selected)
+  set busy 0
+  catch {set busy [xschem get ui_state]}
+  if {[string is integer -strict $busy] && ($busy & ~8) != 0} { return -1 }
+  set sod($key,hisid) [ase::ui::sod_sheet_id]
+  set sod($key,hilit) 0
+  set sod($key,hirows) [ase::ui::sod_hi_rows $key]
+  set shown [ase::ui::sod_design_shown $key]
+  set tokens {}
+  catch { foreach n [xschem nets] { lappend tokens [dict get $n name] } }
+  set srcs {}
+  catch {
+    foreach {iname sym type} [xschem instance_list] {
+      if {$type eq {vsource} || $type eq {ammeter}} { lappend srcs $iname }
+    }
+  }
+  lassign [ase::ui::sod_hi_steps $key $tokens $srcs $shown] steps lit
+  ase::ui::sod_hi_apply $steps
+  set sod($key,hilit) $lit
+  return $lit
 }
 
 # --- Terminal currents (issue 1724) -------------------------------------------
@@ -6722,8 +7099,12 @@ proc ase::ui::sod_source_standin_notes {term nm exs} {
 # instance, a pin or a layer it does not have): a marker must never break the
 # pick.
 proc ase::ui::sod_mark_pin {pin} {
-  return [expr {[catch {xschem pin_marker add -layer 16 -tag save {*}$pin}] ? 0 : 1}]
+  return [expr {[catch {xschem pin_marker add -layer [ase::ui::sod_saved_layer] -tag save {*}$pin}] ? 0 : 1}]
 }
+
+# The layer whose colour says "the session saves this" while an outputs flavour
+# is up: a pin's ellipse, and since issue 1906 a net and a source.
+proc ase::ui::sod_saved_layer {} { return 16 }
 
 # ...and the cue taken away again, after a click took the pin's rows back
 # (issue 1903): the ellipse means "the session asks for a current of this pin"
@@ -6863,9 +7244,12 @@ proc ase::ui::sod_marks_shown {} {
 # no marker at all any more -- after `unhilight_all`, or after the file was
 # loaded again -- so those come back within a tick.
 #
-# A PIN THAT CARRIES A MARKER ALREADY KEEPS IT. Direct Plot's ellipse is in its
-# trace's colour and has to outlive this mode; marking over it would give it
-# this mode's tag, and the mode's end would take it away.
+# A PIN THAT CARRIES A MARKER ALREADY KEEPS IT: one put there while the mode is
+# up (a script's, or Direct Plot's on a sheet the mode has not shown yet) is
+# not marked over, which would give it this mode's tag. The markers that stood
+# when the mode was entered are not on the sheet: they were set aside with the
+# highlights and come back at the mode's end (issue 1906), Direct Plot's
+# ellipses among them.
 #
 # One redraw for all of them. Nothing here may break the mode: every engine
 # call is under catch, and a sheet whose pins could not be worked out counts as
@@ -6902,7 +7286,7 @@ proc ase::ui::sod_mark_saved {key} {
   foreach p $pins {
     lassign $p i j
     if {[dict exists $have [list [lindex $names $i] $j]]} { incr shown ; continue }
-    if {![catch {xschem pin_marker add -fast -layer 16 -tag save {*}$p}]} { incr n ; incr shown }
+    if {![catch {xschem pin_marker add -fast -layer [ase::ui::sod_saved_layer] -tag save {*}$p}]} { incr n ; incr shown }
   }
   if {$n} { catch {xschem redraw} }
   set sod($key,marked,$id) $shown
@@ -7198,8 +7582,11 @@ proc ase::ui::sod_terminal_pick {key term} {
 # them. It also leaves the user's style cursor untouched.
 #
 # Highlights PERSIST past ESC (user decision) so the color map stays readable
-# while reading the plots; clear them the normal way (Del/unhilight). Existing
-# highlights are deliberately NOT wiped on entry. All catch-guarded: a net that
+# while reading the plots; clear them the normal way (Del/unhilight). The
+# highlights that stood before the mode are set aside at entry and the sheet
+# starts clear (the user's rule of 2026-12-04, issue 1906, reversing "existing
+# highlights are not wiped on entry"): a plot lets them go, ESC with nothing
+# picked puts them back (sod_hi_take, sod_end). All catch-guarded: a net that
 # resolves to nothing must never break the picking mode.
 #
 # A `terminal` pick (issue 1724) is cued ON ITS PIN: an ellipse round the pin
@@ -7677,6 +8064,12 @@ proc ase::ui::dedupe_plot_queue {exprs {colors {}}} {
 # nothing to read as its analysis, and then nothing is plotted
 # (ase::ui::lbl_plot_picked_unread); a net is refused under a pick, and the
 # refusal names the picked file (ase::ui::lbl_plot_picked_from).
+#
+# ANSWERS 1 when the viewer took at least one of the picked traces and 0 when
+# it took none (nothing picked, one of the refusals above, or every trace
+# refused by the viewer with its own sentence): the mode's end keeps the
+# colours of the picks on the schematic for the first and puts the highlights
+# it set aside back for the second (issue 1906, sod_end).
 proc ase::ui::dp_finish {key queue {qcolors {}}} {
   set st [ase::session_state $key]
   lassign [ase::ui::plot_picked_as $key [ase::plot_sim_type $st]] pf sim_t
@@ -7708,11 +8101,11 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   }
   if {$sim_t eq {op}} {
     catch {::ase::echo "ase: op results have no sweep — nothing to plot"}
-    return
+    return 0
   }
   if {![wviewer::open $key]} {
     catch {::ase::echo "ase: cannot open the waveform viewer for $key" error}
-    return
+    return 0
   }
   set rf [ase::last_rawfile $key]
   if {$pf ne {}} { set rf $pf }
@@ -7755,7 +8148,7 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # data in view (a session set to another analysis and not run yet).
     if {$pf ne {} && !$read} {
       catch {::ase::echo [ase::ui::lbl_plot_picked_unread $pf $sim_t] error}
-      return
+      return 0
     }
     # the picked file was read with no digital database beside it: said, with
     # the cure, when the session's run left one (ase::ui::plot_picked_digital_say)
@@ -7764,7 +8157,7 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     catch {::ase::echo "ase: no simulation results yet — run first (queued\
  traces are recorded and resolve after the run)"}
   }
-  if {![llength $queue]} { return }
+  if {![llength $queue]} { return 0 }
   # casemode item 12: the databases are attached now, so a constructed current
   # that misses can be resolved against what the run actually wrote. Once, for
   # the whole queue, before plot_signals — `qcolors` stays aligned because the
@@ -7808,13 +8201,17 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   # under a pick a refusal names the file the net was looked for in, and the
   # cure (the session's own run may hold it)
   set from [expr {$pf ne {} ? [ase::ui::lbl_plot_picked_from $pf [ase::ui::plot_lastrun_there $key]] : {}}]
+  set refused 0
   foreach pair [wviewer::plot_signals $key $queue $qcolors [ase::ui::dp_dest]] {
     lassign $pair ex err
+    incr refused
     catch {::ase::echo "ase: cannot plot '$ex': $err$from" error}
   }
   catch {wviewer::plot_undo_close $key $ut}
   # ...and a net that landed in a window the result does not reach is named
   catch {ase::ui::plot_unseen_say $key $had}
+  # issue 1906: a plot of which the viewer refused every trace drew nothing
+  return [expr {$refused < [llength $queue] ? 1 : 0}]
 }
 
 # WHERE A PLOT SENT FROM THE SCHEMATIC LANDS: appended to the viewer's target

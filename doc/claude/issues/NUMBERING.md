@@ -5201,7 +5201,16 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   (2026-12-03): `go_back()` puts back the read-only state a level had when it was
   descended from; the reload had set it from the file's writability alone.
 
-**The next free number is 1906.**
+~~**The next free number is 1906.**~~
+
+- **1906**: `1906-a-pick-mode-mixes-its-colours-with-the-highlights-that-stood-and-select-on-design-colours-no-net.md`,
+  fixed (2026-12-04): a pick mode sets the highlights that stand aside at entry and clears
+  the sheet (`xschem hilight_snapshot -clear`); the Outputs flavours colour the nets and
+  sources the session saves; the highlights come back when an Outputs flavour ends or
+  Direct Plot ends with nothing plotted (`xschem hilight_restore`). Answers the ruling
+  issue 1903 left open.
+
+**The next free number is 1907.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

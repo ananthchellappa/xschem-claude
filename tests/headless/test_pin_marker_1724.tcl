@@ -645,9 +645,9 @@ group T {
         [pm_has $br {pin_marker_add( pin_marker_remove( pin_marker_clear( pin_marker_resolve(
                      log_action set_modify push_undo prepare_netlist_structs}] \
         {1 1 1 1 0 0 0 0}
-    set ub [pm_branch $sc unhilight_all]
-    check "T4 (text) the unhilight_all branch clears the markers BEFORE its draw(), so the redraw is the one that erases them" \
-        [pm_before $ub {pin_marker_clear(} {draw()}] 1
+    set ub [pm_cbody $hc {void unhilight_all_linked(int fast)}]
+    check "T4 (text) the unhilight_all branch hands the work to unhilight_all_linked() (issue 1906: a pick mode's own clear is the same one), which clears the markers BEFORE its draw(), so the redraw is the one that erases them" \
+        [list [pm_has [pm_branch $sc unhilight_all] {unhilight_all_linked(}] [pm_before $ub {pin_marker_clear(} {draw()}]] {1 1}
     set dpm [pm_cbody $dc {void draw_pin_markers(void)}]
     set res [pm_cbody $dc {int pin_marker_resolve(}]
     check "T5 (text) draw_pin_markers() returns on an empty list before its loop and allocates nothing, and neither it nor pin_marker_resolve() calls get_instance(), which reads an all-digit name as an index: the instance is found by strcmp" \
@@ -920,12 +920,13 @@ group G3 {
 group G4 {
     pg_fresh
     set first [pcall xschem get current_win_path]
-    pg_enter outputs
-    pg_at R9 P
     # two markers that are not the mode's: one as a Direct Plot leaves it, one a
-    # script's own
+    # script's own. They stand before the mode: it sets them aside at its entry
+    # and puts them back at its end (issue 1906).
     pcall xschem pin_marker add -fast -layer 7 -tag plot R2 P
     pcall xschem pin_marker add -fast R2 M
+    pg_enter outputs
+    pg_at R9 P
     # ...and in a second window context: one as a pick made after the mode had
     # moved there would leave it, and one of Direct Plot's
     pcall xschem new_schematic create {} $pm_other
@@ -943,9 +944,9 @@ group G4 {
     pcall xschem new_schematic switch $second
     set left2 [pg_marks]
     pcall xschem new_schematic destroy $second {}
-    check "G4 THE MODE ENDING TAKES THE ROW FLAVOUR'S MARKERS AWAY, IN EVERY WINDOW, AND ONLY THOSE: with the mode's marker in this window beside one tagged `plot` and one untagged, and in a second window context one tagged `save` and one tagged `plot`, ase::ui::sod_end ends the mode, says its one sentence, and leaves the `plot` and the untagged markers of both windows and nothing else" \
+    check "G4 THE MODE ENDING TAKES THE ROW FLAVOUR'S MARKERS AWAY, IN EVERY WINDOW, AND PUTS BACK WHAT STOOD BEFORE IT (issue 1906): two markers stand in this window before the mode, one tagged `plot` and one untagged; the mode sets them aside and shows its own alone; a second window context, another document, holds one tagged `save` and one tagged `plot`; ase::ui::sod_end ends the mode, says its one sentence, and leaves this window the two markers it had before the mode and the second its `plot` marker (a second context; this window's markers during the mode; the second's; the mode up; the end's answer; the mode after; what was said; this window's markers after; the second's)" \
         [list [expr {$second ne $first}] $had1 $had2 $armed $ended [pg_mode] $said $left1 $left2] \
-        [list 1 {{R9 0 16 save} {R2 0 7 plot} {R2 1 16 {}}} {{R1 0 16 save} {R1 1 7 plot}} 1 {} 0 \
+        [list 1 {{R9 0 16 save}} {{R1 0 16 save} {R1 1 7 plot}} 1 {} 0 \
               [list "ase: Select On Design ended — 1 output(s) queued"] {{R2 0 7 plot} {R2 1 16 {}}} {{R1 1 7 plot}}]
 }
 
@@ -1931,8 +1932,9 @@ proc pg_held {mid ui0 nsel0} {
 # profile's row in P8 both assert:
 #   the motions were made where asked; for each long drag what the editor held
 #   with the button down (pg_held), its state word and selection after the
-#   release, what the drag said, and the pixels the canvas differs by from
-#   before the drags; the held and released state of the drifting click; the
+#   release, what the drag said, and whether the canvas differs from before
+#   the drags (0, or `painted`: a net the rectangle took is coloured, issue
+#   1906); the held and released state of the drifting click; the
 #   rows and the markers then; ESC ended the mode; the state word and the
 #   selection after it, the markers, the pixels differing from before the
 #   drags, and the slots against `pre`
@@ -1947,7 +1949,7 @@ proc pg_drag_rows {cv pre} {
         set now [list [pcall xschem get ui_state] [pcall xschem get lastsel] [pcall xschem selected_set]]
         pm_snap 1
         lappend out [pg_held $mid $ui0 [lindex $sel0 0]] [expr {$now eq [list $ui0 {*}$sel0] ? {as before} : $now}] \
-                    $::pg_notices [pm_get [pm_diff 0 1] n]
+                    $::pg_notices [expr {[pm_get [pm_diff 0 1] n] > 0 ? {painted} : 0}]
     }
     set mid2 [pg_real_drag $cv {*}[pm_coord R2 P] 2 1]
     set held2 [pg_held $mid2 $ui0 [lindex $sel0 0]]
@@ -1966,7 +1968,7 @@ set PG_DRAG [list 0 \
     {{as before} band {as before} 1} {as before} \
     [list "ase: Select On Design — no net lies wholly inside that rectangle; drag it leftward to take every net it crosses"] 0 \
     {{as before} band {as before} 1} {as before} \
-    [list "ase: queued output 'v(neta)' (added)" "ase: Select On Design — the rectangle took 1 net: 1 output queued"] 0 \
+    [list "ase: queued output 'v(neta)' (added)" "ase: Select On Design — the rectangle took 1 net: 1 output queued"] painted \
     {{as before} {no band} {as before} 0} {as before} \
     {v(neta) i(r2:n1)} {{R2 0 16 save}} 1 0 {as before} {} 0 {as before}]
 group PD {
@@ -2391,6 +2393,9 @@ group PF {
     raise . ; pm_settle
     lassign [pm_coord R9 P] rx ry
     lassign [pm_coord R2 M] mx my
+    # (issue 1906) a marker that stands before the mode: set aside at the entry,
+    # back when the mode is dropped with nothing plotted
+    pcall xschem pin_marker add -fast R2 P
     set entered [pg_enter plot]
     pm_settle
     pg_real_click $first $rx $ry
@@ -2422,13 +2427,13 @@ group PF {
         }
         pcall xschem new_schematic switch $first {} 0
         set left [list [pg_marks] [expr {[pcall xschem list_hilights all] eq $hi_before ? {as before} : [pcall xschem list_hilights all]}]]
-        check "PF1 CLOSING THE WINDOW DROPS DIRECT PLOT AND SAYS WHAT BECAME OF THE QUEUE: after the second window is closed no mode is up and only the first context is left -- no viewer was opened and no trace was made -- and the ONE sentence said, beside the mode being dropped, is that 2 queued traces were not plotted and that their colours stay on the schematic until the highlights are cleared; and they do stay: the first window's ellipse and its net colour are as they were before the close (the mode; the contexts; the viewer's traces; what ASE-L said; the markers and the highlights of the first window)" \
+        check "PF1 CLOSING THE WINDOW DROPS DIRECT PLOT AND SAYS WHAT BECAME OF THE QUEUE: after the second window is closed no mode is up and only the first context is left -- no viewer was opened and no trace was made -- and the ONE sentence said, beside the mode being dropped, is that 2 queued traces were not plotted; nothing having been plotted, the colours of the two picks are gone from the first window and the marker that stood before the mode is back (issue 1906) (the mode; the contexts; the viewer's traces; what ASE-L said; the markers and the highlights of the first window)" \
             [list [pg_mode] [pm_wins] $traces $said $left] \
             [list 0 [list $first] {} \
-                  [list "ase: the design window the pick mode was on is gone — mode dropped; 2 queued traces were not plotted, and the colours their picks left on the schematic stay until the highlights are cleared (Highlight > Un-highlight all net/pins, or its key)"] \
-                  [list $marks_before {as before}]]
+                  [list "ase: the design window the pick mode was on is gone — mode dropped; 2 queued traces were not plotted"] \
+                  [list {{R2 0 16 {}}} {}]]
         pcall xschem unhilight_all
-        check "PF2 ...and clearing the highlights, as the sentence says, takes both away (the markers; the highlights)" \
+        check "PF2 ...and the clear-all key then takes that marker too (the markers; the highlights)" \
             [list [pm_list] [pcall xschem list_hilights all]] {{} {}}
     }
     catch {ase::ui::sod_end $PGKEY}

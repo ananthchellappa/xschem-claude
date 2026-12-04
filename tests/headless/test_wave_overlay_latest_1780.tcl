@@ -6858,7 +6858,7 @@ group OV37 {
     ## a net the result does not hold changes nothing in single-plot
     ov_key $key <Key-u>
     set ::ov_said {}
-    pcall ase::ui::dp_finish $key {v(nonesuch)}
+    set ans_none [pcall ase::ui::dp_finish $key {v(nonesuch)}]
     update
     set said [llength [ov37_said {ase: cannot plot 'v(nonesuch)'*}]]
     set f1 [ov_names $key]
@@ -6869,6 +6869,13 @@ group OV37 {
     ov_key $key <Key-u>
     check "OV37 a Direct Plot of a net the result does not hold, in single-plot, is refused and is no step: after a real u that took the difference out it leaves the redo side, so a real U still brings the difference back; and after another such plot a real u takes the difference, the step before it (a step that changed nothing would have taken that u)" \
         [list [pcall wviewer::plot_mode $key] $said $f1 $U [ov_names $key]] {single 1 v(vb) {v(vb) v(vb)-v(out)} v(vb)}
+    ## issue 1906: what the plot step answers decides whether Direct Plot's end
+    ## keeps the colours of its picks or puts the earlier highlights back
+    set ans_mixed [pcall ase::ui::dp_finish $key {v(nonesuch) v(out)}]
+    update
+    ov_key $key <Key-u>
+    check "OV37 (issue 1906) THE PLOT STEP SAYS WHETHER THE VIEWER TOOK ANYTHING: 0 for a plot whose only net the result does not hold, 0 for one with nothing picked, 1 for one of two nets of which the viewer took one" \
+        [list $ans_none [pcall ase::ui::dp_finish $key {}] $ans_mixed] {0 0 1}
     check "OV37 no background error" $::ov_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}

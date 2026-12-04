@@ -478,11 +478,14 @@ click 100 0
 click 100 0
 set ::ST [dict create outputs [list [dict create name U expr $EA plot 1 save 1]]]
 click 100 0
+set shown [list [rowsof] $::notices [cb] [hl NA]]
+click 100 0
 set byhand [list [rowsof] $::notices [cb]]
 click 100 0
-check "TO8 WHAT THE MODE REMEMBERED IS DROPPED WHEREVER THE PANE CAME BETWEEN TWO CLICKS: a plotted row picked (Save added), deleted in the pane, picked again and taken back -- the row is removed, the deleted one does not come back; and a row the mode added and took back, then added by hand in the pane with a name and Plot, clicked -- it is a row that was there, so only Save is cleared, it is counted as taken back, and the next click puts it back whole (the rows after the first sequence; the second: rows, said, queued and taken back; then the rows)" \
-  [list $del $byhand [rowsof]] \
-  [list {} [list [list [dict create name U expr $EA plot 1 save 0]] [list "ase: took back output '$EA' (row kept, Save cleared) — click it again to put it back"] {0 1}] \
+check "TO8 WHAT THE MODE REMEMBERED IS DROPPED WHEREVER THE PANE CAME BETWEEN TWO CLICKS: a plotted row picked (Save added), deleted in the pane, picked again and taken back -- the row is removed, the deleted one does not come back; and a row the mode added and took back, then added by hand in the pane with a name and Plot: the sheet does not show it picked, so the first click on it drops nothing, says it is queued already and gives it the colour of a saved net (issue 1906); the next click takes it back -- it is a row that was there, so only Save is cleared and it is counted as taken back -- and the one after puts it back whole (the rows after the first sequence; the click that shows it: rows, said, queued and taken back, the net's colour; the take-back: rows, said, queued and taken back; then the rows)" \
+  [list $del $shown $byhand [rowsof]] \
+  [list {} [list [list [dict create name U expr $EA plot 1 save 1]] [list "ase: output '$EA' already queued"] {0 0} 16] \
+        [list [list [dict create name U expr $EA plot 1 save 0]] [list "ase: took back output '$EA' (row kept, Save cleared) — click it again to put it back"] {0 1}] \
         [list [dict create name U expr $EA plot 1 save 1]]]
 catch {ase::ui::sod_end K}
 set rowA [dict create name A expr $EA plot 1 save 1]

@@ -1,6 +1,6 @@
 # 1903 — A second click on a picked signal says "already queued"; it should take the pick back
 
-**STAMP:** `v1 claim=fixed tree=141a01003 stamped=2026-12-03 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=141a01003 stamped=2026-12-03 fix=taken open=0`
 Ruled by the user on 2026-12-03, when the rectangle of issue 1902 was specified. Asked
 whether the mode should get a way to take a pick back, now that a rectangle can take a
 net that was not wanted: "Yes, click again drops it - that's how Cadence works. That's
@@ -92,13 +92,16 @@ several sheets, and Save without Plot.
 
 ## Open
 
-1. **In Select On Design the sheet does not show which NETS are already saved.** Only
-   pins carry a mark there (the ellipse of issues 1724 and 1901); a net and a source get
-   none. So whether a click on a net adds its row or takes it back can be read only in
-   the Outputs pane and the CIW. Cadence highlights what is selected. To be ruled by the
-   user: colour the nets and sources a session saves while the mode is up, as the pins
-   are marked. Owed ledger: `rule` 1903.
+Nothing.
+
+**Ruled by the user on 2026-12-04.** The question was whether Select On Design should
+colour the nets and sources a session saves while the mode is up, as the pins are marked
+(until then whether a click on a net adds its row or takes it back could be read only in
+the Outputs pane and the CIW). The user: "when we select signals to save, we draw
+ellipses for terminals but we are not coloring the nets (which is what Cadence does). So,
+can you add the coloring of nets when user is selecting nets for saving?" Built as issue
+1906. The debt `rule` 1903 is cleared.
 
 **Looked at by the user on 2026-12-04**: "both of these are good", of the look step "a
 second click on a picked wire removes its colour, and the CIW says took back trace". The
-look debt `direct_plot_take_back_1903` is cleared. The ruling above stays open.
+look debt `direct_plot_take_back_1903` is cleared.

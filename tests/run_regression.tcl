@@ -1260,6 +1260,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_sod_rect_1902" \
                   "headless/test_sod_take_back_1903" \
                   "headless/test_select_label_text_1904" \
+                  "headless/test_sod_colours_1906" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1360,6 +1361,13 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ##   test_select_label_text_1904   a crossing rectangle takes a net label or a
 ##                                 pin by its name (issue 1904), in the editor's
 ##                                 own selection and in the pick rectangle.
+## `headless/test_sod_colours_1906` IS IN THIS LIST ALONE: the mode sits on a
+## canvas, its end is a real ESC and its timer runs in the event loop.
+##   test_sod_colours_1906         a pick mode sets the highlights that stand
+##                                 aside and shows its own (issue 1906): the
+##                                 engine's snapshot and restore, Direct Plot,
+##                                 the saved nets of the outputs flavours, a
+##                                 descend and a window linked by one.
 ##   test_ase_plot                 where the results of a finished ASE-L run are
 ##                                 plotted, and Direct Plot's mode from its entry
 ##                                 to its end, with the simulator found on PATH.

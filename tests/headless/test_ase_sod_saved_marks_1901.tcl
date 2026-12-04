@@ -22,7 +22,8 @@
 #   SM10 which instance and which pin: a transistor whose netlist name carries a prefix
 #        (M6 is xm6), two pins of one device, one bit of a bus of devices, and a device
 #        whose name only CONTAINS a saved one's (M6 in xm60) is not marked
-#   SM11 a pin that carries Direct Plot's marker keeps it, through the mode and after it
+#   SM11 a pin that carries Direct Plot's marker shows the saved mark while the mode is
+#        up and has Direct Plot's marker again after it (issue 1906)
 #   SM12 each sheet is marked once: nothing on later ticks, nothing on the way back to a
 #        sheet already marked; and marks that were swept away (unhilight_all) come back
 #   SM13 an instance being selected does not hold the marks back
@@ -167,10 +168,10 @@ pcall ase::ui::sod_end $mkey
 xschem load $top
 pcall xschem pin_marker add -layer 7 -tag plot RA 0
 pcall ase::ui::select_on_design $key {save 1 plot 0} outputs 0
-check {SM11a a pin that carries Direct Plot's marker keeps it when the mode is entered; the other saved pins get theirs} \
-  [marks] {RA:0/7/plot RB:0/16/save RF:0/16/save RJ2:0/16/save x1:1/16/save}
+check {SM11a a pin that carries Direct Plot's marker is set aside with the other highlights when the mode is entered (issue 1906): it shows the mark of a saved pin, as the other saved pins do} \
+  [marks] {RA:0/16/save RB:0/16/save RF:0/16/save RJ2:0/16/save x1:1/16/save}
 pcall ase::ui::sod_end $key
-check {SM11b and it is still there when the mode has ended} [marks 1] {.RA:0}
+check {SM11b and when the mode has ended Direct Plot's marker is on it again, in its own colour, and the saved marks are gone} [marks] {RA:0/7/plot}
 pcall xschem pin_marker clear -all
 
 # ---- SM12: how often the marking pass runs

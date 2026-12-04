@@ -442,6 +442,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   all (issue 1903), so two generated clicks with no `-time` between them are ONE pick:
   give each press a `-time` two seconds later than the last (`ev_press` in
   `test_sod_rect_1902`).
+- **Entering Direct Plot or an Outputs flavour of Select On Design CLEARS THE SHEET, and
+  the mode's end may put the old highlights back** (issue 1906: `ase::ui::sod_hi_take`,
+  `ase::ui::sod_hi_restore`). A row that highlights a net, enters the mode and reads the
+  net's colour reads nothing; a row that reads a colour after the mode ended reads what
+  stood BEFORE the mode whenever an Outputs flavour ended, or Direct Plot ended with an
+  empty queue or a plot that answered 0. A stand-in for `ase::ui::dp_finish` is a plot
+  unless it answers exactly `0`. Set the highlights up before the entry and read them
+  after the end; read the mode's own colours in between.
+- **In an Outputs flavour the timer repaints what `xschem unhilight_all` took** within a
+  tick, and brings a sheet in line with the session's rows each time it comes up
+  (`ase::ui::sod_hi_saved`). A row that clears the sheet and then lets the event loop run
+  reads the colours back. Read straight after the clear, with no `update` in between, or
+  expect them.
+- **`xschem hilight_snapshot` has a record for every window of the current window's
+  design**, so two values taken with a different set of windows open are not equal as
+  strings although the current window's record is the same. Compare
+  `dict get $snap <window>` records (row `H4` of `test_sod_colours_1906`).
+- **A red that follows the ORDER of one `run_suites.sh` call is not your change until the
+  same order is red without it.** `test_selection_dim_1769` fails thirteen rows from its
+  fixture row on (the wires read back in the selection colour) when it runs as the last
+  of the forty-odd suites that touch the pick mode, on the unchanged tree as well; alone,
+  and in T1, it passes. The suites of one call share one throwaway HOME. Run the suspect
+  alone, and run the same list on the tree before the change.
 - **A motion handed to `xschem callback` with a button in its state is the editor's
   drag**: it starts the editor's own selection rectangle. A mode that draws something of
   its own while the button is down takes the button bits out first

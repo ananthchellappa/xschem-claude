@@ -5361,6 +5361,16 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx->net_hilight_style || xctx->n_net_hilight_styles <= 0) build_net_hilight_styles();
             Tcl_SetResult(interp, my_itoa(xctx->hilight_color), TCL_VOLATILE);
           }
+          /* 1 when this window carries a highlight -- its table holds an entry, on any
+           * sheet of its hierarchy, or an instance of the sheet shown has a colour -- as
+           * of the last pass that worked it out; 0 after the clear-all key (issue 1906: a
+           * pick mode's timer asks whether the colours it put up were cleared). It can
+           * stay 1 after the last net is un-highlighted one by one. Pin markers are not
+           * counted. Read-only. */
+          else if(!strcmp(argv[2], "hilight_nets")) {
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, xctx->hilight_nets ? "1" : "0", TCL_STATIC);
+          }
           break;
           case 'i':
           if(!strcmp(argv[2], "infowindow_text")) { /* ERC messages */
@@ -7375,6 +7385,64 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
       if((inst = get_instance(argv[2])) >= 0) val = xctx->inst[inst].buried_hilight;
       my_snprintf(res, S(res), "%d", val);
       Tcl_SetResult(interp, res, TCL_VOLATILE);
+    }
+
+    /* hilight_snapshot [-clear]
+     *   The highlights of the current window and of every other window of the same
+     *   design (the same top sheet), as a value `xschem hilight_restore` puts back
+     *   (issue 1906): for each of those windows, the current one first, its path and a
+     *   record
+     *       file <top sheet> path <sheet shown> color <style cursor> drill <0|1>
+     *       nets {{<path> <token> <value> <oldvalue> <time> <seq>} ...}
+     *       markers {{<path> <instance> <pin> <layer> <tag>} ...}
+     *   -- the highlight table of every sheet of the hierarchy, instances with it, and
+     *   the pin markers. Read-only without -clear. With -clear those windows are then
+     *   cleared: the current one and the ones linked to it by a descend as the clear-all
+     *   key clears them (`xschem unhilight_all`), the others directly; with no line in
+     *   the action log: a pick mode's own step, not the user's.
+     *   Example: set h [xschem hilight_snapshot -clear] ; ... ; xschem hilight_restore $h */
+    else if(!strcmp(argv[1], "hilight_snapshot"))
+    {
+      Tcl_DString ds;
+      int clear = 0;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc > 3 || (argc == 3 && strcmp(argv[2], "-clear"))) {
+        Tcl_SetResult(interp, "usage: xschem hilight_snapshot [-clear]", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      if(argc == 3) clear = 1;
+      Tcl_DStringInit(&ds);
+      hilight_snapshot(&ds);
+      if(clear) hilight_clear_design();
+      Tcl_ResetResult(interp);
+      Tcl_DStringResult(interp, &ds);
+    }
+
+    /* hilight_restore [-fast] <snapshot>
+     *   Put the highlights of `xschem hilight_snapshot` back (issue 1906). Each window
+     *   the value has a record for that is still open on the same top sheet is cleared
+     *   and gets its highlights and pin markers as they were; a window that is gone, or
+     *   that another document fills now, is skipped. Where a window shows another sheet
+     *   than it did then, that sheet gets what a descend would have given it. A window
+     *   of the same design that has no record, opened or filled with the design since
+     *   the value was taken, is given what a window opened now would show. The windows
+     *   on screen are redrawn; with -fast the current one is not.
+     *   Returns the number of windows put back as they were. A value that does not read as a
+     *   snapshot, numbers included, is an error and changes nothing. */
+    else if(!strcmp(argv[1], "hilight_restore"))
+    {
+      int fast = 0, n;
+      const char *snap = NULL;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc == 4 && !strcmp(argv[2], "-fast")) { fast = 1; snap = argv[3]; }
+      else if(argc == 3 && strcmp(argv[2], "-fast")) snap = argv[2];
+      if(!snap) {
+        Tcl_SetResult(interp, "usage: xschem hilight_restore [-fast] <snapshot>", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      n = hilight_restore_snapshot(interp, snap, fast);
+      if(n < 0) return TCL_ERROR;
+      Tcl_SetResult(interp, my_itoa(n), TCL_VOLATILE);
     }
 
     /* hilight_netname [-fast] [-style <n> | -layer <n>] net
@@ -15898,22 +15966,9 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
       int fast = 0;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2 && !strcmp(argv[2], "fast")) fast = 1;
-      xctx->enable_drill=0;
-      clear_all_hilights();
-      /* issue 1724: this context's pin markers are highlights to the user, so the
-       * clear-all key takes them too, whatever their tag and whether or not a net
-       * was highlighted. Before the draw(), which is what erases them. The
-       * windows linked to this one by a descend lose theirs with it: the sync
-       * below clears their net colours and repaints them. In the middle of a
-       * gesture that sync leaves the linked windows alone, so their markers
-       * are left with their net colours: a list emptied here would leave an
-       * ellipse on a screen nothing repaints. */
-      pin_marker_clear(NULL);
-      if(!net_hilight_ctx_gesturing()) pin_marker_clear_linked_windows();
-      /* undraw_hilight_net(1); */
-      if(!fast) draw();
-      net_hilight_anim_update(); /* Pass 2a: clearing all highlights stops the tick */
-      net_hilight_sync_descend_windows(); /* issue 0073: clear-through into linked descend children */
+      /* the net and instance colours, the pin markers (issue 1724) and both of the
+       * windows linked by a descend (issue 0073): unhilight_all_linked(), hilight.c */
+      unhilight_all_linked(fast);
       /* self-log at core (0067): deterministic + replayable. Covers the raw Cadence-rc
        * `bind .drw <Key-0>` and the mouse binding (both call `xschem unhilight_all`
        * directly, bypassing dispatch). The registered Shift+K action carries the same

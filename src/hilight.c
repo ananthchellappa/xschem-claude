@@ -3750,6 +3750,490 @@ int pin_marker_clear_linked_windows(void)
   return n;
 }
 
+/* The clear-all-highlights key (`xschem unhilight_all`) without its line in the action log:
+ * the net and instance colours of the current window, its pin markers whatever their tag, and
+ * both of the windows linked to it by a descend. This context's markers go before the draw(),
+ * which is what erases them. The linked windows lose theirs with it: the sync clears their
+ * net colours and repaints them. In the middle of a gesture that sync leaves the linked
+ * windows alone, so their markers are left with their net colours: a list emptied here would
+ * leave an ellipse on a screen nothing repaints (issue 1724). With `fast` the current window
+ * is not redrawn. */
+void unhilight_all_linked(int fast)
+{
+  xctx->enable_drill = 0;
+  clear_all_hilights();
+  pin_marker_clear(NULL);
+  if(!net_hilight_ctx_gesturing()) pin_marker_clear_linked_windows();
+  /* undraw_hilight_net(1); */
+  if(!fast) draw();
+  net_hilight_anim_update(); /* Pass 2a: clearing all highlights stops the tick */
+  net_hilight_sync_descend_windows(); /* issue 0073: clear-through into linked descend children */
+}
+
+/* ---------------------------------------------------------------------------
+ * issue 1906: THE HIGHLIGHTS OF A DESIGN'S WINDOWS AS A VALUE, taken and put back.
+ *
+ * A pick mode of ASE-L shows its own colours on the sheet (the nets a session saves, the
+ * traces a plot will draw) and must not mix them with what the user had highlighted before:
+ * it takes the highlights that stand, clears the sheet, and puts them back when it ends
+ * with nothing to show for itself. The value is a Tcl list the caller keeps, so nothing of
+ * it lives in a context and a window that is closed takes nothing with it:
+ *
+ *   <window path> {file <the window's top sheet> path <the sheet shown> color <the style
+ *                  cursor> drill <0|1>
+ *                  nets {{<path> <token> <value> <oldvalue> <time> <seq>} ...}
+ *                  markers {{<path> <instance> <pin> <layer> <tag>} ...}} ...
+ *
+ * one record for the current window, first, and one for each other window whose TOP SHEET
+ * IS THE SAME FILE: the windows of one design, whichever of its sheets each shows. `nets`
+ * is the highlight table as it stands, every sheet of the hierarchy and the instance
+ * entries with it, in the table's own order; `markers` are the pin markers. Every window
+ * of the design has a record, so a window of the design that has none when the value is
+ * put back was opened, or filled with the design, since.
+ * -------------------------------------------------------------------------- */
+static void hilight_snapshot_ctx(Tcl_DString *ds, Xschem_ctx *ctx, const char *key)
+{
+  int i, k;
+  char num[64];
+  Tcl_DStringAppendElement(ds, key);
+  Tcl_DStringStartSublist(ds);
+  Tcl_DStringAppendElement(ds, "file");
+  Tcl_DStringAppendElement(ds, ctx->sch[0] ? ctx->sch[0] : "");
+  Tcl_DStringAppendElement(ds, "path");
+  Tcl_DStringAppendElement(ds, (ctx->currsch >= 0 && ctx->sch_path[ctx->currsch]) ?
+                               ctx->sch_path[ctx->currsch] : "");
+  Tcl_DStringAppendElement(ds, "color");
+  my_snprintf(num, S(num), "%d", ctx->hilight_color);
+  Tcl_DStringAppendElement(ds, num);
+  Tcl_DStringAppendElement(ds, "drill");
+  Tcl_DStringAppendElement(ds, ctx->enable_drill ? "1" : "0");
+  Tcl_DStringAppendElement(ds, "nets");
+  Tcl_DStringStartSublist(ds);
+  if(ctx->hilight_table) for(i = 0; i < HASHSIZE; ++i) {
+    Hilight_hashentry *e;
+    for(e = ctx->hilight_table[i]; e; e = e->next) {
+      Tcl_DStringStartSublist(ds);
+      Tcl_DStringAppendElement(ds, e->path ? e->path : "");
+      Tcl_DStringAppendElement(ds, e->token ? e->token : "");
+      my_snprintf(num, S(num), "%d", e->value);    Tcl_DStringAppendElement(ds, num);
+      my_snprintf(num, S(num), "%d", e->oldvalue); Tcl_DStringAppendElement(ds, num);
+      my_snprintf(num, S(num), "%d", e->time);     Tcl_DStringAppendElement(ds, num);
+      my_snprintf(num, S(num), "%u", e->seq);      Tcl_DStringAppendElement(ds, num);
+      Tcl_DStringEndSublist(ds);
+    }
+  }
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringAppendElement(ds, "markers");
+  Tcl_DStringStartSublist(ds);
+  for(k = 0; k < ctx->pin_markers; ++k) {
+    const Pin_marker *m = &ctx->pin_marker[k];
+    Tcl_DStringStartSublist(ds);
+    Tcl_DStringAppendElement(ds, m->path ? m->path : "");
+    Tcl_DStringAppendElement(ds, m->instname ? m->instname : "");
+    my_snprintf(num, S(num), "%d", m->pin);   Tcl_DStringAppendElement(ds, num);
+    my_snprintf(num, S(num), "%d", m->layer); Tcl_DStringAppendElement(ds, num);
+    Tcl_DStringAppendElement(ds, m->tag ? m->tag : "");
+    Tcl_DStringEndSublist(ds);
+  }
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringEndSublist(ds);
+}
+
+/* The word a window's record is kept under: the context's own window path, and the slot's
+ * where a context has none. */
+static const char *hilight_snapshot_key(const Xschem_ctx *ctx, const char *slot_wp)
+{
+  if(ctx->current_win_path && ctx->current_win_path[0]) return ctx->current_win_path;
+  return slot_wp ? slot_wp : "";
+}
+
+/* 1 when two windows show sheets of one design: their top sheets are the same file. */
+static int hilight_same_design(const Xschem_ctx *a, const Xschem_ctx *b)
+{
+  if(!a || !b || !a->sch[0] || !b->sch[0]) return 0;
+  return !strcmp(a->sch[0], b->sch[0]);
+}
+
+/* Take the value: the current window, then the other windows of its design. The caller
+ * frees the string. Read-only. */
+void hilight_snapshot(Tcl_DString *ds)
+{
+  int i;
+  hilight_snapshot_ctx(ds, xctx, hilight_snapshot_key(xctx, ".drw"));
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    const char *wp;
+    Xschem_ctx *ctx = get_window_ctx(i, &wp);
+    if(!ctx || ctx == xctx || !wp || !wp[0]) continue;
+    if(!hilight_same_design(xctx, ctx)) continue;
+    hilight_snapshot_ctx(ds, ctx, hilight_snapshot_key(ctx, wp));
+  }
+}
+
+/* ...and clear what was taken: the current window and the windows linked to it as the
+ * clear-all key clears them (unhilight_all_linked()), then whatever another window of the
+ * design still holds -- a window on the same level, which that key does not reach, and
+ * every one of them where there is no display or a gesture is under way and the key's sync
+ * stood back. Such a window is repainted when it is on screen and no gesture is under way
+ * in the current one; otherwise it shows at its next redraw. */
+void hilight_clear_design(void)
+{
+  int i, gest;
+  Xschem_ctx *front = xctx;
+  unhilight_all_linked(0);
+  gest = net_hilight_ctx_gesturing();
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    const char *wp;
+    Xschem_ctx *saved, *ctx = get_window_ctx(i, &wp);
+    if(!ctx || ctx == front || !wp || !wp[0]) continue;
+    if(!hilight_same_design(front, ctx)) continue;
+    if(!ctx->hilight_nets && ctx->pin_markers <= 0) continue;
+    saved = net_hilight_borrow_ctx(wp);
+    if(!saved) continue;
+    xctx->enable_drill = 0;
+    clear_all_hilights();
+    pin_marker_clear(NULL);
+    if(has_x && !gest && net_hilight_ctx_visible(wp)) draw();
+    net_hilight_restore_ctx(saved);
+  }
+}
+
+/* One table entry asked for, put or taken on the sheet at `path`, with no bus expansion:
+ * the token is a stored one, a single bit or an instance's word. hilight_hash_lookup()'s
+ * answer. */
+static Hilight_hashentry *hilight_raw_at(const char *path, const char *token, int value, int what)
+{
+  Hilight_hashentry *e;
+  char *oldpath = xctx->sch_path[xctx->currsch];
+  xctx->sch_path[xctx->currsch] = (char *)path; /* read and copied, never kept (hilight_hash_lookup) */
+  xctx->sch_path_hash[xctx->currsch] = 0;
+  e = hilight_hash_lookup(token, value, what);
+  xctx->sch_path[xctx->currsch] = oldpath;
+  xctx->sch_path_hash[xctx->currsch] = 0;
+  return e;
+}
+
+/* THE DESCEND'S TRANSLATION, FOR A TABLE THAT WAS NOT THERE AT THE DESCEND. A descend gives
+ * the sheet it lands on the colours of the nets its ports sit on (hilight_child_pins()),
+ * from the table that is live at that moment. A table put back afterwards never had that
+ * done: its nets of the sheet above would not show on the ports of the sheet shown until
+ * the next descend. This does it from what a descend leaves behind, the port map of each
+ * level (xctx->portmap[]: the pin's bit and the net of the sheet above it sits on; an
+ * unnamed net is kept there without its '#', and with an index in brackets behind it when
+ * the pin has several bits -- descend_schematic()): level by level from the top, a port
+ * whose net is highlighted on the sheet above gets that colour on its own sheet, unless it
+ * has one. And a global net highlighted anywhere shows on the sheet shown, as after a
+ * descend. Nothing is taken away. */
+static void hilight_fill_levels(void)
+{
+  int L, j, n = 0, cap = 0, c;
+  char **gt = NULL;
+  int *gv = NULL;
+  for(L = 1; L <= xctx->currsch && L < CADMAXHIER; ++L) {
+    Str_hashtable *pm = &xctx->portmap[L];
+    const char *ppath = xctx->sch_path[L - 1], *cpath = xctx->sch_path[L];
+    if(!pm->table || !ppath || !cpath) continue;
+    for(j = 0; j < pm->size; ++j) {
+      Str_hashentry *pe;
+      for(pe = pm->table[j]; pe; pe = pe->next) {
+        Hilight_hashentry *he;
+        int val;
+        if(!pe->token || !pe->token[0] || !pe->value || !pe->value[0]) continue;
+        he = hilight_raw_at(ppath, pe->value, 0, XLOOKUP);
+        if(!he) {
+          char *unnamed = NULL, *br;
+          size_t len;
+          my_mstrcat(_ALLOC_ID_, &unnamed, "#", pe->value, NULL);
+          he = hilight_raw_at(ppath, unnamed, 0, XLOOKUP);
+          len = strlen(unnamed);
+          if(!he && len > 3 && unnamed[len - 1] == ']' && (br = strrchr(unnamed, '['))) {
+            *br = '\0'; /* a bit of a several-bit pin on an unnamed net: the net is one entry */
+            he = hilight_raw_at(ppath, unnamed, 0, XLOOKUP);
+          }
+          my_free(_ALLOC_ID_, &unnamed);
+        }
+        if(!he) continue;
+        val = he->value; /* the insert below may move the table under `he` */
+        hilight_raw_at(cpath, pe->token, val, XINSERT_NOREPLACE);
+      }
+    }
+  }
+  /* the global nets: gathered first, the table is not walked while it grows */
+  for(j = 0; j < HASHSIZE; ++j) {
+    Hilight_hashentry *e;
+    for(e = xctx->hilight_table[j]; e; e = e->next) {
+      if(!e->token || e->token[0] == ' ') continue; /* an instance's entry */
+      if(!record_global_node(3, NULL, e->token)) continue;
+      for(c = 0; c < n; ++c) if(!strcmp(gt[c], e->token)) break;
+      if(c < n) continue;
+      if(n >= cap) {
+        cap = cap ? cap * 2 : 8;
+        my_realloc(_ALLOC_ID_, &gt, cap * sizeof(char *));
+        my_realloc(_ALLOC_ID_, &gv, cap * sizeof(int));
+      }
+      gt[n] = NULL;
+      my_strdup2(_ALLOC_ID_, &gt[n], e->token);
+      gv[n] = e->value;
+      ++n;
+    }
+  }
+  for(c = 0; c < n; ++c) {
+    hilight_raw_at(xctx->sch_path[xctx->currsch], gt[c], gv[c], XINSERT_NOREPLACE);
+    my_free(_ALLOC_ID_, &gt[c]);
+  }
+  if(gt) my_free(_ALLOC_ID_, &gt);
+  if(gv) my_free(_ALLOC_ID_, &gv);
+}
+
+/* A whole number of a value, inside lo..hi: 1 and *out, or 0. */
+static int hilight_snapshot_int(Tcl_Interp *ip, const char *word, int lo, int hi, int *out)
+{
+  int v;
+  if(Tcl_GetInt(ip, word, &v) != TCL_OK) return 0;
+  if(v < lo || v > hi) return 0;
+  *out = v;
+  return 1;
+}
+
+/* The words of one window's record, split: 1 when `body` reads as one, with its parts.
+ * `path` and `drill` may be missing (NULL). The caller frees `*parts` (Tcl_Free). */
+static int hilight_snapshot_parts(Tcl_Interp *ip, const char *body, const char ***parts,
+                                  const char **file, const char **path, const char **color,
+                                  const char **drill, const char **nets, const char **markers)
+{
+  int n, k;
+  *parts = NULL; *file = *path = *color = *drill = *nets = *markers = NULL;
+  if(Tcl_SplitList(ip, body, &n, parts) != TCL_OK) return 0;
+  for(k = 0; k + 1 < n; k += 2) {
+    if(!strcmp((*parts)[k], "file")) *file = (*parts)[k + 1];
+    else if(!strcmp((*parts)[k], "path")) *path = (*parts)[k + 1];
+    else if(!strcmp((*parts)[k], "color")) *color = (*parts)[k + 1];
+    else if(!strcmp((*parts)[k], "drill")) *drill = (*parts)[k + 1];
+    else if(!strcmp((*parts)[k], "nets")) *nets = (*parts)[k + 1];
+    else if(!strcmp((*parts)[k], "markers")) *markers = (*parts)[k + 1];
+  }
+  if(!*file || !*color || !*nets || !*markers) {
+    Tcl_Free((char *)*parts);
+    *parts = NULL;
+    return 0;
+  }
+  return 1;
+}
+
+/* Does one window's record read, numbers and all? The highlight values a table can hold are
+ * a style index or, negative, a layer or a logic level; anything far outside is refused
+ * (the colour arithmetic does not survive the largest negative number). */
+#define HILIGHT_SNAP_MAXVAL 1000000
+static int hilight_snapshot_record_ok(Tcl_Interp *ip, const char *body)
+{
+  const char **parts, *file, *path, *color, *drill, *nets, *markers, **rows;
+  int nr, r, v, ok = 1;
+  if(!hilight_snapshot_parts(ip, body, &parts, &file, &path, &color, &drill, &nets, &markers)) return 0;
+  if(!hilight_snapshot_int(ip, color, 0, HILIGHT_SNAP_MAXVAL, &v)) ok = 0;
+  if(ok && drill && !hilight_snapshot_int(ip, drill, 0, 1, &v)) ok = 0;
+  if(ok) {
+    if(Tcl_SplitList(ip, nets, &nr, &rows) != TCL_OK) ok = 0;
+    else {
+      for(r = 0; r < nr && ok; ++r) {
+        int nw; const char **w;
+        if(Tcl_SplitList(ip, rows[r], &nw, &w) != TCL_OK) { ok = 0; break; }
+        if(nw != 6 ||
+           !hilight_snapshot_int(ip, w[2], -HILIGHT_SNAP_MAXVAL, HILIGHT_SNAP_MAXVAL, &v) ||
+           !hilight_snapshot_int(ip, w[3], -HILIGHT_SNAP_MAXVAL, HILIGHT_SNAP_MAXVAL, &v) ||
+           !hilight_snapshot_int(ip, w[4], -HILIGHT_SNAP_MAXVAL, HILIGHT_SNAP_MAXVAL, &v) ||
+           !w[5][0] || strspn(w[5], "0123456789") != strlen(w[5]) || strlen(w[5]) > 10 ||
+           strtoul(w[5], NULL, 10) > 4294967295UL) ok = 0;
+        Tcl_Free((char *)w);
+      }
+      Tcl_Free((char *)rows);
+    }
+  }
+  if(ok) {
+    if(Tcl_SplitList(ip, markers, &nr, &rows) != TCL_OK) ok = 0;
+    else {
+      for(r = 0; r < nr && ok; ++r) {
+        int nw; const char **w;
+        if(Tcl_SplitList(ip, rows[r], &nw, &w) != TCL_OK) { ok = 0; break; }
+        if(nw != 5 || !hilight_snapshot_int(ip, w[2], 0, HILIGHT_SNAP_MAXVAL, &v) ||
+           !hilight_snapshot_int(ip, w[3], 1, cadlayers - 1, &v)) ok = 0;
+        Tcl_Free((char *)w);
+      }
+      Tcl_Free((char *)rows);
+    }
+  }
+  Tcl_Free((char *)parts);
+  return ok;
+}
+
+/* The rows of a record put into the current window, which the caller has cleared: its table
+ * entries -- all of them, or with `tp` only those of the sheet at `tp` and of the sheets
+ * above it (the rule of net_hilight_copy_table_from(): an entry of a deeper sheet would
+ * make a cue on an instance that nothing here can check) -- and, with `markers`, its pin
+ * markers; then the style cursor, kept inside the styles there are. */
+static void hilight_snapshot_apply(Tcl_Interp *ip, const char *nets, const char *markers,
+                                   const char *color, const char *tp)
+{
+  const char **rows;
+  int nr, r;
+  size_t tplen = tp ? strlen(tp) : 0;
+  if(Tcl_SplitList(ip, nets, &nr, &rows) == TCL_OK) {
+    for(r = 0; r < nr; ++r) {
+      int nw; const char **w;
+      if(Tcl_SplitList(ip, rows[r], &nw, &w) != TCL_OK) continue;
+      if(nw == 6 && (!tp || (strlen(w[0]) <= tplen && !strncmp(tp, w[0], strlen(w[0]))))) {
+        Hilight_hashentry *e;
+        hilight_raw_at(w[0], w[1], atoi(w[2]), XINSERT);
+        e = hilight_raw_at(w[0], w[1], 0, XLOOKUP);
+        if(e) {
+          e->oldvalue = atoi(w[3]);
+          e->time = atoi(w[4]);
+          e->seq = (unsigned int)strtoul(w[5], NULL, 10);
+        }
+      }
+      Tcl_Free((char *)w);
+    }
+    Tcl_Free((char *)rows);
+  }
+  if(markers && Tcl_SplitList(ip, markers, &nr, &rows) == TCL_OK) {
+    for(r = 0; r < nr; ++r) {
+      int nw; const char **w;
+      if(Tcl_SplitList(ip, rows[r], &nw, &w) != TCL_OK) continue;
+      if(nw == 5) pin_marker_add(w[0], w[1], atoi(w[2]), atoi(w[3]), w[4]);
+      Tcl_Free((char *)w);
+    }
+    Tcl_Free((char *)rows);
+  }
+  xctx->hilight_color = atoi(color);
+  if(xctx->n_net_hilight_styles > 0) xctx->hilight_color %= xctx->n_net_hilight_styles;
+}
+
+/* Put the value back.
+ *
+ * EVERY WINDOW THE VALUE HAS A RECORD FOR that is still open and still has the top sheet it
+ * was taken with gets its highlights and pin markers exactly as they were: what stands
+ * there now is cleared first. A window whose top sheet is another file now is left alone
+ * (another document filled it and its highlights went with the old one), and so is one
+ * that is gone. Where the window shows another sheet than it did when the value was taken
+ * (a descend in between), the sheet shown gets what a descend would have given it
+ * (hilight_fill_levels()).
+ *
+ * A WINDOW OF THE SAME DESIGN THAT HAS NO RECORD was opened, or filled with the design,
+ * since the value was taken -- every window of the design had one then -- and shows copies
+ * of what stood meanwhile. It is given what a window opened now would show: the entries of
+ * the value's first record, the window the value was taken in, that lie on its own sheet
+ * or above, and the descend's translation; its pin markers go. From the record and not
+ * from that window, which may be gone.
+ *
+ * Each window that is on screen is redrawn; with `fast` the current one is not. In the
+ * middle of a gesture of the current window no other window is drawn (the same rule as
+ * net_hilight_redraw_other_windows()); its table is still put back, and it shows on that
+ * window's next redraw.
+ *
+ * Returns how many windows were put back as they were, -1 when `snap` does not read as a
+ * snapshot (the interpreter's result then says why, and nothing was changed). */
+int hilight_restore_snapshot(Tcl_Interp *ip, const char *snap, int fast)
+{
+  int n = 0, i, k, restored = 0, gest;
+  const char **pairs = NULL;
+  char done[MAX_NEW_WINDOWS];
+  Xschem_ctx *front = xctx;
+
+  if(Tcl_SplitList(ip, snap, &n, &pairs) != TCL_OK) {
+    Tcl_SetResult(ip, "xschem hilight_restore: not a snapshot (it is not a list)", TCL_STATIC);
+    return -1;
+  }
+  if(n % 2) {
+    Tcl_Free((char *)pairs);
+    Tcl_SetResult(ip, "xschem hilight_restore: not a snapshot (an odd number of words)", TCL_STATIC);
+    return -1;
+  }
+  /* read everything before anything is touched: a value that does not read changes nothing */
+  for(k = 0; k < n; k += 2) {
+    if(!hilight_snapshot_record_ok(ip, pairs[k + 1])) {
+      Tcl_Free((char *)pairs);
+      Tcl_SetResult(ip, "xschem hilight_restore: not a snapshot (a window's record does not read)",
+                    TCL_STATIC);
+      return -1;
+    }
+  }
+  gest = net_hilight_ctx_gesturing();
+  memset(done, 0, sizeof(done));
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    const char *wp, *key, **parts, *file, *path, *color, *drill, *nets, *markers;
+    int moved;
+    Xschem_ctx *saved = NULL, *ctx = get_window_ctx(i, &wp);
+    if(!ctx || !wp || !wp[0]) continue;
+    key = hilight_snapshot_key(ctx, wp);
+    for(k = 0; k < n; k += 2) if(!strcmp(pairs[k], key)) break;
+    if(k >= n) continue;
+    if(!hilight_snapshot_parts(ip, pairs[k + 1], &parts, &file, &path, &color, &drill, &nets, &markers))
+      continue;
+    if(strcmp(ctx->sch[0] ? ctx->sch[0] : "", file)) { Tcl_Free((char *)parts); continue; }
+    if(ctx != front) {
+      saved = net_hilight_borrow_ctx(wp);
+      if(!saved) { Tcl_Free((char *)parts); continue; }
+    }
+    /* xctx is `ctx` from here to the restore below */
+    xctx->enable_drill = 0; /* the table holds what a drill added: nothing is drilled again */
+    clear_all_hilights();
+    pin_marker_clear(NULL);
+    hilight_snapshot_apply(ip, nets, markers, color, NULL);
+    moved = (path && xctx->currsch >= 0 && xctx->sch_path[xctx->currsch] &&
+             strcmp(path, xctx->sch_path[xctx->currsch])) ? 1 : 0;
+    if(moved) hilight_fill_levels();
+    /* the instances of the sheet shown take their colours from the table again */
+    propagate_hilights(1, 1, XINSERT_NOREPLACE);
+    if(drill) xctx->enable_drill = atoi(drill) ? 1 : 0;
+    Tcl_Free((char *)parts);
+    if(ctx == front) {
+      if(!fast) draw();
+    } else if(has_x && !gest && net_hilight_ctx_visible(wp)) {
+      draw();
+    }
+    net_hilight_restore_ctx(saved);
+    done[i] = 1;
+    ++restored;
+  }
+  /* ...and the windows of the design that have no record: filled from the first one */
+  if(n >= 2) {
+    const char **parts, *file, *path, *color, *drill, *nets, *markers;
+    if(hilight_snapshot_parts(ip, pairs[1], &parts, &file, &path, &color, &drill, &nets, &markers)) {
+      for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+        const char *wp, *key;
+        Xschem_ctx *saved = NULL, *ctx = get_window_ctx(i, &wp);
+        if(!ctx || done[i] || !wp || !wp[0]) continue;
+        if(!file[0] || strcmp(ctx->sch[0] ? ctx->sch[0] : "", file)) continue; /* another design */
+        key = hilight_snapshot_key(ctx, wp);
+        for(k = 0; k < n; k += 2) if(!strcmp(pairs[k], key)) break;
+        if(k < n) continue; /* it has a record that could not be put back: left as it is */
+        if(ctx != front) {
+          saved = net_hilight_borrow_ctx(wp);
+          if(!saved) continue;
+        }
+        xctx->enable_drill = 0;
+        clear_all_hilights();
+        pin_marker_clear(NULL);
+        if(xctx->currsch >= 0 && xctx->sch_path[xctx->currsch]) {
+          hilight_snapshot_apply(ip, nets, NULL, color, xctx->sch_path[xctx->currsch]);
+          hilight_fill_levels();
+        }
+        propagate_hilights(1, 1, XINSERT_NOREPLACE);
+        if(drill) xctx->enable_drill = atoi(drill) ? 1 : 0;
+        if(ctx == front) {
+          if(!fast) draw();
+        } else if(has_x && !gest && net_hilight_ctx_visible(wp)) {
+          draw();
+        }
+        net_hilight_restore_ctx(saved);
+      }
+      Tcl_Free((char *)parts);
+    }
+  }
+  Tcl_Free((char *)pairs);
+  net_hilight_anim_update(); /* a style put back may blink; one taken away stops the tick */
+  Tcl_ResetResult(ip);
+  return restored;
+}
+
 /* Direction/depth-agnostic reconcile for a linked window `wp` MORE than one level from `src` with
  * no intermediate window to relay through: clear it, then copy only `src`'s ancestor-or-self
  * entries (net_hilight_copy_table_from with the target path as filter), propagate, guarded redraw.

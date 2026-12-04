@@ -830,6 +830,28 @@ startup_quiz::add direct-plot-take-back {
          && [P_body ::ase::ui::dp_unhilight {xschem unhilight_netname}]
          && [P_body ::ase::ui::sod_up {$again eq {1}}]}
 }
+startup_quiz::add pick-mode-own-colours {
+  type tf  kind shipped  topic {Net highlight}
+  q   {You have a few nets highlighted, enter Outputs > To Be Saved > Select On Design, pick
+       two more nets and press Esc. The schematic then shows your highlights exactly as they
+       were before the mode.}
+  ok  true
+  why {A pick mode sets your highlights aside when you enter it and shows only its own marks:
+       in Select On Design the nets, sources and pins the session saves, in one colour; a
+       pick adds to them, a second click takes away. Esc puts your highlights back. Direct
+       Plot (Ctrl-4) starts clear too, but a plot keeps its traces' colours; your highlights
+       return only when nothing was plotted.}
+  proof {[P_proc ::ase::ui::sod_hi_take] && [P_proc ::ase::ui::sod_hi_restore]
+         && [P_proc ::ase::ui::sod_hi_saved]
+         && [P_body ::ase::ui::select_on_design {ase::ui::sod_hi_take $key}]
+         && [P_body ::ase::ui::select_on_design {ase::ui::sod_hi_saved $key}]
+         && [P_body ::ase::ui::sod_hi_take {xschem hilight_snapshot -clear}]
+         && [P_body ::ase::ui::sod_hi_restore {xschem hilight_restore $snap}]
+         && [P_body ::ase::ui::sod_end {ase::ui::sod_hi_restore $snap}]
+         && [P_body ::ase::ui::sod_end {![llength $queue] || $drawn eq {0}}]
+         && [P_body ::ase::ui::sod_click {ase::ui::sod_hi_object $key $kind $token}]
+         && [P_sub hilight_snapshot] && [P_sub hilight_restore]}
+}
 startup_quiz::add sod-shows-saved-pins {
   type tf  kind shipped  topic {Plotting}
   q   {When you enter Outputs > To Be Saved > Select On Design, the pins whose currents the
@@ -844,7 +866,8 @@ startup_quiz::add sod-shows-saved-pins {
          && [P_body ::ase::ui::select_on_design {ase::ui::sod_mark_saved $key}]
          && [P_body ::ase::ui::sod_prompt_pump {ase::ui::sod_mark_saved $key}]
          && [P_body ::ase::ui::sod_saved_terminals {ase::probe_asked}]
-         && [P_body ::ase::ui::sod_mark_saved {pin_marker add -fast -layer 16 -tag save}]
+         && [P_body ::ase::ui::sod_mark_saved {pin_marker add -fast -layer [ase::ui::sod_saved_layer] -tag save}]
+         && [P_body ::ase::ui::sod_saved_layer {return 16}]
          && [P_body ::ase::ui::sod_mark_saved {dict exists $have}]
          && [P_sub pin_marker] && [P_file tools/migrate/probes_to_saves.py]}
 }

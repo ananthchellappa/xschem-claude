@@ -3731,10 +3731,14 @@ proc tp_idle_drops {} {
 }
 set TP_EDITOR {xschem callback %W -3 %x %y 0 %b 0 %s}
 set TP_GONE "ase: the design window the pick mode was on is gone — mode dropped"
-# ...and what follows it when Direct Plot's queue held `n` traces
-proc tp_gone_plot {n} {
+# ...and what follows it when Direct Plot's queue held `n` traces. With `back`
+# the highlights the mode set aside were put back in a window that is left
+# (issue 1906), and nothing more is said; without, the colours of the picks
+# can still stand somewhere and the sentence says how they go.
+proc tp_gone_plot {n {back 0}} {
     set what [expr {$n == 1 ? {1 queued trace was} : "$n queued traces were"}]
     set whose [expr {$n == 1 ? {its pick} : {their picks}}]
+    if {$back} { return "$::TP_GONE; $what not plotted" }
     return "$::TP_GONE; $what not plotted, and the colours $whose left on the schematic stay until the highlights are cleared (Highlight > Un-highlight all net/pins, or its key)"
 }
 
@@ -3927,9 +3931,14 @@ group TPL {
     set ::tp_dp 0
     tp_stub ::ase::ui::dp_finish {key queue {qcolors {}}} { incr ::tp_dp }
     pcall xschem pin_marker clear -fast
+    # (issue 1906) what stands at the entry is set aside and comes back at the
+    # drop: an untagged marker is that here. The two the mode would have put up
+    # itself are added once it is up.
+    pcall xschem pin_marker add -fast R2 P
+    pcall ase::ui::select_on_design kL {save 0 plot 1} plot 0
+    set aside [lmap r [pcall xschem pin_marker list] { lrange $r 1 4 }]
     pcall xschem pin_marker add -fast -tag save R9 P
     pcall xschem pin_marker add -fast -tag plot R9 M
-    pcall ase::ui::select_on_design kL {save 0 plot 1} plot 0
     set ase::ui::sod(kL,queue) {v(a) v(b)} ; set ase::ui::sod(kL,count) 2
     tp_idle_drops
     pcall ase::ui::sod_canvas_gone kL .tpd
@@ -3957,10 +3966,12 @@ group TPL {
     set marks0 [lmap r [pcall xschem pin_marker list] { lrange $r 1 4 }]
     pcall ase::ui::sod_drop_gone kL $cv
     set pumps [lmap id [after info] { expr {[lindex [after info $id] 0 0] eq {ase::ui::sod_prompt_pump} ? 1 : [continue]} }]
-    check "TPL6 ...AND THE MODE IS DROPPED ONLY WHEN ITS OWN CANVAS IS REALLY GONE: with the canvas still there, for another canvas, while the mode is paused, and while another session's mode is the one that is up (whose markers a sweep would take), nothing happens and nothing is said; with the canvas gone the mode is no longer up, its records are gone, the row flavours' pin markers are taken away and Direct Plot's is left, one sentence says so as an error -- and, this being Direct Plot with two traces queued, that the two were not plotted and how their colours go from the schematic -- the queued traces are not plotted, and no prompt timer is left (the mode's records still there in the four cases; said in them; the markers before; then: up, records, markers, the sentence, its tag, plots, timers)" \
-        [list $kept $quiet $marks0 [info exists ase::ui::sod(active)] [array names ase::ui::sod kL,*] \
+    check "TPL6 ...AND THE MODE IS DROPPED ONLY WHEN ITS OWN CANVAS IS REALLY GONE: with the canvas still there, for another canvas, while the mode is paused, and while another session's mode is the one that is up (whose markers a sweep would take), nothing happens and nothing is said; with the canvas gone the mode is no longer up, its records are gone, the marks the mode put up are taken away -- the row flavours' and Direct Plot's own, nothing having been plotted -- and the marker that stood before the mode, set aside at its entry, is back (issue 1906); one sentence says so as an error -- and, this being Direct Plot with two traces queued, that the two were not plotted -- the queued traces are not plotted, and no prompt timer is left (the markers left on the sheet at entry; the mode's records still there in the four cases; said in them; the markers before; then: up, records, markers, the sentence, its tag, plots, timers)" \
+        [list $aside $kept $quiet $marks0 [info exists ase::ui::sod(active)] [array names ase::ui::sod kL,*] \
               [lmap r [pcall xschem pin_marker list] { lrange $r 1 4 }] $::notices $::ntags $::tp_dp $pumps] \
-        [list {1 1 1 1} {} {{R9 0 16 save} {R9 1 16 plot}} 0 {} {{R9 1 16 plot}} [list [tp_gone_plot 2]] error 0 {}]
+        [list {} {1 1 1 1} {} {{R9 0 16 save} {R9 1 16 plot}} 0 {} {{R2 0 16 {}}} [list [tp_gone_plot 2 1]] error 0 {}]
+    pcall xschem pin_marker clear -fast
+    pcall xschem pin_marker add -fast -tag plot R9 M
     # ---- what the drop says, per flavour and queue; no mode is up, the
     # records are armed by hand and the drop is asked directly
     set drops {}
@@ -3976,15 +3987,17 @@ group TPL {
         [list [list [list [list [tp_gone_plot 1]] error {}] [list [list $TP_GONE] error {}] \
                     [list [list $TP_GONE] error {}] [list [list [tp_gone_plot 3]] error {}] \
                     [list [list $TP_GONE] error {}]] {{R9 1 16 plot}}]
-    # ---- a paused mode whose canvas is gone when it is resumed
+    # ---- a paused mode whose canvas is gone when it is resumed. Direct Plot's
+    # marker of the rows above stands at this mode's entry: it is set aside and
+    # put back (issue 1906). The row flavour's own is added once the mode is up.
     set ::tp_there [list $cv .tpd]
-    pcall xschem pin_marker add -fast -tag save R9 P
     pcall ase::ui::select_on_design kL {save 1 plot 0} outputs 0
+    pcall xschem pin_marker add -fast -tag save R9 P
     pcall ase::ui::sod_suspend
     set ::tp_there {}
     set ::notices {} ; set ::ntags {}
     set res [pcall ase::ui::sod_resume .tpd]
-    check "TPL7 a paused mode with no canvas left to come back to is dropped the same way when it is resumed: it answers 0, the mode is no longer up, the row flavours' marker is gone, and the same sentence is said" \
+    check "TPL7 a paused mode with no canvas left to come back to is dropped the same way when it is resumed: it answers 0, the mode is no longer up, the row flavours' marker is gone, the marker that stood before the mode is back, and the same sentence is said" \
         [list $res [info exists ase::ui::sod(active)] [array names ase::ui::sod kL,*] \
               [lmap r [pcall xschem pin_marker list] { lrange $r 1 4 }] $::notices $::ntags] \
         [list 0 0 {} {{R9 1 16 plot}} [list $TP_GONE] error]

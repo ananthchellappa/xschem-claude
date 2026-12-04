@@ -2696,10 +2696,75 @@ only some are picked adds the rest and says `already queued` for the others.
   (`ase::ui::sod_cue_lost`): after `xschem unhilight_all` took the colours and
   markers away, a click on a queued net, source or pin says `already queued`
   and puts the mark back, as before this issue. (In the Outputs flavours a net
-  and a source carry no mark, so there is none to lose.)
+  and a source carried no mark then; since issue 1906 they carry the colour of
+  a saved one, and the same rule holds for it.)
 - **A double click is one click**: the second and every further press of a
   multiple click is not taken, or one gesture would pick and take back.
 - A rectangle never takes back.
+
+**The mode shows its own colours and nothing else** (issue 1906, BUILT
+2026-12-04; the user: *"we want to save the prevailing highlights of nets
+BEFORE we enter the mode (be it selecting for save or selecting for plot) - and
+remove all, and now highlight/draw-ellipses one at a time … and, when user
+exits this mode …, we revert to the prevailing highlights. Actually, this is
+true only for selecting for saving. For the plotting thing, there is no going
+back … But, we start afresh from no highlight each time we do Ctrl-4 - with ONE
+CAVEAT - if user does Ctrl-4 … and then presses ESC without selecting any to
+plot, then we DO RESTORE PREVAILING HIGHLIGHTS!"*). This reverses "existing
+highlights are not wiped on entry" (issue 0153).
+
+- **At entry** of Direct Plot and of both Outputs flavours the highlights that
+  stand are set aside and the schematic is cleared (`ase::ui::sod_hi_take`):
+  the net and instance colours of every sheet of the window, its pin ellipses,
+  and those of every other window of the same design (the same top sheet).
+  The engine hands them over as one value (`xschem hilight_snapshot -clear`)
+  and puts them back from it (`xschem hilight_restore`). One CIW sentence says
+  so when there was anything, and when they come back. The difference flavour
+  (R-PD3) colours nothing and sets nothing aside.
+- **The Outputs flavours colour what a click would take back.** A net and a
+  source carry the colour of the saved pins' ellipses
+  (`ase::ui::sod_saved_layer`) exactly when their row carries every flag of
+  the flavour (`ase::ui::sod_has`): Save in To Be Saved, Save and Plot in To
+  Be Plotted. So what the session saves already shows from the moment To Be
+  Saved is entered (`ase::ui::sod_hi_saved`), as its pins do; a pick colours
+  its object and a take-back uncolours it (`ase::ui::sod_hi_object`); a
+  rectangle colours what it took. A bus shows the colour while any of its bits
+  is picked, a wire of one of its bits for that bit alone. The timer brings
+  the sheet in line with the rows each time another sheet comes up (a net
+  reaches other sheets through its ports), when a row is added to, changed in
+  or deleted from the Outputs pane, and after the clear-all key. On a sheet
+  above the session's design nothing carries the colour. Only its own colour
+  is the mode's to take off: a net the user highlights in another colour
+  while the mode is up stays until the mode ends.
+- **A pin's ellipse is not the same statement**: it says the session asks for
+  the pin's current, with Save or Plot or through a measurement (issue 1901),
+  in every flavour. In To Be Plotted a pin whose row has Save alone shows its
+  ellipse while such a net shows no colour. Recorded for the user to rule on.
+- **When the highlights come back** (`ase::ui::sod_hi_restore`): an Outputs
+  flavour, always, when the mode ends. Direct Plot, when it ends with nothing
+  taken by the viewer: nothing picked, a plot that drew nothing
+  (`ase::ui::dp_finish` answers 0: operating-point results, a viewer that
+  would not open, a picked file that could not be read, every trace refused)
+  or the design window gone. A plot keeps the colours of its picks, and the
+  highlights set aside are let go. Whatever was highlighted while an Outputs
+  flavour was up goes with it.
+- **Windows.** Each window of the design gets its own highlights back, exactly.
+  One that shows a lower sheet than at the entry gets, on that sheet, what a
+  descend would have given it (the engine's port map of each level). One
+  that has no record -- opened, or filled with the design, since the entry --
+  gets what a window opened now would show, from the record of the window
+  the mode was entered in. A window that is gone, or that another document
+  fills, is skipped.
+- **Limits.** A pin's mark does not follow the Outputs pane (issue 1901). A
+  row is its net's when its expression is what a click writes (`v(<net>)`,
+  `i(<source>)`); one typed as a bare name or any other expression is not
+  coloured. A
+  window that shows a sheet above the one it showed at the entry gets its
+  highlights back as they stood; a net highlighted only on the lower sheet
+  shows above after the next descend and return. Direct Plot always appends
+  (the ruling of 2026-11-16), so the nets of the traces an earlier plot left
+  in the viewer lose their colour on the schematic at the next Ctrl-4 that
+  plots.
 
 **A click on a device pin queues its terminal current** (issue 1724,
 BUILT 2026-11-19; reviewed twice and repaired after each review the same
@@ -3460,26 +3525,28 @@ half is R-OUT17.
     made then clears nothing. Once idle, if the mode is still the one on that
     canvas, is not paused and the canvas is really gone, `ase::ui::sod_drop`
     removes the records, sweeps the row flavours' markers from every window
-    that is left and says *"ase: the design window the pick mode was on is
-    gone — mode dropped"*. Nothing queued in Direct Plot is plotted, and
-    with traces queued there the sentence goes on: *"…; 2 queued traces
-    were not plotted, and the colours their picks left on the schematic
-    stay until the highlights are cleared (Highlight > Un-highlight all
-    net/pins, or its key)"* (one trace: *"1 queued trace was not plotted,
-    and the colours its pick left …"*). It names the menu entry because the
-    key differs by profile. The drop clears no Direct Plot colour: `xschem
-    pin_marker clear -tag plot -all` would also take the ellipses of earlier
-    plots whose traces are still in the viewer (**measured** by the third
-    review), and the net colours would stay. With nothing queued, and in the
+    that is left, puts the highlights the mode set aside back in the windows
+    of the design that are left (issue 1906: nothing was plotted, so nothing
+    of the mode's stays) and says *"ase: the design window the pick mode was
+    on is gone — mode dropped"*. Nothing queued in Direct Plot is plotted,
+    and with traces queued there the sentence goes on: *"…; 2 queued traces
+    were not plotted"*. Only where no window was left to put the highlights
+    back in does it add, as it always did until issue 1906, *"…, and the
+    colours their picks left on the schematic stay until the highlights are
+    cleared (Highlight > Un-highlight all net/pins, or its key)"* (one
+    trace: *"… the colours its pick left …"*); it names the menu entry
+    because the key differs by profile. With nothing queued, and in the
     three row flavours, the sentence ends at *"mode dropped"*. Rows TPL6 and
     TPL6b, and group PF of `test_pin_marker_1724.tcl`. With
     tabs the canvas is shared, so closing a tab does not end the mode.
 - **Declared limits.** The pin of a `lock=true` instance is not offered, and
   no pin is while the pin layer is hidden (`find_closest_pin()`'s rule).
   Rows already in the Outputs table when the mode is entered are not marked.
-  A pin that carries a Direct Plot marker and is then picked in a row flavour
-  takes that flavour's marker, which the mode's end removes (the engine keeps
-  one marker per pin). When xschem runs with 16 layers or fewer no
+  A pin that carried a Direct Plot marker before a row flavour was entered
+  shows that flavour's marker while the mode is up and has Direct Plot's
+  again when it ends (issue 1906: the markers that stand at the entry are set
+  aside and put back; the engine keeps one marker per pin). When xschem runs
+  with 16 layers or fewer no
   row-flavour marker is drawn and nothing is said. A window made while the
   mode is up gets the editor's bindings only where the mode's script is the
   exact string the canvas holds: a script appended to a slot the mode holds

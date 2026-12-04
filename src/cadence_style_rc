@@ -395,7 +395,10 @@ bind .drw <Control-Shift-Key-2> {cadence::make_readonly;          break}
 # issue 1902); click a net, a source or a pin that is queued again to take it
 # back (issue 1903); ESC plots the queue into the session's waveform viewer
 # (opening it if needed; with a rectangle being dragged ESC cancels the
-# rectangle). A bottom-status-line prompt shows while the mode is
+# rectangle). The highlights that stood are set aside when the mode is entered,
+# so the schematic shows the picks alone; a plot keeps the colours of its picks,
+# and ESC with nothing picked puts the earlier highlights back (issue 1906).
+# A bottom-status-line prompt shows while the mode is
 # armed, and names the pin a click would take while the pointer is on one in
 # the window the mode is on. Closing that window instead of pressing ESC plots
 # nothing, and the CIW says how many queued traces were dropped.

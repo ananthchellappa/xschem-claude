@@ -3285,6 +3285,11 @@ extern int pin_marker_remove(const char *path, const char *instname, int pin);
 extern int pin_marker_clear_in(Xschem_ctx *ctx, const char *tag);
 extern int pin_marker_clear(const char *tag);
 extern int pin_marker_clear_linked_windows(void); /* hilight.c, beside the link test */
+extern void unhilight_all_linked(int fast); /* the clear-all key, without its log line */
+/* issue 1906: a window's highlights as a value (hilight.c) */
+extern void hilight_snapshot(Tcl_DString *ds);
+extern void hilight_clear_design(void);
+extern int hilight_restore_snapshot(Tcl_Interp *ip, const char *snap, int fast);
 extern int pin_marker_resolve(const Pin_marker *m, double *x, double *y);
 extern void draw_pin_markers(void);
 extern void draw_hover_shape(GC g, int type, int n, int c); /* hover outline for one object */
