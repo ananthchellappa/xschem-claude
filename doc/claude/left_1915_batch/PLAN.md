@@ -1,0 +1,159 @@
+# Plan — the repairs of issue 1915 (batch of 2026-12-05)
+
+## Why
+
+Issue 1915 lists fourteen things the crews of the batch `doc/claude/picks_find_zoom_batch/`
+found beside their stages and left. They were put to the user on a page, as one card:
+leave them listed, repair the ones named, or repair all fourteen. The user chose
+**"Repair all fourteen"**, "as a batch of its own".
+
+Two of the fourteen had their own cards, and there the user chose not to build them: item 2
+(the Redo history after a netlist: "Leave it") and item 12 (the two zoom chords on a graph
+embedded in a schematic: "The viewer only"). The card of the item wins: **twelve are
+repaired here, items 2 and 12 are left.**
+
+The user's words for how this batch is run (2026-12-05):
+
+> proceed with the work yourself, after noticing the update to default ngspice (i.e, what
+> nspice command gives) - it now points to our custom ver_54.
+
+> you will use batch mode, right? Avoid context filling up unnecessarily. THen, tell the
+> batch to keep CPU/RAM usage reasonable - defer to the other big users. Use nice
+> processes, make -j, etc
+
+Batch mode is the user's of 2026-12-04: the driver orchestrates and hands off to sub-agent
+crews (fix, verify, close) **one at a time** and collects their receipts onto a ledger.
+
+## What changed on the machine: the `ngspice` command
+
+Since 2026-12-05 11:56 the command `ngspice` is the user's own build (it reports
+`ngspice-46+`); until then it was the distribution's 45.2 (`/usr/bin/ngspice`, still
+there). Every suite that runs a simulation now runs the user's build. The gate of the batch
+before this one ran on 45.2. The driver runs one full regression of the untouched tree
+first; what it shows red because of the new simulator goes to stage D.
+
+## Trees
+
+| what | where |
+|---|---|
+| the one tree the crews change | `/home/analog/gopw` (built; starts at `63d9e547f`) |
+| the untouched base build, for "red first" | `/home/analog/gb15` (the same commit; never edited) |
+| probes and logs | `/home/analog/gbs15/<crew>/` (`A`, `B`, `C`, `D`) |
+| the probes of the batch before | `/home/analog/gbs/` (read them, issue 1915 names them) |
+
+## Stages
+
+Each stage has one issue file, minted by the driver, and one crew. The items are those of
+issue 1915; read each item there first, then the receipt it names in
+`doc/claude/picks_find_zoom_batch/receipts/`.
+
+### Stage A — issue 1916: a hierarchy walk and Netlist and Run leave the design window as they found it
+
+Title of the issue file:
+`1916-a-hierarchy-walk-and-netlist-and-run-leave-the-design-window-as-they-found-it.md`.
+Items 1, 3, 5, 6, 7. Fix box: 75 minutes.
+
+1. **Item 1.** After Simulation > Netlist and Run started while the design window shows a
+   lower sheet, the user is on the same sheet with the same zoom and origin.
+   `ase::with_design_current` gives the sheet and the level back and not the view. Nobody
+   has measured Netlist and Run from a lower sheet: measure it first, on the base build.
+   Find in design repairs the view for itself (`ase::ui::var_find_hold`,
+   `ase::ui::var_find_release`, `xschem get view`, `xschem set view`); the cure belongs in
+   the proc every door goes through, so sweep its other callers too.
+2. **Item 3.** `xschem list_hierarchy` leaves the window as it found it: the selection, the
+   zoom and origin, `current_dirname`. `hier_instances()` shows how
+   (`xschem selection_park`, `xschem selection_unpark`). Sweep the other walks that load
+   sheets and come back.
+3. **Item 5.** `xschem hier_instances` refuses while a rubber-band selection is under way,
+   as it refuses a placement, a move and a drawing.
+4. **Item 6.** `xschem hier_instances` lists a sheet once when the top is given under
+   another spelling than a lower sheet's.
+5. **Item 7.** `xschem netlist -internal` frees the two strings of `sim_buttons_keep()` also
+   when no netlist is written (a netlist directory that cannot be written).
+
+For the verifier: both undo engines; the tabbed interface on and off; a second window on
+the same design; a walk started on a lower sheet; a modified sheet (nothing may be saved or
+lose its modified flag); a selection and a highlight that stood before the walk; a
+read-only window.
+
+### Stage B — issue 1917: the Waveform Viewer's zooms: a box let go with Shift or Alt down, one strip's Y step, a wheel zoom as an undo step
+
+Title of the issue file:
+`1917-waveform-viewer-zooms-a-box-let-go-with-shift-or-alt-down-one-strips-y-step-and-a-wheel-zoom-as-an-undo-step.md`.
+Items 9, 10, 11. Fix box: 75 minutes.
+
+1. **Item 9.** In the viewer a right-button box zoom let go with Shift or Alt down zooms to
+   the box as drawn: no reversed window, no dropped zoom. The swap under Shift is in
+   `waves_callback()` on purpose and nobody wrote down what it is for: find out from the
+   history of that code before changing it, keep the engine's behaviour for a graph
+   embedded in a schematic, and cure it on the viewer's side if that is possible
+   (issue 1910's `wviewer::strip_release_modified` does this for the left button).
+2. **Item 10.** One Y zoom step changes the strip it is made on and no other: a strip on
+   automatic range stays automatic. Ctrl-wheel over the Y numbers has the same fault.
+3. **Item 11.** A wheel zoom is a step of the viewer's own undo (`wviewer::undo` after a
+   zoom takes back the last plot today), and the gesture is in the action log. First see
+   what the box zoom, Fit and the zoom keys do with undo and with the log, and follow
+   them. A burst of wheel steps is one undo step.
+
+Decisions that are the user's (describe, do not take silently): what a box let go with a
+modifier does; what one undo step of a wheel zoom is; what the log line says.
+This stage is user-facing: a tip-of-the-day question when the user sees something new
+(the zoom undo), the spec, `test_wave_grid` first.
+
+For the verifier: dc, ac and transient strips; two strips in one subwindow and two
+subwindows; a locked X axis; cursors on; a drag under way when the wheel turns; undo, then
+redo, then a new zoom; a replay of the logged lines gives the same view.
+
+### Stage C — issue 1918: a device highlighted by itself keeps its colour, and the memory undo engine frees what it holds
+
+Title of the issue file:
+`1918-a-device-highlighted-by-itself-keeps-its-colour-and-the-memory-undo-engine-frees-what-it-holds.md`.
+Items 4, 8, and Open 2 of issue 1914. Fix box: 75 minutes.
+
+1. **Item 4.** A device with `highlight=true` that the user highlighted by itself keeps its
+   colour when a later pass clears a net (`propagate_hilights()` clears the instance's
+   colour when none of its nets is highlighted). How the engine tells the user's own
+   highlight from one that came from a net is the design question of this stage; whatever
+   is chosen must survive a descend and a way back, undo, and a netlist. The pick modes
+   of issue 1906 colour and uncolour nets: their suites must stay green.
+2. **Item 8.** Settle with valgrind whether a hierarchy walk on the memory undo engine
+   loses memory (`mem_pop_undo()` for `redo == 4`), and free the six strings of a slot
+   (`gptr` to `eptr`) when the undo stack is deleted (Open 2 of issue 1914). The user's
+   setup uses the disk engine; nothing on the disk engine may change.
+
+For the verifier: valgrind runs without a display, one at a time; both undo engines; a
+highlight made on a lower sheet; `test_mem_undo_header_1914` and the highlight suites.
+
+### Stage D — issue 1919: suites that are red on an untouched build, rows that need a quiet machine, and suites no list runs
+
+Title of the issue file:
+`1919-suites-red-on-an-untouched-build-rows-that-need-a-quiet-machine-and-suites-no-list-runs.md`.
+Items 13 and 14, and what the driver's baseline run shows red with the new `ngspice`
+(the driver adds that list to this stage before the crew starts). Fix box: 90 minutes.
+
+1. **Item 13.** For each red row on the base build: is the product wrong or the row?
+   Repair that one. `test_results_select` (SEL462, SEL468, SEL469),
+   `test_wave_sigbrowser_keys` (BK22, BK29, BK31), `test_wave_sigbrowser_0312` (BF21a,
+   BF24a) and `test_ase_dialogs` (G2sens) on the display arm, `test_ase_log_seam_0207`.
+   A product defect found this way is cured here when it is small and described in the
+   receipt when it is not.
+2. **Suites no list runs.** A suite of this family that is green on both arms and in no
+   list of `tests/run_regression.tcl` is registered (`test_wave_axis_zoom` is one).
+   Measure the whole-line `OVERALL: ok` banner on both arms first.
+3. **Item 14.** Rows that read the clock or the pointer: `test_wave_subwindows` SWK17 (a
+   menu entry read as `active`, the state of the entry under the pointer), and
+   `test_placement_preview_doors` and `test_paste_modify_flag_0244`, which did not finish
+   in 900 s on the display arm under load. A wait becomes a bound that was measured; a row
+   that reads the pointer parks it first. The machine is loaded today, which is the right
+   day to measure this.
+
+For the verifier: each repaired row is shown red on the base build and green in the clone,
+on both arms, and once more with the machine loaded as it is; a row that was repaired by
+weakening what it asserts is a finding.
+
+## After the crews (the driver)
+
+One full regression of the clone, at low priority, with the suites of each family that no
+list runs; the commits brought to the user's tree and built there; issue 1915 marked item
+by item; a page for the decisions and the things for the user's eyes, with entries on the
+owed ledger; a patch for the private tree.
