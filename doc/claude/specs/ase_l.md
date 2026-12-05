@@ -2317,6 +2317,33 @@ Cadence's ADE-L, which we want be better than."* ADE-L parity is the standard.
   with `uplevel #0`, and re-descends by replaying `ase::hier_instnames` through
   `xschem descend -fallback -inst`. A door that ascended would have to unwind on
   every error arm below it.
+* **The trip gives back the view and the selection (issue 1916).** The descend that
+  ends the trip reads the sheet fresh and shows it whole, so the zoom, the origin and
+  the selection the user had on the lower sheet were gone after Netlist > Recreate,
+  Netlist and Run and Convergence Aids' highlight asked from a lower sheet (measured
+  on the build before: the view was the whole sheet, three selected objects came back
+  as none). `ase::with_design_current` now takes both before anything moves (`xschem
+  get view`, and `xschem selection_park`, which takes the selection off the sheet as
+  a value, pins and first-selected object included, without a draw) and
+  `ase::design_trip_home` gives them back after the last descend and after the
+  unsaved edits are read back, only when the window shows the sheet they were taken
+  from (the same file under the same hierarchy path); the engine then checks that the
+  sheet holds the objects the selection was parked from. The one repaint of the trip
+  is the user's own view. A window the trip could not bring home gets neither.
+  **The trip knows the window it left** (`xschem get current_win_path`, taken with the
+  view): a second window of the design can show the same sheet under the same path,
+  and when the trip's own window is closed while its script runs, that other window
+  is the current one at the end. It is then given nothing: not the walk back down by
+  the trip's instance names, not the read-only flag, not the unsaved edits, not the
+  view and the selection, and it is not redrawn (measured before: such a window, one
+  level up, was taken down into the block inside the block and given the closed
+  window's view and selection). The window is told by its path; a window closed and
+  another opened under the same path while one script runs is not told apart.
+  The boxes of the instances are not part of what the trip keeps: on a saved sheet
+  they come back as they were (the descend measures them as the first descend did);
+  on a sheet with an unsaved edit they are measured again when the edits are read
+  back, at the zoom of the trip's descend, and each corner lands within two units of
+  where it was (on boxes 20 to 65 units across, in the suite's fixture).
 * **Why a round trip and not a relaxed guard.** `global_spice_netlist()` netlists
   `xctx->sch[xctx->currsch]` — the level you are standing on
   (`src/spice_netlist.c:359-373`). Simply dropping the guard would silently
@@ -2623,7 +2650,14 @@ what those words settle; D marks the driver's choices of the batch plan
   can be two rows; Find finds the same uses for both.)
 - **R-FIND6 — the order (D).** The design's top sheet first, in instance order; then
   depth first. A schematic that is instantiated several times is searched once and
-  reached through the first path to it (`ase::ui::var_find_order`).
+  reached through the first path to it (`ase::ui::var_find_order`). A sheet is looked
+  up by what the file is, not by its spelling (`ase::ui::var_find_file_key`, which
+  follows a symbolic link that is the last component of the name; issue 1916): the
+  walk lists a sheet once, under the first spelling it met, so a window that shows a
+  block's sheet opened by a link lists it under the link's name while the instance
+  that leads to it names the file. Looked up by spelling, that sheet and every sheet
+  below it were left out of the search. The use still names the file as the design
+  reaches it.
 - **R-FIND7 — the netlist is asked (P).** Only when no instance explains the variable.
   The design's SPICE netlist is written to a scratch file (`ase::ui::var_find_netlist`,
   under `$TMPDIR`, removed afterwards; not the run directory's netlist, and nothing ASE-L
@@ -2648,7 +2682,10 @@ what those words settle; D marks the driver's choices of the batch plan
     ends in a descend that shows the sheet whole: the view is put back exactly (`xschem
     get view`, `xschem set view`, which lets the line width follow the zoom as every zoom
     command does; `xschem origin` does not). The sheet's objects have new session ids
-    after that round trip, as after any way up and down.
+    after that round trip, as after any way up and down. Since issue 1916 the round
+    trip gives the view and the selection back itself, for every door; Find still
+    takes both first, because its selection must be off the sheet before the netlister
+    runs in place.
   One limit: the Redo history of the design window ends, as with any netlist.
   - *The netlist names it* (`ase::ui::var_find_netlist_lines`: a whole word of a line,
     continuation lines joined; not the first word, not on a comment, `.subckt` or `.ends`
@@ -2718,12 +2755,102 @@ something selected). The redo history: the walk's `push_undo()` writes the sheet
 the slot the undo pointer stands on, which already holds that sheet when edits were
 undone; the sheet is read back with `pop_undo(2, 0)`, which moves nothing, and the three
 undo pointers are put back, so the slots a redo reads are untouched (the other hierarchy
-walks, `xschem list_hierarchy` and a netlist, do end the redo history). It refuses, with
+walks, `xschem list_hierarchy`, the hierarchical print and a hierarchical netlist, do end
+the redo history). It refuses, with
 the way out, while a command, a placement, a move or a drawing is under way in the
-window, and when the top it is given is not a readable schematic file (a symbol, a
-directory, no file): the error names it. A top that is the sheet shown under another
-spelling (a `..` on the way, a symbolic link) is the sheet shown, listed once from
-memory.
+window, while a selection box is being dragged (issue 1916: "let the mouse button go or
+press Esc, then ask again"), and when the top it is given is not a readable schematic
+file (a symbol, a directory, no file): the error names it. A sheet reached under two
+spellings (a `..` on the way, a symbolic link) is one sheet, listed once, whether it is
+the sheet shown (from memory), the top or a lower one: the walk tells files apart by
+device and inode where a file has them (`hier_seen_file()`, issue 1916), and by their
+spelling for a generator, a file that is not there and a system without inodes.
+
+**The other walks leave the window as they found it too (issue 1916).** `xschem
+list_hierarchy` and the hierarchical print (`hier_psprint()`) used to end with the zoom
+and origin of the last sheet they loaded, the selection dropped, the window in the last
+sheet's directory (`current_dirname`) and the instances' boxes measured at another zoom;
+the print also turned a green Netlist button grey. Both now take these before anything
+moves and give them back when the sheet is back (`hier_win_keep()`, `hier_win_back()`:
+the zoom and origin, the line width the window drew with and its floor, the boxes and
+flags of the instances, the selection parked as in `hier_instances()`, `current_dirname`,
+`sim_buttons_keep()`), also
+when the print is given up at its file dialog; that return also gives `do_copy_area`
+back (without it the window stopped repainting: a zoom changed the view and the screen
+kept the old picture). The list draws nothing (it used to draw
+every sheet it loaded); the print draws its pages' sheets on the window as before and
+the user's sheet once at the end. Not kept, by the user's ruling on item 2 of issue 1915:
+the Redo history, which these two walks and every hierarchical netlist still end. The
+user's own `xschem netlist` still unselects everything, as it always did.
+
+The line width is put back as it was, not computed again from the zoom: after a
+hierarchical print every line of the window used to be drawn thicker, at every zoom and
+until the session ended. `create_ps()` gives the window back after each page with
+`change_linewidth(xctx->lw)`, and a width given by its figure is written into the floor
+`xctx->min_lw`; the print left the floor at the width of a page. `hier_win_back()` puts
+`xctx->min_lw` and `xctx->lw` back and sets the GCs for them, so the window after the
+list, after the print and after a print given up shows the picture it showed before,
+pixel for pixel, also when the user had set the width by hand (`xschem line_width`).
+
+**Every print gives the line width and its floor back as they were (issue 1916).** The
+same write into the floor sat in the print of one sheet: `xschem print ps_full` and
+`pdf_full` (`create_ps()` for a whole sheet) and the pictures of a given size, `xschem
+print ps|pdf|svg|png <file> <w> <h>` with or without a box (the dispatcher's `print`
+branch, `change_linewidth(save_lw)`). From a view close in (a line 18 pixels wide) the
+floor went from 0 to 18 and the user's next zoom to the same box drew 82 pixels for 18,
+until the session ended. All of them now end on `linewidth_back()` (`src/xinit.c`),
+which puts a width and its floor back as kept and sets the GCs, computing nothing; it is
+what `hier_win_back()` uses too. (`change_linewidth()` is split for it: the half that
+sets the GCs, the selection GCs, the drawing area and the cairo contexts is
+`linewidth_apply()`. Holding `xctx->change_lw` at 0 around `change_linewidth(-1.)`, the
+first form of the cure, gave the X server width 0 instead of 1 for a line thinner than
+a pixel: `XLINEWIDTH` reads that flag.) Since `create_ps()` no longer writes the floor,
+the pages of a hierarchical print no longer depend on the view the window had when the
+print was asked: on the build before, asked from a view close in, the first page was
+printed with lines 1.76 wide for 0.38 (the call for the prolog had already written the
+window's width into the floor); now the pages are the ones that build printed from the
+whole sheet. Not changed: after `xschem print ps_full` the window shows the
+whole sheet, as it always did, with the line width of the view before until the next
+zoom. The one other place that gave the window its width back by its figure was
+`draw()` in the view that shows only the probes (`xschem only_probes`): the highlights
+are drawn 3 wide and the window's width came back through `change_linewidth()`, at
+every draw. From a view close in, switching the view on set the floor to 19, and the
+next zoom to the same box drew a line 89 pixels wide for 19, also after the view was
+switched off. It uses `linewidth_back()` now. What still writes the floor is what is
+meant to: a width the user gives (`xschem line_width`, `xschem set line_width`,
+Ctrl-plus and Ctrl-minus, the start-up option).
+
+**`xschem netlist -noalert` raises no modal box (issue 1916).** With a netlist directory
+that cannot be made it used to raise three (two `tk_messageBox` of `set_netlist_dir`,
+then the dispatcher's `alert_`), on every road (`-internal`, `-nohier`), and to answer
+with whatever the last command inside had left (the name of the netlist directory it
+gave back). The flag now reaches `set_netlist_dir` (its third argument `quiet`, through
+`set_netlist_dir_alert()` in `src/actions.c`; the options are read before the directory
+is first asked for): no box, the reason on stderr, the answer `1`, and with `-messages`
+a sentence that names the directory and the way out. Without `-noalert` the three boxes
+are raised as before, and so are those of every other caller of `set_netlist_dir` (the
+Simulation menu's Set netlist Dir and its local-directory choices, the Shift-N key,
+Simulate, Waves and Edit netlist, the start of the program): those are the user's own
+doors. The answer `1` for a netlist that was not written is new for them too.
+
+**A netlist that cannot open its file keeps nothing (issue 1916).** With a netlist
+directory that is there and cannot be written, each of the five netlisters returned
+before it wrote a line and kept what it had set up: its tables (about half a megabyte a
+try for SPICE) and the step `push_undo()` had put on the undo stack, so the first Undo
+after it changed nothing. That return now frees the tables and puts the undo pointers
+back (`undo_push_keep()`, `undo_push_drop()`). `xschem netlist -internal` reads the
+colours of the two buttons only on the branch that gives them back (`sim_buttons_keep()`),
+with or without a netlist written.
+
+**A current-level netlist leaves the undo history as it found it (issue 1916).** The five
+netlisters call `push_undo()` for every run and read the sheet back with `pop_undo(4, 0)`
+only in a hierarchical one, so `xschem netlist -nohier` and Shift-N left a step on the
+undo stack: the user's first Undo after them changed nothing, and an edit
+undone before them could no longer be redone. A run with `global` 0 now ends on
+`undo_push_drop()`: the next Undo takes the user's last edit and the Redo history is the
+one from before the netlist. The netlist written is the same, byte for byte. A
+hierarchical netlist is as it was: its next Undo takes the last edit, and it ends the
+Redo history (the ruling on item 2 of issue 1915).
 
 Limits: an instance name with a dot in it cannot be walked to (the walker splits a path
 at dots). A polygon of which only some points were selected comes back unselected after

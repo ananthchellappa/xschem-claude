@@ -12741,15 +12741,18 @@ void draw(void)
       sel_dim_apply(dim == 1);
     }
     if(xctx->only_probes) build_colors(1.0, 0);
+    /* The probes of the only-probes view are drawn 3 wide, and the window's own width comes
+     * back after them. linewidth_back() (xinit.c), not change_linewidth(): a width given by
+     * its figure is written into the floor xctx->min_lw, so every draw of this view left
+     * the floor at the window's width and each zoom computed a thicker line from it, also
+     * after the view was switched off (issue 1916, the cause of the prints' defect). */
     if(xctx->only_probes) {
       xctx->save_lw = xctx->lw;
-      xctx->lw=3.0;
-      change_linewidth(xctx->lw);
+      linewidth_back(3.0, xctx->min_lw);
     }
     draw_hilight_net(xctx->draw_window);
     if(xctx->only_probes) {
-      xctx->lw = xctx->save_lw;
-      change_linewidth(xctx->save_lw);
+      linewidth_back(xctx->save_lw, xctx->min_lw);
     }
     /* pin markers (issue 1724): after the net highlights and the line-width
      * restore above, before the pixmap reaches the window. Its own call and not

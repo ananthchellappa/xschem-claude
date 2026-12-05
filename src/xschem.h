@@ -3195,11 +3195,13 @@ extern unsigned int hash_file(const char *f, int skip_path_lines);
 extern void here(double i);
 extern void print_version(void);
 extern int set_netlist_dir(int what, const char *dir);
+extern int set_netlist_dir_alert(int what, const char *dir, int alert);
 extern void netlist_options(int i);
 extern int  check_lib(int what, const char *s);
 extern int floaters_from_selected_inst();
 extern void select_all(void);
 extern void change_linewidth(double w);
+extern void linewidth_back(double lw, int min_lw);
 extern int copy_hierarchy_data(const char *from_win_path, const char *to_win_path);
 extern int schematic_in_new_window(int new_process, int dr, int force, int win);
 /* issue 0258: 0 nothing done, 1 opened, 2 switched to the window already holding it, 3 refused */
@@ -3700,6 +3702,9 @@ extern void store_arc(int pos, double x, double y, double r, double a, double b,
  * section 5, invariant I6). */
 extern int undo_shield_push(void);
 extern void undo_shield_pop(int saved);
+/* issue 1916: a netlister that cannot open its file leaves no step on the undo stack */
+extern void undo_push_keep(int *ptr);
+extern void undo_push_drop(const int *ptr);
 extern void hier_psprint(char **res, int what);
 /* issue 1909: the hierarchy as a list, for `xschem hier_instances` (scheduler.c). Rides
  * hier_psprint()'s walk and its save/restore pair, and leaves the window as it was: the

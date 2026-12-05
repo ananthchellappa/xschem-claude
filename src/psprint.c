@@ -260,6 +260,7 @@ static int ps_embedded_graph(int i, double rx1, double ry1, double rx2, double r
   int save, save_draw_window, save_draw_grid, rwi, rhi;
   const double max_size = 2500.0;
   int d_c;
+  int save_min_lw; /* the floor of the line width (issue 1916, linewidth_back()) */
   unsigned char* jpgData = NULL;
   size_t fileSize = 0;
   /*
@@ -303,6 +304,7 @@ static int ps_embedded_graph(int i, double rx1, double ry1, double rx2, double r
   rhi = (int)(rh * scale + 1.0);
   dbg(1, "graph size, saving zoom : %dx%d\n", rwi, rhi);
   save_restore_zoom(1, &zi);
+  save_min_lw = xctx->min_lw;
   xctx->lw *= scale;
   set_viewport_size(rwi, rhi, xctx->lw);
 
@@ -357,7 +359,7 @@ static int ps_embedded_graph(int i, double rx1, double ry1, double rx2, double r
   save_restore_zoom(0, &zi);
   resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
   dbg(1, "restore zoom + resetwin: %dx%d\n", xctx->xrect[0].width, xctx->xrect[0].height);
-  change_linewidth(xctx->lw);
+  linewidth_back(zi.savelw, save_min_lw);
   tclsetboolvar("dark_colorscheme", d_c);
   build_colors(0, 0);
   draw();
@@ -2119,6 +2121,7 @@ void create_ps(char **psfile, int what, int fullzoom, int eps)
   int old_grid;
   const char *textfont;
   static Zoom_info zi;
+  static int save_min_lw = 0; /* the floor of the line width, kept with zi (issue 1916) */
   Hilight_hashentry *entry;
 
   dbg(1, "create_ps(): what = %d, fullzoom=%d\n", what, fullzoom);
@@ -2179,6 +2182,7 @@ void create_ps(char **psfile, int what, int fullzoom, int eps)
   if(fullzoom == 1) {
     /* save size and zoom factor */
     save_restore_zoom(1, &zi);
+    save_min_lw = xctx->min_lw;
     /* this zoom only done to reset lw */
     zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
     /* adjust aspect ratio to paper size */
@@ -2536,7 +2540,10 @@ void create_ps(char **psfile, int what, int fullzoom, int eps)
   if(fullzoom == 1) {
     save_restore_zoom(0, &zi);
     resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-    change_linewidth(xctx->lw);
+    /* the width the window drew with AND its floor (issue 1916): change_linewidth(xctx->lw)
+     * wrote the width into the floor, so every zoom after a whole-sheet print drew thicker
+     * lines, and each page of a hierarchical print was printed thicker than the one before */
+    linewidth_back(zi.savelw, save_min_lw);
     zoom_full(1, 0, 0 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
   }
 

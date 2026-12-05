@@ -69,6 +69,32 @@ void undo_shield_pop(int saved)
   xctx->no_undo = saved;
 }
 
+/* issue 1916: a netlister calls push_undo() before it opens its file, and reads that step
+ * back with pop_undo(4, 0) only at the end of a hierarchical run. On its two other ways out
+ * the step stayed on the undo stack, and the user's first Undo afterwards changed nothing:
+ * the return for a file that cannot be opened, and the end of a current-level run (`xschem
+ * netlist -nohier`, Shift-N). undo_push_keep() before the push notes where the three
+ * pointers stand; undo_push_drop() on those two ways out puts them back by hand, as
+ * hier_instances() does (its note says why that is the whole of a push: the slot the
+ * pointer stood on holds the sheet as it is, and the slots a redo reads are above it), so
+ * the Redo history is the one from before the netlist too.
+ * The tail only upwards: a push at the head of a full ring has overwritten the oldest slot.
+ * Nothing moves when the push did not take (undo switched off for a current-level run). */
+void undo_push_keep(int *ptr)
+{
+  ptr[0] = xctx->cur_undo_ptr;
+  ptr[1] = xctx->head_undo_ptr;
+  ptr[2] = xctx->tail_undo_ptr;
+}
+
+void undo_push_drop(const int *ptr)
+{
+  if(xctx->cur_undo_ptr != ptr[0] + 1) return;
+  xctx->cur_undo_ptr = ptr[0];
+  xctx->head_undo_ptr = ptr[1];
+  if(xctx->tail_undo_ptr < ptr[2]) xctx->tail_undo_ptr = ptr[2];
+}
+
 static void instdelete(int n, int x, int y)
 {
   Instentry *saveptr, **prevptr, *ptr;

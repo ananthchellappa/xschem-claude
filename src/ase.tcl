@@ -22555,6 +22555,29 @@ proc ase::with_design_current {dpath script} {
   ## longer remembers where we came from, and there is nothing else that does.
   set names [ase::hier_instnames]
 
+  ## ISSUE 1916 -- THE VIEW AND THE SELECTION ARE PART OF "WHERE THEY WERE". The
+  ## descend that ends the trip shows the sheet whole and reads it fresh, so the
+  ## zoom, the origin and the selection the user had on the lower sheet were
+  ## gone after every door through here (Netlist > Recreate, Netlist and Run,
+  ## Convergence Aids' highlight; Find in design repaired it for itself). Taken
+  ## here, before anything moves, and given back below once the window is
+  ## demonstrably home. The selection is PARKED (`xschem selection_park`): it
+  ## comes off the sheet as a value, with the pins and the first-selected
+  ## object, without a draw.
+  set entrypath {}
+  catch {set entrypath [xschem get sch_path]}
+  ## AND THE WINDOW. The sheet and its hierarchy path do not name a window: a
+  ## second window of the design can show the same sheet under the same path.
+  ## Everything the trip gives back below it owes to THIS window; when the
+  ## window is gone by then (closed while the script ran), nothing is given to
+  ## whichever window is current in its place.
+  set entrywin {}
+  catch {set entrywin [xschem get current_win_path]}
+  set view {}
+  catch {set view [xschem get view]}
+  set parked {}
+  catch {set parked [xschem selection_park]}
+
   ## no_draw FOR THE TRIP. Without it every level on the way up and every level
   ## on the way back repaints -- on the user's two-level bench that is four full
   ## draws nobody asked for, in the middle of a button press. Restored below and
@@ -22586,9 +22609,27 @@ proc ase::with_design_current {dpath script} {
   ##
   ## Bounded by the ENTRY currsch, never by 0 (op_annot I6): this trip's job is
   ## to put the user back where THEY were, not at the top.
-  set back [catch {ase::hier_redescend $names $cur} berr]
-  catch {xschem set readonly $ro}
-  if {!$back && $carry && $entrysch ne {}} {
+  ##
+  ## Issue 1916: all of it is owed to the window the trip left from, so first:
+  ## is that window still the current one? When it was closed during the trip
+  ## another window is current now, and walking IT down by this trip's names,
+  ## giving it this trip's read-only flag or its unsaved edits would change a
+  ## sheet the trip never touched (measured: a second window one level up was
+  ## taken down into the block inside the block, with the closed window's view
+  ## and selection).
+  set gone 0
+  if {$entrywin ne {}} {
+    set wnow {}
+    catch {set wnow [xschem get current_win_path]}
+    if {$wnow ne $entrywin} { set gone 1 }
+  }
+  set back 0
+  set berr {}
+  if {!$gone} {
+    set back [catch {ase::hier_redescend $names $cur} berr]
+    catch {xschem set readonly $ro}
+  }
+  if {!$gone && !$back && $carry && $entrysch ne {}} {
     ## The edits, back into the buffer -- but only once we are demonstrably
     ## home. A load_backup against the wrong level would pour one cell's
     ## unsaved edits into a different cell's buffer.
@@ -22603,8 +22644,18 @@ proc ase::with_design_current {dpath script} {
       catch {unset ::autosave_backup}
     }
   }
-  catch {xschem set no_draw $nd}
-  if {!$nd} { catch {xschem redraw} }
+  ## Issue 1916: the view and the selection, only on the sheet they were taken
+  ## from (after the load_backup above, which reads the entry buffer back; the
+  ## engine then checks that the sheet holds the objects the selection was
+  ## parked from). `xschem set view`, not `xschem origin`: that one leaves the
+  ## line width of the zoom the window came from. Before the redraw below, so
+  ## the one paint of the trip is the user's own view.
+  catch {ase::design_trip_home $entrysch $entrypath $view $parked $entrywin}
+  ## no_draw is the window's own: the one of a window that is gone went with it
+  if {!$gone} {
+    catch {xschem set no_draw $nd}
+    if {!$nd} { catch {xschem redraw} }
+  }
 
   ## WHICH ERROR THE CALLER SEES WHEN BOTH HALVES FAILED. The script's, with
   ## -options, so the original message and its stack survive -- it is what the
@@ -22618,6 +22669,33 @@ proc ase::with_design_current {dpath script} {
   }
   if {$back} { return -code error $berr }
   return $res
+}
+
+# Issue 1916. The end of ase::with_design_current's round trip: give the window
+# the view and the selection it had on the sheet the trip left from. 1 when the
+# window shows that sheet again (the same file under the same hierarchy path),
+# and then both are put back; 0 when it does not (the trip stranded the user
+# somewhere else), and then nothing is touched: a selection belongs to the
+# objects of one sheet and a view to its drawing.
+#   view     what `xschem get view` answered, or {} for "leave the view"
+#   parked   what `xschem selection_park` answered, or {} for "leave it"
+#   win      what `xschem get current_win_path` answered when the trip left, or
+#            {} for "do not ask". Another window can show the same sheet under
+#            the same path; when the trip's own window was closed in the middle
+#            that other window is the current one, and it is given nothing.
+proc ase::design_trip_home {sheet path view parked {win {}}} {
+  set now {} ; set pnow {}
+  catch {set now [xschem get schname]}
+  catch {set pnow [xschem get sch_path]}
+  if {$sheet eq {} || $now ne $sheet || $pnow ne $path} { return 0 }
+  if {$win ne {}} {
+    set wnow {}
+    catch {set wnow [xschem get current_win_path]}
+    if {$wnow ne $win} { return 0 }
+  }
+  if {[llength $view] == 3} { catch {xschem set view $view} }
+  if {$parked ne {}} { catch {xschem selection_unpark $parked} }
+  return 1
 }
 
 # --- Netlist ----------------------------------------------------------------

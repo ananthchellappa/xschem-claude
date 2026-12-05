@@ -516,16 +516,21 @@ foreach eng {disk memory} {
         check "P $eng asked twice more: objects, level, zoom, selection, highlights as they were" \
             [lmap k {objects level zoom selection hilights modified} {expr {[dict get $c $k] eq [dict get $d $k]}}] \
             {1 1 1 1 1 1}
-        # control: the walk this command is built on DOES move the view
+        # The walk this command is built on. Until issue 1916 it was the control
+        # here: `xschem list_hierarchy` moved the view, dropped the selection and
+        # left the window in the last sheet's directory. It leaves them now
+        # (tests/headless/test_walks_leave_window_1916.tcl holds each word, and
+        # was red on the build before); this row holds that the two walks agree.
         xschem zoom_box -50 -50 450 300
         set z1 [list [xschem get zoom] [xschem get xorigin] [xschem get yorigin]]
         set d1 [xschem get current_dirname]
         xschem select instance 2
+        set s1 [xschem get lastsel]
         xschem list_hierarchy
-        check "P $eng control: `xschem list_hierarchy`, the same walk, moves the view, drops the selection and leaves the window in the last sheet's directory (so the rows above can fail); the time the file was read at it keeps (issue 1913)" \
-            [list [expr {[list [xschem get zoom] [xschem get xorigin] [xschem get yorigin]] ne $z1}] \
-                  [xschem get lastsel] [expr {[xschem get current_dirname] ne $d1}] \
-                  [expr {[regexp -all {Warning} [xschem check_symbols]] > 0}]] {1 0 1 0}
+        check "P $eng `xschem list_hierarchy`, the same walk, leaves the view, the selection and the sheet's directory too (issue 1916); the time the file was read at it keeps (issue 1913)" \
+            [list [expr {[list [xschem get zoom] [xschem get xorigin] [xschem get yorigin]] eq $z1}] \
+                  [expr {$s1 > 0 && [xschem get lastsel] == $s1}] [expr {[xschem get current_dirname] eq $d1}] \
+                  [expr {[regexp -all {Warning} [xschem check_symbols]] > 0}]] {1 1 1 0}
         xschem undo_type disk
     }
 }

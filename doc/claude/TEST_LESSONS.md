@@ -768,6 +768,44 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   dragged farther than the other side is long, came back with the dragged side GONE (issue
   1741, row H4). When a row's wire set is short by one, read the trace for `overshoot: TRIM`.
 
+- **`xschem netlist <file>` into a directory that cannot be made stops on modal boxes**
+  (issue 1916): `set_netlist_dir` raises `tk_messageBox` from Tcl, twice, before the
+  dispatcher's own `alert_`. Until issue 1916 `-noalert` kept none of the three away, and
+  a suite sat on the first until `run_suites.sh` killed it at its timeout, with the last
+  `ok:` line one band earlier. With `-noalert` there is no box now (the answer is `1`,
+  and a sentence under `-messages`). Without it, and for every other caller of
+  `set_netlist_dir` (Shift-N, Simulate, Waves), answer `tk_messageBox` and `alert_` for
+  the row and count them, or use a directory that is there and read-only: that one
+  reaches the netlister, which returns without a box. Without a display none is raised,
+  so the stall is the display arm's.
+- **Read the answer of a command on its failure road too** (issue 1916). `xschem netlist`
+  into a directory that cannot be made answered rc 0 and the NAME of the netlist
+  directory: the branch set no result there, so the answer was what the last Tcl call
+  inside (`set_netlist_dir`) had left. A row that read only the return code was green.
+- **A picture row holds the width the X server is given only at the zoom it was taken
+  at** (issue 1916). `XLINEWIDTH` (`src/xschem.h`) reads `xctx->change_lw`: with the flag
+  0 a line thinner than one pixel is given as width 0, with it 1 as width 1. A cure that
+  held the flag at 0 around `change_linewidth(-1.)` was green on every picture row taken
+  at a view close in, and changed pixels at the user's next redraw of a view far out.
+  When a row guards how lines are drawn, take it once at a view where `xschem get
+  line_width` is below 1 and once where it is 2 or more (the floor `xschem get min_lw`
+  only shows from 2).
+- **A row about what a command LEFT compares with what stood BEFORE the command, and reads
+  it before anything in the suite zooms** (issue 1916). Row P of
+  `test_walks_leave_window_1916` compared the window after the hierarchical print with a
+  redraw after the print and was green while every line was drawn thicker than before it.
+  And a picture row placed after a fixture row that called `xschem zoom_full` and
+  `xschem set view` (the suite's `whole_sheet`) could not see a line width the walk had
+  left in the GCs: any zoom computes the width again. Take the first snapshot before the
+  command and the redraw's snapshot right after it; `xschem get line_width` and
+  `xschem get min_lw` read the width and its floor without a display, the GCs only show
+  in pixels.
+- **A control row that asserts a defect turns red the day the defect is cured.** Band P of
+  `test_ase_find_var_1909` held "`xschem list_hierarchy`, the same walk, moves the view,
+  drops the selection ..." as the proof that its rows could fail; issue 1916 cured the walk
+  and the row had to be turned round. When a row leans on another command's misbehaviour,
+  say in the row which issue would end it, and grep the suites for the command's name
+  before curing it.
 - **A fixture schematic with no instance is loaded in symbol mode, and netlisting it stops
   on a question.** `load_schematic()` switches the netlisting mode for a sheet that has no
   instance; `ase::netlist` on it then pops "Please Set netlisting mode (Options menu)" and a

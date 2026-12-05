@@ -566,6 +566,20 @@ startup_quiz::add make-editable {
          && ![P_has src/xschem.tcl {-label "Unlock"}] && ![P_has src/xschem.tcl {-label "Read only"}]
          && [P_has src/actions.csv {edit.pop,command,edit,Pop,Ctrl+E,xschem go_back}]}
 }
+# Issue 1916.
+startup_quiz::add hier-round-trip-keeps-view {
+  type tf  kind shipped  topic {Hierarchy}
+  q   {After Netlist and Run started while the schematic window shows the inside of a block,
+       the window is back on that sheet at the zoom you had, with the same objects selected.}
+  ok  true
+  why {The netlist is made from the test bench at the top, so the window goes up and comes
+       back down. Since issue 1916 it comes back with your zoom, origin and selection, for
+       Netlist > Recreate and the Convergence Aids highlight too. A hierarchical PDF print
+       and xschem list_hierarchy leave the view and the selection as they were as well.}
+  proof {[P_proc ::ase::design_trip_home] && [P_body ::ase::with_design_current {ase::design_trip_home $entrysch $entrypath $view $parked}]
+         && [P_body ::ase::design_trip_home {xschem selection_unpark $parked}] && [P_sub selection_park]
+         && [P_has src/spice_netlist.c {hier_win_back(win, what & 1);}]}
+}
 
 # --------------------------------------------------------------- Windows and tabs
 startup_quiz::add tab-detach {

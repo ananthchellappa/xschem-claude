@@ -11383,17 +11383,37 @@ proc ase::ui::var_find_inst_use {name inst} {
   return {}
 }
 
+# One name for one file, whatever it was called: `file normalize` follows the
+# symbolic links on the way to a file and NOT one that is the last component.
+# Normalizing a name inside the path makes that component one on the way.
+proc ase::ui::var_find_file_key {f} {
+  if {[catch {file dirname [file normalize [file join $f .find_key]]} k]} {
+    return [file normalize $f]
+  }
+  return $k
+}
+
 # PURE. The schematics of `xschem hier_instances`' answer in the order Find
 # goes through them: the design's top sheet, then depth first, each schematic
 # once, reached through the first path to it. Answers
 #     {<file> <instance names from the top> <instances>} ...
 # A file listed twice (the sheet shown, from memory, and the same file read
 # again) is taken from its FIRST listing, so an edit that is not saved counts.
+#
+# The lookup is by what the file IS (var_find_file_key), not by its spelling:
+# `xschem hier_instances` lists a sheet once, under the first spelling it met
+# (the sheet shown, from memory), and tells files apart by device and inode
+# (hier_seen_file(), issue 1916). A window that shows a block's sheet opened by
+# a symbolic link lists it under the link's name, while the instance that leads
+# to it names the file itself; looked up by spelling, that sheet and every
+# sheet below it were not read. The file ANSWERED is still the spelling the
+# design reaches it by (the top as given, a lower sheet as its instance names
+# it): that is the name the window shows after Find has gone there.
 proc ase::ui::var_find_order {hier top} {
   set byfile [dict create]
   foreach e $hier {
-    set f [file normalize [lindex $e 0]]
-    if {![dict exists $byfile $f]} { dict set byfile $f [lindex $e 1] }
+    set k [ase::ui::var_find_file_key [lindex $e 0]]
+    if {![dict exists $byfile $k]} { dict set byfile $k [lindex $e 1] }
   }
   set out {}
   set seen [dict create]
@@ -11401,9 +11421,10 @@ proc ase::ui::var_find_order {hier top} {
   while {[llength $stack]} {
     lassign [lindex $stack 0] f path
     set stack [lrange $stack 1 end]
-    if {[dict exists $seen $f] || ![dict exists $byfile $f]} { continue }
-    dict set seen $f 1
-    set insts [dict get $byfile $f]
+    set k [ase::ui::var_find_file_key $f]
+    if {[dict exists $seen $k] || ![dict exists $byfile $k]} { continue }
+    dict set seen $k 1
+    set insts [dict get $byfile $k]
     lappend out [list $f $path $insts]
     set kids {}
     foreach i $insts {
@@ -11917,7 +11938,10 @@ proc ase::ui::var_find_netlist {key dpath} {
 #   the view        when the window stands on a lower sheet, the netlist is
 #                   written by a round trip to the design's top sheet and back
 #                   (ase::with_design_current), and the descend that ends it
-#                   shows the sheet whole.
+#                   shows the sheet whole. Since issue 1916 the round trip
+#                   gives the view and the selection back itself, for every
+#                   door; Find still takes both first, because its selection
+#                   must be off the sheet before the netlister runs in place.
 # The Netlist button and the user's hook are the netlist's own business
 # (`xschem netlist -internal`), and the time the file was read at the
 # netlister's (issue 1913).

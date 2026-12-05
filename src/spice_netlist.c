@@ -517,16 +517,26 @@ int hier_psprint_dest_exists(const char *dest)
   return str_hash_lookup(&pspage_table, dest, "", XLOOKUP) != NULL;
 }
 
+/* issue 1916: what the walk owes the window beyond the sheet (the block above hier_win_keep()) */
+static void *hier_win_keep(void);
+static void hier_win_back(void *kept, int redraw);
+
 /*
  * what:
  * 1 : ps/pdf print
  * 2 : list hierarchy
  * 4 : collect the page destination names a `what & 1` run would emit (H1b, above).
  *     Draws nothing and writes no file; takes the print pass's noprint_libs filter.
+ *
+ * issue 1916: the print and the list (`what & 3`) leave the window as they found it: the view,
+ * the selection, current_dirname and the colours of the Netlist and Simulate buttons come back
+ * with the sheet (hier_win_keep(), hier_win_back()). The list draws nothing; the print draws
+ * every page's sheet on the window, as it always did, and the user's sheet once at the end.
  */
 void hier_psprint(char **res, int what)  /* netlister driver */
 {
   int i, save;
+  void *win = NULL; /* issue 1916 */
   char *subckt_name;
   char filename[PATH_MAX];
   char *abs_path = NULL;
@@ -539,6 +549,8 @@ void hier_psprint(char **res, int what)  /* netlister driver */
   /* issue 0498: caller's xctx->no_undo, parked while this walk owns the undo slot */
   int undo_saved;
 
+  /* before the collect pass below, whose unselect_all() would take the selection first */
+  if(what & 3) win = hier_win_keep();
   if(what & 1) {
     /* issue 1334: collect the destination names this export will really emit, BEFORE the
      * first page is drawn -- the links on page 1 point at children paged later, so the set
@@ -610,7 +622,15 @@ void hier_psprint(char **res, int what)  /* netlister driver */
   }
   save = xctx->do_copy_area;
   xctx->do_copy_area = 0;
-  if((what & 1)  && !ps_draw(1, 1, 0)) return; /* prolog */
+  if((what & 1)  && !ps_draw(1, 1, 0)) { /* prolog */
+    /* issue 1916: a print given up at the file dialog. The flag zeroed one line above is
+     * given back: with it left at 0 no redraw of this window reached the screen any more
+     * (draw() copies its pixmap to the window only while the flag is set). The print drew
+     * nothing, so the window is given back without a redraw. */
+    xctx->do_copy_area = save;
+    hier_win_back(win, 0);
+    return;
+  }
   /* issue 0498: shield this walk's own save/restore pair from a leaked `xschem set no_undo 1`
    * (see undo_shield_push(), netlist.c). UNCONDITIONAL: hier_psprint always descends, so the
    * pop_undo(2, 0) / pop_undo(4, 0) below are always owed. The one early return above this
@@ -670,8 +690,9 @@ void hier_psprint(char **res, int what)  /* netlister driver */
             load_schematic(1,filename, 0, 1);
             get_additional_symbols(1);
             /* do a zoom with draw, this is needed to load embedded images into r->extraptr
-             *        |   */
-            zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
+             *        |
+             * issue 1916: the list (`what == 2`) prints no image and draws no sheet */
+            zoom_full(what != 2, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
             if(what & 1) ps_draw(2, 1, 0); /* page */
             if(what & 4) hier_psprint_record_dest(); /* issue 1334 */
             if(what & 2) { /* print cellname */
@@ -709,6 +730,8 @@ void hier_psprint(char **res, int what)  /* netlister driver */
     str_hash_free(&pshier_table);
     str_hash_free(&psparent_table);     /* ITEM H6 */
   }
+  /* issue 1916: last, after the trailer, which shows the sheet whole once more */
+  hier_win_back(win, what & 1);
 }
 
 /* ------------------------------------------------------------------------------------------
@@ -1064,6 +1087,123 @@ void sim_buttons_keep(int put, char **kept)
   }
 }
 
+/* ------------------------------------------------------------------------------------------
+ * issue 1916: what a walk that loads sheets and comes back owes the window it ran in, beyond
+ * the sheet itself (the walk's own push_undo() and pop_undo() pair gives that back):
+ *  - the view. hier_psprint() zooms every sheet it loads to its full extent, and the sheet it
+ *    started from before the first one, so the zoom and origin afterwards were those of the
+ *    last sheet loaded;
+ *  - the line width the window drew with (it follows the zoom, or the user set it by hand)
+ *    and its floor (xctx->min_lw), which the print raises with every page (the note in
+ *    hier_win_back());
+ *  - every instance's cached bounding box and flags: the sheet comes back while the last
+ *    sheet's zoom is in force, and the boxes of the texts are measured at the zoom in force
+ *    (the note on the fixed point in hier_psprint(), whose collect pass keeps the same);
+ *  - the selection, parked (hier_sel_park()), so that unselect_all() finds nothing to do;
+ *  - current_dirname: load_schematic() leaves the directory of the last sheet loaded;
+ *  - the colours of the Netlist and Simulate buttons (sim_buttons_keep()).
+ * hier_win_keep() before anything moves, hier_win_back() when the sheet is back. `redraw`:
+ * the walk drew other sheets on the window, so the user's sheet is drawn once.
+ * The Redo history is NOT kept here (the user's ruling on item 2 of issue 1915: leave it).
+ * ------------------------------------------------------------------------------------------ */
+typedef struct {
+  double xorigin, yorigin, zoom;
+  double lw;              /* the line width the window drew with */
+  int min_lw;             /* and its floor */
+  double *bb;             /* per instance x1 y1 x2 y2 xx1 yy1 xx2 yy2 */
+  int *fl;                /* per instance flags */
+  int n;                  /* instances the two arrays above were sized for */
+  char dirname[PATH_MAX];
+  Hier_sel sel;
+  char *buttons[2];
+} Hier_win;
+
+static void *hier_win_keep(void)
+{
+  Hier_win *w = my_calloc(_ALLOC_ID_, 1, sizeof(Hier_win));
+  int i;
+
+  w->xorigin = xctx->xorigin;
+  w->yorigin = xctx->yorigin;
+  w->zoom = xctx->zoom;
+  w->lw = xctx->lw;
+  w->min_lw = xctx->min_lw;
+  w->n = xctx->instances;
+  if(w->n > 0) {
+    w->bb = my_malloc(_ALLOC_ID_, sizeof(double) * 8 * (size_t)w->n);
+    w->fl = my_malloc(_ALLOC_ID_, sizeof(int) * (size_t)w->n);
+    for(i = 0; i < w->n; ++i) {
+      w->bb[8*i+0] = xctx->inst[i].x1;  w->bb[8*i+1] = xctx->inst[i].y1;
+      w->bb[8*i+2] = xctx->inst[i].x2;  w->bb[8*i+3] = xctx->inst[i].y2;
+      w->bb[8*i+4] = xctx->inst[i].xx1; w->bb[8*i+5] = xctx->inst[i].yy1;
+      w->bb[8*i+6] = xctx->inst[i].xx2; w->bb[8*i+7] = xctx->inst[i].yy2;
+      w->fl[i] = xctx->inst[i].flags;
+    }
+  }
+  my_strncpy(w->dirname, xctx->current_dirname, S(w->dirname));
+  sim_buttons_keep(0, w->buttons);
+  hier_sel_park(&w->sel);
+  return w;
+}
+
+static void hier_win_back(void *kept, int redraw)
+{
+  Hier_win *w = (Hier_win *)kept;
+  int i;
+
+  if(!w) return;
+  xctx->xorigin = w->xorigin;
+  xctx->yorigin = w->yorigin;
+  xctx->zoom = w->zoom;
+  xctx->mooz = 1 / w->zoom;
+  /* The line width the window drew with, and its floor: put back as they were, not computed
+   * again. The walk's zooms leave the width of the last sheet's whole view in xctx->lw and in
+   * the GCs; and create_ps() gives the window back after every page with
+   * change_linewidth(xctx->lw), which writes a width given by its figure into xctx->min_lw:
+   * after a hierarchical print the floor was the width of a page, and every line of the
+   * window was drawn thicker from then on, at every zoom. linewidth_back() (xinit.c) computes
+   * nothing: it sets the GCs and the drawing area for the width kept. (Not
+   * change_linewidth(-1.) with xctx->change_lw held at 0: XLINEWIDTH reads that flag, and a
+   * line thinner than one pixel was then given to the X server as width 0 instead of 1.) */
+  linewidth_back(w->lw, w->min_lw);
+  if(w->bb) {
+    if(xctx->instances == w->n) for(i = 0; i < w->n; ++i) {
+      xctx->inst[i].x1  = w->bb[8*i+0]; xctx->inst[i].y1  = w->bb[8*i+1];
+      xctx->inst[i].x2  = w->bb[8*i+2]; xctx->inst[i].y2  = w->bb[8*i+3];
+      xctx->inst[i].xx1 = w->bb[8*i+4]; xctx->inst[i].yy1 = w->bb[8*i+5];
+      xctx->inst[i].xx2 = w->bb[8*i+6]; xctx->inst[i].yy2 = w->bb[8*i+7];
+      xctx->inst[i].flags = w->fl[i];
+    }
+    my_free(_ALLOC_ID_, &w->bb);
+    my_free(_ALLOC_ID_, &w->fl);
+  }
+  my_strncpy(xctx->current_dirname, w->dirname, S(xctx->current_dirname));
+  hier_sel_unpark(&w->sel);
+  sim_buttons_keep(1, w->buttons);
+  my_free(_ALLOC_ID_, &w);
+  if(redraw) draw();
+}
+
+/* issue 1916: has the walk of hier_instances() met this FILE already? Asked by what the file
+ * is, its device and inode, where a file has them, so that one sheet reached under two
+ * spellings (a `..` on the way, a symbolic link) is one sheet whether it is the sheet shown,
+ * the top or a lower one. A generator, a file that is not there and a system without inodes
+ * are told apart by their spelling. Answers 1 when it was met before; else notes it. */
+static int hier_seen_file(Str_hashtable *seen, const char *filename)
+{
+  char key[PATH_MAX + 80];
+#ifdef __unix__
+  struct stat st;
+  if(!is_generator(filename) && !stat(filename, &st)) {
+    my_snprintf(key, S(key), "%lu:%lu", (unsigned long)st.st_dev, (unsigned long)st.st_ino);
+  } else
+#endif
+  {
+    my_snprintf(key, S(key), "name:%s", filename);
+  }
+  return str_hash_lookup(seen, key, "", XINSERT_NOREPLACE) != NULL;
+}
+
 /* Does a SPICE netlist of the design write the INSIDE of symbol i? The conditions are the
  * netlister's, in its order:
  *  global_spice_netlist()  the symbol is not spice_ignore'd or shorted (and not lvs_ignore'd
@@ -1141,7 +1281,7 @@ static void hier_instances_sheet(Tcl_DString *ds, int lvs_ignore)
 /* `top`: NULL or "" for "the sheet shown and what is under it"; else a schematic file that
  * is listed second (read from disk) when it is not the sheet shown, with what is under it.
  * Returns 0, or 1 when it refused, with the reason in *why (static storage): a busy window, a
- * placement under way, a top that is not a readable schematic file. */
+ * placement or a selection box under way, a top that is not a readable schematic file. */
 int hier_instances(Tcl_DString *ds, const char *top, const char **why)
 {
   int i;
@@ -1159,7 +1299,6 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
   char *save_format = NULL;
   static char whybuf[2 * PATH_MAX + 300];
   int save_cur, save_head, save_tail, pushed;
-  int top_is_shown = 0;
   char *buttons[2];
 
   *why = "";
@@ -1173,6 +1312,14 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
            "end it or press Esc, then ask again";
     return 1;
   }
+  /* issue 1916: a selection box being dragged is a gesture under way like those above; the
+   * walk parks the selection the box is about to add to, and the release would land on a
+   * sheet that was read back in between */
+  if(xctx->ui_state & STARTSELECT) {
+    *why = "xschem hier_instances: a selection box is being dragged in this window; "
+           "let the mouse button go or press Esc, then ask again";
+    return 1;
+  }
   /* the top, checked before anything moves: load_schematic() reads a symbol or a directory as
    * an (empty) schematic and the answer would list it as one */
   if(top && top[0]) {
@@ -1180,7 +1327,6 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
     if(!is_generator(abs_top)) {
       const char *ext = strrchr(abs_top, '.');
       const char *bad = NULL;
-      struct stat shown;
       if(stat(abs_top, &buf)) bad = "there is no such file";
       else if(S_ISDIR(buf.st_mode)) bad = "it is a directory";
       else if(!S_ISREG(buf.st_mode)) bad = "it is not a file";
@@ -1197,14 +1343,8 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
         return 1;
       }
       /* the sheet shown under another spelling (a `..` on the way, a symbolic link) is the
-       * sheet shown: listed once, from memory. By device and inode where a file has them;
-       * elsewhere only the same spelling is the same file (the `seen` table below). */
-#ifdef __unix__
-      if(xctx->sch[xctx->currsch] && !stat(xctx->sch[xctx->currsch], &shown) &&
-         shown.st_dev == buf.st_dev && shown.st_ino == buf.st_ino) top_is_shown = 1;
-#else
-      (void)shown;
-#endif
+       * sheet shown: listed once, from memory. So is a lower sheet (issue 1916): every sheet
+       * of the walk is told apart by hier_seen_file(). */
     }
   }
   sim_buttons_keep(0, buttons);
@@ -1238,14 +1378,14 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
   /* reload data without popping undo stack, this populates embedded symbols if any */
   xctx->pop_undo(2, 0);
   hier_instances_sheet(ds, lvs_ignore); /* the sheet shown, as it is in memory */
-  str_hash_lookup(&seen, xctx->sch[xctx->currsch], "", XINSERT_NOREPLACE);
+  hier_seen_file(&seen, xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
   my_strdup(_ALLOC_ID_, &xctx->sch_path[xctx->currsch+1], xctx->sch_path[xctx->currsch]);
   my_strcat(_ALLOC_ID_, &xctx->sch_path[xctx->currsch+1], "->netlisting");
   xctx->sch_path_hash[xctx->currsch+1] = 0;
   xctx->currsch++;
   get_additional_symbols(1);
   if(abs_top) {
-    if(!top_is_shown && str_hash_lookup(&seen, abs_top, "", XINSERT_NOREPLACE) == NULL) {
+    if(!hier_seen_file(&seen, abs_top)) {
       load_schematic(1, abs_top, 0, 0);
       get_additional_symbols(1);
       hier_instances_sheet(ds, lvs_ignore);
@@ -1256,8 +1396,8 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
     if(!hier_instances_expands(i, lvs_ignore)) continue;
     get_sch_from_sym(filename, xctx->sym + i, -1, 0);
     if(!filename[0]) continue;
-    if(str_hash_lookup(&seen, filename, "", XINSERT_NOREPLACE) != NULL) continue;
     if(!is_generator(filename) && stat(filename, &buf)) continue;
+    if(hier_seen_file(&seen, filename)) continue;
     dbg(1, "hier_instances(): loading file: |%s|\n", filename);
     load_schematic(1, filename, 0, 0);
     get_additional_symbols(1);
@@ -1439,6 +1579,7 @@ static int spice_netlist(FILE *fd, int spice_stop )
 /* alert: if set show alert if file missing */
 int global_spice_netlist(int global, int alert)  /* netlister driver */
 {
+ int undo_ptrs[3]; /* issue 1916: where the undo pointers stood before push_undo() */
  int err = 0;
  int first;
  FILE *fd;
@@ -1490,6 +1631,7 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
   * `xschem set no_undo 1` (see undo_shield_push(), netlist.c). Gated on `global`:
   * a non-global run owes no pop_undo, so it must not be made to push either. */
  undo_saved = global ? undo_shield_push() : xctx->no_undo;
+ undo_push_keep(undo_ptrs); /* issue 1916 */
  xctx->push_undo();
  xctx->netlist_unconn_cnt=0; /* unique count of unconnected pins while netlisting */
  statusmsg("",2);  /* clear infowindow */
@@ -1510,6 +1652,10 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  fd=fopen(netl_filename, "w");
  if(fd==NULL) {
    dbg(0, "global_spice_netlist(): problems opening netlist file\n");
+   /* issue 1916: the netlist file cannot be opened: nothing was written, nothing is kept */
+   str_hash_free(&subckt_table);
+   str_hash_free(&model_table);
+   undo_push_drop(undo_ptrs);
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
    return 1;
  }
@@ -1851,6 +1997,10 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  xctx->netlist_count = 0;
  tclvareval("show_infotext ", my_itoa(err), NULL); /* critical error: force ERC window showing */
  exit_code = err ? 10 : 0;
+ /* issue 1916: a current-level run reads nothing back with pop_undo(4, 0), so the step
+  * push_undo() made above is taken off here (undo_push_drop(), netlist.c): the user's next
+  * Undo takes their last edit, and what they had undone can still be redone */
+ if(!global) undo_push_drop(undo_ptrs);
  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
  return err;
 }

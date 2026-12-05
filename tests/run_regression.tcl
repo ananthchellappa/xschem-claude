@@ -210,6 +210,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_walk_keeps_file_time_1913" \
                   "headless/test_mem_undo_header_1914" \
                   "headless/test_wave_wheel_axis_1910" \
+                  "headless/test_walks_leave_window_1916" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
@@ -296,6 +297,18 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## the sheet's header text (its licence lines) through an undo, a redo and a
 ## hierarchy walk, and the save that follows writes it. Neither needs a window;
 ## both run on both undo engines and print no `skip:` line.
+## `headless/test_walks_leave_window_1916` IS IN BOTH LISTS, registered in the
+## commit that creates it (issue 1916: a hierarchy walk and Netlist and Run leave
+## the design window as they found it). This arm runs what needs no window: the
+## selection, the zoom and origin, the sheet's directory and the boxes of the
+## instances after `xschem list_hierarchy` on both undo engines and after a
+## hierarchical print; the round trip of `ase::with_design_current` from one and
+## from two levels down, with an unsaved edit and with a script that raises;
+## `xschem hier_instances` refusing a selection box under way and listing a sheet
+## reached under two spellings once; and what a netlist that cannot open its file
+## keeps, read from two child processes' allocation logs. The rows about the
+## buttons, the pixels, a print given up at its file dialog and the two ASE-L
+## doors print one LOWERCASE `skip:` line each, the spelling summarize_all counts.
 ## `headless/test_wave_wheel_axis_1910` IS IN BOTH LISTS, registered in the commit
 ## that creates it (issue 1910: in the Waveform Viewer Ctrl-Shift-wheel zooms X
 ## alone and Alt-Shift-wheel zooms Y alone, with the pointer anywhere in a
@@ -1310,6 +1323,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_walk_keeps_file_time_1913" \
                   "headless/test_mem_undo_header_1914" \
                   "headless/test_wave_wheel_axis_1910" \
+                  "headless/test_walks_leave_window_1916" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1417,6 +1431,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ##                                 engine's snapshot and restore, Direct Plot,
 ##                                 the saved nets of the outputs flavours, a
 ##                                 descend and a window linked by one.
+## `headless/test_walks_leave_window_1916` IS ALSO IN `hcases` (see the note
+## there): this arm adds the colours of the Netlist and Simulate buttons, "nothing
+## was drawn" for the list and "a redraw changes no pixel" after the print, a print
+## given up at its file dialog, and Netlist > Recreate and Netlist and Run asked
+## from a lower sheet through the session window's own doors, with the simulator
+## found on PATH (a `skip:` line when there is none).
 ## `headless/test_wave_wheel_axis_1910` IS ALSO IN `hcases` (see the note there):
 ## this arm is the one that sends the wheel to the viewer's canvas, as
 ## `<ButtonPress-4>`/`<ButtonPress-5>` and as `<MouseWheel>`, and reads the

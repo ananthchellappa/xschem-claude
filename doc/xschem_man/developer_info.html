@@ -980,8 +980,11 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    The first element is the sheet shown, as it is in memory (an unsaved
    edit counts). If 'top' is given and is another schematic file it comes
    second, read from disk. Then every schematic under them, each once.
+   A schematic file reached under two spellings (a '..' on the way, a
+   symbolic link) is one schematic, listed once.
    A 'top' that is not a readable schematic file (a symbol, a directory,
-   no file) is an error that names it.
+   no file) is an error that names it. So is asking while a placement, a
+   move, a drawing or a selection box is under way in the window.
    Example: xschem hier_instances
    --&gt;
    {/home/.../amp.sch {{x1 stage.sym subcircuit /home/.../stage.sch
@@ -989,7 +992,9 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    {/home/.../stage.sch {{M1 nmos.sym nmos {} {name=M1 w=w} ...} ...}} </pre>
    <li><kbd>       hier_psprint [file]</kbd></li><pre>
    Hierarchical postscript / pdf print
-   if 'file' is not given show a fileselector dialog box </pre>
+   if 'file' is not given show a fileselector dialog box
+   The window is left as it was: the zoom and origin, the selection and
+   the directory of the sheet shown come back with the sheet. </pre>
    <li><kbd>       hilight [drill]</kbd></li><pre>
    Highlight selected element/pins/labels/nets
    if 'drill' is given propagate net highlights through conducting elements
@@ -1085,6 +1090,8 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    set line width to floating point number 'n' </pre>
    <li><kbd>       list_hierarchy</kbd></li><pre>
    List all schematics at or below current hierarchy with modification times.
+   The window is left as it was: nothing is drawn, the zoom and origin, the
+   selection and the directory of the sheet shown come back with the sheet.
    Example: xschem list_hiearchy
    --&gt;
    20230302_003134  {/home/.../ngspice/solar_panel.sch}
@@ -1213,6 +1220,10 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    or no fail (0) code.
    If -erc is given it means netlister is called from gui, enable show infowindow
    If -nohier is given netlist only current level
+   If -noalert is given no modal box is raised: not for a netlist file that can
+   not be opened, and not for a netlist directory that can not be made. That
+   one is said on stderr, the command returns 1, and with -messages it returns
+   a sentence that names the directory.
    If -keep_symbols is given no not purge symbols encountered traversing the
    design hierarchy
    If -internal is given the netlist is one the program writes for its own reading

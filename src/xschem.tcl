@@ -11272,7 +11272,10 @@ proc simuldir {} {
 #
 # Return current netlist directory
 #
-proc set_netlist_dir { what {dir {} }} {
+# quiet (issue 1916): 1 for a caller that was asked to raise no modal box
+# (`xschem netlist -noalert`). A directory that cannot be made is then said on
+# stderr only; the empty answer tells the caller, as it always did.
+proc set_netlist_dir { what {dir {} } {quiet 0}} {
   global netlist_dir env OS has_x local_netlist_dir USER_CONF_DIR
 
   if { ![info exists netlist_dir] } {
@@ -11289,7 +11292,7 @@ proc set_netlist_dir { what {dir {} }} {
     if {![file exist $netlist_dir]} {
       if {[catch {file mkdir "$netlist_dir"} err]} {
         puts stderr $err
-        if {[info exists has_x]} {
+        if {[info exists has_x] && !$quiet} {
           tk_messageBox -message "$err" -icon error -parent [xschem get topwindow] -type ok
         }
       }
@@ -11328,7 +11331,7 @@ proc set_netlist_dir { what {dir {} }} {
       if {![file exist $new_dir]} {
         if {[catch {file mkdir "$new_dir"} err]} {
           puts stderr $err
-          if {[info exists has_x]} {
+          if {[info exists has_x] && !$quiet} {
             tk_messageBox -message "$err" -icon error -parent [xschem get topwindow] -type ok
           }
         }

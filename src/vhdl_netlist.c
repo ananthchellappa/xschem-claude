@@ -104,6 +104,7 @@ static int vhdl_netlist(FILE *fd , int vhdl_stop)
 /* alert: if set show alert if file missing */
 int global_vhdl_netlist(int global, int alert)  /* netlister driver */
 {
+ int undo_ptrs[3]; /* issue 1916: where the undo pointers stood before push_undo() */
  int err = 0;
  FILE *fd;
  const char *str_tmp;
@@ -142,6 +143,7 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
   * pop_undo(2, 0) below OUTSIDE its `if(global)` block, so the pop is owed on every
   * run and the push must be forced with it. */
  undo_saved = undo_shield_push();
+ undo_push_keep(undo_ptrs); /* issue 1916 */
  xctx->push_undo();
  xctx->netlist_unconn_cnt=0; /* unique count of unconnected pins while netlisting */
  statusmsg("",2);  /* clear infowindow */
@@ -156,6 +158,9 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
 
  if(fd==NULL){
    dbg(0, "global_vhdl_netlist(): problems opening netlist file\n");
+   /* issue 1916: the netlist file cannot be opened: nothing was written, nothing is kept */
+   str_hash_free(&subckt_table);
+   undo_push_drop(undo_ptrs);
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
    return 1;
  }
@@ -516,6 +521,10 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
  xctx->netlist_count = 0;
  tclvareval("show_infotext ", my_itoa(err), NULL); /* critical error: force ERC window showing */
  exit_code = err ? 10 : 0;
+ /* issue 1916: a current-level run reads nothing back with pop_undo(4, 0), so the step
+  * push_undo() made above is taken off here (undo_push_drop(), netlist.c): the user's next
+  * Undo takes their last edit, and what they had undone can still be redone */
+ if(!global) undo_push_drop(undo_ptrs);
  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
  return err;
 }

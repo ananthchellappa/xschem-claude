@@ -482,12 +482,23 @@ void set_grid(double newgrid)
  */
 int set_netlist_dir(int what, const char *dir)
 {
+  return set_netlist_dir_alert(what, dir, 1);
+}
+
+/* The same, for a caller that was asked to raise no modal box (`xschem netlist -noalert`,
+ * issue 1916): with `alert` 0 a directory that cannot be made is said on stderr only, and
+ * the answer 0 tells the caller. */
+int set_netlist_dir_alert(int what, const char *dir, int alert)
+{
   char cmd[64];
   /* `what` is a C-formatted decimal (program text); `dir` is a PATH and is
    * DATA -- a `}` in it used to close the brace group (issue 0817 Z.2). */
   my_snprintf(cmd, S(cmd), "set_netlist_dir %d", what);
-  if(dir) tcl_call(cmd, dir, NULL, NULL);
-  else    tcleval(cmd);
+  if(dir) tcl_call(cmd, dir, NULL, alert ? NULL : "1");
+  else {
+    if(!alert) my_snprintf(cmd, S(cmd), "set_netlist_dir %d {} 1", what);
+    tcleval(cmd);
+  }
   if(!strcmp("", tclresult()) ) {
     return 0;
   }

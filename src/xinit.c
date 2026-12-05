@@ -3546,26 +3546,12 @@ int new_schematic(const char *what, const char *win_path, const char *fname, int
   return window_count;
 }
 
-void change_linewidth(double w)
+/* The half of change_linewidth() that computes nothing: the GCs, the selection GCs, the
+ * drawing area and the cairo contexts are set for xctx->lw, with xctx->min_lw as it stands. */
+static void linewidth_apply(void)
 {
   int i, linew;
-  /* choose line width automatically based on zoom */
-  dbg(1, "change_linewidth(): w = %g, win_path=%s lw=%g\n", w, xctx->current_win_path, xctx->lw);
-  if(w<0. || xctx->lw == -1.0) {
-    /* NOT the live cadsnap: the reference length is fixed at the startup snap unless
-     * `linewidth_follows_snap` is set, so changing the snap does not restyle the
-     * drawing (linewidth_ref_snap, actions.c). */
-    double cs = linewidth_ref_snap();
-    if(xctx->change_lw)  {
-      xctx->lw=xctx->mooz * 0.09 * cs * (1.0 + MAJOR(xctx->min_lw, 1.0) / 4.0);
-      if(xctx->lw > 100.) xctx->lw = 100.;
-      set_dotsize_from_snap();
-    }
-  /* explicitly set line width */
-  } else {
-    xctx->min_lw = (int)w;
-    xctx->lw=w;
-  }
+
   linew = XLINEWIDTH(xctx->lw);
   if(has_x) {
     dbg(1, "Line width = %d\n", linew);
@@ -3589,6 +3575,44 @@ void change_linewidth(double w)
     cairo_set_line_width(xctx->cairo_save_ctx, linew);
   }
   #endif
+}
+
+void change_linewidth(double w)
+{
+  /* choose line width automatically based on zoom */
+  dbg(1, "change_linewidth(): w = %g, win_path=%s lw=%g\n", w, xctx->current_win_path, xctx->lw);
+  if(w<0. || xctx->lw == -1.0) {
+    /* NOT the live cadsnap: the reference length is fixed at the startup snap unless
+     * `linewidth_follows_snap` is set, so changing the snap does not restyle the
+     * drawing (linewidth_ref_snap, actions.c). */
+    double cs = linewidth_ref_snap();
+    if(xctx->change_lw)  {
+      xctx->lw=xctx->mooz * 0.09 * cs * (1.0 + MAJOR(xctx->min_lw, 1.0) / 4.0);
+      if(xctx->lw > 100.) xctx->lw = 100.;
+      set_dotsize_from_snap();
+    }
+  /* explicitly set line width */
+  } else {
+    xctx->min_lw = (int)w;
+    xctx->lw=w;
+  }
+  linewidth_apply();
+}
+
+/* Issue 1916. Give the window a line width and its floor back exactly as they were kept
+ * (double lw = xctx->lw; int min_lw = xctx->min_lw; before the thing that moved them).
+ * Nothing is computed from the zoom and the floor is not written from the width, which is
+ * what change_linewidth(lw) does with a width given by its figure: after a print of one sheet
+ * (the dispatcher's `print` branch, create_ps() for a whole sheet) and after a hierarchical
+ * print the floor was the width the window had drawn with, and every later zoom computed a
+ * thicker line from it, until the session ended. For a caller that changed the line width
+ * for its own picture and owes the window the one it had: hier_win_back() (spice_netlist.c),
+ * create_ps() and ps_embedded_graph() (psprint.c), the `print` branch (scheduler.c). */
+void linewidth_back(double lw, int min_lw)
+{
+  xctx->min_lw = min_lw;
+  xctx->lw = lw;
+  linewidth_apply();
 }
 
 /* try to create a cairo context so we get better font metric calculation (text bbox)

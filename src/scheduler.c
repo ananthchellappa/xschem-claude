@@ -7170,8 +7170,11 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   The first element is the sheet shown, as it is in memory (an unsaved
      *   edit counts). If 'top' is given and is another schematic file it comes
      *   second, read from disk. Then every schematic under them, each once.
+     *   A schematic file reached under two spellings (a '..' on the way, a
+     *   symbolic link) is one schematic, listed once.
      *   A 'top' that is not a readable schematic file (a symbol, a directory,
-     *   no file) is an error that names it.
+     *   no file) is an error that names it. So is asking while a placement, a
+     *   move, a drawing or a selection box is under way in the window.
      *   Example: xschem hier_instances
      *   -->
      *   {/home/.../amp.sch {{x1 stage.sym subcircuit /home/.../stage.sch
@@ -7194,7 +7197,9 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
 
     /* hier_psprint [file]
      *   Hierarchical postscript / pdf print
-     *   if 'file' is not given show a fileselector dialog box */
+     *   if 'file' is not given show a fileselector dialog box
+     *   The window is left as it was: the zoom and origin, the selection and
+     *   the directory of the sheet shown come back with the sheet. */
     else if(!strcmp(argv[1], "hier_psprint"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -8368,6 +8373,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
 
     /* list_hierarchy
      *   List all schematics at or below current hierarchy with modification times.
+     *   The window is left as it was: nothing is drawn, the zoom and origin, the
+     *   selection and the directory of the sheet shown come back with the sheet.
      *   Example: xschem list_hiearchy
      *   -->
      *   20230302_003134  {/home/.../ngspice/solar_panel.sch}
@@ -9940,6 +9947,10 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   or no fail (0) code.
      *   If -erc is given it means netlister is called from gui, enable show infowindow
      *   If -nohier is given netlist only current level
+     *   If -noalert is given no modal box is raised: not for a netlist file that can
+     *   not be opened, and not for a netlist directory that can not be made. That
+     *   one is said on stderr, the command returns 1, and with -messages it returns
+     *   a sentence that names the directory.
      *   If -keep_symbols is given no not purge symbols encountered traversing the
      *   design hierarchy
      *   If -internal is given the netlist is one the program writes for its own reading
@@ -9956,6 +9967,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       int erc = 0;
       int internal = 0; /* issue 1909: not the user's netlist (ASE-L's Find reads it and removes it) */
       char *buttons[2] = {NULL, NULL};
+      char *nodir_msg = NULL; /* the sentence for a netlist directory that cannot be used */
       const char *fname = NULL;
       const char *path;
       char savedir[PATH_MAX];
@@ -9963,9 +9975,9 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       yyparse_error = 0;
       my_strdup(_ALLOC_ID_, &saveshow, tclgetvar("show_infowindow_after_netlist"));
-      set_netlist_dir(0, NULL);
-
-      my_strncpy(savedir, tclgetvar("netlist_dir"), S(savedir));
+      /* the options are read BEFORE the netlist directory is asked for (issue 1916): with
+       * -noalert a directory that cannot be made raises no modal box, here or below
+       * (set_netlist_dir_alert()) */
       for(i = 2; i < argc; i++) {
         if(argv[i][0] == '-') {
           if(!strcmp(argv[i], "-messages")) {
@@ -9986,15 +9998,18 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
           break;
         }
       }
+      set_netlist_dir_alert(0, NULL, alert);
+
+      my_strncpy(savedir, tclgetvar("netlist_dir"), S(savedir));
       if(erc == 0) tclsetvar("show_infowindow_after_netlist", "never");
       if(fname) {
         my_strncpy(xctx->netlist_name, get_cell_w_ext(fname, 0), S(xctx->netlist_name));
         path = tcl_call("file dirname", fname, NULL, NULL);
         if(strchr(fname, '/')) {
-          set_netlist_dir(1, path);
+          set_netlist_dir_alert(1, path, alert);
         }
       }
-      if(set_netlist_dir(0, NULL) ) {
+      if(set_netlist_dir_alert(0, NULL, alert) ) {
         done_netlist = 1;
 
         /* ISSUE 0263 -- a live placement preview / pending paste must not reach the netlister.
@@ -10065,8 +10080,14 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
       }
       else {
-         if(has_x) tcleval("alert_ {Can not write into the netlist directory. Please check} {}");
-         else dbg(0, "Can not write into the netlist directory. Please check");
+         /* -noalert (issue 1916): no modal box. The sentence goes to stderr, and below it is
+          * the command's answer under -messages; it names the directory and the way out. */
+         my_mstrcat(_ALLOC_ID_, &nodir_msg, "xschem netlist: can not write into the netlist directory '",
+                    tclgetvar("netlist_dir"), "': it is not there and could not be made. "
+                    "Set another one (Simulation > Set netlist Dir), or give the netlist a file name "
+                    "in a directory that is there or can be made.", NULL);
+         if(has_x && alert) tcleval("alert_ {Can not write into the netlist directory. Please check} {}");
+         else dbg(0, "%s\n", nodir_msg);
          err = 1;
       }
       if(internal) {
@@ -10086,7 +10107,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       tclsetvar("show_infowindow_after_netlist", saveshow);
       if(!internal) tcleval("eval_netlist_postprocess");
-      set_netlist_dir(1, savedir);
+      set_netlist_dir_alert(1, savedir, alert);
       /* action-log (issue 0062 last silent toolbar/menu row / issue 0071 atom 14):
        * this `netlist` branch IS 1:1 with the user verb `xschem netlist` -- it is the
        * replay form reached by the toolbar (xschem.tcl toolbar_add Netlist), the menu,
@@ -10120,7 +10141,13 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         } else {
          Tcl_SetResult(interp, my_itoa(err), TCL_VOLATILE);
         }
+      } else {
+        /* no netlist: the answer is the failure, not what the last command above left
+         * (it was the name of the netlist directory given back); issue 1916 */
+        if(messages) Tcl_SetResult(interp, nodir_msg ? nodir_msg : "1", TCL_VOLATILE);
+        else Tcl_SetResult(interp, "1", TCL_STATIC);
       }
+      if(nodir_msg) my_free(_ALLOC_ID_, &nodir_msg);
       my_free(_ALLOC_ID_, &saveshow);
     }
 
@@ -11415,6 +11442,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       if(!strcmp(argv[2], "pdf") || !strcmp(argv[2],"ps") || !strcmp(argv[2],"eps")) {
         double save_lw = xctx->lw;
+        int save_min_lw = xctx->min_lw; /* given back with it: linewidth_back(), issue 1916 */
         int fullzoom = 0;
         int w = 0, h = 0;
         int eps = 0;
@@ -11450,7 +11478,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           ps_draw(7, fullzoom, eps);
           save_restore_zoom(0, &zi);
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-          change_linewidth(save_lw);
+          linewidth_back(save_lw, save_min_lw);
         } else if(argc == 10 || xctx->lastsel) {
           if(xctx->lastsel) {
             xRect boundbox;
@@ -11480,7 +11508,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           ps_draw(7, fullzoom, eps);
           save_restore_zoom(0, &zi);
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-          change_linewidth(save_lw);
+          linewidth_back(save_lw, save_min_lw);
         } else {
           fullzoom = 0;
           ps_draw(7, fullzoom, eps);
@@ -11492,6 +11520,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       else if(!strcmp(argv[2], "png")) {
         double save_lw = xctx->lw;
+        int save_min_lw = xctx->min_lw; /* given back with it: linewidth_back(), issue 1916 */
         int w = 0, h = 0;
         double x1 = 0., y1 = 0., x2 = 0., y2 = 0.;
         if(argc == 6) {
@@ -11518,7 +11547,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           print_image();
           save_restore_zoom(0, &zi);
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-          change_linewidth(save_lw);
+          linewidth_back(save_lw, save_min_lw);
         } else if(argc == 10 || xctx->lastsel) {
           if(xctx->lastsel) {
             xRect boundbox;
@@ -11548,13 +11577,14 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           print_image();
           save_restore_zoom(0, &zi);
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-          change_linewidth(save_lw);
+          linewidth_back(save_lw, save_min_lw);
         } else {
           print_image();
         }
       }
       else if(!strcmp(argv[2], "svg")) {
         double save_lw = xctx->lw;
+        int save_min_lw = xctx->min_lw; /* given back with it: linewidth_back(), issue 1916 */
         int w = 0, h = 0;
         double x1 = 0., y1 = 0., x2 = 0., y2 = 0.;
         if(argc == 6) {
@@ -11581,7 +11611,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           svg_draw();
           save_restore_zoom(0, &zi);
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-          change_linewidth(save_lw);
+          linewidth_back(save_lw, save_min_lw);
         } else if(argc == 10 || xctx->lastsel) {
           if(xctx->lastsel) {
             xRect boundbox;
@@ -11611,7 +11641,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           svg_draw();
           save_restore_zoom(0, &zi);
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
-          change_linewidth(save_lw);
+          linewidth_back(save_lw, save_min_lw);
         } else {
           svg_draw();
         }

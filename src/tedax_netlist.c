@@ -123,6 +123,7 @@ static int tedax_block_netlist(FILE *fd, int i, int alert)
 
 int global_tedax_netlist(int global, int alert)  /* netlister driver */
 {
+ int undo_ptrs[3]; /* issue 1916: where the undo pointers stood before push_undo() */
  int err = 0;
  FILE *fd;
  const char *str_tmp;
@@ -152,6 +153,7 @@ int global_tedax_netlist(int global, int alert)  /* netlister driver */
   * `xschem set no_undo 1` (see undo_shield_push(), netlist.c). Gated on `global`:
   * a non-global run owes no pop_undo, so it must not be made to push either. */
  undo_saved = global ? undo_shield_push() : xctx->no_undo;
+ undo_push_keep(undo_ptrs); /* issue 1916 */
  xctx->push_undo();
  statusmsg("",2);  /* clear infowindow */
  str_hash_init(&subckt_table, HASHSIZE);
@@ -169,6 +171,9 @@ int global_tedax_netlist(int global, int alert)  /* netlister driver */
  fd=fopen(netl_filename, "w");
  if(fd==NULL){
    dbg(0, "global_tedax_netlist(): problems opening netlist file\n");
+   /* issue 1916: the netlist file cannot be opened: nothing was written, nothing is kept */
+   str_hash_free(&subckt_table);
+   undo_push_drop(undo_ptrs);
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
    return 1;
  }
@@ -305,6 +310,10 @@ int global_tedax_netlist(int global, int alert)  /* netlister driver */
  xctx->netlist_count = 0;
  tclvareval("show_infotext ", my_itoa(err), NULL); /* critical error: force ERC window showing */
  exit_code = err ? 10 : 0;
+ /* issue 1916: a current-level run reads nothing back with pop_undo(4, 0), so the step
+  * push_undo() made above is taken off here (undo_push_drop(), netlist.c): the user's next
+  * Undo takes their last edit, and what they had undone can still be redone */
+ if(!global) undo_push_drop(undo_ptrs);
  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
  return err;
 }
