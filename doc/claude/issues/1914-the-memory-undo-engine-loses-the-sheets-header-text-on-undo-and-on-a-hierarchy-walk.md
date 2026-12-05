@@ -1,6 +1,6 @@
 # 1914 — The memory undo engine loses the sheet's header text on undo and on a hierarchy walk
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=2`
 
 Found by the verifier of crew B of the batch of 2026-12-04 (issue 1909, Find in design):
 the promise of `xschem hier_instances`, "after the command the window is as it was", was
@@ -77,3 +77,7 @@ restoring line of `mem_restore_slot()` taken out.
    the undo stack is deleted; only the new one is. The loss the batch's fix agent
    reported from valgrind (in `mem_serialize_slot()`) may be those; it is left to the
    driver and was not looked into here.
+
+## The user's ruling of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap): "The header text and undo, memory undo engine only", confirmed as built.

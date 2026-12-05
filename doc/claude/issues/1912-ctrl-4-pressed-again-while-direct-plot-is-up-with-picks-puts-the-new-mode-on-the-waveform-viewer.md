@@ -1,6 +1,6 @@
 # 1912 — Ctrl-4 pressed again while Direct Plot is up with picks puts the new mode on the Waveform Viewer
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=2`
 Found by the verifier of issues 1907 and 1908 (probe `pC_reenter.tcl`), on the plan's
 interleaving "the mode ended by another mode instead of Esc". No words of the user's. The
 tree before issue 1907 does the same.
@@ -58,5 +58,8 @@ out in a throwaway copy.
 
 1. Not measured: Ctrl-4 again with the design in a tab that is not the first.
 2. Not looked at on a screen: where the two windows stand after the second Ctrl-4.
-3. For the user to rule on: a second Ctrl-4 with picks queued plots them and starts the
-   new mode on the schematic. The other reading is to drop them.
+
+## The user's ruling of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap): a second Ctrl-4 with picks queued, "Plot what is queued, then start again", as built.
+The other choice was to drop them.

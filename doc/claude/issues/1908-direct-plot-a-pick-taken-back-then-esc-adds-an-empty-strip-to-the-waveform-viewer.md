@@ -1,6 +1,6 @@
 # 1908 — Direct Plot: a pick taken back, then Esc, adds an empty strip to the Waveform Viewer
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=0`
 The user, 2026-12-04: "The other issue I found here - do Ctrl-4 in a linked schematic,
 select a signal, click again to take-back, press ESC - you get an empty strip added in
 Waveform Viewer".
@@ -110,11 +110,18 @@ opened), E3 (the session gone: one sentence, the plot step not asked; both arms)
 
 ## Open
 
-1. For the user to rule on: Ctrl-4 then ESC used to bring the Waveform Viewer up and
-   read the latest result; it now does nothing to the viewer.
-2. For the user to rule on: a viewer that Direct Plot opened for nets the result does not
-   hold is closed again; the other choice is to leave it open, empty.
-3. For the user to rule on: whether an empty strip that was there before a plot is to be
-   filled by the first net that draws, so that a partly refused multi-plot never shows
-   one (the first limit above). It means planning the batch after it is known which nets
-   are refused, in `wviewer::plot_signals`, which three doors share.
+Nothing. The three decisions that stood here were ruled on 2026-12-05.
+
+## The user's rulings of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap):
+
+1. Ctrl-4, then Esc with nothing picked: "Leave the viewer alone", as built. The other
+   choice was to bring the viewer to the front and add nothing.
+2. A viewer that Direct Plot opened for nets that could not be plotted is closed again: as
+   built.
+3. An empty strip that was there before a plot: "Leave it". A plot never touches a strip it
+   did not make, so the first limit above stands by this ruling. The other choice was to
+   fill it with the first net that draws.
+
+The look for this issue is the second card named in issue 1907's rulings, and is paid.

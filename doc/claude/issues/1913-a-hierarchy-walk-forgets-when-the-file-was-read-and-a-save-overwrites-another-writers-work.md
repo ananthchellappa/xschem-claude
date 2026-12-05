@@ -1,6 +1,6 @@
 # 1913 — A hierarchy walk forgets when the file was read, and a save then overwrites another writer's work
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=2`
 
 Found by crew B of the batch of 2026-12-04 (issue 1909, Find in design) while measuring
 what `xschem list_hierarchy` leaves on a window; minted by the driver. The user's words
@@ -72,3 +72,7 @@ at" of that suite's band X read it after ASE-L's Find has asked the netlist.
    with it, but no row prints a PDF and then saves.
 2. Other callers of `load_schematic()` with `reset_undo` 0 outside these six functions
    were not searched for.
+
+## The user's ruling of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap): "Save after a netlist asks again about a changed file", confirmed as built.

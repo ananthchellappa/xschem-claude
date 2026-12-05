@@ -1,6 +1,6 @@
 # 1909 — ASE-L: Find in design and Find next for a design variable
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=8`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=2`
 The user, 2026-12-04: "One very powerful one we need to put in to close the gap with
 Cadence: in ASE-L, right-click on a variable in the Design Variables pane and pick "Find in
 design" (currently we only have Add, Edit, Delete) and, next thing, the schematic (if it's
@@ -190,28 +190,39 @@ R-FIND11.
 
 ## Open
 
-1. The driver's choices the user has not ruled on: the right-click selecting the row in
-   all four panes; Find next going to the first use after the last; the order (top sheet,
-   then depth first, a schematic used twice searched once); the view on arrival; what
-   counts as a use, the template and format rules and "no letter case" in particular.
-2. Under a pick mode Find refuses and names Esc. Ending the mode for the user instead is
-   the other reading.
-3. Which attributes count as a use is the user's to say (the list above is the driver's).
-   Whether a Find that asks the netlist should rather keep the Redo history as well is
-   open too: it would take the netlisters' own walk apart, which this stage did not.
-4. A use on an instance the netlist leaves out is not told apart in the CIW.
-5. The user's eyes: the two menu entries, the greying, the sheet arriving whole.
+1. A use on an instance the netlist leaves out is not told apart in the CIW.
+2. Not put to the user: whether a `;` comment counts as a use. (A comment line of a code
+   block, first character `*`, does not count; that part is ruled, below.)
 
 Found while measuring and cured in the same change, each with its own record: issue 1913
 (a hierarchy walk forgets when the file was read) and issue 1914 (the memory undo engine
 loses the sheet's header text).
 
-Added by the driver on 2026-12-05, for the user to rule on with item 1:
+## The user's rulings of 2026-12-05
 
-6. One line per Find in the action log (`ase::ui::var_find <key> <0|1> <variable>`), with
-   the moves it makes on the way held out of the log. The other way is to log each move,
-   as "Descend to here" of the Signal Browser does.
-7. An attribute the format writes as a node of a subcircuit call is no use (the supply
-   net on `VCCPIN=VCC`); whether a `;` comment and a `*` line outside a code block count.
-8. The memory undo engine's header text now follows the undo history, as the disk
-   engine's does (issue 1914).
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap). Confirmed as built:
+
+- A right-click selects the row under the pointer, in all four panes of ASE-L.
+- Find next after the last use goes to the first use again.
+- The order of the uses: the top sheet first, then each block depth first; a schematic
+  used several times is searched once.
+- The view on arrival: another sheet is shown whole; on the sheet already shown the view
+  is kept when the element is wholly inside it.
+- While Ctrl-4 or Select On Design is up, Find refuses and names Esc; it does not end the
+  mode.
+- Letter case does not tell two variables apart.
+- Attributes that name a thing are not uses, and a comment line of a code block does not
+  count.
+- One line per Find in the action log.
+- The memory undo engine's header text follows the undo history (issue 1914).
+
+Decided:
+
+- A net with the same name as the variable: "As built: a net on a subcircuit call is not a
+  use". The other choice was to count every attribute that holds the word.
+- Find in design and the Redo history: "Leave it". A netlist ends Redo, as before, and so
+  does a Find that has to ask the netlist. The other choice was to repair it for every
+  netlist; it is item 2 of issue 1915, which this ruling leaves.
+
+The look is paid. The user did the steps of the card "Find in design and Find next" on
+their own screen and answered "I see it as described", with no note.

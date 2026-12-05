@@ -1,6 +1,6 @@
 # 1907 — A rectangle in a pick mode only adds; it should take back the nets that are picked already
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=2`
 The user, 2026-12-04: "The select for save and for direct-plot, where we added support for
 selection rectangle - we DO want to be able to take-back using select as well. That is,
 there are some currently selected (for save or plot, irrelevant) and user may draw another
@@ -75,14 +75,18 @@ no caller hands it an empty list (`ase::ui::sod_click` returns on no token,
 
 ## Open
 
-1. For the user's eyes: drag a rectangle over picked and unpicked nets in Direct Plot and
-   in Outputs > To Be Saved > Select On Design, and read the sheet and the Outputs pane.
-2. For the user to rule on (the driver's list of 2026-12-05):
-   - the rectangle's sentence, `the rectangle took <n> nets: <a> traces queued, <b> taken
-     back — draw it again to put it back`;
-   - the two sentences the mode says when the ASE-L window was closed under it
-     (`ase::ui::dp_gone_words`);
-   - three limits that stand: two tabs on one design keep the colour in the other tab
-     after a take-back (issue 1903's); in To Be Saved a take-back on a row that has Plot
-     and Save leaves the row with Plot; a row taken back in one mode and picked in the next
-     comes back without its name.
+1. Not put to the user, so not ruled: the two sentences the mode says when the ASE-L window
+   was closed under it (`ase::ui::dp_gone_words`).
+2. Three limits that stand and were not put to the user either: two tabs on one design keep
+   the colour in the other tab after a take-back (issue 1903's); in To Be Saved a take-back
+   on a row that has Plot and Save leaves the row with Plot; a row taken back in one mode
+   and picked in the next comes back without its name.
+
+## The user's rulings of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap):
+
+1. The rectangle's sentence stays as built (card "What the CIW says after a rectangle").
+2. The look is paid. The user did the steps of the cards "The rectangle takes back" and
+   "A pick taken back, then Esc: no empty strip" on their own screen and answered "I see it
+   as described" on both, with no note.

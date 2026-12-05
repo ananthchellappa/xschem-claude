@@ -1,6 +1,6 @@
 # 1915 — what the picks, Find and zoom batch found beside its stages and left
 
-**STAMP:** `v1 claim=open tree=7f86348f4 stamped=2026-12-05 fix=untried open=14 by=picks-find-zoom-driver`
+**STAMP:** `v1 claim=open tree=2812f3cfe stamped=2026-12-05 fix=untried open=12 by=picks-find-zoom-driver`
 
 Seen on 2026-12-04 and 2026-12-05 by the three crews of the batch
 `doc/claude/picks_find_zoom_batch/` (issues 1907 to 1914) while they measured the
@@ -76,3 +76,15 @@ part of this tree.
     `test_paste_modify_flag_0244` did not finish in 900 s on the display arm, on the base
     build either. A row that needs a quiet machine to pass is a row that will be read as a
     defect of the next change.
+
+## The user's ruling of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap), card "Fourteen things found beside the work and left": **"Repair all fourteen"**, as
+a batch of its own.
+
+Two of the fourteen had their own cards on the same page, and there the user chose not to
+build them: item 2 (card "Find in design and the Redo history": "Leave it") and item 12
+(card "The two zoom chords outside the Waveform Viewer": "The viewer only"). The driver's
+reading, told to the user the same day: the card of the item wins. Items 2 and 12 are left
+by the user's ruling and the other twelve are repaired, in the batch
+`doc/claude/left_1915_batch/`.

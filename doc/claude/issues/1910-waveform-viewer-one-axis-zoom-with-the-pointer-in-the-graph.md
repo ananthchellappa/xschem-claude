@@ -1,6 +1,6 @@
 # 1910 — Waveform Viewer: one-axis zoom with the pointer in the graph (Ctrl-Shift-wheel X, Alt-Shift-wheel Y)
 
-**STAMP:** `v1 claim=fixed tree=7f86348f4 stamped=2026-12-04 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=2812f3cfe stamped=2026-12-05 fix=taken open=1`
 The user, 2026-12-04: "In Waveform Viewer, to zoom (only) horizontally, we have to move
 mouse pointer to x-axis and Ctrl-scroll (wheel). Please implement support for same with
 Mouse pointer IN the graph area and Ctrl-Shift-scroll_wheel. And, in Waveform Viewer, like
@@ -152,33 +152,25 @@ equality is not owed; a wrong anchor is off by a share of the window.
 
 ## Open
 
-1. **The rule for the row under the X numbers is a visible choice the user has not
-   ruled on.** A dc or an ac strip now always spends that row (before, only while its
-   name met a number), and on a transient strip a wide Y number on the box's bottom edge
-   is not drawn where the row used to open for it. The other way to keep the box still
-   would be to reserve the row on every strip.
-2. **A graph embedded in a schematic, and the schematic canvas, do not have the two
-   chords.** Measured with the wheel sent to the engine (`xschem callback`) on a private
-   display, with the default wheel table and with the wheel rows of
-   `src/cadence_style_rc`. Over the plot area of an embedded graph Ctrl-Shift-wheel is
-   the Shift-wheel zoom: X alone, anchored at the pointer, 0.8 of the window in and 1.2
-   out, so one in and one out do not give the window back. Alt-Shift-wheel leaves the
-   graph and the canvas as they are: Alt takes the event away from the graph
-   (`waves_selected`, src/callback.c) and it is looked up in the canvas wheel table
-   (`handle_mouse_wheel`), where the default table has no row for it and
-   `cadence_style_rc` has the bus index step of the selected pins and labels. On the
-   canvas Ctrl-Shift-wheel has no row in either table and nothing moves. Whether the
-   two surfaces should follow the viewer is the user's decision.
-3. **Alt on the user's screen is not measured.** The binds use Tk's `Alt`, which is the
-   modifier that carries the Alt keys in the X server's modifier map; the suite drives it
-   as modifier Mod1 and prints a `skip:` line where Tk does not read Mod1 as Alt. On
-   Windows, left Alt+Shift (and Ctrl+Shift) can also be the hot key that switches the
-   input language or keyboard layout when more than one is installed.
-4. **Ctrl-Alt-Shift-wheel does nothing.** The fix agent's choice, for the user to confirm.
-5. **The two chords take the strip under the event's own pixel**, while Ctrl-wheel keeps
-   reading the pointer mirror. Whether the three older wheel gestures should follow.
-6. **Over the legend the chords zoom the strip**, as the three older wheel gestures do
-   there (the legend is drawn in the strip).
-7. **A drag stands still while Shift or Alt is held**, because a motion with those keys is
-   still swallowed (issue 0149); the release ends it where the last plain motion left
-   it. Letting the motion through was not asked for and is not built.
+1. **The two chords take the strip under the event's own pixel**, while Ctrl-wheel keeps
+   reading the pointer mirror. Whether the three older wheel gestures should follow was not
+   put to the user.
+
+## The user's rulings of 2026-12-05
+
+Entered on the rulings page (https://claude.ai/artifact/AG2pnXSP6Mm7duD1yeTiap):
+
+1. The row under the X numbers: "As built: the name decides". A strip has the row when its
+   sweep's name does not fit beside the X numbers, whatever the zoom. The other choices
+   were the row on every strip, and the row coming and going as before.
+2. The two chords outside the Waveform Viewer: "The viewer only". A graph embedded in a
+   schematic and the schematic canvas stay as they are; item 12 of issue 1915 is left by
+   this ruling.
+3. Ctrl-Alt-Shift-wheel does nothing: as built.
+4. Over the legend the chords zoom the strip: as built.
+5. A drag let go while Shift or Alt is down ends, and stands still while the key is held:
+   as built.
+
+The look is paid, and with it the question of Alt on the user's screen. The card "One-axis
+zoom in the Waveform Viewer" asked for a note if Alt-Shift-wheel did nothing or switched
+the Windows keyboard layout; the user answered "I see it as described", with no note.
