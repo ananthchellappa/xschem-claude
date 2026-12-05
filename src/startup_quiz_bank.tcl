@@ -1619,6 +1619,23 @@ startup_quiz::add ase-auto-plot-after-sim {
          && [P_body ::ase::ui::auto_plot_idle {if {![ase::ui::plot_after_sim $key]} { return }}]
          && [P_has src/ase_window.tcl {$top.mb.results add checkbutton -label [ase::ui::lbl_plot_after_sim_menu]}]}
 }
+startup_quiz::add ase-find-variable-in-design {
+  type tf  kind shipped  topic {ASE-L, Find in design}
+  q   {In ASE-L, a right-click on a design variable offers Find in design: the design
+       window comes up on the first element that uses the variable, with that element
+       selected, and Find next goes on to the next use.}
+  ok  true
+  why {Find in design reads the whole hierarchy, descends to the sheet of the first use
+       and says '1 of N' in the CIW. Leave the element selected and Find next (same
+       menu, also Variables in the menu bar) takes you to the next one. A use through a
+       symbol's default is found too, and when no element names the variable the
+       design's netlist is asked.}
+  proof {[P_proc ::ase::ui::var_find] && [P_sub hier_instances]
+         && [ase::ui::lbl_find_in_design] eq {Find in design} && [ase::ui::lbl_find_next] eq {Find next}
+         && [P_has src/ase_window.tcl {$pf.ctx add command -label [ase::ui::lbl_find_in_design]}]
+         && [P_has src/ase_window.tcl {$top.mb.variables add command -label [ase::ui::lbl_find_next]}]
+         && [P_body ::ase::ui::var_find_run {ase::ui::var_find_netlist $key $dpath}]}
+}
 startup_quiz::add wave-reload-ctrl-r {
   type mc  kind howto  topic {Plots after a run}
   q   {A simulation has run again, or you selected a saved result in ASE-L, and the

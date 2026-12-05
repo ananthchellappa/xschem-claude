@@ -245,6 +245,7 @@ void mem_snapshot_free(Undo_slot *s)
   my_free(_ALLOC_ID_, &s->fptr);
   my_free(_ALLOC_ID_, &s->kptr);
   my_free(_ALLOC_ID_, &s->eptr);
+  my_free(_ALLOC_ID_, &s->hptr);
 }
 
 static void mem_init_undo(void)
@@ -304,6 +305,7 @@ void mem_delete_undo(void)
     my_free(_ALLOC_ID_, &xctx->uslot[slot].bptr);
     my_free(_ALLOC_ID_, &xctx->uslot[slot].aptr);
     my_free(_ALLOC_ID_, &xctx->uslot[slot].pptr);
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].hptr); /* issue 1914 */
   }
   xctx->mem_undo_initialized = 0;
 }
@@ -323,6 +325,10 @@ void mem_serialize_slot(Undo_slot *s)
   my_strdup(_ALLOC_ID_, &s->fptr, xctx->schspectreprop);
   my_strdup(_ALLOC_ID_, &s->kptr, xctx->schsymbolprop);
   my_strdup(_ALLOC_ID_, &s->eptr, xctx->schtedaxprop);
+  /* issue 1914: the header text (the licence lines of the `v` record) is part of the sheet.
+   * The disk engine keeps it because its slot is a whole file that read_xschem_file() reads
+   * back; here mem_restore_slot() starts with clear_drawing(), which frees it. */
+  my_strdup(_ALLOC_ID_, &s->hptr, xctx->header_text);
 
   free_undo_lines(s);
   free_undo_rects(s);
@@ -482,6 +488,7 @@ void mem_restore_slot(Undo_slot *s, int set_modify_status)
   my_strdup(_ALLOC_ID_, &xctx->schprop, s->sptr);
   my_strdup(_ALLOC_ID_, &xctx->schsymbolprop, s->kptr);
   my_strdup(_ALLOC_ID_, &xctx->schtedaxprop, s->eptr);
+  my_strdup(_ALLOC_ID_, &xctx->header_text, s->hptr); /* issue 1914: clear_drawing() freed it */
 
   for(c = 0;c<cadlayers; ++c) {
     /* lines */

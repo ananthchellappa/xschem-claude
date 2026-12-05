@@ -175,6 +175,10 @@ namespace eval ase::ui {
   # sod($key,queue) via dp_queue — session outputs are NEVER written — and
   # sod_end hands the queue to dp_finish, which raises the waveform viewer).
   variable sod;     array set sod {}
+  # Find in design (issue 1909): varfind(<session key>) is what the last Find
+  # of that session found -- a dict {var n idx file inst path} -- and is what
+  # `Find next` is enabled from (ase::ui::var_find_next_ok).
+  variable varfind; array set varfind {}
 }
 
 # --- theme (UI v2 "Window chrome": USER-LOCKED palette + named fonts) --------
@@ -779,6 +783,9 @@ proc ase::ui::close {key} {
   # the guard: a run can finish in a session that has no window
   variable rundone
   catch {unset rundone($key)}
+  # issue 1909: what the last Find found goes with the session, window or not
+  variable varfind
+  catch {unset varfind($key)}
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   ase::ui::drop_trace $key
@@ -1027,6 +1034,16 @@ proc ase::ui::build {key top} {
   # minimal honest reading of the spec's "variables editor" within item 06)
   $top.mb.variables add command -label "Edit\u2026" \
     -command [list ase::ui::edit_variables $key]
+  # issue 1909: the two Find entries of the pane's right-click menu, acting on
+  # the first selected row. The -postcommand reads without switching the
+  # context (ase::ui::var_find_next_ok says why).
+  $top.mb.variables add separator
+  $top.mb.variables add command -label [ase::ui::lbl_find_in_design] \
+    -command [list ase::ui::var_find $key 0]
+  $top.mb.variables add command -label [ase::ui::lbl_find_next] -state disabled \
+    -command [list ase::ui::var_find $key 1]
+  $top.mb.variables configure \
+    -postcommand [list ase::ui::var_find_menu_state $key $top.mb.variables]
 
   menu $top.mb.outputs -tearoff 0
   $top.mb add cascade -label [ase::ui::lbl_outputs] -menu $top.mb.outputs
@@ -2104,7 +2121,8 @@ proc ase::ui::build_pane {key top pane columns headings policy} {
   # double-click a row -> its edit dialog (binding <Double-1> is legal; only
   # event GENERATE of <Double-1> is refused — tests replay two click pairs)
   bind $pf.tv <Double-1> [list ase::ui::pane_dblclick $key $pane %x %y]
-  # context menu: exactly Add... / Edit... / Delete (checkable without posting)
+  # context menu: Add... / Edit... / Delete (checkable without posting); the
+  # Variables pane's also has the two Find entries of issue 1909, below
   menu $pf.ctx -tearoff 0
   switch -- $pane {
     vars {
@@ -2134,6 +2152,17 @@ proc ase::ui::build_pane {key top pane columns headings policy} {
   }
   $pf.ctx add command -label Delete \
     -command [list ase::ui::delete_selection $key]
+  if {$pane eq {vars}} {
+    # issue 1909: where the design uses the variable under the pointer.
+    # `Find next` is greyed out until a Find has found more than one use and
+    # its instance is still the one selection (ase::ui::var_find_menu_state,
+    # called by ase::ui::pane_ctx_prepare before the menu is posted).
+    $pf.ctx add separator
+    $pf.ctx add command -label [ase::ui::lbl_find_in_design] \
+      -command [list ase::ui::var_find $key 0]
+    $pf.ctx add command -label [ase::ui::lbl_find_next] -state disabled \
+      -command [list ase::ui::var_find $key 1]
+  }
   bind $pf.tv <Button-3> [list ase::ui::pane_ctx_post $key $pane %X %Y]
 }
 
@@ -2336,10 +2365,11 @@ proc ase::ui::pane_dblclick {key pane x y} {
 }
 
 proc ase::ui::pane_ctx_post {key pane X Y} {
-  variable wins
-  if {![dict exists $wins $key]} { return }
-  set m [dict get $wins $key].body.$pane.ctx
-  if {![winfo exists $m]} { return }
+  # issue 1909: the row under the pointer is selected first when it is not part
+  # of the selection, and the Variables menu's two Find entries are brought up
+  # to date (ase::ui::pane_ctx_prepare), all before the menu is on screen
+  set m [ase::ui::pane_ctx_prepare $key $pane $X $Y]
+  if {$m eq {}} { return }
   tk_popup $m $X $Y
 }
 
@@ -11169,6 +11199,961 @@ proc ase::ui::edit_variables {key} {
   } else {
     ase::ui::add_variable_dialog $key
   }
+}
+
+# =============================================================================
+# FIND IN DESIGN, FIND NEXT (issue 1909)
+#
+# The user's words (2026-12-04): "right-click on a variable in the Design
+# Variables pane and pick "Find in design" ... Xschem will descend to necessary
+# level and select the element containing this variable (the first of them). If
+# user leaves this one selected, she may, then, in ASE-L, right click on same
+# variable, and choose "Find next" (normally greyed out)".
+#
+# THREE LAYERS, and only the last one moves a window:
+#   1. the engine lists the hierarchy (`xschem hier_instances`), leaving the
+#      design window as it was;
+#   2. PURE procs find the uses in that list (var_find_word, var_find_inst_use,
+#      var_find_uses) and, when no instance explains the variable, in the text
+#      of a scratch netlist (var_find_netlist_lines, var_find_netlist_uses);
+#   3. var_find_goto goes to one use with the Waveform Viewer's walker
+#      (wviewer::hier_walk, behind the origin guard wviewer::hier_origin_ok) and
+#      selects the instance, reading the selection back.
+#
+# WHAT A USE IS. Spec doc/claude/specs/ase_l.md, "Find in design".
+#   inst      the name is a whole word of the VALUE of an attribute of the
+#             instance. Attributes that NAME a thing and give no value do not
+#             count (ase::ui::var_find_naming: the instance's name, a net, a
+#             model, a symbol, a file ...), and neither does a comment line of
+#             a code block (ase::ui::var_find_code_text);
+#   template  a token of the symbol's template names it, and the netlister
+#             takes that token from the template: the instance does not carry
+#             the token and the format refers to it, or the instance is a
+#             subcircuit the deck expands, whose `.subckt` line carries the
+#             template as the parameters' defaults (get_sym_template(),
+#             token.c), unless the instance passes its own value;
+#   format    the SPICE format itself names it;
+#   netlist   no instance does, and a line of the netlist that an instance
+#             answers to names it.
+#
+# LETTER CASE: none. ASE-L reads a name that refers to a design variable
+# without case (ase::needs_eval, src/ase.tcl: `string equal -nocase` against
+# the `variables` rows), as the simulator binds a parameter.
+# =============================================================================
+
+proc ase::ui::lbl_find_in_design {} { return {Find in design} }
+proc ase::ui::lbl_find_next      {} { return {Find next} }
+
+# PURE. Is `name` a WHOLE WORD of `text`? Not inside a longer identifier, not
+# the unit letter of a number (`10u`, `2.5m`: the character before is a digit
+# or a dot), not a token reference (`@w`) and not a Tcl variable (`$w`).
+# `nokey` 1 also refuses the key in front of an `=` (`w=...`), for a format
+# string and a netlist line, where the word before the `=` is the parameter's
+# own name and not a use of the variable.
+proc ase::ui::var_find_word {text name {nokey 0}} {
+  if {$name eq {}} { return 0 }
+  set t [string tolower $text]
+  set n [string tolower $name]
+  set len [string length $n]
+  set i 0
+  while {[set i [string first $n $t $i]] >= 0} {
+    set before [expr {$i > 0 ? [string index $t [expr {$i - 1}]] : { }}]
+    set end [expr {$i + $len}]
+    set after [string index $t $end]
+    incr i
+    if {[string match {[a-z0-9_.@$]} $before]} { continue }
+    if {$after ne {} && [string match {[a-z0-9_]} $after]} { continue }
+    if {$nokey && [regexp -start $end {\A[ \t]*=(?!=)} $t]} { continue }
+    return 1
+  }
+  return 0
+}
+
+# PURE. Does the format string refer to token `tok` (`@tok`, whole)?
+proc ase::ui::var_find_format_refs {fmt tok} {
+  set i 0
+  set len [expr {[string length $tok] + 1}]
+  while {[set i [string first "@$tok" $fmt $i]] >= 0} {
+    set after [string index $fmt [expr {$i + $len}]]
+    incr i
+    if {$after eq {} || ![string match {[A-Za-z0-9_]} $after]} { return 1 }
+  }
+  return 0
+}
+
+# The tokens of an attribute string with their values, {token value ...}, as
+# the engine reads them (`xschem list_tokens`, `xschem get_tok`): quotes and
+# backslashes removed.
+proc ase::ui::var_find_tokens {attrs} {
+  set out {}
+  if {[string trim $attrs] eq {}} { return $out }
+  set toks {}
+  if {[catch {xschem list_tokens $attrs 0} toks]} { return $out }
+  foreach t $toks {
+    set v {}
+    catch {set v [xschem get_tok $attrs $t 0]}
+    lappend out $t $v
+  }
+  return $out
+}
+
+# PURE. The attributes whose value NAMES a thing and is no expression: the
+# instance, a net, the letter its line starts with, a model, a file, a symbol,
+# a footprint, a device, a type. A variable called like one of those values
+# (`x` beside `spiceprefix=X`, `nfet` beside `model=nfet`) is not used there.
+# The driver's choice of 2026-12-04 (issue 1909), not yet the user's ruling.
+proc ase::ui::var_find_naming {} {
+  return {name lab spiceprefix model schematic symname footprint device type}
+}
+
+# PURE. The tokens a SPICE format writes as NODES of a subcircuit call: a word
+# of the format that is one bare `@token`, standing before `@symname`. On an
+# `X` line everything before the subcircuit's name is a node, so the value of
+# such an attribute is a NET's name (an inherited connection: `VCCPIN=VCC`
+# beside `@name @pinlist @VCCPIN @VSSPIN @symname`), and a variable called
+# like that net is not used there. `@name`, `@pinlist`, `@spiceprefix` and a
+# pin (`@@A`) are not attributes of this kind; `w=@w` is a parameter and is
+# one word with its key. A format with no `@symname` gives none: on a device
+# that is no subcircuit call a bare token may be its value (`@value`).
+proc ase::ui::var_find_node_tokens {fmt} {
+  set out {}
+  set i [string first {@symname} $fmt]
+  if {$i < 0} { return $out }
+  foreach w [regexp -all -inline {\S+} [string range $fmt 0 [expr {$i - 1}]]] {
+    if {![regexp {^@([A-Za-z_][A-Za-z0-9_]*)$} $w -> t]} { continue }
+    if {$t in {name pinlist spiceprefix symname}} { continue }
+    if {$t ni $out} { lappend out $t }
+  }
+  return $out
+}
+
+# PURE. The text of a code block without its comment lines: a line whose first
+# character that is not a blank is `*` is a comment to the simulator, and a
+# variable named there is not used.
+proc ase::ui::var_find_code_text {text} {
+  set out {}
+  foreach l [split $text "\n"] {
+    if {[string index [string trimleft $l " \t"] 0] eq {*}} { continue }
+    lappend out $l
+  }
+  return [join $out "\n"]
+}
+
+# Does ONE instance of `xschem hier_instances` use the variable? {} when it
+# does not, else {<how> <tokens>}: how is `inst`, `template` or `format` (the
+# header says what each means), tokens the attributes that name it.
+proc ase::ui::var_find_inst_use {name inst} {
+  lassign $inst iname symref type subfile attrs templ fmt
+  set in_a [ase::ui::var_find_word $attrs $name]
+  set in_t [ase::ui::var_find_word $templ $name]
+  set in_f [ase::ui::var_find_word $fmt $name 1]
+  if {!$in_a && !$in_t && !$in_f} { return {} }
+  # what names a thing and gives no value: the naming attributes, and the
+  # attributes the format writes as nodes of a subcircuit call (net names)
+  set naming [concat [ase::ui::var_find_naming] [ase::ui::var_find_node_tokens $fmt]]
+  set code [expr {$type eq {netlist_commands}}]
+  set carried {}
+  set toks {}
+  foreach {t v} [ase::ui::var_find_tokens $attrs] {
+    lappend carried $t
+    if {$t in $naming} { continue }
+    if {$code} { set v [ase::ui::var_find_code_text $v] }
+    if {[ase::ui::var_find_word $v $name]} { lappend toks $t }
+  }
+  if {[llength $toks]} { return [list inst $toks] }
+  if {$in_t} {
+    foreach {t v} [ase::ui::var_find_tokens $templ] {
+      if {$t in $naming} { continue }
+      if {$code} { set v [ase::ui::var_find_code_text $v] }
+      if {![ase::ui::var_find_word $v $name]} { continue }
+      set carries [expr {$t in $carried}]
+      set refers [ase::ui::var_find_format_refs $fmt $t]
+      # the `.subckt` line of an expanded subcircuit carries every template
+      # token as a parameter's default (get_sym_template() drops `name`,
+      # `spiceprefix` and `model`, which are naming attributes and never get
+      # here)
+      set header [expr {$subfile ne {}}]
+      if {(!$carries && $refers) || ($header && !($carries && $refers))} {
+        lappend toks $t
+      }
+    }
+    if {[llength $toks]} { return [list template $toks] }
+  }
+  if {$in_f} { return [list format {}] }
+  return {}
+}
+
+# PURE. The schematics of `xschem hier_instances`' answer in the order Find
+# goes through them: the design's top sheet, then depth first, each schematic
+# once, reached through the first path to it. Answers
+#     {<file> <instance names from the top> <instances>} ...
+# A file listed twice (the sheet shown, from memory, and the same file read
+# again) is taken from its FIRST listing, so an edit that is not saved counts.
+proc ase::ui::var_find_order {hier top} {
+  set byfile [dict create]
+  foreach e $hier {
+    set f [file normalize [lindex $e 0]]
+    if {![dict exists $byfile $f]} { dict set byfile $f [lindex $e 1] }
+  }
+  set out {}
+  set seen [dict create]
+  set stack [list [list [file normalize $top] {}]]
+  while {[llength $stack]} {
+    lassign [lindex $stack 0] f path
+    set stack [lrange $stack 1 end]
+    if {[dict exists $seen $f] || ![dict exists $byfile $f]} { continue }
+    dict set seen $f 1
+    set insts [dict get $byfile $f]
+    lappend out [list $f $path $insts]
+    set kids {}
+    foreach i $insts {
+      set sub [lindex $i 3]
+      if {$sub eq {}} { continue }
+      lappend kids [list [file normalize $sub] [concat $path [list [lindex $i 0]]]]
+    }
+    # depth first: this sheet's children go in front of what is waiting
+    set stack [concat $kids $stack]
+  }
+  return $out
+}
+
+# PURE. Every use of `name` in the hierarchy, in Find's order:
+#     {uses {<use> ...} sheets <schematics read>}
+# and a use is the dict {file path inst how tokens}: the sheet's file, the
+# instance names that lead to the sheet from the design's top, the instance,
+# and var_find_inst_use's two answers. One use per instance.
+proc ase::ui::var_find_uses {hier top name} {
+  set uses {}
+  set order [ase::ui::var_find_order $hier $top]
+  foreach s $order {
+    lassign $s f path insts
+    foreach i $insts {
+      set u [ase::ui::var_find_inst_use $name $i]
+      if {$u eq {}} { continue }
+      lappend uses [dict create file $f path $path inst [lindex $i 0] \
+                      how [lindex $u 0] tokens [lindex $u 1]]
+    }
+  }
+  return [dict create uses $uses sheets [llength $order]]
+}
+
+# PURE. The lines of a SPICE netlist xschem wrote that NAME the variable:
+#     {<schematic file, {} for the top level> <first word> <the line> <ctl>} ...
+# Continuation lines (a `+`, with or without blanks before it) are joined to
+# the line they continue. A comment, a `.subckt` and a `.ends` line never
+# count; nor the first word of a line (the element or the card), nor the key in
+# front of an `=`. The schematic of a subcircuit is the netlister's own
+# `** sch_path:` line above its `.subckt` (spice_block_netlist()); a `.subckt`
+# that has none (one written inside another, the text of a code block) is
+# named by its own name, which is no file, so no instance answers to its lines.
+# After a `.ends` the subcircuit that was open before goes on. `ctl` is 1 for a
+# line of a `.control` block: commands to the simulator, which belong to no
+# instance whatever their first word is.
+proc ase::ui::var_find_netlist_lines {text name} {
+  set logical {}
+  foreach l [split $text "\n"] {
+    if {[llength $logical] && [regexp {^[ \t]*\+(.*)$} $l -> more]} {
+      lset logical end "[lindex $logical end] $more"
+    } else {
+      lappend logical $l
+    }
+  }
+  set out {}
+  set open {}
+  set section {}
+  set pending {}
+  set ctl 0
+  foreach l $logical {
+    set t [string trim $l]
+    if {$t eq {}} { continue }
+    if {[regexp {^\*\* sch_path: (.*)$} $t -> p]} { set pending [string trim $p] ; continue }
+    if {[string index $t 0] eq {*}} { continue }
+    set word [lindex [regexp -inline {^\S+} $t] 0]
+    set lw [string tolower $word]
+    if {$lw eq {.control}} { set ctl 1 ; continue }
+    if {$lw eq {.endc}} { set ctl 0 ; continue }
+    if {!$ctl && $lw eq {.subckt}} {
+      lappend open $section
+      set section [expr {$pending ne {} ? $pending : [lindex [regexp -inline -all {\S+} $t] 1]}]
+      set pending {}
+      continue
+    }
+    if {!$ctl && $lw eq {.ends}} {
+      set section [lindex $open end]
+      set open [lrange $open 0 end-1]
+      continue
+    }
+    set rest [string range $t [string length $word] end]
+    if {![ase::ui::var_find_word $rest $name 1]} { continue }
+    lappend out [list $section $word $t $ctl]
+  }
+  return $out
+}
+
+# PURE. The ONE instance of a sheet's list that netlist word `word` is, or {}:
+# wviewer::hier_device's four tiers over `xschem hier_instances`' rows instead
+# of the sheet in the window -- the name it netlists under (its name behind
+# the `spiceprefix` its format writes, ase::spice_seg_name) byte for byte, then
+# in another case, then its own name the same two ways. Several instances in
+# the best tier are none: a line that cannot be told apart is not a stop.
+proc ase::ui::var_find_line_inst {insts word} {
+  set usepfx 1
+  if {[info exists ::spiceprefix] && ![catch {expr {$::spiceprefix ? 1 : 0}} sp]} { set usepfx $sp }
+  set tiers [list {} {} {} {}]
+  foreach i $insts {
+    lassign $i nm symref type subfile attrs templ fmt
+    if {$nm eq {}} { continue }
+    set deck $nm
+    if {$usepfx && [string first {@spiceprefix} $fmt] >= 0} {
+      set pfx {}
+      catch {set pfx [xschem get_tok $attrs spiceprefix 0]}
+      if {$pfx eq {}} { catch {set pfx [xschem get_tok $templ spiceprefix 0]} }
+      set deck [ase::spice_seg_name $nm $pfx $fmt]
+    }
+    if {$deck eq $word} { lset tiers 0 [concat [lindex $tiers 0] [list $nm]] } \
+    elseif {[string equal -nocase $deck $word]} { lset tiers 1 [concat [lindex $tiers 1] [list $nm]] }
+    if {$nm eq $word} { lset tiers 2 [concat [lindex $tiers 2] [list $nm]] } \
+    elseif {[string equal -nocase $nm $word]} { lset tiers 3 [concat [lindex $tiers 3] [list $nm]] }
+  }
+  foreach t $tiers {
+    if {[llength $t] == 1} { return [lindex $t 0] }
+    if {[llength $t] > 1} { return {} }
+  }
+  return {}
+}
+
+# PURE. var_find_netlist_lines' lines brought to their instances:
+#     {<uses> <lines no instance answers to>}
+# The uses have the shape var_find_uses gives, with how `netlist`; one per
+# instance, in the netlist's order.
+proc ase::ui::var_find_netlist_uses {hier top lines} {
+  set bysheet [dict create]
+  foreach s [ase::ui::var_find_order $hier $top] {
+    dict set bysheet [lindex $s 0] [lrange $s 1 2]
+  }
+  set uses {}
+  set orphans {}
+  set seen [dict create]
+  set ntop [file normalize $top]
+  foreach l $lines {
+    lassign $l section word text ctl
+    set f [expr {$section eq {} ? $ntop : [file normalize $section]}]
+    set nm {}
+    if {$ctl ne {1} && [dict exists $bysheet $f]} {
+      lassign [dict get $bysheet $f] path insts
+      set nm [ase::ui::var_find_line_inst $insts $word]
+    }
+    if {$nm eq {}} { lappend orphans $l ; continue }
+    if {[dict exists $seen $f,$nm]} { continue }
+    dict set seen $f,$nm 1
+    lappend uses [dict create file $f path $path inst $nm how netlist tokens {} line $text]
+  }
+  return [list $uses $orphans]
+}
+
+# PURE. Where a netlist line is, for a sentence.
+proc ase::ui::var_find_line_place {line} {
+  lassign $line section word text ctl
+  set what [expr {$ctl eq {1} ? {.control line} : {line}}]
+  if {$section eq {}} { return "the top level, $what '$word'" }
+  return "subcircuit [file rootname [file tail $section]], $what '$word'"
+}
+
+# PURE. The words after `<instance> at <where>` that say HOW the variable
+# reaches the element, so the user is not left looking for it on an element
+# that does not carry it.
+proc ase::ui::var_find_how {name use} {
+  set toks [dict get $use tokens]
+  switch -- [dict get $use how] {
+    template {
+      return "; $name comes from the default of its symbol ([join $toks {, }]) and is not written on this element"
+    }
+    format {
+      return "; $name is written in the netlist format of its symbol, not on this element"
+    }
+    netlist {
+      # NAMES, never "uses": the word on the line can be a net or a
+      # subcircuit of that name as well as the variable
+      return "; the netlist names $name on the line of this element, and it is written on no instance"
+    }
+  }
+  return {}
+}
+
+# PURE. `the top level`, or the dotted instance path.
+proc ase::ui::var_find_where {path} {
+  if {![llength $path]} { return {the top level} }
+  return [join $path .]
+}
+
+# The variable Find acts on: the name of the first selected row of the Design
+# Variables pane, or {}.
+proc ase::ui::var_find_selected {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  set tv [dict get $wins $key].body.vars.tv
+  if {![winfo exists $tv]} { return {} }
+  set idx [lindex [$tv selection] 0]
+  set rows [ase::state_get [ase::session_state $key] variables]
+  if {![string is integer -strict $idx] || $idx < 0 || $idx >= [llength $rows]} { return {} }
+  return [string trim [ase::state_get [lindex $rows $idx] name]]
+}
+
+# May `Find next` run for variable `name`? 1 only when the last Find of this
+# session was for the same variable, found more than one use, and the instance
+# it found is still the ONE selection of the design window, on that sheet.
+#
+# ⚠ NO CONTEXT SWITCH: this runs from a menu's -postcommand, and a switch moves
+# the focus, which can unpost the menu (the note above ase::ui::annot_mask).
+# The window is found by `xschem windows`, and its selection read by `xschem
+# window_selection`, which reads another window's sheet where it stands.
+proc ase::ui::var_find_next_ok {key name} {
+  variable varfind
+  if {$name eq {} || ![info exists varfind($key)]} { return 0 }
+  set st $varfind($key)
+  if {![string equal -nocase [dict get $st var] $name]} { return 0 }
+  if {[dict get $st n] < 2} { return 0 }
+  set win {}
+  catch {set win [ase::ui::annot_design_win $key]}
+  if {$win eq {}} { return 0 }
+  set sheet {}
+  catch {
+    foreach e [xschem windows] {
+      if {[lindex $e 0] eq $win} { set sheet [file normalize [lindex $e 4]] ; break }
+    }
+  }
+  if {$sheet ne [dict get $st file]} { return 0 }
+  set sel {}
+  if {[catch {xschem window_selection $win} sel]} { return 0 }
+  if {[lindex $sel 0] != 1 || [llength [lindex $sel 1]] != 1} { return 0 }
+  return [expr {[lindex [lindex $sel 1] 0] eq [dict get $st inst] ? 1 : 0}]
+}
+
+# Bring the two entries of `menu` (the Variables pane's right-click menu or the
+# menu bar's Variables menu) in line with what they can do now.
+proc ase::ui::var_find_menu_state {key menu} {
+  if {![winfo exists $menu]} { return }
+  set name [ase::ui::var_find_selected $key]
+  set find [expr {$name ne {} ? {normal} : {disabled}}]
+  set next [expr {[ase::ui::var_find_next_ok $key $name] ? {normal} : {disabled}}]
+  catch {$menu entryconfigure [ase::ui::lbl_find_in_design] -state $find}
+  catch {$menu entryconfigure [ase::ui::lbl_find_next] -state $next}
+}
+
+# The design window made current and brought to the front, opened if it is not
+# open: {} when it is, else the reason. The steps and their order are
+# wviewer::browser_descend_to's (raise, read the context back, the origin
+# guard); the sentences are Find's.
+proc ase::ui::var_find_reach {key} {
+  set opened 0
+  catch {set opened [ase::ui::design_window $key]}
+  if {!$opened} { return {could not reach the design window} }
+  set want {}
+  catch {set want [ase::ui::annot_design_win $key]}
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  if {$want eq {} || $cur ne $want} { return {could not reach the design window} }
+  if {![wviewer::hier_origin_ok $key]} {
+    return {the design window is opened on an ancestor of this session's design; open the design itself (Session > Design Window after closing that window) and ask again}
+  }
+  return {}
+}
+
+# The index of the instance called `nm` on the sheet shown, or -1. By INDEX
+# and never by name: get_instance() reads an all-digit name as an index
+# (wviewer::hier_resolve's note).
+proc ase::ui::var_find_index {nm} {
+  set n 0
+  catch {set n [xschem get instances]}
+  if {![string is integer -strict $n]} { return -1 }
+  for {set i 0} {$i < $n} {incr i} {
+    if {![catch {xschem getprop instance $i name} got] && $got eq $nm} { return $i }
+  }
+  return -1
+}
+
+# Walk the design window to the sheet `names` lead to (instance names from the
+# design's top). The walker is wviewer::hier_walk and nothing else; its answer
+# is returned as it is.
+#
+# A VECTOR INSTANCE on the way (`x1[3:0]`) is a segment that walker refuses
+# (issue 0212). It is entered here, through its FIRST element, with `xschem
+# descend 1`: an element number is given, so the engine asks nothing. When the
+# window already stands inside one of its elements, that element is kept.
+proc ase::ui::var_find_walk {names} {
+  set done {}
+  set k 0
+  foreach nm $names {
+    if {[string first {[} $nm] < 0} { lappend done $nm ; incr k ; continue }
+    set now [wviewer::hier_now]
+    set els {}
+    catch {set els [split [lindex [xschem expandlabel $nm] 0] ,]}
+    if {[llength $now] > $k && [lrange $now 0 [expr {$k - 1}]] eq $done
+        && [lindex $now $k] in $els} {
+      lappend done [lindex $now $k] ; incr k ; continue
+    }
+    set r [wviewer::hier_walk [join $done .]]
+    if {[lindex $r 0] ne {ok}} { return $r }
+    set idx [ase::ui::var_find_index $nm]
+    if {$idx < 0} { return [list err "no instance '$nm'" [join [wviewer::hier_now] .]] }
+    catch {xschem unselect_all}
+    catch {xschem select instance $idx}
+    set before [llength [wviewer::hier_now]]
+    set ok 0
+    catch {set ok [xschem descend 1]}
+    set now [wviewer::hier_now]
+    if {$ok ne {1} || [llength $now] <= $before} {
+      return [list err "the sheet under the vector instance '$nm' was not opened" [join $now .]]
+    }
+    lappend done [lindex $now end] ; incr k
+  }
+  return [wviewer::hier_walk [join $done .]]
+}
+
+# Is the instance of index `idx` wholly inside the part of the sheet the
+# window shows? 1 when it cannot be asked (the view is then left alone).
+proc ase::ui::var_find_in_view {idx} {
+  if {[catch {
+    set box [xschem instance_bbox $idx]
+    set g [xschem globals]
+    set z [xschem get zoom] ; set xo [xschem get xorigin] ; set yo [xschem get yorigin]
+  }]} { return 1 }
+  if {![regexp {Instance:\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)} $box -> x1 y1 x2 y2]
+      || ![regexp {xrect\[0\]\.width=(\d+)} $g -> w]
+      || ![regexp {xrect\[0\]\.height=(\d+)} $g -> h]} {
+    return 1
+  }
+  if {[catch {
+    set vx1 [expr {-$xo}] ; set vy1 [expr {-$yo}]
+    set vx2 [expr {$w * $z - $xo}] ; set vy2 [expr {$h * $z - $yo}]
+    set in [expr {$x1 >= $vx1 && $x2 <= $vx2 && $y1 >= $vy1 && $y2 <= $vy2 ? 1 : 0}]
+  }]} { return 1 }
+  return $in
+}
+
+# PURE. Where the SESSION itself names variable `name` (whole word, no letter
+# case, as ase::ui::var_find_word reads an instance), as phrases for a
+# sentence: the value of another variable, a field of an analysis, an output,
+# a measurement, the value of an option. A variable may be used by these
+# alone, and then no instance and no netlist line of the design names it. A
+# row that is no dictionary is read as text.
+proc ase::ui::var_find_session_uses {state name} {
+  set out {}
+  foreach r [ase::state_get $state variables] {
+    set n {} ; set v $r
+    catch {set n [string trim [ase::state_get $r name]] ; set v [ase::state_get $r value]}
+    if {[string equal -nocase $n $name]} { continue }
+    if {[ase::ui::var_find_word $v $name]} { lappend out "the variable $n" }
+  }
+  # the keys of an analysis row that are no setting are ase.tcl's to say
+  # (ase::analysis_nonsetting_keys): this is not a second list of them
+  foreach {skey what namekey skip} [list \
+    analyses     analysis    type [ase::analysis_nonsetting_keys] \
+    outputs      output      name {name save plot} \
+    measurements measurement name {name enabled}] {
+    foreach r [ase::state_get $state $skey] {
+      set hit 0 ; set nm {}
+      if {[catch {
+        dict for {k v} $r {
+          if {$k ni $skip && [ase::ui::var_find_word $v $name]} { set hit 1 }
+        }
+        if {[dict exists $r $namekey]} { set nm [string trim [dict get $r $namekey]] }
+      }]} {
+        set hit [ase::ui::var_find_word $r $name]
+      }
+      if {!$hit} { continue }
+      if {$skey eq {analyses}} {
+        lappend out [expr {$nm ne {} ? "the $nm analysis" : {an analysis}}]
+      } else {
+        lappend out [expr {$nm ne {} ? "the $what $nm" :
+                           ($what eq {output} ? {an output with no name} : {a measurement with no name})}]
+      }
+    }
+  }
+  # an option by its value alone. Includes and the commands run before the
+  # simulation are not read: they hold file paths, and a path names many words
+  foreach r [ase::state_get $state options] {
+    set v $r ; set nm {}
+    catch {set v [ase::state_get $r value] ; set nm [string trim [ase::state_get $r name]]}
+    if {[ase::ui::var_find_word $v $name]} {
+      lappend out [expr {$nm ne {} ? "the option $nm" : {an option}}]
+    }
+  }
+  set uniq {}
+  foreach o $out { if {$o ni $uniq} { lappend uniq $o } }
+  return $uniq
+}
+
+# PURE. `a`, `a and b`, `a, b and c`.
+proc ase::ui::var_find_and {items} {
+  set n [llength $items]
+  if {$n <= 1} { return [lindex $items 0] }
+  return "[join [lrange $items 0 end-1] {, }] and [lindex $items end]"
+}
+
+# Go to one use and select its instance. Answers {ok <where>} or {err <why>
+# <stop|pass>}, and never throws. The design window is the current one already
+# (var_find_reach). `stop`: a way up was refused (the user's Cancel at the
+# editor's question, a busy window), and the search ends where the window
+# stands. `pass`: this use cannot be reached, and the next one can be tried.
+#
+# THE VIEW (the driver's choice, PLAN.md stage B): arriving on another sheet
+# shows it whole, as a descend does; on the sheet already shown the view is
+# kept when the instance lies wholly inside it, else the whole sheet is shown.
+proc ase::ui::var_find_goto {use} {
+  set path [dict get $use path]
+  set nm [dict get $use inst]
+  set res [ase::ui::var_find_walk $path]
+  if {[lindex $res 0] ne {ok}} {
+    set at [lindex $res 2]
+    set at [expr {$at eq {} ? {the top level} : $at}]
+    if {[string match {could not ascend*} [lindex $res 1]]} {
+      return [list err "the search stopped at $at: [lindex $res 1]" stop]
+    }
+    return [list err "its sheet was not opened ([lindex $res 1]); the window is at $at" pass]
+  }
+  set moved [expr {[llength $res] == 2}]
+  set here {}
+  catch {set here [file normalize [xschem get schname]]}
+  if {$here ne [dict get $use file]} {
+    return [list err "the sheet reached is [file tail $here], not [file tail [dict get $use file]]" pass]
+  }
+  set idx [ase::ui::var_find_index $nm]
+  if {$idx < 0} { return [list err "$nm is not on [file tail $here] any more" pass] }
+  catch {xschem unselect_all}
+  catch {xschem select instance $idx}
+  set got {}
+  catch {set got [xschem selected_set]}
+  if {[catch {llength $got} n] || $n != 1 || [lindex $got 0] ne $nm} {
+    return [list err "$nm could not be selected on [file tail $here]" pass]
+  }
+  if {$moved || ![ase::ui::var_find_in_view $idx]} { catch {xschem zoom_full} }
+  return [list ok [ase::ui::var_find_where $path]]
+}
+
+# Go to the first use, from index `idx` on and round once, that can be
+# reached: {<its index> <var_find_goto's answer> <the ones passed over>}, the
+# index -1 when none was. Each one passed over is {<index> <why>}. A use whose
+# sheet cannot be opened is passed over, so that Find next goes on instead of
+# standing in front of it for ever; a refused way up ends the search.
+proc ase::ui::var_find_try {uses idx} {
+  set n [llength $uses]
+  set passed {}
+  for {set k 0} {$k < $n} {incr k} {
+    set i [expr {($idx + $k) % $n}]
+    set res [ase::ui::var_find_goto [lindex $uses $i]]
+    if {[lindex $res 0] eq {ok}} { return [list $i $res $passed] }
+    lappend passed [list $i [lindex $res 1]]
+    if {[lindex $res 2] eq {stop}} { break }
+  }
+  return [list -1 {} $passed]
+}
+
+# Write the SPICE netlist of the design that is the current schematic to
+# `nl`. A scratch file of Find's: NOT the run directory's netlist, and none of
+# what ASE-L captures beside that one (ase::netlist_in_place's
+# ase::op_cards_capture and ase::facts_capture) is touched. `-noalert`: a
+# missing sheet is said in the CIW by the caller, never in a dialog.
+proc ase::ui::var_find_netlist_write {nl} {
+  set kind {}
+  catch {set kind [xschem get netlist_type]}
+  if {$kind ne {spice}} {
+    return -code error "the design window writes a $kind netlist, not a SPICE one (Options > Netlist format)"
+  }
+  # `-internal`: this netlist is Find's and not the user's, so the Netlist
+  # button keeps its colour and the user's netlist_postprocess hook is not run
+  # (it would see the scratch folder as the netlist directory)
+  xschem netlist -noalert -internal $nl
+  if {![file isfile $nl]} { return -code error {the netlister wrote no file} }
+  return $nl
+}
+
+# The text of the design's SPICE netlist, written for Find alone:
+# {ok <text>} or {err <the reason>}. The design is reached the way ase::netlist
+# reaches it: in place when it is the sheet shown, by
+# ase::with_design_current's round trip when the window stands on a lower
+# sheet. Nothing of it reaches the action log: ase::ui::var_find holds the log
+# for the whole of a Find and writes the one line of its own.
+proc ase::ui::var_find_netlist {key dpath} {
+  set tmp /tmp
+  if {[info exists ::env(TMPDIR)] && [file isdirectory $::env(TMPDIR)]} { set tmp $::env(TMPDIR) }
+  set dir [file join $tmp xschem_find_[pid]_[clock clicks]]
+  if {[catch {file mkdir $dir} e]} { return [list err $e] }
+  set nl [file join $dir find.spice]
+  set script [list ase::ui::var_find_netlist_write $nl]
+  set rc [catch {
+    set here {}
+    catch {set here [file normalize [xschem get schname]]}
+    if {$here eq $dpath} {
+      uplevel #0 $script
+    } elseif {[ase::stack_level $dpath] >= 0} {
+      ase::with_design_current $dpath $script
+    } else {
+      error [ase::design_unreachable_msg [file tail $dpath]]
+    }
+    # `::open` and `::close`: the bare words are this namespace's own procs
+    # (the session window's), not the channel commands
+    set fd [::open $nl r]
+    set text [::read $fd]
+    ::close $fd
+  } e]
+  catch {file delete -force -- $dir}
+  if {$rc} { return [list err $e] }
+  return [list ok $text]
+}
+
+# WHAT A NETLIST LEAVES ON THE WINDOW IT WAS WRITTEN FROM, taken before Find's
+# scratch one and given to var_find_release afterwards:
+#   the selection   the netlister unselects everything (and, with something
+#                   selected, forgets which object was first and removes the
+#                   file other windows paste from). It is PARKED, so the
+#                   netlister finds nothing selected: `xschem selection_park`
+#                   carries every kind, wires, shapes and pins of instances
+#                   with the instances.
+#   the highlights  the netlister marks what its checks object to (an unnamed
+#                   net, an instance with no name) and raises the flag that
+#                   says something is highlighted. `xschem hilight_snapshot`
+#                   carries the table of every sheet and the pin markers.
+#   the view        when the window stands on a lower sheet, the netlist is
+#                   written by a round trip to the design's top sheet and back
+#                   (ase::with_design_current), and the descend that ends it
+#                   shows the sheet whole.
+# The Netlist button and the user's hook are the netlist's own business
+# (`xschem netlist -internal`), and the time the file was read at the
+# netlister's (issue 1913).
+proc ase::ui::var_find_hold {} {
+  set h [dict create sel {} hi {} sheet {} path {} view {}]
+  catch {dict set h sheet [xschem get schname]}
+  catch {dict set h path [xschem get sch_path]}
+  catch {dict set h view [xschem get view]}
+  catch {dict set h hi [xschem hilight_snapshot]}
+  catch {dict set h sel [xschem selection_park]}
+  return $h
+}
+
+# Give the window back what var_find_hold took. The selection and the view
+# only when the window shows the sheet they were taken from (for the selection
+# the engine then checks that the sheet still holds the same objects).
+proc ase::ui::var_find_release {h} {
+  set now {} ; set pnow {}
+  catch {set now [xschem get schname]}
+  catch {set pnow [xschem get sch_path]}
+  if {$now eq [dict get $h sheet] && $pnow eq [dict get $h path]} {
+    if {[dict get $h sel] ne {}} { catch {xschem selection_unpark [dict get $h sel]} }
+    set view {}
+    # `xschem set view`, not `xschem origin`: that one leaves the line width
+    # of the zoom the window came from (the whole sheet the descend showed)
+    catch {set view [xschem get view]}
+    if {[llength [dict get $h view]] == 3 && $view ne [dict get $h view]} {
+      catch {xschem set view [dict get $h view]}
+    }
+  }
+  if {[dict get $h hi] ne {}} { catch {xschem hilight_restore -fast [dict get $h hi]} }
+  # one redraw of this window, after both: the netlister drew its marks and the
+  # sheet without the selection, and the screen must not be left saying so
+  catch {xschem redraw}
+}
+
+# Make the row of variable `var` the selection of the Design Variables pane:
+# 1, or 0 when the session has no such variable. Byte for byte first, then
+# without case (two rows may differ in case only).
+proc ase::ui::var_find_pick {key var} {
+  variable wins
+  if {![dict exists $wins $key]} { return 0 }
+  set tv [dict get $wins $key].body.vars.tv
+  if {![winfo exists $tv]} { return 0 }
+  set names [lmap r [ase::state_get [ase::session_state $key] variables] {string trim [ase::state_get $r name]}]
+  set i [lsearch -exact $names $var]
+  if {$i < 0} { set i [lsearch -exact [lmap n $names {string tolower $n}] [string tolower $var]] }
+  if {$i < 0 || $i ni [$tv children {}]} { return 0 }
+  $tv selection set [list $i]
+  catch {$tv focus $i}
+  catch {$tv see $i}
+  ase::ui::pane_selected $key vars
+  return 1
+}
+
+# THE COMMAND behind `Find in design` (next 0) and `Find next` (next 1).
+# Returns 1 when an instance was found, reached and selected, else 0; says
+# what happened in the CIW either way, and never throws (it rides a menu).
+# `var` is the replay form: the variable to act on, whose row is selected
+# first; without it the first selected row of the pane is the variable.
+#
+# THE ACTION LOG GETS ONE LINE, AND IT IS FIND'S OWN: `ase::ui::var_find <key>
+# <next> <variable>`. It names the variable and says which of the two entries
+# it was, so a replay does the same thing whatever row is selected then. What
+# Find does on the way (opening the design, the descends and the ways up, the
+# selection, the scratch netlist) is held out of the log: the line re-does all
+# of it, and logged beside the line it would be done twice.
+proc ase::ui::var_find {key {next 0} {var {}}} {
+  variable wins
+  if {![dict exists $wins $key]} { return 0 }
+  set next [expr {$next ? 1 : 0}]
+  set verb [expr {$next ? [ase::ui::lbl_find_next] : [ase::ui::lbl_find_in_design]}]
+  set head "ase: $verb —"
+  if {$var ne {} && ![ase::ui::var_find_pick $key $var]} {
+    catch {::ase::echo "$head $var is not a variable of this session any more; add it in the Design Variables pane, or pick another" error}
+    return 0
+  }
+  set name [ase::ui::var_find_selected $key]
+  if {$name eq {}} {
+    catch {::ase::echo "$head select a variable in the Design Variables pane first" error}
+    return 0
+  }
+  variable varsaid
+  set varsaid {}
+  catch {xschem log_action -suppress push}
+  set rc [catch {ase::ui::var_find_run $key $next $name $head} res]
+  catch {xschem log_action -suppress pop}
+  ase::ui::log_action [list ase::ui::var_find $key $next $name]
+  # what Find said, AFTER its line and outside the hold: a notice goes to the
+  # CIW pane and, as a comment, to the log file (::ase::echo), and under the
+  # hold the file half would be dropped
+  set said $varsaid
+  set varsaid {}
+  foreach {msg tag} $said { catch {::ase::echo $msg $tag} }
+  if {$rc} {
+    catch {::ase::echo "$head $name: $res" error}
+    return 0
+  }
+  return $res
+}
+
+# One notice of a Find under way, kept until ase::ui::var_find has let the
+# action log go.
+proc ase::ui::var_find_say {msg {tag {}}} {
+  variable varsaid
+  lappend varsaid $msg $tag
+}
+
+# The whole of a Find for variable `name`, behind ase::ui::var_find's held
+# action log: 1 or 0, as that proc answers.
+proc ase::ui::var_find_run {key next name head} {
+  variable wins; variable varfind; variable sod
+  # A PICK MODE OWNS THE DESIGN WINDOW: its clicks, its selection and the
+  # level its picks are named from. Find does not start under it.
+  if {[info exists sod(active)] && $sod(active) ne {}} {
+    ase::ui::var_find_say "$head [ase::ui::sod_mode_name $sod(active)] is picking on the design; end it with Esc, then ask again" error
+    return 0
+  }
+  if {$next && ![ase::ui::var_find_next_ok $key $name]} {
+    set win {}
+    catch {set win [ase::ui::annot_design_win $key]}
+    if {$win eq {}} {
+      ase::ui::var_find_say "$head the design window is closed; use [ase::ui::lbl_find_in_design], which opens it again" error
+    } else {
+      ase::ui::var_find_say "$head the element found last is not the one selection of the design window any more; use [ase::ui::lbl_find_in_design] to start again" error
+    }
+    return 0
+  }
+  set why [ase::ui::var_find_reach $key]
+  if {$why ne {}} {
+    ase::ui::var_find_say "$head $why" error
+    return 0
+  }
+  set dpath [ase::ui::design_path $key]
+  if {[catch {xschem hier_instances $dpath} hier]} {
+    ase::ui::var_find_say "$head $hier" error
+    return 0
+  }
+  set found [ase::ui::var_find_uses $hier $dpath $name]
+  set uses [dict get $found uses]
+  if {![llength $uses]} {
+    # no instance explains it: the netlist is asked (the user's word). What a
+    # netlist leaves on the window is taken before and given back after, so a
+    # Find that finds nothing leaves the window as it was
+    set held [ase::ui::var_find_hold]
+    set nl [ase::ui::var_find_netlist $key $dpath]
+    ase::ui::var_find_release $held
+    if {[lindex $nl 0] ne {ok}} {
+      ase::ui::var_find_say "$head $name: no instance of the design names it, and the netlist could not be asked: [lindex $nl 1]" error
+      return 0
+    }
+    set lines [ase::ui::var_find_netlist_lines [lindex $nl 1] $name]
+    if {![llength $lines]} {
+      # the design does not name it: the session may (a spread that only
+      # another variable's expression holds, a stop time), and the sentence
+      # says where, so the user knows what the variable is there for
+      set sess [ase::ui::var_find_session_uses [ase::session_state $key] $name]
+      set msg "$head $name: no instance of the design and no line of its netlist uses it ([dict get $found sheets] schematics read)"
+      if {[llength $sess]} {
+        append msg "; this session names it in [ase::ui::var_find_and $sess]"
+      } else {
+        append msg "; nothing else in this session names it"
+      }
+      ase::ui::var_find_say $msg
+      return 0
+    }
+    lassign [ase::ui::var_find_netlist_uses $hier $dpath $lines] uses orphans
+    set msg "$head $name: no instance names it, but the netlist does, in [ase::ui::var_find_line_place [lindex $lines 0]]"
+    if {[llength $orphans]} {
+      set places {}
+      foreach o $orphans { lappend places [ase::ui::var_find_line_place $o] }
+      append msg "; no instance answers to [join $places {; }] (the text of a code block, or of the sheet's own netlist property)"
+    }
+    ase::ui::var_find_say $msg
+    if {![llength $uses]} { return 0 }
+  }
+  set n [llength $uses]
+  set idx 0
+  set tail {}
+  if {$next} {
+    set st $varfind($key)
+    set at -1
+    set i 0
+    foreach u $uses {
+      if {[dict get $u file] eq [dict get $st file] && [dict get $u inst] eq [dict get $st inst]} {
+        set at $i ; break
+      }
+      incr i
+    }
+    if {$at < 0} {
+      set tail " (the element found last is not a use any more: the first again)"
+    } elseif {$at + 1 >= $n} {
+      set tail " (that was the last: the first again)"
+    } else {
+      set idx [expr {$at + 1}]
+    }
+  }
+  # ase::ui::var_find_reach has raised and activated the window already, also
+  # when the walk does not move; a second raise here would re-map it once more
+  # (the cost ase::ui::raise_window_entry's note names)
+  lassign [ase::ui::var_find_try $uses $idx] idx res passed
+  foreach p $passed {
+    set u [lindex $uses [lindex $p 0]]
+    ase::ui::var_find_say "$head $name: [expr {[lindex $p 0] + 1}] of $n, [dict get $u inst] at [ase::ui::var_find_where [dict get $u path]]: [lindex $p 1]" error
+  }
+  if {$idx < 0} { return 0 }
+  set use [lindex $uses $idx]
+  set varfind($key) [dict create var $name n $n idx $idx \
+                       file [dict get $use file] inst [dict get $use inst] path [dict get $use path]]
+  ase::ui::var_find_say "$head $name: [expr {$idx + 1}] of $n, [dict get $use inst] at [lindex $res 1][ase::ui::var_find_how $name $use]$tail"
+  return 1
+}
+
+# The right-click menu of a pane, made ready WITHOUT posting it: the row under
+# the pointer (root coordinates) becomes the selection when it is not part of
+# it, so Edit, Delete and Find act on what was clicked; a click on a selected
+# row or on no row leaves the selection. Returns the menu, or {}.
+proc ase::ui::pane_ctx_prepare {key pane X Y} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  set top [dict get $wins $key]
+  set m $top.body.$pane.ctx
+  set tv $top.body.$pane.tv
+  if {![winfo exists $m]} { return {} }
+  if {[winfo exists $tv]} {
+    set row {}
+    catch {set row [$tv identify row [expr {$X - [winfo rootx $tv]}] [expr {$Y - [winfo rooty $tv]}]]}
+    if {$row ne {} && $row ni [$tv selection]} {
+      $tv selection set [list $row]
+      catch {$tv focus $row}
+      # the other panes lose theirs now, not when the event loop next runs
+      ase::ui::pane_selected $key $pane
+    }
+  }
+  if {$pane eq {vars}} { ase::ui::var_find_menu_state $key $m }
+  return $m
 }
 
 # --- item 07 dialogs ---------------------------------------------------------

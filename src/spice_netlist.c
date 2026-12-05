@@ -533,6 +533,9 @@ void hier_psprint(char **res, int what)  /* netlister driver */
   struct stat buf;
   Str_hashtable subckt_table = {NULL, 0};
   int save_prev_mod = xctx->prev_set_modify;
+  /* issue 1913: load_schematic() with reset_undo 0 zeroes this for every sheet the walk
+   * loads; kept, so the next save still asks about a file another writer changed on disk */
+  time_t save_mtime = xctx->time_last_modify;
   /* issue 0498: caller's xctx->no_undo, parked while this walk owns the undo slot */
   int undo_saved;
 
@@ -694,6 +697,7 @@ void hier_psprint(char **res, int what)  /* netlister driver */
   remove_symbols();
   xctx->pop_undo(4, 0);
   xctx->prev_set_modify = save_prev_mod;
+  xctx->time_last_modify = save_mtime; /* issue 1913 */
   my_strncpy(xctx->current_name, rel_sym_path(xctx->sch[xctx->currsch]), S(xctx->current_name));
   undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
   xctx->do_copy_area = save;
@@ -705,6 +709,583 @@ void hier_psprint(char **res, int what)  /* netlister driver */
     str_hash_free(&pshier_table);
     str_hash_free(&psparent_table);     /* ITEM H6 */
   }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * issue 1909 (ASE-L, Find in design): `xschem hier_instances [top]`, the hierarchy as a LIST,
+ * read without moving the window.
+ *
+ * The walk is hier_psprint()'s, the one `xschem list_hierarchy` rides: the walk's own
+ * save/restore pair under the undo shield (undo_shield_push(), push_undo(), pop_undo(2, 0),
+ * the pseudo level, and the sheet back at the end), get_additional_symbols(1) after every
+ * load, and one flat pass over xctx->sym[] that loads each schematic a symbol stands for,
+ * once.
+ *
+ * What differs from that walk, each for a word of the promise "the window is as it was":
+ *  - no zoom_full() and no draw: hier_psprint() zooms every sheet it loads, and its zoom is
+ *    the user's afterwards (the comment in hier_psprint() on the fixed point says why);
+ *  - the SELECTION is parked and put back (hier_sel_park()): unselect_all() is never called
+ *    with something selected, because it draws, clears the first-selected object and the pin
+ *    selections, zeroes ui_state and removes the user's .selection.sch;
+ *  - current_name, current_dirname and time_last_modify are put back as they were:
+ *    load_schematic() with reset_undo 0 rewrites the first two and zeroes the third;
+ *  - the sheet comes back with pop_undo(2, 0) and the undo pointers are put back by hand,
+ *    not with pop_undo(4, 0): the REDO history is kept (the note in hier_instances());
+ *  - the colours of the Netlist and Simulate buttons are put back (sim_buttons_keep()).
+ *
+ * WHERE IT DESCENDS: where a SPICE netlist of the design expands a subcircuit, and nowhere
+ * else (hier_instances_expands()). hier_psprint() goes into `primitive` symbols and through
+ * spice_stop; a netlist does not, and Find must not name an instance the deck never held.
+ * ------------------------------------------------------------------------------------------ */
+
+/* The parked selection: every object's .sel in one fixed order, the population it was read
+ * from, the pin selections, and the three words unselect_all() would have destroyed. */
+typedef struct {
+  int *pop;               /* wires, instances, texts, then per layer rects lines polygons arcs */
+  int npop;
+  unsigned short *sel;    /* one flag per object, in hier_sel_walk()'s order */
+  unsigned char **pin;    /* per instance: its pin_sel array, or NULL */
+  int *pin_size;
+  int pins;               /* instances the two arrays above were sized for */
+  Selected first;
+  unsigned int ui_state;
+  int pin_active;
+} Hier_sel;
+
+static int hier_sel_pop(int *pop)
+{
+  int c, k = 0;
+  pop[k++] = xctx->wires; pop[k++] = xctx->instances; pop[k++] = xctx->texts;
+  for(c = 0; c < cadlayers; ++c) {
+    pop[k++] = xctx->rects[c]; pop[k++] = xctx->lines[c];
+    pop[k++] = xctx->polygons[c]; pop[k++] = xctx->arcs[c];
+  }
+  return k;
+}
+
+/* put 0: read every flag into buf (when given) and clear it. put 1: write them back.
+ * A polygon taken whole gets its points back; one of which only some points were selected
+ * cannot be given them back (the points are not kept) and comes back unselected. */
+static void hier_sel_walk(unsigned short *buf, int put)
+{
+  int i, c, j;
+  size_t k = 0;
+  for(i = 0; i < xctx->wires; ++i, ++k) {
+    if(put) xctx->wire[i].sel = buf[k];
+    else { if(buf) buf[k] = xctx->wire[i].sel; xctx->wire[i].sel = 0; }
+  }
+  for(i = 0; i < xctx->instances; ++i, ++k) {
+    if(put) xctx->inst[i].sel = buf[k];
+    else { if(buf) buf[k] = xctx->inst[i].sel; xctx->inst[i].sel = 0; }
+  }
+  for(i = 0; i < xctx->texts; ++i, ++k) {
+    if(put) xctx->text[i].sel = buf[k];
+    else { if(buf) buf[k] = xctx->text[i].sel; xctx->text[i].sel = 0; }
+  }
+  for(c = 0; c < cadlayers; ++c) {
+    for(i = 0; i < xctx->rects[c]; ++i, ++k) {
+      if(put) xctx->rect[c][i].sel = buf[k];
+      else { if(buf) buf[k] = xctx->rect[c][i].sel; xctx->rect[c][i].sel = 0; }
+    }
+    for(i = 0; i < xctx->lines[c]; ++i, ++k) {
+      if(put) xctx->line[c][i].sel = buf[k];
+      else { if(buf) buf[k] = xctx->line[c][i].sel; xctx->line[c][i].sel = 0; }
+    }
+    for(i = 0; i < xctx->polygons[c]; ++i, ++k) {
+      xPoly *p = &xctx->poly[c][i];
+      if(put) {
+        p->sel = (buf[k] == SELECTED) ? SELECTED : 0;
+        if(p->selected_point) for(j = 0; j < p->points; ++j) p->selected_point[j] = p->sel ? 1 : 0;
+      } else {
+        if(buf) buf[k] = p->sel;
+        p->sel = 0;
+        if(p->selected_point) for(j = 0; j < p->points; ++j) p->selected_point[j] = 0;
+      }
+    }
+    for(i = 0; i < xctx->arcs[c]; ++i, ++k) {
+      if(put) xctx->arc[c][i].sel = buf[k];
+      else { if(buf) buf[k] = xctx->arc[c][i].sel; xctx->arc[c][i].sel = 0; }
+    }
+  }
+}
+
+/* Take the selection off the sheet WITHOUT unselect_all(): no draw, no status line, the
+ * user's .selection.sch left where it is. After this unselect_all() finds nothing to do. */
+static void hier_sel_park(Hier_sel *s)
+{
+  int i, c;
+  size_t n;
+
+  s->npop = 3 + 4 * cadlayers;
+  s->pop = my_malloc(_ALLOC_ID_, sizeof(int) * (size_t)s->npop);
+  hier_sel_pop(s->pop);
+  n = (size_t)xctx->wires + (size_t)xctx->instances + (size_t)xctx->texts;
+  for(c = 0; c < cadlayers; ++c)
+    n += (size_t)xctx->rects[c] + (size_t)xctx->lines[c] + (size_t)xctx->polygons[c] + (size_t)xctx->arcs[c];
+  s->sel = n ? my_malloc(_ALLOC_ID_, sizeof(unsigned short) * n) : NULL;
+  s->first = xctx->first_sel;
+  s->ui_state = xctx->ui_state;
+  s->pin_active = xctx->pin_sel_active;
+  s->pins = xctx->instances;
+  s->pin = NULL;
+  s->pin_size = NULL;
+  if(xctx->pin_sel_active && xctx->instances > 0) {
+    s->pin = my_calloc(_ALLOC_ID_, (size_t)xctx->instances, sizeof(unsigned char *));
+    s->pin_size = my_calloc(_ALLOC_ID_, (size_t)xctx->instances, sizeof(int));
+    for(i = 0; i < xctx->instances; ++i) {
+      /* the array changes owner: the instance gets it back in hier_sel_unpark() */
+      s->pin[i] = xctx->inst[i].pin_sel;
+      s->pin_size[i] = xctx->inst[i].pin_sel_size;
+      xctx->inst[i].pin_sel = NULL;
+      xctx->inst[i].pin_sel_size = 0;
+    }
+  }
+  xctx->pin_sel_active = 0;
+  hier_sel_walk(s->sel, 0);
+  xctx->lastsel = 0;
+  xctx->ui_state &= ~SELECTION;
+  xctx->need_reb_sel_arr = 1;
+}
+
+static void hier_sel_free(Hier_sel *s)
+{
+  int i;
+  if(s->pin) for(i = 0; i < s->pins; ++i) if(s->pin[i]) my_free(_ALLOC_ID_, &s->pin[i]);
+  if(s->pop) my_free(_ALLOC_ID_, &s->pop);
+  if(s->sel) my_free(_ALLOC_ID_, &s->sel);
+  if(s->pin) my_free(_ALLOC_ID_, &s->pin);
+  if(s->pin_size) my_free(_ALLOC_ID_, &s->pin_size);
+}
+
+/* The sheet is back: give it the selection it had, and answer 1. Only when the population
+ * is the one the flags were read from. The walk's own restore guarantees that; a caller of
+ * `xschem selection_unpark` cannot (the sheet may have been edited or left in between), and
+ * then nothing is selected and the answer is 0. */
+static int hier_sel_unpark(Hier_sel *s)
+{
+  int i, same = 1;
+  int *now = my_malloc(_ALLOC_ID_, sizeof(int) * (size_t)s->npop);
+
+  hier_sel_pop(now);
+  for(i = 0; i < s->npop; ++i) if(now[i] != s->pop[i]) { same = 0; break; }
+  hier_sel_walk(NULL, 0); /* the memory undo engine brings stale flags back with the sheet */
+  if(same) {
+    if(s->sel) hier_sel_walk(s->sel, 1);
+    xctx->first_sel = s->first;
+    xctx->ui_state = s->ui_state;
+    if(s->pin) for(i = 0; i < s->pins; ++i) {
+      if(!s->pin[i]) continue;
+      if(xctx->inst[i].pin_sel) my_free(_ALLOC_ID_, &xctx->inst[i].pin_sel);
+      xctx->inst[i].pin_sel = s->pin[i];
+      xctx->inst[i].pin_sel_size = s->pin_size[i];
+      s->pin[i] = NULL;
+    }
+    xctx->pin_sel_active = s->pin_active;
+  } else {
+    xctx->ui_state = s->ui_state & ~SELECTION;
+  }
+  xctx->need_reb_sel_arr = 1;
+  rebuild_selected_array();
+  my_free(_ALLOC_ID_, &now);
+  hier_sel_free(s);
+  return same;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * `xschem selection_park` and `xschem selection_unpark` (issue 1909): the parking above, for a
+ * caller in Tcl that has to run something that unselects (ASE-L's Find, when it asks the
+ * netlist) and owes the user the window as it was. unselect_all() with something selected
+ * draws, forgets the first-selected object and the pin selections and removes the user's
+ * .selection.sch; with the selection parked it finds nothing to do.
+ *
+ * The parked selection is a VALUE, not a state of the engine, so nothing is left behind when
+ * the caller never comes back:
+ *   {<population>} {<object> <flag> ...} {<instance> {<pin flag> ...} ...}
+ *   {<first-selected type> <n> <col>} <was anything selected> <pin selections active>
+ * `object` counts in hier_sel_walk()'s order.
+ * ------------------------------------------------------------------------------------------ */
+void selection_park(Tcl_DString *ds)
+{
+  Hier_sel s;
+  int i, j;
+  size_t k, n = 0;
+  char num[64];
+
+  hier_sel_park(&s);
+  Tcl_DStringStartSublist(ds);
+  for(i = 0; i < s.npop; ++i) {
+    n += (size_t)s.pop[i];
+    my_snprintf(num, S(num), "%d", s.pop[i]);
+    Tcl_DStringAppendElement(ds, num);
+  }
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringStartSublist(ds);
+  if(s.sel) for(k = 0; k < n; ++k) if(s.sel[k]) {
+    my_snprintf(num, S(num), "%lu", (unsigned long)k);
+    Tcl_DStringAppendElement(ds, num);
+    my_snprintf(num, S(num), "%u", (unsigned int)s.sel[k]);
+    Tcl_DStringAppendElement(ds, num);
+  }
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringStartSublist(ds);
+  if(s.pin) for(i = 0; i < s.pins; ++i) {
+    if(!s.pin[i] || s.pin_size[i] <= 0) continue;
+    my_snprintf(num, S(num), "%d", i);
+    Tcl_DStringAppendElement(ds, num);
+    Tcl_DStringStartSublist(ds);
+    for(j = 0; j < s.pin_size[i]; ++j) Tcl_DStringAppendElement(ds, s.pin[i][j] ? "1" : "0");
+    Tcl_DStringEndSublist(ds);
+  }
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringStartSublist(ds);
+  my_snprintf(num, S(num), "%u", (unsigned int)s.first.type);
+  Tcl_DStringAppendElement(ds, num);
+  my_snprintf(num, S(num), "%d", s.first.n);
+  Tcl_DStringAppendElement(ds, num);
+  my_snprintf(num, S(num), "%u", s.first.col);
+  Tcl_DStringAppendElement(ds, num);
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringAppendElement(ds, (s.ui_state & SELECTION) ? "1" : "0");
+  Tcl_DStringAppendElement(ds, s.pin_active ? "1" : "0");
+  hier_sel_free(&s);
+}
+
+/* 1: the selection is back. 0: the sheet's population is not the one the value was parked
+ * from, and nothing is selected. -1: the value does not read as a parked selection, and
+ * nothing was changed (the reason is the interpreter's result). */
+int selection_unpark(Tcl_Interp *interp, const char *snap)
+{
+  Hier_sel s;
+  int i, j, ok = 1, ret;
+  int nparts = 0, npop = 0, nsel = 0, npin = 0, nfirst = 0, nbytes = 0;
+  const char **parts = NULL, **pop = NULL, **sel = NULL, **pin = NULL, **first = NULL, **bytes = NULL;
+  size_t n = 0;
+  long v, f;
+  char *end;
+
+  memset(&s, 0, sizeof(s));
+  if(Tcl_SplitList(interp, snap, &nparts, &parts) != TCL_OK) return -1;
+  if(nparts != 6 ||
+     Tcl_SplitList(interp, parts[0], &npop, &pop) != TCL_OK ||
+     Tcl_SplitList(interp, parts[1], &nsel, &sel) != TCL_OK ||
+     Tcl_SplitList(interp, parts[2], &npin, &pin) != TCL_OK ||
+     Tcl_SplitList(interp, parts[3], &nfirst, &first) != TCL_OK ||
+     npop != 3 + 4 * cadlayers || (nsel & 1) || (npin & 1) || nfirst != 3) ok = 0;
+  if(ok) {
+    s.npop = npop;
+    s.pop = my_malloc(_ALLOC_ID_, sizeof(int) * (size_t)npop);
+    for(i = 0; i < npop; ++i) {
+      v = strtol(pop[i], &end, 10);
+      if(*end || end == pop[i] || v < 0 || v > INT_MAX) { ok = 0; v = 0; }
+      s.pop[i] = (int)v;
+      n += (size_t)v;
+    }
+  }
+  if(ok) {
+    s.sel = n ? my_calloc(_ALLOC_ID_, n, sizeof(unsigned short)) : NULL;
+    for(i = 0; i < nsel; i += 2) {
+      v = strtol(sel[i], &end, 10);
+      if(*end || end == sel[i] || v < 0 || (size_t)v >= n) { ok = 0; break; }
+      f = strtol(sel[i + 1], &end, 10);
+      if(*end || end == sel[i + 1] || f < 0 || f > 65535) { ok = 0; break; }
+      s.sel[v] = (unsigned short)f;
+    }
+  }
+  if(ok && npin) {
+    s.pins = s.pop[1];
+    s.pin = my_calloc(_ALLOC_ID_, (size_t)(s.pins > 0 ? s.pins : 1), sizeof(unsigned char *));
+    s.pin_size = my_calloc(_ALLOC_ID_, (size_t)(s.pins > 0 ? s.pins : 1), sizeof(int));
+    for(i = 0; i < npin && ok; i += 2) {
+      v = strtol(pin[i], &end, 10);
+      if(*end || end == pin[i] || v < 0 || v >= s.pins || s.pin[v] ||
+         Tcl_SplitList(interp, pin[i + 1], &nbytes, &bytes) != TCL_OK) { ok = 0; break; }
+      if(nbytes > 0) {
+        s.pin[v] = my_calloc(_ALLOC_ID_, (size_t)nbytes, sizeof(unsigned char));
+        s.pin_size[v] = nbytes;
+        for(j = 0; j < nbytes; ++j) s.pin[v][j] = (unsigned char)(strcmp(bytes[j], "0") ? 1 : 0);
+      }
+      Tcl_Free((char *)bytes);
+      bytes = NULL;
+    }
+  }
+  if(ok) {
+    s.first.type = (unsigned short)strtol(first[0], NULL, 10);
+    s.first.n = (int)strtol(first[1], NULL, 10);
+    s.first.col = (unsigned int)strtol(first[2], NULL, 10);
+    /* only the word that says "something is selected": what else the window is doing now
+     * is the window's, not the value's */
+    s.ui_state = (xctx->ui_state & ~SELECTION) | (strcmp(parts[4], "0") ? SELECTION : 0);
+    s.pin_active = strcmp(parts[5], "0") ? 1 : 0;
+  }
+  if(parts) Tcl_Free((char *)parts);
+  if(pop) Tcl_Free((char *)pop);
+  if(sel) Tcl_Free((char *)sel);
+  if(pin) Tcl_Free((char *)pin);
+  if(first) Tcl_Free((char *)first);
+  if(!ok) {
+    hier_sel_free(&s);
+    Tcl_SetResult(interp, "xschem selection_unpark: the value is not one `xschem selection_park` gave", TCL_STATIC);
+    return -1;
+  }
+  ret = hier_sel_unpark(&s);
+  return ret;
+}
+
+/* The colours of the window's Netlist and Simulate buttons say what the user's last netlist
+ * and simulation came to. Every sheet a walk brings back resets them, as an edit does
+ * (delete_netlist_structs() ends in set_modify(-2)). A walk that leaves the sheet as it was
+ * owes them back: put 0 reads them into kept[2], put 1 writes them and frees kept[].
+ * The colour is read from tctx::<window>_netlist and _simulate, which set_modify() and the
+ * `netlist` branch of the dispatcher write beside every change of the button; a window
+ * whose buttons were never coloured has neither, and is left to the reset (the same grey). */
+void sim_buttons_keep(int put, char **kept)
+{
+  static const char *btn[2] = {"Netlist", "Simulate"};
+  static const char *var[2] = {"_netlist", "_simulate"};
+  char name[PATH_MAX + 64];
+  const char *v;
+  int k;
+
+  if(!has_x || !(xctx->top_path[0] == '\0' || strstr(xctx->top_path, ".x") == xctx->top_path)) {
+    if(!put) kept[0] = kept[1] = NULL;
+    return;
+  }
+  for(k = 0; k < 2; ++k) {
+    my_snprintf(name, S(name), "tctx::%s%s", xctx->current_win_path, var[k]);
+    if(!put) {
+      kept[k] = NULL;
+      v = tclgetvar(name);
+      if(v && v[0]) my_strdup(_ALLOC_ID_, &kept[k], v);
+    } else if(kept[k]) {
+      tclvareval("catch {", xctx->top_path, ".menubar entryconfigure ", btn[k], " -background {", kept[k], "}}", NULL);
+      tclsetvar(name, kept[k]);
+      my_free(_ALLOC_ID_, &kept[k]);
+    }
+  }
+}
+
+/* Does a SPICE netlist of the design write the INSIDE of symbol i? The conditions are the
+ * netlister's, in its order:
+ *  global_spice_netlist()  the symbol is not spice_ignore'd or shorted (and not lvs_ignore'd
+ *                          in an LVS run); its type is `subcircuit`; its library is not one
+ *                          of xschem_libs (check_lib(1)); its `spice_primitive` is not true;
+ *  spice_block_netlist()   it has a `format`; its default_schematic is not `ignore`; it has
+ *                          no `spice_sym_def` (the definition is written instead of the
+ *                          sheet); it is not `spice_stop` (the sheet's instances are not
+ *                          written then: spice_netlist() skips them all). */
+static int hier_instances_expands(int i, int lvs_ignore)
+{
+  xSymbol *sym = xctx->sym + i;
+
+  if(sym->flags & (SPICE_IGNORE | SPICE_SHORT)) return 0;
+  if(lvs_ignore && (sym->flags & LVS_IGNORE)) return 0;
+  if(!sym->type || strcmp(sym->type, "subcircuit")) return 0;
+  if(!sym->name || !sym->name[0]) return 0;
+  /* spelled with the index: row P3 of tests/headless/test_vhdl_component_index_1611.tcl
+   * reads which symbol every such line of the netlisters tests */
+  if(!check_lib(1, abs_sym_path(xctx->sym[i].name, ""))) return 0;
+  if(!strboolcmp(get_tok_value(sym->prop_ptr, "spice_primitive", 0), "true")) return 0;
+  if(!strcmp(get_tok_value(sym->prop_ptr, "format", 0), "")) return 0;
+  if(!strcmp(get_tok_value(sym->prop_ptr, "default_schematic", 0), "ignore")) return 0;
+  if(get_tok_value(sym->prop_ptr, "spice_sym_def", 0)[0]) return 0;
+  if(!strboolcmp(get_tok_value(sym->prop_ptr, "spice_stop", 0), "true")) return 0;
+  return 1;
+}
+
+/* One element of the answer for the sheet in memory: its file, then its instances. */
+static void hier_instances_sheet(Tcl_DString *ds, int lvs_ignore)
+{
+  int i, p, nsym = xctx->symbols;
+  int *exp = NULL;
+  char filename[PATH_MAX];
+  char *fmt = NULL;
+  struct stat buf;
+  xSymbol *sym;
+
+  if(nsym > 0) {
+    exp = my_malloc(_ALLOC_ID_, sizeof(int) * (size_t)nsym);
+    for(i = 0; i < nsym; ++i) exp[i] = -1;
+  }
+  Tcl_DStringStartSublist(ds);
+  Tcl_DStringAppendElement(ds, xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+  Tcl_DStringStartSublist(ds);
+  for(i = 0; i < xctx->instances; ++i) {
+    p = xctx->inst[i].ptr;
+    sym = (p >= 0 && p < nsym) ? xctx->sym + p : NULL;
+    filename[0] = '\0';
+    if(sym) {
+      if(exp[p] < 0) exp[p] = hier_instances_expands(p, lvs_ignore);
+      if(exp[p]) {
+        /* the file a descend into THIS instance loads: its own `schematic` attribute first */
+        get_sch_from_sym(filename, sym, i, 0);
+        if(!is_generator(filename) && stat(filename, &buf)) filename[0] = '\0';
+      }
+      spice_format_of_instance(i, &fmt);
+    }
+    Tcl_DStringStartSublist(ds);
+    Tcl_DStringAppendElement(ds, xctx->inst[i].instname ? xctx->inst[i].instname : "");
+    Tcl_DStringAppendElement(ds, xctx->inst[i].name ? xctx->inst[i].name : "");
+    Tcl_DStringAppendElement(ds, (sym && sym->type) ? sym->type : "");
+    Tcl_DStringAppendElement(ds, filename);
+    Tcl_DStringAppendElement(ds, xctx->inst[i].prop_ptr ? xctx->inst[i].prop_ptr : "");
+    Tcl_DStringAppendElement(ds, (sym && sym->templ) ? sym->templ : "");
+    Tcl_DStringAppendElement(ds, (sym && fmt) ? fmt : "");
+    Tcl_DStringEndSublist(ds);
+    if(fmt) my_free(_ALLOC_ID_, &fmt);
+  }
+  Tcl_DStringEndSublist(ds);
+  Tcl_DStringEndSublist(ds);
+  if(exp) my_free(_ALLOC_ID_, &exp);
+}
+
+/* `top`: NULL or "" for "the sheet shown and what is under it"; else a schematic file that
+ * is listed second (read from disk) when it is not the sheet shown, with what is under it.
+ * Returns 0, or 1 when it refused, with the reason in *why (static storage): a busy window, a
+ * placement under way, a top that is not a readable schematic file. */
+int hier_instances(Tcl_DString *ds, const char *top, const char **why)
+{
+  int i;
+  char filename[PATH_MAX];
+  char save_name[PATH_MAX];
+  char save_dirname[PATH_MAX];
+  char *abs_top = NULL;
+  struct stat buf;
+  Str_hashtable seen = {NULL, 0};
+  int save_prev_mod = xctx->prev_set_modify;
+  time_t save_mtime = xctx->time_last_modify;
+  int lvs_ignore = tclgetboolvar("lvs_ignore");
+  int undo_saved;
+  Hier_sel parked;
+  char *save_format = NULL;
+  static char whybuf[2 * PATH_MAX + 300];
+  int save_cur, save_head, save_tail, pushed;
+  int top_is_shown = 0;
+  char *buttons[2];
+
+  *why = "";
+  if(xctx->semaphore) {
+    *why = "xschem hier_instances: the window is busy; ask again when the command under way has ended";
+    return 1;
+  }
+  if(xctx->ui_state & (STARTWIRE | STARTRECT | STARTLINE | STARTPOLYGON | STARTARC | STARTMOVE |
+                       STARTCOPY | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT | START_SYMPIN)) {
+    *why = "xschem hier_instances: a placement, a move or a drawing is under way in this window; "
+           "end it or press Esc, then ask again";
+    return 1;
+  }
+  /* the top, checked before anything moves: load_schematic() reads a symbol or a directory as
+   * an (empty) schematic and the answer would list it as one */
+  if(top && top[0]) {
+    my_strdup2(_ALLOC_ID_, &abs_top, abs_sym_path(top, ""));
+    if(!is_generator(abs_top)) {
+      const char *ext = strrchr(abs_top, '.');
+      const char *bad = NULL;
+      struct stat shown;
+      if(stat(abs_top, &buf)) bad = "there is no such file";
+      else if(S_ISDIR(buf.st_mode)) bad = "it is a directory";
+      else if(!S_ISREG(buf.st_mode)) bad = "it is not a file";
+      else if(ext && !strcmp(ext, ".sym")) bad = "it is a symbol";
+#ifdef __unix__
+      else if(access(abs_top, R_OK)) bad = "it cannot be read";
+#endif
+      if(bad) {
+        my_snprintf(whybuf, S(whybuf), "xschem hier_instances: the top '%s' is not a readable schematic "
+                    "file (%s%s%s); give the schematic file of the design's top cell", top, bad,
+                    strcmp(top, abs_top) ? ": looked for as " : "", strcmp(top, abs_top) ? abs_top : "");
+        my_free(_ALLOC_ID_, &abs_top);
+        *why = whybuf;
+        return 1;
+      }
+      /* the sheet shown under another spelling (a `..` on the way, a symbolic link) is the
+       * sheet shown: listed once, from memory. By device and inode where a file has them;
+       * elsewhere only the same spelling is the same file (the `seen` table below). */
+#ifdef __unix__
+      if(xctx->sch[xctx->currsch] && !stat(xctx->sch[xctx->currsch], &shown) &&
+         shown.st_dev == buf.st_dev && shown.st_ino == buf.st_ino) top_is_shown = 1;
+#else
+      (void)shown;
+#endif
+    }
+  }
+  sim_buttons_keep(0, buttons);
+  my_strncpy(save_name, xctx->current_name, S(save_name));
+  my_strncpy(save_dirname, xctx->current_dirname, S(save_dirname));
+  /* the format attribute a SPICE netlist would be written through NOW, as
+   * global_spice_netlist() chooses it (resolve_netlist_format() reads xctx->format, which
+   * otherwise holds what the last netlist of this window left there) */
+  my_strdup(_ALLOC_ID_, &save_format, xctx->format);
+  if(tclgetboolvar("lvs_netlist")) my_strdup(_ALLOC_ID_, &xctx->format, "lvs_format");
+  else my_strdup(_ALLOC_ID_, &xctx->format, xctx->custom_format);
+  /* the same shield, for the same reason, as hier_psprint(): see undo_shield_push() */
+  undo_saved = undo_shield_push();
+  /* THE REDO HISTORY IS KEPT. The walk's push_undo() writes the sheet into the slot the
+   * pointer stands on, which is where that very sheet already is when edits were undone
+   * (after an undo or a redo the sheet IS that slot), so the slots above it, the ones a redo
+   * reads, are not touched. What ends the redo history in the other hierarchy walks is the
+   * pointers: push_undo() brings head down to the pointer, and pop_undo(4, 0) leaves it
+   * there (the memory engine's also pushes the walk's last sheet into the first redo slot).
+   * So the sheet is read back with pop_undo(2, 0), which moves nothing, and the three
+   * pointers are put back by hand. The tail only upwards: a push at the head of a full ring
+   * has overwritten the oldest slot. */
+  save_cur = xctx->cur_undo_ptr;
+  save_head = xctx->head_undo_ptr;
+  save_tail = xctx->tail_undo_ptr;
+  xctx->push_undo();
+  pushed = (xctx->cur_undo_ptr == save_cur + 1);
+  hier_sel_park(&parked);
+  str_hash_init(&seen, HASHSIZE);
+  remove_symbols(); /* ensure all unused symbols purged before descending hierarchy */
+  /* reload data without popping undo stack, this populates embedded symbols if any */
+  xctx->pop_undo(2, 0);
+  hier_instances_sheet(ds, lvs_ignore); /* the sheet shown, as it is in memory */
+  str_hash_lookup(&seen, xctx->sch[xctx->currsch], "", XINSERT_NOREPLACE);
+  my_strdup(_ALLOC_ID_, &xctx->sch_path[xctx->currsch+1], xctx->sch_path[xctx->currsch]);
+  my_strcat(_ALLOC_ID_, &xctx->sch_path[xctx->currsch+1], "->netlisting");
+  xctx->sch_path_hash[xctx->currsch+1] = 0;
+  xctx->currsch++;
+  get_additional_symbols(1);
+  if(abs_top) {
+    if(!top_is_shown && str_hash_lookup(&seen, abs_top, "", XINSERT_NOREPLACE) == NULL) {
+      load_schematic(1, abs_top, 0, 0);
+      get_additional_symbols(1);
+      hier_instances_sheet(ds, lvs_ignore);
+    }
+    my_free(_ALLOC_ID_, &abs_top);
+  }
+  for(i = 0; i < xctx->symbols; ++i) {
+    if(!hier_instances_expands(i, lvs_ignore)) continue;
+    get_sch_from_sym(filename, xctx->sym + i, -1, 0);
+    if(!filename[0]) continue;
+    if(str_hash_lookup(&seen, filename, "", XINSERT_NOREPLACE) != NULL) continue;
+    if(!is_generator(filename) && stat(filename, &buf)) continue;
+    dbg(1, "hier_instances(): loading file: |%s|\n", filename);
+    load_schematic(1, filename, 0, 0);
+    get_additional_symbols(1);
+    hier_instances_sheet(ds, lvs_ignore);
+  }
+  /* can not free additional syms since load_schematic() above may have loaded additional syms */
+  str_hash_free(&seen);
+  my_free(_ALLOC_ID_, &xctx->sch[xctx->currsch]);
+  xctx->currsch--;
+  remove_symbols();
+  if(pushed) {
+    xctx->pop_undo(2, 0);
+    xctx->cur_undo_ptr = save_cur;
+    xctx->head_undo_ptr = save_head;
+    if(xctx->tail_undo_ptr < save_tail) xctx->tail_undo_ptr = save_tail;
+  } else {
+    xctx->pop_undo(4, 0); /* the push did not take: what every other walk does */
+  }
+  xctx->prev_set_modify = save_prev_mod;
+  xctx->time_last_modify = save_mtime;
+  my_strncpy(xctx->current_name, save_name, S(xctx->current_name));
+  my_strncpy(xctx->current_dirname, save_dirname, S(xctx->current_dirname));
+  hier_sel_unpark(&parked);
+  sim_buttons_keep(1, buttons);
+  my_strdup(_ALLOC_ID_, &xctx->format, save_format);
+  my_free(_ALLOC_ID_, &save_format);
+  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
+  return 0;
 }
 
 static char *model_name_result = NULL; /* safe even with multiple schematics */
@@ -883,6 +1464,9 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  Str_hashtable subckt_table = {NULL, 0};
  Str_hashentry *model_entry;
  int save_prev_mod = xctx->prev_set_modify;
+ /* issue 1913: load_schematic() with reset_undo 0 zeroes this for every sheet the walk
+  * loads; kept, so the next save still asks about a file another writer changed on disk */
+ time_t save_mtime = xctx->time_last_modify;
  struct stat buf;
  char *top_symbol_name = NULL;
  /* if top level has a symbol use it for pin ordering
@@ -1174,6 +1758,7 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
    if(!tclgetboolvar("keep_symbols")) remove_symbols();
    xctx->pop_undo(4, 0);
    xctx->prev_set_modify = save_prev_mod;
+   xctx->time_last_modify = save_mtime; /* issue 1913 */
    if(web_url) {
      my_strncpy(xctx->current_dirname, current_dirname_save, S(xctx->current_dirname));
    } else {

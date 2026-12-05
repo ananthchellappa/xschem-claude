@@ -819,6 +819,7 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
      <li><kbd> min_lw </kbd> minimum line width </li>
      <li><kbd> modified </kbd> schematic is in modified state (needs a save) </li>
      <li><kbd> netlist_name </kbd> netlist name if set. If 'fallback' given get default name </li>
+     <li><kbd> netlist_format_attr </kbd> the format attribute the last netlist of this window was written through (or &lt;NULL&gt;) </li>
      <li><kbd> netlist_type </kbd> get current netlist type (spice/vhdl/verilog/tedax) </li>
      <li><kbd> no_draw </kbd> disable drawing </li>
      <li><kbd> ntabs </kbd> get number of additional tabs (0 = only one tab) </li>
@@ -845,6 +846,7 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
      <li><kbd> top_path </kbd> get top hier path of current window (always "" for tabbed if) </li>
      <li><kbd> topwindow </kbd> same as top_path but main window returned as "." </li>
      <li><kbd> ui_state </kbd> return UI state </li>
+     <li><kbd> view </kbd> origin and zoom to full precision, the value 'xschem set view' takes </li>
      <li><kbd> version </kbd> return xschem version </li>
      <li><kbd> wirelayer </kbd> layer used for wires </li>
      <li><kbd> wires </kbd> number of wires </li>
@@ -960,6 +962,31 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    Do a simple hashing of string 'str' </pre>
    <li><kbd>       help</kbd></li><pre>
   Print command help </pre>
+   <li><kbd>       hier_instances [top]</kbd></li><pre>
+   List every schematic of the hierarchy with its instances, reading the
+   design the way a SPICE netlist of it would, and leave the window as it
+   was: nothing is drawn, the zoom, the selection, the highlights, the
+   modified flag, the undo history and the redo history are untouched.
+   Returns one element per schematic:
+     {file {{name symbol type subfile attributes template format} ...}}
+   name        the instance name
+   symbol      its symbol reference
+   type        the type of its symbol
+   subfile     the schematic a descend into it loads, when a SPICE netlist
+               expands it as a subcircuit; empty otherwise
+   attributes  the instance attribute string
+   template    the template attribute of its symbol
+   format      the SPICE format the netlister writes the instance through
+   The first element is the sheet shown, as it is in memory (an unsaved
+   edit counts). If 'top' is given and is another schematic file it comes
+   second, read from disk. Then every schematic under them, each once.
+   A 'top' that is not a readable schematic file (a symbol, a directory,
+   no file) is an error that names it.
+   Example: xschem hier_instances
+   --&gt;
+   {/home/.../amp.sch {{x1 stage.sym subcircuit /home/.../stage.sch
+     {name=x1 w=wn} {name=x1 w=1u} {@name @pinlist @symname w=@w}} ...}}
+   {/home/.../stage.sch {{M1 nmos.sym nmos {} {name=M1 w=w} ...} ...}} </pre>
    <li><kbd>       hier_psprint [file]</kbd></li><pre>
    Hierarchical postscript / pdf print
    if 'file' is not given show a fileselector dialog box </pre>
@@ -1173,7 +1200,7 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    <li><kbd>       net_pin_mismatch</kbd></li><pre>
    Highlight nets attached to selected symbols with
    a different name than symbol pin </pre>
-   <li><kbd>       netlist [-keep_symbols|-noalert|-messages|-erc | -nohier] [filename]</kbd></li><pre>
+   <li><kbd>       netlist [-keep_symbols|-noalert|-messages|-erc | -nohier | -internal] [filename]</kbd></li><pre>
    do a netlist of current schematic in currently defined netlist format
    if 'filename'is given use specified name for the netlist
    if 'filename' contains path components place the file in specified path location.
@@ -1187,7 +1214,10 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    If -erc is given it means netlister is called from gui, enable show infowindow
    If -nohier is given netlist only current level
    If -keep_symbols is given no not purge symbols encountered traversing the
-   design hierarchy </pre>
+   design hierarchy
+   If -internal is given the netlist is one the program writes for its own reading
+   and not the user's: the Netlist button keeps its colour and the user's
+   netlist_postprocess hook is not run </pre>
    <li><kbd>       new_process [f]</kbd></li><pre>
    Start a new xschem process for a schematic.
    If 'f' is given load specified schematic. </pre>
@@ -1598,6 +1628,20 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    If what set to 'text' return list of selected texts with their coordinates </pre>
    <li><kbd>       selected_wire</kbd></li><pre>
   Return list of selected nets </pre>
+   <li><kbd>       selection_park</kbd></li><pre>
+   Take the selection off the sheet and return it as a value that
+   'xschem selection_unpark' puts back: the selected objects of every kind, the
+   selected pins of instances and which object was selected first. Nothing is
+   drawn and the selection file other windows paste from is left alone, which
+   'xschem unselect_all' does not do. For a caller that must run a command that
+   unselects (a netlist) and leave the window as it was.
+   Example: set s [xschem selection_park] ; ... ; xschem selection_unpark $s </pre>
+   <li><kbd>       selection_unpark value</kbd></li><pre>
+   Put the selection 'xschem selection_park' returned back on the sheet shown.
+   Returns 1 when it is back. Returns 0, with nothing selected, when the sheet no
+   longer holds the objects the value was taken from (their numbers differ).
+   A value that does not read as a parked selection is an error and changes
+   nothing. Nothing is drawn: redraw when the window must show it. </pre>
    <li><kbd>       send_to_viewer</kbd></li><pre>
    Send selected wires/net labels/pins/voltage source or ammeter currents to current
    open viewer (gaw or bespice) </pre>
@@ -1815,6 +1859,12 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    <li><kbd>       warning_overlapped_symbols [sel]</kbd></li><pre>
    Highlight or select (if 'sel' set to 1) perfectly overlapped instances
    this is usually an error and difficult to grasp visually </pre>
+   <li><kbd>       window_selection win_path</kbd></li><pre>
+   What is selected in the window (or tab) 'win_path', read without making
+   that window the current one: {count names}, where 'count' is the number
+   of selected objects of every kind and 'names' are the names of the
+   selected instances. An unknown 'win_path' is an error.
+   Example: xschem window_selection .drw  --&gt;  1 M3 </pre>
    <li><kbd>       windowid topwin_path</kbd></li><pre>
    Used by xschem.tcl for configure events (set icon) </pre>
    <li><kbd>       wire_coord n</kbd></li><pre>

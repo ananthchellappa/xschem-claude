@@ -2198,15 +2198,19 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     [list {Add Variable} {Add Variable} {Add Output} {Add Output}]
 
   # W1c: per-pane context menus = exactly Add.../Edit.../Delete (entrycget,
-  # never posted)
+  # never posted). The Design Variables pane's goes on, since issue 1909, with a
+  # separator and the two Find entries
+  # (tests/headless/test_ase_find_var_1909.tcl drives them).
   foreach pane {vars ana outs} {
     set m $top.body.$pane.ctx
     set entries {}
     for {set i 0} {$i <= [$m index end]} {incr i} {
+      if {[$m type $i] eq {separator}} { lappend entries - ; continue }
       lappend entries [$m entrycget $i -label]
     }
-    check "W1c $pane context menu entries" $entries \
-      [list "Add\u2026" "Edit\u2026" Delete]
+    set want [list "Add\u2026" "Edit\u2026" Delete]
+    if {$pane eq {vars}} { lappend want - {Find in design} {Find next} }
+    check "W1c $pane context menu entries" $entries $want
   }
 
   # W2: re-open raises the SAME window, consumes NO window number

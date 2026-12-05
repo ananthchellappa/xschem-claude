@@ -422,6 +422,38 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   proc's fourth line; the first test of it said `expected boolean value but got "{traces
   ..."` from a background error, far from the cause. Before adding a parameter, search the
   body for `set <name>` and `foreach <name>` (issue 1780: the argument is `every`).
+- **In `ase::ui`, a bare `open` or `close` is the session window's proc, not the channel
+  command** (issue 1909). `set fd [open $f r]` inside `ase::ui::var_find_netlist` called
+  `ase::ui::open` and answered `wrong # args: should be "open key lib cell view"`; a bare
+  `close $fd` would have run `ase::ui::close` with the channel as the session key. Write
+  `::open`, `::read`, `::close` there. Before using a Tcl built-in inside a namespace,
+  `/usr/bin/grep "^proc <namespace>::<word> "` for it.
+- **Without a display `xschem get drawcount` never moves**, so a row "nothing was drawn"
+  cannot fail on that arm (issue 1909: with a `zoom_full(1, ...)` put into the walk on
+  purpose the row stayed green under `--nogui` and went red on the display arm). Run it
+  on the display arm only, with a `skip:` line on the other.
+- **Two `xschem zoom_full` in a row do not land on the same digits**: the text boxes of
+  the instances are measured at the zoom in force (the note in `hier_psprint()`). A row
+  "the sheet is shown whole" compares within a few percent, against a control zoom that
+  is far off, never with `eq` against an earlier `zoom_full` (issue 1909).
+- **A row "X is as it was" needs X away from its resting value first** (issue 1909). The
+  rows for the Netlist button passed while every Find turned a green button grey: the
+  fixture had never run a netlist, so the button was grey before and after. Put the thing
+  in the state a user would have it in (run the user's own netlist, select a wire and a
+  pin beside the instance, raise a highlight) and assert THAT in a fixture row, then
+  compare.
+- **A row that reads the action log needs a run that has one.** `run_suites.sh` passes
+  `--nolog`, where `xschem get actionlog_filename` is empty and `xschem log_action
+  -emitted` never moves; `run_suites.sh --logdir <suite>` and the regression's display arm
+  open one. Read the file's new lines, and print a `skip:` line naming `--logdir` when
+  there is no file. A spy on a Tcl logging proc sees only the lines Tcl wrote, never what
+  the engine logged on the way (a load, a descend), so it cannot show that those are held.
+- **A hierarchy walk that must keep the Redo history reads the sheet back with
+  `pop_undo(2, 0)` and puts the three undo pointers back by hand** (`hier_instances()`,
+  issue 1909). `pop_undo(4, 0)` leaves `head_undo_ptr` at the pointer, and the memory
+  engine's also pushes the walk's last sheet into the first redo slot. Rows for it read
+  the SHEET after each redo, for one and for two undone edits; the pointers alone prove
+  nothing.
 
 ## 3. Tk and event traps
 

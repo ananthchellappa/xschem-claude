@@ -666,9 +666,13 @@ foreach f $PEERS {
   }
   lappend peer_sites [list $f $hits]
 }
+## spice_netlist.c has two such lines since issue 1909: global_spice_netlist()'s
+## and the one of hier_instances_expands(), which asks the same question of the
+## same symbol for `xschem hier_instances` (and is spelled with the index for
+## this row to read).
 check "P3 every `check_lib(1,` line in the four sibling netlisters, comments stripped, tests the symbol it is about with `i` -- none needs `j`, because none has a second index in scope" \
   $peer_sites \
-  {{spice_netlist.c i} {spectre_netlist.c i} {verilog_netlist.c i} {tedax_netlist.c i}}
+  {{spice_netlist.c {i i}} {spectre_netlist.c i} {verilog_netlist.c i} {tedax_netlist.c i}}
 
 set peer_comp {}
 foreach f $PEERS {

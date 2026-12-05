@@ -2511,6 +2511,8 @@ Design Window does not raise/open the schematic — fix in this rework.
   context menu, menu bar, or action strip. **Double-click a row → edit
   dialog for that item.** Multi-select within ONE pane at a time; global
   Delete (action strip `X`) is noun-verb on the current selection.
+  A right-click on a row that is not part of the selection selects it alone
+  first (issue 1909, R-FIND2 below).
 - **Value display — engineering notation (2026-07-21, item 09):** the
   Variables and Outputs Value columns render numeric values in engineering
   notation (SPICE SI suffixes f p n u m k Meg G T, ~4 significant digits:
@@ -2519,6 +2521,223 @@ Design Window does not raise/open the schematic — fix in this rework.
   Display-only: state files and edit dialogs always carry raw values.
   Gated by the Tcl global `ase_eng_notation` (default 1; rc may preset 0
   to recover plain scientific display). Formatter: `ase::format_value`.
+
+#### Find in design, Find next (issue 1909)
+
+The user, 2026-12-04: *"in ASE-L, right-click on a variable in the Design Variables pane
+and pick "Find in design" (currently we only have Add, Edit, Delete) and, next thing, the
+schematic (if it's not open, it will be opened - like Session > Design Window) and Xschem
+will descend to necessary level and select the element containing this variable (the first
+of them). If user leaves this one selected, she may, then, in ASE-L, right click on same
+variable, and choose "Find next" (normally greyed out) and she will be taken to next one"*.
+And, the same evening, on asking the netlist: *"follow your plan, but, yes, let's add
+support for : netlist does contain it (through a symbol's default, for example)"*. P marks
+what those words settle; D marks the driver's choices of the batch plan
+(`doc/claude/picks_find_zoom_batch/PLAN.md`), which the user has not ruled on.
+
+- **R-FIND1 — the entries (P).** The right-click menu of the Design Variables pane reads
+  Add…, Edit…, Delete, a separator, `Find in design`, `Find next`
+  (`ase::ui::build_pane`). The menu bar's Variables menu has the same two entries, acting
+  on the first selected row. `Find in design` is greyed out when no variable row is
+  selected.
+- **R-FIND2 — the right-click selects (D, all four panes).** A right-click on a row that
+  is not part of the selection selects that row alone, so Edit, Delete and Find act on the
+  row under the pointer; on a selected row, or on no row, the selection stays
+  (`ase::ui::pane_ctx_prepare`, called by `ase::ui::pane_ctx_post` before the menu is
+  posted).
+- **R-FIND3 — Find in design (P).** It raises the session's design window, opening it as
+  Session > Design Window does (read-only, issue 1761) when it is not open; reads the
+  hierarchy; goes to the sheet of the first use; selects that instance alone, reading the
+  selection back; and says in the CIW
+  `ase: Find in design — <variable>: 1 of 5, <instance> at <the top level | path>`
+  (`ase::ui::var_find`, `ase::ui::var_find_goto`). Going there is the Waveform Viewer's
+  walker and nothing else: the context read back, the origin guard
+  (`wviewer::hier_origin_ok`), then `wviewer::hier_walk`
+  (`ase::ui::var_find_reach`, `ase::ui::var_find_walk`).
+- **R-FIND3b — the action log.** A Find writes ONE line, its own:
+  `ase::ui::var_find <session> <0|1> <variable>` (0 for Find in design, 1 for Find next).
+  It names the variable, so a replay does the same Find whatever row is selected then:
+  the third argument selects that variable's row first (`ase::ui::var_find_pick`), and a
+  variable the session no longer has is said in the CIW with the cure. What Find does on
+  the way (opening the design, the descends and the ways up, the scratch netlist of
+  R-FIND7) is held out of the log, because the line re-does all of it. What Find SAYS is
+  written under its line as comments, as every notice of ASE-L is (`::ase::echo`): the
+  sentences are kept while the log is held and given out after the line
+  (`ase::ui::var_find_say`).
+- **R-FIND4 — Find next (P; the wrap is D).** Greyed out unless the last Find of this
+  session was for the same variable, found more than one use, and the instance it found
+  is still the ONE selection of the design window, on that sheet
+  (`ase::ui::var_find_next_ok`). It reads the hierarchy again, finds the use it stands on
+  and goes to the one after it. After the last use it goes to the first again and says
+  so; when the use it stood on is gone it starts from the first and says so. The state is
+  per session (`ase::ui::varfind`) and goes with the session.
+  ⚠ The check runs from a menu's `-postcommand`, so it switches no window context: the
+  design window is found with `xschem windows` and its selection read with `xschem
+  window_selection <win_path>`, which reads another window's sheet where it stands.
+  Asked all the same (a menu left posted), Find next says why not and names the cure:
+  that the design window is closed, or that the element found last is not its one
+  selection any more; either way `Find in design` starts again.
+- **R-FIND4b — a use that cannot be reached.** A use whose sheet cannot be opened (a
+  path the walker cannot follow, an instance that is gone since the hierarchy was read)
+  is named in the CIW with the reason and passed over, and the next one is tried, so Find
+  next never stands in front of one use for ever (`ase::ui::var_find_try`). A way up that
+  was refused (Cancel at the editor's question, R-FIND9) ends the search instead.
+- **R-FIND5 — what a use is (D, sharpened by the crew).** In this order, one use per
+  instance (`ase::ui::var_find_inst_use`):
+  1. *on the instance*: the variable's name is a whole word of the VALUE of an attribute
+     of the instance. The text of a netlist code block counts, without its comment lines
+     (a line whose first character that is not a blank is `*`;
+     `ase::ui::var_find_code_text`, for symbols of type `netlist_commands`).
+     **Attributes that name a thing and give no value do not count** (D, the driver's
+     choice of 2026-12-04, `ase::ui::var_find_naming`): `name`, `lab`, `spiceprefix`,
+     `model`, `schematic`, `symname`, `footprint`, `device`, `type`. So a variable called
+     `x` is not "used" by every device that carries `spiceprefix=X`, nor `nfet` by
+     `model=nfet`. The same attributes do not count in a symbol's template either.
+     **Nor does an attribute the format writes as a node of a subcircuit call** (D, the
+     driver's choice of 2026-12-05, `ase::ui::var_find_node_tokens`): a word of the SPICE
+     format that is one bare `@token` standing before `@symname`. On an `X` line all that
+     stands before the subcircuit's name is a node, so the value is a NET's name
+     (`VCCPIN=VCC` beside `@name @pinlist @VCCPIN @VSSPIN @symname`), on the instance and
+     as the template's default alike. Seen on `tb_bandgap` of `sky130_tests_ase`
+     (2026-12-05): most "uses" of the variable `VCC` were the supply net given to a gate;
+     with the rule the sources whose value holds it are left. A device that is no subcircuit call is
+     not read this way (`@value` is a bare token and is the value): a bulk net given to a
+     transistor on an attribute still counts when a variable carries the net's name.
+  2. *through its symbol's template*: a token of the template names it and the netlister
+     takes that token from the template. For a device: the instance does not carry the
+     token and the SPICE format refers to it (`@token`). For a subcircuit the deck
+     expands: also whenever the instance's own value does not reach the deck, because the
+     template is written on the `.subckt` line as the parameters' defaults
+     (`get_sym_template()`).
+  3. *through its symbol's format*: the SPICE format itself names it, not as `@token` and
+     not as the key in front of an `=`.
+  The CIW says which of 2 and 3 it is, so the user is not left looking for the variable
+  on an element that does not carry it.
+  **A whole word** (`ase::ui::var_find_word`): not inside a longer identifier (letters,
+  digits, `_`), not after a digit or a dot (the unit letter of `10u`, `2.5m`), not after
+  `@` (a token reference) or `$` (a Tcl variable). **Letter case: none.** ASE-L reads a
+  name that refers to a design variable without case (`ase::needs_eval` and the DC
+  sweep's `dcvar_plan`, `string equal -nocase` against the `variables` rows), as the
+  simulator binds a parameter. (The Add Variable dialog, `ase::ui::add_variable_ok`,
+  refuses a second row only when the name is the same byte for byte, so `wn` and `WN`
+  can be two rows; Find finds the same uses for both.)
+- **R-FIND6 — the order (D).** The design's top sheet first, in instance order; then
+  depth first. A schematic that is instantiated several times is searched once and
+  reached through the first path to it (`ase::ui::var_find_order`).
+- **R-FIND7 — the netlist is asked (P).** Only when no instance explains the variable.
+  The design's SPICE netlist is written to a scratch file (`ase::ui::var_find_netlist`,
+  under `$TMPDIR`, removed afterwards; not the run directory's netlist, and nothing ASE-L
+  captures from that one is touched), reaching the design as `ase::netlist` does, through
+  `ase::with_design_current` when the window stands on a lower sheet.
+  **The design window is exactly where it was afterwards**, in all three outcomes below
+  (when Find then goes to an element, its selection and view are Find's, the rest is as
+  it was). A netlist of the user's leaves marks on the window; Find's does not:
+  - the selection of every kind (instances, wires, shapes, pins of instances, which was
+    first) is parked before the netlister unselects and put back after it (`xschem
+    selection_park`, `xschem selection_unpark`: `ase::ui::var_find_hold`,
+    `ase::ui::var_find_release`);
+  - the highlights and the pin markers are put back as they were (`xschem
+    hilight_snapshot`, `xschem hilight_restore`): the netlister marks what its checks
+    object to (an unnamed net, an instance with no name) and raises the highlight flag;
+  - the Netlist button keeps the colour the user's own last netlist gave it, and the
+    user's `netlist_postprocess` hook is not run (`xschem netlist -internal`);
+  - the time the file was read at is kept (issue 1913), so a later save still asks about
+    a file changed on disk;
+  - the action log gets nothing of it (R-FIND3b);
+  - when the window stands on a lower sheet, the round trip to the design's top sheet
+    ends in a descend that shows the sheet whole: the view is put back exactly (`xschem
+    get view`, `xschem set view`, which lets the line width follow the zoom as every zoom
+    command does; `xschem origin` does not). The sheet's objects have new session ids
+    after that round trip, as after any way up and down.
+  One limit: the Redo history of the design window ends, as with any netlist.
+  - *The netlist names it* (`ase::ui::var_find_netlist_lines`: a whole word of a line,
+    continuation lines joined; not the first word, not on a comment, `.subckt` or `.ends`
+    line, not the key in front of an `=`): the CIW says so with the place (the top level
+    or the subcircuit, and the first word of the line). The lines whose instance is found
+    on its sheet (`ase::ui::var_find_line_inst`: the tiers of `wviewer::hier_device`,
+    asked of the engine's list instead of the sheet in the window; the subcircuit's sheet
+    is the netlist's own `** sch_path:` line) are the uses, and Find and Find next go
+    through them, each time saying `the netlist names <variable> on the line of this
+    element, and it is written on no instance`. A line no instance answers to (the text a
+    code block or the sheet's own netlist property wrote, a model card, a line of a
+    `.control` block whatever its first word) is named in the CIW and is not a stop. The
+    sentences say "names", never "uses" or "reaches": a net or a subcircuit of that name
+    is such a word too.
+    The reader: a continuation line is joined whether or not blanks stand before its
+    `+`; after the `.ends` of a `.subckt` written inside another the outer one goes on;
+    a `.subckt` with no `** sch_path:` line of its own is named by its name and belongs
+    to no schematic.
+  - *The netlist does not name it*: one sentence, `no instance of the design and no line
+    of its netlist uses it (<N> schematics read)`, which goes on with where the SESSION
+    names the variable: `; this session names it in the variable vccg` (the value of
+    another variable, a field of an analysis, an output, a measurement, the value of an
+    option: `ase::ui::var_find_session_uses`), or `; nothing else in this session names
+    it`. A spread that only another variable's expression holds is such a variable.
+    Includes and the commands run before the simulation are not read (they hold file
+    paths). The design window is where it was.
+  - *The netlist cannot be written*: `no instance of the design names it, and the netlist
+    could not be asked: <the reason>`.
+- **R-FIND8 — the view (D).** Arriving on another sheet shows it whole, as a descend does.
+  On the sheet already shown the view is kept when the instance lies wholly inside it;
+  otherwise the whole sheet is shown (`ase::ui::var_find_goto`, `ase::ui::var_find_in_view`).
+- **R-FIND9 — a sheet with unsaved changes.** The editor's own question (save, discard,
+  cancel) appears as for any descend or way up; on Cancel the window stays where it is
+  and the CIW says where the search stopped.
+- **R-FIND10 — a pick mode.** While Select On Design or Direct Plot is picking on the
+  design, Find does not start, and the CIW says to end the mode with Esc first: the mode
+  owns the clicks and the selection of that window, and the level its picks are named
+  from.
+- **R-FIND11 — a vector instance on the way** (`x1[3:0]`), which the walker refuses
+  (issue 0212), is entered through its first element with `xschem descend 1`, which asks
+  nothing; when the window already stands inside one of its elements that element is
+  kept (`ase::ui::var_find_walk`).
+
+**The engine reads the hierarchy without moving the window**: `xschem hier_instances
+[<top schematic file>]` (`hier_instances()`, `src/spice_netlist.c`) answers one element
+per schematic, `{<file> {{<instance name> <symbol reference> <type> <the schematic a
+descend into it loads, or empty> <attribute string> <the symbol's template> <the SPICE
+format>} ...}}`: the sheet shown first, read from memory, then the top file when it is
+given and is another one (from disk), then every schematic under them, each once. It
+rides the walk of `hier_psprint()` (the one `xschem list_hierarchy` uses) with that
+walk's own save/restore pair under the undo shield, and descends where a SPICE netlist
+expands a subcircuit (`hier_instances_expands()` cites each condition of
+`global_spice_netlist()` and `spice_block_netlist()`): not into a `spice_primitive`, not
+through `spice_stop`, not into a symbol with a `spice_sym_def`, a `default_schematic` of
+`ignore`, no `format`, or a library listed in `xschem_libs`. The template and the format
+are the netlister's own readings (`print_spice_element()`: the symbol's `templ`, and
+`resolve_netlist_format()` through `spice_format_of_instance()`, with the format
+attribute chosen as `global_spice_netlist()` chooses it: `lvs_format` in an LVS run). It
+calls no
+`zoom_full` and draws nothing; after it the window is as it was: the sheet's objects, the
+modified flag and the title, the header text (the licence lines), the level and the path,
+the zoom and the origin, the highlights and the pin markers, the read-only flag, the
+colours of the Netlist and Simulate buttons (`sim_buttons_keep()`), the time the file
+was read at, the undo history AND the redo history, and the selection (parked and put
+back by `hier_sel_park()` / `hier_sel_unpark()`, so `unselect_all()` never runs with
+something selected). The redo history: the walk's `push_undo()` writes the sheet into
+the slot the undo pointer stands on, which already holds that sheet when edits were
+undone; the sheet is read back with `pop_undo(2, 0)`, which moves nothing, and the three
+undo pointers are put back, so the slots a redo reads are untouched (the other hierarchy
+walks, `xschem list_hierarchy` and a netlist, do end the redo history). It refuses, with
+the way out, while a command, a placement, a move or a drawing is under way in the
+window, and when the top it is given is not a readable schematic file (a symbol, a
+directory, no file): the error names it. A top that is the sheet shown under another
+spelling (a `..` on the way, a symbolic link) is the sheet shown, listed once from
+memory.
+
+Limits: an instance name with a dot in it cannot be walked to (the walker splits a path
+at dots). A polygon of which only some points were selected comes back unselected after
+`xschem hier_instances`. An instance the netlist leaves out (`spice_ignore`) still
+counts as a use when it names the variable. A code block with `only_toplevel=true` on a
+lower sheet counts, although the deck does not carry it there.
+When the netlist is asked, the Redo history of the design window ends, as with any
+netlist; and when the window stands on a lower sheet, the round trip to the design's top
+and back (`ase::with_design_current`) is that proc's, with its own rules for a sheet with
+unsaved changes.
+
+Rows: `tests/headless/test_ase_find_var_1909.tcl` (bands W, U, E, P, R, D, O, N, S, V
+without a display; A, M, F, X, G on it; the rows that read the action log run when the
+run has one, `run_suites.sh --logdir` and the regression's display arm).
 
 #### The dividers between the panes (issue 1737)
 
@@ -4101,7 +4320,8 @@ its rows.
   dirties, saved by Save State; refused while a run or campaign is live —
   issue 1704, see "Run directory" below).
 - **Analyses** — Choose… (Choose Analyses dialog).
-- **Variables** — Edit… (variables editor).
+- **Variables** — Edit… (variables editor); Find in design, Find next (issue 1909,
+  "Find in design, Find next" under Panes).
 - **Outputs** — To Be Saved > Select On Design; To Be Plotted > Select On
   Design; Save All… (dialog: save all voltages?, all terminal currents?,
   levels, etc. — ngspice mapping v1: allv → `.save all`, alli →

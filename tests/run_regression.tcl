@@ -206,6 +206,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_cmdmode_0201" \
                   "headless/test_ase_plot_difference_1727" \
                   "headless/test_sod_rect_toggle_1907" \
+                  "headless/test_ase_find_var_1909" \
+                  "headless/test_walk_keeps_file_time_1913" \
+                  "headless/test_mem_undo_header_1914" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
@@ -274,6 +277,24 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## slot; the two sentences for a trace that cannot be evaluated; and the spec's rows
 ## being rows of the file. The bands that need a viewer window and press real keys print
 ## one LOWERCASE `skip:` line each, the spelling summarize_all counts.
+## `headless/test_ase_find_var_1909` IS IN BOTH LISTS, registered in the commit
+## that creates it (issue 1909: Find in design and Find next of the ASE-L Design
+## Variables pane). This arm runs what needs no window: the whole-word rule, what
+## makes one instance a use, what `xschem hier_instances` lists and where it
+## descends, a row for each word of "the window is as it was" on both undo
+## engines, the uses of the fixture in Find's order, the reading of a netlist's
+## text, `xschem window_selection`, and a vector instance on the way. The bands
+## that need the ASE-L window and a design window print one LOWERCASE `skip:`
+## line each, the spelling summarize_all counts.
+## `headless/test_walk_keeps_file_time_1913` AND `headless/test_mem_undo_header_1914`
+## ARE IN BOTH LISTS, registered in the commit that creates them (issues 1913 and
+## 1914, both found through issue 1909's walk). The first: after `xschem
+## list_hierarchy` and after a netlist of each of the five formats the editor
+## still knows when it read the file, so a save over a file another writer
+## changed asks before it overwrites. The second: the memory undo engine keeps
+## the sheet's header text (its licence lines) through an undo, a redo and a
+## hierarchy walk, and the save that follows writes it. Neither needs a window;
+## both run on both undo engines and print no `skip:` line.
 ## `headless/test_sod_rect_toggle_1907` IS IN BOTH LISTS, registered in the commit
 ## that creates it (issues 1907 and 1908: a rectangle in a pick mode takes back
 ## the nets that are picked already, and a Direct Plot that ends with nothing to
@@ -1275,6 +1296,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_select_label_text_1904" \
                   "headless/test_sod_colours_1906" \
                   "headless/test_sod_rect_toggle_1907" \
+                  "headless/test_ase_find_var_1909" \
+                  "headless/test_walk_keeps_file_time_1913" \
+                  "headless/test_mem_undo_header_1914" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1388,6 +1412,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## about the Waveform Viewer read its window, its strips, its tabs and its undo
 ## history after a plot that drew nothing or only part of what was picked; and
 ## Ctrl-4 is pressed again with picks queued (issue 1912).
+## `headless/test_ase_find_var_1909` IS ALSO IN `hcases` (see the note there):
+## this entry is its display arm. The menus are the real ones (their entries, a
+## real right-click, what is greyed out), Find and Find next walk a real design
+## window that Find itself opens, the netlist is asked for a variable no instance
+## names, and two sessions find in two designs.
+## `headless/test_walk_keeps_file_time_1913` AND `headless/test_mem_undo_header_1914`
+## ARE ALSO IN `hcases` (see the note there): the same rows with a window up,
+## where a save goes through the title and the buttons as well.
 ##   test_ase_plot                 where the results of a finished ASE-L run are
 ##                                 plotted, and Direct Plot's mode from its entry
 ##                                 to its end, with the simulator found on PATH.

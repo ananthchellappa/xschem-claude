@@ -5523,6 +5523,11 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
               Tcl_SetResult(interp, xctx->netlist_name, TCL_VOLATILE);
             }
           }
+          else if(!strcmp(argv[2], "netlist_format_attr")) { /* the format attribute the last netlist of this window was written through (or <NULL>) */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            if(!xctx->format) Tcl_SetResult(interp, "<NULL>", TCL_STATIC);
+            else Tcl_SetResult(interp, xctx->format, TCL_VOLATILE);
+          }
           else if(!strcmp(argv[2], "netlist_type")) { /* get current netlist type (spice/vhdl/verilog/tedax) */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             if(xctx->netlist_type == CAD_SPICE_NETLIST) {
@@ -5989,7 +5994,13 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           break;
           case 'v':
-          if(!strcmp(argv[2], "version")) { /* return xschem version */
+          if(!strcmp(argv[2], "view")) { /* origin and zoom to full precision, the value 'xschem set view' takes */
+            char s[256];
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            my_snprintf(s, S(s), "%.17g %.17g %.17g", xctx->xorigin, xctx->yorigin, xctx->zoom);
+            Tcl_SetResult(interp, s, TCL_VOLATILE);
+          }
+          else if(!strcmp(argv[2], "version")) { /* return xschem version */
             Tcl_SetResult(interp, XSCHEM_VERSION, TCL_VOLATILE);
           }
           break;
@@ -7139,6 +7150,46 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
       } else {
         Tcl_ResetResult(interp);
       }
+    }
+
+    /* hier_instances [top]
+     *   List every schematic of the hierarchy with its instances, reading the
+     *   design the way a SPICE netlist of it would, and leave the window as it
+     *   was: nothing is drawn, the zoom, the selection, the highlights, the
+     *   modified flag, the undo history and the redo history are untouched.
+     *   Returns one element per schematic:
+     *     {file {{name symbol type subfile attributes template format} ...}}
+     *   name        the instance name
+     *   symbol      its symbol reference
+     *   type        the type of its symbol
+     *   subfile     the schematic a descend into it loads, when a SPICE netlist
+     *               expands it as a subcircuit; empty otherwise
+     *   attributes  the instance attribute string
+     *   template    the template attribute of its symbol
+     *   format      the SPICE format the netlister writes the instance through
+     *   The first element is the sheet shown, as it is in memory (an unsaved
+     *   edit counts). If 'top' is given and is another schematic file it comes
+     *   second, read from disk. Then every schematic under them, each once.
+     *   A 'top' that is not a readable schematic file (a symbol, a directory,
+     *   no file) is an error that names it.
+     *   Example: xschem hier_instances
+     *   -->
+     *   {/home/.../amp.sch {{x1 stage.sym subcircuit /home/.../stage.sch
+     *     {name=x1 w=wn} {name=x1 w=1u} {@name @pinlist @symname w=@w}} ...}}
+     *   {/home/.../stage.sch {{M1 nmos.sym nmos {} {name=M1 w=w} ...} ...}} */
+    else if(!strcmp(argv[1], "hier_instances"))
+    {
+      Tcl_DString ds;
+      const char *why = "";
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      Tcl_ResetResult(interp);
+      Tcl_DStringInit(&ds);
+      if(hier_instances(&ds, argc > 2 ? argv[2] : NULL, &why)) {
+        Tcl_DStringFree(&ds);
+        Tcl_SetResult(interp, (char *)why, TCL_VOLATILE);
+        return TCL_ERROR;
+      }
+      Tcl_DStringResult(interp, &ds);
     }
 
     /* hier_psprint [file]
@@ -9876,7 +9927,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       hilight_net_pin_mismatches();
     }
 
-    /* netlist [-keep_symbols|-noalert|-messages|-erc | -nohier] [filename]
+    /* netlist [-keep_symbols|-noalert|-messages|-erc | -nohier | -internal] [filename]
      *   do a netlist of current schematic in currently defined netlist format
      *   if 'filename'is given use specified name for the netlist
      *   if 'filename' contains path components place the file in specified path location.
@@ -9890,7 +9941,10 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   If -erc is given it means netlister is called from gui, enable show infowindow
      *   If -nohier is given netlist only current level
      *   If -keep_symbols is given no not purge symbols encountered traversing the
-     *   design hierarchy */
+     *   design hierarchy
+     *   If -internal is given the netlist is one the program writes for its own reading
+     *   and not the user's: the Netlist button keeps its colour and the user's
+     *   netlist_postprocess hook is not run */
     else if(!strcmp(argv[1], "netlist") )
     {
       char *saveshow = NULL;
@@ -9900,6 +9954,8 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       int alert = 1;
       int keep_symbols=0, save_keep;
       int erc = 0;
+      int internal = 0; /* issue 1909: not the user's netlist (ASE-L's Find reads it and removes it) */
+      char *buttons[2] = {NULL, NULL};
       const char *fname = NULL;
       const char *path;
       char savedir[PATH_MAX];
@@ -9922,6 +9978,8 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
             alert = 0;
           } else if(!strcmp(argv[i], "-nohier")) {
             hier_netlist = 0;
+          } else if(!strcmp(argv[i], "-internal")) {
+            internal = 1;
           }
         } else {
           fname = argv[i];
@@ -9986,6 +10044,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
 
         save_keep = tclgetboolvar("keep_symbols");
         if(keep_symbols) tclsetboolvar("keep_symbols", keep_symbols);
+        if(internal) sim_buttons_keep(0, buttons);
         if(xctx->netlist_type == CAD_SPICE_NETLIST)
           err = global_spice_netlist(hier_netlist, alert);
         else if(xctx->netlist_type == CAD_VHDL_NETLIST)
@@ -10010,7 +10069,11 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
          else dbg(0, "Can not write into the netlist directory. Please check");
          err = 1;
       }
-      if(err) {
+      if(internal) {
+        /* the button says whether the USER's netlist is there and good; this one is neither:
+         * no colour of its own, and the colours the netlister's walk reset are put back */
+        if(done_netlist) sim_buttons_keep(1, buttons);
+      } else if(err) {
         if(has_x) {
           tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Netlist -background red}", NULL);
           tclvareval("set tctx::", xctx->current_win_path, "_netlist red", NULL);
@@ -10022,7 +10085,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
       }
       tclsetvar("show_infowindow_after_netlist", saveshow);
-      tcleval("eval_netlist_postprocess");
+      if(!internal) tcleval("eval_netlist_postprocess");
       set_netlist_dir(1, savedir);
       /* action-log (issue 0062 last silent toolbar/menu row / issue 0071 atom 14):
        * this `netlist` branch IS 1:1 with the user verb `xschem netlist` -- it is the
@@ -13896,6 +13959,43 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
     }
 
+    /* selection_park
+     *   Take the selection off the sheet and return it as a value that
+     *   `xschem selection_unpark` puts back: the selected objects of every kind, the
+     *   selected pins of instances and which object was selected first. Nothing is
+     *   drawn and the selection file other windows paste from is left alone, which
+     *   `xschem unselect_all` does not do. For a caller that must run a command that
+     *   unselects (a netlist) and leave the window as it was.
+     *   Example: set s [xschem selection_park] ; ... ; xschem selection_unpark $s */
+    else if(!strcmp(argv[1], "selection_park"))
+    {
+      Tcl_DString ds;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      Tcl_ResetResult(interp);
+      Tcl_DStringInit(&ds);
+      selection_park(&ds);
+      Tcl_DStringResult(interp, &ds);
+    }
+
+    /* selection_unpark value
+     *   Put the selection `xschem selection_park` returned back on the sheet shown.
+     *   Returns 1 when it is back. Returns 0, with nothing selected, when the sheet no
+     *   longer holds the objects the value was taken from (their numbers differ).
+     *   A value that does not read as a parked selection is an error and changes
+     *   nothing. Nothing is drawn: redraw when the window must show it. */
+    else if(!strcmp(argv[1], "selection_unpark"))
+    {
+      int r;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc != 3) {
+        Tcl_SetResult(interp, "usage: xschem selection_unpark <value>", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      r = selection_unpark(interp, argv[2]);
+      if(r < 0) return TCL_ERROR;
+      Tcl_SetResult(interp, r ? "1" : "0", TCL_STATIC);
+    }
+
     /* send_to_viewer
      *   Send selected wires/net labels/pins/voltage source or ammeter currents to current
      *   open viewer (gaw or bespice) */
@@ -14386,6 +14486,22 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "sym_txt")) { /* set to 0 to hide symbol texts */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             xctx->sym_txt=atoi(argv[3]);
+          }
+          else if(!strcmp(argv[2], "view")) { /* origin and zoom as 'xschem get view' returned them; nothing is drawn */
+            /* the exact way back to a view: `xschem origin` takes rounded numbers and leaves the
+             * line width of the zoom it came from. Here the line width follows the zoom, as
+             * after every zoom command (change_linewidth(-1.)). */
+            double vxo, vyo, vz;
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            if(sscanf(argv[3], "%lf %lf %lf", &vxo, &vyo, &vz) != 3 || !(vz > 0.0)) {
+              Tcl_SetResult(interp, "xschem set view: the value is not one `xschem get view` gave", TCL_STATIC);
+              return TCL_ERROR;
+            }
+            xctx->xorigin = vxo;
+            xctx->yorigin = vyo;
+            xctx->zoom = vz;
+            xctx->mooz = 1 / vz;
+            change_linewidth(-1.);
           }
           else {
             *cmd_found = 0;
@@ -16406,6 +16522,52 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc > 2) {
         windowid(argv[2]);
       }
+    }
+    /* window_selection win_path
+     *   What is selected in the window (or tab) 'win_path', read without making
+     *   that window the current one: {count names}, where 'count' is the number
+     *   of selected objects of every kind and 'names' are the names of the
+     *   selected instances. An unknown 'win_path' is an error.
+     *   Example: xschem window_selection .drw  -->  1 M3 */
+    else if(!strcmp(argv[1], "window_selection"))
+    {
+      int i, k, c, n = 0, found = 0;
+      Xschem_ctx *ctx;
+      Tcl_Obj *res, *names;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {
+        Tcl_SetResult(interp, "xschem window_selection: window path required", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      names = Tcl_NewListObj(0, NULL);
+      for(i = 0; i < MAX_NEW_WINDOWS && !found; ++i) {
+        const char *wp;
+        ctx = get_window_ctx(i, &wp);
+        if(!ctx || strcmp(wp, argv[2])) continue;
+        found = 1;
+        for(k = 0; k < ctx->wires; ++k) if(ctx->wire[k].sel) ++n;
+        for(k = 0; k < ctx->texts; ++k) if(ctx->text[k].sel) ++n;
+        for(k = 0; k < ctx->instances; ++k) if(ctx->inst[k].sel) {
+          ++n;
+          Tcl_ListObjAppendElement(interp, names,
+            Tcl_NewStringObj(ctx->inst[k].instname ? ctx->inst[k].instname : "", -1));
+        }
+        for(c = 0; c < cadlayers; ++c) {
+          for(k = 0; k < ctx->rects[c]; ++k) if(ctx->rect[c][k].sel) ++n;
+          for(k = 0; k < ctx->lines[c]; ++k) if(ctx->line[c][k].sel) ++n;
+          for(k = 0; k < ctx->polygons[c]; ++k) if(ctx->poly[c][k].sel) ++n;
+          for(k = 0; k < ctx->arcs[c]; ++k) if(ctx->arc[c][k].sel) ++n;
+        }
+      }
+      if(!found) {
+        Tcl_DecrRefCount(names);
+        Tcl_SetResult(interp, "xschem window_selection: no such window", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      res = Tcl_NewListObj(0, NULL);
+      Tcl_ListObjAppendElement(interp, res, Tcl_NewIntObj(n));
+      Tcl_ListObjAppendElement(interp, res, names);
+      Tcl_SetObjResult(interp, res);
     }
     /* window_snapshot take <slot> | diff <a> <b> | colors <a> <b> | pixels <slot> <x> <y> <w> <h>
      *                 | free

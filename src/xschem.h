@@ -1223,6 +1223,8 @@ typedef struct
   char     *fptr; /* spectre global attr */
   char     *kptr;
   char     *eptr;
+  char     *hptr; /* issue 1914: the sheet's header text (xctx->header_text), as the disk engine's
+                   * undo file carries it in its `v` record */
   int *lines;
   int *rects;
   int *polygons;
@@ -3699,6 +3701,15 @@ extern void store_arc(int pos, double x, double y, double r, double a, double b,
 extern int undo_shield_push(void);
 extern void undo_shield_pop(int saved);
 extern void hier_psprint(char **res, int what);
+/* issue 1909: the hierarchy as a list, for `xschem hier_instances` (scheduler.c). Rides
+ * hier_psprint()'s walk and its save/restore pair, and leaves the window as it was: the
+ * block above hier_instances() in spice_netlist.c says what that takes. */
+extern int hier_instances(Tcl_DString *ds, const char *top, const char **why);
+/* the selection taken off the sheet as a value, and put back (`xschem selection_park`) */
+extern void sim_buttons_keep(int put, char **kept);
+extern void selection_park(Tcl_DString *ds);
+extern int selection_unpark(Tcl_Interp *interp, const char *snap);
+extern void spice_format_of_instance(int inst, char **format);
 /* ⚠ 1334, 1338 and the DD-n rulings below are the `op-wcard` branch's numbering, not
  * this tree's -- see the note at the top of src/psprint.c's PS_LW_MAX block. */
 /* issue 1334 (item H1b, ruling DD-6): does THIS export contain a page whose /Dest

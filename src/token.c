@@ -3212,6 +3212,16 @@ static int resolve_netlist_format(int inst, char **format)
   return (*format && (*format)[0]) ? 1 : 0;
 }
 
+/* issue 1909: the SPICE format string instance `inst` of the sheet in memory is netlisted
+ * through, for a caller outside this file (hier_instances(), spice_netlist.c). It is the
+ * answer of resolve_netlist_format() and of nothing else, so `xschem hier_instances` and the
+ * deck cannot read two different lines for one instance. *format is NULL when the instance
+ * writes no element line. */
+void spice_format_of_instance(int inst, char **format)
+{
+  resolve_netlist_format(inst, format);
+}
+
 /* GUARD UA-TYPE + GUARD UA-POLY, issues 0970 and 1201. Is this copy one the
  * whole question can be asked about at all?
  *

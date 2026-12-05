@@ -130,6 +130,9 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
  Str_hashtable subckt_table = {NULL, 0};
  int lvs_ignore = tclgetboolvar("lvs_ignore");
  int save_prev_mod = xctx->prev_set_modify;
+ /* issue 1913: load_schematic() with reset_undo 0 zeroes this for every sheet the walk
+  * loads; kept, so the next save still asks about a file another writer changed on disk */
+ time_t save_mtime = xctx->time_last_modify;
 
  exit_code = 0; /* reset exit code */
  split_f = tclgetboolvar("split_files");
@@ -477,6 +480,7 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
    if(!tclgetboolvar("keep_symbols")) remove_symbols();
    xctx->pop_undo(4, 0);
    xctx->prev_set_modify = save_prev_mod;
+   xctx->time_last_modify = save_mtime; /* issue 1913 */
    if(web_url) {
      my_strncpy(xctx->current_dirname, current_dirname_save, S(xctx->current_dirname));
    } else {

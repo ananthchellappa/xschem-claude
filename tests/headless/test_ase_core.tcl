@@ -2424,12 +2424,23 @@ proc bn_nocomment {txt} {
 }
 set bn_f [open [file join $repo src ase.tcl] r]; set bn_src [bn_nocomment [read $bn_f]]; close $bn_f
 set bn_wf [open [file join $repo src ase_window.tcl] r]; set bn_wsrc [bn_nocomment [read $bn_wf]]; close $bn_wf
-check "BN10 there is exactly ONE `xschem netlist` in ASE-L and the facts capture\
- sits beside it" \
+## ⚠ ISSUE 1909 ADDED A SECOND `xschem netlist`, AND IT IS NOT A SECOND PRODUCER.
+## Find in design asks the netlist when no instance names the variable
+## (ase::ui::var_find_netlist_write, src/ase_window.tcl). That netlist is a
+## scratch file of Find's, outside the run directory, read once and removed, so
+## the fence is widened by exactly that one site and BN10c holds what keeps it
+## harmless: its body captures nothing and its caller names no run directory.
+check "BN10 there is exactly ONE `xschem netlist` in ASE-L's engine and the facts\
+ capture sits beside it; the window file has the one of Find in design" \
   [list [regexp -all {xschem netlist } $bn_src] \
         [regexp -all {xschem netlist } $bn_wsrc] \
         [expr {[string first {ase::facts_capture $state $nl} \
-                  [info body ase::netlist_in_place]] >= 0}]] {1 0 1}
+                  [info body ase::netlist_in_place]] >= 0}]] {1 1 1}
+check "BN10c Find's scratch netlist is written by ase::ui::var_find_netlist_write\
+ and captures nothing: no facts, no operating-point cards, no run directory" \
+  [list [expr {[string first {xschem netlist } [info body ase::ui::var_find_netlist_write]] >= 0}] \
+        [regexp {facts_capture|op_cards_capture|ase::rundir|netlist_in_place} \
+           [info body ase::ui::var_find_netlist_write][info body ase::ui::var_find_netlist]]] {1 0}
 check "BN10b and the dialog's own painter goes through the peek, never the\
  producer" \
   [list [expr {[string first {ase::precheck_banner} \
