@@ -338,6 +338,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   before any arm, so both came back clean with an unbounded read behind them (issue 1719,
   band `R`). A leg that says what state the call was made in (`OPB rawfile ...`) keeps the
   row from passing that way.
+- **A row that says "the window is as it was" must hand the old code something to
+  change.** Row `V2` of `test_sod_rect_toggle_1907` (an empty Direct Plot leaves an open
+  viewer alone) stayed green with the guard taken out until the results file was written
+  again before the gesture: only then does the old read keep the trace on the earlier run,
+  which the row compares whole. Take the guard out and see the row red before you trust it.
+- **A helper that ends the previous row's mode runs that mode's end.** With the real
+  `ase::ui::dp_finish` in place, an `arm` that called `ase::ui::sod_end` plotted the queue
+  the row before had left, a viewer came up, the current window moved to it, and the next
+  real-event row was told the window shows another design. Drop a mode with
+  `ase::ui::sod_release` and the records; end it only where the end is the claim.
 
 ## 2. Text scans, names and Tcl parse traps
 
@@ -833,6 +843,25 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   start point is empty, with the instance's box WITH its texts in mind (a point on a
   label's name is on the label). Row `F0b` of `test_select_label_text_1904`; its first
   form started one drag on the label's name and read the wreck of the next row.
+- **A net label or a pin has a row of its own in the highlight table, behind two
+  blanks** (`inst_hilight_hash_lookup`; any other instance behind one). It comes with its
+  net's row and, since issue 1911, goes with it: until then `propagate_hilights()` left it
+  when the net was unhighlighted, and `xschem get hilight_nets` answered 1 with nothing
+  coloured. A row that reads "what the sheet shows" from `xschem hilight_snapshot` takes
+  the net rows and the one-blank rows (`lit` of `test_sod_rect_toggle_1907`: a label's row
+  says what its net's says); a row that claims NOTHING is highlighted reads the whole
+  table and `xschem get hilight_nets` (rows `H1`, `H2` there).
+- **A helper that resets the list a row is about to read hides what the row asks.** Row
+  `H1b` of `test_sod_rect_toggle_1907` asked what the mode says at its entry and read the
+  CIW list after `arm`, which empties it as its last statement: green on the base build,
+  where the sentence is said. The helper now keeps what the entry said (`::armsaid`). Run a
+  new row on the base build and read which rows stay GREEN there, not only that some fail.
+- **A second mechanism can take over a row when the first is cured.** After
+  `wviewer::plot_signals` learned to take out the strips it made, a wholly refused plot
+  under multi-plot no longer reaches `wviewer::plot_undo_back`'s rebuild, so the row that
+  held "the bold trace survives a refused plot" there (`V4`) stays green with the bold
+  repair taken out. The repair got a row of its own on a path that still reaches it (`V9`:
+  single-plot, the target moved onto an empty strip). Take each statement out by itself.
 
 ## 5. Registration, gates and flakes
 

@@ -205,6 +205,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_pin_marker_1724" \
                   "headless/test_cmdmode_0201" \
                   "headless/test_ase_plot_difference_1727" \
+                  "headless/test_sod_rect_toggle_1907" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
@@ -273,6 +274,18 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## slot; the two sentences for a trace that cannot be evaluated; and the spec's rows
 ## being rows of the file. The bands that need a viewer window and press real keys print
 ## one LOWERCASE `skip:` line each, the spelling summarize_all counts.
+## `headless/test_sod_rect_toggle_1907` IS IN BOTH LISTS, registered in the commit
+## that creates it (issues 1907 and 1908: a rectangle in a pick mode takes back
+## the nets that are picked already, and a Direct Plot that ends with nothing to
+## plot leaves the Waveform Viewer as it was). This arm runs what needs no window:
+## the sentences, the rule for each net of a rectangle in Direct Plot and in the
+## two outputs flavours with the colours read from the engine's highlight table,
+## a rectangle on a lower sheet, the mode's end with nothing picked or with its
+## session gone, and the highlight table after an unhighlight (issue 1911). The
+## session is a real one on a state file and a results file the suite writes, so
+## no simulator is needed; the mode's records are made by hand, there being no
+## canvas to seize. The rows that need real pointer events or the viewer's window
+## print one lower-case `skip:` line each.
 ## `headless/test_ase_plot_difference_1727` IS IN BOTH LISTS, registered in the
 ## commit that creates it (issue 1727: the Cadence profile's Alt-Shift-D plots the
 ## difference of two nets picked on the schematic, second minus first). This arm
@@ -1261,6 +1274,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_sod_take_back_1903" \
                   "headless/test_select_label_text_1904" \
                   "headless/test_sod_colours_1906" \
+                  "headless/test_sod_rect_toggle_1907" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1368,6 +1382,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ##                                 engine's snapshot and restore, Direct Plot,
 ##                                 the saved nets of the outputs flavours, a
 ##                                 descend and a window linked by one.
+## `headless/test_sod_rect_toggle_1907` IS ALSO IN `hcases` (see the note there):
+## this entry is its display arm. The mode is entered on the real canvas, a
+## rectangle is dragged with real pointer events, ESC is a real key, and the rows
+## about the Waveform Viewer read its window, its strips, its tabs and its undo
+## history after a plot that drew nothing or only part of what was picked; and
+## Ctrl-4 is pressed again with picks queued (issue 1912).
 ##   test_ase_plot                 where the results of a finished ASE-L run are
 ##                                 plotted, and Direct Plot's mode from its entry
 ##                                 to its end, with the simulator found on PATH.

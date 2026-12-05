@@ -821,14 +821,33 @@ startup_quiz::add direct-plot-take-back {
   ok  true
   why {A second click on a queued net, source or pin takes it back and takes its colour off
        the schematic; the other picks keep their colours. In Outputs > Select On Design the
-       row goes back to what it was before you picked it. A rectangle never takes anything
-       back, and a double click counts as one click.}
+       row goes back to what it was before you picked it. A rectangle drawn over picked
+       nets takes them back too, and a double click counts as one click.}
   proof {[P_proc ::ase::ui::dp_unqueue] && [P_proc ::ase::ui::sod_unqueue]
-         && [P_body ::ase::ui::sod_click {ase::ui::sod_take_back}]
+         && [P_body ::ase::ui::sod_click {ase::ui::sod_toggle $key $exs $kind $token 1}]
+         && [P_body ::ase::ui::sod_toggle {ase::ui::sod_take_back $key $exs $kind $token}]
          && [P_body ::ase::ui::sod_terminal_pick {ase::ui::sod_take_back}]
          && [P_sub unhilight_netname] && [P_sub unhilight_instname]
          && [P_body ::ase::ui::dp_unhilight {xschem unhilight_netname}]
          && [P_body ::ase::ui::sod_up {$again eq {1}}]}
+}
+startup_quiz::add pick-rectangle-takes-back {
+  type tf  kind shipped  topic {Picking signals}
+  q   {In Direct Plot or Select On Design, a rectangle dragged over nets that are picked
+       already takes them back, and adds the nets in it that were not picked.}
+  ok  true
+  why {A rectangle follows the click's rule for every net it takes: a picked net is taken
+       back, with its colour and its trace or row; any other is added. One rectangle can
+       do both, and drawing it again undoes it. If Direct Plot ends with nothing picked,
+       Esc plots nothing and the Waveform Viewer is left as it is: it is not opened with
+       an empty strip.}
+  proof {[P_proc ::ase::ui::sod_toggle]
+         && [P_body ::ase::ui::sod_rect {ase::ui::sod_toggle $key $exs voltage $net}]
+         && [P_body ::ase::ui::sod_toggle {ase::ui::sod_take_back $key $exs $kind $token}]
+         && [P_proc ::ase::ui::dp_nothing_words]
+         && [P_body ::ase::ui::sod_end {ase::ui::dp_nothing_words}]
+         && [P_body ::ase::ui::dp_finish {catch {wviewer::plot_undo_back $key $ut}}]
+         && [P_proc ::wviewer::plot_undo_back]}
 }
 startup_quiz::add pick-mode-own-colours {
   type tf  kind shipped  topic {Net highlight}

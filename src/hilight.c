@@ -2199,7 +2199,10 @@ void propagate_hilights(int set, int clear, int mode)
             }
           }
           if(nohilight_pins && clear) {
+            /* issue 1911: ...and its row goes with it, as the row of a label or pin
+             * below: no net it is connected to is highlighted any more */
             xctx->inst[i].color=-10000;
+            inst_hilight_hash_lookup(i, 0, XDELETE);
           }
         }
       }
@@ -2214,7 +2217,14 @@ void propagate_hilights(int set, int clear, int mode)
         xctx->inst[i].color = entry->value;
         inst_hilight_hash_lookup(i, entry->value, XINSERT_NOREPLACE);
       }
-      else if(!entry && clear) xctx->inst[i].color = -10000;
+      else if(!entry && clear) {
+        /* issue 1911: the row the set arm above entered for this label or pin goes with
+         * its net's. Left in the table it kept hilight_nets at 1 with nothing coloured,
+         * and kept its old value when the net was highlighted again in another colour
+         * (the set arm enters it with XINSERT_NOREPLACE). */
+        xctx->inst[i].color = -10000;
+        inst_hilight_hash_lookup(i, 0, XDELETE);
+      }
     }
   }
   xctx->hilight_nets = there_are_hilights();

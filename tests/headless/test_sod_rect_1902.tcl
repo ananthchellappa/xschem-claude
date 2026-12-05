@@ -4,7 +4,10 @@
 # could choose. A press and a drag must choose too, by the editor's own rule for
 # its selection rectangle: dragged to the right the nets wholly inside, dragged
 # to the left every net the rectangle crosses. Nets only -- a pin and a source
-# are a click's -- and a rectangle only ever adds.
+# are a click's. (Until issue 1907 a rectangle only ever added; since then a net
+# it takes that is picked already is taken back, as a click on it does. Rows
+# R7, R8, R12 and R12b hold the new rule here; test_sod_rect_toggle_1907 the
+# rest of it.)
 #
 # What is under test, in three layers:
 #   E*  the engine: `xschem nets_in` (which wires and net labels a box takes, by
@@ -331,17 +334,18 @@ ase::ui::sod_click K 100 40
 set c1 [list [q] [qc]]
 set ::notices {}
 ase::ui::sod_rect K 50 -5 150 85 1
-check "R7 WHAT IS PICKED ALREADY STAYS AS IT IS: with NB queued by a click, a box that crosses NA, NB and the unnamed net adds the other two behind it -- NB keeps its place and its colour -- and the sentence counts it (after the click; the queue; the colours; what was said)" \
+check "R7 A NET THAT IS PICKED ALREADY IS TAKEN BACK, AS A CLICK ON IT WOULD (issue 1907; until then it stayed as it was): with NB queued by a click, a box that crosses NA, NB and the unnamed net queues the other two and takes NB back -- NB's colour comes free and the unnamed net, queued after it, gets it -- and the sentence counts both (after the click; the queue; the colours; what was said)" \
   [list $c1 [q] [qc] $::notices] \
-  [list [list [list $EB] 4] [list $EB $EA $EU] {4 5 6} \
-        [list "ase: queued trace '$EA'" "ase: queued trace '$EU'" "ase: Direct Plot — the rectangle took 3 nets: 2 traces queued, 1 picked already"]]
-set before [list [q] [qc]]
+  [list [list [list $EB] 4] [list $EA $EU] {5 4} \
+        [list "ase: queued trace '$EA'" "ase: took back trace '$EB' — click it again to queue it" "ase: queued trace '$EU'" \
+              "ase: Direct Plot — the rectangle took 3 nets: 2 traces queued, 1 taken back — draw it again to put it back"]]
 set ::notices {}
 ase::ui::sod_rect K 50 -5 150 85 1
-check "R8 A RECTANGLE NEVER TAKES BACK: the same box again, every net of it queued, changes nothing and says so" \
-  [list [expr {[list [q] [qc]] eq $before ? {as before} : [list [q] [qc]]}] $::notices \
+check "R8 THE SAME RECTANGLE AGAIN PUTS BACK WHAT WAS PICKED BEFORE THE FIRST (issue 1907; until then a rectangle never took back): NA and the unnamed net are taken back and NB is queued again, alone as it was after the click, and only NB carries a colour (the queue; what was said; NA and NB highlighted)" \
+  [list [q] $::notices \
         [xschem netname_hilighted NA] [xschem netname_hilighted NB]] \
-  [list {as before} [list "ase: Direct Plot — the rectangle took 3 nets: 0 traces queued, 3 picked already"] 1 1]
+  [list [list $EB] [list "ase: took back trace '$EA' — click it again to queue it" "ase: queued trace '$EB'" "ase: took back trace '$EU' — click it again to queue it" \
+                         "ase: Direct Plot — the rectangle took 3 nets: 1 trace queued, 2 taken back — draw it again to put them back"] 0 1]
 
 # buses
 arm
@@ -392,13 +396,14 @@ check "R11 A RECTANGLE IN A WINDOW THAT DOES NOT SHOW THE SESSION'S DESIGN queue
 set ::ST [dict create outputs [list [dict create name mine expr $EB plot 0 save 1]]]
 arm outputs {save 1 plot 0}
 ase::ui::sod_rect K 50 -5 150 85 1
-check "R12 IN SELECT ON DESIGN THE RECTANGLE WRITES ROWS: To Be Saved's flavour, with a row for NB saved before the mode -- the box that crosses NA, NB and the unnamed net adds a saved row for each of the other two, leaves the NB row as it was, its name with it, and the sentence speaks of outputs (the rows as expression, Plot, Save; the first row whole; what was said last; the count the mode will report)" \
+check "R12 IN SELECT ON DESIGN THE RECTANGLE WRITES ROWS: To Be Saved's flavour, with a row for NB saved before the mode -- the box that crosses NA, NB and the unnamed net adds a saved row for each of the other two and takes the NB row back, as a click on NB would (issue 1907; until then it was left), and the sentence speaks of outputs (the rows as expression, Plot, Save; the first row whole; what was said last; the count the mode will report)" \
   [list [rows] [lindex [ase::state_get $::ST outputs] 0] [said] $::ase::ui::sod(K,count)] \
-  [list [list [list $EB 0 1] [list $EA 0 1] [list $EU 0 1]] [dict create name mine expr $EB plot 0 save 1] \
-        "ase: Select On Design — the rectangle took 3 nets: 2 outputs queued, 1 picked already" 2]
-set r12 [rows]
+  [list [list [list $EA 0 1] [list $EU 0 1]] [dict create name {} expr $EA plot 0 save 1] \
+        "ase: Select On Design — the rectangle took 3 nets: 2 outputs queued, 1 taken back — draw it again to put it back" 2]
 ase::ui::sod_rect K 50 -5 150 85 1
-check "R12b ...and the same rectangle again takes no row back" [expr {[rows] eq $r12 ? {as before} : [rows]}] {as before}
+check "R12b ...and the same rectangle again leaves the rows as they were before the first: the two rows it added go and the NB row is back whole, its name with it (the rows; the first row whole)" \
+  [list [rows] [lindex [ase::state_get $::ST outputs] 0]] \
+  [list [list [list $EB 0 1]] [dict create name mine expr $EB plot 0 save 1]]
 catch {ase::ui::sod_end K}
 set ::ST [dict create outputs {}]
 
@@ -446,7 +451,7 @@ arm
 set g4 [ev_drag -10 -15 210 55]
 check "G4 A DRAG TO THE RIGHT TAKES THE NETS WHOLLY INSIDE: from above and left of the NA wire to below and right of the NB wire -- with the button down the mode's rectangle is up, the editor's state word carries the rectangle's bit, the selection is what it was and the prompt says what the release will take; the release queues the two nets (held; the prompt; the queue; the sentence)" \
   [list [lindex $g4 0] [lindex $g4 1] [q] [said]] \
-  [list [list 1 1 [lindex $gsel 1]] {select signals to plot — rectangle: the nets wholly inside it} [list $EA $EB] \
+  [list [list 1 1 [lindex $gsel 1]] {select signals to plot — rectangle: the nets wholly inside it (a picked one is taken back)} [list $EA $EB] \
         "ase: Direct Plot — the rectangle took 2 nets: 2 traces queued"]
 check "G4b ...and after the release nothing of the rectangle is left: no band, the editor's state word without its bit, the press forgotten, and the device selected before the mode still the selection" \
   [list [held] [info exists ::ase::ui::sod(K,press)] [info exists ::ase::ui::sod(K,band)] [expr {[selstate] eq $gsel ? {as before} : [selstate]}]] \
@@ -456,7 +461,7 @@ arm
 set g5 [ev_drag 150 95 50 -10]
 check "G5 A DRAG TO THE LEFT TAKES EVERY NET IT CROSSES, which is how several nets are picked in one stroke: from below the unnamed net to above NA, across three wires -- the prompt says so with the button down, and the release queues the three, top to bottom (held; the prompt; the queue; the sentence; the selection)" \
   [list [lindex $g5 0] [lindex $g5 1] [q] [said] [expr {[selstate] eq $gsel ? {as before} : [selstate]}]] \
-  [list [list 1 1 [lindex $gsel 1]] {select signals to plot — rectangle: every net it crosses} [list $EA $EB $EU] \
+  [list [list 1 1 [lindex $gsel 1]] {select signals to plot — rectangle: every net it crosses (a picked one is taken back)} [list $EA $EB $EU] \
         "ase: Direct Plot — the rectangle took 3 nets: 3 traces queued" {as before}]
 
 # ESC with the button down
@@ -612,8 +617,8 @@ set ::select_touch 1
 catch {ase::ui::sod_end K}
 check "G10 THE MODE SAYS SO WHEN IT IS ENTERED: Direct Plot's sentence names the rectangle and what a leftward drag takes; with select_touch off Select On Design's names the rectangle and promises no crossing" \
   [list $n_on $n_off] \
-  [list "ase: Direct Plot — click wires/net labels for voltage traces, pins for terminal currents, sources for current traces; drag a rectangle for the nets inside it (dragged leftward: every net it crosses); click a picked one again to take it back; ESC plots" \
-        "ase: Select On Design — click wires/net labels for voltages, pins for terminal currents, sources for currents; drag a rectangle for the nets inside it; click a picked one again to take it back; ESC ends"]
+  [list "ase: Direct Plot — click wires/net labels for voltage traces, pins for terminal currents, sources for current traces; drag a rectangle for the nets inside it (dragged leftward: every net it crosses); click a picked one again, or drag a rectangle over it, to take it back; ESC plots" \
+        "ase: Select On Design — click wires/net labels for voltages, pins for terminal currents, sources for currents; drag a rectangle for the nets inside it; click a picked one again, or drag a rectangle over it, to take it back; ESC ends"]
 
 # whatever a failing build left behind
 catch {ase::ui::sod_end K}

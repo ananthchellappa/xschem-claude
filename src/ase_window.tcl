@@ -4260,7 +4260,19 @@ proc ase::ui::select_on_design {key flavor {mode outputs} {do_raise 1} {recs {}}
   catch { if {[calc::pick_running]} { calc::pick_end cancel } }
   catch {rdw::pick_reseat}
   if {[info exists sod(active)]} {
+    ## issue 1912: THE END OF THE MODE THAT IS UP MAY PLOT, AND A PLOT LEAVES
+    ## THE WAVEFORM VIEWER'S WINDOW AS THE CURRENT ONE. Ctrl-4 pressed again
+    ## with picks queued then asked sod_canvas (below, `do_raise` 0) for "the
+    ## window the design is in" and was handed the viewer's canvas: the new
+    ## mode sat there, ESC and clicks on the schematic did nothing, and the
+    ## plot's colours were not set aside. The window that was current when the
+    ## mode was asked for is current again before anything is read from it.
+    set was {}
+    catch {set was [xschem get current_win_path]}
     ase::ui::sod_end $sod(active)
+    catch {
+      if {$was ne {} && [xschem get current_win_path] ne $was} { xschem new_schematic switch $was }
+    }
     catch {rdw::pick_reseat}
   }
   # do_raise 0 (Ctrl-4 from the design window): the design is ALREADY the current
@@ -4284,6 +4296,9 @@ proc ase::ui::select_on_design {key flavor {mode outputs} {do_raise 1} {recs {}}
   set sod($key,mode)      $mode
   if {$mode eq {plot}} { set sod($key,queue) {}; set sod($key,qcolors) {}; set sod($key,qcues) {} }
   set sod($key,count)     0
+  ## whether `key` names a session that is open now: the mode's end tells a
+  ## session that went away under it (its ASE-L window closed) by this
+  set sod($key,live)      [ase::session_exists $key]
   foreach {rk rv} $recs { set sod($key,$rk) $rv }
   ase::ui::sod_seize $key $cv
   # The seized <Key-Escape>/<ButtonPress-1> binds live on the design CANVAS, but
@@ -4335,14 +4350,15 @@ proc ase::ui::sod_entry_notice {mode} {
  terminal currents, sources for currents; [ase::ui::sod_entry_gestures]; ESC ends"
 }
 
-# ...and the two gestures both flavours share (issues 1902 and 1903): the
-# rectangle, with what the side it is dragged to decides, and the take-back.
+# ...and the two gestures both flavours share (issues 1902, 1903 and 1907):
+# the rectangle, with what the side it is dragged to decides, and the
+# take-back, by a click or by a rectangle.
 proc ase::ui::sod_entry_gestures {} {
   set drag {drag a rectangle for the nets inside it}
   if {[ase::ui::sod_tclbool select_touch]} {
     append drag { (dragged leftward: every net it crosses)}
   }
-  return "$drag; click a picked one again to take it back"
+  return "$drag; click a picked one again, or drag a rectangle over it, to take it back"
 }
 
 # End the mode: restore the seized bindings verbatim (catch — the
@@ -4351,7 +4367,8 @@ proc ase::ui::sod_entry_gestures {} {
 # were queued and returns focus to the ASE window (raise_activate_toplevel —
 # a bare raise is a no-op under WSLg/Weston, issue 0054); `plot` (item 13)
 # SKIPS the ASE-window raise and hands the queued trace expressions to
-# dp_finish, which raises/opens the VIEWER instead; `diff` (issue 1727) plots
+# dp_finish, which raises/opens the VIEWER instead -- unless nothing is queued:
+# then the viewer is left as it is, closed or open (issue 1908); `diff` (issue 1727) plots
 # the difference when both nets were picked and otherwise says the mode was
 # cancelled (pd_end). Safe to call when no
 # mode is active for `key` (early return).
@@ -4502,6 +4519,8 @@ proc ase::ui::sod_end {key} {
   if {[info exists sod($key,back)]} { set back $sod($key,back) }
   set snap {}                           ;# issue 1906: the highlights set aside
   if {[info exists sod($key,snap)]} { set snap $sod($key,snap) }
+  set live 0                            ;# the session was open when the mode was entered
+  if {[info exists sod($key,live)]} { set live $sod($key,live) }
   # issue 1727: the difference flavour's analysis and its two nets, as far as
   # they were picked
   set diff {}
@@ -4512,10 +4531,38 @@ proc ase::ui::sod_end {key} {
   if {[info exists sod(active)] && $sod(active) eq $key} { unset sod(active) }
   ase::ui::sod_marks_clear
   if {$mode eq {plot}} {
+    ## THE SESSION IS GONE: it was open when the mode was entered (`live`) and
+    ## is not now -- its ASE-L window was closed with the mode up
+    ## (ase::ui::close ends the mode after it closed the session). Nothing can
+    ## be plotted for it, so the plot step is not asked -- it said "N trace(s)
+    ## queued" and then that the viewer could not be opened -- and the one
+    ## sentence says what became of the picks and advises nothing that needs
+    ## the session (dp_gone_words). The highlights set aside at entry come back.
+    if {$live eq {1} && ![ase::session_exists $key]} {
+      if {[llength $queue]} {
+        catch {::ase::echo [ase::ui::dp_gone_words [llength $queue]] error}
+      } else {
+        catch {::ase::echo [ase::ui::dp_gone_words 0]}
+      }
+      ase::ui::sod_hi_restore $snap
+      return
+    }
+    ## issue 1908: A DIRECT PLOT THAT ENDS WITH NOTHING PICKED DOES NOT GO TO
+    ## THE WAVEFORM VIEWER AT ALL -- nothing clicked, or every pick taken back
+    ## by a click or a rectangle. The plot step opens and raises the viewer and
+    ## reads the results before it looks at what it was handed, and a viewer
+    ## that was not open comes up with its one blank strip: the user's "empty
+    ## strip added in Waveform Viewer". So the step is not asked; one sentence
+    ## says so, and the highlights set aside at entry come back (issue 1906).
+    if {![llength $queue]} {
+      catch {::ase::echo [ase::ui::dp_nothing_words]}
+      ase::ui::sod_hi_restore $snap
+      return
+    }
     catch {::ase::echo "ase: Direct Plot — $n trace(s) queued"}
     ## issue 1906, the user's rule: a plot keeps the colours of its picks on
     ## the schematic and the highlights set aside at entry are let go; ESC with
-    ## nothing picked puts them back. So does a plot that drew nothing:
+    ## nothing picked puts them back (above). So does a plot that drew nothing:
     ## dp_finish answers 0 when the viewer took no trace (nothing picked,
     ## operating-point results, a viewer that would not open, a picked file
     ## that could not be read, every trace refused), and an error counts as
@@ -4930,28 +4977,14 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
   }
   # issue 1903: a click on what is picked already takes it back -- unless the
   # colour that showed it picked is gone from the sheet (sod_cue_lost): then
-  # the click says `already queued` and puts the colour back, as before
-  if {[ase::ui::sod_all_picked $key $exs] && ![ase::ui::sod_cue_lost $key $kind $token $exs]} {
-    ase::ui::sod_take_back $key $exs $kind $token
-    ase::ui::sod_hi_object $key $kind $token
-    return
-  }
-  foreach ex $exs {
-    if {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}} {
-      # 0153's schematic cue: the picked object is coloured ONCE, in the colour
-      # of the first trace it gave. The bus is a single wire, and the per-bit
-      # token is not a highlightable net name in its own right; dp_queue knows
-      # an object that already carries its colour and leaves it.
-      ase::ui::dp_queue $key $ex $kind $token
-    } else {
-      ase::ui::sod_queue $key $ex
-    }
-  }
+  # the click says `already queued` and puts the colour back, as before. The
+  # rule is sod_toggle's, which a net of a rectangle follows too (issue 1907).
+  ase::ui::sod_toggle $key $exs $kind $token 1
   ## issue 1906: in the outputs flavours the object shows what its rows say now
   ase::ui::sod_hi_object $key $kind $token
 }
 
-# --- The rectangle and the take-back (issues 1902 and 1903) --------------------
+# --- The rectangle and the take-back (issues 1902, 1903 and 1907) --------------
 #
 # THE RECTANGLE. A press, a drag past a hand's drift and a release take the
 # nets of the rectangle between the two points, by the editor's own rule for
@@ -4959,9 +4992,18 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
 # lie wholly inside it; dragged to the left, every one it crosses -- while the
 # editor's `select_touch` is on, which it is unless the user turned it off.
 # NETS ONLY: a pin and a source inside the rectangle are not taken (a
-# rectangle cannot say which terminal of a device it means), and it ONLY ADDS:
-# a net that is picked already stays picked. A bus opens its bit dialog, as a
-# click on it does, one bus after the other; Cancel leaves that bus out.
+# rectangle cannot say which terminal of a device it means). A bus opens its
+# bit dialog, as a click on it does, one bus after the other; Cancel leaves
+# that bus out.
+#
+# THE RECTANGLE TOGGLES (issue 1907, the user's words of 2026-12-04: "those
+# that WERE selected will be taken-back and those that weren't will be added").
+# Every net it takes goes the way a click on it goes (sod_toggle): a net whose
+# signals are all picked is taken back, any other is added. One rectangle may
+# do both, and the same rectangle drawn a second time leaves everything as it
+# was before the first. One signal is toggled once in a rectangle, however
+# many of its nets name it (a bus label and a wire of one of its bits; two
+# names that the session's case mode folds into one).
 #
 # THE BAND is the engine's own (`xschem pick_band`): the selection rectangle
 # with the selecting taken out. The editor's selection is not touched.
@@ -4974,7 +5016,8 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
 # a net, a source, a pin; for a bus, the bits chosen in its dialog. A click of
 # which only some are picked adds the rest, as before. And a click on a picked
 # object whose mark is gone from the sheet puts the mark back and takes
-# nothing back (sod_cue_lost).
+# nothing back (sod_cue_lost). A net of a rectangle follows the same three
+# rules.
 
 # How far, in screen pixels, the pointer may leave the press and the gesture
 # still be a click. The editor's own selection rectangle waits as long before
@@ -5025,16 +5068,17 @@ proc ase::ui::sod_band_drop {key} {
 }
 
 # The prompt while a rectangle is being dragged: the mode's words and what the
-# release will take, which follows the side the pointer is on.
+# release will take, which follows the side the pointer is on, and that a net
+# which is picked already is taken back (issue 1907).
 proc ase::ui::sod_band_words {key} {
   variable sod
   set text [ase::ui::sod_prompt_words $key]
   set left 0
   catch {set left [expr {[xschem get mousex] < [lindex $sod($key,press) 3] ? 1 : 0}]}
   if {$left && [ase::ui::sod_tclbool select_touch]} {
-    return "$text — rectangle: every net it crosses"
+    return "$text — rectangle: every net it crosses (a picked one is taken back)"
   }
-  return "$text — rectangle: the nets wholly inside it"
+  return "$text — rectangle: the nets wholly inside it (a picked one is taken back)"
 }
 
 # THE PRESS: where it is, in screen pixels of canvas `w` and in schematic units
@@ -5135,9 +5179,10 @@ proc ase::ui::sod_up {key w x y state} {
 }
 
 # ESCAPE. While a rectangle is being dragged it cancels the rectangle and the
-# mode stays up -- a rectangle only adds, so this is the way out of one that
-# was started in the wrong place. The button is still held: the press is left
-# dead, so the release that follows picks nothing. Otherwise it ends the mode.
+# mode stays up -- this is the way out of one that was started in the wrong
+# place, before it adds or takes back anything. The button is still held: the
+# press is left dead, so the release that follows picks nothing. Otherwise it
+# ends the mode.
 proc ase::ui::sod_esc {key} {
   variable sod
   if {[info exists sod($key,band)] && $sod($key,band) eq {up}} {
@@ -5158,9 +5203,10 @@ proc ase::ui::sod_esc {key} {
 # reads them -- top to bottom, then left to right, by where each is first met
 # -- and each net is taken once. Then every net goes the way a click on it
 # goes: a bus through its bit dialog, the name through the hierarchy and the
-# session's case mode, the row or the trace through the queue. A net that is
-# picked already is counted and left as it is. One sentence at the end says
-# what the rectangle did.
+# session's case mode, and its signals through sod_toggle -- added, or taken
+# back when they are all picked (issue 1907). A signal an earlier net of the
+# same rectangle stood for is not touched a second time. One sentence at the
+# end says what the rectangle did.
 proc ase::ui::sod_rect {key x1 y1 x2 y2 dir} {
   variable sod
   if {![info exists sod($key,flavor)]} { return }
@@ -5199,36 +5245,107 @@ proc ase::ui::sod_rect {key x1 y1 x2 y2 dir} {
   set base [ase::ui::sod_base_level $key]
   set cmode [ase::ui::sod_case_mode $key]
   set added 0
+  set back 0
   set already 0
   set left {}
+  set seen [dict create]
   foreach net $nets {
     set toks [ase::ui::sod_pick_tokens $key voltage $net]
     ## a bus dialog runs the event loop: the mode may have ended under it
     if {![info exists sod($key,flavor)]} { return }
     if {![llength $toks]} { lappend left $net ; continue }
+    ## issue 1907: one signal is toggled once in a rectangle
+    set exs {}
     foreach t $toks {
       set ex [ase::ui::sod_expr voltage [ase::ui::sod_qualify voltage $t $base] $cmode]
-      if {[ase::ui::sod_has $key $ex]} { incr already ; continue }
-      if {$plot} {
-        ase::ui::dp_queue $key $ex voltage $net
-      } else {
-        ase::ui::sod_queue $key $ex
-      }
-      incr added
+      if {[dict exists $seen $ex]} { continue }
+      dict set seen $ex 1
+      lappend exs $ex
     }
+    ## every signal of this net was toggled by an earlier net of this
+    ## rectangle (a bus and the wire of one of its bits): nothing is left of it
+    if {![llength $exs]} { continue }
+    lassign [ase::ui::sod_toggle $key $exs voltage $net] a b c
+    incr added $a
+    incr back $b
+    incr already $c
   }
   ## issue 1906: in the outputs flavours the nets show what their rows say now
   if {!$plot} { ase::ui::sod_hi_sync $key $nets {} }
-  set msg "ase: $what — the rectangle took [llength $nets]\
- net[expr {[llength $nets] == 1 ? {} : {s}}]: $added\
- [expr {$plot ? "trace[expr {$added == 1 ? {} : {s}}]" : "output[expr {$added == 1 ? {} : {s}}]"}]\
- queued"
+  catch {::ase::echo [ase::ui::sod_rect_words $what $plot [llength $nets] $added $back $already $left]}
+}
+
+# THE ONE RULE OF A PICK (issues 1903 and 1907), for the click and for each net
+# of a rectangle: `exs` are the signals the gesture stands for on the object
+# `kind` `token` (a net's token, a source's name).
+#   all of them picked, and the sheet shows it   they are TAKEN BACK
+#                                                (sod_take_back);
+#   all of them picked, the mark gone from the   nothing is taken back and the
+#   sheet (sod_cue_lost)                         mark is put back: Direct Plot
+#                                                by its queue step, which says
+#                                                `already queued`; an outputs
+#                                                flavour by the caller's colour
+#                                                pass (sod_hi_object,
+#                                                sod_hi_sync);
+#   otherwise                                    the ones that are not picked
+#                                                are ADDED.
+# The caller brings the colours of an outputs flavour in line afterwards.
+# Answers {<added> <taken back> <picked already and left>}, in signals.
+# `exs` holds at least one signal: the click returns before it comes here when
+# its object gave no token (sod_click), and the rectangle passes over a net of
+# which nothing is left (sod_rect). An empty list would add and take back
+# nothing (sod_all_picked answers 0 for it).
+#
+# `each` 1 is the click: every signal goes through the queue step, which says
+# `already queued` for one that is picked. 0 is the rectangle: a picked signal
+# of a net that is not taken back is counted and passed over without a line
+# of its own, except in Direct Plot where its colour has to come back.
+proc ase::ui::sod_toggle {key exs kind token {each 0}} {
+  variable sod
+  set plot [expr {[info exists sod($key,mode)] && $sod($key,mode) eq {plot}}]
+  set lost 0
+  if {[ase::ui::sod_all_picked $key $exs]} {
+    if {![ase::ui::sod_cue_lost $key $kind $token $exs]} {
+      ase::ui::sod_take_back $key $exs $kind $token
+      return [list 0 [llength $exs] 0]
+    }
+    set lost 1
+  }
+  set added 0
+  set already 0
+  foreach ex $exs {
+    set has [ase::ui::sod_has $key $ex]
+    if {$has} { incr already } else { incr added }
+    if {$has && !$each && !($plot && $lost)} { continue }
+    if {$plot} {
+      # 0153's schematic cue: the picked object is coloured ONCE, in the colour
+      # of the first trace it gave. The bus is a single wire, and the per-bit
+      # token is not a highlightable net name in its own right; dp_queue knows
+      # an object that already carries its colour and leaves it.
+      ase::ui::dp_queue $key $ex $kind $token
+    } else {
+      ase::ui::sod_queue $key $ex
+    }
+  }
+  return [list $added 0 $already]
+}
+
+# PURE: the sentence a rectangle ends with. `what` is the mode's name, `plot` 1
+# for Direct Plot, `nnets` how many nets the rectangle took; `added`, `back`
+# and `already` are sod_toggle's three figures summed over them, `left` the
+# buses whose dialog was cancelled.
+proc ase::ui::sod_rect_words {what plot nnets added back already left} {
+  set unit [expr {$plot ? {trace} : {output}}]
+  set msg "ase: $what — the rectangle took $nnets net[expr {$nnets == 1 ? {} : {s}}]:\
+ $added $unit[expr {$added == 1 ? {} : {s}}] queued"
+  if {$back} { append msg ", $back taken back" }
   if {$already} { append msg ", $already picked already" }
   if {[llength $left]} {
     append msg ", [llength $left] bus[expr {[llength $left] == 1 ? {} : {es}}] left out\
  ([join $left {, }])"
   }
-  catch {::ase::echo $msg}
+  if {$back} { append msg " — draw it again to put [expr {$back == 1 ? {it} : {them}}] back" }
+  return $msg
 }
 
 # IS `ex` PICKED: in Direct Plot, a trace of the queue; in the Outputs
@@ -8025,6 +8142,21 @@ proc ase::ui::dedupe_plot_queue {exprs {colors {}}} {
 # leaves the raised viewer. The mode itself already exited clean before this
 # runs, whatever happens here.
 #
+# ISSUE 1908: A PLOT THAT DREW NOTHING LEAVES NO STRIP AND NO WINDOW BEHIND.
+# The mode's end does not come here with nothing picked (sod_end); a call with
+# an empty queue is a script's, and does what the paragraph above says. With
+# nets to plot, two endings answer 0 after the viewer was opened: the picked
+# file gave nothing to read, and the viewer refused every net (the result does
+# not hold them). Then
+#   * the strips the plot made for its nets are taken out again and the plot
+#     is no undo step (wviewer::plot_undo_back): under multi-plot each refused
+#     net used to leave an empty strip;
+#   * a viewer this call opened is closed again (dp_opened_close): a window
+#     that came up for a plot that drew nothing shows one blank strip and no
+#     more.
+# What the read did before the refusal stands: the waveforms a new result left
+# on an earlier run stay on it, as the sentence the read said tells.
+#
 # ISSUE 1780, THE USER'S RULING OF 2026-11-26: THE WAVEFORMS STAY WHERE THEY
 # ARE. "Direct Plot adds only the net you clicked. OUT and IN keep showing run
 # 1, with names like OUT@14:02:11. Alt-Shift-P can then overlay run 2 on them,
@@ -8103,6 +8235,8 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     catch {::ase::echo "ase: op results have no sweep — nothing to plot"}
     return 0
   }
+  ## issue 1908: whether this call is the one that opens the viewer
+  set opened [expr {[wviewer::window_for $key] eq {} ? 1 : 0}]
   if {![wviewer::open $key]} {
     catch {::ase::echo "ase: cannot open the waveform viewer for $key" error}
     return 0
@@ -8148,6 +8282,8 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # data in view (a session set to another analysis and not run yet).
     if {$pf ne {} && !$read} {
       catch {::ase::echo [ase::ui::lbl_plot_picked_unread $pf $sim_t] error}
+      ## issue 1908: nothing is plotted, so a viewer opened for it goes again
+      if {[llength $queue]} { ase::ui::dp_opened_close $key $opened }
       return 0
     }
     # the picked file was read with no digital database beside it: said, with
@@ -8207,11 +8343,50 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     incr refused
     catch {::ase::echo "ase: cannot plot '$ex': $err$from" error}
   }
+  # issue 1906: a plot of which the viewer refused every trace drew nothing.
+  # issue 1908: ...and leaves nothing behind: the strips made for its nets go
+  # (under multi-plot one per net), the plot is no undo step, and a viewer
+  # this call opened is closed again
+  if {$refused >= [llength $queue]} {
+    catch {wviewer::plot_undo_back $key $ut}
+    ase::ui::dp_opened_close $key $opened
+    return 0
+  }
   catch {wviewer::plot_undo_close $key $ut}
   # ...and a net that landed in a window the result does not reach is named
   catch {ase::ui::plot_unseen_say $key $had}
-  # issue 1906: a plot of which the viewer refused every trace drew nothing
-  return [expr {$refused < [llength $queue] ? 1 : 0}]
+  return 1
+}
+
+# PURE: what the mode says when it ends with nothing picked (issue 1908).
+proc ase::ui::dp_nothing_words {} {
+  return "ase: Direct Plot — nothing picked, nothing plotted; the Waveform Viewer is left as it is (click a net and press ESC to plot it)"
+}
+
+# PURE: what the mode says when it ends because its session is gone -- the
+# ASE-L window was closed while the mode was up (sod_end). `n` traces were
+# queued. The one thing left to do is said, and nothing that needs the session.
+proc ase::ui::dp_gone_words {n} {
+  if {![string is integer -strict $n] || $n <= 0} {
+    return "ase: Direct Plot ended — the ASE-L window was closed while the mode was up; nothing was picked, nothing plotted"
+  }
+  return "ase: Direct Plot ended — [expr {$n == 1 ? {the 1 queued trace was} : "the $n queued traces were"}] not plotted\
+ because the ASE-L window was closed while the mode was up (open the session again and pick\
+ [expr {$n == 1 ? {it} : {them}}] again to plot [expr {$n == 1 ? {it} : {them}}])"
+}
+
+# A VIEWER THAT dp_finish OPENED FOR A PLOT THAT DREW NOTHING IS CLOSED AGAIN
+# (issue 1908). `opened` 1: no viewer window of the session existed when the
+# plot step started. One that was open is left open, with what it shows. One
+# sentence says the window went, so its coming and going is not a puzzle.
+# Never raises. Answers 1 when a window was closed.
+proc ase::ui::dp_opened_close {key opened} {
+  if {$opened ne {1}} { return 0 }
+  set r 0
+  catch {set r [wviewer::close $key]}
+  if {$r ne {1}} { return 0 }
+  catch {::ase::echo "ase: Direct Plot — nothing was plotted, so the Waveform Viewer it had opened is closed again"}
+  return 1
 }
 
 # WHERE A PLOT SENT FROM THE SCHEMATIC LANDS: appended to the viewer's target

@@ -1014,6 +1014,9 @@ proc wviewer::token_for_canvas {wp} {
 # precisely that reason -- to prove the seed fires rather than a leftover surviving.
 proc wviewer::forget {token} {
   wviewer::diag "forget         token=$token"
+  # the bold traces a plot sent from the schematic noted (plot_undo_open)
+  variable plotbold
+  catch {unset plotbold($token)}
   # issue 1765: the owner arm and the record of the kept runs
   variable ownarm; variable held; variable heldn
   variable datawhen; variable holdundo; variable relundo; variable lastread
@@ -14582,17 +14585,22 @@ proc wviewer::history_depth {{token {}}} {
 # took the ranges would bring every axis back at `u` as a fixed window. Then
 # it takes the point (wviewer::push_undo, which drops the redo side). It
 # answers the two stacks as they were before it, `{undo redo}`, or {} when no
-# point was taken.
+# point was taken. It also notes the bold traces as the plot finds them
+# (`plotbold`), for plot_undo_back; plot_undo_close and wviewer::forget drop
+# the note.
 proc wviewer::plot_undo_open {token} {
   variable windows
   variable undo_hist
   variable redo_hist
+  variable plotbold
+  catch {unset plotbold($token)}
   if {$token eq {} || ![dict exists $windows $token]} { return {} }
   catch {wviewer::capture_live_view_state $token}
   set was [list {} {}]
   if {[info exists undo_hist($token)]} { lset was 0 $undo_hist($token) }
   if {[info exists redo_hist($token)]} { lset was 1 $redo_hist($token) }
   if {![wviewer::push_undo $token]} { return {} }
+  set plotbold($token) [wviewer::wave_hilights $token]
   return $was
 }
 # plot_undo_close, with plot_undo_open's answer: a plot that left the model as
@@ -14605,11 +14613,50 @@ proc wviewer::plot_undo_close {token was} {
   variable windows
   variable undo_hist
   variable redo_hist
+  variable plotbold
+  catch {unset plotbold($token)}
   if {[llength $was] != 2 || $token eq {} || ![dict exists $windows $token]
       || ![info exists undo_hist($token)]} { return 0 }
   if {[wviewer::state_snapshot $token] ne [lindex $undo_hist($token) end]} { return 1 }
   lassign $was undo_hist($token) redo_hist($token)
   return 0
+}
+
+# plot_undo_back, with plot_undo_open's answer, FOR A PLOT THAT DREW NOTHING
+# (issue 1908: the viewer refused every net of a Direct Plot). What the plot
+# left in the model is taken out again: the strips it made for its nets -- one
+# per net under multi-plot, one landing strip under single-plot when the stack
+# was empty or the target was the auto strip -- and the target it moved. The
+# point's own snapshot goes back in (wviewer::state_apply, handed the view on
+# screen as an undo hands it), and both stacks go back to what they were: the
+# plot is no step. THE BOLD TRACES STAY: an undo drops the set because its
+# strips are other strips (history_step says why), but here the strips are
+# again the ones the plot found, so the set plot_undo_open noted goes back in
+# with them and the rebuild shows it (a refused plot used to take the bold
+# traces of the viewer away). Answers 1 when the model was put back, 0 when it
+# was as the point holds it already or `was` is no answer of plot_undo_open.
+proc wviewer::plot_undo_back {token was} {
+  variable windows
+  variable undo_hist
+  variable redo_hist
+  variable plotbold
+  variable wavehl
+  set bold {}
+  set noted [info exists plotbold($token)]
+  if {$noted} { set bold $plotbold($token) ; unset plotbold($token) }
+  if {[llength $was] != 2 || $token eq {} || ![dict exists $windows $token]
+      || ![info exists undo_hist($token)] || ![llength $undo_hist($token)]} { return 0 }
+  set snap [lindex $undo_hist($token) end]
+  set r 0
+  if {[wviewer::state_snapshot $token] ne $snap && [wviewer::switch_ctx $token]} {
+    set view [wviewer::view_take $token]
+    wviewer::wave_hilight_clear_set $token
+    if {$noted} { set wavehl($token) $bold }
+    wviewer::state_apply $token $snap $view
+    set r 1
+  }
+  lassign $was undo_hist($token) redo_hist($token)
+  return $r
 }
 
 # Shared body of undo/redo: `dir` is `undo` or `redo`. Pops one snapshot off its
@@ -15256,8 +15303,10 @@ proc wviewer::plot_sweeps_take {token} {
 # and destination `dest` (dest_prepare has ALREADY run), creates the strips the
 # plan asks for, moves the target, and empties the strips a single-mode replace
 # names. Answers a dict: `targets` (one window strip index per signal, in signal
-# order), `colors` (the derived per-signal colours, plan_colors' policy) and
-# `new` (strips created). Adds NO trace. `autook` 1 lets the batch land in an
+# order), `colors` (the derived per-signal colours, plan_colors' policy),
+# `new` (strips created) and `made` (the window indices of those strips, as
+# they are numbered once all of them are in; plot_signals takes out again the
+# ones that got no trace). Adds NO trace. `autook` 1 lets the batch land in an
 # auto strip (ASE-L's own batch).
 proc wviewer::plot_sites {token n dest {autook 0}} {
   set colors {}
@@ -15318,6 +15367,7 @@ proc wviewer::plot_sites {token n dest {autook 0}} {
   # keep the marker on the strip it was on. single-plot appends at the bottom,
   # where its own targets say it does.
   set nnew [dict get $plan new]
+  set made {}
   if {$nnew > 0} {
     set fresh {}
     # tagged with the target subwindow's id: a FRONT insert would otherwise join
@@ -15361,6 +15411,7 @@ proc wviewer::plot_sites {token n dest {autook 0}} {
              list [wviewer::index_after_insert $hg_ $at_ $nnew] $hn_ $hs_}]
       }
     }
+    for {set k 0} {$k < $nnew} {incr k} { lappend made [expr {$at_ + $k}] }
   }
   # single-plot: the strip the batch actually landed in becomes the target, so
   # the next gesture accumulates there. This matters whenever the stored target
@@ -15384,7 +15435,7 @@ proc wviewer::plot_sites {token n dest {autook 0}} {
   foreach ci [wviewer::dget $plan clear {}] {
     wviewer::clear_graph_traces $token $ci
   }
-  return [dict create targets [dict get $plan targets] colors $colors new $nnew]
+  return [dict create targets [dict get $plan targets] colors $colors new $nnew made $made]
 }
 
 # Land a batch of signals sent from the schematic (Direct Plot / Ctrl-4) per
@@ -15442,10 +15493,14 @@ proc wviewer::plot_signals {token exprs {colors {}} {destover {}}} {
   # and its replay moved the target onto nothing. The gesture's own line
   # replays all of it (row SWR3 of test_wave_subwindows: 5 destinations x both
   # modes). ase::ui::auto_plot calls plot_sites directly and is not affected.
+  # the target as the landing finds it, for a batch whose landing strip goes
+  # again (below)
+  variable target
+  set tgt0 {}
+  if {[info exists target($token)]} { set tgt0 $target($token) }
   set land [wviewer::unlogged [list wviewer::plot_sites $token [llength $exprs] $dest]]
   if {![llength $colors]} { set colors [dict get $land colors] }
   set plan [dict create targets [dict get $land targets]]
-  set nnew [dict get $land new]
   set errs {}
   # `dbs` is padded to `exprs`' length rather than relying on `foreach`'s own
   # short-list padding: an empty `dbs` must give EVERY signal `{}` (resolve by
@@ -15475,15 +15530,59 @@ proc wviewer::plot_signals {token exprs {colors {}} {destover {}}} {
     set err [wviewer::add_trace $token $gi $ex {} $col $db $sw]
     if {$err ne {}} { lappend errs [list $ex $err] }
   }
-  # every add_trace regenerates on success, so the canvas normally already
-  # matches the model; when the whole batch failed (bad exprs, no raw) the
-  # strips created above would otherwise exist only in the model
-  if {$nnew > 0 && [llength $errs] == [llength $exprs]} {
-    wviewer::regenerate $token [wviewer::live_axes $token]
+  # A CALL LEAVES NO STRIP IT MADE WITHOUT A TRACE (issue 1908's sibling: under
+  # multi-plot every refused signal of a batch left the strip made for it, an
+  # empty strip beside the ones that drew -- for Direct Plot, the Signal
+  # Browser and the Calculator alike, which all land here). The strips the
+  # landing made (plot_sites' `made`) that still hold no trace are taken out
+  # of the model again: some of them when part of the batch was refused, all
+  # of them when the whole batch was (bad exprs, no raw). A strip that was
+  # there before the call stays, empty or not, and so does the one strip a new
+  # tab, a new subwindow or a Replace starts with (dest_prepare made it, and a
+  # subwindow holds at least one). The target and the bold traces follow the
+  # strips that stay, as at any removal of strips (close_subwin); a target
+  # that had moved onto a strip taken out here (single-plot's landing strip)
+  # goes back to where the call found it.
+  #
+  # ONE REBUILD, AND ONLY HERE. Every add_trace rebuilds on success, so with
+  # nothing to take out the canvas matches the model already. With something
+  # to take out, the canvas shows either the strips as they were before the
+  # call (the whole batch failed: no add_trace rebuilt) or all of them, the
+  # empty ones included; the view is read from it BEFORE the model changes and
+  # handed on by place while it still counts the model's strips (view_keep).
+  set gsnow [dict get [wviewer::layout_for $token] graphs]
+  # the strip the first signal was sent to, for the Replace settle below; it
+  # is renumbered with the others when strips in front of it go
+  set first [lindex [dict get $plan targets] 0]
+  set kill {}
+  foreach m_ [wviewer::dget $land made {}] {
+    if {[wviewer::graph_is_empty [lindex $gsnow $m_]]} { lappend kill $m_ }
+  }
+  if {[llength $kill]} {
+    set view [wviewer::view_take $token]
+    set tgt {}
+    if {[info exists target($token)]} {
+      set tgt [wviewer::target_index $token]
+      if {[lsearch -exact $kill $tgt] >= 0 && $tgt0 ne {}} {
+        set tgt $tgt0
+      } else {
+        set tgt [wviewer::index_after_removal $tgt $kill]
+      }
+    }
+    wviewer::wavehl_remap_apply $token \
+      [wviewer::wavehl_after_strip_removal [wviewer::wave_hilights $token] $kill]
+    wviewer::set_graphs $token [wviewer::remove_graphs $gsnow $kill]
+    if {$tgt ne {}} {
+      set target($token) [wviewer::target_clamp $tgt \
+                            [llength [dict get [wviewer::layout_for $token] graphs]]]
+    }
+    wviewer::regenerate $token [wviewer::view_keep $token $view {} \
+      [expr {[llength $view] == [llength $gsnow] ? $kill : {}}]]
+    set first [wviewer::index_after_removal $first $kill]
   }
   # Replace: a strip that got back traces it held takes the stored view it had
   # (the same signal plotted again shows what it showed)
-  wviewer::sw_stored_settle $token $had [lindex [dict get $plan targets] 0]
+  wviewer::sw_stored_settle $token $had $first
   return $errs
 }
 

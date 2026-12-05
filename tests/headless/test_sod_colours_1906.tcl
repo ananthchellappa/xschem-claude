@@ -368,11 +368,12 @@ check "P1 DIRECT PLOT STARTS FROM NO HIGHLIGHT: at entry the net, the instance a
         [expr {$::ase::ui::sod(K,snap) eq $P0}] [lsearch -inline -glob $::notices {*set aside*}]] \
   [list {} 0 0 0 1 "ase: Direct Plot — the highlights that were on the schematic are set aside; they come back if the mode ends with nothing plotted"]
 set ::nplot 0
+set ::plotted {}
 focus -force .drw ; update
 event generate .drw <KeyPress-Escape> ; update
-check "P2 THE CAVEAT: ESC WITH NOTHING PICKED PUTS THE HIGHLIGHTS BACK as they were -- a real ESC on the canvas (the mode ended; the plot was asked with an empty queue, once; the value taken now is the value that stood)" \
+check "P2 THE CAVEAT: ESC WITH NOTHING PICKED PUTS THE HIGHLIGHTS BACK as they were -- a real ESC on the canvas (the mode ended; the plot step was not asked at all -- issue 1908: until then it was asked once, with an empty queue, and brought the Waveform Viewer up; the value taken now is the value that stood)" \
   [list [info exists ::ase::ui::sod(active)] $::plotted $::nplot [expr {[xschem hilight_snapshot] eq $P0}]] \
-  [list 0 {{} {}} 1 1]
+  [list 0 {} 0 1]
 enter plot
 click 100 0
 set during [list [hl NA] [hl NB]]

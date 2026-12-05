@@ -5210,7 +5210,27 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   Direct Plot ends with nothing plotted (`xschem hilight_restore`). Answers the ruling
   issue 1903 left open.
 
-**The next free number is 1907.**
+~~**The next free number is 1907.**~~
+
+- **1907** to **1914**: taken on 2026-12-04 by the driver of the batch
+  `doc/claude/picks_find_zoom_batch/` (the user's request of that day: the rectangle of a
+  pick mode takes back, Find in design, one-axis zoom in the Waveform Viewer) and by its
+  crews' findings. Both checks were made for each number before it was given out: no
+  checkout under `~/dev` or `~/private`, no worktree and no gate clone held an issue file
+  with it, no other `NUMBERING.md` named it, no reserved band holds it.
+  - **1907**: `1907-a-rectangle-in-a-pick-mode-only-adds-it-should-take-back-the-nets-that-are-picked-already.md`, fixed.
+  - **1908**: `1908-direct-plot-a-pick-taken-back-then-esc-adds-an-empty-strip-to-the-waveform-viewer.md`, fixed.
+  - **1909**: `1909-ase-l-find-in-design-and-find-next-for-a-design-variable.md`, built.
+  - **1910**: `1910-waveform-viewer-one-axis-zoom-with-the-pointer-in-the-graph.md`, built; with it the row under a strip's X numbers no longer reads the
+    X or Y window.
+  - **1911**: `1911-the-highlight-table-keeps-the-row-of-a-net-label-after-its-net-is-unhighlighted.md`, fixed (found by crew A).
+  - **1912**: `1912-ctrl-4-pressed-again-while-direct-plot-is-up-with-picks-puts-the-new-mode-on-the-waveform-viewer.md`, fixed (found by crew A).
+  - **1913**: `1913-a-hierarchy-walk-forgets-when-the-file-was-read-and-a-save-overwrites-another-writers-work.md`, fixed (found by crew B's verifier).
+  - **1914**: `1914-the-memory-undo-engine-loses-the-sheets-header-text-on-undo-and-on-a-hierarchy-walk.md`, fixed (found by crew B's verifier).
+- **1915**: `1915-what-the-picks-find-and-zoom-batch-found-beside-its-stages-and-left.md`, open: what the crews and the driver found beside the stages and left
+  (2026-12-05). Both checks made.
+
+**The next free number is 1916.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

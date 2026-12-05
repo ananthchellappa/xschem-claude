@@ -2627,7 +2627,8 @@ flags ORed in. The mode's entry echo names all three picks and the two
 gestures below (`ase::ui::sod_entry_notice`, `ase::ui::sod_entry_gestures`):
 *"… click wires/net labels for voltages, pins for terminal currents, sources
 for currents; drag a rectangle for the nets inside it (dragged leftward: every
-net it crosses); click a picked one again to take it back; ESC ends"*, and
+net it crosses); click a picked one again, or drag a rectangle over it, to
+take it back; ESC ends"*, and
 for Direct Plot *"… for voltage traces, pins for terminal currents, sources
 for current traces; … ; ESC plots"*.
 
@@ -2649,8 +2650,26 @@ rectangle between the two points (`ase::ui::sod_down`, `sod_drag`, `sod_up`,
   editor's own crossing select too.
 - **Nets only.** A pin and a source inside the rectangle are not taken: they
   are a click's.
-- **It only adds.** A net that is picked already stays picked and is counted
-  in the one sentence the rectangle ends with.
+- **It toggles** (issue 1907, BUILT 2026-12-04; the user: *"there are some
+  currently selected (for save or plot, irrelevant) and user may draw another
+  selection rectangle and - now, those that WERE selected will be taken-back
+  and those that weren't will be added"*). Until then it only added. Every net
+  the rectangle takes goes the way a click on it goes (`ase::ui::sod_toggle`,
+  which `ase::ui::sod_click` calls too): a net all of whose signals are picked
+  is taken back as the second click takes it back (`ase::ui::sod_take_back`:
+  the trace or the row goes, the colour goes, a row the mode had changed is
+  put back as it was, a row saved before the mode comes back whole when the
+  net is taken again); any other net is added. One rectangle may do both, and
+  the same rectangle drawn again leaves the queue or the rows as they were
+  before the first. A bus follows the click's rule for the bits chosen in its
+  dialog: all picked, they are taken back; only some, the rest is added. A
+  picked net whose colour was cleared from the sheet is shown again and not
+  taken back (`ase::ui::sod_cue_lost`). **One signal is toggled once in a
+  rectangle**, however many of its nets name it (a bus label and a wire of one
+  of its bits, two names the session's case mode folds into one). The one
+  sentence the rectangle ends with says how many were queued and how many
+  taken back (`ase::ui::sod_rect_words`), and the prompt of a drag says that a
+  picked net is taken back (`ase::ui::sod_band_words`).
 - **Order:** top to bottom, then left to right, by where each net is first met
   in the rectangle; each net once.
 - **A bus opens its bit dialog**, as a click on it does (the user's ruling,
@@ -2660,7 +2679,7 @@ rectangle between the two points (`ase::ui::sod_down`, `sod_drag`, `sod_up`,
   pick_band`): the editor's selection is never touched, and its state word
   carries the rectangle's bit only while the button is down.
 - **ESC with the button down cancels the rectangle**, not the mode
-  (`ase::ui::sod_esc`); the release then picks nothing.
+  (`ase::ui::sod_esc`); the release then picks nothing and takes nothing back.
 - **A rectangle whose release never comes to the mode does not stay**: the
   press notes its window (`ase::ui::sod_ctx_is`), the prompt's timer takes a
   rectangle away when another click mode was seized over this one, and a band
@@ -2700,7 +2719,63 @@ only some are picked adds the rest and says `already queued` for the others.
   a saved one, and the same rule holds for it.)
 - **A double click is one click**: the second and every further press of a
   multiple click is not taken, or one gesture would pick and take back.
-- A rectangle never takes back.
+- A rectangle takes back too, net by net, by the same rule (issue 1907,
+  above); until then it never did.
+
+**A Direct Plot that ends with nothing to plot leaves the Waveform Viewer as
+it was** (issue 1908, BUILT 2026-12-04; the user: *"do Ctrl-4 in a linked
+schematic, select a signal, click again to take-back, press ESC - you get an
+empty strip added in Waveform Viewer"*). The plot step (`ase::ui::dp_finish`)
+opens and raises the viewer and reads the results before it looks at what it
+was handed, and a viewer that was not open comes up with its one blank strip.
+
+- **Nothing picked** -- nothing clicked, or every pick taken back by a click
+  or a rectangle: the mode's end (`ase::ui::sod_end`) does not ask the plot
+  step. The viewer is not opened, not raised and not read; one sentence says
+  so and names the cure (`ase::ui::dp_nothing_words`), and the highlights set
+  aside come back.
+- **Nets picked and none drawn** -- the viewer refused every net (the result
+  does not hold them), or a file picked in Results > Select gave nothing to
+  read: the strips the plot made for its nets are taken out again and the
+  plot is no undo step (`wviewer::plot_undo_back`; under multi-plot each
+  refused net used to leave an empty strip), and a viewer the plot step
+  itself opened is closed again with one sentence
+  (`ase::ui::dp_opened_close`). A viewer that was open stays open.
+- Operating-point results: the plot step answers before it opens the viewer,
+  as it always did.
+- **Some nets drawn, some refused** -- a plot, and ONE undo step: what it drew
+  stays, each refusal is said, and `u` in the viewer takes away exactly what
+  it added. Under multi-plot the strip made for a refused net is taken out
+  again, so no empty strip stands beside the ones that drew. That is the
+  viewer's landing code (`wviewer::plot_signals`, which takes out the strips
+  `wviewer::plot_sites` made that got no trace), so the Signal Browser and the
+  Calculator, which land there too, leave none either.
+- **A refused plot keeps the viewer's bold traces** (`wviewer::plot_undo_open`
+  notes them, `wviewer::plot_undo_back` puts them back with the strips).
+- **The ASE-L window closed while the mode is up**: nothing can be plotted
+  for a session that is gone, so the plot step is not asked; one sentence
+  says that the queued traces were not plotted because the window was closed
+  and what to do (`ase::ui::dp_gone_words`), and the highlights set aside
+  come back.
+- **Ctrl-4 pressed again while the mode is up** (issue 1912): the mode that is
+  up ends as at ESC -- its queue is plotted -- and the new one comes up on
+  the schematic. It used to come up on the Waveform Viewer's canvas, which
+  the plot had left as the current window, where ESC and clicks on the
+  schematic did nothing (`ase::ui::select_on_design` makes the window that
+  was current at the key current again). The colours of the plot just made
+  are set aside while the new mode is up and come back when it ends with
+  nothing plotted.
+- **Limits.** The read the plot step made before a refusal stands: after a
+  new run the waveforms shown stay on the earlier run, as its sentence says
+  (issue 1780). `dp_finish` called by a script with an empty queue still
+  raises the viewer and reads, as its header says; no gesture does that any
+  more. An empty strip that was there before the plot stays, also when the
+  net sent to it is refused: under multi-plot the first net of a batch takes
+  an empty strip if there is one, so a refused first net leaves the blank
+  strip of a tab standing beside the strips that drew. The one strip a new
+  tab, a new subwindow or a Replace starts with stays when the signal sent to
+  it is refused (the Signal Browser's and the Calculator's destinations;
+  Direct Plot always appends).
 
 **The mode shows its own colours and nothing else** (issue 1906, BUILT
 2026-12-04; the user: *"we want to save the prevailing highlights of nets
@@ -2728,7 +2803,8 @@ highlights are not wiped on entry" (issue 0153).
   Be Plotted. So what the session saves already shows from the moment To Be
   Saved is entered (`ase::ui::sod_hi_saved`), as its pins do; a pick colours
   its object and a take-back uncolours it (`ase::ui::sod_hi_object`); a
-  rectangle colours what it took. A bus shows the colour while any of its bits
+  rectangle colours what it queued and uncolours what it took back
+  (`ase::ui::sod_hi_sync`). A bus shows the colour while any of its bits
   is picked, a wire of one of its bits for that bit alone. The timer brings
   the sheet in line with the rows each time another sheet comes up (a net
   reaches other sheets through its ports), when a row is added to, changed in
@@ -2742,7 +2818,8 @@ highlights are not wiped on entry" (issue 0153).
   ellipse while such a net shows no colour. Recorded for the user to rule on.
 - **When the highlights come back** (`ase::ui::sod_hi_restore`): an Outputs
   flavour, always, when the mode ends. Direct Plot, when it ends with nothing
-  taken by the viewer: nothing picked, a plot that drew nothing
+  taken by the viewer: nothing picked (the plot step is then not asked at
+  all, issue 1908 below), a plot that drew nothing
   (`ase::ui::dp_finish` answers 0: operating-point results, a viewer that
   would not open, a picked file that could not be read, every trace refused)
   or the design window gone. A plot keeps the colours of its picks, and the
