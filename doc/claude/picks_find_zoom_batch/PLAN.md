@@ -289,3 +289,4 @@ one patch for the private tree that carries issue 1906 and this batch.
 | 2026-12-05 00:47 | the driver's own pass: two repairs to Find from the look rehearsal, issue 1915 and `NUMBERING.md`; full regression next |
 | 2026-12-05 01:17 | the gate, first run: one row red (W7 of `test_ase_window`, the simulator's first byte under load; red on the base build too); its wait made 120 s; second run started |
 | 2026-12-05 01:50 | the gate, second run: green (`cases=301 blocks=300 counted_failures=0 skips=151`) |
+| 2026-12-05 01:55 | commits in the user's tree (`2137716b2` to `ef0e89368`), built; look steps rehearsed there; owed ledger; the page; the patch for the other tree cut |

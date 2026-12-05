@@ -457,3 +457,28 @@ in both lists. The skips are the same number as in the first run.
 After the gate (below): the unregistered suites that name a proc the batch changed, on the
 base build and on this one; the look steps rehearsed in the user's form in the user's tree.
 
+### After the gate — 2026-12-05 01:51 to 01:55
+
+- **The unregistered suites that name a proc the batch changed** (21, display arm, the base
+  build beside this one; `test_wave_markers` left out, issue 1488): the two lists of verdicts
+  differ in one line, `test_wave_axis_zoom`, 1 failed of 370 before and ALL PASS now. The
+  reds of the base build stand in both: `test_ase_log_seam_0207` (19 rows) and
+  `test_wave_sigbrowser_keys` (3 rows).
+- **The commits**: the gated tree laid out as four on top of `7f86348f4` (pick modes; Find
+  in design with issues 1913 and 1914; one-axis zoom; these records with issue 1915 and row
+  W7's wait). The last one's tree is the gated tree but for this folder's crew brief, which
+  stays out of the tree as in the earlier batches. Fast-forwarded into the user's tree and
+  built there.
+- **The look steps, in the user's form** (`./sky130A/run.sh <sheet>` of `tb_bandgap`, off
+  screen, the user's tree's build): the rectangle takes one trace back and queues six, and
+  the reverse when drawn again; Ctrl-4, a click, a second click and Esc say `nothing picked,
+  nothing plotted`; Find in design goes to `V2` for `VCC` (1 of 3) and Find next is
+  available; for `ABSVAR` it says the session names it in the variable `VCCGAUSS`.
+- **The owed ledger** (backed up first): `rule` 1907, 1909, 1910 and 1915, and three `look`
+  entries. The same decisions and looks are on a page for the user.
+- **Find in design on the user's own benches**: scratch copies of the seventeen benches of
+  the design workarea that have an `ngspice_state1`, with a build of the other tree with the
+  batch merged in: every variable found, Find next round each, no sheet left modified.
+- **The patch for the other tree** is cut from these commits and `7f86348f4` (issue 1906,
+  whose own port was withdrawn) in a port folder outside this tree; its record is there.
+
