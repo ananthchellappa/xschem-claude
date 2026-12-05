@@ -5230,7 +5230,16 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **1915**: `1915-what-the-picks-find-and-zoom-batch-found-beside-its-stages-and-left.md`, open: what the crews and the driver found beside the stages and left
   (2026-12-05). Both checks made.
 
-**The next free number is 1916.**
+~~**The next free number is 1916.**~~
+
+- **1916** to **1919**: taken on 2026-12-05 by the driver of the batch
+  `doc/claude/left_1915_batch/` (the repairs of issue 1915), one per stage:
+  - **1916**: `1916-a-hierarchy-walk-and-netlist-and-run-leave-the-design-window-as-they-found-it.md` (items 1, 3, 5, 6, 7 of issue 1915).
+  - **1917**: `1917-waveform-viewer-zooms-a-box-let-go-with-shift-or-alt-down-one-strips-y-step-and-a-wheel-zoom-as-an-undo-step.md` (items 9, 10, 11).
+  - **1918**: `1918-a-device-highlighted-by-itself-keeps-its-colour-and-the-memory-undo-engine-frees-what-it-holds.md` (items 4, 8).
+  - **1919**: `1919-suites-red-on-an-untouched-build-rows-that-need-a-quiet-machine-and-suites-no-list-runs.md` (items 13, 14).
+
+**The next free number is 1920.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
