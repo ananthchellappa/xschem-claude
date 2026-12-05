@@ -5239,7 +5239,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
   - **1918**: `1918-a-device-highlighted-by-itself-keeps-its-colour-and-the-memory-undo-engine-frees-what-it-holds.md` (items 4, 8).
   - **1919**: `1919-suites-red-on-an-untouched-build-rows-that-need-a-quiet-machine-and-suites-no-list-runs.md` (items 13, 14).
 
-**The next free number is 1920.**
+~~**The next free number is 1920.**~~
+
+- **1920**: `1920-the-users-own-ngspice-build-as-the-default-simulator-rows-tied-to-45-2-and-what-the-product-says.md`, taken on 2026-12-05 by the driver of the batch `doc/claude/left_1915_batch/` for its stage E (found by the baseline run of that day).
+
+**The next free number is 1921.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

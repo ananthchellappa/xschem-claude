@@ -17,3 +17,83 @@ Times are read from `date`.
   user's word. Base build copy `/home/analog/gb15` made before it started.
 - Issue numbers 1916 to 1919 minted for the four stages (both checks of CLAUDE.md run over
   the three clones on this machine).
+- 12:53: the user rebuilt their `ngspice` while the baseline ran (they are correcting its
+  version text; it now reports `ngspice-54`). The baseline's simulator rows before and
+  after that minute ran on two different binaries: its simulator reds are provisional.
+- 12:55: the crews' tree is `/home/analog/gopw`, a copy of the base build, because the
+  baseline is still running in `/home/analog/gopa`. Checkpoints `f7b39f431` (plan, ledger)
+  and `fb282632b` (numbers 1916 to 1919).
+- 12:56: crew A, fix agent launched (stage A, issue 1916).
+- 13:04: the baseline ended: `T1-RUN-END pid=2356596 cases=301 blocks=300
+  counted_failures=13 skips=215 elapsed=2479s` (this morning's gate on the distribution's
+  simulator: 0 and 151). Red cases: `test_ase_optier_0963` (R3, R4, R5, X5),
+  `test_ase_run_seed` (RS5), `test_opa_window` and `test_preview_name_inject_1601` on the
+  display arm. No other regression run was live in that tree.
+- 13:06: a triage agent launched on the baseline (which reds and new skips the user's
+  simulator causes, which the load; report `/home/analog/gbs15/driver/baseline_triage.md`).
+- 13:5x: the triage of the baseline came back (`/home/analog/gbs15/driver/baseline_triage.md`).
+  Caused by the user's simulator build, product right, rows tied to 45.2:
+  `test_ase_optier_0963` R3, R4, R5, X5 (the user's build has a sound `show` printer, so
+  `ase::op_save_tier` picks the one-dump shape `d` where the rows expect `c`) and
+  `test_ase_run_seed` RS5 (a deck with no seed draws what seed 1 draws on every run).
+  Caused by load, green alone on both simulators: `test_opa_window` L13, L14b and
+  `test_preview_name_inject_1601` B14, B16. The 64 more skips are `test_opa_engine`'s
+  second pass (66 new, intended) less two `PS12` rows that now run. Handed on: the sentence
+  of `ase::campaign_notes` about an unseeded campaign is untrue on the user's build;
+  `test_op_dump_altshow` is in no list; no registered row is known to run shape `d` on a
+  real simulator; `opa::_solved` gives a solve 5 s and puts the inputs back.
+  These become stage E (issue to be minted at the next checkpoint) and two more rows of
+  stage D.
+- 13:36: crew A, fix agent back after 40 minutes (`receipts/A-fix.md`). Items 1, 3, 5 and 6
+  cured; item 7 as written not found (no loss of the two strings measured), but on the same
+  road a failed netlist kept its tables and an undo step, and a hierarchical print
+  cancelled at its dialog left the window unpainted: both cured. New suite
+  `test_walks_leave_window_1916` (74 checks without a display, 110 on one; 33 and 47 red
+  on the base build). Handed back: a current-level netlist leaves an undo step (first Undo
+  does nothing, on the base build too); `xschem netlist -noalert` raises two modal boxes
+  when the netlist directory cannot be made; `test_undo_link_symbols` leaves a `~` file
+  in the tree. Four decisions for the user (the selection given back too; whether
+  `xschem netlist` keeps the selection; the hierarchy listing no longer draws; the words
+  of the new refusal).
+- 13:36: crew A, verify agent launched (netlists byte for byte against the base build in
+  every format, both undo engines after a failed and a good netlist, the print and list
+  doors, the callers of `ase::with_design_current`).
+- 13:56: crew A, verify agent back after 20 minutes (`receipts/A-verify.md`): no blocker,
+  three shoulds, six notes. Netlists byte for byte the same on the base build and the
+  clone (840 example and 735 bench netlists per build, five formats, hierarchical,
+  current-level and internal). Undo and redo after a failed netlist as with no netlist,
+  20 of 20. Shoulds: after a hierarchical print every line is drawn thicker (older cause,
+  row P green with it); three guards no row holds (one of them loses a Redo); a
+  current-level netlist leaves an undo step (met, not made). Notes: `-noalert` still
+  raises boxes; a trip whose window is closed mid-trip hands its view to another window
+  on the same sheet (made by the stage); instance boxes after the round trip; a symbolic
+  link as last path component read only.
+- 13:56: crew A, first close agent launched (the print's line width, the three guards, the
+  undo step of a current-level netlist). A second close agent takes the notes.
+- 14:17: crew A, first close agent back after 20 minutes (`receipts/A2-fix.md`). Cured,
+  rows red first: the line width and its floor after a hierarchical print (0 pixels differ,
+  was 12151); the three guards (each break turned only its own rows red); a current-level
+  netlist no longer leaves an undo step, in the five netlisters (Shift-N by its key).
+  Suite 93 checks without a display, 135 on one (44 and 61 red on the base build).
+  Handed back: `xschem print ps_full|pdf_full` and the sized `xschem print` raise the
+  line-width floor the same way (base too); `test_netlist_log` runs nothing under
+  `run_suites.sh`; `test_undo_link_symbols` leaves a `~` file. Decision for the user:
+  after a current-level netlist the Redo history is now kept, after a hierarchical one it
+  still ends (the ruling on item 2).
+- 14:17: crew A, second close agent launched (the print siblings, the window closed in the
+  middle of a trip, `-noalert`, the instance boxes, a symbolic link; then the stage's
+  final state).
+- 14:57: crew A, second close agent back after 39 minutes (`receipts/A3-fix.md`). Cured:
+  every print verb leaves the line width and its floor as they were (`linewidth_back`;
+  the only-probes view too; no golden picture differs in the 24 suites that print); a
+  trip knows the window it left; `-noalert` raises no box; a symbolic link as last path
+  component has a row. Suite 109 checks without a display, 160 on one. Left: instance
+  boxes after a trip from a sheet with an unsaved edit move by up to 1.6 units (a row with
+  a bound). Decisions for the user: the view after `xschem print ps_full|pdf_full`;
+  `xschem netlist` into a directory that cannot be made answers 1 also without
+  `-noalert`; pages of a hierarchical print are always the whole sheet now (on the base
+  build the first page followed the window's zoom). Handed to stage D:
+  `test_key_graph_context`, `test_selflog_output` and `test_undo_link_symbols` leave
+  `~` files; `test_selflog_output` and `test_netlist_log` give no result under
+  `run_suites.sh`; `tests/wire_stub_netlabel.tcl` band B5 red on both builds.
+- 14:57: checkpoint `5d704901b` (stage A, issue 1916). Four agents, 12:56 to 14:55.

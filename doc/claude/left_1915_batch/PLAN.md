@@ -30,7 +30,7 @@ Since 2026-12-05 11:56 the command `ngspice` is the user's own build (it reports
 `ngspice-46+`); until then it was the distribution's 45.2 (`/usr/bin/ngspice`, still
 there). Every suite that runs a simulation now runs the user's build. The gate of the batch
 before this one ran on 45.2. The driver runs one full regression of the untouched tree
-first; what it shows red because of the new simulator goes to stage D.
+first; what it shows red because of the new simulator is stage E, what it shows red because of the load goes to stage D.
 
 ## Trees
 
@@ -146,10 +146,59 @@ Items 13 and 14, and what the driver's baseline run shows red with the new `ngsp
    in 900 s on the display arm under load. A wait becomes a bound that was measured; a row
    that reads the pointer parks it first. The machine is loaded today, which is the right
    day to measure this.
+4. **Two more, from the driver's baseline run** (green alone on both simulators, red under
+   load): `test_opa_window` rows L13 and L14b on the display arm (the triage's guess, not
+   confirmed: `opa::_solved` gives a solve 5 s and puts the inputs back when no answer
+   came; if that is so the user meets it on a loaded machine too, and it is a product
+   matter to describe) and `test_preview_name_inject_1601` rows B14 and B16 (the Open
+   dialog is given 6 s to appear).
+5. **Handed over by crew A** (receipts `A2-fix.md`, `A3-fix.md`): `test_undo_link_symbols`,
+   `test_key_graph_context` and `test_selflog_output` leave `~` backup files in the tree
+   they run in; `test_netlist_log` skips itself whole under `run_suites.sh` on both arms
+   ("no X") and `test_selflog_output` gives no result there and is in no list;
+   `tests/wire_stub_netlabel.tcl` has five rows of band B5 red on the base build and
+   leaves a work folder in the root. A suite that leaves files in the tree it runs in is a
+   defect of the suite.
 
 For the verifier: each repaired row is shown red on the base build and green in the clone,
 on both arms, and once more with the machine loaded as it is; a row that was repaired by
 weakening what it asserts is a finding.
+
+### Stage E — issue 1920: the user's own ngspice build as the default simulator
+
+Title of the issue file:
+`1920-the-users-own-ngspice-build-as-the-default-simulator-rows-tied-to-45-2-and-what-the-product-says.md`.
+Found by the driver's baseline run of 2026-12-05 and its triage
+(`/home/analog/gbs15/driver/baseline_triage.md`, with decks and outputs beside it; read it
+first). Fix box: 75 minutes.
+
+The command `ngspice` is now the user's build (`ngspice-54`); the distribution's 45.2 is
+still `/usr/bin/ngspice`. Every row of this stage must pass with either one first on PATH
+(`env PATH=/usr/bin:/bin:$PATH ...` puts 45.2 first), and say which simulator it ran on
+where that matters.
+
+1. `test_ase_optier_0963`, rows R3, R4, R5, X5: the user's build has a sound `show`
+   printer, so `ase::op_save_tier` picks shape `d` (one dump file) where the rows expect
+   shape `c` (one `.save` card per number). The rows are tied to 45.2. Make them say what
+   they mean on both simulators, and **add rows for the shape the user's build takes on a
+   real simulator**: this is now the path the user runs, and the triage found no registered
+   row on it (`test_op_dump_altshow` uses a stand-in simulator and is in no list of
+   `tests/run_regression.tcl`: register it when it is green on both arms).
+2. `test_ase_run_seed`, row RS5: on the user's build a deck with no seed draws what seed 1
+   draws, on every run; 45.2 draws afresh. Only the row's control depends on that.
+3. **What the product says.** `ase::campaign_notes` tells the user that a campaign with no
+   seed "will differ the next time"; on the user's build it will not. A sentence that is
+   untrue on the user's own simulator is a defect. Either the product knows which kind of
+   simulator it has, or the sentence is true for both; describe the choice in the receipt
+   as the user's decision and build the one that needs no ruling. Sweep the other messages
+   and the documentation of ASE-L for claims about unseeded draws.
+4. A run of the bandgap bench takes 33 s on 45.2 and 0.6 s on the user's build, so
+   `test_ase_optier_0963` alone on 45.2 needs about 260 s: say so where the suite is
+   documented, do not shorten what it checks.
+
+For the verifier: each row on both simulators, both arms; the shape `d` rows red with the
+reading of the dump broken on purpose; a Monte Carlo campaign with and without a seed on
+both simulators, read in the window's own notes.
 
 ## After the crews (the driver)
 
