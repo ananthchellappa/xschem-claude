@@ -97,3 +97,45 @@ Times are read from `date`.
   `~` files; `test_selflog_output` and `test_netlist_log` give no result under
   `run_suites.sh`; `tests/wire_stub_netlabel.tcl` band B5 red on both builds.
 - 14:57: checkpoint `5d704901b` (stage A, issue 1916). Four agents, 12:56 to 14:55.
+- 14:57: checkpoint `90a238025` (ledger, stage E in the plan, number 1920). Crew B, fix agent launched (stage B, issue 1917).
+- 15:30: crew B, fix agent back after 33 minutes (`receipts/B-fix.md`); Tcl only, no C.
+  Item 9: a right-button box let go with Shift or Alt down zooms as drawn
+  (`wviewer::btn3_filter`, `wviewer::btn3_motion`; the Alt half had a second cause, any
+  motion with Alt down ended the box). Item 10: a Y wheel step writes one strip's Y.
+  Item 11: the wheel zooms, Z, Ctrl-z and View > Zoom In/Out are undo steps
+  (`wviewer::zoom_step`, `zoom_burst`, `zoom_clock`), a burst of steps under 500 ms
+  apart is one step, one log line per notch. New suite `test_wave_zoom_steps_1917` (107
+  checks on a display, 18 without; 73 and 17 red on the base build); question
+  `wv-zoom-undo`. Handed back: an X zoom or pan of the wheel still writes every strip's
+  shown Y into the model (same family as item 10); CLAUDE.md over its own
+  limit (the driver's check: that figure counts bytes; in characters, `wc -m`, the file is
+  under the limit, so nothing is owed). Four decisions for the user (the viewer loses the
+  engine's reversed-axis Shift gesture; which zooms are undo steps; the burst rule; the
+  log line).
+- 15:30: crew B, verify agent launched.
+- 15:55: crew B, verify agent back after 25 minutes (`receipts/B-verify.md`): no blocker;
+  items 9, 10, 11 red on the base build and gone in the clone. Two shoulds: an X zoom or X
+  pan of the wheel fixes every automatic Y (base and clone; two more doors of the family:
+  View > Fit, box zoom + Y pan + next run); no row runs the real `wviewer::zoom_clock`.
+  Notes: the right-button box writes no log line, so a replay of a session with a box ends
+  on other windows; both buttons with Alt leave the box standing; `u` after an X pan
+  answers nothing; the `$T == 5` test of `wviewer::btn3_filter` is held by no row. Embedded
+  graph: base and clone logs identical. Left by the verifier: no real X events (no
+  xdotool), a Direct Plot that replaces a strip, step time on a large result,
+  `test_wave_markers` and `test_wave_sigbrowser_keys` not run.
+- 15:57: crew B, close agent launched (the two shoulds, the `$T == 5` test, row ZY3 through
+  the real load).
+- 16:32: crew B, close agent back after 36 minutes (`receipts/B2-fix.md`). An X zoom step
+  and an X pan of the wheel write X alone (`wviewer::view_x_step`, `wviewer::wheel_zoom`,
+  `wviewer::pan_x`): a Y on automatic range stays automatic. A row on the real
+  `wviewer::zoom_clock` (ZA2), band ZN, row ZY3 through `wviewer::attach_raw`; row GZ6 of
+  `test_ase_plot_difference_1727` brought along (it asserted the defect). The `$T == 5`
+  test of `wviewer::btn3_filter` kept, with a sentence. Suite 124 checks on a display, 19
+  without. Left under Open: View > Fit writes fixed numbers for every strip (another
+  mechanism, `wviewer::fit`); a box zoom on new data refits by the rule of issue 1733.
+  Not run: `test_wave_markers`, `test_wave_sigbrowser_keys`, `test_ase_persist`,
+  `test_ase_plot`, `test_results_select`. Decisions for the user: after a zoom in X the
+  next run fits every Y nobody zoomed to the wave inside the kept X window; a saved
+  session holds the X window and no Y after an X step; whether View > Fit leaves the axes
+  automatic; and the four of the fix agent, the X pan as an undo step, the right-button
+  box writing no log line.

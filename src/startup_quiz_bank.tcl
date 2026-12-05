@@ -1024,6 +1024,25 @@ startup_quiz::add wv-wheel-one-axis {
          && [P_bodyre ::wviewer::strip_bindings {<Alt-Shift-MouseWheel>[^\n]*altshift}]
          && [P_body ::wviewer::wheel {$mods eq {ctrlshift} ? {x} : {y}}]}
 }
+startup_quiz::add wv-zoom-undo {
+  type tf  kind shipped  topic {Waveform viewer zoom}
+  q   {In the Waveform Viewer, u takes back a zoom made with the wheel (Ctrl+wheel,
+       Ctrl+Shift+wheel, Alt+Shift+wheel) or with Z and Ctrl+Z, and a quick turn of
+       several wheel steps comes back as one.}
+  ok  true
+  why {Each such zoom is a step of the viewer's own undo history, and Shift+U gives it
+       again. Steps that follow each other within half a second are one step, so a turn of
+       the wheel does not use up the history. The pans, the right-button box and Fit are
+       not steps: u after one of them takes back the edit before it.}
+  proof {[P_proc ::wviewer::zoom_step]
+         && [P_body ::wviewer::wheel {wviewer::zoom_step $token $dir $gi $px $py $ax [wviewer::zoom_burst $token]}]
+         && [P_body ::wviewer::graph_zoom {wviewer::zoom_step $token $dir $gi $px $py {} [wviewer::zoom_burst $token]}]
+         && [P_body ::wviewer::zoom_step {wviewer::push_undo $token}]
+         && [P_body ::wviewer::zoom_burst {$dt < $zoom_gap}]
+         && [P_body ::wviewer::zoom_burst {[wviewer::zoom_clock] - $t}]
+         && [P_body ::wviewer::zoom_clock {clock milliseconds}]
+         && [P_has src/wave_viewer.tcl {variable zoom_gap 500}]}
+}
 
 # --------------------------------------------------------------- Waveform markers
 startup_quiz::add wv-markers {

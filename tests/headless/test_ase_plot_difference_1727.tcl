@@ -2490,8 +2490,17 @@ group GZ {
     set r [gz_axes]
     ## issue 1765: the difference was plotted by hand, so the run's plot leaves
     ## it in its strip, on top of the three rows
-    check "GZ6 the bench run again (the results file written again with a second run's numbers) and the plot a finished run makes under Replace: the three rows are back a strip each, every strip on the zoomed X window and on the Y window it showed, and the difference plotted by hand stays in its strip above them" \
-        [list [gz_vecs] [expr {[lrange $r 1 end] eq $z}] [llength $r]] [list [linsert $vecs 0 $dvec] 1 4]
+    ## issue 1917: the zoom of GZ1 was made with the pointer on the top row's
+    ## strip, so that strip's Y is the zoom's own and stays. The Y of the two
+    ## strips below was never zoomed: it is automatic, and a step on X no
+    ## longer makes it a fixed range (wviewer::view_x_step), so the second run
+    ## is fitted there. This row used to ask for "the Y window it showed" on
+    ## all three, which for net a is a window that cuts the second run's wave
+    ## off (the last leg below: 0).
+    check "GZ6 the bench run again (the results file written again with a second run's numbers) and the plot a finished run makes under Replace: the three rows are back a strip each, every strip on the zoomed X window, the strip the zoom was made on also on the Y window it showed, and the difference plotted by hand stays in its strip above them" \
+        [list [gz_vecs] [expr {[gz_xs [lrange $r 1 end]] eq [gz_xs $z] && [lindex $r 1] eq [lindex $z 0]}] [llength $r]] [list [linsert $vecs 0 $dvec] 1 4]
+    check "GZ6 ...and the two strips whose Y nobody zoomed hold the second run's own trace, net a and net b, where the Y window net a's strip showed before the run would have cut its new wave off (teeth: 0)" \
+        [list [gz_holds [lindex $r 2] $::T2(a)] [gz_holds [lindex $r 3] $::T2(b)] [gz_holds [lindex $z 1] $::T2(a)]] {1 1 0}
     to_design
     set before [traces]
     chord_d ; click a ; click b

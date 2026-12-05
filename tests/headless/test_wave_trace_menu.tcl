@@ -1817,8 +1817,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     set fp [open [file join $repo src wave_viewer.tcl] r]; set trsrc [read $fp]; close $fp
     check_true "TR5 only the PRESS is claimed, and only on a legend slot" \
       [regexp {if \{\$T == 4 && \[lindex \[wviewer::legend_slot_at \$W \$x \$y\] 0\] >= 0\} \{ set b3own 1 \}} $trsrc]
+    # `es` is the state the engine is handed: on a release, without Shift and
+    # Alt for a press the engine took as a graph's (issue 1917)
     check_true "TR5 ...and the forward is skipped only for a claimed press" \
-      [regexp {if \{!\$b3own\} \{ xschem callback \$W \$T \$x \$y 0 \$b 0 \$s \}} $trsrc]
+      [regexp {if \{!\$b3own\} \{ xschem callback \$W \$T \$x \$y 0 \$b 0 \$es \}} $trsrc]
     check "TR5 ...with NO modifier exemption (that hole shipped once)" \
       [regexp -all {\$T == 4 && !\(\$s & 13\)} $trsrc] 0
     # the C engine is untouched, so embedded schematic graphs keep the toggle

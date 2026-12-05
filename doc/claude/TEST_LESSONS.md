@@ -672,6 +672,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 
 ## 4. `xschem` command and data traps
 
+- **A result file written again inside one second, to the same size, is "the same data"
+  to the viewer** (issue 1917). `wviewer::attach_raw` tells a re-run from a Direct Plot by
+  the file's time and size (`wviewer::attach_stamp`), and the two loads carry the view by
+  different rules: the same data keeps every axis as shown, new data fits what nobody
+  moved. A probe that wrote its "next run" in a loop got one rule on one line and the
+  other on the next, by the clock, and reported the difference as a defect of the gesture
+  between them. A row about the next run gives each file a time of its own
+  (`file mtime`) and asserts the load's own verdict (`wviewer::attach_record`, key
+  `same`) beside what it reads: `realrun` and `sameload` of
+  `test_wave_zoom_steps_1917`. A bare `wviewer::regenerate` after `xschem raw new` is a
+  third thing, a plain rebuild that carries nothing.
+
 - **xschem reads the sheet on its command line before it runs `--script`** (`Tcl_AppInit`:
   the file, then the script). A probe that sources an rc and then loads a sheet does not
   check the launch a user types, in which the sheet was read without that rc's libraries

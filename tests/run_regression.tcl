@@ -211,6 +211,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_mem_undo_header_1914" \
                   "headless/test_wave_wheel_axis_1910" \
                   "headless/test_walks_leave_window_1916" \
+                  "headless/test_wave_zoom_steps_1917" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
@@ -309,6 +310,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## keeps, read from two child processes' allocation logs. The rows about the
 ## buttons, the pixels, a print given up at its file dialog and the two ASE-L
 ## doors print one LOWERCASE `skip:` line each, the spelling summarize_all counts.
+## `headless/test_wave_zoom_steps_1917` IS IN BOTH LISTS, registered in the commit
+## that creates it (issue 1917: in the Waveform Viewer a right-button box let go
+## with Shift or Alt down zooms to the box as drawn, one Y zoom step writes one
+## strip's Y and nothing else, and a zoom step of the wheel or the zoom keys is a
+## step of the viewer's undo and a line of the action log, a burst being one
+## step). This arm runs the door `wviewer::zoom_step` with its callees replaced
+## by recorders: the point, the burst and what ends it, the step that changed
+## nothing, the log line; and it reads the real clock of a burst once. The rows
+## that drive the real viewer print one LOWERCASE `skip:` line here and run on
+## the display arm.
 ## `headless/test_wave_wheel_axis_1910` IS IN BOTH LISTS, registered in the commit
 ## that creates it (issue 1910: in the Waveform Viewer Ctrl-Shift-wheel zooms X
 ## alone and Alt-Shift-wheel zooms Y alone, with the pointer anywhere in a
@@ -1324,6 +1335,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_mem_undo_header_1914" \
                   "headless/test_wave_wheel_axis_1910" \
                   "headless/test_walks_leave_window_1916" \
+                  "headless/test_wave_zoom_steps_1917" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1437,6 +1449,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## given up at its file dialog, and Netlist > Recreate and Netlist and Run asked
 ## from a lower sheet through the session window's own doors, with the simulator
 ## found on PATH (a `skip:` line when there is none).
+## `headless/test_wave_zoom_steps_1917` IS ALSO IN `hcases` (see the note there):
+## this arm drives the real viewer's canvas with right-button boxes and wheel
+## events and reads the strips' windows, the model and the two undo stacks after
+## each. The clock of a burst is the suite's own, so no row waits. It prints a
+## `skip:` line for the Alt-Shift-wheel rows only on a display where Tk does not
+## read modifier Mod1 as Alt. Its last band reads what the NEXT RUN shows after
+## a step on X or on Y (an automatic Y is still automatic): the result file is
+## written again and loaded as a run loads it.
 ## `headless/test_wave_wheel_axis_1910` IS ALSO IN `hcases` (see the note there):
 ## this arm is the one that sends the wheel to the viewer's canvas, as
 ## `<ButtonPress-4>`/`<ButtonPress-5>` and as `<MouseWheel>`, and reads the

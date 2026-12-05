@@ -116,9 +116,10 @@ set ::wa_strip 3
 check "WAP3 no pixel given: the pointer mirror's strip, and no anchor" \
   [list [wa_wheel up ctrlshift] [wa_wheel up altshift]] \
   {{{zoom up 1 {} {} x}} {{zoom up 1 {} {} y}}}
+# since issue 1917 the Y pan hands apply_range no X: it writes Y alone
 check "WAP4 control, plain wheel: a Y pan of the pointed strip by 5% (apply_range), no zoom" \
   [list [wa_wheel up 0 40 50] [wa_wheel down 0 40 50]] \
-  {{{range 1 0 10 5.0 105.0}} {{range 1 0 10 -5.0 95.0}}}
+  {{{range 1 {} {} 5.0 105.0}} {{range 1 {} {} -5.0 95.0}}}
 check "WAP4 control, shift: pan_x on the pointed strip's subwindow, no zoom" \
   [list [wa_wheel up shift 40 50] [wa_wheel down shift 40 50]] {{{panx up 1}} {{panx down 1}}}
 check "WAP4 control, ctrl: wheel_zoom with NO axis on a window that answers no margin" \

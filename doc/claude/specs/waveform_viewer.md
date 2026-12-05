@@ -250,7 +250,8 @@ and the input-binding table already do everything the RMB path needs).
   - **Alt+Shift+wheel** = GRAPH zoom of **Y alone**, on the strip under the
     pointer, anywhere in it (issue 1910): `wheel_zoom`'s `y` arm, the one
     Ctrl+wheel reaches in the Y axis numbers. X of every strip and Y of every
-    other strip are left as they are.
+    other strip are left as they are, on screen and in the model (issue 1917,
+    below).
   - **Ctrl+Alt+Shift+wheel** does nothing: the chord names both axes, and
     without a bind of its own Tk would give it to whichever of the two above
     was registered last.
@@ -327,6 +328,104 @@ and the input-binding table already do everything the RMB path needs).
   bold. The press and the motion with Shift or Alt are swallowed as they were,
   so a drag stands still while one of the keys is held. Rows WR1 to WR5.
 
+  **A right-button box let go with Shift, Alt or Super down zooms to the box
+  as drawn (issue 1917, 2026-12-05).** In the engine a box let go with Shift
+  down is the reversed-axis gesture: `waves_callback` puts the larger end of
+  the window first under `ShiftMask`, for X and for Y (upstream, 2022-09-07,
+  "zoom by area plots reverse x axis if done with Shift key pressed"). And the
+  engine takes no event that carries Mod1 or Mod4 for a graph (`SET_MODMASK` in
+  `waves_selected`); one it refuses while a box is under way ends the box. A
+  graph embedded in a schematic keeps both. In the viewer the two one-axis
+  chords hold Shift and one holds Alt, so a user who let the button go before
+  the keys got a window with the larger end first, or no zoom at all.
+  `wviewer::btn3_filter` now hands the engine the release without Shift, Mod1
+  and Mod4, and `wviewer::btn3_motion` (bound to `<Mod1-B3-Motion>` and
+  `<Mod4-B3-Motion>`) hands it the motions without Mod1 and Mod4, so the box
+  keeps following the pointer while Alt is held. Both do so only for a press
+  the engine could take as a graph's: the press's state is kept in `b3s0`, and
+  a press that carried Mod1 or Mod4 went to the canvas arms of the engine, so
+  its motions and its release go there too, as they came. The same holds for
+  the right-button drag over the Y numbers. The context menu's gate still
+  reads the state as it came: a right click with a modifier down posts no
+  menu. **The viewer therefore has no reversed-axis gesture.** Rows ZB0 to ZB6
+  of `tests/headless/test_wave_zoom_steps_1917.tcl`.
+
+  **One Y zoom step is one strip's (issue 1917).** `wheel_zoom`'s `y` arm
+  (Alt+Shift+wheel, and Ctrl+wheel over the Y numbers) writes the new Y window
+  of the strip under the pointer into the model and nothing else. Until this
+  issue it ran the freeze of D7 over every strip of the subwindow first, so one
+  Y step on one strip made the automatic ranges of all the others fixed ones,
+  and that strip's X with them: a later run with a longer sweep came up in the
+  old windows. The other strips and the strip's own X are now left to the view
+  on screen (`wviewer::view_take`, `wviewer::view_keep`, as
+  `wviewer::apply_range` leaves the strips it was not called for), so a window
+  the engine moved there (a box zoom, a pan) is still shown and an automatic
+  axis is still automatic. The Y pan (the plain wheel, the Up and Down arrows)
+  writes Y alone as well: `wviewer::wheel` hands `wviewer::apply_range` no X,
+  where it used to hand it the X the strip showed. Rows ZY1 to ZY5.
+
+  **A step on X leaves an automatic Y automatic (issue 1917, the close pass).**
+  The `x` arm and the both-axes arm of `wheel_zoom` (Ctrl+Shift+wheel,
+  Ctrl+wheel in the plot or over the X numbers, the zoom keys, View > Zoom In /
+  Zoom Out) and `wviewer::pan_x` (Shift+wheel) write a new X window into the
+  model of every strip of the subwindow. Until this pass they wrote the Y each
+  strip showed with it (D7), because a blank Y is fitted again at the rebuild,
+  over the X window on screen, and Y would have jumped at every step. But a Y
+  in the model is a fixed range: one X step turned every automatic Y of the
+  subwindow into one, with nothing to see on screen, and the next run was drawn
+  in the Y window of the run before it (signals twice as high: empty strips).
+  Now the model takes X alone, and the Y of the pointed strip in the both-axes
+  zoom, which is that gesture's own. Every other Y is carried on the screen:
+  `wviewer::view_x_step` gives each such strip a `keep` entry with its Y as
+  shown, the X the model now holds, and the record of what each axis was last
+  fitted to. X then counts as moved and Y as not, which is the state a strip
+  zoomed by the engine is in, and the rules of "Keeping the view across a
+  rebuild" do the rest: on the same data (a plot sent from the schematic, a
+  resize) Y stays as shown; on new data (the next run) Y is fitted again, over
+  the X window that was kept; a Y the user had dragged or set stays that Y.
+  What a saved session holds follows the model: the X window and no Y, so a
+  restore fits Y over that X window. Rows ZN0, ZY3 and ZX1 to ZX6 load their
+  next result as a run does, a result file written again and
+  `wviewer::attach_raw`.
+
+  **A zoom step is an undo step and a line of the action log (issue 1917).**
+  Until this issue no zoom took an undo point, so `u` after a zoom took back
+  the edit before it (the last plot), and no zoom was logged.
+  `wviewer::zoom_step` is the door of a zoom step made by hand: the three
+  wheel zooms (`wviewer::wheel`: Ctrl, Ctrl+Shift, Alt+Shift) and the zoom
+  keys and View > Zoom In / Zoom Out (`wviewer::graph_zoom`).
+  `wviewer::wheel_zoom` stays the seam that writes the windows and takes no
+  point.
+
+  - **The point** is the state before the step, as `wviewer::history_step`
+    pushes one: the model with no range folded in, and beside it the windows
+    the engine alone knows (`wviewer::step_view`). `u` puts an automatic axis
+    back as automatic and a box-zoomed one as box-zoomed; `U` gives the zoom
+    again.
+  - **A burst is one step.** A step that starts less than `zoom_gap`
+    milliseconds (500) after the last one ended joins its point
+    (`wviewer::zoom_burst`, clock `wviewer::zoom_clock`), while that point is
+    still the newest and nothing waits to be redone; `u` and `U` end the
+    burst. Without it a turn of the wheel would push every plot out of the
+    history (`undo_depth` steps).
+  - **The log line** is the door's own call with the word it resolved to, one
+    line per step that changed a window: `wviewer::zoom_step <token> <dir>
+    <strip> <px> <py> <axis> new|join`. A replay takes its points where the
+    run took them, whatever its speed, so a logged `wviewer::undo` takes back
+    there what it took back here. The anchor is the canvas pixel: in a window
+    of another size the replay zooms about another value.
+  - A step that changed no window is no step and no line: the point is given
+    back with the redo side as it was. The history never stops a zoom.
+  - **Not steps, as before:** the two pans (wheel, Shift+wheel, the arrows),
+    the right-button box, the axis drags, the middle-button pan and View > Fit
+    take no point and write no line. `u` after one of them still takes back
+    the edit before it. Whether they should be steps is put to the user in
+    issue 1917.
+
+  Rows ZP1 to ZP12 (both arms, the door with its callees replaced) and ZU0 to
+  ZU11 (the real viewer: `u`, `U`, a burst, a rest, an automatic axis, a box
+  zoom before the step, the lines and their replay).
+
   Limits. (1) The anchor of a Y zoom is the pointer's pixel in the plot box the
   step started in; see the paragraph above for why that box no longer changes.
   (2) No strip of the viewer is a digital one (`wviewer::graph_props` writes no
@@ -349,8 +448,11 @@ and the input-binding table already do everything the RMB path needs).
   pinned. **XY box-zoom (issue 0142):** an interior RMB press-drag now draws a
   live rubber rectangle and zooms **both** axes — X window (x1/x2) across the
   participating graphs, Y window (y1/y2, or ypos1/ypos2 for digital) on the
-  master graph. Dragging on the **left Y-axis margin** stays a Y-only zoom;
-  Shift still inverts to zoom-out. (Previously the interior drag narrowed only
+  master graph. Dragging on the **left Y-axis margin** stays a Y-only zoom.
+  ~~Shift still inverts to zoom-out~~: corrected 2026-12-05 (issue 1917). A
+  box let go with Shift down is the engine's reversed-axis gesture (the larger
+  end first), it never zoomed out, and the viewer no longer passes it on (see
+  "A right-button box let go with Shift, Alt or Super down" above). (Previously the interior drag narrowed only
   x1/x2 and drew no rectangle.) All in shared C `waves_callback`, so on-canvas
   schematic graphs get it too. **No snap grid in graphs (issue 0143):**
   `waves_callback` overrides `mousex_snap`/`mousey_snap` with the raw pointer at
@@ -379,6 +481,11 @@ and the input-binding table already do everything the RMB path needs).
   to the target axis, and writes ALL FOUR back into the model as concrete values
   before regenerate (`apply_range`). Freezing an untouched axis stops
   regenerate's autozoom from wiping a prior pan/zoom on the other axis.
+  Since issue 1917 the `y` arm of `wheel_zoom` and the Y pan freeze nothing:
+  each writes one strip's Y and leaves the rest to the view on screen.
+  And the arms that move X, with `wviewer::pan_x`, freeze X alone: a Y they do
+  not zoom is carried on the screen and stays automatic where it was
+  (`wviewer::view_x_step`).
 - **New pure-Tcl helpers**: `graph_at_pointer` (band under the pointer; fallback
   0 for none/one graph), `graph_range`, `apply_range`, `wheel`, `wheel_zoom`
   (0144: X-all + Y-pointed ctrl-wheel zoom), `graph_zoom`, `wheel_bind`.
@@ -2700,7 +2807,10 @@ strip "should retain zoom".
     X window unlike the other strips', and the bottom strip was drawn at the
     top strip's Y scale). R1 to R5 are about the view on the RECTS. The
     viewer's own zoom and pan, View > Fit, a marker, a split and a trace move
-    write a strip's window into the MODEL, and a Replace used to leave the one
+    write a strip's window into the MODEL (the zoom and the pan, since issue
+    1917: X, and Y for the strip a zoom was made on, no other Y; a re-run then
+    fits the Y nobody zoomed, row GZ6 of
+    `tests/headless/test_ase_plot_difference_1727.tcl`), and a Replace used to leave the one
     strip it keeps with the whole stored view of the strip it was made from
     (`sw_clear_graphs`). In multi-plot the first row then landed in the window
     stored for the last row's strip, the other rows were fitted, and the next

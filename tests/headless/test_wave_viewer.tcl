@@ -1138,6 +1138,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     <Expose> <Configure> <Visibility> <Enter> <Leave> <Motion> <Unmap>
     <MouseWheel> <Button> <ButtonRelease>
     <Key> <KeyRelease> <Button-3> <ButtonRelease-3>
+    <B3-Mod1-Motion> <B3-Mod4-Motion>
     <Double-Button-1> <Double-Button-2> <Double-Button-3>
     <Button-4> <Button-5> <Shift-Button-4> <Shift-Button-5>
     <Control-Button-4> <Control-Button-5>

@@ -796,6 +796,14 @@ namespace eval wviewer {
   variable redo_hist;   array set redo_hist {}
   # how many edits back `u` can go, per window
   variable undo_depth 50
+  # issue 1917: a zoom step of the wheel or of the zoom keys is an undo step,
+  # and the steps of ONE BURST are one. Per window, `{step S t MS}`: the point
+  # the burst pushed (it is still a burst only while S is the newest point and
+  # nothing waits to be redone) and wviewer::zoom_clock when its last step
+  # ended. zoom_gap: the longest rest, in milliseconds, between the end of one
+  # step and the start of the next of the same burst.
+  variable zoomstep;    array set zoomstep {}
+  variable zoom_gap 500
   # how many earlier results the undo history ALONE keeps loaded, per window
   # (issue 1780, Open 5 as ruled; wviewer::hist_keep): the kept copies that no
   # trace on screen names any more and a step of the history still does. Not a
@@ -835,6 +843,9 @@ namespace eval wviewer {
   variable b1_down;     array set b1_down {}
   variable b3x0;        array set b3x0 {}
   variable b3y0;        array set b3y0 {}
+  # ... and the modifier state of that press (issue 1917): its release goes to
+  # the engine without Shift and Alt only when the press could be a graph's
+  variable b3s0;        array set b3s0 {}
   # ... and whether a MARKER drag was armed when that press landed, which only
   # the press can see (the release's forward to C aborts the arm).
   variable b3mk;        array set b3mk {}
@@ -1023,6 +1034,9 @@ proc wviewer::forget {token} {
   # the bold traces a plot sent from the schematic noted (plot_undo_open)
   variable plotbold
   catch {unset plotbold($token)}
+  # the zoom step a burst of the wheel is still part of (wviewer::zoom_step)
+  variable zoomstep
+  catch {unset zoomstep($token)}
   # issue 1765: the owner arm and the record of the kept runs
   variable ownarm; variable held; variable heldn
   variable datawhen; variable holdundo; variable relundo; variable lastread
@@ -1127,7 +1141,7 @@ proc wviewer::forget {token} {
   # issue 1734: the expression traces' records, same rule
   variable exprtype; variable exprlost; variable exprlabel; variable exprtext
   variable exprseen
-  variable b3x0; variable b3y0; variable b3mk
+  variable b3x0; variable b3y0; variable b3mk; variable b3s0
   variable b1_down
   # RESULTS BATCH item 6: the recorded selection, same rule as every array
   # above -- an undeclared `variable` would make the `unset` below address a
@@ -1158,6 +1172,7 @@ proc wviewer::forget {token} {
     catch {unset b3x0($wp_)}
     catch {unset b3y0($wp_)}
     catch {unset b3mk($wp_)}
+    catch {unset b3s0($wp_)}
     # a destroyed strip must not leave a selected-marker number pointing at
     # nothing (doc/claude/specs/graph_markers.md). graph_marker_sel lives in
     # xctx, i.e. PER WINDOW, and this runs during teardown where the current
@@ -12089,6 +12104,67 @@ proc wviewer::view_drop {e axes} {
   return $e
 }
 
+# PURE (issue 1917): A STEP ON X LEAVES Y AS THE STRIP SHOWS IT, AND AUTOMATIC
+# WHERE IT WAS. For the gestures that write a new X window into the model of
+# every strip of a subwindow: the wheel's X zoom, its both-axes zoom, the zoom
+# keys (wviewer::wheel_zoom) and the wheel's X pan (wviewer::pan_x).
+#
+# Those gestures used to write the Y each strip showed into its model as well
+# (the freeze called D7), because a blank Y is fitted again at the rebuild, and
+# the fit runs over the X window on screen: without the freeze every X step
+# made Y jump. But a Y in the model is a fixed one. One X step turned every
+# automatic Y of the subwindow into a fixed range, with nothing to see on
+# screen, and the next run of the simulation was then drawn in the Y window of
+# the run before it (signals twice as high: empty strips).
+#
+# Here Y is carried on the screen and the model is left alone: this is the
+# rule a strip zoomed by the ENGINE already has (the header above
+# wviewer::view_take: X moved, Y not). `keep` is wviewer::view_keep's answer
+# for the model as the step left it, `view` the wviewer::view_take answer from
+# before the step, `gs` the strips as they will be drawn
+# (wviewer::shared_graphs), `strips` the indices of the strips whose X the step
+# wrote and whose Y it did not. Each of them gets an entry that names
+#   * its Y tokens as the rect showed them, so this rebuild does not fit Y;
+#   * the X the model now holds, so that the entry's `left` stands for X too
+#     (wviewer::drawn_records) and X still counts as MOVED since its last fit;
+#   * `left`, what each axis was last fitted or set to, as the record had it.
+# With X known as moved and Y as not, every later rebuild on the same data
+# keeps Y as shown (wviewer::view_entries), and a load of new data fits Y again
+# over the X window (wviewer::view_new_data): the next run shows its waves
+# whole. A Y the user had moved or set is still known as that.
+# A strip with no record in `view`, or whose rect answered no numbers, keeps
+# the entry it has. `keep` is handed back as it is when it does not hold one
+# entry per strip of `gs`.
+proc wviewer::view_x_step {keep view gs strips} {
+  set n [llength $gs]
+  if {[llength $keep] != $n || [llength $view] != $n} { return $keep }
+  foreach t $strips {
+    if {![string is integer -strict $t] || $t < 0 || $t >= $n} { continue }
+    set rec [lindex $view $t]
+    if {[catch {dict size $rec}]} { continue }
+    set cur [wviewer::dget $rec cur {}]
+    if {[catch {dict size $cur} c] || $c == 0} { continue }
+    set e [lindex $keep $t]
+    if {[catch {dict size $e}]} { set e {} }
+    foreach tk {y1 y2 ypos1 ypos2} {
+      if {[dict exists $cur $tk]} { dict set e $tk [dict get $cur $tk] }
+    }
+    set G [lindex $gs $t]
+    set mx1 {} ; set mx2 {}
+    if {![catch {dict size $G}]} {
+      set mx1 [wviewer::dget $G x1 {}]
+      set mx2 [wviewer::dget $G x2 {}]
+    }
+    if {$mx1 ne {} && $mx2 ne {}} {
+      dict set e x1 $mx1
+      dict set e x2 $mx2
+    }
+    dict set e left [wviewer::dget $rec left {}]
+    lset keep $t $e
+  }
+  return $keep
+}
+
 # --- THE STORED VIEW ACROSS A REPLACE ----------------------------------------
 # User report 2026-11-23, on the bundled bandgap bench in a multi-plot viewer:
 # a strip plotted after `~` came up on an X window unlike the other strips',
@@ -14738,6 +14814,9 @@ proc wviewer::history_step {dir token} {
     return {}
   }
   if {![wviewer::switch_ctx $token]} { return {} }
+  # `u` and `U` end a burst of zoom steps (wviewer::zoom_step)
+  variable zoomstep
+  catch {unset zoomstep($token)}
   # the view on screen, for the axes the snapshot leaves auto (state_apply)
   set view [wviewer::view_take $token]
   # The state pushed on the opposite stack is the one the user is looking at:
@@ -25128,8 +25207,10 @@ proc wviewer::axis_wheel_window {token gi axis p dir} {
 # strip under the pointer. Y is deliberately per-strip — each carries its own
 # signal scale, so zooming Y on all of them at once would fight the user's
 # intent; the other strips "only match the X zoom".
-# Every axis is re-frozen at its read-back value BEFORE zooming (D7) so
-# regenerate cannot re-autozoom an untouched axis away. ONE set_graphs +
+# X is re-frozen at its read-back value BEFORE zooming (D7) so regenerate
+# cannot re-autozoom it away; a Y this step does not zoom is carried on the
+# screen instead and stays automatic where it was (issue 1917,
+# wviewer::view_x_step). ONE set_graphs +
 # regenerate for the whole sweep. Also fixes X under `sharedx 1`: regenerate
 # makes non-master graphs inherit graph-0's x range, so zooming the pointed
 # graph alone was clobbered — zooming every graph by the same factor is
@@ -25200,13 +25281,42 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
   set gi_ok [expr {[string is integer -strict $gi] && $gi >= 0 && $gi < $n}]
   lassign [wviewer::sw_range $gs [expr {$gi_ok ? $gi : [wviewer::target_index $token]}]] swf swl
   set mine {}
+  # the strips whose X this step writes and whose Y it leaves as shown
+  set yshown {}
   for {set t $swf} {$t <= $swl} {incr t} {
+    if {$axis eq {y}} {
+      # issue 1917: A Y STEP IS ONE STRIP'S, AND ONE AXIS OF IT. The freeze
+      # below (D7) used to run here too, on every strip of the subwindow: it
+      # wrote the window each strip showed into its model, so one Y step on
+      # one strip made the automatic ranges of all the others fixed ones, and
+      # this strip's X with them (a later run then came up in the old
+      # windows). Nothing is frozen now: this strip's Y is the model's, and
+      # every other axis of the subwindow is left to the view on screen
+      # (wviewer::view_keep below), the way wviewer::apply_range leaves the
+      # strips it was not called for.
+      if {$t != $gi} { continue }
+      set w [wviewer::axis_wheel_window $token $t y $py $wdir]
+      if {[llength $w] == 2} {
+        set G [lindex $gs $t]
+        dict set G y1 [lindex $w 0]
+        dict set G y2 [lindex $w 1]
+        set gs [lreplace $gs $t $t $G]
+        dict set mine $t y
+        set changed 1
+      }
+      continue
+    }
     lassign [wviewer::graph_range $token $t] ax1 ax2 ay1 ay2
     set G [lindex $gs $t]
-    # D7: freeze every concrete axis first, then zoom the ones this gesture owns
-    foreach {k v} [list x1 $ax1 x2 $ax2 y1 $ay1 y2 $ay2] {
+    # D7, FOR X ALONE SINCE ISSUE 1917: the X each strip shows goes into its
+    # model first, then the step. Y is written for the pointed strip of the
+    # both-axes zoom and for no other: every other Y stays as the strip shows
+    # it through the rebuild and is not made a fixed range
+    # (wviewer::view_x_step has the reason).
+    foreach {k v} [list x1 $ax1 x2 $ax2] {
       if {$v ne {}} { dict set G $k $v }
     }
+    set ymine 0
     if {$axis eq {x}} {
       # issue 0191: X only, on every strip, anchored at $px. Per STRIP, so each
       # is anchored in its OWN window at the same pointer pixel — the same answer
@@ -25216,15 +25326,6 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
         dict set G x1 [lindex $w 0]
         dict set G x2 [lindex $w 1]
         set changed 1
-      }
-    } elseif {$axis eq {y}} {
-      if {$t == $gi} {
-        set w [wviewer::axis_wheel_window $token $t y $py $wdir]
-        if {[llength $w] == 2} {
-          dict set G y1 [lindex $w 0]
-          dict set G y2 [lindex $w 1]
-          set changed 1
-        }
       }
     } else {
       if {$ax1 ne {} && $ax2 ne {}} {
@@ -25238,17 +25339,120 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
         dict set G y1 $ny1
         dict set G y2 $ny2
         set changed 1
+        set ymine 1
       }
     }
     set gs [lreplace $gs $t $t $G]
     dict set mine $t xy
+    if {!$ymine} { lappend yshown $t }
   }
   if {$changed} {
     wviewer::set_graphs $token $gs
-    wviewer::regenerate $token [wviewer::view_keep $token $view $mine]
+    wviewer::regenerate $token [wviewer::view_x_step \
+      [wviewer::view_keep $token $view $mine] $view \
+      [wviewer::shared_graphs [wviewer::layout_for $token]] $yshown]
   }
   return $changed
 }
+
+# --- a zoom step is an undo step, and it is in the action log (issue 1917) ----
+# Until this issue no zoom took an undo point, so `u` after a zoom took back
+# the edit before it (the last plot), and no zoom was logged.
+#
+# wviewer::zoom_step is the door of a zoom step made BY HAND: the three wheel
+# zooms (wviewer::wheel: Ctrl, Ctrl-Shift, Alt-Shift) and the zoom keys and
+# View > Zoom In / Zoom Out (wviewer::graph_zoom). wviewer::wheel_zoom stays
+# the seam that writes the windows and takes no point.
+#
+# THE POINT is the state before the step, as wviewer::history_step pushes one:
+# the model with no range folded in (wviewer::capture_live_view_state), and
+# beside it the windows the engine alone knows, a box zoom, an axis drag or a
+# pan (wviewer::step_view). So `u` puts back an automatic axis as automatic
+# and a moved one as moved, and `U` gives the zoom again.
+#
+# A BURST IS ONE STEP. `how` is `new` (take a point) or `join` (this step
+# belongs to the point the last one took). The wheel and the keys ask
+# wviewer::zoom_burst, which answers `join` while the last step ended less
+# than `zoom_gap` milliseconds ago. A `join` is honoured only while that point
+# is still the newest and nothing waits to be redone, so any other undo point
+# ends the burst, and so do `u` and `U` (wviewer::history_step).
+# Without it forty notches of the wheel would push every plot out of a history
+# of `undo_depth` steps.
+#
+# THE LOG LINE is this command with the word it resolved to, one line per
+# step that changed a window: `wviewer::zoom_step <token> <dir> <strip> <px>
+# <py> <axis> new|join`. A replay runs the same steps and takes its points
+# where the user's run took them, whatever the replay's speed, so a logged
+# `wviewer::undo` takes back there what it took back here. The anchor is the
+# canvas pixel, as the gesture's was: in a window of another size the replay
+# zooms about another value.
+#
+# A step that changed no window is no step and no line: the point is given
+# back, with the redo side and the burst as they were. The history never
+# stops a zoom: when no point can be taken the step is made without one.
+# Returns wviewer::wheel_zoom's answer.
+proc wviewer::zoom_step {token dir gi {px {}} {py {}} {axis {}} {how new}} {
+  variable windows
+  variable undo_hist; variable redo_hist
+  variable zoomstep
+  if {![dict exists $windows $token]} { return 0 }
+  set joined 0
+  if {$how eq {join} && [info exists zoomstep($token)]
+      && [info exists undo_hist($token)] && [llength $undo_hist($token)]
+      && [lindex $undo_hist($token) end] eq [wviewer::dget $zoomstep($token) step {}]
+      && (![info exists redo_hist($token)] || ![llength $redo_hist($token)])} {
+    set joined 1
+  }
+  set was {}
+  if {!$joined} {
+    catch {
+      set u {} ; set r {}
+      if {[info exists undo_hist($token)]} { set u $undo_hist($token) }
+      if {[info exists redo_hist($token)]} { set r $redo_hist($token) }
+      wviewer::capture_live_view_state $token
+      set own [wviewer::step_view [wviewer::view_take $token]]
+      if {[wviewer::push_undo $token]} {
+        if {[llength $own]} {
+          lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
+        }
+        set was [list $u $r]
+      }
+    }
+  }
+  set res [wviewer::wheel_zoom $token $dir $gi $px $py $axis]
+  if {![string is true -strict $res]} {
+    # no window changed: the point goes back, and with the stacks as they were
+    # the burst before this step is the burst still
+    if {[llength $was] == 2} { lassign $was undo_hist($token) redo_hist($token) }
+    return $res
+  }
+  if {[llength $was] == 2} {
+    set zoomstep($token) [dict create step [lindex $undo_hist($token) end] t 0]
+  }
+  if {[info exists zoomstep($token)]} {
+    dict set zoomstep($token) t [wviewer::zoom_clock]
+  }
+  wviewer::log_action [list wviewer::zoom_step $token $dir $gi $px $py $axis \
+                         [expr {$joined ? {join} : {new}}]]
+  return $res
+}
+
+# `join` when a zoom step of `token` made now belongs to the burst of the last
+# one (it ended less than `zoom_gap` milliseconds ago), else `new`.
+proc wviewer::zoom_burst {token} {
+  variable zoomstep
+  variable zoom_gap
+  if {![info exists zoomstep($token)]} { return new }
+  set t [wviewer::dget $zoomstep($token) t {}]
+  if {![string is entier -strict $t]} { return new }
+  set dt [expr {[wviewer::zoom_clock] - $t}]
+  return [expr {$dt >= 0 && $dt < $zoom_gap ? {join} : {new}}]
+}
+
+# The clock of a burst, in milliseconds. A proc of its own so that a suite can
+# put a clock it steps by hand in its place: a row that waited for the real
+# one would need a quiet machine.
+proc wviewer::zoom_clock {} { return [clock milliseconds] }
 
 # Horizontal (X) pan of the WHOLE stack — issue 0150. The X axis is shared: the
 # strips are time-aligned, so any x change must hit EVERY graph, or one strip
@@ -25257,8 +25461,9 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
 # strip carries its own signal scale and pans independently.
 # Each strip shifts by 5% of ITS OWN span (identical motion in the normal
 # shared-range case, proportional when the ranges differ), `dir` up|right = toward
-# larger x. Every axis is re-frozen at its read-back value first (D7) so
-# regenerate cannot autozoom an untouched axis away; ONE set_graphs + regenerate
+# larger x. X is re-frozen at its read-back value first (D7) so regenerate
+# cannot autozoom it away; Y is carried on the screen and stays automatic where
+# it was (issue 1917, wviewer::view_x_step); ONE set_graphs + regenerate
 # for the whole sweep. Returns 1 when anything was written.
 proc wviewer::pan_x {token dir {gi {}}} {
   variable windows
@@ -25275,10 +25480,13 @@ proc wviewer::pan_x {token dir {gi {}}} {
   }
   lassign [wviewer::sw_range $gs $gi] swf swl
   set mine {}
+  set yshown {}
   for {set t $swf} {$t <= $swl} {incr t} {
     lassign [wviewer::graph_range $token $t] ax1 ax2 ay1 ay2
     set G [lindex $gs $t]
-    foreach {k v} [list x1 $ax1 x2 $ax2 y1 $ay1 y2 $ay2] {
+    # issue 1917: X alone goes into the model. Y stays as each strip shows it
+    # and is not made a fixed range (wviewer::view_x_step)
+    foreach {k v} [list x1 $ax1 x2 $ax2] {
       if {$v ne {}} { dict set G $k $v }
     }
     if {$ax1 ne {} && $ax2 ne {}} {
@@ -25290,10 +25498,13 @@ proc wviewer::pan_x {token dir {gi {}}} {
     }
     set gs [lreplace $gs $t $t $G]
     dict set mine $t xy
+    lappend yshown $t
   }
   if {$changed} {
     wviewer::set_graphs $token $gs
-    wviewer::regenerate $token [wviewer::view_keep $token $view $mine]
+    wviewer::regenerate $token [wviewer::view_x_step \
+      [wviewer::view_keep $token $view $mine] $view \
+      [wviewer::shared_graphs [wviewer::layout_for $token]] $yshown]
   }
   return $changed
 }
@@ -25314,9 +25525,12 @@ proc wviewer::pan_x {token dir {gi {}}} {
 #   altshift       -> Y ONLY, on the strip under the pointer, anywhere in it
 #                    (issue 1910): wheel_zoom's `y` arm, the one Ctrl+wheel
 #                    reaches in the Y axis margin.
-# Acts on the pointed graph (graph_at_pointer). Reads the concrete range, applies
-# the delta, freezes ALL FOUR (D7). A `{}` target axis (nothing to pan/zoom) is
-# a no-op.
+# Acts on the pointed graph (graph_at_pointer). Reads the concrete range and
+# applies the delta. The plain wheel writes Y alone (issue 1917); the X pan and
+# the zooms that move X write the X of every strip of the subwindow (D7) and no
+# Y but the pointed strip's in the both-axes zoom (wviewer::view_x_step). A
+# `{}` target axis (nothing to pan/zoom) is a no-op.
+# The three zooms go through wviewer::zoom_step: an undo step and a log line.
 proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
   variable windows
   if {![dict exists $windows $token]} { return }
@@ -25331,8 +25545,8 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
       set s [wviewer::strip_at_pixel $wp $px $py]
       if {$s >= 0} { set gi $s }
     }
-    wviewer::wheel_zoom $token $dir $gi $px $py \
-      [expr {$mods eq {ctrlshift} ? {x} : {y}}]
+    wviewer::zoom_step $token $dir $gi $px $py \
+      [expr {$mods eq {ctrlshift} ? {x} : {y}}] [wviewer::zoom_burst $token]
     return
   }
   lassign [wviewer::graph_range $token $gi] x1 x2 y1 y2
@@ -25358,7 +25572,7 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
         catch {set ax [xschem get graph_axis_at $gi $px $py]}
       }
       if {$ax ne {x} && $ax ne {y}} { set ax {} }
-      wviewer::wheel_zoom $token $dir $gi $px $py $ax
+      wviewer::zoom_step $token $dir $gi $px $py $ax [wviewer::zoom_burst $token]
       return
     }
     default {
@@ -25369,7 +25583,12 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
       set y2 [expr {$y2 + $d}]
     }
   }
-  wviewer::apply_range $token $gi $x1 $x2 $y1 $y2
+  # issue 1917: the Y pan writes Y alone, as the Y zoom step does
+  # (wviewer::wheel_zoom's `y` arm). Handed all four ends, apply_range wrote
+  # the X the strip showed into its model, and an automatic X became a fixed
+  # one: after a later run with a longer sweep the panned strip stood on the
+  # old X window beside strips that showed the new one.
+  wviewer::apply_range $token $gi {} {} $y1 $y2
 }
 
 # View menu Zoom In/Out + the Z / Ctrl-z keys (D6, REVISED by issue 0145 — was
@@ -25390,7 +25609,8 @@ proc wviewer::graph_zoom {token dir {gi all} {px {}} {py {}}} {
   if {$gi eq {all}} {
     set gi [wviewer::graph_at_pointer [dict get $windows $token win_path]]
   }
-  return [wviewer::wheel_zoom $token $dir $gi $px $py]
+  # issue 1917: an undo step and a log line, as the wheel zooms
+  return [wviewer::zoom_step $token $dir $gi $px $py {} [wviewer::zoom_burst $token]]
 }
 
 # Wheel binding shim: resolve the session token from the canvas at EVENT time
@@ -27926,11 +28146,12 @@ proc wviewer::ctx_menu_post {W px py {rx -1} {ry -1}} {
 }
 
 proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
-  variable b3x0; variable b3y0; variable b3mk
+  variable b3x0; variable b3y0; variable b3mk; variable b3s0
   if {$T == 4} {                                      ;# ButtonPress focuses
     catch {focus $W}
     set b3x0($W) $x
     set b3y0($W) $y
+    set b3s0($W) $s
     # BEFORE the forward below, which aborts an armed marker drag
     set b3mk($W) [wviewer::marker_grabbed $W]
   }
@@ -27981,7 +28202,29 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   # which is the more costly mistake.
   set b3own 0
   if {$T == 4 && [lindex [wviewer::legend_slot_at $W $x $y] 0] >= 0} { set b3own 1 }
-  if {!$b3own} { xschem callback $W $T $x $y 0 $b 0 $s }
+  # issue 1917: THE RELEASE OF A BOX GOES TO THE ENGINE WITHOUT SHIFT AND ALT.
+  # In the engine a box let go with Shift down is the reversed-axis gesture
+  # (waves_callback swaps the two ends of the window under ShiftMask; upstream,
+  # 2022-09-07: "zoom by area plots reverse x axis if done with Shift key
+  # pressed"), and a release that carries Mod1 or Mod4 is no graph event at all
+  # (SET_MODMASK in waves_selected), so the zoom was dropped. A graph embedded
+  # in a schematic keeps both. In the viewer the two one-axis wheel chords hold
+  # Shift and one holds Alt (issue 1910), so a user who lets the button go
+  # before the keys got a window with the larger end first, or no zoom: here a
+  # box zooms to the box as drawn, whatever is held when the button comes up.
+  # ONLY FOR A PRESS THE ENGINE COULD TAKE AS A GRAPH PRESS: a press that
+  # carried Mod1 or Mod4 went to the canvas arms of the engine, and its release
+  # must go where its press went, bits and all. `es` is the engine's copy; the
+  # menu gate below still reads the state as it came.
+  # THE PRESS ITSELF GOES ON AS IT CAME (`$T == 5`): Shift with the right
+  # button is a chord of the engine's own on a press (off a graph it selects
+  # what is under the pointer and the nets connected to it), and only a
+  # release carries the reversed-axis test.
+  set es $s
+  if {$T == 5 && [info exists b3s0($W)] && !($b3s0($W) & 72)} {
+    set es [expr {$s & ~73}]
+  }
+  if {!$b3own} { xschem callback $W $T $x $y 0 $b 0 $es }
   if {$T != 5} { return }
   set had [info exists b3x0($W)]
   set x0 0; set y0 0
@@ -27990,7 +28233,7 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   # the record is dropped HERE, on the release, whatever happens next: a second
   # release with no press of its own (a replayed lone event, or a press that
   # went down on another widget) must not read as a click
-  unset -nocomplain b3x0($W) b3y0($W) b3mk($W)
+  unset -nocomplain b3x0($W) b3y0($W) b3mk($W) b3s0($W)
   if {!$had || $armed} { return }
   # `s` on a ButtonRelease reports the state BEFORE the release, so Button3Mask
   # is set here; 13 = Shift|Control|Mod1 only, the same modifier refusal the
@@ -28002,6 +28245,20 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   # a menu is a mutation surface, and this runs inside a Tk binding: an error
   # here would pop bgerror's stack trace over the viewer
   catch {wviewer::ctx_menu_post $W $x $y $rx $ry}
+}
+
+# A motion of a right-button drag while Alt or Super is down (issue 1917). The
+# engine takes no event that carries Mod1 or Mod4 for a graph (SET_MODMASK in
+# waves_selected), and an event it refuses while a box is under way ENDS the box
+# ("terminate ongoing GRAPHPAN"), so one such motion and the release zoomed
+# nothing. While a press the engine took as a graph's waits for its release
+# (`b3s0`, wviewer::btn3_filter), the motion goes on without the two bits and
+# the box keeps following the pointer. Any other such motion goes on as it
+# came. The forward is the canvas's own generic <Motion> bind, word for word.
+proc wviewer::btn3_motion {W T x y s} {
+  variable b3s0
+  if {[info exists b3s0($W)] && !($b3s0($W) & 72)} { set s [expr {$s & ~72}] }
+  xschem callback $W $T $x $y 0 0 0 $s
 }
 
 # Replace/override the editor bindings on the viewer canvas `wp` (per-widget:
@@ -28058,6 +28315,11 @@ proc wviewer::strip_bindings {wp} {
   # directly with it.
   bind $wp <ButtonPress-3>   {wviewer::btn3_filter %W %T %x %y 3 %s %X %Y}
   bind $wp <ButtonRelease-3> {wviewer::btn3_filter %W %T %x %y 3 %s %X %Y}
+  # issue 1917: a right-button box under way follows the pointer while Alt or
+  # Super is down too (wviewer::btn3_motion). No `break`: the generic <Motion>
+  # these two stand in for has none.
+  bind $wp <Mod1-B3-Motion> {wviewer::btn3_motion %W %T %x %y %s}
+  bind $wp <Mod4-B3-Motion> {wviewer::btn3_motion %W %T %x %y %s}
   # issue 0151: clicking a strip makes it the TARGET (where signals sent from
   # the schematic land in single-plot mode). <ButtonPress-1> is MORE SPECIFIC
   # than the kept generic <Button>, so binding it would otherwise swallow the
