@@ -3533,16 +3533,23 @@ Values:
       ## once it is isolated -- /usr/bin/ngspice 45.2 -- first output arrives at
       ## iterations 97, 99, 101, 105, 106 over five runs: 9.7-10.6 s, twice the
       ## old bound every time. So isolating the registry did not break W7, it
-      ## REVEALED that W7 only ever passed on one machine's simulator. 300 is 3x
+      ## REVEALED that W7 only ever passed on one machine's simulator. 300 was 3x
       ## the measured worst case; the loop still breaks on the first byte, so a
       ## fast simulator pays nothing for the headroom.
-      for {set i 0} {$i < 300} {incr i} {
+      ## 120 s SINCE ISSUE 1915 (item 14), AND THE BOUND IS STILL A MEASUREMENT:
+      ## with other sessions' simulations on the machine (load average 13 to 15
+      ## on 20 cores) the first byte came after more than 30 s, in this tree and
+      ## in the tree before the change under test alike, and the row read as a
+      ## defect of that change in a full regression. The `note:` line says how
+      ## long it took, so the next reader of a slow run has the figure.
+      for {set i 0} {$i < 1200} {incr i} {
         update
         if {[info exists ::execute(data,$id7)] && [string length $::execute(data,$id7)] > 0} {
           set got 1; break
         }
         after 100
       }
+      puts "note: W7 the simulator's first output came after [expr {$i / 10.0}] s (the row waits up to 120 s)"
       check "W7 simulator produced output before Stop" $got 1
       $top.mb.sim invoke Stop
       set ec7 [ase::wait $id7]
