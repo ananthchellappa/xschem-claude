@@ -1281,9 +1281,13 @@ seeded — **before** the `if(ui_state & GRAPHPAN) goto finish` and **outside**
 `graph_marker_press()`.
 
 The release-side teardown is *not* sufficient, and the reason is in Tcl, not C:
-the ASE viewer binds `<Shift-ButtonRelease-1>` and `<Alt-ButtonRelease-1>` to a
-bare `{break}`, so a modifier-held release **never reaches C at all**. The
-release arm cannot run for a gesture whose release is swallowed. What survived
+the ASE viewer bound `<Shift-ButtonRelease-1>` and `<Alt-ButtonRelease-1>` to a
+bare `{break}`, so a modifier-held release **never reached C at all**. The
+release arm cannot run for a gesture whose release is swallowed. (Since issue
+1910 `wviewer::strip_release_modified` hands the release of a plain press on to
+C with Shift and Mod1 taken out, so a marker drag let go with one of the keys
+down commits as any other; the abort at the fresh press stays for a release
+that never arrives.) What survived
 was an armed drag with no owner, and it was not inert:
 
 * `wviewer::marker_grabbed` reads `xschem get graph_marker_drag`, so it answered

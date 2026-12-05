@@ -209,6 +209,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_ase_find_var_1909" \
                   "headless/test_walk_keeps_file_time_1913" \
                   "headless/test_mem_undo_header_1914" \
+                  "headless/test_wave_wheel_axis_1910" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
@@ -295,6 +296,15 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## the sheet's header text (its licence lines) through an undo, a redo and a
 ## hierarchy walk, and the save that follows writes it. Neither needs a window;
 ## both run on both undo engines and print no `skip:` line.
+## `headless/test_wave_wheel_axis_1910` IS IN BOTH LISTS, registered in the commit
+## that creates it (issue 1910: in the Waveform Viewer Ctrl-Shift-wheel zooms X
+## alone and Alt-Shift-wheel zooms Y alone, with the pointer anywhere in a
+## strip). This arm runs what needs no window: which callee each chord of
+## `wviewer::wheel` reaches, with which strip and which axis; the sequences in the
+## text of `wviewer::strip_bindings`, in both spellings of the wheel; the three
+## older chords as controls; and that the strip generator writes no digital
+## token. The rows that send wheel events to the real viewer print one
+## LOWERCASE `skip:` line here and run on the display arm.
 ## `headless/test_sod_rect_toggle_1907` IS IN BOTH LISTS, registered in the commit
 ## that creates it (issues 1907 and 1908: a rectangle in a pick mode takes back
 ## the nets that are picked already, and a Direct Plot that ends with nothing to
@@ -1299,6 +1309,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_ase_find_var_1909" \
                   "headless/test_walk_keeps_file_time_1913" \
                   "headless/test_mem_undo_header_1914" \
+                  "headless/test_wave_wheel_axis_1910" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1406,6 +1417,16 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ##                                 engine's snapshot and restore, Direct Plot,
 ##                                 the saved nets of the outputs flavours, a
 ##                                 descend and a window linked by one.
+## `headless/test_wave_wheel_axis_1910` IS ALSO IN `hcases` (see the note there):
+## this arm is the one that sends the wheel to the viewer's canvas, as
+## `<ButtonPress-4>`/`<ButtonPress-5>` and as `<MouseWheel>`, and reads the
+## strips' windows after each event. It prints a `skip:` line for the Alt rows
+## only on a display where Tk does not read modifier Mod1 as Alt.
+## It also holds what the close of that issue built: the plot box keeps its
+## height under both chords on a dc and an ac sweep (`graph_sweep0_fits`, rows
+## WK), the chords with Lock and NumLock down and the event stopping at the
+## canvas (rows WL), and a button-1 drag let go with Shift or Alt down ending
+## as a plain release ends it (`wviewer::strip_release_modified`, rows WR).
 ## `headless/test_sod_rect_toggle_1907` IS ALSO IN `hcases` (see the note there):
 ## this entry is its display arm. The mode is entered on the real canvas, a
 ## rectangle is dragged with real pointer events, ESC is a real key, and the rows

@@ -827,6 +827,12 @@ namespace eval wviewer {
   # what both of them carry. Unset again on the release, so a release with no
   # recorded press (a button that went down elsewhere, a replayed lone event)
   # can never be read as a no-travel click.
+  # 1 while a Button-1 press the <ButtonPress-1> bind took (strip_drag_press)
+  # waits for its release, keyed by the CANVAS path like b3x0 below. It is what
+  # lets a release that arrives with Shift or Alt down end the gesture under
+  # way (strip_release_modified, issue 1910) without ever sending C a release
+  # whose press the viewer swallowed (issue 0149).
+  variable b1_down;     array set b1_down {}
   variable b3x0;        array set b3x0 {}
   variable b3y0;        array set b3y0 {}
   # ... and whether a MARKER drag was armed when that press landed, which only
@@ -1122,6 +1128,7 @@ proc wviewer::forget {token} {
   variable exprtype; variable exprlost; variable exprlabel; variable exprtext
   variable exprseen
   variable b3x0; variable b3y0; variable b3mk
+  variable b1_down
   # RESULTS BATCH item 6: the recorded selection, same rule as every array
   # above -- an undeclared `variable` would make the `unset` below address a
   # LOCAL array and leak one entry per closed window forever.
@@ -1147,6 +1154,7 @@ proc wviewer::forget {token} {
     # would not freeze the UI — it would just float there over whatever the user
     # opened next, which is worse to diagnose and no harder to prevent.
     catch {wviewer::browser_sea_tip_hide $token}
+    catch {unset b1_down($wp_)}
     catch {unset b3x0($wp_)}
     catch {unset b3y0($wp_)}
     catch {unset b3mk($wp_)}
@@ -13108,6 +13116,12 @@ proc wviewer::strip_drag_reset {token} {
 # strip_bindings and Ctrl+B1 is the C engine's graph_use_ctrl_key arm.
 proc wviewer::strip_drag_press {W px py state} {
   variable drag_from; variable drag_to; variable drag_y0; variable drag_active
+  # every press the <ButtonPress-1> bind takes comes through here first, the
+  # ones this seam declines too (the bind then forwards them to C itself): the
+  # release that answers it may arrive with Shift or Alt down
+  # (strip_release_modified)
+  variable b1_down
+  set b1_down($W) 1
   set token [wviewer::token_for_canvas $W]
   if {$token eq {}} { return 0 }
   if {$state & 13} { return 0 }                       ;# Shift|Control|Mod1
@@ -13202,6 +13216,8 @@ proc wviewer::strip_drag_motion {W px py state} {
 # nothing and log nothing.
 proc wviewer::strip_drag_release {W px py state} {
   variable drag_from; variable drag_to; variable drag_active
+  variable b1_down
+  unset -nocomplain b1_down($W)
   set token [wviewer::token_for_canvas $W]
   if {$token eq {}} { return 0 }
   set armed [expr {[info exists drag_from($token)] && $drag_from($token) >= 0}]
@@ -13245,6 +13261,43 @@ proc wviewer::strip_drag_release {W px py state} {
     catch {wviewer::move_strip $from $to $token}
   }
   catch {wviewer::readout_refresh $token}
+  return 1
+}
+
+# <Shift-ButtonRelease-1> and <Alt-ButtonRelease-1>, and with them every
+# release that carries one of the two beside other modifiers (Ctrl-Shift,
+# Alt-Shift, Ctrl-Alt, all three: Tk gives a release with more modifiers than a
+# bind names to that bind).
+#
+# Issue 0149 swallows Shift+B1 and Alt+B1 on the viewer's canvas: they are the
+# schematic's rubber band, copy drag and unselect-at-pointer, gestures with no
+# meaning on a graph. The press and the motion are still swallowed
+# (strip_bindings), so no such gesture starts. The RELEASE used to be swallowed
+# too, and that also ate the release of a drag begun by a plain press when the
+# key was down as the button came up: a cursor stayed grabbed and jumped to
+# the next click, a strip reorder was lost and stayed armed. Both one-axis
+# wheel chords of issue 1910 hold Shift, so the key is down exactly then.
+#
+# So: when a press of this canvas waits for its release (b1_down), the release
+# is handled as the plain <ButtonRelease-1> bind handles it, with Shift and
+# Mod1 taken out of the state it hands on: waves_selected (src/callback.c)
+# gives no event that carries Mod1 to a graph, so with the bit left in, the
+# release would go to the schematic's handler and the grab would stay.
+# When no press waits (the press was a swallowed Shift or Alt press) the
+# release is swallowed as before: sent on alone it would be read against the
+# click anchor of an OLDER press, and a release near that pixel is the
+# no-travel click that toggles a trace bold.
+# Returns 1 when it ended a gesture, 0 when it swallowed the release.
+proc wviewer::strip_release_modified {W T px py b state} {
+  variable b1_down
+  if {![info exists b1_down($W)]} { return 0 }
+  if {![string is integer -strict $state]} { set state 0 }
+  set state [expr {$state & ~9}]                      ;# without Shift | Mod1
+  if {![wviewer::strip_drag_release $W $px $py $state]} {
+    unset -nocomplain b1_down($W)
+    xschem callback $W $T $px $py 0 $b 0 $state
+    wviewer::readout_refresh [wviewer::token_for_canvas $W]
+  }
   return 1
 }
 
@@ -25245,7 +25298,8 @@ proc wviewer::pan_x {token dir {gi {}}} {
   return $changed
 }
 
-# Viewer wheel handler (D1/D3/D7). `dir` in up|down, `mods` in 0|shift|ctrl:
+# Viewer wheel handler (D1/D3/D7). `dir` in up|down, `mods` in
+# 0|shift|ctrl|ctrlshift|altshift:
 #   0     (plain) -> GRAPH vertical pan: shift y1/y2 by +-5% of the y span
 #                    (up = toward larger y / view moves up; down = opposite).
 #   shift          -> GRAPH horizontal pan: shift x1/x2 by +-5% of the x span,
@@ -25254,6 +25308,12 @@ proc wviewer::pan_x {token dir {gi {}}} {
 #                    X on every graph, Y on the POINTED graph only (issue 0144)
 #                    — EXCEPT in a strip's axis-number MARGIN, where it zooms
 #                    THAT AXIS ONLY (issue 0191, §18); C decides the region.
+#   ctrlshift      -> X ONLY, with the pointer ANYWHERE in the strip (issue
+#                    1910): wheel_zoom's `x` arm, the one Ctrl+wheel reaches in
+#                    the X axis margin. Every strip of the pointed subwindow.
+#   altshift       -> Y ONLY, on the strip under the pointer, anywhere in it
+#                    (issue 1910): wheel_zoom's `y` arm, the one Ctrl+wheel
+#                    reaches in the Y axis margin.
 # Acts on the pointed graph (graph_at_pointer). Reads the concrete range, applies
 # the delta, freezes ALL FOUR (D7). A `{}` target axis (nothing to pan/zoom) is
 # a no-op.
@@ -25261,6 +25321,20 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
   variable windows
   if {![dict exists $windows $token]} { return }
   set gi [wviewer::graph_at_pointer $wp]
+  if {$mods eq {ctrlshift} || $mods eq {altshift}} {
+    # issue 1910: the one-axis chords take the strip from the EVENT's own pixel
+    # (wviewer::strip_at_pixel) when it lies in one. The mouse mirror
+    # graph_at_pointer reads is stale for a wheel with no Motion before it, and
+    # a Y zoom of a strip the pointer is not in has no margin test to refuse it
+    # (the ctrl arm's graph_axis_at answers {} there and falls back).
+    if {$px ne {} && $py ne {}} {
+      set s [wviewer::strip_at_pixel $wp $px $py]
+      if {$s >= 0} { set gi $s }
+    }
+    wviewer::wheel_zoom $token $dir $gi $px $py \
+      [expr {$mods eq {ctrlshift} ? {x} : {y}}]
+    return
+  }
   lassign [wviewer::graph_range $token $gi] x1 x2 y1 y2
   switch -- $mods {
     shift {
@@ -28044,9 +28118,16 @@ proc wviewer::strip_bindings {wp} {
   # rubber-band/copy-drag and unselect-at-pointer — pure schematic-object
   # gestures with no graph counterpart, so they stay swallowed. The bands tile
   # the whole viewport (band_geometry), so a plain click always lands on a graph.
-  foreach seq {<Shift-ButtonPress-1> <Shift-ButtonRelease-1> <Shift-B1-Motion>
-               <Alt-ButtonPress-1> <Alt-ButtonRelease-1> <Alt-B1-Motion>} {
+  foreach seq {<Shift-ButtonPress-1> <Shift-B1-Motion>
+               <Alt-ButtonPress-1> <Alt-B1-Motion>} {
     bind $wp $seq {break}
+  }
+  # ...but the RELEASE of a drag a plain press began must end that drag when
+  # Shift or Alt is down as the button comes up (issue 1910: both one-axis
+  # wheel chords hold Shift). strip_release_modified ends it as the plain
+  # release does and still swallows a release whose press was swallowed here.
+  foreach seq {<Shift-ButtonRelease-1> <Alt-ButtonRelease-1>} {
+    bind $wp $seq {wviewer::strip_release_modified %W %T %x %y %b %s; break}
   }
   # Button-2 (MMB) is no longer swallowed: it IS the graph pan now (the C pan
   # moved off LMB, which the strip drag-reorder seam needs). btn2_filter accepts
@@ -28069,12 +28150,27 @@ proc wviewer::strip_bindings {wp} {
   bind $wp <Shift-Button-5>    {wviewer::wheel_bind %W down shift %x %y; break}
   bind $wp <Control-Button-4>  {wviewer::wheel_bind %W up ctrl %x %y;   break}
   bind $wp <Control-Button-5>  {wviewer::wheel_bind %W down ctrl %x %y; break}
+  # issue 1910: ONE AXIS with the pointer anywhere in the strip. Ctrl-Shift = X
+  # only, Alt-Shift = Y only on the pointed strip. Each is bound in full, since
+  # a chord with no bind of its own is taken by a bind naming FEWER modifiers
+  # (Ctrl-Shift-wheel was the Ctrl zoom of both axes, Alt-Shift-wheel the Shift
+  # pan). Ctrl-Alt-Shift names both axes: it does nothing, rather than
+  # whichever of the two binds Tk registered last.
+  bind $wp <Control-Shift-Button-4> {wviewer::wheel_bind %W up ctrlshift %x %y;   break}
+  bind $wp <Control-Shift-Button-5> {wviewer::wheel_bind %W down ctrlshift %x %y; break}
+  bind $wp <Alt-Shift-Button-4>     {wviewer::wheel_bind %W up altshift %x %y;    break}
+  bind $wp <Alt-Shift-Button-5>     {wviewer::wheel_bind %W down altshift %x %y;  break}
+  bind $wp <Control-Alt-Shift-Button-4> {break}
+  bind $wp <Control-Alt-Shift-Button-5> {break}
   # portability (Tcl > 8.7 / non-X11): <MouseWheel> carries a signed %D. Tests
   # run on 8.6/X11 where this never fires, but keep the viewer wheel correct
   # everywhere. Overwrites the kept generic <MouseWheel> on THIS canvas only.
   bind $wp <MouseWheel>         {wviewer::wheel_bind %W [expr {%D > 0 ? "up" : "down"}] 0 %x %y;     break}
   bind $wp <Shift-MouseWheel>   {wviewer::wheel_bind %W [expr {%D > 0 ? "up" : "down"}] shift %x %y; break}
   bind $wp <Control-MouseWheel> {wviewer::wheel_bind %W [expr {%D > 0 ? "up" : "down"}] ctrl %x %y;  break}
+  bind $wp <Control-Shift-MouseWheel> {wviewer::wheel_bind %W [expr {%D > 0 ? "up" : "down"}] ctrlshift %x %y; break}
+  bind $wp <Alt-Shift-MouseWheel>     {wviewer::wheel_bind %W [expr {%D > 0 ? "up" : "down"}] altshift %x %y;  break}
+  bind $wp <Control-Alt-Shift-MouseWheel> {break}
 }
 
 # =============================================================================

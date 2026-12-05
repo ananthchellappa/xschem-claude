@@ -240,6 +240,98 @@ and the input-binding table already do everything the RMB path needs).
     `%x %y`; the x anchor (a time) is shared by every strip so the stack stays
     aligned and pinned, the y anchor applies to the pointed strip. The View menu
     passes no pixel (its click is off-canvas) and so keeps zooming about centre.
+  - **Ctrl+Shift+wheel** = GRAPH zoom of **X alone**, with the pointer anywhere
+    in a strip (issue 1910, 2026-12-04): the plot area and its margins alike.
+    It is `wviewer::wheel_zoom`'s `x` arm, the one Ctrl+wheel reaches in the X
+    axis numbers (issue 0191, `waveform_viewer_modes.md` section 18): every
+    strip of the pointed subwindow, each window taken from the engine
+    (`xschem get graph_axis_wheel_map`), anchored at the pointer's pixel. Y of
+    every strip is left as it is.
+  - **Alt+Shift+wheel** = GRAPH zoom of **Y alone**, on the strip under the
+    pointer, anywhere in it (issue 1910): `wheel_zoom`'s `y` arm, the one
+    Ctrl+wheel reaches in the Y axis numbers. X of every strip and Y of every
+    other strip are left as they are.
+  - **Ctrl+Alt+Shift+wheel** does nothing: the chord names both axes, and
+    without a bind of its own Tk would give it to whichever of the two above
+    was registered last.
+
+  The two one-axis chords of issue 1910, in one table (wheel up zooms in, down
+  out, one step is 0.8 of the window and its inverse, so one in and one out
+  give the window back):
+
+  | chord | pointer | what moves |
+  |---|---|---|
+  | wheel | anywhere in a strip | Y pan of that strip |
+  | Shift+wheel | anywhere | X pan, every strip of the subwindow |
+  | Ctrl+wheel | plot area | X zoom on every strip of the subwindow and Y zoom on that strip |
+  | Ctrl+wheel | X axis numbers / Y axis numbers | that axis alone (issue 0191) |
+  | **Ctrl+Shift+wheel** | anywhere in a strip | **X zoom alone**, every strip of the subwindow |
+  | **Alt+Shift+wheel** | anywhere in a strip | **Y zoom alone**, that strip |
+  | Ctrl+Alt+Shift+wheel | anywhere | nothing |
+
+  How `wviewer::wheel` picks the strip for the two new chords: from the event's
+  own pixel (`wviewer::strip_at_pixel`), and only when that pixel is in no strip
+  from the pointer mirror `graph_at_pointer` reads, which is what Ctrl+wheel
+  uses. A wheel that arrives with no pointer motion before it leaves the mirror
+  on the strip the pointer was over last, and a Y zoom has no margin test to
+  refuse the wrong strip.
+
+  The chords are bound in full in `wviewer::strip_bindings`, as
+  `<Control-Shift-Button-4/5>`, `<Alt-Shift-Button-4/5>` and the same three
+  modifier sets on `<MouseWheel>`. Before issue 1910 neither had a bind, so
+  each was taken by a bind naming fewer modifiers: Ctrl+Shift+wheel was the
+  Ctrl+wheel zoom of both axes and Alt+Shift+wheel the Shift+wheel pan (seen on
+  the build before the change by rows WA4 and WA7 of
+  `tests/headless/test_wave_wheel_axis_1910.tcl`). `Alt` is Tk's own name: the
+  modifier that carries the Alt keys in the X server's modifier map.
+
+  The plot box holds still under the two chords (and under every pan and zoom).
+  The engine reserves a second row under the X numbers on demand
+  (`setup_graph_data`, `src/draw.c`): for the cursor tags, for the sweep name of
+  a slot after the first, and for the first slot's sweep name when it does not
+  fit in the empty left column beside the X numbers. That last demand is
+  decided by `graph_sweep0_fits` from **the name and the text size alone, never
+  from the X or Y window**: a name that could meet an X number of ordinary width
+  standing on the box's left edge has the row for good (`vsweep`, `frequency`),
+  a short one (`time`) never has it. A number that still meets a name standing
+  on the X-number row (a wide Y number on the box's bottom edge, an X number
+  wider than the one assumed) is not drawn: the name is kept and the number
+  yields in `draw_graph_grid`, the rule a squeezed strip already had (R4 of
+  item 22). Until issue 1910 the test also asked where the first X number and
+  the bottom Y number stood, so the row came and went with the window: on a dc
+  sweep a Y zoom step changed the box's height about three times in ten and
+  moved the value under the pointer by up to 22 px, in-then-out did not come
+  back, and on an ac sweep an X zoom moved the picture up and down by the
+  height of the row. Rows WK0 to WK4 of
+  `tests/headless/test_wave_wheel_axis_1910.tcl` hold it (the box and the row
+  after every step of both chords on a dc and an ac sweep, the value under the
+  pointer on both axes, the way back, which names have the row at two text
+  sizes, and the Y number that yields).
+
+  A button-1 drag let go while Shift or Alt is down ends. The viewer swallows
+  Shift+B1 and Alt+B1 on its canvas (issue 0149: the schematic's rubber band,
+  copy drag and unselect have no meaning on a graph), and until issue 1910 the
+  release was swallowed with them, so a cursor drag, a strip reorder, a trace
+  or a marker drag begun by a plain press and let go with one of the two keys
+  down was never ended (a cursor stayed grabbed and jumped to the next click, a
+  reorder was lost). Both chords hold Shift, so the key is down exactly when a
+  user who turned the wheel during a drag lets the button go.
+  `wviewer::strip_release_modified` (bound to `<Shift-ButtonRelease-1>` and
+  `<Alt-ButtonRelease-1>`, which Tk also gives every release that carries one
+  of the two beside Ctrl) ends the gesture as the plain release does when a
+  press of that canvas waits for its release (`b1_down`, set by
+  `wviewer::strip_drag_press`), handing the engine a state without Shift and
+  Mod1, because the engine gives no event with Mod1 to a graph. A release whose
+  press was swallowed is swallowed as before: sent on alone, the engine would
+  read it against the click anchor of an older press and could toggle a trace
+  bold. The press and the motion with Shift or Alt are swallowed as they were,
+  so a drag stands still while one of the keys is held. Rows WR1 to WR5.
+
+  Limits. (1) The anchor of a Y zoom is the pointer's pixel in the plot box the
+  step started in; see the paragraph above for why that box no longer changes.
+  (2) No strip of the viewer is a digital one (`wviewer::graph_props` writes no
+  such token; row WAP10): the Y arm writes `y1`/`y2`.
+
   On Tcl 8.6/X11 the wheel arrives as `Button-4`(up)/`Button-5`(down); the new
   `<Button-4/5>` + `<Shift-*>` + `<Control-*>` binds (each ending in `break`)
   pre-empt the kept generic `<Button>` that used to forward X11 wheel to the C

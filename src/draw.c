@@ -5647,7 +5647,10 @@ static void draw_graph_grid(xRect *r, Graph_ctx *gr, void *ct)
                   &t1, &u1, &t2, &u2, &tt, &dt);
         /* item 22 (R4): a slot-0 sweep name squeezed up beside the box (the
          * second bottom row below its floor) sits on the bottom Y number: the
-         * axis name is kept and the number yields, as the X numbers do */
+         * axis name is kept and the number yields, as the X numbers do. Since
+         * issue 1910 the same holds for a name on the X-number row and a wide
+         * number on the box's bottom edge: no row is reserved for the pair
+         * (graph_sweep0_fits says why), the number yields */
         if(swbox && t1 < swb[2] && swb[0] < t2 &&
            (u2 < swb[3] ? u2 : swb[3]) - (u1 > swb[1] ? u1 : swb[1]) > 0.2 * em) { swyield = 1; continue; }
         nplaced++;
@@ -5765,54 +5768,37 @@ static int graph_boxes_near(double a1, double b1, double a2, double b2,
 }
 
 /* item 22: on a strip laid out WITHOUT the second bottom row, does the slot-0
- * sweep name fit in the left column on the X-number row -- clear (by half an em
- * sideways, a tenth vertically) of the first X number and of the bottom Y
- * number? Measured with text_bbox, the function the draw's own extents come
- * from, in the face draw_graph_all installs; gr's box (x1..y2, w, h) must be set.
- * The label strings and positions are draw_graph_grid's. */
+ * sweep name fit in the left column on the X-number row -- with half an em of
+ * air between it and an X number of ordinary width (GRAPH_SWEEP0_XNUM em)
+ * standing on the box's left edge? The name is measured with text_bbox, the
+ * function the draw's own extents come from, in the face draw_graph_all
+ * installs; gr's box (x1) must be set.
+ *
+ * THE ANSWER READS NEITHER WINDOW (issue 1910). The row is part of the plot
+ * box's height. While the test asked where the first X number and the bottom
+ * Y number stood, the row came and went with every pan and zoom: a Y zoom
+ * anchored at the pointer moved the value under it (no window keeps it: the
+ * window that would puts the number elsewhere, and the row goes again), a
+ * zoom in and out did not come back, and an X zoom moved the picture up and
+ * down. So the row is a matter of the name and the text size alone: a name
+ * that could meet an X number has the row for good, a short one (`time`)
+ * never has it. A number that still meets a name on the X-number row (a Y
+ * number on the box's bottom edge, an X number wider than the one assumed
+ * here) yields to it in draw_graph_grid, as on a squeezed strip (R4). */
+#define GRAPH_SWEEP0_XNUM 3.5
 static int graph_sweep0_fits(xRect *r, Graph_ctx *gr, double H)
 {
-  char name[1024], lab[100];
-  double n1, m1, n2, m2, t1, u1, t2, u2, dtmp, delta, start, wv, pos, mark;
-  int tmp, j, font, fits = 1;
+  char name[1024];
+  double n1, m1, n2, m2, dtmp;
+  int tmp, font;
   graph_sweep0_name(r, gr, name, sizeof(name));
   if(!name[0]) return 1;
-  mark = gr->marginy / 10.0;
   font = graph_marker_font_install();
   text_bbox(name, gr->txtsizelab, gr->txtsizelab, 2, 1, 0, 0, gr->rx1 + 2, gr->ry2 - 2,
             &n1, &m1, &n2, &m2, &tmp, &dtmp);
-  /* the first X number */
-  delta = axis_increment(gr->gx1, gr->gx2, gr->divx, gr->logx);
-  start = axis_start(gr->gx1, delta, gr->divx);
-  for(j = -1; j < 100000; ++j) {
-    wv = start + j * delta;
-    if(!axis_within_range(wv, gr->gx1, gr->gx2, delta, gr->subdivx)) continue;
-    if(axis_end(wv, delta, gr->gx2)) break;
-    my_snprintf(lab, S(lab), "%s", dtoa_eng((gr->logx ? pow(10, wv) : wv) * gr->unitx, 5));
-    pos = gr->x1 + (wv - gr->gx1) * gr->w / gr->gw;
-    text_bbox(lab, gr->txtsizex, gr->txtsizex, 0, 0, 1, 0, pos, gr->y2 + mark + 5 * gr->txtsizex,
-              &t1, &u1, &t2, &u2, &tmp, &dtmp);
-    if(graph_boxes_near(n1, m1, n2, m2, t1, u1, t2, u2, 0.5 * H, 0.1 * H)) fits = 0;
-    break;
-  }
-  /* the bottom Y number (always labelled, graph_ylab_stride) */
-  if(fits && gr->gy1 == gr->gy1 && gr->gy2 == gr->gy2 && gr->gh != 0.0) {
-    delta = axis_increment(gr->gy1, gr->gy2, gr->divy, gr->logy);
-    start = axis_start(gr->gy1, delta, gr->divy);
-    for(j = -1; j < 100000; ++j) {
-      wv = start + j * delta;
-      if(!axis_within_range(wv, gr->gy1, gr->gy2, delta, gr->subdivy)) continue;
-      if(axis_end(wv, delta, gr->gy2)) break;
-      my_snprintf(lab, S(lab), "%s%s", dtoa_eng((gr->logy ? pow(10, wv) : wv) * gr->unity, 5), gr->yunit);
-      pos = gr->y2 - (wv - gr->gy1) * gr->h / gr->gh;
-      text_bbox(lab, gr->txtsizey, gr->txtsizey, 0, 1, 0, 1, gr->x1 - mark - 5 * gr->txtsizey, pos,
-                &t1, &u1, &t2, &u2, &tmp, &dtmp);
-      if(graph_boxes_near(n1, m1, n2, m2, t1, u1, t2, u2, 0.5 * H, 0.1 * H)) fits = 0;
-      break;
-    }
-  }
   graph_marker_font_restore(font);
-  return fits;
+  /* the X numbers are centred on their line: half the number reaches left of x1 */
+  return n2 + 0.5 * H <= gr->x1 - 0.5 * GRAPH_SWEEP0_XNUM * H;
 }
 
 /* item 22: take up to *over out of the parts p[0..n-1] together, in proportion
@@ -6167,9 +6153,11 @@ void setup_graph_data(int i, int skip, Graph_ctx *gr)
    *           (ry2-2) and draw_cursor / draw_cursor_difference the cursor X tags
    *           (ry2-1). It is reserved when a cursor (A or B) is on, when a slot
    *           after the first carries its own sweep name, or when the slot-0 name
-   *           does not fit in the empty left column beside the X numbers
-   *           (graph_sweep0_fits, measured with text_bbox); otherwise "time"
-   *           sits in that column on the X-number row;
+   *           is too long to stand in the empty left column beside the widest X
+   *           number there can be (graph_sweep0_fits, measured with text_bbox:
+   *           the name and the text size decide, never the X or Y window, so
+   *           the plot box does not change height under a pan or a zoom);
+   *           otherwise "time" sits in that column on the X-number row;
    *   top:    the legend row at ry1 (1.2H); PLUS, only when fx_readout_row
    *           (cursor A on with waves loaded -- draw_graph's condition for
    *           show_node_measures), the read-out row under the names (0.96H, its

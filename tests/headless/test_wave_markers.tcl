@@ -1571,10 +1571,12 @@ pcall {xschem set_modify 0}
 #       graph_marker_find(). graph_marker_selgraph is a rect INDEX and goes
 #       stale on a strip reorder or a multi-plot prepend.  (display half)
 #  MF9  callback.c: graph_marker_drag_abort() is called at every fresh Button1
-#       press (where graph_press_x/y is seeded), because the ASE viewer binds
+#       press (where graph_press_x/y is seeded), because the ASE viewer bound
 #       <Shift-ButtonRelease-1>/<Alt-ButtonRelease-1> to a bare {break}, so a
-#       modifier-held release never reaches C and the release-side teardown
-#       cannot run. A surviving arm made marker_grabbed answer 1 for every later
+#       modifier-held release never reached C and the release-side teardown
+#       could not run (since issue 1910 wviewer::strip_release_modified hands
+#       such a release on; the abort stays for a release that never arrives).
+#       A surviving arm made marker_grabbed answer 1 for every later
 #       press and COMMITTED the old move on the next unrelated click.
 #       (display half)
 #  MF10 callback.c: graph_marker_press() returns -1 when it only DESELECTED and
@@ -2672,9 +2674,11 @@ ui_state=[pcall {xschem get ui_state}] rects=[pcall {xschem get graph_rects}]"
   if {[catch {
 
   # --- MF9: a fresh Button1 press tears down a stale arm ------------------
-  # The ASE viewer binds <Shift-ButtonRelease-1>/<Alt-ButtonRelease-1> to a bare
-  # {break}, so a modifier-held release never reaches C at all and the
-  # release-side teardown cannot run. Before the fix the arm survived: the next
+  # The ASE viewer bound <Shift-ButtonRelease-1>/<Alt-ButtonRelease-1> to a bare
+  # {break}, so a modifier-held release never reached C at all and the
+  # release-side teardown could not run (since issue 1910 the viewer hands such
+  # a release on, wviewer::strip_release_modified; this leg stays for a release
+  # that never arrives). Before the fix the arm survived: the next
   # unrelated click COMMITTED the abandoned move (and marker_grabbed answered 1
   # for every press in between, killing the trace-drag and reorder seams).
   # The control comes first, so the leg cannot pass because the drag was dead.

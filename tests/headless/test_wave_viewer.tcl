@@ -1142,6 +1142,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     <Button-4> <Button-5> <Shift-Button-4> <Shift-Button-5>
     <Control-Button-4> <Control-Button-5>
     <Shift-MouseWheel> <Control-MouseWheel>
+    <Control-Shift-Button-4> <Control-Shift-Button-5> <Control-Shift-MouseWheel>
+    <Shift-Alt-Button-4> <Shift-Alt-Button-5> <Shift-Alt-MouseWheel>
+    <Control-Shift-Alt-Button-4> <Control-Shift-Alt-Button-5>
+    <Control-Shift-Alt-MouseWheel>
     <Button-2> <ButtonRelease-2> <B2-Motion>
     <Shift-Button-1> <Shift-ButtonRelease-1> <Shift-B1-Motion>
     <Alt-Button-1> <Alt-ButtonRelease-1> <Alt-B1-Motion>
@@ -2258,9 +2262,17 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # the graph pan moved off LMB (strip drag-reorder): it is now forwarded
     # through btn2_filter, which is what CG-mmb2 below exercises. What must still
     # hold for MMB is the OUTCOME, not the swallow — the canvas never moves.
-    foreach seq {<Shift-ButtonPress-1> <Shift-ButtonRelease-1> <Shift-B1-Motion>
-                 <Alt-ButtonPress-1> <Alt-ButtonRelease-1> <Alt-B1-Motion>} {
+    foreach seq {<Shift-ButtonPress-1> <Shift-B1-Motion>
+                 <Alt-ButtonPress-1> <Alt-B1-Motion>} {
       check "CG-binds $seq swallowed" [string trim [bind $vdrw $seq]] break
+    }
+    # issue 1910: the two RELEASES end a drag that a plain press began and
+    # swallow the rest (wviewer::strip_release_modified; rows WR1 to WR5 of
+    # test_wave_wheel_axis_1910 drive it). CG-shift-b1 below still holds the
+    # outcome for a gesture whose PRESS carried the modifier.
+    foreach seq {<Shift-ButtonRelease-1> <Alt-ButtonRelease-1>} {
+      check "CG-binds $seq goes to the release seam for a modified release, and breaks" \
+        [string trim [bind $vdrw $seq]] {wviewer::strip_release_modified %W %T %x %y %b %s; break}
     }
     foreach seq {<ButtonPress-2> <ButtonRelease-2> <B2-Motion>} {
       check_true "CG-binds $seq routed through btn2_filter" \

@@ -994,6 +994,23 @@ startup_quiz::add wv-undo {
          && [P_has src/wave_viewer.tcl {bind WaveViewer <Key-U> {wviewer::redo_at %W; break}}]}
 }
 
+# ----------------------------------------------------------- Waveform viewer zoom
+startup_quiz::add wv-wheel-one-axis {
+  type tf  kind shipped  topic {Waveform viewer zoom}
+  q   {In the Waveform Viewer, Ctrl+Shift+wheel zooms the X axis alone and
+       Alt+Shift+wheel the Y axis alone, with the pointer anywhere in the graph.}
+  ok  true
+  why {Both keep the value under the pointer where it is. Ctrl+Shift+wheel zooms X on
+       every strip of the subwindow, so the stack stays aligned; Alt+Shift+wheel zooms Y
+       on the strip under the pointer. Ctrl+wheel still zooms both axes in the plot and
+       one axis over its numbers; the plain wheel pans Y and Shift+wheel pans X.}
+  proof {[P_bodyre ::wviewer::strip_bindings {<Control-Shift-Button-4>[^\n]*wheel_bind %W up ctrlshift}]
+         && [P_bodyre ::wviewer::strip_bindings {<Alt-Shift-Button-4>[^\n]*wheel_bind %W up altshift}]
+         && [P_bodyre ::wviewer::strip_bindings {<Control-Shift-MouseWheel>[^\n]*ctrlshift}]
+         && [P_bodyre ::wviewer::strip_bindings {<Alt-Shift-MouseWheel>[^\n]*altshift}]
+         && [P_body ::wviewer::wheel {$mods eq {ctrlshift} ? {x} : {y}}]}
+}
+
 # --------------------------------------------------------------- Waveform markers
 startup_quiz::add wv-markers {
   type mc  kind howto  topic {Waveform markers}
