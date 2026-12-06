@@ -1867,6 +1867,59 @@ static int pin_scope_resolve(const char *scope, int *primary_out, int **targets_
   return pin_scope_targets(primary, scope, targets);
 }
 
+/* A WALK OF THE HIERARCHY HOLDS THE WINDOW IT WAS STARTED IN (issue 1924).
+ *
+ * What a user did: two xschem windows, Netlist on the menu bar of one, on a sheet with a
+ * symbol whose schematic is missing. The alert about the missing file comes up, the pointer
+ * passes over the other window, OK is pressed: every xschem window is gone (`free(): invalid
+ * pointer`). The netlisters, the hierarchical print, the hierarchy list and hier_instances()
+ * raise xctx->currsch, load the sheets below and come back, and they trust `xctx` all the way.
+ * The alert runs an event loop; an Enter of another window's canvas (a FocusIn with
+ * mouse_follows_focus off) makes that window current while xctx->semaphore is 0
+ * (handle_window_switching(), callback.c), and the walk returns into a window that is at its
+ * top sheet: it frees what lies in front of that window's hier_attr[] and takes its level
+ * below 0. The same walk started with a key was always safe: callback() holds the semaphore
+ * of its window for as long as the key's work lasts, and no window becomes current under it.
+ *
+ * window_hold() does for a verb of the dispatcher what callback() does for a key: it raises
+ * the semaphore of the window the verb starts in and answers that context. window_release()
+ * lowers it on THAT context, never on whatever xctx is by then (a count lowered on another
+ * window leaves this one busy for good and that one below zero), and makes it current again
+ * if something else is (a window opened from inside the walk; nothing makes one current by
+ * a switch while the count is up). A context that was closed meanwhile is not touched. A
+ * nested call (a verb asked from inside a key's work, the count already up) leaves the count
+ * as it found it.
+ * Rows: tests/headless/test_netlist_holds_window_1924.tcl. */
+static int window_ctx_exists(Xschem_ctx *ctx)
+{
+  int i;
+  Xschem_ctx **all = get_save_xctx();
+
+  if(ctx == xctx) return 1;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) if(all[i] == ctx) return 1;
+  return 0;
+}
+
+static Xschem_ctx *window_hold(void)
+{
+  xctx->semaphore++;
+  return xctx;
+}
+
+static void window_release(Xschem_ctx *held)
+{
+  if(!held || !window_ctx_exists(held)) return;
+  if(held->semaphore > 0) held->semaphore--;
+  if(xctx != held) {
+    dbg(1, "window_release(): the walk ended in %s, going back to %s\n",
+        xctx->current_win_path, held->current_win_path);
+    new_schematic("switch", held->current_win_path, "", 1);
+    if(xctx != held)
+      dbg(0, "xschem: the command was started in window %s and ended in %s, which stays current\n",
+          held->current_win_path, xctx->current_win_path);
+  }
+}
+
 /* `xschem a...` commands, moved verbatim from the xschem() dispatcher
  * (dispatcher decomposition batch 1). Sets *cmd_found = 0 when argv[1]
  * matches no command in this group; early returns propagate unchanged. */
@@ -7184,10 +7237,21 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       Tcl_DString ds;
       const char *why = "";
+      int refused;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       Tcl_ResetResult(interp);
       Tcl_DStringInit(&ds);
-      if(hier_instances(&ds, argc > 2 ? argv[2] : NULL, &why)) {
+      /* a busy window is refused HERE, before the walk takes the window for itself
+       * (window_hold(), issue 1924): hier_instances() runs with the count raised by one */
+      if(xctx->semaphore) {
+        why = "xschem hier_instances: the window is busy; ask again when the command under way has ended";
+        refused = 1;
+      } else {
+        Xschem_ctx *held = window_hold();
+        refused = hier_instances(&ds, argc > 2 ? argv[2] : NULL, &why);
+        window_release(held);
+      }
+      if(refused) {
         Tcl_DStringFree(&ds);
         Tcl_SetResult(interp, (char *)why, TCL_VOLATILE);
         return TCL_ERROR;
@@ -7206,7 +7270,11 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc > 2) {
         my_strncpy(xctx->plotfile, argv[2], S(xctx->plotfile));
       }
-      hier_psprint(NULL, 1);
+      {
+        Xschem_ctx *held = window_hold(); /* issue 1924: as the `netlist` arm */
+        hier_psprint(NULL, 1);
+        window_release(held);
+      }
       Tcl_ResetResult(interp);
     }
 
@@ -8392,7 +8460,11 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       char *res = NULL;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       Tcl_ResetResult(interp);
-      hier_psprint(&res, 2);
+      {
+        Xschem_ctx *held = window_hold(); /* issue 1924: as the `netlist` arm */
+        hier_psprint(&res, 2);
+        window_release(held);
+      }
       Tcl_SetResult(interp, res, TCL_VOLATILE);
       my_free(_ALLOC_ID_, &res);
     }
@@ -9981,7 +10053,12 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       char savedir[PATH_MAX];
       int done_netlist = 0;
       void *sel_kept = NULL; /* issue 1923: the selection, off the sheet while the driver runs */
+      Xschem_ctx *held; /* issue 1924: the window this netlist was asked in */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* issue 1924: from here to window_release() below no other window becomes current,
+       * whatever the pointer or the keyboard focus does while an alert of the netlister or of
+       * the netlist directory is up; every road of this arm passes both (window_hold()) */
+      held = window_hold();
       yyparse_error = 0;
       my_strdup(_ALLOC_ID_, &saveshow, tclgetvar("show_infowindow_after_netlist"));
       /* the options are read BEFORE the netlist directory is asked for (issue 1916): with
@@ -10119,6 +10196,9 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
           tclvareval("set tctx::", xctx->current_win_path, "_netlist Green", NULL);
         }
       }
+      /* issue 1924: the netlist is written and its window is the current one again. Before the
+       * user's netlist_postprocess hook, which runs as it always did: with the window free */
+      window_release(held);
       tclsetvar("show_infowindow_after_netlist", saveshow);
       if(!internal) tcleval("eval_netlist_postprocess");
       set_netlist_dir_alert(1, savedir, alert);

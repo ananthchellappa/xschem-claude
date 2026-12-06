@@ -1115,7 +1115,9 @@ group I-modes {
 group H {
     # (1) The driver comes back in the same window on ANOTHER sheet that holds the
     # same numbers of objects. Stand-in: the Tcl proc `netlist`, which the driver
-    # calls before it returns, goes down into the block.
+    # calls before it returns, goes down into the block. Since issue 1924 the netlist
+    # holds its window while the driver runs and `xschem descend` refuses a busy
+    # window, so the stand-in lets the window go for its own step.
     set got {}
     foreach eng {disk memory} {
         stage $eng spice $TOPS
@@ -1124,7 +1126,10 @@ group H {
         rename ::netlist ::netlist_1923
         proc ::netlist {args} {
             set r [uplevel #0 [linsert $args 0 ::netlist_1923]]
+            set held [xschem get semaphore]
+            xschem set semaphore 0
             xschem descend -inst x9
+            xschem set semaphore $held
             return $r
         }
         set n [netlist_to h.$eng.sheet -nohier]
@@ -1313,25 +1318,33 @@ group W {
     # This stand-in runs that proc and then leaves the OTHER window current,
     # which is how the netlister of issue 1919 (Open 1) comes back. A
     # current-level netlist: its driver reads no sheet back after that.
+    # Since issue 1924 the netlist holds its window while the driver runs, and a
+    # held window is not left by a switch: the stand-in lets it go first. The
+    # arm then goes back to the window it was asked in (window_release(),
+    # src/scheduler.c), so each window's selection is read in that window.
     set ::w_other $W1
+    set ::w_mid {}
     rename ::netlist ::netlist_1923
     proc ::netlist {args} {
         set r [uplevel #0 [linsert $args 0 ::netlist_1923]]
+        xschem set semaphore 0
         xschem new_schematic switch $::w_other
+        set ::w_mid [xschem get current_win_path]
         return $r
     }
     set n [netlist_to w.nohier -nohier]
     rename ::netlist {}
     rename ::netlist_1923 ::netlist
     set now [xschem get current_win_path]
+    xschem new_schematic switch $W1
     set b [sel_state]
     xschem new_schematic switch $W2
-    set left [xschem get lastsel]
+    set left [list [xschem get lastsel] [xschem get semaphore]]
     xschem new_schematic destroy $W2 force ; update
-    check "W fixture: two windows on the same sheet, one instance selected in the first and eight objects in the second; the netlist asked in the second came back with the first one current" \
-        [list [expr {$W1 ne $W2}] [lindex $a 0] $n2 [lindex $n 0] [expr {$now eq $W1}]] {1 1 8 0 1}
+    check "W fixture: two windows on the same sheet, one instance selected in the first and eight objects in the second; the driver of the netlist asked in the second ended with the first one current, and afterwards the window it was asked in is the current one again (issue 1924)" \
+        [list [expr {$W1 ne $W2}] [lindex $a 0] $n2 [lindex $n 0] [expr {$::w_mid eq $W1}] [expr {$now eq $W2}]] {1 1 8 0 1 1}
     check "W the window the netlister ended in keeps its own selection: nothing of the other window's is put into it" $b $a
-    check "W the window the netlist was asked in has nothing selected then: what was parked is freed, not handed to another window" $left 0
+    check "W the window the netlist was asked in has nothing selected then: what was parked is freed, not handed to another window, and its count is 0" $left {0 0}
     xschem unselect_all
 }
 

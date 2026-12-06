@@ -1485,8 +1485,9 @@ static void hier_instances_sheet(Tcl_DString *ds, int lvs_ignore)
 
 /* `top`: NULL or "" for "the sheet shown and what is under it"; else a schematic file that
  * is listed second (read from disk) when it is not the sheet shown, with what is under it.
- * Returns 0, or 1 when it refused, with the reason in *why (static storage): a busy window, a
- * placement or a selection box under way, a top that is not a readable schematic file. */
+ * Returns 0, or 1 when it refused, with the reason in *why (static storage): a
+ * placement or a selection box under way, a top that is not a readable schematic file. A busy
+ * window is refused by the caller before it holds the window for this walk (issue 1924). */
 int hier_instances(Tcl_DString *ds, const char *top, const char **why)
 {
   int i;
@@ -1507,10 +1508,8 @@ int hier_instances(Tcl_DString *ds, const char *top, const char **why)
   char *buttons[2];
 
   *why = "";
-  if(xctx->semaphore) {
-    *why = "xschem hier_instances: the window is busy; ask again when the command under way has ended";
-    return 1;
-  }
+  /* a busy window is refused by the caller, the `hier_instances` arm of the dispatcher
+   * (scheduler.c), which then holds the window while this walk runs (issue 1924) */
   if(xctx->ui_state & (STARTWIRE | STARTRECT | STARTLINE | STARTPOLYGON | STARTARC | STARTMOVE |
                        STARTCOPY | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT | START_SYMPIN)) {
     *why = "xschem hier_instances: a placement, a move or a drawing is under way in this window; "

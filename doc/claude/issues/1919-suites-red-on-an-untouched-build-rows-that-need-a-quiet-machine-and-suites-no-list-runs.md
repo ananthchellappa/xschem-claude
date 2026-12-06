@@ -1,6 +1,6 @@
 # 1919 — Suites red on an untouched build, rows that need a quiet machine, and suites no list runs
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-06 fix=taken open=6`
 
 Stage D of the batch `doc/claude/left_1915_batch/`. It cures item 13 of issue 1915 and what
 crews A, B and C of the same batch handed over (suites that leave files in the tree they run
@@ -382,6 +382,18 @@ about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` change
    `hcases` alone**: on the display arm it dies there. For the user: the defect is wider
    than the netlister (any code that trusts `xctx` across an event loop while a window
    with no widget is current; `hier_psprint()` has the same shape).
+   **Correction of 6 December (item N of the second round; issue 1924,
+   `doc/claude/issues/1924-*.md`):** "not shown from the menus" was wrong twice over. A
+   hand reaches the abort with no script at all: two xschem windows, Netlist on the menu
+   bar, the pointer passing over the other window while the alert is up, OK. That road
+   needs no context without a widget (the Enter makes a real switch of the window while
+   the netlister waits), and it is cured there: the `netlist` arm of the dispatcher, the
+   hierarchy list, the hierarchical print and `hier_instances` now hold the window they
+   were asked in (`window_hold()`, `src/scheduler.c`). The precondition named above, a
+   current context with no widget, is reached by hand as well (two tabs detached, one
+   closed with Ctrl-W) and is NOT cured: it is Open 1 of issue 1924. With the guard
+   `test_raw_read_dispatch` ends ALL PASS on a display (three runs of three, receipt
+   `receipts/N-fix.md`); it stays in `hcases` alone until item 8 below is done.
 2. **Closed (item K2 of the second round, 6 December): OP Analyzer: a solve that is not
    answered undoes the user's last choice, and the sentence that said so was gone one
    solve later.** Measured before: with ID chosen and the request not answered, the window
@@ -431,7 +443,13 @@ about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` change
 6. The suites of other families that no list names have not been checked for an autosave
    left in the tree, for a verdict that says ALL PASS with nothing run, for the banner, or
    for a modal dialog nobody answers on the display arm.
-7. **Not settled, seen by the verifier beside item 1:** xschem stops serving events when
+7. **Settled on 6 December: the stall was the probe's, not the product's** (the
+   investigation `M1` of the second round; issue 1924). The probe opened its second sheet
+   as a TAB and then named a canvas that no widget has; `focus -force` on it raised a Tcl
+   error inside a timer, and Tk's own error dialog waited for a button nobody pressed.
+   With a second window that is a real window the gesture did worse than stall: it ended
+   xschem, which is issue 1924 and is cured there. The text of the item as it was written:
+   xschem stops serving events when
    another window's canvas is given the focus, or gets an `<Enter>`, while the netlister's
    alert is up; the alert's OK is then never taken. Whether that is the product (a user
    who clicks the other window while the alert is up) or the probe is not known.

@@ -306,6 +306,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_real_sim_1920" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_netlist_keeps_selection_1923" \
+                 "headless/test_netlist_holds_window_1924" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
@@ -404,6 +405,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## nothing, the log line; and it reads the real clock of a burst once. The rows
 ## that drive the real viewer print one LOWERCASE `skip:` line here and run on
 ## the display arm.
+## `headless/test_netlist_holds_window_1924` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1924: a netlist, a hierarchy list, a hierarchical
+## print and hier_instances hold the window they were asked in). This arm runs
+## what needs no window: the count of the window while the netlister runs, read
+## by the Tcl hook the driver calls, and afterwards, for every format and option,
+## a call made with the count already up, a netlist directory that cannot be
+## made, the list, the print and hier_instances. The rows with two windows print
+## `skip:` lines here and run on the display arm.
 ## `headless/test_netlist_keeps_selection_1923` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1923, the user's ruling on Open 1 of issue 1916:
 ## "A netlist keeps the selection everywhere"). This arm runs what needs no
@@ -1553,6 +1562,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
+                 "headless/test_netlist_holds_window_1924" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
@@ -1661,6 +1671,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## read modifier Mod1 as Alt. Its last band reads what the NEXT RUN shows after
 ## a step on X or on Y (an automatic Y is still automatic): the result file is
 ## written again and loaded as a run loads it.
+## `headless/test_netlist_holds_window_1924` IS ALSO IN `hcases` (see the note
+## there): this arm adds the user's gesture with two windows, tabs off and on:
+## Netlist from the menu bar, the pointer entering (or clicking in, or the
+## keyboard focus going to, or a resize of) the other window while the alert is
+## up, and the same for the list and the print. On the tree before the guard the
+## suite dies at its first such row.
 ## `headless/test_netlist_keeps_selection_1923` IS ALSO IN `hcases` (see the note
 ## there): this arm adds the picture of the window before and after the netlist
 ## and after Shift-N, the draws it took, and ASE-L's session window: Netlist >

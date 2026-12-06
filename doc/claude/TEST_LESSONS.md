@@ -1064,6 +1064,21 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one.** Row `R6` of that suite expected the table to hold the one row under test after
   `xschem netlist` and found three more: the wires its undo rows had drawn in the air.
   Reload the fixture before a row that netlists and then reads the highlight table.
+- **The alert of a missing schematic belongs to the netlisters only; the hierarchy list and
+  the hierarchical print load a sheet only when its file is there.** A row that needs their
+  alert gives them a schematic that exists and cannot be read (mode 0000, with a `skip:`
+  when the file is readable all the same, as it is for root). And the print raises that
+  alert twice, once per pass. Bands W and T of `test_netlist_holds_window_1924`.
+- **`xschem undo` after a Delete brings the object back, not its selection.** A row that
+  deletes "the user's selection" as its next action and undoes it must select again before
+  the next row reads "the selection is as it was": that suite's first cut read thirty reds
+  that were its own, and they looked like the product losing the selection.
+- **A gesture made while a modal alert of the engine is up is made from a timer.** The
+  command under test sits in the alert's `tkwait`; a poll started before it waits for the
+  alert's button, makes the visit (a warp, a click, `focus -force` with the focus read
+  back), prints the row about what is current THEN, and invokes the button. A row whose
+  old-tree outcome is the death of the process is printed from that timer, before the
+  button, or the old tree shows nothing at all (issue 1924).
 
 ## 5. Registration, gates and flakes
 
