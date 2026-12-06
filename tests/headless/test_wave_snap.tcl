@@ -812,7 +812,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
 puts "----"
 puts "test_wave_snap: $npass passed, $fail failed"
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

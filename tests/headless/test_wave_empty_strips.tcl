@@ -565,7 +565,7 @@ puts "test_wave_empty_strips: $npass passed, $fail failed"
 # by the harness while printing PASS itself — which is exactly what this file
 # did on its first soak.
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

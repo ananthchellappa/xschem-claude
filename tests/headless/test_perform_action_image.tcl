@@ -51,10 +51,16 @@ if {[string match {*invalid command*} $_hprobe]} {
 
 # The boundary's log site is only observable with the log open. full_audit registers this in
 # logdir_tests so LOG is always set in the real run; the guard keeps a bare invocation from erroring.
+# issue 1919: this suite was written for a display AND a log (full_audit.sh runs it that way).
+# run_suites.sh now offers a log on the --nogui arm too; without Tk some of its rows fail or
+# the script dies, so that arm says that it did not run.
+if {[catch {winfo exists .}]} { puts "RESULT: SKIP (no Tk)"; flush stdout; exit 0 }
 set LOG [xschem get actionlog_filename]
 if {$LOG eq {}} {
   puts "deferred (no --logdir; the perform_action log site needs an open action log)"
-  puts "RESULT: ALL PASS"
+  # issue 1919: this arm checked NOTHING, and said ALL PASS. It is a skip, in the words
+  # run_suites.sh answers by running the suite again with --logdir.
+  puts "RESULT: SKIP (no log)"
   flush stdout
   exit 0
 }
@@ -83,6 +89,10 @@ proc impat {pat} {
 # re-selects first (the verb needs lastsel>0; without it -> "No images selected").
 proc load_sel {} {
   global FIX
+  # issue 1919: the sheet is edited where it lies in the tree, so the autosave the product
+  # writes beside an edited sheet is switched off for this suite; with a log open it left a
+  # `~` file beside the sheet (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+  set ::autosave_backup 0
   xschem load $FIX
   xschem set readonly 0
   xschem select_all

@@ -16,6 +16,9 @@
 #   ./src/xschem --pipe -q --nolog --script tests/headless/test_graph_box_zoom_xy.tcl
 # (needs DISPLAY)
 
+# issue 1919: the stall bound of this suite. It reaches the event loop, and a registered
+# suite that does so must arm one (row W20h of tests/headless/test_suite_watchdog_1403.tcl).
+source [file join [file dirname [info script]] scratch.tcl]
 set fail 0; set npass 0
 proc check {name got exp} {
   global fail npass
@@ -163,7 +166,7 @@ if {$fail == 0 && $skipped} {
   exit 0
 }
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"
 }

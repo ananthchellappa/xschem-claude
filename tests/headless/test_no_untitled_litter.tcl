@@ -37,6 +37,8 @@
 #   N3+ each fixed suite, re-run as a CHILD in its own scratch cwd: it still reports a
 #       RESULT banner (so the row is not vacuous) and leaves no untitled*.sch
 #   S1  source guard: each fixed suite still contains `set ::autosave_backup 0`
+#   F1-F4  the same for a NAMED sheet of the tree that a suite edits where it lies
+#       (issue 1919; the rows are described at section F below)
 #   Z1  this suite's own launch directory gained no untitled*.sch while it ran
 #
 # Run under X with --pipe, from the repo root:
@@ -45,9 +47,10 @@
 # run instead of self-skipping.
 
 set fail 0
+set npass 0
 proc check {name ok detail} {
-  global fail
-  if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail }
+  global fail npass
+  if {$ok} { puts "ok:   $name $detail"; incr npass } else { puts "FAIL: $name $detail"; incr fail }
 }
 
 set here [file dirname [file normalize [info script]]]
@@ -166,6 +169,101 @@ foreach {nm run} $guarded {
 check "S1 every guarded suite still sets ::autosave_backup 0" [expr {$unguarded eq {}}] \
   "(without the guard: $unguarded)"
 
+# --- F: A SHEET OF THE TREE THAT A SUITE EDITS WHERE IT LIES (issue 1919) -----
+# The same mechanism with a NAMED sheet: the first edit runs set_modify(1) ->
+# write_backup(), which writes `<name>~.sch` beside the sheet, and a suite that
+# exits with the edit unsaved leaves it there. The suites that drag the
+# fixtures of tests/from_user did exactly that on the display arm (they skip
+# themselves without one): `before_3~.sch`, `before_5~.sch` and their kin were
+# found in the tree after every batch that ran them. The cure they carry is the
+# guard above, set before the sheet is loaded.
+#   F1  POSITIVE CONTROL: a child that loads a named sheet (a copy, in scratch),
+#       edits it and exits DOES leave `<name>~.sch` beside it
+#   F2  the guard suppresses it
+#   F3  every suite that loads a sheet of tests/from_user or the shared fixture
+#       tests/headless/fixture_0105_pre.sch sets the guard BEFORE that load. The
+#       population is derived from the text of the suites (a load line that
+#       names one of the two), and one suite is added by name: it is of the same
+#       family and drags a sheet of the SANDBOX library, which many other suites
+#       load without editing it, so that folder cannot define the population.
+#   F4  some of them, at least one per fixture folder, re-run as children: each reports a
+#       verdict, and the three folders gain no `~` file. A child that skips
+#       itself for want of a display is named in a `skip:` line: nothing was
+#       dragged, so the row would say nothing.
+foreach {tag guard} {fx_on 0 fx_off 1} {
+  set d [file join $root $tag] ; file mkdir $d
+  file copy -force [file join $repo tests from_user before_3.sch] [file join $d named.sch]
+  set s [file join $d drive.tcl]
+  set fd [open $s w]
+  if {$guard} { puts $fd "set ::autosave_backup 0" }
+  puts $fd "xschem load [list [file join $d named.sch]]"
+  puts $fd {xschem instance res.sym 0 0 0 0 {name=RLITTER value=1k}}
+  puts $fd {puts CHILD_DONE ; flush stdout ; exit 0}
+  close $fd
+  set body [run_child $d $s]
+  set left [lsort [glob -nocomplain -tails -directory $d *~*]]
+  set done [expr {[string first CHILD_DONE $body] >= 0}]
+  if {$guard} {
+    check "F2 the guard suppresses it for a named sheet (0 files)" \
+      [expr {$done && $left eq {}}] "(child_done=$done files=$left)"
+  } else {
+    check "F1 CONTROL: an unguarded edit of a named sheet DOES leave its autosave beside it" \
+      [expr {$done && $left eq {named~.sch}}] "(child_done=$done files=$left)"
+  }
+}
+
+# the code lines of a suite: whole-line comments are not code
+proc f_code {f} {
+  set fd [open $f r] ; set out {}
+  foreach line [split [read $fd] \n] {
+    if {[string index [string trim $line] 0] eq "#"} continue
+    lappend out $line
+  }
+  close $fd
+  return $out
+}
+set f_pop {} ; set f_bad {}
+foreach f [lsort [glob -nocomplain -directory $here test_*.tcl]] {
+  set nm [file rootname [file tail $f]]
+  set guard 0 ; set hit 0 ; set named [expr {$nm eq {test_fluid_rotate_second_drag_0132}}]
+  foreach line [f_code $f] {
+    if {[regexp {set\s+(::)?autosave_backup\s+0} $line]} { set guard 1 }
+    if {![regexp {xschem\s+load} $line]} continue
+    if {$named || [regexp {from_user|fixture_0105_pre} $line]} { set hit 1 ; break }
+  }
+  if {!$hit} continue
+  lappend f_pop $nm
+  if {!$guard} { lappend f_bad $nm }
+}
+check "F3 every suite that loads a sheet of tests/from_user or fixture_0105_pre.sch sets the guard before the load" \
+  [expr {[llength $f_pop] > 0 && $f_bad eq {}}] \
+  "([llength $f_pop] suites load one; without the guard before the load: $f_bad)"
+
+proc f_tildes {} {
+  global repo here
+  set out {}
+  foreach d [list [file join $repo tests from_user] $here \
+                  [file join $repo xschem_libs_newsym SANDBOX test_hier_descend_etc schematic]] {
+    lappend out {*}[glob -nocomplain -directory $d *~*]
+  }
+  return [lsort $out]
+}
+set f_before [f_tildes]
+foreach nm {test_fluid_loop_0088 test_drag_keeps_selection
+            test_fluid_collinear_backbone_short_0105 test_fluid_rotate_second_drag_0132} {
+  set d [file join $root f4_$nm] ; file mkdir $d
+  set res [result_line [run_child $d [file join $here $nm.tcl]]]
+  set gained {}
+  foreach t [f_tildes] { if {[lsearch -exact $f_before $t] < 0} { lappend gained $t } }
+  if {[string match {RESULT: SKIP*} $res]} {
+    puts "skip: F4 $nm -- the child skipped itself ($res), so nothing was dragged"
+    continue
+  }
+  check "F4 $nm ran, passed, and left no autosave beside its fixture" \
+    [expr {[string match {RESULT: ALL PASS*} $res] && $gained eq {}}] "(gained={$gained} child said: $res)"
+  foreach t $gained { catch {file delete $t} }
+}
+
 # --- Z1: this suite littered nothing where it was launched -------------------
 # Compared as a SET against the snapshot taken at the top, so a stray left by an
 # earlier suite (80 in the tree still do that, see the header) cannot red this row.
@@ -173,6 +271,8 @@ check "Z1 the launch directory gained no untitled*.sch" \
   [expr {[untitled_in $::launch_cwd] eq $::untitled_before}] \
   "(before={$::untitled_before} after={[untitled_in $::launch_cwd]})"
 
-if {$fail == 0} { puts "RESULT: ALL PASS" } else { puts "RESULT: $fail FAILED" }
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

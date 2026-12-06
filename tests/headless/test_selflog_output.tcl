@@ -15,9 +15,41 @@
 #       --script tests/headless/test_selflog_output.tcl
 
 set ::fail 0
+set ::npass 0
 proc check {name ok} {
-  if {$ok} { puts "ok   - $name" } else { puts "FAIL - $name" ; set ::fail 1 }
+  if {$ok} { puts "ok   - $name" ; incr ::npass } else { puts "FAIL - $name" ; set ::fail 1 }
 }
+# ISSUE 1919: WITHOUT AN ACTION LOG THE SUITE SAYS SO. Started with --nolog it
+# raised on its first read of the log and printed no verdict at all, so
+# run_suites.sh reported NORESULT on both arms. `RESULT: SKIP (no log)` is the
+# line the other suites of this family print, and run_suites.sh answers it by
+# running the suite again with --logdir.
+#
+# The Tk gate comes first: the suite presses keys on the canvas and opens the
+# property editors, and its header has always asked for X. Without Tk and with
+# a log it ran into four red rows and then died on a status-bar widget.
+if {[catch {winfo exists .}]} { puts "RESULT: SKIP (needs Tk/X; keys on a canvas and the property editors)"; flush stdout; exit 0 }
+if {[xschem get actionlog_filename] eq {}} {
+  puts "SKIP: no action log open -- run with --logdir"
+  puts "RESULT: SKIP (no log)"
+  exit 0
+}
+# ISSUE 1919: THE SUITE EDITS A COPY OF nand2.sch, IN SCRATCH. It used to load
+# xschem_library/examples/nand2.sch by a path relative to the repository root
+# (so it could not be started from tests/, where the regression driver starts
+# its cases) and to cut, delete and transform it; the product writes an autosave
+# beside a sheet with unsaved edits (set_modify() -> write_backup()), so every
+# run left `nand2~.sch` in the examples folder of the tree. The copy keeps its
+# name, its instances and its wires, and its symbols resolve through the library
+# path as before. scratch.tcl also arms the stall bound of this suite.
+source [file join [file dirname [info script]] scratch.tcl]
+set sl_repo   [file normalize [file join [file dirname [info script]] .. ..]]
+set sl_dir    [test_scratch selflog_output]
+set sl_tree   [file join $sl_repo xschem_library examples nand2.sch]
+set sl_bak    [file join $sl_repo xschem_library examples nand2~.sch]
+set sl_bak_before [file exists $sl_bak]
+set NAND2     [file join $sl_dir nand2.sch]
+file copy -force $sl_tree $NAND2
 proc loglines {} {
   set fd [open [xschem get actionlog_filename] r]
   set body [read $fd]; close $fd
@@ -32,7 +64,7 @@ proc has_line {pat} { expr {[lsearch -exact [loglines] $pat] >= 0} }
 
 check "action log open" [expr {[xschem get actionlog_filename] ne {}}]
 
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 
 # --- 1. RAW self-log (no wrapper): the Edit-menu / toolbar path ---------------
 # A bare `xschem <cmd>` is exactly what a hand-written menu -command or a toolbar
@@ -142,13 +174,51 @@ proc keydelta {ks st matcher pat} {
   xschem callback .drw 2 400 300 $ks 0 0 $st ; update idletasks
   return [expr {[$matcher $pat] - $b}]
 }
+# the same with ONE object selected (instance 0), for the keys whose log line
+# depends on how much is selected.
+proc keydelta1 {ks st matcher pat} {
+  xschem unselect_all ; xschem select instance 0
+  set b [$matcher $pat]
+  xschem callback .drw 2 400 300 $ks 0 0 $st ; update idletasks
+  return [expr {[$matcher $pat] - $b}]
+}
+# ISSUE 1919: TWO THINGS HAD ROTTED UNDER THE KEY ROWS BELOW, both on an
+# untouched tree.
+#   1. THE SHEET WAS EMPTY HERE. Section 3 ends on an `xschem redo` that takes
+#      the delete of section 1 again, so sections 3b to 3e ran on a sheet with
+#      nothing on it. The verbs of 3b to 3d write their line whatever is
+#      selected; a transform KEY with nothing selected arms "click an object"
+#      and rightly logs nothing, so every key row read 0 new lines. The sheet
+#      is loaded again here, and row K0 says it has something on it.
+#   2. Alt-F AND Alt-R ON MORE THAN ONE OBJECT ARE A GROUP TRANSFORM. Since the
+#      change that made a multi-object selection turn as one rigid body about
+#      its box centre (act_flip_in_place, act_rotate_in_place and
+#      standalone_group_transform in src/callback.c), these two keys log
+#      `xschem flip <x> <y>` and `xschem rotate <x> <y>` for a selection of
+#      many and the `_in_place` verb for one object. The rows selected
+#      everything and expected the `_in_place` line. Both forms are asserted
+#      now, each on the selection that gives it. Alt-V has no group form and
+#      logs `xschem flipv_in_place` either way.
+xschem load $NAND2
+check "K0 the sheet the key rows act on is not empty" \
+  [expr {[xschem get instances] > 1 && [xschem get wires] > 0}]
 set Ctrl 4 ; set Alt 8   ;# ShiftMask is stripped from rstate, so Shift-<K> uses state 0
 check "key Shift-F logs flip"          [expr {[keydelta 70  0     count_pfx   {xschem flip }] >= 1}]
-check "key Alt-F logs flip_in_place"   [expr {[keydelta 102 $Alt  count_lines {xschem flip_in_place}] >= 1}]
+check "key Alt-F on one object logs flip_in_place" \
+                                       [expr {[keydelta1 102 $Alt count_lines {xschem flip_in_place}] >= 1}]
+check "key Alt-F on many objects logs the group flip, with its pivot, and no flip_in_place" \
+  [expr {[keydelta 102 $Alt count_pfx {xschem flip }] >= 1 &&
+         [keydelta 102 $Alt count_lines {xschem flip_in_place}] == 0}]
 check "key Shift-R logs rotate"        [expr {[keydelta 82  0     count_pfx   {xschem rotate }] >= 1}]
-check "key Alt-R logs rotate_in_place" [expr {[keydelta 114 $Alt  count_lines {xschem rotate_in_place}] >= 1}]
+check "key Alt-R on one object logs rotate_in_place" \
+                                       [expr {[keydelta1 114 $Alt count_lines {xschem rotate_in_place}] >= 1}]
+check "key Alt-R on many objects logs the group rotate, with its pivot, and no rotate_in_place" \
+  [expr {[keydelta 114 $Alt count_pfx {xschem rotate }] >= 1 &&
+         [keydelta 114 $Alt count_lines {xschem rotate_in_place}] == 0}]
 check "key Shift-V logs flipv"         [expr {[keydelta 86  0     count_pfx   {xschem flipv }] >= 1}]
 check "key Alt-V logs flipv_in_place"  [expr {[keydelta 118 $Alt  count_lines {xschem flipv_in_place}] >= 1}]
+check "key Alt-V on one object logs flipv_in_place too" \
+                                       [expr {[keydelta1 118 $Alt count_lines {xschem flipv_in_place}] >= 1}]
 check "key Alt-U logs align"           [expr {[keydelta 117 $Alt  count_lines {xschem align}] >= 1}]
 check "key & logs trim_wires"          [expr {[keydelta 38  0     count_lines {xschem trim_wires}] >= 1}]
 check "key ! logs break_wires"         [expr {[keydelta 33  0     count_lines {xschem break_wires}] >= 1}]
@@ -158,7 +228,7 @@ check "key Ctrl-! logs break_wires 1"  [expr {[keydelta 33  $Ctrl count_lines {x
 # Reload a clean nand2 first: the earlier sections leave the buffer heavily mutated
 # (repeated delete/undo/cut + transforms), and setprop on that churned state is
 # unrelated to what we exercise here.
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 # setprop self-logs the exact arg-carrying line (Tcl_Merge fidelity) but ONLY for an
 # undoable *instance* edit: instance subtype AND not -fast. (Gate rationale below.)
 xschem setprop instance 0 selflogtok selflogval
@@ -210,7 +280,7 @@ xschem set readonly 0
 # registered action) yields exactly one line and an early-return/cancel yields none.
 # They write files + make_symbol re-saves the current .sch, so redirect the buffer to a
 # scratch file and stub the disk-writing Tcl helpers + dialogs (which also block under X).
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 set scratch [file join [file dirname [xschem get actionlog_filename]] selflog_gen.sch]
 set lccpath [file join [file dirname [xschem get actionlog_filename]] selflog_lcc.sch]
 xschem saveas $scratch schematic
@@ -285,7 +355,7 @@ xschem set readonly 0
 # prop back. Drive by stubbing the dialog procs; assert the replayable line and that
 # the old marker is GONE. (The exhaustive per-type + replay coverage is in
 # tests/headless/test_shape_setprop_log.tcl.)
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 proc text_line {args}    { set ::tctx::rcode ok; append ::tctx::retval " tsttok=1" }
 proc edit_vi_prop {args} { set ::tctx::rcode ok; append ::tctx::retval " tsttok=1"; return $::tctx::retval }
 
@@ -337,7 +407,7 @@ check "cancelled property edit logs nothing" \
 # csv-built), so their picks logged nothing until the subcommand self-logs. Cover the
 # terminal mutators; the menu path hits the scheduler branch directly (keys go via the
 # registered actions / inline handlers -> disjoint or deduped).
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 
 xschem unselect_all; xschem select instance 0
 set b [count_pfx "xschem attach_labels"]
@@ -379,7 +449,7 @@ check "add_pin_stubs no-op STILL logs +1 (atom 25 option c no-op-still-logs)" \
 # state logs its RESOLVED value (cadsnap/cadgrid); pure session-config/display
 # sets stay unlogged by design. Load a clean schematic (earlier sections leave
 # the buffer in an edited/generator state).
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 
 # header_text: saved license metadata -> content edit. Logs a replayable command
 # ONLY when the value actually changes; refuses on a read-only view.
@@ -422,7 +492,7 @@ check "pure-display set (color_ps) is nolog" [expr {[count_pfx "xschem set color
 # logs the real command; the interactive hilight/unhilight log the real command ONLY
 # in the noun-verb (a net/element is selected) branch, and stay silent when they enter
 # interactive click-mode (a gesture START -- per-click effect is 0005/0069).
-xschem load xschem_library/examples/nand2.sch
+xschem load $NAND2
 
 xschem unhilight_all
 check "unhilight_all self-logs (key 0)"        [has_line "xschem unhilight_all"]
@@ -484,4 +554,19 @@ foreach l [loglines] {
 }
 check "log file is source-able" $srcok
 
-if {$::fail} { puts "RESULT: FAIL" } else { puts "RESULT: ALL PASS" }
+# ISSUE 1919, what the suite leaves behind. HY2 is the control of HY1: the
+# product did write an autosave for the copy while the suite edited it (the
+# folder is searched for any `~` file, since the last section may have saved or
+# reloaded), so "none in the tree" is not the answer of a run that wrote none.
+# An autosave that stood in the tree before this run is named, not counted.
+if {$sl_bak_before} { puts "note: $sl_bak stood there before this run (an earlier run's, or a probe's)" }
+check "HY1 no autosave was left beside the example in the tree" \
+  [expr {$sl_bak_before || ![file exists $sl_bak]}]
+check "HY2 ...the autosaves of this run are in its scratch folder" \
+  [expr {[llength [glob -nocomplain -directory $sl_dir *~*]] > 0}]
+
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$::fail} { puts "RESULT: FAIL" } else { puts "OVERALL: ok ($::npass checks)" ; puts "RESULT: ALL PASS ($::npass checks)" }
+flush stdout
+exit $::fail

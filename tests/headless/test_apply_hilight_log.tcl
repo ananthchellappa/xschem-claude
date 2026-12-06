@@ -25,6 +25,9 @@
 #   ./src/xschem --pipe -q --logdir $(mktemp -d) \
 #     --script tests/headless/test_apply_hilight_log.tcl
 
+# issue 1919: the stall bound of this suite. It reaches the event loop, and a registered
+# suite that does so must arm one (row W20h of tests/headless/test_suite_watchdog_1403.tcl).
+source [file join [file dirname [info script]] scratch.tcl]
 set ::fails 0
 proc check {name ok {info {}}} {
   set tag [expr {$ok ? {ok:  } : {FAIL:}}]
@@ -289,6 +292,7 @@ file delete -force $work
 catch {destroy .ciw}; update
 
 puts ""
+if {$::fails == 0} { puts "OVERALL: ok" }
 puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
 flush stdout
 exit [expr {$::fails != 0}]

@@ -121,6 +121,10 @@ if {[catch {
 # T1) WIRE property edit (x=0) -> one replayable line, no marker, faithful replay.
 #     nand2 wire props carry a NEWLINE, so the line is multi-line/brace-balanced.
 # ---------------------------------------------------------------------------
+# issue 1919: the sheet is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; with a log open it left a
+# `~` file beside the sheet (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 xschem load xschem_library/examples/nand2.sch
 stub_commit
 xschem unselect_all; xschem select wire 0

@@ -89,6 +89,10 @@ proc triang_feed {} {
 }
 
 # --- 0. sanity: the detector flags the RECORDED buggy save (after_34.sch): TRIANG feed goes -x ---
+# issue 1919: the fixture is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; it used to leave a `~` file in
+# tests/from_user on the display arm (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 xschem load [file join $repo tests/from_user/after_34.sch]
 xschem set readonly 0
 lassign [triang_feed] up0 in0

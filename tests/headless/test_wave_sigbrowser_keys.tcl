@@ -279,15 +279,24 @@ check {BK21 (FILE) the regenerated keybindings.csv row is spelled EXACTLY,
         [regexp -all -line {^key,118,ctrl\+alt,} $kbcsv]] \
   {1 1}
 
-# ⚠ LEG 2 IS A BARE-NAME FILE-WIDE COUNT (the BD06 shape, on callback.c): the id
-# must appear TWICE and only twice — the registry row and the set_input_binding.
-# A third occurrence means someone wrote it into a comment, which is
-# indistinguishable from a second wiring site to every grep in this file.
+# ⚠ LEG 2 IS A BARE-NAME COUNT OVER THE CODE OF callback.c (the BD06 shape): the
+# id must appear TWICE and only twice — the registry row and the
+# set_input_binding. ISSUE 1919: it used to count the whole file, comments
+# included, on the ground that a mention in a comment cannot be told from a
+# second wiring site by a grep. A later change explained the neighbouring
+# chords in a comment and named this id there, and the row went red on a tree
+# whose wiring had not moved. The count is now taken with the C comments cut
+# out, which is what "two wiring sites" means; a third site in CODE still reds
+# it. Leg 3 is the cutter's own control: of two mentions, one inside a comment
+# and one in a string, it keeps the one in the string.
+set bk_ccode [regsub -all {/\*.*?\*/} $csrc {}]
 check {BK22 (SOURCE, C) the registry row is Tcl-backed with a NULL fn, and the
-       action id appears in callback.c exactly TWICE} \
+       action id appears in the code of callback.c exactly TWICE} \
   [list [regexp {\{ "wave\.show_in_signal_browser", NULL, "ase::show_in_browser_for_current",} $csrc] \
-        [regexp -all {wave\.show_in_signal_browser} $csrc]] \
-  {1 2}
+        [regexp -all {wave\.show_in_signal_browser} $bk_ccode] \
+        [regexp -all {wave\.show_in_signal_browser} \
+           [regsub -all {/\*.*?\*/} "a(); /* see wave.show_in_signal_browser\n * here */ b(\"wave.show_in_signal_browser\");" {}]]] \
+  {1 2 1}
 
 # ⚠ LEG 3 IS THE POINT OF THE WHOLE `{win {}}` ARGUMENT. dispatch_input_action
 # runs a CONSTANT string — there is no %-substitution — so a csv command written
@@ -736,11 +745,22 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   # never had a binding-table row; the old chord was a Tk `bind` in an rc file,
   # which the table cannot see. It is here as the statement that item 17b did not
   # "fix" the move by ADDING a 53 row. Leg 1 and leg 3 are what carry the item.
-  # MEASURED before the item: 71 rows; the row this item adds makes it 72, and no
-  # other test in the repo asserts that length, so this is its count oracle.
+  # ISSUE 1919: leg 3 was the length of the WHOLE table as a literal, measured
+  # when the item shipped. Every binding added since, by changes that have
+  # nothing to do with this chord, moved it, and the row was red on an untouched
+  # tree. What the item added is ONE row for this action, and that is what leg 3
+  # counts now: the rows of the live table that name the action, whatever their
+  # chord. A second chord seeded for it, or none, reds the row.
+  proc bk_nact {} {
+    set d [pcall xschem bindings dump]
+    if {![bs_set $d]} { return NO-DUMP }
+    set n 0
+    foreach r $d { if {[lindex $r 4] eq {wave.show_in_signal_browser}} { incr n } }
+    return $n
+  }
   check {BK29 (X) the LIVE binding table carries the ctrl+alt row, still has no
-         canvas row for keysym 53, and grew by exactly one} \
-    [list [bk_row] [bk_n53] [bk_nrows]] {1 0 72}
+         canvas row for keysym 53, and names the action in exactly one row} \
+    [list [bk_row] [bk_n53] [bk_nact]] {1 0 1}
 
   # ⚠ THE CASE SPLIT IS REAL AND MEASURED, do not "tidy" it: the Tools menu
   # accelerator is `Ctrl+Alt+V` (house style, cf. file.save_as_symbol's
@@ -760,6 +780,13 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   # An rc `bind` is indistinguishable from a registry row by behaviour alone —
   # BX54 would be green either way. Only the UN-BIND can tell them apart, and
   # only a registry row can be un-bound.
+  # ISSUE 1919: the two lengths were literals (the table's length when the item
+  # shipped, and one less), red since the table grew for other chords. They are
+  # now read against the length measured HERE, before the unbind: the table
+  # must lose exactly one row and get exactly one back. `bk_t0` is checked to be
+  # a number first, so a dump that could not be read reds the row instead of
+  # comparing NO-DUMP with itself.
+  set bk_t0 [bk_nrows]
   set bk_t1 [bk_row]
   pcall xschem unbind key 118 ctrl+alt canvas
   set bk_t2 [bk_row]
@@ -767,9 +794,14 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   pcall xschem bind key 118 ctrl+alt canvas wave.show_in_signal_browser
   set bk_t4 [bk_row]
   set bk_t5 [bk_nrows]
+  set bk_t0ok [expr {[string is integer -strict $bk_t0] && $bk_t0 > 1}]
   check {BK31 (X, REMAPPABILITY) bound -> unbind removes the row and the table
-         shrinks -> rebind puts it back and the table grows again} \
-    [list $bk_t1 $bk_t2 $bk_t3 $bk_t4 $bk_t5] {1 0 71 1 72}
+         shrinks by one -> rebind puts it back and the table has its length again} \
+    [list $bk_t0ok $bk_t1 $bk_t2 \
+          [expr {$bk_t0ok && [string is integer -strict $bk_t3] ? $bk_t0 - $bk_t3 : {NO-DUMP}}] \
+          $bk_t4 \
+          [expr {$bk_t0ok && [string is integer -strict $bk_t5] ? $bk_t5 - $bk_t0 : {NO-DUMP}}]] \
+    {1 1 0 1 1 0}
 } else {
   puts "SKIPPED: BK29-BK31 (Tk/X arm only)"
 }

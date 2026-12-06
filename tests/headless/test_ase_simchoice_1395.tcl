@@ -585,7 +585,7 @@ catch {ase::sim_clear}
 test_scratch_drop $scratch
 check "cleanup: scratch removed" [file exists $scratch] 0
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"
 }

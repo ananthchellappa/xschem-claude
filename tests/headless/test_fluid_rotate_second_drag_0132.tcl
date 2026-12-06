@@ -37,6 +37,10 @@ set cadence_compat 1
 set fluid_editing 1
 set orthogonal_wiring 1
 
+# issue 1919: the fixture is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; it used to leave a `~` file
+# beside the fixture on the display arm (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 xschem load [file join $repo xschem_libs_newsym/SANDBOX/test_hier_descend_etc/schematic/test_hier_descend_etc.sch]
 xschem set readonly 0
 

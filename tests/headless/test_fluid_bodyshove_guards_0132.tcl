@@ -107,6 +107,10 @@ check "G1: y=0 backbone still spans \[0,200\] (no verify-blind deletion)" \
   [expr {$cover_lo <= 0 && $cover_hi >= 200}] "cover=\[$cover_lo,$cover_hi\]"
 
 # ---- G2: co-selected far instance must not fling the shove target ------------------------------
+# issue 1919: the fixture is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; it used to leave a `~` file in
+# tests/from_user on the display arm (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 xschem load [file join $repo tests/from_user/before_10.sch]
 xschem set readonly 0
 xschem place_symbol devices/res 600 300

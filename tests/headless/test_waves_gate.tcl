@@ -852,6 +852,6 @@ catch {xschem raw clear}
 catch {test_scratch_drop $tmp}
 puts "----"
 puts "test_waves_gate: $npass passed, $fail failed"
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

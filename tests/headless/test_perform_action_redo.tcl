@@ -61,6 +61,9 @@
 #     --script tests/headless/test_perform_action_redo.tcl
 # doc/claude/code_analysis/perform_action_atom28_redo_decision.md §6
 
+# issue 1919: the stall bound of this suite. It reaches the event loop, and a registered
+# suite that does so must arm one (row W20h of tests/headless/test_suite_watchdog_1403.tcl).
+source [file join [file dirname [info script]] scratch.tcl]
 set ::fails 0
 proc check {name ok {info {}}} {
   set tag [expr {$ok ? {ok:  } : {FAIL:}}]
@@ -71,10 +74,16 @@ proc check {name ok {info {}}} {
 
 # The boundary's log site is only observable with the log open. full_audit registers this in
 # logdir_tests so LOG is always set in the real run; the guard keeps a bare invocation from erroring.
+# issue 1919: this suite was written for a display AND a log (full_audit.sh runs it that way).
+# run_suites.sh now offers a log on the --nogui arm too; without Tk some of its rows fail or
+# the script dies, so that arm says that it did not run.
+if {[catch {winfo exists .}]} { puts "RESULT: SKIP (no Tk)"; flush stdout; exit 0 }
 set LOG [xschem get actionlog_filename]
 if {$LOG eq {}} {
   puts "deferred (no --logdir; the perform_action log site needs an open action log)"
-  puts "RESULT: ALL PASS"
+  # issue 1919: this arm checked NOTHING, and said ALL PASS. It is a skip, in the words
+  # run_suites.sh answers by running the suite again with --logdir.
+  puts "RESULT: SKIP (no log)"
   flush stdout
   exit 0
 }
@@ -262,6 +271,7 @@ rename __real_tk_messageBox tk_messageBox
 catch {destroy .ciw}; update
 
 puts ""
+if {$::fails == 0} { puts "OVERALL: ok" }
 puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
 flush stdout
 exit [expr {$::fails != 0}]

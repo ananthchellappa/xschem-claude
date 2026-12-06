@@ -24,6 +24,9 @@ update idletasks
 set ::saved_autosave_0601 $::autosave_backup
 set ::autosave_backup 0
 
+# issue 1919: the stall bound of this suite. It reaches the event loop, and a registered
+# suite that does so must arm one (row W20h of tests/headless/test_suite_watchdog_1403.tcl).
+source [file join [file dirname [info script]] scratch.tcl]
 set fail 0
 proc check {name ok detail} {
   global fail
@@ -123,6 +126,6 @@ check "US7 'u'-KEY undo keeps the selection" [expr {[xschem get lastsel] == 1}] 
 check "US7 'u'-KEY undo reverted the edit (value=1k)" [string match {*value=1k*} [inst_prop R1]] "([inst_prop R1])"
 
 set ::autosave_backup $::saved_autosave_0601   ;# issue 0601
-if {$fail == 0} { puts "RESULT: ALL PASS" } else { puts "RESULT: $fail FAILED" }
+if {$fail == 0} { puts "OVERALL: ok" ; puts "RESULT: ALL PASS" } else { puts "RESULT: $fail FAILED" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

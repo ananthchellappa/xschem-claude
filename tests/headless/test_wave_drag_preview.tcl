@@ -651,7 +651,7 @@ puts "test_wave_drag_preview: $npass passed, $fail failed"
 # run_suites.sh classifies on the literal string `ALL PASS` in the last RESULT
 # line, and on exit status.
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

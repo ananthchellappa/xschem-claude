@@ -701,6 +701,6 @@ if {[info commands ::ciw_echo_orig] ne {}} {
 }
 
 if {$fail} { puts "RESULT: $fail FAILED ($npass passed)" } \
-else        { puts "RESULT: ALL PASS ($npass checks)" }
+else        { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" }
 flush stdout
 exit 0

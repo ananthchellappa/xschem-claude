@@ -199,6 +199,7 @@ check "SSU-RO4 readonly text refused" \
 xschem set readonly 0
 
 puts ""
+if {$fail == 0} { puts "OVERALL: ok" }
 puts [expr {$fail == 0 ? "RESULT: ALL PASS" : "RESULT: $fail FAILED"}]
 flush stdout
 if {$fail != 0} { exit 1 }

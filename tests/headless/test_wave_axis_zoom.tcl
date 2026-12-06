@@ -3137,7 +3137,7 @@ check "AZZ the file body reached its end (no group unwound into the outer catch)
   [expr {[info exists ::az_body_completed] ? 1 : 0}] 1
 
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

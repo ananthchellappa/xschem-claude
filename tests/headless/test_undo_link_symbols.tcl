@@ -22,8 +22,9 @@
 #       --script tests/headless/test_undo_link_symbols.tcl
 
 set ::fail 0
+set ::npass 0
 proc check {name ok} {
-  if {$ok} { puts "ok   - $name" } else { puts "FAIL - $name" ; set ::fail 1 }
+  if {$ok} { puts "ok   - $name" ; incr ::npass } else { puts "FAIL - $name" ; set ::fail 1 }
 }
 
 # --- locate the running binary + a scratch area -----------------------------
@@ -51,15 +52,32 @@ check "resolved nand2.sch path" [expr {$nand2 ne "" && [file exists $nand2]}]
 # system temp dir when there is no action log. With --logdir -- which is how
 # full_audit.sh's logdir_tests list always runs this file -- nothing changes.
 set tmpbase [file dirname [xschem get actionlog_filename]]
+set tmp_fallback 0
 if {[file pathtype $tmpbase] ne "absolute"} {
   set sys /tmp
   if {[info exists ::env(TMPDIR)] && $::env(TMPDIR) ne ""} { set sys $::env(TMPDIR) }
   set tmpbase [file join $sys xschem_undo_link_[pid]]
+  set tmp_fallback 1    ;# this suite made it, so this suite removes it (foot of the file)
 }
 set tmp [file join $tmpbase undo_link_child]
 file mkdir $tmp
 set child [file join $tmp drive.tcl]
 set out   [file join $tmp out.txt]
+
+# ISSUE 1919: THE CHILD CHURNS A COPY, NOT THE EXAMPLE IN THE TREE. It used to
+# load xschem_library/examples/nand2.sch itself, delete everything and undo; the
+# undo marks the sheet modified, the product writes its autosave beside the
+# file it belongs to (set_modify() -> write_backup(), as it does for a user who
+# edits and has not saved), and the child exits with the sheet still modified.
+# So every run left `nand2~.sch` in the examples folder of the tree it ran in.
+# The copy has the same instances and resolves the same symbols through the
+# library path, so the read-back, the link and the autosave of the undo are
+# the ones the rows are about; the autosave lands beside the copy, in scratch.
+set nand2_tree $nand2
+set nand2_bak  [file join [file dirname $nand2_tree] nand2~.sch]
+set nand2_bak_before [file exists $nand2_bak]
+set nand2 [file join $tmp nand2.sch]
+file copy -force $nand2_tree $nand2
 
 # --- child driver -----------------------------------------------------------
 # Disk undo is the default; force it explicitly so the test pins the fixed path
@@ -111,6 +129,17 @@ if {[regexp {COUNTS (\d+) (\d+) (\d+) (\d+) (\d+)} $body -> n0 n1 n2 n3 n4]} {
 }
 check "undo/redo preserve instance count" $counts_ok
 check "setprop on churned buffer returns" [expr {[string first {SETPROP rc=} $body] >= 0}]
+
+# ISSUE 1919, the two rows on what the child leaves. HY2 is the control of HY1:
+# the autosave WAS written, beside the copy, so "none in the tree" is not the
+# answer of a run that wrote none at all. An autosave that stood in the tree
+# before this run is not this run's: it is named in a note and HY1 does not
+# count it.
+if {$nand2_bak_before} { puts "note: $nand2_bak stood there before this run (an earlier run's, or a probe's)" }
+check "HY1 the child left no autosave beside the example in the tree" \
+  [expr {$nand2_bak_before || ![file exists $nand2_bak]}]
+check "HY2 ...and its autosave is beside the copy it churned, in scratch" \
+  [file exists [file join $tmp nand2~.sch]]
 
 
 # ===========================================================================
@@ -581,5 +610,9 @@ if {$ps > 0} {
   set phq [x0498_findln $sl {undo_shield_pop}  $ps $pe]
 }
 check "S3 hier_psprint takes and drops the undo shield" [expr {$php > 0 && $phq > 0}]
-if {$::fail} { puts "RESULT: FAIL" } else { puts "RESULT: ALL PASS" }
+# the system-temp folder of a run with no action log is this suite's to remove
+if {$tmp_fallback} { catch {file delete -force $tmpbase} }
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$::fail} { puts "RESULT: FAIL" } else { puts "OVERALL: ok ($::npass checks)" ; puts "RESULT: ALL PASS ($::npass checks)" }
 exit $::fail

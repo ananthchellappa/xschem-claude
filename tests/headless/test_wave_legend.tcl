@@ -431,7 +431,7 @@ if {$save_bold ne {}} { set ::wviewer_legend_bold $save_bold }
 puts "----"
 puts "test_wave_legend: $npass passed, $fail failed"
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

@@ -395,6 +395,22 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   # `AseLabelFont` would have unmapped `err` and reddened BF21b/BF24a for a
   # fixture reason that has nothing to do with the fix.
   set BFWIDE [expr {$BFNEED + [winfo reqwidth $BFW.err] + 40}]
+  # ISSUE 1919: THE WINDOW AROUND THE BAR IS DERIVED TOO. The fixture toplevel
+  # was a fixed 900 px, and the frame the bar is packed in cannot be wider than
+  # its toplevel; the bar's requirement has grown since, `BFWIDE` passed 900,
+  # and BF21a and BF24a read "the bar did not get the width" on an untouched
+  # tree, for the same kind of fixture reason as the flat `+ 200` above. The
+  # toplevel is now asked to be wider than `BFWIDE`, and the row says what the
+  # window manager gave when it gave less.
+  set bf_topw [expr {$BFWIDE + 60}]
+  wm geometry .wvbf1 ${bf_topw}x120+60+60
+  update
+  # a bounded wait for the window manager's answer, not a sleep: it ends the
+  # moment the toplevel is wide enough, and after the budget either way.
+  for {set bf_t 0} {$bf_t < 300 && [winfo width .wvbf1] < $BFWIDE} {incr bf_t} {
+    after 10 ; update
+  }
+  puts "  BF: wide target = $BFWIDE px, fixture toplevel = [winfo width .wvbf1] px (asked $bf_topw), screen = [winfo screenwidth .] px"
   set bf_w [bf_width .wvbf1.c $BFWIDE]
   check {BF21a wide: the bar really got the width, is FLAT — every child packed, none gridded, and the
          pack order is ViVA §3.2's} \

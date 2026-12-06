@@ -14,6 +14,11 @@
 #   tests/headless/run_suites.sh --nogui test_wave_markers        # engine arm
 #   tests/headless/run_suites.sh --logdir test_actionlog_suppress_gate
 #
+# The two default arms pass --nolog. A suite that skips itself for want of an
+# action log (`RESULT: SKIP (no log)`, `RESULT: SKIP (needs --logdir ...)`) is
+# run a second time on the same arm with a private --logdir, and its verdict
+# line is followed by a note saying so (issue 1919).
+#
 # Names may be given bare (`test_wave_markers`), with `.tcl`, or as a path.
 # Repeats are the OUTER loop, so `-n 3 a b` runs a b a b a b — a soak
 # interleaves rather than running each suite three times back to back.
@@ -169,8 +174,21 @@ for _r in $(seq 1 "$REPEAT"); do
     # deleted with it (issue 1486). Unarmed, suite_cwd_for echoes $PWD and the
     # `env` is a no-op.
     _scwd=$(suite_cwd_for "${i}_${name}") || true
-    case "$MODE" in
+    # A SUITE THAT SKIPS ITSELF FOR WANT OF AN ACTION LOG IS RUN AGAIN WITH ONE
+    # (issue 1919). The two default arms pass --nolog; a suite whose witness is
+    # the log then prints `RESULT: SKIP (no log)` -- or `(needs --logdir ...)` --
+    # and this driver reported it as skipped "no X" on both arms, so the one
+    # documented command never ran it. `_mode` is the arm of THIS attempt; the
+    # loop body runs once, or twice for such a suite: the second attempt keeps
+    # the arm (a display, or --nogui) and swaps --nolog for a private --logdir.
+    # The body of the loop is not indented, to keep its history readable.
+    _mode=$MODE; _relog=0
+    while :; do
+    case "$_mode" in
       nogui)  out=$(timeout "$TIMEOUT" env "PWD=$_scwd" "$XSCHEM" --pipe -q --nolog --nogui --script "$f" 2>&1); ec=$? ;;
+      nogui_logdir) tmpd=$(mktemp -d)
+              out=$(timeout "$TIMEOUT" env "PWD=$_scwd" "$XSCHEM" --pipe -q --logdir "$tmpd" --nogui --script "$f" 2>&1); ec=$?
+              rm -rf "$tmpd" ;;
       logdir) tmpd=$(mktemp -d)
               out=$(timeout "$TIMEOUT" env "PWD=$_scwd" "$XSCHEM" --pipe -q --logdir "$tmpd" --script "$f" 2>&1); ec=$?
               rm -rf "$tmpd" ;;
@@ -244,12 +262,28 @@ for _r in $(seq 1 "$REPEAT"); do
       skipped=1
     fi
 
+    # the second attempt, once, for a suite that said it has no action log
+    if [ "$skipped" = "1" ] && [ "$_relog" = "0" ] && [ "$_mode" != "logdir" ] \
+       && printf '%s\n' "$out" | grep -E '^RESULT: SKIP \((no log|needs --logdir)' >/dev/null; then
+      _relog=1
+      case "$_mode" in nogui) _mode=nogui_logdir ;; *) _mode=logdir ;; esac
+      continue
+    fi
+    break
+    done
+
     if [ "$ec" -eq 124 ]; then
       printf 'TIMEOUT  | %-28s run %d/%d (after %ss)\n' "$name" "$i" "$_nruns" "$TIMEOUT"
       FAIL=$((FAIL + 1))
     elif [ "$skipped" = "1" ]; then
-      printf 'SKIP     | %-28s run %d/%d (self-skipped: no X — nothing ran)\n' \
-             "$name" "$i" "$_nruns"
+      # THE SUITE'S OWN REASON, not a fixed "no X" (issue 1919): a suite skips
+      # itself for a missing display, a missing action log, a missing fixture
+      # or a missing program, and the fixed wording sent readers looking for a
+      # display fault in a suite that only wanted --logdir.
+      _why=$(printf '%s\n' "$out" \
+             | grep -E '^(RESULT: SKIP|SKIP: no X connection|RESULT: ALL PASS \(0 checks, skipped: no X\))' | head -1)
+      printf 'SKIP     | %-28s run %d/%d (self-skipped — nothing ran: %s)\n' \
+             "$name" "$i" "$_nruns" "$_why"
       SKIP=$((SKIP + 1))
     elif [ -z "$result" ]; then
       printf 'NORESULT | %-28s run %d/%d (exit %d — binary never reported)\n' \
@@ -264,6 +298,10 @@ for _r in $(seq 1 "$REPEAT"); do
       # never prints a FAIL: line, so the FAIL: grep alone would show nothing.
       printf '%s\n' "$out" | grep -E '^(FAIL|FATAL)' | sed 's/^/         | /'
       FAIL=$((FAIL + 1))
+    fi
+    # the verdict above is the SECOND attempt's when there was one: say so
+    if [ "$_relog" = "1" ]; then
+      echo "         | note: the suite skips itself without an action log; this is its run with --logdir"
     fi
     # EVERY `skip:` line the suite printed, under its verdict (DECISIONS D13.11).
     # A row that could not run says so with `skip: <row> -- <why>` (D10), and

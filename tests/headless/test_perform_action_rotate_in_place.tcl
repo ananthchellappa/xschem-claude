@@ -53,7 +53,9 @@ proc check {name ok {info {}}} {
 set LOG [xschem get actionlog_filename]
 if {$LOG eq {}} {
   puts "deferred (no --logdir; the perform_action log site needs an open action log)"
-  puts "RESULT: ALL PASS"
+  # issue 1919: this arm checked NOTHING, and said ALL PASS. It is a skip, in the words
+  # run_suites.sh answers by running the suite again with --logdir.
+  puts "RESULT: SKIP (no log)"
   flush stdout
   exit 0
 }

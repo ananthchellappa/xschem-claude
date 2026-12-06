@@ -90,6 +90,10 @@ proc seg_in_box {seg xlo ylo xhi yhi} {
 }
 
 set here [file dirname [info script]]
+# issue 1919: the fixture is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; it used to leave a `~` file in
+# tests/from_user on the display arm (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 xschem load "$here/../from_user/before_5.sch"
 xschem unhilight_all
 update idletasks

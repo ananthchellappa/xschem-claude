@@ -27,6 +27,9 @@
 # fires in the non-tabbed window model — under the tabbed interface store_geom
 # is main-window-only, which K0 pins so nobody "fixes" K1 by widening it.
 
+# issue 1919: the stall bound of this suite. It reaches the event loop, and a registered
+# suite that does so must arm one (row W20h of tests/headless/test_suite_watchdog_1403.tcl).
+source [file join [file dirname [info script]] scratch.tcl]
 set failed 0
 set checks 0
 proc ck {name cond} {
@@ -315,5 +318,5 @@ if {[info exists ::has_x]} {
 set ::wviewer::windows [dict create]
 file delete -force $TMP
 puts "test_wave_viewer_geometry: $checks checks"
-if {$failed} { puts "RESULT: $failed FAILED" } else { puts "RESULT: ALL PASS" }
+if {$failed} { puts "RESULT: $failed FAILED" } else { puts "OVERALL: ok" ; puts "RESULT: ALL PASS" }
 xschem exit closewindow force

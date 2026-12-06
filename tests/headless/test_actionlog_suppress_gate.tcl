@@ -37,7 +37,9 @@ proc check {name ok {info {}}} {
 set LOG [xschem get actionlog_filename]
 if {$LOG eq {}} {
   puts "deferred (no --logdir; the suppress gate needs an open action log)"
-  puts "RESULT: ALL PASS"
+  # issue 1919: this arm checked NOTHING, and said ALL PASS. It is a skip, in the words
+  # run_suites.sh answers by running the suite again with --logdir.
+  puts "RESULT: SKIP (no log)"
   flush stdout
   exit 0
 }
@@ -190,6 +192,10 @@ proc polycount {} {
   for {set c 0} {$c < 40} {incr c} { catch {incr n [xschem get polygons $c]} }
   return $n
 }
+# issue 1919: the sheet is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; with a log open it left a
+# `~` file beside the sheet (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 catch {xschem load xschem_library/examples/nand2.sch}
 set infix_interface 1
 set npoly0 [logcount {xschem polygon*}]

@@ -37,6 +37,15 @@ set tcases [list "create_save" "open_close" "netlisting"]
 # log run on the display arm, which passes --logdir; here the suite names both
 # bands in two lines that begin with the lower-case word summarize_all counts
 # into `skips=`.
+# ISSUE 1919: THE LAST BLOCK OF THIS LIST, from test_ase_bus_bits_0159 on, is the
+# suites of the waveform viewer, ASE-L, the undo and the highlight families that
+# were in no list and whose fences therefore gated nothing: several had rows red
+# on an untouched tree for months. Each was measured as this loop runs it
+# (started in tests/, no DISPLAY, --nogui, no --logdir) and scored with
+# `regression_case_failed` from tests/banner_rule.tcl; most had to be given the
+# whole-line `OVERALL: ok` banner first. The ones that skip themselves on this
+# arm (no Tk, or no action log) are in `dcases` alone. What was left out, and
+# why, is in doc/claude/issues/1919-*.md.
 set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "hilight_xwin_sync_headless" "buried_hilight" \
                  "headless/test_ase_preflight" \
@@ -223,7 +232,58 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_move_landing_1822_1824" \
                   "headless/test_move_rail_tail_1825" \
                   "headless/test_label_ride_net_1831" \
-                  "headless/test_move_landing_guard"]
+                  "headless/test_move_landing_guard" \
+                 "headless/test_ase_bus_bits_0159" \
+                 "headless/test_ase_cosim" \
+                 "headless/test_ase_current_repair" \
+                 "headless/test_ase_final" \
+                 "headless/test_ase_final_gf180" \
+                 "headless/test_ase_hier_pick_0161" \
+                 "headless/test_ase_hier_plot_0168" \
+                 "headless/test_ase_launch" \
+                 "headless/test_ase_locked_wire_pick_0160" \
+                 "headless/test_ase_print_bracket_0167" \
+                 "headless/test_ase_result_case" \
+                 "headless/test_ase_savestate_adopt" \
+                 "headless/test_ase_simchoice_1395" \
+                 "headless/test_ase_sod_case" \
+                 "headless/test_ase_unnamed_net" \
+                 "headless/test_ase_view" \
+                 "headless/test_gf180_ase_defaults" \
+                 "headless/test_hilight_case_senders" \
+                 "headless/test_no_untitled_litter" \
+                 "headless/test_raw_case_mode" \
+                 "headless/test_raw_read_failure_0306" \
+                 "headless/test_results_dialog" \
+                 "headless/test_results_select" \
+                 "headless/test_scripted_shape_undo" \
+                 "headless/test_undo_link_symbols" \
+                 "headless/test_undo_selection" \
+                 "headless/test_wave_axis_zoom" \
+                 "headless/test_wave_casemode" \
+                 "headless/test_wave_clear_all" \
+                 "headless/test_wave_cursor_crossdb" \
+                 "headless/test_wave_drag_preview" \
+                 "headless/test_wave_empty_strips" \
+                 "headless/test_wave_hilight" \
+                 "headless/test_wave_legend" \
+                 "headless/test_wave_modes" \
+                 "headless/test_wave_sigbrowser_0312" \
+                 "headless/test_wave_sigbrowser_0315" \
+                 "headless/test_wave_sigbrowser_0318" \
+                 "headless/test_wave_sigbrowser_0319" \
+                 "headless/test_wave_sigbrowser_2pane" \
+                 "headless/test_wave_sigbrowser_digital" \
+                 "headless/test_wave_sigbrowser_i11" \
+                 "headless/test_wave_sigbrowser_i12" \
+                 "headless/test_wave_sigbrowser_i1315" \
+                 "headless/test_wave_sigbrowser_i14" \
+                 "headless/test_wave_sigbrowser_keys" \
+                 "headless/test_wave_sigbrowser_sea" \
+                 "headless/test_wave_sigsearch" \
+                 "headless/test_wave_snap" \
+                 "headless/test_wave_split_strip" \
+                 "headless/test_waves_gate"]
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
 ## so a router's leg over a pin of another net beside a landing is refused again. It sends no events and
@@ -1248,6 +1308,12 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## since under --nogui they self-skip behind lines that do not start `skip:`, so the
 ## headless entry adds nothing to `skips=`. It sources scratch.tcl, so the in-suite
 ## watchdog bounds its event-loop waits (row W20h of test_suite_watchdog_1403).
+## ISSUE 1919: THE LAST BLOCK OF THIS LIST, from test_apply_hilight_log on, is the
+## display arm of the registration described above `set hcases`. This arm passes
+## --logdir, so it is the only place the suites whose witness is the action log
+## can run (test_netlist_log, test_selflog_output, test_ase_log_seam_0207,
+## test_apply_hilight_log, test_perform_action_undo and test_perform_action_redo);
+## each of those says `RESULT: SKIP` on the other arm and is not listed there.
 set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_check_and_save" \
                  "headless/test_toggle_case" \
@@ -1360,7 +1426,68 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_fluid_capture_1817" \
                   "headless/test_move_floating_pin_1819" \
                   "headless/test_move_landing_1822_1824" \
-                  "headless/test_move_rail_tail_1825"]
+                  "headless/test_move_rail_tail_1825" \
+                 "headless/test_apply_hilight_log" \
+                 "headless/test_ase_bus_bits_0159" \
+                 "headless/test_ase_cosim" \
+                 "headless/test_ase_current_repair" \
+                 "headless/test_ase_dirty" \
+                 "headless/test_ase_final" \
+                 "headless/test_ase_final_gf180" \
+                 "headless/test_ase_hier_pick_0161" \
+                 "headless/test_ase_hier_plot_0168" \
+                 "headless/test_ase_launch" \
+                 "headless/test_ase_locked_wire_pick_0160" \
+                 "headless/test_ase_log_seam_0207" \
+                 "headless/test_ase_print_bracket_0167" \
+                 "headless/test_ase_result_case" \
+                 "headless/test_ase_savestate_adopt" \
+                 "headless/test_ase_simchoice_1395" \
+                 "headless/test_ase_sod_case" \
+                 "headless/test_ase_unnamed_net" \
+                 "headless/test_ase_view" \
+                 "headless/test_gf180_ase_defaults" \
+                 "headless/test_graph_box_zoom_xy" \
+                 "headless/test_hilight_case_senders" \
+                 "headless/test_key_graph_context" \
+                 "headless/test_netlist_log" \
+                 "headless/test_no_untitled_litter" \
+                 "headless/test_perform_action_redo" \
+                 "headless/test_perform_action_undo" \
+                 "headless/test_raw_case_mode" \
+                 "headless/test_raw_read_failure_0306" \
+                 "headless/test_results_dialog" \
+                 "headless/test_results_select" \
+                 "headless/test_scripted_shape_undo" \
+                 "headless/test_selflog_output" \
+                 "headless/test_undo_link_symbols" \
+                 "headless/test_undo_selection" \
+                 "headless/test_wave_axis_zoom" \
+                 "headless/test_wave_casemode" \
+                 "headless/test_wave_clear_all" \
+                 "headless/test_wave_cursor_crossdb" \
+                 "headless/test_wave_drag_preview" \
+                 "headless/test_wave_empty_strips" \
+                 "headless/test_wave_hilight" \
+                 "headless/test_wave_legend" \
+                 "headless/test_wave_modes" \
+                 "headless/test_wave_sigbrowser_0312" \
+                 "headless/test_wave_sigbrowser_0315" \
+                 "headless/test_wave_sigbrowser_0318" \
+                 "headless/test_wave_sigbrowser_0319" \
+                 "headless/test_wave_sigbrowser_2pane" \
+                 "headless/test_wave_sigbrowser_digital" \
+                 "headless/test_wave_sigbrowser_i11" \
+                 "headless/test_wave_sigbrowser_i12" \
+                 "headless/test_wave_sigbrowser_i1315" \
+                 "headless/test_wave_sigbrowser_i14" \
+                 "headless/test_wave_sigbrowser_keys" \
+                 "headless/test_wave_sigbrowser_sea" \
+                 "headless/test_wave_sigsearch" \
+                 "headless/test_wave_snap" \
+                 "headless/test_wave_split_strip" \
+                 "headless/test_wave_viewer_geometry" \
+                 "headless/test_waves_gate"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
 ## `headless/test_move_landing_1822_1824` IS ALSO IN `hcases` (see the note there): this entry is its

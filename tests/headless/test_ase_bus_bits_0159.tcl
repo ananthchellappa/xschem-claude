@@ -541,6 +541,7 @@ C {devices/lab_pin} 0 100 0 0 {name=lS lab=OUT}}
 } err]} { puts "FATAL: $err" ; incr fail }
 
 if {$fail == 0} {
+  puts "OVERALL: ok"
   puts "RESULT: ALL PASS ($npass checks[expr {$skipped ? ", $skipped group(s) skipped" : {}}])"
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

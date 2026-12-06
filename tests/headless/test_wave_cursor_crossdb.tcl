@@ -773,5 +773,5 @@ check "XC91 every check in this file ran" [expr {$fail + $npass}] 92
 } err]} { puts "FATAL: $err" ; incr fail }
 
 if {$fail} { puts "RESULT: $fail FAILED ($npass passed)" } \
-else { puts "RESULT: ALL PASS ($npass checks)" }
+else { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" }
 exit 0

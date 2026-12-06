@@ -51,6 +51,10 @@ set Button1Mask 256
 set ::HERE [file dirname [file normalize [info script]]]
 
 proc load_fixture {} {
+  # issue 1919: the fixture is edited where it lies in the tree, so the autosave the product
+  # writes beside an edited sheet is switched off for this suite; it used to leave a `~` file
+  # beside the fixture on the display arm (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+  set ::autosave_backup 0
   xschem load [file join $::HERE fixture_0105_pre.sch]
   set ::intuitive_interface 1; xschem set intuitive_interface 1
   set ::cadence_compat 1

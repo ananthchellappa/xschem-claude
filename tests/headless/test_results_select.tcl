@@ -3179,9 +3179,18 @@ eqcheck SEL351-AO-no-per-token-leak-left-behind \
 #       reader splits on "\n" first, and `lindex [split $txt "\n"] 0` does not
 #       match these arms (measured -- ase::raw_current does exactly that and
 #       stays silent).
+#   (e) the blob captured as the FIRST ELEMENT OF A LIST -- `set v [... {list
+#       [xschem raw info] [other]}]`. Issue 1919: arms (c) and (d) took `v` for
+#       the blob, so `lindex $v 0` -- which hands back the WHOLE blob, to be
+#       split by line -- and `lindex $v 1` -- the other element -- were scored
+#       as by-word reads, and SEL462 named a suite that carries no by-word
+#       parser. Such a `v` is tracked on its own: a by-word read of it is one
+#       that takes its first element apart (`lindex [lindex $v 0] 3`, a
+#       three-variable `foreach` over `[lindex $v 0]`), and those still fire.
 proc t9_byword {text} {
   set hits {}
   set wordy {}
+  set listed {}
   foreach line [split $text "\n"] {
     set l [string trim $line]
     if {[string index $l 0] eq "#"} continue
@@ -3190,7 +3199,7 @@ proc t9_byword {text} {
     regsub {;\s*#.*$} $l {} l
     # a captured blob is a LOCAL: it does not survive into the next proc. Without
     # this the taint on `info`/`txt` ran to end of file and named innocent files.
-    if {[regexp {^proc\s} $l]} { set wordy {} }
+    if {[regexp {^proc\s} $l]} { set wordy {} ; set listed {} }
     set hit 0
     if {[regexp {lrange\s+\[(?![^\]]*split)[^\]]*raw\s+info} $l]} { set hit 1 }
     if {[regexp {foreach\s+\{\s*[A-Za-z_]\w*\s+[A-Za-z_]\w*\s+[A-Za-z_]\w*\s*\}[^\n]*raw\s+info} $l]} { set hit 1 }
@@ -3198,10 +3207,24 @@ proc t9_byword {text} {
       if {[regexp "foreach\\s+\\{\\s*\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s*\\}\\s+\\\$${v}\\M" $l]} { set hit 1 }
       if {[regexp "l(range|index|length|replace|assign)\\s+\\\$${v}\\M" $l]} { set hit 1 }
     }
+    foreach v $listed {
+      # element 0 of a list-wrapped capture IS the blob: taking THAT apart by
+      # word is the idiom. `t9_el0` is the regexp for `[lindex $v 0]`.
+      set t9_el0 [format {\[lindex\s+\$%s\s+0\]} $v]
+      if {[regexp "foreach\\s+\\{\\s*\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s*\\}\\s+$t9_el0" $l]} { set hit 1 }
+      if {[regexp "l(range|index|length|replace|assign)\\s+$t9_el0" $l]} { set hit 1 }
+    }
     if {$hit} { lappend hits $l }
     if {[regexp {raw\s+info} $l] && ![regexp {rawinfo_parse} $l] && ![regexp {split} $l]} {
-      if {[regexp {catch\s*\{[^\}]*raw\s+info[^\}]*\}\s+([A-Za-z_]\w*)} $l -> v]} { lappend wordy $v }
-      if {[regexp {set\s+([A-Za-z_]\w*)\s+\[} $l -> v]} { lappend wordy $v }
+      # arm (e): `list [<the blob command>] ...` -- what is captured is a list
+      # whose element 0 is the blob, so the name goes on the other list.
+      set t9_aslist [regexp {\mlist\s+\[[^\]\[]*raw\s+info\s*\]} $l]
+      if {[regexp {catch\s*\{[^\}]*raw\s+info[^\}]*\}\s+([A-Za-z_]\w*)} $l -> v]} {
+        if {$t9_aslist} { lappend listed $v } else { lappend wordy $v }
+      }
+      if {[regexp {set\s+([A-Za-z_]\w*)\s+\[} $l -> v]} {
+        if {$t9_aslist} { lappend listed $v } else { lappend wordy $v }
+      }
     }
   }
   return $hits
@@ -3226,21 +3249,47 @@ proc t9_procdef {text name} {
   }
   return $n
 }
-# the LAST `save.c:<a>-<b>` citation carried by the comment block above $anchor.
+# the LAST citation of the printer carried by the comment block above $anchor,
+# as {function arm}. Issue 1919: the two comments cite it BY SYMBOL now
+# (`<function>()'s what == <n> arm in src/save.c`), because the line range they
+# carried had rotted twice; the rows below went on looking for a line range,
+# found none and stayed red on an untouched tree. A comment that goes back to
+# a line range answers {} here, and both rows are red again.
 proc t9_cite {text anchor} {
   set out {}
   foreach line [split $text "\n"] {
     if {[string match "*$anchor*" $line]} break
-    if {[regexp {save\.c:(\d+)-(\d+)} $line -> x y]} { set out [list $x $y] }
+    if {[regexp {([A-Za-z_]\w*)\(\)'s what == (\d+) arm in src/save\.c} $line -> fn arm]} {
+      set out [list $fn $arm]
+    }
   }
   return $out
 }
-# that citation's actual text in save.c, so a check can ask whether it RESOLVES
-# rather than whether it merely looks like a citation.
-proc t9_savec {root a b} {
-  if {$a eq {} || $b eq {}} { return {} }
-  set lines [split [r2_rd [file join $root src save.c]] "\n"]
-  return [join [lrange $lines [expr {$a - 1}] [expr {$b - 1}]] "\n"]
+# that citation's actual text in save.c -- the body of the `what == <arm>`
+# branch of <function> -- so a check can ask whether it RESOLVES rather than
+# whether it merely looks like a citation. {} when the function is not defined
+# in the file or has no such branch. The function runs from its definition (a
+# line at column 0 that names it and does not end in `;`) to the first `}` at
+# column 0; the branch from its `if(what == <arm>` line to the next
+# `} else` of the chain.
+proc t9_savec {root fn arm} {
+  if {$fn eq {} || $arm eq {}} { return {} }
+  set out {} ; set infn 0 ; set inarm 0
+  foreach line [split [r2_rd [file join $root src save.c]] "\n"] {
+    if {!$infn} {
+      if {[regexp "^\[A-Za-z_\]\[^;\]*\\m${fn}\\(\[^;\]*\$" $line]} { set infn 1 }
+      continue
+    }
+    if {$line eq "\}"} break
+    if {$inarm} {
+      if {[regexp {^\s*\}\s*else\M} $line]} break
+      lappend out $line
+    } elseif {[regexp "if\\(what == ${arm}\\M" $line]} {
+      set inarm 1
+      lappend out $line
+    }
+  }
+  return [join $out "\n"]
 }
 # a citation of the REMOVED proc that still names an xschem.tcl line number.
 # There is no line to name any more, so any hit is a dangling pointer.
@@ -3383,6 +3432,24 @@ set t9_hash "set msg \"slot #1: \[lrange \[$t9_cmd\] 2 end\]\""
 eqcheck SEL474-AP-detector-silent-on-a-trailing-comment \
   [list [llength [t9_byword $t9_cmt2]] [llength [t9_byword $t9_cmt3]] \
         [llength [t9_byword $t9_hash]]] {0 0 1}
+# ISSUE 1919, arm (e): the blob captured as element 0 of a list. The first
+# fixture is the shape SEL462 named in a suite that reads the blob by LINE (its
+# helper returns `list <blob> <another answer>`, and the rows split element 0
+# on newlines and index into element 1): no hit. The next two take element 0
+# apart by word and must fire, so the arm is not an exemption for anything
+# that says `list`. The fourth is the same helper returning the blob bare,
+# which is still arm (d). The last is the scope: the name is clean again in
+# the next proc.
+set t9_lw      "set after \[pg15_viewer {list \[$t9_cmd\] \[calc::wave_dest_cur\]}\]"
+set t9_lw_ok   "$t9_lw\nforeach ln \[split \[lindex \$after 0\] \"\\n\"\] { }\nset k \[lindex \[lindex \$after 1\] 1\]"
+set t9_lw_idx  "$t9_lw\nset f \[lindex \[lindex \$after 0\] 3\]"
+set t9_lw_each "$t9_lw\nforeach {n f t} \[lindex \$after 0\] { }"
+set t9_lw_bare "set info0 \[pg15_viewer {$t9_cmd}\]\nset n \[llength \$info0\]"
+set t9_lw_leak "proc a {} {\n$t9_lw\n}\nproc b {after} {\nreturn \[lindex \[lindex \$after 0\] 3\]\n}"
+eqcheck SEL476-AP-a-blob-captured-inside-a-list-is-read-by-element-not-by-word \
+  [list [llength [t9_byword $t9_lw_ok]] [llength [t9_byword $t9_lw_idx]] \
+        [llength [t9_byword $t9_lw_each]] [llength [t9_byword $t9_lw_bare]] \
+        [llength [t9_byword $t9_lw_leak]]] {0 1 1 1 0}
 # T-K is not "exactly one parser": the four line-wise readers must still BE
 # there. A tree with all of them deleted would pass SEL461 too.
 eqcheck SEL466-AP-the-line-wise-readers-are-all-still-there \
@@ -3420,28 +3487,44 @@ eqcheck SEL467-AP-the-slot-line-really-is-0507s-hazard \
 # only matched the shape of a citation would be satisfied by any number, so
 # these RESOLVE it: the cited range must contain the printer, and the range the
 # comment used to cite must not.
+#
+# ISSUE 1919. The two comments were restated BY SYMBOL (the function and its
+# branch) and these two rows were not: they still asked for `save.c:<a>-<b>`,
+# so on an untouched tree they read `0 0 0` against comments that were right.
+# They now resolve what the comments carry. The first two elements are as
+# before: the cited place contains the printer. The third is the control that
+# the resolver cuts ONE branch and not the function: the neighbouring branch of
+# the same function (the one that removes a file) must not contain the printer.
+# A citation that names a function save.c does not define, or a branch the
+# function does not have, resolves to nothing and reads `0 0 0`.
 set t9_wvcite [t9_cite $t9_wv {proc wviewer::rawinfo_parse}]
 eqcheck SEL468-AP-viewer-save-c-citation-resolves \
   [list [expr {[string first {" current} [t9_savec $r2_root [lindex $t9_wvcite 0] [lindex $t9_wvcite 1]]] >= 0}] \
         [expr {[string first {sim_type ?} [t9_savec $r2_root [lindex $t9_wvcite 0] [lindex $t9_wvcite 1]]] >= 0}] \
-        [expr {[string first {" current} [t9_savec $r2_root 1456 1465]] >= 0}]] \
+        [expr {[string first {" current} [t9_savec $r2_root [lindex $t9_wvcite 0] 3]] >= 0}]] \
   {1 1 0}
-# ase.tcl cites the same blob's format and had rotted the same way
-# (`save.c:1469-1477`). Both comments must now name the SAME printer.
-# ⚠ THIS CHECK DOES PIN src/save.c LINE NUMBERS, and the first draft's comment
-# here claimed the opposite. Measured in the fixer round on a /tmp copy: three
-# unrelated lines inserted ABOVE the printer and the cited window stops
-# containing `sim_type ?`, so SEL468's and SEL469's resolve elements go red --
-# and the `1469 1477` / `1456 1465` negative controls are literals besides.
-# That reddening is the POINT: a citation that no longer resolves has rotted
-# and must be restated (L9). When save.c moves, re-grep the `what == 4` printer
-# in extra_rawfile(), restate the two source comments AND the two literals
-# here; do not delete the check.
+# the resolver's own evidence, so `1 1 0` above is not what any text answers:
+# the neighbouring branch is FOUND (not empty) and is a different text, and a
+# function or a branch that is not there resolves to nothing.
+eqcheck SEL475-AP-the-citation-resolver-cuts-one-branch-and-finds-nothing-for-a-wrong-name \
+  [list [expr {[string length [t9_savec $r2_root [lindex $t9_wvcite 0] 3]] > 0}] \
+        [expr {[t9_savec $r2_root [lindex $t9_wvcite 0] 3] ne [t9_savec $r2_root [lindex $t9_wvcite 0] [lindex $t9_wvcite 1]]}] \
+        [t9_savec $r2_root no_such_function_in_save_c 4] \
+        [t9_savec $r2_root [lindex $t9_wvcite 0] 99] \
+        [t9_cite "# see src/save.c:1456-1465\nproc p {} {}" {proc p}]] \
+  {1 1 {} {} {}}
+# ase.tcl cites the same blob's format and had rotted the same way. Both
+# comments must name the SAME printer, and since issue 1919 both name it by
+# symbol, so these rows no longer pin a line of src/save.c: lines put in above
+# the printer leave them green, and they go red when the printer leaves the
+# branch the comments name, when the function is renamed, or when a comment
+# stops naming it. Then restate the two source comments; do not delete the
+# check. The third element is the control of SEL468 on another branch.
 set t9_asecite [t9_cite $t9_ase {proc ase::raw_indices}]
 eqcheck SEL469-AP-ase-cites-the-same-printer-and-it-resolves \
-  [list [expr {$t9_asecite eq $t9_wvcite}] \
+  [list [expr {$t9_asecite ne {} && $t9_asecite eq $t9_wvcite}] \
         [expr {[string first {" current} [t9_savec $r2_root [lindex $t9_asecite 0] [lindex $t9_asecite 1]]] >= 0}] \
-        [expr {[string first {" current} [t9_savec $r2_root 1469 1477]] >= 0}]] \
+        [expr {[string first {" current} [t9_savec $r2_root [lindex $t9_asecite 0] 5]] >= 0}]] \
   {1 1 0}
 # ...and no comment anywhere in src/ still points a reader at an xschem.tcl LINE
 # for a proc that is not there. results.tcl carried exactly that pointer.
@@ -3502,6 +3585,6 @@ xschem raw clear
 catch {test_scratch_drop $tmp}
 puts "----"
 puts "test_results_select: $npass passed, $fail failed"
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

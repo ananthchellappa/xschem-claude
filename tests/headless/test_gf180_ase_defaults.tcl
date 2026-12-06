@@ -45,7 +45,7 @@ foreach sec {typical res_typical mimcap_typical moscap_typical bjt_typical diode
   check_true "sm141064.ngspice defines .lib $sec" [expr {[regexp "\n\\.lib $sec\\y" "\n$mdl"]}]
 }
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)" } \
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } \
 else { puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

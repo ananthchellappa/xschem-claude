@@ -54,6 +54,17 @@
 # or, gated:
 #   tests/headless/run_suites.sh --logdir test_ase_log_seam_0207
 if {[catch {winfo exists .}]} { puts "RESULT: SKIP (needs Tk/X; the CIW pane is a witness)"; flush stdout; exit 0 }
+# ISSUE 1919: THE OTHER WITNESS IS THE ACTION LOG, AND WITHOUT ONE THE SUITE SAYS
+# SO INSTEAD OF RUNNING. Started with --nolog (the plain display arm of
+# run_suites.sh) it used to read 19 FAILED and then die on the CIW pane, on any
+# build, which reads as a defect of whatever change was being tested. No row
+# below can be judged without the log (see the paragraph above), so this is a
+# skip of the whole suite that names the spelling that runs it. The regression
+# driver's display arm passes --logdir, and that is where the suite is listed.
+if {[catch {xschem get actionlog_filename} _alf] || $_alf eq {}} {
+  puts "skip: every row -- no action log is open (started with --nolog, or without --logdir); run it as: tests/headless/run_suites.sh --logdir test_ase_log_seam_0207"
+  puts "RESULT: SKIP (needs --logdir; the action log is a witness)"; flush stdout; exit 0
+}
 update idletasks
 focus -force .drw
 update idletasks
@@ -1034,7 +1045,9 @@ ciw_show
 catch {rename ase::ui::dp_finish {}}
 catch {rename ase::ui::dp_finish_real ase::ui::dp_finish}
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)" } \
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } \
 else            { puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

@@ -1109,7 +1109,7 @@ check "WZ2 the file body reached its end (no group unwound into the outer catch)
 puts "----"
 puts "test_wave_hilight: $npass passed, $fail failed"
 if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
+  puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
   puts "RESULT: $fail FAILED ($npass passed)"

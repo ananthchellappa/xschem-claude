@@ -13,10 +13,41 @@
 #
 
 set nfail 0
+set npass 0
 proc check {desc got want} {
-  global nfail
-  if {$got eq $want} { puts "ok   - $desc" } \
+  global nfail npass
+  if {$got eq $want} { puts "ok   - $desc" ; incr npass } \
   else { puts "$desc (got '$got' want '$want'): FAIL" ; incr nfail }
+}
+
+# ISSUE 1919: THE WORK FOLDERS LIVE IN SCRATCH, NOT IN THE DIRECTORY THE SCRIPT
+# WAS STARTED FROM. They used to be `./wire_stub_work<n>`, each removed by the
+# line that closes its band; a band that stopped half way (band B5 did, on an
+# untouched tree, see below) left its folder where the script was started,
+# which for a launcher that starts xschem in the repository root is the root of
+# the checkout. tests/headless/scratch.tcl gives a folder of this process and
+# removes it when the script exits, also on a failing exit.
+source [file join [file dirname [info script]] headless scratch.tcl]
+set wsroot [test_scratch wire_stub_netlabel]
+# what this run finds in the two places a folder was ever left, BEFORE it does
+# anything, so the row at the foot blames this run only for what it made.
+set ws_dirs [lsort -unique [list [file normalize [pwd]] \
+               [file normalize [file join [file dirname [info script]] ..]]]]
+set ws_before {}
+foreach ws_d $ws_dirs { lappend ws_before {*}[glob -nocomplain -directory $ws_d wire_stub_work*] }
+
+# ISSUE 1919: `xschem add_pin_stubs` ANSWERS NOTHING, AND THAT IS THE PRODUCT'S
+# CHOICE, NOT A DEFECT. The verb goes through perform_action(), which writes
+# the one log line and clears the result on success; the count it used to
+# answer was given up on purpose when the verb was moved there (run_core()'s
+# add_pin_stubs arm in src/scheduler.c says so). The rows of bands B5 and B7
+# still compared the answer with the count and were red on an untouched tree.
+# The count is a fact of the sheet, so it is read there: the wires the call
+# added, beside the answer, which must be empty.
+proc add_stubs {args} {
+  set w0 [xschem get wires]
+  set r [xschem add_pin_stubs {*}$args]
+  return [list $r [expr {[xschem get wires] - $w0}]]
 }
 
 # ---------------------------------------------------------------------------
@@ -52,7 +83,7 @@ check "B1 no args errors" [catch {xschem get median}] 1
 # compare as unordered sets (sel_array order is not part of the contract)
 proc same_targets {desc got want} { check $desc [lsort $got] [lsort $want] }
 
-set wd [file normalize ./wire_stub_work]
+set wd [file join $wsroot wire_stub_work]
 file delete -force $wd ; file mkdir $wd
 set sym $wd/blk.sym
 set fp [open $sym w]
@@ -127,7 +158,7 @@ file delete -force $wd
 #     are RELATIONAL (robust to font metrics): the contract is S=median, H>0,
 #     L>2H, L on grid, and L the SMALLEST such grid multiple.
 # ---------------------------------------------------------------------------
-set wd3 [file normalize ./wire_stub_work3]
+set wd3 [file join $wsroot wire_stub_work3]
 file delete -force $wd3 ; file mkdir $wd3
 set sym3 $wd3/blk3.sym
 set fp [open $sym3 w]
@@ -169,7 +200,7 @@ file delete -force $wd3
 #     transformed through the instance rot/flip; start = pin abs coord, end =
 #     start + outward*L. Deterministic -> assert exact values. §4.3.
 # ---------------------------------------------------------------------------
-set wd4 [file normalize ./wire_stub_work4]
+set wd4 [file join $wsroot wire_stub_work4]
 file delete -force $wd4 ; file mkdir $wd4
 # cross.sym: body center (0,0); 4 pins on 4 sides at (-20,0)/(20,0)/(0,-20)/(0,20)
 set symx $wd4/cross.sym
@@ -223,7 +254,7 @@ file delete -force $wd4
 #     draws a wire stub + a lab_pin net-label out of each stub target, oriented
 #     so the text reads outward. One undo. Label = [instname_][prefix]pin[suffix].
 # ---------------------------------------------------------------------------
-set wd5 [file normalize ./wire_stub_work5]
+set wd5 [file join $wsroot wire_stub_work5]
 file delete -force $wd5 ; file mkdir $wd5
 set symc $wd5/cross.sym
 set fp [open $symc w]
@@ -249,7 +280,7 @@ proc fresh {sym} {
 
 fresh $symc
 set L [lindex [xschem pin_stub_sizing] 2]
-check "B5 whole instance -> 4 stubs" [xschem add_pin_stubs] 4
+check "B5 whole instance -> 4 stubs, and the verb answers nothing" [add_stubs] {{} 4}
 check "B5 4 wires created"           [xschem get wires] 4
 check "B5 4 lab_pins placed"         [expr {[xschem get instances]-1}] 4
 check "B5 default net names = pin names" [labels] {B L R T}
@@ -285,17 +316,17 @@ check "B5 combined"       [labels] {x1_p_B_s x1_p_L_s x1_p_R_s x1_p_T_s}
 # already-connected pins are skipped (wire the L pin at its abs coord (80,100))
 fresh $symc ; xschem unselect_all ; xschem wire 80 100 80 140
 xschem unselect_all ; xschem select instance x1
-check "B5 already-wired pin skipped -> 3 stubs" [xschem add_pin_stubs] 3
+check "B5 already-wired pin skipped -> 3 stubs" [add_stubs] {{} 3}
 check "B5 skipped label set (no L)"             [labels] {B R T}
 
 # selected-pins mode: only those pins
 fresh $symc ; xschem unselect_all ; xschem select pin x1 1 ; xschem select pin x1 3
-check "B5 selected pins -> 2 stubs" [xschem add_pin_stubs] 2
+check "B5 selected pins -> 2 stubs" [add_stubs] {{} 2}
 check "B5 selected labels"          [labels] {B R}
 
 # nothing to do -> 0, no change
 fresh $symc ; xschem unselect_all
-check "B5 nothing selected -> 0"        [xschem add_pin_stubs] 0
+check "B5 nothing selected -> 0"        [add_stubs] {{} 0}
 check "B5 no change when nothing to do" [list [xschem get wires] [expr {[xschem get instances]-1}]] {0 0}
 
 # a nameless pin (name="") yields an empty net name with no prefix/suffix -> skip it rather
@@ -310,7 +341,7 @@ close $fp
 xschem clear force
 xschem instance $symn 100 100 0 0 {name=xn}
 xschem unselect_all ; xschem select instance xn
-check "B5 nameless pin skipped -> 1 stub" [xschem add_pin_stubs] 1
+check "B5 nameless pin skipped -> 1 stub" [add_stubs] {{} 1}
 check "B5 only the named pin's label placed (no empty lab)" [labels] P
 
 # read-only view refuses the mutation via EVERY entry point (the command/menu path too, not
@@ -319,13 +350,20 @@ xschem clear force
 xschem instance $symc 100 100 0 0 {name=xr}
 xschem unselect_all ; xschem select instance xr
 xschem set readonly 1
-check "B5 read-only view -> add_pin_stubs refuses"  [xschem add_pin_stubs] 0
+# ISSUE 1919: the refusal is an ERROR that says what to do, since the verb got
+# the one read-only gate of perform_action(); the row expected a quiet 0, the
+# script died here on an untouched tree, and bands B6 and B7 never ran. The
+# read-only flag is put back in every case, so a red here cannot make the
+# rest of the script run on a sheet that refuses everything.
+set ro_rc [catch {xschem add_pin_stubs} ro_msg]
+check "B5 read-only view -> add_pin_stubs refuses, and says how to make the sheet editable" \
+  [list $ro_rc [string match {*read-only*Make Editable*} $ro_msg]] {1 1}
 check "B5 read-only view -> no mutation" [list [xschem get wires] [expr {[xschem get instances]-1}]] {0 0}
 xschem set readonly 0
-check "B5 editable again -> stubs added"            [xschem add_pin_stubs] 4
+check "B5 editable again -> stubs added"            [add_stubs] {{} 4}
 
 xschem clear force symbol
-check "B5 symbol-edit mode -> 0"        [xschem add_pin_stubs] 0
+check "B5 symbol-edit mode -> 0"        [add_stubs] {{} 0}
 
 file delete -force $wd5
 
@@ -365,7 +403,7 @@ check "B6 unknown action id rejected" [catch {xschem bind key 96 0 canvas edit.n
 #     labels carry the B3 MEDIAN size. Plus a headless render smoke that the
 #     labels really draw as text on the canvas (the "flag in the wind" GUI item).
 # ---------------------------------------------------------------------------
-set wd7 [file normalize ./wire_stub_work7]
+set wd7 [file join $wsroot wire_stub_work7]
 file delete -force $wd7 ; file mkdir $wd7
 
 # a 4-facing symbol (one pin per side), all pins unconnected
@@ -393,7 +431,7 @@ set L [lindex [xschem pin_stub_sizing] 2]
 # expected geometry per pin BEFORE mutating (compute_pin_stub_geom is connectivity-independent)
 set expgeom {}
 for {set k 0} {$k < 4} {incr k} { lappend expgeom [xschem pin_stub_geom 0 $k $L] }
-check "B7 end-to-end -> 4 stubs" [xschem add_pin_stubs] 4
+check "B7 end-to-end -> 4 stubs" [add_stubs] {{} 4}
 # targets are processed in pin order 0..3, so wire k and lab_pin (k+1) correspond to pin k
 set okw 1 ; set oki 1
 for {set k 0} {$k < 4} {incr k} {
@@ -419,7 +457,7 @@ close $fp
 xschem clear force
 xschem instance $symm 100 100 0 0 {name=xm}
 xschem unselect_all ; xschem select instance xm
-check "B7 mixed-size instance -> 3 stubs" [xschem add_pin_stubs] 3
+check "B7 mixed-size instance -> 3 stubs" [add_stubs] {{} 3}
 # median(0.15,0.6,0.3)=0.3 -> every label carries text_size_0=0.3 (NOT min 0.15 / max 0.6 / mean 0.35)
 set sizes {}
 for {set i 1} {$i <= 3} {incr i} { lappend sizes [xschem getprop instance $i text_size_0] }
@@ -445,4 +483,23 @@ check "B7 render smoke: 4 stub labels drawn (STUB_ x4)" [svgcount $svg STUB_] 4
 
 file delete -force $wd7
 
-if {$nfail == 0} { puts "ALL PASS (wire_stub_netlabel)" } else { puts "$nfail FAILURES (wire_stub_netlabel)" }
+# ISSUE 1919: nothing is left where the script was started, nor in the
+# repository root. A folder that stood there before this run is named in a
+# note and not counted; one that is new is this run's.
+set ws_after {}
+foreach ws_d $ws_dirs { lappend ws_after {*}[glob -nocomplain -directory $ws_d wire_stub_work*] }
+set ws_new {}
+foreach ws_f $ws_after { if {[lsearch -exact $ws_before $ws_f] < 0} { lappend ws_new $ws_f } }
+if {[llength $ws_before]} { puts "note: work folders of an earlier run, not this one's: $ws_before" }
+check "HY1 no work folder is left in the start directory or the repository root" $ws_new {}
+check "HY2 the work folders were made in this run's scratch folder, not beside the script's start" \
+  [list [file isdirectory $wsroot] [expr {[lsearch -exact $ws_dirs [file dirname $wsroot]] < 0}]] {1 1}
+
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); the older last line is kept for whoever greps it.
+if {$nfail == 0} {
+  puts "OVERALL: ok ($npass checks)"
+  puts "ALL PASS (wire_stub_netlabel)"
+} else {
+  puts "$nfail FAILURES (wire_stub_netlabel)"
+}

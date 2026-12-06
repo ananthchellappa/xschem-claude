@@ -83,10 +83,16 @@ proc check {name ok {info {}}} {
 # this in logdir_tests so LOG is always set in the real run; the guard keeps a bare
 # invocation from erroring. (deferred, NOT "skipped: no X" -- the effect is
 # X-independent, but the log site needs an open action log.)
+# issue 1919: this suite was written for a display AND a log (full_audit.sh runs it that way).
+# run_suites.sh now offers a log on the --nogui arm too; without Tk some of its rows fail or
+# the script dies, so that arm says that it did not run.
+if {[catch {winfo exists .}]} { puts "RESULT: SKIP (no Tk)"; flush stdout; exit 0 }
 set LOG [xschem get actionlog_filename]
 if {$LOG eq {}} {
   puts "deferred (no --logdir; the perform_action log site needs an open action log)"
-  puts "RESULT: ALL PASS"
+  # issue 1919: this arm checked NOTHING, and said ALL PASS. It is a skip, in the words
+  # run_suites.sh answers by running the suite again with --logdir.
+  puts "RESULT: SKIP (no log)"
   flush stdout
   exit 0
 }

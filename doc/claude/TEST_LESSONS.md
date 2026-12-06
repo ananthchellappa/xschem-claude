@@ -1136,6 +1136,27 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   them the change's. Before a gate that follows probes in the same clone, list what git
   ignores there and is new (`git status --short --ignored | /usr/bin/grep '~\.'`), and
   give reviewers a copy of the clone when the gate clone must stay clean.
+- **A suite that edits a sheet of the tree and exits leaves `<name>~.sch` beside it**
+  (issue 1919). The first edit runs `set_modify()` -> `write_backup()`; a script's `exit`
+  is a crash to the product, so the autosave stays. Either edit a copy in
+  `test_scratch` (when no row depends on where things are on the screen: a copy's
+  title block prints another path, so its full-view zoom is another), or set
+  `::autosave_backup 0` before the first load. `test_no_untitled_litter` rows F1 to F4
+  hold the second form for the suites that drag the fixtures of `tests/from_user`. A
+  suite that skips itself without a display leaves nothing there, so only the display
+  arm shows it.
+- **A no-log arm that prints `RESULT: ALL PASS` is a hollow pass** (issue 1919: thirty
+  suites did, after the word "deferred"). The line is `RESULT: SKIP (no log)`;
+  `run_suites.sh` answers it by running the suite again on the same arm with a private
+  `--logdir`, and its SKIP line now prints the suite's own reason.
+- **`RESULT: ALL PASS` under `run_suites.sh` says nothing about registration**: of the
+  suites of five families measured for issue 1919, most passed there and printed no
+  `OVERALL: ok` line. Measure with `regression_case_failed` on output captured as the
+  driver starts a case: in `tests/`, `--nogui` and no `--logdir` on one arm, a display and
+  `--logdir` on the other.
+- **A bash wrapper between a launcher and xschem loses the private start directory.** Bash
+  replaces an inherited `$PWD` that is not its working directory, and `$PWD` is where an
+  untitled buffer's autosave goes. Wrap in something that leaves the environment alone.
 
 ## 6. Measuring
 

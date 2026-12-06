@@ -8,13 +8,17 @@
 # canvas -> full zoom (canvas zoom changes).
 # Run under X with --pipe:
 #   ./src/xschem --pipe --script tests/headless/test_key_graph_context.tcl
+# ISSUE 1919: without Tk the suite died on `focus` and printed no verdict; it
+# now says that it did not run, in the words the drivers read as a skip.
+if {[catch {winfo exists .}]} { puts "RESULT: SKIP (needs Tk/X; real key events on a canvas)"; flush stdout; exit 0 }
 update idletasks
 focus -force .drw
 
 set fail 0
+set npass 0
 proc check {name ok detail} {
-  global fail
-  if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail }
+  global fail npass
+  if {$ok} { puts "ok:   $name $detail"; incr npass } else { puts "FAIL: $name $detail"; incr fail }
 }
 
 # Some canvas actions exercised below (e.g. Shift+A -> view.toggle_show_netlist)
@@ -30,7 +34,44 @@ set graph_use_ctrl_key 0
 
 # load a schematic with a graph rect at schematic coords 540,-740 .. 1200,-340
 set repo [file normalize [file join [file dirname [info script]] .. ..]]
-xschem load [file join $repo xschem_library examples tb_test_evaluated_param.sch]
+# ISSUE 1919: THE KEYS ARE PRESSED ON A COPY OF THE EXAMPLE, IN SCRATCH. Several
+# of the keys below edit the sheet (the autosave it left is larger than the
+# example); the product writes an autosave beside a sheet with unsaved edits
+# (set_modify() -> write_backup(), as for a user who edits and has not saved),
+# and the suite exits with the edits unsaved. Run on the example itself it left
+# `tb_test_evaluated_param~.sch` in the examples folder of the tree, every
+# time. The copy has the same graph at the same place; the two rows at the foot
+# say where the autosave went. scratch.tcl also gives the suite its stall bound.
+source [file join [file dirname [info script]] scratch.tcl]
+set kg_dir  [test_scratch key_graph_context]
+set kg_tree [file join $repo xschem_library examples tb_test_evaluated_param.sch]
+set kg_bak  [file join $repo xschem_library examples tb_test_evaluated_param~.sch]
+set kg_bak_before [file exists $kg_bak]
+set kg_sch  [file join $kg_dir tb_test_evaluated_param.sch]
+file copy -force $kg_tree $kg_sch
+# ...and the one symbol the example finds beside itself, so every instance of
+# the copy has its symbol (row FX0).
+file copy -force [file join $repo xschem_library examples test_evaluated_param.sym] \
+                 [file join $kg_dir test_evaluated_param.sym]
+# the example itself is only LOADED and measured (nothing is edited, so no
+# autosave), then the copy takes its place for everything below. The
+# full-view zoom of the copy is NOT the example's, and is not compared: the
+# title block of the sheet prints the sheet's own path, the copy's path is
+# longer, and the extent grows with it (measured with the copy in two folders
+# of different name lengths). The rows below compute every position from the
+# live zoom and origin, so they do not depend on it.
+proc kg_sheet {} {
+  set o [list [xschem get instances] [xschem get wires]]
+  for {set i 0} {$i < [xschem get instances]} {incr i} {
+    lappend o "[xschem getprop instance $i cell::name]:[xschem getprop instance $i cell::type]"
+  }
+  return $o
+}
+xschem load $kg_tree
+set kg_ref [kg_sheet]
+xschem load $kg_sch
+check "FX0 the scratch copy is the example: same instances and wires, every symbol found with its type" \
+  [expr {[kg_sheet] eq $kg_ref && [lindex $kg_ref 0] > 0}] "([lrange $kg_ref 0 1])"
 xschem zoom_full
 update idletasks
 
@@ -481,6 +522,18 @@ check "xschem bind super ... round-trips" [expr {
   [lsearch -exact [xschem bindings dump] {key 122 super canvas view.zoom_full}] >= 0 &&
   [xschem unbind key 122 super canvas] == 1 }] {}
 
-if {$fail == 0} { puts "RESULT: ALL PASS" } else { puts "RESULT: $fail FAILED" }
+# ISSUE 1919, what the suite leaves behind. HY2 is the control of HY1: the keys
+# did edit the copy and the product did write its autosave, beside the copy, so
+# "none in the tree" is not the answer of a run that wrote none. An autosave
+# that stood in the tree before this run is named in a note and not counted.
+if {$kg_bak_before} { puts "note: $kg_bak stood there before this run (an earlier run's, or a probe's)" }
+check "HY1 no autosave was left beside the example in the tree" \
+  [expr {$kg_bak_before || ![file exists $kg_bak]}] {}
+check "HY2 ...the autosave of this run is beside the copy, in scratch" \
+  [file exists [file join $kg_dir tb_test_evaluated_param~.sch]] {}
+
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

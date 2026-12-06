@@ -40,6 +40,10 @@ proc logcount {pat} {
 # Fixture: real schematic saved into the logdir; stub the disk/dialog helpers
 # (make_symbol_lcc writes files, the dialogs block under X).
 # --------------------------------------------------------------------------
+# issue 1919: the sheet is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite; with a log open it left a
+# `~` file beside the sheet (tests/headless/test_no_untitled_litter.tcl, rows F1 to F4).
+set ::autosave_backup 0
 xschem load xschem_library/examples/nand2.sch
 set logdir  [file dirname [xschem get actionlog_filename]]
 set scratch [file join $logdir key_msfs_gen.sch]
