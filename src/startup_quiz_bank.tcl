@@ -1942,16 +1942,20 @@ startup_quiz::add sens-ac-boxes-follow-mode {
 # Issue 1920.
 startup_quiz::add campaign-no-seed {
   type tf  kind shipped  topic {ASE-L campaigns}
-  q   {An ASE-L campaign with the Seed field left empty still gives every point its own
-       mismatch sample, and the same samples again the next time it is run.}
+  q   {On a bench that sets no seed of its own, an ASE-L campaign with the Seed field left
+       empty still gives every point its own mismatch sample, and the same samples again
+       the next time it is run.}
   ok  true
   why {ASE-L seeds such a campaign itself: the first point carries seed 1, the next 2 and
-       so on, as an ordinary run carries seed 1, and the note in the Campaign form says so.
-       Type a Seed (Simulation > Campaign...) to choose another. A seed row in
-       Simulation > Options... or a seed card on the sheet is left as it is and reaches
-       every point; the note then says what the points draw.}
+       so on, and the note in the Campaign form says so. Type a Seed
+       (Simulation > Campaign...) to choose another. A seed the bench sets is left as it
+       is: a row in Simulation > Options..., a seed card on the sheet, or a setseed and
+       reset in its control lines, as the sky130 Monte Carlo examples have. The note
+       then says what the points draw.}
   proof {[P_proc ::ase::campaign_noseed_note] && [P_proc ::ase::campaign_seed_default]
          && [P_body ::ase::campaign_noseed_note {so ASE-L seeds its points from}]
+         && [P_body ::ase::campaign_noseed_note {control lines seed the simulator themselves}]
+         && [P_proc ::ase::run_seed_stream]
          && [P_body ::ase::campaign_noseed_note {drawn the same at every point and on every run}]
          && [P_body ::ase::campaign_shard_seed {ase::campaign_seed_default}]
          && [P_body ::ase::campaign_seed_default {ase::run_seed_line}]

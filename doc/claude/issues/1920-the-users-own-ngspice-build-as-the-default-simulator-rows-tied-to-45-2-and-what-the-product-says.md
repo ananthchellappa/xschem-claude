@@ -269,6 +269,19 @@ above are closed by it.
 | `SC1`–`SC4` | campaigns that are run: the card under Seed 500 (the campaign wins) and under no Seed (the card stands); a setseed alone; a setseed and a reset |
 | `SR4c`, `SR6b`, `SR7b`, `SR7d`, `SH5b`, `NT4`, `NT4d` of `test_ase_campaign_1462`; `NS4c`, `NS4d`, `NS4j`, `NS4k`, `NS4l` of `test_ase_trnoise_1466` | the readers and the sentences as literals |
 
+**The close pass of item L** (the verification found one high and six medium defects;
+receipt `L-fix.md`, section "Close pass"). The run's echo is computed from the netlist
+that run renders from (`ase::campaign_run`), and the form's note says, for a bench with no
+netlist yet, that what the sheet sets is known once the netlist is made; a seed card
+inside a subcircuit is no seed; the order of `reset` and `setseed` on the sheet is kept; a
+line `option seed=` inside `.control` has a sentence of its own; the scan follows
+`.include` lines into files of up to a megabyte, three deep, and a file it did not read is
+named in the sentence; a setseed among the pre-commands is named as theirs; the tip
+`campaign-no-seed` holds for a bench that sets a seed in its control lines. Rows `SC0`,
+`SC5` to `SC12` (runs) and `HR1` (the Campaign form's own Run, display arm) of
+`test_ase_real_sim_1920`; `NS4l` of `test_ase_trnoise_1466`; `GR1d` of
+`test_ase_campaign_gui_1464`.
+
 ## Limits
 
 - Bands D and BG run only where the `show` printer is sound. With 45.2 first on PATH they
@@ -280,13 +293,15 @@ above are closed by it.
   bench is half a minute there). Nothing it checks was shortened.
 - The two notes for a seed row of the options speak of "what follows the seed": white and
   1/f noise do not, and what they do under such a row was not measured here.
-- A seed card inside an included file is not seen by `ase::seed_source`
-  (`ase::run_seed_user`'s declared limit): under a campaign with a Seed it still wins
-  over the campaign's card when the include stands above the place ASE-L writes its
-  options, and nothing says so.
-- Item L: the order of a `setseed` and a `reset` on the sheet is not read; a seed card of
-  the sheet that ngspice skips (`seed=0`) is not named; `option seed=` inside `.control`
-  was not measured under a campaign; the deck of a point of a campaign with no Seed
+- A seed card inside an included file is seen when the file is read (the close pass of
+  item L: up to a megabyte, three includes deep, `.include` lines only); one in a file
+  that was not read still wins over the campaign's card, and the note says that an
+  included file was not read and may set a seed.
+- Item L: a seed card of the sheet that ngspice skips (`seed=0`) is not named; what
+  `option seed=` inside `.control` seeds differs between builds and is not said, only that
+  the line is there; a hand-written netlist whose title line reads as a seed card is taken
+  for one; the Tran form's line, before the bench has a netlist, still speaks as for a
+  sheet with no seed text (older than item L); the deck of a point of a campaign with no Seed
   gains, beside its seed line, the read-back block every deck with a row of the options
   has (as under a typed Seed).
 

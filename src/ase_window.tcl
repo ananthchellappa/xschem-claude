@@ -24620,9 +24620,16 @@ proc ase::ui::camp_notes {key {st {}}} {
   ## ISSUE 1920, ITEM L: with the netlist the next run renders from, read as
   ## the options preview reads it (nothing is netlisted, created or moved): a
   ## sheet that sets the seed itself changes what the points carry.
-  set nlt {}
-  catch {set nlt [ase::ui::optsheet_netlist_text $key]}
-  catch {set out [ase::campaign_notes [ase::ui::camp_sim $key] $st $nlt]}
+  ## THE CLOSE PASS: A BENCH WITH NO NETLIST ON DISK YET IS NOT A SHEET WITH
+  ## NO SEED. The reader answers nothing until the bench was netlisted once,
+  ## and the note then said "ASE-L seeds its points" of a sheet whose seed
+  ## card it had not seen. With no netlist core is told so and says the
+  ## campaign's and the options' part alone (row HR1 of
+  ## test_ase_real_sim_1920: the form before and after its Run).
+  set nlt {} ; set full {}
+  catch {lassign [ase::ui::optsheet_netlist_read $key] nlt full}
+  catch {set out [ase::campaign_notes [ase::ui::camp_sim $key] $st $nlt \
+                    [expr {$full eq {} ? {unknown} : {known}}]]}
   return $out
 }
 

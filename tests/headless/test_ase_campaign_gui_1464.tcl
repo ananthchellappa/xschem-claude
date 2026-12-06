@@ -899,10 +899,15 @@ update
 ## ITEM L OF THE SECOND ROUND: with the field empty ASE-L seeds the points
 ## itself, and the note line says which seed each point carries, followed by
 ## what a seed does not reproduce, as under a typed Seed.
-check {GR1d with the Seed field emptied the form's own note line says that ASE-L seeds\
- the points and which seed each carries, the label beside the field says the\
- same in short, and neither promises that the draws differ} \
-  [list [lsearch -exact [split [q_cfg $gw.note -text] "\n"] {campaign: this campaign has no seed of its own, so ASE-L seeds its points from 1; shard N is seeded 1+N, so each point has its own draw, the same on every run, and a single point can be re-run on its own and give the same answer; type a Seed to choose another}] \
+## THE CLOSE PASS: the bench of this section has no netlist on disk yet, so
+## the note does not assume a sheet with no seed: it says the campaign's and
+## the options' part and that what the sheet sets is known once the netlist
+## is made. Row GR1e, which writes a netlist, holds the sentence of a sheet
+## that is known.
+check {GR1d with the Seed field emptied, on a bench with no netlist yet, the form's own note line says that ASE-L seeds\
+ the points unless the sheet itself sets a seed, which seed each then carries, and that what the sheet sets is known\
+ once the netlist is made; the label beside the field says the same in short, and neither promises that the draws differ} \
+  [list [lsearch -exact [split [q_cfg $gw.note -text] "\n"] {campaign: this campaign has no seed of its own and the bench's options set none: unless the sheet itself sets a seed, ASE-L seeds its points from 1 (shard N is seeded 1+N) and each point has its own draw, the same on every run; what the sheet sets is known once the netlist is made (Netlist, or Run)}] \
         [lindex [split [q_cfg $gw.note -text] "\n"] end] [q_cfg $gw.sd.why -text] \
         [regexp {differ the next time|differs every run|nothing here seeds} \
            "[q_cfg $gw.note -text] [q_cfg $gw.sd.why -text]"]] \

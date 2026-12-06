@@ -154,9 +154,16 @@ proc r_k4 {} {
 proc st_nl {sheet} {
   set card {} ; set ctl {}
   switch -- $sheet {
-    card { set card {.option seed=42} }
-    ss   { set ctl "setseed 42" }
-    ssr  { set ctl "setseed 42\nreset" }
+    card  { set card {.option seed=42} }
+    rcard { set card {.option seed=random} }
+    sub   { set card ".subckt blk a b\n.option seed=42\nrx a b 1k\n.ends" }
+    ss    { set ctl "setseed 42" }
+    ssr   { set ctl "setseed 42\nreset" }
+    rss   { set ctl "reset\nsetseed 42" }
+    copt  { set ctl "option seed=42" }
+    default {
+      if {[string match {inc:*} $sheet]} { set card ".include [string range $sheet 4 end]" }
+    }
   }
   set t "* seed\n"
   if {$card ne {}} { append t "$card\n" }
@@ -221,7 +228,7 @@ proc st_form_claims {sentences rowv} {
   set t [join $sentences "\n"]
   set main UNSAID
   foreach {frag claim} [list \
-    {exactly under the setseed of the sheet's own .control lines (setseed 42)} setseed \
+    {exactly under the setseed of the sheet's own .control lines (setseed 42): what ngspice draws during the run follows that, whatever seed the deck carries; change it on the sheet.} setseed \
     {exactly under the seed the netlist itself sets (seed=42 on a card of the sheet)} 42 \
     {because the netlist itself sets seed to} random \
     {exactly under the seed ASE-L adds to the deck (seed=1)} 1 \
@@ -353,7 +360,7 @@ check {STD2 a sheet with a seed card of its own: at a point of a campaign with S
   [list {{* seed} {.options seed=500} {.option seed=42}} 1 {1 2} 1 {.option seed=42}]
 
 if {[sim_kind_bin] eq {}} {
-  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 NS11 NS12 NS13 SC1 SC2 SC3 SC4 need ngspice on PATH"
+  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 NS11 NS12 NS13 SC0 SC1 SC2 SC3 SC4 SC5 SC6 SC7 SC8 SC9 SC10 SC11 SC12 HR1 need ngspice on PATH"
   check {K4 the reason bands D and BG give for not running says what was measured: an unsound printer, a printer that could not be measured, or the path of the scratch directory} \
     [r_k4] {1 1 0 1 {}}
   check {NS4 the Campaign form's Seed label says what an empty field does: ASE-L seeds the points itself, from the default seed, unless the bench sets one} \
@@ -1039,8 +1046,15 @@ check {NS13 a seed row ngspice skips (0, 0x10, 0b101) is told as that, with the 
 # run), two points at one temperature, each campaign run twice. The sheet's
 # own text is a seed card, a setseed in its .control lines, or a setseed and
 # a reset, as four of the sky130 example benches write it.
-proc sc_camp {tag sheet sweep} {
-  global scratch
+## THE CLOSE PASS: `said` is what the RUN said (the `notes` of the runner's
+## answer, which are the lines it echoes), not the note asked for beside it:
+## the runner asked for its note with no netlist, and a run over a sheet with
+## a seed card echoed "ASE-L seeds its points" over decks with the sheet's
+## seed alone. `asked` is the note asked for with the netlist; row SC0 holds
+## the two equal for every campaign of the band.
+set SC_ECHO_DIFFERS {}
+proc sc_camp {tag sheet sweep {opts {}}} {
+  global scratch SC_ECHO_DIFFERS
   set nl [st_nl $sheet]
   set dir [file join $scratch $tag]
   file delete -force $dir
@@ -1053,11 +1067,15 @@ proc sc_camp {tag sheet sweep} {
   dict set st analyses {{type tran enabled 1 step 1u stop 10u}}
   dict set st outputs {{expr v(out) plot 1 save 1}}
   dict set st measurements {{name vmax analysis tran kind max target v(out)} {name rmax analysis tran kind max target v(rnd)}}
+  dict set st options $opts
   dict set st sweep $sweep
-  set said [r_ans ase::campaign_notes ngspice $st $nl]
+  set asked [r_ans ase::campaign_notes ngspice $st $nl]
   set r [r_ans ase::campaign_run ngspice $st $nl]
   set status $r
   catch {set status [dict get $r status]}
+  set said NO-NOTES-IN-THE-RUNS-ANSWER
+  catch {set said [dict get $r notes]}
+  if {$said ne $asked} { lappend SC_ECHO_DIFFERS $tag }
   set exits {} ; set ag {} ; set rn {}
   catch {
     foreach row [lrange [ase::campaign_index_read $st] 1 end] {
@@ -1073,8 +1091,8 @@ proc sc_camp {tag sheet sweep} {
   return [dict create status $status exits $exits ag $ag rn $rn cards $cards said [lrange $said 1 end]]
 }
 ## One campaign run twice: `{ok agauss-values random-values repeats cards said}`.
-proc sc_two {tag sheet sweep} {
-  set a [sc_camp ${tag}a $sheet $sweep] ; set b [sc_camp ${tag}b $sheet $sweep]
+proc sc_two {tag sheet sweep {opts {}}} {
+  set a [sc_camp ${tag}a $sheet $sweep $opts] ; set b [sc_camp ${tag}b $sheet $sweep $opts]
   set num 1
   foreach v [concat [dict get $a ag] [dict get $a rn] [dict get $b ag] [dict get $b rn]] {
     if {![string is double -strict $v]} { set num 0 }
@@ -1084,6 +1102,7 @@ proc sc_two {tag sheet sweep} {
                 && [llength [dict get $a ag]] == 2 && $num}]
   return [dict create ok $ok ag [dict get $a ag] rn [dict get $a rn] \
             rep [expr {[dict get $a ag] eq [dict get $b ag] && [dict get $a rn] eq [dict get $b rn]}] \
+            four [llength [lsort -unique [concat [dict get $a ag] [dict get $b ag]]]] \
             cards [dict get $a cards] said [dict get $a said]]
 }
 proc sc_same {l} { return [expr {[lindex $l 0] eq [lindex $l 1]}] }
@@ -1128,9 +1147,222 @@ check {SC4 a setseed and a reset, as the sky130 example benches write it: under 
         [sc_same [dict get $SCRN ag]] [sc_same [dict get $SCRN rn]] [dict get $SCRN rep] [dict get $SCRN cards] \
         [dict get $SCRN said]] \
   [list 1 1 1 1 1 \
-        {campaign: the sheet's own .control lines run "setseed 42" and re-read the circuit: ngspice takes the seed card of the deck again at every re-read, so what it draws after one follows the seed card of the point's deck, not the setseed} \
+        {campaign: the sheet's own .control lines run "setseed 42" and then re-read the circuit: ngspice takes the seed card of the deck again at every re-read, so what it draws after one follows the seed card of the point's deck, not the setseed} \
         1 1 1 {{} {}} \
         [list {campaign: this campaign has no seed of its own, and the bench's own control lines seed the simulator themselves (setseed 42)} \
-              {campaign: the sheet's own .control lines run "setseed 42" and re-read the circuit, and ngspice takes no seed card from the points' decks: every point draws alike under that setseed, on every run; type a Seed and each point gets its own draw}]]
+              {campaign: the sheet's own .control lines run "setseed 42" and then re-read the circuit, and ngspice takes no seed card from the points' decks: every point draws alike under that setseed, on every run; type a Seed and each point gets its own draw}]]
+
+# ============================================================================
+# SC5 to SC12, SC0. THE CLOSE PASS: RUNS FOR THE STATES NO RUN HELD
+# ============================================================================
+# Band ST holds the sentences against a reader of the suite's own, which has
+# the blind spots of the code it judges. These rows run: a seed row of the
+# options together with a seed card on the sheet, the ordinary run's line for
+# a card and for a setseed, a card that asks for a new seed, a card inside a
+# subcircuit, `reset` before `setseed`, `option seed=` inside .control, and a
+# card in an included file (read, and too large to be read).
+proc sc_ord {tag sheet opts} {
+  global scratch ST_ROW
+  set nl [st_nl $sheet]
+  set st [ase::state_default]
+  dict set st design [dict create lib zzlib cell scb view schematic]
+  dict set st rundir [file join $scratch $tag]
+  dict set st simulator ngspice
+  dict set st options $opts
+  dict set st analyses {{type tran enabled 1 step 1u stop 10u}}
+  dict set st outputs {{expr v(out) plot 1 save 1}}
+  dict set st measurements {{name vmax analysis tran kind max target v(out)} {name rmax analysis tran kind max target v(rnd)}}
+  set rd [ase::rundir $st]
+  file delete -force $rd
+  file mkdir $rd
+  set nlf [file join $rd scb.spice]
+  set fd [open $nlf w] ; puts -nonewline $fd $nl ; close $fd
+  set sst $st
+  dict set sst analyses [list $ST_ROW]
+  set said NOREPORT
+  catch {set said [dict get [ase::stimuli_seed_report ngspice $sst $ST_ROW $nl] sentences]}
+  set rc NORUN
+  if {[catch {set rc [ase::wait [ase::run_deck $st $nlf]]} e]} { set rc "RAISED:$e" }
+  set ag NOVALUE ; set rn NOVALUE
+  foreach f [lsort [glob -nocomplain -type f [file join $rd *]]] {
+    if {[string match *.raw $f] || [file size $f] > 400000} { continue }
+    set t [r_slurp $f]
+    if {[regexp -line {^\s*vmax\s*=\s*(\S+)} $t -> v]} { set ag $v }
+    if {[regexp -line {^\s*rmax\s*=\s*(\S+)} $t -> v]} { set rn $v }
+  }
+  return [dict create rc $rc ag $ag rn $rn said $said]
+}
+proc sc_num {args} {
+  foreach d $args { foreach k {ag rn} { foreach v [dict get $d $k] { if {![string is double -strict $v]} { return 0 } } } }
+  return 1
+}
+set SC_SHEET_LINE {RTS noise repeats exactly under the seed the netlist itself sets (seed=42 on a card of the sheet), which ngspice takes before a row of Simulation > Options…; change it on the sheet.}
+set SC_SETSEED_LINE {RTS noise repeats exactly under the setseed of the sheet's own .control lines (setseed 42): what ngspice draws during the run follows that, whatever seed the deck carries; change it on the sheet.}
+set SC_CARD_NOTE {campaign: this campaign has no seed of its own and the netlist itself sets seed to 42 on a card of the sheet, which every point's deck carries: what follows the seed is drawn the same at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run}
+set OC0 [sc_ord soc0 card {}]
+set OC7 [sc_ord soc7 card {{name seed value 7}}]
+set OC8 [sc_ord soc8 card {{name seed value 8}}]
+set OP7 [sc_ord sop7 plain {{name seed value 7}}]
+set SCO7 [sc_two sco7 card $SC_N {{name seed value 7}}]
+set SCO5 [sc_two sco5 card $SC_S {{name seed value 7}}]
+puts "MEASURE SC5 simulator=[sim_kind_banner] ordinary run, agauss / random source: sheet card and no row [dict get $OC0 ag] / [dict get $OC0 rn],\
+ row 7 [dict get $OC7 ag] / [dict get $OC7 rn], row 8 [dict get $OC8 ag] / [dict get $OC8 rn] ; no card, row 7 [dict get $OP7 ag] / [dict get $OP7 rn] ;\
+ points, card and row 7: no Seed [dict get $SCO7 ag], Seed 500 [dict get $SCO5 ag]"
+check {SC5 a seed row of the options together with a seed card on the sheet: an ordinary run draws the card's values whatever the row holds (none, 7, 8), not the row's, and the Tran form's line says the card is taken before the row; the points of a campaign with no Seed draw alike under the card and are told so, those of a campaign seeded 500 draw the values of a sheet with no card} \
+  [list [sc_num $OC0 $OC7 $OC8 $OP7] [list [dict get $OC0 rc] [dict get $OC7 rc] [dict get $OC8 rc]] \
+        [expr {[dict get $OC7 ag] eq [dict get $OC0 ag] && [dict get $OC8 ag] eq [dict get $OC0 ag]}] \
+        [expr {[dict get $OC7 rn] eq [dict get $OC0 rn] && [dict get $OC8 rn] eq [dict get $OC0 rn]}] \
+        [expr {[dict get $OC0 ag] eq [lindex [dict get $SCCN ag] 0]}] [expr {[dict get $OP7 ag] ne [dict get $OC7 ag]}] \
+        [dict get $OC7 said] \
+        [dict get $SCO7 ok] [sc_same [dict get $SCO7 ag]] [dict get $SCO7 rep] [expr {[dict get $SCO7 ag] eq [dict get $SCCN ag]}] \
+        [lindex [dict get $SCO7 said] 0] \
+        [dict get $SCO5 ok] [expr {[dict get $SCO5 ag] eq [dict get $SCP5 ag]}] [dict get $SCO5 rep]] \
+  [list 1 {0 0 0} 1 1 1 1 [list $SC_SHEET_LINE] 1 1 1 1 $SC_CARD_NOTE 1 1 1]
+set OS7 [sc_ord sos7 ss {{name seed value 7}}]
+set OS8 [sc_ord sos8 ss {{name seed value 8}}]
+check {SC6 the ordinary run's line for a setseed on the sheet: what is drawn during the run is the setseed's under seed 7 and under seed 8 in the options (one value, the one the points drew), what is drawn while the netlist is read follows the row (two values), and the line says so} \
+  [list [sc_num $OS7 $OS8] [expr {[dict get $OS7 rn] eq [dict get $OS8 rn]}] \
+        [expr {[dict get $OS7 rn] eq [lindex [dict get $SCS5 rn] 0]}] \
+        [expr {[dict get $OS7 ag] ne [dict get $OS8 ag]}] [dict get $OS7 said]] \
+  [list 1 1 1 1 [list $SC_SETSEED_LINE]]
+set OR1 [sc_ord sor1 rcard {}]
+set OR2 [sc_ord sor2 rcard {{name seed value 7}}]
+set SCRC [sc_two scrc rcard $SC_N]
+check {SC7 a card on the sheet that asks for a new seed at every start (.option seed=random): two ordinary runs draw two values, with a seed row in the options too, and the line says the sheet's card is why; the points of a campaign with no Seed draw four values in two points and two runs and are told they are drawn afresh} \
+  [list [sc_num $OR1 $OR2] [expr {[dict get $OR1 ag] ne [dict get $OR2 ag]}] [dict get $OR2 said] \
+        [dict get $SCRC ok] [dict get $SCRC four] [lindex [dict get $SCRC said] 0]] \
+  [list 1 1 [list {RTS noise is drawn afresh on every run, because the netlist itself sets seed to random on a card of the sheet, which ngspice takes before a row of Simulation > Options…; give it a number on the sheet and it repeats exactly.}] \
+        1 4 {campaign: this campaign has no seed of its own and the netlist itself sets seed to random on a card of the sheet, which every point's deck carries: what follows the seed is drawn afresh at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run}]
+set SCSB [sc_two scsb sub $SC_N]
+check {SC8 a seed card inside a subcircuit is no seed of the sheet (ngspice does not take it there): a campaign with no Seed is seeded by ASE-L as on a sheet with no seed text, its points draw the values of that sheet, and it is told that} \
+  [list [dict get $SCSB ok] [expr {[dict get $SCSB ag] eq [dict get $SCPN ag]}] [expr {[dict get $SCSB rn] eq [dict get $SCPN rn]}] \
+        [dict get $SCSB rep] [lindex [dict get $SCSB said] 0] \
+        [r_ans ase::seed_source ngspice [st_state {} {}] [st_nl sub]]] \
+  [list 1 1 1 1 $NS_SAID {default 1}]
+set SCRS [sc_two scrs rss $SC_S]
+check {SC9 reset BEFORE setseed on the sheet: the setseed is the last word, so what is drawn during the run is its value at every point (the value of a setseed alone) while what is drawn as the netlist is read follows the points' seeds; the note is the one of a setseed with no re-read after it} \
+  [list [dict get $SCRS ok] [expr {[dict get $SCRS ag] eq [dict get $SCP5 ag]}] [sc_same [dict get $SCRS rn]] \
+        [expr {[dict get $SCRS rn] eq [dict get $SCS5 rn]}] [dict get $SCRS rep] [lindex [dict get $SCRS said] end]] \
+  [list 1 1 1 1 1 $SC_BARE]
+set SCCO [sc_two scco copt $SC_S]
+puts "MEASURE SC10 simulator=[sim_kind_banner] option seed=42 inside .control under Seed 500: agauss [dict get $SCCO ag], random source [dict get $SCCO rn]"
+check {SC10 a line that sets the seed option inside the sheet's .control (option seed=42) under a campaign seeded 500: what is drawn as the netlist is read follows the points' seeds; what is drawn during the run is one of the two things measured (one value at both points on a build that takes the line as a seed, the points' own values on one that does not); and the note says the line is there, that builds differ, and what to do} \
+  [list [dict get $SCCO ok] [expr {[dict get $SCCO ag] eq [dict get $SCP5 ag]}] \
+        [expr {[sc_same [dict get $SCCO rn]] || [dict get $SCCO rn] eq [dict get $SCP5 rn]}] [dict get $SCCO rep] \
+        [lindex [dict get $SCCO said] end]] \
+  [list 1 1 1 1 {campaign: the bench's own control lines set the seed option themselves ("option seed=42"): ngspice builds differ in what that seeds, and on some of them what is drawn during the run is then the same at every point; take the line out, or check the spread of the points}]
+## An included file with a seed card: one the scan reads, and one past the
+## size the scan takes for a model library (ase::run_seed_include_max).
+set sc_small [file join $scratch sc_corner.cir]
+set fd [open $sc_small w] ; puts $fd "* a corner file\n.option seed=42" ; close $fd
+set sc_big [file join $scratch sc_models.cir]
+set fd [open $sc_big w]
+puts $fd "* a file past the size the scan reads"
+puts -nonewline $fd [string repeat "* [string repeat x 76]\n" [expr {[r_ans ase::run_seed_include_max] / 79 + 2}]]
+puts $fd ".option seed=42"
+close $fd
+set SCI5 [sc_two sci5 inc:$sc_small $SC_S]
+set SCIN [sc_two scin inc:$sc_small $SC_N]
+set SCU5 [sc_two scu5 inc:$sc_big $SC_S]
+check {SC11 a seed card in a file the netlist includes, which the scan reads: under a campaign seeded 500 the campaign's card is written above the include line and wins (the values of a sheet with no card) and the note names the file; with no Seed the file's card stands, the points draw alike under it and are told so, with the file's name} \
+  [list [dict get $SCI5 ok] [expr {[dict get $SCI5 ag] eq [dict get $SCP5 ag]}] [dict get $SCI5 rep] \
+        [lindex [lindex [dict get $SCI5 cards] 0] 0] [lindex [dict get $SCI5 said] end] \
+        [dict get $SCIN ok] [expr {[dict get $SCIN ag] eq [dict get $SCCN ag]}] [lindex [dict get $SCIN said] 0]] \
+  [list 1 1 1 {2:.options seed=500} \
+        {campaign: the netlist includes a file with a seed card (seed=42 in sc_corner.cir): each point's deck carries the campaign's seed above it, and ngspice takes the first seed card it reads, so the campaign's seed decides; ngspice warns that it found more than one} \
+        1 1 {campaign: this campaign has no seed of its own and the netlist itself sets seed to 42 in sc_corner.cir, a file it includes, which every point's deck carries: what follows the seed is drawn the same at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run}]
+check {SC12 an included file the scan does not read (larger than the size it takes for a model library): the note of a campaign seeded 500 ends with the clause that the file was not read and may set a seed, and here it does: every point draws alike under the file's card} \
+  [list [expr {[file size $sc_big] > [r_ans ase::run_seed_include_max]}] [dict get $SCU5 ok] \
+        [sc_same [dict get $SCU5 ag]] [expr {[dict get $SCU5 ag] eq [dict get $SCCN ag]}] [lindex [dict get $SCU5 said] 0]] \
+  [list 1 1 1 1 {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer; an included file that was not read (sc_models.cir) may set a seed of its own, which the simulator would take first: every point would then draw alike under it}]
+check {SC0 what each campaign of this band echoed when it ran (the notes of the runner's answer) is the note asked for with that run's netlist: no run said one thing over decks that carry another} \
+  $SC_ECHO_DIFFERS {}
+
+# ============================================================================
+# HR1. THE CAMPAIGN FORM'S OWN RUN, ON A SHEET WITH A SEED CARD (display only)
+# ============================================================================
+# The close pass. A schematic with a code block `.option seed=42`, Simulation >
+# Campaign, the Seed box empty, Run. Before the run the bench has no netlist:
+# the note line must not say what a sheet with no seed gets. The run's echo is
+# held against the decks of that run.
+if {[info exists ::has_x] && [info commands winfo] ne {}} {
+  set ::HR_ECHOED {}
+  rename ::ase::echo ::ase::hr_echo_real
+  proc ::ase::echo {msg {tag {}}} { lappend ::HR_ECHOED $msg ; return [::ase::hr_echo_real $msg $tag] }
+  set hr_lib [file join $scratch hrlib]
+  file mkdir [file join $hr_lib bench schematic]
+  set f [::open [file join $hr_lib bench schematic bench.sch] w]
+  puts -nonewline $f "v {xschem version=3.4.8 file_version=1.3}
+G {}
+K {}
+V {}
+S {}
+E {}
+N 600 -330 700 -330 {lab=A}
+C {devices/vsource} 600 -300 0 0 {name=V1 value=\"'agauss(1,0.1,1)'\"}
+C {devices/gnd} 600 -270 0 0 {name=GND1 lab=GND}
+C {devices/lab_wire} 650 -330 0 0 {name=lA lab=A}
+C {devices/code_shown} 900 -300 0 0 {name=s1 only_toplevel=false value=\".option seed=42\"}
+"
+  ::close $f
+  set f [::open [file join $scratch hr_library.defs] w]
+  puts $f "DEFINE hrlib $hr_lib"
+  puts $f "DEFINE devices [file join $repo xschem_libs_newsym devices]"
+  ::close $f
+  set ::XSCHEM_LIBRARY_DEFS [file join $scratch hr_library.defs]
+  set ::library_registry_defs_only 1
+  set ::XSCHEM_LIBRARY_PATH {}
+  set hr_got RAISED
+  catch {
+    library_new_view hrlib bench ngspice_state1 ngspice_state1
+    set hr_path [xschem cellview_path hrlib/bench ngspice_state1]
+    set hr_key [ase::session_key hrlib bench ngspice_state1]
+    ase::session_open $hr_key [file normalize $hr_path]
+    set hr_st [ase::session_state $hr_key]
+    dict set hr_st rundir [file join $scratch hr_run]
+    dict set hr_st simulator ngspice
+    dict set hr_st analyses {{type tran enabled 1 step 1u stop 10u}}
+    dict set hr_st outputs {{expr v(a) plot 1 save 1}}
+    dict set hr_st measurements {{name vmax analysis tran kind max target v(a)}}
+    dict set hr_st sweep [dict create enabled 1 axes {{kind temp values {27 27}}}]
+    ase::session_update $hr_key $hr_st
+    ase::open_state hrlib bench ngspice_state1
+    update
+    set hr_top [ase::ui::window_for $hr_key]
+    $hr_top.mb.sim invoke [ase::ui::lbl_camp_menu]
+    update
+    set hr_w $hr_top.camp
+    set hr_before [$hr_w.note cget -text]
+    set ::HR_ECHOED {}
+    set hr_res [ase::ui::camp_run $hr_key]
+    update
+    set hr_after [$hr_w.note cget -text]
+    set hr_vals {} ; set hr_cards {}
+    set hr_st2 [ase::session_state $hr_key]
+    foreach row [lrange [ase::campaign_index_read $hr_st2] 1 end] { lappend hr_vals [lindex $row end] }
+    foreach sd [lsort [glob -nocomplain -type d [file join [ase::campaign_dir $hr_st2] shard-*]]] {
+      foreach dk [glob -nocomplain [file join $sd *_ase.spice]] {
+        lappend hr_cards [lmap c_ [st_cards [r_slurp $dk]] { regsub {^[0-9]+:} $c_ {} }]
+      }
+    }
+    set hr_seedsaid {}
+    foreach m $::HR_ECHOED { if {[string match {ase: campaign: this campaign has no seed*} $m]} { lappend hr_seedsaid [string range $m 5 end] } }
+    set hr_got [list [dict get $hr_res status] \
+      [regexp -all {so ASE-L seeds its points from 1; shard N} $hr_before] \
+      [expr {[string first {what the sheet sets is known once the netlist is made (Netlist, or Run)} $hr_before] >= 0}] \
+      $hr_seedsaid $hr_cards \
+      [expr {[llength $hr_vals] == 2 && [string is double -strict [lindex $hr_vals 0]] && [lindex $hr_vals 0] eq [lindex $hr_vals 1]}] \
+      [expr {[string first $SC_CARD_NOTE $hr_after] >= 0}]]
+    catch {destroy $hr_w} ; catch {destroy $hr_top}
+    update
+  } hr_err
+  if {$hr_got eq {RAISED}} { set hr_got "RAISED:$hr_err" }
+  rename ::ase::echo {}
+  rename ::ase::hr_echo_real ::ase::echo
+  check {HR1 the Campaign form on a sheet with a code block .option seed=42, the Seed box empty: before the run (no netlist of the bench yet) the note line does not say that ASE-L seeds the points and says that what the sheet sets is known once the netlist is made; Run echoes that the netlist itself sets seed to 42 and the points draw the same, both decks carry the sheet's card and no seed of ASE-L's, both points draw one value, and the note line then says what the run said} \
+    $hr_got [list done 0 1 [list $SC_CARD_NOTE] {{{.option seed=42}} {{.option seed=42}}} 1 1]
+} else {
+  puts "skip: HR1 the Campaign form's own Run on a sheet with a seed card needs a display"
+}
 
 r_finish

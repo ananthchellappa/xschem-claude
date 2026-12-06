@@ -4749,9 +4749,40 @@ Measured on ngspice 54 and on 45.2, the same on both (receipt
 
 The campaign note says each of these in the adapter's words (`ase::campaign_sheet_notes`,
 hook `campaign_sheet_notes`); the Tran form's line names the sheet's card or its setseed
-where that is what RTS noise and random sources follow. Declared limits: a seed card inside
-an included file is not seen; the order of a setseed and a reset is not read; a seed card
-of the sheet that ngspice skips (`seed=0`) decides nothing and is not named.
+where that is what RTS noise and random sources follow.
+
+**The close pass (2026-12-06, after the verification of item L), each measured on both
+simulators:**
+
+* **The run says what its own netlist holds.** `ase::campaign_run` hands the netlist it
+  renders from to `ase::campaign_notes` (it did not, and a run over a sheet with a seed
+  card echoed "ASE-L seeds its points" over decks that carried the sheet's seed alone).
+  The Campaign form, for a bench with no netlist on disk yet, tells core so (`sheet`
+  `unknown`): the note then says the campaign's and the options' part and that what the
+  sheet itself sets is known once the netlist is made.
+* **A seed card inside a subcircuit** (a code block on a lower sheet) is no seed: ngspice
+  does not take it there. The scan (`ase::run_seed_events`) passes over `.subckt` bodies
+  and over the body of a library section.
+* **A seed card in an included file** is one: the file stands where its `.include` line
+  is. The scan follows include lines (not `.lib <file> <section>`) into files it can
+  read, up to `ase::run_seed_include_depth` deep (three) and `ase::run_seed_include_max`
+  bytes (a megabyte: a file a designer writes is kilobytes, a foundry model file is
+  megabytes; what a file held is kept until its size or time changes). A file that was not
+  read is named in one clause of the sentence that says what the points carry ("an
+  included file that was not read (models.cir) may set a seed of its own ...") and in one
+  sentence of the Tran form.
+* **The order of `reset` and `setseed` is the sheet's** (`ase::run_seed_stream`: the last
+  setseed, and whether a re-read comes after it). `reset` and then `setseed 42` is a
+  setseed with no re-read after it: what is drawn during the run is 42's at every point.
+* **`option seed=42` inside `.control`** seeds what is drawn during the run on ngspice 54
+  and does nothing on 45.2, so no sentence says what it seeds; the note says the line is
+  there, that builds differ, and what to do (take it out, or check the spread).
+* **A setseed among the bench's pre-commands or an analysis's verbatim lines** is named as
+  theirs, not as the sheet's.
+
+Declared limits: a hand-written netlist whose title line reads as a seed card is taken for
+one; a seed card that ngspice skips (`seed=0`) decides nothing and is not named; an
+include whose path holds a variable is not read (and is named as not read).
 
 #### Where the seed of a deck comes from (`ase::seed_source`, the close pass of issue 1920)
 

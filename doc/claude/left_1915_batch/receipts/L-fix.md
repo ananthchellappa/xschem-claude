@@ -493,3 +493,211 @@ Started 07:21, the last suite 08:01, the guards taken out by 08:05, this receipt
 about 47 minutes of the 80.
 The machine was fast today (a suite of this family ends in under ten seconds), which is
 why the whole family could be run.
+
+## Close pass (2026-12-06, 08:25 on; the verifier's report `/home/analog/gbs15/driver/verify_L.md`)
+
+On top of `b006c5bb1`, left uncommitted. Each finding was probed first; all reproduced.
+Raw decks for M1 to M4 and the `seed=random` card: `ng2/*.cir`, `ng2/raw.log`, each deck
+twice on both simulators.
+
+| deck (`ng2/`) | ngspice 54: agauss / trrandom | ngspice 45.2 | says |
+|---|---|---|---|
+| `.option seed=42` inside `.subckt`, no other seed | 5.30213e-01 / 1.74784e+00 (the unseeded values) | two values each | the card is not taken (M2) |
+| the same, `seed=500` in the deck | 500's, no warning | 500's | |
+| `reset`, `setseed 42`, card 500 / 501 | 500's and 501's / 1.37734e+00 at both | the same | the setseed is the last word for the run's draws (M3) |
+| `reset`, `setseed 42`, no card | 4.78376e-01 twice / 1.37734e+00 | two values / 1.377345e+00 | |
+| `option seed=42` in `.control`, card 500 / 501 | 500's and 501's / 1.37734e+00 at both | 500's and 501's for both | builds differ (M4) |
+| `option seed=42` in `.control`, no card | 5.30213e-01 / 1.37734e+00 | two values each | |
+| `.include corner.cir` (holds `seed=42`) above `seed=500` | 42's, one warning | 42's | the file's card stands where the include is (M1) |
+| `seed=500` above the include | 500's, one warning | 500's | so the card's place cures it |
+| `.option seed=random` | two values | two values | |
+
+**H1: CURED.** `ase::campaign_run` hands its netlist to `ase::campaign_notes`; it is the
+only place a campaign note is said by a run (the form's note line is the other reader, and
+`ase::campaign_rerun` says none). `ase::ui::camp_notes` tells core when the bench has no
+netlist on disk (`sheet` `unknown`, by the full text of `ase::ui::optsheet_netlist_read`,
+not the reduced copy); `ase::campaign_notes` and `ase::campaign_noseed_note` then say the
+campaign's and the options' part and that what the sheet sets is known once the netlist is
+made. Rows: `SC0` (for every campaign of band SC the `notes` of the runner's answer are
+the note asked for with that netlist) and every SC row now reads the run's own notes;
+`HR1` (display arm: a schematic with a code block `.option seed=42`, Simulation >
+Campaign, Seed box empty, `ase::ui::camp_run`: the note before, the echo, the decks, the
+draws, the note after); `GR1d` of `test_ase_campaign_gui_1464` (the form with no netlist).
+
+**M2: CURED.** `ase::run_seed_events` passes over `.subckt` ... `.ends` (and the body of a
+library section). Row `SC8` (run: the points draw the default's values, decks `seed=1`,
+`seed=2`), `NS4l`.
+
+**M3: CURED.** `ase::run_seed_stream` reads the lines in the order the simulator runs them
+(the netlist's own block, the pre-commands, the verbatim lines) and answers the last
+setseed and whether a re-read comes after it. `reset` then `setseed` is a setseed with no
+re-read after it (sentence 5). Sentences 6 and 7 say "and then re-read". Row `SC9` (run,
+both simulators), `NS4l`.
+
+**M4: CURED by a sentence that claims no more than both simulators do** (20 and 21
+below): new adapter hook `user_reread_line` (`reset`, `mc_source`) tells a re-read from a
+line that sets the seed option. Row `SC10` (run: read-time draws follow the points' seeds
+on both; run-time draws are one of the two measured behaviours), `NS4l`.
+
+**M1: CURED, bounded.** The scan follows `.include` (and `.inc`) lines in place, not `.lib
+<file> <section>`. **Size: 1 MiB** (`ase::run_seed_include_max`): a stimulus, corner or
+option file a designer writes is kilobytes and a foundry model file is megabytes; a
+megabyte is cheap because what a file held is kept until its size or time changes
+(`ase::run_seed_file_events`), which matters since the form's note is recomputed at every
+keystroke. **Depth: 3** (`ase::run_seed_include_depth`): the netlist, a file it includes,
+one that file includes; deeper is a library. A relative name is looked for in the bench's
+run directory, the campaign's bench for a point, `::netlist_dir` and the working directory
+(`ase::run_seed_dirs`). A card found in a file moves the campaign's card to line 2 as a
+card of the sheet does; a file that was not read (too large, too deep, not found) is named
+in a clause (18, 19). Rows `SC11` (a read include: Seed 500 wins, decks line 2; no Seed:
+alike, the file named), `SC12` (an include of more than a megabyte with `seed=42` at its
+end: the clause, and the points do draw alike), `NS4l` (an include that is not found).
+Consequence: a bench that `.include`s a large model or cell library gets that clause in
+its campaign note and one more sentence in the Tran form.
+
+**M5: CURED.** Tip `campaign-no-seed` reworded (below); its proof also holds the sentence of
+a bench whose control lines seed the simulator; `test_startup_quiz` passes.
+
+**M6: CURED.** Runs beside SC1 to SC4, both simulators: `SC5` (a seed row of the options
+with a card on the sheet: ordinary run and points), `SC6` (the ordinary run's line for a
+setseed), `SC5`/`SC6` hold the SHEET and SETSEED lines of the Tran form against runs,
+`SC7` (a `seed=random` card: ordinary runs and points), `SC8` to `SC12` as above.
+`test_ase_real_sim_1920` now takes 8 s on each arm with the user's build and 6 s with
+45.2 (load 5; `sum.txt`), where it took 7 to 9 s before the close pass: the runs added are
+tens of milliseconds each.
+
+**Lows.** L2 cured (a setseed among the pre-commands or an analysis's verbatim lines is
+named as theirs: "the bench's pre-commands", "the verbatim lines of an analysis", with
+"change it there"; row `NS4l`). L4 LEFT: the forms hand the scan a reduced netlist with
+the title line gone, so the first line cannot be passed over as a title (declared limit;
+hand-written netlists only). L3 LEFT: the form shows the refusal in place of the notes and
+the run is refused, so the sentence is never read. L1, L5, L6, L7: as the verifier wrote,
+nothing to cure (L5: the warning is in each point's log only; L6 is in "Existing benches"
+above). Suspicion 3 of the report (the Tran form's line before the bench has a netlist
+speaks as for a sheet with no seed text) is older than item L and LEFT; it is in the
+issue's limits.
+
+### Sentences of the close pass, word for word
+
+New:
+
+16. The Campaign form's note for a bench with no netlist yet, no Seed and no seed row:
+    `campaign: this campaign has no seed of its own and the bench's options set none:
+    unless the sheet itself sets a seed, ASE-L seeds its points from 1 (shard N is seeded
+    1+N) and each point has its own draw, the same on every run; what the sheet sets is
+    known once the netlist is made (Netlist, or Run)`
+17. The same form, no netlist yet, a Seed typed or a seed row in the options (one line
+    more under the note): `campaign: what the sheet itself sets (a seed card, a setseed in
+    its control lines) is known once the netlist is made (Netlist, or Run), and this note
+    then says it`
+18. A clause at the end of the sentence that says what the points carry (1, 2, the
+    options' two, "seeded from 500; ..."), when an include was not read: `; an included
+    file that was not read (sc_models.cir) may set a seed of its own, which the simulator
+    would take first: every point would then draw alike under it`
+19. The Tran form, the same case: `An included file that was not read (sc_models.cir) may
+    set a seed of its own, which ngspice would take first.`
+20. `campaign: the bench's own control lines set the seed option themselves ("option
+    seed=42"): ngspice builds differ in what that seeds, and on some of them what is drawn
+    during the run is then the same at every point; take the line out, or check the spread
+    of the points`
+21. With no Seed over such a line: `campaign: this campaign has no seed of its own, and
+    ASE-L adds none beside the bench's own control lines, which set the seed option
+    themselves (option seed=42)`
+
+Changed:
+
+- 6: `campaign: the sheet's own .control lines run "setseed 42" and then re-read the
+  circuit: ngspice takes the seed card of the deck again at every re-read, so what it draws
+  after one follows the seed card of the point's deck, not the setseed`
+- 7: `campaign: the sheet's own .control lines run "setseed 42" and then re-read the
+  circuit, and ngspice takes no seed card from the points' decks: every point draws alike
+  under that setseed, on every run; type a Seed and each point gets its own draw`
+- 2, 4, 9, 10 for a card in an included file: `... the netlist itself sets seed to 42 in
+  sc_corner.cir, a file it includes, which every point's deck carries: ...`; `campaign:
+  the netlist includes a file with a seed card (seed=42 in sc_corner.cir): each point's
+  deck carries the campaign's seed above it, and ngspice takes the first seed card it
+  reads, so the campaign's seed decides; ngspice warns that it found more than one`; `RTS
+  noise repeats exactly under the seed the netlist itself sets (seed=42 in sc_corner.cir,
+  a file it includes), which ngspice takes before a row of Simulation > Options…; change
+  it in that file.`
+- 5, 6, 7, 11 for a setseed that is not on the sheet: they begin `the bench's pre-commands
+  run "setseed 9" ...` or `the verbatim lines of an analysis run ...`, and 11 reads `RTS
+  noise repeats exactly under the setseed of the bench's pre-commands (setseed 9): what
+  ngspice draws during the run follows that, whatever seed the deck carries; change it
+  there.`
+- Tip `campaign-no-seed`, the question (True): "On a bench that sets no seed of its own,
+  an ASE-L campaign with the Seed field left empty still gives every point its own
+  mismatch sample, and the same samples again the next time it is run." The explanation:
+  "ASE-L seeds such a campaign itself: the first point carries seed 1, the next 2 and so
+  on, and the note in the Campaign form says so. Type a Seed (Simulation > Campaign...) to
+  choose another. A seed the bench sets is left as it is: a row in Simulation >
+  Options..., a seed card on the sheet, or a setseed and reset in its control lines, as
+  the sky130 Monte Carlo examples have. The note then says what the points draw."
+
+### Red first, close pass
+
+Each cure taken out in memory (`brk.tcl`, breaks `C1` to `C7`; `brk_sum.txt`), the suite
+of the clone sourced after it:
+
+| the cure taken out | red |
+|---|---|
+| C1 `ase::campaign_run` asks for its note with no netlist | `SC0`, `SC1` to `SC5`, `SC7`, `SC9` to `SC12`; on a display also `HR1` |
+| C2 `ase::ui::camp_notes` always says the sheet is known | `HR1` (display); `GR1d` of `test_ase_campaign_gui_1464` |
+| C3 the scan does not pass over subcircuits and library sections | `SC8`; `NS4l` |
+| C4 `ase::run_seed_stream` forgets the order (any re-read counts) | `SC9`; `NS4l` |
+| C5 no `user_reread_line` (a line that sets the seed option counts as a re-read) | `SC10`; `NS4l` |
+| C6 the scan does not enter an included file | `SC11` |
+| C7 no clause for an include that was not read | `SC12` |
+
+### Suites of the close pass (`sum.txt` from `CLOSE2 BEGIN`; one at a time, as before)
+
+All ALL PASS; "user" is ngspice-54 on PATH, "45.2" is `/usr/bin/ngspice` first. After the
+last change of a product string (one phrase of the adapter, "the verbatim lines of an
+analysis", held by row NS4l) these were run again: `test_ase_real_sim_1920` (the four runs
+and both driver-shaped starts), `test_ase_trnoise_1466` (three runs),
+`test_ase_campaign_1462` without a display, `test_ase_campaign_gui_1464` and
+`test_ase_trnoise_gui_1467` on one, `test_ase_core` without, `test_startup_quiz` on both,
+`test_issue_stamp`; the other figures of the table are from the chain just before it
+(`CLOSE2` in `sum.txt`).
+
+| suite | without a display | on a display |
+|---|---|---|
+| `test_ase_real_sim_1920` | user 88 checks (the `skip:` of HR1, which needs a display), 8 s; 45.2 82 (that skip and the one of bands D and BG), 6 s | user 89, 8 s; 45.2 83 (the skip of bands D and BG), 6 s |
+| the same, as the regression driver starts a case (`e_t1.sh`, tags `Lh4`, `Ld4`) | `T1-PASS banner=1 died=0`, 88 checks, 7.4 s | `T1-PASS banner=1 died=0`, 89 checks, 8.6 s |
+| `test_ase_campaign_1462` | user 177; 45.2 167 (one skip) | user 177; 45.2 167 |
+| `test_ase_campaign_gui_1464` | 78 | 164 |
+| `test_ase_trnoise_1466` | user 91; 45.2 91 | 91 |
+| `test_ase_trnoise_gui_1467` | 19 | 65 |
+| `test_ase_run_seed` | user 14 (the skip of RS5b); 45.2 15 | user 14 |
+| `test_ase_core` | 695 | 695 |
+| `test_startup_quiz` | 328 | 413 |
+| `test_issue_stamp` | 102 | |
+| `test_ase_rundir_1704`, `test_ase_predeck_1439`, `test_ase_optsheet_1441`, `test_ase_preflight`, `test_ase_optier_0963` | 40, 78, 72, 381, 111 | `test_ase_optsheet_1441` 105 |
+
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)` (issue 1920 keeps
+`open=7`). `git status --short`: ten files, all of item L (`src/ase.tcl`,
+`src/ase_window.tcl`, `src/startup_quiz_bank.tcl`, the three suites, the two specs, the
+issue file, this receipt) and the brief that was untracked before; no `~` file. `wc -m
+CLAUDE.md`: 39991. `info complete` 1 for the six Tcl files. The decks of a point of a
+campaign with a Seed, on a sheet with no seed text, are still byte for byte the reference
+build's (`decks_close/` against `decks_ref/`, `cmp`), and those of a campaign with no Seed
+are what the fix pass wrote. The driver stand-in's first start of the close pass (tag
+`Lh3`) lists the issue file as new in the tree: I was editing it while the case ran; the
+suite writes nothing there (tag `Lh4`, run with nothing else going on, lists nothing).
+
+Not measured in the close pass: what the scan costs on a very large netlist (the form's
+note asks for it several times at every keystroke; a file's findings are kept, the
+netlist's own are not); an include whose path holds a variable or a `~` (it is named as
+not read); `mc_source` (taken as a re-read by reading ngspice's behaviour for `reset`).
+
+Time: 08:25 to 08:45, about 20 minutes of the 50.
+
+### Faults of my own, close pass
+
+- The first text of the five new rows that read a note took the wrong element of the
+  list (the second sentence, not the first); seen before any run and corrected.
+- A list literal in row `NS4l` was broken over lines, which put two blanks where the
+  answer has one; the row was red for that alone, once.
+- The verifier is right that band ST judged the code by a model with the code's own blind
+  spots, and that I had written in a comment that the runner hands its netlist over when
+  it did not.

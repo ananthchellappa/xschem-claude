@@ -330,7 +330,7 @@ optional, and in which the rows most simulators will want are in the first two g
 | **Deck & syntax** | `si_suffixes`, `deck_keywords`, `out_decompose`, `dc_swkind`, `dcvar_plan`, `dcvar_output_refusals`, `dc_sweep_candidates`, `predeck_write`, `lint_control_text`, `op_run_order` | numeric suffix parsing, keyword awareness in hand-edited text, decomposition of an output expression, classification of a sweep target, a `dc` row that sweeps a design variable (its plan, the outputs it cannot give, the names its form offers), a pre-deck settings file, warnings over user-supplied control text, and where your deck runs the operating point (below) |
 | **Options** | `sim_options`, `option_spell`, `option_fallback`, `option_restore_spell`, `effective_emit`, `effective_lookup` | the option catalogue, one speller per surface, and the requested-versus-effective read-back of §7 |
 | **Measurements** | `meas_kinds`, `meas_analyses`, `meas_rule`, `meas_needs_degrees`, `meas_templates`, `meas_template_derive` | the Value column rows a user switches tools for |
-| **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_fresh`, `campaign_seed_notes`, `campaign_sheet_notes`, `campaign_axis_refusals`, `user_seed_line`, `user_stream_seed_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
+| **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_fresh`, `campaign_seed_notes`, `campaign_sheet_notes`, `campaign_axis_refusals`, `user_seed_line`, `user_stream_seed_line`, `user_reread_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
 | **Convergence & run health** | `ncdump_parse`, `ladder_rungs`, `ladder_parse`, `optran_line`, `opstrategy_options`, `opstrategy_arg_refusals`, `opstate_lines`, `opstate_arg_refusals`, `runhealth_lines`, `runhealth_labels`, `runhealth_parse` | the non-convergence table, the strategy ladder, run-health counters. All reached through `ase::conv_hook` |
 | **Events / co-simulation** | `event_probe`, `event_inventory`, `xspice_caveat`, `cosim_shim_verdict` | mixed-signal event data and a verdict about a co-simulation shim |
 | **Run model** | `run_stop_cost`, `variant_notes` | what a Stop costs this run; the one-line per-binary sentence |
@@ -361,14 +361,25 @@ is true of any deck:
 * `how sheet` (and `points {how sheet ...}`): a seed card of the netlist itself, found by your
   `user_seed_line card` hook; `value` is the text after `<option>=`. Without that hook the
   answer never comes.
-* `stream {line <l> reparse <0|1>}`: the first of the user's own control lines that seeds your
-  simulator's random stream at run time, by the optional hook **`user_stream_seed_line
-  {line}`** (ngspice: `setseed`), and whether one of those lines re-reads the circuit or sets
-  the seed option (`user_seed_line control`). `{}` with no such line or no hook.
+* `stream {line <l> reparse <0|1> where <netlist|pre_commands|verbatim> option <l2>}`: the
+  LAST of the user's own control lines that seeds your simulator's random stream at run time,
+  by the optional hook **`user_stream_seed_line {line}`** (ngspice: `setseed`); whether a line
+  that re-reads the circuit comes AFTER it, by the optional hook **`user_reread_line {line}`**
+  (ngspice: `reset`, `mc_source`; without that hook `user_seed_line control` is asked, which
+  cannot tell a re-read from a line that sets the seed option); whose line it is; and the
+  first control line that sets the seed option and is no re-read (`{}` for none). The lines
+  are read in the order the simulator runs them: the netlist's own control block, the
+  pre-commands, the verbatim lines. `{}` with no such line or no `user_stream_seed_line`.
+* `unread <names>` and `cardfile <name>` (the close pass): the includes of the netlist the scan
+  did not read, and the included file the seed card is in (`{}` for the netlist itself). Core's
+  scan passes over subcircuit bodies and library sections and follows `.include` lines; it
+  speaks SPICE there, as `ase::run_seed_user` always did, and asks your `user_seed_line card`
+  for each card.
 
 **`campaign_sheet_notes {facts}`** (optional, item L) answers the sentences the campaign note
 adds about the sheet's own seed text, in your simulator's words; `facts` is `{how <how> value
-<v> card <value of the netlist's seed card, or {}> stream <as above, or {}>}`, the `how` being
+<v> card <value of the netlist's seed card, or {}> stream <as above, or {}> cardfile <the
+included file the card is in, or {}>}`, the `how` being
 `ase::seed_source`'s answer for the campaign's points. Core asks it only when the sheet has a
 seed card or a line your `user_stream_seed_line` names. Which seed card of a deck your
 simulator takes is yours to know: the ngspice adapter's `render_deck` writes the campaign's

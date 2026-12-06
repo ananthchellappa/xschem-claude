@@ -8233,22 +8233,55 @@ proc ase::run_seed_user {sim state {netlist_text {}}} {
     catch {set hit [$h control [lindex $pair 1]]}
     if {$hit} { return $pair }
   }
-  set c [ase::run_seed_card $sim $netlist_text]
+  set c [ase::run_seed_card $sim $netlist_text [ase::run_seed_dirs $state]]
   if {$c ne {}} { return [list card $c] }
   return {}
 }
-# THE FIRST CARD OF THE NETLIST, OUTSIDE `.control`, THAT SETS THE SEED OPTION
-# (the adapter's `user_seed_line card`), or {}. The second half of
-# ase::run_seed_user, on its own because ase::seed_source asks for the card
-# whatever the bench's control lines hold. Never raises.
-proc ase::run_seed_card {sim {netlist_text {}}} {
+# THE FIRST SEED CARD THE SIMULATOR MEETS IN THE NETLIST (the adapter's
+# `user_seed_line card`), or {}. The second half of ase::run_seed_user, on its
+# own because ase::seed_source asks for the card whatever the bench's control
+# lines hold. Never raises.
+#
+# THE CLOSE PASS OF ITEM L (issue 1920; each measured on ngspice 54 and 45.2,
+# receipt L-fix.md):
+#   * A CARD INSIDE A SUBCIRCUIT IS NO SEED: ngspice does not take an option
+#     card between `.subckt` and `.ends` (a code block on a lower sheet), so
+#     the scan passes over subcircuit bodies, and over the body of a library
+#     section (`.lib <name>` ... `.endl`), which is in the deck only when it
+#     is asked for.
+#   * A CARD IN AN INCLUDED FILE IS ONE: the file's text stands where its
+#     `.include` line is, so the scan follows include lines in place, into
+#     files it can read. Not `.lib <file> <section>` lines: those are model
+#     libraries. A file larger than ase::run_seed_include_max, deeper than
+#     ase::run_seed_include_depth, or not found beside the netlist
+#     (ase::run_seed_dirs) is not read, and its name is answered as `unread`
+#     so that the sentences can say an included file was not read.
+# The reader of the forms hands over a reduced netlist (its dot cards and its
+# control lines, the title line gone), so the first line is not passed over
+# as a title: a hand-written netlist whose title line reads as a seed card
+# is taken for one (declared limit; a sheet cannot write it).
+proc ase::run_seed_card {sim {netlist_text {}} {dirs {}}} {
+  return [dict get [ase::run_seed_scan $sim $netlist_text $dirs] card]
+}
+# THE SIZE ABOVE WHICH AN INCLUDED FILE IS TAKEN FOR A MODEL LIBRARY AND NOT
+# READ, in bytes, and how many includes deep the scan goes. A megabyte: a
+# stimulus, corner or option file a designer writes is kilobytes, a foundry
+# model file is megabytes, and a megabyte is read once per change of the file
+# (ase::run_seed_file_events keeps what it found). Three levels: the netlist,
+# a file it includes, and one that file includes in turn, which is as deep as
+# a hand-written set of files goes; deeper is a library.
+proc ase::run_seed_include_max {} { return 1048576 }
+proc ase::run_seed_include_depth {} { return 3 }
+# What one text holds, in reading order, outside `.control`, subcircuit bodies
+# and library sections: `{card <line>}` for a card that sets the seed option
+# and `{include <name>}` for an include line. Cards are judged as ngspice
+# reads them: a `+` line continues the card above it.
+proc ase::run_seed_events {sim text} {
   set h {}
   catch {set h [ase::backend_hook $sim user_seed_line]}
-  if {$h eq {} || $netlist_text eq {}} { return {} }
-  ## Cards are judged as ngspice reads them: a `+` line continues the card
-  ## above it, so each card is judged once with its continuations joined.
+  if {$h eq {} || $text eq {}} { return {} }
   set inctl 0 ; set cards {} ; set cur {}
-  foreach l [split $netlist_text "\n"] {
+  foreach l [split $text "\n"] {
     set tl [string trim $l]
     if {[string equal -nocase $tl .control]} { set inctl 1 }
     if {$inctl} {
@@ -8264,55 +8297,174 @@ proc ase::run_seed_card {sim {netlist_text {}}} {
     set cur $l
   }
   if {$cur ne {}} { lappend cards $cur }
+  set out {} ; set sub 0 ; set inlib 0
   foreach l $cards {
+    set tl [string trim $l]
+    if {[regexp -nocase {^\.subckt(\s|$)} $tl]} { incr sub ; continue }
+    if {[regexp -nocase {^\.ends(\s|$)} $tl]} { if {$sub > 0} { incr sub -1 } ; continue }
+    if {[regexp -nocase {^\.lib\s+\S+\s*$} $tl]} { set inlib 1 ; continue }
+    if {[regexp -nocase {^\.endl(\s|$)} $tl]} { set inlib 0 ; continue }
+    if {$sub > 0 || $inlib} { continue }
+    if {[regexp -nocase {^\.inc(?:lude)?\s+(\S.*)$} $tl -> f]} {
+      lappend out [list include [string trim [string trim $f] "\"'"]]
+      continue
+    }
     set hit 0
     catch {set hit [$h card $l]}
-    if {$hit} { return $l }
+    if {$hit} { lappend out [list card $l] }
   }
-  return {}
+  return $out
+}
+# The same for a file, kept until the file's size or time changes; `UNREAD`
+# for a file that cannot be read.
+proc ase::run_seed_file_events {sim path} {
+  variable seed_scan_cache
+  if {![info exists seed_scan_cache]} { set seed_scan_cache [dict create] }
+  set stamp {}
+  if {[catch {set stamp [list $sim [file size $path] [file mtime $path]]}]} { return UNREAD }
+  if {[dict exists $seed_scan_cache $path]} {
+    set c [dict get $seed_scan_cache $path]
+    if {[lindex $c 0] eq $stamp} { return [lindex $c 1] }
+  }
+  set t {}
+  if {[catch {set fd [::open $path r] ; set t [::read $fd] ; ::close $fd}]} {
+    catch {::close $fd}
+    return UNREAD
+  }
+  set ev [ase::run_seed_events $sim $t]
+  dict set seed_scan_cache $path [list $stamp $ev]
+  return $ev
+}
+# The walk: the first card in reading order, includes entered in place.
+# -> `{<card line> <file it is in, {} for the netlist>}`; the names of the
+# includes not read are added to the caller's `unread`.
+proc ase::run_seed_walk {sim events dirs depth unreadvar} {
+  upvar 1 $unreadvar unread
+  foreach e $events {
+    lassign $e kind what
+    if {$kind eq {card}} { return [list $what {}] }
+    set path {}
+    if {[file pathtype $what] eq {absolute}} {
+      if {[file isfile $what]} { set path $what }
+    } else {
+      foreach d $dirs {
+        if {$d ne {} && [file isfile [file join $d $what]]} { set path [file join $d $what] ; break }
+      }
+    }
+    set ev UNREAD
+    if {$path ne {} && $depth < [ase::run_seed_include_depth]
+        && ![catch {file size $path} sz] && $sz <= [ase::run_seed_include_max]} {
+      set ev [ase::run_seed_file_events $sim $path]
+    }
+    if {$ev eq {UNREAD}} {
+      if {[lsearch -exact $unread [file tail $what]] < 0} { lappend unread [file tail $what] }
+      continue
+    }
+    set r [ase::run_seed_walk $sim $ev [linsert $dirs 0 [file dirname $path]] [expr {$depth + 1}] unread]
+    if {[lindex $r 0] ne {}} {
+      if {[lindex $r 1] eq {}} { return [list [lindex $r 0] $path] }
+      return $r
+    }
+  }
+  return [list {} {}]
+}
+# Where a relative include of this bench's netlist is looked for: its run
+# directory (and, for a point of a campaign, the campaign's bench), the
+# netlist directory of the session, the working directory. Nothing is made.
+proc ase::run_seed_dirs {state} {
+  set out {}
+  set rd {}
+  catch {set rd [ase::state_get $state rundir]}
+  if {$rd ne {}} {
+    lappend out $rd
+    set pt {}
+    catch {set pt [ase::campaign_get $state point]}
+    if {[llength $pt]} { lappend out [file dirname [file dirname $rd]] }
+  }
+  if {[info exists ::netlist_dir] && $::netlist_dir ne {}} { lappend out $::netlist_dir }
+  catch {lappend out [pwd]}
+  return $out
+}
+# -> `{card <line or {}> file <the included file it is in, or {}> unread
+# <names of the includes not read>}`. Never raises.
+proc ase::run_seed_scan {sim {netlist_text {}} {dirs {}}} {
+  set unread {}
+  set r [list {} {}]
+  catch {set r [ase::run_seed_walk $sim [ase::run_seed_events $sim $netlist_text] $dirs 0 unread]}
+  return [dict create card [lindex $r 0] file [lindex $r 1] unread $unread]
 }
 # THE VALUE THE NETLIST'S OWN SEED CARD GIVES THE SEED OPTION, as its text, or
 # {} with no such card (issue 1920, item L). The text after `<option>=` up to
 # the next blank; ase::seed_source judges it as it judges a row's value.
-proc ase::run_seed_card_value {sim {netlist_text {}}} {
+proc ase::run_seed_card_value {sim {netlist_text {}} {dirs {}}} {
   set so [ase::campaign_seed_option $sim]
   if {$so eq {}} { return {} }
-  set c [ase::run_seed_card $sim $netlist_text]
+  set c [ase::run_seed_card $sim $netlist_text $dirs]
   if {$c eq {}} { return {} }
   set v {}
   regexp -nocase -- [format {\m%s\s*=\s*([^\s;]+)} $so] $c -> v
   return $v
 }
+# The name of the included file the netlist's seed card is in, {} for a card
+# of the netlist itself; and the names of the includes the scan did not read.
+proc ase::run_seed_card_file {sim state {netlist_text {}}} {
+  return [file tail [dict get [ase::run_seed_scan $sim $netlist_text [ase::run_seed_dirs $state]] file]]
+}
+proc ase::run_seed_unread {sim state {netlist_text {}}} {
+  return [dict get [ase::run_seed_scan $sim $netlist_text [ase::run_seed_dirs $state]] unread]
+}
 # WHAT THE BENCH'S OWN CONTROL LINES DO TO THE SIMULATOR'S RANDOM STREAM AT RUN
-# TIME (issue 1920, item L), as `{line reparse}` or {}: `line` is the first of
-# the user's lines inside `.control` (pre-commands, verbatim lines, the
-# netlist's own block: ase::preflight_lint_sources) that seeds the stream
-# itself, by the adapter's `user_stream_seed_line` hook, and `reparse` is 1
-# when one of those lines re-reads the circuit or sets the seed option
-# (`user_seed_line control`). {} with no such line, and always for an adapter
-# with no hook: which command seeds a simulator's stream is a fact about that
-# simulator. The order of the two kinds of line is not read. Never raises.
+# TIME (issue 1920, item L), as a dict, or {} when they do nothing to it:
+#   line     the LAST of the user's lines inside `.control` that seeds the
+#            stream itself (the adapter's `user_stream_seed_line`), {} for none
+#   reparse  1 when a line that re-reads the circuit comes AFTER it (the
+#            adapter's `user_reread_line`): the re-read takes the deck's seed
+#            card again. A re-read BEFORE it changes nothing for what is
+#            drawn during the run (the close pass: `reset` then `setseed 42`
+#            under seed=500 and seed=501 drew the setseed's value at both,
+#            on both simulators)
+#   where    where that line is: `netlist`, `pre_commands` or `verbatim`
+#   option   the first control line that sets the seed option itself and is
+#            no re-read (`user_seed_line control` without `user_reread_line`),
+#            {} for none
+# The lines are read in the order the simulator runs them: the netlist's own
+# `.control` block first (the netlist is the head of the deck), then the
+# pre-commands, then the verbatim lines of the analyses. An adapter with no
+# `user_reread_line` hook is asked `user_seed_line control` for a re-read, as
+# before the close pass. {} always for an adapter with no
+# `user_stream_seed_line`: which command seeds a simulator's stream is a fact
+# about that simulator. Never raises.
 proc ase::run_seed_stream {sim state {netlist_text {}}} {
-  set h {} ; set h2 {}
+  set h {} ; set h2 {} ; set h3 {}
   catch {set h [ase::backend_hook $sim user_stream_seed_line]}
   if {$h eq {}} { return {} }
   catch {set h2 [ase::backend_hook $sim user_seed_line]}
+  catch {set h3 [ase::backend_hook $sim user_reread_line]}
   set src {}
   catch {set src [ase::preflight_lint_sources $state $netlist_text]}
-  set line {} ; set reparse 0
-  foreach pair $src {
+  set order {}
+  foreach pair $src { if {[lindex $pair 0] eq {netlist}} { lappend order $pair } }
+  foreach pair $src { if {[lindex $pair 0] ne {netlist}} { lappend order $pair } }
+  set line {} ; set reparse 0 ; set where {} ; set option {}
+  foreach pair $order {
     set l [lindex $pair 1]
     set hit 0
     catch {set hit [$h $l]}
-    if {$hit && $line eq {}} { set line [string trim $l] }
-    if {$h2 ne {}} {
-      set hit 0
-      catch {set hit [$h2 control $l]}
-      if {$hit} { set reparse 1 }
+    if {$hit} {
+      set line [string trim $l] ; set reparse 0 ; set where [lindex [lindex $pair 0] 0]
+      continue
+    }
+    set seedline 0 ; set reread 0
+    if {$h2 ne {}} { catch {set seedline [$h2 control $l]} }
+    if {$h3 ne {}} { catch {set reread [$h3 $l]} } else { set reread $seedline }
+    if {$reread} {
+      if {$line ne {}} { set reparse 1 }
+    } elseif {$seedline && $option eq {}} {
+      set option [string trim $l]
     }
   }
-  if {$line eq {}} { return {} }
-  return [list $line $reparse]
+  if {$line eq {} && $option eq {}} { return {} }
+  return [dict create line $line reparse $reparse where $where option $option]
 }
 proc ase::run_seed_line {sim state {netlist_text {}}} {
   set sopt [ase::campaign_seed_option $sim]
@@ -30333,7 +30485,19 @@ proc ase::campaign_refusals {sim state} {
 # (ase::seed_source) and what the simulator draws under it, and the adapter
 # says the second (ase::campaign_sheet_notes). Without it the bench's rows
 # and pre-commands are judged alone.
-proc ase::campaign_notes {sim state {netlist_text {}}} {
+#
+# THE CLOSE PASS OF ITEM L. `sheet` is `known` (the default: `netlist_text` is
+# the netlist, an empty one included) or `unknown`: the bench has no netlist
+# yet, which is what the Campaign form meets before the first Netlist or Run.
+# Then nothing is assumed about the sheet: the note says the campaign's and
+# the options' part and that what the sheet itself sets is known once the
+# netlist is made. The runner always knows its netlist (ase::campaign_run
+# hands it over: until the close pass it did not, and a run over a sheet with
+# a seed card echoed "ASE-L seeds its points" over decks that carried the
+# sheet's seed alone). And where an include of the netlist was not read
+# (ase::run_seed_unread) the sentence that says what the points carry ends
+# with a clause saying so.
+proc ase::campaign_notes {sim state {netlist_text {}} {sheet known}} {
   set out {}
   if {![ase::campaign_enabled $state]} { return $out }
   set n [ase::campaign_count $state]
@@ -30353,6 +30517,20 @@ proc ase::campaign_notes {sim state {netlist_text {}}} {
   ## directly is told the campaign has no seed -- which is what the simulator
   ## would have done with it.
   set seed [ase::campaign_seed $state $sim]
+  set known [expr {$sheet ne {unknown}}]
+  set uc {}
+  if {$known} {
+    set ur {}
+    catch {set ur [ase::run_seed_unread $sim $state $netlist_text]}
+    if {[llength $ur]} {
+      set uc "; an included file that was not read ([join $ur {, }]) may set a seed of\
+ its own, which the simulator would take first: every point would then draw\
+ alike under it"
+    }
+  }
+  set later "campaign: what the sheet itself sets (a seed card, a setseed in its\
+ control lines) is known once the netlist is made (Netlist, or Run), and this\
+ note then says it"
   if {$seed eq {}} {
     ## ISSUE 1920: TRUE ON BOTH KINDS OF SIMULATOR. The sentence used to promise
     ## that the draws "will differ the next time", which holds only where the
@@ -30370,11 +30548,17 @@ proc ase::campaign_notes {sim state {netlist_text {}}} {
     ## ASE-L's default counted on, and are covered by a seed as a seeded
     ## campaign's are, so the adapter's sentences about what a seed does not
     ## reproduce follow that note too.
-    lappend out [ase::campaign_noseed_note $sim $state $netlist_text]
     set how {}
     catch {set how [lindex [ase::seed_source $sim $state $netlist_text points] 0]}
+    if {$known} {
+      lappend out "[ase::campaign_noseed_note $sim $state $netlist_text]$uc"
+    } else {
+      lappend out [ase::campaign_noseed_note $sim $state $netlist_text unknown]
+    }
     if {$how eq {default}} {
       foreach s [ase::campaign_seed_notes $sim] { lappend out "campaign: $s" }
+    } elseif {!$known} {
+      lappend out $later
     }
   } else {
     ## "shard N is seeded S+N" IS A PROMISE THE DECK MUST KEEP, so a campaign
@@ -30388,10 +30572,13 @@ proc ase::campaign_notes {sim state {netlist_text {}}} {
       if {entier($seed) + $n - 1 > $hi} { set wrap ", wrapping to $lo after $hi" }
     }
     lappend out "campaign: seeded from $seed; shard N is seeded [expr {entier($seed)}]+N$wrap,\
- so a single point can be re-run on its own and give the same answer"
+ so a single point can be re-run on its own and give the same answer$uc"
     foreach s [ase::campaign_seed_notes $sim] { lappend out "campaign: $s" }
+    if {!$known} { lappend out $later }
   }
-  foreach s [ase::campaign_sheet_notes $sim $state $netlist_text] { lappend out "campaign: $s" }
+  if {$known} {
+    foreach s [ase::campaign_sheet_notes $sim $state $netlist_text] { lappend out "campaign: $s" }
+  }
   return $out
 }
 
@@ -30408,13 +30595,12 @@ proc ase::campaign_sheet_notes {sim state {netlist_text {}}} {
   catch {
     set h [ase::backend_hook $sim campaign_sheet_notes]
     if {$h eq {}} { return {} }
-    set card [ase::run_seed_card_value $sim $netlist_text]
-    set stream {}
-    set ss [ase::run_seed_stream $sim $state $netlist_text]
-    if {[llength $ss]} { set stream [dict create line [lindex $ss 0] reparse [lindex $ss 1]] }
+    set card [ase::run_seed_card_value $sim $netlist_text [ase::run_seed_dirs $state]]
+    set stream [ase::run_seed_stream $sim $state $netlist_text]
     if {$card eq {} && $stream eq {}} { return {} }
     lassign [ase::seed_source $sim $state $netlist_text points] how v
-    set r [$h [dict create how $how value $v card $card stream $stream]]
+    set r [$h [dict create how $how value $v card $card stream $stream \
+                 cardfile [ase::run_seed_card_file $sim $state $netlist_text]]]
   }
   return $r
 }
@@ -30442,10 +30628,20 @@ proc ase::campaign_sheet_notes {sim state {netlist_text {}}} {
 # states in which nothing seeds the points: a row of the options the
 # simulator skips, a bench whose control lines re-draw under the seed, a
 # simulator with no seed option.
-proc ase::campaign_noseed_note {{sim {}} {state {}} {netlist_text {}}} {
+#
+# THE CLOSE PASS: `sheet` `unknown` (no netlist of the bench yet) gives the
+# default sentence with its condition spelled out, since the sheet may set a
+# seed and ASE-L then adds none; a card in an included file is named as that.
+proc ase::campaign_noseed_note {{sim {}} {state {}} {netlist_text {}} {sheet known}} {
   set how none ; set v {}
   if {$sim ne {} && $state ne {}} {
     catch {lassign [ase::seed_source $sim $state $netlist_text points] how v}
+  }
+  if {$how eq {default} && $sheet eq {unknown}} {
+    return "campaign: this campaign has no seed of its own and the bench's options\
+ set none: unless the sheet itself sets a seed, ASE-L seeds its points from $v\
+ (shard N is seeded $v+N) and each point has its own draw, the same on every\
+ run; what the sheet sets is known once the netlist is made (Netlist, or Run)"
   }
   if {$how eq {default}} {
     return "campaign: this campaign has no seed of its own, so ASE-L seeds its points from $v; shard N\
@@ -30458,8 +30654,12 @@ proc ase::campaign_noseed_note {{sim {}} {state {}} {netlist_text {}}} {
     set does [expr {[ase::campaign_seed_fresh $sim $v]
       ? {what follows the seed is drawn afresh at every point and on every run}
       : {what follows the seed is drawn the same at every point and on every run}}]
+    set at {on a card of the sheet}
+    set cf {}
+    catch {set cf [ase::run_seed_card_file $sim $state $netlist_text]}
+    if {$cf ne {}} { set at "in $cf, a file it includes" }
     return "campaign: this campaign has no seed of its own and the netlist\
- itself sets $so to $v on a card of the sheet, which every point's deck carries:\
+ itself sets $so to $v $at, which every point's deck carries:\
  $does; give the campaign a seed and each point gets its own draw, the same on\
  every run"
   }
@@ -30480,9 +30680,17 @@ proc ase::campaign_noseed_note {{sim {}} {state {}} {netlist_text {}}} {
   if {$sim ne {} && $state ne {}} {
     catch {set ss [ase::run_seed_stream $sim $state $netlist_text]}
   }
-  if {[llength $ss]} {
+  set sl {} ; set so2 {}
+  catch {set sl [dict get $ss line]}
+  catch {set so2 [dict get $ss option]}
+  if {$sl ne {}} {
     return "campaign: this campaign has no seed of its own, and the bench's own\
- control lines seed the simulator themselves ([lindex $ss 0])"
+ control lines seed the simulator themselves ($sl)"
+  }
+  if {$so2 ne {}} {
+    return "campaign: this campaign has no seed of its own, and ASE-L adds none\
+ beside the bench's own control lines, which set the seed option themselves\
+ ($so2)"
   }
   return "campaign: this campaign has no seed, so nothing here seeds what the\
  simulator draws for itself: a simulator that seeds itself anew at every start\
@@ -30807,7 +31015,12 @@ proc ase::campaign_run {sim state netlist_text {onstep {}}} {
   }
   set pts [ase::campaign_points $state]
   set n [llength $pts]
-  set notes [ase::campaign_notes $sim $state]
+  ## THE CLOSE PASS OF ITEM L: WITH THE NETLIST THIS RUN RENDERS FROM. Without
+  ## it the note was judged as for a sheet with no seed text, and a run over a
+  ## sheet with a seed card echoed "ASE-L seeds its points from 1 ... each
+  ## point has its own draw" over decks that carried the sheet's seed alone
+  ## (rows SC and HR1 of test_ase_real_sim_1920 read the run's own notes).
+  set notes [ase::campaign_notes $sim $state $netlist_text]
   foreach s $notes { ::ase::echo "ase: $s" }
   ase::campaign_prepare $sim $state $netlist_text
   set rows {}
@@ -32485,7 +32698,7 @@ proc ase::seed_source {sim state {netlist_text {}} {which run}} {
   # deck. A card whose value the simulator skips decides nothing, as a row
   # it skips decides nothing while another is taken.
   set cv {}
-  catch {set cv [ase::run_seed_card_value $sim $netlist_text]}
+  catch {set cv [ase::run_seed_card_value $sim $netlist_text [ase::run_seed_dirs $state]]}
   if {$cv ne {} && (!$ranged
         || [ase::campaign_seed_honoured $sim [ase::campaign_seed_read $sim $cv]]
         || [ase::campaign_seed_fresh $sim $cv])} {
@@ -32575,16 +32788,16 @@ proc ase::stimuli_seed_report {sim state row {netlist_text {}}} {
   }
   ## ITEM L: what the bench's own control lines do to the stream at run time
   ## (ase::run_seed_stream), as `stream {line <l> reparse 0|1}` or `stream {}`.
-  set stream {}
-  catch {
-    set ss [ase::run_seed_stream $sim $state $netlist_text]
-    if {[llength $ss]} { set stream [dict create line [lindex $ss 0] reparse [lindex $ss 1]] }
-  }
+  set stream {} ; set unread {} ; set cardfile {}
+  catch {set stream [ase::run_seed_stream $sim $state $netlist_text]}
+  catch {set unread [ase::run_seed_unread $sim $state $netlist_text]}
+  catch {set cardfile [ase::run_seed_card_file $sim $state $netlist_text]}
   set sentences {}
   set sp [ase::stimuli_get $sim $type sentences]
   if {$sp ne {} && [info commands $sp] ne {} && [llength $present]} {
     set src [dict create how $how value $hv option [ase::campaign_seed_option $sim] \
-               range [ase::campaign_seed_range $sim] points $points stream $stream]
+               range [ase::campaign_seed_range $sim] points $points stream $stream \
+               unread $unread cardfile $cardfile]
     if {[catch {set sentences [$sp $norepeat $repeat $seeded $src]}]} {
       catch {set sentences [$sp $norepeat $repeat $seeded]}
     }
@@ -33026,7 +33239,7 @@ namespace eval ase::backend::ngspice {
     catch {
       if {[llength [ase::campaign_get $state point]]
           && [ase::campaign_seed $state $rdopsim] ne {}
-          && [ase::run_seed_card $rdopsim $netlist_text] ne {}} { set rdabove 1 }
+          && [ase::run_seed_card $rdopsim $netlist_text [ase::run_seed_dirs $state]] ne {}} { set rdabove 1 }
     }
     set rdsopt [ase::campaign_seed_option $rdopsim]
     foreach rdoprec [ase::opt_deck_plan $rdopsim $state] {
@@ -41086,15 +41299,41 @@ $_leg
     regsub {(;|//|\s\$).*$} $line {} line
     return [regexp -nocase {^\s*setseed(\s|$)} $line]
   }
+  # DOES A LINE INSIDE `.control` RE-READ THE CIRCUIT? (hook user_reread_line;
+  # the close pass of item L.) `reset` and `mc_source` do, and the re-read
+  # takes the deck's seed card again. ase::run_seed_stream asks it to tell a
+  # re-read from a line that sets the seed option (`option seed=42`), which
+  # is no re-read: measured 2026-12-06, it seeds what is drawn during the run
+  # on ngspice 54 (one value under seed=500 and seed=501) and does nothing on
+  # 45.2, so no sentence says what it seeds; the note says that it is there.
+  proc user_reread_line {line} {
+    regsub {(;|//|\s\$).*$} $line {} line
+    return [regexp -nocase {^\s*(reset|mc_source)(\s|$)} $line]
+  }
   # Does the sheet's setseed decide what is drawn during the run of a deck
   # whose seed comes from `how` (ase::seed_source)? `stream` is
-  # ase::run_seed_stream's answer as a dict, or {}.
+  # ase::run_seed_stream's answer as a dict, or {}. It does unless a re-read
+  # comes after it over a seed card the deck carries (the order is the
+  # sheet's: `reset` before the setseed changes nothing for the run's draws).
   proc seed_stream_rules {how stream} {
-    if {$stream eq {}} { return 0 }
+    set line {}
+    catch {set line [dict get $stream line]}
+    if {$line eq {}} { return 0 }
     set rp 0
     catch {set rp [dict get $stream reparse]}
     if {!$rp} { return 1 }
     return [expr {$how ni {campaign options fresh sheet default}}]
+  }
+  # Whose lines they are, in the sentence's words (`where` of
+  # ase::run_seed_stream), and where to change them.
+  proc seed_stream_where {stream} {
+    set w {}
+    catch {set w [dict get $stream where]}
+    switch -- $w {
+      pre_commands { return [list {the bench's pre-commands} {change it there}] }
+      verbatim     { return [list {the verbatim lines of an analysis} {change it there}] }
+    }
+    return [list {the sheet's own .control lines} {change it on the sheet}]
   }
   # WHAT THE SHEET'S OWN SEED TEXT DOES AT THE POINTS OF A CAMPAIGN (hook
   # campaign_sheet_notes; ase::campaign_sheet_notes hands over the facts).
@@ -41102,35 +41341,50 @@ $_leg
   # in render_deck; rows SC of test_ase_real_sim_1920 hold them against
   # campaigns that are run.
   proc campaign_sheet_notes {facts} {
-    set how {} ; set card {} ; set stream {}
+    set how {} ; set card {} ; set stream {} ; set cf {}
     catch {set how [dict get $facts how]}
     catch {set card [dict get $facts card]}
     catch {set stream [dict get $facts stream]}
+    catch {set cf [dict get $facts cardfile]}
     set out {}
     if {$card ne {} && $how eq {campaign}} {
-      lappend out "the sheet has a seed card of its own (seed=$card): each point's\
+      set has "the sheet has a seed card of its own (seed=$card)"
+      if {$cf ne {}} { set has "the netlist includes a file with a seed card (seed=$card in $cf)" }
+      lappend out "$has: each point's\
  deck carries the campaign's seed above it, and ngspice takes the first seed card\
  it reads, so the campaign's seed decides; ngspice warns that it found more than\
  one"
     }
-    if {$stream ne {}} {
-      set line {}
-      catch {set line [dict get $stream line]}
+    set line {} ; set opt {}
+    catch {set line [dict get $stream line]}
+    catch {set opt [dict get $stream option]}
+    set whose [lindex [seed_stream_where $stream] 0]
+    if {$opt ne {}} {
+      ## THE CLOSE PASS: a line that sets the seed option inside `.control`.
+      ## What it seeds differs between builds (the comment above
+      ## user_reread_line), so the sentence says that it is there, what may
+      ## follow, and what to do.
+      lappend out "the bench's own control lines set the seed option themselves\
+ (\"$opt\"): ngspice builds differ in what that seeds, and on some of them\
+ what is drawn during the run is then the same at every point; take the line\
+ out, or check the spread of the points"
+    }
+    if {$line ne {}} {
       set rp 0
       catch {set rp [dict get $stream reparse]}
       if {!$rp} {
-        lappend out "the sheet's own .control lines run \"$line\", which no seed\
+        lappend out "$whose run \"$line\", which no seed\
  card reaches: what ngspice draws during the run (random sources, RTS noise)\
  follows it and is the same at every point; what it draws while it reads the\
  netlist (agauss and its like) follows the seed card of the point's deck, where\
  ngspice takes one"
       } elseif {$how in {campaign options fresh sheet default}} {
-        lappend out "the sheet's own .control lines run \"$line\" and re-read the\
+        lappend out "$whose run \"$line\" and then re-read the\
  circuit: ngspice takes the seed card of the deck again at every re-read, so\
  what it draws after one follows the seed card of the point's deck, not the\
  setseed"
       } else {
-        lappend out "the sheet's own .control lines run \"$line\" and re-read the\
+        lappend out "$whose run \"$line\" and then re-read the\
  circuit, and ngspice takes no seed card from the points' decks: every point\
  draws alike under that setseed, on every run; type a Seed and each point gets\
  its own draw"
@@ -41587,21 +41841,26 @@ $_leg
         ## ITEM L: THE SHEET'S OWN setseed DECIDES WHAT IS DRAWN DURING THE RUN,
         ## and these kinds are drawn then (the measurement above
         ## user_stream_seed_line): a seed set in ASE-L does not reach them.
-        lappend out "$ph $rep exactly under the setseed of the sheet's own\
- .control lines ($sline): what ngspice draws during the run follows that,\
- whatever seed the deck carries; change it on the sheet."
+        lassign [seed_stream_where $stream] whose cure
+        lappend out "$ph $rep exactly under the setseed of $whose\
+ ($sline): what ngspice draws during the run follows that,\
+ whatever seed the deck carries; $cure."
       } elseif {$how eq {sheet}} {
         ## ITEM L: THE NETLIST'S OWN SEED CARD, which ngspice takes before any
         ## row of the options (the first seed card of the deck; render_deck).
+        set cf {}
+        catch {set cf [dict get $src cardfile]}
+        set at {on a card of the sheet} ; set there {on the sheet}
+        if {$cf ne {}} { set at "in $cf, a file it includes" ; set there {in that file} }
         if {[campaign_seed_fresh $sval]} {
           lappend out "$ph [expr {$one ? {is} : {are}}] drawn afresh on every run,\
- because the netlist itself sets $sopt to $sval on a card of the sheet, which\
- ngspice takes before a row of Simulation > Options…; give it a number on the\
- sheet and [expr {$one ? {it repeats} : {they repeat}}] exactly."
+ because the netlist itself sets $sopt to $sval $at, which\
+ ngspice takes before a row of Simulation > Options…; give it a number\
+ $there and [expr {$one ? {it repeats} : {they repeat}}] exactly."
         } else {
           lappend out "$ph $rep exactly under the seed the netlist itself sets\
- ($sopt=$sval on a card of the sheet), which ngspice takes before a row of\
- Simulation > Options…; change it on the sheet."
+ ($sopt=$sval $at), which ngspice takes before a row of\
+ Simulation > Options…; change it $there."
         }
       } elseif {$how eq {default}} {
         ## THE SEED IS ASE-L's, so the sentence says so, and where the user
@@ -41652,6 +41911,15 @@ $_leg
       ## WITH A CAMPAIGN SWITCHED ON the sentence above is about an ordinary
       ## run alone: the points of the campaign carry the campaign's own seed
       ## in place of all of it, or none of the campaign's.
+      ## THE CLOSE PASS: an include of the netlist that the scan did not read
+      ## (ase::run_seed_unread) may hold a seed card, which ngspice would
+      ## take before every seed named above.
+      set ur {}
+      catch {set ur [dict get $src unread]}
+      if {[llength $ur]} {
+        lappend out "An included file that was not read ([join $ur {, }]) may set a\
+ seed of its own, which ngspice would take first."
+      }
       set phow {}
       catch {set phow [dict get $pts how]}
       if {$phow ne {} && [seed_stream_rules $phow $stream]} {
@@ -42510,6 +42778,7 @@ $_leg
     campaign_seed_option    ::ase::backend::ngspice::campaign_seed_option \
     user_seed_line          ::ase::backend::ngspice::user_seed_line \
     user_stream_seed_line   ::ase::backend::ngspice::user_stream_seed_line \
+    user_reread_line        ::ase::backend::ngspice::user_reread_line \
     campaign_sheet_notes    ::ase::backend::ngspice::campaign_sheet_notes \
     op_run_order            ::ase::backend::ngspice::op_run_order \
     campaign_seed_range     ::ase::backend::ngspice::campaign_seed_range \
