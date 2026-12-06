@@ -267,3 +267,108 @@ tests/headless/run_suites.sh [--nogui] <suite>`, one at a time, on the final fil
 (`opa-put-back`), `tests/headless/test_opa_engine.tcl`, `tests/headless/test_opa_window.tcl`,
 `doc/claude/specs/op_analyzer.md`, `doc/claude/issues/1919-*.md`, this receipt.
 `info complete` is 1 for the four Tcl files.
+
+## Close pass (after the second reading, `/home/analog/gbs15/driver/review_K2.md`)
+
+On `184ab07fc`, 6 December from 07:07, uncommitted. Each finding was probed first, by a
+row written for it and run on the committed engine (`c_probe_eng54.log`: 3 red, E13e,
+DZ17d, DZ17e; DZ17c in its tightened form green), and for L4 by a measurement on a
+private display (`c_l4_win.log`). Where this section and the text above differ, this
+section is what is true now: the order of the two sentences with design mode on
+(sentence 5 above), `opa::design_off` in the list of writers, and the two limits about
+design mode.
+
+- **M1, cured.** Reproduced: another corner chosen, its first solve not answered, the
+  one after the second load answered; the inputs were the ones before, the corner the
+  new one, and the line and `opa::note` read "... inputs put back to the last point that
+  solved". The unanswered arm of `opa::_solved` now asks whether the live inputs differ
+  from the last solved point BEFORE it puts them back, and writes the two put-back
+  sentences only then. With nothing to put back I let the ordinary line stand, because
+  it is the one that is true at every step: while the models load the line reads
+  `ngspice did not answer (no answer within 5000 ms): loading again ...` (the sentence
+  this arm always had for a solve whose inputs were not put back), and afterwards it is
+  the solve's own line. A sentence that said the solve "was tried again" would have had
+  to be held, and held sentences are about a change of the user's; there was none.
+- **L3, cured** (one line taken out). Reproduced with the answer handed to `opa::_solved`
+  as the pipe server hands over one that did not come, for a trial away from the live
+  inputs: the note was emptied. The arm no longer empties the note at all: it writes it
+  when it undoes a change and leaves it otherwise. So a held sentence also stays through
+  a second try at the point that was put back, and the reader's suspicion 2 (an
+  unanswered solve after a lost-circuit put-back un-names the refused size) is gone with
+  it: that solve has nothing to put back and leaves "the models have no device for L =
+  500: put back" where it is.
+- **L2, cured.** Reproduced: design mode switched off while the models load after a
+  put-back (no line is written then), and the held sentence was on the line when the
+  window was solved again. `opa::design_off` now empties the note like every other door.
+  The comment above `opa::note` and the spec say so.
+- **L1, cured** (text). The spec names the four doors that wait in `opa::_run_deferred`
+  (the pick, the tie, design mode switched on with no value typed, another corner) and
+  what a refused one does to the line. What such a door should do to the sentence is
+  still the user's decision 3 above.
+- **L5, cured.** DZ17c asks for a search's sentence that is not empty and for the one
+  line that can occur.
+- **L4, measured, cut, cured.** With design mode on the window was 1003 px wide at the
+  status entry; the search's sentence (44 characters, "W = 1.635 gives vdsat 0.2  (7
+  solves, 72 ms)"), a semicolon and the held sentence with the product's 5000 ms were
+  150 characters and 1153 px, and the entry showed the first 129: the line ended "...
+  inputs put back to the la". The held sentence alone is 796 px and fits; with design
+  mode off the entry was 924 px and the sentence 712. So the held sentence now comes
+  FIRST and the search's after it (`opa::_solved`, the arm that joins them): what is cut
+  is the end of the search's sentence, which the Design row also shows. This holds for
+  every held sentence (a value stopped at its limit, a refused size), since they share
+  the line. Not measured again after the change; the figures above say what fits.
+
+Sentences new or changed in this pass, word for word:
+
+- unanswered solve with nothing to put back, while the models load (was "that point
+  could not be solved (...): inputs put back, loading again ..."):
+  `ngspice did not answer (no answer within 5000 ms): loading again ...`, and no held
+  sentence after it;
+- with design mode on (the order is turned round):
+  `that point could not be solved (no answer within 5000 ms): inputs put back to the last point that solved; W = 1.635 gives vdsat 0.2  (7 solves, 72 ms)`,
+  and likewise `the models have no device for L = 500: put back; <the search's sentence>`
+  and `L stops at 0.150: the smallest this device allows; <the search's sentence>`
+  (these two by the same line of the code; DZ17c is the row, and it reads the first).
+
+Rows of this pass (`tests/headless/test_opa_engine.tcl`): E13e (M1: the first solve in
+another corner not answered; the corner is the new one, the inputs the ones before, the
+line said "ngspice did not answer (no answer within 300 ms): loading again ..." and
+never "put back", and no sentence is held); DZ17c tightened and turned to the new order;
+DZ17d (L3); DZ17e (L2; staged while the models load, where `opa::design_off` writes no
+line, and not during a trial, which no row can time); DP17d and DP17e where the band runs
+a second time. Red first: the probe run above for E13e, DZ17d and DZ17e; DZ17c's new
+order was not shown red by itself (on the committed engine the line has the other order,
+which the same row held green before it was turned). `tests/headless/test_opa_window.tcl`
+is as committed: the measuring lines were temporary and the file was put back (`git diff
+--quiet HEAD` on it).
+
+Not cured, and why: the reader's suspicion 1 (a lost-circuit put-back with no size
+differing gives "the models have no device for : put back") needs the unseen
+lost-circuit state named under "New defects seen" and was not in the list handed to me;
+suspicion 3 does not apply to the rows (both suites set `::opa::solve_timeout_ms` to 60 s
+at their head, so the limit the rows put back is 60 s, not 5); suspicion 4 (the status
+of `op_analyze` now carries the held sentence) is as the reader says and was left.
+
+Suites of this pass, on the final files, one at a time, as in the first pass (logs
+`/home/analog/gbs15/K2/c_*.log`):
+
+- `test_opa_engine`, no display: ngspice of PATH (54) ALL PASS, 321 checks, 69 `skip:`
+  lines; `/usr/bin/ngspice` 45.2 ALL PASS, 390 checks, no skip.
+- `test_opa_engine`, private display: 54 ALL PASS, 320 checks, 70 skips; 45.2 ALL PASS,
+  389 checks, 1 skip.
+- `test_opa_window`, private display: 54 ALL PASS, 128 checks; 45.2 ALL PASS, 128
+  checks. No display, either simulator: SKIP ("needs Tk/X"), as before.
+- `test_startup_quiz`, no display: ALL PASS, 328 checks (the proof of `opa-put-back`
+  still holds: the lines it quotes are unchanged).
+- As the regression driver starts a case (`e_t1.sh h`, tag `K2c`):
+  `headless/test_opa_engine h rc=0 55.5s T1-PASS banner=1 died=0 selfskip=0 skips=69`,
+  321 checks.
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)` (issue 1919's
+  item 2 has a sentence about this pass; `open=7` unchanged). `info complete` is 1 for
+  `src/opa.tcl` and the engine suite. `wc -m CLAUDE.md`: 39991.
+- `git status --short`: `src/opa.tcl`, `tests/headless/test_opa_engine.tcl`,
+  `doc/claude/specs/op_analyzer.md`, issue 1919 and this receipt modified;
+  `CREW_BRIEF.md` untracked as found; no file with `~`. The other agent's four files
+  were committed by the driver meanwhile (`51137c304`) and were not touched by me.
+- Time: 07:07 to 07:21.
+

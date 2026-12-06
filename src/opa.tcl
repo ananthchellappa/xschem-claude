@@ -460,10 +460,12 @@ proc opa::design {id} { variable A; return $A($id,dz) }
 ## that follows shows it in place of its own summary (opa::_solved), a load in
 ## between included, and the user's next change takes it away (every door that
 ## changes an input, what is given, the corner or the target, and Reset, a new
-## search and switching design mode on, empties it; switching design mode off
-## writes its own line). A sentence that says the inputs were put back is kept
-## here and nowhere else, so that it is still there when the window is solved
-## again.
+## search and switching design mode on or off, empties it). A sentence that says
+## the inputs were put back is kept here and nowhere else, so that it is still
+## there when the window is solved again; it is written only when inputs really
+## went back, and a solve that is not answered with nothing to put back leaves
+## the held sentence as it is. With design mode on it stands in front of what
+## the search says.
 proc opa::note {id} { variable A; return $A($id,note) }
 
 ## Call `cmd <id> <what>` on every change; what is state, status, inputs, outputs
@@ -1423,16 +1425,24 @@ proc opa::_solved {id in sent senttemp changed what answer} {
     ## The inputs go back to the last ones that solved only if they are still the
     ## ones that were not answered; what the user set since (a Reset) stays.
     ## (A Reset that is waiting for its turn has armed `first`: its inputs stay.)
-    set A($id,note) {}
+    ## The held sentence (opa::note) is the word about the user's last change,
+    ## and this arm writes it only when it undoes that change. A solve with
+    ## nothing to put back (another corner, a stop, a second try at the point
+    ## that was put back) and a trial of the search away from the live inputs
+    ## leave it as it is: the line then says "ngspice did not answer" while the
+    ## models load, and what it said before when the point is solved.
     if {!$wantref && !$A($id,first) && [opa::_same_inputs $A($id,in) $in]} {
+      set moved [expr {![opa::_same_inputs $A($id,in) $A($id,lastgood)]}]
       set A($id,in) $A($id,lastgood)
       ## From the inputs that solved the knob is found again.
       opa::_restale $id
       opa::_tell $id inputs
-      set msg "that point could not be solved ([dict get $answer why]): inputs put back, loading again ..."
-      ## What was put back is said until the user's next change (opa::note): the
-      ## load and the solve that follow do not take it off the status line.
-      set A($id,note) "that point could not be solved ([dict get $answer why]): inputs put back to the last point that solved"
+      if {$moved} {
+        set msg "that point could not be solved ([dict get $answer why]): inputs put back, loading again ..."
+        ## What was put back is said until the user's next change: the load and
+        ## the solve that follow do not take it off the status line.
+        set A($id,note) "that point could not be solved ([dict get $answer why]): inputs put back to the last point that solved"
+      }
     }
     opa::connect $id
     if {$A($id,state) ne {failed}} { opa::_status $id $msg }
@@ -1603,7 +1613,9 @@ proc opa::_solved {id in sent senttemp changed what answer} {
     opa::_tell $id outputs
     if {!$A($id,dirty)} {
       if {$dm ne {}} {
-        opa::_status $id [expr {$A($id,note) ne {} ? "$dm; $A($id,note)" : $dm}]
+        ## (the held sentence first: the line is one line, cut at the right, and
+        ## what the search says comes back with every search)
+        opa::_status $id [expr {$A($id,note) ne {} ? "$A($id,note); $dm" : $dm}]
       } else {
         opa::_status $id [expr {$A($id,note) ne {} ? $A($id,note) : [opa::_summary $id $changed]}]
       }
@@ -1914,6 +1926,10 @@ proc opa::design_off {id} {
   dict set A($id,dz) msg {}
   set A($id,stale) 0
   set A($id,seek) {}
+  ## Switching the mode is a change of the user's like any other: a sentence
+  ## held from the change before it (opa::note) goes, also when a trial is under
+  ## way or the models load and no line is written here.
+  set A($id,note) {}
   ## A trial that is under way says nothing about the live inputs: they are
   ## solved once it has answered (opa::_solved). With nothing under way the
   ## values shown are those of the live inputs already, and the sentence about

@@ -399,8 +399,15 @@ about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` change
    spec's section 3.4. **The limit: decided, a fixed 5 s of wall time**
    (`solve_timeout_ms` in `src/opa.tcl`); nothing was built for it, and it does not follow
    the simulator's own processor time or its being alive. Receipt:
-   `doc/claude/left_1915_batch/receipts/K2-fix.md`. This item is not counted in the
-   stamp's `open=` any more.
+   `doc/claude/left_1915_batch/receipts/K2-fix.md`. The close pass after a second
+   reading (same receipt, "Close pass"): the sentence is written only when inputs really
+   went back (a solve that is not answered with nothing to put back, such as the first
+   solve in another corner, says "ngspice did not answer (...): loading again ..." while
+   the models load and nothing afterwards; row E13e); a trial of the search that is not
+   answered leaves it (row DZ17d); switching design mode off takes it away like every
+   other change of the user's (row DZ17e); with design mode on it stands in front of
+   what the search says, because the line is cut at the right (row DZ17c). This item is
+   not counted in the stamp's `open=` any more.
 3. **Closed (item K1 of the second round, 6 December): `test_ase_dialogs` row G2sens was
    red on the display arm, and it was the product.** The Choose Analyses form for `sens`
    showed the four AC boxes (sweep, points, start, stop) whatever the mode was, because

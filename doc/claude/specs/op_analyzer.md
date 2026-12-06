@@ -285,7 +285,7 @@ marks the state dirty, and the newest inputs are solved when the answer arrives
 | a current far above what the width carries | the value is cut (`imax_per_w`), with a sentence |
 | a current the device cannot carry at this bias | no values, "the device cannot carry ..." |
 | no convergence | no values, "no operating point: ..." |
-| no answer within the deadline | ngspice is started again on the inputs before, and the user's last change is undone with them (ID chosen: the window is back at VGS given). The status line says "that point could not be solved (no answer within 5000 ms): inputs put back, loading again ..." while the models load and "... inputs put back to the last point that solved" from then on, until the user's next change (rows E12, E12c to E12f; L13p and L13q of the window suite). After three tries in a row the window says ngspice stopped answering, and Reset to sim starts it again (rows E12a, E12b). The deadline is a fixed 5 s of wall time (`solve_timeout_ms`); that it does not follow the simulator is decided (issue 1919, Open 2) |
+| no answer within the deadline | ngspice is started again on the inputs before, and when the solve was the one of a change of the user's, that change is undone with them (ID chosen: the window is back at VGS given). The status line says "that point could not be solved (no answer within 5000 ms): inputs put back, loading again ..." while the models load and "... inputs put back to the last point that solved" from then on, until the user's next change (rows E12, E12c to E12f; L13p and L13q of the window suite). After three tries in a row the window says ngspice stopped answering, and Reset to sim starts it again (rows E12a, E12b). The deadline is a fixed 5 s of wall time (`solve_timeout_ms`); that it does not follow the simulator is decided (issue 1919, Open 2) |
 
 **The sentence that says what was put back is held** (`opa::note`, the engine's one
 held sentence, which the sentence of a value stopped at its limit already used). The
@@ -293,12 +293,29 @@ solve that follows a change shows the held sentence in place of "solved in ...",
 of the models in between included, so the line still says why the window is back on the
 earlier inputs when it is usable again. It goes with the user's next change: a value
 typed or wheeled, a pick of what is given, the gate tied or untied, another corner,
-Reset to sim, design mode switched on, another target, Search. A pick or a tie made
-while the unanswered solve was still under way had to wait for it and is made right
-after the load: it is such a change, and takes the sentence off. With design mode on,
-what the search says stands in front of the held sentence (row DZ17c). Switching design
-mode off writes its own line. When the point the inputs went back to has no operating point
-itself, the line says that instead.
+Reset to sim, design mode switched on or off (row DZ17e), another target, Search.
+
+Four of these doors wait while the models load or a solve is under way, and are made
+right after it (`opa::_run_deferred`): the pick of what is given, the tie of the gate,
+design mode switched on with no value typed, and another corner (which waits for a load
+and for the reference). One of them made while the unanswered solve was still under way,
+or during the load after it, is such a change: it takes the sentence off as soon as the
+window is solved again. One that is refused when its turn comes writes its refusal over
+the line.
+
+With design mode on the held sentence stands in front of what the search says (row
+DZ17c). The line is one line and is cut at the right: at the window's own width the
+search's sentence and this one together do not fit (measured in the close pass of K2,
+`doc/claude/left_1915_batch/receipts/K2-fix.md`), and the search's sentence comes back
+with every search.
+
+The sentence is written only when inputs really went back. A solve that is not answered
+with nothing to put back (the first solve in another corner, the solve after Stop, a
+second try at the point that was put back) says "ngspice did not answer (no answer
+within 5000 ms): loading again ..." while the models load and leaves the line to the
+solve after it (row E13e). A sentence held from before stays through that, and through a
+trial of the search that is not answered (row DZ17d). When the point the inputs went
+back to has no operating point itself, the line says that instead.
 
 ### 3.5 Design mode
 

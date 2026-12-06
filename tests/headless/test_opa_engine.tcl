@@ -1038,7 +1038,7 @@ proc servers_up {} {
   return $n
 }
 
-set E_ROWS {P1 P2 E1 E2 T3 T3b E4 E5 E6 E7 E8 E9 G1 G1b G2 G3 G3b E15 G4 G5 G6 G7 E10 E11 E10b E10c E10d E10e G9 E12 E12c E12d E12e E12f E12a E12b E13 E13b E13c E13d G8 G8b G10 E14}
+set E_ROWS {P1 P2 E1 E2 T3 T3b E4 E5 E6 E7 E8 E9 G1 G1b G2 G3 G3b E15 G4 G5 G6 G7 E10 E11 E10b E10c E10d E10e G9 E12 E12c E12d E12e E12f E12a E12b E13 E13b E13c E13d E13e G8 G8b G10 E14}
 set e_from [llength $ran]
 if {!$have_models} {
   foreach r [linsert $E_ROWS 0 E0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -1341,6 +1341,31 @@ if {!$have_models} {
   set sc [cold $id [opa::inputs $id] ss]
   check {E13d the slow corner's current equals a fresh run in that corner} \
     [expr {[dict exists $sc id] && [relerr $ssid [dict get $sc id]] < 1e-5}] 1
+  ## (close pass of K2, finding M1) A solve that is not answered when there is
+  ## NOTHING to put back: another corner, whose first solve gets no answer; the
+  ## one after the second load is answered. The inputs are the ones before,
+  ## solved in the new corner, and no line may say that inputs were put back.
+  set in13 [dict remove [opa::inputs $id] id]
+  set ::arm13 1
+  lappend ::opa::A($id,listeners) [list apply {{id what} {
+    if {$what eq {status} && $::arm13 && [string match {*loading again ...} [opa::status $id]]} {
+      set ::arm13 0
+      slow_off $id
+      set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
+    }
+  }}]
+  set ::opa::A($id,pre_solve) {{shell sleep 2}}
+  set ::opa::A($id,solve_timeout) 300
+  set ::said {}
+  opa::set_corner $id tt
+  set st [opa::wait $id]
+  set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 end-1]
+  check {E13e a solve that is not answered with nothing to put back (the first solve in another corner): the line says that ngspice did not answer while the models load again, is the solve's own afterwards, and never says that inputs were put back} \
+    [list $st $::arm13 [dict get [opa::ctx $id] corner] [opa::_same_inputs [dict remove [opa::inputs $id] id] $in13] \
+          [expr {[lsearch -exact $::said {ngspice did not answer (no answer within 300 ms): loading again ...}] >= 0}] \
+          [regexp {put back} [join $::said |]] [regexp {put back|could not be solved|did not answer} [opa::status $id]] [opa::note $id]] \
+    [list ready 0 tt 1 1 0 0 {}]
+  opa::set_corner $id ss; opa::wait $id
   ## a corner chosen before the reference exists
   set id3 [opa::new [ctx_nfet [file join $scratch eng3] [list exe $exe]]]
   opa::connect $id3
@@ -1380,7 +1405,7 @@ if {!$have_models} {
 proc dz {id k} { return [dict get [opa::design $id] $k] }
 proc reqs {id} { return $::opserver::S($::opa::A($id,srv),n) }
 proc found {id} { return [expr {[dz $id how] in {met grid}}] }
-set DZ_NUMS {1 2 3 3b 3c 4 4b 4c 4d 5 6 7 8 8b 9 9b 9c 10 10b 10c 11 11b 11c 11d 12 13 14 15 16 17 17b 17c 18 18a 18b 18c 18d 18e 20 21 21b 21c 22 22c 22b 21d 23 23a 23b 23c 24 24a 24d 24b 24c 25 25b 25c 25d 26 27 27b 28 19 19b 19c}
+set DZ_NUMS {1 2 3 3b 3c 4 4b 4c 4d 5 6 7 8 8b 9 9b 9c 10 10b 10c 11 11b 11c 11d 12 13 14 15 16 17 17b 17c 17d 17e 18 18a 18b 18c 18d 18e 20 21 21b 21c 22 22c 22b 21d 23 23a 23b 23c 24 24a 24d 24b 24c 25 25b 25c 25d 26 27 27b 28 19 19b 19c}
 proc design_rows {P E} {
   global scratch exe ran DZ_NUMS
   set keep_exe $exe
@@ -1629,10 +1654,42 @@ proc design_rows {P E} {
     [list $st [inp $id vds] [found $id] [expr {[relerr [out $id id] 2e-4] < 5e-3}] \
           [regexp {that point could not be solved} [join $::said |]]] {ready 0.9 1 1 1}
   ## (the sentence about what was put back is held until the user's next change,
-  ## rows E12c to E12f; with a search on, what the search says stands in front)
+  ## rows E12c to E12f; with a search on it stands in front of what the search
+  ## says, because the window's line is cut at the right)
   set held17 {that point could not be solved (no answer within 300 ms): inputs put back to the last point that solved}
-  check "${P}17c with design mode on that sentence is still on the status line when the knob has been found again, behind what the search says" \
-    [list [expr {[opa::status $id] in [list $held17 "[dz $id msg]; $held17"]}] [opa::note $id]] [list 1 $held17]
+  check "${P}17c with design mode on that sentence is still on the status line when the knob has been found again, in front of what the search says" \
+    [list [expr {[dz $id msg] ne {}}] [opa::status $id] [opa::note $id]] [list 1 "$held17; [dz $id msg]" $held17]
+  ## (close pass of K2, finding L3) A trial of the search, away from the live
+  ## inputs, that is not answered is no change of the user's: the sentence about
+  ## the change that was put back stays. The answer is handed to opa::_solved as
+  ## the pipe server hands over one that did not come.
+  set in17 [opa::inputs $id]
+  dict set in17 W [expr {[inp $id W] * 1.5}]
+  opa::_solved $id $in17 [dict create] {} 1 trial \
+    [dict create ok 0 reply {} stderr {} ms 0 why {no answer within 300 ms} errors {}]
+  set st [opa::wait $id]
+  check "${P}17d a trial of the search that is not answered does not take that sentence off: ngspice is loaded again and the line still begins with it" \
+    [list $st [inp $id vds] [opa::note $id] [expr {[string first $held17 [opa::status $id]] == 0}]] \
+    [list ready 0.9 $held17 1]
+  ## (close pass of K2, finding L2) Switching design mode off is a change of the
+  ## user's like the others, also when it comes while the models load or a trial
+  ## is under way and writes no line of its own: the sentence goes with it.
+  set ::off17 0
+  lappend ::opa::A($id,listeners) [list apply {{id what} {
+    if {$what eq {status} && !$::off17 && [string match {*inputs put back, loading again ...} [opa::status $id]]} {
+      set ::off17 1
+      opa::design_off $id
+    }
+  }}]
+  set ::opa::A($id,pre_solve) {{shell sleep 2}}
+  set ::opa::A($id,solve_timeout) 300
+  opa::set_input $id vds 0.8
+  slow_off $id
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
+  set st [opa::wait $id]
+  set ::opa::A($id,listeners) [lrange $::opa::A($id,listeners) 0 end-1]
+  check "${P}17e design mode switched off while the models load after a change that was put back: the sentence goes with that change of the user's, and the line is the solve's own" \
+    [list $st $::off17 [dz $id on] [inp $id vds] [regexp {put back} [opa::status $id]] [opa::note $id]] {ready 1 0 0.9 0 {}}
 
   ## a start without an operating point
   dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 20.2 {}}}
