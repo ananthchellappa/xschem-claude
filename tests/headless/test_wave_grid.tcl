@@ -272,6 +272,9 @@ proc wvproc_body {src name} {
 # viewer door's Replace handed stored views back to the strips that took their
 # traces again. It writes windows into the model and carries every other strip
 # forward, so gx_must.
+# ⚠ `axes_ok` BECAME `axes_write` (issue 1927, 2026-12-06): the OK of Graph >
+# Axes... and the typed wviewer::axes_apply share one write, which is where
+# the capture, the undo point and the regenerate now are.
 # ⚠ `owned_clear` ADDED WITH ISSUE 1765 (2026-11-25): the Replace of ASE-L's
 # plot takes ASE-L's own traces out of the target subwindow and carries every
 # other strip, and every trace plotted by hand, forward, so gx_must.
@@ -287,7 +290,7 @@ proc wvproc_body {src name} {
 # before the load that follows folds the strips again.
 set gx_must {configure_apply display_raw attach_raw add_trace add_graph
              plot_signals grid_apply sharedx_toggle apply_range wheel_zoom
-             pan_x axes_ok set_axis_scale
+             pan_x axes_write set_axis_scale
              select_tab new_tab close_tab paste_traces paste_payload
              rawbar_load new_subwin close_subwin clear_subwin set_text_size
              sw_stored_settle owned_clear hold_settle overlay_latest unpin_and_tidy}
@@ -3024,16 +3027,20 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     $gv_w.y1 insert 0 -2
     $gv_w.y2 insert 0 9
     pcall {wviewer::axes_ok $tok}
-    check "GV3 OK: the named strip shows what the dialog says (X blank = fitted), strip 1 its zoom" \
-      [gz_axes $vdrw] [list {0.0 1.0 -2.0 9.0} $gv_s1]
+    # issue 1927 (the user's answer of 2026-12-06): an axis whose fields were
+    # not touched keeps its window. This leg asked for X fitted (0 to 1)
+    check "GV3 OK: the named strip takes the Y range typed and KEEPS the X it shows (its X fields were not touched), strip 1 its zoom" \
+      [gz_axes $vdrw] [list [list [lindex $gv_s0 0] [lindex $gv_s0 1] -2.0 9.0] $gv_s1]
     check "GV3 ...strip 1 is still auto in the model" [lindex [gz_model $tok] 1] {{} {} {} {}}
     gv_fresh $tok $vdrw
     set gv_w [pcall {wviewer::axes_dialog $tok}]
     $gv_w.graph set 1
     wviewer::axes_load $tok
     pcall {wviewer::axes_ok $tok}
-    check "GV3 OK with every field blank fits the named strip; strip 0 keeps its zoom" \
-      [gz_axes $vdrw] [list $gv_s0 [lindex $gz_fit 1]]
+    # issue 1927: OK with nothing changed is no step and moves nothing. This
+    # leg asked for the named strip fitted
+    check "GV3 OK with nothing typed changes nothing: the named strip keeps its zoom, and so does strip 0" \
+      [gz_axes $vdrw] [list $gv_s0 $gv_s1]
   }
   gv_fresh $tok $vdrw
   check "GV4 Log Y on strip 0: its X and all of strip 1 stay as shown" \

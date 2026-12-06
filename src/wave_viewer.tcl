@@ -25266,6 +25266,10 @@ proc wviewer::graph_range {token gi} {
 # most one point, an optional exponent, an optional sign, and a value that did
 # not overflow.
 #
+# Since issue 1927 the three doors ask wviewer::num_read, which asks this check
+# first and reads a number with an engineering suffix after it; a plain number
+# is judged here and by nothing else, as before.
+#
 # A WHOLE NUMBER WRITTEN WITH A LEADING ZERO (`05`, `010`, `08`) IS THE DECIMAL
 # NUMBER IT SAYS (the repairs after the review pass). The engine reads it so,
 # and so did Graph > Axes... before issue 1922, whose close pass refused it
@@ -25306,7 +25310,108 @@ proc wviewer::ends_why {a b} {
 # What to type in the place of a value wviewer::finite_num refused: the tail of
 # every message about one, so the three doors say the same thing.
 proc wviewer::num_cure {} {
-  return "type a plain decimal number such as 0.25, -3 or 1e-6"
+  return "type a plain decimal number such as 0.25, -3 or 1e-6, or one with an engineering suffix such as 50u, 2.5n or 1meg"
+}
+
+# --- A NUMBER WITH AN ENGINEERING SUFFIX (issue 1927) -------------------------
+# The user's ruling of 2026-12-06: "The dialog takes engineering suffixes: 50u,
+# 1m, 2.5n, 1k, 1meg are read as the forms of ASE-L read them, in the dialog
+# and in the scripted range."
+#
+# THE READER IS ASE-L'S OWN, ase::si_parse, with the suffix table of the
+# session's simulator (the `si_suffixes` hook, through ase::stat_suffixes): the
+# one the Tran form's stop time is judged by (ase::analysis_emit_check). The
+# viewer holds no table and no grammar of suffixes, so the two cannot drift;
+# row AN4 of tests/headless/test_wave_axes_dialog_1927.tcl feeds one list of
+# spellings to both.
+#
+# WHAT THAT READER DOES, and so what the viewer's doors do:
+#   * a suffix is read whatever its case, the longest first: `meg` is a
+#     million and never `m`; `1Meg` and `1MEG` are a million;
+#   * a capital `M` alone at the end (`1M`) is MILLI, as the simulator reads
+#     it. The reader marks it (`warn`), and the door that takes it says so in
+#     one line (wviewer::num_said);
+#   * letters after a suffix are a unit and count for nothing: `50us`, `1ms`,
+#     `10mV`. A unit with no suffix before it is NOT taken: `2V`, `1s`, `3Hz`
+#     (the reader knows no such suffix), and neither is a suffix with no number
+#     (`u`);
+#   * every suffix of the simulator's table, `mil` and `a` (atto) included.
+#
+# WHAT THE VIEWER ADDS, each stricter than the reader and none looser:
+#   * a plain number is judged by wviewer::finite_num as issue 1922 left it,
+#     before the reader is asked at all;
+#   * no blank inside or around the value (the Axes dialog trims its fields
+#     first, as it always did). The reader would take `50 u`;
+#   * the value must be finite: the reader hands back `1e400` and `1e308k` as
+#     infinity;
+#   * a whole part written with zeros in front is the decimal number it says
+#     (wviewer::num_plain, issue 1922): `010u` is ten micro. The reader's own
+#     conversion would read it as octal.
+#
+# THE ANSWER is `{ok <text>}`, `{warn <text> caseM}` or `{bad}`. <text> is the
+# number a door stores and hands the engine: for a plain number the text
+# itself (wviewer::num_plain), for a suffix THE SCIENTIFIC SPELLING THE USER
+# WOULD OTHERWISE HAVE TYPED, the factor folded into the exponent as text
+# (`50u` is `50e-6`, `2.5n` is `2.5e-9`, `1meg` is `1e6`). The product the
+# reader computes is not that number to the last bit (row AN3 of the suite
+# prints it for 50u), and it is what Graph > Axes... would show when it is
+# opened again. The folded text is checked against the reader's value and is
+# used only when the two agree to twelve figures; a factor that is no power of
+# ten (`mil`) is spelled from the reader's value.
+proc wviewer::num_read {v {sufs {}}} {
+  if {[wviewer::finite_num $v]} { return [list ok [wviewer::num_plain $v]] }
+  if {$sufs eq {} || [regexp {\s} $v] || $v eq {}} { return {bad} }
+  set p [wviewer::num_plain $v]
+  if {[catch {ase::si_parse $p $sufs} r] || [lindex $r 0] ni {ok warn} || [llength $r] < 2} {
+    return {bad}
+  }
+  set val [lindex $r 1]
+  if {![string is double -strict $val]
+      || [catch {expr {abs($val) <= 1.7976931348623157e308}} fin] || !$fin} { return {bad} }
+  set text {}
+  if {[regexp {^([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(?:[eE]([-+]?[0-9]+))?([A-Za-z].*)$} $p -> mant ex rest]
+      && ![catch {ase::si_parse 1$rest $sufs} f] && [lindex $f 0] in {ok warn}
+      && [string is double -strict [lindex $f 1]] && [lindex $f 1] > 0} {
+    set mul [lindex $f 1]
+    set pw [expr {int(round(log10($mul)))}]
+    if {abs($mul - pow(10.0, $pw)) <= 1e-9 * $mul} {
+      set e 0
+      if {$ex ne {}} { scan $ex %d e }
+      set text "${mant}e[expr {$e + $pw}]"
+    }
+  }
+  if {$text eq {} || ![wviewer::finite_num $text]
+      || [catch {expr {abs(double($text) - $val) <= 1e-12 * abs($val)}} same] || !$same} {
+    set text [format %.15g $val]
+    if {![wviewer::finite_num $text]} { return {bad} }
+  }
+  if {[lindex $r 0] eq {warn}} { return [list warn $text [lindex $r 2]] }
+  return [list ok $text]
+}
+
+# The suffix table the numbers of `token`'s viewer are read with: the one of
+# the session's simulator, as its forms read (ase::stat_suffixes), the default
+# simulator's when `token` names no session. {} when ASE-L answers none: then
+# only a plain number reads (wviewer::num_read), never a guessed table.
+proc wviewer::num_suffixes {{token {}}} {
+  set sim {}
+  catch {set sim [ase::state_get [ase::session_state $token] simulator {}]}
+  set r {}
+  catch {set r [ase::stat_suffixes $sim]}
+  return $r
+}
+
+# A door took the values `vals` as typed: one line for each the reader marked
+# (`1M`: a capital M is milli to the simulator, and whoever types it may mean
+# a million). The value is taken as the forms of ASE-L take it; the line is
+# the viewer's, where a typed command's answer is read.
+proc wviewer::num_said {vals sufs} {
+  foreach v $vals {
+    set r [wviewer::num_read $v $sufs]
+    if {[lindex $r 0] eq {warn}} {
+      wviewer::echo "wviewer: '$v' was read as [lindex $r 1]: a capital M is milli, as the simulator reads it. Type [string range $v 0 end-1]meg for a million."
+    }
+  }
 }
 
 # Write the four concrete range values into model graph `gi` (any `{}` axis is
@@ -25322,9 +25427,16 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
   }
   # issue 1922: an end that is not one finite decimal number is refused here,
   # before the model or a rect holds it (wviewer::finite_num says why)
+  # issue 1927: an end somebody typed may carry an engineering suffix, read as
+  # the forms of ASE-L read it (wviewer::num_read); the wheel's pan hands over
+  # numbers it worked out, which are judged as plain numbers alone
+  set sufs_ [expr {$how eq {pan} ? {} : [wviewer::num_suffixes $token]}]
+  set typed_ {}
   foreach k {x1 x2 y1 y2} {
     set v [set $k]
-    if {$v ne {} && ![wviewer::finite_num $v]} {
+    if {$v eq {}} { continue }
+    set rd_ [wviewer::num_read $v $sufs_]
+    if {[lindex $rd_ 0] eq {bad}} {
       # a notch of the wheel's pan that would pass the end of the number line
       # moves nothing and says nothing: the sentence below is for a value
       # somebody typed
@@ -25332,7 +25444,8 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
       wviewer::echo "wviewer::apply_range: $k '$v' is not a finite number; [wviewer::num_cure] (or {} to leave that end as it is). Nothing was changed." error
       return 0
     }
-    set $k [wviewer::num_plain $v]
+    lappend typed_ $v
+    set $k [lindex $rd_ 1]
   }
   # the repairs after the review pass: the two ends of an axis are judged
   # together, as wviewer::zoom_to judges them (wviewer::ends_why). Two ends
@@ -25370,6 +25483,7 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
     }
     if {$va > $vb} { set $ka $vb ; set $kb $va }
   }
+  if {$how ne {pan}} { wviewer::num_said $typed_ $sufs_ }
   # issue 0194: the D7 freeze this proc performs covers the RANGES and nothing
   # else — it regenerates, so the selection needs the fold too. AFTER the
   # validation above (a refused call must stay the pure no-op it always was:
@@ -25857,7 +25971,10 @@ proc wviewer::zoom_note {token before} {
 # window of no width; the engine's own box widens one before it writes it).
 # Two ends the larger first are well formed: wviewer::zoom_to puts them in
 # order (wviewer::zoom_wins_order).
-proc wviewer::zoom_wins_why {wins n} {
+# `sufs` (issue 1927) is the suffix table a value may be read with
+# (wviewer::num_read): {} for plain numbers alone, which is what a line of the
+# log holds.
+proc wviewer::zoom_wins_why {wins n {sufs {}}} {
   set shape "the windows are written {<strip> {x1 <number> x2 <number>} ...}, for example {0 {x1 0 x2 1}}"
   if {[catch {llength $wins} l] || $l == 0 || $l % 2} {
     return "the windows are not a list of strips with their windows; $shape"
@@ -25889,9 +26006,12 @@ proc wviewer::zoom_wins_why {wins n} {
       if {$t ni {x1 x2 y1 y2 ypos1 ypos2}} {
         return "strip $gi: '$t' is not an end of an axis; the ends are x1 x2, y1 y2 and, on a digital strip, ypos1 ypos2"
       }
-      if {![wviewer::finite_num $v]} {
+      set rd [wviewer::num_read $v $sufs]
+      if {[lindex $rd 0] eq {bad}} {
         return "strip $gi: $t '$v' is not a finite number; [wviewer::num_cure]"
       }
+      # the two ends are judged below as the numbers they were read as
+      dict set e $t [lindex $rd 1]
     }
     foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
       if {[dict exists $e $t1] != [dict exists $e $t2]} {
@@ -25914,18 +26034,20 @@ proc wviewer::zoom_wins_why {wins n} {
 
 # PURE: 1 when `wins` is well formed for a viewer of `n` strips
 # (wviewer::zoom_wins_why has nothing to say).
-proc wviewer::zoom_wins_ok {wins n} {
-  return [expr {[wviewer::zoom_wins_why $wins $n] eq {} ? 1 : 0}]
+proc wviewer::zoom_wins_ok {wins n {sufs {}}} {
+  return [expr {[wviewer::zoom_wins_why $wins $n $sufs] eq {} ? 1 : 0}]
 }
 
 # PURE: well-formed `wins` with the two ends of every axis the smaller first.
 # A box drawn from right to left zooms to the box (issue 1917), and so does a
 # window typed the larger end first.
-proc wviewer::zoom_wins_order {wins} {
+proc wviewer::zoom_wins_order {wins {sufs {}}} {
   set out {}
   foreach {gi e} $wins {
-    # every end as Tcl and the engine both read it (wviewer::num_plain)
-    dict for {t_ v_} $e { dict set e $t_ [wviewer::num_plain $v_] }
+    # every end as Tcl and the engine both read it: a plain number as
+    # wviewer::num_plain spells it, one with a suffix as the number it was
+    # read as (wviewer::num_read, issue 1927)
+    dict for {t_ v_} $e { dict set e $t_ [lindex [wviewer::num_read $v_ $sufs] 1] }
     foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
       if {[dict exists $e $t1] && [dict exists $e $t2] && [dict get $e $t1] > [dict get $e $t2]} {
         set lo [dict get $e $t2]
@@ -25999,12 +26121,17 @@ proc wviewer::zoom_to {token wins} {
     wviewer::echo "wviewer::zoom_to: the strips of this viewer cannot be read just now (it is being redrawn, or another window holds the engine); give the command again. Nothing was changed." error
     return 0
   }
-  set why [wviewer::zoom_wins_why $wins [llength $before]]
+  # issue 1927: an end typed with an engineering suffix is read as the forms
+  # of ASE-L read it. The line this zoom writes holds the windows as the rects
+  # read after it, plain numbers, so it is read again whatever the table.
+  set sufs [wviewer::num_suffixes $token]
+  set why [wviewer::zoom_wins_why $wins [llength $before] $sufs]
   if {$why ne {}} {
     wviewer::echo "wviewer::zoom_to: $why. Nothing was changed." error
     return 0
   }
-  set wins [wviewer::zoom_wins_order $wins]
+  foreach {gi_ e_} $wins { wviewer::num_said [dict values $e_] $sufs }
+  set wins [wviewer::zoom_wins_order $wins $sufs]
   if {[wviewer::zoom_wins_shown $wins $before]} { return 0 }
   if {[catch {
     wviewer::with_edit $token {
@@ -27304,6 +27431,20 @@ proc wviewer::delete_ok {token} {
 
 # Graph > Axes… (D13): per-graph x/y min/max entries (blank = auto) +
 # logx/logy checkbuttons -> model -> regenerate.
+#
+# ISSUE 1927, the user's rulings of 2026-12-06:
+#   "The dialog takes engineering suffixes: 50u, 1m, 2.5n, 1k, 1meg are read as
+#    the forms of ASE-L read them, in the dialog and in the scripted range."
+#   "OK is an undo step of its own, and leaves what was not typed alone: one u
+#    takes back what the dialog changed and nothing else; an axis whose fields
+#    you did not touch keeps its window."
+# The dialog is modeless, so the strip may be zoomed while it is up. What OK
+# changes is therefore told by the fields against what wviewer::axes_load put
+# in them (`axl($token,was)`), not against the model at the time of OK: a field
+# nobody typed in is no word of the dialog about that end. wviewer::axes_ok
+# words a refusal for the dialog; the judging (wviewer::axes_judge), the write
+# and the undo point (wviewer::axes_write) are the ones of the typed command
+# wviewer::axes_apply, which is also the line OK writes to the action log.
 proc wviewer::axes_dialog {token} {
   variable windows
   variable axl
@@ -27345,7 +27486,9 @@ proc wviewer::axes_dialog {token} {
   return $w
 }
 
-# Fill the Axes… fields from the model graph the combobox selects.
+# Fill the Axes… fields from the model graph the combobox selects, and note
+# what was put in them (`axl($token,was)`: the strip, the four texts, the two
+# flags) for wviewer::axes_ok to tell a field the user changed by.
 proc wviewer::axes_load {token} {
   variable windows
   variable axl
@@ -27358,12 +27501,18 @@ proc wviewer::axes_load {token} {
     return
   }
   set G [lindex $gs $gi]
+  set was [dict create gi $gi]
   foreach en {x1 x2 y1 y2} {
+    set t [wviewer::dget $G $en {}]
     $w.$en delete 0 end
-    $w.$en insert 0 [wviewer::dget $G $en {}]
+    $w.$en insert 0 $t
+    dict set was $en [$w.$en get]
   }
   set axl($token,x) [wviewer::dget $G logx 0]
   set axl($token,y) [wviewer::dget $G logy 0]
+  dict set was logx [expr {[string is true -strict $axl($token,x)] ? 1 : 0}]
+  dict set was logy [expr {[string is true -strict $axl($token,y)] ? 1 : 0}]
+  set axl($token,was) $was
 }
 
 proc wviewer::axes_cancel {token} {
@@ -27375,6 +27524,256 @@ proc wviewer::axes_cancel {token} {
   }
 }
 
+# PURE: 1 when the two values of one end of an axis say the same thing: both
+# blank (automatic), or the same number however it is spelled.
+proc wviewer::end_same {a b} {
+  if {$a eq $b} { return 1 }
+  if {![wviewer::finite_num $a] || ![wviewer::finite_num $b]} { return 0 }
+  return [expr {[wviewer::num_plain $a] == [wviewer::num_plain $b] ? 1 : 0}]
+}
+
+# PURE: what a change of a strip's axes comes to. `G` is the strip's model,
+# `asked` `{key value ...}` over x1 x2 y1 y2 (a number as wviewer::num_read
+# takes it with the table `sufs`, or {} for an automatic end) and logx logy (a
+# boolean). Answers
+#   {ok <changes>}  the entries of `asked` that say something else than `G`
+#                   holds, each end as wviewer::num_read spells it. {} when
+#                   nothing changes.
+#   {bad <kind> <key> <value> ?<key2> <value2>?}  `kind` is key (no setting of
+#                   an axis), num (no finite number), flag (no boolean), same
+#                   (the two ends of an axis the same number) or far (further
+#                   apart than a number can hold; wviewer::ends_why).
+# ONLY AN AXIS AN END OF WHICH CHANGES IS JUDGED, and it is judged as it will
+# stand: an end not asked for is the one the model holds (issue 1922, the
+# repair pass after the second review: judged anyway, a strip whose model held
+# two equal X limits refused a change of Y with a sentence about X). Two ends
+# that would stand the larger first are put in order, as wviewer::zoom_to and
+# wviewer::apply_range order theirs.
+proc wviewer::axes_judge {G asked sufs} {
+  if {[catch {dict size $asked}]} { return [list bad key $asked {}] }
+  if {[catch {dict size $G}]} { set G {} }
+  set out {}
+  dict for {k v} $asked {
+    switch -exact -- $k {
+      x1 - x2 - y1 - y2 {
+        if {$v ne {}} {
+          set rd [wviewer::num_read $v $sufs]
+          if {[lindex $rd 0] eq {bad}} { return [list bad num $k $v] }
+          set v [lindex $rd 1]
+        }
+        dict set out $k $v
+      }
+      logx - logy {
+        if {![string is boolean -strict $v]} { return [list bad flag $k $v] }
+        dict set out $k [expr {$v ? 1 : 0}]
+      }
+      default { return [list bad key $k $v] }
+    }
+  }
+  foreach {ka kb} {x1 x2 y1 y2} {
+    set ha [wviewer::dget $G $ka {}]
+    set hb [wviewer::dget $G $kb {}]
+    set ca [expr {[dict exists $out $ka] && ![wviewer::end_same [dict get $out $ka] $ha]}]
+    set cb [expr {[dict exists $out $kb] && ![wviewer::end_same [dict get $out $kb] $hb]}]
+    if {!$ca && !$cb} { continue }
+    # (no `expr` ternary here: it would hand the text back as the number Tcl
+    # prints for it, and the spelling the user typed would be lost; row AJ2)
+    set va $ha
+    set vb $hb
+    if {[dict exists $out $ka]} { set va [dict get $out $ka] }
+    if {[dict exists $out $kb]} { set vb [dict get $out $kb] }
+    if {![wviewer::finite_num $va] || ![wviewer::finite_num $vb]} { continue }
+    set why [wviewer::ends_why $va $vb]
+    if {$why ne {}} { return [list bad $why $ka $va $kb $vb] }
+    if {[wviewer::num_plain $va] > [wviewer::num_plain $vb]} {
+      dict set out $ka $vb
+      dict set out $kb $va
+    }
+  }
+  set ch {}
+  dict for {k v} $out {
+    if {$k in {logx logy}} {
+      set h [wviewer::dget $G $k 0]
+      set h [expr {[string is true -strict $h] ? 1 : 0}]
+      if {$v != $h} { dict set ch $k $v }
+    } elseif {![wviewer::end_same $v [wviewer::dget $G $k {}]]} {
+      dict set ch $k $v
+    }
+  }
+  return [list ok $ch]
+}
+
+# What wviewer::axes_judge refused, in the words of the typed command.
+proc wviewer::axes_why {j} {
+  lassign $j -> kind ka va kb vb
+  switch -exact -- $kind {
+    num  { return "$ka '$va' is not a finite number; [wviewer::num_cure] (or {} for an automatic end)" }
+    flag { return "$ka '$va' is neither 0 nor 1; give 1 for a logarithmic axis and 0 for a linear one" }
+    same { return "$ka and $kb are the same number ($va), a window of no width; give two ends that differ (or {} for both for an automatic axis)" }
+    far  { return "$ka '$va' and $kb '$vb' are further apart than a number can hold; give two ends closer together" }
+  }
+  return "'$ka' is not a setting of an axis; write {x1 <number> x2 <number>}, with y1 y2 for Y, {} for an automatic end, and logx or logy with 0 or 1"
+}
+
+# Change the axes of strip `gi` of `token`: `asked` is `{key value ...}` over
+# x1 x2 y1 y2 (a number, an engineering suffix allowed, or {} for an automatic
+# end) and logx logy (0 or 1). What Graph > Axes... does on OK, typable, and
+# the line OK writes to the action log.
+#
+# ONE UNDO STEP when something changes (wviewer::axes_write), and an axis the
+# command does not name keeps its window. Answers 1 then. Answers 0 with
+# nothing written, no step and no line when every value is the one the strip's
+# model holds already; and 0 with one sentence saying why (wviewer::echo) for
+# a window that is not open, a strip the viewer does not have, and values
+# wviewer::axes_judge refuses.
+proc wviewer::axes_apply {token gi asked} {
+  variable windows
+  if {![dict exists $windows $token]} {
+    wviewer::echo "wviewer::axes_apply: no waveform viewer window is open for '$token' (it was closed, or the token is misspelled); open that session's viewer and give the command again. Nothing was changed." error
+    return 0
+  }
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  if {![regexp {^(0|[1-9][0-9]*)$} $gi] || $gi >= [llength $gs]} {
+    wviewer::echo "wviewer::axes_apply: strip '$gi' is not in this viewer (it has [llength $gs] strips, counted from 0); name a strip that is on screen. Nothing was changed." error
+    return 0
+  }
+  set sufs [wviewer::num_suffixes $token]
+  set j [wviewer::axes_judge [lindex $gs $gi] $asked $sufs]
+  if {[lindex $j 0] ne {ok}} {
+    wviewer::echo "wviewer::axes_apply: [wviewer::axes_why $j]. Nothing was changed." error
+    return 0
+  }
+  set ch [lindex $j 1]
+  if {![dict size $ch]} { return 0 }
+  set typed {}
+  dict for {k v} $asked { if {$k in {x1 x2 y1 y2}} { lappend typed $v } }
+  wviewer::num_said $typed $sufs
+  return [wviewer::axes_write $token $gi $ch]
+}
+
+# The write of wviewer::axes_apply and of the dialog's OK: `ch` is a
+# wviewer::axes_judge answer that is not empty.
+#
+# THE UNDO POINT is the one a zoom step takes (wviewer::zoom_step,
+# wviewer::zoom_note): the model with no range folded in, and beside it the
+# windows the engine alone knew before the change (wviewer::step_view). So `u`
+# puts back what the strip showed before OK, an earlier box zoom included and
+# still known as one, and that box is what the next `u` takes back; `U` gives
+# the dialog's change again. Before issue 1927 OK took no point: `u` after it
+# popped the point of the step before (a box zoom, a Fit) and took that back
+# together with the range.
+#
+# WHAT THE REBUILD CARRIES. Every other strip keeps the view it shows
+# (wviewer::view_take). On this strip an axis `ch` names shows what the model
+# now says, a range as given and a blank end fitted. THE AXIS IT DOES NOT NAME
+# KEEPS ITS WINDOW AND STAYS AUTOMATIC OR FIXED AS IT WAS. Before issue 1927
+# the dialog's strip took nothing from the screen on either axis, so a Y range
+# typed for a strip inside a box zoom put that strip's X back to the whole
+# sweep while the strips beside it kept the box. X named and Y not is the case
+# of the viewer's own X steps: Y is carried as the rect shows it and the model
+# is not written (wviewer::view_x_step), or the rebuild would fit an automatic
+# Y again over the new X window.
+#
+# AN END GIVEN ALONE, the other end of its axis automatic: the end nobody typed
+# keeps what the strip shows (wviewer::axes_one_end).
+#
+# SHARED X: when the change names X, the strips of the subwindow take the first
+# strip's X as the toggle hands it (wviewer::sharedx_keep), as after `u` and
+# `U` (wviewer::state_apply). With Shared X off an X range is this strip's
+# alone, as it always was.
+proc wviewer::axes_write {token gi ch} {
+  variable undo_hist
+  variable zoomstep
+  # issue 0194: the selection of every strip survives the rebuild; no range is
+  # folded, or every automatic axis of the window would become a fixed one
+  wviewer::capture_live_view_state $token
+  set view [wviewer::view_take $token]
+  catch {
+    set own [wviewer::step_view $view]
+    if {[wviewer::push_undo $token] && [llength $own]} {
+      lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
+    }
+  }
+  # a step of this kind ends a burst of wheel steps, as a box zoom does
+  catch {unset zoomstep($token)}
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  set G [lindex $gs $gi]
+  set mine {}
+  dict for {k v} $ch {
+    set G [dict replace $G $k $v]
+    set ax [expr {$k in {x1 x2 logx} ? {x} : {y}}]
+    if {[string first $ax $mine] < 0} { append mine $ax }
+  }
+  wviewer::set_graphs $token [lreplace $gs $gi $gi $G]
+  set keep [wviewer::view_keep $token $view [list $gi $mine]]
+  set lay [wviewer::layout_for $token]
+  set gsn [wviewer::shared_graphs $lay]
+  if {$mine eq {x}} { set keep [wviewer::view_x_step $keep $view $gsn [list $gi]] }
+  set keep [wviewer::axes_one_end $keep $view $gi $G $ch]
+  if {[string first x $mine] >= 0 && [wviewer::dget $lay sharedx 0]} {
+    set keep [wviewer::sharedx_keep $gsn $keep 0 1]
+  }
+  wviewer::regenerate $token $keep
+  wviewer::log_action [list wviewer::axes_apply $token $gi $ch]
+  return 1
+}
+
+# PURE: the rebuild's `keep` for AN END GIVEN ALONE. `G` is strip `gi`'s model
+# after the change `ch`, `view` the wviewer::view_take answer from before it.
+# An axis one end of which `ch` sets to a number while its other end is blank
+# in the model: the engine has no axis with one automatic end, and a rebuild
+# fits such an axis whole (wviewer::regenerate), so X min typed alone for a
+# strip inside a box zoom put the strip back to the whole sweep and showed
+# nothing of the number typed. The end nobody typed keeps WHAT THE STRIP
+# SHOWS: the entry names the given end as given and the other as the rect read
+# it, with the record of the last fit (`left`), so the axis counts as moved:
+# later rebuilds keep it, and so does the next run, as they keep a box zoom.
+# The model is not written: that end is still automatic there, and a rebuild
+# that carries no view fits the axis (wviewer::regenerate).
+# Left to the fit as before: an end EMPTIED beside an end the model holds, an
+# axis the rect answers no numbers for, an axis whose Log tick changes in the
+# same step (the end shown is in the other unit), and a given end that lies on
+# the far side of the end shown (the window would have no width or stand
+# reversed).
+proc wviewer::axes_one_end {keep view gi G ch} {
+  if {[llength $keep] != [llength $view] || $gi >= [llength $keep]} { return $keep }
+  set rec [lindex $view $gi]
+  if {[catch {dict size $rec}]} { return $keep }
+  set cur [wviewer::dget $rec cur {}]
+  if {[catch {dict size $cur}]} { return $keep }
+  set e [lindex $keep $gi]
+  if {[catch {dict size $e}]} { set e {} }
+  set hit 0
+  foreach {ka kb} {x1 x2 y1 y2} {
+    set va [wviewer::dget $G $ka {}]
+    set vb [wviewer::dget $G $kb {}]
+    if {($va eq {}) == ($vb eq {})} { continue }
+    set kt [expr {$va ne {} ? $ka : $kb}]
+    if {![dict exists $ch $kt] || ![dict exists $cur $ka] || ![dict exists $cur $kb]} { continue }
+    # an axis whose scale changes with it shows its other end in the old unit
+    if {[dict exists $ch [expr {$ka eq {x1} ? {logx} : {logy}}]]} { continue }
+    if {$va eq {}} { set va [dict get $cur $ka] }
+    if {$vb eq {}} { set vb [dict get $cur $kb] }
+    if {![wviewer::finite_num $va] || ![wviewer::finite_num $vb]
+        || [wviewer::ends_why $va $vb] ne {}
+        || [wviewer::num_plain $va] > [wviewer::num_plain $vb]} { continue }
+    dict set e $ka $va
+    dict set e $kb $vb
+    set hit 1
+  }
+  if {!$hit} { return $keep }
+  dict set e left [wviewer::dget $rec left {}]
+  lset keep $gi $e
+  return $keep
+}
+
+# OK of Graph > Axes... (and Return in one of its fields). Only what the user
+# changed in the dialog is asked for: a field that still reads what
+# wviewer::axes_load put in it, and a Log tick as it was, say nothing. Nothing
+# changed closes the dialog and is no step. A value that cannot be taken
+# leaves the dialog up with nothing changed and says which field and what to
+# type (issue 1922: a field holds ONE FINITE NUMBER or is blank; issue 1927:
+# the number may carry an engineering suffix).
 proc wviewer::axes_ok {token} {
   variable windows
   variable axl
@@ -27387,75 +27786,56 @@ proc wviewer::axes_ok {token} {
     $w.err configure -text "no such graph '$gi'"
     return
   }
-  # every entry is validated BEFORE anything is written, so a typo leaves the
-  # dialog up with nothing changed. The capture below must sit on the same side
-  # of that line: it mutates the model and moves the xschem context, and this
-  # error path was a pure no-op before issue 0194.
-  # issue 1922: a field holds ONE FINITE DECIMAL NUMBER or is blank
-  # (wviewer::finite_num). Tcl reads `inf` and `1e400` as numbers too, and
-  # with one of them on the rect the engine's redraw never came back.
-  set vals {}
-  foreach en {x1 x2 y1 y2} lbl {{X min} {X max} {Y min} {Y max}} {
+  set was {}
+  if {[info exists axl($token,was)] && [wviewer::dget $axl($token,was) gi {}] eq $gi} {
+    set was $axl($token,was)
+  }
+  set asked {}
+  foreach en {x1 x2 y1 y2} {
     set v [string trim [$w.$en get]]
-    if {$v ne {} && ![wviewer::finite_num $v]} {
-      $w.err configure -text "$lbl: '$v' is not a finite number. [string totitle [wviewer::num_cure]], or leave the field blank for an automatic axis."
-      catch {focus $w.$en}
-      return
-    }
-    lappend vals [wviewer::num_plain $v]
+    if {[dict exists $was $en] && $v eq [dict get $was $en]} { continue }
+    dict set asked $en $v
   }
-  # the repairs after the review pass: the two limits of an axis are judged
-  # together, as wviewer::zoom_to judges its two ends (wviewer::ends_why):
-  # equal limits and limits too far apart leave the dialog up with nothing
-  # changed, limits typed the larger first are put in order.
-  # ONLY A PAIR THE USER CHANGED IN THE DIALOG is judged and ordered: a pair
-  # whose two fields still read what the strip's model holds (what
-  # wviewer::axes_load put there) is written back as it stands. Judged
-  # anyway, a strip whose model held two equal X limits (a saved state of an
-  # earlier version) refused a Y-only edit with a sentence about X, and a Y
-  # the wheel's pan left the larger first (wviewer::apply_range, `how` pan)
-  # was flipped by an edit of X.
-  set G0 [lindex $gs $gi]
-  foreach {ia ib} {0 1 2 3} {la lb} {{X min} {X max} {Y min} {Y max}} {ea eb} {x1 x2 y1 y2} {
-    if {[string trim [$w.$ea get]] eq [wviewer::dget $G0 $ea {}]
-        && [string trim [$w.$eb get]] eq [wviewer::dget $G0 $eb {}]} { continue }
-    set va [lindex $vals $ia]
-    set vb [lindex $vals $ib]
-    if {$va eq {} || $vb eq {}} { continue }
-    set why [wviewer::ends_why $va $vb]
-    if {$why eq {same}} {
-      $w.err configure -text "$la and $lb are the same number ($va), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis."
-      catch {focus $w.$eb}
-      return
-    }
-    if {$why eq {far}} {
-      $w.err configure -text "$la '$va' and $lb '$vb' are further apart than a number can hold. Give two limits closer together, or leave both fields blank for an automatic axis."
-      catch {focus $w.$eb}
-      return
-    }
-    if {$va > $vb} { lset vals $ia $vb ; lset vals $ib $va }
+  foreach ax {x y} k {logx logy} {
+    set v [expr {[info exists axl($token,$ax)] && [string is true -strict $axl($token,$ax)] ? 1 : 0}]
+    if {[dict exists $was $k] && $v == [dict get $was $k]} { continue }
+    dict set asked $k $v
   }
-  # issue 0194: the dialog edits ONE strip's axes; every other strip's selection
-  # must survive the regenerate. skip_ranges is load-bearing here — a blank
-  # entry means auto, and a fold that wrote ranges would pin every OTHER strip's
-  # auto axes, quietly turning this dialog into a window-wide freeze.
-  wviewer::capture_live_view_state $token
-  # every OTHER strip keeps the view it shows (wviewer::view_take). The strip
-  # the dialog names shows what the dialog says on both axes: a range as typed,
-  # a blank fitted -- so OK on a zoomed strip left at auto fits it.
-  set view [wviewer::view_take $token]
-  set gs [dict get [wviewer::layout_for $token] graphs]
-  set G [lindex $gs $gi]
-  foreach en {x1 x2 y1 y2} v $vals {
-    set G [dict replace $G $en $v]
+  # everything is judged BEFORE anything is written, so a typo leaves the
+  # dialog up with nothing changed (and the fold of wviewer::axes_write, which
+  # mutates the model and moves the xschem context, stays behind that line)
+  set sufs [wviewer::num_suffixes $token]
+  set j [wviewer::axes_judge [lindex $gs $gi] $asked $sufs]
+  if {[lindex $j 0] ne {ok}} {
+    set lbl {x1 {X min} x2 {X max} y1 {Y min} y2 {Y max} logx {Log X} logy {Log Y}}
+    lassign $j -> kind ka va kb vb
+    set la [wviewer::dget $lbl $ka $ka]
+    set lb [wviewer::dget $lbl $kb $kb]
+    switch -exact -- $kind {
+      num {
+        $w.err configure -text "$la: '$va' is not a finite number. [string totitle [wviewer::num_cure]], or leave the field blank for an automatic axis."
+        catch {focus $w.$ka}
+      }
+      same {
+        $w.err configure -text "$la and $lb are the same number ($va), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis."
+        catch {focus $w.$kb}
+      }
+      far {
+        $w.err configure -text "$la '$va' and $lb '$vb' are further apart than a number can hold. Give two limits closer together, or leave both fields blank for an automatic axis."
+        catch {focus $w.$kb}
+      }
+      default { $w.err configure -text "$la: '$va' cannot be taken." }
+    }
+    return
   }
-  set G [dict replace $G \
-    logx [expr {[info exists axl($token,x)] && $axl($token,x) ? 1 : 0}] \
-    logy [expr {[info exists axl($token,y)] && $axl($token,y) ? 1 : 0}]]
-  wviewer::set_graphs $token [lreplace $gs $gi $gi $G]
+  set ch [lindex $j 1]
+  set typed {}
+  dict for {k v} $asked { if {$k in {x1 x2 y1 y2}} { lappend typed $v } }
   array unset axl ${token},*
   destroy $w
-  wviewer::regenerate $token [wviewer::view_keep $token $view [list $gi xy]]
+  if {![dict size $ch]} { return 0 }
+  wviewer::num_said $typed $sufs
+  return [wviewer::axes_write $token $gi $ch]
 }
 
 # 1 when the pointer (last snapped position of the viewer ctx) sits inside a

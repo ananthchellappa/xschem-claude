@@ -305,6 +305,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
                  "headless/test_wave_fit_zoom_undo_1922" \
+                 "headless/test_wave_axes_dialog_1927" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
@@ -447,6 +448,17 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## what it holds, the line, a gesture that moved nothing, what waits to be
 ## redone, a burst ended. The rows that drive the real viewer print one
 ## LOWERCASE `skip:` line here and run on the display arm.
+## `headless/test_wave_axes_dialog_1927` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1927, two answers of the user of 2026-12-06:
+## Graph > Axes... of the Waveform Viewer takes a number with an engineering
+## suffix, read as the forms of ASE-L read it, and its OK is an undo step of its
+## own that leaves an axis whose fields were not touched as it is). This arm
+## runs the reader against ASE-L's own over one list of spellings
+## (`wviewer::num_read`, `ase::si_parse`), what a change comes to
+## (`wviewer::axes_judge`, `wviewer::axes_one_end`), and the typed command
+## `wviewer::axes_apply` with its callees replaced by recorders: the point, what
+## the rebuild is handed, the line. The rows that drive the real dialog print
+## one LOWERCASE `skip:` line here and run on the display arm.
 ## `headless/test_own_hilight_stays_1918` IS IN BOTH LISTS, registered in the
 ## commit that creates it (issue 1918: a device, a net label or a pin that the
 ## user highlighted by itself keeps its colour when a net is cleared and when the
@@ -1570,6 +1582,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
                  "headless/test_wave_fit_zoom_undo_1922" \
+                 "headless/test_wave_axes_dialog_1927" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \
@@ -1696,6 +1709,13 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## there): this arm adds the picture of the window before and after the netlist
 ## and after Shift-N, the draws it took, and ASE-L's session window: Netlist >
 ## Recreate from a lower sheet, Find in design and then Recreate.
+## `headless/test_wave_axes_dialog_1927` IS ALSO IN `hcases` (see the note
+## there): this arm opens the real viewer's Graph > Axes... dialog, fills its
+## fields, presses OK, Return, Cancel and the close button, sends `u` and `U` to
+## the plot as keys (after Tk says the plot holds the keyboard), and reads the
+## strips' windows, the model and the two undo stacks after each, after the next
+## run, with a zoom made while the dialog is up, in a second tab and with a
+## second viewer window. No row waits.
 ## `headless/test_wave_fit_zoom_undo_1922` IS ALSO IN `hcases` (see the note
 ## there): this arm drives the real viewer's canvas: View > Fit and the f key,
 ## right-button boxes, a left-button drag over the X numbers, a right-button drag

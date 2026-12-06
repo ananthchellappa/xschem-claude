@@ -395,6 +395,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 
 ## 2. Text scans, names and Tcl parse traps
 
+- **An `expr` ternary hands a text that reads as a number back as that number.**
+  `set v [expr {$c ? $a : $b}]` with `50e-6` in `$a` stores `5e-5`, with `010` stores
+  `8`, and with `nan` raises "domain error" and stops the suite (issue 1927: the first
+  wrote a typed range back in another spelling, the last stopped a row that counted
+  refused spellings with `lmap ... {expr {... ? $v : [continue]}}`). Where the text
+  matters, use `if`; in an `lmap` body use `if {...} { continue } ; set v`.
 - **Never put a comment between two `switch` patterns.** The trailing argument is parsed
   as a list, so the comment's words become pattern/body pairs: an even word count is a
   silent no-op, an odd one raises "extra switch pattern with no body" out of every arm.

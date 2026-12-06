@@ -1,0 +1,191 @@
+# 1927 — Waveform Viewer: Graph > Axes... takes engineering suffixes, and its OK is an undo step of its own
+
+**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=7`
+
+Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
+user on 2026-12-06 and built in its third round. Both are about one dialog of the Waveform
+Viewer, Graph > `Axes...`. The stage this dialog was last changed in is issue 1922 (and
+1917 before it); what those issues settled holds. The engine (`src/draw.c`,
+`src/callback.c`) is not touched. Receipt: `doc/claude/left_1915_batch/receipts/V-fix.md`.
+
+## Part A: the dialog did not take `50u`
+
+**What a user did and saw.** In Graph > `Axes...`, `50u` typed for X min and `150u` for X
+max, `OK`: the dialog stayed up and said `X min: '50u' is not a finite number. Type a
+plain decimal number such as 0.25, -3 or 1e-6, or leave the field blank for an automatic
+axis.` `50e-6` was taken. The Tran form beside it takes `200u` for the stop time. The
+build before the batch refused it as well, in other words.
+
+**The user's answer.** "The dialog takes engineering suffixes: `50u`, `1m`, `2.5n`, `1k`,
+`1meg` are read as the forms of ASE-L read them, in the dialog and in the scripted range."
+
+**What it does now.** A limit may be typed with a suffix, in the dialog and in the typed
+commands. The reader is the one the forms of ASE-L use (`ase::si_parse` with the suffix
+table of the session's simulator, the one `ase::analysis_emit_check` judges the Tran
+form's stop time by); the viewer holds no table and no grammar of its own
+(`wviewer::num_read`, `wviewer::num_suffixes`). By what that reader does:
+
+| typed | read as |
+|---|---|
+| `50u` `1m` `2.5n` `1k` `1meg` | 50e-6, 1e-3, 2.5e-9, 1e3, 1e6 |
+| `f p n u m k meg g t`, in either case | 1e-15 ... 1e12; also `a` (1e-18) and `mil` (25.4e-6), which are in the simulator's table |
+| `1m` against `1meg`, `1Meg`, `1MEG` | a thousandth against a million: the longest suffix is read first |
+| `1M` (a capital M alone at the end) | **a thousandth**, as the simulator reads it. The viewer says so in one line: `wviewer: '1M' was read as 1e-3: a capital M is milli, as the simulator reads it. Type 1meg for a million.` |
+| `50us` `1ms` `10mV` | letters after a suffix are a unit and count for nothing: 50e-6, 1e-3, 10e-3 |
+| `2V` `1s` `3Hz` | refused: a unit with no suffix before it is no number to that reader |
+| `u`, `meg` (a suffix with no number), `1x`, `1q` | refused |
+| `1e-6`, `0.25`, `-3`, `5.`, `010` | as before (issue 1922): plain numbers, a whole number with zeros in front is the decimal number it says |
+| `inf`, `nan`, `1e400`, `1e400u`, `1e308k`, `0x10` | refused, as before: a value that is not finite reaches no graph |
+| a blank field | an automatic axis, as before |
+| a blank inside the value (`50 u`) | refused (the dialog trims the two ends of a field, as it always did) |
+| equal limits, limits the larger first | as before: equal limits are refused with a sentence (`500m` and `0.5` are equal), limits the larger first are put in order |
+
+The sentence of a refusal names both forms: `X min: '2V' is not a finite number. Type a
+plain decimal number such as 0.25, -3 or 1e-6, or one with an engineering suffix such as
+50u, 2.5n or 1meg, or leave the field blank for an automatic axis.`
+
+**What the dialog shows when it is opened again.** The number as it is stored: after
+`50u` the field reads `50e-6`, after `2.5n` `2.5e-9`, after `1meg` `1e6` (the scientific
+spelling of what was typed). The suffix itself is not kept. The same text is what the
+strip's axis is given and what the session's log holds, so a logged line is read again
+by the command that reads it whatever the suffix table.
+
+**Where the viewer is stricter than the forms' reader** (it is looser nowhere; row AN5):
+no blank inside or around a value; a value that is not finite is refused (that reader
+answers infinity for `1e400`); zeros in front of a whole part are decimal (`010u` is ten
+micro; that reader converts it as Tcl does, see "Beside this issue").
+
+**Every door that sets an axis from text:**
+
+| door | takes a suffix now |
+|---|---|
+| Graph > `Axes...`, `OK` or Return (`wviewer::axes_ok`) | yes |
+| `wviewer::axes_apply <token> <strip> {x1 50u x2 150u}` (new; the line `OK` writes) | yes |
+| `wviewer::apply_range <token> <strip> <x1> <x2> <y1> <y2>` typed or scripted | yes |
+| the same command as the wheel's Y pan calls it | no: it hands over numbers it worked out |
+| `wviewer::zoom_to <token> {<strip> {x1 50u x2 150u}}` typed | yes; the line it writes holds plain numbers |
+| a saved session (the ranges a state file holds) | no: it holds what the model holds, plain numbers |
+| `xschem setprop rect 2 <strip> x1 <v>` typed by hand | not a door of the viewer: the engine reads it with its own reader (`atof_eng`, another alphabet). The viewer never hands the engine a suffix |
+
+## Part B: one `u` after `OK` took back more than the dialog had changed, and the strip lost the box
+
+**What a user did and saw** (the rehearsal of the batch's cards, on the bandgap bench with
+`ngspice_state1`, seven strips; reproduced before the change by
+`/home/analog/gbs15/R3/V/repro1.tcl`, started as the user starts xschem):
+
+1. `f`, a right-button box on one strip (every strip then shows the box's X window), Graph
+   > `Axes...` with Y min 27.2 and Y max 27.8 typed for strip 0, `OK`. **That strip's X went
+   back to the whole sweep (0 to 200u) while the six others kept the box**, so the strips
+   no longer lined up in time.
+2. One `u`: the Y range **and the box zoom** were gone together.
+3. In another order (a Fit that was a step, then `Axes...` with an X range, `OK`, `u`):
+   the view went back to before that earlier Fit; with nothing on the undo stack `u` did
+   nothing and the range stayed.
+
+**Why.** `wviewer::axes_ok` took no undo point, so `u` (`wviewer::history_step`) popped the
+newest point there was, the one of the step before `OK` (the box, a Fit), and took that
+step back with the range. And it handed the rebuild "nothing from the screen for this
+strip, on either axis" (`wviewer::view_keep` with both axes of the dialog's strip
+dropped): the strip's X, automatic in the model and zoomed only by the engine's box, was
+fitted again by `wviewer::regenerate`.
+
+**The user's answer.** "OK is an undo step of its own, and leaves what was not typed
+alone: one `u` takes back what the dialog changed and nothing else; an axis whose fields
+you did not touch keeps its window."
+
+**What it does now** (`wviewer::axes_ok`, `wviewer::axes_judge`, `wviewer::axes_write`):
+
+- `OK` (and Return in a field; the dialog has no Apply) with a real change is exactly one
+  undo step. `u` puts back what every strip showed before `OK`; an earlier box zoom is
+  still there and is what the NEXT `u` takes back. `U` gives the dialog's change again.
+- `OK` with nothing changed closes the dialog and is no step. `Cancel` and the window's
+  close button are no step and move nothing.
+- Only the fields you changed count. The dialog is not modal, so "changed" is told
+  against what the dialog put in the field when it filled it, not against the strip at the
+  time of `OK`: a zoom made while the dialog is up is not undone by fields nobody typed in.
+- An axis whose fields were not touched keeps the window it shows and stays automatic or
+  fixed as it was. A Y range typed for a strip inside a box zoom leaves the strip's X on
+  the box. An X range typed for a strip leaves its Y as shown and automatic where it was
+  (the next run fits it).
+- A field emptied makes that end automatic, as before (the axis is then fitted).
+- **An end typed alone** (X min typed, X max left blank and automatic): the end you did
+  not type keeps what the strip shows. Before, such an axis was fitted whole and nothing
+  of the typed number was seen; inside a box zoom the strip lost the box.
+- **Strips that share X.** With Shared X Axis off (the default) an X range typed for one
+  strip is that strip's alone and the others keep what they show: that was the rule and
+  it is kept (the defect was a Y-only `OK` moving X). With Shared X Axis on, an X range
+  typed for the first strip of a subwindow moves every strip of it, as before.
+- A strip whose range came from a saved state, a log axis (the Log tick is a change like
+  a number), a second viewer window (each window has its own dialog and its own undo),
+  and a second tab (leaving a tab closes its dialog) have rows.
+- The step writes one line to the session's log, `wviewer::axes_apply <token> <strip>
+  {y1 27.2 y2 27.8}`, holding only what changed. The command is typable and a replayed
+  session ends on the same windows, model and undo depth.
+
+## Rows
+
+`tests/headless/test_wave_axes_dialog_1927.tcl`, in both lists of
+`tests/run_regression.tcl`. AN (both arms): the reader, and one list of spellings fed to
+`wviewer::num_read` and `ase::si_parse` (AN4), the named differences (AN5). AJ (both
+arms): what a change comes to, an end given alone. AD (both arms): `wviewer::axes_apply`
+with its callees replaced by recorders. AX (display arm): the real dialog, its fields
+filled and its buttons pressed, `u` and `U` sent to the plot as keys.
+
+Rows of older suites that asserted what the answers change, brought along: FX1 of
+`test_wave_fit_zoom_undo_1922` (its "unit letter" case typed `1u`, which is a number
+now; it types `1V`), and in `test_wave_grid` the two legs of GV3 (a Y-only `OK` on a
+zoomed strip used to be asked to fit its X; `OK` with nothing typed used to be asked to
+fit the strip) and the name of the proc in its list of rebuilds that fold first
+(`axes_ok` became `axes_write`).
+
+## Limits
+
+- A capital `M` is milli. That is how the simulator and the forms read it; the viewer
+  takes it and says so (Open 2).
+- A unit with no suffix (`2V`) is refused, although the simulator itself reads `2V` as 2:
+  the forms' reader refuses it, and the dialog follows that reader (Open 3).
+- An end typed alone that lies beyond the other end as shown (X max typed smaller than the
+  X min on screen): the axis is fitted whole, as before.
+- An end typed alone is stored as one end and the other stays automatic in the model. On
+  screen the window is kept as a box zoom is kept, by the next run as well (row AX11). A
+  saved session holds the one end only; by the rebuild's rule a session restored from it
+  fits that axis (read in `wviewer::regenerate`, not measured).
+- `OK` with every field blank on a strip zoomed by a box used to fit that strip. It now
+  changes nothing; `f` fits.
+- `wviewer::apply_range` with one end given and the other automatic still fits the axis
+  whole (its contract: an end given as `{}` is left as the model holds it). It takes no
+  undo point, as before; the wheel's Y pan calls it.
+- The rows drive synthetic events on a private display; the reproduction and the
+  check after the change were also run as the user starts xschem (`sky130A/run.sh` on the
+  bandgap bench, menus invoked, keys and mouse events generated).
+
+## Beside this issue (not cured)
+
+- The forms' reader converts a number with zeros in front as Tcl does: `ase::si_parse
+  010u <table>` answers 8e-6 and `08u` raises a Tcl error. Seen with
+  `/home/analog/gbs15/R3/V/pA.tcl` (lines `'010u'` and `'08u'`). The viewer strips the
+  zeros before it asks (issue 1922's rule). Whether a form of ASE-L shows the error was
+  not probed.
+- `ase::si_parse` answers `{ok Inf}` for `1e400`. The viewer checks the value itself.
+
+## Open
+
+1. **What the dialog shows when it is opened again.** Built: the number as stored
+   (`50e-6` after `50u`). The alternative: the suffix as typed (`50u`), which needs the
+   viewer to keep the typed text beside the number.
+2. **A capital `M`.** Built: taken as milli, as the forms and the simulator read it, with
+   one line said. The alternative: refuse it in the dialog with a sentence, as the
+   Calculator does.
+3. **A unit with no suffix (`2V`, `1s`).** Built: refused, as the forms' reader refuses
+   it. The alternative: take letters after a plain number as a unit, as the simulator does.
+4. **X typed, Y not touched and automatic.** Built: Y keeps the window it shows (the
+   answer's own words) and is fitted again by the next run. The alternative: fit Y at once
+   over the new X window, as before this issue.
+5. **An end typed alone.** Built: the other end keeps what the strip shows. The
+   alternative: the axis is fitted whole, as before.
+6. **The words** of the new command and of the new sentences are the user's to confirm:
+   `wviewer::axes_apply <token> <strip> {x1 <v> x2 <v> y1 <v> y2 <v> logx 0|1 logy 0|1}`,
+   the tail `or one with an engineering suffix such as 50u, 2.5n or 1meg`, the line about
+   a capital M, and what `wviewer::axes_apply` says when it refuses (the receipt quotes
+   each).
+7. **A blank inside a value (`50 u`).** Built: refused. The forms' reader takes it.

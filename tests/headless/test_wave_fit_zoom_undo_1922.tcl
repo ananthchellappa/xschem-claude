@@ -1379,7 +1379,7 @@ if {$::have_x && [winfo exists .drw]} {
     neg-inf  x1 -Inf    {X min}
     nan      y2 NaN     {Y max}
     hex      x2 0x10    {X max}
-    unit     x2 1u      {X max}
+    unit     x2 1V      {X max}
   } {
     set ::fx_wrote {}
     set aw [pcall {wviewer::axes_dialog $tok}]

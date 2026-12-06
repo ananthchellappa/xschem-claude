@@ -623,11 +623,54 @@ and the input-binding table already do everything the RMB path needs).
   moves nothing and says nothing* (`how` `pan`): the sentence about a number
   to type is for a typed value.
   *Graph > Axes... judges and orders only a pair the user changed in it*
-  (`wviewer::axes_ok`): a pair whose two fields still read what the strip's
-  model holds is written back as it stands. So a strip whose model holds two
+  (`wviewer::axes_ok`; since issue 1927 `wviewer::axes_judge`, and a pair
+  nobody changed is not written at all). So a strip whose model holds two
   equal X limits (a saved state of an earlier version) takes a Y-only edit,
   and a Y the wheel's pan left the larger first is not turned by an edit of
   X.
+
+  **Graph > Axes...: engineering suffixes, and OK as an undo step (issue
+  1927; the user's two answers of 2026-12-06).**
+  *A number may carry an engineering suffix* at the viewer's typed doors:
+  the dialog's fields, `wviewer::axes_apply`, `wviewer::apply_range` and
+  `wviewer::zoom_to`. The reader is ASE-L's own (`ase::si_parse` with the
+  simulator's `si_suffixes` table, through `wviewer::num_read`), so `50u`,
+  `1m`, `2.5n`, `1k`, `1meg` read as the Tran form's stop time reads them:
+  either case, the longest suffix first (`meg` is never `m`), letters after
+  a suffix count for nothing (`50us`), a unit with no suffix is refused
+  (`2V`), and a capital `M` alone is milli, which the door says in one line
+  (`wviewer::num_said`). The viewer is stricter than that reader in three
+  things and looser in none: a plain number is judged by
+  `wviewer::finite_num` as issue 1922 left it; no blank inside or around a
+  value; the value must be finite; and zeros in front of a whole part are
+  decimal. The number stored, shown when the dialog is opened again, written
+  to the log and handed to the engine is the scientific spelling of what was
+  typed (`50u` is `50e-6`), never the suffix: the engine's own reader of a
+  rect's range (`atof_eng`) has another alphabet and never sees one from
+  these doors. The refusal names both forms: `X min: '2V' is not a finite
+  number. Type a plain decimal number such as 0.25, -3 or 1e-6, or one with
+  an engineering suffix such as 50u, 2.5n or 1meg, or leave the field blank
+  for an automatic axis.`
+  *OK is one undo step of its own* when it changes something
+  (`wviewer::axes_write`: the point a zoom step takes, the model with no
+  range folded in and beside it the windows the engine alone knew). `u`
+  takes back what the dialog changed and nothing else, an earlier box zoom
+  is still there for the next `u`, and `U` gives the change again. OK with
+  nothing changed, Cancel and the close button are no step. The line is
+  `wviewer::axes_apply <token> <strip> {x1 <v> x2 <v> y1 <v> y2 <v> logx
+  0|1 logy 0|1}` with only what changed, `{}` for an end made automatic;
+  the command is typable and replays the step. What counts as changed is a
+  field against what `wviewer::axes_load` put in it (the dialog is not
+  modal, so the strip may be zoomed while it is up).
+  *An end typed alone*, the other end of its axis automatic: the end nobody
+  typed keeps what the strip shows (`wviewer::axes_one_end`), where the
+  rebuild used to fit the whole axis and show nothing of the number typed.
+  The model holds the one end, and the window lives as a box zoom lives:
+  later rebuilds and the next run keep it; a rebuild that carries no view
+  fits the axis.
+  Rows: `tests/headless/test_wave_axes_dialog_1927.tcl` (AN the reader and
+  one list of spellings to both readers, AJ the judging, AD the command
+  with recorders, AX the real dialog).
   *The traces of a tab kept or released while it is not on screen*: see the
   tab that comes back, above. `wviewer::graphs_rewrite` writes the traces of
   every tab (a keep, `wviewer::hold_manual`; a release,
@@ -2860,9 +2903,15 @@ strip "should retain zoom".
   Without that a zoom made AFTER a Fit or a marker was put back to the fitted
   or frozen window by the next rebuild.
 - **The strip a range is set on.** `apply_range` shows the range on the axes it
-  was given, the other axis as it was. The Axes dialog's OK shows what the
-  dialog says on both axes of the strip it names: a typed range, or a fit for a
-  blank, so OK on a zoomed auto strip with nothing typed fits that strip.
+  was given, the other axis as it was. The Axes dialog's OK (issue 1927, the
+  user's answer of 2026-12-06) changes only the fields the user changed in it:
+  an axis it names shows what the model then says (a typed range, or a fit for
+  an end made blank), and an axis whose fields were not touched keeps its
+  window and stays automatic or fixed as it was (`wviewer::axes_write`; X named
+  and Y not goes through `wviewer::view_x_step`, an end typed alone through
+  `wviewer::axes_one_end`). OK with nothing changed moves nothing. Before, the
+  dialog's strip took nothing from the screen on either axis, so OK on a
+  zoomed strip put its X back to the whole sweep.
   Changing an axis to log or back fits that axis in the new unit.
 - **Shared X** (`wviewer::sharedx_keep`, pure). Y, and the first strip of each
   subwindow, keep what they show. Turned ON, the other strips take the first
