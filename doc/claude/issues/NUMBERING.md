@@ -5247,7 +5247,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **1921**: `1921-undo-to-the-end-of-a-full-history-walks-into-steps-of-a-branch-the-user-abandoned.md`, taken on 2026-12-05 by the driver of the batch `doc/claude/left_1915_batch/` for its stage F (found by the verifier of stage C beside its work).
 
-**The next free number is 1922.**
+~~**The next free number is 1922.**~~
+
+- **1922**: `1922-waveform-viewer-fit-leaves-the-axes-automatic-and-every-zoom-is-an-undo-step.md`, and **1923**: `1923-a-netlist-keeps-the-selection-on-the-sheet-shown.md`, taken on 2026-12-05 by the driver of the batch `doc/claude/left_1915_batch/` for its stages G and H (the user's rulings of that day on Open 2 and 5 of issue 1917 and on Open 1 of issue 1916).
+
+**The next free number is 1924.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

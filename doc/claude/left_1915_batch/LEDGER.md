@@ -189,3 +189,37 @@ Times are read from `date`.
 - 18:05: checkpoint `4763a239d` (stage C, issue 1918). Three agents, 16:34 to 18:03.
 - 18:05: number 1921 minted for the verifier's undo history defect; stage F added to the
   plan. Stage D gets two more hand-overs (autosave files of `tests/from_user`).
+- 18:06: checkpoint `2dabc8d4a` (ledger, stage F in the plan, number 1921).
+- 18:07: crew D, first fix agent launched (parts 1, 2, 5, 6 of stage D: the reds, the
+  suites no list runs, the suites that leave files).
+- 19:00: at the user's word ("give me an interactive web-page artifact for needed decisions
+  from me") the decisions of stages A to C are on a page: 22 cards (nine to decide, thirteen
+  to confirm), https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn, source
+  `/home/analog/opx_spike/rulings_1915/`. A read-only checker goes over the card texts.
+- 19:02: crew D, first fix agent back after 58 minutes (`receipts/D-fix.md`); no product
+  code changed. The reds of item 13 were the rows, not the product (the repaired suites
+  are green with the base binary): `test_results_select`, `test_wave_sigbrowser_keys`,
+  `test_wave_sigbrowser_0312`, `test_ase_log_seam_0207`, `tests/wire_stub_netlabel.tcl`.
+  61 suites registered (51 entries without a display, 61 on one: 112 planned cases more).
+  31 suites set `autosave_backup` 0, so none leaves a file beside a sheet of the tree
+  (`test_no_untitled_litter` rows F1 to F4); 30 suites that said ALL PASS with no row run
+  (no action log) now say SKIP, and `run_suites.sh` runs such a suite again with a log
+  directory of its own. Left red: G2sens of `test_ase_dialogs` (the Choose Analyses form
+  for `sens` shows the four AC boxes whatever the mode: the user's decision). New, in no
+  list: `test_rotate_stretch_short_0104` has one wiring row red on the display on both
+  builds; `test_raw_read_dispatch` does not end on the display arm. Not measured: the 112
+  new cases under two lanes.
+- 19:04: checkpoint of the first pass; crew D, second fix agent launched (parts 3 and 4).
+- 19:07: the user: "done. All questions on artifact answered". Read from the page (22 of
+  22, no notes). Decided: the undo history defect, "File it and leave it" (stage F is not
+  run; issue 1921 filed open); View > Fit, "Repair: after Fit the axes are automatic";
+  which zooms `u` takes back, "Every zoom: also the box, a drag on the axis numbers, and
+  Fit"; after a zoom in X, as built; the box let go with a modifier, as built; a netlist
+  on the sheet shown, "A netlist keeps the selection everywhere"; a label found by a
+  search, as built; a renamed device, "Leave it as a limit"; the entries of the last page,
+  "Clear all seven". The thirteen Confirm cards: all as built ("Yes: twelve" among them).
+  Recorded in issues 1915 to 1918 and 1921. Two stages added: G (issue 1922: Fit and the
+  zooms of the undo) and H (issue 1923: a netlist keeps the selection).
+- 19:08: the owed ledger backed up (`/home/analog/opx_spike/owed_backup_1205c`), then
+  cleared on the user's word: `rule` 1907, 1909, 1910, 1915 and the looks
+  `pick_rectangle_takes_back_1907`, `find_in_design_1909`, `wave_one_axis_zoom_1910`.

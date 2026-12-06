@@ -43,7 +43,7 @@ first; what it shows red because of the new simulator is stage E, what it shows 
 
 ## Stages
 
-Each stage has one issue file, minted by the driver, and one crew. The items are those of
+Each stage has one issue file, minted by the driver, and one crew. Stages G and H were added on 2026-12-05 from the user's answers on the batch's page; stage F was taken out by one of them. The items are those of
 issue 1915; read each item there first, then the receipt it names in
 `doc/claude/picks_find_zoom_batch/receipts/`.
 
@@ -207,6 +207,10 @@ both simulators, read in the window's own notes.
 
 ### Stage F — issue 1921: undo to the end of a full history walks into steps of a branch the user abandoned
 
+**Not run.** The user's ruling of 2026-12-05 on the batch's page: "File it and leave it".
+Issue 1921 is filed open with the probe and the reading of the cause; what follows is the
+stage as it was planned.
+
 Title of the issue file:
 `1921-undo-to-the-end-of-a-full-history-walks-into-steps-of-a-branch-the-user-abandoned.md`.
 Found by crew C's verifier beside its stage (`receipts/C-verify.md`, finding 7; probe
@@ -237,6 +241,76 @@ earlier push had already given up.
 For the verifier: random sequences of edits, undos, redos and new edits around the ring
 size on both engines, each step compared with a model that keeps every sheet in a Tcl
 list; the suites of the undo family and of issue 1916; valgrind on the memory engine.
+
+### Stage G — issue 1922: View > Fit leaves the axes automatic, and every zoom of the viewer is a step of its undo
+
+Title of the issue file:
+`1922-waveform-viewer-fit-leaves-the-axes-automatic-and-every-zoom-is-an-undo-step.md`.
+Two rulings of 2026-12-05 on the batch's page, on Open 5 and Open 2 of issue 1917 (read
+both there first, with the receipts `B-fix.md`, `B-verify.md`, `B2-fix.md`).
+Fix box: 90 minutes.
+
+1. **"Repair: after Fit the axes are automatic."** View > Fit writes four numbers into the
+   model of every strip it fits (`wviewer::fit` reads the engine's fit back), so after Fit
+   no axis of the subwindow is automatic and the next run with larger signals is drawn in
+   the fitted windows. After the repair a Fit shows the whole wave and the next run is
+   fitted again by itself. What a later zoom is measured against
+   (`wviewer::drawn_refresh`) and what a saved session holds hang on the read-back: both
+   must still be right (a zoom step straight after Fit; a session saved after Fit and
+   restored; Fit on a strip whose Y the user had set by hand, which Fit is meant to
+   replace). Sweep the other doors that fit (the Fit key, a fit of one strip, the fit
+   after a plot) for the same write.
+2. **"Every zoom: also the box, a drag on the axis numbers, and Fit."** Today the wheel
+   zooms, the zoom keys and View > Zoom In and Zoom Out are steps of the viewer's undo
+   (`wviewer::zoom_step`); the right-button box zoom, a drag on the axis numbers and Fit
+   are not, and `u` after one of them takes back the edit before it. After the repair `u`
+   takes back that zoom and `U` gives it again; an automatic axis comes back as automatic.
+   Pans stay out (the user's choice). The box and the axis drag are made by the engine
+   (`waves_callback()`): take the point on the viewer's side, as issue 1917 cured the box
+   on the viewer's side, and leave a graph embedded in a schematic as it is. One drag is
+   one step. The action log stays as the user confirmed it: the box writes no line.
+3. The question `wv-zoom-undo` of the quiz bank and the spec say which zooms are steps:
+   correct both.
+
+For the verifier: undo and redo across a mix of wheel, box, axis drag and Fit on two
+strips and two subwindows; a box or a drag given up (Esc, a release where it began) takes
+no step; `u` after a pan still does what it did; Fit, then a run with signals twice as
+high and half as high; a saved session; an embedded graph unchanged (logs of base and
+clone identical); the suites of issue 1917 and of the viewer's undo (`test_undo_view_1781`).
+
+### Stage H — issue 1923: a netlist keeps the selection on the sheet shown
+
+Title of the issue file:
+`1923-a-netlist-keeps-the-selection-on-the-sheet-shown.md`.
+The user's ruling of 2026-12-05 on Open 1 of issue 1916: "A netlist keeps the selection
+everywhere". Fix box: 75 minutes.
+
+A netlist asked on the sheet shown (`xschem netlist`, the Netlist button, the keys, ASE-L's
+Netlist and Run and Recreate when the window shows the design's own level, where
+`ase::with_design_current` makes no round trip) unselects everything, as it always did;
+since issue 1916 the same netlist asked from a lower sheet through ASE-L gives the
+selection back. After the repair the selection is the same before and after a netlist, in
+all five formats, hierarchical, current level only (`-nohier`) and `-internal`.
+
+1. Measure first what the netlisters need the selection off for (the `unselect_all()`
+   calls of the five `global_*_netlist()` functions and of the passes they call), and
+   whether anything reads the selection while a netlist is made.
+2. Park the selection before and put it back after, the way the hierarchy list and the
+   print do since issue 1916 (`hier_sel_park()`, `hier_sel_unpark()` behind
+   `hier_win_keep()` and `hier_win_back()`): by kind and place, without a draw in between,
+   the user's `.selection.sch` untouched, also when the netlist fails (no file, a
+   directory that cannot be written, an ERC stop).
+3. **The netlists must stay the same bytes**: the example schematics and the bench
+   netlists, five formats, the three roads, against the base build (stage A's verifier did
+   this comparison; its probes are in `/home/analog/gbs15/A/`).
+4. The round trip of issue 1916 (`ase::design_trip_home`) and Find in design park the
+   selection themselves: nothing may be put back twice or lost between the two.
+
+For the verifier: a selection of every kind of object (wires, instances, texts, a
+rectangle, a polygon with some points selected, a pin of an instance), with a move or a
+placement under way (the netlist is refused or leaves it alone, as before), both undo
+engines, a second window on the same design, a netlist from a lower sheet through ASE-L,
+Simulate and the simulation that follows; the suites of issue 1916.
 
 ## After the crews (the driver)
 

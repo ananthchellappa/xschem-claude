@@ -1,6 +1,6 @@
 # 1917 — Waveform Viewer zooms: a box let go with Shift or Alt down, one strip's Y step, and a wheel zoom as an undo step
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=1`
 
 Items 9, 10 and 11 of issue 1915 (what the picks, Find and zoom batch found beside its
 stages and left), repaired in the batch `doc/claude/left_1915_batch/` as stage B. The user's
@@ -200,47 +200,32 @@ forwards to the engine; the state word in it is now `es`. Row WAP4 of
 
 ## Open
 
-1. **What a box let go with a modifier does** (the user's). Built: the box as drawn,
-   whatever is held. The other choice keeps the engine's reversed-axis gesture in the
-   viewer for a box whose press already carried Shift, and cures only the box that was
-   begun plain.
-2. **Which zooms are undo steps** (the user's). Built: the wheel zooms and the zoom keys
-   and menu entries. Not built: the right-button box, the axis drags, the middle-button
-   pan, the wheel and arrow pans, View > Fit. After one of those `u` still takes back the
-   edit before it. Measured by the verifier for the X pan: `u` after it answers nothing
-   when the pan was the first thing done, and takes back the edit before it otherwise.
-3. **What one step of the wheel is** (the user's). Built: steps less than half a second
-   apart are one. The other choices: every notch its own step; everything until the
-   pointer moves.
-4. **What the log line says** (the user's). Built: the step with its pixel anchor. The
-   other choice is a line that holds the windows, which replays the same in a window of
-   any size and needs a new command. The right-button box writes no line: the verifier
-   replayed a session with a box and a wheel step after it and got the same number of undo
-   points on another view. Forty notches of one turn are forty lines.
-5. **View > Fit writes four numbers into the model of every strip it fits**
-   (`wviewer::fit` reads the engine's fit back into the model: the verifier measured
-   `0 1 2 4` on both strips, on the base build too). After Fit no axis of the subwindow is
-   automatic, and the next run with larger signals is drawn in the fitted windows until
-   Fit is pressed again. The same family as item 10, another mechanism: the read-back is
-   Fit's own, written on purpose, and what a later zoom is measured against
-   (`wviewer::drawn_refresh`) and what a saved session holds hang on it. Not started in
-   the close pass. The cure to weigh: Fit blanks the ends in the model and lets the
-   rebuild fit them.
-6. **After a zoom in X the next run fits the Y of a strip nobody zoomed over the X window
-   that was kept** (the user's). It was so after a right-button box zoom, and since the
-   close pass it is so after an X step of the wheel or the zoom keys too, where the strip
-   used to stay on the Y of the run before (the defect cured above). So with X zoomed in,
-   a re-run changes the Y scale of those strips even when the waves are the same: each
-   shows the whole of its wave inside the window. The other choice is to fit such a Y over
-   the whole sweep, which the engine's fit does not do today.
-   Measured for the box on both builds, with the load forced to be new data
-   (`/home/analog/gbs15/B/c_p8_newdata.tcl`): a box on strip 1, the next run with a sweep
-   to 2, and strip 0's Y goes from `1 2` to `1.3 1.5`. The verifier saw it only after a Y
-   pan because its other load was read as the same data. It is the rule of issue 1733 for
-   new data: an X the user zoomed is kept, a Y nobody moved is fitted to the new data
-   inside it.
-7. **Both buttons held with Alt** (the verifier's note). Tk hands a motion that carries
+1. **Both buttons held with Alt** (the verifier's note). Tk hands a motion that carries
    Alt, button 1 and button 3 to `<Alt-B1-Motion>` (swallowed since issue 0149), not to
    `wviewer::btn3_motion`. The box stands still during that motion and is not ended. With
    button 1 pressed first the box zooms at the release; with button 1 pressed during the
    box there is no zoom on either build.
+
+## The user's rulings of 2026-12-05, on the page of the repair batch
+
+Entered on the page of the repair batch (https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn).
+
+Decided:
+
+- What a box let go with a modifier does: **"As built: the box as drawn, whatever is
+  held"**. The other choice kept the engine's reversed axis for a box started with Shift.
+- Which zooms `u` takes back: **"Every zoom: also the box, a drag on the axis numbers, and
+  Fit"**. The other choices were what was built (the wheel zooms, the zoom keys, View >
+  Zoom In and Zoom Out) and every change of the view, pans included. Built under issue
+  1922 (stage G of `doc/claude/left_1915_batch/`).
+- View > Fit turns automatic ranges into fixed ones: **"Repair: after Fit the axes are
+  automatic"**. The other choice was to leave it. Built under issue 1922.
+- After a zoom in X, what the next run does to Y: **"As built: Y is fitted to the wave
+  inside the X window"**, with what follows for a saved session (Limits). The other
+  choice was a fit over the whole sweep.
+
+Confirmed as built:
+
+- One turn of the wheel is one undo step: steps less than half a second apart.
+- What the action log says for a zoom: one line per step with its pixel anchor; the
+  right-button box writes no line.

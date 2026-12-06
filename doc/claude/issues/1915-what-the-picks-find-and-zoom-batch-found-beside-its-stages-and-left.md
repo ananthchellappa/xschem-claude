@@ -88,3 +88,8 @@ build them: item 2 (card "Find in design and the Redo history": "Leave it") and 
 reading, told to the user the same day: the card of the item wins. Items 2 and 12 are left
 by the user's ruling and the other twelve are repaired, in the batch
 `doc/claude/left_1915_batch/`.
+
+## The user's rulings of 2026-12-05, on the page of the repair batch
+
+Entered on the page of the repair batch (https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn), card "Twelve of the fourteen are repaired; items 2 and 12 stay left": **"Yes:
+twelve"**. The driver's reading above is the user's.

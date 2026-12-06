@@ -1,6 +1,6 @@
 # 1918 — A device highlighted by itself keeps its colour, and the memory undo engine frees what it holds
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=0`
 
 Stage C of the batch `doc/claude/left_1915_batch/` (the repairs of issue 1915). It cures
 items 4 and 8 of issue 1915 and Open 2 of issue 1914. Minted by the driver. The user's
@@ -232,6 +232,18 @@ not marked.
 
 ## Open
 
-1. Decision 1 above, put to the user in the batch's receipts.
-2. Decision 3 above, the same.
-3. The renamed device (Limits; decision 4).
+Nothing. The four decisions above were ruled on 2026-12-05.
+
+## The user's rulings of 2026-12-05, on the page of the repair batch
+
+Entered on the page of the repair batch (https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn).
+
+1. The user's own highlight of a device against the colour of a net it sits on: confirmed
+   as built (the device stays in the user's colour while both are there).
+2. The memory undo engine and highlights: confirmed as built (highlights are no part of
+   the undo history, as on the disk engine).
+3. A label found by a search, in the default setting: **"As built: what a search found
+   stays until you clear it"**. The other choice was a label that follows its net as
+   before.
+4. A renamed device and its highlight: **"Leave it as a limit"**. The other choice was a
+   highlight that moves with the name. The Limit above stands by this ruling.

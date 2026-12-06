@@ -1,6 +1,6 @@
 # 1916 — A hierarchy walk and Netlist and Run leave the design window as they found it
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=0`
 
 Stage A of the batch `doc/claude/left_1915_batch/` (the repairs of issue 1915, which the
 user ruled on 2026-12-05: "Repair all fourteen", "as a batch of its own"). It cures items
@@ -205,7 +205,34 @@ on the user's next Delete and Undo.
 
 ## Open
 
-1. The user's own `xschem netlist` asked on the sheet shown still unselects everything, as
-   it always did, while the same netlist asked from a lower sheet through ASE-L now keeps
-   the selection of that sheet. Whether the netlister should keep the selection is the
-   user's decision.
+Nothing here. What stood as Open 1 (a netlist asked on the sheet shown still unselects
+everything, while the same netlist asked from a lower sheet through ASE-L keeps that
+sheet's selection) was ruled on 2026-12-05 and is built under issue 1923.
+
+## The user's rulings of 2026-12-05, on the page of the repair batch
+
+Entered on the page of the repair batch (https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn).
+
+Decided:
+
+- A netlist asked on the sheet shown drops the selection: **"A netlist keeps the selection
+  everywhere"**. The other choices were to leave the two cases different, and to drop the
+  selection after a netlist from a lower sheet too. Built under issue 1923 (stage H of
+  `doc/claude/left_1915_batch/`).
+
+Confirmed as built:
+
+- Netlist and Run, Netlist > Recreate and the highlight of Convergence Aids from inside a
+  block give back the selection as well as the view.
+- The hierarchy list and the hierarchical print leave the window as they found it; the
+  list draws no sheet it loads.
+- The pages of a hierarchical print do not depend on the zoom of the window.
+- A print and the only-probes view leave the line width and its floor as they were.
+- After `xschem print ps_full` and `pdf_full` the window shows the whole sheet, as it
+  always did; the view is not given back.
+- The sentence `xschem hier_instances` refuses with while a selection box is being
+  dragged.
+- A netlist of the current level only keeps the Redo history; a hierarchical one still
+  ends it (the ruling on item 2 of issue 1915 stands).
+- `xschem netlist` into a netlist directory that cannot be made: no box with `-noalert`,
+  and the answer `1` with and without the flag.
