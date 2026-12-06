@@ -78,6 +78,10 @@
 # sabotage campaign is in
 # doc/claude/ase_analyses_batch/receipts/45-1469-campaign-seed-range.md.
 #
+# AND ONE MORE ON A DISPLAY (issue 1920): row GR1d, the form with the Seed
+# field emptied -- the note line and the label beside the field say what holds
+# on a simulator that starts from a fixed seed too. Red on the build before.
+#
 # Runs on BOTH arms:
 #   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_ase_campaign_gui_1464.tcl
 #   tests/headless/devdisplay.sh exec ./src/xschem --pipe -q --nolog --script tests/headless/test_ase_campaign_gui_1464.tcl
@@ -881,6 +885,26 @@ check {GR1 with an axis configured the note line reports the campaign core would
  run -- the count, the axes and the mode, in core's own words} \
   [expr {[string match {campaign: 2 points over 1 axis (myres)*} \
            [q_cfg $gw.note -text]] ? {said} : [q_cfg $gw.note -text]}] {said}
+## ISSUE 1920: THE FORM WITH THE SEED FIELD EMPTIED. What the user reads then is
+## the note line and the label beside the field. Both used to promise that the
+## simulator's own draws differ from run to run, which a simulator that starts
+## from a fixed seed does not do: there every point draws the same values. The
+## sentence is a literal here; rows NS of test_ase_real_sim_1920 hold it against
+## campaigns run on the installed simulator.
+$gw.sd.e delete 0 end
+ase::ui::camp_sync $gkey
+update
+check {GR1d with the Seed field emptied the form's own note line says what each kind of\
+ simulator then draws and that a seed is the cure, and neither it nor the label\
+ beside the field promises that the draws differ} \
+  [list [lindex [split [q_cfg $gw.note -text] "\n"] end] [q_cfg $gw.sd.why -text] \
+        [regexp {differ the next time|differs every run} \
+           "[q_cfg $gw.note -text] [q_cfg $gw.sd.why -text]"]] \
+  [list {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run} \
+        {leave it empty and nothing here seeds what the simulator draws for itself} 0]
+$gw.sd.e insert 0 11
+ase::ui::camp_sync $gkey
+update
 ## ⚠ A REFUSAL DISPLACES THE NOTES, NOT THE OTHER WAY ROUND. The notes describe
 ## a campaign that is going to run; printed under a refusal they would describe
 ## one that cannot, and the user would read the count as a promise.

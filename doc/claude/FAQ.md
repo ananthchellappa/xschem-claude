@@ -1219,6 +1219,12 @@ choice at once.
   no test: ngspice keeps the first `.options seed` it reads, and the netlist
   comes first. Suite `tests/headless/test_ase_run_seed.tcl`. Blog version:
   `doc/claude/blog/tt-mm-is-a-monte-carlo-trial-xschem-ase-l.html`.
+- **Read with it (issue 1920, 2026-12-05):** "each run is a new sample" below was measured
+  on the distribution's ngspice 45.2, which seeds itself from the process id. A build that
+  seeds its start-up stream from a fixed value, which the user's own build is, draws the
+  same sample on every run of a deck with no seed. The default seed line is written for
+  both; what a campaign with no seed is told is worded for both
+  (`doc/claude/specs/ase_l.md`, "What ASE-L says about a run with no seed").
 
 **Every ordinary run of a `tt_mm` sky130 bench is a fresh Monte Carlo trial.**
 ngspice is not broken; the gap is between how ngspice and sky130 do mismatch and

@@ -1007,5 +1007,13 @@ check {H1 HYGIENE the suite left the cwd where it found it and added no untitled
  one started, which is what made it structurally unpassable inside full_audit.sh)} \
   [list [expr {[pwd] eq $T_OLDPWD}] $h1_new] {1 {}}
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
-else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }
+## `OVERALL: ok` as a whole line, and `RESULT:` last: the regression driver
+## passes a case only on that banner (banner_complete of tests/banner_rule.tcl),
+## and this suite is registered since issue 1920. Until then it was in no list
+## of tests/run_regression.tcl, while the dump it fences became the shape every
+## run takes on a simulator whose `show` printer is sound.
+if {$fail == 0} {
+  puts "OVERALL: ok ($npass checks)"
+  puts "RESULT: ALL PASS ($npass checks)"
+  exit 0
+} else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }

@@ -4614,6 +4614,49 @@ Rows: `tests/headless/test_ase_optsheet_1441.tcl` (sections PV and UI),
 `test_ase_effective_1442.tcl` (DK10 to DK10f, SP7b), `test_ase_core.tcl` (RO12 to RO18),
 `test_ase_run_seed.tcl` (RS9 to RS12).
 
+### What ASE-L says about a run with no seed (issue 1920)
+
+Two kinds of simulator answer a deck with no seed differently, and ASE-L does not measure
+which one it has:
+
+| the simulator | a deck with no seed | measured on |
+|---|---|---|
+| seeds itself anew at every start (from the process id) | draws new values on every run | the distribution's ngspice 45.2 |
+| seeds its start-up stream from a fixed value | draws the same values on every run | the user's own build |
+
+So no sentence of the product may promise either. Three places speak of it, and each says
+what holds on both:
+
+* **A campaign with no seed** (`ase::campaign_notes`, the sentence of
+  `ase::campaign_noseed_note`): nothing here seeds what the simulator draws for itself; a
+  simulator of the first kind draws differently at every point and on every run, one of
+  the second kind draws the same values at every point; a seed gives each point its own
+  draw, the same on every run. The sentence used to end "will differ the next time it is
+  run", which on the second kind is untrue: there an unseeded Monte Carlo campaign gives
+  every point one and the same sample.
+* **The Seed field of the Campaign form** (`ase::ui::lbl_camp_seed_why`): "leave it empty
+  and nothing here seeds what the simulator draws for itself". What each kind then does is
+  in the note line under the form.
+* **The noise section of the Tran form**, for the kinds a seed repeats (RTS noise, random
+  sources) on a bench with no seed (`noise_seed_sentences` of the ngspice adapter): they
+  repeat exactly under a seed; with none in the deck 45.2 draws them afresh on every run
+  and a build that seeds its start-up stream from rndseed draws the same on every run.
+  It used to say "repeat only when a seed is set".
+
+An ordinary run is not in this table: its deck carries the default seed
+(`ase::run_seed_line`), so it repeats on both kinds.
+
+Not built, and the user's to decide: the product measuring which kind it has (one more
+start of the simulator in the capability probe) and saying only the half that applies.
+
+Rows: `tests/headless/test_ase_real_sim_1920.tcl`, band NS: the sentences word for word,
+and each half held against campaigns and decks run on the simulator `ngspice` resolves to
+(`tests/headless/sim_kind.tcl` measures the kind and the rows print it). Row GR1d of
+`test_ase_campaign_gui_1464.tcl` reads the note line and the label in the Campaign form
+itself, with the Seed field emptied. The literal rows
+NT4 and SR6b of `test_ase_campaign_1462.tcl`, NS2 and NS3 of `test_ase_trnoise_1466.tcl`,
+GS1 and GS4 of `test_ase_trnoise_gui_1467.tcl`; RS5 and RS5b of `test_ase_run_seed.tcl`.
+
 ### Log window (not a pane)
 Kicking off a run opens a NEW toplevel showing the live log (existing
 live-follow machinery from v1 moves here). Ctrl-W closes it;

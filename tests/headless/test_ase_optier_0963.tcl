@@ -61,6 +61,8 @@
 # a THIRD write to the deck -- to the checkpoint path -- and TRAP 1's rule still
 # holds, the device names riding the operating point's write and no other, with
 # the emit order unmoved. E5f is the under-the-floor control beside it.
+# One more with R7 (issue 1920): section R is pinned on the per-device shape
+# and the row holds that the pin is taken off again.
 # 105 -> 106 with E5d (Stage 6d, issue 1432): the same claim against the SHIPPED
 # registry, with no proc replaced. E5b/E5c are stubbed because issue 1430 had
 # nothing that walked -- its own correction C64 says so -- and `noise` is the
@@ -79,6 +81,27 @@
 # Runs on BOTH arms, unchanged:
 #   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_ase_optier_0963.tcl
 #   tests/headless/devdisplay.sh exec ./src/xschem --pipe -q --nolog --script tests/headless/test_ase_optier_0963.tcl
+#
+# ============================================================================
+# WHICH SIMULATOR, AND HOW LONG (issue 1920)
+# ============================================================================
+# Every row passes with either simulator first on PATH: the user's own ngspice
+# build (what `ngspice` is on the development machine since 2026-12-05) and the
+# distribution's 45.2 (`env "PATH=/usr/bin:/bin:$PATH" ...` puts it first). The
+# two differ in what the product does by itself (ase::op_save_tier takes the
+# dump, shape `d`, on the first and one request per number, shape `c`, on the
+# second), so section R is pinned on shape `c` and row X5 takes its
+# expectation from tests/headless/sim_kind.tcl and prints which one it ran on.
+#
+# The TIME differs much more than the rows. Section X runs the shipped bandgap
+# bench for real, several times. Measured 2026-12-05 on a loaded machine at low
+# priority, one such run alone: 0.6 s on the user's build, 33 s on 45.2 (what
+# 45.2 spends them on was not examined). The whole suite took 12 s on the one
+# and 185 to 262 s on the other, by the load, which is at or past the 200 s at
+# which tests/headless/run_suites.sh stops a suite. With 45.2 first on PATH run it as
+#   SUITE_TIMEOUT=1200 tests/headless/run_suites.sh --nogui test_ase_optier_0963
+# A `TIMEOUT` there without the variable is neither a red nor a pass. Nothing
+# was shortened for it: the rows are the same on both.
 
 set fail 0; set npass 0
 proc check {name got exp} {
@@ -1448,6 +1471,18 @@ o_force {}
 # recorded at every one of the transient's 20,505 time points, where nothing
 # reads them -- 74.9 MB of results file and 4.08 s of the user's time. This is
 # where the whole win of this item lives.
+#
+# PINNED ON THE PER-DEVICE SHAPE (issue 1920), as sections B and M pin theirs.
+# Issue 0964 is about where the per-device requests ride, so R1 to R6 read a
+# deck of shape `c`: R3 looks for the device numbers in the results file, R4
+# reads them by their first spelling, R5 counts the `.save` cards. Left to the
+# measurement (`o_force {}`) the rows were tied to a simulator whose `show`
+# printer is unsound, the distribution's 45.2: on a simulator with a sound
+# printer, which the user's own build is, ase::op_save_tier takes shape `d`
+# (one dump beside the results file, no card, the numbers under their bare
+# names) and R3, R4 and R5 read a deck they were never about. The shape that
+# simulator takes by itself, on a real run, is suite test_ase_real_sim_1920.
+o_force c
 ase::op_cards_put $RNL $RBLK
 set RDIR [file join $scratch rrun]
 file delete -force $RDIR
@@ -1524,6 +1559,12 @@ check {R6 the waveform viewer still opens on the transient -- the analysis that\
  chooses it must stop mirroring the deck's emit order} \
   [list [o_ans ase::plot_sim_type $RST] [o_ans ase::plot_sim_type $RST2]] \
   {tran op}
+o_force {}
+## R7 -- THE PIN COMES OFF (issue 1920). Section R forces shape `c`; what runs
+## after it must be left to the measurement again, or a later row that means
+## "by itself" would read a forced shape and pass on any simulator.
+check {R7 section R leaves no forced shape behind it: the next run is left to the\
+ measurement again} [o_ans ase::op_tier_forced] {}
 
 # ============================================================================
 # ACC. THE ACCEPTANCE -- do the two forms give the SAME numbers
@@ -3289,14 +3330,28 @@ o_force {}
 set X5ST [ase::session_state $X_KEY]
 catch {dict set X5ST rundir $X_RUN}
 catch {dict set X5ST save_op_params 1}
-## ⚠ MOVED BY ISSUE 1470 (Stage 16d): `c unsafe` -> `c dumpunsound`. This box's
-## real simulator is /usr/bin/ngspice 45.2, whose `show` printer the probe
-## measures unsound (altshow_op_dump 0, receipt 46), so the per-device shape now
-## carries its actual reason. The SHAPE -- `c`, the short form still refused --
-## is exactly what this row has always pinned.
+## ⚠ MOVED BY ISSUE 1470 (Stage 16d): `c unsafe` -> `c dumpunsound`: a simulator
+## whose `show` printer the probe measures unsound (altshow_op_dump 0, receipt
+## 46) is on the per-device shape for that reason, and says so.
+##
+## ⚠ AND BY ISSUE 1920: THE EXPECTATION FOLLOWS THE SIMULATOR THAT IS INSTALLED.
+## The row read `{c dumpunsound}` outright, with the comment "this box's real
+## simulator is /usr/bin/ngspice 45.2". Since 2026-12-05 the command `ngspice`
+## here is the user's own build, whose printer is sound, and the product is
+## right to take shape `d` with it. So the kind is measured by a deck of
+## tests/headless/sim_kind.tcl, which calls no proc of the product, and the row
+## expects `d dump` on a sound printer and `c dumpunsound` on an unsound one.
+## What the row has always pinned is unchanged on both: the short form `b` is
+## chosen for nobody. It prints which simulator it ran on.
+source [file join $here sim_kind.tcl]
+set X5KIND [sim_kind_show [file join $scratch simkind]]
+puts "MEASURE X5 simulator=[sim_kind_banner] ([lindex [sim_kind_bin] 0]) show-printer=$X5KIND"
 check {X5 guard G4 on the real bench with the real simulator: the short form is\
- still not chosen for anybody automatically} \
-  [o_tr $X5ST] {c dumpunsound}
+ still not chosen for anybody automatically -- the dump on a simulator whose\
+ `show` printer is sound, one request per number on one whose printer is not} \
+  [list $X5KIND [o_tr $X5ST]] \
+  [list $X5KIND [expr {$X5KIND eq {sound} ? {d dump} :
+                       $X5KIND eq {unsound} ? {c dumpunsound} : {THE-KIND-WAS-NOT-MEASURED}}]]
 
 ## X7 -- ISSUE 0970, AND IT IS THE ONLY ROW IN THE TREE THAT MEASURES A DEVICE
 ## RATHER THAN A NAME. Two passgates on this bench have a low-threshold

@@ -910,7 +910,7 @@ set GS1 [g_foot {}]
 check "GS1 the seed sentences are core's report, verbatim, split by kind" \
   [list [expr {[lindex $GS1 0] eq [lindex $GS1 1]}] \
         [string match {White noise does not follow the seed*} [lindex $GS1 0]] \
-        [string match {*repeat only when a seed is set.} [lindex $GS1 0]]] {1 1 1}
+        [string match {*repeat exactly under a seed; with none in the deck*draws the same on every run.} [lindex $GS1 0]]] {1 1 1}
 set GS2 [g_foot {{name seed value 5}}]
 check "GS2 with a seed on the bench they say what repeats exactly" \
   [list [expr {[lindex $GS2 0] eq [lindex $GS2 1]}] \
@@ -934,7 +934,7 @@ set GS4X [join [dict get [ase::stimuli_seed_report ngspice [ase::session_state $
 catch {ase::ui::chana_cancel $gkey}
 check "GS4 the footer follows the table as it is edited, before OK: an empty table says\
  nothing, and a random source once added says what it repeats" \
-  [list $GS4A [expr {$GS4B eq $GS4X}] [expr {$GS4B eq {Random sources repeat only when a seed is set.}}]] \
+  [list $GS4A [expr {$GS4B eq $GS4X}] [expr {$GS4B eq {Random sources repeat exactly under a seed; with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}}]] \
   {{} 1 1}
 
 # ---------------------------------------------------------------------------

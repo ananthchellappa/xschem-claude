@@ -24152,8 +24152,13 @@ proc ase::ui::lbl_camp_seed     {} { return {Seed} }
 # is the ADAPTER's sentence (`ase::campaign_seed_notes`) and is shown verbatim;
 # what an ABSENT seed costs is ASE-L's own and is said here, because "there is
 # no seed" is a fact about the campaign rather than about the simulator.
+# ISSUE 1920: the label used to end "differs every run", which is untrue on a
+# simulator that starts from a fixed seed (every point then draws the same
+# values). What each kind of simulator does with no seed is in the note line
+# under the form (ase::campaign_noseed_note); the label says only what holds
+# on both.
 proc ase::ui::lbl_camp_seed_why {} {
-  return {leave it empty and anything the simulator draws for itself differs every run}
+  return {leave it empty and nothing here seeds what the simulator draws for itself}
 }
 proc ase::ui::lbl_camp_axes     {} { return {Axes} }
 proc ase::ui::lbl_camp_c_kind   {} { return {Kind} }

@@ -1,10 +1,13 @@
 # tests/headless/test_ase_run_seed.tcl -- an ordinary ASE-L run is repeatable.
 #
 # A sky130 `tt_mm` section sets MC_MM_SWITCH=1, so every device draws a random
-# mismatch offset when the netlist loads, and ngspice picks a new seed each run
-# unless the deck gives one. Unseeded, every Run of such a bench was a fresh
-# Monte Carlo trial, and about one tb_bandgap trial in 24 failed to converge
-# (doc/claude/FAQ.md Q93). The user's ruling, 2026-11-11: "tt_mm should give
+# mismatch offset when the netlist loads, and the distribution's ngspice (45.2)
+# picks a new seed each run unless the deck gives one. Unseeded, every Run of
+# such a bench was a fresh Monte Carlo trial there, and about one tb_bandgap
+# trial in 24 failed to converge (doc/claude/FAQ.md Q93). The user's own build
+# seeds its start-up stream from a fixed value and draws the same values on
+# every run of a deck with no seed; the rows pass on either (issue 1920), and
+# RS5 prints which kind it ran on. The user's ruling, 2026-11-11: "tt_mm should give
 # same result each time". ase::run_seed_state (src/ase.tcl) adds the
 # simulator's seed option to a run that has none.
 #   RS1      a plain run's deck carries the default seed, once
@@ -12,7 +15,10 @@
 #   RS3      a campaign shard is left alone, seeded or deliberately unseeded
 #   RS4      the options preview shows the same seed line the deck writes
 #   RS5      the line works: the same deck twice gives the same mismatch draw,
-#            and without the line two runs differ (needs ngspice on PATH)
+#            and another seed in the line's place gives another draw, twice
+#            the same (needs ngspice on PATH)
+#   RS5b     on a simulator that seeds itself anew at every start, two runs
+#            without the line differ; a `skip:` on one that does not
 #   RS6      a bench whose own text sets the seed or re-draws under it gets no
 #            default: a `reset` or `mc_source` or `option seed=` in its
 #            pre-commands, an enabled row's verbatim lines or the netlist's own
@@ -119,9 +125,20 @@ check {RS4 the options preview shows the seed line the deck writes, noted as ASE
 
 # RS5 -- the line does what it is for. A resistor with a Gaussian value is the
 # smallest mismatch draw; the seed line is the one the deck above wrote.
+#
+# THE CONTROL IS ANOTHER SEED, NOT NO SEED (issue 1920). The row used to end
+# "without it they differ", which is a fact about a simulator that seeds itself
+# from the process id (the distribution's 45.2) and untrue of one that seeds
+# its start-up stream from a fixed value (the user's own build, which draws the
+# same values on every run of a deck with no seed). What the row is for is
+# that the line is READ: the same line twice gives one value, and another seed
+# in its place gives another value, twice the same. That holds on both kinds.
+# The old control is row RS5b, which runs where it can be true and prints a
+# `skip:` naming the simulator where it cannot.
+source [file join $here sim_kind.tcl]
 set ng [auto_execok ngspice]
 if {$ng eq {}} {
-  puts "skip: RS5 needs ngspice on PATH"
+  puts "skip: RS5 RS5b need ngspice on PATH"
 } else {
   proc rs_draw {seedline} {
     global scratch ng
@@ -135,10 +152,32 @@ if {$ng eq {}} {
     return "NOVALUE"
   }
   set line [lindex [rs_seeds [rs_state]] 0]
+  set dflt [ase::run_seed_default]
+  set other [string map [list "seed=$dflt" "seed=[expr {$dflt + 1}]"] $line]
   set a [rs_draw $line] ; set b [rs_draw $line]
-  set c [rs_draw {}] ; set d [rs_draw {}]
-  check {RS5 with the seed line two runs draw the same value; without it they differ} \
-    [list [expr {$a eq $b && $a ne {NOVALUE}}] [expr {$c ne $d && $c ne {NOVALUE}}]] {1 1}
+  set c [rs_draw $other] ; set c2 [rs_draw $other]
+  set rs_kind [sim_kind_unseeded [file join $scratch simkind]]
+  puts "MEASURE RS5 simulator=[sim_kind_banner] ([lindex $ng 0]) a deck with no seed: $rs_kind;\
+ under the default line $a $b, under seed [expr {$dflt + 1}] $c $c2"
+  check {RS5 with the seed line two runs draw the same value, and another seed in its place draws another value, twice the same} \
+    [list [expr {$a eq $b && $a ne {NOVALUE}}] [expr {$other ne $line}] \
+          [expr {$c eq $c2 && $c ne $a && $c ne {NOVALUE}}]] {1 1 1}
+  switch -exact -- $rs_kind {
+    afresh {
+      set d [rs_draw {}] ; set e [rs_draw {}]
+      check {RS5b on a simulator that seeds itself anew at every start, two runs without the line differ} \
+        [list [expr {$d ne $e}] [expr {$d ne {NOVALUE} && $e ne {NOVALUE}}]] {1 1}
+    }
+    repeats {
+      puts "skip: RS5b two runs without the seed line differ: [sim_kind_banner] draws the same\
+ values on every run of a deck with no seed (its start-up stream is seeded from a fixed\
+ value), so there is no difference to show; the row runs with the distribution's\
+ /usr/bin/ngspice first on PATH"
+    }
+    default {
+      check {RS5b what the simulator draws with no seed could be measured} $rs_kind {repeats or afresh}
+    }
+  }
 }
 
 # RS6 -- the bench's own text. Each case is a state and a netlist; the answer

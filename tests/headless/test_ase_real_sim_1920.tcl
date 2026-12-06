@@ -1,0 +1,559 @@
+# tests/headless/test_ase_real_sim_1920.tcl -- ISSUE 1920: WHAT ASE-L DOES AND
+# SAYS WITH THE SIMULATOR THAT IS INSTALLED, ON REAL RUNS.
+#
+# ============================================================================
+# WHAT WENT WRONG
+# ============================================================================
+# On 2026-12-05 the command `ngspice` on the development machine became the
+# user's own build; until then it was the distribution's 45.2, which is still
+# installed. The two differ in two ways ASE-L meets:
+#
+#   1. The user's build has a sound `show` printer, so ase::op_save_tier asks
+#      for device operating-point numbers with ONE dump beside the results file
+#      (shape `d`) instead of one request per number (shape `c`). That is now
+#      the road every run of the user takes, and no registered row drove it on
+#      a real simulator: the dump's own suite, test_op_dump_altshow, uses a
+#      stand-in and was in no list, and the rows of test_ase_optier_0963 that
+#      ran unforced expected shape `c`.
+#   2. The user's build seeds its start-up random stream from a fixed value, so
+#      a deck with no seed draws the same values on every run; 45.2 seeds from
+#      the process id and draws afresh. A campaign with no seed was told its
+#      draws "will differ the next time it is run", which is untrue on the
+#      user's own simulator: there every point draws the same values.
+#
+# ============================================================================
+# THE ROWS
+# ============================================================================
+#   K   which kind the installed simulator is, measured by decks of
+#       tests/headless/sim_kind.tcl (no proc of the product), and that the
+#       product's own probe and choice agree with it
+#   D   the dump shape on a real run of one transistor two subcircuits deep:
+#       the deck, the dump, the five numbers through the reader the annotation
+#       uses, the same numbers as the per-device shape gives, read from the
+#       dump and not from the results file, and the operating point's numbers
+#       when a transient follows
+#   BG  the same on the shipped bandgap bench: every number asked for is read,
+#       and each is the number the per-device shape gives
+#   NS  what a campaign with no seed is told, held against campaigns that are
+#       run: what this kind of simulator draws with no seed, and the cure the
+#       sentence names (a seed: each point its own draw, the same on every run)
+#       and the Tran form's sentence about RTS noise and random sources on a
+#       bench with no seed, held against a deck with such sources (NS5)
+#
+# Every row passes with either simulator first on PATH and the K rows print
+# which one it was. Bands D and BG need a sound printer: with 45.2 first on
+# PATH they print one `skip:` line, because the product does not take the dump
+# there (row K3 holds what it takes instead).
+#
+# WHAT THIS FILE DOES NOT MEASURE: no pixel (the Campaign form's label is read
+# as text, row NS4), and no simulator but the one `ngspice` resolves to.
+#
+# Run: tests/headless/run_suites.sh [--nogui] test_ase_real_sim_1920
+#      env "PATH=/usr/bin:/bin:$PATH" tests/headless/run_suites.sh --nogui test_ase_real_sim_1920
+#      (the second puts the distribution's simulator first; quoted, because a
+#      PATH may hold blanks)
+
+set fail 0 ; set npass 0
+proc check {name got exp} {
+  global fail npass
+  if {$got eq $exp} { puts "ok:   $name" ; incr npass } \
+  else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL" ; incr fail }
+}
+
+set here [file normalize [file dirname [info script]]]
+set repo [file normalize [file join $here .. ..]]
+source [file join $here scratch.tcl]
+source [file join $here sim_kind.tcl]
+set scratch [test_scratch realsim1920]
+## The bench of band BG is a sheet of the tree. Nothing here edits or saves it,
+## and no autosave copy may appear beside it either.
+set ::autosave_backup 0
+## The simulator is the one on PATH, not an entry of whoever's registry.
+test_sim_registry_isolate
+
+## An absent proc answers NOPROC and a raise answers RAISED:<text>, so neither
+## can satisfy a row that expects an empty answer.
+proc r_ans {cmd args} {
+  if {![llength [info commands $cmd]]} { return NOPROC }
+  if {[catch {uplevel #0 [list $cmd {*}$args]} r]} { return "RAISED:$r" }
+  return $r
+}
+proc r_slurp {path} {
+  if {![file isfile $path]} { return {} }
+  set fd [open $path r] ; set t [read $fd] ; close $fd
+  return $t
+}
+proc r_finish {} {
+  global fail npass
+  catch {xschem raw clear}
+  catch {ase::op_tier_force_set {}}
+  catch {ase::sim_caps_clear}
+  if {$fail == 0} {
+    puts "OVERALL: ok ($npass checks)"
+    puts "RESULT: ALL PASS ($npass checks)"
+    exit 0
+  }
+  puts "RESULT: $fail FAILED ($npass passed)"
+  exit 1
+}
+
+if {[sim_kind_bin] eq {}} {
+  puts "skip: K1 K2 K3 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 need ngspice on PATH"
+  check {NS4 the Campaign form's Seed label claims nothing a simulator can contradict} \
+    [r_ans ase::ui::lbl_camp_seed_why] \
+    {leave it empty and nothing here seeds what the simulator draws for itself}
+  r_finish
+}
+
+# ============================================================================
+# K. WHICH KIND OF SIMULATOR THIS IS
+# ============================================================================
+set KDIR [file join $scratch simkind]
+set KSHOW [sim_kind_show $KDIR]
+set KSEED [sim_kind_unseeded $KDIR]
+puts "MEASURE K simulator=[sim_kind_banner] ([lindex [sim_kind_bin] 0])\
+ show-printer=$KSHOW a-deck-with-no-seed=$KSEED"
+check {K1 the kind of the installed simulator could be measured, by decks of the suite's own} \
+  [list [expr {$KSHOW in {sound unsound}}] [expr {$KSEED in {repeats afresh}}]] {1 1}
+
+catch {ase::sim_caps_clear}
+catch {ase::sim_clear}
+catch {ase::op_tier_force_set {}}
+set KCAP {}
+set kcaps [r_ans ase::sim_capabilities ngspice]
+if {$kcaps eq {NOPROC} || [string match RAISED:* $kcaps]} {
+  set KCAP $kcaps
+} else {
+  catch {set KCAP [dict get $kcaps altshow_op_dump]}
+}
+check {K2 the product's own probe reads this simulator's `show` printer the way the suite's deck does} \
+  [list $KSHOW $KCAP] \
+  [list $KSHOW [expr {$KSHOW eq {sound} ? 1 : $KSHOW eq {unsound} ? 0 : {THE-KIND-WAS-NOT-MEASURED}}]]
+
+# --- the one-transistor deck -------------------------------------------------
+# The deck of section R of test_ase_optier_0963, with ONE change that row D4
+# needs: the gate source is a pulse that starts at 1.8 V and sits at 1.0 V from
+# 2 ns to 12 ns, so the operating point (1.8 V) and the end of a 5 ns transient
+# (1.0 V) are two different states of the transistor.
+set RDEV {@m.xi1.m1}
+set RPAR {{id 0} {gm 1} {gds 1} {vgs 2} {vds 2}}
+set RCORE ".model zmod nmos level=1 vto=0.7 kp=100u\n.subckt zinner d g s b\nM1 d g s\
+ b zmod w=10u l=1u\n.ends\nXI1 zd zg 0 0 zinner\nV1 zd 0 1.8\nV2 zg 0 pulse(1.8 1.0\
+ 1n 1n 1n 10n 20n)\n"
+set RNL "** sch_path: /zz.sch\n**.subckt zzcell\n$RCORE**.ends\n.end\n"
+set RBLK ".save all"
+foreach p $RPAR { append RBLK "\n.save ${RDEV}\[[lindex $p 0]\]" }
+append RBLK "\n"
+set AN_OP   {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 0}}
+set AN_BOTH {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 1 step 1n stop 5n}}
+
+proc r_state {an tag} {
+  global scratch
+  set st [ase::state_default]
+  dict set st design [dict create lib zzlib cell zzcell view schematic]
+  dict set st rundir [file join $scratch $tag]
+  dict set st analyses $an
+  dict set st save_op_params {}
+  dict set st outputs {}
+  return $st
+}
+## tier and reason of what the product would do, as one list.
+proc r_tier {st} {
+  set d [r_ans ase::op_save_tier $st]
+  if {$d eq {NOPROC} || [string match RAISED:* $d]} { return $d }
+  set out {}
+  foreach k {tier reason} {
+    if {[catch {dict get $d $k} v]} { set v "NOKEY-$k" }
+    lappend out $v
+  }
+  return $out
+}
+## One whole run through the product: the netlist into the run directory, the
+## deck rendered and run, the answer waited for.
+proc r_run {st} {
+  global RNL RBLK
+  ase::op_cards_put $RNL $RBLK
+  set rd [ase::rundir $st]
+  file delete -force $rd
+  file mkdir $rd
+  set nlf [file join $rd zzcell.spice]
+  set fd [open $nlf w] ; puts -nonewline $fd $RNL ; close $fd
+  set tier [r_tier $st]
+  if {[catch {ase::run_deck $st $nlf} id]} {
+    return [dict create rc "RUNRAISED:$id" tier $tier raw {} deck {}]
+  }
+  if {[catch {ase::wait $id} rc]} { set rc "WAITRAISED:$rc" }
+  set raw {}
+  catch {set raw [[ase::backend_hook ngspice raw_file] $st]}
+  return [dict create rc $rc tier $tier raw $raw deck [r_slurp [file join $rd zzcell_ase.spice]]]
+}
+## The five numbers as the schematic annotation gets them: the results file is
+## annotated the way the product annotates it, and each number is read through
+## every spelling the product's reader tries, the first that is a number.
+proc r_read {raw} {
+  global RDEV RPAR
+  catch {xschem raw clear}
+  if {$raw eq {} || ![file isfile $raw]} { return NO-RESULTS-FILE }
+  if {[catch {xschem annotate_op $raw 0 op} e]} { return "ANNOTATE-RAISED:$e" }
+  set out {}
+  foreach p $RPAR {
+    lassign $p par kind
+    set val {}
+    set alts [r_ans op_annot::_wrap_alts $RDEV $par $kind]
+    if {$alts eq {NOPROC} || [string match RAISED:* $alts]} { return $alts }
+    foreach v $alts {
+      set x [r_ans op_annot::raw_or_blank $v]
+      if {[r_ans op_annot::_finite $x] eq {1}} { set val $x ; break }
+    }
+    lappend out $val
+  }
+  return $out
+}
+proc r_nnum {vals} {
+  if {![string is list $vals]} { return $vals }
+  set n 0
+  foreach v $vals { if {[string is double -strict $v]} { incr n } }
+  return $n
+}
+## 1 when two lists of numbers agree to the figures `show` prints. The comment
+## above op_annot::opdump_path gives the bound of that printer; the door here is
+## wider than it and far narrower than any two numbers of the deck are apart.
+proc r_agree {a b} {
+  if {![string is list $a] || ![string is list $b]} { return 0 }
+  if {[llength $a] != [llength $b] || ![llength $a]} { return 0 }
+  foreach x $a y $b {
+    if {![string is double -strict $x] || ![string is double -strict $y]} { return 0 }
+    set m [expr {abs($x) > abs($y) ? abs($x) : abs($y)}]
+    if {abs($x - $y) > 2e-5 * $m + 1e-30} { return 0 }
+  }
+  return 1
+}
+
+set K3ST [r_state $AN_OP k3run]
+ase::op_cards_put $RNL $RBLK
+check {K3 left to itself the product asks with one dump on a sound printer and with one request per number on an unsound one, and with the short write line on neither} \
+  [list $KSHOW [r_tier $K3ST]] \
+  [list $KSHOW [expr {$KSHOW eq {sound} ? {d dump} :
+                      $KSHOW eq {unsound} ? {c dumpunsound} : {THE-KIND-WAS-NOT-MEASURED}}]]
+
+# ============================================================================
+# D. THE DUMP SHAPE, ON A REAL RUN
+# ============================================================================
+set D_WHY {}
+if {$KSHOW ne {sound}} {
+  set D_WHY "[sim_kind_banner] has an unsound `show` printer (measured: $KSHOW), so the\
+ product does not take the dump with it; the rows run with a simulator whose\
+ printer is sound first on PATH, which the user's own build is"
+} elseif {[string tolower $scratch] ne $scratch || [regexp {\s} $scratch]} {
+  set D_WHY "the scratch directory $scratch has a capital letter or a blank in its\
+ path, and the simulator folds the path of a `show >` redirect, so the product\
+ keeps the per-device shape for a run directory there"
+}
+if {$D_WHY ne {}} {
+  puts "skip: D1 D2 D3 D4 BG1 BG2 the dump shape on a real run: $D_WHY"
+} else {
+
+set DST [r_state $AN_OP drun]
+set DR [r_run $DST]
+set DRAW [dict get $DR raw]
+set DDECK [dict get $DR deck]
+set d_cards [regexp -all -line {^\.save\s+@} $DDECK]
+set d_alt [regexp -all -line {^\s*set altshow\s*$} $DDECK]
+set d_show [regexp -all -inline -line {^\s*show all > (\S+)\s*$} $DDECK]
+set d_target [lindex $d_show 1]
+check {D1 left to itself a run on this simulator asks for the device numbers with one dump: no request per number in the deck, the dump asked for once, and the simulator wrote it where the deck said, beside the results file} \
+  [list [dict get $DR tier] [dict get $DR rc] $d_cards $d_alt [expr {[llength $d_show] / 2}] \
+        [expr {$DRAW ne {} && [file isfile $DRAW]}] \
+        [expr {$d_target ne {} && [file isfile $d_target] && [file size $d_target] > 0}] \
+        [expr {$d_target ne {} && [file dirname $d_target] eq [file dirname $DRAW]}]] \
+  {{d dump} 0 0 1 1 1 1 1}
+
+set VD [r_read $DRAW]
+ase::op_tier_force_set c
+set CST [r_state $AN_OP crun]
+set CR [r_run $CST]
+ase::op_tier_force_set {}
+set VC [r_read [dict get $CR raw]]
+puts "MEASURE D by itself ([dict get $DR tier]): $VD ; per-device ([dict get $CR tier]): $VC"
+check {D2 the five numbers of the transistor reach the annotation through the dump, each a number, and they are the numbers the per-device shape gives for the same deck} \
+  [list [r_nnum $VD] [r_nnum $VC] [dict get $CR tier] [r_agree $VD $VC] \
+        [expr {[string is double -strict [lindex $VD 0]] && [lindex $VD 0] > 1e-6}]] \
+  {5 5 {c forced} 1 1}
+
+## D3 -- THE PATH WAS TAKEN. The numbers above could have come out of the
+## results file. With the dump put aside the same results file gives none of
+## them, and with it back, annotated again as a user does who presses the key
+## twice, the same five.
+set d3 NO-DUMP
+if {$d_target ne {} && [file isfile $d_target]} {
+  set aside "$d_target.aside"
+  file rename -force $d_target $aside
+  set v_aside [r_read $DRAW]
+  file rename -force $aside $d_target
+  set v_back [r_read $DRAW]
+  set d3 [list [r_nnum $v_aside] [r_nnum $v_back] [expr {$v_back eq $VD}]]
+}
+check {D3 the numbers are read from the dump and not from the results file: with the dump put aside the same results file annotates none of the five, and with it back a second annotation gives the same five again} \
+  $d3 {0 5 1}
+
+## D4 -- THE OPERATING POINT, NOT THE END OF THE TRANSIENT. `show` prints the
+## state the circuit is in when it is asked. The control is a deck of the
+## suite's own that asks AFTER the transient: there the gate is at its low
+## level. The product's deck, with the same transient enabled, must give the
+## operating point's numbers.
+set late NOVALUE
+catch {
+  sim_kind_run $KDIR simkind_late.sp "* dump taken after the transient\n$RCORE.control\nop\ntran\
+ 1n 5n\nset altshow\nshow all > simkind_late.txt\n.endc\n.end\n"
+  set inblk 0
+  foreach l [split [r_slurp [file join $KDIR simkind_late.txt]] "\n"] {
+    if {[regexp {^([^ ][^:]*):$} $l -> dv]} { set inblk [expr {$dv eq {m.xi1.m1}}] ; continue }
+    if {$inblk && [regexp {^\s+vgs\s+=\s+(\S+)} $l -> lv]} { set late $lv ; break }
+  }
+}
+set TST [r_state $AN_BOTH trun]
+set TR [r_run $TST]
+set VT [r_read [dict get $TR raw]]
+puts "MEASURE D4 with a transient ([dict get $TR tier]): $VT ; vgs in a dump taken after the transient: $late"
+check {D4 with a transient after the operating point the dump still holds the operating point: the same five numbers as the run without the transient, where a dump taken after the transient reads another gate voltage} \
+  [list [dict get $TR tier] [dict get $TR rc] [r_nnum $VT] [r_agree $VT $VD] \
+        [expr {[string is double -strict $late] && [string is double -strict [lindex $VD 3]]
+               && abs($late - [lindex $VD 3]) > 0.1}]] \
+  {{d dump} 0 5 1 1}
+catch {xschem raw clear}
+
+# ============================================================================
+# BG. THE SAME, ON THE SHIPPED BANDGAP BENCH
+# ============================================================================
+# The setup of section X of test_ase_optier_0963: the bench as the product
+# opens it, its own committed settings, the transient shortened and nothing
+# else. That section forces the shape of every run it makes; this band is the
+# run the user makes, with nothing forced.
+set X_ROOT  [file join $repo sky130A xschem_libs sky130_tests_ase tb_bandgap]
+set X_STATE [file join $X_ROOT ngspice_state1 tb_bandgap.state]
+set X_SCH   [file join $X_ROOT schematic tb_bandgap.sch]
+set X_TRAN  {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 1 stop 2u step 1u}}
+if {![file isfile $X_SCH] || ![file isfile $X_STATE]} {
+  puts "skip: BG1 BG2 the shipped bandgap bench is not in this tree"
+} else {
+  set ::SKYWATER_MODELS [file join $repo sky130A models libs.tech combined]
+  set X_DEFS [file join $scratch xlibrary.defs]
+  set fx [open $X_DEFS w]
+  foreach xl {sky130_tests_ase sky130_tests sky130_fd_pr} {
+    puts $fx "DEFINE $xl [file join $repo sky130A xschem_libs $xl]"
+  }
+  puts $fx "DEFINE devices [file join $repo xschem_libs_newsym devices]"
+  close $fx
+  set ::XSCHEM_LIBRARY_DEFS $X_DEFS
+  set ::library_registry_defs_only 1
+  catch {uplevel #0 [list source [file join $repo sky130A sky130_procs.tcl]]}
+  catch {xschem raw clear}
+  xschem load $X_SCH
+  set X_KEY {}
+  catch {
+    set X_KEY [ase::session_key {*}[ase::design_of_path [file normalize $X_SCH]]]
+    ase::session_open $X_KEY $X_STATE
+  }
+  ## One run of the bench. Answers the shape taken, the exit code, the names
+  ## asked for and what the annotation reads for each (a number, or {}).
+  proc bg_run {force tag} {
+    global X_KEY X_TRAN scratch
+    if {$X_KEY eq {}} { return NOSESSION }
+    set st [ase::session_state $X_KEY]
+    dict set st rundir [file join $scratch $tag]
+    file delete -force [dict get $st rundir]
+    file mkdir [dict get $st rundir]
+    dict set st save_op_params 1
+    dict set st analyses $X_TRAN
+    ase::session_update $X_KEY $st
+    ase::op_tier_force_set $force
+    set out NORUN
+    if {[catch {
+      set nl [ase::netlist [ase::session_state $X_KEY]]
+      set blk [ase::op_cards_block]
+      set names [ase::op_cards_names $blk]
+      set tier [r_tier [ase::session_state $X_KEY]]
+      set t0 [clock milliseconds]
+      set rc [ase::wait [ase::run_deck [ase::session_state $X_KEY] $nl]]
+      set ms [expr {[clock milliseconds] - $t0}]
+      set raw [[ase::backend_hook ngspice raw_file] [ase::session_state $X_KEY]]
+      catch {xschem raw clear}
+      catch {xschem annotate_op $raw 0 op}
+      set vals [dict create]
+      foreach n $names {
+        set val {}
+        foreach sp [list $n "i($n)" "v($n)"] {
+          set x [op_annot::raw_or_blank $sp]
+          if {[op_annot::_finite $x] eq {1}} { set val $x ; break }
+        }
+        dict set vals $n $val
+      }
+      catch {xschem raw clear}
+      set out [dict create tier $tier rc $rc wall $ms names $names vals $vals \
+                 devices [llength [ase::op_cards_devices $blk]] \
+                 dump [file isfile [string tolower [file rootname $raw]].opinfo]]
+    } err]} { set out "RAISED:$err" }
+    ase::op_tier_force_set {}
+    return $out
+  }
+  set BD [bg_run {} bgd]
+  set BC [bg_run c bgc]
+  set bg1 $BD ; set bg2 [list $BD $BC]
+  if {[string is list $BD] && ![catch {dict get $BD vals} bdv] &&
+      [string is list $BC] && ![catch {dict get $BC vals} bcv]} {
+    set blank {}
+    dict for {n v} $bdv { if {$v eq {}} { lappend blank $n } }
+    set nreq [llength [dict get $BD names]]
+    ## counts, and the first few names: a failing row must not print every name
+    set bg1 [list [dict get $BD tier] [dict get $BD rc] [expr {$nreq > 0}] \
+                  [expr {[dict size $bdv] == $nreq}] [llength $blank] [lrange $blank 0 2] \
+                  [dict get $BD dump]]
+    set onlyc {} ; set onlyd {} ; set off {} ; set both 0 ; set worst 0
+    dict for {n vc} $bcv {
+      set vd {}
+      catch {set vd [dict get $bdv $n]}
+      if {$vc ne {} && $vd eq {}} { lappend onlyc $n }
+      if {$vc eq {} && $vd ne {}} { lappend onlyd $n }
+      if {$vc ne {} && $vd ne {}} {
+        incr both
+        set m [expr {abs($vc) > abs($vd) ? abs($vc) : abs($vd)}]
+        set rel [expr {$m > 0 ? abs($vc - $vd) / $m : 0.0}]
+        if {$rel > $worst} { set worst $rel }
+        if {$rel > 2e-5} { lappend off [list $n $vc $vd] }
+      }
+    }
+    puts "MEASURE BG by itself: [dict get $BD tier] rc=[dict get $BD rc] wall=[dict get $BD wall]ms\
+ asked=$nreq devices=[dict get $BD devices] blank=[llength $blank] ; per-device:\
+ [dict get $BC tier] rc=[dict get $BC rc] wall=[dict get $BC wall]ms ; read in both: $both ;\
+ worst relative difference [format %.3e $worst]"
+    set bg2 [list [dict get $BC tier] [dict get $BC rc] \
+                  [expr {$both == $nreq && [llength [dict get $BC names]] == $nreq}] \
+                  [llength $onlyc] [llength $onlyd] [llength $off] \
+                  [concat [lrange $onlyc 0 2] [lrange $onlyd 0 2] [lrange $off 0 2]]]
+  }
+  check {BG1 the shipped bandgap bench, run with nothing forced on this simulator, asks with one dump, and every device number it asks for is read back: none is blank} \
+    $bg1 {{d dump} 0 1 1 0 {} 1}
+  check {BG2 and each is the number the per-device shape gives on the same bench, to the figures the dump prints: none read by one shape only, none apart} \
+    $bg2 {{c forced} 0 1 0 0 0 {}}
+}
+
+}
+catch {ase::op_tier_force_set {}}
+catch {xschem raw clear}
+
+# ============================================================================
+# NS. WHAT A CAMPAIGN WITH NO SEED IS TOLD, AGAINST CAMPAIGNS THAT ARE RUN
+# ============================================================================
+# The deck's resistor is drawn by the simulator's own `agauss`, and the two
+# points of each campaign ask for the same temperature, so two points differ
+# by nothing but what the simulator draws for itself.
+set NS_NL "* seed\n.param rv=agauss(1000,100,1)\nv1 in 0 dc 1\nr1 in out {rv}\nr2 out 0 1k\n.end\n"
+set NS_SAID {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
+proc ns_camp {tag sweep} {
+  global scratch NS_NL
+  set dir [file join $scratch $tag]
+  file delete -force $dir
+  file mkdir $dir
+  set st [ase::state_default]
+  dict set st design [dict create cell rc lib $dir]
+  dict set st rundir $dir
+  dict set st simulator ngspice
+  dict set st save_all_v 1
+  dict set st analyses {{type tran enabled 1 step 1u stop 10u}}
+  dict set st outputs {{expr v(out) plot 1 save 1}}
+  dict set st measurements {{name vmax analysis tran kind max target v(out)}}
+  dict set st sweep $sweep
+  set said [r_ans ase::campaign_notes ngspice $st]
+  set r [r_ans ase::campaign_run ngspice $st $NS_NL]
+  set status $r
+  catch {set status [dict get $r status]}
+  set exits {} ; set vals {}
+  catch {
+    foreach row [lrange [ase::campaign_index_read $st] 1 end] {
+      lappend exits [lindex $row 2] ; lappend vals [lindex $row 4]
+    }
+  }
+  set seeds {}
+  catch {
+    foreach sd [lsort [glob -nocomplain -type d [file join [ase::campaign_dir $st] shard-*]]] {
+      lappend seeds [regexp -all -inline -nocase {seed=-?[0-9]+} [r_slurp [file join $sd rc_ase.spice]]]
+    }
+  }
+  return [dict create status $status exits $exits vals $vals seeds $seeds said $said]
+}
+set NS_AXES {{kind temp values {27 27}}}
+set NU1 [ns_camp nsu1 [dict create enabled 1 axes $NS_AXES]]
+set NU2 [ns_camp nsu2 [dict create enabled 1 axes $NS_AXES]]
+set NSD1 [ns_camp nss1 [dict create enabled 1 seed 500 axes $NS_AXES]]
+set NSD2 [ns_camp nss2 [dict create enabled 1 seed 500 axes $NS_AXES]]
+puts "MEASURE NS simulator=[sim_kind_banner] a-deck-with-no-seed=$KSEED ; no seed: run 1\
+ [dict get $NU1 vals] run 2 [dict get $NU2 vals] ; seed 500: run 1 [dict get $NSD1 vals]\
+ run 2 [dict get $NSD2 vals]"
+
+check {NS1 a campaign with no seed is told, before it runs, what each kind of simulator then draws and that a seed is the cure: the sentence written here, word for word, and no promise that the draws differ} \
+  [list [lindex [dict get $NU1 said] 1] \
+        [regexp -all {will differ the next time} [join [dict get $NU1 said] "\n"]]] \
+  [list $NS_SAID 0]
+
+## The clause of the sentence that is about THIS kind of simulator, looked for
+## in what the product said (not in the literal above), and what a campaign
+## with no seed then really draws: two points of one run, and the same
+## campaign run again.
+set ns_clause [expr {$KSEED eq {repeats}
+  ? {one that starts from a fixed seed draws the same values at every point}
+  : {a simulator that seeds itself anew at every start draws differently at every point and on every run}}]
+set u1 [dict get $NU1 vals] ; set u2 [dict get $NU2 vals]
+check {NS2 a campaign with no seed, run twice on this simulator, draws as the sentence says its kind draws: the same values at both points and in both runs where a deck with no seed repeats, other values at each point and in each run where it draws afresh; no deck of it carries a seed} \
+  [list $KSEED [dict get $NU1 status] [dict get $NU2 status] [dict get $NU1 exits] [dict get $NU2 exits] \
+        [expr {[llength $u1] == 2 && [string is double -strict [lindex $u1 0]]
+               && [string is double -strict [lindex $u1 1]]}] \
+        [expr {[lindex $u1 0] eq [lindex $u1 1]}] [expr {$u1 eq $u2}] \
+        [dict get $NU1 seeds] \
+        [expr {[string first $ns_clause [lindex [dict get $NU1 said] 1]] >= 0}]] \
+  [list $KSEED done done {0 0} {0 0} 1 \
+        [expr {$KSEED eq {repeats} ? 1 : 0}] [expr {$KSEED eq {repeats} ? 1 : 0}] \
+        {{} {}} 1]
+
+set s1 [dict get $NSD1 vals] ; set s2 [dict get $NSD2 vals]
+check {NS3 the cure the sentence names holds on this simulator: with a seed the two points draw differently, a second run of the campaign repeats both, and the decks carry the seed and the seed plus one} \
+  [list [dict get $NSD1 status] [dict get $NSD2 status] [dict get $NSD1 exits] \
+        [expr {[llength $s1] == 2 && [string is double -strict [lindex $s1 0]]
+               && [string is double -strict [lindex $s1 1]]}] \
+        [expr {[lindex $s1 0] ne [lindex $s1 1]}] [expr {$s1 eq $s2}] \
+        [dict get $NSD1 seeds]] \
+  {done done {0 0} 1 1 1 {seed=500 seed=501}}
+
+check {NS4 the Campaign form's Seed label claims nothing a simulator can contradict} \
+  [r_ans ase::ui::lbl_camp_seed_why] \
+  {leave it empty and nothing here seeds what the simulator draws for itself}
+
+## NS5 -- THE SAME FAMILY, ONE FORM OVER: the sentence the Tran form prints
+## under its noise table for the kinds a seed repeats (RTS noise, random
+## sources), on a bench with no seed. It read "... repeat only when a seed is
+## set", which is untrue of a simulator that starts from a fixed seed: there
+## they repeat with none. The deck is the suite's own, one random source and
+## one RTS source, read by the average of each over the transient.
+proc ns_noise {seedline} {
+  global KDIR
+  set out [sim_kind_run $KDIR simkind_noise.sp "* a random source and an RTS source\nv1 a 0 dc 0\
+ trrandom(2 1u 0 1 0)\nr1 a 0 1k\nv2 b 0 dc 0 trnoise(0 1u 0 0 5m 18u 30u)\nr2 b 0\
+ 1k\n$seedline\n.control\ntran 1u 2m\nmeas tran ava avg v(a) from=0 to=2m\nmeas tran avb avg\
+ v(b) from=0 to=2m\n.endc\n.end\n"]
+  set r {}
+  foreach k {ava avb} {
+    if {[regexp -line "^$k\\s+=\\s+(\\S+)" $out -> v]} { lappend r $v } else { lappend r NOVALUE }
+  }
+  return $r
+}
+set n0a [ns_noise {}] ; set n0b [ns_noise {}]
+set n7a [ns_noise {.options seed=7}] ; set n7b [ns_noise {.options seed=7}]
+puts "MEASURE NS5 simulator=[sim_kind_banner] random source and RTS source, averages: no seed $n0a\
+ then $n0b ; seed 7 $n7a then $n7b"
+check {NS5 a random source and an RTS source repeat exactly under a seed on this simulator, and with none in the deck do what the Tran form's sentence says its kind does: the same on every run where a deck with no seed repeats, afresh where it does not} \
+  [list $KSEED [expr {[lsearch -exact [concat $n0a $n0b $n7a $n7b] NOVALUE] < 0}] \
+        [expr {$n7a eq $n7b}] [expr {$n0a eq $n0b}] \
+        [r_ans ::ase::backend::ngspice::noise_seed_sentences {} {random rts} 0]] \
+  [list $KSEED 1 1 [expr {$KSEED eq {repeats} ? 1 : 0}] \
+        [list {Random sources and RTS noise repeat exactly under a seed; with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
+
+r_finish

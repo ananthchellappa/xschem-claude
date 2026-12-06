@@ -1139,6 +1139,28 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the suite passed alone, which read like a flake; **when a suite is red only while a
   second run is live, look for a machine-wide name it takes (a display number, a file
   under `/tmp`) before calling it load.**
+- **A row can be tied to the simulator that happened to be installed** (issue 1920). On
+  2026-12-05 the command `ngspice` became the user's own build, and five rows that had
+  been green for months went red with the product right: `R3`, `R4`, `R5` and `X5` of
+  `test_ase_optier_0963` expected the per-device shape of the operating-point requests,
+  which the product takes only where the simulator's `show` printer is unsound, and the
+  control of `RS5` of `test_ase_run_seed` expected two runs with no seed to differ, which
+  holds only where the simulator seeds itself from the process id. One comment said it
+  outright ("this box's real simulator is /usr/bin/ngspice 45.2"). A row that runs the
+  installed simulator either pins what it is about (`o_force c` around section R) or asks
+  `tests/headless/sim_kind.tcl` which kind it has (`sim_kind_show`, `sim_kind_unseeded`:
+  decks of the helper's own, no proc of the product), states its expectation for each
+  kind, and prints the kind. Check such a row with each simulator first on PATH
+  (`env "PATH=/usr/bin:/bin:$PATH" …` puts the distribution's first; quote it, the PATH
+  here has blanks). The mirror: the shape the NEW simulator takes had no registered row
+  on a real run at all, because every run section forced the shape it was written for.
+  **When the default tool changes, list what the product does differently with it and
+  find the row that drives each difference unforced.**
+- **`test_ase_optier_0963` is minutes long on ngspice 45.2**: one run of the shipped
+  bandgap bench took 33 s there and 0.6 s on the user's build (2026-12-05, loaded machine,
+  low priority), the whole suite 185 to 262 s against 12 s. `run_suites.sh` stops a suite at
+  200 s, so with 45.2 first on PATH give it `SUITE_TIMEOUT=1200`; a `TIMEOUT` without it is
+  not a red.
 - **Known flakes, as CLAUDE.md pointed at them until 2026-11-28**: `test_ase_optier_0963`
   (rows `X1`/`X2`/`X7`, intermittent inside a full T1 only, on a quiet machine too; a
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off

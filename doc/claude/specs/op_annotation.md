@@ -1729,6 +1729,34 @@ of `tests/headless/test_op_dump_altshow.tcl` holds the behavioural half —
 `test_ase_optier_0963` has no shape-`d` capability fixture and stays ALL PASS
 with the `d` arm removed, which is why the rows live there.
 
+**Since issue 1920 (2026-12-05) shape `d` is the shape the user's own runs take**, because
+the command `ngspice` on the development machine became a build whose `show` printer is
+sound; with the distribution's 45.2 it stays shape `c`, reason `dumpunsound`. What that
+changed in the gate:
+
+* `test_op_dump_altshow` is registered on both arms of `tests/run_regression.tcl` (it was
+  in no list).
+* `tests/headless/test_ase_real_sim_1920.tcl` drives the dump on the simulator `ngspice`
+  resolves to, with nothing forced: one transistor two subcircuits deep (rows D1 to D4:
+  the deck, the dump, the five numbers through `op_annot::_wrap_alts`, the same numbers
+  as shape `c`, read from the dump and not from the results file, the operating point's
+  numbers when a transient follows) and the shipped bandgap bench (BG1, BG2: every number
+  asked for is read, and each is the number shape `c` gives). With 45.2 first on PATH
+  those rows print one `skip:`; rows K2 and K3 hold on both that the product's probe and
+  choice follow the printer the suite measured with a deck of its own
+  (`tests/headless/sim_kind.tcl`).
+* `test_ase_optier_0963`: section R is pinned on shape `c` (it is about issue 0964 in
+  that shape), and row X5 takes its expectation from the same measurement, so the suite
+  passes with either simulator first on PATH. With the `d` arm of `ase::op_save_tier`
+  removed, X5 and Z6 of that suite and K3, D1, D3, D4 and BG1 of the new one go red on a
+  sound printer.
+* **Time.** One run of the bandgap bench took 0.6 s on the user's build and 33 s on 45.2
+  (measured 2026-12-05, loaded machine, low priority; what 45.2 spends them on was not
+  examined), so `test_ase_optier_0963` alone took 12 s on the one and 185 to 262 s on the
+  other, by the load.
+  `tests/headless/run_suites.sh` stops a suite at 200 s: with 45.2 first on PATH run it
+  with `SUITE_TIMEOUT=1200`. Nothing the suite checks was shortened.
+
 ⚠ **THE NETLIST-TIME COUNT IS A DIFFERENT SURFACE AND MAY NOT SPEAK FOR THE
 DECK.** `ase::op_cards_capture` prints its line at netlist time, before any deck
 is rendered, and it **must not** ask `ase::op_save_tier`: that goes through

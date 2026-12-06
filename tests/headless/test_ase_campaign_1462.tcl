@@ -605,7 +605,7 @@ check {SR6 a campaign that crosses the top is told it wraps, in the per-shard\
 check {SR6b and a seed the simulator would throw away is not reported as a seed:\
  the campaign is told it has none} \
   [lindex [c_ans ase::campaign_notes ngspice [sr_st 0]] 1] \
-  {campaign: this campaign has no seed, so anything the simulator draws for itself will differ the next time it is run}
+  {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
 
 ## ⚠ THE NOISE SEED SENTENCE READS THE SAME ANSWER. `ase::stimuli_seed_report` is
 ## what the Tran form's noise section prints under its table; before the fix a
@@ -638,7 +638,7 @@ check {SR7b and the sentence the Tran form shows follows it} \
     if {[catch {dict get $r sentences} v]} { return "NOREPORT:$r" }
     return $v
   }} [sr_report sweep [c_sweep enabled 1 seed 2147483648 axes {{kind temp values {27}}}]]] \
-  {{RTS noise repeats only when a seed is set.}}
+  {{RTS noise repeats exactly under a seed; with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}}
 
 check {SR7c a backend with no range keeps the answer it had: an options row of its\
  seed option's name counts, whatever it holds} \
@@ -1778,10 +1778,15 @@ check {NT3b and a re-parsing campaign is NOT told that, because it would be untr
     return $hit
   }}] 0
 
-check {NT4 an unseeded campaign is told what that costs} \
+## ISSUE 1920: the sentence is a literal here on purpose. It used to end "will
+## differ the next time it is run", which is untrue on a simulator that starts
+## from a fixed seed (the user's own build): there every point of an unseeded
+## campaign draws the same values. Rows NS of test_ase_real_sim_1920 hold each
+## half against campaigns run on the installed simulator.
+check {NT4 an unseeded campaign is told what each kind of simulator then draws, and the cure} \
   [lindex [c_ans ase::campaign_notes ngspice \
     [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]] 1] \
-  {campaign: this campaign has no seed, so anything the simulator draws for itself will differ the next time it is run}
+  {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
 
 check {NT5 a seeded campaign is told the per-shard rule, and both of the seed's caveats} \
   [lrange [c_ans ase::campaign_notes ngspice \

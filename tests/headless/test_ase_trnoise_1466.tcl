@@ -927,7 +927,7 @@ check {NS2 the seed report splits by kind: white does not follow the seed, a ran
         [s_dget $NS2R seeded] [s_dget $NS2R sentences]] \
   [list {white random rts} white {random rts} 0 \
         [list {White noise does not follow the seed: no seed set here reaches it, so ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same noise on every run, whatever the seed.} \
-              {Random sources and RTS noise repeat only when a seed is set.}]]
+              {Random sources and RTS noise repeat exactly under a seed; with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
 
 ## ⚠ A SENTENCE ABOUT "NOISE" IN GENERAL WOULD BE FALSE FOR HALF THE ROWS, so a
 ## white-only row says nothing about repeating and an RTS-only row nothing about
@@ -939,7 +939,7 @@ check {NS3 a white-and-1/f row gets only the does-not-repeat sentence and an RTS
   [list [s_dget [s_ans ase::stimuli_seed_report ngspice [nz_state [list $NS3W]] $NS3W] sentences] \
         [s_dget [s_ans ase::stimuli_seed_report ngspice [nz_state [list $NS3R]] $NS3R] sentences]] \
   [list [list {White noise and 1/f noise do not follow the seed: no seed set here reaches them, so ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same noise on every run, whatever the seed.}] \
-        [list {RTS noise repeats only when a seed is set.}]]
+        [list {RTS noise repeats exactly under a seed; with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
 
 set NS4A [nz_state [list $NS3R] {} options {{name seed value 5}}]
 set NS4B [nz_state [list $NS3R] {} sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}]

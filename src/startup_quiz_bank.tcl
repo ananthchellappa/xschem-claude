@@ -1852,6 +1852,27 @@ startup_quiz::add rename-correction {
          && [P_proc ::ase::ui::lbl_include_files_menu] && [P_proc ::ase::ui::include_files_dialog]}
 }
 
+# Issue 1920.
+startup_quiz::add campaign-no-seed {
+  type tf  kind shipped  topic {ASE-L campaigns}
+  q   {An ASE-L campaign with no Seed can give every point the same mismatch sample: that
+       depends on how your ngspice seeds itself, and the note in the Campaign form says what
+       each kind does.}
+  ok  true
+  why {With no seed, nothing seeds what the simulator draws for itself. ngspice 45.2 seeds
+       itself anew at every start and draws differently at every point and run; a build that
+       starts from a fixed seed draws the same values at every point. Type a Seed
+       (Simulation > Campaign...): each point then gets its own seed, so its own draw, the
+       same on every run.}
+  proof {[P_proc ::ase::campaign_noseed_note]
+         && [P_body ::ase::campaign_noseed_note {draws the same values at every point}]
+         && [P_body ::ase::campaign_noseed_note {set a seed and each point gets its own draw}]
+         && [P_body ::ase::campaign_notes {ase::campaign_noseed_note}]
+         && [P_body ::ase::campaign_notes {shard N is seeded}]
+         && [ase::ui::lbl_camp_seed] eq {Seed}
+         && [P_has src/ase_window.tcl {$top.mb.sim add command -label [ase::ui::lbl_camp_menu]}]}
+}
+
 # ------------------------------------------------------------------ sky130 symbols
 startup_quiz::add sky-pin-voltages {
   type tf  kind shipped  topic {sky130 symbols}

@@ -8169,17 +8169,24 @@ proc ase::opt_fallback_line {sim name value} {
 # ruling, 2026-11-11: "tt_mm should give same result each time").
 #
 # Why it is needed: a sky130 `tt_mm` section sets MC_MM_SWITCH=1, so every
-# device draws a random mismatch offset when the netlist loads, and ngspice
-# picks a new seed each run unless one is given. Unseeded, every Run was a
-# fresh Monte Carlo trial (doc/claude/FAQ.md Q93). In ADE an ordinary run is
-# repeatable; mismatch varies only inside Monte Carlo.
+# device draws a random mismatch offset when the netlist loads, and a stock
+# ngspice (45.2) picks a new seed each run unless one is given. Unseeded, every
+# Run there was a fresh Monte Carlo trial (doc/claude/FAQ.md Q93). In ADE an
+# ordinary run is repeatable; mismatch varies only inside Monte Carlo.
+# A build that seeds its start-up stream from rndseed (the comment above
+# `noise_kinds`) draws the same values unseeded on every run; the line is
+# written for it too, so the deck says which sample it is (issue 1920; row
+# RS5 of test_ase_run_seed holds the line on either kind).
 #
 # Left alone:
 #   * a bench whose options already carry the seed row, whatever its value,
 #     `random` included -- the user's choice;
 #   * a campaign shard (`sweep` has a `point`): it carries its campaign's seed,
-#     or is deliberately unseeded so each shard is its own sample
-#     (ase::campaign_shard_state);
+#     or none at all (ase::campaign_shard_state). What an unseeded shard draws
+#     is the simulator's: its own sample on a simulator that seeds itself anew
+#     at every start, the SAME sample as every other shard on one that starts
+#     from a fixed seed. ase::campaign_notes says both to the user (issue
+#     1920; rows NS of test_ase_real_sim_1920);
 #   * a bench whose OWN text sets the seed option or re-draws under it
 #     (ase::run_seed_user): its pre-commands, an enabled row's verbatim lines,
 #     the netlist's own .control and the netlist's option cards, each line
@@ -30175,8 +30182,15 @@ proc ase::campaign_notes {sim state} {
   ## would have done with it.
   set seed [ase::campaign_seed $state $sim]
   if {$seed eq {}} {
-    lappend out "campaign: this campaign has no seed, so anything the simulator\
- draws for itself will differ the next time it is run"
+    ## ISSUE 1920: TRUE ON BOTH KINDS OF SIMULATOR. The sentence used to promise
+    ## that the draws "will differ the next time", which holds only where the
+    ## simulator seeds itself anew at every start (from the process id, as the
+    ## distribution's build does). One that seeds its start-up stream from a
+    ## fixed value draws the SAME values in every process, so an unseeded
+    ## campaign there gives every point one sample, on every run. Core does
+    ## not know which kind it has (nothing measures it), so it says what each
+    ## does and names the cure, which is the same on both.
+    lappend out [ase::campaign_noseed_note]
   } else {
     ## "shard N is seeded S+N" IS A PROMISE THE DECK MUST KEEP, so a campaign
     ## whose last shard passes the top of the range -- where
@@ -30193,6 +30207,17 @@ proc ase::campaign_notes {sim state} {
     foreach s [ase::campaign_seed_notes $sim] { lappend out "campaign: $s" }
   }
   return $out
+}
+
+# WHAT A CAMPAIGN WITH NO SEED IS TOLD (issue 1920), in one place because the
+# Campaign form shows it and the run prints it. No simulator is named: which
+# kind a simulator is, is a fact about its build that nothing here measures.
+proc ase::campaign_noseed_note {} {
+  return "campaign: this campaign has no seed, so nothing here seeds what the\
+ simulator draws for itself: a simulator that seeds itself anew at every start\
+ draws differently at every point and on every run, and one that starts from a\
+ fixed seed draws the same values at every point; set a seed and each point\
+ gets its own draw, the same on every run"
 }
 
 # WHAT A SEED DOES NOT REPRODUCE. The adapter's, with NO fallback sentence:
@@ -40978,8 +41003,16 @@ $_leg
         lappend out "[noise_kind_phrase $repeat] [expr {$one ? {repeats} : {repeat}}]\
  exactly under the seed."
       } else {
+        ## ISSUE 1920: TRUE ON BOTH KINDS OF BUILD. The sentence was "... only
+        ## when a seed is set", which describes 45.2: a build that seeds its
+        ## start-up stream from rndseed repeats these draws with no seed too
+        ## (measured 2026-12-05, one trrandom and one RTS source, two runs
+        ## each: the same averages on that build, other averages on 45.2). Row
+        ## NS5 of test_ase_real_sim_1920 holds each half on the installed one.
         lappend out "[noise_kind_phrase $repeat] [expr {$one ? {repeats} : {repeat}}]\
- only when a seed is set."
+ exactly under a seed; with none in the deck ngspice 45.2 draws\
+ [expr {$one ? {it} : {them}}] afresh on every run and a build that seeds its\
+ start-up stream from rndseed draws the same on every run."
       }
     }
     return $out
