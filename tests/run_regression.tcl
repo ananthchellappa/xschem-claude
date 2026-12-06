@@ -304,6 +304,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_raw_read_dispatch" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
+                 "headless/test_ase_campaign_relative_include_1929" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_wave_axes_dialog_1927" \
                  "headless/test_netlist_keeps_selection_1923" \
@@ -1595,6 +1596,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_paste_modify_flag_0244" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
+                 "headless/test_ase_campaign_relative_include_1929" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_wave_axes_dialog_1927" \
                  "headless/test_netlist_keeps_selection_1923" \

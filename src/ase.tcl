@@ -8389,9 +8389,12 @@ proc ase::run_seed_dirs {state} {
   catch {set rd [ase::state_get $state rundir]}
   if {$rd ne {}} {
     lappend out $rd
-    set pt {}
-    catch {set pt [ase::campaign_get $state point]}
-    if {[llength $pt]} { lappend out [file dirname [file dirname $rd]] }
+    ## The point's folder first and the bench's after it: the order the
+    ## point's simulator is given (ase::run_input_dirs, issue 1929), from the
+    ## one owner of "which bench is this point of".
+    set bd {}
+    catch {set bd [ase::campaign_bench_dir $state]}
+    if {$bd ne {}} { lappend out $bd }
   }
   if {[info exists ::netlist_dir] && $::netlist_dir ne {}} { lappend out $::netlist_dir }
   catch {lappend out [pwd]}
@@ -9019,6 +9022,24 @@ proc ase::effective_marker {which} {
     end   { return {ASE-EFFECTIVE-END} }
   }
   return -code error "ase: no such effective marker '$which'"
+}
+
+# DID EITHER READ-BACK CHANNEL SPEAK ON THIS RUN (issue 1929)? 1 when the
+# variables sidecar exists (ase::run_deck deletes it before every run, so one
+# that is there is this run's) or the log carries the opening marker of the
+# task dump on a line of its own; 0 for a simulator that stopped before it
+# got that far. ase::run_done asks it for a FAILED run only: with neither
+# channel, "did not reach the simulator" would be said of a simulator that
+# reported nothing.
+proc ase::effective_spoke {state logtext} {
+  set path {}
+  catch {set path [ase::effective_path $state]}
+  if {$path ne {} && [file isfile $path]} { return 1 }
+  set b [ase::effective_marker begin]
+  foreach l [split $logtext "\n"] {
+    if {[string trim $l] eq $b} { return 1 }
+  }
+  return 0
 }
 
 # The bracketed region of a run log, or `{}` when the run never got there.
@@ -23276,6 +23297,118 @@ proc ase::run_existing {state {callback {}}} {
   return [ase::run_deck $state $nl $callback]
 }
 
+# ─── WHERE ELSE A RUN'S SIMULATOR LOOKS FOR A FILE (issue 1929) ─────────────
+#
+# An ordinary run starts the simulator inside the bench's run directory, so a
+# netlist line that names a file by a relative path (`.include par.cir`, a
+# relative Includes or Models row of the state) finds it there. A point of a
+# campaign runs inside a folder of its own (ase::campaign_shard_state), so the
+# same line found nothing and every point failed before it simulated anything.
+# The user's ruling of 6 December 2026: the point is TOLD where the bench's
+# run directory is; the netlist's text is not touched and the point still
+# runs, and writes, in its own folder.
+#
+# ⚠ CORE SAYS WHICH DIRECTORIES, THE ADAPTER SAYS HOW. `ase::run_input_dirs`
+# is ASE-L's half: the directories this run's simulator should search AFTER
+# its own, in order -- none for an ordinary run, the bench's run directory for
+# a point. The optional hook `run_env {state dirs}` is the simulator's half:
+# the environment variables that say so, as a dict (ngspice: one variable). An
+# adapter with no such hook, or no such notion, gets nothing and its points
+# behave as they did.
+proc ase::run_input_dirs {state} {
+  set bd {}
+  catch {set bd [ase::campaign_bench_dir $state]}
+  if {$bd eq {}} { return {} }
+  return [list $bd]
+}
+# The environment of this run's simulator process, beyond the session's own:
+# `{<variable> <value> ...}`, {} for an ordinary run. Never raises.
+proc ase::run_env {sim state} {
+  set dirs [ase::run_input_dirs $state]
+  if {![llength $dirs]} { return {} }
+  set h {}
+  if {[catch {ase::backend_hook $sim run_env} h] || $h eq {}} { return {} }
+  set e {}
+  if {[catch {$h $state $dirs} e]} { return {} }
+  if {[catch {dict size $e}]} { return {} }
+  return $e
+}
+# Put `runenv` into this process's environment for the instant a child is
+# started, and take it out again: `{<variable> <had it> <old value> ...}` is
+# what ase::run_env_restore needs. The session's own environment is the same
+# before and after, so the NEXT ordinary run starts as it always did.
+proc ase::run_env_set {runenv} {
+  set saved {}
+  dict for {k v} $runenv {
+    if {[info exists ::env($k)]} {
+      lappend saved $k 1 $::env($k)
+    } else {
+      lappend saved $k 0 {}
+    }
+    set ::env($k) $v
+  }
+  return $saved
+}
+proc ase::run_env_restore {saved} {
+  foreach {k had old} $saved {
+    if {$had} { set ::env($k) $old } else { unset -nocomplain ::env($k) }
+  }
+}
+# The run record's line for it (ase::run_log_header): what a re-run of a point
+# by hand must set. {} for a run with nothing added.
+proc ase::run_env_text {runenv} {
+  set out {}
+  dict for {k v} $runenv { lappend out "$k=$v" }
+  return [join $out { }]
+}
+
+# ─── THE SIMULATOR'S OWN FIRST ERROR LINE, BESIDE THE FINISH LINE (1929) ────
+#
+# A run that failed said only `simulation finished (exit 1), log: <path>`; the
+# reason (a file not found, an undefined parameter) was line 1 of a log nobody
+# had open. The line is the SIMULATOR's, so which line of its output counts is
+# the adapter's rule (optional hook `run_error_line {logtext exitcode}`); core
+# only bounds it and decides when it is asked: a non-zero exit. A run that
+# ended well says nothing new, warnings or not; an adapter with no rule says
+# nothing.
+proc ase::run_error_max {} { return 200 }
+proc ase::run_first_error {sim logtext exitcode} {
+  if {$exitcode eq {0}} { return {} }
+  set h {}
+  if {[catch {ase::backend_hook $sim run_error_line} h] || $h eq {}} { return {} }
+  set l {}
+  if {[catch {$h $logtext $exitcode} l]} { return {} }
+  regsub -all {[[:cntrl:]]+} $l { } l
+  regsub -all {\s+} [string trim $l] { } l
+  set max [ase::run_error_max]
+  if {[string length $l] > $max} { set l "[string range $l 0 [expr {$max - 2}]]…" }
+  return $l
+}
+# WHAT TO DO ABOUT IT, WHERE THE ADAPTER KNOWS (optional hook `run_error_hint
+# {line dir}`): for a file the simulator did not find, where a relative name
+# is looked for. `dir` is where a designer keeps such a file: the run
+# directory, and for a point of a campaign the bench's (the point's own folder
+# is ASE-L's). {} for a line the adapter has no cure for.
+proc ase::run_error_hint {sim line state} {
+  if {$line eq {}} { return {} }
+  set h {}
+  if {[catch {ase::backend_hook $sim run_error_hint} h] || $h eq {}} { return {} }
+  set dir {}
+  catch {
+    set dirs [ase::run_input_dirs $state]
+    if {[llength $dirs]} { set dir [lindex $dirs end] } else { set dir [ase::rundir $state] }
+  }
+  set hint {}
+  if {[catch {$h $line $dir} hint]} { return {} }
+  regsub -all {\s+} [string trim $hint] { } hint
+  return $hint
+}
+proc ase::lbl_run_first_error {line {hint {}}} {
+  set out "ase: the simulator's first error line: $line"
+  if {$hint ne {}} { append out " -- $hint" }
+  return $out
+}
+
 # The shared post-netlist run body: render deck from `netlistfile` ->
 # <rundir>/<cell>_ase.spice, then batch-run the simulator through the
 # `execute` infra (status 0: no viewdata popup, headless safe; no $terminal
@@ -23848,12 +23981,30 @@ proc ase::run_deck {state netlistfile {callback {}}} {
                         using $using ckpt $ckplan rawlock $rawlock \
                         simname $simname session $runsession \
                         t0 [clock milliseconds] probes $probes]
+  ## ISSUE 1929: WHERE ELSE THIS RUN'S SIMULATOR LOOKS FOR A FILE. Empty for an
+  ## ordinary run, whose record, environment and start are then exactly what
+  ## they were; for a point of a campaign, the adapter's spelling of "search
+  ## the bench's run directory too" (ase::run_env). Carried in the record so
+  ## the log's header says what a re-run of the point by hand must set.
+  set runenv {}
+  catch {set runenv [ase::run_env $sim $state]}
+  if {[llength $runenv]} { dict set meta env $runenv }
   catch {ase::run_log_write $logpath $meta {} {}}
 
   set ::execute(callback) [list ase::run_done $logpath $state $callback $meta]
   set save [pwd]
   cd $rd
+  ## For the instant the child is started and no longer: the session's own
+  ## environment is restored before anything else can start a process. The
+  ## restore is not skipped when `execute` raises.
+  set envsave [ase::run_env_set $runenv]
+  if {[catch {
   set id [eval execute 0 $cmd]   ;# simulate-proc precedent (xschem.tcl)
+  } xerr xopts]} {
+    ase::run_env_restore $envsave
+    return -options $xopts $xerr
+  }
+  ase::run_env_restore $envsave
   cd $save
   if {$id == -1} {
     # execute already moved execute(callback) into execute(callback,<id>);
@@ -24097,6 +24248,13 @@ proc ase::run_log_header {meta} {
   append out "command   : [ase::state_get $meta cmd]\n"
   append out "directory : [ase::state_get $meta dir]\n"
   append out "deck      : [ase::state_get $meta deck]\n"
+  ## 1929: what the process was started with BEYOND the session's environment
+  ## (a point of a campaign: where the bench's run directory is), so a re-run
+  ## of the point by hand knows what to set. EMPTY WRITES NOTHING, the
+  ## discipline of `using` above: an ordinary run's header is what it was.
+  set renv {}
+  catch {set renv [ase::run_env_text [ase::state_get $meta env {}]]}
+  if {$renv ne {}} { append out "env       : $renv\n" }
   ## STAGE 2e: what a Stop costs, in the log the user reads after the fact.
   ##
   ## ⚠ BELOW THE IDENTIFYING FIELDS, NOT AMONG THEM. It is PROSE, and this
@@ -24428,12 +24586,38 @@ proc ase::run_done {logpath state callback {meta {}}} {
   ## nothing downstream reads its answer, and a defect in a report must never
   ## break a run. The suite calls ase::effective_read, ase::effective_diff and
   ## ase::effective_report directly, uncaught.
+  ##
+  ## ⚠ 1929: AND NOT FOR A RUN THAT FAILED BEFORE EITHER CHANNEL SPOKE. A
+  ## simulator that stops while it reads the deck (a file it cannot find)
+  ## never reaches the read-back, and the comparison then said `seed did not
+  ## reach ngspice -- it reports no such setting` under `neither read-back
+  ## channel reported any stored option`: true of a simulator that reported
+  ## nothing at all, and read as the cause of the failure. A failed run whose
+  ## channels DID speak, and every run that ended well, are reported on as
+  ## before (ase::effective_spoke is the whole condition).
   catch {
     set esim [ase::state_get $state simulator]
+    if {$exitcode eq {0} || [ase::effective_spoke $state $data]} {
     set eeff [ase::effective_read $esim $state $data]
     foreach eline [ase::effective_report $esim $state \
                      [ase::effective_diff $esim $state $eeff]] {
       ::ase::echo "ase: $eline"
+    }
+    }
+  }
+  ## 1929: THE SIMULATOR'S OWN FIRST ERROR LINE, JUST ABOVE THE LINE THAT NAMES
+  ## THE LOG, for a run that failed -- so a file that was not found is named
+  ## without opening the log. Said HERE, before the callback, because the
+  ## callback of the form says the failure sentence itself (R-OUT13 below) and
+  ## a campaign's says nothing: either way this line is the one above it.
+  ## Caught and advisory, like every report in this proc.
+  catch {
+    set fsim [ase::state_get $state simulator]
+    set ferr [ase::run_first_error $fsim $data $exitcode]
+    if {$ferr ne {}} {
+      set fhint {}
+      catch {set fhint [ase::run_error_hint $fsim $ferr $state]}
+      ::ase::echo [ase::lbl_run_first_error $ferr $fhint] error
     }
   }
   ## R-OUT13: ONE LINE PER FAILED RUN. A nonzero exit with an after-run
@@ -30227,6 +30411,19 @@ proc ase::campaign_shard_id {idx} { return [format shard-%04d [expr {$idx + 1}]]
 proc ase::campaign_shard_dir {state idx} {
   return [file join [ase::campaign_dir $state] [ase::campaign_shard_id $idx]]
 }
+# THE WAY BACK (issue 1929): the run directory of the bench a POINT belongs to,
+# from the point's own state (ase::campaign_shard_state's answer); {} for a
+# state that is not a point. The inverse of the two joins above, kept beside
+# them: the point's simulator is told to look there for a file the netlist
+# names by a relative path (ase::run_input_dirs), and the seed note reads an
+# included file there (ase::run_seed_dirs). Nothing is made: `ase::rundir`
+# would create the directory, so the state's own word is read.
+proc ase::campaign_bench_dir {state} {
+  if {![llength [ase::campaign_get $state point]]} { return {} }
+  set rd [ase::state_get $state rundir]
+  if {$rd eq {}} { return {} }
+  return [file dirname [file dirname [file normalize $rd]]]
+}
 proc ase::campaign_index_path {state} {
   return [file join [ase::campaign_dir $state] index.tsv]
 }
@@ -34746,6 +34943,135 @@ namespace eval ase::backend::ngspice {
     lassign [path_word $path $var 0] pre word
     if {![llength $pre]} { return [list {} $path] }
     return [list $pre "\"\$$var\""]
+  }
+
+  # ─── WHERE ELSE THIS RUN'S PROCESS LOOKS FOR A FILE (issue 1929) ──────────
+  #
+  # Core hands the directories (ase::run_input_dirs: for a point of a
+  # campaign, the bench's run directory); this is ngspice's way of being
+  # told: the environment variable its start-up puts into `sourcepath`.
+  #
+  # MEASURED 2026-12-06 on the user's build (46+) and on 45.2, at a point's
+  # layout (deck and working directory in the point's folder, the file only in
+  # the bench's); the probes are named in the receipt of issue 1929
+  # (doc/claude/left_1915_batch/receipts/R4-D-fix.md):
+  #
+  #   reached by it      `.include`, `.inc`, `.lib <file> <section>`, an include
+  #                      inside an included file, a `.model` in an included
+  #                      file, `source` on a control line, and the data file of
+  #                      a code model (`filesource`) when the value is ONE
+  #                      directory written bare
+  #   not reached by it  `load`, `codemodel`, `pre_osdi` (they open the name as
+  #                      given), and a start-up file in the bench's run directory
+  #   the order          the working directory (the point's folder) FIRST, then
+  #                      the simulator's own scripts folder, then this value:
+  #                      a file of the same name in the point's folder wins
+  #   more than one      a list separated by BLANKS, searched left to right; a
+  #                      colon does not separate
+  #   a blank in a name  inside single quotes; so does every other character
+  #                      tried (`& " \ < ; * ? [ ( ) # % ! | ~ : = , + @` and
+  #                      upper case). `'`, `$`, a backquote and braces were not
+  #                      tried and are not written: no variable for that bench
+  #   the user's own     kept, AFTER ours, as it stands: an ordinary run
+  #                      searches its working directory (the bench) before the
+  #                      user's value, and a point now does the same. A code
+  #                      model's data file is looked for under the value as ONE
+  #                      directory, so with the user's value added (or a quoted
+  #                      name) such a file is found only beside the deck
+  proc run_env_var {} { return NGSPICE_INPUT_DIR }
+  proc run_env_word {dir} {
+    if {[path_bare_ok $dir 0]} { return $dir }
+    if {[regexp {['$`{}]} $dir] || [regexp {[[:cntrl:]]} $dir]} { return {} }
+    return "'$dir'"
+  }
+  proc run_env {state dirs} {
+    set words {}
+    foreach d $dirs {
+      set w [run_env_word $d]
+      if {$w ne {}} { lappend words $w }
+    }
+    if {![llength $words]} { return {} }
+    set var [run_env_var]
+    if {[info exists ::env($var)]} {
+      set mine [string trim $::env($var)]
+      if {$mine ne {}} { lappend words $mine }
+    }
+    return [dict create $var [join $words { }]]
+  }
+
+  # ─── WHICH LINE OF A FAILED RUN'S OUTPUT IS ITS FIRST ERROR (issue 1929) ──
+  #
+  # The rule, measured on both simulators (same receipt):
+  #
+  #   1. the first line that begins with `Error`, `ERROR` or `Fatal`, or with
+  #      `doAnalyses:` (how an analysis that stopped says why), and is not the
+  #      closing `ERROR: fatal error in ngspice, exit(N)`, which names nothing;
+  #   2. when the closing line is the only one: a code model's own message
+  #      (`Instance: a1   Message: cannot open file wave.txt`, written after
+  #      the closing line because the two streams are folded), else the first
+  #      line above the closing line that is not empty (45.2 on an undefined
+  #      parameter writes `Netlist line no. 3:` with no such word; a simulator
+  #      that stops while reading writes its complaint first), else nothing:
+  #      the closing line alone is not quoted;
+  #   3. a line that ends in a colon is joined to the next line that is not
+  #      empty (`Error on line 3 or its substitute:` and the line it means).
+  #
+  # A missing include answers `Error: Could not find include file par.cir`, a
+  # missing library file `Error: Could not find library file …`, a missing
+  # section `ERROR, library file lb.cir, section definition zz not found`. A
+  # process that was killed wrote none of these and gets {} -- and so does a
+  # control line the simulator did not know, which is not an error to it at all
+  # (exit 0). Core asks only for a run that failed, and bounds the length.
+  proc run_error_line {logtext exitcode} {
+    set lines [split $logtext "\n"]
+    set n [llength $lines]
+    set footer -1
+    set hit -1
+    for {set i 0} {$i < $n} {incr i} {
+      set t [string trim [lindex $lines $i]]
+      if {$t eq {}} { continue }
+      if {[regexp {^ERROR: fatal error in ngspice, exit\(} $t]} {
+        if {$footer < 0} { set footer $i }
+        continue
+      }
+      if {[regexp {^(Error|ERROR|Fatal|FATAL)\M} $t] || [regexp {^doAnalyses:} $t]} {
+        set hit $i
+        break
+      }
+    }
+    if {$hit < 0} {
+      if {$footer < 0} { return {} }
+      for {set i 0} {$i < $n} {incr i} {
+        if {[regexp {^\s*Instance:\s+\S+\s+Message:} [lindex $lines $i]]} { set hit $i ; break }
+      }
+      for {set i 0} {$hit < 0 && $i < $footer} {incr i} {
+        if {[string trim [lindex $lines $i]] ne {}} { set hit $i }
+      }
+      if {$hit < 0} { return {} }
+    }
+    set t [string trim [lindex $lines $hit]]
+    if {[string index $t end] eq {:}} {
+      for {set j [expr {$hit + 1}]} {$j < $n} {incr j} {
+        set u [string trim [lindex $lines $j]]
+        if {$u ne {}} { append t " $u" ; break }
+      }
+    }
+    return $t
+  }
+
+  # THE CURE FOR A LINE OF run_error_line, WHERE THERE IS ONE TO NAME (issue
+  # 1929). A file ngspice did not find by a relative name: where such a name
+  # is looked for (`dir`, handed by core) and the two ways out. A file named in
+  # full that is not there, and every other line, get no sentence: the line
+  # says it all, or the cure is not known here.
+  proc run_error_hint {line dir} {
+    if {$dir eq {}} { return {} }
+    set f {}
+    if {![regexp {Could not find (?:include|library) file\s+(.+)$} $line -> f]} { return {} }
+    set f [string trim $f]
+    if {$f eq {} || [catch {file pathtype $f} pt] || $pt eq {absolute}} { return {} }
+    return "a file named by a relative path is looked for in $dir: put it there,\
+ or write its full path"
   }
 
   # <rundir>/<cell>_ase.log
@@ -42768,6 +43094,9 @@ $_leg
     meas_templates      ::ase::backend::ngspice::meas_templates \
     meas_template_derive ::ase::backend::ngspice::meas_template_derive \
     predeck_write       ::ase::backend::ngspice::predeck_write \
+    run_env             ::ase::backend::ngspice::run_env \
+    run_error_line      ::ase::backend::ngspice::run_error_line \
+    run_error_hint      ::ase::backend::ngspice::run_error_hint \
     run_stop_cost       ::ase::backend::ngspice::run_stop_cost \
     analysis_caveat     ::ase::backend::ngspice::analysis_caveat \
     si_suffixes         ::ase::backend::ngspice::si_suffixes \

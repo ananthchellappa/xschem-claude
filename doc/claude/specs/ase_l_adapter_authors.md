@@ -333,8 +333,30 @@ optional, and in which the rows most simulators will want are in the first two g
 | **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_fresh`, `campaign_seed_notes`, `campaign_sheet_notes`, `campaign_axis_refusals`, `user_seed_line`, `user_stream_seed_line`, `user_reread_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
 | **Convergence & run health** | `ncdump_parse`, `ladder_rungs`, `ladder_parse`, `optran_line`, `opstrategy_options`, `opstrategy_arg_refusals`, `opstate_lines`, `opstate_arg_refusals`, `runhealth_lines`, `runhealth_labels`, `runhealth_parse` | the non-convergence table, the strategy ladder, run-health counters. All reached through `ase::conv_hook` |
 | **Events / co-simulation** | `event_probe`, `event_inventory`, `xspice_caveat`, `cosim_shim_verdict` | mixed-signal event data and a verdict about a co-simulation shim |
-| **Run model** | `run_stop_cost`, `variant_notes` | what a Stop costs this run; the one-line per-binary sentence |
+| **Run model** | `run_stop_cost`, `variant_notes`, `run_env`, `run_error_line`, `run_error_hint` | what a Stop costs this run; the one-line per-binary sentence; where else a point of a campaign looks for a file; which line of a failed run's output is quoted |
 | **Results display** | `op_param_set`, `result_answers` | the operating-point parameter seam in `src/rdw.tcl`; the values of the Outputs rows read back after a run |
+
+**`run_env {state dirs}`** (issue 1929) answers the environment variables that make your
+simulator ALSO search the directories of `dirs`, in order, for a file a deck names by a
+relative path: a dict `{<variable> <value> ...}`, or `{}` when your simulator has no such
+notion. Core asks it for a point of a campaign only, with the bench's run directory
+(`ase::run_input_dirs`): the point runs in a folder of its own and its deck is the bench's
+text. `ase::run_deck` sets the variables while it starts the process and takes them out
+again; the run's log header records them. Keep a value the session already has (ngspice:
+`NGSPICE_INPUT_DIR`, the bench's directory first, the session's own after it), and answer
+`{}` for a directory your simulator's reader cannot be given. With no hook the points of
+such a bench fail to find the file, as they did before the hook existed.
+
+**`run_error_line {logtext exitcode}`** (issue 1929) answers the line of a failed run's
+output that says why it failed, or `{}`. Core asks it only for a non-zero exit, makes the
+answer one line of bounded length (`ase::run_first_error`) and says it in the Command
+window just above the line that names the log. The words that mark an error are your
+simulator's (ngspice: a line that begins with `Error`, `ERROR`, `Fatal` or `doAnalyses:`),
+which is why the rule is here and not in core. With no hook nothing is quoted.
+**`run_error_hint {line dir}`** answers what to do about such a line, or `{}`: the ngspice
+one knows the file not found by a relative name, and says that such a name is looked for in
+`dir` (the run directory; for a point the bench's) and the two ways out. Core appends it to
+the quoted line after ` -- `.
 
 **`campaign_seed_fresh {value}`** (issue 1920) answers 1 for a value of your seed option that
 is not a seed but a request for a new one at every start (ngspice: the word `random`), else 0.

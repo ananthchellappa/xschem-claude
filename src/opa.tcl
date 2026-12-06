@@ -3023,6 +3023,24 @@ proc opa::_only_start_values {file} {
   return [expr {$n > 0}]
 }
 
+## A path of the state's Includes or Models row, as the bench's own simulator
+## reads it (issue 1929): a relative one is relative to the bench's run directory,
+## where an ordinary run starts ngspice (ase::include_resolve says the same of the
+## deck's card). This window's ngspice runs in a scratch directory, the file is read
+## here too (opa::_only_start_values, opa::_lib_sections), and the deck ngspice
+## saves of the fixture is found again by the fixture's text: so the head names the
+## file in full, and two benches that name `models.lib` each get their own. A bench
+## with no run directory of its own runs in the session's netlist directory
+## (ase::rundir), which is read here without being made (`set_netlist_dir 2`); with
+## none known the path stays as written.
+proc opa::_bench_file {state path} {
+  if {[catch {file pathtype $path} pt] || $pt eq {absolute}} { return $path }
+  set rd [ase::state_get $state rundir]
+  if {$rd eq {}} { catch {set rd [set_netlist_dir 2]} }
+  if {$rd eq {}} { return $path }
+  return [file join [file normalize $rd] $path]
+}
+
 ## The simulator command and the deck lines that bring the models, as ASE-L would
 ## write them for this state: {exe args head pre temp initfile left}. `left` are
 ## the state's include files that were left out (opa::_only_start_values).
@@ -3053,12 +3071,12 @@ proc opa::run_setup {state} {
   set left {}
   foreach inc [ase::state_get $state includes] {
     if {[llength $inc] >= 2 && [dict exists $inc file]} { set inc [dict get $inc file] }
-    set file [ase::expand_path $inc]
+    set file [opa::_bench_file $state [ase::expand_path $inc]]
     if {[opa::_only_start_values $file]} { lappend left $file; continue }
     lappend head ".include $file"
   }
   foreach m [ase::state_get $state models] {
-    lappend head ".lib [ase::expand_path [dict get $m file]] [dict get $m section]"
+    lappend head ".lib [opa::_bench_file $state [ase::expand_path [dict get $m file]]] [dict get $m section]"
   }
   foreach v [ase::state_get $state variables] {
     lappend head ".param [dict get $v name]=[dict get $v value]"

@@ -1318,6 +1318,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   without it is not a red. The first write-up quoted a range of seconds, and the next
   run under load was already past it: a time nothing re-measures is written as its order
   of size, with the day and the conditions.
+- **`test_ase_optier_0963` stalls when it is run on a display** (issue 1929, measured on
+  the code before and after that change): after its row N3 it does `xschem load` over a
+  sheet with unsaved changes, and with a display that asks and waits for a click. It is
+  registered without a display only; a `TIMEOUT` of it on the display arm is this, not a
+  slow machine. Run a suite the way it is registered before reading its verdict on the
+  other arm.
+- **`puts` in a session with a window goes to the Command window, not to the process's
+  output** (issue 1929): a script handed to the user's start line (`sky130A/run.sh <sheet>
+  --command "source …"`) on a private Xvfb ran every step and left an empty output file.
+  Such a script appends its answers to a file of its own.
+- **A probe that prints the process's environment into a log keeps the session's tokens
+  there** (issue 1929: `shell env` in a netlist's control lines, to read one variable). To
+  read one variable of the simulator's process write `echo NAME=$NAME`: ngspice answers
+  `$NAME` from its environment and says `no such variable` when it is not set.
 - **A sentence about what a run draws is checked in every state of the seed, not in the
   plain one** (issue 1920, the close pass). The note of a campaign with no seed and the
   footer of the Tran form were made true for a bench with no seed anywhere and stayed

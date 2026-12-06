@@ -4978,6 +4978,57 @@ The form shows it with the box clear and a sentence that says how it is stored a
 `OK` stores the campaign as switched off; `Cancel` leaves the stored state as it is.
 Nothing changes for a campaign that has an axis. Rows: `test_ase_campaign_tick_needs_axis_1928.tcl`.
 
+### Where a point's simulator looks for a file named by a relative path (issue 1929)
+
+An ordinary run starts the simulator inside the bench's run directory, so a line such as
+`.include par.cir`, `.lib lb.cir tt`, or a relative path in the state's Includes or Models
+row, is found there. A point of a campaign runs inside its own folder
+(`<run directory>/campaign/shard-NNNN`, `ase::campaign_shard_state`) and writes only
+there; its netlist and deck are the bench's text, unchanged. The point's simulator is
+**told where the bench's run directory is** (the user's ruling of 6 December 2026; the
+points do not run in the bench's run directory and no name in the deck is rewritten):
+
+- core says which directories (`ase::run_input_dirs`: none for an ordinary run, the
+  bench's run directory for a point, read back from the point's own state by
+  `ase::campaign_bench_dir`);
+- the adapter says how (optional hook `run_env {state dirs}`, a dict of environment
+  variables; ngspice: `NGSPICE_INPUT_DIR`, which its start-up adds to `sourcepath`);
+- `ase::run_deck` puts the variables into the environment only while the child is
+  started (`ase::run_env_set`, `ase::run_env_restore`), and the run record carries them,
+  so the header of a point's log has a line `env       : NGSPICE_INPUT_DIR=<directory>`:
+  what a re-run of the point by hand must set. An ordinary run has no such line and no
+  such variable; its deck, log, files and environment are what they were.
+
+The order at a point is the point's folder, the simulator's own scripts folder, the
+bench's run directory, then whatever the session had in the variable already (kept, after
+ours). A file of the same name in the point's folder wins. What the variable reaches and
+does not reach in ngspice (measured on 45.2 and on the user's build) is in the comment
+above `ase::backend::ngspice::run_env`: includes, libraries, nested includes and `source`
+are reached; `load`, `codemodel`, `pre_osdi` and a start-up file in the bench's run
+directory are not. `ase::run_seed_dirs` reads an included file for a seed card in the
+same two places in the same order, so the campaign's note and the points agree.
+
+**A run that failed names its reason.** When a run, ordinary or a point, ends with a
+non-zero exit, `ase::run_done` says `ase: the simulator's first error line: <line>` just
+above the line that names the log (`ase: simulation finished (exit N), log: …`, or the
+form's `ase: simulation failed (exit N); log: …`). Which line of the output that is, is the
+adapter's rule (optional hook `run_error_line {logtext exitcode}`; the ngspice rule is in
+its comment); core bounds it to one line of `ase::run_error_max` characters. For a file the
+simulator did not find by a relative name the line goes on with the cure (`ase::run_error_hint`,
+optional hook `run_error_hint {line dir}`): ` -- a file named by a relative path is looked for
+in <directory>: put it there, or write its full path`, the directory being the run directory,
+and for a point the bench's. A run that ends well says nothing new. The read-back of the stored options (`… did not reach ngspice`)
+is not said for a run that failed before either read-back channel spoke
+(`ase::effective_spoke`): a simulator that stopped while reading the deck reported
+nothing, and the two lines read as the cause of the failure.
+
+The OP Analyzer's simulator runs in a scratch folder of its own, so `opa::run_setup`
+names a relative Models or Includes path of the state in full, against the bench's run
+directory (`opa::_bench_file`).
+
+Rows: `tests/headless/test_ase_campaign_relative_include_1929.tcl` (bands A, E, S with no
+simulator; R and O on real runs; G through the Campaign form).
+
 ### The last rows of a form stay in view (issue 1925)
 
 Choose Analyses grows and shrinks with its rows: a section behind a triangle (the noise

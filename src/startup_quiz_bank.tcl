@@ -2051,6 +2051,27 @@ startup_quiz::add campaign-tick-needs-axis {
          && [ase::ui::lbl_camp_enabled] eq {Run this bench as a campaign}}
 }
 
+# Issue 1929. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add campaign-relative-include {
+  type tf  kind myth  topic {ASE-L campaigns}
+  q   {Each point of an ASE-L campaign runs in a folder of its own, so a netlist line such
+       as .include par.cir fails there unless par.cir is named by its full path.}
+  ok  false
+  why {The point's simulator is told where the bench's run directory is (for ngspice the
+       variable NGSPICE_INPUT_DIR, set for that process only), so a relative .include,
+       .lib or Includes row is found there as in an ordinary run; a file of the same name
+       in the point's own folder wins. When a run fails, the Command window quotes the
+       simulator's first error line above the line that names the log.}
+  proof {[P_proc ::ase::run_env] && [P_proc ::ase::campaign_bench_dir]
+         && [P_body ::ase::run_deck {ase::run_env_set $runenv}]
+         && [P_body ::ase::backend::ngspice::run_env_var {NGSPICE_INPUT_DIR}]
+         && [P_body ::ase::backend::ngspice::run_env {run_env_var}]
+         && [P_body ::ase::run_done {ase::run_first_error}]
+         && [ase::run_input_dirs {rundir /b/campaign/shard-0001 sweep {point 27}}] eq {/b}
+         && [ase::run_input_dirs {rundir /b}] eq {}
+         && [ase::lbl_run_first_error x] eq {ase: the simulator's first error line: x}}
+}
+
 # Issue 1920, the close pass. A myth, so the answer is false: row A11 of
 # test_startup_quiz wants a third of the true/false questions to be false.
 startup_quiz::add run-default-seed {
