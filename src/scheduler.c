@@ -7408,7 +7408,7 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
             dbg(1, "xschem hilight_instname: setting hilight flag on inst %d\n",inst);
             /* xctx->hilight_nets=1; */  /* done in hilight_hash_lookup() */
             xctx->inst[inst].color = xctx->hilight_color;
-            inst_hilight_hash_lookup(inst, xctx->hilight_color, XINSERT_NOREPLACE);
+            hilight_inst_own(inst, xctx->hilight_color); /* issue 1918 */
             if(incr_hi) incr_hilight_color();
           }
           dbg(1, "hilight_nets=%d\n", xctx->hilight_nets);
@@ -7451,8 +7451,12 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
      *       file <top sheet> path <sheet shown> color <style cursor> drill <0|1>
      *       nets {{<path> <token> <value> <oldvalue> <time> <seq>} ...}
      *       markers {{<path> <instance> <pin> <layer> <tag>} ...}
-     *   -- the highlight table of every sheet of the hierarchy, instances with it, and
-     *   the pin markers. Read-only without -clear. With -clear those windows are then
+     *       own {{<path> <token>} ...}
+     *   -- the highlight table of every sheet of the hierarchy, instances with it, the
+     *   pin markers, and which rows of `nets` are an instance the user highlighted by
+     *   itself (issue 1918). A build without issue 1918 writes no `own` and skips it when
+     *   it reads one; `xschem hilight_restore` reads a record with or without it.
+     *   Read-only without -clear. With -clear those windows are then
      *   cleared: the current one and the ones linked to it by a descend as the clear-all
      *   key clears them (`xschem unhilight_all`), the others directly; with no line in
      *   the action log: a pick mode's own step, not the user's.
@@ -7585,7 +7589,8 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
     }
     /* instname_hilighted inst
      *   1 if instance 'inst' (a name or a number) is highlighted, else 0 (issue
-     *   1903). A net label or a schematic pin answers for its net; an instance whose
+     *   1903). A net label or a schematic pin answers for its net, and for a highlight
+     *   of its own that a search gave it (issue 1918); an instance whose
      *   symbol is not loaded answers 0. An unknown instance is an error. READ-ONLY: it
      *   draws nothing and logs nothing. */
     else if(!strcmp(argv[1], "instname_hilighted"))

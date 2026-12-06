@@ -1365,6 +1365,12 @@ struct hilight_hashentry
                      * is (re)applied. Used by compute_buried_hilights() to pick the MOST
                      * RECENTLY applied buried net's style for the ancestor-instance cue.
                      * See doc/claude/specs/buried_net_hilight.md */
+  int own; /* issue 1918, an instance's row only: 1 when the user highlighted the instance by
+            * itself (hilight_inst_own()), 0 when the row follows a net the instance sits on
+            * (propagate_hilights(), drill_hilight()). A row of the user's own is never taken
+            * away by a pass that clears a net, and its colour is the instance's. Every copy
+            * of the table carries it: copy_hilights(), net_hilight_copy_table_from(), and the
+            * value of `xschem hilight_snapshot`. doc/claude/specs/net_hilight_styles.md */
 };
 
 /* A user-customizable net highlight style (Cadence display.drf-like "packet").
@@ -3215,6 +3221,7 @@ extern void save_ascii_string(const char *ptr, FILE *fd, int newline);
 extern Hilight_hashentry *bus_hilight_hash_lookup(const char *token, int value, int what) ;
 /* wrapper function to hash highlighted instances, avoid clash with net names */
 extern Hilight_hashentry *inst_hilight_hash_lookup(int i, int value, int what);
+extern void hilight_inst_own(int i, int value);
 /* wrapper to bus_hilight_hash_lookup that provides a signal path instead of using xctx->sch_path */
 extern Hilight_hashentry *hier_hilight_hash_lookup(const char *token, int value, const char *path, int what);
 extern Hilight_hashentry *hilight_lookup(const char *token, int value, int what);

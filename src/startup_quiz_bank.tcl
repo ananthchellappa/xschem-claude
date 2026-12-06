@@ -885,6 +885,23 @@ startup_quiz::add pick-mode-own-colours {
          && [P_body ::ase::ui::sod_click {ase::ui::sod_hi_object $key $kind $token}]
          && [P_sub hilight_snapshot] && [P_sub hilight_restore]}
 }
+startup_quiz::add device-own-highlight-stays {
+  type tf  kind shipped  topic {Net highlight}
+  q   {You select a device and highlight it, then highlight a net and take that net's
+       highlight off again. The device keeps its highlight, also when it is a device that
+       takes the colour of its nets.}
+  ok  true
+  why {A highlight you put on a device, a net label or a pin by itself is yours: it stays
+       through any net highlighted and unhighlighted, a descend and the way back, undo and
+       redo, a netlist and a pick mode. Take it off with unhighlight on the selected device
+       or with unhighlight all. A device with highlight=true and the option to colour such
+       devices follows its nets only while you have not highlighted it yourself.}
+  proof {[P_has src/hilight.c {void hilight_inst_own(int i, int value)}]
+         && [P_has src/hilight.c {hilight_inst_own(n, xctx->hilight_color)}]
+         && [P_has src/hilight.c {if(hilight_inst_own_value(i, &own_value))}]
+         && [P_has src/scheduler.c {hilight_inst_own(inst, xctx->hilight_color)}]
+         && [P_sub hilight_instname] && [P_sub unhilight_instname] && [P_sub unhilight_all]}
+}
 startup_quiz::add sod-shows-saved-pins {
   type tf  kind shipped  topic {Plotting}
   q   {When you enter Outputs > To Be Saved > Select On Design, the pins whose currents the

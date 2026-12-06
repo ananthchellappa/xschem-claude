@@ -198,6 +198,78 @@ style. This governs both interactive paths (§6). Explicit `-style N` does not a
 the cursor (and is itself taken modulo the table length so an out-of-range index is
 always valid).
 
+### 5.5 An instance highlighted by itself (issue 1918)
+A highlight has two origins, and the table keeps them apart:
+
+- **A net's.** The net is highlighted; its wires take the colour, and with them the net
+  labels and pins on it and, when the option `en_hilight_conn_inst` is on, every device
+  whose symbol or instance carries `highlight=true` (`propagate_hilights()`,
+  `drill_hilight()`). Such an instance has a row in the table that follows the net: it
+  goes when no net the instance sits on is highlighted any more (issue 1911).
+- **The user's own.** The user highlights an instance by itself: the instance selected and
+  the highlight key or `xschem hilight`, `xschem hilight_instname`, or a search that
+  highlights what it finds (a net label or a pin found by another token than `lab`
+  included). `hilight_inst_own()` enters the row and marks it (`Hilight_hashentry.own`).
+
+**The user's own highlight stands until the user takes it off** (`xschem unhilight` on
+the selected instance, `xschem unhilight_instname`, `xschem unhilight_all`). No pass over
+the nets takes it away or paints over it:
+
+- a net highlighted and unhighlighted, whether or not the instance sits on it. While a
+  net of the instance is highlighted in another colour, the instance stays in its own;
+- every reload of the sheet, where the colours are set again from the table: the way back
+  from a descend and the way down again, an undo and a redo, a netlist,
+  `xschem list_hierarchy`, `xschem hier_instances`;
+- a pick mode of ASE-L, which sets the highlights aside and puts them back: the value of
+  `xschem hilight_snapshot` carries the mark in a key of the window's record,
+  `own {{<path> <token>} ...}`, written after `markers`: the rows of `nets` that are the
+  user's own.
+
+**The value reads in a build without issue 1918, and that build's value here.** Such a
+build skips a key of the record it does not know (`hilight_snapshot_parts()`) and refuses
+a row of `nets` that has not exactly six words (`hilight_snapshot_record_ok()`), so the
+rows keep their six words and the mark is not a word of the row. A record with no `own`
+is put back with its rows as nobody's own; a row of `own` that is not a path and a token
+is refused with the whole value; one that names a row the value does not hold marks
+nothing. A window of the design the value has no record for is filled from the first
+record, marks included (`hilight_restore_snapshot()`).
+
+**With the option off one thing changes, and the option is off by default.** A device was
+and is coloured only by its own row. A net label or a pin found by a search on its name
+(the search highlights what it finds) now keeps the search's colour while its net is
+highlighted in another colour and after that net is unhighlighted, until the user takes it
+off (`xschem unhilight` on the selected label, `xschem unhilight_instname`,
+`xschem unhilight_all`). Before, the label took its net's colour and lost every colour
+when the net was unhighlighted. Row K12 holds it.
+
+A second highlight of an instance that has one does not replace the first, as for a net. A
+device lit through its net that the user then highlights by itself takes the user's
+colour. The colour of an instance with a row of the user's own is that row's after every
+pass of `propagate_hilights()`, one that only clears included.
+
+A device lit through its net keeps the net's colour through a reload as well: a pass that
+sets and clears at once (`propagate_hilights(1, 1, ...)`, which every reload runs) set the
+colour and took it off again.
+
+**The highlights are no part of the undo history, on either undo engine.** The disk
+engine reads the sheet from a file, where no instance has a colour, and sets the colours
+from the table. The memory engine's slot holds each instance with the colour it had when
+the slot was filled; `mem_pop_undo()` now resets them and sets them from the table too.
+Before, on that engine, a device highlighted after the last edit was drawn plain after an
+undo while the table still held it, and one whose highlight had been taken off since was
+drawn in it again with nothing in the table.
+
+A window or tab opened by a descend gets the mark with its copy of the table
+(`copy_hilights()` at the descend, `net_hilight_copy_table_from()` for a highlight made
+afterwards in the window above).
+
+A row of the user's own is kept under the instance's name. It stays when the instance is
+deleted (delete and undo bring the colour back) and when it is renamed (the renamed
+device is plain after the next reload; issue 1918, Limits).
+
+Rows: `tests/headless/test_own_hilight_stays_1918.tcl` (bands K, L, R, P on both engines,
+band W with a window).
+
 ## 6. Interactive keyboard shortcuts (in `cadence_style_rc`)
 
 All three bind via the data-driven action registry

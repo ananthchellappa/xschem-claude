@@ -212,6 +212,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                   "headless/test_wave_wheel_axis_1910" \
                   "headless/test_walks_leave_window_1916" \
                   "headless/test_wave_zoom_steps_1917" \
+                  "headless/test_own_hilight_stays_1918" \
                   "headless/test_wave_expr_reattach_1734" \
                   "headless/test_ase_pane_dividers_1737" \
                   "headless/test_libmgr_raise_1738" \
@@ -320,6 +321,15 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## nothing, the log line; and it reads the real clock of a burst once. The rows
 ## that drive the real viewer print one LOWERCASE `skip:` line here and run on
 ## the display arm.
+## `headless/test_own_hilight_stays_1918` IS IN BOTH LISTS, registered in the
+## commit that creates it (issue 1918: a device, a net label or a pin that the
+## user highlighted by itself keeps its colour when a net is cleared and when the
+## sheet is read back, on both undo engines; the memory undo engine frees the
+## property strings of its slots, and the oldest undo step after a hierarchy walk
+## is the user's sheet). It reads the SVG export of the sheet and the editor's own
+## "select what is highlighted", and child processes for what the engine holds at
+## exit and for a history that is full. The band about a tab opened by a descend
+## prints one LOWERCASE `skip:` line here and runs on the display arm.
 ## `headless/test_wave_wheel_axis_1910` IS IN BOTH LISTS, registered in the commit
 ## that creates it (issue 1910: in the Waveform Viewer Ctrl-Shift-wheel zooms X
 ## alone and Alt-Shift-wheel zooms Y alone, with the pointer anywhere in a
@@ -1336,6 +1346,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                   "headless/test_wave_wheel_axis_1910" \
                   "headless/test_walks_leave_window_1916" \
                   "headless/test_wave_zoom_steps_1917" \
+                  "headless/test_own_hilight_stays_1918" \
                   "headless/test_ase_plot" \
                   "headless/test_rdw_keys_1245" \
                   "headless/test_ase_terminal_pick_1724" \
@@ -1457,6 +1468,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## read modifier Mod1 as Alt. Its last band reads what the NEXT RUN shows after
 ## a step on X or on Y (an automatic Y is still automatic): the result file is
 ## written again and loaded as a run loads it.
+## `headless/test_own_hilight_stays_1918` IS ALSO IN `hcases` (see the note
+## there): the same rows with a window, and the band about a tab opened by a
+## descend (the copies of the highlight table such a tab is given).
 ## `headless/test_wave_wheel_axis_1910` IS ALSO IN `hcases` (see the note there):
 ## this arm is the one that sends the wheel to the viewer's canvas, as
 ## `<ButtonPress-4>`/`<ButtonPress-5>` and as `<MouseWheel>`, and reads the

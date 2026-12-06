@@ -110,6 +110,7 @@ static Hilight_hashentry *hilight_hash_lookup(const char *token, int value, int 
         entry->value = value;
         entry->time = xctx->hilight_time;
         entry->seq = ++hilight_apply_seq; /* recency stamp for the buried-net cue */
+        entry->own = 0; /* issue 1918: hilight_inst_own() says otherwise */
         entry->hash = hashcode;
         *preventry = entry;
         xctx->hilight_nets = 1; /* some nets should be hilighted ....  07122002 */
@@ -155,6 +156,40 @@ Hilight_hashentry *inst_hilight_hash_lookup(int i,  int value, int what)
   entry = hilight_hash_lookup(inst_tok, value, what);
   my_free(_ALLOC_ID_, &inst_tok);
   return entry;
+}
+
+/* issue 1918: THE USER HIGHLIGHTS INSTANCE `i` BY ITSELF, in colour `value` (the selected
+ * device and the highlight key or command, `xschem hilight_instname`, a search that
+ * highlights what it finds). The row is entered as before, and marked as the user's own.
+ *
+ * The table could not tell such a row from the one propagate_hilights() and drill_hilight()
+ * enter for a device that takes the colour of a net it sits on (`highlight=true` with the
+ * option en_hilight_conn_inst), nor from the one they enter for a net label or a pin. So the
+ * first pass that cleared a net took the user's highlight with it, and so did every reload
+ * of the sheet (the way back from a descend, an undo, a netlist), which sets the colours
+ * again from the nets alone.
+ *
+ * A row that stood there because of a net becomes the user's, in the user's colour; a row
+ * that was the user's already keeps the colour it has (a highlight is not replaced by a
+ * second one, as for a net). The caller sets inst[i].color. */
+void hilight_inst_own(int i, int value)
+{
+  Hilight_hashentry *entry;
+  inst_hilight_hash_lookup(i, value, XINSERT_NOREPLACE);
+  entry = inst_hilight_hash_lookup(i, 0, XLOOKUP);
+  if(!entry || entry->own) return;
+  entry->value = value;
+  entry->own = 1;
+}
+
+/* issue 1918: the colour of the user's own highlight of instance `i` in *value, and 1; or 0
+ * when the user did not highlight it by itself. */
+static int hilight_inst_own_value(int i, int *value)
+{
+  Hilight_hashentry *entry = inst_hilight_hash_lookup(i, 0, XLOOKUP);
+  if(!entry || !entry->own) return 0;
+  *value = entry->value;
+  return 1;
 }
 
 /* warning, in case of buses return only pointer to first found bus element */
@@ -253,6 +288,7 @@ void copy_hilights(void)
       new->value = (*entry)->value;
       new->time = (*entry)->time;
       new->seq = (*entry)->seq; /* preserve buried-cue recency across descend copy */
+      new->own = (*entry)->own; /* issue 1918 */
       new->next = NULL;
 
       *new_entry = new;
@@ -1406,7 +1442,7 @@ int search(const char *tok, const char *val, int sub, int sel, int match_case, i
            dbg(1, "search(): setting hilight flag on inst %d\n",i);
            /* xctx->hilight_nets=1; */  /* done in hilight_hash_lookup() */
            xctx->inst[i].color = col;
-           inst_hilight_hash_lookup(i, col, XINSERT_NOREPLACE);
+           hilight_inst_own(i, col); /* issue 1918: found by name, highlighted by itself */
          }
        }
        if(sel==1) {
@@ -1660,8 +1696,13 @@ static void drill_hilight(int mode)
           dbg(1, "netbitname=%s\n", netbitname);
           if( (entry=bus_hilight_hash_lookup(netbitname, 0, XLOOKUP)) ) {
             if( hilight_connected_inst || (symbol->type && IS_LABEL_SH_OR_PIN(symbol->type)) ) {
-              xctx->inst[i].color = entry->value;
-              inst_hilight_hash_lookup(i, entry->value, XINSERT_NOREPLACE);
+              int own_value;
+              /* issue 1918: the user's own highlight of the instance stands */
+              if(hilight_inst_own_value(i, &own_value)) xctx->inst[i].color = own_value;
+              else {
+                xctx->inst[i].color = entry->value;
+                inst_hilight_hash_lookup(i, entry->value, XINSERT_NOREPLACE);
+              }
             }
             my_strdup(_ALLOC_ID_, &propagate_str, get_tok_value(rct[j].prop_ptr, "propag", 0));
             if(propagate_str) {
@@ -1778,8 +1819,11 @@ int instname_hilighted(int inst)
   if(inst < 0 || inst >= xctx->instances || INST_UNBOUND(inst)) return 0;
   prepare_netlist_structs(0);
   type = (xctx->inst[inst].ptr + xctx->sym)->type;
-  if(type && xctx->inst[inst].node && IS_LABEL_SH_OR_PIN(type))
-    return bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XLOOKUP) ? 1 : 0;
+  if(type && xctx->inst[inst].node && IS_LABEL_SH_OR_PIN(type)) {
+    int own_value;
+    if(bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XLOOKUP)) return 1;
+    return hilight_inst_own_value(inst, &own_value); /* issue 1918: found by a search */
+  }
   return inst_hilight_hash_lookup(inst, 0, XLOOKUP) ? 1 : 0;
 }
 
@@ -1794,8 +1838,15 @@ int unhilight_instname(int inst, int fast)
   prepare_netlist_structs(0);
   type = (xctx->inst[inst].ptr + xctx->sym)->type;
   if(type && xctx->inst[inst].node && IS_LABEL_SH_OR_PIN(type)) {
+    int own_value;
     found = bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XLOOKUP) ? 1 : 0;
     if(found) bus_hilight_hash_lookup(xctx->inst[inst].node[0], 0, XDELETE);
+    /* issue 1918: ...and the label's or pin's own highlight (a search on its name), which
+     * no pass over the nets takes away any more */
+    if(hilight_inst_own_value(inst, &own_value)) {
+      inst_hilight_hash_lookup(inst, 0, XDELETE);
+      found = 1;
+    }
   } else {
     found = inst_hilight_hash_lookup(inst, 0, XLOOKUP) ? 1 : 0;
     if(found) inst_hilight_hash_lookup(inst, 0, XDELETE);
@@ -2164,6 +2215,7 @@ void propagate_hilights(int set, int clear, int mode)
   Hilight_hashentry *entry;
   char *type;
   int en_hi;
+  int own_value;
 
   dbg(1, "propagate_hilights() for %s\n", xctx->current_name);
   en_hi = tclgetboolvar("en_hilight_conn_inst");
@@ -2178,8 +2230,16 @@ void propagate_hilights(int set, int clear, int mode)
     type = (xctx->inst[i].ptr+ xctx->sym)->type;
     hilight_connected_inst = en_hi &&
       ((xctx->inst[i].flags & HILIGHT_CONN) || ((xctx->inst[i].ptr+ xctx->sym)->flags & HILIGHT_CONN));
+    /* issue 1918: an instance the user highlighted by itself keeps that colour, whatever
+     * its nets do: its row is the user's own (hilight_inst_own()) and no pass over the nets
+     * takes it away or paints over it. This is the arm every reload of the sheet comes
+     * through (the way back from a descend, an undo, the end of a netlist), where the
+     * colours have been reset and the table is all there is. Whatever the symbol is: one
+     * that states no type had its highlight set once and never again. In a pass that only
+     * clears as well: the colour of such an instance is its row's, whatever the pass is. */
+    if(hilight_inst_own_value(i, &own_value)) xctx->inst[i].color = own_value;
     /* hilight/clear instances with highlight=true attr set and en_hilight_conn_inst option is set ... */
-    if(type && !IS_LABEL_SH_OR_PIN(type)) {
+    else if(type && !IS_LABEL_SH_OR_PIN(type)) {
       if (hilight_connected_inst) {
         int rects, j, nohilight_pins;
         if( (rects = (xctx->inst[i].ptr+ xctx->sym)->rects[PINLAYER]) > 0 ) {
@@ -2188,11 +2248,16 @@ void propagate_hilights(int set, int clear, int mode)
             if( xctx->inst[i].node && xctx->inst[i].node[j]) {
               entry=bus_hilight_hash_lookup(xctx->inst[i].node[j], 0, XLOOKUP);
               if(entry) {
-                if(set) {
+                /* at least one connected net is hilighted: keep instance hilighted. issue
+                 * 1918: also in a pass that sets and clears at once, which every reload
+                 * of the sheet is; there the colour set here was taken off again below. */
+                nohilight_pins = 0;
+                /* ...and in a pass that only clears, a device left with no colour takes
+                 * its net's: the user took the device's own highlight off while a net it
+                 * sits on is highlighted (unhilight_net(), unhilight_instname()) */
+                if(set || (clear && xctx->inst[i].color == -10000)) {
                   xctx->inst[i].color=entry->value;
                   inst_hilight_hash_lookup(i, entry->value, XINSERT_NOREPLACE);
-                } else {
-                  nohilight_pins = 0; /* at least one connected net is hilighted: keep instance hilighted */
                 }
                 break;
               }
@@ -2739,7 +2804,7 @@ void hilight_net(int viewer)
        dbg(1, "hilight_net(): setting hilight flag on inst %d\n",n);
        /* xctx->hilight_nets=1; */  /* done in hilight_hash_lookup() */
        xctx->inst[n].color = xctx->hilight_color;
-       inst_hilight_hash_lookup(n, xctx->hilight_color, XINSERT_NOREPLACE);
+       hilight_inst_own(n, xctx->hilight_color); /* issue 1918 */
        if(type &&  (!strcmp(type, "ammeter") || !strcmp(type, "vsource")) ) {
          if(viewer == XSCHEM_GRAPH) send_current_to_graph(&s, sim_is_xyce, xctx->inst[n].instname, case_mode);
          else if(viewer == GAW) send_current_to_gaw(sim_is_xyce, xctx->inst[n].instname, case_mode);
@@ -2796,6 +2861,9 @@ void unhilight_net(int keep_sel)
      if( type) {
        if( xctx->inst[n].node && IS_LABEL_SH_OR_PIN(type) ) { /* instance must have a pin! */
          bus_hilight_hash_lookup(xctx->inst[n].node[0], xctx->hilight_color, XDELETE);
+         /* issue 1918: and the label's or pin's own highlight, if it has one (a row that
+          * follows the net goes with the net in the pass below) */
+         inst_hilight_hash_lookup(n, xctx->hilight_color, XDELETE);
        } else {
          inst_hilight_hash_lookup(n, xctx->hilight_color, XDELETE);
        }
@@ -3692,6 +3760,7 @@ static void net_hilight_copy_table_from(Xschem_ctx *src, const char *tp)
       n->value = e->value;
       n->time = e->time;
       n->seq = e->seq;
+      n->own = e->own; /* issue 1918 */
       n->next = xctx->hilight_table[i];
       xctx->hilight_table[i] = n;
     }
@@ -3792,12 +3861,18 @@ void unhilight_all_linked(int fast)
  *   <window path> {file <the window's top sheet> path <the sheet shown> color <the style
  *                  cursor> drill <0|1>
  *                  nets {{<path> <token> <value> <oldvalue> <time> <seq>} ...}
- *                  markers {{<path> <instance> <pin> <layer> <tag>} ...}} ...
+ *                  markers {{<path> <instance> <pin> <layer> <tag>} ...}
+ *                  own {{<path> <token>} ...}} ...
  *
  * one record for the current window, first, and one for each other window whose TOP SHEET
  * IS THE SAME FILE: the windows of one design, whichever of its sheets each shows. `nets`
  * is the highlight table as it stands, every sheet of the hierarchy and the instance
- * entries with it, in the table's own order; `markers` are the pin markers. Every window
+ * entries with it, in the table's own order; `markers` are the pin markers; `own` names the
+ * rows of `nets` that are an instance the user highlighted by itself (issue 1918,
+ * Hilight_hashentry.own). The mark travels in a key of its own and not as a word of the
+ * row, because the value must read in a build without issue 1918 too, in both directions:
+ * such a build skips a key it does not know (hilight_snapshot_parts()) and refuses a row of
+ * `nets` that has not exactly six words (hilight_snapshot_record_ok()). Every window
  * of the design has a record, so a window of the design that has none when the value is
  * put back was opened, or filled with the design, since.
  * -------------------------------------------------------------------------- */
@@ -3844,6 +3919,20 @@ static void hilight_snapshot_ctx(Tcl_DString *ds, Xschem_ctx *ctx, const char *k
     my_snprintf(num, S(num), "%d", m->layer); Tcl_DStringAppendElement(ds, num);
     Tcl_DStringAppendElement(ds, m->tag ? m->tag : "");
     Tcl_DStringEndSublist(ds);
+  }
+  Tcl_DStringEndSublist(ds);
+  /* issue 1918: whose a row is, last, so that the words before it are what they were */
+  Tcl_DStringAppendElement(ds, "own");
+  Tcl_DStringStartSublist(ds);
+  if(ctx->hilight_table) for(i = 0; i < HASHSIZE; ++i) {
+    Hilight_hashentry *e;
+    for(e = ctx->hilight_table[i]; e; e = e->next) {
+      if(!e->own) continue;
+      Tcl_DStringStartSublist(ds);
+      Tcl_DStringAppendElement(ds, e->path ? e->path : "");
+      Tcl_DStringAppendElement(ds, e->token ? e->token : "");
+      Tcl_DStringEndSublist(ds);
+    }
   }
   Tcl_DStringEndSublist(ds);
   Tcl_DStringEndSublist(ds);
@@ -4005,13 +4094,16 @@ static int hilight_snapshot_int(Tcl_Interp *ip, const char *word, int lo, int hi
 }
 
 /* The words of one window's record, split: 1 when `body` reads as one, with its parts.
- * `path` and `drill` may be missing (NULL). The caller frees `*parts` (Tcl_Free). */
+ * `path`, `drill` and `own` may be missing (NULL); a value written by a build without issue
+ * 1918 has no `own`. A key that is none of these is skipped. The caller frees `*parts`
+ * (Tcl_Free). */
 static int hilight_snapshot_parts(Tcl_Interp *ip, const char *body, const char ***parts,
                                   const char **file, const char **path, const char **color,
-                                  const char **drill, const char **nets, const char **markers)
+                                  const char **drill, const char **nets, const char **markers,
+                                  const char **own)
 {
   int n, k;
-  *parts = NULL; *file = *path = *color = *drill = *nets = *markers = NULL;
+  *parts = NULL; *file = *path = *color = *drill = *nets = *markers = *own = NULL;
   if(Tcl_SplitList(ip, body, &n, parts) != TCL_OK) return 0;
   for(k = 0; k + 1 < n; k += 2) {
     if(!strcmp((*parts)[k], "file")) *file = (*parts)[k + 1];
@@ -4020,6 +4112,7 @@ static int hilight_snapshot_parts(Tcl_Interp *ip, const char *body, const char *
     else if(!strcmp((*parts)[k], "drill")) *drill = (*parts)[k + 1];
     else if(!strcmp((*parts)[k], "nets")) *nets = (*parts)[k + 1];
     else if(!strcmp((*parts)[k], "markers")) *markers = (*parts)[k + 1];
+    else if(!strcmp((*parts)[k], "own")) *own = (*parts)[k + 1];
   }
   if(!*file || !*color || !*nets || !*markers) {
     Tcl_Free((char *)*parts);
@@ -4035,9 +4128,10 @@ static int hilight_snapshot_parts(Tcl_Interp *ip, const char *body, const char *
 #define HILIGHT_SNAP_MAXVAL 1000000
 static int hilight_snapshot_record_ok(Tcl_Interp *ip, const char *body)
 {
-  const char **parts, *file, *path, *color, *drill, *nets, *markers, **rows;
+  const char **parts, *file, *path, *color, *drill, *nets, *markers, *own, **rows;
   int nr, r, v, ok = 1;
-  if(!hilight_snapshot_parts(ip, body, &parts, &file, &path, &color, &drill, &nets, &markers)) return 0;
+  if(!hilight_snapshot_parts(ip, body, &parts, &file, &path, &color, &drill, &nets, &markers, &own))
+    return 0;
   if(!hilight_snapshot_int(ip, color, 0, HILIGHT_SNAP_MAXVAL, &v)) ok = 0;
   if(ok && drill && !hilight_snapshot_int(ip, drill, 0, 1, &v)) ok = 0;
   if(ok) {
@@ -4070,6 +4164,20 @@ static int hilight_snapshot_record_ok(Tcl_Interp *ip, const char *body)
       Tcl_Free((char *)rows);
     }
   }
+  /* issue 1918: the rows that are the user's own, a path and a token each; no `own` at
+   * all is a value of a build without the mark, and reads */
+  if(ok && own) {
+    if(Tcl_SplitList(ip, own, &nr, &rows) != TCL_OK) ok = 0;
+    else {
+      for(r = 0; r < nr && ok; ++r) {
+        int nw; const char **w;
+        if(Tcl_SplitList(ip, rows[r], &nw, &w) != TCL_OK) { ok = 0; break; }
+        if(nw != 2) ok = 0;
+        Tcl_Free((char *)w);
+      }
+      Tcl_Free((char *)rows);
+    }
+  }
   Tcl_Free((char *)parts);
   return ok;
 }
@@ -4078,9 +4186,11 @@ static int hilight_snapshot_record_ok(Tcl_Interp *ip, const char *body)
  * entries -- all of them, or with `tp` only those of the sheet at `tp` and of the sheets
  * above it (the rule of net_hilight_copy_table_from(): an entry of a deeper sheet would
  * make a cue on an instance that nothing here can check) -- and, with `markers`, its pin
- * markers; then the style cursor, kept inside the styles there are. */
-static void hilight_snapshot_apply(Tcl_Interp *ip, const char *nets, const char *markers,
-                                   const char *color, const char *tp)
+ * markers; then the style cursor, kept inside the styles there are. With `own` (issue
+ * 1918) the entries it names, of those just put, are marked as the user's own; one it names
+ * that was not put marks nothing. */
+static void hilight_snapshot_apply(Tcl_Interp *ip, const char *nets, const char *own,
+                                   const char *markers, const char *color, const char *tp)
 {
   const char **rows;
   int nr, r;
@@ -4098,6 +4208,18 @@ static void hilight_snapshot_apply(Tcl_Interp *ip, const char *nets, const char 
           e->time = atoi(w[4]);
           e->seq = (unsigned int)strtoul(w[5], NULL, 10);
         }
+      }
+      Tcl_Free((char *)w);
+    }
+    Tcl_Free((char *)rows);
+  }
+  if(own && Tcl_SplitList(ip, own, &nr, &rows) == TCL_OK) {
+    for(r = 0; r < nr; ++r) {
+      int nw; const char **w;
+      if(Tcl_SplitList(ip, rows[r], &nw, &w) != TCL_OK) continue;
+      if(nw == 2) {
+        Hilight_hashentry *e = hilight_raw_at(w[0], w[1], 0, XLOOKUP);
+        if(e) e->own = 1;
       }
       Tcl_Free((char *)w);
     }
@@ -4168,14 +4290,15 @@ int hilight_restore_snapshot(Tcl_Interp *ip, const char *snap, int fast)
   gest = net_hilight_ctx_gesturing();
   memset(done, 0, sizeof(done));
   for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
-    const char *wp, *key, **parts, *file, *path, *color, *drill, *nets, *markers;
+    const char *wp, *key, **parts, *file, *path, *color, *drill, *nets, *markers, *own;
     int moved;
     Xschem_ctx *saved = NULL, *ctx = get_window_ctx(i, &wp);
     if(!ctx || !wp || !wp[0]) continue;
     key = hilight_snapshot_key(ctx, wp);
     for(k = 0; k < n; k += 2) if(!strcmp(pairs[k], key)) break;
     if(k >= n) continue;
-    if(!hilight_snapshot_parts(ip, pairs[k + 1], &parts, &file, &path, &color, &drill, &nets, &markers))
+    if(!hilight_snapshot_parts(ip, pairs[k + 1], &parts, &file, &path, &color, &drill, &nets, &markers,
+                               &own))
       continue;
     if(strcmp(ctx->sch[0] ? ctx->sch[0] : "", file)) { Tcl_Free((char *)parts); continue; }
     if(ctx != front) {
@@ -4186,7 +4309,7 @@ int hilight_restore_snapshot(Tcl_Interp *ip, const char *snap, int fast)
     xctx->enable_drill = 0; /* the table holds what a drill added: nothing is drilled again */
     clear_all_hilights();
     pin_marker_clear(NULL);
-    hilight_snapshot_apply(ip, nets, markers, color, NULL);
+    hilight_snapshot_apply(ip, nets, own, markers, color, NULL);
     moved = (path && xctx->currsch >= 0 && xctx->sch_path[xctx->currsch] &&
              strcmp(path, xctx->sch_path[xctx->currsch])) ? 1 : 0;
     if(moved) hilight_fill_levels();
@@ -4205,8 +4328,9 @@ int hilight_restore_snapshot(Tcl_Interp *ip, const char *snap, int fast)
   }
   /* ...and the windows of the design that have no record: filled from the first one */
   if(n >= 2) {
-    const char **parts, *file, *path, *color, *drill, *nets, *markers;
-    if(hilight_snapshot_parts(ip, pairs[1], &parts, &file, &path, &color, &drill, &nets, &markers)) {
+    const char **parts, *file, *path, *color, *drill, *nets, *markers, *own;
+    if(hilight_snapshot_parts(ip, pairs[1], &parts, &file, &path, &color, &drill, &nets, &markers,
+                              &own)) {
       for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
         const char *wp, *key;
         Xschem_ctx *saved = NULL, *ctx = get_window_ctx(i, &wp);
@@ -4223,7 +4347,7 @@ int hilight_restore_snapshot(Tcl_Interp *ip, const char *snap, int fast)
         clear_all_hilights();
         pin_marker_clear(NULL);
         if(xctx->currsch >= 0 && xctx->sch_path[xctx->currsch]) {
-          hilight_snapshot_apply(ip, nets, NULL, color, xctx->sch_path[xctx->currsch]);
+          hilight_snapshot_apply(ip, nets, own, NULL, color, xctx->sch_path[xctx->currsch]);
           hilight_fill_levels();
         }
         propagate_hilights(1, 1, XINSERT_NOREPLACE);

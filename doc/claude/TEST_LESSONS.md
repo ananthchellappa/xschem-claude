@@ -944,6 +944,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   held "the bold trace survives a refused plot" there (`V4`) stays green with the bold
   repair taken out. The repair got a row of its own on a path that still reaches it (`V9`:
   single-plot, the target moved onto an empty strip). Take each statement out by itself.
+- **No command answers the colour an instance is drawn in.** `xschem instname_hilighted`
+  reads the table, not the instance; `xschem select_hilight_net` returns at once when the
+  engine says no highlight is present, and takes a `highlight=true` device for its net
+  whether or not it is coloured. Read the SVG export (`xschem print svg <file>`): an
+  instance in a highlight is drawn in that highlight's layer, so the count of elements of
+  class `l<layer>` is what is on the sheet in that colour, with and without a display
+  (`shown` in `test_own_hilight_stays_1918`). Give the highlights under test layers of
+  their own (`-layer`): a style of the cursor resolves to a layer too, and the drill row
+  of that suite found the drill's first style on the layer it had chosen.
+- **A netlist marks every net with one connection, and a wire an earlier row drew is
+  one.** Row `R6` of that suite expected the table to hold the one row under test after
+  `xschem netlist` and found three more: the wires its undo rows had drawn in the air.
+  Reload the fixture before a row that netlists and then reads the highlight table.
 
 ## 5. Registration, gates and flakes
 

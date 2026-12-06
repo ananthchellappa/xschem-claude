@@ -306,6 +306,18 @@ void mem_delete_undo(void)
     my_free(_ALLOC_ID_, &xctx->uslot[slot].aptr);
     my_free(_ALLOC_ID_, &xctx->uslot[slot].pptr);
     my_free(_ALLOC_ID_, &xctx->uslot[slot].hptr); /* issue 1914 */
+    /* issue 1918: the six property strings of the sheet. mem_serialize_slot() writes them
+     * into every slot it fills and mem_clear_undo() leaves them (the next fill replaces
+     * them), so this is where they end: before, each slot ever written lost them here.
+     * That was the whole of the loss valgrind showed on this engine; a hierarchy walk adds
+     * no loss of its own, it fills one slot above the stack and fills the same one again
+     * the next time. */
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].gptr);
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].vptr);
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].sptr);
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].fptr);
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].kptr);
+    my_free(_ALLOC_ID_, &xctx->uslot[slot].eptr);
   }
   xctx->mem_undo_initialized = 0;
 }
@@ -602,7 +614,7 @@ void mem_restore_slot(Undo_slot *s, int set_modify_status)
 
 void mem_pop_undo(int redo, int set_modify_status)
 {
-  int slot;
+  int slot, i;
 
   if(xctx->no_undo)return;
   if(redo == 1) {
@@ -613,7 +625,13 @@ void mem_pop_undo(int redo, int set_modify_status)
     }
   } else if(redo == 0 || redo == 4) {  /* undo */
     if(xctx->cur_undo_ptr == xctx->tail_undo_ptr) return;
-    if(xctx->head_undo_ptr == xctx->cur_undo_ptr) {
+    /* issue 1918: for redo == 0 only, as the list above says and as the disk engine does
+     * (pop_undo(), save.c). A hierarchy walk ends with redo == 4 while the window holds
+     * the sheet it loaded last, a lower one, its symbols removed. Pushed here, that sheet
+     * went into the slot above the walk's own; with the ring full that slot is the oldest
+     * step of the history, and the user's undo back to it put the lower sheet into the
+     * window with no symbol bound, and the program died. */
+    if(redo == 0 && xctx->head_undo_ptr == xctx->cur_undo_ptr) {
       xctx->push_undo();
       xctx->head_undo_ptr--;
       xctx->cur_undo_ptr--;
@@ -629,4 +647,14 @@ void mem_pop_undo(int redo, int set_modify_status)
   slot = xctx->cur_undo_ptr%MAX_UNDO;
   mem_restore_slot(&xctx->uslot[slot], set_modify_status);
   if(redo == 2) xctx->cur_undo_ptr++; /* restore undo stack pointer */
+  /* issue 1918: the highlights are no part of the undo history, on either engine: they live
+   * in the highlight table, and the colour an instance is drawn in follows from it. A slot
+   * holds each instance whole, with the colour it had when the slot was filled, so the
+   * sheet came back with highlights of that moment: a device highlighted after the edit
+   * was drawn plain while the table still held it, and one whose highlight had been taken
+   * off since was drawn in it again with nothing in the table. The disk engine reads the
+   * sheet from a file, where no instance has a colour, and sets them from the table
+   * (pop_undo(), save.c); the same here. */
+  for(i = 0; i < xctx->instances; ++i) xctx->inst[i].color = -10000;
+  if(xctx->hilight_nets) propagate_hilights(1, 1, XINSERT_NOREPLACE);
 }
