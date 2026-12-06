@@ -258,8 +258,10 @@ Fix box: 90 minutes.
    (`wviewer::drawn_refresh`) and what a saved session holds hang on the read-back: both
    must still be right (a zoom step straight after Fit; a session saved after Fit and
    restored; Fit on a strip whose Y the user had set by hand, which Fit is meant to
-   replace). Sweep the other doors that fit (the Fit key, a fit of one strip, the fit
-   after a plot) for the same write.
+   replace). The `f` key calls the same `wviewer::fit`; sweep the other doors that fit (a
+   fit of one strip, the fit after a plot) for the same write. Only the model after Fit was
+   measured so far (the verifier of stage B read `0 1 2 4` on both strips): measure the run
+   after Fit on the base build first, with signals twice as high.
 2. **"Every zoom: also the box, a drag on the axis numbers, and Fit."** Today the wheel
    zooms, the zoom keys and View > Zoom In and Zoom Out are steps of the viewer's undo
    (`wviewer::zoom_step`); the right-button box zoom, a drag on the axis numbers and Fit
@@ -268,7 +270,15 @@ Fix box: 90 minutes.
    Pans stay out (the user's choice). The box and the axis drag are made by the engine
    (`waves_callback()`): take the point on the viewer's side, as issue 1917 cured the box
    on the viewer's side, and leave a graph embedded in a schematic as it is. One drag is
-   one step. The action log stays as the user confirmed it: the box writes no line.
+   one step. **Each of these steps writes a line to the action log that replays it**: the
+   fix agent of stage B left these zooms out because the engine's gestures have no command
+   to replay them with (`receipts/B-fix.md`, decision 2), and an undo step with no line
+   makes a replayed session undo the wrong thing. So the stage adds the command a line
+   needs (the windows the zoom ended on, for the strips it changed), and a replay of a
+   session with a box, a drag, a Fit and `u` between them ends on the same windows, model
+   and undo depth. The card the user confirmed said the box writes no line; the driver
+   told the user on 2026-12-05 that this ruling changes that. The line per wheel notch
+   stays as confirmed.
 3. The question `wv-zoom-undo` of the quiz bank and the spec say which zooms are steps:
    correct both.
 
