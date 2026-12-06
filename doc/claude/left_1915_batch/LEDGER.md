@@ -574,3 +574,20 @@ Times are read from `date`.
   answers `none`; the campaign's own Seed is read in plain decimal (`010` is 10, `0x`/`0b`/
   `0o` refused; a search of the user's saved states found no such Seed). New rows red on
   the tree before, M5's excepted. Receipt `receipts/R2-fix.md`; probes `/home/analog/gbs15/R2/`.
+- 05:18: checkpoint `81b22c487` (R2). R3 back (24 of 40 minutes, then 5 for two siblings):
+  H1 cured (`wviewer::graphs_rewrite` makes a hidden record's `seen` follow; the keep and
+  the release legs equal their controls; Ctrl-R driven end to end by a probe, the plot
+  doors of ASE-L and the overlay key not driven), M1 cured (`wviewer::step_ends`,
+  `wviewer::pan_about`: a body zoom-out or an X pan whose ends a number cannot hold is not
+  taken, silently, no step and no line), M2 cured (`wviewer::apply_range` judges a single
+  end with the end the model holds), L1 to L5 done. The two siblings of H1
+  (`wviewer::ovl_tidy_model`, `wviewer::hist_pin_kind`) measured and refuted: nothing
+  changed there. Its five files carried from the copy into the clone (the clone's copies
+  were untouched since `487f1958f`), the 1922 suite and `test_ase_plot_outputs` pass in the
+  clone on both arms (40 and 131 checks, 161 and 295). Receipt `receipts/R3-fix.md`;
+  probes `/home/analog/gbs15/R3/`.
+- 05:18: listed, not built: the overlay key pressed while another tab is on screen takes its
+  undo point in that tab's history (seen by R3, not measured on the parent); rows FT10's
+  release is made by hand and not through `wviewer::reload`; a step on a window of no width
+  is no step since M1 and no row holds it; L6, L7 of the viewer reader; L7, L8 and the
+  "not confirmed" list of the ASE-L and C reader.

@@ -46,6 +46,18 @@
 #   two ends typed the larger first, a zoom that would end on a window of no
 #   width, a bold trace across `u`, the guards no row held.
 #
+# The repair pass after that review (R3, 2026-12-06) added:
+#
+#   FT9, FT10  the traces of a tab kept (wviewer::hold_manual) or released
+#       (wviewer::hold_release) while the tab is not on screen: the view the
+#       tab was left with follows the rewrite (wviewer::graphs_rewrite).
+#   FT11  closing the tab on screen brings a hidden tab forward with its view.
+#   FX9, FX12  Graph > Axes... judges and orders only a pair changed in it.
+#   FX10, FX13  wviewer::apply_range judges one end with the end the model
+#       holds.  FX11  the wheel's pan at the end of the number line is silent.
+#   FX14 to FX16  the body zoom-out and the X pan from a window near the
+#       largest number (wviewer::step_ends): LAST, they stall the tree before.
+#
 # FA, FP and FD rows run on both arms: the pure procs, and wviewer::zoom_note
 # and wviewer::zoom_to with their callees replaced by recorders. FF, FU, FL,
 # FX, FS and FT rows drive the real viewer's canvas and need a display.
@@ -644,7 +656,7 @@ if {$::have_x && [winfo exists .drw]} {
   # so X fits to 0..top and Y to gain..gain*(top+1). New data to the viewer on
   # a machine of any speed: every run's file is given a time of its own.
   # Answers {attach_raw's answer, that attach's own verdict "the same data"}.
-  proc realrun {top {gain 1.0}} {
+  proc wrrun {top {gain 1.0}} {
     incr ::frun
     set n 11
     set b "Title: f1922 run $::frun\nDate: Sat Dec  5 12:00:00 2026\nPlotname: DC transfer characteristic\nFlags: real\n"
@@ -656,10 +668,47 @@ if {$::have_x && [winfo exists .drw]} {
     }
     set f [open $::frawf w]; puts -nonewline $f $b; close $f
     file mtime $::frawf [expr {1700000000 + 100 * $::frun}]
+  }
+  proc realrun {top {gain 1.0}} {
+    wrrun $top $gain
     set r [pcall {wviewer::attach_raw $::tok $::frawf dc}]
     update
     ctx
     return [list $r [fsame]]
+  }
+  # a run whose plot KEEPS every waveform on the data it shows (the keep of a
+  # finished run under Replace, `every` 0, and of the key that draws the
+  # result beside what is shown, `every` 1), as those doors make it: the keep,
+  # the load, the settle. Answers how many traces are kept afterwards.
+  proc keeprun {top gain every} {
+    wrrun $top $gain
+    pcall {wviewer::hold_manual $::tok $::frawf dc {} $every}
+    pcall {wviewer::attach_raw $::tok $::frawf dc}
+    pcall {wviewer::hold_settle $::tok}
+    update
+    ctx
+    return [pcall {wviewer::held_traces $::tok}]
+  }
+  # the kept waveforms back on the result in view, then the next run (what
+  # Ctrl-R does): the release, the load, the settle. Answers how many traces
+  # are kept afterwards.
+  proc releaserun {top gain} {
+    pcall {wviewer::hold_release $::tok}
+    realrun $top $gain
+    pcall {wviewer::hold_settle $::tok}
+    update
+    ctx
+    return [pcall {wviewer::held_traces $::tok}]
+  }
+  # 1 when every end of the windows `w` (a `wins` answer) is a finite number
+  proc finite_all {w} {
+    if {![llength $w]} { return 0 }
+    foreach row $w {
+      foreach v $row {
+        if {![string is double -strict $v] || [string match -nocase *inf* $v] || [string match -nocase *nan* $v]} { return 0 }
+      }
+    }
+    return 1
   }
   # the whole wave of a run, as every strip shows it when fitted
   proc fitwin {top gain} { list 0 $top $gain [expr {$gain * ($top + 1.0)}] }
@@ -1368,6 +1417,85 @@ if {$::have_x && [winfo exists .drw]} {
   }
   check "FX5 wviewer::apply_range with two finite ends too far apart (X; Y; and as the wheel's pan hands them) and with two equal ends: 0 each, NOTHING reaches the model or the rebuild, and one sentence each names the two ends and what to type" \
     $rng {far-x {0 {} 1 1} far-y {0 {} 1 1} far-pan {0 {} 1 1} equal {0 {} 1 1}}
+  # repair pass R3. The dialog judges only a pair the user changed in it. The
+  # model of strip 1 is given two equal X limits (the real write, no rebuild:
+  # the rect never holds them); the dialog opened on it and Y alone typed.
+  set gs0 [lay]
+  set G_ [lindex $gs0 1]
+  dict set G_ x1 0.5
+  dict set G_ x2 0.5
+  wviewer::__fx_set_graphs $tok [lreplace $gs0 1 1 $G_]
+  set ::fx_wrote {}
+  set aw [pcall {wviewer::axes_dialog $tok}]
+  update
+  $aw.graph set 1
+  pcall {wviewer::axes_load $tok}
+  update
+  set flds [list [$aw.x1 get] [$aw.x2 get]]
+  foreach {en v_} {y1 1.2 y2 1.6} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+  pcall {wviewer::axes_ok $tok}
+  update
+  set up [winfo exists $aw]
+  set msg [expr {$up ? [$aw.err cget -text] : {}}]
+  pcall {wviewer::axes_cancel $tok}
+  update
+  # ...and the pair the user DID change there is judged as before
+  set ::fx_wrote2 $::fx_wrote
+  set ::fx_wrote {}
+  set aw [pcall {wviewer::axes_dialog $tok}]
+  update
+  $aw.graph set 1
+  pcall {wviewer::axes_load $tok}
+  update
+  foreach {en v_} {x1 0.7 x2 7e-1} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+  pcall {wviewer::axes_ok $tok}
+  update
+  set up2 [winfo exists $aw]
+  set msg2 [expr {$up2 ? [$aw.err cget -text] : {THE DIALOG CLOSED}}]
+  pcall {wviewer::axes_cancel $tok}
+  update
+  check "FX9 Graph > Axes... opened on a strip whose model holds two equal X limits (0.5 and 0.5), Y min 1.2 and Y max 1.6 typed and X not touched, OK: the dialog CLOSES and the write and the rebuild are made, nothing is said about X; the same strip with X changed to 0.7 and 7e-1: the dialog stays up with the sentence of two equal limits and nothing is written" \
+    [list $flds $up $msg [expr {{regenerate} in $::fx_wrote2}] $up2 $::fx_wrote $msg2] \
+    [list {0.5 0.5} 0 {} 1 1 {} {X min and X max are the same number (0.7), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis.}]
+  # wviewer::apply_range handed ONE end of an axis whose other end the model
+  # holds: the pair is judged as it will stand
+  set rng {}
+  foreach {tag held a_ pat} {
+    far-x   {x1 -1e308 x2 1}  {{} 1e308 {} {}}  {wviewer::apply_range: x1 '-1e308' and x2 '1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed.}
+    far-y   {y1 -1 y2 1e308}  {{} {} -1e308 {}} {wviewer::apply_range: y1 '-1e308' and y2 '1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed.}
+    equal-x {x1 0.2 x2 0.5}   {0.5 {} {} {}}    {wviewer::apply_range: x1 and x2 are the same number (0.5), a window of no width; give two ends that differ (or {} for both to leave the axis as it is). Nothing was changed.}
+    equal-y {y1 010 y2 2}     {{} {} {} 10}     {wviewer::apply_range: y1 and y2 are the same number (10), a window of no width; give two ends that differ (or {} for both to leave the axis as it is). Nothing was changed.}
+  } {
+    set G_ [lindex $gs0 0]
+    foreach {k_ v_} $held { dict set G_ $k_ $v_ }
+    wviewer::__fx_set_graphs $tok [lreplace $gs0 0 0 $G_]
+    set ::fx_wrote {}
+    set ::f_said {}
+    set r [pcall {wviewer::apply_range $tok 0 {*}$a_}]
+    lappend rng $tag [list $r $::fx_wrote [llength $::f_said] [expr {[lindex $::f_said 0] eq $pat}]]
+  }
+  # ...and an end beside an automatic one (the model holds no number for it)
+  # is written as it comes
+  wviewer::__fx_set_graphs $tok $gs0
+  set ::fx_wrote {}
+  set ::f_said {}
+  lappend rng auto [list [pcall {wviewer::apply_range $tok 0 {} 1e308 {} {}}] [expr {{regenerate} in $::fx_wrote}] $::f_said]
+  check "FX10 wviewer::apply_range handed ONE end of an axis whose other end the strip's model holds: an end too far from it (X: -1e308 held, 1e308 given, the window whose redraw never came back; Y the other way round) and an end equal to it (0.5 beside 0.5; 10 beside 010): 0 each, NOTHING reaches the model or the rebuild, one sentence each names the two ends; one end beside an automatic end is written and nothing is said" \
+    $rng {far-x {0 {} 1 1} far-y {0 {} 1 1} equal-x {0 {} 1 1} equal-y {0 {} 1 1} auto {1 1 {}}}
+  # a notch of the wheel's pan that would pass the end of the number line: the
+  # window the wheel hands on has an end that is no finite number
+  set rng {}
+  foreach {tag a_} {
+    top    {{} {} 1.7e308 Inf pan}
+    bottom {{} {} -Inf -1.7e308 pan}
+  } {
+    set ::fx_wrote {}
+    set ::f_said {}
+    set r [pcall {wviewer::apply_range $tok 0 {*}$a_}]
+    lappend rng $tag [list $r $::fx_wrote $::f_said]
+  }
+  check "FX11 the wheel's pan at the end of the number line (wviewer::apply_range with `pan` and an end that is Inf or -Inf): 0, NOTHING reaches the model or the rebuild, and NOTHING IS SAID (the sentence about a number to type is for a typed value, row FX2)" \
+    $rng {top {0 {} {}} bottom {0 {} {}}}
   set rng {}
   foreach {tag a_} {
     overflow {0 1e400 {} {}}
@@ -1418,6 +1546,30 @@ if {$::have_x && [winfo exists .drw]} {
     {0 1 {0.25 0.75 1 5} 1 {1.2 1.6} 1 {0.25 10} {0.25 10} {}}
   check "FX6 ...and the wheel's pan hands apply_range the window as the strip shows it: two ends the larger first (an axis the engine reversed) are written as they come" \
     [list [pcall {wviewer::apply_range $tok 1 {} {} 1.6 1.2 pan}] [lrange [lindex [wins] 1] 2 3]] {1 {1.6 1.2}}
+  # repair pass R3: strip 1 now holds Y the larger first (the pan row above).
+  # The dialog opened on it, X alone typed: the Y nobody touched is not turned
+  set aw [pcall {wviewer::axes_dialog $tok}]
+  update
+  $aw.graph set 1
+  pcall {wviewer::axes_load $tok}
+  update
+  foreach {en v_} {x1 0.2 x2 0.8} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+  pcall {wviewer::axes_ok $tok}
+  update
+  ctx
+  check "FX12 Graph > Axes... opened on a strip that holds Y the larger first (1.6 and 1.2, as the wheel's pan left it), X min 0.2 and X max 0.8 typed and Y not touched, OK: it closes, strip 1 shows X 0.2 to 0.8 and its Y STAYS 1.6 to 1.2 on the strip and in the model; nothing is said" \
+    [list [winfo exists $aw] [same_wins [list [lindex [wins] 1]] {{0.2 0.8 1.6 1.2}}] [lindex [model] 1] $::f_said] \
+    {0 1 {0.2 0.8 1.6 1.2} {}}
+  # one end at a time at apply_range: the pair is put in order as when both
+  # ends come in one call
+  set r1 [pcall {wviewer::apply_range $tok 0 0.2 0.5 {} {}}]
+  set r2 [pcall {wviewer::apply_range $tok 0 0.9 {} {} {}}]
+  update
+  ctx
+  check "FX13 wviewer::apply_range with X 0.2 and 0.5, then with the ONE end x1 0.9 (larger than the x2 the strip holds): 1 each, strip 0 shows 0.5 to 0.9 and the model holds the two in that order, as when both are typed; then the one end x2 0.7: strip 0 shows 0.5 to 0.7; nothing is said" \
+    [list $r1 $r2 [lrange [lindex [wins] 0] 0 1] [lrange [lindex [model] 0] 0 1] \
+          [pcall {wviewer::apply_range $tok 0 {} 0.7 {} {}}] [lrange [lindex [wins] 0] 0 1] [lrange [lindex [model] 0] 0 1] $::f_said] \
+    {1 1 {0.5 0.9} {0.5 0.9} 1 {0.5 0.7} {0.5 0.7} {}}
   set ::f_said {}
   set ::f_log {}
   fresh
@@ -1677,6 +1829,85 @@ if {$::have_x && [winfo exists .drw]} {
   check "FT6 the second tab closed: one tab again, tab 1 on screen with its two strips" \
     [list $r [pcall {wviewer::tab_count $tok}] [nstrips]] {1 1 2}
 
+  # ---- repair pass R3: the traces of a tab kept or released WHILE IT IS NOT
+  # ON SCREEN. A keep and a release rewrite the traces of every tab; the view
+  # the hidden tab was left with has to follow, or the tab comes back fitted
+  # and the zoom made in it by hand is gone. The judge of each row is the same
+  # gesture, keep or release and run with no tab switch.
+  proc tabnew {sig} {
+    set t [pcall {wviewer::new_tab $::tok}]
+    pcall {wviewer::plot_signals $::tok [list $sig]}
+    update
+    ctx
+    return $t
+  }
+  proc tabsel {t} { set r [pcall {wviewer::select_tab $t $::tok}]; update; ctx; return $r }
+  proc tabclose {t} { set r [pcall {wviewer::close_tab $t $::tok}]; update; ctx; return $r }
+  foreach {every door} {1 {the key that draws the result beside what is shown} 0 {the plot of a finished run under Replace}} {
+    fresh
+    lassign [inpix 0] px py
+    set wb [b3box $px $py]
+    set kept [keeprun 1.0 2.0 $every]
+    set wctl [wins]
+    set zctl [zoomed]
+    check_true "FT9 the judge (hold_manual, every $every): a box on strip 0, then a run that KEEPS the waveforms on the data they show ($door), with no tab switch: both strips read as the box left them and are known as zoomed (teeth: traces are kept, strip 0 is not the fitted window, strip 1's X is the box's)" \
+      [expr {$kept > 0 && [same_wins $wctl $wb] && ![same_wins [list [lindex $wctl 0]] [list [fitwin 1.0 1.0]]]
+             && ![same_wins [list [lrange [lindex $wctl 1] 0 1]] {{0 1}}] && $zctl eq {{x y} x}}]
+    fresh
+    lassign [inpix 0] px py
+    b3box $px $py
+    set ta [pcall {wviewer::tab_id $tok}]
+    set tb [tabnew a1]
+    keeprun 1.0 2.0 $every
+    tabsel $ta
+    check "FT9 the same box, then a second tab, the keeping run arriving while that tab is on screen (every $every), tab 1 again: both strips show what they show with no tab switch, and each is known as zoomed as there" \
+      [list [same_wins [wins] $wctl] [zoomed]] [list 1 $zctl]
+    tabclose $tb
+  }
+  # the release: the waveforms were kept, a box, then the kept waveforms go
+  # back on the result (what Ctrl-R does) and the next run arrives
+  fresh
+  keeprun 1.0 2.0 1
+  lassign [inpix 0] px py
+  set wb [b3box $px $py]
+  set kept [releaserun 1.0 3.0]
+  set wctl [wins]
+  set zctl [zoomed]
+  check_true "FT10 the judge (hold_release): waveforms kept, a box on strip 0, then the release and the next run, signals three times as high, with no tab switch: strip 0 keeps the box, strip 1 the box's X with its Y fitted to the new run, nothing is kept any more (teeth: strip 1's Y is no longer 1 to 2)" \
+    [expr {$kept == 0 && [same_wins [list [lindex $wctl 0]] [list [lindex $wb 0]]]
+           && [same_wins [list [lrange [lindex $wctl 1] 0 1]] [list [lrange [lindex $wb 1] 0 1]]]
+           && ![same_wins [list [lrange [lindex $wctl 1] 2 3]] {{1 2}}] && $zctl eq {{x y} x}}]
+  fresh
+  keeprun 1.0 2.0 1
+  lassign [inpix 0] px py
+  b3box $px $py
+  set ta [pcall {wviewer::tab_id $tok}]
+  set tb [tabnew a1]
+  releaserun 1.0 3.0
+  tabsel $ta
+  check "FT10 the same, with a second tab on screen at the release and the run, tab 1 again: both strips show what they show with no tab switch, and each is known as zoomed as there" \
+    [list [same_wins [wins] $wctl] [zoomed]] [list 1 $zctl]
+  tabclose $tb
+  # closing the tab ON SCREEN brings a hidden tab forward: its view is kept as
+  # the tab on screen keeps it (the judge: FT8's, a box and the next run)
+  fresh
+  lassign [inpix 0] px py
+  b3box $px $py
+  realrun 1.0 2.0
+  set wctl [wins]
+  set zctl [zoomed]
+  fresh
+  lassign [inpix 0] px py
+  b3box $px $py
+  set ta [pcall {wviewer::tab_id $tok}]
+  set tb [tabnew a1]
+  realrun 1.0 2.0
+  set r [tabclose $tb]
+  check "FT11 a box on tab 1, a second tab, the next run arriving there, and that tab (the one on screen) CLOSED: tab 1 comes forward, the one tab left, showing what it shows with no tab switch (strip 0 the box, strip 1 the new run over the box's X) and known as zoomed as there (teeth: the judge is not the fitted window)" \
+    [list $r [pcall {wviewer::tab_count $tok}] [pcall {wviewer::tab_id $tok}] [same_wins [wins] $wctl] [zoomed] \
+          [same_wins [list [lindex $wctl 0]] [list [fitwin 1.0 2.0]]]] \
+    [list 1 1 $ta 1 $zctl 0]
+
   # LAST, because on a build without the check this row never comes back: the
   # typed door writes the rects itself, so no recorder stands in for it
   fresh
@@ -1690,6 +1921,67 @@ if {$::have_x && [winfo exists .drw]} {
     [list $r $::f_said [same_wins [wins] $w0] [depth] [zlines]] \
     [list 0 [list "wviewer::zoom_to: strip 0: x1 '-1e308' and x2 '1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed."] 1 {0 0} {}]
 
+  # ---- repair pass R3, AFTER FX8 AND LAST OF ALL, because on the tree before
+  # it NONE of these rows comes back: a step of the viewer from a window near
+  # the largest number wrote a window nobody judged, and the engine's redraw
+  # does not end on it. Strip 0 is typed to X -8e307 to 8e307 (a window the
+  # doors take: finite ends, a finite distance).
+  fresh
+  pcall {wviewer::zoom_to $tok {0 {x1 -8e307 x2 8e307}}}
+  update
+  ctx
+  set w0 [wins]
+  set ::f_said {}
+  set ::f_log {}
+  lassign [inpix 0] px py
+  set r [pcall {wviewer::zoom_step $tok down 0 $px $py {} new}]
+  update
+  ctx
+  set w [wins]
+  check "FX14 (stalls on the tree before) strip 0 at X -8e307 to 8e307, one zoom-out step in the plot body (Ctrl+wheel down, the Z key, View > Zoom Out): the viewer ANSWERS, every end on every strip is a finite number, strip 0's X is left as it was (one step wider is more than a number can hold), strip 1's X and strip 0's Y took the step; one undo step, one line, nothing is said" \
+    [list $r [finite_all $w] [same_wins [list [lrange [lindex $w 0] 0 1]] {{-8e307 8e307}}] \
+          [same_wins [list [lrange [lindex $w 1] 0 1]] [list [lrange [lindex $w0 1] 0 1]]] \
+          [same_wins [list [lrange [lindex $w 0] 2 3]] [list [lrange [lindex $w0 0] 2 3]]] \
+          [depth] [llength [zlines]] $::f_said] \
+    {1 1 1 0 0 {2 0} 1 {}}
+  # every window the step would move is that wide: the X of both strips and the
+  # Y of the pointed one. The gesture moves no strip, so it is no step
+  fresh
+  pcall {wviewer::zoom_to $tok {0 {x1 -8e307 x2 8e307 y1 -8e307 y2 8e307} 1 {x1 -8e307 x2 8e307}}}
+  update
+  ctx
+  set w0 [wins]
+  set m0 [model]
+  set d0 [depth]
+  set ::f_said {}
+  set ::f_log {}
+  lassign [inpix 0] px py
+  set r [pcall {wviewer::zoom_step $tok down 0 $px $py {} new}]
+  update
+  ctx
+  check "FX15 (stalls on the tree before) both strips at X -8e307 to 8e307 and strip 0 at that Y too, one zoom-out step in the body of strip 0: 0, every strip shows what it showed and the model holds what it held, NO undo step, NO line, nothing is said; and one zoom-IN step after it is a step as ever" \
+    [list $r [same_wins [wins] $w0] [expr {[model] eq $m0}] [expr {[depth] eq $d0}] [zlines] $::f_said \
+          [pcall {wviewer::zoom_step $tok up 0 $px $py {} new}] [finite_all [wins]] [expr {![same_wins [wins] $w0]}] [llength [zlines]]] \
+    {0 1 1 1 {} {} 1 1 1 1}
+  # the X pan, Shift+wheel, thirteen notches toward larger X from that window:
+  # the thirteenth would put X max past the largest number
+  fresh
+  pcall {wviewer::zoom_to $tok {0 {x1 -8e307 x2 8e307} 1 {x1 -8e307 x2 8e307}}}
+  update
+  ctx
+  set ::f_said {}
+  lassign [inpix 0] px py
+  for {set i_ 1} {$i_ <= 12} {incr i_} { wheel shift up $px $py }
+  ctx
+  set w12 [wins]
+  wheel shift up $px $py
+  ctx
+  set w13 [wins]
+  check "FX16 (stalls on the tree before) both strips at X -8e307 to 8e307, thirteen notches of the X pan (Shift+wheel up): the viewer ANSWERS after each, twelve move the window (X max past 1.7e308, still a finite number), the THIRTEENTH MOVES NOTHING, every end is a finite number, nothing is said; a notch the other way moves it back" \
+    [list [finite_all $w12] [expr {[lindex $w12 0 1] > 1.7e308 && [lindex $w12 1 1] > 1.7e308}] [same_wins $w13 $w12] [finite_all $w13] $::f_said \
+          [pcall {wviewer::pan_x $tok up 0}] [pcall {wviewer::pan_x $tok down 0}] [expr {[lindex [wins] 0 1] < [lindex $w12 0 1]}]] \
+    {1 1 1 1 {} 0 1 1}
+
   trace remove execution wviewer::log_action enter f_logspy
   trace remove execution wviewer::echo enter f_sayspy
   check "FV9 no error reached Tk's background handler in any row" $::f_bg {}
@@ -1697,7 +1989,7 @@ if {$::have_x && [winfo exists .drw]} {
   catch {wviewer::close $tok}
   update
 } else {
-  puts "skip: FV* FF* FU* FL* FS* -- the real viewer needs a display (rows FV0, FV1, FV9, FF0 to FF11, FU0 to FU31, FL1 to FL12, FX1 to FX8, FS0 to FS3 and FT0 to FT8 did not run on this arm)"
+  puts "skip: FV* FF* FU* FL* FS* -- the real viewer needs a display (rows FV0, FV1, FV9, FF0 to FF11, FU0 to FU31, FL1 to FL12, FX1 to FX16, FS0 to FS3 and FT0 to FT11 did not run on this arm)"
 }
 
 } bigerr]} {

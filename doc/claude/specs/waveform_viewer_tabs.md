@@ -757,6 +757,15 @@ Filled 2026-10-15 at `948f8e86`, from the code and the commits, not from memory.
   moved or not after the switch as before it. `view`, the four ends as read
   (`wviewer::tab_view_read`, `wviewer::tab_view_apply`), is kept only for a tab whose
   strips answered no record. None of these fields is saved (`wviewer::tabs_serialize`).
+  **Added 2026-12-06 (issue 1922, the repair pass R3):** `seen` names each strip by its
+  traces, so a write that changes the traces of a tab that is not on screen has to take
+  `seen` with it. `wviewer::graphs_rewrite` (the keep of `wviewer::hold_manual`, the
+  release of `wviewer::hold_release`) does: each hidden record's `seen` follows the
+  rewrite of its strips (`wviewer::view_follow`), as `wviewer::drawn_follow` does for the
+  tab on screen. Before it a box made in a tab was lost when a run's plot kept the
+  waveforms, or Ctrl-R released them, while another tab was on screen (rows FT9, FT10 of
+  `test_wave_fit_zoom_undo_1922`; FT11 holds the tab that comes forward when the tab on
+  screen is closed).
   A wheel burst ends at a tab switch (`wviewer::tab_drop_transients`). Rows FP13 and FT0
   to FT8 of `tests/headless/test_wave_fit_zoom_undo_1922.tcl`, ZU12 of
   `tests/headless/test_wave_zoom_steps_1917.tcl`.

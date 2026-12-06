@@ -184,6 +184,37 @@ tree before it.
 The new sentences are quoted in the spec (`waveform_viewer.md`, "The repairs after the
 review pass") and in the receipt, for the user to confirm with those of Open 4.
 
+## The repair pass after the second review (R3, 2026-12-06, receipt `R3-fix.md`)
+
+A reviewer went over the repairs above before the gate (`review_R_viewer.md`: 1 high, 2
+medium, 7 low). Cured here, each with a row; no sentence is new and none changed.
+
+- **A zoom made by hand in a tab was lost when the traces of that tab were kept or
+  released while it was hidden (H1, a regression of V2).** A keep (a finished run's plot
+  under Replace, a Direct Plot, the overlay key: `wviewer::hold_manual`) and a release
+  (Ctrl-R: `wviewer::hold_release`) rewrite the traces of every tab
+  (`wviewer::graphs_rewrite`). The view the hidden tab was left with (`seen`) kept the
+  trace names of the freeze, so no strip of the tab that came back matched it and the tab
+  came back fitted. Now each hidden record's `seen` follows the rewrite
+  (`wviewer::view_follow`), as `wviewer::drawn_follow` does for the tab on screen. The
+  judge is the same gestures with no tab switch. Rows FT9 (the keep, both kinds), FT10
+  (the release).
+- **The body zoom-out and the X pan wrote a window nobody judged (M1, a stall).** From X
+  -8e307 to 8e307 one zoom-out step in the plot body, or the thirteenth notch of the X
+  pan, never came back. `wviewer::step_ends` judges the window a step worked out
+  (`wviewer::finite_num`, `wviewer::ends_why`); `wviewer::wheel_zoom`'s body arm and
+  `wviewer::pan_x` leave an axis it refuses as it is and say nothing, as the one-axis
+  arms do. A gesture that moved no strip is no step and no line. Rows FX14, FX15, FX16.
+- **`wviewer::apply_range` judged two ends only when both came in one call (M2).** An end
+  given alone is judged with the end the strip's model holds, before anything is
+  written. Rows FX10, FX13.
+- **The Axes dialog judges and orders only a pair the user changed in it (L1, L2).**
+  Rows FX9, FX12.
+- **A wheel notch of the Y pan at the end of the number line says nothing (L3).** Row
+  FX11.
+- **The tab that comes forward when the tab on screen is closed (L4)** has a row of its
+  own, FT11. `dataser` is declared in the namespace header (L5).
+
 ## Rows
 
 `tests/headless/test_wave_fit_zoom_undo_1922.tcl`, in both lists of
@@ -262,8 +293,10 @@ view state"): it now asks for one point.
 - A tab that is not on screen keeps an axis the engine moved there (a box, a drag, a
   pan), as the tab on screen keeps it when a run arrives; an axis nobody moved is
   fitted, as there.
-- A window so wide that a later zoom out passes the largest number is not refused: the
-  doors judge the window asked for, not the ones that follow it.
+- A window so wide that a later zoom out passes the largest number is taken by the
+  doors, which judge the window asked for. Since the repair pass R3 the viewer's own
+  steps from it (the body zoom, the X pan, the Y pan) leave an axis they cannot move
+  as it is; the engine's own gestures were not changed.
 - The step is told by the windows the rects read. A gesture of the engine that changes
   something else on a rect and no window is no step.
 - `u` after a pan that follows a zoom takes back the zoom, and the pan's window with it:

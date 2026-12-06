@@ -597,6 +597,46 @@ and the input-binding table already do everything the RMB path needs).
   number in plain decimal digits with no sign, blank or leading zero, for
   example {0 {x1 0 x2 1}}` (`zoom_to`).
 
+  **The repair pass after the second review (R3, 2026-12-06).**
+  *A step of the viewer writes no window the doors would refuse*
+  (`wviewer::step_ends`). The body zoom (Ctrl+wheel in the plot, the Z key,
+  View > Zoom Out: `wviewer::wheel_zoom` through `wviewer::zoom_about`) and
+  the X pan (`wviewer::pan_x`, `wviewer::pan_about`) worked a new window out
+  and wrote it unjudged: from X -8e307 to 8e307, a window the doors take, one
+  zoom-out step wrote two ends further apart than a number can hold and the
+  thirteenth pan notch wrote `Inf`, and the viewer never answered again
+  (measured; from the fitted window it took 3181 zoom-out steps). Now an
+  axis of a strip whose new ends are no finite numbers, are one number, or
+  are further apart than a number can hold is left as it is, as the one-axis
+  arms leave a strip the engine answers nothing for
+  (`wviewer::axis_wheel_window`); the other axes and strips of the gesture
+  take the step. Nothing is said. A gesture that moved no strip is no undo
+  step and no log line (`wviewer::zoom_step`).
+  *`wviewer::apply_range` judges an end given alone with the end the strip's
+  model holds*: `-1e308 1` and then the one end `1e308` is refused with the
+  sentence of two ends too far apart, `0.2 0.5` and then the one end `0.5`
+  with the sentence of two equal ends, and then the one end `0.9` puts the
+  pair in order (`0.5 0.9`) as when both are typed. An end beside an
+  automatic end (the model holds no number) is written as it comes. No
+  sentence is new.
+  *A notch of the wheel's Y pan that would pass the end of the number line
+  moves nothing and says nothing* (`how` `pan`): the sentence about a number
+  to type is for a typed value.
+  *Graph > Axes... judges and orders only a pair the user changed in it*
+  (`wviewer::axes_ok`): a pair whose two fields still read what the strip's
+  model holds is written back as it stands. So a strip whose model holds two
+  equal X limits (a saved state of an earlier version) takes a Y-only edit,
+  and a Y the wheel's pan left the larger first is not turned by an edit of
+  X.
+  *The traces of a tab kept or released while it is not on screen*: see the
+  tab that comes back, above. `wviewer::graphs_rewrite` writes the traces of
+  every tab (a keep, `wviewer::hold_manual`; a release,
+  `wviewer::hold_release`), and the view a hidden tab was left with (`seen`)
+  names its strips by their traces, so it follows the rewrite
+  (`wviewer::view_follow`) as the drawn record of the tab on screen does
+  (`wviewer::drawn_follow`). Left behind, no strip of the tab that came back
+  matched its record and a zoom made by hand in that tab was lost.
+
   Rows of `tests/headless/test_wave_fit_zoom_undo_1922.tcl`: FP and FD (both
   arms: `wviewer::zoom_moved`, `wviewer::zoom_wins_ok`, `wviewer::zoom_note`
   with its callees replaced), FF (Fit: the model, the next run with signals

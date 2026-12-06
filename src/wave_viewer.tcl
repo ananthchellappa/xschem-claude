@@ -806,6 +806,11 @@ namespace eval wviewer {
   # step and the start of the next of the same burst.
   variable zoomstep;    array set zoomstep {}
   variable zoom_gap 500
+  # how many loads of NEW data each window has drawn (wviewer::attach_raw
+  # raises it, wviewer::data_serial reads it, wviewer::forget drops it): a tab
+  # that is not on screen learns from it that a run arrived meanwhile
+  # (wviewer::tab_freeze, wviewer::tab_keep)
+  variable dataser;     array set dataser {}
   # how many earlier results the undo history ALONE keeps loaded, per window
   # (issue 1780, Open 5 as ruled; wviewer::hist_keep): the kept copies that no
   # trace on screen names any more and a step of the history still does. Not a
@@ -5720,7 +5725,8 @@ proc wviewer::drawn_follow {token old new} {
 # Write `fn` (a command prefix that takes a strip list and answers one) over
 # the strips of EVERY tab of `token`: the tab shown, through set_graphs and
 # with the drawn record following (drawn_follow), and each tab that is not, in
-# its frozen record. Answers 1 when anything changed.
+# its frozen record, whose view of its strips follows too (view_follow).
+# Answers 1 when anything changed.
 proc wviewer::graphs_rewrite {token fn} {
   variable tabstash
   set changed 0
@@ -5745,6 +5751,15 @@ proc wviewer::graphs_rewrite {token fn} {
           if {$g1 ne $g0} {
             dict set lay graphs $g1
             dict set rec layout $lay
+            # the view the tab was left with (wviewer::tab_freeze's `seen`)
+            # names its strips by their traces: it follows the rewrite as the
+            # drawn record of the tab on screen does. Left naming the traces
+            # of the freeze, no strip of the tab that comes back matched it
+            # (wviewer::view_map) and a zoom made by hand in that tab was lost
+            # at a keep or a release made while it was hidden.
+            if {[dict exists $rec seen]} {
+              dict set rec seen [wviewer::view_follow [dict get $rec seen] $g0 $g1]
+            }
             set hit 1
           }
         }
@@ -25310,6 +25325,10 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
   foreach k {x1 x2 y1 y2} {
     set v [set $k]
     if {$v ne {} && ![wviewer::finite_num $v]} {
+      # a notch of the wheel's pan that would pass the end of the number line
+      # moves nothing and says nothing: the sentence below is for a value
+      # somebody typed
+      if {$how eq {pan}} { return 0 }
       wviewer::echo "wviewer::apply_range: $k '$v' is not a finite number; [wviewer::num_cure] (or {} to leave that end as it is). Nothing was changed." error
       return 0
     }
@@ -25321,10 +25340,24 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
   # two ends given the larger first are put in order, for a command typed or
   # scripted (`how` typed); the wheel's pan (`how` pan) hands on the window
   # the strip shows, moved, and an axis the engine reversed stays reversed.
+  #
+  # AN END NOT GIVEN IS THE ONE THE STRIP'S MODEL HOLDS, and the pair is judged
+  # as it will stand once the given end is written. Judged only when both came
+  # in one call, `-1e308 1` and then the one end `1e308` wrote the window the
+  # line above refuses (the redraw never came back), `0.2 0.5` and then the one
+  # end `0.5` a window of no width, and then the one end `0.9` an axis the
+  # larger first. An end the model holds no finite number for (an automatic
+  # axis) gives nothing to judge by, and the given end is written as it comes.
+  set G0 [lindex $gs $gi]
   foreach {ka kb} {x1 x2 y1 y2} {
     set va [set $ka]
     set vb [set $kb]
-    if {$va eq {} || $vb eq {}} { continue }
+    if {$va eq {} && $vb eq {}} { continue }
+    if {$va eq {} || $vb eq {}} {
+      set held [wviewer::dget $G0 [expr {$va eq {} ? $ka : $kb}] {}]
+      if {![wviewer::finite_num $held]} { continue }
+      if {$va eq {}} { set va [wviewer::num_plain $held] } else { set vb [wviewer::num_plain $held] }
+    }
     set why [wviewer::ends_why $va $vb]
     if {$why eq {far}} {
       wviewer::echo "wviewer::apply_range: $ka '$va' and $kb '$vb' are further apart than a number can hold; give two ends closer together. Nothing was changed." error
@@ -25369,6 +25402,32 @@ proc wviewer::zoom_about {lo hi a f} {
     set a [expr {($lo + $hi) / 2.0}]
   } elseif {$a < $lo} { set a $lo } elseif {$a > $hi} { set a $hi }
   return [list [expr {$a - ($a - $lo) * $f}] [expr {$a + ($hi - $a) * $f}]]
+}
+
+# PURE: the range [lo,hi] moved by the share `k` of its own span (0.05: a
+# twentieth toward larger values, -0.05 toward smaller). Returns the new
+# {lo hi}.
+proc wviewer::pan_about {lo hi k} {
+  set d [expr {$k * ($hi - $lo)}]
+  return [list [expr {$lo + $d}] [expr {$hi + $d}]]
+}
+
+# PURE: the two ends a step of the viewer worked out for one axis (`cmd`, a
+# command that answers `{lo hi}`: wviewer::zoom_about, wviewer::pan_about), or
+# {} when the engine cannot draw that window: an end that is no finite number
+# (wviewer::finite_num), two ends that are one number or further apart than a
+# number can hold (wviewer::ends_why), or a command that failed. The body zoom
+# (wviewer::wheel_zoom) and the X pan (wviewer::pan_x) then leave that axis of
+# the strip as it is and say nothing, as the one-axis arms do for a strip the
+# engine answers nothing for (wviewer::axis_wheel_window). Written unjudged,
+# one zoom-out step from a window near the largest number, or a pan notch past
+# it, never came back: the engine's redraw does not end on such a window.
+proc wviewer::step_ends {cmd} {
+  if {[catch {{*}$cmd} w] || [catch {llength $w} n] || $n != 2} { return {} }
+  lassign $w a b
+  if {![wviewer::finite_num $a] || ![wviewer::finite_num $b]} { return {} }
+  if {[wviewer::ends_why $a $b] ne {}} { return {} }
+  return $w
 }
 
 # ONE CTRL+wheel click's new window for strip `gi`'s `axis` (x|y), anchored at
@@ -25522,18 +25581,25 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
         set changed 1
       }
     } else {
+      # a new window the engine cannot draw is not written (wviewer::step_ends):
+      # that axis of the strip is left as it is, as the one-axis arms above
+      # leave a strip the engine answers nothing for
       if {$ax1 ne {} && $ax2 ne {}} {
-        lassign [wviewer::zoom_about $ax1 $ax2 $anx $f] nx1 nx2
-        dict set G x1 $nx1
-        dict set G x2 $nx2
-        set changed 1
+        set w [wviewer::step_ends [list wviewer::zoom_about $ax1 $ax2 $anx $f]]
+        if {[llength $w] == 2} {
+          dict set G x1 [lindex $w 0]
+          dict set G x2 [lindex $w 1]
+          set changed 1
+        }
       }
       if {$t == $gi && $ay1 ne {} && $ay2 ne {}} {
-        lassign [wviewer::zoom_about $ay1 $ay2 $any $f] ny1 ny2
-        dict set G y1 $ny1
-        dict set G y2 $ny2
-        set changed 1
-        set ymine 1
+        set w [wviewer::step_ends [list wviewer::zoom_about $ay1 $ay2 $any $f]]
+        if {[llength $w] == 2} {
+          dict set G y1 [lindex $w 0]
+          dict set G y2 [lindex $w 1]
+          set changed 1
+          set ymine 1
+        }
       }
     }
     set gs [lreplace $gs $t $t $G]
@@ -25992,11 +26058,16 @@ proc wviewer::pan_x {token dir {gi {}}} {
       if {$v ne {}} { dict set G $k $v }
     }
     if {$ax1 ne {} && $ax2 ne {}} {
-      set d [expr {0.05 * ($ax2 - $ax1)}]
-      if {$dir eq {down} || $dir eq {left}} { set d [expr {-$d}] }
-      dict set G x1 [expr {$ax1 + $d}]
-      dict set G x2 [expr {$ax2 + $d}]
-      set changed 1
+      # a notch that would pass the end of the number line moves this strip
+      # nowhere (wviewer::step_ends): with an infinite end on its rect the
+      # engine's redraw never came back
+      set w [wviewer::step_ends [list wviewer::pan_about $ax1 $ax2 \
+               [expr {$dir eq {down} || $dir eq {left} ? -0.05 : 0.05}]]]
+      if {[llength $w] == 2} {
+        dict set G x1 [lindex $w 0]
+        dict set G x2 [lindex $w 1]
+        set changed 1
+      }
     }
     set gs [lreplace $gs $t $t $G]
     dict set mine $t xy
@@ -27336,8 +27407,18 @@ proc wviewer::axes_ok {token} {
   # the repairs after the review pass: the two limits of an axis are judged
   # together, as wviewer::zoom_to judges its two ends (wviewer::ends_why):
   # equal limits and limits too far apart leave the dialog up with nothing
-  # changed, limits typed the larger first are put in order
+  # changed, limits typed the larger first are put in order.
+  # ONLY A PAIR THE USER CHANGED IN THE DIALOG is judged and ordered: a pair
+  # whose two fields still read what the strip's model holds (what
+  # wviewer::axes_load put there) is written back as it stands. Judged
+  # anyway, a strip whose model held two equal X limits (a saved state of an
+  # earlier version) refused a Y-only edit with a sentence about X, and a Y
+  # the wheel's pan left the larger first (wviewer::apply_range, `how` pan)
+  # was flipped by an edit of X.
+  set G0 [lindex $gs $gi]
   foreach {ia ib} {0 1 2 3} {la lb} {{X min} {X max} {Y min} {Y max}} {ea eb} {x1 x2 y1 y2} {
+    if {[string trim [$w.$ea get]] eq [wviewer::dget $G0 $ea {}]
+        && [string trim [$w.$eb get]] eq [wviewer::dget $G0 $eb {}]} { continue }
     set va [lindex $vals $ia]
     set vb [lindex $vals $ib]
     if {$va eq {} || $vb eq {}} { continue }

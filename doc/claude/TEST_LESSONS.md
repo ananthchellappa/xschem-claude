@@ -1477,7 +1477,9 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
     the run ends at that row by `timeout` and every later row is unseen. Hold the door
     with recorders in place of the calls that reach the engine (band FX of
     `test_wave_fit_zoom_undo_1922`), and put a row that must go through the engine last
-    (its FX8); the red is the probe's `rc=124`.
+    (its FX8); the red is the probe's `rc=124`. `run_suites.sh` prints no row of a suite
+    it ends with `TIMEOUT`: take that red log through `gated_xschem.sh ... --script
+    <suite>.tcl` under `timeout`, which keeps the `ok:` and `FAIL:` lines before the stall.
 
 ## 7. Scope
 
