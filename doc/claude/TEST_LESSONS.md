@@ -1157,10 +1157,27 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   **When the default tool changes, list what the product does differently with it and
   find the row that drives each difference unforced.**
 - **`test_ase_optier_0963` is minutes long on ngspice 45.2**: one run of the shipped
-  bandgap bench took 33 s there and 0.6 s on the user's build (2026-12-05, loaded machine,
-  low priority), the whole suite 185 to 262 s against 12 s. `run_suites.sh` stops a suite at
-  200 s, so with 45.2 first on PATH give it `SUITE_TIMEOUT=1200`; a `TIMEOUT` without it is
-  not a red.
+  bandgap bench is about half a minute there and under a second on the user's build
+  (2026-12-05, loaded machine, low priority), so the whole suite is minutes against
+  seconds, near or past the bound at which `run_suites.sh` stops a suite and longer the
+  higher the load. With 45.2 first on PATH give it `SUITE_TIMEOUT=1200`; a `TIMEOUT`
+  without it is not a red. The first write-up quoted a range of seconds, and the next
+  run under load was already past it: a time nothing re-measures is written as its order
+  of size, with the day and the conditions.
+- **A sentence about what a run draws is checked in every state of the seed, not in the
+  plain one** (issue 1920, the close pass). The note of a campaign with no seed and the
+  footer of the Tran form were made true for a bench with no seed anywhere and stayed
+  untrue for a seed row in the bench's own options (a number, or `random`) and for the
+  seed ASE-L adds to an ordinary run. List the places a setting can come from (here
+  `ase::seed_source`: the campaign, the options, a value that asks for a new seed, the
+  default, none), and give each one a row that RUNS: rows NS6 to NS10 of
+  `test_ase_real_sim_1920` run the campaign or the bench and compare the draws with the
+  sentence, with the same expectation on both simulators.
+- **A section that names its binaries by path never runs the one on PATH, and `ok: …
+  SKIPPED` is a passed check** (section EE of `test_ase_campaign_1462`, issue 1920). Add
+  the resolved command as an entry, take per-binary expectations from a measurement of
+  that binary (`tests/headless/sim_kind.tcl`), and print `skip:` for an entry that does
+  not run; a row (EE10) counts what a skipped entry scored.
 - **Known flakes, as CLAUDE.md pointed at them until 2026-11-28**: `test_ase_optier_0963`
   (rows `X1`/`X2`/`X7`, intermittent inside a full T1 only, on a quiet machine too; a
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off

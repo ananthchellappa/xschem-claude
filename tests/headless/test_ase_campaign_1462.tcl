@@ -88,6 +88,8 @@ proc check {name got exp} {
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 source [file join $here scratch.tcl]
+## which kind the simulator on PATH is, for its entry of section EE (issue 1920)
+source [file join $here sim_kind.tcl]
 set scratch [test_scratch campaign1462]
 catch {test_sim_registry_isolate}
 
@@ -638,7 +640,7 @@ check {SR7b and the sentence the Tran form shows follows it} \
     if {[catch {dict get $r sentences} v]} { return "NOREPORT:$r" }
     return $v
   }} [sr_report sweep [c_sweep enabled 1 seed 2147483648 axes {{kind temp values {27}}}]]] \
-  {{RTS noise repeats exactly under a seed; with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}}
+  {{RTS noise repeats exactly under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}}
 
 check {SR7c a backend with no range keeps the answer it had: an options row of its\
  seed option's name counts, whatever it holds} \
@@ -1788,6 +1790,29 @@ check {NT4 an unseeded campaign is told what each kind of simulator then draws, 
     [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]] 1] \
   {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
 
+## ISSUE 1920, THE BENCH'S OWN OPTIONS. Every point's deck carries the options
+## row, so with a seed row there the sentence above is untrue on either kind of
+## simulator: an honoured value gives every point the same draws, `random`
+## fresh ones. The campaign's own seed replaces the row in every point
+## (ase::campaign_shard_state), so with one the note is the seeded one. Rows
+## NS6 to NS8 of test_ase_real_sim_1920 hold these against campaigns that run.
+proc nt_note {opts args} {
+  return [lindex [c_ans ase::campaign_notes ngspice \
+    [c_state options $opts sweep [c_sweep enabled 1 {*}$args axes {{kind temp values {27 27}}}]]] 1]
+}
+check {NT4b a campaign with no seed on a bench whose options set a seed the simulator honours is told that every point carries it and draws the same, and that a seed of the campaign's own is the cure} \
+  [nt_note {{name seed value 5}}] \
+  {campaign: this campaign has no seed of its own and the bench's options set seed to 5, which every point's deck carries: what follows the seed is drawn the same at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run}
+check {NT4c with seed random in the bench's options it is told that every point draws afresh} \
+  [nt_note {{name seed value random}}] \
+  {campaign: this campaign has no seed of its own and the bench's options set seed to random, which every point's deck carries: what follows the seed is drawn afresh at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run}
+check {NT4d an options row the simulator would throw away changes nothing in what an unseeded campaign is told, and under the campaign's own seed the note is the seeded one, whatever the options hold} \
+  [list [expr {[nt_note {{name seed value 0}}] eq [nt_note {}]}] \
+        [string match {campaign: this campaign has no seed, so nothing here seeds*} [nt_note {}]] \
+        [nt_note {{name seed value random}} seed 500] [nt_note {{name seed value 5}} seed 500]] \
+  [list 1 1 {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer} \
+            {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer}]
+
 check {NT5 a seeded campaign is told the per-shard rule, and both of the seed's caveats} \
   [lrange [c_ans ase::campaign_notes ngspice \
     [c_state sweep [c_sweep enabled 1 seed 500 axes {{kind temp values {27}}}]]] 1 end] \
@@ -1803,14 +1828,51 @@ check {NT5 a seeded campaign is told the per-shard rule, and both of the seed's 
 # and the campaign's claim -- that each axis reaches the answer -- is checked
 # against physics rather than against a fixture.
 
+#
+# ISSUE 1920: THE SIMULATOR `ngspice` RESOLVES TO IS AN ENTRY TOO (`path`). The
+# first two are named by path, and neither need be the one a run starts: on
+# the day the command became the user's own build this section ran two other
+# binaries and never that one. And AN ENTRY THAT DOES NOT RUN IS A `skip:`
+# LINE, NOT A PASSED CHECK: a missing binary was printed as `ok:` and counted.
+# The `path` entry is skipped by name when it is the binary an entry before it
+# ran. Row EE10 holds both.
+
 if {[catch {
+set EEPATH [lindex [sim_kind_bin] 0]
 set EEBINS [list apt /usr/bin/ngspice \
-                 fork /home/analog/dev/ngspice/build-ver_50/src/ngspice]
+                 fork /home/analog/dev/ngspice/build-ver_50/src/ngspice \
+                 path $EEPATH]
+set EE_RAN {} ; set EE_OUT {}
 foreach {eetag eebin} $EEBINS {
-  if {![file executable $eebin]} {
-    puts "ok:   EE0/$eetag SKIPPED -- no binary at $eebin"
-    incr npass
+  set ee_n0 [expr {$npass + $fail}]
+  set ee_why {}
+  if {$eebin eq {}} {
+    set ee_why "there is no ngspice on PATH"
+  } elseif {![file executable $eebin]} {
+    set ee_why "there is no binary at $eebin"
+  } elseif {[lsearch -exact $EE_RAN [file normalize $eebin]] >= 0} {
+    set ee_why "the simulator on PATH is $eebin, the binary an entry above ran"
+  }
+  if {$ee_why ne {}} {
+    puts "skip: EE1/$eetag to EE9/$eetag, section EE on the entry `$eetag`: $ee_why"
+    lappend EE_OUT [list $eetag [expr {$npass + $fail - $ee_n0}]]
     continue
+  }
+  lappend EE_RAN [file normalize $eebin]
+  ## WHICH ANSWERS THIS BINARY OWES TO ROWS EE5 AND EE6. The two entries named
+  ## by path are known. The one on PATH is asked, by the helper's own decks:
+  ## its version word for `var()`, which arrived in ngspice-46, and two starts
+  ## of a deck with no seed for where its start-up stream is seeded from.
+  set ee_var  [expr {$eetag eq {apt} ? {1 0} : {0 1}}]
+  set ee_init [expr {$eetag eq {apt} ? {1 1 1 0 1 0} : {0 1 1 1 1 1}}]
+  if {$eetag eq {path}} {
+    set ee_ver {}
+    if {[regexp {ngspice-0*(\d+)} [sim_kind_banner] -> ee_d]} { set ee_ver $ee_d }
+    set ee_kind [sim_kind_unseeded [file join $scratch eesimkind]]
+    puts "MEASURE EE/path simulator=[sim_kind_banner] ($eebin) a-deck-with-no-seed=$ee_kind"
+    set ee_var [expr {$ee_ver eq {} ? {THE-VERSION-WAS-NOT-READ} : $ee_ver < 46 ? {1 0} : {0 1}}]
+    set ee_init [expr {$ee_kind eq {afresh} ? {1 1 1 0 1 0} :
+                       $ee_kind eq {repeats} ? {0 1 1 1 1 1} : "THE-KIND-WAS-NOT-MEASURED:$ee_kind"}]
   }
   catch {ase::sim_register ee$eetag $eebin}
   set eedir [file join $scratch ee$eetag]
@@ -1954,7 +2016,7 @@ foreach {eetag eebin} $EEBINS {
       if {$tag eq {apt}} { return [list $fatal $worked] }
       return [list $fatal $worked]
     }} $eebin $eedir $eetag] \
-    [expr {$eetag eq {apt} ? {1 0} : {0 1}}]
+    $ee_var
 
   ## ⚠ AND THE SIXTH ACCEPTED-AND-INERT CASE, ON THE REAL BINARY: on 45.2
   ## `setseed` in `<rundir>/.spiceinit` is accepted, says nothing, and seeds
@@ -2018,7 +2080,7 @@ foreach {eetag eebin} $EEBINS {
                    [expr {[string is double -strict $c1] && [string is double -strict $o1]}] \
                    [expr {$i1 eq $c1}] [expr {$o1 eq $o2 && $o1 ne $i1}] $ow]
     }} $eebin $eedir] \
-    [expr {$eetag eq {apt} ? {1 1 1 0 1 0} : {0 1 1 1 1 1}}]
+    $ee_init
 
   ## ⚠ 1469 ON THE REAL BINARY. A campaign seeded at the TOP of the range whose two
   ## points differ ONLY by their seed (the resistor is the simulator's own
@@ -2123,6 +2185,11 @@ foreach {eetag eebin} $EEBINS {
                    [llength [glob -nocomplain -directory $dir *.spice]]]
     }} $eetag [file join $eedir srpast]] {refused badseed 0 0}
 }
+set ee_counted 0
+foreach o $EE_OUT { if {[lindex $o 1] != 0} { incr ee_counted } }
+check {EE10 the simulator `ngspice` resolves to is one this section ran, and an entry that did not run is a skip: line that scored no check} \
+  [list [expr {$EEPATH eq {} || [lsearch -exact $EE_RAN [file normalize $EEPATH]] >= 0}] $ee_counted] \
+  {1 0}
 } eeerr]} { check {EE0 section EE ran to the end} "RAISED:$eeerr" {} }
 
 if {$fail} { puts "RESULT: $fail FAILED ($npass passed)" } \

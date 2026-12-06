@@ -910,11 +910,40 @@ set GS1 [g_foot {}]
 check "GS1 the seed sentences are core's report, verbatim, split by kind" \
   [list [expr {[lindex $GS1 0] eq [lindex $GS1 1]}] \
         [string match {White noise does not follow the seed*} [lindex $GS1 0]] \
-        [string match {*repeat exactly under a seed; with none in the deck*draws the same on every run.} [lindex $GS1 0]]] {1 1 1}
+        [string match {*repeat exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} [lindex $GS1 0]]] {1 1 1}
 set GS2 [g_foot {{name seed value 5}}]
 check "GS2 with a seed on the bench they say what repeats exactly" \
   [list [expr {[lindex $GS2 0] eq [lindex $GS2 1]}] \
         [string match {*repeat exactly under the seed.} [lindex $GS2 0]]] {1 1}
+## ISSUE 1920: `seed random` in the bench's options is neither a seed nor a deck
+## without one. The footer said what a deck with no seed does, which is untrue
+## on a simulator that starts from a fixed value: there the row draws afresh.
+set GS2B [g_foot {{name seed value random}}]
+check "GS2b with seed random in the bench's options they say the kinds a seed repeats are drawn afresh on every run, and where to set a number" \
+  [list [expr {[lindex $GS2B 0] eq [lindex $GS2B 1]}] \
+        [string match {*Random sources and RTS noise are drawn afresh on every run, because the bench's options set seed to random; give seed a number there (Simulation > Options…) and they repeat exactly.} [lindex $GS2B 0]] \
+        [regexp -all {with none in the deck} [lindex $GS2B 0]]] {1 1 0}
+## GS2c -- THE FOOTER READS THE NETLIST THE NEXT RUN RENDERS FROM (issue 1920).
+## The seed ASE-L adds goes only into a deck whose netlist sets none
+## (ase::run_seed_line), so over a netlist that sets the seed itself the footer
+## must not speak of it. The control is core's report asked without a netlist,
+## which does. The file is the one the options preview reads,
+## <run directory>/<cell>.spice, and it is put back as it was.
+set gs_nlf [file join $GRUN bench.spice]
+set gs_had [file isfile $gs_nlf] ; set gs_old {}
+if {$gs_had} { set f [::open $gs_nlf r] ; set gs_old [::read $f] ; ::close $f }
+set f [::open $gs_nlf w]
+puts $f "* a netlist that sets the seed itself\n.option seed=7\nr1 a 0 1k\n.end"
+::close $f
+set GS2C [g_foot {}]
+if {$gs_had} {
+  set f [::open $gs_nlf w] ; puts -nonewline $f $gs_old ; ::close $f
+} else {
+  file delete -force $gs_nlf
+}
+check "GS2c over a netlist that sets the seed itself the footer does not speak of a seed ASE-L adds, where core asked without the netlist does" \
+  [list [regexp -all {ASE-L adds} [lindex $GS2C 0]] [regexp -all {ASE-L adds} [lindex $GS2C 1]] \
+        [string match {*repeat exactly under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck*} [lindex $GS2C 0]]] {0 1 1}
 set GS3 [g_foot {{name notrnoise}}]
 check "GS3 with the kill switch armed its sentences follow, verbatim" \
   [list [expr {[lindex $GS3 0] eq [lindex $GS3 1]}] \
@@ -934,7 +963,7 @@ set GS4X [join [dict get [ase::stimuli_seed_report ngspice [ase::session_state $
 catch {ase::ui::chana_cancel $gkey}
 check "GS4 the footer follows the table as it is edited, before OK: an empty table says\
  nothing, and a random source once added says what it repeats" \
-  [list $GS4A [expr {$GS4B eq $GS4X}] [expr {$GS4B eq {Random sources repeat exactly under a seed; with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}}]] \
+  [list $GS4A [expr {$GS4B eq $GS4X}] [expr {$GS4B eq {Random sources repeat exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.}}]] \
   {{} 1 1}
 
 # ---------------------------------------------------------------------------

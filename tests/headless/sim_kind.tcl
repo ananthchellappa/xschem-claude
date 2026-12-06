@@ -35,10 +35,23 @@
 #
 # <dir> is a scratch directory of the caller. Each answer is measured once per
 # process and remembered.
+#
+# EVERY START OF THE SIMULATOR IS BOUNDED FROM OUTSIDE, the one that asks for
+# its version included: `exec` blocks, and the watchdog of scratch.tcl fires
+# only in the event loop, so a simulator that never returns would hang the
+# suite with no named outcome. ::sim_kind_bound is the bound in seconds; row K5
+# of test_ase_real_sim_1920 shortens it to show a start being given up.
 
 array set ::sim_kind_memo {}
+set ::sim_kind_bound 120
 
 proc sim_kind_bin {} { return [auto_execok ngspice] }
+
+## The words that bound one start, or {} where there is no `timeout` command.
+proc sim_kind_bounded {} {
+  if {[auto_execok timeout] eq {}} { return {} }
+  return [list timeout $::sim_kind_bound]
+}
 
 proc sim_kind_banner {} {
   if {[info exists ::sim_kind_memo(banner)]} { return $::sim_kind_memo(banner) }
@@ -46,7 +59,7 @@ proc sim_kind_banner {} {
   set ng [sim_kind_bin]
   if {$ng ne {}} {
     set out {}
-    catch {exec env -u DISPLAY {*}$ng --version </dev/null 2>@1} out
+    catch {exec env -u DISPLAY {*}[sim_kind_bounded] {*}$ng --version </dev/null 2>@1} out
     regexp {ngspice-[^\s:]+} $out w
   }
   set ::sim_kind_memo(banner) $w
@@ -62,13 +75,8 @@ proc sim_kind_run {dir name text} {
   file mkdir $dir
   set f [file join $dir $name]
   set fd [open $f w] ; puts -nonewline $fd $text ; close $fd
-  ## BOUNDED FROM OUTSIDE: `exec` blocks, and the watchdog of scratch.tcl fires
-  ## only in the event loop, so a simulator that never returns would hang the
-  ## suite with no named outcome.
-  set bound {}
-  if {[auto_execok timeout] ne {}} { set bound [list timeout 120] }
   set out {}
-  catch {exec env -u DISPLAY {*}$bound sh -c {cd "$1" && shift && exec "$@"} sh $dir \
+  catch {exec env -u DISPLAY {*}[sim_kind_bounded] sh -c {cd "$1" && shift && exec "$@"} sh $dir \
            {*}$ng -b $name </dev/null 2>@1} out
   return $out
 }

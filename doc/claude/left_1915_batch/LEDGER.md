@@ -276,3 +276,50 @@ Times are read from `date`.
   today); row G1 makes a stray `tests/untitled~.sch` from a hand run a counted failure of
   the next regression.
 - 21:47: checkpoint of the close pass; crew E, fix agent launched.
+- 21:46: while crew E works, the driver drafted the next group of cards for the page from
+  the open items of issue 1919 (`/home/analog/opx_spike/rulings_1915/new_cards_draft.py`:
+  the netlist abort, the `sens` form, the OP Analyzer's unanswered solve and its 5 s
+  limit, the loose wire end of `test_rotate_stretch_short_0104`, the regression's start
+  folder). Not yet checked against the code by a second reader; not published.
+- 22:20: crew E, fix agent back after 36 minutes (`receipts/E-fix.md`); Tcl only, no C,
+  no rebuild. `ase::campaign_noseed_note` (said by `ase::campaign_notes`), the unseeded
+  arm of `noise_seed_sentences` and the Seed label of the Campaign form now say what is
+  true on both simulators; quiz `campaign-no-seed`; new suite `test_ase_real_sim_1920`
+  (bands K, D, BG, NS: shape `d` of `ase::op_save_tier` on a real simulator) and helper
+  `tests/headless/sim_kind.tcl`; `test_op_dump_altshow` registered; rows R3, R4, R5, X5 of
+  `test_ase_optier_0963` and RS5 of `test_ase_run_seed` say what they mean on both
+  simulators. Measured on the user's build and on 45.2. The user's: whether the product
+  should know its simulator's kind; **on the user's build a campaign with no seed gives
+  every point the same sample** (should ASE-L seed it itself?); the words of three
+  sentences. New, described: `ase::stimuli_seeded` ignores the default seed of an ordinary
+  run (the Tran form speaks of a deck with no seed while the deck carries one); section EE
+  of `test_ase_campaign_1462` names simulators by fixed paths and counts a missing one as
+  a pass.
+- 22:22: checkpoint of crew E's fix pass; verify agent launched.
+- crew E, verify agent back (`receipts/E-verify.md`): no blocker, four shoulds, six notes.
+  Every changed or new case passes driver-shaped on 45.2 as well; breaks on purpose turn
+  R7, K1, K2, NS3 and the dump rows red. **Reproduced through the Campaign form's Run: on
+  the user's build a campaign with no seed draws one sample for every point, in every
+  run** (on 45.2 every point and run differs; with a Seed both give each point its own
+  draw and repeat it). Shoulds: the campaign note and the Tran footer are untrue when the
+  bench's own options carry a seed row (`seed random`, `seed 5`); `ase::stimuli_seeded`
+  ignores the default seed of an ordinary run; section EE of `test_ase_campaign_1462`
+  runs two binaries by fixed path, never the one on PATH, and scores a missing one as a
+  pass. The user's: whether ASE-L seeds a no-seed campaign itself on such a simulator;
+  whether the product measures its simulator's kind; the words; the taller note.
+- crew E, close agent launched (the four shoulds, notes 5, 7, 9).
+- 23:11: crew E, close agent back after 32 minutes (`receipts/E2-fix.md`); Tcl only. New
+  `ase::seed_source` (campaign, options, fresh, default, none) and `ase::campaign_seed_fresh`
+  with the ngspice hook of that name; `ase::stimuli_seeded`, `ase::stimuli_seed_report`,
+  `ase::campaign_noseed_note`, `ase::campaign_notes`, `noise_seed_sentences` and
+  `ase::ui::nz_texts` say what the deck of the next run carries: a seed row of the bench's
+  own options (a number, or `random`), the default seed ASE-L adds to an ordinary run, or
+  none. Section EE of `test_ase_campaign_1462` runs the simulator on PATH too and prints
+  `skip:` for a missing one. Quiz `run-default-seed`. Every changed sentence read in its
+  widget on both simulators against runs (21 verdicts each). Issue 1920 `open=8`. The
+  user's: six sentences to ratify; not built: ASE-L seeding a no-seed campaign itself, the
+  product measuring its simulator's kind. New, described: with a campaign on and no Seed
+  the Tran footer is silent about the seed a single run carries; a seed row the simulator
+  refuses (`seed 0`) gets the no-seed sentence; row A11 of `test_startup_quiz` sat at its
+  limit (the share of False questions), so the new question is a myth.
+- 23:13: checkpoint of crew E's close pass; stage E done. Crew G, fix agent launched.

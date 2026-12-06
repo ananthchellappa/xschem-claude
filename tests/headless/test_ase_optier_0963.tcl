@@ -95,13 +95,16 @@
 #
 # The TIME differs much more than the rows. Section X runs the shipped bandgap
 # bench for real, several times. Measured 2026-12-05 on a loaded machine at low
-# priority, one such run alone: 0.6 s on the user's build, 33 s on 45.2 (what
-# 45.2 spends them on was not examined). The whole suite took 12 s on the one
-# and 185 to 262 s on the other, by the load, which is at or past the 200 s at
-# which tests/headless/run_suites.sh stops a suite. With 45.2 first on PATH run it as
+# priority: one such run is under a second on the user's build and about half
+# a minute on 45.2 (what 45.2 spends it on was not examined), so the whole
+# suite is seconds on the one and minutes on the other. Every run with 45.2
+# that day was near or past the bound at which tests/headless/run_suites.sh
+# stops a suite (its SUITE_TIMEOUT default), and longer the higher the load
+# was. With 45.2 first on PATH run it as
 #   SUITE_TIMEOUT=1200 tests/headless/run_suites.sh --nogui test_ase_optier_0963
 # A `TIMEOUT` there without the variable is neither a red nor a pass. Nothing
-# was shortened for it: the rows are the same on both.
+# was shortened for it: the rows are the same on both. No figure is written
+# here, because no row re-measures one.
 
 set fail 0; set npass 0
 proc check {name got exp} {

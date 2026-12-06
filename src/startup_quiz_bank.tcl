@@ -1873,6 +1873,26 @@ startup_quiz::add campaign-no-seed {
          && [P_has src/ase_window.tcl {$top.mb.sim add command -label [ase::ui::lbl_camp_menu]}]}
 }
 
+# Issue 1920, the close pass. A myth, so the answer is false: row A11 of
+# test_startup_quiz wants a third of the true/false questions to be false.
+startup_quiz::add run-default-seed {
+  type tf  kind myth  topic {ASE-L run checks}
+  q   {With no seed set anywhere, an ordinary ASE-L run draws RTS noise and random sources
+       afresh every time, so two runs of the same bench differ.}
+  ok  false
+  why {ASE-L adds ".options seed=1" to the deck of a run whose bench sets no seed, so they
+       repeat exactly, and the line under the Tran form's noise table says so. Set seed in
+       Simulation > Options... to choose another; with seed set to random there they are
+       drawn afresh on every run, and the line says that instead. The points of a campaign
+       carry the campaign's Seed, not this one.}
+  proof {[P_proc ::ase::seed_source] && [P_body ::ase::seed_source {ase::run_seed_line}]
+         && [P_body ::ase::stimuli_seed_report {ase::seed_source}]
+         && [P_body ::ase::backend::ngspice::noise_seed_sentences {exactly under the seed ASE-L adds to the deck}]
+         && [P_body ::ase::backend::ngspice::noise_seed_sentences {drawn afresh on every run}]
+         && [ase::run_seed_default] == 1
+         && [P_has src/ase_window.tcl {ase::stimuli_seed_report $sim $st $row $nlt}]}
+}
+
 # ------------------------------------------------------------------ sky130 symbols
 startup_quiz::add sky-pin-voltages {
   type tf  kind shipped  topic {sky130 symbols}

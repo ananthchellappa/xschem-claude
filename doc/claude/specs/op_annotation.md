@@ -1750,12 +1750,14 @@ changed in the gate:
   passes with either simulator first on PATH. With the `d` arm of `ase::op_save_tier`
   removed, X5 and Z6 of that suite and K3, D1, D3, D4 and BG1 of the new one go red on a
   sound printer.
-* **Time.** One run of the bandgap bench took 0.6 s on the user's build and 33 s on 45.2
-  (measured 2026-12-05, loaded machine, low priority; what 45.2 spends them on was not
-  examined), so `test_ase_optier_0963` alone took 12 s on the one and 185 to 262 s on the
-  other, by the load.
-  `tests/headless/run_suites.sh` stops a suite at 200 s: with 45.2 first on PATH run it
-  with `SUITE_TIMEOUT=1200`. Nothing the suite checks was shortened.
+* **Time.** One run of the bandgap bench is under a second on the user's build and about
+  half a minute on 45.2 (measured 2026-12-05, loaded machine, low priority; what 45.2
+  spends it on was not examined), so `test_ase_optier_0963` alone is seconds on the one
+  and minutes on the other: every run with 45.2 that day was near or past the bound at
+  which `tests/headless/run_suites.sh` stops a suite (its `SUITE_TIMEOUT` default), and
+  longer the higher the load was. With 45.2 first on PATH run it with
+  `SUITE_TIMEOUT=1200`. Nothing the suite checks was shortened. No figure is written here:
+  no row re-measures one.
 
 ⚠ **THE NETLIST-TIME COUNT IS A DIFFERENT SURFACE AND MAY NOT SPEAK FOR THE
 DECK.** `ase::op_cards_capture` prints its line at netlist time, before any deck

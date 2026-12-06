@@ -14610,7 +14610,14 @@ proc ase::ui::nz_texts {key} {
     set ro [ase::ui::nz_readout_text $key $type $row $k]
   }
   set foot {}
-  catch {lappend foot {*}[dict get [ase::stimuli_seed_report $sim $st $row] sentences]}
+  ## ISSUE 1920: the seed sentence says where the seed comes from, and the
+  ## default one is added only to a deck whose netlist sets none. So the report
+  ## is asked with the netlist the next run renders from, read the way the
+  ## options preview reads it (ase::ui::optsheet_netlist_text: nothing is
+  ## netlisted, created or moved), or with none where there is none yet.
+  set nlt {}
+  catch {set nlt [ase::ui::optsheet_netlist_text $key]}
+  catch {lappend foot {*}[dict get [ase::stimuli_seed_report $sim $st $row $nlt] sentences]}
   catch {lappend foot {*}[dict get [ase::stimuli_kill_report $sim $st $row] sentences]}
   catch {$w.readout configure -text $ro}
   catch {$w.note configure -text [ase::ui::nz_note_text $key $type $row $k]}

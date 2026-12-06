@@ -4638,24 +4638,72 @@ what holds on both:
   and nothing here seeds what the simulator draws for itself". What each kind then does is
   in the note line under the form.
 * **The noise section of the Tran form**, for the kinds a seed repeats (RTS noise, random
-  sources) on a bench with no seed (`noise_seed_sentences` of the ngspice adapter): they
-  repeat exactly under a seed; with none in the deck 45.2 draws them afresh on every run
-  and a build that seeds its start-up stream from rndseed draws the same on every run.
-  It used to say "repeat only when a seed is set".
-
-An ordinary run is not in this table: its deck carries the default seed
-(`ase::run_seed_line`), so it repeats on both kinds.
+  sources), `noise_seed_sentences` of the ngspice adapter: see the table below.
 
 Not built, and the user's to decide: the product measuring which kind it has (one more
-start of the simulator in the capability probe) and saying only the half that applies.
+start of the simulator in the capability probe) and saying only the half that applies;
+and ASE-L seeding a campaign with no seed itself on a simulator of the second kind.
+
+#### Where the seed of a deck comes from (`ase::seed_source`, the close pass of issue 1920)
+
+"No seed" is one of several states, and the two forms say what holds in each. One
+reader, `ase::seed_source`, answers `{how value}` for a bench; the campaign note and the
+noise section both ask it, so they cannot disagree.
+
+| `how` | the bench | every deck carries | measured on both simulators |
+|---|---|---|---|
+| `campaign` | a campaign with a Seed the simulator honours | the Seed counted on, one per point, in place of any seed row of the options | points differ, a second run repeats them |
+| `options` | a seed row in the bench's options holding a value the simulator honours, no campaign Seed | that row | an ordinary run repeats; every point of a campaign draws the same, on every run |
+| `fresh` | a seed row holding the value that asks for a new seed at every start (the adapter's `campaign_seed_fresh`; ngspice: `random`), no campaign Seed | that row | every run and every point draws afresh |
+| `default` | no campaign switched on, no seed row, and a netlist that sets none | the line ASE-L adds (`ase::run_seed_line`) | the run repeats |
+| `none` | a campaign switched on with no Seed and no such row; a row the simulator will not honour; a netlist that sets the seed itself | no seed of ASE-L's | the two kinds of the table above |
+
+What is said, by `how`:
+
+* **The campaign note** (the campaign has no Seed, so `campaign` is the seeded note):
+  `none` is the sentence above. `options`: "this campaign has no seed of its own and the
+  bench's options set seed to 5, which every point's deck carries: what follows the seed
+  is drawn the same at every point and on every run; give the campaign a seed and each
+  point gets its own draw, the same on every run". `fresh`: the same with "is drawn afresh
+  at every point and on every run". They say "what follows the seed" because not
+  everything a simulator draws does (`ase::campaign_seed_notes`).
+* **The noise section of the Tran form**: `campaign` and `options`: "RTS noise repeats
+  exactly under the seed." `default`: "RTS noise repeats exactly under the seed ASE-L adds
+  to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to
+  choose another." `fresh`: "RTS noise is drawn afresh on every run, because the bench's
+  options set seed to random; give seed a number there (Simulation > Options…) and it
+  repeats exactly." `none`: "RTS noise repeats exactly under a seed (the Seed field of
+  Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck ngspice
+  45.2 draws it afresh on every run and a build that seeds its start-up stream from
+  rndseed draws the same on every run." The form asks with the netlist the next run
+  renders from (`ase::ui::optsheet_netlist_text`), so a netlist that sets the seed itself
+  is not told of a seed ASE-L adds.
+
+Before the close pass the footer of an ordinary run spoke of a deck with no seed over a
+deck that carried `.options seed=1`; with `seed random` in the options both forms said
+what a deck with no seed does, which is untrue on a simulator of the second kind (it
+draws afresh there); and with a number in the options the campaign note was untrue on a
+simulator of the first kind (every point draws the same there).
+
+Limits. A bench with a campaign switched on and no Seed answers `none`, which is what
+its points carry: a single run of that bench (Netlist and Run) still carries the line
+ASE-L adds, and the footer does not say so. An options row the simulator refuses (0, a
+value past its range) also answers `none`: the deck carries the row and the simulator
+warns and runs with no seed. A seed card inside an included file is not seen
+(`ase::run_seed_user`'s declared limit).
 
 Rows: `tests/headless/test_ase_real_sim_1920.tcl`, band NS: the sentences word for word,
-and each half held against campaigns and decks run on the simulator `ngspice` resolves to
-(`tests/headless/sim_kind.tcl` measures the kind and the rows print it). Row GR1d of
+each held against campaigns and benches run on the simulator `ngspice` resolves to
+(`tests/headless/sim_kind.tcl` measures the kind and the rows print it): NS1 to NS5 for
+no seed anywhere, NS6 to NS8 for a seed row of the options under a campaign (a number,
+`random`, and the campaign's own seed over such a row), NS9 and NS10 for the Tran form's
+sentence against ordinary runs through `ase::run_deck`. Row GR1d of
 `test_ase_campaign_gui_1464.tcl` reads the note line and the label in the Campaign form
-itself, with the Seed field emptied. The literal rows
-NT4 and SR6b of `test_ase_campaign_1462.tcl`, NS2 and NS3 of `test_ase_trnoise_1466.tcl`,
-GS1 and GS4 of `test_ase_trnoise_gui_1467.tcl`; RS5 and RS5b of `test_ase_run_seed.tcl`.
+itself, with the Seed field emptied; rows GS1, GS2b, GS2c and GS4 of
+`test_ase_trnoise_gui_1467.tcl` read the footer in the Tran form (GS2c over a netlist
+that sets the seed itself). The literal rows: NT4 to NT4d, SR6b, SR7 and SR7b of
+`test_ase_campaign_1462.tcl`; NS2 to NS4e of `test_ase_trnoise_1466.tcl`; RS5 and RS5b of
+`test_ase_run_seed.tcl`.
 
 ### Log window (not a pane)
 Kicking off a run opens a NEW toplevel showing the live log (existing

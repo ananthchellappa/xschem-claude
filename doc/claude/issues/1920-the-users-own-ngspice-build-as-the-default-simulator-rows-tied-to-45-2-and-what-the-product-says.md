@@ -1,13 +1,14 @@
 # 1920 — The user's own ngspice build as the default simulator: rows tied to 45.2, and what the product says
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=8`
 
 Stage E of the batch `doc/claude/left_1915_batch/`. It cures no item of issue 1915: it comes
 from the driver's baseline run of that batch (2026-12-05) and its triage. Since that day the
 command `ngspice` on the development machine is the user's own build (it reports
 `ngspice-54`); the distribution's 45.2 is still installed as `/usr/bin/ngspice`. The gate
-before had run on 45.2. Measurements, probes and runs: receipt
-`doc/claude/left_1915_batch/receipts/E-fix.md`.
+before had run on 45.2. Measurements, probes and runs: receipts
+`doc/claude/left_1915_batch/receipts/E-fix.md`, `E-verify.md` (the verification, which
+found the four holes of "The close pass" below) and `E2-fix.md` (their cure).
 
 ## What was wrong
 
@@ -91,6 +92,71 @@ build before the change; with the reading of the dump broken (`op_annot::opdump_
 answering at once) D2, D3, D4, BG1 and BG2 fail; with the `d` arm of `ase::op_save_tier`
 taken out K3, D1, D3, D4 and BG1 fail, and X5 and Z6 of `test_ase_optier_0963`.
 
+## The close pass (receipt `E2-fix.md`)
+
+The verifier found the three sentences true for a bench with no seed anywhere and untrue
+in three other states of the seed, and one section of a suite that never ran the
+simulator on PATH. All four are cured.
+
+1. **A seed row in the bench's own options, under a campaign with no seed.** Every
+   point's deck carries the options, so the note of a campaign with no seed described
+   decks that did not exist. With `seed random` there the points drew afresh on the
+   user's build under "draws the same values at every point"; with `seed 5` they drew the
+   same on 45.2 under "draws differently at every point". `ase::campaign_noseed_note` now
+   takes the simulator and the state and says what the row does: "this campaign has no
+   seed of its own and the bench's options set seed to 5, which every point's deck
+   carries: what follows the seed is drawn the same at every point and on every run; give
+   the campaign a seed and each point gets its own draw, the same on every run", and for
+   `random` "... is drawn afresh at every point and on every run; ...".
+2. **`seed random` in the options, in the Tran form.** The footer said what a deck with no
+   seed does ("a build that seeds its start-up stream from rndseed draws the same on every
+   run"), and three runs on the user's build differ. It now says: "RTS noise is drawn
+   afresh on every run, because the bench's options set seed to random; give seed a number
+   there (Simulation > Options…) and it repeats exactly."
+3. **The seed ASE-L adds to an ordinary run** (Open 4 of the first pass).
+   `ase::stimuli_seeded` did not count the line `ase::run_seed_line` writes, so the footer
+   spoke of a deck with no seed over a deck that carried `.options seed=1`. It now says:
+   "RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the
+   bench sets none; set seed in Simulation > Options… to choose another." The form asks
+   with the netlist the next run renders from, so a netlist that sets the seed itself is
+   not told of a seed ASE-L adds.
+4. **Section EE of `test_ase_campaign_1462`** (Open 5 of the first pass) has a third entry,
+   the simulator `ngspice` resolves to, which takes its expectations for rows EE5 and EE6
+   from `tests/headless/sim_kind.tcl`; an entry that does not run (no binary, or the
+   binary an entry above ran) prints a `skip:` line and scores nothing. Row EE10 holds
+   both. The two entries named by path are as they were.
+
+Built for 1 to 3: `ase::seed_source` (one reader of where the seed of a bench's decks
+comes from: `campaign`, `options`, `fresh`, `default`, `none`), asked by
+`ase::campaign_noseed_note`, `ase::stimuli_seeded` and `ase::stimuli_seed_report`;
+`ase::campaign_seed_fresh` and the adapter hook of that name (ngspice: the word `random`);
+a fourth argument for the adapter's `noise_seed_sentences`, which also names the two
+places a seed is set in the sentence of a deck with none ("the Seed field of Simulation >
+Campaign…, or seed in Simulation > Options…"); `ase::ui::nz_texts` hands the netlist over.
+A tip-of-the-day question, `run-default-seed`. The table of the states is in
+`doc/claude/specs/ase_l.md`, "Where the seed of a deck comes from".
+
+Also: `sim_kind_banner` is bounded like every other start of the simulator (row K5); the
+`skip:` line of bands D and BG gives its own reason when the kind could not be measured
+(row K4); the time `test_ase_optier_0963` takes with 45.2 is written as its order of size
+where it was a range of seconds that the next run had already passed.
+
+| row | what it holds |
+|---|---|
+| `NS6`, `NS7`, `NS8` of `test_ase_real_sim_1920` | a campaign with no seed on a bench whose options set seed 5, or `random`, run twice: the note, and the draws it promises; the campaign's own seed over such a row |
+| `NS9`, `NS10` | the Tran form's sentence for an ordinary run and for `seed random`, each against runs through `ase::run_deck` |
+| `K4`, `K5` | the reason bands D and BG give for not running; a simulator that never answers `--version` is given up |
+| `NT4b`–`NT4d`, `SR7b`, `EE10` and the `path` entry of `EE1`–`EE9` of `test_ase_campaign_1462` | the two notes as literals, what does not change them; section EE on the simulator on PATH |
+| `NS2`–`NS4e` of `test_ase_trnoise_1466` | each arm of `ase::seed_source` and its sentence; the netlist that sets the seed itself; an adapter whose proc takes three arguments |
+| `GS1`, `GS2b`, `GS2c`, `GS4` of `test_ase_trnoise_gui_1467` | the footer in the Tran form itself, `GS2c` over a netlist that sets the seed itself |
+
+Red first: with the product as the first pass left it, NS5, NS6, NS7, NS9, NS10, NS2 to
+NS4e, SR7b, NT4b, NT4c, GS1, GS2b, GS2c and GS4 fail. With one line of the cure taken
+out: the campaign condition of the default seed (NS4c, NS4d, SR7, SR7b), the second call
+for a three-argument adapter (NS4e), the netlist handed to the form (GS2c), the adapter's
+`random` (NS4b, NS4e, NT4c, NS7, NS10), the bound of the banner (K5), the reason of the
+skip line (K4), the entry on PATH and the `skip:` arm of section EE (EE10).
+
 ## Limits
 
 - Bands D and BG run only where the `show` printer is sound. With 45.2 first on PATH they
@@ -100,6 +166,10 @@ taken out K3, D1, D3, D4 and BG1 fail, and X5 and Z6 of `test_ase_optier_0963`.
 - `sim_kind.tcl` asks about the simulator `ngspice` resolves to and no other.
 - `test_ase_optier_0963` takes minutes with 45.2 first on PATH (one run of the bandgap
   bench is half a minute there). Nothing it checks was shortened.
+- The two notes for a seed row of the options speak of "what follows the seed": white and
+  1/f noise do not, and what they do under such a row was not measured here.
+- A seed card inside an included file is not seen by `ase::seed_source`
+  (`ase::run_seed_user`'s declared limit).
 
 ## Open
 
@@ -109,21 +179,28 @@ taken out K3, D1, D3, D4 and BG1 fail, and X5 and Z6 of `test_ase_optier_0963`.
    the variant that needs no ruling: sentences true on both.
 2. **The user's decision: what a campaign with no seed should DO on a simulator that
    starts from a fixed seed.** There every point draws the same values, so a Monte Carlo
-   campaign with no seed shows no spread from the simulator's own draws. ASE-L could seed
-   such a campaign itself and say which seed it took. Today it says what happens and
-   names the cure.
-3. **The words of the three sentences are the user's to ratify** (the forms' strings are,
-   by the note above them in `src/ase_window.tcl`).
-4. **Defect, not cured here: the Tran form's noise section does not know the run's default
-   seed.** `ase::stimuli_seeded` counts a campaign's seed and a seed row of the options,
-   not the line `ase::run_seed_line` writes into every ordinary run. So for an ordinary
-   run the section speaks of a bench with no seed, while the deck carries `.options
-   seed=1` and RTS noise and random sources repeat on both simulators. Row NS2 of
-   `test_ase_trnoise_1466` asserts `seeded 0` for such a bench, and NS3 the sentence for
-   a bench with no seed.
-5. **Defect of a suite, not cured here: section EE of `test_ase_campaign_1462` names its
-   simulators by fixed paths** (`/usr/bin/ngspice` and one older build in the user's
-   home), scores a missing one as a passed check (`ok:   EE0/… SKIPPED`), not as a
-   `skip:` line, and never runs the simulator `ngspice` resolves to.
-6. **Not examined:** what 45.2 spends half a minute on in one run of the bandgap bench
+   campaign with no seed shows no spread from the simulator's own draws (measured on the
+   shipped bandgap bench by the verifier). ASE-L could seed such a campaign itself and say
+   which seed it took. Today it says what happens and names the cure.
+3. **The words of the sentences are the user's to ratify** (the forms' strings are, by
+   the note above them in `src/ase_window.tcl`): those of the first pass and those of the
+   close pass, quoted above and listed in receipt `E2-fix.md`.
+4. **For the user's eyes: the two forms with the longer text.** The note line of the
+   Campaign form is taller with the Seed field empty (measured by the verifier), and the
+   footer of the Tran form holds longer sentences. No pixel was looked at.
+5. **The user's decision: should the note say that the values ASE-L draws itself repeat
+   without a Seed?** An axis ASE-L draws gives the same values in every run with the Seed
+   field empty (its sampler falls back to a fixed seed); the note is silent on it.
+6. **Left: two states the footer does not speak to.** A bench with a campaign switched on
+   and no Seed is told what its points carry (none); a single run of that bench still
+   carries the seed ASE-L adds, and the footer does not say so. And a seed row the
+   simulator refuses (0, a value past its range) is told the sentence of a deck with no
+   seed, which names the options as a place to set one.
+7. **Left: what the pin of section R gave up** (the verifier's note). Rows R1, R2 and R6
+   of `test_ase_optier_0963` ran unforced on the user's build before and now run on the
+   per-device shape alone: for the dump shape on a real run no row holds "both results in
+   the one file" or "the viewer opens on the transient", and with 45.2 no row runs a real
+   deck with the shape left to itself (K3 and X5 hold the choice only). With no
+   simulator on PATH `test_ase_real_sim_1920` skips NS1, whose sentence needs none.
+8. **Not examined:** what 45.2 spends half a minute on in one run of the bandgap bench
    where the user's build needs under a second.

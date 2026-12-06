@@ -38,7 +38,14 @@
 #       run: what this kind of simulator draws with no seed, and the cure the
 #       sentence names (a seed: each point its own draw, the same on every run)
 #       and the Tran form's sentence about RTS noise and random sources on a
-#       bench with no seed, held against a deck with such sources (NS5)
+#       bench with no seed, held against a deck with such sources (NS5);
+#       the same campaign on a bench whose own options carry the seed row, a
+#       number (NS6) or `random` (NS7), and the campaign's seed over such a
+#       row (NS8); the Tran form's sentence for an ordinary run, which carries
+#       the seed ASE-L adds (NS9), and for `seed random` in the options (NS10),
+#       each against runs through the product's own run path
+#   K4, K5  the helper and this file about themselves: the reason bands D and
+#       BG give for not running, and a simulator that never answers
 #
 # Every row passes with either simulator first on PATH and the K rows print
 # which one it was. Bands D and BG need a sound printer: with 45.2 first on
@@ -97,8 +104,42 @@ proc r_finish {} {
   exit 1
 }
 
+## WHY BANDS D AND BG DO NOT RUN, or {} when they do. Three reasons and each in
+## its own words: a kind that could not be measured is not an unsound printer
+## (the line said so, beside a red K1).
+proc r_dump_why {kshow scratch} {
+  set who [sim_kind_banner]
+  if {$who eq {}} { set who {the simulator on PATH} }
+  if {$kshow eq {unsound}} {
+    return "$who has an unsound `show` printer, so the product does not take the\
+ dump with it; the rows run with a simulator whose printer is sound first on\
+ PATH, which the user's own build is"
+  }
+  if {$kshow ne {sound}} {
+    return "the `show` printer of $who could not be measured ($kshow), which row\
+ K1 reports; what the product takes with it is not known"
+  }
+  if {[string tolower $scratch] ne $scratch || [regexp {\s} $scratch]} {
+    return "the scratch directory $scratch has a capital letter or a blank in its\
+ path, and the simulator folds the path of a `show >` redirect, so the product\
+ keeps the per-device shape for a run directory there"
+  }
+  return {}
+}
+proc r_k4 {} {
+  set u [r_dump_why unsound /a/b]
+  set n [r_dump_why NORUN:nodump /a/b]
+  return [list [string match {*has an unsound `show` printer*} $u] \
+               [string match {*could not be measured (NORUN:nodump)*} $n] \
+               [regexp -all {unsound} $n] \
+               [string match {*a capital letter or a blank*} [r_dump_why sound /a/B]] \
+               [r_dump_why sound /a/b]]
+}
+
 if {[sim_kind_bin] eq {}} {
-  puts "skip: K1 K2 K3 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 need ngspice on PATH"
+  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 need ngspice on PATH"
+  check {K4 the reason bands D and BG give for not running says what was measured: an unsound printer, a printer that could not be measured, or the path of the scratch directory} \
+    [r_k4] {1 1 0 1 {}}
   check {NS4 the Campaign form's Seed label claims nothing a simulator can contradict} \
     [r_ans ase::ui::lbl_camp_seed_why] \
     {leave it empty and nothing here seeds what the simulator draws for itself}
@@ -129,6 +170,37 @@ if {$kcaps eq {NOPROC} || [string match RAISED:* $kcaps]} {
 check {K2 the product's own probe reads this simulator's `show` printer the way the suite's deck does} \
   [list $KSHOW $KCAP] \
   [list $KSHOW [expr {$KSHOW eq {sound} ? 1 : $KSHOW eq {unsound} ? 0 : {THE-KIND-WAS-NOT-MEASURED}}]]
+
+check {K4 the reason bands D and BG give for not running says what was measured: an unsound printer, a printer that could not be measured, or the path of the scratch directory} \
+  [r_k4] {1 1 0 1 {}}
+
+## K5 -- EVERY START OF THE SIMULATOR IS BOUNDED, the one that asks for its
+## version too. A stand-in that never answers is put first on PATH for the one
+## call; with the bound shortened the helper gives it up and answers no banner.
+## Without a `timeout` command there is nothing to bound with.
+if {[auto_execok timeout] eq {}} {
+  puts "skip: K5 a simulator that never answers is given up: there is no timeout command here"
+} else {
+  check {K5 a simulator that never answers `--version` is given up at the bound: no banner, and the call came back long before the stand-in would have} \
+    [apply {{dir} {
+      file mkdir $dir
+      set f [file join $dir ngspice]
+      set fd [open $f w] ; puts $fd "#!/bin/sh\nexec sleep 20" ; close $fd
+      file attributes $f -permissions 0755
+      set path0 $::env(PATH) ; set memo0 [array get ::sim_kind_memo] ; set bound0 $::sim_kind_bound
+      set ::env(PATH) "$dir:$path0" ; auto_reset
+      array unset ::sim_kind_memo ; array set ::sim_kind_memo {}
+      set ::sim_kind_bound 2
+      set standin [expr {[lindex [sim_kind_bin] 0] eq $f}]
+      set t0 [clock milliseconds]
+      set b [sim_kind_banner]
+      set ms [expr {[clock milliseconds] - $t0}]
+      set ::env(PATH) $path0 ; auto_reset
+      array unset ::sim_kind_memo ; array set ::sim_kind_memo $memo0
+      set ::sim_kind_bound $bound0
+      return [list $standin $b [expr {$ms < 12000}]]
+    }} [file join $scratch k5]] {1 {} 1}
+}
 
 # --- the one-transistor deck -------------------------------------------------
 # The deck of section R of test_ase_optier_0963, with ONE change that row D4
@@ -239,16 +311,7 @@ check {K3 left to itself the product asks with one dump on a sound printer and w
 # ============================================================================
 # D. THE DUMP SHAPE, ON A REAL RUN
 # ============================================================================
-set D_WHY {}
-if {$KSHOW ne {sound}} {
-  set D_WHY "[sim_kind_banner] has an unsound `show` printer (measured: $KSHOW), so the\
- product does not take the dump with it; the rows run with a simulator whose\
- printer is sound first on PATH, which the user's own build is"
-} elseif {[string tolower $scratch] ne $scratch || [regexp {\s} $scratch]} {
-  set D_WHY "the scratch directory $scratch has a capital letter or a blank in its\
- path, and the simulator folds the path of a `show >` redirect, so the product\
- keeps the per-device shape for a run directory there"
-}
+set D_WHY [r_dump_why $KSHOW $scratch]
 if {$D_WHY ne {}} {
   puts "skip: D1 D2 D3 D4 BG1 BG2 the dump shape on a real run: $D_WHY"
 } else {
@@ -449,7 +512,7 @@ catch {xschem raw clear}
 # by nothing but what the simulator draws for itself.
 set NS_NL "* seed\n.param rv=agauss(1000,100,1)\nv1 in 0 dc 1\nr1 in out {rv}\nr2 out 0 1k\n.end\n"
 set NS_SAID {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
-proc ns_camp {tag sweep} {
+proc ns_camp {tag sweep {opts {}}} {
   global scratch NS_NL
   set dir [file join $scratch $tag]
   file delete -force $dir
@@ -459,6 +522,7 @@ proc ns_camp {tag sweep} {
   dict set st rundir $dir
   dict set st simulator ngspice
   dict set st save_all_v 1
+  dict set st options $opts
   dict set st analyses {{type tran enabled 1 step 1u stop 10u}}
   dict set st outputs {{expr v(out) plot 1 save 1}}
   dict set st measurements {{name vmax analysis tran kind max target v(out)}}
@@ -476,7 +540,7 @@ proc ns_camp {tag sweep} {
   set seeds {}
   catch {
     foreach sd [lsort [glob -nocomplain -type d [file join [ase::campaign_dir $st] shard-*]]] {
-      lappend seeds [regexp -all -inline -nocase {seed=-?[0-9]+} [r_slurp [file join $sd rc_ase.spice]]]
+      lappend seeds [regexp -all -inline -nocase {seed=[-0-9a-z]+} [r_slurp [file join $sd rc_ase.spice]]]
     }
   }
   return [dict create status $status exits $exits vals $vals seeds $seeds said $said]
@@ -554,6 +618,108 @@ check {NS5 a random source and an RTS source repeat exactly under a seed on this
         [expr {$n7a eq $n7b}] [expr {$n0a eq $n0b}] \
         [r_ans ::ase::backend::ngspice::noise_seed_sentences {} {random rts} 0]] \
   [list $KSEED 1 1 [expr {$KSEED eq {repeats} ? 1 : 0}] \
-        [list {Random sources and RTS noise repeat exactly under a seed; with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
+        [list {Random sources and RTS noise repeat exactly under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
+
+# ============================================================================
+# NS6 to NS8. THE SEED ROW OF THE BENCH'S OWN OPTIONS, UNDER A CAMPAIGN
+# ============================================================================
+# Every point's deck carries the bench's options, so with a seed row there a
+# campaign with no seed of its own is not a campaign of decks with no seed.
+# The note said what such decks do, which is untrue on either kind of
+# simulator: a number gives every point the same draws, `random` fresh ones.
+# The expectations are the same on both kinds, and each campaign is run twice.
+proc ns_four {a b} {
+  set va [dict get $a vals] ; set vb [dict get $b vals]
+  set num 1
+  foreach v [concat $va $vb] { if {![string is double -strict $v]} { set num 0 } }
+  return [list [dict get $a status] [dict get $b status] [dict get $a exits] [dict get $b exits] \
+               [expr {[llength $va] == 2 && [llength $vb] == 2 && $num}] \
+               [llength [lsort -unique [concat $va $vb]]] [expr {$va eq $vb}] [dict get $a seeds]]
+}
+set NS_NOSEED [dict create enabled 1 axes $NS_AXES]
+set NO1 [ns_camp nso1 $NS_NOSEED {{name seed value 5}}]
+set NO2 [ns_camp nso2 $NS_NOSEED {{name seed value 5}}]
+set NR1 [ns_camp nsr1 $NS_NOSEED {{name seed value random}}]
+set NR2 [ns_camp nsr2 $NS_NOSEED {{name seed value random}}]
+set NC1 [ns_camp nsc1 [dict create enabled 1 seed 500 axes $NS_AXES] {{name seed value random}}]
+set NC2 [ns_camp nsc2 [dict create enabled 1 seed 500 axes $NS_AXES] {{name seed value random}}]
+puts "MEASURE NS6-8 simulator=[sim_kind_banner] options seed 5: run 1 [dict get $NO1 vals] run 2\
+ [dict get $NO2 vals] ; options seed random: run 1 [dict get $NR1 vals] run 2 [dict get $NR2 vals] ;\
+ campaign seed 500 over options seed random: run 1 [dict get $NC1 vals] run 2 [dict get $NC2 vals]"
+check {NS6 a campaign with no seed on a bench whose options set seed 5 is told that every point's deck carries that seed and draws the same, and it does: one value at both points and in both runs, seed=5 in both decks} \
+  [list [lindex [dict get $NO1 said] 1] [ns_four $NO1 $NO2]] \
+  [list {campaign: this campaign has no seed of its own and the bench's options set seed to 5, which every point's deck carries: what follows the seed is drawn the same at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run} \
+        {done done {0 0} {0 0} 1 1 1 {seed=5 seed=5}}]
+check {NS7 with seed random in the bench's options it is told that every point draws afresh, and it does: four values in two points and two runs, seed=random in both decks} \
+  [list [lindex [dict get $NR1 said] 1] [ns_four $NR1 $NR2]] \
+  [list {campaign: this campaign has no seed of its own and the bench's options set seed to random, which every point's deck carries: what follows the seed is drawn afresh at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run} \
+        {done done {0 0} {0 0} 1 4 0 {seed=random seed=random}}]
+check {NS8 the cure both sentences name holds over such a row: the campaign's own seed takes the row's place in every deck, the two points draw differently and a second run repeats both} \
+  [list [lindex [dict get $NC1 said] 1] [ns_four $NC1 $NC2]] \
+  [list {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer} \
+        {done done {0 0} {0 0} 1 2 1 {seed=500 seed=501}}]
+
+# ============================================================================
+# NS9, NS10. THE TRAN FORM'S SENTENCE, AGAINST ORDINARY RUNS
+# ============================================================================
+# One RTS source, run through the product's own run path (the deck rendered by
+# ASE-L and started by it), read by the average of the source over the
+# transient. The sentence is the one the form prints for the same state and
+# the same netlist (ase::stimuli_seed_report).
+set NO_NL "* one rts source\nvrts rts 0 dc 0\nrrts rts 0 1k\n.end\n"
+set NO_ROW {type tran enabled 1 step 1u stop 2m noise {{src vrts func trnoise rtsam 5m rtscapt 18u rtsemt 30u}}}
+proc ns_ordinary {tag opts} {
+  global scratch NO_NL NO_ROW
+  set st [ase::state_default]
+  dict set st design [dict create lib zzlib cell rtsb view schematic]
+  dict set st rundir [file join $scratch $tag]
+  dict set st simulator ngspice
+  dict set st options $opts
+  dict set st analyses [list $NO_ROW]
+  dict set st outputs {{expr v(rts) plot 1 save 1}}
+  dict set st measurements {{name avrts analysis tran kind avg target v(rts)}}
+  set rd [ase::rundir $st]
+  file delete -force $rd
+  file mkdir $rd
+  set nlf [file join $rd rtsb.spice]
+  set fd [open $nlf w] ; puts -nonewline $fd $NO_NL ; close $fd
+  set rep [r_ans ase::stimuli_seed_report ngspice $st $NO_ROW $NO_NL]
+  set said NOREPORT ; set how NOREPORT
+  catch {set said [dict get $rep sentences] ; set how [dict get $rep how]}
+  set rc NORUN
+  if {[catch {set rc [ase::wait [ase::run_deck $st $nlf]]} e]} { set rc "RAISED:$e" }
+  set lines [regexp -all -inline -nocase -line {^\.options\s+seed=\S+\s*$} [r_slurp [file join $rd rtsb_ase.spice]]]
+  set val NOVALUE
+  foreach f [lsort [glob -nocomplain -type f [file join $rd *]]] {
+    if {[string match *.raw $f] || [file size $f] > 400000} { continue }
+    if {[regexp -line {^\s*avrts\s*=\s*(\S+)} [r_slurp $f] -> v]} { set val $v ; break }
+  }
+  return [dict create rc $rc lines $lines val $val said $said how $how]
+}
+set OD1 [ns_ordinary nod1 {}]
+set OD2 [ns_ordinary nod2 {}]
+set OS2 [ns_ordinary nos2 {{name seed value 2}}]
+set OR1 [ns_ordinary nor1 {{name seed value random}}]
+set OR2 [ns_ordinary nor2 {{name seed value random}}]
+set OR3 [ns_ordinary nor3 {{name seed value random}}]
+puts "MEASURE NS9-10 simulator=[sim_kind_banner] RTS average of an ordinary run: no seed set\
+ [dict get $OD1 val] then [dict get $OD2 val] ; options seed 2 [dict get $OS2 val] ; options seed\
+ random [dict get $OR1 val], [dict get $OR2 val], [dict get $OR3 val]"
+check {NS9 an ordinary run of a bench that sets no seed carries the seed ASE-L adds, the Tran form says so and where to set another, and the run repeats: the same RTS average twice, another under seed 2 in the options} \
+  [list [dict get $OD1 how] [dict get $OD1 said] [dict get $OD1 rc] [dict get $OD2 rc] \
+        [dict get $OD1 lines] [string is double -strict [dict get $OD1 val]] \
+        [expr {[dict get $OD1 val] eq [dict get $OD2 val]}] \
+        [dict get $OS2 how] [dict get $OS2 lines] \
+        [expr {[string is double -strict [dict get $OS2 val]] && [dict get $OS2 val] ne [dict get $OD1 val]}]] \
+  [list default [list {RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.}] 0 0 \
+        {{.options seed=1}} 1 1 options {{.options seed=2}} 1]
+check {NS10 with seed random in the bench's options the Tran form says RTS noise is drawn afresh on every run and where to set a number, and three runs give three averages; the deck carries that row and no seed of ASE-L's} \
+  [list [dict get $OR1 how] [dict get $OR1 said] [dict get $OR1 rc] [dict get $OR2 rc] [dict get $OR3 rc] \
+        [dict get $OR1 lines] \
+        [expr {[string is double -strict [dict get $OR1 val]] && [string is double -strict [dict get $OR2 val]]
+               && [string is double -strict [dict get $OR3 val]]}] \
+        [llength [lsort -unique [list [dict get $OR1 val] [dict get $OR2 val] [dict get $OR3 val]]]]] \
+  [list fresh [list {RTS noise is drawn afresh on every run, because the bench's options set seed to random; give seed a number there (Simulation > Options…) and it repeats exactly.}] 0 0 0 \
+        {{.options seed=random}} 1 3]
 
 r_finish

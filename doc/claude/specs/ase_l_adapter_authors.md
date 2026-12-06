@@ -330,11 +330,19 @@ optional, and in which the rows most simulators will want are in the first two g
 | **Deck & syntax** | `si_suffixes`, `deck_keywords`, `out_decompose`, `dc_swkind`, `dcvar_plan`, `dcvar_output_refusals`, `dc_sweep_candidates`, `predeck_write`, `lint_control_text`, `op_run_order` | numeric suffix parsing, keyword awareness in hand-edited text, decomposition of an output expression, classification of a sweep target, a `dc` row that sweeps a design variable (its plan, the outputs it cannot give, the names its form offers), a pre-deck settings file, warnings over user-supplied control text, and where your deck runs the operating point (below) |
 | **Options** | `sim_options`, `option_spell`, `option_fallback`, `option_restore_spell`, `effective_emit`, `effective_lookup` | the option catalogue, one speller per surface, and the requested-versus-effective read-back of §7 |
 | **Measurements** | `meas_kinds`, `meas_analyses`, `meas_rule`, `meas_needs_degrees`, `meas_templates`, `meas_template_derive` | the Value column rows a user switches tools for |
-| **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_notes`, `campaign_axis_refusals`, `user_seed_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
+| **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_fresh`, `campaign_seed_notes`, `campaign_axis_refusals`, `user_seed_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
 | **Convergence & run health** | `ncdump_parse`, `ladder_rungs`, `ladder_parse`, `optran_line`, `opstrategy_options`, `opstrategy_arg_refusals`, `opstate_lines`, `opstate_arg_refusals`, `runhealth_lines`, `runhealth_labels`, `runhealth_parse` | the non-convergence table, the strategy ladder, run-health counters. All reached through `ase::conv_hook` |
 | **Events / co-simulation** | `event_probe`, `event_inventory`, `xspice_caveat`, `cosim_shim_verdict` | mixed-signal event data and a verdict about a co-simulation shim |
 | **Run model** | `run_stop_cost`, `variant_notes` | what a Stop costs this run; the one-line per-binary sentence |
 | **Results display** | `op_param_set`, `result_answers` | the operating-point parameter seam in `src/rdw.tcl`; the values of the Outputs rows read back after a run |
+
+**`campaign_seed_fresh {value}`** (issue 1920) answers 1 for a value of your seed option that
+is not a seed but a request for a new one at every start (ngspice: the word `random`), else 0.
+Core asks it for a seed row of the bench's options that your range does not honour
+(`ase::seed_source`), and then says "drawn afresh" instead of what a deck with no seed does.
+With no hook there is no such value. The `sentences` proc of a stimuli contract is handed where
+the seed comes from as a fourth argument, `{how <campaign|options|fresh|default|none> value <v>
+option <name>}`; a proc that takes three arguments is asked with three, as before.
 
 **`op_run_order {state netlist_text}`** (issue 1657) answers one of three words: `first` (the
 operating point runs where your registry ranks it), `last` (your deck moves it behind the

@@ -921,13 +921,17 @@ check {NS1 each entry names its live kinds, which a seed repeats and which\
 set NS2ROW [nz_row {{src vdd func trnoise na 1m ts 10u} {net bias func trrandom dist 2 ts 100u td 1n param1 1m} \
                     {src vrts func trnoise rtsam 5m rtscapt 18u rtsemt 30u}}]
 set NS2R [s_ans ase::stimuli_seed_report ngspice [nz_state [list $NS2ROW]] $NS2ROW]
+## ISSUE 1920: an ordinary run of a bench that sets no seed carries the seed
+## ASE-L adds (ase::run_seed_line), so it IS seeded. This row asserted `seeded 0`
+## and the sentence of a deck with no seed for exactly such a bench, over a deck
+## that carries `.options seed=1` and repeats on both simulators.
 check {NS2 the seed report splits by kind: white does not follow the seed, a random source\
- and RTS do, and there is no seed on this bench} \
+ and RTS do, and the seed of this bench is the one ASE-L adds to an ordinary run} \
   [list [s_dget $NS2R present] [s_dget $NS2R norepeat] [s_dget $NS2R repeat] \
-        [s_dget $NS2R seeded] [s_dget $NS2R sentences]] \
-  [list {white random rts} white {random rts} 0 \
+        [s_dget $NS2R seeded] [s_dget $NS2R how] [s_dget $NS2R seed] [s_dget $NS2R sentences]] \
+  [list {white random rts} white {random rts} 1 default 1 \
         [list {White noise does not follow the seed: no seed set here reaches it, so ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same noise on every run, whatever the seed.} \
-              {Random sources and RTS noise repeat exactly under a seed; with none in the deck ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
+              {Random sources and RTS noise repeat exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.}]]
 
 ## ⚠ A SENTENCE ABOUT "NOISE" IN GENERAL WOULD BE FALSE FOR HALF THE ROWS, so a
 ## white-only row says nothing about repeating and an RTS-only row nothing about
@@ -939,7 +943,7 @@ check {NS3 a white-and-1/f row gets only the does-not-repeat sentence and an RTS
   [list [s_dget [s_ans ase::stimuli_seed_report ngspice [nz_state [list $NS3W]] $NS3W] sentences] \
         [s_dget [s_ans ase::stimuli_seed_report ngspice [nz_state [list $NS3R]] $NS3R] sentences]] \
   [list [list {White noise and 1/f noise do not follow the seed: no seed set here reaches them, so ngspice 45.2 draws them afresh on every run and a build that seeds its start-up stream from rndseed draws the same noise on every run, whatever the seed.}] \
-        [list {RTS noise repeats exactly under a seed; with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]
+        [list {RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.}]]
 
 set NS4A [nz_state [list $NS3R] {} options {{name seed value 5}}]
 set NS4B [nz_state [list $NS3R] {} sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}]
@@ -949,6 +953,44 @@ check {NS4 an options seed or a seeded campaign counts as seeded, and the senten
         [s_dget [s_ans ase::stimuli_seed_report ngspice $NS4B $NS3R] seeded] \
         [s_dget [s_ans ase::stimuli_seed_report ngspice $NS4A $NS3R] sentences]] \
   [list 1 1 [list {RTS noise repeats exactly under the seed.}]]
+
+## ISSUE 1920 -- WHERE THE SEED COMES FROM, ARM BY ARM (ase::seed_source). The
+## four sentences are literals here; rows NS5, NS9 and NS10 of
+## test_ase_real_sim_1920 hold each against runs on the installed simulator.
+proc ns_src {st {nl {}}} {
+  global NS3R
+  set r [s_ans ase::stimuli_seed_report ngspice $st $NS3R $nl]
+  return [list [s_dget $r seeded] [s_dget $r how] [s_dget $r seed] [s_dget $r sentences]]
+}
+check {NS4b the bench's options ask for a new seed at every start (seed random): that is no seed, and the sentence says the kind is drawn afresh on every run, why, and where to set a number} \
+  [ns_src [nz_state [list $NS3R] {} options {{name seed value random}}]] \
+  [list 0 fresh random [list {RTS noise is drawn afresh on every run, because the bench's options set seed to random; give seed a number there (Simulation > Options…) and it repeats exactly.}]]
+check {NS4c a campaign with no seed, and an options row the simulator would throw away, leave the deck with no seed: the sentence names the two places a seed is set and what each build does with none} \
+  [list [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 axes {{kind temp values {27 85}}}}]] \
+        [ns_src [nz_state [list $NS3R] {} options {{name seed value 0}}]]] \
+  [lrepeat 2 [list 0 none {} [list {RTS noise repeats exactly under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}]]]
+check {NS4d the seed ASE-L adds is spoken of only where the deck will carry it: not when the netlist sets the seed itself, not for a bench with a campaign switched on, and a campaign's own seed comes before a row of the options} \
+  [list [lrange [ns_src [nz_state [list $NS3R]] ".option seed=7\n"] 0 1] \
+        [lrange [ns_src [nz_state [list $NS3R]] "* nothing\nr1 a 0 1k\n"] 0 1] \
+        [s_ans ase::run_seed_line ngspice [nz_state [list $NS3R]] ".option seed=7\n"] \
+        [lrange [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 axes {{kind temp values {27 85}}}}]] 0 1] \
+        [lrange [ns_src [nz_state [list $NS3R] {} options {{name seed value random}} \
+                           sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}]] 0 2]] \
+  {{0 none} {1 default} {} {0 none} {1 campaign 7}}
+check {NS4e an adapter whose sentence proc takes three arguments is still asked, and one that names no value for a new seed at every start has none} \
+  [list [apply {{} {
+          ## the contract names the proc, so the stand-in takes its name for one call
+          set name ::ase::backend::ngspice::noise_seed_sentences
+          rename $name ::ns_saved_sentences
+          proc $name {norepeat repeat seeded} { return [list "three:$seeded"] }
+          set got [s_dget [s_ans ase::stimuli_seed_report ngspice [nz_state [list $::NS3R]] $::NS3R] sentences]
+          rename $name {}
+          rename ::ns_saved_sentences $name
+          return $got
+        }}] \
+        [s_ans ase::campaign_seed_fresh ngspice random] [s_ans ase::campaign_seed_fresh ngspice RANDOM] \
+        [s_ans ase::campaign_seed_fresh ngspice 5] [s_ans ase::campaign_seed_fresh nosuchsim random]] \
+  {three:1 1 1 0 0}
 
 set NS5ROW [nz_row {{src vdd func trnoise na 1m ts 10u} {src vrts func trnoise rtsam 5m rtscapt 18u rtsemt 30u} \
                     {src vrts func trnoise rtsam 5m rtscapt 18u rtsemt 30u ts 10u} \
