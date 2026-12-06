@@ -438,7 +438,21 @@ about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` change
    above cites them.
 4. **`test_rotate_stretch_short_0104` has one red row on the display arm, on both builds**
    ("rot180-ip (-30,70): no NEW dangling endpoints": one new dangling end at (-120,-50)).
-   Found while curing its autosave; not looked into; no list runs the suite.
+   Found while curing its autosave; no list runs the suite.
+   **Looked into on 6 December (the second round, nothing built): the row is right and the
+   product is wrong**, with about nine chances in ten (the pass could not be switched off
+   to confirm it, since nothing was to be changed). Step 13 of the pipeline,
+   `fluid_manhattanize_relay_diagonals`: its sub-pass of issue 0132,
+   `fluid_reroute_body_crossing_feeds`, lays the lower terminal's relay wire again as a
+   route of three legs to that wire's own stale far end, and the stale-feed prune of issue
+   0108 then removes only the last leg, because the next free end was not a junction at
+   the start. What is left is a new wire from (-150,-50) to (-120,-50) on a riser of 10
+   from the terminal: a hook that ends in the air. One and three turns are accepted before
+   that step and never reach it. One Undo restores the sheet and the Spice netlist is
+   unchanged. By hand: `tests/from_user/before_7.sch`, R18, `m`, Alt-R twice, 30 left and
+   70 down. Seen beside it and not pursued: on a sheet with a lone resistor the same drop
+   leaves pin P with no wire at all. Whether the step is repaired is the user's (a card of
+   the decisions page); `doc/claude/WIRING.md` is not changed by this look.
 5. The suites under "Not registered" that are red or give no verdict.
 6. The suites of other families that no list names have not been checked for an autosave
    left in the tree, for a verdict that says ALL PASS with nothing run, for the banner, or

@@ -642,3 +642,269 @@ Times are read from `date`.
   `own_highlight_stays_1918`. The decisions page published (version `1796562313-8093`).
   The netlist byte comparison against the base build is being run once more with the
   final build (`/home/analog/gbs15/driver/netcmp_final.log`).
+- 06:08: the netlist byte comparison run once more with the final build
+  (`/home/analog/gbs15/H/c_netcmp.sh`, log `/home/analog/gbs15/driver/netcmp_final.log`):
+  840 example and 720 bench netlists, 0 lines differ from the base build in each of the
+  four comparisons, the selection kept in 840 of 840 and 720 of 720. `/home/analog/gopa`
+  brought to `ba26812d6` and built: the build before the second round, never edited. A
+  sweep of the 27 suites of the touched families that no list runs started there, both
+  arms, anything not PASS run on the base build too
+  (`/home/analog/gbs15/driver/sweep/verdict.txt`). Second round: K1 (the `sens` form)
+  launched in the clone.
+- 06:09: the sweep of the 27 suites of the touched families that no list runs, both arms on
+  the landed build (54 runs): nothing that is not PASS there is PASS on the base build.
+  The same on both builds: `test_op_param_store_1245` one row red on both arms,
+  `test_select_at` five rows red on a display and no verdict without one,
+  `test_hover_selection_repair` and `test_wire_complete_with_selection` no verdict
+  without a display, and the suites that skip themselves without X. The base build
+  `/home/analog/gb15` removed (its netlists of the byte comparison are kept in
+  `/home/analog/gbs15/H/h_net`).
+- 06:11: beside K1: M1 (can a hand reach the netlist abort; probes from `/home/analog/gopa`,
+  no change, report `/home/analog/gbs15/driver/M1_abort_reach.md`) and the first phase of
+  the port for the private tree (git only: cut, rules, README, replay of the commit
+  commands; folder `/home/analog/port_1915`, replica `/home/analog/pp1915`; range
+  `63d9e547f` to `ba26812d6`). The replica's build and that tree's regression wait for a
+  free slot. Still owed in the first round: the try-it steps of the six looks, rehearsed
+  in the user's form, as cards of the page.
+- 06:12: the port agent stopped before cutting, as told: the private tree (head `0ad5aa364`
+  on `assembler`, 79 commits after its last port commit `7647648c4`, which carries the
+  public commits up to `ef0e89368`) holds `5aa7f5b0a` as its own commit and does not hold
+  the docs commit `2812f3cfe`. Chosen by the driver: the patch carries `2812f3cfe` in
+  front of the range (24 public commits named), `5aa7f5b0a` stays out. That tree has
+  uncommitted work (7 tracked issue files, 10 untracked entries): the README's commands
+  must stage the port alone.
+- 06:30: K1 back (22 of 40 minutes) and committed by itself, `6db32a636`: Choose Analyses
+  follows a field's condition (`ase::ui::chana_depends_apply`, asking `ase::field_active`);
+  the four sweep boxes of `sens` are on the form only with Mode AC; read generally, so
+  noise's "Report every N points" follows its checkbox too. `test_ase_dialogs` passes on a
+  display three times of three (400 checks) and is registered in `dcases`; issue 1919
+  Open 3 closed. A look is owed when it lands: the dialog changes height as the rows go
+  and come. Not read by a second reader yet. K2 (the OP Analyzer's sentence) launched.
+- 06:37: M1 back (25 of 45 minutes, report `/home/analog/gbs15/driver/M1_abort_reach.md`): a
+  hand reaches the abort, by a shorter road than issue 1919 describes: two windows, Netlist
+  from the menu bar on a sheet with a symbol whose schematic is missing, the pointer into
+  the other window's canvas while the alert is up, OK: `free(): invalid pointer`, rc=134,
+  tabs on or off; with `mouse_follows_focus` off a focus change is enough. Started with
+  the `n` key it is harmless (`callback()` holds the semaphore, so the Enter is a redraw
+  borrow). Item 7's stall was the verifier's probe (a Tk background-error dialog). A second
+  road needs tabs: two tabs detached, one closed with Ctrl-W, a context with no drawing
+  area stays current; then the menu's Netlist and a resize of the other window. Measured
+  by the driver on a build of `5aa7f5b0a` made for it and removed after: the same abort
+  with the investigator's probe (rc=134), its control alive: older than the batch.
+- 06:37: taken on my recommendation (the card `netlist-abort`, chosen in the night: stop the
+  crash if a hand can reach it): the menu road is guarded now (item N: the `netlist` arm of
+  the dispatcher and its siblings hold the semaphore as `callback()` does and put the
+  context back; issue 1924), in a clone of its own `/home/analog/gopn` (branch
+  `guard-netlist-abort`, built) so that its builds do not disturb K2 in the work clone;
+  the tabs road (`destroy_window()`, the way back from a redraw borrow) is written down as
+  an open item of issue 1924 and not built: it goes to the user as the card's alternative.
+- 06:37: the port's first phase back (22 minutes): `/home/analog/port_1915/port.patch`, 241
+  files, 24 public commits on the private head `0ad5aa364`; 19 conflicted files, one rule
+  each; the commit commands replayed in a replica holding that tree's uncommitted files;
+  replica `/home/analog/pp1915` at `952bd92de`, not built. Unproven until the second
+  phase: the merges of stage E in `src/ase.tcl` and six suites; three test expectations
+  written without a run. For the user: that tree's own ruling of its issue 1841 (only its
+  own ngspice) against two public sentences that name ngspice 45.2; and that tree's
+  `ase::stimuli_seeded` guard (the seed ASE-L adds counted only with the campaign off),
+  which the public version does not keep.
+- 06:47: K1 read by a second reader, reading only (10 minutes, report
+  `/home/analog/gbs15/driver/review_K1.md`): no high, no medium, seven low. To be cured in
+  a close pass when the work clone is free: the Output and Parameters boxes jump sideways
+  on a DC/AC pick (the label column follows the widest label on the form); the keyboard
+  stays in a box that was just hidden; a dialog resized by hand does not grow for the four
+  rows; the banner under the form is not repainted on a Mode pick (older). Listed: the
+  tip's proof pins one caption of seven; three rebuild states held by no row.
+- 06:57: K2 back (26 of 40 minutes) and committed by itself, `184ab07fc`: the OP Analyzer's
+  sentence that the inputs were put back stays until the user's next change, through the
+  engine's held sentence `opa::note` (the two put-back arms of `opa::_solved` set it, the
+  solved arm shows it, every door of the user's empties it). Both simulators, both arms;
+  issue 1919 Open 2 closed (`open=7`); tip `opa-put-back`. Seen and listed, not reachable
+  from the window: ngspice 45.2 answers "parameter 'p_l' not found" after `remcirc` and
+  `opa::_solved` reads it as "no operating point". A reader (reading only) is over the
+  commit. K1's close pass (the reader's low findings) launched in the work clone. The
+  port's second phase runs (the replica's build, that tree's suites and regression).
+- 07:07: K2 read by a second reader, reading only (10 minutes, report
+  `/home/analog/gbs15/driver/review_K2.md`): one medium, five low. M1: the put-back
+  sentence is held even when nothing was put back (a corner change whose first solve gets
+  no answer: the retry answers, and the line says the inputs were put back beside the
+  same inputs). K2's close pass launched in the work clone beside K1's (files disjoint).
+- 07:16: N back (40 of 50 minutes) and committed in its clone, `f3ccdcdb7` on branch
+  `guard-netlist-abort` of `/home/analog/gopn`: `window_hold()` / `window_release()` in
+  `src/scheduler.c` around the arms `netlist`, `hier_psprint`, `list_hierarchy`,
+  `hier_instances` (its busy refusal asked in the arm now). Every aborting variant of the
+  investigator's probes ends alive with the netlist written; the menu-bar route of the
+  tabs road too; the state of step 1 forms as before (Open 1 of issue 1924, number taken
+  after both checks, pointer now 1925). Side effects: no repaint of another window during
+  the alert and gated verbs refused there, as under a key (Open 2 of 1924); a replacement
+  of the Tcl proc `netlist` that descends or switches windows is refused inside the hold
+  (two stand-ins of `test_netlist_keeps_selection_1923` adapted). `test_raw_read_dispatch`
+  passes on a display now. New suite `test_netlist_holds_window_1924` on both arms. A
+  verifier with probes is over what the hold changes for every caller
+  (`/home/analog/gbs15/driver/verify_N.md`). To carry into the work clone after it: its
+  issue 1919 edit meets K2's on the stamp line.
+- 07:19: K1's close pass back (21 of 30 minutes) and committed with its own files only,
+  `51137c304`: the label column counts hidden labels (the boxes keep their x at a pick), a
+  box hidden with the keyboard in it hands the focus to its gate, a dialog made short by
+  hand grows for the rows and goes back (`ase::ui::chana_fit_height`), the banner is
+  repainted at a pick; rows for each, 408 checks on a display three times of three.
+  Launched: an agent that writes the try-it steps of the six looks and rehearses each in
+  the user's form, on a copy of the landed build `/home/analog/glook` with a throwaway HOME
+  holding a copy of the user's `~/.xschem` (`/home/analog/gbs15/driver/try_cards.json`).
+  Running beside it: K2's close pass, the verifier of N, the port's second phase.
+- 07:22: K2's close pass back (14 of 30 minutes) and committed, `453aec0a1`: the put-back
+  sentence is written only when the live inputs differed from the last solved point; an
+  unanswered trial of the search no longer empties the held sentence; `opa::design_off`
+  empties it; with design mode on the held sentence comes first (measured: the one-line
+  entry cut it at 129 of 150 characters). Rows E13e, DZ17c to DZ17e, both simulators.
+  Item L launched in the work clone (a campaign with no Seed is seeded by ASE-L; a seed
+  card on the sheet under a seeded campaign: measured first; 80-minute box).
+- 07:33: N's verifier back (17 of 35 minutes, report `/home/analog/gbs15/driver/verify_N.md`):
+  no high; no road that worked on the reference build fails, refuses or leaves the count
+  up (ASE-L's doors, the menu's Netlist with its windows, the list, the print's file
+  dialog, error roads, nested calls, the refusals of `hier_instances`). Medium: M1, older
+  and on both builds: the close button of the netlisting window pressed while its alert
+  is up ends xschem too (menu and `n` key); M2: on the menu road another window uncovered
+  during the alert stays unpainted after the netlist has ended (the reference repainted at
+  once); M3: the adapted W stand-in of the 1923 suite proves nothing about
+  `window_release()`.
+- 07:33: taken on my recommendation (the last choice inside the eight hours, which end at
+  07:40): N's close pass cures all three: what the hold refused is redrawn when it ends;
+  a window whose own count is up is not closed, with a sentence (a second way a hand ends
+  xschem, older than the batch); a row on the release's way back. From 07:40 on, a new
+  question goes on the page as an open card and is not taken by me.
+- 07:56: the look agent back (35 of 50 minutes): six try-it cards, every step but one driven
+  for real with the user's `run.sh` line on a copy of the landed build, a private display
+  and a throwaway HOME holding a copy of the user's settings
+  (`/home/analog/gbs15/driver/try_cards.json`, `try_cards_rehearsal.md`); the bench's run
+  through ASE-L takes about 10 s. They are a fourth group of the page's source. Seen on
+  the way, not cured: A, the first netlist from ASE-L of a session leaves the design
+  window read-only and drops the selection; B, the title bar then names `not.sch
+  (read-only)`; C, OK of Graph > Axes is no undo step of its own and resets that strip's
+  X; D, the Axes dialog refuses `50u`; E, a campaign ticked with no axis is stored on and
+  shown off; F, with the state's two fixed strips a longer run is cut at the old end.
+  A pre-batch build `/home/analog/gb15c` (`5aa7f5b0a`) made again: the agent runs A, B and
+  D on it and on the landed build side by side. The eight hours ended at 07:40: these go
+  to the user as open cards unless one is a regression of the batch.
+- 08:00: the port's second phase at its box (72 of 75 minutes), not finished: both replicas
+  build clean; the merged suites pass in the patched replica; that tree's regression on
+  the first cut: 579 cases, 10 counted failures in three cases: two are that tree's own
+  (`test_ase_simchoice_1395` row L1, `test_wave_snap` row SN8, red unpatched too), one is
+  the port's (`test_no_untitled_litter` row G1: two suites of that tree's own,
+  `test_dblclick_seed_1767` and `test_dblclick_seed_more_1767`, leave autosave files).
+  Two rules added and the patch recut (243 files): the two suites red there before the
+  patch are not entered in that tree's lists; a target edit makes the two dblclick suites
+  remove their autosave files. The regression on the recut patch runs in the replica
+  (pid 831734, since 07:46). The agent was sent on to read its trailer, finish the README
+  and write READY when the port's reds are zero.
+- 08:02: N's close pass back (28 of 40 minutes) and committed in its clone, `0afb7f7d2`:
+  `window_close_refused()` at the top of `destroy_window()`, `destroy_tab()` and the `exit`
+  arm (the close button during the alert ended xschem four ways on the committed build;
+  all alive now; the sentence "Close: this window is busy, a dialog of the command under
+  way in it is waiting for its answer. Answer the dialog first, then close the window.");
+  `windows_redraw_owed()` redraws at the hold's end what was refused a visit (the menu
+  road; the key road is left and reported: `callback()` is not touched); row S11 on the
+  release's way back, with mutants. The verifier is sent over the close pass (every way to
+  close at rest, other busy states where a close is now refused, Quit refused).
+- 08:04: the look agent's comparison (`/home/analog/gbs15/LOOK/cmp/`): findings A, B and D are
+  NOT of this batch. The build before it and the landed build alike: the first Netlist >
+  Recreate from ASE-L of a session leaves the run.sh-opened bench read-only (readonly 0 to
+  1), drops the selection (2 to 0), and the title reads `xschem [3] - not.sch (read-only)`;
+  both refuse `50u` in Graph > Axes (only the refusal's sentence changed). The one
+  difference is the batch's own: from the second Recreate on the landed build keeps the
+  selection and the old build drops it. Why the first one still drops it: the window holds
+  11 wires where the file holds 12 and the sheet is read again on the way, so
+  `selection_unpark()` gives nothing back. What re-reads the sheet and leaves it read-only
+  was not found. The pre-batch build `/home/analog/gb15c` removed. These are open cards
+  for the user (after 07:40 nothing new is taken by me); an investigation of the cause
+  changes nothing in the product and is started.
+- 08:09: L back (45 of 80 minutes) and committed by itself, `d0c7bf0b2`: a campaign with no
+  Seed is seeded by ASE-L (point N carries the default seed counted on); S4 measured on
+  both simulators: ngspice takes the FIRST seed card it reads and the netlist comes first,
+  so the sheet's `.option seed=` won; at a point of a seeded campaign the deck writer puts
+  the campaign's card above the netlist when the netlist has one (a netlist with none gets
+  the old deck byte for byte); a `setseed` in the sheet's control lines is not rewritten
+  (run-time draws follow it, read-time draws the deck's card; with `reset` the deck's card
+  again) and the note says so. `ase::seed_source` answers `sheet` and, for the points,
+  `default`; fifteen sentences new or reworded; band ST and rows SC1 to SC4 of
+  `test_ase_real_sim_1920`. Open 9 of issue 1920: should the campaign's seed also win
+  over a `setseed` on the sheet (the user's). A verifier with runs on both simulators is
+  over it, in a built copy `/home/analog/gopl` (`/home/analog/gbs15/driver/verify_L.md`).
+- 08:09: N's two commits carried into the work clone by cherry-pick (`8e632761d`,
+  `b006c5bb1`); one conflict, in issue 1919's Open list (K2's closed item 2 against N's
+  correction of item 1), merged by hand, stamp `open=6`; the clone rebuilt (six warnings,
+  the old ones); the new suite and the 1923 suite pass there on both arms (14 and 146;
+  124 and 159). Still to come in the second round: M2 (one hour of looking at the rotate
+  row, nothing built), the verifiers' findings, one full regression.
+- 08:13: the cause of findings A and B (8 minutes, report
+  `/home/analog/gbs15/driver/M3_first_netlist_readonly.md`, traces in
+  `/home/analog/gbs15/LOOK/cause/`): in the Cadence-style workarea (`descend_readonly 1`) a
+  quiet round trip into a block (`xschem descend <n> 2`, `xschem go_back 2`) hands the
+  parent back read-only, under the child's title, re-read from the file without the wire
+  join. `op_annot::save_cards` makes 26 such trips behind every ASE-L netlist with "Save
+  device OP parameters" on. `descend_schematic()` forces the mode and writes the title on
+  every descend; a quiet `go_back()` loads with `reset_undo` 0 and `load_schematic()` then
+  skips the mode reset, the title and `maintain_wire_segments()`. The editor's own netlist,
+  the list and the print do not do it. The file has two wires end to end at (650,-340):
+  11 in the window after an ordinary load, 12 after the quiet re-read, so
+  `selection_unpark()` refuses at the first netlist of a session. Four candidates for a
+  cure, none built; the closest fixture is `test_go_back_readonly_1905`. On the page as
+  the open card `first-netlist-readonly`. The look copy `/home/analog/glook` removed.
+- 08:15: the verifier's second look at N's close pass (14 of 25 minutes; appended to
+  `/home/analog/gbs15/driver/verify_N.md`): ONE HIGH. `window_close_refused()` tests the
+  plain count, so Quit and the close button are refused under every raised count: during
+  a foreground wait (Simulate with Fg, the external editor, the PDF conversion), during
+  `ase::wait`, under a file dialog or the text dialog, where the reference build let the
+  user quit or close; and a refused Quit left half the windows closed (`quit_xschem` runs
+  `destroy_all` first). Closing at rest unchanged on thirteen roads. The repair is with
+  N's agent in its clone: the refusal asks a mark that only the hierarchy walks raise (on
+  the dispatcher's road and on the key's), `force` passes, Quit asks before it closes
+  anything. The close pass is in the work clone already (`b006c5bb1`): the work clone is
+  NOT to be gated or landed before this repair is carried over.
+- 08:17: the page published again (version `1796570252-0e4c`, 61 cards: five open ones in a
+  first group "New, and yours to decide", 28 taken on my recommendation, the 22 answered
+  on 5 December, six try-it cards with rehearsed steps), after a read-only check of the
+  new and changed cards (11 minutes, `/home/analog/gbs15/driver/cards_check_morning.md`:
+  corrections to seven cards and two blurbs, none taking a reason away).
+- 08:20: M2 back (9 of 60 minutes, report `/home/analog/gbs15/driver/M2_rotate_row.md`,
+  fixtures `/home/analog/gbs15/M2/`): PRODUCT, the row is right (about 9 in 10; the pass
+  could not be switched off). Step 13, `fluid_manhattanize_relay_diagonals`: its issue
+  0132 sub-pass `fluid_reroute_body_crossing_feeds` re-lays the lower terminal's relay
+  wire as a 3-leg route to that wire's own stale far end at (-120,-40), and the issue 0108
+  stale-feed prune removes only the last leg. Left: a new wire (-150,-50) to (-120,-50) on
+  a 10-long riser. One Undo restores the sheet; the Spice netlist is unchanged. By hand:
+  `tests/from_user/before_7.sch`, R18, `m`, Alt-R twice, 30 left and 70 down. Beside it,
+  not pursued: on a sheet with a lone resistor the same drop leaves pin P with no wire
+  (`min3.sch`, `min4.sch`). Nothing built; an open card `rotate-hook` for the user (my
+  recommendation: file it; the lone resistor looked into first is an option).
+- 08:25: L's verifier back (17 of 40 minutes; 94 states run on each simulator, two through
+  the Campaign form; report `/home/analog/gbs15/driver/verify_L.md`): the 48 core states
+  match the receipt's table; ordinary decks and the points of a seeded campaign are byte
+  for byte the reference's, also for the bandgap bench's state. ONE HIGH:
+  `ase::campaign_run` says its note with no netlist, so on a sheet that sets a seed and an
+  empty Seed box the run echoes that ASE-L seeds the points while the decks carry the
+  sheet's seed. Medium: a seed card in an included file is not seen; one inside a
+  `.subckt` is taken for the sheet's; `reset` before `setseed` is read as the other
+  order; `option seed=` in the sheet's control lines has no sentence; the tip
+  `campaign-no-seed` is false for a sheet with `setseed`; band ST's model has the code's
+  blind spots. The close pass is with L's agent in the work clone (50-minute box). The
+  verify copy `/home/analog/gopl` removed.
+- 08:36: the port for the private tree is READY (`/home/analog/port_1915/`: README.md, READY,
+  message.txt, port.patch of 243 files for that tree's head `0ad5aa364`, tool, out). Its
+  second full regression in the replica, on the recut patch: 575 cases, 4 counted failures
+  in two cases (`test_asemc_e0` row U0a0, `test_asemc_b1` row BR0a: "the build is
+  fresh"), made by swapping the recut patch into the built replica without a `make`; both
+  pass alone after `make`; no third full run was made, and READY says so. That tree's own
+  reds, unpatched too: `test_ase_simchoice_1395` row L1, `test_wave_snap` row SN8 (left
+  out of its lists); `test_ase_optier_0963` never ends on a display there. For the user to
+  rule on in that tree: the public sentences that name ngspice 45.2 against its issue
+  1841; the guard of its `ase::stimuli_seeded` that the public proc does not keep. Both
+  replicas removed. The second round is not in this patch.
+- 08:44: L's close pass back (19 of 50 minutes) and committed, `4cc58f78b`: the run hands its
+  own netlist to `ase::campaign_notes`; the form's note with no netlist on disk says what
+  is known; the scan passes over `.subckt` bodies, keeps the order of `setseed` and a
+  re-read, has a sentence for `option seed=` in the control lines that is true on both
+  simulators, and follows `.include` lines (not `.lib` sections) into files up to 1 MiB,
+  three deep, cached by size and time; a file not read gets a clause in the sentence (a
+  bench that includes a large library gets that clause). Runs SC0, SC5 to SC12, HR1, both
+  simulators; each cure taken out in memory turns rows red. The verifier is sent over it
+  (a copy `/home/analog/gopl`), with the bandgap bench's note and its time as a question.
