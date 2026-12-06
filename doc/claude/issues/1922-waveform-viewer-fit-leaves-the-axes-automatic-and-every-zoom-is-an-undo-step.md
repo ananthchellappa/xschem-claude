@@ -1,6 +1,6 @@
 # 1922 — Waveform Viewer: View > Fit leaves the axes automatic, and every zoom is an undo step
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-06 fix=taken open=4`
 
 Two rulings of the user of 2026-12-05 on issue 1917 (its Open 5 and Open 2 as they stood
 when the page of the repair batch was answered), built in the batch
@@ -90,6 +90,56 @@ question `wv-fit-auto` is added, and the spec
 (`doc/claude/specs/waveform_viewer.md`, the paragraphs after "A zoom step is an undo
 step") says which zooms are steps and what Fit leaves in the model.
 
+## The close pass (2026-12-06)
+
+The verifier of stage G (`doc/claude/left_1915_batch/receipts/G-verify.md`) found four
+holes of the same family and five things to note. Cured in `src/wave_viewer.tcl`, the
+engine's redraw untouched (`receipts/G2-fix.md`):
+
+- **A value that is not a finite number reaches no graph through the viewer's doors.**
+  `wviewer::zoom_to` took `1e400` and xschem never came back: its check looked for the
+  letters inf and nan, and Tcl reads `1e400` as a number (infinity). Graph > Axes... with
+  X max `inf`, and `wviewer::apply_range` with `1e400`, never came back either, on the
+  build before this issue as well. `{x1 0x0 x2 0x1}` was refused only after the text
+  stood on the rect. Now `wviewer::finite_num` is the one check (one finite decimal
+  number and nothing else: no `inf`, no overflow, no hex, binary or octal spelling, no
+  whole number with a leading zero, no blanks), asked BEFORE anything is written by
+  `wviewer::zoom_to` (`wviewer::zoom_wins_why`), by the OK of the Axes dialog
+  (`wviewer::axes_ok`; the dialog has no Apply button) and by `wviewer::apply_range`. The
+  dialog stays up and says which field is wrong and what to type.
+- **A zoom that would end on a window of no width is taken back.** Five small boxes
+  inside each other ended on a rect that read `x1 0.25296327 x2 0.25296327` (a rect keeps
+  eight figures). The viewer made a step of it and logged a line its own
+  `wviewer::zoom_to` refused, so the replayed session was one undo step short.
+  `wviewer::zoom_note` now puts the windows the gesture moved back as they were before
+  it (`wviewer::zoom_wins_flat`): no step, no line, the window the user had, and one
+  sentence that says why the box did nothing. Record and replay agree.
+- **`wviewer::zoom_to` says why it refuses**, where a typed command's answer is read
+  (`wviewer::echo`, the CIW pane), with nothing written and no step: the token of a
+  window that is not open, a strip that is gone, one end of an axis, a word that is no
+  axis end, text where a number belongs, two equal ends, a view that cannot be read.
+- **Two ends typed the larger first are put in order and taken**
+  (`wviewer::zoom_wins_order`), as a box drawn from right to left is; no message.
+  Decided by the driver on the user's standing word.
+- **Windows that are shown already are not written**, however the numbers are spelled
+  (`wviewer::zoom_wins_shown`).
+- **A tab that was not on screen when a run arrived is fitted too.** A tab took back all
+  four ends of every strip as it was left (`wviewer::tab_view_read`,
+  `wviewer::tab_view_apply`), so after Fit on a tab, a switch to another tab and a run
+  twice as high, the tab came back on `0 1 1 2`. `wviewer::tab_freeze` now keeps only
+  what a rebuild in the tab on screen would carry (`wviewer::tab_view_moved`): a strip
+  nobody moved takes nothing back, so an automatic axis is fitted to the data there is
+  now and a range the user set stays; Y moved and X not keeps Y; X moved keeps both.
+  Decided by the driver on the user's standing word ("after Fit the axes are
+  automatic").
+- **The `wviewer::unlogged` bracket of `wviewer::zoom_to` is gone.** It guarded nothing:
+  the engine logs no line for a setprop (measured by the verifier; row FL12 reads the
+  log file).
+- **Rows for guards no row held**: the fold of the live view state in
+  `wviewer::zoom_note` and in `wviewer::fit` (FU27, FU28), the redraw and the readout
+  refresh of `wviewer::zoom_to` (FD8g), `wviewer::axis_grabbed` in
+  `wviewer::strip_drag_release` (FU29).
+
 ## Rows
 
 `tests/headless/test_wave_fit_zoom_undo_1922.tcl`, in both lists of
@@ -131,6 +181,24 @@ with a time of its own.
   strip alone and its line names that strip alone; a box in the first and a Fit with the
   second as the target; three `u` and three `U` walk the steps one at a time.
 
+- The close pass. Both arms: FP8 (`wviewer::finite_num`), FP9
+  (`wviewer::zoom_wins_why`, one sentence per kind of refusal), FP10
+  (`wviewer::zoom_wins_order`), FP11 (`wviewer::zoom_wins_flat`), FP12
+  (`wviewer::zoom_wins_shown`), FP13 (`wviewer::tab_view_moved`); FD8e and FD8f (what
+  `wviewer::zoom_to` says when it refuses, an end that overflows among them, nothing
+  written), FD8g (one redraw, the readout refreshed), FD8h (two ends typed the larger
+  first), FD8c's second leg (windows shown already are not written), FD10 (a zoom that
+  ended on equal ends is taken back). Display arm: FU27 and FU28 (a bold trace survives
+  `u` after a box and after Fit), FU29 (a left click in the plot goes to the engine as it
+  is, a drag over the X numbers unlogged), FU30 and FU31 (boxes inside each other until
+  one takes no step, and the replay of that session), FL10 (the typed command refusing
+  on the real viewer: the rect keeps its text), FL11 (two ends the larger first), FL12
+  (the log file gains one line for a typed zoom; needs an action log), FX1 to FX3 (the
+  Axes dialog and `wviewer::apply_range` with values that are not finite; the model's
+  write and the rebuild are recorders there, so a door left open reddens a row and
+  stalls nothing), FT0 to FT6 (two tabs: no run, a run twice as high, a box and a drag
+  over the Y numbers made before the tab was left).
+
 Three rows of older suites asserted what the rulings change, and were brought along.
 Row GV17 of `tests/headless/test_wave_grid.tcl` asked that the model holds the fit after
 View > Fit: it now asks that the model holds no range (its other leg, a zoom made after
@@ -144,6 +212,13 @@ view state"): it now asks for one point.
 
 - A typed `wviewer::zoom_to` is not checked against the data: a window outside the wave
   is shown as asked.
+- A typed `wviewer::zoom_to` moves the strips it names. The engine's own gesture moves
+  the X of every strip of the subwindow together; the lines it logs name each of them,
+  a line typed by hand need not.
+- The Axes dialog and `wviewer::apply_range` still take two equal ends and two ends the
+  larger first, as before; only a value that is not a finite number is refused there.
+- A tab that is not on screen keeps a window the engine moved there (a box, a drag, a
+  pan), as the tab on screen keeps it when a run arrives.
 - The step is told by the windows the rects read. A gesture of the engine that changes
   something else on a rect and no window is no step.
 - `u` after a pan that follows a zoom takes back the zoom, and the pan's window with it:
@@ -162,6 +237,11 @@ view state"): it now asks for one point.
 3. **A window with an infinite end, written to a graph's rect, stalls the redraw**
    (found by taking the check out of `wviewer::zoom_to`; measured: `xschem setprop -fast
    rect 2 0 x2 inf` on a viewer's strip, then `xschem redraw`, does not come back). The
-   engine's own gestures never write one, and `wviewer::zoom_to` refuses such windows;
-   the engine is not changed here. Any other command that hands a rect a range from
-   outside is a door to it.
+   engine's own gestures never write one. Since the close pass the viewer's three doors
+   refuse such a value (`wviewer::zoom_to`, Graph > Axes..., `wviewer::apply_range`);
+   the engine's redraw is not changed, so a `setprop` typed by hand, and a graph
+   embedded in a schematic whose file holds such a range, are still doors to it.
+4. **The words of the new messages** are the user's to confirm: what
+   `wviewer::zoom_to` and `wviewer::apply_range` say when they refuse, what the Axes
+   dialog says about a field, and the sentence after a box too deep to show
+   (`receipts/G2-fix.md` quotes each).

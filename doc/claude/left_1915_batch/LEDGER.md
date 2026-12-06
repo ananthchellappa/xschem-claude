@@ -323,3 +323,82 @@ Times are read from `date`.
   refuses (`seed 0`) gets the no-seed sentence; row A11 of `test_startup_quiz` sat at its
   limit (the share of False questions), so the new question is a myth.
 - 23:13: checkpoint of crew E's close pass; stage E done. Crew G, fix agent launched.
+- 23:16: the driver: two small siblings the close agent of crew E described and did not
+  cure go to the repairs after the review pass (the Tran footer silent about the default
+  seed when a campaign is on with no Seed; a refused `seed 0` gets the no-seed sentence).
+  Draft cards `campaign-seed` and `seed-words` added to the driver's draft.
+- 23:40: **the user: "for next 8 hours, just go with your recommendations when you have a
+  question, but save those decision points in a web-page artifact that you can present me
+  when I ask".** In force until about 07:40 of 2026-12-06. Applied as: every decision that
+  would have been a card is taken on the driver's recommendation and recorded as a card of
+  a new front group ("Taken on my recommendation") of the batch's page, with what else
+  there was and the commit it is in, so the user can overrule one without the rest. It
+  does not reach what the standing rules reserve: no push, no write into the read-only
+  trees, the `rule` and `look` entries of the owed ledger clear on the user's word only.
+  Order chosen by the driver: stages G and H (already ruled), the review pass, the gate
+  and the user's tree first; what is built on the driver's own recommendation follows as
+  a second round with commits and a gate of its own.
+- 00:02 (2026-12-06): the nine decision points taken so far are the front group of the
+  batch's page (https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn, version
+  `1796540489-eece`), after a read-only check of every sentence
+  (`/home/analog/gbs15/driver/night_cards_check.md`: seven of nine cards corrected). The
+  check changed two choices: the OP Analyzer keeps its fixed 5 s limit (nothing measured
+  says it ever cut off a working solve; the baseline's unanswered solves were not the
+  limit), and the seed sentences stay as the crew wrote them (two shipped sentences on
+  the same forms name the simulator the same way). Chosen and to build in a second round,
+  after the first round's regression: the netlisters' guard after the alert, the `sens`
+  form hides its AC boxes, the OP Analyzer's "inputs put back" sentence stays, ASE-L seeds
+  a campaign with no seed itself, one hour of looking at `test_rotate_stretch_short_0104`
+  (no wiring repair without the user). The baseline regression took 41 minutes at low
+  priority: the driver's "three to four hours" for a gate was wrong.
+- 00:13: crew G, fix agent back after 61 minutes (`receipts/G-fix.md`); `src/wave_viewer.tcl`
+  only, no C. `wviewer::fit` blanks the ends of the axes it fits (so they stay automatic),
+  is a step of the viewer's undo and writes `wviewer::fit <token>`; the right-button box
+  and a drag on the axis numbers are steps too (`wviewer::zoom_moved`, `zoom_note`,
+  hooks in `wviewer::btn3_filter` and `wviewer::strip_drag_release`) and write one line
+  `wviewer::zoom_to <token> {<strip> {x1 v x2 v y1 v y2 v} ...}`, the new command that
+  replays them. New suite `test_wave_fit_zoom_undo_1922` (91 checks on a display, 19
+  without); quiz `wv-zoom-undo` corrected, new `wv-fit-auto`. Taken by the driver on the
+  user's word of 23:40 and to go on the page: the words of the log line; the engine's own
+  `xschem graph_axis_zoom` line is no longer written for a viewer axis drag; a Fit that
+  changes nothing is no step, and `u` after Fit brings a set range back as a fixed range;
+  `u` after a pan that follows a zoom takes back the zoom with the pan's window. New,
+  described: a graph given an infinite X end stalls `xschem redraw` (reached by a script
+  that writes it; other doors not searched).
+- 00:15: checkpoint of crew G's fix pass; verify agent launched.
+- crew G, verify agent back (`receipts/G-verify.md`): no blocker, four shoulds, five
+  notes. Both promises hold as the user meets them (Fit from the menu and `f`, the next
+  run twice as high and half as high on dc, tran and ac strips; `u` and `U` exact for the
+  box, both axis drags and Fit; a gesture given up takes no step; pans take none; a mix
+  on three strips in two subwindows; a replay of the logged lines; tabs, Shared X,
+  cursors, a saved session; an embedded graph writes what it wrote). Shoulds:
+  `wviewer::zoom_to` takes `1e400` and xschem stalls; five boxes inside each other end on
+  equal X ends, logged, refused on replay (one step short); no row holds the fold of the
+  live view state in `zoom_note` and `fit` (a bold trace would be lost at `u`); `zoom_to`
+  refuses without a message. Notes: reversed ends taken as typed; text that is no number
+  written before the refusal; **the Axes dialog with X max `inf` never returns, before
+  the change too**; a tab not on screen when a run arrives keeps its old windows.
+- 00:45: the driver, on the user's word of 23:40 (to go on the page): a typed `zoom_to`
+  with reversed ends is ordered, not refused; the doors of the viewer (the new command,
+  the Axes dialog, `apply_range`) refuse a value that is not a finite number, with a
+  message, and the engine's redraw is not changed; an automatic axis of a tab that was
+  not on screen when a run arrived is fitted when the tab is shown, if that is small.
+  Crew G, close agent launched.
+- 01:17: crew G, close agent back after 35 minutes (`receipts/G2-fix.md`); the viewer's
+  Tcl only. `wviewer::finite_num` guards the new command, the Axes dialog and
+  `apply_range` before anything is written (a value that is not a finite decimal number is
+  refused with a sentence that says what to type; none of the three stalls any more);
+  `wviewer::zoom_to` says why it refuses (`zoom_wins_why`) and puts reversed ends in order;
+  a zoom that would end on equal ends is taken back and said (no step, no line); a tab
+  that was not on screen when a run arrived has its unmoved automatic axes fitted when it
+  is shown (`tab_view_moved`, `tab_freeze`), inside the 30-minute box. Rows FP8 to FP13,
+  FD8e to FD8h, FD10, FU27 to FU31, FL10 to FL12, FX1 to FX3, FT0 to FT6; the suite is
+  129 checks on a display, 35 without. Issue 1922 `open=4`. Left: the Axes dialog and
+  `apply_range` still take equal and reversed ends (an empty plot, a reversed axis; no
+  stall; before the stage too); the engine's redraw still stalls on an infinite end
+  written by `xschem setprop` or read from a file; a typed `zoom_to` moves the strips it
+  names, not the X of the whole subwindow.
+- 01:19: checkpoint of crew G's close pass; stage G done. The driver, on the user's word
+  of 23:40: equal ends in the Axes dialog and `apply_range` are refused with a message and
+  reversed ends put in order, with the repairs after the review pass (the same check as
+  the new command's). Crew H, fix agent launched.

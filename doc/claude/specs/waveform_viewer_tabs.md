@@ -742,6 +742,13 @@ Filled 2026-10-15 at `948f8e86`, from the code and the commits, not from memory.
 - **D6 `tabview`** shipped as the tab record's `view` field
   (`wviewer::tab_freeze` writes `wviewer::tab_view_read`), not as an array named
   `tabview`.
+  **Corrected 2026-12-06 (issue 1922, the close pass):** the record no longer holds
+  every strip's four ends. `wviewer::tab_freeze` keeps the ends of the axes the engine
+  moved and blanks the rest (`wviewer::tab_view_moved`), which
+  `wviewer::tab_view_apply` leaves to the rebuild: a tab that was not on screen when a
+  run arrived comes back with its automatic axes fitted to that run, and with no new
+  data it reads as it was left. Rows FP13 and FT0 to FT6 of
+  `tests/headless/test_wave_fit_zoom_undo_1922.tcl`.
 - **D19**: `tabs`/`activetab` are written only when a window has 2+ tabs
   (`wviewer::tabs_serialize`, `wviewer::restore_tabs`), so a one-tab state is
   byte-identical to a pre-tabs one.

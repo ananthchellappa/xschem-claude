@@ -25222,6 +25222,32 @@ proc wviewer::graph_range {token gi} {
   return $out
 }
 
+# PURE: 1 when `v` is ONE FINITE DECIMAL NUMBER and nothing else (issue 1922).
+# The one check of a value that comes from outside (a typed command, a dialog
+# field, a line of a replayed log) on its way to a graph: wviewer::zoom_to
+# (wviewer::zoom_wins_why), Graph > Axes... (wviewer::axes_ok) and
+# wviewer::apply_range ask it BEFORE anything is written.
+#
+# `string is double` is not that check. Tcl reads `1e400` and `inf` as doubles
+# (infinity), and a window with an infinite end on a graph's rect stalls the
+# engine's redraw for good; it reads `0x10`, `0b1` and `0o7` as numbers, which
+# the engine reads as 0; it takes blanks around a number; and a whole number
+# written with a leading zero (`010`) is octal to Tcl and decimal to the
+# engine. So: digits, at most one point, an optional exponent, an optional
+# sign, and a value that did not overflow.
+proc wviewer::finite_num {v} {
+  if {![regexp {^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$} $v]} { return 0 }
+  if {[regexp {^[-+]?0[0-9]+$} $v]} { return 0 }
+  if {[catch {expr {abs($v) <= 1.7976931348623157e308}} ok] || !$ok} { return 0 }
+  return 1
+}
+
+# What to type in the place of a value wviewer::finite_num refused: the tail of
+# every message about one, so the three doors say the same thing.
+proc wviewer::num_cure {} {
+  return "type a plain decimal number such as 0.25, -3 or 1e-6"
+}
+
 # Write the four concrete range values into model graph `gi` (any `{}` axis is
 # left unchanged) + set_graphs, then re-render through regenerate — item-18
 # canvas-safe (no zoom_full), keeps model<->rect in sync, never touches the
@@ -25232,6 +25258,14 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2} {
   set gs [dict get [wviewer::layout_for $token] graphs]
   if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} {
     return 0
+  }
+  # issue 1922: an end that is not one finite decimal number is refused here,
+  # before the model or a rect holds it (wviewer::finite_num says why)
+  foreach {k v} [list x1 $x1 x2 $x2 y1 $y1 y2 $y2] {
+    if {$v ne {} && ![wviewer::finite_num $v]} {
+      wviewer::echo "wviewer::apply_range: $k '$v' is not a finite number; [wviewer::num_cure] (or {} to leave that end as it is). Nothing was changed." error
+      return 0
+    }
   }
   # issue 0194: the D7 freeze this proc performs covers the RANGES and nothing
   # else — it regenerates, so the selection needs the fold too. AFTER the
@@ -25640,8 +25674,32 @@ proc wviewer::zoom_note {token before} {
   variable undo_hist
   variable zoomstep
   if {![dict exists $windows $token] || ![llength $before]} { return {} }
-  set wins [wviewer::zoom_moved $before [wviewer::view_take $token]]
+  set now [wviewer::view_take $token]
+  set wins [wviewer::zoom_moved $before $now]
   if {![llength $wins]} { return {} }
+  # A ZOOM THAT ENDED ON A WINDOW OF NO WIDTH IS TAKEN BACK (issue 1922, the
+  # close pass). A rect keeps the figures of a window's end that the engine's
+  # dtoa() writes, so a box drawn inside a box inside a box ends, after a few
+  # of them, on two ends that read the same number (row FU30 draws them).
+  # Such a window shows nothing, and its line could not
+  # be replayed (wviewer::zoom_to refuses equal ends), so the replayed session
+  # was one step short of the one that wrote it. The windows the gesture
+  # moved go back as they were before it: no step, no line, and the user is
+  # told why the box did nothing.
+  if {[wviewer::zoom_wins_flat $wins]} {
+    set back [wviewer::zoom_moved $now $before]
+    catch {
+      wviewer::with_edit $token {
+        foreach {gi_ e_} $back {
+          dict for {t_ v_} $e_ { xschem setprop -fast rect 2 $gi_ $t_ $v_ }
+        }
+      }
+    }
+    catch {wviewer::in_ctx $token {xschem redraw}}
+    catch {wviewer::readout_refresh $token}
+    wviewer::echo "wviewer: this zoom is deeper than an axis can show: the two ends of its window would read the same number. The view is left as it was; zoom out with u or View > Fit before zooming in elsewhere."
+    return {}
+  }
   catch {
     wviewer::capture_live_view_state $token
     set own [wviewer::step_view $before]
@@ -25654,28 +25712,106 @@ proc wviewer::zoom_note {token before} {
   return $wins
 }
 
-# PURE: 1 when `wins` is a well-formed `<windows>` for a viewer of `n` strips:
+# PURE: {} when `wins` is a well-formed `<windows>` for a viewer of `n` strips,
+# else ONE SENTENCE that says what is wrong and what to type in its place:
 # `{<strip> {<tok> <val> ...} ...}` with every strip a whole number from 0 to
 # n-1 named once, every token one of the six axis tokens, both ends of an axis
-# when either is named, every value a finite number, and the two ends of an
-# axis not the same number (a window of no width; the engine's own box widens
-# one before it writes it).
-proc wviewer::zoom_wins_ok {wins n} {
-  if {[catch {llength $wins} l] || $l == 0 || $l % 2} { return 0 }
+# when either is named, every value one finite decimal number
+# (wviewer::finite_num), and the two ends of an axis not the same number (a
+# window of no width; the engine's own box widens one before it writes it).
+# Two ends the larger first are well formed: wviewer::zoom_to puts them in
+# order (wviewer::zoom_wins_order).
+proc wviewer::zoom_wins_why {wins n} {
+  set shape "the windows are written {<strip> {x1 <number> x2 <number>} ...}, for example {0 {x1 0 x2 1}}"
+  if {[catch {llength $wins} l] || $l == 0 || $l % 2} {
+    return "the windows are not a list of strips with their windows; $shape"
+  }
+  set last [expr {$n - 1}]
+  set have [expr {$n == 1 ? "it has strip 0 alone" : "it has strips 0 to $last"}]
   set seen {}
   foreach {gi e} $wins {
-    if {![string is integer -strict $gi] || $gi < 0 || $gi >= $n} { return 0 }
-    if {[dict exists $seen $gi]} { return 0 }
+    if {![string is integer -strict $gi] || $gi < 0 || $gi >= $n} {
+      return "strip '$gi' is not in this viewer ($have; the strip may have been deleted since the line was written); name a strip that is on screen"
+    }
+    if {[dict exists $seen $gi]} {
+      return "strip $gi is named twice; give each strip once, with all its axes in one entry"
+    }
     dict set seen $gi 1
-    if {[catch {dict size $e} k] || $k == 0} { return 0 }
+    if {[catch {dict size $e} k] || $k == 0} {
+      return "strip $gi has no window; $shape"
+    }
     dict for {t v} $e {
-      if {$t ni {x1 x2 y1 y2 ypos1 ypos2}} { return 0 }
-      if {![string is double -strict $v] || [string match -nocase {*inf*} $v] ||
-          [string match -nocase {*nan*} $v]} { return 0 }
+      if {$t ni {x1 x2 y1 y2 ypos1 ypos2}} {
+        return "strip $gi: '$t' is not an end of an axis; the ends are x1 x2, y1 y2 and, on a digital strip, ypos1 ypos2"
+      }
+      if {![wviewer::finite_num $v]} {
+        return "strip $gi: $t '$v' is not a finite number; [wviewer::num_cure]"
+      }
     }
     foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
-      if {[dict exists $e $t1] != [dict exists $e $t2]} { return 0 }
-      if {[dict exists $e $t1] && [dict get $e $t1] == [dict get $e $t2]} { return 0 }
+      if {[dict exists $e $t1] != [dict exists $e $t2]} {
+        set got [expr {[dict exists $e $t1] ? $t1 : $t2}]
+        set miss [expr {[dict exists $e $t1] ? $t2 : $t1}]
+        return "strip $gi: $got is given without $miss; an axis is named by both its ends, for example {$t1 0 $t2 1}"
+      }
+      if {[dict exists $e $t1] && [dict get $e $t1] == [dict get $e $t2]} {
+        return "strip $gi: $t1 and $t2 are the same number ([dict get $e $t1]), a window of no width; give two ends that differ"
+      }
+    }
+  }
+  return {}
+}
+
+# PURE: 1 when `wins` is well formed for a viewer of `n` strips
+# (wviewer::zoom_wins_why has nothing to say).
+proc wviewer::zoom_wins_ok {wins n} {
+  return [expr {[wviewer::zoom_wins_why $wins $n] eq {} ? 1 : 0}]
+}
+
+# PURE: well-formed `wins` with the two ends of every axis the smaller first.
+# A box drawn from right to left zooms to the box (issue 1917), and so does a
+# window typed the larger end first.
+proc wviewer::zoom_wins_order {wins} {
+  set out {}
+  foreach {gi e} $wins {
+    foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
+      if {[dict exists $e $t1] && [dict exists $e $t2] && [dict get $e $t1] > [dict get $e $t2]} {
+        set lo [dict get $e $t2]
+        dict set e $t2 [dict get $e $t1]
+        dict set e $t1 $lo
+      }
+    }
+    lappend out $gi $e
+  }
+  return $out
+}
+
+# PURE: 1 when an axis of `wins` (a wviewer::zoom_moved answer) has two ends
+# that are the same number, or an end that is no finite number: a window that
+# shows nothing and that wviewer::zoom_to would refuse.
+proc wviewer::zoom_wins_flat {wins} {
+  foreach {gi e} $wins {
+    if {[catch {dict size $e}]} { continue }
+    foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
+      if {![dict exists $e $t1] || ![dict exists $e $t2]} { continue }
+      set a [dict get $e $t1]
+      set b [dict get $e $t2]
+      if {![wviewer::finite_num $a] || ![wviewer::finite_num $b] || $a == $b} { return 1 }
+    }
+  }
+  return 0
+}
+
+# PURE: 1 when every window of the well-formed `wins` is the one `view` (a
+# wviewer::view_take answer) shows already, number for number.
+proc wviewer::zoom_wins_shown {wins view} {
+  foreach {gi e} $wins {
+    set cur [wviewer::dget [lindex $view $gi] cur {}]
+    if {[catch {dict size $cur}]} { return 0 }
+    dict for {t v} $e {
+      if {![dict exists $cur $t]} { return 0 }
+      set c [dict get $cur $t]
+      if {![string is double -strict $c] || $c != $v} { return 0 }
     }
   }
   return 1
@@ -25686,22 +25822,48 @@ proc wviewer::zoom_wins_ok {wins n} {
 # box zoom or axis drag is replayed with, and typable: the windows go onto the
 # rects as the engine's own zoom writes them, the model is not touched, and
 # the zoom is one step of the undo and one line of the log (wviewer::zoom_note).
-# Answers 1 when a window moved; 0, with nothing written, on an unknown token,
-# a `wins` that is not well formed for the strips on screen
-# (wviewer::zoom_wins_ok), or a view that cannot be read; 0 as well when every
-# window named is the one shown already (no step, no line).
+# Two ends typed the larger first are put in order and taken, as a box drawn
+# from right to left is (wviewer::zoom_wins_order).
+#
+# Answers 1 when a window moved. Answers 0 when every window named is the one
+# shown already (no step, no line, nothing written). Answers 0 and SAYS WHY,
+# where a typed command's answer is read (wviewer::echo: the CIW pane), with
+# NOTHING WRITTEN and no step taken, for a token no open viewer has, a view
+# that cannot be read, and windows that are not well formed for the strips on
+# screen (wviewer::zoom_wins_why: a strip that is gone, one end of an axis,
+# text where a number belongs, an end that is not finite, two equal ends). A
+# replayed log that meets such a line says so instead of going on in silence.
+#
+# The write needs no wviewer::unlogged bracket: the engine logs nothing for a
+# setprop (row FL10 reads the log file).
 proc wviewer::zoom_to {token wins} {
   variable windows
-  if {![dict exists $windows $token]} { return 0 }
+  if {![dict exists $windows $token]} {
+    wviewer::echo "wviewer::zoom_to: no waveform viewer window is open for '$token' (it was closed, or the token is misspelled); open that session's viewer and give the command again. Nothing was changed." error
+    return 0
+  }
   set before [wviewer::view_take $token]
-  if {![llength $before] || ![wviewer::zoom_wins_ok $wins [llength $before]]} { return 0 }
+  if {![llength $before]} {
+    wviewer::echo "wviewer::zoom_to: the strips of this viewer cannot be read just now (it is being redrawn, or another window holds the engine); give the command again. Nothing was changed." error
+    return 0
+  }
+  set why [wviewer::zoom_wins_why $wins [llength $before]]
+  if {$why ne {}} {
+    wviewer::echo "wviewer::zoom_to: $why. Nothing was changed." error
+    return 0
+  }
+  set wins [wviewer::zoom_wins_order $wins]
+  if {[wviewer::zoom_wins_shown $wins $before]} { return 0 }
   if {[catch {
-    wviewer::unlogged {wviewer::with_edit $token {
+    wviewer::with_edit $token {
       foreach {gi_ e_} $wins {
         dict for {t_ v_} $e_ { xschem setprop -fast rect 2 $gi_ $t_ $v_ }
       }
-    }}
-  }]} { return 0 }
+    }
+  }]} {
+    wviewer::echo "wviewer::zoom_to: the viewer's window could not be written just now (another window holds the engine); give the command again." error
+    return 0
+  }
   catch {wviewer::in_ctx $token {xschem redraw}}
   set r [wviewer::zoom_note $token $before]
   catch {wviewer::readout_refresh $token}
@@ -27009,7 +27171,9 @@ proc wviewer::axes_dialog {token} {
     -font AseLabelFont -anchor w
   grid $w.logx -row 5 -column 0 -sticky w -padx 8
   grid $w.logy -row 5 -column 1 -sticky w
-  label $w.err -text {} -font AseLabelFont -anchor w
+  # the message of a refused field is a sentence (wviewer::axes_ok): it wraps
+  # inside the dialog and does not widen it
+  label $w.err -text {} -font AseLabelFont -anchor w -justify left -wraplength 340
   grid $w.err -row 6 -column 0 -columnspan 2 -sticky we -padx 8
   bind $w.graph <<ComboboxSelected>> [list wviewer::axes_load $token]
   ase::ui::dialog_buttons $w 7 [list wviewer::axes_ok $token] \
@@ -27070,11 +27234,15 @@ proc wviewer::axes_ok {token} {
   # dialog up with nothing changed. The capture below must sit on the same side
   # of that line: it mutates the model and moves the xschem context, and this
   # error path was a pure no-op before issue 0194.
+  # issue 1922: a field holds ONE FINITE DECIMAL NUMBER or is blank
+  # (wviewer::finite_num). Tcl reads `inf` and `1e400` as numbers too, and
+  # with one of them on the rect the engine's redraw never came back.
   set vals {}
-  foreach en {x1 x2 y1 y2} {
+  foreach en {x1 x2 y1 y2} lbl {{X min} {X max} {Y min} {Y max}} {
     set v [string trim [$w.$en get]]
-    if {$v ne {} && ![string is double -strict $v]} {
-      $w.err configure -text "not a number: $en '$v' (blank = auto)"
+    if {$v ne {} && ![wviewer::finite_num $v]} {
+      $w.err configure -text "$lbl: '$v' is not a finite number. [string totitle [wviewer::num_cure]], or leave the field blank for an automatic axis."
+      catch {focus $w.$en}
       return
     }
     lappend vals $v
@@ -28855,6 +29023,55 @@ proc wviewer::tab_view_apply {token view} {
   return $applied
 }
 
+# PURE (issue 1922, the close pass): the windows a tab TAKES BACK when it is
+# shown again. `rows` is a wviewer::tab_view_read answer and `view` the
+# wviewer::view_take answer of the same strips; the answer is `rows` with the
+# ends of every axis NOBODY MOVED made blank, which wviewer::tab_view_apply
+# leaves to the rebuild.
+#
+# Until this pass a tab put back all four ends of every strip as it was left.
+# A tab that was not on screen when the next run arrived therefore came back
+# on the windows of the run before, automatic axes included, and those windows
+# then counted as moved by the engine: after View > Fit ("after Fit the axes
+# are automatic", the user's ruling) the run was fitted by itself in the tab
+# on screen and not in the others.
+#
+# What a strip takes back is what a rebuild in the tab on screen would carry
+# for it (wviewer::view_entries, a strip with the traces it was drawn with;
+# "moved" is wviewer::view_zoomed, an axis the engine moved since the strip was
+# last fitted or set):
+#   * neither axis moved: nothing. The rebuild draws it from the model, so an
+#     automatic axis is fitted to the data there is NOW and a range the user
+#     set stays that range;
+#   * Y moved and X not: Y, and its X is fitted again;
+#   * X moved: both axes as shown.
+# With no new data the rebuild fits an axis nobody moved to the window it
+# showed, so a tab left and shown again reads as it did. A strip the view has
+# no record for, and a view of another number of strips, keep their rows as
+# read.
+proc wviewer::tab_view_moved {rows view} {
+  if {[llength $rows] != [llength $view]} { return $rows }
+  set out {}
+  foreach row $rows rec $view {
+    set cur {}
+    set left {}
+    if {![catch {dict size $rec}]} {
+      set cur [wviewer::dget $rec cur {}]
+      set left [wviewer::dget $rec left {}]
+    }
+    if {![catch {dict size $cur} nc] && $nc && ![catch {dict size $left} nl] && $nl} {
+      set z [wviewer::view_zoomed $cur $left]
+      if {![llength $z]} {
+        set row {{} {} {} {}}
+      } elseif {{x} ni $z} {
+        set row [list {} {} [lindex $row 2] [lindex $row 3]]
+      }
+    }
+    lappend out $row
+  }
+  return $out
+}
+
 # Freeze the LIVE arrays of `token` into a tab record. `base` is the record
 # being replaced, so `id` and `name` survive a freeze/thaw round trip.
 proc wviewer::tab_freeze {token base} {
@@ -28872,7 +29089,8 @@ proc wviewer::tab_freeze {token base} {
   dict set rec undo   [expr {[info exists undo_hist($token)] ? $undo_hist($token) : {}}]
   dict set rec redo   [expr {[info exists redo_hist($token)] ? $redo_hist($token) : {}}]
   dict set rec wavehl [wviewer::wave_hilights $token]
-  dict set rec view   [wviewer::tab_view_read $token]
+  # the windows the engine moved, and no others (wviewer::tab_view_moved)
+  dict set rec view   [wviewer::tab_view_moved [wviewer::tab_view_read $token] [wviewer::view_take $token]]
   return $rec
 }
 

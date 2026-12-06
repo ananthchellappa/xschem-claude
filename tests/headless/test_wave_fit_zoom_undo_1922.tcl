@@ -23,9 +23,20 @@
 #   FS  two subwindows: a zoom is the subwindow's, the walk through the undo
 #       is the window's.
 #
+# The close pass of the stage (2026-12-06) added:
+#
+#   FX  a value that is not a finite number reaches no graph: Graph > Axes...
+#       and wviewer::apply_range refuse it before anything is written, as
+#       wviewer::zoom_to does (wviewer::finite_num), and say what to type.
+#   FT  a tab that was not on screen when the next run arrived comes back with
+#       its automatic axes fitted to that run (wviewer::tab_view_moved).
+#   and rows in the bands above: what wviewer::zoom_to says when it refuses,
+#   two ends typed the larger first, a zoom that would end on a window of no
+#   width, a bold trace across `u`, the guards no row held.
+#
 # FA, FP and FD rows run on both arms: the pure procs, and wviewer::zoom_note
-# and wviewer::zoom_to with their callees replaced by recorders. FF, FU, FL
-# and FS rows drive the real viewer's canvas and need a display.
+# and wviewer::zoom_to with their callees replaced by recorders. FF, FU, FL,
+# FX, FS and FT rows drive the real viewer's canvas and need a display.
 #
 # NO ROW WAITS. The clock of a burst is this suite's own (wviewer::zoom_clock
 # replaced), every wheel event is preceded by a Motion to its pixel, and every
@@ -129,15 +140,75 @@ foreach {tag w n} {
   no-width    {0 {x1 0.5 x2 0.5}}                               2
   no-height   {0 {x1 0.2 x2 0.5 y1 1 y2 1.0}}                   2
   reversed    {0 {x1 0.5 x2 0.2}}                               2
+  overflow    {0 {x1 0 x2 1e400}}                               2
+  hex         {0 {x1 0x0 x2 0x1}}                               2
+  blank-in    {0 {x1 { 0.25} x2 0.75}}                          2
+  octal       {0 {x1 010 x2 20}}                                2
 } { lappend okrows $tag [pcall {wviewer::zoom_wins_ok $w $n}] }
 check "FP7 zoom_wins_ok: the windows a line may carry are whole: a strip on screen named once, an axis by both its ends, finite numbers, two ends that differ, the six axis tokens and no other" \
-  $okrows {good 1 empty 0 odd 0 strip-high 0 strip-neg 0 strip-word 0 strip-twice 0 token 0 one-end 0 no-axis 0 inf 0 nan 0 word 0 band 1 no-width 0 no-height 0 reversed 1}
+  $okrows {good 1 empty 0 odd 0 strip-high 0 strip-neg 0 strip-word 0 strip-twice 0 token 0 one-end 0 no-axis 0 inf 0 nan 0 word 0 band 1 no-width 0 no-height 0 reversed 1 overflow 0 hex 0 blank-in 0 octal 0}
+
+# ---- the close pass: one check of a value from outside, and what a refusal says
+set nums {}
+foreach v {0 1 -3 +2.5 .5 5. 1e-6 1E5 1.5e+06 0.0 -0 00.5
+           {} 1e400 -1e400 inf -inf Infinity nan NaN 0x10 0b1 0o7 010 08 { 1} {1 } 1u abc 1e {1 2} --1} {
+  lappend nums [pcall {wviewer::finite_num $v}]
+}
+check "FP8 finite_num: ONE finite decimal number and nothing else. Twelve plain spellings are taken; refused are a blank, a value that overflows (1e400), inf and nan in any case, hex, binary and octal spellings, a whole number with a leading zero (octal to Tcl, decimal to the engine), blanks around a number, a unit letter, a word, half an exponent, two numbers, two signs" \
+  $nums {1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0}
+check "FP8 ...teeth: Tcl itself reads 1e400, inf, 0x10 and 010 as numbers, so `string is double` is not that check" \
+  [lmap v {1e400 inf 0x10 010} { string is double -strict $v }] {1 1 1 1}
+set whys {}
+foreach {tag w pat} {
+  good        {0 {x1 0.2 x2 0.5}}          {}
+  not-a-list  "0 \{x1"                     {*not a list of strips*for example {0 {x1 0 x2 1}}*}
+  strip-gone  {5 {x1 0.2 x2 0.5}}          {*strip '5' is not in this viewer*strips 0 to 1*name a strip that is on screen*}
+  strip-twice {0 {x1 0.2 x2 0.5} 0 {y1 1 y2 2}} {*strip 0 is named twice*give each strip once*}
+  token       {0 {z1 0 z2 1}}              {*'z1' is not an end of an axis*x1 x2, y1 y2*}
+  one-end     {1 {y1 0.2}}                 {*strip 1: y1 is given without y2*both its ends*{y1 0 y2 1}*}
+  word        {0 {x1 abc x2 0.5}}          {*strip 0: x1 'abc' is not a finite number*type a plain decimal number*}
+  overflow    {0 {x1 0 x2 1e400}}          {*strip 0: x2 '1e400' is not a finite number*type a plain decimal number*}
+  equal       {0 {x1 0.5 x2 5e-1}}         {*strip 0: x1 and x2 are the same number*give two ends that differ*}
+} {
+  set m [pcall {wviewer::zoom_wins_why $w 2}]
+  lappend whys $tag [expr {$pat eq {} ? [expr {$m eq {}}] : [string match $pat $m]}]
+}
+check "FP9 zoom_wins_why: nothing to say about whole windows; for each kind of windows that are not whole, one sentence that names what is wrong (the strip, the end, the text as typed) and what to type in its place" \
+  $whys {good 1 not-a-list 1 strip-gone 1 strip-twice 1 token 1 one-end 1 word 1 overflow 1 equal 1}
+check "FP9 ...a viewer of one strip is told so in words (`strip 0 alone`)" \
+  [string match {*it has strip 0 alone*} [pcall {wviewer::zoom_wins_why {3 {x1 0 x2 1}} 1}]] 1
+check "FP10 zoom_wins_order: two ends typed the larger first are put in order, axis by axis; ends in order stay as they are" \
+  [list [pcall {wviewer::zoom_wins_order {0 {x1 0.8 x2 0.2 y1 2 y2 1} 1 {ypos1 3 ypos2 0}}}] \
+        [pcall {wviewer::zoom_wins_order {0 {x1 0.2 x2 0.8} 1 {y1 1 y2 2}}}]] \
+  {{0 {x1 0.2 x2 0.8 y1 1 y2 2} 1 {ypos1 0 ypos2 3}} {0 {x1 0.2 x2 0.8} 1 {y1 1 y2 2}}}
+check "FP11 zoom_wins_flat: 1 for windows with an axis of no width (two ends the same number, however spelled) or an end that is not finite; 0 for windows that show something" \
+  [list [pcall {wviewer::zoom_wins_flat {0 {x1 0.25296327 x2 0.25296327} 1 {y1 1 y2 2}}}] \
+        [pcall {wviewer::zoom_wins_flat {0 {x1 0.5 x2 5e-1}}}] \
+        [pcall {wviewer::zoom_wins_flat {0 {x1 0 x2 inf}}}] \
+        [pcall {wviewer::zoom_wins_flat {0 {x1 0.2 x2 0.5} 1 {x1 0.2 x2 0.5 y1 1 y2 2}}}] \
+        [pcall {wviewer::zoom_wins_flat {}}]] {1 1 1 0 0}
+check "FP12 zoom_wins_shown: 1 when every window named is the one the view shows, number for number (0.50 is 0.5); 0 when one end differs or the view has no numbers for the strip" \
+  [list [pcall {wviewer::zoom_wins_shown {0 {x1 0 x2 1.0} 1 {y1 1 y2 2.00}} $v0}] \
+        [pcall {wviewer::zoom_wins_shown {0 {x1 0 x2 0.9}} $v0}] \
+        [pcall {wviewer::zoom_wins_shown {0 {x1 0 x2 1}} [list [dict create cur {}] [vrec 0 1 1 2]]}]] {1 0 0}
+# what a tab takes back when it is shown again: the windows the engine moved
+set rows4 {{0 1 1 2} {0.2 0.5 1 2} {0 1 1.2 1.6} {0.2 0.5 1.2 1.6}}
+set view4 [list [vrec 0 1 1 2] [vrec 0.2 0.5 1 2] [vrec 0 1 1.2 1.6] [vrec 0.2 0.5 1.2 1.6]]
+check "FP13 tab_view_moved: a strip nobody moved takes nothing back (the rebuild fits it or sets the model's range); X moved: both axes as shown; Y moved and X not: Y alone; X and Y moved: both" \
+  [pcall {wviewer::tab_view_moved $rows4 $view4}] {{{} {} {} {}} {0.2 0.5 1 2} {{} {} 1.2 1.6} {0.2 0.5 1.2 1.6}}
+check "FP13 ...a view of another number of strips, and a strip the view has no record for, keep their rows as read" \
+  [list [pcall {wviewer::tab_view_moved $rows4 [lrange $view4 0 1]}] \
+        [pcall {wviewer::tab_view_moved {{0 1 1 2} {0 1 1 2}} [list [dict create cur {}] {}]}]] \
+  [list $rows4 {{0 1 1 2} {0 1 1 2}}]
 
 # ============================================================================
 # FD* -- both arms: wviewer::zoom_note and the doors, callees replaced
 # ============================================================================
-set fd_stubbed {capture_live_view_state view_take state_snapshot log_action}
+set fd_stubbed {capture_live_view_state view_take state_snapshot log_action echo}
 foreach p $fd_stubbed { rename wviewer::$p wviewer::__fd_$p }
+# what the viewer says (wviewer::echo), recorded: a refusal is read in the CIW
+set ::fd_said {}
+proc wviewer::echo {msg {tag {}}} { lappend ::fd_said $msg; return 1 }
 set ::fd_state S0
 set ::fd_view {}
 set ::fd_log {}
@@ -204,9 +275,23 @@ check "FD7 zoom_note with an empty view before, or on an unknown token: nothing"
 foreach p {with_edit in_ctx readout_refresh} { rename wviewer::$p wviewer::__fd_$p }
 set ::fd_edits 0
 set ::fd_after {}
-proc wviewer::with_edit {token script} { incr ::fd_edits; set ::fd_view $::fd_after; return 1 }
-proc wviewer::in_ctx {token script} { return {} }
-proc wviewer::readout_refresh {token} { return {} }
+# the windows the caller is about to write: wviewer::zoom_note's `back` (a zoom
+# taken back), else wviewer::zoom_to's `wins`
+set ::fd_wrote {}
+set ::fd_ctx {}
+set ::fd_readout 0
+proc wviewer::with_edit {token script} {
+  incr ::fd_edits
+  set ::fd_wrote {}
+  foreach v_ {back wins} {
+    upvar 1 $v_ up_
+    if {[info exists up_]} { set ::fd_wrote $up_; break }
+  }
+  set ::fd_view $::fd_after
+  return 1
+}
+proc wviewer::in_ctx {token script} { lappend ::fd_ctx $script; return {} }
+proc wviewer::readout_refresh {token} { incr ::fd_readout; return {} }
 set ::fd_view $vb
 set ::fd_after $va
 set ::fd_log {}
@@ -215,17 +300,84 @@ check "FD8 zoom_to on an unknown token, and with windows that are not whole for 
         [pcall {wviewer::zoom_to $Z {5 {x1 0.2 x2 0.5}}}] \
         [pcall {wviewer::zoom_to $Z {0 {x1 0.2}}}] \
         [pcall {wviewer::zoom_to $Z {0 {x1 0.2 x2 nan}}}] $::fd_edits [zdepth] $::fd_log] [list 0 0 0 0 0 $d0 {}]
+# the close pass: every refusal SAYS what is wrong and what to type, where a
+# typed command's answer is read, and an end that overflows is one of them
+# (Tcl reads 1e400 as a number: infinity; on a rect it stalled the redraw)
+set said {}
+foreach {tag tk w pat} {
+  closed   __nobody {0 {x1 0.2 x2 0.5}}  {wviewer::zoom_to: no waveform viewer window is open for '__nobody'*open that session's viewer*Nothing was changed.}
+  gone     Z        {5 {x1 0.2 x2 0.5}}  {wviewer::zoom_to: strip '5' is not in this viewer*name a strip that is on screen. Nothing was changed.}
+  equal    Z        {0 {x1 0.5 x2 0.5}}  {wviewer::zoom_to: strip 0: x1 and x2 are the same number*give two ends that differ. Nothing was changed.}
+  text     Z        {0 {x1 abc x2 0.5}}  {wviewer::zoom_to: strip 0: x1 'abc' is not a finite number; type a plain decimal number*Nothing was changed.}
+  overflow Z        {0 {x1 0 x2 1e400}}  {wviewer::zoom_to: strip 0: x2 '1e400' is not a finite number; type a plain decimal number*Nothing was changed.}
+  hex      Z        {0 {x1 0x0 x2 0x1}}  {wviewer::zoom_to: strip 0: x1 '0x0' is not a finite number; type a plain decimal number*Nothing was changed.}
+} {
+  if {$tk eq {Z}} { set tk $Z }
+  set ::fd_said {}
+  set ::fd_view $vb
+  set r [pcall {wviewer::zoom_to $tk $w}]
+  lappend said $tag [list $r [llength $::fd_said] [string match $pat [lindex $::fd_said 0]]]
+}
+check "FD8e zoom_to refusing says ONE sentence each time, naming the cure: the token of a closed window, a strip that is gone, two equal ends, text where a number belongs, an end that overflows (1e400), a hex spelling. 0 each, NOTHING WRITTEN, no point, no line" \
+  [list $said $::fd_edits [zdepth] $::fd_log] \
+  [list {closed {0 1 1} gone {0 1 1} equal {0 1 1} text {0 1 1} overflow {0 1 1} hex {0 1 1}} 0 $d0 {}]
+set ::fd_view {}
+set ::fd_said {}
+set r [pcall {wviewer::zoom_to $Z $wexp}]
+check "FD8f zoom_to while the viewer's strips cannot be read: 0, nothing written, and it says to give the command again" \
+  [list $r $::fd_edits [llength $::fd_said] [string match {*cannot be read just now*give the command again*} [lindex $::fd_said 0]]] {0 0 1 1}
 set ::fd_view $vb
+set ::fd_said {}
+set ::fd_ctx {}
+set ::fd_readout 0
 set r [pcall {wviewer::zoom_to $Z $wexp}]
 check "FD8b zoom_to with whole windows: one write to the canvas, answers 1, one point more, and the line is the command itself with the windows that moved" \
   [list $r $::fd_edits [zdepth] $::fd_log] \
   [list 1 1 [list [expr {[lindex $d0 0] + 1}] 0] [list [list wviewer::zoom_to $Z $wexp]]]
+check "FD8g ...and the picture follows the write: ONE redraw in the viewer's context, the readout bar refreshed once, and nothing said" \
+  [list $::fd_ctx $::fd_readout $::fd_said] [list [list {xschem redraw}] 1 {}]
+# two ends typed the larger first: put in order and taken, with no message
+set ::fd_view $vb
+set ::fd_after [list [vrec 0.3 0.6 1 2] [vrec 0.1 0.9 1 2]]
+set ::fd_log {}
+set ::fd_said {}
+set e0 $::fd_edits
+set r [pcall {wviewer::zoom_to $Z {0 {x1 0.6 x2 0.3}}}]
+check "FD8h zoom_to with two ends typed the larger first: the window is WRITTEN the smaller end first, it is a step and a line as any zoom, and nothing is said" \
+  [list $r [expr {$::fd_edits - $e0}] $::fd_wrote $::fd_log $::fd_said] \
+  [list 1 1 {0 {x1 0.3 x2 0.6}} [list [list wviewer::zoom_to $Z {0 {x1 0.3 x2 0.6}}]] {}]
+set ::fd_after $va
+set ::fd_view $va
 set ::fd_after $::fd_view
 set ::fd_log {}
 set d1 [zdepth]
+set e0 $::fd_edits
 set r [pcall {wviewer::zoom_to $Z $wexp}]
-check "FD8c zoom_to to windows that are shown already (the write moved nothing): 0, no point, no line" \
+check "FD8c zoom_to to windows that are shown already: 0, no point, no line" \
   [list $r [zdepth] $::fd_log] [list 0 $d1 {}]
+set r [pcall {wviewer::zoom_to $Z {0 {x1 0.20 x2 5e-1}}}]
+check "FD8c ...and NOTHING IS WRITTEN for them, however the numbers are spelled (0.20 and 5e-1 for a strip that shows 0.2 to 0.5): the rect keeps the text it had" \
+  [list $r [expr {$::fd_edits - $e0}] [zdepth] $::fd_log] [list 0 0 $d1 {}]
+# a zoom of the engine that ended on a window of no width (a box inside a box
+# inside a box: a rect keeps only the figures the engine's dtoa() writes) is
+# taken back
+set flat [list [vrec 0.25296327 0.25296327 1 2] [vrec 0.25296327 0.25296327 1.2605635 1.2605637]]
+set ::fd_view $flat
+set ::fd_after $vb
+set ::fd_log {}
+set ::fd_said {}
+set ::fd_ctx {}
+set e0 $::fd_edits
+set ::wviewer::redo_hist($Z) {R1}
+set d1 [zdepth]
+set r [pcall {wviewer::zoom_note $Z $vb}]
+check "FD10 zoom_note after a zoom that ended on two equal X ends: it answers nothing, takes NO point, writes NO line and what waits to be redone still waits (a replay has no such line to refuse)" \
+  [list $r [zdepth] $::fd_log] [list {} $d1 {}]
+check "FD10 ...the windows the gesture moved are written back as they were before it (both ends of X on both strips, Y of strip 1), the picture is drawn again, and the user is told why the box did nothing and what to do" \
+  [list [expr {$::fd_edits - $e0}] $::fd_wrote $::fd_ctx [llength $::fd_said] \
+        [string match {*deeper than an axis can show*The view is left as it was*zoom out with u or View > Fit*} [lindex $::fd_said 0]]] \
+  [list 1 {0 {x1 0 x2 1} 1 {x1 0.1 x2 0.9 y1 1 y2 2}} [list {xschem redraw}] 1 1]
+unset -nocomplain ::wviewer::redo_hist($Z)
 foreach p {with_edit in_ctx readout_refresh} {
   rename wviewer::$p {}
   rename wviewer::__fd_$p wviewer::$p
@@ -496,6 +648,10 @@ if {$::have_x && [winfo exists .drw]} {
   set ::f_log {}
   proc f_logspy {cmd args} { lappend ::f_log [lindex $cmd 1] }
   trace add execution wviewer::log_action enter f_logspy
+  # what the viewer says (wviewer::echo: the CIW pane)
+  set ::f_said {}
+  proc f_sayspy {cmd args} { lappend ::f_said [lindex $cmd 1] }
+  trace add execution wviewer::echo enter f_sayspy
   # only the lines of this stage's steps: the zooms, Fit, u and U
   proc zlines {} {
     lmap l $::f_log { expr {[lindex $l 0] in {wviewer::zoom_to wviewer::fit wviewer::undo wviewer::redo wviewer::zoom_step} ? $l : [continue]} }
@@ -884,6 +1040,99 @@ if {$::have_x && [winfo exists .drw]} {
   check_true "FU26 a box inside an earlier box, u: the earlier box's windows, not the whole wave" \
     [expr {![same_wins $wb1 $wb2] && [same_wins [wins] $wb1]}]
 
+  # ---- the point of a zoom holds the live view state (the close pass) --------
+  # A trace made bold by a click lives on the rect alone until something folds
+  # it into the model (wviewer::capture_live_view_state). The point a box and a
+  # Fit take folds first, as every undo point does, so u gives the bold trace
+  # back with the windows.
+  proc boldnow {} { list [pcall {xschem getprop rect 2 1 hilight_wave}] [wviewer::dget [lindex [lay] 1] hilight_wave {}] }
+  fresh
+  pcall {wviewer::with_edit $tok { xschem setprop rect 2 1 hilight_wave 0 }}
+  pcall {wviewer::in_ctx $tok {xschem redraw}}
+  ctx
+  set bold0 [boldnow]
+  lassign [inpix 1] px py
+  b3box $px $py
+  set d1 [depth]
+  set r [u]
+  check "FU27 a trace made bold in strip 1 (teeth: the rect holds it, the model does not yet), a right-button box, u: the box is taken back and the trace is STILL BOLD" \
+    [list $bold0 $d1 $r [same_wins [wins] [allfit 1.0 1.0]] [pcall {xschem getprop rect 2 1 hilight_wave}]] [list {0 {}} {1 0} 1 1 0]
+  fresh
+  pcall {wviewer::apply_range $tok 1 {} {} 1.2 1.6}
+  update
+  wviewer::clear_history $tok
+  pcall {wviewer::with_edit $tok { xschem setprop rect 2 1 hilight_wave 0 }}
+  pcall {wviewer::in_ctx $tok {xschem redraw}}
+  ctx
+  set bold0 [boldnow]
+  pcall {wviewer::fit $tok}
+  update
+  set d1 [depth]
+  set r [u]
+  check "FU28 the same over a Y range set by hand, then Fit, u: the range is back and the trace is STILL BOLD" \
+    [list $bold0 $d1 $r [lrange [lindex [wins] 1] 2 3] [pcall {xschem getprop rect 2 1 hilight_wave}]] [list {0 {}} {1 0} 1 {1.2 1.6} 0]
+
+  # ---- only an armed drag over the axis numbers is handed over unlogged ------
+  # wviewer::strip_drag_release keeps the engine's own line out of the log for
+  # the drag it makes a step of, and for that drag alone (it asks the engine,
+  # wviewer::axis_grabbed): every other left-button release goes to the engine
+  # as it always did, with whatever the engine logs for it.
+  set ::f_unl {}
+  proc f_unlspy {cmd args} { lappend ::f_unl [lindex $cmd 1] }
+  trace add execution wviewer::unlogged enter f_unlspy
+  fresh
+  lassign [inpix 1] px py
+  set ::f_unl {}
+  ev <Motion> -x $px -y $py -state 0
+  ev <ButtonPress-1> -x $px -y $py -state 0
+  ev <ButtonRelease-1> -x $px -y $py -state 256
+  ctx
+  set body $::f_unl
+  set ::f_unl {}
+  set wd [b1xdrag 1 0.25 0.75]
+  if {$wd eq {NOMARGIN}} {
+    puts "skip: FU29 -- the engine names no X-number pixel under strip 1's plot box; the left-button drag over the X numbers cannot be driven"
+  } else {
+    check "FU29 a left click inside the plot is handed to the engine as it is (nothing runs unlogged); a left drag over the X numbers is handed over unlogged, once" \
+      [list $body [llength $::f_unl] [string match {xschem callback *} [lindex $::f_unl 0]]] {{} 1 1}
+  }
+  trace remove execution wviewer::unlogged enter f_unlspy
+
+  # ---- boxes inside each other, until the axis has no figures left -----------
+  # A rect keeps the figures of a window's end that the engine's dtoa() writes,
+  # so after a few boxes inside each other the next one would
+  # end on two ends that read the same number. That box is taken back.
+  fresh
+  set ::f_log {}
+  set ::f_said {}
+  set deep {}
+  set wlast {}
+  for {set i 0} {$i < 14} {incr i} {
+    lassign [inpix 1] px py
+    set d0 [depth]
+    set w0 [wins]
+    b3box $px $py 12 12
+    set w [wins]
+    if {[depth] eq $d0} { set deep [list $i [same_wins $w $w0]] ; break }
+    set wlast $w
+  }
+  set flat 0
+  foreach r_ [wins] { if {[lindex $r_ 0] == [lindex $r_ 1] || [lindex $r_ 2] == [lindex $r_ 3]} { set flat 1 } }
+  set dsess [depth]
+  set wsess [wins]
+  set lsess [zlines]
+  check_true "FU30 small boxes drawn inside each other: after some of them a box takes NO step (box [lindex $deep 0] here), the strips show what they showed before it, and no strip reads two equal ends" \
+    [expr {[llength $deep] == 2 && [lindex $deep 0] >= 1 && [lindex $deep 1] == 1 && !$flat}]
+  check "FU30 ...one line per box that was a step and none for the one that was not, and the user is told once why that box did nothing and how to zoom out" \
+    [list [expr {[llength $lsess] == [lindex $dsess 0]}] [llength $::f_said] \
+          [string match {*deeper than an axis can show*zoom out with u or View > Fit*} [lindex $::f_said 0]]] {1 1 1}
+  fresh
+  set rans {}
+  foreach l $lsess { lappend rans [pcall {uplevel #0 $l}] ; update }
+  ctx
+  check "FU31 the lines of that session run again from the same start: every line is taken (1 each), and the replay ends on the same windows and the same undo depth as the session" \
+    [list [lsort -unique $rans] [same_wins [wins] $wsess] [depth]] [list 1 1 $dsess]
+
   # ==========================================================================
   # FL -- the lines replay the session
   # ==========================================================================
@@ -966,6 +1215,121 @@ if {$::have_x && [winfo exists .drw]} {
   check "FL7 u after the typed zoom: the whole wave, both strips automatic" \
     [list $r [same_wins [wins] [allfit 1.0 1.0]] [model]] [list 1 1 [allauto]]
 
+  # ---- the close pass: what the typed command refuses, and what it says ------
+  # (an end that is not finite is handed to the real doors in rows FX, where
+  # the model and the rebuild are recorders: on a rect it stalls the engine)
+  proc rtext {} { lmap t {x1 x2 y1 y2} { pcall {xschem getprop rect 2 0 $t} } }
+  fresh
+  set t0 [rtext]
+  set w0 [wins]
+  set ::f_log {}
+  set typed {}
+  foreach {tag tk w pat} {
+    gone   T        {7 {x1 0.2 x2 0.4}}  {wviewer::zoom_to: strip '7' is not in this viewer (it has strips 0 to 1*name a strip that is on screen. Nothing was changed.}
+    closed no/such/token {0 {x1 0.2 x2 0.4}} {wviewer::zoom_to: no waveform viewer window is open for 'no/such/token'*open that session's viewer and give the command again. Nothing was changed.}
+    equal  T        {0 {x1 0.5 x2 5e-1}} {wviewer::zoom_to: strip 0: x1 and x2 are the same number*give two ends that differ. Nothing was changed.}
+    text   T        {0 {x1 abc x2 0.5}}  {wviewer::zoom_to: strip 0: x1 'abc' is not a finite number; type a plain decimal number such as*Nothing was changed.}
+    hex    T        {0 {x1 0x0 x2 0x1}}  {wviewer::zoom_to: strip 0: x1 '0x0' is not a finite number; type a plain decimal number such as*Nothing was changed.}
+    blanks T        {0 {x1 { 0.25} x2 {0.75 }}} {wviewer::zoom_to: strip 0: x1 ' 0.25' is not a finite number; type a plain decimal number such as*Nothing was changed.}
+  } {
+    if {$tk eq {T}} { set tk $tok }
+    set ::f_said {}
+    set r [pcall {wviewer::zoom_to $tk $w}]
+    update
+    ctx
+    lappend typed $tag [list $r [llength $::f_said] [string match $pat [lindex $::f_said 0]]]
+  }
+  check "FL10 wviewer::zoom_to typed with a strip that is gone, the token of a closed window, two equal ends, text where a number belongs, a hex spelling and blanks around a number: 0 each, and ONE sentence each that names what is wrong and what to type" \
+    $typed {gone {0 1 1} closed {0 1 1} equal {0 1 1} text {0 1 1} hex {0 1 1} blanks {0 1 1}}
+  check "FL10 ...and NOTHING WAS WRITTEN OR STEPPED: strip 0's rect holds the text it held (not 0x0, not a blank), every strip shows what it showed, no undo point, no line" \
+    [list [expr {[rtext] eq $t0}] [same_wins [wins] $w0] [depth] [zlines]] {1 1 {0 0} {}}
+  # two ends typed the larger first
+  set ::f_said {}
+  set ::f_log {}
+  set r [pcall {wviewer::zoom_to $tok {0 {x1 0.8 x2 0.2}}}]
+  update
+  check "FL11 wviewer::zoom_to typed the larger end first ({x1 0.8 x2 0.2}): taken as a box drawn from right to left is. Strip 0 shows 0.2 to 0.8, one step, the line holds the ends in order, and nothing is said" \
+    [list $r [lrange [lindex [wins] 0] 0 1] [depth] [zlines] $::f_said] \
+    [list 1 {0.2 0.8} {1 0} [list [list wviewer::zoom_to $tok {0 {x1 0.2 x2 0.8}}]] {}]
+  set r [u]
+  check "FL11 ...u takes it back: the whole wave" [list $r [same_wins [wins] [allfit 1.0 1.0]]] {1 1}
+
+  # ==========================================================================
+  # FX -- a value that is not a finite number reaches no graph
+  # ==========================================================================
+  # Graph > Axes... and wviewer::apply_range took any text Tcl reads as a
+  # number: `inf` and `1e400` are such texts, and with one on a rect the
+  # engine's redraw never came back. Here the model's write and the rebuild are
+  # RECORDERS while a bad value is tried, so a door that lets one through
+  # reddens a row and stalls nothing.
+  fresh
+  set w0 [wins]
+  set m0 [model]
+  foreach p_ {set_graphs regenerate} { rename wviewer::$p_ wviewer::__fx_$p_ }
+  set ::fx_wrote {}
+  proc wviewer::set_graphs {token gs} { lappend ::fx_wrote set_graphs; return 1 }
+  proc wviewer::regenerate {token args} { lappend ::fx_wrote regenerate; return 1 }
+  set dlg {}
+  foreach {tag field val lbl} {
+    inf      x2 inf     {X max}
+    overflow y1 1e400   {Y min}
+    neg-inf  x1 -Inf    {X min}
+    nan      y2 NaN     {Y max}
+    hex      x2 0x10    {X max}
+    octal    y2 010     {Y max}
+    unit     x2 1u      {X max}
+  } {
+    set ::fx_wrote {}
+    set aw [pcall {wviewer::axes_dialog $tok}]
+    update
+    foreach {en v_} {x1 0 x2 1 y1 1 y2 2} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+    $aw.$field delete 0 end
+    $aw.$field insert 0 $val
+    set r [pcall {wviewer::axes_ok $tok}]
+    update
+    set up [winfo exists $aw]
+    set msg [expr {$up ? [$aw.err cget -text] : {THE DIALOG CLOSED}}]
+    lappend dlg $tag [list $up $::fx_wrote \
+      [string match "$lbl: '$val' is not a finite number. Type a plain decimal number such as*or leave the field blank for an automatic axis." $msg]]
+    pcall {wviewer::axes_cancel $tok}
+    update
+  }
+  check "FX1 Graph > Axes... with inf, 1e400, -Inf, NaN, a hex spelling, a whole number with a leading zero and a unit letter in one field, OK: each time the dialog STAYS UP, NOTHING reaches the model or the rebuild, and the dialog says WHICH FIELD is wrong, quotes what was typed and says what to type" \
+    $dlg {inf {1 {} 1} overflow {1 {} 1} neg-inf {1 {} 1} nan {1 {} 1} hex {1 {} 1} octal {1 {} 1} unit {1 {} 1}}
+  set rng {}
+  foreach {tag a_} {
+    overflow {0 1e400 {} {}}
+    inf      {{} {} -inf 2}
+    hex      {0x0 0x1 {} {}}
+    word     {0 wide {} {}}
+  } {
+    set ::fx_wrote {}
+    set ::f_said {}
+    set r [pcall {wviewer::apply_range $tok 0 {*}$a_}]
+    lappend rng $tag [list $r $::fx_wrote [llength $::f_said] \
+      [string match {wviewer::apply_range: * is not a finite number; type a plain decimal number such as*Nothing was changed.} [lindex $::f_said 0]]]
+  }
+  check "FX2 wviewer::apply_range with an end that overflows (1e400), -inf, a hex spelling and a word: 0 each, NOTHING reaches the model or the rebuild, and one sentence each says which end and what to type" \
+    $rng {overflow {0 {} 1 1} inf {0 {} 1 1} hex {0 {} 1 1} word {0 {} 1 1}}
+  foreach p_ {set_graphs regenerate} {
+    rename wviewer::$p_ {}
+    rename wviewer::__fx_$p_ wviewer::$p_
+  }
+  ctx
+  check "FX2 ...and with the recorders gone the viewer shows what it showed, and holds what it held" \
+    [list [same_wins [wins] $w0] [expr {[model] eq $m0}]] {1 1}
+  # control: the same two doors with numbers still do what they did
+  set aw [pcall {wviewer::axes_dialog $tok}]
+  update
+  foreach {en v_} {x1 0.25 x2 7.5e-1 y1 {} y2 {}} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+  pcall {wviewer::axes_ok $tok}
+  update
+  ctx
+  set ::f_said {}
+  check "FX3 control: the dialog with X min 0.25 and X max 7.5e-1, OK: it closes and strip 0 shows that X; apply_range with numbers answers 1 and strip 1 shows them; nothing is said" \
+    [list [winfo exists $aw] [same_wins [list [lrange [lindex [wins] 0] 0 1]] {{0.25 0.75}}] \
+          [pcall {wviewer::apply_range $tok 1 {} {} 1.2 1.6}] [lrange [lindex [wins] 1] 2 3] $::f_said] {0 1 1 {1.2 1.6} {}}
+
   # ---- the session's own log file -------------------------------------------
   # The lines above are the ones the viewer hands wviewer::log_action. The
   # engine writes lines of its own straight to the file (an axis drag it
@@ -975,7 +1339,7 @@ if {$::have_x && [winfo exists .drw]} {
   # with --logdir, and so does `run_suites.sh --logdir`.
   set logf [pcall {xschem get actionlog_filename}]
   if {$logf eq {} || [string match ERR:* $logf] || ![file readable $logf]} {
-    puts "skip: FL8 FL9 -- no action log is open in this run (started with --nolog); the rows read the session's log file and replay it (run_suites.sh --logdir test_wave_fit_zoom_undo_1922, or the display arm of tests/run_regression.tcl)"
+    puts "skip: FL8 FL9 FL12 -- no action log is open in this run (started with --nolog); the rows read the session's log file and replay it (run_suites.sh --logdir test_wave_fit_zoom_undo_1922, or the display arm of tests/run_regression.tcl)"
   } else {
     proc logtail {off} {
       set fd [open $::logf r]
@@ -1018,6 +1382,15 @@ if {$::have_x && [winfo exists .drw]} {
       check "FL9 every line the file gained, run again from the same start: no error, the same windows, the same model, the same undo depth" \
         [list $rerr [same_wins [wins] $wrun] [expr {[model] eq $mrun}] [depth]] [list {} 1 1 $drun]
     }
+    # the typed command writes the rects itself: the file gains its own line
+    # and nothing of the engine's for that write
+    fresh
+    update
+    set off [file size $logf]
+    set r [pcall {wviewer::zoom_to $tok {0 {x1 0.25 x2 0.5} 1 {x1 0.25 x2 0.5 y1 1.3 y2 1.6}}}]
+    update
+    check "FL12 wviewer::zoom_to typed, read in the session's own log file: the file gains ONE line, the command itself" \
+      [list $r [logtail $off]] [list 1 [list [list wviewer::zoom_to $tok {0 {x1 0.25 x2 0.5} 1 {x1 0.25 x2 0.5 y1 1.3 y2 1.6}}]]]
   }
 
   # ==========================================================================
@@ -1060,13 +1433,103 @@ if {$::have_x && [winfo exists .drw]} {
   check "FS3 three u and three U walk the three steps one at a time, each to the windows and the model of both subwindows as they stood" \
     [list $back $fwd [depth]] {{1 1 1} {1 1 1} {3 0}}
 
+  # ==========================================================================
+  # FT -- a tab that is not on screen when the next run arrives
+  # ==========================================================================
+  # "After Fit the axes are automatic", and the next run is fitted by itself:
+  # that holds for a tab the user comes back to. Tab 1: strip 0 fitted with
+  # View > Fit after a box (automatic), strip 1 with a Y range set by hand.
+  fresh
+  wviewer::set_target_strip 0 $tok
+  lassign [inpix 0] px py
+  b3box $px $py
+  pcall {wviewer::fit $tok}
+  update
+  pcall {wviewer::apply_range $tok 1 {} {} 1.2 1.6}
+  update
+  ctx
+  set tab1 [pcall {wviewer::tab_id $tok}]
+  set w1 [wins]
+  set m1 [model]
+  set tab2 [pcall {wviewer::new_tab $tok}]
+  pcall {wviewer::plot_signals $tok {a1}}
+  update
+  ctx
+  check "FT0 fixture: tab 1 holds a strip left automatic by Fit (the whole wave) and a strip with a Y range set by hand (1.2 to 1.6); a second tab with one automatic strip is on screen" \
+    [list [expr {$tab2 ne {} && $tab2 ne $tab1}] [same_wins $w1 {{0 1 1 2} {0 1 1.2 1.6}}] $m1 [nstrips] [same_wins [wins] {{0 1 1 2}}]] \
+    [list 1 1 {{{} {} {} {}} {{} {} 1.2 1.6}} 1 1]
+  # control: no run arrives; tab 1 and back
+  pcall {wviewer::select_tab $tab1 $tok}
+  update
+  ctx
+  set back1 [list [same_wins [wins] $w1] [expr {[model] eq $m1}]]
+  pcall {wviewer::select_tab $tab2 $tok}
+  update
+  ctx
+  check "FT1 control: with no new run, tab 1 shown again reads as it was left, windows and model" $back1 {1 1}
+  # the next run, signals twice as high, arrives while tab 2 is on screen
+  set r [realrun 1.0 2.0]
+  check "FT2 a run with signals twice as high arrives while tab 2 is on screen: tab 2's automatic strip shows the whole of it" \
+    [list [lindex $r 0] [same_wins [wins] {{0 1 2 4}}]] {1 1}
+  pcall {wviewer::select_tab $tab1 $tok}
+  update
+  ctx
+  check "FT3 back on tab 1: the strip Fit left automatic SHOWS THE WHOLE OF THE NEW RUN (Y 2 to 4), fitted by itself; the Y range set by hand on strip 1 stays 1.2 to 1.6; the model is as it was left" \
+    [list [same_wins [wins] {{0 1 2 4} {0 1 1.2 1.6}}] [expr {[model] eq $m1}]] {1 1}
+  carry
+  check "FT3 ...and the fitted strip is not taken for a zoomed one: a rebuild that carries the view leaves both strips as they are" \
+    [same_wins [wins] {{0 1 2 4} {0 1 1.2 1.6}}] 1
+  # a window the engine moved in a tab that is not on screen stays, as it stays
+  # in the tab on screen: a box on strip 0, a drag over strip 1's Y numbers
+  pcall {wviewer::fit $tok}
+  update
+  wviewer::set_target_strip 0 $tok
+  lassign [inpix 0] px py
+  set wb [b3box $px $py]
+  pcall {wviewer::select_tab $tab2 $tok}
+  update
+  ctx
+  realrun 1.0 0.5
+  pcall {wviewer::select_tab $tab1 $tok}
+  update
+  ctx
+  check_true "FT4 a box on tab 1 (X of both strips, Y of strip 0), tab 2, a run half as high, tab 1 again: the box's windows stay on the strip that was boxed, as they stay in a tab on screen" \
+    [expr {![same_wins [list [lindex $wb 0]] {{0 1 2 4}}] && [same_wins [list [lindex [wins] 0]] [list [lindex $wb 0]]]}]
+  # Y alone moved: Y stays, X follows the new sweep
+  pcall {wviewer::fit $tok}
+  update
+  ctx
+  set wy [b3ydrag 1 40]
+  if {$wy eq {NOMARGIN}} {
+    puts "skip: FT5 -- the engine names no Y-number pixel left of strip 1's plot box; the right-button drag over the Y numbers cannot be driven"
+  } else {
+    pcall {wviewer::select_tab $tab2 $tok}
+    update
+    ctx
+    realrun 2.0 0.5
+    pcall {wviewer::select_tab $tab1 $tok}
+    update
+    ctx
+    set w [wins]
+    check_true "FT5 a drag over strip 1's Y numbers on tab 1, tab 2, a run with a sweep twice as long, tab 1 again: strip 1 keeps the Y it was dragged to and its X shows the new sweep (0 to 2); strip 0, which nobody moved, shows the whole of the new run" \
+      [expr {[same_wins [list [lrange [lindex $w 1] 2 3]] [list [lrange [lindex $wy 1] 2 3]]]
+             && [same_wins [list [lrange [lindex $w 1] 0 1]] {{0 2}}]
+             && [same_wins [list [lindex $w 0]] [list [fitwin 2.0 0.5]]]}]
+  }
+  set r [pcall {wviewer::close_tab $tab2 $tok}]
+  update
+  ctx
+  check "FT6 the second tab closed: one tab again, tab 1 on screen with its two strips" \
+    [list $r [pcall {wviewer::tab_count $tok}] [nstrips]] {1 1 2}
+
   trace remove execution wviewer::log_action enter f_logspy
+  trace remove execution wviewer::echo enter f_sayspy
   check "FV9 no error reached Tk's background handler in any row" $::f_bg {}
   interp bgerror {} $f_oldbg
   catch {wviewer::close $tok}
   update
 } else {
-  puts "skip: FV* FF* FU* FL* FS* -- the real viewer needs a display (rows FV0, FV1, FV9, FF0 to FF11, FU0 to FU26, FL1 to FL9 and FS0 to FS3 did not run on this arm)"
+  puts "skip: FV* FF* FU* FL* FS* -- the real viewer needs a display (rows FV0, FV1, FV9, FF0 to FF11, FU0 to FU31, FL1 to FL12, FX1 to FX3, FS0 to FS3 and FT0 to FT6 did not run on this arm)"
 }
 
 } bigerr]} {

@@ -1310,6 +1310,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   such a case in a band whose write to the canvas is a recorder (row `FD8` of
   `test_wave_fit_zoom_undo_1922`) and keep in the display band only the cases the engine
   survives (row `FL6`).
+- **`string is double` is not "a number the engine can take"** (issue 1922, the close
+  pass). Tcl 8.6 answers 1 for `inf`, `Infinity`, `NaN`, `1e400` (it overflows to
+  infinity), `0x10`, `0b1`, `0o7`, `010` (octal 8, where the engine's `atof` reads 10) and
+  for a number with blanks around it. A check that looked for the letters `inf` and `nan`
+  after it let `1e400` through, and the engine's redraw never came back. A row about "an
+  end that is no number" hands the door the value that overflows as well as the words
+  (row `FP8` holds the list; its teeth leg shows what `string is double` says).
+- **A recorder in the place of a write bracket cannot see what the script inside it would
+  have written** (same pass). Row `FD10` replaces `wviewer::with_edit` and reads the
+  caller's variable; with the `setprop` taken out of the bracket's script it stays green.
+  The guard inside the bracket is held by the row on the real viewer (`FU30`: the strips
+  show what they showed before the box). Say in the receipt which of the two rows holds
+  which line.
+- **A door that can stall the engine is tried on the real window with the write replaced,
+  not left out of the display band** (same pass). Rows `FX1` and `FX2` type `inf` and
+  `1e400` into the real Axes dialog and `wviewer::apply_range` while
+  `wviewer::set_graphs` and `wviewer::regenerate` are recorders: on the build before the
+  cure they are red in seconds, where the door itself was an outer `timeout`.
+- **A wrapper that hands the binary a script path it cannot read reports `rc=0`** (same
+  pass; the sibling of the unparsable script above). `c_run.sh` was given a bare file name
+  after a `cd` into the clone: `couldn't read file`, exit 0, and a verdict line with zero
+  probe lines. Give a probe wrapper absolute paths and make its verdict line count
+  something the probe must print.
 
 - **Which data a trace shows is three measurements, and the engine's fit is over the X
   window on screen.** A value read in the database the trace names says what it is pinned

@@ -455,10 +455,32 @@ and the input-binding table already do everything the RMB path needs).
     writes those windows onto the rects as the engine wrote them (the model
     is not touched, so the axes count as moved by the engine) and takes the
     same point. Windows, not pixels: the line replays in a window of any
-    size. It answers 0 and writes nothing for windows that are not whole for
-    the strips on screen (`wviewer::zoom_wins_ok`: a strip the viewer does
-    not have, one end of an axis, an end that is no finite number, two ends
-    that are the same number) and for a window that is shown already.
+    size. Two ends typed the larger first are put in order and taken, as a
+    box drawn from right to left is (`wviewer::zoom_wins_order`; the user's
+    standing word, applied by the driver on 2026-12-06). For windows that
+    are shown already it answers 0 and writes nothing, however the numbers
+    are spelled (`wviewer::zoom_wins_shown`).
+  - **A refusal says why, and what to type** (the close pass, 2026-12-06).
+    `wviewer::zoom_to` answers 0 with NOTHING WRITTEN and no step for the
+    token of no open viewer, a view that cannot be read, and windows that are
+    not whole for the strips on screen (`wviewer::zoom_wins_why`: a strip
+    that is gone, a strip named twice, one end of an axis, a word that is no
+    axis end, a value that is not one finite decimal number, two ends that
+    are the same number). Each time it says one sentence through
+    `wviewer::echo`, where a typed command's answer is read (the CIW pane),
+    for example `wviewer::zoom_to: strip 0: x1 'abc' is not a finite number;
+    type a plain decimal number such as 0.25, -3 or 1e-6. Nothing was
+    changed.` A replayed log that meets such a line says so. Until the close
+    pass it answered 0 in silence.
+  - **A zoom that would end on a window of no width is taken back.** A rect
+    keeps eight figures of a window's end, so a box drawn inside a box inside
+    a box ends, the fifth time or so, on two ends that read the same number.
+    The viewer used to make a step of that box and log a line its own replay
+    refused, so the replayed session was one undo step short. Now
+    `wviewer::zoom_note` puts the windows the gesture moved back as they
+    were before it (`wviewer::zoom_wins_flat`), takes no step, writes no
+    line, and tells the user why the box did nothing and to zoom out with
+    `u` or View > Fit.
   - **One line for one step.** The engine logs a line of its own when it
     commits a drag over the axis numbers (`xschem graph_axis_zoom <strip>
     x|y <lo> <hi>`, `graph_axis_zoom()` in `src/draw.c`), which is the whole
@@ -494,6 +516,38 @@ and the input-binding table already do everything the RMB path needs).
   measured against the fit. A saved session holds no range for a fitted
   strip, and a restore fits it.
 
+  **A tab that was not on screen when the run arrived is fitted too (the
+  close pass, 2026-12-06).** A tab used to take back all four ends of every
+  strip as it was left (`wviewer::tab_view_read`, `wviewer::tab_view_apply`),
+  so a tab the user came back to after a run showed the windows of the run
+  before, automatic axes included, and those windows then counted as zoomed.
+  Now a tab takes back only what a rebuild in the tab on screen would carry
+  (`wviewer::tab_view_moved`, asked by `wviewer::tab_freeze`; "moved" is
+  `wviewer::view_zoomed`): a strip nobody moved takes nothing, so its
+  automatic axes are fitted to the data there is now and a range the user set
+  stays that range; a strip with Y moved and X not keeps Y and its X is
+  fitted again; a strip with X moved keeps both axes as shown. With no new
+  data a tab left and shown again reads as it did.
+
+  **A value that is not a finite number reaches no graph (the close pass,
+  2026-12-06).** `wviewer::finite_num` is the one check of a value that comes
+  from outside: ONE finite decimal number and nothing else (digits, at most
+  one point, an optional exponent and sign, no overflow). `string is double`
+  is not that check: Tcl reads `inf` and `1e400` as numbers, and with one on
+  a graph's rect the engine's redraw never came back (measured through
+  `wviewer::zoom_to`, through Graph > Axes... and through
+  `wviewer::apply_range`, the last two on the build before issue 1922 as
+  well); it reads `0x10` as a number where the engine reads 0, and `010` as
+  8 where the engine reads 10. The three doors ask it BEFORE anything is
+  written: `wviewer::zoom_to` (above), `wviewer::apply_range` (0, and one
+  sentence naming the end), and the OK of Graph > Axes...
+  (`wviewer::axes_ok`), which keeps the dialog up and says which field is
+  wrong and what to type, for example `X max: 'inf' is not a finite number.
+  Type a plain decimal number such as 0.25, -3 or 1e-6, or leave the field
+  blank for an automatic axis.` The dialog has no Apply button. The engine's
+  redraw is not changed: any other command that hands a rect a range from
+  outside is still a door to the stall.
+
   Rows of `tests/headless/test_wave_fit_zoom_undo_1922.tcl`: FP and FD (both
   arms: `wviewer::zoom_moved`, `wviewer::zoom_wins_ok`, `wviewer::zoom_note`
   with its callees replaced), FF (Fit: the model, the next run with signals
@@ -502,7 +556,19 @@ and the input-binding table already do everything the RMB path needs).
   step, `u` and `U`, what is no step, a mix on two strips), FL (the lines
   and their replay, `wviewer::zoom_to` typed; FL8 and FL9 read the session's
   own log file and run every line it gained again, and print a `skip:` line
-  in a run with no action log) and FS (two subwindows).
+  in a run with no action log) and FS (two subwindows). The close pass
+  added: FP8 to FP13 (the pure procs of the value check, the refusals, the
+  order of two ends, a window of no width, windows shown already, what a tab
+  takes back); FD8e to FD8h and FD10 (what a refusal says, the redraw and
+  the readout after a write, two ends typed the larger first, a zoom taken
+  back); FU27 and FU28 (a bold trace survives `u` after a box and after
+  Fit); FU29 (only an armed axis drag is handed to the engine unlogged);
+  FU30 and FU31 (boxes inside each other, and their replay); FL10 to FL12
+  (the typed command refusing on the real viewer, two ends the larger
+  first, the one line a typed zoom adds to the log file); FX1 to FX3 (the
+  Axes dialog and `wviewer::apply_range` with values that are not finite,
+  the model's write and the rebuild replaced by recorders so that a door
+  left open reddens a row and stalls nothing); FT0 to FT6 (two tabs).
 
   Limits. (1) The anchor of a Y zoom is the pointer's pixel in the plot box the
   step started in; see the paragraph above for why that box no longer changes.
@@ -2263,12 +2329,14 @@ until this issue every trace that names no database drew from it at once. Now:
   the CIW line**: that release is `wviewer::hold_manual`'s own arm for another
   analysis, not `wviewer::kept_follow`, so nothing is noted for
   `ase::ui::plot_follow_say`.
-- **Other gestures that store an axis as numbers** (`f`, a strip or trace move, a split, a
+- **Other gestures that store an axis as numbers** (a strip or trace move, a split, a
   delete, a marker, the viewer's own wheel zoom and pan) leave a strip that a later load
-  does not fit, as undo and redo did until issue 1781. So does a tab that is not shown:
-  it is put back with the windows its strips had (`wviewer::tab_view_read`,
-  `wviewer::tab_view_apply`), also for a strip whose waveforms moved to a new run
-  meanwhile. Asked of the user there.
+  does not fit, as undo and redo did until issue 1781. (`f` was one of them until issue
+  1922: after Fit the axes are automatic.) A tab that is not shown was another: it was put
+  back with the windows its strips had. Since the close pass of issue 1922 it takes back
+  only the windows the engine moved (`wviewer::tab_view_moved`), so its automatic axes
+  are fitted to the run that arrived meanwhile; a strip the user zoomed with a box, a
+  drag or a pan in that tab keeps that window, as it does in the tab on screen.
 - **Alt-Shift-P pressed in one tab is no undo step in the other tabs it changes**: there
   `u` takes its versions out together with the step before it.
 - **A file named like a time** (`01:02.raw`) reads like the run of that time, and a
