@@ -5054,6 +5054,110 @@ directory (`opa::_bench_file`).
 
 Rows: `tests/headless/test_ase_campaign_relative_include_1929.tcl` (bands A, E, S with no
 simulator; R and O on real runs; G through the Campaign form).
+### `Run Campaign` judges the campaign as ticked (issue 1932, part A)
+
+The user's ruling of 6 December 2026: "Run Campaign always gets the checks of a ticked
+campaign. The note and the refusals follow the axes, not the box". Core's refuser and
+its notes (`ase::campaign_refusals`, `ase::campaign_notes`) are silent for a campaign
+that is switched off, and the runner asked them with the state as stored, so `Run
+Campaign` with the box clear ran with no check at all. One reader, `ase::campaign_ticked`,
+answers a state with its campaign switched on when it has an axis (nothing is stored);
+the runner (`ase::campaign_run`), the re-run of one point (`ase::campaign_rerun`) and the
+form's note and refusals (`ase::ui::camp_refusals`, `ase::ui::camp_notes`) judge that
+state. So with an axis in the table the note and the state of `Run Campaign` are the
+same with the box ticked or clear, and a script that calls the runner with the box clear
+gets the refusals with their sentences. With the box clear a sentence beside the box
+(`ase::ui::lbl_camp_boxclear`, widget `<form>.onwhy`) says what the box is for. A refusal met at the
+click (a script's, or a bench that changed since the note was written) is said in the
+session window too, with the cure the refusal names (`ase::ui::camp_refusal_text`,
+`ase::ui::door_refused`).
+
+What the box does: it is what `ase::campaign_enabled` answers, which the noise section of
+Choose Analyses and Export for Optimizer read before they speak of the campaign's points.
+It does not decide what Netlist and Run does: an ordinary run (`ase::run`) renders the
+bench alone and never asks for a campaign, ticked or not (row F5). Rows:
+`test_ase_run_campaign_checks_1932.tcl`, N1 to N5 and F1 to F5.
+
+### An open Campaign Results window follows the run (issue 1932, part B)
+
+The user's ruling: "The open window follows the run." `ase::ui::camp_run` calls
+`ase::ui::campres_follow` when the run starts, `ase::ui::camp_step` after every point
+(a repaint at most once in `ase::ui::campres_follow_ms`), and `camp_run` again when it
+ends; each is one call of the window's single repaint, `ase::ui::campres_refresh`, which
+now also gives the table the columns of the index it reads (`ase::ui::campres_columns`:
+a run with other axes or measurements), keeps the selected point, and builds the window
+anew, where it stood, when it was the one that said no campaign has run. A pick of
+Column, X or Y that still names a column stays (`ase::ui::campres_picks`); the Spec
+fields are not touched.
+
+A line above the table says whose rows these are (`ase::ui::campres_run_line`); the table
+shows one row fewer than it did, so the window is no taller (it was as tall as a
+1366x768 screen has room for). While a
+campaign of the session runs: "Running: 1 of 3 points done. A point not run yet shows -." Otherwise, from the index on disk: "The
+run written 2026-12-06 15:20:01: 3 of 3 points ran, 0 failed." While it runs the rows
+are that run's (`ase::ui::campres_running_rows`): before the first point ends they are
+made from the campaign that is running, and after that a point that has not run yet
+shows `-` from its exit column on, although the index on disk fills that row from the
+directory the run before left (`ase::ui::campres_unrun_rows`; the same after a campaign
+that was stopped: a row whose exit code is `-` shows `-` after it). Only the window of the session that runs is repainted; a
+window closed meanwhile is not there and nothing is done; a campaign started by a script
+through `ase::campaign_run` is not followed (there is no form to tell). Rows: R1 to R9
+of the same suite.
+
+### A door of the session window reaches its design, or says why (issue 1933)
+
+The user's ruling: "ASE-L netlists its own design window, wherever the pointer was
+last. Recreate goes through the same step that Netlist and Run and Run Campaign already
+take." xschem netlists the window that is current, which is the one the pointer was over
+last; `ase::ui::route_design` brings the session's design window in. The doors of the
+session window that need the design:
+
+| door | how it reaches the design |
+|---|---|
+| Simulation > Netlist and Run, the `N&>` button, the run key | `ase::ui::route_design` (issue 0643) |
+| Simulation > Campaign… > `Run Campaign` | `ase::ui::route_design` (issue 1464) |
+| Tools > Export for Optimizer… | `ase::ui::route_design` |
+| Simulation > Netlist > Recreate | `ase::ui::route_design`, since this issue |
+| Campaign Results > `Re-run Point` | `ase::ui::route_design`, since this issue |
+| Results > Highlight Non-Converged Nodes | `ase::ui::route_design` before the trip to the top level, since this issue |
+| Session > Design Window | it is the step itself (`ase::ui::design_window`) |
+| Variables > Find in design | `ase::ui::var_find_reach` |
+| Outputs > To Be Saved, To Be Plotted > Select On Design; Results > Direct Plot | `ase::ui::design_window` |
+| Results > Annotate | `ase::ui::annot_goto_design` (it never opens a window) |
+
+The other entries do not need it: Run and Display read the netlist on disk; Options…,
+the Campaign form's note, the Add row of the noise sources and Add from Schematic… read
+a netlist or the facts taken at the last one and never netlist (issue 1435), and say in
+their own form what they could not read.
+
+A door that does nothing says so in the session window (`ase::ui::door_refused`): the
+sentence in the Command window as before, `Status: Error`, and the sentence on one
+wrapped line over the status bar (`ase::ui::status_why`, widget `<session>.why`; the
+window keeps its size while it stands, the panes give it room), which
+the next change of the status takes down (`ase::ui::set_status`), as does the same door
+when it then works (`ase::ui::door_done`). It is used by the router's two refusals, by
+Recreate when the netlister raises, by Display with no netlist yet, by Session > Design
+Window and by a refusal of `Run Campaign` at the click. The sentence for a design the
+libraries cannot find names it and what to do (`ase::ui::lbl_design_unresolved`). Rows:
+`test_ase_recreate_own_window_1933.tcl` (W8 walks every command of the menus from the
+card's state).
+
+### The wheel over a drop-down never changes it (issue 1934)
+
+The user's ruling: "The wheel never changes a drop-down in an ASE-L form. A value
+changes only by a click or the keyboard; each ASE-L dialog's drop-downs get a tag, so
+that the other drop-downs of xschem are not touched." Every `ttk::combobox` of a session
+window and of its dialogs carries the tag `AseFitWheel` in front of its class
+(`ase::ui::wheel_guard`), put on by the colour walk every ASE-L window builder ends in
+(`ase::ui::_theme_widget`), for widgets of a session window only (`ase::ui::wheel_ours`:
+the Waveform Viewer sends windows of its own through that walk). The tag's bindings
+(`ase::ui::fit_wheelbind`: buttons 4 and 5, `<MouseWheel>`, and `<TouchpadScroll>` where
+Tk has it) scroll the form when the dialog scrolls (issue 1925) and stop the event either
+way, so the class never steps the value. The list of an opened drop-down is another
+window and scrolls as before; the keyboard and a click are the class's. There is no
+class binding and no option-database line. ASE-L has no spin box. Rows:
+`test_ase_wheel_over_dropdown_1934.tcl`; D1 is the fence that opens every window and
+fails on a drop-down without the tag.
 
 ### The last rows of a form stay in view (issue 1925)
 

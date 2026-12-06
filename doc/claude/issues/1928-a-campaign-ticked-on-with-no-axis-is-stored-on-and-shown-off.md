@@ -1,6 +1,6 @@
 # 1928 — A campaign ticked on with no axis is stored on and shown off
 
-**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=3`
 
 Item S2 of the third round of the batch `doc/claude/left_1915_batch/`. The user's answer of
 6 December 2026 to the card about it: "The tick needs an axis: with no axis the tick cannot
@@ -41,7 +41,7 @@ last axis went. So the box could say on while the bench ran once.
   campaign's own, refusals included. A box the user cleared stays clear. (The first cut left
   the box clear after the second `Add…`, with an empty note and `Run Campaign` live; the
   second reader showed that the form then reached by itself a state that took an untick to
-  reach before, see Open 1.) `OK` with no axis still stores the campaign as off.
+  reach before, see Open 1, since settled by issue 1932.) `OK` with no axis still stores the campaign as off.
 - **A bench already stored as on with no axes** (the form before this wrote that) runs once,
   as it always did, for every reader. The form shows it with the box clear and says: "This
   bench is stored with its campaign switched on and no axis. It runs once. OK stores the
@@ -82,19 +82,16 @@ the list of axes by script with the box ticked and fill it again; they are as th
 
 ## Open (the user's to decide)
 
-1. **`Run Campaign` with the box clear** (older than this issue, the same on the build
-   before; not changed here). As the second reader measured it on the user's bench
-   (`/home/analog/gbs15/R3/Sv/logs/f_new.txt`, `f_old.txt`): axis `temp` as a design
-   variable, values `1 2`. Box ticked: `Run Campaign` greyed, the note says `this bench names
-   no run directory, so a campaign would build its shards in the directory every other cell
-   shares` and `'temp' is not a parameter in this simulator, so sweeping it as a design
-   variable would run every point at the same temperature and say nothing`. Box clear: the
-   note is empty, `Run Campaign` is live; pressed, it ran `2 of 2 done — 2 ran, 0 failed`
-   (21 s; 26 s on the build before) and wrote `campaign/index.tsv` with two shards in the
-   shared simulations directory. Both refusals skipped. What a designer sees: a campaign
-   that "worked", in the directory the form would have refused, sweeping nothing. To decide:
-   whether `Run Campaign` may run a campaign whose box is clear at all, and that it gets the
-   checks of a ticked one if it may.
+Three are open: 2, 3 and 4. The first was settled on the afternoon of 6 December 2026.
+
+1. **`Run Campaign` with the box clear: SETTLED by issue 1932** (the user's answer of
+   the afternoon of 6 December 2026: "Run Campaign always gets the checks of a ticked
+   campaign. The note and the refusals follow the axes, not the box"). What was measured
+   here: axis `temp` as a design variable, values `1 2`, no run directory. Box ticked:
+   `Run Campaign` greyed and the note with the two refusals. Box clear: the note empty,
+   `Run Campaign` live; pressed, it ran `2 of 2 done — 2 ran, 0 failed` and built two
+   shards in the shared simulations directory. Since issue 1932 the note and the button
+   are the same with the box clear, and the run is refused. No longer open.
 2. **The sentences** quoted above.
 3. **A bench stored as on with no axes is rewritten only by `OK` in the form.** Chosen so
    that loading a state or pressing `Cancel` never changes a state file. Other way: rewrite

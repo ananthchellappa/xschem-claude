@@ -301,3 +301,13 @@ sentences above this section are as they stood at their own pass; these are the 
   windows on one cell, an untitled sheet, 1366x768).
 
 The runs of the text pass are at the end of `U2-fix.md`.
+
+## At the merge (the driver, 6 December)
+
+Item C of the same round (issue 1933) built a general line for a door of the session window
+that does nothing (`ase::ui::door_refused`, `ase::ui::door_done`: `Status: Error`, the
+sentence over the status bar, taken down when the door then works). Both items had changed
+`ase::ui::do_netlist_recreate`. The merged proc uses the general line; this item's
+`ase::ui::recreate_refused`, `ase::ui::recreate_written` and the `recr_prev` they kept are
+gone. What a user sees after a refused Recreate is the same red `Status: Error`, now with the
+sentence over the status bar as well.

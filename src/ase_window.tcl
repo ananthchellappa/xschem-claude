@@ -611,6 +611,13 @@ proc ase::ui::_theme_widget {w} {
     TCombobox {
       catch {$w configure -font AseEntryFont -style Ase.TCombobox}
       ase::ui::_combobox_popdown_font $w
+      ## issue 1934: the wheel over a drop-down of an ASE-L window never
+      ## changes its value. This walk is the one every ASE-L window builder
+      ## ends in, so a drop-down that is themed is one that is guarded.
+      ## ⚠ ONLY IN A SESSION WINDOW AND ITS DIALOGS (ase::ui::wheel_ours): the
+      ## Waveform Viewer sends windows of its own through this walk for
+      ## their colours, and its drop-downs keep the toolkit's wheel.
+      catch {if {[ase::ui::wheel_ours $w]} { ase::ui::wheel_guard $w }}
     }
     Treeview {
       # ttk widgets ignore -background/-font configure: style-based theming
@@ -4254,23 +4261,62 @@ proc ase::ui::fit_wheel_in {top w d {mw {}}} {
   return [ase::ui::fit_wheel $top $d $mw]
 }
 
-# THE WHEEL OVER A PICKER SCROLLS THE FORM AND LEAVES THE PICK ALONE. A ttk
-# combobox takes the wheel for itself and steps to its next value, so a user
-# scrolling a long form would change every picker the pointer crossed. Each
-# picker of a dialog that scrolls gets this tag in front of its class; while
-# the dialog shows all of its form the tag does nothing and the picker behaves
-# as it always did.
-# ⚠ THE TAG IS BOUND BY `fit_arm`, NOT WHEN THIS FILE IS READ: xschem started
-# without a display reads this file too, and has no `bind`.
+# THE WHEEL OVER A PICKER NEVER CHANGES THE PICK (issue 1934; the user's ruling
+# of 6 December 2026: "The wheel never changes a drop-down in an ASE-L form. A
+# value changes only by a click or the keyboard"). A ttk combobox takes the
+# wheel for itself and steps to its next value with no click, so a turn of
+# the wheel with the pointer resting over the Mode of `sens` changed the mode
+# and the rows of the form. Every drop-down of an ASE-L window gets the tag
+# `AseFitWheel` in front of its class (ase::ui::wheel_guard). In a dialog that
+# scrolls (issue 1925) the wheel scrolls the form, as it did; in one that
+# shows all of its form nothing happens. Either way the event stops at the
+# tag, so the class never steps the value.
+#   * The LIST of an opened drop-down is another window (the popdown and its
+#     listbox) with tags of its own: it scrolls with the wheel as before.
+#   * The keyboard (Up, Down, typing) and a click are the class's, untouched.
+#   * No class binding and no option-database line: the drop-downs of xschem
+#     outside ASE-L, of the Waveform Viewer and of the Calculator do not carry
+#     the tag and behave as they did (the `*TCombobox*` setting this file once
+#     made reached every one of them, see ase::ui::_combobox_popdown_font).
+# WHAT THE WHEEL IS. Tk 8.6 on X11, the build here, delivers it as buttons 4
+# and 5; Windows, macOS and Tk 8.7 or later on X11 as <MouseWheel>; all three
+# are bound, and <TouchpadScroll> where this Tk knows the event.
+# ⚠ THE TAG IS BOUND WHEN IT IS FIRST PUT ON A WIDGET, NOT WHEN THIS FILE IS
+# READ: xschem started without a display reads this file too, and has no `bind`.
 proc ase::ui::fit_wheelbind {} {
   bind AseFitWheel <Button-4> {
-    if {[ase::ui::fit_wheel [winfo toplevel %W] -1]} { break }
+    ase::ui::fit_wheel [winfo toplevel %W] -1
+    break
   }
   bind AseFitWheel <Button-5> {
-    if {[ase::ui::fit_wheel [winfo toplevel %W] 1]} { break }
+    ase::ui::fit_wheel [winfo toplevel %W] 1
+    break
   }
   bind AseFitWheel <MouseWheel> {
-    if {[ase::ui::fit_wheel [winfo toplevel %W] %D mw]} { break }
+    ase::ui::fit_wheel [winfo toplevel %W] %D mw
+    break
+  }
+  catch {bind AseFitWheel <TouchpadScroll> {break}}
+}
+# Put the tag on one drop-down (issue 1934). Called for every TCombobox the
+# theme walk meets (ase::ui::_theme_widget), which every ASE-L window builder
+# ends in, and by ase::ui::fit_wheeltags. Row D1 of
+# test_ase_wheel_over_dropdown_1934 opens every ASE-L window and fails on a
+# drop-down without the tag.
+# 1 when `w` is a widget of an ASE-L session window or of one of its dialogs
+# (every ASE-L dialog is a child of its session's toplevel).
+proc ase::ui::wheel_ours {w} {
+  variable wins
+  dict for {k top} $wins {
+    if {$w eq $top || [string match $top.* $w]} { return 1 }
+  }
+  return 0
+}
+proc ase::ui::wheel_guard {w} {
+  if {[bind AseFitWheel <Button-4>] eq {}} { ase::ui::fit_wheelbind }
+  set bt [bindtags $w]
+  if {[lsearch -exact $bt AseFitWheel] < 0} {
+    bindtags $w [linsert $bt 0 AseFitWheel]
   }
 }
 proc ase::ui::fit_wheeltags {w} {
@@ -4278,10 +4324,7 @@ proc ase::ui::fit_wheeltags {w} {
     set cls [winfo class $c]
     if {$cls eq {Toplevel}} { continue }
     if {$cls eq {TCombobox}} {
-      set bt [bindtags $c]
-      if {[lsearch -exact $bt AseFitWheel] < 0} {
-        bindtags $c [linsert $bt 0 AseFitWheel]
-      }
+      ase::ui::wheel_guard $c
       continue
     }
     ase::ui::fit_wheeltags $c
@@ -22196,7 +22239,8 @@ proc ase::ui::design_is_current_ro {dpath} {
 proc ase::ui::design_window {key {raise_mode always}} {
   set dpath [ase::ui::design_path $key]
   if {$dpath eq {}} {
-    catch {::ase::echo "ase: cannot resolve the session's design cellview" error}
+    ## issue 1933: said in the session window too, with what to do
+    ase::ui::door_refused $key [ase::ui::lbl_design_unresolved $key]
     return 0
   }
   if {[ase::ui::raise_design_editor $dpath $raise_mode]} { return 1 }
@@ -22230,13 +22274,13 @@ proc ase::ui::design_window {key {raise_mode always}} {
 # are current whenever the status changes.
 proc ase::ui::set_status {key what} {
   variable wins; variable idlebg
-  ## issue 1935: whoever writes the segment makes what a refused Recreate kept
-  ## of it stale (ase::ui::recreate_refused sets it again after its own call)
-  variable recr_prev
-  unset -nocomplain recr_prev($key)
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   if {![winfo exists $top.status.stat]} { return }
+  ## issue 1933: the sentence of an earlier refusal goes with the status it
+  ## explained; a door that has one to say says it after this call
+  ## (ase::ui::door_refused)
+  ase::ui::status_why $key {}
   ase::ui::refresh_status $key
   switch -- $what {
     running { set bg orange;         set txt Running }
@@ -22245,6 +22289,103 @@ proc ase::ui::set_status {key what} {
     default { set bg $idlebg($key);  set txt Ready }
   }
   catch {$top.status.stat configure -background $bg -text "Status: $txt"}
+}
+
+# WHY THE STATUS IS `Error`, IN THE WINDOW ITSELF (issue 1933). One wrapped line
+# over the status bar, shown by a door that did nothing and taken down by the
+# next change of the status (ase::ui::set_status) or by the same door when it
+# then works (ase::ui::door_done). Until this, a door that could not reach the
+# design said so in the Command window alone, and the session window went on
+# reading `Status: Ready` over a press that had done nothing: the user's card
+# of 6 December 2026 (Netlist > Recreate right after Load State).
+# `text` {} takes the line down. Widget: <session toplevel>.why.
+#
+# ⚠ THE WINDOW KEEPS ITS SIZE WHILE THE LINE STANDS. A session window nobody has
+# sized follows what its rows ask for, and a line packed into it made the whole
+# window taller, and shorter again when the line went (measured: row W2 of
+# test_ase_recreate_own_window_1933; a window with a size of the user's, or one
+# restored from the saved geometry, did not move). So the window stops following
+# its rows for as long as the line is up (`pack propagate` off, put back as it
+# was when the line goes): the panes give the line its room.
+proc ase::ui::status_why {key {text {}}} {
+  variable wins
+  variable whyprop
+  if {![dict exists $wins $key]} { return {} }
+  set top [dict get $wins $key]
+  set w $top.why
+  if {$text eq {}} {
+    if {[winfo exists $w]} {
+      catch {pack forget $w}
+      catch {$w configure -text {}}
+    }
+    if {[info exists whyprop($top)]} {
+      catch {pack propagate $top $whyprop($top)}
+      unset whyprop($top)
+    }
+    return {}
+  }
+  if {![winfo exists $top.status]} { return {} }
+  if {![winfo exists $w]} {
+    ## a new window (its number can be one a closed session had)
+    unset -nocomplain whyprop($top)
+    label $w -anchor w -justify left -padx 6 -pady 2 -font AseBodyFont
+    ## the sentence wraps at the width the window has, also after a resize
+    bind $w <Configure> {catch {%W configure -wraplength [expr {%w > 40 ? %w - 14 : 400}]}}
+    catch {ase::ui::_theme_widget $w}
+  }
+  set ww 600
+  catch {if {[winfo width $top] > 60} { set ww [expr {[winfo width $top] - 14}] }}
+  $w configure -text $text -wraplength $ww
+  if {![info exists whyprop($top)] && [winfo ismapped $top]} {
+    catch {
+      set whyprop($top) [pack propagate $top]
+      pack propagate $top 0
+    }
+  }
+  pack $w -side bottom -fill x -after $top.status
+  return $text
+}
+namespace eval ase::ui { variable whyprop ; array set whyprop {} }
+# The sentence the session window shows over its status bar, or {} (rows).
+proc ase::ui::status_why_text {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  set w [dict get $wins $key].why
+  if {![winfo exists $w] || ![winfo ismapped $w]} { return {} }
+  return [$w cget -text]
+}
+# The session's design has no schematic the libraries resolve (the file was
+# moved, the library is not defined in this start): the sentence of the doors
+# that need it, with the two things a user can do. Until issue 1933 it read
+# "cannot resolve the session's design cellview" and named neither the design
+# nor a cure.
+proc ase::ui::lbl_design_unresolved {key} {
+  set nm {}
+  catch {
+    set d [ase::state_get [ase::session_state $key] design]
+    set nm " [dict get $d lib]/[dict get $d cell]"
+  }
+  return "ase: cannot find the schematic of this session's design$nm in the\
+ libraries: put its file back, or name the design in Setup > Design\u2026"
+}
+# A DOOR OF THE SESSION WINDOW THAT DID NOTHING SAYS SO THREE TIMES: the
+# sentence in the Command window (as before), `Status: Error`, and the sentence
+# over the status bar. `msg` names the cure.
+proc ase::ui::door_refused {key msg} {
+  catch {::ase::echo $msg error}
+  ## under `catch`: a line that cannot be shown must never turn a refusal
+  ## into a raise out of the door that made it
+  catch {ase::ui::set_status $key fail}
+  catch {ase::ui::status_why $key $msg}
+  return $msg
+}
+# ...and when it then works, its own refusal is taken down: the status goes
+# back to the resting `Ready`. A status that is about a RUN (running, the
+# green or red of the last run, with no sentence over the bar) is left alone.
+proc ase::ui::door_done {key} {
+  if {[ase::ui::status_why_text $key] eq {}} { return 0 }
+  ase::ui::set_status $key idle
+  return 1
 }
 
 # --- log window (UI v2: a toplevel, NOT a pane) ------------------------------
@@ -22418,45 +22559,27 @@ proc ase::ui::log_trace {key id args} {
 # Simulation > Netlist > Recreate: regenerate the circuit netlist artifact,
 # report via ase::echo — no viewer (that is Display's job).
 #
-# Issue 1935, close pass: A REFUSED NETLIST SHOWS IN THE SESSION WINDOW TOO. The
-# sentence goes to the Command window, where ASE-L writes its notices; the user
-# pressed the entry in THIS window, and its status segment went on reading
-# `Status: Ready`. It now turns red and reads `Status: Error`, as after a
-# refused Netlist and Run (ase::ui::run_raised), and the next Recreate that
-# writes its netlist gives the segment back as it was before the refusal,
-# unless a run or anything else has written the segment since
-# (ase::ui::set_status forgets what was kept).
+# ISSUE 1933: IT REACHES THE SESSION'S OWN DESIGN WINDOW FIRST, AS `Netlist and
+# Run` AND `Run Campaign` DO (ase::ui::route_design). xschem netlists the window
+# that is current, and that is the one the pointer was over last: right after
+# Session > Load State it is the Waveforms window, and this door then wrote
+# nothing, said so in the Command window alone and left `Status: Ready` (the
+# user's card of 6 December 2026). The user's ruling: "ASE-L netlists its own
+# design window, wherever the pointer was last." A netlist that still cannot
+# be written is said in the session window too (ase::ui::door_refused).
+# Answers the netlist's path, or {} when nothing was written.
+# The refusal of a trip from inside a block (issue 1935: unsaved edits that no
+# autosave file of this session holds) is shown by the same line.
 proc ase::ui::do_netlist_recreate {key} {
+  if {![ase::ui::route_design $key]} { return {} }
   if {[catch {ase::netlist [ase::session_state $key]} nl]} {
-    catch {::ase::echo $nl error}
-    catch {ase::ui::recreate_refused $key}
-    return
+    ase::ui::door_refused $key $nl
+    return {}
   }
-  catch {ase::ui::recreate_written $key}
   catch {::ase::echo "ase: netlist written: $nl"}
+  ase::ui::door_done $key
+  return $nl
 }
-# The status segment before a refused Recreate turned it red: {background text}.
-proc ase::ui::recreate_refused {key} {
-  variable wins; variable recr_prev
-  if {![dict exists $wins $key]} { return }
-  set w [dict get $wins $key].status.stat
-  if {![winfo exists $w]} { return }
-  set prev [list [$w cget -background] [$w cget -text]]
-  # a second refusal in a row keeps what the first one found
-  if {[info exists recr_prev($key)]} { set prev $recr_prev($key) }
-  ase::ui::set_status $key fail
-  set recr_prev($key) $prev
-}
-proc ase::ui::recreate_written {key} {
-  variable wins; variable recr_prev
-  if {![info exists recr_prev($key)]} { return }
-  lassign $recr_prev($key) bg txt
-  unset recr_prev($key)
-  if {![dict exists $wins $key]} { return }
-  set w [dict get $wins $key].status.stat
-  if {[winfo exists $w]} { catch {$w configure -background $bg -text $txt} }
-}
-
 # --- R-OUT15: the plot destination of `~` and the run-end auto-plot
 # (Direct Plot does not read it: ase::ui::dp_finish always appends.)
 # doc/claude/specs/waveform_viewer_subwindows.md SW18 and §8. The four choices
@@ -23769,8 +23892,7 @@ proc ase::ui::repair_confirm_cancel {key} {
 proc ase::ui::route_design {key} {
   set dpath [ase::ui::design_path $key]
   if {$dpath eq {}} {
-    catch {::ase::echo "ase: cannot resolve the session's design cellview" error}
-    ase::ui::set_status $key fail
+    ase::ui::door_refused $key [ase::ui::lbl_design_unresolved $key]
     return 0
   }
   ## THE DOOR ASKS "IS THE DESIGN REACHABLE", NOT "IS IT CURRENT" (issue 0643).
@@ -23840,10 +23962,11 @@ proc ase::ui::route_design {key} {
       ## up, and failed, so pointing the user back at that menu item would tell
       ## them to repeat a step that just silently did nothing. Two situations,
       ## two truthful remedies, one fact spelled in one place.
-      catch {::ase::echo [ase::design_unreachable_msg \
+      ## issue 1933: and in the session window, not in the Command window
+      ## alone (ase::ui::door_refused)
+      ase::ui::door_refused $key [ase::design_unreachable_msg \
         [ase::ui::design_cell_name $key] \
-        "Session > Design Window did not open it"] error}
-      ase::ui::set_status $key fail
+        "Session > Design Window did not open it"]
       return 0
     }
   }
@@ -24134,9 +24257,12 @@ proc ase::ui::do_stop {key} {
 proc ase::ui::view_netlist {key} {
   set d [ase::ui::netlist_display_text $key]
   if {[dict get $d deck] eq {}} {
-    catch {::ase::echo [dict get $d msg] error}
+    ## issue 1933: a Display that shows nothing says why in the session
+    ## window too (no netlist yet: the sentence names Recreate)
+    ase::ui::door_refused $key [dict get $d msg]
     return
   }
+  ase::ui::door_done $key
   set w {}
   catch {viewdata [dict get $d deck] ro}
   catch {set w $::viewdata_w}
@@ -24540,13 +24666,20 @@ proc ase::ui::conv_highlight_door {key} {
   }
   set dpath [ase::ui::design_path $key]
   set res {}
+  ## ISSUE 1933: THE DESIGN'S WINDOW IS BROUGHT IN BEFORE THE TRIP TO ITS TOP
+  ## LEVEL. ase::with_design_current refuses a design that is not on the
+  ## current window's stack, and the routing inside ase::ui::conv_highlight
+  ## runs only once that trip has been made: with the pointer last over
+  ## another window nothing was lit and only the Command window said why.
+  if {$dpath ne {} && ![ase::ui::route_design $key]} { return {} }
   if {$dpath eq {}} {
     set res [ase::ui::conv_highlight $key]
   } elseif {[catch {ase::with_design_current $dpath \
                      [list ase::ui::conv_highlight $key]} res]} {
-    catch {::ase::echo $res error}
+    ase::ui::door_refused $key $res
     return {}
   }
+  ase::ui::door_done $key
   if {[llength [dict get $res lit]]} {
     catch {::ase::echo [ase::ui::lbl_hilite_lit [dict get $res lit]]}
   }
@@ -25333,6 +25466,19 @@ proc ase::ui::lbl_camp_noaxes   {} {
 ## What the form says when IT took the tick off (the last axis was deleted
 ## while the box was ticked, or a script set the tick with no axis), and when
 ## it opens on a bench stored with the campaign on and no axis (`stored`).
+# ISSUE 1932: what the form says beside the box while the campaign has an axis
+# and the box is clear. Each clause is what the code does: `Run Campaign` runs
+# the axes whatever the box says (ase::campaign_ticked); the box is what
+# ase::campaign_enabled answers, which the noise section of Choose Analyses
+# and Export for Optimizer read before they speak of the campaign's points;
+# Netlist and Run and Run render the bench alone and never ask for a campaign
+# (ase::run).
+proc ase::ui::lbl_camp_boxclear {} {
+  return "The box is clear: [ase::ui::lbl_camp_run] still runs these axes, after\
+ the same checks. The box is read only by the noise section of Choose\
+ Analyses and by Export for Optimizer; [ase::ui::lbl_netlist_and_run] runs\
+ the bench once either way."
+}
 proc ase::ui::lbl_camp_cleared {{how {}}} {
   if {$how eq {stored}} {
     return "This bench is stored with its campaign switched on and no axis.\
@@ -25418,6 +25564,17 @@ proc ase::ui::lbl_campres_yield {y} {
 }
 proc ase::ui::lbl_campres_exported {path n} {
   return "ase: exported $n [ase::sim_plural $n row rows] to $path"
+}
+# ISSUE 1932, part B: the line above the table, which says whose rows these
+# are. While a campaign of this session runs: how far it is. Otherwise: when
+# the index on disk was written and how its points ended.
+proc ase::ui::lbl_campres_running {k n} {
+  return "Running: $k of $n [ase::sim_plural $n point points] done. A point\
+ not run yet shows -."
+}
+proc ase::ui::lbl_campres_of {when ran n bad} {
+  return "The run written $when: $ran of $n [ase::sim_plural $n point points]\
+ ran, $bad failed."
 }
 proc ase::ui::lbl_campres_norow {} {
   return {ase: select a point in the table first}
@@ -25534,6 +25691,12 @@ proc ase::ui::camp_axis_points {key axis idx} {
 # the drift `ase::analysis_unrenderable_msg` was written to stop.
 proc ase::ui::camp_refusals {key {st {}}} {
   if {$st eq {}} { set st [ase::ui::camp_form_state $key] }
+  ## ISSUE 1932: THE REFUSALS FOLLOW THE AXES, NOT THE BOX. Core's refuser is
+  ## silent for a campaign that is switched off, and with the box clear `Run
+  ## Campaign` was therefore live over a bench it would have refused ticked.
+  ## The form asks for the campaign as `Run Campaign` runs it
+  ## (ase::campaign_ticked); what OK stores is still the box as it stands.
+  catch {set st [ase::campaign_ticked $st]}
   set out {}
   catch {set out [ase::campaign_refusals [ase::ui::camp_sim $key] $st]}
   ## ⚠ 1469: AND THE SEED'S OWN REFUSAL WHEN THERE IS NO CAMPAIGN YET. Core's
@@ -25618,6 +25781,8 @@ proc ase::ui::netlist_stale {key} {
 }
 proc ase::ui::camp_notes {key {st {}}} {
   if {$st eq {}} { set st [ase::ui::camp_form_state $key] }
+  ## issue 1932: and the notes with them (see ase::ui::camp_refusals)
+  catch {set st [ase::campaign_ticked $st]}
   set out {}
   ## ISSUE 1920, ITEM L: with the netlist the next run renders from, read as
   ## the options preview reads it (nothing is netlisted, created or moved): a
@@ -25667,7 +25832,26 @@ proc ase::ui::camp_note {key {st {}}} {
   }
   set txt [join $lines "\n"]
   catch {$w.note configure -text $txt}
+  ## ISSUE 1932: WITH THE BOX CLEAR THE NOTE IS THE TICKED CAMPAIGN'S, WORD
+  ## FOR WORD, AND A SENTENCE BESIDE THE BOX SAYS WHAT THE BOX IS FOR. `Run
+  ## Campaign` is live (or greyed by a refusal) exactly as with the box
+  ## ticked, and a live button under a clear box would puzzle without it.
+  ## ⚠ BESIDE THE BOX, NOT IN THE NOTE (the first cut put it there, last):
+  ## run on after a refusal it read as part of the refusal, and under the
+  ## notes of a campaign it made the form taller than a 1366x768 screen
+  ## leaves room for. The row of the box has the width for it.
+  catch {
+    $w.onwhy configure -text \
+      [expr {[ase::ui::camp_box_clear $key] ? [ase::ui::lbl_camp_boxclear] : {}}]
+  }
   return $txt
+}
+# 1 when the form has an axis and its box is clear (issue 1932).
+proc ase::ui::camp_box_clear {key} {
+  variable dlg
+  if {![llength [ase::ui::camp_axes $key]]} { return 0 }
+  if {[info exists dlg($key,camp,enabled)] && $dlg($key,camp,enabled)} { return 0 }
+  return 1
 }
 
 # REPAINT EVERYTHING THAT FOLLOWS FROM THE CONTROLS. One entry point, called
@@ -25788,7 +25972,13 @@ proc ase::ui::campaign_dialog {key} {
   checkbutton $w.on -text [ase::ui::lbl_camp_enabled] \
     -variable ::ase::ui::dlg($key,camp,enabled) \
     -command [list ase::ui::camp_sync $key]
-  grid $w.on -row 0 -column 0 -columnspan 2 -sticky w -padx 8 -pady {6 2}
+  grid $w.on -row 0 -column 0 -sticky w -padx {8 0} -pady {6 2}
+  ## issue 1932: what the box is for, said beside it while it is clear and
+  ## the campaign has an axis (ase::ui::camp_note writes it); empty otherwise.
+  ## It wraps at the width the row leaves it.
+  label $w.onwhy -text {} -anchor w -justify left -font AseBodyFont -wraplength 560
+  grid $w.onwhy -row 0 -column 1 -sticky we -padx {10 8} -pady {6 2}
+  bind $w.onwhy <Configure> {catch {%W configure -wraplength [expr {%w > 60 ? %w - 4 : 560}]}}
 
   frame $w.sd
   label $w.sd.l -text [ase::ui::lbl_camp_seed] -font AseLabelFont
@@ -26318,6 +26508,8 @@ proc ase::ui::camp_step {key st i n r} {
   } else {
     incr dlg($key,camp,ok)
   }
+  ## issue 1932, part B: an open Campaign Results window shows the point
+  catch {ase::ui::campres_follow $key step}
   ## The window must repaint while the campaign holds the stack, and the Stop
   ## button must be able to fire. `ase::campaign_wait`'s own `vwait` already
   ## dispatches events during a shard; this covers the gap between shards.
@@ -26352,6 +26544,15 @@ proc ase::ui::camp_stop {key} {
   }
   if {$id ne {}} { catch {kill_running_cmds $id -9} }
   return $id
+}
+
+# One refusal `{id verdict sentence fix}` as a line for the user: the sentence
+# and, after a colon, what to do about it.
+proc ase::ui::camp_refusal_text {r} {
+  set t "ase: [lindex $r 2]"
+  set fix [string trim [lindex $r 3]]
+  if {$fix ne {}} { append t ": $fix" }
+  return $t
 }
 
 # `Run Campaign`.
@@ -26399,15 +26600,20 @@ proc ase::ui::camp_run {key} {
   set sref {}
   catch {set sref [ase::campaign_seed_refusals [ase::ui::camp_sim $key] $st]}
   if {[llength $sref]} {
-    catch {::ase::echo "ase: [lindex [lindex $sref 0] 2]" error}
+    ase::ui::door_refused $key [ase::ui::camp_refusal_text [lindex $sref 0]]
     ase::ui::camp_sync $key
     return [dict create status refused ran 0 of 0 refusals $sref]
   }
   ase::session_update $key $st
   ase::ui::populate $key
+  ## ISSUE 1932: THE REFUSALS OF A TICKED CAMPAIGN, WHATEVER THE BOX SAYS
+  ## (ase::ui::camp_refusals asks for the campaign as it runs). The button is
+  ## greyed while one stands, so this arm is a script's, or a bench that
+  ## changed between the note and the press; it now also says so in the
+  ## session window, with the cure the refusal names (ase::ui::door_refused).
   set ref [ase::ui::camp_refusals $key $st]
   if {[llength $ref]} {
-    catch {::ase::echo "ase: [lindex [lindex $ref 0] 2]" error}
+    ase::ui::door_refused $key [ase::ui::camp_refusal_text [lindex $ref 0]]
     ase::ui::camp_sync $key
     return [dict create status refused ran 0 of 0 refusals $ref]
   }
@@ -26433,10 +26639,15 @@ proc ase::ui::camp_run {key} {
   ase::ui::camp_progress $key \
     [ase::ui::lbl_camp_at 1 $n [ase::ui::camp_coords $key $st 0]]
   ase::ui::set_status $key running
+  ## ISSUE 1932, part B: AN OPEN Campaign Results WINDOW FOLLOWS THIS RUN, from
+  ## here (its rows become this campaign's points, none run yet), through every
+  ## point (ase::ui::camp_step) to the end, three lines down.
+  catch {ase::ui::campres_follow $key start}
   set res {}
   set rc [catch {ase::campaign_run [ase::ui::camp_sim $key] $st $nl \
             [list ase::ui::camp_step $key $st]} res]
   set dlg($key,camp,running) 0
+  catch {ase::ui::campres_follow $key end}
   ## ⚠ THE DIALOG MAY HAVE BEEN CLOSED WHILE THE CAMPAIGN RAN -- `camp_cancel`
   ## sets the stop flag and destroys the window, and the loop then finishes its
   ## current point and returns here with nothing to paint. Every write below
@@ -26480,7 +26691,159 @@ proc ase::ui::camp_run {key} {
 proc ase::ui::campres_rows {key} {
   set r {}
   catch {set r [ase::campaign_index_read [ase::session_state $key]]}
+  ## ISSUE 1932, part B: WHILE A CAMPAIGN OF THIS SESSION RUNS THE ROWS ARE
+  ## THAT RUN'S (ase::ui::campres_running_rows), never a mix with the run
+  ## before. AND A POINT THAT DID NOT RUN SHOWS NOTHING OF AN EARLIER RUN
+  ## (ase::ui::campres_unrun_rows), also after a campaign that was stopped.
+  if {[ase::ui::campres_running $key]} {
+    catch {set r [ase::ui::campres_running_rows $key $r]}
+  }
+  catch {set r [ase::ui::campres_unrun_rows $r]}
   return $r
+}
+# A POINT WHOSE EXIT CODE IS `-` DID NOT RUN IN THE RUN THE INDEX DESCRIBES, and
+# shows `-` from that column on (issue 1932, part B). The index on disk gives
+# such a point the results file and the measurements its directory holds, and
+# after a campaign stopped over an earlier run those are the earlier run's: a
+# row that reads as a result of a point that never ran. The index's own header
+# says "a '-' in exit or raw means that point produced nothing"; the window
+# (and what it exports) keeps that word. The file is core's and is not
+# rewritten here.
+proc ase::ui::campres_unrun_rows {rows} {
+  set e [ase::ui::campres_exit_col [lindex $rows 0]]
+  if {$e < 0} { return $rows }
+  set out [list [lindex $rows 0]]
+  foreach r [lrange $rows 1 end] {
+    if {[lindex $r $e] eq {-}} {
+      set m [lrange $r 0 $e]
+      while {[llength $m] < [llength $r]} { lappend m - }
+      set r $m
+    }
+    lappend out $r
+  }
+  return $out
+}
+# 1 while `Run Campaign` of this session is under way (issue 1932).
+proc ase::ui::campres_running {key} {
+  variable dlg
+  return [expr {[info exists dlg($key,camp,running)] && $dlg($key,camp,running) ? 1 : 0}]
+}
+# The place of the `exit` column in an index header: the one that `raw`
+# follows (ase::campaign_index_header writes them side by side after the
+# axes), or -1.
+proc ase::ui::campres_exit_col {hdr} {
+  set n [llength $hdr]
+  for {set i 1} {$i < $n - 1} {incr i} {
+    if {[lindex $hdr $i] eq {exit} && [lindex $hdr [expr {$i + 1}]] eq {raw}} { return $i }
+  }
+  return -1
+}
+# THE ROWS OF THE RUN UNDER WAY (issue 1932, part B). `rows` is the index as
+# read from disk. The runner writes it anew after every point, with a row for
+# every point of the campaign; but a point that has not run yet in THIS run
+# still has its directory of the run before, and core fills that row's rawfile
+# and measurements from it (ase::campaign_index_row). Shown as they are, the
+# window would mix two runs under one header. So, with `k` points done
+# (`dlg(<key>,camp,at)`, ase::ui::camp_step):
+#   * before the first point ends the rows are made from the campaign that is
+#     running (its header, its points, `-` everywhere else): the index on disk
+#     is then still the run before, perhaps with other axes;
+#   * after that the rows are the index's: it is this run's by then, and a
+#     point not run yet has `-` as its exit code (ase::ui::campres_unrun_rows
+#     shows `-` after it).
+proc ase::ui::campres_running_rows {key rows} {
+  variable dlg
+  set at 0
+  catch {set at $dlg($key,camp,at)}
+  if {$at < 1} {
+    set st $dlg($key,camp,state)
+    set sim [ase::ui::camp_sim $key]
+    set hdr [ase::campaign_index_header $sim [ase::campaign_ticked $st]]
+    set out [list $hdr]
+    set i 0
+    foreach pt [ase::campaign_points $st] {
+      set row [list [ase::campaign_shard_id $i]]
+      foreach v $pt { lappend row $v }
+      while {[llength $row] < [llength $hdr]} { lappend row - }
+      lappend out $row
+      incr i
+    }
+    return $out
+  }
+  ## after that the index is this run's, a row for every point; the points
+  ## not run yet have `-` as their exit code and ase::ui::campres_unrun_rows
+  ## (the caller's next step) shows `-` after it
+  return $rows
+}
+# The line above the table (issue 1932, part B).
+proc ase::ui::campres_run_line {key rows} {
+  variable dlg
+  set n [expr {[llength $rows] - 1}]
+  if {[ase::ui::campres_running $key]} {
+    set at 0
+    catch {set at $dlg($key,camp,at)}
+    return [ase::ui::lbl_campres_running $at [expr {$n < 0 ? 0 : $n}]]
+  }
+  if {$n < 1} { return [ase::ui::lbl_campres_none] }
+  set e [ase::ui::campres_exit_col [lindex $rows 0]]
+  set ran 0 ; set bad 0
+  foreach r [lrange $rows 1 end] {
+    set x [lindex $r $e]
+    if {$e < 0 || $x eq {-} || $x eq {}} { continue }
+    incr ran
+    if {$x ne {0}} { incr bad }
+  }
+  set when {}
+  catch {
+    set when [clock format [file mtime [ase::campaign_index_path \
+      [ase::session_state $key]]] -format {%Y-%m-%d %H:%M:%S}]
+  }
+  return [ase::ui::lbl_campres_of $when $ran $n $bad]
+}
+# THE PICKS OF THE WINDOW (Column, X, Y) AGAINST THE COLUMNS IT NOW HAS: a
+# pick that still names a column is the user's and stays; one that does not
+# (the first build, or a run with other axes or measurements) takes the
+# default the window opens on.
+proc ase::ui::campres_picks {key rows cols} {
+  variable dlg
+  if {![info exists dlg($key,campres,col)] ||
+      [lsearch -exact $cols $dlg($key,campres,col)] < 0} {
+    set dlg($key,campres,col) [ase::ui::campres_default_col $key]
+  }
+  lassign [ase::ui::campres_default_xy $key $rows] _dx _dy
+  foreach {v d} [list x $_dx y $_dy] {
+    if {![info exists dlg($key,campres,$v)] ||
+        [lsearch -exact $cols $dlg($key,campres,$v)] < 0} {
+      set dlg($key,campres,$v) $d
+    }
+  }
+}
+# THE TABLE'S COLUMNS FOLLOW THE INDEX (issue 1932, part B). A run with other
+# axes or other measurements than the window was built for writes an index
+# with other columns: the table, its headings and the three pickers take the
+# new list, and the picks are looked at again (ase::ui::campres_picks). With
+# the same columns nothing is touched, so a width the user dragged stays.
+# 1 when the columns changed.
+proc ase::ui::campres_columns {key rows} {
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.tv]} { return 0 }
+  set cols [ase::stat_columns $rows]
+  if {![llength $cols]} { return 0 }
+  if {[$w.tv cget -columns] eq $cols} {
+    ase::ui::campres_picks $key $rows $cols
+    return 0
+  }
+  $w.tv configure -columns $cols
+  foreach c $cols {
+    $w.tv heading $c -text $c
+    $w.tv column $c -width [ase::ui::colw 10 $c] \
+      -minwidth [ase::ui::colw 0 $c] -anchor w -stretch 0
+  }
+  foreach cb [list $w.hist.col $w.sc.x $w.sc.y] {
+    catch {$cb configure -values $cols}
+  }
+  ase::ui::campres_picks $key $rows $cols
+  return 1
 }
 proc ase::ui::campres_cols {key} {
   return [ase::stat_columns [ase::ui::campres_rows $key]]
@@ -26592,32 +26955,33 @@ proc ase::ui::campaign_results {key} {
     ase::ui::apply_theme $w
     return $w
   }
-  if {![info exists dlg($key,campres,col)] ||
-      [lsearch -exact $cols $dlg($key,campres,col)] < 0} {
-    set dlg($key,campres,col) [ase::ui::campres_default_col $key]
-  }
-  lassign [ase::ui::campres_default_xy $key $rows] _dx _dy
-  foreach {v d} [list x $_dx y $_dy] {
-    if {![info exists dlg($key,campres,$v)] ||
-        [lsearch -exact $cols $dlg($key,campres,$v)] < 0} {
-      set dlg($key,campres,$v) $d
-    }
-  }
+  ase::ui::campres_picks $key $rows $cols
+  ## --- whose rows these are (issue 1932, part B) ---------------------------
+  ## One line, always there, so the table does not move when a run starts;
+  ## it wraps at the width the window has, should a sentence not fit.
+  ## ⚠ THE WINDOW IS NO TALLER FOR IT: the table shows one row fewer than it
+  ## did (its `-height` below), which is the height of this line. The window
+  ## was as tall as a 1366x768 screen has room for, and a line added on top
+  ## put its Close button under the screen's lower edge there (measured in
+  ## the user's form; row R1 reads where Close stands).
+  label $w.run -text {} -anchor w -justify left -font AseBodyFont -wraplength 560
+  grid $w.run -row 0 -column 0 -columnspan 2 -sticky we -padx 8 -pady 0
+  bind $w.run <Configure> {catch {%W configure -wraplength [expr {%w > 40 ? %w - 4 : 560}]}}
   ## --- the table ----------------------------------------------------------
   ttk::treeview $w.tv -columns $cols -show headings -selectmode browse \
-    -height 9 -style Ase.Treeview -yscrollcommand [list $w.sb set]
+    -height 8 -style Ase.Treeview -yscrollcommand [list $w.sb set]
   foreach c $cols {
     $w.tv heading $c -text $c
     $w.tv column $c -width [ase::ui::colw 10 $c] \
       -minwidth [ase::ui::colw 0 $c] -anchor w -stretch 0
   }
   scrollbar $w.sb -orient vertical -command [list $w.tv yview]
-  grid $w.tv -row 0 -column 0 -sticky nsew -padx {8 0} -pady 4
-  grid $w.sb -row 0 -column 1 -sticky ns   -padx {0 8} -pady 4
+  grid $w.tv -row 1 -column 0 -sticky nsew -padx {8 0} -pady 4
+  grid $w.sb -row 1 -column 1 -sticky ns   -padx {0 8} -pady 4
 
   ## --- the distribution, with its numbers BESIDE it ------------------------
   labelframe $w.hist -text [ase::ui::lbl_campres_dist]
-  grid $w.hist -row 1 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
+  grid $w.hist -row 2 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
   grid columnconfigure $w.hist 1 -weight 1
   label $w.hist.lc -text [ase::ui::lbl_campres_col] -font AseLabelFont
   ttk::combobox $w.hist.col -state readonly -width 16 -values $cols \
@@ -26647,7 +27011,7 @@ proc ase::ui::campaign_results {key} {
 
   ## --- the scatter of any two columns --------------------------------------
   labelframe $w.sc -text [ase::ui::lbl_campres_scatter]
-  grid $w.sc -row 2 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
+  grid $w.sc -row 3 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
   grid columnconfigure $w.sc 4 -weight 1
   label $w.sc.lx -text [ase::ui::lbl_campres_x] -font AseLabelFont
   ttk::combobox $w.sc.x -state readonly -width 14 -values $cols \
@@ -26672,8 +27036,8 @@ proc ase::ui::campaign_results {key} {
   button $w.btns.close -text [ase::ui::lbl_campres_close] -command [list destroy $w]
   pack $w.btns.export $w.btns.rerun -side left -padx 3
   pack $w.btns.close -side right -padx 3
-  grid $w.btns -row 3 -column 0 -columnspan 2 -sticky we -padx 8 -pady 6
-  grid rowconfigure $w 0 -weight 2
+  grid $w.btns -row 4 -column 0 -columnspan 2 -sticky we -padx 8 -pady 6
+  grid rowconfigure $w 1 -weight 2
   grid columnconfigure $w 0 -weight 1
   ase::ui::bind_dialog_esc $w [list destroy $w]
   ase::ui::campres_refresh $key
@@ -26695,18 +27059,47 @@ proc ase::ui::campres_spec {key} {
 }
 
 # EVERYTHING THIS WINDOW SHOWS, REPAINTED FROM ONE PLACE.
+#
+# ISSUE 1932, part B: AND IT IS WHAT MAKES AN OPEN WINDOW FOLLOW THE RUN.
+# `Run Campaign` calls it when the run starts, as its points end and when it
+# ends (ase::ui::camp_run, ase::ui::camp_step, ase::ui::campres_follow); until
+# then a window left open went on showing the run before. So it now also
+#   * builds the window anew when it was the one that said no campaign has run
+#     and one has (kept where it stood),
+#   * gives the table the columns of the index it reads
+#     (ase::ui::campres_columns),
+#   * keeps the selected row when that point is still there, and
+#   * says above the table whose rows these are (ase::ui::campres_run_line).
+# The Spec fields are not touched, and a pick of Column, X or Y stays while the
+# index still has that column. A window that is gone answers {}.
 proc ase::ui::campres_refresh {key} {
   variable dlg
   set w [ase::ui::campres_win $key]
-  if {$w eq {} || ![winfo exists $w.tv]} { return {} }
+  if {$w eq {}} { return {} }
   set rows [ase::ui::campres_rows $key]
+  if {![winfo exists $w.tv]} {
+    if {[llength $rows] < 2 || [info exists dlg($key,campres,building)]} { return {} }
+    set pos {}
+    catch {regexp {[+-]-?[0-9]+[+-]-?[0-9]+$} [wm geometry $w] pos}
+    set dlg($key,campres,building) 1
+    catch {ase::ui::campaign_results $key}
+    unset -nocomplain dlg($key,campres,building)
+    set w [ase::ui::campres_win $key]
+    if {$w ne {} && $pos ne {}} { catch {wm geometry $w $pos} }
+    return [expr {[llength $rows] - 1}]
+  }
   set sufs [ase::ui::campres_suffixes $key]
+  catch {ase::ui::campres_columns $key $rows}
+  set sel {}
+  catch {set sel [lindex [$w.tv selection] 0]}
   catch {$w.tv delete [$w.tv children {}]}
   set i 0
   foreach r [lrange $rows 1 end] {
     $w.tv insert {} end -id $i -values $r
     incr i
   }
+  if {$sel ne {} && $sel < $i} { catch {$w.tv selection set $sel} }
+  catch {$w.run configure -text [ase::ui::campres_run_line $key $rows]}
   set col $dlg($key,campres,col)
   set vals [ase::stat_column $rows $col]
   set s [ase::stat_summary $vals $sufs]
@@ -26721,6 +27114,25 @@ proc ase::ui::campres_refresh {key} {
   ase::ui::campres_hist_draw $key $vals $spec $sufs
   ase::ui::campres_scatter_draw $key $rows $sufs
   return $i
+}
+
+# AN OPEN Campaign Results WINDOW OF THIS SESSION FOLLOWS ITS RUN (issue 1932,
+# part B; the user's ruling of 6 December 2026: "The open window follows the
+# run"). `phase` is `start`, `step` (a point ended) or `end`. Start and end
+# always repaint; a step repaints at most about once a second, since a
+# repaint reads the whole index and draws both pictures, and a campaign of
+# many quick points would spend its time here. The window of another session
+# is another key and is not looked at; one closed meanwhile is not there
+# (ase::ui::campres_win) and nothing is done.
+proc ase::ui::campres_follow_ms {} { return 1000 }
+proc ase::ui::campres_follow {key {phase end}} {
+  variable dlg
+  if {[ase::ui::campres_win $key] eq {}} { return {} }
+  set now [clock milliseconds]
+  if {$phase eq {step} && [info exists dlg($key,campres,last)]
+      && $now - $dlg($key,campres,last) < [ase::ui::campres_follow_ms]} { return {} }
+  set dlg($key,campres,last) $now
+  return [ase::ui::campres_refresh $key]
 }
 
 # --- THE HISTOGRAM ---------------------------------------------------------
@@ -26907,12 +27319,17 @@ proc ase::ui::campres_rerun {key} {
   }
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} { ase::run_refuse $busy ; return {} }
+  ## ISSUE 1933: THE SAME DESIGN ROUTING `Run Campaign` DOES. This door
+  ## netlists as that one does and did not route: with the pointer last over
+  ## another window it re-ran nothing and said so in the Command window alone.
+  if {![ase::ui::route_design $key]} { return {} }
   set st [ase::session_state $key]
   set nl {}
   if {[catch {ase::ui::camp_netlist_text $key} nl]} {
-    catch {::ase::echo $nl error}
+    ase::ui::door_refused $key $nl
     return {}
   }
+  ase::ui::door_done $key
   set res {}
   if {[catch {ase::campaign_rerun [ase::ui::camp_sim $key] $st $nl $idx} res]} {
     catch {::ase::echo $res error}

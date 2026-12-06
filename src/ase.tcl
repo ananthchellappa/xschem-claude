@@ -30212,6 +30212,34 @@ proc ase::campaign_enabled {state} {
   return [expr {[ase::opt_truthy $en] ? 1 : 0}]
 }
 
+# THE CAMPAIGN AS `Run Campaign` RUNS IT (issue 1932): `state` with its campaign
+# switched on when it has an axis, and `state` itself otherwise (no campaign, or
+# one with no axis: there is nothing to run, and "on with no axes" counts as off
+# for every reader, issue 1928).
+#
+# Why. The switch (`sweep enabled`, the box `Run this bench as a campaign`) gates
+# ase::campaign_refusals and ase::campaign_notes, and the runner asked both with
+# the state as stored. A campaign with the box clear therefore ran with no
+# refusal at all: no run directory, an axis the simulator does not know, and it
+# built its shards in the directory every cell shares. The user's ruling of
+# 6 December 2026: "Run Campaign always gets the checks of a ticked campaign.
+# The note and the refusals follow the axes, not the box". So the runner
+# (ase::campaign_run), the re-run of one point (ase::campaign_rerun) and the
+# Campaign form's note and refusals (ase::ui::camp_refusals,
+# ase::ui::camp_notes) all judge THIS state. Nothing is stored: the box stays
+# as the user left it in the session and in the file. Total.
+proc ase::campaign_ticked {state} {
+  set sw {}
+  catch {set sw [ase::state_get $state sweep]}
+  if {$sw eq {}} { return $state }
+  set n 0
+  catch {set n [llength [ase::state_get $sw axes]]}
+  if {!$n} { return $state }
+  if {[catch {dict set sw enabled 1}]} { return $state }
+  dict set state sweep $sw
+  return $state
+}
+
 # The axes, in the order the bench stores them. THAT ORDER IS THE COLUMN ORDER
 # AND THE ODOMETER ORDER, and it is one list for both -- two lists is exactly
 # how `ac`'s `dec` key drifted (PLAN.md §0.3).
@@ -31477,6 +31505,10 @@ proc ase::campaign_step {sim state netlist_text idx} {
 # describing what really happened -- an index written only on success is an
 # index that never describes the run anyone needs it for.
 proc ase::campaign_run {sim state netlist_text {onstep {}}} {
+  ## ISSUE 1932: THE RUN IS A TICKED CAMPAIGN'S, WHATEVER THE BOX SAYS. See
+  ## ase::campaign_ticked: a caller that hands over axes with the switch off
+  ## gets the refusals, the notes and the decks of the same campaign ticked.
+  set state [ase::campaign_ticked $state]
   ## ⚠ THERE IS NO `ase::sim_apply_choice` CALL HERE, AND THAT IS THE REPAIR
   ## T1 ASKED FOR. A campaign is not a fourth run door: every shard goes through
   ## `ase::run_deck`, which is the one body `ase::run`, `ase::run_existing` and a
@@ -32642,6 +32674,9 @@ proc ase::campaign_index_exits {sim state} {
 # ⚠ AND IT REFUSES FIRST, so a re-run against a campaign the bench can no longer
 # honour leaves the index it already had rather than a half-rewritten one.
 proc ase::campaign_rerun {sim state netlist_text idx} {
+  ## issue 1932: one point re-run is a point of the same campaign, so it is
+  ## judged as ase::campaign_run judges the whole (ase::campaign_ticked)
+  set state [ase::campaign_ticked $state]
   set ref [ase::campaign_refusals $sim $state]
   if {[llength $ref]} {
     return [dict create status refused idx $idx exit -1 refusals $ref]

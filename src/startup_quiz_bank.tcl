@@ -2139,6 +2139,89 @@ startup_quiz::add campaign-tick-needs-axis {
          && [ase::ui::lbl_camp_enabled] eq {Run this bench as a campaign}}
 }
 
+# Issue 1932, part A.
+startup_quiz::add campaign-run-follows-axes {
+  type tf  kind shipped  topic {ASE-L campaigns}
+  q   {In ASE-L's Campaign form, Run Campaign runs the axes in the table after the same
+       checks whether the box "Run this bench as a campaign" is ticked or clear.}
+  ok  true
+  why {The note under the table and the refusals follow the axes, not the box: with no run
+       directory (Setup > Run Directory...) or an axis the simulator cannot sweep, Run
+       Campaign is greyed and the note says why, ticked or not. With the box clear a
+       sentence beside it says what the box is for. Netlist and Run and Run never run a campaign: they
+       run the bench once.}
+  proof {[P_proc ::ase::campaign_ticked]
+         && [P_body ::ase::campaign_run {set state [ase::campaign_ticked $state]}]
+         && [P_body ::ase::campaign_rerun {set state [ase::campaign_ticked $state]}]
+         && [P_body ::ase::ui::camp_refusals {ase::campaign_ticked $st}]
+         && [P_body ::ase::ui::camp_notes {ase::campaign_ticked $st}]
+         && [P_body ::ase::ui::camp_note {ase::ui::lbl_camp_boxclear}]
+         && [dict get [ase::campaign_ticked {sweep {enabled 0 axes {{kind var name r values {1 2}}}}}] sweep enabled] == 1
+         && ![P_body ::ase::run {campaign}]
+         && [ase::ui::lbl_camp_run] eq {Run Campaign}
+         && [ase::ui::lbl_camp_enabled] eq {Run this bench as a campaign}}
+}
+# Issue 1932, part B.
+startup_quiz::add campaign-results-follow-run {
+  type tf  kind shipped  topic {ASE-L campaigns}
+  q   {A Campaign Results window left open while Run Campaign runs again shows the points of
+       the new run as they end, without being closed and opened again.}
+  ok  true
+  why {The window follows the run of its session. While it runs, a line above the table
+       counts the points done and a point that has not run yet shows - after its
+       coordinates; at the end the line says when the run was written and how many points
+       ran and failed. The selected point, the Spec limits and the picks of Column, X and
+       Y stay; a run with other axes or measurements gets its own columns.}
+  proof {[P_proc ::ase::ui::campres_follow]
+         && [P_body ::ase::ui::camp_run {ase::ui::campres_follow $key end}]
+         && [P_body ::ase::ui::camp_run {ase::ui::campres_follow $key start}]
+         && [P_body ::ase::ui::camp_step {ase::ui::campres_follow $key step}]
+         && [P_body ::ase::ui::campres_refresh {ase::ui::campres_columns $key $rows}]
+         && [P_body ::ase::ui::campres_refresh {ase::ui::campres_run_line $key $rows}]
+         && [P_body ::ase::ui::campres_rows {ase::ui::campres_running_rows}]
+         && [ase::ui::lbl_campres_title] eq {Campaign Results}}
+}
+
+# Issue 1933. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add ase-recreate-own-design-window {
+  type tf  kind myth  topic {ASE-L netlist}
+  q   {ASE-L's Simulation > Netlist > Recreate netlists whichever schematic window the
+       pointer was over last, so the pointer has to be moved over the design first.}
+  ok  false
+  why {Recreate first brings in the session's own design window, as Netlist and Run and Run
+       Campaign do, wherever the pointer was last (after Load State that is often the
+       Waveforms window). When a door of the session window cannot do its work, the window
+       shows Status: Error and a line over the status bar says why and what to do, as the
+       Command window does.}
+  proof {[P_body ::ase::ui::do_netlist_recreate {if {![ase::ui::route_design $key]} { return {} }}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::route_design $key}]
+         && [P_body ::ase::ui::conv_highlight_door {ase::ui::route_design $key}]
+         && [P_proc ::ase::ui::door_refused]
+         && [P_body ::ase::ui::door_refused {ase::ui::status_why $key $msg}]
+         && [P_body ::ase::ui::route_design {ase::ui::door_refused}]
+         && [P_body ::ase::ui::set_status {ase::ui::status_why $key {}}]
+         && [ase::ui::lbl_netlist_recreate] eq {Recreate}}
+}
+
+# Issue 1934. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add ase-wheel-leaves-dropdowns {
+  type tf  kind myth  topic {ASE-L forms}
+  q   {In an ASE-L form, a turn of the mouse wheel with the pointer over a drop-down steps
+       it to its next value.}
+  ok  false
+  why {The wheel never changes a drop-down of an ASE-L window: in a form that scrolls it
+       scrolls the form, otherwise nothing happens. Change a value with a click on the
+       arrow and on a row of the list, or with the keyboard: Down opens the list, the
+       arrows move in it, Return takes the row. The list of an opened drop-down still
+       scrolls with the wheel. Drop-downs elsewhere in xschem behave as before.}
+  proof {[P_proc ::ase::ui::wheel_guard] && [P_proc ::ase::ui::wheel_ours]
+         && [P_body ::ase::ui::_theme_widget {if {[ase::ui::wheel_ours $w]} { ase::ui::wheel_guard $w }}]
+         && [P_body ::ase::ui::wheel_guard {bindtags $w [linsert $bt 0 AseFitWheel]}]
+         && [regexp -all {break} [info body ::ase::ui::fit_wheelbind]] >= 3
+         && ![P_body ::ase::ui::fit_wheelbind {bind TCombobox}]
+         && ![P_has src/ase_window.tcl {bind TCombobox <}]}
+}
+
 # Issue 1929. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add campaign-relative-include {
   type tf  kind myth  topic {ASE-L campaigns}

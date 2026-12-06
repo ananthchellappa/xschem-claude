@@ -314,6 +314,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
+                 "headless/test_ase_run_campaign_checks_1932" \
+                 "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_netlist_in_block_unsaved_1935` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1935, the user's ruling of the afternoon of 2026-12-06: a
@@ -330,6 +332,24 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## PDK walks): the sheet, the autosave file and the blocks entered after each, the user's
 ## next Undo, Save and edit; the three refusals; an error raised inside a block. The title
 ## legs and the hierarchy list (traversal builds a window) print `skip:` lines here.
+## `headless/test_ase_run_campaign_checks_1932` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1932: `Run Campaign` gets the checks of a ticked
+## campaign whatever the box says, and an open Campaign Results window follows the
+## run). This arm runs the scripted road, which needs no window: the campaign as the
+## runner judges it, a run and a re-run of one point refused on a bench with no run
+## directory, the notes a run says. The rows that click the Campaign form and read
+## the Campaign Results window print one `skip:` line here and run on the display arm.
+## `headless/test_ase_recreate_own_window_1933` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1933: Simulation > Netlist > Recreate reaches the
+## session's own design window). This arm runs what a script sees of the door: the
+## path it answers and the sentence of a design that cannot be found. The card's
+## state needs a second window: those rows print one `skip:` line here and run on
+## the display arm.
+## `headless/test_ase_wheel_over_dropdown_1934` IS IN `dcases` ALONE, registered in
+## the change that creates it (issue 1934: the wheel over a drop-down of an ASE-L
+## window never changes its value). Every row turns the wheel over a widget on a
+## display; with none it prints one `skip:` line and checks nothing, so an `hcases`
+## entry would measure nothing.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1926, the user's ruling of 2026-12-06: the walk behind
 ## the OP saving puts back the mode and the title it found). This arm runs what needs
@@ -1636,6 +1656,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
+                 "headless/test_ase_run_campaign_checks_1932" \
+                 "headless/test_ase_recreate_own_window_1933" \
+                 "headless/test_ase_wheel_over_dropdown_1934" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_netlist_in_block_unsaved_1935` IS ALSO IN `hcases` (see the note
 ## there): this arm adds the title after the user's way back up, and the trip with a second
