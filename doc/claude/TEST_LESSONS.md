@@ -1094,6 +1094,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   rows could not see it, because each of them raised the count through a walk. A guard gets
   a row for the state it must NOT catch (row 32 of `test_netlist_holds_window_1924`), staged
   as the product reaches it; the walks have a mark of their own, `xschem get walk_hold`.
+- **`xschem set modified 0` clears nothing and says nothing.** `xschem set` has no
+  `modified`; the verb is `xschem set_modify 0`. A fixture proc that "clears the flag" with
+  the first leaves the sheet modified: the next `xschem go_back` then stays where it is
+  without a display (it would ask to save), and every row after it reads the wrong sheet
+  (issue 1926: after a Delete and an Undo one level down, `up` did not move). Read
+  `xschem get modified` back in the fixture leg.
 
 ## 5. Registration, gates and flakes
 

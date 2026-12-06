@@ -1606,7 +1606,7 @@ startup_quiz::add ase-pane-dividers {
          && [P_body ::ase::ui::build {ase::ui::pane_layout $key $top}]
          && ![P_bodyre ::ase::ui::close {unset\s+panesplit}]}
 }
-# Issue 1761.
+# Issue 1761; issue 1926 for its last sentence.
 startup_quiz::add ase-design-window-readonly {
   type mc  kind howto  topic {ASE-L window}
   q   {You opened your design from an ASE-L window with Session > Design Window and now
@@ -1619,11 +1619,14 @@ startup_quiz::add ase-design-window-readonly {
   why {A design that ASE-L opens for you comes up read-only, and the Command window says
        so: you opened it to simulate, pick nets and read annotations, and a stray key must
        not change it. Edit > Make Editable (Ctrl-2) lifts that for the window. A design
-       that was already open is raised as it is, editable if you were editing it.}
+       that was already open is raised as it is, editable if you were editing it. A
+       netlist from ASE-L leaves it as it was.}
   proof {[P_body ::ase::ui::design_window {xschem load -gui -readonly $dpath}]
          && [P_has src/xschem.tcl {"Make Editable" : "Make Read Only"}]
          && [P_proc ::toggle_readonly]
-         && [P_has src/xschem.tcl {Opened Read-Only. Use Edit > Make Editable (Ctrl-2) if needed}]}
+         && [P_has src/xschem.tcl {Opened Read-Only. Use Edit > Make Editable (Ctrl-2) if needed}]
+         && [P_proc ::quiet_walk_back]
+         && [P_body ::op_annot::_restore {quiet_walk_back}]}
 }
 # Issue 1762.
 startup_quiz::add ase-bar-names-own-simulator {

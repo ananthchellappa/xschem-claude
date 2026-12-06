@@ -39,6 +39,12 @@ proc sky130_sch_expand {{only_subckts 1} {all_hierarchy 1} {pattern {.*}}} {
   set sky130_sch_expand(startpath) [string length [xschem get sch_path]]
   set save_keep $keep_symbols
   set keep_symbols 1
+  # Issue 1926: the walk below goes down into the blocks and back without a redraw. Where a
+  # descend opens a block read-only (descend_readonly, as the Cadence-style rc sets it) the
+  # sheet came back read-only, under the title of the last block walked: the window is
+  # given back as it was found (quiet_walk_keep, src/xschem.tcl).
+  set kept {}
+  catch {set kept [quiet_walk_keep]}
   xschem unselect_all
   xschem set no_draw 1 ;# disable screen update
   xschem set no_undo 1 ;# disable undo 
@@ -48,6 +54,7 @@ proc sky130_sch_expand {{only_subckts 1} {all_hierarchy 1} {pattern {.*}}} {
   xschem set no_draw 0
   xschem set no_undo 0
   set keep_symbols $save_keep
+  catch {quiet_walk_back $kept}
   return {}
 }
 

@@ -307,7 +307,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
+                 "headless/test_op_save_walk_keeps_mode_1926" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_op_save_walk_keeps_mode_1926` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1926, the user's ruling of 2026-12-06: the walk behind
+## the OP saving puts back the mode and the title it found). This arm runs what needs
+## no window: with browse mode on (`descend_readonly`, as src/cadence_style_rc sets it)
+## the window is as editable after op_annot::save_cards as before it, on every way out
+## of the walk; a window that was read-only stays read-only; unsaved edits stay flagged;
+## ASE-L's Netlist > Recreate; the walks of the two PDK workareas; and the user's next
+## Delete after each. The title legs and the hierarchy list print `skip:` lines here.
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
 ## so a router's leg over a pin of another net beside a landing is refused again. It sends no events and
@@ -1563,7 +1572,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \
+                 "headless/test_op_save_walk_keeps_mode_1926" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_op_save_walk_keeps_mode_1926` IS ALSO IN `hcases` (see the note
+## there): this arm adds what is read off the window: the title after each walk (it
+## names the sheet shown, also when a walk leaves the window on a lower sheet), and
+## the hierarchy list (traversal), which builds a window.
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
 ## `headless/test_move_landing_1822_1824` IS ALSO IN `hcases` (see the note there): this entry is its

@@ -5449,6 +5449,72 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
   }
 }
 
+# A QUIET WALK GIVES THE WINDOW BACK IN THE MODE IT FOUND IT, UNDER THE TITLE OF THE SHEET IT
+# SHOWS (issue 1926).
+#
+# A walk that goes down into the blocks and back without a redraw (`xschem descend <n> 2`,
+# then `xschem go_back 2`) left the sheet it started from wrong where a descend opens a block
+# read-only (`descend_readonly`, which src/cadence_style_rc sets): read-only, because the quiet
+# way back keeps the mode of the block it left; under the title of the last block walked,
+# because a descend into a read-only block writes a title and the quiet way back writes none;
+# and, on a sheet with unsaved edits, no longer saying so, because the way back reads the
+# edits again while the window is in the block's mode, and a read-only window is never
+# flagged modified (set_modify(), src/actions.c). The user met it behind every netlist of
+# ASE-L (op_annot::save_cards, the walk of "Save device OP parameters"): an editable bench
+# came back read-only and titled as a block, and Delete answered "View is Read Only".
+#
+# The user's ruling of 2026-12-06 puts the cure in the walk: descend_schematic(), go_back()
+# and the load of a sheet stay as they are. So a walk brackets itself with this pair:
+#
+#   quiet_walk_keep          -> what quiet_walk_back needs, read before anything moves: the
+#                               window, the level, the sheet, its read-only mode and its
+#                               modified flag. {} when the window cannot be read.
+#   quiet_walk_back <kept>   once the walk has climbed back, on every way out of it:
+#     * another window is current (the walk's own was closed meanwhile): nothing is touched,
+#       that window was never walked;
+#     * the window shows the sheet the walk left from, at the level it left from: the
+#       modified flag is set again when the walk dropped it, and the mode goes back as found,
+#       so a window that was read-only stays read-only. `xschem set readonly` writes the
+#       title, which then names this sheet;
+#     * the walk left the window on another sheet (a climb that did not move): that sheet
+#       keeps the mode its own descend gave it, and its title is written again, because the
+#       title on the bar is the one of the last block walked.
+#   Answers 1 when the window is back on its sheet.
+#
+# `xschem set readonly` writes no line into the action log (toggle_readonly logs its own).
+# What the pair does not give back: the wires of a sheet that an ordinary load tidies
+# (`autotrim_wires`); the quiet way back reads them as the file holds them (issue 1926, limits).
+proc quiet_walk_keep {} {
+  set kept {}
+  foreach what {current_win_path currsch schname readonly modified} {
+    if {[catch {xschem get $what} v]} { return {} }
+    lappend kept $v
+  }
+  return $kept
+}
+proc quiet_walk_back {kept} {
+  if {[llength $kept] != 5} { return 0 }
+  lassign $kept win lev sheet ro mod
+  if {[catch {xschem get current_win_path} now] || $now ne $win} { return 0 }
+  set home 1
+  foreach {what want} [list currsch $lev schname $sheet] {
+    if {[catch {xschem get $what} now] || $now ne $want} { set home 0 ; break }
+  }
+  if {!$home} {
+    if {![catch {xschem get readonly} now]} { catch {xschem set readonly $now} }
+    return 0
+  }
+  ## The flag before the mode: set_modify() does not flag a read-only window, so the window
+  ## is editable while the flag goes back (3: the flag alone, and the autosave file written
+  ## again from the sheet as it is, under the user's own autosave setting).
+  if {$mod eq {1} && ![catch {xschem get modified} now] && $now ne {1}} {
+    catch {xschem set readonly 0}
+    catch {xschem set_modify 3}
+  }
+  catch {xschem set readonly $ro}
+  return 1
+}
+
 # This proc traverses the hierarchy and prints all instances in design.
 #
 # Issue 0600. The body sets keep_symbols / no_draw / no_undo and restores them on its
@@ -5477,6 +5543,10 @@ proc traversal {{only_subckts 1} {all_hierarchy 1}} {
   global keep_symbols
   set save_keep $keep_symbols
   set save_level [xschem get currsch]
+  # Issue 1926: this walk goes down quietly too (`xschem descend 1 6` in hier_traversal), so
+  # it gives the window back as editable as it found it (see quiet_walk_keep above).
+  set kept {}
+  catch {set kept [quiet_walk_keep]}
   set rc [catch {traversal_body $only_subckts $all_hierarchy} res opts]
   # keep_symbols first: it is a plain Tcl variable and cannot raise, so it is restored
   # even if the `xschem set` calls below fail (they can only fail with no xctx, in which
@@ -5491,6 +5561,7 @@ proc traversal {{only_subckts 1} {all_hierarchy 1}} {
     set guard 0
     while {[xschem get currsch] > $save_level && [incr guard] <= 64} { xschem go_back 2 }
   } rres ropts]
+  catch {quiet_walk_back $kept}
   # The body's error wins: a failure to restore must not replace it.
   if {$rc} { return -options $opts $res }
   if {$rrc} { return -options $ropts $rres }
