@@ -1,6 +1,6 @@
 # 1919 — Suites red on an untouched build, rows that need a quiet machine, and suites no list runs
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=9`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=8`
 
 Stage D of the batch `doc/claude/left_1915_batch/`. It cures item 13 of issue 1915 and what
 crews A, B and C of the same batch handed over (suites that leave files in the tree they run
@@ -49,7 +49,7 @@ named below was red on both.
   the same requirement, with a bounded wait for the window manager. The rows assert what
   they asserted.
 - **`test_ase_dialogs`, row G2sens (display arm): the product, and the user's decision.**
-  Not changed. See "Open", item 3.
+  Not changed in this stage. Decided and built since: see "Open", item 3.
 - **`test_ase_log_seam_0207`: the launcher.** The suite needs an action log. Started with
   `--nolog` (the plain display arm of `run_suites.sh`) it read 19 FAILED and died; with
   `--logdir` it is green on both builds. It now skips itself whole without a log, naming
@@ -183,7 +183,9 @@ The seven that touch a simulator were green with either one first on PATH.
 - `test_undo_move_keep_selection`: green on both arms, but its verdict is printed by
   `we_result` of `tests/headless/wireedit/fixtures.tcl`, a helper it shares, which prints
   no banner.
-- `test_ase_dialogs` is in `hcases` already; its display arm stays out while G2sens is red.
+- `test_ase_dialogs` was in `hcases` alone while G2sens was red on the display arm. It is
+  in `dcases` too since item K1 of the second round (Open, item 3, which says what was
+  built): green there three runs of three.
 - The suites of other families that no list names (wiring, the library manager, the
   editor's gestures and the rest) were not measured. `tests/wire_stub_netlabel.tcl` is green
   and prints the banner now, and was left out of the lists: it is not of these families.
@@ -388,12 +390,22 @@ about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` change
    size the models refuse does when ngspice kept its circuit), and whether the limit stays
    a fixed 5 s of wall time (`solve_timeout_ms` in `src/opa.tcl`) or follows the simulator
    (its own processor time, or its being alive).
-3. **`test_ase_dialogs` row G2sens is still red on the display arm, and it is the product.**
-   The Choose Analyses form for `sens` shows the four AC boxes (sweep, points, start, stop)
-   whatever the mode is, because `ase::ui::chana_show` builds every field that is not
-   `advanced` and does not read a field's `depends`. With the mode on DC those boxes take
-   input that cannot reach the deck. Issue 1436 filed it as a decision: hide the boxes,
-   grey them, or leave them and restate the row. It is the user's.
+3. **Closed (item K1 of the second round, 6 December): `test_ase_dialogs` row G2sens was
+   red on the display arm, and it was the product.** The Choose Analyses form for `sens`
+   showed the four AC boxes (sweep, points, start, stop) whatever the mode was, because
+   `ase::ui::chana_show` built every field that is not `advanced` and did not read a
+   field's `depends`. Issue 1436 filed it as a decision: hide the boxes, grey them, or
+   leave them and restate the row. Decided: hide them. The form now follows a field's
+   `depends` (`ase::ui::chana_depends_apply` in `src/ase_window.tcl`, for every field of
+   the catalogue that has one, so noise's "Report every N points" follows its checkbox
+   too): the four rows are shown with the mode on AC and not with it on DC, at once when
+   the mode is changed with the form open; what was typed is kept in the box and in the
+   stored row; a hidden value does not reach the deck and does not stop OK, as before. Row
+   G2sens reads what is shown, row DEP1 lists every field that has a `depends`, and the
+   suite is registered on the display arm. Receipt:
+   `doc/claude/left_1915_batch/receipts/K1-fix.md`. This item is not counted in the
+   stamp's `open=` any more; the numbers of the other items are kept, because the text
+   above cites them.
 4. **`test_rotate_stretch_short_0104` has one red row on the display arm, on both builds**
    ("rot180-ip (-30,70): no NEW dangling endpoints": one new dangling end at (-120,-50)).
    Found while curing its autosave; not looked into; no list runs the suite.

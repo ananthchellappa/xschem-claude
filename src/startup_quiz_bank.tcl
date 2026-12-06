@@ -1890,6 +1890,32 @@ startup_quiz::add rename-correction {
          && [P_proc ::ase::ui::lbl_include_files_menu] && [P_proc ::ase::ui::include_files_dialog]}
 }
 
+# Issue 1436; issue 1919, Open 3. A topic of its own: the topics ASE-L and ASE-L
+# window hold as many questions as a topic may.
+startup_quiz::add sens-ac-boxes-follow-mode {
+  type tf  kind shipped  topic {ASE-L analyses}
+  q   {In ASE-L's Choose Analyses, the sweep boxes of a sensitivity analysis (Sweep type,
+       Points per decade, Start frequency, Stop frequency) are on the form only while its
+       Mode is AC.}
+  ok  true
+  why {A DC sensitivity has no sweep, so with Mode on DC the four boxes are not offered and
+       the line reads sens <output> dc. Choose AC and they appear, holding what you typed
+       before. What a hidden box holds never reaches the netlist and never stops OK. Under
+       Advanced, noise's Report every N points follows the Per-device contributor table
+       box in the same way.}
+  proof {[P_proc ::ase::ui::chana_depends_apply]
+         && [P_body ::ase::ui::chana_depends_apply {grid remove}]
+         && [P_body ::ase::ui::chana_show {chana_depends_apply}]
+         && [P_body ::ase::ui::chana_mode_changed {chana_depends_apply}]
+         && [ase::field_depends [ase::field_descriptor ngspice sens sweep]] eq {mode ac}
+         && [ase::field_depends [ase::field_descriptor ngspice sens points]] eq {mode ac}
+         && [ase::field_depends [ase::field_descriptor ngspice sens start]] eq {mode ac}
+         && [ase::field_depends [ase::field_descriptor ngspice sens stop]] eq {mode ac}
+         && [ase::field_default [ase::field_descriptor ngspice sens mode]] eq {dc}
+         && [ase::field_caption ngspice sens points] eq {Points per decade}
+         && [ase::field_depends [ase::field_descriptor ngspice noise ptssum]] eq {contributors 1}}
+}
+
 # Issue 1920.
 startup_quiz::add campaign-no-seed {
   type tf  kind shipped  topic {ASE-L campaigns}

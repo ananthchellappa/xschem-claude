@@ -1,5 +1,11 @@
 # 1436 — two display-arm rows of `test_ase_dialogs` have been red since before Stage 6
 
+**The G2sens half is decided and built** (2026-12-06, item K1 of the second round of
+`doc/claude/left_1915_batch/`; issue 1919, Open 3): the boxes are hidden. The Choose
+Analyses form follows a field's `depends` (`ase::ui::chana_depends_apply`), row G2sens
+reads what is shown, and the suite's display arm is registered. The GG9 half below is
+as it was filed.
+
 **Filed, not fixed.** Found by the Stage 6 task-6 crew (issue 1435) while running
 the display arm of `test_ase_dialogs`, and filed rather than carried forward
 because *a standing red is a defect, not furniture* — the rule this branch wrote

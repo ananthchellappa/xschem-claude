@@ -12823,6 +12823,96 @@ proc ase::ui::chana_field_row {key parent type field r row} {
       bind $e <Return> [list ase::ui::chana_ok $key]
     }
   }
+  ## A FIELD THAT ANOTHER FIELD'S `depends` NAMES MOVES THE FORM WHEN IT CHANGES
+  ## (`ase::ui::chana_depends_apply`). A `mode` picker and a sweep kind's radio
+  ## buttons already call `chana_mode_changed` on a pick; a checkbox gets it
+  ## here as its command. ⚠ A gate the user TYPES into (an entry, the dc name
+  ## picker) has no call: the rows it governed would follow it at the next
+  ## build of the form only. No field of the catalogue has such a gate; row
+  ## DEP1 of tests/headless/test_ase_dialogs.tcl lists every gate with its
+  ## kind, so the first one is seen there.
+  if {[lsearch -exact [ase::ui::chana_gates $sim $type] $field] >= 0 \
+      && [winfo exists $parent.$field] \
+      && [winfo class $parent.$field] eq {Checkbutton}} {
+    $parent.$field configure \
+      -command [list ase::ui::chana_mode_changed $key $type $field]
+  }
+}
+
+# ---------------------------------------------------------------------------
+# THE FORM FOLLOWS A FIELD'S `depends`. Issue 1436; issue 1919, Open 3.
+#
+# A field of the catalogue may say `depends {<field> <value>}`: it is real only
+# while that other field (its gate) holds that value. `ase::analysis_expand`
+# keeps such a field out of the deck and `ase::analysis_emit_check` neither
+# demands nor reads it; until this the form offered its box all the same, so a
+# sensitivity analysis in DC mode took a sweep, a point count and two
+# frequencies that could not reach the deck.
+#
+# THE GATES OF A TYPE: the fields some other field's `depends` names.
+proc ase::ui::chana_gates {sim type} {
+  set out {}
+  foreach f [ase::analysis_field_names $sim $type] {
+    set d [ase::field_depends [ase::field_descriptor $sim $type $f]]
+    if {$d eq {}} { continue }
+    set g [lindex $d 0]
+    if {[lsearch -exact $out $g] < 0} { lappend out $g }
+  }
+  return $out
+}
+
+# SHOW THE ROWS WHOSE `depends` HOLDS AND TAKE OUT THE ONES WHOSE DOES NOT.
+# Answers the names it took out.
+#
+# ⚠ `grid remove`, NOT A REBUILD AND NOT A DESTROY, as `chana_mode_changed`
+# does for a Temperature sweep's name row: the widget stays, so what was typed
+# in it comes back with the row, and every reader of the form (`form_get`,
+# `chana_form_vals`, the commit door) still reads it. The stored row therefore
+# keeps a value typed there exactly as it did when the box was always shown;
+# the deck never carried it, because `ase::analysis_expand` asks
+# `ase::field_active` the same question this proc asks.
+#
+# ⚠ THE GATE IS READ FROM THE FORM WHEN IT HAS A WIDGET, ELSE FROM THE ROW AS
+# THE DIALOG HOLDS IT (the stored row with this dialog's edits), so a gate
+# folded away behind Advanced still governs a field that is not.
+#
+# ⚠ ONE READER DECIDES, `ase::field_active`, the one the deck and the commit
+# door use. A second copy of the rule here would let the form show a box the
+# deck ignores, which is the defect this proc ends.
+proc ase::ui::chana_depends_apply {key type} {
+  variable dlg
+  set w [ase::ui::chana_form $key]
+  if {$w eq {}} { return {} }
+  set sim [ase::ui::chana_sim $key]
+  set e [ase::analysis_entry $sim $type]
+  if {$e eq {} || ![dict exists $e fields]} { return {} }
+  set flds [dict get $e fields]
+  set todo {}
+  foreach fd $flds {
+    if {![dict exists $fd name]} { continue }
+    if {[ase::field_depends $fd] eq {}} { continue }
+    if {![winfo exists $w.[dict get $fd name]]} { continue }
+    lappend todo $fd
+  }
+  if {![llength $todo]} { return {} }
+  set row [ase::ui::chana_row $key $type]
+  if {[info exists dlg($key,anshownkey)]} {
+    set row [ase::ui::chana_cache_apply $key $dlg($key,anshownkey) $row]
+  }
+  set row [dict merge $row [ase::ui::chana_form_vals $key $type $sim]]
+  set gone {}
+  foreach fd $todo {
+    set f [dict get $fd name]
+    if {[ase::field_active $row $fd $flds]} {
+      if {[winfo exists $w.l$f]} { grid $w.l$f }
+      grid $w.$f
+    } else {
+      if {[winfo exists $w.l$f]} { grid remove $w.l$f }
+      grid remove $w.$f
+      lappend gone $f
+    }
+  }
+  return $gone
 }
 
 # ---------------------------------------------------------------------------
@@ -12978,6 +13068,9 @@ proc ase::ui::chana_mode_changed {key type field} {
   variable dlg
   set w [ase::ui::chana_form $key]
   if {$w eq {}} { return }
+  ## FIRST, THE ROWS THAT `depends` ON A FIELD OF THIS FORM, before the return
+  ## below: a gate need not relabel anything (sens's Mode does not).
+  catch {ase::ui::chana_depends_apply $key $type}
   set sim [ase::ui::chana_sim $key]
   set fd [ase::field_descriptor $sim $type $field]
   if {![dict exists $fd relabels]} { return }
@@ -13443,6 +13536,11 @@ proc ase::ui::chana_show {key} {
       ase::ui::chana_mode_changed $key $type $f
     }
   }
+  ## AND THE ROWS A `depends` GOVERNS, AT BUILD TIME TOO, so a sensitivity
+  ## analysis stored in DC mode opens without its four AC rows and one stored
+  ## in AC mode opens with them (`ase::ui::chana_depends_apply`). Before the
+  ## as-built snapshot, which reads the widgets and not the grid.
+  catch {ase::ui::chana_depends_apply $key $type}
   # ⚖ R5 / ISSUE 1445: WHAT THIS BUILD PUT IN THE WIDGETS, so the next save can
   # tell an EDIT from a value the dialog itself supplied. It is taken here,
   # after the relabel pass and before anything user-driven can run, and it is

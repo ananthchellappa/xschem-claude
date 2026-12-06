@@ -4868,6 +4868,26 @@ grid's four states are the precondition tiers, not an enable checkbox: a type
 can be enabled, available, `caution` with a reason, or `blocked` **carrying its
 fix** rather than only its reason. See *The analyses subsystem* above.
 
+**The form follows a field's `depends`** (issue 1436; issue 1919, Open 3). A field of
+the catalogue that declares `depends {<field> <value>}` is on the form only while that
+other field holds that value, and it comes or goes at once when the user changes that
+field with the form open (`ase::ui::chana_depends_apply`, called by `chana_show` at
+build time and by `chana_mode_changed` on a change; `ase::ui::chana_gates` names the
+fields that are depended on; a `mode` picker and a sweep kind's radio buttons called
+`chana_mode_changed` already, and `chana_field_row` gives a checkbox the same call. A
+field the user types into has no such call: were one ever depended on, its rows would
+follow it only at the next build of the form, and row DEP1 names each gate's kind). For a
+sensitivity analysis: Sweep type, Points per decade, Start frequency and Stop frequency
+are shown with Mode on AC and not with Mode on DC. For noise, under Advanced: Report
+every N points is shown while Per-device contributor table is ticked. The row is taken
+out of the grid and its widget is kept, so what was typed there is in the box when the
+row comes back and is still read by the commit door: OK stores it in the row, as it did
+when the box was always shown. It does not reach the deck and does not stop OK:
+`ase::analysis_expand` and `ase::analysis_emit_check` ask `ase::field_active`, the reader
+the form asks, so a value that is no number is refused only once its box is shown. Row
+DEP1 of `tests/headless/test_ase_dialogs.tcl` lists every field that has a `depends`;
+rows G2sens and G2dep read what is shown.
+
 The superseded sketch: two vertical sections: top = analysis types with radio
 buttons (selects which analysis the bottom shows); bottom = per-analysis form:
 Enable checkbox + quick fields (e.g. DC: source/start/stop/step; TRAN:

@@ -1152,6 +1152,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 # `dcases` as well is a bigger change than this one and wants its own measurement
 # of what the display arm costs in wall-clock here.
 #
+# ⚠ `test_ase_dialogs` IS IN BOTH SINCE ITEM K1 OF THE SECOND ROUND OF THE 1915
+# BATCH (issue 1436; issue 1919, Open 3). Its display arm stayed out while row
+# G2sens was red there: the Choose Analyses form showed a sensitivity analysis's
+# four AC boxes whatever the mode was. The form now follows a field's `depends`
+# (`ase::ui::chana_depends_apply`) and the row reads what is shown. What the
+# display arm costs in wall-clock, which the paragraph above asks for, is in
+# doc/claude/left_1915_batch/receipts/K1-fix.md.
+#
 # ⚠ `test_ase_optsheet_1441` IS IN BOTH, AND THE MEASUREMENT IS WHY (issue 1441).
 # The paragraph above asks for the wall-clock cost before a `test_ase_*` suite
 # joins this list; measured 2026-09-13 on the dev display, its display arm is
@@ -1544,6 +1552,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_real_sim_1920" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_netlist_keeps_selection_1923" \
+                 "headless/test_ase_dialogs" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.

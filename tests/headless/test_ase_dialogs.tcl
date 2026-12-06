@@ -416,6 +416,15 @@ set fail 0; set npass 0
 # above predicts (its premise needs a COLD capability cache). So the count in
 # that paragraph is a timestamp and the mechanism is not.
 #
+# ⚠ 2026-12-06, item K1 of the second round of doc/claude/left_1915_batch/:
+# `G2sens` IS CURED IN THE PRODUCT AND THE DISPLAY ARM IS REGISTERED. The form
+# follows a field's `depends` (`ase::ui::chana_depends_apply`): the four AC
+# widgets stand and are in the grid only while the mode is AC. The row reads
+# what is SHOWN, rows after it hold the move with the form open, the values
+# that come back, the deck that does not change and the OK a hidden box does
+# not stop; row DEP1, on both arms, lists every field that has a `depends`; row
+# G2dep is noise's. `GG9` is as the paragraphs above leave it.
+#
 # ⚠ RAISED, NEVER LOWERED. If a number falls, say which rows went and why, per
 # row; do not edit the number downward to make the file agree with itself.
 
@@ -1015,6 +1024,40 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   check "HD0 sections H1-H4d ran to the end" "RAISED:$hderr" {}
 }
 
+# DEP1: EVERY FIELD OF EVERY ANALYSIS THAT HAS A `depends`, ON BOTH ARMS.
+# Issue 1436; issue 1919, Open 3. The Choose Analyses form shows such a field
+# only while its gate holds the value (`ase::ui::chana_depends_apply`), so a
+# field that gains a `depends` changes what the user is offered: this row is
+# where that is seen. Each tuple is simulator, analysis, field, gate, the value
+# the gate must hold, the gate's kind. ⚠ A NEW TUPLE IS NOT A RED TO EDIT AWAY:
+# open that form on a display, change the gate, and see the field come and go
+# (rows G2sens and G2dep below do it for these). ⚠ AND A GATE OF A KIND THAT IS
+# NEITHER `mode`, `bool` NOR `sweepkind` IS ONE THE USER TYPES INTO, which
+# `ase::ui::chana_field_row` gives no call: the form would follow it only at
+# its next build. Give it the call, and a row, in the change that adds it.
+if {[catch {
+  set DEP1 {}
+  foreach dsim [lsort [ase::backend_names]] {
+    foreach dty [dict keys [ase::analysis_types $dsim]] {
+      foreach dfn [ase::analysis_field_names $dsim $dty] {
+        set dfd [ase::field_descriptor $dsim $dty $dfn]
+        if {![dict exists $dfd depends]} { continue }
+        set dd [ase::field_depends $dfd]
+        set dgk {}
+        catch {set dgk [dict get [ase::field_descriptor $dsim $dty [lindex $dd 0]] kind]}
+        lappend DEP1 [list $dsim $dty $dfn [lindex $dd 0] [lindex $dd 1] $dgk]
+      }
+    }
+  }
+  check "DEP1 the fields of the catalogue that depend on another field, with\
+ their gate, its value and its kind" $DEP1 \
+    {{ngspice noise ptssum contributors 1 bool}\
+ {ngspice sens sweep mode ac mode} {ngspice sens points mode ac mode}\
+ {ngspice sens start mode ac mode} {ngspice sens stop mode ac mode}}
+} deperr]} {
+  check "DEP0 row DEP1 ran to the end" "RAISED:$deperr" {}
+}
+
 # --- GUI legs (DISPLAY-guarded partial skip) ---------------------------------
 if {[info exists ::has_x] && [info commands winfo] ne {}} {
 
@@ -1578,16 +1621,74 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   update
   $top.chana.types.sens invoke
   update
-  check "G2sens selecting sens builds its two fields, leaves none of tran's\
- behind, and leaves Enable live" \
-    [list [winfo exists $top.chana.form.out] \
-          [winfo exists $top.chana.form.filters] \
-          [winfo exists $top.chana.form.step] [winfo exists $top.chana.form.stop] \
-          [winfo exists $top.chana.form.uic] \
-          [winfo class $top.chana.form.out] \
-          [winfo class $top.chana.form.filters] \
+  ## ⚠ THIS ROW READS WHAT IS SHOWN, NOT WHAT EXISTS (issue 1436; issue 1919,
+  ## Open 3). Issue 1432 gave `sens` an AC mode with four fields that
+  ## `depends {mode ac}`; the form built their boxes whatever the mode was, and
+  ## this row, written for the two-field form, asked whether `.form.stop`
+  ## EXISTED and was red on a display from then on. The form now follows the
+  ## mode (`ase::ui::chana_depends_apply`): the four widgets stand, so what was
+  ## typed is kept, and they are in the grid only while the mode is AC.
+  ## `g2s_seen` answers, per field, 1 when its box and its label are both on
+  ## screen, 0 when neither is, and the two readings when they disagree.
+  proc g2s_seen {form names} {
+    set o {}
+    foreach n $names {
+      set a [expr {[winfo exists $form.$n] && [winfo ismapped $form.$n] ? 1 : 0}]
+      set b [expr {[winfo exists $form.l$n] && [winfo ismapped $form.l$n] ? 1 : 0}]
+      lappend o [expr {$a == $b ? $a : "box$a/label$b"}]
+    }
+    return $o
+  }
+  ## a pick as the user makes it: the word of the list, then the event Tk sends
+  proc g2s_pick {form field word} {
+    $form.$field set $word
+    event generate $form.$field <<ComboboxSelected>>
+    update
+  }
+  ## the dialog itself on screen first, with a bound: a field is mapped only
+  ## inside a mapped window, and a slow window manager is not this row's subject
+  for {set g2s_i 0} {$g2s_i < 250 && ![winfo ismapped $top.chana]} {incr g2s_i} {
+    after 20 ; update
+  }
+  set g2f $top.chana.form
+  check "G2sens selecting sens shows Output, Parameters and Mode, opens on DC\
+ with the four AC rows NOT shown, leaves none of tran's behind, and leaves\
+ Enable live" \
+    [list [winfo ismapped $top.chana] \
+          [g2s_seen $g2f {out filters mode}] \
+          [expr {[winfo exists $g2f.mode] ? [$g2f.mode get] : {NO-MODE}}] \
+          [g2s_seen $g2f {sweep points start stop}] \
+          [winfo exists $g2f.step] [winfo exists $g2f.uic] \
+          [winfo class $g2f.out] [winfo class $g2f.filters] \
           [string tolower [$top.chana.enable cget -state]]] \
-    {1 1 0 0 0 Entry Entry normal}
+    {1 {1 1 1} DC {0 0 0 0} 0 0 Entry Entry normal}
+  ## ⚠ AND THE FORM MOVES WHILE IT IS OPEN: AC brings the four rows, DC takes
+  ## them away, AC brings them back -- with what was typed in them.
+  set g2s_moves {}
+  g2s_pick $g2f mode AC
+  lappend g2s_moves [g2s_seen $g2f {sweep points start stop}]
+  $g2f.points delete 0 end ; $g2f.points insert 0 7
+  $g2f.start  delete 0 end ; $g2f.start  insert 0 1k
+  $g2f.stop   delete 0 end ; $g2f.stop   insert 0 1meg
+  g2s_pick $g2f mode DC
+  lappend g2s_moves [g2s_seen $g2f {sweep points start stop}]
+  set g2s_hidden [list [ase::ui::form_get $key points] \
+                       [ase::ui::form_get $key start] [ase::ui::form_get $key stop]]
+  g2s_pick $g2f mode AC
+  lappend g2s_moves [g2s_seen $g2f {sweep points start stop}]
+  check "G2sens a change of the mode with the form open moves the four rows:\
+ AC shows them, DC hides them, AC shows them again" \
+    $g2s_moves {{1 1 1 1} {0 0 0 0} {1 1 1 1}}
+  check "G2sens what was typed in the four boxes is kept while they are hidden\
+ and is in them when AC brings them back" \
+    [list $g2s_hidden [$g2f.sweep get] [$g2f.points get] [$g2f.start get] \
+          [$g2f.stop get]] \
+    {{7 1k 1meg} dec 7 1k 1meg}
+  ## back to DC with the three boxes emptied, so the rows below commit the row
+  ## they were written for (a hidden box that holds something is stored, as it
+  ## was when the box was always shown: the block after the filter row)
+  $g2f.points delete 0 end ; $g2f.start delete 0 end ; $g2f.stop delete 0 end
+  g2s_pick $g2f mode DC
   ## ⚠ THE LABELS ARE THE DECLARED ONES, and they are NEW USER-FACING COPY --
   ## ⚖ R9, recorded as an `owed.sh add rule 1428` debt rather than ratified here.
   ## ⚠ AND `kind filter` RENDERS AS A PLAIN ENTRY TODAY, which is the whole
@@ -1641,6 +1742,139 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     [list [ase::state_get $g2serow2 filters] [lsort [dict keys $g2serow2]] \
           [expr {[set i [tv_find $atv type sens]] ne {} ? [$atv set $i args] : {}}]] \
     [list {r*:r m*:vth0} {enabled filters out type} {sens v(D) r*:r m*:vth0 dc}]
+  ## ⚠ A HIDDEN BOX DOES NOT REACH THE DECK, AND IT DID NOT BEFORE. The four
+  ## boxes are filled with AC chosen, DC is chosen again and OK pressed: the
+  ## deck must be the bytes it was with the boxes empty, and the stored row
+  ## keeps what was typed, for the next time AC is chosen.
+  set g2s_render [ase::backend_hook ngspice render_deck]
+  set g2s_deck0 [$g2s_render [ase::session_state $key] "* stub circuit\n.end\n"]
+  $top.strip.ana invoke
+  update
+  $top.chana.types.sens invoke
+  update
+  set g2f $top.chana.form
+  set ::ase::ui::dlg($key,anen) 1
+  g2s_pick $g2f mode AC
+  $g2f.points delete 0 end ; $g2f.points insert 0 7
+  $g2f.start  delete 0 end ; $g2f.start  insert 0 1k
+  $g2f.stop   delete 0 end ; $g2f.stop   insert 0 1meg
+  g2s_pick $g2f mode DC
+  $top.chana.btns.proceed invoke
+  update
+  set g2s_row {}
+  foreach a [ase::state_get [ase::session_state $key] analyses] {
+    if {[ase::state_get $a type] eq {sens}} { set g2s_row $a; break }
+  }
+  set g2s_deck1 [$g2s_render [ase::session_state $key] "* stub circuit\n.end\n"]
+  check "G2sens DC with the four hidden boxes filled: OK commits, the deck is\
+ the same bytes as with them empty, and the row keeps what was typed" \
+    [list [expr {![winfo exists $top.chana]}] \
+          [expr {$g2s_deck1 eq $g2s_deck0}] \
+          [regexp -line -inline {^sens .*$} $g2s_deck1] \
+          [lsort [dict keys $g2s_row]]] \
+    [list 1 1 {{sens v(D) r*:r m*:vth0 dc}} \
+          {enabled filters out points start stop type}]
+  ## ⚠ AND THE SAVED VALUES COME BACK: the form reopens on DC without the four
+  ## rows, AC shows them holding what the row kept, and OK then writes the AC
+  ## line. A form reopened on a row stored in AC mode shows them at once.
+  $top.strip.ana invoke
+  update
+  $top.chana.types.sens invoke
+  update
+  set g2f $top.chana.form
+  set g2s_re [list [$g2f.mode get] [g2s_seen $g2f {sweep points start stop}]]
+  g2s_pick $g2f mode AC
+  lappend g2s_re [g2s_seen $g2f {sweep points start stop}] \
+    [list [$g2f.sweep get] [$g2f.points get] [$g2f.start get] [$g2f.stop get]]
+  check "G2sens reopened on the DC row: the four rows are not shown, and AC\
+ shows them holding what the row kept" \
+    $g2s_re {DC {0 0 0 0} {1 1 1 1} {dec 7 1k 1meg}}
+  set ::ase::ui::dlg($key,anen) 1
+  $top.chana.btns.proceed invoke
+  update
+  set g2s_acline [expr {[set i [tv_find $atv type sens]] ne {} ? [$atv set $i args] : {}}]
+  $top.strip.ana invoke
+  update
+  $top.chana.types.sens invoke
+  update
+  set g2f $top.chana.form
+  check "G2sens OK in AC mode writes the AC line, and the form reopened on\
+ that row shows the four rows at once" \
+    [list $g2s_acline [$g2f.mode get] [g2s_seen $g2f {sweep points start stop}]] \
+    [list {sens v(D) r*:r m*:vth0 ac dec 7 1k 1meg} AC {1 1 1 1}]
+  ## ⚠ A HIDDEN BOX DOES NOT BLOCK OK AND IS NOT NAMED IN A SENTENCE. With AC
+  ## chosen the points box is given a word no simulator reads as a number and
+  ## the start box is emptied; with DC chosen OK commits in silence. Chosen
+  ## again, AC shows the box and OK is refused for it by its caption.
+  g2s_pick $g2f mode AC
+  $g2f.points delete 0 end ; $g2f.points insert 0 abc
+  $g2f.start delete 0 end
+  g2s_pick $g2f mode DC
+  set ::ase::ui::dlg($key,anen) 1
+  set g2s_errs [d_aecho_errors [d_aecho_spy {$top.chana.btns.proceed invoke ; update}]]
+  set g2s_closed [expr {![winfo exists $top.chana]}]
+  set g2s_row {}
+  foreach a [ase::state_get [ase::session_state $key] analyses] {
+    if {[ase::state_get $a type] eq {sens}} { set g2s_row $a; break }
+  }
+  set g2s_deck2 [$g2s_render [ase::session_state $key] "* stub circuit\n.end\n"]
+  check "G2sens DC with a hidden box holding a word that is no number and\
+ another emptied: OK commits, says nothing, and the deck is still the same\
+ bytes" \
+    [list $g2s_closed [llength $g2s_errs] [expr {$g2s_deck2 eq $g2s_deck0}] \
+          [ase::state_get $g2s_row points]] \
+    {1 0 1 abc}
+  catch {$top.chana.btns.cancel invoke}
+  update
+  $top.strip.ana invoke
+  update
+  $top.chana.types.sens invoke
+  update
+  set g2f $top.chana.form
+  g2s_pick $g2f mode AC
+  set ::ase::ui::dlg($key,anen) 1
+  $top.chana.btns.proceed invoke
+  update
+  set g2s_alive [expr {[winfo exists $top.chana] ? 1 : 0}]
+  set g2s_named 0
+  if {$g2s_alive} {
+    catch {
+      set g2s_named [expr {[string first [ase::field_caption ngspice sens points] \
+        [$top.chana.status cget -text]] >= 0}]
+    }
+  }
+  check "G2sens the same word, once AC shows its box, is refused by the box's\
+ caption and the dialog stays" \
+    [list $g2s_alive $g2s_named [g2s_seen $g2f {points}]] {1 1 1}
+  catch {$top.chana.btns.cancel invoke}
+  update
+  ## G2dep: THE RULE IS THE CATALOGUE'S, NOT `sens`'s. The other field of row
+  ## DEP1: noise's `Report every N points` is shown, under Advanced, only while
+  ## `Per-device contributor table` is ticked, and follows the tick at once.
+  ## ⚠ The disclosure is left as it was found: it is remembered for the window.
+  $top.strip.ana invoke
+  update
+  $top.chana.types.noise invoke
+  update
+  set g2d_was [expr {[info exists ::ase::ui::dlg($key,advopen)] \
+                     && $::ase::ui::dlg($key,advopen) eq {1}}]
+  if {!$g2d_was} { $top.chana.form.advbtn invoke ; update }
+  set g2f $top.chana.form
+  set g2d_tick0 [ase::ui::form_get $key contributors]
+  set g2d {}
+  if {$g2d_tick0 eq {1}} { $g2f.contributors invoke ; update }
+  lappend g2d [g2s_seen $g2f {contributors ptssum}]
+  $g2f.contributors invoke ; update
+  lappend g2d [g2s_seen $g2f {contributors ptssum}]
+  $g2f.contributors invoke ; update
+  lappend g2d [g2s_seen $g2f {contributors ptssum}]
+  check "G2dep noise, Advanced open: Report every N points is shown only\
+ while the contributor table is ticked, and follows the tick" \
+    $g2d {{1 0} {1 1} {1 0}}
+  if {$g2d_tick0 eq {1}} { $g2f.contributors invoke ; update }
+  if {!$g2d_was} { $top.chana.form.advbtn invoke ; update }
+  catch {$top.chana.btns.cancel invoke}
+  update
   ## ⚠ AND THE DOOR STILL SHUTS ON A ROW WITH NO OUTPUT. ⚠ THE STATUS LINE IS
   ## READ INSIDE THIS ROW'S OWN `catch`, for the reason G2tf's and G2pz's last
   ## rows record: the one change this row exists to catch -- `out` losing its
