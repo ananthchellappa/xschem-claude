@@ -5014,6 +5014,12 @@ dialog asks for the same width in both layouts and no widget is drawn over its n
 The rows a click brings are scrolled into view (`ase::ui::fit_reveal`), the pressed control
 kept in view beside them when both have room. The row a refusal of `OK` is written in stays
 with the buttons while the form scrolls (in Choose Analyses: `Enable` and the status line).
+A sentence of the pinned rows that the product does not wrap (the status line) sets no
+width while the form scrolls: it wraps to the width the dialog has and the pinned part grows
+by its lines (`ase::ui::fit_sentence`); no column of either frame is wider than the room its
+frame has. A click on another type shows the form from its top (`ase::ui::fit_top`); the seed
+sentence of the noise section is brought into view when typing changes it
+(`ase::ui::fit_show`).
 The frame's place is the window's real place less the frame (`ase::ui::fit_pos`), not what
 `wm geometry` says, which goes stale after a size set by a script that the window manager
 answers with a move.

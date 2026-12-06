@@ -47,7 +47,7 @@ set scratch [test_scratch formbtn1925]
 catch {test_sim_registry_isolate}
 
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: A1 B1 C1 C2 C3 C4 C5 C6 K1 K2 K3 K4 K5 K6 D1 E1 E2 F1 G1 G2 G3 H1 every row reads a dialog on a display (no DISPLAY)"
+  puts "skip: A1 B1 C1 C2 C3 C4 C5 C6 K1 K2 L1 L2 K7 K8 K3 K4 K5 K6 D1 E1 E2 F1 G1 G2 G3 H1 every row reads a dialog on a display (no DISPLAY)"
   b_finish
 }
 
@@ -316,6 +316,13 @@ check "C6 opened on tran with the noise section left open, in that room: the las
 ## Each control is the window found at its own centre, and no two of them overlap. In
 ## the first cut the status sentence was drawn over `Enable` whenever the form scrolled
 ## (the sheet's column 0 had lost the width `Options…` gave it), and no row looked.
+## a press as a hand makes it, so that the product knows which control was pressed
+proc k_press {w} {
+  event generate $w <Enter>
+  event generate $w <ButtonPress-1> -x 5 -y 5
+  event generate $w <ButtonRelease-1> -x 5 -y 5
+  if {[winfo exists $w]} { event generate $w <Leave> }
+}
 proc k_box {w} {
   return [list [winfo rootx $w] [winfo rooty $w] \
                [expr {[winfo rootx $w] + [winfo width $w]}] \
@@ -329,6 +336,13 @@ proc k_faults {cw} {
     if {[winfo class $w] eq {Label} && [$w cget -text] eq {}} { continue }
     lappend ws $w
     if {![b_seen $w]} { lappend bad "[winfo name $w] is not the window at its own centre" }
+    ## and wholly inside the dialog, to the right as well (third pass, T1: a long
+    ## status sentence pushed Detect and Cancel past the right edge)
+    lassign [k_box $w] x y X Y
+    lassign [k_box $cw] tx ty tX tY
+    if {$x < $tx || $y < $ty || $X > $tX || $Y > $tY} {
+      lappend bad "[winfo name $w] is not wholly inside the dialog"
+    }
   }
   foreach a $ws {
     foreach b $ws {
@@ -395,6 +409,111 @@ check "K2 the form scrolled to its end in a room of 430 (Stop time out of view),
  inside the dialog and the room and is the window at its own centre; Stop time is in\
  view; the last rows are in view" $k2 {1 1 1 1 0 1 {1 1 1 1}}
 
+## L (third pass, T1): A SENTENCE OF THE STATUS LINE WIDER THAN THE DIALOG. While the
+## form scrolls the status line stands with the buttons; in the close pass a sentence
+## longer than the dialog is wide pushed Detect and Cancel past the right edge. It
+## wraps to the width the dialog has, the pinned part grows by its lines, and every
+## control of the pinned rows stays wholly inside the dialog.
+## The refusal is the longest the review met from the form itself (a noise source that
+## names nothing); then a sentence of 200 characters through the form's own setter;
+## then the same with the theme's fonts four sizes larger.
+proc l_state {cw limit} {
+  b_wait $cw
+  raise $cw ; update
+  set st $cw.status
+  return [list [k_faults $cw] \
+    [expr {[winfo width $st] <= [winfo width $cw]}] \
+    [expr {[winfo rooty $st] + [winfo height $st] <= [winfo rooty $cw.opts]}] \
+    [expr {[winfo containing [expr {[winfo rootx $st] + 6}] \
+              [expr {[winfo rooty $st] + [winfo height $st] - 6}]] eq $st}] \
+    [b_view $cw $limit]]
+}
+proc l_long {room} {
+  global gkey
+  set cw [c_open]
+  set ::ROOM [list 0 $room]
+  $cw.types.tran invoke ; b_wait $cw
+  $cw.noise.hdr invoke ; b_wait $cw
+  $cw.noise.bar.target set {}
+  $cw.noise.bar.add invoke ; b_wait $cw
+  $cw.btns.proceed invoke ; b_wait $cw
+  if {![winfo exists $cw]} { return accepted }
+  set r [list [fitq ase::ui::fit_scrolls $cw] \
+              [expr {[string length [$cw.status cget -text]] > 90}] [l_state $cw $room]]
+  ase::ui::dialog_status $cw $gkey [string range [string repeat {a refusal that says what to do instead, } 6] 0 199]
+  lappend r [l_state $cw $room]
+  set old {}
+  foreach f {AseBodyFont AseLabelFont AseEntryFont AseMonoFont} {
+    set z [font configure $f -size]
+    lappend old $f $z
+    font configure $f -size [expr {$z < 0 ? $z - 5 : $z + 4}]
+  }
+  set big [expr {[font configure AseBodyFont -size] != [lindex $old 1]}]
+  lappend r $big [l_state $cw $room]
+  foreach {f z} $old { font configure $f -size $z }
+  b_wait $cw
+  return $r
+}
+set LOK {{} 1 1 1 {1 1 1 1}}
+check "L1 a room of 720, the form scrolling, OK refused for a noise source that names\
+ nothing (a sentence longer than the dialog is wide): Enable, the sentence, Options…,\
+ Detect, OK and Cancel are wholly inside the dialog and none over another, the\
+ sentence's label is no wider than the dialog and its last line is in view above\
+ Options…; the same with a sentence of 200 characters; the same with the fonts raised" \
+  [l_long 720] [list 1 1 $LOK $LOK 1 $LOK]
+check "L2 the same in a room of 672" [l_long 672] [list 1 1 $LOK $LOK 1 $LOK]
+
+## K7 (third pass, T3): another analysis type clicked with the noise section open and
+## the form scrolled: the form is shown from its top, the button pressed in view.
+set cw [c_open]
+set ::ROOM {0 430}
+k_press $cw.types.tran ; b_wait $cw
+k_press $cw.noise.hdr ; b_wait $cw
+fitq ase::ui::fit_yview $cw moveto 1.0 ; b_wait $cw
+set k7a [lindex [fitq $cw.fitsb get] 0]
+k_press $cw.types.sens ; b_wait $cw
+k_press $cw.types.tran ; b_wait $cw
+raise $cw ; update
+check "K7 a room of 430, tran with the noise section open, the form scrolled down;\
+ sens clicked, then tran: the form stands at its top and the tran button is in view" \
+  [list [expr {$k7a > 0}] [lindex [fitq $cw.fitsb get] 0] [b_seen $cw.types.tran] \
+        [b_view $cw 430]] {1 0.0 1 {1 1 1 1}}
+
+## K8 (third pass, T4): the seed sentence under the noise table grows by lines while
+## the three values of an RTS source are typed, with no click. It is brought into view,
+## the field with the keyboard kept in view.
+set cw [c_open]
+set ::ROOM {0 500}
+k_press $cw.types.tran ; b_wait $cw
+k_press $cw.noise.hdr ; b_wait $cw
+k_press $cw.noise.bar.add ; b_wait $cw
+set k8f $cw.noise.ed.args.rtsemt
+if {![winfo exists $k8f]} {
+  puts "skip: K8 this bench's noise source has no RTS fields"
+} else {
+  focus -force $k8f
+  for {set i 0} {$i < 150 && [focus] ne $k8f} {incr i} { after 20 ; update }
+  foreach {f v} {rtsam 5m rtscapt 18u rtsemt 30u} {
+    $cw.noise.ed.args.$f delete 0 end
+    $cw.noise.ed.args.$f insert 0 $v
+  }
+  b_wait $cw
+  raise $cw ; update
+  set k8s $cw.noise.seed
+  if {[$k8s cget -text] eq {} || [fitq ase::ui::fit_scrolls $cw] ne {1}} {
+    puts "skip: K8 no seed sentence on this bench, or the form does not scroll in a room of 500 (text {[$k8s cget -text]})"
+  } else {
+    check "K8 a room of 500, an RTS source's three values typed with the keyboard in\
+ the last of them: the seed sentence under the table is in view to its last line,\
+ above the pinned rows, and the field with the keyboard is still in view" \
+      [list [expr {[winfo rooty $k8s] >= [winfo rooty $cw]}] \
+            [expr {[winfo rooty $k8s] + [winfo height $k8s] <= [winfo rooty $cw.enable]}] \
+            [expr {[winfo containing [expr {[winfo rootx $k8s] + 6}] \
+                      [expr {[winfo rooty $k8s] + [winfo height $k8s] - 5}]] eq $k8s}] \
+            [b_seen $k8f]] {1 1 1 1}
+  }
+}
+
 ## K3, K4 (R3): the rows a click brought are in view. Real presses, so the product
 ## knows which control was pressed: it stays in view too when it and the new rows have
 ## room together.
@@ -404,12 +523,6 @@ check "K2 the form scrolled to its end in a room of 430 (Stop time out of view),
 ## found them on the user's bench). K4 is the two small screens of the review as
 ## rooms (768 and 720 lines less the 48 the product keeps free); this bench's form is
 ## shorter than the user's, so there the fields were in view in the first cut too.
-proc k_press {w} {
-  event generate $w <Enter>
-  event generate $w <ButtonPress-1> -x 5 -y 5
-  event generate $w <ButtonRelease-1> -x 5 -y 5
-  if {[winfo exists $w]} { event generate $w <Leave> }
-}
 ## after `Add`: {the form scrolls, the new source's Target picker, its first field,
 ## its last field and the Add button are each in view, the last rows}
 proc k_added {cw limit} {
@@ -512,9 +625,21 @@ check "D1 dragged 150 pixels shorter than its form, with no click after: the las
   {{{1 1 1 1} 1 1} {1 1 1 1} 0 0}
 
 ## ── E: WHERE THE SCREEN HAS ROOM: GROWS, GOES BACK, DOES NOT MOVE ──────────────
+## ⚠ E1 AND E2 NEED A SCREEN WITH ROOM UNDER THE DIALOG: the form with the section
+## open, 50 more, below a dialog 40 down, inside the room the product keeps (48 free
+## at the bottom). On a shorter screen the dialog must move, which is rows A1 and F1;
+## these two say so and do not run (they were red on 1280x720).
 set cw [c_open]
 $cw.types.tran invoke
 b_wait $cw
+$cw.noise.hdr invoke
+b_wait $cw
+set eneed [expr {40 + 30 + [winfo reqheight $cw] + 50 + 48 + 12}]
+$cw.noise.hdr invoke
+b_wait $cw
+if {[winfo screenheight $cw] < $eneed} {
+  puts "skip: E1 E2 need a screen $eneed lines high for a dialog that grows without moving (this one has [winfo screenheight $cw])"
+} else {
 wm geometry $cw +60+40
 b_wait $cw
 set eu [expr {[winfo height $cw] + 50}]
@@ -551,14 +676,22 @@ check "E2 that dialog, at the user's height again, and the sentence under the fo
   [list [b_view $cw] [expr {[winfo height $cw] > $e2h}] \
         [expr {[winfo height $cw] == [winfo reqheight $cw]}] \
         [expr {[fitq ase::ui::fit_scrolls $cw] in {0 NOPROC}}]] {{1 1 1 1} 1 1 1}
+}
 
 ## ── F: MOVED UP BY WHAT IS MISSING, NO FURTHER, AND NOT MOVED BACK ─────────────
 set cw [c_open]
 $cw.types.tran invoke
 b_wait $cw
-## (280 down: the end of the room is then inside a screen 768 lines high as well, where
-## the window manager would otherwise keep the dialog on the screen by itself)
-wm geometry $cw +200+280
+## ⚠ THE PLACE IS TAKEN FROM THE SCREEN: 280 down, or higher on a short screen, so that
+## the end of the room (30 under the dialog) is inside the screen, where the window
+## manager would otherwise keep the dialog on the screen by itself (the row was red on
+## 1280x720 with a fixed place). It needs 200 above it to move into.
+set fyy [expr {[winfo screenheight $cw] - [winfo height $cw] - 80}]
+if {$fyy > 280} { set fyy 280 }
+if {$fyy < 200} {
+  puts "skip: F1 needs a screen with 200 lines above a dialog that ends 80 above its lower edge (this one has [winfo screenheight $cw])"
+} else {
+wm geometry $cw +200+$fyy
 b_wait $cw
 set fy0 [winfo rooty $cw] ; set fh0 [winfo height $cw]
 set flim [expr {$fy0 + $fh0 + 30}]
@@ -578,6 +711,7 @@ check "F1 a dialog 30 pixels above the end of the room, with room above it: the 
         [expr {$fy1 + $fh1 + $fbord == $flim}] [expr {$fy1 < $fy0}] \
         [expr {[winfo height $cw] == $fh0}] [expr {[winfo rooty $cw] == $fy1}]] \
   {1 1 1 1 1}
+}
 set ::ROOM {}
 catch {ase::ui::chana_cancel $gkey}
 

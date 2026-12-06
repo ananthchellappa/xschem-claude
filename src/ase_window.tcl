@@ -3710,9 +3710,12 @@ proc ase::ui::fit_adopt {top on} {
 # width Tk follows got narrower when its rows went to the sheet. Each column of
 # both frames is given, as its least width, the widest such widget of either.
 proc ase::ui::fit_columns {top} {
+  variable fit
   set sh $top.fitsheet ; set pn $top.fitpin
+  set W [winfo width $top]
   array set wd {}
   set n 0
+  set says {}
   foreach m [list $sh $pn] {
     set nc [lindex [grid size $m] 0]
     if {$nc > $n} { set n $nc }
@@ -3721,22 +3724,91 @@ proc ase::ui::fit_columns {top} {
       if {[dict get $gi -columnspan] != 1} { continue }
       set c [dict get $gi -column]
       set px [dict get $gi -padx]
-      set x [expr {[winfo reqwidth $s] + [lindex $px 0] + [lindex $px end]}]
+      set pad [expr {[lindex $px 0] + [lindex $px end]}]
+      if {$m eq $pn && [ase::ui::fit_sentence $top $s]} {
+        lappend says [list $s $c $pad]
+        continue
+      }
+      set x [expr {[winfo reqwidth $s] + $pad}]
       if {![info exists wd($c)] || $x > $wd($c)} { set wd($c) $x }
     }
   }
+  ## NO COLUMN IS WIDER THAN THE ROOM ITS FRAME HAS (third pass, T1 and T5):
+  ## a least width does not give way as the weights of the one grid did, so a
+  ## wide widget would push `Detect` and `Cancel` past the dialog's right edge
+  ## and the sheet's tables under the scrollbar. The pinned frame has the
+  ## dialog's width, the sheet that less the scrollbar.
+  ## A SENTENCE OF THE PINNED ROWS (the status line) counts for the pinned
+  ## frame alone and for no more than that room, and is wrapped to it below:
+  ## where it has room it asks what it asked in the one grid, so the dialog's
+  ## asked width is the same in both layouts; where it has not, it takes lines.
   set moved 0
-  for {set c 0} {$c < $n} {incr c} {
-    set x 0
-    if {[info exists wd($c)]} { set x $wd($c) }
-    foreach m [list $sh $pn] {
+  foreach m [list $sh $pn] room [list [expr {$W - [winfo reqwidth $top.fitsb]}] $W] {
+    set at 0
+    for {set c 0} {$c < $n} {incr c} {
+      set x 0
+      if {[info exists wd($c)]} { set x $wd($c) }
+      if {$m eq $pn} {
+        foreach l $says {
+          lassign $l s lc pad
+          if {$lc != $c} { continue }
+          set u [expr {[ase::ui::fit_textwidth $s] + $pad}]
+          if {$u > $x} { set x $u }
+          set fit($top,sayat,$s) $at
+        }
+      }
+      if {$x > $room - $at} { set x [expr {$room - $at}] }
+      if {$x < 0} { set x 0 }
       if {[grid columnconfigure $m $c -minsize] != $x} {
         grid columnconfigure $m $c -minsize $x
         set moved 1
       }
+      incr at $x
+    }
+  }
+  foreach l $says {
+    lassign $l s c pad
+    set at 0
+    if {[info exists fit($top,sayat,$s)]} { set at $fit($top,sayat,$s) }
+    set room [expr {$W - $at - $pad - [ase::ui::fit_textwidth $s 0]}]
+    if {$room < 80} { set room 80 }
+    set wl $fit($top,wl,$s)
+    if {[ase::ui::fit_textwidth $s 1] > $room} { set wl $room }
+    if {[$s cget -wraplength] != $wl} {
+      $s configure -wraplength $wl
+      set moved 1
     }
   }
   return $moved
+}
+
+# 1 for a label of the pinned rows whose text the product does not wrap (the
+# status line): the helper wraps it while the form scrolls and puts its own
+# `-wraplength` back when the dialog shows all of its form again (`fit_leave`).
+proc ase::ui::fit_sentence {top w} {
+  variable fit
+  if {[winfo class $w] ne {Label}} { return 0 }
+  if {![info exists fit($top,wl,$w)]} {
+    if {[$w cget -wraplength] > 0} { return 0 }
+    set fit($top,wl,$w) [$w cget -wraplength]
+  }
+  return 1
+}
+
+# How wide a label's text is on one line each (`part` 1), what the label adds
+# around its text (0), or both together (the default).
+proc ase::ui::fit_textwidth {w {part {}}} {
+  set around [expr {2 * ([winfo pixels $w [$w cget -bd]] \
+    + [winfo pixels $w [$w cget -padx]] \
+    + [winfo pixels $w [$w cget -highlightthickness]])}]
+  if {$part eq {0}} { return $around }
+  set t 0
+  foreach line [split [$w cget -text] "\n"] {
+    set x [font measure [$w cget -font] $line]
+    if {$x > $t} { set t $x }
+  }
+  if {$part eq {1}} { return $t }
+  return [expr {$t + $around}]
 }
 
 # What the form asks for while its rows are in the sheet, given to the strut.
@@ -3800,6 +3872,12 @@ proc ase::ui::fit_leave {top} {
   variable fit
   unset -nocomplain fit($top,on)
   set fit($top,off) 0
+  foreach n [array names fit $top,wl,*] {
+    set l [string range $n [string length "$top,wl,"] end]
+    if {[winfo exists $l]} { catch {$l configure -wraplength $fit($n)} }
+    unset fit($n)
+  }
+  array unset fit $top,sayat,*
   ase::ui::fit_adopt $top 0
   grid forget $top.fitstrut
   place forget $top.fitsheet
@@ -3954,14 +4032,22 @@ proc ase::ui::fit_idle {top} {
   set first [expr {![info exists fit($top,seen)]}]
   set grew [expr {!$first && $H > $fit($top,seen)}]
   set fit($top,seen) $H
-  if {[info exists fit($top,on)] || $H != [winfo reqheight $top]} { return }
   lassign [ase::ui::fit_room $top] y0 y1
   set bord [ase::ui::fit_frame $top bottom]
   if {$first} {
+    ## ⚠ ALSO WHEN THE DIALOG SCROLLS ALREADY (third pass, T2, row C6 on a
+    ## screen 720 lines high): a form taller than the SCREEN is cut to the
+    ## screen by the window manager when it opens, so it is shorter than its
+    ## form at the first look, and that look used to end before the room was
+    ## asked. The dialog then stood as tall as the screen, its last row in the
+    ## strip this code keeps free at the bottom.
     if {$H > $y1 - $bord - $y0 - [ase::ui::fit_frame $top top]} {
       catch {ase::ui::fit_height $top $H $H 1}
     }
-  } elseif {$grew && [winfo rooty $top] + $H + $bord > $y1} {
+    return
+  }
+  if {[info exists fit($top,on)] || $H != [winfo reqheight $top]} { return }
+  if {$grew && [winfo rooty $top] + $H + $bord > $y1} {
     catch {ase::ui::fit_height $top $H $H 1}
   }
 }
@@ -4103,6 +4189,49 @@ proc ase::ui::fit_yview {top args} {
     }
   }
   set fit($top,off) $o
+  ase::ui::fit_place $top
+}
+
+# THE FORM FROM ITS TOP (third pass, T3): after a click on another analysis
+# type the form that stands is another one, and the row of types with the
+# button just pressed is what the user looks at.
+proc ase::ui::fit_top {top} {
+  variable fit
+  if {![info exists fit($top,on)] || $fit($top,off) == 0} { return }
+  set fit($top,off) 0
+  ase::ui::fit_place $top
+}
+
+# A SENTENCE OF THE FORM THAT CHANGED WHILE THE USER TYPES (third pass, T4) is
+# scrolled into view, as far as that leaves the field with the keyboard in
+# view. Called at idle by the proc that rewrote the sentence, when its new
+# height is known.
+proc ase::ui::fit_show {top w} {
+  variable fit
+  if {![info exists fit($top,on)] || ![winfo exists $w]} { return }
+  if {![winfo ismapped $w] || [$w cget -text] eq {}} { return }
+  ## the frames around the sentence first: its own lines are known when this
+  ## runs, the height of the section and of the sheet they push is not yet,
+  ## and the sheet's old height would stop the scroll short of the last line
+  update idletasks
+  if {![info exists fit($top,on)] || ![winfo exists $w]} { return }
+  set y0 [winfo rooty $top.fitsheet]
+  set a [expr {[winfo rooty $w] - $y0}]
+  set b [expr {$a + [winfo height $w]}]
+  set V [expr {[winfo height $top] - [winfo reqheight $top.fitpin]}]
+  set o $fit($top,off)
+  if {$b <= $o + $V && $a >= $o} { return }
+  set want [expr {$b + 8 - $V}]
+  if {$a < $o} { set want [expr {$a - 4}] }
+  set f [focus -displayof $top]
+  if {$f ne {} && [winfo toplevel $f] eq $top && ![string match $top.fit* $f]} {
+    set c [expr {[winfo rooty $f] - $y0}]
+    if {$c >= $o && $c + [winfo height $f] <= $o + $V && $want > $c - 4} {
+      set want [expr {$c - 4}]
+    }
+  }
+  if {$want == $o} { return }
+  set fit($top,off) $want
   ase::ui::fit_place $top
 }
 
@@ -14185,6 +14314,9 @@ proc ase::ui::chana_show {key} {
   ## now asks for, within the room of the screen (`ase::ui::fit_height`); this
   ## is what the window looked like before the rows moved.
   set _fit [ase::ui::fit_mark $w]
+  ## another type than the one that stands: the form is shown from its top
+  ## when it is built (`ase::ui::fit_top`, at the end)
+  set _other [expr {[info exists dlg($key,anshown)] && $dlg($key,anshown) ne $type}]
   # ── STAGE 1: ONE CHILD FRAME, AND THE FIVE-NAME DESTROY LIST IS GONE. ───────
   # This used to be `foreach f {source start stop step points} {destroy $w.$f}`
   # -- a HARDCODED list of exactly the field names the four shipped types
@@ -14389,6 +14521,7 @@ proc ase::ui::chana_show {key} {
   catch {ase::ui::chana_label_column $key $type}
   ## ISSUE 1925: AND THE HEIGHT, LAST, when the whole form stands.
   catch {ase::ui::fit_height $w {*}$_fit}
+  if {$_other} { catch {ase::ui::fit_top $w} }
 }
 
 # OK: D6 validation (an ENABLED analysis must satisfy ase::analysis_emit_check
@@ -15561,7 +15694,15 @@ proc ase::ui::nz_texts {key} {
   catch {lappend foot {*}[dict get [ase::stimuli_kill_report $sim $st $row] sentences]}
   catch {$w.readout configure -text $ro}
   catch {$w.note configure -text [ase::ui::nz_note_text $key $type $row $k]}
+  ## ISSUE 1925, third pass (T4): the sentence grows by lines while the user
+  ## types the values it is about; in a form that scrolls it is brought into
+  ## view when its new height is known, the field with the keyboard kept
+  set _seed0 {}
+  catch {set _seed0 [$w.seed cget -text]}
   catch {$w.seed configure -text [join $foot "\n"]}
+  if {[join $foot "\n"] ne $_seed0} {
+    after idle [list ase::ui::fit_show [ase::ui::nz_top $key] $w.seed]
+  }
   if {[string is integer -strict $k] && [winfo exists $w.ed.args]} {
     set entries [ase::ui::nz_entries $key $type]
     set e [lindex $entries [expr {$k - 1}]]

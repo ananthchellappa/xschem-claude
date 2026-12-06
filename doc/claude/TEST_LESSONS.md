@@ -806,6 +806,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (a room of 720) was green on a defect the user's bench shows, because this bench's
   form is about a hundred pixels shorter. Make the room relative to the form (row K3:
   it ends 100 above the dialog's lower edge) and keep the faithful size beside it (K4).
+- **A row that is right alone and red inside its suite on one screen size is reading what
+  the rows before it left.** Row C6 of `test_ase_form_buttons_in_view_1925` was red on
+  1280x720 only: rows C4 and C5 leave Advanced open (it is remembered for the window), the
+  form C6 opens on was then taller than the screen, and openbox cut the dialog to the
+  screen before the product's first look. Print the product's own calls from inside the
+  suite (a `trace add execution` in a wrapper that sources it) before guessing; and run a
+  suite that reads places on the short screens too (`AUDIT_SCREEN=1280x720x24`).
+- **A scroll made at idle right after a text changed stops short**: the label's own lines
+  are known, the frames it pushes are not yet arranged, and the old height of the
+  scrolled sheet clamps the offset. `update idletasks` first (`ase::ui::fit_show`).
 - **A click helper that ends in `<Leave>` raises on the button that closes its own
   dialog**: OK destroys the dialog in the release, and `event generate` on the dead
   button says `bad window path name`. Test `winfo exists` before the Leave (`t_click` of

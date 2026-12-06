@@ -78,6 +78,19 @@ same window with `grid -in`, not put inside a canvas. Each column is as wide in 
 as it was in the one grid (`ase::ui::fit_columns`), so nothing is drawn over its neighbour
 and the dialog asks for the same width whether it scrolls or not.
 
+**The second reader's second look**, on the close pass, cured in the third pass: a status
+sentence wider than the dialog (a refused `OK` for a noise source that names nothing, 102
+characters) pushed `Detect` and `Cancel` past the dialog's right edge while the form
+scrolled. The sentence now wraps to the width the dialog has and the pinned part grows by its
+lines (`ase::ui::fit_columns`, `ase::ui::fit_sentence`); in a dialog that shows all of its form
+the sentence is on one line and widens the dialog, as before this issue. A click on another
+analysis type shows the form from its top (`ase::ui::fit_top`). The seed sentence under the
+noise table, which grows while the values are typed, is brought into view
+(`ase::ui::fit_show`). The scrolling part has its room beside the scrollbar. A dialog that
+opens taller than the screen, which the window manager cuts to the screen, is given the
+room's height at its first look (it used to keep the screen's, its last row in the strip
+kept free at the bottom).
+
 **The second reader's findings** (`/home/analog/gbs15/driver/verify_S.md`) on the first cut,
 all cured in the close pass: while the form scrolled the status sentence was drawn over the
 `Enable` box; a refused `OK` in a form scrolled to its end left its reason above the dialog's
@@ -99,6 +112,12 @@ review: K1 every analysis type, scrolling and not: `Enable`, the status sentence
 `Detect`, `OK`, `Cancel` each the window at their own centre and none over another; K2 a
 refused `OK` with the form scrolled to its end; K3 and K4 the fields `Add` brings; K5 the
 width the dialog asks for in both layouts; K6 a size set by a script low on the screen.
+Rows of the third pass: L1 and L2 (rooms of 720 and 672) the long refusal from the form, a
+sentence of 200 characters through `ase::ui::dialog_status`, and the same with the fonts
+raised: every control of the pinned rows wholly inside the dialog, the sentence's label no
+wider than the dialog, its last line in view; K7 another type clicked in a form scrolled
+down; K8 the seed sentence while values are typed. E1, E2 and F1 say what screen they need:
+on one too short E1 and E2 print a `skip:`, and F1 takes its place from the screen.
 The suite answers for `ase::ui::fit_room` itself, because a suite cannot change the screen.
 The rows of item K1 in `test_ase_dialogs` are unchanged and green.
 
@@ -117,6 +136,14 @@ The rows of item K1 in `test_ase_dialogs` are unchanged and green.
   the frame's place wrongly at that moment, or changes its frame later, would shift a moved
   dialog by the difference. (3) A window manager that refuses a size was not met: the layout
   follows the height the dialog really has, so that case ends in the scrolling form.
+- The refusal in rows L1 and L2 is the longest one the two looks of the second reader met
+  from the form; the refusals the form can say were not all listed and measured. Row K8 is
+  green on the close pass too on the suite's bench; that the seed sentence is brought into
+  view was measured in the user's form (1366x768 and 1280x720, the card's three values:
+  last line in view, where the reader had found it under the pinned row).
+- A sentence that changes while the user types is revealed for the seed sentence of the
+  noise section; the sentence under the form (what the analysis needs) and the readout of a
+  noise source are not, they scroll with the form.
 - The room is the screen less 48 pixels at the bottom (Open 1). Two monitors of different
   heights are one screen to Tk, as tall as the taller one.
 - The wheel over the noise table or another list scrolls that list and the form together.
@@ -156,7 +183,11 @@ The first four are what changed that nobody asked for, as the second reader meas
    sentence for a campaign with no axis (issue 1928).
 5. **Where `Enable` and the status line stand while the form scrolls**: just above
    `Options…`, with the buttons (so that the reason of a refused `OK` is always in view).
-   In a dialog that shows all of its form they are above the form, as before. Other way: at
+   In a dialog that shows all of its form they are above the form, as before. As the second
+   reader measured it (its S6): plain, they are under the table of analyses (y 210 of the
+   dialog); scrolling, above `Options…` (y 593 of 699). On a laptop screen the click on the
+   triangle moves them from the top to the bottom, and the second click back. There is no
+   line between the scrolled part and the pinned rows. Other way: at
    the top of the scrolling part, scrolled into view when a sentence is set (then the
    sentence and a field far below it cannot both be seen).
 6. **What else stays at the bottom of Choose Analyses**: the two sentences above `Options…`

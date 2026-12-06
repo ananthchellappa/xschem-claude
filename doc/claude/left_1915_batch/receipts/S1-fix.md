@@ -304,3 +304,60 @@ manager's side (no tool here; the cause has row K5 and the probe above); a toolt
 form scrolls; Setup and Matrix on screen; the user's Windows X server. The throwaway HOME made
 again for the probes of this pass was removed at its end; `cut1_src` (the first cut as a
 share directory) is kept beside `base_src`.
+
+## Third pass (after the reader's second look, the top of `/home/analog/gbs15/driver/verify_S.md`)
+
+6 December 2026, 13:02 to 13:28 MST, on top of the checkpoint `e358b757d`, uncommitted. Issue
+1928 was not touched. The reader's picture `second/logs/s5_v1366_A_refused_crop.png` looked at.
+
+| | finding | cause, by proc | cure | row (red on `e358b757d`) |
+|---|---|---|---|---|
+| T1 | a status sentence wider than the dialog pushed `Detect` and `Cancel` off the right edge while the form scrolls | as the reader read it: `ase::ui::fit_columns` gave the pinned frame a least column width from the unwrapped status label, in a dialog whose width is held | `ase::ui::fit_columns`: no column of either frame is wider than the room its frame has; a label of the pinned rows that the product does not wrap (`ase::ui::fit_sentence`: the status line) counts for no more than that room and gets a `-wraplength` to it, so the pinned part grows by lines and the form's part gives way (`ase::ui::fit_place`). `ase::ui::fit_leave` puts the label's own `-wraplength` back, so the plain layout is as before | L1, L2 (rooms 720 and 672): the long refusal from the form, 200 characters through `ase::ui::dialog_status`, and the fonts raised; red: `status is not wholly inside the dialog`, `detect …`, `cancel …`. `k_faults` (rows K1, K2) now also asks that each control is wholly inside the dialog |
+| T2 | the suite red on 1280x720: C6, E1, F1 | **C6 was a real effect, not the row.** Measured (probe `p15.tcl`, the suite itself with the helper's calls printed, `logs/p15_1280.log`): no call of `ase::ui::fit_height_do` when the dialog opened. Rows C4 and C5 leave Advanced open, so the form C6 opens on is taller than a screen of 720; openbox cuts it to the screen (`663x695`), it scrolls at its first look, and `ase::ui::fit_idle` ended there before it asked for the room. In isolation (Advanced closed, probe `p14.tcl`) the same row was right, with the frame read as `1 20`: the reader's guess about `ase::ui::fit_ext` is not what happened. What a user would meet: a dialog that opens taller than the screen stays as tall as the screen, its last row in the strip kept free for a task bar. Why the first cut was green there was not measured | `ase::ui::fit_idle`: the first look asks for the room also when the dialog scrolls already (`logs/p15_1280_after.log`: `fit_height_do 695 695 1`, then `663x409`). E1 and E2 compute the screen they need and print a `skip:` on a shorter one; F1 takes its place from the screen | on 1280x720: 24 checks pass, one `skip:` (E1 E2) |
+| T3 | another type clicked with the section open scrolled the type row away | `ase::ui::fit_reveal` showed the rows the click brought and let the pressed control go | `ase::ui::chana_show`: when the type that stands is another one than before, the form is shown from its top (`ase::ui::fit_top`) | K7; red: offset 0.26, the `tran` button not in view |
+| T4 | the seed sentence cut at the fold after the three values are typed | no click, so nothing was revealed | `ase::ui::nz_texts` calls `ase::ui::fit_show` at idle when the sentence changed: it is scrolled into view, the field with the keyboard kept in view. (It took one more thing than the call: the proc settles the frames first, or the sheet's old height stops the scroll short of the last line) | K8, which is green on `e358b757d` too on the suite's bench. Measured in the user's form instead (probe `p16.tcl`, `logs/t1366.txt`, `t1280.txt`): the card's three values typed, the sentence's last line in view (top at 489, pinned rows from 613 on 1366x768; 441 and 565 on 1280x720) |
+| T5 | full-width fields and tables 5 px under the scrollbar | the sheet's columns had the one grid's least widths in a frame one scrollbar narrower | the same cap of `ase::ui::fit_columns`: the sheet's room is the dialog's width less the scrollbar | no row of its own |
+| text | Open 5 | | the reader's S6 as measured | |
+
+**In the user's form** (probe `p16.tcl`, 1366x768 and 1280x720): the refusal of 102 characters:
+the label 640 wide in a dialog 789 wide, on two lines, `Enable`, the sentence, `Options…`,
+`Detect`, `OK`, `Cancel` all inside the dialog (picture `logs/t1366_refused_crop.png`); `sens`
+then `tran` clicked: offset 0, the `tran` button in view.
+
+**The longest refusal.** Rows L1 and L2 use the longest sentence the reader's two looks met
+from the form (the noise source that names nothing). I did not list every refusal the form
+can say and measure each; it is in the issue's Limits.
+
+**Rows.** `test_ase_form_buttons_in_view_1925` has 26 checks at the default screen (L1, L2,
+K7, K8 new). On `e358b757d` (`XSCHEM_SHAREDIR=/home/analog/gbs15/R3/S/cut2_src`):
+`3 FAILED (23 passed)`: L1, L2, K7 (`logs/red_cut2_1925.log`); K8 green there (above).
+
+**Run, all AFTER the last edit of code (13:16) and of the issue file and the spec (13:17)**;
+one at a time, `AUDIT_DISPLAY=private`, low priority, logs `logs/t3_*`; all `PASS`:
+
+| suite | display | no display |
+|---|---|---|
+| test_ase_form_buttons_in_view_1925 | 26, three times in a row 3/3; `AUDIT_SCREEN=1366x768x24`: 24 and one `skip:` (E1 E2); `AUDIT_SCREEN=1280x720x24`: 24 and the same `skip:`; `AUDIT_WM=none`: 26 | 0 checks, 1 `skip:` |
+| test_ase_dialogs | 408 | 38 |
+| test_ase_campaign_gui_1464 | 164 | 78 |
+| test_ase_trnoise_gui_1467 | 65 | 19 |
+| test_ase_conv_gui_1460 | 105 | 45 |
+| test_ase_real_sim_1920 | 93 | 89 |
+| test_startup_quiz | 415 | 330 |
+| test_issue_stamp | 102 | 102 |
+| test_ase_campaign_tick_needs_axis_1928, test_ase_meas_in_measures_1768, test_ase_persist, test_ase_window | 10, 189, 172, 392 | not run |
+
+On 1366x768 E1 and E2 now print the `skip:` too (they ran there before): the screen they ask
+for is reckoned with a margin. This receipt and two entries of `doc/claude/TEST_LESSONS.md`
+were written after those runs; nothing else was.
+The full regression was not run.
+
+**Files changed in the third pass:** `src/ase_window.tcl`,
+`tests/headless/test_ase_form_buttons_in_view_1925.tcl`, `doc/claude/specs/ase_l.md`,
+`doc/claude/TEST_LESSONS.md`, the issue file of 1925, this receipt.
+
+**Left.** A row that can go red for T4 on the suite's bench; a row for T5; the list of every
+refusal the form can say; the sentences other than the seed sentence that change while the
+user types (issue file, Limits); the user's Windows X server. Probe folder: the throwaway HOME
+is removed again; `cut2_src` (the close pass as a share directory) is kept beside `base_src`
+and `cut1_src`.
