@@ -47,7 +47,7 @@ set scratch [test_scratch formbtn1925]
 catch {test_sim_registry_isolate}
 
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: A1 B1 C1 C2 C3 C4 C5 C6 D1 E1 E2 F1 G1 G2 G3 H1 every row reads a dialog on a display (no DISPLAY)"
+  puts "skip: A1 B1 C1 C2 C3 C4 C5 C6 K1 K2 K3 K4 K5 K6 D1 E1 E2 F1 G1 G2 G3 H1 every row reads a dialog on a display (no DISPLAY)"
   b_finish
 }
 
@@ -238,12 +238,17 @@ foreach c [winfo children $cw.noise.ed.args] {
   if {[winfo class $c] eq {Entry}} { set clast $c }
 }
 set cbar [expr {[winfo exists $cw.fitsb] && [winfo ismapped $cw.fitsb]}]
+## (Add scrolls the fields it brought into view since the review, rows K3 and K4; the
+## form is put back at its top here so that this row reads the scrollbar's own work)
+fitq ase::ui::fit_yview $cw moveto 0.0
+b_wait $cw
 set c0 [b_seen $clast]
 fitq ase::ui::fit_yview $cw moveto 1.0
 b_wait $cw
 check "C2 with a noise source added in that room: a scrollbar is shown at the right\
- of the form, the last field of the source is under the fold, and scrolled to the\
- end it is in view above the Options… row, which has not moved" \
+ of the form; with the form at its top the last field of the source is under the\
+ fold, and scrolled to the end it is in view above the Options… row, which has not\
+ moved" \
   [list $cbar [expr {$cbar && [winfo rootx $cw.fitsb] + [winfo width $cw.fitsb] \
                        <= [winfo rootx $cw] + [winfo width $cw] \
                      && [winfo rootx $cw.fitsb] > [winfo rootx $cw] + [winfo width $cw] / 2}] \
@@ -304,6 +309,189 @@ b_mapped $cw
 check "C6 opened on tran with the noise section left open, in that room: the last\
  rows are in view inside the dialog and the room, and the form scrolls" \
   [list [b_view $cw 430] [fitq ase::ui::fit_scrolls $cw]] {{1 1 1 1} 1}
+
+## ── K: THE REVIEW OF THE FIRST CUT (verify_S, 6 December 2026) ─────────────────
+## K1 (R1): the rows that stay at the bottom, and `Enable` with the status line, for
+## EVERY analysis type, in a dialog that shows all of its form and in one that scrolls.
+## Each control is the window found at its own centre, and no two of them overlap. In
+## the first cut the status sentence was drawn over `Enable` whenever the form scrolled
+## (the sheet's column 0 had lost the width `Options…` gave it), and no row looked.
+proc k_box {w} {
+  return [list [winfo rootx $w] [winfo rooty $w] \
+               [expr {[winfo rootx $w] + [winfo width $w]}] \
+               [expr {[winfo rooty $w] + [winfo height $w]}]]
+}
+proc k_faults {cw} {
+  set bad {}
+  set ws {}
+  foreach w [list $cw.enable $cw.status $cw.opts $cw.detect $cw.btns.proceed $cw.btns.cancel] {
+    if {![winfo ismapped $w]} { lappend bad "[winfo name $w] not mapped" ; continue }
+    if {[winfo class $w] eq {Label} && [$w cget -text] eq {}} { continue }
+    lappend ws $w
+    if {![b_seen $w]} { lappend bad "[winfo name $w] is not the window at its own centre" }
+  }
+  foreach a $ws {
+    foreach b $ws {
+      if {[string compare $a $b] >= 0} { continue }
+      lassign [k_box $a] ax ay aX aY
+      lassign [k_box $b] bx by bX bY
+      if {$ax < $bX && $bx < $aX && $ay < $bY && $by < $aY} {
+        lappend bad "[winfo name $a] and [winfo name $b] overlap"
+      }
+    }
+  }
+  return $bad
+}
+proc k_types {cw scrolls} {
+  set bad {}
+  foreach t [winfo children $cw.types] {
+    $t invoke
+    b_wait $cw
+    raise $cw ; update
+    foreach f [k_faults $cw] { lappend bad "[winfo name $t]: $f" }
+    if {[fitq ase::ui::fit_scrolls $cw] ne $scrolls} {
+      lappend bad "[winfo name $t]: scrolls [fitq ase::ui::fit_scrolls $cw]"
+    }
+  }
+  return $bad
+}
+set cw [c_open]
+set k1a [k_types $cw 0]
+set ::ROOM {0 250}
+set k1b [k_types $cw 1]
+check "K1 every analysis type, in a dialog that shows all of its form and in a room\
+ of 250 where every form scrolls: Enable, the status sentence, Options…, Detect, OK\
+ and Cancel are each the window at their own centre and none lies over another" \
+  [list $k1a $k1b] {{} {}}
+
+## K2 (R2): OK refused while the form is scrolled to its end. The sentence that says
+## why is in the status line and nowhere else; it stays with the buttons while the form
+## scrolls, and the field it names is brought into view.
+set cw [c_open]
+set ::ROOM {0 430}
+$cw.types.tran invoke ; b_wait $cw
+$cw.noise.hdr invoke ; b_wait $cw
+$cw.noise.bar.add invoke ; b_wait $cw
+fitq ase::ui::fit_yview $cw moveto 1.0
+b_wait $cw
+set k2f0 [b_seen $cw.form.stop]
+$cw.form.stop delete 0 end
+$cw.form.stop insert 0 abc
+$cw.btns.proceed invoke
+b_wait $cw
+set k2 {gone}
+if {[winfo exists $cw]} {
+  raise $cw ; update
+  set k2 [list [string match {*abc*} [$cw.status cget -text]] \
+    [expr {[winfo rooty $cw.status] >= [winfo rooty $cw] \
+           && [winfo rooty $cw.status] + [winfo height $cw.status] \
+              <= [winfo rooty $cw] + [winfo height $cw]}] \
+    [expr {[winfo rooty $cw.status] >= 0 \
+           && [winfo rooty $cw.status] + [winfo height $cw.status] <= 430}] \
+    [b_seen $cw.status] $k2f0 [b_seen $cw.form.stop] [b_view $cw 430]]
+}
+check "K2 the form scrolled to its end in a room of 430 (Stop time out of view),\
+ abc in Stop time, OK: the dialog stays, the status sentence names abc, lies wholly\
+ inside the dialog and the room and is the window at its own centre; Stop time is in\
+ view; the last rows are in view" $k2 {1 1 1 1 0 1 {1 1 1 1}}
+
+## K3, K4 (R3): the rows a click brought are in view. Real presses, so the product
+## knows which control was pressed: it stays in view too when it and the new rows have
+## room together.
+## K3 is the row that can go red: the dialog at the top of a room that ends 100 above
+## its lower edge with the section open, so the form scrolls with the Add bar at the
+## foot of what is in view and the fields `Add` brings under the fold (where the review
+## found them on the user's bench). K4 is the two small screens of the review as
+## rooms (768 and 720 lines less the 48 the product keeps free); this bench's form is
+## shorter than the user's, so there the fields were in view in the first cut too.
+proc k_press {w} {
+  event generate $w <Enter>
+  event generate $w <ButtonPress-1> -x 5 -y 5
+  event generate $w <ButtonRelease-1> -x 5 -y 5
+  if {[winfo exists $w]} { event generate $w <Leave> }
+}
+## after `Add`: {the form scrolls, the new source's Target picker, its first field,
+## its last field and the Add button are each in view, the last rows}
+proc k_added {cw limit} {
+  k_press $cw.noise.bar.add ; b_wait $cw
+  raise $cw ; update
+  set first {} ; set last {}
+  foreach c [winfo children $cw.noise.ed.args] {
+    if {[winfo class $c] ne {Entry}} { continue }
+    if {$first eq {}} { set first $c }
+    set last $c
+  }
+  return [list [fitq ase::ui::fit_scrolls $cw] [b_seen $cw.noise.ed.route] [b_seen $first] \
+               [b_seen $last] [b_seen $cw.noise.bar.add] [b_view $cw $limit]]
+}
+set cw [c_open]
+k_press $cw.types.tran ; b_wait $cw
+k_press $cw.noise.hdr ; b_wait $cw
+wm geometry $cw +200+0
+b_wait $cw
+set k3end [expr {[winfo rooty $cw] + [winfo height $cw] - 100}]
+set ::ROOM [list 0 $k3end]
+check "K3 the dialog at the top of a room that ends 100 above its lower edge, the\
+ section open, Add pressed: the form scrolls, and the new source's Target picker, its\
+ first and its last field are in view, and so is the Add button; the last rows stay\
+ in view" \
+  [k_added $cw $k3end] {1 1 1 1 1 {1 1 1 1}}
+proc k_brought {room} {
+  set cw [c_open]
+  set ::ROOM [list 0 $room]
+  k_press $cw.types.tran ; b_wait $cw
+  k_press $cw.noise.hdr ; b_wait $cw
+  raise $cw ; update
+  return [concat [list [b_seen $cw.noise.hdr] [b_seen $cw.noise.bar.add]] \
+                 [lrange [k_added $cw $room] 1 end]]
+}
+check "K4 rooms of 720 and of 672: the triangle pressed, it and the Add bar are in\
+ view; Add pressed: the Target picker, the first and the last field of the new source\
+ and the Add button are in view; the last rows stay in view" \
+  [list [k_brought 720] [k_brought 672]] \
+  {{1 1 1 1 1 1 {1 1 1 1}} {1 1 1 1 1 1 {1 1 1 1}}}
+
+## K5 (R5): the form asks for the same WIDTH in both layouts. A dialog whose width Tk
+## follows (the window manager made it shorter, as a drag of its lower border does)
+## got 13 pixels narrower at the next click, because its rows in the two frames asked
+## for less width than in the one grid. A suite sizes with `wm geometry`, which holds
+## the width too, so what it can read is the cause: what the dialog asks for. (The
+## resize from the window manager's side was tried by hand: the close pass of the
+## receipt.)
+set cw [c_open]
+$cw.types.tran invoke ; b_wait $cw
+## a status sentence long enough to give the dialog its width, as the product's own
+## sentence for tran does on the user's bench (column 1), beside `Options…` (column 0)
+$cw.status configure -text [string repeat {a sentence of the status line } 4]
+b_wait $cw
+set k5w [winfo reqwidth $cw] ; set k5h [winfo height $cw]
+wm geometry $cw [winfo width $cw]x[expr {$k5h - 150}]
+b_wait $cw
+set k5s [fitq ase::ui::fit_scrolls $cw]
+set k5a [winfo reqwidth $cw]
+check "K5 tran with a status sentence that gives the dialog its width, dragged 150\
+ shorter so that it scrolls: it asks for the width it asked for before, and is as\
+ wide" \
+  [list $k5s [expr {$k5a == $k5w}] [expr {[winfo width $cw] == $k5w}]] {1 1 1}
+
+## K6 (R6): a size set by a script low on the screen, which the window manager answers
+## by moving the dialog up, leaves `wm geometry` saying the old place. The next click
+## that moves rows must still end inside the room.
+set cw [c_open]
+$cw.types.tran invoke ; b_wait $cw
+set k6sh [winfo screenheight $cw]
+wm geometry $cw +200+[expr {$k6sh - [winfo height $cw] - 60}]
+b_wait $cw
+wm geometry $cw [winfo width $cw]x[expr {[winfo height $cw] + 120}]
+b_wait $cw
+set k6stale [expr {[winfo rooty $cw] - [lindex [split [wm geometry $cw] +] 2]}]
+$cw.noise.hdr invoke ; b_wait $cw
+set k6end [lindex [ase::ui::fit_room $cw] 1]
+check "K6 the dialog put 60 above the screen's lower edge, made 120 taller by a\
+ script, the noise section opened: its lower edge is inside the room and the last\
+ rows are in view" \
+  [list [expr {[winfo rooty $cw] + [winfo height $cw] <= $k6end}] [b_view $cw]] {1 {1 1 1 1}}
+puts "  K6 `wm geometry` said the frame [expr {$k6stale}] above the window before the click"
 
 ## ── D: THE USER DRAGS THE DIALOG SHORTER THAN ITS FORM, AND TALLER AGAIN ───────
 set cw [c_open]

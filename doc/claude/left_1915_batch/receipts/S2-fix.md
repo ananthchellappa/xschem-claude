@@ -153,3 +153,51 @@ skips the refusals then is a defect either way.
 Nothing of the item. The throwaway HOME of the probes was removed at the end; the share
 directory of the unrepaired code (`/home/analog/gbs15/R3/S/base_src`) is kept for seeing the
 reds again.
+
+## Close pass (after the second reader, its finding 4: R4)
+
+6 December 2026, on top of `af53cce37`, uncommitted.
+
+**What the reader found.** My decision 3 (the box stays clear after an axis comes back) made
+the form reach by itself a state that took an untick to reach before: box ticked, axis
+deleted, another added: box clear, note empty, `Run Campaign` live, and there `Run Campaign`
+runs without the refusals of a ticked campaign (the older defect; on the user's bench it ran
+two points into the shared directory that the ticked box refuses).
+
+**Changed.** `ase::ui::camp_sync` remembers a tick the user set while the form is open
+(`dlg(<key>,camp,want)`, set when the form takes the tick off for want of an axis, cleared by
+`ase::ui::campaign_dialog`). With no axis the box is clear and greyed with the sentence, as
+before; when an axis is there again the box is ticked again and the note is the ticked
+campaign's, refusals included. A box the user cleared stays clear (it can only be cleared
+while there is an axis, and nothing is remembered then). A bench stored as on with no axes
+opens with the tick remembered too, so an axis added in that form ticks the box. `OK` with no
+axis still stores off (`ase::ui::camp_form_state`, unchanged). The two sentences of
+`ase::ui::lbl_camp_cleared` say that the box is ticked again when the campaign has an axis.
+The unticked `Run Campaign` itself is NOT changed; it is Open 1 of the issue, as the reader
+measured it.
+
+**In the user's form** (probe `p13.tcl`, `logs/r4_new.txt`, 1366x768): axis, box ticked:
+`tick=1`, the note `this bench names no run directory, so a campaign would build its shards
+in the directory every other cell shares`, Run greyed; the axis deleted: `tick=0`, box
+greyed, the cleared sentence over the no-axes sentence; an axis added again: `tick=1`, the
+same refusal in the note, Run greyed. The box cleared by the user, the axis deleted and added
+again: `tick=0`, box can be set.
+
+**Rows.** T7, new, in `test_ase_campaign_tick_needs_axis_1928` (now 10 checks on the display
+arm): the tick comes back with the axis, the note says what the campaign will run, `OK`
+stores it on; a box the user cleared stays clear through the same delete and add. Red on the
+first cut: `{{0 0} {0 1} 0 0 1 {0 1}}` (`logs/red_cut1_test_ase_campaign_tick_needs_axis_1928.log`).
+Rows GR13 and GS5 of `test_ase_campaign_gui_1464` follow: the lines that ticked the box again
+by script are taken out, the rows are as they were before the issue, with a comment that the
+tick comes back by itself. GS4 stays as adapted (the refusal first, the sentence about `Add…`
+under it).
+
+**Run again:** as in the table of `S1-fix.md`'s close pass: this suite 10 (display), 3 (no
+display), also on 1366x768 and with no window manager; `test_ase_campaign_gui_1464` 164 and
+78; `test_ase_real_sim_1920` 93 and 89; `test_startup_quiz` 415 and 330 (the explanation of
+`campaign-tick-needs-axis` now says the box is ticked again when an axis is back);
+`test_issue_stamp` 102 and 102.
+
+**Decisions that are the user's now** (the issue's Open list): the unticked `Run Campaign`;
+the sentences; a stored on-with-no-axes rewritten only by `OK`; the form 40 pixels taller.
+The old decision 3 is gone.

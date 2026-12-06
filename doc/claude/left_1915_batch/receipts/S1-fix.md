@@ -228,3 +228,79 @@ paragraph above it.
   removed at the end; `start.sh` says in its head how to make it again. `base_src` (symlinks to
   the copy's `src/` and the `ase_window.tcl` of `HEAD`) is kept, so the reds can be seen again
   with the command above.
+
+## Close pass (after the second reader, `/home/analog/gbs15/driver/verify_S.md`)
+
+6 December 2026, 12:06 to 12:42 MST, on top of the checkpoint `af53cce37`, uncommitted. The
+reader's findings were read in full and its two pictures looked at
+(`/home/analog/gbs15/R3/Sv/logs/a_a1366_2open_crop.png` against `a_a1920_2open_crop.png`: the
+`Enable` box gone under the status sentence where the form scrolls).
+
+| | finding | cause, by proc | cure | row (red on the first cut) |
+|---|---|---|---|---|
+| R1 | `Enable` hidden under the status sentence whenever the form scrolls | the sheet's column 0 had no widget of its own once `Options…` was in `fitpin` (`ase::ui::fit_enter` copied the weights, not the widths) | `ase::ui::fit_columns`: each column of both frames gets, as its least width, the widest widget that stands in it alone in either | K1: every analysis type, plain and scrolling: `Enable`, status, `Options…`, `Detect`, `OK`, `Cancel` each the window at their own centre, no two boxes overlap. Red: `enable is not the window at its own centre`, `enable and status overlap`, … for every type |
+| R2 | a refused `OK` in a form scrolled down: the reason above the dialog's top | the status line (row 2) scrolled with the form | **taken: the row is pinned.** `ase::ui::fit_arm $w {2 8 9}`: while the form scrolls, `Enable` and the status line stand above `Options…`; a dialog that shows all of its form is as before. And the field named is scrolled into view by `ase::ui::chana_ok` itself (`ase::ui::fit_see`), not by the focus alone | K2: scrolled to the end, `abc` in Stop time, `OK`: the sentence wholly inside dialog and room, at its own centre, Stop time in view. Red: `{1 0 1 0 0 1 …}` |
+| R3 | after `Add` on a small screen the new fields under the fold | nothing scrolled for rows that came | `ase::ui::fit_reveal` (from `ase::ui::fit_height_do`): the widgets that were not there at `ase::ui::fit_mark` are scrolled into view, never past the first of them, not past the pressed control (`ase::ui::fit_clicked`) when both have room | K3 (the room ends 100 above the dialog's lower edge; red: first and last field not in view), K4 (rooms of 720 and 672, the two small screens less 48: green on the first cut too, this bench's form is shorter than the user's) |
+| R5 | 13 px narrower at the next click after the window manager made the dialog shorter | the two frames asked for less width than the one grid (776 for 789), and Tk follows the asked width of a dialog the window manager sized | the same `ase::ui::fit_columns`; `ase::ui::fit_strut` now asks the one grid's width | K5: what the dialog asks for, plain and scrolling (red: `{1 0 1}`). **From the window manager's side: no `xdotool`, no `wmctrl` here, so the reader's way** (`wmresize.py`, probe `p11.tcl`, the user's form, 1366x768): first cut `789x370` then the triangle `776x699`; now `789x699`, Add `789x699` (`logs/r5_new.txt`, `r5_cut1.txt`) |
+| R6 | `OK`/`Cancel` 21 px off the screen after a script-set size that openbox answered with a move | `ase::ui::fit_pos` read the place from `wm geometry`, which was stale | `ase::ui::fit_pos` = the window's real place (`winfo rootx`, `winfo rooty`) less the frame; the frame's border and title bar measured once (`ase::ui::fit_ext`) | K6: 60 above the screen's edge, made 120 taller by a script, the triangle: lower edge inside the room. Red: `{0 {1 0 1 1}}`; the row prints how stale `wm geometry` was (65) |
+| R7 | text | | issue 1925: Open 1 to 4 are the reader's finding 7 with its numbers; Limits name the Windows X server and where the helper depends on the window manager | |
+
+**Why pinned, for R2.** The other way (scroll so that the sentence and the field are both seen)
+cannot hold when the field is far below the sentence: on 1280x720 the view is about 570 high
+and a field of a noise source is further than that from row 2. Pinned costs the tall screen
+nothing: a dialog that shows all of its form keeps `Enable` and the status line above the
+form. What a designer sees on a small screen: `Enable` and the sentence just above `Options…`
+(where Cadence's form has `Enabled`). Picture: `logs/c1366_refused_crop.png`. The same choice
+for the family: Measurements row 3 (`Enable`, status), Convergence row 5 (the note), Campaign
+Axis row 5 (the note).
+
+**In the user's form after the repairs** (probe `p12.tcl`, `logs/c1366.txt`, `c1280.txt`;
+1366x768 and 1280x720): section open, scrolling: `Enable` at x 584 to 673 in view, the status
+from x 711, both in view; Add: offset 83 (131 on 1280), Target picker, first and last field
+and the Add button in view; `abc`, scrolled to the end, `OK`: the sentence `This tran analysis
+cannot read 'abc' as a number for 'Stop time (s)'.` in view at 613 of a dialog from 20 to 719,
+Stop time in view, the keyboard in it.
+
+**Rows.** `test_ase_form_buttons_in_view_1925` now has 22 checks (K1 to K6 new; C2 puts the
+form back at its top first, since `Add` now scrolls its fields into view). On the first cut
+(`XSCHEM_SHAREDIR=/home/analog/gbs15/R3/S/cut1_src`, `ase_window.tcl` of `af53cce37`):
+`5 FAILED (17 passed)`: K1, K2, K3, K5, K6 (`logs/red_cut1_test_ase_form_buttons_in_view_1925.log`).
+K4 is green there, said above.
+
+**Run again**, one at a time, `AUDIT_DISPLAY=private`, low priority (`logs/cp_*`), all `PASS`:
+
+| suite | display | no display |
+|---|---|---|
+| test_ase_form_buttons_in_view_1925 | 22; three times in a row 3/3; `AUDIT_SCREEN=1366x768x24` 22; `AUDIT_WM=none` 22 | 0 checks, 1 `skip:` |
+| test_ase_campaign_tick_needs_axis_1928 | 10; 1366x768 10; no window manager 10 | 3 (+1 `skip:`) |
+| test_ase_dialogs | 408 | 38 |
+| test_ase_campaign_gui_1464 | 164 | 78 |
+| test_ase_real_sim_1920 | 93 | 89 |
+| test_ase_trnoise_gui_1467 | 65 | 19 |
+| test_ase_conv_gui_1460 | 105 | 45 |
+| test_startup_quiz | 415 | 330 |
+| test_issue_stamp | 102 | 102 |
+| test_ase_meas_in_measures_1768, test_ase_persist, test_ase_window, test_ase_interact, test_ase_optsheet_1441 | 189, 172, 392, 83, 105 | not run again |
+
+The last edit of the helper (one line of `ase::ui::fit_idle`: what `ase::ui::fit_mark` noted
+is dropped before a look that is no action) came after the first of these runs; the suites
+that open an armed dialog were run again after it (`logs/cpz_*`, the three-in-a-row run and
+the two other arms included): the same verdicts. `test_ase_real_sim_1920` and
+`test_startup_quiz` were not run again after that line.
+
+`test_startup_quiz` went red once on the way (the proof of `form-buttons-stay-in-view` named
+the pinned rows `{8 9}`, and its explanation then ran 20 characters over the budget); the
+question now says that `Enable` and the status line stay too. The full regression was not run.
+
+**Files changed in the close pass:** `src/ase_window.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_ase_form_buttons_in_view_1925.tcl`,
+`tests/headless/test_ase_campaign_tick_needs_axis_1928.tcl`,
+`tests/headless/test_ase_campaign_gui_1464.tcl`, `doc/claude/specs/ase_l.md`,
+`doc/claude/TEST_LESSONS.md`, both issue files, both receipts.
+
+**Left, and decisions.** Issue 1925's Open list (seven items; 5 is new: where `Enable` and
+the status line stand while the form scrolls). Not done: a row that resizes from the window
+manager's side (no tool here; the cause has row K5 and the probe above); a tooltip while the
+form scrolls; Setup and Matrix on screen; the user's Windows X server. The throwaway HOME made
+again for the probes of this pass was removed at its end; `cut1_src` (the first cut as a
+share directory) is kept beside `base_src`.

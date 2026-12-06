@@ -4966,7 +4966,9 @@ While the campaign has no axis the box `Run this bench as a campaign` cannot be 
 (`ase::ui::lbl_camp_noaxes`): press `Add…`, then the box can be ticked. The sentence is
 there whenever there is no axis, under a refusal of the seed if there is one. Deleting
 the last axis while the box is ticked clears the box, and the note says that it did
-(`ase::ui::lbl_camp_cleared`) until the campaign has an axis again. The state the form's
+(`ase::ui::lbl_camp_cleared`) until the campaign has an axis again; a tick the user set is
+remembered while the form is open, so the box is then ticked again as the user left it and
+the note is the ticked campaign's own, while a box the user cleared stays clear. The state the form's
 `OK` stores and its `Run Campaign` reads (`ase::ui::camp_form_state`) is never on with no
 axes, whoever set the tick's variable.
 
@@ -5007,7 +5009,16 @@ height meanwhile. A row of weight (the Measurements list) gives way first, as be
 the rows are moved only when the window is shorter than the form by more than such rows
 can lose (`ase::ui::fit_elastic`).
 
-Armed: Choose Analyses (`Options…`/`Detect` and the button bar stay; every rebuild, the
+Each column is as wide in the two frames as in the one grid (`ase::ui::fit_columns`), so the
+dialog asks for the same width in both layouts and no widget is drawn over its neighbour.
+The rows a click brings are scrolled into view (`ase::ui::fit_reveal`), the pressed control
+kept in view beside them when both have room. The row a refusal of `OK` is written in stays
+with the buttons while the form scrolls (in Choose Analyses: `Enable` and the status line).
+The frame's place is the window's real place less the frame (`ase::ui::fit_pos`), not what
+`wm geometry` says, which goes stale after a size set by a script that the window manager
+answers with a move.
+
+Armed: Choose Analyses (`Enable` with the status line, `Options…`/`Detect` and the button bar stay; every rebuild, the
 noise section's triangle, Add, Delete, a pick of another source or kind, and a mode pick
 give the height), Campaign Axis (kind and distribution), Convergence, Measurements.
 Rows: `test_ase_form_buttons_in_view_1925.tcl` (display arm), which answers for

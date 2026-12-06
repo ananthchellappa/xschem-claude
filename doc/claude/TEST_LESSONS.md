@@ -780,7 +780,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **`winfo x` and `winfo y` of a toplevel are not what `wm geometry` takes back.** Under
   openbox they answered the place of the dialog's own window, the title bar not counted,
   so a position made from them walked the window down by its title bar and right by its
-  border at every call. Read the frame's place out of `wm geometry` (`ase::ui::fit_pos`).
+  border at every call. And the place `wm geometry` gives goes stale after a size set
+  by a script that openbox answers with a move (row K6 of
+  `test_ase_form_buttons_in_view_1925`: 65 off). Take the window's real place (`winfo
+  rootx`, `winfo rooty`) less the frame, the frame measured once (`ase::ui::fit_pos`,
+  `ase::ui::fit_ext`).
 - **A suite cannot change the screen: give the product ONE proc that says how much room
   there is and let the suite answer for it** (`ase::ui::fit_room`, rows A to F of
   `test_ase_form_buttons_in_view_1925`). And stand the dialog away from where openbox
@@ -791,15 +795,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   after `update idletasks`**: "did this call change the height" then reads no, and a
   rule that moves a window only when it grew never moves it. Compare with the height
   taken before the rows moved (`ase::ui::fit_mark`, the `h0` of `ase::ui::fit_height`).
+- **A row about a layout that moves rows reads the rows it did NOT mean to move as
+  well.** The first cut of issue 1925 handed the last rows of a form to another frame;
+  the status sentence was then drawn over the `Enable` box, and every row read the
+  buttons and the last field. Row K1 asks, for every analysis type and in both layouts,
+  that each control is the window at its own centre (`winfo containing`) and that no
+  two boxes overlap. A width that depends on who set the size (row K5) is read as what
+  the dialog ASKS for: a suite sizes with `wm geometry`, which holds the width.
+- **A suite's bench is not as tall as the user's.** A row at the user's screen size
+  (a room of 720) was green on a defect the user's bench shows, because this bench's
+  form is about a hundred pixels shorter. Make the room relative to the form (row K3:
+  it ends 100 above the dialog's lower edge) and keep the faithful size beside it (K4).
 - **A click helper that ends in `<Leave>` raises on the button that closes its own
   dialog**: OK destroys the dialog in the release, and `event generate` on the dead
   button says `bad window path name`. Test `winfo exists` before the Leave (`t_click` of
   `test_ase_campaign_tick_needs_axis_1928`).
 - **A row that empties a form's list and fills it again must set again what the form
-  takes off with the last entry.** The Campaign form clears its tick when the last axis
-  goes (issue 1928); rows GR13 and GS5 of `test_ase_campaign_gui_1464` set the axes to
-  nothing and back and found a campaign that was off (GR13's then RAN where the row
-  wanted a refusal, and left its column in the index for rows GT2 and GT3b).
+  takes off with the last entry, unless the form puts it back.** The Campaign form
+  clears its tick when the last axis goes (issue 1928). In the first cut it stayed
+  clear, and rows GR13 and GS5 of `test_ase_campaign_gui_1464`, which set the axes to
+  nothing and back, found a campaign that was off (GR13's then RAN where the row wanted
+  a refusal, and left its column in the index for rows GT2 and GT3b). A red like that in
+  an old row is a finding about the product first: the second reader read it as one, and
+  the form now ticks the box again when an axis is back.
 
 ## 4. `xschem` command and data traps
 

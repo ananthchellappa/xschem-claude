@@ -2013,18 +2013,19 @@ startup_quiz::add form-buttons-stay-in-view {
        bottom of the dialog and the fields above them scroll.}
   ok  true
   why {The dialog grows with its rows while the screen has room, moving up no further than it
-       must. Past that, the two button rows stay at its bottom edge and the form scrolls
-       behind a scrollbar; the wheel scrolls it, and a field reached with Tab is brought into
-       view. A dialog dragged shorter than its form does the same. Campaign Axis,
-       Convergence and Measurements follow the rule too.}
+       must. Past that, Enable with the status line and the two button rows stay at its
+       bottom edge and the form scrolls behind a scrollbar; the wheel scrolls it, and the
+       fields a click brings, or one reached with Tab, come into view. A dialog dragged
+       short does the same, and so do Campaign Axis, Convergence and Measurements.}
   proof {[P_proc ::ase::ui::fit_height] && [P_proc ::ase::ui::fit_room]
-         && [P_body ::ase::ui::choose_analyses {ase::ui::fit_arm $w {8 9}}]
+         && [P_body ::ase::ui::choose_analyses {ase::ui::fit_arm $w {2 8 9}}]
          && [P_body ::ase::ui::fit_enter {scrollbar $sb -orient vertical}]
          && [P_body ::ase::ui::chana_show {ase::ui::fit_height}]
          && [P_body ::ase::ui::nz_toggle {ase::ui::fit_height}]
          && [P_body ::ase::ui::nz_add {ase::ui::fit_height}]
          && [P_body ::ase::ui::fit_wheel {fit_yview}]
          && [P_body ::ase::ui::fit_see {fit_place}]
+         && [P_body ::ase::ui::fit_height_do {ase::ui::fit_reveal}]
          && [P_body ::ase::ui::camp_axis_kind_changed {ase::ui::fit_height}]
          && [P_body ::ase::ui::conv_sync {ase::ui::fit_height}]
          && [P_body ::ase::ui::meas_show {ase::ui::fit_height}]}
@@ -2037,14 +2038,15 @@ startup_quiz::add campaign-tick-needs-axis {
        before the campaign has an axis, and OK then stores the campaign as switched on.}
   ok  false
   why {A campaign needs an axis. With none the box cannot be set and the form says to press
-       Add... first; deleting the last axis clears the box, and the form says that it did.
-       A bench stored the old way, on with no axis, runs once as it always did, and OK in
-       the form stores it as off.}
+       Add... first; deleting the last axis clears the box, the form says that it did, and
+       the box is ticked again when an axis is back. A bench stored the old way, on with
+       no axis, runs once as it always did, and OK in the form stores it as off.}
   proof {[P_proc ::ase::ui::lbl_camp_cleared]
          && [P_body ::ase::ui::camp_sync {$w.on configure -state disabled}]
          && [P_body ::ase::ui::camp_form_state {if {![llength $axes]} { set en 0 }}]
          && [P_body ::ase::ui::lbl_camp_noaxes {to add one}]
          && [P_body ::ase::ui::camp_note {ase::ui::lbl_camp_cleared}]
+         && [P_body ::ase::ui::camp_sync {camp,want}]
          && [ase::campaign_enabled {sweep {enabled 1 axes {}}}] == 0
          && [ase::ui::lbl_camp_enabled] eq {Run this bench as a campaign}}
 }

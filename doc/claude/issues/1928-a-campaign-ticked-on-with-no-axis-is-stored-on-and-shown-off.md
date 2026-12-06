@@ -1,6 +1,6 @@
 # 1928 — A campaign ticked on with no axis is stored on and shown off
 
-**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=4`
 
 Item S2 of the third round of the batch `doc/claude/left_1915_batch/`. The user's answer of
 6 December 2026 to the card about it: "The tick needs an axis: with no axis the tick cannot
@@ -35,13 +35,18 @@ last axis went. So the box could say on while the bench ran once.
   the seed (it used to give way to one).
 - **Deleting the last axis while the box is ticked clears the box**, and the note says so
   above that sentence: ""Run this bench as a campaign" was cleared: a campaign needs an
-  axis." (`ase::ui::lbl_camp_cleared`). It stays until the campaign has an axis again. The
-  box is not ticked again by itself when an axis comes back: the user ticks it.
+  axis. It is ticked again when the campaign has one." (`ase::ui::lbl_camp_cleared`).
+- **A tick the user set is remembered while the form is open.** When the campaign has an
+  axis again the box is ticked again as the user left it, and the note is the ticked
+  campaign's own, refusals included. A box the user cleared stays clear. (The first cut left
+  the box clear after the second `Add…`, with an empty note and `Run Campaign` live; the
+  second reader showed that the form then reached by itself a state that took an untick to
+  reach before, see Open 1.) `OK` with no axis still stores the campaign as off.
 - **A bench already stored as on with no axes** (the form before this wrote that) runs once,
   as it always did, for every reader. The form shows it with the box clear and says: "This
-  bench is stored with its campaign switched on and no axis. It runs once; OK stores the
-  campaign as switched off." `OK` then stores what the form shows; `Cancel` and merely
-  loading the state rewrite nothing.
+  bench is stored with its campaign switched on and no axis. It runs once. OK stores the
+  campaign as switched off; with an axis added first the box is ticked again." `OK` then
+  stores what the form shows; `Cancel` and merely loading the state rewrite nothing.
 - **The scripted road.** `ase::ui::camp_form_state` never answers on with no axes, whoever set
   the box's variable, so the form's `OK` (`ase::ui::camp_ok`) and its `Run Campaign` cannot
   store it; a script that sets the variable and syncs the form sees the box cleared and the
@@ -58,28 +63,41 @@ N3 need no window: what the form's writer stores when a script sets the tick wit
 what the readers answer for a bench stored as on with no axes, a campaign with an axis as
 before. T1 to T6 click the form: the box with no axis, with an axis added through `Add…`,
 the last axis deleted with the box ticked, the bench stored the old way (Cancel, then OK),
-the variable set by a script, and what must not change. Each reads the box and the note
+the variable set by a script, what must not change, and (T7) the tick coming back with the
+axis while a box the user cleared stays clear. Each reads the box and the note
 after the click, what `OK` stored, and the form opened again.
 
-Rows GR13, GS4 and GS5 of `tests/headless/test_ase_campaign_gui_1464.tcl` were written for the old form:
-they emptied the list of axes by script with the box ticked, filled it again and expected
-the box still ticked (GR13's second leg, GS5), or expected the refusal of a seed to stand
-alone in the note with no axis (GS4). They now tick the box again after putting an axis
-back, as a user must, and GS4 reads the refusal as the first line with the sentence about
-`Add…` under it.
+Row GS4 of `tests/headless/test_ase_campaign_gui_1464.tcl` was written for the old form: with
+no axis it expected the refusal of a seed to stand alone in the note. It now reads the
+refusal as the first line with the sentence about `Add…` under it. Rows GR13 and GS5 empty
+the list of axes by script with the box ticked and fill it again; they are as they were
+(the tick comes back with the axis), with a comment that says why they still hold.
 
 ## Limits
 
-- The words of the sentences are new and are the user's to change (Open 1).
+- The words of the sentences are new and are the user's to change (Open 2).
 - A bench stored as on with no axes is not repaired when it is loaded, only when the user
-  presses `OK` in the form (Open 2).
+  presses `OK` in the form (Open 3).
 - `Run Campaign` in the form was already greyed with no axis (no point to run) and still is.
 
 ## Open (the user's to decide)
 
-1. **The sentences** quoted above.
-2. **A bench stored as on with no axes is rewritten only by `OK` in the form.** Chosen so
+1. **`Run Campaign` with the box clear** (older than this issue, the same on the build
+   before; not changed here). As the second reader measured it on the user's bench
+   (`/home/analog/gbs15/R3/Sv/logs/f_new.txt`, `f_old.txt`): axis `temp` as a design
+   variable, values `1 2`. Box ticked: `Run Campaign` greyed, the note says `this bench names
+   no run directory, so a campaign would build its shards in the directory every other cell
+   shares` and `'temp' is not a parameter in this simulator, so sweeping it as a design
+   variable would run every point at the same temperature and say nothing`. Box clear: the
+   note is empty, `Run Campaign` is live; pressed, it ran `2 of 2 done — 2 ran, 0 failed`
+   (21 s; 26 s on the build before) and wrote `campaign/index.tsv` with two shards in the
+   shared simulations directory. Both refusals skipped. What a designer sees: a campaign
+   that "worked", in the directory the form would have refused, sweeping nothing. To decide:
+   whether `Run Campaign` may run a campaign whose box is clear at all, and that it gets the
+   checks of a ticked one if it may.
+2. **The sentences** quoted above.
+3. **A bench stored as on with no axes is rewritten only by `OK` in the form.** Chosen so
    that loading a state or pressing `Cancel` never changes a state file. Other way: rewrite
    it when the state is loaded.
-3. **After the last axis was deleted and another one added, the box stays clear** until the
-   user ticks it. Other way: tick it again, since the user had ticked it before.
+4. **The Campaign form opens 40 pixels taller** (`943x424`, before `943x384`, the reader's
+   measure): the longer sentence for a campaign with no axis.

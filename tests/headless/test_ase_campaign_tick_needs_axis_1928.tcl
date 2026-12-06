@@ -124,7 +124,7 @@ t_store {}
 
 ## ── T: THE FORM ────────────────────────────────────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: T1 T2 T3 T4 T5 T6 the Campaign form on a display (no DISPLAY)"
+  puts "skip: T1 T2 T3 T4 T5 T6 T7 the Campaign form on a display (no DISPLAY)"
 } else {
   ase::open_state glib bench ngspice_state1
   update
@@ -289,6 +289,38 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
           [ase::state_get [t_sweep] enabled] [ase::state_get [t_sweep] seed] \
           [llength [ase::state_get [t_sweep] axes]]] \
     {{enabled 0 axes {} seed 4242} 1 4242 1 {0 1} 0 4242 1}
+  catch {ase::ui::camp_cancel $gkey}
+
+  ## T7 (review, R4): a tick the USER set comes back with the axis. Ticked, the axis
+  ## deleted, another added: the box is ticked again and the note is the ticked
+  ## campaign's, so nothing runs without the checks of a ticked campaign. A box the
+  ## user cleared stays clear through the same delete and add.
+  t_store {}
+  t_open
+  t_add_axis
+  t_click $gw.on
+  $gw.ax.tv selection set [lindex [$gw.ax.tv children {}] 0]
+  update
+  t_click $gw.ax.b.del
+  set t7a [t_box]
+  t_add_axis
+  set t7b [t_box]
+  set t7n [t_note]
+  t_click $gw.btns.proceed
+  set t7s [t_sweep]
+  t_open
+  t_click $gw.on
+  $gw.ax.tv selection set [lindex [$gw.ax.tv children {}] 0]
+  update
+  t_click $gw.ax.b.del
+  t_add_axis
+  check "T7 the box ticked, the axis deleted (the box clear and greyed), an axis added\
+ again: the box is ticked again, the note says what the campaign will run, and OK\
+ stores it on; the same delete and add after the user cleared the box leaves it\
+ clear, and it can be set" \
+    [list $t7a $t7b [string match {campaign: 2 points*} $t7n] \
+          [ase::state_get $t7s enabled] [llength [ase::state_get $t7s axes]] [t_box]] \
+    {{0 0} {1 1} 1 1 1 {0 1}}
   catch {ase::ui::camp_cancel $gkey}
 }
 
