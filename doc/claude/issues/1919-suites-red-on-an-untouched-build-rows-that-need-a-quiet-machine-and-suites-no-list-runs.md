@@ -1,6 +1,6 @@
 # 1919 — Suites red on an untouched build, rows that need a quiet machine, and suites no list runs
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=8`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=7`
 
 Stage D of the batch `doc/claude/left_1915_batch/`. It cures item 13 of issue 1915 and what
 crews A, B and C of the same batch handed over (suites that leave files in the tree they run
@@ -11,7 +11,8 @@ and the two suites of the driver's baseline run are the second pass of this stag
 Nothing under `src/` changed, in either pass. Every red row of this stage turned out to be
 the row, its fixture or its launcher, with three exceptions that are the product: `G2sens`
 (the user's to decide), an abort the second pass ran into, and what the OP Analyzer does
-with a solve that is not answered (both under "Open"). The measurements, the probes and the runs are in
+with a solve that is not answered (all three under "Open"; the first and the third are
+closed there since the second round). The measurements, the probes and the runs are in
 `doc/claude/left_1915_batch/receipts/D-fix.md`.
 
 ## Item 13: for each red row, the product or the row
@@ -381,15 +382,25 @@ about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` change
    `hcases` alone**: on the display arm it dies there. For the user: the defect is wider
    than the netlister (any code that trusts `xctx` across an event loop while a window
    with no widget is current; `hier_psprint()` has the same shape).
-2. **OP Analyzer: a solve that is not answered undoes the user's last choice, and the
-   sentence that says so is gone one solve later.** Measured: with ID chosen and the
-   request not answered, the window is back at VGS given, and the status line reads
-   `solved in 9.7 ms` within the same wait; "that point could not be solved (...): inputs
-   put back, loading again ..." was on it only while the models loaded. Two decisions that
-   are the user's: whether that sentence stays until the next change (as the sentence of a
-   size the models refuse does when ngspice kept its circuit), and whether the limit stays
-   a fixed 5 s of wall time (`solve_timeout_ms` in `src/opa.tcl`) or follows the simulator
-   (its own processor time, or its being alive).
+2. **Closed (item K2 of the second round, 6 December): OP Analyzer: a solve that is not
+   answered undoes the user's last choice, and the sentence that said so was gone one
+   solve later.** Measured before: with ID chosen and the request not answered, the window
+   was back at VGS given, and the status line read `solved in 9.7 ms` within the same
+   wait; "that point could not be solved (...): inputs put back, loading again ..." was on
+   it only while the models loaded. The sentence of a size the models refuse was as
+   short-lived when ngspice had lost its circuit, and stayed when ngspice had kept it.
+   Two decisions were the user's, and both are taken. **The sentence stays until the next
+   change: built.** What was put back is now the engine's held sentence (`opa::note`,
+   set in `opa::_solved`): after the load and the solve that follow, the line reads "that
+   point could not be solved (no answer within 5000 ms): inputs put back to the last point
+   that solved", or "the models have no device for L = 500: put back" with either
+   ngspice, and the user's next change takes it off. Rows E10b to E10e and E12c to E12f
+   of `test_opa_engine`, L13p and L13q of `test_opa_window`; the tip `opa-put-back`; the
+   spec's section 3.4. **The limit: decided, a fixed 5 s of wall time**
+   (`solve_timeout_ms` in `src/opa.tcl`); nothing was built for it, and it does not follow
+   the simulator's own processor time or its being alive. Receipt:
+   `doc/claude/left_1915_batch/receipts/K2-fix.md`. This item is not counted in the
+   stamp's `open=` any more.
 3. **Closed (item K1 of the second round, 6 December): `test_ase_dialogs` row G2sens was
    red on the display arm, and it was the product.** The Choose Analyses form for `sens`
    showed the four AC boxes (sweep, points, start, stop) whatever the mode was, because

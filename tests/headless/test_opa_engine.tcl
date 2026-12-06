@@ -1038,7 +1038,7 @@ proc servers_up {} {
   return $n
 }
 
-set E_ROWS {P1 P2 E1 E2 T3 T3b E4 E5 E6 E7 E8 E9 G1 G1b G2 G3 G3b E15 G4 G5 G6 G7 E10 E11 G9 E12 E12a E12b E13 E13b E13c E13d G8 G8b G10 E14}
+set E_ROWS {P1 P2 E1 E2 T3 T3b E4 E5 E6 E7 E8 E9 G1 G1b G2 G3 G3b E15 G4 G5 G6 G7 E10 E11 E10b E10c E10d E10e G9 E12 E12c E12d E12e E12f E12a E12b E13 E13b E13c E13d G8 G8b G10 E14}
 set e_from [llength $ran]
 if {!$have_models} {
   foreach r [linsert $E_ROWS 0 E0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -1225,6 +1225,43 @@ if {!$have_models} {
     check {E11 the ngspice that lost its circuit is gone, and the models were loaded again} \
       [list [gone $g] [regexp {loading again} [join $::said |]]] {1 1}
   }
+  ## WHAT WAS PUT BACK IS SAID UNTIL THE USER'S NEXT CHANGE (item K2 of the second
+  ## round of the 1915 batch; issue 1919, Open 2). The sentence is the engine's
+  ## held one (opa::note): with an ngspice that kept its circuit it always
+  ## stayed, with one that was loaded again the solve after the load wrote
+  ## "solved in ..." over it. E10b reads the line with whichever ngspice this
+  ## is; E10d has the load on its path with every simulator: an ngspice that
+  ## keeps its circuit is made to lose it (the request drops it before the size
+  ## is sent), any other loses it by itself at one more size it has no device
+  ## for.
+  set held10 {the models have no device for L = 500: put back}
+  check {E10b the sentence about the size that was put back is still on the status line after the solve that followed, whether ngspice kept its circuit or was loaded again} \
+    [list [opa::status $id] [lindex $::said end] [opa::note $id]] [list $held10 $held10 $held10]
+  opa::set_input $id L 0.25; opa::wait $id
+  check {E10c the user's next change takes that sentence off: the line is the new solve's own} \
+    [list [inp $id L] [regexp {^solved in [0-9.]+ ms$} [opa::status $id]] [opa::note $id]] {0.25 1 {}}
+  opa::set_input $id L 0.2; opa::wait $id
+  set g2 $::opserver::S($::opa::A($id,srv),pid)
+  if {[dict get [opserver::capabilities $::opa::A($id,srv)] safereset_version] ne {}} {
+    set l10 0.3
+    set held10d {the models have no device for L = 0.300: put back}
+    set ::opa::A($id,pre_solve) {remcirc}
+  } else {
+    set l10 400
+    set held10d {the models have no device for L = 400: put back}
+  }
+  set ::said {}
+  opa::set_input $id L $l10
+  slow_off $id
+  set st [opa::wait $id]
+  check {E10d an ngspice that has lost its circuit at a change of a size is loaded again, the size is put back, and the sentence that says so is still on the line when the point is solved again} \
+    [list $st [inp $id L] [gone $g2] [expr {[lsearch -exact $::said "$held10d, loading again ..."] >= 0}] \
+          [opa::status $id] [lindex $::said end] [expr {[out $id id] > 0}]] \
+    [list ready 0.2 1 1 $held10d $held10d 1]
+  opa::set_input $id vgs 0.8; opa::wait $id
+  check {E10e ... and it goes with the user's next change, as with the ngspice that kept its circuit} \
+    [list [regexp {^solved in [0-9.]+ ms$} [opa::status $id]] [opa::note $id]] {1 {}}
+  opa::set_input $id vgs 0.75; opa::wait $id
   dict set ::opa::A($id,ctx) limits {L {0.15 500 {}}}
   set ::said {}
   opa::set_input $id L 600; set st [opa::wait $id]
@@ -1245,6 +1282,39 @@ if {!$have_models} {
   check {E12 a solve that is not answered in time starts a new ngspice on the inputs before it} \
     [list $st [inp $id vgs] [gone $g] [regexp {that point could not be solved \(no answer within 300 ms\)} [join $::said |]] \
           [expr {[out $id id] > 0}]] [list ready $v0 1 1 1]
+  ## The inputs were put back, and the line says so until the user's next
+  ## change: the load and the solve that follow do not write over it. On the
+  ## tree before, the solve's "solved in ..." was all that was left of it.
+  set held12 {that point could not be solved (no answer within 300 ms): inputs put back to the last point that solved}
+  set load12 [lsearch -exact $::said {that point could not be solved (no answer within 300 ms): inputs put back, loading again ...}]
+  check {E12c the sentence that the inputs were put back is still on the status line after ngspice was loaded again and the point was solved: the load said it first, and the solve did not write over it} \
+    [list [opa::state $id] [opa::busy $id] [opa::status $id] [lindex $::said end] \
+          [expr {$load12 >= 0 && $load12 < [llength $::said] - 1}] [opa::note $id]] \
+    [list ready 0 $held12 $held12 1 $held12]
+  opa::set_input $id vgs 0.8; opa::wait $id
+  check {E12d the user's next change (a value) takes it off: the line is the new solve's own, and the window goes on from there} \
+    [list [inp $id vgs] [regexp {^solved in [0-9.]+ ms$} [opa::status $id]] [opa::note $id] [expr {[out $id id] > 0}]] {0.8 1 {} 1}
+  ## the same once more, and this time the next change is a pick of what is given
+  set ::opa::A($id,pre_solve) {{shell sleep 2}}
+  set ::opa::A($id,solve_timeout) 300
+  opa::set_input $id vgs 0.7
+  slow_off $id
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
+  set st [opa::wait $id]
+  set h12 [opa::status $id]
+  opa::set_drive $id i; opa::wait $id
+  check {E12e a pick of the given quantity is such a change too: the sentence stood until it, and the pick is taken at the point that was put back} \
+    [list $st $h12 [inp $id vgs] [dict get [opa::inputs $id] drive] [regexp {^solved in [0-9.]+ ms$} [opa::status $id]] [opa::note $id]] \
+    [list ready $held12 0.8 i 1 {}]
+  opa::set_drive $id v; opa::wait $id
+  ## the control: a status that is no such sentence is not held
+  opa::set_input $id vgs [expr {$v0 + 0.03}]; opa::wait $id
+  set s12 [opa::status $id]
+  set ::said {}
+  opa::set_input $id vgs $v0; opa::wait $id
+  check {E12f the control: the line of an ordinary solve is not held, the next solve writes its own, and the engine keeps no sentence} \
+    [list [regexp {^solved in [0-9.]+ ms$} $s12] [regexp {^solved in [0-9.]+ ms$} [opa::status $id]] \
+          [expr {[lindex $::said end] eq [opa::status $id]}] [opa::note $id]] {1 1 1 {}}
   ## and when that has been tried three times in a row, it stops trying
   set ::opa::A($id,reloads) 3
   set ::opa::A($id,pre_solve) {{shell sleep 2}}
@@ -1310,7 +1380,7 @@ if {!$have_models} {
 proc dz {id k} { return [dict get [opa::design $id] $k] }
 proc reqs {id} { return $::opserver::S($::opa::A($id,srv),n) }
 proc found {id} { return [expr {[dz $id how] in {met grid}}] }
-set DZ_NUMS {1 2 3 3b 3c 4 4b 4c 4d 5 6 7 8 8b 9 9b 9c 10 10b 10c 11 11b 11c 11d 12 13 14 15 16 17 17b 18 18a 18b 18c 18d 18e 20 21 21b 21c 22 22c 22b 21d 23 23a 23b 23c 24 24a 24d 24b 24c 25 25b 25c 25d 26 27 27b 28 19 19b 19c}
+set DZ_NUMS {1 2 3 3b 3c 4 4b 4c 4d 5 6 7 8 8b 9 9b 9c 10 10b 10c 11 11b 11c 11d 12 13 14 15 16 17 17b 17c 18 18a 18b 18c 18d 18e 20 21 21b 21c 22 22c 22b 21d 23 23a 23b 23c 24 24a 24d 24b 24c 25 25b 25c 25d 26 27 27b 28 19 19b 19c}
 proc design_rows {P E} {
   global scratch exe ran DZ_NUMS
   set keep_exe $exe
@@ -1558,6 +1628,11 @@ proc design_rows {P E} {
   check "${P}17b the user's own change that is not answered in time is put back, and the knob is found from there" \
     [list $st [inp $id vds] [found $id] [expr {[relerr [out $id id] 2e-4] < 5e-3}] \
           [regexp {that point could not be solved} [join $::said |]]] {ready 0.9 1 1 1}
+  ## (the sentence about what was put back is held until the user's next change,
+  ## rows E12c to E12f; with a search on, what the search says stands in front)
+  set held17 {that point could not be solved (no answer within 300 ms): inputs put back to the last point that solved}
+  check "${P}17c with design mode on that sentence is still on the status line when the knob has been found again, behind what the search says" \
+    [list [expr {[opa::status $id] in [list $held17 "[dz $id msg]; $held17"]}] [opa::note $id]] [list 1 $held17]
 
   ## a start without an operating point
   dict set ::opa::A($id,ctx) limits {W {0.42 1010 nf} L {0.15 20.2 {}}}

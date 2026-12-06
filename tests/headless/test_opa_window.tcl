@@ -162,7 +162,7 @@ set exe {}
 catch { set s [ase::sim_status ngspice]; if {[dict get $s ok]} { set exe [dict get $s exe] } }
 set have [expr {$exe ne {} && [auto_execok stdbuf] ne {} && [auto_execok mkfifo] ne {}
                 && [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8_lvt.spice]]}]
-set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13a L13 L14 L14c L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 ZS1 ZS2 ZS2b ZS3 ZS3b ZS3c ZS4 ZS4b ZS6 ZS6b ZS6c ZS7 ZS8 ZS5 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A8d A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 T6b A7b L20 T4b L19 T7}
+set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13p L13q L13a L13 L14 L14c L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 ZS1 ZS2 ZS2b ZS3 ZS3b ZS3c ZS4 ZS4b ZS6 ZS6b ZS6c ZS7 ZS8 ZS5 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A8d A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 T6b A7b L20 T4b L19 T7}
 set l_from [llength $ran]
 if {!$have} {
   foreach r [linsert $L_ROWS 0 L0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -245,6 +245,29 @@ if {!$have} {
   ## and L14b read that day. L13a states (a) and (b) by what answered: the same
   ## ngspice as before, with one more solve to its name. A red L13 or L14b now
   ## has its reason in the row above it.
+  ##
+  ## WHAT THE USER READS WHEN THE CHOICE IS NOT ANSWERED (item K2 of the second
+  ## round of the 1915 batch; issue 1919, Open 2). The request is made too slow
+  ## for its limit, the way row E12 of test_opa_engine does it. The window is
+  ## back at VGS given, and its status line says so until the user's next
+  ## change: the load and the solve that follow do not write over it (L13p). On
+  ## the tree before, the line read "solved in ..." by the time the window was
+  ## usable again.
+  set srv12 $::opa::A($id,srv)
+  set ::opa::A($id,pre_solve) {{shell sleep 2}}
+  set ::opa::A($id,solve_timeout) 300
+  .opa.env.ri invoke
+  set ::opa::A($id,pre_solve) {}
+  set ::opa::A($id,solve_timeout) $::opa::solve_timeout_ms
+  set w12 [settle]
+  check {L13p a choice of ID that ngspice does not answer: the window is back at VGS given at the point before, solved and live, and its status line still says that the inputs were put back} \
+    [list $w12 [expr {$::opa::A($id,srv) ne $srv12}] $::opaw::W(.opa,drive) [[ent vgs] cget -state] [[ent id] cget -state] [txt vgs] \
+          [expr {[lindex [$tv item id -values] 0] ne {}}] $::opaw::W(.opa,status)] \
+    [list ready 1 v normal readonly 0.850 1 {that point could not be solved (no answer within 300 ms): inputs put back to the last point that solved}]
+  type_in vgs 0.86; settle
+  check {L13q the next value the user types takes that sentence off: the line is the new solve's own} \
+    [list [txt vgs] [regexp {^solved in [0-9.]+ ms$} $::opaw::W(.opa,status)]] {0.860 1}
+  type_in vgs 0.85; settle
   set pre13 [list [opa::state $id] [.opa.env.ri cget -state]]
   set srv13 $::opa::A($id,srv)
   set n13 $::opserver::S($srv13,n)

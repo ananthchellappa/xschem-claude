@@ -454,7 +454,16 @@ proc opa::match {id} { variable A; return $A($id,match) }
 proc opa::last_ms {id} { variable A; return $A($id,lastms) }
 proc opa::loaded_from {id} { variable A; return $A($id,loadedfrom) }
 proc opa::design {id} { variable A; return $A($id,dz) }
-## The engine's word about the last change of an input ({} when it had none).
+## The engine's word about the last change of an input ({} when it had none):
+## the sentence of a value stopped at its limit, of a size the models refuse, of
+## a point that was not answered. It is the one sentence that is HELD: the solve
+## that follows shows it in place of its own summary (opa::_solved), a load in
+## between included, and the user's next change takes it away (every door that
+## changes an input, what is given, the corner or the target, and Reset, a new
+## search and switching design mode on, empties it; switching design mode off
+## writes its own line). A sentence that says the inputs were put back is kept
+## here and nowhere else, so that it is still there when the window is solved
+## again.
 proc opa::note {id} { variable A; return $A($id,note) }
 
 ## Call `cmd <id> <what>` on every change; what is state, status, inputs, outputs
@@ -1414,14 +1423,17 @@ proc opa::_solved {id in sent senttemp changed what answer} {
     ## The inputs go back to the last ones that solved only if they are still the
     ## ones that were not answered; what the user set since (a Reset) stays.
     ## (A Reset that is waiting for its turn has armed `first`: its inputs stay.)
+    set A($id,note) {}
     if {!$wantref && !$A($id,first) && [opa::_same_inputs $A($id,in) $in]} {
       set A($id,in) $A($id,lastgood)
       ## From the inputs that solved the knob is found again.
       opa::_restale $id
       opa::_tell $id inputs
       set msg "that point could not be solved ([dict get $answer why]): inputs put back, loading again ..."
+      ## What was put back is said until the user's next change (opa::note): the
+      ## load and the solve that follow do not take it off the status line.
+      set A($id,note) "that point could not be solved ([dict get $answer why]): inputs put back to the last point that solved"
     }
-    set A($id,note) {}
     opa::connect $id
     if {$A($id,state) ne {failed}} { opa::_status $id $msg }
     return
@@ -1493,10 +1505,12 @@ proc opa::_solved {id in sent senttemp changed what answer} {
       opa::_solve $id
       return
     }
-    set A($id,note) {}
+    ## The same sentence as with an ngspice that kept its circuit, held the same
+    ## way (opa::note): it is still there after the load and the solve.
+    set A($id,note) "the models have no device for [join $bad {, }]: put back"
     opa::connect $id
     if {$A($id,state) ne {failed}} {
-      opa::_status $id "the models have no device for [join $bad {, }]: put back, loading again ..."
+      opa::_status $id "$A($id,note), loading again ..."
     }
     return
   }

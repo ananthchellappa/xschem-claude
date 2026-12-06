@@ -280,12 +280,25 @@ marks the state dirty, and the newest inputs are solved when the answer arrives
 | What | What the user gets |
 |---|---|
 | a size outside the device's limits | the value stops at the limit, with a sentence that stays through the solve (row G7) |
-| a size the models have no bin for | the size is put back and the size before it is solved again. An ngspice whose `reset` is safe still has its circuit and goes on (rows E11, SD6, SD6b); any other has lost it and is started again (row E10) |
+| a size the models have no bin for | the size is put back and the size before it is solved again. An ngspice whose `reset` is safe still has its circuit and goes on (rows E11, SD6, SD6b); any other has lost it and is started again (row E10). With either, the status line says "the models have no device for L = 500: put back" until the user's next change (rows E10b to E10e; with ", loading again ..." after it while the models load) |
 | a command of a solve that failed, as the pipe server counts them | no values, "no operating point: ..."; the next solve sends every size and the temperature again (row SD8) |
 | a current far above what the width carries | the value is cut (`imax_per_w`), with a sentence |
 | a current the device cannot carry at this bias | no values, "the device cannot carry ..." |
 | no convergence | no values, "no operating point: ..." |
-| no answer within the deadline | ngspice is started again on the inputs before; after three tries in a row the window says ngspice stopped answering, and Reset to sim starts it again (rows E12, E12a, E12b) |
+| no answer within the deadline | ngspice is started again on the inputs before, and the user's last change is undone with them (ID chosen: the window is back at VGS given). The status line says "that point could not be solved (no answer within 5000 ms): inputs put back, loading again ..." while the models load and "... inputs put back to the last point that solved" from then on, until the user's next change (rows E12, E12c to E12f; L13p and L13q of the window suite). After three tries in a row the window says ngspice stopped answering, and Reset to sim starts it again (rows E12a, E12b). The deadline is a fixed 5 s of wall time (`solve_timeout_ms`); that it does not follow the simulator is decided (issue 1919, Open 2) |
+
+**The sentence that says what was put back is held** (`opa::note`, the engine's one
+held sentence, which the sentence of a value stopped at its limit already used). The
+solve that follows a change shows the held sentence in place of "solved in ...", a load
+of the models in between included, so the line still says why the window is back on the
+earlier inputs when it is usable again. It goes with the user's next change: a value
+typed or wheeled, a pick of what is given, the gate tied or untied, another corner,
+Reset to sim, design mode switched on, another target, Search. A pick or a tie made
+while the unanswered solve was still under way had to wait for it and is made right
+after the load: it is such a change, and takes the sentence off. With design mode on,
+what the search says stands in front of the held sentence (row DZ17c). Switching design
+mode off writes its own line. When the point the inputs went back to has no operating point
+itself, the line says that instead.
 
 ### 3.5 Design mode
 

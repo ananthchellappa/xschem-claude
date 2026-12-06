@@ -1485,6 +1485,29 @@ startup_quiz::add opa-stop {
          && [P_body ::opa::_restale {how] eq {halt}}]
          && [P_body ::opa::_seek_msg {the nearest so far is}]}
 }
+startup_quiz::add opa-put-back {
+  type mc  kind howto  topic {OP Analyzer}
+  q   {In the OP Analyzer you choose ID as the given quantity, and a moment later the
+       window is back on VGS given. Where does it say why?}
+  a   {{The status line says so until your next change: "... inputs put back to the
+        last point that solved"}
+       {Nowhere: the status line only says "solved in ..." again}
+       {In the Design row}
+       {In a dialog that has to be closed first}}
+  ok  0
+  why {When ngspice gives no answer within 5 s, or the models have no device of a size
+       you set, the window puts your inputs back and, if it has to, loads the models
+       again. The status line keeps the sentence that says so until you change an
+       input. The values shown are solved: go on from them, with another value or the
+       same choice again.}
+  proof {[P_body ::opa::_solved {inputs put back to the last point that solved}]
+         && [P_body ::opa::_solved {inputs put back, loading again ...}]
+         && [P_body ::opa::_solved {$A($id,note) ne {} ? $A($id,note) : [opa::_summary $id $changed]}]
+         && [P_has src/opa.tcl {variable solve_timeout_ms 5000}]
+         && [P_body ::opa::set_input {set A($id,note) $note}]
+         && [P_bodyre ::opa::set_drive {set A\(\$id,note\) \{\}}]
+         && [P_body ::opaw::heard {set W($w,status) [opa::status $id]}]}
+}
 startup_quiz::add opa-apply {
   type mc  kind howto  topic {OP Analyzer}
   q   {In the OP Analyzer you found a W and an L you like. How do they get onto the
