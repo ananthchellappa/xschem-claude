@@ -139,3 +139,53 @@ Times are read from `date`.
   session holds the X window and no Y after an X step; whether View > Fit leaves the axes
   automatic; and the four of the fix agent, the X pan as an undo step, the right-button
   box writing no log line.
+- 16:33: checkpoint `1eb5bca32` (stage B, issue 1917). Three agents, 14:57 to 16:32.
+- 16:34: crew C, fix agent launched (stage C, issue 1918).
+- (crew C) fix agent back (`receipts/C-fix.md`). Item 4: a device the user highlighted
+  by itself keeps its colour (`Hilight_hashentry.own`, `hilight_inst_own()`,
+  `hilight_inst_own_value()`, `propagate_hilights()` and ten more functions of
+  `src/hilight.c`; snapshot rows get a 7th word, 6 words still read). Item 8 settled by
+  valgrind: on the base build the memory engine loses the six strings of every slot ever
+  filled and nothing per walk; `mem_delete_undo()` frees them; `mem_pop_undo()` pushes for
+  `redo == 0` only and sets colours from the highlight table after the restore. Cured on
+  the way (defect 8 of issue 1918): the base build dies with signal 11 on the memory
+  engine (more edits than the history holds, a hierarchical netlist or
+  `xschem list_hierarchy`, undo to the oldest step); a device lit through its net lost its
+  colour at every reload; a label found by a name search lost its highlight at the next
+  net cleared; a pick mode's entry and exit lost a `highlight=true` device's own
+  highlight. New suite `test_own_hilight_stays_1918` (70 checks without a display, 72 on
+  one; 46 and 48 red on the base build), question `device-own-highlight-stays`. Seen once,
+  not reproduced: `test_selection_dim_1769` red (13 rows) right after a stalled suite was
+  stopped on the same display. Decisions for the user: the device keeps its own colour
+  also while a net it sits on is highlighted in another; on the memory engine highlights
+  no longer travel with undo and redo. For stage D: `test_fluid_*` /
+  `test_drag_keeps_selection` leave `tests/from_user/before_3~.sch` and `before_5~.sch`.
+- 17:22: crew C, verify agent launched.
+- (crew C) verify agent back (`receipts/C-verify.md`): no blocker. Items 4 and 8
+  reproduced on the base build and gone in the clone; memory against disk engine step by
+  step, 14 random sequences: no line differs in the clone (before the change 17 to 123
+  steps differed); valgrind clean; the disk engine with the option off identical; the
+  eleven pick-mode suites green; `test_selection_dim_1769` three times green. Two shoulds:
+  a `xschem hilight_snapshot` value written by the clone is refused by a build without the
+  change; the issue file's "with the option off nothing changes" is false (a label found
+  by a name search keeps the search's colour). Notes: `if(set)` in the own arm of
+  `propagate_hilights()` held by no row; a pass costs 7 to 17 microseconds more, inside the
+  spread; a renamed or deleted device leaves its own row. **A new defect that is not this
+  stage's, on both engines and both builds**: with the history full, five undos, one new
+  edit, then undo to the end walks into steps of the abandoned branch (probe
+  `/home/analog/gbs15/C/v_ring.tcl`). The driver files it.
+- crew C, close agent launched (the snapshot value, the sentence, `if(set)`, the rename).
+- 18:03: crew C, close agent back (`receipts/C2-fix.md`). The own mark of a snapshot is a
+  record key of its own after `markers`, the rows of `nets` have six words again: a value
+  written by the clone is put back by the base build (probe `c_snap.tcl`). `if(set)` out
+  of the own arm. Rows K12, P2, P3, W3; suite 72 checks without a display, 75 on one.
+  Left in Limits: a renamed device leaves its row under the old name (a rename goes
+  through `new_prop_string()` from five places and its undo needs a hook in the disk
+  engine). Decisions for the user: the own highlight wins over the net's colour; the
+  memory engine no longer carries highlights in undo steps; a label or pin found by a
+  search keeps the search's colour after its net is cleared (default setting); whether a
+  renamed device takes its highlight along. Observation, not followed: band W's
+  `xschem new_schematic destroy` leaves the tabs of W1 and W2 open.
+- 18:05: checkpoint `4763a239d` (stage C, issue 1918). Three agents, 16:34 to 18:03.
+- 18:05: number 1921 minted for the verifier's undo history defect; stage F added to the
+  plan. Stage D gets two more hand-overs (autosave files of `tests/from_user`).

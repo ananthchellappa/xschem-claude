@@ -5243,7 +5243,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **1920**: `1920-the-users-own-ngspice-build-as-the-default-simulator-rows-tied-to-45-2-and-what-the-product-says.md`, taken on 2026-12-05 by the driver of the batch `doc/claude/left_1915_batch/` for its stage E (found by the baseline run of that day).
 
-**The next free number is 1921.**
+~~**The next free number is 1921.**~~
+
+- **1921**: `1921-undo-to-the-end-of-a-full-history-walks-into-steps-of-a-branch-the-user-abandoned.md`, taken on 2026-12-05 by the driver of the batch `doc/claude/left_1915_batch/` for its stage F (found by the verifier of stage C beside its work).
+
+**The next free number is 1922.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

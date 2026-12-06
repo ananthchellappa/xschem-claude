@@ -159,6 +159,11 @@ Items 13 and 14, and what the driver's baseline run shows red with the new `ngsp
    `tests/wire_stub_netlabel.tcl` has five rows of band B5 red on the base build and
    leaves a work folder in the root. A suite that leaves files in the tree it runs in is a
    defect of the suite.
+6. **Handed over by crews B and C** (receipts `B2-fix.md`, `C-fix.md`, `C2-fix.md`): on the
+   display arm the `test_fluid_*` suites or `test_drag_keeps_selection` leave
+   `tests/from_user/before_3~.sch` and `before_5~.sch`, and `test_key_graph_context`
+   leaves `tb_test_evaluated_param~.sch`: find which suite writes each and cure it there.
+   `test_paste_modify_flag_0244` stalled again on the display under load (item 14).
 
 For the verifier: each repaired row is shown red on the base build and green in the clone,
 on both arms, and once more with the machine loaded as it is; a row that was repaired by
@@ -199,6 +204,39 @@ where that matters.
 For the verifier: each row on both simulators, both arms; the shape `d` rows red with the
 reading of the dump broken on purpose; a Monte Carlo campaign with and without a seed on
 both simulators, read in the window's own notes.
+
+### Stage F — issue 1921: undo to the end of a full history walks into steps of a branch the user abandoned
+
+Title of the issue file:
+`1921-undo-to-the-end-of-a-full-history-walks-into-steps-of-a-branch-the-user-abandoned.md`.
+Found by crew C's verifier beside its stage (`receipts/C-verify.md`, finding 7; probe
+`/home/analog/gbs15/C/v_ring.tcl` with its two logs). Not one of the fourteen of issue
+1915: the driver added it because it is on the disk engine, which is the one the user
+runs, and told the user so. It is a commit of its own, so the user can decline it.
+Fix box: 45 minutes.
+
+With more edits than the history holds (`MAX_UNDO`), a few undos and ONE new edit, undo as
+far as it goes ends on sheets of the branch the user undid and replaced: in the probe the
+wire count goes 30, 29, 28, 27 and then 106, 105, 104, 103. Both engines, base build and
+clone alike. The verifier's reading: `push_undo()` and `mem_push_undo()` set the tail to
+the head minus the ring size, which after an undo moves the tail back over slots an
+earlier push had already given up.
+
+1. Confirm the cause on the base build, in both engines, before changing anything, and
+   look at what else reads the tail (`pop_undo()`, `mem_pop_undo()`, the redo arm, the
+   `undo_ids` ring of the disk engine, `undo_push_keep()` and `undo_push_drop()` of issue
+   1916, the delete and the clear of the history).
+2. The cure is the smallest one that holds: a tail that never moves back over a slot it
+   gave up. The disk engine is the user's engine: nothing else about it may change (same
+   files written, same answers), shown by the same script on the base build and the clone
+   for every sequence that does not reach the defect.
+3. Rows on both engines: the sequence of the probe; the same with a hierarchical netlist
+   or a hierarchy walk between the undos and the new edit; undo to the end, then redo to
+   the end, gives the newest sheet; a history that is not full is untouched.
+
+For the verifier: random sequences of edits, undos, redos and new edits around the ring
+size on both engines, each step compared with a model that keeps every sheet in a Tcl
+list; the suites of the undo family and of issue 1916; valgrind on the memory engine.
 
 ## After the crews (the driver)
 
