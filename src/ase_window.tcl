@@ -3495,6 +3495,546 @@ proc ase::ui::dialog_buttons {w row okcmd cancelcmd} {
   ase::ui::bind_dialog_esc $w $cancelcmd
 }
 
+# ---------------------------------------------------------------------------
+# THE BUTTON ROW OF A FORM STAYS IN VIEW. Issue 1925.
+#
+# A form whose rows come and go (a section behind a triangle, a table with an
+# Add button, another analysis type) asks for another height each time. These
+# things kept its last row -- Options…, OK, Cancel -- from the user's eyes:
+# the dialog held a height (a drag of its border, or a height this code gave
+# it), so Tk no longer followed the form; the form asked for more than the
+# screen has; or the dialog stood low on the screen and grew past its bottom
+# edge. In each the user had to resize or move the dialog to press OK.
+#
+# THE RULE, FOR EVERY DIALOG GIVEN TO `fit_arm`. After an action that moves
+# rows (`fit_mark` before it, `fit_height` after it):
+#   * the height is the larger of what the user set and what the form asks
+#     for, so a dialog made small grows for the rows and one made tall is left
+#     alone; when the rows leave it goes back. The width is never touched.
+#   * it is never taller than the screen has room for (`fit_room`, the ONE
+#     proc that says how much that is). A dialog that would pass the bottom of
+#     that room is moved up by exactly what is missing and no further. It is
+#     not moved back when the rows leave: the triangle the user pressed stays
+#     where the second press finds it.
+# AND AT ANY TIME, whoever sized the window (`fit_layout`, run from the
+# dialog's own <Configure>): a dialog shorter than its form shows the rows of
+# `pinrows` at its bottom edge and scrolls the rest above them behind a
+# scrollbar. The wheel scrolls it; a field that takes the focus is brought
+# into view.
+#
+# ⚠ NO WIDGET PATH MOVES, which is why this is not a canvas. Every row of the
+# suites drives `$top.chana.form.<field>` by name (issue 1405 is what moving
+# them costs), and a widget inside a canvas has the canvas in its name. The
+# rows are handed to two frames of the SAME toplevel with `grid -in` instead:
+# `fitsheet`, placed at minus the scroll offset, and `fitpin`, placed at the
+# bottom and raised above the sheet's rows. A row's parent stays the toplevel,
+# so its name does, and the toplevel is what clips it.
+#
+# ⚠ `fitstrut` KEEPS THE TOPLEVEL ASKING FOR THE FORM'S HEIGHT while the rows
+# are in the sheet, so `winfo reqheight` means the same in both layouts and a
+# window nobody sized goes on following its form.
+#
+# ⚠ THE `fit*` CHILDREN ARE MADE THE FIRST TIME THEY ARE NEEDED AND KEPT.
+# `grid remove` remembers the frame a row was in, so a row removed while it was
+# in the sheet comes back there; `fit_adopt` moves it to where the layout in
+# force wants it, and can only do that while the sheet exists.
+namespace eval ase::ui { variable fit ; array set fit {} }
+
+# THE ROOM A DIALOG MAY TAKE ON THE SCREEN: the root y of its top and of its
+# bottom. ONE proc, so a suite (or a user's rc file) can say otherwise. The 48
+# pixels left at the bottom are for a panel or task bar there: a window
+# manager does not tell Tk about one, and the last row of a form under it is
+# the defect this section is about.
+proc ase::ui::fit_room {top} {
+  set y0 [winfo vrooty $top]
+  return [list $y0 [expr {$y0 + [winfo vrootheight $top] - 48}]]
+}
+
+# `pinrows`: the grid rows of the toplevel that stay at the bottom edge; the
+# row of the scaffold's button bar when none is given.
+proc ase::ui::fit_arm {top {pinrows {}}} {
+  variable fit
+  if {![winfo exists $top]} { return }
+  if {$pinrows eq {}} {
+    set pinrows 9
+    catch {set pinrows [dict get [grid info $top.btns] -row]}
+  }
+  array unset fit $top,*
+  set fit($top,pin) $pinrows
+  set fit($top,off) 0
+  bind $top <Configure> +[list ase::ui::fit_later $top]
+  bind $top <Destroy> +[list ase::ui::fit_gone $top %W]
+  bind $top <Button-4> +[list ase::ui::fit_wheel_in $top %W -1]
+  bind $top <Button-5> +[list ase::ui::fit_wheel_in $top %W 1]
+  bind $top <MouseWheel> +[list ase::ui::fit_wheel_in $top %W %D mw]
+  bind $top <FocusIn> +[list ase::ui::fit_see $top %W]
+  ase::ui::fit_wheelbind
+}
+
+proc ase::ui::fit_gone {top w} {
+  variable fit
+  if {$w ne $top} { return }
+  foreach n {idle doubt} {
+    if {[info exists fit($top,$n)]} { catch {after cancel $fit($top,$n)} }
+  }
+  array unset fit $top,*
+}
+
+# 1 while the dialog scrolls its rows (for a suite, and for the readers here)
+proc ase::ui::fit_scrolls {top} {
+  variable fit
+  return [info exists fit($top,on)]
+}
+
+# The height of the dialog and the height its form asks for, BEFORE rows move.
+proc ase::ui::fit_mark {top} {
+  if {![winfo exists $top]} { return {0 0} }
+  return [list [winfo height $top] [winfo reqheight $top]]
+}
+
+# Rows to the frames of the layout in force; the count of rows it moved.
+proc ase::ui::fit_adopt {top on} {
+  variable fit
+  set sh $top.fitsheet ; set pn $top.fitpin ; set n 0
+  if {![winfo exists $sh]} { return 0 }
+  if {$on} {
+    foreach s [grid slaves $top] {
+      if {$s eq "$top.fitstrut"} { continue }
+      set gi [grid info $s]
+      set m $sh
+      if {[lsearch -exact $fit($top,pin) [dict get $gi -row]] >= 0} { set m $pn }
+      grid configure $s {*}[dict replace $gi -in $m]
+      incr n
+    }
+  } else {
+    foreach m [list $sh $pn] {
+      foreach s [grid slaves $m] {
+        grid configure $s {*}[dict replace [grid info $s] -in $top]
+        incr n
+      }
+    }
+  }
+  if {$n} { set fit($top,stack) 1 }
+  return $n
+}
+
+# What the form asks for while its rows are in the sheet, given to the strut.
+proc ase::ui::fit_strut {top} {
+  set sh $top.fitsheet ; set pn $top.fitpin ; set st $top.fitstrut
+  set r [expr {[winfo reqheight $sh] + [winfo reqheight $pn]}]
+  set wq [winfo reqwidth $sh]
+  if {[winfo reqwidth $pn] > $wq} { set wq [winfo reqwidth $pn] }
+  if {[$st cget -height] != $r || [$st cget -width] != $wq} {
+    $st configure -height $r -width $wq
+  }
+  return $r
+}
+
+# The height the form asks for, settled, in either layout.
+# ⚠ THE ROWS A REBUILD HAS JUST MADE ARE ADOPTED BEFORE ANYTHING IS SETTLED:
+# they were gridded into the toplevel itself, and while its rows are in the
+# sheet the toplevel would ask for the strut's height and theirs on top.
+proc ase::ui::fit_natural {top} {
+  variable fit
+  if {![info exists fit($top,on)]} {
+    ase::ui::fit_adopt $top 0
+    update idletasks
+    return [winfo reqheight $top]
+  }
+  ase::ui::fit_adopt $top 1
+  update idletasks
+  set r [ase::ui::fit_strut $top]
+  update idletasks
+  return $r
+}
+
+proc ase::ui::fit_enter {top} {
+  variable fit
+  set sh $top.fitsheet ; set pn $top.fitpin
+  set sb $top.fitsb ; set st $top.fitstrut
+  if {![winfo exists $sh]} {
+    frame $st ; frame $sh ; frame $pn
+    scrollbar $sb -orient vertical -command [list ase::ui::fit_yview $top]
+    lassign [grid size $top] ncol
+    for {set c 0} {$c < $ncol} {incr c} {
+      set wt [grid columnconfigure $top $c -weight]
+      grid columnconfigure $sh $c -weight $wt
+      grid columnconfigure $pn $c -weight $wt
+    }
+    foreach c [list $st $sh $pn $sb] { catch {ase::ui::_theme_widget $c} }
+  }
+  $st configure -width [winfo reqwidth $top] -height [winfo reqheight $top]
+  set fit($top,on) 1
+  set fit($top,off) 0
+  ase::ui::fit_adopt $top 1
+  grid $st -row 0 -column 0 -columnspan 2 -sticky nw
+  set fit($top,stack) 1
+  update idletasks
+  ase::ui::fit_strut $top
+}
+
+proc ase::ui::fit_leave {top} {
+  variable fit
+  unset -nocomplain fit($top,on)
+  set fit($top,off) 0
+  ase::ui::fit_adopt $top 0
+  grid forget $top.fitstrut
+  place forget $top.fitsheet
+  place forget $top.fitpin
+  place forget $top.fitsb
+}
+
+# The three frames where the dialog's size and the scroll offset put them.
+# ⚠ THE STACKING IS REDONE ONLY WHEN A ROW CHANGED FRAMES. Raising a window
+# every time would answer each of its own <Configure> events with another.
+proc ase::ui::fit_place {top} {
+  variable fit
+  set sh $top.fitsheet ; set pn $top.fitpin ; set sb $top.fitsb
+  set H [winfo height $top] ; set W [winfo width $top]
+  set P [winfo reqheight $pn] ; set S [winfo reqheight $sh]
+  set V [expr {$H - $P}]
+  if {$V < 1} { set V 1 }
+  set bw [winfo reqwidth $sb]
+  set max [expr {$S - $V}]
+  if {$max < 0} { set max 0 }
+  set o $fit($top,off)
+  if {$o > $max} { set o $max }
+  if {$o < 0} { set o 0 }
+  set fit($top,off) $o
+  place $pn -x 0 -y $V -width $W -height $P
+  place $sh -x 0 -y [expr {-$o}] -width [expr {$W - $bw}] -height $S
+  place $sb -x [expr {$W - $bw}] -y 0 -width $bw -height $V
+  if {$S > 0} {
+    $sb set [expr {double($o) / $S}] [expr {double($o + $V) / $S}]
+  }
+  if {[info exists fit($top,stack)]} {
+    unset fit($top,stack)
+    lower $sh
+    lower $top.fitstrut
+    raise $pn
+    foreach s [grid slaves $pn] { raise $s }
+    raise $sb
+  }
+}
+
+# WHAT THE ROWS THAT STRETCH CAN GIVE UP. A dialog with a table in a row of
+# weight (the Measurements list) already lets that table shrink when the
+# window is shorter than the form, and that is kept: the rows are moved to the
+# sheet only when the window is shorter than the form by more than its
+# stretching rows can lose down to 40 pixels each.
+proc ase::ui::fit_elastic {top} {
+  variable fit
+  set m $top
+  if {[info exists fit($top,on)]} { set m $top.fitsheet }
+  array set nat {}
+  foreach s [grid slaves $m] {
+    if {$s eq "$top.fitstrut"} { continue }
+    set gi [grid info $s]
+    set r [dict get $gi -row]
+    if {[dict get $gi -rowspan] != 1} { continue }
+    if {[lsearch -exact $fit($top,pin) $r] >= 0} { continue }
+    if {[grid rowconfigure $top $r -weight] <= 0} { continue }
+    set py [dict get $gi -pady]
+    set h [expr {[winfo reqheight $s] + [lindex $py 0] + [lindex $py end]}]
+    if {![info exists nat($r)] || $h > $nat($r)} { set nat($r) $h }
+  }
+  set e 0
+  foreach r [array names nat] {
+    if {$nat($r) > 40} { incr e [expr {$nat($r) - 40}] }
+  }
+  return $e
+}
+
+# WHICH LAYOUT, FROM THE HEIGHT THE DIALOG HAS. `sure` 0 is the call from an
+# event: a dialog seen shorter than its form is looked at once more a moment
+# later before its rows are moved, because Tk may be about to grow it.
+proc ase::ui::fit_layout {top {sure 1}} {
+  variable fit
+  if {![winfo exists $top] || ![info exists fit($top,pin)]} { return }
+  if {![winfo ismapped $top] || [info exists fit($top,busy)]} { return }
+  set fit($top,busy) 1
+  if {[catch {
+    set H [winfo height $top]
+    if {[info exists fit($top,on)]} {
+      if {[ase::ui::fit_adopt $top 1]} { update idletasks }
+      set R [ase::ui::fit_strut $top]
+    } else {
+      ase::ui::fit_adopt $top 0
+      set R [winfo reqheight $top]
+    }
+    if {$H >= $R - [ase::ui::fit_elastic $top]} {
+      if {[info exists fit($top,doubt)]} {
+        after cancel $fit($top,doubt) ; unset fit($top,doubt)
+      }
+      if {[info exists fit($top,on)]} { ase::ui::fit_leave $top }
+    } elseif {![info exists fit($top,on)]} {
+      if {$sure} {
+        if {[info exists fit($top,doubt)]} {
+          after cancel $fit($top,doubt) ; unset fit($top,doubt)
+        }
+        ase::ui::fit_enter $top
+      } elseif {![info exists fit($top,doubt)]} {
+        set fit($top,doubt) [after 120 [list ase::ui::fit_sure $top]]
+      }
+    }
+    if {[info exists fit($top,on)]} {
+      ase::ui::fit_place $top
+      ase::ui::fit_wheeltags $top
+    }
+  } err]} {
+    catch {::ase::echo "ase: $err" error}
+  }
+  unset -nocomplain fit($top,busy)
+}
+
+proc ase::ui::fit_sure {top} {
+  variable fit
+  unset -nocomplain fit($top,doubt)
+  ase::ui::fit_layout $top 1
+}
+
+proc ase::ui::fit_later {top} {
+  variable fit
+  if {![info exists fit($top,pin)] || [info exists fit($top,idle)]} { return }
+  set fit($top,idle) [after idle [list ase::ui::fit_idle $top]]
+}
+
+# After any <Configure> in the dialog: the layout; and a dialog that follows
+# its form and has just grown past the room is given the room's height (typing
+# can add a line to a sentence of the form with no click at all).
+# ⚠ The first look only notes the height: a dialog is not moved for having
+# been opened low on the screen, only for growing past it.
+# ⚠ AND A DIALOG THAT OPENS TALLER THAN THE ROOM (a section left open the
+# last time, on a small screen) is given the room's height at that first look.
+proc ase::ui::fit_idle {top} {
+  variable fit
+  unset -nocomplain fit($top,idle)
+  if {![winfo exists $top] || ![winfo ismapped $top]} { return }
+  if {[info exists fit($top,infit)]} { return }
+  ## A FORM THAT ASKS FOR MORE WITH NO CLICK (a typed value brings a sentence
+  ## of two lines) finds the dialog at the height `fit_height` left it at, its
+  ## own or the user's that it kept, which Tk does not follow: the dialog is
+  ## given its height again, by the same rule. A dialog dragged since then is
+  ## not at the height in `left`, and scrolls instead, below.
+  set H [winfo height $top]
+  if {![info exists fit($top,on)] && [info exists fit($top,left)]
+      && [lindex $fit($top,left) 0] == $H
+      && $H < [winfo reqheight $top] - [ase::ui::fit_elastic $top]} {
+    catch {ase::ui::fit_height $top $H $H}
+  }
+  ase::ui::fit_layout $top 0
+  set H [winfo height $top]
+  set first [expr {![info exists fit($top,seen)]}]
+  set grew [expr {!$first && $H > $fit($top,seen)}]
+  set fit($top,seen) $H
+  if {[info exists fit($top,on)] || $H != [winfo reqheight $top]} { return }
+  lassign [ase::ui::fit_room $top] y0 y1
+  set bord [ase::ui::fit_frame $top bottom]
+  if {$first} {
+    if {$H > $y1 - $bord - $y0 - [ase::ui::fit_frame $top top]} {
+      catch {ase::ui::fit_height $top $H $H 1}
+    }
+  } elseif {$grew && [winfo rooty $top] + $H + $bord > $y1} {
+    catch {ase::ui::fit_height $top $H $H 1}
+  }
+}
+
+# WHERE THE WINDOW MANAGER'S FRAME AROUND THE DIALOG IS: its x and y, as
+# `wm geometry` takes them back.
+# ⚠ NOT `winfo x` AND `winfo y`: measured under openbox they answer the place
+# of the dialog's own window, the title bar not counted, so a position made
+# from them moved the dialog down by its title bar and right by its border
+# each time it was given.
+proc ase::ui::fit_pos {top} {
+  if {[regexp {^\d+x\d+\+(-?\d+)\+(-?\d+)$} [wm geometry $top] -> gx gy]} {
+    return [list $gx $gy]
+  }
+  return [list [winfo rootx $top] [winfo rooty $top]]
+}
+
+# The frame's title bar (its height), or the border under the dialog (taken
+# to be as wide as the one at its left).
+proc ase::ui::fit_frame {top which} {
+  lassign [ase::ui::fit_pos $top] gx gy
+  if {$which eq {top}} {
+    set d [expr {[winfo rooty $top] - $gy}]
+    if {$d < 0 || $d > 80} { set d 0 }
+    return $d
+  }
+  set d [expr {[winfo rootx $top] - $gx}]
+  if {$d < 0 || $d > 40} { set d 0 }
+  return $d
+}
+
+# THE RULE AT THE HEAD OF THIS SECTION, after rows moved. `h0` and `r0` are
+# what `fit_mark` answered before they did. Equal means the user holds no
+# height of their own: the window follows its form, or was dragged in width
+# alone. `left` holds the height this proc left the window at and the user's
+# own beside it (0 for none), so its own height is not read back as the user's
+# next time; a height that is neither is a new drag by the user.
+#
+# WHEN THE HEIGHT WANTED IS THE ONE THE FORM ASKS FOR AND THE WIDTH IS TOO, the
+# size is handed back to Tk (`wm geometry <top> {}`), so the dialog goes on
+# following a later rebuild; else the height is set beside the width as it is.
+# A position is given only when the dialog has to move up, and it is moved
+# only when it is taller than before the rows moved (`grew` 1: the caller saw
+# it grow) or is given another height here.
+# ⚠ `h0`, NOT THE HEIGHT READ HERE, says whether it grew: a window that follows
+# its form has already been given its new height by Tk when this proc looks,
+# in the `update idletasks` that settles the form.
+# ⚠ A height read before the window manager has answered the last resize is
+# taken for the user's. A person cannot click that fast; a script that acts
+# twice with no `update` between can, and the dialog then keeps the taller of
+# the two heights.
+proc ase::ui::fit_height {top h0 r0 {grew 0}} {
+  variable fit
+  if {![winfo exists $top] || ![winfo ismapped $top]} { return }
+  if {![info exists fit($top,pin)] || [info exists fit($top,infit)]} { return }
+  ## one at a time: the `update idletasks` below runs the dialog's own idle
+  ## look (`fit_idle`), which would come back in here
+  set fit($top,infit) 1
+  set code [catch {ase::ui::fit_height_do $top $h0 $r0 $grew} err]
+  unset -nocomplain fit($top,infit)
+  if {$code} { catch {::ase::echo "ase: $err" error} }
+}
+proc ase::ui::fit_height_do {top h0 r0 grew} {
+  variable fit
+  if {[info exists fit($top,left)] && [lindex $fit($top,left) 0] == $h0} {
+    set userh [lindex $fit($top,left) 1]
+  } elseif {$h0 == $r0} {
+    set userh 0
+  } else {
+    set userh $h0
+  }
+  set r1 [ase::ui::fit_natural $top]
+  set want [expr {$userh > $r1 ? $userh : $r1}]
+  lassign [ase::ui::fit_room $top] y0 y1
+  set tbar [ase::ui::fit_frame $top top]
+  set bord [ase::ui::fit_frame $top bottom]
+  set most [expr {$y1 - $bord - $y0 - $tbar}]
+  if {$most < 160} { set most 160 }
+  if {$want > $most} { set want [expr {$userh > $most ? $userh : $most}] }
+  set H [winfo height $top]
+  set up 0
+  if {$want != $H || $want > $h0 || $grew} {
+    set up [expr {[winfo rooty $top] + $want + $bord - $y1}]
+    set room [expr {[winfo rooty $top] - $y0 - $tbar}]
+    if {$up > $room} { set up $room }
+    if {$up < 0} { set up 0 }
+  }
+  set pos {}
+  if {$up > 0} {
+    lassign [ase::ui::fit_pos $top] gx gy
+    set pos [format {+%d+%d} $gx [expr {$gy - $up}]]
+  }
+  if {$want == $r1 && [winfo width $top] == [winfo reqwidth $top]} {
+    wm geometry $top {}
+    if {$pos ne {}} { wm geometry $top $pos }
+  } elseif {$want != $H || $pos ne {}} {
+    wm geometry $top [winfo width $top]x$want$pos
+  }
+  set fit($top,left) [list $want $userh]
+  update idletasks
+  ase::ui::fit_layout $top 1
+  set fit($top,seen) [winfo height $top]
+}
+
+# The scrollbar's command, and what the wheel and the focus call.
+proc ase::ui::fit_yview {top args} {
+  variable fit
+  if {![info exists fit($top,on)]} { return }
+  set S [winfo reqheight $top.fitsheet]
+  set V [expr {[winfo height $top] - [winfo reqheight $top.fitpin]}]
+  set o $fit($top,off)
+  switch -- [lindex $args 0] {
+    moveto { set o [expr {int([lindex $args 1] * $S)}] }
+    scroll {
+      set n [lindex $args 1]
+      if {[string match p* [lindex $args 2]]} {
+        set o [expr {$o + $n * ($V - 24)}]
+      } else {
+        set o [expr {$o + $n * 40}]
+      }
+    }
+  }
+  set fit($top,off) $o
+  ase::ui::fit_place $top
+}
+
+# 1 when the wheel scrolled the form (0: the dialog shows all of its form)
+proc ase::ui::fit_wheel {top d {mw {}}} {
+  variable fit
+  if {![info exists fit($top,on)]} { return 0 }
+  if {$mw ne {}} { set d [expr {$d > 0 ? -1 : 1}] }
+  ase::ui::fit_yview $top scroll $d units
+  return 1
+}
+
+# The wheel anywhere in the dialog, but over its own scrollbar, whose class
+# has scrolled the form already.
+proc ase::ui::fit_wheel_in {top w d {mw {}}} {
+  if {$w eq "$top.fitsb"} { return 0 }
+  return [ase::ui::fit_wheel $top $d $mw]
+}
+
+# THE WHEEL OVER A PICKER SCROLLS THE FORM AND LEAVES THE PICK ALONE. A ttk
+# combobox takes the wheel for itself and steps to its next value, so a user
+# scrolling a long form would change every picker the pointer crossed. Each
+# picker of a dialog that scrolls gets this tag in front of its class; while
+# the dialog shows all of its form the tag does nothing and the picker behaves
+# as it always did.
+# ⚠ THE TAG IS BOUND BY `fit_arm`, NOT WHEN THIS FILE IS READ: xschem started
+# without a display reads this file too, and has no `bind`.
+proc ase::ui::fit_wheelbind {} {
+  bind AseFitWheel <Button-4> {
+    if {[ase::ui::fit_wheel [winfo toplevel %W] -1]} { break }
+  }
+  bind AseFitWheel <Button-5> {
+    if {[ase::ui::fit_wheel [winfo toplevel %W] 1]} { break }
+  }
+  bind AseFitWheel <MouseWheel> {
+    if {[ase::ui::fit_wheel [winfo toplevel %W] %D mw]} { break }
+  }
+}
+proc ase::ui::fit_wheeltags {w} {
+  foreach c [winfo children $w] {
+    set cls [winfo class $c]
+    if {$cls eq {Toplevel}} { continue }
+    if {$cls eq {TCombobox}} {
+      set bt [bindtags $c]
+      if {[lsearch -exact $bt AseFitWheel] < 0} {
+        bindtags $c [linsert $bt 0 AseFitWheel]
+      }
+      continue
+    }
+    ase::ui::fit_wheeltags $c
+  }
+}
+
+# A field that took the focus is scrolled into the part in view.
+proc ase::ui::fit_see {top w} {
+  variable fit
+  if {![info exists fit($top,on)] || $w eq $top} { return }
+  if {![winfo exists $w] || [winfo toplevel $w] ne $top} { return }
+  if {[string match $top.fit* $w]} { return }
+  foreach p [grid slaves $top.fitpin] {
+    if {$w eq $p || [string match $p.* $w]} { return }
+  }
+  set y [expr {[winfo rooty $w] - [winfo rooty $top.fitsheet]}]
+  set h [winfo height $w]
+  set V [expr {[winfo height $top] - [winfo reqheight $top.fitpin]}]
+  set o $fit($top,off)
+  if {$y < $o} {
+    set o [expr {$y - 8}]
+  } elseif {$y + $h > $o + $V} {
+    set o [expr {$y + $h - $V + 8}]
+  } else {
+    return
+  }
+  set fit($top,off) $o
+  ase::ui::fit_place $top
+}
+
 # `=` / Variables context Add… / Variables > Edit… fallback: the Add Variable
 # dialog (fields: name, value). OK appends {name N value V} to `variables`;
 # empty or duplicate names are rejected with the dialog kept up.
@@ -12710,6 +13250,9 @@ proc ase::ui::choose_analyses {key {type {}} {idx {}}} {
     $w.opts   configure -state disabled
     catch {$w.btns.proceed configure -state disabled}
   }
+  ## THE LAST TWO ROWS STAY IN VIEW (issue 1925, `ase::ui::fit_arm`): `Options…`
+  ## with `Detect`, and the button bar.
+  ase::ui::fit_arm $w {8 9}
   ase::ui::chana_show $key
   return $w
 }
@@ -12945,44 +13488,19 @@ proc ase::ui::chana_depends_apply {key type} {
 # OK and Cancel under its bottom edge.
 #
 # THE RULE: the height is the larger of what the user set and what the form now
-# asks for. So a dialog the user made small grows for the rows and goes back to
-# the user's height when they leave; one the user made tall is left alone. It
-# is never made smaller than the user set, the width is never touched, and the
-# geometry is given without a position, so the window does not move.
+# asks for. So a dialog the user made small grows for the rows and goes back
+# when they leave; one the user made tall is left alone. It is never made
+# smaller than the user set and the width is never touched.
 #
 # `h0` and `r0` are the window's height and its requested height BEFORE the
-# rows moved. Equal means the user holds no height of their own: either the
-# window follows its widgets, or it was dragged in width alone. `fith` holds
-# the height this proc left the window at and the user's own beside it (0 for
-# none), so its own height is not read back as the user's at the next pick; a
-# height that is neither is a new drag by the user.
-#
-# WHEN THE HEIGHT WANTED IS THE ONE THE FORM ASKS FOR AND THE WIDTH IS TOO, the
-# size is handed back to Tk (`wm geometry <top> {}`), so the dialog goes on
-# following a later rebuild; else the height is set beside the width as it is.
-# ⚠ A height read before the window manager has answered the last resize is
-# taken for the user's. A person cannot pick that fast; a script that picks
-# twice with no `update` between can, and the dialog then keeps the taller of
-# the two heights.
+# rows moved. The rule itself, with what it does where the screen has no room,
+# is `ase::ui::fit_height` (issue 1925), beside the dialog scaffold.
 proc ase::ui::chana_fit_height {key top h0 r0} {
-  variable dlg
-  if {![winfo exists $top] || ![winfo ismapped $top]} { return }
-  if {[info exists dlg($key,fith)] && [lindex $dlg($key,fith) 0] == $h0} {
-    set userh [lindex $dlg($key,fith) 1]
-  } elseif {$h0 == $r0} {
-    set userh 0
-  } else {
-    set userh $h0
-  }
-  update idletasks
-  set r1 [winfo reqheight $top]
-  set want [expr {$userh > $r1 ? $userh : $r1}]
-  if {$want == $r1 && [winfo width $top] == [winfo reqwidth $top]} {
-    wm geometry $top {}
-  } elseif {$want != [winfo height $top]} {
-    wm geometry $top [winfo width $top]x$want
-  }
-  set dlg($key,fith) [list $want $userh]
+  ## THE RULE IS `ase::ui::fit_height` NOW (issue 1925), which every action
+  ## that moves rows of this dialog goes through and which knows the room the
+  ## screen has. This door is kept for the pick of a mode: the rows that count
+  ## its calls tell a pick from a rebuild by it.
+  ase::ui::fit_height $top $h0 $r0
 }
 
 # ---------------------------------------------------------------------------
@@ -13511,6 +14029,10 @@ proc ase::ui::chana_show {key} {
   set w [dict get $wins $key].chana
   if {![winfo exists $w]} { return }
   set type $dlg($key,antype)
+  ## ISSUE 1925: every rebuild ends by giving the dialog the height its form
+  ## now asks for, within the room of the screen (`ase::ui::fit_height`); this
+  ## is what the window looked like before the rows moved.
+  set _fit [ase::ui::fit_mark $w]
   # ── STAGE 1: ONE CHILD FRAME, AND THE FIVE-NAME DESTROY LIST IS GONE. ───────
   # This used to be `foreach f {source start stop step points} {destroy $w.$f}`
   # -- a HARDCODED list of exactly the field names the four shipped types
@@ -13713,6 +14235,8 @@ proc ase::ui::chana_show {key} {
   ## AND THE LABEL COLUMN'S WIDTH, MEASURED AFTER THE THEME,
   ## whose font is the one drawn (see ase::ui::chana_label_column)
   catch {ase::ui::chana_label_column $key $type}
+  ## ISSUE 1925: AND THE HEIGHT, LAST, when the whole form stands.
+  catch {ase::ui::fit_height $w {*}$_fit}
 }
 
 # OK: D6 validation (an ENABLED analysis must satisfy ase::analysis_emit_check
@@ -14400,11 +14924,23 @@ proc ase::ui::nz_build {key} {
   return $w
 }
 
+# THE DIALOG THE SECTION IS IN, for the doors below that move its rows: each
+# marks the window before and gives it its height after (issue 1925,
+# `ase::ui::fit_height`). `chana_show` does it for the build it runs.
+proc ase::ui::nz_top {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  return [dict get $wins $key].chana
+}
+
 proc ase::ui::nz_toggle {key} {
   variable dlg
   set open [expr {[info exists dlg($key,nzopen)] && $dlg($key,nzopen) eq {1}}]
   set dlg($key,nzopen) [expr {$open ? 0 : 1}]
+  set _top [ase::ui::nz_top $key]
+  set _fit [ase::ui::fit_mark $_top]
   ase::ui::nz_build $key
+  catch {ase::ui::fit_height $_top {*}$_fit}
 }
 
 # The Add row's target list, for the function it shows.
@@ -14460,8 +14996,11 @@ proc ase::ui::nz_add {key fn field name} {
   lappend entries $e
   ase::ui::nz_put $key $type $entries
   set dlg($key,nzsel) [llength $entries]
+  set _top [ase::ui::nz_top $key]
+  set _fit [ase::ui::fit_mark $_top]
   ase::ui::nz_fill $key
   catch {ase::ui::chana_note $key}
+  catch {ase::ui::fit_height $_top {*}$_fit}
 }
 
 proc ase::ui::nz_del {key} {
@@ -14476,8 +15015,11 @@ proc ase::ui::nz_del {key} {
   ase::ui::nz_put $key $type $entries
   set n [llength $entries]
   set dlg($key,nzsel) [expr {$n == 0 ? {} : ($k > $n ? $n : $k)}]
+  set _top [ase::ui::nz_top $key]
+  set _fit [ase::ui::fit_mark $_top]
   ase::ui::nz_fill $key
   catch {ase::ui::chana_note $key}
+  catch {ase::ui::fit_height $_top {*}$_fit}
 }
 
 proc ase::ui::nz_fill {key} {
@@ -14555,8 +15097,11 @@ proc ase::ui::nz_pick {key} {
   if {![regexp {^n([0-9]+)$} $s -> k]} { return }
   if {[info exists dlg($key,nzsel)] && $dlg($key,nzsel) eq $k} { return }
   set dlg($key,nzsel) $k
+  set _top [ase::ui::nz_top $key]
+  set _fit [ase::ui::fit_mark $_top]
   ase::ui::nz_editor $key
   ase::ui::nz_texts $key
+  catch {ase::ui::fit_height $_top {*}$_fit}
 }
 
 proc ase::ui::nz_vars {key} {
@@ -14758,7 +15303,17 @@ proc ase::ui::nz_write {key} {
     lset entries [expr {$k - 1}] $e
     ase::ui::nz_put $key $type $entries
   }
-  if {$curfn ne $oldfn} { ase::ui::nz_editor $key }
+  ## a function switch brings another set of fields (issue 1925): the height
+  ## again, as after `Add`. A keystroke in one field moves no row and is left
+  ## to the dialog's own <Configure> (`ase::ui::fit_idle`).
+  if {$curfn ne $oldfn} {
+    set _top [ase::ui::nz_top $key]
+    set _fit [ase::ui::fit_mark $_top]
+    ase::ui::nz_editor $key
+    ase::ui::nz_refresh $key
+    catch {ase::ui::fit_height $_top {*}$_fit}
+    return
+  }
   ase::ui::nz_refresh $key
 }
 
@@ -16136,6 +16691,9 @@ proc ase::ui::measurements_dialog {key {sel {}}} {
   ase::ui::dialog_buttons $w 9 [list ase::ui::meas_ok $key] \
     [list ase::ui::meas_cancel $key]
   grid rowconfigure $w 1 -weight 1
+  ## the button row stays in view as the form of a kind comes and goes (issue
+  ## 1925); the table above the form is the row that gives way first
+  ase::ui::fit_arm $w
   ase::ui::meas_show $key
   ase::ui::apply_theme $w
   return $w
@@ -16294,6 +16852,17 @@ proc ase::ui::meas_fabsent {sim kind field v} {
 
 # (RE)BUILD the form for the selected row.
 proc ase::ui::meas_show {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return }
+  ## ISSUE 1925: another kind of measurement brings another form, taller or
+  ## shorter by many rows; the dialog is given the height it asks for after
+  ## the rebuild (`ase::ui::fit_height`), and its button row stays in view.
+  set w [dict get $wins $key].meas
+  set _fit [ase::ui::fit_mark $w]
+  ase::ui::meas_show_rows $key
+  catch {ase::ui::fit_height $w {*}$_fit}
+}
+proc ase::ui::meas_show_rows {key} {
   variable wins; variable dlg
   if {![dict exists $wins $key] || ![info exists dlg($key,msel)]} { return }
   set w [dict get $wins $key].meas
@@ -23816,6 +24385,9 @@ proc ase::ui::conv_sync {key} {
   variable dlg
   set w [ase::ui::conv_win $key]
   if {$w eq {}} { return {} }
+  ## ISSUE 1925: a tick can bring a sentence of several lines; the dialog is
+  ## given the height its form asks for after it (`ase::ui::fit_height`)
+  set _fit [ase::ui::fit_mark $w]
   set armed [expr {[info exists dlg($key,conv,armed)] && $dlg($key,conv,armed)}]
   foreach r [ase::ladder_rungs [ase::ui::conv_sim $key]] {
     set id [dict get $r id]
@@ -23836,6 +24408,7 @@ proc ase::ui::conv_sync {key} {
   set st [ase::ui::conv_form_state $key]
   catch {$w.emits configure -text [ase::ui::conv_emits_text $key $st]}
   ase::ui::conv_note $key $st
+  catch {ase::ui::fit_height $w {*}$_fit}
   return $st
 }
 
@@ -23965,6 +24538,9 @@ proc ase::ui::conv_dialog {key} {
   button $w.remedybtn -text [ase::ui::lbl_conv_remedies] \
     -command [list ase::ui::remedy_dialog $key]
   grid $w.remedybtn -row 6 -column 1 -sticky e -padx 8 -pady 2
+  ## the last two rows stay in view (issue 1925): the door to the remedies and
+  ## the button bar
+  ase::ui::fit_arm $w {6 7}
   ase::ui::dialog_buttons $w 7 [list ase::ui::conv_ok $key] \
     [list ase::ui::conv_cancel $key]
   ase::ui::conv_sync $key
@@ -24409,8 +24985,24 @@ proc ase::ui::lbl_camp_del      {} { return {Delete} }
 proc ase::ui::lbl_camp_run      {} { return {Run Campaign} }
 proc ase::ui::lbl_camp_stop     {} { return {Stop} }
 proc ase::ui::lbl_camp_results  {} { return "Results…" }
+## ISSUE 1928: THE SENTENCE NAMES THE CURE. The box that switches the campaign
+## on cannot be ticked while the campaign has no axis (`ase::ui::camp_sync`),
+## and a box that does not answer needs a sentence that says what to press.
+## Both names are the form's own labels, so a renamed button renames it here.
 proc ase::ui::lbl_camp_noaxes   {} {
-  return {No axes yet. Without one this bench runs once, as it does today.}
+  return "No axes yet. Press [ase::ui::lbl_camp_add] to add one:\
+ \"[ase::ui::lbl_camp_enabled]\" can be ticked once the campaign has an axis.\
+ Without one this bench runs once, as it does today."
+}
+## What the form says when IT took the tick off (the last axis was deleted
+## while the box was ticked, or a script set the tick with no axis), and when
+## it opens on a bench stored with the campaign on and no axis (`stored`).
+proc ase::ui::lbl_camp_cleared {{how {}}} {
+  if {$how eq {stored}} {
+    return "This bench is stored with its campaign switched on and no axis.\
+ It runs once; OK stores the campaign as switched off."
+  }
+  return "\"[ase::ui::lbl_camp_enabled]\" was cleared: a campaign needs an axis."
 }
 proc ase::ui::lbl_camp_axis_title {} { return {Campaign Axis} }
 proc ase::ui::lbl_camp_axis_label {} { return {Column name} }
@@ -24538,6 +25130,12 @@ proc ase::ui::camp_form_state {key} {
   if {$e ne {} && [winfo exists $e]} { set seed [string trim [$e get]] }
   set en 0
   if {[info exists dlg($key,camp,enabled)] && $dlg($key,camp,enabled)} { set en 1 }
+  ## ISSUE 1928: A CAMPAIGN IS ON ONLY WHEN IT HAS AN AXIS, HERE TOO. This is
+  ## the state OK stores and Run reads; the box cannot be ticked without an
+  ## axis (`camp_sync`), and a script that sets the tick's variable and calls
+  ## this gets the same answer. `ase::campaign_enabled` already read a stored
+  ## "on, no axes" as off; now the form no longer writes one.
+  if {![llength $axes]} { set en 0 }
   if {![llength $axes] && !$en && $seed eq {}} {
     dict set st sweep {}
     return $st
@@ -24719,7 +25317,14 @@ proc ase::ui::camp_note {key {st {}}} {
   if {![llength $lines]} {
     foreach n [ase::ui::camp_notes $key $st] { lappend lines $n }
   }
-  if {![llength $lines] && ![llength [ase::ui::camp_axes $key]]} {
+  ## ISSUE 1928: with no axis the sentence that names the cure is ALWAYS there
+  ## (it used to give way to a refusal of the seed, and then nothing said why
+  ## the box above does not answer); above it, that the form took the tick off.
+  if {![llength [ase::ui::camp_axes $key]]} {
+    variable dlg
+    if {[info exists dlg($key,camp,cleared)]} {
+      lappend lines [ase::ui::lbl_camp_cleared $dlg($key,camp,cleared)]
+    }
     lappend lines [ase::ui::lbl_camp_noaxes]
   }
   set txt [join $lines "\n"]
@@ -24735,6 +25340,21 @@ proc ase::ui::camp_sync {key} {
   variable dlg
   set w [ase::ui::camp_win $key]
   if {$w eq {}} { return {} }
+  ## ISSUE 1928: THE TICK NEEDS AN AXIS. With none the box cannot be set, and
+  ## a tick that is set (the last axis has just been deleted, or a script set
+  ## the variable) is taken off, with a sentence in the note that says so
+  ## (`camp_note`); the sentence stays until the campaign has an axis again.
+  ## With an axis nothing here changes anything: the box is the user's.
+  if {![llength [ase::ui::camp_axes $key]]} {
+    if {[info exists dlg($key,camp,enabled)] && $dlg($key,camp,enabled)} {
+      set dlg($key,camp,enabled) 0
+      set dlg($key,camp,cleared) {}
+    }
+    catch {$w.on configure -state disabled}
+  } else {
+    unset -nocomplain dlg($key,camp,cleared)
+    catch {$w.on configure -state normal}
+  }
   ase::ui::camp_fill $key
   set st [ase::ui::camp_form_state $key]
   ase::ui::camp_note $key $st
@@ -24800,6 +25420,14 @@ proc ase::ui::campaign_dialog {key} {
   set st [ase::session_state $key]
   set dlg($key,camp,axes)    [ase::campaign_axes $st]
   set dlg($key,camp,enabled) [ase::campaign_enabled $st]
+  ## ISSUE 1928: a bench stored with the campaign on and no axis (an older
+  ## form wrote that; a script still can) opens as what it is, a bench that
+  ## runs once, and the note says what OK will store (`lbl_camp_cleared`).
+  unset -nocomplain dlg($key,camp,cleared)
+  if {![llength $dlg($key,camp,axes)] && [ase::state_get $st sweep] ne {}
+      && [ase::opt_truthy [ase::campaign_get $st enabled 0]]} {
+    set dlg($key,camp,cleared) stored
+  }
   set dlg($key,camp,running) 0
   set dlg($key,camp,stop)    0
   set dlg($key,camp,at)      0
@@ -25067,6 +25695,8 @@ proc ase::ui::camp_axis_editor {key idx} {
   grid $w.note -row 5 -column 0 -columnspan 2 -sticky w -padx 8 -pady 2
   ase::ui::dialog_buttons $w 6 [list ase::ui::camp_axis_ok $key] \
     [list ase::ui::camp_axis_cancel $key]
+  ## the button row stays in view as the fields of a kind come and go (issue 1925)
+  ase::ui::fit_arm $w
   ase::ui::camp_axis_fields $key $axis
   ase::ui::camp_axis_params $key $d
   ase::ui::camp_axis_sync $key
@@ -25129,13 +25759,22 @@ proc ase::ui::camp_axis_kind {key} {
   if {![info exists dlg($key,campax,kind)]} { return {} }
   return $dlg($key,campax,kind)
 }
+## ISSUE 1925: another kind brings another set of fields, and another
+## distribution another row of parameters; the dialog is given the height its
+## form asks for after either (`ase::ui::fit_height`).
 proc ase::ui::camp_axis_kind_changed {key} {
+  set _top [ase::ui::camp_axis_win $key]
+  set _fit [ase::ui::fit_mark $_top]
   ase::ui::camp_axis_fields $key
   ase::ui::camp_axis_sync $key
+  catch {ase::ui::fit_height $_top {*}$_fit}
 }
 proc ase::ui::camp_axis_dist_changed {key} {
+  set _top [ase::ui::camp_axis_win $key]
+  set _fit [ase::ui::fit_mark $_top]
   ase::ui::camp_axis_params $key
   ase::ui::camp_axis_sync $key
+  catch {ase::ui::fit_height $_top {*}$_fit}
 }
 # The distribution's parameter entries, from CORE's `ase::mc_dists`.
 proc ase::ui::camp_axis_params {key {spec {}}} {

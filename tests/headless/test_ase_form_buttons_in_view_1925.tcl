@@ -1,0 +1,489 @@
+## test_ase_form_buttons_in_view_1925.tcl -- issue 1925: the last row of an ASE-L form
+## (Options…, OK, Cancel) stays in view whatever rows the user's clicks bring.
+##
+## Run:  tests/headless/run_suites.sh test_ase_form_buttons_in_view_1925
+## (display arm only: every row reads a window. Without a display it prints a `skip:`.)
+##
+## THE USER'S REPORT. Analyses > Choose…, `tran`, the triangle `▸ Noise sources (0)`:
+## the section opened and Options…, OK and Cancel were gone from the dialog, with no
+## scrollbar to say so; the dialog had to be resized by hand.
+##
+## WHAT THE ROWS READ, after each click a user makes: the button row lies inside the
+## dialog, inside the room the screen has, and the OK button is the window found at its
+## own centre (so it is drawn, and nothing is drawn over it). For Choose Analyses the
+## `Options…` button is read the same way.
+##
+## THE ROOM IS THE PRODUCT'S ONE PROC `ase::ui::fit_room`, AND THIS SUITE ANSWERS FOR IT.
+## A suite cannot change the screen. Under openbox a window that grows by Tk's own
+## following is moved back onto the screen by the window manager, so a row about the
+## real screen's edge can be green for the window manager's reason; a room that ends
+## inside the screen is one the window manager knows nothing about.
+##
+## Rows A to F are Choose Analyses; G is the same rule on the other ASE-L dialogs whose
+## rows come and go (Campaign Axis, Convergence, Measurements); H is what must not
+## change: a dialog whose table stretches lets the table give way first.
+
+set fail 0; set npass 0
+proc check {name got exp} {
+  global fail npass
+  if {$got eq $exp} { puts "ok:   $name"; incr npass } \
+  else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL"; incr fail }
+}
+proc b_finish {} {
+  global fail npass
+  if {$fail == 0} {
+    puts "OVERALL: ok ($npass checks)"
+    puts "RESULT: ALL PASS ($npass checks)"
+    exit 0
+  }
+  puts "RESULT: $fail FAILED ($npass passed)"
+  exit 1
+}
+
+set here [file normalize [file dirname [info script]]]
+set repo [file normalize [file join $here .. ..]]
+source [file join $here scratch.tcl]
+set scratch [test_scratch formbtn1925]
+catch {test_sim_registry_isolate}
+
+if {![info exists ::has_x] || [info commands winfo] eq {}} {
+  puts "skip: A1 B1 C1 C2 C3 C4 C5 C6 D1 E1 E2 F1 G1 G2 G3 H1 every row reads a dialog on a display (no DISPLAY)"
+  b_finish
+}
+
+## a product proc that may not exist on the code before the change: its answer, or NOPROC
+proc fitq {args} {
+  if {[catch {uplevel #0 $args} r]} { return NOPROC }
+  return $r
+}
+
+## THE ROOM: `::ROOM` when a row set one, else the product's own answer, else the screen.
+if {[llength [info commands ::ase::ui::fit_room]]} {
+  rename ::ase::ui::fit_room ::ase::ui::fit_room_product
+}
+set ::ROOM {}
+proc ::ase::ui::fit_room {top} {
+  if {$::ROOM ne {}} { return $::ROOM }
+  if {[llength [info commands ::ase::ui::fit_room_product]]} {
+    return [::ase::ui::fit_room_product $top]
+  }
+  return [list 0 [winfo screenheight $top]]
+}
+
+## Until the dialog has stood still for a while (bounded): its size, its place and
+## whether it scrolls. The product looks at a short dialog a second time a moment
+## later, so "still" is longer than that moment.
+proc b_wait {top} {
+  update
+  set last {} ; set same 0
+  for {set i 0} {$i < 200 && $same < 10} {incr i} {
+    after 20 ; update
+    if {![winfo exists $top]} { return }
+    set now [list [wm geometry $top] [winfo reqheight $top] [fitq ase::ui::fit_scrolls $top]]
+    if {$now eq $last} { incr same } else { set same 0 ; set last $now }
+  }
+}
+## 1 when `w` is the window found at its own centre
+proc b_seen {w} {
+  if {![winfo exists $w] || ![winfo ismapped $w]} { return 0 }
+  set x [expr {[winfo rootx $w] + [winfo width $w] / 2}]
+  set y [expr {[winfo rooty $w] + [winfo height $w] / 2}]
+  return [expr {[winfo containing $x $y] eq $w}]
+}
+## What the user sees of the last rows: {button row inside the dialog, above `limit`
+## (the end of the suite's room, or of the screen), OK at its own centre, Options… in
+## view (1 for a dialog that has none)}
+proc b_view {top {limit {}}} {
+  b_wait $top
+  if {![winfo exists $top.btns] || ![winfo ismapped $top.btns]} { return no-button-row }
+  raise $top ; update
+  set bb [expr {[winfo rooty $top.btns] + [winfo height $top.btns]}]
+  set tb [expr {[winfo rooty $top] + [winfo height $top]}]
+  ## with no room of the suite's own, the limit is the screen's edge and not the
+  ## product's room: a dialog the window manager opened low is not moved for that
+  if {$limit eq {}} { set limit [winfo screenheight $top] }
+  set o 1
+  if {[winfo exists $top.opts]} {
+    set o [expr {[b_seen $top.opts] \
+      && [winfo rooty $top.opts] + [winfo height $top.opts] <= [winfo rooty $top.btns]}]
+  }
+  return [list [expr {$bb <= $tb}] [expr {$bb <= $limit}] [b_seen $top.btns.proceed] $o]
+}
+proc b_mapped {top} {
+  for {set i 0} {$i < 250 && ![winfo ismapped $top]} {incr i} { after 20 ; update }
+  b_wait $top
+}
+
+if {[catch {
+
+## ── THE BENCH: one source, a state view, a session window; facts warm ──────────
+set GSCH "v {xschem version=3.4.8 file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nE {}\nC {devices/vsource} 600 -300 0 0 {name=V1 value=1}\n"
+file mkdir [file join $scratch glib bench schematic]
+set f [::open [file join $scratch glib bench schematic bench.sch] w]
+puts -nonewline $f $GSCH
+::close $f
+set f [::open [file join $scratch library.defs] w]
+puts $f "DEFINE glib [file join $scratch glib]"
+puts $f "DEFINE devices [file join $repo xschem_libs_newsym devices]"
+::close $f
+set ::XSCHEM_LIBRARY_DEFS [file join $scratch library.defs]
+set ::library_registry_defs_only 1
+set ::XSCHEM_LIBRARY_PATH {}
+library_new_view glib bench ngspice_state1 ngspice_state1
+set gpath [xschem cellview_path glib/bench ngspice_state1]
+if {$gpath eq {}} { error "fixture: state view did not resolve" }
+set gkey [ase::session_key glib bench ngspice_state1]
+ase::session_open $gkey [file normalize $gpath]
+set GRUN [file join $scratch run]
+file mkdir $GRUN
+set gst [ase::session_state $gkey]
+dict set gst rundir $GRUN
+dict set gst analyses {{type op enabled 1} {type tran enabled 1 step 1u stop 2m}}
+ase::session_update $gkey $gst
+ase::open_state glib bench ngspice_state1
+update
+set gtop [ase::ui::window_for $gkey]
+if {$gtop eq {} || ![winfo exists $gtop]} { error "fixture: no session window" }
+set GNL "* bench\nvdd vdd 0 dc 1.8\nvrts rts 0 dc 0\nr1 vdd out 1k\nr2 out 0 1k\nrrts rts 0 1k\n.end\n"
+set GNLP [file join $GRUN bench_nl.spice]
+set f [::open $GNLP w] ; puts -nonewline $f $GNL ; ::close $f
+catch {ase::facts_capture [ase::session_state $gkey] $GNLP}
+
+## Choose Analyses as a user finds it: on `op`, both sections closed, where the window
+## manager put it.
+proc c_open {} {
+  global gkey gtop
+  catch {ase::ui::chana_cancel $gkey}
+  unset -nocomplain ::ase::ui::dlg($gkey,nzopen) ::ase::ui::dlg($gkey,advopen)
+  set ::ROOM {}
+  ase::ui::choose_analyses $gkey op
+  b_mapped $gtop.chana
+  return $gtop.chana
+}
+## the other kind of noise source, picked in the editor of the selected one
+proc c_kind {cw} {
+  set now [$cw.noise.ed.func get]
+  foreach l [$cw.noise.ed.func cget -values] {
+    if {$l ne $now} { $cw.noise.ed.func set $l ; return }
+  }
+  error "one kind only"
+}
+## EVERY CONTROL OF THE FORM THAT MOVES ITS ROWS, pressed in the order a user would,
+## and the view after each. The answer: the steps after which a last row was not in
+## view, `{}` for none.
+proc c_walk {cw limit} {
+  set bad {}
+  foreach {tag body} {
+    tran   { $cw.types.tran invoke }
+    open   { $cw.noise.hdr invoke }
+    add    { $cw.noise.bar.add invoke }
+    kind   { c_kind $cw }
+    adv    { $cw.form.advbtn invoke }
+    sens   { $cw.types.sens invoke }
+    ac     { $cw.form.mode set AC ; event generate $cw.form.mode <<ComboboxSelected>> }
+    dc     { $cw.form.mode set DC ; event generate $cw.form.mode <<ComboboxSelected>> }
+    tran2  { $cw.types.tran invoke }
+    del    { $cw.noise.bar.del invoke }
+    fold   { $cw.noise.hdr invoke }
+    advoff { $cw.form.advbtn invoke }
+    op     { $cw.types.op invoke }
+  } {
+    if {[catch $body e]} { lappend bad "$tag RAISED:$e" ; continue }
+    set v [b_view $cw $limit]
+    if {$v ne {1 1 1 1}} { lappend bad "$tag $v" }
+  }
+  return $bad
+}
+
+## ── A: NO HEIGHT HELD, THE ROOM ENDS 30 PIXELS UNDER THE DIALOG ────────────────
+## The dialog follows its form, as one nobody sized does. It cannot grow down; it
+## moves up by what is missing and, when the room above is used up, scrolls.
+## ⚠ THE USER MOVES IT FIRST, so the room's end is well inside the screen: where openbox
+## opens a dialog its lower edge is at the screen's, and the window manager then keeps
+## a growing window on the screen by itself (this row was green on the code before the
+## change until it stood here).
+set cw [c_open]
+wm geometry $cw +200+320
+b_wait $cw
+set ::ROOM [list 0 [expr {[winfo rooty $cw] + [winfo height $cw] + 30}]]
+check "A1 a dialog nobody sized, moved to stand 30 pixels above the end of the room: after\
+ each of tran, the noise triangle, Add, another kind, Advanced, sens, AC, DC, tran,\
+ Delete, the triangles closed and op, Options… and the OK row are in view inside the\
+ dialog and inside the room" [c_walk $cw [lindex $::ROOM 1]] {}
+
+## ── B: A HEIGHT THE USER SET, SMALLER THAN THE FORM ────────────────────────────
+set cw [c_open]
+$cw.types.tran invoke
+b_wait $cw
+wm geometry $cw [winfo width $cw]x[expr {[winfo height $cw] - 70}]
+b_wait $cw
+set bw [winfo width $cw]
+set b0 [b_view $cw]
+check "B1 a dialog the user dragged 70 pixels shorter than its form: the last rows\
+ are in view at once and after each of the same clicks, and its width is the one the\
+ user left" [list $b0 [c_walk $cw {}] [expr {[winfo width $cw] == $bw}]] {{1 1 1 1} {} 1}
+
+## ── C: LITTLE ROOM: THE FORM IS TALLER THAN THE ROOM ───────────────────────────
+set cw [c_open]
+set ::ROOM {0 430}
+set cbad [c_walk $cw 430]
+check "C1 a room 430 pixels high, less than the form asks for with tran: after each\
+ of the same clicks the last rows are in view inside the dialog and inside the room" \
+  $cbad {}
+$cw.types.tran invoke ; b_wait $cw
+$cw.noise.hdr invoke ; b_wait $cw
+$cw.noise.bar.add invoke ; b_wait $cw
+set clast {}
+foreach c [winfo children $cw.noise.ed.args] {
+  if {[winfo class $c] eq {Entry}} { set clast $c }
+}
+set cbar [expr {[winfo exists $cw.fitsb] && [winfo ismapped $cw.fitsb]}]
+set c0 [b_seen $clast]
+fitq ase::ui::fit_yview $cw moveto 1.0
+b_wait $cw
+check "C2 with a noise source added in that room: a scrollbar is shown at the right\
+ of the form, the last field of the source is under the fold, and scrolled to the\
+ end it is in view above the Options… row, which has not moved" \
+  [list $cbar [expr {$cbar && [winfo rootx $cw.fitsb] + [winfo width $cw.fitsb] \
+                       <= [winfo rootx $cw] + [winfo width $cw] \
+                     && [winfo rootx $cw.fitsb] > [winfo rootx $cw] + [winfo width $cw] / 2}] \
+        $c0 [b_seen $clast] \
+        [expr {[winfo rooty $clast] + [winfo height $clast] <= [winfo rooty $cw.opts]}] \
+        [b_view $cw 430]] {1 1 0 1 1 {1 1 1 1}}
+set cf0 [lindex [fitq $cw.fitsb get] 0]
+event generate $clast <Button-4>
+b_wait $cw
+set cf1 [lindex [fitq $cw.fitsb get] 0]
+event generate $clast <Button-5>
+b_wait $cw
+set cf2 [lindex [fitq $cw.fitsb get] 0]
+check "C3 the wheel over a field scrolls the form: up one notch from the end, and\
+ down again" [list [expr {[string is double -strict $cf0] && $cf1 < $cf0}] \
+                   [expr {[string is double -strict $cf1] && $cf2 > $cf1}]] {1 1}
+fitq ase::ui::fit_yview $cw moveto 0.0
+b_wait $cw
+$cw.form.advbtn invoke ; b_wait $cw
+set cpick {}
+foreach c [winfo children $cw.form] {
+  if {[winfo class $c] eq {TCombobox} && [llength [$c cget -values]] > 1} { set cpick $c ; break }
+}
+if {$cpick eq {}} { set cpick $cw.noise.bar.func }
+set cv0 [$cpick get]
+set cg0 [lindex [fitq $cw.fitsb get] 0]
+event generate $cpick <Button-5>
+b_wait $cw
+check "C4 the wheel over a picker of a form that scrolls: the form scrolls and the\
+ pick is the one it was" \
+  [list [expr {[$cpick get] eq $cv0}] \
+        [expr {[string is double -strict $cg0] && [lindex [fitq $cw.fitsb get] 0] > $cg0}]] {1 1}
+fitq ase::ui::fit_yview $cw moveto 0.0
+b_wait $cw
+set clast {}
+foreach c [winfo children $cw.noise.ed.args] {
+  if {[winfo class $c] eq {Entry}} { set clast $c }
+}
+set cs0 [b_seen $clast]
+focus -force $clast
+for {set i 0} {$i < 150 && [focus] ne $clast} {incr i} { after 20 ; update }
+if {[focus] ne $clast} {
+  puts "skip: C5 the keyboard did not reach the dialog on this display (focus [focus])"
+} else {
+  b_wait $cw
+  check "C5 a field under the fold that takes the keyboard (Tab reaches it) is\
+ scrolled into view" [list $cs0 [b_seen $clast]] {0 1}
+}
+
+## C6: the dialog OPENS on a form taller than the room (the noise section was left
+## open the last time: that is remembered for the window).
+catch {ase::ui::chana_cancel $gkey}
+set ::ase::ui::dlg($gkey,nzopen) 1
+set ::ROOM {0 430}
+ase::ui::choose_analyses $gkey tran
+set cw $gtop.chana
+b_mapped $cw
+check "C6 opened on tran with the noise section left open, in that room: the last\
+ rows are in view inside the dialog and the room, and the form scrolls" \
+  [list [b_view $cw 430] [fitq ase::ui::fit_scrolls $cw]] {{1 1 1 1} 1}
+
+## ── D: THE USER DRAGS THE DIALOG SHORTER THAN ITS FORM, AND TALLER AGAIN ───────
+set cw [c_open]
+$cw.types.tran invoke
+b_wait $cw
+set dh [winfo height $cw]
+wm geometry $cw [winfo width $cw]x[expr {$dh - 150}]
+b_wait $cw
+set d1 [list [b_view $cw] [fitq ase::ui::fit_scrolls $cw] \
+             [expr {[winfo exists $cw.fitsb] && [winfo ismapped $cw.fitsb]}]]
+wm geometry $cw [winfo width $cw]x[expr {$dh + 40}]
+b_wait $cw
+check "D1 dragged 150 pixels shorter than its form, with no click after: the last\
+ rows are in view and the form scrolls behind a scrollbar; dragged taller than the\
+ form: no scrollbar, the last rows in view" \
+  [list $d1 [b_view $cw] [fitq ase::ui::fit_scrolls $cw] \
+        [expr {[winfo exists $cw.fitsb] && [winfo ismapped $cw.fitsb]}]] \
+  {{{1 1 1 1} 1 1} {1 1 1 1} 0 0}
+
+## ── E: WHERE THE SCREEN HAS ROOM: GROWS, GOES BACK, DOES NOT MOVE ──────────────
+set cw [c_open]
+$cw.types.tran invoke
+b_wait $cw
+wm geometry $cw +60+40
+b_wait $cw
+set eu [expr {[winfo height $cw] + 50}]
+wm geometry $cw [winfo width $cw]x$eu
+b_wait $cw
+set ew [winfo width $cw]
+set eat [list [winfo rootx $cw] [winfo rooty $cw]]
+$cw.noise.hdr invoke
+b_wait $cw
+set e1 [list [expr {[winfo reqheight $cw] > $eu}] \
+             [expr {[winfo height $cw] == [winfo reqheight $cw]}] [b_view $cw]]
+$cw.noise.hdr invoke
+b_wait $cw
+check "E1 a dialog the user made 50 pixels taller than its form, at the top of a\
+ screen with room: the noise section opened, it is as tall as the form asks and the\
+ last rows are in view; the section closed, it is back at the user's height; its\
+ width and its place never changed" \
+  [list $e1 [expr {[winfo height $cw] == $eu}] [expr {[winfo width $cw] == $ew}] \
+        [expr {[list [winfo rootx $cw] [winfo rooty $cw]] eq $eat}]] \
+  {{1 1 {1 1 1 1}} 1 1 1}
+
+## E2: a form that asks for more with NO click. The sentence under the form grows by
+## lines as values are typed; here its label is given eight lines the way the product
+## gives it text. The dialog of E1 stands at the user's height again, where the rule
+## left it and Tk does not follow.
+## ⚠ NOT A DIALOG AS WIDE AS ITS FORM AND AS TALL: the rule hands that one back to Tk,
+## which then follows the sentence by itself, and the row was green with its clause of
+## `ase::ui::fit_idle` taken out until it stood on a height the user holds.
+set e2h [winfo height $cw]
+$cw.note configure -text "1\n2\n3\n4\n5\n6\n7\n8"
+check "E2 that dialog, at the user's height again, and the sentence under the form\
+ eight lines long with no click: the dialog is as tall as the form now asks, nothing\
+ scrolls, the last rows are in view" \
+  [list [b_view $cw] [expr {[winfo height $cw] > $e2h}] \
+        [expr {[winfo height $cw] == [winfo reqheight $cw]}] \
+        [expr {[fitq ase::ui::fit_scrolls $cw] in {0 NOPROC}}]] {{1 1 1 1} 1 1 1}
+
+## ── F: MOVED UP BY WHAT IS MISSING, NO FURTHER, AND NOT MOVED BACK ─────────────
+set cw [c_open]
+$cw.types.tran invoke
+b_wait $cw
+## (280 down: the end of the room is then inside a screen 768 lines high as well, where
+## the window manager would otherwise keep the dialog on the screen by itself)
+wm geometry $cw +200+280
+b_wait $cw
+set fy0 [winfo rooty $cw] ; set fh0 [winfo height $cw]
+set flim [expr {$fy0 + $fh0 + 30}]
+set ::ROOM [list 0 $flim]
+$cw.noise.hdr invoke
+b_wait $cw
+set fbord [fitq ase::ui::fit_frame $cw bottom]
+if {![string is integer -strict $fbord]} { set fbord 0 }
+set fy1 [winfo rooty $cw] ; set fh1 [winfo height $cw] ; set fr1 [winfo reqheight $cw]
+$cw.noise.hdr invoke
+b_wait $cw
+check "F1 a dialog 30 pixels above the end of the room, with room above it: the noise\
+ section opened, it is as tall as the form asks, its lower edge is at the end of the\
+ room and not above it, and its top went up; the section closed, it is as short as\
+ before and has not moved again" \
+  [list [expr {$fh1 > $fh0 + 30 && $fh1 == $fr1}] \
+        [expr {$fy1 + $fh1 + $fbord == $flim}] [expr {$fy1 < $fy0}] \
+        [expr {[winfo height $cw] == $fh0}] [expr {[winfo rooty $cw] == $fy1}]] \
+  {1 1 1 1 1}
+set ::ROOM {}
+catch {ase::ui::chana_cancel $gkey}
+
+## ── G: THE OTHER ASE-L DIALOGS WHOSE ROWS COME AND GO ──────────────────────────
+## Each is held at the height of its shortest form (what a drag leaves), then given its
+## tallest: the button row is in view, inside the dialog.
+proc g_pick {cb i} { $cb current $i ; event generate $cb <<ComboboxSelected>> }
+## {index of the shortest form, index of the tallest, their heights}
+proc g_range {top cb} {
+  set lo 0 ; set hi 0 ; set hs {} ; set i 0
+  foreach v [$cb cget -values] {
+    g_pick $cb $i ; b_wait $top
+    lappend hs [winfo reqheight $top]
+    if {[lindex $hs $i] < [lindex $hs $lo]} { set lo $i }
+    if {[lindex $hs $i] > [lindex $hs $hi]} { set hi $i }
+    incr i
+  }
+  return [list $lo $hi [lindex $hs $lo] [lindex $hs $hi]]
+}
+proc g_held {top cb} {
+  lassign [g_range $top $cb] lo hi hlo hhi
+  if {$hhi <= $hlo} { return same-height }
+  g_pick $cb $lo ; b_wait $top
+  wm geometry $top [winfo width $top]x[winfo height $top]
+  b_wait $top
+  g_pick $cb $hi
+  return [b_view $top]
+}
+
+ase::ui::campaign_dialog $gkey
+b_mapped $gtop.camp
+$gtop.camp.ax.b.add invoke
+b_mapped $gtop.campax
+set g1 [g_held $gtop.campax $gtop.campax.kind]
+if {$g1 eq {same-height}} {
+  puts "skip: G1 every kind of campaign axis asks for the same height on this bench"
+} else {
+  check "G1 Campaign Axis held at the height of its shortest kind, the tallest kind\
+ picked: OK and Cancel are in view inside the dialog" $g1 {1 1 1 1}
+}
+catch {ase::ui::camp_axis_cancel $gkey}
+catch {ase::ui::camp_cancel $gkey}
+
+ase::ui::conv_dialog $gkey
+b_mapped $gtop.conv
+set gc $gtop.conv
+wm geometry $gc [winfo width $gc]x[winfo height $gc]
+b_wait $gc
+set gch [winfo height $gc] ; set gcmax $gch ; set gcbad {}
+foreach c [winfo children $gc] {
+  if {[winfo class $c] ne {Checkbutton}} { continue }
+  $c invoke
+  set v [b_view $gc]
+  if {[winfo reqheight $gc] > $gcmax} { set gcmax [winfo reqheight $gc] }
+  if {$v ne {1 1 1 1}} { lappend gcbad "[winfo name $c] $v" }
+}
+if {$gcmax <= $gch} {
+  puts "skip: G2 no tick box of the Convergence form made it ask for more height on this bench"
+} else {
+  check "G2 Convergence held at the height it opened with: after each tick box of\
+ the form is pressed (one brings a sentence of several lines) OK and Cancel are in\
+ view inside the dialog" $gcbad {}
+}
+catch {ase::ui::conv_cancel $gkey}
+catch {destroy $gc}
+
+ase::ui::measurements_dialog $gkey
+b_mapped $gtop.meas
+set gm $gtop.meas
+if {![winfo exists $gm.form.kind]} { $gm.bar.add invoke ; b_wait $gm }
+set g3 [g_held $gm $gm.form.kind]
+if {$g3 eq {same-height}} {
+  puts "skip: G3 every kind of measurement asks for the same height on this bench"
+} else {
+  check "G3 Measurements held at the height of its shortest kind, the tallest kind\
+ picked: OK and Cancel are in view inside the dialog" $g3 {1 1 1 1}
+}
+
+## ── H: WHAT MUST NOT CHANGE: A TABLE THAT STRETCHES GIVES WAY FIRST ────────────
+## The Measurements list is in a row of weight: a dialog a little shorter than its form
+## shrinks the list, as it always did, and does not start to scroll.
+wm geometry $gm {}
+b_wait $gm
+set hh [winfo reqheight $gm]
+set hl0 [winfo height $gm.rows]
+wm geometry $gm [winfo width $gm]x[expr {$hh - 20}]
+b_wait $gm
+check "H1 Measurements dragged 20 pixels shorter than its form: the list of\
+ measurements is what got shorter, nothing scrolls, OK and Cancel are in view" \
+  [list [expr {[winfo height $gm.rows] < $hl0}] \
+        [expr {[fitq ase::ui::fit_scrolls $gm] in {0 NOPROC}}] [b_view $gm]] {1 1 {1 1 1 1}}
+catch {ase::ui::meas_cancel $gkey}
+catch {destroy $gm}
+
+} berr]} { check {Z0 the rows ran to the end} "RAISED:$berr [string range $::errorInfo 0 600]" {} }
+
+b_finish

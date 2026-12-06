@@ -1938,14 +1938,18 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   ## ⚠ The disclosure is left as it was found: it is remembered for the window.
   $top.strip.ana invoke
   update
-  ## ⚠ THE HEIGHT RULE RUNS AT A PICK THAT MOVES A ROW AND AT NOTHING ELSE
-  ## (`ase::ui::chana_fit_height`). A rebuild of the form -- another cell, the
-  ## Advanced disclosure -- leaves the window's size to Tk, as it always did;
-  ## the rule measured in the middle of a build would size the window to a
-  ## form that is half there. The sens form stands first, so the rows that are
-  ## out differ from one form to the next, which is what a rebuild must not
-  ## take for a pick. The calls are counted, not the window: a window nobody
-  ## sized looks the same either way.
+  ## ⚠ THE PICK'S DOOR TO THE HEIGHT RULE (`ase::ui::chana_fit_height`) IS
+  ## TAKEN AT A PICK THAT MOVES A ROW AND AT NOTHING ELSE. A rebuild of the
+  ## form -- another cell, the Advanced disclosure -- runs the relabel pass
+  ## through `chana_mode_changed` while the form is half there, and the rule
+  ## measured then would size the window to half a form. Since issue 1925 a
+  ## rebuild does give the window its height, ONCE, AT ITS END, when the whole
+  ## form stands, and by the rule's own name (`ase::ui::fit_height`), not by
+  ## this door; `test_ase_form_buttons_in_view_1925` reads what that leaves on
+  ## screen. The sens form stands first, so the rows that are out differ from
+  ## one form to the next, which is what a rebuild must not take for a pick.
+  ## The calls are counted, not the window: a window nobody sized looks the
+  ## same either way.
   set ::g2d_fits 0
   proc g2d_fit_seen {args} { incr ::g2d_fits }
   $top.chana.types.sens invoke
@@ -1966,9 +1970,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   $g2f.contributors invoke ; update
   set g2d_fits_pick $::g2d_fits
   trace remove execution ::ase::ui::chana_fit_height enter g2d_fit_seen
-  check "G2dep the dialog's height is looked at once for a tick that moves a\
- row, and not at all while another cell and the Advanced disclosure rebuild\
- the form" \
+  check "G2dep the pick's door to the height rule is taken once for a tick that\
+ moves a row, and not at all while another cell and the Advanced disclosure\
+ rebuild the form" \
     [list $g2d_fits_built $g2d_fits_pick] {0 1}
   lappend g2d [g2s_seen $g2f {contributors ptssum}]
   $g2f.contributors invoke ; update

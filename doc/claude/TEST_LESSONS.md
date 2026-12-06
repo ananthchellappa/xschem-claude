@@ -771,6 +771,35 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `L13`, `L14b` of `test_opa_window`). Assert that the same simulator answered and that
   it has one more solve to its name (row `L13a`). To show it red, set the analyzer's
   limit to 1 ms for that one request.
+- **A file that xschem reads at startup must not call `bind` (or any Tk command) outside
+  a proc.** xschem started with `--nogui` reads `src/ase_window.tcl` too and has no
+  `bind`: startup aborts and every suite of that arm answers `NORESULT (binary never
+  reported)`, while the display arm is green (issue 1925, a class binding first written
+  at file level). Bind from the proc that builds the window (`ase::ui::fit_wheelbind`),
+  and run one suite with `--nogui` after any new Tk code.
+- **`winfo x` and `winfo y` of a toplevel are not what `wm geometry` takes back.** Under
+  openbox they answered the place of the dialog's own window, the title bar not counted,
+  so a position made from them walked the window down by its title bar and right by its
+  border at every call. Read the frame's place out of `wm geometry` (`ase::ui::fit_pos`).
+- **A suite cannot change the screen: give the product ONE proc that says how much room
+  there is and let the suite answer for it** (`ase::ui::fit_room`, rows A to F of
+  `test_ase_form_buttons_in_view_1925`). And stand the dialog away from where openbox
+  opened it first: a dialog opened with its lower edge at the screen's is kept on the
+  screen by the window manager when it grows, and row A1 was green on the code before
+  the change until the row moved the dialog itself.
+- **A window that Tk makes follow its form has its new height already when a proc looks
+  after `update idletasks`**: "did this call change the height" then reads no, and a
+  rule that moves a window only when it grew never moves it. Compare with the height
+  taken before the rows moved (`ase::ui::fit_mark`, the `h0` of `ase::ui::fit_height`).
+- **A click helper that ends in `<Leave>` raises on the button that closes its own
+  dialog**: OK destroys the dialog in the release, and `event generate` on the dead
+  button says `bad window path name`. Test `winfo exists` before the Leave (`t_click` of
+  `test_ase_campaign_tick_needs_axis_1928`).
+- **A row that empties a form's list and fills it again must set again what the form
+  takes off with the last entry.** The Campaign form clears its tick when the last axis
+  goes (issue 1928); rows GR13 and GS5 of `test_ase_campaign_gui_1464` set the axes to
+  nothing and back and found a campaign that was off (GR13's then RAN where the row
+  wanted a refusal, and left its column in the index for rows GT2 and GT3b).
 
 ## 4. `xschem` command and data traps
 

@@ -2005,6 +2005,50 @@ startup_quiz::add campaign-no-seed {
          && [P_has src/ase_window.tcl {$top.mb.sim add command -label [ase::ui::lbl_camp_menu]}]}
 }
 
+# Issue 1925. The last rows of a form stay in view.
+startup_quiz::add form-buttons-stay-in-view {
+  type tf  kind shipped  topic {ASE-L analyses}
+  q   {In ASE-L's Choose Analyses, when the form is taller than the screen has room for (a
+       noise source added under tran, Advanced open), Options..., OK and Cancel stay at the
+       bottom of the dialog and the fields above them scroll.}
+  ok  true
+  why {The dialog grows with its rows while the screen has room, moving up no further than it
+       must. Past that, the two button rows stay at its bottom edge and the form scrolls
+       behind a scrollbar; the wheel scrolls it, and a field reached with Tab is brought into
+       view. A dialog dragged shorter than its form does the same. Campaign Axis,
+       Convergence and Measurements follow the rule too.}
+  proof {[P_proc ::ase::ui::fit_height] && [P_proc ::ase::ui::fit_room]
+         && [P_body ::ase::ui::choose_analyses {ase::ui::fit_arm $w {8 9}}]
+         && [P_body ::ase::ui::fit_enter {scrollbar $sb -orient vertical}]
+         && [P_body ::ase::ui::chana_show {ase::ui::fit_height}]
+         && [P_body ::ase::ui::nz_toggle {ase::ui::fit_height}]
+         && [P_body ::ase::ui::nz_add {ase::ui::fit_height}]
+         && [P_body ::ase::ui::fit_wheel {fit_yview}]
+         && [P_body ::ase::ui::fit_see {fit_place}]
+         && [P_body ::ase::ui::camp_axis_kind_changed {ase::ui::fit_height}]
+         && [P_body ::ase::ui::conv_sync {ase::ui::fit_height}]
+         && [P_body ::ase::ui::meas_show {ase::ui::fit_height}]}
+}
+
+# Issue 1928. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add campaign-tick-needs-axis {
+  type tf  kind myth  topic {ASE-L campaigns}
+  q   {In Simulation > Campaign..., the box "Run this bench as a campaign" can be ticked
+       before the campaign has an axis, and OK then stores the campaign as switched on.}
+  ok  false
+  why {A campaign needs an axis. With none the box cannot be set and the form says to press
+       Add... first; deleting the last axis clears the box, and the form says that it did.
+       A bench stored the old way, on with no axis, runs once as it always did, and OK in
+       the form stores it as off.}
+  proof {[P_proc ::ase::ui::lbl_camp_cleared]
+         && [P_body ::ase::ui::camp_sync {$w.on configure -state disabled}]
+         && [P_body ::ase::ui::camp_form_state {if {![llength $axes]} { set en 0 }}]
+         && [P_body ::ase::ui::lbl_camp_noaxes {to add one}]
+         && [P_body ::ase::ui::camp_note {ase::ui::lbl_camp_cleared}]
+         && [ase::campaign_enabled {sweep {enabled 1 axes {}}}] == 0
+         && [ase::ui::lbl_camp_enabled] eq {Run this bench as a campaign}}
+}
+
 # Issue 1920, the close pass. A myth, so the answer is false: row A11 of
 # test_startup_quiz wants a third of the true/false questions to be false.
 startup_quiz::add run-default-seed {

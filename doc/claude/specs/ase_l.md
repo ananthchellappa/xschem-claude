@@ -4957,6 +4957,62 @@ that sets the seed itself). The literal rows: NT4 to NT4d, SR6b, SR7 and SR7b of
 `test_ase_campaign_1462.tcl`; NS2 to NS4e of `test_ase_trnoise_1466.tcl`; RS5 and RS5b of
 `test_ase_run_seed.tcl`.
 
+### The box that switches a campaign on needs an axis (issue 1928)
+
+A campaign counts as switched on only when it has an axis (`ase::campaign_enabled`), and
+the Campaign form (Simulation > `Campaign…`) now says the same thing as that reader.
+While the campaign has no axis the box `Run this bench as a campaign` cannot be set
+(`ase::ui::camp_sync` disables it), and the note under the table names the cure
+(`ase::ui::lbl_camp_noaxes`): press `Add…`, then the box can be ticked. The sentence is
+there whenever there is no axis, under a refusal of the seed if there is one. Deleting
+the last axis while the box is ticked clears the box, and the note says that it did
+(`ase::ui::lbl_camp_cleared`) until the campaign has an axis again. The state the form's
+`OK` stores and its `Run Campaign` reads (`ase::ui::camp_form_state`) is never on with no
+axes, whoever set the tick's variable.
+
+A bench already stored as on with no axes (the form before this wrote that; a script
+calling `ase::session_update` still can) runs once, as it always did, for every reader.
+The form shows it with the box clear and a sentence that says how it is stored and that
+`OK` stores the campaign as switched off; `Cancel` leaves the stored state as it is.
+Nothing changes for a campaign that has an axis. Rows: `test_ase_campaign_tick_needs_axis_1928.tcl`.
+
+### The last rows of a form stay in view (issue 1925)
+
+Choose Analyses grows and shrinks with its rows: a section behind a triangle (the noise
+sources, Advanced), the fields of a noise source, another analysis type, a mode pick.
+These used to take `Options…`, `OK` and `Cancel` out of the user's sight: a dialog
+that held a height (a drag of its border, or a height this code gave it) no longer
+followed its form; the form asked for more than the screen has (the tran form with a
+noise source added and Advanced open, on an ordinary screen); and a dialog
+standing low on the screen grew past its lower edge.
+
+The rule is one helper beside the dialog scaffold, for every dialog handed to
+`ase::ui::fit_arm`. After an action that moves rows (`ase::ui::fit_mark` before it,
+`ase::ui::fit_height` after it) the height is the larger of what the user set and what
+the form asks for, never more than the room of the screen (`ase::ui::fit_room`, the one
+proc that says how much that is; it leaves a strip at the bottom for a panel or task
+bar, the figure is in the proc). The width is never touched. A dialog that would pass the end of the room is moved
+up by exactly what is missing; it is not moved back when the rows leave, so the triangle
+the user pressed is where the second press finds it. And at any time, whoever sized the
+window (`ase::ui::fit_layout`, run from the dialog's own `<Configure>`): a dialog shorter
+than its form keeps its last rows at its bottom edge and scrolls the rest behind a
+scrollbar. The wheel scrolls the form; over a picker it scrolls the form and leaves the
+pick alone (`ase::ui::fit_wheeltags`); a field that takes the keyboard is brought into
+view (`ase::ui::fit_see`).
+
+No widget path moves. The rows are handed with `grid -in` to two frames of the same
+toplevel, `fitsheet` (placed at minus the scroll offset) and `fitpin` (at the bottom,
+raised above the sheet's rows), and `fitstrut` keeps the toplevel asking for the form's
+height meanwhile. A row of weight (the Measurements list) gives way first, as before:
+the rows are moved only when the window is shorter than the form by more than such rows
+can lose (`ase::ui::fit_elastic`).
+
+Armed: Choose Analyses (`Options…`/`Detect` and the button bar stay; every rebuild, the
+noise section's triangle, Add, Delete, a pick of another source or kind, and a mode pick
+give the height), Campaign Axis (kind and distribution), Convergence, Measurements.
+Rows: `test_ase_form_buttons_in_view_1925.tcl` (display arm), which answers for
+`ase::ui::fit_room` itself because a suite cannot change the screen.
+
 ### Log window (not a pane)
 Kicking off a run opens a NEW toplevel showing the live log (existing
 live-follow machinery from v1 moves here). Ctrl-W closes it;
@@ -4999,8 +5055,10 @@ left:** a field taken out while it holds the focus hands the focus to the field 
 depends on. **A dialog the user sized by hand has room for the rows** (`ase::ui::chana_fit_height`,
 called by `chana_mode_changed` when a pick moved a row): its height is the larger of what
 the user set and what the form asks for, so one made short grows for the rows and goes
-back when they leave, and one made tall is left alone; the width and the place of the
-window are never touched; a dialog nobody sized follows its form as before. **The banner
+back when they leave, and one made tall is left alone; the width is never touched, and
+the window moves only when the screen has no room below it (issue 1925, "The last rows
+of a form stay in view" below: the rule is `ase::ui::fit_height` now, for every action
+that moves rows); a dialog nobody sized follows its form as before. **The banner
 under the form is repainted at the pick** of a field that relabels nothing (sens's Mode:
 under KLU the advice against a sensitivity analysis is for AC mode alone).
 

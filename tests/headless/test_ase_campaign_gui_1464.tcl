@@ -1077,9 +1077,14 @@ check {GR12 a point that exited non-zero is counted as failed, so the finished\
 ## uncaught mid-script error, so the suite DIED after GR3 and printed no
 ## `RESULT:` line at all. A door whose refusal is indistinguishable from its
 ## success is hard to test because it is hard to use.
+## ⚠ ISSUE 1928: THE TICK IS SET AGAIN AFTER THE AXES WERE EMPTIED. A campaign
+## whose last axis goes loses its tick (`ase::ui::camp_sync`), as it does for a
+## user who deletes the axis; the `refused` leg and the lines after the loop put
+## an axis back and tick the box, as that user would.
 set GR_STATUSES {}
 foreach {tag mk} [list nopoints {set ::ase::ui::dlg($gkey,camp,axes) {}} \
-                       refused  {set ::ase::ui::dlg($gkey,camp,axes) {{kind var name temp values {1 2}}}}] {
+                       refused  {set ::ase::ui::dlg($gkey,camp,axes) {{kind var name temp values {1 2}}}
+                                 set ::ase::ui::dlg($gkey,camp,enabled) 1}] {
   uplevel #0 $mk
   ase::ui::camp_sync $gkey
   set r [q_ans ase::ui::camp_run $gkey]
@@ -1093,6 +1098,7 @@ foreach {tag mk} [list nopoints {set ::ase::ui::dlg($gkey,camp,axes) {}} \
 ## later rows (GT2c, GT3) read `ase::campaign_index_header` from that state and
 ## reported a column named `temp`. Measured here, not reasoned.
 set ::ase::ui::dlg($gkey,camp,axes) {{kind var name myres values {1k 2k}}}
+set ::ase::ui::dlg($gkey,camp,enabled) 1
 ase::ui::camp_sync $gkey
 ase::session_update $gkey [ase::ui::camp_form_state $gkey]
 check {GR13 every refusing path out of Run answers a dict with a `status`, so a\
@@ -1174,13 +1180,21 @@ gs_reopen
 
 set ::ase::ui::dlg($gkey,camp,axes) {}
 gs_seed 0
-check {GS4 with no axis yet the refusal still stands in the note line, where "No\
- axes yet" would tell the user the bench simply runs once} \
-  [q_cfg $gw.note -text] $GS_SENT
+## ISSUE 1928: the refusal is the FIRST line and the sentence that says to add an
+## axis stands under it, because the box above does not answer while there is no
+## axis and something has to say why. Before, the refusal stood alone.
+check {GS4 with no axis yet the refusal still stands in the note line, first,\
+ where "No axes yet" alone would tell the user the bench simply runs once; the\
+ sentence that says to add an axis is under it} \
+  [list [lindex [split [q_cfg $gw.note -text] "\n"] 0] \
+        [expr {[string first [ase::ui::lbl_camp_noaxes] [q_cfg $gw.note -text]] > 0}]] \
+  [list $GS_SENT 1]
 
 ## THE CONTROL: the top of the range is refused nothing -- and the note line says
 ## the wrap, because this two-point campaign's second shard is seeded 1.
 set ::ase::ui::dlg($gkey,camp,axes) {{kind var name myres values {1k 2k}}}
+## ISSUE 1928: and the box ticked again, which GS4's empty axes took off
+set ::ase::ui::dlg($gkey,camp,enabled) 1
 gs_seed 2147483647
 check {GS5 and the control: the top of the range is refused nothing, the note line\
  says what will run -- including that the second shard wraps to 1 -- and Run is\

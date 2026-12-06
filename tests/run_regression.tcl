@@ -309,6 +309,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
+                 "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_op_save_walk_keeps_mode_1926` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1926, the user's ruling of 2026-12-06: the walk behind
@@ -416,6 +417,19 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## nothing, the log line; and it reads the real clock of a burst once. The rows
 ## that drive the real viewer print one LOWERCASE `skip:` line here and run on
 ## the display arm.
+## `headless/test_ase_campaign_tick_needs_axis_1928` IS IN BOTH LISTS, registered in
+## the change that creates it (issue 1928: the box that switches an ASE-L campaign
+## on needs an axis). This arm runs what needs no window: the state the form's OK
+## door stores when a script sets the tick with no axis, what every reader answers
+## for a bench stored as on with no axes, and a campaign with an axis as before.
+## The rows that click the form print one `skip:` line here and run on the display
+## arm.
+## `headless/test_ase_form_buttons_in_view_1925` IS IN `dcases` ALONE, registered in
+## the change that creates it (issue 1925: Options…, OK and Cancel of an ASE-L form
+## stay in view whatever rows the user's clicks bring). Every row reads a dialog
+## on a display: where its button row lies, what stands at the centre of OK, a
+## scrollbar. With no display it prints one `skip:` line and checks nothing, so
+## an `hcases` entry would measure nothing.
 ## `headless/test_netlist_holds_window_1924` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1924: a netlist, a hierarchy list, a hierarchical
 ## print and hier_instances hold the window they were asked in). This arm runs
@@ -1587,6 +1601,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
+                 "headless/test_ase_form_buttons_in_view_1925" \
+                 "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_op_save_walk_keeps_mode_1926` IS ALSO IN `hcases` (see the note
 ## there): this arm adds what is read off the window: the title after each walk (it
