@@ -4712,22 +4712,46 @@ which one it has:
 So no sentence of the product may promise either. Three places speak of it, and each says
 what holds on both:
 
-* **A campaign with no seed** (`ase::campaign_notes`, the sentence of
-  `ase::campaign_noseed_note`): nothing here seeds what the simulator draws for itself; a
-  simulator of the first kind draws differently at every point and on every run, one of
-  the second kind draws the same values at every point; a seed gives each point its own
-  draw, the same on every run. The sentence used to end "will differ the next time it is
-  run", which on the second kind is untrue: there an unseeded Monte Carlo campaign gives
-  every point one and the same sample.
+* **A campaign with no seed of its own** (`ase::campaign_notes`, the sentence of
+  `ase::campaign_noseed_note`). Since item L of the second round of the repairs of issue
+  1915 (2026-12-06, the user's ruling) such a campaign is seeded by ASE-L where the bench
+  sets no seed: point N carries `ase::run_seed_default` counted on as a typed Seed is
+  (`ase::campaign_seed_default`, `ase::campaign_shard_seed`), and the note says "this
+  campaign has no seed of its own, so ASE-L seeds its points from 1; shard N is seeded
+  1+N, ...". **A campaign saved with no Seed therefore draws other values than it did
+  before that day**: on a simulator of the first kind it drew afresh at every point and
+  run and now repeats; on one of the second kind every point drew one sample and now each
+  draws its own. The older sentence (nothing here seeds what the simulator draws for
+  itself; a simulator of the first kind draws differently at every point and on every
+  run, one of the second kind draws the same values at every point; a seed gives each
+  point its own draw) stays for the states in which nothing seeds the points: a seed row
+  of the options that the simulator skips, and a bench whose control lines re-read the
+  circuit, beside both of which ASE-L adds no seed, as it adds none to an ordinary run.
 * **The Seed field of the Campaign form** (`ase::ui::lbl_camp_seed_why`): "leave it empty
-  and nothing here seeds what the simulator draws for itself". What each kind then does is
-  in the note line under the form.
+  and ASE-L seeds the points itself, from 1, unless the bench sets a seed". Which seed
+  each point carries is in the note line under the form.
 * **The noise section of the Tran form**, for the kinds a seed repeats (RTS noise, random
   sources), `noise_seed_sentences` of the ngspice adapter: see the table below.
 
 Not built, and the user's to decide: the product measuring which kind it has (one more
-start of the simulator in the capability probe) and saying only the half that applies;
-and ASE-L seeding a campaign with no seed itself on a simulator of the second kind.
+start of the simulator in the capability probe) and saying only the half that applies.
+
+#### A seed the sheet itself sets (item L, 2026-12-06)
+
+Measured on ngspice 54 and on 45.2, the same on both (receipt
+`doc/claude/left_1915_batch/receipts/L-fix.md`):
+
+| the sheet's own text | what ngspice does with it | at the points of a campaign |
+|---|---|---|
+| a seed card outside `.control` (`.option seed=42`) | of the seed cards of a deck it takes the first, and the netlist comes before the options ASE-L writes; it warns that it found more than one | with a Seed: the campaign's card is written on the line under the title, above the sheet's, and decides (`render_deck` of the ngspice adapter; the user's card is not touched, and a netlist with no seed card gets the deck it always got). With no Seed: the sheet's card stands, ASE-L adds none, every point draws alike |
+| `setseed 42` in its own `.control` lines | it runs after the netlist is read: what is drawn while the netlist is read (agauss) follows the deck's seed card, what is drawn during the run (random sources, RTS noise) follows the setseed | the first kind of draw follows each point's own seed, the second is the same at every point. Not overridden: ASE-L does not rewrite the user's lines |
+| `setseed 42` and `reset` (the sky130 example benches) | the re-read takes the deck's seed card again; with none in the deck both kinds of draw follow the setseed | with a Seed (or a seed row of the options) every draw follows the point's deck; with neither ASE-L adds no seed (as for an ordinary run of such a bench) and every point draws alike |
+
+The campaign note says each of these in the adapter's words (`ase::campaign_sheet_notes`,
+hook `campaign_sheet_notes`); the Tran form's line names the sheet's card or its setseed
+where that is what RTS noise and random sources follow. Declared limits: a seed card inside
+an included file is not seen; the order of a setseed and a reset is not read; a seed card
+of the sheet that ngspice skips (`seed=0`) decides nothing and is not named.
 
 #### Where the seed of a deck comes from (`ase::seed_source`, the close pass of issue 1920)
 
@@ -4750,8 +4774,9 @@ switched on it was the points' answer for the Tran form as well.
 | `options` | both | a seed row in the bench's options in which the simulator reads a seed it honours | that row | an ordinary run repeats; every point of a campaign with no Seed draws the same, on every run |
 | `fresh` | both | a seed row holding the value that asks for a new seed at every start (the adapter's `campaign_seed_fresh`; ngspice: `random`) | that row | every run, and every point of a campaign with no Seed, draws afresh |
 | `refused` | both | a seed row in which the simulator reads no seed it honours (ngspice: 0, a number past 2147483647 that C does not fold onto a seed, such as 2147483648, a spelling it reads as 0) | that row; the simulator skips it with a warning and ASE-L adds no line beside it | the run of a deck with no seed |
-| `default` | `run` | no seed row, and a netlist that sets none; a campaign may be switched on, with a Seed or without | the line ASE-L adds (`ase::run_seed_line`) | the run repeats |
-| `none` | both | `points`: a campaign with no Seed and no seed row; `run`: a netlist that sets the seed itself | no seed of ASE-L's | the two kinds of the table above |
+| `sheet` | both | a seed card of the netlist itself, holding a seed the simulator honours or a request for a new one at every start (item L) | that card, above every row of the options; at the points of a campaign with a Seed the campaign's card is above it and the answer is `campaign` | an ordinary run repeats under the card, whatever row the options hold; every point of a campaign with no Seed draws the same |
+| `default` | both | no seed row, and a netlist that sets none. `run`: a campaign may be switched on, with a Seed or without. `points` (item L): a campaign with no Seed | `run`: the line ASE-L adds (`ase::run_seed_line`); `points`: that seed counted on from point to point (`ase::campaign_seed_default`) | the run repeats; the points differ and a second run repeats them |
+| `none` | both | a seed row with an empty value; a bench whose control lines re-read the circuit or set the seed option, with no seed row and no seed card | no seed of ASE-L's | the two kinds of the table above |
 
 **The row is read as the deck carries it and as the simulator reads it.** A row with no
 value is written with 1 (`ase::opt_deck_plan`). The number in a value's text is the
@@ -4789,7 +4814,23 @@ range. Row SR3e of `test_ase_campaign_1462`.
 What is said, by `how`:
 
 * **The campaign note** (asked for `points`; the campaign has no Seed, so `campaign` is
-  the seeded note): `none` and `refused` are the sentence above. `options`: "this campaign
+  the seeded note): `default` (item L): "this campaign has no seed of its own, so ASE-L
+  seeds its points from 1; shard N is seeded 1+N, so each point has its own draw, the same
+  on every run, and a single point can be re-run on its own and give the same answer; type
+  a Seed to choose another", followed by the two sentences of `ase::campaign_seed_notes`
+  as under a typed Seed. `sheet` (item L): "this campaign has no seed of its own and the
+  netlist itself sets seed to 42 on a card of the sheet, which every point's deck carries:
+  what follows the seed is drawn the same at every point and on every run; give the
+  campaign a seed and each point gets its own draw, the same on every run" (or "is drawn
+  afresh ..." for a card that asks for a new seed). `none` and `refused` are the older
+  sentence above, or, where the bench's own control lines seed the simulator, "this
+  campaign has no seed of its own, and the bench's own control lines seed the simulator
+  themselves (setseed 42)". Then, for a sheet with seed text of its own, the adapter's
+  sentences (`campaign_sheet_notes`): the card under a campaign's Seed ("the sheet has a
+  seed card of its own (seed=42): each point's deck carries the campaign's seed above it,
+  and ngspice takes the first seed card it reads, so the campaign's seed decides; ngspice
+  warns that it found more than one"), a setseed alone, a setseed and a re-read over a
+  seed card, a setseed and a re-read with no seed card in the points' decks. `options`: "this campaign
   has no seed of its own and the bench's options set seed to 5, which every point's deck
   carries: what follows the seed is drawn the same at every point and on every run; give
   the campaign a seed and each point gets its own draw, the same on every run". `fresh`:
@@ -4818,7 +4859,22 @@ What is said, by `how`:
   about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation >
   Campaign…); the note there says what its points draw." `ase::stimuli_seed_report`
   answers the points' source as `points` beside `how`, `seed` and `seeded`, which are the
-  ordinary run's.
+  ordinary run's. Item L: with no Seed and the points carrying ASE-L's default: "... Its
+  campaign has no Seed of its own (Simulation > Campaign…), so its points carry the seed
+  ASE-L adds, counted on from point to point (seed=1 at the first), and repeat exactly
+  under it."; where the sheet's setseed decides at the points too: "... The points of its
+  campaign follow that setseed too, whatever seed their decks carry: the same at every
+  point."
+* **The sheet's own seed text in the Tran form (item L).** `sheet`: "RTS noise repeats
+  exactly under the seed the netlist itself sets (seed=42 on a card of the sheet), which
+  ngspice takes before a row of Simulation > Options…; change it on the sheet." (or
+  "is drawn afresh on every run, because the netlist itself sets seed to random on a card
+  of the sheet, ...; give it a number on the sheet and it repeats exactly."). A setseed
+  that decides what is drawn during the run: "RTS noise repeats exactly under the setseed
+  of the sheet's own .control lines (setseed 42): what ngspice draws during the run
+  follows that, whatever seed the deck carries; change it on the sheet." Band ST of
+  `test_ase_real_sim_1920` holds every state against the text of the decks, band SC
+  against campaigns that are run.
 
 Before the close pass the footer of an ordinary run spoke of a deck with no seed over a
 deck that carried `.options seed=1`; with `seed random` in the options both forms said

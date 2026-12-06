@@ -24391,11 +24391,12 @@ proc ase::ui::lbl_camp_seed     {} { return {Seed} }
 # no seed" is a fact about the campaign rather than about the simulator.
 # ISSUE 1920: the label used to end "differs every run", which is untrue on a
 # simulator that starts from a fixed seed (every point then draws the same
-# values). What each kind of simulator does with no seed is in the note line
-# under the form (ase::campaign_noseed_note); the label says only what holds
-# on both.
+# values). ITEM L: with the field empty ASE-L seeds the points itself
+# (ase::campaign_seed_default), unless the bench sets a seed; which seed each
+# point carries is in the note line under the form (ase::campaign_noseed_note).
 proc ase::ui::lbl_camp_seed_why {} {
-  return {leave it empty and nothing here seeds what the simulator draws for itself}
+  return "leave it empty and ASE-L seeds the points itself, from\
+ [ase::run_seed_default], unless the bench sets a seed"
 }
 proc ase::ui::lbl_camp_axes     {} { return {Axes} }
 proc ase::ui::lbl_camp_c_kind   {} { return {Kind} }
@@ -24616,7 +24617,12 @@ proc ase::ui::camp_refusals {key {st {}}} {
 proc ase::ui::camp_notes {key {st {}}} {
   if {$st eq {}} { set st [ase::ui::camp_form_state $key] }
   set out {}
-  catch {set out [ase::campaign_notes [ase::ui::camp_sim $key] $st]}
+  ## ISSUE 1920, ITEM L: with the netlist the next run renders from, read as
+  ## the options preview reads it (nothing is netlisted, created or moved): a
+  ## sheet that sets the seed itself changes what the points carry.
+  set nlt {}
+  catch {set nlt [ase::ui::optsheet_netlist_text $key]}
+  catch {set out [ase::campaign_notes [ase::ui::camp_sim $key] $st $nlt]}
   return $out
 }
 

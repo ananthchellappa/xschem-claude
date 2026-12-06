@@ -458,6 +458,13 @@ sr_backend tinyrange campaign_seed_range ::sr_tiny_range
 sr_backend badrange1 campaign_seed_range ::sr_bad_range_order
 sr_backend badrange2 campaign_seed_range ::sr_bad_range_word
 ## A one-axis temperature campaign under `sim`; `-` means "no seed key at all".
+## The options of one point's state, or what the call raised: on a build where
+## the call is refused the row is red and the rows after it still run.
+proc sh_opts {args} {
+  set r [c_ans ase::campaign_shard_state {*}$args]
+  if {[catch {dict get $r options} o]} { return $r }
+  return $o
+}
 proc sr_st {seed {sim ngspice} {vals {27}}} {
   set sw [c_sweep enabled 1 axes [list [list kind temp values $vals]]]
   if {$seed ne {-}} { dict set sw seed $seed }
@@ -583,14 +590,23 @@ check {SR4b a folded seed never collides with another shard's: the ceiling's 200
   }}] {2000 2000 0 2147483647 1}
 
 check {SR4c the same shard asked twice gets the same seed -- which is what lets\
- Re-run Point reproduce it -- a backend with no range is not folded, and an\
- unseeded campaign has no shard seed} \
+ Re-run Point reproduce it -- a backend with no range is not folded, and a\
+ campaign with no seed of its own carries the default seed counted on (item L\
+ of issue 1920), unless the bench's options hold a seed row, whatever its value,\
+ or the netlist sets the seed itself} \
   [list [expr {[c_ans ase::campaign_shard_seed ngspice [sr_st 2147483647] 1] eq \
                [c_ans ase::campaign_shard_seed ngspice [sr_st 2147483647] 1]}] \
         [c_ans ase::campaign_shard_seed ngspice [sr_st 2147483647] 1] \
         [c_ans ase::campaign_shard_seed norange [sr_st 2147483647 norange] 1] \
-        [c_ans ase::campaign_shard_seed ngspice [sr_st -] 1]] \
-  {1 1 2147483648 {}}
+        [list [c_ans ase::campaign_shard_seed ngspice [sr_st -] 0] \
+              [c_ans ase::campaign_shard_seed ngspice [sr_st -] 1] \
+              [c_ans ase::campaign_shard_seed ngspice [sr_st -] 7] \
+              [c_ans ase::campaign_shard_seed ngspice [dict replace [sr_st -] options {{name seed value 0}}] 1] \
+              [c_ans ase::campaign_shard_seed ngspice [dict replace [sr_st -] options {{name seed value {}}}] 1] \
+              [c_ans ase::campaign_shard_seed ngspice [sr_st -] 1 "* t\n.option seed=42\nr1 a 0 1k\n.end\n"] \
+              [c_ans ase::campaign_shard_seed ngspice [sr_st -] 1 "* t\nr1 a 0 1k\n.control\nsetseed 9\nreset\n.endc\n.end\n"] \
+              [c_ans ase::campaign_shard_seed ngspice [sr_st -] 1 "* t\nr1 a 0 1k\n.control\nsetseed 9\n.endc\n.end\n"]]] \
+  {1 1 2147483648 {1 2 8 {} {} {} {} 2}}
 
 check {SR5 the fold and the refusal read the RANGE, not ngspice: a range of 10..12\
  seeded 11 gives 11 12 10, and 9 and 13 are refused while 10 is not} \
@@ -624,9 +640,11 @@ check {SR6 a campaign that crosses the top is told it wraps, in the per-shard\
         {campaign: seeded from 2147483646; shard N is seeded 2147483646+N, so a single point can be re-run on its own and give the same answer}]
 
 check {SR6b and a seed the simulator would throw away is not reported as a seed:\
- the campaign is told it has none} \
-  [lindex [c_ans ase::campaign_notes ngspice [sr_st 0]] 1] \
-  {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
+ the campaign is told it has none of its own and which seed ASE-L then gives\
+ its points (item L of issue 1920), which is what their decks carry} \
+  [list [lindex [c_ans ase::campaign_notes ngspice [sr_st 0]] 1] \
+        [sh_opts ngspice [sr_st 0 ngspice {27 85}] 1]] \
+  [list {campaign: this campaign has no seed of its own, so ASE-L seeds its points from 1; shard N is seeded 1+N, so each point has its own draw, the same on every run, and a single point can be re-run on its own and give the same answer; type a Seed to choose another} {{name seed value 2}}]
 
 ## ⚠ THE NOISE SEED SENTENCE READS THE SAME ANSWER. `ase::stimuli_seed_report` is
 ## what the Tran form's noise section prints under its table; before the fix a
@@ -661,17 +679,20 @@ check {SR7 the noise seed report is about an ordinary run of the bench: with a\
 
 check {SR7b and the sentences the Tran form shows follow it: a campaign whose Seed\
  the simulator would throw away has no Seed of its own, an ordinary run of that\
- bench carries ASE-L's seed, and the form says both} \
+ bench carries ASE-L's seed and its points carry that seed counted on (item L of\
+ issue 1920), and the form says both} \
   [apply {{r} {
     if {[catch {dict get $r sentences} v]} { return "NOREPORT:$r" }
     return $v
   }} [sr_report sweep [c_sweep enabled 1 seed 2147483648 axes {{kind temp values {27}}}]]] \
-  {{RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} {This is about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation > Campaign…); the note there says what its points draw.}}
+  {{RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} {This is about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation > Campaign…), so its points carry the seed ASE-L adds, counted on from point to point (seed=1 at the first), and repeat exactly under it.}}
 
 check {SR7d the same bench asked about its campaign's points and about an ordinary\
  run gives two answers where the decks differ: a campaign seeded 7 over an\
  options row seed random carries 7 at its points and the row in an ordinary run;\
- a row the simulator would throw away is named as that for both} \
+ a row the simulator would throw away is named as that for both; with no Seed\
+ and no row the points carry ASE-L's default as an ordinary run does (item L of\
+ issue 1920), and a seed card of the netlist is named for both, above any row} \
   [list [c_ans ase::seed_source ngspice [c_state options {{name seed value random}} \
            sweep [c_sweep enabled 1 seed 7 axes {{kind temp values {27}}}]] {} points] \
         [c_ans ase::seed_source ngspice [c_state options {{name seed value random}} \
@@ -680,8 +701,15 @@ check {SR7d the same bench asked about its campaign's points and about an ordina
            sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]] {} points] \
         [c_ans ase::seed_source ngspice [c_state options {{name seed value 0}}]] \
         [c_ans ase::seed_source ngspice [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]] {} points] \
-        [c_ans ase::seed_source ngspice [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]]] \
-  {{campaign 7} {fresh random} {refused 0} {refused 0} {none {}} {default 1}}
+        [c_ans ase::seed_source ngspice [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]] \
+        [c_ans ase::seed_source ngspice [c_state options {{name seed value 7}} \
+           sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]] "* t\n.option seed=42\nr1 a 0 1k\n.end\n" points] \
+        [c_ans ase::seed_source ngspice [c_state options {{name seed value random}}] "* t\n.option seed=42\nr1 a 0 1k\n.end\n"] \
+        [c_ans ase::seed_source ngspice [c_state options {{name seed value 7}}] "* t\n.option seed=0\nr1 a 0 1k\n.end\n"] \
+        [c_ans ase::seed_source ngspice [c_state] "* t\n.option seed=random\nr1 a 0 1k\n.end\n"] \
+        [c_ans ase::seed_source ngspice [c_state sweep [c_sweep enabled 1 seed 7 axes {{kind temp values {27}}}]] \
+           "* t\n.option seed=42\nr1 a 0 1k\n.end\n" points]] \
+  {{campaign 7} {fresh random} {refused 0} {refused 0} {default 1} {default 1} {sheet 42} {sheet 42} {options 7} {sheet random} {campaign 7}}
 
 check {SR7c a backend with no range keeps the answer it had: an options row of its\
  seed option's name counts, whatever it holds} \
@@ -836,9 +864,20 @@ check {SH5 each shard gets its own seed, base plus its index} \
     return $o
   }} $SHST] {{{name seed value 100}} {{name seed value 101}} {{name seed value 107}}}
 
-check {SH5b a campaign with no seed sets no seed option at all} \
-  [dict get [c_ans ase::campaign_shard_state ngspice \
-     [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]] 0] options] {}
+check {SH5b a campaign with no seed of its own carries the default seed counted on\
+ (item L of issue 1920): 1 at the first point, 2 at the second; a seed row of the\
+ bench's options is left as it is at every point; and a netlist that sets the\
+ seed itself keeps its own, with no seed option of ASE-L's} \
+  [list [sh_opts ngspice \
+           [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27 85}}}]] 0] \
+        [sh_opts ngspice \
+           [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27 85}}}]] 1] \
+        [sh_opts ngspice \
+           [c_state options {{name seed value random}} sweep [c_sweep enabled 1 axes {{kind temp values {27 85}}}]] 1] \
+        [sh_opts ngspice \
+           [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27 85}}}]] 1 \
+           "* t\n.option seed=42\nr1 a 0 1k\n.end\n"]] \
+  {{{name seed value 1}} {{name seed value 2}} {{name seed value random}} {}}
 
 check {SH5c an existing seed row is REPLACED, not duplicated} \
   [dict get [c_ans ase::campaign_shard_state ngspice \
@@ -1826,10 +1865,16 @@ check {NT3b and a re-parsing campaign is NOT told that, because it would be untr
 ## from a fixed seed (the user's own build): there every point of an unseeded
 ## campaign draws the same values. Rows NS of test_ase_real_sim_1920 hold each
 ## half against campaigns run on the installed simulator.
-check {NT4 an unseeded campaign is told what each kind of simulator then draws, and the cure} \
-  [lindex [c_ans ase::campaign_notes ngspice \
-    [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]] 1] \
-  {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}
+## ITEM L OF THE SECOND ROUND: a campaign with no seed of its own, on a bench
+## that sets none, is seeded by ASE-L, and the note says which seed each point
+## carries, with the two sentences about what a seed does not reproduce that
+## a typed Seed gets. The sentence above stays for the states in which nothing
+## seeds the points (row NT4d).
+check {NT4 a campaign with no seed of its own is told that ASE-L seeds its points and which seed each carries, and then what a seed does not reproduce, as a campaign with a typed Seed is} \
+  [apply {{n} { return [list [lindex $n 1] [llength $n] [string match {campaign: transient white and 1/f noise sources are not covered by it*} [lindex $n 2]]] }} \
+    [c_ans ase::campaign_notes ngspice \
+      [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]]] \
+  [list {campaign: this campaign has no seed of its own, so ASE-L seeds its points from 1; shard N is seeded 1+N, so each point has its own draw, the same on every run, and a single point can be re-run on its own and give the same answer; type a Seed to choose another} 4 1]
 
 ## ISSUE 1920, THE BENCH'S OWN OPTIONS. Every point's deck carries the options
 ## row, so with a seed row there the sentence above is untrue on either kind of
@@ -1847,9 +1892,9 @@ check {NT4b a campaign with no seed on a bench whose options set a seed the simu
 check {NT4c with seed random in the bench's options it is told that every point draws afresh} \
   [nt_note {{name seed value random}}] \
   {campaign: this campaign has no seed of its own and the bench's options set seed to random, which every point's deck carries: what follows the seed is drawn afresh at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run}
-check {NT4d an options row the simulator would throw away changes nothing in what an unseeded campaign is told, and under the campaign's own seed the note is the seeded one, whatever the options hold} \
-  [list [expr {[nt_note {{name seed value 0}}] eq [nt_note {}]}] \
-        [string match {campaign: this campaign has no seed, so nothing here seeds*} [nt_note {}]] \
+check {NT4d an options row the simulator would throw away leaves the campaign with no seed at all (ASE-L adds none beside a row the bench wrote), and it is told what each kind of simulator then draws, and the cure; under the campaign's own seed the note is the seeded one, whatever the options hold} \
+  [list [expr {[nt_note {{name seed value 0}}] eq {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run}}] \
+        [string match {campaign: this campaign has no seed of its own, so ASE-L seeds its points from 1*} [nt_note {}]] \
         [nt_note {{name seed value random}} seed 500] [nt_note {{name seed value 5}} seed 500]] \
   [list 1 1 {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer} \
             {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer}]

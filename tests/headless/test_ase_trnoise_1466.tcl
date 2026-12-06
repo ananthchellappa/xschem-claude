@@ -969,19 +969,19 @@ check {NS4b the bench's options ask for a new seed at every start (seed random):
 ## ordinary run of the bench (rows NS11 to NS13 of test_ase_real_sim_1920 hold
 ## them against such runs); with a campaign switched on one more sentence says
 ## what the campaign's points carry instead.
-check {NS4c an ordinary run of a bench with a campaign switched on and no Seed carries the seed ASE-L adds, and the form says so and that the campaign has none; an options row the simulator would throw away is named as that, with what ngspice takes there and what each build then does} \
+check {NS4c an ordinary run of a bench with a campaign switched on and no Seed carries the seed ASE-L adds, and the form says so and that the campaign's points carry that seed counted on (item L of issue 1920); an options row the simulator would throw away is named as that, with what ngspice takes there and what each build then does} \
   [list [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 axes {{kind temp values {27 85}}}}]] \
         [ns_src [nz_state [list $NS3R] {} options {{name seed value 0}}]]] \
-  [list [list 1 default 1 [list {RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} {This is about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation > Campaign…); the note there says what its points draw.}]] \
+  [list [list 1 default 1 [list {RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} {This is about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation > Campaign…), so its points carry the seed ASE-L adds, counted on from point to point (seed=1 at the first), and repeat exactly under it.}]] \
         [list 0 refused 0 [list {RTS noise is not seeded by this deck: the bench's options set seed to 0, which ngspice does not take as a seed (it takes a whole number from 1 to 2147483647), so ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run; give seed such a number there (Simulation > Options…) and it repeats exactly.}]]]
-check {NS4d the seed ASE-L adds is spoken of where the deck of an ordinary run will carry it: not when the netlist sets the seed itself; also for a bench with a campaign switched on; and a row of the options is what that run carries, never the campaign's own seed} \
-  [list [lrange [ns_src [nz_state [list $NS3R]] ".option seed=7\n"] 0 1] \
+check {NS4d the seed ASE-L adds is spoken of where the deck of an ordinary run will carry it: not when the netlist sets the seed itself, which is then named as the netlist's own card (item L of issue 1920); also for a bench with a campaign switched on; and a row of the options is what that run carries, never the campaign's own seed} \
+  [list [lrange [ns_src [nz_state [list $NS3R]] ".option seed=7\n"] 0 2] \
         [lrange [ns_src [nz_state [list $NS3R]] "* nothing\nr1 a 0 1k\n"] 0 1] \
         [s_ans ase::run_seed_line ngspice [nz_state [list $NS3R]] ".option seed=7\n"] \
         [lrange [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 axes {{kind temp values {27 85}}}}]] 0 1] \
         [lrange [ns_src [nz_state [list $NS3R] {} options {{name seed value random}} \
                            sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}]] 0 2]] \
-  {{0 none} {1 default} {} {1 default} {0 fresh random}}
+  {{1 sheet 7} {1 default} {} {1 default} {0 fresh random}}
 set NS4F [s_ans ase::stimuli_seed_report ngspice [nz_state [list $NS3R] {} options {{name seed value random}} \
             sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}] $NS3R]
 check {NS4f a campaign seeded 7 over an options row seed random: the form says an ordinary run draws afresh, and that the campaign's points carry Seed 7 instead and repeat; the report names both answers} \
@@ -1019,7 +1019,7 @@ foreach opts_ {
 check {NS4j the Tran form and more than one reading of a seed row: 4294967301 is a seed (ngspice reads 5 there) and 2147483648 is none; of two seed rows the first that ngspice takes decides, in deck order (random above 5 is drawn afresh, 5 above random repeats, a row it skips above them decides nothing); a seed row with an empty value writes no line, so the form says what it says of a deck with no seed, in the same words, and the deck carries no seed line} \
   [list $ns4j \
         [expr {[lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value {}}}]] 3]
-               eq [lindex [ns_src [nz_state [list $NS3R]] "* a seed of the bench's own\n.option seed=3\nr1 a 0 1k\n"] 3]}] \
+               eq [lindex [ns_src [nz_state [list $NS3R]] "* a bench that re-reads its circuit\nr1 a 0 1k\n.control\nreset\n.endc\n"] 3]}] \
         [string match {*set seed to*} [lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value {}}}]] 3]] \
         [lsearch -all -inline -regexp [lmap r_ [s_ans ase::opt_deck_plan ngspice [nz_state [list $NS3R] {} options {{name seed value {}}}]] { lindex $r_ 4 }] {(?i)seed}]] \
   [list {{1 options 4294967301} {0 refused 2147483648} {0 fresh random} {1 options 5} {0 fresh random} {1 options 7} {0 none {}} {1 options 5}} \
@@ -1033,6 +1033,48 @@ check {NS4i the Tran form follows that reading: seed 0x10, 0b101 and 0o17 are ro
         [lmap r_ [s_ans ase::opt_deck_plan ngspice [nz_state [list $NS3R] {} options {{name seed}}]] { lindex $r_ 4 }]] \
   [list {{0 refused 0x10} {0 refused 0b101} {0 refused 0o17} {1 options 08} {1 options 12.5} {1 options 1e3} {1 options 5abc} {1 options 010} {1 options 7}} \
         {1 options 1} {{.options seed=1}}]
+## ITEM L OF THE SECOND ROUND (issue 1920): THE SHEET'S OWN SEED TEXT. A seed
+## card of the netlist stands above every row of the options in the deck and
+## ngspice takes the first; a setseed in the sheet's own .control lines decides
+## what is drawn during the run, unless a re-read follows over a seed card.
+## The sentences are literals here; band ST of test_ase_real_sim_1920 holds
+## each against the text of the deck, band SC against runs.
+set NS4K_CARD "* t\n.option seed=42\nr1 a 0 1k\n.end\n"
+set NS4K_RND  "* t\n.option seed=random\nr1 a 0 1k\n.end\n"
+set NS4K_SS   "* t\nr1 a 0 1k\n.control\nsetseed 42\n.endc\n.end\n"
+set NS4K_SSR  "* t\nr1 a 0 1k\n.control\nsetseed 42\nreset\n.endc\n.end\n"
+set NS4K_SETSEED {RTS noise repeats exactly under the setseed of the sheet's own .control lines (setseed 42): what ngspice draws during the run follows that, whatever seed the deck carries; change it on the sheet.}
+check {NS4k a seed card of the netlist is named as the seed of an ordinary run, above a row of the options (a number, random, or one ngspice skips), and a card asking for a new seed at every start as that; a card ngspice skips decides nothing} \
+  [list [ns_src [nz_state [list $NS3R]] $NS4K_CARD] \
+        [lrange [ns_src [nz_state [list $NS3R] {} options {{name seed value 7}}] $NS4K_CARD] 0 2] \
+        [lrange [ns_src [nz_state [list $NS3R] {} options {{name seed value random}}] $NS4K_CARD] 0 2] \
+        [lrange [ns_src [nz_state [list $NS3R] {} options {{name seed value 0}}] $NS4K_CARD] 0 2] \
+        [ns_src [nz_state [list $NS3R]] $NS4K_RND] \
+        [lrange [ns_src [nz_state [list $NS3R] {} options {{name seed value 7}}] "* t\n.option seed=0\nr1 a 0 1k\n.end\n"] 0 2]] \
+  [list [list 1 sheet 42 [list {RTS noise repeats exactly under the seed the netlist itself sets (seed=42 on a card of the sheet), which ngspice takes before a row of Simulation > Options…; change it on the sheet.}]] \
+        {1 sheet 42} {1 sheet 42} {1 sheet 42} \
+        [list 0 sheet random [list {RTS noise is drawn afresh on every run, because the netlist itself sets seed to random on a card of the sheet, which ngspice takes before a row of Simulation > Options…; give it a number on the sheet and it repeats exactly.}]] \
+        {1 options 7}]
+check {NS4l a setseed in the sheet's own .control lines is named as what RTS noise follows in an ordinary run, whatever seed the deck carries (ASE-L's, a row's, none); with a re-read after it a seed card of the deck decides again and the sentence is that card's, and with no card the setseed's; the campaign's points are told the same where the setseed decides there too, and their own seed where a re-read gives it back} \
+  [list [lindex [ns_src [nz_state [list $NS3R]] $NS4K_SS] 3] \
+        [lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value 7}}] $NS4K_SS] 3] \
+        [lindex [ns_src [nz_state [list $NS3R]] $NS4K_SSR] 3] \
+        [lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value 7}}] $NS4K_SSR] 3] \
+        [lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value 0}}] $NS4K_SSR] 3] \
+        [lindex [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}] $NS4K_SS] 3] \
+        [lindex [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 seed 7 axes {{kind temp values {27 85}}}}] $NS4K_SSR] 3] \
+        [lindex [ns_src [nz_state [list $NS3R] {} sweep {enabled 1 axes {{kind temp values {27 85}}}}] $NS4K_SSR] 3] \
+        [list [s_ans ase::run_seed_stream ngspice [nz_state [list $NS3R]] $NS4K_SS] \
+              [s_ans ase::run_seed_stream ngspice [nz_state [list $NS3R]] $NS4K_SSR] \
+              [s_ans ase::run_seed_stream ngspice [nz_state [list $NS3R]] $NS4K_CARD] \
+              [s_ans ase::run_seed_stream ngspice [nz_state [list $NS3R]] "* t\n.control\necho 1 ; setseed 5\n.endc\n"] \
+              [s_ans ase::run_seed_stream nosuchsim [nz_state [list $NS3R]] $NS4K_SS]]] \
+  [list [list $NS4K_SETSEED] [list $NS4K_SETSEED] [list $NS4K_SETSEED] \
+        [list {RTS noise repeats exactly under the seed.}] [list $NS4K_SETSEED] \
+        [list $NS4K_SETSEED {This is about an ordinary run of the bench. The points of its campaign follow that setseed too, whatever seed their decks carry: the same at every point.}] \
+        [list $NS4K_SETSEED {This is about an ordinary run of the bench. The points of its campaign carry the campaign's own seed instead (Seed 7 in Simulation > Campaign…, counted on from point to point), and repeat exactly under it.}] \
+        [list $NS4K_SETSEED {This is about an ordinary run of the bench. The points of its campaign follow that setseed too, whatever seed their decks carry: the same at every point.}] \
+        {{{setseed 42} 0} {{setseed 42} 1} {} {} {}}]
 check {NS4e an adapter whose sentence proc takes three arguments is still asked, and one that names no value for a new seed at every start has none} \
   [list [apply {{} {
           ## the contract names the proc, so the stand-in takes its name for one call

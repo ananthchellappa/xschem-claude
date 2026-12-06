@@ -211,12 +211,63 @@ seed ASE-L adds to the deck (seed=1) ...") where it was told "RTS noise repeats 
 under the seed." (a campaign with a Seed) or the sentence of a deck with no seed (a
 campaign with none).
 
-Not cured (S4): a seed card in the netlist itself, under a campaign. Measured on both
+Not cured in that pass (S4; cured by item L of the second round, below): a seed card in
+the netlist itself, under a campaign. Measured on both
 builds: with `.option seed=42` in the netlist every point of a campaign draws the same
 value on every run, with no Seed (the note says what a deck with no seed does) and with
 Seed 500 as well (the decks carry both cards and the netlist's wins; the note says
 "shard N is seeded 500+N"). What a campaign should do there is the user's to decide;
 the receipt has the numbers.
+
+## The second round, item L (2026-12-06, receipt `L-fix.md`)
+
+Two decisions of the user's (cards "campaign-seed" and "seed-card-in-netlist" of the
+decisions page): a campaign with no Seed is seeded by ASE-L, and a seed card on the sheet
+does not take the spread out of a seeded campaign. Open 2 below and "Not cured (S4)"
+above are closed by it.
+
+- **A campaign with no Seed of its own is seeded by ASE-L** where the bench sets no seed:
+  point N carries the default seed counted on as a typed Seed is (1, 2, ...), through
+  the same row of the options (`ase::campaign_seed_default`, `ase::campaign_shard_seed`,
+  `ase::campaign_shard_state`, which now takes the netlist the point renders from). A seed
+  row of the bench's options is left as it is and reaches every point, whatever its
+  value; a sheet that sets the seed itself keeps its own. The rule is the one an ordinary
+  run has (`ase::run_seed_line`, asked for the bench).
+  **A campaign saved with no Seed therefore draws other values than before:** on the
+  distribution's 45.2 it drew afresh at every point and run and now repeats; on the
+  user's build every point drew one sample and now each draws its own.
+- **S4, measured on both simulators** (raw decks and campaigns through the product, the
+  same on both): of two seed cards ngspice takes the first of the deck, and the netlist
+  comes before what ASE-L writes, so `.option seed=42` on the sheet won over the
+  campaign's card; a `setseed` in the sheet's own `.control` lines runs after the netlist
+  is read, so what is drawn while it is read (agauss) follows the deck's card and what is
+  drawn during the run (random sources, RTS noise) follows the setseed; a `reset` after
+  it takes the deck's seed card again, and with none in the deck everything follows the
+  setseed.
+- **The cure for the card:** at a point of a campaign with a Seed, `render_deck` of the
+  ngspice adapter writes the campaign's seed card on the line under the title, above the
+  netlist's own. The user's card is not touched, ngspice warns that it found more than
+  one, and a netlist with no seed card of its own gets the deck it always got (compared
+  byte for byte with the build before the round). With no Seed in the campaign the
+  sheet's card stands and ASE-L adds none.
+- **A `setseed` on the sheet is not overridden** (ASE-L does not rewrite the user's
+  lines); the note says what follows it and what follows the points' own seed.
+- **The sentences.** `ase::seed_source` has the answer `sheet` (the netlist's own card,
+  read before any row, for both kinds of run) and answers `default` for the points of a
+  campaign with no Seed; `ase::run_seed_stream` reads a line that seeds the simulator's
+  stream at run time (hook `user_stream_seed_line`; ngspice: `setseed`); the adapter's
+  `campaign_sheet_notes` says what the sheet's text does at the points. The campaign
+  note, the Seed label of the Campaign form, the Tran form's line and its second
+  sentence, and the tips `campaign-no-seed` and `run-default-seed` say what is then
+  true; the receipt lists each word for word.
+
+| row | what it holds |
+|---|---|
+| `ST …` of `test_ase_real_sim_1920` (one per state: campaign off, Seed 500, none; seed row none, 7, random, 0; sheet plain, card, setseed, setseed and reset), `ST0` | no simulator: what the Tran form's line and the campaign's note claim, against what ngspice takes from the text of the ordinary deck and of the first two points' decks |
+| `STD1`, `STD2` | the deck of a point: one seed line in the place a row of the options has; with a card on the sheet the campaign's line under the title and nothing else moved |
+| `NS1`, `NS2`, `NS4`, `NS12` (rewritten) | a campaign with no Seed: the sentence, two points that differ, two runs that agree, `seed=1` and `seed=2` in the decks, on either simulator; a seed row the simulator skips keeps the old sentence and the old draws |
+| `SC1`–`SC4` | campaigns that are run: the card under Seed 500 (the campaign wins) and under no Seed (the card stands); a setseed alone; a setseed and a reset |
+| `SR4c`, `SR6b`, `SR7b`, `SR7d`, `SH5b`, `NT4`, `NT4d` of `test_ase_campaign_1462`; `NS4c`, `NS4d`, `NS4j`, `NS4k`, `NS4l` of `test_ase_trnoise_1466` | the readers and the sentences as literals |
 
 ## Limits
 
@@ -230,7 +281,14 @@ the receipt has the numbers.
 - The two notes for a seed row of the options speak of "what follows the seed": white and
   1/f noise do not, and what they do under such a row was not measured here.
 - A seed card inside an included file is not seen by `ase::seed_source`
-  (`ase::run_seed_user`'s declared limit).
+  (`ase::run_seed_user`'s declared limit): under a campaign with a Seed it still wins
+  over the campaign's card when the include stands above the place ASE-L writes its
+  options, and nothing says so.
+- Item L: the order of a `setseed` and a `reset` on the sheet is not read; a seed card of
+  the sheet that ngspice skips (`seed=0`) is not named; `option seed=` inside `.control`
+  was not measured under a campaign; the deck of a point of a campaign with no Seed
+  gains, beside its seed line, the read-back block every deck with a row of the options
+  has (as under a typed Seed).
 
 ## Open
 
@@ -238,14 +296,13 @@ the receipt has the numbers.
    more start of the simulator in the capability probe (two draws with no seed) would let
    the campaign note and the noise sentence say only the half that applies. Built here is
    the variant that needs no ruling: sentences true on both.
-2. **The user's decision: what a campaign with no seed should DO on a simulator that
-   starts from a fixed seed.** There every point draws the same values, so a Monte Carlo
-   campaign with no seed shows no spread from the simulator's own draws (measured on the
-   shipped bandgap bench by the verifier). ASE-L could seed such a campaign itself and say
-   which seed it took. Today it says what happens and names the cure.
+2. **Closed by item L of the second round** (above): a campaign with no Seed is seeded
+   by ASE-L, on either kind of simulator, and its note says which seed each point
+   carries.
 3. **The words of the sentences are the user's to ratify** (the forms' strings are, by
    the note above them in `src/ase_window.tcl`): those of the first pass and those of the
-   close pass, quoted above and listed in receipt `E2-fix.md`.
+   close pass, quoted above and listed in receipt `E2-fix.md`, and those of item L,
+   listed in receipt `L-fix.md`.
 4. **For the user's eyes: the two forms with the longer text.** The note line of the
    Campaign form is taller with the Seed field empty (measured by the verifier), and the
    footer of the Tran form holds longer sentences. No pixel was looked at.
@@ -263,3 +320,10 @@ the receipt has the numbers.
    simulator on PATH `test_ase_real_sim_1920` skips NS1, whose sentence needs none.
 8. **Not examined:** what 45.2 spends half a minute on in one run of the bandgap bench
    where the user's build needs under a second.
+9. **The user's decision (item L): should a campaign's seed also win over a `setseed` on
+   the sheet?** Today what is drawn during the run (random sources, RTS noise) follows
+   the sheet's setseed at every point, and the note says so. One line of ASE-L's own in
+   its control block (a `setseed` with the point's seed, after the user's lines) would
+   override it without touching the user's text; it would also change what a bench with
+   such a line draws in an ordinary run if written there too. Not built: the ruling for
+   this item was the card.

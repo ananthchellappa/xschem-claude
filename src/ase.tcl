@@ -8181,12 +8181,14 @@ proc ase::opt_fallback_line {sim name value} {
 # Left alone:
 #   * a bench whose options already carry the seed row, whatever its value,
 #     `random` included -- the user's choice;
-#   * a campaign shard (`sweep` has a `point`): it carries its campaign's seed,
-#     or none at all (ase::campaign_shard_state). What an unseeded shard draws
-#     is the simulator's: its own sample on a simulator that seeds itself anew
-#     at every start, the SAME sample as every other shard on one that starts
-#     from a fixed seed. ase::campaign_notes says both to the user (issue
-#     1920; rows NS of test_ase_real_sim_1920);
+#   * a campaign shard (`sweep` has a `point`): this line is not written for
+#     it. It carries its campaign's seed, or, for a campaign with none on a
+#     bench that sets none, this default counted on from point to point
+#     (ase::campaign_seed_default, which asks this rule for the bench; issue
+#     1920, item L), both through ase::campaign_shard_state. A shard is left
+#     with no seed of ASE-L's only where an ordinary run is. ase::campaign_notes
+#     says which seed the points carry (rows NS and SC of
+#     test_ase_real_sim_1920);
 #   * a bench whose OWN text sets the seed option or re-draws under it
 #     (ase::run_seed_user): its pre-commands, an enabled row's verbatim lines,
 #     the netlist's own .control and the netlist's option cards, each line
@@ -8231,6 +8233,18 @@ proc ase::run_seed_user {sim state {netlist_text {}}} {
     catch {set hit [$h control [lindex $pair 1]]}
     if {$hit} { return $pair }
   }
+  set c [ase::run_seed_card $sim $netlist_text]
+  if {$c ne {}} { return [list card $c] }
+  return {}
+}
+# THE FIRST CARD OF THE NETLIST, OUTSIDE `.control`, THAT SETS THE SEED OPTION
+# (the adapter's `user_seed_line card`), or {}. The second half of
+# ase::run_seed_user, on its own because ase::seed_source asks for the card
+# whatever the bench's control lines hold. Never raises.
+proc ase::run_seed_card {sim {netlist_text {}}} {
+  set h {}
+  catch {set h [ase::backend_hook $sim user_seed_line]}
+  if {$h eq {} || $netlist_text eq {}} { return {} }
   ## Cards are judged as ngspice reads them: a `+` line continues the card
   ## above it, so each card is judged once with its continuations joined.
   set inctl 0 ; set cards {} ; set cur {}
@@ -8253,9 +8267,52 @@ proc ase::run_seed_user {sim state {netlist_text {}}} {
   foreach l $cards {
     set hit 0
     catch {set hit [$h card $l]}
-    if {$hit} { return [list card $l] }
+    if {$hit} { return $l }
   }
   return {}
+}
+# THE VALUE THE NETLIST'S OWN SEED CARD GIVES THE SEED OPTION, as its text, or
+# {} with no such card (issue 1920, item L). The text after `<option>=` up to
+# the next blank; ase::seed_source judges it as it judges a row's value.
+proc ase::run_seed_card_value {sim {netlist_text {}}} {
+  set so [ase::campaign_seed_option $sim]
+  if {$so eq {}} { return {} }
+  set c [ase::run_seed_card $sim $netlist_text]
+  if {$c eq {}} { return {} }
+  set v {}
+  regexp -nocase -- [format {\m%s\s*=\s*([^\s;]+)} $so] $c -> v
+  return $v
+}
+# WHAT THE BENCH'S OWN CONTROL LINES DO TO THE SIMULATOR'S RANDOM STREAM AT RUN
+# TIME (issue 1920, item L), as `{line reparse}` or {}: `line` is the first of
+# the user's lines inside `.control` (pre-commands, verbatim lines, the
+# netlist's own block: ase::preflight_lint_sources) that seeds the stream
+# itself, by the adapter's `user_stream_seed_line` hook, and `reparse` is 1
+# when one of those lines re-reads the circuit or sets the seed option
+# (`user_seed_line control`). {} with no such line, and always for an adapter
+# with no hook: which command seeds a simulator's stream is a fact about that
+# simulator. The order of the two kinds of line is not read. Never raises.
+proc ase::run_seed_stream {sim state {netlist_text {}}} {
+  set h {} ; set h2 {}
+  catch {set h [ase::backend_hook $sim user_stream_seed_line]}
+  if {$h eq {}} { return {} }
+  catch {set h2 [ase::backend_hook $sim user_seed_line]}
+  set src {}
+  catch {set src [ase::preflight_lint_sources $state $netlist_text]}
+  set line {} ; set reparse 0
+  foreach pair $src {
+    set l [lindex $pair 1]
+    set hit 0
+    catch {set hit [$h $l]}
+    if {$hit && $line eq {}} { set line [string trim $l] }
+    if {$h2 ne {}} {
+      set hit 0
+      catch {set hit [$h2 control $l]}
+      if {$hit} { set reparse 1 }
+    }
+  }
+  if {$line eq {}} { return {} }
+  return [list $line $reparse]
 }
 proc ase::run_seed_line {sim state {netlist_text {}}} {
   set sopt [ase::campaign_seed_option $sim]
@@ -29545,10 +29602,11 @@ proc ase::campaign_enabled {state} {
 # how `ac`'s `dec` key drifted (PLAN.md §0.3).
 proc ase::campaign_axes {state} { return [ase::campaign_get $state axes] }
 
-# The campaign's seed. `{}` is a real answer and means "this campaign is not
-# seeded": nothing is emitted, and `ase::campaign_notes` says so rather than
-# inventing one, because a seed the user did not choose is a number they cannot
-# write down and re-use.
+# The campaign's seed. `{}` is a real answer and means "this campaign has no
+# seed of its own". Until item L of issue 1920 nothing was then emitted; since
+# then the points carry ASE-L's default counted on where the bench sets no seed
+# (ase::campaign_seed_default), and `ase::campaign_notes` names the number, so
+# it is one the user can write down and re-use.
 #
 # ⚠ 1469: AND A SEED THE SIMULATOR WILL NOT HONOUR IS NO SEED. ngspice honours
 # `.options seed=<n>` only for 1 ... 2147483647 -- 0, negatives and 2^31 ... 2^32
@@ -29668,8 +29726,9 @@ proc ase::campaign_seed_refusals {sim state} {
     "type a seed in that range, or leave it empty"]]
 }
 
-# SHARD `idx`'s SEED, or `{}` for an unseeded campaign. base+idx -- and past the
-# top of the declared range it counts on from the bottom.
+# SHARD `idx`'s SEED, or `{}` for a campaign whose points carry no seed of
+# ASE-L's. base+idx -- and past the top of the declared range it counts on
+# from the bottom.
 #
 # ⚠ FOLDED, NOT REFUSED, AND THIS IS WHY. The alternative was refusing any seed
 # whose base+(points-1) leaves the range. That refusal depends on the POINT COUNT,
@@ -29690,8 +29749,14 @@ proc ase::campaign_seed_refusals {sim state} {
 #     when a campaign crosses the top, so "shard N is seeded S+N" is never a
 #     promise the deck breaks.
 # A backend with no range is not folded: base+idx, as before.
-proc ase::campaign_shard_seed {sim state idx} {
+#
+# A CAMPAIGN WITH NO SEED OF ITS OWN IS SEEDED BY ASE-L (issue 1920, item L):
+# the base is then ase::campaign_seed_default's answer, counted on by the same
+# rule, and `{}` is left for a campaign whose bench or sheet sets the seed
+# itself. `netlist_text` is what that reader takes.
+proc ase::campaign_shard_seed {sim state idx {netlist_text {}}} {
   set seed [ase::campaign_seed $state $sim]
+  if {$seed eq {}} { set seed [ase::campaign_seed_default $sim $state $netlist_text] }
   if {$seed eq {}} { return {} }
   set s [expr {entier($seed) + $idx}]
   set r [ase::campaign_seed_range $sim]
@@ -29702,6 +29767,37 @@ proc ase::campaign_shard_seed {sim state idx} {
     }
   }
   return $s
+}
+
+# THE SEED ASE-L GIVES THE POINTS OF A CAMPAIGN THAT HAS NONE OF ITS OWN
+# (issue 1920, item L; the user's ruling of 2026-12-05), or `{}`.
+#
+# Why: with no seed in the deck a simulator that starts from a fixed seed draws
+# the SAME sample at every point, on every run (measured on the user's build),
+# so a Monte Carlo campaign with the Seed field empty showed no spread from
+# what the simulator draws, and one that seeds itself anew at every start
+# never repeated. An ordinary run already carries ase::run_seed_default for
+# the same reason; a campaign's points now carry it counted on from point to
+# point (ase::campaign_shard_seed), so each point has its own draw and the
+# campaign repeats, on either kind.
+#
+# THE RULE IS ase::run_seed_line's, asked for the bench and not for one point:
+# `{}` for a simulator that names no seed option, for a bench whose options
+# carry a row of that name (whatever its value: the user's choice, which
+# reaches every point), and for a bench whose own text sets the seed or
+# re-draws under it (ase::run_seed_user: the sheet's seed card stands). A
+# campaign with a Seed of its own is not this proc's: its caller asks
+# ase::campaign_seed first. `netlist_text` is the netlist the points render
+# from; without it the bench's rows and pre-commands are judged alone.
+proc ase::campaign_seed_default {sim state {netlist_text {}}} {
+  set st $state
+  if {[llength [ase::campaign_get $st point]]} {
+    dict set st sweep [dict remove [ase::state_get $st sweep] point index]
+  }
+  set l {}
+  catch {set l [ase::run_seed_line $sim $st $netlist_text]}
+  if {$l eq {}} { return {} }
+  return [ase::run_seed_default]
 }
 
 # ─── §11b: THE SAMPLER -- ASE-L DRAWS, AND THE DRAW IS A NUMBER YOU CAN SEE ──
@@ -29991,7 +30087,7 @@ proc ase::campaign_deck_path {state} {
 # `.control` lines of the point the state names. A state with no `sweep point`
 # -- which is every state in this tree and all 104 committed files -- gets `{}`
 # and emits nothing, so no deck golden moves.
-proc ase::campaign_shard_state {sim state idx} {
+proc ase::campaign_shard_state {sim state idx {netlist_text {}}} {
   set pts [ase::campaign_points $state]
   if {$idx < 0 || $idx >= [llength $pts]} {
     return -code error "ase: campaign has no point $idx"
@@ -30022,8 +30118,12 @@ proc ase::campaign_shard_state {sim state idx} {
   ## inside the range the simulator honours. `wide($seed) + $idx` wrote
   ## `seed=2147483648` into the second shard of a campaign seeded 2147483647, and
   ## ngspice ran that shard unseeded at rc 0 -- measured, both binaries.
+  ## ISSUE 1920, ITEM L: a campaign with no seed of its own carries ASE-L's
+  ## default counted on (ase::campaign_seed_default), which is why the netlist
+  ## the point renders from is handed down: a sheet that sets the seed itself
+  ## keeps its own.
   set sopt [ase::campaign_seed_option $sim]
-  set seed [ase::campaign_shard_seed $sim $state $idx]
+  set seed [ase::campaign_shard_seed $sim $state $idx $netlist_text]
   if {$sopt ne {} && $seed ne {}} {
     set st [ase::campaign_set_option $st $sopt $seed]
   }
@@ -30203,10 +30303,12 @@ proc ase::campaign_refusals {sim state} {
   ## the range; beyond that two points would be handed one stream and report two
   ## different answers they cannot have. Unreachable for ngspice (2147483647 seeds
   ## against a 2000-point ceiling) and asked anyway, because the range is an
-  ## adapter's declaration and the next adapter's may be small. Only a SEEDED
-  ## campaign is asked: an unseeded one emits no seed to collide.
+  ## adapter's declaration and the next adapter's may be small. Only a campaign
+  ## whose points carry a seed of ASE-L's is asked (its own Seed, or the default
+  ## counted on: ase::campaign_shard_seed): one that carries none emits no seed
+  ## to collide.
   set rng [ase::campaign_seed_range $sim]
-  if {[llength $rng] && [ase::campaign_seed $state $sim] ne {}} {
+  if {[llength $rng] && [ase::campaign_shard_seed $sim $state 0] ne {}} {
     lassign $rng lo hi
     set k [expr {$hi - $lo + 1}]
     if {$n > $k} {
@@ -30224,7 +30326,14 @@ proc ase::campaign_refusals {sim state} {
 # from the directory afterwards: how many processes, which mode, whether a
 # cheaper one was available, what the seed does and -- the one that matters most
 # -- what the seed does NOT reproduce.
-proc ase::campaign_notes {sim state} {
+#
+# `netlist_text` (issue 1920, item L) is the netlist the points render from:
+# the Campaign form hands over the one the next run would read, the runner
+# its own. A sheet that sets the seed itself changes what the points carry
+# (ase::seed_source) and what the simulator draws under it, and the adapter
+# says the second (ase::campaign_sheet_notes). Without it the bench's rows
+# and pre-commands are judged alone.
+proc ase::campaign_notes {sim state {netlist_text {}}} {
   set out {}
   if {![ase::campaign_enabled $state]} { return $out }
   set n [ase::campaign_count $state]
@@ -30249,14 +30358,24 @@ proc ase::campaign_notes {sim state} {
     ## that the draws "will differ the next time", which holds only where the
     ## simulator seeds itself anew at every start (from the process id, as the
     ## distribution's build does). One that seeds its start-up stream from a
-    ## fixed value draws the SAME values in every process, so an unseeded
-    ## campaign there gives every point one sample, on every run. Core does
-    ## not know which kind it has (nothing measures it), so it says what each
-    ## does and names the cure, which is the same on both.
+    ## fixed value draws the SAME values in every process, so a campaign whose
+    ## decks carry no seed gives every point one sample there, on every run.
+    ## Core does not know which kind it has (nothing measures it), so where
+    ## nothing seeds the points it says what each does and names the cure,
+    ## which is the same on both.
     ## AND THE BENCH'S OWN OPTIONS MAY CARRY THE SEED ROW, which every point's
     ## deck then carries: the note says what that row does, not what a deck
     ## with no seed would do.
-    lappend out [ase::campaign_noseed_note $sim $state]
+    ## ITEM L: with no such row and no seed on the sheet the points carry
+    ## ASE-L's default counted on, and are covered by a seed as a seeded
+    ## campaign's are, so the adapter's sentences about what a seed does not
+    ## reproduce follow that note too.
+    lappend out [ase::campaign_noseed_note $sim $state $netlist_text]
+    set how {}
+    catch {set how [lindex [ase::seed_source $sim $state $netlist_text points] 0]}
+    if {$how eq {default}} {
+      foreach s [ase::campaign_seed_notes $sim] { lappend out "campaign: $s" }
+    }
   } else {
     ## "shard N is seeded S+N" IS A PROMISE THE DECK MUST KEEP, so a campaign
     ## whose last shard passes the top of the range -- where
@@ -30272,7 +30391,32 @@ proc ase::campaign_notes {sim state} {
  so a single point can be re-run on its own and give the same answer"
     foreach s [ase::campaign_seed_notes $sim] { lappend out "campaign: $s" }
   }
+  foreach s [ase::campaign_sheet_notes $sim $state $netlist_text] { lappend out "campaign: $s" }
   return $out
+}
+
+# WHAT THE SHEET'S OWN SEED TEXT DOES TO THE POINTS OF THIS CAMPAIGN (issue
+# 1920, item L). The adapter's `campaign_sheet_notes` hook, with NO fallback:
+# which card of a deck a simulator takes, and what a command of its control
+# language does to its random stream, are facts about that simulator. The hook
+# is handed `{how <how> value <v> card <text> stream {line <l> reparse 0|1}}`:
+# ase::seed_source's answer for the points, the value of the netlist's own seed
+# card ({} with none) and ase::run_seed_stream's answer ({} with none). Never
+# raises; {} for a bench whose sheet does neither.
+proc ase::campaign_sheet_notes {sim state {netlist_text {}}} {
+  set r {}
+  catch {
+    set h [ase::backend_hook $sim campaign_sheet_notes]
+    if {$h eq {}} { return {} }
+    set card [ase::run_seed_card_value $sim $netlist_text]
+    set stream {}
+    set ss [ase::run_seed_stream $sim $state $netlist_text]
+    if {[llength $ss]} { set stream [dict create line [lindex $ss 0] reparse [lindex $ss 1]] }
+    if {$card eq {} && $stream eq {}} { return {} }
+    lassign [ase::seed_source $sim $state $netlist_text points] how v
+    set r [$h [dict create how $how value $v card $card stream $stream]]
+  }
+  return $r
 }
 
 # WHAT A CAMPAIGN WITH NO SEED IS TOLD (issue 1920), in one place because the
@@ -30288,10 +30432,36 @@ proc ase::campaign_notes {sim state} {
 # without them the answer is the sentence of a bench with no such row. The two
 # sentences speak of "what follows the seed" because not everything a simulator
 # draws does (the adapter's ase::campaign_seed_notes says what does not).
-proc ase::campaign_noseed_note {{sim {}} {state {}}} {
+#
+# ITEM L (the user's ruling of 2026-12-05): A CAMPAIGN WITH NO SEED, ON A
+# BENCH THAT SETS NONE, IS SEEDED BY ASE-L (ase::campaign_seed_default), and
+# the note says which seed each point carries, in the words of the note of a
+# typed Seed. And a seed card on the sheet itself stands: every point's deck
+# carries it, so the points draw alike under it, or afresh where it asks the
+# simulator for a new seed at every start. The old sentence is left for the
+# states in which nothing seeds the points: a row of the options the
+# simulator skips, a bench whose control lines re-draw under the seed, a
+# simulator with no seed option.
+proc ase::campaign_noseed_note {{sim {}} {state {}} {netlist_text {}}} {
   set how none ; set v {}
   if {$sim ne {} && $state ne {}} {
-    catch {lassign [ase::seed_source $sim $state {} points] how v}
+    catch {lassign [ase::seed_source $sim $state $netlist_text points] how v}
+  }
+  if {$how eq {default}} {
+    return "campaign: this campaign has no seed of its own, so ASE-L seeds its points from $v; shard N\
+ is seeded $v+N, so each point has its own draw, the same on every run, and a\
+ single point can be re-run on its own and give the same answer; type a Seed to\
+ choose another"
+  }
+  if {$how eq {sheet}} {
+    set so [ase::campaign_seed_option $sim]
+    set does [expr {[ase::campaign_seed_fresh $sim $v]
+      ? {what follows the seed is drawn afresh at every point and on every run}
+      : {what follows the seed is drawn the same at every point and on every run}}]
+    return "campaign: this campaign has no seed of its own and the netlist\
+ itself sets $so to $v on a card of the sheet, which every point's deck carries:\
+ $does; give the campaign a seed and each point gets its own draw, the same on\
+ every run"
   }
   if {$how in {options fresh}} {
     set so [ase::campaign_seed_option $sim]
@@ -30301,6 +30471,18 @@ proc ase::campaign_noseed_note {{sim {}} {state {}}} {
     return "campaign: this campaign has no seed of its own and the bench's\
  options set $so to $v, which every point's deck carries: $does; give the\
  campaign a seed and each point gets its own draw, the same on every run"
+  }
+  ## The bench's own control lines seed the simulator's stream themselves and
+  ## no seed of ASE-L's is added beside them: what the points then draw is the
+  ## adapter's to say (ase::campaign_sheet_notes), and the sentence of a deck
+  ## nothing seeds would contradict it.
+  set ss {}
+  if {$sim ne {} && $state ne {}} {
+    catch {set ss [ase::run_seed_stream $sim $state $netlist_text]}
+  }
+  if {[llength $ss]} {
+    return "campaign: this campaign has no seed of its own, and the bench's own\
+ control lines seed the simulator themselves ([lindex $ss 0])"
   }
   return "campaign: this campaign has no seed, so nothing here seeds what the\
  simulator draws for itself: a simulator that seeds itself anew at every start\
@@ -30552,7 +30734,7 @@ proc ase::campaign_exit {id} {
 # exactly what a single run's directory is, produced by exactly the same code.
 proc ase::campaign_step {sim state netlist_text idx} {
   variable campaign_fin
-  set sst [ase::campaign_shard_state $sim $state $idx]
+  set sst [ase::campaign_shard_state $sim $state $idx $netlist_text]
   set dir [ase::campaign_shard_dir $state $idx]
   file mkdir $dir
   ## The netlist this point runs, in the shard, because `ase::run_deck` reads a
@@ -32230,8 +32412,9 @@ proc ase::stimuli_kinds {sim type entry} {
 # spoke of a deck with no seed over a deck that carried one. Where the seed
 # comes from is ase::seed_source's answer; this is its yes or no.
 proc ase::stimuli_seeded {sim state {netlist_text {}}} {
-  set how [lindex [ase::seed_source $sim $state $netlist_text] 0]
-  return [expr {$how in {options default} ? 1 : 0}]
+  lassign [ase::seed_source $sim $state $netlist_text] how hv
+  return [expr {$how in {options default}
+                || ($how eq {sheet} && ![ase::campaign_seed_fresh $sim $hv]) ? 1 : 0}]
 }
 
 # WHERE THE SEED OF THIS BENCH'S DECKS COMES FROM (issue 1920), as
@@ -32264,10 +32447,16 @@ proc ase::stimuli_seeded {sim state {netlist_text {}}} {
 #   refused   such a row in which the simulator reads no seed it honours: the
 #             deck carries the row, the simulator skips it, and ASE-L adds no
 #             line of its own beside it (ase::run_seed_line)
-#   default   (`run` only) the line ASE-L adds to a run whose bench sets none
-#             (ase::run_seed_line)
-#   none      nothing: no seed option, a campaign with no seed and no row, or
-#             a bench whose own text sets the seed
+#   sheet     the netlist's own seed card (ase::run_seed_card), holding a
+#             seed the simulator honours or a request for a new one at every
+#             start: it stands above every row of the options in the deck, and
+#             only a campaign's own seed is written above it (item L)
+#   default   the seed ASE-L adds where the bench sets none: to an ordinary
+#             run (ase::run_seed_line) and, counted on from point to point,
+#             to the points of a campaign with no seed of its own
+#             (ase::campaign_seed_default; item L)
+#   none      nothing: no seed option, a row the simulator skips with nothing
+#             else, or a bench whose control lines re-draw under the seed
 #
 # THE ROW IS READ AS THE DECK CARRIES IT AND AS THE SIMULATOR READS IT: a row
 # with no value is written with 1 (ase::opt_deck_plan), a row whose value is
@@ -32292,6 +32481,16 @@ proc ase::seed_source {sim state {netlist_text {}} {which run}} {
   set so [ase::campaign_seed_option $sim]
   if {$so eq {}} { return [list none {}] }
   set ranged [llength [ase::campaign_seed_range $sim]]
+  # the netlist's own card is read before any row: it is above them in the
+  # deck. A card whose value the simulator skips decides nothing, as a row
+  # it skips decides nothing while another is taken.
+  set cv {}
+  catch {set cv [ase::run_seed_card_value $sim $netlist_text]}
+  if {$cv ne {} && (!$ranged
+        || [ase::campaign_seed_honoured $sim [ase::campaign_seed_read $sim $cv]]
+        || [ase::campaign_seed_fresh $sim $cv])} {
+    return [list sheet $cv]
+  }
   set refused {}
   foreach o [ase::state_get $state options] {
     if {[catch {dict exists $o name} ok] || !$ok} { continue }
@@ -32313,6 +32512,10 @@ proc ase::seed_source {sim state {netlist_text {}} {which run}} {
     set l {}
     catch {set l [ase::run_seed_line $sim $state $netlist_text]}
     if {$l ne {}} { return [list default [ase::run_seed_default]] }
+  } elseif {[ase::campaign_enabled $state]} {
+    set d {}
+    catch {set d [ase::campaign_seed_default $sim $state $netlist_text]}
+    if {$d ne {}} { return [list default $d] }
   }
   return [list none {}]
 }
@@ -32363,17 +32566,25 @@ proc ase::stimuli_seed_report {sim state row {netlist_text {}}} {
     }
   }
   lassign [ase::seed_source $sim $state $netlist_text] how hv
-  set seeded [expr {$how in {options default} ? 1 : 0}]
+  set seeded [expr {$how in {options default}
+                    || ($how eq {sheet} && ![ase::campaign_seed_fresh $sim $hv]) ? 1 : 0}]
   set points {}
   if {[ase::campaign_enabled $state]} {
     lassign [ase::seed_source $sim $state $netlist_text points] ph pv
     set points [dict create how $ph value $pv]
   }
+  ## ITEM L: what the bench's own control lines do to the stream at run time
+  ## (ase::run_seed_stream), as `stream {line <l> reparse 0|1}` or `stream {}`.
+  set stream {}
+  catch {
+    set ss [ase::run_seed_stream $sim $state $netlist_text]
+    if {[llength $ss]} { set stream [dict create line [lindex $ss 0] reparse [lindex $ss 1]] }
+  }
   set sentences {}
   set sp [ase::stimuli_get $sim $type sentences]
   if {$sp ne {} && [info commands $sp] ne {} && [llength $present]} {
     set src [dict create how $how value $hv option [ase::campaign_seed_option $sim] \
-               range [ase::campaign_seed_range $sim] points $points]
+               range [ase::campaign_seed_range $sim] points $points stream $stream]
     if {[catch {set sentences [$sp $norepeat $repeat $seeded $src]}]} {
       catch {set sentences [$sp $norepeat $repeat $seeded]}
     }
@@ -32800,9 +33011,32 @@ namespace eval ase::backend::ngspice {
     ## and stayed here, behind the `option_fallback` hook -- a backend with no
     ## hook gets no fallback content (D34).
     set rdopsim [ase::state_get $state simulator [ase::default_simulator]]
+    ## ISSUE 1920, ITEM L: AT A POINT OF A CAMPAIGN WITH A SEED OF ITS OWN, THE
+    ## SEED CARD GOES ABOVE A SEED CARD OF THE NETLIST. ngspice takes the first
+    ## seed card of the deck (measured 2026-12-06 on ngspice 54 and 45.2:
+    ## `seed=42` above `seed=500` draws 42's sample, the other order 500's,
+    ## each with the warning that it found more than one), and the netlist
+    ## comes first, so a sheet with `.option seed=42` gave every point of a
+    ## campaign seeded 500 the same sample under a note that said each point
+    ## is seeded on its own. The card is written right under the title line,
+    ## and only there: a netlist with no seed card of its own gets the deck it
+    ## always got, byte for byte (rows SC of test_ase_real_sim_1920). The
+    ## user's card is not touched.
+    set rdabove 0
+    catch {
+      if {[llength [ase::campaign_get $state point]]
+          && [ase::campaign_seed $state $rdopsim] ne {}
+          && [ase::run_seed_card $rdopsim $netlist_text] ne {}} { set rdabove 1 }
+    }
+    set rdsopt [ase::campaign_seed_option $rdopsim]
     foreach rdoprec [ase::opt_deck_plan $rdopsim $state] {
       set rdopline [lindex $rdoprec 4]
-      if {$rdopline ne {}} { lappend lines $rdopline }
+      if {$rdopline eq {}} { continue }
+      if {$rdabove && [string equal -nocase [lindex $rdoprec 0] $rdsopt]} {
+        set lines [linsert $lines 1 $rdopline]
+      } else {
+        lappend lines $rdopline
+      }
     }
     ## An ordinary run is repeatable: the default seed, when the bench sets none
     ## (ase::run_seed_line; doc/claude/FAQ.md Q93), and none where the bench's
@@ -40834,6 +41068,77 @@ $_leg
     return [regexp -nocase {^\s*\.opt\w*\s.*\mseed\s*=} $line]
   }
 
+  # DOES A LINE INSIDE `.control` SEED ngspice's RANDOM STREAM ITSELF? (hook
+  # user_stream_seed_line; ase::run_seed_stream asks it; issue 1920, item L.)
+  # `setseed` does, when the control block runs, which is after the netlist is
+  # read. Measured 2026-12-06 on ngspice 54 and 45.2, one resistor drawn by
+  # agauss, one trrandom and one RTS source:
+  #   `setseed 42` alone       what is drawn while the netlist is read (agauss)
+  #                            follows the deck's seed card; what is drawn
+  #                            during the run (trrandom, RTS noise) follows the
+  #                            setseed, the same under seed=500 and seed=501
+  #   `setseed 42`, `reset`    the re-read takes the deck's seed card again, so
+  #                            both follow the card (500's and 501's draws);
+  #                            with no seed card in the deck both follow the
+  #                            setseed
+  # The inline comment is cut as user_seed_line cuts it.
+  proc user_stream_seed_line {line} {
+    regsub {(;|//|\s\$).*$} $line {} line
+    return [regexp -nocase {^\s*setseed(\s|$)} $line]
+  }
+  # Does the sheet's setseed decide what is drawn during the run of a deck
+  # whose seed comes from `how` (ase::seed_source)? `stream` is
+  # ase::run_seed_stream's answer as a dict, or {}.
+  proc seed_stream_rules {how stream} {
+    if {$stream eq {}} { return 0 }
+    set rp 0
+    catch {set rp [dict get $stream reparse]}
+    if {!$rp} { return 1 }
+    return [expr {$how ni {campaign options fresh sheet default}}]
+  }
+  # WHAT THE SHEET'S OWN SEED TEXT DOES AT THE POINTS OF A CAMPAIGN (hook
+  # campaign_sheet_notes; ase::campaign_sheet_notes hands over the facts).
+  # Each sentence is the measurement above user_stream_seed_line and the one
+  # in render_deck; rows SC of test_ase_real_sim_1920 hold them against
+  # campaigns that are run.
+  proc campaign_sheet_notes {facts} {
+    set how {} ; set card {} ; set stream {}
+    catch {set how [dict get $facts how]}
+    catch {set card [dict get $facts card]}
+    catch {set stream [dict get $facts stream]}
+    set out {}
+    if {$card ne {} && $how eq {campaign}} {
+      lappend out "the sheet has a seed card of its own (seed=$card): each point's\
+ deck carries the campaign's seed above it, and ngspice takes the first seed card\
+ it reads, so the campaign's seed decides; ngspice warns that it found more than\
+ one"
+    }
+    if {$stream ne {}} {
+      set line {}
+      catch {set line [dict get $stream line]}
+      set rp 0
+      catch {set rp [dict get $stream reparse]}
+      if {!$rp} {
+        lappend out "the sheet's own .control lines run \"$line\", which no seed\
+ card reaches: what ngspice draws during the run (random sources, RTS noise)\
+ follows it and is the same at every point; what it draws while it reads the\
+ netlist (agauss and its like) follows the seed card of the point's deck, where\
+ ngspice takes one"
+      } elseif {$how in {campaign options fresh sheet default}} {
+        lappend out "the sheet's own .control lines run \"$line\" and re-read the\
+ circuit: ngspice takes the seed card of the deck again at every re-read, so\
+ what it draws after one follows the seed card of the point's deck, not the\
+ setseed"
+      } else {
+        lappend out "the sheet's own .control lines run \"$line\" and re-read the\
+ circuit, and ngspice takes no seed card from the points' decks: every point\
+ draws alike under that setseed, on every run; type a Seed and each point gets\
+ its own draw"
+      }
+    }
+    return $out
+  }
+
   # THE SEEDS THAT OPTION HONOURS, AS TYPED: 1 ... 2147483647 (issue 1469).
   #
   # `eval_opt()` (`src/frontend/inp.c`, the `seed=` branch) does
@@ -41239,14 +41544,22 @@ $_leg
   #   a row ngspice skips     (refused)            not seeded by the row, what
   #                                                 ngspice takes there, what
   #                                                 each build then does
+  #   the netlist's own card  (sheet)              they repeat under it, or
+  #                                                 are drawn afresh where it
+  #                                                 asks for a new seed; it is
+  #                                                 taken before the options
+  #   the sheet's own setseed (`stream` in `src`)  they repeat under it,
+  #                                                 whatever the deck carries
   # Each is true on both builds; rows NS5, NS9 and NS10 of
-  # test_ase_real_sim_1920 hold them against runs on the installed simulator.
+  # test_ase_real_sim_1920 hold them against runs on the installed simulator,
+  # rows SC the last two.
   #
   # THESE ARE ABOUT AN ORDINARY RUN OF THE BENCH (the repairs after the review
   # pass). With a campaign switched on (`points` in `src`) one more sentence
-  # says what the campaign's points carry instead: the campaign's own seed, or
-  # none of the campaign's, for which the Campaign form has its own note. Rows
-  # NS11 to NS13 hold these against ordinary runs.
+  # says what the campaign's points carry instead: the campaign's own seed,
+  # the seed ASE-L adds counted on (item L), the sheet's setseed, or none of
+  # these, for which the Campaign form has its own note. Rows NS11 to NS13
+  # hold these against ordinary runs.
   proc noise_seed_sentences {norepeat repeat seeded {src {}}} {
     set how {} ; set sval {} ; set sopt seed ; set rng {} ; set pts {}
     catch {set how [dict get $src how]}
@@ -41267,7 +41580,30 @@ $_leg
       set one [expr {[llength $repeat] == 1 && [lindex $repeat 0] ne {random}}]
       set ph [noise_kind_phrase $repeat]
       set rep [expr {$one ? {repeats} : {repeat}}]
-      if {$how eq {default}} {
+      set stream {} ; set sline {}
+      catch {set stream [dict get $src stream]}
+      catch {set sline [dict get $stream line]}
+      if {[seed_stream_rules $how $stream]} {
+        ## ITEM L: THE SHEET'S OWN setseed DECIDES WHAT IS DRAWN DURING THE RUN,
+        ## and these kinds are drawn then (the measurement above
+        ## user_stream_seed_line): a seed set in ASE-L does not reach them.
+        lappend out "$ph $rep exactly under the setseed of the sheet's own\
+ .control lines ($sline): what ngspice draws during the run follows that,\
+ whatever seed the deck carries; change it on the sheet."
+      } elseif {$how eq {sheet}} {
+        ## ITEM L: THE NETLIST'S OWN SEED CARD, which ngspice takes before any
+        ## row of the options (the first seed card of the deck; render_deck).
+        if {[campaign_seed_fresh $sval]} {
+          lappend out "$ph [expr {$one ? {is} : {are}}] drawn afresh on every run,\
+ because the netlist itself sets $sopt to $sval on a card of the sheet, which\
+ ngspice takes before a row of Simulation > Options…; give it a number on the\
+ sheet and [expr {$one ? {it repeats} : {they repeat}}] exactly."
+        } else {
+          lappend out "$ph $rep exactly under the seed the netlist itself sets\
+ ($sopt=$sval on a card of the sheet), which ngspice takes before a row of\
+ Simulation > Options…; change it on the sheet."
+        }
+      } elseif {$how eq {default}} {
         ## THE SEED IS ASE-L's, so the sentence says so, and where the user
         ## sets one of their own (the options preview's note for the same line
         ## says the same: ase::opt_preview).
@@ -41318,7 +41654,19 @@ $_leg
       ## in place of all of it, or none of the campaign's.
       set phow {}
       catch {set phow [dict get $pts how]}
-      if {$phow eq {campaign}} {
+      if {$phow ne {} && [seed_stream_rules $phow $stream]} {
+        lappend out "This is about an ordinary run of the bench. The points of its\
+ campaign follow that setseed too, whatever seed their decks carry: the same at\
+ every point."
+      } elseif {$phow eq {default}} {
+        ## ITEM L: a campaign with no Seed carries ASE-L's default counted on.
+        set pv {}
+        catch {set pv [dict get $pts value]}
+        lappend out "This is about an ordinary run of the bench. Its campaign has\
+ no Seed of its own (Simulation > Campaign…), so its points carry the seed ASE-L\
+ adds, counted on from point to point ($sopt=$pv at the first), and repeat\
+ exactly under it."
+      } elseif {$phow eq {campaign}} {
         lappend out "This is about an ordinary run of the bench. The points of its\
  campaign carry the campaign's own seed instead (Seed [dict get $pts value] in\
  Simulation > Campaign…, counted on from point to point), and repeat exactly\
@@ -42161,6 +42509,8 @@ $_leg
     campaign_control_lines  ::ase::backend::ngspice::campaign_control_lines \
     campaign_seed_option    ::ase::backend::ngspice::campaign_seed_option \
     user_seed_line          ::ase::backend::ngspice::user_seed_line \
+    user_stream_seed_line   ::ase::backend::ngspice::user_stream_seed_line \
+    campaign_sheet_notes    ::ase::backend::ngspice::campaign_sheet_notes \
     op_run_order            ::ase::backend::ngspice::op_run_order \
     campaign_seed_range     ::ase::backend::ngspice::campaign_seed_range \
     campaign_seed_fresh     ::ase::backend::ngspice::campaign_seed_fresh \

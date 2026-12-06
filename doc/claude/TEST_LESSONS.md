@@ -1227,7 +1227,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `ase::seed_source`: the campaign, the options, a value that asks for a new seed, the
   default, none), and give each one a row that RUNS: rows NS6 to NS10 of
   `test_ase_real_sim_1920` run the campaign or the bench and compare the draws with the
-  sentence, with the same expectation on both simulators.
+  sentence, with the same expectation on both simulators. The list was still short: the
+  sheet itself can set the seed (a card, a `setseed`, a `setseed` and a `reset`), and each
+  does something else under a campaign (item L of the second round). For the states that
+  are too many to run, hold the sentence against the TEXT of the deck with a reader of
+  the suite's own that knows the simulator's rule (band ST), and run the corners (band SC).
 - **A section that names its binaries by path never runs the one on PATH, and `ok: …
   SKIPPED` is a passed check** (section EE of `test_ase_campaign_1462`, issue 1920). Add
   the resolved command as an entry, take per-binary expectations from a measurement of

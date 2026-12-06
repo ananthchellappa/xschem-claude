@@ -330,7 +330,7 @@ optional, and in which the rows most simulators will want are in the first two g
 | **Deck & syntax** | `si_suffixes`, `deck_keywords`, `out_decompose`, `dc_swkind`, `dcvar_plan`, `dcvar_output_refusals`, `dc_sweep_candidates`, `predeck_write`, `lint_control_text`, `op_run_order` | numeric suffix parsing, keyword awareness in hand-edited text, decomposition of an output expression, classification of a sweep target, a `dc` row that sweeps a design variable (its plan, the outputs it cannot give, the names its form offers), a pre-deck settings file, warnings over user-supplied control text, and where your deck runs the operating point (below) |
 | **Options** | `sim_options`, `option_spell`, `option_fallback`, `option_restore_spell`, `effective_emit`, `effective_lookup` | the option catalogue, one speller per surface, and the requested-versus-effective read-back of §7 |
 | **Measurements** | `meas_kinds`, `meas_analyses`, `meas_rule`, `meas_needs_degrees`, `meas_templates`, `meas_template_derive` | the Value column rows a user switches tools for |
-| **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_fresh`, `campaign_seed_notes`, `campaign_axis_refusals`, `user_seed_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
+| **Campaigns** | `campaign_axis_kinds`, `campaign_control_lines`, `campaign_seed_option`, `campaign_seed_range`, `campaign_seed_fresh`, `campaign_seed_notes`, `campaign_sheet_notes`, `campaign_axis_refusals`, `user_seed_line`, `user_stream_seed_line` | sweeps, corners, Monte Carlo. Core owns the odometer, the shard directory, the index and the sampler; you own what a shard's deck says, and whether a line of the bench's own text already sets the seed |
 | **Convergence & run health** | `ncdump_parse`, `ladder_rungs`, `ladder_parse`, `optran_line`, `opstrategy_options`, `opstrategy_arg_refusals`, `opstate_lines`, `opstate_arg_refusals`, `runhealth_lines`, `runhealth_labels`, `runhealth_parse` | the non-convergence table, the strategy ladder, run-health counters. All reached through `ase::conv_hook` |
 | **Events / co-simulation** | `event_probe`, `event_inventory`, `xspice_caveat`, `cosim_shim_verdict` | mixed-signal event data and a verdict about a co-simulation shim |
 | **Run model** | `run_stop_cost`, `variant_notes` | what a Stop costs this run; the one-line per-binary sentence |
@@ -342,10 +342,37 @@ Core asks it for a seed row of the bench's options that your range does not hono
 (`ase::seed_source`), and then says "drawn afresh" instead of what a deck with no seed does.
 With no hook there is no such value. The `sentences` proc of a stimuli contract is handed where
 the seed of an ordinary run comes from as a fourth argument, `{how
-<options|fresh|refused|default|none> value <v> option <name> range {<lo> <hi>} points {how
-<campaign|options|fresh|refused|none> value <v>}}` (`points` is `{}` unless a campaign is
-switched on, and then says what the campaign's points carry); a proc that takes three arguments
-is asked with three, as before.
+<sheet|options|fresh|refused|default|none> value <v> option <name> range {<lo> <hi>} points {how
+<campaign|sheet|options|fresh|refused|default|none> value <v>} stream {line <l> reparse <0|1>}}`
+(`points` is `{}` unless a campaign is switched on, and then says what the campaign's points
+carry); a proc that takes three arguments is asked with three, as before.
+
+Three answers arrived with item L of the second round of the repairs of issue 1915
+(2026-12-06), and a `sentences` proc with no arm for them should fall back to a sentence that
+is true of any deck:
+
+* `points {how default value <n>}`: **ASE-L's default seed, counted on.** A campaign with no
+  Seed of its own, on a bench that sets no seed, is seeded by core: point N carries `<n>`+N,
+  through the same `campaign_seed_option` row a typed Seed uses, folded into your
+  `campaign_seed_range` the same way. Before, the answer for such a campaign was `none` and
+  its decks carried no seed. Nothing is asked of you for it: an adapter with a
+  `campaign_seed_option` gets the seed, one with none gets no seed and the answer `none`, as
+  before.
+* `how sheet` (and `points {how sheet ...}`): a seed card of the netlist itself, found by your
+  `user_seed_line card` hook; `value` is the text after `<option>=`. Without that hook the
+  answer never comes.
+* `stream {line <l> reparse <0|1>}`: the first of the user's own control lines that seeds your
+  simulator's random stream at run time, by the optional hook **`user_stream_seed_line
+  {line}`** (ngspice: `setseed`), and whether one of those lines re-reads the circuit or sets
+  the seed option (`user_seed_line control`). `{}` with no such line or no hook.
+
+**`campaign_sheet_notes {facts}`** (optional, item L) answers the sentences the campaign note
+adds about the sheet's own seed text, in your simulator's words; `facts` is `{how <how> value
+<v> card <value of the netlist's seed card, or {}> stream <as above, or {}>}`, the `how` being
+`ase::seed_source`'s answer for the campaign's points. Core asks it only when the sheet has a
+seed card or a line your `user_stream_seed_line` names. Which seed card of a deck your
+simulator takes is yours to know: the ngspice adapter's `render_deck` writes the campaign's
+seed card above a seed card of the netlist, because ngspice takes the first.
 
 **`campaign_seed_read {value}`** (the repairs after the review of issue 1920) answers the whole
 number your simulator reads in the text of a seed option (ngspice: C's `atoi`, so `12.5` is 12,

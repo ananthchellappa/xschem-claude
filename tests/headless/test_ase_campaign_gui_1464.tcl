@@ -79,8 +79,10 @@
 # doc/claude/ase_analyses_batch/receipts/45-1469-campaign-seed-range.md.
 #
 # AND ONE MORE ON A DISPLAY (issue 1920): row GR1d, the form with the Seed
-# field emptied -- the note line and the label beside the field say what holds
-# on a simulator that starts from a fixed seed too. Red on the build before.
+# field emptied -- the note line and the label beside the field say what the
+# points then carry (since item L of the second round: ASE-L's default seed,
+# counted on). Red on the build before. Row GR1e (item L): the note line over
+# a netlist with a seed card of its own.
 #
 # Runs on BOTH arms:
 #   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_ase_campaign_gui_1464.tcl
@@ -894,14 +896,54 @@ check {GR1 with an axis configured the note line reports the campaign core would
 $gw.sd.e delete 0 end
 ase::ui::camp_sync $gkey
 update
-check {GR1d with the Seed field emptied the form's own note line says what each kind of\
- simulator then draws and that a seed is the cure, and neither it nor the label\
- beside the field promises that the draws differ} \
-  [list [lindex [split [q_cfg $gw.note -text] "\n"] end] [q_cfg $gw.sd.why -text] \
-        [regexp {differ the next time|differs every run} \
+## ITEM L OF THE SECOND ROUND: with the field empty ASE-L seeds the points
+## itself, and the note line says which seed each point carries, followed by
+## what a seed does not reproduce, as under a typed Seed.
+check {GR1d with the Seed field emptied the form's own note line says that ASE-L seeds\
+ the points and which seed each carries, the label beside the field says the\
+ same in short, and neither promises that the draws differ} \
+  [list [lsearch -exact [split [q_cfg $gw.note -text] "\n"] {campaign: this campaign has no seed of its own, so ASE-L seeds its points from 1; shard N is seeded 1+N, so each point has its own draw, the same on every run, and a single point can be re-run on its own and give the same answer; type a Seed to choose another}] \
+        [lindex [split [q_cfg $gw.note -text] "\n"] end] [q_cfg $gw.sd.why -text] \
+        [regexp {differ the next time|differs every run|nothing here seeds} \
            "[q_cfg $gw.note -text] [q_cfg $gw.sd.why -text]"]] \
-  [list {campaign: this campaign has no seed, so nothing here seeds what the simulator draws for itself: a simulator that seeds itself anew at every start draws differently at every point and on every run, and one that starts from a fixed seed draws the same values at every point; set a seed and each point gets its own draw, the same on every run} \
-        {leave it empty and nothing here seeds what the simulator draws for itself} 0]
+  [list 1 {campaign: it is set as a deck option, so re-running a single point by hand from its own directory reproduces that point exactly} \
+        {leave it empty and ASE-L seeds the points itself, from 1, unless the bench sets a seed} 0]
+## GR1e -- THE NOTE LINE READS THE NETLIST THE NEXT RUN RENDERS FROM (item L).
+## A seed card on the sheet changes what the points carry: with the Seed field
+## empty the card stands and the points draw alike under it; with a Seed the
+## campaign's card is written above it. The file is the one the options
+## preview reads, <run directory>/<cell>.spice, and it is put back as it was.
+set gr_nlf [file join $scratch grun bench.spice]
+set gr_dirhad [file isdirectory [file dirname $gr_nlf]]
+file mkdir [file dirname $gr_nlf]
+set gr_had [file isfile $gr_nlf] ; set gr_old {}
+if {$gr_had} { set f [::open $gr_nlf r] ; set gr_old [::read $f] ; ::close $f }
+set f [::open $gr_nlf w]
+puts $f "* a netlist that sets the seed itself\n.option seed=42\nr1 a 0 1k\n.end"
+::close $f
+ase::ui::camp_sync $gkey
+update
+set gr1e_none [q_cfg $gw.note -text]
+$gw.sd.e insert 0 11
+ase::ui::camp_sync $gkey
+update
+set gr1e_seed [q_cfg $gw.note -text]
+$gw.sd.e delete 0 end
+if {$gr_had} {
+  set f [::open $gr_nlf w] ; puts -nonewline $f $gr_old ; ::close $f
+} else {
+  file delete -force $gr_nlf
+}
+if {!$gr_dirhad} { file delete -force [file dirname $gr_nlf] }
+ase::ui::camp_sync $gkey
+update
+check {GR1e over a netlist with a seed card of its own the form's note line says, with the Seed field empty, that the card reaches every point and they draw alike, and with a Seed that the campaign's seed is written above the card and decides; with the netlist as it was the note is the one of row GR1d again} \
+  [list [expr {[string first {campaign: this campaign has no seed of its own and the netlist itself sets seed to 42 on a card of the sheet, which every point's deck carries: what follows the seed is drawn the same at every point and on every run; give the campaign a seed and each point gets its own draw, the same on every run} $gr1e_none] >= 0}] \
+        [regexp -all {ASE-L seeds its points} $gr1e_none] \
+        [expr {[string first {campaign: seeded from 11; shard N is seeded 11+N} $gr1e_seed] >= 0}] \
+        [expr {[string first {campaign: the sheet has a seed card of its own (seed=42): each point's deck carries the campaign's seed above it, and ngspice takes the first seed card it reads, so the campaign's seed decides; ngspice warns that it found more than one} $gr1e_seed] >= 0}] \
+        [regexp -all {ASE-L seeds its points from 1} [q_cfg $gw.note -text]]] \
+  {1 0 1 1 1}
 $gw.sd.e insert 0 11
 ase::ui::camp_sync $gkey
 update

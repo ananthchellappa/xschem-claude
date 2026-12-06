@@ -1942,20 +1942,22 @@ startup_quiz::add sens-ac-boxes-follow-mode {
 # Issue 1920.
 startup_quiz::add campaign-no-seed {
   type tf  kind shipped  topic {ASE-L campaigns}
-  q   {An ASE-L campaign with no Seed can give every point the same mismatch sample: that
-       depends on how your ngspice seeds itself, and the note in the Campaign form says what
-       each kind does.}
+  q   {An ASE-L campaign with the Seed field left empty still gives every point its own
+       mismatch sample, and the same samples again the next time it is run.}
   ok  true
-  why {With no seed, nothing seeds what the simulator draws for itself. ngspice 45.2 seeds
-       itself anew at every start and draws differently at every point and run; a build that
-       starts from a fixed seed draws the same values at every point. Type a Seed
-       (Simulation > Campaign...): each point then gets its own seed, so its own draw, the
-       same on every run.}
-  proof {[P_proc ::ase::campaign_noseed_note]
-         && [P_body ::ase::campaign_noseed_note {draws the same values at every point}]
-         && [P_body ::ase::campaign_noseed_note {set a seed and each point gets its own draw}]
+  why {ASE-L seeds such a campaign itself: the first point carries seed 1, the next 2 and
+       so on, as an ordinary run carries seed 1, and the note in the Campaign form says so.
+       Type a Seed (Simulation > Campaign...) to choose another. A seed row in
+       Simulation > Options... or a seed card on the sheet is left as it is and reaches
+       every point; the note then says what the points draw.}
+  proof {[P_proc ::ase::campaign_noseed_note] && [P_proc ::ase::campaign_seed_default]
+         && [P_body ::ase::campaign_noseed_note {so ASE-L seeds its points from}]
+         && [P_body ::ase::campaign_noseed_note {drawn the same at every point and on every run}]
+         && [P_body ::ase::campaign_shard_seed {ase::campaign_seed_default}]
+         && [P_body ::ase::campaign_seed_default {ase::run_seed_line}]
          && [P_body ::ase::campaign_notes {ase::campaign_noseed_note}]
          && [P_body ::ase::campaign_notes {shard N is seeded}]
+         && [ase::run_seed_default] == 1
          && [ase::ui::lbl_camp_seed] eq {Seed}
          && [P_has src/ase_window.tcl {$top.mb.sim add command -label [ase::ui::lbl_camp_menu]}]}
 }
@@ -1971,7 +1973,7 @@ startup_quiz::add run-default-seed {
        repeat exactly, and the line under the Tran form's noise table says so. Set seed in
        Simulation > Options... to choose another; with seed set to random there they are
        drawn afresh on every run, and the line says that instead. The points of a campaign
-       carry the campaign's Seed, not this one.}
+       carry the campaign's Seed, or this one counted on from point to point.}
   proof {[P_proc ::ase::seed_source] && [P_body ::ase::seed_source {ase::run_seed_line}]
          && [P_body ::ase::stimuli_seed_report {ase::seed_source}]
          && [P_body ::ase::backend::ngspice::noise_seed_sentences {exactly under the seed ASE-L adds to the deck}]

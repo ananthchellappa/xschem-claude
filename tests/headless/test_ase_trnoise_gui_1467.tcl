@@ -941,9 +941,13 @@ if {$gs_had} {
 } else {
   file delete -force $gs_nlf
 }
-check "GS2c over a netlist that sets the seed itself the footer does not speak of a seed ASE-L adds, where core asked without the netlist does" \
+## ITEM L OF THE SECOND ROUND: and it names the netlist's own card as the seed of
+## that run, which ngspice takes before a row of the options. Until then it was
+## told the sentence of a deck with no seed.
+check "GS2c over a netlist that sets the seed itself the footer does not speak of a seed ASE-L adds, where core asked without the netlist does, and it names the netlist's own card as the seed the run repeats under" \
   [list [regexp -all {ASE-L adds} [lindex $GS2C 0]] [regexp -all {ASE-L adds} [lindex $GS2C 1]] \
-        [string match {*repeat exactly under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck*} [lindex $GS2C 0]]] {0 1 1}
+        [string match {*repeat exactly under the seed the netlist itself sets (seed=7 on a card of the sheet), which ngspice takes before a row of Simulation > Options…; change it on the sheet.*} [lindex $GS2C 0]] \
+        [regexp -all {with none in the deck} [lindex $GS2C 0]]] {0 1 1 0}
 set GS3 [g_foot {{name notrnoise}}]
 check "GS3 with the kill switch armed its sentences follow, verbatim" \
   [list [expr {[lindex $GS3 0] eq [lindex $GS3 1]}] \

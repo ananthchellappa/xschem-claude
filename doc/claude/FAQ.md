@@ -1224,7 +1224,9 @@ choice at once.
   seeds its start-up stream from a fixed value, which the user's own build is, draws the
   same sample on every run of a deck with no seed. The default seed line is written for
   both; what a campaign with no seed is told is worded for both
-  (`doc/claude/specs/ase_l.md`, "What ASE-L says about a run with no seed").
+  (`doc/claude/specs/ase_l.md`, "What ASE-L says about a run with no seed"). Since
+  2026-12-06 a campaign with no Seed carries the same default, counted on from point to
+  point, so its points draw differently and repeat on both kinds.
 
 **Every ordinary run of a `tt_mm` sky130 bench is a fresh Monte Carlo trial.**
 ngspice is not broken; the gap is between how ngspice and sky130 do mismatch and
