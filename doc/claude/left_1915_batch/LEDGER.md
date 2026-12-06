@@ -628,3 +628,17 @@ Times are read from `date`.
   of one blank, NS4j's order held by no run (run by hand by the reader: holds),
   `wviewer::apply_range` with one end on an automatic axis, the status bar's prompt of the
   deselect mode blanked by the first event. The copy `/home/analog/gopwx` removed.
+- 06:05: the second full regression of the clone, at `ba26812d6`, 05:42 to 06:01: 431 cases,
+  430 blocks, 0 counted failures, 264 skips, 1165 s, no live peer; the skip list is the
+  first run's line for line. The user's tree `/home/analog/dev/xschem-claude`
+  fast-forwarded from `5aa7f5b0a` to `ba26812d6` (23 commits; the clone's branch is named
+  `declutter`, so the fetch names HEAD) and built there at 06:03 (six compiler warnings,
+  all `-Wdiscarded-qualifiers` in lines the batch did not write). Two suites run off
+  screen from that tree's binary: 146 and 151 checks pass. Not pushed.
+- 06:05: the owed ledger backed up (`/home/analog/opx_spike/owed_backup_1206a`), then filed
+  from the user's tree: `rule` 1915 (the 28 decision points of the night, on the page) and
+  six looks: `wave_fit_auto_and_zoom_undo_1922`, `tran_form_seed_line_1920`,
+  `netlist_keeps_selection_1923`, `walks_leave_window_1916`, `wave_zoom_gestures_1917`,
+  `own_highlight_stays_1918`. The decisions page published (version `1796562313-8093`).
+  The netlist byte comparison against the base build is being run once more with the
+  final build (`/home/analog/gbs15/driver/netcmp_final.log`).

@@ -385,6 +385,72 @@ refused (Open 1 of issue 1923); the engine's redraw is not guarded against an in
 end (Open 3 of issue 1922); the seed sentences keep the words of `receipts/E2-fix.md`
 except where an item above makes one untrue.
 
+
+## The second round (chosen by the driver on the user's word of 5 December 23:40)
+
+The first round (stages A to E, G, H and the repairs after three readings) is in the
+user's tree at `ba26812d6` since 6 December 06:03, behind a full regression. What follows
+was chosen on the driver's recommendation while the user slept; each choice is a card of
+the decisions page, each item is ONE commit of its own, and the round has a regression of
+its own, so the user can overrule one without touching the rest. The build before this
+round, for before-and-after readings, is `/home/analog/gopa` at `ba26812d6` (never edited).
+
+**K1. Choose Analyses, `sens`: the four AC boxes follow the mode** (issue 1919, Open 3;
+issue 1436). `ase::ui::chana_show` builds every field that is not `advanced` and does not
+read a field's `depends`. Chosen: the boxes sweep, points, start and stop are shown when
+the mode is AC and hidden when it is not; what was typed is kept for the next time AC is
+chosen; a value hidden with the mode on DC does not reach the deck (it did not before).
+Row G2sens of `test_ase_dialogs` is rewritten to read what is shown, both modes, and a
+change of the mode with the form open. No other field of that form depends on a mode
+today; the cure reads `depends` generally and a row says which fields of every analysis
+have one. A tip-of-the-day question.
+
+**K2. OP Analyzer: the sentence "inputs put back" stays until the user's next change**
+(issue 1919, Open 2, the first decision). After a solve that got no answer, and after a
+size the models refuse when ngspice did not keep its circuit, the status line that says
+the inputs were put back is not wiped by the reload and the solve that follow; it goes
+with the user's next change. The limit stays a fixed 5 s (`solve_timeout_ms`): decided,
+nothing built for it. Rows in the OP Analyzer's suites, with the missing answer forced
+as `test_opa_engine` forces it. A tip-of-the-day question only if the bank has none that
+the sentence makes untrue and the change is seen by a user: say which.
+
+**L. A campaign with no Seed is seeded by ASE-L, and a seed card on the sheet does not
+take the spread out of a seeded campaign** (issue 1920; cards "campaign-seed" and
+"seed-card-in-netlist"). With the Seed box empty and no seed row in the bench's options,
+the points of a campaign run under ASE-L's default seed, each point with its own draw,
+the same again the next time, on either simulator, as an ordinary run already does. A
+seed row in the bench's options (a number, or `random`) is left as it is and reaches
+every point. The campaign's note says which seed was used; the note, the Tran form's
+second sentence and the tips `campaign-no-seed` and `run-default-seed` are reworded to
+what is then true. S4: a seed card written in the netlist itself (`.option seed=N` in a
+code block; `setseed` in a control block, to be MEASURED first under a campaign on both
+simulators) must not make every point of a seeded campaign draw the same: the campaign's
+seed wins at its points, as it wins over a row of the options; with no Seed in the
+campaign and such a card on the sheet, the card stands and the note says that the points
+draw alike. If making the campaign's seed win needs more than the deck writer (the order
+of two cards, or one line in the control block), stop and report: then the note alone
+says it. Every sentence is held against runs on both simulators (the ngspice of PATH
+and `/usr/bin/ngspice`), as band NS of `test_ase_real_sim_1920` does.
+
+**M1. Can a hand reach the netlist abort?** (issue 1919, Open 1 and 7). No product
+change. With the mouse and the menus only (events through `xschem callback` and Tk
+events, as a user's hand makes them; no script-only verb): can a window with no drawing
+area become current, a second window be open, and a netlist meet a symbol with no
+schematic; and does xschem stop answering when the pointer enters, or the focus goes to,
+the other window while the alert is up? Reproductions to start from:
+`/home/analog/gbs15/D/v_rrd_cut.tcl`, `/home/analog/gbs15/D/v_abort_small.tcl`. The
+answer is yes with the gesture, or no with what was tried; a guard of the five
+netlisters is built only on a yes, as a stage of its own after a card.
+
+**M2. `test_rotate_stretch_short_0104`, row "rot180-ip (-30,70)"** (issue 1919, Open 4).
+One hour, nothing built: is the loose wire end at (-120,-50) the product's or the row's?
+The case by hand: one device moved with its wires following (`m`), Alt-R twice during
+the drag, dropped 30 left and 70 down. Read `doc/claude/WIRING.md` first. The answer
+names the pass that leaves the end (or the row's mistake) and gives the case to try in
+the user's tree; a repair of the wiring code comes back to the user as a card.
+
+Not in this round: everything on the card "What the readers named and I left".
+
 ## After the crews (the driver)
 
 One full regression of the clone, at low priority, with the suites of each family that no
