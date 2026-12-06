@@ -572,11 +572,12 @@ startup_quiz::add hier-round-trip-keeps-view {
   q   {After Netlist and Run started while the schematic window shows the inside of a block,
        the window is back on that sheet at the zoom you had, with the same objects selected.}
   ok  true
-  why {The netlist is made from the test bench at the top, so the window goes up and comes
+  why {The netlist is made from the top test bench, so the window goes up and comes
        back down. Since issue 1916 it comes back with your zoom, origin and selection, for
        Netlist > Recreate and the Convergence Aids highlight too. A hierarchical PDF print
-       and xschem list_hierarchy leave the view and the selection as they were as well,
-       unless a move or a placement is under way: that they end, as before.}
+       and xschem list_hierarchy keep them too, also in the highlight and deselect
+       modes; a move, a copy, a placement, a drawing, a selection box or a zoom box under
+       way they end.}
   proof {[P_proc ::ase::design_trip_home] && [P_body ::ase::with_design_current {ase::design_trip_home $entrysch $entrypath $view $parked}]
          && [P_body ::ase::design_trip_home {xschem selection_unpark $parked}] && [P_sub selection_park]
          && [P_has src/spice_netlist.c {hier_win_back(win, what & 1);}]}
@@ -587,14 +588,14 @@ startup_quiz::add netlist-keeps-selection {
        everything on the schematic.}
   ok  false
   why {It did. Since issue 1923 the same objects are selected before and after a netlist,
-       in all five formats, hierarchical or of the current sheet only, also when the netlist
-       fails or stops on an ERC error, and behind ASE-L's Netlist and Run with the device OP
-       parameters saved. The one case left: a hierarchical netlist asked while a move or a
-       copy is under way still ends it and unselects, so drop the move first.}
+       in all five formats, hierarchical or of the current sheet only, also when it fails,
+       in the highlight and deselect modes, and behind ASE-L's Netlist and Run. The one case
+       left: a hierarchical netlist asked while a move, a copy, a placement, a drawing, a
+       selection box or a zoom box is under way ends it and unselects: finish that first.}
   proof {[P_has src/scheduler.c {sel_kept = netlist_sel_keep();}] && [P_has src/scheduler.c {netlist_sel_back(sel_kept);}]
          && [P_has src/callback.c {netlist_sel_back(sel_kept);}] && [P_has src/spice_netlist.c {void netlist_sel_back(void *kept)}]
          && [P_has src/spice_netlist.c {if(hier_gesture_under_way()) return NULL;}]
-         && [P_has src/spice_netlist.c {return (xctx->ui_state & ~(SELECTION | MENUSTART)) != 0;}]
+         && [P_has src/spice_netlist.c {~(SELECTION | MENUSTART | NET_HILIGHT | NET_UNHILIGHT | DESEL_MODE)) != 0;}]
          && [P_order src/ase.tcl {catch {set selkept [::op_annot::sel_keep]}} {catch {::op_annot::sel_back $selkept}}]
          && [P_order src/op_annot.tcl {set selkept [::op_annot::sel_keep]} {::op_annot::sel_back $selkept}]}
 }

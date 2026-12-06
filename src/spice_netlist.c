@@ -522,15 +522,30 @@ static void *hier_win_keep(void);
 static void hier_win_back(void *kept, int redraw);
 
 /* A gesture is under way in the window: a move, a copy, a placement, a drawing, a selection
- * box (any bit of xctx->ui_state beside SELECTION and MENUSTART; the block above
- * netlist_sel_keep() says why a menu command that waits for its first click is none).
+ * box or a zoom box (a pan, a merge, a grab of the screen: whatever sets a bit of
+ * xctx->ui_state that is not named below).
  * A walk that reads the sheet back ends such a gesture, as it always did: the objects the
  * gesture holds are selected ones, and a selection parked around the walk would come back
  * with the gesture's bits on a sheet that was cleared and read again, where the object that
- * rode the pointer is an ordinary object of the sheet. */
+ * rode the pointer is an ordinary object of the sheet.
+ *
+ * NO GESTURE, the window is idle for a walk and everything is kept:
+ *  - SELECTION;
+ *  - MENUSTART alone, a menu command that waits for its first click (the block above
+ *    netlist_sel_keep() says why);
+ *  - NET_HILIGHT, NET_UNHILIGHT and DESEL_MODE (the second repair pass): the net highlight
+ *    and unhighlight modes and the mode that deselects one object at a time wait for clicks
+ *    until Esc. Nothing rides the pointer and no rubber band is up; the mode's bit is in
+ *    xctx->ui_state after the walk as before it (hier_sel_unpark() puts the word back,
+ *    netlist_sel_back() adds SELECTION to the word the window holds), so the mode still
+ *    waits for its click.
+ * The COMPLEMENT form is meant: a bit nobody listed here stays a gesture, which is what the
+ * list, the print and the netlisters did with it before issues 1916 and 1923 (nothing
+ * parked). One function for the three of them. */
 static int hier_gesture_under_way(void)
 {
-  return (xctx->ui_state & ~(SELECTION | MENUSTART)) != 0;
+  return (xctx->ui_state &
+          ~(SELECTION | MENUSTART | NET_HILIGHT | NET_UNHILIGHT | DESEL_MODE)) != 0;
 }
 
 /*
@@ -549,6 +564,8 @@ static int hier_gesture_under_way(void)
  * hier_gesture_under_way()): then nothing is kept and nothing is given back, and the list and
  * the print do what they did before issue 1916 (the gesture is ended, the selection is off,
  * the view is the last sheet's). netlist_sel_keep() has the same rule for the netlisters.
+ * The net highlight and unhighlight modes and the deselect mode are no gesture: with one of
+ * them armed the window is kept as at rest, the mode included.
  */
 void hier_psprint(char **res, int what)  /* netlister driver */
 {
@@ -1295,9 +1312,18 @@ static void hier_win_back(void *kept, int redraw)
  *  - nothing is selected (also after `xschem selection_park`: ASE-L's Find and the round
  *    trip of ase::with_design_current park the selection themselves, so nothing is put back
  *    twice);
- *  - a gesture is under way (a move, a copy, a drawing, a selection box: any bit of
- *    xctx->ui_state beside SELECTION and MENUSTART). A hierarchical netlist ends such a
- *    gesture, as before; to keep it alive over a sheet that is read back is not this issue.
+ *  - a gesture is under way (a move, a copy, a placement, a drawing, a selection box or a
+ *    zoom box: hier_gesture_under_way(), which names the bits of xctx->ui_state that are
+ *    none). A hierarchical netlist ends such a gesture, as before; to keep it alive over a
+ *    sheet that is read back is not this issue.
+ *
+ * THE MODES THAT WAIT FOR CLICKS UNTIL ESC (the net highlight mode, the net unhighlight mode,
+ * the mode that deselects one object at a time) are no gesture either: the selection is
+ * parked, the driver's unselect_all() finds nothing selected and leaves ui_state alone, and
+ * netlist_sel_back() gives SELECTION back beside the mode's bit. So the selection is kept and
+ * the mode still waits: in deselect mode the next click on a selected object deselects it.
+ * Without the parking a netlist asked in deselect mode unselected everything and ended the
+ * mode.
  *
  * A MENU COMMAND THAT WAITS FOR ITS FIRST CLICK (MENUSTART alone; which command is in
  * xctx->ui_state2) is not a gesture: nothing is begun, no object rides the pointer and no

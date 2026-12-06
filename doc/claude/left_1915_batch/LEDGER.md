@@ -538,3 +538,39 @@ Times are read from `date`.
   agent wrote them; S4 goes to the second round with the campaign seed item (same code),
   filed as a card first; V5, V3's put-back and the placement left on the sheet by a list or
   print asked during a placement (base build too) are listed, not built.
+- 04:44: checkpoint `487f1958f` (the repairs after the review pass); issue 1915 marked item by
+  item (twelve repaired, items 2 and 12 left by ruling; stamp `claim=partial open=2`),
+  uncommitted until the next checkpoint. Two readers over the repair commit, with a built
+  copy `/home/analog/gopwx` for probes. The ASE-L and C reader (15 minutes, report
+  `/home/analog/gbs15/driver/review_R_ase_c.md`): no high, five medium, eight low. M1 to M3:
+  `hier_gesture_under_way()` counts highlight mode, unhighlight mode and deselect mode as
+  gestures, so the list and the print keep nothing there (a regression against `1df1941f1`),
+  a print given up at its dialog leaves the stale picture there, and a netlist in deselect
+  mode unselects (older). M4: the seed hook is not `atoi` from 2^32 up. M5: half of row NS13
+  cannot fail on the build on PATH.
+- 04:44: taken on my recommendation: the resting set of `hier_gesture_under_way()` becomes
+  SELECTION, MENUSTART, NET_HILIGHT, NET_UNHILIGHT, DESEL_MODE, in the complement form (a bit
+  nobody listed, GRABSCREEN included, stays as before the batch); M4, M5, L1 to L6 cured in
+  the same pass where cheap; L7, L8 and the reader's "not confirmed" list are listed, not
+  built. Repair agent R2 launched (40-minute box, receipt `receipts/R2-fix.md`).
+- 04:46: the viewer reader (18 minutes, report `/home/analog/gbs15/driver/review_R_viewer.md`):
+  one high, two medium, seven low. H1: V2's cure loses a box zoom made in a tab when the
+  traces of that tab are kept or released while it is hidden (the hidden record's `seen`
+  keeps the trace names of the freeze). M1: the body zoom-out and the X pan write a window
+  nobody judged; from -8e307..8e307 one step never comes back (also after 3181 zoom-out
+  steps from a fitted window). M2: `wviewer::apply_range` judges two ends only when both
+  come in one call.
+- 04:46: taken on my recommendation: H1, M1, M2 and L1 to L5 are cured before the regression
+  (the viewer's doors judge every window they write; the engine stays untouched); L6, L7
+  listed. Repair agent R3 launched in the built copy `/home/analog/gopwx` (Tcl only, files
+  disjoint from R2's), beside R2: two agents with one xschem each on twenty cores at load 7,
+  a deviation from one crew at a time, taken to keep the morning. Receipt
+  `/home/analog/gbs15/R3/R3-fix.md`; I carry its files into the clone.
+- 05:03: R2 back (18 of 40 minutes), all of its list cured: `hier_gesture_under_way()` in the
+  decided complement form (the list, the print, a print given up at its dialog and a netlist
+  keep the window in the highlight, unhighlight and deselect modes, and the modes still
+  work after the walk); the seed hook folds as glibc's `atoi`; row NS13 has teeth on a build
+  where every deck repeats; the first seed row in deck order decides; an empty seed row
+  answers `none`; the campaign's own Seed is read in plain decimal (`010` is 10, `0x`/`0b`/
+  `0o` refused; a search of the user's saved states found no such Seed). New rows red on
+  the tree before, M5's excepted. Receipt `receipts/R2-fix.md`; probes `/home/analog/gbs15/R2/`.

@@ -2785,8 +2785,10 @@ back (without it the window stopped repainting: a zoom changed the view and the 
 kept the old picture) and draws the user's sheet once (the print's first pass has by then
 drawn every lower sheet into the window's pixmap, which the next Expose copied onto the
 screen; the repairs after the review pass). Not while a gesture is under way (a move, a
-copy, a placement, a drawing, a selection box: `hier_gesture_under_way()`, the rule
-`netlist_sel_keep()` has): the walk reads the sheet back, so the object the gesture holds
+copy, a placement, a drawing, a selection box or a zoom box: `hier_gesture_under_way()`,
+the rule `netlist_sel_keep()` has; the net highlight mode, the net unhighlight mode and the
+mode that deselects one object at a time put nothing on the pointer, are no gesture, and
+are kept with the window: the second repair pass): the walk reads the sheet back, so the object the gesture holds
 comes back an ordinary object, and a parked selection would bring the gesture's bits back
 with it; then nothing is kept, and the list and the print end the gesture and leave
 nothing selected, as before issue 1916. The list draws nothing (it used to draw
@@ -4747,7 +4749,7 @@ switched on it was the points' answer for the Tran form as well.
 | `campaign` | `points` | a campaign with a Seed the simulator honours | the Seed counted on, one per point, in place of any seed row of the options | points differ, a second run repeats them |
 | `options` | both | a seed row in the bench's options in which the simulator reads a seed it honours | that row | an ordinary run repeats; every point of a campaign with no Seed draws the same, on every run |
 | `fresh` | both | a seed row holding the value that asks for a new seed at every start (the adapter's `campaign_seed_fresh`; ngspice: `random`) | that row | every run, and every point of a campaign with no Seed, draws afresh |
-| `refused` | both | a seed row in which the simulator reads no seed it honours (ngspice: 0, a number past 2147483647, a spelling it reads as 0) | that row; the simulator skips it with a warning and ASE-L adds no line beside it | the run of a deck with no seed |
+| `refused` | both | a seed row in which the simulator reads no seed it honours (ngspice: 0, a number past 2147483647 that C does not fold onto a seed, such as 2147483648, a spelling it reads as 0) | that row; the simulator skips it with a warning and ASE-L adds no line beside it | the run of a deck with no seed |
 | `default` | `run` | no seed row, and a netlist that sets none; a campaign may be switched on, with a Seed or without | the line ASE-L adds (`ase::run_seed_line`) | the run repeats |
 | `none` | both | `points`: a campaign with no Seed and no seed row; `run`: a netlist that sets the seed itself | no seed of ASE-L's | the two kinds of the table above |
 
@@ -4758,6 +4760,31 @@ blanks, a sign, decimal digits up to the first other character, 0 with no digit)
 Tcl's reading of a whole number, which is the other way round for `0x10`, `0b101` and
 `0o17` (skipped by ngspice) and for `08`, `12.5`, `1e3` and `5abc` (seeds 8, 12, 1 and 5
 to ngspice).
+
+The second repair pass, three more readings of a row:
+
+* **A number too large for a C `int` is folded as C folds it** (glibc's `atoi` is `(int)
+  strtol()`: the digits stop at the ends of a 64-bit long, then the low 32 bits are read as
+  a signed int). `4294967301` is the seed 5 and `4294967297` the seed 1, taken by ngspice
+  with no warning, so `how` is `options`; `2147483648` is negative and skipped (`refused`).
+  Rows NS4h and NS4j of `test_ase_trnoise_1466`, row NS13 of `test_ase_real_sim_1920` (the
+  run of `4294967301` is the run of 5).
+* **Of two seed rows the first one the simulator takes decides**, in deck order: the first
+  that is a seed it honours or a request for a new seed at every start (ngspice ends on
+  the first card it takes: `random` above `5` is drawn afresh, `5` above `random`
+  repeats). A row it skips decides only when no row is taken (row NS4j).
+* **A row whose value is empty is no row**: `ase::opt_line` writes no line for it and
+  `ase::run_seed_line` adds none beside a row of that name, so the deck has no seed line
+  and `how` is `none` (it was `refused` with the words "set seed to ,"). Rows NS4j and NS13.
+
+**The campaign's own Seed is read in plain decimal** (`ase::campaign_seed`, the second
+repair pass): leading zeros and a plus sign are dropped, so `010` is 10 as it is in a seed
+row of the options (Tcl's octal made it 8: the shards carried 8 and 9 under a note that
+said 010); the answer is the number used, which the note and the Tran form then name. A
+`0x`, `0b` or `0o` spelling is no seed, and `ase::campaign_seed_refusals` says "the seed
+is read in plain decimal, and 0x10 is a hexadecimal, binary or octal spelling" with the
+cure "type the seed in decimal digits, or leave it empty", with or without a declared
+range. Row SR3e of `test_ase_campaign_1462`.
 
 What is said, by `how`:
 

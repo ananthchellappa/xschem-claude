@@ -1032,6 +1032,56 @@ group I {
         $chained {{9 0 0} {9 0 0}}
     xschem unselect_all
 }
+# The modes that wait for clicks until Esc (the second repair pass): the mode that
+# deselects one object at a time (entered over a selection by definition) and the
+# net highlight mode. No object rides the pointer in either, so the window is idle
+# for a netlist: the selection is kept and the mode still waits for its click.
+group I-modes {
+    set got {} ; set nxt {}
+    foreach eng {disk memory} {
+        foreach {fmt road} {spice hier verilog nohier spice keyN} {
+            foreach {mode bit} {deselect 4194304 highlight 1048576} {
+                stage $eng $fmt
+                xschem zoom_full
+                if {$mode eq {highlight}} { xschem hilight_net_interactive }
+                xschem select instance [idx R1]
+                xschem select wire 0
+                if {$mode eq {deselect}} { xschem deselect_mode }
+                set a [sel_state]
+                switch -- $road {
+                    hier   { netlist_to im.$eng.$fmt.$road.$mode }
+                    nohier { netlist_to im.$eng.$fmt.$road.$mode -nohier }
+                    keyN   {
+                        set dir0 $::netlist_dir
+                        set ::netlist_dir $netdir
+                        ev_key 78 600 250
+                        set ::netlist_dir $dir0
+                    }
+                }
+                set b [sel_state]
+                lappend got [list $mode [lindex $a 0] [expr {[lindex $a 4] & $bit}] [expr {$b eq $a}]]
+                # the user's next click, on the selected wire: the deselect mode takes
+                # it off the selection and still waits; the highlight mode highlights
+                # its net and still waits
+                ev_motion 0 -65
+                ev_press 0 -65
+                if {$mode eq {deselect}} {
+                    lappend nxt [list $mode [xschem get lastsel] [lsort [xschem selected_set]] [expr {[xschem get ui_state] & $bit}]]
+                } else {
+                    lappend nxt [list $mode [expr {[xschem list_hilights] ne {}}] [expr {[xschem get ui_state] & $bit}]]
+                }
+                ev_key 65307 600 250
+                xschem unhilight_all
+                xschem unselect_all
+            }
+        }
+    }
+    check "I the deselect mode or the net highlight mode is armed and two objects are selected: after the netlist the same objects are selected and the mode still waits for its click (hierarchical, Verilog current level, Shift-N; both undo engines)" \
+        $got [lrepeat 6 {deselect 2 4194304 1} {highlight 2 1048576 1}]
+    check "I the mode that waited still does its work: in deselect mode the user's next click on the selected wire deselects it and leaves the resistor, in highlight mode it highlights the wire's net, and the mode waits on" \
+        $nxt [lrepeat 6 {deselect 1 R1 4194304} {highlight 1 1048576}]
+    xschem unselect_all
+}
 
 # =============================================================================
 # H -- the guards of the parking

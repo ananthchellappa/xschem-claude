@@ -766,32 +766,41 @@ check {NS12 a campaign switched on and no seed row: an ordinary run carries the 
 ## A SEED ROW AS ngspice READS ITS TEXT. Two runs of each spelling, and beside
 ## them the run of the number ngspice reads in it.
 set SP {}
-foreach {tag v} {zero 0 hex 0x10 bin 0b101 eight 08 n8 8 point 12.5 n12 12 exp 1e3 word 5abc n5 5} {
+foreach {tag v} {zero 0 hex 0x10 bin 0b101 eight 08 n8 8 point 12.5 n12 12 exp 1e3 word 5abc n5 5 big 4294967301} {
   dict set SP $tag [list [ns_ordinary nsp${tag}a [list [list name seed value $v]]] \
                          [ns_ordinary nsp${tag}b [list [list name seed value $v]]]]
 }
 set NV1 [ns_ordinary nspnv {{name seed}}]
+## a deck with no seed line at all: a seed row whose value is empty writes none,
+## and ASE-L adds none beside a row of that name
+set NL0 [ns_ordinary nspnl {{name seed value {}}}]
 proc sp_val {tag {i 0}} { global SP ; return [dict get [lindex [dict get $SP $tag] $i] val] }
 proc sp_how {tag} { global SP ; return [dict get [lindex [dict get $SP $tag] 0] how] }
 puts "MEASURE NS13 simulator=[sim_kind_banner] RTS average of an ordinary run, two runs per seed row:\
  [lmap t_ [dict keys $SP] { format {%s %s,%s} $t_ [sp_val $t_ 0] [sp_val $t_ 1] }] ; a row with no value\
- [dict get $NV1 val]"
+ [dict get $NV1 val] ; a row with an empty value (a deck with no seed line) [dict get $NL0 val]"
 set sp_num 1
 foreach t_ [dict keys $SP] { foreach i_ {0 1} { if {![string is double -strict [sp_val $t_ $i_]]} { set sp_num 0 } } }
-check {NS13 a seed row ngspice skips (0, 0x10, 0b101) is told as that, with the numbers ngspice takes, and the run is the run of a deck with no seed: the same twice where such a deck repeats, afresh where it does not; a row in which ngspice reads a seed (08, 12.5, 1e3, 5abc) is told it repeats, and it does, with the draw of the number ngspice reads there (8, 12, 1, 5); a row with no value is the seed=1 the deck carries} \
-  [list $KSEED $sp_num [lmap t_ {zero hex bin eight point exp word} { sp_how $t_ }] \
+check {NS13 a seed row ngspice skips (0, 0x10, 0b101) is told as that, with the numbers ngspice takes, and the run is the run of a deck with no seed: the same twice where such a deck repeats, afresh where it does not; a row in which ngspice reads a seed (08, 12.5, 1e3, 5abc) is told it repeats, and it does, with the draw of the number ngspice reads there (8, 12, 1, 5); a row with no value is the seed=1 the deck carries; 4294967301 is a seed, the 5 C's atoi folds it to, with the draw of 5; and the skipped rows have teeth where every deck repeats: there the runs of 0x10 and 0b101 are the run of 0 and the run of a deck with no seed line at all (a seed row with an empty value), and the run of 0b101 is not the run of 5 on either kind} \
+  [list $KSEED $sp_num [lmap t_ {zero hex bin eight point exp word big} { sp_how $t_ }] \
         [dict get [lindex [dict get $SP hex] 0] said] [dict get [lindex [dict get $SP hex] 0] lines] \
         [lmap t_ {zero hex bin} { expr {[sp_val $t_ 0] eq [sp_val $t_ 1]} }] \
-        [lmap t_ {eight point exp word} { expr {[sp_val $t_ 0] eq [sp_val $t_ 1]} }] \
+        [lmap t_ {eight point exp word big} { expr {[sp_val $t_ 0] eq [sp_val $t_ 1]} }] \
         [list [expr {[sp_val eight] eq [sp_val n8]}] [expr {[sp_val point] eq [sp_val n12]}] \
-              [expr {[sp_val exp] eq [dict get $OD1 val]}] [expr {[sp_val word] eq [sp_val n5]}]] \
+              [expr {[sp_val exp] eq [dict get $OD1 val]}] [expr {[sp_val word] eq [sp_val n5]}] [expr {[sp_val big] eq [sp_val n5]}]] \
         [llength [lsort -unique [list [sp_val n8] [sp_val n12] [sp_val n5] [dict get $OD1 val]]]] \
         [dict get [lindex [dict get $SP point] 0] said] \
-        [dict get $NV1 how] [dict get $NV1 lines] [expr {[dict get $NV1 val] eq [dict get $OD1 val]}]] \
-  [list $KSEED 1 {refused refused refused options options options options} \
+        [dict get $NV1 how] [dict get $NV1 lines] [expr {[dict get $NV1 val] eq [dict get $OD1 val]}] \
+        [list [dict get $NL0 how] [dict get $NL0 lines] [dict get $NL0 rc] [string is double -strict [dict get $NL0 val]]] \
+        [list [expr {$KSEED eq {repeats} ? ([sp_val hex] eq [sp_val zero] && [sp_val bin] eq [sp_val zero]) : {afresh}}] \
+              [expr {[sp_val bin 0] ne [sp_val n5] && [sp_val bin 1] ne [sp_val n5]}] \
+              [expr {$KSEED eq {repeats} ? ([sp_val zero] eq [dict get $NL0 val]) : {afresh}}]]] \
+  [list $KSEED 1 {refused refused refused options options options options options} \
         [list {RTS noise is not seeded by this deck: the bench's options set seed to 0x10, which ngspice does not take as a seed (it takes a whole number from 1 to 2147483647), so ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run; give seed such a number there (Simulation > Options…) and it repeats exactly.}] \
         {{.options seed=0x10}} \
-        [lrepeat 3 [expr {$KSEED eq {repeats} ? 1 : 0}]] {1 1 1 1} {1 1 1 1} 4 \
-        [list {RTS noise repeats exactly under the seed.}] options {{.options seed=1}} 1]
+        [lrepeat 3 [expr {$KSEED eq {repeats} ? 1 : 0}]] {1 1 1 1 1} {1 1 1 1 1} 4 \
+        [list {RTS noise repeats exactly under the seed.}] options {{.options seed=1}} 1 \
+        {none {} 0 1} \
+        [list [expr {$KSEED eq {repeats} ? 1 : {afresh}}] 1 [expr {$KSEED eq {repeats} ? 1 : {afresh}}]]]
 
 r_finish

@@ -993,12 +993,37 @@ check {NS4g a bench with no campaign switched on is told nothing of a campaign's
 ## A SEED ROW IS READ AS ngspice READS ITS TEXT (C's atoi), not as Tcl reads a
 ## whole number: the two differ on every spelling below.
 set ns4h {}
-foreach v {0x10 0b101 0o17 08 12.5 1e3 5abc 010 { 7} +5 -3 random {} 2147483648 0} {
+foreach v {0x10 0b101 0o17 08 12.5 1e3 5abc 010 { 7} +5 -3 random {} 2147483648 0
+           2147483647 4294967297 4294967301 5000000000 8589934593 4294967296 99999999999999999999} {
   lappend ns4h [s_ans ase::campaign_seed_read ngspice $v]
 }
-check {NS4h the whole number ngspice reads in the text of a seed option: 0 in a hex, binary or octal spelling, in a word and in a blank; the digits in front of a point, an exponent or a letter; a leading zero and a plus sign are no part of it; and an adapter with no such reading is handed the text back as typed} \
+check {NS4h the whole number ngspice reads in the text of a seed option: 0 in a hex, binary or octal spelling, in a word and in a blank; the digits in front of a point, an exponent or a letter; a leading zero and a plus sign are no part of it; a number too large for a C int is folded as C's atoi folds it (2147483648 is negative, 4294967297 is 1, 4294967301 is 5, 5000000000 is 705032704, 2 to the 32 is 0, and past a 64-bit long it is -1); and an adapter with no such reading is handed the text back as typed} \
   [list $ns4h [s_ans ase::campaign_seed_read nosuchsim 0x10]] \
-  [list {0 0 0 8 12 1 5 10 7 5 -3 0 0 2147483648 0} 0x10]
+  [list {0 0 0 8 12 1 5 10 7 5 -3 0 0 -2147483648 0 2147483647 1 5 705032704 1 0 -1} 0x10]
+## THE SECOND REPAIR PASS. A number past a C int that ngspice folds onto a seed
+## is a seed; of two seed rows the first one ngspice takes decides, in deck
+## order; a row whose value is empty writes no line and is no row.
+set ns4j {}
+foreach opts_ {
+  {{name seed value 4294967301}}
+  {{name seed value 2147483648}}
+  {{name seed value random} {name seed value 5}}
+  {{name seed value 5} {name seed value random}}
+  {{name seed value 0} {name seed value random} {name seed value 5}}
+  {{name seed value 0} {name seed value 7}}
+  {{name seed value {}}}
+  {{name seed value {}} {name seed value 5}}
+} {
+  lappend ns4j [lrange [ns_src [nz_state [list $NS3R] {} options $opts_]] 0 2]
+}
+check {NS4j the Tran form and more than one reading of a seed row: 4294967301 is a seed (ngspice reads 5 there) and 2147483648 is none; of two seed rows the first that ngspice takes decides, in deck order (random above 5 is drawn afresh, 5 above random repeats, a row it skips above them decides nothing); a seed row with an empty value writes no line, so the form says what it says of a deck with no seed, in the same words, and the deck carries no seed line} \
+  [list $ns4j \
+        [expr {[lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value {}}}]] 3]
+               eq [lindex [ns_src [nz_state [list $NS3R]] "* a seed of the bench's own\n.option seed=3\nr1 a 0 1k\n"] 3]}] \
+        [string match {*set seed to*} [lindex [ns_src [nz_state [list $NS3R] {} options {{name seed value {}}}]] 3]] \
+        [lsearch -all -inline -regexp [lmap r_ [s_ans ase::opt_deck_plan ngspice [nz_state [list $NS3R] {} options {{name seed value {}}}]] { lindex $r_ 4 }] {(?i)seed}]] \
+  [list {{1 options 4294967301} {0 refused 2147483648} {0 fresh random} {1 options 5} {0 fresh random} {1 options 7} {0 none {}} {1 options 5}} \
+        1 0 {}]
 set ns4i {}
 foreach v {0x10 0b101 0o17 08 12.5 1e3 5abc 010 7} {
   lappend ns4i [lrange [ns_src [nz_state [list $NS3R] {} options [list [list name seed value $v]]]] 0 2]

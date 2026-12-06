@@ -532,6 +532,25 @@ check {SR3d a backend with no range refuses no seed; and a seed with no campaign
         [c_ids [c_ans ase::campaign_refusals ngspice [c_state sweep [c_sweep seed 0]]]]] \
   {{} badseed {}}
 
+## THE SECOND REPAIR PASS: THE SEED FIELD IS READ IN PLAIN DECIMAL. Tcl read `010`
+## as 8, so the shards carried 8 and 9 under a note that named 010, while a seed
+## row of the options with the same text is the 10 ngspice reads there.
+check {SR3e the campaign's Seed is read in plain decimal, not as Tcl reads a whole number: 010 is 10, 08 is 8 and +7 is 7 (leading zeros and a plus sign are dropped), the shards carry 10 and 11 and the note names the number used; a 0x, 0b or 0o spelling is no seed, with or without a range, and is refused in one sentence that says why and what to type} \
+  [list [lmap s_ {010 08 +7 0010} { c_ans ase::campaign_seed [sr_st $s_] }] \
+        [list [c_ans ase::campaign_shard_seed ngspice [sr_st 010 ngspice {27 85}] 0] \
+              [c_ans ase::campaign_shard_seed ngspice [sr_st 010 ngspice {27 85}] 1]] \
+        [string match {campaign: seeded from 10; shard N is seeded 10+N,*} [lindex [c_ans ase::campaign_notes ngspice [sr_st 010 ngspice {27 85}]] 1]] \
+        [c_ids [c_ans ase::campaign_seed_refusals ngspice [sr_st 010]]] \
+        [lmap s_ {0x10 0b101 0o17 0X1F} { c_ans ase::campaign_seed [sr_st $s_] }] \
+        [lmap s_ {0x10 0b101 0o17} { lrange [lindex [c_ans ase::campaign_seed_refusals ngspice [sr_st $s_]] 0] 0 3 }] \
+        [c_ids [c_ans ase::campaign_seed_refusals norange [sr_st 0x10 norange]]] \
+        [c_ans ase::campaign_seed [sr_st 0x10 norange] norange]] \
+  [list {10 8 7 10} {10 11} 1 {} {{} {} {} {}} \
+        [list {badseed refuse {the seed is read in plain decimal, and 0x10 is a hexadecimal, binary or octal spelling} {type the seed in decimal digits, or leave it empty}} \
+              {badseed refuse {the seed is read in plain decimal, and 0b101 is a hexadecimal, binary or octal spelling} {type the seed in decimal digits, or leave it empty}} \
+              {badseed refuse {the seed is read in plain decimal, and 0o17 is a hexadecimal, binary or octal spelling} {type the seed in decimal digits, or leave it empty}}] \
+        badseed {}]
+
 check {SR4 every shard's seed stays inside the range: base+N up to the top, then on\
  from the bottom} \
   [apply {{} {

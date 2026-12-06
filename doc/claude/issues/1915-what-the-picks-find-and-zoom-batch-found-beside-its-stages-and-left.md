@@ -1,6 +1,6 @@
 # 1915 — what the picks, Find and zoom batch found beside its stages and left
 
-**STAMP:** `v1 claim=open tree=2812f3cfe stamped=2026-12-05 fix=untried open=12 by=picks-find-zoom-driver`
+**STAMP:** `v1 claim=partial tree=1df1941f1 stamped=2026-12-06 fix=taken open=2 by=left-1915-driver`
 
 Seen on 2026-12-04 and 2026-12-05 by the three crews of the batch
 `doc/claude/picks_find_zoom_batch/` (issues 1907 to 1914) while they measured the
@@ -93,3 +93,31 @@ by the user's ruling and the other twelve are repaired, in the batch
 
 Entered on the page of the repair batch (https://claude.ai/artifact/AnFMqNShwHJzeLTudMYgbn), card "Twelve of the fourteen are repaired; items 2 and 12 stay left": **"Yes:
 twelve"**. The driver's reading above is the user's.
+
+## Where each item went (the repair batch `doc/claude/left_1915_batch/`, 2026-12-06)
+
+Twelve items are repaired, each in the issue of its stage, which holds the cure, its rows
+and what it left open. Two are left by the user's ruling and are what this file still
+counts as open.
+
+| item | where | state |
+|---|---|---|
+| 1 | issue 1916 | repaired: `ase::with_design_current` gives the view back on a lower sheet |
+| 2 | (none) | **left by the user's ruling** ("Leave it"): a hierarchy walk still ends the Redo history |
+| 3 | issue 1916 | repaired: `xschem list_hierarchy` and the print leave the window as they found it |
+| 4 | issue 1918 | repaired |
+| 5 | issue 1916 | repaired: `xschem hier_instances` refuses while a selection box is dragged |
+| 6 | issue 1916 | repaired: one sheet under two spellings is one sheet |
+| 7 | issue 1916 | repaired |
+| 8 | issue 1918 | settled and repaired: the memory undo engine frees what it holds |
+| 9 | issue 1917 | repaired |
+| 10 | issue 1917 | repaired; a tab switch and a hidden tab follow the same rule since issue 1922 |
+| 11 | issue 1917 | repaired for the wheel; the box, an axis drag and Fit are undo steps since issue 1922 |
+| 12 | (none) | **left by the user's ruling** ("The viewer only"): an embedded graph does not know the two chords |
+| 13 | issue 1919 | repaired |
+| 14 | issue 1919 | repaired |
+
+What the batch found beside these and the user ruled on has issues of its own: 1920 (the
+user's own ngspice build as the default simulator), 1921 (an undo defect, filed and left by
+the user's ruling), 1922 (Fit leaves the axes automatic; every zoom is an undo step) and
+1923 (a netlist keeps the selection on the sheet shown).

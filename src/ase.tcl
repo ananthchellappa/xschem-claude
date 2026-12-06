@@ -29567,10 +29567,17 @@ proc ase::campaign_axes {state} { return [ase::campaign_get $state axes] }
 #
 # `sim` names the simulator whose range applies; `{}` reads the state's own
 # `simulator` key -- the one `ase::ui::camp_sim` reads -- and then the default.
+#
+# THE FIELD IS READ IN PLAIN DECIMAL (the second repair pass), not as Tcl reads
+# a whole number: leading zeros are dropped, so `010` is 10 (Tcl's octal made
+# it 8, and the shards carried 8, 9, ... under a note that said 010), and a
+# `0x`, `0b` or `0o` spelling is no seed (ase::campaign_seed_refusals says
+# so). The answer is the number used, which the notes and the forms then name.
 proc ase::campaign_seed {state {sim {}}} {
   set s [string trim [ase::campaign_get $state seed]]
   if {$s eq {}} { return {} }
-  if {![string is entier -strict $s]} { return {} }
+  if {![regexp {^([-+]?)0*([0-9]+)$} $s -> sg dg]} { return {} }
+  set s [expr {$sg eq {-} && $dg ne {0} ? "-$dg" : $dg}]
   if {$sim eq {}} { set sim [ase::state_get $state simulator] }
   if {$sim eq {}} { set sim [ase::default_simulator] }
   if {![ase::campaign_seed_honoured $sim $s]} { return {} }
@@ -29644,7 +29651,14 @@ proc ase::campaign_seed_fresh {sim value} {
 # and the dialog asks this before OK and before Run commit anything. A backend
 # with no range refuses no seed -- there is no range to say.
 proc ase::campaign_seed_refusals {sim state} {
-  if {[string trim [ase::campaign_get $state seed]] eq {}} { return {} }
+  set typed [string trim [ase::campaign_get $state seed]]
+  if {$typed eq {}} { return {} }
+  # a spelling Tcl would read in another base: the field is plain decimal
+  # (ase::campaign_seed), whatever range the simulator declares
+  if {[regexp -nocase {^[-+]?0[xbo]} $typed]} {
+    return [list [list badseed refuse "the seed is read in plain decimal, and $typed is a hexadecimal, binary or octal spelling" \
+      "type the seed in decimal digits, or leave it empty"]]
+  }
   set r [ase::campaign_seed_range $sim]
   if {![llength $r]} { return {} }
   if {[ase::campaign_seed $state $sim] ne {}} { return {} }
@@ -32256,9 +32270,17 @@ proc ase::stimuli_seeded {sim state {netlist_text {}}} {
 #             a bench whose own text sets the seed
 #
 # THE ROW IS READ AS THE DECK CARRIES IT AND AS THE SIMULATOR READS IT: a row
-# with no value is written with 1 (ase::opt_deck_plan), and the number in a
-# value's text is the adapter's reading (ase::campaign_seed_read), not Tcl's.
+# with no value is written with 1 (ase::opt_deck_plan), a row whose value is
+# empty is not written at all (and is no row here: `none`, since ASE-L adds
+# no line beside it either), and the number in a value's text is the
+# adapter's reading (ase::campaign_seed_read), not Tcl's.
 # The value answered is the text of the row, which is what the deck shows.
+#
+# WITH MORE THAN ONE SUCH ROW THE FIRST ONE THE SIMULATOR TAKES DECIDES, in
+# deck order: the first that is a seed it honours or a request for a new one
+# at every start (the second repair pass; ngspice ends on the first card it
+# takes, so `random` above `5` is drawn afresh and `5` above `random`
+# repeats). A row it skips decides only when no row is taken.
 #
 # `netlist_text` is what ase::run_seed_line takes: with none, the bench's rows
 # and pre-commands are judged alone.
@@ -32270,19 +32292,22 @@ proc ase::seed_source {sim state {netlist_text {}} {which run}} {
   set so [ase::campaign_seed_option $sim]
   if {$so eq {}} { return [list none {}] }
   set ranged [llength [ase::campaign_seed_range $sim]]
-  set fresh {} ; set refused {}
+  set refused {}
   foreach o [ase::state_get $state options] {
     if {[catch {dict exists $o name} ok] || !$ok} { continue }
     if {![string equal -nocase [dict get $o name] $so]} { continue }
     set v 1
     catch {set v [dict get $o value]}
+    # a row whose value is EMPTY writes no line (ase::opt_line), and
+    # ase::run_seed_line adds none beside a row of that name: no row for the
+    # simulator to read, so it decides nothing here
+    if {$v eq {}} { continue }
     if {!$ranged || [ase::campaign_seed_honoured $sim [ase::campaign_seed_read $sim $v]]} {
       return [list options $v]
     }
-    if {![llength $fresh] && [ase::campaign_seed_fresh $sim $v]} { set fresh [list fresh $v] }
+    if {[ase::campaign_seed_fresh $sim $v]} { return [list fresh $v] }
     if {![llength $refused]} { set refused [list refused $v] }
   }
-  if {[llength $fresh]} { return $fresh }
   if {[llength $refused]} { return $refused }
   if {$which ne {points}} {
     set l {}
@@ -40843,9 +40868,26 @@ $_leg
   # the other way round for every one of these. Row NS13 of
   # test_ase_real_sim_1920 holds each reading against runs on the installed
   # simulator.
+  #
+  # AND A NUMBER TOO LARGE FOR A C int IS FOLDED AS C FOLDS IT (the second
+  # repair pass): on glibc atoi is `(int) strtol()`, so the digits stop at the
+  # ends of a 64-bit long and the low 32 bits are then read as a signed int.
+  # `4294967301` is 5 and `4294967297` is 1, seeds ngspice takes with no
+  # warning; `2147483648` is -2147483648, which it skips. Before, the hook
+  # answered the digits as typed, which no range holds, and the Tran form said
+  # "not seeded" over a deck ngspice seeded. Row NS4h of test_ase_trnoise_1466
+  # holds the readings, row NS13 of test_ase_real_sim_1920 the run of one.
   proc campaign_seed_read {value} {
     if {![regexp {^\s*([-+]?)0*([0-9]+)} $value -> sg dg]} { return 0 }
-    return [expr {$sg eq {-} && $dg ne {0} ? "-$dg" : $dg}]
+    set n [expr {$sg eq {-} ? -$dg : $dg}]
+    if {$n > 9223372036854775807} {
+      set n 9223372036854775807
+    } elseif {$n < -9223372036854775808} {
+      set n -9223372036854775808
+    }
+    set n [expr {$n & 0xffffffff}]
+    if {$n >= 0x80000000} { set n [expr {$n - 0x100000000}] }
+    return $n
   }
 
   # THE VALUE OF THAT OPTION THAT IS NOT A SEED BUT A REQUEST FOR A NEW ONE AT

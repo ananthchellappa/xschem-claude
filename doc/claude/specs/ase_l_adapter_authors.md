@@ -349,7 +349,8 @@ is asked with three, as before.
 
 **`campaign_seed_read {value}`** (the repairs after the review of issue 1920) answers the whole
 number your simulator reads in the text of a seed option (ngspice: C's `atoi`, so `12.5` is 12,
-`0x10` is 0). Core asks it for a seed row of the bench's options before it holds the number
+`0x10` is 0, and a number too large for a C `int` is folded as C folds it: `4294967301` is 5).
+Core asks it for a seed row of the bench's options before it holds the number
 against your range; with no hook the text is judged as typed.
 
 **`op_run_order {state netlist_text}`** (issue 1657) answers one of three words: `first` (the

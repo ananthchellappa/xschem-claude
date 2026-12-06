@@ -746,6 +746,7 @@ if {!$GUI} {
 # once when the trip left from one level further down.
 if {!$GUI} {
     puts "skip: R a trip whose window is closed in the middle (no display: there is one window only)"
+    puts "skip: R Find's release after its window was closed, and its control in the window the hold was taken from (no display: there is one window only)"
 } else {
     group R5 {
         foreach {tag names} {"the same sheet under the same path" x1  "one level further down" {x1 xs}} {
@@ -915,6 +916,8 @@ proc g_stage {how} {
     xschem zoom_box -150 -150 650 300
     set w .drw
     catch { set c [xschem get current_win_path]; if {$c ne {}} { set w $c } }
+    # the instances of the sheet before the gesture began
+    set ::g_before [xschem get instances]
     if {$how eq {place}} {
         xschem place_symbol [file join $::scratch blk.sym]
     } else {
@@ -951,13 +954,146 @@ foreach {how walk what bits} {
         check "G fixture: $what is under way, with the object it holds selected" [list [lindex $g0 0] [lindex $g0 1]] [list $bits 1]
         check "G $what under way, the hierarchy $walk: it answers, and the gesture is ended with nothing selected, as before issue 1916: no bit of the gesture is handed back on the sheet that was read again" \
             [list $rc $told $g1] [list 0 [expr {$walk eq {list} ? {tb.sch blk.sch sub.sch} : 1}] {0 0 {}}]
-        # the user's next action: Esc finds no gesture, and takes nothing off the sheet
+        # the user's next action: Esc finds no gesture, and takes nothing off the sheet.
+        # After a placement the instance that rode the pointer is an instance of the
+        # sheet that was read again: it STAYS (a listed defect, older than issue 1916),
+        # so the count is the one before the placement plus one. The day the walk takes
+        # it away this row is the one to change.
         xschem callback $w 2 0 0 65307 0 0 0
         if {$::GUI} { update }
-        check "G ...and the user's Esc after it finds no gesture and changes nothing on the sheet" \
-            [list [g_state] [xschem get instances]] [list {0 0 {}} $n0]
+        if {$how eq {place}} {
+            check "G ...and the user's Esc after it finds no gesture; the instance that was being placed STAYS on the sheet (the listed defect, as before issue 1916): instances, the count before the placement plus one" \
+                [list [g_state] [xschem get instances] [expr {$n0 == $::g_before + 1}]] [list {0 0 {}} [expr {$::g_before + 1}] 1]
+        } else {
+            check "G ...and the user's Esc after it finds no gesture and changes nothing on the sheet: instances, the count before the move" \
+                [list [g_state] [xschem get instances]] [list {0 0 {}} $::g_before]
+        }
         xschem set modified 0
         file delete -force $g_out
+    }
+}
+
+# =============================================================================
+# M -- the list and the print asked while a mode is armed that puts nothing on
+# the pointer (the second repair pass)
+# =============================================================================
+# The net highlight mode, the net unhighlight mode and the mode that deselects
+# one object at a time wait for clicks until Esc. No object rides the pointer
+# and no rubber band is up, so they are no gesture: the walk leaves the window
+# as it leaves the window at rest, and the mode still waits for its click.
+proc m_bits {} { return [expr {[xschem get ui_state] & (1048576 | 2097152 | 4194304)}] }
+proc m_stage {mode} {
+    xschem load $::TOP
+    xschem unselect_all
+    set w .drw
+    catch { set c [xschem get current_win_path]; if {$c ne {}} { set w $c } }
+    xschem callback $w 2 0 0 65307 0 0 0
+    xschem unhilight_all
+    xschem zoom_box -150 -150 650 300
+    switch -- $mode {
+        highlight   { xschem hilight_net_interactive }
+        unhighlight { xschem unhilight_net_interactive }
+        deselect    { xschem select instance [idx R1] ; xschem select wire 0 ; xschem deselect_mode }
+    }
+    if {$::GUI} { update ; xschem redraw ; update }
+    return $w
+}
+# the part of "the window is as it was" that a walk with nothing kept loses:
+# the view, the line width, the directory, the selection, the mode
+proc m_state {} {
+    set s [w_state]
+    return [list [dict get $s sheet] [dict get $s view] [dict get $s lw] [dict get $s names] [dict get $s sel] [m_bits]]
+}
+# the user's click on the wire from l1 to V1 (deselect mode: it is selected) or
+# on the wire from l3 to R1 (the highlight modes: net IN)
+proc m_click {w sx sy} {
+    lassign [sch2scr $sx $sy] px py
+    xschem callback $w 6 $px $py 0 0 0 0
+    xschem callback $w 4 $px $py 0 1 0 0
+    xschem callback $w 5 $px $py 0 1 0 256
+    if {$::GUI} { update }
+}
+set m_out [file join $scratch m_print.pdf]
+foreach {mode bit nsel} {
+    highlight   1048576 0
+    unhighlight 2097152 0
+    deselect    4194304 2
+} {
+    foreach walk {list print} {
+        group M-$mode-$walk {
+            set w [m_stage $mode]
+            set a [m_state]
+            if {$walk eq {list}} {
+                set rc [catch {xschem list_hierarchy} ans]
+                set told [lmap l [split [string trim $ans] \n] {file tail [lindex $l 1]}]
+            } else {
+                file delete -force $m_out
+                set rc [catch {xschem hier_psprint $m_out} ans]
+                set told [file exists $m_out]
+            }
+            if {$::GUI} { update }
+            set b [m_state]
+            check "M fixture: the $mode mode is armed and waits for a click, a view that is not the whole sheet, objects selected: $nsel" \
+                [list [lindex $a 5] [lindex [lindex $a 4] 0]] [list $bit $nsel]
+            check "M the $mode mode armed, the hierarchy $walk: it answers" \
+                [list $rc $told] [list 0 [expr {$walk eq {list} ? {tb.sch blk.sch sub.sch} : 1}]]
+            check "M the $mode mode armed, the hierarchy $walk: the sheet shown, the zoom and the origin, the line width and its floor, the sheet's name and directory, the selection and the mode are what they were" \
+                [expr {$b eq $a ? {same} : $b}] same
+            # the user's next action: the mode still does its work
+            switch -- $mode {
+                highlight {
+                    m_click $w 200 -65
+                    check "M ...and the highlight mode still works after it: a click on a wire highlights its net, and the mode waits for the next click" \
+                        [list [expr {[lsearch -exact [xschem list_hilights] IN] >= 0}] [m_bits]] [list 1 $bit]
+                }
+                unhighlight {
+                    check "M ...and the unhighlight mode still waits for its click after it" [m_bits] $bit
+                }
+                deselect {
+                    m_click $w 0 -65
+                    check "M ...and the deselect mode still works after it: a click on the selected wire deselects it, the resistor stays selected, and the mode waits for the next click" \
+                        [list [xschem get lastsel] [lsort [xschem selected_set]] [m_bits]] [list 1 R1 $bit]
+                }
+            }
+            xschem callback $w 2 0 0 65307 0 0 0
+            if {$::GUI} { update }
+            check "M ...and the user's Esc ends the $mode mode" [m_bits] 0
+            xschem unhilight_all
+            xschem unselect_all
+            xschem set modified 0
+            file delete -force $m_out
+        }
+    }
+}
+if {!$GUI} {
+    puts "skip: M a hierarchical print given up at the file dialog with a mode armed (no display: the dialog is asked for only with one)"
+} else {
+    foreach {mode bit} {highlight 1048576 unhighlight 2097152 deselect 4194304} {
+        group M-$mode-givenup {
+            set w [m_stage $mode]
+            rename save_file_dialog save_file_dialog_1916
+            set ::c_asked 0
+            proc save_file_dialog {args} { incr ::c_asked ; return {} }
+            set a [m_state]
+            xschem window_snapshot take 1
+            set rc [catch {xschem hier_psprint} e]
+            rename save_file_dialog {}
+            rename save_file_dialog_1916 save_file_dialog
+            update
+            xschem callback $w 12 0 0 0 [winfo width $w] [winfo height $w] 0
+            update
+            xschem window_snapshot take 4
+            set b [m_state]
+            check "M the $mode mode armed, a print given up at its file dialog: it asked for a file, was given none, raised nothing, and the window is what it was (the sheet, the view, the line width, the directory, the selection, the mode)" \
+                [list $::c_asked $rc [expr {$b eq $a ? {same} : $b}]] {1 0 same}
+            check "M the $mode mode armed, a print given up at its file dialog: after an Expose of the whole canvas the window shows the picture from before, not a lower sheet: pixels that differ" \
+                [lindex [xschem window_snapshot diff 1 4] 0] 0
+            xschem window_snapshot free
+            xschem callback $w 2 0 0 65307 0 0 0
+            update
+            xschem unselect_all
+            xschem set modified 0
+        }
     }
 }
 
