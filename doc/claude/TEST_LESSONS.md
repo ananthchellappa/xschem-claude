@@ -90,6 +90,22 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   other doors a user reaches for next (band `GA`: the real key, its clicks, its ESC), and
   read the value where the user reads it (the readout bar): "the trace is still in the
   model" was true while the strip was empty.
+- **A spy on a Tcl log seam does not see what the engine logs itself** (issue 1922). The
+  replay rows of the viewer record what `wviewer::log_action` is handed and run those
+  lines again. The engine writes lines of its own straight to the file
+  (`graph_axis_zoom()` logs `xschem graph_axis_zoom ...` for a drag over the axis
+  numbers), so the recorded session replayed to the same undo depth while the real log,
+  holding both lines, replayed one step short. A row about "the log replays the session"
+  reads the FILE (`xschem get actionlog_filename`, its size before the gesture, the lines
+  it gained) and runs every one of them (rows `FL8` and `FL9` of
+  `test_wave_fit_zoom_undo_1922`); `run_suites.sh` passes `--nolog` on its default arms,
+  so such a row prints `skip:` there and runs under `--logdir` and on T1's display arm.
+- **A door driven on a stand-in token can refuse for a reason the row is not about**
+  (issue 1922). The first cut of row `FD8` handed `wviewer::zoom_to` windows that are not
+  whole on a made-up token and read `0`; with the check taken out it still read `0`,
+  because the write bracket (`wviewer::with_edit`) refuses a token with no window. The row
+  now replaces the bracket with a recorder and asserts that nothing was written; a row
+  about a refusal says which refusal by counting what the later stages were handed.
 - **A comparand read back from the product agrees with whatever the product chose** (the
   difference's name, same report). Row `GK7` compared the CIW's *as trace '…'* with the
   vector name read out of the viewer's own model, so any name passed, `expr1` included,
@@ -1280,6 +1296,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `$!` the shell printed (setsid forks): a `kill` of that number stops nothing, and two
   jobs then edit one tree. Find the job's own pid before starting a second (backlog batch
   of 2026-11-28, crew A).
+
+- **A script the binary cannot parse exits 0 with no result.** `./src/xschem --script
+  <file>` prints `Tcl_AppInit() error: can not execute <file>` and exits 0 when the script
+  does not parse (an unbalanced brace inside a `switch` of mutations; stage G of the
+  left-1915 batch). A break harness whose verdict line only counts red rows read twenty
+  such runs as twenty guards no row holds. Print `NORESULT` when the log has no `RESULT:`
+  line, and run `info complete` over a harness script before the first run.
+- **A break that takes out a validation can stall the engine instead of reddening a
+  row.** With the check of `wviewer::zoom_to` taken out, a window with an end that is no
+  number was written to a graph's rect and the redraw did not come back; the suite's
+  watchdog cannot fire in a busy C loop, so the outcome was the outer `timeout`. Refuse
+  such a case in a band whose write to the canvas is a recorder (row `FD8` of
+  `test_wave_fit_zoom_undo_1922`) and keep in the display band only the cases the engine
+  survives (row `FL6`).
 
 - **Which data a trace shows is three measurements, and the engine's fit is over the X
   window on screen.** A value read in the database the trace names says what it is pinned

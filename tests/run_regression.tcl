@@ -304,6 +304,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_raw_read_dispatch" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
+                 "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
@@ -402,6 +403,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## nothing, the log line; and it reads the real clock of a burst once. The rows
 ## that drive the real viewer print one LOWERCASE `skip:` line here and run on
 ## the display arm.
+## `headless/test_wave_fit_zoom_undo_1922` IS IN BOTH LISTS, registered in the
+## commit that creates it (issue 1922, two rulings on issue 1917: after View >
+## Fit the axes are automatic, and every zoom of the viewer is a step of its undo
+## and a line of the action log: the right-button box, the drags over the axis
+## numbers and Fit beside the wheel and the zoom keys; the pans are not). This
+## arm runs the pure procs (`wviewer::zoom_moved`, `wviewer::zoom_wins_ok`) and
+## `wviewer::zoom_note` with its callees replaced by recorders: the point and
+## what it holds, the line, a gesture that moved nothing, what waits to be
+## redone, a burst ended. The rows that drive the real viewer print one
+## LOWERCASE `skip:` line here and run on the display arm.
 ## `headless/test_own_hilight_stays_1918` IS IN BOTH LISTS, registered in the
 ## commit that creates it (issue 1918: a device, a net label or a pin that the
 ## user highlighted by itself keeps its colour when a net is cleared and when the
@@ -1516,6 +1527,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_paste_modify_flag_0244" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
+                 "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
@@ -1624,6 +1636,17 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## read modifier Mod1 as Alt. Its last band reads what the NEXT RUN shows after
 ## a step on X or on Y (an automatic Y is still automatic): the result file is
 ## written again and loaded as a run loads it.
+## `headless/test_wave_fit_zoom_undo_1922` IS ALSO IN `hcases` (see the note
+## there): this arm drives the real viewer's canvas: View > Fit and the f key,
+## right-button boxes, a left-button drag over the X numbers, a right-button drag
+## over the Y numbers and wheel steps, and reads the strips' windows, the model
+## and the two undo stacks after each, after `u` and `U`, after the next run
+## (a result file written again and loaded as a run loads it), after a session
+## saved and restored, and after the logged lines are run again. The clock of a
+## burst is the suite's own, so no row waits. It prints a `skip:` line for a
+## drag over the axis numbers only when the engine names no such pixel. Rows
+## FL8 and FL9 read the session's own action log file, which this driver's
+## display arm opens (`--logdir`); a run with no log prints a `skip:` for them.
 ## `headless/test_own_hilight_stays_1918` IS ALSO IN `hcases` (see the note
 ## there): the same rows with a window, and the band about a tab opened by a
 ## descend (the copies of the highlight table such a tab is given).

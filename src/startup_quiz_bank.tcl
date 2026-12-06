@@ -1043,14 +1043,15 @@ startup_quiz::add wv-wheel-one-axis {
 }
 startup_quiz::add wv-zoom-undo {
   type tf  kind shipped  topic {Waveform viewer zoom}
-  q   {In the Waveform Viewer, u takes back a zoom made with the wheel (Ctrl+wheel,
-       Ctrl+Shift+wheel, Alt+Shift+wheel) or with Z and Ctrl+Z, and a quick turn of
-       several wheel steps comes back as one.}
+  q   {In the Waveform Viewer, u takes back the last zoom whichever way it was made:
+       the wheel, Z and Ctrl+Z, a right-button box, a drag over the axis numbers, or
+       Fit. A quick turn of several wheel steps comes back as one.}
   ok  true
-  why {Each such zoom is a step of the viewer's own undo history, and Shift+U gives it
-       again. Steps that follow each other within half a second are one step, so a turn of
-       the wheel does not use up the history. The pans, the right-button box and Fit are
-       not steps: u after one of them takes back the edit before it.}
+  why {Every zoom is a step of the viewer's own undo history, and Shift+U gives it
+       again. An axis that was automatic comes back automatic. Wheel steps within half
+       a second of each other are one step. Only the pans (wheel, Shift+wheel, the
+       arrows, the middle button) are not steps: u after a pan takes back the edit
+       before it.}
   proof {[P_proc ::wviewer::zoom_step]
          && [P_body ::wviewer::wheel {wviewer::zoom_step $token $dir $gi $px $py $ax [wviewer::zoom_burst $token]}]
          && [P_body ::wviewer::graph_zoom {wviewer::zoom_step $token $dir $gi $px $py {} [wviewer::zoom_burst $token]}]
@@ -1058,7 +1059,25 @@ startup_quiz::add wv-zoom-undo {
          && [P_body ::wviewer::zoom_burst {$dt < $zoom_gap}]
          && [P_body ::wviewer::zoom_burst {[wviewer::zoom_clock] - $t}]
          && [P_body ::wviewer::zoom_clock {clock milliseconds}]
-         && [P_has src/wave_viewer.tcl {variable zoom_gap 500}]}
+         && [P_has src/wave_viewer.tcl {variable zoom_gap 500}]
+         && [P_body ::wviewer::btn3_filter {wviewer::zoom_note $ztok $zview}]
+         && [P_body ::wviewer::strip_drag_release {wviewer::zoom_note $token $zview}]
+         && [P_body ::wviewer::zoom_note {wviewer::push_undo $token}]
+         && [P_body ::wviewer::fit {wviewer::push_undo $token}]
+         && ![P_body ::wviewer::pan_x {push_undo}]}
+}
+startup_quiz::add wv-fit-auto {
+  type tf  kind myth  topic {Waveform viewer zoom}
+  q   {In the Waveform Viewer, View > Fit (or f) pins the axes to the fitted window:
+       the next simulation run is drawn in that window until you fit again.}
+  ok  false
+  why {Fit shows the whole wave and leaves the axes automatic, so the next run is
+       fitted again by itself, also when its signals are larger or its sweep is
+       longer. A range you had set on a strip is replaced by Fit, and u takes the Fit
+       back.}
+  proof {[P_body ::wviewer::fit {dict set G $t {}}]
+         && ![P_body ::wviewer::fit {xschem getprop rect 2 $gi $t}]
+         && [P_body ::wviewer::fit {wviewer::push_undo $token}]}
 }
 
 # --------------------------------------------------------------- Waveform markers

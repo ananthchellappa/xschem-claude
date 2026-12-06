@@ -3198,17 +3198,19 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   pcall {wviewer::set_target_strip 0 $tok}
 
   # --- a zoom made AFTER the model was told what the rects show -----------------
-  # View > Fit and wviewer::marker_changed (every marker gesture) write the live
-  # windows into the model with no rebuild. The next carrying rebuild must not
-  # take that for a range the screen has not shown yet and go back to it.
+  # wviewer::marker_changed (every marker gesture) writes the live windows into
+  # the model with no rebuild, and View > Fit fits on the rects with no rebuild
+  # (since issue 1922 it leaves the model's ends blank, where it used to write
+  # the fit there). The next carrying rebuild must not take either for a range
+  # the screen has not shown yet and go back to it.
   gv_fresh $tok $vdrw
   pcall {wviewer::fit $tok}
-  check "GV17 the fixture: fitted, and the model holds the fit" \
-    [list [gz_axes $vdrw] [gz_model $tok]] [list $gz_fit $gz_fit]
+  check "GV17 the fixture: fitted, and the model holds no range (issue 1922: after Fit the axes are automatic)" \
+    [list [gz_axes $vdrw] [gz_model $tok]] [list $gz_fit $gz_auto]
   gz_zoom $vdrw
   pcall {wviewer::grid_toggle {} $tok}
   check "GV17 a zoom made after View > Fit survives Ctrl-G" [gz_axes $vdrw] [list $gv_s0 $gv_s1]
-  check "GV17 ...and the model still holds the fit" [gz_model $tok] $gz_fit
+  check "GV17 ...and the model is still automatic" [gz_model $tok] $gz_auto
   pcall {wviewer::grid_toggle 1 $tok}
   gv_fresh $tok $vdrw
   xschem new_schematic switch $vdrw

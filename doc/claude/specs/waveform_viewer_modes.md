@@ -1441,6 +1441,17 @@ xschem graph_axis_zoom <graph_idx> x|y <lo> <hi>
 `%.17g`, **never pixels** (they do not exist at replay time), and the verb rather
 than a `setprop` so one line replays the whole propagation.
 
+> ⚠ **CORRECTED 2026-12-05 (issue 1922, the user's ruling "Every zoom: also the
+> box, a drag on the axis numbers, and Fit").** In the ASE viewer the drag over
+> the axis numbers IS a step of the viewer's undo now, and its line in the log is
+> the viewer's: `wviewer::zoom_to <token> <windows>`, written by
+> `wviewer::zoom_note` after the release (`wviewer::strip_drag_release`). The
+> engine's own line above is kept out of the log for such a drag (the release is
+> handed on inside `wviewer::unlogged`): replayed beside the viewer's line it
+> would zoom with no undo point. `graph_axis_zoom()` itself is unchanged, and a
+> graph embedded in a schematic logs its one verb line as before and has no
+> viewer undo. `waveform_viewer.md`, "Every zoom is a step", has the rules.
+
 ### 17.5 Surface
 
 Three C functions, and the split is the point (`src/draw.c`):
@@ -1637,6 +1648,12 @@ All four decided as §17.4 decided them (D-35 = D-14/D-15/D-16 verbatim):
   fold writes no ranges, so nothing in §17.4's range lifetime changes; and it is
   still not an undo point. The **C** arm is unaffected: a C-side gesture reaches
   no `regenerate` at all.
+
+> ⚠ **CORRECTED 2026-12-05 (issues 1917 and 1922).** The second bullet no longer
+> holds for the viewer's wheel zoom: `wviewer::zoom_step` takes an undo point for
+> every wheel zoom (a burst is one step) and writes one line per step, and the
+> zoom keys, the box, the drags over the axis numbers and Fit are steps too. `u`
+> after a zoom takes back that zoom. `waveform_viewer.md` has the rules.
 
 **Logging is asymmetric, on purpose (D-37).** The **C engine** path logs exactly
 one `xschem graph_axis_zoom <gi> x|y <lo> <hi>` line at `%.17g` — for free,

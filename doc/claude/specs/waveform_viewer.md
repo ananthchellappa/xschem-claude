@@ -416,15 +416,93 @@ and the input-binding table already do everything the RMB path needs).
     of another size the replay zooms about another value.
   - A step that changed no window is no step and no line: the point is given
     back with the redo side as it was. The history never stops a zoom.
-  - **Not steps, as before:** the two pans (wheel, Shift+wheel, the arrows),
-    the right-button box, the axis drags, the middle-button pan and View > Fit
-    take no point and write no line. `u` after one of them still takes back
-    the edit before it. Whether they should be steps is put to the user in
-    issue 1917.
+  - **Not steps:** the pans (wheel, Shift+wheel, the arrows, the middle
+    button) take no point and write no line. `u` after one of them still
+    takes back the edit before it. (The right-button box, the axis drags and
+    View > Fit were in this list until issue 1922, below.)
 
   Rows ZP1 to ZP12 (both arms, the door with its callees replaced) and ZU0 to
   ZU11 (the real viewer: `u`, `U`, a burst, a rest, an automatic axis, a box
   zoom before the step, the lines and their replay).
+
+  **Every zoom is a step: the box, the drags over the axis numbers and Fit
+  (issue 1922, 2026-12-05).** The user's ruling on issue 1917: "Every zoom:
+  also the box, a drag on the axis numbers, and Fit". Pans stay out.
+
+  - **The engine's zooms.** Three zooms are made by the engine
+    (`waves_callback`), which writes the window straight into the rect: the
+    right-button box in the plot, the right-button drag over the Y numbers
+    and the left-button drag over the X or Y numbers (issue 0190). Each is
+    committed on the release of its button. The viewer takes the view on
+    screen right before it hands the engine that release
+    (`wviewer::btn3_filter`; `wviewer::strip_drag_release`, only when the
+    engine says an axis drag is armed) and asks `wviewer::zoom_note` after it.
+    The engine is not changed and a graph embedded in a schematic never comes
+    there.
+  - **One drag is one step**, and a drag that moved no window is none: a box
+    given up with Escape, a release where the press was, a right click, a
+    click on the axis numbers.
+  - **The point** is `wviewer::zoom_step`'s: the model with no range folded
+    in, and beside it the windows the engine alone knew before the gesture
+    (`wviewer::step_view` of the view taken before the release). `u` puts
+    back an automatic axis as automatic, a stored range as stored and an
+    earlier box as that box; `U` gives the zoom again. A step of this kind
+    ends a burst of wheel steps.
+  - **The log line** is `wviewer::zoom_to <token> <windows>`, the windows
+    the zoom ended on for the strips and axes it changed, as the rects read:
+    `{<strip> {x1 <v> x2 <v>} <strip> {x1 <v> x2 <v> y1 <v> y2 <v>} ...}`.
+    `wviewer::zoom_to` is the command that replays it, and it is typable: it
+    writes those windows onto the rects as the engine wrote them (the model
+    is not touched, so the axes count as moved by the engine) and takes the
+    same point. Windows, not pixels: the line replays in a window of any
+    size. It answers 0 and writes nothing for windows that are not whole for
+    the strips on screen (`wviewer::zoom_wins_ok`: a strip the viewer does
+    not have, one end of an axis, an end that is no finite number, two ends
+    that are the same number) and for a window that is shown already.
+  - **One line for one step.** The engine logs a line of its own when it
+    commits a drag over the axis numbers (`xschem graph_axis_zoom <strip>
+    x|y <lo> <hi>`, `graph_axis_zoom()` in `src/draw.c`), which is the whole
+    replay for a graph embedded in a schematic. For a drag the viewer makes a
+    step of, `wviewer::strip_drag_release` hands the engine the release
+    inside `wviewer::unlogged`, so that line is not written: replayed beside
+    the viewer's line it zoomed with no undo point, the viewer's line then
+    found the windows there and took none either, and the replay was one
+    undo step short (rows FL8 and FL9 hold it, on the session's own log
+    file). The box and the right-button drag over the Y numbers were never
+    logged by the engine.
+  - **Fit** (`wviewer::fit`, View > Fit and `f`) takes the same point before
+    it fits and writes the line `wviewer::fit <token>`. A Fit that moved no
+    window and made no range of the model automatic is no step and no line,
+    and a Fit the write bracket refused (the viewer's context cannot be had;
+    an error, as before) leaves no point behind.
+  - A replayed session with a box, a drag, a Fit, wheel steps and `u`
+    between them ends on the same windows, the same model and the same undo
+    depth.
+
+  **After Fit the axes are automatic (issue 1922).** The user's ruling:
+  "Repair: after Fit the axes are automatic". Fit used to read the engine's
+  fit back into the model, four numbers per fitted strip, so no axis of the
+  subwindow was automatic afterwards and the next run, with signals twice as
+  high, was drawn in the windows of the run before it (measured on the build
+  before the change: two strips at Y 1 to 2 under a wave from 2 to 4). Now
+  the engine fits the rects as before and the model's four ends of every
+  fitted strip are made blank. A blank end is an automatic axis, which every
+  rebuild fits again by the same two engine calls (`wviewer::regenerate`), so
+  the picture is the same and the next run is fitted by itself. A range the
+  user had set on a fitted strip is replaced. `wviewer::drawn_refresh` still
+  takes the record of the fitted strips again, so a zoom made after Fit is
+  measured against the fit. A saved session holds no range for a fitted
+  strip, and a restore fits it.
+
+  Rows of `tests/headless/test_wave_fit_zoom_undo_1922.tcl`: FP and FD (both
+  arms: `wviewer::zoom_moved`, `wviewer::zoom_wins_ok`, `wviewer::zoom_note`
+  with its callees replaced), FF (Fit: the model, the next run with signals
+  twice and half as high and a sweep twice as long, the `f` key, a wheel
+  step and a box straight after Fit, a saved session), FU (each zoom as a
+  step, `u` and `U`, what is no step, a mix on two strips), FL (the lines
+  and their replay, `wviewer::zoom_to` typed; FL8 and FL9 read the session's
+  own log file and run every line it gained again, and print a `skip:` line
+  in a run with no action log) and FS (two subwindows).
 
   Limits. (1) The anchor of a Y zoom is the pointer's pixel in the plot box the
   step started in; see the paragraph above for why that box no longer changes.
@@ -474,7 +552,8 @@ and the input-binding table already do everything the RMB path needs).
   redraw` became `xschem redraw`. fullx/fullyzoom already fit the graph data
   range; item-18 pins the canvas, so Fit must not reframe the window.
 - **View menu (D6)**: `Zoom In`/`Zoom Out` → `wviewer::graph_zoom $token in|out`
-  (X-only zoom about centre, every graph); `Fit` → `wviewer::fit` (de-canvased);
+  (X-only zoom about centre, every graph); `Fit` → `wviewer::fit` (de-canvased;
+  since issue 1922 it leaves the fitted axes automatic and is an undo step);
   `Redraw` stays a plain canvas redraw (canvas-safe).
 - **Range writes freeze all four axes (D7)**: any pan/zoom reads the current
   concrete `{x1 x2 y1 y2}` (`graph_range` via `getprop rect`), applies the delta
@@ -696,7 +775,8 @@ the Left/Right arrows) joins `wheel_zoom` (Ctrl+wheel, View>Zoom In/Out, `Z`,
 pan y on the pointed strip alone, by design. Remaining per-strip x writers are
 the explicit ones: **Graph > Axes…** (one graph's form; `Shared X Axis` is the
 toggle that forces graph-0's x onto the rest at regenerate) and **Fit** (each
-strip to its own data).
+strip to its own data; since issue 1922 it writes no X into the model, the
+fitted axes are automatic).
 
 ## The graphs OWN the viewer window (issue 0149, 2026-07-25)
 
@@ -2615,9 +2695,10 @@ strip "should retain zoom".
   (`wviewer::drawn_records`), the model's signature and what each axis read
   right after it was fitted or set. A carried axis keeps the older record, so a
   zoom carried through a grid toggle is still known as a zoom when a trace is
-  added afterwards. Two commands make the model say what the rects show with no
-  rebuild, and take the record again themselves (`wviewer::drawn_refresh`):
-  View > Fit, for the strips it fitted, and `wviewer::marker_changed`, whose
+  added afterwards. Two commands bring the model and the rects into agreement
+  with no rebuild, and take the record again themselves (`wviewer::drawn_refresh`):
+  View > Fit, for the strips it fitted (it fits the rect and makes the model's
+  ends blank, issue 1922), and `wviewer::marker_changed`, whose
   fold freezes every live window into the model on every marker gesture.
   Without that a zoom made AFTER a Fit or a marker was put back to the fitted
   or frozen window by the next rebuild.
@@ -2806,7 +2887,8 @@ strip "should retain zoom".
     2026-11-23: a strip plotted after `~` in a multi-plot viewer came up on an
     X window unlike the other strips', and the bottom strip was drawn at the
     top strip's Y scale). R1 to R5 are about the view on the RECTS. The
-    viewer's own zoom and pan, View > Fit, a marker, a split and a trace move
+    viewer's own zoom and pan, a marker, a split and a trace move (and, until
+    issue 1922, View > Fit)
     write a strip's window into the MODEL (the zoom and the pan, since issue
     1917: X, and Y for the strip a zoom was made on, no other Y; a re-run then
     fits the Y nobody zoomed, row GZ6 of

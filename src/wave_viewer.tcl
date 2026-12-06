@@ -78,9 +78,10 @@
 # vec V} ...} logx . logy . x1 . x2 . y1 . y2 .} ({} range = auto; `height`
 # deferred). The model is the SINGLE SOURCE OF TRUTH: wviewer::regenerate
 # clears the canvas and recreates every graph rect from it (one honest
-# direction, no two-way sync). The one sanctioned reverse write is View >
-# Fit (D6): engine fullx/fullyzoom computes the data ranges into the rect
-# attrs and fit reads them back into the model like a user edit. Pure
+# direction, no two-way sync). View > Fit (D6) used to be the one
+# sanctioned reverse write (the engine's fit read back into the model);
+# since issue 1922 it writes no number there: the engine's
+# fullx/fullyzoom fits the rect and the model's ends are made blank. Pure
 # helpers (headless-checkable, no xschem/Tk calls): graph_props (model ->
 # rect prop string, add_graph template order), band_geometry (item 18: equal
 # viewport bands, replacing the old fixed graph_geometry slots),
@@ -437,7 +438,8 @@ namespace eval wviewer {
   # {G ...}}, each G = {traces {{expr E name N color C vec V} ...} logx .
   # logy . x1 . x2 . y1 . y2 .} ({} range = auto zoom at regenerate;
   # `height` deferred). Single source of truth — rects always regenerated
-  # from it; the one reverse write is the View>Fit read-back (D6).
+  # from it. View>Fit writes no number here: it leaves the ends blank
+  # (issue 1922; it used to read the fit back, D6).
   variable layouts [dict create]
   # trace color auto-cycle (D10): matches shipped graph usage (ne555 uses
   # 4 15 7 12 9); skips layers 0-3 (background/wire/grid/text).
@@ -12172,7 +12174,8 @@ proc wviewer::view_x_step {keep view gs strips} {
 #
 # A strip's STORED view is what the MODEL holds for it: the X and Y windows
 # that a zoom or pan of the viewer's own (wheel_zoom, pan_x, apply_range),
-# View > Fit, a marker, a split or a trace move wrote there, and its Y scale.
+# a marker, a split or a trace move wrote there, and its Y scale. (View > Fit
+# wrote one there too until issue 1922; it now leaves the ends blank.)
 # A Replace empties the subwindow to one strip (clear_subwin), and that strip
 # used to keep the whole stored view of the strip it was made from. In
 # multi-plot the plot that follows puts its FIRST row into that strip and the
@@ -12586,11 +12589,12 @@ proc wviewer::rect_axes {n} {
   return $out
 }
 
-# THE RECORD TAKEN AGAIN, for a command that makes the model say what the rects
-# show WITHOUT a rebuild: wviewer::marker_changed (every marker gesture; its
-# fold freezes every live window into the model) and View > Fit (which fits on
-# the rect and reads the fit back). The other callers of that fold rebuild
-# straight after, and the rebuild writes the record.
+# THE RECORD TAKEN AGAIN, for a command that brings the model and the rects
+# into agreement WITHOUT a rebuild: wviewer::marker_changed (every marker
+# gesture; its fold freezes every live window into the model) and View > Fit
+# (which fits on the rect and makes the model's ends blank, issue 1922: the
+# rect then shows the fit of a model that asks for one). The other callers of
+# that fold rebuild straight after, and the rebuild writes the record.
 #
 # Without it the record still holds the model's OLDER word about those axes.
 # The next carrying rebuild then takes the fold for a range the screen has not
@@ -13316,6 +13320,14 @@ proc wviewer::strip_drag_release {W px py state} {
   # engine has always been allowed to put in a read-only rect.
   # A plain marker CLICK (select) does not mutate, but it comes through the same
   # armed flag and the bracket is harmless there.
+  # issue 1922: THE DRAG OVER THE AXIS NUMBERS IS AN UNDO STEP. The engine
+  # commits an armed axis drag (issue 0190) on the release handed on below, so
+  # the view on screen is taken before it, only when such a drag is armed
+  # (wviewer::axis_grabbed asks the engine), and wviewer::zoom_note is asked
+  # after it. A drag below the engine's click threshold moves no window and is
+  # no step.
+  set zview {}
+  if {[wviewer::axis_grabbed $W]} { catch {set zview [wviewer::view_take $token]} }
   set mk 0
   catch {set mk [xschem get graph_marker_drag]}
   if {[string is integer -strict $mk] && $mk > 0} {
@@ -13324,9 +13336,21 @@ proc wviewer::strip_drag_release {W px py state} {
         catch {ciw_echo "wviewer: marker drag refused: $emk" error}
       }
     }
+  } elseif {[llength $zview]} {
+    # THE ENGINE'S OWN LINE FOR THIS DRAG IS NOT WRITTEN. graph_axis_zoom()
+    # (src/draw.c) logs `xschem graph_axis_zoom <strip> x|y <lo> <hi>` when it
+    # commits an axis drag, for a graph embedded in a schematic, where that
+    # line is the whole replay. Here the zoom is a step, and its line is
+    # wviewer::zoom_note's: with both in the log a replay would zoom by the
+    # engine's line, with no undo point, and wviewer::zoom_to after it would
+    # find the windows there already and take none either. The engine is
+    # handed the release inside wviewer::unlogged, so the session's log holds
+    # one line for one step.
+    wviewer::unlogged {xschem callback $W 5 $px $py 0 1 0 $state}
   } else {
     xschem callback $W 5 $px $py 0 1 0 $state
   }
+  if {[llength $zview]} { catch {wviewer::zoom_note $token $zview} }
   # the trace drop reads (and clears) its own state; it is a no-op unless this
   # press armed a trace drag that passed the threshold
   wviewer::trace_drag_drop $W
@@ -25015,45 +25039,102 @@ proc wviewer::readout_refresh {token} {
   return {}
 }
 
-# View > Fit (D6): engine autozoom + read-back — for every graph with
-# traces run the engine's fullx/fullyzoom (computes the data range INTO the
-# rect attrs, log/expr aware) and read the resulting ranges back into the
-# model (the ONE sanctioned model write from engine-computed values; rect
-# generation stays one-directional). Then a plain redraw — item 19 (D5)
-# dropped the trailing `xschem zoom_full`: Fit reframes the GRAPH data range
-# (fullx/fullyzoom), never the canvas viewport. item-18 pins the canvas so the
-# graph already fills the window; a zoom_full here would SHRINK the graph (the
-# very bug item 19 fixes). The graph-not-canvas invariant: canvas xorigin/
-# yorigin/zoom are UNCHANGED by Fit.
+# View > Fit and the `f` key (D6; issue 1922): the whole wave, AND THE AXES
+# AUTOMATIC. For every strip with traces in the TARGET subwindow the engine's
+# fullx/fullyzoom computes the data range into the rect (log/expr aware), and
+# the model's four range ends are made blank: a blank end is an automatic axis
+# (wviewer::empty_graph), which every rebuild fits again by the same two engine
+# calls (wviewer::regenerate), so the next run of the simulation is shown whole
+# by itself. A range the user had set on such a strip is replaced, which is
+# what Fit is for.
+#
+# Until issue 1922 Fit read the fit BACK into the model (four numbers per
+# strip), so after Fit no axis of the subwindow was automatic: the next run,
+# with signals twice as high, was drawn in the fitted windows of the run before
+# it and showed nothing.
+#
+# The record of what each fitted strip shows is taken again
+# (wviewer::drawn_refresh): the fit is what a later zoom is measured against,
+# and the strip counts as one nobody moved.
+#
+# FIT IS A STEP OF THE UNDO AND A LINE OF THE ACTION LOG (issue 1922, the
+# user's ruling of 2026-12-05: "Every zoom: also the box, a drag on the axis
+# numbers, and Fit"). The point is taken as wviewer::zoom_step takes one: the
+# model before, with no range folded in, and beside it the windows the engine
+# alone knew (wviewer::step_view), so `u` gives back a range that was set as
+# set, a box zoom as a box zoom and an automatic axis as automatic. A Fit that
+# moved no window and changed no range of the model is no step and no line: the
+# point is given back with the redo side as it was. The line is this call,
+# `wviewer::fit <token>`; the target subwindow it acts on is in the log already
+# (wviewer::set_target_strip). The history never stops a Fit.
+#
+# Then a plain redraw — item 19 (D5) dropped the trailing `xschem zoom_full`:
+# Fit reframes the GRAPH data range (fullx/fullyzoom), never the canvas
+# viewport. item-18 pins the canvas so the graph already fills the window; a
+# zoom_full here would SHRINK the graph (the very bug item 19 fixes). The
+# graph-not-canvas invariant: canvas xorigin/yorigin/zoom are UNCHANGED by Fit.
 proc wviewer::fit {token} {
   variable windows
+  variable undo_hist; variable redo_hist
+  variable zoomstep
   if {![dict exists $windows $token]} { return 0 }
+  # the point, before anything moves (wviewer::zoom_step's, word for word)
+  set was {}
+  set before {}
+  catch {
+    set u {} ; set r {}
+    if {[info exists undo_hist($token)]} { set u $undo_hist($token) }
+    if {[info exists redo_hist($token)]} { set r $redo_hist($token) }
+    wviewer::capture_live_view_state $token
+    set before [wviewer::view_take $token]
+    set own [wviewer::step_view $before]
+    if {[wviewer::push_undo $token]} {
+      if {[llength $own]} {
+        lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
+      }
+      set was [list $u $r]
+    }
+  }
   set gs [dict get [wviewer::layout_for $token] graphs]
   set rawok 0
   # SUBWINDOWS (SW13): Fit acts on the TARGET subwindow; another subwindow's
   # axes are never touched (with one subwindow: every strip, as before)
   lassign [wviewer::sw_range $gs [wviewer::target_index $token]] fswf_ fswl_
-  wviewer::with_edit $token {
-    set rawok [expr {[xschem raw loaded] >= 0}]
-    if {$rawok} {
-      set gi_ 0
-      foreach G_ $gs {
-        if {$gi_ >= $fswf_ && $gi_ <= $fswl_ && [llength [dict get $G_ traces]]} {
-          xschem setprop -fast rect 2 $gi_ fullxzoom
-          xschem setprop -fast rect 2 $gi_ fullyzoom
+  # the write bracket refuses when the viewer's context cannot be had (as it
+  # always did, with an error): then nothing was fitted and the point taken
+  # above goes back, so no step is left behind for a Fit that did not happen
+  if {[catch {
+    wviewer::with_edit $token {
+      set rawok [expr {[xschem raw loaded] >= 0}]
+      if {$rawok} {
+        set gi_ 0
+        foreach G_ $gs {
+          if {$gi_ >= $fswf_ && $gi_ <= $fswl_ && [llength [dict get $G_ traces]]} {
+            xschem setprop -fast rect 2 $gi_ fullxzoom
+            xschem setprop -fast rect 2 $gi_ fullyzoom
+          }
+          incr gi_
         }
-        incr gi_
       }
     }
+  } ferr fopts]} {
+    if {[llength $was] == 2} { lassign $was undo_hist($token) redo_hist($token) }
+    return -options $fopts $ferr
   }
+  # 1 when a range the model held became an automatic one
+  set freed 0
   if {$rawok} {
     set out {}
     set fitted {}
     set gi 0
     foreach G $gs {
       if {$gi >= $fswf_ && $gi <= $fswl_ && [llength [dict get $G traces]]} {
+        # issue 1922: the fitted axes are AUTOMATIC ones. No number goes into
+        # the model; a rebuild fits a blank end again as the rect was fitted
+        # here (wviewer::regenerate).
         foreach t {x1 x2 y1 y2} {
-          catch {set G [dict replace $G $t [xschem getprop rect 2 $gi $t]]}
+          if {[wviewer::dget $G $t {}] ne {}} { set freed 1 }
+          dict set G $t {}
         }
         lappend fitted $gi
       }
@@ -25061,12 +25142,21 @@ proc wviewer::fit {token} {
       incr gi
     }
     wviewer::set_graphs $token $out
-    # the fitted strips: model and rect now agree, and the fit is what a later
-    # zoom is measured against (wviewer::drawn_refresh)
+    # the fitted strips: the rect shows the fit of a model that asks for one,
+    # and the fit is what a later zoom is measured against (wviewer::drawn_refresh)
     if {[llength $fitted]} { wviewer::drawn_refresh $token $fitted }
   }
   wviewer::in_ctx $token {xschem redraw}
   wviewer::readout_refresh $token
+  # a step and a line when a window moved or a range of the model changed
+  set moved {}
+  catch {set moved [wviewer::zoom_moved $before [wviewer::view_take $token]]}
+  if {[llength $moved] || $freed} {
+    catch {unset zoomstep($token)}
+    wviewer::log_action [list wviewer::fit $token]
+  } elseif {[llength $was] == 2} {
+    lassign $was undo_hist($token) redo_hist($token)
+  }
   return 1
 }
 
@@ -25363,6 +25453,10 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
 # zooms (wviewer::wheel: Ctrl, Ctrl-Shift, Alt-Shift) and the zoom keys and
 # View > Zoom In / Zoom Out (wviewer::graph_zoom). wviewer::wheel_zoom stays
 # the seam that writes the windows and takes no point.
+# The other zooms are steps as well since issue 1922, each by its own door:
+# the engine's box and its drags over the axis numbers (wviewer::zoom_note,
+# replayed by wviewer::zoom_to) and View > Fit (wviewer::fit). The pans are
+# not.
 #
 # THE POINT is the state before the step, as wviewer::history_step pushes one:
 # the model with no range folded in (wviewer::capture_live_view_state), and
@@ -25453,6 +25547,166 @@ proc wviewer::zoom_burst {token} {
 # put a clock it steps by hand in its place: a row that waited for the real
 # one would need a quiet machine.
 proc wviewer::zoom_clock {} { return [clock milliseconds] }
+
+# --- the engine's zooms are steps too, and Fit (issue 1922) -------------------
+# The user's ruling of 2026-12-05 on issue 1917: "Every zoom: also the box, a
+# drag on the axis numbers, and Fit". Pans stay out.
+#
+# Three zooms of the viewer are made by the ENGINE (waves_callback, in
+# src/callback.c), which writes the new window straight into the rect and
+# tells nobody: the right-button box in the plot, the right-button drag over
+# the Y numbers, and the left-button drag over the X or the Y numbers (issue
+# 0190). Each is committed on the RELEASE of its button and by nothing before
+# it. So the viewer takes the view on screen right before it hands the engine
+# that release (wviewer::btn3_filter, wviewer::strip_drag_release) and asks
+# wviewer::zoom_note after it. The engine is not changed, and a graph embedded
+# in a schematic never comes here.
+#
+# ONE DRAG IS ONE STEP, and a drag that moved no window is none: a box given
+# up with Escape, a release where the press was, a click.
+#
+# THE POINT is the one wviewer::zoom_step takes: the model with no range folded
+# in, and beside it the windows the engine alone knew BEFORE the gesture
+# (wviewer::step_view of the view taken before the release). It is pushed after
+# the gesture, which is the same point: the engine's zoom writes no word of
+# the model. `u` then puts back an automatic axis as automatic, a stored range
+# as stored and an earlier box zoom as that box zoom; `U` gives the zoom again
+# (wviewer::history_step holds the windows it finds on screen beside the step).
+#
+# THE LOG LINE is `wviewer::zoom_to <token> <windows>`: the windows the zoom
+# ENDED ON, for the strips and the axes it changed, as the rects read after
+# it. `<windows>` is `{<strip> {x1 <v> x2 <v>} <strip> {y1 <v> y2 <v>} ...}`,
+# one entry per strip, an axis named by both its ends. The engine's gestures
+# have no command of their own to replay them with, and a pixel replay of a
+# drag would need the events between press and release; the windows replay in a
+# window of any size. wviewer::zoom_to is that command: it writes those windows
+# onto the rects as the engine wrote them (the model is not touched, so the
+# axes count as moved by the engine, exactly as after the gesture) and takes
+# the same point. A replayed session therefore ends on the same windows, the
+# same model and the same undo depth, and a logged `wviewer::undo` takes back
+# there what it took back here.
+#
+# A step of this kind ends a burst of wheel steps (`zoomstep`).
+#
+# ONE LINE FOR ONE STEP. The engine logs a line of its own for the drag over
+# the axis numbers (`xschem graph_axis_zoom ...`); for a drag the viewer makes
+# a step of, that line is kept out of the log (wviewer::strip_drag_release).
+# The box and the right-button drag over the Y numbers were never logged by
+# the engine.
+
+# PURE: what moved between two wviewer::view_take answers of the same strips:
+# `{<strip> {<tok> <val> ...} ...}`, one entry per strip of `after` an axis of
+# which reads another window than in `before`, holding both ends of each such
+# axis as `after` has them (X: x1 x2; Y: y1 y2; the digital band: ypos1 ypos2).
+# Numbers are compared as numbers. {} when nothing moved, when the two do not
+# hold the same number of strips, or for a strip either side has no numbers of.
+proc wviewer::zoom_moved {before after} {
+  if {[llength $before] != [llength $after]} { return {} }
+  set out {}
+  set gi -1
+  foreach b $before a $after {
+    incr gi
+    if {[catch {dict size $b}] || [catch {dict size $a}]} { continue }
+    set cb [wviewer::dget $b cur {}]
+    set ca [wviewer::dget $a cur {}]
+    if {[catch {dict size $cb} nb] || $nb == 0 || [catch {dict size $ca} na] || $na == 0} { continue }
+    set e {}
+    foreach toks {{x1 x2} {y1 y2} {ypos1 ypos2}} {
+      set diff 0
+      foreach t $toks {
+        if {![dict exists $cb $t] || ![dict exists $ca $t]} { set diff 0 ; break }
+        set vb [dict get $cb $t]
+        set va [dict get $ca $t]
+        if {[string is double -strict $vb] && [string is double -strict $va]} {
+          if {$vb != $va} { set diff 1 }
+        } elseif {$vb ne $va} { set diff 1 }
+      }
+      if {$diff} { foreach t $toks { lappend e $t [dict get $ca $t] } }
+    }
+    if {[llength $e]} { lappend out $gi $e }
+  }
+  return $out
+}
+
+# After a zoom that wrote its windows onto the rects of `token` (an engine
+# gesture, or wviewer::zoom_to): `before` is the wviewer::view_take answer from
+# before it. When a window moved, the zoom becomes a step of the undo and a
+# line of the action log (the block comment above). Answers the windows that
+# moved (wviewer::zoom_moved), {} when none did: then no point and no line.
+# The history never stops a zoom: when no point can be taken the line is
+# still written.
+proc wviewer::zoom_note {token before} {
+  variable windows
+  variable undo_hist
+  variable zoomstep
+  if {![dict exists $windows $token] || ![llength $before]} { return {} }
+  set wins [wviewer::zoom_moved $before [wviewer::view_take $token]]
+  if {![llength $wins]} { return {} }
+  catch {
+    wviewer::capture_live_view_state $token
+    set own [wviewer::step_view $before]
+    if {[wviewer::push_undo $token] && [llength $own]} {
+      lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
+    }
+  }
+  catch {unset zoomstep($token)}
+  wviewer::log_action [list wviewer::zoom_to $token $wins]
+  return $wins
+}
+
+# PURE: 1 when `wins` is a well-formed `<windows>` for a viewer of `n` strips:
+# `{<strip> {<tok> <val> ...} ...}` with every strip a whole number from 0 to
+# n-1 named once, every token one of the six axis tokens, both ends of an axis
+# when either is named, every value a finite number, and the two ends of an
+# axis not the same number (a window of no width; the engine's own box widens
+# one before it writes it).
+proc wviewer::zoom_wins_ok {wins n} {
+  if {[catch {llength $wins} l] || $l == 0 || $l % 2} { return 0 }
+  set seen {}
+  foreach {gi e} $wins {
+    if {![string is integer -strict $gi] || $gi < 0 || $gi >= $n} { return 0 }
+    if {[dict exists $seen $gi]} { return 0 }
+    dict set seen $gi 1
+    if {[catch {dict size $e} k] || $k == 0} { return 0 }
+    dict for {t v} $e {
+      if {$t ni {x1 x2 y1 y2 ypos1 ypos2}} { return 0 }
+      if {![string is double -strict $v] || [string match -nocase {*inf*} $v] ||
+          [string match -nocase {*nan*} $v]} { return 0 }
+    }
+    foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
+      if {[dict exists $e $t1] != [dict exists $e $t2]} { return 0 }
+      if {[dict exists $e $t1] && [dict get $e $t1] == [dict get $e $t2]} { return 0 }
+    }
+  }
+  return 1
+}
+
+# Zoom the strips of `token` to the windows `wins` (`{<strip> {x1 <v> x2 <v>
+# y1 <v> y2 <v>} ...}`; an axis not named stays as it is). The command a logged
+# box zoom or axis drag is replayed with, and typable: the windows go onto the
+# rects as the engine's own zoom writes them, the model is not touched, and
+# the zoom is one step of the undo and one line of the log (wviewer::zoom_note).
+# Answers 1 when a window moved; 0, with nothing written, on an unknown token,
+# a `wins` that is not well formed for the strips on screen
+# (wviewer::zoom_wins_ok), or a view that cannot be read; 0 as well when every
+# window named is the one shown already (no step, no line).
+proc wviewer::zoom_to {token wins} {
+  variable windows
+  if {![dict exists $windows $token]} { return 0 }
+  set before [wviewer::view_take $token]
+  if {![llength $before] || ![wviewer::zoom_wins_ok $wins [llength $before]]} { return 0 }
+  if {[catch {
+    wviewer::unlogged {wviewer::with_edit $token {
+      foreach {gi_ e_} $wins {
+        dict for {t_ v_} $e_ { xschem setprop -fast rect 2 $gi_ $t_ $v_ }
+      }
+    }}
+  }]} { return 0 }
+  catch {wviewer::in_ctx $token {xschem redraw}}
+  set r [wviewer::zoom_note $token $before]
+  catch {wviewer::readout_refresh $token}
+  return [expr {[llength $r] ? 1 : 0}]
+}
 
 # Horizontal (X) pan of the WHOLE stack — issue 0150. The X axis is shared: the
 # strips are time-aligned, so any x change must hit EVERY graph, or one strip
@@ -28224,8 +28478,21 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   if {$T == 5 && [info exists b3s0($W)] && !($b3s0($W) & 72)} {
     set es [expr {$s & ~73}]
   }
+  # issue 1922: THE ENGINE'S RIGHT-BUTTON ZOOMS ARE UNDO STEPS. The box in the
+  # plot and the drag over the Y numbers are committed by the release handed
+  # on below and by nothing before it, so the view on screen is taken right
+  # before it and wviewer::zoom_note is asked after it: a window that moved is
+  # one step and one line, a release that moved none (a click, a box given up)
+  # is neither.
+  set ztok {}
+  set zview {}
+  if {$T == 5} {
+    set ztok [wviewer::token_for_canvas $W]
+    if {$ztok ne {}} { catch {set zview [wviewer::view_take $ztok]} }
+  }
   if {!$b3own} { xschem callback $W $T $x $y 0 $b 0 $es }
   if {$T != 5} { return }
+  if {[llength $zview]} { catch {wviewer::zoom_note $ztok $zview} }
   set had [info exists b3x0($W)]
   set x0 0; set y0 0
   if {$had} { set x0 $b3x0($W); set y0 $b3y0($W) }
@@ -29485,8 +29752,8 @@ proc wviewer::build_menubar {token top} {
     -command [list wviewer::paste_traces $token]
   # View menu (item 19, D6): Fit / Zoom In / Zoom Out all act on the GRAPH data
   # range, never the canvas viewport (item-18 pins the canvas, so canvas zoom
-  # would SHRINK the graph). Fit = fullx/fullyzoom + model read-back (de-canvased
-  # in wviewer::fit, D5); Zoom In/Out = graph X zoom about center on every graph
+  # would SHRINK the graph). Fit = fullx/fullyzoom, the model left automatic
+  # (wviewer::fit, D5; issue 1922); Zoom In/Out = graph X zoom about center on every graph
   # (wviewer::graph_zoom, D6). Redraw stays a plain canvas redraw (canvas-safe:
   # never touches zoom/origin).
   $mb.view add command -label Fit \

@@ -2744,14 +2744,21 @@ update
 check "AX7 ...and the window is unchanged" [pcall {ax_win 0}] $ax7w
 ax_reset_arms $tok
 
-# --- AX8: a zoom is NOT a viewer undo point ---------------------------------
+# --- AX8: an axis drag IS one viewer undo point ------------------------------
+# Until issue 1922 this row asked that the depth did not move (D-15: "a zoom is
+# view state"). The user's ruling of 2026-12-05: every zoom is a step of the
+# viewer's undo, the drag over the axis numbers included. The rows that hold it
+# are band FU of tests/headless/test_wave_fit_zoom_undo_1922.tcl; this one
+# keeps the count: one drag, one point, nothing left to redo.
 set ax8d [pcall {wviewer::history_depth $tok}]
+set ax8w [pcall {ax_win 0}]
 ax_ev $vdrw <ButtonPress-1>   -x $axmx -y $axmy
 ax_ev $vdrw <B1-Motion>       -x [expr {$axmx + 40}] -y $axmy -state 256
 ax_ev $vdrw <ButtonRelease-1> -x [expr {$axmx + 40}] -y $axmy -state 256
 update
-check "AX8 wviewer::history_depth did not move (D-15: a zoom is view state)" \
-  [pcall {wviewer::history_depth $tok}] $ax8d
+check_true "AX8 the drag moved the window (teeth)" [expr {[pcall {ax_win 0}] ne $ax8w}]
+check "AX8 wviewer::history_depth moved by ONE point (issue 1922: a drag over the axis numbers is an undo step)" \
+  [pcall {wviewer::history_depth $tok}] [list [expr {[lindex $ax8d 0] + 1}] 0]
 ax_reset_arms $tok
 
 # ========================================================================

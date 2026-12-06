@@ -1609,7 +1609,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       check_true "G15d B line carries $slopevar=$fy" \
         [expr {[string first "$slopevar=$fy" $tb] >= 0}]
 
-      # --- G16: View > Fit = engine autozoom + model read-back ---------------
+      # --- G16: View > Fit = engine autozoom, the model left automatic -------
       set gs [dict get [wviewer::layout_for $tok] graphs]
       set g0 [dict replace [lindex $gs 0] x1 0.5 x2 1.0]
       wviewer::set_graphs $tok [lreplace $gs 0 0 $g0]
@@ -1631,8 +1631,11 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       check_true "G16 fit x2 == sweep max ($smax)" \
         [expr {abs($rx2 - $smax) <= $ftol}]
       set g0 [lindex [dict get [wviewer::layout_for $tok] graphs] 0]
-      check "G16 model x1 read back from the rect" [dict get $g0 x1] $rx1
-      check "G16 model x2 read back from the rect" [dict get $g0 x2] $rx2
+      # issue 1922: the fit is NOT read back into the model any more. A blank
+      # end is an automatic axis, which the next run fits again by itself;
+      # with the fit's numbers there the next run was drawn in this window.
+      check "G16 the model holds no X range after Fit: the axis is automatic (issue 1922)" \
+        [list [dict get $g0 x1] [dict get $g0 x2]] {{} {}}
     } else {
       puts "SKIPPED: G14/G15/G16 raw-driven legs (no rawfile from V4)"
     }
