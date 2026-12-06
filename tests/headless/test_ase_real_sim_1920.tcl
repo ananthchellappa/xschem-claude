@@ -161,6 +161,7 @@ proc st_nl {sheet} {
     ssr   { set ctl "setseed 42\nreset" }
     rss   { set ctl "reset\nsetseed 42" }
     copt  { set ctl "option seed=42" }
+    cdot  { set ctl ".option seed=42" }
     default {
       if {[string match {inc:*} $sheet]} { set card ".include [string range $sheet 4 end]" }
     }
@@ -360,7 +361,7 @@ check {STD2 a sheet with a seed card of its own: at a point of a campaign with S
   [list {{* seed} {.options seed=500} {.option seed=42}} 1 {1 2} 1 {.option seed=42}]
 
 if {[sim_kind_bin] eq {}} {
-  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 NS11 NS12 NS13 SC0 SC1 SC2 SC3 SC4 SC5 SC6 SC7 SC8 SC9 SC10 SC11 SC12 HR1 need ngspice on PATH"
+  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 NS11 NS12 NS13 SC0 SC1 SC2 SC3 SC4 SC5 SC6 SC7 SC8 SC9 SC10 SC11 SC12 SC13 HR1 HR2 HR3 HR4 need ngspice on PATH"
   check {K4 the reason bands D and BG give for not running says what was measured: an unsound printer, a printer that could not be measured, or the path of the scratch directory} \
     [r_k4] {1 1 0 1 {}}
   check {NS4 the Campaign form's Seed label says what an empty field does: ASE-L seeds the points itself, from the default seed, unless the bench sets one} \
@@ -1275,6 +1276,23 @@ check {SC12 an included file the scan does not read (larger than the size it tak
   [list [expr {[file size $sc_big] > [r_ans ase::run_seed_include_max]}] [dict get $SCU5 ok] \
         [sc_same [dict get $SCU5 ag]] [expr {[dict get $SCU5 ag] eq [dict get $SCCN ag]}] [lindex [dict get $SCU5 said] 0]] \
   [list 1 1 1 1 {campaign: seeded from 500; shard N is seeded 500+N, so a single point can be re-run on its own and give the same answer; an included file that was not read (sc_models.cir) may set a seed of its own, which the simulator would take first: every point would then draw alike under it}]
+## SC13 -- THE SECOND LOOK: A DOT CARD INSIDE THE SHEET'S .control LINES. ngspice
+## takes `.option seed=42` written between .control and .endc as a card of
+## the deck, so it is the sheet's seed card like one outside the block: the
+## campaign's card goes above it and the sentences are the sheet card's. And
+## a comment after the name of an included file does not hide the file.
+set SCD5 [sc_two scd5 cdot $SC_S]
+set SCDN [sc_two scdn cdot $SC_N]
+puts "MEASURE SC13 simulator=[sim_kind_banner] .option seed=42 inside .control: Seed 500 [dict get $SCD5 ag] / [dict get $SCD5 rn], no Seed [dict get $SCDN ag] / [dict get $SCDN rn]"
+check {SC13 a dot card .option seed=42 inside the sheet's .control lines is a seed card of the netlist: under a campaign seeded 500 the campaign's card is on the line under the title and wins (the values of a sheet with no card, for both kinds of draw) and the note is the one of a sheet card, with no sentence about a seed option set by control lines; with no Seed the card stands, the points draw alike under it and are told so; the readers answer it as a card and not as a control line; and an included file named with a comment behind it is read} \
+  [list [dict get $SCD5 ok] [expr {[dict get $SCD5 ag] eq [dict get $SCP5 ag]}] [expr {[dict get $SCD5 rn] eq [dict get $SCP5 rn]}] \
+        [dict get $SCD5 rep] [lindex [lindex [dict get $SCD5 cards] 0] 0] [lrange [dict get $SCD5 said] 3 end] \
+        [dict get $SCDN ok] [expr {[dict get $SCDN ag] eq [dict get $SCCN ag]}] [dict get $SCDN said] \
+        [string trim [r_ans ase::run_seed_card ngspice [st_nl cdot]]] [r_ans ase::run_seed_stream ngspice [st_state {} {}] [st_nl cdot]] \
+        [r_ans ase::run_seed_scan ngspice "* t\n.include $sc_small \$ my corner file\nr1 a 0 1k\n.end\n"]] \
+  [list 1 1 1 1 {2:.options seed=500} [list $SC_ABOVE] \
+        1 1 [list $SC_CARD_NOTE] \
+        {.option seed=42} {} [dict create card {.option seed=42} file $sc_small unread {}]]
 check {SC0 what each campaign of this band echoed when it ran (the notes of the runner's answer) is the note asked for with that run's netlist: no run said one thing over decks that carry another} \
   $SC_ECHO_DIFFERS {}
 
@@ -1353,16 +1371,55 @@ C {devices/code_shown} 900 -300 0 0 {name=s1 only_toplevel=false value=\".option
       $hr_seedsaid $hr_cards \
       [expr {[llength $hr_vals] == 2 && [string is double -strict [lindex $hr_vals 0]] && [lindex $hr_vals 0] eq [lindex $hr_vals 1]}] \
       [expr {[string first $SC_CARD_NOTE $hr_after] >= 0}]]
-    catch {destroy $hr_w} ; catch {destroy $hr_top}
-    update
   } hr_err
   if {$hr_got eq {RAISED}} { set hr_got "RAISED:$hr_err" }
+  ## HR2 to HR4 -- THE SECOND LOOK: THE FORM DOES NOT TRUST A NETLIST THAT MAY BE
+  ## OLDER THAN THE SHEET. The same bench, its netlist just made by the run
+  ## above. The note line is read from the widget after each step.
+  set HR_UNKNOWN {campaign: this campaign has no seed of its own and the bench's options set none: unless the sheet itself sets a seed, ASE-L seeds its points from 1 (shard N is seeded 1+N) and each point has its own draw, the same on every run; what the sheet sets is known once the netlist is made (Netlist, or Run)}
+  proc hr_seedline {w} {
+    foreach l [split [$w.note cget -text] "\n"] {
+      if {[string match {campaign: this campaign has no seed*} $l]} { return $l }
+    }
+    return NO-SEED-SENTENCE-IN-THE-NOTE
+  }
+  set hr2 RAISED ; set hr3 RAISED ; set hr4 RAISED
+  catch {
+    ## HR2: an unmodified sheet and a fresh netlist: the note reads it
+    ase::ui::camp_sync $hr_key ; update
+    set hr2 [list [xschem get modified] [ase::ui::netlist_stale $hr_key] [hr_seedline $hr_w]]
+    ## HR3: the card is taken off the sheet after that netlist
+    xschem set readonly 0
+    xschem unselect_all ; xschem select instance s1 ; xschem delete
+    ase::ui::camp_sync $hr_key ; update
+    set hr3 [list [xschem get modified] [ase::ui::netlist_stale $hr_key] [hr_seedline $hr_w]]
+    ## HR4: saved, run again (a netlist with no card, which the note reads),
+    ## then a card is put on the sheet
+    xschem save
+    set hr_res2 [ase::ui::camp_run $hr_key]
+    update
+    ase::ui::camp_sync $hr_key ; update
+    set hr4a [list [dict get $hr_res2 status] [xschem get modified] [ase::ui::netlist_stale $hr_key] [hr_seedline $hr_w]]
+    xschem instance devices/code_shown 900 -100 0 0 {name=s2 only_toplevel=false value=".option seed=42"}
+    ase::ui::camp_sync $hr_key ; update
+    set hr4 [list $hr4a [xschem get modified] [ase::ui::netlist_stale $hr_key] [hr_seedline $hr_w]]
+    xschem set modified 0
+  } hr_err2
+  catch {xschem set modified 0}
+  catch {destroy $hr_w} ; catch {destroy $hr_top}
+  catch {update}
   rename ::ase::echo {}
   rename ::ase::hr_echo_real ::ase::echo
   check {HR1 the Campaign form on a sheet with a code block .option seed=42, the Seed box empty: before the run (no netlist of the bench yet) the note line does not say that ASE-L seeds the points and says that what the sheet sets is known once the netlist is made; Run echoes that the netlist itself sets seed to 42 and the points draw the same, both decks carry the sheet's card and no seed of ASE-L's, both points draw one value, and the note line then says what the run said} \
     $hr_got [list done 0 1 [list $SC_CARD_NOTE] {{{.option seed=42}} {{.option seed=42}}} 1 1]
+  check {HR2 an unmodified sheet with a netlist just made (the sheet has the card): the form's note reads that netlist and says the netlist itself sets seed to 42 and the points draw the same} \
+    $hr2 [list 0 0 $SC_CARD_NOTE]
+  check {HR3 the card taken off the sheet after that netlist (the sheet has unsaved changes): the form does not read the old netlist, which still holds the card; the note says what is known without it and that what the sheet sets is known once the netlist is made} \
+    $hr3 [list 1 1 $HR_UNKNOWN]
+  check {HR4 that sheet saved and run again (the netlist has no card: the note reads it and says ASE-L seeds the points), then a card put on the sheet after that netlist: the form does not read the old netlist, and the note no longer says that ASE-L seeds the points whatever the sheet holds} \
+    $hr4 [list [list done 0 0 $NS_SAID] 1 1 $HR_UNKNOWN]
 } else {
-  puts "skip: HR1 the Campaign form's own Run on a sheet with a seed card needs a display"
+  puts "skip: HR1 HR2 HR3 HR4 the Campaign form's own Run on a sheet with a seed card, and its note over a netlist older than the sheet, need a display"
 }
 
 r_finish

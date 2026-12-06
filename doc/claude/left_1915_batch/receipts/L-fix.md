@@ -701,3 +701,78 @@ Time: 08:25 to 08:45, about 20 minutes of the 50.
 - The verifier is right that band ST judged the code by a model with the code's own blind
   spots, and that I had written in a comment that the runner hands its netlist over when
   it did not.
+
+## Second look (2026-12-06, 08:54 on; section "Second look: the close pass" of `verify_L.md`)
+
+Worked in the built copy `/home/analog/gopl` (the tree of `4cc58f78b`, no `.git`), because
+a full regression was running in the clone; the driver carries the files over. Logs:
+`/home/analog/gbs15/L/s2_*.log`, `s2_sum.txt`, `brkl_sum.txt`.
+
+**S1: CURED.** `ase::ui::netlist_stale` (new, `src/ase_window.tcl`), asked by
+`ase::ui::camp_notes`; `ase::ui::optsheet_netlist_path` (new) names the file the reader
+opens. What "stale" is: the design's schematic file is newer than the netlist file; or a
+file of the stack of an editor window that holds the design is (`xschem windows` lists
+the sheets a window descended through, so those cost nothing); or the CURRENT editor
+window holds the design and has unsaved changes (`xschem get modified`). A stale netlist
+is not read at all and the note is the one of a bench with no netlist yet. Not asked,
+each for want of a cheap answer from Tcl (the form's note is recomputed at every
+keystroke): the sheets of the hierarchy no window shows; the unsaved changes of a window
+that is not current; whether an unsaved change is older than the last netlist. The last
+one has a cost the user sees: a sheet with unsaved changes keeps the cautious note until
+it is saved, also right after a run (the C side counts edits in `xctx->modify_seq`, which
+no Tcl command reads; one `xschem get` word for it would let the form tell).
+
+Rows, through the form on the display arm (`test_ase_real_sim_1920`), the note read from
+the widget:
+
+- `HR2`, an unmodified sheet with the card and a netlist just made: `campaign: this
+  campaign has no seed of its own and the netlist itself sets seed to 42 on a card of the
+  sheet, which every point's deck carries: what follows the seed is drawn the same at
+  every point and on every run; give the campaign a seed and each point gets its own
+  draw, the same on every run`
+- `HR3`, the card taken off the sheet after that netlist: `campaign: this campaign has no
+  seed of its own and the bench's options set none: unless the sheet itself sets a seed,
+  ASE-L seeds its points from 1 (shard N is seeded 1+N) and each point has its own draw,
+  the same on every run; what the sheet sets is known once the netlist is made (Netlist,
+  or Run)` (before the cure: the sentence of HR2, over a sheet with no card)
+- `HR4`, that sheet saved and run again (the note then reads the new netlist: `campaign:
+  this campaign has no seed of its own, so ASE-L seeds its points from 1; shard N is
+  seeded 1+N, ...`), then a card put on the sheet: the sentence of `HR3` (before the
+  cure: "so ASE-L seeds its points from 1; shard N ...", over a sheet with a card)
+
+**S3: CURED** in `ase::run_seed_events` (a line inside `.control` that begins with a dot is
+scanned as a card or an include) and `ase::run_seed_stream` (it passes over such a line,
+so it is no "seed option set by control lines"). Row `SC13` (run, both simulators): under
+Seed 500 the campaign's card is on line 2 and both kinds of draw are those of a sheet with
+no card; with no Seed the card stands and the points draw alike; the sentences are the
+sheet card's (4 and 2).
+
+**S2: LEFT** as told, written into the issue's limits with the verifier's measurement.
+
+**Lows.** A comment after an include's name is cut (`ase::run_seed_events`: what a pair of
+quotes holds, else up to `;`, or `$` or `//` after a blank; `//` inside a path is kept);
+row `SC13`. The cache and a rewrite within one second, an unread include under a typed
+Seed, a file that includes itself: in the issue's limits. S7 (a relative include makes
+every campaign point exit 1): not mine, left to the driver. S9: nothing to cure.
+
+Red first (`brkl.sh`, the cure taken out in memory in the copy): `netlist_stale` always
+0: `HR3`, `HR4`; a dot card inside `.control` not scanned: `SC13`; the comment not cut:
+`SC13`.
+
+No sentence is new in this pass: the stale case says sentences 16 and 17 of the close
+pass.
+
+Suites in the copy, one at a time: all ALL PASS (`s2_sum.txt`). `test_ase_real_sim_1920`:
+without a display 89 checks on the user's build (the one `skip:` line of HR1 to HR4) and
+83 on 45.2 (that line and the one of bands D and BG); on a display 93 and 87; 8 s and 6
+to 7 s. `test_ase_campaign_gui_1464` 78 / 164; `test_ase_campaign_1462` 177 / 177;
+`test_ase_trnoise_1466` 91 / 91; `test_ase_trnoise_gui_1467` 19 / 65; `test_ase_core` 695
+and `test_startup_quiz` 328 without a display. `info complete` 1 for the Tcl files
+changed. Not run in the copy: `issue_stamp.tcl` (the copy has no history; the stamp line
+of issue 1920 is untouched), the driver-shaped start, `test_ase_run_seed`.
+
+Files changed in `/home/analog/gopl` in this pass: `src/ase.tcl`, `src/ase_window.tcl`,
+`tests/headless/test_ase_real_sim_1920.tcl`, `doc/claude/specs/ase_l.md`, the issue 1920
+file, this receipt.
+
+Time: 08:54 to 09:02, about 8 minutes of the 30.

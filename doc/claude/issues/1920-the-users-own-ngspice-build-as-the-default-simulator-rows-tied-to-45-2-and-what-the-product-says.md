@@ -282,6 +282,16 @@ named in the sentence; a setseed among the pre-commands is named as theirs; the 
 `test_ase_real_sim_1920`; `NS4l` of `test_ase_trnoise_1466`; `GR1d` of
 `test_ase_campaign_gui_1464`.
 
+**The second look at the close pass** (receipt `L-fix.md`, "Second look"). The Campaign
+form does not read a netlist that may be older than the sheet (`ase::ui::netlist_stale`:
+the design's schematic file, or a file of the stack of an editor window that holds the
+design, is newer than the netlist file; or the current editor window holds the design
+with unsaved changes): its note is then the one of a bench with no netlist yet. A dot
+card `.option seed=` written inside the sheet's `.control` lines, and an `.include`
+there, is scanned as a card of the deck, which it is to ngspice. A comment after the name
+of an included file is cut. Rows `HR2` to `HR4` (the form, display arm) and `SC13` (run)
+of `test_ase_real_sim_1920`.
+
 ## Limits
 
 - Bands D and BG run only where the `show` printer is sound. With 45.2 first on PATH they
@@ -297,6 +307,25 @@ named in the sentence; a setseed among the pre-commands is named as theirs; the 
   item L: up to a megabyte, three includes deep, `.include` lines only); one in a file
   that was not read still wins over the campaign's card, and the note says that an
   included file was not read and may set a seed.
+- **A seed card inside a library section that the netlist asks for** (`.lib '/abs/lb.cir'
+  tt`, section `tt` holding `.option seed=42`) is taken by ngspice and is neither followed
+  nor named: measured by the verifier on both simulators, with no Seed the decks carry
+  `seed=1` / `seed=2` below the `.lib` line and all four draws are 42's under "ASE-L seeds
+  its points from 1 ... each point has its own draw"; with Seed 500 all four are 42's under
+  "seeded from 500 ..."; the Tran form says "under the seed ASE-L adds to the deck
+  (seed=1)". Left on purpose: a clause for every `.lib` line would stand in the note of
+  every bench of a design kit.
+- The scan keeps what an included file held until its size or its time (to the second)
+  changes: a file rewritten within the same second at the same size (`seed=42` to
+  `seed=43`) is answered with the old card; a rewrite a second later is seen.
+- The form's test for a netlist older than the sheet does not ask: the sheets of the
+  hierarchy that no editor window shows; the unsaved changes of a window that is not the
+  current one; and whether an unsaved change was made before or after the last netlist,
+  so a sheet with unsaved changes gets the cautious note until it is saved, also right
+  after a run (the run's own echo says what its netlist held). The Tran form's seed line
+  reads the netlist on disk without that test (older than item L).
+- An include that was not read keeps the campaign's card below it (the clause says the
+  file may set a seed); a file that includes itself is named as not read.
 - Item L: a seed card of the sheet that ngspice skips (`seed=0`) is not named; what
   `option seed=` inside `.control` seeds differs between builds and is not said, only that
   the line is there; a hand-written netlist whose title line reads as a seed card is taken

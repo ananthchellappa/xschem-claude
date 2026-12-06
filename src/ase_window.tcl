@@ -24614,6 +24614,72 @@ proc ase::ui::camp_refusals {key {st {}}} {
   }
   return $out
 }
+# THE NETLIST FILE THE FORMS READ FOR THIS BENCH (the one
+# ase::ui::optsheet_netlist_read opens: <run directory>/<cell>.spice, by the
+# same rule), or {} with none. Nothing is made.
+proc ase::ui::optsheet_netlist_path {key} {
+  set st {}
+  if {[catch {set st [ase::session_state $key]}]} { return {} }
+  if {[catch {dict get $st design cell} cell]} { return {} }
+  set rd {}
+  catch {set rd [ase::state_get $st rundir]}
+  if {$rd eq {}} {
+    if {[info exists ::netlist_dir] && $::netlist_dir ne {}} {
+      set rd $::netlist_dir
+    } elseif {[info exists ::USER_CONF_DIR]} {
+      set rd [file join $::USER_CONF_DIR simulations]
+    }
+  }
+  if {$rd eq {} || ![file isdirectory $rd]} { return {} }
+  set f [file join $rd $cell.spice]
+  if {![file isfile $f]} { return {} }
+  return $f
+}
+# MAY THE NETLIST ON DISK BE OLDER THAN THE SHEET? (the second look at item L
+# of issue 1920.) 1 when
+#   * the design's schematic file is newer than the netlist file, or a file
+#     of the stack of an editor window that holds the design is (a window
+#     descended into the design lists the sheets it went through: `xschem
+#     windows`), or
+#   * the editor window that is current holds the design and has unsaved
+#     changes (`xschem get modified`).
+# What is NOT asked, each because it has no cheap answer from Tcl: the sheets
+# of the hierarchy no window shows (that needs a walk of the design); the
+# unsaved changes of a window that is not the current one (the flag is read
+# for the current window only, and switching windows to read it would be
+# done at every keystroke of the form); and whether an unsaved change was
+# made before or after the last netlist, so a sheet with unsaved changes
+# gets the cautious note until it is saved, also right after a run (the run's
+# own echo says what its netlist held). Never raises; 0 with no netlist file
+# (the reader already answers nothing then).
+proc ase::ui::netlist_stale {key} {
+  set f [ase::ui::optsheet_netlist_path $key]
+  if {$f eq {}} { return 0 }
+  if {[catch {file mtime $f} tn]} { return 0 }
+  set dpath {}
+  catch {set dpath [ase::ui::design_path $key]}
+  if {$dpath eq {}} { return 0 }
+  if {![catch {file mtime $dpath} ts] && $ts > $tn} { return 1 }
+  set cur {} ; set wins {}
+  catch {set cur [xschem get current_win_path]}
+  catch {set wins [xschem windows]}
+  foreach e $wins {
+    set holds 0
+    foreach s [lindex $e 6] {
+      if {$s ne {} && [file normalize $s] eq $dpath} { set holds 1 }
+    }
+    if {!$holds} { continue }
+    foreach s [lindex $e 6] {
+      if {$s ne {} && ![catch {file mtime $s} ts] && $ts > $tn} { return 1 }
+    }
+    if {[lindex $e 0] eq $cur} {
+      set m 0
+      catch {set m [xschem get modified]}
+      if {$m} { return 1 }
+    }
+  }
+  return 0
+}
 proc ase::ui::camp_notes {key {st {}}} {
   if {$st eq {}} { set st [ase::ui::camp_form_state $key] }
   set out {}
@@ -24626,8 +24692,15 @@ proc ase::ui::camp_notes {key {st {}}} {
   ## card it had not seen. With no netlist core is told so and says the
   ## campaign's and the options' part alone (row HR1 of
   ## test_ase_real_sim_1920: the form before and after its Run).
+  ## THE SECOND LOOK: AND A NETLIST OLDER THAN THE SHEET IS NOT THE SHEET
+  ## EITHER (ase::ui::netlist_stale): a seed card added to the sheet since
+  ## the last netlist was told "ASE-L seeds its points", a card removed "the
+  ## netlist itself sets seed to 42". Such a netlist is not read at all.
   set nlt {} ; set full {}
   catch {lassign [ase::ui::optsheet_netlist_read $key] nlt full}
+  set stale 0
+  catch {set stale [ase::ui::netlist_stale $key]}
+  if {$stale} { set nlt {} ; set full {} }
   catch {set out [ase::campaign_notes [ase::ui::camp_sim $key] $st $nlt \
                     [expr {$full eq {} ? {unknown} : {known}}]]}
   return $out

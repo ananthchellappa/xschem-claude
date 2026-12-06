@@ -4780,7 +4780,23 @@ simulators:**
 * **A setseed among the bench's pre-commands or an analysis's verbatim lines** is named as
   theirs, not as the sheet's.
 
-Declared limits: a hand-written netlist whose title line reads as a seed card is taken for
+* **The form does not read a netlist that may be older than the sheet** (the second look,
+  `ase::ui::netlist_stale`): when the design's schematic file, or a file of the stack of
+  an editor window that holds the design, is newer than the netlist file, or the current
+  editor window holds the design with unsaved changes, the Campaign form's note is the
+  one of a bench with no netlist yet. Not asked, for want of a cheap answer from Tcl: the
+  sheets no window shows, the unsaved changes of a window that is not current, and
+  whether an unsaved change is older than the last netlist (so a sheet with unsaved
+  changes keeps the cautious note until it is saved).
+* **A dot card inside `.control`** (`.option seed=42` between `.control` and `.endc`, or
+  an `.include` there) is a card of the deck to ngspice and is scanned as one; a comment
+  after the name of an included file is cut.
+
+Declared limits: a seed card inside a library section the netlist asks for (`.lib <file>
+<section>`) is taken by ngspice and is neither followed nor named (a clause for every
+`.lib` line would stand in the note of every bench of a design kit); a file's findings
+are kept until its size or its time to the second changes; a hand-written netlist whose
+title line reads as a seed card is taken for
 one; a seed card that ngspice skips (`seed=0`) decides nothing and is not named; an
 include whose path holds a variable is not read (and is named as not read).
 

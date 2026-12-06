@@ -8286,7 +8286,13 @@ proc ase::run_seed_events {sim text} {
     if {[string equal -nocase $tl .control]} { set inctl 1 }
     if {$inctl} {
       if {$cur ne {}} { lappend cards $cur ; set cur {} }
-      if {[string equal -nocase $tl .endc]} { set inctl 0 }
+      if {[string equal -nocase $tl .endc]} { set inctl 0 ; continue }
+      ## THE SECOND LOOK: A DOT CARD INSIDE THE BLOCK IS A CARD OF THE DECK.
+      ## ngspice takes `.option seed=42` written between `.control` and
+      ## `.endc`, and an `.include` there, as it takes them outside (measured
+      ## on ngspice 54 and 45.2: under seed=500 every point drew 42's), so
+      ## they are scanned as cards; ase::run_seed_stream passes over them.
+      if {[string index $tl 0] eq {.} && ![string equal -nocase $tl .control]} { lappend cards $l }
       continue
     }
     if {[string index $tl 0] eq {+} && $cur ne {}} {
@@ -8306,7 +8312,13 @@ proc ase::run_seed_events {sim text} {
     if {[regexp -nocase {^\.endl(\s|$)} $tl]} { set inlib 0 ; continue }
     if {$sub > 0 || $inlib} { continue }
     if {[regexp -nocase {^\.inc(?:lude)?\s+(\S.*)$} $tl -> f]} {
-      lappend out [list include [string trim [string trim $f] "\"'"]]
+      ## the name: what a pair of quotes holds, else the text up to an
+      ## inline comment (`;`, or `$` or `//` after a blank), which ngspice
+      ## cuts before it opens the file
+      if {![regexp {^(["'])(.*?)\1} $f -> q f]} {
+        regsub {(\s\$|\s//|;).*$} $f {} f
+      }
+      lappend out [list include [string trim $f]]
       continue
     }
     set hit 0
@@ -8448,6 +8460,9 @@ proc ase::run_seed_stream {sim state {netlist_text {}}} {
   set line {} ; set reparse 0 ; set where {} ; set option {}
   foreach pair $order {
     set l [lindex $pair 1]
+    # a dot card inside `.control` is a card of the deck, not a command
+    # (ase::run_seed_events scans it)
+    if {[string index [string trim $l] 0] eq {.}} { continue }
     set hit 0
     catch {set hit [$h $l]}
     if {$hit} {
