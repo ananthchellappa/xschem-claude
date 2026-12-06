@@ -134,7 +134,15 @@ you did not touch keeps its window."
   fixed as it was. A Y range typed for a strip inside a box zoom leaves the strip's X on
   the box. An X range typed for a strip leaves its Y as shown and automatic where it was
   (the next run fits it).
-- A field emptied makes that end automatic, as before (the axis is then fitted).
+- **A field emptied makes that end automatic**, wherever the dialog reads a number for it:
+  on a stored range, and (the third pass) on an axis the dialog reads from the screen,
+  inside a box on an automatic strip, on a strip fixed by a saved state or by a wheel
+  step, and after an end typed alone. The engine has no axis with one automatic end, so
+  the AXIS IS FITTED (the whole sweep); the other end is kept in the model as its field
+  said, and the dialog opened again reads a blank and that number. It is one step: `u`
+  puts back the zoom and the model, `U` gives the change again. Both fields emptied make
+  the axis automatic. (In the close pass one field emptied on a zoomed axis left the
+  strip where it was and took a step whose `u` showed nothing.)
 - **An end typed alone** on an automatic axis nobody zoomed (X min typed, X max left
   blank): the end you did not type keeps what the strip shows. Before, such an axis was
   fitted whole and nothing of the typed number was seen. (On a zoomed axis both fields
@@ -177,6 +185,10 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
   takes it and says so (Open 2).
 - A unit with no suffix (`2V`) is refused, although the simulator itself reads `2V` as 2:
   the forms' reader refuses it, and the dialog follows that reader (Open 3).
+- **One end automatic, the other fixed, is not shown as such.** After a field is emptied
+  the strip shows the whole axis, not "from the start of the wave to the number in the
+  other field": the engine fits an axis with a blank end whole. The number stays in the
+  model and in the dialog; type the other end to get a range.
 - **The unit of a logarithmic axis is the power of ten.** The fields of an axis with Log
   ticked, its stored range and the typed commands count decades (3 is 1k, 6 is 1meg), as
   before this issue. Zero and negative numbers are powers there and are taken. A suffix

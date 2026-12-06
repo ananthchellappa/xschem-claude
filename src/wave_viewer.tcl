@@ -25404,6 +25404,11 @@ proc wviewer::num_read {v {sufs {}}} {
 proc wviewer::log_cure {} {
   return "its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg)"
 }
+# The one sentence of the typed doors about end `k` given as `v` with a suffix
+# on a logarithmic axis (each door puts its own name in front).
+proc wviewer::log_why {k v} {
+  return "$k '$v' carries a suffix, and that axis is logarithmic: [wviewer::log_cure]"
+}
 
 # The suffix table the numbers of `token`'s viewer are read with: the one of
 # the session's simulator, as its forms read (ase::stat_suffixes), the default
@@ -25462,7 +25467,7 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
     }
     if {$how ne {pan} && ![wviewer::finite_num $v]
         && [string is true -strict [wviewer::dget [lindex $gs $gi] [expr {$k in {x1 x2} ? {logx} : {logy}}] 0]]} {
-      wviewer::echo "wviewer::apply_range: $k '$v' carries a suffix, and that axis of strip $gi is logarithmic: [wviewer::log_cure]. Nothing was changed." error
+      wviewer::echo "wviewer::apply_range: [wviewer::log_why $k $v]. Nothing was changed." error
       return 0
     }
     lappend typed_ $v
@@ -26156,7 +26161,7 @@ proc wviewer::zoom_to {token wins} {
     dict for {t_ v_} $e_ {
       if {$t_ in {x1 x2 y1 y2} && ![wviewer::finite_num $v_]
           && [string is true -strict [wviewer::dget [lindex $gs_ $gi_] [expr {$t_ in {x1 x2} ? {logx} : {logy}}] 0]]} {
-        wviewer::echo "wviewer::zoom_to: strip $gi_: $t_ '$v_' carries a suffix, and that axis is logarithmic: [wviewer::log_cure]. Nothing was changed." error
+        wviewer::echo "wviewer::zoom_to: strip $gi_: [wviewer::log_why $t_ $v_]. Nothing was changed." error
         return 0
       }
     }
@@ -27700,7 +27705,7 @@ proc wviewer::axes_why {j} {
   lassign $j -> kind ka va kb vb
   switch -exact -- $kind {
     num  { return "$ka '$va' is not a finite number; [wviewer::num_cure] (or {} for an automatic end)" }
-    logsuf { return "$ka '$va' carries a suffix, and that axis of the strip is logarithmic: [wviewer::log_cure]" }
+    logsuf { return [wviewer::log_why $ka $va] }
     flag { return "$ka '$va' is neither 0 nor 1; give 1 for a logarithmic axis and 0 for a linear one" }
     same { return "$ka and $kb are the same number ($va), a window of no width; give two ends that differ (or {} for both for an automatic axis)" }
     far  { return "$ka '$va' and $kb '$vb' are further apart than a number can hold; give two ends closer together" }
@@ -27841,7 +27846,7 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
     if {$gi == $swf} { for {set t [expr {$swf + 1}]} {$t <= $swl} {incr t} { lappend xs $t } }
   }
   if {[llength $xs]} { set keep [wviewer::view_x_step $keep $view $gsn $xs] }
-  set keep [wviewer::axes_one_end $keep $view $gi $G $ch]
+  set keep [wviewer::axes_one_end $keep $view $gi $G $ch $asked]
   if {$shx} { set keep [wviewer::sharedx_keep $gsn $keep 0 1] }
   wviewer::regenerate $token $keep
   # the line: the ends named, as the model now holds them, and a tick that
@@ -27869,26 +27874,37 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
 # Since the close pass the dialog hands over both ends of an axis the engine
 # zoomed (wviewer::axes_shown), so this is the case of an automatic axis
 # nobody zoomed, and of the typed command with one end.
-# Left to the fit as before: an end EMPTIED beside an end the model holds, an
+# Left to the fit as before: an end EMPTIED beside an end the model holds, or
+# on an axis the engine zoomed (`asked` names it as {} there), an
 # axis the rect answers no numbers for, an axis whose Log tick changes in the
 # same step (the end shown is in the other unit), and a given end that lies on
 # the far side of the end shown (the window would have no width or stand
 # reversed).
-proc wviewer::axes_one_end {keep view gi G ch} {
+proc wviewer::axes_one_end {keep view gi G ch {asked {}}} {
   if {[llength $keep] != [llength $view] || $gi >= [llength $keep]} { return $keep }
   set rec [lindex $view $gi]
   if {[catch {dict size $rec}]} { return $keep }
   set cur [wviewer::dget $rec cur {}]
   if {[catch {dict size $cur}]} { return $keep }
+  set z [wviewer::view_zoomed $cur [wviewer::dget $rec left {}]]
   set e [lindex $keep $gi]
   if {[catch {dict size $e}]} { set e {} }
   set hit 0
-  foreach {ka kb} {x1 x2 y1 y2} {
+  foreach ax {x y} {ka kb} {x1 x2 y1 y2} {
     set va [wviewer::dget $G $ka {}]
     set vb [wviewer::dget $G $kb {}]
     if {($va eq {}) == ($vb eq {})} { continue }
     set kt [expr {$va ne {} ? $ka : $kb}]
+    set ke [expr {$va ne {} ? $kb : $ka}]
     if {![dict exists $ch $kt] || ![dict exists $cur $ka] || ![dict exists $cur $kb]} { continue }
+    # AN END THE USER EMPTIED (the third pass): `asked` names the blank end as
+    # {} and the strip showed a number there (the engine had zoomed the axis,
+    # so the dialog's field held it: wviewer::axes_shown). Emptied, it is
+    # automatic, and carried as shown it would stay where it was: the strip
+    # did not move, the reopened dialog read the field filled again, and `u`
+    # after it changed nothing. It is left to the fit, as an end emptied
+    # beside an end the model holds is.
+    if {$ax in $z && [dict exists $asked $ke] && [dict get $asked $ke] eq {}} { continue }
     # an axis whose scale changes with it shows its other end in the old unit
     if {[dict exists $ch [expr {$ka eq {x1} ? {logx} : {logy}}]]} { continue }
     if {$va eq {}} { set va [dict get $cur $ka] }

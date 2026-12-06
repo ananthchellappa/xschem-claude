@@ -403,3 +403,60 @@ after the last change of code (`after2`). `test_wave_markers` and the full regre
 were not run. A designer's view of one more thing the close pass brings: inside a box
 the dialog's fields now hold the engine's eight-figure numbers (`4.4427379e-05`), not
 blanks.
+
+## Third pass (after the reader's second look, section "Second look" of `verify_V.md`)
+
+On top of the checkpoint `16798fe26`, uncommitted. Started 12:03, written 12:10
+(6 December 2026). Changed: `src/wave_viewer.tcl`,
+`tests/headless/test_wave_axes_dialog_1927.tcl`, the issue file, the spec, this receipt.
+
+**S1, done.** Cause as the reader read it: since the close pass `wviewer::axes_ok` hands
+on both fields of a changed axis, so with one field emptied the field that was left is a
+number `wviewer::axes_judge` sees as a change, and `wviewer::axes_one_end` took that for
+an end typed alone and carried the emptied end as shown. Cure, in
+`wviewer::axes_one_end` (it is handed `asked` now): an end that `asked` names as `{}` on
+an axis the engine had zoomed is NOT carried. An emptied field is told from an untouched
+one by what the field held when the dialog opened: the fields of a zoomed axis hold
+numbers (`wviewer::axes_shown`), so a blank there is an emptied field; on an automatic
+axis nobody zoomed the blank field was blank at open and the carry of an end typed alone
+stays (row AX11b). The typed command and a replayed line read the same rule from the
+same start. What the strip then shows: the engine has no axis with one automatic end, so
+the axis is fitted whole, which is what the checkpoint `e386eb926` did for an emptied
+end; the other end stays in the model as its field said. The dialog opened again reads a
+BLANK for the emptied end (as it shows an automatic end elsewhere) and the other end's
+number. One step; `u` puts back the zoom and the model exactly, `U` gives the change
+again. Written into the issue file (Part B and Limits: one end automatic and the other
+fixed is not shown as such). AX27 (both fields emptied) is unchanged and green.
+Rows AX30 (an automatic strip inside a box, X min and X max), AX31 (a strip whose range
+the model holds, as a saved state gives it, inside a box), AX32 (a strip whose X a wheel
+step wrote, with a box over it), AX33 (no box: X min typed alone, then emptied): each
+reads the windows after OK, the model, the reopened dialog's texts, and the windows and
+the model after `u` and after `U`.
+Seen red on `16798fe26` (a throwaway copy with that viewer, removed):
+`logs/third_red_disp.log`, `RESULT: 7 FAILED (130 passed)`: the five rows above, each
+with the strip not moved and the reopened field filled again, as the reader saw.
+
+**S2, done.** `wviewer::log_why` words the sentence once: `<end> '<value>' carries a
+suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a
+plain number (3 for 1k, 6 for 1meg)`; `wviewer::axes_apply`, `wviewer::apply_range` and
+`wviewer::zoom_to` put their name (and `zoom_to` the strip) in front. The dialog's own
+sentence is unchanged. Rows moved: AJ6's second leg and the typed-doors leg of AX28,
+which now quotes the three lines whole; both are among the seven reds above
+(`logs/third_red_nogui.log`: `1 FAILED (54 passed)`, AJ6).
+
+**Verdict lines** (each suite alone, both arms, `logs/tfin_*.log`; without a display /
+with one), all `PASS ... RESULT: ALL PASS`: `test_wave_axes_dialog_1927` 55 / 137,
+`test_wave_fit_zoom_undo_1922` 40 / 161, `test_wave_grid` 510 / 764, `test_startup_quiz`
+330 / 415, `test_issue_stamp` 102 / 102.
+
+**In the user's form** (`after3.tcl`, `logs/after3.out`, the bench, the field emptied
+with the keyboard, `OK` clicked, `u` / `U` as keys): inside a box, X min emptied on the
+state-fixed strip 5 and on the automatic strip 2: the strip goes to `0 .. 0.0002`, the
+other six stay on the box, depth 1 to 2, the model reads `aFFF` and `aFaa`, the dialog
+opened again reads a blank and `0.00011519358`; `u`: the box state and the model as
+before (`FFFF`, `aaaa`); `U`: the whole sweep again.
+
+**Not done.** An emptied end does not show "from the start of the wave to the other
+field": see Limits. The reader's own bench probe was not run again. The full regression
+was not run.
+

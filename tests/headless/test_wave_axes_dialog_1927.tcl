@@ -197,7 +197,7 @@ check "AJ6 axes_judge on an axis that is logarithmic, or becomes so in the same 
   {{bad logsuf x1 1k} {ok {x1 3 x2 6}} {bad logsuf y2 2k} {ok {y1 1e-3 y2 2e-3}} {ok {logx 0 x1 1e3 x2 1e6}}}
 check "AJ6 ...and the typed command says it in one sentence with the example" \
   [pcall {wviewer::axes_why {bad logsuf x1 1k}}] \
-  {x1 '1k' carries a suffix, and that axis of the strip is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg)}
+  {x1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg)}
 check "AJ7 field_same: a field still says what the dialog put in it when the text is the same or the number is (a suffix included); a blank against a number, another number, and text that is no number are a change" \
   [lmap {f w} {{} {} 0.5 0.5 500m 0.5 5e-1 0.5 0.45729429 0.45729429 {} 0.5 0.5 {} 0.6 0.5 2V 2 abc abc} { pcall {wviewer::field_same $f $w $::sufs} }] \
   {1 1 1 1 1 0 0 0 0 1}
@@ -962,6 +962,58 @@ if {$::have_x && [winfo exists .drw]} {
   check "AX27 ...u: the box on both strips again" [list $k [same_wins [wins] $B] [depth]] {ok 1 {1 1}}
 
   # ==========================================================================
+  # ONE field emptied where the dialog reads two numbers (the third pass, S1)
+  # ==========================================================================
+  # `kind` sets the strips up, strip `gi`'s field `en` is emptied. Answers what
+  # a designer sees: after OK, after u, after U, and the dialog opened again
+  proc emptied {kind gi en} {
+    fresh
+    switch -exact -- $kind {
+      auto  { }
+      state { stage 0 ; wviewer::clear_history $::tok }
+      wheel { lassign [inpix 1] px py ; wheel cs up $px $py }
+      alone { axes $gi {x1 0.3} }
+    }
+    if {$kind ne {alone}} { b3box 1 }
+    set B [wins] ; set mB [model] ; set dB [depth]
+    set other [expr {$en eq {x1} ? {x2} : {x1}}]
+    set aw [axes $gi [list $en {}]]
+    set had [lrange $::ax_loaded 0 1]
+    set keepv [lindex $had [expr {$en eq {x1} ? 1 : 0}]]
+    set C [wins] ; set mC [model]
+    set o {}
+    # after OK: the dialog is gone, that strip's X is the whole sweep, its Y
+    # and the strip beside it are as they were, one step
+    lappend o [winfo exists $aw] [same_wins [list [xof $C $gi]] [list {0 1.0}]] \
+      [same_wins [list [yof $C $gi]] [list [yof $B $gi]]] \
+      [same_wins [list [lindex $C [expr {1 - $gi}]]] [list [lindex $B [expr {1 - $gi}]]]] \
+      [expr {[lindex [depth] 0] - [lindex $dB 0]}]
+    # the model: the emptied end automatic, the other end what its field said
+    set mx [lrange [lindex $mC $gi] 0 1]
+    lappend o [expr {[lindex $mx [expr {$en eq {x1} ? 0 : 1}]] eq {}}] \
+      [pcall {wviewer::end_same [lindex $mx [expr {$en eq {x1} ? 1 : 0}]] $keepv}]
+    # the dialog opened again: a blank for the emptied end, the other end's number
+    set aw [axes $gi {} open]
+    set re [lrange $::ax_loaded 0 1]
+    axes_end $aw cancel
+    lappend o [expr {[lindex $re [expr {$en eq {x1} ? 0 : 1}]] eq {}}] \
+      [pcall {wviewer::end_same [lindex $re [expr {$en eq {x1} ? 1 : 0}]] $keepv}]
+    # u: exactly what was there, screen and model; U: the change again
+    lappend o [keyu] [same_wins [wins] $B] [expr {[model] eq $mB}] [keyU] [same_wins [wins] $C] [expr {[model] eq $mC}]
+    return $o
+  }
+  set all {0 1 1 1 1 1 1 1 1 ok 1 1 ok 1 1}
+  check "AX30 an automatic strip inside a box (its X fields read the box), X min EMPTIED, OK: that end is automatic and the strip MOVES (the axis is fitted: the whole sweep; before this pass it stayed where it was), its Y and the strip beside it as they were, one step; the model holds a blank and what the other field said; the dialog opened again reads a blank and that number; u puts back the box and the model, U gives the change again" \
+    [emptied auto 0 x1] $all
+  check "AX30 ...the same with X max emptied" [emptied auto 0 x2] $all
+  check "AX31 a strip whose range the model holds (as a saved state gives it) inside a box, X min emptied: the same" \
+    [emptied state 1 x1] $all
+  check "AX32 a strip whose X a wheel step wrote into the model, with a box over it, X max emptied: the same" \
+    [emptied wheel 0 x2] $all
+  check "AX33 no box: X min 0.3 typed alone (the strip shows 0.3 to 1 and the dialog reads both), then X min emptied again: the whole sweep is back, one step, u returns to 0.3 to 1 and U to the whole sweep" \
+    [emptied alone 0 x1] $all
+
+  # ==========================================================================
   # a logarithmic axis counts powers of ten: a suffix is refused there
   # ==========================================================================
   fresh
@@ -993,9 +1045,12 @@ if {$::have_x && [winfo exists .drw]} {
     {wviewer::zoom_to $tok {0 {y1 1k y2 1meg}}}
     {wviewer::axes_apply $tok 0 {y1 1k}}
   } { lappend got [pcall $cmd] }
-  check "AX28 ...the typed doors refuse a suffix on that axis too (wviewer::apply_range, wviewer::zoom_to, wviewer::axes_apply): 0 each, one sentence each that names the powers of ten, nothing written, no step" \
-    [list $got [llength $::a_said] [lmap m $::a_said { string match {*carries a suffix, and that axis*logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg)*Nothing was changed.} $m }] [same_wins [wins] $w1] [model] [depth]] \
-    [list {0 0 0} 3 {1 1 1} 1 $m1 $d1]
+  check "AX28 ...the typed doors refuse a suffix on that axis too (wviewer::apply_range, wviewer::zoom_to, wviewer::axes_apply): 0 each, nothing written, no step, and ONE sentence in the three of them (wviewer::log_why), each door's name and the strip in front" \
+    [list $got $::a_said [same_wins [wins] $w1] [model] [depth]] \
+    [list {0 0 0} [list \
+      "wviewer::apply_range: y1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg). Nothing was changed." \
+      "wviewer::zoom_to: strip 0: y1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg). Nothing was changed." \
+      "wviewer::axes_apply: y1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg). Nothing was changed."] 1 $m1 $d1]
   set aw [axes 0 {x1 250m x2 750m}]
   check "AX28 ...the X axis of that strip is linear: a suffix is taken there as on any linear axis" \
     [list [winfo exists $aw] [lrange [lindex [model] 0] 0 1]] {0 {250e-3 750e-3}}

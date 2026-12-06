@@ -678,6 +678,13 @@ and the input-binding table already do everything the RMB path needs).
   inside a box: the axis is fitted; the stored numbers typed over a box:
   the strip goes to them). Under Shared X the strips that follow the first
   keep the Y they show when X is typed for the first, as it does.
+  *One field emptied* on an axis that reads two numbers makes that end
+  automatic: `wviewer::axes_one_end` does not carry an end `asked` names as
+  `{}` on a zoomed axis, so the axis is fitted whole (the engine has no axis
+  with one automatic end) and the other end stays in the model (the third
+  pass; rows AX30 to AX33).
+  The typed doors word a suffix on a logarithmic axis in one sentence
+  (`wviewer::log_why`).
   *An end typed alone*, the other end of its axis automatic: the end nobody
   typed keeps what the strip shows (`wviewer::axes_one_end`), where the
   rebuild used to fit the whole axis and show nothing of the number typed.
