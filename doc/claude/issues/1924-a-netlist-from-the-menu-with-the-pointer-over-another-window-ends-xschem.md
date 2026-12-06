@@ -1,6 +1,6 @@
 # 1924 — A netlist from the menu, the pointer over another window while its alert is up, ends xschem
 
-**STAMP:** `v1 claim=fixed tree=6db32a636 stamped=2026-12-06 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=6db32a636 stamped=2026-12-06 fix=taken open=5`
 
 Item N of the second round of the batch `doc/claude/left_1915_batch/`. It cures Open 1 of
 issue 1919 on the road a hand reaches, and settles its Open 7. The investigation it starts
@@ -74,6 +74,35 @@ release, with the window free, as it always did.
   that come back; they refuse a busy window and were not changed. Whether an alert of theirs
   with the pointer over another window ends well was read, not probed.
 
+## A busy window is not closed (the close pass)
+
+A second way a hand ended xschem, older than the guard and the same from the menu and from
+the `n` key: Netlist, the alert is up, the close button of that same window, OK:
+`free(): invalid pointer`. A raised count never stopped a close; the window went from under
+the command and the command came back into another one.
+
+`window_close_refused()` (`src/xinit.c`) answers 1 for a context whose count is up and puts
+one line in the session window:
+
+    Close: this window is busy, a dialog of the command under way in it is waiting for its answer. Answer the dialog first, then close the window.
+
+It is asked at the very top of `destroy_window()` and of `destroy_tab()` (a named window:
+the close button of a window of its own, a detached tab's, the viewer's) and at the top of
+the `exit` arm of the dispatcher, before it swaps or closes anything (the current window:
+the main window's close button, File > Close, the tab's Close, the last step of Quit).
+There is no single door: the `exit` arm moves the main window's sheet into another window
+before it reaches `destroy_window()`, and ends the process without reaching it at all. A
+window whose count is 0 closes as it always did (rows W29 and T29). Ctrl-W and Ctrl-Q typed
+while a window is busy were dropped by `callback()` already.
+
+Quit asked while the alert of a netlist is up closes nothing and says nothing: its walk up
+the hierarchy (`hierarchy_close`, `src/xschem.tcl`) is refused by `xschem go_back`, because
+the netlister is on a lower sheet. It did the same before; rows W24 and T24 hold it. Limits:
+Quit asked while an alert is up at the TOP sheet (the netlist directory's) was not probed;
+there the other windows would be closed and the busy one, since this pass, would stay. The
+tab menu's Close passes the same arm and has no row of its own. `destroy_all_windows()` and
+`destroy_all_tabs()` were not changed.
+
 ## What holding the window changes
 
 Measured with the probes of the receipt, each before and after:
@@ -94,7 +123,11 @@ Measured with the probes of the receipt, each before and after:
   in another window. Two stand-ins of `test_netlist_keeps_selection_1923` (bands H and W)
   did exactly that, to hold the guards of `netlist_sel_back()`; they were red with the
   hold and now let the window go for their own step. Row W of that suite also holds that
-  the window the netlist was asked in is the current one again afterwards.
+  the window the netlist was asked in is the current one again afterwards. Inside such a
+  replacement `xschem descend` answers 0 and `xschem get descend_error` says `busy` (issue
+  0251's way to tell "I was ignored"; row S12); `xschem hier_instances` raises its busy
+  sentence. `xschem descend` was not made to raise it too: its answer is documented as 1
+  or 0.
 - An Expose of ANOTHER window that arrives while the alert is up is not served (see Open 2).
 
 ## Rows
@@ -107,7 +140,13 @@ on, a detached tab), display arm: the menu bar's Netlist with the pointer enteri
 window, with a click, from `xschem netlist`, with the focus and `mouse_follows_focus` off,
 with a resize, and the list and the print with their own alert; after each, the first window
 is current with its selection and view, the count is 0 in both windows, the user's next
-Delete acts in the first window, and the other window takes the pointer. On the tree before
+Delete acts in the first window, and the other window takes the pointer. Since the close
+pass: every visit is read back (where the pointer, the focus or the size is) before its
+row claims it; S11 (a window opened from inside the walk: the count is lowered on the held
+window, which is current again) and S12; WP1/WP2 and TP1/TP2 (the other window's picture
+after a netlist during which it was covered and uncovered); rows 19 to 29 of both bands
+(the close button of the netlisting window from the menu and from the `n` key, the first
+window and a window of its own, Quit, and the same button with no command under way). On the tree before
 the guard the suite prints the FAIL of row W1 and dies at row W2.
 
 ## Open
@@ -126,16 +165,20 @@ the guard the suite prints the FAIL of row W1 and dies at row W2.
    Netlist then netlists the hidden tab, and anything else that trusts `xctx` across an event
    loop in that state is unprotected. Neither `destroy_window()`, `new_schematic()` nor
    `handle_window_switching()` was touched. A decision for the user.
-2. **While a window is held, another window is not repainted.** `switch_window()`
-   (`src/xinit.c`) refuses a redraw-only visit when the current window's count is up, and
-   `callback()` then serves the other window's Expose, Enter or FocusIn in the CURRENT
-   window. So a part of another xschem window that is uncovered or resized while the alert of
-   a netlist is up stays unpainted until that window's next redraw. This was always so for a
-   netlist started with the `n` key and for every dialog that raises the count; since this
-   guard it is so for the menu's Netlist too, where the Expose used to be served. Measured
-   (receipt: the resize probe, both builds). The cure belongs in `callback()` and
-   `switch_window()`: let an Expose visit a window while another is held, and drop an event
-   of another window that could not be handed to it. Not built here.
+2. **While a window is held, another window is not repainted until the hold ends.**
+   `switch_window()` (`src/xinit.c`) refuses a redraw-only visit when the current window's
+   count is up, so a part of another xschem window that is uncovered while the alert of a
+   netlist is up stays unpainted while the alert is up. Since the close pass the refusal is
+   noted and made good: when `window_release()` has lowered the count, each window that
+   asked gets one Expose of its whole canvas through `callback()`, the engine's own
+   redraw-only visit (`windows_redraw_owed()`, `src/xinit.c`); rows WP2 and TP2 hold the
+   picture. Two things are left. The window is still not repainted WHILE the alert is up
+   (the reference build repainted at once on the menu road). And a netlist started with
+   the `n` key leaves it unpainted afterwards too, as it always did: that walk ends inside
+   `callback()`, whose own count is still up, so nothing is paid then; one call of
+   `windows_redraw_owed()` at the end of `callback()`, where its count comes down, would
+   serve that road with the same code. Not made: `callback()` and
+   `handle_window_switching()` were not this item's to change. A decision for the user.
 3. **The engine does not learn a new size of a window that is not the current one.** After a
    resize of the other window while the alert is up, the canvas is 620 wide and the engine's
    width of that window still reads 500 when the pointer enters it, on the build before the
@@ -144,3 +187,10 @@ the guard the suite prints the FAIL of row W1 and dies at row W2.
    there before, which is how issue 1919 found the abort). It is still registered in `hcases`
    alone: Open 8 of issue 1919 (one row for the list of calls that met a dialog) stands
    before it goes into `dcases`, and that registration is the driver's to make.
+5. **A window opened from inside the walk costs the selection** (the verifier's L2, both
+   builds). With x1 selected and a replacement of the proc `netlist` that opens a window,
+   nothing is selected in the first window afterwards: `netlist_sel_back()` runs before
+   `window_release()`, sees another window current and frees what it had parked; the colour
+   of the Netlist button is set through `xctx` at that moment too, on the opened window.
+   The shipped proc opens no window. The cure would be to go back to the held window before
+   the selection is put back. Not made in the close pass.

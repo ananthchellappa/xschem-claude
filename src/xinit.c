@@ -40,6 +40,9 @@ typedef int myproc(
 /* variables for handling multiple windows/tabs */
 static Xschem_ctx *save_xctx[MAX_NEW_WINDOWS]; /* save pointer to current schematic context structure */
 static char window_path[MAX_NEW_WINDOWS][WINDOW_PATH_SIZE];
+/* issue 1924: 1 for a window whose redraw-only visit switch_window() refused while another
+ * window was busy; windows_redraw_owed() pays */
+static char redraw_owed[MAX_NEW_WINDOWS];
 /* Win-path of the tab whose content is currently shown on the SHARED .drw canvas (issue 0073
  * animated-highlight). Tabs (empty top_path) all render to the one .drw X window (see the
  * xctx->window = save_xctx[0]->window assignment below), so exactly ONE of them is visible at a
@@ -2559,7 +2562,16 @@ static int switch_window(int *window_count, const char *win_path, int tcl_ctx)
   char my_win_path[80];
   Tk_Window tkwin=NULL;
   dbg(1, "switch_window(): win_path=%s tcl_ctx=%d\n", win_path, tcl_ctx);
-  if(xctx->semaphore) return 1; /* some editing operation ongoing. do nothing */
+  if(xctx->semaphore) {
+    /* issue 1924: a redraw-only visit that is refused because the current window is busy is
+     * OWED to the window that asked (its Expose is not served anywhere else): noted here,
+     * paid by windows_redraw_owed() when the busy window is free again */
+    if(!tcl_ctx && win_path) {
+      n = get_tab_or_window_number(win_path);
+      if(n >= 0 && n < MAX_NEW_WINDOWS && save_xctx[n] && save_xctx[n] != xctx) redraw_owed[n] = 1;
+    }
+    return 1; /* some editing operation ongoing. do nothing */
+  }
   if(!win_path) {
     dbg(0, "switch_window(): no filename or window path given\n");
     return 1;
@@ -3028,6 +3040,76 @@ static void detach_tab(int *window_count, const char *win_path)
   xctx = cur;                /* restore the active context */
 }
 
+/* A WINDOW THAT IS BUSY IS NOT CLOSED (issue 1924).
+ * What a user did: Netlist, the alert about a missing schematic is up, and the close button of
+ * that same window is pressed, then OK: every xschem window was gone (`free(): invalid
+ * pointer`), from the menu and from the `n` key alike. The window's count was up (a command
+ * was under way in it and its dialog was waiting), the close took the window from under the
+ * command, and the command came back into another one. A raised count never stopped a close.
+ * Answers 1, with one line in the session window that says what to do, when `ctx` is busy;
+ * the caller then closes nothing. A window with its count at 0 closes as it always did.
+ * Asked at the very top of destroy_window() and destroy_tab(), and by the `exit` arm of the
+ * dispatcher (scheduler.c) before it moves anything: every close of a window or a tab passes
+ * one of the three. Rows C of tests/headless/test_netlist_holds_window_1924.tcl. */
+int window_close_refused(Xschem_ctx *ctx)
+{
+  const char *msg = "Close: this window is busy, a dialog of the command under way in it "
+                    "is waiting for its answer. Answer the dialog first, then close the window.";
+
+  if(!ctx || !ctx->semaphore) return 0;
+  dbg(1, "window_close_refused(): %s: semaphore=%d\n", ctx->current_win_path, ctx->semaphore);
+  if(has_x) tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "} error}", NULL);
+  else dbg(0, "%s\n", msg);
+  return 1;
+}
+
+/* the context a window path names, or NULL */
+static Xschem_ctx *window_path_ctx(const char *win_path)
+{
+  int n;
+
+  if(!win_path) return NULL;
+  if(xctx && !strcmp(win_path, xctx->current_win_path)) return xctx;
+  n = get_tab_or_window_number(win_path);
+  return (n >= 0 && n < MAX_NEW_WINDOWS) ? save_xctx[n] : NULL;
+}
+
+/* WHAT A BUSY WINDOW REFUSED IS MADE GOOD WHEN IT IS FREE AGAIN (issue 1924).
+ * While a window is held (its count is up) switch_window() refuses the redraw-only visit an
+ * Expose of ANOTHER window asks for, and that window keeps what was drawn over it: after a
+ * netlist from the menu with its alert, a window that had been covered and uncovered meanwhile
+ * stayed unpainted, also after the alert was answered and after the pointer entered it.
+ * Each window noted by switch_window() gets one Expose of its whole canvas here, through
+ * callback(), which is the engine's own redraw-only visit: there, the saved picture copied to
+ * the window, and back. Nothing else is done to it.
+ * Not while the current window is still busy (the visit would be refused again and noted
+ * again), and not while the current context has no drawing area to come back to.
+ * Called by window_release() (scheduler.c). A walk started by a key is still inside callback()
+ * when it ends, with that window's count up: its debts stay noted until the next call. */
+void windows_redraw_owed(void)
+{
+  int i, n;
+  Xschem_ctx *c;
+
+  if(!has_x || !xctx) {
+    memset(redraw_owed, 0, sizeof(redraw_owed));
+    return;
+  }
+  if(xctx->semaphore) return;
+  n = get_tab_or_window_number(xctx->current_win_path);
+  if(!(xctx->top_path && xctx->top_path[0]) && n > 0 &&
+     strcmp(window_path[n], main_window_ctx_path())) return; /* a tab that is not in front */
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    if(!redraw_owed[i]) continue;
+    redraw_owed[i] = 0;
+    c = save_xctx[i];
+    if(!c || c == xctx) continue;
+    /* a tab that is not in front has no picture on the screen */
+    if(!(c->top_path && c->top_path[0]) && strcmp(window_path[i], main_window_ctx_path())) continue;
+    callback(window_path[i], Expose, 0, 0, 0, c->xrect[0].width, c->xrect[0].height, 0);
+  }
+}
+
 static void destroy_window(int *window_count, const char *win_path, int dr)
 {
   int i, n;
@@ -3038,6 +3120,7 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
   /* issue 1720: 1 while the UNSAVED prompt of the window in that place is up -- see the guard below */
   static char asking[MAX_NEW_WINDOWS];
   Tk_Window tkwin=NULL;
+  if(window_close_refused(window_path_ctx(win_path))) return; /* issue 1924 */
   savectx = xctx;
   if(*window_count) {
     int close = 0;
@@ -3209,6 +3292,7 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
 static void destroy_tab(int *window_count, const char *win_path)
 {
   int i, n, prev;
+  if(window_close_refused(window_path_ctx(win_path))) return; /* issue 1924 */
   if(*window_count) {
     int close = 0;
     dbg(1, "new_schematic() destroy_tab\n");

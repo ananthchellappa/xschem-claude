@@ -1322,6 +1322,9 @@ group W {
     # held window is not left by a switch: the stand-in lets it go first. The
     # arm then goes back to the window it was asked in (window_release(),
     # src/scheduler.c), so each window's selection is read in that window.
+    # This stand-in zeroes the count itself, so nothing here holds that the release
+    # lowers it: row S11 of test_netlist_holds_window_1924 does (a window opened
+    # from inside the walk, no zeroing).
     set ::w_other $W1
     set ::w_mid {}
     rename ::netlist ::netlist_1923
@@ -1339,12 +1342,12 @@ group W {
     xschem new_schematic switch $W1
     set b [sel_state]
     xschem new_schematic switch $W2
-    set left [list [xschem get lastsel] [xschem get semaphore]]
+    set left [xschem get lastsel]
     xschem new_schematic destroy $W2 force ; update
     check "W fixture: two windows on the same sheet, one instance selected in the first and eight objects in the second; the driver of the netlist asked in the second ended with the first one current, and afterwards the window it was asked in is the current one again (issue 1924)" \
         [list [expr {$W1 ne $W2}] [lindex $a 0] $n2 [lindex $n 0] [expr {$::w_mid eq $W1}] [expr {$now eq $W2}]] {1 1 8 0 1 1}
     check "W the window the netlister ended in keeps its own selection: nothing of the other window's is put into it" $b $a
-    check "W the window the netlist was asked in has nothing selected then: what was parked is freed, not handed to another window, and its count is 0" $left {0 0}
+    check "W the window the netlist was asked in has nothing selected then: what was parked is freed, not handed to another window" $left 0
     xschem unselect_all
 }
 

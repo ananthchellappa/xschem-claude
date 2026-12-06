@@ -1079,6 +1079,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   back), prints the row about what is current THEN, and invokes the button. A row whose
   old-tree outcome is the death of the process is printed from that timer, before the
   button, or the old tree shows nothing at all (issue 1924).
+- **A row that claims a visit reads where the hand is.** "The pointer is in the other
+  window and nothing moved" passes just as well when the warp went nowhere: read `winfo
+  containing` of the pointer, `[focus]`, the new size or the covered picture inside the
+  same timer, and put it in the row (the verifier of issue 1924 found five rows without).
+- **The count while an alert is up depends on who started the command**: 1 from a menu or
+  a script, 2 from a key (`callback()` holds the window too). And the session window takes
+  other lines than the one a row waits for (`window N activated: ...`): a wrapper of
+  `ciw_echo` keeps the lines by their first word.
 
 ## 5. Registration, gates and flakes
 

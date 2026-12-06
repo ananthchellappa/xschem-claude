@@ -198,3 +198,82 @@ of CLAUDE.md run first: no band, no file or reservation of that number in any cl
 question (nothing new on screen). `src/callback.c`, `src/xinit.c` and CLAUDE.md are unchanged.
 
 Time: 06:36 to 07:16, 40 minutes of the 50.
+
+## Close pass
+
+After the verifier (`/home/analog/gbs15/driver/verify_N.md`, on commit `f3ccdcdb7`). 07:33 to
+08:01 (28 minutes of the 40). Work left uncommitted. Probes of this pass: `/home/analog/gbs15/N/vq.tcl`, `vq3.tcl`,
+`vq4.tcl` (the verifier's, pointed at my folder, `vq.tcl` with two steps more: File > Close
+and Quit), logs in `/home/analog/gbs15/N/cp/` (`before_*` on the committed build, `after_*`).
+
+**M1, the close button of the netlisting window: CURED.** On the committed build, each with
+rc=134: the close button of a second window that netlists, from the menu and from the `n`
+key; of the main window that netlists, tabs off and on. File > Close and Quit during the
+alert: alive, nothing closed (their walk up the hierarchy is refused by `xschem go_back`).
+Built: `window_close_refused()` (`src/xinit.c`) answers 1 for a context whose count is up
+and puts one line in the session window (`ciw_echo`; stderr without a display):
+"Close: this window is busy, a dialog of the command under way in it is waiting for its
+answer. Answer the dialog first, then close the window." It is asked at the very top of
+`destroy_window()` and `destroy_tab()` (through `window_path_ctx()`, the context a path
+names) and at the top of the `exit` arm of the dispatcher. There is no one door: the `exit`
+arm swaps the main window's sheet into another window before it reaches
+`destroy_window()`, and ends the process without reaching it. After: all four alive, the
+window there, the netlist written. Quit during the alert: closes nothing, says nothing,
+alive, as before (rows W24, T24). Not probed: Quit while an alert is up at the top sheet;
+the tab menu's Close (same arm). `destroy_all_windows()` / `destroy_all_tabs()` unchanged.
+
+**M2, the other window unpainted after the netlist: CURED for the menu road.**
+`switch_window()` notes the window whose redraw-only visit it refuses (`redraw_owed[]`);
+`windows_redraw_owed()` (`src/xinit.c`), called by `window_release()` after the count is
+lowered, sends each such window one Expose of its whole canvas through `callback()`: the
+engine's own visit, the saved picture copied, the context back. Not while the current
+window is still busy, not from a tab that is not in front. The verifier's pixel probe
+(`cp/after_q3_menu.log`): `same_as_before=1` after the alert and after the pointer enters
+(0 on the committed build); still 0 WHILE the alert is up. **Key road
+(`cp/after_q3_key.log`): unchanged, 0 afterwards**, as on both builds before: that walk
+ends inside `callback()` with its count up, so the debt stays noted. One call of
+`windows_redraw_owed()` at the end of `callback()` would serve it; not made, as told.
+
+**M3, the release has a row: DONE.** Row S11 (both arms): a replacement of the proc
+`netlist` opens a window, so another context is current when the driver returns; the count
+is lowered on the held window, which is current again, and the opened window's count is 0.
+Mutants, each a temporary edit of `window_release()` undone and checked with `cmp` against
+the kept copy (`scheduler.c.keep`), then rebuilt: A, no way back and no owed redraw: S11 red
+on both arms, WP2 and TP2 red; B, the count lowered on `xctx`: S11 (and S12) red. The W row
+of `test_netlist_keeps_selection_1923` no longer claims the count (its stand-in zeroes it).
+
+**Low.** L3: every visit is read back before its row claims it (`ptr_win`, `[focus]`, the
+size, the covered picture), CURED. L5: the `skip:` lines say what is true now. L1: LEFT with
+a row: inside the hold `xschem descend` answers 0 and `xschem get descend_error` says `busy`
+(row S12); making it raise the sentence would change its documented answer (1 or 0). L2 (a
+window opened inside the walk costs the selection): LEFT, Open 5 of issue 1924.
+
+**Seen on the way.** The picture rows sit before the resize rows: a window resized while it
+is not the current one keeps the engine's old size (Open 3), and its picture after an
+Expose is then not the one from before.
+
+**Suites of the close pass** (all ALL PASS; h = `--nogui`, d = private Xvfb; logs
+`/home/analog/gbs15/N/suites/*.K.log`, `*.L.log`): `test_netlist_holds_window_1924` h 14
+checks (8 skips), d 124 checks three runs of three; as the regression driver starts it
+(`e_t1_Kh.txt`, `e_t1_Kd.txt`): h `T1-PASS` 14, d `T1-PASS` 124.
+`test_netlist_keeps_selection_1923` h 146, d 159. `test_walks_leave_window_1916` h 151,
+d 212. `test_ase_find_var_1909` h 184, d 296. `test_placement_preview_doors` h 210, d 212.
+`test_raw_read_dispatch` h 139, d 139. `test_issue_stamp` h 102, d 102.
+`test_registered_banner_1626` h 10. `test_no_untitled_litter` h 21, d 21.
+Every registered suite that names a close door (`xschem exit`, `new_schematic destroy`,
+`close_schematic_window`, `quit_xschem`, `WM_DELETE_WINDOW`, `main_window_close`; the list
+with its arms is `/home/analog/gbs15/N/close_suites.txt`), on the arms it is registered on:
+31 runs on a display and 19 without, beside the ones named above, none red, none timed
+out. The 25 suites of that list that no list registers were not run.
+`tclsh tests/headless/issue_stamp.tcl`: `ok (0 problems)`; issue 1924's stamp is `open=5`.
+`git status --short`: no `~` file. `wc -m CLAUDE.md`: 39991. Build: serial `make -C src`
+after the header change (`make3.log`), no warning beyond the tree's `discards 'const'` ones;
+after the mutants `src/scheduler.c` is byte for byte the kept copy (`cmp`) and was rebuilt
+(`make4.log`).
+
+Files of the close pass: `src/xinit.c` (`redraw_owed[]`, the note in `switch_window()`,
+`window_close_refused()`, `window_path_ctx()`, `windows_redraw_owed()`, the first line of
+`destroy_window()` and of `destroy_tab()`), `src/xschem.h` (two prototypes),
+`src/scheduler.c` (the `exit` arm, `window_release()`), the two suites, issue 1924,
+`doc/claude/TEST_LESSONS.md`, this receipt. `src/callback.c` unchanged.
+

@@ -22,6 +22,13 @@
 #       Enter is the X server's own), the alert's button invoked, a key sent with
 #       the focus read back first.
 #   T   the same with the tabbed interface on, the other window a detached tab.
+#       In both bands, since the close pass: the other window covered and uncovered
+#       while the alert is up shows afterwards the picture it showed before; the
+#       close button of the netlisting window (the first window and a window of
+#       its own, from the menu and from the n key) and Quit, pressed while the
+#       alert is up, close nothing and say what to do; the same button closes the
+#       window when no command is under way. Band S: a window opened from inside
+#       the walk (row S11, window_release()'s way back).
 #
 # ROWS THE TREE BEFORE THE GUARD CANNOT SHOW RED: it does not fail them, it ends
 # (the netlister returns into the other window and frees what is no block). Those
@@ -78,6 +85,9 @@ lappend ::pathlist [file join $scratch lib]
 set ::netlist_dir [file join $scratch out]
 set TOP [file join $scratch top.sch]
 set OTHER [file join $scratch other.sch]
+## the same sheet as top under another name, for a second window that netlists
+wfile [file join $scratch topb.sch] "$head\nN -200 100 -100 100 {lab=A}\nC {sub.sym} 0 0 0 0 {name=x1}"
+set TOPB [file join $scratch topb.sch]
 ## an unreadable schematic for sub: the alert of the list and of the print, which
 ## load only a file that is there. Made for those rows and removed after them.
 set SUBSCH [file join $scratch lib sub.sch]
@@ -198,6 +208,52 @@ V {}\nS {}\nF {}\nE {}\nB 5 -10 -10 10 10 {name=A dir=in}"
     check "S10 while the hierarchy list, the hierarchical print and hier_instances load the sheet of a block their window is held: the count read by is_xschem_file, which load_schematic() asks for every sheet (answered, inside, afterwards)" \
         $got {{list 0 1 0} {print 0 1 0} {instances 0 1 0}}
     xschem load $TOP
+
+    ## A WINDOW OPENED FROM INSIDE THE WALK: the Tcl proc `netlist` opens one, so another
+    ## window is current when the driver returns. The count is lowered on the window the
+    ## netlist was asked in, and that window is the current one again (window_release()).
+    set w0 [xschem get current_win_path]
+    set ::S_mid {}
+    rename netlist __netlist_1924
+    proc netlist {args} {
+        set r [uplevel 1 [linsert $args 0 __netlist_1924]]
+        if {$::S_mid eq {}} {
+            xschem load_new_window $::OTHER
+            set ::S_mid [list [xschem get current_win_path] [sem] [file tail [xschem get schname]]]
+        }
+        return $r
+    }
+    if {$GUI} { test_dialog_answer {.alert.b1} { xschem netlist } } else { xschem netlist }
+    set after [list [expr {[xschem get current_win_path] eq $w0}] [file tail [xschem get schname]] [xschem get currsch] [sem]]
+    rename netlist {}
+    rename __netlist_1924 netlist
+    set neww [lindex $::S_mid 0]
+    set s2 -
+    if {$neww ne {} && $neww ne $w0} {
+        xschem new_schematic switch $neww
+        set s2 [sem]
+        xschem set_modify 0
+        xschem new_schematic destroy $neww {}
+        if {$GUI} { update }
+    }
+    check "S11 a window opened from inside the walk is the current one when the driver returns (its sheet, its count 0): afterwards the window the netlist was asked in is the current one again, on its sheet at the top, its count lowered to 0, and the opened window's count is 0" \
+        [list [expr {$neww ne {} && $neww ne $w0}] [lrange $::S_mid 1 2] $after $s2] {1 {0 other.sch} {1 top.sch 0 0} 0}
+    check "S11 fixture: after the opened window was closed the first one is current again" [xschem get current_win_path] $w0
+
+    ## a verb that refuses a busy window, asked from inside a replacement of that proc:
+    ## `xschem descend` answers 0 and says why
+    set ::S_desc {}
+    rename netlist __netlist_1924
+    proc netlist {args} {
+        set r [uplevel 1 [linsert $args 0 __netlist_1924]]
+        if {$::S_desc eq {}} { set ::S_desc [list [xschem descend -inst x1] [lindex [xschem get descend_error] 0] [xschem get currsch]] }
+        return $r
+    }
+    if {$GUI} { test_dialog_answer {.alert.b1} { xschem netlist } } else { xschem netlist }
+    rename netlist {}
+    rename __netlist_1924 netlist
+    check "S12 `xschem descend` asked from inside a replacement of the proc `netlist` (the window is held): it answers 0, `xschem get descend_error` says busy, and the walk stays on its sheet" \
+        [list $::S_desc [xschem get currsch] [sem]] {{0 busy 0} 0 0}
     netclean
 }
 
@@ -208,12 +264,31 @@ if {!$GUI} {
     foreach b {W T} {
         puts "skip: $b the netlist from the menu bar with the pointer entering the other window while the alert is up (no display: there is no second window, no pointer and no alert)"
         puts "skip: $b the same with a click, with the keyboard focus (mouse_follows_focus off), from `xschem netlist`, for the hierarchy list and the hierarchical print (no display)"
-        puts "skip: $b the other window is repainted and usable afterwards (no display)"
+        puts "skip: $b the other window is usable afterwards, and shows the picture it showed before when it was covered and uncovered while the alert was up (no display: there are no pixels)"
+        puts "skip: $b the close button of the netlisting window, and Quit, while the alert is up (no display: there is no close button and no alert)"
     }
 } else {
 
 proc warp {w {x 80} {y 80}} { event generate $w <Motion> -warp 1 -x $x -y $y; update }
 proc cur {} { xschem get current_win_path }
+## the widget under the pointer: a visit that did not take place must not pass
+proc ptr_win {} { winfo containing [winfo pointerx .] [winfo pointery .] }
+## the pixels of a canvas, as the screen has them
+set HAVE_IMPORT [expr {[auto_execok import] ne {}}]
+proc shot {w} { update; lindex [exec sh -c "import -silent -window [winfo id $w] rgb:- | md5sum"] 0 }
+## the canvas of the window that netlists (the first window, unless a row says otherwise)
+set ::NW .drw
+proc nw_menubar {} { expr {$::NW eq {.drw} ? {.menubar} : "[winfo toplevel $::NW].menubar"} }
+## what the session window is told (the refusal of a close is one line there)
+set ::C_said {}
+if {[info procs ciw_echo] ne {}} {
+    rename ciw_echo __ciw_echo_1924
+    proc ciw_echo {line {tag {}}} {
+        if {[string match "Close:*" $line]} { lappend ::C_said $line }
+        __ciw_echo_1924 $line $tag
+    }
+}
+set BUSY_CLOSE "Close: this window is busy, a dialog of the command under way in it is waiting for its answer. Answer the dialog first, then close the window."
 ## bounded wait for a condition (an expression of the caller's globals)
 proc wait_for {expr_ {ms 3000}} {
     set t0 [clock milliseconds]
@@ -225,10 +300,10 @@ proc wait_for {expr_ {ms 3000}} {
 }
 ## the pointer back in the first window, the keyboard there, that window current
 proc park {} {
-    warp .drw 60 300
-    focus -force .drw; update
-    wait_for {[xschem get current_win_path] eq {.drw} && [focus] eq {.drw}}
-    if {[cur] ne {.drw}} { xschem new_schematic switch .drw; update }
+    warp $::NW 60 300
+    focus -force $::NW; update
+    wait_for {[xschem get current_win_path] eq $::NW && [focus] eq $::NW}
+    if {[cur] ne $::NW} { xschem new_schematic switch $::NW; update }
 }
 ## the count of the other window, read there, and back
 proc sem_other {} {
@@ -249,35 +324,58 @@ proc hand {visit row t0} {
     if {[winfo exists .alert.b1] && [winfo viewable .alert.b1]} {
         incr ::H_alerts
         if {$::H_alerts == 1} {
+            ## ::H_done: the visit took place (read where the pointer or the focus IS)
+            set ::H_done 1
             switch -- $visit {
                 none  {}
-                enter { warp $::O 80 80 }
+                enter { warp $::O 80 80; set ::H_done [expr {[ptr_win] eq $::O}] }
                 click { warp $::O 80 80
                         event generate $::O <ButtonPress-1> -x 80 -y 80
-                        event generate $::O <ButtonRelease-1> -x 80 -y 80; update }
-                focus { focus -force $::O; update; wait_for {[focus] eq $::O} }
+                        event generate $::O <ButtonRelease-1> -x 80 -y 80; update
+                        set ::H_done [expr {[ptr_win] eq $::O}] }
+                focus { focus -force $::O; update; set ::H_done [wait_for {[focus] eq $::O}] }
                 resize { wm geometry [winfo toplevel $::O] 560x440; update
-                         wait_for {[winfo width [winfo toplevel $::O]] == 560} }
+                         set ::H_done [wait_for {[winfo width [winfo toplevel $::O]] == 560}] }
+                cover { ## another window covers the other xschem window and goes away
+                        toplevel .cover -bg red; wm overrideredirect .cover 1
+                        wm geometry .cover 520x460+790+30; raise .cover; update
+                        set ::H_done [wait_for {[shot $::O] ne $::P_ref}]
+                        destroy .cover; update }
+                close { ## the close button of the netlisting window: its window manager protocol
+                        set ::C_said {}
+                        catch {uplevel #0 [wm protocol [winfo toplevel $::NW] WM_DELETE_WINDOW]}; update
+                        set ::H_done [list [winfo exists $::NW] $::C_said] }
+                quit  { set ::C_said {}
+                        catch {quit_xschem}; update
+                        set ::H_done [list [winfo exists $::NW] [winfo exists $::O]] }
             }
             update
             set ::H_mid [list [cur] [file tail [xschem get schname]] [sem]]
             if {$row ne {}} {
-                check "$row while the alert is up and the hand is in the other window ($visit), the window the walk was started in is still the current one, on the sheet the walk has reached, its count up" \
-                    [list [lindex $::H_mid 0] [lindex $::H_mid 2]] {.drw 1}
+                switch -- $visit {
+                    close   { set what "the close button of the netlisting window is pressed: the window is there, the session window has the one line that says what to do"; set exp [list 1 [list $::BUSY_CLOSE]] }
+                    quit    { set what "Quit is asked: both windows are there"; set exp {1 1} }
+                    cover   { set what "another window covered the other xschem window (its picture was not the one from before) and went away"; set exp 1 }
+                    default { set what "the hand is in the other window ($visit: read from where the pointer, the focus or the size is)"; set exp 1 }
+                }
+                ## a key's work holds the window too (callback()): 2 on that road
+                check "$row while the alert is up, $what, and the window the walk was started in is still the current one, its count up" \
+                    [list [lindex $::H_mid 0] [lindex $::H_mid 2] $::H_done] [list $::NW [expr {$::H_start eq {key} ? 2 : 1}] $exp]
             }
         }
         .alert.b1 invoke
     } elseif {[clock milliseconds] - $t0 > 30000} { set ::H_state timeout; return }
     set ::H_timer [after 50 [list hand $visit $row $t0]]
 }
-## one walk with one visit. start: menu | script | list | print
+## one walk with one visit. start: menu | key (n typed on the canvas) | script | list | print
 proc walk {start visit row} {
     set ::H_alerts 0; set ::H_mid {}; set ::H_state ok
     set ::H_start $start; set ::H_visit $visit
     netclean
     set ::H_timer [after 50 [list hand $visit $row [clock milliseconds]]]
     switch -- $start {
-        menu   { .menubar invoke Netlist }
+        menu   { [nw_menubar] invoke Netlist }
+        key    { event generate $::NW <Key> -keysym n }
         script { xschem netlist }
         list   { set ::H_list [xschem list_hierarchy] }
         print  { xschem hier_psprint [file join $::scratch out h.ps] }
@@ -365,6 +463,22 @@ foreach {B tabs} {W 0 T 1} {
         set ::mouse_follows_focus 1
         after_walk ${B}8 "mouse_follows_focus off, the other window's canvas is given the keyboard focus while the alert is up" $before {top.spice}
 
+        ## THE PICTURE of the other window: covered and uncovered while the alert is up, it
+        ## is not repainted then (the first window is held); when the netlist has ended it
+        ## shows what it showed before (windows_redraw_owed(), src/xinit.c). Before the
+        ## resize rows: a window resized while it is not the current one keeps the engine's
+        ## old size (issue 1924, Open), and its picture is then not the one from before
+        if {!$::HAVE_IMPORT} {
+            puts "skip: $B the other window's picture after a netlist during which it was covered and uncovered (no `import` on PATH to read a window's pixels)"
+        } else {
+            park
+            set ::P_ref [shot $::O]
+            walk menu cover ${B}P1
+            set same [wait_for {[shot $::O] eq $::P_ref}]
+            check "${B}P2 Netlist from the menu bar, the other window covered and uncovered while the alert is up: when the netlist has ended the other window shows the picture it showed before, with the pointer where it was" \
+                [list $::H_state $::H_alerts [cur] $same] {ok 1 .drw 1}
+        }
+
         ## the other window resized by its border while the alert is up. Its Expose is not
         ## served while the first window is held (as under a key's dialog); the row holds
         ## that the window takes the pointer and draws afterwards. Its picture in between
@@ -392,6 +506,44 @@ foreach {B tabs} {W 0 T 1} {
             after_walk ${B}16 "`xschem hier_psprint`, the pointer enters the other window while the first of its two alerts is up" $before {h.ps} 2
         }
         sub_unreadable 0
+
+        ## THE CLOSE BUTTON OF THE NETLISTING WINDOW while its alert is up, and Quit
+        walk menu close ${B}19
+        check "${B}20 Netlist from the menu bar, the close button of that same window pressed while the alert is up, OK: xschem is alive (THE TREE BEFORE THIS GUARD ENDS HERE: free(): invalid pointer, exit 134), the netlist is written, the window is there and current at its top sheet, the count is 0 in both windows" \
+            [list $::H_state $::H_alerts [netfiles] [winfo exists .drw] [cur] [xschem get currsch] [sem] [sem_other]] {ok 1 top.spice 1 .drw 0 0 0}
+        park
+        walk key close ${B}21
+        check "${B}22 the same with the netlist started by the n key" \
+            [list $::H_state $::H_alerts [netfiles] [winfo exists .drw] [cur] [xschem get currsch] [sem] [sem_other]] {ok 1 top.spice 1 .drw 0 0 0}
+        park
+        walk menu quit ${B}23
+        check "${B}24 Quit asked while the alert of a netlist from the menu bar is up: nothing is closed, xschem is alive, the netlist is written, the count is 0 in both windows" \
+            [list $::H_state $::H_alerts [netfiles] [winfo exists .drw] [winfo exists $::O] [cur] [sem] [sem_other]] [list ok 1 top.spice 1 1 .drw 0 0]
+
+        ## the netlisting window is the SECOND one (a window of its own): its close button
+        ## runs another door (xschem new_schematic destroy <window>)
+        set first .drw
+        xschem new_schematic switch $::O; xschem set_modify 0
+        xschem load $::TOPB; update
+        set ::NW $::O; set ::O $first
+        park
+        walk menu close ${B}25
+        check "${B}26 the second window netlists (from its own menu bar) and its close button is pressed while the alert is up: alive (the tree before this guard ends here too), written, the window is there and current at its top sheet, the count is 0 in both windows" \
+            [list $::H_state $::H_alerts [netfiles] [winfo exists $::NW] [cur] [xschem get currsch] [sem] [sem_other]] [list ok 1 topb.spice 1 $::NW 0 0 0]
+        park
+        walk key close ${B}27
+        check "${B}28 the same with the netlist started by the n key in the second window" \
+            [list $::H_state $::H_alerts [netfiles] [winfo exists $::NW] [cur] [xschem get currsch] [sem] [sem_other]] [list ok 1 topb.spice 1 $::NW 0 0 0]
+        ## a window that is not busy closes as it always did: the same button, pressed now
+        set ::C_said {}
+        set top2 [winfo toplevel $::NW]
+        xschem set_modify 0
+        catch {uplevel #0 [wm protocol $top2 WM_DELETE_WINDOW]}; update
+        set gone [expr {![winfo exists $top2]}]
+        set ::NW .drw
+        park
+        check "${B}29 the same close button pressed when no command is under way closes the window, with no line about a busy window, and the first window is the current one" \
+            [list $gone $::C_said [cur] [file tail [xschem get schname]]] {1 {} .drw top.sch}
     }
 }
 set ::tabbed_interface 0

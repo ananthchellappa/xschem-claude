@@ -1918,6 +1918,8 @@ static void window_release(Xschem_ctx *held)
       dbg(0, "xschem: the command was started in window %s and ended in %s, which stays current\n",
           held->current_win_path, xctx->current_win_path);
   }
+  /* the windows whose Expose was refused while this one was held are repainted now */
+  windows_redraw_owed();
 }
 
 /* `xschem a...` commands, moved verbatim from the xschem() dispatcher
@@ -4021,6 +4023,12 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *exit_status = "0";
 
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* issue 1924: a busy window is not closed, and it is not swapped into another window
+       * and closed there either: refused before anything moves (window_close_refused(), xinit.c) */
+      if(window_close_refused(xctx)) {
+        Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
+        return TCL_OK;
+      }
       for(i = 2; i < argc; ++i) {
         if(!strcmp(argv[i], "closewindow")) closewindow = 1;
         if(!strcmp(argv[i], "force")) force = 1;
