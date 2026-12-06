@@ -5,12 +5,13 @@
 Stage D of the batch `doc/claude/left_1915_batch/`. It cures item 13 of issue 1915 and what
 crews A, B and C of the same batch handed over (suites that leave files in the tree they run
 in, suites that give no verdict under `tests/headless/run_suites.sh`). Item 14 of issue 1915
-and the two suites of the driver's baseline run are the second pass of this stage: they are
-**open** here, see "Open" below.
+and the two suites of the driver's baseline run are the second pass of this stage: see
+"Second pass" below.
 
-Nothing under `src/` changed. Every red row of this stage turned out to be the row, its
-fixture or its launcher, with one exception that is the product and is the user's to decide
-(`G2sens`, below). The measurements, the probes and the runs are in
+Nothing under `src/` changed, in either pass. Every red row of this stage turned out to be
+the row, its fixture or its launcher, with three exceptions that are the product: `G2sens`
+(the user's to decide), an abort the second pass ran into, and what the OP Analyzer does
+with a solve that is not answered (both under "Open"). The measurements, the probes and the runs are in
 `doc/claude/left_1915_batch/receipts/D-fix.md`.
 
 ## Item 13: for each red row, the product or the row
@@ -171,8 +172,8 @@ The seven that touch a simulator were green with either one first on PATH.
 - `test_rdw_seam_1245`: row G3b red on both arms.
 - `test_rdw_window_1245`: rows K7 and K8 red on the display arm (its tooltip rows are a
   known flake besides).
-- `test_raw_read_dispatch`: green without a display, did not end in 400 s on the display
-  arm (killed by the bound).
+- `test_raw_read_dispatch` on the display arm: it no longer stalls (second pass, below)
+  and now dies in a product abort (Open, item 1). It is registered in `hcases` alone.
 - `test_close_with_viewer`, `test_viewer_title`: skip themselves without Tk; on a display
   they die copying a fixture whose path is empty (a results file that is not in the tree).
 - `test_graph_context`: green on a display, no verdict without one (a Tcl error), no
@@ -186,6 +187,80 @@ The seven that touch a simulator were green with either one first on PATH.
   editor's gestures and the rest) were not measured. `tests/wire_stub_netlabel.tcl` is green
   and prints the banner now, and was left out of the lists: it is not of these families.
 
+## Second pass: rows that need a quiet machine
+
+Item 14 of issue 1915, the two suites of the driver's baseline run, and
+`test_raw_read_dispatch`. For each the question was: does the row wait a fixed time for
+something that is slower on a loaded machine, read the pointer or the clock, or does the
+product give up too early? The probes, the runs and the load beside each run are in
+`doc/claude/left_1915_batch/receipts/D1b-fix.md`.
+
+- **`test_placement_preview_doors` and `test_paste_modify_flag_0244` did not finish on the
+  display arm: the suites, and it was never the load.** Each sat in a modal dialog nobody
+  answered: the text dialog of `xschem place_text` (`enter_text`; rows B6 and E2), and in
+  the doors suite Tk's file chooser of `xschem add_image` as well (row B9). The rows were
+  written on the arm without a display, where the dialog cannot open, and their comments
+  say so ("the cancelled dialog case"). Measured: the second suite sat in `tkwait` from its
+  second second until the bound killed it. New helper `test_dialog_answer`
+  (`tests/headless/scratch.tcl`): it runs the command while a poll in the event loop
+  presses the dialog's button once it has been on the screen for two polls. The wait ends
+  when the button is there; a command that has not returned within the bound is the
+  outcome `timeout`, and the poll then takes the dialog down. The three rows press Cancel,
+  which is the case they are about, and each has a new row beside it that says which of
+  the two happened (`answered` on a display, `nodialog` without one), so neither arm
+  passes by the dialog not being there. Both suites end in a few seconds on a display.
+  Section H of the doors suite holds the helper itself: `nodialog` for a script that
+  opens none, an error of the script raised again, `timeout` when the button never comes,
+  and no poll left behind in any of the three.
+- **`test_raw_read_dispatch` did not end on the display arm: the suite twice, and behind
+  that the product.** It sat in the `alert_` of a `saveas` that cannot write (row SC06;
+  `save_schematic()`), and behind that in the alert of a netlist over a symbol whose
+  schematic is not there (SYMP06). Its `pcall` now answers an alert through the same
+  helper, for every call it makes, with the real `alert_` still running; rows SC06c and
+  SYMP06b assert the outcome on both arms. With both alerts answered the suite reaches a
+  product defect on the display arm (Open, item 1).
+- **`test_wave_subwindows` row SWK17: the row read the pointer.** An entry of a posted
+  menu that lies under the real pointer reads `active`; `tk_popup` maps the menu where the
+  click was, and the row's events are synthetic and move no pointer. `sk_park` takes the
+  pointer to a corner of the screen with no window of the application in it; `sk_rmb` parks
+  before it posts, looks again once the menu is up, and a new row counts the readings that
+  could not be taken that way. The block puts the pointer back where it found it. Shown
+  red on the committed text by leaving the real pointer where the Delete entry comes up
+  (`{Delete Trace} active` on the first strip), green with the same pointer after the cure.
+  The count the suite expects on the display arm moved by the one row.
+- **`test_preview_name_inject_1601` rows B14 and B16: a fixed 100 ms, not the 6 s.** The
+  helper `drv` started 100 ms after it was scheduled and took the Open dialog as it found
+  it. `load_file_dialog` creates the file list long before `setglob` fills it, and its
+  construction enters the event loop in between; when the 100 ms end in there `drv` finds
+  the list without the file, records NOTLISTED and closes the dialog. Shown by starting
+  `drv` at once: the same two rows red as in the baseline run, nothing else. `drv` now
+  waits for what a person needs before the click, the list on the screen with the file in
+  it, with a bound, and records by name what was missing when the bound ends (NODIALOG,
+  NOTSHOWN, NOTLISTED); B14's got side carries that name.
+- **`test_opa_window` rows L13 and L14b: the path is confirmed, the 5 s guess is not.**
+  The suite gives its analyzers 60 s for a solve (`::opa::solve_timeout_ms` at its head,
+  since before this batch), not the product's 5. As the machine was, the solve after
+  choosing ID was answered in about 10 ms. With that one request's limit set to 1 ms the
+  suite reads exactly what the baseline run scored: L13 `{normal readonly 0.850}`, L14
+  green, L14b `{0 1}`, nothing else red. So the path is an answer that did not come:
+  `opa::_solved` puts the inputs back to the last that solved (VGS given) and starts
+  ngspice again, and the window reads as before the choice. Why no answer came in that run
+  is not known. A solve slower than its limit is ruled out as an effect of load by three
+  orders of magnitude; an ngspice that ended is what is left, and the triage notes that
+  the simulator was rebuilt during that run. The rows now say what they wait for: `L13a`
+  (the analyzer ready and the selector live before the choice; afterwards the same ngspice
+  with one more solve to its name) and `L14c` (the focus on the ID field and ID the given
+  quantity before the wheel turns). `focus_on` waits for the keyboard focus with a bound
+  where one `update` was assumed to bring it; `settle` answers what `opa::wait` said.
+  Shown red with the 1 ms limit: `L13a` reads `{{ready normal} ready {0 0}}`. What the
+  product does there is under Open, item 2.
+
+**Registered in this pass** (measured as `tests/run_regression.tcl` starts them):
+`test_placement_preview_doors` in both lists (it was in none, and got the whole-line
+banner), `test_paste_modify_flag_0244` in `dcases` (it was in `hcases` alone, because its
+display arm never ended), `test_raw_read_dispatch` in `hcases` (banner added; its display
+arm dies in the abort of Open, item 1).
+
 ## Limits
 
 - Row F3 of `test_no_untitled_litter` knows the fixtures by two names (`from_user`,
@@ -197,11 +272,24 @@ The seven that touch a simulator were green with either one first on PATH.
 
 ## Open
 
-1. **Second pass of this stage, part 3 (item 14 of issue 1915): OPEN.** Rows that read the
-   clock or the pointer: `test_wave_subwindows` SWK17, `test_placement_preview_doors`,
-   `test_paste_modify_flag_0244`.
-2. **Second pass of this stage, part 4: OPEN.** `test_opa_window` rows L13 and L14b,
-   `test_preview_name_inject_1601` rows B14 and B16.
+1. **On a display, `xschem netlist` aborts inside `test_raw_read_dispatch` once the alert
+   about a missing schematic is answered** (`free(): invalid pointer`, after the line
+   `new_schematic("switch",...): Warning: .x4.drw has been destroyed`). The untouched base
+   build does the same with the suite of this pass. The reproduction is the suite itself:
+   `env -u DISPLAY AUDIT_DISPLAY=private tests/headless/run_suites.sh
+   test_raw_read_dispatch`. The same netlist with one window, or with a second window
+   opened first, ends well (probe `l_alert_netlist.tcl` of the receipt), so it takes the
+   windows the suite has opened and closed by then. Not looked into further: the brief
+   allows a debugger only without a display, and the abort needs one.
+2. **OP Analyzer: a solve that is not answered undoes the user's last choice, and the
+   sentence that says so is gone one solve later.** Measured: with ID chosen and the
+   request not answered, the window is back at VGS given, and the status line reads
+   `solved in 9.7 ms` within the same wait; "that point could not be solved (...): inputs
+   put back, loading again ..." was on it only while the models loaded. Two decisions that
+   are the user's: whether that sentence stays until the next change (as the sentence of a
+   size the models refuse does when ngspice kept its circuit), and whether the limit stays
+   a fixed 5 s of wall time (`solve_timeout_ms` in `src/opa.tcl`) or follows the simulator
+   (its own processor time, or its being alive).
 3. **`test_ase_dialogs` row G2sens is still red on the display arm, and it is the product.**
    The Choose Analyses form for `sens` shows the four AC boxes (sweep, points, start, stop)
    whatever the mode is, because `ase::ui::chana_show` builds every field that is not
@@ -213,4 +301,5 @@ The seven that touch a simulator were green with either one first on PATH.
    Found while curing its autosave; not looked into; no list runs the suite.
 5. The suites under "Not registered" that are red or give no verdict.
 6. The suites of other families that no list names have not been checked for an autosave
-   left in the tree, for a verdict that says ALL PASS with nothing run, or for the banner.
+   left in the tree, for a verdict that says ALL PASS with nothing run, for the banner, or
+   for a modal dialog nobody answers on the display arm.

@@ -278,7 +278,17 @@ door_case "B5 undo" { xschem undo }
 ## B6 Place text (`T`). Under --nogui the text dialog cannot open, which is exactly the CANCELLED
 ##    dialog case: the unselect_all(1) has already run, so pre-fix this left ui=0 with sp=1 --
 ##    terminal on a dialog the user backed out of.
-door_case "B6 place_text" { catch {xschem place_text} }
+##    ON A DISPLAY THE DIALOG DOES OPEN, and `xschem place_text` waits in it until somebody
+##    answers. With nobody there this suite sat here until its driver's timeout (issue 1919; item
+##    14 of issue 1915 read it as "does not finish under load"). test_dialog_answer (scratch.tcl)
+##    backs out of it the way a person does: the same cancelled-dialog case, reached through the
+##    dialog instead of through its absence. The row after the door says which one happened.
+set ::dlgB6 {}
+door_case "B6 place_text" {
+  set ::dlgB6 [test_dialog_answer {.dialog.buttons.cancel} { catch {xschem place_text} }]
+}
+check "B6 place_text: the text dialog was backed out of (a display), or could not open (none)" \
+  [lindex $::dlgB6 0] [expr {[llength [info commands winfo]] ? {answered} : {nodialog}}]
 
 ## B7 Insert symbol. Reaches the orphan with NO unselect_all at all: it just ORs PLACE_SYMBOL
 ##    over the live preview, so the two placements share one STARTMOVE.
@@ -288,7 +298,14 @@ door_case "B7 place_symbol <file>" { xschem place_symbol $::sym }
 door_case "B8 add_graph" { xschem add_graph }
 
 ## B9 Insert image -- gated before the file chooser, so a cancelled chooser is covered too.
-door_case "B9 add_image" { catch {xschem add_image} }
+##    The chooser is Tk's stock file dialog (`tk_getOpenFile`), which on a display waits for an
+##    answer the same way the text dialog does; the same helper presses its Cancel.
+set ::dlgB9 {}
+door_case "B9 add_image" {
+  set ::dlgB9 [test_dialog_answer {.__tk_filedialog.contents.f2.cancel} { catch {xschem add_image} }]
+}
+check "B9 add_image: the file chooser was backed out of (a display), or could not open (none)" \
+  [lindex $::dlgB9 0] [expr {[llength [info commands winfo]] ? {answered} : {nodialog}}]
 
 ## B10-B13 `net_label` -- a door the issue's 17-verb census did NOT contain. Found by the tripwire
 ##    while verifying the fix: place_net_label() (actions.c) ORs START_SYMPIN over the live preview
@@ -770,7 +787,41 @@ check "G10 idle netlist: status untouched" [msg] {-}
 check "G10 idle netlist: no hold armed"    [hold] 0
 esc3
 
+# ---------------------------------------------------------------------------
+# H. test_dialog_answer itself (tests/headless/scratch.tcl; issue 1919): the helper doors B6 and
+#    B9 lean on. Its three outcomes are `answered` (rows B6 and B9 above, on a display),
+#    `nodialog` and `timeout`; an error of the script must come out of it again; and it must
+#    leave no poll behind, or a later dialog of the suite would be answered by a stale one.
+# ---------------------------------------------------------------------------
+proc polls_left {} {
+  set n 0
+  foreach t [after info] { if {[string match {*__dlga_poll*} [after info $t]]} { incr n } }
+  return $n
+}
+set h1r {}
+set h1 [test_dialog_answer {.dialog.buttons.cancel} { set h1r [expr {6 * 7}] }]
+check "H1 a script that opens no dialog: nodialog, nothing pressed, the script ran in the caller's frame, no poll left" \
+  [list [lindex $h1 0] [lindex $h1 2] $h1r [polls_left]] {nodialog 0 42 0}
+set h2 [catch {test_dialog_answer {.dialog.buttons.cancel} { error H2BOOM }} h2e]
+check "H2 an error of the script is raised again, and no poll is left" [list $h2 $h2e [polls_left]] {1 H2BOOM 0}
+if {[llength [info commands winfo]]} {
+  ## A button the text dialog does not have: nothing can be pressed, so the bound is what ends
+  ## it. The poll takes the dialog down and `xschem place_text` returns.
+  setup
+  set h3t [clock milliseconds]
+  set h3 [test_dialog_answer {.dialog.buttons.nosuch} { catch {xschem place_text} } 1500]
+  check "H3 a button that never comes: timeout once the bound has passed, nothing pressed, the dialog taken down, the command returned, no poll left" \
+    [list [lindex $h3 0] [lindex $h3 2] [expr {[clock milliseconds] - $h3t >= 1500}] [winfo exists .dialog] [polls_left]] \
+    {timeout 0 1 0 0}
+  esc3
+} else {
+  puts "skip: H3 the bound of test_dialog_answer -- no Tk on this arm, so no dialog can open and nothing can stall"
+}
+
 puts ""
+## Both sentinels: tests/banner_rule.tcl (the rule tests/run_regression.tcl uses) scores only
+## a whole-line `OVERALL: ok`; run_suites.sh scores `RESULT:`, which stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" }
 if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)" } \
 else            { puts "RESULT: $fail FAILURE(S) of [expr {$npass+$fail}] checks" }
 exit [expr {$fail ? 1 : 0}]

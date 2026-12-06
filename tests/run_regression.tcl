@@ -46,6 +46,11 @@ set tcases [list "create_save" "open_close" "netlisting"]
 # whole-line `OVERALL: ok` banner first. The ones that skip themselves on this
 # arm (no Tk, or no action log) are in `dcases` alone. What was left out, and
 # why, is in doc/claude/issues/1919-*.md.
+# THE ENTRIES AFTER test_waves_gate are of that issue's second pass:
+# test_placement_preview_doors and test_raw_read_dispatch were in no list
+# because their display arm never ended (a modal dialog nobody answered, which
+# `test_dialog_answer` of scratch.tcl now answers). The second is here alone:
+# on a display it dies in a product abort the issue file describes.
 set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "hilight_xwin_sync_headless" "buried_hilight" \
                  "headless/test_ase_preflight" \
@@ -283,7 +288,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_sigsearch" \
                  "headless/test_wave_snap" \
                  "headless/test_wave_split_strip" \
-                 "headless/test_waves_gate"]
+                 "headless/test_waves_gate" \
+                 "headless/test_placement_preview_doors" \
+                 "headless/test_raw_read_dispatch"]
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
 ## so a router's leg over a pin of another net beside a landing is refused again. It sends no events and
@@ -1314,6 +1321,10 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## can run (test_netlist_log, test_selflog_output, test_ase_log_seam_0207,
 ## test_apply_hilight_log, test_perform_action_undo and test_perform_action_redo);
 ## each of those says `RESULT: SKIP` on the other arm and is not listed there.
+## THE ENTRIES AFTER test_waves_gate are of that issue's second pass:
+## test_placement_preview_doors (see above `set hcases`) and
+## test_paste_modify_flag_0244, which was in `hcases` alone for the same reason.
+## On this arm their dialog rows go through the real dialog and its Cancel.
 set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_check_and_save" \
                  "headless/test_toggle_case" \
@@ -1487,7 +1498,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_snap" \
                  "headless/test_wave_split_strip" \
                  "headless/test_wave_viewer_geometry" \
-                 "headless/test_waves_gate"]
+                 "headless/test_waves_gate" \
+                 "headless/test_placement_preview_doors" \
+                 "headless/test_paste_modify_flag_0244"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
 ## `headless/test_move_landing_1822_1824` IS ALSO IN `hcases` (see the note there): this entry is its

@@ -3969,17 +3969,57 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     }
     return {}
   }
+  # THE REAL POINTER. An entry of a posted menu that lies under it reads
+  # `active`, not `normal`, and tk_popup maps the menu where the click was. The
+  # events above are synthetic and move no pointer, so the real one is wherever
+  # the last thing that moved it left it: another suite on a shared display, a
+  # window that opened under it. With it on the menu's Delete entry this row
+  # read `active` and went red (item 14 of issue 1915, once, under load).
+  # sk_park takes the pointer to a corner of the screen where no window of this
+  # application is (the rule of ptr_park in test_wave_viewer); sk_rmb parks
+  # before it posts, looks again once the menu is up, and counts in sk_ptr_bad
+  # a reading it could not take with the pointer off every window.
+  proc sk_ptr_over {} { return [winfo containing {*}[winfo pointerxy .]] }
+  proc sk_warp {x y} {
+    event generate . <Motion> -warp 1 -x [expr {$x - [winfo rootx .]}] -y [expr {$y - [winfo rooty .]}]
+  }
+  proc sk_park {} {
+    if {[sk_ptr_over] eq {}} { return 1 }
+    set sw [winfo screenwidth .] ; set sh [winfo screenheight .]
+    foreach {x y} [list [expr {$sw - 3}] [expr {$sh - 3}] 2 [expr {$sh - 3}] [expr {$sw - 3}] 2 2 2] {
+      if {[winfo containing $x $y] ne {}} { continue }
+      sk_warp $x $y
+      # the server moves it; wait for that, at most 2 s a corner, not a fixed time
+      for {set i 0} {$i < 100} {incr i} {
+        update
+        if {[sk_ptr_over] eq {}} { return 1 }
+        after 20
+      }
+    }
+    return 0
+  }
+  set ::sk_ptr_bad 0
+  set ::sk_ptr_was [winfo pointerxy .]
   # right-click at {px py}; answers {mapped entries} of whichever menu posted,
   # each entry {label state} (a separator reads `-`), then takes it down
   proc sk_rmb {xy} {
     if {![llength $xy]} { return NOPIXEL }
     lassign $xy px py
-    foreach n {wvtracemenu wvstripmenu} { catch {destroy $::vtop.$n} }
-    sk_ev <Motion> -x $px -y $py
-    update
-    sk_ev <ButtonPress-3>   -x $px -y $py -button 3
-    sk_ev <ButtonRelease-3> -x $px -y $py -button 3 -state 0x400
-    update
+    for {set try 0} {$try < 3} {incr try} {
+      sk_park
+      foreach n {wvtracemenu wvstripmenu} { catch {destroy $::vtop.$n} }
+      sk_ev <Motion> -x $px -y $py
+      update
+      sk_ev <ButtonPress-3>   -x $px -y $py -button 3
+      sk_ev <ButtonRelease-3> -x $px -y $py -button 3 -state 0x400
+      update
+      if {[sk_ptr_over] eq {}} { break }
+      # the menu came up under the pointer: take it down, park again, post again
+      catch {wviewer::trace_menu_unpost $::tok}
+      catch {wviewer::strip_menu_unpost $::tok}
+      update
+    }
+    if {[sk_ptr_over] ne {}} { incr ::sk_ptr_bad }
     set out NOMENU
     foreach n {wvtracemenu wvstripmenu} {
       set m $::vtop.$n
@@ -4041,6 +4081,14 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   check "SWK17 control: on a two-trace strip both entries are live" \
     [list [lindex [sk_rmb [sk_px 0 1]] 2 0] [lindex [sk_rmb [sk_px 0 0]] 2 0]] \
     {{{Move to Separate Strip} normal} {{Split Strip} normal}}
+  check "SWK17 ...and at every reading the real pointer was over no window of this application (an entry under it reads active)" \
+    $::sk_ptr_bad 0
+  # put the pointer back where the rows before this block left it: the rows
+  # after it were written with it there
+  if {[lindex $::sk_ptr_was 0] >= 0} {
+    sk_warp {*}$::sk_ptr_was
+    for {set i 0} {$i < 100 && [winfo pointerxy .] ne $::sk_ptr_was} {incr i} { update ; after 20 }
+  }
 
   # Caps Lock + Ctrl-Shift-D through the dispatcher to the REAL Clear All (no
   # recorder). Here because Clear All takes no undo point, and SWG15 opens a
@@ -5923,7 +5971,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   incr fail
 }
 
-if {$::arm eq {nogui}} { set expect 302 } else { set expect 609 }
+if {$::arm eq {nogui}} { set expect 302 } else { set expect 610 }
 if {$fail == 0 && $expect > 0 && $npass != $expect} {
   puts "FAIL: SWCNT expected $expect checks on the $::arm arm, ran $npass : FAIL"
   incr fail

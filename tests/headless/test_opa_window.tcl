@@ -37,12 +37,24 @@ set ::opa::solve_timeout_ms 60000
 set W .opa
 proc ent {name} { return $::opaw::W(.opa,entry,$name) }
 proc txt {name} { return [[ent $name] get] }
-proc settle {} { update; opa::wait [opaw::id]; update }
-proc click_into {name} { focus -force [ent $name]; update }
+## Wait until the analyzer is ready and idle; answers what opa::wait said
+## (`ready`, or `failed`, `timeout`, `gone`), for a row to state.
+proc settle {} { update; set r [opa::wait [opaw::id]]; update; return $r }
+## Give a field the keyboard focus and wait until it has it. The focus is the
+## window manager's to give, and on a busy machine it does not arrive within one
+## `update`; the wheel and the typed keys act only in the field that has it. The
+## wait ends as soon as the field has the focus (at once on a quiet machine),
+## and lasts 5 s at most (issue 1919).
+proc focus_on {e} {
+  focus -force $e
+  for {set i 0} {$i < 250 && [focus] ne $e} {incr i} { update; after 20 }
+  update
+}
+proc click_into {name} { focus_on [ent $name] }
 ## Type a text into a field with real key events (it replaces what is there).
 proc type_only {name text} {
   set e [ent $name]
-  focus -force $e; update
+  focus_on $e
   $e selection range 0 end
   foreach ch [split $text {}] {
     set ks $ch
@@ -150,7 +162,7 @@ set exe {}
 catch { set s [ase::sim_status ngspice]; if {[dict get $s ok]} { set exe [dict get $s exe] } }
 set have [expr {$exe ne {} && [auto_execok stdbuf] ne {} && [auto_execok mkfifo] ne {}
                 && [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8_lvt.spice]]}]
-set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13 L14 L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 ZS1 ZS2 ZS2b ZS3 ZS3b ZS3c ZS4 ZS4b ZS6 ZS6b ZS6c ZS7 ZS8 ZS5 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A8d A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 T6b A7b L20 T4b L19 T7}
+set L_ROWS {L1 L2 L3 L4 L5 L6 L6b L7 L8 L9 L10 L11 L11b L11c L11d L12 L13a L13 L14 L14c L14b L15 L15b L15c L16 L17 L18 L18b Z1 Z2 Z3 Z3b Z4 Z4b Z5 Z6 Z7 Z7b Z8 Z9 Z10 Z11 Z12 Z12b Z12c Z13 Z14 ZS1 ZS2 ZS2b ZS3 ZS3b ZS3c ZS4 ZS4b ZS6 ZS6b ZS6c ZS7 ZS8 ZS5 C1 C1b A1 A2 A3 A3b A4 A5 A5b A6 A6b A7 A7c A8 A8c A8b A8d A9 A9b A10 A10b A11 A11c A11b A12 A13 A14 A14b A14c A14d A15 A15b A16 T1 T2 T2b T2f T2c T2d T2e T3 T3b T4 T5 CM1 CM2 CM3 CM4 CM5 CM6 CM7 CM8 T6 T6b A7b L20 T4b L19 T7}
 set l_from [llength $ran]
 if {!$have} {
   foreach r [linsert $L_ROWS 0 L0] { skip $r "needs ngspice, stdbuf, mkfifo and the sky130 models" }
@@ -222,8 +234,28 @@ if {!$have} {
     [list [txt vds] $::opaw::W(.opa,status)] {0.900 {VDS: 'abc' is not a number}}
 
   ## -------------------------------------------- what is given, what is found
-  .opa.env.ri invoke; settle
+  ## WHAT L13 AND L14b WAIT FOR (issue 1919). Both went red together in a run on
+  ## a loaded machine, green alone, and neither said why: they read the window
+  ## after `settle` and nothing of what the analyzer had answered. Choosing ID
+  ## holds only when (a) the selector can be pressed, which is while the analyzer
+  ## is ready, and (b) the solve it starts is answered. One that is not (no
+  ## answer within the limit, or an ngspice that ended) makes opa::_solved put
+  ## the inputs back to the last that solved, with VGS given, and start ngspice
+  ## again: the window then reads as it did before the choice, which is what L13
+  ## and L14b read that day. L13a states (a) and (b) by what answered: the same
+  ## ngspice as before, with one more solve to its name. A red L13 or L14b now
+  ## has its reason in the row above it.
+  set pre13 [list [opa::state $id] [.opa.env.ri cget -state]]
+  set srv13 $::opa::A($id,srv)
+  set n13 $::opserver::S($srv13,n)
+  .opa.env.ri invoke
+  set w13 [settle]
   set vg [txt vgs]
+  set ans13 [list [expr {$::opa::A($id,srv) eq $srv13}] \
+                  [expr {[info exists ::opserver::S($srv13,n)] && $::opserver::S($srv13,n) > $n13}]]
+  check {L13a ID could be chosen (the analyzer ready, its button live) and the solve that followed was answered by the ngspice that was running: nothing was put back} \
+    [list $pre13 $w13 $ans13] {{ready normal} ready {1 1}}
+  if {$ans13 ne {1 1}} { puts "note: L13a: the status line says: $::opaw::W(.opa,status)" }
   check {L13 choosing ID makes the current the field to type into and VGS the found one, at the same point} \
     [list [[ent vgs] cget -state] [[ent id] cget -state] $vg] {readonly normal 0.850}
   .opa.env.dio invoke; settle
@@ -231,6 +263,10 @@ if {!$have} {
     [list [[ent vds] cget -state] [expr {[txt vds] eq [txt vgs]}]] {readonly 1}
   set v1 [txt vgs]
   click_into id
+  ## (the wheel acts only in the field that has the focus, and only on a
+  ## quantity the user sets: the two things L14b needs before the wheel turns)
+  check {L14c before the wheel turns the ID field has the keyboard focus and ID is the given quantity} \
+    [list [expr {[focus] eq [ent id]}] [dict get [opa::inputs $id] drive]] {1 i}
   event generate [ent id] <Shift-Button-4>; settle
   check {L14b with the gate tied, more current moves the two voltages together} \
     [list [expr {[txt vgs] > $v1}] [expr {[txt vds] eq [txt vgs]}]] {1 1}

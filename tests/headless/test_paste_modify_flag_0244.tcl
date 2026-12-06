@@ -599,6 +599,13 @@ fixture0265 "0265 E1b"
 #      `place_text` is in the list on purpose even though its dialog cannot open headlessly: the
 #      gate must fire on the ARM, before the dialog, so the paste is gone even when the placement
 #      that displaced it never materializes.
+#      ON A DISPLAY THE DIALOG DOES OPEN, and `xschem place_text` waits in it until somebody
+#      answers: with nobody there this suite sat on this row until its driver's timeout (issue
+#      1919; item 14 of issue 1915 read it as "does not finish under load"). test_dialog_answer
+#      (scratch.tcl) backs out of it the way a person does, which is the same case the row is
+#      about: the placement that displaced the paste never materializes. The row after the loop
+#      says which of the two happened, so neither arm passes by the dialog not being there.
+set ::dlg0265 {}
 foreach {arm armscript live liveexp} {
   place_symbol   {xschem place_symbol devices/lab_pin.sym}
                  {expr {([xschem get ui_state] & 8192) ? 1 : 0}} 1
@@ -612,7 +619,7 @@ foreach {arm armscript live liveexp} {
                  {expr {([xschem get ui_state] & 16384) ? 1 : 0}} 1
   add_graph      {xschem add_graph}
                  {expr {([xschem get ui_state] & 16384) ? 1 : 0}} 1
-  place_text     {xschem place_text}
+  place_text     {set ::dlg0265 [test_dialog_answer {.dialog.buttons.cancel} {xschem place_text}]}
                  {expr {([xschem get ui_state] & 1024) ? 1 : 0}} 0
 } {
   mkdoc
@@ -628,6 +635,8 @@ foreach {arm armscript live liveexp} {
   xschem abort_operation
   fixture0265 "0265 E2 $arm"
 }
+check "0265 E2 place_text: the text dialog was backed out of (a display), or could not open (none)" \
+  [lindex $::dlg0265 0] [expr {[llength [info commands winfo]] ? {answered} : {nodialog}}]
 
 # E3 -- THE REVERSE, a control that was already green (issue 0242): a merge armed on top of a live
 #      placement tears the placement down. It is here so that a "fix" which merely swapped which

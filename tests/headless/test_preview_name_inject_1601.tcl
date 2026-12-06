@@ -439,20 +439,42 @@ check {B18 file_chooser_draw_preview is a silent no-op when .ins is absent} \
 ## `load_file_dialog` blocks in `tkwait window .load`, so it is driven from the
 ## event loop exactly the way a person drives it: select the row, let the
 ## shipped <ButtonRelease-1> binding run, let the preview pane be exposed.
+##
+## WHAT drv WAITS FOR (issue 1919). It used to start 100 ms after it was
+## scheduled and take the dialog as it found it: the list widget is created long
+## before `setglob` fills it, and the dialog's construction enters the event
+## loop in between. On a quiet machine the 100 ms end after the dialog is
+## complete; on a loaded one they end inside its construction, drv found the
+## list empty, recorded NOTLISTED and closed the dialog, and B14 and B16 went
+## red (the baseline run of 2026-12-05; shown again by starting drv at once).
+## Now it waits for what a person needs before clicking a row: the file list on
+## the screen with the file in it. The wait ends as soon as that holds;
+## `deadline` (a clock value in ms) is the most it lasts, and what was missing
+## then is recorded by name: NODIALOG (no list), NOTSHOWN (never on the screen)
+## or NOTLISTED (shown, without the file).
 set ::DRV {}
 set ::DRVOK 0
-proc drv {victim tries} {
-  if {![winfo exists .load.l.paneright.f.list]} {
-    if {$tries <= 0} { lappend ::DRV NODIALOG ; catch {destroy .load} ; return }
-    after 50 [list drv $victim [expr {$tries - 1}]]
-    return
-  }
+set ::DRVWAIT {}
+proc drv {victim deadline} {
+  set lb .load.l.paneright.f.list
   set tail [file tail $victim]
   set idx -1
-  for {set i 0} {$i < [.load.l.paneright.f.list index end]} {incr i} {
-    if {[.load.l.paneright.f.list get $i] eq $tail} { set idx $i ; break }
+  set why NODIALOG
+  if {[winfo exists $lb]} {
+    set why NOTSHOWN
+    if {[winfo viewable $lb]} {
+      set why NOTLISTED
+      for {set i 0} {$i < [$lb index end]} {incr i} {
+        if {[$lb get $i] eq $tail} { set idx $i ; break }
+      }
+    }
   }
-  if {$idx < 0} { lappend ::DRV NOTLISTED ; catch {destroy .load} ; return }
+  if {$idx < 0} {
+    if {[clock milliseconds] >= $deadline} { lappend ::DRV $why ; catch {destroy .load} ; return }
+    after 50 [list drv $victim $deadline]
+    return
+  }
+  set ::DRVWAIT [expr {[clock milliseconds] - $::DRVT0}]
   .load.l.paneright.f.list selection clear 0 end
   .load.l.paneright.f.list selection set $idx
   .load.l.paneright.f.list activate $idx
@@ -473,16 +495,18 @@ set ::file_dialog_index1 0
 set ::INITIALINSTDIR $scratch
 catch {file_dialog_set_names1}
 set ::DRVSCRIPT {}
-after 100 [list drv $V_BRACKET 120]
-set ::GUARD [after 60000 {catch {destroy .load}}]
+set ::DRVT0 [clock milliseconds]
+after 100 [list drv $V_BRACKET [expr {$::DRVT0 + 60000}]]
+set ::GUARD [after 90000 {catch {destroy .load}}]
 catch {load_file_dialog {issue 1601 probe} {*.sch} INITIALINSTDIR 1 0}
 catch {after cancel $::GUARD}
 catch {destroy .load}
 
 ## ⚠ WITHOUT THIS ROW THE NEXT ONE COULD PASS BY NOT HAPPENING: "the canary did
 ## not fire" is satisfied by a dialog that never opened.
-check_true {B14 the shipped Open dialog really opened and really previewed the file} \
-  [expr {$::DRVOK == 1 && $::DRV eq {}}]
+## (the got side names what drv missed, so a red here says why)
+check {B14 the shipped Open dialog really opened and really previewed the file} \
+  [list $::DRVOK $::DRV] {1 {}}
 check {B15 the shipped Open dialog: the hostile name did NOT execute} [fired] no
 check {B16 the shipped Open dialog: its <Expose> script is the name as DATA} \
   $::DRVSCRIPT [list xschem preview_window draw .load.l.paneright.draw $V_BRACKET]

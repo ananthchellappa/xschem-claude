@@ -362,6 +362,81 @@ if {![info exists ::__wd_armed]} {
 }
 
 ## ---------------------------------------------------------------------------
+## A modal dialog nobody is there to answer (issue 1919)
+## ---------------------------------------------------------------------------
+## `xschem place_text`, `xschem add_image`, a `saveas` that cannot write and
+## their kin open a Tk dialog and wait in the event loop until a person answers
+## it. Under --nogui the dialog cannot open and the command returns at once. On
+## a display the same row sat in `tkwait` until its driver's timeout: a stall
+## with no bound, which read as "the suite does not finish under load"
+## (test_placement_preview_doors, test_paste_modify_flag_0244 and
+## test_raw_read_dispatch; item 14 of issue 1915).
+##
+##     test_dialog_answer <buttons> <script> ?bound_ms?
+##
+## evaluates <script> in the caller's frame. Meanwhile a poll, which runs in
+## the event loop the dialog itself runs, waits until one of <buttons> (widget
+## paths: the button a person would press in each dialog the script may open,
+## Cancel or OK) is on the screen and invokes it. A button is pressed only once
+## it has been viewable at two polls in a row, so a dialog still waiting to
+## become visible is left to finish that; and the poll goes on pressing for as
+## long as a button is on the screen, because Tk's stock file dialog can be
+## answered before it has started its own wait and that answer is then lost.
+## The wait ends as soon as the button is there; <bound_ms> is the most the
+## whole of <script> may last. The answer is a list
+## {outcome milliseconds presses}:
+##   answered   a dialog appeared and its button was pressed
+##   nodialog   <script> returned and no dialog had appeared (--nogui, or a
+##              command that opens none)
+##   timeout    <script> had not returned within the bound: no button became
+##              viewable, or pressing it did not end the dialog. The poll
+##              destroys the toplevels the buttons live in so that <script>
+##              can return: a stall with a name, for the row to assert on.
+## An error of <script> is raised again once the poll is cancelled.
+proc test_dialog_answer {buttons script {bound_ms 120000}} {
+  if {![info exists ::__dlga_n]} { set ::__dlga_n 0 }
+  set tok [incr ::__dlga_n]
+  set ::__dlga_state($tok) nodialog
+  set ::__dlga_hits($tok)  0
+  set ::__dlga_seen($tok)  {}
+  set ::__dlga_t0($tok)    [clock milliseconds]
+  set ::__dlga_timer($tok) [after 50 [list __dlga_poll $tok $buttons $bound_ms]]
+  set rc [catch {uplevel 1 $script} res opts]
+  catch {after cancel $::__dlga_timer($tok)}
+  set out [list $::__dlga_state($tok) \
+                [expr {[clock milliseconds] - $::__dlga_t0($tok)}] $::__dlga_hits($tok)]
+  foreach a {state hits seen t0 timer} { unset -nocomplain ::__dlga_${a}($tok) }
+  if {$rc == 1} { return -options $opts $res }
+  return $out
+}
+proc __dlga_poll {tok buttons bound_ms} {
+  if {![info exists ::__dlga_state($tok)]} { return }
+  if {[clock milliseconds] - $::__dlga_t0($tok) >= $bound_ms} {
+    set ::__dlga_state($tok) timeout
+    foreach b $buttons { catch {destroy .[lindex [split $b .] 1]} }
+    ## Tk's stock file dialog waits on this variable, not on its window.
+    catch {set ::tk::Priv(selectFilePath) {}}
+    return
+  }
+  set now {}
+  if {[llength [info commands winfo]]} {
+    foreach b $buttons {
+      if {[winfo exists $b] && [winfo viewable $b]} { set now $b ; break }
+    }
+  }
+  if {$now ne {} && $now eq $::__dlga_seen($tok)} {
+    set ::__dlga_state($tok) answered
+    incr ::__dlga_hits($tok)
+    catch {$now invoke}
+    ## (a button whose command ran an event loop of its own may have let the
+    ## script return meanwhile: then this poll is over)
+    if {![info exists ::__dlga_state($tok)]} { return }
+  }
+  set ::__dlga_seen($tok) $now
+  set ::__dlga_timer($tok) [after 50 [list __dlga_poll $tok $buttons $bound_ms]]
+}
+
+## ---------------------------------------------------------------------------
 ## Whose HOME is this? (outsider fixes batch, DECISIONS.md D9 and D10)
 ## ---------------------------------------------------------------------------
 ## Every xschem start reads and writes $HOME/.xschem -- the clipboard, same-named

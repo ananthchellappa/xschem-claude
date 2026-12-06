@@ -669,6 +669,37 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `proc opaw::label` made every `label $path ...` inside `namespace opaw` call the proc
   and raise "wrong # args"; the suite caught it at the first window. Name helpers so
   that they cannot be a Tk command (`opaw::field_label`).
+- **A command that opens a modal dialog returns at once under `--nogui` and waits for an
+  answer on a display.** A row written on the first arm ("the dialog cannot open, which
+  is the cancelled case") sits in `tkwait` on the second until the driver's timeout, and
+  that reads as "does not finish under load" (`xschem place_text`, `xschem add_image`, a
+  `saveas` that cannot write, a `netlist` over a symbol with no schematic; issue 1919).
+  Run the command inside `test_dialog_answer` (`scratch.tcl`), which presses the dialog's
+  button from the event loop the way a person does, and assert its outcome on both arms
+  (`answered` on a display, `nodialog` without one) so that neither passes by the dialog
+  not being there. To find which dialog a suite sits in, print the toplevels and their
+  labels from an `after` timer.
+- **A driver scheduled with `after <n>` races the dialog it drives.** The Open dialog
+  creates its file list long before it fills it and enters the event loop in between; on
+  a loaded machine the timer is due inside the construction and the driver finds the
+  list empty (rows `B14`, `B16` of `test_preview_name_inject_1601`). Wait, with a bound,
+  for what a person needs before the click (the list on the screen with the file in it)
+  and record by name what was missing when the bound ends. To show such a row red on a
+  quiet machine, start the driver at once (`after 0`).
+- **An entry of a posted menu that lies under the REAL pointer reads `active`, not
+  `normal`**, and `tk_popup` maps the menu where the click was. Synthetic events move no
+  pointer, so the real one is wherever the last thing that moved it left it. Park it
+  before posting, look again once the menu is up, and count the readings that could not
+  be taken with it off every window (row `SWK17` of `test_wave_subwindows`).
+- **`focus -force` and one `update` do not give a field the focus on a busy machine**:
+  the window manager gives it. Wait for `[focus]` to be the field, with a bound, before
+  keys or the wheel (`focus_on` in `test_opa_window`).
+- **A row that reads a window after a solve says what answered.** An analyzer whose
+  solve is not answered puts the inputs back and starts its simulator again, and the
+  window then reads as before the user's choice with nothing left to say why (rows
+  `L13`, `L14b` of `test_opa_window`). Assert that the same simulator answered and that
+  it has one more solve to its name (row `L13a`). To show it red, set the analyzer's
+  limit to 1 ms for that one request.
 
 ## 4. `xschem` command and data traps
 

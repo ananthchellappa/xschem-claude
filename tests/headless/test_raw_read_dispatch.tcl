@@ -42,8 +42,27 @@ proc check {name ok detail} {
 proc eqcheck {name got want} {
   check $name [expr {$got eq $want}] "(got '$got' want '$want')"
 }
+# ON A DISPLAY a verb that refuses its argument, or cannot open a file it was
+# sent to, may say so in the modal `alert_` and then waits until a person
+# presses OK (`saveas` to a path that cannot be opened: save_schematic();
+# `netlist` on a symbol whose schematic is not there). With nobody to press it
+# this suite sat in row SC06 until its driver's timeout, and behind that in
+# SYMP06 (issue 1919). test_dialog_answer (scratch.tcl) presses the alert's OK
+# the way a person does, for every call made through pcall, and PCALL_DLG says
+# what the last call met. The real `alert_` still runs, with the text the
+# product composed for it: it is one of the sinks this suite is about.
+set ::PCALL_DLG {}
 proc pcall {args} {
-  if {[catch {uplevel 1 $args} r]} { return "ERR:$r" }
+  set r {}
+  set ::PCALL_DLG {}
+  if {[catch {
+        set ::PCALL_DLG [test_dialog_answer {.alert.b1} { set r [uplevel 1 $args] }]
+      } e]} { return "ERR:$e" }
+  ## (an answered alert is said in the log, by the verb alone: one that nobody
+  ## expected is then there to be read)
+  if {[lindex $::PCALL_DLG 0] ne {nodialog}} {
+    puts "note: pcall: [lrange $args 0 1] met a dialog: $::PCALL_DLG"
+  }
   return $r
 }
 
@@ -714,6 +733,10 @@ eqcheck SC05-log [sc_probe $SC_H5 xschem log [sc_pay $SC_H5]] {0 0}
 catch {xschem log}                       ;# restore stderr whatever happened
 set SC_H6 [file join $tmp HOST_SC06]
 eqcheck SC06-saveas [sc_probe $SC_H6 xschem saveas [sc_pay $SC_H6] schematic] {0 0}
+# ...and the user is told: on a display the failed write is said in an alert,
+# which was answered; without one there is no dialog to answer.
+eqcheck SC06c-saveas-failure-alert-answered [lindex $::PCALL_DLG 0] \
+  [expr {[llength [info commands winfo]] ? {answered} : {nodialog}}]
 # `saveas` is the one verb that WRITES. It must not have written into the repo
 # (untracked untitled*.sch in the root reds three OTHER suites — memory note
 # "untitled litter fails 3 tests"), which is why every payload above runs with
@@ -846,6 +869,10 @@ catch {xschem set_modify 0}
 pcall xschem load [file join $tmp symp_ok.sch]
 set SYMP_SYMS [pcall xschem get symbols]
 pcall xschem netlist
+# (the symbol has no schematic to descend into: on a display the netlister says
+# so in an alert, which pcall answered; the netlist is written all the same)
+eqcheck SYMP06b-missing-schematic-alert-answered [lindex $::PCALL_DLG 0] \
+  [expr {[llength [info commands winfo]] ? {answered} : {nodialog}}]
 set SYMP_SP [file join $::netlist_dir symp_ok.spice]
 set SYMP_PATHLINE {}
 if {[file exists $SYMP_SP]} {
@@ -1484,6 +1511,9 @@ xschem raw clear
 catch {test_scratch_drop $tmp}
 puts "----"
 puts "test_raw_read_dispatch: $npass passed, $fail failed"
+## Both sentinels: tests/banner_rule.tcl (the rule tests/run_regression.tcl uses) scores only
+## a whole-line `OVERALL: ok`; run_suites.sh scores `RESULT:`, which stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" }
 if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]
