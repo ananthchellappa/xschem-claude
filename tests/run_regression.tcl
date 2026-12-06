@@ -314,7 +314,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## the OP saving puts back the mode and the title it found). This arm runs what needs
 ## no window: with browse mode on (`descend_readonly`, as src/cadence_style_rc sets it)
 ## the window is as editable after op_annot::save_cards as before it, on every way out
-## of the walk; a window that was read-only stays read-only; unsaved edits stay flagged;
+## of the walk; a window that was read-only stays read-only; the autosave file of a sheet with
+## unsaved edits is left as it was (the flag is not given back: issue 1926, Limits);
 ## ASE-L's Netlist > Recreate; the walks of the two PDK workareas; and the user's next
 ## Delete after each. The title legs and the hierarchy list print `skip:` lines here.
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
