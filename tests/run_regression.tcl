@@ -305,6 +305,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
                  "headless/test_wave_fit_zoom_undo_1922" \
+                 "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
@@ -403,6 +404,15 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## nothing, the log line; and it reads the real clock of a burst once. The rows
 ## that drive the real viewer print one LOWERCASE `skip:` line here and run on
 ## the display arm.
+## `headless/test_netlist_keeps_selection_1923` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1923, the user's ruling on Open 1 of issue 1916:
+## "A netlist keeps the selection everywhere"). This arm runs what needs no
+## window: the selection before and after `xschem netlist` in the five formats,
+## hierarchical, current level and `-internal`, on both undo engines, with the
+## bytes of the netlist; the user's next select, move, Delete and Undo; a
+## selection of parts (ends, sides, points of a polygon); a netlist that fails;
+## a move under way; ASE-L's round trip and Find's hold. The pictures and the
+## Shift-N key print LOWERCASE `skip:` lines here and run on the display arm.
 ## `headless/test_wave_fit_zoom_undo_1922` IS IN BOTH LISTS, registered in the
 ## commit that creates it (issue 1922, two rulings on issue 1917: after View >
 ## Fit the axes are automatic, and every zoom of the viewer is a step of its undo
@@ -1528,6 +1538,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_op_dump_altshow" \
                  "headless/test_ase_real_sim_1920" \
                  "headless/test_wave_fit_zoom_undo_1922" \
+                 "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
@@ -1636,6 +1647,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## read modifier Mod1 as Alt. Its last band reads what the NEXT RUN shows after
 ## a step on X or on Y (an automatic Y is still automatic): the result file is
 ## written again and loaded as a run loads it.
+## `headless/test_netlist_keeps_selection_1923` IS ALSO IN `hcases` (see the note
+## there): this arm adds the picture of the window before and after the netlist,
+## the draws it took, and Shift-N by its key.
 ## `headless/test_wave_fit_zoom_undo_1922` IS ALSO IN `hcases` (see the note
 ## there): this arm drives the real viewer's canvas: View > Fit and the f key,
 ## right-button boxes, a left-button drag over the X numbers, a right-button drag

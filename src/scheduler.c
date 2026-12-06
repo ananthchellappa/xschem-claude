@@ -9960,7 +9960,10 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   design hierarchy
      *   If -internal is given the netlist is one the program writes for its own reading
      *   and not the user's: the Netlist button keeps its colour and the user's
-     *   netlist_postprocess hook is not run */
+     *   netlist_postprocess hook is not run
+     *   What is selected on the sheet is selected after the netlist too, whatever
+     *   the netlist answers. Only a hierarchical netlist asked while a move, a copy
+     *   or a drawing is under way still ends it and unselects. */
     else if(!strcmp(argv[1], "netlist") )
     {
       char *saveshow = NULL;
@@ -9977,6 +9980,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *path;
       char savedir[PATH_MAX];
       int done_netlist = 0;
+      void *sel_kept = NULL; /* issue 1923: the selection, off the sheet while the driver runs */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       yyparse_error = 0;
       my_strdup(_ALLOC_ID_, &saveshow, tclgetvar("show_infowindow_after_netlist"));
@@ -10065,6 +10069,10 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         save_keep = tclgetboolvar("keep_symbols");
         if(keep_symbols) tclsetboolvar("keep_symbols", keep_symbols);
         if(internal) sim_buttons_keep(0, buttons);
+        /* issue 1923: the selection is the same before and after a netlist. After the two
+         * teardowns above (what a placement or a paste rides is selected, and is deleted by
+         * them), around the driver and nothing else: netlist_sel_keep(), spice_netlist.c */
+        sel_kept = netlist_sel_keep();
         if(xctx->netlist_type == CAD_SPICE_NETLIST)
           err = global_spice_netlist(hier_netlist, alert);
         else if(xctx->netlist_type == CAD_VHDL_NETLIST)
@@ -10078,6 +10086,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         else
           if(has_x) tcleval("tk_messageBox -type ok -parent [xschem get topwindow] "
                             "-message {Please Set netlisting mode (Options menu)}");
+        netlist_sel_back(sel_kept);
         tclsetboolvar("keep_symbols", save_keep);
 
         if(erc == 0) {
@@ -13997,7 +14006,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
     /* selection_park
      *   Take the selection off the sheet and return it as a value that
      *   `xschem selection_unpark` puts back: the selected objects of every kind, the
-     *   selected pins of instances and which object was selected first. Nothing is
+     *   selected pins of instances, the selected points of a polygon and which object
+     *   was selected first. Nothing is
      *   drawn and the selection file other windows paste from is left alone, which
      *   `xschem unselect_all` does not do. For a caller that must run a command that
      *   unselects (a netlist) and leave the window as it was.

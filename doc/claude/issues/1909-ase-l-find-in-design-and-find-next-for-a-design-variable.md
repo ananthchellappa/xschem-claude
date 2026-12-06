@@ -172,8 +172,8 @@ R-FIND11.
 ## Limits
 
 - An instance name with a dot in it cannot be walked to: the walker splits a path at dots.
-- After `xschem hier_instances` a polygon of which only some points were selected is
-  unselected.
+- After `xschem hier_instances` a polygon of which only some points were selected was
+  unselected. Lifted under issue 1923: the parked selection carries the points.
 - An instance the netlist leaves out (`spice_ignore`) counts as a use when it names the
   variable; so does a code block with `only_toplevel=true` on a lower sheet.
 - When the netlist is asked, the Redo history of the design window ends, as with any

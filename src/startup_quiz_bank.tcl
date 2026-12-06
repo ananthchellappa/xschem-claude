@@ -580,6 +580,19 @@ startup_quiz::add hier-round-trip-keeps-view {
          && [P_body ::ase::design_trip_home {xschem selection_unpark $parked}] && [P_sub selection_park]
          && [P_has src/spice_netlist.c {hier_win_back(win, what & 1);}]}
 }
+startup_quiz::add netlist-keeps-selection {
+  type tf  kind myth  topic {Hierarchy}
+  q   {Making a netlist (the Netlist button, the n key, Shift-N, Netlist and Run) unselects
+       everything on the schematic.}
+  ok  false
+  why {It did. Since issue 1923 the same objects are selected before and after a netlist,
+       in all five formats, hierarchical or of the current sheet only, also when the netlist
+       fails or stops on an ERC error. The one case left: a hierarchical netlist asked while
+       a move or a copy is under way still ends it and unselects, so drop the move first.}
+  proof {[P_has src/scheduler.c {sel_kept = netlist_sel_keep();}] && [P_has src/scheduler.c {netlist_sel_back(sel_kept);}]
+         && [P_has src/callback.c {netlist_sel_back(sel_kept);}] && [P_has src/spice_netlist.c {void netlist_sel_back(void *kept)}]
+         && [P_has src/spice_netlist.c {if(xctx->ui_state & ~SELECTION) return NULL;}]}
+}
 
 # --------------------------------------------------------------- Windows and tabs
 startup_quiz::add tab-detach {

@@ -3721,6 +3721,9 @@ extern int hier_instances(Tcl_DString *ds, const char *top, const char **why);
 extern void sim_buttons_keep(int put, char **kept);
 extern void selection_park(Tcl_DString *ds);
 extern int selection_unpark(Tcl_Interp *interp, const char *snap);
+/* issue 1923: the selection kept over a netlist of the sheet shown (spice_netlist.c) */
+extern void *netlist_sel_keep(void);
+extern void netlist_sel_back(void *kept);
 extern void spice_format_of_instance(int inst, char **format);
 /* ⚠ 1334, 1338 and the DD-n rulings below are the `op-wcard` branch's numbering, not
  * this tree's -- see the note at the top of src/psprint.c's PS_LW_MAX block. */

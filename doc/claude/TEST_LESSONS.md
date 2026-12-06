@@ -364,6 +364,21 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the row before had left, a viewer came up, the current window moved to it, and the next
   real-event row was told the window shows another design. Drop a mode with
   `ase::ui::sod_release` and the records; end it only where the end is the claim.
+- **Rows about "the user's next action" that share one staging can repair each other**
+  (issue 1923). After a hierarchical netlist on the memory undo engine the old code said
+  nothing was selected while the objects still carried their flags; the first next action
+  of the band, a click that selects one more instance, brought the whole old selection
+  back, and the move and the Delete placed after it in the same staging were green on the
+  unchanged build. Stage each next action by itself (load, select, the call under test,
+  ONE action), and run the suite on the unchanged build to see which rows stay green.
+- **`xschem undo` after a move is not "the selection as it was"**: a control that moves
+  the selection and undoes, and then goes on with "the same selection", goes on with what
+  the undo left (issue 1923: Find's hold then parked something else than the row had
+  recorded). Take the control in a staging of its own and stage again for the row.
+- **A file that exists only while a gesture is under way cannot be made by the gesture's
+  one-shot verb**: `xschem copy_objects <dx> <dy>` writes `.selection.sch` and removes it
+  in the same call (issue 1923). A row about "the file is still there" writes the file
+  itself, says in its name what it stands for, and removes it afterwards.
 
 ## 2. Text scans, names and Tcl parse traps
 
@@ -1417,6 +1432,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   - **A backslash before a newline inside a non-raw Python string is eaten**, so a Tcl
     continuation line written through a patch script arrives joined. Harmless to Tcl, but a
     later exact-text replace of that line then misses; match by its first words.
+  - **A probe runner that changes directory before it opens its log writes the log into
+    that directory** (issue 1923: a relative log name put two logs into the untouched base
+    build and one into the clone's root; they were moved out). Resolve every path of a
+    runner before its `cd`, and never edit a shell script while a run of it is under way:
+    `sh` reads the file as it goes and ran half a line of the new text.
+  - **A suite run on the unchanged build can sit in a modal box the change is not about**
+    (issue 1923: on the build before issue 1916 `xschem netlist -noalert` still raised a
+    box for a netlist directory that cannot be made, and the red-first run on the display
+    arm waited there). Replace `alert_` and `tk_messageBox` by counters for the whole
+    suite and hold the count in a row.
 
 ## 7. Scope
 

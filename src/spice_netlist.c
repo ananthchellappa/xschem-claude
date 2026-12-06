@@ -770,6 +770,10 @@ typedef struct {
   unsigned char **pin;    /* per instance: its pin_sel array, or NULL */
   int *pin_size;
   int pins;               /* instances the two arrays above were sized for */
+  unsigned short **pts;   /* per polygon, in hier_sel_walk()'s order: a copy of its selected_point
+                           * array when only SOME of its points were selected, else NULL (issue 1923) */
+  int *npts;              /* and the number of points that copy was taken from */
+  int polys;              /* polygons the two arrays above were sized for */
   Selected first;
   unsigned int ui_state;
   int pin_active;
@@ -787,11 +791,13 @@ static int hier_sel_pop(int *pop)
 }
 
 /* put 0: read every flag into buf (when given) and clear it. put 1: write them back.
- * A polygon taken whole gets its points back; one of which only some points were selected
- * cannot be given them back (the points are not kept) and comes back unselected. */
-static void hier_sel_walk(unsigned short *buf, int put)
+ * A polygon taken whole gets its points back. One of which only some points were selected
+ * gets back the points hier_sel_park() copied (pts[], npts[], one entry per polygon in this
+ * walk's order; issue 1923), when it still has as many points; with no copy to give (a
+ * caller that passes none) it comes back unselected. */
+static void hier_sel_walk(unsigned short *buf, int put, unsigned short **pts, const int *npts)
 {
-  int i, c, j;
+  int i, c, j, q = 0;
   size_t k = 0;
   for(i = 0; i < xctx->wires; ++i, ++k) {
     if(put) xctx->wire[i].sel = buf[k];
@@ -814,11 +820,16 @@ static void hier_sel_walk(unsigned short *buf, int put)
       if(put) xctx->line[c][i].sel = buf[k];
       else { if(buf) buf[k] = xctx->line[c][i].sel; xctx->line[c][i].sel = 0; }
     }
-    for(i = 0; i < xctx->polygons[c]; ++i, ++k) {
+    for(i = 0; i < xctx->polygons[c]; ++i, ++k, ++q) {
       xPoly *p = &xctx->poly[c][i];
       if(put) {
-        p->sel = (buf[k] == SELECTED) ? SELECTED : 0;
-        if(p->selected_point) for(j = 0; j < p->points; ++j) p->selected_point[j] = p->sel ? 1 : 0;
+        if(buf[k] && buf[k] != SELECTED && pts && pts[q] && npts[q] == p->points && p->selected_point) {
+          p->sel = buf[k];
+          for(j = 0; j < p->points; ++j) p->selected_point[j] = pts[q][j];
+        } else {
+          p->sel = (buf[k] == SELECTED) ? SELECTED : 0;
+          if(p->selected_point) for(j = 0; j < p->points; ++j) p->selected_point[j] = p->sel ? 1 : 0;
+        }
       } else {
         if(buf) buf[k] = p->sel;
         p->sel = 0;
@@ -836,7 +847,7 @@ static void hier_sel_walk(unsigned short *buf, int put)
  * user's .selection.sch left where it is. After this unselect_all() finds nothing to do. */
 static void hier_sel_park(Hier_sel *s)
 {
-  int i, c;
+  int i, c, q;
   size_t n;
 
   s->npop = 3 + 4 * cadlayers;
@@ -864,7 +875,24 @@ static void hier_sel_park(Hier_sel *s)
     }
   }
   xctx->pin_sel_active = 0;
-  hier_sel_walk(s->sel, 0);
+  /* a polygon of which only some points are selected: the points, before the walk clears them */
+  s->polys = 0;
+  s->pts = NULL;
+  s->npts = NULL;
+  for(c = 0; c < cadlayers; ++c) s->polys += xctx->polygons[c];
+  q = 0;
+  for(c = 0; c < cadlayers; ++c) for(i = 0; i < xctx->polygons[c]; ++i, ++q) {
+    xPoly *p = &xctx->poly[c][i];
+    if(!p->sel || p->sel == SELECTED || !p->selected_point || p->points <= 0) continue;
+    if(!s->pts) {
+      s->pts = my_calloc(_ALLOC_ID_, (size_t)s->polys, sizeof(unsigned short *));
+      s->npts = my_calloc(_ALLOC_ID_, (size_t)s->polys, sizeof(int));
+    }
+    s->pts[q] = my_malloc(_ALLOC_ID_, sizeof(unsigned short) * (size_t)p->points);
+    memcpy(s->pts[q], p->selected_point, sizeof(unsigned short) * (size_t)p->points);
+    s->npts[q] = p->points;
+  }
+  hier_sel_walk(s->sel, 0, NULL, NULL);
   xctx->lastsel = 0;
   xctx->ui_state &= ~SELECTION;
   xctx->need_reb_sel_arr = 1;
@@ -874,6 +902,9 @@ static void hier_sel_free(Hier_sel *s)
 {
   int i;
   if(s->pin) for(i = 0; i < s->pins; ++i) if(s->pin[i]) my_free(_ALLOC_ID_, &s->pin[i]);
+  if(s->pts) for(i = 0; i < s->polys; ++i) if(s->pts[i]) my_free(_ALLOC_ID_, &s->pts[i]);
+  if(s->pts) my_free(_ALLOC_ID_, &s->pts);
+  if(s->npts) my_free(_ALLOC_ID_, &s->npts);
   if(s->pop) my_free(_ALLOC_ID_, &s->pop);
   if(s->sel) my_free(_ALLOC_ID_, &s->sel);
   if(s->pin) my_free(_ALLOC_ID_, &s->pin);
@@ -891,9 +922,9 @@ static int hier_sel_unpark(Hier_sel *s)
 
   hier_sel_pop(now);
   for(i = 0; i < s->npop; ++i) if(now[i] != s->pop[i]) { same = 0; break; }
-  hier_sel_walk(NULL, 0); /* the memory undo engine brings stale flags back with the sheet */
+  hier_sel_walk(NULL, 0, NULL, NULL); /* the memory undo engine brings stale flags back with the sheet */
   if(same) {
-    if(s->sel) hier_sel_walk(s->sel, 1);
+    if(s->sel) hier_sel_walk(s->sel, 1, s->pts, s->npts);
     xctx->first_sel = s->first;
     xctx->ui_state = s->ui_state;
     if(s->pin) for(i = 0; i < s->pins; ++i) {
@@ -925,7 +956,10 @@ static int hier_sel_unpark(Hier_sel *s)
  * the caller never comes back:
  *   {<population>} {<object> <flag> ...} {<instance> {<pin flag> ...} ...}
  *   {<first-selected type> <n> <col>} <was anything selected> <pin selections active>
- * `object` counts in hier_sel_walk()'s order.
+ *   {<polygon> {<point flag> ...} ...}
+ * `object` counts in hier_sel_walk()'s order, `polygon` counts the polygons in that order.
+ * The last element (issue 1923) holds the polygons of which only some points were selected;
+ * a value without it (one taken by a build before) is read as "none".
  * ------------------------------------------------------------------------------------------ */
 void selection_park(Tcl_DString *ds)
 {
@@ -970,6 +1004,16 @@ void selection_park(Tcl_DString *ds)
   Tcl_DStringEndSublist(ds);
   Tcl_DStringAppendElement(ds, (s.ui_state & SELECTION) ? "1" : "0");
   Tcl_DStringAppendElement(ds, s.pin_active ? "1" : "0");
+  Tcl_DStringStartSublist(ds);
+  if(s.pts) for(i = 0; i < s.polys; ++i) {
+    if(!s.pts[i] || s.npts[i] <= 0) continue;
+    my_snprintf(num, S(num), "%d", i);
+    Tcl_DStringAppendElement(ds, num);
+    Tcl_DStringStartSublist(ds);
+    for(j = 0; j < s.npts[i]; ++j) Tcl_DStringAppendElement(ds, s.pts[i][j] ? "1" : "0");
+    Tcl_DStringEndSublist(ds);
+  }
+  Tcl_DStringEndSublist(ds);
   hier_sel_free(&s);
 }
 
@@ -980,20 +1024,22 @@ int selection_unpark(Tcl_Interp *interp, const char *snap)
 {
   Hier_sel s;
   int i, j, ok = 1, ret;
-  int nparts = 0, npop = 0, nsel = 0, npin = 0, nfirst = 0, nbytes = 0;
+  int nparts = 0, npop = 0, nsel = 0, npin = 0, nfirst = 0, nbytes = 0, npts = 0;
   const char **parts = NULL, **pop = NULL, **sel = NULL, **pin = NULL, **first = NULL, **bytes = NULL;
+  const char **pts = NULL;
   size_t n = 0;
   long v, f;
   char *end;
 
   memset(&s, 0, sizeof(s));
   if(Tcl_SplitList(interp, snap, &nparts, &parts) != TCL_OK) return -1;
-  if(nparts != 6 ||
+  if((nparts != 6 && nparts != 7) ||
      Tcl_SplitList(interp, parts[0], &npop, &pop) != TCL_OK ||
      Tcl_SplitList(interp, parts[1], &nsel, &sel) != TCL_OK ||
      Tcl_SplitList(interp, parts[2], &npin, &pin) != TCL_OK ||
      Tcl_SplitList(interp, parts[3], &nfirst, &first) != TCL_OK ||
-     npop != 3 + 4 * cadlayers || (nsel & 1) || (npin & 1) || nfirst != 3) ok = 0;
+     (nparts == 7 && Tcl_SplitList(interp, parts[6], &npts, &pts) != TCL_OK) ||
+     npop != 3 + 4 * cadlayers || (nsel & 1) || (npin & 1) || (npts & 1) || nfirst != 3) ok = 0;
   if(ok) {
     s.npop = npop;
     s.pop = my_malloc(_ALLOC_ID_, sizeof(int) * (size_t)npop);
@@ -1031,6 +1077,24 @@ int selection_unpark(Tcl_Interp *interp, const char *snap)
       bytes = NULL;
     }
   }
+  if(ok && npts) {
+    /* the polygons of which only some points were selected (issue 1923) */
+    for(i = 0; i < cadlayers; ++i) s.polys += s.pop[3 + 4 * i + 2];
+    s.pts = my_calloc(_ALLOC_ID_, (size_t)(s.polys > 0 ? s.polys : 1), sizeof(unsigned short *));
+    s.npts = my_calloc(_ALLOC_ID_, (size_t)(s.polys > 0 ? s.polys : 1), sizeof(int));
+    for(i = 0; i < npts && ok; i += 2) {
+      v = strtol(pts[i], &end, 10);
+      if(*end || end == pts[i] || v < 0 || v >= s.polys || s.pts[v] ||
+         Tcl_SplitList(interp, pts[i + 1], &nbytes, &bytes) != TCL_OK) { ok = 0; break; }
+      if(nbytes > 0) {
+        s.pts[v] = my_calloc(_ALLOC_ID_, (size_t)nbytes, sizeof(unsigned short));
+        s.npts[v] = nbytes;
+        for(j = 0; j < nbytes; ++j) s.pts[v][j] = (unsigned short)(strcmp(bytes[j], "0") ? 1 : 0);
+      }
+      Tcl_Free((char *)bytes);
+      bytes = NULL;
+    }
+  }
   if(ok) {
     s.first.type = (unsigned short)strtol(first[0], NULL, 10);
     s.first.n = (int)strtol(first[1], NULL, 10);
@@ -1045,6 +1109,7 @@ int selection_unpark(Tcl_Interp *interp, const char *snap)
   if(sel) Tcl_Free((char *)sel);
   if(pin) Tcl_Free((char *)pin);
   if(first) Tcl_Free((char *)first);
+  if(pts) Tcl_Free((char *)pts);
   if(!ok) {
     hier_sel_free(&s);
     Tcl_SetResult(interp, "xschem selection_unpark: the value is not one `xschem selection_park` gave", TCL_STATIC);
@@ -1182,6 +1247,86 @@ static void hier_win_back(void *kept, int redraw)
   sim_buttons_keep(1, w->buttons);
   my_free(_ALLOC_ID_, &w);
   if(redraw) draw();
+}
+
+/* ------------------------------------------------------------------------------------------
+ * issue 1923: a netlist keeps the selection on the sheet shown (the user's ruling of
+ * 2026-12-05 on Open 1 of issue 1916: "A netlist keeps the selection everywhere").
+ *
+ * WHAT THE NETLISTERS NEED THE SELECTION OFF FOR. The five drivers call unselect_all(1)
+ * before each remove_symbols() and pop_undo(2, 0) or pop_undo(4, 0): the sheet is cleared
+ * and read back, and every word of the selection that names an object by its place
+ * (xctx->sel_array, xctx->first_sel, xctx->lastsel, the pin selections) would name an object
+ * that is gone. Nothing they write depends on it: verilog_netlist() and vhdl_netlist() hold a
+ * branch that prints only the selected instances, and it is never taken, since both drivers
+ * unselect before their first call of it. The SPICE, Spectre and tEDAx drivers do not
+ * unselect on the current-level road (`global` 0), where no sheet is read back.
+ *
+ * So the selection is PARKED around the driver (hier_sel_park(), hier_sel_unpark(), as the
+ * hierarchy list and the print do since issue 1916): the drivers' unselect_all() finds
+ * nothing to do, which also means it draws nothing, keeps the first-selected object and
+ * leaves the user's .selection.sch where it is; push_undo() saves a sheet with no selection
+ * flag in it (the memory undo engine copies the flags, and brought them back with the
+ * sheet); and the flags go back by kind and place when the driver has returned, whatever it
+ * answered (no file, a netlist directory that cannot be written, an ERC error).
+ *
+ * netlist_sel_keep() answers NULL, and the netlist then does what it always did, when
+ *  - nothing is selected (also after `xschem selection_park`: ASE-L's Find and the round
+ *    trip of ase::with_design_current park the selection themselves, so nothing is put back
+ *    twice);
+ *  - a gesture is under way (a move, a copy, a drawing, a selection box, a menu command that
+ *    waits for its click: any bit of xctx->ui_state beside SELECTION). A hierarchical
+ *    netlist ends such a gesture, as before; to keep it alive over a sheet that is read back
+ *    is not this issue.
+ *
+ * netlist_sel_back() puts the selection back only into the window's context it was taken
+ * from, showing the sheet it was taken from at the same level. A driver that ends in another
+ * window's context (issue 1919, Open 1) gets nothing: the parked selection is freed. When a
+ * draw() ran while the selection was off the sheet (a modal box of the driver lets the
+ * window repaint) the window is drawn once, so that it shows what is selected; else nothing
+ * is drawn.
+ * ------------------------------------------------------------------------------------------ */
+typedef struct {
+  Xschem_ctx *ctx;        /* the context of the window the selection was taken from */
+  int currsch;            /* the level it showed, */
+  char *sheet;            /* and the sheet */
+  unsigned int draws;     /* draw_count when the selection was taken off */
+  Hier_sel sel;
+} Netlist_sel;
+
+void *netlist_sel_keep(void)
+{
+  Netlist_sel *k;
+
+  rebuild_selected_array();
+  if(!(xctx->ui_state & SELECTION) && !xctx->lastsel && !xctx->pin_sel_active) return NULL;
+  if(xctx->ui_state & ~SELECTION) return NULL;
+  k = my_calloc(_ALLOC_ID_, 1, sizeof(Netlist_sel));
+  k->ctx = xctx;
+  k->currsch = xctx->currsch;
+  my_strdup2(_ALLOC_ID_, &k->sheet, xctx->sch[xctx->currsch]);
+  k->draws = draw_count;
+  hier_sel_park(&k->sel);
+  return k;
+}
+
+void netlist_sel_back(void *kept)
+{
+  Netlist_sel *k = (Netlist_sel *)kept;
+
+  if(!k) return;
+  if(xctx == k->ctx && xctx->currsch == k->currsch && xctx->sch[xctx->currsch] &&
+     !strcmp(xctx->sch[xctx->currsch], k->sheet)) {
+    /* only the word that says "something is selected": what else the window is doing now
+     * is the window's (as in selection_unpark()) */
+    k->sel.ui_state = (xctx->ui_state & ~SELECTION) | (k->sel.ui_state & SELECTION);
+    hier_sel_unpark(&k->sel);
+    if(has_x && draw_count != k->draws) draw();
+  } else {
+    hier_sel_free(&k->sel);
+  }
+  my_free(_ALLOC_ID_, &k->sheet);
+  my_free(_ALLOC_ID_, &k);
 }
 
 /* issue 1916: has the walk of hier_instances() met this FILE already? Asked by what the file

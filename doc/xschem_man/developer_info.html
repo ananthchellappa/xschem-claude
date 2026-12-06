@@ -1228,7 +1228,10 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    design hierarchy
    If -internal is given the netlist is one the program writes for its own reading
    and not the user's: the Netlist button keeps its colour and the user's
-   netlist_postprocess hook is not run </pre>
+   netlist_postprocess hook is not run
+   What is selected on the sheet is selected after the netlist too, whatever
+   the netlist answers. Only a hierarchical netlist asked while a move, a copy
+   or a drawing is under way still ends it and unselects. </pre>
    <li><kbd>       new_process [f]</kbd></li><pre>
    Start a new xschem process for a schematic.
    If 'f' is given load specified schematic. </pre>
@@ -1642,7 +1645,8 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    <li><kbd>       selection_park</kbd></li><pre>
    Take the selection off the sheet and return it as a value that
    'xschem selection_unpark' puts back: the selected objects of every kind, the
-   selected pins of instances and which object was selected first. Nothing is
+   selected pins of instances, the selected points of a polygon and which object
+   was selected first. Nothing is
    drawn and the selection file other windows paste from is left alone, which
    'xschem unselect_all' does not do. For a caller that must run a command that
    unselects (a netlist) and leave the window as it was.

@@ -8363,6 +8363,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
     case 'N':
       if(rstate == 0) { /* current level only netlist */
         int err = 0;
+        void *sel_kept; /* issue 1923: the selection, off the sheet while the driver runs */
         yyparse_error = 0;
         if(xctx->semaphore >= 2) break;
         /* ISSUE 0263 -- the third door into the same drivers, gated the same way as the `netlist`
@@ -8374,7 +8375,12 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
          * and a live window, so it carries no headless check. */
         leave_placement_for("Netlist");
         leave_merge_for("Netlist");
-        unselect_all(1);
+        /* issue 1923: the selection is the same before and after the netlist. It is parked
+         * (netlist_sel_keep(), spice_netlist.c) where this key used to unselect, and put back
+         * below whatever the driver answered. NULL means nothing is selected or a gesture is
+         * under way, and then the key does what it always did. */
+        sel_kept = netlist_sel_keep();
+        if(!sel_kept) unselect_all(1);
         if( set_netlist_dir(0, NULL) ) {
           dbg(1, "callback(): -------------\n");
           if(xctx->netlist_type == CAD_SPICE_NETLIST)
@@ -8415,6 +8421,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            else dbg(0, "Can not write into the netlist directory. Please check");
            err = 1;
         }
+        netlist_sel_back(sel_kept);
         if(err) {
           if(has_x) {
             tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Netlist -background red}", NULL);

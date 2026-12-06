@@ -181,8 +181,9 @@ on the user's next Delete and Undo.
 - The Redo history still ends after `xschem list_hierarchy`, the hierarchical print and
   every hierarchical netlist: the user's ruling on item 2 of issue 1915 ("Leave it"). A
   current-level netlist keeps it, as a netlist that cannot open its file does.
-- A polygon of which only some points were selected comes back unselected (the limit of
-  `hier_sel_walk()`, as for `xschem hier_instances`).
+- A polygon of which only some points were selected came back unselected (the limit of
+  `hier_sel_walk()`, as for `xschem hier_instances`). Lifted under issue 1923: the parked
+  selection carries the points.
 - After the round trip the sheet's objects have new session ids, as after any way up and
   down; the selection comes back by kind and place.
 - The boxes of the instances are not kept over the round trip. On a saved sheet they come

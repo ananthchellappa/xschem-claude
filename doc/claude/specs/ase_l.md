@@ -2669,7 +2669,8 @@ what those words settle; D marks the driver's choices of the batch plan
   - the selection of every kind (instances, wires, shapes, pins of instances, which was
     first) is parked before the netlister unselects and put back after it (`xschem
     selection_park`, `xschem selection_unpark`: `ase::ui::var_find_hold`,
-    `ase::ui::var_find_release`);
+    `ase::ui::var_find_release`; since issue 1923 the netlister keeps the selection
+    itself, and finds none here because Find holds it);
   - the highlights and the pin markers are put back as they were (`xschem
     hilight_snapshot`, `xschem hilight_restore`): the netlister marks what its checks
     object to (an unnamed net, an instance with no name) and raises the highlight flag;
@@ -2780,8 +2781,49 @@ back (without it the window stopped repainting: a zoom changed the view and the 
 kept the old picture). The list draws nothing (it used to draw
 every sheet it loaded); the print draws its pages' sheets on the window as before and
 the user's sheet once at the end. Not kept, by the user's ruling on item 2 of issue 1915:
-the Redo history, which these two walks and every hierarchical netlist still end. The
-user's own `xschem netlist` still unselects everything, as it always did.
+the Redo history, which these two walks and every hierarchical netlist still end.
+
+**A netlist keeps the selection on the sheet shown (issue 1923; the user's ruling on Open
+1 of issue 1916: "A netlist keeps the selection everywhere").** A netlist asked on the
+sheet shown (`xschem netlist`, the Netlist button, the `n` key, Shift-N, Netlist and Run
+and Recreate when the window shows the design's own level) used to unselect everything in
+a hierarchical run of every format and in every run of the Verilog and VHDL netlisters.
+What the netlisters need the selection off for is the sheet they clear and read back
+(`remove_symbols()`, `pop_undo(2, 0)`, `pop_undo(4, 0)`): the selection names objects by
+their place in arrays that are freed and made again. Nothing they write reads it (the
+branch of `verilog_netlist()` and `vhdl_netlist()` that prints only selected instances is
+never reached with something selected; the netlists are the same bytes with and without
+a selection). So the dispatcher's `netlist` branch and the Shift-N key park the selection
+around the driver (`netlist_sel_keep()`, `netlist_sel_back()` in `src/spice_netlist.c`,
+over `hier_sel_park()` and `hier_sel_unpark()`): the drivers' `unselect_all()` finds
+nothing to do, so it draws nothing, keeps the first-selected object and the pin
+selections and leaves the user's `.selection.sch` where it is, and the selection goes
+back by kind and place when the driver has returned, whatever it answered (a file that
+cannot be opened, a netlist directory that cannot be written, an ERC error).
+- The parked selection now carries the points of a polygon of which only some were
+  selected (`Hier_sel.pts`), and the value of `xschem selection_park` carries them as a
+  seventh element; a value without it is still read. So such a polygon comes back as it
+  was after a netlist, after the hierarchy list and the print, after `xschem
+  hier_instances`, and after ASE-L's round trip and Find.
+- The netlister draws the sheet itself during a run (`redraw_hilights()`), while the
+  selection is off it; when a draw ran in between, `netlist_sel_back()` draws the window
+  once, so the window shows the selection again when the netlist ends. Until then (the
+  time of the netlist) the window shows the sheet with nothing selected.
+- With the memory undo engine the netlister's own snapshot used to carry the selection
+  flags, and the sheet came back with them while the engine said nothing was selected:
+  the user's next click then selected everything that had been selected before the
+  netlist as well. The snapshot is now taken with the selection parked.
+- The selection goes back only into the window's context it was taken from, showing the
+  same sheet at the same level. A driver that ends in another window's context (the abort
+  of issue 1919, Open 1) is given nothing; the parked selection is freed.
+- ASE-L's round trip and Find park the selection themselves (as a value) before the
+  netlister runs; the netlister then finds nothing selected and parks nothing, so nothing
+  is put back twice.
+- **Limit: a gesture under way.** With a move, a copy, a drawing, a selection box or a
+  menu command that waits for its click under way (any word of `xctx->ui_state` beside
+  `SELECTION`), nothing is parked and the netlist does what it did: a current-level SPICE,
+  Spectre or tEDAx netlist leaves the gesture alone; every other one ends it and
+  unselects. To keep a gesture alive over a sheet that is read back is not built.
 
 The line width is put back as it was, not computed again from the zoom: after a
 hierarchical print every line of the window used to be drawn thicker, at every zoom and
@@ -2853,8 +2895,8 @@ hierarchical netlist is as it was: its next Undo takes the last edit, and it end
 Redo history (the ruling on item 2 of issue 1915).
 
 Limits: an instance name with a dot in it cannot be walked to (the walker splits a path
-at dots). A polygon of which only some points were selected comes back unselected after
-`xschem hier_instances`. An instance the netlist leaves out (`spice_ignore`) still
+at dots). (A polygon of which only some points were selected used to come back unselected
+after `xschem hier_instances`; since issue 1923 its points are kept.) An instance the netlist leaves out (`spice_ignore`) still
 counts as a use when it names the variable. A code block with `only_toplevel=true` on a
 lower sheet counts, although the deck does not carry it there.
 When the netlist is asked, the Redo history of the design window ends, as with any
