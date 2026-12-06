@@ -29,8 +29,10 @@
 #       and the user's way back up gives the top back as it was left.
 #   H   the guards of the pair itself: another window is current, and the window
 #       is not on the sheet the walk left from.
-#   M   a sheet with unsaved edits (autosave on, as in the workarea): after the
-#       walk the edits are on the sheet and the window still says it is modified.
+#   M   a sheet with unsaved edits and one block under it (autosave on, as in
+#       the workarea): after the walk the window is editable and the edits are on
+#       the sheet. The window no longer says it is modified: that is the older
+#       behaviour, held here so that this issue does not change it, not a cure.
 #   A   ASE-L's own door, Netlist > Recreate at the design's level, with "Save
 #       device OP parameters" on and off; and the sentence of the tip of the day
 #       `ase-design-window-readonly` ("A design that was already open is raised
@@ -43,15 +45,49 @@
 #       load joins, the quiet way back reads the wires of the file. The mode and
 #       the title are right there too; the wire counts are printed, not asserted.
 #   P   the walks of the two PDK workareas, cured with the same pair:
-#       sky130_sch_expand (SKY130 > Create FET .save file) and sg13g2_sch_expand.
+#       sky130_sch_expand (SKY130 > Create FET .save file) and sg13g2_sch_expand;
+#       and band B's rows for these two walks.
+#
+#   B   an unsaved edit and the autosave file (close pass), read from the disk.
+#       The pair gives back the mode and the title and nothing else: for a sheet
+#       with unsaved edits the modified flag and the autosave file are what the
+#       walk leaves them, as before this batch. (The pair gave the flag back at
+#       first. With two blocks under the sheet the walk comes back with the sheet
+#       as it was saved; the flag over that sheet first wrote the saved sheet
+#       into the autosave file, and, once that was stopped, let the user's next
+#       Save remove the file.) After each of the four bracketed walks:
+#       two blocks: the autosave file is byte for byte the file before the walk
+#       and holds the edit, and the user's next Save does not remove it;
+#       one block: the edit is on the sheet, the mark of a modified sheet is
+#       gone from the title, the autosave file holds the edit: older behaviour.
+#       The two PDK walks have these rows in band P.
 #
 # Rows read the window AFTER the walk and after the user's next action. A title
 # is read with `wm title`, so the title legs need a display.
 #
-# REGISTERED IN BOTH LISTS. Standalone from the repo ROOT, armed (throwaway HOME,
-# never $DISPLAY):
-#   tests/headless/run_suites.sh --nogui test_op_save_walk_keeps_mode_1926
-#   tests/headless/run_suites.sh test_op_save_walk_keeps_mode_1926
+# WHICH ROWS CARRY THE REPAIR AND WHICH ARE GUARDS. A guard is green with the
+# whole change absent: it holds what the repair must not change, and it says
+# nothing about the repair being there.
+#   fixture legs   F0 F1 F2 F3, M0, A1: the fixture is what the rows assume.
+#   guards         R1 and R3: a window that was read-only stays read-only and
+#                  refuses Delete (against a repair that would force the window
+#                  editable; the title leg R2 is what carries the repair there).
+#                  R4 and R6: a block read-only by the descend stays so, and the
+#                  way back gives the top back as it was left. R10: browse mode
+#                  off, nothing changes. W12 and W14: a window left on a block
+#                  keeps the block's mode (the title leg W13 carries the repair).
+#                  A2, A3, A4 with the option off: no walk runs behind the netlist.
+#                  The Save rows B1s, B3s, P5s, P7s: red when the pair gives the
+#                  modified flag back (the Save then removes the autosave file).
+#   the repair     every other row of W, R, A, S, L and P: red with the whole
+#                  change absent. H1 and H2: red with their own test taken out
+#                  of quiet_walk_back.
+#   both           B1, B3, P5, P7 (two blocks) and M1, M2, B2, B4, P6, P8 (one
+#                  block): their mode and title legs are red with the whole
+#                  change absent; their legs on the modified flag and on the
+#                  autosave file hold the OLDER behaviour, which this issue must
+#                  not change, and are red when the pair gives the flag back
+#                  (B1, B3, P5, P7: when that give-back writes the autosave file).
 
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -88,6 +124,7 @@ proc rfile {p} { set f [open $p r]; set t [read $f]; close $f; return $t }
 #   blk   R1, R3, xs (sub, in a second library), then two labels
 #   sub   R1
 #   tbw   tb with two more wires that meet end to end in one line
+#   tb2   tb with a second instance of blk, x2: two blocks under the top sheet
 # =============================================================================
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
 proc fx_sym {file} {
@@ -137,6 +174,10 @@ wfile [file join $scratch tb.sch] $tb_text
 wfile [file join $scratch tbw.sch] "$tb_text
 N 800 -100 800 -60 {}
 N 800 -60 800 -20 {}"
+wfile [file join $scratch tb2.sch] "$tb_text
+C {colib/blk.sym} 500 300 0 0 {name=x2}
+C {devices/lab_pin} 460 300 0 0 {name=l7 lab=IN}
+C {devices/lab_pin} 540 300 2 0 {name=l8 lab=0}"
 
 set f [open [file join $scratch library.defs] w]
 puts $f "DEFINE devices [file join $repo xschem_libs_newsym devices]"
@@ -200,6 +241,78 @@ proc next_delete {} {
     set n2 [xschem get instances]
     xschem unselect_all
     return [list [expr {$n0 - $n1}] [expr {$n2 == $n0}]]
+}
+# The autosave file beside a sheet of the fixture, READ FROM THE DISK: its bytes ({} when
+# there is none) and the value of R1 it holds.
+proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
+proc bakfile {top} { return [lindex [lsort [glob -nocomplain -directory $::scratch ${top}~*]] 0] }
+proc bakbytes {top} { set b [bakfile $top] ; if {$b eq {}} { return {} } ; return [rbin $b] }
+proc bakval {top} {
+    set b [bakfile $top]
+    if {$b eq {}} { return nofile }
+    if {[regexp {name=R1 value=(\S+)\}} [rbin $b] -> v]} { return $v }
+    return novalue
+}
+# the value of R1 on the sheet in the window
+proc val {} { set i [idx R1] ; if {$i < 0} { return none } ; return [xschem getprop instance $i value] }
+# AN UNSAVED EDIT ACROSS A WALK (close pass of issue 1926). On the sheet <top> the value of
+# R1 is changed from 1k to 7k and not saved, with autosave on, so the edit is on the sheet
+# and in the autosave file. Then the walk <script> runs. Answers what a reader of the
+# window and of the DISK finds:
+#   {before: R1 on the sheet, R1 in the autosave file, the modified flag}
+#   the walk raised
+#   the autosave file after the walk is byte for byte the file before it
+#   R1 in the autosave file after the walk
+#   the edit is somewhere: on the sheet or in the autosave file
+#   where the window is
+# and leaves in ::ew what the window says after the walk: {R1 on the sheet, the modified
+# flag, the title}. Then THE USER'S NEXT SAVE, and in ::ew_save what the disk holds after
+# it: {the autosave file is still byte for byte the file before the walk, R1 in the
+# autosave file, R1 in the cell's file}. It leaves no edit and no autosave file behind,
+# and writes the fixture's sheet afresh.
+proc edit_walk {top script} {
+    foreach f [glob -nocomplain -directory $::scratch *~*] { file delete -force $f }
+    set cell [file join $::scratch $top.sch]
+    set cell0 [rbin $cell]
+    set ::autosave_backup 1
+    open_top {} $cell
+    xschem setprop instance [idx R1] value 7k
+    xschem unselect_all
+    set before [list [val] [bakval $top] [xschem get modified]]
+    set bytes0 [bakbytes $top]
+    set rc [catch {uplevel #0 $script} r]
+    if {$::GUI} { catch {destroy .trav} }
+    set ::ew [list [val] [xschem get modified] [title]]
+    set res [list $before $rc [expr {$bytes0 ne {} && [bakbytes $top] eq $bytes0}] [bakval $top] \
+                  [expr {[val] eq {7k} || [bakval $top] eq {7k}}] [at]]
+    catch {xschem save}
+    set cv novalue
+    regexp {name=R1 value=(\S+)\}} [rbin $cell] -> cv
+    set ::ew_save [list [expr {$bytes0 ne {} && [bakbytes $top] eq $bytes0}] [bakval $top] $cv]
+    xschem set_modify 0
+    set ::autosave_backup 0
+    foreach f [glob -nocomplain -directory $::scratch *~*] { file delete -force $f }
+    set fd [open $cell w] ; fconfigure $fd -translation binary ; puts -nonewline $fd $cell0 ; close $fd
+    return $res
+}
+# The rows of one walk: two blocks under the sheet (the walk, then the user's next Save),
+# then one block. <first> is the number of the first row in the band <band>.
+proc edit_rows {band first what script} {
+    set r [edit_walk tb2 $script]
+    lassign $::ew v m t
+    puts "note: $band$first $what, two blocks, what the window says after the walk: R1 $v, modified $m (the walk reads the saved sheet there: older than issue 1926, not changed by it)"
+    check "$band$first AN UNSAVED EDIT, TWO BLOCKS UNDER THE SHEET, $what: the autosave file is not written by the walk and still holds the edit; the edit is not lost from both the sheet and the file; the window is editable ({R1 on the sheet, R1 in the autosave file, modified, before}; the walk raised; the file is byte for byte the one before; R1 in the file; the edit is somewhere; the window)" \
+        $r {{7k 7k 1} 0 1 7k 1 {0 tb2.sch 0}}
+    check "$band${first}s THE USER'S NEXT SAVE after that walk does not remove the autosave file: it is still the file before the walk, with the edit, and the cell's file is as it was saved (the autosave file is byte for byte the one before the walk; R1 in it; R1 in the cell's file)" \
+        $::ew_save {1 7k 1k}
+    set r [edit_walk tb $script]
+    lassign $::ew v m t
+    incr first
+    puts "note: $band$first $what, one block, the user's next Save after the walk (the window does not say it is modified): the autosave file is the one before the walk [lindex $::ew_save 0], R1 in it [lindex $::ew_save 1], R1 in the cell's file [lindex $::ew_save 2]"
+    check "$band$first OLDER BEHAVIOUR, NOT A CURE, held so that this issue does not change it: an unsaved edit, one block under the sheet, $what: the edit stays on the sheet, the window no longer says it is modified, as before this batch, and the autosave file is the one before, with the edit; what this issue gives is the editable window ({before}; the walk raised; the file is byte for byte the one before; R1 in the file; the edit is somewhere; the window; R1 on the sheet after; modified after)" \
+        [concat $r [list $v $m]] {{7k 7k 1} 0 1 7k 1 {0 tb.sch 0} 7k 0}
+    title_leg "$band$first title" "older behaviour, not a cure: $what, one block: the title names the sheet, without the mark of a modified sheet, as before this batch; what this issue gives is that it does not say read-only (names tb.sch; has the mark; says read-only)" \
+        [list [string match {*tb.sch*} $t] [string match {*tb.sch\**} $t] [string match {*(read-only)*} $t]] {1 0 0}
 }
 # a title leg: on a display the title, else a skip line and the expected value
 proc title_leg {row what got exp} {
@@ -349,11 +462,11 @@ group W {
     set b [at]
     set tb [title]
     w_reset
-    check "W12 A WALK THAT CANNOT CLIMB BACK: it raises one level down after it has been to the lowest level, and the climb does not move; the window stays on the block, in the mode the descend gave it (it raised; where the window is)" \
+    check "W12 GUARD, A WALK THAT CANNOT CLIMB BACK: it raises one level down after it has been to the lowest level, and the climb does not move; the window stays on the block, in the mode the descend gave it (it raised; where the window is)" \
         [list [lindex $r 0] $b] {1 {1 blk.sch 1}}
     title_leg W13 "a walk that cannot climb back: the title names the sheet the window shows, not the last block walked (names blk.sch; names sub.sch; says read-only)" \
         [list [string match {*blk.sch*} $tb] [string match {*sub.sch*} $tb] [string match {*(read-only)*} $tb]] {1 0 1}
-    check "W14 ...and the user's own way back from there gives the top back editable" [up] {0 tb.sch 0}
+    check "W14 GUARD ...and the user's own way back from there gives the top back editable" [up] {0 tb.sch 0}
 }
 
 # =============================================================================
@@ -365,22 +478,22 @@ group R {
     set ta [title]
     w_reset
     set r [walk]
-    check "R1 A WINDOW THAT WAS READ-ONLY STAYS READ-ONLY: the top opened read-only, the walk, the top is read-only (before; the walk raised; it went down; after)" \
+    check "R1 GUARD, A WINDOW THAT WAS READ-ONLY STAYS READ-ONLY: the top opened read-only, the walk, the top is read-only (before; the walk raised; it went down; after)" \
         [list $a [lindex $r 0] $::w_deep [at]] {{0 tb.sch 1} 0 2 {0 tb.sch 1}}
     title_leg R2 "a window that was read-only: the title after the walk is the title before it, names the sheet shown and says read-only" \
         [list [expr {[title] eq $ta}] [string match {*tb.sch*} [title]] [string match {*(read-only)*} [title]]] {1 1 1}
-    check "R3 a window that was read-only: the user's next Delete is refused, as before the walk" [next_delete] {0 1}
+    check "R3 GUARD, a window that was read-only: the user's next Delete is refused, as before the walk" [next_delete] {0 1}
 
     open_top
     set a [down x1]
     set ta [title]
     w_reset
     set r [walk]
-    check "R4 A WALK FROM A LOWER SHEET, read-only by the descend: the block is read-only after the walk (before; the walk raised; the deepest level; after)" \
+    check "R4 GUARD, A WALK FROM A LOWER SHEET, read-only by the descend: the block is read-only after the walk (before; the walk raised; the deepest level; after)" \
         [list $a [lindex $r 0] $::w_deep [at]] {{1 blk.sch 1} 0 2 {1 blk.sch 1}}
     title_leg R5 "a walk from a lower sheet: the title is the one before the walk, the block's" \
         [list [expr {[title] eq $ta}] [string match {*blk.sch*} [title]]] {1 1}
-    check "R6 ...and the user's way back gives the top back editable, as it was left" [up] {0 tb.sch 0}
+    check "R6 GUARD ...and the user's way back gives the top back editable, as it was left" [up] {0 tb.sch 0}
 
     open_top
     down x1
@@ -403,7 +516,7 @@ group R {
     set b [at]
     open_top -readonly
     walk
-    check "R10 WITH BROWSE MODE OFF the walk leaves the mode alone, as it did: an editable top, and a top opened read-only (before; after; the read-only one after)" \
+    check "R10 GUARD, WITH BROWSE MODE OFF the walk leaves the mode alone, as it did: an editable top, and a top opened read-only (before; after; the read-only one after)" \
         [list $a $b [at]] {{0 tb.sch 0} {0 tb.sch 0} {0 tb.sch 1}}
     set ::descend_readonly 1
 }
@@ -458,14 +571,29 @@ group M {
     set tb [title]
     check "M0 fixture: the move changed the sheet, and the window says it is modified" \
         [list [expr {$moved ne $orig}] [lindex $a 1]] {1 1}
-    check "M1 UNSAVED EDITS, autosave on as in the workarea: after the walk the window is editable and still says it is modified, and the sheet holds the edit (before; the walk raised; it went down; after; the same objects)" \
-        [list $a [lindex $r 0] $::w_deep $b $same] {{{0 tb.sch 0} 1} 0 2 {{0 tb.sch 0} 1} 1}
-    title_leg M2 "unsaved edits: the title after the walk is the title before it, with the mark of a modified sheet" \
-        [list [expr {$tb eq $ta}] [string match {*tb.sch\**} $tb]] {1 1}
+    check "M1 UNSAVED EDITS, autosave on as in the workarea, one block under the sheet: after the walk the window is editable (what this issue gives) and the sheet holds the edit; OLDER BEHAVIOUR, NOT A CURE: the window no longer says it is modified, as before this batch (before; the walk raised; it went down; after; the same objects)" \
+        [list $a [lindex $r 0] $::w_deep $b $same] {{{0 tb.sch 0} 1} 0 2 {{0 tb.sch 0} 0} 1}
+    title_leg M2 "unsaved edits: the title after the walk names the sheet and does not say read-only (what this issue gives); older behaviour, not a cure: it has lost the mark of a modified sheet, as before this batch (names tb.sch; has the mark; says read-only)" \
+        [list [string match {*tb.sch*} $tb] [string match {*tb.sch\**} $tb] [string match {*(read-only)*} $tb]] {1 0 0}
     xschem undo
     xschem set_modify 0
     set ::autosave_backup 0
     foreach f [glob -nocomplain -directory $scratch *~*] { file delete -force $f }
+    open_top
+}
+
+# =============================================================================
+# B -- an unsaved edit and the autosave file, across each bracketed walk (the two
+# PDK walks are in band P). The file is read from the disk.
+# =============================================================================
+group B {
+    if {!$HAVE} return
+    edit_rows B 1 "the walk behind the OP saving" {op_annot::save_cards}
+    if {!$GUI || [llength [info procs ::traversal]] == 0} {
+        puts "skip: B3 B4 an unsaved edit across the hierarchy list (traversal builds a window: no display on this arm)"
+    } else {
+        edit_rows B 3 "the hierarchy list" {traversal 1 1}
+    }
     open_top
 }
 
@@ -609,6 +737,7 @@ group P {
         check "$row the walk of the $dir workarea ($walkproc, behind $menu): it went down to the lowest level, and after it the window is editable; Delete works (it raised; the deepest level; after; Delete)" \
             [list $rc $::p_deepest [at] [next_delete]] {0 2 {0 tb.sch 0} {1 1}}
         title_leg "$row title" "the walk of the $dir workarea: the title is the one before the walk" [expr {$tb eq $ta}] 1
+        edit_rows P [expr {[string range $row 1 end] + 4}] "the walk of the $dir workarea" [list $walkproc 1 1 {.*}]
     }
     open_top
 }

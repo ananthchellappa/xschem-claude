@@ -5455,46 +5455,54 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
 # A walk that goes down into the blocks and back without a redraw (`xschem descend <n> 2`,
 # then `xschem go_back 2`) left the sheet it started from wrong where a descend opens a block
 # read-only (`descend_readonly`, which src/cadence_style_rc sets): read-only, because the quiet
-# way back keeps the mode of the block it left; under the title of the last block walked,
-# because a descend into a read-only block writes a title and the quiet way back writes none;
-# and, on a sheet with unsaved edits, no longer saying so, because the way back reads the
-# edits again while the window is in the block's mode, and a read-only window is never
-# flagged modified (set_modify(), src/actions.c). The user met it behind every netlist of
-# ASE-L (op_annot::save_cards, the walk of "Save device OP parameters"): an editable bench
-# came back read-only and titled as a block, and Delete answered "View is Read Only".
+# way back keeps the mode of the block it left; and under the title of the last block walked,
+# because a descend into a read-only block writes a title and the quiet way back writes none.
+# The user met it behind every netlist of ASE-L (op_annot::save_cards, the walk of "Save
+# device OP parameters"): an editable bench came back read-only and titled as a block, and
+# Delete answered "View is Read Only".
 #
 # The user's ruling of 2026-12-06 puts the cure in the walk: descend_schematic(), go_back()
 # and the load of a sheet stay as they are. So a walk brackets itself with this pair:
 #
 #   quiet_walk_keep          -> what quiet_walk_back needs, read before anything moves: the
-#                               window, the level, the sheet, its read-only mode and its
-#                               modified flag. {} when the window cannot be read.
+#                               window, the level, the sheet and its read-only mode. {} when
+#                               the window cannot be read.
 #   quiet_walk_back <kept>   once the walk has climbed back, on every way out of it:
 #     * another window is current (the walk's own was closed meanwhile): nothing is touched,
 #       that window was never walked;
-#     * the window shows the sheet the walk left from, at the level it left from: the
-#       modified flag is set again when the walk dropped it, and the mode goes back as found,
-#       so a window that was read-only stays read-only. `xschem set readonly` writes the
-#       title, which then names this sheet;
+#     * the window shows the sheet the walk left from, at the level it left from: the mode
+#       goes back as found, so a window that was read-only stays read-only. `xschem set
+#       readonly` writes the title, which then names this sheet;
 #     * the walk left the window on another sheet (a climb that did not move): that sheet
 #       keeps the mode its own descend gave it, and its title is written again, because the
 #       title on the bar is the one of the last block walked.
 #   Answers 1 when the window is back on its sheet.
 #
 # `xschem set readonly` writes no line into the action log (toggle_readonly logs its own).
-# What the pair does not give back: the wires of a sheet that an ordinary load tidies
-# (`autotrim_wires`); the quiet way back reads them as the file holds them (issue 1926, limits).
+#
+# THE MODE AND THE TITLE, AND NOTHING ELSE. What the pair does not give back:
+#   * the modified flag of a sheet with unsaved edits. Such a walk drops it (the way back
+#     reads the edits again while the window is in the block's mode, and a read-only window
+#     is never flagged modified: set_modify(), src/actions.c), and with two or more blocks
+#     under the sheet it comes back with the sheet as it was SAVED, the edit left only in
+#     the autosave file. Both are older than issue 1926. The pair gave the flag back at
+#     first and that was taken out again: over a sheet the walk had read from its saved
+#     file the flag let the user's next Save write the saved sheet and remove the autosave
+#     file, the only place the edit still was. So for a sheet with unsaved edits the flag
+#     and the autosave file are what the walk leaves them, as before;
+#   * the wires of a sheet that an ordinary load tidies (`autotrim_wires`); the quiet way
+#     back reads them as the file holds them (issue 1926, limits).
 proc quiet_walk_keep {} {
   set kept {}
-  foreach what {current_win_path currsch schname readonly modified} {
+  foreach what {current_win_path currsch schname readonly} {
     if {[catch {xschem get $what} v]} { return {} }
     lappend kept $v
   }
   return $kept
 }
 proc quiet_walk_back {kept} {
-  if {[llength $kept] != 5} { return 0 }
-  lassign $kept win lev sheet ro mod
+  if {[llength $kept] != 4} { return 0 }
+  lassign $kept win lev sheet ro
   if {[catch {xschem get current_win_path} now] || $now ne $win} { return 0 }
   set home 1
   foreach {what want} [list currsch $lev schname $sheet] {
@@ -5503,13 +5511,6 @@ proc quiet_walk_back {kept} {
   if {!$home} {
     if {![catch {xschem get readonly} now]} { catch {xschem set readonly $now} }
     return 0
-  }
-  ## The flag before the mode: set_modify() does not flag a read-only window, so the window
-  ## is editable while the flag goes back (3: the flag alone, and the autosave file written
-  ## again from the sheet as it is, under the user's own autosave setting).
-  if {$mod eq {1} && ![catch {xschem get modified} now] && $now ne {1}} {
-    catch {xschem set readonly 0}
-    catch {xschem set_modify 3}
   }
   catch {xschem set readonly $ro}
   return 1

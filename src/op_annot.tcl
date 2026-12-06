@@ -3439,8 +3439,7 @@ proc op_annot::_restore {entry rc} {
   catch {set ::hi_descend_view_path {}}
   ## Issue 1926: the window as editable as the walk found it, under the title of
   ## the sheet it shows. After the unwind (the window is back on its sheet, or
-  ## known not to be) and after the park is given back (a modified flag that is
-  ## set again writes the autosave file under the user's own setting).
+  ## known not to be). The mode and the title only (quiet_walk_back, src/xschem.tcl).
   catch {::quiet_walk_back [lindex $entry 5]}
   catch {xschem log_action -suppress pop}
   set _busy 0
@@ -3587,9 +3586,9 @@ proc op_annot::save_cards {} {
   ## The park is taken BEFORE the entry list so _restore always has it, even
   ## when the walk raises on its very first line.
   set park [::op_annot::_park_backup]
-  ## Issue 1926: the mode, the title and the modified flag of the window the walk
-  ## leaves from, read here, before the oracle's netlist and the first descend,
-  ## and given back by _restore on every way out (quiet_walk_keep, src/xschem.tcl).
+  ## Issue 1926: the mode of the window the walk leaves from, read here, before
+  ## the oracle's netlist and the first descend, and given back with the title by
+  ## _restore on every way out (quiet_walk_keep, src/xschem.tcl).
   set modekept {}
   catch {set modekept [::quiet_walk_keep]}
   set entry [list [xschem get currsch] [xschem get sch_path] \
