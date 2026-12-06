@@ -908,3 +908,43 @@ Times are read from `date`.
   bench that includes a large library gets that clause). Runs SC0, SC5 to SC12, HR1, both
   simulators; each cure taken out in memory turns rows red. The verifier is sent over it
   (a copy `/home/analog/gopl`), with the bandgap bench's note and its time as a question.
+- 08:54: N's repair back (35 of 40 minutes), committed in its clone `4a40ea8c8` and carried
+  into the work clone (`ddaa746c8`), rebuilt, its suite passes there (133 on a display):
+  the close refusal asks `xctx->walk_hold`, raised by `window_walk_begin()` on the
+  dispatcher's road and by two lines around the key-started netlist in `callback()`; a
+  forced exit passes; `quit_xschem` asks before it closes anything. The verifier's five
+  states behave as the reference again; the four aborting gestures stay refused and alive.
+  A third look of the verifier is out. The ledger and the rotate verdict committed
+  (`75b2092d5`) and the second round's full regression started there at 08:50 (pid
+  2452589, 434 cases planned).
+- 08:54: the verifier's second look at L's close pass (10 of 25 minutes): H1 and M1 to M5
+  cured by its runs; no high; S1, the form's note over a netlist older than the sheet is
+  false about the next run (the run's echo is right); S2, a seed card in a `.lib` section
+  is not followed and not named; S3, a dot card `.option seed=` inside `.control` is the
+  deck's first card. The bandgap bench's note carries no clause and takes 2.5 ms. L's
+  agent cures S1 and S3 in the copy `/home/analog/gopl` (the regression holds the work
+  clone); S2 goes into the issue's limits. Seen and older: a relative `.include` makes
+  every point of a campaign exit 1 (an open card for the user, nothing done).
+- 08:55: the verifier's third look at N (8 of 20 minutes): no high, no medium. Its five
+  states behave as on the reference build line for line; every close during a walk's alert
+  is refused and alive (second window, main window, tabs off and on, menu and `n` key, the
+  tab menu's Close tab); the mark is 0 after every way out; Quit with three windows and a
+  modified sheet closes nothing and asks nothing while the alert is up. Low and listed: a
+  script's `xschem new_schematic destroy_all force` during a walk still aborts (no user
+  road: Quit asks first).
+- 09:09: the second round's first full regression, at `75b2092d5`, 08:50 to 09:07: 434
+  cases, 433 blocks, 1 counted failure, 279 skips, 1022 s, no live peer. The case:
+  `headless/test_home_isolation_sh`, row Z1 (no process started by the suite is left
+  alive): two processes were still on their way out when the row looked, after ONE fixed
+  wait of 1.5 s, while two agents' suites ran beside the regression; both were gone when
+  looked for. A row that needs a quiet machine (the family of issue 1919), not a change
+  of this round. Cure: the row looks again every 250 ms until nothing of the suite is
+  alive, for at most 15 s (`z_alive`); alone it passes (90 checks).
+- 09:09: L's second pass back (7 of 30 minutes, made in the copy) and carried into the work
+  clone, `73dc185b7`: `ase::ui::netlist_stale` (the form does not read a netlist older
+  than the design's schematic file or a sheet an editor window holds, or with unsaved
+  changes in the current window: the note is then the one of a bench with no netlist);
+  a dot card inside the control lines is a seed card of the netlist; rows HR2 to HR4,
+  SC13. Left and said: a sheet with unsaved changes keeps the cautious note until it is
+  saved, also right after a run. The copies `/home/analog/gopl` and `/home/analog/gopn`
+  removed. No agent is running: the regression is run again alone.

@@ -1411,15 +1411,27 @@ check "E2 run_nogui.sh, armed: RESULT: PASS, and the canary is byte-identical (n
   [list $rc2 [regexp -line {^RESULT: PASS$} $out2] [expr {[snap $E_HOME] eq $b2}] [throwaways]] {0 1 1 {}}
 
 kill_all
-## the reaper exits on its own within a second of the server it guards
+## The reaper exits on its own within a second of the server it guards, and what a killed
+## launcher started takes a moment longer on a busy machine: a full regression met two
+## processes still on their way out after one fixed wait. So look again until nothing of
+## this suite is alive, for a bounded time; what is alive at the bound is the row's red.
+proc z_alive {S TMP} {
+  set leftover {}
+  set reapers {}
+  foreach p [split [exec sh -c {ls /proc | grep -E '^[0-9]+$'}] \n] {
+    if {[catch {set fh [open /proc/$p/environ]; fconfigure $fh -translation binary; set e [read $fh]; close $fh}]} continue
+    if {[string first "HOME=$S" $e] >= 0 || [string first "HOME=$TMP" $e] >= 0} { lappend leftover $p }
+    if {[catch {set fh [open /proc/$p/cmdline]; fconfigure $fh -translation binary; set c [read $fh]; close $fh}]} continue
+    if {[string first --reap $c] >= 0 && [string first $TMP $c] >= 0} { lappend reapers $p }
+  }
+  return [list $leftover $reapers]
+}
 after 1500
-set leftover {}
-set reapers {}
-foreach p [split [exec sh -c {ls /proc | grep -E '^[0-9]+$'}] \n] {
-  if {[catch {set fh [open /proc/$p/environ]; fconfigure $fh -translation binary; set e [read $fh]; close $fh}]} continue
-  if {[string first "HOME=$S" $e] >= 0 || [string first "HOME=$TMP" $e] >= 0} { lappend leftover $p }
-  if {[catch {set fh [open /proc/$p/cmdline]; fconfigure $fh -translation binary; set c [read $fh]; close $fh}]} continue
-  if {[string first --reap $c] >= 0 && [string first $TMP $c] >= 0} { lappend reapers $p }
+set z_t0 [clock milliseconds]
+while 1 {
+  lassign [z_alive $S $TMP] leftover reapers
+  if {($leftover eq {} && $reapers eq {}) || [clock milliseconds] - $z_t0 > 15000} break
+  after 250
 }
 check "Z1 no process started by this suite is left alive (by HOME in /proc/<pid>/environ)" $leftover {}
 check "Z2 no reaper (xvfb_arm.sh --reap) naming this suite's homes is left alive" $reapers {}
