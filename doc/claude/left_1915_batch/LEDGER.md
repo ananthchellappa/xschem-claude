@@ -948,3 +948,287 @@ Times are read from `date`.
   SC13. Left and said: a sheet with unsaved changes keeps the cautious note until it is
   saved, also right after a run. The copies `/home/analog/gopl` and `/home/analog/gopn`
   removed. No agent is running: the regression is run again alone.
+
+## The second round lands; the user's answers of 6 December; the third round
+
+The second round reached the user's tree at 09:28 on 6 December. The user answered the
+batch's page at 10:05 (every open card; the answers as read from the page's store are in
+`/home/analog/gbs15/driver/answers_1206.md`). What the answers select was built the same
+day as a third round, issues 1925 to 1928, each item by one fix agent in a copy of the work
+clone and read by a second reader with probes of its own, up to three times.
+
+- 09:29: the second round's regression run again alone, at `f1a280c54`, 09:09 to 09:27: 434
+  cases, 433 blocks, 0 counted failures, 279 skips, 1075 s, no live peer. The user's tree
+  fast-forwarded from `ba26812d6` to `f1a280c54` (13 commits) and built there at 09:28;
+  two suites off screen from that tree's binary pass (17 and 89 checks). Not pushed
+  (36 ahead of origin). The owed ledger backed up
+  (`/home/analog/opx_spike/owed_backup_1206b`) and four looks filed for the round:
+  `chana_sens_boxes_follow_mode_1919`, `opa_put_back_sentence_1919`,
+  `campaign_seed_note_1920`, `netlist_menu_two_windows_1924`. The reference build
+  `/home/analog/gopa` removed. Still to do: the try-it steps of these four, rehearsed; the
+  port of the second round for the private tree; the page; the final ledger commit.
+- 09:42: the page published again (version `1796575310-302c`, 63 cards: 7 open, 28 taken, 9
+  and 13 answered on 5 December, 6 looks) after a read-only check of the cards changed since
+  08:17 (`/home/analog/gbs15/driver/cards_check_0930.md`, 8 minutes): six of ten items
+  corrected. The relative-include failure was seen on the ver_54 build only; the abort by
+  the close button was measured on the first round's build; a campaign with no Seed over a
+  sheet that sets a seed itself (a card, or `setseed` and `reset`) still draws alike, which
+  is decision 4 of `receipts/L-fix.md` and now an alternative on the card; a library read
+  through a `.lib` line is neither searched nor named by the note; the header said five
+  open questions where there are seven. Two alternatives added from the receipt's list of
+  the user's decisions (seed also where the sheet seeds; take the sheet's card out).
+- 10:06: THE USER ANSWERED THE PAGE ("excellent work. I have submitted my answers. I had
+  feedback only on the Tran form owed look"). All 63 cards read from the store
+  (`/home/analog/gbs15/driver/answers_1206.md`). The 28 decisions of the night are confirmed;
+  of the seven open questions: four repairs (`first-netlist-readonly` walk, `axes-suffix`
+  take, `axes-ok-undo` step, `campaign-tick-no-axis` refuse), one look
+  (`campaign-relative-include`), two left (`fixed-strips-longer-run`, `rotate-hook`). Five
+  looks of the first round are as described and their entries are cleared (ledger backed up
+  first, `/home/analog/opx_spike/owed_backup_1206c`); `tran_form_seed_line_1920` stays, with
+  the user's remark: when the Noise sources section of the Choose Analyses form opens, the
+  buttons leave the view and nothing shows it. Taken as a defect, issue 1925.
+- 10:06: one stored answer changed and is NOT acted on: `undo-ring` (issue 1921) reads
+  `repair` since 09:52:47, five seconds after the click on the card above it; the user had
+  ruled `leave` on 5 December. Asked in the terminal; nothing started.
+- 10:10: THIRD ROUND. Numbers 1925 to 1929 reserved (`cd35ea035`). Three copies of the work
+  clone, one fix agent each, rules in `/home/analog/gbs15/R3/COMMON.md`: `/home/analog/g3s`
+  (1925 the buttons of the Choose Analyses form, then 1928 the campaign tick; 150 minutes),
+  `/home/analog/g3v` (1927 the Axes dialog: suffixes, OK as an undo step; 150 minutes),
+  `/home/analog/g3o` (1926 the OP saving puts back mode and title; siblings probed, cured
+  only with the same helper; 100 minutes). A fourth, read-only, looks into the relative
+  include in `/home/analog/glook` (40 minutes). Agents do not commit; the driver carries,
+  has each read by a second reader, and runs the regression alone.
+- 10:08: the looks of the second round are written and rehearsed
+  (`/home/analog/gbs15/driver/try_cards2.json`, `try_cards2_rehearsal.md`; 38 minutes). The
+  step that stops the analyzer's ngspice was written as `kill -STOP $(pgrep -n ngspice)`,
+  which could stop another session's simulation: sent back for a form that can only reach
+  the analyzer's own. Seen beside the rehearsal and not cured: an open Campaign Results
+  window keeps the rows of the run before; Recreate writes nothing while the Waveforms
+  window is current and ASE-L says Ready; the OP Analyzer on a transistor two levels down
+  says no operating point is loaded after a run with op. Three open cards. Seen only under
+  the harness and written here alone: `e` with the pointer put over a block by a generated
+  Motion opened no dialog until the block was clicked; at full view of `test_nmos` one click
+  on M7 selected eight objects after four clicks that selected none.
+- 10:27: the page published again (version `1796578003-b087`, 70 cards): a front group with
+  the four looks of the second round, a group of three new questions
+  (`campaign-results-stale`, `recreate-not-current`, `opa-no-op-after-run`; nothing built),
+  states on the seven cards answered on 6 December and on the Tran form look, the header
+  with the question about `undo-ring`. Checked first, read-only
+  (`/home/analog/gbs15/driver/cards_check_1025.md`, 12 corrections): the step of the OP
+  Analyzer look that stops its ngspice is now one line in xschem's Command window that
+  reaches only that analyzer's own (`exec pkill -STOP -P $opserver::S($opa::A([opaw::id],srv),pid) ngspice`,
+  driven for real); Netlist and Run and Run Campaign bring the session's design window in
+  and Recreate alone does not (read in `ase::ui::do_netlist_recreate`); an open Campaign
+  Results window repaints from the index on a pick of its own.
+- 10:30: the look into the relative include is back (16 minutes, nothing built;
+  `/home/analog/gbs15/driver/F3_relative_include.md`, probes `/home/analog/gbs15/R3/F/`).
+  Cause: `ase::campaign_shard_state` makes the point's folder its run directory,
+  `ase::campaign_step` copies the netlist there unchanged and `ase::run_deck` starts the
+  simulator inside it, so a relative `.include`, `.lib`, Includes row or Models row is looked
+  for in the point's folder. Every relative spelling fails, on the ver_54 copy and on 45.2;
+  as old as the campaign runner (`d5295c244`, 14 September). ASE-L names the file nowhere.
+  Recommended: `NGSPICE_INPUT_DIR` set to the bench's run directory for each point's
+  process, and the simulator's first error line quoted when a run fails (3 to 5 hours).
+  Beside it: the campaign note of item L reads the included file for a seed card that no
+  point can open (wrong only while the points fail). On the page as the open card
+  `relative-include-cure` (version `1796578168-9eaf`, 71 cards); nothing built.
+- 10:50: THE SECOND PORT IS READY, `/home/analog/port_1915b/` (README.md, READY, message.txt,
+  port.patch of 41 files, tool/, out/): public `07a865905`..`f1a280c54` on that tree's head
+  `0ad5aa364` with `/home/analog/port_1915` committed first (79 of 110 minutes). Its full
+  regression in the replica ran on the second of three cuts: 578 cases, 6 counted failures
+  in two cases (`test_asemc_e2a` D0b, D0c; `test_asemc_e2` D1), one cause, the port's: a
+  point of a campaign with no Seed now carries `.options seed=2`, which that tree's frozen
+  deck comparand and its Monte Carlo deck writer trip on. The third cut regenerates the
+  comparand and changes test files only; the five suites that read it pass on both arms;
+  the regression was not run again on the third cut. Two things for the user to rule on
+  there: that tree counts a bare `setseed` as the bench seeding itself (rows SR4c, SC3 now
+  expect its reading); Monte Carlo of a campaign point is now refused for a campaign with
+  no Seed too. The replica `/home/analog/pp1915b` is removed.
+- 11:00: item O back (issue 1926; 48 of 100 minutes; no C changed), checkpoint `5781656f4`
+  in `/home/analog/g3o`. A pair `quiet_walk_keep` / `quiet_walk_back` in `src/xschem.tcl`
+  gives back the mode, the title and the modified flag; it brackets `op_annot::save_cards`
+  (which also covers `op_annot::write_save_file`) and three walks of the same kind that
+  were red in the user's form or on the fixture: `sky130_sch_expand`, `sg13g2_sch_expand`,
+  `traversal`. New suite `test_op_save_walk_keeps_mode_1926` in both lists. Left by the
+  agent: ASE-L's climb (`ase::hier_ascend_to`) still hands the bench back read-only after
+  a Recreate from inside a block; a one-token candidate is measured and not applied
+  (`/home/analog/gbs15/R3/O/climb_candidate.patch`). NEW DEFECT beside it, on the unchanged
+  code too: a netlist asked from inside a block is written from the saved sheet above, and
+  after the way back up an unsaved edit of that sheet is gone from the window (probe
+  `dbg3.tcl`). Row PK1 of `test_op_param_store_1245` is red in a shell that exports `PDK`.
+  A second reader is on it (`/home/analog/gbs15/driver/verify_O.md`): the repair, every
+  way out, the siblings, the climb candidate, the lost edit in the user's form.
+- 11:06: item V back (issue 1927; 53 of 150 minutes; no C changed), checkpoint `e386eb926`
+  in `/home/analog/g3v`. Suffixes are read by ASE-L's own reader (`wviewer::num_read` over
+  `ase::si_parse`) at the dialog and at `wviewer::apply_range`, `wviewer::zoom_to` and the
+  new `wviewer::axes_apply`; OK with a change is one undo step and writes only the typed
+  ends (`wviewer::axes_ok` took no undo point and dropped both axes of its strip). New
+  suite `test_wave_axes_dialog_1927` in both lists; rows FX1 of
+  `test_wave_fit_zoom_undo_1922` and GV3 of `test_wave_grid` changed with the answers.
+  Seven things listed as the user's (the dialog shows `50e-6` after `50u`; a capital `M`
+  is milli with a line; `2V` refused; X typed leaves an automatic Y as shown; one end
+  typed keeps the other as shown; OK with all fields blank no longer refits; `50 u`
+  refused). Beside it, older: `ase::si_parse` reads `010u` as 8e-6, throws on `08u`,
+  answers Inf for `1e400`. A second reader is on it
+  (`/home/analog/gbs15/driver/verify_V.md`), with `/home/analog/gopw` as the build before.
+- 11:30: V's second reader back (22 of 60 minutes; `/home/analog/gbs15/driver/verify_V.md`):
+  the two answers are built as worded, all three of the user's observations are gone in
+  the user's form, an eleven-step undo and redo sequence matches a hand list. Land after
+  repairs. MEDIUM: on a log axis the fields count decades, so `1k` and `1meg` now blank the
+  strip (before, refused); the dialog reads the model and not the screen, so on a
+  fixed-range strip under a box zoom an end typed alone moves the other end to a stale
+  number. LOW: Shared X corners, a false sentence ("looser nowhere"), the capital-M line
+  seen only in the Command window, a strip deleted under the dialog, two lines with no
+  row. Close pass sent to the fix agent (R1 to R8): a suffix on a log axis is refused with
+  a sentence; the dialog shows what the strip shows; the rest text, rows and limits.
+  For cards, not built: real values on a log axis; X typed for a strip that is not the
+  first under Shared X; the builder's choices (the reopened dialog shows `50e-6`; capital
+  M is milli; X typed leaves an automatic Y as shown).
+- 11:30: OLDER DEFECT confirmed by that reader, for a card: `ase::si_parse` reads a number
+  with a leading zero by Tcl's octal rule (`double($num)`, from `5a88836a3`, 11 September,
+  issue 1415). In the Tran form `08u` as stop time makes OK raise an uncaught Tcl error
+  with the form left up; `010u` is written to the deck as typed while ASE-L reads it as
+  8u; `1e400` passes as Inf.
+- 11:31: item S back (issues 1925 and 1928; 78 of 150 minutes; Tcl only), checkpoint
+  `af53cce37` in `/home/analog/g3s`. 1925: `ase::ui::fit_arm`, `fit_height`, `fit_room`:
+  after every click that moves rows in Choose Analyses the dialog grows to what the form
+  asks, moves up by what the screen lacks, and where the form is taller than the room (or
+  the user dragged it short) the two button rows stay at the bottom and the form scrolls
+  behind a scrollbar; the same helper on Campaign Axis, Convergence and Measurements.
+  Shown in the user's form: a held height (OK row 267 px under the edge) and less screen
+  room (the form asks 1068 px with a source and Advanced open); ASE-L does not store this
+  dialog's geometry. Suite `test_ase_form_buttons_in_view_1925` (`dcases`). 1928: with no
+  axis the box is greyed and the note says to press Add…; deleting the last axis clears
+  it; a stored on-with-no-axes runs once and OK stores it off. Suite
+  `test_ase_campaign_tick_needs_axis_1928` (both lists). Rows GR13, GS4, GS5 of
+  `test_ase_campaign_gui_1464` adapted. Older, not cured: Run Campaign with the box clear
+  and an axis runs the campaign without a ticked one's refusals; the wheel over a picker
+  steps the pick. A second reader is on both (`/home/analog/gbs15/driver/verify_S.md`):
+  three screen sizes, two window managers, every row-moving control, the other dialogs
+  that share the frame, five runs in a row of each new suite.
+- 11:40: O's second reader back (37 of 55 minutes; `/home/analog/gbs15/driver/verify_O.md`):
+  the repair works in the user's form (Recreate, Netlist and Run, Delete and Undo, a
+  read-only window stays read-only), each sibling is red without its pair, nothing that
+  passed fails. HIGH, made by the change: `quiet_walk_back` gave the modified flag back
+  with `xschem set_modify 3`, which writes the autosave file from the window; on a sheet
+  with unsaved edits and two or more blocks the walk has already re-read the saved file,
+  so the edit was then in neither place (on `tb_charge_pump`: Delete `V4`, then one of
+  the two .save file makers or `traversal`). Close pass sent: the flag is set with the
+  autosave parked and nothing is written; the edit is NOT read back in this round. The
+  climb candidate (`xschem go_back 0` in `ase::hier_ascend_to`) is measured safe and NOT
+  applied: the user's answer said the climb stays.
+- 11:40: OLDER DEFECTS from that reader, for cards, nothing built: (1) a quiet walk on a
+  sheet with unsaved edits and two or more blocks throws the edits out of the window (they
+  stay in the autosave file, which nothing offers); (2) a netlist asked from ASE-L from
+  inside a clean block, with an unsaved edit on the sheet above, is made from the saved
+  sheet, and back at the top the edit is gone from the window
+  (`ase::with_design_current` parks the autosave; deciding lines of 8 September and 15
+  November); a cure was tried (`trial_E_cure_ab.patch`): no park when a level above holds
+  unsaved edits, with the climb candidate; row RT5 of `test_ase_core` shows the test must
+  be "this session's edits".
+- 11:42: the page published again (version `1796582501-cf12`, 74 cards): three more open
+  cards, `netlist-inside-block-unsaved`, `walk-drops-unsaved-edits`,
+  `number-leading-zero`. Texts taken from the two readers' measured reports.
+- 11:49: V's close pass back (19 of 60 minutes), checkpoint `16798fe26` in
+  `/home/analog/g3v`. R1: a suffix on a logarithmic axis is refused at the dialog and at
+  the three scripted doors, with a sentence (the limits are powers of ten). R2:
+  `wviewer::axes_shown`: the fields of an axis the engine zoomed read what the strip
+  shows; on the bench X min `70u` alone on a strip showing `60.1u .. 85.2u` gives
+  `70u .. 85.2u`. R3: under Shared X the strips that follow keep the Y they show. R5 not
+  done: the Waveforms window has no message line that lasts. R7 left: strips are known by
+  number. R8: the `zoomstep` unset removed as dead. Inside a box the fields now show the
+  engine's eight-figure numbers where they were blank. The reader is on its second look.
+- 11:52: O's close pass back (R1 done: the flag set with the autosave parked, rows B1, B3,
+  P5, P7 red on `5781656f4`). Its consequence, measured on the fixture: with the `*` over
+  a re-read sheet the user's next Save writes the saved sheet and removes the autosave
+  file, so the edit is in neither place (before the batch the window was read-only and
+  Save was refused). DECIDED BY THE DRIVER, as the narrowest reading of the user's answer
+  ("puts back the mode and the title it found"): the pair gives back the mode and the
+  title ONLY; the flag give-back is taken out, so flag and autosave file are as the build
+  before left them in every case. Not taken: `tell_candidate.patch` (it leans on
+  `xschem fluid_trace write`). The older loss stays on the card
+  `walk-drops-unsaved-edits`, whose text is corrected (page version `1796583072-e982`).
+- 11:57: O's last pass back, checkpoint `83f054020` in `/home/analog/g3o`: the pair gives
+  back the mode and the title only; rows B1s, B3s, P5s, P7s (the next Save after a
+  two-block walk does not remove the autosave file), rows B2, B4, P6, P8, M1, M2 turned to
+  hold the older behaviour and say so. To know for the card: with one block the edit sits
+  on an editable sheet with no `*` and Save silently writes nothing (before the batch the
+  window was read-only and Save was refused with a message). The reader is on its second
+  look, in the user's form on `tb_charge_pump` and the bandgap bench.
+- 12:04: V's reader, second look (15 of 30 minutes): the close pass holds under its own
+  probes (the three kinds of strip inside a box, the eleven-step list, ten open-and-OK
+  rounds to the last digit, the log refusal at four doors, Shared X, the dead line), the
+  suite three times in a row with no flaky row. ONE finding made by the close pass, MEDIUM:
+  one field emptied does nothing visible, fixes the other end in the model and is an undo
+  step whose `u` shows nothing (the checkpoint gave the automatic axis back). Sent back as
+  a third pass: an emptied field makes that end automatic, the other stays, one step.
+- 12:08: S's reader back (34 of 70 minutes; `/home/analog/gbs15/driver/verify_S.md`,
+  pictures in `/home/analog/gbs15/R3/Sv/logs/`). The user's remark is cured on every
+  screen tried (1920x1080, 1366x768, 1280x720; openbox and none; five placements): the
+  build before shows it 16 times in the same probe, the repair 0. Both new suites 5 of 5.
+  1925 lands after repairs. HIGH: whenever the form scrolls, the analysis's `Enable` box
+  is hidden under the status sentence (seen by the driver in `a_a1366_2open_crop.png`).
+  MEDIUM: a refused OK while scrolled leaves its sentence above the top edge; after Add on
+  the small screens the new fields are under the fold. LOW: the width shrinks 13 px after
+  a resize from the window manager's side; `fit_pos` trusts a stale `wm geometry`.
+  1928 lands with one change: a tick the user set comes back when an axis is there again
+  (the builder's choice left the box clear with an empty note, where Run Campaign runs
+  without a ticked campaign's refusals; that unticked run is older and for a card). Close
+  pass sent (R1 to R7). Nobody tried the user's Windows X server.
+- 12:11: V's third pass back (7 of 25 minutes), checkpoint `a6d3ee28d` in `/home/analog/g3v`:
+  an emptied field of an axis the engine had zoomed gives the axis back to automatic (the
+  engine has no axis with one automatic end, so the strip shows the whole axis; the other
+  end stays in the model); rows AX30 to AX33, red on `16798fe26`; `wviewer::log_why` words
+  the log-axis sentence once. The reader is on a third, short look.
+- 12:12: O's reader, second look (15 of 25 minutes): LAND. On `tb_charge_pump` through
+  the three doors the window, the flag, the autosave file (after the walk, after Save and
+  after the session) and the saved file are exactly as the build before; only the mode,
+  the title and Save's answer differ. On the bandgap bench Recreate and Netlist and Run
+  leave the window editable under its own title. The suite three times in a row, 45 and
+  70 checks. A consequence for the user's card: with one block the edit is on the sheet
+  with no `*`, and Save writes nothing and says nothing (before: refused, read-only). One
+  stale comment under `hcases` corrected by the driver (`8beb64789`). Item O is ready:
+  `5781656f4`, `83f054020`, `8beb64789` in `/home/analog/g3o`.
+- 12:18: V's reader, third look (7 of 15 minutes): LAND `a6d3ee28d`. The emptied end is
+  cured in the four cases on the bench; nothing beside it moved; the stored end does not
+  come back unasked after a wheel step, a Fit, a new run or a restored state. LOW: the
+  reopened dialog reads a stored limit the strip does not show (in Limits); Log X ticked
+  with X min emptied leaves a linear number in the model. One thing not explained and
+  sent back to be settled before landing: after an emptied X end the refitted Y read
+  `0 .. 0.01` for a strip whose wave spans `0 .. 1.8`.
+- 12:24: V's unexplained Y is settled: right (the strip's one wave is flat at zero inside
+  the X window shown; read from the result file, 6916 samples). Seen with it: an X end
+  emptied inside a box puts X on the whole sweep and leaves Y on the box's window, so the
+  wave is cut at the top and bottom; that is the builder's choice Open 4 (an axis whose
+  fields were not touched keeps its window), for a card. Items O and V carried into the
+  work clone by cherry-pick with no conflict: `013e46e85`, `bdebe5dbe`, `f32ca5dfd`
+  (1926) and `fca700f93`, `5c708b5e7`, `d7ceb7331` (1927). After the merge, in the work
+  clone: issue stamps ok; `test_startup_quiz` 330 and 415, `test_op_save_walk_keeps_mode_1926`
+  45 and 70, `test_wave_axes_dialog_1927` 55 and 137, all pass. The copies
+  `/home/analog/g3o` and `/home/analog/g3v` removed.
+- 13:02: S's close pass (checkpoint `e358b757d` in `/home/analog/g3s`, 36 of 55 minutes:
+  `ase::ui::fit_columns` keeps the column widths of the one grid; the row with Enable and
+  the status line pinned above the buttons; `ase::ui::fit_reveal`; `fit_pos` reads the
+  window's real place; a tick the user set comes back with the axis) and its reader's
+  second look (19 of 35 minutes). 1928: LAND. 1925: the first look's findings are cured
+  as measured, the plain layouts match the build before, the look card runs to an accepted
+  OK on three screens. One HIGH made by the close pass: while the form scrolls, a status
+  sentence wider than the dialog pushes Detect and Cancel off the right edge (a refused OK
+  with a 102-character sentence on 1366x768 and 1280x720). Also: the suite is red on a
+  1280x720 screen (C6 new, E1 and F1 need a taller screen); a click on a type scrolls the
+  type row away; the seed sentence's third line behind the pinned row; 5 px under the
+  scrollbar. Third pass sent (T1 to T5).
+- 13:40: S's third pass (checkpoint `183a18cfb`: the status sentence wraps and sets no
+  width, `ase::ui::fit_sentence`; a dialog that opens taller than the screen is capped at
+  its first look, which was the reader's red row C6; `ase::ui::fit_top`; the seed sentence
+  revealed; rows E1, E2 print `skip:` under 810 lines) and its reader's third look (LAND:
+  the 102-character refusal, a 222-character sentence and fonts +4 on 1366x768 and
+  1280x720 leave every pinned control inside the dialog; the plain layout on 1920x1080
+  differs in 0 pixels from the first look's picture; the suite 3 of 3, and green on the
+  two small screens and with no window manager). Seen beside it, older: OK accepts
+  `200u` followed by 156 letters as a stop time. Item S carried into the work clone:
+  `996a1a20a`, `329bf8de0`, `715cdeb00`; one conflict, the two lists of
+  `tests/run_regression.tcl`, both lines kept. After the merge: issue stamps ok,
+  `test_startup_quiz` 332 and 417, the 1925 suite 0 (one `skip:`) and 26, the 1928
+  suite 3 and 10, `test_issue_stamp` 102 and 102. The copy `/home/analog/g3s` removed.
+  No agent is running: the regression of the third round is run alone.
