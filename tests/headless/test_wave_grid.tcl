@@ -3022,8 +3022,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   } else {
     $gv_w.graph set 0
     wviewer::axes_load $tok
-    check "GV3 the dialog shows the MODEL's blanks for a zoomed auto strip" \
-      [lmap gv_e {x1 x2 y1 y2} {$gv_w.$gv_e get}] {{} {} {} {}}
+    # issue 1927, the close pass: an axis the engine zoomed reads what the
+    # strip shows (wviewer::axes_shown). This leg asked for four blanks
+    check "GV3 the dialog shows a zoomed auto strip as it is: the X the strip shows, a blank for the Y nobody zoomed" \
+      [lmap gv_e {x1 x2 y1 y2} {$gv_w.$gv_e get}] {0.2 0.4 {} {}}
     $gv_w.y1 insert 0 -2
     $gv_w.y2 insert 0 9
     pcall {wviewer::axes_ok $tok}

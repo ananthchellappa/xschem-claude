@@ -1100,20 +1100,21 @@ startup_quiz::add wv-fit-auto {
 }
 startup_quiz::add wv-axes-suffix {
   type tf  kind shipped  topic {Waveform viewer zoom}
-  q   {In Graph > Axes... of the Waveform Viewer a limit can be typed with an
-       engineering suffix: 50u for X min, 2.5n, 1k, 1meg.}
+  q   {In Graph > Axes... of the Waveform Viewer a limit of a linear axis can be
+       typed with an engineering suffix: 50u for X min, 2.5n, 1k, 1meg.}
   ok  true
   why {The fields read a number as the forms of ASE-L read it: f p n u m k meg g t in
-       either case, a unit after it if you like (50us). m is milli, meg is mega, and
-       a capital M alone is milli too (the viewer says so). A unit with no suffix
-       (2V) is refused. Blank is an automatic axis. Opened again, the dialog shows
-       the stored number (50e-6). The typed wviewer::zoom_to and
-       wviewer::apply_range read the same way.}
+       either case, a unit after it if you like (50us). m is milli, meg is mega, a
+       capital M alone is milli too (the viewer says so). 2V is refused. Blank is an
+       automatic axis. A logarithmic axis counts powers of ten: type 3 for 1k there.
+       Opened again, the dialog shows the stored number (50e-6). The typed
+       wviewer::zoom_to reads the same way.}
   proof {[P_body ::wviewer::num_read {ase::si_parse $p $sufs}]
          && [P_body ::wviewer::axes_judge {wviewer::num_read $v $sufs}]
          && [P_body ::wviewer::axes_ok {wviewer::axes_judge [lindex $gs $gi] $asked $sufs}]
          && [wviewer::num_read 50u [wviewer::num_suffixes]] eq {ok 50e-6}
-         && [wviewer::num_read 2V [wviewer::num_suffixes]] eq {bad}}
+         && [wviewer::num_read 2V [wviewer::num_suffixes]] eq {bad}
+         && [lindex [wviewer::axes_judge {logx 1} {x1 1k} [wviewer::num_suffixes]] 1] eq {logsuf}}
 }
 startup_quiz::add wv-axes-ok-undo {
   type mc  kind howto  topic {Waveform viewer zoom}
@@ -1129,9 +1130,9 @@ startup_quiz::add wv-axes-ok-undo {
        strip inside a box zoom stays lined up in time with the others. OK with
        nothing changed, Cancel and closing the dialog are no step.}
   proof {[P_body ::wviewer::axes_write {wviewer::push_undo $token}]
-         && [P_body ::wviewer::axes_ok {wviewer::axes_write $token $gi $ch}]
+         && [P_body ::wviewer::axes_ok {wviewer::axes_write $token $gi [lindex $j 1] $asked}]
          && [P_body ::wviewer::axes_write {wviewer::view_keep $token $view [list $gi $mine]}]
-         && [P_body ::wviewer::axes_ok {if {![dict size $ch]} { return 0 }}]}
+         && [P_body ::wviewer::axes_write {if {!$eff} { return 0 }}]}
 }
 
 # --------------------------------------------------------------- Waveform markers

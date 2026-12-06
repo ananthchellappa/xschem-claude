@@ -36,9 +36,13 @@ readers and compares verdict and value; row AN5 names the differences.
   `1e400u` and `1e308k` are refused too (the reader answers `ok Inf` for them; the viewer
   checks the value). A blank field is automatic. Equal limits are refused (`500m` and `0.5`
   are equal), limits the larger first are put in order.
-- Stricter than the reader, looser nowhere: no blank inside or around a value (the reader
-  takes `50 u`; the dialog still trims the two ends of a field); the value must be finite;
-  zeros in front of a whole part are decimal (`010u` is ten micro).
+- Where the viewer differs from that reader (row AN5; corrected in the close pass, the
+  first writing said "looser nowhere"): stricter for a blank inside or around a value (the
+  reader takes `50 u`; the dialog still trims the two ends of a field) and for a value
+  that is not finite; LOOSER for three plain spellings issue 1922 settled, `5.`, `08` and
+  `08u` (5, 8, 8e-6 to the viewer; the reader refuses the first and throws on the other
+  two); and `010u` is ten micro to the viewer, eight to the reader. Refused by both:
+  `5.u`, a micro sign in the place of `u`. Taken by both with a tail: `1u2`, `1mm`, `1mu`.
 
 **What is stored and shown.** The scientific spelling of what was typed, the factor folded
 into the exponent as text: `50u` is `50e-6` on the strip, in the model, in the log and in
@@ -288,3 +292,114 @@ is green).
 `lib.tcl` and `start.sh` (the user's form), `repro1.tcl` (before), `after1.tcl` (after),
 `pA.tcl` (both readers over a list of spellings), `pB.tcl` (the Log-tick guard), `fam.sh`
 (one suite at a time on both arms), `edit*.py` (the edits as they were made), `logs/`.
+
+## Close pass (after the second reader, `/home/analog/gbs15/driver/verify_V.md`)
+
+On top of the checkpoint `e386eb926`, uncommitted. Started 11:29, written 11:48
+(6 December 2026). Changed: `src/wave_viewer.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_wave_axes_dialog_1927.tcl`, `tests/headless/test_wave_grid.tcl`,
+`doc/claude/specs/waveform_viewer.md`, the issue file, this receipt.
+
+**R1 (finding 1), done.** A logarithmic axis counts powers of ten, as before. A value
+with a suffix is refused there: in the dialog (`wviewer::axes_judge` answers `logsuf`
+for an axis that is, or in the same change becomes, logarithmic; the dialog stays up:
+`X min: '1k' carries a suffix, and this axis is logarithmic: its limits are powers of
+ten. Type the power as a plain number (3 for 1k, 6 for 1meg), or leave the field blank
+for an automatic axis.`), and at the three typed doors, which had the same hole
+(`wviewer::axes_apply`, `wviewer::apply_range`, `wviewer::zoom_to`: `... carries a
+suffix, and that axis ... is logarithmic: its ends are powers of ten; give the power as
+a plain number (3 for 1k, 6 for 1meg). Nothing was changed.`, tail in
+`wviewer::log_cure`). A plain number there is read as before; nothing else about a log
+axis changed. Rows AJ6 (both arms), AX28 (five legs). Limits and Open 9 of the issue.
+
+**R2 (finding 2), done.** The dialog reads what the strip shows: `wviewer::axes_load`
+fills the fields from `wviewer::axes_shown` (pure): an axis the engine zoomed
+(`wviewer::view_zoomed` of the strip's record) reads the rect, every other axis the
+model (a stored range as stored, blanks for an automatic axis nobody zoomed).
+`wviewer::axes_ok` counts an axis as changed when one of its two fields no longer says
+what was put in it (`wviewer::field_same`: the same number in another spelling is no
+change) and hands on BOTH fields of such an axis, so the end nobody typed is the one
+shown. `wviewer::axes_write` takes the axes named (by `asked`) and makes the step when
+the model changes, or when both ends of a zoomed axis are given and the model has
+nothing to change (two fields emptied inside a box: the axis is fitted; the stored
+numbers typed over a box: the strip goes to them); otherwise it answers 0 with nothing
+touched. The layering of zoom and model was not touched: the model is still written
+only with what the dialog says, the zoom stays the engine's, the undo point is the
+same one. The line holds the ends named as the model holds them after the step.
+Rows AJ7, AJ8, AD9 (both arms); AX25 (the reader's E8, E8b, E8c and `u` / `U`), AX26,
+AX27; moved along: AX1, AX6, AX11, AX15, AX21 (what the dialog reads inside a box, and
+the model after X min alone on a zoomed axis), new AX11b (the automatic axis nobody
+zoomed, where `wviewer::axes_one_end` still carries the end), and GV3's first leg in
+`test_wave_grid` (it asked for four blanks on a zoomed strip).
+In the user's form (`after2.tcl`, `logs/after2.out`; the `repro1` gestures and the
+bench case): the three observations stay cured (OBS1, OBS2, OBS3 read 1; A4, A5, A6,
+A10 as before); line C3: X min `70u` typed alone for the state-fixed strip 5 showing
+`60.1u .. 85.2u` inside a box gives `70e-6 .. 8.518644e-05` (the other end stays where
+the strip showed it); C4 `u`: the box state; C6 `OK` with nothing typed: nothing moved;
+C8 Log X ticked with `1k` `1meg`: the sentence.
+
+**R3 (finding 3), done for the first strip; the other corner written down.** With
+Shared X on and X typed for the first strip of a subwindow, the strips that follow are
+handed the Y they show (`wviewer::view_x_step` for them too, in `wviewer::axes_write`),
+so their automatic Y is not fitted again where the first strip's is not. Rows AD8, AX29
+(and its next-run leg: both are fitted by the next run). X typed for a strip that is
+not the first: no code changed; Limits and Open 8 of the issue.
+
+**R4 (finding 4), done (text).** The sentence is corrected in the issue file, in this
+receipt (Part A above) and in the header of `wviewer::num_read`; the spec's copy too.
+What both refuse (`5.u`, a micro sign) and what both take with a tail (`1u2`, `1mm`,
+`1mu`) is written in the issue file and the header (the second reader's list, not run
+again by me).
+
+**R5 (finding 5), not done: there is no message line.** The Waveforms window's status
+bar (`wviewer::status_refresh`) shows the plot mode and the sample under the pointer and
+is rewritten at every move of the pointer and by every rebuild; a line put there would
+be gone at once. No widget was added. Written into Limits (and Open 2 stands: refuse
+`1M` in the dialog instead).
+
+**R6 (finding 6), done (text).** The saved state is a measured limit in the issue file,
+with the reader's figures (`Vv/d1.tcl`, D6).
+
+**R7 (finding 7), code left; written into Limits.** Strips are known by number: the
+model is a list of strips with no id, and the viewer itself matches strips by their
+traces (`wviewer::view_map`), which a trace added while the dialog is up would change.
+
+**R8 (finding 8), done.** `catch {unset zoomstep($token)}` of `wviewer::axes_write` is
+taken out as dead: a wheel step joins only the point that is newest
+(`wviewer::zoom_step`), and the point of `OK` is newer; the comment of the proc says so.
+The `wviewer::num_said` call of `wviewer::apply_range` has a row, a leg of AX16
+(`wviewer::apply_range <token> 0 {} {} 1M 2`).
+
+**How each row was seen red.** A throwaway copy of the clone (`/home/analog/g3vx`,
+removed) with the viewer of the checkpoint: `logs/close_red_disp.log` `RESULT: 27 FAILED
+(105 passed)`, `logs/close_red_nogui.log` `RESULT: 8 FAILED (47 passed)`. Red there:
+AJ6 (two legs), AJ7, AJ8 (three legs), AD8, AD9; AX25 (four legs), AX26, AX27 (two),
+AX28 (four of six legs: the two that are green there say what was so before, plain
+numbers on a log axis and a suffix on the linear axis beside it), AX29's first leg; and
+the rows moved along (AX1, AX6, AX11 two legs, AX11b's reopened-dialog leg, AX15, AX21).
+AJ7 and AJ8 are red there for lack of the procs. Green on the checkpoint and so not
+red-first: AX11b's first and `u` legs (the carry on an unzoomed axis was built already),
+AX29's next-run leg, and AD9's second leg (one end the model holds already, given
+again: no step before either; the leg holds the new "is there anything to do" test).
+The leg of AX16 for R8: the call taken out of the copy with the new viewer,
+`logs/close_teeth_said.log`: `1 FAILED (131 passed)`, that leg. Before the rows were
+moved along, the new viewer against the checkpoint's rows: `logs/c1_*`: six legs of the
+1927 suite and GV3's first leg, each asking for what the fields read before.
+
+**Verdict lines** (each suite alone, both arms, `logs/cfin_*.log`; without a display /
+with one), all `PASS ... RESULT: ALL PASS`: `test_wave_axes_dialog_1927` 55 / 132,
+`test_wave_fit_zoom_undo_1922` 40 / 161, `test_wave_grid` 510 / 764, `test_startup_quiz`
+330 / 415, `test_issue_stamp` 102 / 102, `test_wave_viewer` 59 / 535,
+`test_wave_undo_view_1781` 8 / 50, `test_wave_axis_zoom` 200 / 371 (and
+`test_wave_ac_axes` 54 / 67 in `logs/cf_*`, before the last edit of a comment).
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+
+**Quiz.** `wv-axes-suffix` says "a limit of a linear axis" and names the powers of ten
+of a logarithmic one; the proofs of both questions follow the code as it now stands.
+
+**Not done, or not measured in the close pass.** R5 (above). R7's code. The second
+reader's probes were read, not run again. The bench in the user's form was run once
+after the last change of code (`after2`). `test_wave_markers` and the full regression
+were not run. A designer's view of one more thing the close pass brings: inside a box
+the dialog's fields now hold the engine's eight-figure numbers (`4.4427379e-05`), not
+blanks.

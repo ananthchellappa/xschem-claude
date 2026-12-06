@@ -639,11 +639,16 @@ and the input-binding table already do everything the RMB path needs).
   either case, the longest suffix first (`meg` is never `m`), letters after
   a suffix count for nothing (`50us`), a unit with no suffix is refused
   (`2V`), and a capital `M` alone is milli, which the door says in one line
-  (`wviewer::num_said`). The viewer is stricter than that reader in three
-  things and looser in none: a plain number is judged by
-  `wviewer::finite_num` as issue 1922 left it; no blank inside or around a
-  value; the value must be finite; and zeros in front of a whole part are
-  decimal. The number stored, shown when the dialog is opened again, written
+  (`wviewer::num_said`). The viewer differs from that reader (row AN5): it
+  is stricter for a blank inside or around a value and for a value that is
+  not finite; it is looser for the plain spellings issue 1922 settled (`5.`,
+  `08`, `08u` are numbers to `wviewer::finite_num` and `wviewer::num_plain`,
+  not to that reader), and zeros in front of a whole part are decimal.
+  *A logarithmic axis counts powers of ten* (its fields, its stored range
+  and the rect: a sweep of 1 to 1e6 reads 0 to 6), so a value with a suffix
+  is refused there at every typed door (`wviewer::axes_judge`'s `logsuf`,
+  `wviewer::apply_range`, `wviewer::zoom_to`; `wviewer::log_cure`) and a
+  plain number is read as before. The number stored, shown when the dialog is opened again, written
   to the log and handed to the engine is the scientific spelling of what was
   typed (`50u` is `50e-6`), never the suffix: the engine's own reader of a
   rect's range (`atof_eng`) has another alphabet and never sees one from
@@ -662,6 +667,17 @@ and the input-binding table already do everything the RMB path needs).
   the command is typable and replays the step. What counts as changed is a
   field against what `wviewer::axes_load` put in it (the dialog is not
   modal, so the strip may be zoomed while it is up).
+  *The fields read what the strip shows* (the close pass,
+  `wviewer::axes_shown`): an axis the engine zoomed reads the window on
+  screen, every other axis the model (a stored range as stored, a blank for
+  an automatic end). An axis counts as changed when one of its fields no
+  longer says what was put in it (`wviewer::field_same`); both its fields
+  are then handed on, so the end nobody typed is the one the strip shows,
+  and the strip shows what the two fields say. That is a step also when the
+  model has nothing to change but the axis was zoomed (two fields emptied
+  inside a box: the axis is fitted; the stored numbers typed over a box:
+  the strip goes to them). Under Shared X the strips that follow the first
+  keep the Y they show when X is typed for the first, as it does.
   *An end typed alone*, the other end of its axis automatic: the end nobody
   typed keeps what the strip shows (`wviewer::axes_one_end`), where the
   rebuild used to fit the whole axis and show nothing of the number typed.

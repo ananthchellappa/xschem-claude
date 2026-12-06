@@ -1,6 +1,6 @@
 # 1927 — Waveform Viewer: Graph > Axes... takes engineering suffixes, and its OK is an undo step of its own
 
-**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=9`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
 user on 2026-12-06 and built in its third round. Both are about one dialog of the Waveform
@@ -48,12 +48,27 @@ plain decimal number such as 0.25, -3 or 1e-6, or one with an engineering suffix
 `50u` the field reads `50e-6`, after `2.5n` `2.5e-9`, after `1meg` `1e6` (the scientific
 spelling of what was typed). The suffix itself is not kept. The same text is what the
 strip's axis is given and what the session's log holds, so a logged line is read again
-by the command that reads it whatever the suffix table.
+by the command that reads it whatever the suffix table. (An axis zoomed by a box or a
+drag since then reads what the strip shows: Part B.)
 
-**Where the viewer is stricter than the forms' reader** (it is looser nowhere; row AN5):
-no blank inside or around a value; a value that is not finite is refused (that reader
-answers infinity for `1e400`); zeros in front of a whole part are decimal (`010u` is ten
-micro; that reader converts it as Tcl does, see "Beside this issue").
+**Where the viewer differs from the forms' reader** (row AN5; the second reader's list,
+`/home/analog/gbs15/R3/Vv/pc.tcl`). It is the stricter of the two in two things: no blank
+inside or around a value, and a value that is not finite is refused (that reader answers
+infinity for `1e400`). It is the looser in three plain spellings that issue 1922 settled:
+`5.`, `08` and `08u` are taken by the viewer (5, 8, 8e-6), where that reader refuses the
+first and raises an error on the other two; and `010u` is ten micro to the viewer where
+that reader makes it eight (see "Beside this issue"). Refused by both: `5.u` (although
+`5.` and `.5u` are taken) and `50` followed by a micro sign, either of the two. Taken by
+both, the tail counting as a unit: `1u2`, `1mm`, `1mu`.
+
+**A logarithmic axis counts powers of ten** (the close pass). With Log X or Log Y ticked
+the two fields of that axis are decades: a sweep of 1 to 1e6 reads 0 to 6, and it did
+before this issue. `1k` and `1meg` typed there would be a thousand and a million decades
+and an empty strip, so a value WITH A SUFFIX is refused on a logarithmic axis, in the
+dialog (`X min: '1k' carries a suffix, and this axis is logarithmic: its limits are
+powers of ten. Type the power as a plain number (3 for 1k, 6 for 1meg), or leave the
+field blank for an automatic axis.`) and at the typed commands. A plain number there is
+read as it always was.
 
 **Every door that sets an axis from text:**
 
@@ -100,21 +115,39 @@ you did not touch keeps its window."
   still there and is what the NEXT `u` takes back. `U` gives the dialog's change again.
 - `OK` with nothing changed closes the dialog and is no step. `Cancel` and the window's
   close button are no step and move nothing.
-- Only the fields you changed count. The dialog is not modal, so "changed" is told
-  against what the dialog put in the field when it filled it, not against the strip at the
-  time of `OK`: a zoom made while the dialog is up is not undone by fields nobody typed in.
+- **The dialog reads what the strip shows** (the close pass). An axis that a box, a drag
+  over the axis numbers or a pan has zoomed reads the window on screen; an automatic axis
+  nobody zoomed reads two blanks, and a stored range that is on screen reads as stored.
+  Before, the fields read the model alone: inside a box an automatic strip read blanks,
+  and a strip whose range a saved state had fixed read that range while it showed the
+  box; `OK` with those numbers did nothing, and X min typed alone moved X max to the
+  stored number (on the bench: `70u` typed for a strip showing `79.25u .. 83.96u` gave
+  `70u .. 110.1u`). Now the end you did not type stays where the strip shows it.
+- Only the axes you changed count: an axis counts as changed when one of its two fields
+  no longer says what the dialog put in it (the same number in another spelling is no
+  change). For such an axis the strip then shows exactly what the two fields say; two
+  fields emptied make a zoomed axis automatic again, and the stored numbers typed over a
+  box put the strip on them. The dialog is not modal, and "changed" is told against what
+  the dialog showed when it filled the fields: a zoom made while it is up is not undone
+  by fields nobody typed in.
 - An axis whose fields were not touched keeps the window it shows and stays automatic or
   fixed as it was. A Y range typed for a strip inside a box zoom leaves the strip's X on
   the box. An X range typed for a strip leaves its Y as shown and automatic where it was
   (the next run fits it).
 - A field emptied makes that end automatic, as before (the axis is then fitted).
-- **An end typed alone** (X min typed, X max left blank and automatic): the end you did
-  not type keeps what the strip shows. Before, such an axis was fitted whole and nothing
-  of the typed number was seen; inside a box zoom the strip lost the box.
+- **An end typed alone** on an automatic axis nobody zoomed (X min typed, X max left
+  blank): the end you did not type keeps what the strip shows. Before, such an axis was
+  fitted whole and nothing of the typed number was seen. (On a zoomed axis both fields
+  hold numbers, so the axis becomes the range the two fields say.)
 - **Strips that share X.** With Shared X Axis off (the default) an X range typed for one
   strip is that strip's alone and the others keep what they show: that was the rule and
   it is kept (the defect was a Y-only `OK` moving X). With Shared X Axis on, an X range
-  typed for the first strip of a subwindow moves every strip of it, as before.
+  typed for the first strip of a subwindow moves every strip of it, as before; the strips
+  that follow keep the Y they show, as the first does (the close pass: they were fitted
+  again). For a strip that is not the first, see Limits.
+- **Log X or Log Y ticked inside a box** keeps the other axis on the box (before, X went
+  back to the whole sweep): the tick names one axis and the other was not touched.
+- **`OK` writes a line to the session's log** (before, none).
 - A strip whose range came from a saved state, a log axis (the Log tick is a change like
   a number), a second viewer window (each window has its own dialog and its own undo),
   and a second tab (leaving a tab closes its dialog) have rows.
@@ -144,14 +177,38 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
   takes it and says so (Open 2).
 - A unit with no suffix (`2V`) is refused, although the simulator itself reads `2V` as 2:
   the forms' reader refuses it, and the dialog follows that reader (Open 3).
-- An end typed alone that lies beyond the other end as shown (X max typed smaller than the
-  X min on screen): the axis is fitted whole, as before.
-- An end typed alone is stored as one end and the other stays automatic in the model. On
-  screen the window is kept as a box zoom is kept, by the next run as well (row AX11). A
-  saved session holds the one end only; by the rebuild's rule a session restored from it
-  fits that axis (read in `wviewer::regenerate`, not measured).
-- `OK` with every field blank on a strip zoomed by a box used to fit that strip. It now
-  changes nothing; `f` fits.
+- **The unit of a logarithmic axis is the power of ten.** The fields of an axis with Log
+  ticked, its stored range and the typed commands count decades (3 is 1k, 6 is 1meg), as
+  before this issue. Zero and negative numbers are powers there and are taken. A suffix
+  is refused there. Whether a logarithmic axis should take the values themselves is the
+  user's to say (Open 9).
+- An end typed alone, on an automatic axis nobody zoomed, that lies beyond the other end
+  as shown (X max typed smaller than the X min on screen): the axis is fitted whole, as
+  before.
+- An end typed alone on such an axis is stored as one end and the other stays automatic
+  in the model. On screen the window is kept as a box zoom is kept. **Measured by the
+  second reader** (`/home/analog/gbs15/R3/Vv/d1.tcl`, line D6): a session saved after X
+  min `0.3` alone and restored shows the whole sweep on that strip while the dialog still
+  reads `0.3`. A range typed with suffixes (`250m .. 750m`) is restored on X; its
+  automatic Y comes back fitted over that X (`1.2 .. 1.8`), not as it was on screen
+  (`1 .. 2`).
+- `OK` with nothing typed on a zoomed strip used to fit that strip (or put a stored range
+  back on it). It now changes nothing: the fields read the zoom. Empty the two fields of
+  an axis to make it automatic, or type the range wanted; `f` fits every strip.
+- **Shared X Axis on, X typed for a strip that is not the first of its subwindow:**
+  nothing moves on screen (as before: the strips show the first strip's X), the model
+  takes the range, and `OK` is an undo step whose `u` shows nothing a designer can see
+  (Open 8).
+- **The line about a capital `M` is written to the Command window's log only.** The
+  Waveforms window has no message line: its status bar shows the plot mode and the sample
+  under the pointer and is rewritten at every move of the pointer. Someone who meant mega
+  gets milli and sees the line only in the Command window (Open 2).
+- **A strip deleted while the dialog is up.** The dialog is not modal and knows its strip
+  by number alone (a strip has no identity that survives a delete: the viewer itself
+  matches strips by their traces, and a trace may be added while the dialog is up). `OK`
+  after a strip above was deleted lands on the strip that now has that number; only the
+  fields typed are written there. Older than this issue (the second reader's probe
+  `Vv/b2.tcl`).
 - `wviewer::apply_range` with one end given and the other automatic still fits the axis
   whole (its contract: an end given as `{}` is left as the model holds it). It takes no
   undo point, as before; the wheel's Y pan calls it.
@@ -181,11 +238,20 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
 4. **X typed, Y not touched and automatic.** Built: Y keeps the window it shows (the
    answer's own words) and is fitted again by the next run. The alternative: fit Y at once
    over the new X window, as before this issue.
-5. **An end typed alone.** Built: the other end keeps what the strip shows. The
-   alternative: the axis is fitted whole, as before.
+5. **An end typed alone.** Built: the other end keeps what the strip shows (on a zoomed
+   axis the field holds it; on an automatic axis nobody zoomed the viewer carries it).
+   The alternative: the axis is fitted whole, as before.
 6. **The words** of the new command and of the new sentences are the user's to confirm:
    `wviewer::axes_apply <token> <strip> {x1 <v> x2 <v> y1 <v> y2 <v> logx 0|1 logy 0|1}`,
    the tail `or one with an engineering suffix such as 50u, 2.5n or 1meg`, the line about
    a capital M, and what `wviewer::axes_apply` says when it refuses (the receipt quotes
    each).
 7. **A blank inside a value (`50 u`).** Built: refused. The forms' reader takes it.
+8. **Shared X Axis on, X typed for a strip that is not the first.** As it is: nothing
+   moves on screen, the model takes the range, and `OK` is an undo step whose `u` shows
+   nothing. What it should do (refuse with a sentence, move the subwindow, or take no
+   step) is the user's.
+9. **A logarithmic axis.** As it is, and as it was: its limits are powers of ten, in the
+   dialog and in the typed commands; built here only: a suffix is refused there with a
+   sentence. Whether such an axis should take the values themselves (`1k` to `1meg` on a
+   frequency axis) is the user's.
