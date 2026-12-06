@@ -5255,7 +5255,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **1924**: `1924-a-netlist-from-the-menu-with-the-pointer-over-another-window-ends-xschem.md`, taken on 2026-12-06 by the fix agent of item N of the second round of the batch `doc/claude/left_1915_batch/` (the abort of Open 1 of issue 1919 on the road a hand reaches, and its guard).
 
-**The next free number is 1925.**
+~~**The next free number is 1925.**~~
+
+- **1925** to **1929**, taken on 2026-12-06 by the driver of the batch `doc/claude/left_1915_batch/` for its third round (the user's answers of 6 December on the batch's page). **1925**: a section of the Choose Analyses form that opens pushes its buttons out of view (the user's remark on the look of issue 1920). **1926**: a netlist from ASE-L with the OP saving on leaves the design window read-only under another sheet's title. **1927**: Graph > Axes of the Waveform Viewer takes engineering suffixes, and its OK is an undo step of its own. **1928**: a campaign ticked on with no axis. **1929**: a netlist that includes a file by a relative name fails at every point of a campaign (looked into; the file is written when the look is back). A number of these with no file yet is reserved, not free.
+
+**The next free number is 1930.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
