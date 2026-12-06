@@ -5259,7 +5259,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **1925** to **1929**, taken on 2026-12-06 by the driver of the batch `doc/claude/left_1915_batch/` for its third round (the user's answers of 6 December on the batch's page). **1925**: a section of the Choose Analyses form that opens pushes its buttons out of view (the user's remark on the look of issue 1920). **1926**: a netlist from ASE-L with the OP saving on leaves the design window read-only under another sheet's title. **1927**: Graph > Axes of the Waveform Viewer takes engineering suffixes, and its OK is an undo step of its own. **1928**: a campaign ticked on with no axis. **1929**: a netlist that includes a file by a relative name fails at every point of a campaign (looked into; the file is written when the look is back). A number of these with no file yet is reserved, not free.
 
-**The next free number is 1930.**
+~~**The next free number is 1930.**~~
+
+- **1930** to **1936**, taken on 2026-12-06 by the driver of the batch `doc/claude/left_1915_batch/` for its fourth round (the user's answers of the afternoon of 6 December on the batch's page). **1930**: Graph > Axes on a logarithmic axis takes and shows the values themselves, and with Shared X on an X typed for any strip moves every strip that shares it. **1931**: a number typed with a leading zero in an ASE-L form (`08u`, `010u`). **1932**: Run Campaign gets the checks of a ticked campaign, and an open Campaign Results window follows the run. **1933**: Netlist > Recreate reaches the session's own design window. **1934**: the mouse wheel over a drop-down of an ASE-L form changes its value. **1935**: a netlist asked from ASE-L from inside a block, with an unsaved edit on the sheet above. **1936**: a quiet walk (the `.save` file makers, `traversal`) on a sheet with an unsaved edit. **1929** (reserved in the third round) is built in this round: a relative include at the points of a campaign. A number of these with no file yet is reserved, not free.
+
+**The next free number is 1937.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
