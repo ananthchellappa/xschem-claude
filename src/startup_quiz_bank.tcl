@@ -582,6 +582,43 @@ startup_quiz::add hier-round-trip-keeps-view {
          && [P_body ::ase::design_trip_home {xschem selection_unpark $parked}] && [P_sub selection_park]
          && [P_has src/spice_netlist.c {hier_win_back(win, what & 1);}]}
 }
+# Issue 1935.
+startup_quiz::add ase-netlist-in-block-sees-unsaved-bench {
+  type tf  kind shipped  topic {Hierarchy}
+  q   {You delete a source on the test bench, do not save, go down into a block and press
+       Netlist and Run in the ASE-L window. The simulation is of the bench without that
+       source.}
+  ok  true
+  why {The netlist is made from the test bench as the window holds it, unsaved edits
+       included, and when you go back up the bench is as you left it, with its * in the
+       title. Before issue 1935 the saved bench was simulated and the edit was left only
+       in the autosave file beside the cell. With the autosave backup switched off
+       (set autosave_backup 0) ASE-L refuses, and says to save that sheet or switch it on.}
+  proof {[P_proc ::ase::unsaved_on_the_way]
+         && [P_body ::ase::with_design_current {[ase::unsaved_on_the_way $lev $cur]}]
+         && [P_body ::ase::with_design_current {if {!$carry && $heldsheet eq {}}}]
+         && [P_body ::ase::hier_ascend_to {xschem go_back 0}]
+         && [P_has src/scheduler.c {!strcmp(argv[2], "unsaved_levels")}]}
+}
+# Issue 1936.
+startup_quiz::add walk-keeps-unsaved-edit {
+  type tf  kind shipped  topic {Files}
+  q   {With an edit you have not saved on a sheet, Simulation > Graphs > Create device OP
+       .save file (or traversal typed at the prompt) leaves the edit on the sheet, with the
+       * of unsaved changes still in the title.}
+  ok  true
+  why {These commands go down into every block of the sheet and back. Since issue 1936
+       the sheet keeps your unsaved edits and its *, Undo still takes them back, and Save
+       writes them. When no autosave file holds the edits (the autosave backup is
+       switched off: set autosave_backup 0) the command refuses before it starts and says
+       to save the sheet first.}
+  proof {[P_proc ::quiet_walk_refusal]
+         && [P_body ::quiet_walk_refusal {xschem get unsaved_levels}]
+         && [P_body ::quiet_walk_keep {set ::descend_readonly 0}]
+         && [P_body ::quiet_walk_back {xschem load_backup $sheet 0}]
+         && [P_body ::traversal {quiet_walk_refusal}]
+         && [P_body ::op_annot::save_cards {quiet_walk_refusal}]}
+}
 startup_quiz::add netlist-keeps-selection {
   type tf  kind myth  topic {Hierarchy}
   q   {Making a netlist (the Netlist button, the n key, Shift-N, Netlist and Run) unselects

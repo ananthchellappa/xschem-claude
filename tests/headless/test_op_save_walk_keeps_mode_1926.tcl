@@ -30,9 +30,9 @@
 #   H   the guards of the pair itself: another window is current, and the window
 #       is not on the sheet the walk left from.
 #   M   a sheet with unsaved edits and one block under it (autosave on, as in
-#       the workarea): after the walk the window is editable and the edits are on
-#       the sheet. The window no longer says it is modified: that is the older
-#       behaviour, held here so that this issue does not change it, not a cure.
+#       the workarea): after the walk the window is editable, the edits are on
+#       the sheet and the window still says it is modified (issue 1936; before
+#       it the mark was lost there).
 #   A   ASE-L's own door, Netlist > Recreate at the design's level, with "Save
 #       device OP parameters" on and off; and the sentence of the tip of the day
 #       `ase-design-window-readonly` ("A design that was already open is raised
@@ -48,18 +48,16 @@
 #       sky130_sch_expand (SKY130 > Create FET .save file) and sg13g2_sch_expand;
 #       and band B's rows for these two walks.
 #
-#   B   an unsaved edit and the autosave file (close pass), read from the disk.
-#       The pair gives back the mode and the title and nothing else: for a sheet
-#       with unsaved edits the modified flag and the autosave file are what the
-#       walk leaves them, as before this batch. (The pair gave the flag back at
-#       first. With two blocks under the sheet the walk comes back with the sheet
-#       as it was saved; the flag over that sheet first wrote the saved sheet
-#       into the autosave file, and, once that was stopped, let the user's next
-#       Save remove the file.) After each of the four bracketed walks:
-#       two blocks: the autosave file is byte for byte the file before the walk
-#       and holds the edit, and the user's next Save does not remove it;
-#       one block: the edit is on the sheet, the mark of a modified sheet is
-#       gone from the title, the autosave file holds the edit: older behaviour.
+#   B   an unsaved edit and the autosave file, read from the disk. These rows
+#       held the OLDER behaviour while issue 1926 was open (with two blocks under
+#       the sheet the walk came back with the sheet as it was saved, with one
+#       the mark of a modified sheet was lost); issue 1936 cured it and they are
+#       rows of that cure now (its own suite: test_walk_keeps_unsaved_edit_1936).
+#       After each of the four bracketed walks, with two blocks under the sheet
+#       and with one: the edit is on the sheet, the sheet is flagged, the title
+#       has its mark, the autosave file is byte for byte the file before the walk
+#       and holds the edit; the user's next Save writes the edit into the cell's
+#       file and the autosave file is gone.
 #       The two PDK walks have these rows in band P.
 #
 # Rows read the window AFTER the walk and after the user's next action. A title
@@ -77,17 +75,13 @@
 #                  off, nothing changes. W12 and W14: a window left on a block
 #                  keeps the block's mode (the title leg W13 carries the repair).
 #                  A2, A3, A4 with the option off: no walk runs behind the netlist.
-#                  The Save rows B1s, B3s, P5s, P7s: red when the pair gives the
-#                  modified flag back (the Save then removes the autosave file).
 #   the repair     every other row of W, R, A, S, L and P: red with the whole
 #                  change absent. H1 and H2: red with their own test taken out
 #                  of quiet_walk_back.
-#   both           B1, B3, P5, P7 (two blocks) and M1, M2, B2, B4, P6, P8 (one
-#                  block): their mode and title legs are red with the whole
-#                  change absent; their legs on the modified flag and on the
-#                  autosave file hold the OLDER behaviour, which this issue must
-#                  not change, and are red when the pair gives the flag back
-#                  (B1, B3, P5, P7: when that give-back writes the autosave file).
+#   issue 1936     M1, M2 and the rows of bands B and P on an unsaved edit (B1 to
+#                  B4, P5 to P8, their title legs and their Save rows): red with
+#                  the change of issue 1936 absent (the flag is lost, and with
+#                  two blocks the edit leaves the sheet).
 
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -255,7 +249,7 @@ proc bakval {top} {
 }
 # the value of R1 on the sheet in the window
 proc val {} { set i [idx R1] ; if {$i < 0} { return none } ; return [xschem getprop instance $i value] }
-# AN UNSAVED EDIT ACROSS A WALK (close pass of issue 1926). On the sheet <top> the value of
+# AN UNSAVED EDIT ACROSS A WALK (issues 1926 and 1936). On the sheet <top> the value of
 # R1 is changed from 1k to 7k and not saved, with autosave on, so the edit is on the sheet
 # and in the autosave file. Then the walk <script> runs. Answers what a reader of the
 # window and of the DISK finds:
@@ -267,9 +261,9 @@ proc val {} { set i [idx R1] ; if {$i < 0} { return none } ; return [xschem getp
 #   where the window is
 # and leaves in ::ew what the window says after the walk: {R1 on the sheet, the modified
 # flag, the title}. Then THE USER'S NEXT SAVE, and in ::ew_save what the disk holds after
-# it: {the autosave file is still byte for byte the file before the walk, R1 in the
-# autosave file, R1 in the cell's file}. It leaves no edit and no autosave file behind,
-# and writes the fixture's sheet afresh.
+# it: {the autosave file is still there, byte for byte the file before the walk; R1 in
+# the autosave file; R1 in the cell's file}. It leaves no edit and no autosave file
+# behind, and writes the fixture's sheet afresh.
 proc edit_walk {top script} {
     foreach f [glob -nocomplain -directory $::scratch *~*] { file delete -force $f }
     set cell [file join $::scratch $top.sch]
@@ -295,24 +289,21 @@ proc edit_walk {top script} {
     set fd [open $cell w] ; fconfigure $fd -translation binary ; puts -nonewline $fd $cell0 ; close $fd
     return $res
 }
-# The rows of one walk: two blocks under the sheet (the walk, then the user's next Save),
-# then one block. <first> is the number of the first row in the band <band>.
+# The rows of one walk on a sheet with an unsaved edit (issue 1936): two blocks under the
+# sheet, then one; each time the walk, then the user's next Save. <first> is the number of
+# the first row in the band <band>.
 proc edit_rows {band first what script} {
-    set r [edit_walk tb2 $script]
-    lassign $::ew v m t
-    puts "note: $band$first $what, two blocks, what the window says after the walk: R1 $v, modified $m (the walk reads the saved sheet there: older than issue 1926, not changed by it)"
-    check "$band$first AN UNSAVED EDIT, TWO BLOCKS UNDER THE SHEET, $what: the autosave file is not written by the walk and still holds the edit; the edit is not lost from both the sheet and the file; the window is editable ({R1 on the sheet, R1 in the autosave file, modified, before}; the walk raised; the file is byte for byte the one before; R1 in the file; the edit is somewhere; the window)" \
-        $r {{7k 7k 1} 0 1 7k 1 {0 tb2.sch 0}}
-    check "$band${first}s THE USER'S NEXT SAVE after that walk does not remove the autosave file: it is still the file before the walk, with the edit, and the cell's file is as it was saved (the autosave file is byte for byte the one before the walk; R1 in it; R1 in the cell's file)" \
-        $::ew_save {1 7k 1k}
-    set r [edit_walk tb $script]
-    lassign $::ew v m t
-    incr first
-    puts "note: $band$first $what, one block, the user's next Save after the walk (the window does not say it is modified): the autosave file is the one before the walk [lindex $::ew_save 0], R1 in it [lindex $::ew_save 1], R1 in the cell's file [lindex $::ew_save 2]"
-    check "$band$first OLDER BEHAVIOUR, NOT A CURE, held so that this issue does not change it: an unsaved edit, one block under the sheet, $what: the edit stays on the sheet, the window no longer says it is modified, as before this batch, and the autosave file is the one before, with the edit; what this issue gives is the editable window ({before}; the walk raised; the file is byte for byte the one before; R1 in the file; the edit is somewhere; the window; R1 on the sheet after; modified after)" \
-        [concat $r [list $v $m]] {{7k 7k 1} 0 1 7k 1 {0 tb.sch 0} 7k 0}
-    title_leg "$band$first title" "older behaviour, not a cure: $what, one block: the title names the sheet, without the mark of a modified sheet, as before this batch; what this issue gives is that it does not say read-only (names tb.sch; has the mark; says read-only)" \
-        [list [string match {*tb.sch*} $t] [string match {*tb.sch\**} $t] [string match {*(read-only)*} $t]] {1 0 0}
+    foreach {top blocks} {tb2 "TWO BLOCKS" tb "ONE BLOCK"} {
+        set r [edit_walk $top $script]
+        lassign $::ew v m t
+        check "$band$first AN UNSAVED EDIT, $blocks UNDER THE SHEET, $what (issue 1936): the edit is still on the sheet and the sheet is still flagged; the autosave file is byte for byte the one before the walk and holds the edit; the window is editable ({R1 on the sheet, R1 in the autosave file, modified, before}; the walk raised; the file is byte for byte the one before; R1 in the file; the edit is somewhere; the window; R1 on the sheet after; modified after)" \
+            [concat $r [list $v $m]] [list {7k 7k 1} 0 1 7k 1 [list 0 $top.sch 0] 7k 1]
+        title_leg "$band$first title" "$what, [string tolower $blocks]: the title names the sheet with the mark of a modified sheet and does not say read-only (names it; has the mark; says read-only)" \
+            [list [string match "*$top.sch*" $t] [string match "*$top.sch\\**" $t] [string match {*(read-only)*} $t]] {1 1 0}
+        check "$band${first}s THE USER'S NEXT SAVE after that walk, [string tolower $blocks], writes the edit into the cell's file, and the autosave file is gone (the autosave file is still there; R1 in the autosave file; R1 in the cell's file)" \
+            $::ew_save {0 nofile 7k}
+        incr first
+    }
 }
 # a title leg: on a display the title, else a skip line and the expected value
 proc title_leg {row what got exp} {
@@ -571,10 +562,10 @@ group M {
     set tb [title]
     check "M0 fixture: the move changed the sheet, and the window says it is modified" \
         [list [expr {$moved ne $orig}] [lindex $a 1]] {1 1}
-    check "M1 UNSAVED EDITS, autosave on as in the workarea, one block under the sheet: after the walk the window is editable (what this issue gives) and the sheet holds the edit; OLDER BEHAVIOUR, NOT A CURE: the window no longer says it is modified, as before this batch (before; the walk raised; it went down; after; the same objects)" \
-        [list $a [lindex $r 0] $::w_deep $b $same] {{{0 tb.sch 0} 1} 0 2 {{0 tb.sch 0} 0} 1}
-    title_leg M2 "unsaved edits: the title after the walk names the sheet and does not say read-only (what this issue gives); older behaviour, not a cure: it has lost the mark of a modified sheet, as before this batch (names tb.sch; has the mark; says read-only)" \
-        [list [string match {*tb.sch*} $tb] [string match {*tb.sch\**} $tb] [string match {*(read-only)*} $tb]] {1 0 0}
+    check "M1 UNSAVED EDITS, autosave on as in the workarea, one block under the sheet: after the walk the window is editable, the sheet holds the edit and the window still says it is modified (issue 1936) (before; the walk raised; it went down; after; the same objects)" \
+        [list $a [lindex $r 0] $::w_deep $b $same] {{{0 tb.sch 0} 1} 0 2 {{0 tb.sch 0} 1} 1}
+    title_leg M2 "unsaved edits: the title after the walk names the sheet, keeps the mark of a modified sheet (issue 1936) and does not say read-only (names tb.sch; has the mark; says read-only)" \
+        [list [string match {*tb.sch*} $tb] [string match {*tb.sch\**} $tb] [string match {*(read-only)*} $tb]] {1 1 0}
     xschem undo
     xschem set_modify 0
     set ::autosave_backup 0

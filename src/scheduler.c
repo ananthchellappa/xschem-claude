@@ -6061,6 +6061,32 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp,  my_itoa(xctx->ui_state2), TCL_VOLATILE);
           }
+          /* ISSUES 1935, 1936. Read-only, changes nothing. The question a walk through the
+           * hierarchy has to ask before it moves: which sheets of this window hold unsaved edits
+           * that are in an autosave file THIS SESSION wrote, the one a way back up will read? The
+           * answer go_back() itself acts on: for a level above the one shown, the mark descend
+           * recorded for it (xctx->sch_backup_mine[]); for the level shown, what descend would
+           * record now (level_backup_is_mine()); and in both cases the autosave file still there.
+           * A file some other session left beside a sheet is not named (go_back() does not adopt
+           * it either, issue 1715), nor is a sheet whose edits were never written to its autosave
+           * file (edited with the autosave off, or in a folder that cannot be written).
+           * The `autosave_backup` setting is NOT consulted, unlike `xschem get hierarchy_modified`:
+           * with it off the edits are in the file all the same, and the caller must know that the
+           * way up would not read them. */
+          else if(!strcmp(argv[2], "unsaved_levels")) { /* levels, the current one included, whose unsaved edits are in an autosave file of this session (list, top first; empty: none) */
+            int i;
+            char bak[PATH_MAX];
+            struct stat sb;
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_ResetResult(interp);
+            for(i = 0; i <= xctx->currsch; ++i) {
+              int mine = (i < xctx->currsch) ? xctx->sch_backup_mine[i] : level_backup_is_mine();
+              if(mine && xctx->sch[i] &&
+                 backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb)) {
+                Tcl_AppendElement(interp, my_itoa(i));
+              }
+            }
+          }
           break;
           case 'v':
           if(!strcmp(argv[2], "view")) { /* origin and zoom to full precision, the value 'xschem set view' takes */

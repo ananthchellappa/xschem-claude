@@ -22560,27 +22560,82 @@ proc ase::stack_level {npath} {
 # go_back refused to move -- and on 0 the caller is NOT where it thinks it is,
 # which is why every consumer re-reads currsch instead of counting steps.
 #
-# `go_back 2`, never `go_back 1`. `what & 1` is CONFIRM, and confirm on a
-# modified level pops ask_save (actions.c:6452-6462); this runs from a button
-# press, so a modal there would stop the netlist dead behind a dialog the user
-# never asked for. `what & 2` suppresses the window-title reset, which would
-# otherwise flick the title through every ancestor on the way up.
+# `go_back 0`, never `go_back 1`. `what & 1` is CONFIRM, and confirm on a
+# modified level pops ask_save (go_back(), src/actions.c); this runs from a
+# button press, so a modal there would stop the netlist dead behind a dialog the
+# user never asked for. `0` asks nothing, saves nothing and throws nothing away.
+#
+# ISSUE 1935: `0`, AND NO LONGER `2`. `what & 2` was the quiet way up: it reads
+# the sheet above without resetting anything, so that sheet kept the MODE of the
+# block the climb left. Where a descend opens a block read-only
+# (`descend_readonly`, which src/cadence_style_rc sets) that did two things:
+#   * a sheet above with unsaved edits of this session came back from its
+#     autosave file into a read-only window, and a read-only window is never
+#     flagged modified (set_modify(), src/actions.c): the descend that ends the
+#     trip then recorded "no unsaved edits here", and the user's own way back
+#     read the SAVED file. The edit left the window;
+#   * with no edit anywhere the design's sheet was read-only for the script, and
+#     the descend that ends the trip recorded that mode for it: the bench came
+#     back read-only after a Recreate from inside a block.
+# The ordinary way up loads the sheet above in full: its mode is its own (the
+# file's permission, then what its descend recorded, go_back()), and a sheet
+# read from its autosave file is flagged modified. The user's ruling of
+# 2026-12-06 (afternoon), with what it costs, measured: the title bar passes
+# through the titles of the sheets above during the trip, a
+# `load_file_postprocess` hook of the user's own runs once more per level, the
+# wires of the sheet above are tidied as on any load (`autotrim_wires`), and the
+# undo history is cleared at the climb (the descend that ends the trip cleared
+# it before this change too).
 #
 # The guards are op_annot::_unwind's (src/op_annot.tcl:3395) for its reason:
 # this runs on an unattended path, so a go_back that refuses to move must break
 # the loop rather than spin it forever. CADMAXHIER is 40 (src/xschem.h:212), so
 # 64 is a ceiling no real stack reaches.
-proc ase::hier_ascend_to {target} {
+#
+# `seenvar` (issue 1935), when given, names a dict of the caller's that the climb
+# fills: for every level it PASSES THROUGH (above the one it left, below the
+# target) {sheet read-only modified}, read as the level lands. A level that held
+# unsaved edits of this session lands flagged, from its autosave file, in the
+# mode the user left it in; ase::hier_redescend needs the three to give it back
+# the same way on the way down.
+proc ase::hier_ascend_to {target {seenvar {}}} {
+  if {$seenvar ne {}} { upvar 1 $seenvar seen }
   set guard 0
   while {1} {
     if {[catch {xschem get currsch} c]} { return 0 }
     if {![string is integer -strict $c]} { return 0 }
     if {$c <= $target} { return 1 }
-    if {[catch {xschem go_back 2}]} { return 0 }
+    if {[catch {xschem go_back 0}]} { return 0 }
     if {[catch {xschem get currsch} c2]} { return 0 }
     if {![string is integer -strict $c2] || $c2 >= $c} { return 0 }
+    if {$seenvar ne {} && $c2 > $target} {
+      catch {
+        dict set seen $c2 [list [xschem get schname] [xschem get readonly] \
+                                [xschem get modified]]
+      }
+    }
     if {[incr guard] > 64} { return 0 }
   }
+}
+
+# Issue 1935. Does a sheet the trip of ase::with_design_current passes through
+# or stops at (levels `lev` to `cur` - 1 of this window) hold unsaved edits OF
+# THIS SESSION? Asked of the engine (`xschem get unsaved_levels`: the mark
+# descend recorded for the level, and its autosave file still there), never of
+# the folder: an autosave file some other session left beside a sheet above is
+# not this window's unsaved work, go_back() does not read it, and the trip must
+# go on parking the autosave for it (row RT5 of test_ase_core plants one).
+# The name of the first such sheet, or {} when there is none. Never raises.
+proc ase::unsaved_on_the_way {lev cur} {
+  if {[catch {xschem get unsaved_levels} levels]} { return {} }
+  foreach l $levels {
+    if {![string is integer -strict $l] || $l < $lev || $l >= $cur} { continue }
+    set name {}
+    catch {set name [file tail [xschem get schname $l]]}
+    if {$name eq {}} { set name "level $l" }
+    return $name
+  }
+  return {}
 }
 
 # WHERE THE USER WAS LEFT, in one sentence, minted once so the three failure
@@ -22614,7 +22669,17 @@ proc ase::hier_stranded_msg {inst why} {
 # -- currsch already incremented, no offer, and no way back but Pop schematic
 # (scheduler.c:3339-3348). Here that blank page would be somewhere in the
 # middle of the path they were standing on when they pressed a button.
-proc ase::hier_redescend {names target} {
+#
+# `passed` (issue 1935) is the dict ase::hier_ascend_to filled on the way up. A
+# level the climb passed through that held UNSAVED EDITS comes back from its
+# file here (descend_schematic() loads the saved sheet), so its edits are read
+# back from its autosave file as soon as the window stands on it again, in the
+# mode it had, and BEFORE the next descend: that descend then records them for
+# the user's own way back. Without it an edit on a sheet between the design and
+# the sheet shown left the window. Only on the sheet the dict names for that
+# level: a load_backup against another sheet would pour one cell's edits into
+# another cell's buffer.
+proc ase::hier_redescend {names target {passed {}}} {
   set guard 0
   while {1} {
     if {[catch {xschem get currsch} c] || ![string is integer -strict $c]} {
@@ -22641,6 +22706,17 @@ proc ase::hier_redescend {names target} {
     if {[catch {xschem get currsch} c2] || ![string is integer -strict $c2] \
         || $c2 <= $c} {
       return -code error [ase::hier_stranded_msg $n {the level did not change}]
+    }
+    if {$c2 < $target && [dict exists $passed $c2]} {
+      lassign [dict get $passed $c2] psch pro pmod
+      set here {}
+      catch {set here [xschem get schname]}
+      if {$pmod eq {1} && $here eq $psch} {
+        ## editable for the read: a read-only window is never flagged modified
+        catch {xschem set readonly 0}
+        catch {xschem load_backup $psch 0}
+        catch {xschem set readonly $pro}
+      }
     }
     if {[incr guard] > 64} {
       return -code error [ase::hier_stranded_msg $n {too many levels}]
@@ -22706,6 +22782,30 @@ proc ase::design_unreachable_msg {design {remedy {}}} {
 #                |                 | live -- and restore the entry buffer with
 #                |                 | `xschem load_backup` after the last descend
 #   modified     | off             | REFUSE, having moved nothing (issue 0626)
+#
+# ISSUE 1935 -- THE TABLE ASKED ABOUT THE ENTRY BUFFER ALONE, AND THE SHEETS
+# ABOVE IT CAN HOLD UNSAVED EDITS TOO. The user deletes a source on the bench,
+# does not save, descends into a block (which browse mode opens read-only, so
+# the entry buffer is clean by construction) and asks for a netlist from ASE-L.
+# Row 1 parked the autosave, the bench was read from its SAVED file, the netlist
+# and the simulation were of the saved bench, and the user's own way back then
+# showed the saved bench: the edit was left only in `<cell>~.sch`. So two rows
+# more, asked through ase::unsaved_on_the_way (this session's own edits, never
+# "a file exists"):
+#
+#   a sheet on the way holds unsaved edits | autosave_backup | what the trip does
+#   ---------------------------------------+-----------------+----------------------
+#   yes                                    | on              | do NOT park: the way up
+#                                          |                 | reads the edits, the
+#                                          |                 | netlist is of the sheet
+#                                          |                 | as the user sees it
+#   yes                                    | off             | REFUSE, having moved
+#                                          |                 | nothing: the way up
+#                                          |                 | would read the saved file
+#
+# and the climb is the ordinary one (ase::hier_ascend_to, `go_back 0`), so the
+# sheet above comes back flagged modified and the descend that ends the trip
+# records its edits for the user's own way back.
 proc ase::with_design_current {dpath script} {
   if {[catch {file normalize $dpath} dpath]} {
     return -code error "ase: design path is not usable: $dpath"
@@ -22747,8 +22847,24 @@ proc ase::with_design_current {dpath script} {
     return -code error "ase: '$cellname' has UNSAVED edits and autosave backup\
  is off. Netlisting the design from here has to leave this level and come\
  back, and with no autosave backup that round trip silently REVERTS unsaved\
- edits (issue 0626). Save this cell, or turn Options > Autosave backup on, and\
- press it again."
+ edits (issue 0626). Save this cell (File > Save), or switch the autosave on\
+ (type: set autosave_backup 1 in the Command window), and press it again."
+  }
+
+  ## ISSUE 1935 -- a sheet on the way up holds unsaved edits of this session and
+  ## the autosave is off: REFUSE, for the reason of row 3. go_back() reads such a
+  ## sheet from its autosave file only while the autosave is on; with it off the
+  ## sheet would be read from its saved file, the netlist would be of the saved
+  ## sheet, and the edits would leave the window with nothing said.
+  set heldsheet [ase::unsaved_on_the_way $lev $cur]
+  if {$heldsheet ne {} && !$ab} {
+    return -code error "ase: '$heldsheet', a sheet above this one, has UNSAVED\
+ edits and the autosave backup is off. Netlisting the design from here has to go\
+ up through that sheet, and with the autosave off it would be read from its\
+ saved file: the netlist would not hold the edits and they would leave the\
+ window. Go up and save that sheet (File > Save), or switch the autosave on\
+ (type: set autosave_backup 1 in the Command window), and press it again.\
+ Nothing was changed."
   }
 
   ## ROW 2 -- modified + autosave ON: CARRY the edits, and do NOT park.
@@ -22794,8 +22910,13 @@ proc ase::with_design_current {dpath script} {
   ## ROW 1 -- clean: park the flag at 0 for the trip. Restored unconditionally
   ## below, INCLUDING the "it was never set" case, which is why the snapshot
   ## carries a had/val pair and not just a value.
+  ##
+  ## Issue 1935: NOT when a sheet on the way holds unsaved edits of this session
+  ## ($heldsheet). The park would make go_back() read that sheet from its saved
+  ## file. An autosave file of another session beside a sheet on the way is not
+  ## in $heldsheet, and go_back() does not read it with or without the park.
   set park {}
-  if {!$carry} {
+  if {!$carry && $heldsheet eq {}} {
     set had 0
     set val {}
     if {[info exists ::autosave_backup]} { set had 1 ; set val $::autosave_backup }
@@ -22806,6 +22927,20 @@ proc ase::with_design_current {dpath script} {
   ## THE PATH HOME, READ BEFORE THE FIRST go_back. After the ascent sch_path no
   ## longer remembers where we came from, and there is nothing else that does.
   set names [ase::hier_instnames]
+
+  ## Issue 1935 -- THE OP ANNOTATION SWITCH IS PART OF THE ENTRY STATE TOO. A sheet
+  ## with unsaved edits is read on the way up from its autosave file, and for the
+  ## length of that load the root sheet's name is the autosave file's: the check
+  ## the engine runs after every load then takes the annotation for one armed on
+  ## another design and switches it off (load_backup_as(), src/save.c;
+  ## annot_show_check_root(), src/actions.c). While the trip parked the autosave
+  ## it never took that road; now it does, and a user reading OP values inside a
+  ## block would lose them at a press of Netlist and Run. So the switch is read
+  ## here and given back below when the trip changed it. (The user's own way back
+  ## up to an edited sheet switches it off as well; that is the engine's and is
+  ## not changed here: issue 1935, Limits.)
+  set annot {}
+  catch {set annot [xschem get annot_show]}
 
   ## ISSUE 1916 -- THE VIEW AND THE SELECTION ARE PART OF "WHERE THEY WERE". The
   ## descend that ends the trip shows the sheet whole and reads it fresh, so the
@@ -22843,8 +22978,11 @@ proc ase::with_design_current {dpath script} {
   if {![string is integer -strict $nd]} { set nd 0 }
   catch {xschem set no_draw 1}
 
+  ## Issue 1935: what the climb finds on the levels it passes through, for the
+  ## way back down (ase::hier_ascend_to, ase::hier_redescend).
+  set passed [dict create]
   set rc [catch {
-    if {![ase::hier_ascend_to $lev]} {
+    if {![ase::hier_ascend_to $lev passed]} {
       error "ase: could not leave this level to reach the design (a `go_back`\
  refused to move)"
     }
@@ -22878,7 +23016,7 @@ proc ase::with_design_current {dpath script} {
   set back 0
   set berr {}
   if {!$gone} {
-    set back [catch {ase::hier_redescend $names $cur} berr]
+    set back [catch {ase::hier_redescend $names $cur $passed} berr]
     catch {xschem set readonly $ro}
   }
   if {!$gone && !$back && $carry && $entrysch ne {}} {
@@ -22895,6 +23033,11 @@ proc ase::with_design_current {dpath script} {
     } else {
       catch {unset ::autosave_backup}
     }
+  }
+  ## Issue 1935: the OP annotation switch as the trip found it (see above), in
+  ## the window the trip left from and only when the trip brought it home.
+  if {!$gone && !$back && $annot ne {} && $annot ne {0}} {
+    catch { if {[xschem get annot_show] ne $annot} { xschem set annot_show $annot } }
   }
   ## Issue 1916: the view and the selection, only on the sheet they were taken
   ## from (after the load_backup above, which reads the entry buffer back; the

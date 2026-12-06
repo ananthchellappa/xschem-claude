@@ -1163,6 +1163,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   without a display (it would ask to save), and every row after it reads the wrong sheet
   (issue 1926: after a Delete and an Undo one level down, `up` did not move). Read
   `xschem get modified` back in the fixture leg.
+- **A way back up to a sheet with unsaved edits loads its autosave file under that file's
+  own name**, and gives the sheet its name back after. The check the engine runs after every
+  load sees a root sheet of another name and clears the OP annotation switch (`xschem get
+  annot_show` reads 0 after the user's own way back, with no walk at all). A trip that used
+  to park the autosave never took that road; once it stopped parking it lost the switch
+  (issue 1935, first cut). A row about a trip or a walk over an edited sheet reads the
+  switch as well as the sheet (row A1 of `test_ase_netlist_in_block_unsaved_1935`).
+- **Undo after a descend and a way back is empty.** A descend loads the block in full and
+  that clears the undo history of the sheet it leaves. A row that wants "Undo brings the
+  edit back" after a trip up and down cannot have it; it compares Undo and Redo with the
+  same steps and no trip (rows T3 and O2 of the same suite).
+- **An execution trace on `xschem` stages an error inside a walk and tells where the walk
+  went, with nothing renamed.** An `enter` trace that raises on the n-th `descend` aborts
+  that command with its error; a `leave` trace reads `xschem get sch_path` after each
+  descend that answered 1. The list of paths tells a walk that ran over another sheet than
+  the one on the screen: on the unrepaired walk of issue 1936 the second block came up
+  twice, which no reading taken after the walk shows.
+- **A refusal keyed on the modified flag catches every fixture that leaves a flagged sheet
+  behind.** `test_traversal_flag_leak` calls `traversal` on an untitled sheet with one
+  resistor, flagged, the autosave off; the first cut of issue 1936 refused it, though no
+  walk can leave a sheet without a block. A refusal gets a row for the state it must NOT
+  catch (row X5 of `test_walk_keeps_unsaved_edit_1936`), and the family's suites are run
+  before the refusal's wording is settled.
 
 ## 5. Registration, gates and flakes
 

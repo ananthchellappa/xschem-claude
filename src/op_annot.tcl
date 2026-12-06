@@ -3091,8 +3091,8 @@ proc op_annot::_assert_saveable {} {
     return -code error "op_annot::save_cards: this schematic has UNSAVED edits\
  and `autosave_backup` is off. The walk descends and returns, and with no\
  autosave backup to come back to that round trip silently REVERTS unsaved edits\
- (issue 0626). Save the schematic, or turn Options > Autosave backup on, and\
- click again."
+ (issue 0626). Save the schematic (File > Save), or switch the autosave on (type:\
+ set autosave_backup 1 in the Command window), and click again."
   }
   return {}
 }
@@ -3439,7 +3439,8 @@ proc op_annot::_restore {entry rc} {
   catch {set ::hi_descend_view_path {}}
   ## Issue 1926: the window as editable as the walk found it, under the title of
   ## the sheet it shows. After the unwind (the window is back on its sheet, or
-  ## known not to be). The mode and the title only (quiet_walk_back, src/xschem.tcl).
+  ## known not to be). Issue 1936: and with the unsaved edits it had, flagged
+  ## (quiet_walk_back, src/xschem.tcl).
   catch {::quiet_walk_back [lindex $entry 5]}
   catch {xschem log_action -suppress pop}
   set _busy 0
@@ -3571,6 +3572,12 @@ proc op_annot::save_cards {} {
   ::op_annot::_assert_idle
   ## THIRD: refuse when the ascent would silently revert unsaved edits (0626).
   ::op_annot::_assert_saveable
+  ## Issue 1936: and when the edits are in no autosave file of this session (they
+  ## were made while the autosave was off, or the file could not be written): the
+  ## way back reads no other file (quiet_walk_refusal, src/xschem.tcl).
+  set why {}
+  catch {set why [::quiet_walk_refusal]}
+  if {$why ne {}} { return -code error "op_annot::save_cards: $why" }
 
   set _acc {}
   set warnings {}
@@ -3588,7 +3595,9 @@ proc op_annot::save_cards {} {
   set park [::op_annot::_park_backup]
   ## Issue 1926: the mode of the window the walk leaves from, read here, before
   ## the oracle's netlist and the first descend, and given back with the title by
-  ## _restore on every way out (quiet_walk_keep, src/xschem.tcl).
+  ## _restore on every way out (quiet_walk_keep, src/xschem.tcl). Issue 1936: on
+  ## a sheet with unsaved edits it also holds the window editable and parks
+  ## browse mode for the walk, so that every way back keeps the edits flagged.
   set modekept {}
   catch {set modekept [::quiet_walk_keep]}
   set entry [list [xschem get currsch] [xschem get sch_path] \

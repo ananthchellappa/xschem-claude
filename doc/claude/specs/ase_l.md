@@ -2313,10 +2313,11 @@ Cadence's ADE-L, which we want be better than."* ADE-L parity is the standard.
   route fire **less often**, not in different places.
 * **The walk belongs to `ase::netlist`, not to the door.** `ase::netlist`
   (`src/ase.tcl:6390`) gained a third arm over `ase::with_design_current`
-  (`src/ase.tcl:6175`), which ascends with `xschem go_back 2`, evaluates the body
-  with `uplevel #0`, and re-descends by replaying `ase::hier_instnames` through
-  `xschem descend -fallback -inst`. A door that ascended would have to unwind on
-  every error arm below it.
+  (`src/ase.tcl:6175`), which ascends with `xschem go_back 0` (issue 1935; it was
+  `go_back 2`, the quiet way up, which kept the read-only mode of the block it left for
+  the sheet above), evaluates the body with `uplevel #0`, and re-descends by replaying
+  `ase::hier_instnames` through `xschem descend -fallback -inst`. A door that ascended
+  would have to unwind on every error arm below it.
 * **The trip gives back the view and the selection (issue 1916).** The descend that
   ends the trip reads the sheet fresh and shows it whole, so the zoom, the origin and
   the selection the user had on the lower sheet were gone after Netlist > Recreate,
@@ -2364,6 +2365,24 @@ Cadence's ADE-L, which we want be better than."* ADE-L parity is the standard.
   `readonly` state is snapshotted and restored too — `descend_readonly` is 1 in
   `cadence_style_rc`, and a restored buffer that no longer reports itself modified
   is one close-without-prompt from losing the edit again.
+* **Unsaved edits on a sheet ABOVE the one the trip leaves (issue 1935).** The table
+  above asked about the entry buffer alone. A block opened read-only (browse mode) is
+  clean by construction, so the park was the rule there, and a sheet above with unsaved
+  edits was read from its SAVED file: the netlist and the simulation were of the saved
+  bench, and the user's own way back then showed the saved bench, read-only. The trip
+  now asks the engine which levels on its way hold unsaved edits of this session
+  (`ase::unsaved_on_the_way`, over `xschem get unsaved_levels`: the mark descend
+  recorded and the autosave file still there; never "a file exists", so an autosave
+  file of another session is still parked for, row RT5). With such a level the
+  autosave stays on, the ordinary climb reads the edits and flags the sheet, and the
+  descend that ends the trip records them for the user's way back. With the autosave
+  off it refuses before anything moves, naming the sheet and both remedies. The edits
+  of a sheet the trip passes through (between the design and the sheet shown) are read
+  back from its autosave file on the way down (`ase::hier_ascend_to` notes them,
+  `ase::hier_redescend` reads them back), because `descend` loads the saved sheet.
+  With no edit anywhere the bench comes back in its own mode: editable after a
+  `Recreate` from inside a block, where the quiet climb handed it back read-only.
+  Guardian: `tests/headless/test_ase_netlist_in_block_unsaved_1935.tcl`.
 * **`Simulation > Run` (`ase::ui::do_run_existing`) needed no change at all** and
   got none: it never re-netlists, so it never needed a current-schematic guard.
   Confirmed by reading the whole chain and pinned as row R12.

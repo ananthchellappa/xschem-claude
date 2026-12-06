@@ -32,7 +32,14 @@ proc sky130_write_save_lines {type model schpath spiceprefix instname} {
 ############ sky130_sch_expand
 # This proc traverses the hierarchy and prints all instances in design.
 proc sky130_sch_expand {{only_subckts 1} {all_hierarchy 1} {pattern {.*}}} {
-  global sky130_sch_expand keep_symbols 
+  global sky130_sch_expand keep_symbols
+  # Issue 1936: a sheet with unsaved edits that no autosave file holds is not walked: the way
+  # back would read the saved sheet and the edits would leave the window. Refused before
+  # anything is set or moves (quiet_walk_refusal, src/xschem.tcl).
+  if {[llength [info commands quiet_walk_refusal]]} {
+    set why [quiet_walk_refusal]
+    if {$why ne {}} { return -code error "sky130_sch_expand: $why" }
+  }
   set sky130_sch_expand(savelist) {}
   set sky130_sch_expand(only_subckts) $only_subckts
   set sky130_sch_expand(all_hierarchy) $all_hierarchy
@@ -42,19 +49,31 @@ proc sky130_sch_expand {{only_subckts 1} {all_hierarchy 1} {pattern {.*}}} {
   # Issue 1926: the walk below goes down into the blocks and back without a redraw. Where a
   # descend opens a block read-only (descend_readonly, as the Cadence-style rc sets it) the
   # sheet came back read-only, under the title of the last block walked: the window is
-  # given back as it was found (quiet_walk_keep, src/xschem.tcl).
+  # given back as it was found (quiet_walk_keep, src/xschem.tcl). Issue 1936: with the
+  # unsaved edits it had, still flagged.
   set kept {}
   catch {set kept [quiet_walk_keep]}
+  set save_level [xschem get currsch]
   xschem unselect_all
   xschem set no_draw 1 ;# disable screen update
-  xschem set no_undo 1 ;# disable undo 
+  xschem set no_undo 1 ;# disable undo
 
-  sky130_hier_sch_expand 0 $only_subckts $all_hierarchy $pattern
+  # Issue 1936: every way out gives the window back. An error raised inside a block used to
+  # leave the window on that block, read-only, with drawing and undo off, and the pair
+  # below was not reached. The error is raised again once the window is back.
+  set rc [catch {sky130_hier_sch_expand 0 $only_subckts $all_hierarchy $pattern} res opts]
 
-  xschem set no_draw 0
-  xschem set no_undo 0
+  # bounded: `xschem go_back` does nothing while the engine is busy, and a climb that does
+  # not move must not spin
+  catch {
+    set guard 0
+    while {[xschem get currsch] > $save_level && [incr guard] <= 64} { xschem go_back 2 }
+  }
+  catch {xschem set no_draw 0}
+  catch {xschem set no_undo 0}
   set keep_symbols $save_keep
   catch {quiet_walk_back $kept}
+  if {$rc} { return -options $opts $res }
   return {}
 }
 
@@ -119,12 +138,15 @@ proc sky130_hier_sch_expand {{level 0} {only_subckts 0} {all_hierarchy 1} {patte
       for {set n 1} {$n <= $ninst} { incr n} {
         if {$n == 1} {
           xschem select instance $i
+          set lev0 [xschem get currsch]
           set res [xschem descend $n 2]
           # ensure previous descend was successful
           if {$res} {
             incr level
           } else { ;# descended into a blank schematic. Go back.
-            xschem go_back 2
+            # Only when the descend moved (issue 1936): one it refused left the window on
+            # this sheet, and a way back from here would leave the sheet the walk is on.
+            if {[xschem get currsch] > $lev0} { xschem go_back 2 }
             puts "Can not descend into $instname"
             break
           }
@@ -206,10 +228,18 @@ proc sky130_menupdk {} {
     menu $topwin.menubar.sky130 -tearoff 0
 
     ## Create one entry
+    ## Issue 1936: the walk can refuse (a sheet with unsaved edits that no autosave file
+    ## holds) and it can raise; then no file is written, and the sentence goes to the
+    ## Command window and into an alert, as "Create device OP .save file" shows its own.
     $topwin.menubar.sky130 add command -label {Create FET .save file} -command {
+      if {[catch {sky130_save_fet_params} tctx::retval]} {
+        catch {ciw_echo "Create FET .save file: $tctx::retval" error}
+        alert_ "$tctx::retval"
+      } else {
       ## to save in simulation directory:
-      write_data [sky130_save_fet_params] $netlist_dir/[file rootname [file tail [xschem get current_name]]].save
+      write_data $tctx::retval $netlist_dir/[file rootname [file tail [xschem get current_name]]].save
       textwindow $netlist_dir/[file rootname [file tail [xschem get current_name]]].save
+      }
       ## to save in schematic directory:
       # write_data [sky130_save_fet_params] [file rootname [xschem get schname]].save
       # textwindow [file rootname [xschem get schname]].save

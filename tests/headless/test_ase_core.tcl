@@ -4569,7 +4569,7 @@ check "RT6 A3 row 3: a MODIFIED entry buffer with autosave backup off is\
   [list $rt6pre $rt6rc [xschem get currsch] [xschem get instances] \
         [rg_has $rt6msg {rt_child.sch}] [rg_has $rt6msg {0626}] \
         [rg_has $rt6msg {Save this cell}] \
-        [rg_has $rt6msg {Options > Autosave backup}]] \
+        [rg_has $rt6msg {set autosave_backup 1}]] \
   [list {1 1 2} 1 1 2 1 1 1 1]
 note "RT6 the refusal" $rt6msg
 

@@ -311,14 +311,31 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
+                 "headless/test_ase_netlist_in_block_unsaved_1935" \
+                 "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_netlist_in_block_unsaved_1935` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1935, the user's ruling of the afternoon of 2026-12-06: a
+## netlist asked from ASE-L from inside a block is of the sheet above as the user sees it,
+## and that sheet comes back as the user left it). This arm runs what needs no window: the
+## netlist text, the sheet and the autosave file on disk after the user's way back up, the
+## user's next Delete, Undo, Save and edit; two levels; a sheet in between; a window that was
+## read-only; browse mode off; the refusal with the autosave off; an autosave file of another
+## session. The title legs and the two rows with a second window print `skip:` lines here.
+## `headless/test_walk_keeps_unsaved_edit_1936` IS IN BOTH LISTS, registered in the change
+## that creates it (issue 1936, the same ruling: a walk into the blocks and back leaves an
+## unsaved edit on the sheet, and refuses the sheet when no autosave file holds it). This arm
+## runs the doors that need no window (the walk behind the OP saving, its .save file, the two
+## PDK walks): the sheet, the autosave file and the blocks entered after each, the user's
+## next Undo, Save and edit; the three refusals; an error raised inside a block. The title
+## legs and the hierarchy list (traversal builds a window) print `skip:` lines here.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1926, the user's ruling of 2026-12-06: the walk behind
 ## the OP saving puts back the mode and the title it found). This arm runs what needs
 ## no window: with browse mode on (`descend_readonly`, as src/cadence_style_rc sets it)
 ## the window is as editable after op_annot::save_cards as before it, on every way out
-## of the walk; a window that was read-only stays read-only; the autosave file of a sheet with
-## unsaved edits is left as it was (the flag is not given back: issue 1926, Limits);
+## of the walk; a window that was read-only stays read-only; a sheet with unsaved edits
+## keeps them, flagged, and its autosave file (issue 1936);
 ## ASE-L's Netlist > Recreate; the walks of the two PDK workareas; and the user's next
 ## Delete after each. The title legs and the hierarchy list print `skip:` lines here.
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
@@ -1605,7 +1622,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
                  "headless/test_ase_form_buttons_in_view_1925" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
+                 "headless/test_ase_netlist_in_block_unsaved_1935" \
+                 "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_netlist_in_block_unsaved_1935` IS ALSO IN `hcases` (see the note
+## there): this arm adds the title after the user's way back up, and the trip with a second
+## window on the same design and with the design's window not in front.
+## `headless/test_walk_keeps_unsaved_edit_1936` IS ALSO IN `hcases` (see the note there):
+## this arm adds the title after each walk and the hierarchy list (traversal).
 ## `headless/test_op_save_walk_keeps_mode_1926` IS ALSO IN `hcases` (see the note
 ## there): this arm adds what is read off the window: the title after each walk (it
 ## names the sheet shown, also when a walk leaves the window on a lower sheet), and
