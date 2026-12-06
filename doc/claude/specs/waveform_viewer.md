@@ -640,15 +640,49 @@ and the input-binding table already do everything the RMB path needs).
   a suffix count for nothing (`50us`), a unit with no suffix is refused
   (`2V`), and a capital `M` alone is milli, which the door says in one line
   (`wviewer::num_said`). The viewer differs from that reader (row AN5): it
-  is stricter for a blank inside or around a value and for a value that is
-  not finite; it is looser for the plain spellings issue 1922 settled (`5.`,
-  `08`, `08u` are numbers to `wviewer::finite_num` and `wviewer::num_plain`,
-  not to that reader), and zeros in front of a whole part are decimal.
-  *A logarithmic axis counts powers of ten* (its fields, its stored range
-  and the rect: a sweep of 1 to 1e6 reads 0 to 6), so a value with a suffix
-  is refused there at every typed door (`wviewer::axes_judge`'s `logsuf`,
-  `wviewer::apply_range`, `wviewer::zoom_to`; `wviewer::log_cure`) and a
-  plain number is read as before. The number stored, shown when the dialog is opened again, written
+  is stricter for a blank inside or around a value, and it takes a plain
+  number that ends in its point (`5.`, issue 1922). Since issue 1931 that
+  reader takes zeros in front of a whole part as decimal and refuses a value
+  that is not finite, as the viewer always did (rows NV1 and NV2 of
+  `test_ase_number_reader_decimal_1931`).
+  *A logarithmic axis takes and shows the values themselves* (issue 1930,
+  the user's answer of the afternoon of 2026-12-06; it counted powers of ten
+  at these doors until then). What is STORED did not change: the model, the
+  rect and a saved state hold the ends of an axis with Log ticked as powers
+  of ten (a sweep of 1 to 1e6 is 0 to 6). The doors convert: the fields of
+  the dialog read ten to the stored power (`wviewer::axes_shown` over
+  `wviewer::axes_raw`, spelled by `wviewer::log_val`: the shortest number
+  that reads back as the same power to the last bit, `1e3` for 3 and all
+  the figures it takes for an end the engine zoomed to), and an end typed
+  there, with or without a suffix, is stored as its power
+  (`wviewer::log_read`, `wviewer::log_pow`). Zero and a negative number are
+  refused (`logneg`): `X min: '0' cannot be a limit of a logarithmic axis,
+  which has no zero and no negative values. Type a value above zero such as
+  1, 1k or 1meg, or leave the field blank for an automatic axis.`; the typed
+  doors say it in one sentence (`wviewer::log_why`). A field nobody typed in
+  is handed on as the stored number itself, in the MARKED FORM `10^<power>`,
+  so an end nobody typed is not moved by the conversion there and back; the
+  same form is what the lines of the log hold for a logarithmic axis
+  (`wviewer::axes_write`, `wviewer::zoom_note` through
+  `wviewer::zoom_wins_mark`), and it is typable. An end given together with
+  a Log tick has the unit of the axis after the change, and a Log tick that
+  changes takes the ends the change does not name into the new unit
+  (`wviewer::axes_judge`; an end with no place on a logarithmic axis becomes
+  automatic). A LINE OF A LOG WRITTEN BEFORE ISSUE 1930 holds a plain power
+  there and cannot be told from the same words typed today, which are
+  values; `wviewer::log_plain_powers 1` reads a plain number on a
+  logarithmic axis as the power again, for giving such a log again.
+  *Shared X Axis on: an X typed for any strip is the subwindow's* (issue
+  1930). `wviewer::axes_load`, `wviewer::axes_ok` and `wviewer::axes_apply`
+  read and judge the strip as it is drawn (`wviewer::shared_graphs`), and
+  `wviewer::axes_write` writes a changed X (and a Log X tick given with it)
+  into every strip of the subwindow, hands none of them its X from the
+  screen and carries the Y of each as shown: every strip moves, in one undo
+  step, and each still shows that window when Shared X is switched off.
+  `wviewer::apply_range` does the same with no step, and `wviewer::zoom_to`
+  gives an X window named for one strip to the strips of its subwindow that
+  the command does not name (`wviewer::zoom_wins_shared`).
+  The number stored for a linear axis, shown when the dialog is opened again, written
   to the log and handed to the engine is the scientific spelling of what was
   typed (`50u` is `50e-6`), never the suffix: the engine's own reader of a
   rect's range (`atof_eng`) has another alphabet and never sees one from
@@ -676,15 +710,13 @@ and the input-binding table already do everything the RMB path needs).
   and the strip shows what the two fields say. That is a step also when the
   model has nothing to change but the axis was zoomed (two fields emptied
   inside a box: the axis is fitted; the stored numbers typed over a box:
-  the strip goes to them). Under Shared X the strips that follow the first
-  keep the Y they show when X is typed for the first, as it does.
+  the strip goes to them). Under Shared X every strip of the subwindow
+  keeps the Y it shows when X is typed for one of them.
   *One field emptied* on an axis that reads two numbers makes that end
   automatic: `wviewer::axes_one_end` does not carry an end `asked` names as
   `{}` on a zoomed axis, so the axis is fitted whole (the engine has no axis
   with one automatic end) and the other end stays in the model (the third
   pass; rows AX30 to AX33).
-  The typed doors word a suffix on a logarithmic axis in one sentence
-  (`wviewer::log_why`).
   *An end typed alone*, the other end of its axis automatic: the end nobody
   typed keeps what the strip shows (`wviewer::axes_one_end`), where the
   rebuild used to fit the whole axis and show nothing of the number typed.

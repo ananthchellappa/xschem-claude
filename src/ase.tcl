@@ -503,6 +503,10 @@ set_ne ase_eng_notation 1
 set_ne ase_op_card_nudge 1
 
 proc ase::format_value {v} {
+  # issue 1931: the digits are decimal (ase::si_decimal): `010` is shown as 10,
+  # which is what the deck carries and the simulator reads, not as Tcl's octal 8
+  set v_ [ase::si_decimal $v]
+  if {$v_ ne $v && [string is double -strict $v_]} { set v $v_ }
   if {![string is double -strict $v]} { return $v }
   if {![info exists ::ase_eng_notation] || !$::ase_eng_notation} { return $v }
   # Inf/NaN (accepted by `string is double`) error out of the numeric arm ->
@@ -5989,6 +5993,21 @@ proc ase::analysis_expand {row tmpl {fields {}}} {
 # 1.000000e+00 to ngspice and 1e6 to `atof_spice` (src/editprop.c, under the
 # literal comment "Xyce extension"). A schema that made one alphabet normative
 # would have made xschem disagree with itself.
+#
+# ⚠ THE DIGITS ARE DECIMAL, WHATEVER ZEROS LEAD THEM. Issue 1931, the user's
+# ruling of 2026-12-06: "The reader takes the digits as decimal. 08u is 8u, 010u
+# is 10u, and a number that is not finite is refused with a sentence." The
+# mantissa used to go to `expr {double($num)}` as typed, and Tcl reads a whole
+# number with a zero in front as OCTAL: `010u` was 8e-6 here while the deck said
+# `tran 10n 010u` and ngspice ran to 10u, and `08u` RAISED (`expected
+# floating-point number but got "08" (looks like invalid octal number)`), out of
+# every form's OK with no catch around it. ase::si_decimal takes the zeros off
+# first. MEASURED on ngspice-46+ and 45.2 (issue 1931): the simulator reads
+# `010u` as 1e-05 and `08u` as 8e-06, so the two now agree.
+#
+# ⚠ AND THE VALUE IS FINITE. `1e400` and `1e308k` came back `{ok Inf}`, and a
+# form took them. They answer `{bad notfinite}` now, which the forms' gate
+# (ase::analysis_emit_check) words as its own refusal of that field.
 proc ase::si_parse {text {suffixes {}}} {
   set t [string trim $text]
   if {$t eq {}} { return {bad empty} }
@@ -5996,8 +6015,13 @@ proc ase::si_parse {text {suffixes {}}} {
   if {![regexp -nocase {^([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)(.*)$} $t -> num rest]} {
     return {bad notanumber}
   }
+  set num [ase::si_decimal $num]
   set rest [string tolower [string trim $rest]]
-  if {$rest eq {}} { return [list ok [expr {double($num)}]] }
+  if {$rest eq {}} {
+    set v [expr {double($num)}]
+    if {![ase::si_finite $v]} { return {bad notfinite} }
+    return [list ok $v]
+  }
   # LONGEST MATCH FIRST, or `meg` is read as `m` and a megahertz becomes a
   # millihertz -- nine orders of magnitude, silently.
   set best {} ; set blen -1
@@ -6007,6 +6031,7 @@ proc ase::si_parse {text {suffixes {}}} {
   }
   if {$best eq {}} { return {bad unknownsuffix} }
   set v [expr {double($num) * double([dict get $suffixes $best])}]
+  if {![ase::si_finite $v]} { return {bad notfinite} }
   # ⚠ ONE WARNING, AND IT IS THE ONE ngspice ITSELF DOES NOT GIVE. MEASURED:
   # `v1 in 0 dc 1M` answers 1.000000e-03 with ZERO warning or error lines -- `M`
   # is MILLI and users who write it mean MEGA. Nine orders of magnitude, silently,
@@ -6016,6 +6041,36 @@ proc ase::si_parse {text {suffixes {}}} {
     return [list warn $v caseM]
   }
   return [list ok $v]
+}
+
+# PURE: the text `v` with the zeros in front of the whole part of a plain decimal
+# number taken off (`08` is `8`, `010` is `10`, `-007.50` is `-7.50`, `00` is
+# `0`; `0.08`, `0e0` and `.5` are left as they are), so that Tcl reads the
+# decimal number the text says and no octal one. Any other text (a suffix, a
+# word, `0x10`) is handed back as it is. Issue 1931: the one place the readers
+# of ASE-L that hand typed text to `expr` take the zeros off (ase::si_parse,
+# ase::stimuli_num, ase::format_value, ase::effective_same, the temperature).
+proc ase::si_decimal {v} {
+  if {![regexp {^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$} $v]} { return $v }
+  regsub {^([-+]?)0+([0-9])} $v {\1\2} v
+  return $v
+}
+
+# PURE: 1 when `v` is a number a deck can carry: no infinity, no NaN.
+proc ase::si_finite {v} {
+  if {[catch {expr {abs($v) <= 1.7976931348623157e308}} ok] || !$ok} { return 0 }
+  return 1
+}
+
+# PURE: 1 when `v` is ONE PLAIN DECIMAL NUMBER that is finite: digits, at most
+# one point, an optional exponent and sign; zeros in front are decimal (`08` is
+# 8). Not `0x10`, not `inf`, not `1e400`, no blank. What `string is double
+# -strict` was asked where a form's field holds a plain number (issue 1931: it
+# answers 0 for `08` and 1 for `0x10`, `inf` and `1e400`).
+proc ase::si_plain_ok {v} {
+  if {![regexp {^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$} $v]} { return 0 }
+  if {[catch {expr {double([ase::si_decimal $v])}} d]} { return 0 }
+  return [ase::si_finite $d]
 }
 
 # THE KEYS AN ANALYSIS ROW CARRIES THAT ARE NOT SETTINGS -- the ONE answer, so
@@ -6214,10 +6269,24 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
       # nobody has thought of yet is numeric, so the next `kind` any adapter
       # invents is born broken. Only these four are numbers.
       if {$sufs ne {} && [lsearch -exact {real int time freq} $kind] >= 0} {
-        set r [ase::si_parse [dict get $row $slot] $sufs]
+        # issue 1931: A BLANK INSIDE A NUMBER IS REFUSED HERE. The reader takes
+        # `50 u` as 50e-6 (it trims what follows the digits), and the deck
+        # carries the text as typed, two words: MEASURED on ngspice-46+ and
+        # 45.2, `.tran 10n 50 u` stops the run with "unknown parameter on .tran
+        # - ignored" and an empty netlist. It is the one spelling in which what
+        # ASE-L read and what the simulator read differed, so the form says so
+        # before a deck is written.
+        if {[regexp {\s} [string trim [dict get $row $slot]]]} {
+          set r {bad blankinside}
+        } else {
+          set r [ase::si_parse [dict get $row $slot] $sufs]
+        }
         if {[lindex $r 0] eq {bad}} {
+          # issue 1931: a value too large to be a number is said as that, with
+          # what to type; every other refusal as before
+          set tk_ [expr {[lindex $r 1] eq {notfinite} ? {notfinite} : {fill}}]
           lappend out [list fill $slot \
-            [ase::analysis_emit_msg fill $cap [dict get $row $slot]]]
+            [ase::analysis_emit_msg $tk_ $cap [dict get $row $slot]]]
         } elseif {[dict exists $fd min] && [llength $r] >= 2 \
                   && [string is double -strict [lindex $r 1]]} {
           # --- 1432: A DECLARED LOWER BOUND, AND ngspice ENFORCES IT LATE ----
@@ -6406,6 +6475,7 @@ proc ase::analysis_emit_msg {token args} {
     missing      { return "needs a value for '$f'" }
     boolval      { return "'$f' must be on or off" }
     fill         { return "cannot read '[lindex $args 1]' as a number for '$f'" }
+    notfinite    { return "cannot read '[lindex $args 1]' as a number for '$f': it is too large; type a smaller one" }
     unrenderable { return "is not one this simulator can set up" }
     group        { return "needs every value of the $f, or none of them" }
     unknownkey   { return "has a setting named '$f' that ASE-L cannot emit" }
@@ -9175,6 +9245,10 @@ proc ase::effective_lookup {sim name eff} {
 # upper-cases its own keyword back at you has not changed it).
 proc ase::effective_same {a b} {
   if {[string equal -nocase [string trim $a] [string trim $b]]} { return 1 }
+  # issue 1931: decimal digits whatever zeros lead them (`010` is the 10 the
+  # simulator reports, not Tcl's octal 8)
+  set a [ase::si_decimal [string trim $a]]
+  set b [ase::si_decimal [string trim $b]]
   if {[catch {expr {double($a)}} da] || [catch {expr {double($b)}} db]} { return 0 }
   if {$da == $db} { return 1 }
   set scale [expr {abs($da) > abs($db) ? abs($da) : abs($db)}]
@@ -32835,7 +32909,9 @@ proc ase::stimuli_num {sim text} {
     if {$h ne {}} { set sufs [$h] }
   }
   if {$sufs eq {}} {
-    if {[string is double -strict $t]} { return [expr {double($t)}] }
+    # issue 1931: a plain DECIMAL number (`010` is ten, `08` eight, not octal
+    # and no error), and a finite one
+    if {[ase::si_plain_ok $t]} { return [expr {double([ase::si_decimal $t])}] }
     return {}
   }
   set r [ase::si_parse $t $sufs]
@@ -33668,7 +33744,7 @@ namespace eval ase::backend::ngspice {
     # own default). Non-numeric values error honestly — the GUI validates at
     # commit, so only hand-edited states can ever get here.
     set T [ase::state_get $state temperature 27]
-    if {![string is double -strict $T]} {
+    if {![ase::si_plain_ok $T]} {
       return -code error "ase: temperature must be numeric: '$T'"
     }
     lappend lines ".temp $T"

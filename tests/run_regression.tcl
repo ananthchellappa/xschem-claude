@@ -307,6 +307,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_campaign_relative_include_1929" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_wave_axes_dialog_1927" \
+                 "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
@@ -480,6 +481,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## what it holds, the line, a gesture that moved nothing, what waits to be
 ## redone, a burst ended. The rows that drive the real viewer print one
 ## LOWERCASE `skip:` line here and run on the display arm.
+## `headless/test_ase_number_reader_decimal_1931` IS IN BOTH LISTS, registered
+## in the change that creates it (issue 1931, the user's answer of 2026-12-06:
+## ASE-L's reader of a number takes the digits as decimal whatever zeros lead
+## them, and refuses a value that is not finite). Nothing in it needs a
+## display; its row NS2 runs the simulator on PATH on a five-line deck and
+## prints one LOWERCASE `skip:` line where there is none.
+## `headless/test_wave_axes_dialog_1927` also holds the rows of issue 1930 (LG
+## on both arms, LX and SX on the display arm): a logarithmic axis takes and
+## shows the values, and with Shared X Axis on an X typed for any strip moves
+## the strips that share it.
 ## `headless/test_wave_axes_dialog_1927` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1927, two answers of the user of 2026-12-06:
 ## Graph > Axes... of the Waveform Viewer takes a number with an engineering
@@ -1616,6 +1627,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_relative_include_1929" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_wave_axes_dialog_1927" \
+                 "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \

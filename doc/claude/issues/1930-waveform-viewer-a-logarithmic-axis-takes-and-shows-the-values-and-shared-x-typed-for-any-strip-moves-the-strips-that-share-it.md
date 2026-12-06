@@ -1,0 +1,203 @@
+# 1930 — Waveform Viewer: a logarithmic axis takes and shows the values themselves, and with Shared X on an X typed for any strip moves every strip that shares it
+
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=9`
+
+Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
+user on the afternoon of 2026-12-06 and built in its fourth round. Both are about Graph >
+`Axes...` of the Waveform Viewer and the commands that do the same from the keyboard. They
+settle Open 8 and Open 9 of issue 1927; what that issue settled otherwise holds (`OK` with a
+change is one undo step, an end that is not typed stays where the strip shows it, nothing
+typed moves nothing, a field emptied makes that end automatic, an axis whose fields were
+not touched keeps its window). The engine (`src/draw.c`, `src/callback.c`) is not touched.
+Receipt: `doc/claude/left_1915_batch/receipts/W1-fix.md`.
+
+## Part A: a logarithmic axis counted powers of ten
+
+**What a user did and saw.** On a Bode plot (a strip with Log X) Graph > `Axes...` read `0`
+and `6` for a sweep of 1 Hz to 1 MHz, and 1 kHz to 1 MHz had to be typed as `3` and `6`.
+`1k` was refused with a sentence about powers of ten (the third round), and a plain `1000`
+gave an empty strip. The tick labels of the axis and the readout under the pointer showed
+the values all along (`10k`, `100k`, `1MEG`; `x: 26.56k`): only the dialog and the typed
+commands spoke in powers.
+
+**The user's answer.** "A logarithmic axis takes and shows the values themselves. `1k` and
+`1meg` on a frequency axis, in the dialog and in the typed commands; zero and negative
+limits are refused there. A plain `3` then means 3 Hz, not 1 kHz: saved states keep
+working, a habit or a script that types powers does not."
+
+**What it does now.**
+
+- **The fields of an axis with Log ticked hold values**, with suffixes as on a linear
+  axis. X min `1k`, X max `1meg`, `OK`: the strip shows 1 kHz to 1 MHz. A plain `3` is
+  3 Hz. Log Y works the same way (`2` and `10` are 2 and 10).
+- **The dialog opened again shows the values**: `1e3` and `1e6` after `1k` and `1meg`,
+  `3` and `300` after those. The spelling is the viewer's own: a value from a thousandth
+  up to a thousand is written out (`20`, `0.5`), any other as `<mantissa>e<exponent>`
+  (`1e3`, `2.5e-9`). Inside a zoom the fields read the values of the two ends on screen
+  with all their figures, up to seventeen (`5.616200450361345e3`).
+- **An end nobody typed is not moved by the conversion.** A field that still says what
+  the dialog put in it is handed on as the stored number itself, so X max typed alone
+  inside a box leaves X min on the text the strip held; the dialog opened and `OK`
+  pressed ten times moves nothing and is no step (rows LX4, LX5). That holds also for
+  an end whose value cannot be written so that it reads back as the same end: ten to a
+  power and the logarithm of that are not inverse to the last bit for every number
+  (about one stored end in fifteen of a search; row LX5b uses one).
+- **Zero and negative limits are refused** and the dialog stays up: `X min: '0' cannot be
+  a limit of a logarithmic axis, which has no zero and no negative values. Type a value
+  above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis.` A
+  limit that is not finite is refused with the sentence of any axis. The sentence of the
+  third round about powers of ten is gone.
+- **The typed commands take values too**: `wviewer::axes_apply <token> <strip> {x1 1k x2
+  1meg}`, `wviewer::apply_range <token> <strip> 2k 200k {} {}`, `wviewer::zoom_to <token>
+  {<strip> {x1 5k x2 50k}}`. A zero or a negative end is refused by each in one sentence:
+  `wviewer::axes_apply: x1 '0' cannot be an end of a logarithmic axis, which has no zero
+  and no negative values; give a value above zero such as 1, 1k or 1meg. Nothing was
+  changed.`
+- **The Log tick and limits in one `OK`**: the limits have the unit of the axis AFTER
+  that `OK`. Log X ticked with `1k` and `1meg` typed: 1 kHz to 1 MHz on the logarithmic
+  axis. Log X unticked with `10` and `500k`: 10 to 500k on the linear one. The fields
+  are values on either scale, so nothing has to be converted by hand.
+- **The Log tick alone** (the fields not touched) keeps the stored range as the window
+  it was: 10 to 500k on a linear axis is 10 to 500k on the logarithmic one, and back.
+  Before, the stored numbers stayed and were read in the other unit (a linear 1 to 1e6
+  became 10 to 10^1000000; the powers 1 to 4, unticked, became 1 to 4). A stored end
+  that has no place on a logarithmic axis (zero or less) becomes automatic. This also
+  cures the second reader's note T2 of issue 1927 (Log X ticked and X min emptied left a
+  linear number in the model of the logarithmic axis).
+
+**What is stored did not change.** The model of a strip, its rect and a saved state hold
+the ends of a logarithmic axis as powers of ten, as before; only the doors that take or
+show text convert. So a state or a session saved before this change comes back on the
+same windows (rows LX14; a snapshot made by the viewer before the change, restored by the
+one after: the same rect and model, and the dialog reads `100` and `1e5` for the stored
+powers 2 and 5). The box zoom, the drag over the axis numbers, the wheel and Fit on a
+logarithmic axis, and their undo steps, are as they were (the same windows, models and
+depths before and after the change over a sequence of them; row LX15).
+
+**The session's log.** The lines the viewer writes for a logarithmic axis name an end in
+a marked form, `10^<power>`, the stored number itself: `wviewer::axes_apply <token> 0 {x1
+10^3 x2 10^6}`, `wviewer::zoom_to <token> {0 {x1 10^3.6989700043360187 x2
+10^4.698970004336019}}`. Given again, such a line ends on the same rect texts, model and
+undo depth (row LX12). The marked form can be typed, in the commands and in the dialog.
+
+## Part B: Shared X Axis on, X typed for a strip that is not the first
+
+**What a user did and saw.** With Graph > `Shared X Axis` on, the strips of a subwindow
+follow the X of its first strip. An X range typed in the dialog of another strip moved
+nothing on screen and was an undo step (since the third round), so the next `u` changed
+nothing a designer could see. The range went into that strip's own model: when Shared X
+was switched off afterwards, that strip came up on the typed range and the first strip
+on the whole sweep. The dialog of such a strip read its own hidden numbers, not the
+window on screen.
+
+**The user's answer.** "X typed in any strip sets the X of every strip that shares it.
+The strips of its subwindow move together. One undo step."
+
+**What it does now.**
+
+- X limits typed in the dialog of ANY strip of a subwindow set the X of that subwindow:
+  every strip of it shows the typed window and keeps the Y it showed. One undo step; `u`
+  puts every strip back exactly and `U` gives the change again.
+- The dialog opened on a strip that is not the first shows in its X fields what the
+  strip shows, the shared window, also when that strip stored another range for itself
+  before Shared X was switched on; and an end typed alone there is an end of the shared
+  window (rows SX12 to SX14).
+- The confirmed rules apply to the shared axis: an end typed alone leaves the other end
+  where the strips show it; a field emptied makes that end automatic for the subwindow
+  (the axis is fitted); nothing typed moves nothing and is no step; both fields emptied
+  inside a box fit the subwindow's X again.
+- The Y fields typed in the same `OK` are that strip's alone.
+- **Shared X switched off afterwards**: each strip still shows the window it just
+  showed. The typed range is written into every strip of the subwindow, the first
+  included.
+- **The typed commands naming any strip** do the same: `wviewer::axes_apply` (one step),
+  `wviewer::zoom_to` (one step; with Shared X on, an X window named for one strip is
+  given to the strips of its subwindow the command names no X for, and the line it
+  writes names them all), `wviewer::apply_range` (no step, as ever for that command).
+- **Two subwindows**: the X typed for a strip of one subwindow moves that subwindow and
+  not the other (row SX11). **Two viewer windows**: each has its own dialog, its own
+  Shared X and its own undo, as before (row AX20 of issue 1927).
+- **Log X and Shared X together**: the limits are values, as in Part A. A Log X tick
+  given in the dialog of any strip goes to every strip of the subwindow with the X, as
+  the Linear/Log choice of the axis menu already does.
+- **Shared X switched on while the strips show different X windows** is not changed:
+  the strips take the window the first strip shows, each keeps its own stored one, and
+  switching Shared X off gives each its own back.
+
+## Rows
+
+`tests/headless/test_wave_axes_dialog_1927.tcl` (in both lists of
+`tests/run_regression.tcl`). LG (both arms): the conversion and its spelling
+(`wviewer::log_pow`, `wviewer::log_val`), the reader of an end (`wviewer::log_read`), what
+the fields read (`wviewer::axes_shown`), what a change comes to on a logarithmic axis and
+with a Log tick (`wviewer::axes_judge`), the windows of a typed zoom, and
+`wviewer::axes_apply` under Shared X with its callees replaced by recorders. LX (display
+arm): the real dialog and the three commands on strips with Log X and Log Y. SX (display
+arm): Shared X on, the dialog of the strip that is not the first, the three commands, two
+subwindows.
+
+Rows of issue 1927 that stated what this issue changes, brought along: AJ6 and AX28 (a
+suffix refused on a logarithmic axis; AX28's place is taken by LX1 to LX11), the third leg
+of AJ1 (an end the change does not name, with a Log tick), the model leg of AX29 (under
+Shared X the range is in every strip of the subwindow).
+
+## Limits
+
+- **A line of a log written before this change cannot be told from the same words typed
+  today.** For a logarithmic axis it holds the power as a plain number (`x1 3 x2 6`),
+  and typed today those words mean 3 Hz and 6 Hz, as the answer says. So an older log
+  given again as it is lands on other windows wherever it zooms a logarithmic axis.
+  `wviewer::log_plain_powers 1` before the old lines (and `0` after them) makes a plain
+  number on a logarithmic axis the power again at the typed commands; with it the old
+  lines end on the windows the viewer before the change gave (row LX13). Nothing sets it
+  by itself (Open 2).
+- **Inside a zoom the fields of a logarithmic axis are long**: up to seventeen figures
+  (Open 1). An end typed AS the field shows it (the same text, or the same number in
+  another spelling) is that end untouched; the same value typed at a command
+  (`wviewer::axes_apply`) is converted, and for the ends described above lands one step
+  of the last figure beside the stored one. The log's own lines use the marked form and
+  do not.
+- **One end automatic, the other fixed, is not shown as such** (issue 1927's limit): a
+  stored zero that Log ticked makes automatic leaves the axis fitted whole, with the
+  other end kept in the model.
+- **Strips of one subwindow with different X scales under Shared X** (one Log X, one
+  linear, reachable only by ticking Log X while Shared X is off and switching it on
+  afterwards): a limit typed for a strip is stored in that strip's unit, and the other
+  strip reads the same stored number in its own scale, as Shared X always did.
+- `wviewer::apply_range` takes no undo point, with Shared X as without (issue 1927's
+  limit); the wheel's Y pan calls it.
+- With Shared X on, the X each strip of the subwindow stored for itself before is
+  replaced by the typed range (Open 6).
+- The rows drive synthetic events on a private display. The card was also driven as the
+  user starts xschem (`sky130A/run.sh` on the bench `test_ac` of `sky130_tests_ase`, its
+  transient switched off in memory so that the viewer shows the AC result; nothing was
+  saved), on 1920x1080 and on 1366x768.
+
+## Open
+
+1. **What a field of a logarithmic axis shows.** Built: the value in the viewer's own
+   spelling (`1e3` after `1k`), and inside a zoom all the figures of the value. The
+   alternative: fewer figures there (six, say); the end nobody typed would still not
+   move, because an untouched field is handed on as the stored number.
+2. **An older log.** Built: a plain number on a logarithmic axis is a value, and
+   `wviewer::log_plain_powers 1` reads it as the power for giving an older log again.
+   The alternative: the viewer recognises a replayed log file by itself, which needs a
+   mark in the log's header that older logs do not carry.
+3. **The marked form** `10^<power>` in the log's lines, and that it can be typed in the
+   dialog too.
+4. **The Log tick alone.** Built: the stored range stays the same window in the new
+   unit. The alternative: the axis becomes automatic, which is what Linear/Log of the
+   axis menu (a right click on the axis numbers) does today; the two doors now differ.
+5. **The Log X tick under Shared X.** Built: it goes to every strip of the subwindow, as
+   the axis menu's choice does. The alternative: that strip's alone, as before.
+6. **What a strip stored for itself before sharing.** Built: an X typed under Shared X
+   replaces it in every strip of the subwindow, so that switching Shared X off shows
+   what the strips just showed. The alternative: each strip keeps its own, and switching
+   off brings those back.
+7. **`wviewer::apply_range` under Shared X** moves every strip of the subwindow and is
+   no undo step. The alternative: refuse an X there, or take a step.
+8. **A stored end that has no place on a logarithmic axis** (zero or less) when Log is
+   ticked alone. Built: that end becomes automatic and the axis is fitted. The
+   alternative: refuse the tick with a sentence.
+9. **The words** of the two new sentences (quoted above), and of the command
+   `wviewer::log_plain_powers`.

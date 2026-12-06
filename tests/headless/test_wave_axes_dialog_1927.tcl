@@ -29,7 +29,21 @@
 # changed; the same command given twice), and a leg of AX16 (the line about a
 # capital M at wviewer::apply_range).
 #
-# AN, AJ and AD rows run on both arms; AX rows need a display.
+# ISSUE 1930 (the fourth round, the user's answers of the afternoon of
+# 2026-12-06) changed two rules these rows stated and added rows of its own:
+#   LG  both arms: a logarithmic axis takes and shows the VALUES (the stored
+#       number stays the power of ten): wviewer::log_pow, log_val, log_read,
+#       the marked form `10^<power>` of the log's lines, what axes_judge makes
+#       of a Log tick that changes, and (with the recorders) Shared X.
+#   LX  display: the dialog and the typed doors on a logarithmic axis.
+#   SX  display: Shared X Axis on, X typed for a strip that is not the first.
+# Brought along: AJ6 and AX28 (they stated "a suffix is refused on a
+# logarithmic axis, its ends are powers of ten"; AX28's place is taken by
+# LX1 to LX11), the third leg of AJ1 (an end the change does not name goes
+# into the new unit with a Log tick) and the model leg of AX29 (under Shared
+# X the range is written into every strip of the subwindow).
+#
+# AN, AJ, AD and LG rows run on both arms; AX, LX and SX rows need a display.
 #
 # NO ROW WAITS: every "next run" is a result file written again and given a
 # time of its own, and a key is sent only after Tk says the plot holds the
@@ -115,7 +129,8 @@ check "AN3 ...teeth: the product the reader of the forms computes for 50u is not
 # twelve figures: the forms' reader multiplies, the viewer folds the exponent).
 set both {50u 1m 2.5n 1k 1meg 1MEG 1Meg 1mEG 1M 50us 1ms 10mV 5kHz 2V 1s 3Hz u meg 1x 1q
           1f 1p 1n 1g 1t 1a 1mil 2.5mil 0u -0u 1e-6 1e-6u 1e3k .5u +3k -2.5m 150u 100e-6u 12.5meg 0.0001k
-          0 1 -3 0.25 1E5 inf nan infu 0x10 0x10u 0b1 1e 1eu --1 1,5u 1.u 1uu 1T 1K 1U}
+          0 1 -3 0.25 1E5 inf nan infu 0x10 0x10u 0b1 1e 1eu --1 1,5u 1.u 1uu 1T 1K 1U
+          010 010u 08 08u 09.5u 0.08u 00 -010 1e400 1e308k 1e400u}
 set diff {}
 foreach v $both {
   set a [rd $v]
@@ -133,18 +148,20 @@ check "AN4 one list of spellings to both readers, wviewer::num_read and ase::si_
 check_true "AN4 ...teeth: the list holds spellings both take and spellings both refuse" \
   [expr {[llength [lmap v $both { if {[lindex [rd $v] 0] ne {bad}} { continue } ; set v }]] > 10
          && [llength [lmap v $both { if {[lindex [rd $v] 0] eq {bad}} { continue } ; set v }]] > 30}]
-# where the viewer is the stricter of the two, by name: the forms' reader takes
-# each of these (or throws), the viewer refuses it or reads it as decimal
+# where the two still differ, by name (issue 1931 made the forms' reader read
+# zeros in front as decimal and refuse a value that is not finite, as the
+# viewer did; those spellings are in the list of AN4 now)
 set strict {}
-foreach {v want} {{50 u} bad { 50u} bad 1e400 bad 1e308k bad 1e400u bad} {
+foreach v {{50 u} { 50u} {50u }} {
   set b [pcall {ase::si_parse $v $sufs}]
   lappend strict [list [rd $v] [expr {[lindex $b 0] eq {ok}}]]
 }
-check "AN5 the differences, each named: a blank inside or around the value and a value that is not finite are taken by the forms' reader and refused by the viewer" \
-  $strict [lrepeat 5 {bad 1}]
-check "AN5 ...and a whole part with zeros in front is decimal to the viewer (010u: ten micro) where the forms' reader converts it as Tcl does (eight micro, and 08u is an error there)" \
-  [list [rd 010u] [lindex [pcall {ase::si_parse 010u $sufs}] 1] [rd 08u] [string match ERR:* [pcall {ase::si_parse 08u $sufs}]]] \
-  {{ok 10e-6} 8e-6 {ok 8e-6} 1}
+check "AN5 the differences that remain, each named: a blank inside or around the value is taken by the forms' reader and refused by the viewer" \
+  $strict [lrepeat 3 {bad 1}]
+check "AN5 ...a whole part with zeros in front is decimal to both since issue 1931 (010u: ten micro, 08u: eight micro; the forms' reader made the first eight and raised an error on the second), and a value that is not finite is refused by both" \
+  [list [rd 010u] [expr {abs([lindex [pcall {ase::si_parse 010u $sufs}] 1] - 10e-6) < 1e-17}] [rd 08u] [pcall {ase::si_parse 08u $sufs}] \
+        [rd 1e400] [pcall {ase::si_parse 1e400 $sufs}]] \
+  {{ok 10e-6} 1 {ok 8e-6} {ok 8e-6} bad {bad notfinite}}
 check "AN5 ...and a plain number that ends in its point (5.) is taken by the viewer as issue 1922 left it; the forms' reader refuses it" \
   [list [rd 5.] [lindex [pcall {ase::si_parse 5. $sufs}] 0]] {{ok 5.} bad}
 
@@ -175,8 +192,8 @@ proc jd {G asked} { pcall {wviewer::axes_judge $G $asked $::sufs} }
 check "AJ1 axes_judge: only what says something else than the model holds is a change. A Y range for an automatic strip; a suffix stored as its number; the number the model holds, however spelled, is no change; nothing asked is no change" \
   [list [jd $Gauto {y1 27.2 y2 27.8}] [jd $Gauto {x1 50u x2 150u}] [jd $Gfix {x1 200m x2 5e-1}] [jd $Gfix {x1 0.20}] [jd $Gfix {}] [jd $Gauto {x1 {} logx 0}]] \
   {{ok {y1 27.2 y2 27.8}} {ok {x1 50e-6 x2 150e-6}} {ok {}} {ok {}} {ok {}} {ok {}}}
-check "AJ1 ...an end emptied is a change to an automatic end; a Log tick is a change of its own" \
-  [list [jd $Gfix {x1 {}}] [jd $Gfix {logy 1}] [jd $Gfix {logx true x2 {}}]] {{ok {x1 {}}} {ok {logy 1}} {ok {logx 1 x2 {}}}}
+check "AJ1 ...an end emptied is a change to an automatic end; a Log tick is a change of its own, and with it the end the change does not name goes into the unit of the new scale (issue 1930: the stored 0.2 becomes its power of ten)" \
+  [list [jd $Gfix {x1 {}}] [jd $Gfix {logy 1}] [jd $Gfix {logx true x2 {}}]] [list {ok {x1 {}}} {ok {logy 1}} [list ok [list logx 1 x2 {} x1 [expr {log10(0.2)}]]]]
 check "AJ2 ...the two ends of an axis are judged as the axis will stand, an end not asked for being the model's: equal ends and ends too far apart are refused, ends the larger first are put in order" \
   [list [jd $Gfix {x1 500m}] [jd $Gfix {x1 0.9}] [jd $Gauto {x1 -1e308 x2 1e308}] [jd $Gauto {y1 2 y2 1}] [jd $Gfix {x1 0.5 x2 0.2}]] \
   {{bad same x1 500e-3 x2 0.5} {ok {x1 0.5 x2 0.9}} {bad far x1 -1e308 x2 1e308} {ok {y1 1 y2 2}} {ok {}}}
@@ -190,14 +207,14 @@ check "AJ3 ...the text of a number is kept as it was read: 50e-6 is stored as 50
 check "AJ4 end_same: two blanks, one number in two spellings; not a blank and a number, not two numbers that differ" \
   [lmap {a b} {{} {} 0.5 5e-1 010 10 {} 0 1 2 50e-6 5e-5} { pcall {wviewer::end_same $a $b} }] {1 1 1 0 0 1}
 
-check "AJ6 axes_judge on an axis that is logarithmic, or becomes so in the same change: a value with a suffix is refused (the ends count powers of ten), a plain number is taken; on the linear axis beside it and after the tick is taken off a suffix is taken" \
+check "AJ6 axes_judge on an axis that is logarithmic, or becomes so in the same change (issue 1930): an end is the VALUE and what is stored is its power of ten: 1k and 1meg are 3 and 6, a plain 3 is 3 and not 1k, 1 is the power 0; a suffix on the linear axis beside it is the number; with the tick taken off in the same change the ends are plain values" \
   [list [jd {x1 {} x2 {} y1 {} y2 {} logx 1 logy 0} {x1 1k x2 1meg}] [jd {x1 {} x2 {} logx 1} {x1 3 x2 6}] \
         [jd $Gauto {logy 1 y1 1 y2 2k}] [jd {x1 {} x2 {} y1 {} y2 {} logx 1 logy 0} {y1 1m y2 2m}] \
         [jd {x1 {} x2 {} logx 1} {logx 0 x1 1k x2 1meg}]] \
-  {{bad logsuf x1 1k} {ok {x1 3 x2 6}} {bad logsuf y2 2k} {ok {y1 1e-3 y2 2e-3}} {ok {logx 0 x1 1e3 x2 1e6}}}
-check "AJ6 ...and the typed command says it in one sentence with the example" \
-  [pcall {wviewer::axes_why {bad logsuf x1 1k}}] \
-  {x1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg)}
+  [list {ok {x1 3 x2 6}} [list ok [list x1 [expr {log10(3)}] x2 [expr {log10(6)}]]] [list ok [list logy 1 y1 0 y2 [expr {log10(2e3)}]]] {ok {y1 1e-3 y2 2e-3}} {ok {logx 0 x1 1e3 x2 1e6}}]
+check "AJ6 ...a zero end there is refused, and the typed command says why and what to give in one sentence" \
+  [list [jd {x1 {} x2 {} logx 1} {x1 0 x2 1k}] [pcall {wviewer::axes_why {bad logneg x1 0}}]] \
+  [list {bad logneg x1 0} {x1 '0' cannot be an end of a logarithmic axis, which has no zero and no negative values; give a value above zero such as 1, 1k or 1meg}]
 check "AJ7 field_same: a field still says what the dialog put in it when the text is the same or the number is (a suffix included); a blank against a number, another number, and text that is no number are a change" \
   [lmap {f w} {{} {} 0.5 0.5 500m 0.5 5e-1 0.5 0.45729429 0.45729429 {} 0.5 0.5 {} 0.6 0.5 2V 2 abc abc} { pcall {wviewer::field_same $f $w $::sufs} }] \
   {1 1 1 1 1 0 0 0 0 1}
@@ -219,6 +236,62 @@ check "AJ8 ...a strip with a stored range: the stored text where the strip shows
   {{x1 250e-3 x2 750e-3 y1 {} y2 {}} {x1 0.25 x2 0.457 y1 0.72 y2 1.47} {x1 0 x2 1.0 y1 0.1 y2 2.6}}
 check "AJ8 ...an end emptied beside an end the model holds, the axis fitted and not zoomed: the model's words, a blank and the number" \
   [sh {x1 {} x2 0.8 y1 {} y2 {}} [srec 0 1 1 2]] {x1 {} x2 0.8 y1 {} y2 {}}
+
+# ============================================================================
+# LG* -- both arms: a logarithmic axis takes and shows the values (issue 1930)
+# ============================================================================
+check "LG1 log_pow: the stored number of a value on a logarithmic axis is its power of ten, a whole power written as one; zero, a negative number and text that is no plain number have none" \
+  [lmap v {1 10 1e3 1000 1e6 2e3 0.5 1e-6 0 -1 1k inf {}} { pcall {wviewer::log_pow $v} }] \
+  [list 0 1 3 3 6 [expr {log10(2e3)}] [expr {log10(0.5)}] -6 {} {} {} {} {}]
+check "LG1 ...log_val: what a door shows for a stored power is the shortest number that reads back as that power to the last bit: 3 is 1e3, 6 is 1e6, 0 is 1, the power of 2k is 2e3, of 20 is 20, of a half 0.5; a power the engine zoomed to reads with all the figures that takes and reads back as itself; a power ten to which is no number has none" \
+  [list [lmap p [list 3 6 0 [expr {log10(2e3)}] [expr {log10(20)}] [expr {log10(0.5)}] -6 05] { pcall {wviewer::log_val $p} }] \
+        [lmap p {3.2516129 0.74869929 2.20106 -3.7 5.999999999 1.4988851} { expr {[pcall {wviewer::log_pow [wviewer::log_val $p]}] == $p} }] \
+        [lmap p {400 -400 abc {}} { pcall {wviewer::log_val $p} }]] \
+  {{1e3 1e6 1 2e3 20 0.5 1e-6 1e5} {1 1 1 1 1 1} {{} {} {} {}}}
+proc lr {v} { pcall {wviewer::log_read $v $::sufs} }
+check "LG2 log_read: an end typed for a logarithmic axis is the value: 1k is the power 3, 1meg 6, a plain 3 is 3 and not 1k, 1 the power 0; the marked form 10^<power> is the stored number itself; a capital M is marked as on a linear axis" \
+  [lmap v {1k 1meg 3 1 10^3 10^3.2516129 10^-2 1M} { lr $v }] \
+  [list {ok 3} {ok 6} [list ok [expr {log10(3)}]] {ok 0} {ok 3} {ok 3.2516129} {ok -2} {warn -3 caseM}]
+check "LG2 ...zero and a negative number are refused as such (a logarithmic axis has neither), text that is no finite number as that" \
+  [lmap v {0 0.0 -5 -1k 0u inf nan 1e400 2V {} 10^ 10^x 10^1k} { lr $v }] \
+  {{bad logneg} {bad logneg} {bad logneg} {bad logneg} {bad logneg} {bad num} {bad num} {bad num} {bad num} {bad num} {bad num} {bad num} {bad num}}
+check "LG2 ...a line of a log written before issue 1930 holds the power as a plain number: after wviewer::log_plain_powers 1 a plain number is the power again (the marked form and a suffix as ever), and 0 puts the rule back" \
+  [list [pcall {wviewer::log_plain_powers 1}] [lr 3] [lr -1] [lr 0] [lr 1k] [lr 10^2] [pcall {wviewer::log_plain_powers 0}] [lr 3]] \
+  [list 1 {ok 3} {ok -1} {ok 0} {ok 3} {ok 2} 0 [list ok [expr {log10(3)}]]]
+set Glx {x1 3 x2 6 y1 {} y2 {} logx 1 logy 0}
+check "LG3 axes_shown on a strip with Log X: the fields read the VALUES (a stored 3 to 6 reads 1e3 and 1e6) and the linear Y beside it as stored; inside a zoom the values of what the strip shows; a stored power ten to which is no number reads in the marked form; wviewer::axes_raw answers the stored numbers" \
+  [list [sh $Glx [dict replace [srec 3 6 1 2] left {x1 3 x2 6 y1 1 y2 2}]] \
+        [sh {x1 {} x2 {} y1 {} y2 {} logx 1 logy 0} [srec 2 4.5 1 2]] \
+        [sh {x1 1000 x2 {} y1 0 y2 0.5 logx 1 logy 1} {}] \
+        [pcall {wviewer::axes_raw $Glx {}}]] \
+  {{x1 1e3 x2 1e6 y1 {} y2 {}} {x1 100 x2 3.16227766016838e4 y1 {} y2 {}} {x1 10^1000 x2 {} y1 1 y2 3.1622776601683795} {x1 3 x2 6 y1 {} y2 {}}}
+check "LG4 axes_judge on a logarithmic axis: a zero or a negative end is refused as such, with the key and the text as typed; an end that is the stored number already is no change, given as the value or in the marked form; equal ends are said as values; ends the larger first are put in order" \
+  [list [jd $Glx {x1 0}] [jd $Glx {x2 -3}] [jd $Glx {x1 1k x2 1meg}] [jd $Glx {x1 10^3 x2 1e6}] [jd $Glx {x1 1meg}] [jd $Glx {x1 2meg}]] \
+  [list {bad logneg x1 0} {bad logneg x2 -3} {ok {}} {ok {}} {bad same x1 1e6 x2 1e6} [list ok [list x1 6 x2 [expr {log10(2e6)}]]]]
+check "LG4 ...a Log tick that changes takes the ends the change does not name into the new unit: a stored 10 to 500e3 becomes the powers 1 and log10(500e3) under Log X, the powers 3 and 6 become 1e3 and 1e6 with the tick off, a stored 0 has no place on a logarithmic axis and becomes automatic; an end named with the tick is a value in the unit AFTER it (the reader's note T2: Log X ticked and X min emptied; zero with the tick taken off is a limit)" \
+  [list [jd {x1 10 x2 500e3 logx 0} {logx 1}] [jd $Glx {logx 0}] [jd {x1 0 x2 500e3 logx 0} {logx 1}] \
+        [jd {x1 100 x2 500e3 logx 0} {x1 {} x2 500e3 logx 1}] [jd {x1 {} x2 {} logx 0} {logx 1 x1 1k x2 1meg}] [jd $Glx {logx 0 x1 0 x2 1k}]] \
+  [list [list ok [list logx 1 x1 1 x2 [expr {log10(500e3)}]]] {ok {logx 0 x1 1e3 x2 1e6}} [list ok [list logx 1 x1 {} x2 [expr {log10(500e3)}]]] \
+        [list ok [list x1 {} x2 [expr {log10(500e3)}] logx 1]] {ok {logx 1 x1 3 x2 6}} {ok {logx 0 x1 0 x2 1e3}}]
+set zgs [list $Glx {x1 {} x2 {} y1 {} y2 {} logx 0 logy 1}]
+check "LG5 the windows of a typed zoom (zoom_wins_log): the ends of a logarithmic axis are read as values and replaced by their powers, a linear axis is left as typed; a zero end is refused in one sentence that names the strip; what is not well formed is handed on as it came; two ends that are one value are said as that value" \
+  [list [pcall {wviewer::zoom_wins_log {0 {x1 1k x2 1meg y1 2 y2 3} 1 {x1 5k x2 50k y1 1 y2 100}} $zgs $::sufs}] \
+        [pcall {wviewer::zoom_wins_log {0 {x1 0 x2 1k}} $zgs $::sufs}] \
+        [pcall {wviewer::zoom_wins_log {0 {x1 abc x2 1k} 7 {x1 1 x2 2} junk} $zgs $::sufs}] \
+        [pcall {wviewer::zoom_wins_log {0 {x1 1k x2 1e3}} $zgs $::sufs}]] \
+  [list {ok {0 {x1 3 x2 6 y1 2 y2 3} 1 {x1 5k x2 50k y1 0 y2 2}}} \
+        {bad {strip 0: x1 '0' cannot be an end of a logarithmic axis, which has no zero and no negative values; give a value above zero such as 1, 1k or 1meg}} \
+        {ok {0 {x1 abc x2 1k} 7 {x1 1 x2 2} junk}} \
+        {bad {strip 0: x1 and x2 are the same number (1e3), a window of no width; give two ends that differ}}]
+set zw {0 {x1 3.25 x2 4.5 y1 1 y2 2} 1 {x1 0.1 x2 0.2 y1 0 y2 1}}
+check "LG5 ...the line of a zoom names an end of a logarithmic axis in the marked form (zoom_wins_mark), which reads back as the same windows; with Shared X on a window named for one strip is given to the strips of its subwindow the command does not name an X for (zoom_wins_shared), with it off to none" \
+  [list [pcall {wviewer::zoom_wins_mark $zw $zgs}] \
+        [pcall {wviewer::zoom_wins_log [wviewer::zoom_wins_mark $zw $zgs] $zgs $::sufs}] \
+        [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3}} $zgs 1}] [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3} 0 {y1 1 y2 2}} $zgs 1}] \
+        [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3} 0 {x1 0.5 x2 0.6}} $zgs 1}] [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3}} $zgs 0}]] \
+  [list {0 {x1 10^3.25 x2 10^4.5 y1 1 y2 2} 1 {x1 0.1 x2 0.2 y1 10^0 y2 10^1}} [list ok $zw] \
+        {0 {x1 0.1 x2 0.3} 1 {x1 0.1 x2 0.3}} {0 {y1 1 y2 2 x1 0.1 x2 0.3} 1 {x1 0.1 x2 0.3}} \
+        {0 {x1 0.5 x2 0.6} 1 {x1 0.1 x2 0.3}} {1 {x1 0.1 x2 0.3}}]
 
 # an end given alone: the other end keeps what the strip shows
 proc vrec {x1 x2 y1 y2 {lx1 0} {lx2 1} {ly1 1} {ly2 2}} {
@@ -392,6 +465,42 @@ ad_stage [list [dict replace $G1 x1 0.4] $G2] $vb2
 set r [pcall {wviewer::axes_apply $Z 0 {x1 0.4}}]
 check "AD9 ...one end given that the model holds already (the command given a second time): 0, no point, nothing written, no rebuild, no line" \
   [list $r [ad_depth] $::ad_wrote $::ad_keep $::ad_log $::ad_folds] {0 {1 1} {} NONE {} 0}
+
+# issue 1930: Shared X on, an X typed for a strip that is NOT the first
+set ::ad_sharedx 1
+ad_stage [list $G1 $G2] $vfit
+set r [pcall {wviewer::axes_apply $Z 1 {x1 0.1 x2 0.9}}]
+check "LG6 with Shared X on, an X range for the strip that is NOT the first of its subwindow: ONE point; the range is written into BOTH strips (the subwindow shows it, and each strip still does once Shared X is switched off); both are handed the new X beside the Y they show; the line names the strip the command named" \
+  [list $r [ad_depth] [lindex $::ad_wrote end] [pcall {dict remove [lindex $::ad_keep 0] dataset left}] [pcall {dict remove [lindex $::ad_keep 1] dataset left}] $::ad_log] \
+  [list 1 {2 0} [list [dict replace $G1 x1 0.1 x2 0.9] [dict replace $G2 x1 0.1 x2 0.9]] {y1 1 y2 2 ypos1 0 ypos2 2 x1 0.1 x2 0.9} {y1 1 y2 2 ypos1 0 ypos2 2 x1 0.1 x2 0.9} [list [list wviewer::axes_apply $Z 1 {x1 0.1 x2 0.9}]]]
+ad_stage [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8]] $vfit
+set r [pcall {wviewer::axes_apply $Z 1 {y1 1.2 y2 1.8}}]
+check "LG6 ...a Y range for that strip is the strip's alone: the other strip is not written, and the X the strip stores for itself is left as it is" \
+  [list $r [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8 y1 1.2 y2 1.8]]]
+ad_stage [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8]] $vfit
+set r [pcall {wviewer::axes_apply $Z 1 {x1 0.2 x2 0.6}}]
+check "LG6 ...the X the subwindow shows already (its first strip's 0.2 to 0.6), given for that strip: no change, 0, no point, nothing written" \
+  [list $r [ad_depth] $::ad_wrote $::ad_log] {0 {1 1} {} {}}
+ad_stage [list $G1 $G2] $vfit
+set r [pcall {wviewer::axes_apply $Z 1 {logx 1 x1 1k x2 100k}}]
+check "LG6 ...the Log X tick given with it goes to every strip of the subwindow with the X, as Linear/Log of the axis menu does" \
+  [list $r [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 logx 1 x1 3 x2 5] [dict replace $G2 logx 1 x1 3 x2 5]]]
+set ::ad_sharedx 0
+ad_stage [list $G1 $G2] $vfit
+set r [pcall {wviewer::axes_apply $Z 1 {x1 0.1 x2 0.9}}]
+check "LG6 ...with Shared X off the same command writes that strip alone, as it always did" \
+  [list $r [lindex $::ad_wrote end]] [list 1 [list $G1 [dict replace $G2 x1 0.1 x2 0.9]]]
+# a strip with Log X: what is stored, and the line
+ad_stage [list [dict replace $G1 logx 1] $G2] $vfit
+set r [pcall {wviewer::axes_apply $Z 0 {x1 1k x2 1meg}}]
+check "LG7 axes_apply on a strip with Log X, X 1k to 1meg: the model takes the powers 3 and 6, and the line names them in the marked form, which given again is no change" \
+  [list $r [lindex $::ad_wrote end 0] $::ad_log [pcall {wviewer::axes_judge [lindex $::ad_wrote end 0] {x1 10^3 x2 10^6} $::sufs}]] \
+  [list 1 [dict replace $G1 logx 1 x1 3 x2 6] [list [list wviewer::axes_apply $Z 0 {x1 10^3 x2 10^6}]] {ok {}}]
+ad_stage [list [dict replace $G1 logx 1] $G2] $vfit
+set r [pcall {wviewer::axes_apply $Z 0 {x1 0 x2 1k}}]
+check "LG7 ...a zero end there: 0, nothing written, no point, and one sentence that says why and what to give" \
+  [list $r [ad_depth] $::ad_wrote $::ad_said] \
+  [list 0 {1 1} {} [list "wviewer::axes_apply: x1 '0' cannot be an end of a logarithmic axis, which has no zero and no negative values; give a value above zero such as 1, 1k or 1meg. Nothing was changed."]]
 
 foreach p $ad_stubbed {
   rename wviewer::$p {}
@@ -1014,53 +1123,447 @@ if {$::have_x && [winfo exists .drw]} {
     [emptied alone 0 x1] $all
 
   # ==========================================================================
-  # a logarithmic axis counts powers of ten: a suffix is refused there
+  # issue 1930, part A: a logarithmic axis takes and shows the values
   # ==========================================================================
-  fresh
-  axes 0 {logy 1}
+  # one run with a sweep of 1 to 1e6, two points a decade, signals 1 to 13
+  proc freshlog {} {
+    incr ::arun
+    set n 13
+    set b "Title: a1927 run $::arun\nDate: Sun Dec  6 12:00:00 2026\nPlotname: DC transfer characteristic\nFlags: real\n"
+    append b "No. Variables: 4\nNo. Points: $n\nVariables:\n\t0\tv-sweep\tvoltage\n\t1\ta1\tvoltage\n\t2\ta2\tvoltage\n\t3\tb1\tvoltage\nValues:\n"
+    for {set i 0} {$i < $n} {incr i} {
+      set x [expr {pow(10.0, $i * 0.5)}]
+      set v [expr {$i + 1.0}]
+      append b "$i\t$x\n\t$v\n\t$v\n\t$v\n\n"
+    }
+    set f [open $::arawf w]; puts -nonewline $f $b; close $f
+    file mtime $::arawf [expr {1700000000 + 100 * $::arun}]
+    set r [pcall {wviewer::attach_raw $::tok $::arawf dc}]
+    update
+    ctx
+    wviewer::set_graphs $::tok {}
+    wviewer::regenerate $::tok
+    wviewer::set_plot_mode single $::tok
+    wviewer::plot_signals $::tok {a1}
+    wviewer::add_graph $::tok
+    wviewer::set_target_strip 1 $::tok
+    wviewer::plot_signals $::tok {a2}
+    update
+    stage 1
+    wviewer::clear_history $::tok
+    set ::a_log {}
+    set ::a_said {}
+    return $r
+  }
+  # the same two strips with Log X ticked on both through the dialog, no history
+  proc freshlogx {} {
+    set r [freshlog]
+    axes 0 {logx 1}
+    axes 1 {logx 1}
+    wviewer::clear_history $::tok
+    set ::a_log {}
+    set ::a_said {}
+    return $r
+  }
+  proc axread {gi} {
+    axes $gi {} open
+    set f $::ax_loaded
+    pcall {wviewer::axes_cancel $::tok}
+    update
+    ctx
+    return $f
+  }
+  proc xw {} { list [xof [wins] 0] [xof [wins] 1] }
+  set L3 [expr {log10(3)}]
+  set r0 [freshlogx]
   set w0 [wins]
-  set m0 [model]
   set d0 [depth]
-  set ::a_log {}
+  check "LX0 fixture: two strips with Log X on a sweep of 1 to 1e6: each shows the powers 0 to 6 and is automatic" \
+    [list $r0 [same_wins [xw] {{0 6} {0 6}}] [model] [logs] $d0] [list 1 1 [allauto] {{1 0} {1 0}} {0 0}]
+  set aw [axes 0 {x1 1k x2 1meg}]
+  check "LX1 the card: Graph > Axes... on a strip with Log X, X min 1k and X max 1meg, OK: the dialog closes, the strip shows 1 kHz to 1 MHz (the powers 3 to 6 on its rect), the other strip is not moved, the model holds the powers, ONE step" \
+    [list [winfo exists $aw] [same_wins [xw] {{3 6} {0 6}}] [model] [depth]] [list 0 1 {{3 6 {} {}} {{} {} {} {}}} {1 0}]
+  check "LX1 ...the dialog opened again reads the values, 1e3 and 1e6, not the powers 3 and 6" [axread 0] {1e3 1e6 {} {}}
+  set k1 [keyu]
+  set wu [wins]
+  set mu [model]
+  set k2 [keyU]
+  check "LX1 ...u: the strip shows the whole sweep again and is automatic; U: 1 kHz to 1 MHz again" \
+    [list $k1 [same_wins $wu $w0] $mu $k2 [same_wins [xw] {{3 6} {0 6}}] [lindex [model] 0]] [list ok 1 [allauto] ok 1 {3 6 {} {}}]
+  set aw [axes 0 {x1 3 x2 300}]
+  check "LX2 a plain 3 typed there means 3 Hz, not 1 kHz: X min 3 and X max 300 put the strip on the powers log10(3) to log10(300), and the dialog opened again reads 3 and 300" \
+    [list [winfo exists $aw] [same_wins [list [xof [wins] 0]] [list [list $L3 [expr {log10(300)}]]]] [axread 0]] [list 0 1 {3 300 {} {}}]
+  set w1 [wins] ; set m1 [model] ; set d1 [depth] ; set ::a_log {}
   set got {}
-  foreach {tag fields} {both {y1 1k y2 1meg} one {y2 1k} milli {y1 100m y2 0.3}} {
+  foreach {tag fields} {zero {x1 0} neg {x2 -5} both {x1 -1 x2 0} zerosuf {x1 0u}} {
     set aw [axes 0 $fields]
-    lappend got $tag [list [winfo exists $aw] [depth] [zlines] [model] [same_wins [wins] $w0] \
-      [string match {Y m??: '*' carries a suffix, and this axis is logarithmic: its limits are powers of ten. Type the power as a plain number (3 for 1k, 6 for 1meg), or leave the field blank for an automatic axis.} [axes_msg $aw]]]
+    lappend got $tag [list [winfo exists $aw] [depth] [zlines] [model] [expr {[wins] eq $w1}] \
+      [string match {X m??: '*' cannot be a limit of a logarithmic axis, which has no zero and no negative values. Type a value above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis.} [axes_msg $aw]]]
     pcall {wviewer::axes_cancel $tok}
     update
   }
-  set none [list 1 $d0 {} $m0 1 1]
-  check "AX28 a strip with Log Y ticked (its Y fields count powers of ten): 1k and 1meg, 1k alone, 100m typed there, OK: each time the dialog STAYS UP, nothing is written, no step, and the sentence says the limits of a logarithmic axis are powers of ten and gives the example" \
-    $got [list both $none one $none milli $none]
-  set aw [axes 0 {y1 0 y2 0.5}]
-  check "AX28 ...plain numbers there are read as before: 0 and 0.5 are taken as powers of ten, one step" \
-    [list [winfo exists $aw] [lindex [model] 0] [same_wins [list [yof [wins] 0]] [list {0 0.5}]] [depth]] \
-    [list 0 {{} {} 0 0.5} 1 [list [expr {[lindex $d0 0] + 1}] 0]]
-  set ::a_said {}
-  set w1 [wins] ; set m1 [model] ; set d1 [depth]
-  set got {}
-  foreach cmd {
-    {wviewer::apply_range $tok 0 {} {} 1k 1meg}
-    {wviewer::zoom_to $tok {0 {y1 1k y2 1meg}}}
-    {wviewer::axes_apply $tok 0 {y1 1k}}
-  } { lappend got [pcall $cmd] }
-  check "AX28 ...the typed doors refuse a suffix on that axis too (wviewer::apply_range, wviewer::zoom_to, wviewer::axes_apply): 0 each, nothing written, no step, and ONE sentence in the three of them (wviewer::log_why), each door's name and the strip in front" \
-    [list $got $::a_said [same_wins [wins] $w1] [model] [depth]] \
-    [list {0 0 0} [list \
-      "wviewer::apply_range: y1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg). Nothing was changed." \
-      "wviewer::zoom_to: strip 0: y1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg). Nothing was changed." \
-      "wviewer::axes_apply: y1 '1k' carries a suffix, and that axis is logarithmic: its ends are powers of ten; give the power as a plain number (3 for 1k, 6 for 1meg). Nothing was changed."] 1 $m1 $d1]
-  set aw [axes 0 {x1 250m x2 750m}]
-  check "AX28 ...the X axis of that strip is linear: a suffix is taken there as on any linear axis" \
-    [list [winfo exists $aw] [lrange [lindex [model] 0] 0 1]] {0 {250e-3 750e-3}}
-  fresh
-  set aw [axes 0 {logy 1 y1 1k y2 1meg}]
-  check "AX28 ...Log Y ticked and a suffix typed in the same dialog: refused as on an axis that is logarithmic already, and the tick is not written" \
-    [list [winfo exists $aw] [logs] [model] [depth] [string match {Y min: '1k' carries a suffix, and this axis is logarithmic*} [axes_msg $aw]]] \
-    [list 1 {{0 0} {0 0}} [allauto] {0 0} 1]
+  set none [list 1 $d1 {} $m1 1 1]
+  check "LX3 zero and negative limits there (0, -5, -1 with 0, 0u), OK: each time the dialog STAYS UP, nothing is written, no step, no line, and the sentence says why (a logarithmic axis has no zero and no negative values) and what to type" \
+    $got [list zero $none neg $none both $none zerosuf $none]
+  set aw [axes 0 {x1 0}]
+  set msg0 [axes_msg $aw]
   pcall {wviewer::axes_cancel $tok}
   update
+  set aw [axes 0 {x2 inf}]
+  check "LX3 ...the sentence whole, as the dialog prints it; a limit that is not finite is refused there with the sentence of any axis; the sentence about powers of ten of issue 1927 is gone" \
+    [list $msg0 [string match {X max: 'inf' is not a finite number. *} [axes_msg $aw]] [winfo exists $aw] [expr {[wins] eq $w1}]] \
+    [list {X min: '0' cannot be a limit of a logarithmic axis, which has no zero and no negative values. Type a value above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis.} 1 1 1]
+  pcall {wviewer::axes_cancel $tok}
+  update
+
+  # inside a zoom: an end nobody typed is not moved by the conversion
+  freshlogx
+  b3box 0
+  set B [wins]
+  set dB [depth]
+  set texts {}
+  for {set i 0} {$i < 10} {incr i} { axes 0 {} ; lappend texts $::ax_loaded }
+  set f0 [lindex $texts 0]
+  check "LX4 inside a box zoom on a strip with Log X, the dialog opened and OK pressed TEN times with nothing typed: the rects read the same text to the last figure, no step, and the fields read the same four texts every time: X as the VALUES of the two ends on screen (ten to the power the rect holds, to twelve figures), not the powers" \
+    [list [expr {[wins] eq $B}] [depth] [llength [lsort -unique $texts]] \
+          [expr {abs([lindex $f0 0] - pow(10.0, [lindex $B 0 0])) <= 1e-12 * [lindex $f0 0] && abs([lindex $f0 1] - pow(10.0, [lindex $B 0 1])) <= 1e-12 * [lindex $f0 1]}] \
+          [expr {[lindex $f0 0] ne [lindex $B 0 0]}]] \
+    [list 1 $dB 1 1 1]
+  set aw [axes 0 {x2 100k}]
+  check "LX5 ...X max 100k typed alone there: X max is the power 5 and X MIN IS THE TEXT THE RECT HELD (not moved by the conversion there and back), one step; the dialog opened again reads the same X min text and 1e5" \
+    [list [winfo exists $aw] [lindex [wins] 0 0] [expr {[lindex [wins] 0 1] == 5}] [lindex [model] 0 0] [depth] [lrange [axread 0] 0 1]] \
+    [list 0 [lindex $B 0 0] 1 [lindex $B 0 0] [list [expr {[lindex $dB 0] + 1}] 0] [list [lindex $f0 0] 1e5]]
+  set S [wins] ; set mS [model] ; set dS [depth]
+  for {set i 0} {$i < 10} {incr i} { axes 0 {} }
+  check "LX5 ...ten more rounds of open and OK on that stored range: rects, model and depth as they were, to the last figure" \
+    [list [expr {[wins] eq $S}] [expr {[model] eq $mS}] [depth]] [list 1 1 $dS]
+  set k1 [keyu]
+  set wu [wins]
+  set k2 [keyU]
+  check "LX5 ...u: the box again on every strip, text for text; U: the typed end again" \
+    [list $k1 [expr {$wu eq $B}] $k2 [expr {[wins] eq $S}]] {ok 1 ok 1}
+
+  # AN END WHOSE VALUE DOES NOT READ BACK AS ITSELF. Ten to a power and the
+  # logarithm of that are not inverse to the last bit for every number: for
+  # the power 0.16695416 no decimal text of the value gives that power again
+  # (the nearest is 0.16695415999999996). The field of such an end is handed
+  # on as the stored number, so it does not move.
+  freshlogx
+  set p0 0.16695416
+  pcall {wviewer::zoom_to $tok [list 0 [list x1 10^$p0 x2 10^5]]}
+  set Z [wins]
+  set fz [axread 0]
+  set dZ [depth]
+  for {set i 0} {$i < 10} {incr i} { axes 0 {} }
+  set aw [axes 0 {x2 1meg}]
+  check "LX5b a strip zoomed to an X min whose value does not read back as the same power (the power 0.16695416: the text its field shows gives another one), ten rounds of open and OK and then X max 1meg typed alone: X MIN IS STILL THAT TEXT on the rect and in the model, to the last figure" \
+    [list [lindex $Z 0 0] [expr {[pcall {wviewer::log_pow [lindex $fz 0]}] == $p0}] [lindex [wins] 0 0] [lindex [model] 0 0] [expr {[lindex [wins] 0 1] == 6}] [depth]] \
+    [list $p0 0 $p0 $p0 1 [list [expr {[lindex $dZ 0] + 1}] 0]]
+
+  # the tick and the limits in one OK; the tick alone
+  freshlog
+  set aw [axes 0 {logx 1 x1 1k x2 1meg}]
+  check "LX6 Log X ticked and X 1k to 1meg typed in the SAME OK on a linear strip: the limits have the unit of the axis AFTER that OK, values on the logarithmic axis: the strip shows the powers 3 to 6, one step" \
+    [list [winfo exists $aw] [lindex [logs] 0] [lindex [model] 0] [same_wins [list [xof [wins] 0]] {{3 6}}] [depth]] [list 0 {1 0} {3 6 {} {}} 1 {1 0}]
+  set aw [axes 0 {logx 0 x1 10 x2 500k}]
+  check "LX6 ...Log X unticked and X 10 to 500k typed in the same OK: values on the linear axis" \
+    [list [lindex [logs] 0] [lindex [model] 0] [same_wins [list [xof [wins] 0]] {{10 500000}}]] [list {0 0} {10 500e3 {} {}} 1]
+  set aw [axes 0 {logx 1}]
+  set P5 [expr {log10(500e3)}]
+  check "LX7 Log X ticked ALONE over that stored range (10 to 500e3, the fields not touched): the strip keeps its window in the new unit: the model holds the powers 1 and log10(500e3), and the dialog opened again reads 10 and 5e5 (before issue 1930 the numbers stayed and were read as powers)" \
+    [list [lindex [logs] 0] [lindex [model] 0] [same_wins [list [xof [wins] 0]] [list [list 1 $P5]]] [axread 0]] \
+    [list {1 0} [list 1 $P5 {} {}] 1 {10 5e5 {} {}}]
+  set aw [axes 0 {logx 0}]
+  check "LX7 ...unticked alone again: the stored range is 10 to 5e5 again, the same window on the linear axis" \
+    [list [lindex [logs] 0] [lindex [model] 0] [same_wins [list [xof [wins] 0]] {{10 500000}}]] [list {0 0} {10 5e5 {} {}} 1]
+  set aw [axes 0 {logx 1 x1 {}}]
+  check "LX8 (the second reader's note T2) Log X ticked and X min emptied in one OK over a stored 10 to 5e5: the end that stays is stored in the unit of the logarithmic axis, its power, not left as the linear number" \
+    [list [lindex [logs] 0] [lindex [model] 0]] [list {1 0} [list {} $P5 {} {}]]
+
+  # Log Y only
+  freshlog
+  axes 0 {logy 1}
+  set aw [axes 0 {y1 2 y2 10 x1 2k x2 500k}]
+  check "LX9 a strip with Log Y only: Y min 2 and Y max 10 are values (stored as the powers log10(2) and 1), X min 2k and X max 500k on its linear X the numbers; the dialog opened again reads 2 and 10 beside 2e3 and 500e3" \
+    [list [winfo exists $aw] [lindex [model] 0] [same_wins [list [lindex [wins] 0]] [list [list 2000 500000 [expr {log10(2)}] 1]]] [axread 0]] \
+    [list 0 [list 2e3 500e3 [expr {log10(2)}] 1] 1 {2e3 500e3 2 10}]
+  set w1 [wins] ; set d1 [depth]
+  set aw [axes 0 {y1 0}]
+  check "LX9 ...Y min 0 there is refused with the sentence, the dialog stays up and nothing moves; 1m is taken (the power -3)" \
+    [list [winfo exists $aw] [axes_msg $aw] [expr {[wins] eq $w1}] [depth]] \
+    [list 1 {Y min: '0' cannot be a limit of a logarithmic axis, which has no zero and no negative values. Type a value above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis.} 1 $d1]
+  pcall {wviewer::axes_cancel $tok}
+  update
+  set aw [axes 0 {y1 1m}]
+  check "LX9 ...Y min 1m" [list [winfo exists $aw] [lrange [lindex [model] 0] 2 3]] {0 {-3 1}}
+
+  # the typed doors
+  freshlogx
+  set r1 [pcall {wviewer::axes_apply $tok 0 {x1 1k x2 1meg}}]
+  set wA [xof [wins] 0]
+  set r2 [pcall {wviewer::apply_range $tok 0 2k 200k {} {}}]
+  set wB [xof [wins] 0]
+  set r3 [pcall {wviewer::zoom_to $tok {0 {x1 5k x2 50k}}}]
+  set wC [xof [wins] 0]
+  check "LX10 the typed doors take values on a logarithmic axis too: wviewer::axes_apply {x1 1k x2 1meg} (the powers 3 to 6, a step), wviewer::apply_range 2k 200k (no step, as ever), wviewer::zoom_to {0 {x1 5k x2 50k}} (a step)" \
+    [list $r1 $r2 $r3 [same_wins [list $wA $wB $wC] [list {3 6} [list [expr {log10(2e3)}] [expr {log10(200e3)}]] [list [expr {log10(5e3)}] [expr {log10(50e3)}]]]] [depth]] \
+    {1 1 1 1 {2 0}}
+  check "LX10 ...the lines they write name the ends in the marked form 10^<power>, the stored numbers themselves" \
+    [zlines] [list [list wviewer::axes_apply $tok 0 {x1 10^3 x2 10^6}] \
+                   [list wviewer::zoom_to $tok [list 0 [list x1 10^[expr {log10(5e3)}] x2 10^[expr {log10(50e3)}]]]]]
+  set w1 [wins] ; set m1 [model] ; set d1 [depth] ; set ::a_said {}
+  set got {}
+  foreach cmd {
+    {wviewer::apply_range $tok 0 0 1k {} {}}
+    {wviewer::zoom_to $tok {0 {x1 -1 x2 1k}}}
+    {wviewer::axes_apply $tok 0 {x1 0}}
+  } { lappend got [pcall $cmd] }
+  check "LX11 ...a zero or a negative end is refused at each of the three: 0, nothing written, no step, and ONE sentence in the three of them (wviewer::log_why), each door's name in front" \
+    [list $got $::a_said [expr {[wins] eq $w1}] [model] [depth]] \
+    [list {0 0 0} [list \
+      "wviewer::apply_range: x1 '0' cannot be an end of a logarithmic axis, which has no zero and no negative values; give a value above zero such as 1, 1k or 1meg (or {} to leave that end as it is). Nothing was changed." \
+      "wviewer::zoom_to: strip 0: x1 '-1' cannot be an end of a logarithmic axis, which has no zero and no negative values; give a value above zero such as 1, 1k or 1meg. Nothing was changed." \
+      "wviewer::axes_apply: x1 '0' cannot be an end of a logarithmic axis, which has no zero and no negative values; give a value above zero such as 1, 1k or 1meg. Nothing was changed."] 1 $m1 $d1]
+
+  # the session's log: lines written now, and a line written before
+  freshlogx
+  b3box 0
+  axes 0 {x1 2k x2 200k}
+  axes 1 {x2 50k}
+  pcall {wviewer::zoom_to $tok {0 {x1 5k x2 50k}}}
+  set L [zlines] ; set W1 [wins] ; set M1 [model] ; set D1 [depth]
+  set marked 1
+  foreach l $L {
+    set ends [expr {[lindex $l 0] eq {wviewer::zoom_to} ? [concat {*}[dict values [lindex $l 2]]] : [lindex $l 3]}]
+    foreach {k v} $ends { if {$k in {x1 x2} && $v ne {} && ![string match {10^*} $v]} { set marked 0 } }
+  }
+  freshlogx
+  foreach l $L { pcall $l ; update ; ctx }
+  check "LX12 the lines a session wrote on logarithmic axes (a box, an OK with both ends, an OK with one end, a typed zoom), given again in a fresh viewer: the same rect texts, the same model, the same undo depth; every X end in those lines is in the marked form" \
+    [list [llength $L] $marked [expr {[wins] eq $W1}] [expr {[model] eq $M1}] [depth]] [list 4 1 1 1 $D1]
+  freshlogx
+  set old [list [list wviewer::axes_apply $tok 0 {x1 3 x2 6}] [list wviewer::zoom_to $tok {0 {x1 3.5 x2 4.5}}]]
+  pcall {wviewer::log_plain_powers 1}
+  set got {}
+  foreach l $old { lappend got [pcall $l] ; update ; ctx ; lappend got [same_wins [list [xof [wins] 0]] [list [lindex {{3 6} {3.5 4.5}} [expr {[llength $got] / 2}]]]] }
+  # the dialog is not a line of a log: its fields are values with the switch on
+  set aw [axes 0 {x1 3 x2 300}]
+  set wdlg [xof [wins] 0]
+  pcall {wviewer::log_plain_powers 0}
+  check "LX13 two lines as a log written BEFORE issue 1930 holds them for a logarithmic axis (plain powers), given after wviewer::log_plain_powers 1: the windows the viewer before it gave them, the powers 3 to 6 and then 3.5 to 4.5" \
+    $got {1 1 1 1}
+  check "LX13 ...the dialog's fields are values while that switch is on (3 and 300 typed: 3 Hz to 300 Hz): it is for the lines of a log, not for what a user types into the dialog" \
+    [same_wins [list $wdlg] [list [list $L3 [expr {log10(300)}]]]] 1
+  freshlogx
+  set got {}
+  foreach l $old w [list [list $L3 [expr {log10(6)}]] [list [expr {log10(3.5)}] [expr {log10(4.5)}]]] { lappend got [pcall $l] ; update ; ctx ; lappend got [same_wins [list [xof [wins] 0]] [list $w]] }
+  check "LX13 ...the same words typed today are values, as the ruling says: 3 Hz to 6 Hz, then 3.5 Hz to 4.5 Hz" $got {1 1 1 1}
+
+  # a saved state holds the range of a logarithmic axis as before
+  freshlogx
+  set gs [lay]
+  lset gs 0 [dict replace [lindex $gs 0] x1 2 x2 5]
+  wviewer::set_graphs $tok $gs
+  wviewer::regenerate $tok
+  update
+  ctx
+  set vd [pcall {wviewer::snapshot $tok {}}]
+  freshlog
+  set r [pcall {wviewer::restore $tok $vd $::arawf dc}]
+  update
+  ctx
+  check "LX14 a saved state holds the range of a logarithmic axis as before, as powers (2 to 5; nothing in a state file changed): restored, the strip is logarithmic on the powers 2 to 5 (100 to 1e5), and the dialog reads 100 and 1e5" \
+    [list $r [lmap k {x1 x2 logx} { wviewer::dget [lindex [wviewer::dget $vd graphs {}] 0] $k {} }] [lindex [logs] 0] [same_wins [list [xof [wins] 0]] {{2 5}}] [lrange [axread 0] 0 1]] \
+    [list 1 {2 5 1} {1 0} 1 {100 1e5}]
+
+  # the engine's own gestures on a logarithmic axis
+  freshlogx
+  set w0 [wins]
+  b3box 0
+  set B [wins]
+  set k1 [keyu]
+  set wu [wins]
+  set k2 [keyU]
+  check "LX15 a box zoom on strips with Log X is the engine's, as before: one step, one line (the powers, in the marked form); u shows the whole sweep, U the box" \
+    [list [depth] [llength [zlines]] [string match {wviewer::zoom_to * {0 {x1 10^* x2 10^* y1 * y2 *} 1 {x1 10^* x2 10^*}}} [lindex [zlines] 0]] $k1 [same_wins $wu $w0] $k2 [same_wins [wins] $B]] \
+    {{1 0} 3 1 ok 1 ok 1}
+
+  # ==========================================================================
+  # issue 1930, part B: Shared X Axis on, X typed for any strip
+  # ==========================================================================
+  proc shx {v} {
+    set ::wviewer::sharedx($::tok) $v
+    pcall {wviewer::sharedx_toggle $::tok}
+    update
+    ctx
+  }
+  proc freshx {} {
+    set r [fresh]
+    shx 1
+    wviewer::clear_history $::tok
+    set ::a_log {}
+    return $r
+  }
+  freshx
+  set w0 [wins]
+  set aw [axes 1 {x1 0.2 x2 0.4}]
+  check "SX1 the card: Shared X Axis on, X 0.2 to 0.4 typed in the dialog of the strip that is NOT the first, OK: BOTH strips show 0.2 to 0.4 and keep the Y they showed, the range is in the model of both, ONE step" \
+    [list [winfo exists $aw] [same_wins [wins] [lrepeat 2 {0.2 0.4 1.0 2.0}]] [model] [depth]] [list 0 1 {{0.2 0.4 {} {}} {0.2 0.4 {} {}}} {1 0}]
+  check "SX1 ...the dialog opened on either strip reads that window" [list [axread 1] [axread 0]] {{0.2 0.4 {} {}} {0.2 0.4 {} {}}}
+  set A [wins]
+  set k1 [keyu]
+  set wu [wins]
+  set mu [model]
+  set k2 [keyU]
+  check "SX1 ...u: every strip as before OK and automatic again (the step shows); U: both on 0.2 to 0.4 again" \
+    [list $k1 [same_wins $wu $w0] $mu $k2 [same_wins [wins] $A] [model] [depth]] [list ok 1 [allauto] ok 1 {{0.2 0.4 {} {}} {0.2 0.4 {} {}}} {1 0}]
+  shx 0
+  check "SX2 ...Shared X Axis switched off after it: each strip still shows the window it just showed, 0.2 to 0.4 (before issue 1930 the strip the range was typed for came up on it alone and the first on the whole sweep)" \
+    [list [same_wins [xw] {{0.2 0.4} {0.2 0.4}}] [depth]] {1 {1 0}}
+  freshx
+  set aw [axes 1 {x1 0.3}]
+  set wa [xw]
+  check "SX3 X min 0.3 typed alone for that strip: both strips show 0.3 to the end they showed, one step; u: both as before" \
+    [list [same_wins $wa {{0.3 1} {0.3 1}}] [depth] [keyu] [same_wins [wins] $w0]] {1 {1 0} ok 1}
+  freshx
+  axes 0 {x1 0.2 x2 0.6}
+  wviewer::clear_history $tok
+  set S [wins]
+  set f1 [axread 1]
+  set aw [axes 1 {}]
+  check "SX4 after X 0.2 to 0.6 was given to the first strip, the dialog of the other reads it (what the strip shows), and OK with nothing typed there moves nothing and is no step" \
+    [list $f1 [same_wins [wins] $S] [depth]] {{0.2 0.6 {} {}} 1 {0 0}}
+  set aw [axes 1 {x1 {}}]
+  set wa [xw]
+  set ma [model]
+  set da [depth]
+  check "SX5 ...X min emptied there: that end is automatic for the subwindow: both strips show the whole sweep, the model of both holds a blank and 0.6, one step; u: both on 0.2 to 0.6 again" \
+    [list [same_wins $wa {{0 1} {0 1}}] $ma $da [keyu] [same_wins [wins] $S]] [list 1 {{{} 0.6 {} {}} {{} 0.6 {} {}}} {1 0} ok 1]
+  set aw [axes 1 {x1 0.3 x2 0.5 y1 1.3 y2 1.5}]
+  set wa [wins]
+  set ma [model]
+  set da [depth]
+  check "SX6 X 0.3 to 0.5 and Y 1.3 to 1.5 typed for that strip in ONE OK: the X is the subwindow's (both strips), the Y that strip's alone; one step; u: all as before" \
+    [list [same_wins $wa {{0.3 0.5 1.0 2.0} {0.3 0.5 1.3 1.5}}] $ma $da [keyu] [same_wins [wins] $S]] [list 1 {{0.3 0.5 {} {}} {0.3 0.5 1.3 1.5}} {1 0} ok 1]
+  freshx
+  b3box 0
+  set B [wins]
+  lassign [xof $B 0] bx1 bx2
+  set aw [axes 1 {x2 0.9}]
+  set wa [xw]
+  set da [depth]
+  check "SX7 inside a box zoom, X max 0.9 typed alone for the strip that is not the first: both strips show the box's start to 0.9, one step; u: the box on both" \
+    [list [same_wins $wa [lrepeat 2 [list $bx1 0.9]]] $da [keyu] [same_wins [wins] $B]] {1 {2 0} ok 1}
+  set aw [axes 1 {x1 {} x2 {}}]
+  set wa [xw]
+  set da [depth]
+  check "SX7 ...both X fields of that strip emptied inside the box: the subwindow's X is automatic again: both strips show the whole sweep, one step; u: the box on both" \
+    [list [same_wins $wa {{0 1} {0 1}}] $da [keyu] [same_wins [wins] $B]] {1 {2 0} ok 1}
+  freshx
+  set r1 [pcall {wviewer::axes_apply $tok 1 {x1 0.2 x2 0.4}}]
+  set wA [xw]
+  set r2 [pcall {wviewer::apply_range $tok 1 0.5 0.7 {} {}}]
+  set wB [xw]
+  set r3 [pcall {wviewer::zoom_to $tok {1 {x1 0.1 x2 0.3}}}]
+  set wC [xw]
+  check "SX8 the typed doors naming the strip that is not the first, Shared X on: wviewer::axes_apply, wviewer::apply_range and wviewer::zoom_to each move BOTH strips; the first and the third are a step each (the second takes none, as ever), and the zoom's line names both strips" \
+    [list $r1 $r2 $r3 [same_wins [concat $wA $wB $wC] {{0.2 0.4} {0.2 0.4} {0.5 0.7} {0.5 0.7} {0.1 0.3} {0.1 0.3}}] [depth] [zlines]] \
+    [list 1 1 1 1 {2 0} [list [list wviewer::axes_apply $tok 1 {x1 0.2 x2 0.4}] [list wviewer::zoom_to $tok {0 {x1 0.1 x2 0.3} 1 {x1 0.1 x2 0.3}}]]]
+  freshx
+  axes 0 {x1 0.2 x2 0.6}
+  b3box 0
+  set B [wins]
+  set r4 [pcall {wviewer::apply_range $tok 1 0.2 0.6 {} {}}]
+  check "SX8 ...the stored range given over a box zoom through wviewer::apply_range for the strip that is not the first: BOTH strips leave the box for it (the other strip is not left on the box)" \
+    [list [expr {![same_wins [list [xof $B 0]] {{0.2 0.6}}]}] $r4 [same_wins [xw] {{0.2 0.6} {0.2 0.6}}]] {1 1 1}
+  # strips that stored different X windows before Shared X was switched on
+  fresh
+  shx 0
+  axes 0 {x1 0.1 x2 0.5}
+  axes 1 {x1 0.4 x2 0.9}
+  shx 1
+  wviewer::clear_history $tok
+  set S [wins]
+  set f1 [axread 1]
+  set aw [axes 1 {x1 0.4 x2 0.9}]
+  set wa [xw]
+  set da [depth]
+  set k1 [keyu]
+  set wu [wins]
+  set r5 [pcall {wviewer::axes_apply $tok 1 {x1 0.4 x2 0.9}}]
+  check "SX12 two strips that stored 0.1 to 0.5 and 0.4 to 0.9, then Shared X switched on (both show the first strip's window, as before): the dialog of the second reads what it SHOWS, 0.1 and 0.5, not the range it stores for itself; 0.4 and 0.9 typed there (the numbers it stores) are a change of the shared X: both strips go to 0.4 to 0.9, one step; u: both on 0.1 to 0.5 again; the typed command for that strip does the same" \
+    [list [same_wins [list [xof $S 0] [xof $S 1]] {{0.1 0.5} {0.1 0.5}}] [lrange $f1 0 1] [same_wins $wa {{0.4 0.9} {0.4 0.9}}] $da $k1 [same_wins $wu $S] \
+          $r5 [same_wins [xw] {{0.4 0.9} {0.4 0.9}}]] \
+    {1 {0.1 0.5} 1 {1 0} ok 1 1 1}
+  # the same two strips again: stored 0.1 to 0.5 and 0.4 to 0.9, Shared X on
+  proc diffx {} {
+    fresh
+    shx 0
+    axes 0 {x1 0.1 x2 0.5}
+    axes 1 {x1 0.4 x2 0.9}
+    shx 1
+    wviewer::clear_history $::tok
+  }
+  diffx
+  set aw [axes 1 {x1 0.2}]
+  set wa [xw]
+  diffx
+  set r6 [pcall {wviewer::apply_range $tok 1 0.7 {} {} {}}]
+  set wb [xw]
+  check "SX13 ...on such strips an end given alone for the second strip is an end of the SHARED window (0.1 to 0.5): X min 0.2 in its dialog gives 0.2 to 0.5 on both, and wviewer::apply_range with 0.7 alone gives 0.5 to 0.7 on both (put in order against the end the subwindow holds), not a window made with the end that strip stores for itself" \
+    [list [same_wins $wa {{0.2 0.5} {0.2 0.5}}] $r6 [same_wins $wb {{0.5 0.7} {0.5 0.7}}]] {1 1 1}
+  diffx
+  set r7 [pcall {wviewer::apply_range $tok 1 0.3 {} {} {}}]
+  check "SX13 ...wviewer::apply_range with 0.3 alone for the second strip: 0.3 to the end the subwindow holds (0.5) on both" \
+    [list $r7 [same_wins [xw] {{0.3 0.5} {0.3 0.5}}]] {1 1}
+  # the first strip automatic, the second with a range of its own, Shared X on
+  fresh
+  shx 0
+  axes 1 {x1 0.4 x2 0.9}
+  shx 1
+  wviewer::clear_history $tok
+  set wsh [xw]
+  set f1 [lrange [axread 1] 0 1]
+  set aw [axes 1 {x1 0.3}]
+  check "SX14 the first strip automatic and the second storing 0.4 to 0.9, Shared X on: both show the whole sweep, and the dialog of the second reads two blanks (the automatic axis it shows), not the range it stores for itself; X min 0.3 typed alone there: both strips on 0.3 to the end they showed" \
+    [list [same_wins $wsh {{0 1} {0 1}}] $f1 [same_wins [xw] {{0.3 1} {0.3 1}}] [depth]] {1 {{} {}} 1 {1 0}}
+  diffx
+  set rr [realrun 1.0 2.0]
+  check "SX13 ...and after the next run both strips show 0.1 to 0.5 and the dialog of the second strip reads that, the window it shows" \
+    [list $rr [same_wins [xw] {{0.1 0.5} {0.1 0.5}}] [lrange [axread 1] 0 1]] {1 1 {0.1 0.5}}
+  shx 0
+  # Log X and Shared X together
+  freshlogx
+  shx 1
+  wviewer::clear_history $tok
+  set aw [axes 1 {x1 1k x2 100k}]
+  check "SX9 Log X on both strips and Shared X on: X 1k to 100k typed for the strip that is not the first: both show the powers 3 to 5, one step, and the dialog of the first reads 1e3 and 1e5" \
+    [list [winfo exists $aw] [same_wins [xw] {{3 5} {3 5}}] [depth] [lrange [axread 0] 0 1]] {0 1 {1 0} {1e3 1e5}}
+  freshlog
+  shx 1
+  wviewer::clear_history $tok
+  set aw [axes 1 {logx 1 x1 1k x2 100k}]
+  set la [logs]
+  set wa [xw]
+  set da [depth]
+  check "SX10 Shared X on, linear strips: Log X ticked in the dialog of the second strip with X 1k to 100k: the scale goes with the X to every strip of the subwindow (as Linear/Log of the axis menu does): both logarithmic on the powers 3 to 5, one step; u: both linear on the whole sweep" \
+    [list $la [same_wins $wa {{3 5} {3 5}}] $da [keyu] [logs] [same_wins [xw] {{1 1e6} {1 1e6}}]] [list {{1 0} {1 0}} 1 {1 0} ok {{0 0} {0 0}} 1]
+  # two subwindows: the X of one is not the X of the other
+  freshx
+  pcall {wviewer::new_subwin $tok}
+  pcall {wviewer::plot_signals $tok {b1}}
+  update
+  ctx
+  wviewer::clear_history $tok
+  set n3 [nstrips]
+  set runs [pcall {wviewer::sw_runs [lay]}]
+  set aw [axes 1 {x1 0.2 x2 0.4}]
+  set wa [lmap r [wins] { lrange $r 0 1 }]
+  set aw [axes 2 {x1 0.5 x2 0.7}]
+  set wb [lmap r [wins] { lrange $r 0 1 }]
+  check "SX11 two subwindows (two strips and one), Shared X on: X typed for the second strip of the first subwindow moves the two strips of that subwindow and not the strip of the other; X typed for the strip of the other subwindow moves that strip alone" \
+    [list $n3 $runs [same_wins $wa {{0.2 0.4} {0.2 0.4} {0 1}}] [same_wins $wb {{0.2 0.4} {0.2 0.4} {0.5 0.7}}] [depth]] {3 {{0 1} {2 2}} 1 1 {2 0}}
+  shx 0
 
   # ==========================================================================
   # OK among the other steps: a wheel step after it, Fit after it, two OKs
@@ -1137,8 +1640,8 @@ if {$::have_x && [winfo exists .drw]} {
   pcall {wviewer::sharedx_toggle $tok}
   update
   set aw [axes 0 {x1 0.25 x2 0.75}]
-  check "AX29 with Shared X Axis on and nobody zoomed, an X range typed for the first strip: both strips show it, and BOTH keep the Y they showed (1 to 2): the strip that follows is not fitted again over the new X where the first is not" \
-    [list [same_wins [wins] [lrepeat 2 {0.25 0.75 1.0 2.0}]] [model] [depth]] [list 1 {{0.25 0.75 {} {}} {{} {} {} {}}} {1 0}]
+  check "AX29 with Shared X Axis on and nobody zoomed, an X range typed for the first strip: both strips show it, and BOTH keep the Y they showed (1 to 2): the strip that follows is not fitted again over the new X where the first is not (issue 1930: the range is written into every strip of the subwindow)" \
+    [list [same_wins [wins] [lrepeat 2 {0.25 0.75 1.0 2.0}]] [model] [depth]] [list 1 {{0.25 0.75 {} {}} {0.25 0.75 {} {}}} {1 0}]
   set r [realrun 1.0 2.0]
   check_true "AX29 ...the next run, signals twice as high: both strips keep the X and have their automatic Y fitted to the new wave" \
     [expr {$r == 1 && [same_wins [list [xof [wins] 0] [xof [wins] 1]] [lrepeat 2 {0.25 0.75}]]
@@ -1284,7 +1787,7 @@ if {$::have_x && [winfo exists .drw]} {
   pcall {wviewer::close $tok}
   update
 } else {
-  puts "skip: AV* AX* AZ1 -- no display: the rows drive the real viewer's Axes dialog (run_suites.sh test_wave_axes_dialog_1927 without --nogui)"
+  puts "skip: AV* AX* AZ1 LX* SX* -- no display: the rows drive the real viewer's Axes dialog (run_suites.sh test_wave_axes_dialog_1927 without --nogui)"
 }
 
 } err]} {

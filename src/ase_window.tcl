@@ -3431,7 +3431,10 @@ proc ase::ui::temp_commit {key} {
   set top [dict get $wins $key]
   if {![winfo exists $top.tb.temp]} { return }
   set v [string trim [$top.tb.temp get]]
-  if {![string is double -strict $v]} {
+  # issue 1931: one plain decimal number, finite (ase::si_plain_ok): `08` is 8
+  # and is taken (Tcl's own test called it no number), `0x10`, `inf` and
+  # `1e400` are not (it called them numbers, and the deck got them)
+  if {![ase::si_plain_ok $v]} {
     $top.tb.temp delete 0 end
     $top.tb.temp insert 0 [ase::state_get [ase::session_state $key] temperature 27]
     catch {::ase::echo "ase: temperature must be numeric" error}

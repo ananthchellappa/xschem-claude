@@ -401,6 +401,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   wrote a typed range back in another spelling, the last stopped a row that counted
   refused spellings with `lmap ... {expr {... ? $v : [continue]}}`). Where the text
   matters, use `if`; in an `lmap` body use `if {...} { continue } ; set v`.
+  Issue 1930 met it three more times in one afternoon: a spelling helper that built
+  `1.5e3` with `[expr {$frac eq {} ? {} : ".$frac"}]` got `10.5e3` (the `.5` came back as
+  `0.5`), a row that formatted a number inside a ternary compared `1e-5` against `1e-05`,
+  and a probe's own printout showed `500000.0` for a stored `500e3`.
+- **Ten to a power and the logarithm of that are not inverse to the last bit.** A row
+  that says "the value a field shows reads back as the same stored power" passes on the
+  numbers a fixture happens to give and fails on about one eight-figure power in fifteen
+  (0.16695416 is one: no decimal text of its value gives that power again). Assert what
+  the product guarantees instead (the untouched end keeps its TEXT: row LX5b of
+  `test_wave_axes_dialog_1927`), and compare a shown value with a tolerance.
 - **Never put a comment between two `switch` patterns.** The trailing argument is parsed
   as a list, so the comment's words become pattern/body pairs: an even word count is a
   silent no-op, an odd one raises "extra switch pattern with no body" out of every arm.
@@ -1629,6 +1639,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
     (its FX8); the red is the probe's `rc=124`. `run_suites.sh` prints no row of a suite
     it ends with `TIMEOUT`: take that red log through `gated_xschem.sh ... --script
     <suite>.tcl` under `timeout`, which keeps the `ok:` and `FAIL:` lines before the stall.
+
+- **A share directory that holds the code before a change must hold EVERY Tcl file the
+  change touches.** The cheap red (the binary of the clone with `XSCHEM_SHAREDIR` set to
+  a folder of links to `src/` and the files of `HEAD` in place of the changed ones, fourth
+  round of the batch of issue 1915) showed a leg green on "the old code" that was red on
+  it: the folder had been made before `src/ase_window.tcl` was touched, so that file was
+  still a link to the changed one. Make the folder from `git diff --name-only` at the
+  time of the red, not at the start.
 
 ## 7. Scope
 

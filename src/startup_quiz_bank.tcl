@@ -1137,21 +1137,55 @@ startup_quiz::add wv-fit-auto {
 }
 startup_quiz::add wv-axes-suffix {
   type tf  kind shipped  topic {Waveform viewer zoom}
-  q   {In Graph > Axes... of the Waveform Viewer a limit of a linear axis can be
-       typed with an engineering suffix: 50u for X min, 2.5n, 1k, 1meg.}
+  q   {In Graph > Axes... of the Waveform Viewer a limit can be typed with an
+       engineering suffix: 50u for X min, 2.5n, 1k, 1meg.}
   ok  true
   why {The fields read a number as the forms of ASE-L read it: f p n u m k meg g t in
        either case, a unit after it if you like (50us). m is milli, meg is mega, a
        capital M alone is milli too (the viewer says so). 2V is refused. Blank is an
-       automatic axis. A logarithmic axis counts powers of ten: type 3 for 1k there.
+       automatic axis. On a logarithmic axis too: 1k there is 1 kHz.
        Opened again, the dialog shows the stored number (50e-6). The typed
        wviewer::zoom_to reads the same way.}
   proof {[P_body ::wviewer::num_read {ase::si_parse $p $sufs}]
          && [P_body ::wviewer::axes_judge {wviewer::num_read $v $sufs}]
-         && [P_body ::wviewer::axes_ok {wviewer::axes_judge [lindex $gs $gi] $asked $sufs}]
+         && [P_bodyre ::wviewer::axes_ok {wviewer::axes_judge \[lindex \[wviewer::shared_graphs}]
          && [wviewer::num_read 50u [wviewer::num_suffixes]] eq {ok 50e-6}
          && [wviewer::num_read 2V [wviewer::num_suffixes]] eq {bad}
-         && [lindex [wviewer::axes_judge {logx 1} {x1 1k} [wviewer::num_suffixes]] 1] eq {logsuf}}
+         && [wviewer::axes_judge {logx 1} {x1 1k} [wviewer::num_suffixes]] eq {ok {x1 3}}}
+}
+startup_quiz::add wv-axes-log-values {
+  type mc  kind howto  topic {Waveform viewer axes}
+  q   {A Bode plot in the Waveform Viewer has a logarithmic X axis. In Graph >
+       Axes... you want it from 1 kHz to 1 MHz. What do you type for X min and X max?}
+  a   {{1k and 1meg: a logarithmic axis takes and shows the values themselves}
+       {3 and 6: a logarithmic axis counts powers of ten}
+       {log(1k) and log(1meg)}
+       {Nothing: a logarithmic axis is always fitted}}
+  ok  0
+  why {The fields of a logarithmic axis hold values, with suffixes as on a linear
+       one, and show them when the dialog is opened again (1e3, 1e6). A plain 3 is
+       3 Hz. Zero and negative limits are refused: such an axis has neither. The
+       typed wviewer::axes_apply and wviewer::zoom_to read the same way; the lines
+       of the log write 10^3 for the stored power.}
+  proof {[P_proc ::wviewer::log_read]
+         && [P_body ::wviewer::axes_judge {wviewer::log_read $v $sufs}]
+         && [wviewer::log_read 1k [wviewer::num_suffixes]] eq {ok 3}
+         && [wviewer::log_read 0 [wviewer::num_suffixes]] eq {bad logneg}
+         && [wviewer::log_val 6] eq {1e6}
+         && [P_body ::wviewer::axes_shown {wviewer::log_say $lg [dict get $out $k] value}]}
+}
+startup_quiz::add wv-axes-shared-x {
+  type tf  kind shipped  topic {Waveform viewer zoom}
+  q   {With Graph > Shared X Axis on, an X range typed in Graph > Axes... for any
+       strip of a subwindow moves every strip of that subwindow, in one undo step.}
+  ok  true
+  why {The strips of a subwindow share one X, so the dialog of any of them sets it:
+       all move together, one u puts all of them back, and each still shows that
+       window when Shared X Axis is switched off. The Y fields typed in the same OK
+       are that strip's alone. Another subwindow keeps its own X.}
+  proof {[P_body ::wviewer::axes_write {set Gt [dict replace $Gt x1 [wviewer::dget $G x1 {}] x2 [wviewer::dget $G x2 {}]]}]
+         && [P_body ::wviewer::axes_write {wviewer::sharedx_keep $gsn $keep 0 1}]
+         && [P_body ::wviewer::axes_load {wviewer::shared_graphs [wviewer::layout_for $token]}]}
 }
 startup_quiz::add wv-axes-ok-undo {
   type mc  kind howto  topic {Waveform viewer zoom}
@@ -1168,7 +1202,7 @@ startup_quiz::add wv-axes-ok-undo {
        nothing changed, Cancel and closing the dialog are no step.}
   proof {[P_body ::wviewer::axes_write {wviewer::push_undo $token}]
          && [P_body ::wviewer::axes_ok {wviewer::axes_write $token $gi [lindex $j 1] $asked}]
-         && [P_body ::wviewer::axes_write {wviewer::view_keep $token $view [list $gi $mine]}]
+         && [P_body ::wviewer::axes_write {wviewer::view_keep $token $view $drop}]
          && [P_body ::wviewer::axes_write {if {!$eff} { return 0 }}]}
 }
 
@@ -2069,6 +2103,22 @@ startup_quiz::add form-buttons-stay-in-view {
 }
 
 # Issue 1928. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add ase-number-leading-zero {
+  type tf  kind myth  topic {ASE-L analyses}
+  q   {In an ASE-L form a number typed with a zero in front is read as octal: a
+       stop time of 010u means 8u.}
+  ok  false
+  why {The digits are decimal whatever zeros lead them: 010u is 10u and 08u is 8u,
+       to ASE-L and to the simulator, which reads the deck's text the same way. A
+       number too large to hold, such as 1e400, is refused with a sentence in the
+       form. (Until issue 1931 ASE-L itself read 010u as 8u while the run went to
+       10u, and 08u raised an error.)}
+  proof {[P_proc ::ase::si_decimal]
+         && [P_body ::ase::si_parse {set num [ase::si_decimal $num]}]
+         && [lindex [ase::si_parse 010 [ase::stat_suffixes]] 1] == 10
+         && [ase::si_parse 08u [ase::stat_suffixes]] eq {ok 8e-6}
+         && [ase::si_parse 1e400 [ase::stat_suffixes]] eq {bad notfinite}}
+}
 startup_quiz::add campaign-tick-needs-axis {
   type tf  kind myth  topic {ASE-L campaigns}
   q   {In Simulation > Campaign..., the box "Run this bench as a campaign" can be ticked

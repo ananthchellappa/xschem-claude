@@ -1,6 +1,6 @@
 # 1927 — Waveform Viewer: Graph > Axes... takes engineering suffixes, and its OK is an undo step of its own
 
-**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=9`
+**STAMP:** `v1 claim=fixed tree=cd35ea035 stamped=2026-12-06 fix=taken open=7`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
 user on 2026-12-06 and built in its third round. Both are about one dialog of the Waveform
@@ -52,23 +52,20 @@ by the command that reads it whatever the suffix table. (An axis zoomed by a box
 drag since then reads what the strip shows: Part B.)
 
 **Where the viewer differs from the forms' reader** (row AN5; the second reader's list,
-`/home/analog/gbs15/R3/Vv/pc.tcl`). It is the stricter of the two in two things: no blank
-inside or around a value, and a value that is not finite is refused (that reader answers
-infinity for `1e400`). It is the looser in three plain spellings that issue 1922 settled:
-`5.`, `08` and `08u` are taken by the viewer (5, 8, 8e-6), where that reader refuses the
-first and raises an error on the other two; and `010u` is ten micro to the viewer where
-that reader makes it eight (see "Beside this issue"). Refused by both: `5.u` (although
-`5.` and `.5u` are taken) and `50` followed by a micro sign, either of the two. Taken by
-both, the tail counting as a unit: `1u2`, `1mm`, `1mu`.
+`/home/analog/gbs15/R3/Vv/pc.tcl`). It is the stricter of the two for a blank inside or
+around a value, and it takes a plain number that ends in its point (`5.`, issue 1922),
+which that reader refuses. Refused by both: `5.u` (although `5.` and `.5u` are taken) and
+`50` followed by a micro sign, either of the two. Taken by both, the tail counting as a
+unit: `1u2`, `1mm`, `1mu`. (When this issue was built the forms' reader also read `010u`
+as eight micro, raised an error on `08u` and answered infinity for `1e400`, where the
+viewer read decimal digits and refused the value; issue 1931 made that reader do as the
+viewer does.)
 
-**A logarithmic axis counts powers of ten** (the close pass). With Log X or Log Y ticked
-the two fields of that axis are decades: a sweep of 1 to 1e6 reads 0 to 6, and it did
-before this issue. `1k` and `1meg` typed there would be a thousand and a million decades
-and an empty strip, so a value WITH A SUFFIX is refused on a logarithmic axis, in the
-dialog (`X min: '1k' carries a suffix, and this axis is logarithmic: its limits are
-powers of ten. Type the power as a plain number (3 for 1k, 6 for 1meg), or leave the
-field blank for an automatic axis.`) and at the typed commands. A plain number there is
-read as it always was.
+**A logarithmic axis** counted powers of ten when this issue was built, and its close
+pass refused a value with a suffix there with a sentence about powers. **Issue 1930
+(the fourth round) changed that**: a logarithmic axis takes and shows the values
+themselves, `1k` and `1meg` on a frequency axis, in the dialog and in the typed
+commands; that sentence is gone. Read issue 1930 for what such an axis does now.
 
 **Every door that sets an axis from text:**
 
@@ -167,7 +164,9 @@ you did not touch keeps its window."
 
 `tests/headless/test_wave_axes_dialog_1927.tcl`, in both lists of
 `tests/run_regression.tcl`. AN (both arms): the reader, and one list of spellings fed to
-`wviewer::num_read` and `ase::si_parse` (AN4), the named differences (AN5). AJ (both
+`wviewer::num_read` and `ase::si_parse` (AN4), the named differences (AN5; fewer since
+issue 1931, which made the forms' reader decimal). LG, LX and SX are the rows of issue
+1930. AJ (both
 arms): what a change comes to, an end given alone. AD (both arms): `wviewer::axes_apply`
 with its callees replaced by recorders. AX (display arm): the real dialog, its fields
 filled and its buttons pressed, `u` and `U` sent to the plot as keys.
@@ -189,11 +188,8 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
   the strip shows the whole axis, not "from the start of the wave to the number in the
   other field": the engine fits an axis with a blank end whole. The number stays in the
   model and in the dialog; type the other end to get a range.
-- **The unit of a logarithmic axis is the power of ten.** The fields of an axis with Log
-  ticked, its stored range and the typed commands count decades (3 is 1k, 6 is 1meg), as
-  before this issue. Zero and negative numbers are powers there and are taken. A suffix
-  is refused there. Whether a logarithmic axis should take the values themselves is the
-  user's to say (Open 9).
+- **A logarithmic axis**: settled by issue 1930 (the values themselves, at every door;
+  zero and negative limits refused; the stored range stays in powers of ten).
 - An end typed alone, on an automatic axis nobody zoomed, that lies beyond the other end
   as shown (X max typed smaller than the X min on screen): the axis is fitted whole, as
   before.
@@ -208,9 +204,7 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
   back on it). It now changes nothing: the fields read the zoom. Empty the two fields of
   an axis to make it automatic, or type the range wanted; `f` fits every strip.
 - **Shared X Axis on, X typed for a strip that is not the first of its subwindow:**
-  nothing moves on screen (as before: the strips show the first strip's X), the model
-  takes the range, and `OK` is an undo step whose `u` shows nothing a designer can see
-  (Open 8).
+  settled by issue 1930 (the X is the subwindow's: every strip of it moves, one step).
 - **The line about a capital `M` is written to the Command window's log only.** The
   Waveforms window has no message line: its status bar shows the plot mode and the sample
   under the pointer and is rewritten at every move of the pointer. Someone who meant mega
@@ -230,12 +224,9 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
 
 ## Beside this issue (not cured)
 
-- The forms' reader converts a number with zeros in front as Tcl does: `ase::si_parse
-  010u <table>` answers 8e-6 and `08u` raises a Tcl error. Seen with
-  `/home/analog/gbs15/R3/V/pA.tcl` (lines `'010u'` and `'08u'`). The viewer strips the
-  zeros before it asks (issue 1922's rule). Whether a form of ASE-L shows the error was
-  not probed.
-- `ase::si_parse` answers `{ok Inf}` for `1e400`. The viewer checks the value itself.
+- The forms' reader converted a number with zeros in front as Tcl does (`010u` was 8e-6,
+  `08u` a Tcl error) and answered infinity for `1e400`. **Cured by issue 1931** (the
+  fourth round): the digits are decimal, and a value that is not finite is refused.
 
 ## Open
 
@@ -259,11 +250,8 @@ fit the strip) and the name of the proc in its list of rebuilds that fold first
    a capital M, and what `wviewer::axes_apply` says when it refuses (the receipt quotes
    each).
 7. **A blank inside a value (`50 u`).** Built: refused. The forms' reader takes it.
-8. **Shared X Axis on, X typed for a strip that is not the first.** As it is: nothing
-   moves on screen, the model takes the range, and `OK` is an undo step whose `u` shows
-   nothing. What it should do (refuse with a sentence, move the subwindow, or take no
-   step) is the user's.
-9. **A logarithmic axis.** As it is, and as it was: its limits are powers of ten, in the
-   dialog and in the typed commands; built here only: a suffix is refused there with a
-   sentence. Whether such an axis should take the values themselves (`1k` to `1meg` on a
-   frequency axis) is the user's.
+
+
+Settled since (the user's answers of the afternoon of 2026-12-06, built as issue 1930):
+what was Open 8 here (Shared X Axis on, X typed for a strip that is not the first: the X
+is the subwindow's) and Open 9 (a logarithmic axis takes and shows the values).
