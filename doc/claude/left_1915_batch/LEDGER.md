@@ -402,3 +402,122 @@ Times are read from `date`.
   of 23:40: equal ends in the Axes dialog and `apply_range` are refused with a message and
   reversed ends put in order, with the repairs after the review pass (the same check as
   the new command's). Crew H, fix agent launched.
+- 01:34: the page republished (version `1796546026-d1fb`): 17 decision points in the
+  front group, the eight of stage G after a read-only check
+  (`/home/analog/gbs15/driver/night_cards_check_G.md`). The check changed how two choices
+  stand: the netlist abort is settled first (can a hand reach it?) and the netlisters are
+  guarded only if it can, as the user chose for the rare undo defect; the engine's redraw
+  stays as it is for an infinite end (the viewer's doors are guarded), though by reading
+  the properties dialog of an embedded graph and a typed `xschem graph_axis_zoom` reach
+  the same stall. **The repairs after the review pass, so far** (first round): the Tran
+  footer says the default seed when a campaign is on with no Seed; a refused seed row
+  does not get the no-seed sentence; the Axes dialog and a typed `apply_range` refuse
+  equal limits with a sentence and put reversed ones in order (the wheel's pan through
+  `apply_range` unchanged); a whole number with a leading zero is read as the decimal
+  number it means at the viewer's three doors (the Axes dialog took `05` before and
+  refuses it now with the wrong reason).
+- 02:02: crew H, fix agent back after 44 minutes (`receipts/H-fix.md`); C. New
+  `netlist_sel_keep()` and `netlist_sel_back()` in `src/spice_netlist.c` park the
+  selection around the netlist driver (nothing when nothing is selected or a gesture is
+  under way; put back only into the same context, sheet and level; one `draw()` when a
+  draw ran in between), called from the `netlist` branch of the dispatcher and the
+  Shift-N key; `hier_sel_park()` and its kin carry the points of a partly selected
+  polygon. New suite `test_netlist_keeps_selection_1923` (93 checks without a display,
+  106 on one); quiz `netlist-keeps-selection`. **The netlists are the same bytes**: 840
+  example and 720 bench netlists (five formats, three roads) against the base build, also
+  with everything selected; the selection kept in 1560 of 1560. The abort of issue 1919
+  Open 1 still ends in the driver's tail before the selection is put back; nothing is
+  given to the other window. The user's: a hierarchical netlist asked while a move or a
+  copy is under way still ends it and unselects; while a slow netlist runs the sheet
+  shows nothing selected. New, described: `xschem netlist` drops the tEDAx driver's
+  answer (a failed tEDAx netlist answers 0); a current-level Verilog or tEDAx netlist
+  keeps a table of 253016 bytes every time, on the base build too; on the memory undo
+  engine hidden selection flags come back with the next click when a gesture was under
+  way; `xschem move_objects` with nothing selected sets the modified flag. A slip: two of
+  the agent's logs landed in the base build's folder and were moved out (the base tree
+  reads clean).
+- 02:04: checkpoint of crew H's fix pass; verify agent launched. The driver, on the
+  user's word of 23:40 (for the page): a netlist asked while a move, a copy or a
+  placement is under way is refused with a sentence, as the hierarchy list is since
+  issue 1916, instead of ending the gesture; the tEDAx answer and the table that is
+  never freed are cured in the close pass (the same dispatcher branch and drivers).
+- 02:10: the review pass started beside crew H's verifier: three read-only reviewers (no
+  xschem, no suite, reading the committed text at `660f9cafb`), one each for the C of the
+  batch, `src/wave_viewer.tcl`, and ASE-L's Tcl with the test harness; 35 minutes each;
+  reports `/home/analog/gbs15/driver/review_c.md`, `review_viewer.md`,
+  `review_ase_harness.md`. Their findings go to one repair agent after crew H's close,
+  which confirms each by a probe before it cures it.
+- reviewer of ASE-L and the harness back (`/home/analog/gbs15/driver/review_ase_harness.md`,
+  by reading, each finding with a probe). For the repair agent: (1) a campaign switched on
+  WITH a Seed plus `seed random` (or a refused value) in the options: the Tran footer says
+  "repeats exactly under the seed" while a single Run draws afresh; (2) the campaign
+  sentences never see a seed the netlist or the pre-commands set; (3)
+  `ase::campaign_seed_honoured` takes `0x10`, `0b101`, `0o17` that ngspice's `atoi` reads
+  as 0, and refuses `08`, `12.5`, `1e3`, `5abc` that ngspice takes; (4) a seed row with no
+  value; (5) the quiz `run-default-seed` is untrue with a campaign on; (6)
+  `ase::ui::var_find_release` lacks the window check `ase::design_trip_home` has. Listed,
+  not for this pass: `pcall` of `test_raw_read_dispatch` (Open 8 of issue 1919), the
+  re-arm of `__dlga_poll`, 22 newly registered suites that print `SKIP:` in capitals (the
+  regression's `skips=` understates), two hollow rows. The lists of the regression are
+  sound by script (246 and 181 entries, no name twice, every file there, the litter check
+  last in both).
+- reviewer of the viewer back (`/home/analog/gbs15/driver/review_viewer.md`, by reading,
+  each finding with a probe). For the repair agent: (1) `wviewer::finite_num` checks each
+  end alone, so ends near 1e308 pass and their span is infinite: the same stall as `inf`
+  (needs a probe under `timeout`); (2) **`tab_view_moved` and `tab_freeze` with
+  `select_tab` and `view_x_step`: after a wheel zoom in X, leaving the tab and coming
+  back makes the automatic Y count as moved, so the next run is drawn in the old Y
+  window (the defect of issue 1917 back through a tab switch); a tab hidden when the run
+  arrives puts the old run's Y back on every strip zoomed in X**; (3) the strip index of
+  a typed `zoom_to` is checked as Tcl reads it and written as `atoi` reads it (`0x1`,
+  `01`, `+1`, `010`); (4) `zoomstep` survives a tab switch (a notch in another tab can
+  join an older step); (5) `strip_drag_release` silences the engine's line before
+  `zoom_note` is known to write its own. Nothing found in the undo sequences walked, the
+  modifiers at release, the log's digits, `expr` on outside text, the embedded graph.
+- reviewer of the C back (`/home/analog/gbs15/driver/review_c.md`, by reading): no high
+  and no medium defect; the undo brackets of stage A on both engines, the own mark of
+  stage C in every copy and in the snapshot, and stage H's pairing and polygon points
+  read sound. Three low, for the repair agent: (1) `hier_psprint()` given up at the file
+  dialog returns without a redraw although its collect pass drew every lower sheet into
+  the pixmap, so an Expose paints pieces of the last lower sheet (reached by the command
+  only); (2) the hierarchy list and the hierarchical print have none of
+  `hier_instances()`'s guards against a placement or a move under way, and since issue
+  1916 the parked selection hands the gesture's bits back on a sheet that was cleared
+  (the list is on the menu: Simulation > Changelog from current hierarchy); (3)
+  `propagate_hilights()` looks an instance up before the `type &&` test (no road found).
+  Listed, not for this pass: a schematic with two names by a hard link is listed once.
+- crew H, verify agent back (`receipts/H-verify.md`): **one blocker**. With "Save device
+  OP parameters" on (the default), ASE-L's Recreate and Netlist and Run at the design's
+  own level still unselect everything: `op_annot::save_cards` (through
+  `ase::op_cards_capture` in `ase::netlist_in_place`) runs `xschem unselect_all` after the
+  netlist. Holds: the keys, the menu, the button and the verb in five formats and three
+  roads (70 of 70; the base build 0 of 70), failing netlists (150 of 150), a second
+  window with tabs off and on, ASE-L from a lower sheet with the simulation, the bytes on
+  a sample of 300 netlists, valgrind. Shoulds: rows for guards no row holds (the
+  polygon-index bounds: signal 11 without them); a window idling in a persistent command
+  is not parked; the tEDAx answer and the `subckt_table` confirmed.
+- 02:27: the driver takes back its choice of 02:04: **a netlist asked while a gesture is
+  under way is NOT refused.** The verifier listed what a refusal breaks
+  (`ase::netlist_in_place` deletes the old netlist first and then says only "netlist not
+  produced"; Find in design; `op_annot::_oracle_run`; the cell view's silent calls;
+  scripts that ignore the answer; a user in the persistent wire command would have every
+  netlist refused until Esc; issue 0263). It stays as on the base build (132 cases
+  identical) and Open 1 of issue 1923 keeps it. For the same reason the hierarchy list
+  and print get no refusal either: with a gesture under way they park nothing, as
+  `netlist_sel_keep()` does. Crew H, close agent launched.
+- 03:13: crew H, close agent back after 45 minutes (`receipts/H2-fix.md`). The blocker
+  cured: `op_annot::sel_keep` and `op_annot::sel_back` bracket the oracle netlist and the
+  walk of `op_annot::save_cards`, and `ase::netlist_in_place` brackets its whole body with
+  the same pair (one selection, one holder). `netlist_sel_keep()` also parks beside a
+  menu command that waits for its first click; the persistent wire command after a placed
+  segment is left as on the base build (the engine cannot tell it from a wire under way).
+  `xschem netlist` gives the tEDAx driver's answer; `subckt_table` is freed on the
+  current-level road of Verilog and tEDAx (253899 and 1012947 bytes after one and four
+  netlists on the base build, 883 and 883 in the clone). The suite is 142 checks without a
+  display and 155 on one. **The netlists are the same bytes, the full set (840 and 720)
+  with everything selected.** The gesture cases are identical to the base build. Issue
+  1923 `open=3`. New, on the base build too, described: the OP capture's walk ends a menu
+  command that waits for its click; on the memory undo engine with a move under way the
+  walk meets hidden selection flags and saves no OP cards below that block.
+- 03:15: checkpoint of crew H's close pass; stage H done. Stage R written into the plan
+  (the repairs after the review pass); repair agent launched.

@@ -2819,11 +2819,41 @@ cannot be opened, a netlist directory that cannot be written, an ERC error).
 - ASE-L's round trip and Find park the selection themselves (as a value) before the
   netlister runs; the netlister then finds nothing selected and parks nothing, so nothing
   is put back twice.
-- **Limit: a gesture under way.** With a move, a copy, a drawing, a selection box or a
-  menu command that waits for its click under way (any word of `xctx->ui_state` beside
-  `SELECTION`), nothing is parked and the netlist does what it did: a current-level SPICE,
-  Spectre or tEDAx netlist leaves the gesture alone; every other one ends it and
-  unselects. To keep a gesture alive over a sheet that is read back is not built.
+- **ASE-L's own doors at the design's level (the close pass).** Behind its netlist ASE-L
+  captures the device OP save cards when "Save device OP parameters" is on, which is the
+  default: `ase::op_cards_capture` runs `op_annot::save_cards`, whose walk goes down into
+  every block (`descend` acts on the selection) and used to start with `xschem
+  unselect_all`. So Netlist > Recreate and Netlist and Run still unselected everything
+  when the window showed the design's own level. The selection now has a holder there:
+  `op_annot::sel_keep` and `op_annot::sel_back` (`xschem selection_park` and
+  `selection_unpark`, the window, the sheet, the hierarchy path and the level it was
+  taken at, and one redraw at the end when the window draws). `ase::netlist_in_place`
+  brackets its whole body with the pair (the netlist and both by-products: the selection
+  goes off the picture once and comes back once), and `op_annot::save_cards` brackets
+  its oracle netlist and its walk for the callers that do not pass that door (the Create
+  .save file command, `op_annot::write_save_file`). One selection has one holder: behind
+  the door's bracket the capture's bracket finds nothing selected, and from a lower sheet
+  the round trip holds it and neither bracket parks anything.
+- **An idle window that holds a word of `ui_state`.** A menu command that waits for its
+  first click (`MENUSTART` alone: nothing is begun, no rubber band is up) is idle for
+  this purpose: the selection is parked and kept, and after `xschem netlist`, the `n` key
+  and Shift-N the command still waits (the next click starts the wire). Behind ASE-L's
+  doors with the OP capture on the selection is kept too, and the capture's walk ends the
+  waiting command, as it does with nothing selected. The wire command of
+  `persistent_command` at rest (after Esc: `xctx->last_command`, no bit of `ui_state`) is
+  parked like any idle window, and the next click starts a wire.
+- **Limit: a gesture under way.** With a move, a copy, a drawing or a selection box under
+  way (any word of `xctx->ui_state` beside `SELECTION` and `MENUSTART`), nothing is
+  parked and the netlist does what it did: a current-level SPICE, Spectre or tEDAx
+  netlist leaves the gesture alone; every other one ends it and unselects. That includes
+  the wire command of `persistent_command` once a segment was placed: `new_wire()` begins
+  the next segment at the click, which is the engine's word for a wire being drawn. Such
+  a netlist is not refused (the driver's decision of 2026-12-06; issue 1923, Open 1,
+  lists what a refusal would break). To keep a gesture alive over a sheet that is read
+  back is not built.
+- `xschem netlist` hands on what the tEDAx driver answers (it answered 0 for a tEDAx
+  netlist that could not open its file), and a current-level Verilog or tEDAx netlist
+  frees its table of blocks (`subckt_table`), which it used to keep every time.
 
 The line width is put back as it was, not computed again from the zoom: after a
 hierarchical print every line of the window used to be drawn thicker, at every zoom and

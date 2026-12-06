@@ -3441,6 +3441,70 @@ proc op_annot::_restore {entry rc} {
   set _busy 0
 }
 
+## ISSUE 1923 -- THE SELECTION IS PARKED FOR THE WALK, AND PUT BACK ONCE.
+##
+## The walk needs the selection off the sheet (`descend` acts on it), and it used
+## to take it with `xschem unselect_all`: the user's ruling "A netlist keeps the
+## selection everywhere" was false for every netlist of ASE-L at the design's
+## own level with "Save device OP parameters" on, which is the default, because
+## this walk runs right behind that netlist. `xschem selection_park` takes the
+## selection off as a VALUE (every kind of object, the pins, the points of a
+## polygon, the first-selected object), without a draw and without touching the
+## user's `.selection.sch`; the walk's own unselect then finds nothing of the
+## user's.
+##
+## op_annot::sel_keep -> what op_annot::sel_back needs, or {} for "nothing was
+## parked", and then everything is as it was before this issue:
+##   * nothing is selected. That is also the case behind ASE-L's round trip from
+##     a lower sheet (ase::with_design_current) and behind Find in design's hold,
+##     which park the selection themselves, and inside ase::netlist_in_place,
+##     which parks it around the netlist and its by-products: so one selection is
+##     parked by ONE holder and nothing is put back twice;
+##   * a gesture is under way: any word of `xschem get ui_state` beside SELECTION
+##     (8) and MENUSTART (65536). The test is the engine's own, netlist_sel_keep()
+##     (src/spice_netlist.c); numeric literals are this file's idiom for ui_state
+##     (op_annot::_assert_idle).
+##
+## op_annot::sel_back puts the selection back only into the window it was taken
+## from, showing the sheet it was taken from under the same hierarchy path at the
+## same level (a walk that stranded the window elsewhere gives nothing to
+## another sheet's objects), and then draws the window ONCE when the window
+## draws at all: the netlister inside the bracket drew the sheet with the
+## selection off it, and the walk erases the look of each instance it went into.
+## Answers 1 when the selection is back.
+proc op_annot::sel_keep {} {
+  if {[catch {xschem get ui_state} st] || ![string is integer -strict $st]} { return {} }
+  if {$st & ~65544} { return {} }
+  ## The engine's own word for "something is selected", as netlist_sel_keep()
+  ## asks it. Not the flags on the objects: the memory undo engine can bring
+  ## flags back with a sheet while the engine says nothing is selected (issue
+  ## 1923, open), and parking those would select what the user did not.
+  if {[catch {xschem get lastsel} n] || ![string is integer -strict $n]} { return {} }
+  if {!$n && !($st & 8)} { return {} }
+  set win {} ; set sheet {} ; set path {} ; set lev {} ; set nd 0
+  catch {set win [xschem get current_win_path]}
+  catch {set sheet [xschem get schname]}
+  catch {set path [xschem get sch_path]}
+  catch {set lev [xschem get currsch]}
+  catch {set nd [xschem get no_draw]}
+  if {[catch {xschem selection_park} v]} { return {} }
+  if {[llength [lindex $v 1]] == 0 && [llength [lindex $v 2]] == 0 &&
+      [lindex $v 4] ne {1}} { return {} }
+  return [list $v $win $sheet $path $lev $nd]
+}
+proc op_annot::sel_back {kept} {
+  if {$kept eq {}} { return 0 }
+  lassign $kept v win sheet path lev nd
+  set home 1
+  foreach {what want} [list current_win_path $win schname $sheet sch_path $path currsch $lev] {
+    if {[catch {xschem get $what} now] || $now ne $want} { set home 0 ; break }
+  }
+  set r 0
+  if {$home} { catch {set r [xschem selection_unpark $v]} }
+  if {[string is integer -strict $nd] && !$nd} { catch {xschem redraw} }
+  return [expr {$r eq {1}}]
+}
+
 ## `.save all` first (I2 / rule R2), then the cards.
 ##
 ## ⚠ THE DOT-CARD, AND IT IS NOT A SPELLING NICETY. Re-measured on ngspice 46+:
@@ -3528,6 +3592,10 @@ proc op_annot::save_cards {} {
   ## walk over a real design would otherwise flood a log whose contract is
   ## REPLAYABLE USER EDITS.
   catch {xschem log_action -suppress push}
+  ## Issue 1923: the user's selection comes off the sheet as a value, before the
+  ## oracle's netlist and the walk, and goes back below on both roads (see
+  ## op_annot::sel_keep above). Nothing between here and the catch can raise.
+  set selkept [::op_annot::sel_keep]
   set rc [catch {
     ## THE ORACLE, ONCE, FIRST, AND AT THE ENTRY LEVEL — the deck the user would
     ## simulate from here is the one whose devices these cards must name.
@@ -3536,17 +3604,17 @@ proc op_annot::save_cards {} {
     set idx [::op_annot::_deck_index [::op_annot::_oracle_deck]]
     set ::keep_symbols 1
     ## The prototype's entry unselect_all, kept: descend acts on the selection,
-    ## so this is a real precondition. The selection is NOT saved and restored —
-    ## `xschem selected_set` answers instance NAMES only, so a "restore" would
-    ## silently drop every wire and text the user had selected, which is more
-    ## surprising than clearing it. (The oracle's own netlist has already
-    ## cleared it: global_spice_netlist calls unselect_all.)
+    ## so this is a real precondition. With the user's selection parked it finds
+    ## nothing of theirs; it still clears what is selected when nothing was
+    ## parked because a gesture is under way (then all is as before issue 1923).
     xschem unselect_all
     xschem set no_draw 1
     xschem set no_undo 1
     ::op_annot::_walk $root $idx {}
   } res opts]
   ::op_annot::_restore $entry $rc
+  ## after the restore: the window is back on the entry level and draws again
+  ::op_annot::sel_back $selkept
   if {$rc} { return -options $opts $res }
   ## The aggregate, appended after the walk's own per-cell sentences and emitted
   ## only when non-zero: a clean walk says nothing.

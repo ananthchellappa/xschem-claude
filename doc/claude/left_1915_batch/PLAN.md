@@ -322,6 +322,69 @@ placement under way (the netlist is refused or leaves it alone, as before), both
 engines, a second window on the same design, a netlist from a lower sheet through ASE-L,
 Simulate and the simulation that follows; the suites of issue 1916.
 
+### Stage R — the repairs after the review pass
+
+Three read-only reviewers went over everything the batch changed in the product, at
+`660f9cafb`, by reading (reports `/home/analog/gbs15/driver/review_c.md`,
+`review_viewer.md`, `review_ase_harness.md`; each finding has a probe). With them are the
+small repairs the driver collected from the crews' receipts and from the checks of the
+page's cards. Nothing here is confirmed by a run yet: **each item is reproduced by a probe
+first; one that does not reproduce is written down as refuted and not cured.** No issue of
+its own: each cure is recorded in the issue file of the stage it belongs to (1916, 1917,
+1918, 1920, 1922, 1923), with its row in that stage's suite. Box: 90 minutes, in this
+order; what does not fit is listed as left.
+
+The viewer (`src/wave_viewer.tcl`):
+1. **V2.** After a wheel zoom in X, leaving the tab and coming back makes the automatic Y
+   count as moved (`tab_view_moved`, `tab_freeze` with `select_tab` and `view_x_step`), so
+   the next run is drawn in the old Y window: item 10 of issue 1915 back through a tab
+   switch. Second leg: a tab hidden when the run arrives puts the old run's Y back on
+   every strip zoomed in X, which the tab on screen does not do.
+2. **V1.** `wviewer::finite_num` checks each end alone: ends near 1e308 pass and their span
+   is infinite, the same stall as `inf` (bound the probe with `timeout`). The check must
+   cover what the engine computes from the two ends, at all three doors.
+3. **V6.** The Axes dialog and a typed or scripted `wviewer::apply_range` refuse equal
+   limits with a sentence and put reversed limits in order, as `wviewer::zoom_to` does;
+   what the wheel's pan does through `apply_range` is not changed.
+4. **V7.** A whole number written with a leading zero is read as the decimal number it
+   means at the three doors (the Axes dialog took `05` before the batch and refuses it
+   now, with the wrong reason).
+5. **V3.** The strip index of a typed `zoom_to` is checked as Tcl reads it and written as
+   the engine's `atoi` reads it (`0x1`, `01`, `+1`, `010`): one reading.
+6. **V4, V5** if cheap: a wheel burst does not reach across a tab switch;
+   `strip_drag_release` does not silence the engine's line unless `zoom_note` wrote its own.
+
+ASE-L (`src/ase.tcl`, `src/ase_window.tcl`): every sentence about a seed is held against
+the deck the run that follows really gets.
+7. **S3.** A campaign switched on WITH a Seed plus `seed random` (or a refused value) in
+   the options: the Tran footer says "repeats exactly under the seed" while a single Run
+   renders an ordinary deck that draws afresh.
+8. **S1, S2.** With a campaign on and no Seed the Tran footer is silent about the `seed=1`
+   a single run carries; a seed row the simulator refuses gets the no-seed sentence, which
+   names the Options as the place to set a seed to a user who did.
+9. **S5.** `ase::campaign_seed_honoured` reads a seed row as Tcl does and ngspice reads it
+   with `atoi`: `0x10`, `0b101`, `0o17` are refused by the simulator and honoured by the
+   sentence; `08`, `12.5`, `1e3`, `5abc` the other way round. A seed row with no value.
+10. **S4, S6, S7** if cheap: the campaign sentences never see a seed the netlist or the
+    pre-commands set; the tip-of-the-day `run-default-seed` is untrue with a campaign on;
+    `ase::ui::var_find_release` lacks the window check `ase::design_trip_home` has.
+
+The C:
+11. **C2.** The hierarchy list (on the menu: Simulation > Changelog from current
+    hierarchy) and the hierarchical print have none of `hier_instances()`'s guards against
+    a placement or a move under way, and since issue 1916 the parked selection hands the
+    gesture's bits back on a sheet that was cleared. Compare base and clone first. The
+    cure is NOT a refusal: with a gesture under way they park nothing, as
+    `netlist_sel_keep()` does, and behave as on the base build.
+12. **C1.** `hier_psprint()` given up at the file dialog returns without a redraw although
+    its collect pass drew every lower sheet into the pixmap.
+13. **C3.** `propagate_hilights()` looks an instance up before the `type &&` test: reorder.
+
+Decided and not to be built here: a netlist asked while a gesture is under way is not
+refused (Open 1 of issue 1923); the engine's redraw is not guarded against an infinite
+end (Open 3 of issue 1922); the seed sentences keep the words of `receipts/E2-fix.md`
+except where an item above makes one untrue.
+
 ## After the crews (the driver)
 
 One full regression of the clone, at low priority, with the suites of each family that no

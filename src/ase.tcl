@@ -22720,22 +22720,42 @@ proc ase::design_trip_home {sheet path view parked {win {}}} {
 # (op_annot.tcl:1294-1362) cannot perturb the deck the user is about to
 # simulate, and it never raises (op_cards_capture catches everything), so an
 # annotation extra can never break Netlist-and-Run.
+#
+# ISSUE 1923 -- THE SELECTION IS PARKED AROUND THE WHOLE BODY. `xschem netlist`
+# keeps the selection by itself, but the by-product right behind it did not:
+# with "Save device OP parameters" on (the default) ase::op_cards_capture runs
+# op_annot::save_cards, whose walk needs the selection off the sheet, so
+# Netlist > Recreate and Netlist and Run asked at the design's own level still
+# unselected everything. One holder for the netlist and both by-products
+# (op_annot::sel_keep, op_annot::sel_back): the netlister and the walk then find
+# nothing selected and park nothing themselves, and the window is drawn once at
+# the end instead of once behind each. Nothing is parked, and all is as before,
+# when nothing is selected (from a lower sheet ase::with_design_current has the
+# selection already, as a value; so has Find in design) or a gesture is under
+# way. The capture's own bracket in op_annot::save_cards covers the callers
+# that do not pass here.
 proc ase::netlist_in_place {state cell} {
   set rd [ase::rundir $state]
   set nl [file join $rd $cell.spice]
-  file delete -force -- $nl   ;# a stale artifact must not mask a failed netlist
-  xschem netlist -noalert $nl
-  if {![file isfile $nl]} {
-    return -code error "ase: netlist not produced: $nl"
+  set selkept {}
+  if {[llength [info commands ::op_annot::sel_keep]]} {
+    catch {set selkept [::op_annot::sel_keep]}
   }
-  catch {ase::op_cards_capture $state $nl}
-  ## 1435: AND THE SAME BY-PRODUCT, FOR THE CIRCUIT'S OWN FACTS. This is the one
-  ## `xschem netlist` in ASE-L and every arm of ase::netlist ends here, so this
-  ## line is what makes "the precondition banner only ever reads a netlist
-  ## somebody asked for" true BY CONSTRUCTION rather than by convention. It
-  ## records a stamp and a path; ase::netlist_facts_cached does the parsing, once,
-  ## on the first peek.
-  catch {ase::facts_capture $state $nl}
+  set rc [catch {
+    file delete -force -- $nl   ;# a stale artifact must not mask a failed netlist
+    xschem netlist -noalert $nl
+    if {![file isfile $nl]} { error "ase: netlist not produced: $nl" }
+    catch {ase::op_cards_capture $state $nl}
+    ## 1435: AND THE SAME BY-PRODUCT, FOR THE CIRCUIT'S OWN FACTS. This is the one
+    ## `xschem netlist` in ASE-L and every arm of ase::netlist ends here, so this
+    ## line is what makes "the precondition banner only ever reads a netlist
+    ## somebody asked for" true BY CONSTRUCTION rather than by convention. It
+    ## records a stamp and a path; ase::netlist_facts_cached does the parsing, once,
+    ## on the first peek.
+    catch {ase::facts_capture $state $nl}
+  } res opts]
+  if {$selkept ne {}} { catch {::op_annot::sel_back $selkept} }
+  if {$rc} { return -options $opts $res }
   return $nl
 }
 

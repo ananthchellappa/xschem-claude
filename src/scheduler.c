@@ -10082,7 +10082,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         else if(xctx->netlist_type == CAD_SPECTRE_NETLIST)
           err = global_spectre_netlist(hier_netlist, alert);
         else if(xctx->netlist_type == CAD_TEDAX_NETLIST)
-          global_tedax_netlist(hier_netlist, alert);
+          err = global_tedax_netlist(hier_netlist, alert); /* issue 1923: its answer was dropped */
         else
           if(has_x) tcleval("tk_messageBox -type ok -parent [xschem get topwindow] "
                             "-message {Please Set netlisting mode (Options menu)}");

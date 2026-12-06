@@ -31,14 +31,33 @@
 #       (ase::with_design_current, from the design's own level and from a lower
 #       sheet) and Find in design's hold around `xschem netlist -internal`. The
 #       selection is back once, as it was.
-#   W   on a display, two windows on the same sheet: a netlister that ends in
-#       ANOTHER window's context (the abort of issue 1919, Open 1, by a stand-in)
-#       puts nothing into that window; the parked selection is freed.
+#   A   ASE-L's OWN doors, pressed where the user presses them: Netlist >
+#       Recreate and Netlist and Run at the design's own level, with "Save
+#       device OP parameters" on (the default) and off, and from a lower sheet.
+#       Behind the netlist the capture of the OP save cards walks the hierarchy
+#       (op_annot::save_cards), and that walk used to unselect. The selection
+#       is held by ONE holder at a time: the door's bracket in
+#       ase::netlist_in_place, the capture's own bracket when it is called by
+#       itself, the round trip from a lower sheet.
+#   I   a window that holds a word of ui_state while the user does nothing: a
+#       menu command that waits for its first click (MENUSTART) is idle, the
+#       selection is kept and the command still waits; the wire command of
+#       `persistent_command` at rest likewise; with a segment begun (the word of
+#       a wire being drawn) all is as before this issue.
+#   H   the guards of the parking, one row each: the sheet-and-level test of
+#       netlist_sel_back(), the ui_state word it gives back, a value of
+#       `selection_park` with six elements, and the bounds of a polygon's index
+#       in a value (in a process of its own: without the bounds the call ends
+#       the program); and a selection made with `fast`.
+#   W   two windows on the same sheet: a netlister that ends in ANOTHER
+#       window's context (the abort of issue 1919, Open 1, by a stand-in) puts
+#       nothing into that window; the parked selection is freed.
+#   N   Shift-N by its key, the door that does not pass the `netlist` verb.
 #   D   on a display: the window shows the picture it showed before the netlist
 #       (the selection drawn as selected), and the user's next redraw gives that
 #       picture again; the netlist draws the window once more than the same
 #       netlist with nothing selected (the netlister draws the sheet itself,
-#       redraw_hilights(), while the selection is off it); and Shift-N by its key.
+#       redraw_hilights(), while the selection is off it).
 #   E   nothing was saved: the fixture's sheet is the bytes it was written with
 #       and no autosave file stands in the scratch folder or the start folder;
 #       and no netlist of the suite raised a modal box.
@@ -46,7 +65,8 @@
 # Rows read the window AFTER the netlist and after the user's next action. Every
 # "as it was" row has its fixture row (TEST_LESSONS.md, section 1).
 #
-# REGISTERED IN BOTH LISTS: bands D and W need a display.
+# REGISTERED IN BOTH LISTS: band D and three rows of band A need a display (the
+# pictures and the draws, the round trip from a lower sheet, Find in design).
 #
 # Standalone from the repo ROOT, armed (throwaway HOME, never $DISPLAY):
 #   tests/headless/run_suites.sh --nogui test_netlist_keeps_selection_1923
@@ -120,7 +140,7 @@ C {devices/iopin} -100 40 0 0 {name=p2 lab=C}
 C {devices/res} 100 0 0 0 {name=R1 value=4k}
 C {devices/lab_pin} 100 -30 0 0 {name=l1 lab=A}
 C {devices/lab_pin} 100 30 0 0 {name=l2 lab=C}"
-wfile [file join $scratch blk.sch] "$head
+set blk_text "$head
 N 100 -100 100 -30 {}
 N 100 30 100 100 {}
 N 300 100 300 130 {}
@@ -133,6 +153,7 @@ C {devices/lab_pin} 300 190 0 0 {name=l4 lab=B}
 C {colib2/sub.sym} 600 100 0 0 {name=xs}
 C {devices/lab_pin} 560 100 0 0 {name=l0 lab=A}
 C {devices/lab_pin} 640 100 2 0 {name=l1 lab=B}"
+wfile [file join $scratch blk.sch] $blk_text
 set tb_text "$head
 L 4 -300 -150 -200 -150 {}
 B 4 -300 -300 -200 -200 {}
@@ -152,6 +173,25 @@ C {colib/blk.sym} 500 0 0 0 {name=x1}
 C {devices/lab_pin} 460 0 0 0 {name=l5 lab=IN}
 C {devices/lab_pin} 540 0 2 0 {name=l6 lab=0}"
 wfile [file join $scratch tb.sch] $tb_text
+# band A's design: `tbv` is `tb` with a design variable on R1 and the block
+# `blkv` in the place of `blk`; `blkv` is `blk` with the same variable on R3
+fx_sym blkv.sym
+regsub {name=R3 value=2k} $blk_text {name=R3 value=rv} t
+wfile [file join $scratch blkv.sch] $t
+regsub {name=R1 value=1k} $tb_text {name=R1 value=rv} t
+regsub {colib/blk\.sym} $t {colib/blkv.sym} t
+wfile [file join $scratch tbv.sch] $t
+# band H's pair: a top sheet and a block that hold the same numbers of objects
+# (the population test of the parking would else hide the guard under test)
+fx_sym twin.sym
+wfile [file join $scratch tbs.sch] "$tb_text
+C {colib/twin.sym} 500 300 0 0 {name=x9}
+C {devices/lab_pin} 460 300 0 0 {name=l7 lab=IN}
+C {devices/lab_pin} 540 300 2 0 {name=l8 lab=0}"
+wfile [file join $scratch twin.sch] "$tb_text
+C {colib/blk.sym} 500 300 0 0 {name=x9}
+C {devices/lab_pin} 460 300 0 0 {name=l7 lab=A}
+C {devices/lab_pin} 540 300 2 0 {name=l8 lab=B}"
 wfile [file join $scratch tb_erc.sch] "$head
 N 0 -100 0 -30 {}
 C {devices/vsource} 0 0 0 0 {name=V1 value=1}
@@ -171,6 +211,8 @@ set ::library_registry_defs_only 1
 set ::XSCHEM_LIBRARY_PATH {}
 set TOP [file join $scratch tb.sch]
 set ERC [file join $scratch tb_erc.sch]
+set TOPV [file join $scratch tbv.sch]
+set TOPS [file join $scratch tbs.sch]
 set netdir [file join $scratch net]
 file mkdir $netdir
 set FORMATS {spice spectre verilog vhdl tedax}
@@ -245,6 +287,33 @@ proc pick_parts {} {
     xschem select_inside -210 -310 -190 70
     xschem select_inside -10 -110 10 -90
     set ::enable_stretch $keep
+}
+# a schematic point as the pixel an event carries (X_TO_SCREEN, src/xschem.h)
+proc s2p {sx sy} {
+    set z [xschem get zoom]
+    return [list [expr {int(round(($sx + [xschem get xorigin]) / $z))}] [expr {int(round(($sy + [xschem get yorigin]) / $z))}]]
+}
+proc canvas {} {
+    set w .drw
+    catch { set c [xschem get current_win_path] ; if {$c ne {}} { set w $c } }
+    return $w
+}
+proc ev_key {k sx sy {st 0}} { lassign [s2p $sx $sy] x y ; xschem callback [canvas] 2 $x $y $k 0 0 $st }
+proc ev_motion {sx sy} { lassign [s2p $sx $sy] x y ; xschem callback [canvas] 6 $x $y 0 0 0 0 }
+proc ev_press {sx sy} { lassign [s2p $sx $sy] x y ; xschem callback [canvas] 4 $x $y 0 1 0 0 }
+# The user's next two clicks on empty canvas: {the first started a wire, wires
+# the second stored}. The pointer goes by way of a third point: a motion at the
+# pixel of the motion before it is dropped by the engine, and the rubber band
+# would keep the end it had in the row before.
+proc two_clicks {} {
+    set w0 [xschem get wires]
+    ev_motion 300 250
+    ev_press 300 250
+    set u [xschem get ui_state]
+    ev_motion 340 290
+    ev_motion 380 250
+    ev_press 380 250
+    return [list [expr {($u & 1) != 0}] [expr {[xschem get wires] - $w0}]]
 }
 proc netlist_to {name args} {
     set dst [file join $::netdir $name]
@@ -422,15 +491,15 @@ group F {
                 pick_all
                 set a [sel_state]
                 set rc [catch {xschem netlist -noalert {*}$opts [file join $dir f.$fmt]} res]
-                # (the command does not hand on what the tEDAx driver answers)
-                if {$fmt ne {tedax}} { lappend answers [list $rc $res] }
+                lappend answers [list $fmt $rc $res]
                 lappend same [expr {[sel_state] eq $a}]
                 incr written [file exists [file join $dir f.$fmt]]
                 set ::netlist_dir $dir0
             }
         }
-        check "F fixture: $what: no file was written, and the command answered 1 in the four formats whose driver's answer it hands on" \
-            [list [lsort -unique $answers] $written] {{{0 1}} 0}
+        check "F $what: no file was written, and the command answers 1 in each of the five formats, tEDAx among them (its driver's answer used to be dropped)" \
+            [list [lsort -unique $answers] $written] \
+            [list [lsort [lmap f $FORMATS {list $f 0 1}]] 0]
         check "F $what: the selection is the same after it, five formats, hierarchical and current level" \
             $same [lrepeat [llength $same] 1]
     }
@@ -576,12 +645,544 @@ group R {
 }
 
 # =============================================================================
+# A -- ASE-L's own doors, with the capture of the OP save cards behind the netlist
+# =============================================================================
+group A {
+    if {[llength [info procs ::ase::netlist_in_place]] == 0 || [llength [info procs ::op_annot::save_cards]] == 0
+        || [llength [info procs ::ase::ui::do_netlist_recreate]] == 0} {
+        puts "skip: A ASE-L's own doors at the design's level and from a lower sheet (ASE-L or the OP annotation is not loaded here)"
+    } else {
+        # a session on `tbv`; `opp` 0 turns "Save device OP parameters" off, {} leaves
+        # it as a new session has it
+        proc a_session {tag {opp {}}} {
+            set st [ase::state_default]
+            dict set st design [dict create lib colib cell tbv view schematic]
+            dict set st rundir [file normalize [file join $::scratch run_$tag]]
+            dict set st variables [list {name rv value 1k}]
+            dict set st analyses [list {type op enabled 1}]
+            if {$opp ne {}} { dict set st save_op_params $opp }
+            set sp [file join $::scratch $tag.state]
+            ase::state_save $sp $st
+            set key colib/tbv/$tag
+            catch {ase::session_close $key}
+            ase::session_open $key $sp
+            return $key
+        }
+        proc a_stage {eng} {
+            xschem load $::TOPV
+            xschem undo_type $eng
+            xschem set netlist_type spice
+            xschem unselect_all
+        }
+        proc a_reset {} { set ::a_held {} ; set ::a_cards 0 ; set ::a_desc 0 }
+        rename ase::echo ase::echo_1923
+        proc ase::echo {msg {tag {}}} { return 1 }
+        # Spies, each inside its own namespace: how often the capture ran, whether its
+        # walk went down into a block, and what each holder of the selection answered
+        # (1: it parked something). On a build without the holders the list stays empty.
+        a_reset
+        rename ::op_annot::save_cards ::op_annot::save_cards_1923
+        proc ::op_annot::save_cards {} { incr ::a_cards ; return [::op_annot::save_cards_1923] }
+        rename ::op_annot::_descend_to ::op_annot::_descend_to_1923
+        proc ::op_annot::_descend_to {args} { incr ::a_desc ; return [uplevel 1 [linsert $args 0 ::op_annot::_descend_to_1923]] }
+        set a_spy [llength [info procs ::op_annot::sel_keep]]
+        if {$a_spy} {
+            rename ::op_annot::sel_keep ::op_annot::sel_keep_1923
+            proc ::op_annot::sel_keep {} {
+                set r [::op_annot::sel_keep_1923]
+                lappend ::a_held [expr {$r ne {}}]
+                return $r
+            }
+        }
+        check "A fixture: a new session saves the device OP parameters (the option is on unless the user turns it off)" \
+            [ase::op_gate_on [ase::state_get [ase::state_default] save_op_params {}]] 1
+        foreach eng {disk memory} {
+            # the control: the same selection moved with no door before it
+            a_stage $eng
+            pick_all
+            xschem move_objects 40 20
+            set moved [objects]
+            a_stage $eng
+            check "A $eng fixture: a move of the selection changes the sheet" [expr {$moved ne [objects]}] 1
+            foreach {tag opp on} {on {} 1 off 0 0} {
+                set key [a_session a$tag$eng $opp]
+                set nl [file join $scratch run_a$tag$eng tbv.spice]
+                a_stage $eng
+                pick_all
+                set a [list [sel_state] [xschem get modified]]
+                a_reset
+                ase::ui::do_netlist_recreate $key
+                set b [list [sel_state] [xschem get modified]]
+                check "A $eng fixture, option $tag: Netlist > Recreate at the design's own level wrote the netlist; the capture of the OP save cards ran behind it and its walk went down into the blocks (option on), or did not run (option off)" \
+                    [list [file exists $nl] $::a_cards [expr {$::a_desc > 0}] [lindex $a 0 0]] [list 1 $on $on 8]
+                check "A $eng option $tag: after Netlist > Recreate at the design's own level the same objects are selected (how many, each by kind and place, the first-selected one), and the modified flag is the same" \
+                    $b $a
+                check "A $eng option $tag: the selection had one holder: the door's own bracket parked it, and the capture's bracket behind it found nothing to park" \
+                    $::a_held [expr {$on ? {1 0} : {1}}]
+                # the user's next action, each staged by itself
+                a_stage $eng
+                pick_all
+                ase::ui::do_netlist_recreate $key
+                xschem move_objects 40 20
+                check "A $eng option $tag: the user's next move after Netlist > Recreate moves the objects that were selected, as it does with no netlist before it" \
+                    [expr {[objects] eq $moved}] 1
+                a_stage $eng
+                pick_all
+                ase::ui::do_netlist_recreate $key
+                xschem select instance [idx V1]
+                check "A $eng option $tag: one more instance selected after Netlist > Recreate makes nine, the instance and R1 among them" \
+                    [list [xschem get lastsel] [expr {{V1} in [xschem selected_set]}] [expr {{R1} in [xschem selected_set]}]] {9 1 1}
+                a_stage $eng
+                pick_all
+                ase::ui::do_netlist_recreate $key
+                set c0 [counts]
+                xschem delete
+                set c1 [counts]
+                xschem undo
+                check "A $eng option $tag: the user's next Delete after Netlist > Recreate takes the selected instance, wire and text, and Undo brings them back" \
+                    [list [expr {[lindex $c0 0] - [lindex $c1 0]}] [expr {[lindex $c0 1] - [lindex $c1 1]}] \
+                          [expr {[lindex $c0 2] - [lindex $c1 2]}] [expr {[counts] eq $c0}]] {1 1 1 1}
+                catch {ase::session_close $key}
+            }
+            # the capture called by itself: the road of the Create .save file command
+            # (op_annot::write_save_file), which does not pass ASE-L's door
+            a_stage $eng
+            pick_all
+            set a [sel_state]
+            a_reset
+            set rc [catch {op_annot::save_cards} r]
+            set b [sel_state]
+            check "A $eng op_annot::save_cards called by itself: it ran, its walk went down into the blocks, the same objects are selected after it, and its own bracket held them" \
+                [list $rc [expr {$::a_desc > 0}] [expr {$b eq $a}] $::a_held] {0 1 1 1}
+            a_stage $eng
+            pick_all
+            catch {op_annot::save_cards}
+            xschem move_objects 40 20
+            check "A $eng op_annot::save_cards called by itself: the user's next move moves the objects that were selected" \
+                [expr {[objects] eq $moved}] 1
+        }
+        # A gesture under way: nothing is parked, and the door does what it did.
+        # (The disk undo engine only: on the memory engine the netlist that ends
+        # the move leaves its flags on the objects, the item this issue lists as
+        # open, and the capture's walk then meets them.)
+        set key [a_session agest]
+        a_stage disk
+        xschem select instance [idx R1]
+        xschem move_objects start 200 0
+        set u0 [xschem get ui_state]
+        a_reset
+        ase::ui::do_netlist_recreate $key
+        set got [list [expr {($u0 & 32) != 0}] [xschem get ui_state] [xschem get lastsel] [expr {1 in $::a_held}]]
+        xschem unselect_all
+        # the memory engine: only that no holder took up the flags that netlist left
+        a_stage memory
+        xschem select instance [idx R1]
+        xschem move_objects start 200 0
+        a_reset
+        ase::ui::do_netlist_recreate $key
+        lappend got [llength $::a_held] [expr {1 in $::a_held}]
+        xschem unselect_all
+        catch {ase::session_close $key}
+        check "A the limit, as before this issue: Netlist > Recreate asked while a move is under way ends the move, nothing is selected after it and no holder parked anything; on the memory undo engine both holders were asked and neither parked anything" \
+            $got {1 0 0 0 2 0}
+        # A menu command waits for its first click (`xschem wire` with no
+        # coordinates): the window is idle for the door, the selection is held.
+        # (What the command does afterwards is band I's; behind this door the
+        # capture's walk ends it, with and without a selection.)
+        set key [a_session await]
+        a_stage disk
+        pick_all
+        xschem wire
+        set a [sel_state]
+        a_reset
+        ase::ui::do_netlist_recreate $key
+        set b [sel_state]
+        xschem abort_operation
+        catch {ase::session_close $key}
+        check "A a menu command waits for its first click when Netlist > Recreate is asked: the door's bracket holds the selection and the same objects are selected after it" \
+            [list [lindex $a 4] $::a_held [expr {[lrange $b 0 3] eq [lrange $a 0 3]}]] {65544 {1 0} 1}
+        # A walk that leaves the window on another sheet (stand-ins: the walk goes
+        # down into the block and stops there, and the way back is not taken). The
+        # block holds the same numbers of objects as the sheet above it, so only
+        # the holder's own test of where the window stands keeps the selection
+        # off the block's objects.
+        rename ::op_annot::_walk ::op_annot::_walk_1923
+        proc ::op_annot::_walk {root idx block} { xschem descend -inst x9 ; return }
+        rename ::op_annot::_unwind ::op_annot::_unwind_1923
+        proc ::op_annot::_unwind {entry} { return }
+        xschem load $TOPS
+        xschem set netlist_type spice
+        pick_all
+        set n0 [xschem get lastsel]
+        a_reset
+        set rc [catch {op_annot::save_cards_1923} r]
+        set got [list $n0 $rc [file tail [xschem get schname]] [xschem get currsch] [xschem get lastsel]]
+        rename ::op_annot::_unwind {}
+        rename ::op_annot::_unwind_1923 ::op_annot::_unwind
+        rename ::op_annot::_walk {}
+        rename ::op_annot::_walk_1923 ::op_annot::_walk
+        xschem unselect_all
+        while {[xschem get currsch] > 0} { xschem go_back }
+        check "A a walk that leaves the window on another sheet, one with the same numbers of objects: the eight objects of the sheet it left are not marked selected there" \
+            $got {8 0 twin.sch 1 0}
+
+        # The session of the rows below; on a display with its window open, as the
+        # user has it. Netlist and Run needs no window: the run is started, and its
+        # end is met, by the session.
+        set key [a_session awin]
+        if {$GUI} {
+            set top [ase::ui::open $key colib tbv awin]
+            wm geometry $top +1000+500
+            update
+        }
+        # Netlist and Run
+        if {[auto_execok ngspice] eq {}} {
+            puts "skip: A Netlist and Run at the design's own level (no ngspice on PATH)"
+        } else {
+            foreach eng {disk memory} {
+                a_stage $eng
+                pick_all
+                set a [sel_state]
+                set ::r_done 0
+                rename ase::ui::run_finished ase::ui::run_finished_1923
+                proc ase::ui::run_finished {args} {
+                    set r [uplevel 1 [linsert $args 0 ase::ui::run_finished_1923]]
+                    set ::r_done 1
+                    return $r
+                }
+                a_reset
+                ase::ui::do_run $key
+                update
+                set b [sel_state]
+                # a bounded wait for the end of the run, not a sleep
+                set t [after 300000 {set ::r_done timeout}]
+                if {$::r_done eq 0} { vwait ::r_done }
+                after cancel $t
+                update
+                set c [sel_state]
+                rename ase::ui::run_finished {}
+                rename ase::ui::run_finished_1923 ase::ui::run_finished
+                set c0 [counts]
+                xschem delete
+                set c1 [counts]
+                xschem undo
+                check "A $eng Netlist and Run at the design's own level: the capture ran and the run came to its end; the same objects are selected right after the button and after the run's end; the user's next Delete takes the selected instance, wire and text, and Undo brings them back" \
+                    [list $::a_cards $::r_done [expr {$b eq $a}] [expr {$c eq $a}] [expr {[lindex $c0 0] - [lindex $c1 0]}] \
+                          [expr {[lindex $c0 1] - [lindex $c1 1]}] [expr {[lindex $c0 2] - [lindex $c1 2]}] [expr {[counts] eq $c0}]] {1 1 1 1 1 1 1 1}
+            }
+        }
+        if {!$GUI} {
+            puts "skip: A Netlist > Recreate asked from a lower sheet with the capture behind it (no display: without one ASE-L loads the design instead of making the round trip)"
+            puts "skip: A the window shows the picture it showed before Netlist > Recreate (no display: there are no pixels and the draw count cannot move)"
+            puts "skip: A Find in design, then Netlist > Recreate (no display: Find answers only for a session whose window is open)"
+        } else {
+            # the picture, and how often the window is drawn
+            foreach eng {disk memory} {
+                a_stage $eng
+                xschem zoom_box -350 -350 700 250
+                update ; xschem redraw ; update
+                set d0 [xschem get drawcount]
+                ase::ui::do_netlist_recreate $key
+                set dn [expr {[xschem get drawcount] - $d0}]
+                update
+                pick_all
+                update ; xschem redraw ; update
+                xschem window_snapshot take 1
+                set a [sel_state]
+                set d0 [xschem get drawcount]
+                ase::ui::do_netlist_recreate $key
+                set ds [expr {[xschem get drawcount] - $d0}]
+                update
+                xschem window_snapshot take 2
+                set b [sel_state]
+                xschem redraw ; update
+                xschem window_snapshot take 3
+                check "A $eng the window shows the picture it showed before Netlist > Recreate, and the user's next redraw gives that picture again (pixels that differ, twice); the door drew the window once more than the same door with nothing selected" \
+                    [list [expr {$b eq $a}] [lindex [xschem window_snapshot diff 1 2] 0] [lindex [xschem window_snapshot diff 1 3] 0] [expr {$ds - $dn}]] {1 0 0 1}
+                xschem window_snapshot free
+            }
+            # from a lower sheet: the round trip holds the selection, as a value
+            proc a_low {} {
+                xschem load $::TOPV
+                xschem set netlist_type spice
+                xschem descend -inst x1
+                xschem set readonly 0
+                xschem unselect_all
+                xschem select instance [idx R3]
+                xschem select wire 1
+                xschem select pin [idx R1] 0
+            }
+            a_low
+            xschem move_objects 40 20
+            set lowmoved [objects]
+            a_low
+            set a [sel_state]
+            a_reset
+            ase::ui::do_netlist_recreate $key
+            update
+            set b [sel_state]
+            set where [file tail [xschem get schname]]
+            xschem move_objects 40 20
+            check "A Netlist > Recreate asked from a lower sheet: the capture ran on the design's sheet, the user is back on the block's sheet with the three objects selected, neither bracket parked anything (the round trip holds the selection), and the next move moves the same objects" \
+                [list $where $::a_cards [lindex $a 0] [expr {$b eq $a}] $::a_held [expr {[objects] eq $lowmoved}]] {blkv.sch 1 3 1 {0 0} 1}
+            # Find in design selects what it found; a Recreate after it
+            xschem load $TOPV
+            xschem set netlist_type spice
+            xschem unselect_all
+            if {[llength [info procs ::ase::ui::var_find]] == 0} {
+                puts "skip: A Find in design, then Netlist > Recreate (ase::ui::var_find is not there)"
+            } else {
+                set r1 [ase::ui::var_find $key 0 rv] ; update
+                set s1 [lsort [xschem selected_set]]
+                ase::ui::do_netlist_recreate $key ; update
+                set s2 [list [xschem get lastsel] [lsort [xschem selected_set]]]
+                set r2 [ase::ui::var_find $key 1 rv] ; update
+                check "A Find in design, then Netlist > Recreate: the instance Find selected on the design's sheet is still the one selection, and Find next goes on into the block" \
+                    [list $r1 $s1 $s2 $r2 [file tail [xschem get schname]] [lsort [xschem selected_set]]] {1 R1 {1 R1} 1 blkv.sch R3}
+            }
+            xschem unselect_all
+            catch {ase::ui::close $key}
+        }
+        catch {ase::session_close $key}
+        if {$a_spy} {
+            rename ::op_annot::sel_keep {}
+            rename ::op_annot::sel_keep_1923 ::op_annot::sel_keep
+        }
+        rename ::op_annot::_descend_to {}
+        rename ::op_annot::_descend_to_1923 ::op_annot::_descend_to
+        rename ::op_annot::save_cards {}
+        rename ::op_annot::save_cards_1923 ::op_annot::save_cards
+        rename ase::echo {}
+        rename ase::echo_1923 ase::echo
+        xschem load $TOP
+    }
+}
+
+# =============================================================================
+# I -- a window that holds a word of ui_state while the user does nothing
+# =============================================================================
+group I {
+    # A menu command that waits for its first click: `xschem wire` with no
+    # coordinates is the menu's Insert wire. Nothing is begun.
+    set got {} ; set nxt {}
+    foreach eng {disk memory} {
+        foreach {fmt road} {spice hier verilog nohier spice keyN} {
+            stage $eng $fmt
+            xschem zoom_full
+            xschem select instance [idx R1]
+            xschem select wire 0
+            xschem wire
+            set a [sel_state]
+            switch -- $road {
+                hier   { netlist_to i.$eng.$fmt.$road }
+                nohier { netlist_to i.$eng.$fmt.$road -nohier }
+                keyN   {
+                    set dir0 $::netlist_dir
+                    set ::netlist_dir $netdir
+                    ev_key 78 600 250
+                    set ::netlist_dir $dir0
+                }
+            }
+            set b [sel_state]
+            lappend got [list [lindex $a 0] [lindex $a 4] [expr {$b eq $a}]]
+            # the user's next clicks: the first starts the wire, the second places it
+            lappend nxt [two_clicks]
+            xschem abort_operation
+        }
+    }
+    check "I a menu command waits for its first click and two objects are selected: after the netlist the same objects are selected and the command still waits (hierarchical, Verilog current level, Shift-N; both undo engines)" \
+        $got [lrepeat 6 {2 65544 1}]
+    check "I the command that waited still does its work: the user's next click starts the wire and the one after it places it" \
+        $nxt [lrepeat 6 {1 1}]
+    # The wire command of persistent_command. At rest (a wire drawn, then Esc) no
+    # word of ui_state is up and the next click starts a wire. With a segment
+    # placed and no Esc the next one is begun at the click: the word of a wire
+    # being drawn, and that stays as before this issue.
+    set keep [expr {[info exists ::persistent_command] ? $::persistent_command : 0}]
+    set rest {} ; set chained {}
+    foreach eng {disk memory} {
+        stage $eng spice
+        xschem zoom_full
+        set ::persistent_command 1
+        ev_key 119 300 150 ; ev_motion 380 150 ; ev_press 380 150 ; ev_key 65307 600 250
+        xschem select instance [idx R1]
+        xschem select wire 0
+        set a [sel_state]
+        netlist_to i.$eng.rest
+        set b [sel_state]
+        lappend rest [list [lindex $a 0] [lindex $a 4] [expr {$b eq $a}] {*}[two_clicks]]
+        ev_key 65307 600 250
+        set ::persistent_command 0
+        stage $eng spice
+        xschem zoom_full
+        xschem select instance [idx R1]
+        xschem select wire 0
+        set ::persistent_command 1
+        ev_key 119 300 150 ; ev_motion 380 150 ; ev_press 380 150
+        set u0 [xschem get ui_state]
+        netlist_to i.$eng.chained
+        lappend chained [list $u0 [xschem get ui_state] [xschem get lastsel]]
+        ev_key 65307 600 250
+        set ::persistent_command 0
+    }
+    set ::persistent_command $keep
+    check "I the persistent wire command at rest (a wire drawn, then Esc) with two objects selected: after the netlist the same objects are selected, the next click starts a wire and the one after it places it" \
+        $rest {{2 8 1 1 1} {2 8 1 1 1}}
+    check "I the limit, as before this issue: with a segment placed and the next one begun at the click (the word of a wire being drawn) a hierarchical netlist ends it and unselects" \
+        $chained {{9 0 0} {9 0 0}}
+    xschem unselect_all
+}
+
+# =============================================================================
+# H -- the guards of the parking
+# =============================================================================
+group H {
+    # (1) The driver comes back in the same window on ANOTHER sheet that holds the
+    # same numbers of objects. Stand-in: the Tcl proc `netlist`, which the driver
+    # calls before it returns, goes down into the block.
+    set got {}
+    foreach eng {disk memory} {
+        stage $eng spice $TOPS
+        pick_all
+        set n0 [xschem get lastsel]
+        rename ::netlist ::netlist_1923
+        proc ::netlist {args} {
+            set r [uplevel #0 [linsert $args 0 ::netlist_1923]]
+            xschem descend -inst x9
+            return $r
+        }
+        set n [netlist_to h.$eng.sheet -nohier]
+        rename ::netlist {}
+        rename ::netlist_1923 ::netlist
+        lappend got [list $n0 [lindex $n 0] [file tail [xschem get schname]] [xschem get currsch] [xschem get lastsel]]
+        xschem unselect_all
+        while {[xschem get currsch] > 0} { xschem go_back }
+    }
+    check "H a netlister that comes back on another sheet of the same window, one with the same numbers of objects: the eight objects of the sheet it left are not marked selected on this one (both undo engines)" \
+        $got {{8 0 twin.sch 1 0} {8 0 twin.sch 1 0}}
+    # (2) While the netlist runs the window takes up a command (the stand-in asks
+    # for the menu's Insert wire): afterwards the window still holds it.
+    set got {}
+    foreach eng {disk memory} {
+        stage $eng spice
+        xschem select instance [idx R1]
+        xschem select wire 0
+        set u0 [xschem get ui_state]
+        rename ::netlist ::netlist_1923
+        proc ::netlist {args} {
+            set r [uplevel #0 [linsert $args 0 ::netlist_1923]]
+            xschem wire
+            set ::h_mid [xschem get ui_state]
+            return $r
+        }
+        netlist_to h.$eng.word -nohier
+        rename ::netlist {}
+        rename ::netlist_1923 ::netlist
+        lappend got [list $u0 $::h_mid [xschem get ui_state] [xschem get lastsel]]
+        xschem abort_operation
+        xschem unselect_all
+    }
+    check "H a command the window took up while the netlist ran is still up after it, beside the selection: the word that says something is selected is given back, the rest is the window's (both undo engines)" \
+        $got {{8 65536 65544 2} {8 65536 65544 2}}
+    # (3) Objects selected with `fast`: the selection array is not built yet when
+    # the netlist is asked (no command that reads the selection in between). A row
+    # about that selector; it does NOT hold the rebuild at the head of
+    # netlist_sel_keep(): the `select` verb sets the engine's word for
+    # "something is selected" itself, and the row is green with the rebuild out.
+    set got {}
+    foreach eng {disk memory} {
+        stage $eng spice
+        xschem select instance [idx R1] fast
+        xschem select wire 0 fast
+        netlist_to h.$eng.fast
+        lappend got [list [xschem get lastsel] [lsort [lmap r [xschem selection] {lindex $r 0}]]]
+    }
+    check "H two objects selected with `fast` (the selection array not built yet) are selected after a hierarchical netlist (both undo engines)" \
+        $got {{2 {instance wire}} {2 {instance wire}}}
+    # (4) A value of `xschem selection_park` with six elements, as a build before
+    # this issue gave it: read, with the partly selected polygon left unselected.
+    stage disk spice
+    pick_parts
+    set a [sel_state]
+    set v [xschem selection_park]
+    set rc [catch {xschem selection_unpark [lrange $v 0 5]} r]
+    set b [sel_state]
+    check "H a parked selection with six elements (no polygon points) is read: every part is back but the polygon of which two points were selected" \
+        [list [llength $v] $rc $r [expr {{poly} in [sel_kinds $a]}] [expr {[lindex $a 0] - [lindex $b 0]}] [expr {{poly} in [sel_kinds $b]}] \
+              [lmap k {rect line wire} {expr {$k in [sel_kinds $b]}}]] {7 0 1 1 1 0 {1 1 1}}
+    xschem unselect_all
+    # (5) The index of a polygon in a value: one past the last, far past it, below
+    # zero. Each call in a process of its own (netlist_keeps_selection_child.tcl):
+    # without the bounds the call writes outside its table and ends the program.
+    set child [file join $here netlist_keeps_selection_child.tcl]
+    set xbin [info nameofexecutable]
+    set ::env(NKS_SHEET) $TOP
+    set ::env(NKS_DEFS) [file join $scratch library.defs]
+    set got {}
+    foreach case {ok edge far neg} {
+        set ::env(NKS_CASE) $case
+        set logf [file join $scratch child.$case.log]
+        file delete -force $logf
+        set rc -1
+        if {![catch {exec sh -c "timeout 120 $xbin --nogui --pipe -q --nolog --norecent --script $child >$logf 2>&1 ; echo RC=\$?"} out]} {
+            foreach l [split $out \n] { if {[string match RC=* $l]} { set rc [string range $l 3 end] } }
+        }
+        set said {}
+        if {[file exists $logf]} {
+            foreach l [split [rfile $logf] \n] { if {[string match "NKS *" $l]} { lappend said [string range $l 4 end] } }
+        }
+        lappend got [list $case $rc $said]
+    }
+    foreach k {NKS_SHEET NKS_DEFS NKS_CASE} { unset -nocomplain ::env($k) }
+    check "H a value whose polygon index is the sheet's own is taken (the control), and one whose index is one past the last polygon, far past it or below zero is refused with nothing selected: the program is alive to its last line each time" \
+        $got {{ok 0 {{polys 1 parts 5} {rc 0 answer 1 selected 5} end}} {edge 0 {{polys 1 parts 5} {rc 1 refused 1 selected 0} end}} {far 0 {{polys 1 parts 5} {rc 1 refused 1 selected 0} end}} {neg 0 {{polys 1 parts 5} {rc 1 refused 1 selected 0} end}}}
+}
+
+# =============================================================================
+# N -- Shift-N, the key: the door that does not pass the `netlist` verb
+# =============================================================================
+group N {
+    set kdir [file join $scratch d_keydir]
+    file mkdir $kdir
+    set dir0 $::netlist_dir
+    set keyed {}
+    foreach eng {disk memory} {
+        foreach fmt {spice verilog} {
+            stage $eng $fmt
+            set ::netlist_dir $kdir
+            foreach f [glob -nocomplain -directory $kdir *] { file delete -force $f }
+            pick_all
+            if {$GUI} {
+                update ; xschem redraw ; update
+                xschem window_snapshot take 1
+            }
+            set a [sel_state]
+            xschem callback [canvas] 2 0 0 78 0 0 0
+            set pix -
+            if {$GUI} {
+                update
+                xschem window_snapshot take 2
+                set pix [lindex [xschem window_snapshot diff 1 2] 0]
+                xschem window_snapshot free
+            }
+            lappend keyed [list [llength [glob -nocomplain -directory $kdir tb.*]] [lindex $a 0] [expr {[sel_state] eq $a}] $pix]
+        }
+    }
+    set ::netlist_dir $dir0
+    file delete -force $kdir
+    if {!$GUI} {
+        puts "skip: N the window shows the picture from before Shift-N (no display: there are no pixels)"
+    }
+    check "N Shift-N by its key wrote its netlist and the eight objects are selected after it (SPICE and Verilog, both undo engines); on a display the window shows the picture from before" \
+        $keyed [lrepeat 4 [list 1 8 1 [expr {$GUI ? 0 : {-}}]]]
+}
+
+# =============================================================================
 # D -- on a display
 # =============================================================================
 group D {
     if {!$GUI} {
         puts "skip: D the window shows the picture it showed before the netlist (no display: there are no pixels and the draw count cannot move)"
-        puts "skip: D Shift-N, the current-level netlist by its key (no display: a key needs a window)"
     } else {
         foreach eng {disk memory} {
             foreach {fmt road opts} {spice hier {} verilog nohier -nohier} {
@@ -612,34 +1213,6 @@ group D {
                 xschem window_snapshot free
             }
         }
-        # Shift-N, the key: the door that does not pass the `netlist` verb
-        set kdir [file join $scratch d_keydir]
-        file mkdir $kdir
-        set dir0 $::netlist_dir
-        set keyed {}
-        foreach eng {disk memory} {
-            foreach fmt {spice verilog} {
-                stage $eng $fmt
-                set ::netlist_dir $kdir
-                foreach f [glob -nocomplain -directory $kdir *] { file delete -force $f }
-                pick_all
-                update ; xschem redraw ; update
-                xschem window_snapshot take 1
-                set a [sel_state]
-                set kwin .drw
-                catch { set w [xschem get current_win_path]; if {$w ne {}} { set kwin $w } }
-                xschem callback $kwin 2 0 0 78 0 0 0
-                update
-                xschem window_snapshot take 2
-                lappend keyed [list [llength [glob -nocomplain -directory $kdir tb.*]] [lindex $a 0] [expr {[sel_state] eq $a}] \
-                                    [lindex [xschem window_snapshot diff 1 2] 0]]
-                xschem window_snapshot free
-            }
-        }
-        set ::netlist_dir $dir0
-        file delete -force $kdir
-        check "D Shift-N by its key wrote its netlist, the eight objects are selected after it and the window shows the picture from before (SPICE and Verilog, both undo engines)" \
-            $keyed {{1 8 1 0} {1 8 1 0} {1 8 1 0} {1 8 1 0}}
     }
 }
 
@@ -647,45 +1220,43 @@ group D {
 # W -- the driver ends in another window's context
 # =============================================================================
 group W {
-    if {!$GUI} {
-        puts "skip: W a netlister that ends in another window's context puts nothing into it (no display: there is one window only)"
-    } else {
-        stage disk spice
-        xschem select instance [idx V1]
-        update
-        set W1 [xschem get current_win_path]
-        set a [sel_state]
-        xschem new_schematic create 1 $TOP ; update
-        set W2 [xschem get current_win_path]
-        xschem undo_type disk
-        xschem set netlist_type spice
-        pick_all
-        set n2 [xschem get lastsel]
-        # The driver hands its file to the Tcl proc `netlist` before it returns.
-        # This stand-in runs that proc and then leaves the OTHER window current,
-        # which is how the netlister of issue 1919 (Open 1) comes back. A
-        # current-level netlist: its driver reads no sheet back after that.
-        set ::w_other $W1
-        rename ::netlist ::netlist_1923
-        proc ::netlist {args} {
-            set r [uplevel #0 [linsert $args 0 ::netlist_1923]]
-            xschem new_schematic switch $::w_other
-            return $r
-        }
-        set n [netlist_to w.nohier -nohier]
-        rename ::netlist {}
-        rename ::netlist_1923 ::netlist
-        set now [xschem get current_win_path]
-        set b [sel_state]
-        xschem new_schematic switch $W2
-        set left [xschem get lastsel]
-        xschem new_schematic destroy $W2 force ; update
-        check "W fixture: two windows on the same sheet, one instance selected in the first and eight objects in the second; the netlist asked in the second came back with the first one current" \
-            [list [expr {$W1 ne $W2}] [lindex $a 0] $n2 [lindex $n 0] [expr {$now eq $W1}]] {1 1 8 0 1}
-        check "W the window the netlister ended in keeps its own selection: nothing of the other window's is put into it" $b $a
-        check "W the window the netlist was asked in has nothing selected then: what was parked is freed, not handed to another window" $left 0
-        xschem unselect_all
+    # Both arms: without a display a second context exists too, and the stand-in
+    # runs there (the abort it stands for needs a display).
+    stage disk spice
+    xschem select instance [idx V1]
+    update
+    set W1 [xschem get current_win_path]
+    set a [sel_state]
+    xschem new_schematic create 1 $TOP ; update
+    set W2 [xschem get current_win_path]
+    xschem undo_type disk
+    xschem set netlist_type spice
+    pick_all
+    set n2 [xschem get lastsel]
+    # The driver hands its file to the Tcl proc `netlist` before it returns.
+    # This stand-in runs that proc and then leaves the OTHER window current,
+    # which is how the netlister of issue 1919 (Open 1) comes back. A
+    # current-level netlist: its driver reads no sheet back after that.
+    set ::w_other $W1
+    rename ::netlist ::netlist_1923
+    proc ::netlist {args} {
+        set r [uplevel #0 [linsert $args 0 ::netlist_1923]]
+        xschem new_schematic switch $::w_other
+        return $r
     }
+    set n [netlist_to w.nohier -nohier]
+    rename ::netlist {}
+    rename ::netlist_1923 ::netlist
+    set now [xschem get current_win_path]
+    set b [sel_state]
+    xschem new_schematic switch $W2
+    set left [xschem get lastsel]
+    xschem new_schematic destroy $W2 force ; update
+    check "W fixture: two windows on the same sheet, one instance selected in the first and eight objects in the second; the netlist asked in the second came back with the first one current" \
+        [list [expr {$W1 ne $W2}] [lindex $a 0] $n2 [lindex $n 0] [expr {$now eq $W1}]] {1 1 8 0 1}
+    check "W the window the netlister ended in keeps its own selection: nothing of the other window's is put into it" $b $a
+    check "W the window the netlist was asked in has nothing selected then: what was parked is freed, not handed to another window" $left 0
+    xschem unselect_all
 }
 
 # =============================================================================

@@ -437,6 +437,9 @@ int global_verilog_netlist(int global, int alert)  /* netlister driver */
   * push_undo() made above is taken off here (undo_push_drop(), netlist.c): the user's next
   * Undo takes their last edit, and what they had undone can still be redone */
  if(!global) undo_push_drop(undo_ptrs);
+ /* issue 1923: the table of the blocks met is freed inside `if(global)` above; a
+  * current-level run made it too (str_hash_init()) and kept it, every time */
+ if(!global) str_hash_free(&subckt_table);
  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
  return err;
 }

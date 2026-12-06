@@ -1274,10 +1274,23 @@ static void hier_win_back(void *kept, int redraw)
  *  - nothing is selected (also after `xschem selection_park`: ASE-L's Find and the round
  *    trip of ase::with_design_current park the selection themselves, so nothing is put back
  *    twice);
- *  - a gesture is under way (a move, a copy, a drawing, a selection box, a menu command that
- *    waits for its click: any bit of xctx->ui_state beside SELECTION). A hierarchical
- *    netlist ends such a gesture, as before; to keep it alive over a sheet that is read back
- *    is not this issue.
+ *  - a gesture is under way (a move, a copy, a drawing, a selection box: any bit of
+ *    xctx->ui_state beside SELECTION and MENUSTART). A hierarchical netlist ends such a
+ *    gesture, as before; to keep it alive over a sheet that is read back is not this issue.
+ *
+ * A MENU COMMAND THAT WAITS FOR ITS FIRST CLICK (MENUSTART alone; which command is in
+ * xctx->ui_state2) is not a gesture: nothing is begun, no object rides the pointer and no
+ * rubber band is up. The window is idle for this purpose: with the selection parked the
+ * driver meets what it meets when such a command waits and nothing is selected, where its
+ * unselect_all() leaves ui_state alone (it zeroes the word only with something selected), and
+ * netlist_sel_back() gives the SELECTION bit back beside the word the window holds then. So
+ * the selection is kept AND the command still waits: the next click starts the wire, or the
+ * move of what is selected. Without the parking the netlist unselected and dropped the
+ * command (ui_state zeroed).
+ * NOT the wire command of `persistent_command` after a segment was placed: new_wire(PLACE)
+ * begins the next segment at the click, so STARTWIRE stays up with a rubber band behind the
+ * pointer, the very word of a wire being drawn, and it is left as before. That command AT
+ * REST (after Esc: xctx->last_command, no bit of ui_state) is parked like any idle window.
  *
  * netlist_sel_back() puts the selection back only into the window's context it was taken
  * from, showing the sheet it was taken from at the same level. A driver that ends in another
@@ -1300,7 +1313,7 @@ void *netlist_sel_keep(void)
 
   rebuild_selected_array();
   if(!(xctx->ui_state & SELECTION) && !xctx->lastsel && !xctx->pin_sel_active) return NULL;
-  if(xctx->ui_state & ~SELECTION) return NULL;
+  if(xctx->ui_state & ~(SELECTION | MENUSTART)) return NULL;
   k = my_calloc(_ALLOC_ID_, 1, sizeof(Netlist_sel));
   k->ctx = xctx;
   k->currsch = xctx->currsch;

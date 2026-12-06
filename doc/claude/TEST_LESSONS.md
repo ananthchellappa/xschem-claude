@@ -354,6 +354,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   before any arm, so both came back clean with an unbounded read behind them (issue 1719,
   band `R`). A leg that says what state the call was made in (`OPB rawfile ...`) keeps the
   row from passing that way.
+- **A row that drives the engine's verb does not press the product's door** (issue 1923,
+  the close pass). The rows for "ASE-L's netlist keeps the selection at the design's own
+  level" called `ase::with_design_current` with a script of their own that ran
+  `xschem netlist`, so the by-product ASE-L runs behind its netlist (the capture of the OP
+  save cards, whose walk unselected) was never reached, and the suite was green while
+  Netlist > Recreate and Netlist and Run unselected everything with the default
+  settings. Press the door the user presses (`ase::ui::do_netlist_recreate`,
+  `ase::ui::do_run`), with the settings a new session has, and hold in a fixture row that
+  the by-product ran (a counter on `op_annot::save_cards` and on its descents).
+- **Two holders that each keep a thing hide the removal of either**: with the door's
+  bracket or the capture's bracket taken out, the selection was still kept by the other.
+  Each got a row about what only it does (which holder parked, in order; the capture
+  called by itself; the draws on a display).
 - **A row that says "the window is as it was" must hand the old code something to
   change.** Row `V2` of `test_sod_rect_toggle_1907` (an empty Direct Plot leaves an open
   viewer alone) stayed green with the guard taken out until the results file was written
@@ -1036,6 +1049,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (`shown` in `test_own_hilight_stays_1918`). Give the highlights under test layers of
   their own (`-layer`): a style of the cursor resolves to a layer too, and the drill row
   of that suite found the drill's first style on the layer it had chosen.
+- **A motion handed to `xschem callback` at the pixel of the motion before it is
+  dropped**, so a rubber band keeps the end it had. Two rows that each start a wire and
+  place it by clicks at the same two points store the wire in the first row only: in the
+  second the rubber never left the start point and the click stores nothing (issue
+  1923, band I; green alone, red in a loop). Take the pointer by way of a third point
+  before the last click (`two_clicks` in `test_netlist_keeps_selection_1923`).
+- **Shift-N, a click and a key can be driven without a display**: `xschem callback
+  <canvas> 2|4|6 ...` runs the editor's handler under `--nogui` too, and
+  `xschem new_schematic create` makes a second context there. A `skip:` line that says
+  "a key needs a window" or "there is one window only" is to be measured before it is
+  written (issue 1923: both were untrue, and two bands had no row on that arm).
 - **A netlist marks every net with one connection, and a wire an earlier row drew is
   one.** Row `R6` of that suite expected the table to hold the one row under test after
   `xschem netlist` and found three more: the wires its undo rows had drawn in the air.

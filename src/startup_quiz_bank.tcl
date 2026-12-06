@@ -587,11 +587,14 @@ startup_quiz::add netlist-keeps-selection {
   ok  false
   why {It did. Since issue 1923 the same objects are selected before and after a netlist,
        in all five formats, hierarchical or of the current sheet only, also when the netlist
-       fails or stops on an ERC error. The one case left: a hierarchical netlist asked while
-       a move or a copy is under way still ends it and unselects, so drop the move first.}
+       fails or stops on an ERC error, and behind ASE-L's Netlist and Run with the device OP
+       parameters saved. The one case left: a hierarchical netlist asked while a move or a
+       copy is under way still ends it and unselects, so drop the move first.}
   proof {[P_has src/scheduler.c {sel_kept = netlist_sel_keep();}] && [P_has src/scheduler.c {netlist_sel_back(sel_kept);}]
          && [P_has src/callback.c {netlist_sel_back(sel_kept);}] && [P_has src/spice_netlist.c {void netlist_sel_back(void *kept)}]
-         && [P_has src/spice_netlist.c {if(xctx->ui_state & ~SELECTION) return NULL;}]}
+         && [P_has src/spice_netlist.c {if(xctx->ui_state & ~(SELECTION | MENUSTART)) return NULL;}]
+         && [P_order src/ase.tcl {catch {set selkept [::op_annot::sel_keep]}} {catch {::op_annot::sel_back $selkept}}]
+         && [P_order src/op_annot.tcl {set selkept [::op_annot::sel_keep]} {::op_annot::sel_back $selkept}]}
 }
 
 # --------------------------------------------------------------- Windows and tabs

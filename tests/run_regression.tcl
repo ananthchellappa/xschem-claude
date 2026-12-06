@@ -411,8 +411,13 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## hierarchical, current level and `-internal`, on both undo engines, with the
 ## bytes of the netlist; the user's next select, move, Delete and Undo; a
 ## selection of parts (ends, sides, points of a polygon); a netlist that fails;
-## a move under way; ASE-L's round trip and Find's hold. The pictures and the
-## Shift-N key print LOWERCASE `skip:` lines here and run on the display arm.
+## a move under way; ASE-L's round trip and Find's hold; and, since the close
+## pass, Netlist > Recreate pressed at the design's own level with the capture
+## of the OP save cards behind it, a menu command that waits for its click, the
+## guards of the parking (one call in a process of its own), a netlister that
+## ends in another context, Shift-N by its key, and Netlist and Run to the end
+## of its run. The pictures, the draws, the door from a lower sheet and Find
+## in design print LOWERCASE `skip:` lines here and run on the display arm.
 ## `headless/test_wave_fit_zoom_undo_1922` IS IN BOTH LISTS, registered in the
 ## commit that creates it (issue 1922, two rulings on issue 1917: after View >
 ## Fit the axes are automatic, and every zoom of the viewer is a step of its undo
@@ -1648,8 +1653,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## a step on X or on Y (an automatic Y is still automatic): the result file is
 ## written again and loaded as a run loads it.
 ## `headless/test_netlist_keeps_selection_1923` IS ALSO IN `hcases` (see the note
-## there): this arm adds the picture of the window before and after the netlist,
-## the draws it took, and Shift-N by its key.
+## there): this arm adds the picture of the window before and after the netlist
+## and after Shift-N, the draws it took, and ASE-L's session window: Netlist >
+## Recreate from a lower sheet, Find in design and then Recreate.
 ## `headless/test_wave_fit_zoom_undo_1922` IS ALSO IN `hcases` (see the note
 ## there): this arm drives the real viewer's canvas: View > Fit and the f key,
 ## right-button boxes, a left-button drag over the X numbers, a right-button drag
