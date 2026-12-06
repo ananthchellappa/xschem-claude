@@ -277,3 +277,123 @@ Files of the close pass: `src/xinit.c` (`redraw_owed[]`, the note in `switch_win
 `src/scheduler.c` (the `exit` arm, `window_release()`), the two suites, issue 1924,
 `doc/claude/TEST_LESSONS.md`, this receipt. `src/callback.c` unchanged.
 
+## Repair of the close pass
+
+After the verifier's second look (`verify_N.md`, "Second look: the close pass", on
+`0afb7f7d2`). 08:15 to 08:50 (35 minutes of the 40). Uncommitted. Probes: `vc2.tcl` (the verifier's `c2.tcl`
+pointed at my folder), `vq.tcl` (steps more: `forceexit`, `forcequit`, a second Quit after
+the alert, `P_ONE=1` for one window); logs `/home/analog/gbs15/N/rp/after_*.log`; the
+"before" of each state is the verifier's own log of the close-pass build
+(`/home/analog/gbs15/Nv/logs/n_c2_*.log`) and of the reference build (`a_c2_*.log`).
+
+**What was wrong.** `window_close_refused()` asked the window's count. The count is up
+under every dialog and every foreground wait, so Quit and the close button were refused
+during a foreground simulation, an ASE-L wait, a file dialog and the text dialog, with a
+sentence about a dialog that was not there (H1); `quit_xschem` closed the other windows
+before its last step was refused (M4); a script's forced exit with the count up no longer
+ended the process (M6).
+
+**H1 CURED.** A mark of its own: `xctx->walk_hold` (`src/xschem.h`, zeroed where the
+context is made), raised by `window_walk_begin()` and lowered by `window_walk_end()`
+(`src/xinit.c`) on the context it was raised on (the walks nest; the contexts are kept in
+the order they began, so a caller needs no variable). Raised on both roads:
+`window_hold()` / `window_release()` call the pair, and the Shift-N arm of `callback()` got
+two lines, one after `netlist_sel_keep()` and one before `netlist_sel_back()`, and nothing
+else (the `n` key goes through the dispatcher's arm). The edit of `src/callback.c` was
+accepted by the permission system. `window_close_refused()` asks the mark alone.
+
+The verifier's five states, close-pass build then repaired build (the reference does what
+the repaired one does in each):
+1. Foreground wait (`execute_wait`): Quit refused, the second window closed, the main one
+   left; now the process ends (`after_ew_quit.log`). Main close button, one window: refused;
+   now ends (`after_ew_wmmain.log`). Close button of the waiting second window: refused;
+   now closed (`after_ew_wm2.log`).
+2. ASE-L `ase::wait`: Quit refused and half closed; now the process ends
+   (`after_ase_quit.log`).
+3. File dialog (Ctrl-O): main close button refused; now ends (`after_open_wmmain.log`); the
+   second window's button refused; now closed (`after_open_wm2.log`).
+4. Text dialog (key t): main close button refused; now ends (`after_text_wmmain.log`).
+5. `xschem set semaphore 1; xschem exit closewindow force`: went on; now ends
+   (`after_script_exit_held.log`).
+The four aborting gestures stay refused and alive, each with the dialog sentence and the
+netlist written (`after_closeself_x1_menu.log`, `after_closeself_x1_key.log`,
+`after_closeself_main_menu.log`, `after_tabs_closeself_main.log`).
+
+**The sentences.** With a dialog of the walk up (`.alert`, or a box that holds the grab):
+"Close: this window is busy, a dialog of the command under way in it is waiting for its
+answer. Answer the dialog first, then close the window." A walk can also wait with no
+dialog (the pdf conversion of a hierarchical print, a hook that waits); then: "Close: this
+window is busy, a netlist, a print or a list of its hierarchy is under way in it. Close the
+window when that has ended." Quit: "Quit: a window is busy, a dialog of the command under
+way in it is waiting for its answer. Answer the dialog first, then quit." and "Quit: a
+window is busy, a netlist, a print or a list of its hierarchy is under way in it. Quit when
+that has ended."
+
+**M4 CURED.** `quit_xschem` (`src/xschem.tcl`) reads `xschem get walk_hold`
+(`windows_in_walk()`: how many windows are inside a walk) before anything; when one is,
+nothing is closed and the Quit line is said once. Probe (`after_quit_two_menu.log`): two
+windows, a menu netlist's alert up, Quit: the line, both windows there, the netlist
+written; Quit again after the alert: the process ends. A forced quit is not asked.
+
+**M6 CURED.** In the `exit` arm `force` passes the refusal on the road that ends the
+process (the main window, nothing to swap in, `closewindow`). Inside a walk with the alert
+up: one window, `xschem exit closewindow force`: the process ENDS, exit 0, no abort
+(`after_force_exit_one.log`); two windows, `quit_xschem force`: ends, exit 0
+(`after_force_quit_two.log`); two windows, `xschem exit closewindow force` of the walking
+window: refused with the line, alive, netlist written (`after_force_exit_two.log`): that
+call would close the window and leave the process running.
+
+**Rows** (new suite). S13, both arms: a TAB inside a walk; its own destroy
+(`destroy_tab()`'s refusal, which no row reached), `xschem exit closewindow` and Quit, asked
+from inside the walk with no dialog up, close nothing and say the words for a wait; the mark
+is 1 inside and 0 after; the same destroy then closes the tab. W23/T23: Quit during the
+alert says its line (W24/T24 had no teeth: now the row before them holds the line, red on
+both older builds). W30/W31 and T30/T31: a forced close with another window open. W32/T32:
+the count up and no walk: under a foreground wait, under `ase::wait`, with the count raised
+as a dialog raises it, the close button closes the window and so does a forced close, and
+nothing is said. WP1/TP1 read that the window IS unpainted once the cover is gone (and a
+`note:` says so if a server keeps the content, where WP2/TP2 would hold nothing).
+NOT rows, the process ends there: Quit and the main window's close button under a
+foreground wait, a file dialog and the text dialog (states 1 to 4 on the main window), a
+forced exit inside a walk, Quit after the alert: their logs are named above. A file dialog
+and the text dialog are not staged in the suite (they need each dialog's own way out); the
+row with the count raised by hand stands for them, with `after_open_wm2.log`.
+Mutant H (`window_close_refused()` asks the count again; `src/xinit.c` put back and checked
+with `cmp`, rebuilt): the suite on that build did not END: `run_suites.sh` stopped
+it at 600 s (`TIMEOUT`, `suites/test_netlist_holds_window_1924.gui.mutH.log`) and prints no
+row of a run it stops, so the mutant shows a stall and not which row; I did not look for
+the place (no time in the box). What shows row 32 red on a count-keyed build is therefore
+the verifier's own logs of the close-pass build (`Nv/logs/n_c2_ew_wm2.log`,
+`n_c2_open_wm2.log`: the same close refused), not a mutant row.
+
+**Suites of the repair** (all ALL PASS; h = `--nogui`, d = private Xvfb; logs
+`/home/analog/gbs15/N/suites/*.Z.log`): `test_netlist_holds_window_1924` h 17 checks
+(10 skips), d 133 checks three runs of three; as the regression driver starts it
+(`e_t1_Zh.txt`, `e_t1_Zd.txt`): h `T1-PASS` 17, d `T1-PASS` 133.
+`test_netlist_keeps_selection_1923` h 146, d 159. `test_walks_leave_window_1916` h 151,
+d 212. `test_placement_preview_doors` h 210, d 212. `test_raw_read_dispatch` h 139, d 139.
+`test_ase_window` h 72, d 392. `test_issue_stamp` h 102, d 102. Every registered suite that
+names a close door or `quit_xschem` (`close_suites.txt`, as in the close pass), on the arms
+it is registered on: 31 runs on a display and 19 without, beside the ones named above,
+none red, none timed out. On the reference build without a display
+(`red_gopa_suite_nogui_repair.log`): S1, S4, S5, S10, S11 and S12 FAIL and the run ends at
+S13 with no verdict line.
+`tclsh tests/headless/issue_stamp.tcl`: `ok (0 problems)` (issue 1924 stays `open=5`).
+`git status --short`: no `~` file. `wc -m CLAUDE.md`: 39991. Serial `make -C src` after the
+header change (`make5.log`): no warning beyond the tree's `discards 'const'` ones; rebuilt
+after the getter moved (`make6.log`) and after the mutant (`make7.log`).
+
+Files of the repair: `src/xschem.h` (`walk_hold` in the context, three prototypes),
+`src/xinit.c` (`window_walk_begin()`, `window_walk_end()`, `windows_in_walk()`,
+`window_close_refused()`, the zero where a context is made), `src/scheduler.c`
+(`window_hold()`, `window_release()`, the `exit` arm, `xschem get walk_hold`),
+`src/callback.c` (two lines in the Shift-N arm), `src/xschem.tcl` (`quit_xschem`), the new
+suite, issue 1924, `doc/claude/TEST_LESSONS.md`, this receipt.
+
+Not done: the place where mutant H stalls; a mutant for `destroy_tab()`'s line alone (S13
+reaches it by behaviour: without it the tab would be closed inside the walk); the 25
+unregistered suites of the close-door list; `xschem exit force` WITHOUT `closewindow` on
+the last window inside a walk (it would blank the sheet under the walk: refused, read not
+probed); no tip-of-the-day question for the refusal lines.
+
+

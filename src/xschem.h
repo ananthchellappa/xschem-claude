@@ -2103,6 +2103,10 @@ typedef struct {
   int simdata_ninst;
   int modified;
   int semaphore;
+  int walk_hold; /* >0 while a walk of the hierarchy is under way in this window (issue 1924,
+                  * window_walk_begin(), xinit.c). NOT the semaphore: that is up under every
+                  * dialog and every foreground wait; this one only under a netlist, a
+                  * hierarchical print, a hierarchy list or hier_instances */
   int paste_from; /* pending-merge source (see paste.c merge_file):
                    *        0 named file (merge with explicit filename)
                    *        1 selection transfer (sel_file)
@@ -3352,7 +3356,10 @@ extern Xschem_ctx *alloc_scratch_xschem_ctx(void);       /* windowless scratch c
 extern void free_scratch_xschem_ctx(void);               /* tear down alloc_scratch_xschem_ctx()'s ctx (delete_schematic_data(0)) */
 extern const char *get_drw_front_win(void);              /* win-path of the tab currently shown on the shared .drw canvas (issue 0073) */
 extern void note_tab_drawn(void);                        /* a tab was drawn on the main canvas: a tab-menu visit is over (issue 1720) */
-extern int window_close_refused(Xschem_ctx *ctx);      /* 1: ctx is busy and is not closed; one line says so (issue 1924) */
+extern int window_close_refused(Xschem_ctx *ctx);      /* 1: ctx is inside a walk and is not closed; one line says so (issue 1924) */
+extern void window_walk_begin(void);                    /* the current window is inside a hierarchy walk (issue 1924) */
+extern void window_walk_end(void);                      /* the walk begun last has ended, in the window it began in */
+extern int windows_in_walk(void);                       /* how many windows are inside a walk */
 extern void windows_redraw_owed(void);                  /* the redraws refused while a window was busy (issue 1924) */
 extern const char *main_window_ctx_path(void);          /* the context the main window shows: .drw, or its tab in front (issue 1720) */
 /* Adaptive net-highlight tick bounds (ms): floor caps the wake rate near a blink edge; the

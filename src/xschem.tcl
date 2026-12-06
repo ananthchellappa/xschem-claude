@@ -17267,6 +17267,22 @@ proc quit_ask_others {pressed} {
 proc quit_xschem { {force {}}} {
   global tabbed_interface
 
+  # Issue 1924: QUIT ASKS FIRST. A window that is inside a walk of its hierarchy (a netlist,
+  # a hierarchical print, a hierarchy list) is not closed, and Quit used to find that out
+  # after `destroy_all` below had closed the other windows: a refused Quit left half of them
+  # closed. Now nothing is closed and one line says what to do. A forced quit (a script
+  # that asks for the end) is not asked. Rows Q of tests/headless/test_netlist_holds_window_1924.tcl.
+  if {$force eq {} && [xschem get walk_hold] > 0} {
+    if {[info commands winfo] ne {} && ([winfo exists .alert] || [grab current] ne {})} {
+      ciw_echo "Quit: a window is busy, a dialog of the command under way in it is waiting\
+ for its answer. Answer the dialog first, then quit." error
+    } else {
+      ciw_echo "Quit: a window is busy, a netlist, a print or a list of its hierarchy is\
+ under way in it. Quit when that has ended." error
+    }
+    return
+  }
+
   # Interactive quit (force not preset): walk up the current window's hierarchy with
   # per-cell prompts first. Only force the teardown when this is the sole window, so
   # any OTHER open windows still get their own unsaved-data prompt via destroy_all.

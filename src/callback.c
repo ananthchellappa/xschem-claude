@@ -8380,6 +8380,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
          * below whatever the driver answered. NULL means nothing is selected or a gesture is
          * under way, and then the key does what it always did. */
         sel_kept = netlist_sel_keep();
+        window_walk_begin(); /* issue 1924: this window is inside a walk until window_walk_end() below (xinit.c) */
         if(!sel_kept) unselect_all(1);
         if( set_netlist_dir(0, NULL) ) {
           dbg(1, "callback(): -------------\n");
@@ -8421,6 +8422,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            else dbg(0, "Can not write into the netlist directory. Please check");
            err = 1;
         }
+        window_walk_end(); /* issue 1924 */
         netlist_sel_back(sel_kept);
         if(err) {
           if(has_x) {

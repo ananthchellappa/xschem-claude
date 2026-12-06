@@ -853,6 +853,7 @@ static void alloc_xschem_data(const char *top_path, const char *win_path)
   xctx->prep_hash_wires = 0;
   xctx->modified = 0;
   xctx->semaphore = 0;
+  xctx->walk_hold = 0;
   xctx->paste_from = 0;
   xctx->current_name[0] = '\0';
   xctx->sch_to_compare[0] = '\0';
@@ -3040,14 +3041,74 @@ static void detach_tab(int *window_count, const char *win_path)
   xctx = cur;                /* restore the active context */
 }
 
+/* THE MARK OF A WALK (issue 1924, the repair of the close pass).
+ * The close pass refused a close whenever the window's count (xctx->semaphore) was up. The
+ * count is up under every dialog and every foreground wait as well: a simulation started in
+ * the foreground, an ASE-L run that is waited for, a file dialog, the text dialog. There the
+ * user could always quit or close, and could not any more, and was told of a dialog that
+ * was not there. What must not be closed is a window a walk of the hierarchy will come back
+ * to. That is this mark, xctx->walk_hold, raised by nothing else: by window_hold()
+ * (scheduler.c) for the netlist, hier_psprint, list_hierarchy and hier_instances arms, and
+ * around the current-level netlist of the Shift-N key (callback.c), which calls the drivers
+ * itself. window_walk_end() lowers it on the context window_walk_begin() raised it on,
+ * whatever is current by then, if that context is still there: the walks nest, so the
+ * contexts are kept in the order they began. */
+#define WALK_NEST 32
+static Xschem_ctx *walk_ctx[WALK_NEST];
+static int walk_depth = 0;
+
+void window_walk_begin(void)
+{
+  if(walk_depth >= 0 && walk_depth < WALK_NEST) {
+    walk_ctx[walk_depth] = xctx;
+    if(xctx) xctx->walk_hold++;
+  }
+  walk_depth++;
+}
+
+void window_walk_end(void)
+{
+  int i;
+  Xschem_ctx *c;
+
+  if(walk_depth <= 0) return;
+  walk_depth--;
+  if(walk_depth >= WALK_NEST) return;
+  c = walk_ctx[walk_depth];
+  walk_ctx[walk_depth] = NULL;
+  if(!c) return;
+  if(c != xctx) {
+    for(i = 0; i < MAX_NEW_WINDOWS; ++i) if(save_xctx[i] == c) break;
+    if(i == MAX_NEW_WINDOWS) return; /* closed meanwhile */
+  }
+  if(c->walk_hold > 0) c->walk_hold--;
+}
+
+/* how many windows are inside a walk: Quit asks before it closes anything (quit_xschem) */
+int windows_in_walk(void)
+{
+  int i, n = 0, seen = 0;
+
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    if(!save_xctx[i]) continue;
+    if(save_xctx[i] == xctx) seen = 1;
+    if(save_xctx[i]->walk_hold > 0) n++;
+  }
+  if(xctx && !seen && xctx->walk_hold > 0) n++;
+  return n;
+}
+
 /* A WINDOW THAT IS BUSY IS NOT CLOSED (issue 1924).
  * What a user did: Netlist, the alert about a missing schematic is up, and the close button of
  * that same window is pressed, then OK: every xschem window was gone (`free(): invalid
  * pointer`), from the menu and from the `n` key alike. The window's count was up (a command
  * was under way in it and its dialog was waiting), the close took the window from under the
  * command, and the command came back into another one. A raised count never stopped a close.
- * Answers 1, with one line in the session window that says what to do, when `ctx` is busy;
- * the caller then closes nothing. A window with its count at 0 closes as it always did.
+ * Answers 1, with one line in the session window that says what to do, when `ctx` is inside
+ * a walk (walk_hold, above; NOT the count); the caller then closes nothing. Any other window
+ * closes as it always did, whatever its count. The line names a dialog only when one is up
+ * (the alert of the walk, a box that holds the grab); a walk can also be waiting with none
+ * (the conversion of a hierarchical print to pdf), and then the line says to wait.
  * Asked at the very top of destroy_window() and destroy_tab(), and by the `exit` arm of the
  * dispatcher (scheduler.c) before it moves anything: every close of a window or a tab passes
  * one of the three. Rows C of tests/headless/test_netlist_holds_window_1924.tcl. */
@@ -3056,8 +3117,11 @@ int window_close_refused(Xschem_ctx *ctx)
   const char *msg = "Close: this window is busy, a dialog of the command under way in it "
                     "is waiting for its answer. Answer the dialog first, then close the window.";
 
-  if(!ctx || !ctx->semaphore) return 0;
-  dbg(1, "window_close_refused(): %s: semaphore=%d\n", ctx->current_win_path, ctx->semaphore);
+  if(!ctx || !ctx->walk_hold) return 0;
+  dbg(1, "window_close_refused(): %s: walk_hold=%d\n", ctx->current_win_path, ctx->walk_hold);
+  if(!has_x || tcleval("expr {[winfo exists .alert] || [grab current] ne {}}")[0] != '1')
+    msg = "Close: this window is busy, a netlist, a print or a list of its hierarchy is "
+          "under way in it. Close the window when that has ended.";
   if(has_x) tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "} error}", NULL);
   else dbg(0, "%s\n", msg);
   return 1;

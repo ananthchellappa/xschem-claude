@@ -1087,6 +1087,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   a script, 2 from a key (`callback()` holds the window too). And the session window takes
   other lines than the one a row waits for (`window N activated: ...`): a wrapper of
   `ciw_echo` keeps the lines by their first word.
+- **`xschem get semaphore` above 0 does not mean "a command is under way in this window".**
+  It is up under every modal dialog and every foreground wait as well (`execute_wait`,
+  `ase::wait`, a file dialog, the text dialog). A guard keyed on it catches all of them: the
+  close pass of issue 1924 refused Quit during a foreground simulation that way, and its own
+  rows could not see it, because each of them raised the count through a walk. A guard gets
+  a row for the state it must NOT catch (row 32 of `test_netlist_holds_window_1924`), staged
+  as the product reaches it; the walks have a mark of their own, `xschem get walk_hold`.
 
 ## 5. Registration, gates and flakes
 

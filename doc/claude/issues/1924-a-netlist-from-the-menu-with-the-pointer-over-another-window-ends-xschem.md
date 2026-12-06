@@ -74,34 +74,64 @@ release, with the window free, as it always did.
   that come back; they refuse a busy window and were not changed. Whether an alert of theirs
   with the pointer over another window ends well was read, not probed.
 
-## A busy window is not closed (the close pass)
+## A window inside a walk is not closed (the close pass, and its repair)
 
 A second way a hand ended xschem, older than the guard and the same from the menu and from
 the `n` key: Netlist, the alert is up, the close button of that same window, OK:
 `free(): invalid pointer`. A raised count never stopped a close; the window went from under
 the command and the command came back into another one.
 
-`window_close_refused()` (`src/xinit.c`) answers 1 for a context whose count is up and puts
-one line in the session window:
+**What the close pass got wrong.** It refused a close whenever the window's count
+(`xctx->semaphore`) was up. The count is up under every dialog and every foreground wait:
+a simulation started in the foreground, the external editor of an attribute, the conversion
+to pdf (`execute_wait`), an ASE-L run that is waited for (`ase::wait`), a file dialog, the
+text dialog. In all of these the user could quit or close a window before, could not any
+more, and was told of a dialog that was not there. A refused Quit also left half of the
+windows closed (`quit_xschem` closed the others before it met the refusal), and a script's
+`xschem exit closewindow force` with the count up no longer ended the process.
+
+**The repair.** The refusal asks a mark that only a walk of the hierarchy raises:
+`xctx->walk_hold` (`src/xschem.h`), raised by `window_walk_begin()` and lowered by
+`window_walk_end()` (`src/xinit.c`) on the context it was raised on. Both roads of a walk
+raise it: `window_hold()` / `window_release()` for the dispatcher's arms (netlist,
+`hier_psprint`, `list_hierarchy`, `hier_instances`; the `n` key goes through the first), and
+two calls around the drivers in the Shift-N arm of `callback()`, where it already brackets
+them with `netlist_sel_keep()` / `netlist_sel_back()`. `window_close_refused()` asks that
+mark alone, at the very top of `destroy_window()` and `destroy_tab()` and in the `exit` arm
+of the dispatcher before it swaps or closes anything. There is no single door: the `exit`
+arm moves the main window's sheet into another window before it reaches `destroy_window()`,
+and ends the process without reaching it at all.
+
+The line in the session window, when a dialog of the walk is up (its alert, a box that
+holds the grab):
 
     Close: this window is busy, a dialog of the command under way in it is waiting for its answer. Answer the dialog first, then close the window.
 
-It is asked at the very top of `destroy_window()` and of `destroy_tab()` (a named window:
-the close button of a window of its own, a detached tab's, the viewer's) and at the top of
-the `exit` arm of the dispatcher, before it swaps or closes anything (the current window:
-the main window's close button, File > Close, the tab's Close, the last step of Quit).
-There is no single door: the `exit` arm moves the main window's sheet into another window
-before it reaches `destroy_window()`, and ends the process without reaching it at all. A
-window whose count is 0 closes as it always did (rows W29 and T29). Ctrl-W and Ctrl-Q typed
-while a window is busy were dropped by `callback()` already.
+and when the walk is waiting with no dialog (the conversion of a hierarchical print to pdf,
+a replacement of the proc `netlist` that waits):
 
-Quit asked while the alert of a netlist is up closes nothing and says nothing: its walk up
-the hierarchy (`hierarchy_close`, `src/xschem.tcl`) is refused by `xschem go_back`, because
-the netlister is on a lower sheet. It did the same before; rows W24 and T24 hold it. Limits:
-Quit asked while an alert is up at the TOP sheet (the netlist directory's) was not probed;
-there the other windows would be closed and the busy one, since this pass, would stay. The
-tab menu's Close passes the same arm and has no row of its own. `destroy_all_windows()` and
-`destroy_all_tabs()` were not changed.
+    Close: this window is busy, a netlist, a print or a list of its hierarchy is under way in it. Close the window when that has ended.
+
+**Quit asks first.** `quit_xschem` (`src/xschem.tcl`) reads `xschem get walk_hold` (how many
+windows are inside a walk) before it closes anything; when one is, nothing is closed and it
+says, with the same two endings:
+
+    Quit: a window is busy, a dialog of the command under way in it is waiting for its answer. Answer the dialog first, then quit.
+    Quit: a window is busy, a netlist, a print or a list of its hierarchy is under way in it. Quit when that has ended.
+
+After the alert is answered Quit works. A forced quit (`quit_xschem force`) is not asked.
+
+**A forced exit.** `xschem exit closewindow force` passes the refusal on the one road that
+ENDS THE PROCESS (the main window, no other window to swap in): a script that asks for the
+end gets it. Probed inside a walk, with the alert up: the process ends, exit code 0, no
+abort; `quit_xschem force` with two windows the same. With another window open, a forced
+`xschem exit closewindow` of the walking window is still refused (it would close that
+window and leave the process running, and the walk would come back into nothing).
+
+With the count up and no walk under way (the verifier's five states) a close and Quit do
+what the build before the close pass did. Ctrl-W and Ctrl-Q typed while a window is busy
+were dropped by `callback()` already. `destroy_all_windows()` and `destroy_all_tabs()` were
+not changed; Quit no longer reaches them while a window is inside a walk.
 
 ## What holding the window changes
 
@@ -146,7 +176,17 @@ row claims it; S11 (a window opened from inside the walk: the count is lowered o
 window, which is current again) and S12; WP1/WP2 and TP1/TP2 (the other window's picture
 after a netlist during which it was covered and uncovered); rows 19 to 29 of both bands
 (the close button of the netlisting window from the menu and from the `n` key, the first
-window and a window of its own, Quit, and the same button with no command under way). On the tree before
+window and a window of its own, Quit, and the same button with no command under way).
+Since the repair of the close pass: S13 (a TAB inside a walk: its own destroy, which is
+`destroy_tab()`, `xschem exit closewindow` and Quit, asked from inside the walk with no
+dialog up, close nothing and say the words for a wait; `xschem get walk_hold`); rows 23
+(Quit during the alert says its line and closes nothing), 30 and 31 (a forced close with
+another window open), 32 (the count up and no walk: under a foreground wait, under ASE-L's
+wait, with the count raised as a dialog raises it, the close button closes the window and
+so does a forced close); WP1 and TP1 read that the window IS unpainted once the cover is
+gone. Not rows, because the process ends there: Quit and the main window's close under a
+foreground wait, a file dialog or the text dialog, a forced exit inside a walk; their probe
+logs are named in the receipt. On the tree before
 the guard the suite prints the FAIL of row W1 and dies at row W2.
 
 ## Open

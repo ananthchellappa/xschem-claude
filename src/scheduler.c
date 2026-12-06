@@ -1903,11 +1903,13 @@ static int window_ctx_exists(Xschem_ctx *ctx)
 static Xschem_ctx *window_hold(void)
 {
   xctx->semaphore++;
+  window_walk_begin(); /* this window is inside a walk: it is not closed (xinit.c) */
   return xctx;
 }
 
 static void window_release(Xschem_ctx *held)
 {
+  window_walk_end(); /* lowered on the context it was raised on, if that is still there */
   if(!held || !window_ctx_exists(held)) return;
   if(held->semaphore > 0) held->semaphore--;
   if(xctx != held) {
@@ -4023,16 +4025,22 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *exit_status = "0";
 
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
-      /* issue 1924: a busy window is not closed, and it is not swapped into another window
-       * and closed there either: refused before anything moves (window_close_refused(), xinit.c) */
-      if(window_close_refused(xctx)) {
-        Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
-        return TCL_OK;
-      }
       for(i = 2; i < argc; ++i) {
         if(!strcmp(argv[i], "closewindow")) closewindow = 1;
         if(!strcmp(argv[i], "force")) force = 1;
         if(strpbrk(argv[i], "0123456789-")) exit_status = argv[i];
+      }
+      /* issue 1924: a window inside a walk of the hierarchy is not closed, and it is not
+       * swapped into another window and closed there either: refused before anything moves
+       * (window_close_refused(), xinit.c). One road passes: `force` on the road that ENDS
+       * THE PROCESS (the main window, nothing to swap in, closewindow). A script that asks
+       * for the end gets it, and the walk never comes back to anything. */
+      if(xctx->walk_hold &&
+         !(force && closewindow && !strcmp(xctx->current_win_path, ".drw") &&
+           !(get_window_count() > 0 && first_swappable_ctx() >= 0)) &&
+         window_close_refused(xctx)) {
+        Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
+        return TCL_OK;
       }
       /* issue 1716 G1: File > Close and, with the tabbed interface on, the main window's close
        * button (`xschem exit closewindow`) end a live fluid drag first, so the UNSAVED prompt below sees
@@ -6143,6 +6151,8 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "wave_viewer")) {
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, xctx->wave_viewer != 0 ? "1" : "0", TCL_STATIC);
+          } else if(!strcmp(argv[2], "walk_hold")) { /* how many windows are inside a walk of the hierarchy */
+            Tcl_SetResult(interp, my_itoa(windows_in_walk()), TCL_VOLATILE);
           } else if(!strcmp(argv[2], "wirelayer")) { /* layer used for wires */
             Tcl_SetResult(interp, my_itoa(WIRELAYER), TCL_VOLATILE);
           } else if(!strcmp(argv[2], "wires")) { /* number of wires */
