@@ -217,3 +217,114 @@ the same way."
 - The reference runs wrote their scratch under the clone's `tests/headless/.scratch`
   (the suite file is the clone's), not under `/home/analog/gopa`; it was removed by the
   suite at exit. `git -C /home/analog/gopa status --short` shows only its own marker file.
+
+## Close pass (6 December, 06:57 to 07:18; the reader's report `/home/analog/gbs15/driver/review_K1.md`)
+
+Clone at `184ab07fc` (my item is `6db32a636`), work left uncommitted. Tcl only. Each
+finding was probed first on the tree as committed (`p_close.tcl`, log
+`p_close_before.log`), display arm, private Xvfb.
+
+**L1, cured.** Reproduced: `winfo x` of the Output box, the Parameters box and the Mode
+picker is 105 with DC, 164 with AC, 105 again. `ase::ui::chana_label_column` now counts
+every label of a field that has a `depends`, on the form or not (its requested width
+plus the padx `ase::ui::chana_depends_apply` remembers while the label is gridded), so
+the column has one width: 164 in both modes after the cure. Row: G2sens "the Output box,
+the Parameters box and the Mode picker keep their x through DC, AC, DC, AC ...". Row G14
+of `tests/headless/test_ase_dc_param_sweep.tcl` said that a form with no relabelling
+field has no minsize; it is restated (a field that `depends` counts as well, and a form
+is held to its widest label with the hidden ones included). The row as committed is red
+against the changed product (`dcps_old_rows.log`), which is why.
+
+**L3, cured.** Reproduced: with the keyboard in "Report every N points", unticking the
+box leaves `focus` on the box that is no longer on the form. In `chana_depends_apply` a
+box that goes while it holds the focus hands it to the field it depends on (the
+checkbox here). Row: G2dep "the keyboard is in Report every N points when the tick takes
+the box away ...".
+
+**L4, cured; what I chose.** Reproduced: the dialog given a size, then AC: the height
+stays, the form asks for 100 px more, OK and Cancel end below the bottom edge. New proc
+`ase::ui::chana_fit_height`, called by `ase::ui::chana_mode_changed` only when its own
+pick changed which rows are out. The rule: the height is the larger of what the user set
+and what the form now asks for. A dialog made shorter grows for the AC rows and goes
+back with DC; one made taller is left alone both ways; one dragged in width alone keeps
+its width and follows in height; one nobody sized is handed back to Tk
+(`wm geometry <top> {}`) and follows its form as before. The width is never set, no
+position is ever given, so the window does not move (measured: `winfo rootx/rooty`
+unchanged in four variants, `p_close_final.log`). Why not the reader's one-line cure
+(`wm geometry <top> {}` at every move): it throws away a height the user chose on
+purpose, which the coordinator ruled out. The rule's limit, written at the proc: a
+height read before the window manager has answered the last resize is taken for the
+user's; a person cannot pick that fast, a script picking twice with no `update` can, and
+the dialog then keeps the taller height. Rows: G2sens "a dialog sized by hand ..." (ten
+terms: grows, buttons inside, goes back, left alone when taller, width, place) and G2dep
+"the dialog's height is looked at once for a tick that moves a row, and not at all while
+another cell and the Advanced disclosure rebuild the form".
+
+**L2, cured** (under ten minutes). `chana_mode_changed` repaints the banner
+(`ase::ui::chana_note`) at a pick of a field that relabels nothing, which is where it
+used to return. Row GN6s, in the section where the netlist facts are warm: with `klu` in
+the bench's options the banner does not speak of KLU on DC, does once AC is picked, and
+stops when DC is picked again, with no rebuild between. A pick of a field that relabels
+and is no sweep kind (the `dec/oct/lin` pickers) is as it was: no precondition reads it.
+
+**L7, cured.** Without a display the suite prints a `skip:` line where it printed
+`gui legs skipped (no DISPLAY)`, so the driver's `skips=` counts it.
+
+**L6, three rows.** G2sens "AC chosen, the tran cell and back ..." (the mode from the
+dialog's memory, the four rows, the typed values); G2dep "Advanced folded and opened
+again with the box ticked ..."; G2dep "noise opened on a row stored ticked ..." (the
+bench is given the tick and put back). All three are green on the code as committed:
+they hold states that were right and that no row held.
+
+**L5, left** (listed by the coordinator).
+
+**A fault of this pass, found and cured before the reruns.** `chana_show` runs its
+relabel pass through `chana_mode_changed`, so my first version let the height rule run
+in the middle of a rebuild (sens, then noise with Advanced open: one call, measured).
+`chana_show` now runs the `depends` pass before the relabel pass, and
+`chana_depends_apply` writes its record of the rows that are out on every return, so a
+rebuild never looks like a pick. The G2dep row above counts the calls; with the old
+order put back in memory it reads `{1 1}` for `{0 1}` (`mut.tcl` M6, `mut_M6.log`).
+
+**Red first.** The suite of the working tree against the procs of `src/ase_window.tcl`
+as committed, sourced over the session in memory (`red_close.tcl`, no file of the clone
+touched): `RESULT: 5 FAILED (403 passed)`
+(`red_close_final.log`): the x row (L1, `{2 4 1}`), the sized-by-hand row (L4), the
+count of the height rule's calls, the keyboard row (L3, `{1 0 0}`), GN6s (L2,
+`{0 0 0}`). One row per cure; the three rows of L6 are green there, as said.
+
+**Suites, final tree** (`chain.out`, one at a time): `test_ase_dialogs`
+display arm `ALL PASS (408 checks)` three runs of three, without a display
+`ALL PASS (38 checks)` with the one `skip:` line; `test_startup_quiz` without a display
+328; `test_ase_core` 695 and 695; `test_ase_dc_param_sweep` 73 (display) and 59 with one
+skip; `test_ase_trnoise_1466` 89 and 89; `test_ase_conv_gui_1460` 105 and 45;
+`test_ase_optsheet_1441` 105 and 72; `test_issue_stamp` 102 and
+`test_registered_banner_1626` 10, both without a display. All `PASS`. Started as the
+driver starts a display case (`e_t1.sh d`, tag `K1d`, private `xvfb-run -n 385`):
+`T1-PASS banner=1 died=0 selfskip=0 skips=0`, `ALL PASS (408 checks)`, 40.8 s. The full
+regression was not run. `tclsh tests/headless/issue_stamp.tcl`: `ok (0 problems)`;
+`wc -m CLAUDE.md`: 39991; `info complete` 1 for the three Tcl files; no `~` file. An
+earlier queue of this pass (`chain3_mixed.out`) ran while I was still changing
+`src/ase_window.tcl` and is not counted.
+
+**Sentences.** No message or label of the product changed. One line of the suite's own
+output changed, read by whoever reads a verdict: `skip: gui legs (no DISPLAY): the rows
+from G1 on, G2sens and G2dep among them, run on the display arm only`.
+
+**Files of this pass:** `src/ase_window.tcl` (`chana_depends_apply`, `chana_fit_height`
+new, `chana_mode_changed`, `chana_label_column`, `chana_show`, `chana_cache_clear`),
+`tests/headless/test_ase_dialogs.tcl`, `tests/headless/test_ase_dc_param_sweep.tcl` (row
+G14), `doc/claude/specs/ase_l.md`, this receipt.
+
+**Not mine, in the clone while I worked:** `src/opa.tcl`,
+`tests/headless/test_opa_engine.tcl`, `doc/claude/specs/op_analyzer.md` and
+`doc/claude/issues/1919-*.md` show as modified in `git status --short` at 07:17
+(`tests/headless/test_opa_window.tcl` did at 07:12); I did not touch them in this pass
+(another item's close pass, at work in the same clone while my suites ran). The three `_vabort_*` scratch folders of the
+first pass are as they were.
+
+**Left.** The reader's suspicions S1 to S5 were not asked for and are as they were. No
+row holds the height rule for a dialog dragged in width alone or to exactly the size the
+form asks for; both were measured by the probe (`p_close_final.log`, variants `wide` and
+`same`). A look is still owed for how the dialog changes height (first pass, decision
+3); what moved sideways is gone.

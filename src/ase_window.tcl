@@ -12894,7 +12894,12 @@ proc ase::ui::chana_depends_apply {key type} {
     if {![winfo exists $w.[dict get $fd name]]} { continue }
     lappend todo $fd
   }
-  if {![llength $todo]} { return {} }
+  if {![llength $todo]} {
+    ## nothing of this form depends on anything: no row is out, said so that
+    ## the list of another form does not outlive it
+    set dlg($key,depgone) {}
+    return {}
+  }
   set row [ase::ui::chana_row $key $type]
   if {[info exists dlg($key,anshownkey)]} {
     set row [ase::ui::chana_cache_apply $key $dlg($key,anshownkey) $row]
@@ -12903,16 +12908,81 @@ proc ase::ui::chana_depends_apply {key type} {
   set gone {}
   foreach fd $todo {
     set f [dict get $fd name]
+    ## the label's grid padx, taken while it is gridded, for
+    ## `chana_label_column`: a row out of the grid has no `grid info`
+    if {[winfo exists $w.l$f]} {
+      set _gi [grid info $w.l$f]
+      if {[dict exists $_gi -padx]} { set dlg($key,lpadx,$f) [dict get $_gi -padx] }
+    }
     if {[ase::field_active $row $fd $flds]} {
       if {[winfo exists $w.l$f]} { grid $w.l$f }
       grid $w.$f
     } else {
+      ## A BOX THAT GOES WHILE THE KEYBOARD IS IN IT HANDS THE KEYBOARD TO THE
+      ## FIELD IT DEPENDS ON. Tk leaves the focus on a widget `grid remove`
+      ## unmapped, and a click on a checkbox does not take it: without this,
+      ## what the user typed next went into a box that is not on the form.
+      set _gate [lindex [ase::field_depends $fd] 0]
+      if {[focus -displayof $w] eq "$w.$f" && [winfo exists $w.$_gate]} {
+        catch {focus $w.$_gate}
+      }
       if {[winfo exists $w.l$f]} { grid remove $w.l$f }
       grid remove $w.$f
       lappend gone $f
     }
   }
+  ## what is out now, for `chana_mode_changed`, which asks whether a pick moved
+  ## a row before it gives the dialog its height again (`chana_fit_height`)
+  set dlg($key,depgone) $gone
   return $gone
+}
+
+# THE DIALOG IS TALL ENOUGH FOR THE ROWS A PICK BROUGHT. Review of item K1, L4.
+#
+# A toplevel nobody sized follows what its widgets ask for, and Tk grows and
+# shrinks it as rows come and go. One the user dragged to a size keeps that
+# size for ever, so the four rows of a sensitivity analysis in AC mode pushed
+# OK and Cancel under its bottom edge.
+#
+# THE RULE: the height is the larger of what the user set and what the form now
+# asks for. So a dialog the user made small grows for the rows and goes back to
+# the user's height when they leave; one the user made tall is left alone. It
+# is never made smaller than the user set, the width is never touched, and the
+# geometry is given without a position, so the window does not move.
+#
+# `h0` and `r0` are the window's height and its requested height BEFORE the
+# rows moved. Equal means the user holds no height of their own: either the
+# window follows its widgets, or it was dragged in width alone. `fith` holds
+# the height this proc left the window at and the user's own beside it (0 for
+# none), so its own height is not read back as the user's at the next pick; a
+# height that is neither is a new drag by the user.
+#
+# WHEN THE HEIGHT WANTED IS THE ONE THE FORM ASKS FOR AND THE WIDTH IS TOO, the
+# size is handed back to Tk (`wm geometry <top> {}`), so the dialog goes on
+# following a later rebuild; else the height is set beside the width as it is.
+# ⚠ A height read before the window manager has answered the last resize is
+# taken for the user's. A person cannot pick that fast; a script that picks
+# twice with no `update` between can, and the dialog then keeps the taller of
+# the two heights.
+proc ase::ui::chana_fit_height {key top h0 r0} {
+  variable dlg
+  if {![winfo exists $top] || ![winfo ismapped $top]} { return }
+  if {[info exists dlg($key,fith)] && [lindex $dlg($key,fith) 0] == $h0} {
+    set userh [lindex $dlg($key,fith) 1]
+  } elseif {$h0 == $r0} {
+    set userh 0
+  } else {
+    set userh $h0
+  }
+  update idletasks
+  set r1 [winfo reqheight $top]
+  set want [expr {$userh > $r1 ? $userh : $r1}]
+  if {$want == $r1 && [winfo width $top] == [winfo reqwidth $top]} {
+    wm geometry $top {}
+  } elseif {$want != [winfo height $top]} {
+    wm geometry $top [winfo width $top]x$want
+  }
+  set dlg($key,fith) [list $want $userh]
 }
 
 # ---------------------------------------------------------------------------
@@ -13069,11 +13139,27 @@ proc ase::ui::chana_mode_changed {key type field} {
   set w [ase::ui::chana_form $key]
   if {$w eq {}} { return }
   ## FIRST, THE ROWS THAT `depends` ON A FIELD OF THIS FORM, before the return
-  ## below: a gate need not relabel anything (sens's Mode does not).
+  ## below: a gate need not relabel anything (sens's Mode does not). When the
+  ## pick moved a row, the dialog is given the height it asks for
+  ## (`chana_fit_height`, which says when it leaves the window alone).
+  set _top [winfo toplevel $w]
+  set _h0 [winfo height $_top]
+  set _r0 [winfo reqheight $_top]
+  set _was {}
+  if {[info exists dlg($key,depgone)]} { set _was $dlg($key,depgone) }
   catch {ase::ui::chana_depends_apply $key $type}
+  if {[info exists dlg($key,depgone)] && $dlg($key,depgone) ne $_was} {
+    catch {ase::ui::chana_fit_height $key $_top $_h0 $_r0}
+  }
   set sim [ase::ui::chana_sim $key]
   set fd [ase::field_descriptor $sim $type $field]
-  if {![dict exists $fd relabels]} { return }
+  if {![dict exists $fd relabels]} {
+    ## AND THE PRECONDITION BANNER, which judges the row as the form holds it:
+    ## a sensitivity analysis under KLU is advised against in AC mode alone
+    ## (`sens_klu`), and that sentence used to wait for the next rebuild.
+    catch {ase::ui::chana_note $key}
+    return
+  }
   set tgt [dict get $fd relabels]
   if {![winfo exists $w.l$tgt]} { return }
   catch {$w.l$tgt configure \
@@ -13118,8 +13204,10 @@ proc ase::ui::chana_mode_changed {key type field} {
 # ⚠ A FORM WHOSE RELABELLED CAPTIONS ARE ALL NARROWER THAN ANOTHER OF ITS LABELS
 # (ac's, noise's, disto's and sp's `Points per ...`, beside `Start frequency
 # (Hz)`) gets a minsize that changes nothing; a form with no relabelling field
-# gets 0, the default. Row G14 of tests/headless/test_ase_dc_param_sweep.tcl
-# holds every other form to that.
+# and no field that `depends` gets 0, the default. Row G14 of
+# tests/headless/test_ase_dc_param_sweep.tcl holds every other form to that,
+# and holds a form with a field that `depends` to its widest label, the ones
+# out of the grid included.
 proc ase::ui::chana_label_column {key type} {
   variable dlg
   set w [ase::ui::chana_form $key]
@@ -13148,6 +13236,28 @@ proc ase::ui::chana_label_column {key type} {
                     + $chrome + $pad}]
       if {$cw > $need} { set need $cw }
     }
+  }
+  ## AND EVERY LABEL A `depends` CAN TAKE OUT OF THE GRID (review of item K1,
+  ## L1). The column is as wide as its widest GRIDDED label, so the four AC rows
+  ## of a sensitivity analysis moved Output, Parameters and the Mode picker
+  ## itself sideways at every pick of the mode. The label is counted whether it
+  ## is on the form or not: its own requested width plus the padx
+  ## `chana_depends_apply` remembered while it was gridded.
+  foreach f [ase::ui::chana_fields $type $sim] {
+    if {[ase::field_depends [ase::field_descriptor $sim $type $f]] eq {}} { continue }
+    set lab $w.l$f
+    if {![winfo exists $lab]} { continue }
+    set pad 0
+    if {[info exists dlg($key,lpadx,$f)]} {
+      set px $dlg($key,lpadx,$f)
+      if {[llength $px] == 1} {
+        set pad [expr {2 * $px}]
+      } else {
+        set pad [expr {[lindex $px 0] + [lindex $px 1]}]
+      }
+    }
+    set cw [expr {[winfo reqwidth $lab] + $pad}]
+    if {$cw > $need} { set need $cw }
   }
   grid columnconfigure $w 0 -minsize $need
   return $need
@@ -13249,6 +13359,8 @@ proc ase::ui::chana_cache_clear {key} {
   array unset dlg $key,anshownkey
   array unset dlg $key,anbuilt
   array unset dlg $key,lpadx,*
+  array unset dlg $key,depgone
+  array unset dlg $key,fith
   # ⚠ THE ROW ADDRESSING GOES OUT WITH THE CACHE (issue 1448). Which row of a
   # type this dialog is editing is the dialog's memory, exactly as the edits
   # are: a reopened Choose Analyses starts from the file, and from the first row
@@ -13527,6 +13639,16 @@ proc ase::ui::chana_show {key} {
       }
     }
   }
+  ## THE ROWS A `depends` GOVERNS, AT BUILD TIME TOO, so a sensitivity analysis
+  ## stored in DC mode opens without its four AC rows and one stored in AC mode
+  ## opens with them (`ase::ui::chana_depends_apply`). Before the as-built
+  ## snapshot, which reads the widgets and not the grid.
+  ## ⚠ AND BEFORE THE RELABEL PASS BELOW, which goes through
+  ## `chana_mode_changed`: that proc gives the dialog its height again when a
+  ## PICK moved a row, and tells a pick by the list of rows that are out having
+  ## changed across its own call. Run first, this call leaves the list as the
+  ## build made it, so a rebuild never sizes the window: Tk does, as before.
+  catch {ase::ui::chana_depends_apply $key $type}
   # ⚠ THE RELABEL RUNS AT BUILD TIME TOO, NOT ONLY ON A PICK. Otherwise the form
   # opens reading `Points per decade` for a bench that stored `lin`, which is the
   # exact sentence the relabel exists to stop being wrong.
@@ -13536,11 +13658,6 @@ proc ase::ui::chana_show {key} {
       ase::ui::chana_mode_changed $key $type $f
     }
   }
-  ## AND THE ROWS A `depends` GOVERNS, AT BUILD TIME TOO, so a sensitivity
-  ## analysis stored in DC mode opens without its four AC rows and one stored
-  ## in AC mode opens with them (`ase::ui::chana_depends_apply`). Before the
-  ## as-built snapshot, which reads the widgets and not the grid.
-  catch {ase::ui::chana_depends_apply $key $type}
   # ⚖ R5 / ISSUE 1445: WHAT THIS BUILD PUT IN THE WIDGETS, so the next save can
   # tell an EDIT from a value the dialog itself supplied. It is taken here,
   # after the relabel pass and before anything user-driven can run, and it is

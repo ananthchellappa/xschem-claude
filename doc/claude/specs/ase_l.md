@@ -4888,6 +4888,19 @@ the form asks, so a value that is no number is refused only once its box is show
 DEP1 of `tests/headless/test_ase_dialogs.tcl` lists every field that has a `depends`;
 rows G2sens and G2dep read what is shown.
 
+Four things hold while rows come and go (the close pass of the same item). **No input
+moves sideways:** `ase::ui::chana_label_column` sizes the label column to the widest
+label of the form, the ones a `depends` took out included, so Output, Parameters and the
+Mode picker stay where they are at a pick. **The keyboard does not stay in a box that
+left:** a field taken out while it holds the focus hands the focus to the field it
+depends on. **A dialog the user sized by hand has room for the rows** (`ase::ui::chana_fit_height`,
+called by `chana_mode_changed` when a pick moved a row): its height is the larger of what
+the user set and what the form asks for, so one made short grows for the rows and goes
+back when they leave, and one made tall is left alone; the width and the place of the
+window are never touched; a dialog nobody sized follows its form as before. **The banner
+under the form is repainted at the pick** of a field that relabels nothing (sens's Mode:
+under KLU the advice against a sensitivity analysis is for AC mode alone).
+
 The superseded sketch: two vertical sections: top = analysis types with radio
 buttons (selects which analysis the bottom shows); bottom = per-analysis form:
 Enable checkbox + quick fields (e.g. DC: source/start/stop/step; TRAN:

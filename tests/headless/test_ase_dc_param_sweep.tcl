@@ -771,10 +771,30 @@ if {[info commands winfo] eq {} || ![info exists ::has_x]} {
       if {![winfo exists $gf]} { continue }
       set gmin [grid columnconfigure $gf 0 -minsize]
       set grel 0
-      foreach gfn [ase::ui::chana_fields $gty ngspice] {
-        if {[dict exists [ase::field_descriptor ngspice $gty $gfn] relabels]} { set grel 1 }
+      ## A FIELD THAT `depends` COUNTS AS WELL (review of item K1, L1): its
+      ## label holds the column open while it is out of the grid, so the form's
+      ## inputs do not move when it comes back. The natural width such a form
+      ## is held to is its widest label with those included, each with the
+      ## padx the gridded labels of the column carry.
+      set gnat [gcolnat $gf]
+      set gpad 0
+      foreach gs [grid slaves $gf -column 0] {
+        set gpx [dict get [grid info $gs] -padx]
+        if {[llength $gpx] == 1} { set gp [expr {2 * $gpx}] } \
+        else { set gp [expr {[lindex $gpx 0] + [lindex $gpx 1]}] }
+        if {$gp > $gpad} { set gpad $gp }
       }
-      if {$gmin > [gcolnat $gf]} { lappend gwide "$gty:$gmin>[gcolnat $gf]" }
+      foreach gfn [ase::ui::chana_fields $gty ngspice] {
+        set gfd [ase::field_descriptor ngspice $gty $gfn]
+        if {[dict exists $gfd relabels]} { set grel 1 }
+        if {[ase::field_depends $gfd] ne {}} {
+          set grel 1
+          if {[winfo exists $gf.l$gfn] && [winfo reqwidth $gf.l$gfn] + $gpad > $gnat} {
+            set gnat [expr {[winfo reqwidth $gf.l$gfn] + $gpad}]
+          }
+        }
+      }
+      if {$gmin > $gnat} { lappend gwide "$gty:$gmin>$gnat" }
       if {!$grel && $gmin != 0} { lappend gzero "$gty:$gmin" }
       if {$gmin > 0} { incr gnonzero }
     }
@@ -786,7 +806,7 @@ if {[info commands winfo] eq {} || ![info exists ::has_x]} {
     set gdct [list [grid columnconfigure $f 0 -minsize] [gcolnat $f]]
     $f.swkind.variable invoke
     update idletasks
-    check {G14 no other form's label column is widened by it and a form with no relabelling field has no minsize at all, while some other form does carry one and dc's holds its column open in Temperature} \
+    check {G14 no other form's label column is wider than its widest label, the ones a depends took out included, and a form with no field that relabels or depends has no minsize at all, while some other form does carry one and dc's holds its column open in Temperature} \
       [list $gwide $gzero [expr {$gnonzero > 0}] [expr {[lindex $gdct 0] > [lindex $gdct 1]}]] \
       {{} {} 1 1}
     set ::ase::ui::dlg($key,anen) 1

@@ -1645,6 +1645,18 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     event generate $form.$field <<ComboboxSelected>>
     update
   }
+  ## where the three boxes that are always on the form sit, as row G13 of
+  ## test_ase_dc_param_sweep.tcl measures a position
+  proc g2s_xs {form} {
+    set o {}
+    foreach n {out filters mode} { lappend o [winfo x $form.$n] }
+    return $o
+  }
+  ## wait, with a bound, for the window manager to give the dialog a height
+  proc g2s_hwait {top h} {
+    for {set i 0} {$i < 250 && [winfo height $top] != $h} {incr i} { after 20 ; update }
+    return [winfo height $top]
+  }
   ## the dialog itself on screen first, with a bound: a field is mapped only
   ## inside a mapped window, and a slow window manager is not this row's subject
   for {set g2s_i 0} {$g2s_i < 250 && ![winfo ismapped $top.chana]} {incr g2s_i} {
@@ -1665,17 +1677,21 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   ## ⚠ AND THE FORM MOVES WHILE IT IS OPEN: AC brings the four rows, DC takes
   ## them away, AC brings them back -- with what was typed in them.
   set g2s_moves {}
+  set g2s_x [list [g2s_xs $g2f]]
   g2s_pick $g2f mode AC
   lappend g2s_moves [g2s_seen $g2f {sweep points start stop}]
+  lappend g2s_x [g2s_xs $g2f]
   $g2f.points delete 0 end ; $g2f.points insert 0 7
   $g2f.start  delete 0 end ; $g2f.start  insert 0 1k
   $g2f.stop   delete 0 end ; $g2f.stop   insert 0 1meg
   g2s_pick $g2f mode DC
   lappend g2s_moves [g2s_seen $g2f {sweep points start stop}]
+  lappend g2s_x [g2s_xs $g2f]
   set g2s_hidden [list [ase::ui::form_get $key points] \
                        [ase::ui::form_get $key start] [ase::ui::form_get $key stop]]
   g2s_pick $g2f mode AC
   lappend g2s_moves [g2s_seen $g2f {sweep points start stop}]
+  lappend g2s_x [g2s_xs $g2f]
   check "G2sens a change of the mode with the form open moves the four rows:\
  AC shows them, DC hides them, AC shows them again" \
     $g2s_moves {{1 1 1 1} {0 0 0 0} {1 1 1 1}}
@@ -1684,11 +1700,79 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     [list $g2s_hidden [$g2f.sweep get] [$g2f.points get] [$g2f.start get] \
           [$g2f.stop get]] \
     {{7 1k 1meg} dec 7 1k 1meg}
+  ## ⚠ NO INPUT MOVES SIDEWAYS WHEN THE MODE DOES (review of item K1, L1). The
+  ## label column was as wide as its widest label ON the form, so AC's `Start
+  ## frequency (Hz):` pushed the Output box, the Parameters box and the Mode
+  ## picker itself to the right at every pick, away from under the pointer.
+  ## `ase::ui::chana_label_column` now counts the labels a `depends` took out.
+  ## NON-VACUITY: the widest label of the AC rows is wider than the widest one
+  ## that is always shown, so without the rule the column does change.
+  check "G2sens the Output box, the Parameters box and the Mode picker keep\
+ their x through DC, AC, DC, AC, while a label of the AC rows is wider than\
+ any that is always shown" \
+    [list [llength [lsort -unique $g2s_x]] [llength $g2s_x] \
+          [expr {[winfo reqwidth $g2f.lstart] > [winfo reqwidth $g2f.lfilters]}]] \
+    {1 4 1}
+  ## ⚠ AC CHOSEN, ANOTHER CELL, AND BACK: the form is rebuilt, the mode comes
+  ## from what this dialog remembers, and the four rows are there with what
+  ## was typed (review L6).
+  $top.chana.types.tran invoke
+  update
+  $top.chana.types.sens invoke
+  update
+  set g2f $top.chana.form
+  check "G2sens AC chosen, the tran cell and back: the form comes back on AC\
+ with the four rows and what was typed" \
+    [list [$g2f.mode get] [g2s_seen $g2f {sweep points start stop}] \
+          [$g2f.points get] [$g2f.start get] [$g2f.stop get]] \
+    {AC {1 1 1 1} 7 1k 1meg}
   ## back to DC with the three boxes emptied, so the rows below commit the row
   ## they were written for (a hidden box that holds something is stored, as it
   ## was when the box was always shown: the block after the filter row)
   $g2f.points delete 0 end ; $g2f.start delete 0 end ; $g2f.stop delete 0 end
   g2s_pick $g2f mode DC
+  ## ⚠ A DIALOG THE USER SIZED BY HAND STILL HAS ROOM FOR THE ROWS THAT COME
+  ## (review L4; `ase::ui::chana_fit_height`). `wm geometry` is what a drag of
+  ## the border leaves in Tk. Made shorter than the form: AC grows it to what
+  ## the form asks for, OK and Cancel inside it, and DC takes it back; made
+  ## taller: it is left alone both ways. The width and the place never change.
+  set g2s_w [winfo width $top.chana]
+  set g2s_nat [winfo reqheight $top.chana]
+  set g2s_fit {}
+  wm geometry $top.chana ${g2s_w}x[expr {$g2s_nat - 60}]
+  update
+  lappend g2s_fit [expr {[g2s_hwait $top.chana [expr {$g2s_nat - 60}]] == $g2s_nat - 60}]
+  ## the place is read AFTER this row's own resize has settled: what must not
+  ## move the window is the pick, and a window manager may shift a window by
+  ## its frame the first time a script sizes it
+  set g2s_at [list [winfo rootx $top.chana] [winfo rooty $top.chana]]
+  g2s_pick $g2f mode AC
+  set g2s_rac [winfo reqheight $top.chana]
+  lappend g2s_fit [expr {$g2s_rac > $g2s_nat}] \
+    [expr {[g2s_hwait $top.chana $g2s_rac] == $g2s_rac}] \
+    [expr {[winfo y $top.chana.btns] + [winfo height $top.chana.btns] \
+           <= [winfo height $top.chana]}]
+  g2s_pick $g2f mode DC
+  lappend g2s_fit [expr {[g2s_hwait $top.chana $g2s_nat] == $g2s_nat}] \
+    [expr {[list [winfo rootx $top.chana] [winfo rooty $top.chana]] eq $g2s_at}]
+  wm geometry $top.chana ${g2s_w}x[expr {$g2s_rac + 80}]
+  update
+  g2s_hwait $top.chana [expr {$g2s_rac + 80}]
+  set g2s_at [list [winfo rootx $top.chana] [winfo rooty $top.chana]]
+  g2s_pick $g2f mode AC
+  lappend g2s_fit [expr {[g2s_hwait $top.chana [expr {$g2s_rac + 80}]] == $g2s_rac + 80}]
+  g2s_pick $g2f mode DC
+  lappend g2s_fit [expr {[g2s_hwait $top.chana [expr {$g2s_rac + 80}]] == $g2s_rac + 80}] \
+    [expr {[winfo width $top.chana] == $g2s_w}] \
+    [expr {[list [winfo rootx $top.chana] [winfo rooty $top.chana]] eq $g2s_at}]
+  check "G2sens a dialog sized by hand: made shorter it grows for the AC rows\
+ with OK and Cancel inside it and goes back with DC; made taller it is left\
+ alone; its width and its place never change" \
+    $g2s_fit {1 1 1 1 1 1 1 1 1 1}
+  ## the size handed back to Tk, as the rows below found it
+  wm geometry $top.chana {}
+  update
+  g2s_hwait $top.chana [winfo reqheight $top.chana]
   ## ⚠ THE LABELS ARE THE DECLARED ONES, and they are NEW USER-FACING COPY --
   ## ⚖ R9, recorded as an `owed.sh add rule 1428` debt rather than ratified here.
   ## ⚠ AND `kind filter` RENDERS AS A PLAIN ENTRY TODAY, which is the whole
@@ -1854,26 +1938,108 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   ## ⚠ The disclosure is left as it was found: it is remembered for the window.
   $top.strip.ana invoke
   update
+  ## ⚠ THE HEIGHT RULE RUNS AT A PICK THAT MOVES A ROW AND AT NOTHING ELSE
+  ## (`ase::ui::chana_fit_height`). A rebuild of the form -- another cell, the
+  ## Advanced disclosure -- leaves the window's size to Tk, as it always did;
+  ## the rule measured in the middle of a build would size the window to a
+  ## form that is half there. The sens form stands first, so the rows that are
+  ## out differ from one form to the next, which is what a rebuild must not
+  ## take for a pick. The calls are counted, not the window: a window nobody
+  ## sized looks the same either way.
+  set ::g2d_fits 0
+  proc g2d_fit_seen {args} { incr ::g2d_fits }
+  $top.chana.types.sens invoke
+  update
+  trace add execution ::ase::ui::chana_fit_height enter g2d_fit_seen
   $top.chana.types.noise invoke
   update
   set g2d_was [expr {[info exists ::ase::ui::dlg($key,advopen)] \
                      && $::ase::ui::dlg($key,advopen) eq {1}}]
   if {!$g2d_was} { $top.chana.form.advbtn invoke ; update }
   set g2f $top.chana.form
+  set g2d_fits_built $::g2d_fits
   set g2d_tick0 [ase::ui::form_get $key contributors]
   set g2d {}
   if {$g2d_tick0 eq {1}} { $g2f.contributors invoke ; update }
   lappend g2d [g2s_seen $g2f {contributors ptssum}]
+  set ::g2d_fits 0
   $g2f.contributors invoke ; update
+  set g2d_fits_pick $::g2d_fits
+  trace remove execution ::ase::ui::chana_fit_height enter g2d_fit_seen
+  check "G2dep the dialog's height is looked at once for a tick that moves a\
+ row, and not at all while another cell and the Advanced disclosure rebuild\
+ the form" \
+    [list $g2d_fits_built $g2d_fits_pick] {0 1}
   lappend g2d [g2s_seen $g2f {contributors ptssum}]
   $g2f.contributors invoke ; update
   lappend g2d [g2s_seen $g2f {contributors ptssum}]
   check "G2dep noise, Advanced open: Report every N points is shown only\
  while the contributor table is ticked, and follows the tick" \
     $g2d {{1 0} {1 1} {1 0}}
+  ## ⚠ THE BOX THAT GOES WHILE THE KEYBOARD IS IN IT HANDS THE KEYBOARD TO THE
+  ## CHECKBOX (review L3). A click on a checkbox does not take the focus and Tk
+  ## leaves it on a widget `grid remove` unmapped, so what was typed next went
+  ## into a box that is not on the form.
+  $g2f.contributors invoke ; update
+  focus -force $g2f.ptssum
+  for {set g2d_i 0} {$g2d_i < 250 && [focus] ne "$g2f.ptssum"} {incr g2d_i} {
+    after 20 ; update
+  }
+  set g2d_had [expr {[focus] eq "$g2f.ptssum"}]
+  $g2f.contributors invoke ; update
+  check "G2dep the keyboard is in Report every N points when the tick takes\
+ the box away: it goes to the checkbox, not with the box" \
+    [list $g2d_had [expr {[focus] eq "$g2f.contributors"}] [g2s_seen $g2f {ptssum}]] \
+    {1 1 0}
+  ## AND ADVANCED FOLDED AND OPENED AGAIN WHILE THE BOX IS TICKED (review L6):
+  ## the form is rebuilt twice and the row is there.
+  $g2f.contributors invoke ; update
+  $top.chana.form.advbtn invoke ; update
+  set g2d_folded [winfo exists $top.chana.form.ptssum]
+  $top.chana.form.advbtn invoke ; update
+  set g2f $top.chana.form
+  check "G2dep Advanced folded and opened again with the box ticked: the tick\
+ is kept and Report every N points is shown" \
+    [list $g2d_folded [ase::ui::form_get $key contributors] \
+          [g2s_seen $g2f {contributors ptssum}]] \
+    {0 1 {1 1}}
+  $g2f.contributors invoke ; update
   if {$g2d_tick0 eq {1}} { $g2f.contributors invoke ; update }
   if {!$g2d_was} { $top.chana.form.advbtn invoke ; update }
   catch {$top.chana.btns.cancel invoke}
+  update
+  ## AND A ROW STORED TICKED OPENS WITH THE BOX SHOWN, no pick made (review
+  ## L6). The bench is given the tick and put back as it was.
+  set g2d_st [ase::session_state $key]
+  set g2d_rows0 [ase::state_get $g2d_st analyses]
+  set g2d_rows {} ; set g2d_any 0
+  foreach a $g2d_rows0 {
+    if {[ase::state_get $a type] eq {noise}} { dict set a contributors 1 ; set g2d_any 1 }
+    lappend g2d_rows $a
+  }
+  if {!$g2d_any} { lappend g2d_rows {type noise enabled 0 contributors 1} }
+  dict set g2d_st analyses $g2d_rows
+  ase::session_update $key $g2d_st
+  ase::ui::populate $key
+  update
+  $top.strip.ana invoke
+  update
+  $top.chana.types.noise invoke
+  update
+  set g2d_was [expr {[info exists ::ase::ui::dlg($key,advopen)] \
+                     && $::ase::ui::dlg($key,advopen) eq {1}}]
+  if {!$g2d_was} { $top.chana.form.advbtn invoke ; update }
+  set g2f $top.chana.form
+  check "G2dep noise opened on a row stored ticked: the box is ticked and\
+ Report every N points is shown at once" \
+    [list [ase::ui::form_get $key contributors] [g2s_seen $g2f {contributors ptssum}]] \
+    {1 {1 1}}
+  if {!$g2d_was} { $top.chana.form.advbtn invoke ; update }
+  catch {$top.chana.btns.cancel invoke}
+  update
+  dict set g2d_st analyses $g2d_rows0
+  ase::session_update $key $g2d_st
+  ase::ui::populate $key
   update
   ## ⚠ AND THE DOOR STILL SHUTS ON A ROW WITH NO OUTPUT. ⚠ THE STATUS LINE IS
   ## READ INSIDE THIS ROW'S OWN `catch`, for the reason G2tf's and G2pz's last
@@ -3635,6 +3801,36 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   set GN6AC [$gw.note cget -text]
   check "GN6 the banner follows the selected cell and clears when there is\
  nothing to say" [list $GN6OP [expr {$GN6AC ne {}}]] {{} 1}
+
+  ## GN6s -- A MODE PICK OF sens REPAINTS THE BANNER (review of item K1, L2).
+  ## One precondition of `sens` reads the mode: under KLU a sensitivity
+  ## analysis is advised against in AC mode alone (`sens_klu`). The pick used
+  ## to leave the banner as it was until the next rebuild or the run. The
+  ## bench is given the option and put back as it was.
+  set gn6s_st [ase::session_state $key]
+  set gn6s_opt0 [ase::state_get $gn6s_st options]
+  dict set gn6s_st options [linsert $gn6s_opt0 end {name klu value 1}]
+  ase::session_update $key $gn6s_st
+  set ::ase::ui::dlg($key,antype) sens
+  ase::ui::chana_show $key
+  update
+  set gn6s {}
+  lappend gn6s [string match -nocase *klu* [$gw.note cget -text]]
+  $gw.form.mode set AC
+  event generate $gw.form.mode <<ComboboxSelected>>
+  update
+  lappend gn6s [string match -nocase *klu* [$gw.note cget -text]]
+  $gw.form.mode set DC
+  event generate $gw.form.mode <<ComboboxSelected>>
+  update
+  lappend gn6s [string match -nocase *klu* [$gw.note cget -text]]
+  check "GN6s sens under KLU: the banner speaks of KLU once AC is picked and\
+ stops when DC is picked again, with no rebuild between" $gn6s {0 1 0}
+  dict set gn6s_st options $gn6s_opt0
+  ase::session_update $key $gn6s_st
+  set ::ase::ui::dlg($key,antype) ac
+  ase::ui::chana_show $key
+  update
 
   ## GN7 -- IT READS THE FORM, NOT THE STORED ROW. Type a source name that is not
   ## in the circuit into the dc form and the banner says so BEFORE OK is pressed.
@@ -6881,7 +7077,12 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   }
 
 } else {
-  puts "gui legs skipped (no DISPLAY)"
+  ## ⚠ A `skip:` LINE, WHICH THE DRIVER COUNTS (review of item K1, L7). It read
+  ## `gui legs skipped (no DISPLAY)`, which no reader of a verdict counts, so
+  ## a run whose display arm could not start said nothing of the rows from G1
+  ## on that never ran.
+  puts "skip: gui legs (no DISPLAY): the rows from G1 on, G2sens and G2dep\
+ among them, run on the display arm only"
 }
 # ⚠ THERE IS NO WHOLE-BODY `catch` HERE ANY MORE (issue 1600).  What used to
 # close at this point was `} bigerr]} { puts "UNEXPECTED ERROR: $bigerr"; incr
