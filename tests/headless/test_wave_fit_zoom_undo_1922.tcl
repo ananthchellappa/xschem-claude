@@ -458,6 +458,20 @@ if {$::have_x && [winfo exists .drw]} {
     eval [list event generate $::vdrw $seq -time $::evt] $args
     update
   }
+  # Tk hands a generated key to the window that has the focus, whichever window it
+  # is generated on (doc/claude/TEST_LESSONS.md): give the canvas the focus and wait
+  # until Tk says it has it, as send_key of test_wave_grid does. Without it the key
+  # of FF5 went nowhere in a regression run on a busy machine.
+  proc key_focus {} {
+    for {set i 0} {$i < 200} {incr i} {
+      catch {focus -force $::vdrw}
+      update
+      if {[focus -displayof $::vdrw] eq $::vdrw} { return 1 }
+      after 50
+    }
+    puts "  key_focus: the keyboard focus never settled on $::vdrw"
+    return 0
+  }
   # a CONFIRMED switch to the viewer's context
   proc ctx {} {
     for {set i 0} {$i < 100} {incr i} {
@@ -784,6 +798,7 @@ if {$::have_x && [winfo exists .drw]} {
   fresh
   lassign [inpix 0] px py
   wheel cs up $px $py
+  key_focus
   ev <Motion> -x $px -y $py -state 0
   ev <KeyPress-f> -x $px -y $py
   ev <KeyRelease-f> -x $px -y $py
@@ -1041,6 +1056,7 @@ if {$::have_x && [winfo exists .drw]} {
   # step is taken exactly when a window moved
   set w0 [wins]
   set d0 [depth]
+  key_focus
   ev <ButtonPress-3> -x $px -y $py -state 0
   ev <B3-Motion> -x [expr {$px + 120}] -y [expr {$py - 50}] -state 1024
   ev <KeyPress-Escape> -x [expr {$px + 120}] -y [expr {$py - 50}] -state 1024

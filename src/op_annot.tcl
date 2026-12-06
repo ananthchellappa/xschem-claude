@@ -3461,9 +3461,15 @@ proc op_annot::_restore {entry rc} {
 ##     which parks it around the netlist and its by-products: so one selection is
 ##     parked by ONE holder and nothing is put back twice;
 ##   * a gesture is under way: any word of `xschem get ui_state` beside SELECTION
-##     (8) and MENUSTART (65536). The test is the engine's own, netlist_sel_keep()
-##     (src/spice_netlist.c); numeric literals are this file's idiom for ui_state
-##     (op_annot::_assert_idle).
+##     (8), MENUSTART (65536) and the three modes that wait for clicks until Esc,
+##     NET_HILIGHT (1048576), NET_UNHILIGHT (2097152) and DESEL_MODE (4194304).
+##     The test is the engine's own, hier_gesture_under_way() (src/spice_netlist.c),
+##     and must name the same words: with a mode left out here the walk behind
+##     ASE-L's netlist took the selection in that mode while `xschem netlist` kept
+##     it (band A of test_netlist_keeps_selection_1923 holds the two together).
+##     Numeric literals are this file's idiom for ui_state (op_annot::_assert_idle).
+##     The walk itself still ends such a mode, as it ends a menu command that
+##     waits (it selects an instance to descend): the selection is what is kept.
 ##
 ## op_annot::sel_back puts the selection back only into the window it was taken
 ## from, showing the sheet it was taken from under the same hierarchy path at the
@@ -3474,7 +3480,7 @@ proc op_annot::_restore {entry rc} {
 ## Answers 1 when the selection is back.
 proc op_annot::sel_keep {} {
   if {[catch {xschem get ui_state} st] || ![string is integer -strict $st]} { return {} }
-  if {$st & ~65544} { return {} }
+  if {$st & ~7405576} { return {} }
   ## The engine's own word for "something is selected", as netlist_sel_keep()
   ## asks it. Not the flags on the objects: the memory undo engine can bring
   ## flags back with a sheet while the engine says nothing is selected (issue

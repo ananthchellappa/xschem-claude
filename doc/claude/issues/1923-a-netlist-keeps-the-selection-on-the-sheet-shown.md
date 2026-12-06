@@ -1,6 +1,6 @@
 # 1923 — A netlist keeps the selection on the sheet shown
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-06 fix=taken open=4`
 
 Stage H of the batch `doc/claude/left_1915_batch/` (the repairs of issue 1915). It builds
 the user's ruling of 2026-12-05 on Open 1 of issue 1916, in their words on the page of the
@@ -162,8 +162,11 @@ the tEDAx answer.
 
 ## Limits
 
-- **A gesture under way.** With a move, a copy, a drawing or a selection box under way
-  (any word of `xctx->ui_state` beside `SELECTION` and `MENUSTART`), nothing is parked
+- **A gesture under way.** With a move, a copy, a placement, a drawing, a selection box
+  or a zoom box under way (any word of `xctx->ui_state` beside `SELECTION`, `MENUSTART`
+  and the three modes that wait for clicks until Esc, `NET_HILIGHT`, `NET_UNHILIGHT`
+  and `DESEL_MODE`: `hier_gesture_under_way()`, the repairs after the review), nothing
+  is parked
   and the netlist does what it did before: a current-level SPICE, Spectre or tEDAx
   netlist leaves the gesture alone and it ends where the user drops it; every other
   netlist ends the gesture and unselects (and, on the memory undo engine, leaves the
@@ -180,7 +183,10 @@ the tEDAx answer.
   click is ended.** The selection is kept; the capture's walk selects an instance and
   descends, and that ends the waiting command, with and without a selection (the same on
   the build before: `c_p5.tcl`, the `wait-wire nosel asel` line). With the capture off
-  the command still waits.
+  the command still waits. The net highlight, the net unhighlight and the deselect mode
+  are ended by that walk in the same way; the selection is kept there too
+  (`op_annot::sel_keep` names the same resting words as the engine since the third read
+  of the repairs; band A holds both halves).
 - While the netlist runs, the window shows the sheet with nothing selected: the netlister
   draws the sheet during its top-level pass, and the selection is off it then. It is
   drawn again when the netlist ends. On a design whose netlist takes seconds this is
@@ -236,3 +242,9 @@ the tEDAx answer.
 3. **`xschem move_objects <dx> <dy>` with nothing selected sets the modified flag** (the
    sheet is the same). Older than this issue and not on its road
    (the probe `v_d4.tcl` of the verify receipt).
+4. **On the memory undo engine, with a move under way, a Recreate with the OP capture on
+   saves no OP cards below a block of the sheet where the move was left hanging.** The
+   netlist ends the move and leaves its mark on the moved device; the capture's walk then
+   cannot go down into a block of that sheet and says so in the session window. Older
+   than this issue; found by the close pass (`receipts/H2-fix.md`, new defects) and not
+   cured.

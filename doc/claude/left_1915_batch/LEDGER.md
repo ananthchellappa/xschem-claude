@@ -591,3 +591,40 @@ Times are read from `date`.
   release is made by hand and not through `wviewer::reload`; a step on a window of no width
   is no step since M1 and no row holds it; L6, L7 of the viewer reader; L7, L8 and the
   "not confirmed" list of the ASE-L and C reader.
+- 05:25: the full regression of the clone started at 05:18 at `a75fd10db` (driver pid 1075021,
+  431 cases planned, two lanes, nice 15, idle I/O class). A read-only checker went over
+  thirteen cards of the decisions page and its header (10 minutes, report
+  `/home/analog/gbs15/driver/night_cards_check_HR.md`): seven cards and the header corrected
+  before the page is published again. Two searches behind sentences of the cards, made by
+  the driver in the user's design tree, reading only: schematics that carry a seed card
+  (`.option ... seed=` or `setseed`): none (04:29); saved bench states with a campaign Seed
+  written with a leading zero or `0x`: none (05:02). A third reader started over the
+  commits no outside reader had read (`81b22c487`, `a75fd10db`, the close pass
+  `1df1941f1`), with probes in a built copy `/home/analog/gopwx`; what it finds goes into
+  the second round unless it is high, in which case the first round waits.
+- 05:25: the decisions page published again (version `1796559923-3fbb`, 50 cards, 28 of them taken on my recommendation).
+- 05:42: the first full regression of the clone at `a75fd10db` ended 05:38: 431 cases, 430
+  blocks, 2 counted failures in ONE case, 264 skips, 1184 s, no live peer. The case:
+  `headless/test_wave_fit_zoom_undo_1922` on the display arm, row FF5 (the f key over a
+  strip after one X step of the wheel: the X step's window still stood, no fit). Cause, by
+  case: the row generated its key on the viewer's canvas without confirming that the
+  canvas held the keyboard focus (TEST_LESSONS: Tk hands a generated key to the window
+  that has the focus); it ran while a suite of mine ran beside the regression. Confirmed
+  by a mutant: the same suite with the focus forced onto the main window before the key
+  fails FF5 with the same numbers (`/home/analog/gbs15/RRR/ff5_mutant_disp.log`). A row of
+  stage G, not a defect of the product. Cure: `key_focus` in the suite (the gate
+  `send_key` of `test_wave_grid` uses) before its two generated keys.
+- 05:42: the third reader (13 of 30 minutes, report `/home/analog/gbs15/driver/review_RRR.md`):
+  no high, one medium, six low. M1: ASE-L's Netlist in deselect or highlight mode still
+  unselected, because `op_annot::sel_keep` (the Tcl twin of `hier_gesture_under_way()`)
+  still knew only SELECTION and MENUSTART. Cured by me (one mask, `~7405576`), with a row
+  in band A of `test_netlist_keeps_selection_1923` through Netlist > Recreate, red before
+  on both undo engines (`/home/analog/gbs15/RRR/m1_red_nogui.log`). Measured: the selection
+  is kept; the capture's walk ends the mode, as it ends a menu command that waits (written
+  in issue 1923, Limits). Issue 1923: its Limits name the resting modes, Open 4 added (the
+  OP cards on the memory undo engine with a move left hanging), stamp `open=4`. Both suites
+  pass in the clone on both arms (146 and 159 checks; 40 and 161). The six lows are listed:
+  a seed row scoped to an analysis, a saved Seed `010` now 10 with no word, a seed value
+  of one blank, NS4j's order held by no run (run by hand by the reader: holds),
+  `wviewer::apply_range` with one end on an automatic axis, the status bar's prompt of the
+  deselect mode blanked by the first event. The copy `/home/analog/gopwx` removed.

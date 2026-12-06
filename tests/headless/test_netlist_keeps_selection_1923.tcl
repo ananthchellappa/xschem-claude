@@ -744,6 +744,32 @@ group A {
                           [expr {[lindex $c0 2] - [lindex $c1 2]}] [expr {[counts] eq $c0}]] {1 1 1 1}
                 catch {ase::session_close $key}
             }
+            # The modes that wait for clicks until Esc (the third read of the repairs).
+            # ASE-L's door asks op_annot::sel_keep, the Tcl twin of the engine's
+            # hier_gesture_under_way(): the two must name the same resting modes, or the
+            # walk of the capture behind the netlist takes the selection.
+            set key [a_session amodes$eng {}]
+            set gotm {}
+            foreach {mode bit} {deselect 4194304 highlight 1048576} {
+                a_stage $eng
+                if {$mode eq {highlight}} { xschem hilight_net_interactive }
+                xschem select instance [idx R1]
+                xschem select wire 0
+                if {$mode eq {deselect}} { xschem deselect_mode }
+                set a [sel_state]
+                a_reset
+                ase::ui::do_netlist_recreate $key
+                set b [sel_state]
+                lappend gotm [list $mode [lindex $a 0] [expr {[lindex $a 4] & $bit}] \
+                    [expr {[lrange $b 0 3] eq [lrange $a 0 3]}] $::a_cards [expr {$::a_desc > 0}] \
+                    [expr {[lindex $b 4] & $bit}]]
+                ev_key 65307 600 250
+                xschem unhilight_all
+                xschem unselect_all
+            }
+            catch {ase::session_close $key}
+            check "A $eng the deselect mode or the net highlight mode is armed and two objects are selected: after Netlist > Recreate, with the OP save cards captured behind it, the same objects are selected (the limit, as for a menu command that waits: the walk of the capture ends the mode)" \
+                $gotm {{deselect 2 4194304 1 1 1 0} {highlight 2 1048576 1 1 1 0}}
             # the capture called by itself: the road of the Create .save file command
             # (op_annot::write_save_file), which does not pass ASE-L's door
             a_stage $eng
