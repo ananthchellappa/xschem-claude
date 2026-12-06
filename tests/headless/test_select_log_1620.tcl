@@ -181,10 +181,13 @@ proc run_child {inner {gui 0} {map {}}} {
   file mkdir $d
   set sf [file join $d inner.tcl]
   set fd [open $sf w]; puts $fd [string map $map $inner]; close $fd
+  ## (issue 1919, the close) the child gets a startup directory of its own: it inherits this
+  ## suite's $PWD otherwise -- tests/ under the regression driver -- and $PWD is where xschem puts
+  ## the autosave of the untitled buffer the child edits, so `untitled~.sch` stayed in the tree
   if {$gui} {
-    catch {exec $bin --pipe -q --logdir $d --script $sf 2>@1} out
+    catch {exec env PWD=$d $bin --pipe -q --logdir $d --script $sf 2>@1} out
   } else {
-    catch {exec env -u DISPLAY $bin --nogui --pipe -q --logdir $d --script $sf 2>@1} out
+    catch {exec env -u DISPLAY PWD=$d $bin --nogui --pipe -q --logdir $d --script $sf 2>@1} out
   }
   set lf [file join $d Xschem.log]
   if {![file exists $lf]} { return "NO-LOG(child said: $out)" }

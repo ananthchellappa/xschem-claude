@@ -50,6 +50,13 @@ set sl_bak    [file join $sl_repo xschem_library examples nand2~.sch]
 set sl_bak_before [file exists $sl_bak]
 set NAND2     [file join $sl_dir nand2.sch]
 file copy -force $sl_tree $NAND2
+## what stands beside the action log when the suite starts (row HY3): under the
+## regression driver that folder is shared by every display case of the tree
+proc sl_beside_log {} {
+  set d [file dirname [xschem get actionlog_filename]]
+  return [lsort -unique [glob -nocomplain -tails -directory $d selflog_* *~*]]
+}
+set sl_log_before [sl_beside_log]
 proc loglines {} {
   set fd [open [xschem get actionlog_filename] r]
   set body [read $fd]; close $fd
@@ -281,8 +288,12 @@ xschem set readonly 0
 # They write files + make_symbol re-saves the current .sch, so redirect the buffer to a
 # scratch file and stub the disk-writing Tcl helpers + dialogs (which also block under X).
 xschem load $NAND2
-set scratch [file join [file dirname [xschem get actionlog_filename]] selflog_gen.sch]
-set lccpath [file join [file dirname [xschem get actionlog_filename]] selflog_lcc.sch]
+## In the suite's own scratch folder, not beside the action log: under the
+## regression driver every display case shares one log folder, and these two
+## files and the autosave of the first stayed there after the run (issue 1919,
+## the close; row HY3 at the foot).
+set scratch [file join $sl_dir selflog_gen.sch]
+set lccpath [file join $sl_dir selflog_lcc.sch]
 xschem saveas $scratch schematic
 proc tk_messageBox {args} {return ok}
 proc make_symbol {args} {return {}}        ;# shadow the awk generator (no .sym write)
@@ -564,6 +575,13 @@ check "HY1 no autosave was left beside the example in the tree" \
   [expr {$sl_bak_before || ![file exists $sl_bak]}]
 check "HY2 ...the autosaves of this run are in its scratch folder" \
   [expr {[llength [glob -nocomplain -directory $sl_dir *~*]] > 0}]
+## HY3: the folder of the action log gained no sheet and no autosave of this
+## suite. Compared with what stood there at the start, so what an earlier run
+## left is not this run's red.
+set sl_log_gained {}
+foreach f [sl_beside_log] { if {[lsearch -exact $sl_log_before $f] < 0} { lappend sl_log_gained $f } }
+check "HY3 the folder of the action log gained no sheet of this suite (gained: $sl_log_gained)" \
+  [expr {$sl_log_gained eq {}}]
 
 ## `OVERALL: ok` is the whole-line banner the regression driver reads
 ## (tests/banner_rule.tcl); `RESULT:` stays last.

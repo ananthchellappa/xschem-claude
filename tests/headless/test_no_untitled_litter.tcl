@@ -39,6 +39,9 @@
 #   S1  source guard: each fixed suite still contains `set ::autosave_backup 0`
 #   F1-F4  the same for a NAMED sheet of the tree that a suite edits where it lies
 #       (issue 1919; the rows are described at section F below)
+#   G0-G1  the registered population: this suite runs last in each list of
+#       tests/run_regression.tcl and finds no autosave file in the startup
+#       directory the cases before it shared (issue 1919; section G below)
 #   Z1  this suite's own launch directory gained no untitled*.sch while it ran
 #
 # Run under X with --pipe, from the repo root:
@@ -63,6 +66,20 @@ set xschem [info nameofexecutable]
 #   {name run-as-child?}  -- the two --nogui-only suites are source-guarded only
 #   (they print "RESULT: SKIP (needs --nogui ...)" under X, so a child run would
 #   assert nothing; see test_placement_wire_gate.tcl:58-66).
+# THE BLOCK FROM test_getprop_index_bounds ON is the close of issue 1919: the
+# registered suites that left `tests/untitled~.sch` when each case of both lists
+# of tests/run_regression.tcl was started the way that driver starts it, one at
+# a time, with a look at the tree after each. They are source-guarded (row S1);
+# running them all again as children would run a good part of the headless arm
+# twice. One of them is re-run, the one the batch's gate was stopped for. What
+# holds the suites that are NOT in this list is section G. (Some left the same
+# file through a CHILD they start, which inherited their $PWD; those hand the
+# child a startup directory of its own, `env PWD=...` on the exec. The suites
+# from test_replay_door_1619 to test_wave_axis_zoom, and test_apply_hilight_log,
+# needed both; test_ev_precision_bound_1606 and test_select_log_1620 needed only
+# that and are not in this list: the guard is not their cure.) THE SUITES FROM
+# test_select_same_net_by_label ON left the file on the display arm only, in the
+# startup directory of the display cases.
 set guarded {
   test_undo_selection        1
   test_delete_cut_selflog    1
@@ -73,6 +90,36 @@ set guarded {
   test_annot_show_menu       1
   test_placement_wire_gate   0
   test_shape_draw_gate       0
+  test_getprop_index_bounds      0
+  test_wire_split                0
+  test_label_strand_oracle       0
+  test_label_ride                0
+  test_dblclick_connected_grow   0
+  test_check_and_save            0
+  test_sch_add_pin               0
+  test_find_helper               0
+  test_backannotate_digital      0
+  test_calc_wave_dest            0
+  test_wave_subwindows           0
+  test_drag_tclvar_reads         0
+  test_wire_drag_junction_1740   0
+  test_scripted_shape_undo       1
+  test_wave_cursor_crossdb       0
+  test_wave_hilight              0
+  test_placement_preview_doors   0
+  test_replay_door_1619          0
+  test_divis_zero_1628           0
+  test_node_token_split          0
+  test_wave_axis_zoom            0
+  test_select_same_net_by_label  0
+  test_fluid_editing             0
+  test_hover_highlight           0
+  test_cadence_q_scope           0
+  test_libmgr_raise_1738         0
+  test_apply_hilight_log         0
+  test_netlist_log               0
+  test_perform_action_redo       0
+  test_perform_action_undo       0
 }
 
 set missing {}
@@ -88,6 +135,9 @@ proc untitled_in {d} { return [lsort [glob -nocomplain -directory $d untitled*.s
 # Snapshot the launch directory NOW, before any child runs (row Z1).
 set ::launch_cwd [pwd]
 set ::untitled_before [untitled_in $::launch_cwd]
+# ...and what stands in the STARTUP directory, which is $PWD and not the cwd
+# (row G1): every file with a `~` in its name.
+set ::g_startup_left [lsort [glob -nocomplain -tails -directory [test_startup_dir] *~*]]
 
 # Run one --script child with cwd=$d. `cd` is safe for the PARENT: its own buffer path
 # was fixed at startup (src/xinit.c:174), so moving the cwd cannot re-point it.
@@ -262,6 +312,61 @@ foreach nm {test_fluid_loop_0088 test_drag_keeps_selection
   check "F4 $nm ran, passed, and left no autosave beside its fixture" \
     [expr {[string match {RESULT: ALL PASS*} $res] && $gained eq {}}] "(gained={$gained} child said: $res)"
   foreach t $gained { catch {file delete $t} }
+}
+
+# --- G: THE REGISTERED POPULATION, HELD WHERE IT RUNS (issue 1919, the close) --
+# tests/run_regression.tcl starts every headless case with $PWD = tests/ (and,
+# in a run with one lane, every display case too; the display lane of a two-lane
+# run hands its cases one directory of their own). $PWD is where xschem puts the
+# autosave of an untitled buffer, so a registered suite that edits that buffer
+# with the autosave on and exits leaves `untitled~.sch` THERE: in the tree, where
+# the batch's gate found it, written by suites that had been registered for
+# months and by one registered that day. Each suite found doing it carries the
+# guard now and is in the list at the head of this file (row S1). What keeps the
+# NEXT registered suite from doing it is this section:
+#   G0  this suite is the LAST entry of `hcases` and of `dcases`, so it runs
+#       after every other case of its arm
+#   G1  started by that driver, it finds no autosave file in the startup
+#       directory. The directory is one for all the cases of an arm, so a file
+#       there was left by a case of this run's arm (or stood there before the
+#       run: the message says what to do in both cases).
+# G1 reads the directory at the HEAD of this suite's own work, before any child
+# of it runs. It names the file and not the writer: one suite's `xschem clear
+# force` removes the file the suite before it left, so what stands there at the
+# end is what a `git status --ignored` after the run would show, and finding
+# the writer is a run of the list one case at a time with a look after each
+# (doc/claude/left_1915_batch/receipts/D2-fix.md keeps the runner and its list).
+# NOT started by the regression driver (run_suites.sh, full_audit.sh and
+# gated_xschem.sh hand every run a private, empty $PWD; a bare hand run stands
+# wherever the caller stood) the row would say nothing or blame the caller, and
+# a `skip:` line says so. The driver is told by its shape: a test home armed and
+# the working directory tests/.
+# LIMITS, declared: an autosave beside a NAMED sheet of the tree is section F's,
+# not seen here; and a second regression run live in the same tree shares
+# tests/ with this one, so a file its case has not removed yet can show here
+# (the driver prints `another regression run is live in this tree`).
+proc g_list {txt key} {
+  set i [string first "set $key \[list" $txt]
+  if {$i < 0} { return {} }
+  set out {}
+  foreach line [split [string range $txt $i end] \n] {
+    foreach {m n} [regexp -all -inline {"([^"]*)"} $line] { lappend out $n }
+    if {![string match {*\\} [string trimright $line]]} break
+  }
+  return $out
+}
+set fd [open [file join $repo tests run_regression.tcl] r] ; set g_txt [read $fd] ; close $fd
+set g_last {}
+foreach key {hcases dcases} { lappend g_last [lindex [g_list $g_txt $key] end] }
+check "G0 this suite is the last entry of hcases and of dcases in tests/run_regression.tcl" \
+  [expr {$g_last eq {headless/test_no_untitled_litter headless/test_no_untitled_litter}}] \
+  "(the last entries are: $g_last -- row G1 looks at what the cases BEFORE this one left)"
+if {[__scratch_home_armed] && [file normalize $::launch_cwd] eq [file join $repo tests]} {
+  check "G1 no registered case of this arm left an autosave file in the startup directory" \
+    [expr {$::g_startup_left eq {}}] \
+    "(startup directory [test_startup_dir] holds: {$::g_startup_left} -- a case of this arm that ran before this one edited its untitled buffer with the autosave on and exited. Find it by starting the list one case at a time as the driver does, with a look after each; the cure is `set ::autosave_backup 0` at the head of that suite and its name in the list `guarded` here. A file that stood there before the run is removed by hand)"
+} else {
+  puts "skip: G1 no registered case left an autosave file in the startup directory -- not started by tests/run_regression.tcl (startup directory [test_startup_dir]); the row is about the cases that ran before this one in that driver's arm"
 }
 
 # --- Z1: this suite littered nothing where it was launched -------------------

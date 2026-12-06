@@ -25,6 +25,16 @@
 
 source [file join [file dirname [info script]] scratch.tcl]
 
+# Issue 1919 (the close): the autosave of the untitled buffer. This suite needs the autosave
+# ON (its rows compare a sheet's backup with the trace on and off, and one case goes down the
+# hierarchy), so it cannot carry the guard the other suites got. Its first edits are made on
+# the untitled buffer of the session, whose autosave lands in the startup directory: tests/
+# when tests/run_regression.tcl starts the case, and the suite left `untitled~.sch` there. It
+# is this run's own file when it was not there at the start, and the foot takes it away (row
+# Z9 says whether there was one and that it is gone).
+set ::fc_startup_bak [file join [test_startup_dir] untitled~.sch]
+set ::fc_startup_bak_before [file exists $::fc_startup_bak]
+
 set fail 0; set npass 0
 proc check {name got exp} {
     global fail npass
@@ -882,6 +892,9 @@ group G {
 
 catch { xschem fluid_trace stop }
 check "EVERY band above this one RAN TO ITS END (names of any abandoned band)" $::abortnames {}
+if {!$::fc_startup_bak_before} { catch {file delete $::fc_startup_bak} }
+check "Z9 the startup directory has no autosave of the untitled buffer that this run made" \
+  [expr {$::fc_startup_bak_before || ![file exists $::fc_startup_bak]}] 1
 puts "npass=$npass fail=$fail"
 if {$fail == 0} { puts "OVERALL: ok ($npass checks)" } else { puts "OVERALL: FAIL ($fail of [expr {$npass + $fail}])" }
 puts [expr {$fail == 0 ? "RESULT: ALL PASS" : "RESULT: $fail FAILED"}]

@@ -98,6 +98,12 @@
 # NDW leg pins in graph_fullyzoom(), and it is fixed the same way -- but it needs
 # a canvas (`xschem draw_graph` is has_x-gated), so only NDR2/NDR3 see it here.
 
+# issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
+# tests/run_regression.tcl starts a headless case ($PWD = tests/), the first edit ran
+# set_modify() -> write_backup() and the suite left tests/untitled~.sch in the tree. Nothing
+# here goes down the hierarchy with unsaved edits (the one place the backup is read back), so
+# the autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 set fail 0; set npass 0
 proc check {name got exp} {
   global fail npass
@@ -1030,7 +1036,10 @@ set ::nd_child [file join $here leakprobe_fullyzoom.tcl]
 proc nd_leak {k} {
   set log [file join $::scratch "leak_$k.log"]
   set xs [info nameofexecutable]
-  set env2 [list env ND_LEAK_K=$k GUI_GATE=1]
+  ## (issue 1919, the close) the child gets a startup directory of its own: it inherits this
+  ## suite's $PWD otherwise -- tests/ under the regression driver -- and $PWD is where xschem puts
+  ## the autosave of the untitled buffer the child edits, so `untitled~.sch` stayed in the tree
+  set env2 [list env ND_LEAK_K=$k GUI_GATE=1 PWD=$::scratch]
   if {[catch {exec {*}$env2 $xs --pipe -q --nolog --nogui -d 3 -l $log \
                 --script $::nd_child} out]} {
     ## a non-zero exit is still fine if the log was written; report it either way

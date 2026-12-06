@@ -75,6 +75,12 @@
 #   tests/headless/run_suites.sh --nogui test_divis_zero_1628
 #   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_divis_zero_1628.tcl
 
+# issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
+# tests/run_regression.tcl starts a headless case ($PWD = tests/), the first edit ran
+# set_modify() -> write_backup() and the suite left tests/untitled~.sch in the tree. Nothing
+# here goes down the hierarchy with unsaved edits (the one place the backup is read back), so
+# the autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -94,7 +100,9 @@ if {[catch {
 
 set tmp [test_scratch diviszero]
 set here [file dirname [info script]]
-set child [file join $here divis_zero_child.tcl]
+## (absolute: run_child starts the child in the scratch directory, and under the
+## regression driver this script is named relative to tests/)
+set child [file normalize [file join $here divis_zero_child.tcl]]
 
 # ---------------------------------------------------------------------------
 # fixtures.  dz_plot/dz_mkraw are the same generators the child uses, sourced
@@ -190,7 +198,15 @@ check "DZ1e the first-point answer does not move with the destination column's s
 # the premise, measured in a child under -d 1 because the caller's `first` is
 # visible in nothing else (the same obligation issue 0325's DN12 has)
 proc run_child {cmdline logf} {
-    if {[catch {exec sh -c "$cmdline >$logf 2>&1 ; echo RC=\$?"} out]} { return -1 }
+    ## (issue 1919, the close) the child gets a startup directory of its own: it inherits this
+    ## suite's $PWD otherwise -- tests/ under the regression driver -- and $PWD is where xschem puts
+    ## the autosave of the untitled buffer the child edits, so `untitled~.sch` stayed in the tree
+    ## (`env` inside the shell's command: a PWD handed to `sh` itself is put back to its cwd.
+    ## And the child is STARTED in that directory as well: `valgrind` is a wrapper that puts
+    ## $PWD back to the working directory, so under it `env PWD=` alone changed nothing and
+    ## the DZ5 child was the one that still left the file. Measured, both ways.)
+    set d [file dirname $logf]
+    if {[catch {exec sh -c "cd $d && env PWD=$d $cmdline >$logf 2>&1 ; echo RC=\$?"} out]} { return -1 }
     foreach l [split $out \n] { if {[string match RC=* $l]} { return [string range $l 3 end] } }
     return -1
 }

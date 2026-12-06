@@ -610,8 +610,14 @@ if {$ps > 0} {
   set phq [x0498_findln $sl {undo_shield_pop}  $ps $pe]
 }
 check "S3 hier_psprint takes and drops the undo shield" [expr {$php > 0 && $phq > 0}]
-# the system-temp folder of a run with no action log is this suite's to remove
+# The work folder is this suite's to remove, wherever it is: with an action log
+# it lies beside the log, and under the regression driver that folder is shared
+# by every display case of the tree, where `undo_link_child` stayed after the
+# run (issue 1919, the close). So is the system-temp folder of a run with no
+# action log.
+catch {file delete -force $tmp}
 if {$tmp_fallback} { catch {file delete -force $tmpbase} }
+check "HY3 the work folder beside the action log is gone when the suite ends" [expr {![file exists $tmp]}]
 ## `OVERALL: ok` is the whole-line banner the regression driver reads
 ## (tests/banner_rule.tcl); `RESULT:` stays last.
 if {$::fail} { puts "RESULT: FAIL" } else { puts "OVERALL: ok ($::npass checks)" ; puts "RESULT: ALL PASS ($::npass checks)" }

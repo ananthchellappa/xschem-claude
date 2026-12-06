@@ -392,6 +392,22 @@ if {![info exists ::__wd_armed]} {
 ##              viewable, or pressing it did not end the dialog. The poll
 ##              destroys the toplevels the buttons live in so that <script>
 ##              can return: a stall with a name, for the row to assert on.
+##              The list then has a FOURTH element: what was on the screen
+##              instead, one {path title text} for each toplevel that is
+##              viewable at the bound and was not there when the call began
+##              (text: the first words a label or message in it shows).
+##              Those are taken down as well, so the bound holds for a dialog
+##              that came up under a name nobody gave: the alert the product
+##              raised where the row expected none is the case this helper is
+##              most wanted for, and until this was done the script went on
+##              waiting on it and `timeout` was never delivered. A window of
+##              the editor (a toplevel with a `.drw` canvas) is named and left
+##              standing: taking one down behind the engine's back is not a
+##              way out of a stall. And the poll goes on as long as <script>
+##              has not returned, taking down what comes up next.
+##              What this cannot end: a wait on a variable that nothing sets
+##              and that hangs on no window (Tk's own boxes are released by
+##              their variables below). The suite watchdog is the bound then.
 ## An error of <script> is raised again once the poll is cancelled.
 proc test_dialog_answer {buttons script {bound_ms 120000}} {
   if {![info exists ::__dlga_n]} { set ::__dlga_n 0 }
@@ -400,22 +416,70 @@ proc test_dialog_answer {buttons script {bound_ms 120000}} {
   set ::__dlga_hits($tok)  0
   set ::__dlga_seen($tok)  {}
   set ::__dlga_t0($tok)    [clock milliseconds]
+  set ::__dlga_tops($tok)  [__dlga_toplevels]
+  set ::__dlga_found($tok) {}
   set ::__dlga_timer($tok) [after 50 [list __dlga_poll $tok $buttons $bound_ms]]
   set rc [catch {uplevel 1 $script} res opts]
   catch {after cancel $::__dlga_timer($tok)}
   set out [list $::__dlga_state($tok) \
                 [expr {[clock milliseconds] - $::__dlga_t0($tok)}] $::__dlga_hits($tok)]
-  foreach a {state hits seen t0 timer} { unset -nocomplain ::__dlga_${a}($tok) }
+  if {$::__dlga_state($tok) eq {timeout}} { lappend out $::__dlga_found($tok) }
+  foreach a {state hits seen t0 timer tops found} { unset -nocomplain ::__dlga_${a}($tok) }
   if {$rc == 1} { return -options $opts $res }
   return $out
+}
+## every toplevel of the application but the main window, menus included
+proc __dlga_toplevels {} {
+  set out {}
+  if {![llength [info commands winfo]]} { return $out }
+  set todo [list .]
+  while {[llength $todo]} {
+    set w [lindex $todo 0]
+    set todo [lrange $todo 1 end]
+    foreach c [winfo children $w] {
+      if {[winfo toplevel $c] eq $c} { lappend out $c }
+      lappend todo $c
+    }
+  }
+  return $out
+}
+## {path title text} of one toplevel: its title and the first words it shows
+proc __dlga_describe {t} {
+  set title {}
+  catch {set title [wm title $t]}
+  set text {}
+  set todo [winfo children $t]
+  while {[llength $todo] && $text eq {}} {
+    set w [lindex $todo 0]
+    set todo [concat [lrange $todo 1 end] [winfo children $w]]
+    if {[winfo class $w] in {Label Message TLabel}} {
+      catch {set text [string range [string trim [$w cget -text]] 0 59]}
+    }
+  }
+  return [list $t $title $text]
 }
 proc __dlga_poll {tok buttons bound_ms} {
   if {![info exists ::__dlga_state($tok)]} { return }
   if {[clock milliseconds] - $::__dlga_t0($tok) >= $bound_ms} {
     set ::__dlga_state($tok) timeout
+    ## what is on the screen that was not there when the call began: named
+    ## first, then taken down (a window of the editor is named and left)
+    foreach t [__dlga_toplevels] {
+      if {[lsearch -exact $::__dlga_tops($tok) $t] >= 0} continue
+      if {![winfo exists $t] || ![winfo viewable $t]} continue
+      set d [__dlga_describe $t]
+      if {[lsearch -exact $::__dlga_found($tok) $d] < 0} { lappend ::__dlga_found($tok) $d }
+      if {[winfo exists $t.drw]} continue
+      catch {destroy $t}
+    }
     foreach b $buttons { catch {destroy .[lindex [split $b .] 1]} }
-    ## Tk's stock file dialog waits on this variable, not on its window.
+    ## Tk's stock file dialog waits on this variable, not on its window, and
+    ## its message box and tk_dialog on this one.
     catch {set ::tk::Priv(selectFilePath) {}}
+    catch {set ::tk::Priv(button) {}}
+    ## (taking a window down may have let the script return: then it is over)
+    if {![info exists ::__dlga_state($tok)]} { return }
+    set ::__dlga_timer($tok) [after 50 [list __dlga_poll $tok $buttons $bound_ms]]
     return
   }
   set now {}

@@ -3187,10 +3187,27 @@ eqcheck SEL351-AO-no-per-token-leak-left-behind \
 #       parser. Such a `v` is tracked on its own: a by-word read of it is one
 #       that takes its first element apart (`lindex [lindex $v 0] 3`, a
 #       three-variable `foreach` over `[lindex $v 0]`), and those still fire.
+#       THE SECOND PASS OF ISSUE 1919 closed what that left open, measured
+#       against the detector as it was before arm (e): a by-word read that
+#       reaches element 0 THROUGH ANOTHER NAME was silent. So
+#         - `set X [lindex $v 0]` and `lassign $v X ...` make `X` the blob: it
+#           goes on the plain list, and arms (c) and (d) hold it from there
+#           (the line that names it is not itself a hit: it is how a line-wise
+#           reader gets the blob too);
+#         - a `foreach` whose list IS `[lindex $v 0]` walks the blob by word
+#           with any number of variables (`[split [lindex $v 0] "\n"]` is not
+#           that operand and stays silent);
+#         - an index, a range or a replace of `$v` at a literal position the
+#           wrapping `list` does not have took `v` for the blob. The number of
+#           elements is read off the capturing line; so is a three-variable
+#           `foreach` over a `$v` of fewer than three elements.
+#       A read of `$v` by an element it has (`lindex $v 0`, `lindex $v 1`),
+#       `llength $v` and `[join $v]` stay silent: declared, not hidden.
 proc t9_byword {text} {
   set hits {}
   set wordy {}
   set listed {}
+  set t9_f3 {foreach\s+\{\s*[A-Za-z_]\w*\s+[A-Za-z_]\w*\s+[A-Za-z_]\w*\s*\}}
   foreach line [split $text "\n"] {
     set l [string trim $line]
     if {[string index $l 0] eq "#"} continue
@@ -3207,23 +3224,59 @@ proc t9_byword {text} {
       if {[regexp "foreach\\s+\\{\\s*\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s*\\}\\s+\\\$${v}\\M" $l]} { set hit 1 }
       if {[regexp "l(range|index|length|replace|assign)\\s+\\\$${v}\\M" $l]} { set hit 1 }
     }
-    foreach v $listed {
+    foreach {v t9_n} $listed {
       # element 0 of a list-wrapped capture IS the blob: taking THAT apart by
       # word is the idiom. `t9_el0` is the regexp for `[lindex $v 0]`.
       set t9_el0 [format {\[lindex\s+\$%s\s+0\]} $v]
-      if {[regexp "foreach\\s+\\{\\s*\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s+\[A-Za-z_\]\\w*\\s*\\}\\s+$t9_el0" $l]} { set hit 1 }
+      set t9_var [format {\$%s\M} $v]
+      # (the braces of the variable list are spelled \x7b and \x7d: a brace
+      # written out here would count against this proc's own body)
+      if {[regexp "foreach\\s+(\\x7b\[^\\x7d\]*\\x7d|\[A-Za-z_\]\\w*)\\s+$t9_el0" $l]} { set hit 1 }
       if {[regexp "l(range|index|length|replace|assign)\\s+$t9_el0" $l]} { set hit 1 }
+      # a position the wrapping list does not have: `v` was taken for the blob
+      # (`scan`, not the bare word: a literal such as 08 is no number to expr)
+      if {[regexp "l(?:index|range|replace)\\s+$t9_var\\s+(\\d+)\\M" $l -> t9_k] && [scan $t9_k %d] >= $t9_n} { set hit 1 }
+      if {$t9_n < 3 && [regexp "$t9_f3\\s+$t9_var" $l]} { set hit 1 }
+      # another name for element 0 is a name for the blob, from the next line on
+      if {[regexp "set\\s+(\[A-Za-z_\]\\w*)\\s+$t9_el0\\s*\$" $l -> t9_a]} { lappend wordy $t9_a }
+      if {[regexp "lassign\\s+$t9_var\\s+(\[A-Za-z_\]\\w*)" $l -> t9_a]} { lappend wordy $t9_a }
     }
     if {$hit} { lappend hits $l }
     if {[regexp {raw\s+info} $l] && ![regexp {rawinfo_parse} $l] && ![regexp {split} $l]} {
       # arm (e): `list [<the blob command>] ...` -- what is captured is a list
-      # whose element 0 is the blob, so the name goes on the other list.
-      set t9_aslist [regexp {\mlist\s+\[[^\]\[]*raw\s+info\s*\]} $l]
+      # whose element 0 is the blob, so the name goes on the other list, with
+      # the number of words that `list` is given (up to the brace or bracket
+      # that closes it; a bracketed or braced word is one word).
+      set t9_aslist [regexp -indices {\mlist\s+\[[^\]\[]*raw\s+info\s*\]} $l t9_m]
+      set t9_n 0
+      if {$t9_aslist} {
+        set t9_n 1
+        set t9_i [expr {[lindex $t9_m 1] + 1}]
+        set t9_len [string length $l]
+        while {$t9_i < $t9_len} {
+          set t9_c [string index $l $t9_i]
+          if {[string is space $t9_c]} { incr t9_i ; continue }
+          if {$t9_c eq "\}" || $t9_c eq "\]"} break
+          incr t9_n
+          if {$t9_c eq "\[" || $t9_c eq "\{"} {
+            set t9_close [expr {$t9_c eq "\[" ? "\]" : "\}"}]
+            set t9_depth 0
+            while {$t9_i < $t9_len} {
+              set t9_d [string index $l $t9_i]
+              if {$t9_d eq $t9_c} { incr t9_depth } elseif {$t9_d eq $t9_close} { incr t9_depth -1 }
+              incr t9_i
+              if {$t9_depth == 0} break
+            }
+          } else {
+            while {$t9_i < $t9_len && ![regexp {[\s\}\]]} [string index $l $t9_i]]} { incr t9_i }
+          }
+        }
+      }
       if {[regexp {catch\s*\{[^\}]*raw\s+info[^\}]*\}\s+([A-Za-z_]\w*)} $l -> v]} {
-        if {$t9_aslist} { lappend listed $v } else { lappend wordy $v }
+        if {$t9_aslist} { lappend listed $v $t9_n } else { lappend wordy $v }
       }
       if {[regexp {set\s+([A-Za-z_]\w*)\s+\[} $l -> v]} {
-        if {$t9_aslist} { lappend listed $v } else { lappend wordy $v }
+        if {$t9_aslist} { lappend listed $v $t9_n } else { lappend wordy $v }
       }
     }
   }
@@ -3450,6 +3503,22 @@ eqcheck SEL476-AP-a-blob-captured-inside-a-list-is-read-by-element-not-by-word \
   [list [llength [t9_byword $t9_lw_ok]] [llength [t9_byword $t9_lw_idx]] \
         [llength [t9_byword $t9_lw_each]] [llength [t9_byword $t9_lw_bare]] \
         [llength [t9_byword $t9_lw_leak]]] {0 1 1 1 0}
+# ISSUE 1919, second pass: element 0 reached through ANOTHER NAME. Each of the
+# first four fixtures was a hit of the detector as it stood before arm (e) and
+# was silent with arm (e) as first written: an alias made with `set`, one made
+# with `lassign`, a two-variable `foreach` over element 0, and an index past
+# the end of the wrapping list (the reader took the list for the blob). The
+# fifth is the control that keeps this from being "anything after an alias":
+# the same two aliases read by LINE and by element, no hit.
+set t9_lw_alias "$t9_lw\nset txt \[lindex \$after 0\]\nset f \[lindex \$txt 3\]"
+set t9_lw_unpk  "$t9_lw\nlassign \$after blob cur\nset f \[lindex \$blob 3\]"
+set t9_lw_two   "$t9_lw\nforeach {n f} \[lindex \$after 0\] { }"
+set t9_lw_past  "catch {list \[$t9_cmd\] 1} r\nset f \[lindex \$r 3\]"
+set t9_lw_aok   "$t9_lw\nset txt \[lindex \$after 0\]\nforeach ln \[split \$txt \"\\n\"\] { }\nlassign \$after blob cur\nset k \[lindex \$cur 1\]\nset m \[string length \$blob\]"
+eqcheck SEL477-AP-a-by-word-read-through-another-name-for-element-0-fires \
+  [list [llength [t9_byword $t9_lw_alias]] [llength [t9_byword $t9_lw_unpk]] \
+        [llength [t9_byword $t9_lw_two]] [llength [t9_byword $t9_lw_past]] \
+        [llength [t9_byword $t9_lw_aok]]] {1 1 1 1 0}
 # T-K is not "exactly one parser": the four line-wise readers must still BE
 # there. A tree with all of them deleted would pass SEL461 too.
 eqcheck SEL466-AP-the-line-wise-readers-are-all-still-there \

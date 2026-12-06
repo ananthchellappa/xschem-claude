@@ -223,3 +223,56 @@ Times are read from `date`.
 - 19:08: the owed ledger backed up (`/home/analog/opx_spike/owed_backup_1205c`), then
   cleared on the user's word: `rule` 1907, 1909, 1910, 1915 and the looks
   `pick_rectangle_takes_back_1907`, `find_in_design_1909`, `wave_one_axis_zoom_1910`.
+- 19:09: checkpoint `d61652f71` (the rulings recorded, issue 1921 filed, stages G and H,
+  numbers 1922 and 1923).
+- 19:12: the read-only checker of the page's cards back: nothing false, nine cards
+  misleading or incomplete (the search that gives a label its own highlight is one on an
+  attribute other than the net's name; with Enable highlight connected instances on, Undo
+  on the disk engine shows a device on a highlighted net coloured where it went plain;
+  the zoom keys join a burst too; the `f` key fits too; every zoom as an undo step needs
+  log lines that replay it; a third choice left out on the print's view; "twelve repaired"
+  was ten at the time). The page republished with each correction marked; the user told.
+  Stage G of the plan corrected (commit after `d61652f71`).
+- 19:42: crew D, second fix agent back after 38 minutes (`receipts/D1b-fix.md`); no
+  product code changed. The three suites that "did not finish under load" sat in a modal
+  dialog from their first second (`test_dialog_answer` in `scratch.tcl` answers one, with
+  a bound); SWK17 parks the real pointer; `test_preview_name_inject_1601` waits for the
+  file listed on screen; `test_opa_window` rows L13a, L14c. Four more planned cases. The
+  product's, described and not cured: the OP Analyzer undoes the user's last choice when a
+  solve is not answered, and the sentence that says so is gone one solve later; on a
+  display `xschem netlist` aborts (`free(): invalid pointer`) inside
+  `test_raw_read_dispatch` once the alert for a missing schematic is answered, on the base
+  build too. Not known: why no answer came in the baseline's OP Analyzer run (the user's
+  simulator was rebuilt at 12:53, during that run: the driver's guess).
+- 19:44: checkpoint of the second pass; crew D, verify agent launched.
+- crew D, verify agent back (`receipts/D-verify.md`). The 116 newly registered
+  case-and-arm pairs all pass started the way the driver starts a case, one at a time; the
+  repaired rows are red on the base build with its text and green in the clone, and
+  breaks on purpose turn them red for their own reason; none of the 31 autosave suites is
+  about autosave. One blocker for the gate: `test_scripted_shape_undo` leaves
+  `tests/untitled~.sch` when started driver-shaped (older registered cases do the same on
+  the base build). Three shoulds: the by-word detector of `test_results_select` misses a
+  read through an alias; no row holds the second attempt of `run_suites.sh`;
+  `test_dialog_answer` does not bound a dialog in another toplevel. **The abort located,
+  not cured, on the base build too**: `global_spice_netlist()` frees
+  `xctx->hier_attr[xctx->currsch - 1]` with `currsch` 0, in a context borrowed while the
+  `update` of `load_schematic()` served another window's Expose and `new_schematic()`
+  refused the way back; reached from scripts, the plain two-window case ends well
+  (`/home/analog/gbs15/D/v_rrd_cut.tcl`). The rebuild of the user's simulator at 12:53 does
+  not explain the baseline's OP Analyzer reds (the case started after 13:01).
+- crew D, close agent launched (the blocker, the three shoulds, three notes).
+- 21:43: crew D, close agent back after 81 minutes (`receipts/D2-fix.md`); no product
+  code changed, nothing built. The blocker was a class and not one suite: started the way
+  the driver starts a case, 27 cases without a display and 9 on one left an autosave file
+  (most of them in `tests/`, two beside a sheet of the tree). Cured per suite
+  (`autosave_backup` 0 in 25 more, a scratch `$PWD` for the children of 7, two that need
+  the autosave remove their own file) and held for the next one: `test_no_untitled_litter`
+  is the last entry of both lists and its row G1 reads the arm's startup directory. The
+  three shoulds cured with rows seen red (SEL477, TL12, H4), HY3 in two suites. After the
+  cures all 177 display cases pass driver-shaped; the 242 without a display were measured
+  before the cures (238 pass, two reds are stage E's simulator rows, two were the agent's
+  runner) and only the changed suites after. Issue 1919 now `open=9`. The user's, not
+  taken: a private `$PWD` for the driver's arm without a display (row VL9 holds `tests/`
+  today); row G1 makes a stray `tests/untitled~.sch` from a hand run a counted failure of
+  the next regression.
+- 21:47: checkpoint of the close pass; crew E, fix agent launched.

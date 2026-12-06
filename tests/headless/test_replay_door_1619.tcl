@@ -62,6 +62,12 @@
 # prints an uppercase SKIPPED:, which is neither a counted nor a skip-counted
 # shape). Prints "OVERALL: ok" on success.
 
+# issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
+# tests/run_regression.tcl starts a headless case ($PWD = tests/), the first edit ran
+# set_modify() -> write_backup() and the suite left tests/untitled~.sch in the tree. Nothing
+# here goes down the hierarchy with unsaved edits (the one place the backup is read back), so
+# the autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 set fail 0; set npass 0
 proc check {name got exp} {
   global fail npass
@@ -443,7 +449,10 @@ proc run_child {inner} {
   file mkdir $d
   set sf [file join $d inner.tcl]
   set fd [open $sf w]; puts $fd [string map [list @RUN@ $RUN] $inner]; close $fd
-  catch {exec $bin --nogui --pipe -q --logdir $d --script $sf 2>@1}
+  ## (issue 1919, the close) the child gets a startup directory of its own: it inherits this
+  ## suite's $PWD otherwise -- tests/ under the regression driver -- and $PWD is where xschem puts
+  ## the autosave of the untitled buffer the child edits, so `untitled~.sch` stayed in the tree
+  catch {exec env PWD=$d $bin --nogui --pipe -q --logdir $d --script $sf 2>@1}
   set lf [file join $d Xschem.log]
   if {![file exists $lf]} { return "NO-LOG" }
   set rf [open $lf r]; set body [read $rf]; close $rf

@@ -1,6 +1,6 @@
 # 1919 — Suites red on an untouched build, rows that need a quiet machine, and suites no list runs
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=9`
 
 Stage D of the batch `doc/claude/left_1915_batch/`. It cures item 13 of issue 1915 and what
 crews A, B and C of the same batch handed over (suites that leave files in the tree they run
@@ -173,7 +173,8 @@ The seven that touch a simulator were green with either one first on PATH.
 - `test_rdw_window_1245`: rows K7 and K8 red on the display arm (its tooltip rows are a
   known flake besides).
 - `test_raw_read_dispatch` on the display arm: it no longer stalls (second pass, below)
-  and now dies in a product abort (Open, item 1). It is registered in `hcases` alone.
+  and now dies in a product abort (Open, item 1, which says where). It is registered in
+  `hcases` alone.
 - `test_close_with_viewer`, `test_viewer_title`: skip themselves without Tk; on a display
   they die copying a fixture whose path is empty (a results file that is not in the tree).
 - `test_graph_context`: green on a display, no verdict without one (a Tcl error), no
@@ -261,6 +262,79 @@ banner), `test_paste_modify_flag_0244` in `dcases` (it was in `hcases` alone, be
 display arm never ended), `test_raw_read_dispatch` in `hcases` (banner added; its display
 arm dies in the abort of Open, item 1).
 
+## Third pass: the close, after the verifier
+
+The verifier's receipt is `doc/claude/left_1915_batch/receipts/D-verify.md`; what was done
+about it, with the runs, is in `receipts/D2-fix.md`. Nothing under `src/` changed.
+
+- **Registered suites that left a file in the tree when started as the driver starts a
+  case.** `tests/run_regression.tcl` starts a headless case with `$PWD` = `tests/`, and
+  `$PWD` is where xschem puts the autosave of an untitled buffer. `gated_xschem.sh` and
+  `run_suites.sh` hand a private `$PWD`, so under them none of this shows: that is how
+  `test_scripted_shape_undo` was registered leaving `tests/untitled~.sch`, and how suites
+  registered long before had been leaving it after every run (the untouched build's own
+  run leaves the same path). Every case of both lists was started the driver's way, one
+  at a time, with a look at the whole tree after each.
+  - The suite edits its untitled buffer: `set ::autosave_backup 0` at its head, and its
+    name in the list `test_no_untitled_litter` holds (row S1).
+    `test_scripted_shape_undo`, `test_getprop_index_bounds`, `test_wire_split`,
+    `test_label_strand_oracle`, `test_label_ride`, `test_dblclick_connected_grow`,
+    `test_check_and_save`, `test_sch_add_pin`, `test_find_helper`,
+    `test_backannotate_digital`, `test_calc_wave_dest`, `test_wave_subwindows`,
+    `test_drag_tclvar_reads`, `test_wire_drag_junction_1740`, `test_wave_cursor_crossdb`,
+    `test_wave_hilight`, `test_placement_preview_doors`. On the display arm alone, where
+    the file lands in the startup directory of the display cases (the lane's own in a
+    run with two lanes, `tests/` in a run with one): `test_select_same_net_by_label`,
+    `test_fluid_editing`, `test_hover_highlight`, `test_cadence_q_scope`,
+    `test_libmgr_raise_1738`, `test_netlist_log`, `test_perform_action_redo`,
+    `test_perform_action_undo`.
+  - A CHILD the suite starts edits its own untitled buffer and inherited the suite's
+    `$PWD`: the child is handed a startup directory of its own (`env PWD=...` on the
+    exec). `test_ev_precision_bound_1606` (`child`) and `test_select_log_1620`. Both the
+    guard and the child's directory were needed in `test_replay_door_1619`,
+    `test_node_token_split` (`nd_leak`), `test_wave_axis_zoom`, `test_apply_hilight_log`
+    (display arm) and `test_divis_zero_1628`
+    (`run_child`; there the child is also started IN that directory, because `valgrind`
+    is a wrapper that puts `$PWD` back to the working directory).
+  - The suite needs the autosave on and removes its own file at its foot, with a row
+    (Z9): `test_fluid_capture_1817` (its rows compare backups and one goes down the
+    hierarchy) and `test_opa_engine`, which left `test_inv~.sch` beside the sky130 bench
+    of the tree (its rows one level down need the backup).
+  - `test_t1_display_arm` left the file through the three suites its row TD11 starts;
+    it is clean since they are.
+  - **For the future:** `test_no_untitled_litter` is now the LAST entry of `hcases` and
+    of `dcases` (row G0), and its row G1 fails when the startup directory of the arm's
+    cases holds an autosave file: a registered suite that writes one and leaves it is a
+    counted failure of the same run. The row names the file and the way to find the
+    writer.
+- **`test_results_select`, the detector `t9_byword` (rows SEL462, SEL476).** Arm (e) no
+  longer saw a by-word read one name away from element 0 of a list-wrapped capture. A
+  name set from `[lindex $v 0]` or unpacked first by `lassign $v` is the blob from the
+  next line on; a `foreach` over `[lindex $v 0]` is a hit with any number of variables;
+  an index, range or replace of `$v` past the elements the wrapping `list` has is a hit.
+  New row SEL477, four shapes that fire and one control that does not. On the verifier's
+  table of shapes the detector now says what the one before arm (e) said, and the reads
+  that arm was made for stay silent.
+- **`tests/headless/run_suites.sh`, the second attempt.** No row held it. New row TL12 of
+  `test_t1_display_arm`, where the launchers are run with a stand-in binary: two starts
+  (`--nolog`, then `--logdir`), the verdict PASS and the note, for both wordings of the
+  skip; one start and a SKIP with its own reason for a suite that skips for another.
+- **`test_dialog_answer` (`tests/headless/scratch.tcl`).** At its bound it took down the
+  toplevels it had been told and stopped polling; a dialog under another name kept the
+  script waiting and `timeout` was never delivered. At the bound it now takes down every
+  viewable toplevel that was not there when the call began (a window of the editor, one
+  with a `.drw`, is named and left), goes on doing so until the script returns, and the
+  answer has a fourth element that names what was up: path, title, first words. New row
+  H4 of `test_placement_preview_doors`.
+- **The shared log folder of the display cases.** `test_selflog_output` wrote its two
+  generated sheets and their autosave beside the action log, and `test_undo_link_symbols`
+  left its work folder there; under the driver that folder is one for all display cases.
+  The sheets are in the suite's scratch folder now and the work folder is removed at the
+  foot; row HY3 in each.
+- **`test_undo_selection`**: its comment said scratch.tcl's watchdog bounds it. It does
+  not: the suite only calls `update idletasks`, which runs no timers. The comment says so
+  now; nothing waits in the event loop there, and the driver's timeout is its bound.
+
 ## Limits
 
 - Row F3 of `test_no_untitled_litter` knows the fixtures by two names (`from_user`,
@@ -269,18 +343,42 @@ arm dies in the abort of Open, item 1).
 - The registrations were measured one suite at a time, on a private display, with the
   machine loaded as it was. Not under the driver itself, which this stage may not run.
 - BK29 no longer says how long the binding table is.
+- Row G1 of `test_no_untitled_litter` sees the startup directory, not the tree: an
+  autosave left beside a NAMED sheet (the `test_inv~.sch` kind) is found only by the run
+  described above, one case at a time. And a second regression run live in the same tree
+  shares `tests/` with the first, so a file its case has not removed yet can show there.
+- `test_dialog_answer` cannot end a wait on a variable that nothing sets and that hangs
+  on no window; the suite watchdog is the bound then.
+- The driver-shaped runs of the close start one case at a time through a stand-in
+  (`/home/analog/gbs15/D/c_t1.sh`); the driver itself was not run, and its three `tcases`
+  were read and not run (each opens a named file; none edits an untitled buffer).
 
 ## Open
 
-1. **On a display, `xschem netlist` aborts inside `test_raw_read_dispatch` once the alert
-   about a missing schematic is answered** (`free(): invalid pointer`, after the line
-   `new_schematic("switch",...): Warning: .x4.drw has been destroyed`). The untouched base
-   build does the same with the suite of this pass. The reproduction is the suite itself:
+1. **The product: on a display, `xschem netlist` aborts inside `test_raw_read_dispatch`
+   once the alert about a missing schematic is answered** (`free(): invalid pointer`, exit
+   134, after the line `new_schematic("switch",...): Warning: .x4.drw has been destroyed`).
+   The untouched base build does the same. The verifier located it (stack, trace and
+   reading in `receipts/D-verify.md`, section 6); it is not a defect of the suite and was
+   not cured in this stage, which changes no product code. What happens: the netlister
+   raises `xctx->currsch` and, for a symbol with no schematic, `load_schematic()` runs an
+   `update` before its alert. That `update` serves an Expose of ANOTHER window's canvas;
+   `handle_window_switching()` (`src/callback.c`) borrows that window's context for the
+   redraw and cannot go back, because `new_schematic()` refuses to switch to a context
+   that has no widget. `xctx` stays on the other window, whose `currsch` is 0, and the
+   tail of `global_spice_netlist()` (`src/spice_netlist.c`) frees
+   `xctx->hier_attr[xctx->currsch - 1]`, which is no block. The precondition is a current
+   context with no widget, which `xschem load_new_window` and `xschem new_schematic
+   create` of a name that cannot be opened leave behind (the suite's rows SC07 and SC08).
+   Reached from a script; not shown from the menus. Reproduction: copy
+   `/home/analog/gbs15/D/v_rrd_cut.tcl` into `tests/headless/` and run
+   `env -u DISPLAY AUDIT_DISPLAY=private timeout 120 tests/headless/gated_xschem.sh --pipe
+   -q --nolog --script tests/headless/v_rrd_cut.tcl` (exit 134), or the suite itself:
    `env -u DISPLAY AUDIT_DISPLAY=private tests/headless/run_suites.sh
-   test_raw_read_dispatch`. The same netlist with one window, or with a second window
-   opened first, ends well (probe `l_alert_netlist.tcl` of the receipt), so it takes the
-   windows the suite has opened and closed by then. Not looked into further: the brief
-   allows a debugger only without a display, and the abort needs one.
+   test_raw_read_dispatch`. **This is why `test_raw_read_dispatch` is registered in
+   `hcases` alone**: on the display arm it dies there. For the user: the defect is wider
+   than the netlister (any code that trusts `xctx` across an event loop while a window
+   with no widget is current; `hier_psprint()` has the same shape).
 2. **OP Analyzer: a solve that is not answered undoes the user's last choice, and the
    sentence that says so is gone one solve later.** Measured: with ID chosen and the
    request not answered, the window is back at VGS given, and the status line reads
@@ -303,3 +401,22 @@ arm dies in the abort of Open, item 1).
 6. The suites of other families that no list names have not been checked for an autosave
    left in the tree, for a verdict that says ALL PASS with nothing run, for the banner, or
    for a modal dialog nobody answers on the display arm.
+7. **Not settled, seen by the verifier beside item 1:** xschem stops serving events when
+   another window's canvas is given the focus, or gets an `<Enter>`, while the netlister's
+   alert is up; the alert's OK is then never taken. Whether that is the product (a user
+   who clicks the other window while the alert is up) or the probe is not known.
+   Reproduction: `cd` to the clone and `env -u DISPLAY AUDIT_DISPLAY=private V_STEP=focus
+   timeout 60 tests/headless/gated_xschem.sh --pipe -q --nolog --script
+   /home/analog/gbs15/D/v_abort_small.tcl` (ends at the 60 s bound, rc 124).
+8. `pcall` of `test_raw_read_dispatch` answers the alert of every call it makes and only
+   rows SC06c and SYMP06b assert one; an alert nobody expected in another call is pressed
+   away with a `note:` line and counted by no row. It matters only on a display, where
+   the suite dies in item 1 before its end. When item 1 is cured, one row should hold the
+   list of calls that met a dialog, and the suite can go into `dcases`.
+9. **A decision about the driver, not taken here.** The headless arm of
+   `tests/run_regression.tcl` keeps `tests/` as the startup directory of its cases, and
+   row VL9 of `test_regression_concurrency_1476` holds that on purpose. The three
+   launchers hand every run a private one (issue 1486: the write is the harness's to
+   contain), and so does the driver's display lane. Handing the headless arm one too
+   would end the class of the third pass in one place, for suites not yet written as
+   well; the per-suite cures and row G1 are what this stage did instead.

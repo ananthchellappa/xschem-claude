@@ -18,6 +18,12 @@
 # nothing is ever saved. `xschem set rectcolor 4` after each clear keeps the
 # storage layer deterministic.
 
+# issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
+# tests/run_regression.tcl starts a headless case ($PWD = tests/), the first edit ran
+# set_modify() -> write_backup() and the suite left tests/untitled~.sch in the tree. Nothing
+# here goes down the hierarchy with unsaved edits (the one place the backup is read back), so
+# the autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 set fail 0
 proc check {name ok detail} {
   global fail

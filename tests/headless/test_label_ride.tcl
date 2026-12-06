@@ -35,6 +35,12 @@
 ## scratch.tcl puts it under the gitignored tests/headless/.scratch/, wraps `exit` so it is removed
 ## on the failing `exit 1` as well as the normal end, and sweeps dead-pid corpses on first use
 ## (issue 0148).  Section W at the end of this file measures all three properties.
+# issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
+# tests/run_regression.tcl starts a headless case ($PWD = tests/), the first edit ran
+# set_modify() -> write_backup() and the suite left tests/untitled~.sch in the tree. Nothing
+# here goes down the hierarchy with unsaved edits (the one place the backup is read back), so
+# the autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0

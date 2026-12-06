@@ -766,6 +766,52 @@ check TL11-stepping-aside-without-xvfb-run-never-inherits-the-launchers-display 
   [expr {[llength $tl11] == 0}] \
   "-- run_suites.sh with no xvfb-run on PATH and DISPLAY=:$other inherited (standing for the user's screen); the stand-in must see DISPLAY unset. Not so (must be none): [expr {[llength $tl11] ? [join $tl11 {; }] : {none}}]"
 
+## TL12 (issue 1919, the close): a suite that says it has no action log is run
+## again with one. run_suites.sh's two default arms pass --nolog; a suite whose
+## witness is the log answers `RESULT: SKIP (no log)` or `RESULT: SKIP (needs
+## --logdir ...)`, and the launcher then runs it a second time on the same arm
+## with a private --logdir and reports THAT run, with a note under the verdict.
+## No row held this: with the second attempt taken out every suite of the tree
+## stayed green and the log suites were a SKIP again. The stand-in here skips
+## itself in the words it is handed unless it is given --logdir, and writes the
+## arguments of each start down. Asserted for each of the two wordings: two
+## starts, --nolog and then --logdir, the verdict PASS, the note. And for a
+## suite that skips for another reason, the control: one start, the verdict
+## SKIP carrying that reason, no note (a launcher that ran everything twice
+## would pass the first two).
+set LSA12 [spit [file join $S lstandin12.sh] [join [list \
+  {#!/bin/sh} \
+  {echo "LSTANDIN12 $*" >> "$LSTANDIN_LOG"} \
+  {case " $* " in} \
+  {  *" --logdir "*) echo "RESULT: ALL PASS (1 checks)" ;;} \
+  {  *) echo "RESULT: SKIP ($LSTANDIN_WHY)" ;;} \
+  {esac} {exit 0} {}] \n]]
+file attributes $LSA12 -permissions 0755
+set tl12 {}
+foreach {why starts verdict note} {
+  {no log}                       {nolog logdir} PASS 1
+  {needs --logdir or a display}  {nolog logdir} PASS 1
+  {no Tk}                        {nolog}        SKIP 0
+} {
+  lassign [runlch run_suites [list XSCHEM=$LSA12 LSTANDIN_WHY=$why AUDIT_DISPLAY=none]] r o v
+  set got {}
+  foreach line [split [slurp [file join $S lch_$::lch_n.log]] \n] {
+    if {![string match {LSTANDIN12 *} $line]} continue
+    if {[string match {* --logdir *} $line]} { lappend got logdir } \
+    elseif {[string match {* --nolog *} $line]} { lappend got nolog } else { lappend got other }
+  }
+  set vword {} ; set vline {}
+  regexp -line {^(PASS|SKIP|FAIL|NORESULT|TIMEOUT) +\| lprobe .*$} $o vline vword
+  set hasnote [regexp -line {^ +\| note: the suite skips itself without an action log; this is its run with --logdir$} $o]
+  if {$got ne $starts || $vword ne $verdict || $hasnote != $note
+      || ($verdict eq {SKIP} && [string first "RESULT: SKIP ($why)" $vline] < 0)} {
+    lappend tl12 "'$why': rc=$r starts=[list $got] verdict=[list $vline] note=$hasnote"
+  }
+}
+check TL12-a-suite-that-says-it-has-no-action-log-is-run-again-with-one \
+  [expr {[llength $tl12] == 0}] \
+  "-- run_suites.sh with a stand-in that prints RESULT: SKIP (<words>) unless it is given --logdir: for 'no log' and 'needs --logdir ...' two starts (--nolog, then --logdir), the verdict PASS and the note; for 'no Tk' one start and the verdict SKIP with that reason. Not so (must be none): [expr {[llength $tl12] ? [join $tl12 {; }] : {none}}]"
+
 ## ---------------------------------------------------------------------------
 ## TD11 -- the population: every registered hcases suite whose `skip:` line is
 ## gated on `devdisplay.sh status`, run with the state dir and number of a live

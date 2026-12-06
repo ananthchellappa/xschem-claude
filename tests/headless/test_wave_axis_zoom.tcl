@@ -64,6 +64,15 @@
 # Auto-discovered by tests/headless/full_audit.sh (it globs test_*.tcl); it
 # needs no logdir_tests registration because the log leg spawns its own child.
 
+# issue 1919 (the close): the children this suite starts (`exec env PWD=$scratch ...`
+# below) get a startup directory of their own. They inherit this suite's $PWD otherwise --
+# tests/ under the regression driver -- and $PWD is where xschem puts the autosave of the
+# untitled buffer a child edits, so `untitled~.sch` stayed in the tree.
+# And the suite itself edits the untitled buffer of its session, with the same result; it
+# never goes down the hierarchy with unsaved edits (the one place the backup is read back),
+# so its own autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this
+# line. Both were needed: with either one alone the file was still left (measured).
+set ::autosave_backup 0
 set fail 0; set npass 0
 proc check {name got exp} {
   global fail npass
@@ -825,7 +834,7 @@ puts \"child r0=\[xschem getprop rect 2 0 x1] \[xschem getprop rect 2 0 x2]\"
 puts \"child r1=\[xschem getprop rect 2 1 x1] \[xschem getprop rect 2 1 x2]\"
 puts AL-CHILD-DONE
 exit 0"
-set alrc [catch {exec [info nameofexecutable] --nogui --pipe -q \
+set alrc [catch {exec env PWD=$scratch [info nameofexecutable] --nogui --pipe -q \
                       --logdir $ald1 --script $alc1 2>@1} alout]
 set allines {}
 foreach alf [lsort [glob -nocomplain [file join $ald1 *]]] {
@@ -873,7 +882,7 @@ puts \"replay r0=\[xschem getprop rect 2 0 x1] \[xschem getprop rect 2 0 x2]\"
 puts \"replay r1=\[xschem getprop rect 2 1 x1] \[xschem getprop rect 2 1 x2]\"
 puts AL-REPLAY-DONE
 exit 0"
-set alrc2 [catch {exec [info nameofexecutable] --nogui --pipe -q --nolog \
+set alrc2 [catch {exec env PWD=$scratch [info nameofexecutable] --nogui --pipe -q --nolog \
                        --script $alc2 2>@1} alout2]
 set alp0 {}; set alp1 {}
 foreach l [split $alout2 "\n"] {
@@ -2355,7 +2364,7 @@ puts \"child cs-post=\[xschem getprop rect 2 0 x1] \[xschem getprop rect 2 0 x2]
  \[xschem getprop rect 2 0 y1] \[xschem getprop rect 2 0 y2]\"
 puts CE-CHILD-DONE
 exit 0"
-set cerc [catch {exec [info nameofexecutable] --pipe -q \
+set cerc [catch {exec env PWD=$scratch [info nameofexecutable] --pipe -q \
                       --logdir $ced1 --script $cec1 2>@1} ceout]
 set celines {}
 foreach cef [lsort [glob -nocomplain [file join $ced1 *]]] {
@@ -2398,7 +2407,7 @@ puts \"replay r0=\[xschem getprop rect 2 0 x1] \[xschem getprop rect 2 0 x2]\"
 puts \"replay r1=\[xschem getprop rect 2 1 x1] \[xschem getprop rect 2 1 x2]\"
 puts CE-REPLAY-DONE
 exit 0"
-set cerc2 [catch {exec [info nameofexecutable] --nogui --pipe -q --nolog \
+set cerc2 [catch {exec env PWD=$scratch [info nameofexecutable] --nogui --pipe -q --nolog \
                        --script $cec2 2>@1} ceout2]
 set cep0 {}; set cep1 {}
 foreach cel [split $ceout2 "\n"] {

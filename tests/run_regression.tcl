@@ -51,6 +51,12 @@ set tcases [list "create_save" "open_close" "netlisting"]
 # because their display arm never ended (a modal dialog nobody answered, which
 # `test_dialog_answer` of scratch.tcl now answers). The second is here alone:
 # on a display it dies in a product abort the issue file describes.
+# test_no_untitled_litter IS THE LAST ENTRY OF THIS LIST AND OF `dcases`, ON
+# PURPOSE (the close of issue 1919). This loop starts every case with $PWD =
+# tests/, where a suite that edits its untitled buffer leaves `untitled~.sch` in
+# the tree. Its row G1 looks at the startup directory after every other case of
+# the arm has run, so the next suite registered with that defect is a counted
+# failure of the same run; its row G0 holds this position.
 set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "hilight_xwin_sync_headless" "buried_hilight" \
                  "headless/test_ase_preflight" \
@@ -256,7 +262,6 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_view" \
                  "headless/test_gf180_ase_defaults" \
                  "headless/test_hilight_case_senders" \
-                 "headless/test_no_untitled_litter" \
                  "headless/test_raw_case_mode" \
                  "headless/test_raw_read_failure_0306" \
                  "headless/test_results_dialog" \
@@ -290,7 +295,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_split_strip" \
                  "headless/test_waves_gate" \
                  "headless/test_placement_preview_doors" \
-                 "headless/test_raw_read_dispatch"]
+                 "headless/test_raw_read_dispatch" \
+                 "headless/test_no_untitled_litter"]
 ## `headless/test_move_landing_guard` IS IN `hcases` ONLY, registered in the change that creates it: a
 ## landing (issue 1819) is excused only when the move joined nothing but what the user's own move joined,
 ## so a router's leg over a pin of another net beside a landing is refused again. It sends no events and
@@ -1462,7 +1468,6 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_hilight_case_senders" \
                  "headless/test_key_graph_context" \
                  "headless/test_netlist_log" \
-                 "headless/test_no_untitled_litter" \
                  "headless/test_perform_action_redo" \
                  "headless/test_perform_action_undo" \
                  "headless/test_raw_case_mode" \
@@ -1500,7 +1505,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_viewer_geometry" \
                  "headless/test_waves_gate" \
                  "headless/test_placement_preview_doors" \
-                 "headless/test_paste_modify_flag_0244"]
+                 "headless/test_paste_modify_flag_0244" \
+                 "headless/test_no_untitled_litter"]
 ## `headless/test_move_rail_tail_1825` IS ALSO IN `hcases` (see the note there): this entry is its
 ## display arm, which adds band G.
 ## `headless/test_move_landing_1822_1824` IS ALSO IN `hcases` (see the note there): this entry is its

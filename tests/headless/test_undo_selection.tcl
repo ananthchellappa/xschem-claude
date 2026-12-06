@@ -24,8 +24,15 @@ update idletasks
 set ::saved_autosave_0601 $::autosave_backup
 set ::autosave_backup 0
 
-# issue 1919: the stall bound of this suite. It reaches the event loop, and a registered
-# suite that does so must arm one (row W20h of tests/headless/test_suite_watchdog_1403.tcl).
+# issue 1919: row W20h of tests/headless/test_suite_watchdog_1403.tcl asks every registered
+# suite that names the event loop for scratch.tcl's stall bound, and this line answers it.
+# ⚠ It is NOT what bounds this suite. The only door to the event loop here is
+# `update idletasks`, which runs no timers, so the watchdog cannot fire (measured at the
+# close of issue 1919: with XSCHEM_SUITE_WATCHDOG_MS=1 the suite still ends ALL PASS, where
+# the other suites given this line end with exit 124 at once). The same holds the other way
+# round: nothing here waits in the event loop, so nothing can stall in it. What bounds a
+# busy loop or a call that does not return is the driver's own timeout (T1_CASE_TIMEOUT,
+# SUITE_TIMEOUT of run_suites.sh).
 source [file join [file dirname [info script]] scratch.tcl]
 set fail 0
 proc check {name ok detail} {

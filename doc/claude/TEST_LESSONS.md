@@ -405,6 +405,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   false and whatever it guards silently never happens. Use `string is wideinteger`, and
   give the row a value the clock really produces, not `1000`.
 
+- **A brace written out in a double-quoted regexp counts against the proc body it stands
+  in.** In `"foreach\\s+\\{..."` the two backslashes are one escaped backslash and the brace
+  after them is a real one to the parser that looks for the end of the body: a pattern
+  with one opening and two closing braces ends the proc early. Keep them paired, or spell
+  them `\x7b` and `\x7d` (`t9_byword` of `test_results_select`, issue 1919).
+- **A detector that was narrowed to drop a false positive is run beside the old one on a
+  table of shapes.** Arm (e) of `t9_byword` stopped taking a list-wrapped capture for the
+  blob and with that stopped seeing the same by-word read one name away (`set txt [lindex
+  $v 0]`, `lassign $v blob ...`, a two-variable `foreach`, an index past the list's end).
+  The suite was green; a probe that ran both detectors over a table of shapes showed
+  the silent ones (row `SEL477`). When a cure makes a detector say less, list what the old one
+  said on shapes one step from the fixture, and decide each.
 - **A command substitution cannot wrap inside its brackets.** In `expr {[P_order file {a}` /
   newline / `{b}] && ...}` the newline ends the command, `P_order` is called with two
   arguments, and the proof is simply false: the suite says "its proof holds" failed and
@@ -679,6 +691,15 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (`answered` on a display, `nodialog` without one) so that neither passes by the dialog
   not being there. To find which dialog a suite sits in, print the toplevels and their
   labels from an `after` timer.
+- **A bound that takes down only the dialogs it was told about is no bound for the dialog
+  nobody expected.** `test_dialog_answer` first destroyed, at its bound, the toplevels its
+  buttons name; a question raised in another toplevel kept the script waiting and
+  `timeout` was never delivered (issue 1919, row `H4` of `test_placement_preview_doors`).
+  At the bound it now takes down every viewable toplevel that was not there when the call
+  began, a window of the editor excepted, and the answer's fourth element names what was
+  up (path, title, first words). What cannot be ended from a timer: `interp cancel` in an
+  `after` script is eaten by that script and the outer `vwait` goes on (measured, Tcl
+  8.6.17), so a wait on a variable that hangs on no window is still the watchdog's.
 - **A driver scheduled with `after <n>` races the dialog it drives.** The Open dialog
   creates its file list long before it fills it and enters the event loop in between; on
   a loaded machine the timer is due inside the construction and the driver finds the
@@ -1188,6 +1209,25 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **A bash wrapper between a launcher and xschem loses the private start directory.** Bash
   replaces an inherited `$PWD` that is not its working directory, and `$PWD` is where an
   untitled buffer's autosave goes. Wrap in something that leaves the environment alone.
+- **`gated_xschem.sh` and `run_suites.sh` cannot show what a registered suite leaves in the
+  tree: the regression driver's headless arm starts a case with `$PWD` = `tests/`** (row
+  `VL9` of `test_regression_concurrency_1476` holds that), and the launchers hand a
+  private `$PWD`. Suites registered long ago left `tests/untitled~.sch` that way, and one
+  a `test_inv~.sch` beside a bench of the tree (issue 1919, the close, has the list); every
+  one was green and clean under the launchers. Before registering a suite, start it as the driver
+  does (cwd and `$PWD` = `tests/`, `--nogui --pipe -q --script headless/<t>.tcl`) and look
+  at the tree afterwards; a suite that edits its untitled buffer sets
+  `::autosave_backup 0` at its head, and one that needs the autosave removes its own file
+  at its foot. `test_no_untitled_litter` is the last case of both lists and its row `G1`
+  fails on a file left in the startup directory by a case before it.
+- **A stand-in for the binary must not ride into the launchers a case starts itself.**
+  With `XSCHEM=<stand-in>` in the environment of a case, `run_suites.sh` inside
+  `test_untitled_autosave_1486` started the stand-in too, which forced its `$PWD` on the
+  nested run: row `D1` went red and a file appeared that the suite does not leave. The
+  driver exports no `XSCHEM`; take it out of the environment before the real binary is
+  started.
+- **A probe that lists "every file newer than the case's start" lists your own edits.**
+  Edit nothing in the tree while such a run goes, or read only the names with a `~`.
 
 ## 6. Measuring
 

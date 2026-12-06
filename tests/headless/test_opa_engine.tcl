@@ -41,6 +41,14 @@ set no_recent_files 1
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 source [file join $here scratch.tcl]
+## Issue 1919 (the close): band X edits the bench of the tree, sky130A's test_inv, with the
+## autosave ON (the rows one level down need it: a descend keeps what was changed in that
+## backup and the way back reads it), and the suite ends with those edits unsaved. So
+## `test_inv~.sch` stayed beside the bench, in the tree, after every regression run. It is
+## this run's own file when it was not there at the start; the foot takes it away, and row
+## Z9 says so.
+set ::oe_bench_bak [file join $repo sky130A xschem_libs sky130_tests_ase test_inv schematic test_inv~.sch]
+set ::oe_bench_bak_before [file exists $::oe_bench_bak]
 set scratch [test_scratch opa_engine]
 if {[info commands ::opa::new] eq {}} {
   source [file join $repo src opserver.tcl]
@@ -2848,6 +2856,9 @@ if {[info commands ::xschem] eq {}} {
   band_rows X0 $x_from $X_ROWS
 }
 
+if {!$::oe_bench_bak_before} { catch {file delete $::oe_bench_bak} }
+check {Z9 the bench of the tree has no autosave that this run made} \
+  [expr {$::oe_bench_bak_before || ![file exists $::oe_bench_bak]}] 1
 if {$fail == 0} {
   puts "OVERALL: ok ($npass checks)"
   puts "RESULT: ALL PASS ($npass checks)"; exit 0

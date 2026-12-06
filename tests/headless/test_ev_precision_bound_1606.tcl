@@ -2146,7 +2146,13 @@ proc child {tag body {arm nogui}} {
     if {[catch {exec $dd exec timeout 90 [info nameofexecutable] \
                 --pipe -q --script $t 2>@1} out]} { set rc [child_rc $::errorCode] }
   } else {
-    if {[catch {exec env -u DISPLAY timeout 90 [info nameofexecutable] \
+    ## PWD=$::dir (issue 1919, the close): `cd` moves the working directory and not
+    ## $PWD, which is where xschem puts the autosave of an untitled buffer. A child
+    ## that edits its buffer inherited this suite's $PWD -- tests/ under the
+    ## regression driver -- and left `untitled~.sch` THERE. (The display arm above
+    ## needs nothing: devdisplay.sh is bash, which sets $PWD to the directory it is
+    ## started in.)
+    if {[catch {exec env -u DISPLAY PWD=$::dir timeout 90 [info nameofexecutable] \
                 --nogui --pipe -q --script $t 2>@1} out]} { set rc [child_rc $::errorCode] }
   }
   cd $save

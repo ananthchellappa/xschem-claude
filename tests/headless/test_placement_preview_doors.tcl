@@ -49,6 +49,12 @@
 #   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_placement_preview_doors.tcl
 # Prints "RESULT: ALL PASS" on success.
 
+# issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
+# tests/run_regression.tcl starts a headless case ($PWD = tests/), the first edit ran
+# set_modify() -> write_backup() and the suite left tests/untitled~.sch in the tree. Nothing
+# here goes down the hierarchy with unsaved edits (the one place the backup is read back), so
+# the autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 set fail 0; set npass 0
 proc check {name got exp} {
   global fail npass
@@ -814,8 +820,51 @@ if {[llength [info commands winfo]]} {
     [list [lindex $h3 0] [lindex $h3 2] [expr {[clock milliseconds] - $h3t >= 1500}] [winfo exists .dialog] [polls_left]] \
     {timeout 0 1 0 0}
   esc3
+  ## H4-BEGIN
+  ## A dialog under a name the row did not give: the product raising a question where the row
+  ## expected none, which is the stall the helper is most wanted for. Until the close of issue
+  ## 1919 the bound set `timeout`, took down the toplevels it had been told and stopped, and
+  ## the script went on waiting on the other one: the outcome was never delivered. The script
+  ## here opens a window that looks like one of the editor's (a toplevel with a `.drw`) and
+  ## then two dialogs, one after the other. Asserted: the bound ends both dialogs (the poll
+  ## goes on after the bound), the script returns, the fourth element names all three with
+  ## title and words, the dialogs are gone and the editor-like window is left standing.
+  ## `h4_guard` is what keeps a helper that does NOT do this from stalling the suite: it takes
+  ## the dialogs down itself, late, and the row is red on its flag.
+  proc h4_script {} {
+    toplevel .h4win ; wm title .h4win {H4 editor}
+    canvas .h4win.drw -width 40 -height 20 ; pack .h4win.drw
+    foreach n {a b} {
+      toplevel .h4$n ; wm title .h4$n "H4 question $n"
+      label .h4$n.l -text "H4 words $n" ; button .h4$n.other -text other -command [list destroy .h4$n]
+      pack .h4$n.l .h4$n.other
+      tkwait window .h4$n
+    }
+    return h4-returned
+  }
+  proc h4_guard {} {
+    set ::h4_late 1
+    foreach w {.h4a .h4b} { catch {destroy $w} }
+    set ::h4_gt [after 300 h4_guard]
+  }
+  set ::h4_late 0
+  set ::h4_gt [after 20000 h4_guard]
+  set h4r {}
+  set h4t [clock milliseconds]
+  set h4 [test_dialog_answer {.dialog.buttons.cancel} { set h4r [h4_script] } 1500]
+  after cancel $::h4_gt
+  check "H4 dialogs in toplevels nobody named: timeout once the bound has passed and before the row's own guard, the script returned, the answer names what was up (path, title, words), the dialogs are gone, the editor-like window stands, no poll left" \
+    [list [lindex $h4 0] [expr {[clock milliseconds] - $h4t >= 1500}] $::h4_late $h4r [lindex $h4 3] \
+          [winfo exists .h4a] [winfo exists .h4b] [winfo exists .h4win] [polls_left]] \
+    [list timeout 1 0 h4-returned \
+          {{.h4win {H4 editor} {}} {.h4a {H4 question a} {H4 words a}} {.h4b {H4 question b} {H4 words b}}} \
+          0 0 1 0]
+  catch {destroy .h4win}
+  update
+  ## H4-END
 } else {
   puts "skip: H3 the bound of test_dialog_answer -- no Tk on this arm, so no dialog can open and nothing can stall"
+  puts "skip: H4 a dialog in a toplevel nobody named -- no Tk on this arm"
 }
 
 puts ""

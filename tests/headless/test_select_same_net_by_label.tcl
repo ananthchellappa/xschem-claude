@@ -17,6 +17,13 @@
 # RED-first: on a build without select_same_net the command throws (caught -> FAIL)
 # so every check reds.
 
+# issue 1919 (the close): this suite edits the untitled buffer of its session on the display
+# arm. The first edit ran set_modify() -> write_backup() and the suite left `untitled~.sch`
+# in the startup directory of the display cases of tests/run_regression.tcl: the lane's own
+# directory in a run with two lanes, tests/ (the tree) in a run with one. Nothing here goes
+# down the hierarchy with unsaved edits (the one place the backup is read back), so the
+# autosave is off for the whole run. Row S1 of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 set WIN .drw
 catch { set w [xschem get current_win_path]; if {$w ne {}} { set WIN $w } }
 if {[catch {winfo viewable $WIN} vv] || !$vv} {
