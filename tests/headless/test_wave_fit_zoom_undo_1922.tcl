@@ -29,7 +29,19 @@
 #       and wviewer::apply_range refuse it before anything is written, as
 #       wviewer::zoom_to does (wviewer::finite_num), and say what to type.
 #   FT  a tab that was not on screen when the next run arrived comes back with
-#       its automatic axes fitted to that run (wviewer::tab_view_moved).
+#       its automatic axes fitted to that run.
+#
+# The repairs after the review pass (2026-12-06) added:
+#
+#   FT7, FT8, FP13  a tab that comes back is rebuilt as the tab on screen is
+#       (wviewer::tab_keep, wviewer::tab_view_carry): an automatic Y on a
+#       strip zoomed in X stays automatic across a tab switch, and a tab
+#       hidden when a run arrives ends as the tab on screen ends.
+#   FX4 to FX8, and rows in FP7 to FP10 and FL10  the two ends of an axis are
+#       judged together (wviewer::ends_why: ends too far apart, equal ends,
+#       ends the larger first), a whole number with a leading zero is the
+#       decimal number it says (wviewer::num_plain), and a strip number has
+#       one reading.
 #   and rows in the bands above: what wviewer::zoom_to says when it refuses,
 #   two ends typed the larger first, a zoom that would end on a window of no
 #   width, a bold trace across `u`, the guards no row held.
@@ -143,10 +155,21 @@ foreach {tag w n} {
   overflow    {0 {x1 0 x2 1e400}}                               2
   hex         {0 {x1 0x0 x2 0x1}}                               2
   blank-in    {0 {x1 { 0.25} x2 0.75}}                          2
-  octal       {0 {x1 010 x2 20}}                                2
+  lead-zero   {0 {x1 010 x2 20}}                                2
+  far-apart   {0 {x1 -1e308 x2 1e308}}                          2
+  far-apart-y {1 {y1 -1.5e308 y2 1.5e308}}                      2
+  wide        {0 {x1 -8e307 x2 8e307}}                          2
+  same-zeros  {0 {x1 010 x2 10}}                                2
+  strip-hex   {0x1 {x1 0.2 x2 0.5}}                             2
+  strip-zero  {01 {x1 0.2 x2 0.5}}                              2
+  strip-plus  {+1 {x1 0.2 x2 0.5}}                              2
+  strip-blank {{ 1} {x1 0.2 x2 0.5}}                            2
+  strip-two   {1 {x1 0.2 x2 0.5} 01 {y1 1 y2 2}}                2
 } { lappend okrows $tag [pcall {wviewer::zoom_wins_ok $w $n}] }
 check "FP7 zoom_wins_ok: the windows a line may carry are whole: a strip on screen named once, an axis by both its ends, finite numbers, two ends that differ, the six axis tokens and no other" \
-  $okrows {good 1 empty 0 odd 0 strip-high 0 strip-neg 0 strip-word 0 strip-twice 0 token 0 one-end 0 no-axis 0 inf 0 nan 0 word 0 band 1 no-width 0 no-height 0 reversed 1 overflow 0 hex 0 blank-in 0 octal 0}
+  $okrows {good 1 empty 0 odd 0 strip-high 0 strip-neg 0 strip-word 0 strip-twice 0 token 0 one-end 0 no-axis 0 inf 0 nan 0 word 0 band 1 no-width 0 no-height 0 reversed 1 overflow 0 hex 0 blank-in 0 lead-zero 1 far-apart 0 far-apart-y 0 wide 1 same-zeros 0 strip-hex 0 strip-zero 0 strip-plus 0 strip-blank 0 strip-two 0}
+check "FP7 ...teeth: Tcl reads each of the strip numbers refused above as an integer, 010 as 8 where the engine reads 10, and the distance between -1e308 and 1e308 as no finite number although each end is one" \
+  [list [lmap v {0x1 01 +1 { 1}} { string is integer -strict $v }] [expr {010}] [expr {abs(1e308 - -1e308) <= 1.7976931348623157e308}]] {{1 1 1 1} 8 0}
 
 # ---- the close pass: one check of a value from outside, and what a refusal says
 set nums {}
@@ -154,8 +177,12 @@ foreach v {0 1 -3 +2.5 .5 5. 1e-6 1E5 1.5e+06 0.0 -0 00.5
            {} 1e400 -1e400 inf -inf Infinity nan NaN 0x10 0b1 0o7 010 08 { 1} {1 } 1u abc 1e {1 2} --1} {
   lappend nums [pcall {wviewer::finite_num $v}]
 }
-check "FP8 finite_num: ONE finite decimal number and nothing else. Twelve plain spellings are taken; refused are a blank, a value that overflows (1e400), inf and nan in any case, hex, binary and octal spellings, a whole number with a leading zero (octal to Tcl, decimal to the engine), blanks around a number, a unit letter, a word, half an exponent, two numbers, two signs" \
-  $nums {1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0}
+check "FP8 finite_num: ONE finite decimal number and nothing else. Twelve plain spellings are taken, and a whole number with a leading zero (010, 08: the decimal number it says, as the engine reads it); refused are a blank, a value that overflows (1e400), inf and nan in any case, hex, binary and octal spellings, blanks around a number, a unit letter, a word, half an exponent, two numbers, two signs" \
+  $nums {1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0}
+check "FP8 num_plain: a number the check took, with the zeros in front of its whole part taken off, so Tcl reads the number the engine reads (010 is 10, not 8; 08 is 8, not an error); every other spelling as it is" \
+  [lmap v {05 010 08 -007 +00.5 0 00 0.5 1e5 -0 .5 100 0e0} { pcall {wviewer::num_plain $v} }] {5 10 8 -7 +0.5 0 0 0.5 1e5 -0 .5 100 0e0}
+check "FP8 ends_why: the two ends of an axis judged together: the same number however spelled (0.5 and 5e-1, 010 and 10); too far apart for the distance to be a number (-1e308 and 1e308) although each end is finite; nothing to say about 0 and 1, 08 and 9, or two ends as wide as -8e307 and 8e307" \
+  [lmap {a b} {0.5 5e-1 010 10 -1e308 1e308 1.5e308 -1.5e308 0 1 08 9 -8e307 8e307} { pcall {wviewer::ends_why $a $b} }] {same same far far {} {} {}}
 check "FP8 ...teeth: Tcl itself reads 1e400, inf, 0x10 and 010 as numbers, so `string is double` is not that check" \
   [lmap v {1e400 inf 0x10 010} { string is double -strict $v }] {1 1 1 1}
 set whys {}
@@ -169,18 +196,23 @@ foreach {tag w pat} {
   word        {0 {x1 abc x2 0.5}}          {*strip 0: x1 'abc' is not a finite number*type a plain decimal number*}
   overflow    {0 {x1 0 x2 1e400}}          {*strip 0: x2 '1e400' is not a finite number*type a plain decimal number*}
   equal       {0 {x1 0.5 x2 5e-1}}         {*strip 0: x1 and x2 are the same number*give two ends that differ*}
+  far-apart   {0 {x1 -1e308 x2 1e308}}     {strip 0: x1 '-1e308' and x2 '1e308' are further apart than a number can hold; give two ends closer together}
+  strip-hex   {0x1 {x1 0.2 x2 0.5}}        {strip '0x1' is not written as a strip number (it has strips 0 to 1); write the number in plain decimal digits with no sign, blank or leading zero, for example {0 {x1 0 x2 1}}}
+  strip-zero  {1 {x1 0.2 x2 0.5} 01 {y1 1 y2 2}} {strip '01' is not written as a strip number*plain decimal digits*}
 } {
   set m [pcall {wviewer::zoom_wins_why $w 2}]
   lappend whys $tag [expr {$pat eq {} ? [expr {$m eq {}}] : [string match $pat $m]}]
 }
 check "FP9 zoom_wins_why: nothing to say about whole windows; for each kind of windows that are not whole, one sentence that names what is wrong (the strip, the end, the text as typed) and what to type in its place" \
-  $whys {good 1 not-a-list 1 strip-gone 1 strip-twice 1 token 1 one-end 1 word 1 overflow 1 equal 1}
+  $whys {good 1 not-a-list 1 strip-gone 1 strip-twice 1 token 1 one-end 1 word 1 overflow 1 equal 1 far-apart 1 strip-hex 1 strip-zero 1}
 check "FP9 ...a viewer of one strip is told so in words (`strip 0 alone`)" \
   [string match {*it has strip 0 alone*} [pcall {wviewer::zoom_wins_why {3 {x1 0 x2 1}} 1}]] 1
 check "FP10 zoom_wins_order: two ends typed the larger first are put in order, axis by axis; ends in order stay as they are" \
   [list [pcall {wviewer::zoom_wins_order {0 {x1 0.8 x2 0.2 y1 2 y2 1} 1 {ypos1 3 ypos2 0}}}] \
         [pcall {wviewer::zoom_wins_order {0 {x1 0.2 x2 0.8} 1 {y1 1 y2 2}}}]] \
   {{0 {x1 0.2 x2 0.8 y1 1 y2 2} 1 {ypos1 0 ypos2 3}} {0 {x1 0.2 x2 0.8} 1 {y1 1 y2 2}}}
+check "FP10 ...and every end is handed on as Tcl and the engine both read it: 010 and 05 are 10 and 5, put in order as those numbers (teeth: to Tcl 010 is 8)" \
+  [pcall {wviewer::zoom_wins_order {0 {x1 010 x2 05 y1 09 y2 010}}}] {0 {x1 5 x2 10 y1 9 y2 10}}
 check "FP11 zoom_wins_flat: 1 for windows with an axis of no width (two ends the same number, however spelled) or an end that is not finite; 0 for windows that show something" \
   [list [pcall {wviewer::zoom_wins_flat {0 {x1 0.25296327 x2 0.25296327} 1 {y1 1 y2 2}}}] \
         [pcall {wviewer::zoom_wins_flat {0 {x1 0.5 x2 5e-1}}}] \
@@ -191,15 +223,20 @@ check "FP12 zoom_wins_shown: 1 when every window named is the one the view shows
   [list [pcall {wviewer::zoom_wins_shown {0 {x1 0 x2 1.0} 1 {y1 1 y2 2.00}} $v0}] \
         [pcall {wviewer::zoom_wins_shown {0 {x1 0 x2 0.9}} $v0}] \
         [pcall {wviewer::zoom_wins_shown {0 {x1 0 x2 1}} [list [dict create cur {}] [vrec 0 1 1 2]]}]] {1 0 0}
-# what a tab takes back when it is shown again: the windows the engine moved
-set rows4 {{0 1 1 2} {0.2 0.5 1 2} {0 1 1.2 1.6} {0.2 0.5 1.2 1.6}}
+# what a tab hands its ONE rebuild when it comes back to the screen (the
+# repairs after the review pass): the view it was left with, as a rebuild of
+# the tab on screen carries it, and as a load of new data carries it when one
+# arrived meanwhile
 set view4 [list [vrec 0 1 1 2] [vrec 0.2 0.5 1 2] [vrec 0 1 1.2 1.6] [vrec 0.2 0.5 1.2 1.6]]
-check "FP13 tab_view_moved: a strip nobody moved takes nothing back (the rebuild fits it or sets the model's range); X moved: both axes as shown; Y moved and X not: Y alone; X and Y moved: both" \
-  [pcall {wviewer::tab_view_moved $rows4 $view4}] {{{} {} {} {}} {0.2 0.5 1 2} {{} {} 1.2 1.6} {0.2 0.5 1.2 1.6}}
-check "FP13 ...a view of another number of strips, and a strip the view has no record for, keep their rows as read" \
-  [list [pcall {wviewer::tab_view_moved $rows4 [lrange $view4 0 1]}] \
-        [pcall {wviewer::tab_view_moved {{0 1 1 2} {0 1 1 2}} [list [dict create cur {}] {}]}]] \
-  [list $rows4 {{0 1 1 2} {0 1 1 2}}]
+set dbdc {type dc x0 v-sweep cur {/r/a.raw dc}}
+check "FP13 tab_view_carry: with no new data the view is handed on as the tab was left, every record whole" \
+  [expr {[pcall {wviewer::tab_view_carry $view4 0 $dbdc $dbdc}] eq $view4}] 1
+set carried [pcall {wviewer::tab_view_carry $view4 1 $dbdc $dbdc}]
+check "FP13 ...with new data only an axis somebody MOVED is kept: a strip nobody moved keeps nothing; X moved: X alone, so its Y is fitted to the new run over that X; Y moved and X not: Y alone; both moved: both" \
+  [lmap r $carried { expr {[catch {dict get $r cur} c] ? {NO RECORD} : $c} }] \
+  {{} {x1 0.2 x2 0.5 xnew 1} {y1 1.2 y2 1.6 ypos1 0 ypos2 2} {x1 0.2 x2 0.5 xnew 1 y1 1.2 y2 1.6 ypos1 0 ypos2 2}}
+check "FP13 ...and what each axis was last fitted to travels with its record, so a kept window is still known as moved after the rebuild" \
+  [lmap r $carried { expr {[catch {dict get $r left} c] ? {NO RECORD} : $c} }] [lmap r $view4 { dict get $r left }]
 
 # ============================================================================
 # FD* -- both arms: wviewer::zoom_note and the doors, callees replaced
@@ -1231,6 +1268,7 @@ if {$::have_x && [winfo exists .drw]} {
     text   T        {0 {x1 abc x2 0.5}}  {wviewer::zoom_to: strip 0: x1 'abc' is not a finite number; type a plain decimal number such as*Nothing was changed.}
     hex    T        {0 {x1 0x0 x2 0x1}}  {wviewer::zoom_to: strip 0: x1 '0x0' is not a finite number; type a plain decimal number such as*Nothing was changed.}
     blanks T        {0 {x1 { 0.25} x2 {0.75 }}} {wviewer::zoom_to: strip 0: x1 ' 0.25' is not a finite number; type a plain decimal number such as*Nothing was changed.}
+    hexstrip T      {0x1 {x1 0.2 x2 0.4}} {wviewer::zoom_to: strip '0x1' is not written as a strip number (it has strips 0 to 1); write the number in plain decimal digits*Nothing was changed.}
   } {
     if {$tk eq {T}} { set tk $tok }
     set ::f_said {}
@@ -1239,8 +1277,8 @@ if {$::have_x && [winfo exists .drw]} {
     ctx
     lappend typed $tag [list $r [llength $::f_said] [string match $pat [lindex $::f_said 0]]]
   }
-  check "FL10 wviewer::zoom_to typed with a strip that is gone, the token of a closed window, two equal ends, text where a number belongs, a hex spelling and blanks around a number: 0 each, and ONE sentence each that names what is wrong and what to type" \
-    $typed {gone {0 1 1} closed {0 1 1} equal {0 1 1} text {0 1 1} hex {0 1 1} blanks {0 1 1}}
+  check "FL10 wviewer::zoom_to typed with a strip that is gone, the token of a closed window, two equal ends, text where a number belongs, a hex spelling, blanks around a number and a strip number spelled 0x1 (strip 1 to Tcl, strip 0 to the engine): 0 each, and ONE sentence each that names what is wrong and what to type" \
+    $typed {gone {0 1 1} closed {0 1 1} equal {0 1 1} text {0 1 1} hex {0 1 1} blanks {0 1 1} hexstrip {0 1 1}}
   check "FL10 ...and NOTHING WAS WRITTEN OR STEPPED: strip 0's rect holds the text it held (not 0x0, not a blank), every strip shows what it showed, no undo point, no line" \
     [list [expr {[rtext] eq $t0}] [same_wins [wins] $w0] [depth] [zlines]] {1 1 {0 0} {}}
   # two ends typed the larger first
@@ -1276,7 +1314,6 @@ if {$::have_x && [winfo exists .drw]} {
     neg-inf  x1 -Inf    {X min}
     nan      y2 NaN     {Y max}
     hex      x2 0x10    {X max}
-    octal    y2 010     {Y max}
     unit     x2 1u      {X max}
   } {
     set ::fx_wrote {}
@@ -1294,8 +1331,43 @@ if {$::have_x && [winfo exists .drw]} {
     pcall {wviewer::axes_cancel $tok}
     update
   }
-  check "FX1 Graph > Axes... with inf, 1e400, -Inf, NaN, a hex spelling, a whole number with a leading zero and a unit letter in one field, OK: each time the dialog STAYS UP, NOTHING reaches the model or the rebuild, and the dialog says WHICH FIELD is wrong, quotes what was typed and says what to type" \
-    $dlg {inf {1 {} 1} overflow {1 {} 1} neg-inf {1 {} 1} nan {1 {} 1} hex {1 {} 1} octal {1 {} 1} unit {1 {} 1}}
+  check "FX1 Graph > Axes... with inf, 1e400, -Inf, NaN, a hex spelling and a unit letter in one field, OK: each time the dialog STAYS UP, NOTHING reaches the model or the rebuild, and the dialog says WHICH FIELD is wrong, quotes what was typed and says what to type" \
+    $dlg {inf {1 {} 1} overflow {1 {} 1} neg-inf {1 {} 1} nan {1 {} 1} hex {1 {} 1} unit {1 {} 1}}
+  # the repairs after the review pass: the two limits of an axis judged together
+  set dlg {}
+  foreach {tag vals_ pat} {
+    far-x   {x1 -1e308 x2 1e308 y1 1 y2 2}  {X min '-1e308' and X max '1e308' are further apart than a number can hold. Give two limits closer together, or leave both fields blank for an automatic axis.}
+    far-y   {x1 0 x2 1 y1 -1e308 y2 1e308}  {Y min '-1e308' and Y max '1e308' are further apart than a number can hold. Give two limits closer together, or leave both fields blank for an automatic axis.}
+    equal-x {x1 0.5 x2 5e-1 y1 1 y2 2}      {X min and X max are the same number (0.5), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis.}
+    equal-y {x1 0 x2 1 y1 010 y2 10}        {Y min and Y max are the same number (10), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis.}
+  } {
+    set ::fx_wrote {}
+    set aw [pcall {wviewer::axes_dialog $tok}]
+    update
+    foreach {en v_} $vals_ { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+    set r [pcall {wviewer::axes_ok $tok}]
+    update
+    set up [winfo exists $aw]
+    lappend dlg $tag [list $up $::fx_wrote [expr {$up ? [$aw.err cget -text] eq $pat : {THE DIALOG CLOSED}}]]
+    pcall {wviewer::axes_cancel $tok}
+    update
+  }
+  check "FX4 Graph > Axes... with two limits each of which is a finite number and whose distance is none (-1e308 and 1e308: the engine's redraw never came back), on X and on Y, and with two equal limits (0.5 and 5e-1; 010 and 10), OK: each time the dialog STAYS UP, NOTHING reaches the model or the rebuild, and the dialog names the two fields and says what to type" \
+    $dlg {far-x {1 {} 1} far-y {1 {} 1} equal-x {1 {} 1} equal-y {1 {} 1}}
+  set rng {}
+  foreach {tag a_ pat} {
+    far-x   {-1e308 1e308 {} {}}  {wviewer::apply_range: x1 '-1e308' and x2 '1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed.}
+    far-y   {{} {} 1e308 -1e308}  {wviewer::apply_range: y1 '1e308' and y2 '-1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed.}
+    far-pan {{} {} -1e308 1e308 pan} {wviewer::apply_range: y1 '-1e308' and y2 '1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed.}
+    equal   {0.5 5e-1 {} {}}      {wviewer::apply_range: x1 and x2 are the same number (0.5), a window of no width; give two ends that differ (or {} for both to leave the axis as it is). Nothing was changed.}
+  } {
+    set ::fx_wrote {}
+    set ::f_said {}
+    set r [pcall {wviewer::apply_range $tok 0 {*}$a_}]
+    lappend rng $tag [list $r $::fx_wrote [llength $::f_said] [expr {[lindex $::f_said 0] eq $pat}]]
+  }
+  check "FX5 wviewer::apply_range with two finite ends too far apart (X; Y; and as the wheel's pan hands them) and with two equal ends: 0 each, NOTHING reaches the model or the rebuild, and one sentence each names the two ends and what to type" \
+    $rng {far-x {0 {} 1 1} far-y {0 {} 1 1} far-pan {0 {} 1 1} equal {0 {} 1 1}}
   set rng {}
   foreach {tag a_} {
     overflow {0 1e400 {} {}}
@@ -1329,6 +1401,31 @@ if {$::have_x && [winfo exists .drw]} {
   check "FX3 control: the dialog with X min 0.25 and X max 7.5e-1, OK: it closes and strip 0 shows that X; apply_range with numbers answers 1 and strip 1 shows them; nothing is said" \
     [list [winfo exists $aw] [same_wins [list [lrange [lindex [wins] 0] 0 1]] {{0.25 0.75}}] \
           [pcall {wviewer::apply_range $tok 1 {} {} 1.2 1.6}] [lrange [lindex [wins] 1] 2 3] $::f_said] {0 1 1 {1.2 1.6} {}}
+  # the repairs after the review pass: limits the larger first are put in
+  # order, a whole number with a leading zero is the decimal number it says
+  fresh
+  set aw [pcall {wviewer::axes_dialog $tok}]
+  update
+  foreach {en v_} {x1 0.75 x2 0.25 y1 05 y2 01} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
+  pcall {wviewer::axes_ok $tok}
+  update
+  ctx
+  set ::f_said {}
+  check "FX6 the dialog with X min 0.75, X max 0.25, Y min 05 and Y max 01, OK: it closes, strip 0 shows X 0.25 to 0.75 and Y 1 to 5, and the model holds those four numbers in that order and spelling; apply_range with Y 1.6 and 1.2 answers 1 and strip 1 shows 1.2 to 1.6; with X 00.25 and 010 it answers 1 and strip 1 shows 0.25 to 10; nothing is said" \
+    [list [winfo exists $aw] [same_wins [list [lindex [wins] 0]] {{0.25 0.75 1 5}}] [lindex [model] 0] \
+          [pcall {wviewer::apply_range $tok 1 {} {} 1.6 1.2}] [lrange [lindex [wins] 1] 2 3] \
+          [pcall {wviewer::apply_range $tok 1 00.25 010 {} {}}] [lrange [lindex [wins] 1] 0 1] [lrange [lindex [model] 1] 0 1] $::f_said] \
+    {0 1 {0.25 0.75 1 5} 1 {1.2 1.6} 1 {0.25 10} {0.25 10} {}}
+  check "FX6 ...and the wheel's pan hands apply_range the window as the strip shows it: two ends the larger first (an axis the engine reversed) are written as they come" \
+    [list [pcall {wviewer::apply_range $tok 1 {} {} 1.6 1.2 pan}] [lrange [lindex [wins] 1] 2 3]] {1 {1.6 1.2}}
+  set ::f_said {}
+  set ::f_log {}
+  fresh
+  set r [pcall {wviewer::zoom_to $tok {1 {x1 00.25 x2 010}}}]
+  update
+  check "FX7 wviewer::zoom_to typed with x1 00.25 and x2 010: strip 1 shows 0.25 to 10 (the numbers the engine reads), one step, the line holds them in that spelling, nothing is said" \
+    [list $r [lrange [lindex [wins] 1] 0 1] [depth] [zlines] $::f_said] \
+    [list 1 {0.25 10} {1 0} [list [list wviewer::zoom_to $tok {1 {x1 0.25 x2 10}}]] {}]
 
   # ---- the session's own log file -------------------------------------------
   # The lines above are the ones the viewer hands wviewer::log_action. The
@@ -1516,11 +1613,82 @@ if {$::have_x && [winfo exists .drw]} {
              && [same_wins [list [lrange [lindex $w 1] 0 1]] {{0 2}}]
              && [same_wins [list [lindex $w 0]] [list [fitwin 2.0 0.5]]]}]
   }
+  # ---- the repairs after the review pass: a tab that comes back is rebuilt
+  # as the tab on screen is. The judge of each row is the same gesture and the
+  # same run with no tab switch.
+  proc zoomed {} {
+    lmap r_ [wviewer::view_take $::tok] { wviewer::view_zoomed [wviewer::dget $r_ cur {}] [wviewer::dget $r_ left {}] }
+  }
+  # one wheel step in X on both strips (issue 1917: Y is carried on screen and
+  # stays automatic), then the next run with signals twice as high
+  fresh
+  lassign [inpix 0] px py
+  pcall {wviewer::zoom_step $tok up 0 $px $py x new}
+  update
+  ctx
+  set wz [wins]
+  realrun 1.0 2.0
+  set wctl [wins]
+  check_true "FT7 the judge: one wheel step in X and the next run, signals twice as high, with no tab switch: both strips keep the X they were zoomed to and their Y is fitted to the new run (teeth: X narrower than the sweep, Y no longer 1 to 2)" \
+    [expr {![same_wins $wz [allfit 1.0 1.0]] && [same_wins [lmap w_ $wctl {lrange $w_ 0 1}] [lmap w_ $wz {lrange $w_ 0 1}]]
+           && ![same_wins [lmap w_ $wctl {lrange $w_ 2 3}] {{1 2} {1 2}}] && [zoomed] eq {x x}}]
+  fresh
+  lassign [inpix 0] px py
+  pcall {wviewer::zoom_step $tok up 0 $px $py x new}
+  update
+  ctx
+  set wz [wins]
+  pcall {wviewer::select_tab $tab2 $tok}
+  update
+  ctx
+  pcall {wviewer::select_tab $tab1 $tok}
+  update
+  ctx
+  check "FT7 the same step, then tab 2 and tab 1 again with no run: the windows read as they were left, Y is automatic in the model, and each strip is known as zoomed in X alone" \
+    [list [same_wins [wins] $wz] [lmap m_ [model] {lrange $m_ 2 3}] [zoomed]] [list 1 {{{} {}} {{} {}}} {x x}]
+  realrun 1.0 2.0
+  check "FT7 ...and the next run, signals twice as high: both strips show what they show with no tab switch, Y FITTED TO THE NEW RUN over the X they were zoomed to; Y is automatic still" \
+    [list [same_wins [wins] $wctl] [lmap m_ [model] {lrange $m_ 2 3}] [zoomed]] [list 1 {{{} {}} {{} {}}} {x x}]
+  # a box on strip 0 moves the X of both strips and the Y of strip 0 alone
+  fresh
+  lassign [inpix 0] px py
+  b3box $px $py
+  realrun 1.0 2.0
+  set wctl [wins]
+  check_true "FT8 the judge: a box on strip 0 and the next run, signals twice as high, with no tab switch: strip 1, whose Y nobody moved, is fitted to the new run over the X of the box (teeth: its Y is no longer 1 to 2)" \
+    [expr {![same_wins [list [lrange [lindex $wctl 1] 2 3]] {{1 2}}] && [zoomed] eq {{x y} x}}]
+  fresh
+  lassign [inpix 0] px py
+  b3box $px $py
+  pcall {wviewer::select_tab $tab2 $tok}
+  update
+  ctx
+  realrun 1.0 2.0
+  pcall {wviewer::select_tab $tab1 $tok}
+  update
+  ctx
+  check "FT8 the same box, then tab 2, the run arriving while tab 2 is on screen, tab 1 again: both strips show what they show in the tab on screen (strip 0 the box, strip 1 the new run over the box's X), and strip 1's Y is not taken for a moved one" \
+    [list [same_wins [wins] $wctl] [zoomed]] [list 1 {{x y} x}]
+  carry
+  check "FT8 ...a rebuild that carries the view leaves both strips as they are" [same_wins [wins] $wctl] 1
   set r [pcall {wviewer::close_tab $tab2 $tok}]
   update
   ctx
   check "FT6 the second tab closed: one tab again, tab 1 on screen with its two strips" \
     [list $r [pcall {wviewer::tab_count $tok}] [nstrips]] {1 1 2}
+
+  # LAST, because on a build without the check this row never comes back: the
+  # typed door writes the rects itself, so no recorder stands in for it
+  fresh
+  set w0 [wins]
+  set ::f_said {}
+  set ::f_log {}
+  set r [pcall {wviewer::zoom_to $tok {0 {x1 -1e308 x2 1e308}}}]
+  update
+  ctx
+  check "FX8 wviewer::zoom_to typed with two finite ends too far apart ({x1 -1e308 x2 1e308}): 0, one sentence that names the two ends and what to type, every strip shows what it showed, no step, no line, and the viewer answers" \
+    [list $r $::f_said [same_wins [wins] $w0] [depth] [zlines]] \
+    [list 0 [list "wviewer::zoom_to: strip 0: x1 '-1e308' and x2 '1e308' are further apart than a number can hold; give two ends closer together. Nothing was changed."] 1 {0 0} {}]
 
   trace remove execution wviewer::log_action enter f_logspy
   trace remove execution wviewer::echo enter f_sayspy
@@ -1529,7 +1697,7 @@ if {$::have_x && [winfo exists .drw]} {
   catch {wviewer::close $tok}
   update
 } else {
-  puts "skip: FV* FF* FU* FL* FS* -- the real viewer needs a display (rows FV0, FV1, FV9, FF0 to FF11, FU0 to FU31, FL1 to FL12, FX1 to FX3, FS0 to FS3 and FT0 to FT6 did not run on this arm)"
+  puts "skip: FV* FF* FU* FL* FS* -- the real viewer needs a display (rows FV0, FV1, FV9, FF0 to FF11, FU0 to FU31, FL1 to FL12, FX1 to FX8, FS0 to FS3 and FT0 to FT8 did not run on this arm)"
 }
 
 } bigerr]} {

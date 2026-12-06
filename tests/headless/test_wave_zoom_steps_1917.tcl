@@ -1041,6 +1041,28 @@ if {$::have_x && [winfo exists .drw]} {
   wviewer::clear_history $tok
   lassign [inpix 1] px py
 
+  # ---- a burst does not reach across a tab switch (the repairs after the
+  # review pass): the point of a burst is in the history of the tab it was
+  # made in
+  tick [expr {$zgap * 4}]
+  wheel cs up $px $py
+  set d1 [depth]
+  set zt1 [pcall {wviewer::tab_id $tok}]
+  set zt2 [pcall {wviewer::new_tab $tok}]
+  update
+  ctx
+  pcall {wviewer::select_tab $zt1 $tok}
+  update
+  ctx
+  tick 60
+  wheel cs up $px $py
+  check "ZU12 a wheel step, another tab and back, a second step 60 ms after the first: two undo points (a tab switch ends a burst)" \
+    [list [expr {$zt2 ne {} && $zt2 ne $zt1}] $d1 [depth]] {1 {1 0} {2 0}}
+  pcall {wviewer::close_tab $zt2 $tok}
+  update
+  ctx
+  wviewer::clear_history $tok
+
   # ---- the records go with the window ----
   tick [expr {$zgap * 4}]
   wheel cs up $px $py
@@ -1054,7 +1076,7 @@ if {$::have_x && [winfo exists .drw]} {
     [list $had [info exists ::wviewer::zoomstep($tok)] [info exists ::wviewer::b3s0($vdrw)]] {{1 1} 0 0}
   }
 } else {
-  puts "skip: ZB* ZY* ZU* ZN* ZX* -- the real viewer needs a display (rows ZV0, ZV1, ZB0 to ZB6, ZY1 to ZY5, ZU0 to ZU11, ZN0 and ZX1 to ZX6 did not run on this arm)"
+  puts "skip: ZB* ZY* ZU* ZN* ZX* -- the real viewer needs a display (rows ZV0, ZV1, ZB0 to ZB6, ZY1 to ZY5, ZU0 to ZU12, ZN0 and ZX1 to ZX6 did not run on this arm)"
 }
 
 } bigerr]} {

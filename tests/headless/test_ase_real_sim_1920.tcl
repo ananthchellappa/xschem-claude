@@ -137,7 +137,7 @@ proc r_k4 {} {
 }
 
 if {[sim_kind_bin] eq {}} {
-  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 need ngspice on PATH"
+  puts "skip: K1 K2 K3 K5 D1 D2 D3 D4 BG1 BG2 NS1 NS2 NS3 NS5 NS6 NS7 NS8 NS9 NS10 NS11 NS12 NS13 need ngspice on PATH"
   check {K4 the reason bands D and BG give for not running says what was measured: an unsound printer, a printer that could not be measured, or the path of the scratch directory} \
     [r_k4] {1 1 0 1 {}}
   check {NS4 the Campaign form's Seed label claims nothing a simulator can contradict} \
@@ -668,9 +668,10 @@ check {NS8 the cure both sentences name holds over such a row: the campaign's ow
 # the same netlist (ase::stimuli_seed_report).
 set NO_NL "* one rts source\nvrts rts 0 dc 0\nrrts rts 0 1k\n.end\n"
 set NO_ROW {type tran enabled 1 step 1u stop 2m noise {{src vrts func trnoise rtsam 5m rtscapt 18u rtsemt 30u}}}
-proc ns_ordinary {tag opts} {
+proc ns_ordinary {tag opts {sweep {}}} {
   global scratch NO_NL NO_ROW
   set st [ase::state_default]
+  if {$sweep ne {}} { dict set st sweep $sweep }
   dict set st design [dict create lib zzlib cell rtsb view schematic]
   dict set st rundir [file join $scratch $tag]
   dict set st simulator ngspice
@@ -721,5 +722,76 @@ check {NS10 with seed random in the bench's options the Tran form says RTS noise
         [llength [lsort -unique [list [dict get $OR1 val] [dict get $OR2 val] [dict get $OR3 val]]]]] \
   [list fresh [list {RTS noise is drawn afresh on every run, because the bench's options set seed to random; give seed a number there (Simulation > Options…) and it repeats exactly.}] 0 0 0 \
         {{.options seed=random}} 1 3]
+
+# ============================================================================
+# NS11 to NS13. THE REPAIRS AFTER THE REVIEW PASS: THE DECK OF AN ORDINARY RUN
+# IS THE JUDGE, WITH A CAMPAIGN SWITCHED ON AND FOR EVERY SPELLING OF A SEED
+# ============================================================================
+# The Tran form's Run starts an ordinary run, whose deck carries the bench's
+# own options and never the campaign's seed. With a campaign switched on the
+# form answered for the campaign's points: "repeats exactly under the seed"
+# over a deck that carried seed=random, and the sentence of a deck with no
+# seed over one that carried ASE-L's.
+set NS_CAMP7 [dict create enabled 1 seed 500 axes {{kind temp values {27 85}}}]
+set NS_CAMP0 [dict create enabled 1 axes {{kind temp values {27 85}}}]
+set CR1 [ns_ordinary ncr1 {{name seed value random}} $NS_CAMP7]
+set CR2 [ns_ordinary ncr2 {{name seed value random}} $NS_CAMP7]
+set CR3 [ns_ordinary ncr3 {{name seed value random}} $NS_CAMP7]
+set CN1 [ns_ordinary ncn1 {} $NS_CAMP0]
+set CN2 [ns_ordinary ncn2 {} $NS_CAMP0]
+set CS1 [ns_ordinary ncs1 {} $NS_CAMP7]
+puts "MEASURE NS11-12 simulator=[sim_kind_banner] RTS average of an ordinary run of a bench with a\
+ campaign switched on: Seed 500 over options seed random [dict get $CR1 val], [dict get $CR2 val],\
+ [dict get $CR3 val] ; no Seed and no row [dict get $CN1 val] then [dict get $CN2 val] ; Seed 500 and\
+ no row [dict get $CS1 val]"
+set NS_PTS_SEED {This is about an ordinary run of the bench. The points of its campaign carry the campaign's own seed instead (Seed 500 in Simulation > Campaign…, counted on from point to point), and repeat exactly under it.}
+set NS_PTS_NONE {This is about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation > Campaign…); the note there says what its points draw.}
+check {NS11 a campaign switched on with Seed 500 over seed random in the bench's options: an ordinary run of that bench carries the row and not the campaign's seed, the Tran form says RTS noise is drawn afresh on every run and that the campaign's points carry Seed 500 instead, and three runs give three averages} \
+  [list [dict get $CR1 how] [dict get $CR1 said] [dict get $CR1 rc] [dict get $CR2 rc] [dict get $CR3 rc] \
+        [dict get $CR1 lines] \
+        [expr {[string is double -strict [dict get $CR1 val]] && [string is double -strict [dict get $CR2 val]]
+               && [string is double -strict [dict get $CR3 val]]}] \
+        [llength [lsort -unique [list [dict get $CR1 val] [dict get $CR2 val] [dict get $CR3 val]]]]] \
+  [list fresh [list {RTS noise is drawn afresh on every run, because the bench's options set seed to random; give seed a number there (Simulation > Options…) and it repeats exactly.} $NS_PTS_SEED] 0 0 0 \
+        {{.options seed=random}} 1 3]
+check {NS12 a campaign switched on and no seed row: an ordinary run carries the seed ASE-L adds, with or without a Seed in the campaign, the Tran form says so and what the campaign's points carry, and the run repeats: one RTS average in three runs, the average of the same bench with no campaign} \
+  [list [dict get $CN1 how] [dict get $CN1 said] [dict get $CS1 how] [dict get $CS1 said] \
+        [dict get $CN1 rc] [dict get $CN2 rc] [dict get $CS1 rc] [dict get $CN1 lines] [dict get $CS1 lines] \
+        [string is double -strict [dict get $CN1 val]] \
+        [llength [lsort -unique [list [dict get $CN1 val] [dict get $CN2 val] [dict get $CS1 val] [dict get $OD1 val]]]]] \
+  [list default [list {RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} $NS_PTS_NONE] \
+        default [list {RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} $NS_PTS_SEED] \
+        0 0 0 {{.options seed=1}} {{.options seed=1}} 1 1]
+
+## A SEED ROW AS ngspice READS ITS TEXT. Two runs of each spelling, and beside
+## them the run of the number ngspice reads in it.
+set SP {}
+foreach {tag v} {zero 0 hex 0x10 bin 0b101 eight 08 n8 8 point 12.5 n12 12 exp 1e3 word 5abc n5 5} {
+  dict set SP $tag [list [ns_ordinary nsp${tag}a [list [list name seed value $v]]] \
+                         [ns_ordinary nsp${tag}b [list [list name seed value $v]]]]
+}
+set NV1 [ns_ordinary nspnv {{name seed}}]
+proc sp_val {tag {i 0}} { global SP ; return [dict get [lindex [dict get $SP $tag] $i] val] }
+proc sp_how {tag} { global SP ; return [dict get [lindex [dict get $SP $tag] 0] how] }
+puts "MEASURE NS13 simulator=[sim_kind_banner] RTS average of an ordinary run, two runs per seed row:\
+ [lmap t_ [dict keys $SP] { format {%s %s,%s} $t_ [sp_val $t_ 0] [sp_val $t_ 1] }] ; a row with no value\
+ [dict get $NV1 val]"
+set sp_num 1
+foreach t_ [dict keys $SP] { foreach i_ {0 1} { if {![string is double -strict [sp_val $t_ $i_]]} { set sp_num 0 } } }
+check {NS13 a seed row ngspice skips (0, 0x10, 0b101) is told as that, with the numbers ngspice takes, and the run is the run of a deck with no seed: the same twice where such a deck repeats, afresh where it does not; a row in which ngspice reads a seed (08, 12.5, 1e3, 5abc) is told it repeats, and it does, with the draw of the number ngspice reads there (8, 12, 1, 5); a row with no value is the seed=1 the deck carries} \
+  [list $KSEED $sp_num [lmap t_ {zero hex bin eight point exp word} { sp_how $t_ }] \
+        [dict get [lindex [dict get $SP hex] 0] said] [dict get [lindex [dict get $SP hex] 0] lines] \
+        [lmap t_ {zero hex bin} { expr {[sp_val $t_ 0] eq [sp_val $t_ 1]} }] \
+        [lmap t_ {eight point exp word} { expr {[sp_val $t_ 0] eq [sp_val $t_ 1]} }] \
+        [list [expr {[sp_val eight] eq [sp_val n8]}] [expr {[sp_val point] eq [sp_val n12]}] \
+              [expr {[sp_val exp] eq [dict get $OD1 val]}] [expr {[sp_val word] eq [sp_val n5]}]] \
+        [llength [lsort -unique [list [sp_val n8] [sp_val n12] [sp_val n5] [dict get $OD1 val]]]] \
+        [dict get [lindex [dict get $SP point] 0] said] \
+        [dict get $NV1 how] [dict get $NV1 lines] [expr {[dict get $NV1 val] eq [dict get $OD1 val]}]] \
+  [list $KSEED 1 {refused refused refused options options options options} \
+        [list {RTS noise is not seeded by this deck: the bench's options set seed to 0x10, which ngspice does not take as a seed (it takes a whole number from 1 to 2147483647), so ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run; give seed such a number there (Simulation > Options…) and it repeats exactly.}] \
+        {{.options seed=0x10}} \
+        [lrepeat 3 [expr {$KSEED eq {repeats} ? 1 : 0}]] {1 1 1 1} {1 1 1 1} 4 \
+        [list {RTS noise repeats exactly under the seed.}] options {{.options seed=1}} 1]
 
 r_finish

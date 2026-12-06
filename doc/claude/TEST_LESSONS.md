@@ -1466,6 +1466,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
     box for a netlist directory that cannot be made, and the red-first run on the display
     arm waited there). Replace `alert_` and `tk_messageBox` by counters for the whole
     suite and hold the count in a row.
+  - **A probe that sources `scratch.tcl` of the base build's tree makes its scratch folder
+    in that tree, and sweeps it** (the repairs of issue 1915: a probe harness given the
+    base tree's `tests/headless` as its helper directory wrote its fixture under the base
+    build's `tests/headless/.scratch`; `test_scratch` roots at the tree of the
+    `scratch.tcl` it was sourced from and sweeps that tree's corpses first). Take the
+    binary from the base build (`cd` there, its `gated_xschem.sh`) and every helper and
+    script by absolute path from the clone.
+  - **A row whose defect is a stall cannot be shown red by the suite on the tree before**:
+    the run ends at that row by `timeout` and every later row is unseen. Hold the door
+    with recorders in place of the calls that reach the engine (band FX of
+    `test_wave_fit_zoom_undo_1922`), and put a row that must go through the engine last
+    (its FX8); the red is the probe's `rc=124`.
 
 ## 7. Scope
 

@@ -398,8 +398,19 @@ if {!$GUI} {
         rename save_file_dialog_1916 save_file_dialog
         update
         xschem window_snapshot take 2
+        # the repairs after the review pass: what the window's own pixmap holds,
+        # which the next Expose copies onto the screen (the dialog going away,
+        # another window moved across). The print's first pass draws every
+        # lower sheet into it.
+        set cw [xschem get current_win_path]
+        if {$cw eq {}} { set cw .drw }
+        xschem callback $cw 12 0 0 0 [winfo width $cw] [winfo height $cw] 0
+        update
+        xschem window_snapshot take 4
         set b [w_state]
         check "C fixture: the print asked for a file, was given none, and raised nothing" [list $::c_asked $rc] {1 0}
+        check "C after an Expose of the whole canvas the window still shows the picture from before the print was given up, not a lower sheet: pixels that differ" \
+            [lindex [xschem window_snapshot diff 1 4] 0] 0
         same_rows "C" $a $b
         xschem redraw ; update
         xschem window_snapshot take 3
@@ -777,6 +788,56 @@ if {!$GUI} {
         }
         xschem load $TOP
     }
+    # The same for ASE-L's Find, which takes the selection, the view and the
+    # highlights off the window before its netlist and gives them back after
+    # (ase::ui::var_find_hold, ase::ui::var_find_release): a window closed in
+    # between is not the window they are given to (the repairs after the
+    # review pass).
+    group R6 {
+        xschem load $TOP ; xschem set modified 0
+        xschem descend -inst x1
+        xschem unselect_all
+        xschem zoom_box 0 0 100 100
+        xschem select instance [idx R1]
+        update
+        set W1 [xschem get current_win_path]
+        set a [w_state]
+        xschem new_schematic create 1 $TOP ; update
+        set W2 [xschem get current_win_path]
+        xschem descend -inst x1
+        xschem unselect_all
+        xschem zoom_box 40 -60 360 220
+        xschem select instance [idx R3] ; xschem select wire 1
+        update
+        set h [ase::ui::var_find_hold]
+        xschem new_schematic destroy $W2 force ; update
+        set d0 [xschem get drawcount]
+        set rc [catch {ase::ui::var_find_release $h} got]
+        update
+        set d1 [xschem get drawcount]
+        set b [w_state]
+        check "R fixture, Find's hold taken in a second window on the same sheet under the same path, with another view and another selection, and that window closed before the release: the first window is the one left" \
+            [list [expr {$W1 ne $W2}] [dict get $a sheet] [expr {[xschem get current_win_path] eq $W1}] $rc] {1 {blk.sch .x1. 1} 1 0}
+        check "R Find's release after its window was closed: the other window keeps its zoom and origin, its line width and its selection, and is not drawn again" \
+            [list [dict get $b view] [dict get $b lw] [dict get $b sel] [expr {$d1 - $d0}]] \
+            [list [dict get $a view] [dict get $a lw] [dict get $a sel] 0]
+        # control: in the window it was taken from, the release gives back
+        xschem unselect_all
+        xschem zoom_box 0 0 100 100
+        xschem select instance [idx R1]
+        update
+        set a [w_state]
+        set h [ase::ui::var_find_hold]
+        xschem zoom_full
+        set gone [xschem get lastsel]
+        ase::ui::var_find_release $h
+        update
+        set b [w_state]
+        check "R control: in the window it was taken from, the release puts the selection and the view back (teeth: the hold took the selection off)" \
+            [list $gone [dict get $b view] [dict get $b sel]] [list 0 [dict get $a view] [dict get $a sel]]
+        xschem unselect_all
+        xschem load $TOP
+    }
 }
 
 # =============================================================================
@@ -835,6 +896,71 @@ group H6 {
         [list {tb.sch blk.sch blk.sch sub.sch} [file join $scratch lib2] $scratch]
     file delete -force [file join $scratch lib2 blk.sch] $lnk
 }
+# =============================================================================
+# G -- the hierarchy list and the hierarchical print asked while a gesture is
+# under way (the repairs after the review pass)
+# =============================================================================
+# Both read the sheet back, so the object a gesture holds comes back an ordinary
+# object of the sheet. With the selection parked around the walk (issue 1916) the
+# gesture's bits came back as well, on that sheet: a placement that Esc no
+# longer took away. With a gesture under way nothing is parked: the walk ends
+# the gesture and leaves nothing selected, as it did before issue 1916. The
+# window at rest (rows L and P) keeps everything.
+proc g_state {} {
+    return [list [expr {[xschem get ui_state] & (32 | 64 | 8192)}] [xschem get lastsel] [lsort [xschem selected_set]]]
+}
+proc g_stage {how} {
+    xschem load $::TOP
+    xschem unselect_all
+    xschem zoom_box -150 -150 650 300
+    set w .drw
+    catch { set c [xschem get current_win_path]; if {$c ne {}} { set w $c } }
+    if {$how eq {place}} {
+        xschem place_symbol [file join $::scratch blk.sym]
+    } else {
+        xschem select instance [idx R1]
+        xschem move_objects
+        lassign [sch2scr 0 0] px py
+        xschem callback $w 4 $px $py 0 1 0 0
+        xschem callback $w 6 [expr {$px + 30}] [expr {$py + 20}] 0 0 0 0
+    }
+    if {$::GUI} { update }
+    return $w
+}
+set g_out [file join $scratch g_print.pdf]
+foreach {how walk what bits} {
+    place list  {a placement}  8224
+    place print {a placement}  8224
+    move  list  {a move}       32
+    move  print {a move}       32
+} {
+    group G-$how-$walk {
+        set w [g_stage $how]
+        set g0 [g_state]
+        set n0 [xschem get instances]
+        if {$walk eq {list}} {
+            set rc [catch {xschem list_hierarchy} ans]
+            set told [lmap l [split [string trim $ans] \n] {file tail [lindex $l 1]}]
+        } else {
+            file delete -force $g_out
+            set rc [catch {xschem hier_psprint $g_out} ans]
+            set told [file exists $g_out]
+        }
+        if {$::GUI} { update }
+        set g1 [g_state]
+        check "G fixture: $what is under way, with the object it holds selected" [list [lindex $g0 0] [lindex $g0 1]] [list $bits 1]
+        check "G $what under way, the hierarchy $walk: it answers, and the gesture is ended with nothing selected, as before issue 1916: no bit of the gesture is handed back on the sheet that was read again" \
+            [list $rc $told $g1] [list 0 [expr {$walk eq {list} ? {tb.sch blk.sch sub.sch} : 1}] {0 0 {}}]
+        # the user's next action: Esc finds no gesture, and takes nothing off the sheet
+        xschem callback $w 2 0 0 65307 0 0 0
+        if {$::GUI} { update }
+        check "G ...and the user's Esc after it finds no gesture and changes nothing on the sheet" \
+            [list [g_state] [xschem get instances]] [list {0 0 {}} $n0]
+        xschem set modified 0
+        file delete -force $g_out
+    }
+}
+
 group H5 {
     xschem load $TOP
     xschem unselect_all

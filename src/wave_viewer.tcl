@@ -1039,6 +1039,9 @@ proc wviewer::forget {token} {
   # the zoom step a burst of the wheel is still part of (wviewer::zoom_step)
   variable zoomstep
   catch {unset zoomstep($token)}
+  # the count of loads of new data (wviewer::data_serial)
+  variable dataser
+  catch {unset dataser($token)}
   # issue 1765: the owner arm and the record of the kept runs
   variable ownarm; variable held; variable heldn
   variable datawhen; variable holdundo; variable relundo; variable lastread
@@ -9972,6 +9975,10 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
   # pins off before their load (wviewer::hold_release), so no strip of theirs
   # is kept and they fit as they did.
   if {!$same} { set view [wviewer::view_mark_held $view] }
+  # a tab that is not on screen learns from this count that data it has not
+  # drawn arrived, and is then rebuilt by the rule below (wviewer::tab_keep)
+  variable dataser
+  if {!$same} { incr dataser($token) }
   if {$same} {
     set keep [wviewer::view_keep $token $view]
   } else {
@@ -9979,6 +9986,15 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
   }
   wviewer::regenerate $token $keep
   return 1
+}
+
+# How many loads of NEW data (wviewer::attach_raw's own verdict) `token` has
+# had; 0 for none. Read-only; a tab record notes it when the tab leaves the
+# screen (wviewer::tab_freeze).
+proc wviewer::data_serial {token} {
+  variable dataser
+  if {![info exists dataser($token)]} { return 0 }
+  return $dataser($token)
 }
 
 # --- persistence (item 14, D5/D8) --------------------------------------------
@@ -25231,15 +25247,45 @@ proc wviewer::graph_range {token gi} {
 # `string is double` is not that check. Tcl reads `1e400` and `inf` as doubles
 # (infinity), and a window with an infinite end on a graph's rect stalls the
 # engine's redraw for good; it reads `0x10`, `0b1` and `0o7` as numbers, which
-# the engine reads as 0; it takes blanks around a number; and a whole number
-# written with a leading zero (`010`) is octal to Tcl and decimal to the
-# engine. So: digits, at most one point, an optional exponent, an optional
-# sign, and a value that did not overflow.
+# the engine reads as 0; and it takes blanks around a number. So: digits, at
+# most one point, an optional exponent, an optional sign, and a value that did
+# not overflow.
+#
+# A WHOLE NUMBER WRITTEN WITH A LEADING ZERO (`05`, `010`, `08`) IS THE DECIMAL
+# NUMBER IT SAYS (the repairs after the review pass). The engine reads it so,
+# and so did Graph > Axes... before issue 1922, whose close pass refused it
+# because Tcl reads `010` as 8 and `08` as no number at all. A door hands the
+# value on as wviewer::num_plain spells it, which Tcl and the engine read as
+# one number.
 proc wviewer::finite_num {v} {
   if {![regexp {^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$} $v]} { return 0 }
-  if {[regexp {^[-+]?0[0-9]+$} $v]} { return 0 }
-  if {[catch {expr {abs($v) <= 1.7976931348623157e308}} ok] || !$ok} { return 0 }
+  set p [wviewer::num_plain $v]
+  if {[catch {expr {abs($p) <= 1.7976931348623157e308}} ok] || !$ok} { return 0 }
   return 1
+}
+
+# PURE: a value wviewer::finite_num took, with the zeros in front of its whole
+# part taken off (`05` is `5`, `-010` is `-10`, `00.5` is `0.5`, `0` is `0`):
+# the same decimal number to the engine, and to Tcl no octal one. Any other
+# text is handed back as it is.
+proc wviewer::num_plain {v} {
+  regsub {^([-+]?)0+([0-9])} $v {\1\2} v
+  return $v
+}
+
+# PURE: what is wrong with the two ends `a` and `b` of ONE axis, both taken by
+# wviewer::finite_num: `same` when they are the same number (a window of no
+# width), `far` when the distance between them is more than a number can hold
+# (two finite ends near the largest number: the engine draws from that
+# distance, and with an infinite one its redraw never comes back, as with an
+# infinite end), {} for a window the engine can draw. The three doors ask it
+# and each says it in its own words.
+proc wviewer::ends_why {a b} {
+  set a [wviewer::num_plain $a]
+  set b [wviewer::num_plain $b]
+  if {[catch {expr {$a == $b}} eq] || $eq} { return same }
+  if {[catch {expr {abs($b - $a) <= 1.7976931348623157e308}} ok] || !$ok} { return far }
+  return {}
 }
 
 # What to type in the place of a value wviewer::finite_num refused: the tail of
@@ -25254,18 +25300,42 @@ proc wviewer::num_cure {} {
 # canvas origin/zoom. D7: callers pass ALL FOUR concrete (the read-back values
 # for untouched axes) so regenerate never re-autozooms and wipes a prior
 # pan/zoom on the other axis.
-proc wviewer::apply_range {token gi x1 x2 y1 y2} {
+proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
   set gs [dict get [wviewer::layout_for $token] graphs]
   if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} {
     return 0
   }
   # issue 1922: an end that is not one finite decimal number is refused here,
   # before the model or a rect holds it (wviewer::finite_num says why)
-  foreach {k v} [list x1 $x1 x2 $x2 y1 $y1 y2 $y2] {
+  foreach k {x1 x2 y1 y2} {
+    set v [set $k]
     if {$v ne {} && ![wviewer::finite_num $v]} {
       wviewer::echo "wviewer::apply_range: $k '$v' is not a finite number; [wviewer::num_cure] (or {} to leave that end as it is). Nothing was changed." error
       return 0
     }
+    set $k [wviewer::num_plain $v]
+  }
+  # the repairs after the review pass: the two ends of an axis are judged
+  # together, as wviewer::zoom_to judges them (wviewer::ends_why). Two ends
+  # too far apart are refused whoever asks. Two equal ends are refused, and
+  # two ends given the larger first are put in order, for a command typed or
+  # scripted (`how` typed); the wheel's pan (`how` pan) hands on the window
+  # the strip shows, moved, and an axis the engine reversed stays reversed.
+  foreach {ka kb} {x1 x2 y1 y2} {
+    set va [set $ka]
+    set vb [set $kb]
+    if {$va eq {} || $vb eq {}} { continue }
+    set why [wviewer::ends_why $va $vb]
+    if {$why eq {far}} {
+      wviewer::echo "wviewer::apply_range: $ka '$va' and $kb '$vb' are further apart than a number can hold; give two ends closer together. Nothing was changed." error
+      return 0
+    }
+    if {$how eq {pan}} { continue }
+    if {$why eq {same}} {
+      wviewer::echo "wviewer::apply_range: $ka and $kb are the same number ($va), a window of no width; give two ends that differ (or {} for both to leave the axis as it is). Nothing was changed." error
+      return 0
+    }
+    if {$va > $vb} { set $ka $vb ; set $kb $va }
   }
   # issue 0194: the D7 freeze this proc performs covers the RANGES and nothing
   # else — it regenerates, so the selection needs the fold too. AFTER the
@@ -25730,6 +25800,15 @@ proc wviewer::zoom_wins_why {wins n} {
   set have [expr {$n == 1 ? "it has strip 0 alone" : "it has strips 0 to $last"}]
   set seen {}
   foreach {gi e} $wins {
+    # ONE READING OF THE STRIP NUMBER (the repairs after the review pass): the
+    # check read it as Tcl does and the write hands it to the engine, which
+    # reads decimal digits and stops at the first other character. `0x1` was
+    # checked as strip 1 and written to strip 0, `010` checked as 8 and
+    # written to 10, and `01` or `+1` beside `1` was one strip named twice
+    # that the check below did not see. Decimal digits alone are a strip.
+    if {[string is integer -strict $gi] && ![regexp {^(0|[1-9][0-9]*)$} $gi]} {
+      return "strip '$gi' is not written as a strip number ($have); write the number in plain decimal digits with no sign, blank or leading zero, for example {0 {x1 0 x2 1}}"
+    }
     if {![string is integer -strict $gi] || $gi < 0 || $gi >= $n} {
       return "strip '$gi' is not in this viewer ($have; the strip may have been deleted since the line was written); name a strip that is on screen"
     }
@@ -25754,8 +25833,13 @@ proc wviewer::zoom_wins_why {wins n} {
         set miss [expr {[dict exists $e $t1] ? $t2 : $t1}]
         return "strip $gi: $got is given without $miss; an axis is named by both its ends, for example {$t1 0 $t2 1}"
       }
-      if {[dict exists $e $t1] && [dict get $e $t1] == [dict get $e $t2]} {
+      if {![dict exists $e $t1]} { continue }
+      set why [wviewer::ends_why [dict get $e $t1] [dict get $e $t2]]
+      if {$why eq {same}} {
         return "strip $gi: $t1 and $t2 are the same number ([dict get $e $t1]), a window of no width; give two ends that differ"
+      }
+      if {$why eq {far}} {
+        return "strip $gi: $t1 '[dict get $e $t1]' and $t2 '[dict get $e $t2]' are further apart than a number can hold; give two ends closer together"
       }
     }
   }
@@ -25774,6 +25858,8 @@ proc wviewer::zoom_wins_ok {wins n} {
 proc wviewer::zoom_wins_order {wins} {
   set out {}
   foreach {gi e} $wins {
+    # every end as Tcl and the engine both read it (wviewer::num_plain)
+    dict for {t_ v_} $e { dict set e $t_ [wviewer::num_plain $v_] }
     foreach {t1 t2} {x1 x2 y1 y2 ypos1 ypos2} {
       if {[dict exists $e $t1] && [dict exists $e $t2] && [dict get $e $t1] > [dict get $e $t2]} {
         set lo [dict get $e $t2]
@@ -25796,7 +25882,7 @@ proc wviewer::zoom_wins_flat {wins} {
       if {![dict exists $e $t1] || ![dict exists $e $t2]} { continue }
       set a [dict get $e $t1]
       set b [dict get $e $t2]
-      if {![wviewer::finite_num $a] || ![wviewer::finite_num $b] || $a == $b} { return 1 }
+      if {![wviewer::finite_num $a] || ![wviewer::finite_num $b] || [wviewer::ends_why $a $b] ne {}} { return 1 }
     }
   }
   return 0
@@ -26004,7 +26090,7 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
   # the X the strip showed into its model, and an automatic X became a fixed
   # one: after a later run with a longer sweep the panned strip stood on the
   # old X window beside strips that showed the new one.
-  wviewer::apply_range $token $gi {} {} $y1 $y2
+  wviewer::apply_range $token $gi {} {} $y1 $y2 pan
 }
 
 # View menu Zoom In/Out + the Z / Ctrl-z keys (D6, REVISED by issue 0145 — was
@@ -27245,7 +27331,28 @@ proc wviewer::axes_ok {token} {
       catch {focus $w.$en}
       return
     }
-    lappend vals $v
+    lappend vals [wviewer::num_plain $v]
+  }
+  # the repairs after the review pass: the two limits of an axis are judged
+  # together, as wviewer::zoom_to judges its two ends (wviewer::ends_why):
+  # equal limits and limits too far apart leave the dialog up with nothing
+  # changed, limits typed the larger first are put in order
+  foreach {ia ib} {0 1 2 3} {la lb} {{X min} {X max} {Y min} {Y max}} {ea eb} {x1 x2 y1 y2} {
+    set va [lindex $vals $ia]
+    set vb [lindex $vals $ib]
+    if {$va eq {} || $vb eq {}} { continue }
+    set why [wviewer::ends_why $va $vb]
+    if {$why eq {same}} {
+      $w.err configure -text "$la and $lb are the same number ($va), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis."
+      catch {focus $w.$eb}
+      return
+    }
+    if {$why eq {far}} {
+      $w.err configure -text "$la '$va' and $lb '$vb' are further apart than a number can hold. Give two limits closer together, or leave both fields blank for an automatic axis."
+      catch {focus $w.$eb}
+      return
+    }
+    if {$va > $vb} { lset vals $ia $vb ; lset vals $ib $va }
   }
   # issue 0194: the dialog edits ONE strip's axes; every other strip's selection
   # must survive the regenerate. skip_ranges is load-bearing here — a blank
@@ -29023,53 +29130,34 @@ proc wviewer::tab_view_apply {token view} {
   return $applied
 }
 
-# PURE (issue 1922, the close pass): the windows a tab TAKES BACK when it is
-# shown again. `rows` is a wviewer::tab_view_read answer and `view` the
-# wviewer::view_take answer of the same strips; the answer is `rows` with the
-# ends of every axis NOBODY MOVED made blank, which wviewer::tab_view_apply
-# leaves to the rebuild.
+# PURE (issue 1922; the repairs after the review pass): the view a tab that
+# comes back to the screen hands its ONE rebuild (wviewer::tab_keep gives the
+# answer to wviewer::view_keep). `view` is the wviewer::view_take answer taken
+# when the tab left the screen, `was` and `now` the wviewer::attach_db answers
+# of then and now, `new` 1 when a load of new data arrived in between
+# (wviewer::data_serial).
 #
-# Until this pass a tab put back all four ends of every strip as it was left.
-# A tab that was not on screen when the next run arrived therefore came back
-# on the windows of the run before, automatic axes included, and those windows
-# then counted as moved by the engine: after View > Fit ("after Fit the axes
-# are automatic", the user's ruling) the run was fitted by itself in the tab
-# on screen and not in the others.
+# A TAB THAT COMES BACK IS REBUILT AS THE TAB ON SCREEN IS. With no new data
+# the view is handed on as it is, which is the rebuild a resize or the grid
+# toggle makes: a strip nobody moved is drawn from the model, a strip with Y
+# moved and X not keeps Y, a strip with X moved keeps both axes as shown, and
+# each of them is still known as moved or not (the record's `left` goes with
+# it). With new data it is the view wviewer::attach_raw hands on for the tab
+# on screen (wviewer::view_mark_held, wviewer::view_new_data): only a MOVED
+# axis is kept, so the Y nobody moved on a strip zoomed in X is fitted to the
+# new run over that X window.
 #
-# What a strip takes back is what a rebuild in the tab on screen would carry
-# for it (wviewer::view_entries, a strip with the traces it was drawn with;
-# "moved" is wviewer::view_zoomed, an axis the engine moved since the strip was
-# last fitted or set):
-#   * neither axis moved: nothing. The rebuild draws it from the model, so an
-#     automatic axis is fitted to the data there is NOW and a range the user
-#     set stays that range;
-#   * Y moved and X not: Y, and its X is fitted again;
-#   * X moved: both axes as shown.
-# With no new data the rebuild fits an axis nobody moved to the window it
-# showed, so a tab left and shown again reads as it did. A strip the view has
-# no record for, and a view of another number of strips, keep their rows as
-# read.
-proc wviewer::tab_view_moved {rows view} {
-  if {[llength $rows] != [llength $view]} { return $rows }
-  set out {}
-  foreach row $rows rec $view {
-    set cur {}
-    set left {}
-    if {![catch {dict size $rec}]} {
-      set cur [wviewer::dget $rec cur {}]
-      set left [wviewer::dget $rec left {}]
-    }
-    if {![catch {dict size $cur} nc] && $nc && ![catch {dict size $left} nl] && $nl} {
-      set z [wviewer::view_zoomed $cur $left]
-      if {![llength $z]} {
-        set row {{} {} {} {}}
-      } elseif {{x} ni $z} {
-        set row [list {} {} [lindex $row 2] [lindex $row 3]]
-      }
-    }
-    lappend out $row
-  }
-  return $out
+# Until this repair a tab took back numbers: all four ends of every strip
+# before issue 1922, the ends of the strips the engine had moved since its
+# close pass, written onto the rects after a plain rebuild. The record of
+# what was moved did not travel. So an automatic Y on a strip zoomed in X
+# with the wheel (issue 1917: carried on screen, automatic in the model) came
+# back counted as moved and the next run was drawn in the Y window of the run
+# before it; and a tab that was not on screen when a run arrived put the old
+# run's Y back on every strip zoomed in X.
+proc wviewer::tab_view_carry {view new was now} {
+  if {![string is true -strict $new]} { return $view }
+  return [wviewer::view_new_data [wviewer::view_mark_held $view] $was $now]
 }
 
 # Freeze the LIVE arrays of `token` into a tab record. `base` is the record
@@ -29089,9 +29177,33 @@ proc wviewer::tab_freeze {token base} {
   dict set rec undo   [expr {[info exists undo_hist($token)] ? $undo_hist($token) : {}}]
   dict set rec redo   [expr {[info exists redo_hist($token)] ? $redo_hist($token) : {}}]
   dict set rec wavehl [wviewer::wave_hilights $token]
-  # the windows the engine moved, and no others (wviewer::tab_view_moved)
-  dict set rec view   [wviewer::tab_view_moved [wviewer::tab_view_read $token] [wviewer::view_take $token]]
+  # what the tab shows and what was moved in it, the data it shows it on and
+  # the count of loads of new data so far: wviewer::tab_keep rebuilds from
+  # these. `view`, the four ends of every strip as read, is kept only for a
+  # tab whose strips answer no record (wviewer::view_take)
+  set seen [wviewer::view_take $token]
+  dict set rec seen    $seen
+  dict set rec seendb  [wviewer::attach_db]
+  dict set rec seenser [wviewer::data_serial $token]
+  dict set rec view    [expr {[llength $seen] ? {} : [wviewer::tab_view_read $token]}]
   return $rec
+}
+
+# regenerate's `keep` for the tab record `rec` that comes back to the screen,
+# asked AFTER its thaw (wviewer::tab_thaw) by wviewer::select_tab and
+# wviewer::close_tab for their ONE rebuild. The rebuild carries the view the
+# tab was left with as a rebuild of the tab on screen carries it, and as a
+# load of new data carries it when one arrived meanwhile
+# (wviewer::tab_view_carry). `{}`, the plain rebuild, for a record with no
+# view of its strips (a new tab, a restored one, a tab frozen while its rects
+# answered no record): that tab then takes back the ends it read
+# (wviewer::tab_view_apply), as it always did.
+proc wviewer::tab_keep {token rec} {
+  set seen [wviewer::dget $rec seen {}]
+  if {![llength $seen]} { return {} }
+  set new [expr {[wviewer::data_serial $token] ne [wviewer::dget $rec seenser {}]}]
+  return [wviewer::view_keep $token \
+    [wviewer::tab_view_carry $seen $new [wviewer::dget $rec seendb {}] [wviewer::attach_db]]]
 }
 
 # Thaw a tab record into the LIVE arrays. Does NOT regenerate -- the caller owns
@@ -29142,6 +29254,11 @@ proc wviewer::tab_thaw {token rec} {
 # listboxes and row ids were built from the outgoing tab.
 proc wviewer::tab_drop_transients {token} {
   variable windows
+  # the burst of the wheel is the outgoing tab's: its point is in that tab's
+  # history, and a notch in the incoming tab must take a point of its own
+  # (wviewer::zoom_step joins on the text of the newest point alone)
+  variable zoomstep
+  catch {unset zoomstep($token)}
   catch {wviewer::strip_drag_reset $token}
   catch {wviewer::trace_drag_clear $token}
   catch {set ::wviewer::mmb($token) 0}
@@ -29305,9 +29422,10 @@ proc wviewer::select_tab_click {token id} {
 #      skip_ranges, per landmine 50(c) -- an unconditional range fold pins every
 #      auto axis and, under Shared X, copies strip 0's window onto every strip's
 #      MODEL permanently
-#   -> freeze (which reads the live ranges into the record's transient `view`)
+#   -> freeze (which notes the view on screen in the record's transient `seen`)
 #   -> drop the transients that address the outgoing tab by index
-#   -> thaw -> ONE regenerate -> push the incoming `view` back
+#   -> thaw -> ONE regenerate that carries the incoming tab's view
+#      (wviewer::tab_keep)
 # A tab switch is NAVIGATION: no push_undo (the set_plot_mode precedent).
 proc wviewer::select_tab {id {token {}}} {
   variable windows
@@ -29337,7 +29455,7 @@ proc wviewer::select_tab {id {token {}}} {
   set curtab($token) $to
   set rec [lindex $recs $to]
   wviewer::tab_thaw $token $rec
-  wviewer::regenerate $token
+  wviewer::regenerate $token [wviewer::tab_keep $token $rec]
   wviewer::tab_view_apply $token [wviewer::dget $rec view {}]
   # item 22: the view just applied may have moved the strips on the canvas
   catch {wviewer::fsz_sync $token}
@@ -29469,7 +29587,7 @@ proc wviewer::close_tab {{id {}} {token {}}} {
   set curtab($token) $to
   set rec [lindex $recs $to]
   wviewer::tab_thaw $token $rec
-  wviewer::regenerate $token
+  wviewer::regenerate $token [wviewer::tab_keep $token $rec]
   wviewer::tab_view_apply $token [wviewer::dget $rec view {}]
   # item 22: the view just applied may have moved the strips on the canvas
   catch {wviewer::fsz_sync $token}

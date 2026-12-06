@@ -124,6 +124,19 @@ Three smaller things of the verifier's list, in the same pass:
   reversed-axis test.
 - Row ZY3 loads its next result as a run does (below).
 
+## Repairs after the review pass (2026-12-06, receipt `R-fix.md`)
+
+- **A wheel burst ends at a tab switch (V4).** The record of a burst
+  (`wviewer::zoom_step`) is the window's, and its undo point is in the history of the
+  tab it was made in. Reproduced by row ZU12 on the tree before: a wheel step, another
+  tab and back, a second step 60 ms after the first gave one undo point, the second
+  step joined to a burst that a tab switch had interrupted (and in another tab whose
+  newest point reads the same, to that tab's older step). `wviewer::tab_drop_transients`
+  now ends the burst. Row ZU12.
+- **An automatic Y on a strip zoomed in X stays automatic across a tab switch** (item
+  10 of issue 1915 through a tab switch): cured in the tab code of issue 1922
+  (`wviewer::tab_keep`), rows FT7 and FT8 of `test_wave_fit_zoom_undo_1922`.
+
 ## Rows
 
 `tests/headless/test_wave_zoom_steps_1917.tcl`, in both lists of

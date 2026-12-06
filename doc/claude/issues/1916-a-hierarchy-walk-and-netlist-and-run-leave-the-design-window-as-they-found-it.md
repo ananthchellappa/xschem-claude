@@ -176,6 +176,41 @@ window on a sheet opened by a symbolic link (made in the scratch folder) and wha
 lookup reads from the list. Each "as it was" row has its fixture row, and each band ends
 on the user's next Delete and Undo.
 
+## Repairs after the review pass (2026-12-06, receipt `R-fix.md`)
+
+- **The hierarchy list and the hierarchical print asked while a gesture is under way
+  park nothing (C2).** Both read the sheet back, so the object a gesture holds comes
+  back an ordinary object of the sheet; with the selection parked around the walk the
+  gesture's bits came back as well. Reproduced, base build and this tree side by side
+  (`c2.tcl` in `/home/analog/gbs15/R/`): a placement under way, then `xschem
+  list_hierarchy`: the base build ends the gesture (`ui_state` 0, nothing selected); this
+  tree handed `ui_state` 8232 back with the placed instance selected, and Esc then left
+  that instance on the sheet, selected. The same for a move and for the print. Now
+  `hier_psprint()` keeps the window only when no gesture is under way
+  (`hier_gesture_under_way()`, the rule `netlist_sel_keep()` has, which asks the same
+  function): with one, the list and the print do what they did before this issue, line
+  for line in the probe. No refusal. Rows G (four groups: a placement and a move, the
+  list and the print), on both arms.
+- **A print given up at its file dialog draws the user's sheet once (C1).** The collect
+  pass of the print draws every lower sheet into the window's pixmap before the dialog
+  opens; the return gave the window back without a redraw, so the screen showed the
+  user's sheet and the pixmap a lower one, which the next Expose copied onto the screen.
+  Reproduced: after the given-up print and an Expose of the canvas 24325 pixels differed
+  from the picture before. `hier_psprint()` now asks `hier_win_back()` for the redraw on
+  that return. Row C "after an Expose of the whole canvas" (display arm).
+- **Find's release is given to the window it was taken from (S7).**
+  `ase::ui::var_find_hold` notes the window, and `ase::ui::var_find_release` gives
+  nothing to another one, the check `ase::design_trip_home` has. Reproduced: Find's hold
+  taken in a second window on the same sheet under the same path, that window closed,
+  the release: the first window got the closed window's view and selection and a
+  redraw. Rows R (group R6, display arm).
+- **Refuted, not cured (C3):** `propagate_hilights()` looks an instance's own highlight
+  up before the test of the symbol's type, and the lookup reads the type. A probe of
+  thirty steps on two symbols that state no type (placed beside a highlighted net,
+  highlighted by themselves, undo, redo, a netlist, a descend and the way back, with
+  `xschem propagate_hilights` after each) met no symbol without a type there; the
+  reviewer found no road either. The order is left as it is.
+
 ## Limits
 
 - The Redo history still ends after `xschem list_hierarchy`, the hierarchical print and

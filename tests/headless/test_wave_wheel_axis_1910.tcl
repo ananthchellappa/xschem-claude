@@ -90,7 +90,7 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
   lappend ::wa_calls [list zoom $dir $gi $px $py $axis]; return 1
 }
 proc wviewer::pan_x {token dir {gi {}}} { lappend ::wa_calls [list panx $dir $gi]; return 1 }
-proc wviewer::apply_range {token gi x1 x2 y1 y2} { lappend ::wa_calls [list range $gi $x1 $x2 $y1 $y2]; return 1 }
+proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} { lappend ::wa_calls [list range $gi $x1 $x2 $y1 $y2 $how]; return 1 }
 proc wviewer::strip_at_pixel {wp px py} { return $::wa_strip }
 proc wviewer::graph_at_pointer {wp} { return 1 }
 proc wviewer::graph_range {token gi} { return {0 10 0 100} }
@@ -116,10 +116,13 @@ set ::wa_strip 3
 check "WAP3 no pixel given: the pointer mirror's strip, and no anchor" \
   [list [wa_wheel up ctrlshift] [wa_wheel up altshift]] \
   {{{zoom up 1 {} {} x}} {{zoom up 1 {} {} y}}}
-# since issue 1917 the Y pan hands apply_range no X: it writes Y alone
-check "WAP4 control, plain wheel: a Y pan of the pointed strip by 5% (apply_range), no zoom" \
+# since issue 1917 the Y pan hands apply_range no X: it writes Y alone. And it
+# says it is the pan (the repairs after the review of issue 1922): the window
+# the strip shows, moved, is handed on as it comes, where two ends typed or
+# scripted are put in order
+check "WAP4 control, plain wheel: a Y pan of the pointed strip by 5% (apply_range, as the pan), no zoom" \
   [list [wa_wheel up 0 40 50] [wa_wheel down 0 40 50]] \
-  {{{range 1 {} {} 5.0 105.0}} {{range 1 {} {} -5.0 95.0}}}
+  {{{range 1 {} {} 5.0 105.0 pan}} {{range 1 {} {} -5.0 95.0 pan}}}
 check "WAP4 control, shift: pan_x on the pointed strip's subwindow, no zoom" \
   [list [wa_wheel up shift 40 50] [wa_wheel down shift 40 50]] {{{panx up 1}} {{panx down 1}}}
 check "WAP4 control, ctrl: wheel_zoom with NO axis on a window that answers no margin" \

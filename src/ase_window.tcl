@@ -11945,8 +11945,11 @@ proc ase::ui::var_find_netlist {key dpath} {
 # The Netlist button and the user's hook are the netlist's own business
 # (`xschem netlist -internal`), and the time the file was read at the
 # netlister's (issue 1913).
+#   the window      all of the above belongs to the window it was taken from
+#                   (`win`), which may be gone when the release comes.
 proc ase::ui::var_find_hold {} {
-  set h [dict create sel {} hi {} sheet {} path {} view {}]
+  set h [dict create sel {} hi {} sheet {} path {} view {} win {}]
+  catch {dict set h win [xschem get current_win_path]}
   catch {dict set h sheet [xschem get schname]}
   catch {dict set h path [xschem get sch_path]}
   catch {dict set h view [xschem get view]}
@@ -11958,7 +11961,19 @@ proc ase::ui::var_find_hold {} {
 # Give the window back what var_find_hold took. The selection and the view
 # only when the window shows the sheet they were taken from (for the selection
 # the engine then checks that the sheet still holds the same objects).
+#
+# AND ONLY THE WINDOW IT WAS TAKEN FROM (the repairs after the review pass; the
+# check ase::design_trip_home has). When that window was closed while the
+# netlist ran, another window is the current one: one that shows the same sheet
+# under the same path was given the closed window's selection and view, and any
+# other its highlights and a redraw. A hold with no window (taken by an older
+# caller) is given back as before.
 proc ase::ui::var_find_release {h} {
+  if {[dict exists $h win] && [dict get $h win] ne {}} {
+    set wnow {}
+    catch {set wnow [xschem get current_win_path]}
+    if {$wnow ne [dict get $h win]} { return }
+  }
   set now {} ; set pnow {}
   catch {set now [xschem get schname]}
   catch {set pnow [xschem get sch_path]}

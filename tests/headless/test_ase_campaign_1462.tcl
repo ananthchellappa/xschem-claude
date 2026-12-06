@@ -623,9 +623,14 @@ proc sr_seeded {args} {
   if {[catch {dict get $r seeded} v]} { return "NOREPORT:$r" }
   return $v
 }
-check {SR7 the noise seed report says seeded only where the simulator will be: a\
- campaign seed or an options seed row outside the range is no seed, and one\
- inside it still is} \
+## THE REPAIRS AFTER THE REVIEW OF ISSUE 1920: THE REPORT IS ABOUT AN ORDINARY
+## RUN OF THE BENCH, the run the form's own Run starts, and that run's deck
+## never carries the campaign's seed. With a campaign switched on and no seed
+## row it carries the line ASE-L adds, whatever the campaign's Seed holds.
+check {SR7 the noise seed report is about an ordinary run of the bench: with a\
+ campaign switched on and no seed row that run is seeded by the line ASE-L adds,\
+ whatever the campaign's Seed holds (7, 0, 2147483648); an options seed row\
+ inside the range is a seed, and one outside it or the word random is none} \
   [list [sr_seeded sweep [c_sweep enabled 1 seed 7 axes {{kind temp values {27}}}]] \
         [sr_seeded sweep [c_sweep enabled 1 seed 0 axes {{kind temp values {27}}}]] \
         [sr_seeded sweep [c_sweep enabled 1 seed 2147483648 axes {{kind temp values {27}}}]] \
@@ -633,14 +638,31 @@ check {SR7 the noise seed report says seeded only where the simulator will be: a
         [sr_seeded options {{name seed value 0}}] \
         [sr_seeded options {{name seed value 2147483648}}] \
         [sr_seeded options {{name seed value random}}]] \
-  {1 0 0 1 0 0 0}
+  {1 1 1 1 0 0 0}
 
-check {SR7b and the sentence the Tran form shows follows it} \
+check {SR7b and the sentences the Tran form shows follow it: a campaign whose Seed\
+ the simulator would throw away has no Seed of its own, an ordinary run of that\
+ bench carries ASE-L's seed, and the form says both} \
   [apply {{r} {
     if {[catch {dict get $r sentences} v]} { return "NOREPORT:$r" }
     return $v
   }} [sr_report sweep [c_sweep enabled 1 seed 2147483648 axes {{kind temp values {27}}}]]] \
-  {{RTS noise repeats exactly under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream from rndseed draws the same on every run.}}
+  {{RTS noise repeats exactly under the seed ASE-L adds to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to choose another.} {This is about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation > Campaign…); the note there says what its points draw.}}
+
+check {SR7d the same bench asked about its campaign's points and about an ordinary\
+ run gives two answers where the decks differ: a campaign seeded 7 over an\
+ options row seed random carries 7 at its points and the row in an ordinary run;\
+ a row the simulator would throw away is named as that for both} \
+  [list [c_ans ase::seed_source ngspice [c_state options {{name seed value random}} \
+           sweep [c_sweep enabled 1 seed 7 axes {{kind temp values {27}}}]] {} points] \
+        [c_ans ase::seed_source ngspice [c_state options {{name seed value random}} \
+           sweep [c_sweep enabled 1 seed 7 axes {{kind temp values {27}}}]]] \
+        [c_ans ase::seed_source ngspice [c_state options {{name seed value 0}} \
+           sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]] {} points] \
+        [c_ans ase::seed_source ngspice [c_state options {{name seed value 0}}]] \
+        [c_ans ase::seed_source ngspice [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]] {} points] \
+        [c_ans ase::seed_source ngspice [c_state sweep [c_sweep enabled 1 axes {{kind temp values {27}}}]]]] \
+  {{campaign 7} {fresh random} {refused 0} {refused 0} {none {}} {default 1}}
 
 check {SR7c a backend with no range keeps the answer it had: an options row of its\
  seed option's name counts, whatever it holds} \

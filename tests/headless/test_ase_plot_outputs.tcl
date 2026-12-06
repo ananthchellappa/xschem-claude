@@ -2203,16 +2203,20 @@ group PV7 {
     check "PV7 ...and the new row's strip joins their X window and is fitted in Y: its Y is the engine's fit and holds its trace" \
         [list [expr {[lrange [pv_at $a v(dcmid)] 0 1] eq [lindex $zx 0]}] \
               [expr {[lrange [pv_at $a v(dcmid)] 2 3] eq [pv_yfit $key 2]}] [pv_holds [pv_at $a v(dcmid)] $mm(dcmid)]] {1 1 1}
-    ## View > Fit stores a window on every strip too, with no zoom at all
+    ## View > Fit, with no zoom at all. Until issue 1922 it stored a window on
+    ## every strip; since then it leaves every axis automatic (the user's ruling
+    ## "after Fit the axes are automatic"), and this fixture said "stored" until
+    ## the repairs after the review pass: red on the display arm from that
+    ## issue's commit on.
     pv_outs $key $outs
     pcall wviewer::clear_all $key
     pcall ase::ui::plot_outputs $key
     update
     pv_keys $key 0 1 f 0
     set z [pv_byvecs $key]
-    check "PV7 fixture: a real f on the viewer canvas (View > Fit) leaves every strip on the sweep, each holding its trace, with its window stored" \
+    check "PV7 fixture: a real f on the viewer canvas (View > Fit) leaves every strip on the sweep, each holding its trace, and automatic: no end of a window is stored" \
         [list [llength [pv_xs $z]] [lmap v {lp div ramp} {pv_holds [pv_at $z v($v)] $mm($v)}] \
-              [expr {[lsort -unique [lmap r [pv_stored $key] {expr {[lsearch -exact $r {}] < 0}}]] eq {1}}]] {1 {1 1 1} 1}
+              [lsort -unique [concat {*}[pv_stored $key]]]] {1 {1 1 1} {{}}}
     pcall ase::ui::plot_outputs $key
     update
     set a [pv_byvecs $key]

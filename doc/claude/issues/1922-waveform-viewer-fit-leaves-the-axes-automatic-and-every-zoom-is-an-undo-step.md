@@ -131,7 +131,8 @@ engine's redraw untouched (`receipts/G2-fix.md`):
   nobody moved takes nothing back, so an automatic axis is fitted to the data there is
   now and a range the user set stays; Y moved and X not keeps Y; X moved keeps both.
   Decided by the driver on the user's standing word ("after Fit the axes are
-  automatic").
+  automatic"). (Replaced the same day by the repairs after the review pass, below:
+  the proc is gone and a tab that comes back is rebuilt as the tab on screen is.)
 - **The `wviewer::unlogged` bracket of `wviewer::zoom_to` is gone.** It guarded nothing:
   the engine logs no line for a setprop (measured by the verifier; row FL12 reads the
   log file).
@@ -139,6 +140,49 @@ engine's redraw untouched (`receipts/G2-fix.md`):
   `wviewer::zoom_note` and in `wviewer::fit` (FU27, FU28), the redraw and the readout
   refresh of `wviewer::zoom_to` (FD8g), `wviewer::axis_grabbed` in
   `wviewer::strip_drag_release` (FU29).
+
+## Repairs after the review pass (2026-12-06, receipt `R-fix.md`)
+
+Three reviewers read what the batch changed; each finding was reproduced by a probe
+before it was cured (`/home/analog/gbs15/R/`), and each cure has a row seen red on the
+tree before it.
+
+- **A tab that comes back is rebuilt as the tab on screen is (V2).** Reproduced: one
+  wheel step in X (Y automatic, carried on screen), another tab and back: both strips
+  then counted as zoomed in Y, and the next run, signals twice as high, was drawn at Y 1
+  to 2 where the same gesture with no tab switch shows 2.2 to 3.6. And a box on strip 0,
+  another tab, the run arriving there, back: strip 1, whose Y nobody moved, kept the old
+  run's 1 to 2 and counted as moved, where the tab on screen fits it (2.5 to 2.8).
+  Cause: the close pass above wrote the numbers of the moved strips onto the rects after
+  a plain rebuild, and the record of what was moved did not travel.
+  Now `wviewer::tab_freeze` notes the view the tab leaves with (`wviewer::view_take`),
+  the data it shows it on and the count of loads of new data (`wviewer::data_serial`,
+  raised by `wviewer::attach_raw` with its own verdict), and `wviewer::tab_keep`, asked
+  by `wviewer::select_tab` and `wviewer::close_tab`, hands the one rebuild that view
+  (`wviewer::tab_view_carry`): as it is with no new data, as `attach_raw` hands it on
+  with new data. `wviewer::tab_view_moved` is gone. Rows FP13, FT7, FT8.
+- **Two finite ends too far apart are refused (V1).** Reproduced:
+  `wviewer::zoom_to <token> {0 {x1 -1e308 x2 1e308}}` and `wviewer::apply_range <token>
+  0 -1e308 1e308 {} {}` each stalled the editor (ended by `timeout` after 120 s; the
+  same with ends of 1e300 came back at once). `wviewer::ends_why` judges the two ends of
+  an axis together and the three doors ask it. Rows FP7, FP8, FP9, FX4, FX5, FX8.
+- **Equal limits and reversed limits at the Axes dialog and `wviewer::apply_range`
+  (V6).** Both refuse two equal ends with a sentence and put two ends the larger first
+  in order, as `wviewer::zoom_to` does. The wheel's Y pan asks `apply_range` with `how`
+  `pan` and is handed on as before: an axis the engine reversed stays reversed. Rows
+  FX4, FX5, FX6.
+- **A whole number with a leading zero is the decimal number it says (V7).**
+  `wviewer::finite_num` takes `05`, `010` and `08`, and the doors hand the value on as
+  `wviewer::num_plain` spells it. Rows FP8, FP10, FX6, FX7.
+- **One reading of a strip number (V3).** `wviewer::zoom_wins_why` takes decimal digits
+  alone. Reproduced by row FL10 on the tree before: `{0x1 {x1 0.2 x2 0.4}}` answered 1
+  and moved strip 0. Rows FP7, FP9, FL10. Not built: putting the windows back after a
+  write that fails part way; no strip number reaches that any more and no probe did.
+- Not cured: the axis drag's own line when `wviewer::zoom_note` writes none (the
+  reviewers' finding 5; it needs the viewer's own read to fail and was not probed).
+
+The new sentences are quoted in the spec (`waveform_viewer.md`, "The repairs after the
+review pass") and in the receipt, for the user to confirm with those of Open 4.
 
 ## Rows
 
@@ -184,7 +228,7 @@ with a time of its own.
 - The close pass. Both arms: FP8 (`wviewer::finite_num`), FP9
   (`wviewer::zoom_wins_why`, one sentence per kind of refusal), FP10
   (`wviewer::zoom_wins_order`), FP11 (`wviewer::zoom_wins_flat`), FP12
-  (`wviewer::zoom_wins_shown`), FP13 (`wviewer::tab_view_moved`); FD8e and FD8f (what
+  (`wviewer::zoom_wins_shown`), FP13 (`wviewer::tab_view_carry`); FD8e and FD8f (what
   `wviewer::zoom_to` says when it refuses, an end that overflows among them, nothing
   written), FD8g (one redraw, the readout refreshed), FD8h (two ends typed the larger
   first), FD8c's second leg (windows shown already are not written), FD10 (a zoom that
@@ -215,10 +259,11 @@ view state"): it now asks for one point.
 - A typed `wviewer::zoom_to` moves the strips it names. The engine's own gesture moves
   the X of every strip of the subwindow together; the lines it logs name each of them,
   a line typed by hand need not.
-- The Axes dialog and `wviewer::apply_range` still take two equal ends and two ends the
-  larger first, as before; only a value that is not a finite number is refused there.
-- A tab that is not on screen keeps a window the engine moved there (a box, a drag, a
-  pan), as the tab on screen keeps it when a run arrives.
+- A tab that is not on screen keeps an axis the engine moved there (a box, a drag, a
+  pan), as the tab on screen keeps it when a run arrives; an axis nobody moved is
+  fitted, as there.
+- A window so wide that a later zoom out passes the largest number is not refused: the
+  doors judge the window asked for, not the ones that follow it.
 - The step is told by the windows the rects read. A gesture of the engine that changes
   something else on a rect and no window is no step.
 - `u` after a pan that follows a zoom takes back the zoom, and the pan's window with it:

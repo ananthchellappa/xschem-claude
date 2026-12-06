@@ -742,13 +742,24 @@ Filled 2026-10-15 at `948f8e86`, from the code and the commits, not from memory.
 - **D6 `tabview`** shipped as the tab record's `view` field
   (`wviewer::tab_freeze` writes `wviewer::tab_view_read`), not as an array named
   `tabview`.
-  **Corrected 2026-12-06 (issue 1922, the close pass):** the record no longer holds
-  every strip's four ends. `wviewer::tab_freeze` keeps the ends of the axes the engine
-  moved and blanks the rest (`wviewer::tab_view_moved`), which
-  `wviewer::tab_view_apply` leaves to the rebuild: a tab that was not on screen when a
-  run arrived comes back with its automatic axes fitted to that run, and with no new
-  data it reads as it was left. Rows FP13 and FT0 to FT6 of
-  `tests/headless/test_wave_fit_zoom_undo_1922.tcl`.
+  **Corrected 2026-12-06 (issue 1922, the close pass and the repairs after the review
+  pass):** the record no longer holds every strip's four ends. `wviewer::tab_freeze`
+  notes the view the tab leaves with in the transient fields `seen`
+  (`wviewer::view_take`: the windows and what each axis was last fitted or set to),
+  `seendb` and `seenser` (the data it shows and the count of loads of new data,
+  `wviewer::data_serial`), and `wviewer::tab_keep` hands the ONE rebuild of
+  `wviewer::select_tab` and `wviewer::close_tab` that view through
+  `wviewer::tab_view_carry` and `wviewer::view_keep`: a tab that comes back is rebuilt
+  as the tab on screen is, with no new data as a resize rebuilds it and with new data as
+  `wviewer::attach_raw` rebuilds it. So a tab that was not on screen when a run arrived
+  comes back with its automatic axes fitted to that run (also the Y nobody moved on a
+  strip zoomed in X), with no new data it reads as it was left, and an axis is known as
+  moved or not after the switch as before it. `view`, the four ends as read
+  (`wviewer::tab_view_read`, `wviewer::tab_view_apply`), is kept only for a tab whose
+  strips answered no record. None of these fields is saved (`wviewer::tabs_serialize`).
+  A wheel burst ends at a tab switch (`wviewer::tab_drop_transients`). Rows FP13 and FT0
+  to FT8 of `tests/headless/test_wave_fit_zoom_undo_1922.tcl`, ZU12 of
+  `tests/headless/test_wave_zoom_steps_1917.tcl`.
 - **D19**: `tabs`/`activetab` are written only when a window has 2+ tabs
   (`wviewer::tabs_serialize`, `wviewer::restore_tabs`), so a one-tab state is
   byte-identical to a pre-tabs one.

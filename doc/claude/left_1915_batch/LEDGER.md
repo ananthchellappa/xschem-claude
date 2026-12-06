@@ -521,3 +521,20 @@ Times are read from `date`.
   walk meets hidden selection flags and saves no OP cards below that block.
 - 03:15: checkpoint of crew H's close pass; stage H done. Stage R written into the plan
   (the repairs after the review pass); repair agent launched.
+- 04:25: stage R's repair agent back (70 of 90 minutes). Cured: V1, V2 (the hidden-tab fit
+  kept; a tab that comes back is rebuilt as the tab on screen is: `wviewer::tab_keep`,
+  `wviewer::tab_view_carry`), V3 (strip number; the put-back after a failed write left), V4,
+  V6, V7, S1, S2 (new answer `refused` of `ase::seed_source`), S3, S5 (adapter hook
+  `campaign_seed_read`), S6, S7, C1, C2 (`hier_gesture_under_way()`, no refusal). Refuted: C3
+  (thirty steps, none failed). Left: V5 (not probed), S4 (a seed card in the netlist itself
+  makes every point of a seeded campaign draw the same; the campaign's note says otherwise;
+  older than the batch), V3's put-back, a window so wide that a later zoom out overflows (not
+  probed). Found red and corrected: row PV7 of `test_ase_plot_outputs` (display arm, red
+  since `03685bfd0`: Fit stores no window). Fault recorded: two early probe runs made and
+  removed a scratch folder under the base build's `tests/headless/.scratch`; the base reads
+  clean. Receipt `receipts/R-fix.md`; probes `/home/analog/gbs15/R/`.
+- 04:25: taken on my recommendation (the user's word of 23:40): V2 as built (the tab that
+  comes back follows the new run, as the tab on screen does); the nine new sentences as the
+  agent wrote them; S4 goes to the second round with the campaign seed item (same code),
+  filed as a card first; V5, V3's put-back and the placement left on the sheet by a list or
+  print asked during a placement (base build too) are listed, not built.

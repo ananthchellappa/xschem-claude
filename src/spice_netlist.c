@@ -521,6 +521,18 @@ int hier_psprint_dest_exists(const char *dest)
 static void *hier_win_keep(void);
 static void hier_win_back(void *kept, int redraw);
 
+/* A gesture is under way in the window: a move, a copy, a placement, a drawing, a selection
+ * box (any bit of xctx->ui_state beside SELECTION and MENUSTART; the block above
+ * netlist_sel_keep() says why a menu command that waits for its first click is none).
+ * A walk that reads the sheet back ends such a gesture, as it always did: the objects the
+ * gesture holds are selected ones, and a selection parked around the walk would come back
+ * with the gesture's bits on a sheet that was cleared and read again, where the object that
+ * rode the pointer is an ordinary object of the sheet. */
+static int hier_gesture_under_way(void)
+{
+  return (xctx->ui_state & ~(SELECTION | MENUSTART)) != 0;
+}
+
 /*
  * what:
  * 1 : ps/pdf print
@@ -532,6 +544,11 @@ static void hier_win_back(void *kept, int redraw);
  * the selection, current_dirname and the colours of the Netlist and Simulate buttons come back
  * with the sheet (hier_win_keep(), hier_win_back()). The list draws nothing; the print draws
  * every page's sheet on the window, as it always did, and the user's sheet once at the end.
+ *
+ * NOT WHILE A GESTURE IS UNDER WAY (the repairs after the review pass;
+ * hier_gesture_under_way()): then nothing is kept and nothing is given back, and the list and
+ * the print do what they did before issue 1916 (the gesture is ended, the selection is off,
+ * the view is the last sheet's). netlist_sel_keep() has the same rule for the netlisters.
  */
 void hier_psprint(char **res, int what)  /* netlister driver */
 {
@@ -550,7 +567,7 @@ void hier_psprint(char **res, int what)  /* netlister driver */
   int undo_saved;
 
   /* before the collect pass below, whose unselect_all() would take the selection first */
-  if(what & 3) win = hier_win_keep();
+  if((what & 3) && !hier_gesture_under_way()) win = hier_win_keep();
   if(what & 1) {
     /* issue 1334: collect the destination names this export will really emit, BEFORE the
      * first page is drawn -- the links on page 1 point at children paged later, so the set
@@ -625,10 +642,14 @@ void hier_psprint(char **res, int what)  /* netlister driver */
   if((what & 1)  && !ps_draw(1, 1, 0)) { /* prolog */
     /* issue 1916: a print given up at the file dialog. The flag zeroed one line above is
      * given back: with it left at 0 no redraw of this window reached the screen any more
-     * (draw() copies its pixmap to the window only while the flag is set). The print drew
-     * nothing, so the window is given back without a redraw. */
+     * (draw() copies its pixmap to the window only while the flag is set).
+     * The window is drawn once (the repairs after the review pass): the collect pass above
+     * drew every lower sheet into the window's pixmap (zoom_full() draws; only the copy to
+     * the screen is held back), so the screen still showed the user's sheet and the pixmap
+     * the last lower sheet, which the next Expose (the dialog going away, another window
+     * moved across) copied onto the screen piece by piece. */
     xctx->do_copy_area = save;
-    hier_win_back(win, 0);
+    hier_win_back(win, 1);
     return;
   }
   /* issue 0498: shield this walk's own save/restore pair from a leaked `xschem set no_undo 1`
@@ -1313,7 +1334,7 @@ void *netlist_sel_keep(void)
 
   rebuild_selected_array();
   if(!(xctx->ui_state & SELECTION) && !xctx->lastsel && !xctx->pin_sel_active) return NULL;
-  if(xctx->ui_state & ~(SELECTION | MENUSTART)) return NULL;
+  if(hier_gesture_under_way()) return NULL;
   k = my_calloc(_ALLOC_ID_, 1, sizeof(Netlist_sel));
   k->ctx = xctx;
   k->currsch = xctx->currsch;

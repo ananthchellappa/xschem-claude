@@ -575,7 +575,8 @@ startup_quiz::add hier-round-trip-keeps-view {
   why {The netlist is made from the test bench at the top, so the window goes up and comes
        back down. Since issue 1916 it comes back with your zoom, origin and selection, for
        Netlist > Recreate and the Convergence Aids highlight too. A hierarchical PDF print
-       and xschem list_hierarchy leave the view and the selection as they were as well.}
+       and xschem list_hierarchy leave the view and the selection as they were as well,
+       unless a move or a placement is under way: that they end, as before.}
   proof {[P_proc ::ase::design_trip_home] && [P_body ::ase::with_design_current {ase::design_trip_home $entrysch $entrypath $view $parked}]
          && [P_body ::ase::design_trip_home {xschem selection_unpark $parked}] && [P_sub selection_park]
          && [P_has src/spice_netlist.c {hier_win_back(win, what & 1);}]}
@@ -592,7 +593,8 @@ startup_quiz::add netlist-keeps-selection {
        copy is under way still ends it and unselects, so drop the move first.}
   proof {[P_has src/scheduler.c {sel_kept = netlist_sel_keep();}] && [P_has src/scheduler.c {netlist_sel_back(sel_kept);}]
          && [P_has src/callback.c {netlist_sel_back(sel_kept);}] && [P_has src/spice_netlist.c {void netlist_sel_back(void *kept)}]
-         && [P_has src/spice_netlist.c {if(xctx->ui_state & ~(SELECTION | MENUSTART)) return NULL;}]
+         && [P_has src/spice_netlist.c {if(hier_gesture_under_way()) return NULL;}]
+         && [P_has src/spice_netlist.c {return (xctx->ui_state & ~(SELECTION | MENUSTART)) != 0;}]
          && [P_order src/ase.tcl {catch {set selkept [::op_annot::sel_keep]}} {catch {::op_annot::sel_back $selkept}}]
          && [P_order src/op_annot.tcl {set selkept [::op_annot::sel_keep]} {::op_annot::sel_back $selkept}]}
 }

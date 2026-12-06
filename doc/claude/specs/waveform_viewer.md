@@ -517,17 +517,35 @@ and the input-binding table already do everything the RMB path needs).
   strip, and a restore fits it.
 
   **A tab that was not on screen when the run arrived is fitted too (the
-  close pass, 2026-12-06).** A tab used to take back all four ends of every
-  strip as it was left (`wviewer::tab_view_read`, `wviewer::tab_view_apply`),
-  so a tab the user came back to after a run showed the windows of the run
-  before, automatic axes included, and those windows then counted as zoomed.
-  Now a tab takes back only what a rebuild in the tab on screen would carry
-  (`wviewer::tab_view_moved`, asked by `wviewer::tab_freeze`; "moved" is
-  `wviewer::view_zoomed`): a strip nobody moved takes nothing, so its
-  automatic axes are fitted to the data there is now and a range the user set
-  stays that range; a strip with Y moved and X not keeps Y and its X is
-  fitted again; a strip with X moved keeps both axes as shown. With no new
-  data a tab left and shown again reads as it did.
+  close pass, 2026-12-06; the repairs after the review pass, the same day).**
+  A tab used to take back all four ends of every strip as it was left
+  (`wviewer::tab_view_read`, `wviewer::tab_view_apply`), so a tab the user
+  came back to after a run showed the windows of the run before, automatic
+  axes included, and those windows then counted as zoomed. The close pass
+  made it take back the numbers of the moved strips only; that still wrote
+  numbers onto the rects after a plain rebuild, and the record of WHAT was
+  moved did not travel: an automatic Y on a strip zoomed in X with the wheel
+  (issue 1917: carried on screen, automatic in the model) came back counted
+  as moved after a tab switch, and the next run was drawn in the Y window of
+  the run before; and a tab that was hidden when a run arrived put the old
+  run's Y back on every strip zoomed in X.
+  Now **a tab that comes back is rebuilt as the tab on screen is.**
+  `wviewer::tab_freeze` notes the view the tab leaves with
+  (`wviewer::view_take`: each strip's windows and what each axis was last
+  fitted or set to), the data it shows it on (`wviewer::attach_db`) and the
+  count of loads of new data so far (`wviewer::data_serial`, which
+  `wviewer::attach_raw` raises with its own verdict "new data").
+  `wviewer::tab_keep` (asked by `wviewer::select_tab` and
+  `wviewer::close_tab`) hands the ONE rebuild that view
+  (`wviewer::tab_view_carry`, `wviewer::view_keep`): with no new data as it
+  is, the rebuild a resize makes, so the tab reads as it was left and every
+  axis is still known as moved or not; with new data as `attach_raw` hands
+  it on for the tab on screen (`wviewer::view_new_data`), so only a moved
+  axis is kept and the Y nobody moved on a strip zoomed in X is fitted to the
+  new run over that X. A tab with no record of its strips (a new one, a
+  restored one) is rebuilt plain and takes back the ends it read, as before.
+  A wheel burst ends at a tab switch (`wviewer::tab_drop_transients`): its
+  undo point is in the history of the tab it was made in.
 
   **A value that is not a finite number reaches no graph (the close pass,
   2026-12-06).** `wviewer::finite_num` is the one check of a value that comes
@@ -537,16 +555,47 @@ and the input-binding table already do everything the RMB path needs).
   a graph's rect the engine's redraw never came back (measured through
   `wviewer::zoom_to`, through Graph > Axes... and through
   `wviewer::apply_range`, the last two on the build before issue 1922 as
-  well); it reads `0x10` as a number where the engine reads 0, and `010` as
-  8 where the engine reads 10. The three doors ask it BEFORE anything is
-  written: `wviewer::zoom_to` (above), `wviewer::apply_range` (0, and one
-  sentence naming the end), and the OK of Graph > Axes...
-  (`wviewer::axes_ok`), which keeps the dialog up and says which field is
-  wrong and what to type, for example `X max: 'inf' is not a finite number.
-  Type a plain decimal number such as 0.25, -3 or 1e-6, or leave the field
-  blank for an automatic axis.` The dialog has no Apply button. The engine's
-  redraw is not changed: any other command that hands a rect a range from
-  outside is still a door to the stall.
+  well); and it reads `0x10` as a number where the engine reads 0. The three
+  doors ask it BEFORE anything is written: `wviewer::zoom_to` (above),
+  `wviewer::apply_range` (0, and one sentence naming the end), and the OK of
+  Graph > Axes... (`wviewer::axes_ok`), which keeps the dialog up and says
+  which field is wrong and what to type, for example `X max: 'inf' is not a
+  finite number. Type a plain decimal number such as 0.25, -3 or 1e-6, or
+  leave the field blank for an automatic axis.` The dialog has no Apply
+  button. The engine's redraw is not changed: any other command that hands a
+  rect a range from outside is still a door to the stall.
+
+  **The repairs after the review pass (2026-12-06), at the same three doors.**
+  *The two ends of an axis are judged together* (`wviewer::ends_why`). Two
+  finite ends whose distance is no finite number (`-1e308` and `1e308`)
+  passed the check of each end, and the engine, which draws from the
+  distance, stalled as it does on an infinite end (measured through
+  `wviewer::zoom_to` and `wviewer::apply_range`); they are refused, with a
+  sentence that names both ends. Two equal ends are refused by the dialog and
+  by a typed or scripted `apply_range` as `zoom_to` refuses them (they gave
+  an empty plot), and two ends the larger first are put in order. The wheel's
+  Y pan hands `apply_range` the window the strip shows, moved (`how` `pan`):
+  an axis the engine reversed stays reversed there.
+  *A whole number written with a leading zero is the decimal number it says*
+  (`05`, `010`, `08`): the engine reads it so, and the dialog took it before
+  issue 1922, whose close pass refused it because Tcl reads `010` as 8. A
+  door hands the value on as `wviewer::num_plain` spells it (`10`), one
+  number to Tcl and to the engine.
+  *The strip number of a typed `wviewer::zoom_to` has one reading*: decimal
+  digits alone. It was checked as Tcl reads it and written as the engine
+  reads it, so `0x1` was checked against strip 1 and written to strip 0.
+  The sentences: `strip 0: x1 '-1e308' and x2 '1e308' are further apart than
+  a number can hold; give two ends closer together` (`zoom_to`; `apply_range`
+  says the same of its two ends), `x1 and x2 are the same number (0.5), a
+  window of no width; give two ends that differ (or {} for both to leave the
+  axis as it is)` (`apply_range`), `X min and X max are the same number
+  (0.5), a window of no width. Give two limits that differ, or leave both
+  fields blank for an automatic axis.` and `X min '-1e308' and X max '1e308'
+  are further apart than a number can hold. Give two limits closer together,
+  or leave both fields blank for an automatic axis.` (the dialog), `strip
+  '0x1' is not written as a strip number (it has strips 0 to 1); write the
+  number in plain decimal digits with no sign, blank or leading zero, for
+  example {0 {x1 0 x2 1}}` (`zoom_to`).
 
   Rows of `tests/headless/test_wave_fit_zoom_undo_1922.tcl`: FP and FD (both
   arms: `wviewer::zoom_moved`, `wviewer::zoom_wins_ok`, `wviewer::zoom_note`
@@ -2333,9 +2382,9 @@ until this issue every trace that names no database drew from it at once. Now:
   delete, a marker, the viewer's own wheel zoom and pan) leave a strip that a later load
   does not fit, as undo and redo did until issue 1781. (`f` was one of them until issue
   1922: after Fit the axes are automatic.) A tab that is not shown was another: it was put
-  back with the windows its strips had. Since the close pass of issue 1922 it takes back
-  only the windows the engine moved (`wviewer::tab_view_moved`), so its automatic axes
-  are fitted to the run that arrived meanwhile; a strip the user zoomed with a box, a
+  back with the windows its strips had. Since issue 1922 it is rebuilt as the tab on
+  screen is (`wviewer::tab_keep`, `wviewer::tab_view_carry`), so its automatic axes
+  are fitted to the run that arrived meanwhile; an axis the user moved with a box, a
   drag or a pan in that tab keeps that window, as it does in the tab on screen.
 - **Alt-Shift-P pressed in one tab is no undo step in the other tabs it changes**: there
   `u` takes its versions out together with the step before it.

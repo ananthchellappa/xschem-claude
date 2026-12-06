@@ -667,15 +667,21 @@ check "GZP19 pinned_axes: an axis is pinned only with BOTH ends given" \
 # arrives as a red naming it.
 #   new data loaded by hand (the windows fitted the old data): display_raw rawbar_load
 #   the layout replaced or emptied: restore clear_all
-#   another tab's strips (the tab stash holds each tab's view): select_tab new_tab close_tab
+#   a tab with no strips drawn yet: new_tab
 #   gx_pre: the view is frozen into the MODEL first (GX3), so the plain rebuild shows it
 # attach_raw is NOT in the list since issue 1733 (user report and ruling
 # 2026-11-22: a Direct Plot, and a re-run that plots in Replace mode, keep the
 # zoom). It carries: the same data by add_trace's rule, new data by
 # view_new_data's (GZP27-GZP31 here, band PV of test_ase_plot_outputs on the
 # real path).
+# select_tab and close_tab are NOT in the list since the repairs after the
+# review of issue 1922: a tab that comes back is rebuilt as the tab on screen
+# is, from the view it was left with (wviewer::tab_keep; rows FT of
+# test_wave_fit_zoom_undo_1922 on the real path). Until then they rebuilt
+# plain and wrote the tab's numbers onto the rects afterwards, and what was
+# moved in the tab did not travel with them.
 set gvc_plain [concat {display_raw rawbar_load restore clear_all
-                       select_tab new_tab close_tab} $gx_pre]
+                       new_tab} $gx_pre]
 set gvc_bad {}
 set gvc_carry {}
 foreach p [concat $gx_must $gx_pre $gx_exempt] {
@@ -733,6 +739,22 @@ foreach p $gvc_carry {
       [expr {[string first {set view [wviewer::view_take $token]} $gvc_h] >= 0
              && [string first {set view [wviewer::view_take $token]} $gvc_h]
                 < [string first {wviewer::state_apply $token $snap $view} $gvc_h]}]
+    continue
+  }
+  if {$p in {select_tab close_tab}} {
+    # the view handed on is the INCOMING tab's: read when that tab left the
+    # screen (wviewer::tab_freeze), made into the rebuild's keep after the thaw
+    # has put that tab's model in place (wviewer::tab_keep)
+    set gvc_f [wvproc_body $wsrc wviewer::tab_freeze]
+    set gvc_k [wvproc_body $wsrc wviewer::tab_keep]
+    set gvc_th [string first {wviewer::tab_thaw $token $rec} $gvc_b]
+    set gvc_rg [string first {wviewer::regenerate $token [wviewer::tab_keep $token $rec]} $gvc_b]
+    check_true "GZP21 $p hands its rebuild the view the incoming tab was left with: tab_freeze reads it off the rects, and tab_keep makes the keep of it after the thaw" \
+      [expr {[string first {set seen [wviewer::view_take $token]} $gvc_f] >= 0
+             && [string first {dict set rec seen } $gvc_f] >= 0
+             && $gvc_th >= 0 && $gvc_rg > $gvc_th
+             && [string first {wviewer::view_keep $token} $gvc_k] >= 0
+             && [string first {wviewer::tab_view_carry $seen} $gvc_k] >= 0}]
     continue
   }
   check_true "GZP21 $p reads the view before it writes the model" \

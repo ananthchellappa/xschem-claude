@@ -2670,7 +2670,11 @@ what those words settle; D marks the driver's choices of the batch plan
     first) is parked before the netlister unselects and put back after it (`xschem
     selection_park`, `xschem selection_unpark`: `ase::ui::var_find_hold`,
     `ase::ui::var_find_release`; since issue 1923 the netlister keeps the selection
-    itself, and finds none here because Find holds it);
+    itself, and finds none here because Find holds it). What was taken is given back to
+    the window it was taken from and to no other (the repairs after the review pass, the
+    check `ase::design_trip_home` has): a window closed while the netlist ran left
+    another one current, which was given the closed window's selection and view when it
+    showed the same sheet under the same path, and a redraw in any case;
   - the highlights and the pin markers are put back as they were (`xschem
     hilight_snapshot`, `xschem hilight_restore`): the netlister marks what its checks
     object to (an unnamed net, an instance with no name) and raises the highlight flag;
@@ -2778,7 +2782,14 @@ flags of the instances, the selection parked as in `hier_instances()`, `current_
 `sim_buttons_keep()`), also
 when the print is given up at its file dialog; that return also gives `do_copy_area`
 back (without it the window stopped repainting: a zoom changed the view and the screen
-kept the old picture). The list draws nothing (it used to draw
+kept the old picture) and draws the user's sheet once (the print's first pass has by then
+drawn every lower sheet into the window's pixmap, which the next Expose copied onto the
+screen; the repairs after the review pass). Not while a gesture is under way (a move, a
+copy, a placement, a drawing, a selection box: `hier_gesture_under_way()`, the rule
+`netlist_sel_keep()` has): the walk reads the sheet back, so the object the gesture holds
+comes back an ordinary object, and a parked selection would bring the gesture's bits back
+with it; then nothing is kept, and the list and the print end the gesture and leave
+nothing selected, as before issue 1916. The list draws nothing (it used to draw
 every sheet it loaded); the print draws its pages' sheets on the window as before and
 the user's sheet once at the end. Not kept, by the user's ruling on item 2 of issue 1915:
 the Redo history, which these two walks and every hierarchical netlist still end.
@@ -4720,56 +4731,95 @@ and ASE-L seeding a campaign with no seed itself on a simulator of the second ki
 
 "No seed" is one of several states, and the two forms say what holds in each. One
 reader, `ase::seed_source`, answers `{how value}` for a bench; the campaign note and the
-noise section both ask it, so they cannot disagree.
+noise section both ask it.
 
-| `how` | the bench | every deck carries | measured on both simulators |
-|---|---|---|---|
-| `campaign` | a campaign with a Seed the simulator honours | the Seed counted on, one per point, in place of any seed row of the options | points differ, a second run repeats them |
-| `options` | a seed row in the bench's options holding a value the simulator honours, no campaign Seed | that row | an ordinary run repeats; every point of a campaign draws the same, on every run |
-| `fresh` | a seed row holding the value that asks for a new seed at every start (the adapter's `campaign_seed_fresh`; ngspice: `random`), no campaign Seed | that row | every run and every point draws afresh |
-| `default` | no campaign switched on, no seed row, and a netlist that sets none | the line ASE-L adds (`ase::run_seed_line`) | the run repeats |
-| `none` | a campaign switched on with no Seed and no such row; a row the simulator will not honour; a netlist that sets the seed itself | no seed of ASE-L's | the two kinds of the table above |
+**The deck of the run that follows is the judge, and there are two kinds of run (the
+repairs after the review pass, 2026-12-06).** An ordinary run of the bench (Run, Netlist
+and Run) renders the bench's own options and knows nothing of a campaign, switched on or
+not: its deck never carries the campaign's Seed. The points of the bench's campaign carry
+the campaign's Seed in place of any seed row of the options, and never the line ASE-L
+adds to an ordinary run. The reader is asked for one of the two (`which`: `run`, the
+default, or `points`); until this repair one answer served both, and with a campaign
+switched on it was the points' answer for the Tran form as well.
+
+| `how` | asked for | the bench | the deck carries | measured on both simulators |
+|---|---|---|---|---|
+| `campaign` | `points` | a campaign with a Seed the simulator honours | the Seed counted on, one per point, in place of any seed row of the options | points differ, a second run repeats them |
+| `options` | both | a seed row in the bench's options in which the simulator reads a seed it honours | that row | an ordinary run repeats; every point of a campaign with no Seed draws the same, on every run |
+| `fresh` | both | a seed row holding the value that asks for a new seed at every start (the adapter's `campaign_seed_fresh`; ngspice: `random`) | that row | every run, and every point of a campaign with no Seed, draws afresh |
+| `refused` | both | a seed row in which the simulator reads no seed it honours (ngspice: 0, a number past 2147483647, a spelling it reads as 0) | that row; the simulator skips it with a warning and ASE-L adds no line beside it | the run of a deck with no seed |
+| `default` | `run` | no seed row, and a netlist that sets none; a campaign may be switched on, with a Seed or without | the line ASE-L adds (`ase::run_seed_line`) | the run repeats |
+| `none` | both | `points`: a campaign with no Seed and no seed row; `run`: a netlist that sets the seed itself | no seed of ASE-L's | the two kinds of the table above |
+
+**The row is read as the deck carries it and as the simulator reads it.** A row with no
+value is written with 1 (`ase::opt_deck_plan`). The number in a value's text is the
+adapter's reading (`ase::campaign_seed_read`; ngspice reads the text as C's `atoi` does:
+blanks, a sign, decimal digits up to the first other character, 0 with no digit), not
+Tcl's reading of a whole number, which is the other way round for `0x10`, `0b101` and
+`0o17` (skipped by ngspice) and for `08`, `12.5`, `1e3` and `5abc` (seeds 8, 12, 1 and 5
+to ngspice).
 
 What is said, by `how`:
 
-* **The campaign note** (the campaign has no Seed, so `campaign` is the seeded note):
-  `none` is the sentence above. `options`: "this campaign has no seed of its own and the
-  bench's options set seed to 5, which every point's deck carries: what follows the seed
-  is drawn the same at every point and on every run; give the campaign a seed and each
-  point gets its own draw, the same on every run". `fresh`: the same with "is drawn afresh
-  at every point and on every run". They say "what follows the seed" because not
-  everything a simulator draws does (`ase::campaign_seed_notes`).
-* **The noise section of the Tran form**: `campaign` and `options`: "RTS noise repeats
+* **The campaign note** (asked for `points`; the campaign has no Seed, so `campaign` is
+  the seeded note): `none` and `refused` are the sentence above. `options`: "this campaign
+  has no seed of its own and the bench's options set seed to 5, which every point's deck
+  carries: what follows the seed is drawn the same at every point and on every run; give
+  the campaign a seed and each point gets its own draw, the same on every run". `fresh`:
+  the same with "is drawn afresh at every point and on every run". They say "what follows
+  the seed" because not everything a simulator draws does (`ase::campaign_seed_notes`).
+* **The noise section of the Tran form** (asked for `run`): `options`: "RTS noise repeats
   exactly under the seed." `default`: "RTS noise repeats exactly under the seed ASE-L adds
   to the deck (seed=1) because the bench sets none; set seed in Simulation > Options… to
   choose another." `fresh`: "RTS noise is drawn afresh on every run, because the bench's
   options set seed to random; give seed a number there (Simulation > Options…) and it
-  repeats exactly." `none`: "RTS noise repeats exactly under a seed (the Seed field of
-  Simulation > Campaign…, or seed in Simulation > Options…); with none in the deck ngspice
-  45.2 draws it afresh on every run and a build that seeds its start-up stream from
-  rndseed draws the same on every run." The form asks with the netlist the next run
-  renders from (`ase::ui::optsheet_netlist_text`), so a netlist that sets the seed itself
-  is not told of a seed ASE-L adds.
+  repeats exactly." `refused`: "RTS noise is not seeded by this deck: the bench's options
+  set seed to 0, which ngspice does not take as a seed (it takes a whole number from 1 to
+  2147483647), so ngspice 45.2 draws it afresh on every run and a build that seeds its
+  start-up stream from rndseed draws the same on every run; give seed such a number there
+  (Simulation > Options…) and it repeats exactly." `none`: "RTS noise repeats exactly
+  under a seed (the Seed field of Simulation > Campaign…, or seed in Simulation >
+  Options…); with none in the deck ngspice 45.2 draws it afresh on every run and a build
+  that seeds its start-up stream from rndseed draws the same on every run." The form asks
+  with the netlist the next run renders from (`ase::ui::optsheet_netlist_text`), so a
+  netlist that sets the seed itself is not told of a seed ASE-L adds.
+* **With a campaign switched on the Tran form adds one sentence** about the campaign's
+  points, since the sentence before it is about an ordinary run alone. With a Seed the
+  simulator honours: "This is about an ordinary run of the bench. The points of its
+  campaign carry the campaign's own seed instead (Seed 500 in Simulation > Campaign…,
+  counted on from point to point), and repeat exactly under it." With none: "This is
+  about an ordinary run of the bench. Its campaign has no Seed of its own (Simulation >
+  Campaign…); the note there says what its points draw." `ase::stimuli_seed_report`
+  answers the points' source as `points` beside `how`, `seed` and `seeded`, which are the
+  ordinary run's.
 
 Before the close pass the footer of an ordinary run spoke of a deck with no seed over a
 deck that carried `.options seed=1`; with `seed random` in the options both forms said
 what a deck with no seed does, which is untrue on a simulator of the second kind (it
 draws afresh there); and with a number in the options the campaign note was untrue on a
-simulator of the first kind (every point draws the same there).
+simulator of the first kind (every point draws the same there). Before the repairs after
+the review pass a bench with a campaign switched on was told of its points in the Tran
+form: "repeats exactly under the seed" over an ordinary run whose deck carried
+`seed=random` (a campaign with Seed 500, measured: three runs, three averages), the
+sentence of a deck with no seed over one that carried `.options seed=1`, and the same
+sentence, which names the Options as the place to set a seed, for a row set there that
+ngspice skips.
 
-Limits. A bench with a campaign switched on and no Seed answers `none`, which is what
-its points carry: a single run of that bench (Netlist and Run) still carries the line
-ASE-L adds, and the footer does not say so. An options row the simulator refuses (0, a
-value past its range) also answers `none`: the deck carries the row and the simulator
-warns and runs with no seed. A seed card inside an included file is not seen
-(`ase::run_seed_user`'s declared limit).
+Limits. A seed card inside an included file is not seen (`ase::run_seed_user`'s declared
+limit). A seed card in the netlist itself, or a pre-command that sets the seed, is seen
+only by the default line (ASE-L adds none): neither form says what such a bench draws,
+and the campaign's sentences do not see it at all (receipt `R-fix.md` of
+`doc/claude/left_1915_batch/` has the measurement).
 
 Rows: `tests/headless/test_ase_real_sim_1920.tcl`, band NS: the sentences word for word,
 each held against campaigns and benches run on the simulator `ngspice` resolves to
 (`tests/headless/sim_kind.tcl` measures the kind and the rows print it): NS1 to NS5 for
 no seed anywhere, NS6 to NS8 for a seed row of the options under a campaign (a number,
 `random`, and the campaign's own seed over such a row), NS9 and NS10 for the Tran form's
-sentence against ordinary runs through `ase::run_deck`. Row GR1d of
+sentence against ordinary runs through `ase::run_deck`, NS11 and NS12 for such runs of a
+bench with a campaign switched on (a Seed over `seed random`; no seed row, with and
+without a Seed), NS13 for a seed row as ngspice reads its text (rows it skips, rows in
+which it reads a seed, a row with no value). Row GR1d of
 `test_ase_campaign_gui_1464.tcl` reads the note line and the label in the Campaign form
 itself, with the Seed field emptied; rows GS1, GS2b, GS2c and GS4 of
 `test_ase_trnoise_gui_1467.tcl` read the footer in the Tran form (GS2c over a netlist

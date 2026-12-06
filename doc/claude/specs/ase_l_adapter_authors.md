@@ -341,8 +341,16 @@ is not a seed but a request for a new one at every start (ngspice: the word `ran
 Core asks it for a seed row of the bench's options that your range does not honour
 (`ase::seed_source`), and then says "drawn afresh" instead of what a deck with no seed does.
 With no hook there is no such value. The `sentences` proc of a stimuli contract is handed where
-the seed comes from as a fourth argument, `{how <campaign|options|fresh|default|none> value <v>
-option <name>}`; a proc that takes three arguments is asked with three, as before.
+the seed of an ordinary run comes from as a fourth argument, `{how
+<options|fresh|refused|default|none> value <v> option <name> range {<lo> <hi>} points {how
+<campaign|options|fresh|refused|none> value <v>}}` (`points` is `{}` unless a campaign is
+switched on, and then says what the campaign's points carry); a proc that takes three arguments
+is asked with three, as before.
+
+**`campaign_seed_read {value}`** (the repairs after the review of issue 1920) answers the whole
+number your simulator reads in the text of a seed option (ngspice: C's `atoi`, so `12.5` is 12,
+`0x10` is 0). Core asks it for a seed row of the bench's options before it holds the number
+against your range; with no hook the text is judged as typed.
 
 **`op_run_order {state netlist_text}`** (issue 1657) answers one of three words: `first` (the
 operating point runs where your registry ranks it), `last` (your deck moves it behind the

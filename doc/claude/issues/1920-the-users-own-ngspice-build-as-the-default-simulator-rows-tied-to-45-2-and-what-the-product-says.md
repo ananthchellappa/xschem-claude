@@ -1,6 +1,6 @@
 # 1920 — The user's own ngspice build as the default simulator: rows tied to 45.2, and what the product says
 
-**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=8`
+**STAMP:** `v1 claim=fixed tree=63d9e547f stamped=2026-12-05 fix=taken open=7`
 
 Stage E of the batch `doc/claude/left_1915_batch/`. It cures no item of issue 1915: it comes
 from the driver's baseline run of that batch (2026-12-05) and its triage. Since that day the
@@ -157,6 +157,67 @@ for a three-argument adapter (NS4e), the netlist handed to the form (GS2c), the 
 `random` (NS4b, NS4e, NT4c, NS7, NS10), the bound of the banner (K5), the reason of the
 skip line (K4), the entry on PATH and the `skip:` arm of section EE (EE10).
 
+## Repairs after the review pass (2026-12-06, receipt `R-fix.md`)
+
+Every sentence about a seed is held against the deck the run that follows gets. Each
+finding was reproduced first, on the user's build and on 45.2 (`s_probe.tcl` in
+`/home/analog/gbs15/R/`: the product's own run path, two runs per state).
+
+- **The Tran form speaks of an ordinary run (S3, S1).** Its Run starts one, and that
+  run's deck never carries the campaign's seed. Reproduced: a campaign switched on with
+  Seed 500 over `seed random` in the options: "RTS noise repeats exactly under the
+  seed." over a deck with `.options seed=random`, two runs, two averages on both
+  builds; the same campaign over `seed 0`: the same sentence over a deck 45.2 runs
+  unseeded; a campaign with no Seed and no row: the sentence of a deck with no seed over
+  a deck that carried `.options seed=1`. `ase::seed_source` now takes which run is meant
+  (`run`, the default, or `points`): the form asks for the ordinary run, the campaign
+  note for the points. With a campaign switched on the form adds one sentence saying
+  what the points carry instead. Rows NS11, NS12 (runs), NS4c, NS4d, NS4f, NS4g, SR7,
+  SR7b, SR7d.
+- **A seed row the simulator skips is told as that (S2).** New answer `refused` and its
+  sentence, which says what ngspice takes there and what each build then does. It was
+  the sentence of a deck with no seed, which names the Options as the place to set a
+  seed. Rows NS13, NS4c.
+- **A seed row is read as the simulator reads its text (S5).** The adapter's
+  `campaign_seed_read` (ngspice: as C's `atoi`), asked through
+  `ase::campaign_seed_read`. Reproduced: `0x10` and `0b101` were told "repeats exactly
+  under the seed" and are skipped by ngspice with a warning (two runs, two averages on
+  45.2); `08`, `12.5`, `1e3` and `5abc` were told the sentence of a deck with no seed
+  and are seeds 8, 12, 1 and 5 (each repeats, with the draw of that number). A row with
+  no value is the `seed=1` the deck carries for it. Rows NS13, NS4h, NS4i.
+- **The tip-of-the-day `run-default-seed` (S6)** said "the line under the Tran form's
+  noise table says so", untrue with a campaign switched on; with the first cure the
+  line says so there too (row NS12). The question is unchanged.
+- **Find's release is given to the window it was taken from** (S7,
+  `ase::ui::var_find_hold`, `ase::ui::var_find_release`): recorded under issue 1916,
+  whose suite holds the row.
+
+The sentences, new or changed (the others keep the words of receipt `E2-fix.md`):
+
+1. `RTS noise is not seeded by this deck: the bench's options set seed to 0, which
+   ngspice does not take as a seed (it takes a whole number from 1 to 2147483647), so
+   ngspice 45.2 draws it afresh on every run and a build that seeds its start-up stream
+   from rndseed draws the same on every run; give seed such a number there (Simulation >
+   Options…) and it repeats exactly.`
+2. `This is about an ordinary run of the bench. The points of its campaign carry the
+   campaign's own seed instead (Seed 500 in Simulation > Campaign…, counted on from
+   point to point), and repeat exactly under it.`
+3. `This is about an ordinary run of the bench. Its campaign has no Seed of its own
+   (Simulation > Campaign…); the note there says what its points draw.`
+
+And one state says another of the existing sentences than before: a bench with a
+campaign switched on and no seed row is told sentence 3 of `E2-fix.md` ("... under the
+seed ASE-L adds to the deck (seed=1) ...") where it was told "RTS noise repeats exactly
+under the seed." (a campaign with a Seed) or the sentence of a deck with no seed (a
+campaign with none).
+
+Not cured (S4): a seed card in the netlist itself, under a campaign. Measured on both
+builds: with `.option seed=42` in the netlist every point of a campaign draws the same
+value on every run, with no Seed (the note says what a deck with no seed does) and with
+Seed 500 as well (the decks carry both cards and the netlist's wins; the note says
+"shard N is seeded 500+N"). What a campaign should do there is the user's to decide;
+the receipt has the numbers.
+
 ## Limits
 
 - Bands D and BG run only where the `show` printer is sound. With 45.2 first on PATH they
@@ -191,11 +252,9 @@ skip line (K4), the entry on PATH and the `skip:` arm of section EE (EE10).
 5. **The user's decision: should the note say that the values ASE-L draws itself repeat
    without a Seed?** An axis ASE-L draws gives the same values in every run with the Seed
    field empty (its sampler falls back to a fixed seed); the note is silent on it.
-6. **Left: two states the footer does not speak to.** A bench with a campaign switched on
-   and no Seed is told what its points carry (none); a single run of that bench still
-   carries the seed ASE-L adds, and the footer does not say so. And a seed row the
-   simulator refuses (0, a value past its range) is told the sentence of a deck with no
-   seed, which names the options as a place to set one.
+6. **Closed by the repairs after the review pass** (above): the footer of a bench with a
+   campaign switched on and no Seed now says what a single run carries, and a seed row
+   the simulator refuses has its own sentence.
 7. **Left: what the pin of section R gave up** (the verifier's note). Rows R1, R2 and R6
    of `test_ase_optier_0963` ran unforced on the user's build before and now run on the
    per-device shape alone: for the dump shape on a real run no row holds "both results in
