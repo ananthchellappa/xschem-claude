@@ -1725,3 +1725,183 @@ the tree needs.
   meets the round's two refusals through its own sentence (read, not pressed); its hand
   move that makes strips for histograms does not take the axis kind. The replicas are
   removed.
+
+## The sixth round: the user's fourth answers, ten items, the join
+
+The day of 7 December 2026. The driver's own log of the round, entry by entry, is
+`/home/analog/gbs15/R6/DRIVER.md` (outside the tree); this section is for a later reader.
+
+- 08:52: the user's fourth answers read from the page. Twenty-six things to build (twenty of
+  the fifth round's questions, the four questions of the three looks, two choices changed),
+  eleven to leave; of the fifth round's twenty choices eighteen confirmed and two changed
+  (both on the npn's multiplier); the npn's look seen, nine looks not looked yet. Numbers
+  1944 to 1955 reserved (`0104ce013`).
+- The shape of the round: one builder per item in its own built copy of the work clone (ten
+  running at 09:03, all built at 09:57), one second reader per item with its own probes in
+  the user's form, then repair passes and second, third and fourth looks until a reading
+  found nothing a designer would notice; then a commit in the copy, a cherry-pick into a
+  merge clone with hand joins, a join agent for the places where the items meet, the full
+  regression alone. Heavy work niced; after the load average reached 42, one simulation at
+  a time at 2 threads.
+- The driver's rulings made while building (they go on the user's page to confirm): the npn
+  only (the user's reason, "why add clutter", would cover the pnp, but the card on the two
+  differing was answered `yes`); for issue 1947, after two cards' "Today" texts were found
+  wrong (Load State during a campaign did load once its `Discard unsaved edits…` box was
+  answered; the OP Analyzer did open with a transistor selected), refuse only where the
+  product failed or left a mess before (10:20); for issue 1948, no refusal in advance: a
+  sentence only in place of a raw error (10:19); for issue 1954, the older `already open`
+  case (another window shows the sheet) as before for everyone, a script too, with the new
+  words (10:13, 10:51); for issue 1949, the supply's line stands only while it is true, and
+  speaks of the last deck written for a run of that window (10:49); the third look's finding
+  T1 of issue 1945, the card's defect in two more states, is part of the item (11:45).
+- What the readings found, by item (each line is what went BACK to a builder; the receipts
+  `receipts/R6-*-fix.md` have the passes):
+  - **1944** (one pass and a closing one): nothing in the symbol. The builder's point that the
+    text is evaluated, so a crafted value of `m` runs Tcl at a redraw, was measured: not a
+    new door (the resistors' `ns` text did it before the round): a question card, no guard.
+    A value with an unbalanced brace draws no multiplier and says nothing: a limit, a row.
+  - **1945** (four passes and a closing one): a Log X the user had unticked and a run ticked
+    again no longer came back with `u` (a strip keeps a mark for a kind the user set); Load
+    State of an older state with several tabs kept the stale Y unit; then the rule for `u`
+    after a run (`wviewer::replace_step_kind`), found piece by piece: the repair held only
+    on strips whose windows were automatic; a strip that came back with other traces came
+    on the other analysis' axis; with two subwindows it took its X window from the whole
+    window.
+  - **1946** (two passes and a closing one): `Stop it and close` during Re-run Point stopped
+    nothing (xschem ended, the point's simulator ran on: `ase::campaign_stop` passed over a
+    point run again); a stopped point still read `exit 1` in its log's footer and in the
+    Command window; with one point failed and one stopped the form's line did not count the
+    failed one; at the close's 8 s bound the index had no line for the stop.
+  - **1947** (three passes): the first cut refused things the product did before (the ruling
+    above): Load State is refused in the campaign's own session only, the OP Analyzer was
+    given back whole (measured on a real campaign), the Waveform Viewer is refused only
+    while a point is waited for; an open Campaign form did not show a no-cards notice that
+    came while it was open; a door nobody pressed (a viewer saved open, another session's
+    run ending during a point) turned a window to `Status: Error`: a notice now.
+  - **1948** (three passes): `Run` was refused in advance where the code before ran to a green
+    `Ready` (the ruling above), with a probe folder made and removed in the run directory
+    at every netlist and `Run`; after a failed run and a Tran row refused by the gate, a
+    Display or Recreate that works took the gate's sentence down though its cause stood;
+    raw errors on sibling roads; then a sentence came back whose cause was gone
+    (`ase::ui::door_back` put the noted line back without asking its owner's record).
+  - **1949** (three passes): with two session windows on one bench a run in the second ended
+    the record, and the next edit in the first took its line down though the cause stood
+    (the record was per design, not per window); the repair's wrapped sentence pushed Select
+    and Close of Results Select below the screen at 1366x768; the line stood when it was
+    not true (after a Load State; cured under a refusal, it came back when that lifted).
+  - **1950** (two passes and a closing one): the card's last sentence (edits on the bench
+    itself since the last netlist) was not built though a record for it exists
+    (`ase::netlist_facts_slot`): built, no false line in nine tries; after File > Save in
+    the block the ASE-L line stood until a click into the ASE-L window (a trace on
+    `set_tab_names` now); a read-only sheet with no edit got the edit-case words at Ctrl-s.
+  - **1951, 1952** (two passes and a closing one): the refusal's sentence was cut in the
+    status line at 1366x768 (one ended `File > Sa`): six short forms with the way out
+    first; on a sheet in a folder that cannot be written neither named way out worked;
+    where another session's autosave file is found no order of saving keeps both sessions'
+    edits, and the sentence says so now. Left, not small, a question card: ASE-L's way home
+    when the bench's autosave file cannot be written brings the bench back as saved and
+    says nothing (the same before the round).
+  - **1953, 1954** (two passes and a closing one): who is asked went wrong both ways (script
+    text through `--command`, the pipe, the TCP port or an `after` callback was taken for a
+    hand; a hand was not asked while a script file was being read): a request is asked only
+    when it carries the mark of a hand's door (`by_hand`); a script in the older case got
+    its window unasked, and an edit there overwrote the cell's one autosave file; the
+    autosave file opened by hand left the switch on and the screen without values.
+  - **1955** (two passes): a place saved a few pixels past an edge was moved, where the code
+    before left it as saved (a tolerance of 16 px now); the menu bar's height was read from
+    the menu's requested height, so a window with a menu bar that had to move was lifted
+    about 330 px too far; two doors by the pointer were not cured (`text_line_legacy`,
+    `alert_`); the user's server reports the window's own area, not the frame: a window
+    that moves gets margins. A look on the user's screen is owed.
+- Slips and incidents worth keeping:
+  - 09:59: an item fetched by the old branch name `fluid-editing` gave an empty cherry-pick;
+    an item is fetched by `git fetch <copy> HEAD` (the copies are on `declutter`).
+  - 09:58: load average 42, from four readers' simulators at 8 threads each; one simulation
+    at a time since, `set num_threads=2` in the throwaway HOME's `.spiceinit`.
+  - 10:29: a reader's probe wrote one autosave file into its item's copy and removed it; the
+    driver checked the copy (10:35).
+  - 11:10: a reader's probe opened sheets of other trees through the recent-files list
+    (read-only, closed, nothing written); rule added: that list is cut to the copy's files.
+  - 11:31: a builder's timed-out suite run had left a scratch folder in its copy; removed.
+  - 11:36: `test_load_window_routing` (not registered) is red without a display in the same
+    four rows with the binary before the round: not this round's.
+- The merges into the merge clone `/home/analog/g6j` (the work clone at `0104ce013`), in
+  order, with the hand joins:
+  - 09:59: 1944 (`5077e625c`). 11:03: 1950 (`168242c28`), no conflict.
+  - 11:20: 1947 (`0010d924c`), 1949 (`8cb6f0531`). `ase::ui::nocards_show` holds three
+    notices on the one line over the status bar, in this order: the no-cards reason (1938),
+    the supply's sentence (1949), the `Run`-without-the-edits sentence (1950).
+  - 11:29: 1953 and 1954 (`51df8772c`), 1955 (`085185797`). `menu_action_logged`: the check
+    of 1950 for File > Save on a read-only sheet first, then `by_hand` of 1954 around the
+    pick.
+  - 11:38: 1948 (`cf378a85e`). A new proc `ase::ui::line_back` is the one rule for what
+    comes back when a sentence is lifted: the notices are asked of their causes now, then
+    another refusal's sentence returns only if its owner's record still says it
+    (`ase::ui::line_stands`). `ase::ui::door_back`, `ase::ui::status_back` and
+    `ase::ui::kept_lift` call it.
+  - 11:42: 1946 (`830cbf5d1`), 1951 and 1952 (`436081c0e`). The end of
+    `ase::ui::door_refused`: `ase::ui::status_front` of 1948 first, then
+    `ase::ui::camp_front_later` of 1946 at idle.
+  - 12:21: the join's own changes (`9564fb2f2`), then 1945 (`0dacc75ec`), no conflict:
+    eleven commits on `0104ce013`.
+- Four merged runs of the items' suites, their neighbours and the fences, on both arms: m1
+  (11:21 to 11:29, four items) all pass; m2 (to 11:36, six items) 33 pass and the one older
+  red named above; m3 (to 11:42, seven items, after the status-bar join) all pass; m4 (from
+  11:42, nine items) 42 pass, none red.
+- 11:46 to 12:19: the join, on the nine merged items. One defect repaired:
+  `ase::ui::nocards_show` wrote its notice over a refusal that still stood (a Recreate that
+  works under a refusal the run's gate kept); it puts its line up only when nothing, or its
+  own notice, stands over the bar (rows T12j, red on the merged code, and T12k of the 1948
+  suite). One sentence corrected: `ase::with_design_current` said that with the autosave off
+  any way up reads the sheet from its saved file, stricter than the truth since issue 1951
+  (row X1 reworded, new row X1b of the 1935 suite). Measured in the user's form at 1366x768,
+  four of the five points again at 1920x1080 with the same answers: two notices at once take
+  6 text lines and push no button out of the session window; a refusal over a notice, and
+  the notice back when an entry works; a refusal during a campaign 100 % in view, the
+  session window in front, the form under it, `Stop` in reach; an Export during a run leaves
+  `Running`; the trace on `set_tab_names` is set once. Suites: 85 runs, 85 pass; no quiz
+  topic over its cap. Not driven: close and quit during a campaign with unsaved edits in a
+  block; the way down and up with OP values in the user's form; File > Open of a sheet
+  already open; a second session window; three notices at once. Left untidy, not changed:
+  `ase::ui::var_find` puts back the text it remembered when a Find answers (no sequence
+  shows it wrong); dead text in `ase::ui::kept_lift`; `ase::ui::nocards_again` asks only the
+  supply's sentence on an empty bar; `ase::ui::camp_busy_lift` asks the notice twice.
+- 12:20 to 14:17: the full regression in the merge clone, alone among the driver's jobs
+  (another session's regression ran beside it in its own clone), four starts:
+  - 12:20 at `0dacc75ec`: stopped by the driver at 12:38. `test_ase_optier_0963` hung: it
+    stands in for `ase::run_log_write` with the four arguments of before, and issue 1946 gave
+    the producer a fifth, which `ase::run_done` passes; the call raised inside the run's own
+    callback, and the run the row waits for never ended. The stand-in hands on what else it
+    is given (`ad7112200`, tests only). Of the procs whose argument list changed in the round
+    it is the only one a suite renames or redefines.
+  - 12:46 at `ad7112200`: 488 cases, 21 counted failures in two cases. Nineteen in
+    `test_ase_plot_outputs` without a display: issue 1947's `ase::ui::viewer_refused` asked
+    the viewer's window first, with `winfo`, which a session with no display does not have,
+    so every plot door raised with no campaign running; with a display no road plotted
+    wrongly. It answers at once when no campaign runs, and `ase::ui::viewer_is_open` never
+    raises (`26b99fb28`; row C4 of the 1947 suite). The builder had run the plot suites with
+    a display only. Two in the display lane: row V8 of `test_edited_sheets_say_it_1950`,
+    green alone.
+  - 13:24 at `26b99fb28`: 2 counted failures, row V8 again. A defect of the test: the lane
+    runs with the action log on (`run_suites.sh` passes `--nolog`), the engine mirrors the
+    logged `xschem save` through `ciw_echo` and leaves that call's answer as the command's,
+    and the suite's stand-in for `ciw_echo` ended in a `catch` and answered `0`. The
+    product's own proc answers nothing: no stray line at a File > Save. The stand-in ends
+    with `return`, and the row leaves the mirrored command out of its count (`2f9d5c8b2`,
+    `43cafb168`; red before under `run_suites.sh --logdir`; the lesson is in
+    `doc/claude/TEST_LESSONS.md`).
+  - 13:52 at `43cafb168`: 488 cases, 487 blocks, 0 counted failures, 362 skips, 1492 s.
+  - The driver's slips: the merged runs took the items' own suites and their nearest
+    neighbours, not the whole registered family of each file an item touched, on both arms;
+    no check of the suites' stand-ins against the procs whose argument list changed; no run
+    with the action log on for a suite that counts the Command window's lines.
+- 14:18: THE SIXTH ROUND IS IN THE USER'S TREE. The work clone and the user's tree
+  fast-forwarded from `a2ab1e4ea` to `43cafb168` (sixteen commits) and rebuilt (the round
+  changes C: `src/save.c`, `src/actions.c`, `src/callback.c`, `src/scheduler.c`,
+  `src/xinit.c`, `src/xschem.h`); in the user's tree the suite of issue 1951 passes on both
+  arms after the rebuild. Sixteen commits ahead of `origin/fluid-editing`; not pushed.
+- The cards of the round for the user's page (drafted from the receipts and the reports, then
+  checked sentence by sentence against the merged code: 29 of 89 cards corrected), the
+  rehearsal of the look steps on the landed commit, the owed ledger and the port for the
+  private tree (`/home/analog/port_1915f/`) were under way when this was written; a later
+  entry closes them.
