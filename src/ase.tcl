@@ -25234,7 +25234,7 @@ proc ase::run_log_body {data} {
 # signal a user is looking for when they open this file, and `%.1f` renders it
 # as `0.0 s`. Elapsed is measured from the stamp run_deck took immediately
 # before `eval execute`, never recomputed here: run_done fires on EOF.
-proc ase::run_log_footer {meta exitcode} {
+proc ase::run_log_footer {meta exitcode {stopped 0}} {
   ## ⚠ NO `string is integer` GUARD HERE, and that is not laziness. Measured
   ## while implementing: `clock milliseconds` is a WIDE integer (1.7e12) and
   ## `string is integer -strict` is a 32-bit test that answers 0 for it, so a
@@ -25247,6 +25247,14 @@ proc ase::run_log_footer {meta exitcode} {
     set secs [expr {([clock milliseconds] - [ase::state_get $meta t0]) / 1000.0}]
     if {$secs < 0} { set secs 0.0 }
   }
+  ## ISSUE 1946, THE REPAIR PASS: A POINT THE USER STOPPED CLOSES WITH A WORD OF
+  ## ITS OWN (`stopped`; ase::campaign_state_stopped). Its simulator was ended,
+  ## so the exit code is the kill's and says nothing; the index, the form and
+  ## Campaign Results call that point stopped, and so does its log. THE TWO
+  ## READERS OF THE FOOTER (ase::run_failed, ase::saved_log_exit) ask for
+  ## `=== exit N after T s ===` and answer {} for this one: "no evidence the
+  ## run failed", which is what a stopped point is.
+  if {$stopped} { return [format "\n=== stopped after %.2f s ===\n" $secs] }
   return [format "\n=== exit %s after %.2f s ===\n" $exitcode $secs]
 }
 
@@ -25261,7 +25269,7 @@ proc ase::run_log_footer {meta exitcode} {
 # and synthesising a header from `$::execute(cmd,last)` would stamp whatever ran
 # most recently onto this file.
 # <exitcode> {} means "the run has not finished": header only.
-proc ase::run_log_write {logpath meta data exitcode} {
+proc ase::run_log_write {logpath meta data exitcode {stopped 0}} {
   if {[catch {open $logpath w} f]} { return 0 }
   if {[catch {
     if {[llength $meta]} {
@@ -25269,7 +25277,7 @@ proc ase::run_log_write {logpath meta data exitcode} {
       if {$exitcode ne {}} {
         puts -nonewline $f "--- simulator output ---\n"
         puts -nonewline $f [ase::run_log_body $data]
-        puts -nonewline $f [ase::run_log_footer $meta $exitcode]
+        puts -nonewline $f [ase::run_log_footer $meta $exitcode $stopped]
       }
     } else {
       puts -nonewline $f [ase::run_log_body $data]
@@ -25407,7 +25415,12 @@ proc ase::run_done {logpath state callback {meta {}}} {
   if {[info exists ::execute(exitcode,last)]} { set exitcode $::execute(exitcode,last) }
   ## 0618: the framing goes in the FILE. $data itself is never touched — every
   ## consumer below (result_probe, run_diagnostics) reads it in memory.
-  ase::run_log_write $logpath $meta $data $exitcode
+  ## issue 1946, the repair pass: a point of a campaign that the user stopped
+  ## (ase::campaign_state_stopped) says `stopped` in its log's footer and in
+  ## the line that names the log, and quotes no "first error line"
+  set stoppedpt 0
+  catch {set stoppedpt [expr {$exitcode != 0 && [ase::campaign_state_stopped $state]}]}
+  ase::run_log_write $logpath $meta $data $exitcode $stoppedpt
   set results [dict create]
   catch {
     set sim [ase::state_get $state simulator]
@@ -25532,6 +25545,7 @@ proc ase::run_done {logpath state callback {meta {}}} {
   catch {
     set fsim [ase::state_get $state simulator]
     set ferr [ase::run_first_error $fsim $data $exitcode]
+    if {$stoppedpt} { set ferr {} }
     if {$ferr ne {}} {
       set fhint {}
       catch {set fhint [ase::run_error_hint $fsim $ferr $state]}
@@ -25552,6 +25566,7 @@ proc ase::run_done {logpath state callback {meta {}}} {
   ## nothing. A clean run, and a run with no callback, say it here as before.
   variable finish_note
   set note "ase: simulation finished (exit $exitcode), log: $logpath"
+  if {$stoppedpt} { set note "ase: simulation stopped, log: $logpath" }
   if {$callback eq {} || $exitcode == 0} {
     set finish_note {}
     ::ase::echo $note
@@ -32171,10 +32186,18 @@ proc ase::campaign_index_row {sim state idx exitcode {started 1}} {
 proc ase::campaign_index_cell {v} {
   return [string map [list \t { } \n { } \r { }] $v]
 }
-proc ase::campaign_index_text {sim state rows} {
+proc ase::campaign_index_text {sim state rows {stopped {}}} {
   set out {}
   lappend out "# ASE-L campaign index -- one row per point, run or not"
   lappend out "# a '-' in exit or raw means that point produced nothing"
+  ## ISSUE 1946: THE POINTS A STOP INTERRUPTED, NAMED IN A COMMENT LINE (the
+  ## user's ruling of 7 December 2026: "A point you stopped is stopped, not
+  ## failed"). Their rows read as a point that did not run; this line is what
+  ## lets a reader count them (ase::campaign_index_stopped). A `#` line, so a
+  ## reader of the rows sees the file it always saw, and only for a point whose
+  ## row still says `-` (a point run again since is no longer a stopped one).
+  set stp [ase::campaign_index_stopped_of $sim $state $rows $stopped]
+  if {[llength $stp]} { lappend out "[ase::campaign_index_stopped_mark] [join $stp { }]" }
   set hdr {}
   foreach c [ase::campaign_index_header $sim $state] { lappend hdr [ase::campaign_index_cell $c] }
   lappend out [join $hdr \t]
@@ -32185,11 +32208,41 @@ proc ase::campaign_index_text {sim state rows} {
   }
   return "[join $out \n]\n"
 }
-proc ase::campaign_index_write {sim state rows} {
+proc ase::campaign_index_stopped_mark {} { return {# stopped while it ran (shown as not run):} }
+# Of the point names `stopped`, those whose row in `rows` has `-` as its exit code.
+proc ase::campaign_index_stopped_of {sim state rows stopped} {
+  if {![llength $stopped]} { return {} }
+  set xi [lsearch -exact [ase::campaign_index_header $sim $state] exit]
+  set out {}
+  foreach r $rows {
+    if {[lsearch -exact $stopped [lindex $r 0]] >= 0 && $xi >= 0 && [lindex $r $xi] eq {-}} {
+      lappend out [lindex $r 0]
+    }
+  }
+  return $out
+}
+# The points the index on disk names as stopped while they ran, {} for a file
+# with no such line (every index written before issue 1946) and for no file.
+proc ase::campaign_index_stopped {state} {
+  set p [ase::campaign_index_path $state]
+  if {![file isfile $p]} { return {} }
+  set f {}
+  if {[catch {open $p r} f]} { return {} }
+  set text [read $f]
+  catch {close $f}
+  set mark [ase::campaign_index_stopped_mark]
+  foreach l [split $text "\n"] {
+    if {[string first $mark $l] == 0} {
+      return [regexp -all -inline {shard-[0-9]+} [string range $l [string length $mark] end]]
+    }
+  }
+  return {}
+}
+proc ase::campaign_index_write {sim state rows {stopped {}}} {
   set p [ase::campaign_index_path $state]
   file mkdir [file dirname $p]
   set f [open $p w]
-  puts -nonewline $f [ase::campaign_index_text $sim $state $rows]
+  puts -nonewline $f [ase::campaign_index_text $sim $state $rows $stopped]
   close $f
   return $p
 }
@@ -32252,8 +32305,154 @@ proc ase::campaign_live_begin {state what {session {}} {n 0}} {
   if {$dir ne {}} { set dir [file normalize $dir] }
   set tok [incr campaign_live_n]
   dict set campaign_live $tok [dict create what $what dir $dir session $session \
-                                 n $n reasons [dict create] form $form byform $form]
+                                 n $n reasons [dict create] form $form byform $form \
+                                 stop 0 stopkill 0 at -1 id {} killed {}]
   return $tok
+}
+# ISSUE 1946: THE POINT UNDER WAY AND ITS SIMULATOR, written by
+# `ase::campaign_step` around its wait (`id` {} between two points), so a stop
+# can end the simulator of the point that runs and nothing else.
+proc ase::campaign_live_point {idx id} {
+  variable campaign_live
+  set late {}
+  dict for {tok e} $campaign_live {
+    dict set e at $idx
+    dict set e id $id
+    ## the repair pass: a stop asked while this point was being started (no
+    ## simulator known yet) ends it now, so no point starts after a stop
+    if {$id ne {} && [dict exists $e stopkill] && [dict get $e stopkill]
+        && [lsearch -exact [dict get $e killed] $idx] < 0} {
+      dict lappend e killed $idx
+      set late $id
+    }
+    dict set campaign_live $tok $e
+  }
+  if {$late ne {}} { catch {kill_running_cmds $late -9} }
+}
+# 1 when `state` is the state of a point (of a campaign under way, or of a
+# point being run again) whose simulator a stop ended (issue 1946, the repair
+# pass): asked by `ase::run_done` for the words of that run's end.
+proc ase::campaign_state_stopped {state} {
+  variable campaign_live
+  if {![dict size $campaign_live]} { return 0 }
+  set bd {}
+  catch {set bd [ase::campaign_bench_dir $state]}
+  if {$bd eq {}} { return 0 }
+  if {[scan [file tail [file normalize [ase::state_get $state rundir]]] shard-%d n] != 1} { return 0 }
+  set idx [expr {$n - 1}]
+  dict for {tok e} $campaign_live {
+    if {[dict get $e dir] eq $bd && [lsearch -exact [dict get $e killed] $idx] >= 0} { return 1 }
+  }
+  return 0
+}
+# STOP THE CAMPAIGN UNDER WAY (issue 1946): asked by the Campaign form's Stop
+# (ase::ui::camp_stop), by the box that asks when xschem is closed during a
+# campaign, and by a script whose campaign has no form. The campaign ends
+# after the point under way; with `kill` (the default) that point's simulator
+# is ended now, and the point is then a STOPPED one: not run, not failed
+# (ase::campaign_run_points). `session` names whose campaign, {} for whichever
+# runs. Answers the execute id that was ended, {} when no simulator ran (a
+# stop between two points) and when no campaign is under way.
+proc ase::campaign_stop {{session {}} {kill 1}} {
+  variable campaign_live
+  ## THE REPAIR PASS: A POINT BEING RUN AGAIN IS STOPPED THE SAME WAY (the entry
+  ## whose `what` is `point` was passed over: the box that asks at the close
+  ## promised a stop, stopped nothing and left the point's simulator running).
+  dict for {tok e} $campaign_live {
+    if {$session ne {} && [dict get $e session] ne $session} { continue }
+    dict set e stop 1
+    if {$kill} { dict set e stopkill 1 }
+    set id [dict get $e id]
+    set ended {}
+    if {$kill && $id ne {} && [info exists ::execute(pipe,$id)]} {
+      dict lappend e killed [dict get $e at]
+      set ended $id
+    }
+    dict set campaign_live $tok $e
+    if {$ended ne {}} { catch {kill_running_cmds $ended -9} }
+    return $ended
+  }
+  return {}
+}
+# What is under way now, for a box that asks (issue 1946): {} or
+# `{what campaign|point n <points> at <the point under way, -1 before the
+# first> session <key> sim <1 while that point's simulator runs>}`.
+proc ase::campaign_under_way {} {
+  variable campaign_live
+  dict for {tok e} $campaign_live {
+    set id [dict get $e id]
+    return [dict create what [dict get $e what] n [dict get $e n] \
+              at [dict get $e at] session [dict get $e session] \
+              sim [expr {$id ne {} && [info exists ::execute(pipe,$id)] ? 1 : 0}]]
+  }
+  return {}
+}
+# THE CLOSING PASS (issue 1946): THE INDEX SAYS "STOPPED" ALSO WHEN THE CLOSE
+# DOES NOT WAIT. `Stop it and close` waits until what it stopped has ended and
+# written its index; at its bound (ase::ui::campquit_close_when_ended) the
+# close ran with the stack still held, xschem ended, and the index named no
+# stopped point (a point run again even kept the row of the result it no longer
+# has). The stop was asked and the simulator ended, so the fact is known: this
+# writes it into the index file as the runner would, for every point a stop
+# ended (its row `-` from the exit code on, its name in the comment line).
+# Text only: no state is at hand here, and nothing may create a directory. A
+# runner that comes back later writes the same lines again. Answers how many
+# index files were written.
+proc ase::campaign_stop_note {} {
+  variable campaign_live
+  set n 0
+  dict for {tok e} $campaign_live {
+    set dir [dict get $e dir]
+    if {$dir eq {} || ![llength [dict get $e killed]]} { continue }
+    set p [file join $dir campaign index.tsv]
+    if {![file isfile $p]} { continue }
+    set ids {}
+    foreach i [dict get $e killed] { lappend ids [ase::campaign_shard_id $i] }
+    if {[catch {
+      set f [open $p r] ; set text [read $f] ; close $f
+      set mark [ase::campaign_index_stopped_mark]
+      set head {} ; set rows {} ; set named {} ; set xi -1 ; set hdr 0
+      foreach l [split [string trimright $text "\n"] "\n"] {
+        if {[string index $l 0] eq {#}} {
+          if {[string first $mark $l] == 0} {
+            set named [regexp -all -inline {shard-[0-9]+} [string range $l [string length $mark] end]]
+          } else { lappend head $l }
+          continue
+        }
+        set c [split $l \t]
+        if {!$hdr} {
+          set hdr 1
+          set xi [lsearch -exact $c exit]
+        } elseif {$xi >= 0 && [lsearch -exact $ids [lindex $c 0]] >= 0} {
+          set m [lrange $c 0 [expr {$xi - 1}]]
+          while {[llength $m] < [llength $c]} { lappend m - }
+          set l [join $m \t]
+          if {[lsearch -exact $named [lindex $c 0]] < 0} { lappend named [lindex $c 0] }
+        }
+        lappend rows $l
+      }
+      if {[llength $named]} { lappend head "$mark [join [lsort $named] { }]" }
+      set f [open $p w] ; puts -nonewline $f "[join [concat $head $rows] \n]\n" ; close $f
+    }]} { continue }
+    incr n
+  }
+  return $n
+}
+# 1 when a stop was asked of the campaign under way (ase::campaign_stop).
+proc ase::campaign_stop_asked {} {
+  variable campaign_live
+  dict for {tok e} $campaign_live {
+    if {[dict get $e what] eq {campaign} && [dict exists $e stop] && [dict get $e stop]} { return 1 }
+  }
+  return 0
+}
+# 1 when the simulator of point `idx` was ended by a stop.
+proc ase::campaign_point_stopped {idx} {
+  variable campaign_live
+  dict for {tok e} $campaign_live {
+    if {[dict exists $e killed] && [lsearch -exact [dict get $e killed] $idx] >= 0} { return 1 }
+  }
+  return 0
 }
 # THE THIRD PASS: `form` FOLLOWS THE WINDOW. A campaign the form started
 # (`byform`) can be stopped with the form's Stop for as long as its session has
@@ -32628,9 +32827,18 @@ proc ase::campaign_step {sim state netlist_text idx} {
     ::ase::echo "ase: campaign $tok did not start: $id" error
     return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0 started 0]
   }
+  ## issue 1946: the campaign under way knows which simulator is this point's
+  catch {ase::campaign_live_point $idx $id}
   set rc [ase::campaign_wait $id $tok \
             [expr {[ase::campaign_shard_timeout] * 1000}]]
+  catch {ase::campaign_live_point $idx {}}
   catch {dict unset campaign_fin $tok}
+  ## ISSUE 1946: A POINT WHOSE SIMULATOR A STOP ENDED IS STOPPED, NOT FAILED.
+  ## Only when it did not end well: a point that had finished before the stop
+  ## reached its simulator ran, and keeps its results.
+  if {$rc != 0 && [ase::campaign_point_stopped $idx]} {
+    return [dict create idx $idx exit $rc dir $dir netlist $nlpath timedout 0 stopped 1]
+  }
   if {$rc == 124} {
     ## ⚠ AND THE LOCK GOES WITH IT. `ase::run_done` is what normally clears the
     ## in-flight lock, and it fires on EOF -- which a killed process does not
@@ -32701,7 +32909,25 @@ proc ase::campaign_run {sim state netlist_text {onstep {}} {session {}}} {
   foreach l [ase::campaign_reason_lines [ase::campaign_live_end $live] $nran] {
     catch {::ase::echo $l error}
   }
+  ## issue 1946: a campaign that was stopped over a running point says so once,
+  ## in the words every place uses (a note: nothing failed)
+  catch {
+    set sl [ase::campaign_stopped_line $res]
+    if {$sl ne {}} { ::ase::echo $sl }
+  }
   return -options $opts $res
+}
+# The closing line of a campaign that a stop ended while a point ran (issue
+# 1946), from `ase::campaign_run`'s answer; {} for any other end.
+proc ase::campaign_stopped_line {res} {
+  if {![dict exists $res status] || [dict get $res status] ne {stopped}} { return {} }
+  if {![dict exists $res stopped] || ![llength [dict get $res stopped]]} { return {} }
+  set ids [dict get $res stopped]
+  set k [llength $ids]
+  return "ase: the campaign was stopped: [dict get $res ran] of its [dict get $res of]\
+ points ran, and [join $ids {, }] [expr {$k == 1 ? {was} : {were}}] stopped while\
+ [expr {$k == 1 ? {it} : {they}}] ran: [expr {$k == 1 ? {that point is} : {those points are}}]\
+ shown as not run (-), not as failed"
 }
 # 0 for a point whose run did not start (ase::campaign_step's answer), else 1.
 proc ase::campaign_step_started {r} {
@@ -32722,24 +32948,38 @@ proc ase::campaign_run_points {sim state netlist_text onstep n} {
   for {set i 0} {$i < $n} {incr i} { lappend rows [ase::campaign_index_row $sim $state $i {}] }
   ase::campaign_index_write $sim $state $rows
   set ran 0
+  ## issue 1946: the points a stop interrupted, by name
+  set stopped {}
   for {set i 0} {$i < $n} {incr i} {
     set r [ase::campaign_step $sim $state $netlist_text $i]
-    lset rows $i [ase::campaign_index_row $sim $state $i [dict get $r exit] \
-                    [ase::campaign_step_started $r]]
-    ase::campaign_index_write $sim $state $rows
-    incr ran
+    if {[dict exists $r stopped] && [dict get $r stopped]} {
+      ## ISSUE 1946: NOT RUN, NOT FAILED. The row is the one of a point that did
+      ## not run (`-`, issue 1939), the point is named in the index's comment
+      ## line, and it is not counted among the points that ran.
+      lset rows $i [ase::campaign_index_row $sim $state $i {}]
+      lappend stopped [ase::campaign_shard_id $i]
+    } else {
+      lset rows $i [ase::campaign_index_row $sim $state $i [dict get $r exit] \
+                      [ase::campaign_step_started $r]]
+      incr ran
+    }
+    ase::campaign_index_write $sim $state $rows $stopped
+    set verdict {}
     if {$onstep ne {}} {
       ## THE STOP SEAM. A callback answering `stop` ends the campaign HERE, with
       ## every completed shard on disk and an index that says which points never
       ## ran. Anything else continues.
       if {[catch {uplevel #0 [concat $onstep [list $i $n $r]]} verdict]} { set verdict {} }
-      if {$verdict eq {stop}} {
-        return [dict create status stopped rows $rows notes $notes refusals {} \
-                            ran $ran of $n]
-      }
+    }
+    ## issue 1946: ...and so does a stop asked of core (ase::campaign_stop),
+    ## which is the one a campaign with no form has
+    if {$verdict eq {stop} || [ase::campaign_stop_asked]} {
+      return [dict create status stopped rows $rows notes $notes refusals {} \
+                          ran $ran of $n stopped $stopped]
     }
   }
-  return [dict create status done rows $rows notes $notes refusals {} ran $ran of $n]
+  return [dict create status done rows $rows notes $notes refusals {} ran $ran of $n \
+                      stopped $stopped]
 }
 
 # ─── LOAD-TIME VALIDATION OF THE ADAPTER'S DECLARATION ──────────────────────
@@ -33904,12 +34144,28 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   }
   set old [ase::campaign_index_exits $sim $state]
   set unst [ase::campaign_index_unstarted $sim $state]
+  set stp {}
+  ## issue 1946: the names of the stopped points, of an index of this campaign
+  if {[lindex [ase::campaign_index_read $state] 0] eq [ase::campaign_index_header $sim $state]} {
+    set stp [ase::campaign_index_stopped $state]
+  }
   ## issue 1939: the point holds the stack while it runs, as a campaign does
   set live [ase::campaign_live_begin $asked point $session $n]
   set rc [catch {ase::campaign_step $sim $state $netlist_text $idx} r opts]
   ase::campaign_live_end $live
   if {$rc} { return -options $opts $r }
-  dict set old [ase::campaign_shard_id $idx] [dict get $r exit]
+  ## ISSUE 1946, THE REPAIR PASS: A POINT RUN AGAIN THAT A STOP INTERRUPTED IS A
+  ## STOPPED POINT: not run, not failed. Its row says `-` (the results it held
+  ## went when this run started, as for every run) and it is named as stopped.
+  set rstopped [expr {[dict exists $r stopped] && [dict get $r stopped] ? 1 : 0}]
+  if {$rstopped} {
+    catch {dict unset old [ase::campaign_shard_id $idx]}
+    lappend stp [ase::campaign_shard_id $idx]
+    catch {::ase::echo "ase: [ase::campaign_shard_id $idx] was stopped while it ran\
+ again: that point is shown as not run (-), not as failed"}
+  } else {
+    dict set old [ase::campaign_shard_id $idx] [dict get $r exit]
+  }
   set rows {}
   for {set i 0} {$i < $n} {incr i} {
     set sid [ase::campaign_shard_id $i]
@@ -33918,9 +34174,15 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
     ## issue 1939, the second pass: the point just run says itself whether it
     ## started; another point keeps what the index said of it
     set st1 [expr {$i == $idx ? [ase::campaign_step_started $r] : ![dict exists $unst $sid]}]
+    if {$i == $idx && $rstopped} { set ec {} }
     lappend rows [ase::campaign_index_row $sim $state $i $ec $st1]
   }
-  ase::campaign_index_write $sim $state $rows
+  ## issue 1946: the points a stop interrupted stay named, but for the one run
+  ## again now (ase::campaign_index_text keeps a name only beside a `-`)
+  ase::campaign_index_write $sim $state $rows $stp
+  if {$rstopped} {
+    return [dict create status stopped idx $idx exit [dict get $r exit] refusals {} stopped 1]
+  }
   return [dict create status done idx $idx exit [dict get $r exit] refusals {}]
 }
 

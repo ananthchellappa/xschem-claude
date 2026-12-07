@@ -22699,6 +22699,12 @@ proc ase::ui::door_refused {key msg {noted 0} {keep 0}} {
   }
   catch {ase::ui::status_why $key $msg}
   catch {ase::ui::status_front $key}
+  ## issue 1946 (after issue 1948's raise above, and at idle, so it comes last):
+  ## a refusal said while a Campaign form's campaign runs brings
+  ## windows forward (the Command window; the session window); the form goes
+  ## back above them, so the Stop the sentence names can be pressed, unless it
+  ## would then lie over this sentence (ase::ui::camp_front_later)
+  catch {ase::ui::camp_front_later $key}
   return $msg
 }
 # ISSUE 1948 -- WHAT THE BAR SHOWED WHEN A SENTENCE OF ISSUE 1933'S ENTRIES WENT UP
@@ -26698,7 +26704,16 @@ proc ase::ui::lbl_camp_done {n ok bad} {
 # THE SHARD RUNNER ABOVE A `.control` LOOP FOR. It is true by construction: each
 # point is its own process writing into its own directory, and `index.tsv` is
 # rewritten after every shard rather than once at the end.
-proc ase::ui::lbl_camp_stopped {ran n} {
+proc ase::ui::lbl_camp_stopped {ran n {stopped 0} {bad 0}} {
+  ## issue 1946: a point that Stop interrupted is said as stopped, not failed
+  ## (kept shorter than the sentence below: the form is as wide as this line
+  ## asks, and a longer one widened it under the user's hand; row W1c)
+  ## THE REPAIR PASS: THE SAME THREE FIGURES AS THE LINE ABOVE THE TABLE OF
+  ## Campaign Results (ran, failed, stopped). It said `1 stopped, not failed`,
+  ## also when an earlier point HAD failed, beside a red `Status: Error`.
+  if {$stopped > 0} {
+    return "stopped after $ran of $n — $bad failed, $stopped stopped"
+  }
   return "stopped after $ran of $n — every completed point is kept"
 }
 proc ase::ui::lbl_camp_norun {} {
@@ -26756,7 +26771,13 @@ proc ase::ui::lbl_campres_running {k n} {
   return "Running: $k of $n [ase::sim_plural $n point points] done. A point\
  not run yet shows -."
 }
-proc ase::ui::lbl_campres_of {when ran n bad} {
+proc ase::ui::lbl_campres_of {when ran n bad {stopped 0}} {
+  ## issue 1946: ...and how many a Stop interrupted (they show - like a point
+  ## that did not run); nothing is added for a run with none
+  if {$stopped > 0} {
+    return "The run written $when: $ran of $n [ase::sim_plural $n point points]\
+ ran, $bad failed, $stopped stopped while it ran (shown as -)."
+  }
   return "The run written $when: $ran of $n [ase::sim_plural $n point points]\
  ran, $bad failed."
 }
@@ -27791,7 +27812,10 @@ proc ase::ui::camp_step {key st i n r} {
       [ase::ui::camp_coords $key $st [expr {$i + 1}]]]
   }
   set dlg($key,camp,at) [expr {$i + 1}]
-  if {[dict exists $r exit] && [dict get $r exit] != 0} {
+  if {[dict exists $r stopped] && [dict get $r stopped]} {
+    ## issue 1946: a point that Stop interrupted did not run and did not fail
+    incr dlg($key,camp,stopped)
+  } elseif {[dict exists $r exit] && [dict get $r exit] != 0} {
     incr dlg($key,camp,bad)
   } else {
     incr dlg($key,camp,ok)
@@ -27804,6 +27828,214 @@ proc ase::ui::camp_step {key st i n r} {
   catch {update}
   if {[info exists dlg($key,camp,stop)] && $dlg($key,camp,stop)} { return stop }
   return {}
+}
+
+# ═══ ISSUE 1946: THE FORM IN FRONT, AND THE BOX THAT ASKS ═══════════════════
+#
+# THE FORM STAYS ABOVE THE WINDOWS ITS RUN RAISES (the user's ruling of 7
+# December 2026: "The form stays in front while its campaign runs"). `Run
+# Campaign` brings the design window forward (ase::ui::route_design) and a
+# refusal said meanwhile may bring the Command window or the session window
+# forward; with the user's window positions the form, `Stop` with it, then lay
+# behind them. The form is raised again AFTER each of those raises (after a
+# refusal only where it does not cover the sentence:
+# ase::ui::camp_front_later), and at no other time: a window the user brings
+# over the form by hand stays over it.
+# A plain `raise`: the keyboard stays where it is. A form that was minimized
+# stays so. A box that asks (a grab, or the box of ase::ui::campquit_ask) is
+# put back above the form.
+proc ase::ui::camp_front {key} {
+  variable dlg
+  set w [ase::ui::camp_win $key]
+  if {$w eq {}} { return 0 }
+  if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} { return 0 }
+  if {![winfo ismapped $w]} { return 0 }
+  catch {raise $w}
+  foreach b [ase::ui::camp_front_boxes $w] { catch {raise $b} }
+  return 1
+}
+# The toplevels that ask something now and must stay above the form `w`.
+proc ase::ui::camp_front_boxes {w} {
+  set out {}
+  set g {}
+  catch {set g [grab current]}
+  if {$g ne {} && [winfo exists $g]} {
+    set gt [winfo toplevel $g]
+    if {$gt ne $w} { lappend out $gt }
+  }
+  set b [ase::ui::campquit_win]
+  if {[winfo exists $b] && [lsearch -exact $out $b] < 0} { lappend out $b }
+  return $out
+}
+# AFTER A REFUSAL (ase::ui::door_refused, for the session `speaker`): every form
+# whose campaign runs is put back in front, WHEN THE DOOR THAT SPOKE HAS
+# RETURNED (a door may bring the Command window forward after its sentence:
+# ase::run_ciw_raise), AND NOT OVER THE SENTENCE. Measured in the user's form
+# at 1920x1080 and at 1366x768: the form lies over the right end of the
+# session window's line over the status bar, so a form raised there covered
+# the sentence the user had just been given. There the windows stay as the
+# door left them, and the sentence's own cure (Simulation > Campaign…) brings
+# the form forward.
+proc ase::ui::camp_front_later {speaker} {
+  variable dlg
+  variable wins
+  set any 0
+  foreach key [dict keys $wins] {
+    if {[info exists dlg($key,camp,running)] && $dlg($key,camp,running)} { set any 1 }
+  }
+  if {!$any} { return 0 }
+  after cancel [list ase::ui::camp_front_all $speaker]
+  after idle [list ase::ui::camp_front_all $speaker]
+  return 1
+}
+proc ase::ui::camp_front_all {{speaker {}}} {
+  variable dlg
+  variable wins
+  set k 0
+  catch {update idletasks}
+  foreach key [dict keys $wins] {
+    if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} { continue }
+    if {$speaker ne {} && [ase::ui::camp_front_covers $key $speaker]} { continue }
+    incr k [ase::ui::camp_front $key]
+  }
+  return $k
+}
+# 1 when the Campaign form of `key`, in front, would lie over the line over the
+# status bar of the session window of `speaker` (the sentence it shows now).
+proc ase::ui::camp_front_covers {key speaker} {
+  variable wins
+  set w [ase::ui::camp_win $key]
+  if {$w eq {} || ![dict exists $wins $speaker]} { return 0 }
+  set l [dict get $wins $speaker].why
+  if {![winfo exists $l] || ![winfo ismapped $l]} { return 0 }
+  set ax0 [winfo rootx $w] ; set ay0 [winfo rooty $w]
+  set ax1 [expr {$ax0 + [winfo width $w]}] ; set ay1 [expr {$ay0 + [winfo height $w]}]
+  set bx0 [winfo rootx $l] ; set by0 [winfo rooty $l]
+  set bx1 [expr {$bx0 + [winfo width $l]}] ; set by1 [expr {$by0 + [winfo height $l]}]
+  return [expr {$ax0 < $bx1 && $bx0 < $ax1 && $ay0 < $by1 && $by0 < $ay1 ? 1 : 0}]
+}
+
+# THE BOX THAT ASKS WHEN XSCHEM IS CLOSED WHILE A CAMPAIGN RUNS (the user's
+# ruling of 7 December 2026: "Ask before closing while a campaign runs. A box
+# that says a campaign is running, with the choice to let it finish"). The
+# main window's close button and File > Quit ended the process at once, and
+# the campaign with it. They ask here first (campaign_close_ask, xschem.tcl).
+#
+# NOT MODAL, ON PURPOSE: a modal box waits in an event loop of its own, on top
+# of the campaign's wait, and the campaign could not go on to its next point
+# until the box was answered. This one is a window with two buttons; the
+# campaign runs on behind it.
+#   `Let it finish`      the box goes; xschem stays open and the campaign goes
+#                        on. Nothing closes later by itself: the box says so.
+#   `Stop it and close`  the campaign is stopped as Stop stops it (the point
+#                        under way is ended and reads as not run, the points
+#                        that ended keep their results: ase::campaign_stop),
+#                        then the close goes on as it always did, with its
+#                        questions about unsaved edits.
+# `xschem exit` from a script does not come here and is never held.
+proc ase::ui::campquit_win {} { return .asecampquit }
+proc ase::ui::lbl_campquit_title  {} { return {A campaign is running} }
+proc ase::ui::lbl_campquit_finish {} { return {Let it finish} }
+proc ase::ui::lbl_campquit_close  {} { return {Stop it and close} }
+proc ase::ui::lbl_campquit_text {live} {
+  ## the repair pass: NO POINT NUMBER. The box is written once and the campaign
+  ## goes on behind it: a number was the point that had ended when the box came
+  ## up between two points, and stood still afterwards.
+  set point [expr {[dict exists $live what] && [dict get $live what] eq {point}}]
+  if {$point} {
+    set head {A point of a campaign is being run again.}
+    set it {the point}
+  } else {
+    set head {A campaign is running.}
+    set it {the campaign}
+  }
+  return "$head\n\n[ase::ui::lbl_campquit_finish]: nothing is closed and $it\
+ goes on. Close again when it has ended; nothing closes by itself.\n\n[ase::ui::lbl_campquit_close]:\
+ $it is stopped first (the point that is running reads as not run, -,\
+ and the points that have ended keep their results), then the window closes\
+ as it does at any other time."
+}
+namespace eval ase::ui { variable campquit ; array set campquit {agreed 0 door {}} }
+# 1: the close goes on (nothing is under way, the answer was given, or there
+# is no window to ask in). 0: the box is up and the close waits for it;
+# `door` is the script that closes, run again by `Stop it and close`.
+proc ase::ui::campquit_ask {door} {
+  variable campquit
+  if {$campquit(agreed)} { return 1 }
+  set live {}
+  catch {set live [ase::campaign_under_way]}
+  if {$live eq {}} { return 1 }
+  if {[info commands winfo] eq {}} { return 1 }
+  set campquit(door) $door
+  set b [ase::ui::campquit_win]
+  if {[winfo exists $b]} { catch {raise $b} ; return 0 }
+  toplevel $b
+  wm title $b [ase::ui::lbl_campquit_title]
+  catch {wm transient $b .}
+  wm protocol $b WM_DELETE_WINDOW [list ase::ui::campquit_answer finish]
+  label $b.msg -text [ase::ui::lbl_campquit_text $live] -justify left -anchor w \
+    -wraplength 440 -padx 14 -pady 12
+  frame $b.btns
+  button $b.btns.finish -text [ase::ui::lbl_campquit_finish] -default active \
+    -command [list ase::ui::campquit_answer finish]
+  button $b.btns.close -text [ase::ui::lbl_campquit_close] \
+    -command [list ase::ui::campquit_answer close]
+  pack $b.btns.finish $b.btns.close -side left -padx 8 -pady 8
+  pack $b.msg -side top -fill x
+  pack $b.btns -side bottom
+  bind $b <Escape> [list ase::ui::campquit_answer finish]
+  bind $b <Return> [list ase::ui::campquit_answer finish]
+  ## over the main window, whole on the screen
+  catch {
+    update idletasks
+    set bw [winfo reqwidth $b] ; set bh [winfo reqheight $b]
+    set x [expr {[winfo rootx .] + ([winfo width .] - $bw) / 2}]
+    set y [expr {[winfo rooty .] + ([winfo height .] - $bh) / 3}]
+    set x [expr {max(0, min($x, [winfo screenwidth .] - $bw - 10))}]
+    set y [expr {max(0, min($y, [winfo screenheight .] - $bh - 50))}]
+    wm geometry $b +$x+$y
+  }
+  catch {raise $b}
+  catch {focus $b.btns.finish}
+  return 0
+}
+proc ase::ui::campquit_drop {} {
+  set b [ase::ui::campquit_win]
+  if {[winfo exists $b]} { catch {destroy $b} }
+}
+proc ase::ui::campquit_answer {how} {
+  variable campquit
+  ase::ui::campquit_drop
+  if {$how ne {close}} { return finish }
+  catch {ase::campaign_stop {} 1}
+  ## THE REPAIR PASS: THE CLOSE WAITS UNTIL WHAT WAS STOPPED HAS ENDED. The stop
+  ## ends the simulator; the campaign (or the point run again) then writes its
+  ## index, with the stopped point named, when this handler has returned. The
+  ## close used to run at once, from inside this handler: xschem ended before
+  ## that line was written, and during `Re-run Point` nothing was stopped at all.
+  after 20 [list ase::ui::campquit_close_when_ended $campquit(door) [clock milliseconds]]
+  return close
+}
+# The close of `Stop it and close`: run when nothing is under way any more, or
+# after a bound (a simulator that does not end is not waited for).
+proc ase::ui::campquit_close_wait_ms {} { return 8000 }
+proc ase::ui::campquit_close_when_ended {door t0} {
+  variable campquit
+  set live {}
+  catch {set live [ase::campaign_under_way]}
+  if {$live ne {} && [clock milliseconds] - $t0 < [ase::ui::campquit_close_wait_ms]} {
+    after 50 [list ase::ui::campquit_close_when_ended $door $t0]
+    return 0
+  }
+  ## the closing pass: at the bound the stack is still held and xschem may end
+  ## now; the index is told what the runner would have written
+  ## (ase::campaign_stop_note)
+  if {$live ne {}} { catch {ase::campaign_stop_note} }
+  set campquit(agreed) 1
+  set rc [catch {uplevel #0 $door} r]
+  ## still here: the close itself was answered Cancel (an unsaved sheet)
+  set campquit(agreed) 0
+  return 1
 }
 
 # STOP. Sets the flag the step callback reads AND kills the shard that is
@@ -27819,20 +28051,27 @@ proc ase::ui::camp_step {key st i n r} {
 proc ase::ui::camp_stop {key} {
   variable dlg
   if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} {
+    ## issue 1946, the repair pass: a point of this session that is being run
+    ## again (`Re-run Point`) is stopped as a campaign's point is
+    set u {}
+    catch {set u [ase::campaign_under_way]}
+    if {$u ne {} && [dict get $u what] eq {point} && [dict get $u session] eq $key} {
+      set id {}
+      catch {set id [ase::campaign_stop $key]}
+      return $id
+    }
     catch {::ase::echo [ase::ui::lbl_camp_norun]}
     return {}
   }
   set dlg($key,camp,stop) 1
   ## issue 1939, the second pass: the form says that the stop was asked for
   catch {ase::ui::camp_progress_now $key}
+  ## ISSUE 1946: CORE ENDS THE SIMULATOR OF THE POINT UNDER WAY AND NOTES THAT
+  ## POINT AS STOPPED (ase::campaign_stop), so the index, the count and the
+  ## status read "stopped", not "failed". The id is the one the campaign's own
+  ## step was handed by `ase::run_deck`: nothing else is ended.
   set id {}
-  catch {
-    set st $dlg($key,camp,state)
-    set sst [ase::campaign_shard_state [ase::ui::camp_sim $key] $st \
-               $dlg($key,camp,at)]
-    set id [ase::run_in_flight [ase::run_lock_key $sst]]
-  }
-  if {$id ne {}} { catch {kill_running_cmds $id -9} }
+  catch {set id [ase::campaign_stop $key]}
   return $id
 }
 
@@ -28157,6 +28396,7 @@ proc ase::ui::camp_run {key} {
   set dlg($key,camp,at) 0
   set dlg($key,camp,ok) 0
   set dlg($key,camp,bad) 0
+  set dlg($key,camp,stopped) 0
   set dlg($key,camp,state) $st
   ase::ui::camp_sync $key
   ase::ui::camp_progress $key \
@@ -28166,12 +28406,17 @@ proc ase::ui::camp_run {key} {
   ## here (its rows become this campaign's points, none run yet), through every
   ## point (ase::ui::camp_step) to the end, three lines down.
   catch {ase::ui::campres_follow $key start}
+  ## ISSUE 1946: THE FORM STAYS ABOVE THE WINDOWS ITS RUN RAISED (the design
+  ## window, by ase::ui::route_design above), so Stop and the progress are in
+  ## reach while the campaign runs (ase::ui::camp_front).
+  catch {ase::ui::camp_front $key}
   set res {}
   set rc [catch {ase::campaign_run [ase::ui::camp_sim $key] $st $nl \
             [list ase::ui::camp_step $key $st] $key} res]
   set dlg($key,camp,running) 0
   catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
   catch {ase::ui::campres_follow $key end}
+  catch {ase::ui::campquit_drop}    ;# issue 1946: the box that asked says nothing true now
   ## ⚠ THE DIALOG MAY HAVE BEEN CLOSED WHILE THE CAMPAIGN RAN -- `camp_cancel`
   ## sets the stop flag and destroys the window, and the loop then finishes its
   ## current point and returns here with nothing to paint. Every write below
@@ -28187,7 +28432,9 @@ proc ase::ui::camp_run {key} {
   catch {set ran [dict get $res ran]}
   catch {set of  [dict get $res of]}
   if {[dict exists $res status] && [dict get $res status] eq {stopped}} {
-    ase::ui::camp_progress $key [ase::ui::lbl_camp_stopped $ran $of]
+    set nstp 0
+    catch {set nstp [llength [dict get $res stopped]]}
+    ase::ui::camp_progress $key [ase::ui::lbl_camp_stopped $ran $of $nstp $dlg($key,camp,bad)]
   } else {
     ase::ui::camp_progress $key [ase::ui::lbl_camp_done $of \
       $dlg($key,camp,ok) $dlg($key,camp,bad)]
@@ -28329,7 +28576,16 @@ proc ase::ui::campres_run_line {key rows} {
     set when [clock format [file mtime [ase::campaign_index_path \
       [ase::session_state $key]]] -format {%Y-%m-%d %H:%M:%S}]
   }
-  return [ase::ui::lbl_campres_of $when $ran $n $bad]
+  ## issue 1946: the points a Stop interrupted, as the index names them, and
+  ## only those whose row still says `-`
+  set stp 0
+  catch {
+    set ids [ase::campaign_index_stopped [ase::session_state $key]]
+    foreach r [lrange $rows 1 end] {
+      if {$e >= 0 && [lindex $r $e] eq {-} && [lsearch -exact $ids [lindex $r 0]] >= 0} { incr stp }
+    }
+  }
+  return [ase::ui::lbl_campres_of $when $ran $n $bad $stp]
 }
 # THE PICKS OF THE WINDOW (Column, X, Y) AGAINST THE COLUMNS IT NOW HAS: a
 # pick that still names a column is the user's and stays; one that does not
@@ -29297,6 +29553,24 @@ proc ase::ui::campres_rerun {key} {
     set r0 [lindex [dict get $res refusals] 0]
     ase::ui::campres_refused $key [ase::ui::camp_refusal_text $r0] check [lindex $r0 0]
     return $res
+  }
+  ## ISSUE 1946, THE CLOSING PASS: A POINT RUN AGAIN THAT WAS STOPPED (the box at
+  ## the close, answered Cancel at the editor's question; a script's stop). The
+  ## session window said nothing of it. It now reads what it reads after the
+  ## form's own Stop of a campaign (ase::ui::camp_run): `Ready` on green, or
+  ## `Error` when a point of the campaign failed, and no line. The status word
+  ## is the run's (ase::ui::set_status), as there.
+  if {[dict get $res status] eq {stopped}} {
+    set bad 0
+    catch {
+      set rows [ase::ui::campres_rows $key]
+      set e [ase::ui::campres_exit_col [lindex $rows 0]]
+      foreach r [lrange $rows 1 end] {
+        set x [lindex $r $e]
+        if {$e >= 0 && $x ne {-} && $x ne {} && $x ne {0}} { incr bad }
+      }
+    }
+    catch {ase::ui::set_status $key [expr {$bad ? {fail} : {ok}}]}
   }
   ase::ui::campres_refresh $key
   return $res

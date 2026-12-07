@@ -827,6 +827,9 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   set w2next [t_until {expr {[ase::ui::run_busy $::gkey] eq {} && [lindex [t_tally] 1] >= 1}} 60000]
   t_until {expr {[$::gtop.status.stat cget -text] ne {Status: Running}}} 20000
   set W2RUN "point N of 4 — running   (rload=V)"
+  ## issue 1946 (the user's ruling of 7 December 2026): the point that this Stop
+  ## interrupts while its simulator runs is said as stopped, not failed, in the
+  ## form's line; test_ase_campaign_stop_and_front_1946 holds the rest.
   check "W2 Simulation > Campaign… picked again while a campaign of four points runs: the\
  form shows the point that runs, Run Campaign greyed and Stop live; the Delete key and\
  a double click on the axis table leave the axis and open no editor; a click on the\
@@ -839,7 +842,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     [list $::t_pressed $w2v $w2rest $w2form $w2next [t_says $gkey $gtop] [lindex [t_tally] 1] $::t_bg] \
     [list [list [list $W2RUN disabled normal] {1 0} 1 {Status: Running} [list {Status: Error} $S_RUN] \
                 [list "$W2RUN   stop asked" disabled normal] [list "$W2RUN   stop asked" disabled normal] 1] \
-          {stopped 1} - [list "stopped after N of 4 — every completed point is kept" normal disabled] \
+          {stopped 1} - [list "stopped after N of 4 — 0 failed, 1 stopped" normal disabled] \
           1 {{Status: Ready} {}} 1 {}]
 
   ## W5: CANCEL OF THE FORM, THEN THE FORM OPENED AGAIN (the second pass). Cancel asks

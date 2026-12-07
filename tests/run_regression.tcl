@@ -329,6 +329,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_window_opens_inside_screen_1955" \
                  "headless/test_ase_status_bar_says_it_1948" \
+                 "headless/test_ase_campaign_stop_and_front_1946" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_campaign_says_why_1947` IS IN BOTH LISTS, registered in the change
 ## that creates it (issue 1947: while a campaign runs, Load State of its own session and a
@@ -349,6 +350,13 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## that works puts back what the bar showed). This arm runs the rows that ask the core
 ## (the D rows: the sentences, what must still pass, nothing tried in advance); it prints
 ## one lowercase `skip:` line for the rows that read the status bar and the windows.
+## `headless/test_ase_campaign_stop_and_front_1946` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1946: a point that Stop interrupts is stopped, not failed;
+## the Campaign form stays above the windows its run raises; the main window's close asks
+## while a campaign runs). This arm runs what needs no window: a script's stop, the index
+## file read from disk, what the Command window is told, an index file written before. The
+## rows that press the form, read the stacking and answer the box print one `skip:` line
+## here and run on the display arm.
 ## `headless/test_ase_campaign_while_running_1939` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1939: while a campaign runs, Netlist and Run, Run and a
 ## second campaign are refused; the index file says `-` for a point that did not run; a
@@ -1780,6 +1788,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_form_follows_1940" \
                  "headless/test_window_opens_inside_screen_1955" \
                  "headless/test_ase_status_bar_says_it_1948" \
+                 "headless/test_ase_campaign_stop_and_front_1946" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_window_opens_inside_screen_1955` IS ALSO IN `hcases` (see the note
 ## there): this arm gives a saved place back through `set_geom`, saves through

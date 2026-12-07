@@ -17094,6 +17094,7 @@ proc setup_tabbed_interface {} {
   # restore non tabbed window close function for main window
   } else {
     wm protocol . WM_DELETE_WINDOW {
+     if {[campaign_close_ask [wm protocol . WM_DELETE_WINDOW]]} {
       set old  [xschem get current_win_path]
       save_ctx $old
       restore_ctx .drw
@@ -17104,6 +17105,7 @@ proc setup_tabbed_interface {} {
       restore_ctx $old
       housekeeping_ctx
       xschem new_schematic switch $old
+     }
     }
   }
 }
@@ -17900,11 +17902,23 @@ proc menu_window_current {{win {}}} {
   return {}
 }
 
+# Issue 1946: the main window's close button and File > Quit ask first while an ASE-L campaign
+# runs (the box of ase::ui::campquit_ask, src/ase_window.tcl): they ended the process at once,
+# and the campaign with it. Returns 1 when the close goes on, 0 when the box was put up; $again
+# is the script the box runs when its answer is to close. Anything that goes wrong here lets
+# the close go on, as before. `xschem exit` typed or run by a script does not ask.
+proc campaign_close_ask {again} {
+  if {[info commands ase::ui::campquit_ask] eq {}} { return 1 }
+  if {[catch {ase::ui::campquit_ask $again} go]} { return 1 }
+  return [expr {$go ? 1 : 0}]
+}
+
 # The main window's close button with the tabbed interface on (the script of its window manager
 # delete request). It used to be a bare `xschem exit closewindow`. If xschem is still running
 # afterwards and the window that was current is still open, that window is current again, as it
 # is after the same button with the tabbed interface off.
 proc main_window_close {} {
+  if {![campaign_close_ask main_window_close]} return
   set old [main_window_current]
   xschem exit closewindow
   if {$old eq {}} return
@@ -17954,6 +17968,9 @@ proc quit_xschem { {force {}}} {
     }
     return
   }
+
+  # Issue 1946: a campaign of ASE-L is running: ask before anything is closed
+  if {$force eq {} && ![campaign_close_ask quit_xschem]} return
 
   # Interactive quit (force not preset): walk up the current window's hierarchy with
   # per-cell prompts first. Only force the teardown when this is the sole window, so
@@ -20645,6 +20662,7 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
     wm protocol $rootwin WM_DELETE_WINDOW main_window_close ;# issue 1720: see main_window_close
   } else {
     wm protocol $rootwin WM_DELETE_WINDOW {
+      if {[campaign_close_ask [wm protocol . WM_DELETE_WINDOW]]} {
        set old  [xschem get current_win_path]
        save_ctx $old
        restore_ctx .drw
@@ -20655,6 +20673,7 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
        restore_ctx $old
        housekeeping_ctx
        xschem new_schematic switch $old
+      }
     }
   }
   # Issue 1720: a menu of a separate window acts on THAT window. `File > Close schematic` is

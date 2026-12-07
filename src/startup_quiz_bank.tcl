@@ -2686,6 +2686,56 @@ startup_quiz::add ase-wheel-leaves-dropdowns {
          && ![P_has src/ase_window.tcl {bind TCombobox <}]}
 }
 
+# Issue 1946: a campaign's own run. A topic of its own (ASE-L campaigns is full).
+startup_quiz::add campaign-stop-is-not-failed {
+  type mc  kind howto  topic {A campaign under way}
+  q   {You press Stop in the Campaign form of ASE-L while a point's simulator runs. How
+       does that point read afterwards?}
+  a   {{As not run: - in Campaign Results and in the index file, counted as stopped}
+       {As failed, with the simulator's exit code}
+       {It is taken out of the table}
+       {As run, with the values of the run before}}
+  ok  0
+  why {A point you stopped is stopped, not failed: its row shows -, the line above the
+       table of Campaign Results and the form count it as stopped, and the session
+       window reads Error only when a point really failed. Re-run Point runs it again.}
+  proof {[P_proc ::ase::campaign_stop] && [P_proc ::ase::campaign_index_stopped]
+         && [P_body ::ase::ui::camp_stop {ase::campaign_stop $key}]
+         && [string match {*0 failed, 1 stopped} [ase::ui::lbl_camp_stopped 1 4 1]]
+         && [string match {*0 failed, 1 stopped while it ran (shown as -).} [ase::ui::lbl_campres_of x 1 4 0 1]]
+         && [ase::ui::lbl_campres_of x 1 4 0] eq [ase::ui::lbl_campres_of x 1 4 0 0]}
+}
+startup_quiz::add campaign-form-stays-in-front {
+  type tf  kind shipped  topic {A campaign under way}
+  q   {Run Campaign in ASE-L brings the schematic window forward, and the Campaign form,
+       with its Stop button, then stays above it.}
+  ok  true
+  why {The form is raised again after the windows its run raises, so Stop and the
+       progress stay in reach. It does not take the keyboard, and a window you bring
+       over it by hand stays there.}
+  proof {[P_proc ::ase::ui::camp_front] && [P_body ::ase::ui::camp_run {ase::ui::camp_front $key}]
+         && [P_body ::ase::ui::door_refused {ase::ui::camp_front_later $key}]
+         && ![P_body ::ase::ui::camp_front {focus}]}
+}
+startup_quiz::add campaign-close-asks {
+  type mc  kind howto  topic {A campaign under way}
+  q   {An ASE-L campaign is running and you press the close button of xschem's main
+       window. What happens?}
+  a   {{A box asks: Let it finish, or Stop it and close}
+       {xschem closes at once and the campaign ends with it}
+       {Nothing: the button is dead until the campaign has ended}
+       {The campaign is paused and goes on at the next start}}
+  ok  0
+  why {Let it finish closes nothing and the campaign goes on; close again when it has
+       ended. Stop it and close stops the campaign as Stop does, then closes. File > Quit
+       asks the same; xschem exit in a script is not held.}
+  proof {[P_proc ::campaign_close_ask] && [P_proc ::ase::ui::campquit_ask]
+         && [P_body ::main_window_close {campaign_close_ask main_window_close}]
+         && [P_body ::quit_xschem {campaign_close_ask quit_xschem}]
+         && [ase::ui::lbl_campquit_finish] eq {Let it finish}
+         && [ase::ui::lbl_campquit_close] eq {Stop it and close}}
+}
+
 # Issue 1929. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add campaign-relative-include {
   type tf  kind myth  topic {ASE-L campaigns}
