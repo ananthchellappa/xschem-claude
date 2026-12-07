@@ -27,7 +27,9 @@
 #       notion, and that the session's own environment is put back
 #   E   which line of a failed run's output is quoted: texts the two
 #       simulators wrote (kept in this file as they wrote them), a run that
-#       ended well, a process that was killed, the length bound
+#       ended well, a process that was killed, the length bound, and outputs
+#       in which no line is an error line (E5, E6: nothing is quoted, and a
+#       note is never taken for the complaint under it)
 #   S   the two lines about the seed: not said for a run that failed before
 #       either read-back channel spoke; said for a failed run whose channels
 #       spoke and for a run that ended well
@@ -44,7 +46,11 @@
 #       full in the lone device's deck (O1, no simulator), and the device is
 #       then solved (O2, needs the simulator and the tree's sky130 models)
 #   G   the same through the Campaign form and the Campaign Results window
-#       (need a display and the simulator)
+#       (need a display and the simulator), and a run stopped with Stop (G4)
+#
+# Row A9 reads the line of a point's log header back through a shell; row R8
+# reads the session's variable before the suite itself touches it again; row
+# R13 is a run its own control lines end with `quit 3`.
 #
 # Every R row passes with either simulator first on PATH; the banner line says
 # which one it was.
@@ -200,6 +206,16 @@ unset -nocomplain ::env(Q1929_KEPT) ::env(Q1929_FRESH)
 check {A7 the variables are in the environment only while the child is started: set, then put back as they were (a value the session had comes back, a variable it did not have is gone)} \
   [list $a7_mid $a7_after] \
   [list [list {set /x/y} new 1] [list $a7_before old 0]]
+set a9 {}
+foreach v [list /a/b "'/a b/bench' /u/d" "/a/b /u/it's mine"] {
+  set t [q_ans ase::run_env_text [dict create $Q_VAR $v]]
+  set back NOSH
+  catch {set back [exec sh -c "$t; printf %s \"\$$Q_VAR\""]}
+  lappend a9 [expr {$back eq $v}]
+}
+lappend a9 [q_ans ase::run_env_text [dict create $Q_VAR /a/b]]
+check {A9 the line a point's log header carries is one a shell reads back unchanged: a plain directory stays as it is, a value with a blank (a quoted run directory, the session's own value after ours) and one with a quote of its own come back whole when the line is put in front of a command} \
+  $a9 [list 1 1 1 "$Q_VAR=/a/b"]
 check {A8 the seed note's reader looks where the point's simulator looks: the point's folder first, the bench's run directory second} \
   [lrange [q_ans ase::run_seed_dirs $a_pt] 0 1] \
   [list [file join $a_dir campaign shard-0002] [file normalize $a_dir]]
@@ -262,6 +278,22 @@ check {E2 no line is quoted for a process that was killed (it wrote none), for a
         [q_ans ase::run_first_error ngspice $E_NOINC 0] \
         [q_ans ase::run_first_error ngspice "ERROR: fatal error in ngspice, exit(1)\n\nNote: Compatibility modes selected: hs a\n" 1]] \
   [list {} {} {} {}]
+## E5 (the close pass): an output in which no line is an error line by the
+## adapter's rule. Each is given with and without the simulator's closing line.
+set E_CLOSE "\nERROR: fatal error in ngspice, exit(1)\n"
+set e5 {}
+foreach t [list "Note: Compatibility modes selected: hs a\n\nCircuit: * t\n" \
+                "Warning: an error was avoided here\nNo. of Data Rows : 1\n" \
+                "error = 5.000000e-01\nv(error) = 5.000000e-01\n" \
+                "Index   time            error\n0\t0.000000e+00\t5.000000e-01\n" \
+                {}] {
+  lappend e5 [q_ans ase::run_first_error ngspice $t 1] [q_ans ase::run_first_error ngspice "$t$E_CLOSE" 3]
+}
+check {E5 a run that ended with a non-zero exit and whose output holds no error line (a note, a warning that holds the word error, a print of a net named error, a table of printed rows, nothing at all; each with and without the simulator's closing line): nothing is quoted} \
+  [lsort -unique $e5] {{}}
+check {E6 a note first and the complaint after it: the note is not what is quoted (45.2 names an undefined parameter by its netlist line)} \
+  [q_ans ase::run_first_error ngspice "Note: Compatibility modes selected: hs a\n\nNetlist line no. 3:\nUndefined parameter \[undefinedp\]\n$E_CLOSE" 1] \
+  {Netlist line no. 3: Undefined parameter [undefinedp]}
 set e3 [q_ans ase::run_first_error ngspice "Error: [string repeat {abcdefghi } 60]\n" 1]
 check {E3 the quoted line is one line of bounded length: a longer one is cut and ends in an ellipsis} \
   [list [expr {[string length $e3] <= [q_ans ase::run_error_max]}] [string index $e3 end] [string range $e3 0 16] [regexp {\n} $e3]] \
@@ -322,7 +354,7 @@ check {S4 whether a channel spoke: the opening marker on a line of its own in th
 # R. REAL RUNS
 # ============================================================================
 if {[sim_kind_bin] eq {}} {
-  puts "skip: R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 O2 G1 G2 G3 a campaign over a netlist with a relative include, on real runs: need ngspice on PATH"
+  puts "skip: R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R13 O2 G1 G2 G3 G4 a campaign over a netlist with a relative include, on real runs: need ngspice on PATH"
   q_finish
 }
 puts "MEASURE simulator=[sim_kind_banner] ($Q_VAR in this session: $Q_ENV0)"
@@ -482,6 +514,10 @@ set b [r_bench own {.include par.cir} $DIV {} {} r6_pre]
 check {R6 a file of the same name in a point's folder and in the bench's run directory: the point takes its own (point 2 holds one with another value; point 1 reads the bench's)} \
   [list [dict get $b exits] [dict get $b vals]] [list {0 0} {0.5 0.25}]
 
+## R8 is read HERE: every campaign above ran its points with the variable set,
+## and this suite has not touched the variable since band A. A start that left
+## it behind shows now.
+set r8_now [q_env_now]
 ## R7: a session that set the variable itself
 set r7_u [file join $scratch r_mine_dir]
 q_write [file join $r7_u upar.cir] "* of the session's own directory\n.param rbot=1k\n"
@@ -492,8 +528,8 @@ if {[lindex $Q_ENV0 0] eq {set}} { set ::env($Q_VAR) [lindex $Q_ENV0 1] } else {
 check {R7 a session that set the variable itself to a directory of its own: a netlist that includes one file from the bench's run directory and one from that directory runs as an ordinary run and at both points, and the session's value is what it was afterwards} \
   [list [dict get $b ord] [dict get $b exits] [dict get $b vals] $r7_after] \
   [list 0 {0 0} {0.5 0.5} [list set $r7_u]]
-check {R8 after every run above the session's environment is as this suite found it} \
-  [q_env_now] $Q_ENV0
+check {R8 after the campaigns of rows R1 to R6, whose points were started with the variable, the session's own environment is as this suite found it (read before row R7 sets and restores a value of its own)} \
+  $r8_now $Q_ENV0
 
 ## R9: a file that is not there
 proc r9_tail {said} {
@@ -522,6 +558,15 @@ check {R9 an ordinary run whose netlist includes a file that is not there: the C
 check {R10 the same at the points of a campaign: both points exit 1, each says the simulator's error line just above its own finish line, naming the bench's run directory (not the point's folder) as the place for the file, and nothing is said about the seed} \
   [list [dict get $b exits] [r9_tail [dict get $b campsaid]] [r9_misled [dict get $b campsaid]]] \
   [list {1 1} [list [list $R9_LINE $R9_FIN] [list $R9_LINE $R9_FIN]] 0]
+
+## R13 (the close pass): a run the user's own control lines end with a code
+set b [r_bench quit3 ".include par.cir\n.control\nquit 3\n.endc" $DIV]
+proc r13_first {said} { return [regexp -all {first error line} [join $said "\n"]] }
+check {R13 a run that its own control lines end with quit 3: the exit code is 3, as an ordinary run and at both points; the finish line stands alone (no line is quoted as the simulator's first error line) and nothing is said about the seed} \
+  [list [dict get $b ord] [dict get $b exits] \
+        [lindex [r9_tail [dict get $b ordsaid]] 0 1] [r13_first [dict get $b ordsaid]] [r9_misled [dict get $b ordsaid]] \
+        [r13_first [dict get $b campsaid]] [r9_misled [dict get $b campsaid]]] \
+  [list 3 {3 3} {ase: simulation finished (exit 3), log: <log>} 0 0 0 0]
 
 ## R12: the other axes run through the same points
 set b [r_bench corner {* none} $DIV {} {file lb.cir section tt} {} \
@@ -627,7 +672,7 @@ if {![file exists [file join $O_C continuous models_fet sky130_fd_pr__nfet_01v8.
 # G. THROUGH THE CAMPAIGN FORM
 # ============================================================================
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: G1 G2 G3 the Campaign form, the Campaign Results window and the form's own Run over a sheet with a relative include need a display"
+  puts "skip: G1 G2 G3 G4 the Campaign form, the Campaign Results window, the form's own Run and its Stop over a sheet with a relative include need a display"
   q_finish
 }
 set g_lib [file join $scratch glib]
@@ -658,7 +703,7 @@ proc g_rows {tv} {
   foreach id [$tv children {}] { lappend out [lrange [$tv item $id -values] 0 2] }
   return $out
 }
-set g1 RAISED ; set g2 RAISED ; set g3 RAISED
+set g1 RAISED ; set g2 RAISED ; set g3 RAISED ; set g4 RAISED
 catch {
   library_new_view glib bench ngspice_state1 ngspice_state1
   set g_path [xschem cellview_path glib/bench ngspice_state1]
@@ -718,9 +763,37 @@ catch {
   set g_fail [lindex $::Q_SAID $g_i]
   regsub {log: .*$} $g_fail {log: <log>} g_fail
   set g3 [list [lindex $::Q_SAID [expr {$g_i - 1}]] $g_fail [r9_misled $::Q_SAID]]
+  ## G4 (the close pass): a run the user stops. The file is back, the transient
+  ## is made long (in memory), Netlist and Run, then Stop from the same menu as
+  ## soon as the run is in flight. Every wait is for a state, with a bound.
+  q_write [file join $g_run par.cir] "* par\n.param rtop=1k\n"
+  set g_st [ase::session_state $g_key]
+  dict set g_st analyses {{type tran enabled 1 step 1n stop 100}}
+  dict set g_st sweep [dict create enabled 0 axes {{kind temp values {27 50}}}]
+  ase::session_update $g_key $g_st
+  set ::Q_SAID {}
+  $g_top.mb.sim invoke [ase::ui::lbl_netlist_and_run]
+  set g_id {}
+  for {set n 0} {$n < 600 && $g_id eq {}} {incr n} {
+    update
+    set g_id [ase::session_getattr $g_key run_id {}]
+    if {$g_id ne {} && ![info exists ::execute(pipe,$g_id)]} { set g_id {} }
+    if {$g_id eq {}} { after 100 }
+  }
+  set g_started [expr {$g_id ne {}}]
+  $g_top.mb.sim invoke [ase::ui::lbl_stop]
+  set g_i -1
+  for {set n 0} {$n < 1200 && $g_i < 0} {incr n} {
+    update
+    set g_i [lsearch -glob $::Q_SAID {ase: simulation finished (exit *}]
+    if {$g_i < 0} { after 100 }
+  }
+  puts "MEASURE G4 what the Command window is told when a run is stopped: [lrange $::Q_SAID end-3 end]"
+  set g4 [list $g_started [expr {$g_i >= 0}] [r13_first $::Q_SAID] [r9_misled $::Q_SAID] \
+               [regexp -all {simulation failed} [join $::Q_SAID "\n"]]]
   xschem set modified 0
 } g_err
-if {$g1 eq {RAISED} || $g2 eq {RAISED} || $g3 eq {RAISED}} { puts "note: band G raised: $g_err" }
+if {$g1 eq {RAISED} || $g2 eq {RAISED} || $g3 eq {RAISED} || $g4 eq {RAISED}} { puts "note: band G raised: $g_err" }
 catch {xschem set modified 0}
 catch {destroy $g_top.campres} ; catch {destroy $g_w} ; catch {destroy $g_top}
 catch {update}
@@ -732,5 +805,7 @@ check {G2 the file taken away and Run pressed again: the progress line says both
         [list [list $G_LINE $R9_FIN] [list $G_LINE $R9_FIN]] 0]
 check {G3 Netlist and Run from the form's menu on that sheet, the file still away: the Command window names the missing file just above the form's own sentence that the simulation failed, and nothing is said about the seed} \
   $g3 [list $G_LINE {ase: simulation failed (exit 1); log: <log>} 0]
+check {G4 a run stopped with Stop from the form's menu while it is in flight: the finish line is said, no line is quoted as the simulator's first error line, nothing is said about the seed, and the run is not called failed} \
+  $g4 {1 1 0 0 0}
 
 q_finish

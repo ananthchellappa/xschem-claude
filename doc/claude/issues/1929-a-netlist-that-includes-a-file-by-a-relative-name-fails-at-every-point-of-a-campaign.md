@@ -1,6 +1,6 @@
 # 1929 — A netlist that includes a file by a relative name fails at every point of a campaign
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=8`
 
 Fourth round of the batch `doc/claude/left_1915_batch/` (the user's answer of the afternoon
 of 6 December 2026 on the batch's decision page). The investigation it starts from is
@@ -56,7 +56,10 @@ do not run in the bench's run directory and no name in the deck is rewritten).
   form's `Run` writes the netlist there before the first point, as it always did).
 - A file of the same name in the point's folder wins over the bench's.
 - The header of a point's log has a new line, `env       : NGSPICE_INPUT_DIR=<directory>`:
-  what a re-run of that point by hand has to set.
+  what a re-run of that point by hand has to set. It is written so that a shell reads it
+  back unchanged when it is put in front of the command: a plain directory as it is, a
+  value with a blank (a run directory with a blank, or your own value after ours) inside
+  single quotes (`ase::run_env_shell_word`).
 - A corner axis or a Monte Carlo axis, and `Re-run Point`, go the same way: they are
   points too.
 
@@ -84,12 +87,23 @@ the simulator's output it is, is the ngspice adapter's rule
 `ERROR`, `Fatal` or `doAnalyses:`, the closing `ERROR: fatal error in ngspice, exit(1)`
 apart; a line that ends in a colon is joined to the next. When the closing line is the only
 such line, a code model's own message is quoted (`Instance: a1 Message: cannot open file
-wave.txt`), else the first line above the closing line; the closing line alone is not
-quoted. A run that ends well says nothing new, warnings or not.
+wave.txt`), else a `Netlist line no. N:` above the closing line (how 45.2 names an
+undefined parameter). When no line is an error line by that rule, nothing is quoted and
+the finish line stands alone, as before: a note, a warning or a printed row is never
+shown as the error. So a run its own control lines end with `quit 3` says only `ase:
+simulation finished (exit 3), log: <log>`, and a run stopped with Stop says what it said
+before (`ase: simulation stopped — …`, the salvage line, the finish line). A run that ends
+well says nothing new, warnings or not.
 
-**The two lines about the seed** are no longer said for a run that failed before the
-simulator reported anything (`ase::effective_spoke`). They are said, as before, for a run
-that ended well and for a failed run whose read-back did speak.
+**The two lines about the seed** (`… did not reach ngspice`, for every stored option, under
+`neither read-back channel reported …`) are no longer said for a run that ends with a
+non-zero exit before the read-back of the options is reached (`ase::effective_spoke`). The
+deck asks for the read-back after the analyses, so that is every run that fails while the
+deck is read, fails in an analysis, is ended by the user's own `quit` with a code, or is
+stopped with Stop (measured by the second reader on a transient that failed, a `quit 4`
+and a stop). No true hint is lost: with neither channel speaking, the lines were said of
+every stored option whether it had reached the simulator or not. They are said, as before,
+for a run that ended well and for a failed run whose read-back did speak.
 
 **The OP Analyzer** had the same cause on a smaller road: its simulator runs in a scratch
 folder, so a relative path in the state's Models or Includes row was not found, the window
@@ -115,8 +129,11 @@ the process's environment, the log header and the Command window; R11 holds the 
 note about a seed card in an included file against what the points draw; O2 solves a device
 in the OP Analyzer from a relative Models row; band G presses `Run` in the Campaign form
 and reads the progress line, the Results rows and the Command window, and G3 runs
-`Netlist and Run` from the form's menu on a sheet whose file is gone. Each row was seen
-red on the code before the change, five apart that hold what must not change (the receipt
+`Netlist and Run` from the form's menu on a sheet whose file is gone; R13 (a `quit 3`) and
+G4 (Stop from the form's menu) hold what the Command window says when no line is an error
+line, E5 and E6 feed the rule outputs with none, A9 reads the header's line back through a
+shell. Each row was seen
+red on the code before the change, six apart that hold what must not change (the receipt
 names them).
 
 Driven once in the user's form as well (their start line on `sky130_tests_ase/tb_bandgap`,
@@ -152,7 +169,11 @@ answers.
   searched left to right; measured). Includes are found in both. A code model's data file
   is then found through neither, where your value alone found it before.
 - **A re-run of a point by hand** from its folder needs the variable when the netlist names
-  a file by a relative path; the point's log header gives the line.
+  a file by a relative path; the point's log header gives the line, in a form a POSIX shell
+  takes (read back through `sh` in row A9; no other shell tried).
+- **Not measured again by the second reader**: the form on a 1366x768 screen (I drove it
+  once in the user's form), Export for Optimizer (not measured by anyone), `codemodel` and
+  `pre_osdi` (my raw runs on both simulators only).
 - **The quoted error line** is the simulator's first, which is not always the deepest
   reason: for a model that is not there ngspice writes a `warning` first and the quoted line
   is `Error on line 3 or its substitute: <the line>`. A process that was killed wrote no such
@@ -192,7 +213,13 @@ answers.
    yours alone, and the points of a bench with a relative include fail as before.
 5. **A `.spiceinit` in the bench's run directory** does not reach the points. Only running
    the points in the bench's run directory changes that, which was not chosen.
-6. **The seed lines of a run that failed early** are now not said at all. The alternative:
-   one line saying the run stopped before the options could be read back.
+6. **The seed lines of a run that ends with a failure before the read-back** (while the
+   deck is read, in an analysis, at a `quit` with a code, at Stop) are now not said at all.
+   The alternative: one line saying the run ended before the options could be read back.
 7. **The new line in a point's log header** (`env       : …`) was not asked for; it is what
    makes a re-run by hand possible. Say if it should go.
+8. **The same line once per failed point.** A campaign whose every point fails for one
+   reason says the error line once per point, each above that point's finish line: a
+   hundred points, a hundred times, while the form's progress line and the Results rows
+   name nothing. The alternative: once per campaign, with the count of the points it
+   holds for.

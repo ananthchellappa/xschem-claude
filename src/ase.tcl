@@ -23358,8 +23358,17 @@ proc ase::run_env_restore {saved} {
 # by hand must set. {} for a run with nothing added.
 proc ase::run_env_text {runenv} {
   set out {}
-  dict for {k v} $runenv { lappend out "$k=$v" }
+  dict for {k v} $runenv { lappend out "$k=[ase::run_env_shell_word $v]" }
   return [join $out { }]
+}
+# `value` as ONE word a POSIX shell reads back unchanged, so the header's line
+# can be pasted in front of a command: bare when it holds nothing a shell would
+# split or expand, else inside single quotes (a single quote of its own leaves
+# them, escaped, and comes back in). A value with a blank is the case: a run
+# directory the adapter had to quote, or a session's own value after ours.
+proc ase::run_env_shell_word {value} {
+  if {[regexp {^[A-Za-z0-9_./:=+@%,-]+$} $value]} { return $value }
+  return "'[string map [list ' {'\''}] $value]'"
 }
 
 # ─── THE SIMULATOR'S OWN FIRST ERROR LINE, BESIDE THE FINISH LINE (1929) ────
@@ -35009,10 +35018,11 @@ namespace eval ase::backend::ngspice {
   #   2. when the closing line is the only one: a code model's own message
   #      (`Instance: a1   Message: cannot open file wave.txt`, written after
   #      the closing line because the two streams are folded), else the first
-  #      line above the closing line that is not empty (45.2 on an undefined
-  #      parameter writes `Netlist line no. 3:` with no such word; a simulator
-  #      that stops while reading writes its complaint first), else nothing:
-  #      the closing line alone is not quoted;
+  #      `Netlist line no. N:` above the closing line (how 45.2 names an
+  #      undefined parameter, with no such word), else NOTHING. The first cut
+  #      took whatever line came first there, and a note, a warning or a
+  #      printed row was then shown as the error (the second reader's find):
+  #      a line is quoted only when it is one of the shapes named here;
   #   3. a line that ends in a colon is joined to the next line that is not
   #      empty (`Error on line 3 or its substitute:` and the line it means).
   #
@@ -35045,7 +35055,7 @@ namespace eval ase::backend::ngspice {
         if {[regexp {^\s*Instance:\s+\S+\s+Message:} [lindex $lines $i]]} { set hit $i ; break }
       }
       for {set i 0} {$hit < 0 && $i < $footer} {incr i} {
-        if {[string trim [lindex $lines $i]] ne {}} { set hit $i }
+        if {[regexp {^\s*Netlist line no\. [0-9]+:} [lindex $lines $i]]} { set hit $i }
       }
       if {$hit < 0} { return {} }
     }

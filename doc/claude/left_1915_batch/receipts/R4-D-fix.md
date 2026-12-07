@@ -420,6 +420,110 @@ On a private display, 41 suites, 40 `PASS` and one `FAIL`: the new suite 33 chec
 - `wc -m CLAUDE.md`: 39991 (not touched by me; nine characters under its limit).
 - Not run: the full regression (the driver's).
 
+## Close pass (17:20 to 17:30, on top of the driver's checkpoint `2213b184b`, uncommitted)
+
+After the second reader (`/home/analog/gbs15/driver/verify_D.md`: land, five low findings).
+Where this section and the text above differ, this section is the last state.
+
+**1. No line is an error line: nothing is quoted (the reader's LOW 1).**
+`ase::backend::ngspice::run_error_line`, second rule: with only the simulator's closing
+line among the markers it took the first line of the output that was not empty, so a note,
+a warning or a printed row could be shown as "the simulator's first error line". Now, when
+the closing line is the only marker, a line is quoted only if it is a code model's
+`Instance: … Message: …` or a `Netlist line no. N:` above the closing line (45.2's way of
+naming an undefined parameter); otherwise nothing, and the finish line stands alone as
+before the change.
+
+- Row E5: a note, a warning that holds the word error, a print of a net named error, a
+  table of printed rows and an empty output, each with and without the closing line, given
+  to `ase::run_first_error` with a non-zero exit: nothing quoted. Red on the checkpoint:
+  `{} {Index time error} {Note: Compatibility modes selected: hs a} {Warning: an error was
+  avoided here} {error = 5.000000e-01}`.
+- Row E6: a note first, then `Netlist line no. 3:` and its line: the complaint is quoted,
+  not the note. Red on the checkpoint (it quoted the note).
+- Row R13, a real run its own control lines end with `quit 3`: exit 3 as an ordinary run
+  and at both points; the Command window's last line is `ase: simulation finished (exit 3),
+  log: <log>` with no error line above it and nothing about the seed. Green on the
+  checkpoint (ngspice writes no closing line at a `quit`), red on the code before the change
+  (the seed lines at the points).
+- Row G4, a run stopped with Stop from the form's menu while in flight (display arm): the
+  Command window is told `ase: simulation stopped — every point up to this run's last
+  checkpoint was written, and what is kept is marked partial.`, the results sentence,
+  `ase: salvage -- this run was stopped before its first checkpoint, so the analysis that
+  was running kept nothing. …` and `ase: simulation finished (exit 1), log: <log>`; no line
+  is quoted as an error line, nothing about the seed, and the run is not called failed.
+  Green on the checkpoint and on the code before the change: it holds what Stop says.
+
+**2. Row R8 can go red now (LOW 5).** It reads the session's variable right after the
+campaigns of rows R1 to R6 and before row R7 sets and restores a value of its own. Seen
+red: `base_share3` is today's `ase.tcl` with the two `ase::run_env_restore $envsave` lines
+of `ase::run_deck` taken out; the suite there fails R1 R3 R4 R5 R6 R7 **R8** R11 R12 O2
+(`logs/close_nogui_MUT.txt`; R8 reads the variable holding the last point's value).
+
+**3. The header's line is one a shell takes (LOW 2).** `ase::run_env_text` now writes each
+value through `ase::run_env_shell_word`: a plain directory as it is (so the line of an
+ordinary bench reads as before, `env       : NGSPICE_INPUT_DIR=/path`), a value with a
+blank or any other character a shell would split or expand inside single quotes, a single
+quote of its own escaped. Row A9 puts the line in front of a `printf` in `sh` and reads the
+value back, for a plain directory, for a quoted run directory followed by a session's own
+value, and for a value with a quote in it. Red on the checkpoint (`{1 0 0 …}`).
+
+**4. Text (LOW 3, LOW 4, and what the reader did not do).** The issue file now says that
+the seed lines are silent for every run that ends with a non-zero exit before the
+read-back is reached: a failure while the deck is read, a failure in an analysis, the
+user's own `quit` with a code, a Stop (the reader's measurement), and that no true hint is
+lost. Its Open list has an eighth item: the same error line once per failed point of a
+campaign, against once per campaign with the count. Its Limits name what the second
+reader did not measure again (1366x768, Export for Optimizer, `codemodel` and `pre_osdi`).
+The stamp says `open=8`.
+
+**Which rows and probes start which program.** `ngspice` on `PATH` is a link into the
+user's own build tree.
+
+- Rows R1 to R13, O2 and G1 to G4 of the suite, and every other registered suite I ran,
+  start the simulator the product resolves (`ngspice` on `PATH`, so that link) and write
+  only in their scratch; with `env "PATH=/usr/bin:/bin:$PATH"` they start `/usr/bin/ngspice`
+  45.2. Bands A, E, S and row O1 start no simulator (A9 starts `sh`).
+- The user-form drive (`userform/start.sh`) starts the same `ngspice` on `PATH`, through
+  the user's start line, and writes in its throwaway HOME.
+- My raw probes (`raw/m1.sh` to `m4.sh`, the lines of `m5`) start the copy
+  `/home/analog/opx_spike/bin/ngspice_v54` and `/usr/bin/ngspice`, by path.
+- **My three probes through the product** (`ord_cmp.sh`, `tree_bench.tcl`,
+  `opa_probe.tcl`) started `ngspice` on `PATH`, that is the link into the build tree, not
+  a copy: against the rule for probes that I was given after them. They wrote only in my
+  probe folder (their run directories are there); nothing beside the binary.
+
+**Runs after the last edit** (code 17:21, suite 17:22, issue file 17:23), one at a time,
+through `run_suites.sh` (`fam_disp.txt`, `fam_nogui.txt`, the lines after `close pass`):
+
+| suite | on a private display | without a display |
+|---|---|---|
+| `test_ase_campaign_relative_include_1929` | `ALL PASS (38 checks)`, three times in a row | `ALL PASS (34 checks)` |
+| `test_ase_real_sim_1920` | `ALL PASS (93 checks)` | `ALL PASS (89 checks)` |
+| `test_ase_campaign_1462` | `ALL PASS (177 checks)` | `ALL PASS (177 checks)` |
+| `test_ase_core` | `ALL PASS (695 checks)` | `ALL PASS (695 checks)` |
+| `test_startup_quiz` | `ALL PASS (418 checks)` | `ALL PASS (333 checks)` |
+| `test_issue_stamp` | `ALL PASS (102 checks)` | `ALL PASS (102 checks)` |
+
+Also: `test_ase_simreg_0931` without a display `ALL PASS (118 checks)` (it reads the log's
+header); the new suite with 45.2 first on `PATH`: `ALL PASS (34 checks)` and `ALL PASS (38
+checks)` (`logs/close_nogui_dist.txt`, `logs/close_disp_dist.txt`). The suite on the Tcl
+of the checkpoint (`base_share2`, display arm): 3 red (A9, E5, E6), 35 pass
+(`logs/close_disp_RED.txt`); on the Tcl before the change (`base_share`): 32 red, the six
+that hold what must not change pass (A8, S3, R2, R4, R8, G4;
+`logs/close_disp_RED_before.txt`). Not run again: the rest of the family (the close pass
+changed one fallback of the adapter's rule and the text of one header line).
+
+The very last edit was a comment at the head of the suite (17:26). After it: the suite
+three times in a row on a private display, `ALL PASS (38 checks)` each; without a display
+`ALL PASS (34 checks)`; `test_issue_stamp` on both arms `ALL PASS (102 checks)`; started as
+the regression driver starts a case (`as_driver.sh`): exit 0, `banner_complete=1`,
+`banner_died=0`, `regression_case_failed=0`, nothing new in the tree. No `*~` file, no
+scratch left.
+
+Files of the close pass (`git status --short` on top of `2213b184b`): `src/ase.tcl`,
+`tests/headless/test_ase_campaign_relative_include_1929.tcl`, the issue file, this receipt.
+
 ## Files (`git status --short`)
 
 ```
