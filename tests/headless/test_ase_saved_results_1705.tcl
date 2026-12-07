@@ -1129,6 +1129,10 @@ group SVR-D1 {
   ## its file.
   ## ase::live_rawpath is `neither` too: a path definition, the live run's
   ## results file whether it is on disk or not (issue 1780).
+  ## ase::ui::kept_refusal is `neither` (issue 1941): at the run's door it asks
+  ## whether the session's own run directory holds a deck, to say whether
+  ## there is a last run whose log and values are still the ones on screen;
+  ## it shows no result and takes no number from one.
   set CLASS {
     ase::campaign_index_row neither  ase::ckpt_path neither  ase::ckpt_report neither
     ase::ckpt_tmp_path neither  ase::cosim_file neither  ase::cosim_load_map neither
@@ -1157,6 +1161,7 @@ group SVR-D1 {
     ase::ui::plot_difference reader  ase::ui::pd_finish reader
     wviewer::own_result neither  ase::live_rawpath neither
     ase::ui::plot_picked_digital_say reader
+    ase::ui::kept_refusal neither
   }
   set pat {raw_file|log_file|plotmap_path|meas_path|deck_file|cosim_file|event_vcd_files|s2p_file|ckpt_path|last_rawfile|last_vcdfiles}
   set found {}
