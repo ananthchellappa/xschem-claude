@@ -2354,6 +2354,21 @@ startup_quiz::add sky-res-series {
   proof {[P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym {ns=@ns}]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym sky130_res_series]}
 }
+startup_quiz::add sky-npn-multiplier {
+  type tf  kind shipped  topic {sky130 symbols}
+  q   {The sky130 bipolar symbols npn_05v5 and pnp_05v5 show their multiplier on the sheet,
+       as m= and the number.}
+  ok  true
+  why {Set m in the property form (q) and the symbol reads, for example, m=4: on the npn
+       at the end of the model's line, clear of a label on the s pin; on the pnp on a line
+       of its own. An instance that carries no m of its own reads m=1, the symbol's
+       default, which is also what the netlist gets.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {(?n)^T .@model m=@m. }]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/pnp_05v5/symbol/pnp_05v5.sym {T {m=@m}}]
+         && [P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {template="[^"]*\mm=1\M}]
+         && [P_hasre sky130A/xschem_libs/sky130_fd_pr/pnp_05v5/symbol/pnp_05v5.sym {template="[^"]*\mm=1\M}]}
+}
 
 startup_quiz::add sky-geometry-guards {
   type mc  kind howto  topic {sky130 symbols}

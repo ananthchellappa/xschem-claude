@@ -5267,7 +5267,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **1937** to **1942**, taken on 2026-12-06 by the driver of the batch `doc/claude/left_1915_batch/` for its fifth round (the user's answers of the late evening of 6 December on the batch's page). **1937**: a netlist asked from ASE-L inside a block is refused while that block, or a block on the way up to the bench, holds unsaved edits. **1938**: the device OP save cards of a bench with unsaved edits, measured again; the refusal is lifted only if the measurement passes. **1939**: while a campaign runs, Netlist and Run, Run and a second campaign are refused; the index file of a stopped campaign says `-` for a point that did not run; a reason shared by many failed points is said once with the count. **1940**: an open Campaign form sees a change of the analyses; the Scatter of Campaign Results shows its axis labels whole; Export for Optimizer says a failure in the session window too. **1941**: the numbers of a Monte Carlo distribution and the co-simulation supply are read as decimal; the Tran form refuses a negative stop time. **1942**: Waveform Viewer: a field of a logarithmic axis holds eight figures; Split Strip gives the new strip the axis kind of the strip it was split from.
 
-**The next free number is 1943.**
+~~**The next free number is 1943.**~~
+
+- **1943**, taken on 2026-12-07 by the driver of the batch `doc/claude/left_1915_batch/` for item S of its fifth round (a typed request of the user): the sky130 symbol `npn_05v5` did not show its multiplier `m`; its model line now ends with the multiplier (`@model m=@m`) (`1943-the-sky130-npn-did-not-show-its-multiplier.md`).
+
+**The next free number is 1944.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

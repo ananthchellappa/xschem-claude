@@ -179,6 +179,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_divis_zero_1628" \
                  "headless/test_obj_pos_bounds_1719" \
                  "headless/test_sky130_fet_pin_voltage" \
+                 "headless/test_sky130_multiplier_shown_1943" \
                  "headless/test_upstream_memsafety_port" \
                  "headless/test_calc_engine" \
                  "headless/test_calc_phase_unwrapped" \
