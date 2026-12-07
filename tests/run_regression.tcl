@@ -311,6 +311,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_ase_number_readers_1941" \
+                 "headless/test_ase_cosim_sentence_and_tran_wrap_1949" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
@@ -576,6 +577,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## The rows that read a window (TF: the Choose Analyses dialog, the session
 ## window at the run's doors, the Samples field of the Campaign Axis form)
 ## print one `skip:` line here and run on the display arm.
+## `headless/test_ase_cosim_sentence_and_tran_wrap_1949` IS IN BOTH LISTS,
+## registered in the change that creates it (issue 1949, two answers of the user
+## of 2026-12-07: the sentence for a co-simulation supply that was passed over
+## also stands in the ASE-L window, over the status bar; the status line of
+## Choose Analyses wraps and the form keeps its width). This arm runs what the
+## session window asks of core (SC: ase::cosim_supply_why); the rows that read
+## the session window (SW), the Choose Analyses dialog (TW) and, since the
+## repair pass, the Results Select and Results Delete dialogs and the browser
+## of Save State (RS, RD, SB: their status lines wrap too) print one `skip:`
+## line here and run on the display arm. No simulator is started.
 ## `headless/test_wave_axes_dialog_1927` also holds the rows of issue 1930 (LG
 ## on both arms, LX and SX on the display arm): a logarithmic axis takes and
 ## shows the values, and with Shared X Axis on an X typed for any strip moves
@@ -1719,6 +1730,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_ase_number_readers_1941" \
+                 "headless/test_ase_cosim_sentence_and_tran_wrap_1949" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \

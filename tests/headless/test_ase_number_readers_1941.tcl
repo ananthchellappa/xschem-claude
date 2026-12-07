@@ -497,7 +497,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   check "TF1 Choose Analyses on tran, a stop time of -007.50u, OK: the dialog stays up, its status line says the sentence of its own with the field named, OK is in view, and the session still holds the stop time it had" \
     [list $up1 $s1 $ok1 [f_stop]] \
     [list 1 "This tran analysis needs 'Stop time (s)' to be above 0, and '-007.50u' is not." 1 2m]
-  check_true "TF2 ...and the dialog is no wider with it than with the form's sentence for a text of that length that is no number (the status line does not wrap, so a sentence sets the width): $w1 against $w0" \
+  check_true "TF2 ...and the dialog is no wider with it than with the form's sentence for a text of that length that is no number (since issue 1949 the status line wraps and the form keeps its width): $w1 against $w0" \
     [expr {[string is integer -strict $w1] && [string is integer -strict $w0] && $w1 <= $w0 + 24}]
   lassign [f_ok $cw 0] up2 w2 s2 ok2
   check "TF3 a stop time of 0 is refused there in the same way" \

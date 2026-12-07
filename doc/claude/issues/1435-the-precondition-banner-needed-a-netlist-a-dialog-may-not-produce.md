@@ -93,6 +93,9 @@ against the live dialog, 2026-09-12:
   sentence that is equally true;
 * `$w.status` has **`-wraplength 0`**, and one 101-character precondition
   sentence in it took the dialog from **667 px to 856 px** wide.
+  (2026-12-07, issue 1949: the status line wraps since that issue and the dialog keeps
+  its width; the banner stays a label of its own because both sentences can be true at
+  once.)
 
 So the `.note` table row is the live half and the *"no look debt"* paragraph is
 the stale one. **A `look` debt is filed** (`owed.sh add look`), and the banner is

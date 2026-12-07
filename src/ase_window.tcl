@@ -3205,6 +3205,7 @@ proc ase::ui::populate {key} {
   $top.tb.temp insert 0 [ase::state_get $st temperature 27]
   ase::ui::refresh_title $key
   ase::ui::refresh_status $key
+  catch {ase::ui::nocards_again $key}   ;# issue 1949: a notice that stands follows the bench
   ase::ui::apply_theme $top
 }
 
@@ -11448,6 +11449,8 @@ proc ase::ui::rsel_dialog {key} {
   # R404's Status region: ONE line, and it is the resolver's sentence.
   label $w.status -anchor w -justify left -text {}
   grid $w.status -row 4 -column 0 -sticky we -padx 6 -pady 2
+  ## issue 1949: it wraps and the dialog keeps its width (ase::ui::status_wrap)
+  bind $w <Configure> +[list ase::ui::status_wrap $w]
 
   # R404: `Select` and `Close`, and NO OK/Apply pair -- selecting is not a
   # form submission, and the dialog does not close on it (R406).
@@ -12021,6 +12024,8 @@ proc ase::ui::rdel_dialog {key} {
   grid rowconfigure $w 0 -weight 1
   label $w.status -anchor w -justify left -text {}
   grid $w.status -row 1 -column 0 -sticky we -padx 6 -pady 2
+  ## issue 1949: it wraps and the dialog keeps its width (ase::ui::status_wrap)
+  bind $w <Configure> +[list ase::ui::status_wrap $w]
   frame $w.btns
   button $w.btns.delete -text Delete -command [list ase::ui::rdel_delete $key]
   button $w.btns.close -text Close -command [list ase::ui::rdel_close $key]
@@ -13646,6 +13651,8 @@ proc ase::ui::choose_analyses {key {type {}} {idx {}}} {
   # rows below never move depending on which simulator is in force.
   label $w.status -text {} -anchor w -justify left
   grid $w.status -row 2 -column 1 -sticky w -padx 8 -pady 2
+  ## issue 1949: the line wraps at the width the form has (ase::ui::chana_status_wrap)
+  bind $w <Configure> +[list ase::ui::chana_status_wrap $w]
   # ── THE PRECONDITION BANNER, ISSUE 1435. ───────────────────────────────────
   # Stage 4's first user-visible surface, deferred into Stage 6 because it needs
   # netlist TEXT and a dialog may not produce one (see the slot's own header in
@@ -14303,6 +14310,90 @@ proc ase::ui::chana_adv_toggle {key} {
   if {[info exists dlg($key,advopen)] && $dlg($key,advopen) eq {1}} { set open 1 }
   set dlg($key,advopen) [expr {$open ? 0 : 1}]
   ase::ui::chana_show $key
+}
+
+# Issue 1949 (the user's answer of 2026-12-07: "The form's status line wraps.
+# The form keeps its width and grows by a line"). THE STATUS LINE OF CHOOSE
+# ANALYSES WRAPS AT THE ROOM THE FORM HAS NOW. It had no `-wraplength`, so a
+# sentence that quotes what was typed set the form's width (issue 1941, Open
+# 13), and a long enough one put `Cancel` off the screen (row TW6 of
+# test_ase_cosim_sentence_and_tran_wrap_1949 on the code before). Run from the
+# dialog's own <Configure> (its first look, a drag, a form of another
+# analysis): the line may take what is between its own left edge and the
+# form's right edge, less the row's padding, with a floor for a form dragged
+# very narrow; a sentence longer than that takes a second line and the form
+# grows by it (the height is issue 1925's: `fit_idle`, `fit_height`).
+# ⚠ NOT BEFORE THE DIALOG IS ON SCREEN: the sentence it opens with stands on
+# one line and has its say in the width, as before.
+# ⚠ NOT WHILE THE FORM SCROLLS WITH THE LINE IN THE HELPER'S HANDS
+# (`ase::ui::fit_sentence` noted it): two procs that each set the same option
+# from a <Configure> answer each other for ever.
+# One proc for every analysis: the forms share this one line.
+proc ase::ui::chana_status_wrap {w} {
+  variable fit
+  set s $w.status
+  if {![winfo exists $s] || ![winfo ismapped $w] || ![winfo ismapped $s]} { return 0 }
+  if {[info exists fit($w,on)] && [info exists fit($w,wl,$s)]} { return 0 }
+  set pad 0 ; set pad0 0
+  catch {
+    set px [dict get [grid info $s] -padx]
+    set pad [lindex $px end] ; set pad0 [lindex $px 0]
+  }
+  ## THE FORM HOLDS THE WIDTH IT HAS: a sentence that wraps asks for less than
+  ## the one line before it did, and a form nobody sized then narrowed under
+  ## the pointer and wrapped the next sentence at that. The line's column is
+  ## given what is between its left edge and the form's right edge as its
+  ## least width, at every look: a drag is followed, rows that need more are
+  ## given more, and nothing gives the room back. Not while the form scrolls
+  ## (its rows are in the helper's frames then, and the width is the user's).
+  if {![info exists fit($w,on)]} {
+    set least [expr {[winfo width $w] - [winfo x $s] + $pad0}]
+    if {$least > 0 && [grid columnconfigure $w 1 -minsize] != $least} {
+      grid columnconfigure $w 1 -minsize $least
+    }
+  }
+  set wl [expr {[winfo width $w] - [winfo x $s] - $pad - [ase::ui::fit_textwidth $s 0]}]
+  if {$wl < 120} { set wl 120 }
+  if {[$s cget -wraplength] == $wl} { return 0 }
+  $s configure -wraplength $wl
+  return 1
+}
+
+# Issue 1949, the repair pass: THE SAME FOR A DIALOG WHOSE STATUS LINE NAMES A
+# FILE OR A CELL (Results Select: `No such result file '<name>'`; Results
+# Delete: a delete that fails quotes the folder's whole path; the browser of
+# Save State: its hint names the library, the cell and the view clicked).
+# These lines had no wrap width, so the dialog was as wide as the sentence:
+# Results Select left the screen with a long file name, the browser changed
+# its width at every click. Bound to the dialog's <Configure>: the line wraps
+# at the room between its left edge and the dialog's right edge.
+# ⚠ THE DIALOG KEEPS ITS WIDTH AND ITS HEIGHT (the third pass). Once it is on
+# screen it stops following what its rows ask for, so the lists above the line
+# give it the room of its added lines (they scroll) and the buttons stay where
+# they are. The second pass held the width only, in the grid: a Results Select
+# that fills the screen when it opens then grew DOWN by every added line and
+# put `Select` and `Close` under the screen's edge. A drag still sizes it.
+# Not before the dialog is on screen.
+proc ase::ui::status_wrap {w} {
+  set s $w.status
+  if {![winfo exists $s] || ![winfo ismapped $w] || ![winfo ismapped $s]} { return 0 }
+  set pad 0
+  switch -- [winfo manager $s] {
+    grid {
+      set pad [lindex [dict get [grid info $s] -padx] end]
+      if {[grid propagate $w]} { grid propagate $w 0 }
+    }
+    pack {
+      set pad [lindex [dict get [pack info $s] -padx] end]
+      if {[pack propagate $w]} { pack propagate $w 0 }
+    }
+    default { return 0 }
+  }
+  set wl [expr {[winfo width $w] - [winfo x $s] - $pad - [ase::ui::fit_textwidth $s 0]}]
+  if {$wl < 120} { set wl 120 }
+  if {[$s cget -wraplength] == $wl} { return 0 }
+  $s configure -wraplength $wl
+  return 1
 }
 
 # THE DIALOG'S OWN STATUS LINE. Generalised from ase::ui::rsel_status, which
@@ -21348,6 +21439,8 @@ proc ase::ui::do_load_state_from {key path} {
 # the echo family raising into its caller.
 proc ase::ui::load_state_commit {key st} {
   set rc [ase::session_update $key $st]
+  ## issue 1949: a loaded state ends the supply's notice of the last deck
+  catch {ase::session_setattr $key cosim_supply {}}
   catch {ase::result_sel_forget $key}   ;# issue 1705: the view derives anew
   if {!$rc} {
     catch {::ase::echo "ase: no ASE-L session is open under '$key'; the state\
@@ -21477,6 +21570,9 @@ proc ase::ui::saveas_browse {key} {
   pack $w.b -side bottom -fill x -padx 8 -pady 6
   pack $w.status -side bottom -fill x -padx 8
   pack $w.pw -side top -fill both -expand 1
+  ## issue 1949: the hint wraps and the browser keeps its width (ase::ui::status_wrap)
+  $w.status configure -justify left
+  bind $w <Configure> +[list ase::ui::status_wrap $w]
   bind $w.pw.lib.lb  <<ListboxSelect>> [list ase::ui::saveas_browse_on_lib $key]
   bind $w.pw.cell.lb <<ListboxSelect>> [list ase::ui::saveas_browse_on_cell $key]
   bind $w.pw.view.lb <<ListboxSelect>> [list ase::ui::saveas_browse_on_view $key]
@@ -22604,17 +22700,24 @@ proc ase::ui::nocards_show {key} {
   set why {}
   catch {set why [ase::op_cards_unsaved_why [ase::ui::design_path $key]]}
   ## issue 1947 (the join): the Campaign form follows the no-cards REASON, kept apart
-  ## from the line shown, which since issue 1950 can hold a second sentence
+  ## from the line shown, which can hold more sentences (issues 1949, 1950)
   variable nocardswhy
   set had [expr {[info exists nocardswhy($key)] ? $nocardswhy($key) : {}}]
   set nocardswhy($key) $why
+  set show $why
+  ## issue 1949: the supply the default bridges of a co-simulation got in the
+  ## place of a text nobody could read is a notice of the same kind (the run
+  ## is good and goes on): the same line, under the other when both stand
+  catch {
+    set sup [ase::cosim_supply_why $key]
+    if {$sup ne {}} { set show [string trim "$show\n$sup"] }
+  }
   ## issue 1950: the notice of a `Run` that went ahead without a block's unsaved
   ## edits (ase::ui::runstale_why) stands on the same line, by the same rule:
-  ## with both true the line holds both sentences, each on lines of its own
-  set show $why
+  ## with more than one true the line holds each sentence on lines of its own
   set stale {}
   catch {set stale [ase::ui::runstale_why $key]}
-  if {$stale ne {}} { set show [expr {$why eq {} ? $stale : "$why\n$stale"}] }
+  if {$stale ne {}} { set show [expr {$show eq {} ? $stale : "$show\n$stale"}] }
   if {$show ne {}} {
     catch {ase::ui::status_why $key $show}
     set nocards($key) $show
@@ -22625,7 +22728,7 @@ proc ase::ui::nocards_show {key} {
   ## issue 1947: an open Campaign form follows the notice both ways, when it
   ## comes and when it goes (ase::ui::camp_note_notice)
   if {$why ne $had} { catch {ase::ui::camp_note_notice $key} }
-  return $why
+  return $show
 }
 # ISSUE 1950 -- THE NOTICE OF A `Run` THAT WENT AHEAD WITHOUT A BLOCK'S UNSAVED
 # EDITS. `runstale(<key>)` is set by ase::ui::do_run_existing when the run it
@@ -22740,6 +22843,24 @@ proc ase::ui::camp_note_notice {key} {
   if {[info exists campnote($key)]} { ase::ui::camp_note_refused $key $campnote($key) }
   return 1
 }
+# Issue 1949: THE BENCH WAS EDITED (ase::ui::populate, after every form that
+# writes the state): a notice that stands is asked of its cause again, so the
+# supply's sentence goes when Variables > Edit... changes the variable. With
+# a door's refusal over the bar this touches nothing (ase::ui::status_back
+# asks the notice again when that refusal is lifted), and it never writes the
+# status word.
+# With nothing over the bar and a notice whose record has not ended, the
+# notice is put up, as the next change of the status would put it up.
+proc ase::ui::nocards_again {key} {
+  if {![ase::ui::nocards_standing $key]} {
+    set up x ; set sup {}
+    catch {set up [ase::ui::status_why_up $key]}
+    catch {set sup [ase::cosim_supply_why $key]}
+    if {$up ne {} || $sup eq {}} { return 0 }
+  }
+  ase::ui::nocards_show $key
+  return 1
+}
 # 1 when the line over the status bar is the notice ase::ui::nocards_show put
 # up (and not the sentence of a door's refusal, and not nothing).
 proc ase::ui::nocards_standing {key} {
@@ -22827,8 +22948,16 @@ proc ase::ui::status_back {key {taken 0}} {
   ase::ui::status_why $key {}
   catch {ase::ui::refresh_status $key}
   catch {$top.status.stat configure -background $bg -text $txt}
-  ## the fourth pass: and the sentence that stood there before, if one did
-  if {$line ne {}} { catch {ase::ui::status_why $key $line} }
+  ## the fourth pass: and the sentence that stood there before, if one did.
+  ## issue 1949: a NOTICE that stood there (ase::ui::nocards_show's) is asked
+  ## of its cause again and not put back as it was noted: its cure may have
+  ## been typed while the refusal stood over it
+  variable nocards
+  if {$line ne {} && [info exists nocards($key)] && $line eq $nocards($key)} {
+    catch {ase::ui::nocards_show $key}
+  } elseif {$line ne {}} {
+    catch {ase::ui::status_why $key $line}
+  }
   return 1
 }
 # An entry of issue 1940 has worked: its own sentence, or one of the other two
@@ -24038,6 +24167,7 @@ proc ase::ui::run_started {key id} {
   ase::ui::log_open $key
   ase::ui::log_clear $key
   ase::ui::attach_trace $key $id
+  catch {ase::cosim_supply_take $key}   ;# issue 1949: what this run's deck said is this window's
   ase::ui::set_status $key running
 }
 

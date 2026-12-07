@@ -807,8 +807,9 @@ catch {ase::ui::meas_cancel $gkey}
 catch {destroy $gm}
 
 ## ── W: A NUMBER THE READER REFUSES DOES NOT WIDEN THE FORM (issue 1931) ─────────
-## The status line of Choose Analyses does not wrap while the dialog shows all of its
-## form, so a sentence sets the dialog's width. Issue 1931 made the reader refuse a
+## The status line of Choose Analyses did not wrap while the dialog shows all of its
+## form, so a sentence set the dialog's width (since issue 1949 it wraps at the room
+## the form has, and these rows hold as they did). Issue 1931 made the reader refuse a
 ## value that is not finite and a blank inside a number; its first cut said the first
 ## in a sentence of its own, and the dialog grew to twice its width. Each spelling
 ## the reader refuses is said in the form's one sentence for text that is no number,

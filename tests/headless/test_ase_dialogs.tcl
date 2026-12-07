@@ -176,8 +176,9 @@ set fail 0; set npass 0
 #              `ase::ui::dialog_status`. GN1 clears the capability cache -- what
 #              a user who has never pressed Detect has -- and measures ALL
 #              ELEVEN cells carrying a capability sentence in that very widget,
-#              so the two sentences would evict each other; GN2 measures that it
-#              does not wrap. The plan's paragraph is the stale half and its
+#              so the two sentences would evict each other; GN2 measured that it
+#              did not wrap (since issue 1949 it wraps, and GN2 reads that it
+#              does: the banner rests on GN1). The plan's paragraph is the stale half and its
 #              `.note` name is the live one.
 #              ⚠ GN10 IS THE ITEM'S WHOLE CONSTRAINT AS A ROW: opening the
 #              dialog and clicking all eleven cells must start NO netlist.
@@ -3667,8 +3668,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   # nine `baseline` cells carry "Offered because every build of this simulator
   # has it. Nothing was measured." and the two `unrenderable` ones carry theirs
   # -- so a precondition sentence there would EVICT a capability sentence that is
-  # equally true, and `$w.status` has `-wraplength 0`, which took the dialog from
-  # 667 px to 856 px with one 101-character sentence in it. GN1 and GN2 are those
+  # equally true, and `$w.status` had `-wraplength 0` then, which took the dialog from
+  # 667 px to 856 px with one 101-character sentence in it (2026-09-12; since
+  # issue 1949 the line wraps and the dialog keeps its width). GN1 and GN2 are those
   # two facts as rows, so the plan's paragraph cannot be re-derived from nothing.
   # A `look` debt is filed.
 
@@ -3728,15 +3730,19 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
  measured, and `sp` is no longer one of the unrenderable ones" \
     [list $GN1B $GN1BREND] {{1 1} {1 0}}
 
-  ## GN2 -- AND IT DOES NOT WRAP, so a precondition sentence in it widens the
+  ## GN2 -- AND IT DID NOT WRAP, so a precondition sentence in it widened the
   ## dialog. The banner's own `-wraplength` is what keeps it from doing that.
+  ## (Issue 1949, the user's answer of 2026-12-07: the status line wraps too
+  ## now, at the room the form has on screen, ase::ui::chana_status_wrap. The
+  ## row read `-wraplength 0` there until then; the banner is still a label of
+  ## its own, because the two sentences can both be true at once: GN1.)
   update idletasks
   set GN2W [winfo reqwidth $gw]
-  check "GN2 the banner is its own wrapping label and costs the dialog no width" \
-    [list [winfo class $gw.note] [$gw.status cget -wraplength] \
+  check "GN2 the banner is its own wrapping label and costs the dialog no width (and the status line wraps since issue 1949)" \
+    [list [winfo class $gw.note] [expr {[$gw.status cget -wraplength] > 0}] \
           [expr {[$gw.note cget -wraplength] > 0}] \
           [expr {[winfo reqwidth $gw.note] <= $GN2W}]] \
-    {Label 0 1 1}
+    {Label 1 1 1}
 
   ## GN3 -- WHERE IT SITS: under the form, above `Options…`, and nothing moved to
   ## make room. Issue 1405 is what moving a path costs.

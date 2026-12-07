@@ -26971,12 +26971,76 @@ proc ase::cosim_supply_note {state} {
 proc ase::cosim_supply_say {state} {
   variable cosim_said
   set n [ase::cosim_supply_note $state]
+  catch {ase::cosim_supply_keep $state $n}   ;# issue 1949: what this deck says, for its window
   if {$n eq {}} { return {} }
   set k [list supply $n]
   if {[dict exists $cosim_said $k]} { return {} }
   dict set cosim_said $k 1
   ase::echo $n error
   return $n
+}
+
+# Issue 1949 (the user's answer of 2026-12-07: "The sentence also in the ASE-L
+# window. Over the status bar, as the other notices of this round"). ONE RULE,
+# the third pass: THE LINE IS ABOUT THE LAST DECK WRITTEN FOR A RUN OF THAT
+# SESSION WINDOW. It goes up when that deck said the sentence, and it ends at
+# the first of: the window's next run (its deck says it again, or not), a
+# Load State in the window, any change of the supply's text in the window. It
+# does not come back before a deck says it again.
+# The renderer keeps what the deck it has just written said (the sentence or
+# nothing, with the state it was written from); the window whose run that deck
+# was written for takes it when the run has started (ase::ui::run_started,
+# ase::cosim_supply_take). No other window is told, whatever its state holds.
+# ⚠ NOT PER DESIGN (the first cut): a run of a second window on the bench ended
+# the first one's line. ⚠ NOT "THE BENCH AS IT IS NOW" (the second pass): that
+# asked a mark of the last deck and the variable only, so a state loaded with
+# bridges of its own, with `cosim bridges 0`, or of a bench with no
+# co-simulation was told its default bridges use 1.8 V; whether a bench gets
+# the default bridges is known when its deck is written, and not before.
+namespace eval ase { variable cosim_supply_last {} }
+proc ase::cosim_supply_keep {state n} {
+  variable cosim_supply_last
+  set cosim_supply_last [list $state $n]
+  return $n
+}
+# The supply's text of a state: the `vsupply` of its line `cosim` and the value
+# of every design variable named VDD, as typed.
+proc ase::cosim_supply_text {state} {
+  set t [list [string trim [ase::cosim_policy $state vsupply {}]]]
+  foreach var [ase::state_get $state variables] {
+    if {[catch {ase::state_get $var name} nm]} { continue }
+    if {[string tolower $nm] ne {vdd}} { continue }
+    lappend t [string trim [ase::state_get $var value]]
+  }
+  return $t
+}
+# The run of session `key` has started on the deck just written: what that
+# deck said becomes the window's record ({sentence, the supply's text of the
+# deck}), or ends it. Answers the record.
+proc ase::cosim_supply_take {key} {
+  variable cosim_supply_last
+  set rec {}
+  if {[llength $cosim_supply_last] == 2 && [lindex $cosim_supply_last 1] ne {}} {
+    set rec [list [lindex $cosim_supply_last 1] \
+                  [ase::cosim_supply_text [lindex $cosim_supply_last 0]]]
+  }
+  set cosim_supply_last {}
+  ase::session_setattr $key cosim_supply $rec
+  return $rec
+}
+# The sentence the window of session `key` shows over its status bar, or {}:
+# the record, while the supply's text of the session is the deck's. A text
+# that has changed ENDS the record: the same text typed back does not bring
+# the line back (the next deck does). In the Command window's own words,
+# `ASE: ` included: it can share its line with the sentence of issue 1938.
+proc ase::cosim_supply_why {key} {
+  set rec [ase::session_getattr $key cosim_supply {}]
+  if {[llength $rec] != 2} { return {} }
+  if {[lindex $rec 1] ne [ase::cosim_supply_text [ase::session_state $key]]} {
+    ase::session_setattr $key cosim_supply {}
+    return {}
+  }
+  return [lindex $rec 0]
 }
 
 # The LOCAL `.so` basename a `simulation=` value names, or {} when this card is
@@ -35195,6 +35259,9 @@ namespace eval ase::backend::ngspice {
       foreach b [ase::cosim_default_bridges $state] { lappend lines $b }
       # issue 1941: a supply that was given and passed over is said.
       catch {ase::cosim_supply_say $state}
+    } else {
+      # issue 1949: a deck with no default bridges has no supply to speak of
+      catch {ase::cosim_supply_keep $state {}}
     }
     # --- 1724: WHICH KIND OF PROBE THIS SIMULATOR HAS, SAID IN THE LOG --------
     # Only a deck that carries a `.probe` card asks, and it asks once: the

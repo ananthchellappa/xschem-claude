@@ -2209,6 +2209,53 @@ startup_quiz::add ase-mc-number-leading-zero {
          && [catch {ase::mc_draw {dist normal mean 0x10 sigma 1} 3 1}]
          && [ase::cosim_supply {cosim {vsupply 08} variables {}}] eq {08}}
 }
+startup_quiz::add ase-cosim-supply-sentence-in-window {
+  type tf  kind shipped  topic {ASE-L co-simulation}
+  q   {When the design variable VDD of a co-simulation bench holds a text that is no
+       plain number (3.3V), the ASE-L window says, over its status bar, that the
+       default bridge models use 1.8 V.}
+  ok  true
+  why {The run goes on and its status word stays the run's, but the bridges between
+       the digital and the analog side then switch at 1.8 V thresholds on a design
+       of another supply. The sentence stands over the status bar from the run's
+       start, names the cure, and goes when Variables > Edit... gives VDD a plain
+       number such as 3.3. (Until issue 1949 it was in xschem's Command window
+       alone, often under other windows.)}
+  proof {[P_proc ::ase::cosim_supply_why]
+         && [P_body ::ase::ui::nocards_show cosim_supply_why]
+         && [P_body ::ase::ui::populate nocards_again]
+         && [P_body ::ase::cosim_supply_say cosim_supply_keep]}
+}
+startup_quiz::add ase-chana-status-line-wraps {
+  type tf  kind myth  topic {ASE-L forms}
+  q   {In Analyses > Choose..., a very long value typed as the stop time makes the
+       form as wide as the sentence that refuses it, so OK can end up off the
+       screen.}
+  ok  false
+  why {The status line of the form wraps: the form keeps the width it has and grows
+       by a line, OK and Cancel stay in view, and the form goes back to its height
+       when the sentence goes. A value with no blank in it is broken where the
+       form ends. (Until issue 1949 the line did not wrap, and a stop time of 45
+       characters nearly doubled the form's width.)}
+  proof {[P_proc ::ase::ui::chana_status_wrap]
+         && [P_body ::ase::ui::choose_analyses chana_status_wrap]
+         && [P_body ::ase::ui::chana_status_wrap -wraplength]}
+}
+startup_quiz::add ase-rsel-status-line-wraps {
+  type tf  kind myth  topic {ASE-L forms}
+  q   {In Results > Select..., a mistyped path with a long file name makes the dialog
+       as wide as the sentence that names the file, and Close can leave the screen.}
+  ok  false
+  why {The dialog keeps the width it has: its status line wraps, the sentence still
+       names the file, and Select and Close stay in view. The browser of Session >
+       Save State does the same with its hint, so it no longer changes its width at
+       each library or cell clicked. (Until issue 1949 both lines stood on one line
+       and set the dialog's width.)}
+  proof {[P_proc ::ase::ui::status_wrap]
+         && [P_body ::ase::ui::rsel_dialog status_wrap]
+         && [P_body ::ase::ui::rdel_dialog status_wrap]
+         && [P_body ::ase::ui::saveas_browse status_wrap]}
+}
 startup_quiz::add campaign-tick-needs-axis {
   type tf  kind myth  topic {ASE-L campaigns}
   q   {In Simulation > Campaign..., the box "Run this bench as a campaign" can be ticked
