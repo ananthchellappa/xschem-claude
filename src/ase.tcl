@@ -23282,6 +23282,13 @@ proc ase::netlist_in_place {state cell} {
 # could not tell "the design is elsewhere" from "the design is open and you are
 # standing inside it". It now fires only for the first case (DECISIONS.md D5).
 proc ase::netlist {state} {
+  ## issue 1939: NOT UNDER A CAMPAIGN OF THIS BENCH (ase::campaign_blocking). A
+  ## netlist written while a campaign holds the stack is written with the
+  ## editor busy: the walk into the blocks is not made, so it carries no
+  ## device operating-point cards, and a later Run would use it. `Run
+  ## Campaign` and `Re-run Point` ask for theirs before they begin.
+  set cbusy [ase::campaign_busy $state netlist]
+  if {$cbusy ne {}} { return -code error $cbusy }
   set design [ase::state_get $state design]
   if {$design eq {}} {
     return -code error "ase: state has no design (need {lib .. cell .. view ..})"
@@ -23523,6 +23530,11 @@ proc ase::run {state {callback {}}} {
   foreach h {render_deck run_cmd log_file result_probe} {
     ase::backend_hook $sim $h
   }
+  ## issue 1939: not under a campaign of this bench (ase::campaign_blocking),
+  ## and asked BEFORE the netlist: a netlist written while a campaign holds
+  ## the stack is the mix-up the refusal is for
+  set cbusy [ase::campaign_busy $state run]
+  if {$cbusy ne {}} { return -code error $cbusy }
   set nl [ase::netlist $state]
   return [ase::run_deck $state $nl $callback]
 }
@@ -23544,6 +23556,9 @@ proc ase::run_existing {state {callback {}}} {
   if {$design eq {} || ![dict exists $design cell]} {
     return -code error "ase: state has no design cell"
   }
+  ## issue 1939: not under a campaign of this bench (ase::campaign_blocking)
+  set cbusy [ase::campaign_busy $state existing]
+  if {$cbusy ne {}} { return -code error $cbusy }
   set nl [file join [ase::rundir $state] [dict get $design cell].spice]
   if {![file isfile $nl]} {
     return -code error "ase: no netlist artifact: $nl (run Simulation >\
@@ -23711,6 +23726,12 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   if {[ase::run_in_flight $rawlock] ne {}} {
     return -code error [ase::run_refuse $rawlock]
   }
+  ## 1939: AND NOT UNDER A CAMPAIGN (ase::campaign_blocking), for the door
+  ## that comes straight here (a script, a paste; no netlist is made here, so
+  ## the words are Run's). It only reads, and a point of the campaign under
+  ## way is not asked: its state says it is one.
+  set cbusy [ase::campaign_busy $state existing]
+  if {$cbusy ne {}} { return -code error $cbusy }
   ## 1724: which session asked for this run (the run record's `session`)
   set runsession {}
   catch {set runsession [ase::session_holding $state]}
@@ -24881,7 +24902,12 @@ proc ase::run_done {logpath state callback {meta {}}} {
     if {$ferr ne {}} {
       set fhint {}
       catch {set fhint [ase::run_error_hint $fsim $ferr $state]}
-      ::ase::echo [ase::lbl_run_first_error $ferr $fhint] error
+      ## issue 1939: a point of a campaign under way whose line an earlier
+      ## point already said does not say it again; the campaign gives the
+      ## count when it ends (ase::campaign_reason_seen)
+      if {![ase::campaign_reason_seen $state $ferr $fhint]} {
+        ::ase::echo [ase::lbl_run_first_error $ferr $fhint] error
+      }
     }
   }
   ## R-OUT13: ONE LINE PER FAILED RUN. A nonzero exit with an after-run
@@ -31250,7 +31276,7 @@ proc ase::campaign_index_header {sim state} {
   return $cols
 }
 # One row. `exitcode` is `{}` for a point that has not run.
-proc ase::campaign_index_row {sim state idx exitcode} {
+proc ase::campaign_index_row {sim state idx exitcode {started 1}} {
   set row [list [ase::campaign_shard_id $idx]]
   set pts [ase::campaign_points $state]
   foreach v [lindex $pts $idx] { lappend row $v }
@@ -31262,9 +31288,21 @@ proc ase::campaign_index_row {sim state idx exitcode} {
   ## campaign STOPPED after two points left four directories on disk, two of them
   ## empty and indistinguishable from a run that produced nothing. Row RN8b is
   ## the measurement.
+  ## ISSUE 1939: A POINT THAT DID NOT RUN HAS NOTHING IN ITS ROW (the user's
+  ## ruling of 6 December 2026: "The file says `-` for a point that did not
+  ## run"). ONE CONDITION, HERE: no exit code, so no results file and no
+  ## measurement. The point's folder may hold the files of an earlier run (a
+  ## campaign stopped over one, or one still on its way through), and the row
+  ## gave them beside the `-`, under a header that says a `-` means the point
+  ## produced nothing; a script or a spreadsheet took them for this run's.
+  ## ...AND SO HAS A POINT WHOSE RUN DID NOT START (the second pass; `started`
+  ## 0, ase::campaign_step's word for a raise out of the run before a simulator
+  ## was started). Its exit code stays (`-1`: the start failed), and what its
+  ## folder holds is an earlier run's, untouched by this one.
+  set ran [expr {$exitcode ne {} && $started}]
   set sst {}
   set sdir [ase::campaign_shard_dir $state $idx]
-  if {[file isdirectory $sdir] &&
+  if {$ran && [file isdirectory $sdir] &&
       ![catch {ase::campaign_shard_state $sim $state $idx} sst]} {
   } else { set sst {} }
   set rawrel -
@@ -31337,6 +31375,263 @@ proc ase::campaign_index_read {state} {
 }
 
 # ─── THE RUNNER ─────────────────────────────────────────────────────────────
+
+# ─── WHAT IS UNDER WAY, AND WHAT IT REFUSES (issue 1939) ────────────────────
+#
+# A campaign holds the stack from its first point to its last: every point is
+# waited for inside `ase::campaign_wait`, with the editor's semaphore raised,
+# and the windows stay live meanwhile. So while it ran, Netlist and Run could
+# be pressed: it netlisted the bench under the campaign (the walk into the
+# blocks answers "busy", so that netlist carried no device operating-point
+# cards) and its simulator ran beside the points. A second `Run Campaign`
+# reached by a script, or by the Campaign form closed and opened again, ran
+# INSIDE the first one's wait: the outer campaign could not go on to its next
+# point until the inner one had ended, and ended `Status: Error`. The user's
+# ruling of 6 December 2026: "Refuse Netlist and Run, Run and a second
+# campaign while one runs", with a sentence like the one `Re-run Point` has.
+#
+# ONE TABLE, WRITTEN ONLY BY THE TWO PROCS THAT HOLD THE STACK
+# (`ase::campaign_run`, `ase::campaign_rerun`), each around its own body, so
+# an entry cannot outlive what it describes. An entry is a dict:
+#   what     `campaign` or `point` (one point being run again)
+#   dir      the bench's run directory, normalized
+#   session  the key of the session that asked, {} for a script's loose state
+#   n        how many points the campaign has
+#   form     1 when the Campaign form started it (its Stop can end it)
+#   reasons  the first error lines of the points that failed, see
+#            `ase::campaign_reason_seen`
+namespace eval ase { variable campaign_live [dict create] ; variable campaign_live_n 0 }
+proc ase::campaign_live_begin {state what {session {}} {n 0}} {
+  variable campaign_live
+  variable campaign_live_n
+  ## `form`: the session was NAMED by the caller, which only the Campaign form
+  ## does (ase::ui::camp_run): that campaign can be stopped with the form's
+  ## Stop, and only then does a refusal name Stop as a cure. A campaign a
+  ## script started has no form that stops it.
+  set form [expr {$session ne {} ? 1 : 0}]
+  if {$session eq {}} { catch {set session [ase::session_holding $state]} }
+  ## the state's own word, never `ase::rundir`: that one creates the directory
+  set dir [ase::state_get $state rundir]
+  if {$dir ne {}} { set dir [file normalize $dir] }
+  set tok [incr campaign_live_n]
+  dict set campaign_live $tok [dict create what $what dir $dir session $session \
+                                 n $n reasons [dict create] form $form byform $form]
+  return $tok
+}
+# THE THIRD PASS: `form` FOLLOWS THE WINDOW. A campaign the form started
+# (`byform`) can be stopped with the form's Stop for as long as its session has
+# a window; the session window closed, there is no Stop to press, and a
+# sentence must not name one. The window side says which it is
+# (ase::ui::camp_form_sync) before a sentence is made.
+proc ase::campaign_live_form {session there} {
+  variable campaign_live
+  dict for {tok e} $campaign_live {
+    if {[dict get $e session] eq $session && [dict exists $e byform] && [dict get $e byform]} {
+      dict set e form [expr {$there ? 1 : 0}]
+      dict set campaign_live $tok $e
+    }
+  }
+}
+# The sessions of what is under way (one entry at a time, by the rule below).
+proc ase::campaign_live_sessions {} {
+  variable campaign_live
+  set out {}
+  dict for {tok e} $campaign_live { lappend out [dict get $e session] }
+  return $out
+}
+# Takes the entry out and answers it (its `reasons` are the caller's to say).
+proc ase::campaign_live_end {tok} {
+  variable campaign_live
+  if {![dict exists $campaign_live $tok]} { return {} }
+  set e [dict get $campaign_live $tok]
+  dict unset campaign_live $tok
+  return $e
+}
+# The entry that stands in the way of `entry` asked for `state`, or {}.
+# THE RULE (the third pass): WHILE A CAMPAIGN, OR A POINT RUN AGAIN, IS UNDER
+# WAY IN THIS XSCHEM, EVERY ENTRY OF EVERY SESSION IS REFUSED, whatever its
+# bench or its run directory: a second campaign, a point run again, Netlist
+# and Run, a netlist asked for on its own, and Run of the netlist that is
+# there. Why every session:
+#   * a second campaign would run inside the first one's wait;
+#   * the ONE editor is busy for as long as a point is waited for, so a
+#     netlist asked for meanwhile is made without its walk into the blocks:
+#     measured in the user's form from a second session window of the same
+#     bench with another run directory, whose run then had no device
+#     operating-point cards (`the walk could not descend into it (busy)`);
+#   * a run that ends meanwhile puts its results on the sheet and into the
+#     plot through a switch of the editor's window
+#     (ase::ui::annot_refresh_after_run), which is not made while the editor
+#     is busy: the numbers on the sheet would stay the earlier run's.
+# `mine` (the asking session is the campaign's) only chooses the words.
+# A point's own state (ase::campaign_shard_state) is never refused here: it is
+# what the campaign under way runs.
+proc ase::campaign_blocking {state entry {session {}}} {
+  variable campaign_live
+  if {![dict size $campaign_live]} { return {} }
+  if {[llength [ase::campaign_get $state point]]} { return {} }
+  if {$session eq {}} { catch {set session [ase::session_holding $state]} }
+  dict for {tok e} $campaign_live {
+    set mine [expr {$session ne {} && $session eq [dict get $e session]}]
+    return [dict set e mine $mine]
+  }
+  return {}
+}
+# THE REFUSAL, AS CORE'S REFUSALS ARE: `{id verdict sentence fix}`, the cure
+# after the sentence. Minted once for the four entries, so the form, the
+# session window, the Command window and a script read one sentence.
+#
+# ⚠ THE MENU WORDS ARE TYPED HERE (`Stop`, `Simulation > Campaign…`, the names
+# of the entries) because the engine may not depend on the window file;
+# row L1 of test_ase_campaign_while_running_1939 holds them equal to the
+# window's own labels. The sentence for `Re-run Point` during a campaign of
+# the session is the one issue 1932 gave it, word for word.
+proc ase::campaign_busy_refusal {live entry} {
+  if {$live eq {}} { return {} }
+  set mine [expr {[dict exists $live mine] && [dict get $live mine]}]
+  set point [expr {[dict get $live what] eq {point}}]
+  switch -- $entry {
+    run      { set so {Netlist and Run starts nothing} ; set again {press Netlist and Run again} }
+    existing { set so {Run starts nothing}             ; set again {press Run again} }
+    campaign { set so {a second campaign cannot start} ; set again {press Run Campaign again} }
+    netlist  { set so {no netlist can be written}      ; set again {ask for the netlist again} }
+    default  { set so {no point can be re-run}         ; set again {press Re-run Point again} }
+  }
+  ## THE SECOND PASS: `Stop` IS NAMED ONLY WHERE IT CAN BE PRESSED, for a
+  ## campaign the Campaign form started (`form`). The form shows that
+  ## campaign's progress and a live Stop whenever it is opened while the
+  ## campaign runs (ase::ui::campaign_dialog).
+  set stop [expr {!$point && [dict exists $live form] && [dict get $live form]}]
+  if {$mine} {
+    set head [expr {$point ? {a point of this session's campaign is being run again}
+                           : {a campaign of this session is running}}]
+    set door "Simulation > Campaign…"
+  } elseif {[dict get $live session] ne {}} {
+    ## the session is NAMED (the third pass): the press may come from the
+    ## window of another bench, and the cure is in that session's form
+    set who "another session ([dict get $live session])"
+    set head [expr {$point ? "a point of the campaign of $who is being run again"
+                           : "a campaign of $who is running"}]
+    if {[dict get $live dir] ne {}} { append head " in [dict get $live dir]" }
+    set door "that session's Simulation > Campaign…"
+  } else {
+    set head [expr {$point ? {a point of a campaign is being run again}
+                           : {a campaign is running}}]
+    if {[dict get $live dir] ne {}} { append head " in [dict get $live dir]" }
+    set door {}
+  }
+  set fix {wait for it to end}
+  if {$stop && $door ne {}} { append fix ", or press Stop in $door" }
+  append fix ", then $again"
+  return [list campaign_running refuse "$head, so $so now" $fix]
+}
+proc ase::campaign_busy_text {refusal} {
+  if {$refusal eq {}} { return {} }
+  return "ase: [lindex $refusal 2]: [lindex $refusal 3]"
+}
+# The sentence that refuses `entry` for `state` now, or {} when nothing stands
+# in its way. The doors ask this before they act; `ase::run`, `ase::run_existing`
+# and `ase::run_deck` raise it for a script.
+proc ase::campaign_busy {state entry {session {}}} {
+  return [ase::campaign_busy_text [ase::campaign_busy_refusal \
+            [ase::campaign_blocking $state $entry $session] $entry]]
+}
+
+# A REASON SHARED BY MANY FAILED POINTS IS SAID ONCE (issue 1939; the user's
+# ruling of 6 December 2026: "The line once per campaign, with the count").
+# `ase::run_done` quotes the simulator's first error line above the finish
+# line of a run that failed (issue 1929); a campaign whose every point failed
+# for one reason said that line once per point. Now the line is said at the
+# first point it holds for, in its place, and not again; when the campaign
+# ends, one closing line per shared reason gives the count
+# (`ase::campaign_reason_lines`). A point whose line is its own keeps it.
+#
+# Asked by `ase::run_done` for every failed run: 1 when `line` was already
+# said for an earlier point of the campaign this point belongs to (so it is
+# not said again), else 0. A run that is no point, a point run again on its
+# own (`Re-run Point`) and a point run with no campaign under way answer 0 and
+# speak as before. Two lines are one reason when they differ only by the
+# point's own folder name.
+proc ase::campaign_reason_seen {state line {hint {}}} {
+  variable campaign_live
+  set bd {}
+  catch {set bd [ase::campaign_bench_dir $state]}
+  if {$bd eq {} || $line eq {}} { return 0 }
+  set sid [file tail [file normalize [ase::state_get $state rundir]]]
+  set k [string map [list $sid shard-NNNN] $line]
+  dict for {tok e} $campaign_live {
+    if {[dict get $e what] ne {campaign} || [dict get $e dir] ne $bd} { continue }
+    set rs [dict get $e reasons]
+    set seen [dict exists $rs $k]
+    if {$seen} {
+      set r [dict get $rs $k]
+      dict lappend r at $sid
+    } else {
+      ## what the closing line quotes: the point's own folder name is not the
+      ## first point's there (the second pass)
+      set where {<the point's folder>}
+      set r [dict create line $line hint $hint at [list $sid] \
+               shown [string map [list $sid $where] $line] \
+               hintshown [string map [list $sid $where] $hint]]
+    }
+    dict set rs $k $r
+    dict set campaign_live $tok reasons $rs
+    return $seen
+  }
+  return 0
+}
+# `shard-0001 to shard-0100` for points in a row, else the first three and how
+# many more.
+proc ase::campaign_reason_where {ids} {
+  set n [llength $ids]
+  set a -1 ; set b -1
+  if {[scan [lindex $ids 0] shard-%d a] == 1 && [scan [lindex $ids end] shard-%d b] == 1
+      && $b - $a == $n - 1} {
+    return "[lindex $ids 0] to [lindex $ids end]"
+  }
+  if {$n <= 4} { return [join $ids {, }] }
+  return "[join [lrange $ids 0 2] {, }] and [expr {$n - 3}] more"
+}
+# The closing lines of a campaign that has ended, from its entry: one for every
+# reason that held for more than one point.
+proc ase::campaign_reason_lines {live {ran {}}} {
+  set out {}
+  if {$live eq {} || ![dict exists $live reasons]} { return $out }
+  set n [dict get $live n]
+  ## THE SECOND PASS: A CAMPAIGN THAT WAS STOPPED COUNTS AGAINST THE POINTS
+  ## THAT RAN (`ran`, how many points started a simulator), and says how many
+  ## did not run.
+  if {![string is integer -strict $ran] || $ran > $n || $ran < 0} { set ran $n }
+  dict for {k r} [dict get $live reasons] {
+    set ids [dict get $r at]
+    if {[llength $ids] < 2} { continue }
+    if {$ran < $n} {
+      set l "ase: [llength $ids] of the $ran points that ran failed with the\
+ same first error line ([ase::campaign_reason_where $ids]); [expr {$n - $ran}] of\
+ the campaign's $n points did not run: [dict get $r shown]"
+    } else {
+      set l "ase: [llength $ids] of the campaign's $n points failed with the same\
+ first error line ([ase::campaign_reason_where $ids]): [dict get $r shown]"
+    }
+    if {[dict get $r hintshown] ne {}} { append l " -- [dict get $r hintshown]" }
+    lappend out $l
+  }
+  return $out
+}
+# How many points of a campaign's rows (ase::campaign_run's answer) started a
+# simulator: an exit code, and not the `-1` with no results file of a point
+# whose run did not start.
+proc ase::campaign_rows_started {state rows} {
+  set xi [expr {1 + [llength [ase::campaign_axes $state]]}]
+  set k 0
+  foreach r $rows {
+    set x [lindex $r $xi]
+    if {$x eq {-} || $x eq {}} { continue }
+    if {$x eq {-1} && [lindex $r [expr {$xi + 1}]] eq {-}} { continue }
+    incr k
+  }
+  return $k
+}
 
 # MAKE THE TREE AND WRITE THE NOMINAL DECK. The nominal deck is the bench as it
 # stands, with no point applied -- so `diff campaign/deck.spice
@@ -31483,7 +31778,7 @@ proc ase::campaign_step {sim state netlist_text idx} {
   ## is said by `run_deck` itself, per shard, in its own words.
   if {[catch {ase::run_deck $sst $nlpath [list ase::campaign_woke $tok]} id]} {
     ::ase::echo "ase: campaign $tok did not start: $id" error
-    return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0]
+    return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0 started 0]
   }
   set rc [ase::campaign_wait $id $tok \
             [expr {[ase::campaign_shard_timeout] * 1000}]]
@@ -31519,7 +31814,16 @@ proc ase::campaign_step {sim state netlist_text idx} {
 # that is stopped, or that dies on its fifth point, must leave an index
 # describing what really happened -- an index written only on success is an
 # index that never describes the run anyone needs it for.
-proc ase::campaign_run {sim state netlist_text {onstep {}}} {
+proc ase::campaign_run {sim state netlist_text {onstep {}} {session {}}} {
+  ## ISSUE 1939: NOT WHILE ANOTHER CAMPAIGN, OR A POINT RUN AGAIN, HOLDS THE
+  ## STACK (ase::campaign_blocking). Asked with the state as it was handed
+  ## over, which is the one a session holds; refused as every other refusal of
+  ## this proc is, before anything is made.
+  set busy [ase::campaign_busy_refusal [ase::campaign_blocking $state campaign $session] campaign]
+  if {[llength $busy]} {
+    return [dict create status refused rows {} notes {} refusals [list $busy] ran 0 of 0]
+  }
+  set asked $state
   ## ISSUE 1932: THE RUN IS A TICKED CAMPAIGN'S, WHATEVER THE BOX SAYS. See
   ## ase::campaign_ticked: a caller that hands over axes with the switch off
   ## gets the refusals, the notes and the decks of the same campaign ticked.
@@ -31538,6 +31842,26 @@ proc ase::campaign_run {sim state netlist_text {onstep {}}} {
   }
   set pts [ase::campaign_points $state]
   set n [llength $pts]
+  ## ISSUE 1939: FROM HERE TO THE LAST POINT THIS CAMPAIGN IS UNDER WAY, and
+  ## the entry goes whichever way the points below end (a raise included).
+  ## When it goes, a reason many failed points shared is said with its count
+  ## (ase::campaign_reason_lines).
+  set live [ase::campaign_live_begin $asked campaign $session $n]
+  set rc [catch {ase::campaign_run_points $sim $state $netlist_text $onstep $n} res opts]
+  set nran {}
+  catch {set nran [ase::campaign_rows_started $state [dict get $res rows]]}
+  foreach l [ase::campaign_reason_lines [ase::campaign_live_end $live] $nran] {
+    catch {::ase::echo $l error}
+  }
+  return -options $opts $res
+}
+# 0 for a point whose run did not start (ase::campaign_step's answer), else 1.
+proc ase::campaign_step_started {r} {
+  return [expr {![dict exists $r started] || [dict get $r started] ? 1 : 0}]
+}
+# The points of `ase::campaign_run`, one after the other: its body from the
+# notes on, for a campaign that was not refused. Called by nothing else.
+proc ase::campaign_run_points {sim state netlist_text onstep n} {
   ## THE CLOSE PASS OF ITEM L: WITH THE NETLIST THIS RUN RENDERS FROM. Without
   ## it the note was judged as for a sheet with no seed text, and a run over a
   ## sheet with a seed card echoed "ASE-L seeds its points from 1 ... each
@@ -31552,7 +31876,8 @@ proc ase::campaign_run {sim state netlist_text {onstep {}}} {
   set ran 0
   for {set i 0} {$i < $n} {incr i} {
     set r [ase::campaign_step $sim $state $netlist_text $i]
-    lset rows $i [ase::campaign_index_row $sim $state $i [dict get $r exit]]
+    lset rows $i [ase::campaign_index_row $sim $state $i [dict get $r exit] \
+                    [ase::campaign_step_started $r]]
     ase::campaign_index_write $sim $state $rows
     incr ran
     if {$onstep ne {}} {
@@ -32661,6 +32986,26 @@ proc ase::campaign_export_formats {} { return {tsv csv} }
 # campaign's column headings, and nothing would say so. The header is the test:
 # it carries every axis label and every enabled measurement name, so any edit
 # that changes what a shard id MEANS changes it.
+# The points the index on disk gives as NOT STARTED: an exit code of `-1` and
+# no results file (ase::campaign_index_row writes that for a run that did not
+# start). Carried over by `Re-run Point` beside the exit codes, so that such a
+# row is not filled again from what its folder holds of an earlier run. A file
+# written before this was told apart reads as it is written.
+proc ase::campaign_index_unstarted {sim state} {
+  set rows [ase::campaign_index_read $state]
+  if {[llength $rows] < 2} { return [dict create] }
+  set hdr [lindex $rows 0]
+  if {$hdr ne [ase::campaign_index_header $sim $state]} { return [dict create] }
+  set xi [lsearch -exact $hdr exit]
+  if {$xi < 0} { return [dict create] }
+  set out [dict create]
+  foreach r [lrange $rows 1 end] {
+    if {[lindex $r $xi] eq {-1} && [lindex $r [expr {$xi + 1}]] eq {-}} {
+      dict set out [lindex $r 0] 1
+    }
+  }
+  return $out
+}
 proc ase::campaign_index_exits {sim state} {
   set rows [ase::campaign_index_read $state]
   if {[llength $rows] < 2} { return [dict create] }
@@ -32688,7 +33033,14 @@ proc ase::campaign_index_exits {sim state} {
 #
 # ⚠ AND IT REFUSES FIRST, so a re-run against a campaign the bench can no longer
 # honour leaves the index it already had rather than a half-rewritten one.
-proc ase::campaign_rerun {sim state netlist_text idx} {
+proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
+  ## issue 1939: not while a campaign, or another point run again, holds the
+  ## stack (ase::campaign_blocking); refused before anything is touched
+  set busy [ase::campaign_busy_refusal [ase::campaign_blocking $state rerun $session] rerun]
+  if {[llength $busy]} {
+    return [dict create status refused idx $idx exit -1 refusals [list $busy]]
+  }
+  set asked $state
   ## issue 1932: one point re-run is a point of the same campaign, so it is
   ## judged as ase::campaign_run judges the whole (ase::campaign_ticked)
   set state [ase::campaign_ticked $state]
@@ -32701,14 +33053,22 @@ proc ase::campaign_rerun {sim state netlist_text idx} {
     return -code error "ase: campaign has no point $idx"
   }
   set old [ase::campaign_index_exits $sim $state]
-  set r [ase::campaign_step $sim $state $netlist_text $idx]
+  set unst [ase::campaign_index_unstarted $sim $state]
+  ## issue 1939: the point holds the stack while it runs, as a campaign does
+  set live [ase::campaign_live_begin $asked point $session $n]
+  set rc [catch {ase::campaign_step $sim $state $netlist_text $idx} r opts]
+  ase::campaign_live_end $live
+  if {$rc} { return -options $opts $r }
   dict set old [ase::campaign_shard_id $idx] [dict get $r exit]
   set rows {}
   for {set i 0} {$i < $n} {incr i} {
     set sid [ase::campaign_shard_id $i]
     set ec {}
     if {[dict exists $old $sid]} { set ec [dict get $old $sid] }
-    lappend rows [ase::campaign_index_row $sim $state $i $ec]
+    ## issue 1939, the second pass: the point just run says itself whether it
+    ## started; another point keeps what the index said of it
+    set st1 [expr {$i == $idx ? [ase::campaign_step_started $r] : ![dict exists $unst $sid]}]
+    lappend rows [ase::campaign_index_row $sim $state $i $ec $st1]
   }
   ase::campaign_index_write $sim $state $rows
   return [dict create status done idx $idx exit [dict get $r exit] refusals {}]

@@ -316,8 +316,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_ase_run_campaign_checks_1932" \
+                 "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_campaign_while_running_1939` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1939: while a campaign runs, Netlist and Run, Run and a
+## second campaign are refused; the index file says `-` for a point that did not run; a
+## reason many failed points share is said once with the count). This arm runs what needs
+## no window: the sentences, a script's calls while a campaign is under way, the index
+## file read from disk, what the Command window is told. The rows that press the session
+## window's menu and the Campaign form print one `skip:` line here and run on the display arm.
 ## `headless/test_ase_netlist_in_block_unsaved_1935` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1935, the user's ruling of the afternoon of 2026-12-06: a
 ## netlist asked from ASE-L from inside a block is of the sheet above as the user sees it,
@@ -1670,6 +1678,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_ase_run_campaign_checks_1932" \
+                 "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_ase_wheel_over_dropdown_1934" \
                  "headless/test_no_untitled_litter"]

@@ -2192,7 +2192,7 @@ startup_quiz::add campaign-run-follows-axes {
          && [P_body ::ase::ui::camp_notes {ase::campaign_ticked $st}]
          && [P_body ::ase::ui::camp_note {ase::ui::lbl_camp_boxclear}]
          && [dict get [ase::campaign_ticked {sweep {enabled 0 axes {{kind var name r values {1 2}}}}}] sweep enabled] == 1
-         && ![P_body ::ase::run {campaign}]
+         && ![P_body ::ase::run {campaign_run}] && ![P_body ::ase::run {campaign_step}]
          && [ase::ui::lbl_camp_run] eq {Run Campaign}
          && [ase::ui::lbl_camp_enabled] eq {Run this bench as a campaign}}
 }
@@ -2215,6 +2215,37 @@ startup_quiz::add campaign-results-follow-run {
          && [P_body ::ase::ui::campres_refresh {ase::ui::campres_run_line $key $rows}]
          && [P_body ::ase::ui::campres_rows {ase::ui::campres_running_rows}]
          && [ase::ui::lbl_campres_title] eq {Campaign Results}}
+}
+# Issue 1939.
+startup_quiz::add campaign-refuses-other-runs {
+  type mc  kind howto  topic {ASE-L run checks}
+  q   {An ASE-L campaign is running (Simulation > Campaign...). What does Simulation >
+       Netlist and Run of the same session do when it is pressed now?}
+  a   {{It starts nothing, and a line over the status bar says to wait or to press Stop}
+       {It netlists the bench and runs it beside the points of the campaign}
+       {It stops the campaign and runs the bench once}
+       {It waits and starts by itself when the campaign has ended}}
+  ok  0
+  why {While a campaign runs, Netlist and Run, Run, Netlist > Recreate, a second Run
+       Campaign and Re-run Point start nothing: each says why in the session window, and
+       the campaign goes on. Also: campaign/index.tsv gives a point that did not run -
+       for its exit code, results file and measurements, and an error line that many
+       failed points share is said once, then counted in a closing line.}
+  proof {[P_proc ::ase::campaign_blocking] && [P_proc ::ase::ui::camp_busy]
+         && [P_body ::ase::run {ase::campaign_busy $state run}]
+         && [P_body ::ase::run_existing {ase::campaign_busy $state existing}]
+         && [P_body ::ase::netlist {ase::campaign_busy $state netlist}]
+         && [P_body ::ase::ui::do_run {ase::ui::camp_busy $key run}]
+         && [P_body ::ase::ui::do_run_existing {ase::ui::camp_busy $key existing}]
+         && [P_body ::ase::ui::camp_run {ase::ui::camp_busy $key campaign}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::camp_busy $key rerun}]
+         && [P_body ::ase::ui::camp_busy {ase::ui::door_refused $key $why}]
+         && [P_body ::ase::campaign_index_row {set ran [expr {$exitcode ne {} && $started}]}]
+         && [P_body ::ase::run_done {ase::campaign_reason_seen}]
+         && [P_body ::ase::campaign_run {ase::campaign_reason_lines}]
+         && [string match {ase: a campaign of this session is running, so Netlist and Run starts nothing now: wait for it to end, or press Stop in Simulation > Campaign*, then press Netlist and Run again} \
+               [ase::campaign_busy_text [ase::campaign_busy_refusal {what campaign dir /r session k n 2 reasons {} form 1 mine 1} run]]]
+         && [ase::ui::lbl_netlist_and_run] eq {Netlist and Run}}
 }
 
 # Issue 1933. A myth, so the answer is false (row A11 of test_startup_quiz).

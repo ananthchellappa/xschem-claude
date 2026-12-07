@@ -555,9 +555,31 @@ set R9_FIN {ase: simulation finished (exit 1), log: <log>}
 check {R9 an ordinary run whose netlist includes a file that is not there: the Command window's last two lines are the simulator's own error line, which names the file, with where a relative name is looked for (the run directory) and the two ways out, and the line that names the log; nothing is said about a seed that did not reach the simulator} \
   [list [dict get $b ord] [r9_tail [dict get $b ordsaid]] [r9_misled [dict get $b ordsaid]]] \
   [list 1 [list [list $R9_LINE $R9_FIN]] 0]
-check {R10 the same at the points of a campaign: both points exit 1, each says the simulator's error line just above its own finish line, naming the bench's run directory (not the point's folder) as the place for the file, and nothing is said about the seed} \
-  [list [dict get $b exits] [r9_tail [dict get $b campsaid]] [r9_misled [dict get $b campsaid]]] \
-  [list {1 1} [list [list $R9_LINE $R9_FIN] [list $R9_LINE $R9_FIN]] 0]
+## ISSUE 1939 (the user's ruling of 6 December 2026: "The line once per campaign,
+## with the count"): the points of a campaign that fail for one reason say the
+## line once, above the first point's finish line, and the campaign closes with
+## one line that counts them. This row and G2 held the line once per point.
+## The lines about a failure in the order they were said: the quoted line
+## itself, each finish line with its words (the log's path as `<log>`, as
+## r9_tail gives it), the closing line itself.
+proc r10_lines {said} {
+  set out {}
+  foreach m $said {
+    if {[string match {ase: simulation finished (exit *} $m]} {
+      regsub {log: .*$} $m {log: <log>} m
+      lappend out $m
+    } elseif {[string match {ase: the simulator's first error line*} $m]
+              || [string match {ase: * failed with the same first error line*} $m]} { lappend out $m }
+  }
+  return $out
+}
+proc r10_closing {line} {
+  return [string map [list {ase: the simulator's first error line: } \
+    {ase: 2 of the campaign's 2 points failed with the same first error line (shard-0001 to shard-0002): }] $line]
+}
+check {R10 the same at the points of a campaign: both points exit 1; the simulator's error line is said once, above the first point's finish line, naming the bench's run directory (not the point's folder) as the place for the file; the second point says its finish line alone; a closing line counts the two points and quotes the line with what to do; nothing is said about the seed} \
+  [list [dict get $b exits] [r10_lines [dict get $b campsaid]] [r9_misled [dict get $b campsaid]]] \
+  [list {1 1} [list $R9_LINE $R9_FIN $R9_FIN [r10_closing $R9_LINE]] 0]
 
 ## R13 (the close pass): a run the user's own control lines end with a code
 set b [r_bench quit3 ".include par.cir\n.control\nquit 3\n.endc" $DIV]
@@ -747,7 +769,7 @@ catch {
   set g_prog2 [$g_w.btns2.prog cget -text]
   ase::ui::campaign_results $g_key
   update
-  set g2 [list $g_prog2 [g_rows $g_top.campres.tv] [r9_tail $::Q_SAID] [r9_misled $::Q_SAID]]
+  set g2 [list $g_prog2 [g_rows $g_top.campres.tv] [r10_lines $::Q_SAID] [r9_misled $::Q_SAID]]
   catch {destroy $g_top.campres}
   ## G3: the ordinary run of that sheet from the form's own menu, the file
   ## still away. The form says its own failure sentence in place of the finish
@@ -800,9 +822,9 @@ catch {update}
 check {G1 the Campaign form's Run on a sheet whose code block says .include par.cir, the file in the bench's run directory: the progress line ends with both points run and none failed, the Results rows show exit 0 and the measured value at each point, and no error line is said} \
   $g1 [list "2 of 2 done — 2 ran, 0 failed" {{shard-0001 27 0} {shard-0002 50 0}} {0.5 0.5} 0]
 set G_LINE "ase: the simulator's first error line: Error: Could not find include file par.cir -- a file named by a relative path is looked for in $g_run: put it there, or write its full path"
-check {G2 the file taken away and Run pressed again: the progress line says both points failed, the Results rows show exit 1, and the Command window names the missing file once per point, just above the line that names that point's log; nothing is said about the seed} \
+check {G2 the file taken away and Run pressed again: the progress line says both points failed, the Results rows show exit 1, and the Command window names the missing file once, just above the line that names the first point's log, and closes with one line that counts the two points (issue 1939); nothing is said about the seed} \
   $g2 [list "2 of 2 done — 0 ran, 2 failed" {{shard-0001 27 1} {shard-0002 50 1}} \
-        [list [list $G_LINE $R9_FIN] [list $G_LINE $R9_FIN]] 0]
+        [list $G_LINE $R9_FIN $R9_FIN [r10_closing $G_LINE]] 0]
 check {G3 Netlist and Run from the form's menu on that sheet, the file still away: the Command window names the missing file just above the form's own sentence that the simulation failed, and nothing is said about the seed} \
   $g3 [list $G_LINE {ase: simulation failed (exit 1); log: <log>} 0]
 check {G4 a run stopped with Stop from the form's menu while it is in flight: the finish line is said, no line is quoted as the simulator's first error line, nothing is said about the seed, and the run is not called failed} \

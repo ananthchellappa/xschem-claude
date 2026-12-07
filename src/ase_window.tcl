@@ -795,6 +795,14 @@ proc ase::ui::close {key} {
   catch {unset varfind($key)}
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
+  set campkeep {}
+  catch {
+    if {[ase::ui::camp_form_running $key]} {
+      foreach f {running stop at state ok bad} {
+        if {[info exists dlg($key,camp,$f)]} { lappend campkeep $key,camp,$f $dlg($key,camp,$f) }
+      }
+    }
+  }
   ase::ui::drop_trace $key
   if {[ase::session_dirty $key]} {
     catch {::ase::echo "ase: closed $key with unsaved state edits (discarded)"}
@@ -819,7 +827,15 @@ proc ase::ui::close {key} {
   array unset edrow $key,*
   array unset edchk $key,*
   array unset annot $key,*
+  ## ISSUE 1939, THE THIRD PASS: A CAMPAIGN OF THIS SESSION THAT IS STILL
+  ## RUNNING KEEPS WHAT IS ITS OWN (`campkeep`, read before the session was
+  ## closed above): how far it is, the stop that was asked for, its counts.
+  ## They went with the window, so a stop asked with Cancel was taken back by
+  ## closing the session window, the session opened again found a form with
+  ## nothing to press, and the campaign's end raised a Tcl error over its own
+  ## counts. The entries go when the campaign ends (ase::ui::camp_run).
   array unset dlg $key,*
+  if {[llength $campkeep]} { array set dlg $campkeep }
   # issue 0937: the Simulators dialog's in-force combobox variable is keyed by
   # session, not by dialog, so it outlives the dialog on purpose and has to be
   # dropped with the session.
@@ -22580,6 +22596,8 @@ proc ase::ui::log_trace {key id args} {
 # The refusal of a trip from inside a block (issue 1935: unsaved edits that no
 # autosave file of this session holds) is shown by the same line.
 proc ase::ui::do_netlist_recreate {key} {
+  ## issue 1939: not under a campaign, and said before the design is reached
+  if {[ase::ui::camp_busy $key netlist] ne {}} { return {} }
   if {![ase::ui::route_design $key]} { return {} }
   if {[catch {ase::netlist [ase::session_state $key]} nl]} {
     ase::ui::door_refused $key $nl
@@ -23477,6 +23495,9 @@ proc ase::ui::run_finished {key} {
   # it can never go on describing the run before last.
   catch {ase::ui::health_refresh $key}
   ase::session_setattr $key run_id {}
+  ## issue 1939, the second pass: a Campaign form whose note says that this
+  ## run is under way gets its own note back
+  catch {ase::ui::camp_note_lift}
   ## ISSUE 1705 (SVR44): Save's OK comes back, and Select's list moves
   catch {after idle [list catch [list ase::ui::rsave_refresh $key]]}
   catch {ase::ui::rsel_fill $key}
@@ -23989,6 +24010,9 @@ proc ase::ui::do_run {key} {
   ## (issue 0616's cost), and must not re-netlist.
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} { ase::run_refuse $busy ; return }
+  ## 1939: NOR UNDER A CAMPAIGN (ase::ui::camp_busy), before the routing and
+  ## the netlist for the reasons of the line above
+  if {[ase::ui::camp_busy $key run] ne {}} { return }
   if {![ase::ui::route_design $key]} { return }
   if {[catch {ase::run [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
@@ -24072,6 +24096,22 @@ proc ase::ui::run_for_window {win} {
   set busy 1
   catch {set busy [xschem get semaphore]}
   if {$busy ne {0}} {
+    ## issue 1939: under a campaign the editor is busy until its last point,
+    ## and "press the key again" is no cure: the session the key would have
+    ## pressed says the campaign's refusal instead (ase::ui::camp_busy)
+    set said {}
+    catch {
+      set ks {}
+      foreach k [lrange [ase::sessions_for_current] 4 end] {
+        if {[dict exists $wins $k]} { lappend ks $k }
+      }
+      if {[llength $ks]} { set said [ase::ui::camp_busy [ase::ui::last_used $ks] run] }
+    }
+    ## the key was pressed in the schematic window, and the session window
+    ## need not be in view: the Command window comes forward with the
+    ## sentence, as it does for this key when a run is in flight
+    ## (ase::run_refuse)
+    if {$said ne {}} { catch {ase::run_ciw_raise} ; return {} }
     catch {::ase::echo "ase: the editor is busy; Netlist and Run was not\
  started. Press the key again." error}
     return {}
@@ -24118,6 +24158,8 @@ proc ase::ui::run_for_window {win} {
 proc ase::ui::optexport {key} {
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} { ase::run_refuse $busy ; return }
+  ## issue 1939: nor under a campaign: the export netlists the bench too
+  if {[ase::ui::camp_busy $key netlist] ne {}} { return }
   if {![ase::ui::route_design $key]} { return }
   set st [ase::session_state $key]
   set w [ase::ui::window_for $key]
@@ -24162,6 +24204,8 @@ proc ase::ui::do_run_existing {key} {
   ## session whose earlier run is still perfectly healthy.
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} { ase::run_refuse $busy ; return }
+  ## 1939: nor under a campaign (ase::ui::camp_busy)
+  if {[ase::ui::camp_busy $key existing] ne {}} { return }
   if {[catch {ase::run_existing [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
     return
@@ -25979,9 +26023,17 @@ proc ase::ui::campaign_dialog {key} {
     set dlg($key,camp,cleared) stored
     set dlg($key,camp,want) 1
   }
-  set dlg($key,camp,running) 0
-  set dlg($key,camp,stop)    0
-  set dlg($key,camp,at)      0
+  ## ISSUE 1939, THE SECOND PASS: OPENED WHILE A CAMPAIGN OF THIS SESSION RUNS,
+  ## THE FORM IS THAT CAMPAIGN'S (ase::ui::camp_form_running): how far it is
+  ## and whether a stop was asked for are kept, `Stop` is live and `Run
+  ## Campaign` is not offered. The three were set to 0 here on every opening,
+  ## so a form opened again read `not running` over a running campaign, could
+  ## not stop it, and took back the stop that Cancel or Stop had asked for.
+  if {![ase::ui::camp_form_running $key]} {
+    set dlg($key,camp,running) 0
+    set dlg($key,camp,stop)    0
+    set dlg($key,camp,at)      0
+  }
   set w [ase::ui::dialog_frame [dict get $wins $key].camp [ase::ui::lbl_camp_title]]
 
   checkbutton $w.on -text [ase::ui::lbl_camp_enabled] \
@@ -26063,6 +26115,8 @@ proc ase::ui::campaign_dialog {key} {
   grid rowconfigure $w 2 -weight 1
   $w.sd.e insert 0 [ase::campaign_get $st seed]
   ase::ui::camp_sync $key
+  ## issue 1939, the second pass: the progress of the campaign that runs
+  catch {ase::ui::camp_progress_now $key}
   ase::ui::apply_theme $w
   return $w
 }
@@ -26110,6 +26164,9 @@ proc ase::ui::camp_cancel {key} {
 
 proc ase::ui::camp_axis_delete {key} {
   variable dlg
+  ## issue 1939, the third pass: the Delete key and the double click on the
+  ## table follow its buttons, which are greyed while the campaign runs
+  if {[info exists dlg($key,camp,running)] && $dlg($key,camp,running)} { return {} }
   set i [ase::ui::camp_selected $key]
   if {$i eq {}} { return {} }
   set axes [ase::ui::camp_axes $key]
@@ -26119,6 +26176,8 @@ proc ase::ui::camp_axis_delete {key} {
   return [llength $dlg($key,camp,axes)]
 }
 proc ase::ui::camp_axis_edit_selected {key} {
+  variable dlg
+  if {[info exists dlg($key,camp,running)] && $dlg($key,camp,running)} { return {} }
   set i [ase::ui::camp_selected $key]
   if {$i eq {}} { return {} }
   return [ase::ui::camp_axis_editor $key $i]
@@ -26482,6 +26541,55 @@ proc ase::ui::camp_netlist_text {key} {
   return $t
 }
 
+# ISSUE 1939, THE SECOND PASS. 1 while a campaign the Campaign form of this
+# session started is under way. The form's own flag says so, and core must
+# agree (ase::campaign_blocking: an entry of this session that a form
+# started), so a flag left standing by a run that ended badly does not grey
+# the form for good.
+# THE THIRD PASS: core is told whether the campaign under way can be stopped
+# from a form NOW: its session has a window and that window's form flags say
+# it runs (ase::campaign_live_form). Asked before every refusal and before the
+# form decides what it shows, so a sentence names Stop only while there is a
+# Stop to press: not after the session window was closed, again once the
+# session is opened again.
+proc ase::ui::camp_form_sync {} {
+  variable wins
+  variable dlg
+  catch {
+    foreach s [ase::campaign_live_sessions] {
+      if {$s eq {}} { continue }
+      ase::campaign_live_form $s [expr {[dict exists $wins $s]
+        && [info exists dlg($s,camp,running)] && $dlg($s,camp,running)}]
+    }
+  }
+}
+proc ase::ui::camp_form_running {key} {
+  variable dlg
+  if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} { return 0 }
+  ase::ui::camp_form_sync
+  set e {}
+  catch {set e [ase::campaign_blocking [ase::session_state $key] campaign $key]}
+  if {$e eq {}} { return 0 }
+  return [expr {[dict get $e mine] && [dict get $e what] eq {campaign}
+                && [dict exists $e form] && [dict get $e form] ? 1 : 0}]
+}
+proc ase::ui::lbl_camp_stop_asked {} { return {stop asked} }
+# The progress line of the campaign that runs, written into the form as it is
+# now: the point under way and, when a stop was asked for (Stop, or Cancel of
+# the form), that it was. {} when no campaign of the form runs.
+proc ase::ui::camp_progress_now {key} {
+  variable dlg
+  if {![ase::ui::camp_form_running $key]} { return {} }
+  set st $dlg($key,camp,state)
+  set n 0 ; catch {set n [ase::campaign_count $st]}
+  set at 0 ; catch {set at $dlg($key,camp,at)}
+  if {$at >= $n} { set at [expr {$n - 1}] }
+  set t [ase::ui::lbl_camp_at [expr {$at + 1}] $n [ase::ui::camp_coords $key $st $at]]
+  if {[info exists dlg($key,camp,stop)] && $dlg($key,camp,stop)} {
+    append t "   [ase::ui::lbl_camp_stop_asked]"
+  }
+  return [ase::ui::camp_progress $key $t]
+}
 proc ase::ui::camp_progress {key text} {
   set w [ase::ui::camp_win $key]
   if {$w eq {} || ![winfo exists $w.btns2.prog]} { return {} }
@@ -26550,6 +26658,8 @@ proc ase::ui::camp_stop {key} {
     return {}
   }
   set dlg($key,camp,stop) 1
+  ## issue 1939, the second pass: the form says that the stop was asked for
+  catch {ase::ui::camp_progress_now $key}
   set id {}
   catch {
     set st $dlg($key,camp,state)
@@ -26581,6 +26691,105 @@ proc ase::ui::camp_refusal_text {r} {
   return "ase: [ase::ui::camp_refusal_line $r]"
 }
 
+# ISSUE 1939: AN ENTRY PRESSED WHILE A CAMPAIGN IS UNDER WAY. `entry` is `run`
+# (Netlist and Run), `existing` (Run), `campaign` (Run Campaign), `rerun`
+# (Re-run Point) or `netlist` (a door that only netlists). Answers {} when
+# nothing stands in the way; else it SAYS the refusal (the Command window,
+# `Status: Error` and the line over the status bar: ase::ui::door_refused)
+# and answers its sentence. What is under way is
+# core's to know (ase::campaign_blocking): the form's own flag is reset when
+# the Campaign form is opened again, and knows nothing of another session.
+# Nothing that runs is touched: the campaign goes on to its last point and
+# sets the status itself when it ends.
+proc ase::ui::camp_busy {key entry} {
+  variable campsaid
+  ase::ui::camp_form_sync
+  set why {}
+  catch {set why [ase::campaign_busy [ase::session_state $key] $entry $key]}
+  if {$why eq {}} { return {} }
+  ase::ui::door_refused $key $why
+  set campsaid($key) $why
+  return $why
+}
+namespace eval ase::ui { variable campsaid ; array set campsaid {} }
+# ...and when what was under way has ended, the line goes from every session
+# window that still shows it: "a campaign ... is running" is then no longer
+# true. The session that ran sets its own status after this; another session's
+# window goes back to the resting `Ready` (as ase::ui::door_done does). A line
+# that something else has replaced meanwhile is left alone.
+proc ase::ui::camp_busy_lift {} {
+  variable campsaid
+  variable wins
+  foreach k [array names campsaid] {
+    set why $campsaid($k)
+    unset campsaid($k)
+    ## the label's own text, mapped or not (the second pass: a window that
+    ## was minimized when the campaign ended kept the line; the reader that
+    ## rows use, ase::ui::status_why_text, answers nothing for one)
+    catch {
+      set lw [dict get $wins $k].why
+      if {[winfo exists $lw] && [$lw cget -text] eq $why} { ase::ui::set_status $k idle }
+    }
+  }
+  catch {ase::ui::camp_note_lift}
+}
+# A REFUSED `Run Campaign` SAYS SO IN THE CAMPAIGN FORM TOO: the sentence
+# (without the `ase:` the Command window's lines carry) becomes the first line
+# of the note under the table, which is wrapped and in view, and stays until
+# the form is next brought up to date (ase::ui::camp_sync writes the note
+# anew). A second press does not say it twice.
+proc ase::ui::camp_note_refused {key why} {
+  variable campnote
+  set w [ase::ui::camp_win $key]
+  if {$w eq {} || ![winfo exists $w.note]} { return {} }
+  regsub {^ase: } $why {} line
+  set campnote($key) $line
+  set lines [list $line]
+  foreach l [split [$w.note cget -text] "\n"] {
+    if {$l ne $line && $l ne {}} { lappend lines $l }
+  }
+  catch {$w.note configure -text [join $lines "\n"]}
+  return $line
+}
+namespace eval ase::ui { variable campnote ; array set campnote {} }
+# ...AND IT GOES WHEN IT IS NO LONGER TRUE (the second pass): when the run or
+# the campaign it speaks of has ended, a form that still shows the sentence as
+# its first line gets its own note back (ase::ui::camp_note). Asked when a run
+# ends (ase::ui::run_finished) and when a campaign or a point run again ends
+# (ase::ui::camp_busy_lift); a sentence whose reason still stands is left.
+proc ase::ui::camp_note_lift {} {
+  variable campnote
+  foreach k [array names campnote] {
+    set still 0
+    catch {
+      if {[ase::ui::run_busy $k] ne {}
+          || [ase::campaign_busy [ase::session_state $k] campaign $k] ne {}} { set still 1 }
+    }
+    if {$still} { continue }
+    set line $campnote($k)
+    unset campnote($k)
+    catch {
+      set w [ase::ui::camp_win $k]
+      if {$w ne {} && [winfo exists $w.note]
+          && [lindex [split [$w.note cget -text] "\n"] 0] eq $line} { ase::ui::camp_note $k }
+    }
+  }
+}
+# The other way round: `Run Campaign` or `Re-run Point` pressed while an
+# ordinary run writes the session's results file (`busy`, ase::ui::run_busy).
+# The head is ase::run_busy_msg's, the cure in the words of the campaign's
+# refusals.
+proc ase::ui::lbl_run_busy_for {busy entry} {
+  if {$entry eq {rerun}} {
+    set so {no point can be re-run} ; set again [ase::ui::lbl_campres_rerun]
+  } else {
+    set so {the campaign starts nothing} ; set again [ase::ui::lbl_camp_run]
+  }
+  return "ase: a simulation is already running for [file tail $busy], so $so\
+ now: wait for it to end, or stop it ([ase::ui::menu_path_stop]), then press\
+ $again again"
+}
+
 # `Run Campaign`.
 # ⚠ EVERY PATH OUT OF THIS PROC ANSWERS A DICT WITH A `status`, AND THAT IS A
 # TEST-DESIGN RULE AS MUCH AS A CODE ONE. The first version returned `{}` from
@@ -26598,10 +26807,28 @@ proc ase::ui::camp_run {key} {
   ## 1389's refusal, first statement and for the same reason the two run doors
   ## carry it: a campaign that started while this bench's own run was in flight
   ## would netlist under it.
+  ## ISSUE 1939: NOT WHILE A CAMPAIGN IS UNDER WAY (ase::ui::camp_busy), and
+  ## before anything of the form is committed. The button is greyed during a
+  ## run, so this arm is a script's, or a hand's on a Campaign form that was
+  ## closed during the run and opened again.
+  set cbusy [ase::ui::camp_busy $key campaign]
+  if {$cbusy ne {}} {
+    ase::ui::camp_note_refused $key $cbusy
+    return [dict create status busy ran 0 of 0 why $cbusy]
+  }
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} {
-    ase::run_refuse $busy
-    return [dict create status busy ran 0 of 0]
+    ## issue 1939: said in the session window too, AND IN THIS FORM, where the
+    ## press was made. This press, made while an ordinary run of the session
+    ## was under way, started nothing and its one sentence went to the Command
+    ## window, which need not be in view; nor need the session window be: a
+    ## run that starts brings the design window and the log in front of it
+    ## (measured in the user's form).
+    set why [ase::ui::lbl_run_busy_for $busy campaign]
+    ase::ui::door_refused $key $why
+    ase::ui::camp_note_refused $key $why
+    catch {ase::run_ciw_raise}
+    return [dict create status busy ran 0 of 0 why $why]
   }
   ## ⚠ AND THE SAME DESIGN ROUTING `Netlist and Run` DOES, THROUGH THE SAME
   ## PROC. MEASURED on the dev display before this line existed: a campaign
@@ -26671,8 +26898,9 @@ proc ase::ui::camp_run {key} {
   catch {ase::ui::campres_follow $key start}
   set res {}
   set rc [catch {ase::campaign_run [ase::ui::camp_sim $key] $st $nl \
-            [list ase::ui::camp_step $key $st]} res]
+            [list ase::ui::camp_step $key $st] $key} res]
   set dlg($key,camp,running) 0
+  catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
   catch {ase::ui::campres_follow $key end}
   ## ⚠ THE DIALOG MAY HAVE BEEN CLOSED WHILE THE CAMPAIGN RAN -- `camp_cancel`
   ## sets the stop flag and destroys the window, and the loop then finishes its
@@ -26696,6 +26924,10 @@ proc ase::ui::camp_run {key} {
   }
   ase::ui::set_status $key [expr {$dlg($key,camp,bad) ? {fail} : {ok}}]
   catch {ase::ui::camp_sync $key}
+  ## the third pass: a session window closed meanwhile left the campaign's
+  ## own entries standing (ase::ui::close); they go with the campaign
+  variable wins
+  if {![dict exists $wins $key]} { array unset dlg $key,camp,* }
   return $res
 }
 
@@ -26816,6 +27048,9 @@ proc ase::ui::campres_run_line {key rows} {
   foreach r [lrange $rows 1 end] {
     set x [lindex $r $e]
     if {$e < 0 || $x eq {-} || $x eq {}} { continue }
+    ## issue 1939, the third pass: a point whose run did not start (`-1` and
+    ## no results file) failed and did not run, as the form counts it
+    if {$x eq {-1} && [lindex $r [expr {$e + 1}]] eq {-}} { incr bad ; continue }
     incr ran
     if {$x ne {0}} { incr bad }
   }
@@ -27525,18 +27760,23 @@ proc ase::ui::lbl_campres_rerun_busy {} {
  [ase::ui::lbl_campres_rerun] again"
 }
 proc ase::ui::campres_rerun {key} {
-  if {[ase::ui::campres_running $key]} {
-    set why [ase::ui::lbl_campres_rerun_busy]
-    catch {::ase::echo $why error}
-    return [dict create status busy why $why]
-  }
+  ## issue 1939: the one check of the four entries (ase::ui::camp_busy), so a
+  ## campaign of another session and a point that is being run again refuse
+  ## too, and the sentence stands in the session window as well
+  set why [ase::ui::camp_busy $key rerun]
+  if {$why ne {}} { return [dict create status busy why $why] }
   set idx [ase::ui::campres_selected $key]
   if {$idx eq {}} {
     catch {::ase::echo [ase::ui::lbl_campres_norow] error}
     return {}
   }
   set busy [ase::ui::run_busy $key]
-  if {$busy ne {}} { ase::run_refuse $busy ; return {} }
+  if {$busy ne {}} {
+    ## issue 1939: in the session window too, as `Run Campaign` says it
+    ase::ui::door_refused $key [ase::ui::lbl_run_busy_for $busy rerun]
+    catch {ase::run_ciw_raise}
+    return {}
+  }
   ## ISSUE 1933: THE SAME DESIGN ROUTING `Run Campaign` DOES. This door
   ## netlists as that one does and did not route: with the pointer last over
   ## another window it re-ran nothing and said so in the Command window alone.
@@ -27549,7 +27789,9 @@ proc ase::ui::campres_rerun {key} {
   }
   ase::ui::door_done $key
   set res {}
-  if {[catch {ase::campaign_rerun [ase::ui::camp_sim $key] $st $nl $idx} res]} {
+  set rrc [catch {ase::campaign_rerun [ase::ui::camp_sim $key] $st $nl $idx $key} res]
+  catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
+  if {$rrc} {
     catch {::ase::echo $res error}
     return {}
   }
