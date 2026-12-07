@@ -445,8 +445,13 @@ group D {
         set b [info body ::ase::ui::optexport]
         set i [string first {ase::block_edits_refusal} $b]
         set j [string first {tk_chooseDirectory} $b]
-        check "D2 EXPORT FOR OPTIMIZER asks before its folder dialog, and says the refusal in the session window (the question is in the door; it stands before the dialog; it is given to ase::ui::door_refused)" \
-            [list [expr {$i >= 0}] [expr {$i >= 0 && $j > $i}] [regexp {door_refused \$key \$why} $b]] {1 1 1}
+        # (the join of the fifth round: the export says it as its own sentence,
+        # ase::ui::entry_refused, which notes what the bar showed and then gives
+        # the sentence to ase::ui::door_refused, so that the export that then
+        # works takes it down: issue 1940)
+        check "D2 EXPORT FOR OPTIMIZER asks before its folder dialog, and says the refusal in the session window (the question is in the door; it stands before the dialog; it is given to ase::ui::entry_refused, which says it through ase::ui::door_refused)" \
+            [list [expr {$i >= 0}] [expr {$i >= 0 && $j > $i}] \
+                  [expr {[regexp {entry_refused \$key \$why} $b] && [regexp {ase::ui::door_refused \$key \$msg} [info body ::ase::ui::entry_refused]]}]] {1 1 1}
     }
 }
 

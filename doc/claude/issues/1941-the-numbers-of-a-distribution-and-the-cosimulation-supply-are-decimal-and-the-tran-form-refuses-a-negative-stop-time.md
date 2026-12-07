@@ -1,6 +1,6 @@
 # 1941 — A Monte Carlo mean typed `010` drew around 8, a co-simulation supply of `08` was not taken, and the Tran form took a negative stop time
 
-**STAMP:** `v1 claim=fixed tree=69c1848f5 stamped=2026-12-07 fix=taken open=17`
+**STAMP:** `v1 claim=fixed tree=69c1848f5 stamped=2026-12-07 fix=taken open=16`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
 user on the late evening of 2026-12-06 and built in its fifth round: Open 5 and 6 of issue
@@ -163,7 +163,10 @@ of the table above (`skip:` where no ngspice is on PATH). TF, on a display: the 
 Analyses dialog (the sentence, its width, `OK` in view, the next `OK` with the cure,
 Enable off); the session window at Netlist and Run and at Run for a state that holds the
 row (the sentence over the status bar, said once in the Command window, no deck); the
-Samples field of the Campaign Axis form.
+line another door left under a refused run or export, back when the refusal is lifted
+(TF12); a cured refusal that a failed Find had noted does not come back (TF13); the
+stop time's sentence of `Re-run Point` goes when the row is good, whatever is ticked
+(TF14); the Samples field of the Campaign Axis form.
 
 ## Limits
 
@@ -255,10 +258,28 @@ Samples field of the Campaign Axis form.
 16. **Unticking Enable on a row that already holds a bad Tran value is refused in the
     form** (the form with a loaded row `enabled 0 stop -5u`, any edit, OK: the stop time's
     sentence). Such a row is parked with the Enable box of the Analyses pane.
-17. **An older line under a kept refusal is not put back** (joined with issue 1940's rule
-    at the merge). Steps, as the second reader saw them: a campaign refused for the run
-    directory (its line over the status bar), then Tools > Export for Optimizer… refused
-    for the Tran row (the export's line over it), the stop time corrected, a good export:
-    `Status: Error` with no line, where the campaign's line still stands on the code
-    before. Left in this issue: issue 1940 builds the rule that a lift gives back the
-    word, the colour and the line that stood before.
+17. **An older line under a kept refusal is put back: done at the merge of the fifth
+    round** (joined with issue 1940's rule: a lift gives back the word, the colour and the
+    line that stood when the sentence went up). What was seen: a campaign refused for the
+    run directory (its line over the status bar), then Tools > Export for Optimizer…
+    refused for the Tran row (the export's line over it), the stop time corrected, a good
+    export: `Status: Error` with no line, where the campaign's line still stood on the
+    code before this issue. Now `ase::ui::kept_refusal` notes the line that stands when
+    its own sentence goes up, and `ase::ui::kept_lift` puts it back under the word and the
+    colour it already gave back, at the export's door (a good export) and at the run's
+    doors (OK of Analyses > Choose… with the row good). When the older line was one of
+    Export, `Re-run Point` or Find (issue 1940), the good export then lifts that one too.
+    The notice of a netlist written without its device OP save cards (issue 1938) is not
+    noted: it is asked of its cause again at the lift. Rows TF12 of the suite, red on the
+    code of the merge before the change (`Status: Error` and no line at both doors).
+    Nothing is kept past a run: every change of the status takes all of it down, as
+    before. Two more places where this refusal met issue 1940's entries, cured at the
+    same merge. (a) A refused run, a Find in design that fails over it, the stop time
+    corrected in the form, then an export that works:
+    the refusal's sentence came back over a row that was good, because the Find had
+    noted it as the line to give back. `ase::ui::kept_lift` now makes that note what
+    stood before the refusal (row TF13). (b) The sentence `Re-run Point` says for the
+    stop time stayed when the stop time was corrected and every analysis unticked: its
+    token is also that of "no analysis is enabled", which was then refused.
+    `ase::ui::campres_lift` now keeps a sentence only while the campaign's checks still
+    make that very sentence (row TF14); the other refusal is said at its own press.

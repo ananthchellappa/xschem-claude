@@ -1,6 +1,6 @@
 # 1939 — While a campaign runs the other run entries are refused; its index file says `-` for a point that did not run; a reason many failed points share is said once
 
-**STAMP:** `v1 claim=fixed tree=69c1848f5 stamped=2026-12-07 fix=taken open=13`
+**STAMP:** `v1 claim=fixed tree=69c1848f5 stamped=2026-12-07 fix=taken open=12`
 
 Item C of the fifth round of the batch `doc/claude/left_1915_batch/`: three things in ASE-L's
 campaign runner (Simulation > `Campaign…`), chosen by the user on the late evening of
@@ -104,7 +104,8 @@ set back when the form is opened again), not to core and not to another session.
 - **Nothing that runs is touched.** The campaign goes on to its last point and sets the
   status itself when it ends (`Status: Ready`, the line gone). A line shown meanwhile in
   another session's window is taken down then too, also when that window is minimized at
-  that moment (`ase::ui::camp_busy_lift`).
+  that moment, and its bar shows again what it showed before the refusal
+  (`ase::ui::camp_busy_lift`; Open 11).
 - **The other way round.** `Run Campaign` pressed while an ordinary run writes the
   session's results file starts nothing and says so in the session window as well: `ase: a
   simulation is already running for tb_bandgap_ase.raw, so the campaign starts nothing now:
@@ -231,6 +232,11 @@ simulator is a stand-in script; every wait is a poll with a bound.
   status bar (in view, wrapped), the form as a hand finds it, that nothing else was handed
   to the simulator, and the user's next press.
 
+Row W9 (the merge of the fifth round): the second session's bar after a failed run, with
+another door's sentence, after a good run and with nothing run; its press refused during
+the first session's campaign; what it reads when the campaign has ended. Red on the code
+of the merge before that change (`Ready` on the resting colour in the first three).
+
 Every row was seen red on the code before the change (the unrepaired Tcl as a share
 directory; `/home/analog/gbs15/R5/C/logs/RED_gui.txt`, `RED_nogui.txt`), and the rows of
 the second pass on the first pass's code (`logs2/PASS1_gui.txt`, `PASS1_nogui.txt`), those
@@ -243,8 +249,8 @@ ruling above.
 - A campaign of another xschem process on the same run directory is not seen.
 - Doors that netlist or need the editor outside the ones named above are not refused: the
   schematic window's own Netlist and Simulate buttons, the OP Analyzer. Measured by this
-  issue's second reader in the user's form during a campaign (7 December 2026), the same
-  before and after this issue:
+  issue's second reader during a campaign (7 December 2026), the same before and after
+  this issue; the first three in the user's form, the last two on a stand-in bench:
   - `Netlist` writes only into the editor's own netlist directory; the campaign's run
     directory and the sheet are untouched, and the campaign ends with every point and its
     reference values.
@@ -329,8 +335,19 @@ ruling above.
 10. **`Re-run Point` after the axes or the measurements changed**: the other points' rows
     lose their results file and values in the file (they are `- - -`; before the change `-`
     with the folder's file and value). The other way: carry the old rows over as they are.
-11. **Another session's window goes back to the resting `Ready`** when the campaign that
-    refused it ends, not to the colour of its own last run.
+11. **Another session's window gets back what it showed: done at the merge of the fifth
+    round** (the ruling of that round, issue 1940's rule). It went back to the resting
+    `Ready` when the campaign that refused it ended: a session that read `Status: Error`
+    on red after a failed run of its own read `Ready` then. Now the refusal notes the
+    word, the colour and the line the bar shows when its sentence goes up
+    (`ase::ui::camp_busy` says it through `ase::ui::entry_refused`), and
+    `ase::ui::camp_busy_lift` puts all three back (`ase::ui::status_back`): `Error` on
+    red with the line it had, `Ready` on green after a good run, the resting `Ready`
+    with nothing run. Only while the sentence still stands: a run or a netlist of that
+    session since has written the bar itself. A bar that read `Running` is not given
+    that word back: in the campaign's own session it was the campaign's, which has ended
+    (the session writes its status after the lift, as before); in another session it
+    reads `Running` only while a run of that session is still under way. Row W9.
 12. **The window's close button on the Campaign form lets the campaign run on**, while
     Cancel stops it after the point under way (older). To decide: the close button as
     Cancel, or Cancel as the close button.

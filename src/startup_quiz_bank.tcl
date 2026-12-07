@@ -2293,7 +2293,7 @@ startup_quiz::add campaign-refuses-other-runs {
          && [P_body ::ase::ui::do_run_existing {ase::ui::camp_busy $key existing}]
          && [P_body ::ase::ui::camp_run {ase::ui::camp_busy $key campaign}]
          && [P_body ::ase::ui::campres_rerun {ase::ui::camp_busy $key rerun}]
-         && [P_body ::ase::ui::camp_busy {ase::ui::door_refused $key $why}]
+         && [P_body ::ase::ui::camp_busy {ase::ui::entry_refused $key $why}]
          && [P_body ::ase::campaign_index_row {set ran [expr {$exitcode ne {} && $started}]}]
          && [P_body ::ase::run_done {ase::campaign_reason_seen}]
          && [P_body ::ase::campaign_run {ase::campaign_reason_lines}]

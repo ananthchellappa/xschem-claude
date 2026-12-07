@@ -23917,7 +23917,17 @@ proc ase::ui::kept_refusal {key err {door run}} {
       set sw [dict get $wins $key].status.stat
       set was [list [$sw cget -text] [$sw cget -background]]
     }
-    set keptwhy($key) [list $why [lindex $was 0] [lindex $was 1] $door $had]
+    ## the join of the fifth round (issue 1941, Open 17): AND THE LINE THAT STOOD
+    ## over the status bar, another door's sentence (a campaign refused for its
+    ## run directory, a netlist that could not be written, a Find that failed),
+    ## which ase::ui::kept_lift puts back: issue 1940's rule (ase::ui::status_back).
+    ## The notice of a netlist written without its cards (issue 1938) is not
+    ## noted: it is asked of its cause again at the lift (ase::ui::nocards_show).
+    variable nocards
+    set under {}
+    catch {set under [ase::ui::status_why_up $key]}
+    if {[info exists nocards($key)] && $under eq $nocards($key)} { set under {} }
+    set keptwhy($key) [list $why [lindex $was 0] [lindex $was 1] $door $had $under]
   } else {
     lset keptwhy($key) 0 $why
     lset keptwhy($key) 3 $door
@@ -23943,7 +23953,37 @@ proc ase::ui::kept_lift {key} {
   variable keptwhy
   if {![info exists keptwhy($key)]} { return 0 }
   set rec $keptwhy($key)
-  if {[ase::ui::status_why_text $key] ne [lindex $rec 0]} { unset keptwhy($key) ; return 0 }
+  if {[ase::ui::status_why_text $key] ne [lindex $rec 0]} {
+    ## THE JOIN OF THE FIFTH ROUND, SECOND PASS -- A SENTENCE OF ISSUE 1940'S ENTRIES
+    ## STANDS OVER THIS ONE AND HAS NOTED IT AS THE LINE TO GIVE BACK (a Find that
+    ## failed after the refused run: ase::ui::entry_refused). With the row cured
+    ## here, that entry's lift (ase::ui::status_back) put this refusal's sentence
+    ## back over a bench that no longer had the offence. So what that entry
+    ## noted is made what stood BEFORE this refusal: the word, the colour and
+    ## the line this record holds. While an offence remains the noted line is
+    ## written again from what remains, as below.
+    variable statwas
+    if {[info exists statwas($key)] && [lindex $statwas($key) 3] eq [lindex $rec 0] && [ase::ui::status_mine $key]} {
+      set left [ase::door_refusal_clauses [ase::session_state $key]]
+      if {[llength $left]} {
+        set why [ase::preflight_kept_text $left [lindex $rec 3] [lindex $rec 4]]
+        lset keptwhy($key) 0 $why
+        lset statwas($key) 3 $why
+        return 0
+      }
+      set under [lindex $rec 5]
+      if {$under eq {}} { catch {set under [ase::op_cards_unsaved_why [ase::ui::design_path $key]]} }
+      if {[lindex $rec 1] ne {}} {
+        lset statwas($key) 1 [lindex $rec 1]
+        lset statwas($key) 2 [lindex $rec 2]
+      }
+      lset statwas($key) 3 $under
+      unset keptwhy($key)
+      return 1
+    }
+    unset keptwhy($key)
+    return 0
+  }
   set left [ase::door_refusal_clauses [ase::session_state $key]]
   if {[llength $left]} {
     ## closing pass: AN OFFENCE REMAINS, so the line stays -- written again from
@@ -23960,6 +24000,15 @@ proc ase::ui::kept_lift {key} {
     set sw [dict get $wins $key].status.stat
     if {[lindex $rec 1] ne {}} { $sw configure -text [lindex $rec 1] -background [lindex $rec 2] }
   }
+  ## the join of the fifth round (issue 1941, Open 17): the line that stood when
+  ## the refusal went up is given back with the word and the colour (it was
+  ## left out, and `Status: Error` then stood with no sentence under it). First
+  ## the notice of issue 1938, if its cause still holds, then the other door's
+  ## sentence over it, as ase::ui::door_refused had them. No run has started
+  ## or ended since (the refusal's sentence still stood: the test above), so
+  ## what that line said is as true as when it was taken down.
+  catch {ase::ui::nocards_show $key}
+  if {[lindex $rec 5] ne {}} { catch {ase::ui::status_why $key [lindex $rec 5]} }
   return 1
 }
 
@@ -27164,7 +27213,11 @@ proc ase::ui::camp_busy {key entry} {
   set why {}
   catch {set why [ase::campaign_busy [ase::session_state $key] $entry $key]}
   if {$why eq {}} { return {} }
-  ase::ui::door_refused $key $why
+  ## the join of the fifth round, second pass: said through ase::ui::entry_refused,
+  ## which notes the word, the colour and the line the bar shows before the
+  ## sentence goes up (issue 1940's rule), for ase::ui::camp_busy_lift. A second
+  ## refused press keeps what the first one noted.
+  ase::ui::entry_refused $key $why
   set campsaid($key) $why
   return $why
 }
@@ -27177,6 +27230,8 @@ namespace eval ase::ui { variable campsaid ; array set campsaid {} }
 proc ase::ui::camp_busy_lift {} {
   variable campsaid
   variable wins
+  variable statwas
+  variable nocards
   foreach k [array names campsaid] {
     set why $campsaid($k)
     unset campsaid($k)
@@ -27185,7 +27240,34 @@ proc ase::ui::camp_busy_lift {} {
     ## rows use, ase::ui::status_why_text, answers nothing for one)
     catch {
       set lw [dict get $wins $k].why
-      if {[winfo exists $lw] && [$lw cget -text] eq $why} { ase::ui::set_status $k idle }
+      if {[winfo exists $lw] && [$lw cget -text] eq $why} {
+        ## THE JOIN OF THE FIFTH ROUND, SECOND PASS -- THE BAR GETS BACK WHAT IT SHOWED.
+        ## This wrote the resting `Ready` whatever stood before: a session that
+        ## read the red `Error` of its own failed run, pressed during another
+        ## session's campaign, read `Ready` when that campaign ended (measured
+        ## in the user's form). Now the word, the colour and the line noted when
+        ## the sentence went up are put back (ase::ui::status_back). The
+        ## sentence still standing means no run and no netlist of this session
+        ## has written the bar since. NOT for a bar that read `Running`: in the
+        ## campaign's own session that word was the campaign's, which has ended
+        ## (the session writes its status after this, as before); in another
+        ## session it is put back only while a run of that session is under way.
+        set word {}
+        if {[ase::ui::status_mine $k]} { set word [lindex $statwas($k) 1] }
+        if {$word eq {} || $word eq {Status: Running}} {
+          unset -nocomplain statwas($k)
+          set rest idle
+          catch {if {[ase::session_getattr $k run_id {}] ne {}} { set rest running }}
+          ase::ui::set_status $k $rest
+        } else {
+          ase::ui::status_back $k
+          ## the notice of issue 1938 is asked of its cause again
+          set up [ase::ui::status_why_up $k]
+          if {$up eq {} || ([info exists nocards($k)] && $up eq $nocards($k))} {
+            catch {ase::ui::nocards_show $k}
+          }
+        }
+      }
     }
   }
   catch {ase::ui::camp_note_lift}
@@ -28376,13 +28458,22 @@ proc ase::ui::campres_lift {key} {
     }
     check {
       set ids {}
+      set txts {}
       if {[catch {
         set st [ase::campaign_ticked [ase::session_state $key]]
         foreach r [ase::campaign_refusals [ase::ui::camp_sim $key] $st] {
           lappend ids [lindex $r 0]
+          catch {lappend txts [ase::ui::camp_refusal_text $r]}
         }
       }]} { return 0 }
-      if {$id in $ids} { return 0 }
+      ## the join of the fifth round, second pass: BY THE SENTENCE TOO. One token
+      ## can stand for two refusals (issue 1941's Tran bound and `no analysis is
+      ## enabled` are both `noanalysis`): with the stop time corrected and every
+      ## analysis unticked the token was still refused, and the sentence about
+      ## the stop time stayed over a row that was good. It stays only while the
+      ## checks still make THIS sentence; the other refusal is said at its own
+      ## press.
+      if {$id in $ids && $msg in $txts} { return 0 }
     }
     default { return 0 }
   }

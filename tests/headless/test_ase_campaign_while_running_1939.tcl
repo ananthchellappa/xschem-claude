@@ -615,7 +615,7 @@ puts "MEASURE the decks the stand-in was handed that are no run of the bench: [l
 
 ## ── W: THE SESSION WINDOW AND THE CAMPAIGN FORM ────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: W1 W2 W5 W3 W4 W6 W7 W8 the session window's menu and the Campaign form pressed while a campaign runs (no DISPLAY)"
+  puts "skip: W1 W2 W5 W3 W4 W6 W7 W9 W8 the session window's menu and the Campaign form pressed while a campaign runs (no DISPLAY)"
 } else {
   set GRUN [t_newdir grun]
   t_bench $GRUN [t_axis {1 2 3 4}]
@@ -1093,6 +1093,50 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
           [list [$gtop3.status.stat cget -text] [expr {[winfo exists $gtop3.why] ? [$gtop3.why cget -text] : {}}]] $::t_bg] \
     [list [concat [t_other_exp $WHO] [list {{Status: Running} {}}]] {done 3} {3 0} {{Status: Ready} {}} {}]
   catch {ase::ui::camp_cancel $gkey3}
+
+  ## W9 (the join of the fifth round, second pass): WHAT THE OTHER SESSION'S BAR SHOWED
+  ## COMES BACK WHEN THE CAMPAIGN ENDS. The second session's bar as the end of a
+  ## failed run of its own leaves it (Error on red), with a sentence another door
+  ## left, as a good run leaves it (Ready on green), and with nothing run. Its
+  ## Netlist and Run is refused while the first session's campaign runs; the
+  ## campaign ends: the word, the colour and the line it had are back. It read
+  ## the resting Ready every time: the word of the failed run was gone.
+  set w9 {}
+  set W9LINE "ase: the sentence another door left in the second session's window"
+  foreach w9state {fail line ok idle} {
+    switch -- $w9state {
+      fail { ase::ui::set_status $gkey2 fail }
+      line { ase::ui::set_status $gkey2 idle ; ase::ui::door_refused $gkey2 $W9LINE }
+      ok { ase::ui::set_status $gkey2 ok }
+      idle { ase::ui::set_status $gkey2 idle }
+    }
+    update
+    set w9was [list [$gtop2.status.stat cget -text] [$gtop2.status.stat cget -background] [lindex [t_says $gkey2 $gtop2] 1]]
+    t_bench $GRUN [t_axis {1 2 3}]
+    t_open
+    t_wr $SLOWF 1
+    catch {file delete $TALLY}
+    t_at_point2 3 {
+      global gtop2 gkey2
+      t_menu $gtop2 [ase::ui::lbl_netlist_and_run]
+      set s [t_says $gkey2 $gtop2]
+      return [list [lindex $s 0] [string match {ase: a campaign of another session*} [lindex $s 1]]]
+    }
+    t_ans ase::ui::camp_run $gkey
+    update
+    catch {file delete $SLOWF}
+    set w9now [list [$gtop2.status.stat cget -text] [$gtop2.status.stat cget -background] [lindex [t_says $gkey2 $gtop2] 1]]
+    lappend w9 [list $w9state $::t_pressed [expr {$w9now eq $w9was}] [lrange $w9now 0 1]]
+  }
+  check "W9 the second session's bar reads Error on red after a failed run of its own, its\
+ Netlist and Run is refused while the first session's campaign runs (Error, the campaign's\
+ sentence), the campaign ends: Error on red again, not Ready; with a sentence another\
+ door had left there, that sentence is back under its Error; after a good run, Ready on\
+ green; with nothing run, the resting Ready as before" \
+    $w9 [list {fail {{Status: Error} 1} 1 {{Status: Error} red}} {line {{Status: Error} 1} 1 {{Status: Error} red}} \
+              {ok {{Status: Error} 1} 1 {{Status: Ready} Green}} \
+              [list idle {{Status: Error} 1} 1 [list {Status: Ready} $::ase::ui::idlebg($gkey2)]]]
+  ase::ui::set_status $gkey2 idle
 
   ## W8: THE SESSION WINDOW CLOSED DURING ITS CAMPAIGN AND OPENED AGAIN (the third pass;
   ## the second reader's M4). Cancel on the form at a point (a stop is asked for), the

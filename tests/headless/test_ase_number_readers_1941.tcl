@@ -420,7 +420,7 @@ if {$ng eq {} || $to eq {}} {
 # TF* -- the Tran form on a display
 # ============================================================================
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: TF1 TF2 TF3 TF4 TF5 TF6 TF7 TF8 TF9 TF10 TF11 every row reads a dialog or the session window on a display (no DISPLAY)"
+  puts "skip: TF1 TF2 TF3 TF4 TF5 TF6 TF7 TF8 TF9 TF10 TF11 TF12 TF13 TF14 every row reads a dialog or the session window on a display (no DISPLAY)"
 } else {
   # until the dialog has stood still for a while, bounded
   proc f_wait {top} {
@@ -633,6 +633,136 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     check "TF10 ...the state corrected by hand and the export pressed again: the folder is written, and the refusal's sentence and its red status come down (they stood over the good export until the next run)" \
       $sh10b [list $before10 {}]
   }
+
+  # TF12 (the join of the fifth round, issue 1941 Open 17): the line another door
+  # left over the status bar, a kept refusal said over it, the cause corrected:
+  # the lift gives the older line back with the word and the colour
+  set OLD12 "ase: the sentence another door left over the status bar, with its cure"
+  # the colour OK of the form leaves on a bar that another door made red, with
+  # no refused run in play (the form's write of the bench takes the colour off)
+  f_hold 5u
+  ase::ui::set_status $gkey ok
+  ase::ui::door_refused $gkey $OLD12
+  update
+  ase::ui::choose_analyses $gkey tran
+  f_mapped $cw
+  f_ok $cw 5u
+  set bg12 [list [lrange [f_shows] 0 1] [$gtop.status.stat cget -background]]
+  f_hold -5u
+  ase::ui::set_status $gkey ok
+  ase::ui::door_refused $gkey $OLD12
+  set sh12a [lrange [f_shows] 0 1]
+  $gtop.mb.sim invoke {Netlist and Run}
+  set sh12b [lrange [f_shows] 0 1]
+  ase::ui::choose_analyses $gkey tran
+  f_mapped $cw
+  lassign [f_ok $cw 5u] up12 w12 s12 ok12
+  set sh12c [list [lrange [f_shows] 0 2] [$gtop.status.stat cget -background]]
+  check "TF12 another door's sentence stands over the status bar (red), a run is refused over it for a stop time of -5u, the stop time is corrected in the form: the refusal's sentence comes down and the older sentence is back in view under the red Error it explained (the status read Error with no sentence)" \
+    [list $sh12a $sh12b $up12 $sh12c] \
+    [list [list {Status: Error} $OLD12] [list {Status: Error} $WHY] 0 [list [list {Status: Error} $OLD12 1] [lindex $bg12 1]]]
+  check "TF12 ...which is what OK of the form leaves of that sentence when no run was refused over it (the control of the row above)" \
+    [lindex $bg12 0] [list {Status: Error} $OLD12]
+  ase::ui::set_status $gkey ok
+  check "TF12 ...and the next change of the status takes it down with the rest: nothing is kept past a run" \
+    [list [ase::ui::status_why_text $gkey] [info exists ::ase::ui::keptwhy($gkey)]] {{} 0}
+  if {!$made10} {
+    puts "skip: TF12b the export of this fixture's bench did not write a folder for a good state ($r10), so the older line under a refused export is not read here"
+  } else {
+    rename ::tk_chooseDirectory ::tk_chooseDirectory_1941
+    proc ::tk_chooseDirectory {args} { return $::xdir }
+    f_hold -5u
+    ase::ui::set_status $gkey ok
+    ase::ui::door_refused $gkey $OLD12
+    update
+    pcall {ase::ui::optexport $gkey}
+    set sh12d [lrange [f_shows] 0 1]
+    f_hold 5u
+    pcall {ase::ui::optexport $gkey}
+    set sh12e [lrange [f_shows] 0 2]
+    # ...and over a sentence of the export's own family (issue 1940): the good
+    # export lifts that one too, back to what stood before both
+    ase::ui::set_status $gkey ok
+    set before12 [$gtop.status.stat cget -text]
+    f_hold -5u
+    ase::ui::entry_refused $gkey $OLD12
+    update
+    pcall {ase::ui::optexport $gkey}
+    set sh12f [lrange [f_shows] 0 1]
+    f_hold 5u
+    pcall {ase::ui::optexport $gkey}
+    set sh12g [lrange [f_shows] 0 1]
+    rename ::tk_chooseDirectory {} ; rename ::tk_chooseDirectory_1941 ::tk_chooseDirectory
+    check "TF12 ...the same at the export's door: another door's sentence, Tools > Export for Optimizer refused over it for -5u, the state corrected and the export pressed again: the folder is written and the older sentence is back under its Error (a good export left Error with no sentence)" \
+      [list $sh12d $sh12e] \
+      [list [list {Status: Error} "Not exported: the tran analysis needs 'Stop time (s)' to be above 0, and '-5u' is not. Nothing was written. Correct it in Analyses > Choose\u2026"] [list {Status: Error} $OLD12 1]]
+    check "TF12 ...and when the older sentence was one of the export's own family (issue 1940), the good export lifts it as well: the bar reads what it read before both" \
+      [list [lindex $sh12f 0] $sh12g] [list {Status: Error} [list $before12 {}]]
+  }
+  ase::ui::set_status $gkey ok
+
+  # TF13 (the join of the fifth round, second pass): a refused run, a Find that
+  # fails over it, the stop time corrected in the form, an entry that then works
+  if {!$made10} {
+    puts "skip: TF13 the export of this fixture's bench did not write a folder for a good state ($r10), so the entry that then works is not read here"
+  } else {
+    rename ::tk_chooseDirectory ::tk_chooseDirectory_1941
+    proc ::tk_chooseDirectory {args} { return $::xdir }
+    f_hold -5u
+    ase::ui::set_status $gkey ok
+    set before13 [$gtop.status.stat cget -text]
+    $gtop.mb.sim invoke {Netlist and Run}
+    set sh13a [lrange [f_shows] 0 1]
+    pcall {ase::ui::var_find $gkey 0 no_such_variable_1941}
+    set sh13b [lrange [f_shows] 0 1]
+    ase::ui::choose_analyses $gkey tran
+    f_mapped $cw
+    lassign [f_ok $cw 5u] up13 w13 s13 ok13
+    set sh13c [lrange [f_shows] 0 1]
+    pcall {ase::ui::optexport $gkey}
+    set sh13d [lrange [f_shows] 0 1]
+    rename ::tk_chooseDirectory {} ; rename ::tk_chooseDirectory_1941 ::tk_chooseDirectory
+    check "TF13 a run refused for a stop time of -5u, a Find in design that fails over it (its own sentence), the stop time corrected in the form (Find's sentence still stands), then an export that works: the bar reads what it read before the refused run and no sentence (the refusal's sentence came back, over a row that was good)" \
+      [list $sh13a [expr {[lindex $sh13b 1] ne {} && [lindex $sh13b 1] ne $WHY}] $up13 [expr {[lindex $sh13c 1] eq [lindex $sh13b 1]}] $sh13d] \
+      [list [list {Status: Error} $WHY] 1 0 1 [list $before13 {}]]
+  }
+  # TF14 (the join of the fifth round, second pass): the sentence `Re-run Point`
+  # says for the Tran row goes when the row is good, also with every analysis
+  # unticked (the campaign's check then makes another refusal on the same token)
+  f_hold -5u
+  ase::ui::set_status $gkey ok
+  set before14 [$gtop.status.stat cget -text]
+  # (the campaign's checks answer for a bench that has a campaign: one axis)
+  set st14s [ase::session_state $gkey]
+  dict set st14s sweep [dict create enabled 1 axes [list [dict create kind temp values {27 50}]]]
+  ase::session_update $gkey $st14s
+  set r14 {}
+  foreach r [pcall {ase::campaign_refusals [ase::ui::camp_sim $gkey] [ase::campaign_ticked [ase::session_state $gkey]]}] {
+    if {[lindex $r 0] eq {noanalysis} && [string match {*'-5u' is not*} [lindex $r 2]]} { set r14 $r ; break }
+  }
+  if {$r14 eq {}} {
+    puts "skip: TF14 the campaign's checks of this fixture's bench did not make the stop time's refusal ([string range [pcall {ase::campaign_refusals [ase::ui::camp_sim $gkey] [ase::campaign_ticked [ase::session_state $gkey]]}] 0 300])"
+  } else {
+    set MSG14 [ase::ui::camp_refusal_text $r14]
+    ase::ui::campres_refused $gkey $MSG14 check noanalysis
+    set sh14a [lrange [f_shows] 0 1]
+    f_hold -5u
+    catch {ase::ui::campres_lift $gkey}
+    set sh14b [lrange [f_shows] 0 1]
+    set st14 [ase::session_state $gkey]
+    dict set st14 analyses [list {type op enabled 0} {type tran enabled 0 step 1u stop 5u}]
+    ase::session_update $gkey $st14
+    catch {ase::ui::populate $gkey}
+    update
+    catch {ase::ui::campres_lift $gkey}
+    set sh14c [lrange [f_shows] 0 1]
+    check "TF14 the stop time's refusal as Re-run Point says it, another write of the bench with the stop time still -5u: it stays; the stop time corrected AND every analysis unticked: it goes and the bar reads what it read before (it stayed: the token it shares with 'no analysis is enabled' was still refused)" \
+      [list $sh14a $sh14b $sh14c] \
+      [list [list {Status: Error} $MSG14] [list {Status: Error} $MSG14] [list $before14 {}]]
+  }
+  f_hold 5u
+  ase::session_update $gkey [dict remove [ase::session_state $gkey] sweep]
+  ase::ui::set_status $gkey ok
 
   # TF8: the Samples field of the Campaign Axis form
   catch {ase::ui::campaign_dialog $gkey}
