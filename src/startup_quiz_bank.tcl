@@ -2155,6 +2155,42 @@ startup_quiz::add ase-number-leading-zero {
          && [ase::si_parse 08u [ase::stat_suffixes]] eq {ok 8e-6}
          && [ase::si_parse 1e400 [ase::stat_suffixes]] eq {bad notfinite}}
 }
+# Issue 1941. Two myths, so the answers are false.
+startup_quiz::add ase-tran-stop-above-zero {
+  type tf  kind myth  topic {ASE-L analyses}
+  q   {The Tran form of ASE-L takes a negative stop time, and the run then fails
+       in the simulator.}
+  ok  false
+  why {The form refuses it at OK, in its status line, with the field named, Enable on
+       or off: the stop time and the time step must be above 0, the maximum time step
+       not negative, the start time before the stop time. Those are the cards the
+       simulator stops on. A saved state that already holds such a value is stopped
+       at Netlist and Run before a deck is written, and the ASE-L window says why
+       over its status bar.}
+  proof {[P_body ::ase::analysis_emit_check {notabove}]
+         && [P_body ::ase::analysis_emit_msg {notbefore}]
+         && [P_proc ::ase::preflight_kept_why] && [P_body ::ase::ui::run_raised {ase::ui::kept_refusal $key $err}]
+         && [P_body ::ase::ui::chana_ok {ase::analysis_door_offences $sim $_dpr}]
+         && [lindex [ase::analysis_emit_check ngspice {type tran enabled 1 step 10n stop -5u}] 0 0] eq {notabove}
+         && [lindex [ase::analysis_emit_check ngspice {type tran enabled 1 step 0 stop 5u}] 0 1] eq {step}
+         && [ase::analysis_emit_check ngspice {type tran enabled 1 step 10n stop 5u}] eq {}}
+}
+startup_quiz::add ase-mc-number-leading-zero {
+  type tf  kind myth  topic {ASE-L forms}
+  q   {In the Campaign Axis form, a Monte Carlo distribution reads a mean typed 010
+       as 8, the octal reading.}
+  ok  false
+  why {The numbers of a distribution and its sample count are decimal whatever zeros
+       lead them, as in every ASE-L form: a mean of 010 draws around 10, and 010
+       samples are ten. What a form refuses (0x10, inf, 1e400) is refused here too,
+       with the sentence in the axis form. The digital supply of a co-simulation is
+       read the same way. (Until issue 1941 a mean of 010 drew around 8 with no word.)}
+  proof {[P_proc ::ase::mc_count]
+         && [ase::mc_draw {dist normal mean 010 sigma 1} 3 1] eq [ase::mc_draw {dist normal mean 10 sigma 1} 3 1]
+         && [llength [ase::mc_draw {dist uniform min 0 max 1} 010 1]] == 10
+         && [catch {ase::mc_draw {dist normal mean 0x10 sigma 1} 3 1}]
+         && [ase::cosim_supply {cosim {vsupply 08} variables {}}] eq {08}}
+}
 startup_quiz::add campaign-tick-needs-axis {
   type tf  kind myth  topic {ASE-L campaigns}
   q   {In Simulation > Campaign..., the box "Run this bench as a campaign" can be ticked

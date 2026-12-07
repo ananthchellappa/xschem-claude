@@ -310,6 +310,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_axes_dialog_1927" \
                  "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_ase_number_reader_decimal_1931" \
+                 "headless/test_ase_number_readers_1941" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
@@ -528,6 +529,17 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## `wviewer::split_graph_in_graphs`) and the mark of the rule
 ## (`wviewer::born_rule`); it prints one lowercase `skip:` line for the rows
 ## that drive the real viewer.
+## `headless/test_ase_number_readers_1941` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1941, the user's answers of the late evening of
+## 2026-12-06: the numbers of a Monte Carlo distribution and the co-simulation
+## supply are decimal, as the forms' are; the Tran form refuses a negative stop
+## time). This arm runs the draw, the supply, the forms' gate, the run's gate
+## and the two doors behind it (a refused row stops the run before a deck is
+## written), and the committed states; its rows CS6 and TR9 run the simulator on PATH on
+## decks of a few lines and print LOWERCASE `skip:` lines where there is none.
+## The rows that read a window (TF: the Choose Analyses dialog, the session
+## window at the run's doors, the Samples field of the Campaign Axis form)
+## print one `skip:` line here and run on the display arm.
 ## `headless/test_wave_axes_dialog_1927` also holds the rows of issue 1930 (LG
 ## on both arms, LX and SX on the display arm): a logarithmic axis takes and
 ## shows the values, and with Shared X Axis on an X typed for any strip moves
@@ -1670,6 +1682,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_axes_dialog_1927" \
                  "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_ase_number_reader_decimal_1931" \
+                 "headless/test_ase_number_readers_1941" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \

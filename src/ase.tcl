@@ -6074,6 +6074,53 @@ proc ase::si_plain_ok {v} {
   return [ase::si_finite $d]
 }
 
+# PURE: -1, 0 or 1 as the number `a` is below, equal to or above `b`, COMPARED
+# AS DECIMALS of fifteen figures. Two spellings of one number are two different
+# binary doubles more often than not (`0.3u` is 0.3 times 1e-6, `300n` is 300
+# times 1e-9), and a bound that compared the doubles took the one spelling and
+# refused the other. Issue 1941.
+proc ase::si_cmp {a b} {
+  set ra [format %.15g $a]
+  set rb [format %.15g $b]
+  if {$ra < $rb} { return -1 }
+  if {$ra > $rb} { return 1 }
+  return 0
+}
+
+# THE OFFENCES OF A ROW THAT THE RUN'S DOOR KEEPS: the answer of
+# ase::analysis_emit_check, less every offence that is not a bound declared
+# with the proof that the simulator stops on the card (`above`, `notbelow`,
+# `before`: the Tran form's times, issue 1941). One list, so that the run's
+# door (ase::preflight_kept), the campaign's check (ase::campaign_refusals)
+# and the form of a row that is switched off (ase::ui::chana_ok) cannot each
+# keep their own.
+proc ase::analysis_door_offences {sim row {state {}} {ai {}}} {
+  set out {}
+  set offs {}
+  catch {set offs [ase::analysis_emit_check $sim $row $state $ai]}
+  foreach off $offs {
+    if {[lindex $off 0] in {notabove notbelow notbefore}} { lappend out $off }
+  }
+  return $out
+}
+
+# THE SENTENCES OF THE RUN'S DOOR FOR A BENCH, one per kept offence of an
+# ENABLED analysis, each `the <type> analysis <clause>`; {} when the door
+# would let the bench through.
+proc ase::door_refusal_clauses {state} {
+  set sim [ase::state_get $state simulator [ase::default_simulator]]
+  set out {}
+  set ai -1
+  foreach arow [ase::state_get $state analyses] {
+    incr ai
+    if {[ase::state_get $arow enabled 0] ne {1}} { continue }
+    foreach off [ase::analysis_door_offences $sim $arow $state $ai] {
+      lappend out "the [ase::state_get $arow type] analysis [lindex $off 2]"
+    }
+  }
+  return $out
+}
+
 # THE KEYS AN ANALYSIS ROW CARRIES THAT ARE NOT SETTINGS -- the ONE answer, so
 # that no surface has to keep its own. Issue 1450.
 #
@@ -6289,17 +6336,66 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
           # status line does not wrap.)
           lappend out [list fill $slot \
             [ase::analysis_emit_msg fill $cap [dict get $row $slot]]]
-        } elseif {[dict exists $fd min] && [llength $r] >= 2 \
-                  && [string is double -strict [lindex $r 1]]} {
-          # --- 1432: A DECLARED LOWER BOUND, AND ngspice ENFORCES IT LATE ----
-          # MEASURED 2026-09-12 on both binaries: `noise v(mid) v1 dec 0 1k 10k`
-          # -> rc 1, `Number of steps for noise measurement has to be larger
-          # than 0`, from inside the run, after the deck was written and the
-          # process started. The same number is knowable at the moment it is
-          # typed. `min` is declared only where the simulator itself refuses.
-          if {[lindex $r 1] < [dict get $fd min]} {
+        } elseif {[llength $r] >= 2 && [string is double -strict [lindex $r 1]]} {
+          set _v [lindex $r 1]
+          if {[dict exists $fd above] && [ase::si_cmp $_v [dict get $fd above]] <= 0} {
+            # --- 1941: A BOUND THE VALUE MUST BE ABOVE, IN A SENTENCE OF ITS OWN
+            # The user's ruling of 2026-12-06: "The form refuses a negative stop
+            # time", with a sentence of its own (the form's one sentence says
+            # the text cannot be read as a number, which would be untrue here),
+            # the field named, before a deck is written. A stop time of
+            # `-007.50u` was taken, stored and written (`tran 10n -007.50u`).
+            # MEASURED on ngspice-46+ and 45.2: a stop time or a time step that
+            # is negative or zero ends the run with `TSTOP is invalid, must be
+            # greater than zero.` (`TSTEP ...` for the step) and no data. Like
+            # `min`, `above` is declared only where the simulator itself refuses.
+            lappend out [list notabove $slot \
+              [ase::analysis_emit_msg notabove $cap [dict get $fd above] \
+                 [dict get $row $slot]]]
+          } elseif {[dict exists $fd notbelow] \
+                    && [ase::si_cmp $_v [dict get $fd notbelow]] < 0} {
+            # --- 1941: A LOWER BOUND THE SIMULATOR STOPS ON, KEPT AT THE RUN'S DOOR
+            # The same sentence as `min` below, and a token of its own: `min`
+            # (issue 1432) is asked by the forms alone and a run whose row
+            # breaks it goes on as it always did, because for two of its
+            # fields the simulator RUNS the value (MEASURED by the second
+            # reader of this issue: a `sens` row in ac mode with 0 points per
+            # decade, and a `noise` row reporting every 0 points, both end
+            # with exit 0 and a result). `notbelow`, `above` and `before` are
+            # declared with the proof that the simulator stops on the card,
+            # and the run's door keeps them (ase::analysis_door_offences).
+            lappend out [list notbelow $slot \
+              [ase::analysis_emit_msg notbelow $cap [dict get $fd notbelow]]]
+          } elseif {[dict exists $fd min] && $_v < [dict get $fd min]} {
+            # --- 1432: A DECLARED LOWER BOUND, AND ngspice ENFORCES IT LATE ----
+            # MEASURED 2026-09-12 on both binaries: `noise v(mid) v1 dec 0 1k 10k`
+            # -> rc 1, `Number of steps for noise measurement has to be larger
+            # than 0`, from inside the run, after the deck was written and the
+            # process started. The same number is knowable at the moment it is
+            # typed. `min` is declared only where the simulator itself refuses.
             lappend out [list belowmin $slot \
               [ase::analysis_emit_msg belowmin $cap [dict get $fd min]]]
+          } elseif {[dict exists $fd before]} {
+            # --- 1941: A FIELD THAT MUST COME BEFORE ANOTHER ONE OF THE ROW ----
+            # MEASURED on both builds: a start time at or after the stop time
+            # ends the run with `TSTART is invalid, must be less than TSTOP.`
+            # Asked only when the other field holds a number the reader takes;
+            # a text it cannot read has its own sentence already. The two are
+            # compared AS DECIMALS (ase::si_cmp): `0.3u` and `300n` are one
+            # number on paper and two binary doubles, and the simulator does
+            # not end on `tran 10n 300n 0.3u` (MEASURED by the second reader).
+            set _os [dict get $fd before]
+            if {[dict exists $row $_os] && [dict get $row $_os] ne {} \
+                && ![regexp {\s} [string trim [dict get $row $_os]]]} {
+              set _or [ase::si_parse [dict get $row $_os] $sufs]
+              if {[lindex $_or 0] ne {bad} && [llength $_or] >= 2 \
+                  && [string is double -strict [lindex $_or 1]] \
+                  && [ase::si_cmp $_v [lindex $_or 1]] >= 0} {
+                lappend out [list notbefore $slot \
+                  [ase::analysis_emit_msg notbefore $cap \
+                     [ase::field_caption_for_row $sim $type $row $_os]]]
+              }
+            }
           }
         }
       }
@@ -6482,6 +6578,9 @@ proc ase::analysis_emit_msg {token args} {
     unknownkey   { return "has a setting named '$f' that ASE-L cannot emit" }
     verbatim     { return "has verbatim lines ASE-L cannot read, or a blank one among them" }
     belowmin     { return "needs '$f' to be at least [lindex $args 1]" }
+    notabove     { return "needs '$f' to be above [lindex $args 1], and '[lindex $args 2]' is not" }
+    notbelow     { return "needs '$f' to be at least [lindex $args 1]" }
+    notbefore    { return "needs '$f' to be before '[lindex $args 1]'" }
     sweeptemp    { return "sweeps the temperature but names '$f'; to sweep '$f', choose Component" }
     sweepcomp    { return "sweeps a component, but '$f' names the temperature; choose Temperature" }
   }
@@ -20050,6 +20149,87 @@ proc ase::preflight_is_name_refusal {err} {
   return [regexp {^ase: REFUSED — [0-9]+ \.nodeset/\.ic names? in [0-9]+ include files? stops? at an instance this circuit does not have\.} $first]
 }
 
+# THE GATE'S REFUSAL OF A ROW, KEPT FOR THE BOUNDS OF THE TRAN FORM: `g` is what
+# ase::preflight_gate answered for `state`. Issue 1941.
+#
+# The gate ANSWERS `emit_incomplete` for an enabled analysis the forms' check
+# refuses (every other refusal of it raises), after saying "Nothing was
+# generated: no deck, no raw, no log." -- and the two doors that call it
+# (ase::run_deck, the export for an optimizer) took the answer for a pass.
+# MEASURED on the code before, with a tran row `stop abc` (refused by the gate
+# since issue 1415): the sentence was said, then the deck was written with
+# `tran 10n abc` and the simulator started and failed.
+#
+# The user's ruling of 2026-12-06 is that a negative stop time is refused
+# BEFORE A DECK IS WRITTEN, so for the bounds declared with the proof that the
+# simulator stops on the card (ase::analysis_door_offences: the Tran form's
+# `above`, `notbelow` and `before`) the doors stop here. This raises with the
+# sentences of those offences, as the gate's other refusals do, and remembers
+# what it raised (ase::preflight_kept_why).
+#
+# ⚠ EVERY OTHER OFFENCE IS HANDED BACK AS THE GATE ANSWERED IT, and the run
+# goes on as it did before this issue -- the older `min` bounds among them.
+# That is NOT because it is right: a stop time of `10s` is "no number" to the
+# forms' reader and a time to the simulator (row W7 of test_ase_window runs
+# one), and the simulator RUNS two of the values `min` refuses (a `sens` row
+# in ac mode with 0 points, a `noise` row reporting every 0 points: exit 0 and
+# a result). Stopping any of them here would stop a run that gave a result.
+# Whether such a run stops is the user's to decide (issue 1941, Open 1).
+#
+# (The call of the gate stays in the doors' own bodies: row RN2 of
+# test_ase_predeck_1439 and row LN10 of test_ase_variant_1470 read where it
+# stands in ase::run_deck.)
+namespace eval ase { variable kept_raised {} }
+proc ase::preflight_kept {state g} {
+  variable kept_raised
+  if {[lindex $g 0] ne {emit_incomplete}} { return $g }
+  set lines {}
+  foreach c [ase::door_refusal_clauses $state] { lappend lines "ase: $c" }
+  if {![llength $lines]} { return $g }
+  lappend lines [ase::preflight_refusal "it is enabled on this bench, so the run\
+ would have started and produced nothing for it."]
+  set kept_raised [join $lines "\n"]
+  return -code error $kept_raised
+}
+
+# THE SENTENCE FOR THE WINDOW THE USER PRESSED IN, when `err` is what
+# ase::preflight_kept raised last (alone or inside a longer report); {} for
+# any other text. The gate has said the refusal in the CIW already; this is
+# the one to put IN VIEW, and it says three things the CIW's two sentences do
+# not say together: what is wrong, that nothing ran -- so the log, the plots
+# and the values on screen are still the last run's -- and where to cure it.
+# `door` is `run` or `export`; `had` is 0 when the bench has no run yet.
+# The menu path is typed here for the reason ase::campaign_refusals gives.
+proc ase::preflight_kept_why {err {door run} {had 1}} {
+  variable kept_raised
+  if {$kept_raised eq {} || [string first $kept_raised $err] < 0} { return {} }
+  set cl {}
+  foreach l [split $kept_raised "\n"] {
+    if {[regexp {^ase: (the \S+ analysis .*)$} $l -> c]} { lappend cl $c }
+  }
+  return [ase::preflight_kept_text $cl $door $had]
+}
+
+# PURE: that sentence for the clauses `cl` (each `the <type> analysis ...`, as
+# ase::door_refusal_clauses answers them), so that the window can write it
+# again from what REMAINS when one of two offences is cured in the form
+# (ase::ui::kept_lift).
+proc ase::preflight_kept_text {cl {door run} {had 1}} {
+  # WORDS TRUE AT EACH DOOR (third pass): the export's door did not "run", and
+  # a bench that was never run has no "last run" whose values are on screen.
+  if {$door eq {export}} {
+    return "Not exported: [join $cl {; }]. Nothing was written. Correct it in\
+ Analyses > Choose\u2026"
+  }
+  if {!$had} {
+    return "Not run: [join $cl {; }]. Nothing was written or started. Correct\
+ it in Analyses > Choose\u2026"
+  }
+  return "Not run: [join $cl {; }]. Nothing was written or started, so the\
+ log, the plots and the values shown are still those of the last run. Correct\
+ it in Analyses > Choose\u2026"
+}
+
 proc ase::preflight_gate {state netlist_text {netlistpath {}}} {
   # --- 1415: AN ENABLED ANALYSIS THAT CANNOT BE EMITTED IS A REFUSAL ---------
   #
@@ -23789,7 +23969,10 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   # line only READS, so a refusal leaves no deck, no raw, no log, no deleted
   # VCD, no rebuilt .so and no started process. It needs the netlist text, so it
   # cannot be item 8's neighbour any earlier than this.
-  ase::preflight_gate $state $netlist_text $netlistfile
+  # (issue 1941: the gate's answer goes through ase::preflight_kept, so that
+  # a row refused for a bound the simulator itself stops on ends the run
+  # here, before anything in the run directory is touched)
+  ase::preflight_kept $state [ase::preflight_gate $state $netlist_text $netlistfile]
 
   set rd   [ase::rundir $state]
   set cell [dict get [dict get $state design] cell]
@@ -26349,16 +26532,71 @@ proc ase::cosim_policy {state key {dflt {}}} {
 # Digital supply for the default adc/dac bridge models: the `cosim vsupply`
 # policy, else a design variable named VDD, else 1.8 (the reference TB's value
 # and the upstream example's).
+#
+# ⚠ A SUPPLY IS A PLAIN DECIMAL NUMBER, AS IN THE FORMS. Issue 1941, the user's
+# ruling of 2026-12-06. The two sources were asked `string is double -strict`,
+# Tcl's own reader: `08` was no number to it (octal), so a supply of `08` was
+# passed over and the NEXT source answered with no word -- 1.8 V thresholds on
+# an 8 V design -- while `0x10`, `inf` and `nan` were numbers to it and went
+# into the model cards as text. The forms' test (ase::si_plain_ok, issue 1931)
+# takes `08` and `010` and none of those three. The text goes to the deck AS
+# TYPED, as a form's does (`out_high = 08`): MEASURED on ngspice-46+ and 45.2,
+# the simulator reads `08` as 8 and `'0.9 * 08 / 2'` as 3.6.
 proc ase::cosim_supply {state} {
-  set v [ase::cosim_policy $state vsupply {}]
-  if {[string is double -strict $v]} { return $v }
+  set v [string trim [ase::cosim_policy $state vsupply {}]]
+  if {[ase::si_plain_ok $v]} { return $v }
   foreach var [ase::state_get $state variables] {
     if {[catch {ase::state_get $var name} nm]} { continue }
     if {[string tolower $nm] ne {vdd}} { continue }
-    set val [ase::state_get $var value]
-    if {[string is double -strict $val]} { return $val }
+    set val [string trim [ase::state_get $var value]]
+    if {[ase::si_plain_ok $val]} { return $val }
   }
   return 1.8
+}
+
+# PURE: the sentence for a supply that was GIVEN and PASSED OVER, or {} when
+# every source that holds a text was taken. Issue 1941: a supply the reader
+# does not take (`0x10`, `inf`, `3.3V`, a word) used to leave no trace -- the
+# next source answered in its place, or the text went into the model cards --
+# so the bridges ran on thresholds nobody typed. The sentence names the text,
+# where it was typed, the supply the bridges get, and the cure.
+proc ase::cosim_supply_note {state} {
+  set used [ase::cosim_supply $state]
+  set v [string trim [ase::cosim_policy $state vsupply {}]]
+  if {$v ne {}} {
+    if {[ase::si_plain_ok $v]} { return {} }
+    return "ASE: the co-simulation supply '$v' cannot be read as a number, so\
+ the default bridge models use $used V. It is the `vsupply` of the line `cosim`\
+ in this bench's .state file, which no form edits: write a plain number such as\
+ 3.3 there, or take `vsupply` out and give the bench a design variable named VDD\
+ (Variables > Edit\u2026)."
+  }
+  foreach var [ase::state_get $state variables] {
+    if {[catch {ase::state_get $var name} nm]} { continue }
+    if {[string tolower $nm] ne {vdd}} { continue }
+    set val [string trim [ase::state_get $var value]]
+    if {[ase::si_plain_ok $val]} { return {} }
+    if {$val eq {}} { continue }
+    return "ASE: the design variable $nm holds '$val', which cannot be read\
+ as a plain number, so the default bridge models of the co-simulation use\
+ $used V. Give $nm a plain number such as 3.3 (Variables > Edit\u2026)."
+  }
+  return {}
+}
+
+# SAY ase::cosim_supply_note, ONCE PER SENTENCE IN A SESSION, not once per deck:
+# a deck is rendered many times for one run. The memo is the one of the other
+# co-simulation sentences (emptied by ase::sim_caps_clear). Answers the
+# sentence when it was said now, else {}.
+proc ase::cosim_supply_say {state} {
+  variable cosim_said
+  set n [ase::cosim_supply_note $state]
+  if {$n eq {}} { return {} }
+  set k [list supply $n]
+  if {[dict exists $cosim_said $k]} { return {} }
+  dict set cosim_said $k 1
+  ase::echo $n error
+  return $n
 }
 
 # The LOCAL `.so` basename a `simulation=` value names, or {} when this card is
@@ -30526,10 +30764,28 @@ proc ase::mc_dists {} {
 # between machines while the campaign is identical. Six digits is more precision
 # than any device parameter carries and is stable everywhere.
 proc ase::mc_digits {} { return 6 }
-# N samples from `spec`, as formatted decimal strings. The SAME seed and the
-# SAME spec give the SAME list, on any machine -- that is the whole point of
-# §11b and it is what makes the sample set a column rather than an event.
-proc ase::mc_draw {spec n seed} {
+# PURE: the sample count `n` as a whole number of one or more, or {} when the
+# text is none. The digits are decimal whatever zeros lead them (`010` is ten
+# samples, `08` eight: issue 1941); a minus, a point or another base (`0x10`)
+# is no count; a `+` in front is taken, as it was. ⚠ THERE IS NO CEILING HERE:
+# up to nine digits are a count, and the draw then loops that often (the
+# campaign's ceiling of points is asked after the draw; older, and how many
+# samples are too many is the user's to decide: issue 1941, Open).
+proc ase::mc_count {n} {
+  if {![regexp {^[+]?0*([0-9]{1,9})$} [string trim $n] -> dg]} { return {} }
+  if {$dg < 1} { return {} }
+  return $dg
+}
+# EVERYTHING A DRAW CAN BE REFUSED FOR, ASKED WITHOUT DRAWING: `{spec n}` with
+# the numbers of `spec` and the count as the draw reads them, or an error in
+# the sentence ase::mc_draw raised for it (it asks here first, so the two
+# cannot differ). Issue 1941, third pass: the Campaign Axis form's note and
+# the campaign's checks asked "can this be sampled, and how many points is
+# it" by DRAWING the sample, so a count typed into Samples drew the whole
+# sample at every key (a million samples to say that a campaign runs at most
+# two thousand points). The draw loop itself raises nothing, so these checks
+# are the whole answer.
+proc ase::mc_check {spec n} {
   set kind [string trim [ase::state_get $spec dist]]
   set dists [ase::mc_dists]
   if {![dict exists $dists $kind]} {
@@ -30539,13 +30795,40 @@ proc ase::mc_draw {spec n seed} {
     if {![dict exists $spec $k]} {
       return -code error "ase: distribution '$kind' needs '$k'"
     }
-    if {![string is double -strict [dict get $spec $k]]} {
+    set t [string trim [dict get $spec $k]]
+    if {![ase::si_plain_ok $t]} {
       return -code error "ase: distribution '$kind' needs a number for '$k'"
     }
+    dict set spec $k [ase::si_decimal $t]
   }
-  if {![string is integer -strict $n] || $n < 1} {
+  set n [ase::mc_count $n]
+  if {$n eq {}} {
     return -code error "ase: a distribution needs a positive sample count"
   }
+  return [list $spec $n]
+}
+# N samples from `spec`, as formatted decimal strings. The SAME seed and the
+# SAME spec give the SAME list, on any machine -- that is the whole point of
+# §11b and it is what makes the sample set a column rather than an event.
+#
+# ⚠ THE NUMBERS OF A DISTRIBUTION ARE DECIMAL, AS THE FORMS' ARE. Issue 1941, the
+# user's ruling of 2026-12-06: "Both read their digits as decimal, as the forms
+# now do". The parameters used to be asked `string is double -strict` and then
+# handed to `expr` as typed, and Tcl reads a whole number with a zero in front
+# as OCTAL: a mean of `010` drew around 8 with no word, and `08` was "no
+# number". The count had the same reader (`010` gave eight samples). Both go
+# through the forms' helpers now (ase::si_plain_ok, ase::si_decimal: issue
+# 1931), so what a form refuses is refused here too -- `0x10`, `inf`, `1e400`
+# -- in the sentence a text that is no number always had.
+#
+# ⚠ AND A SPEC WITH NO ZERO IN FRONT DRAWS WHAT IT DREW. ase::si_decimal hands a
+# plain number with no zero in front back unchanged, so the text `expr` reads is
+# the one it read before: a campaign saved before this issue has the same
+# sample (row MD4 of test_ase_number_readers_1941 holds the samples of the
+# build before).
+proc ase::mc_draw {spec n seed} {
+  lassign [ase::mc_check $spec $n] spec n
+  set kind [string trim [ase::state_get $spec dist]]
   set s [ase::mc_seed_norm $seed]
   set out {}
   set d [ase::mc_digits]
@@ -30605,6 +30888,18 @@ proc ase::campaign_axis_label {axis} {
 # is no memo here and none is needed: the draw is a pure function of the spec,
 # the count and the seed, so the Arguments column, the index file and the deck
 # cannot be handed three different samples.
+# HOW MANY POINTS THIS AXIS VISITS, BY ARITHMETIC: the length of its list, or
+# the count of its draw (ase::mc_check: an error in the draw's own sentence
+# when it could not be sampled), 0 when it has neither. What
+# `llength [ase::campaign_axis_values ...]` answers, without the sample.
+proc ase::campaign_axis_count {axis} {
+  set vals [ase::state_get $axis values]
+  if {[llength $vals]} { return [llength $vals] }
+  set spec [ase::state_get $axis draw]
+  if {$spec eq {}} { return 0 }
+  return [lindex [ase::mc_check $spec [ase::state_get $spec n]] 1]
+}
+
 proc ase::campaign_axis_values {axis seed {idx 0}} {
   set vals [ase::state_get $axis values]
   if {[llength $vals]} { return $vals }
@@ -30944,6 +31239,17 @@ proc ase::campaign_refusals {sim state} {
     lappend out [list noanalysis refuse "no analysis is enabled, so every shard\
  would run nothing" "enable one in Analyses > Choose\u2026"]
   }
+  ## issue 1941: AN ENABLED ANALYSIS THE RUN'S DOOR WOULD STOP, SAID ONCE AND
+  ## BEFORE ANYTHING IS WRITTEN. Every point goes through ase::run_deck, which
+  ## stops for it (ase::preflight_kept): a campaign on such a bench walked
+  ## every point, wrote `campaign/deck.spice` with the card, and said three
+  ## sentences a point. The token is `noanalysis`, the bench-wide check's own:
+  ## it is a statement about the bench's analyses, not about an axis, and the
+  ## axis editor leaves that token out of its note for exactly that reason.
+  foreach _dc [ase::door_refusal_clauses $state] {
+    lappend out [list noanalysis refuse "$_dc, so no point would run" \
+      "correct it in Analyses > Choose\u2026"]
+  }
   ## ⚠ 1469: A SEED THE SIMULATOR WILL NOT HONOUR. Re-evaluated here, not only at
   ## the dialog, for this proc's own reason: the runner and Re-run Point are
   ## reached by a hand-edited `.state` that never saw the form.
@@ -30967,13 +31273,16 @@ proc ase::campaign_refusals {sim state} {
  column would hide the other" "give one of them another Column name\
  (Edit\u2026 in Simulation > Campaign\u2026)"]
     } else { dict set seen $lbl 1 }
-    set vals {}
-    if {[catch {ase::campaign_axis_values $a [ase::campaign_seed $state $sim] $i} vals]} {
+    ## issue 1941, third pass: THE COUNT, NOT THE SAMPLE (ase::campaign_axis_count).
+    ## These checks drew every axis to ask whether it can be drawn and how many
+    ## points it has, and the Campaign Axis form asks them at every key.
+    set vals 0
+    if {[catch {ase::campaign_axis_count $a} vals]} {
       lappend out [list baddraw refuse "axis '$lbl' cannot be sampled: [string \
         map {{ase: } {}} $vals]" "check the distribution's parameters"]
       incr i ; continue
     }
-    if {![llength $vals]} {
+    if {$vals < 1} {
       lappend out [list novalues refuse "axis '$lbl' has no values, so there is\
  nothing to sweep" "give it a list of values or a distribution"]
     }
@@ -30989,8 +31298,14 @@ proc ase::campaign_refusals {sim state} {
   ## distribution cannot be drawn already has its own refusal three lines up;
   ## letting the ceiling check raise here would replace a sentence the user can
   ## act on with a stack trace, and would take the OTHER axes' refusals with it.
-  set n 0
-  if {[catch {ase::campaign_count $state} n]} { return $out }
+  ## (the product of the axes' counts, which is what ase::campaign_count
+  ## answers after drawing every axis: 0 with no axis or with an empty one)
+  set _cax [ase::campaign_axes $state]
+  set n [expr {[llength $_cax] ? 1 : 0}]
+  foreach _ca $_cax {
+    if {[catch {ase::campaign_axis_count $_ca} _cn]} { return $out }
+    set n [expr {$n * $_cn}]
+  }
   if {$n > [ase::campaign_max_points]} {
     lappend out [list toomany refuse "this campaign has $n points, and ASE-L\
  runs at most [ase::campaign_max_points]" "shorten an axis, or split the campaign"]
@@ -32474,7 +32789,9 @@ proc ase::optexport_compose {state netlist_text sentinel} {
     close $f
   }
   set notes [ase::preflight_notes $sstate $netlist_text]
-  ase::preflight_gate $sstate $netlist_text
+  # (issue 1941: ase::preflight_kept, so that a row refused for a bound the
+  # simulator itself stops on ends the export as it ends a run)
+  ase::preflight_kept $sstate [ase::preflight_gate $sstate $netlist_text]
   if {[llength [ase::cosim_map $sstate $netlist_text]]} {
     return -code error "Export for Optimizer does not carry co-simulation\
  (d_cosim) models"
@@ -34477,6 +34794,8 @@ namespace eval ase::backend::ngspice {
     if {[llength $cosim] && ![ase::cosim_has_bridges $state $netlist_text] &&
         [ase::cosim_policy $state bridges auto] ne {0}} {
       foreach b [ase::cosim_default_bridges $state] { lappend lines $b }
+      # issue 1941: a supply that was given and passed over is said.
+      catch {ase::cosim_supply_say $state}
     }
     # --- 1724: WHICH KIND OF PROBE THIS SIMULATOR HAS, SAID IN THE LOG --------
     # Only a deck that carries a `.probe` card asks, and it asks once: the
@@ -38215,11 +38534,11 @@ $_leg
         label tran  baseline 1  registered 1  seed_enabled 0  emitorder 30 viewrank 40 \
         needs  {saves_resolve points_max cider_klu xspice stimuli_check \
                 tstart_note} \
-        fields {{name step   kind time required 1 label {Time step} unit s} \
-                {name stop   kind time required 1 label {Stop time} unit s} \
-                {name tstart kind time advanced 1 whenskipped 0 \
+        fields {{name step   kind time required 1 above 0 label {Time step} unit s} \
+                {name stop   kind time required 1 above 0 label {Stop time} unit s} \
+                {name tstart kind time advanced 1 whenskipped 0 before stop \
                              label {Start time} unit s} \
-                {name tmax   kind time advanced 1 label {Maximum time step} unit s} \
+                {name tmax   kind time advanced 1 notbelow 0 label {Maximum time step} unit s} \
                 {name uic    kind bool advanced 1 when_true uic \
                              label {Use initial conditions}}} \
         emit   {{role analysis tmpl {tran @step @stop @tstart? @tmax? @uic!}}} \

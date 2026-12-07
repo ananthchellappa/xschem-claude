@@ -4884,6 +4884,62 @@ is read in plain decimal, and 0x10 is a hexadecimal, binary or octal spelling" w
 cure "type the seed in decimal digits, or leave it empty", with or without a declared
 range. Row SR3e of `test_ase_campaign_1462`.
 
+**The numbers of a distribution and its sample count are read in plain decimal too**
+(`ase::mc_draw`, `ase::mc_count`; issue 1941), with the forms' own test and conversion
+(`ase::si_plain_ok`, `ase::si_decimal`, issue 1931): a mean of `010` draws around 10 (it
+drew around 8 with no word), `08` is 8 (it was "no number"), and `010` samples are ten.
+What a form refuses is refused: `0x10`, `0o17`, `0b11`, `inf`, `nan` and `1e400` answer
+"distribution 'normal' needs a number for 'mean'", which the Campaign Axis form shows as
+"axis '<label>' cannot be sampled: ..."; a suffix (`50m`) is no number here, as before. A
+spec with no zero in front hands `expr` the text it handed before, so a saved campaign
+draws the samples it drew. Rows MD of `test_ase_number_readers_1941`.
+
+**The digital supply of a co-simulation** (`ase::cosim_supply`: the state's `cosim
+vsupply`, else a design variable named VDD, else 1.8) is a plain decimal number by the
+same test, and goes to the bridge models as typed (`out_high = 08`, which the simulator
+reads as 8). A source that is given and is no such number (`0x10`, `inf`, `3.3V`) is
+passed over, and `ase::cosim_supply_note` says which text, where it stands (the `.state`
+file's `cosim` line, which no form edits, or the design variable), the supply the bridges
+get and a cure the user can follow (Variables > Edit…), once per sentence in a session
+when the deck is rendered (`ase::cosim_supply_say`). Rows CS of the same suite.
+
+**The Tran form's times have bounds, declared by the adapter with the proof that the
+simulator stops on the card** (issue 1941; the field keys `above`, `notbelow` and `before`,
+read by `ase::analysis_emit_check`): the stop time and the time step must be above 0
+(`notabove`: "needs 'Stop time (s)' to be above 0, and '-5u' is not"), the maximum time
+step at least 0 (`notbelow`), the start time before the stop time (`notbefore`: "needs
+'Start time (s)' to be before 'Stop time (s)'"; the two are compared as decimals,
+`ase::si_cmp`, so `0.3u` and `300n` are one number). A maximum step of 0 and a negative
+start time are taken, as ngspice takes them (for none, and for 0). These three tokens are
+the ones the run's door keeps (`ase::analysis_door_offences`); the older `min` key (issue
+1432) is asked by the forms alone, because the simulator runs some of the values it
+refuses. Where they are asked:
+
+* **the form, at OK**, for a row that is on (with every other offence) and for a row that
+  is switched off (these bounds alone: `ase::ui::chana_ok`);
+* **the run's doors**: `ase::run_deck` and `ase::optexport_compose` hand the gate's
+  `emit_incomplete` to `ase::preflight_kept`, which raises for these bounds before a deck
+  is written and hands every other offence back, so that run goes on as it always did
+  after the gate's line "Nothing was generated" (open in issue 1941);
+* **the session window**: `ase::ui::run_raised` and `ase::ui::optexport` ask
+  `ase::ui::kept_refusal`, which puts `ase::preflight_kept_why`'s sentence over the status
+  bar ("Not run: ... Nothing was written or started, so the log, the plots and the values
+  shown are still those of the last run. Correct it in Analyses > Choose…"; without the
+  words about a last run on a bench that has none; "Not exported: ... Nothing was
+  written." at the export's door) and does not say the gate's lines a second time.
+  `ase::ui::kept_lift` takes that sentence down, and puts the status back to what it said,
+  when the cause is gone and a door says so: a good export, and OK of Choose Analyses
+  with the row now good (a good run takes it down as every change of the status does);
+  while an offence remains at that OK the line stays and is written again from what
+  remains (`ase::preflight_kept_text`);
+* **the campaign's checks** (`ase::campaign_refusals`, token `noanalysis`): one refusal
+  for the campaign, before anything is written. Those checks, and the note of the
+  Campaign Axis form that asks them at every key, draw no sample: whether an axis can be
+  sampled and how many points it has is `ase::campaign_axis_count` (`ase::mc_check`, the
+  checks `ase::mc_draw` makes before it draws), and the campaign's size is the product.
+
+A state file that holds such a row loads as written. Rows TR and TF of the same suite.
+
 What is said, by `how`:
 
 * **The campaign note** (asked for `points`; the campaign has no Seed, so `campaign` is

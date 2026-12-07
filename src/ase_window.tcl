@@ -14761,7 +14761,14 @@ proc ase::ui::chana_ok {key} {
   ## what `ase::analysis_emit_check` holds the name against -- and is written
   ## only for a design-variable sweep (`ase::ui::form_is_absent`).
   set vals [ase::dc_sweep_vals $sim $type $vals [ase::session_state $key]]
-  if {$en} {
+  ## issue 1941: A ROW THAT IS SWITCHED OFF IS ASKED TOO, but only the bounds
+  ## the run's door keeps (ase::analysis_door_offences): a negative stop time
+  ## typed with Enable off was stored, and the Enable box of the Analyses pane
+  ## then switched the row on with no check.
+  set _dpr [dict create type $type]
+  dict for {f v} $vals { if {$v ne {}} { dict set _dpr $f $v } }
+  set _doff [expr {$en ? {} : [ase::analysis_door_offences $sim $_dpr]}]
+  if {$en || [llength $_doff]} {
     # D6, ISSUE 1416 -- THE DOOR NO LONGER KNOWS WHAT A ROW NEEDS; IT ASKS.
     #
     # It used to demand that EVERY field of the type be non-empty, which was
@@ -14790,6 +14797,7 @@ proc ase::ui::chana_ok {key} {
     catch {set _bst [ase::session_state $key]}
     set bad [ase::analysis_emit_check $sim $probe $_bst \
                [ase::ui::chana_row_idx $key $type]]
+    if {!$en} { set bad $_doff }
     if {[llength $bad]} {
       # The FRAME is the caller's, the CLAUSE is the reader's -- issue 1404's
       # split. The first offence is the one reported; a field-by-field surface
@@ -14801,7 +14809,7 @@ proc ase::ui::chana_ok {key} {
       ## STATE -- but the clause and its punctuation now come from ONE generated
       ## pair (ase::analysis_refusal_frames), so the two cannot drift again. This
       ## site spelled both frames itself, and so did the two `Options...` doors.
-      set _fr [ase::analysis_refusal_frames $type $_clause enabled]
+      set _fr [ase::analysis_refusal_frames $type $_clause [expr {$en ? {enabled} : {this}}]]
       catch {::ase::echo [dict get $_fr log] error}
       # ⚠ AND IN THE DIALOG, WHERE THE USER IS ACTUALLY LOOKING. Issue 1417.
       # Before this the sentence went ONLY to the action log, which lands in
@@ -14888,6 +14896,7 @@ proc ase::ui::chana_ok {key} {
   if {$idx >= 0} { lset rows $idx $row } else { lappend rows $row }
   dict set st analyses $rows
   ase::session_update $key $st
+  catch {ase::ui::kept_lift $key}
   ase::ui::populate $key
   ase::ui::chana_cancel $key
 }
@@ -23565,9 +23574,86 @@ proc ase::ui::run_busy {key} {
 # ase::run_lock_set is the last statement before run_deck returns, so nothing
 # else can raise while this session's results file is locked. Anything that is
 # not that sentence still reddens, exactly as before.
+# issue 1941: A REFUSAL THE RUN'S GATE KEPT (ase::preflight_kept), IN VIEW IN
+# THE WINDOW THE USER PRESSED IN. 1 when `err` is such a refusal, else 0 and
+# nothing is touched. The gate has said its sentences in the CIW, so they are
+# NOT said again here; the status goes red and ase::preflight_kept_why's
+# sentence stands over the status bar (ase::ui::status_why, the means of
+# ase::ui::door_refused), with any older offer of a repair taken down. The
+# log window, the plots and the Measures table are left as they are -- nothing
+# ran, and the deck and the results file on disk are still the last run's --
+# and the sentence says so, because a red status over old values says nothing
+# about whose they are. Called by the two doors a kept refusal comes out of:
+# ase::ui::run_raised (Netlist and Run, Run, the toolbar's buttons and the run
+# key all end there) and ase::ui::optexport.
+proc ase::ui::kept_refusal {key err {door run}} {
+  variable wins
+  variable keptwhy
+  set why {}
+  set had 0
+  catch {
+    catch {set had [file exists [ase::deck_file [ase::session_state $key]]]}
+    set why [ase::preflight_kept_why $err $door $had]
+  }
+  if {$why eq {}} { return 0 }
+  ## what the status said before this refusal, for ase::ui::kept_lift; a second
+  ## refusal on top of the first keeps the first one's record
+  if {![info exists keptwhy($key)] || [ase::ui::status_why_text $key] ne [lindex $keptwhy($key) 0]} {
+    set was {}
+    catch {
+      set sw [dict get $wins $key].status.stat
+      set was [list [$sw cget -text] [$sw cget -background]]
+    }
+    set keptwhy($key) [list $why [lindex $was 0] [lindex $was 1] $door $had]
+  } else {
+    lset keptwhy($key) 0 $why
+    lset keptwhy($key) 3 $door
+    lset keptwhy($key) 4 $had
+  }
+  catch {ase::ui::set_status $key fail}
+  catch {ase::ui::repair_banner $key {}}
+  catch {ase::ui::status_why $key $why}
+  return 1
+}
+namespace eval ase::ui { variable keptwhy ; array set keptwhy {} }
+
+# issue 1941, third pass: THE SENTENCE OF A KEPT REFUSAL COMES DOWN WHEN ITS
+# CAUSE IS GONE AND A DOOR SAYS SO: a good export after a refused one (the
+# export changes no status, so the red status and "Nothing was written" stood
+# over a folder that had just been written), and OK of Choose Analyses with
+# the row now good. Only while the sentence over the status bar is still the
+# one ase::ui::kept_refusal put up, and only when the bench has no kept
+# offence left; the status goes back to what it said before the refusal. A
+# good run needs none of this: every change of the status takes the line down.
+proc ase::ui::kept_lift {key} {
+  variable wins
+  variable keptwhy
+  if {![info exists keptwhy($key)]} { return 0 }
+  set rec $keptwhy($key)
+  if {[ase::ui::status_why_text $key] ne [lindex $rec 0]} { unset keptwhy($key) ; return 0 }
+  set left [ase::door_refusal_clauses [ase::session_state $key]]
+  if {[llength $left]} {
+    ## closing pass: AN OFFENCE REMAINS, so the line stays -- written again from
+    ## what remains (two bad rows, one cured in the form: it still named the
+    ## cured one), in the words of the door that put it up
+    set why [ase::preflight_kept_text $left [lindex $rec 3] [lindex $rec 4]]
+    lset keptwhy($key) 0 $why
+    ase::ui::status_why $key $why
+    return 0
+  }
+  unset keptwhy($key)
+  ase::ui::status_why $key {}
+  catch {
+    set sw [dict get $wins $key].status.stat
+    if {[lindex $rec 1] ne {}} { $sw configure -text [lindex $rec 1] -background [lindex $rec 2] }
+  }
+  return 1
+}
+
 proc ase::ui::run_raised {key err} {
   set lk [ase::ui::run_busy $key]
   if {$lk ne {} && $err eq [ase::run_busy_msg $lk]} { return 0 }
+  if {[ase::ui::kept_refusal $key $err]} { return 1 }
   catch {::ase::echo $err error}
   ase::ui::set_status $key fail
   ## ISSUE 1723: a refused Run surfaces HERE, for both doors (Netlist and Run,
@@ -24184,9 +24270,11 @@ proc ase::ui::optexport {key} {
   set meta [dict create session $key state_file [ase::session_path $key] \
               dirty [ase::session_dirty $key]]
   if {[catch {ase::optexport $st $d [dict create meta $meta]} r]} {
+    if {[ase::ui::kept_refusal $key $r export]} { return }
     catch {::ase::echo "ase: Export for Optimizer failed: $r" error}
     return
   }
+  catch {ase::ui::kept_lift $key}
   set c [dict get $r counts]
   set nv [dict get $c variables]
   catch {::ase::echo "ase: exported for optimizer to [dict get $r dir]:\
@@ -26301,6 +26389,7 @@ proc ase::ui::camp_axis_editor {key idx} {
   entry $w.src.d.n -width 6 -font AseEntryFont
   set nn [ase::state_get $d n]
   $w.src.d.n insert 0 [expr {$nn eq {} ? 30 : $nn}]
+  bind $w.src.d.n <KeyRelease> [list ase::ui::camp_axis_sync $key]
   pack $w.src.d.dist $w.src.d.ln $w.src.d.n -side left -padx {0 6}
   bind $w.src.d.dist <<ComboboxSelected>> [list ase::ui::camp_axis_dist_changed $key]
   grid $w.src.rdraw -row 1 -column 0 -sticky w  -padx 6 -pady 2
@@ -26475,7 +26564,9 @@ proc ase::ui::camp_axis_sync {key} {
     }
   }
   if {![llength $lines]} {
-    set n [ase::ui::camp_axis_points $key $row 0]
+    ## (the count by arithmetic: this note is written at every key, issue 1941)
+    set n -
+    catch {set n [ase::campaign_axis_count $row]}
     lappend lines "[ase::ui::lbl_camp_c_points]: $n"
   }
   catch {$w.note configure -text [join $lines "\n"]}
