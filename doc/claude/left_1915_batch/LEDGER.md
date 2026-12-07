@@ -1609,3 +1609,17 @@ probes of its own, two or three times.
   AC plot makes a linear strip beside the logarithmic one, and a box zoom or a drag on the
   X numbers then writes one pair of numbers onto every strip). The port agent is told to
   carry `6f5fd074d` as a second small patch in `/home/analog/port_1915d`.
+- 20:40: THE FOURTH PORT IS READY, `/home/analog/port_1915d/` (113 of 150 minutes): `port.patch` (52
+  files, one C file: the fourth round, public `05fcd1f76`..`c71d44ea3`) and `port2.patch`
+  (6 files: the Shared X repair `6f5fd074d`), both cut directly on the private tree's head
+  `a9f4d9f9a` (the user had committed the third port there at 20:11). Four conflicted
+  files, one rule each; two rules found by running (a fence of that tree that scans for
+  the letters `shell_word`; that tree's Integrator window in the wheel suite's row D1);
+  one rule in the small patch (that tree's own way of spreading Shared X is kept, the unit
+  conversion made inside it). 134 of 143 procs are the public's letter for letter; no guard
+  lost. That tree's full regression ran on the SECOND of three cuts: 598 cases, 2 counted
+  failures in one case, the port's (the wheel suite's row D1), cured in the third cut; the
+  final cut differs from the tested one in 12 files, none a product file; it was not run
+  again in full. The small patch has its 12 suites on both arms. For the user to rule on
+  there: the fence's letters against a public helper's name; the Integrator's two
+  drop-downs, which the wheel guard does not reach. The replica is removed.
