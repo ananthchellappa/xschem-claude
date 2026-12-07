@@ -2641,6 +2641,12 @@ typedef struct {
                        * ONE SLOT, so a session that writes a second backup stops tracking
                        * the first: the failure direction is a leftover "~", never a delete
                        * of someone else's (issue 1486, F fix round). */
+  int backup_ahead; /* ISSUE 1952: 1 while the sheet shown holds an edit that its cellName~ autosave
+                     * file does not hold: the write after that edit was skipped (the autosave off)
+                     * or failed (a read-only file, a full disk). Set by set_modify() (actions.c) and
+                     * write_backup() (save.c), cleared by a write that succeeded and when the
+                     * modified flag is cleared. Asked by descend_carry_check() (save.c) before a
+                     * user's own way down leaves the sheet; `xschem get backup_ahead`. */
   int draw_single_layer;
   int draw_dots;
   int only_probes;
@@ -3800,6 +3806,8 @@ extern void remove_backup_if_owned(void);
 extern void drop_owned_backup(void);
 extern int level_backup_is_mine(void);
 extern int load_backup_as(const char *cellfile, int set_title);
+extern int load_backup_mine(const char *cellfile, int set_title); /* issue 1951: go_back()'s, whatever the setting */
+extern int descend_carry_check(const char *verb); /* issues 1951, 1952: 1 = the sheet may be left */
 extern int hierarchy_modified(void);
 extern int ask_drop_unsaved(void); /* the UNSAVED question of every close; OK drops the "~" files too (save.c) */
 extern void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym);

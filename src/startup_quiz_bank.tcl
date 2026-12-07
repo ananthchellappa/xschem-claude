@@ -752,6 +752,40 @@ startup_quiz::add autosave {
   proof {[P_default autosave_backup 1] && [P_proc ::xschem_recover_backup]
          && [P_has src/xschem.tcl {-title {Recover unsaved changes?}}] && [P_sub backup]}
 }
+# Issue 1951.
+startup_quiz::add descend-refused-autosave-off {
+  type tf  kind shipped  topic {Files}
+  q   {With the autosave backup switched off (set autosave_backup 0), Ctrl-x or e on a sheet
+       that has unsaved edits does not go down into the block.}
+  ok  true
+  why {Going down throws the sheet away and the way back up reads it again; unsaved edits
+       come back from the autosave file beside the cell, and with the autosave off there is
+       none. So the way down is refused, and the status line and the Command window name the
+       two ways out: File > Save, or set autosave_backup 1. Before issue 1951 the editor went
+       down and the edit was gone on the way back.}
+  proof {[P_has src/save.c {int descend_carry_check(const char *verb)}]
+         && [P_has src/save.c {code = "unsaved-not-carried";}]
+         && [P_has src/save.c {code = "foreign-autosave-file";}]
+         && [P_has src/actions.c {!descend_carry_check("Descend")}]
+         && [P_has src/actions.c {!load_backup_mine(filename, set_title)}]
+         && [P_default autosave_backup 1]}
+}
+# Issue 1952.
+startup_quiz::add descend-checks-autosave-write {
+  type tf  kind myth  topic {Files}
+  q   {When the autosave file of a sheet cannot be written (a read-only file, for instance),
+       going down into a block and back quietly brings back an older sheet.}
+  ok  false
+  why {Since issue 1952 the way down writes the autosave file afresh and checks the write.
+       When it fails the editor stays on the sheet, with the edits and the * in the title,
+       and says so: the status line names the way out (File > Save first) and the Command
+       window holds the whole sentence. The editor remembers that the sheet is ahead of its
+       file (xschem get backup_ahead).}
+  proof {[P_has src/save.c {code = "autosave-write-failed";}]
+         && [P_has src/save.c {if(write_backup()) return 1;}]
+         && [P_has src/scheduler.c {!strcmp(argv[2], "backup_ahead")}]
+         && [P_has src/actions.c {if(!write_backup()) xctx->backup_ahead = 1;}]}
+}
 startup_quiz::add check-and-save {
   type tf  kind shipped  topic {Files}
   q   {File > Check and Save checks the sheet against its symbol and its connectivity,

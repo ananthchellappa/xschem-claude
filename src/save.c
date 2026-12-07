@@ -6812,6 +6812,10 @@ int write_backup(void)
   if(fflush(fd)) ok = 0;
   if(fclose(fd)) ok = 0;
   if(!ok) dbg(0, "write_backup(): the write of %s failed\n", bak);
+  /* issue 1952: the editor remembers whether the file holds the sheet. A write that failed after
+   * the open left a cut file: the sheet is ahead of it. (A file that could not be opened is as it
+   * was; set_modify() notes the edit it does not hold.) */
+  xctx->backup_ahead = ok ? 0 : 1;
   /* Remember the PATH we just wrote, so every later unlink is of a file this
    * session demonstrably produced. A "~" we never wrote is a previous session's
    * crash recovery and is not ours to delete (issue 1486). One slot: writing a
@@ -6879,9 +6883,10 @@ void drop_owned_backup(void)
  * answer is recorded per level at descend time and not asked again on the way up. Requires the
  * flag and the owned path being exactly this cell's backup path. autosave_backup is not consulted:
  * with it off nothing is written, so the path is ours only if an earlier write of this session made
- * it, and that file then holds this session's own edits up to that write. go_back() adopts it, as it
- * did before this record existed, only if autosave_backup is on again by the ascent: load_backup_as()
- * declines with autosave off, and the level is then loaded from disk. */
+ * it, and that file then holds this session's own edits up to that write. Since issue 1951
+ * go_back() adopts it whatever autosave_backup says at the ascent (load_backup_mine()), and the
+ * user's own way down first makes sure the file holds the sheet as it is (descend_carry_check(),
+ * below: written afresh with the autosave on, refused when no file of this window holds it). */
 int level_backup_is_mine(void)
 {
   char bak[PATH_MAX];
@@ -6899,12 +6904,14 @@ int level_backup_is_mine(void)
  * both by go_back (return to a parent with unsaved edits) and by crash recovery on
  * open. Returns 1 if a backup existed and was loaded, 0 otherwise (the caller should
  * then load cellfile normally). doc/claude/specs/descend_hierarchy_in_memory.md (B3/B8) */
-int load_backup_as(const char *cellfile, int set_title)
+static int load_backup_as_1(const char *cellfile, int set_title, int mine)
 {
   char bak[PATH_MAX];
   struct stat sb;
+  int on;
   if(!cellfile || !cellfile[0]) return 0;
-  if(!tclgetboolvar("autosave_backup")) return 0;
+  on = tclgetboolvar("autosave_backup");
+  if(!mine && !on) return 0;
   if(!backup_file_name(bak, S(bak), cellfile)) return 0;
   if(stat(bak, &sb)) return 0; /* no backup present */
   annot_show_backup_load(1);  /* issue 1953: the sheet's own autosave file is the sheet (actions.c) */
@@ -6917,7 +6924,166 @@ int load_backup_as(const char *cellfile, int set_title)
              S(xctx->current_dirname));
   if(!stat(cellfile, &sb)) xctx->time_last_modify = sb.st_mtime;
   set_modify(1);                                     /* unsaved vs cellfile        */
+  if(mine && !on) {
+    /* issue 1951: with the autosave off set_modify() wrote nothing and noted the sheet as ahead
+     * of its file. It is not: the sheet IS that file, read a moment ago, and the file is this
+     * window's (go_back() asked sch_backup_mine[]). Say so, so that the next way down from this
+     * sheet is not refused for an edit the file holds, and the discard paths know the file. */
+    my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
+    xctx->backup_ahead = 0;
+  }
   return 1;
+}
+
+int load_backup_as(const char *cellfile, int set_title)
+{
+  return load_backup_as_1(cellfile, set_title, 0);
+}
+
+/* ISSUE 1951 (shape 1): THE WAY UP READS THE FILE THIS WINDOW WROTE, WHATEVER THE SETTING SAYS AT
+ * THAT MOMENT. For go_back() alone, and only for a level the descend noted as carried in a file
+ * of this window (xctx->sch_backup_mine[]). load_backup_as() declines while autosave_backup is
+ * off, which is right for a file nobody vouches for (crash recovery on open, `xschem
+ * load_backup`) and was wrong here: an edit made with the autosave on, a way down, the setting
+ * switched off inside the block, the way up: the sheet came back as saved, without its `*`, and
+ * the edit was left only in the file. Nothing is written by this with the autosave off. */
+int load_backup_mine(const char *cellfile, int set_title)
+{
+  return load_backup_as_1(cellfile, set_title, 1);
+}
+
+/* ISSUES 1951 AND 1952: MAY THE USER'S OWN WAY DOWN LEAVE THIS SHEET? Going down throws the sheet
+ * away and the way up reads it again; the one thing that brings unsaved edits back is the sheet's
+ * autosave file. So before descend_schematic() (the titled forms: Ctrl-x, `e`, the menu and
+ * toolbar entries, `xschem descend` typed, the navigation procs that use that form) and
+ * descend_symbol() leave a sheet flagged modified, the file has to hold the sheet as it is:
+ *
+ *   autosave on,  no file or this window's file : the file is written afresh, now, and the write is
+ *                                                 checked (write_backup() answers 1). Cures the
+ *                                                 edit made while the autosave was off (shape 2).
+ *                                                 A write that fails: REFUSED, "autosave-write-failed"
+ *                                                 (issue 1952; the write after an edit still says
+ *                                                 nothing, the way down is where it is caught).
+ *   autosave on,  a file this window did not    : REFUSED, "foreign-autosave-file". Writing would
+ *                 write is beside the cell        replace another session's (or another window's)
+ *                                                 unsaved work; going down would lose this sheet's.
+ *   autosave off, this window's file holds the  : goes down; nothing is written (the edit was made
+ *                 sheet (not ahead of it)         with the autosave on; go_back() reads that file).
+ *   autosave off, otherwise                     : REFUSED, "unsaved-not-carried" (issue 1951, shape
+ *                                                 3; issue 0626). `off` keeps its meaning: nothing
+ *                                                 is written beside the cell.
+ *
+ * A refusal moves nothing: the sheet, its flag, its undo list and the files beside the cell are as
+ * they were (a write that failed may have cut the autosave file; the sheet is whole). The whole
+ * sentence goes to the Command window (ciw_echo) and to ::descend_refused_msg; the status line
+ * (descend_set_error()) gets a short form with the way out first, also in ::descend_refused_brief. No box is put up: a script, a test or a walk can never block
+ * here, and `xschem get descend_error` carries the token.
+ * NOT asked by the forms without a title (`xschem descend <n> 2`, `descend 1 6`: the quiet walks,
+ * which have quiet_walk_refusal, src/xschem.tcl) nor by a form that sets bit 8 of set_title
+ * (ase::hier_redescend, the way home of ASE-L's own trip, which has ase::with_design_current's
+ * gate): those behave as before. Returns 1 when the sheet may be left. */
+int descend_carry_check(const char *verb)
+{
+  char bak[PATH_MAX];
+  char msg[3 * PATH_MAX + 1200];
+  char brief[512];
+  char cell[PATH_MAX];
+  char bakcell[PATH_MAX];
+  char dir[PATH_MAX];
+  struct stat sb;
+  const char *name = xctx->sch[xctx->currsch];
+  const char *code;
+  const char *save_way;   /* the way out through a save, as it works for THIS sheet (whole) */
+  const char *save_brief; /* ...and for the status line */
+  char *slash;
+  int on, have, exists, mine, nosave;
+
+  if(!xctx->modified) return 1; /* nothing to carry */
+  if(!name || !name[0]) return 1;
+  on = tclgetboolvar("autosave_backup");
+  have = backup_file_name(bak, S(bak), name);
+  exists = have && !stat(bak, &sb);
+  mine = have && !strcmp(bak, xctx->backup_owned);
+  my_strncpy(cell, get_cell_w_ext(name, 0), S(cell));
+  my_strncpy(bakcell, have ? get_cell_w_ext(bak, 0) : "", S(bakcell));
+  /* REPAIR PASS (the second reader's M2, L2): A WAY OUT IS NAMED ONLY WHERE IT WORKS. File > Save
+   * answers "file opening for write failed!" when the sheet's file (or, for a sheet never saved,
+   * its folder) cannot be written, and "schematic is read-only" on a sheet that is read-only in
+   * the editor. So the save that is named is the one that works for this sheet. */
+  my_strncpy(dir, name, S(dir));
+  slash = strrchr(dir, '/');
+  if(slash && slash != dir) *slash = '\0';
+  nosave = !stat(name, &sb) ? !file_writable(name) : (slash ? !file_writable(dir) : 0);
+  if(nosave) {
+    /* closing pass (the reader's S1): in the user's form File > Save as is a form with Library,
+     * Cell and View, not a folder chooser, so the words name what is seen there */
+    save_way = "File > Save as, into another library that can be written (or File > Reload, which gives the edits up)";
+    save_brief = "File > Save as (another library), or File > Reload";
+  } else if(xctx->readonly) {
+    save_way = "Edit > Make Editable, then File > Save";
+    save_brief = "Edit > Make Editable, then File > Save";
+  } else {
+    save_way = "File > Save";
+    save_brief = "File > Save first";
+  }
+  if(on) {
+    if(exists && !mine) {
+      code = "foreign-autosave-file";
+      /* closing pass (the reader's S2, measured with two xschem processes): NO ORDER OF SAVING
+       * KEEPS BOTH SESSIONS' EDITS IN THE FILE. The other session saves, a save here then asks
+       * "Has been changed since opening. Save anyway?" and Yes writes this window's sheet over
+       * what the other session saved. So the words give the choice that exists: one session
+       * keeps the cell. */
+      my_snprintf(brief, S(brief), "Not going down: save the other session and Reload here, or close it and Save here.");
+      my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits, and the autosave file beside it "
+        "(%s) is not this session's: another xschem session is editing this cell and has unsaved edits of "
+        "its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' "
+        "edits in the file. Either save in the other session and take its sheet here (File > Reload, which "
+        "gives up this window's edits), or close the other session without saving and then %s here. A "
+        "save here while the other session is open removes its autosave file, and its edits are then lost "
+        "on its own way back up. Nothing was changed.", verb, cell, bakcell, save_way);
+    } else {
+      if(write_backup()) return 1;
+      code = "autosave-write-failed";
+      my_snprintf(brief, S(brief), "Not going down: %s (%s).", save_brief,
+                  nosave ? "folder not writable" : "autosave file not writable");
+      if(nosave) {
+        my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and its autosave file cannot be "
+          "written (%s): %s, then go down again. The way back up would lose the edits. The sheet is as it "
+          "was.", verb, cell, have ? bak : "this sheet's name gives none", save_way);
+      } else {
+        my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and its autosave file cannot be "
+          "written (%s): %s first, or make that file and its folder writable, then go down again. The way "
+          "back up would lose the edits. The sheet is as it was.", verb, cell,
+          have ? bak : "this sheet's name gives none", save_way);
+      }
+    }
+  } else {
+    if(mine && exists && !xctx->backup_ahead) return 1;
+    code = "unsaved-not-carried";
+    if(nosave) {
+      /* the setting is not named here: with it on, the file could not be written either */
+      my_snprintf(brief, S(brief), "Not going down: %s (autosave off).", save_brief);
+      my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and the autosave is off: %s, then "
+        "go down again. The way back up would read the saved sheet and lose the edits. Nothing was changed.",
+        verb, cell, save_way);
+    } else {
+      my_snprintf(brief, S(brief), "Not going down: %s, or type set autosave_backup 1.", save_brief);
+      my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and the autosave is off: %s first, "
+        "or type set autosave_backup 1 in the Command window, then go down again. The way back up would read "
+        "the saved sheet and lose the edits. Nothing was changed.", verb, cell, save_way);
+    }
+  }
+  /* REPAIR PASS (M1): THE STATUS LINE GETS A SHORT FORM WITH THE WAY OUT FIRST. The line is cut at
+   * the window's edge, and at the editor's own window width it holds less than any of the whole
+   * sentences up to its first way out. The whole sentence goes to the Command window. Rows P* of
+   * tests/headless/test_descend_refused_without_autosave_1951.tcl measure the short forms against
+   * the line in pixels. */
+  descend_set_error(code, NULL, brief, 1);
+  tclsetvar("descend_refused_msg", msg);
+  tclsetvar("descend_refused_brief", brief);
+  if(has_x) tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::descend_refused_msg error}");
+  return 0;
 }
 
 /* Return 1 if the current hierarchy has unsaved edits the user must be warned about
@@ -9237,6 +9403,11 @@ int descend_symbol(void)
      * records `missing-symbol:<name>` and puts it on the held status line. */
     if(descend_missing_sym(n, name)) return 0;
     end_live_fluid_drag(); /* issue 1716 G1, see above (a no-op if the embedded arm ended it) */
+    /* issues 1951, 1952: the sheet is left only when its autosave file holds it (descend_carry_check()).
+     * Not for an embedded symbol: that arm asked to save above, and its way back reads the parent
+     * from disk whatever a file holds (from_embedded_sym, go_back()); it is as it was. */
+    if(!((xctx->inst[n].ptr+ xctx->sym)->flags & EMBEDDED || xctx->inst[n].embed) &&
+       !descend_carry_check("Descend symbol")) return 0;
     /* capture BEFORE load_schematic replaces the inst array (log emitted at the tail) */
     my_strncpy(instname_log, xctx->inst[n].instname ? xctx->inst[n].instname : "",
                S(instname_log));

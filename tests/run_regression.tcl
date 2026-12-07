@@ -323,6 +323,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_netlist_refused_in_edited_block_1937" \
                  "headless/test_edited_sheets_say_it_1950" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
+                 "headless/test_descend_refused_without_autosave_1951" \
+                 "headless/test_autosave_write_checked_1952" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \
@@ -394,6 +396,12 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## that holds the edit, an edit on the bench itself (not refused), Find in design's netlist,
 ## a symbol with unsaved edits, the one wording of the sentences. The title leg and the two
 ## rows on where the sentence is shown print `skip:` lines here.
+## `headless/test_descend_refused_without_autosave_1951` AND `headless/test_autosave_write_checked_1952`
+## ARE IN BOTH LISTS, registered in the change that creates them (issues 1951 and 1952: the
+## user's own way down from a sheet with unsaved edits leaves it only when the sheet's
+## autosave file holds it, and says why when it does not). This arm reads the sheet, the
+## modified mark, the undo list, the files beside the cell and the sentence; the rows on the
+## Command window, the title and "no window was put up" print `skip:` lines here.
 ## `headless/test_ase_op_cards_on_edited_bench_1938` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1938, the same ruling: measured again, the refusal of issue
 ## 0632 is lifted and a netlist of a bench with unsaved edits has its device OP save cards).
@@ -1780,6 +1788,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_netlist_refused_in_edited_block_1937" \
                  "headless/test_edited_sheets_say_it_1950" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
+                 "headless/test_descend_refused_without_autosave_1951" \
+                 "headless/test_autosave_write_checked_1952" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \
@@ -1811,6 +1821,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## note there): this arm adds the title after the refusal and where the sentence is shown:
 ## over the session window's status bar at Netlist and Run, there and in the Campaign form's
 ## note at Run Campaign, read at the screen size the arm runs on.
+## `headless/test_descend_refused_without_autosave_1951` AND `headless/test_autosave_write_checked_1952`
+## ARE ALSO IN `hcases` (see the note there): this arm adds the sentence in the Command window,
+## the title after the refusal, and that the refusal puts up no window.
 ## `headless/test_ase_op_cards_on_edited_bench_1938` IS ALSO IN `hcases` (see the note
 ## there): the same rows with a window, where the walk's way back draws and sets a title.
 ## `headless/test_op_values_stay_on_way_up_1953` IS ALSO IN `hcases` (see the note

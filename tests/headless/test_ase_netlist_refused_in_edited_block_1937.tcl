@@ -312,7 +312,10 @@ group S {
         [list $back [lindex $r2 0] [nl] [regexp {name=R3\M} [rbin $BLK]]] \
         {{{1 blk.sch 0} 0 1} 0 {1 1 0} 0}
 
-    # the control of S4: with the autosave off the way up alone reads the saved sheet
+    # the control of S4. It used to read: with the autosave off the way up alone reads the saved
+    # sheet ({1 0}: R3 back, no mark). Since issue 1951 the way up reads the file this window
+    # wrote whatever the setting says at that moment, so the edit is kept there too ({0 1}). The
+    # sentence still names the setting first, which loses nothing.
     fresh ; edit_block ; down xs
     set ::autosave_backup 0
     up
@@ -323,10 +326,10 @@ group S {
     set sig0 [baksig]
     set r [door]
     set s [lindex $r 1]
-    check "S4 THE SAME WITH THE AUTOSAVE SWITCHED OFF AFTER THE EDIT: refused, and the sentence names the setting BEFORE the way up, because with the autosave off the way up alone reads that sheet as saved ({R3 on the sheet; modified} after the way up alone, the control; {raised; names 'blk.sch'; names File > Save; nothing was changed}; names `set autosave_backup 1`; that comes before the way up; the autosave files are the same)" \
+    check "S4 THE SAME WITH THE AUTOSAVE SWITCHED OFF AFTER THE EDIT: refused, and the sentence names the setting BEFORE the way up; since issue 1951 the way up alone keeps that sheet's edit all the same ({R3 on the sheet; modified} after the way up alone, the control; {raised; names 'blk.sch'; names File > Save; nothing was changed}; names `set autosave_backup 1`; that comes before the way up; the autosave files are the same)" \
         [list $lost [says $r blk.sch] [expr {[string first {set autosave_backup 1} $s] >= 0}] \
               [expr {[string first {set autosave_backup 1} $s] < [string first {then go up to that sheet} $s]}] [expr {[baksig] eq $sig0}]] \
-        {{1 0} {1 1 1 1} 1 1 1}
+        {{0 1} {1 1 1 1} 1 1 1}
     set ::autosave_backup 1
     set w [up]
     set back [list $w [has R3] [xschem get modified]]

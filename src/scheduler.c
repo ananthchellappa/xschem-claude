@@ -4786,7 +4786,11 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           break;
 
           case 'b':
-          if(!strcmp(argv[2], "backlayer")) { /* number of background layer */
+          if(!strcmp(argv[2], "backup_ahead")) { /* 1 while the sheet holds an edit its autosave file does not hold (the write was skipped or failed), issue 1952 */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, my_itoa(xctx->backup_ahead),TCL_VOLATILE);
+          }
+          else if(!strcmp(argv[2], "backlayer")) { /* number of background layer */
             Tcl_SetResult(interp, my_itoa(BACKLAYER), TCL_VOLATILE);
           }
           else if(!strcmp(argv[2], "bbox")) { /* bounding box schematic */

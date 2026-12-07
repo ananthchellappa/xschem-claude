@@ -23372,7 +23372,11 @@ proc ase::hier_redescend {names target {passed {}}} {
     ## 0 on a refusal (issue 0251), and the two are different accidents: the
     ## first means the sheet no longer holds the instance we came through, the
     ## second means the descend was declined and `descend_error` says why.
-    if {[catch {xschem descend -fallback -inst $n} ok]} {
+    ## Issue 1951: `9` is the titled form (1) with the mark of a script's own way
+    ## home (8): the user's own way down asks whether the sheet's autosave file
+    ## holds it and can refuse (descend_carry_check(), src/save.c); this trip has
+    ## its own gate (ase::with_design_current) and comes home as it did before.
+    if {[catch {xschem descend -fallback -inst $n 9} ok]} {
       return -code error [ase::hier_stranded_msg $n $ok]
     }
     if {$ok != 1} {

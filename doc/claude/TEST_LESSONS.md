@@ -1198,13 +1198,40 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (band Q of `test_ase_netlist_in_block_unsaved_1935`, X1s of
   `test_walk_keeps_unsaved_edit_1936`). And a cure is measured before it is written: with
   the autosave off the user's own way up reads the saved sheet, so "go up and save it"
-  loses the edit on the way.
+  loses the edit on the way. (True until issue 1951: the way up now reads the file this
+  window wrote whatever the setting says, and a row that measured the old behaviour as its
+  control, S4 of `test_ase_netlist_refused_in_edited_block_1937`, went red with the cure.
+  A control that measures a defect is a row the cure of that defect must change.)
 - **A refusal keyed on the modified flag catches every fixture that leaves a flagged sheet
   behind.** `test_traversal_flag_leak` calls `traversal` on an untitled sheet with one
   resistor, flagged, the autosave off; the first cut of issue 1936 refused it, though no
   walk can leave a sheet without a block. A refusal gets a row for the state it must NOT
   catch (row X5 of `test_walk_keeps_unsaved_edit_1936`), and the family's suites are run
   before the refusal's wording is settled.
+- **A write that cannot succeed, for whoever runs the suite: a folder where the file should
+  be.** A read-only file does not stop a privileged user, so a row on it needs a `skip:`
+  arm (`file writable` after the `chmod`); a folder standing under the file's name cannot be
+  opened for writing by anybody (bands D, Q and K of `test_autosave_write_checked_1952`).
+  Remove the folder before any step that READS that name: a sheet loaded from a folder
+  puts up a box on a display and the suite stalls there, on that arm only (the first cut of
+  row K1 timed out on the display arm and passed without one).
+- **The held status line is a seam of 255 characters** (`xschem get statusmsg`): a row that
+  looks for the end of a long sentence there never finds it. Read the whole sentence where
+  the product leaves it whole (`::descend_refused_msg`, the Command window's text). And the
+  line on screen holds far less than the seam: at the editor's own window width it has 677
+  pixels, 94 characters of the first cut's sentence, which ended in the middle of its first
+  way out. A sentence for that line is written short, the way out first, and a row measures it
+  in pixels with the line's own font (`font measure [.statusbar.1 cget -font] ...` against
+  `winfo width .statusbar.1` at `winfo reqwidth .`: rows P1 of
+  `test_descend_refused_without_autosave_1951` and `test_autosave_write_checked_1952`), on
+  both screen sizes. Counting characters measured nothing: the font is proportional.
+- **A way out is named per case, and each case gets a row that follows it AND a control that
+  shows the plain one failing there.** The first cut named File > Save in every refusal; on a
+  sheet that is read-only in the editor it answers `schematic is read-only`, in a folder that
+  cannot be written `file opening for write failed!` (and on a display that is the editor's
+  alert box: a suite that saves there stalls unless it answers `.alert.b1` through
+  `test_dialog_answer`; the first cut of row U5 timed out on the display arm only). Rows R3,
+  R4, R6 and U5, U7, U8 of the two suites.
 
 ## 5. Registration, gates and flakes
 

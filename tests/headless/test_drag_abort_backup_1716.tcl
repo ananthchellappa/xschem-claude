@@ -66,7 +66,8 @@
 #            top's edits come back -- the record is per level;
 #        G7  (control) unsaved edits survive descend_symbol and the go_back from the symbol;
 #        G8  the ownership comparison alone: an edit made with autosave_backup off (modified, no
-#            backup written) beside a foreign ~, autosave back on at the descend: not adopted;
+#            backup written) beside a foreign ~, autosave back on at the descend: not adopted, and
+#            since issue 1951 the way down is refused, so the edit and that file are both kept;
 #        G9  edits discarded by reloading the cell leave this session's ~ on disk: the clean level
 #            is not given them back by a descend and a go_back;
 #        G10 (control) the record is copied with the hierarchy (copy_hierarchy): edits at the top
@@ -858,13 +859,36 @@ set g8_edit [list [xschem get modified] [md5f $TBB]]
 set ::autosave_backup 1
 down
 set g8_lvl [xschem get currsch]
+set g8_why {}
+catch {set g8_why [xschem get descend_error]}
 xschem go_back
-check "G8 an edit made with autosave_backup OFF beside a FOREIGN tb_bandgap~.sch: go_back does not\
-       adopt it (level/modified/wires, foreign file unchanged)" \
+## ISSUE 1951 (the user's answer to the card `descend-foreign-autosave-file`): this row used to ask
+## for the edit GONE and the foreign file untouched (the walk went down and the way up read the
+## saved cell). The way down is now refused there, so neither is lost: the sheet keeps its edit
+## and its flag, and the other session's file is as it was.
+check "G8 an edit made with autosave_backup OFF beside a FOREIGN tb_bandgap~.sch: the way down is\
+       refused, the edit stays and the file is not adopted (level/modified/wires, foreign file unchanged)" \
     [list [xschem get currsch] [xschem get modified] [xschem get wires] [expr {[md5f $TBB] eq $g8_f0}]] \
-    [list 0 0 $tbw0 1]
-check "G8n the edit flagged the top and wrote nothing (the ~ is still the foreign one), and the walk\
-       descended (level $g8_lvl)" [list {*}$g8_edit $g8_lvl] [list 1 $g8_f0 1]
+    [list 0 1 [expr {$tbw0 + 1}] 1]
+check "G8n the edit flagged the top and wrote nothing (the ~ is still the foreign one), and the way\
+       down did not leave the sheet (level $g8_lvl, the reason recorded)" \
+    [list {*}$g8_edit $g8_lvl $g8_why] [list 1 $g8_f0 0 foreign-autosave-file]
+## G8b (repair pass of issue 1951, the second reader's L1): WHAT G8 USED TO GUARD, on the road
+## that is still open. The ownership comparison alone (level_backup_is_mine()): a sheet flagged
+## by an edit made with the autosave off, a foreign ~ beside it, the autosave on, and a way down
+## that is NOT asked (the form of ASE-L's own way home, `xschem descend -fallback -inst <name> 9`).
+## It goes down; the way up must not adopt the foreign file: the cell from disk, not flagged, the
+## foreign file untouched. (The edit is gone on that road, as it was before issue 1951: the
+## callers of that form have their own gate.)
+xschem unselect_all
+set g8b_d [xschem descend -fallback -inst x1 9]
+set g8b_lvl [xschem get currsch]
+xschem go_back
+check "G8b the same sheet by a way down that is not asked (the form with 9): it goes down, and go_back does\
+       not adopt the foreign tb_bandgap~.sch (descended/level; level/modified/wires after; foreign file unchanged)" \
+    [list $g8b_d $g8b_lvl [xschem get currsch] [xschem get modified] [xschem get wires] [expr {[md5f $TBB] eq $g8_f0}]] \
+    [list 1 1 0 0 $tbw0 1]
+xschem set_modify 0
 set ::descend_readonly 0
 
 ## G9: edits this session DISCARDED by reloading the cell leave its ~ on disk (a load keeps the

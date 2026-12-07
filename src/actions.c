@@ -214,7 +214,12 @@ int set_modify(int mod)
    * Highlight/select/pan/zoom and net-resolution never call set_modify(1), so they do not write.
    * Removal of the ~ is handled by save_schematic on a real save, not here (clearing
    * modified on load must not delete a recovery backup). */
-  if((mod == 1 || mod == 3) && !ro_suppress && !held) write_backup();
+  if((mod == 1 || mod == 3) && !ro_suppress && !held) {
+    /* issue 1952: an edit the file does not hold (the autosave off, a load under way, a write that
+     * failed) is remembered: the sheet is ahead of its file (xctx->backup_ahead, xschem.h) */
+    if(!write_backup()) xctx->backup_ahead = 1;
+  }
+  if(!held && (mod == 0 || mod == 2)) xctx->backup_ahead = 0; /* nothing unsaved: nothing to hold */
   if(!held && (mod == 1 || (mod == 0  && xctx->prev_set_modify) || mod == -2)) {
     /*                Do not configure buttons if displaying in preview window */
     if(has_x && (xctx->top_path[0] == '\0' || strstr(xctx->top_path, ".x") == xctx->top_path)) {
@@ -6255,6 +6260,8 @@ int descend_missing_sym(int n, const char *symname)
  *              == 2 do not process instance pins/nets
  *              == 4 do not descend into i-th instance of vecrtor instance. just
  *                 concatenate instance name as is to path and descend.
+ *              == 8 a script's own way home (ase::hier_redescend): the sheet left is not asked
+ *                 whether its autosave file holds it (issues 1951, 1952; descend_carry_check())
  *              above flags can be ORed together */
 int descend_schematic(int instnumber, int fallback, int alert, int set_title)
 {
@@ -6379,6 +6386,16 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
     * confirming: the no-title walk (`descend 1 0`, src/op_annot.tcl) loads the child without an undo
     * reset, so a parent declared here would hand the child its modified flag. */
    if(set_title & 1) end_live_fluid_drag();
+   /* ISSUES 1951, 1952: ...and it holds only while the autosave file IS the sheet. With the
+    * autosave off it was not written, an edit made while it was off is not in it, and a write that
+    * failed left an older or a cut file: the way back up then read the saved or the older sheet and
+    * the edit was gone with nothing said (issue 0626). The user's own way down asks first and does
+    * not go down otherwise (descend_carry_check(), save.c: the cases, the sentences). After the
+    * refusals above, so a press on a label or a missing symbol says what it said; before anything
+    * of the path is built, so a refusal moves nothing. The titled forms only, as the line above;
+    * bit 8 of set_title is ASE-L's own way home (ase::hier_redescend, src/ase.tcl), which has its
+    * own gate and is as it was. */
+   if((set_title & 1) && !(set_title & 8) && !descend_carry_check("Descend")) return 0;
    /*  build up current hierarchy path */
    dbg(1, "descend_schematic(): selected instname=%s\n", xctx->inst[n].instname);
 
@@ -6715,7 +6732,9 @@ void go_back(int what)
   {
     int mine = xctx->sch_backup_mine[xctx->currsch];
     xctx->sch_backup_mine[xctx->currsch] = 0;  /* consumed: this level is current again */
-    if(from_embedded_sym || !mine || !load_backup_as(filename, set_title)) {
+    /* issue 1951: the file the descend noted as this window's is read whatever the autosave
+     * setting says now (load_backup_mine(), save.c) */
+    if(from_embedded_sym || !mine || !load_backup_mine(filename, set_title)) {
       load_schematic(1, filename, set_title, 1);
     }
   }

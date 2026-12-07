@@ -274,3 +274,16 @@ steps (1, and the S2 add in 7) are written before the implementing change.
 *Silent disk auto-save on descend* — eliminates the prompt and loss with a
 one-line change, but writes the user's file as a side effect of navigation,
 which directly contradicts "descend is not a save point." Rejected.
+
+## Issues 1951 and 1952 (2026-12-07): step B5 holds only while the file is the sheet
+
+B5 removed the save prompt of the way down because "edits are always autosaved". They are not
+when `autosave_backup` is off, when an edit was made while it was off, or when the write
+failed. Since issues 1951 and 1952 the user's own way down asks first
+(`descend_carry_check()`, `src/save.c`): with the autosave on it writes the file afresh and
+checks the write; it does not go down when no file of this window holds the sheet, when the
+write failed, or when a file this window did not write is beside the cell; and it never
+prompts. The way up (`go_back()`) reads a file the descend noted as this window's whatever
+the setting says (`load_backup_mine()`). The quiet walks and ASE-L's own way home are not
+asked. Suites: `tests/headless/test_descend_refused_without_autosave_1951.tcl`,
+`tests/headless/test_autosave_write_checked_1952.tcl`.
