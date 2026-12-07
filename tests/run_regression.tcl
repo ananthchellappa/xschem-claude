@@ -318,6 +318,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_ase_netlist_refused_in_edited_block_1937" \
+                 "headless/test_edited_sheets_say_it_1950" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
@@ -345,6 +346,12 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## PDK walks): the sheet, the autosave file and the blocks entered after each, the user's
 ## next Undo, Save and edit; the three refusals; an error raised inside a block. The title
 ## legs and the hierarchy list (traversal builds a window) print `skip:` lines here.
+## `headless/test_edited_sheets_say_it_1950` IS IN BOTH LISTS, registered in the change
+## that creates it (issue 1950, the user's answers of 7 December 2026: a netlist names a
+## block edited in another tab, `Run` inside an edited block says so, File > Save on a
+## read-only sheet names Edit > Make Editable). This arm runs what needs no window: the
+## sentence of `xschem save`, its cure, Save as, and the sentence `Run` says; the rows on a
+## second tab, the doors of the window and the session window's status bar print `skip:`.
 ## `headless/test_ase_netlist_refused_in_edited_block_1937` IS IN BOTH LISTS, registered in
 ## the change that creates it (issue 1937, the user's ruling of the late evening of
 ## 2026-12-06: a netlist asked from ASE-L from inside a block that holds unsaved edits, or
@@ -1713,6 +1720,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_ase_netlist_refused_in_edited_block_1937" \
+                 "headless/test_edited_sheets_say_it_1950" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \

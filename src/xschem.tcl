@@ -16375,7 +16375,7 @@ proc tab_ctx_cmd {tab_but what} {
     } elseif {$what eq {save}} {
       set old [xschem get current_win_path]
       xschem new_schematic switch $win_path {} 0 ;# no draw
-      xschem save
+      save_door   ;# issue 1950: a read-only tab says the cure and the way back below is still made
       xschem new_schematic switch $old {} 0 ;# no draw
     } elseif {$what eq {close}} {
       set old [xschem get current_win_path]
@@ -16691,7 +16691,7 @@ proc add_toolbuttons {{topwin {}}} {
   # toolbar_add FileNew {xschem clear schematic} "New Schematic" $topwin
   # toolbar_add FileNewSym {xschem clear symbol} "New Symbol" $topwin
   toolbar_add FileOpen "xschem load" "Open File" $topwin
-  toolbar_add FileSave "xschem save" "Save File" $topwin
+  toolbar_add FileSave "save_door" "Save File" $topwin   ;# issue 1950: `xschem save`, or the sentence on a read-only sheet
   # toolbar_add FileMerge "xschem merge" "Merge File" $topwin
   toolbar_add FileReload {
       if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1} {
@@ -16753,6 +16753,84 @@ proc toggle_readonly {} {
   set v [expr {[xschem get readonly] ? 0 : 1}]
   xschem set readonly $v
   xschem log_action "xschem set readonly $v"
+  ## issue 1950: the status line of a refused Save of this sheet is about the
+  ## mode this entry has just changed
+  catch {save_readonly_clear}
+}
+
+# ISSUE 1950 -- FILE > SAVE ON A READ-ONLY SHEET SAYS THE CURE. A block made
+# editable, edited, then made read-only again (Edit > Make Read Only): File >
+# Save and the toolbar raised `xschem save: schematic is read-only (use 'saveas'
+# to write a copy)` into Tk's error box, which cuts a line off after 45
+# characters, and Ctrl-s wrote nothing and said nothing. The user's ruling of
+# 7 December 2026: "A sentence that names Edit > Make Editable. In place of the
+# raw error."
+#
+# save_readonly_sentence [prefix] is the ONE author of the words: the command
+# `xschem save` raises with them (scheduler.c; a script must not take a sheet
+# that was not saved for one that was), and the doors of the window say them
+# without a raise through save_readonly_say: File > Save (menu_action_logged),
+# the toolbar and the tab menu's Save (save_door), Ctrl-s (callback.c).
+# The menu entries are quoted as the menus print them: on a read-only window
+# the Edit menu's entry reads `Make Editable` (edit_menu_post), the
+# File menu's rows are `Save` and `Save as` (src/actions.csv).
+proc save_readonly_sentence {{prefix {}}} {
+  set name {This sheet}
+  catch {
+    set f [xschem get schname]
+    if {$f ne {}} { set name "'[file tail $f]'" }
+  }
+  return "${prefix}$name is read-only, so it was not saved; its unsaved edits are\
+ still in the window. Make it editable first (Edit > Make Editable), then save\
+ it (File > Save). To write a copy under another name instead: File > Save as.\
+ Nothing was changed."
+}
+# Is the sheet shown the card's case: read-only AND holding unsaved edits? A
+# read-only sheet with no unsaved edit (every block a user descends into in
+# browse mode) is not: its doors do what they did before issue 1950.
+proc save_readonly_case {} {
+  set ro 0 ; set mod 0
+  catch {set ro [xschem get readonly]}
+  catch {set mod [xschem get modified]}
+  return [expr {$ro eq {1} && $mod ne {} && $mod ne {0}}]
+}
+# Say it where the user is: the Command window and the log (the notice channel),
+# and the status line of the window, held so the next readout does not eat it.
+# The status line NAMES THE SHEET it is about, as the sentence does: the tabs of
+# a window share one status line, and the tab menu's Save of another tab says
+# it over the tab in front. `save_readonly_status` keeps the words, so that
+# save_readonly_clear takes down exactly that line and no other.
+# Answers the sentence. Never raises.
+proc save_readonly_say {} {
+  set msg [save_readonly_sentence]
+  catch {::xschem::notify $msg -short {read-only: not saved}}
+  set name {This sheet}
+  catch {set f [xschem get schname] ; if {$f ne {}} { set name "'[file tail $f]'" }}
+  ## the way out FIRST and the sheet's name LAST (the closing pass): the status
+  ## line is one label that cuts what does not fit at its end, so a long file
+  ## name is what is cut, never the cure (row V11, a name of 40 characters)
+  set ::save_readonly_status "NOT saved: Edit > Make Editable first, then File > Save (read-only: $name)"
+  catch {xschem statusmsg -hold $::save_readonly_status}
+  return $msg
+}
+# The status line of a refused Save is taken down when it has stopped being
+# true: by a save that worked (the `save` branch of the dispatcher, Ctrl-s) and
+# by Edit > Make Editable / Make Read Only (toggle_readonly). Only when the
+# status line still reads those words.
+proc save_readonly_clear {} {
+  if {![info exists ::save_readonly_status]} { return {} }
+  set now {}
+  catch {set now [xschem get statusmsg]}
+  if {$now eq $::save_readonly_status} { catch {xschem statusmsg { }} }
+  unset -nocomplain ::save_readonly_status
+  return {}
+}
+# The Save of a door of the window that is not the File menu's entry (the
+# toolbar, the tab menu): `xschem save`, or the sentence on a read-only sheet
+# that holds unsaved edits.
+proc save_door {} {
+  if {[save_readonly_case]} { save_readonly_say ; return }
+  xschem save
 }
 
 # Modal "this view is read-only" notice — the Tcl twin of callback.c readonly_block(),

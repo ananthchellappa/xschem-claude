@@ -721,6 +721,11 @@ proc ase::ui::open {key lib cell view} {
   bind $top <FocusIn> "+[list notify_window_active $N "ASE-L $lib/$cell"]"
   # issue 1764: and it is the session used last, for the run key on its design
   bind $top <FocusIn> "+[list ase::ui::touch $key]"
+  # issue 1950: a notice of a Run without a block's edits goes when its cause has
+  # (and a window built anew starts with none: the note of a closed session's
+  # Run is dropped here)
+  unset -nocomplain ::ase::ui::runstale($key)
+  bind $top <FocusIn> "+[list catch [list ase::ui::runstale_lift $key]]"
   ase::ui::touch $key
   # item 16: the real user close entry points route through close_request (the
   # dirty-session save prompt); ase::ui::close stays the teardown primitive
@@ -22538,14 +22543,118 @@ proc ase::ui::nocards_show {key} {
   variable nocards
   set why {}
   catch {set why [ase::op_cards_unsaved_why [ase::ui::design_path $key]]}
-  if {$why ne {}} {
-    catch {ase::ui::status_why $key $why}
-    set nocards($key) $why
+  ## issue 1950: the notice of a `Run` that went ahead without a block's unsaved
+  ## edits (ase::ui::runstale_why) stands on the same line, by the same rule:
+  ## with both true the line holds both sentences, each on lines of its own
+  set show $why
+  set stale {}
+  catch {set stale [ase::ui::runstale_why $key]}
+  if {$stale ne {}} { set show [expr {$why eq {} ? $stale : "$why\n$stale"}] }
+  if {$show ne {}} {
+    catch {ase::ui::status_why $key $show}
+    set nocards($key) $show
   } elseif {[info exists nocards($key)]} {
     if {[ase::ui::nocards_standing $key]} { catch {ase::ui::status_why $key {}} }
     unset nocards($key)
   }
   return $why
+}
+# ISSUE 1950 -- THE NOTICE OF A `Run` THAT WENT AHEAD WITHOUT A BLOCK'S UNSAVED
+# EDITS. `runstale(<key>)` is set by ase::ui::do_run_existing when the run it
+# started was of a netlist that does not hold unsaved edits of a block
+# (ase::run_stale_why). ase::ui::runstale_why answers the sentence for as long
+# as that is still true, asked again every time: the block saved, the edits
+# dropped or the window gone up to a sheet with nothing unsaved below the
+# design ends it, and so does the next `Run` (which asks afresh). The line is
+# ase::ui::nocards_show's, put back at every change of the status.
+namespace eval ase::ui { variable runstale ; array set runstale {} }
+# The question itself, asked of the window that holds the design, whichever
+# window the editor is on (ase::run_stale_why): {} with no such window.
+# THE REPAIR PASS: a block first (ase::run_stale_why); with no block to name,
+# the bench itself when it was edited since the netlist `Run` simulates
+# (ase::run_stale_bench_why).
+proc ase::ui::runstale_ask {key} {
+  set win {}
+  catch {set win [ase::ui::annot_design_win $key]}
+  if {$win eq {}} { return {} }
+  set dpath [ase::ui::design_path $key]
+  set why [ase::run_stale_why $dpath $win]
+  if {$why ne {}} { return $why }
+  set nl {}
+  catch {set nl [ase::run_netlist_file [ase::session_state $key]]}
+  return [ase::run_stale_bench_why $dpath $nl $win]
+}
+# THE REPAIR PASS: `runstale(<key>)` IS THE STAMP OF THE NETLIST FILE THAT `Run`
+# SIMULATED, and it is kept for as long as that file stands: the notice is
+# about that netlist, so the next netlist written (any door of ASE-L, or
+# another hand) ends it, and so does the next `Run`, which asks afresh. While
+# it is kept the sentence follows what is true in BOTH directions: it goes when
+# the sheet is saved and comes back when the sheet is edited again, each at the
+# editor's own event (ase::ui::runstale_event), with no click.
+proc ase::ui::runstale_why {key} {
+  variable runstale
+  if {![info exists runstale($key)]} { return {} }
+  set nl {}
+  catch {set nl [ase::run_netlist_file [ase::session_state $key]]}
+  if {[ase::facts_stamp $nl] ne $runstale($key)} { unset runstale($key) ; return {} }
+  set why {}
+  catch {set why [ase::ui::runstale_ask $key]}
+  return $why
+}
+# THE EDITOR SAYS WHEN A SHEET'S MARK OF UNSAVED EDITS CHANGES: set_modify() (the
+# engine) calls the Tcl proc `set_tab_names` at every change of the mark (a
+# save, a first edit) to redraw the title and the tab. That call is the event:
+# an execution trace on it (put on when a notice first goes up,
+# ase::ui::runstale_watch), no timer and no loop. The line is asked again once
+# the editor is idle, for every session that keeps a note of a `Run`; a
+# sentence of a door that stands over the bar is never touched.
+namespace eval ase::ui { variable runstale_pending 0 }
+# ⚠ THE TRACE'S COMMAND HOLDS ITS OWN `catch` (the closing pass). An error out of
+# a trace's command is answered to whoever called the traced proc, so a handler
+# that raised would have reached the editor's own title and tab names. The
+# command is a lambda that calls the handler under `catch` and nothing else:
+# whatever ase::ui::runstale_event becomes, `set_tab_names` answers as it did
+# (row T1 of test_edited_sheets_say_it_1950 makes the handler fail).
+proc ase::ui::runstale_trace_cmd {} {
+  return [list apply {args {catch {::ase::ui::runstale_event}}}]
+}
+proc ase::ui::runstale_watch {} {
+  if {![llength [info procs ::set_tab_names]]} { return 0 }
+  set cmd [ase::ui::runstale_trace_cmd]
+  foreach t [trace info execution ::set_tab_names] {
+    if {[lindex $t 1] eq $cmd} { return 1 }
+  }
+  trace add execution ::set_tab_names leave $cmd
+  return 1
+}
+proc ase::ui::runstale_event {args} {
+  variable runstale
+  variable runstale_pending
+  if {$runstale_pending || ![array size runstale]} { return }
+  set runstale_pending 1
+  after idle [list catch ase::ui::runstale_refresh]
+}
+proc ase::ui::runstale_refresh {} {
+  variable runstale
+  variable runstale_pending
+  variable nocards
+  variable wins
+  set runstale_pending 0
+  foreach key [array names runstale] {
+    if {![dict exists $wins $key]} { unset runstale($key) ; continue }
+    set up {}
+    catch {set up [ase::ui::status_why_up $key]}
+    if {$up ne {} && (![info exists nocards($key)] || $up ne $nocards($key))} { continue }
+    catch {ase::ui::nocards_show $key}
+  }
+}
+# The user is back in the session window (<FocusIn>): asked again there too
+# (the first cut's only moment; kept for an edit the editor gives no event for).
+proc ase::ui::runstale_lift {key} {
+  variable runstale
+  if {![info exists runstale($key)]} { return 0 }
+  ase::ui::runstale_refresh
+  return 1
 }
 # 1 when the line over the status bar is the notice ase::ui::nocards_show put
 # up (and not the sentence of a door's refusal, and not nothing).
@@ -24688,9 +24797,27 @@ proc ase::ui::do_run_existing {key} {
   if {$busy ne {}} { ase::run_refuse $busy ; return }
   ## 1939: nor under a campaign (ase::ui::camp_busy)
   if {[ase::ui::camp_busy $key existing] ne {}} { return }
+  ## issue 1950: asked before the run starts, said when it has started (below)
+  set stale {}
+  catch {set stale [ase::ui::runstale_ask $key]}
   if {[catch {ase::run_existing [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
     return
+  }
+  ## ISSUE 1950: `Run` FROM INSIDE A BLOCK WITH UNSAVED EDITS, OR ON A BENCH EDITED
+  ## SINCE ITS NETLIST WAS WRITTEN (ase::run_stale_bench_why), RUNS, AND SAYS THAT
+  ## THE NETLIST DOES NOT HOLD THEM (ase::run_stale_why): a line in the Command
+  ## window, and the notice over the status bar that ase::ui::nocards_show puts
+  ## up at the change of the status just below (ase::ui::runstale_why). A
+  ## notice, not a refusal: the status word stays the run's.
+  variable runstale
+  unset -nocomplain runstale($key)
+  if {$stale ne {}} {
+    set nlf {}
+    catch {set nlf [ase::run_netlist_file [ase::session_state $key]]}
+    set runstale($key) [ase::facts_stamp $nlf]
+    catch {ase::ui::runstale_watch}
+    catch {::ase::echo $stale note}
   }
   ase::ui::run_started $key $id
 }

@@ -191,6 +191,16 @@ proc menu_action_logged {cmd} {
   # self-log-at-core dedup: reset the flag, run the pick, and record the menu
   # command only if the mutating subcommand did not already self-log it.
   xschem log_action -reset
+  ## issue 1950: File > Save on a read-only sheet THAT HOLDS UNSAVED EDITS says the sentence with the cure
+  ## (save_readonly_say) and does not raise: a raise out of a menu pick is Tk's
+  ## error box, which cuts a line off after 45 characters. The log line is the
+  ## one a refused pick had before.
+  if {[string trim $cmd] eq {xschem save} && [llength [info procs ::save_readonly_case]] \
+      && [save_readonly_case]} {
+    xschem log_action "# failed: $cmd"
+    save_readonly_say
+    return
+  }
   if {[catch {uplevel #0 $cmd} err]} {
     if {![xschem log_action -emitted]} { xschem log_action "# failed: $cmd" }
     error $err

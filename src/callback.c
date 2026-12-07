@@ -8652,7 +8652,13 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           /* Ctrl-S is an explicit, unambiguous save: just write the file, no
            * "save file?" confirmation (matches the File>Save menu / `xschem save`,
            * which already call save(0,...)). */
+          /* issue 1950: on a read-only sheet WITH UNSAVED EDITS save() writes nothing and said
+           * nothing: the key now says what File > Save says there, with the cure
+           * (save_readonly_say, xschem.tcl). With no unsaved edit the key says nothing, as
+           * before. A save that worked takes that status line down (save_readonly_clear). */
+          if(xctx->readonly && xctx->modified) tcleval("catch {save_readonly_say}");
           save(0, 0);
+          if(!xctx->readonly && !xctx->modified) tcleval("catch {save_readonly_clear}");
           /* self-log Ctrl-S (0062): inline path bypasses the scheduler save branch
            * (the branch rejects read-only before its log; mirror that here) */
           if(!xctx->readonly) log_action("xschem save");

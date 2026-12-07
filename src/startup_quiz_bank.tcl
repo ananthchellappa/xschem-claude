@@ -2359,6 +2359,57 @@ startup_quiz::add ase-netlist-refused-in-edited-block {
          && [P_body ::ase::ui::optexport {ase::block_edits_refusal}]}
 }
 
+# Issue 1950: three places where a sheet with unsaved edits was passed over.
+startup_quiz::add ase-netlist-names-block-edited-elsewhere {
+  type tf  kind shipped  topic {ASE-L netlist}
+  q   {A block of the test bench is open in a second tab with unsaved edits. A netlist asked
+       from ASE-L on the bench's tab is written, and the Command window names that sheet.}
+  ok  true
+  why {The netlist reads every block from its saved file, so it is without the edits made in
+       the other tab or window. It is written all the same, and a line in the Command window
+       names the sheet: save it in its own tab with File > Save, then netlist again.}
+  proof {[P_proc ::ase::edited_elsewhere_say]
+         && [P_body ::ase::netlist_in_place {ase::edited_elsewhere_say $nl}]
+         && [P_body ::ase::edited_elsewhere_say {xschem get unsaved_elsewhere}]
+         && [P_has src/scheduler.c {"unsaved_elsewhere"}]}
+}
+startup_quiz::add ase-run-says-unsaved-block-edits {
+  type tf  kind myth  topic {ASE-L netlist}
+  q   {Simulation > Run in the ASE-L window, pressed from inside a block with unsaved edits, is
+       refused like Netlist and Run.}
+  ok  false
+  why {Run writes no netlist: it simulates the one written last, so it goes ahead. It says
+       that the sheet has unsaved edits the netlist does not hold, in the Command window and
+       over the status bar of the ASE-L window. To simulate with them, save the sheet with
+       File > Save and press Netlist and Run. It says so too when the test bench itself was
+       edited after its netlist was written.}
+  proof {[P_proc ::ase::run_stale_why] && [P_proc ::ase::run_stale_bench_why]
+         && [P_body ::ase::ui::do_run_existing {ase::run_stale_why}]
+         && [P_body ::ase::ui::nocards_show {ase::ui::runstale_why $key}]
+         && [ase::ui::lbl_run] eq {Run} && [ase::ui::lbl_netlist_and_run] eq {Netlist and Run}}
+}
+startup_quiz::add save-on-read-only-names-make-editable {
+  type mc  kind howto  topic {Files}
+  q   {A sheet with unsaved edits was made read-only again, and File > Save does not write it.
+       What does its message tell you to do?}
+  a   {{Edit > Make Editable, then File > Save}
+       {Close the window and open the file again}
+       {Type xschem saveas in the Command window}
+       {Turn the autosave off}}
+  ok  0
+  why {On a read-only sheet that holds unsaved edits, File > Save, the toolbar button and
+       Ctrl-s write nothing and say so with the cure: make the sheet editable with Edit >
+       Make Editable, then save. The edits stay in the window meanwhile. File > Save as
+       writes a copy under another name.}
+  proof {[P_proc ::save_readonly_sentence] && [P_proc ::save_door]
+         && [P_body ::save_door {save_readonly_case}]
+         && [P_body ::save_readonly_sentence {(Edit > Make Editable)}]
+         && [P_has src/xschem.tcl {"Make Editable" : "Make Read Only"}]
+         && [P_has src/scheduler.c {save_readonly_sentence {xschem save: }}]
+         && [P_has src/callback.c {save_readonly_say}]
+         && [P_label file.save Save] && [P_label file.save_as {Save as}]}
+}
+
 # Issue 1934. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add ase-wheel-leaves-dropdowns {
   type tf  kind myth  topic {ASE-L forms}

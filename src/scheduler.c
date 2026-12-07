@@ -6089,6 +6089,41 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
               }
             }
           }
+          /* issue 1950: the sheets with unsaved edits that OTHER tabs and windows hold. A netlist
+           * of a design reads every sheet below the design from its saved file, so a block edited
+           * in another tab is not in it; ASE-L names such a sheet after its netlist
+           * (ase::edited_elsewhere_say). For each other tab or window: the sheet it shows when
+           * that sheet is flagged modified, and every sheet above it whose edits are in an
+           * autosave file of this session (as `unsaved_levels` answers for this window). Reads
+           * only. */
+          else if(!strcmp(argv[2], "unsaved_elsewhere")) { /* sheets with unsaved edits in OTHER tabs/windows: list of {win_path file level} (empty: none) */
+            int i, l;
+            const char *wp;
+            Xschem_ctx *ctx;
+            char bak[PATH_MAX];
+            struct stat sb;
+            Tcl_Obj *result = Tcl_NewListObj(0, NULL);
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+              ctx = get_window_ctx(i, &wp);
+              if(!ctx || ctx == xctx) continue;
+              for(l = 0; l <= ctx->currsch && l < CADMAXHIER; ++l) {
+                int held;
+                Tcl_Obj *entry;
+                if(!ctx->sch[l] || !ctx->sch[l][0]) continue;
+                if(l == ctx->currsch) held = ctx->modified;
+                else held = ctx->sch_backup_mine[l] &&
+                            backup_file_name(bak, S(bak), ctx->sch[l]) && !stat(bak, &sb);
+                if(!held) continue;
+                entry = Tcl_NewListObj(0, NULL);
+                Tcl_ListObjAppendElement(interp, entry, Tcl_NewStringObj(wp ? wp : "", -1));
+                Tcl_ListObjAppendElement(interp, entry, Tcl_NewStringObj(ctx->sch[l], -1));
+                Tcl_ListObjAppendElement(interp, entry, Tcl_NewIntObj(l));
+                Tcl_ListObjAppendElement(interp, result, entry);
+              }
+            }
+            Tcl_SetObjResult(interp, result);
+          }
           break;
           case 'v':
           if(!strcmp(argv[2], "view")) { /* origin and zoom to full precision, the value 'xschem set view' takes */
@@ -13501,6 +13536,22 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       int fast = 0;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(xctx->readonly) {
+        /* issue 1950: for a read-only sheet WITH UNSAVED EDITS (made editable, edited, made
+         * read-only again) a sentence that names the cure (Edit > Make Editable, then File >
+         * Save), in place of "schematic is read-only (use 'saveas' to write a copy)". ONE
+         * author, save_readonly_sentence (src/xschem.tcl): the doors of the window (save_door,
+         * Ctrl-S in callback.c) say the same words through save_readonly_say and do not raise;
+         * the command itself still raises, so a script cannot take a sheet that was not saved
+         * for one that was. A read-only sheet with NO unsaved edit (every block a user descends
+         * into in browse mode) answers what it always did, below. */
+        if(xctx->modified) {
+          if(Tcl_Eval(interp, "save_readonly_sentence {xschem save: }") != TCL_OK ||
+             !Tcl_GetStringResult(interp)[0]) {
+            Tcl_SetResult(interp, "xschem save: this sheet is read-only, so it was not saved. "
+              "Make it editable first (Edit > Make Editable), then save it (File > Save).", TCL_STATIC);
+          }
+          return TCL_ERROR;
+        }
         Tcl_SetResult(interp, "xschem save: schematic is read-only (use 'saveas' to write a copy)", TCL_STATIC);
         return TCL_ERROR;
       }
@@ -13515,6 +13566,12 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         saveas(NULL, SCHEMATIC);
       } else {
         save(0, fast);
+        /* issue 1950: a save that worked takes down the status line of an earlier refusal
+         * of this window's Save (save_readonly_clear, xschem.tcl) */
+        if(has_x && !fast && !xctx->modified) {
+          tcleval("catch {save_readonly_clear}");
+          Tcl_ResetResult(interp);   /* the answer of `xschem save` stays empty, as it was */
+        }
         /* self-log at the BRANCH, not inside save() (0062): save() is a shared
          * confirm-wrapper also entered from go_back/descend/window-close flows, where a
          * log would emit phantom saves inside already-logged composite verbs (the

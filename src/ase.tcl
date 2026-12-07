@@ -23040,6 +23040,206 @@ proc ase::block_edits_refusal {dpath} {
  again. Nothing was changed."
 }
 
+# ISSUE 1950 -- A NETLIST NAMES A BLOCK THAT IS EDITED IN ANOTHER TAB OR WINDOW,
+# AND GOES AHEAD. The refusal above is for a sheet on the way (this window's
+# own stack). A block of the design open in ANOTHER tab or window with unsaved
+# edits was not refused and nothing was said: the netlist read that block from
+# its saved file. The user's ruling of 7 December 2026: "The netlist names a
+# block that is edited in another tab, and goes ahead. A line in the Command
+# window that names the sheet."
+#
+# Called by ase::netlist_in_place right after the netlist is written (every
+# door of ASE-L that netlists ends there). It only reads: the engine says which
+# other tabs and windows hold a sheet with unsaved edits (`xschem get
+# unsaved_elsewhere`), the netlist's own `sch_path:` and `sym_path:` comment
+# lines say which files it was made from, and the sheet netlisted is the one
+# this window shows. One line for each such file, in the Command window; a
+# sheet the netlist does not use is not named. Answers the lines said.
+# (A symbol with no schematic of its own leaves no such comment line in the
+# netlist and is not named.)
+proc ase::edited_elsewhere_say {nl} {
+  if {[catch {xschem get unsaved_elsewhere} rows] || ![llength $rows]} { return {} }
+  set design {}
+  catch {set design [file normalize [xschem get schname]]}
+  set used [dict create]
+  if {![catch {open $nl r} fd]} {
+    catch {
+      while {[gets $fd line] >= 0} {
+        if {[regexp {^.. s(?:ch|ym)_path: (.+)$} $line -> p]} {
+          dict set used [file normalize [string trim $p]] 1
+        }
+      }
+    }
+    catch {close $fd}
+  }
+  set said {} ; set seen [dict create]
+  foreach row $rows {
+    set f [lindex $row 1]
+    if {$f eq {} || [catch {file normalize $f} fn] || [dict exists $seen $fn]} { continue }
+    dict set seen $fn 1
+    set what sheet
+    if {[file extension $fn] eq {.sym}} { set what symbol }
+    if {$fn eq $design} {
+      set msg "ase: '[file tail $fn]', the design, is open in another tab or window\
+ too, with unsaved edits there. The netlist was written from the sheet as this\
+ window holds it, so it is without those edits."
+    } elseif {[dict exists $used $fn]} {
+      set msg "ase: '[file tail $fn]' has unsaved edits in another tab or window.\
+ The netlist was written; it reads everything below the design from its saved\
+ file, so it is without those edits. To have them in the netlist, save that\
+ $what in its own tab (File > Save), then netlist again."
+    } else {
+      continue
+    }
+    catch {::ase::echo $msg note}
+    lappend said $msg
+  }
+  return $said
+}
+
+# ISSUE 1950 -- SIMULATION > RUN FROM INSIDE A BLOCK WITH UNSAVED EDITS SAYS
+# THAT THE NETLIST DOES NOT HOLD THEM, AND RUNS. `Run` writes no netlist: it
+# simulates the one written last (hand edits of the netlist are what the entry
+# is for), so it is not refused like `Netlist and Run` one entry above it. The
+# user's ruling of 7 December 2026: "Run goes ahead and says that the sheet has
+# unsaved edits the netlist does not hold. A line in the Command window and
+# over the status bar of the ASE-L window."
+#
+# ase::run_stale_why <design file> -> {} or the sentence, for the SAME cases
+# ase::block_edits_refusal refuses a netlist for (one author of the question:
+# the sheet shown is below the design and flagged, or a sheet between it and
+# the design holds unsaved edits), with the sheet that proc names. READS ONLY.
+# An unsaved edit on the design's own sheet is not asked here: a netlist of the
+# design is of the sheet as the window holds it, and whether the edit came
+# before or after the netlist written last is not known to this proc.
+#
+# ⚠ THE WINDOW THAT HOLDS THE DESIGN NEED NOT BE THE ONE THE EDITOR IS ON. `Run`
+# makes no step into the design's window (it writes no netlist), and after a
+# run the editor is often on another window (the plots of the run). Asked of
+# the window the editor is on, the question then found no design and the
+# notice was lost with the block still edited. So `win`, when given, is the
+# window that holds the design (its path as `xschem windows` lists it): when
+# the editor is on another one, the engine answers for it without a step
+# (`xschem get unsaved_elsewhere`, the sheets of the other windows that hold
+# unsaved edits, with their level; `xschem windows`, each window's stack).
+proc ase::run_stale_why {dpath {win {}}} {
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  if {$win eq {} || $win eq $cur} {
+    set r {}
+    catch {set r [ase::block_edits_refusal $dpath]}
+    if {$r eq {}} { return {} }
+    set name {A sheet below the design}
+    regexp {^ase: ('[^']*')} $r -> name
+    return [ase::run_stale_msg $name]
+  }
+  ## the design's window is not the one the editor is on
+  if {[catch {xschem windows} rows] || [catch {file normalize $dpath} dn]} { return {} }
+  set lev -1
+  foreach e $rows {
+    if {[lindex $e 0] ne $win} { continue }
+    set i 0
+    foreach sp [lindex $e 6] {
+      if {$sp ne {} && ![catch {file normalize $sp} p] && $p eq $dn} { set lev $i ; break }
+      incr i
+    }
+  }
+  if {$lev < 0 || [catch {xschem get unsaved_elsewhere} held]} { return {} }
+  ## the deepest sheet below the design that holds unsaved edits: the sheet
+  ## shown when it is flagged, else the nearest one above it
+  set best -1 ; set name {}
+  foreach h $held {
+    lassign $h w f l
+    if {$w ne $win || ![string is integer -strict $l] || $l <= $lev || $l <= $best} { continue }
+    set best $l ; set name "'[file tail $f]'"
+  }
+  if {$best < 0} { return {} }
+  return [ase::run_stale_msg $name]
+}
+# The sentence, minted once for both arms above. `name` is the sheet, quoted.
+proc ase::run_stale_msg {name} {
+  set what sheet
+  if {[string match {*.sym'} $name]} { set what symbol }
+  return "ase: $name has unsaved edits that the netlist does not hold: Run\
+ simulates the netlist as it was written last, without them. To simulate with\
+ them, save that $what (File > Save) and press Netlist and Run."
+}
+
+# ISSUE 1950, THE REPAIR PASS -- `Run` AFTER AN EDIT ON THE BENCH ITSELF. The
+# card: "The same holds for edits made on the bench since the last netlist." A
+# netlist of the bench is of the sheet as the window holds it, so an unsaved
+# edit on the bench may or may not be in the netlist `Run` simulates; what
+# answers it is the record ase::facts_capture keeps at every netlist ASE-L
+# writes (`ase::netlist_facts_slot`): the bench's mark of unsaved edits AT the
+# netlist (`schmod`) and the stamp of the netlist file (`deckstamp`).
+#
+# ase::run_stale_bench_why <design file> <netlist file> ?win? -> the sentence,
+# or {}. Said ONLY when all of these hold, so that it is never said over a
+# netlist that holds the sheet:
+#   * the record is of this design and of the netlist file `Run` will simulate;
+#   * the bench was NOT marked when that netlist was written (`schmod` 0): a
+#     bench already marked then proves nothing either way, and nothing is said;
+#   * the netlist file is still the one the record was taken of (its stamp): a
+#     file written again by another hand (the schematic window's own Netlist
+#     button) is not ASE-L's to speak about, and nothing is said;
+#   * the bench is marked NOW (ase::bench_marked_now).
+# So: no line after a netlist and `Run` with nothing between, after a pan, a
+# zoom or a selection (they do not mark the sheet), after a save (the mark is
+# cleared), after a netlist written with the edit on the sheet.
+# ⚠ THE WORDS FIT AN UNDO. The editor keeps a sheet marked after `u` back to
+# what was netlisted, and the mark is all this proc reads: so the sentence says
+# the sheet WAS EDITED after the netlist was written and is not saved, which is
+# true there too, and does not say that the netlist is without something.
+proc ase::run_stale_bench_why {dpath nl {win {}}} {
+  variable netlist_facts_slot
+  set s $netlist_facts_slot
+  foreach k {sch path schcur schmod deckstamp} {
+    if {![dict exists $s $k]} { return {} }
+  }
+  if {[string trim $dpath] eq {} || [catch {file normalize $dpath} dn]} { return {} }
+  if {[dict get $s sch] ne $dn} { return {} }
+  if {[string trim $nl] eq {} || [dict get $s path] ne [file normalize $nl]} { return {} }
+  if {![dict get $s schcur] || [dict get $s schmod] ne {0}} { return {} }
+  if {[ase::facts_stamp [dict get $s path]] ne [dict get $s deckstamp]} { return {} }
+  if {![ase::bench_marked_now $dn $win]} { return {} }
+  return "ase: '[file tail $dn]' was edited after the netlist was written and is\
+ not saved: Run simulates the netlist as it was written then. To simulate the\
+ sheet as it stands, press Netlist and Run."
+}
+# Is the design's own sheet marked as holding unsaved edits, in the window that
+# holds it (`win`, its path as `xschem windows` lists it; {} or the window the
+# editor is on: asked directly)? With the window on a sheet below the design,
+# the design's edits are in its autosave file (`xschem get unsaved_levels`).
+# Reads only.
+proc ase::bench_marked_now {dn {win {}}} {
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  if {$win eq {} || $win eq $cur} {
+    set lev [ase::stack_level $dn]
+    if {$lev < 0 || [catch {xschem get currsch} c] || ![string is integer -strict $c]} { return 0 }
+    if {$c == $lev} {
+      set m 0
+      catch {set m [xschem get modified]}
+      return [expr {$m ne {} && $m ne {0}}]
+    }
+    if {[catch {xschem get unsaved_levels} levels]} { return 0 }
+    return [expr {[lsearch -exact $levels $lev] >= 0}]
+  }
+  if {[catch {xschem get unsaved_elsewhere} held]} { return 0 }
+  foreach h $held {
+    lassign $h w f l
+    if {$w eq $win && ![catch {file normalize $f} fn] && $fn eq $dn} { return 1 }
+  }
+  return 0
+}
+# The netlist file `Run` simulates for this state (ase::run_existing's), or {}.
+proc ase::run_netlist_file {state} {
+  set design [ase::state_get $state design]
+  if {$design eq {} || ![dict exists $design cell]} { return {} }
+  if {[catch {ase::rundir $state} rd] || $rd eq {}} { return {} }
+  return [file join $rd [dict get $design cell].spice]
+}
+
 # WHERE THE USER WAS LEFT, in one sentence, minted once so the three failure
 # arms of ase::hier_redescend cannot describe one accident three different ways.
 proc ase::hier_stranded_msg {inst why} {
@@ -23588,6 +23788,10 @@ proc ase::netlist_in_place {state cell} {
     ## records a stamp and a path; ase::netlist_facts_cached does the parsing, once,
     ## on the first peek.
     catch {ase::facts_capture $state $nl}
+    ## issue 1950: a block of this netlist that another tab or window holds with
+    ## unsaved edits is named in the Command window; the netlist is written all
+    ## the same
+    catch {ase::edited_elsewhere_say $nl}
   } res opts]
   if {$selkept ne {}} { catch {::op_annot::sel_back $selkept} }
   if {$rc} { return -options $opts $res }
