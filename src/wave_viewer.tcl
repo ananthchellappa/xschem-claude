@@ -12661,6 +12661,16 @@ proc wviewer::drawn_refresh {token {only {}}} {
 # PURE: `lay`'s strips as regenerate draws them, i.e. with Shared X applied:
 # every strip takes the X range of the FIRST strip of its own subwindow (spec
 # SW13/SW14), never another's. With one subwindow that is strip 0 for all.
+#
+# IN ITS OWN UNIT (issue 1930, after landing). A stored end is a power of ten
+# on a strip with Log X and the value on a linear one, and one subwindow can
+# hold both (Graph > Split Strip on an AC plot gives the new strip a linear
+# X). A strip whose X scale is not the first strip's takes the first strip's
+# WINDOW, not its numbers (wviewer::x_unit): 3 to 6 on the logarithmic first
+# strip is 1e3 to 1e6 on a linear strip below it. Handed the numbers, a linear
+# strip showed 3 to 6 and a logarithmic one, given 1e3 and 1e6 as powers,
+# nothing at all. An end with no place on a logarithmic strip (zero or less)
+# is automatic there.
 proc wviewer::shared_graphs {lay} {
   set gs [wviewer::dget $lay graphs {}]
   if {[wviewer::dget $lay sharedx 0] && [llength $gs] > 1} {
@@ -12669,13 +12679,46 @@ proc wviewer::shared_graphs {lay} {
       set g0 [lindex $gs $f]
       set sx1 [wviewer::dget $g0 x1 {}]
       set sx2 [wviewer::dget $g0 x2 {}]
+      set l0 [wviewer::dget $g0 logx 0]
       for {set i [expr {$f + 1}]} {$i <= $l} {incr i} {
-        set gg [dict replace [lindex $gs $i] x1 $sx1 x2 $sx2]
+        set gg [lindex $gs $i]
+        set li [wviewer::dget $gg logx 0]
+        set gg [dict replace $gg x1 [wviewer::x_unit $sx1 $l0 $li] x2 [wviewer::x_unit $sx2 $l0 $li]]
         set gs [lreplace $gs $i $i $gg]
       }
     }
   }
   return $gs
+}
+
+# PURE: the stored end `v` of the X axis of a strip whose X is logarithmic
+# (`from` true) or linear, as a strip whose X is `to` stores the same place:
+# `v` itself when the two scales are the same or `v` is blank; the power of
+# ten of a value going to a logarithmic strip ({} for zero or less: no place
+# there); ten to the power going to a linear one ({} when that is no number).
+proc wviewer::x_unit {v from to} {
+  if {$v eq {}} { return {} }
+  set from [expr {[string is true -strict $from] ? 1 : 0}]
+  set to [expr {[string is true -strict $to] ? 1 : 0}]
+  if {$from == $to} { return $v }
+  if {$to} { return [wviewer::log_pow $v] }
+  return [wviewer::log_val $v]
+}
+
+# The strips of `gi`'s subwindow, other than `gi`, whose X is logarithmic,
+# when Shared X Axis is on in `token`'s viewer ({} when it is off): the strips
+# a value typed for a LINEAR strip must also have a place on.
+proc wviewer::sharedx_logs {token gi} {
+  set lay [wviewer::layout_for $token]
+  if {![wviewer::dget $lay sharedx 0]} { return {} }
+  set gs [wviewer::dget $lay graphs {}]
+  if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} { return {} }
+  lassign [wviewer::sw_range $gs $gi] f l
+  set out {}
+  for {set t $f} {$t <= $l} {incr t} {
+    if {$t != $gi && [string is true -strict [wviewer::dget [lindex $gs $t] logx 0]]} { lappend out $t }
+  }
+  return $out
 }
 
 # PURE: per strip of `gs`, `{x <sig> y <sig> tr <traces>}`: what the model says
@@ -24688,9 +24731,22 @@ proc wviewer::sharedx_keep {gs keep was now} {
       set k [lindex $keep $i]
       if {[llength $k] % 2} { continue }
       if {$now} {
+        # (in the strip's own unit, issue 1930 after landing: a strip whose X
+        # scale is not the first strip's takes the first strip's WINDOW,
+        # wviewer::x_unit; handed its numbers, a linear strip below a
+        # logarithmic one showed the powers as values, at the toggle and
+        # after U. With no place for it there, the strip is fitted.)
+        set a {}
+        set b {}
         if {[llength $m] % 2 == 0 && [dict exists $m x1] && [dict exists $m x2]} {
-          dict set k x1 [dict get $m x1]
-          dict set k x2 [dict get $m x2]
+          set lf [wviewer::dget [lindex $gs $f] logx 0]
+          set li [wviewer::dget [lindex $gs $i] logx 0]
+          set a [wviewer::x_unit [dict get $m x1] $lf $li]
+          set b [wviewer::x_unit [dict get $m x2] $lf $li]
+        }
+        if {$a ne {} && $b ne {}} {
+          dict set k x1 $a
+          dict set k x2 $b
         } else {
           set k [dict remove $k x1 x2]
         }
@@ -25703,6 +25759,20 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
     }
     if {$va > $vb} { set $ka $vb ; set $kb $va }
   }
+  # (after landing) an X typed for a linear strip that shares it with a
+  # logarithmic one must have a place there too
+  if {$how ne {pan} && ![string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]]} {
+    set shl_ [wviewer::sharedx_logs $token $gi]
+    if {[llength $shl_]} {
+      foreach k {x1 x2} {
+        set v [set $k]
+        if {$v ne {} && [wviewer::log_pow $v] eq {}} {
+          wviewer::echo "wviewer::apply_range: $k '$v' cannot be an end of strip [lindex $shl_ 0], which shares this X and is logarithmic: a logarithmic axis has no zero and no negative values; [wviewer::log_cure] (or {} to leave that end as it is). Nothing was changed." error
+          return 0
+        }
+      }
+    }
+  }
   if {$how ne {pan}} { wviewer::num_said $typed_ $sufs_ }
   # issue 0194: the D7 freeze this proc performs covers the RANGES and nothing
   # else — it regenerates, so the selection needs the fold too. AFTER the
@@ -25734,9 +25804,13 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
   set drop_ [dict create $gi $mine]
   if {$shx_} {
     lassign [wviewer::sw_range $gs $gi] swf_ swl_
+    set lgG_ [wviewer::dget $G logx 0]
     for {set t_ $swf_} {$t_ <= $swl_} {incr t_} {
       if {$t_ == $gi} { continue }
-      set gs [lreplace $gs $t_ $t_ [dict replace [lindex $gs $t_] x1 [wviewer::dget $G x1 {}] x2 [wviewer::dget $G x2 {}]]]
+      set Gt_ [lindex $gs $t_]
+      set lgT_ [wviewer::dget $Gt_ logx 0]
+      set gs [lreplace $gs $t_ $t_ [dict replace $Gt_ x1 [wviewer::x_unit [wviewer::dget $G x1 {}] $lgG_ $lgT_] \
+                                                    x2 [wviewer::x_unit [wviewer::dget $G x2 {}] $lgG_ $lgT_]]]
       dict set drop_ $t_ x
     }
   }
@@ -26280,8 +26354,15 @@ proc wviewer::zoom_wins_shared {wins gs on} {
       set et {}
       if {[dict exists $d $t]} { set et [dict get $d $t] }
       if {[dict exists $et x1]} { continue }
-      dict set et x1 [dict get $e x1]
-      dict set et x2 [dict get $e x2]
+      # the window in that strip's own unit (wviewer::x_unit); a strip it has
+      # no place on (zero or less, a logarithmic strip) is left as it is
+      set lgG [wviewer::dget [lindex $gs $gi] logx 0]
+      set lgT [wviewer::dget [lindex $gs $t] logx 0]
+      set a [wviewer::x_unit [dict get $e x1] $lgG $lgT]
+      set b [wviewer::x_unit [dict get $e x2] $lgG $lgT]
+      if {$a eq {} || $b eq {}} { continue }
+      dict set et x1 $a
+      dict set et x2 $b
       dict set d $t $et
     }
   }
@@ -27981,7 +28062,7 @@ proc wviewer::field_same {f w sufs} {
 # two equal X limits refused a change of Y with a sentence about X). Two ends
 # that would stand the larger first are put in order, as wviewer::zoom_to and
 # wviewer::apply_range order theirs.
-proc wviewer::axes_judge {G asked sufs} {
+proc wviewer::axes_judge {G asked sufs {shlog {}}} {
   if {[catch {dict size $asked}]} { return [list bad key $asked {}] }
   if {[catch {dict size $G}]} { set G {} }
   # the scale of each axis as it is, and ONCE THE CHANGE IS IN: an end given
@@ -28015,6 +28096,19 @@ proc wviewer::axes_judge {G asked sufs} {
         dict set out $k [expr {$v ? 1 : 0}]
       }
       default { return [list bad key $k $v] }
+    }
+  }
+  # A VALUE FOR A LINEAR STRIP THAT SHARES ITS X WITH A LOGARITHMIC ONE (issue
+  # 1930, after landing; `shlog` names those strips, wviewer::sharedx_logs):
+  # the X is the subwindow's, so zero or less has no place on that other
+  # strip and the change is refused whole, naming it. (A Log X tick in the
+  # same change goes to every strip of the subwindow: no strip differs then.)
+  if {[llength $shlog] && !$lg(x) && ![dict exists $out logx]} {
+    foreach k {x1 x2} {
+      if {![dict exists $out $k] || [dict get $out $k] eq {}} { continue }
+      if {[wviewer::log_pow [dict get $out $k]] eq {}} {
+        return [list bad logother $k [dict get $asked $k] [lindex $shlog 0]]
+      }
     }
   }
   # AN AXIS WHOSE SCALE CHANGES KEEPS THE ENDS THE CHANGE DOES NOT NAME, IN THE
@@ -28075,6 +28169,7 @@ proc wviewer::axes_why {j} {
   switch -exact -- $kind {
     num  { return "$ka '$va' is not a finite number; [wviewer::num_cure] (or {} for an automatic end)" }
     logneg { return [wviewer::log_why $ka $va] }
+    logother { return "$ka '$va' cannot be an end of strip $kb, which shares this X and is logarithmic: a logarithmic axis has no zero and no negative values; [wviewer::log_cure]" }
     flag { return "$ka '$va' is neither 0 nor 1; give 1 for a logarithmic axis and 0 for a linear one" }
     same { return "$ka and $kb are the same number ($va), a window of no width; give two ends that differ (or {} for both for an automatic axis)" }
     far  { return "$ka '$va' and $kb '$vb' are further apart than a number can hold; give two ends closer together" }
@@ -28107,7 +28202,7 @@ proc wviewer::axes_apply {token gi asked} {
   set sufs [wviewer::num_suffixes $token]
   # judged against the strip as it is drawn: under Shared X Axis its X is the
   # one of its subwindow (wviewer::shared_graphs)
-  set j [wviewer::axes_judge [lindex [wviewer::shared_graphs [wviewer::layout_for $token]] $gi] $asked $sufs]
+  set j [wviewer::axes_judge [lindex [wviewer::shared_graphs [wviewer::layout_for $token]] $gi] $asked $sufs [wviewer::sharedx_logs $token $gi]]
   if {[lindex $j 0] ne {ok}} {
     wviewer::echo "wviewer::axes_apply: [wviewer::axes_why $j]. Nothing was changed." error
     return 0
@@ -28225,10 +28320,17 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
     # it while X is shared: OK moved nothing and was a step all the same.
     if {$shx} {
       set xr [expr {[dict exists $ch x1] || [dict exists $ch x2]}]
+      set lgG [wviewer::dget $G logx 0]
       for {set t $swf} {$t <= $swl} {incr t} {
         set Gt [lindex $gs $t]
-        if {$xr} { set Gt [dict replace $Gt x1 [wviewer::dget $G x1 {}] x2 [wviewer::dget $G x2 {}]] }
         if {[dict exists $ch logx]} { set Gt [dict replace $Gt logx [dict get $ch logx]] }
+        # (in THAT strip's own unit: a strip of the other scale stores the
+        # same window, wviewer::x_unit)
+        if {$xr} {
+          set lgT [wviewer::dget $Gt logx 0]
+          set Gt [dict replace $Gt x1 [wviewer::x_unit [wviewer::dget $G x1 {}] $lgG $lgT] \
+                                   x2 [wviewer::x_unit [wviewer::dget $G x2 {}] $lgG $lgT]]
+        }
         set gs [lreplace $gs $t $t $Gt]
       }
     }
@@ -28258,13 +28360,25 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
     # the subwindow takes the X of the strip the step names: an end carried
     # as shown (wviewer::axes_one_end) is handed to the first strip, from
     # which wviewer::sharedx_keep hands it to the others
+    # (each in its own unit when the strips of the subwindow differ in X
+    # scale: the window goes on, not the numbers)
+    set lgG [wviewer::dget $G logx 0]
+    set lgF [wviewer::dget [lindex $gsn $swf] logx 0]
+    set own {}
     if {$gi != $swf && [llength $keep] == [llength $gsn]} {
       set e [lindex $keep $gi]
       set f [lindex $keep $swf]
       if {![catch {dict size $e}] && ![catch {dict size $f}]} {
+        set a {}
+        set b {}
         if {[dict exists $e x1] && [dict exists $e x2]} {
-          dict set f x1 [dict get $e x1]
-          dict set f x2 [dict get $e x2]
+          set own [list [dict get $e x1] [dict get $e x2]]
+          set a [wviewer::x_unit [dict get $e x1] $lgG $lgF]
+          set b [wviewer::x_unit [dict get $e x2] $lgG $lgF]
+        }
+        if {$a ne {} && $b ne {}} {
+          dict set f x1 $a
+          dict set f x2 $b
           if {![dict exists $f left]} { dict set f left [wviewer::dget [lindex $view $swf] left {}] }
         } else {
           set f [dict remove $f x1 x2]
@@ -28273,6 +28387,15 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
       }
     }
     set keep [wviewer::sharedx_keep $gsn $keep 0 1]
+    # (this strip's own carried end as it was worked out, not there and back)
+    if {[llength $own] && [llength $keep] == [llength $gsn]} {
+      set k [lindex $keep $gi]
+      if {![catch {dict size $k}] && [dict exists $k x1]} {
+        dict set k x1 [lindex $own 0]
+        dict set k x2 [lindex $own 1]
+        lset keep $gi $k
+      }
+    }
   }
   wviewer::regenerate $token $keep
   # the line: the ends named, as the model now holds them, and a tick that
@@ -28425,7 +28548,7 @@ proc wviewer::axes_ok {token} {
   # for a command read from a file)
   variable logdialog
   set logdialog 1
-  set jrc_ [catch {wviewer::axes_judge [lindex [wviewer::shared_graphs [wviewer::layout_for $token]] $gi] $asked $sufs} j]
+  set jrc_ [catch {wviewer::axes_judge [lindex [wviewer::shared_graphs [wviewer::layout_for $token]] $gi] $asked $sufs [wviewer::sharedx_logs $token $gi]} j]
   set logdialog 0
   if {$jrc_} { return -code error $j }
   if {[lindex $j 0] ne {ok}} {
@@ -28440,6 +28563,10 @@ proc wviewer::axes_ok {token} {
       }
       logneg {
         $w.err configure -text "$la: '$va' cannot be a limit of a logarithmic axis, which has no zero and no negative values. Type a value above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis."
+        catch {focus $w.$ka}
+      }
+      logother {
+        $w.err configure -text "$la: '$va' cannot be a limit of strip $kb, which shares this X (Shared X Axis is on) and is logarithmic: such an axis has no zero and no negative values. Type a value above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis."
         catch {focus $w.$ka}
       }
       same {

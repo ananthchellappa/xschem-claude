@@ -306,14 +306,37 @@ check "LG5 the windows of a typed zoom (zoom_wins_log): the ends of a logarithmi
         {ok {0 {x1 abc x2 1k} 7 {x1 1 x2 2} junk}} \
         {bad {strip 0: x1 and x2 are the same number (1e3), a window of no width; give two ends that differ}}]
 set zw {0 {x1 3.25 x2 4.5 y1 1 y2 2} 1 {x1 0.1 x2 0.2 y1 0 y2 1}}
-check "LG5 ...the line of a zoom names an end of a logarithmic axis in the marked form (zoom_wins_mark), which reads back as the same windows; with Shared X on a window named for one strip is given to the strips of its subwindow the command does not name an X for (zoom_wins_shared), with it off to none" \
+check "LG5 ...the line of a zoom names an end of a logarithmic axis in the marked form (zoom_wins_mark), which reads back as the same windows; with Shared X on a window named for one strip is given to the strips of its subwindow the command does not name an X for (zoom_wins_shared; strip 0 of this pair is logarithmic and strip 1 linear, so the window 0.1 to 0.3 named for strip 1 is the powers -1 and log10(0.3) on strip 0: issue 1930, after landing), with it off to none" \
   [list [pcall {wviewer::zoom_wins_mark $zw $zgs}] \
         [pcall {wviewer::zoom_wins_log [wviewer::zoom_wins_mark $zw $zgs] $zgs $::sufs}] \
         [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3}} $zgs 1}] [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3} 0 {y1 1 y2 2}} $zgs 1}] \
         [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3} 0 {x1 0.5 x2 0.6}} $zgs 1}] [pcall {wviewer::zoom_wins_shared {1 {x1 0.1 x2 0.3}} $zgs 0}]] \
   [list {0 {x1 10^3.25 x2 10^4.5 y1 1 y2 2} 1 {x1 0.1 x2 0.2 y1 10^0 y2 10^1}} [list ok $zw] \
-        {0 {x1 0.1 x2 0.3} 1 {x1 0.1 x2 0.3}} {0 {y1 1 y2 2 x1 0.1 x2 0.3} 1 {x1 0.1 x2 0.3}} \
+        [list 0 [list x1 -1 x2 [expr {log10(0.3)}]] 1 {x1 0.1 x2 0.3}] [list 0 [list y1 1 y2 2 x1 -1 x2 [expr {log10(0.3)}]] 1 {x1 0.1 x2 0.3}] \
         {0 {x1 0.5 x2 0.6} 1 {x1 0.1 x2 0.3}} {1 {x1 0.1 x2 0.3}}]
+
+# ============================================================================
+# MX* -- a subwindow with a logarithmic and a linear X, Shared X on (issue 1930,
+# after landing: Graph > Split Strip on an AC plot makes one)
+# ============================================================================
+check "MX1 x_unit: a stored end of one strip as a strip of the other X scale stores the same place: the value 1e3 is the power 3 on a logarithmic strip, the power 3 is 1e3 on a linear one; the same scale and a blank are handed back; zero and less have no place on a logarithmic strip; a power ten to which is no number has none on a linear one" \
+  [lmap {v f t} {1e3 0 1  3 1 0  3 1 1  0.5 0 0  0 0 1  -2 0 1  {} 0 1  400 1 0} { pcall {wviewer::x_unit $v $f $t} }] \
+  {3 1e3 3 0.5 {} {} {} {}}
+check "MX1 ...shared_graphs: under Shared X a strip whose X scale is not the first strip's takes the first strip's WINDOW in its own unit (3 to 6 on the logarithmic first strip is 1e3 to 1e6 on the linear strip below it; a strip of the first's scale takes its numbers); a linear first strip that starts at zero gives a logarithmic strip an automatic start; with Shared X off every strip keeps its own" \
+  [list [lmap G [pcall {wviewer::shared_graphs [dict create sharedx 1 graphs [list {x1 3 x2 6 logx 1} {x1 7 x2 8 logx 0} {x1 {} x2 {} logx 1}]]}] { list [dict get $G x1] [dict get $G x2] }] \
+        [lmap G [pcall {wviewer::shared_graphs [dict create sharedx 1 graphs [list {x1 0 x2 1e6 logx 0} {x1 7 x2 8 logx 1}]]}] { list [dict get $G x1] [dict get $G x2] }] \
+        [lmap G [pcall {wviewer::shared_graphs [dict create sharedx 0 graphs [list {x1 3 x2 6 logx 1} {x1 7 x2 8 logx 0}]]}] { list [dict get $G x1] [dict get $G x2] }]] \
+  {{{3 6} {1e3 1e6} {3 6}} {{0 1e6} {{} 6}} {{3 6} {7 8}}}
+check "MX2 axes_judge for a LINEAR strip that shares its X with a logarithmic one (strip 0): a zero or a negative end is refused whole, naming that strip, and the typed command says so in one sentence; values above zero are taken; with no such strip the zero is a limit as on any linear axis; a Log X tick in the same change makes every strip logarithmic and the zero is refused as on a logarithmic axis" \
+  [list [pcall {wviewer::axes_judge {x1 {} x2 {} logx 0} {x1 0 x2 1k} $::sufs {0}}] [pcall {wviewer::axes_judge {x1 {} x2 {} logx 0} {x1 -5} $::sufs {0}}] \
+        [pcall {wviewer::axes_judge {x1 {} x2 {} logx 0} {x1 1k x2 1meg} $::sufs {0}}] [pcall {wviewer::axes_judge {x1 {} x2 {} logx 0} {x1 0 x2 1k} $::sufs {}}] \
+        [pcall {wviewer::axes_judge {x1 {} x2 {} logx 0} {logx 1 x1 0 x2 1k} $::sufs {0}}] \
+        [pcall {wviewer::axes_why {bad logother x1 0 0}}]] \
+  [list {bad logother x1 0 0} {bad logother x1 -5 0} {ok {x1 1e3 x2 1e6}} {ok {x1 0 x2 1e3}} {bad logneg x1 0} \
+        {x1 '0' cannot be an end of strip 0, which shares this X and is logarithmic: a logarithmic axis has no zero and no negative values; give a value above zero such as 1, 1k or 1meg}]
+check "MX3 sharedx_keep, Shared X turned on (and what u and U hand the strips): a linear strip below a logarithmic first strip that shows the powers 2 to 5 takes that WINDOW, 100 to 1e5, not the numbers; a strip of the first strip's scale takes the numbers" \
+  [pcall {wviewer::sharedx_keep [list {logx 1 x1 {} x2 {}} {logx 0 x1 {} x2 {}} {logx 1 x1 {} x2 {}}] [list {x1 2 x2 5} {x1 1 x2 9} {x1 0 x2 1}] 0 1}] \
+  {{x1 2 x2 5} {x1 100 x2 1e5} {x1 2 x2 5}}
 
 # an end given alone: the other end keeps what the strip shows
 proc vrec {x1 x2 y1 y2 {lx1 0} {lx2 1} {ly1 1} {ly2 2}} {
@@ -1706,6 +1729,84 @@ if {$::have_x && [winfo exists .drw]} {
   set wb [lmap r [wins] { lrange $r 0 1 }]
   check "SX11 two subwindows (two strips and one), Shared X on: X typed for the second strip of the first subwindow moves the two strips of that subwindow and not the strip of the other; X typed for the strip of the other subwindow moves that strip alone" \
     [list $n3 $runs [same_wins $wa {{0.2 0.4} {0.2 0.4} {0 1}}] [same_wins $wb {{0.2 0.4} {0.2 0.4} {0.5 0.7}}] [depth]] {3 {{0 1} {2 2}} 1 1 {2 0}}
+  shx 0
+
+  # ---- a logarithmic and a linear X in one subwindow, Shared X on -----------
+  # (issue 1930, after landing: on an AC plot Graph > Split Strip gives the new
+  # strip a linear X. An X typed for either strip is the window of both, each
+  # storing it in its own unit.)
+  proc mixedx {} {
+    freshlog
+    shx 0
+    axes 0 {logx 1}
+    shx 1
+    wviewer::clear_history $::tok
+    set ::a_log {}
+    set ::a_said {}
+  }
+  set MXA {{3 6} {1e3 1e6}}
+  set MXM {{3 6 {} {}} {1e3 1e6 {} {}}}
+  mixedx
+  set w0 [wins] ; set m0 [model]
+  check "MX4 fixture: strip 0 with Log X (the powers 0 to 6), strip 1 linear (1 to 1e6), Shared X on, both automatic" \
+    [list [logs] [same_wins [xw] {{0 6} {1 1e6}}] $m0] [list {{1 0} {0 0}} 1 [allauto]]
+  set aw [axes 1 {x1 1k x2 1meg}]
+  set A [wins]
+  check "MX5 the card: X min 1k, X max 1meg typed in the dialog of the LINEAR strip: both strips show 1 kHz to 1 MHz, the logarithmic strip storing the powers 3 and 6 and the linear one 1e3 and 1e6 (handed the linear numbers, the logarithmic strip went blank); ONE step; the dialog of either strip reads 1e3 and 1e6" \
+    [list [winfo exists $aw] [same_wins [xw] $MXA] [model] [depth] [lrange [axread 0] 0 1] [lrange [axread 1] 0 1]] \
+    [list 0 1 $MXM {1 0} {1e3 1e6} {1e3 1e6}]
+  set k1 [keyu]
+  set wu [wins] ; set mu [model]
+  set k2 [keyU]
+  check "MX5 ...u: BOTH strips as before OK (what they show and what they store); U: both on 1 kHz to 1 MHz again, each in its own unit" \
+    [list $k1 [same_wins $wu $w0] $mu $k2 [same_wins [xw] $MXA] [model] [depth]] [list ok 1 $m0 ok 1 $MXM {1 0}]
+  mixedx
+  set aw [axes 0 {x1 1k x2 1meg}]
+  set wa [xw] ; set ma [model]
+  check "MX6 the same typed in the dialog of the LOGARITHMIC strip: the same two windows and stored ranges; u: both as before" \
+    [list [same_wins $wa $MXA] $ma [depth] [keyu] [same_wins [wins] $w0] [model]] [list 1 $MXM {1 0} ok 1 $m0]
+  mixedx
+  set aw [axes 1 {x1 0 x2 1k}]
+  set msgz [axes_msg $aw]
+  set upz [winfo exists $aw]
+  pcall {wviewer::axes_cancel $tok}
+  update
+  set ::a_said {}
+  set rz [list [pcall {wviewer::axes_apply $tok 1 {x1 0 x2 1k}}] [pcall {wviewer::apply_range $tok 1 0 1k {} {}}]]
+  check "MX7 X min 0 typed for the linear strip: zero has no place on the logarithmic strip that shares the X, so the OK is refused whole: the dialog stays up with a sentence that names that strip, nothing moved on either strip, no step, no line; the two typed commands answer 0 with one sentence each" \
+    [list $upz $msgz [expr {[wins] eq $w0}] [model] [depth] [zlines] $rz [llength $::a_said] \
+          [string match "wviewer::axes_apply: x1 '0' cannot be an end of strip 0, which shares this X and is logarithmic: *Nothing was changed." [lindex $::a_said 0]]] \
+    [list 1 {X min: '0' cannot be a limit of strip 0, which shares this X (Shared X Axis is on) and is logarithmic: such an axis has no zero and no negative values. Type a value above zero such as 1, 1k or 1meg, or leave the field blank for an automatic axis.} 1 $m0 {0 0} {} {0 0} 2 1]
+  mixedx
+  set aw [axes 1 {x1 2k}]
+  set wa [xw] ; set da [depth]
+  check "MX8 one end typed alone for the linear strip (X min 2k): both strips start at 2 kHz and keep the end they showed (the power log10(2e3) to 6, and 2e3 to 1e6); one step; u: both as before" \
+    [list [same_wins $wa [list [list [expr {log10(2e3)}] 6] {2e3 1e6}]] $da [keyu] [same_wins [wins] $w0] [model]] [list 1 {1 0} ok 1 $m0]
+  mixedx
+  axes 1 {x1 1k x2 1meg}
+  set S [wins] ; set mS [model]
+  set aw [axes 0 {x1 {}}]
+  set wa [xw] ; set ma [model] ; set da [depth]
+  check "MX9 after that range, X min emptied in the dialog of the logarithmic strip: the start is automatic for the subwindow: both strips show their whole sweep, each keeps the other end in its own unit (6, and 1e6); one step; u: both on 1 kHz to 1 MHz again" \
+    [list [same_wins $wa {{0 6} {1 1e6}}] $ma $da [keyu] [same_wins [wins] $S] [model]] [list 1 {{{} 6 {} {}} {{} 1e6 {} {}}} {2 0} ok 1 $mS]
+  mixedx
+  set r1 [pcall {wviewer::axes_apply $tok 1 {x1 10k x2 100k}}]
+  set wA [xw]
+  set r2 [pcall {wviewer::apply_range $tok 1 5k 50k {} {}}]
+  set wB [xw]
+  set r3 [pcall {wviewer::zoom_to $tok {1 {x1 2k x2 20k}}}]
+  set wC [xw]
+  check "MX10 the typed commands naming the linear strip: wviewer::axes_apply 10k to 100k, wviewer::apply_range 5k to 50k, wviewer::zoom_to 2k to 20k: each time the logarithmic strip shows the same window as powers" \
+    [list $r1 $r2 $r3 [same_wins $wA {{4 5} {1e4 1e5}}] [same_wins $wB [list [list [expr {log10(5e3)}] [expr {log10(5e4)}]] {5e3 5e4}]] \
+          [same_wins $wC [list [list [expr {log10(2e3)}] [expr {log10(2e4)}]] {2e3 2e4}]]] {1 1 1 1 1 1}
+  # Shared X switched on while the logarithmic first strip is inside a box
+  freshlog
+  shx 0
+  axes 0 {logx 1}
+  pcall {wviewer::zoom_to $tok {0 {x1 100 x2 10k}}}
+  shx 1
+  check "MX11 Shared X switched on while the logarithmic first strip shows 100 Hz to 10 kHz (a zoom, the powers 2 to 4): the linear strip below takes that window, 100 to 1e4, not the powers as values" \
+    [same_wins [xw] {{2 4} {100 1e4}}] 1
   shx 0
 
   # ==========================================================================

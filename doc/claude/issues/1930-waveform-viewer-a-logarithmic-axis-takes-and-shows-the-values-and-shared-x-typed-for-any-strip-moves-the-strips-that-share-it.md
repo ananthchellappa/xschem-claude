@@ -1,6 +1,6 @@
 # 1930 — Waveform Viewer: a logarithmic axis takes and shows the values themselves, and with Shared X on an X typed for any strip moves every strip that shares it
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=9`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=11`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
 user on the afternoon of 2026-12-06 and built in its fourth round. Both are about Graph >
@@ -146,6 +146,26 @@ The strips of its subwindow move together. One undo step."
 - **Log X and Shared X together**: the limits are values, as in Part A. A Log X tick
   given in the dialog of any strip goes to every strip of the subwindow with the X, as
   the Linear/Log choice of the axis menu already does.
+- **A logarithmic and a linear strip in one subwindow** (after landing; on an AC plot
+  Graph > `Split Strip` gives the new strip a linear X beside the logarithmic one). The
+  typed range reaches every strip in THAT strip's own unit: X min `1k`, X max `1meg` typed
+  in the dialog of either strip shows 1 kHz to 1 MHz on both, the logarithmic strip
+  storing the powers 3 and 6 and the linear one 1e3 and 1e6; the dialog opened on either
+  afterwards reads `1e3` and `1e6`. One step; `u` and `U` put both strips back and
+  forward exactly. One end typed alone and an emptied end go the same way. A value that
+  cannot stand on a logarithmic strip of the subwindow (zero or less, typed for the
+  linear strip) refuses the `OK` as a whole and nothing moves: `X min: '0' cannot be a
+  limit of strip 0, which shares this X (Shared X Axis is on) and is logarithmic: such
+  an axis has no zero and no negative values. Type a value above zero such as 1, 1k or
+  1meg, or leave the field blank for an automatic axis.` The typed commands do the same
+  (`wviewer::axes_apply: x1 '0' cannot be an end of strip 0, which shares this X and is
+  logarithmic: ...`). As it landed, the first cut wrote the typed strip's NUMBERS into
+  every strip: typed for the linear strip, the logarithmic one got 1e3 and 1e6 as powers
+  and went blank (found by the rehearsal of the look steps). The same hand-over of the
+  window, not the numbers, now holds when Shared X is switched on and after `u` and `U`
+  (`wviewer::shared_graphs`, `wviewer::sharedx_keep`, `wviewer::x_unit`): before, a
+  linear strip below a logarithmic first strip showed the powers as values (`0 .. 12`
+  for a sweep to 1e12), on the build before this round as well. Rows MX1 to MX11.
 - **Shared X switched on while the strips show different X windows** is not changed:
   the strips take the window the first strip shows, each keeps its own stored one, and
   switching Shared X off gives each its own back.
@@ -216,10 +236,19 @@ Shared X the range is in every strip of the subwindow).
 - **One end automatic, the other fixed, is not shown as such** (issue 1927's limit): a
   stored zero that Log ticked makes automatic leaves the axis fitted whole, with the
   other end kept in the model.
-- **Strips of one subwindow with different X scales under Shared X** (one Log X, one
-  linear, reachable only by ticking Log X while Shared X is off and switching it on
-  afterwards): a limit typed for a strip is stored in that strip's unit, and the other
-  strip reads the same stored number in its own scale, as Shared X always did.
+- **The engine's own gestures in a subwindow with a logarithmic and a linear X, older**
+  (measured on this build and on the Tcl before this round, `/home/analog/gbs15/R5/W/x1.tcl`,
+  `logs/x1_old.out`, `logs/x1_new.out`): a right-button box writes the same numbers onto
+  every strip, so the strip of the other scale is misplaced (a box on the logarithmic
+  strip puts the linear one on the powers, `1.5 .. 2.7`; a box on the linear strip gives
+  the logarithmic one `249814 .. 457294` as powers: blank). The same on both builds; the
+  drag on the axis numbers is the engine's too and was not measured. `u` takes it back,
+  and Fit shows both whole. NOT the same as before: the wheel's X zoom and X pan go
+  through the stored range, so since the repair above the strip of the other scale
+  shows the same window as the first (before, the first strip's numbers). Open 11.
+- **`Split Strip` on an AC plot gives the new strip a linear X**, and the strip it was
+  split from keeps Log X and gets its window stored (`0 12`). Older: the same on the Tcl
+  before this round (`u2.tcl`, `logs/u2_old.out`). Open 10.
 - `wviewer::apply_range` takes no undo point, with Shared X as without (issue 1927's
   limit); the wheel's Y pan calls it.
 - With Shared X on, the X each strip of the subwindow stored for itself before is
@@ -259,3 +288,10 @@ Shared X the range is in every strip of the subwindow).
    alternative: refuse the tick with a sentence.
 9. **The words** of the new sentences (quoted above), and of the command
    `wviewer::log_plain_powers`.
+10. **`Split Strip` on an AC plot** (older, not built): the new strip comes up with a
+    linear X beside the logarithmic one it was split from. The alternative: the new strip
+    takes the axis kind of the strip it was split from.
+11. **A box zoom or a drag on the axis numbers in a subwindow with a logarithmic and a
+    linear X** (older, not built): the engine writes one pair of numbers onto every
+    strip, which misplaces the strip of the other scale. The alternative: the viewer
+    converts the window for such a strip after the gesture, as the typed doors now do.

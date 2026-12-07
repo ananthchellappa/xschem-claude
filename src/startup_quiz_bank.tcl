@@ -1183,8 +1183,9 @@ startup_quiz::add wv-axes-shared-x {
   why {The strips of a subwindow share one X, so the dialog of any of them sets it:
        all move together, one u puts all of them back, and each still shows that
        window when Shared X Axis is switched off. The Y fields typed in the same OK
-       are that strip's alone. Another subwindow keeps its own X.}
-  proof {[P_body ::wviewer::axes_write {set Gt [dict replace $Gt x1 [wviewer::dget $G x1 {}] x2 [wviewer::dget $G x2 {}]]}]
+       are that strip's alone. Another subwindow keeps its own X. A logarithmic
+       and a linear strip in one subwindow both show the values typed.}
+  proof {[P_body ::wviewer::axes_write {wviewer::x_unit [wviewer::dget $G x1 {}] $lgG $lgT}]
          && [P_body ::wviewer::axes_write {wviewer::sharedx_keep $gsn $keep 0 1}]
          && [P_body ::wviewer::axes_load {wviewer::shared_graphs [wviewer::layout_for $token]}]}
 }

@@ -689,7 +689,18 @@ and the input-binding table already do everything the RMB path needs).
   step, and each still shows that window when Shared X is switched off.
   `wviewer::apply_range` does the same with no step, and `wviewer::zoom_to`
   gives an X window named for one strip to the strips of its subwindow that
-  the command does not name (`wviewer::zoom_wins_shared`).
+  the command does not name (`wviewer::zoom_wins_shared`). EACH STRIP IN ITS
+  OWN UNIT (after landing): a subwindow may hold a logarithmic and a linear
+  X (Split Strip on an AC plot), and what is shared is the WINDOW, not the
+  stored numbers: `wviewer::shared_graphs`, `wviewer::sharedx_keep`,
+  `wviewer::axes_write`, `wviewer::apply_range` and
+  `wviewer::zoom_wins_shared` hand a strip of the other scale the first
+  strip's ends through `wviewer::x_unit` (the power of ten of a value, ten to
+  a power). A value typed for a linear strip that has no place on a
+  logarithmic strip of its subwindow (zero or less) is refused whole
+  (`wviewer::axes_judge`'s `logother`, with the strips from
+  `wviewer::sharedx_logs`). The engine's own box and axis drag still write
+  one pair of numbers onto every strip.
   The number stored for a linear axis, shown when the dialog is opened again, written
   to the log and handed to the engine is the scientific spelling of what was
   typed (`50u` is `50e-6`), never the suffix: the engine's own reader of a

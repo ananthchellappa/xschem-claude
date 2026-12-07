@@ -514,3 +514,102 @@ session has no Command window in that launch form) and the same exit code on bot
 (`logs/raw_test_ciw*_new.log`, `..._ckp.log`). So they say nothing about this change
 either way; how the full regression runs them was not looked at. The full regression and
 `test_wave_markers` were not run.
+
+## After landing (the rehearsal's finding A, `/home/analog/gbs15/driver/try_cards4_rehearsal.md`)
+
+Copy `/home/analog/g5w` on top of `c71d44ea3`, uncommitted; probes and logs in
+`/home/analog/gbs15/R5/W/`. Started 19:32 (6 December 2026). Changed:
+`src/wave_viewer.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_wave_axes_dialog_1927.tcl`, the issue file, the spec, this receipt.
+
+**What was seen, and the cause.** On the AC bench, Graph > `Split Strip` gives the new
+strip a linear X beside the logarithmic one. With Shared X on, `1k` and `1meg` typed in
+the dialog of the linear strip put `1e3 .. 1e6` on the logarithmic strip too, as powers:
+blank. Cause, mine: `wviewer::axes_write` wrote the typed strip's stored NUMBERS into
+every strip of the subwindow (and `wviewer::shared_graphs` hands every strip the first
+strip's numbers), where a stored end is a power of ten on a logarithmic strip and the
+value on a linear one. Reproduced on the fixture before the repair (`x1.tcl`, first run:
+both strips `rect[1e3 1e6]`, the dialog of the logarithmic strip reading `10^1e3`).
+
+**The undo "miss" was no miss of the undo point.** `u` restored exactly what both strips
+showed and stored before `OK`. The second strip showed `0 .. 12` before `OK` already:
+the Shared X toggle had handed the linear strip the first strip's stored numbers (the
+powers 0 and 12) as values, and the toggle is no undo step; the rehearsal compared with
+the strips as they were before the toggle (`1 .. 1e+12`). Its own output says so (the
+dialog of that strip read `0` and `12` before the typing), and `u2.tcl` on the Tcl
+before this round shows the toggle doing the same there (`logs/u2_old.out`, step 3: `g1
+X 0..12 logx=0`): older, and the same unit mix-up as the defect. What WAS wrong after
+`u`: `U` gave the linear strip the first strip's numbers (`rect[3 6]`), through
+`wviewer::sharedx_keep`, which `wviewer::state_apply` asks after `u` and `U`.
+
+**Built.** What is shared is the window, each strip storing it in its own unit:
+`wviewer::x_unit` (pure: a stored end of one X scale as the other scale stores the same
+place; {} when it has none), used by `wviewer::shared_graphs` (what is drawn),
+`wviewer::sharedx_keep` (the toggle switched on, and what `u` and `U` hand the strips),
+`wviewer::axes_write` (the model of every strip, and an end carried as shown),
+`wviewer::apply_range` and `wviewer::zoom_wins_shared`. A value typed for a linear
+strip that has no place on a logarithmic strip of its subwindow refuses the change
+whole: `wviewer::axes_judge` takes those strips as a fourth argument
+(`wviewer::sharedx_logs`) and answers `logother` with the strip; the dialog and the two
+commands say it in a sentence that names the strip. One undo step, as before.
+
+**After, on the fixture** (`logs/x1_new.out`): M1 typed for the linear strip: `s0
+rect[3 6] model[3 6]`, `s1 rect[1e3 1e6] model[1e3 1e6]`, both dialogs read `1e3 1e6`;
+M2 `u` both as before; M3 `U` both again; M4 the same typed for the logarithmic strip;
+M6 X min `0`: refused, nothing moved; M7 one end alone; M9 an emptied end; M11 to M13 the
+three commands; M14 `apply_range` with `0`: refused.
+**In the user's form** (`start.sh test_ac u2.tcl`, the rehearsal's steps; `logs/u2_new.out`):
+Split Strip: `g0 {out} X 0..12 logx=1`, `g1 {minus} X 1..1e+12 logx=0`; Shared X on: g1
+stays on `1..1e12`; `1k`, `1meg` typed in the new strip, OK: `g0 X 3..6 stored[3 6]`, `g1
+X 1e3..1e6 stored[1e3 1e6]`, depth 2 to 3; the dialog of strip 0 reads `1e3 1e6`; `u`:
+exactly the strips before OK; `U`: after OK again; X min `0`: the sentence (its label
+476x144, the OK button's lower edge at 1069 of 1080). Only 1920x1080 was driven. No
+autosave file.
+
+**The other things that move X together, a logarithmic and a linear strip under Shared
+X** (`x1.tcl` on the Tcl of `2100f4ecc` and now):
+
+| gesture | before the round | now |
+|---|---|---|
+| right-button box on the logarithmic strip | every rect gets the box's numbers: the linear strip on `1.5 .. 2.7` | the same: OLDER, not cured (Open 11) |
+| box on the linear strip | the logarithmic strip gets `249814 .. 457294` as powers: blank | the same: older, not cured |
+| drag on the axis numbers | not measured (the engine's, as the box) | not measured |
+| Ctrl+Shift wheel, Shift wheel (through the stored range) | the linear strip on the first strip's numbers (`0.3 .. 5.1`) | the first strip's window in its own unit (`1.99 .. 125.8k`): changed by the repair, not asked for |
+| Fit | both whole | both whole |
+| Shared X switched on over a zoomed logarithmic first strip | the linear strip on the powers | the window (`31.5 .. 554`): changed by the repair (`U` needs it) |
+
+**`Split Strip` giving a linear X on an AC plot is older** (`logs/u2_old.out`, step 2, the
+same strips on the Tcl of `2100f4ecc`): Open 10 of the issue, not built.
+
+**Rows** (in `test_wave_axes_dialog_1927`): MX1 to MX3 on both arms (`wviewer::x_unit`,
+`wviewer::shared_graphs`, `wviewer::axes_judge` with a logarithmic strip sharing the X,
+`wviewer::sharedx_keep`), MX4 to MX11 on the display arm (a Log X strip and a linear
+strip, Shared X on: `1k`/`1meg` typed in each strip's dialog in turn, both dialogs
+reading the values, `u` and `U` reading both strips' rects and models; a zero typed:
+refused, nothing moved, no step, no line, the two commands 0; one end alone; an emptied
+end; the three commands; the toggle over a zoomed logarithmic strip). A leg of LG5 moved
+(its fixture pair is a logarithmic and a linear strip: the window named for the linear
+one is powers on the other). Seen red on `c71d44ea3` (that commit's `wave_viewer.tcl` as
+share directory): `logs/ckp_1927_disp.log` `13 FAILED (207 passed)`: LG5, MX1 (2), MX2,
+MX3, MX5 (2), MX6 to MX11; `logs/ckp_1927_--nogui.log` `5 FAILED (72 passed)`. MX4 is
+the fixture. No line of the repair was taken out one at a time.
+
+**Quiz**: the proof of `wv-axes-shared-x` follows the changed line of
+`wviewer::axes_write`, and its explanation says a logarithmic and a linear strip both
+show the values typed.
+
+**What ran after the last edit of code and suites** (each suite alone, both arms,
+`fam.sh`; `/home/analog/gbs15/R5/W/logs/fam_b.sum`; without a display / with one), all
+`PASS ... RESULT: ALL PASS`: `test_wave_axes_dialog_1927` 77 / 220, and on the display
+arm three times in a row (220 each); `test_ase_saved_results_1705` 79 / 92 (its fence
+SVR-D1 scans the viewer for the word `log_file`: the repair does not use it);
+`test_wave_fit_zoom_undo_1922` 40 / 161; `test_wave_grid` 510 / 764; `test_wave_viewer`
+59 / 535; `test_wave_subwindows` 302 / 610; `test_wave_axis_zoom` 200 / 371;
+`test_startup_quiz` 342 / 427; `test_issue_stamp` 102 / 102. `tclsh
+tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. The full regression and
+`test_wave_markers` were not run. Written 19:46.
+
+**Not done, or not measured**: the drag on the axis numbers in a mixed subwindow; the
+1366x768 screen in the user's form for this repair; no line of the repair was taken out
+one at a time. Issue 1930: what it does now (Part B), Limits (the engine's gestures,
+Split Strip), Open 10 and 11, stamp `open=11`.
