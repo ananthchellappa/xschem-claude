@@ -3092,10 +3092,10 @@ proc op_annot::_assert_saveable {} {
     ## sheet (quiet_walk_sentence, src/xschem.tcl). It names the one cure that
     ## always works, File > Save, and carries no proc name and no issue number:
     ## it is shown to a user in an alert.
-    set msg "This sheet has unsaved edits that are not in an autosave file (the\
- autosave backup is off). This command goes down into the blocks and reads the\
- sheet again on the way back, which would lose the edits. Save the sheet first\
- (File > Save), then run it again. Nothing was changed."
+    set msg "This sheet has unsaved edits, and the autosave backup is off. This\
+ command goes down into the blocks and reads the sheet again on the way back,\
+ which would lose the edits. Save the sheet first (File > Save), then run it\
+ again. Nothing was changed."
     catch {set msg [::quiet_walk_sentence]}
     return -code error $msg
   }

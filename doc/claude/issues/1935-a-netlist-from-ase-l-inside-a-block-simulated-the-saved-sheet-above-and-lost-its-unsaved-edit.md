@@ -126,17 +126,19 @@ turns red and reads `Status: Error`, after `Recreate` as after `Netlist and Run`
 next `Recreate` that writes its netlist gives the segment back as it was
 (`/home/analog/gbs15/R4/U/r1c_new_recreate_aboff.log`).
 
-1. *The sheet shown has unsaved edits that no autosave file holds* (the autosave is off,
-   or the file cannot be written). With the autosave on, the trip first writes the
+1. *The sheet shown has unsaved edits, and the autosave is off or its file does not hold
+   them* (it could not be written). The words are true in both cases: with the autosave
+   switched off after an edit, the edit is in a file, and the way back would still not
+   read it. With the autosave on, the trip first writes the
    autosave file from the sheet as it is on screen (`xschem backup write`, the verb every
    edit writes it with), so an edit made while the autosave was off is carried like any
    other. It carries the sheet only when the engine then names the level shown (`xschem
    get unsaved_levels`); otherwise:
 
-   > ase: 'blk.sch' has unsaved edits that are not in an autosave file (the autosave backup is
-   > off, or the file could not be written). Netlisting the design from here leaves this sheet
-   > and comes back, which would lose them. Save this sheet first (File > Save), then press it
-   > again. Nothing was changed.
+   > ase: 'blk.sch' has unsaved edits, and the autosave backup is off or its file does not
+   > hold these edits. Netlisting the design from here leaves this sheet and comes back, which
+   > would lose them. Save this sheet first (File > Save), then press it again. Nothing was
+   > changed.
 
    Before the close pass this sentence said "or switch the autosave on (type: set
    autosave_backup 1 ...) and press it again", and doing exactly that lost the edit: the
@@ -218,6 +220,19 @@ The suite's header names which rows are red without the change and which are gua
   the autosave off, edit again, switch it on, Ctrl-x, Ctrl-e: the second edit is off the
   sheet (row Q's note Q5). The trip is asked from inside the block, after that descend,
   and has nothing left to carry; the write that protects the sheet SHOWN cannot reach it.
+- **A sheet edited while the autosave was off, with ANOTHER session's autosave file beside
+  it, the autosave on again, then the netlist asked from that sheet** (the second reader's
+  second look, T1, `/home/analog/gbs15/R4/Uv/second/FC.tcl`, row 4c, measured through a
+  walk; the trip writes the file of the sheet shown with the same verb): the write before
+  the trip replaces that foreign file with the sheet in the window. The first commit of
+  this issue did not write there. The editor's own next edit with the autosave on
+  overwrites the file the same way. A foreign file beside a clean sheet is untouched (row
+  4d, and row G1 of the suite).
+- **Not measured in the second reading:** two windows on one cell after the close pass
+  (the reader's fixture stalled on the question the editor asks when a second window opens
+  a cell that has unsaved edits in the first; row W1 of the suite opens the second window
+  by script, where no question is asked); an untitled sheet; a 1366x768 screen (no dialog
+  of this issue is involved; the status segment was read on 1920x1080).
 - **Two windows on one cell share one autosave file** (older; the second reader's finding
   6, `/home/analog/gbs15/R4/Uv/FB2.tcl`, rows F4a to F4h): window 1 edits the top and goes
   into the block; a second window on the same cell opens the saved sheet and makes an edit
@@ -245,8 +260,10 @@ For the user to decide.
 4. **From inside a block, a bench with unsaved edits is simulated without device OP save
    cards** (the second reader's finding 4, measured: `/home/analog/gbs15/R4/Uv/FB_new.out`
    row A1, `n_new_newwin.log`). The Command window, and nothing else, says "ASE: no device
-   OP save cards were added — this schematic has unsaved edits ... (issue 0632, ruling
-   pending). Save the schematic, then netlist again." Before this issue the saved bench
+   OP save cards were added — this schematic has unsaved edits, and walking a dirty sheet
+   rewrites the `~` autosave backups of ancestor cells you never touched. Save the
+   schematic, then netlist again." (Until the text pass it also carried "(issue 0632,
+   ruling pending)"; the rest is word for word.) Before this issue the saved bench
    was netlisted, with its cards. It is what a netlist at the design's own level has always
    done on an edited bench. Since issue 1936 the walk keeps such edits, so the older
    refusal of issue 0632 could be lifted; it is not lifted here.

@@ -420,3 +420,51 @@ suites' scratch area, which they remove: `find . -name '*~.sch'` is empty):
  M tests/headless/test_walk_keeps_unsaved_edit_1936.tcl
 ?? doc/claude/left_1915_batch/CREW_BRIEF.md
 ```
+
+## Text pass (after the reader's second look; words only, no behaviour changed)
+
+2026-12-06, 17:30 to the hand-back, on top of the checkpoint `4e0a3577f`, uncommitted. The
+sentences above this section are as they stood at their own pass; these are the last.
+
+| where | at `4e0a3577f` | now |
+|---|---|---|
+| the walks' one sentence (`quiet_walk_sentence`), said by `traversal`, the two PDK walks and the walk behind the OP saving | `<cell>` has unsaved edits that are not in an autosave file (the autosave backup is off, or the file could not be written). This command goes down into the blocks and reads the sheet again on the way back, which would lose the edits. Save the sheet first (File > Save), then run it again. Nothing was changed. | `<cell>` has unsaved edits, and the autosave backup is off or its file does not hold these edits. This command goes down into the blocks and reads the sheet again on the way back, which would lose the edits. Save the sheet first (File > Save), then run it again. Nothing was changed. |
+| in front of it, `traversal` typed at the prompt | `traversal: ` | nothing |
+
+What stands in front of the sentence, checked for each walk, typed and from the menu:
+
+| door | typed at the prompt | from the menu: the alert | from the menu: the Command window line |
+|---|---|---|---|
+| `traversal` | nothing | (no menu entry) | |
+| SKY130 > `Create FET .save file` (`sky130_save_fet_params`) | nothing | nothing | `Create FET .save file: ` |
+| the IHP workarea's `Create FET and BIP .save file` (`sg13g2_save_params`) | nothing | nothing | `Create FET and BIP .save file: ` |
+| Simulation > Graphs > `Create device OP .save file` (`op_annot::write_save_file`) | nothing | nothing | `Create device OP .save file: ` |
+
+- The words "are not in an autosave file" were untrue when the edit had been made with the
+  autosave on and the autosave switched off after it; the new words are true in both cases
+  the sentence is said in (the autosave off, or a file that could not be written).
+- The suite's `says_save` now reads the opening words (the sheet's name first, nothing in
+  front, the reason as above) for every door, and refuses a proc's name anywhere in the
+  sentence, `traversal` included.
+- Issue 1936: the sentence as it now reads; Limits gained the reader's T1 (a foreign
+  autosave file beside a sheet edited while the autosave was off is replaced by the write
+  before the walk; the first commit refused that case) and what the second reading did not
+  measure (two windows on one cell, an untitled sheet, 1366x768).
+
+**What I ran in the text pass**, one suite at a time, `nice -n 15 ionice -c 3`, `PDK` unset,
+`AUDIT_DISPLAY=private`, through `tests/headless/run_suites.sh`, all after the last edit of
+a product file, a suite or an issue file (`/home/analog/gbs15/R4/U/runs/verdicts.txt`, tag
+`tx`). The full regression was not run.
+
+| suite | without a display | display arm |
+|---|---|---|
+| `test_ase_netlist_in_block_unsaved_1935` | ALL PASS (28 checks) | ALL PASS (32 checks) |
+| `test_walk_keeps_unsaved_edit_1936` | ALL PASS (110 checks) | ALL PASS (160 checks) |
+| `test_op_save_walk_keeps_mode_1926` | ALL PASS (48 checks) | ALL PASS (78 checks) |
+| `test_ase_core` | ALL PASS (695 checks) | ALL PASS (695 checks) |
+| `test_startup_quiz` | ALL PASS (334 checks) | ALL PASS (419 checks) |
+| `test_issue_stamp` | ALL PASS (102 checks) | ALL PASS (102 checks) |
+
+The sentences as the product printed them in these runs are in
+`runs/t_new_1935_nogui.out` (note Q1) and `runs/t_new_1936_disp.out` (note X1, the
+hierarchy list). `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.

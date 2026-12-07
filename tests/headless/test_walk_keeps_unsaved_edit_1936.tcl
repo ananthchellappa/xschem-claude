@@ -437,11 +437,13 @@ group I {
 # =============================================================================
 # X  no autosave file to read: every door refuses, and changes nothing
 # =============================================================================
-# A sentence shown to a user: it names File > Save as the cure, and carries no proc name, no
-# issue number and no setting to type (`traversal:` in front is the command the user typed).
+# A sentence shown to a user: it opens with the sheet's name and nothing in front (no proc
+# name, typed or not), says why in words true in both cases it is said in, names File > Save
+# as the cure, and carries no issue number and no setting to type.
 proc says_save {msg} {
-    return [expr {[string match {*Save the sheet first (File > Save)*} $msg] && [string match {*unsaved*} $msg]
-                  && ![regexp {::|_sch_expand|_params|issue [0-9]|autosave_backup} $msg]}]
+    return [expr {[regexp {^[A-Za-z0-9_]+\.sch has unsaved edits, and the autosave backup is off or its file does not hold these edits\. } $msg]
+                  && [string match {*Save the sheet first (File > Save)*} $msg]
+                  && ![regexp {::|_sch_expand|_params|traversal|issue [0-9]|autosave_backup} $msg]}]
 }
 proc refused {cell r} {
     set msg [lindex $r 1]

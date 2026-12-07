@@ -5536,10 +5536,10 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
 proc quiet_walk_sentence {} {
   set cell {This sheet}
   catch {set cell [file tail [xschem get schname]]}
-  return "$cell has unsaved edits that are not in an autosave file (the autosave backup is\
- off, or the file could not be written). This command goes down into the blocks and reads the\
- sheet again on the way back, which would lose the edits. Save the sheet first (File > Save),\
- then run it again. Nothing was changed."
+  return "$cell has unsaved edits, and the autosave backup is off or its file does not hold\
+ these edits. This command goes down into the blocks and reads the sheet again on the way\
+ back, which would lose the edits. Save the sheet first (File > Save), then run it again.\
+ Nothing was changed."
 }
 proc quiet_walk_refusal {} {
   if {[catch {xschem get modified} m] || $m ne {1}} { return {} }
@@ -5648,7 +5648,7 @@ proc traversal {{only_subckts 1} {all_hierarchy 1}} {
   # Issue 1936: a sheet with unsaved edits that no autosave file holds is not walked (the way
   # back would read the saved sheet); refused here, before anything is set or moves.
   set why [quiet_walk_refusal]
-  if {$why ne {}} { return -code error "traversal: $why" }
+  if {$why ne {}} { return -code error $why }
   set save_keep $keep_symbols
   set save_level [xschem get currsch]
   # Issue 1926: this walk goes down quietly too (`xschem descend 1 6` in hier_traversal), so

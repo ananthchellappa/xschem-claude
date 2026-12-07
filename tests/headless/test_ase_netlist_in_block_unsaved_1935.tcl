@@ -469,8 +469,8 @@ group Q {
     set a [qstate]
     set rc [catch {ase::with_design_current $::TOP [list nl_write]} msg]
     puts "note: Q1 the sentence: $msg"
-    check "Q1 A BLOCK EDITED WHILE THE AUTOSAVE WAS OFF, the netlist asked from it: REFUSED before anything moves; the sentence names the sheet and File > Save, and no setting to type and no issue number (before: {where; R3; R1; modified; autosave files}; raised; names blk.sch; says File > Save; names a setting or an issue; netlist written; after)" \
-        [list $a $rc [string match {*blk.sch*} $msg] [string match {*Save this sheet first (File > Save)*} $msg] [regexp {autosave_backup|issue [0-9]} $msg] [file exists $NL] [qstate]] \
+    check "Q1 A BLOCK EDITED WHILE THE AUTOSAVE WAS OFF, the netlist asked from it: REFUSED before anything moves; the sentence names the sheet, says why in words true with the autosave off and with a file that does not hold the edits, names File > Save, and no setting to type and no issue number (before: {where; R3; R1; modified; autosave files}; raised; names blk.sch and why; says File > Save; names a setting or an issue; netlist written; after)" \
+        [list $a $rc [string match {ase: 'blk.sch' has unsaved edits, and the autosave backup is off or its file does not hold these edits. *} $msg] [string match {*Save this sheet first (File > Save)*} $msg] [regexp {autosave_backup|issue [0-9]} $msg] [file exists $NL] [qstate]] \
         {{{1 blk.sch 0} 0 1k 1 {}} 1 1 1 0 0 {{1 blk.sch 0} 0 1k 1 {}}}
     # the step the older sentence named: the autosave on, the press again
     set ::autosave_backup 1

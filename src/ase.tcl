@@ -22395,10 +22395,12 @@ proc ase::op_cards_capture {state netlistpath} {
   # provisional in doc/claude/issues/0633-*.md.
   if {[ase::design_is_dirty]} {
     ase::op_cards_note_refusal $netlistpath   ;# 0635: ONE sentence, not two
+    ## Text pass of issues 1935 and 1936: the sentence no longer carries the
+    ## issue number and the words about a ruling. A user reads it, now also after
+    ## a netlist asked from inside a block; the rest is word for word.
     ase::echo "ASE: no device OP save cards were added — this schematic has\
  unsaved edits, and walking a dirty sheet rewrites the `~` autosave backups of\
- ancestor cells you never touched (issue 0632, ruling pending). Save the\
- schematic, then netlist again." error
+ ancestor cells you never touched. Save the schematic, then netlist again." error
     return {}
   }
   if {[catch {::op_annot::save_cards} block]} {
@@ -22872,11 +22874,10 @@ proc ase::with_design_current {dpath script} {
     if {!$ab || !$shown} {
       set cellname {this sheet}
       catch {set cellname [file tail [xschem get schname]]}
-      return -code error "ase: '$cellname' has unsaved edits that are not in an\
- autosave file (the autosave backup is off, or the file could not be written).\
- Netlisting the design from here leaves this sheet and comes back, which would\
- lose them. Save this sheet first (File > Save), then press it again. Nothing\
- was changed."
+      return -code error "ase: '$cellname' has unsaved edits, and the autosave\
+ backup is off or its file does not hold these edits. Netlisting the design\
+ from here leaves this sheet and comes back, which would lose them. Save this\
+ sheet first (File > Save), then press it again. Nothing was changed."
     }
   }
 

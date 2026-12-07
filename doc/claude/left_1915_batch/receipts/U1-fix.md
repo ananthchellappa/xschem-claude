@@ -274,3 +274,30 @@ asked from a flagged sheet writes that sheet's autosave file once more before it
 (the bytes it held when the last edit was written; rows T, B and Q read them).
 
 The runs of the close pass are at the end of `U2-fix.md`.
+
+## Text pass (after the reader's second look; words only, no behaviour changed)
+
+2026-12-06, 17:30 to the hand-back, on top of the checkpoint `4e0a3577f`, uncommitted. The
+sentences above this section are as they stood at their own pass; these are the last.
+
+| where | at `4e0a3577f` | now |
+|---|---|---|
+| `ase::with_design_current`, the sheet shown is flagged and the trip cannot carry it | ase: '`<cell>`' has unsaved edits that are not in an autosave file (the autosave backup is off, or the file could not be written). Netlisting the design from here leaves this sheet and comes back, which would lose them. Save this sheet first (File > Save), then press it again. Nothing was changed. | ase: '`<cell>`' has unsaved edits, and the autosave backup is off or its file does not hold these edits. Netlisting the design from here leaves this sheet and comes back, which would lose them. Save this sheet first (File > Save), then press it again. Nothing was changed. |
+| `ase::op_cards_capture`, a netlist of a bench with unsaved edits (older; now also reached from inside a block) | ASE: no device OP save cards were added — this schematic has unsaved edits, and walking a dirty sheet rewrites the `~` autosave backups of ancestor cells you never touched (issue 0632, ruling pending). Save the schematic, then netlist again. | ASE: no device OP save cards were added — this schematic has unsaved edits, and walking a dirty sheet rewrites the `~` autosave backups of ancestor cells you never touched. Save the schematic, then netlist again. |
+
+- The first said the edits "are not in an autosave file" also when they were in one and the
+  autosave had been switched off after the edit. The new words are true in both cases the
+  sentence is said in.
+- The second lost its issue number and the words about a ruling; the rest is word for
+  word. Row C12 of `test_ase_core` quoted the issue number: it now reads the cure
+  ("Save the schematic, then netlist again.") and that neither the number nor the word
+  "ruling" is there.
+- The sentence for a sheet above (the one that names the setting) is unchanged; the reader
+  measured it right to depart.
+- Row Q1 of the suite reads the opening words of the first sentence.
+- Issue 1935: both sentences as they now read (the refusal, and Open 4); Limits gained the
+  reader's T1 (a foreign autosave file beside a sheet edited while the autosave was off is
+  replaced by the write before the trip) and what the second reading did not measure (two
+  windows on one cell, an untitled sheet, 1366x768).
+
+The runs of the text pass are at the end of `U2-fix.md`.

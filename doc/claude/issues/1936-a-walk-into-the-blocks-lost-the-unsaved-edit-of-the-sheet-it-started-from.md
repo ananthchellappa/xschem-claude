@@ -105,13 +105,18 @@ makes a walk lose an edit (rows X2, X6).
 (`quiet_walk_sentence`); it names File > Save, and carries no proc name, no issue number
 and no setting to type:
 
-> tb_charge_pump.sch has unsaved edits that are not in an autosave file (the autosave backup
-> is off, or the file could not be written). This command goes down into the blocks and reads
-> the sheet again on the way back, which would lose the edits. Save the sheet first (File >
-> Save), then run it again. Nothing was changed.
+> tb_charge_pump.sch has unsaved edits, and the autosave backup is off or its file does not
+> hold these edits. This command goes down into the blocks and reads the sheet again on the
+> way back, which would lose the edits. Save the sheet first (File > Save), then run it
+> again. Nothing was changed.
 
-- Typed at the prompt: the Command window prints it under the command, with `traversal:`
-  in front (the command the user typed), where every error of a typed command goes.
+The words are true in both cases it is said in: the autosave off (an edit made before it
+was switched off is in a file, and the way back would still not read it), and a file that
+could not be written.
+
+- Typed at the prompt: the Command window prints it under the command, where every error
+  of a typed command goes, with nothing in front (until the text pass `traversal` put its
+  own name there).
 - From a menu: an alert (the user is looking at the design window, not at the Command
   window) and a line in the Command window with the entry's label in front (the alert is
   gone after OK). The two PDK entries did not catch an error before; they now do as
@@ -178,6 +183,17 @@ now; they still read the autosave file from the disk. The tip of the day
   the user's way back up takes. When the last edit was made with the autosave on the bytes
   are the ones the file held (the rows compare them); when it was made with the autosave
   off the first write is what brings the edit into the file. Nothing removes the file.
+- **A sheet edited while the autosave was off, with ANOTHER session's autosave file beside
+  it, the autosave on again, then a walk** (the second reader's second look, T1,
+  `/home/analog/gbs15/R4/Uv/second/FC.tcl`, row 4c): the write before the walk replaces
+  that foreign file with the sheet in the window. The first commit of this issue refused
+  this case and left the file. The editor's own next edit with the autosave on overwrites
+  it the same way. A foreign file beside a clean sheet is untouched (row 4d).
+- **Not measured in the second reading:** two windows on one cell (the reader's fixture
+  stalled on the question the editor asks when a second window opens a cell that has
+  unsaved edits in the first); an untitled sheet after the close pass (before it:
+  `/home/analog/gbs15/R4/U/P3.tcl`, walked with its edit kept); a 1366x768 screen (the
+  alert was read there by the fix agent, `r2d_new_cp_opsave_aboff_1366.log`).
 - On a sheet with NO unsaved edit the limit of issue 1926 stands: the quiet way back reads
   the wires as the saved file holds them, where an ordinary load would tidy them. A sheet
   with unsaved edits is read from its autosave file, which holds the wires exactly as the

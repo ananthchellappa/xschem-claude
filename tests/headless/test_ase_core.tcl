@@ -1727,8 +1727,10 @@ check "C12 a dirty sheet leaves the cache empty" \
   [cx {ase::op_cards_for $netlist_text}] {}
 check "C12 the refusal is reported and names the unsaved edits" \
   [c_echoed {*unsaved*}] 1
-check "C12 the refusal points at the open ruling (issue 0632)" \
-  [c_echoed {*0632*}] 1
+check "C12 the refusal names the cure, and carries no issue number and no word\
+ about a ruling (a user reads it; text pass of issues 1935 and 1936)" \
+  [list [c_echoed {*Save the schematic, then netlist again.*}] \
+        [c_echoed {*0632*}] [c_echoed {*ruling*}]] {1 0 0}
 set deckC12 [$render $stC $netlist_text]
 check "C12 the deck carries no device cards after a refusal" \
   [llength [c_cards $deckC12]] 0
