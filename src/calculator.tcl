@@ -17940,7 +17940,9 @@ proc calc::restore_layout_body {} {
     variable geom
     variable sashfont
 
-    if {$geom ne {}} {catch {wm geometry .calc $geom}}
+    # issue 1955: a place saved on a larger screen is brought inside this one
+    # (the size is kept; geom_inside_screen in xschem.tcl).
+    if {$geom ne {}} {catch {wm geometry .calc [geom_inside_screen .calc $geom]}}
     # ⚠ A SAVED SASH IS ONLY VALID AT THE FONT IT WAS MEASURED AT.  An unstamped
     # entry (saved before this feature existed) is the shipped font, which is
     # what `calc::font_size` answers with nothing chosen -- so the common case

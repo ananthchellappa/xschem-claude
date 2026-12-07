@@ -1944,6 +1944,12 @@ proc slickprop::edit_form {txtlabel} {
   if {[info exists ::slickprop_geometry] && $::slickprop_geometry ne {}} {
     catch {wm geometry .dialog $::slickprop_geometry}
   }
+  # issue 1955: the form opens by the pointer (or where it was last time); near
+  # an edge of the screen that put `OK` past it. Brought inside, once, here.
+  # A place by the pointer is the program's: any part past an edge is brought
+  # in. A place the user left the form at in this session has the tolerance.
+  catch {place_inside_screen .dialog 1 [expr {[info exists ::slickprop_geometry] \
+      && $::slickprop_geometry ne {} ? [screen_tolerance] : 0}]}
 
   # mouse-wheel scrolling over the field area (X11 buttons 4/5 + Win/Mac wheel)
   bind .dialog <Button-4>   {.dialog.fa.c yview scroll -1 units}

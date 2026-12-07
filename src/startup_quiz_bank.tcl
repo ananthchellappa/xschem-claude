@@ -697,6 +697,49 @@ startup_quiz::add already-open-sees-above {
          && [P_body already_open_words {went down from it into a block}]
          && [P_has src/xinit.c {int sheet_open_where(}]}
 }
+startup_quiz::add window-saved-place-inside-screen {
+  type tf  kind shipped  topic {Windows and tabs}
+  q   {A window whose remembered place lies past the edge of the screen you are on now
+       (it was saved on a larger one) opens inside the screen, at the size it had.}
+  ok  true
+  why {The place a schematic window, a Waveform Viewer or the Calculator had last time is
+       given back as it was while it is inside the screen, or no more than a few pixels
+       past an edge (a maximised window is saved so). One that would stick out further is
+       brought in, clear of the task bar; one larger than the screen keeps its top left
+       corner in view. The size is never changed.}
+  proof {[P_proc ::geom_inside_screen] && [P_body ::set_geom {geom_inside_screen $win $geom}]
+         && [P_body ::calc::restore_layout_body {geom_inside_screen .calc $geom}]
+         && [P_body ::screen_tolerance {return 16}] && [P_body ::geom_inside_screen {screen_tolerance}]
+         && [P_body ::screen_usual {taskbar { return 48 }}]}
+}
+startup_quiz::add form-by-pointer-inside-screen {
+  type tf  kind myth  topic {Windows and tabs}
+  q   {Edit Properties opens by the pointer, so with the pointer near the right or the
+       lower edge of the screen its OK button ends up off the screen.}
+  ok  false
+  why {The form still opens by the pointer, but where it would pass an edge of the screen
+       it is moved back just far enough for the whole form, OK included, to be in view.
+       The forms for a pin, a text, a wire and the other shapes do the same.}
+  proof {[P_proc ::place_inside_screen]
+         && [P_body ::slickprop::edit_form {place_inside_screen .dialog}]
+         && [P_body ::schpin::edit_form {place_inside_screen .dialog}]
+         && [P_body ::text_line_slick {place_inside_screen .dialog}]}
+}
+startup_quiz::add window-brought-inside-keeps-saved-place {
+  type mc  kind howto  topic {Windows and tabs}
+  q   {On the small screen of a laptop a schematic window was brought inside the screen.
+       What happens to the place you saved for it on the large screen at your desk?}
+  a   {{It is kept, until you move or resize the window yourself}
+       {It is replaced at once by the place on the small screen}
+       {The file of window places is deleted and every window starts at its default}
+       {It is kept only if you start XSCHEM with a geometry on the command line}}
+  ok  0
+  why {A window that XSCHEM itself brought inside does not overwrite the place it was
+       saved at: back at the large screen it opens where it used to. Once you move or
+       resize it, the new place is what is remembered.}
+  proof {[P_body ::store_geom {geom_brought_inside($win)}]
+         && [P_body ::set_geom {set ::geom_brought_inside($win) [list $_saved $geom [wm geometry $win]]}]}
+}
 
 # -------------------------------------------------------------------------- Files
 startup_quiz::add autosave {

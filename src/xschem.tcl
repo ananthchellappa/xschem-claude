@@ -5108,7 +5108,7 @@ memory. The window manager's close button (X) is Cancel too.
   pack .sim.topf -fill both -expand yes
   pack .sim.bottom -fill x
   if { [info exists simconf_default_geometry]} {
-     wm geometry .sim "${simconf_default_geometry}"
+     wm geometry .sim [geom_remembered_inside .sim ${simconf_default_geometry}] ;# issue 1955
   }
 
   bind .sim.topf.f <Configure> {sframeyview .sim.topf}
@@ -5752,7 +5752,7 @@ proc traversal_body {only_subckts all_hierarchy} {
     destroy .trav
   "
   if {[info exists traversal(geom)]} {
-    wm geometry .trav $traversal(geom)
+    wm geometry .trav [geom_remembered_inside .trav $traversal(geom)] ;# issue 1955
   } else {
     wm geometry .trav 1200x400
   }
@@ -7751,7 +7751,9 @@ proc graph_edit_properties {n} {
   # .graphdialog.center.right.text1 insert {insert lineend + 1 char} foo\n
   # tkwait window .graphdialog
   wm deiconify .graphdialog
-  if {$graph_dialog_default_geometry ne {}} { wm geometry .graphdialog $graph_dialog_default_geometry}
+  if {$graph_dialog_default_geometry ne {}} {
+    wm geometry .graphdialog [geom_remembered_inside .graphdialog $graph_dialog_default_geometry] ;# issue 1955
+  }
 }
 
 proc graph_show_measure {{action show}} {
@@ -9882,7 +9884,7 @@ proc load_file_dialog {{msg {}} {ext {}} {global_initdir {INITIALINSTDIR}}
   pack .load.buttons_bot -side bottom -fill x
   pack .load.buttons -side bottom -fill x
   if { [info exists file_dialog_default_geometry]} {
-     wm geometry .load "${file_dialog_default_geometry}"
+     wm geometry .load [geom_remembered_inside .load ${file_dialog_default_geometry}] ;# issue 1955
   }
   file_dialog_set_home $initdir
   if { $loadfile != 2} {
@@ -11809,6 +11811,7 @@ proc enter_text {textlabel {preserve_disabled disabled}} {
   .dialog.f2.txt mark set insert 1.0
   focus .dialog.f2.txt
   dialog_minsize_floor .dialog
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
   return $tctx::retval
 }
@@ -12083,7 +12086,9 @@ proc tclcmd {} {
   pack .tclcmd.b.clear -side left -expand yes -fill x
   pack .tclcmd.b.cleari -side left -expand yes -fill x
   pack .tclcmd.b.close -side left -expand yes -fill x
-  if { $tclcmd_default_geometry ne {}} {wm geometry .tclcmd $tclcmd_default_geometry}
+  if { $tclcmd_default_geometry ne {}} {
+    wm geometry .tclcmd [geom_remembered_inside .tclcmd $tclcmd_default_geometry] ;# issue 1955
+  }
 }
 
 proc select_layers {} {
@@ -12333,6 +12338,7 @@ proc property_search {} {
     bind .dialog <Return> {.dialog.but.ok invoke}
     wm protocol .dialog WM_DELETE_WINDOW {.dialog.but.cancel invoke}
     # grab set .dialog
+    catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
     tkwait window .dialog
     xschem set semaphore [expr {[xschem get semaphore] -1}]
   }
@@ -12455,6 +12461,7 @@ proc attach_labels_to_inst {} {
   bind .dialog <Escape> {.dialog.but.cancel invoke}
   bind .dialog <Return> {.dialog.but.ok invoke}
   grab set .dialog
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
   xschem set semaphore [expr {[xschem get semaphore] -1}]
   return {}
@@ -12518,6 +12525,7 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
     bind .dialog <Escape> {.dialog.f1.b2 invoke}
   }
   # needed, otherwise problems when descending with double clixk 23012004
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait visibility .dialog
   raise .dialog
   grab set .dialog
@@ -13496,6 +13504,7 @@ proc text_line_slick {txtlabel clear preserve_disabled type} {
   # draw before tkwait is not flushed under WSLg -> the outline used to appear only after the
   # first scope change; see wslg-dialog-open-repaint).
   if {$type eq {pin}} { gfxform::pin_scope_greying; gfxform::update_pin_highlight }
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
   return $tctx::rcode
 }
@@ -13877,6 +13886,7 @@ proc schpin::edit_form {} {
     bind .dialog <Return> {destroy .dialog}
     ro_view_mark .dialog
   }
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   raise .dialog
   focus .dialog.f.en
   return {}
@@ -14550,6 +14560,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   #focus .dialog.textinput
   set tctx::rcode {}
   dialog_minsize_floor .dialog
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
 
   if {$preserve_disabled eq {disabled} && ![xschem get readonly]} {
@@ -14615,6 +14626,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   pack .alert.l1 -side top -fill both -expand yes
   pack .alert.b1 -side left -fill x -expand yes
   if {$yesno} {pack .alert.b2 -side left -fill x -expand yes}
+  catch {place_inside_screen .alert} ;# issue 1955: a form by the pointer near an edge
   tkwait visibility .alert
   # grab set .alert
   focus .alert.b1
@@ -15867,6 +15879,7 @@ proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
   pack .dialog.f2 -expand yes -fill x
   bind .dialog <Escape> {.dialog.f2.cancel invoke}
   bind .dialog <Return> {.dialog.f2.ok invoke}
+  catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait visibility .dialog
   grab set .dialog
   focus .dialog.f1.e
@@ -17287,6 +17300,220 @@ proc tab_queue {what {win_path {}}} {
   }
 }
 
+# Issue 1955: A WINDOW OR FORM THAT WOULD OPEN OFF THE SCREEN IS BROUGHT INSIDE IT.
+# A position saved on a larger screen (the `geometry` file), or a form that
+# opens by the pointer near an edge, used to be handed to the window manager as
+# it was, and the form's buttons could be past the edge of the screen.
+#
+# `screen_room`: the display as Tk reports it for $win, {x0 y0 x1 y1}. It is the
+# virtual root where a window manager has one, else the whole X screen. On a
+# server that shows several monitors as ONE X screen (a Windows X server does)
+# that is all of them together, so a window the user put on a second monitor is
+# inside and is not touched. ONE proc, so a suite or an rc file can say otherwise.
+proc screen_room {win} {
+  set x0 [winfo vrootx $win] ; set y0 [winfo vrooty $win]
+  return [list $x0 $y0 [expr {$x0 + [winfo vrootwidth $win]}] \
+               [expr {$y0 + [winfo vrootheight $win]}]]
+}
+# `screen_tolerance`: how far past an edge a place may reach and still be the
+# place its user (or their window manager) chose. A maximised or snapped window
+# on Windows is saved with its border past the edges: 7 and 8 pixels were
+# measured, which is that border at a scale of 100 %; 16 is the same border on
+# a display scaled to 200 %, and still less than a title bar or a row of
+# buttons is high. ONE proc, so an rc file can say otherwise.
+proc screen_tolerance {} { return 16 }
+# What is kept free round a window that HAS to move, and only then: a title
+# bar, a border on each side, a row of a menu bar, a task bar at the lower edge
+# (the figure `ase::ui::fit_room` keeps there, issue 1925).
+proc screen_usual {what} {
+  switch -- $what {
+    title   { return 30 }
+    border  { return 4 }
+    menurow { return 26 }
+    taskbar { return 48 }
+  }
+  return 0
+}
+# One axis. A span that is inside the room, or past it by no more than $tol, is
+# given back as it is. One that has to move is brought wholly inside, behind a
+# margin of $lo at the start and with $add more than its own size; one longer
+# than what is left keeps its start (the left or the top edge) in view.
+proc screen_axis_inside {p s a b {tol 0} {lo 0} {add 0}} {
+  if {$p >= $a - $tol && $p + $s <= $b + $tol} { return $p }
+  set a [expr {$a + $lo}] ; set s [expr {$s + $add}]
+  if {$s >= $b - $a || $p < $a} { return $a }
+  return [expr {$b - $s}]
+}
+# `screen_menubar`: the height of the menu BAR of a window that has one, 0 for
+# one that has none. Read on the bar itself (the copy of the menu Tk draws as a
+# bar, a child of the window of type `menubar`): by pixels when it is on the
+# screen, what it asks for before that, never less than one row. NOT `winfo
+# reqheight` of the menu the window names: that is the height of the menu as a
+# list (measured: 352 for the main window, whose bar is one row high).
+# $shown 1: only what is on the screen now, with no floor (0 when not shown).
+proc screen_menubar {win {shown 0}} {
+  if {[catch {$win cget -menu} m] || $m eq {}} { return 0 }
+  set mh 0
+  foreach c [winfo children $win] {
+    if {[winfo class $c] ne {Menu} || [catch {$c cget -type} ty] || $ty ne {menubar}} continue
+    if {[winfo ismapped $c]} { set mh [winfo height $c] } elseif {!$shown} { set mh [winfo reqheight $c] }
+    break
+  }
+  if {$shown} { return $mh }
+  set row [screen_usual menurow]
+  if {$mh < $row || $mh > 6 * $row} { set mh $row }
+  return $mh
+}
+# `screen_frame`: what is kept round a window that has to move, {fw fh top
+# bottom}: fw and fh are added to the window's own size (the border, the title
+# bar where the place `wm geometry` answers is the frame's, the menu bar);
+# `top` is kept free above the place and `bottom` below the window.
+#
+# MEASURED ON A WINDOW THAT IS ON THE SCREEN, the main window first (the same
+# window manager draws every window, and the main window has stood long enough
+# for its reading to be true: on a window that has just appeared or just been
+# moved the two places do not belong together yet), else the window itself:
+# the distance from the place `wm geometry` answers to the place the window's
+# own area has, less its menu bar, is the title bar as this display reports it.
+#  - It reads as a title bar (openbox: 21 with a border of 1): the place is the
+#    frame's, the title bar is inside the span. fh is the title bar, the border
+#    and the menu bar, never less than the usual sizes; top is 0.
+#  - It reads as nothing (no window manager; a server that reports the window's
+#    own area, as the places a Windows X server saved for maximised windows say;
+#    a form that has only just appeared; nothing on the screen to measure): the
+#    title bar is ABOVE the place, so `top` keeps a title bar of the usual size
+#    free, or a window moved to the top edge would have its title bar out of
+#    reach; fh is the menu bar and the lower border.
+# `bottom` is a task bar of the usual size in both cases: the room is the whole
+# screen and a task bar lies inside it.
+proc screen_frame {win} {
+  set border [screen_usual border] ; set usual [screen_usual title]
+  set mh [screen_menubar $win]
+  set title {} ; set l 0
+  foreach probe [list . $win] {
+    if {![winfo exists $probe] || ![winfo ismapped $probe]} continue
+    if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $probe] -> gx gy]} continue
+    set l [expr {[winfo rootx $probe] - $gx}]
+    set title [expr {[winfo rooty $probe] - $gy - [screen_menubar $probe 1]}]
+    break
+  }
+  if {$title eq {} || $title < 8 || $title > 200 || $l < 0 || $l > 64} {
+    return [list [expr {2 * $border}] [expr {$mh + 2 * $border}] $usual [screen_usual taskbar]]
+  }
+  set fw [expr {2 * $l > 2 * $border ? 2 * $l : 2 * $border}]
+  set fh [expr {$title + $l > $usual ? $title + $l : $usual}]
+  return [list $fw [expr {$fh + $mh}] 0 [screen_usual taskbar]]
+}
+# `geom_inside_screen`: the geometry to ask for instead of $geom (`WxH+X+Y` or
+# `+X+Y`) so that the window is inside the display. Only the POSITION is ever
+# changed, never the size. $w and $h are the window's size where the string has
+# none (or is in grid units). A geometry that is inside, or past an edge by no
+# more than $tol (`screen_tolerance` unless the caller says), or one this cannot
+# read (anchored to the right or the bottom edge with `-X-Y`), comes back
+# character for character: "inside" is judged on the window's own size. Each
+# axis for itself: one that is inside stays to the pixel when the other has to
+# move. Only an axis that has to move is given room for what is drawn round the
+# window ($frame; `screen_frame` unless the caller says).
+proc geom_inside_screen {win geom {w {}} {h {}} {frame {}} {tol {}}} {
+  if {![regexp {^(([0-9]+)x([0-9]+))?\+(-?[0-9]+)\+(-?[0-9]+)$} $geom -> size gw gh x y]} {
+    return $geom
+  }
+  if {$w eq {}} { set w $gw }
+  if {$h eq {}} { set h $gh }
+  if {$w eq {} || $h eq {}} { return $geom }
+  if {[catch {screen_room $win} room]} { return $geom }
+  lassign $room x0 y0 x1 y1
+  if {$tol eq {}} { set tol [screen_tolerance] }
+  set nx [screen_axis_inside $x $w $x0 $x1 $tol]
+  set ny [screen_axis_inside $y $h $y0 $y1 $tol]
+  if {$nx == $x && $ny == $y} { return $geom }
+  if {[llength $frame] != 4 && ([catch {screen_frame $win} frame] || [llength $frame] != 4)} {
+    set frame [list [expr {2 * [screen_usual border]}] [expr {2 * [screen_usual border]}] \
+                    [screen_usual title] [screen_usual taskbar]]
+  }
+  lassign $frame fw fh top bottom
+  if {$nx != $x} { set nx [screen_axis_inside $x $w $x0 $x1 $tol 0 $fw] }
+  if {$ny != $y} { set ny [screen_axis_inside $y $h $y0 $y1 $tol $top [expr {$fh + $bottom}]] }
+  return ${size}+${nx}+${ny}
+}
+# `place_inside_screen`: the same for a form that is built and has its place
+# (by the pointer, by its parent, or one remembered from an earlier opening):
+# call it once, when the form is built. Answers 1 when it moved the form.
+# $tol: 0 for a place the program chose (by the pointer: a form that passes an
+# edge at all is brought inside), `screen_tolerance` for one the user left.
+#
+# PLACED BEFORE IT IS SHOWN, where the form is not on the screen yet when this
+# is called: it is withdrawn while its size is worked out (`update idletasks`
+# would show it, at the old place: it was seen there for some milliseconds and
+# then jumped) and shown once it has its place. A form whose own code shows it
+# earlier (Edit Properties: it sizes its field area on the screen) is still
+# moved after it appeared.
+#
+# The size is the one the form asks for until it is on the screen, and the one
+# it has from then on. A form can still grow while it is being shown (a row
+# that wraps, a scrollbar, the size the window manager settles on), after this
+# has looked: `place_inside_screen_grew` looks again each time the form's SIZE
+# changes during `place_inside_screen_ms` from its first appearance. A form
+# the user moves is never followed (a move changes no size), and after that
+# time a form the user resizes is theirs.
+proc place_inside_screen_ms {} { return 1500 }
+proc place_inside_screen {win {again 1} {tol 0}} {
+  if {![winfo exists $win]} { return 0 }
+  set shown [winfo ismapped $win]
+  set hidden [expr {!$shown && $again}]
+  if {$hidden} { wm withdraw $win }
+  update idletasks
+  set geom [wm geometry $win]
+  if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} $geom pos]} {
+    if {$hidden} { wm deiconify $win }
+    return 0
+  }
+  if {$shown} {
+    set w [winfo width $win] ; set h [winfo height $win]
+  } else {
+    set w [winfo reqwidth $win] ; set h [winfo reqheight $win]
+    if {[regexp {^([0-9]+)x([0-9]+)\+} $geom -> gw gh] && [wm grid $win] eq {} \
+        && $gw > $w && $gh > $h} {
+      set w $gw ; set h $gh
+    }
+  }
+  if {$again} {
+    set ::place_inside_watch($win) [list {} ${w}x${h} $tol]
+    if {[string first place_inside_screen_grew [bind $win <Configure>]] < 0} {
+      bind $win <Configure> [list +place_inside_screen_grew $win %W %w %h]
+    }
+  }
+  set new [geom_inside_screen $win $pos $w $h {} $tol]
+  # A hidden form is told its place again just before it is shown, moved or not.
+  if {$new ne $pos || $hidden} { wm geometry $win $new }
+  if {$hidden} { wm deiconify $win ; update idletasks }
+  return [expr {$new ne $pos}]
+}
+proc place_inside_screen_grew {win w width height} {
+  if {$w ne $win || ![info exists ::place_inside_watch($win)]} return
+  lassign $::place_inside_watch($win) t0 size tol
+  set now [clock milliseconds]
+  if {$t0 eq {}} { set t0 $now }
+  if {$now - $t0 > [place_inside_screen_ms]} { unset ::place_inside_watch($win) ; return }
+  set ::place_inside_watch($win) [list $t0 ${width}x${height} $tol]
+  if {"${width}x${height}" eq $size} return
+  after idle [list catch [list place_inside_screen $win 0 $tol]]
+}
+# `geom_remembered_inside`: for a window that opens where it was left earlier
+# in the session (`WxH+X+Y` as `wm geometry` gave it): the place to ask for,
+# worked out before the window is shown. A window whose size is counted in
+# grid units is given back as it was (its size in pixels is not in the string).
+proc geom_remembered_inside {win geom} {
+  if {[catch {wm grid $win} g] || $g ne {}} { return $geom }
+  if {[catch {geom_inside_screen $win $geom} r]} { return $geom }
+  return $r
+}
+# The note `set_geom` keeps of a window it brought inside goes when the window
+# goes: the next window that gets the same path must not inherit it.
+proc geom_brought_inside_forget {win w} {
+  if {$w eq $win} { unset -nocomplain ::geom_brought_inside($win) }
+}
+
 proc store_geom {win filename} {
   global tabbed_interface USER_CONF_DIR
 
@@ -17303,6 +17530,12 @@ proc store_geom {win filename} {
 
   # set geom [winfo width $win]x[winfo height $win]+[winfo rootx $win]+[winfo rooty $win]
   set geom [wm geometry $win]
+  # issue 1955: a window that set_geom brought inside a small screen, and that
+  # the user has not moved or resized since, keeps the place it had in the file.
+  if {[info exists ::geom_brought_inside($win)]} {
+    lassign $::geom_brought_inside($win) _saved _asked _shown
+    if {$geom eq $_asked || $geom eq $_shown} { set geom $_saved }
+  }
   # puts "store_geom: geom=$geom"
   set geom_file $USER_CONF_DIR/geometry
   set geom_data {}
@@ -17393,14 +17626,38 @@ proc set_geom {win {filename {}}} {
       # off screen or degenerate size (e.g. 1x1 saved while a compositor was
       # wedged — would restore an unusable window and re-save itself on close).
       # do not use.
-      if { $dx > $xmax - 100 || $dy > $ymax - 100 || $x < 100 || $y < 100} {
+      if {$x < 100 || $y < 100} {
         set geom {}
+      } else {
+        # issue 1955: a place saved on a larger screen (one that ends past this
+        # screen, or begins past it: a second monitor that is not there) is
+        # brought inside this one, at its size. It used to be given back as it
+        # was, or not at all. The old test stays for what the rule could not
+        # bring inside. A geometry the user gave on the command line
+        # (initial_geometry, the branch above) is theirs and is not touched.
+        set _saved $geom
+        set geom [geom_inside_screen $win $geom]
+        if {[scan $geom {%dx%d+%d+%d} x y dx dy] == 4
+            && ($dx > $xmax - 100 || $dy > $ymax - 100)} {
+          set geom {}
+        }
       }
     }
   }
   if {$geom ne {}} {
     # puts "set_geom: setting geometry of $win to $geom"
     wm geometry $win $geom
+    if {[info exists _saved] && $_saved ne $geom} {
+      # {saved asked shown}: store_geom keeps the saved place while the window
+      # is where this put it.
+      update
+      set ::geom_brought_inside($win) [list $_saved $geom [wm geometry $win]]
+      if {[string first geom_brought_inside_forget [bind $win <Destroy>]] < 0} {
+        bind $win <Destroy> [list +geom_brought_inside_forget $win %W]
+      }
+    } else {
+      unset -nocomplain ::geom_brought_inside($win)
+    }
   }
   update
 }

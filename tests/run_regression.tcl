@@ -327,6 +327,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \
                  "headless/test_ase_recreate_own_window_1933" \
+                 "headless/test_window_opens_inside_screen_1955" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_campaign_says_why_1947` IS IN BOTH LISTS, registered in the change
 ## that creates it (issue 1947: while a campaign runs, Load State of its own session and a
@@ -335,6 +336,11 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## window: the sentences, a script's calls during a point and between two points, another
 ## session's load. The rows that press the form and the windows' menus print one `skip:`
 ## line here and run on the display arm.
+## `headless/test_window_opens_inside_screen_1955` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1955, an answer of the user of 2026-12-07: a window or
+## form that would open off the screen is brought inside it). This arm runs the rule's
+## arithmetic (`geom_inside_screen`) against a room the suite sets, and the user's own
+## saved positions, read only; its rows about windows print one `skip:` line.
 ## `headless/test_ase_campaign_while_running_1939` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1939: while a campaign runs, Netlist and Run, Run and a
 ## second campaign are refused; the index file says `-` for a point that did not run; a
@@ -1764,7 +1770,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_ase_wheel_over_dropdown_1934" \
                  "headless/test_ase_campaign_form_follows_1940" \
+                 "headless/test_window_opens_inside_screen_1955" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_window_opens_inside_screen_1955` IS ALSO IN `hcases` (see the note
+## there): this arm gives a saved place back through `set_geom`, saves through
+## `store_geom`, and opens Edit Properties and a pin's form with the pointer at the
+## edge of a room that ends inside the screen.
 ## `headless/test_ase_campaign_form_follows_1940` IS IN THIS LIST ALONE, registered in the
 ## change that creates it (issue 1940: an open Campaign form follows the analyses, the
 ## Scatter of Campaign Results shows its axis labels whole, and Export for Optimizer,
