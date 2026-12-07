@@ -1710,5 +1710,18 @@ the tree needs.
   to look at, twenty choices to confirm, thirty-one new questions (four of them found by the
   rehearsal), and two additions to questions already there. Two pictures on the card of the
   npn's place.
-- The port for the private tree, `/home/analog/port_1915e/`, was being cut on a replica when
-  this was written; its state is in that folder's `READY`.
+- 05:35: THE FIFTH PORT IS READY, `/home/analog/port_1915e/` (80 of 150 minutes): one patch,
+  50 files, three of them C, cut on the private tree's head `2f8f06462`, which holds the four
+  earlier ports. It carries public `13e834c5c` to `4407da2ce` (the round's nine commits and
+  the two ledger-only commits before them; this section of the ledger is not in it). Five
+  conflicted files, one rule each (that tree's early return in `write_backup()` kept and
+  answering 0; its histogram clause in the viewer's move kept round the public block; both
+  trees' notes in the results guard; the numbering; one issue file's stamp). 121 of 129
+  procs and functions are the public's letter for letter. The commands were run as typed on
+  a replica (`make -C src` right after the apply: the round's Tcl needs the rebuilt binary).
+  80 suites one at a time on both arms; that tree's full regression on the cut handed over:
+  610 cases, 0 counted failures, 332 skips. Three reds in unregistered suites, the same on
+  an unpatched replica. For the user to rule on there: that tree's Monte Carlo prepare
+  meets the round's two refusals through its own sentence (read, not pressed); its hand
+  move that makes strips for histograms does not take the axis kind. The replicas are
+  removed.
