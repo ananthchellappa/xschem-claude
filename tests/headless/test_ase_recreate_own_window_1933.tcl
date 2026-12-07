@@ -181,7 +181,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
 
 ## ── W: THE SESSION WINDOW, FROM ANOTHER WINDOW ─────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: W0 W1 W2 W3 W4 W5 W6 W7 W8 the session window's doors with another window current (no DISPLAY)"
+  puts "skip: W0 W1 W2 W3 W4 W9 W5 W6 W7 W8 the session window's doors with another window current (no DISPLAY)"
 } else {
   ase::open_state glib bench ngspice_state1
   update
@@ -343,6 +343,34 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
  (a run starts) the sentence is taken down" \
     [list [expr {$w4a ne {} && [lindex $w4b 0] eq $w4a}] [lrange $w4b 1 end] $w4c] \
     {1 {1 1} {{Status: Running} {}}}
+
+  ## W9: THE THREE ENTRIES THE SECOND READER FOUND (the close pass), from the card's
+  ## state, before any run of this suite. The highlight with no run log and Find in
+  ## design with no variable selected say why in the session window, with what to
+  ## do. Stop with nothing running leaves the status as it is: nothing failed, and
+  ## `Status: Ready` already says that nothing runs; the Command window says so.
+  catch {ase::ui::set_status $gkey idle}
+  t_card
+  t_menu $gtop.mb.results [ase::ui::lbl_hilite_menu]
+  set w9a [list [t_status] [t_why]]
+  catch {ase::ui::set_status $gkey idle}
+  t_card
+  t_menu $gtop.mb.variables [ase::ui::lbl_find_in_design]
+  set w9b [list [t_status] [t_why]]
+  catch {ase::ui::set_status $gkey idle}
+  t_card
+  t_menu $gtop.mb.sim [ase::ui::lbl_stop]
+  set w9c [list [t_status] [t_why] [t_heard {*no simulation running for this session*}]]
+  check "W9 with another window current and no run made yet: Results > Highlight\
+ Non-Converged Nodes says Status: Error and, over the status bar, that there is no run\
+ log and to run the bench first; Variables > Find in design with no variable selected\
+ says Status: Error and to select one in the Design Variables pane; Simulation > Stop\
+ with nothing running leaves Status: Ready and tells the Command window" \
+    [list $w9a $w9b $w9c] \
+    [list [list {Status: Error} {ase: this session has no run log to read: run the bench first (Simulation > Netlist and Run)}] \
+          [list {Status: Error} "ase: Find in design \u2014 select a variable in the Design Variables pane first"] \
+          {{Status: Ready} {} 1}]
+  catch {ase::ui::set_status $gkey idle}
 
   ## W5: Campaign Results > Re-run Point netlists as Run Campaign does. A campaign
   ## is run (two points), the window opened, the second point selected; then, with

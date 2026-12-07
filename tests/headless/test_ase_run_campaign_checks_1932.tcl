@@ -81,6 +81,9 @@ set RAW "Title: campaign stand-in\nDate: Sat Sep 13 00:00:00  2026\nPlotname: Op
 set RAWF [t_wr [file join $scratch stub.raw] $RAW]
 set TALLY [file join $scratch tally.txt]
 set EXITF [file join $scratch exitcode]
+## a point of a campaign takes the seconds the file `slow` names (rows that press
+## while a run is under way)
+set SLOWF [file join $scratch slow]
 set STUB {#!/bin/sh
 deck=
 for a in "$@"; do
@@ -91,11 +94,12 @@ echo "$deck" >> @TALLY@
 out=`grep -E '^[ 	]*write[ 	]' "$deck" | head -1 | sed -e 's/^[ 	]*write[ 	][ 	]*//' -e 's/[ 	]*$//'`
 if [ -n "$out" ]; then cat @RAW@ > "$out"; fi
 echo CAMP1932-STUB-RAN
+case "$deck" in *shard-*) if [ -f @SLOWF@ ]; then sleep `cat @SLOWF@`; fi ;; esac
 if [ -f @EXITF@ ]; then exit `cat @EXITF@`; fi
 exit 0
 }
 t_wr [file join $BIN campsim] \
-  [string map [list @RAW@ $RAWF @TALLY@ $TALLY @EXITF@ $EXITF] $STUB] 0755
+  [string map [list @RAW@ $RAWF @TALLY@ $TALLY @EXITF@ $EXITF @SLOWF@ $SLOWF] $STUB] 0755
 catch {ase::sim_register camp1932 [file join $BIN campsim]}
 catch {ase::sim_select camp1932}
 proc t_tally {} {
@@ -237,7 +241,7 @@ check "N5 a ticked campaign runs and says what it did before; a bench with no ca
 
 ## ── THE FORM AND THE RESULTS WINDOW ────────────────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: F1 F2 F3 F4 F5 R1 R2 R3 R4 R5 R6 R9 R7 R8 the Campaign form and the Campaign Results window on a display (no DISPLAY)"
+  puts "skip: F1 F2 F3 F4 F5 F6 R1 R2 R3 R4 R5 R6 R10 R11 R9 R7 R8 the Campaign form and the Campaign Results window on a display (no DISPLAY)"
 } else {
   ase::open_state glib bench ngspice_state1
   update
@@ -291,13 +295,15 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   t_tick 0
   set f1_off [t_note] ; set f1_off_run [t_run_state] ; set f1_off_why [t_boxwhy]
   check "F1 the card's bench (no run directory, an axis `temp` as a design variable):\
- with the box ticked the note is the two refusals and Run Campaign is greyed; with the\
+ with the box ticked the note is the two refusals, each with what to do about it after\
+ a colon (the run directory in the words of the menu), and Run Campaign is greyed; with the\
  box cleared by a click the note is the same two refusals, Run Campaign is still greyed,\
  and beside the box, in view and wrapped, stands the sentence that says what the box is\
  for (nothing stands there while the box is ticked)" \
-    [list [llength $f1_on] [lindex $f1_on 0] $f1_on_run \
+    [list $f1_on $f1_on_run \
           $f1_on_why [expr {$f1_off eq $f1_on}] $f1_off_why $f1_off_run] \
-    [list 2 {this bench names no run directory, so a campaign would build its shards in the directory every other cell shares} \
+    [list [list "this bench names no run directory, so a campaign would build its shards in the directory every other cell shares: set one in Setup > Run Directory\u2026" \
+                {'temp' is not a parameter in this simulator, so sweeping it as a design variable would run every point at the same temperature and say nothing: use a Temperature axis instead}] \
           disabled {} 1 $BOXCLEAR disabled]
 
   ## F2: the proc behind the button, called as a script calls it, with the box clear:
@@ -309,14 +315,16 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   set f2v {} ; catch {set f2v [list [dict get $f2 status] [t_ids [dict get $f2 refusals]] [lindex [t_says [dict get $f2 refusals]] 0]]}
   check "F2 Run Campaign pressed by a script on that form with the box clear: refused\
  with the two refusals and their sentences, the session window says Status: Error, no\
- point is run, nothing is built in the shared directory, and the box is stored clear\
- as the user left it" \
+ point is run, nothing is built in the shared directory, the box is stored clear\
+ as the user left it, and the line over the status bar is the note's first line, cure\
+ included" \
     [list $f2v [$gtop.status.stat cget -text] [t_tally] \
           [glob -nocomplain -tails -directory $SHARED *] \
-          [ase::state_get [t_sweep] enabled] [ase::campaign_enabled [ase::session_state $gkey]]] \
+          [ase::state_get [t_sweep] enabled] [ase::campaign_enabled [ase::session_state $gkey]] \
+          [expr {[t_ans ase::ui::status_why_text $gkey] eq "ase: [lindex $f1_on 0]"}]] \
     [list [list refused {sharedrundir temp_not_param} \
             {this bench names no run directory, so a campaign would build its shards in the directory every other cell shares}] \
-          {Status: Error} 0 {} 0 0]
+          {Status: Error} 0 {} 0 0 1]
 
   ## F3: a campaign the bench can run. The note with the box clear is the ticked
   ## campaign's note with the sentence under it, the sentence is in view, and Run
@@ -380,6 +388,61 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     [list $f5done [t_tally] [file exists [file join $GRUN campaign]] \
           [expr {[file isfile $TALLY] ? [llength [split [string trim [read [set _f [::open $TALLY r]]][::close $_f]] "\n"]] : 0}]] \
     {1 0 0 1}
+
+  ## F6: EVERY REFUSAL THE NOTE SHOWS NAMES ITS CURE (the close pass). The eight
+  ## benches the second reader drove; for each, the note with the box clear, read
+  ## line by line against the refusals core answers: every line is the refusal's
+  ## sentence, a colon and what to do. One of the eight is no refusal (a Seed at
+  ## the top of the range: the points count on from the bottom, and the note says
+  ## so). Then all of the refusals of the longest note at once, on this screen:
+  ## the note wrapped, `OK` and `Run Campaign` on the screen.
+  proc t_case {rundir axes seed} {
+    global gkey gw
+    t_bench $rundir [dict create enabled 0 axes $axes]
+    t_open
+    $gw.sd.e delete 0 end
+    $gw.sd.e insert 0 $seed
+    ase::ui::camp_sync $gkey
+    update
+    set note [t_note]
+    set refs [ase::ui::camp_refusals $gkey]
+    set miss {}
+    foreach r $refs {
+      if {[string trim [lindex $r 3]] eq {}
+          || [lsearch -exact $note "[lindex $r 2]: [lindex $r 3]"] < 0} { lappend miss [lindex $r 0] }
+      puts "MEASURE F6 [lindex $r 0]: before {[lindex $r 2]} | now {[lindex $r 2]: [lindex $r 3]}"
+    }
+    return [list [llength $refs] $miss [t_run_state]]
+  }
+  set many {} ; for {set i 1} {$i <= 200} {incr i} { lappend many $i }
+  set f6 {}
+  lappend f6 [t_case {} [list {kind temp values {27 85}}] {}]
+  lappend f6 [t_case $GRUN [list $AX_RES] abc]
+  lappend f6 [t_case $GRUN [list $AX_RES] 0x10]
+  lappend f6 [t_case $GRUN [list $AX_RES] 2147483647]
+  lappend f6 [t_case $GRUN [list $AX_TEMP] {}]
+  lappend f6 [t_case $GRUN [list $AX_RES $AX_RES] {}]
+  lappend f6 [t_case $GRUN [list [list kind var name a values $many] [list kind var name b values [lrange $many 0 99]]] {}]
+  lappend f6 [t_case $GRUN [list {kind var name myres values {}}] {}]
+  set f6first [lindex [t_note] 0]
+  t_case {} [list $AX_TEMP $AX_TEMP {kind var name myres values {}}] 0x10
+  update idletasks
+  set f6long [list [expr {[llength [t_note]] >= 5}] \
+                [expr {[winfo reqwidth $gw.note] <= [$gw.note cget -wraplength] + 8}] \
+                [expr {[winfo rooty $gw.btns.proceed] + [winfo height $gw.btns.proceed] <= [winfo screenheight .]}] \
+                [expr {[winfo rooty $gw.btns2.run] + [winfo height $gw.btns2.run] <= [winfo screenheight .]}] \
+                [t_inview $gw.note] [t_inview $gw.btns.proceed]]
+  puts "MEASURE F6 the form with the longest note ([llength [t_note]] lines), box clear: [wm geometry $gw] on a screen [winfo screenwidth .]x[winfo screenheight .]"
+  check "F6 the note of the Campaign form for each of eight benches, the box clear: no\
+ run directory; a seed `abc`; a seed `0x10`; a Seed at the top of the range (no\
+ refusal); `temp` as a design variable; two axes of one name; 20000 points; an axis\
+ with no values. Each refusal stands in the note as its sentence, a colon and what to\
+ do, and Run Campaign is greyed; then five refusals at once: the note is wrapped and\
+ OK and Run Campaign are on the screen" \
+    [list $f6 $f6long] \
+    [list {{1 {} disabled} {1 {} disabled} {1 {} disabled} {0 {} normal} {1 {} disabled} {1 {} disabled} {1 {} disabled} {1 {} disabled}} \
+          {1 1 1 1 1 1}]
+  catch {$gw.sd.e delete 0 end}
 
   ## ── R: THE CAMPAIGN RESULTS WINDOW ──────────────────────────────────────────
   proc t_rows {} {
@@ -548,6 +611,116 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     [list $r6v $::t_bg [winfo exists $rw] [$gw.btns2.prog cget -text]] \
     [list {done 2} {} 0 "2 of 2 done — 2 ran, 0 failed"]
 
+  ## R10: PRESSES WHILE A RUN IS UNDER WAY (the close pass). A campaign of three
+  ## points, each taking a second in the stand-in; the window open. When the form
+  ## says `point 2 of 3` is running (polled, no fixed wait), with the first point
+  ## in the table: `Re-run Point` is greyed and does nothing when pressed; its proc
+  ## called by a script is refused with the sentence; `Export…` writes the rows
+  ## the window shows; a pick of Column, X and Y and a key in a Spec field repaint
+  ## and start nothing. The campaign goes to its end with every point good, and
+  ## `Re-run Point` is live again and re-runs the point.
+  ase::ui::campaign_results $gkey
+  t_until [list winfo ismapped $rw] 8000
+  t_wr $SLOWF 1
+  t_camp [list {kind var name rload values {4 5 6}}]
+  set ::t_pressed {} ; set ::t_press0 [clock milliseconds] ; set ::t_bg {}
+  proc ::bgerror {msg} { lappend ::t_bg $msg }
+  set ::t_echo {}
+  rename ::ase::echo ::ase::t_echo_real
+  proc ::ase::echo {args} { lappend ::t_echo [lindex $args 0] ; catch {uplevel 1 [linsert $args 0 ::ase::t_echo_real]} }
+  proc ::t_press {} {
+    global gw rw gkey scratch
+    if {$::t_pressed ne {}} { return }
+    if {[winfo exists $gw] && [string match {point 2 of 3*running*} [$gw.btns2.prog cget -text]]
+        && [winfo exists $rw.tv] && [lindex [t_col exit] 0] eq {0} && [t_tally] >= 2} {
+      set o {}
+      lappend o [$rw.btns.rerun cget -state]
+      catch {$rw.tv selection set 0}
+      set n0 [t_tally]
+      catch {$rw.btns.rerun invoke}
+      set r [t_ans ase::ui::campres_rerun $gkey]
+      lappend o [expr {[catch {dict get $r status} st] ? "NODICT:$r" : $st}] [expr {[t_tally] - $n0}]
+      set exp [file join $scratch during.tsv]
+      lappend o [t_ans ase::ui::campres_export_to $gkey $exp]
+      set txt {} ; catch {set f [::open $exp r] ; set txt [read $f] ; ::close $f}
+      set el {} ; foreach l [lrange [split [string trim $txt] "\n"] 1 end] { lappend el [lrange [split $l "\t"] 1 3] }
+      lappend o $el
+      foreach {v cb} [list col $rw.hist.col x $rw.sc.x y $rw.sc.y] {
+        set ::ase::ui::dlg($gkey,campres,$v) exit
+        catch {event generate $cb <<ComboboxSelected>>}
+      }
+      catch {$rw.hist.s.sp.max insert 0 9 ; event generate $rw.hist.s.sp.max <KeyRelease> -keysym 9}
+      lappend o [t_col rload] [t_line]
+      set ::t_pressed $o
+      return
+    }
+    if {[clock milliseconds] - $::t_press0 < 90000} { after 30 ::t_press }
+  }
+  after 30 ::t_press
+  catch {file delete $TALLY}
+  set r10 [t_ans ase::ui::camp_run $gkey]
+  update
+  rename ::ase::echo {} ; rename ::ase::t_echo_real ::ase::echo
+  catch {file delete $SLOWF}
+  set r10v {} ; catch {set r10v [list [dict get $r10 status] [dict get $r10 ran] [dict get $r10 of]]}
+  set r10said 0
+  foreach l $::t_echo {
+    if {$l eq "ase: a campaign of this session is running, so no point can be re-run now: wait for it to end, or press Stop in Simulation > Campaign\u2026, then press Re-run Point again"} { set r10said 1 }
+  }
+  set r10after [list [t_col exit] [t_tally] [$gtop.status.stat cget -text] [$rw.btns.rerun cget -state]]
+  catch {$rw.tv selection set 1}
+  set r10re [t_ans ase::ui::campres_rerun $gkey]
+  update
+  set r10rest {} ; catch {set r10rest [dict get $r10re status]}
+  check "R10 the window while the second of three points runs: Re-run Point is greyed, a\
+ press on it and a call of its proc by a script start nothing, the script is told that\
+ a campaign is running and to wait or press Stop; Export… writes the three rows the\
+ window shows (the first with its exit code, the others -); a pick of Column, X and Y\
+ and a key in a Spec field leave the run's rows and its line in the window. The campaign\
+ ends with three good points, Status: Ready, Re-run Point live again, and it then\
+ re-runs the second point" \
+    [list $::t_pressed $r10said $r10v $r10after $::t_bg $r10rest [t_tally]] \
+    [list [list disabled busy 0 3 {{4 0 shard-0001/bench_ase.raw} {5 - -} {6 - -}} {4 5 6} \
+                {Running: 1 of 3 points done. A point not run yet shows -.}] \
+          1 {done 3 3} {{0 0 0} 3 {Status: Ready} normal} {} done 4]
+  catch {$rw.hist.s.sp.max delete 0 end}
+
+  ## R11: A COLUMN IS AS WIDE AS THE WIDEST VALUE IT SHOWS (the close pass). Read off
+  ## the table: for every cell, the width of its text in the font the table draws in
+  ## against the width of the cell's box. Then with that font four points larger.
+  proc t_cut {} {
+    global rw
+    update idletasks
+    set f [ttk::style lookup Ase.Treeview -font]
+    if {$f eq {}} { set f TkDefaultFont }
+    set cut {}
+    foreach id [$rw.tv children {}] {
+      set i 0
+      foreach c [$rw.tv cget -columns] {
+        set txt [lindex [$rw.tv item $id -values] $i]
+        set box [$rw.tv bbox $id $c]
+        if {[llength $box] == 4 && [font measure $f $txt] + 8 > [lindex $box 2]} { lappend cut "$c:$txt" }
+        incr i
+      }
+    }
+    return [lsort -unique $cut]
+  }
+  set r11a [t_cut]
+  set r11f [ttk::style lookup Ase.Treeview -font]
+  set r11sz {} ; set r11b NOFONT
+  if {$r11f ne {} && ![catch {font configure $r11f -size} r11sz]} {
+    font configure $r11f -size [expr {$r11sz < 0 ? $r11sz - 5 : $r11sz + 4}]
+    ase::ui::campres_refresh $gkey
+    update
+    set r11b [t_cut]
+    font configure $r11f -size $r11sz
+    ase::ui::campres_refresh $gkey
+    update
+  }
+  check "R11 every value of the results table fits the box of its cell (the results\
+ file's name is the longest), at the font the table has and with that font four points\
+ larger" [list $r11a $r11b [expr {[llength [$rw.tv children {}]] > 1}]] {{} {} 1}
+
   ## R9: A CAMPAIGN STOPPED OVER AN EARLIER RUN. Three points are run to the end;
   ## then the same campaign is run again and stopped after its first point (the
   ## Stop button's flag, set as the first point ends). The two points that did not
@@ -629,11 +802,23 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   t_camp [list {kind var name myres values {9k}}]
   set r8 [t_ans ase::ui::camp_run $gkey]
   update
+  set r8same [expr {[list [t_rows2] [t_line2]] eq $r8a}]
+  ## and the other way round: the second session runs its own campaign (three
+  ## values); its window shows them and the first session's window keeps its one
+  set r8mine [list [t_col myres] [t_line]]
+  ase::ui::campaign_dialog $gkey2
+  t_until [list winfo ismapped $gtop2.camp] 8000
+  set ::ase::ui::dlg($gkey2,camp,axes) [list {kind var name myres values {20 30 40}}]
+  ase::ui::camp_sync $gkey2
+  set r8b [t_ans ase::ui::camp_run $gkey2]
+  update
   check "R8 a second session of the same bench has its own Campaign Results window\
  open; a run of the first session changes the first session's window (one point, 9k)\
- and leaves the second session's window and its line as they were" \
-    [list [t_col myres] [expr {[list [t_rows2] [t_line2]] eq $r8a}] [lindex $r8a 0]] \
-    {9k 1 {1k 2k}}
+ and leaves the second session's window and its line as they were; a run of the second\
+ session (three values) then shows in its own window and leaves the first session's" \
+    [list [lindex $r8mine 0] $r8same [lindex $r8a 0] [t_rows2] [t_col myres]] \
+    {9k 1 {1k 2k} {20 30 40} 9k}
+  catch {ase::ui::camp_cancel $gkey2}
   catch {ase::ui::camp_cancel $gkey}
   catch {destroy $rw}
   catch {destroy $gtop2.campres}

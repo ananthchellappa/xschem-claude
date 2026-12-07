@@ -1,6 +1,6 @@
 # 1933 — Netlist > Recreate reaches the session's own design window, wherever the pointer was last
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=4`
 
 An item of the fourth round of the batch `doc/claude/left_1915_batch/`. Receipt:
 `doc/claude/left_1915_batch/receipts/C3-fix.md`; probes and logs: `/home/analog/gbs15/R4/C/`.
@@ -56,6 +56,13 @@ Command window alone, because that door had no other place to say it.
   - Recreate, when the netlister itself refuses;
   - Simulation > Netlist > Display with no netlist yet: `ase: no netlist yet: <file>.
     Simulation > Netlist > Recreate.`
+- **Two more entries say why in the session window** (the close pass): Results > Highlight
+  Non-Converged Nodes with no run made yet, `ase: this session has no run log to read:
+  run the bench first (Simulation > Netlist and Run)`; Variables > Find in design with no
+  variable selected, `ase: Find in design — select a variable in the Design Variables pane
+  first`. Simulation > Stop with nothing running is left as it was: nothing failed, the
+  status already reads `Status: Ready`, and the Command window says `ase: no simulation
+  running for this session`.
 - **Recreate answers the path of the netlist it wrote**, or nothing when it wrote none, so
   a script can tell the two apart.
 
@@ -83,6 +90,8 @@ Every entry of the session window's menus, and how it reaches the design:
 state is made on a fixture: the session's design open in one window and another window,
 with another sheet, current.
 
+- W9 (the close pass): the highlight with no run log, Find in design with nothing
+  selected, Stop with nothing running, from the card's state.
 - W0 the state; W1 Recreate from the menu, twice (the file, the Command window, the status,
   the other window and its file untouched, no autosave file beside it); W2 Display with no
   netlist, then after Recreate; W3 a session that names a cell the libraries do not have
@@ -110,7 +119,8 @@ Ready`, the Command window told. W0 and W7 hold on both.
 - The doors that fail for a reason other than the design's window still say so in the
   Command window alone, unless they already set the status: a refused Export for
   Optimizer, `select a point in the table first`, a Find in design that cannot reach the
-  design (receipt, "What is left").
+  design, the highlight when the last run reported no node that failed to converge (an
+  answer, not a refusal) (receipt, "What is left").
 - With no display (a script, `--nogui`) nothing changes but the door's answer and the
   sentence for a design that cannot be found.
 
@@ -125,3 +135,13 @@ Ready`, the Command window told. W0 and W7 hold on both.
    said it. The other way: leave Display as it was, since nothing failed that the user
    cannot see (no window came up).
 3. **The words** of the sentence for a design the libraries cannot find, quoted above.
+4. **What the step does to the windows, now also for Recreate, `Re-run Point` and the
+   highlight** (the second reader's measurement, `/home/analog/gbs15/R4/Cv/logs/d1366.txt`,
+   lines `B before`, `B after`, `I …`; the build before does the same for Netlist and Run,
+   `logs/do1366.txt`). With another window current, Recreate takes the keyboard from a
+   field of an ASE-L dialog (the next keys go to the schematic, where single letters are
+   commands), raises the schematic's window above the session window and its dialog, and
+   brings back a schematic window the user had iconified. No window is moved or resized.
+   It is the step the user's answer names. The other way: reach the design's window for
+   the netlist without raising it or giving it the keyboard, for Recreate, `Re-run Point`
+   and the highlight, or for every door.

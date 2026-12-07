@@ -49,6 +49,13 @@ just judged as absent.
   them). One reader, `ase::campaign_ticked`, answers the campaign as `Run Campaign` runs it;
   the form's note and refusals (`ase::ui::camp_refusals`, `ase::ui::camp_notes`), the
   runner and the re-run of one point (`ase::campaign_rerun`) all judge that.
+- **The note names the cure of every refusal** (the close pass,
+  `ase::ui::camp_refusal_line`): the sentence, a colon and what to do, in the words of
+  the menus. For the user's bench: `this bench names no run directory, so a campaign would
+  build its shards in the directory every other cell shares: set one in Setup > Run
+  Directory…`. It used to print the sentence alone, and with the box clear that is now
+  what a campaign that ran the day before meets. The line over the session window's status
+  bar at a refused click is the same sentence.
 - **With the box clear a sentence stands beside the box**: `The box is clear: Run Campaign
   still runs these axes, after the same checks. The box is read only by the noise section
   of Choose Analyses and by Export for Optimizer; Netlist and Run runs the bench once
@@ -119,6 +126,18 @@ The window read the campaign's index when it was built, when a column was picked
   (`ase::ui::campres_columns`): the table, its headings and the three drop-downs. A pick of
   Column, X or Y that still names a column stays; one that names a column that is gone
   takes the window's default (`ase::ui::campres_picks`).
+- **`Re-run Point` is not available while a campaign of the session is running** (the close
+  pass): the button is greyed from the start of the run to its end or its stop, and a
+  script that calls its proc is told `ase: a campaign of this session is running, so no
+  point can be re-run now: wait for it to end, or press Stop in Simulation > Campaign…,
+  then press Re-run Point again`. Pressed during a run it used to netlist under the
+  campaign: the campaign's next point ended with exit code 1 and the run with `Status:
+  Error` (the second reader's measurement, on the build before too). The other controls
+  of the window stay live during a run: `Export…` writes the rows the window shows into
+  the file the user names; Column, X, Y and the Spec fields only repaint.
+- **A column is as wide as the widest value it shows** (the close pass,
+  `ase::ui::campres_fit_columns`): `1.16865e+00` showed as `1.16865e+0`. Measured in the
+  table's own font, so a larger theme font gets wider columns; a column is only widened.
 - **The selected point stays selected** when that point is still there, also after `Re-run
   Point` and after a pick of Column, X or Y (it used to be dropped by every repaint, so a
   second `Re-run Point` said `select a point in the table first`). The Spec fields are not
@@ -140,6 +159,11 @@ simulator is a stand-in script, so no row needs a simulator or a quiet machine.
   button's proc called with the box clear; a campaign the bench can run (the sentence in
   view, the note wrapped); what `OK` stores and what the form shows opened again; Netlist
   and Run on a ticked bench.
+- F6 (the close pass): the note for eight benches, each refusal with its cure; five
+  refusals at once, the note wrapped and the buttons on the screen. R10: presses in the
+  window while the second of three slowed points runs. R11: every value fits its cell,
+  also with the table's font four points larger. R8 also runs the second session's own
+  campaign.
 - R1 to R9, the results window: opened after a run; left open over a second run with other
   values and failing points (selection, Spec limit and picks kept); what it showed when
   that run started and after each of its points; a run with another axis name and one
@@ -156,15 +180,28 @@ F5 and R6, which say what must not change. R9 was also seen red on this change w
 
 - A campaign started by a script through `ase::campaign_run` is not followed by an open
   window: only the form's `Run Campaign` tells it. `Re-run Point` repaints as before.
-- The note of a refused campaign gives the refusal's sentence and not its cure (each
-  refusal carries one, for example `set one in Setup > Run Directory…`); that is the ticked
-  campaign's note and was left as it is. The line over the session window's status bar at
-  a refused click does give the cure.
+- The axis editor's own note (the window behind `Add…` and `Edit…`) still gives a
+  refusal's sentence without its cure; the Campaign form's note gives both since the
+  close pass.
+- Export for Optimizer after the look card fails and says so in the Command window alone
+  (older; the second reader's `logs/a1920.txt`, line `BOX=1: Export`, in
+  `/home/analog/gbs15/R4/Cv/`): with a measurement named `vbg` it answers `'VBG' and the
+  Measurements row 'vbg' are the same name (ngspice ignores case in measurement names);
+  rename one`, and the status stays `Status: Ready`.
+- Netlist and Run, Run and a second `Run Campaign` called by a script while a campaign runs
+  were not looked at in this pass (the form greys its own `Run Campaign`; the run doors ask
+  `ase::ui::run_busy`, which does not know of a campaign).
+- The scatter's axis labels are cut at the left (older, the second reader's pictures
+  `logs/pa_a1920_results_crop.png`); not touched.
 - The index file on disk (`campaign/index.tsv`) is core's and is as before: after a
   campaign that was stopped, a point that did not run has `-` as its exit code and, where
   its directory holds an earlier run, that run's results file and measurements, under a
   header that says `a '-' in exit or raw means that point produced nothing`. The window
-  and its `Export…` show `-`; the file was left as it is (receipt, "New defects").
+  and its `Export…` show `-`; the file was left as it is (receipt, "New defects"; the
+  second reader reproduced it on the user's bench, `/home/analog/gbs15/R4/Cv/logs/f1920.txt`
+  and `fo1920.txt`: `shard-0003 27 - shard-0003/tb_bandgap_ase.raw 9.84638e-01` after a run
+  with Seed 500 stopped at its first point). A script or a spreadsheet that reads the file
+  must go by the `exit` column.
 
 ## Open (the user's to decide)
 

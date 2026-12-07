@@ -12896,7 +12896,10 @@ proc ase::ui::var_find {key {next 0} {var {}}} {
   }
   set name [ase::ui::var_find_selected $key]
   if {$name eq {}} {
-    catch {::ase::echo "$head select a variable in the Design Variables pane first" error}
+    ## issue 1933, the close pass: said in the session window too. (The menu
+    ## greys the entry when no variable is selected; this is the key, a
+    ## script, or the entry invoked without its menu being posted.)
+    ase::ui::door_refused $key "$head select a variable in the Design Variables pane first"
     return 0
   }
   variable varsaid
@@ -24415,7 +24418,10 @@ proc ase::ui::lbl_remedy_switchon {label} { return "Switch on: $label" }
 proc ase::ui::lbl_remedy_save     {} { return {Save this run's operating point for next time} }
 proc ase::ui::lbl_remedy_seed     {} { return {Seed the next run from the saved operating point} }
 proc ase::ui::lbl_hilite_menu     {} { return {Highlight Non-Converged Nodes} }
-proc ase::ui::lbl_hilite_nolog    {} { return {ase: this session has no run log to read} }
+proc ase::ui::lbl_hilite_nolog    {} {
+  return "ase: this session has no run log to read: run the bench first\
+ ([ase::ui::lbl_simulation] > [ase::ui::lbl_netlist_and_run])"
+}
 proc ase::ui::lbl_hilite_none     {} {
   return {ase: the last run reported no node that failed to converge}
 }
@@ -24656,7 +24662,8 @@ proc ase::ui::conv_highlight {key} {
 # level and says both halves of what happened.
 proc ase::ui::conv_highlight_door {key} {
   if {[ase::ui::conv_logtext $key] eq {}} {
-    catch {::ase::echo [ase::ui::lbl_hilite_nolog]}
+    ## issue 1933, the close pass: said in the session window too
+    ase::ui::door_refused $key [ase::ui::lbl_hilite_nolog]
     return {}
   }
   set names [ase::ui::conv_failing $key]
@@ -25816,7 +25823,9 @@ proc ase::ui::camp_note {key {st {}}} {
   if {$w eq {}} { return {} }
   if {$st eq {}} { set st [ase::ui::camp_form_state $key] }
   set lines {}
-  foreach r [ase::ui::camp_refusals $key $st] { lappend lines [lindex $r 2] }
+  foreach r [ase::ui::camp_refusals $key $st] {
+    lappend lines [ase::ui::camp_refusal_line $r]
+  }
   if {![llength $lines]} {
     foreach n [ase::ui::camp_notes $key $st] { lappend lines $n }
   }
@@ -26547,12 +26556,23 @@ proc ase::ui::camp_stop {key} {
 }
 
 # One refusal `{id verdict sentence fix}` as a line for the user: the sentence
-# and, after a colon, what to do about it.
-proc ase::ui::camp_refusal_text {r} {
-  set t "ase: [lindex $r 2]"
+# and, after a colon, what to do about it. `ase::ui::camp_refusal_line` is the
+# line of the form's note; `ase::ui::camp_refusal_text` the same words for the
+# Command window and the session window, with the `ase:` they carry there.
+# ISSUE 1932, THE CLOSE PASS: THE NOTE NAMES THE CURE TOO. It printed the
+# sentence alone, and the cure only where a script pressed the greyed button.
+# With the box clear a campaign that ran the day before is now refused in the
+# form, and the note is the one thing a hand can read there: "this bench
+# names no run directory ..." said why and not what to do. Core's refusals
+# carry the cure as their fourth field, in the words of the menus.
+proc ase::ui::camp_refusal_line {r} {
+  set t [lindex $r 2]
   set fix [string trim [lindex $r 3]]
-  if {$fix ne {}} { append t ": $fix" }
+  if {$fix ne {} && [string first $fix $t] < 0} { append t ": $fix" }
   return $t
+}
+proc ase::ui::camp_refusal_text {r} {
+  return "ase: [ase::ui::camp_refusal_line $r]"
 }
 
 # `Run Campaign`.
@@ -26818,6 +26838,42 @@ proc ase::ui::campres_picks {key rows cols} {
     }
   }
 }
+# A COLUMN OF THE TABLE IS AS WIDE AS THE WIDEST VALUE IT SHOWS (issue 1932, the
+# close pass). The width was the heading's, or ten digits: `1.16865e+00` has
+# eleven characters and showed as `1.16865e+0`. Measured in the font the table
+# draws its cells in (the style's, `ase::ui::campres_cell_font`), so a theme
+# with a larger font gets wider columns; a column is only ever widened, so a
+# width the user dragged out stays.
+proc ase::ui::campres_cell_font {} {
+  set f {}
+  catch {set f [ttk::style lookup Ase.Treeview -font]}
+  if {$f eq {}} { catch {set f [ttk::style lookup Treeview -font]} }
+  if {$f eq {}} { set f TkDefaultFont }
+  return $f
+}
+proc ase::ui::campres_fit_columns {key rows} {
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.tv]} { return 0 }
+  set f [ase::ui::campres_cell_font]
+  set n 0
+  set i 0
+  foreach c [$w.tv cget -columns] {
+    set need 0
+    foreach r [lrange $rows 1 end] {
+      set m [font measure $f [lindex $r $i]]
+      if {$m > $need} { set need $m }
+    }
+    ## the cell's own padding on both sides, and room for the last glyph
+    incr need 14
+    if {$need > [$w.tv column $c -width]} {
+      $w.tv column $c -width $need
+      incr n
+    }
+    incr i
+  }
+  return $n
+}
+
 # THE TABLE'S COLUMNS FOLLOW THE INDEX (issue 1932, part B). A run with other
 # axes or other measurements than the window was built for writes an index
 # with other columns: the table, its headings and the three pickers take the
@@ -27100,6 +27156,15 @@ proc ase::ui::campres_refresh {key} {
   }
   if {$sel ne {} && $sel < $i} { catch {$w.tv selection set $sel} }
   catch {$w.run configure -text [ase::ui::campres_run_line $key $rows]}
+  ## the close pass: `Re-run Point` is greyed while a campaign of the session
+  ## runs (ase::ui::campres_rerun says why); the other controls of the window
+  ## only read the rows or write a file the user names, and stay as they are
+  catch {
+    $w.btns.rerun configure -state \
+      [expr {[ase::ui::campres_running $key] ? {disabled} : {normal}}]
+  }
+  ## R4 of the close pass: a column is as wide as the widest value it shows
+  catch {ase::ui::campres_fit_columns $key $rows}
   set col $dlg($key,campres,col)
   set vals [ase::stat_column $rows $col]
   set s [ase::stat_summary $vals $sufs]
@@ -27311,7 +27376,27 @@ proc ase::ui::campres_selected {key} {
   if {![llength $s]} { return {} }
   return [lindex $s 0]
 }
+# ISSUE 1932, THE CLOSE PASS: NOT WHILE A CAMPAIGN OF THE SESSION IS RUNNING.
+# The window follows a run now, so the point that has just come in can be
+# selected and this pressed while the rest runs. It was not refused
+# (`ase::ui::run_busy` asks for a run under the session's own results file and
+# a campaign's points have files of their own): the re-run netlisted under the
+# campaign, the campaign's next point ended with exit code 1 and the run with
+# `Status: Error` (measured by the second reader on the user's bench, on the
+# build before too). The button is greyed for the time of the run
+# (ase::ui::campres_refresh) and a script that calls this is told why.
+proc ase::ui::lbl_campres_rerun_busy {} {
+  return "ase: a campaign of this session is running, so no point can be re-run\
+ now: wait for it to end, or press [ase::ui::lbl_camp_stop] in\
+ [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu], then press\
+ [ase::ui::lbl_campres_rerun] again"
+}
 proc ase::ui::campres_rerun {key} {
+  if {[ase::ui::campres_running $key]} {
+    set why [ase::ui::lbl_campres_rerun_busy]
+    catch {::ase::echo $why error}
+    return [dict create status busy why $why]
+  }
   set idx [ase::ui::campres_selected $key]
   if {$idx eq {}} {
     catch {::ase::echo [ase::ui::lbl_campres_norow] error}

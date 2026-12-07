@@ -957,11 +957,15 @@ update
 ## one that cannot, and the user would read the count as a promise.
 set ::ase::ui::dlg($gkey,camp,axes) {{kind var name temp values {27 85}}}
 ase::ui::camp_sync $gkey
+## ISSUE 1932, THE CLOSE PASS: the note line gives the refusal's sentence, a colon
+## and its cure (core's fourth field); it gave the sentence alone, and the row
+## held it to that.
 check {GR1b a refused campaign shows the REFUSAL in the note line, in core's own\
- words, and NOT the point count -- a count under a refusal reads as a promise} \
+ words, with what to do about it after a colon, and NOT the point count -- a count\
+ under a refusal reads as a promise} \
   [list [q_cfg $gw.note -text] \
         [string match {campaign:*} [q_cfg $gw.note -text]]] \
-  [list [lindex [lindex [ase::ui::camp_refusals $gkey] 0] 2] 0]
+  [list "[lindex [lindex [ase::ui::camp_refusals $gkey] 0] 2]: [lindex [lindex [ase::ui::camp_refusals $gkey] 0] 3]" 0]
 check {GR1c and Run is dead while it stands} [q_cfg $gw.btns2.run -state] disabled
 set ::ase::ui::dlg($gkey,camp,axes) {{kind var name myres values {1k 2k}}}
 ase::ui::camp_sync $gkey
@@ -1126,6 +1130,8 @@ check {GR13b and the one that cannot even find its window answers the same\
 # unseeded. The sentence is core's; the rows below read it literally because it
 # is also the user's to ratify (⚖ R9).
 set GS_SENT {the seed must be a whole number from 1 to 2147483647, the only seeds this simulator honours}
+## issue 1932, the close pass: in the form's note the sentence is followed by its cure
+set GS_NOTE "$GS_SENT: type a seed in that range, or leave it empty"
 set GS_SEED0 [ase::campaign_get [ase::session_state $gkey] seed]
 proc gs_reopen {} {
   global gtop gkey gw
@@ -1144,7 +1150,7 @@ set ::ase::ui::dlg($gkey,camp,enabled) 1
 gs_seed 2147483648
 check {GS1 a seed one past the top is refused in the note line as it is typed --\
  the refusal, with no point count under it -- and Run is dead} \
-  [list [q_cfg $gw.note -text] [q_cfg $gw.btns2.run -state]] [list $GS_SENT disabled]
+  [list [q_cfg $gw.note -text] [q_cfg $gw.btns2.run -state]] [list $GS_NOTE disabled]
 
 ase::ui::camp_ok $gkey
 update
@@ -1186,7 +1192,7 @@ check {GS4 with no axis yet the refusal still stands in the note line, first,\
  sentence that says to add an axis is under it} \
   [list [lindex [split [q_cfg $gw.note -text] "\n"] 0] \
         [expr {[string first [ase::ui::lbl_camp_noaxes] [q_cfg $gw.note -text]] > 0}]] \
-  [list $GS_SENT 1]
+  [list $GS_NOTE 1]
 
 ## THE CONTROL: the top of the range is refused nothing -- and the note line says
 ## the wrap, because this two-point campaign's second shard is seeded 1.

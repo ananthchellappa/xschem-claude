@@ -64,7 +64,7 @@ proc t_until {script {ms 20000}} {
 }
 
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: D1 D2 D3 D4 D5 D6 D7 D8 the wheel over the drop-downs of ASE-L windows (no DISPLAY)"
+  puts "skip: D1 D2 D3 D4 D5 D6 D7 D8 D9 the wheel over the drop-downs of ASE-L windows (no DISPLAY)"
   t_finish
 }
 
@@ -464,6 +464,16 @@ check "D8 the plot destination in the session window's status bar carries the ta
   [list [lindex $d8a 0] [expr {$d8b eq [lindex $d8a 1]}] \
         [expr {[ase::plot_dest_of [ase::session_state $gkey]] eq [ase::ui::plot_dest_code $d8b]
                || [ase::plot_dest_of [ase::session_state $gkey]] eq {}}]] {1 1 1}
+
+## ── D9: THE THREE PICKERS OF THE CAMPAIGN RESULTS WINDOW, BY NAME ──────────────
+set d9 {}
+foreach cb [list $gtop.campres.hist.col $gtop.campres.sc.x $gtop.campres.sc.y] {
+  if {![winfo exists $cb] || ![t_live $cb]} { lappend d9 "NOT-LIVE:$cb" ; continue }
+  set v0 [$cb get]
+  lappend d9 [list [t_tagged $cb] [expr {[t_wheel $cb] eq $v0}]]
+}
+check "D9 Column, X and Y of the Campaign Results window: each carries the tag, and the\
+ wheel over it, both ways and both kinds of event, leaves its pick" $d9 {{1 1} {1 1} {1 1}}
 
 foreach p {tk_chooseDirectory tk_getSaveFile tk_getOpenFile tk_messageBox} {
   catch {rename ::$p {}} ; catch {rename ::t_real_$p ::$p}

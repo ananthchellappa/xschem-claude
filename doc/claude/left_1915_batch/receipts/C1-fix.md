@@ -340,6 +340,156 @@ it records was met and repaired (a spy that renames a proc out of its namespace 
 `variable` resolve elsewhere: two rows of the first run of the 1932 suite read 0 for that
 reason).
 
+## Close pass
+
+After the second reader (`/home/analog/gbs15/driver/verify_C.md`, probes in
+`/home/analog/gbs15/R4/Cv/`), on top of the checkpoint `f0671bdbf`, left uncommitted.
+Started 16:51 on 6 December 2026, time box 50 minutes. The sections above describe the
+first hand-over; where this section differs, this section holds.
+
+**R1, `Re-run Point` while a campaign runs: done.** Cause as the reader found it:
+`ase::ui::campres_rerun` asked `ase::ui::run_busy`, which answers for a run under the
+session's own results file and knows nothing of a campaign; the form's flag
+`dlg(<key>,camp,running)` does. Now `ase::ui::campres_rerun` refuses first when
+`ase::ui::campres_running` (answer `status busy why <sentence>`, the sentence in the Command
+window: `ase: a campaign of this session is running, so no point can be re-run now: wait for
+it to end, or press Stop in Simulation > Campaign…, then press Re-run Point again`), and
+`ase::ui::campres_refresh` greys the button while the run is under way (it is called when a
+run starts and when it ends or is stopped, and when the window is built). The other
+controls of the window, each measured during a run by row R10:
+
+| control | during a run | decision |
+|---|---|---|
+| `Re-run Point` | started a second netlist and run under the campaign | unavailable: greyed, the proc refused with the sentence |
+| `Export…` | writes the rows the window shows (points done with their values, the others `-`) into the file the user names | safe, left live |
+| Column (Distribution), X and Y (Scatter) | repaint the numbers and the two pictures from the rows shown | safe, left live |
+| the Spec fields | repaint the yield and the limit lines | safe, left live |
+| `Close` | closes the window; the run goes on (row R6) | safe |
+
+**R2, the note names the cure: done.** `ase::ui::camp_note` prints each refusal through
+`ase::ui::camp_refusal_line` (new): the sentence, a colon and core's fourth field, unless
+the sentence already holds it. `ase::ui::camp_refusal_text`, the scripted road's line, is
+`ase:` and the same line (row F2 reads the line over the status bar against the note's
+first line). The eight benches of the reader's section A, the box clear (row F6, its
+MEASURE lines in `logs/close_1932_1.txt`):
+
+| bench | the note before | the note now |
+|---|---|---|
+| no run directory (by hand) | `this bench names no run directory, so a campaign would build its shards in the directory every other cell shares` | the same, then `: set one in Setup > Run Directory…` |
+| a seed `abc` | `the seed must be a whole number from 1 to 2147483647, the only seeds this simulator honours` | the same, then `: type a seed in that range, or leave it empty` |
+| a seed `0x10` | `the seed is read in plain decimal, and 0x10 is a hexadecimal, binary or octal spelling` | the same, then `: type the seed in decimal digits, or leave it empty` |
+| Seed at the top of the range | no refusal: the campaign's notes, with the sentence about the wrap | not touched |
+| `temp` as a design variable (by a script) | `'temp' is not a parameter in this simulator, so sweeping it as a design variable would run every point at the same temperature and say nothing` | the same, then `: use a Temperature axis instead` |
+| two axes of one name (script) | `two axes are both called 'myres', so one column would hide the other` | the same, then `: rename one of them` |
+| 20000 points (script) | `this campaign has 20000 points, and ASE-L runs at most 2000` | the same, then `: shorten an axis, or split the campaign` |
+| an axis with no values (script) | `axis 'myres' has no values, so there is nothing to sweep` | the same, then `: give it a list of values or a distribution` |
+
+No sentence of these named its cure before, so none was left untouched. The refusals not
+reached (`nokinds`, `noanalysis`, `badkind`, `noname`, `baddraw`, `badname`, `seedspan`)
+go through the same line and each carries a cure in core. The axis editor's own note
+(`ase::ui::camp_axis_sync`) still prints the sentence alone: it is another form and was
+not asked for; named here. Height with the longest note (five refusals at once, the box
+clear, six lines with the box's sentence beside the box): `824x600`
+on the fixture, on 1920x1080 and on 1366x768 alike, where it stood at `+0+143` with `OK` and
+`Run Campaign` on the screen (row F6 reads both; `logs/close_1932_1.txt`,
+`close_1932_1366_direct.txt`, line `MEASURE F6 the form`). The note is wrapped at its 600
+pixels as before.
+
+**R3: done for two, the third left with its reason** (issue 1933, `C3-fix.md`).
+
+**R4, the value columns: done.** `ase::ui::campres_fit_columns` (new, called by
+`ase::ui::campres_refresh`): each column at least as wide as its widest cell in the font
+the table draws in (`ase::ui::campres_cell_font`, the style's), plus the cell's padding;
+only ever widened. Row R11 reads every cell's text against the width of its box
+(`$tv bbox`), then again with the table's font four points larger. The scatter's axis
+labels, cut at the left, were not touched (named in issue 1932's Limits).
+
+**Text only:** issue 1932's Limits now hold the reader's finding 5 (`index.tsv` after a
+stopped campaign, with its probe's lines) and the Export for Optimizer failure after the
+look card; issue 1933's Open list holds finding 4 as item 4 (its stamp reads `open=4`).
+
+**The two rows asked for if cheap:** R8 now also runs the second session's own campaign
+(its window shows it, the first session's keeps its rows); D9 of the 1934 suite turns the
+wheel over Column, X and Y of the results window by name.
+
+**Rows, and how each was seen red** (the checkpoint's Tcl as a share directory,
+`/home/analog/gbs15/R4/C/preclose_src`; `logs/close_1932_RED.txt`):
+
+| row | on the checkpoint |
+|---|---|
+| F1 (the two refusals with their cures) | the sentences alone |
+| F2 (the line over the status bar is the note's first line) | red with F1's note |
+| F6 (eight benches; five refusals at once) | `{1 sharedrundir disabled} {1 badseed disabled} …`: each refusal's line missing from the note |
+| R10 (presses during a run) | `normal done 2 …`: the button live, the scripted call ran a point under the campaign (two more decks), six decks in all where four are expected |
+| R11 (every value fits its cell) | `raw:shard-0001/bench_ase.raw …` cut; with the font raised the `shard` column too |
+| R8's second half, D9, W9's Stop part | hold on the checkpoint (what must not change) |
+
+Rows of an older suite changed, because they held the note to the sentence alone: GR1b,
+GS1 and GS4 of `test_ase_campaign_gui_1464` now expect the sentence, the colon and the cure.
+
+**What changed that nobody asked for in this pass:** the note of a TICKED refused campaign
+is longer too (the same line); the results table can be wider than it was when a value or
+a results file's name is longer than its heading (the window follows); `Re-run Point` is
+greyed during a run. Nothing else.
+
+**Not looked at:** Netlist and Run, Run and a second `Run Campaign` by a script while a
+campaign runs (`ase::ui::run_busy` does not know of a campaign; the form greys its own
+`Run Campaign`). Named in issue 1932's Limits.
+
+**In the user's form:** session `b5`, 1366x768, started as the sessions above
+(`look/steps/020.tcl`, `021.tcl`; `look/cmd_b5/020.out`, `021.out`), the last code.
+
+```
+A. no run directory, box clear: Run=disabled
+  note 1: this bench names no run directory, so a campaign would build its shards in the directory every other cell shares: set one in Setup > Run Directory…
+  form 943x464+421+279 OK … y=725..757 of 1366x768 IN Run … y=683..715 … IN note … y=613..677 … IN reqwidth 600 wrap 600
+first run: 3 of 3 done — 3 ran, 0 failed status={Status: Ready}
+  row 0: shard-0001 27 0 shard-0001/tb_bandgap_ase.raw 1.16865e+00
+results window 786x728+578+15 Close … y=725..757 of 1366x768 IN ; cells cut: {} ; column widths: {shard 112} {temp 110} {exit 110} {raw 292} {vbg 131} ; Re-run Point=normal
+second run: 3 of 3 done — 3 ran, 0 failed status={Status: Ready}
+pressed while point 2 ran: button=disabled script={status busy why {ase: a campaign of this session is running, …} line={Running: 1 of 3 points done. A point not run yet shows -.} status then={Status: Running}
+after: Re-run Point=normal CIW has the sentence: 1
+```
+
+The reader's case (a point of the campaign ending with exit code 1 and the run with
+`Status: Error`) did not happen: three good points, `Status: Ready`. The value `1.16865e+00`
+stands in full. One thing a designer will notice that R4 did not ask for by name: the
+column of the results file is as wide as its file names now (292 pixels), so the window is
+`786x728` on this bench where it was `664x728`; the other way is to fit the value columns
+alone and leave the file names cut. Not driven in the user's form in this pass: the
+highlight and Find entries of R3 (row W9 on the fixture), the wheel.
+
+**Runs after the last edit** (`/home/analog/gbs15/R4/C/close.sh`, one suite at a time,
+`logs/close_gui.txt`, `close_gui_soak2.txt`, `close_gui_soak3.txt`, `close_nogui.txt`,
+`close_gui_1366.txt`):
+
+| suite | display 1920x1080 | no display | display 1366x768 |
+|---|---|---|---|
+| `test_ase_run_campaign_checks_1932` | PASS 22, then PASS 22 and PASS 22 in a row | PASS 5 | PASS 22 |
+| `test_ase_recreate_own_window_1933` | PASS 10 | PASS 2 | PASS 10 |
+| `test_ase_wheel_over_dropdown_1934` | PASS 9 | PASS 0 | PASS 9 |
+| `test_ase_campaign_gui_1464` | PASS 164 | PASS 78 | PASS 164 |
+| `test_ase_campaign_1462` | PASS 177 | PASS 177 |  |
+| `test_ase_campaign_tick_needs_axis_1928` | PASS 10 | PASS 3 | PASS 10 |
+| `test_ase_form_buttons_in_view_1925` | PASS 26 | PASS 0 | PASS 24 |
+| `test_ase_dialogs` | PASS 408 | PASS 38 |  |
+| `test_startup_quiz` | PASS 421 | PASS 336 |  |
+| `test_issue_stamp` | PASS 102 | PASS 102 |  |
+| `test_ase_conv_gui_1460` | PASS 105 | PASS 45 |  |
+| `test_ase_find_var_1909` | PASS 296 | PASS 184 |  |
+| `test_ase_real_sim_1920` | PASS 93 | PASS 89 |  |
+| `test_netlist_keeps_selection_1923` | PASS 159 | PASS 146 |  |
+| `test_walks_leave_window_1916` | PASS 212 | PASS 151 |  |
+| `test_ase_core` | PASS 695 | PASS 695 |  |
+| `test_ase_window` | PASS 392 | PASS 72 |  |
+| `test_ase_interact` | PASS 83 | PASS 10 |  |
+
+Each cell: the verdict and the number of checks; an empty cell: not run on that screen.
+All of these ran after the last edit of the product and of the suites; none timed out,
+none was red. `test_ase_form_buttons_in_view_1925` prints one `skip:` line without a
+display (every row reads a dialog) and for its rows E1 and E2 on the small screen. The
+full regression was not run: it is the driver's.
+
 ## The family, last runs
 
 After the last edit of the product (the session window keeps its size while the line over

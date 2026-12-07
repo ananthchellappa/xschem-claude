@@ -199,3 +199,34 @@ in the user's form and the unchanged file times of rows W1 and W7.
 ## What is left
 
 Nothing of the item. Files: see `C1-fix.md`.
+
+## Close pass
+
+After the second reader (`/home/analog/gbs15/driver/verify_C.md`), on top of the checkpoint
+`f0671bdbf`, left uncommitted; 6 December 2026, from 16:51. What the three receipts share
+(the runs, the user's form) is in the section "Close pass" of `C1-fix.md`.
+
+**R3, the three entries that ended `Status: Ready` having done nothing** (the reader's
+finding 3, from the card's state):
+
+| entry | before | now |
+|---|---|---|
+| Results > Highlight Non-Converged Nodes, no run made yet | `ase: this session has no run log to read` in the Command window, `Status: Ready` | `ase::ui::door_refused`: `Status: Error` and, over the status bar, `ase: this session has no run log to read: run the bench first (Simulation > Netlist and Run)` (`ase::ui::lbl_hilite_nolog` got the cure) |
+| Variables > Find in design, no variable selected | `ase: Find in design — select a variable in the Design Variables pane first` in the Command window, `Status: Ready` | the same sentence through `ase::ui::door_refused` (`ase::ui::var_find`). By hand the menu greys the entry with nothing selected; this arm is the key, a script, or the entry invoked without its menu posted |
+| Simulation > Stop, nothing running | `ase: no simulation running for this session`, `Status: Ready` | LEFT AS IT IS: nothing failed and nothing was asked to be made; `Status: Ready` already says that nothing runs, and `Status: Error` over a session with nothing wrong would be the false statement. The Command window still says it |
+
+The highlight's other quiet arm, `ase: the last run reported no node that failed to
+converge`, is an answer and not a refusal, and was left.
+
+Row W9 of `test_ase_recreate_own_window_1933` (new): the three entries from the card's
+state before any run. On the checkpoint (`preclose_src`): the first two read `Status:
+Ready` with no line; the Stop part holds on both.
+
+**Text only:** the reader's finding 4 (the step takes the keyboard from a dialog field,
+raises the schematic over the session window and brings back an iconified schematic, now
+also for Recreate, `Re-run Point` and the highlight) is item 4 of issue 1933's Open list,
+with the other way (reach the design's window without raising it); the stamp reads
+`open=4`.
+
+Runs after the last edit: `test_ase_recreate_own_window_1933` 10 checks on a display at
+both screen sizes and 2 without one; the whole list in `C1-fix.md`.

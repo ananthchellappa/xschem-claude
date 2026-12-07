@@ -5070,7 +5070,8 @@ gets the refusals with their sentences. With the box clear a sentence beside the
 (`ase::ui::lbl_camp_boxclear`, widget `<form>.onwhy`) says what the box is for. A refusal met at the
 click (a script's, or a bench that changed since the note was written) is said in the
 session window too, with the cure the refusal names (`ase::ui::camp_refusal_text`,
-`ase::ui::door_refused`).
+`ase::ui::door_refused`). The form's note names the cure of every refusal it shows: the
+sentence, a colon and core's fourth field (`ase::ui::camp_refusal_line`; the close pass).
 
 What the box does: it is what `ase::campaign_enabled` answers, which the noise section of
 Choose Analyses and Export for Optimizer read before they speak of the campaign's points.
@@ -5102,7 +5103,11 @@ directory the run before left (`ase::ui::campres_unrun_rows`; the same after a c
 that was stopped: a row whose exit code is `-` shows `-` after it). Only the window of the session that runs is repainted; a
 window closed meanwhile is not there and nothing is done; a campaign started by a script
 through `ase::campaign_run` is not followed (there is no form to tell). Rows: R1 to R9
-of the same suite.
+of the same suite. The close pass: `Re-run Point` is greyed while a campaign of the session
+runs and its proc refuses with a sentence (`ase::ui::campres_rerun`,
+`ase::ui::lbl_campres_rerun_busy`; row R10 presses during a run); a column is as wide as
+the widest value it shows, in the table's own font (`ase::ui::campres_fit_columns`, row
+R11).
 
 ### A door of the session window reaches its design, or says why (issue 1933)
 
@@ -5137,7 +5142,9 @@ window keeps its size while it stands, the panes give it room), which
 the next change of the status takes down (`ase::ui::set_status`), as does the same door
 when it then works (`ase::ui::door_done`). It is used by the router's two refusals, by
 Recreate when the netlister raises, by Display with no netlist yet, by Session > Design
-Window and by a refusal of `Run Campaign` at the click. The sentence for a design the
+Window, by a refusal of `Run Campaign` at the click, by the highlight with no run log and
+by Find in design with no variable selected (the close pass; Stop with nothing running is
+left: nothing failed). The sentence for a design the
 libraries cannot find names it and what to do (`ase::ui::lbl_design_unresolved`). Rows:
 `test_ase_recreate_own_window_1933.tcl` (W8 walks every command of the menus from the
 card's state).
