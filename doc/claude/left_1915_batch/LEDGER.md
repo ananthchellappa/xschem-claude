@@ -1526,3 +1526,86 @@ probes of its own, two or three times.
   164; `test_ase_campaign_1462` 177 and 177; 1928: 3 and 10; `test_ase_dialogs` 38 and
   408; 1935: 28 and 32; 1931: 24 and 24; 1929: 34 and 38). The copy `g4c` is removed. No
   agent is running: the regression of the fourth round is run alone in the merge clone.
+
+## The fourth round lands, and a repair of its own work after it
+
+- 18:20: the fourth round's regression, alone in the merge clone at `71b17ccaf`, 17:53 to 18:19:
+  454 cases, 4 counted failures in ONE case on both arms: `test_ase_saved_results_1705`,
+  row SVR-D1, a fence that scans the viewer's text for the names of a run's artifact paths
+  (`log_file` among them) and wants every proc that names one classified. The viewer's new
+  helper was called `wviewer::log_file` (the file a command is read from), so its three
+  callers were unclassified. No artifact is read there: the helper is renamed
+  `wviewer::read_from`; the fence passes (79 and 92 checks) and the viewer's suite passes
+  (73 and 207). Neither the fix agent nor its reader had run that suite: a fence of
+  another feature's family. The regression is run again in full.
+- 18:46: THE FOURTH ROUND IS IN THE USER'S TREE. The regression run again alone in the merge
+  clone at `c71d44ea3`, 18:20 to 18:46: 454 cases, 453 blocks, 0 counted failures, 334
+  skips, 1539 s, no live peer in this tree (another session's regression ran in its own
+  clone). The thirteen new cases are the eight new suites on the arms they are registered
+  for. The user's tree fast-forwarded from `05fcd1f76` to `c71d44ea3` (14 commits) and
+  built there at 18:46 (one C file changed); two suites off screen from that tree pass (32
+  and 25 checks). The user has pushed the first three rounds (`origin/fluid-editing` is
+  `05fcd1f76`); the fourth is not pushed. The work clone is fast-forwarded and built; the
+  merge clone `/home/analog/gm4` is removed.
+- 18:48: the owed ledger backed up (`/home/analog/opx_spike/owed_backup_1206f`); filed: eight
+  looks (`netlist_in_block_keeps_unsaved_edit_1935`, `save_file_walk_keeps_unsaved_edit_1936`,
+  `campaign_relative_include_1929`, `wave_log_axis_values_shared_x_1930`,
+  `ase_number_leading_zero_1931`, `run_campaign_checks_results_follow_1932`,
+  `recreate_own_design_window_1933`, `wheel_leaves_dropdowns_1934`) and rules 1929 to 1936.
+- 18:50: the page published (version `1796608150-91f3`, 128 cards): 18 new questions and 19
+  choices of the fourth round's builders, drafted by one agent from the issue files and the
+  readers' reports and checked by another (`/home/analog/gbs15/driver/cards4.json`,
+  `cards4_notes.md`, `cards4_check.md`: 40 corrections on 23 of 34 cards, six touching a
+  recommendation; three cards added, among them: an unsaved edit in the block the user
+  stands in is not in the netlist, which is read and not yet measured). States on the
+  eleven answered questions.
+- 18:50: running: the look cards of the fourth round, rehearsed off screen, with the
+  measurement of the block's own edit first (`/home/analog/gbs15/driver/try_cards4.json`,
+  `block_edit_measured.md`); the fourth port for the private tree
+  (`/home/analog/port_1915d`, 130 minutes).
+- 19:31: the look cards of the fourth round are on the page (version `1796610653-b79c`, 135
+  cards; `/home/analog/gbs15/driver/try_cards4.json`, seven cards for the eight looks,
+  rehearsed 18:49 to 19:30 under a load of 15 to 30). MEASURED first
+  (`/home/analog/gbs15/driver/block_edit_measured.md`): an unsaved edit in the block the
+  user stands in is NOT in the netlist ASE-L writes from there and not in what Netlist and
+  Run simulates, with nothing said (inside `x1` after Make Editable, `c2` deleted: the
+  netlist's `.subckt bandgap` still holds `c2 VBG VSS 5p`); the editor's own Netlist from
+  inside the block does write the block without it. The card says so now.
+- 19:31: A DEFECT OF THE FOURTH ROUND'S OWN WORK, found by that rehearsal: with Shared X on
+  and a logarithmic and a linear strip in one subwindow (Split Strip on an AC plot gives the
+  new strip a linear X), `1k`/`1meg` typed for the linear strip puts `1e3 .. 1e6` on the
+  logarithmic strip too, which blanks it, and `u` does not restore the second strip. Being
+  repaired in a copy `/home/analog/g5w` by the item's builder. Seen beside it, not looked
+  into: Run Campaign pressed during an ordinary run starts nothing and says nothing (on the
+  card about entries during a run); the Command window echoes the script of Create device
+  OP .save file with a line "Nothing written" although the file was written; Display names
+  the deck file in its title while it shows a newer netlist.
+- 19:46: the repair of the Shared X defect is back (14 of 45 minutes), checkpoint `f68a5c5ca` in
+  `/home/analog/g5w`: under Shared X the window is shared, each strip in its own unit
+  (`wviewer::x_unit`); a value that cannot stand on a logarithmic strip of the subwindow is
+  refused as a whole; Redo gave the linear strip the first strip's numbers and is exact
+  now. By the builder: Undo was not wrong (the rehearsal compared with the state before the
+  Shared X toggle, which had already handed the second strip powers as values: older).
+  Older, not cured: Split Strip gives a linear X on an AC plot; the engine's box writes one
+  pair of numbers onto every strip of a mixed subwindow. Rows MX1 to MX11. The item's
+  reader is on it.
+- 19:54: the reader of the Shared X repair: LAND `f68a5c5ca`. In the user's form on the AC bench both
+  strips show 1 kHz to 1 MHz from either strip's dialog (a picture looked at), zero and a
+  negative are refused whole, Undo and Redo exact for both strips; the builder's account of
+  the undo holds (measured on the build before the repair); linear-only and
+  logarithmic-only subwindows read as before to the last digit. Older than the round and
+  for a card: in a mixed subwindow a right-button box and a drag on the X numbers write one
+  pair of numbers onto every strip. Carried into the work clone; the copy `g5w` removed.
+  The regression is run in the work clone (the port agent's replica may run its own beside
+  it).
+- 20:21: THE SHARED X REPAIR IS IN THE USER'S TREE. Regression in the work clone at
+  `6f5fd074d`, 19:54 to 20:20, with the port's replica and another session's clone running
+  theirs beside it: 454 cases, 453 blocks, 0 counted failures, 334 skips, 1572 s. The
+  user's tree fast-forwarded from `c71d44ea3` to `6f5fd074d` (Tcl only); the viewer's suite
+  passes there on the display arm (220 checks). Fifteen commits ahead of
+  `origin/fluid-editing`; not pushed.
+- 20:22: the page published (version `1796613690-9ac2`, 136 cards): the header says the
+  repair is in the tree; one more question, `mixed-subwindow-box` (older: Split Strip on an
+  AC plot makes a linear strip beside the logarithmic one, and a box zoom or a drag on the
+  X numbers then writes one pair of numbers onto every strip). The port agent is told to
+  carry `6f5fd074d` as a second small patch in `/home/analog/port_1915d`.
