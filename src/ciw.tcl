@@ -667,7 +667,12 @@ proc ciw_exec {} {
   ## stream is line-buffered, so the newline flushes it to disk before Tcl's exit runs.
   ## This also sets the cmd_logged flag, so the tail below will not duplicate the line.
   if {[regexp {^(exit|quit)(\s|$)} $cmd]} { xschem log_action -noecho $cmd }
+  ## issue 1930: what is evaluated here was typed by hand, whatever file may
+  ## be sitting in the event loop meanwhile (typed_mark_on in xschem.tcl); the
+  ## mark comes off on every way out of the evaluation, an error included
+  set typed_ [typed_mark_on]
   set code [catch {uplevel #0 $cmd} res]
+  typed_mark_off $typed_
   rename ::puts {}
   rename ::ciw_saved_puts ::puts
   xschem log_action -suppressecho 0

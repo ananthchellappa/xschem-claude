@@ -25491,6 +25491,22 @@ proc wviewer::num_tidy {t} {
   return "$sg$lead${frac}e$k"
 }
 
+# THE ONE ANSWER TO "IS THIS COMMAND TYPED BY HAND" for the typed doors (the
+# third pass): 1 when no file is being read, and also while a door at which a
+# person types (the Command window, the Execute TCL dialog) evaluates a line,
+# whatever file sits in the event loop meanwhile (`typed_by_hand` in
+# xschem.tcl: a script waiting in `vwait` used to make the user's typing its
+# own, and `x1 3 x2 6` typed in the Command window was 1 kHz to 1 MHz then).
+proc wviewer::typed_by_hand {} {
+  if {[llength [info commands ::typed_by_hand]]} { return [::typed_by_hand] }
+  return [expr {[info script] eq {} ? 1 : 0}]
+}
+# The file the command is read from, {} for a command typed by hand.
+proc wviewer::log_file {} {
+  if {[wviewer::typed_by_hand]} { return {} }
+  return [info script]
+}
+
 # 1 when a plain number given for an end of a logarithmic axis at a typed
 # command is read as the POWER where this is asked: what the file being read
 # said with wviewer::log_plain_powers (`logplainf(<file>)`; the key {} is
@@ -25501,7 +25517,7 @@ proc wviewer::log_plain_is {} {
   variable logplainf
   variable logdialog
   if {$logdialog} { return 0 }
-  set f [info script]
+  set f [wviewer::log_file]
   if {[info exists logplainf($f)]} { return $logplainf($f) }
   return [expr {$f ne {} ? 1 : 0}]
 }
@@ -25509,7 +25525,7 @@ proc wviewer::log_plain_is {} {
 # is typed by hand). Answers what holds where it is asked.
 proc wviewer::log_plain_powers {{on {}}} {
   variable logplainf
-  if {$on ne {}} { set logplainf([info script]) [expr {[string is true -strict $on] ? 1 : 0}] }
+  if {$on ne {}} { set logplainf([wviewer::log_file]) [expr {[string is true -strict $on] ? 1 : 0}] }
   return [wviewer::log_plain_is]
 }
 # The one line, once for a file: a plain number `v` given there for a
@@ -25519,7 +25535,7 @@ proc wviewer::log_plain_powers {{on {}}} {
 proc wviewer::log_plain_note {v} {
   variable logplainf
   variable lognoted
-  set f [info script]
+  set f [wviewer::log_file]
   if {$f eq {} || [info exists logplainf($f)] || [info exists lognoted($f)]} { return }
   set lognoted($f) 1
   set t [wviewer::log_val $v]

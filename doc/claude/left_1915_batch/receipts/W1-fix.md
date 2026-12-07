@@ -447,3 +447,70 @@ receipts, `doc/claude/specs/waveform_viewer.md`, `src/ase.tcl`,
 `tests/headless/test_ase_form_buttons_in_view_1925.tcl`,
 `tests/headless/test_ase_number_reader_decimal_1931.tcl`,
 `tests/headless/test_wave_axes_dialog_1927.tcl`. No autosave file in the copy.
+
+## Third pass (after the reader's second look, top of `/home/analog/gbs15/driver/verify_W.md`)
+
+On top of the checkpoint `7c2b352cd`, uncommitted. Started 17:30, written 17:38
+(6 December 2026). Changed: `src/xschem.tcl`, `src/ciw.tcl`, `src/wave_viewer.tcl`,
+`tests/headless/test_wave_axes_dialog_1927.tcl`, the two issue files, this receipt.
+
+**S1, done.** While a sourced file sat in the event loop, `info script` named it at the
+Command window's prompt too, so `x1 3 x2 6` typed there was read as powers. Built as the
+reader names it: `typed_mark_on` / `typed_mark_off` / `typed_by_hand` (`src/xschem.tcl`).
+A door at which a person types marks what it evaluates, for the time of that evaluation,
+and takes the mark off on every way out (the evaluation is under `catch` at both doors,
+so an error in the typed line passes the same line). The mark holds the name of the file
+that was being read when it was set; `typed_by_hand` answers 1 with no file being read,
+or inside a mark while `info script` is still that name, so a `source` typed at the door
+is a file again while it is read. ONE proc answers for the viewer's typed doors,
+`wviewer::typed_by_hand` (through `wviewer::log_file`, asked by `wviewer::log_plain_is`,
+`wviewer::log_plain_powers` and `wviewer::log_plain_note`).
+
+Doors where a person types a command, each looked at:
+
+| door | how a line arrives | covered |
+|---|---|---|
+| the Command window | `ciw_exec` (`src/ciw.tcl`), `uplevel #0` under `catch` | yes: marked |
+| Simulation > Execute TCL command (the `.tclcmd` dialog) | `tclcmd_ok_button` (`src/xschem.tcl`) | yes: marked (read, not driven) |
+| the prompt of the terminal xschem was started from (the script language's own or tclreadline's; `main.c` calls `Tk_Main`) | in C | no: `info script` decides: a value, except while a file sits in the event loop (in the issue's Limits) |
+| lines piped to standard input (`stdin_repl_read`, `--pipe`) | `uplevel #0` from a channel event | not marked on purpose: a program feeds it, not a hand; `info script` decides as above (Limits) |
+
+Not measured: the terminal's prompt itself (it needs a terminal on the process).
+
+**Rows**: LX17, two legs on the display arm (the suite creates the Command window with
+`ciw_create` when the session has none). A file is sourced that waits in `vwait` and then,
+still being read, puts `wviewer::axes_apply <token> 0 {x1 3 x2 6}` into the Command
+window's entry and calls `ciw_exec`: 3 Hz to 6 Hz, and the mark is gone afterwards; the
+same line called by the file itself: the powers 3 to 6; a typed line that raises an error
+leaves no mark and `typed_by_hand` answers 0 in the file after it. Second leg: `source
+<file>` typed through `ciw_exec` reads the plain 3 and 6 of that file as powers, and the
+next line typed there is values. Seen red on `7c2b352cd` (the suite with that commit's
+`wave_viewer.tcl`, `xschem.tcl` and `ciw.tcl` as share directory):
+`logs/ckp3_1927_disp.log`, `1 FAILED (206 passed)`: the first leg (the typed line was read
+as powers). The second leg is green there: it states what was so already.
+
+**Text, as measured by the reader**: into issue 1930's Limits: an old log pasted by hand
+is values; `wviewer::log_plain_powers 1` typed by hand stays until `0` is typed; the line
+is said once for a file in a session; what the mark does not cover (the terminal's
+prompt, piped input, a file sourced a second time while it waits). Into issue 1931's
+Limits: the short refusal still makes Choose Analyses about 707 to 750 px wide where it
+is 537 px with no sentence, buttons in view on both screen sizes.
+
+**What ran, after the last edit** (each alone, both arms; `logs/fam_w.sum`, `fam_x.sum`;
+without a display / with one): `test_wave_axes_dialog_1927` 73 / 207 and on the display
+arm three times in a row (207 each); `test_wave_grid` 510 / 764; `test_startup_quiz` 335
+/ 420; `test_issue_stamp` 102 / 102; of the suites that name `ciw_exec`:
+`test_ciw_actionlog_output` 25 / 25, `test_ciw_interactive_load` 12 / 12,
+`test_selflog_grep_guard` 391 / 391, `test_stdin_tcp_log` pass / pass,
+`test_annot_blank_cause_0909` 27 / 27, `test_ase_core` 695 / 695, `test_ase_final` 82 /
+82, `test_ase_window` 72 / 392, all `ALL PASS`; `test_annot_show_menu` 36 and
+`test_apply_hilight_log` pass on the display arm (no verdict line without a display).
+**Four of them give `run_suites.sh` no result, on the changed Tcl and on the
+checkpoint's alike**: `test_ciw`, `test_ciw_autocomplete`, `test_ciw_puts_capture` (both
+arms) and `test_nolog` (without a display; it passes with one): `NORESULT ... binary
+never reported`. Run directly through `gated_xschem.sh --script` the first three print
+the same number of lines, the same three `FAIL:` lines (`CIW toplevel exists` first: the
+session has no Command window in that launch form) and the same exit code on both
+(`logs/raw_test_ciw*_new.log`, `..._ckp.log`). So they say nothing about this change
+either way; how the full regression runs them was not looked at. The full regression and
+`test_wave_markers` were not run.

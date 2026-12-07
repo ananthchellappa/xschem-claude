@@ -11942,13 +11942,42 @@ proc return_release {window} {
   $window delete "$curs - 1 chars" $curs
 }
 
+## A COMMAND A PERSON TYPED (issue 1930, the third pass). A door at which a
+## person types a command line (the Command window's ciw_exec, the Execute TCL
+## dialog below) marks what it evaluates as typed by hand, for the time of that
+## evaluation and no longer: `set m [typed_mark_on]` before, `typed_mark_off $m`
+## after, on every way out. `typed_by_hand` answers 1 for a command that is
+## being evaluated with no file being read (`info script` is empty), or inside
+## such a mark while the file being read is still the one that was being read
+## when the mark was set: a script that sits in the event loop (`vwait`, a
+## dialog it waits for) while the user types does not make the typing its own.
+## A `source` typed at the door is a file again while it is read (the mark names
+## another file then). Asked by the Waveform Viewer, for which a plain number on
+## a logarithmic axis is a value by hand and a power of ten in a file
+## (wviewer::log_plain_is).
+proc typed_mark_on {} {
+  set was {}
+  if {[info exists ::typed_by_hand_in]} { set was [list $::typed_by_hand_in] }
+  set ::typed_by_hand_in [info script]
+  return $was
+}
+proc typed_mark_off {was} {
+  if {[llength $was]} { set ::typed_by_hand_in [lindex $was 0] } else { unset -nocomplain ::typed_by_hand_in }
+}
+proc typed_by_hand {} {
+  if {[info script] eq {}} { return 1 }
+  return [expr {[info exists ::typed_by_hand_in] && $::typed_by_hand_in eq [info script] ? 1 : 0}]
+}
+
 proc tclcmd_ok_button {} {
   global tclcmd_txt tclcmd_puts
 
   set tclcmd_txt [.tclcmd.t.t get 1.0 end]
   regsub -all -line {^ *= *} $tclcmd_txt {= } tclcmd_txt
   redef_puts
+  set typed_ [typed_mark_on]
   catch {uplevel #0 $tclcmd_txt} tclcmd_cmd
+  typed_mark_off $typed_
   rename puts {}
   rename ::tcl::puts puts
   if {$tclcmd_cmd ne {}} {

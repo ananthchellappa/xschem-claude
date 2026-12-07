@@ -178,9 +178,24 @@ Shared X the range is in every strip of the subwindow).
   once no file is being read: a plain number is the value. So a helper proc of the
   user's own that types plain powers means them while its file runs and means values
   when it is called from the Command window afterwards; write `10^3` or `1k` in it, which
-  mean one thing in both. Lines of an old log pasted into the Command window one by one
-  are typed by hand: `wviewer::log_plain_powers 1` typed first makes plain numbers
-  powers there too (and `0` puts the rule back).
+  mean one thing in both.
+- **What is typed in the Command window is typed by hand at every moment** (the third
+  pass): also while a script that was sourced sits in the event loop (it waits for a run
+  or a window). Before, `x1 3 x2 6` typed there during such a wait was 1 kHz to 1 MHz
+  with no word (the second reader's S1). The Command window and the Execute TCL dialog
+  mark what they evaluate (`typed_mark_on`, `typed_by_hand` in `src/xschem.tcl`); a
+  `source` typed there is a file again while it is read (row LX17). Not covered: the
+  prompt of the terminal xschem was started from (the script language's own, in C) and
+  commands piped to xschem's standard input: there a plain number is a value, except
+  during such a wait. And a file sourced from the Command window a second time while it
+  is itself waiting reads its plain numbers as values.
+- **An old log PASTED by hand into the Command window is values**: other windows on
+  every step, and only a power of zero or less says anything (measured by the second
+  reader, `/home/analog/gbs15/R4/Wv/second/logs/p2_g4wv.out`). Given with `source` it is
+  right. `wviewer::log_plain_powers 1` typed by hand makes plain numbers powers for what
+  is typed by hand, and stays so until `0` is typed.
+- **The line about a file's plain numbers is said once for a file in a session**: the
+  same log given a second time says nothing.
 - **Steps whose `u` shows nothing, older** (measured by the second reader on this build
   and on the one before, `/home/analog/gbs15/R4/Wv/logs/la_*.out`, `lr.tcl`): limits
   typed the larger first that equal what the strip holds (one step, nothing moved; the

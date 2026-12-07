@@ -1422,6 +1422,58 @@ if {$::have_x && [winfo exists .drw]} {
   info script $me
   check "LX16 ...the line of that log typed by hand (wviewer::axes_apply ... {x1 2 x2 5} with no file being read): 2 Hz to 5 Hz, the values, as the ruling says" \
     [list $rh [same_wins [list [xof [wins] 0]] [list [list [expr {log10(2)}] [expr {log10(5)}]]]]] {1 1}
+  # A FILE THAT SITS IN THE EVENT LOOP WHILE THE USER TYPES (the third pass).
+  # The file below is read with `source` and, before it ends, lets the event
+  # loop run (as a script that waits for a run or a window does). Meanwhile a
+  # line goes through the Command window's own door, ciw_exec: it is typed by
+  # hand, a value. The same line called by the file itself is a power.
+  proc ciw_type {line} {
+    .ciw.c.e delete 1.0 end
+    .ciw.c.e insert 1.0 $line
+    ciw_exec
+    update
+    ctx
+  }
+  if {![winfo exists .ciw.c.e]} { catch {ciw_create} ; update ; ctx }
+  set have_ciw [expr {[winfo exists .ciw.c.e] && [llength [info commands ciw_exec]]}]
+  if {!$have_ciw} {
+    puts "skip: LX17 -- no Command window in this session: its door (ciw_exec) cannot be driven"
+  } else {
+    set line16 [list wviewer::axes_apply $tok 0 {x1 3 x2 6}]
+    set waitf [file join $scratch waits.tcl]
+    set f [open $waitf w]
+    puts $f "set ::T17 {}"
+    puts $f "after 1 {set ::go17 1} ; vwait ::go17"
+    puts $f "ciw_type {$line16}"
+    puts $f "lappend ::T17 typed \[xof \[wins\] 0\] \[info exists ::typed_by_hand_in\]"
+    puts $f "wviewer::axes_apply $tok 0 {x1 {} x2 {}} ; update ; ctx"
+    puts $f "$line16 ; update ; ctx"
+    puts $f "lappend ::T17 direct \[xof \[wins\] 0\]"
+    puts $f "ciw_type {error {a typed line that fails}}"
+    puts $f "lappend ::T17 aftererror \[info exists ::typed_by_hand_in\] \[typed_by_hand\]"
+    close $f
+    freshlogx
+    set src3 [catch {uplevel #0 [list source $waitf]} e3]
+    set t17 $::T17
+    check "LX17 a file being read that has let the event loop run (it waited), and meanwhile the line wviewer::axes_apply ... {x1 3 x2 6} typed in the Command window (through ciw_exec): it is typed by hand, 3 Hz to 6 Hz, and the mark is gone when the line is done; the same line called by that file itself is the power, 1 kHz to 1 MHz; a typed line that fails leaves no mark behind" \
+      [list $src3 [same_wins [list [lindex $t17 1]] [list [list $L3 [expr {log10(6)}]]]] [lindex $t17 2] [lindex $t17 4] [lrange $t17 5 7]] \
+      [list 0 1 0 {3 6} {aftererror 0 0}]
+    # a `source` typed in the Command window is a file while it is read
+    set innerf [file join $scratch typed_source.tcl]
+    set f [open $innerf w]
+    puts $f "$line16 ; update"
+    close $f
+    freshlogx
+    set me [info script]
+    info script {}
+    ciw_type [list source $innerf]
+    set w_in [xof [wins] 0]
+    ciw_type [list wviewer::axes_apply $tok 0 {x1 30 x2 60}]
+    set w_after [xof [wins] 0]
+    info script $me
+    check "LX17 ...a source typed in the Command window: inside that file the plain 3 and 6 are powers (it is a file being read), and the next line typed there is values again (30 Hz to 60 Hz)" \
+      [list $w_in [same_wins [list $w_after] [list [list [expr {log10(30)}] [expr {log10(60)}]]]]] {{3 6} 1}
+  }
   # a file that says its plain numbers are values; a file with the marked form
   set vfile [file join $scratch values.tcl]
   set f [open $vfile w]

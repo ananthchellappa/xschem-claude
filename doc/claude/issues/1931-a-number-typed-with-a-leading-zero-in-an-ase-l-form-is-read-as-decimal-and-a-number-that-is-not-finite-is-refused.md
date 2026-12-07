@@ -114,6 +114,10 @@ reader beside the forms' reader, the differences that remain named. Rows AN4 and
   (Open 1). Row W1 of `test_ase_form_buttons_in_view_1925` holds that the form is no
   wider after `1e400`, `1e308k` and `50 u` than after a spelling of the same length it
   always refused, in a form that shows all of its rows and in one that scrolls.
+- **The short refusal still widens the form**: Choose Analyses is 537 px wide with no
+  sentence and about 707 to 750 px with the refusal of a number, depending on what was
+  typed, as it was before this issue; its buttons stay in view on 1920x1080 and on
+  1366x768 (measured by the second reader, second look).
 - **A negative stop time is taken** (`-007.50u`: the state holds it and the deck carries
   `tran 10n -007.50u`). Older, the same on the build before (measured by the second
   reader); the gate has no lower bound for a stop time.
