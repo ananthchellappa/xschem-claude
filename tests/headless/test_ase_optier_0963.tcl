@@ -2809,9 +2809,14 @@ proc z_run {seq state nl} {
   set ::z_meta ZZNOMETA
   if {[info commands ::ase::run_log_write] eq {}} { return NOLOGW }
   rename ::ase::run_log_write ::z_saved_logw
-  proc ::ase::run_log_write {logpath meta data exitcode} {
+  ## (issue 1946: the producer took a fifth, optional argument -- a point that was
+  ## stopped -- and ase::run_done passes it. A stand-in with the four names of
+  ## before made that call an error inside the run's own callback, and the run
+  ## this row waits for never ended: the suite hung until the driver's timeout.
+  ## The stand-in now hands on whatever else it is given.)
+  proc ::ase::run_log_write {logpath meta data exitcode args} {
     if {[llength $meta] && $::z_meta eq {ZZNOMETA}} { set ::z_meta $meta }
-    return [::z_saved_logw $logpath $meta $data $exitcode]
+    return [::z_saved_logw $logpath $meta $data $exitcode {*}$args]
   }
   catch {file delete -- [ase::deck_file $state]}
   z_flap $seq
