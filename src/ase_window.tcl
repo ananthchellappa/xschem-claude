@@ -10499,19 +10499,33 @@ proc ase::ui::open_viewer {key} {
 # raised the error twice; with the editor not busy each opens the viewer, and
 # does so now.
 proc ase::ui::viewer_refused {key {pressed 1}} {
-  if {[ase::ui::viewer_is_open $key]} { return 0 }
+  ## THE REPAIR AFTER THE FULL REGRESSION: WITH NO CAMPAIGN UNDER WAY THIS ANSWERS 0
+  ## BEFORE IT ASKS ANYTHING ELSE. It asked the viewer's window first, with
+  ## `winfo`, which a session with no display does not have: there every plot
+  ## door raised `invalid command name "winfo"` at this line for a viewer the
+  ## registry held, and the plot was not made as the drop-down asked (the
+  ## no-display arm of test_ase_plot_outputs, rows PO14 and PO16). Now the
+  ## order is: a campaign under way, the editor busy, the viewer not open.
+  set live {}
+  catch {set live [ase::campaign_live_sessions]}
+  if {![llength $live]} { return 0 }
   set sem 0
   catch {set sem [xschem get semaphore]}
   if {![string is integer -strict $sem] || $sem == 0} { return 0 }
+  if {[ase::ui::viewer_is_open $key]} { return 0 }
   return [expr {[ase::ui::camp_busy $key viewer [expr {$pressed ? 0 : 1}]] ne {}}]
 }
 # 1 when the session's Waveform Viewer window is on the screen's list (issue 1947).
+# Never raises: with no display there is no `winfo` and no window, and it answers 0.
 proc ase::ui::viewer_is_open {key} {
-  set top {}
+  set up 0
   catch {
-    if {[dict exists $::wviewer::windows $key]} { set top [dict get $::wviewer::windows $key top] }
+    if {[dict exists $::wviewer::windows $key]} {
+      set top [dict get $::wviewer::windows $key top]
+      if {$top ne {} && [winfo exists $top]} { set up 1 }
+    }
   }
-  return [expr {$top ne {} && [winfo exists $top]}]
+  return $up
 }
 
 # ===========================================================================

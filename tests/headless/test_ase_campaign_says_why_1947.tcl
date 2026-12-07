@@ -419,6 +419,19 @@ check "C3 a campaign under way in one session, ANOTHER session of the same xsche
  all as with no campaign. The campaign's own session is still told the sentence" \
   $c3 [list {} {} 1 {orun 33} 1 {{} 27} 1 {} {grun2 55} 1 {{} 27} 1]
 
+## C4: WITH NO CAMPAIGN UNDER WAY THE QUESTION OF THE VIEWER'S DOORS ANSWERS 0 AND RAISES
+## NOTHING, on both arms, also for a viewer the registry holds whose window is not
+## there. That is the state of the plot rows of a session with no display (there is no
+## `winfo` there): the question asked the window first and raised, and every plot door
+## (the ~ button, a run's end, Append / New SubWin / New Win, Direct Plot) then plotted
+## otherwise than the drop-down asked.
+dict set ::wviewer::windows $gkey top .c4_no_such_window
+set c4 [list [t_ans ase::ui::viewer_refused $gkey] [t_ans ase::ui::viewer_refused $gkey 0] [t_ans ase::ui::viewer_is_open $gkey]]
+catch {dict unset ::wviewer::windows $gkey}
+check "C4 no campaign under way, a viewer in the registry whose window is not there: the\
+ question of the viewer's doors, as a press and as a notice, answers 0 and raises\
+ nothing, with or without a display; the viewer is not counted as open" $c4 {0 0 0}
+
 ## ── F, W: THE CAMPAIGN FORM AND THE WINDOWS ───────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
   puts "skip: F1 F2 F3 W4 W1 W2 W3 W5 W6 W7 the Campaign form's note, the session windows' menus and the schematic window's Tools menu pressed while a campaign runs (no DISPLAY)"

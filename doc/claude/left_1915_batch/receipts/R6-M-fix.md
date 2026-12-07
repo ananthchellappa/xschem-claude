@@ -287,3 +287,66 @@ operating point); W7 asks the shared question in its notice form, and the run's 
 hand's road is `look/logs/c4_now.txt`. Plot Difference: not driven. The issue file's Open 8
 (should the viewer and the missed plot come by themselves at the campaign's end) is not
 built.
+
+## Repair after the full regression (7 December 2026, 13:14 to 13:22 MST)
+
+**The red.** `tests/headless/run_suites.sh --nogui test_ase_plot_outputs`: `RESULT: 18 FAILED
+(113 passed)` on the copy at `81fd4dde3` (reproduced, `logs/po_nogui_red.txt`), ALL PASS
+(131) on the code before the round. Rows PO14 and PO16d, e, g, i, h, k: the viewer's strips
+were not what the drop-down asked.
+
+**The cause.** `ase::ui::viewer_refused`, its first line: `if {[ase::ui::viewer_is_open
+$key]} { return 0 }`, and in `ase::ui::viewer_is_open` the line `return [expr {$top ne {} &&
+[winfo exists $top]}]`. A session with no display has no `winfo`. The plot rows of that arm
+keep a viewer in the registry (`dict set ::wviewer::windows $token top .po14`), so `$top` was
+not empty, `winfo` was called and raised `invalid command name "winfo"`; the question sits
+in `ase::ui::auto_plot`, `ase::ui::dp_finish`, `ase::ui::pd_finish` and
+`ase::ui::viewer_restore`, so every plot door raised there with NO campaign under way and
+the plot was not made. The question was asked in the wrong order: the window first, the
+campaign last.
+
+**The change** (two procs, nothing added):
+- `ase::ui::viewer_refused`: asks first whether a campaign is under way
+  (`ase::campaign_live_sessions`) and answers 0 at once when none is; then the editor's busy
+  count; the viewer's window last.
+- `ase::ui::viewer_is_open`: never raises; with no `winfo` or no window it answers 0.
+
+So with no campaign under way nothing of this issue is asked at a plot door, with or
+without a display.
+
+**Could a user have met it with a display?** No. With a display `winfo` is there, and with
+no campaign the question went on to `ase::ui::camp_busy`, which answers nothing when no
+campaign is under way, so every plot door did what it did before the round (the display arm
+of `test_ase_plot_outputs` passed, 295, before and after). The no-display arm is the only
+place it showed; no hand's road plotted wrongly. Hence no new row on the display arm.
+
+**Row.** C4 of `test_ase_campaign_says_why_1947` (both arms): no campaign, a viewer in the
+registry whose window is not there: the question, as a press and as a notice, answers 0
+and raises nothing. Red on the copy at `81fd4dde3` on the no-display arm (`RAISED:invalid
+command name "winfo"` three times; `logs/suite_full_nogui_head.txt`); green there on the
+display arm (where `winfo` exists), as it must be.
+
+**Why my fences missed it.** The third pass ran `test_ase_plot_outputs` and `test_ase_plot`
+on the display arm only; the no-display arm of the plot suites was on no list of mine.
+
+**What ran after the change, one at a time, each in a test HOME of its own with `set
+num_threads=2` in its `.spiceinit`** (`logs/fences5.txt`), ALL PASS:
+
+| suite | `--nogui` | display |
+|---|---|---|
+| `test_ase_plot_outputs` | 131 | 295 (`SUITE_TIMEOUT=400`) |
+| `test_ase_plot` | 31 | 161 |
+| `test_ase_replace_keeps_1765` | 78 | 274 |
+| `test_replay_door_1619` | 63 | 65 |
+| `test_ase_campaign_says_why_1947` | 7 | 17 |
+| `test_ase_campaign_while_running_1939` | 13 | 22 |
+| `test_ase_campaign_form_follows_1940` | 0 | 44 |
+| `test_ase_window` | 72 | 392 |
+
+`--nogui`: `test_startup_quiz` (354), `test_issue_stamp` (102), `test_home_isolation` (123),
+`test_ase_saved_results_1705` (79), `test_registered_banner_1626` (10).
+
+Not run: the full regression (the driver's); the suite at 1366x768 in this pass; the
+user's-form rehearsals again (the change is on the road with no campaign only; with a
+campaign under way and the editor busy the order of the three questions gives the same
+answer as before, which rows W1, W3, W5, W6 and W7 hold).

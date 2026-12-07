@@ -181,7 +181,8 @@ there; one more text line would still fit, two would not.
 `tests/headless/test_ase_campaign_says_why_1947.tcl`, registered on both arms. L1, L2: the
 sentences and the menu words. C1, C2: a script's roads in the campaign's own session,
 during a point and between two points, and the next action. C3: another session loads as
-before. F1, F2: the form's note with the notice. F3: an open form follows the notice. W4:
+before. C4: with no campaign under way the question of the viewer's doors answers nothing
+and raises nothing, with or without a display. F1, F2: the form's note with the notice. F3: an open form follows the notice. W4:
 between two points the viewer opens. W1: the user's cards in the windows of both sessions.
 W2: each entry pressed next. W3: a viewer that is open is raised. W5: a session opened
 during a point with its viewer saved open. W6: another session's Load State of a state with
