@@ -22932,7 +22932,19 @@ proc ase::ui::nocards_show {key} {
   catch {set stale [ase::ui::runstale_why $key]}
   if {$stale ne {}} { set show [expr {$show eq {} ? $stale : "$show\n$stale"}] }
   if {$show ne {}} {
-    catch {ase::ui::status_why $key $show}
+    ## THE JOIN OF THE SIXTH ROUND -- A NOTICE NEVER TAKES A REFUSAL'S PLACE. Every
+    ## lift and every change of the status takes the line down before it asks
+    ## here; a door that asks with another's refusal still over the bar (Netlist
+    ## > Recreate that works under a refusal the run's gate kept, which
+    ## ase::ui::door_done leaves with its word) wrote the notice over that
+    ## sentence, under that sentence's `Error` (row T12j of
+    ## test_ase_status_bar_says_it_1948). The notice is remembered and the form
+    ## told as before; it goes up when that refusal is lifted (ase::ui::line_back).
+    set up {}
+    catch {set up [ase::ui::status_why_up $key]}
+    if {$up eq {} || ([info exists nocards($key)] && $up eq $nocards($key))} {
+      catch {ase::ui::status_why $key $show}
+    }
     set nocards($key) $show
   } elseif {[info exists nocards($key)]} {
     if {[ase::ui::nocards_standing $key]} { catch {ase::ui::status_why $key {}} }

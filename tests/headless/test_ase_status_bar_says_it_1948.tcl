@@ -772,6 +772,69 @@ check "T12 a failed run; a Display refused (no netlist yet); the Tran row refuse
  the form's OK does: the failed run's Error and NO sentence (`no netlist yet`\
  came back though the netlist was there)" \
   $t12 {1 1 1 {Status: Error} {}}
+## T12j (the join of the sixth round): A NOTICE NEVER TAKES A REFUSAL'S PLACE. The Tran
+## row refused at the run's door (K, Status: Error); a notice whose cause holds
+## (the co-simulation supply's sentence of issue 1949, its record written as
+## ase::cosim_supply_take writes it); Recreate, which works: K stands with its
+## word (T7's rule), the notice is not written over it; the row cured as the
+## form's OK does: K goes, and the notice, asked of its cause then, is there.
+t_wr $EXITF 1
+t_run
+catch {file delete $EXITF}
+set gst [t_bench $GRUN {{type tran enabled 1 stop -1 step 10n}} {}]
+ase::ui::populate $gkey
+update
+ase::ui::do_run $gkey
+set KEPT [t_why]
+set SUPJ {ASE: the join's stand-in for the supply's sentence}
+ase::session_setattr $gkey cosim_supply [list $SUPJ [ase::cosim_supply_text [ase::session_state $gkey]]]
+ase::ui::do_netlist_recreate $gkey
+set t12j [list [string match {Not run: the tran analysis*} $KEPT] [t_sc] [expr {[t_why] eq $KEPT}]]
+set gst [t_bench $GRUN {{type op enabled 1}} {}]
+ase::session_setattr $gkey cosim_supply [list $SUPJ [ase::cosim_supply_text [ase::session_state $gkey]]]
+ase::ui::populate $gkey
+update
+lappend t12j [expr {[t_why] eq $KEPT}]
+ase::ui::kept_lift $gkey
+lappend t12j [lindex [t_sc] 0] [expr {[t_why] eq $SUPJ}]
+ase::session_setattr $gkey cosim_supply {}
+ase::ui::set_status $gkey idle
+lappend t12j [t_why]
+check "T12j a failed run; the Tran row refused at the run's door; a notice whose\
+ cause holds; Recreate, which works: Error and the Tran sentence still (the\
+ notice stood in its place under that Error); the bench written again: still\
+ that sentence; the row cured: the failed run's Error and the notice; the\
+ notice's cause ended: no sentence" \
+  $t12j {1 {{Status: Error} red} 1 1 {Status: Error} 1 {}}
+## T12k (the join of the sixth round, ase::ui::line_back through ase::ui::door_back): A
+## NOTICE UNDER A SENTENCE OF ISSUE 1933'S ENTRIES IS ASKED OF ITS CAUSE AT THE LIFT, both
+## ways: one whose cause ended while the refusal stood does not come back, one whose
+## cause began while the refusal stood is there after the lift.
+ase::session_setattr $gkey cosim_supply [list $SUPJ [ase::cosim_supply_text [ase::session_state $gkey]]]
+ase::ui::populate $gkey
+update
+set t12k [list [expr {[t_why] eq $SUPJ}]]
+lappend t12k [lindex [t_refuse_display] 1] [expr {[t_why] ne $SUPJ}]
+ase::session_setattr $gkey cosim_supply {}
+ase::ui::populate $gkey
+update
+ase::ui::do_netlist_recreate $gkey
+lappend t12k [t_why]
+lappend t12k [lindex [t_refuse_display] 1]
+ase::session_setattr $gkey cosim_supply [list $SUPJ [ase::cosim_supply_text [ase::session_state $gkey]]]
+ase::ui::populate $gkey
+update
+lappend t12k [expr {[t_why] ne $SUPJ && [t_why] ne {}}]
+ase::ui::do_netlist_recreate $gkey
+lappend t12k [expr {[t_why] eq $SUPJ}]
+ase::session_setattr $gkey cosim_supply {}
+ase::ui::set_status $gkey idle
+lappend t12k [t_why]
+check "T12k a notice; a Display refused over it; the notice's cause ended under the\
+ refusal; Recreate, which works: no sentence (not the notice it had noted); a\
+ Display refused with no notice; a notice's cause begun under it (the refusal\
+ stays); Recreate, which works: the notice; its cause ended: no sentence" \
+  $t12k {1 1 1 {} 1 1 1 {}}
 ## T13 (the reader's T): the Tran row refused at the run's door, then Session >
 ## Revert, which puts back the state on disk (it has no such row): the sentence
 ## goes with its cause.

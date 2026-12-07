@@ -157,10 +157,16 @@ next `Recreate` that writes its netlist gives the segment back as it was
    was made):
 
    > ase: 'tb_bandgap.sch', a sheet above this one, has unsaved edits and the autosave backup is
-   > off. Netlisting the design from here goes up through that sheet, and with the autosave off
-   > any way up reads it from its saved file: the edits would leave the window. Switch the
-   > autosave on again before you go up or press this again (type: set autosave_backup 1 in the
-   > Command window). Nothing was changed.
+   > off. Netlisting the design from here goes up through that sheet and comes back down, and
+   > ASE-L makes that trip only with the autosave on. Switch the autosave on again, then press
+   > this again (type: set autosave_backup 1 in the Command window). Nothing was changed: the
+   > edits are in that sheet's autosave file, and your own way up reads them from it.
+
+   (Reworded at the join of the sixth round of the batch of issue 1915. Until issue 1951 the
+   sentence said that with the autosave off any way up reads the sheet from its saved file,
+   and that was so; since issue 1951 the user's own way up reads the autosave file this
+   window wrote, whatever the setting: row X1b. The paragraph below is the account of the
+   time before that.)
 
    This one cannot name File > Save. The sheet to save is above the one shown, and with
    the autosave off the user's own way up reads the saved sheet too: measured with no

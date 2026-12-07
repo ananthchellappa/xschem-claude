@@ -23576,21 +23576,25 @@ proc ase::with_design_current {dpath script} {
   ## sheet would be read from its saved file, the netlist would be of the saved
   ## sheet, and the edits would leave the window with nothing said.
   ##
-  ## ⚠ THIS SENTENCE CANNOT NAME File > Save, AND THAT IS MEASURED (close pass,
-  ## row X1 of test_ase_netlist_in_block_unsaved_1935). The sheet with the edits
-  ## is ABOVE the one shown. To save it the user has to go up, and with the
-  ## autosave off the user's own way up reads the saved file as well
-  ## (load_backup_as() declines): the edit leaves the window on the way to the
-  ## cure. The one step that loses nothing here is the setting, so the sentence
-  ## names it and says not to go up first.
+  ## ⚠ THIS SENTENCE NAMES THE SETTING, NOT File > Save (close pass, row X1 of
+  ## test_ase_netlist_in_block_unsaved_1935): the sheet with the edits is ABOVE
+  ## the one shown, and the one step that needs no way up is the setting.
+  ## THE JOIN OF THE SIXTH ROUND (issue 1951, Open 5): the sentence said "with the
+  ## autosave off any way up reads it from its saved file: the edits would
+  ## leave the window", which was true until issue 1951: go_back() now reads
+  ## the autosave file this window wrote whatever the setting says
+  ## (load_backup_mine(), save.c), so the user's own way up keeps the edits
+  ## (row X1b of that suite, asserted). The sentence says what is true now: the
+  ## trip is ASE-L's and is made only with the autosave on, and the edits are
+  ## where they were.
   set heldsheet [ase::unsaved_on_the_way $lev $cur]
   if {$heldsheet ne {} && !$ab} {
     return -code error "ase: '$heldsheet', a sheet above this one, has unsaved\
  edits and the autosave backup is off. Netlisting the design from here goes up\
- through that sheet, and with the autosave off any way up reads it from its\
- saved file: the edits would leave the window. Switch the autosave on again\
- before you go up or press this again (type: set autosave_backup 1 in the\
- Command window). Nothing was changed."
+ through that sheet and comes back down, and ASE-L makes that trip only with\
+ the autosave on. Switch the autosave on again, then press this again (type:\
+ set autosave_backup 1 in the Command window). Nothing was changed: the edits\
+ are in that sheet's autosave file, and your own way up reads them from it."
   }
 
   ## ROW 2 -- modified + autosave ON: CARRY the edits, and do NOT park.

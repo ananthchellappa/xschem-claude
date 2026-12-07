@@ -440,16 +440,20 @@ group X {
     set ::autosave_backup 1
     set r [trip]
     set w [up]
-    check "X1 AN UNSAVED EDIT ABOVE AND THE AUTOSAVE SWITCHED OFF AFTER IT: the trip REFUSES before it moves, names the sheet and the one step that loses nothing there (the autosave on again), writes no netlist; the user does as it says and presses again: the netlist has no RD and the way back gives the sheet without RD, flagged (raised; names tb.sch; names the setting and says not to go up first; netlist written by the refused press; in the block after; the autosave file is the same; {the second press}; at the top; RD on the sheet; modified)" \
-        [list $rc [string match {*tb.sch*} $msg] [expr {[string match {*set autosave_backup 1*} $msg] && [string match {*before you go up*} $msg]}] \
+    check "X1 AN UNSAVED EDIT ABOVE AND THE AUTOSAVE SWITCHED OFF AFTER IT: the trip REFUSES before it moves, names the sheet and the one step that loses nothing there (the autosave on again), writes no netlist; the user does as it says and presses again: the netlist has no RD and the way back gives the sheet without RD, flagged (raised; names tb.sch; names the setting and the press after it, and no longer says that a way up reads the saved file; netlist written by the refused press; in the block after; the autosave file is the same; {the second press}; at the top; RD on the sheet; modified)" \
+        [list $rc [string match {*tb.sch*} $msg] [expr {[string match {*set autosave_backup 1*} $msg] && [string match {*then press this again*} $msg] && ![string match {*saved file*} $msg]}] \
               $nlw $here [expr {[bakbytes tb] eq $bytes0}] $r $w [has RD] [xschem get modified]] \
         {1 1 1 0 {1 blk.sch 1} 1 {0 {0 tb.sch 0 1}} {0 tb.sch 0} 0 1}
-    # why that sentence cannot name File > Save: with the autosave off the user's own way up
-    # reads the saved sheet (the engine's; printed, not asserted)
+    # X1b (the join of the sixth round, issue 1951's Open 5): WHAT THE SENTENCE SAYS OF THE
+    # USER'S OWN WAY UP IS TRUE. With the autosave off the engine's way up reads the
+    # autosave file this window wrote (issue 1951, shape 1); until then it read the saved
+    # sheet (RD back, no mark), and the sentence said so.
     fresh ; del RD ; down x1
     set ::autosave_backup 0
     set w [up]
     puts "note: X1 the engine's own way up with the autosave off, no trip: the window is at {$w}, RD on the sheet [has RD], modified [xschem get modified]; the autosave file still holds the Delete: [expr {[bakhas tb RD] eq {0}}]"
+    check "X1b the autosave switched off inside the block and the user's own way up, no trip: the sheet above comes back with its edit and its mark, as the refusal's sentence says (at the top; RD on the sheet; modified)" \
+        [list $w [has RD] [xschem get modified]] {{0 tb.sch 0} 0 1}
     set ::autosave_backup 1
 }
 

@@ -152,7 +152,10 @@ not. Now `descend_carry_check()` (`src/save.c`) is asked before the sheet is lef
 5. ASE-L's sentence for "a sheet above this one has unsaved edits and the autosave backup is
    off" (`ase::with_design_current`) says that any way up reads the sheet from its saved file.
    Since this issue the user's own way up keeps the edit, so the sentence is stricter than the
-   truth. It loses nothing; its words are corrected where the round's changes are joined.
+   truth. It loses nothing; its words are corrected where the round's changes are joined. Done at
+   the join: the sentence now says that the trip is ASE-L's and needs the autosave on, and that
+   the user's own way up reads the edits from the autosave file (row X1b of
+   `test_ase_netlist_in_block_unsaved_1935`).
 6. The Command window is not raised by a refusal. The other choices: raise it, or a box where a
    hand is there (issue 1952, Open 1).
 7. Should the sentence about another session's file name a save here at all? It is named last
