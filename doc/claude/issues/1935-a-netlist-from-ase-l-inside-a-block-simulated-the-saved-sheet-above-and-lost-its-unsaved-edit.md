@@ -119,21 +119,48 @@ the change `r1_base_recreate.log`), the steps above:
 netlist text and the options export), Find in design (`ase::ui::var_find_netlist`) and
 Results > `Highlight Non-Converged Nodes` (`ase::ui::conv_highlight_door`).
 
-**The refusal.** A sheet above holds unsaved edits and the autosave is off (switched off
-after the edit was made): `go_back()` would read the saved sheet. The trip refuses, moves
-nothing and says in the Command window, where ASE-L writes its notices (after `Netlist and
-Run` the ASE-L status line also reads `Status: Error`; `r1f_new_recreate_aboff.log`,
-`r1f_new_run_aboff.log`):
+**The two refusals** (rewritten in the close pass after the second reading,
+`/home/analog/gbs15/driver/verify_U.md`). Both are said before anything moves, in the
+Command window, where ASE-L writes its notices; the status segment of the session window
+turns red and reads `Status: Error`, after `Recreate` as after `Netlist and Run`, and the
+next `Recreate` that writes its netlist gives the segment back as it was
+(`/home/analog/gbs15/R4/U/r1c_new_recreate_aboff.log`).
 
-> ase: 'tb_bandgap.sch', a sheet above this one, has UNSAVED edits and the autosave backup is off.
-> Netlisting the design from here has to go up through that sheet, and with the autosave off
-> it would be read from its saved file: the netlist would not hold the edits and they would
-> leave the window. Go up and save that sheet (File > Save), or switch the autosave on (type:
-> set autosave_backup 1 in the Command window), and press it again. Nothing was changed.
+1. *The sheet shown has unsaved edits that no autosave file holds* (the autosave is off,
+   or the file cannot be written). With the autosave on, the trip first writes the
+   autosave file from the sheet as it is on screen (`xschem backup write`, the verb every
+   edit writes it with), so an edit made while the autosave was off is carried like any
+   other. It carries the sheet only when the engine then names the level shown (`xschem
+   get unsaved_levels`); otherwise:
 
-Two older sentences of the same trip and of the OP saving (issue 0626) told the user to
-turn "Options > Autosave backup" on. There is no such menu entry: the autosave is the
-setting `autosave_backup`. Both now say `set autosave_backup 1` (Open 1).
+   > ase: 'blk.sch' has unsaved edits that are not in an autosave file (the autosave backup is
+   > off, or the file could not be written). Netlisting the design from here leaves this sheet
+   > and comes back, which would lose them. Save this sheet first (File > Save), then press it
+   > again. Nothing was changed.
+
+   Before the close pass this sentence said "or switch the autosave on (type: set
+   autosave_backup 1 ...) and press it again", and doing exactly that lost the edit: the
+   trip left the block and came back to the saved one (the reader's finding 1; rows Q1, Q2).
+   Now File > Save works, and so does switching the autosave on and pressing again: no
+   order of (autosave off, edit, autosave on, press) loses an edit (rows Q1 to Q4).
+
+2. *A sheet above holds unsaved edits and the autosave is off* (switched off after the edit
+   was made):
+
+   > ase: 'tb_bandgap.sch', a sheet above this one, has unsaved edits and the autosave backup is
+   > off. Netlisting the design from here goes up through that sheet, and with the autosave off
+   > any way up reads it from its saved file: the edits would leave the window. Switch the
+   > autosave on again before you go up or press this again (type: set autosave_backup 1 in the
+   > Command window). Nothing was changed.
+
+   This one cannot name File > Save. The sheet to save is above the one shown, and with
+   the autosave off the user's own way up reads the saved sheet too: measured with no
+   netlist at all, the edit is off the window after Ctrl-e (row X1's note). The setting is
+   the one step that loses nothing there, so the sentence names it and says not to go up
+   first. Following it works (row X1; in the user's form `r1c_new_recreate_aboff.log`).
+
+No sentence carries an issue number. The older text of refusal 1 (issue 0626) named
+"Options > Autosave backup", a menu entry that does not exist (Open 1).
 
 ## Rows
 
@@ -151,7 +178,11 @@ the user's next action.
 - M: the same through a caller of its own, the netlist Find in design reads.
 - L: two levels up; an edit on the sheet in between.
 - B: edits in the block and above. C: no edit anywhere. R: a window that was read-only.
-- O: browse mode off. X: the refusal. G: an autosave file of another session.
+- O: browse mode off. X: the refusal for a sheet above, and its cure followed. G: an
+  autosave file of another session.
+- Q (close pass): the sheet shown edited while the autosave was off: the refusal, File >
+  Save followed, the autosave switched on and the press again, an edit made with the
+  autosave off after one that was written.
 - W (display arm): a second window on the same design; the design's window not in front.
 
 The suite's header names which rows are red without the change and which are guards.
@@ -182,6 +213,17 @@ The suite's header names which rows are red without the change and which are gua
   off**, with or without a netlist (older, the engine's; `runs/P4_new2.out`, line
   `plain-edit`: the switch reads 1 in the block and 0 at the top). The trip no longer adds
   to it and does not cure it.
+- **An edit on a sheet ABOVE made while the autosave was off is gone at the user's own
+  descend**, with or without a netlist (the engine's): Delete a device at the top, switch
+  the autosave off, edit again, switch it on, Ctrl-x, Ctrl-e: the second edit is off the
+  sheet (row Q's note Q5). The trip is asked from inside the block, after that descend,
+  and has nothing left to carry; the write that protects the sheet SHOWN cannot reach it.
+- **Two windows on one cell share one autosave file** (older; the second reader's finding
+  6, `/home/analog/gbs15/R4/Uv/FB2.tcl`, rows F4a to F4h): window 1 edits the top and goes
+  into the block; a second window on the same cell opens the saved sheet and makes an edit
+  of its own. The netlist asked from window 1's block is of the second window's edit, and
+  window 1 comes back showing it. Read by the reader, not run: the user's own way back
+  reads the same file with no netlist.
 - The title bar passes through the titles of the sheets above during the trip, and a
   `load_file_postprocess` hook runs once more per level (the user's choice).
 - The netlister reads the sheets BELOW the design from their files: an unsaved edit in a
@@ -194,12 +236,17 @@ The suite's header names which rows are red without the change and which are gua
 
 For the user to decide.
 
-1. **The autosave has no menu entry.** The refusals name the setting (`set
-   autosave_backup 1`). An entry under Options would be the other way.
+1. **The autosave has no menu entry.** One refusal has to name the setting (`set
+   autosave_backup 1`, refusal 2 above). An entry under Options would be the other way.
 2. **Should a descend keep the undo history of the sheet it leaves?** Today it clears it,
    so after any way down and back `u` cannot take back an edit made before the descend.
 3. **Should the trip keep the undo history of an edited block it starts from?** Today the
    block's Undo is empty after a netlist asked from inside it.
-4. **Should ASE-L collect the device OP save cards on a bench with unsaved edits?** Since
-   issue 1936 the walk keeps such edits when an autosave file holds them, so the refusal of
-   issue 0632 could be lifted; it was left because its ruling is recorded as pending.
+4. **From inside a block, a bench with unsaved edits is simulated without device OP save
+   cards** (the second reader's finding 4, measured: `/home/analog/gbs15/R4/Uv/FB_new.out`
+   row A1, `n_new_newwin.log`). The Command window, and nothing else, says "ASE: no device
+   OP save cards were added — this schematic has unsaved edits ... (issue 0632, ruling
+   pending). Save the schematic, then netlist again." Before this issue the saved bench
+   was netlisted, with its cards. It is what a netlist at the design's own level has always
+   done on an edited bench. Since issue 1936 the walk keeps such edits, so the older
+   refusal of issue 0632 could be lifted; it is not lifted here.

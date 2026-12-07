@@ -593,7 +593,7 @@ startup_quiz::add ase-netlist-in-block-sees-unsaved-bench {
        included, and when you go back up the bench is as you left it, with its * in the
        title. Before issue 1935 the saved bench was simulated and the edit was left only
        in the autosave file beside the cell. With the autosave backup switched off
-       (set autosave_backup 0) ASE-L refuses, and says to save that sheet or switch it on.}
+       (set autosave_backup 0) ASE-L refuses, and says to switch it on again first.}
   proof {[P_proc ::ase::unsaved_on_the_way]
          && [P_body ::ase::with_design_current {[ase::unsaved_on_the_way $lev $cur]}]
          && [P_body ::ase::with_design_current {if {!$carry && $heldsheet eq {}}}]

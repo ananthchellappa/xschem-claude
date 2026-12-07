@@ -5495,14 +5495,17 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
 # is no autosave file to read it refuses the sheet and says to save first. Three parts:
 #
 #   quiet_walk_refusal       -> {} when the walk may leave this sheet, else the sentence to
-#                               refuse with, BEFORE anything moves. A sheet with unsaved edits
-#                               is walked only when the edits are in an autosave file this
-#                               session wrote (`xschem get unsaved_levels`) and the autosave is
-#                               on: go_back() reads no other file, so without it the way back
-#                               reads the saved sheet. The cases, measured (issue 1936): the
-#                               autosave off; edits made while it was off; the autosave file
-#                               could not be written (the folder is not writable). A sheet
-#                               with no block under it is never refused: no walk leaves it.
+#                               refuse with (quiet_walk_sentence), BEFORE anything moves. A
+#                               sheet with unsaved edits is walked only when the edits are in
+#                               an autosave file this session wrote (`xschem get
+#                               unsaved_levels`) and the autosave is on: go_back() reads no
+#                               other file, so without it the way back reads the saved sheet.
+#                               With the autosave on the file is first written from the sheet
+#                               as it is on screen (close pass, below), so the refusal is left
+#                               for two cases, measured (issue 1936): the autosave off, and a
+#                               file that cannot be written (the folder is not writable). A
+#                               sheet with no block under it is never refused, and nothing is
+#                               written for it: no walk leaves it.
 #   quiet_walk_keep          for such a sheet, also: the window is held EDITABLE and browse
 #                               mode (`descend_readonly`) is parked for the walk. Then no block
 #                               of the walk is read-only, every way back flags the sheet it
@@ -5520,27 +5523,28 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
 #                               `xschem load_backup <sheet> 0`, the step ASE-L's own trip uses
 #                               (ase::with_design_current); then the mode as found.
 #
-# The autosave file: a way back that reads a sheet from it writes it again from what it read
+# The autosave file: quiet_walk_refusal writes it once from the window before the walk, with
+# the editor's own verb; when the last edit was made with the autosave on those are the
+# bytes it held. A way back that reads a sheet from it writes it again from what it read
 # (load_backup_as(), set_modify(1), src/save.c), as it does with browse mode off and on the
-# user's own way back up; the bytes are the ones it held. No line here writes or removes it.
-# The undo history is kept: the quiet load of a sheet does not clear it.
+# user's own way back up. Nothing here removes it. The undo history is kept: the quiet load
+# of a sheet does not clear it.
 #
 # What the pair does not give back:
 #   * the wires of a sheet that an ordinary load tidies (`autotrim_wires`); the quiet way
-#     back reads them as the file holds them (issue 1926, limits);
-#   * an edit made while the autosave was off, after an earlier edit of the same sheet was
-#     written to the autosave file, with the autosave on again by the time of the walk: the
-#     file is this session's and holds the earlier edit only (issue 1936, limits).
+#     back reads them as the file holds them (issue 1926, limits).
+proc quiet_walk_sentence {} {
+  set cell {This sheet}
+  catch {set cell [file tail [xschem get schname]]}
+  return "$cell has unsaved edits that are not in an autosave file (the autosave backup is\
+ off, or the file could not be written). This command goes down into the blocks and reads the\
+ sheet again on the way back, which would lose the edits. Save the sheet first (File > Save),\
+ then run it again. Nothing was changed."
+}
 proc quiet_walk_refusal {} {
   if {[catch {xschem get modified} m] || $m ne {1}} { return {} }
-  set on 1
-  if {[info exists ::autosave_backup] && [string is false -strict $::autosave_backup]} { set on 0 }
-  set mine 0
-  if {![catch {xschem get unsaved_levels} levels] && ![catch {xschem get currsch} lev]} {
-    if {[lsearch -exact $levels $lev] >= 0} { set mine 1 }
-  }
-  if {$on && $mine} { return {} }
-  # a sheet with no block under it is not left by any walk: nothing to lose, nothing refused
+  # a sheet with no block under it is not left by any walk: nothing to lose, nothing refused,
+  # and nothing written
   set blocks 0
   if {[catch {
     set n [xschem get instances]
@@ -5550,12 +5554,21 @@ proc quiet_walk_refusal {} {
     }
   }]} { set blocks 1 }
   if {!$blocks} { return {} }
-  set cell {this sheet}
-  catch {set cell [file tail [xschem get schname]]}
-  return "$cell has unsaved edits and no autosave file to bring them back from (the autosave\
- backup is off, or its file could not be written). This command goes down into the blocks and\
- reads the sheet again on the way back, which would lose the edits. Save the sheet first\
- (File > Save), then run it again. Nothing was changed."
+  set on 1
+  if {[info exists ::autosave_backup] && [string is false -strict $::autosave_backup]} { set on 0 }
+  # THE WINDOW IS THE TRUTH (issue 1936, close pass). The way back reads the autosave file,
+  # so before the first descend the file is brought up to date from the sheet as it is on
+  # screen, with the verb every edit writes it with (`xschem backup write`, write_backup(),
+  # src/save.c: the file and nothing else; with the autosave off it writes nothing). An edit
+  # made while the autosave was off is then in the file like any other, and no order of
+  # switching the autosave and editing can make the walk lose one.
+  if {$on} { catch {xschem backup write} }
+  set mine 0
+  if {![catch {xschem get unsaved_levels} levels] && ![catch {xschem get currsch} lev]} {
+    if {[lsearch -exact $levels $lev] >= 0} { set mine 1 }
+  }
+  if {$on && $mine} { return {} }
+  return [quiet_walk_sentence]
 }
 proc quiet_walk_keep {} {
   set kept {}

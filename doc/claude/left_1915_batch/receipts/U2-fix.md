@@ -49,7 +49,9 @@ The autosave file is written again by each such way back, from what it read
 (`load_backup_as()`, `set_modify(1)`, `write_backup()`): the engine's own step, the one
 the user's way back up takes. Its bytes are the ones it held: every W, K, I, O and Y row
 compares them, and in the user's form the md5 is the same after the Delete, after the walk
-and after `u`, `U`. No line of mine writes or removes an autosave file.
+and after `u`, `U`. Since the close pass one line of mine writes it as well, from the
+window, before the first descend (`xschem backup write`: see "Close pass"); nothing of
+mine removes it.
 
 ## What changed
 
@@ -104,17 +106,19 @@ The refusal, with the autosave switched off before the Delete
 off the sheet, `*`, no autosave file, no `.save` file written for it, `u` brings `V4` back.
 The alert of the SKY130 entry wraps the sentence and has its OK button under it, in view on
 1920x1080 and on 1366x768. `traversal` prints the sentence under the command in the Command
-window. `Create device OP .save file` answers with its older sentence (issue 0626), in an
-alert and now in the Command window.
+window. `Create device OP .save file` says the walks' one sentence, in an alert and now in
+the Command window (its older sentence of issue 0626 is gone: "Close pass").
 
 Where the sentence goes, and why: a typed command's error goes where the user typed, as
 every error of a typed command; a menu entry's goes into an alert, because the user is
 looking at the design window, and into the Command window, because the alert is gone after
 OK.
 
-When there is no autosave file to read (rows X1, X2, X4; `runs/P3_new.out`): the autosave
-off; the edit made while it was off; a folder that cannot be written. An untitled sheet
-has one (`untitled~.sch` in the start folder) and is walked with its edits kept.
+When there is no autosave file to read (rows X1, X4; `runs/P3_new.out`): the autosave off;
+a folder that cannot be written. An edit made while the autosave was off is written from
+the window before the walk and kept (rows X2, X6: close pass; it was refused at the first
+commit). An untitled sheet has a file (`untitled~.sch` in the start folder) and is walked
+with its edits kept.
 
 ## Rows, and how each was seen red
 
@@ -150,8 +154,7 @@ B1s, B3s, P5s, P7s failed, which are the rows the brief names. They now hold the
    that one screen update a descend would open a block editable.
 2. Three doors refuse where they walked: `traversal` and the two PDK walks with the
    autosave off and an unsaved edit (they used to walk, and the sheet came back as saved
-   with its flag still up); all four with an edit made while the autosave was off, or in a
-   folder that cannot be written.
+   with its flag still up); all four in a folder that cannot be written.
 3. The two PDK menu entries catch an error of their walk. Before, they did not.
 4. An error inside a PDK walk no longer leaves the window in the block.
 5. `Create device OP .save file` writes its error line in the Command window as well as
@@ -168,13 +171,9 @@ B1s, B3s, P5s, P7s failed, which are the rows the brief names. They now hold the
 2. **The refusal's place for a menu entry**: alert and Command window. The other: the
    Command window alone.
 3. **The limit on an edit made with the autosave off after an earlier one was written**
-   (`runs/P3_new.out`, lines L1 and L2: Delete of RD with the autosave on, R1 set to 7k
-   with it off, the autosave on again, then the walk: RD stays off, R1 is 1k again). The
-   file is this session's and nothing outside the engine tells that it is older than the
-   sheet. Two ways to close it: an answer of the engine for "the autosave file is as new as
-   the sheet", or writing the file from the sheet before the walk (`xschem backup write`).
-   I took neither: the first is C beyond the one answer allowed, the second is a step that
-   writes an autosave file.
+   (`runs/P3_new.out`, lines L1 and L2, and the second reader's row D4) is closed in the
+   close pass: the walk writes the autosave file from the window before it starts
+   (`xschem backup write`). At the first commit I had left it as a limit.
 4. **ASE-L's refusal to walk an edited bench** (`ase::op_cards_capture`): left. What the
    user sees there: the netlist is written, and the Command window says "ASE: no device OP
    save cards were added — this schematic has unsaved edits, and walking a dirty sheet
@@ -189,7 +188,7 @@ B1s, B3s, P5s, P7s failed, which are the rows the brief names. They now hold the
   (`r2b_new_cp_sky130_aboff_1366.log`, "the Command window ends"). Older; the same for
   `Create device OP .save file`.
 
-## What I ran (both items)
+## What I ran (both items, before the close pass; the close pass's own runs are at the end)
 
 One suite at a time, `nice -n 15 ionice -c 3`, `PDK` unset, `AUDIT_DISPLAY=private`, through
 `tests/headless/run_suites.sh` with and without `--nogui`
@@ -295,11 +294,129 @@ regression was not run.
 
 ## What is left
 
-- Item 1 and item 2 are both complete as described; nothing is half done.
+- Both items are complete as described; nothing is half done.
 - The driver's full regression.
 - For the user: the Open lists of issues 1935 and 1936 (the autosave has no menu entry;
   Undo across a descend; Undo in an edited block after a trip; the device OP save cards on
-  an edited bench; the limit on an edit made with the autosave off; the alert of the two
-  PDK entries).
+  an edited bench; the alert of the two PDK entries).
 - The probe folder holds a copy of the user's settings (`/home/analog/gbs15/R4/U/home`,
   66 MB) and the unrepaired Tcl; the driver may remove both once the reader is done.
+
+## Close pass (after the second reading, `/home/analog/gbs15/driver/verify_U.md`)
+
+2026-12-06, 16:58 to the hand-back, on top of the checkpoint `b1cfe41bd`, uncommitted.
+Probes and logs in `/home/analog/gbs15/R4/U/` (`r2d_*.log`, `runs/c_*.out`; the product
+files of `b1cfe41bd` as a share directory in `cp_share/`, its two PDK procs files put in
+place for the length of a run by `pdkcp.sh`).
+
+**R3 (the reader's finding 3, the limit I had left): done, with the editor's own verb.**
+`xschem backup write` is `write_backup()` (`src/save.c`), the function every edit writes
+the autosave file with: it writes the file from the window and records it as this
+session's, and with the autosave off it writes nothing. No verb was invented. Measured on
+a flagged sheet with something selected (row H4 of the suite, and its note):
+
+| read before and after the write | result |
+|---|---|
+| the autosave file's bytes (the last edit was written) | the same |
+| the same bytes against a save of the same sheet | byte for byte the same (1076 bytes on the fixture) |
+| the modified flag, the title, the number of selected objects, `xschem get unsaved_levels` | the same |
+| Undo until nothing changes, Redo until nothing changes | the instance counts of a run with no write |
+
+`quiet_walk_refusal` calls it before the first descend, for a flagged sheet that has a
+block under it, with the autosave on; then it asks the engine. So: an edit made while the
+autosave was off and the autosave on again is walked and kept (row X2: it was refused
+before, with a sentence untrue in that case); the reader's row D4 (an edit written, then
+one made with the autosave off, on again) keeps both edits and both are in the file (row
+X6). Refused still: the autosave off (X1), a folder that cannot be written (X4). The trip
+of item 1 is in `U1-fix.md`.
+
+**R2 (finding 2): done for the walks; one sentence of the trip is argued in `U1-fix.md`.**
+One sentence for every walk, built in one place (`quiet_walk_sentence`); it is true in both
+cases it is said in after the write above (the autosave is off, or the file could not be
+written), names File > Save, and carries no proc name, no issue number and no setting.
+Following it works (row X1s: File > Save with the autosave still off, the door again).
+
+| where | at `2100f4ecc` | at `b1cfe41bd` | now |
+|---|---|---|---|
+| `op_annot::_assert_saveable` (behind `Create device OP .save file`), the autosave off | op_annot::save_cards: this schematic has UNSAVED edits and `autosave_backup` is off. The walk descends and returns, and with no autosave backup to come back to that round trip silently REVERTS unsaved edits (issue 0626). Save the schematic, or turn Options > Autosave backup on, and click again. | the same up to "(issue 0626).", then: Save the schematic (File > Save), or switch the autosave on (type: set autosave_backup 1 in the Command window), and click again. | the walks' sentence below |
+| `quiet_walk_refusal`, for `traversal`, the two PDK walks and the walk behind the OP saving | (no refusal: the three older walks went down and the edit left the sheet) | `<proc>`: `<cell>` has unsaved edits and no autosave file to bring them back from (the autosave backup is off, or its file could not be written). This command goes down into the blocks and reads the sheet again on the way back, which would lose the edits. Save the sheet first (File > Save), then run it again. Nothing was changed. (`<proc>` was `traversal`, `sky130_sch_expand`, `sg13g2_sch_expand` or `op_annot::save_cards`) | `<cell>` has unsaved edits that are not in an autosave file (the autosave backup is off, or the file could not be written). This command goes down into the blocks and reads the sheet again on the way back, which would lose the edits. Save the sheet first (File > Save), then run it again. Nothing was changed. |
+
+In front of it: nothing in the alerts; `traversal:` when it is typed at the prompt (the
+command the user typed); the menu entry's label in the Command window line of a menu entry
+(`Create FET .save file:`, `Create FET and BIP .save file:`, `Create device OP .save
+file:`). In the user's form (`r2d_new_cp_sky130_aboff.log`, `r2d_new_cp_opsave_aboff.log`,
+and `r2d_new_cp_opsave_aboff_1366.log` on 1366x768): the alert reads the sentence above
+with `tb_charge_pump.sch`, wrapped, its OK button under it and in view.
+
+**Rows, seen red on `b1cfe41bd`** (`runs/c_cp_1936_nogui.out`, `RESULT: 16 FAILED (94
+passed)`, for the four doors that need no window): X1 and X4 by their leg on the sentence
+(a proc name in front; for the OP door the issue number and the setting), X2 (refused), X6
+(the value set with the autosave off was back at its saved one). Guards, green there: X1s,
+H4. The hierarchy list's rows of the same bands run on the display arm.
+
+**What changed that nobody asked for, in this pass.** A door used on a flagged sheet with
+a block and the autosave on writes that sheet's autosave file once before it walks. A
+sheet edited while the autosave was off is now walked where the first commit refused it.
+The errors of the two PDK walks and of the walk behind the OP saving no longer open with
+a proc name (a script that matched on that prefix would notice; `test_op_annot` row W31
+reads the words `unsaved` or `autosave` and passes).
+
+**Decisions that are the user's, from this pass.** The write before the walk (R3) is what
+the coordinator asked for and the reader named; the other way was to leave the limit. The
+status segment turning red after a refused `Recreate` (R4, in `U1-fix.md`).
+
+**What I ran in the close pass**, one suite at a time, `nice -n 15 ionice -c 3`, `PDK`
+unset, `AUDIT_DISPLAY=private`, through `tests/headless/run_suites.sh`, all after the last
+edit of a product file, a suite, an issue file or the quiz bank (verdict lines in
+`/home/analog/gbs15/R4/U/runs/verdicts.txt`, tags `cl`, `cl1` to `cl3`). The full
+regression was not run.
+
+| suite | without a display | display arm |
+|---|---|---|
+| `test_ase_netlist_in_block_unsaved_1935` | ALL PASS (28 checks) | ALL PASS (32 checks), three runs in a row |
+| `test_walk_keeps_unsaved_edit_1936` | ALL PASS (110 checks) | ALL PASS (160 checks), three runs in a row |
+| `test_op_save_walk_keeps_mode_1926` | ALL PASS (48 checks) | ALL PASS (78 checks) |
+| `test_ase_core` | ALL PASS (695 checks) | ALL PASS (695 checks) |
+| `test_hier_walkup` | ALL PASS | ALL PASS |
+| `test_walks_leave_window_1916` | ALL PASS (151 checks) | ALL PASS (212 checks) |
+| `test_netlist_keeps_selection_1923` | ALL PASS (146 checks) | ALL PASS (159 checks) |
+| `test_backup_recovery` | ALL PASS | ALL PASS |
+| `test_autosave_hook` | ALL PASS | ALL PASS |
+| `test_untitled_autosave_1486` | ALL PASS (13 checks) | ALL PASS (13 checks) |
+| `test_op_annot` | ALL PASS (486 checks) | ALL PASS (493 checks) |
+| `test_no_untitled_litter` | ALL PASS (21 checks) | ALL PASS (21 checks) |
+| `test_startup_quiz` | ALL PASS (334 checks) | ALL PASS (419 checks) |
+| `test_issue_stamp` | ALL PASS (102 checks) | ALL PASS (102 checks) |
+| `test_netlist_holds_window_1924` | ALL PASS (17 checks) | ALL PASS (133 checks) |
+| `test_traversal_flag_leak` | self-skipped (it needs a display) | ALL PASS (11 checks) |
+| `test_ase_dialogs` | ALL PASS (38 checks) | ALL PASS (408 checks) |
+| `test_ase_window` | ALL PASS (72 checks) | ALL PASS (392 checks) |
+
+The last four are not in the driver's list: `test_netlist_holds_window_1924` and
+`test_traversal_flag_leak` from the first pass's family, `test_ase_dialogs` and
+`test_ase_window` for the status segment of R4. `tclsh tests/headless/issue_stamp.tcl`:
+`ISSUE-STAMP: ok (0 problems)`.
+
+`git status --short` after them (no autosave file anywhere in the tree outside the
+suites' scratch area, which they remove: `find . -name '*~.sch'` is empty):
+
+```
+ M doc/claude/TEST_LESSONS.md
+ M doc/claude/issues/1935-a-netlist-from-ase-l-inside-a-block-simulated-the-saved-sheet-above-and-lost-its-unsaved-edit.md
+ M doc/claude/issues/1936-a-walk-into-the-blocks-lost-the-unsaved-edit-of-the-sheet-it-started-from.md
+ M doc/claude/left_1915_batch/receipts/U1-fix.md
+ M doc/claude/left_1915_batch/receipts/U2-fix.md
+ M doc/claude/specs/ase_l.md
+ M doc/claude/specs/op_annotation.md
+ M ihp-sg13g2/sg13g2_procs.tcl
+ M sky130A/sky130_procs.tcl
+ M src/ase.tcl
+ M src/ase_window.tcl
+ M src/op_annot.tcl
+ M src/startup_quiz_bank.tcl
+ M src/xschem.tcl
+ M tests/headless/test_ase_core.tcl
+ M tests/headless/test_ase_netlist_in_block_unsaved_1935.tcl
+ M tests/headless/test_walk_keeps_unsaved_edit_1936.tcl
+?? doc/claude/left_1915_batch/CREW_BRIEF.md
+```

@@ -4556,7 +4556,7 @@ check "RT5 A3 row 1: a CLEAN entry buffer parks autosave_backup at 0 for the\
 # actions.c:206-208), so the trip would silently REVERT the edit -- issue 0626,
 # measured on the shipped bandgap_opamp. A refusal and not a warning: nothing in
 # Netlist-and-Run is worth an unsaved edit. It must move NOTHING and it must
-# name the cell and BOTH remedies, or it is a wall rather than a refusal.
+# name the cell and a remedy that works, or it is a wall rather than a refusal.
 file delete -force -- [rt_bak $rtchild]
 rt_descend
 set ::autosave_backup 0
@@ -4564,13 +4564,14 @@ xschem instance $rtpinsym 300 300 0 0 {name=pdirty lab=DIRTY}
 set rt6pre [list [xschem get currsch] [xschem get modified] [xschem get instances]]
 set rt6rc [catch {ase::with_design_current $rttop {rt_where}} rt6msg]
 check "RT6 A3 row 3: a MODIFIED entry buffer with autosave backup off is\
- refused before anything moves, and the sentence names the cell, issue 0626 and\
- both ways out (save it, or turn the option on)" \
+ refused before anything moves, and the sentence names the cell and the one way\
+ out that always works, File > Save, with no setting to type and no issue number\
+ (issue 1935, close pass: the typed way out lost the edit)" \
   [list $rt6pre $rt6rc [xschem get currsch] [xschem get instances] \
         [rg_has $rt6msg {rt_child.sch}] [rg_has $rt6msg {0626}] \
-        [rg_has $rt6msg {Save this cell}] \
-        [rg_has $rt6msg {set autosave_backup 1}]] \
-  [list {1 1 2} 1 1 2 1 1 1 1]
+        [rg_has $rt6msg {Save this sheet first (File > Save)}] \
+        [rg_has $rt6msg {autosave_backup}]] \
+  [list {1 1 2} 1 1 2 1 0 1 0]
 note "RT6 the refusal" $rt6msg
 
 # --- RT7: A3 row 2 -- modified + autosave ON: CARRIED ------------------------

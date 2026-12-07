@@ -22783,6 +22783,10 @@ proc ase::design_unreachable_msg {design {remedy {}}} {
 #                |                 | `xschem load_backup` after the last descend
 #   modified     | off             | REFUSE, having moved nothing (issue 0626)
 #
+# (Close pass of issue 1935: "modified, on" first writes the autosave file from
+# the window and is carried only when the engine then names the level shown;
+# see the note at row 3 in the body.)
+#
 # ISSUE 1935 -- THE TABLE ASKED ABOUT THE ENTRY BUFFER ALONE, AND THE SHEETS
 # ABOVE IT CAN HOLD UNSAVED EDITS TOO. The user deletes a source on the bench,
 # does not save, descends into a block (which browse mode opens read-only, so
@@ -22839,16 +22843,41 @@ proc ase::with_design_current {dpath script} {
   ## (actions.c:206-208), so BOTH go_back's load_backup_as and the explicit
   ## restore below would find nothing and the trip would silently revert the
   ## edit. A refusal, not a warning: nothing in Netlist-and-Run is worth an
-  ## unsaved edit. The sentence names the cell AND both remedies, because a
-  ## refusal the reader cannot act on is just a wall.
-  if {$mod && !$ab} {
-    set cellname {}
-    catch {set cellname [file tail [xschem get schname]]}
-    return -code error "ase: '$cellname' has UNSAVED edits and autosave backup\
- is off. Netlisting the design from here has to leave this level and come\
- back, and with no autosave backup that round trip silently REVERTS unsaved\
- edits (issue 0626). Save this cell (File > Save), or switch the autosave on\
- (type: set autosave_backup 1 in the Command window), and press it again."
+  ## unsaved edit.
+  ##
+  ## ISSUE 1935, CLOSE PASS -- THE ROW ASKED THE SETTING, AND THE SETTING IS NOT
+  ## THE FILE. An edit made while the autosave was off is in no autosave file,
+  ## and switching the autosave on again does not put it there. With the
+  ## autosave on the row below (carry) then left the sheet and came back to the
+  ## SAVED one: the edit was gone and nothing was said. The sentence used to
+  ## send the user exactly there ("turn the autosave on and press it again").
+  ## So, before anything moves:
+  ##   * with the autosave on, the autosave file is written from the sheet as it
+  ##     is on screen, with the verb every edit writes it with (`xschem backup
+  ##     write`: the file and nothing else). The window is the truth at this
+  ##     moment; after it the file holds every edit, whenever it was made;
+  ##   * the trip carries the sheet only when the engine then answers for the
+  ##     level SHOWN (`xschem get unsaved_levels`: an autosave file of this
+  ##     session, still there). It does not with the autosave off, or when the
+  ##     file could not be written: REFUSE.
+  ## The sentence names the one cure that always works, File > Save, and no
+  ## setting to type. A user who switches the autosave on and presses again all
+  ## the same loses nothing: the write above runs first.
+  if {$mod} {
+    if {$ab} { catch {xschem backup write} }
+    set shown 0
+    catch {
+      if {[lsearch -exact [xschem get unsaved_levels] $cur] >= 0} { set shown 1 }
+    }
+    if {!$ab || !$shown} {
+      set cellname {this sheet}
+      catch {set cellname [file tail [xschem get schname]]}
+      return -code error "ase: '$cellname' has unsaved edits that are not in an\
+ autosave file (the autosave backup is off, or the file could not be written).\
+ Netlisting the design from here leaves this sheet and comes back, which would\
+ lose them. Save this sheet first (File > Save), then press it again. Nothing\
+ was changed."
+    }
   }
 
   ## ISSUE 1935 -- a sheet on the way up holds unsaved edits of this session and
@@ -22856,15 +22885,22 @@ proc ase::with_design_current {dpath script} {
   ## sheet from its autosave file only while the autosave is on; with it off the
   ## sheet would be read from its saved file, the netlist would be of the saved
   ## sheet, and the edits would leave the window with nothing said.
+  ##
+  ## ⚠ THIS SENTENCE CANNOT NAME File > Save, AND THAT IS MEASURED (close pass,
+  ## row X1 of test_ase_netlist_in_block_unsaved_1935). The sheet with the edits
+  ## is ABOVE the one shown. To save it the user has to go up, and with the
+  ## autosave off the user's own way up reads the saved file as well
+  ## (load_backup_as() declines): the edit leaves the window on the way to the
+  ## cure. The one step that loses nothing here is the setting, so the sentence
+  ## names it and says not to go up first.
   set heldsheet [ase::unsaved_on_the_way $lev $cur]
   if {$heldsheet ne {} && !$ab} {
-    return -code error "ase: '$heldsheet', a sheet above this one, has UNSAVED\
- edits and the autosave backup is off. Netlisting the design from here has to go\
- up through that sheet, and with the autosave off it would be read from its\
- saved file: the netlist would not hold the edits and they would leave the\
- window. Go up and save that sheet (File > Save), or switch the autosave on\
- (type: set autosave_backup 1 in the Command window), and press it again.\
- Nothing was changed."
+    return -code error "ase: '$heldsheet', a sheet above this one, has unsaved\
+ edits and the autosave backup is off. Netlisting the design from here goes up\
+ through that sheet, and with the autosave off any way up reads it from its\
+ saved file: the edits would leave the window. Switch the autosave on again\
+ before you go up or press this again (type: set autosave_backup 1 in the\
+ Command window). Nothing was changed."
   }
 
   ## ROW 2 -- modified + autosave ON: CARRY the edits, and do NOT park.

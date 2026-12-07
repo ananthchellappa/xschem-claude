@@ -22227,6 +22227,10 @@ proc ase::ui::design_window {key {raise_mode always}} {
 # are current whenever the status changes.
 proc ase::ui::set_status {key what} {
   variable wins; variable idlebg
+  ## issue 1935: whoever writes the segment makes what a refused Recreate kept
+  ## of it stale (ase::ui::recreate_refused sets it again after its own call)
+  variable recr_prev
+  unset -nocomplain recr_prev($key)
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   if {![winfo exists $top.status.stat]} { return }
@@ -22410,12 +22414,44 @@ proc ase::ui::log_trace {key id args} {
 
 # Simulation > Netlist > Recreate: regenerate the circuit netlist artifact,
 # report via ase::echo — no viewer (that is Display's job).
+#
+# Issue 1935, close pass: A REFUSED NETLIST SHOWS IN THE SESSION WINDOW TOO. The
+# sentence goes to the Command window, where ASE-L writes its notices; the user
+# pressed the entry in THIS window, and its status segment went on reading
+# `Status: Ready`. It now turns red and reads `Status: Error`, as after a
+# refused Netlist and Run (ase::ui::run_raised), and the next Recreate that
+# writes its netlist gives the segment back as it was before the refusal,
+# unless a run or anything else has written the segment since
+# (ase::ui::set_status forgets what was kept).
 proc ase::ui::do_netlist_recreate {key} {
   if {[catch {ase::netlist [ase::session_state $key]} nl]} {
     catch {::ase::echo $nl error}
+    catch {ase::ui::recreate_refused $key}
     return
   }
+  catch {ase::ui::recreate_written $key}
   catch {::ase::echo "ase: netlist written: $nl"}
+}
+# The status segment before a refused Recreate turned it red: {background text}.
+proc ase::ui::recreate_refused {key} {
+  variable wins; variable recr_prev
+  if {![dict exists $wins $key]} { return }
+  set w [dict get $wins $key].status.stat
+  if {![winfo exists $w]} { return }
+  set prev [list [$w cget -background] [$w cget -text]]
+  # a second refusal in a row keeps what the first one found
+  if {[info exists recr_prev($key)]} { set prev $recr_prev($key) }
+  ase::ui::set_status $key fail
+  set recr_prev($key) $prev
+}
+proc ase::ui::recreate_written {key} {
+  variable wins; variable recr_prev
+  if {![info exists recr_prev($key)]} { return }
+  lassign $recr_prev($key) bg txt
+  unset recr_prev($key)
+  if {![dict exists $wins $key]} { return }
+  set w [dict get $wins $key].status.stat
+  if {[winfo exists $w]} { catch {$w configure -background $bg -text $txt} }
 }
 
 # --- R-OUT15: the plot destination of `~` and the run-end auto-plot

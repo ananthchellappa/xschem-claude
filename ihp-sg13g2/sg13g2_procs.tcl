@@ -349,7 +349,7 @@ proc sg13g2_sch_expand {{only_subckts 1} {all_hierarchy 1} {pattern {.*}}} {
   # anything is set or moves (quiet_walk_refusal, src/xschem.tcl).
   if {[llength [info commands quiet_walk_refusal]]} {
     set why [quiet_walk_refusal]
-    if {$why ne {}} { return -code error "sg13g2_sch_expand: $why" }
+    if {$why ne {}} { return -code error $why }
   }
   set sg13g2_sch_expand(savelist) {}
   set sg13g2_sch_expand(only_subckts) $only_subckts

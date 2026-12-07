@@ -3088,11 +3088,16 @@ proc op_annot::_assert_saveable {} {
   set ab 1
   if {[info exists ::autosave_backup]} { set ab $::autosave_backup }
   if {[string is integer -strict $ab] && !$ab} {
-    return -code error "op_annot::save_cards: this schematic has UNSAVED edits\
- and `autosave_backup` is off. The walk descends and returns, and with no\
- autosave backup to come back to that round trip silently REVERTS unsaved edits\
- (issue 0626). Save the schematic (File > Save), or switch the autosave on (type:\
- set autosave_backup 1 in the Command window), and click again."
+    ## Issue 1936, close pass: ONE sentence for every walk that refuses such a
+    ## sheet (quiet_walk_sentence, src/xschem.tcl). It names the one cure that
+    ## always works, File > Save, and carries no proc name and no issue number:
+    ## it is shown to a user in an alert.
+    set msg "This sheet has unsaved edits that are not in an autosave file (the\
+ autosave backup is off). This command goes down into the blocks and reads the\
+ sheet again on the way back, which would lose the edits. Save the sheet first\
+ (File > Save), then run it again. Nothing was changed."
+    catch {set msg [::quiet_walk_sentence]}
+    return -code error $msg
   }
   return {}
 }
@@ -3572,12 +3577,12 @@ proc op_annot::save_cards {} {
   ::op_annot::_assert_idle
   ## THIRD: refuse when the ascent would silently revert unsaved edits (0626).
   ::op_annot::_assert_saveable
-  ## Issue 1936: and when the edits are in no autosave file of this session (they
-  ## were made while the autosave was off, or the file could not be written): the
+  ## Issue 1936: the autosave file is brought up to date from the sheet as it is
+  ## on screen, and the walk is refused when that file cannot be written: the
   ## way back reads no other file (quiet_walk_refusal, src/xschem.tcl).
   set why {}
   catch {set why [::quiet_walk_refusal]}
-  if {$why ne {}} { return -code error "op_annot::save_cards: $why" }
+  if {$why ne {}} { return -code error $why }
 
   set _acc {}
   set warnings {}

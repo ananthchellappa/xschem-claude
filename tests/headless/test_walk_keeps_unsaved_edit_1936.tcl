@@ -44,10 +44,15 @@
 #   K   a sheet edited and then made read-only: read-only after the walk, the
 #       edit on it, flagged.
 #   I   a walk started inside a block made editable, with an edit there.
-#   X   no autosave file to read: the autosave off; the edit made while it was
-#       off; a folder that cannot be written. Every door refuses before it
-#       moves, with a sentence that says to save the sheet first, and changes
-#       nothing. A sheet with no block under it is not refused (X5).
+#   X   no autosave file to read: the autosave off (X1), a folder that cannot
+#       be written (X4). Every door refuses before it moves, with a sentence
+#       that names File > Save and no proc name, issue number or setting to
+#       type, and changes nothing; the cure is followed (X1s). An edit made
+#       while the autosave was off, the autosave on again when the door is used
+#       (X2), and one made that way after an earlier one was written (X6): the
+#       door writes the autosave file from the sheet on screen first, so it
+#       walks and every edit stays (close pass). A sheet with no block under it
+#       is not refused (X5).
 #   Y   an error raised inside a block: every door gives the window back where
 #       and how it was, the edit on the sheet and flagged, and raises the error.
 #   G   a descend the engine refuses without moving: the walk stays on the sheet
@@ -62,9 +67,14 @@
 #   W on one block     the row itself (the flag was lost), its title leg and `s`
 #                      (Save wrote nothing); for the IHP door, which walks the
 #                      sheet twice, `p`, `u` and `e` as well.
-#   K, I, X2, X4, H1   on every door.
+#   K, I, X4, H1       on every door.
 #   X1                 the hierarchy list and the two PDK doors (they walked and
 #                      lost the edit).
+#   X1, X2, X6         on the first commit of the issue, `b1cfe41bd` (close pass):
+#                      X1 and X4 by the sentence (a proc name in front, an issue
+#                      number, a setting to type), X2 (refused, with a sentence
+#                      untrue in that case), X6 (the edit made with the autosave
+#                      off left the sheet). X1s and H4 are guards.
 #   Y                  on every door; Y2 on the two PDK doors (the window was
 #                      left inside the block).
 #   G                  the hierarchy list and the two PDK doors (they stepped up
@@ -427,9 +437,15 @@ group I {
 # =============================================================================
 # X  no autosave file to read: every door refuses, and changes nothing
 # =============================================================================
+# A sentence shown to a user: it names File > Save as the cure, and carries no proc name, no
+# issue number and no setting to type (`traversal:` in front is the command the user typed).
+proc says_save {msg} {
+    return [expr {[string match {*Save the sheet first (File > Save)*} $msg] && [string match {*unsaved*} $msg]
+                  && ![regexp {::|_sch_expand|_params|issue [0-9]|autosave_backup} $msg]}]
+}
 proc refused {cell r} {
     set msg [lindex $r 1]
-    return [list [lindex $r 0] [expr {[string match -nocase {*save the s*} $msg] && [string match {*unsaved*} [string tolower $msg]]}] \
+    return [list [lindex $r 0] [says_save $msg] \
                  [at] [has RD] [xschem get modified] $::w_went [xschem get no_draw] $::descend_readonly]
 }
 group X {
@@ -442,12 +458,32 @@ group X {
         if {$tag in {trav sky130}} { puts "note: X1 door $tag says: [lindex $r 1]" }
         check "X1 door $tag, THE AUTOSAVE OFF and an unsaved Delete (no autosave file is written): it REFUSES before it moves, says to save the sheet first, and nothing changed: no block entered, the edit on the sheet, flagged, no file written (raised; names the cure; where; RD on the sheet; modified; blocks entered; drawing off; browse mode; files written)" \
             [concat [refused tb4 $r] [list [expr {[baks] eq $b0}]]] {1 1 {0 tb4.sch 0} 0 1 {} 0 1 1}
-        # 2. the edit made while the autosave was off; it is on again when the door is used
-        fresh tb4 ; set ::autosave_backup 0 ; del RD ; set ::autosave_backup 1
-        set b0 [baks]
+        # following the sentence: File > Save, the autosave still off, the door again
+        catch {xschem save}
         set r [walk $cmd]
-        check "X2 door $tag, THE EDIT MADE WHILE THE AUTOSAVE WAS OFF, the autosave on again: there is still no autosave file of this session to read, so it refuses and nothing changed (as X1)" \
-            [concat [refused tb4 $r] [list [expr {[baks] eq $b0}]]] {1 1 {0 tb4.sch 0} 0 1 {} 0 1 1}
+        check "X1s door $tag, FOLLOWING THE SENTENCE (File > Save, the autosave still off, the door again): it walks, the sheet is the saved one without RD, and no autosave file is left (raised; blocks entered; RD on the sheet; RD in the cell's file; modified; autosave files)" \
+            [list [lindex $r 0] [expr {[llength $::w_went] > 0}] [has RD] [regexp {name=RD\M} [rbin [file join $scratch tb4.sch]]] [xschem get modified] [glob -nocomplain -directory $scratch -tails *~*]] \
+            {0 1 0 0 0 {}}
+        # 2. the edit made while the autosave was off; it is on again when the door is used.
+        # Close pass: the door writes the autosave file from the sheet on screen before it
+        # walks, so this is no refusal any more and the edit stays.
+        fresh tb4 ; set ::autosave_backup 0 ; del RD ; set ::autosave_backup 1
+        set nofile [bakhas tb4 RD]
+        set r [walk $cmd]
+        check "X2 door $tag, THE EDIT MADE WHILE THE AUTOSAVE WAS OFF, the autosave on again (no autosave file holds the edit): the door brings the file up to date from the sheet and walks; the edit stays on the sheet, flagged, and is in the autosave file (the file before; raised; where; RD on the sheet; modified; the blocks as with the Delete saved; RD in the autosave file)" \
+            [list $nofile [lindex $r 0] [at] [has RD] [xschem get modified] [expr {$::w_went eq $::ref_went(tb4,$tag)}] [bakhas tb4 RD]] \
+            {nofile 0 {0 tb4.sch 0} 0 1 1 0}
+        # 2b. an edit written, then one made with the autosave off, the autosave on again (the
+        # second reader's row D4): the autosave file is behind the sheet when the door is used
+        fresh tb4 ; del RD ; set ::autosave_backup 0
+        xschem setprop instance [idx R1] value 7k ; xschem unselect_all
+        set ::autosave_backup 1
+        set behind [regexp {name=R1 value=1k} [bakbytes tb4]]
+        set r [walk $cmd]
+        set t [title]
+        check "X6 door $tag, AN EDIT WRITTEN, THEN ONE MADE WITH THE AUTOSAVE OFF, the autosave on again: both edits are on the sheet after the walk, flagged, and both are in the autosave file (the file was behind the sheet; raised; RD on the sheet; R1; modified; RD in the file; R1 is 7k in the file)" \
+            [list $behind [lindex $r 0] [has RD] [xschem getprop instance [idx R1] value] [xschem get modified] [bakhas tb4 RD] [regexp {name=R1 value=7k} [bakbytes tb4]]] \
+            {1 0 0 7k 1 0 1}
         # control: with the same Delete made with the autosave on, the door walks
         fresh tb4 ; del RD
         set r [walk $cmd]
@@ -481,7 +517,7 @@ group X {
             doors {
                 set r [walk $cmd]
                 check "X4 door $tag, THE SHEET IN A FOLDER THAT CANNOT BE WRITTEN (no autosave file could be made for the Delete): it refuses and nothing changed (raised; names the cure; RD on the sheet; modified; blocks entered; autosave files there)" \
-                    [list [lindex $r 0] [string match -nocase {*save the s*} [lindex $r 1]] [has RD] [xschem get modified] $::w_went [glob -nocomplain -directory $nw -tails *~*]] \
+                    [list [lindex $r 0] [says_save [lindex $r 1]] [has RD] [xschem get modified] $::w_went [glob -nocomplain -directory $nw -tails *~*]] \
                     {1 1 0 1 {} {}}
             }
         }
@@ -563,6 +599,23 @@ group H {
         [list $lost $r [has RD] [xschem get modified] [expr {[bakbytes tb4] eq $bytes0}] $during $::descend_readonly] {{1 0} 1 0 1 1 0 1}
     fresh tb4
     set kept [quiet_walk_keep]
+    # THE WRITE BEFORE A WALK (close pass): `xschem backup write`, the verb every edit writes the
+    # autosave file with, on a flagged sheet with something selected
+    fresh tb4 ; del RD
+    xschem select instance [idx R1]
+    set b0 [bakbytes tb4]
+    set a [list [xschem get modified] [title] [xschem get lastsel] [xschem get unsaved_levels]]
+    xschem backup write
+    set b [list [xschem get modified] [title] [xschem get lastsel] [xschem get unsaved_levels]]
+    set same [expr {$b0 ne {} && [bakbytes tb4] eq $b0}]
+    xschem unselect_all
+    set u [undo_walk]
+    catch {xschem redo}
+    catch {xschem save}
+    puts "note: H4 the autosave file against a save of the same sheet: byte for byte the same [expr {[rbin [file join $scratch tb4.sch]] eq $b0}] ([string length $b0] and [file size [file join $scratch tb4.sch]] bytes)"
+    check "H4 THE WRITE OF THE AUTOSAVE FILE FROM THE WINDOW (`xschem backup write`) on a flagged sheet whose last edit was written: the file has the bytes it had, and the flag, the title, the selection and the engine's answer are as before; Undo and Redo then walk what they walk with no write ({modified; title; selected; levels} before; after; the same bytes; the instance counts met)" \
+        [list $a $b $same $u] [list $a $a 1 $::ref_undo(tb4)]
+    fresh tb4
     check "H2 a sheet with no unsaved edit: the pair leaves browse mode alone, and a short or empty value answers 0 (browse mode after keep; back; {}; a short list)" \
         [list $::descend_readonly [quiet_walk_back $kept] [quiet_walk_back {}] [quiet_walk_back {a b c d}]] {1 1 0 0}
     fresh tb4 ; del RD

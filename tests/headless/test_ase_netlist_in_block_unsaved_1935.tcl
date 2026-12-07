@@ -43,7 +43,12 @@
 #       unsaved edit.
 #   O   browse mode off: the same loss and the same cure.
 #   X   the autosave off with an unsaved edit above: the trip refuses with a
-#       sentence that names the cure and moves nothing.
+#       sentence that names the cure and moves nothing; the cure is followed.
+#   Q   (close pass) the sheet shown holds an unsaved edit that no autosave file
+#       holds (it was made while the autosave was off): refused with a sentence
+#       that names File > Save; that cure, the older sentence's typed one, and
+#       an edit made with the autosave off after one that was written, each
+#       followed to its end: no edit is lost in any order.
 #   G   an autosave file of another session beside the sheet above (no edit of
 #       this session): the trip parks the autosave as before and the file is not
 #       read, written or removed.
@@ -57,7 +62,8 @@
 # with the binary and not with the Tcl. A1: its legs on the switch are green
 # without the change (the trip never read the autosave file) and were red with
 # the change's first cut, which lost the switch; without the change the row is
-# red by its leg on the netlist.
+# red by its leg on the netlist. Q1 (the sentence), Q2 and Q4 (the edit came back
+# as saved) are red on the first commit of the issue, `b1cfe41bd`; Q3 is a guard.
 
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -428,13 +434,77 @@ group X {
     set ::autosave_backup 0
     file delete -force $NL
     set rc [catch {ase::with_design_current $::TOP [list nl_write]} msg]
-    set ::autosave_backup 1
     puts "note: X1 the sentence: $msg"
+    set nlw [file exists $NL]
+    # following the sentence: the autosave on again, then the press
+    set ::autosave_backup 1
+    set r [trip]
     set w [up]
-    check "X1 THE AUTOSAVE SWITCHED OFF AFTER THE EDIT: the trip REFUSES before it moves, names the sheet and the cure, writes no netlist; with the autosave on again the user's way back gives the sheet without RD, flagged (raised; names tb.sch; says to save that sheet or to switch the autosave on, and how; netlist written; in the block after; the autosave file is the same; at the top; RD on the sheet; modified)" \
-        [list $rc [string match {*tb.sch*} $msg] [expr {[string match {*set autosave_backup 1*} $msg] && [string match {*save that sheet (File > Save)*} $msg]}] \
-              [file exists $NL] $here [expr {[bakbytes tb] eq $bytes0}] $w [has RD] [xschem get modified]] \
-        {1 1 1 0 {1 blk.sch 1} 1 {0 tb.sch 0} 0 1}
+    check "X1 AN UNSAVED EDIT ABOVE AND THE AUTOSAVE SWITCHED OFF AFTER IT: the trip REFUSES before it moves, names the sheet and the one step that loses nothing there (the autosave on again), writes no netlist; the user does as it says and presses again: the netlist has no RD and the way back gives the sheet without RD, flagged (raised; names tb.sch; names the setting and says not to go up first; netlist written by the refused press; in the block after; the autosave file is the same; {the second press}; at the top; RD on the sheet; modified)" \
+        [list $rc [string match {*tb.sch*} $msg] [expr {[string match {*set autosave_backup 1*} $msg] && [string match {*before you go up*} $msg]}] \
+              $nlw $here [expr {[bakbytes tb] eq $bytes0}] $r $w [has RD] [xschem get modified]] \
+        {1 1 1 0 {1 blk.sch 1} 1 {0 {0 tb.sch 0 1}} {0 tb.sch 0} 0 1}
+    # why that sentence cannot name File > Save: with the autosave off the user's own way up
+    # reads the saved sheet (the engine's; printed, not asserted)
+    fresh ; del RD ; down x1
+    set ::autosave_backup 0
+    set w [up]
+    puts "note: X1 the engine's own way up with the autosave off, no trip: the window is at {$w}, RD on the sheet [has RD], modified [xschem get modified]; the autosave file still holds the Delete: [expr {[bakhas tb RD] eq {0}}]"
+    set ::autosave_backup 1
+}
+
+# =============================================================================
+# Q  the sheet shown has an unsaved edit that no autosave file holds (close pass)
+# =============================================================================
+# The second reader's cases: a block made editable and edited WHILE THE AUTOSAVE WAS OFF.
+# The refusal used to say "switch the autosave on and press it again"; doing that ran the
+# trip and the block came back as saved. Every order of (autosave off / edit / autosave on
+# / press) is followed here to its end, and the sheet and the files on disk are read.
+proc qstate {} { list [at] [has R3] [expr {[idx R1] >= 0 ? [xschem getprop instance [idx R1] value] : {none}}] [xschem get modified] [baks] }
+group Q {
+    fresh ; down x1 ; xschem set readonly 0
+    set ::autosave_backup 0
+    del R3
+    file delete -force $NL
+    set a [qstate]
+    set rc [catch {ase::with_design_current $::TOP [list nl_write]} msg]
+    puts "note: Q1 the sentence: $msg"
+    check "Q1 A BLOCK EDITED WHILE THE AUTOSAVE WAS OFF, the netlist asked from it: REFUSED before anything moves; the sentence names the sheet and File > Save, and no setting to type and no issue number (before: {where; R3; R1; modified; autosave files}; raised; names blk.sch; says File > Save; names a setting or an issue; netlist written; after)" \
+        [list $a $rc [string match {*blk.sch*} $msg] [string match {*Save this sheet first (File > Save)*} $msg] [regexp {autosave_backup|issue [0-9]} $msg] [file exists $NL] [qstate]] \
+        {{{1 blk.sch 0} 0 1k 1 {}} 1 1 1 0 0 {{1 blk.sch 0} 0 1k 1 {}}}
+    # the step the older sentence named: the autosave on, the press again
+    set ::autosave_backup 1
+    set r [trip]
+    check "Q2 THEN THE AUTOSAVE SWITCHED ON AND THE PRESS AGAIN (what the older sentence told the user to do): the trip runs and the block comes back WITH its edit, flagged, the edit now in its autosave file ({trip}; {where; R3; R1; modified; autosave files}; R3 in the autosave file)" \
+        [list $r [qstate] [bakhas blk R3]] {{0 {0 tb.sch 1 1}} {{1 blk.sch 0} 0 1k 1 blk~.sch} 0}
+    # the cure the sentence names: File > Save, with the autosave still off
+    fresh ; down x1 ; xschem set readonly 0
+    set ::autosave_backup 0
+    del R3
+    catch {ase::with_design_current $::TOP [list nl_write]}
+    catch {xschem save}
+    set r [trip]
+    check "Q3 FOLLOWING THE SENTENCE (File > Save, the autosave still off, the press again): the trip runs, the block is the saved one without R3, and the cell's file on disk holds the edit ({trip}; {where; R3; R1; modified; autosave files}; R3 in the cell's file)" \
+        [list $r [qstate] [regexp {name=R3\M} [rbin $BLK]]] {{0 {0 tb.sch 1 1}} {{1 blk.sch 0} 0 1k 0 {}} 0}
+    set ::autosave_backup 1
+    # an edit written, then one made with the autosave off, the autosave on again, the press
+    fresh ; down x1 ; xschem set readonly 0
+    del R3
+    set ::autosave_backup 0
+    xschem setprop instance [idx R1] value 7k ; xschem unselect_all
+    set ::autosave_backup 1
+    set stale [regexp {name=R1 value=1k} [bakbytes blk]]
+    set r [trip]
+    check "Q4 AN EDIT WRITTEN, THEN ONE MADE WITH THE AUTOSAVE OFF (the autosave file holds the first only), the autosave on again, the netlist asked: both edits come back with the block, flagged, and both are in the autosave file (the file was behind the sheet; {trip}; {where; R3; R1; modified; autosave files}; R3 in the file; R1 is 7k in the file)" \
+        [list $stale $r [qstate] [bakhas blk R3] [regexp {name=R1 value=7k} [bakbytes blk]]] \
+        {1 {0 {0 tb.sch 1 1}} {{1 blk.sch 0} 0 7k 1 blk~.sch} 0 1}
+    # the same hole one level up is the engine's, at the user's own descend: printed, not asserted
+    fresh ; del RD
+    set ::autosave_backup 0
+    xschem setprop instance [idx R1] value 7k ; xschem unselect_all
+    set ::autosave_backup 1
+    down x1 ; set w [up]
+    puts "note: Q5 LIMIT, the engine's, with no netlist at all: RD deleted at the top, then R1 set to 7k with the autosave off, the autosave on again, the user's descend and way back: at {$w} RD on the sheet [has RD], R1 [xschem getprop instance [idx R1] value] (the edit made with the autosave off is gone at the descend; a trip from inside the block has nothing left to carry)"
 }
 
 # =============================================================================

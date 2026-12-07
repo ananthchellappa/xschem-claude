@@ -2376,7 +2376,14 @@ Cadence's ADE-L, which we want be better than."* ADE-L parity is the standard.
   file of another session is still parked for, row RT5). With such a level the
   autosave stays on, the ordinary climb reads the edits and flags the sheet, and the
   descend that ends the trip records them for the user's way back. With the autosave
-  off it refuses before anything moves, naming the sheet and both remedies. The edits
+  off it refuses before anything moves, naming the sheet and the one step that loses
+  nothing there, the autosave on again (the user's own way up reads the saved sheet
+  too while it is off, so File > Save on that sheet is out of reach). The sheet SHOWN
+  (row 3 of the table, close pass): with the autosave on the trip first writes its
+  autosave file from the window (`xschem backup write`), and carries the sheet only
+  when the engine then names the level shown; with the autosave off, or a file that
+  cannot be written, it refuses and names File > Save. Before, an edit made while the
+  autosave was off was carried from a file that did not hold it. The edits
   of a sheet the trip passes through (between the design and the sheet shown) are read
   back from its autosave file on the way down (`ase::hier_ascend_to` notes them,
   `ase::hier_redescend` reads them back), because `descend` loads the saved sheet.

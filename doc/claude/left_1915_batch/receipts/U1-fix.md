@@ -48,10 +48,11 @@ nor its mode.
     (it did on the unrepaired code too).
   - `ase::with_design_current` reads the OP annotation switch before it moves and gives
     it back when it is home (see "New defects met").
-  - the older refusal of the trip (issue 0626) names the setting instead of a menu entry
-    that does not exist (see "Decisions").
-- `src/op_annot.tcl`: the same correction in `op_annot::_assert_saveable`'s sentence.
-- `tests/headless/test_ase_core.tcl` row RT6 reads the corrected sentence.
+  - the older refusal of the trip (issue 0626) named a menu entry that does not exist; its
+    last wording, and what the trip now does before it refuses, are in "Close pass" below.
+- `src/op_annot.tcl`: the sentence of `op_annot::_assert_saveable` (last state in the
+  close pass of `U2-fix.md`).
+- `tests/headless/test_ase_core.tcl` row RT6 reads the sentence as it now is.
 - New suite, registered in `hcases` and `dcases`; quiz question
   `ase-netlist-in-block-sees-unsaved-bench`; `doc/claude/specs/ase_l.md` (the trip);
   issue 1926 (Open, Limits, stamp `open=0`).
@@ -71,7 +72,7 @@ window read), `r1f_new_recreate_aboff.log`, `r1f_new_run_aboff.log`:
 | Delete `V4`, Edit > Make Read Only, Ctrl-x, `Recreate`, Ctrl-e | `tb_bandgap.sch* (read-only)`, `V4` off the sheet, Delete answers "View is Read Only" |
 | Delete `V4`, Ctrl-x, a second tab opened on `bandgap_opamp` (the design's tab not shown), `Recreate`, the design's tab clicked, Ctrl-e (`r1f_new_recreate_tab2.log`) | ASE-L's older answer "design ... is not open in this window; open it via Session > Design Window first", no netlist, nothing moved; on the design's tab `V4` off, `*`, the autosave file unchanged |
 | the same with `Netlist and Run` (`r1f_new_run_tab2.log`) | ASE-L brings the design's tab forward, as before; netlist without `V4`, `Status: Ready`; Ctrl-e: `V4` off, `*`, the autosave file unchanged |
-| Delete `V4`, Ctrl-x, `set autosave_backup 0`, `Recreate` / `Netlist and Run` | refused, no netlist written, the sentence in the Command window (`Status: Error` after Netlist and Run); nothing moved; with the autosave on again Ctrl-e gives `V4` off, `*` |
+| Delete `V4`, Ctrl-x, `set autosave_backup 0`, `Recreate` / `Netlist and Run` | refused, no netlist written, the sentence in the Command window and `Status: Error` in the session window (after `Recreate` too since the close pass, `r1c_new_recreate_aboff.log`); nothing moved; with the autosave on again, as the sentence says, `Recreate` writes the netlist without `V4` and Ctrl-e gives `V4` off, `*` |
 
 The autosave file: the same md5 after the Delete, after the netlist and after the way back
 in every run.
@@ -151,19 +152,22 @@ designer would notice it.
    and it had its cards. This is what a netlist at the top of an edited bench has always
    done.
 3. A new refusal: an unsaved edit above and the autosave off.
-4. Two older sentences changed (below).
+4. Two older sentences changed (last state: "Close pass").
 5. The ERC highlights the netlister leaves are those of the netlist it wrote: with `V4`
    deleted the net `START` is among them.
 
 ## Decisions that are the user's
 
-1. **The refusal with the autosave off.** Chosen: refuse and name both cures. The other
-   way: go on as before (the saved sheet is netlisted and the edit leaves the window).
+1. **The refusal for a sheet above with the autosave off.** Chosen: refuse and name the one
+   step that loses nothing there, the autosave on again (close pass). The other way: go on
+   as before (the saved sheet is netlisted and the edit leaves the window).
 2. **The two older sentences.** `ase::with_design_current` (row 3 of its table) and
    `op_annot::_assert_saveable` told the user to "turn Options > Autosave backup on". No
    such menu entry exists (`/usr/bin/grep -n -i autosave src/xschem.tcl`: only the default
-   and comments). Chosen: both now say "switch the autosave on (type: set autosave_backup 1
-   in the Command window)", and RT6 reads that. The other way: add the menu entry.
+   and comments). My first cut named the setting instead; the second reader found that
+   following it lost the edit. Last state (close pass): both name File > Save, and the
+   autosave file is written from the window before the trip or the walk. The other way for
+   the setting itself: add a menu entry (Open 1 of the issue).
 3. **The device OP save cards on an edited bench** (point 2 above). Left as it is, as the
    brief says. With item 2 the walk keeps unsaved edits, so the refusal could go.
 4. **Undo** (two questions, in the issue's Open 2 and 3).
@@ -195,3 +199,78 @@ One at a time, `nice -n 15 ionice -c 3`, `PDK` unset, `AUDIT_DISPLAY=private`, t
 ## Files changed (both items)
 
 See `U2-fix.md`.
+
+## Close pass (after the second reading, `/home/analog/gbs15/driver/verify_U.md`)
+
+2026-12-06, 16:58 to the hand-back, on top of the checkpoint `b1cfe41bd`, uncommitted.
+Probes and logs in `/home/analog/gbs15/R4/U/` (`r1c_*.log`, `runs/c_*.out`; the product
+files of `b1cfe41bd` as a share directory in `cp_share/`).
+
+**R1 (the reader's finding 1, HIGH): done.** The refusal for "the sheet shown has unsaved
+edits and the autosave is off" told the user to type `set autosave_backup 1` and press
+again; inside a block edited while the autosave was off that ran the trip and the block
+came back as saved. In `ase::with_design_current`, for a flagged sheet shown:
+
+- with the autosave on, the autosave file is first written from the sheet as it is on
+  screen (`xschem backup write`; R3 below);
+- the sheet is carried only when `xschem get unsaved_levels` then names the level shown;
+- otherwise (the autosave off, or a file that cannot be written) the trip refuses, and the
+  sentence names File > Save and no setting.
+
+Every order of (autosave off, edit, autosave on, press) followed to its end, rows Q1 to
+Q4 of the suite: nothing is lost. Seen red on `b1cfe41bd` (`runs/c_cp_1935_nogui.out`,
+`RESULT: 4 FAILED (24 passed)`): Q1 (the sentence), Q2 (after the typed cure and the press
+the block showed R3 again, not flagged, no autosave file), Q4 (the edit made with the
+autosave off was gone), X1 (the sentence). Q3 (File > Save followed) is a guard.
+
+**The sentences, before and after** (the sheet's name stands for `<cell>`):
+
+| where | at `2100f4ecc` | at `b1cfe41bd` | now |
+|---|---|---|---|
+| `ase::with_design_current`, the sheet shown is flagged and no autosave file holds it | ase: '`<cell>`' has UNSAVED edits and autosave backup is off. Netlisting the design from here has to leave this level and come back, and with no autosave backup that round trip silently REVERTS unsaved edits (issue 0626). Save this cell, or turn Options > Autosave backup on, and press it again. | the same up to "(issue 0626).", then: Save this cell (File > Save), or switch the autosave on (type: set autosave_backup 1 in the Command window), and press it again. | ase: '`<cell>`' has unsaved edits that are not in an autosave file (the autosave backup is off, or the file could not be written). Netlisting the design from here leaves this sheet and comes back, which would lose them. Save this sheet first (File > Save), then press it again. Nothing was changed. |
+| `ase::with_design_current`, a sheet above is flagged and the autosave is off | (no such refusal: the saved sheet was netlisted) | ase: '`<cell>`', a sheet above this one, has UNSAVED edits and the autosave backup is off. Netlisting the design from here has to go up through that sheet, and with the autosave off it would be read from its saved file: the netlist would not hold the edits and they would leave the window. Go up and save that sheet (File > Save), or switch the autosave on (type: set autosave_backup 1 in the Command window), and press it again. Nothing was changed. | ase: '`<cell>`', a sheet above this one, has unsaved edits and the autosave backup is off. Netlisting the design from here goes up through that sheet, and with the autosave off any way up reads it from its saved file: the edits would leave the window. Switch the autosave on again before you go up or press this again (type: set autosave_backup 1 in the Command window). Nothing was changed. |
+
+**One sentence still names the setting, and that is measured, not kept by oversight.** For
+a sheet ABOVE the one shown, File > Save cannot be the cure: to save it the user has to go
+up, and with the autosave off the user's own way up reads the saved sheet (row X1's note:
+Delete at the top, descend, autosave off, way back with no netlist: the device is on the
+sheet again, not flagged; the autosave file still holds the Delete). "Go up and save that
+sheet", which my first cut said, would have lost the edit on the way to the cure. The
+setting is the one step that loses nothing there (the reader's finding 5 measured that it
+works), so the sentence names it and says not to go up first. This departs from the
+letter of R2 ("every sentence names File > Save"); it is the driver's to accept or to
+change. `test_ase_core` row RT6 reads the first sentence (File > Save, no setting, no
+issue number).
+
+**R3 for the trip: the sheet shown is cured the same way as the walks; the sheets above
+cannot be, and it is in Limits.** `xschem backup write` before anything moves brings the
+autosave file of the sheet shown up to date (row Q4: an edit written, then one made with
+the autosave off, the autosave on again, the netlist asked: both come back). A sheet ABOVE
+has the same hole, but one step earlier and not in the trip: the edit made while the
+autosave was off is gone at the user's own descend, with no netlist at all (row Q's note
+Q5: at the top after Ctrl-x and Ctrl-e the device deleted first is off, the value set with
+the autosave off is back at its saved one). The trip is asked from inside the block, after
+that descend; nothing of that edit is left to carry. Worded in the issue's Limits.
+
+**R4 (finding 5, LOW): done.** The session window has a way: `ase::ui::set_status <key>
+fail`, which a refused Netlist and Run uses (`ase::ui::run_raised`). A refused `Recreate`
+now sets it (`ase::ui::do_netlist_recreate`, `ase::ui::recreate_refused`): the segment
+turns red and reads `Status: Error`. The next `Recreate` that writes its netlist gives the
+segment back as it was before the refusal (`ase::ui::recreate_written`), unless a run or
+anything else wrote the segment in between (`ase::ui::set_status` forgets what was kept).
+It holds for every error of `Recreate`, not only this refusal. In the user's form
+(`r1c_new_recreate_aboff.log`): after the refusal `Status: Error` (background red); after
+the sentence's cure and `Recreate` again, the netlist has no `V4` and the segment reads
+`Status: Ready` on its own background. No row: a row needs a session window, and the suites
+of the session window were run instead (below).
+
+**Text only.** Finding 4 is Open 4 of the issue, worded as the reader measured it, and not
+lifted. Finding 6 (two windows on one cell share one autosave file) is in Limits with the
+reader's probe.
+
+**What changed that nobody asked for, in this pass.** A refused `Recreate` turns the
+session window's status red for every error of that entry. With the autosave on, a trip
+asked from a flagged sheet writes that sheet's autosave file once more before it moves
+(the bytes it held when the last edit was written; rows T, B and Q read them).
+
+The runs of the close pass are at the end of `U2-fix.md`.

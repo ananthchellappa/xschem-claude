@@ -1,6 +1,6 @@
 # 1936 — A walk into the blocks and back lost the unsaved edit of the sheet it started from
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=2`
 
 Item U2 of the fourth round of the batch `doc/claude/left_1915_batch/`. Found and reproduced
 in the user's form by the second reader of issue 1926 (`/home/analog/gbs15/driver/verify_O.md`,
@@ -56,12 +56,14 @@ Three procs in `src/xschem.tcl`; the four walks (`op_annot::save_cards`, which
 `op_annot::write_save_file` runs; `traversal`; `sky130_sch_expand`; `sg13g2_sch_expand`)
 use them on every way out.
 
-- `quiet_walk_refusal`: before anything moves. A sheet with unsaved edits is walked only
+- `quiet_walk_refusal`: before anything moves. With the autosave on it first writes the
+  autosave file from the sheet as it is on screen (`xschem backup write`, the verb every
+  edit writes it with: close pass, below). A sheet with unsaved edits is then walked only
   when the edits are in an autosave file this session wrote (`xschem get unsaved_levels`,
   the engine's answer added for issue 1935) and the autosave is on. Otherwise the command
-  refuses and changes nothing. A sheet with no block under it is never refused: no walk
-  leaves it, so there is nothing to lose (row X5; `op_annot::save_cards` keeps its older
-  refusal of issue 0626 there).
+  refuses and changes nothing. A sheet with no block under it is never refused, and
+  nothing is written for it: no walk leaves it (row X5; `op_annot::save_cards` keeps its
+  older refusal of issue 0626 there).
 - `quiet_walk_keep`, for a sheet with unsaved edits: the window is held editable and
   browse mode is switched off for the walk. No block of the walk is then read-only, every
   way back flags the sheet it read from the autosave file, and every descend records the
@@ -88,33 +90,49 @@ window back through the pair and raise the error. In the recursion of the three 
 a descend that refused without moving was answered with a step up, which left the sheet the
 walk was on: the step up is now taken only when the descend moved (band G of the suite).
 
-**Where the refusal is said.** The command raises it as its error:
+**The write before the walk (close pass).** The second reader found that a walk still lost
+an edit made while the autosave was off, when an earlier edit of the same sheet had been
+written and the autosave was on again (`/home/analog/gbs15/R4/Uv/FB.tcl`, row D4): the file
+was this session's and older than the sheet. Before the first descend the window is the
+truth, so the walk now writes the autosave file from it. The verb is the editor's own,
+measured on a flagged sheet with something selected (row H4): the file has the bytes it
+had when the last edit was written, and those are byte for byte a save of the same sheet;
+the flag, the title, the selection and the engine's answer are unchanged; Undo and Redo
+walk what they walk without it. After it no order of switching the autosave and editing
+makes a walk lose an edit (rows X2, X6).
 
-> traversal: tb_charge_pump.sch has unsaved edits and no autosave file to bring them back
-> from (the autosave backup is off, or its file could not be written). This command goes down
-> into the blocks and reads the sheet again on the way back, which would lose the edits. Save
-> the sheet first (File > Save), then run it again. Nothing was changed.
+**Where the refusal is said, and its words.** One sentence for every walk
+(`quiet_walk_sentence`); it names File > Save, and carries no proc name, no issue number
+and no setting to type:
 
-- Typed at the prompt: the Command window prints it under the command, where every error of
-  a typed command goes.
+> tb_charge_pump.sch has unsaved edits that are not in an autosave file (the autosave backup
+> is off, or the file could not be written). This command goes down into the blocks and reads
+> the sheet again on the way back, which would lose the edits. Save the sheet first (File >
+> Save), then run it again. Nothing was changed.
+
+- Typed at the prompt: the Command window prints it under the command, with `traversal:`
+  in front (the command the user typed), where every error of a typed command goes.
 - From a menu: an alert (the user is looking at the design window, not at the Command
-  window) and a line in the Command window (the alert is gone after OK). The two PDK
-  entries did not catch an error before; they now do as Simulation > Graphs > `Create
-  device OP .save file` does, and that entry also writes its line in the Command window.
-  The alert wraps the sentence and has its OK button under it, in view on 1920x1080 and
-  on 1366x768 (`r2_new_cp_sky130_aboff.log`, `r2b_new_cp_sky130_aboff_1366.log`).
-- With the autosave off, `Create device OP .save file` answers with its older sentence
-  (issue 0626), which says the same and now names the setting instead of a menu entry that
+  window) and a line in the Command window with the entry's label in front (the alert is
+  gone after OK). The two PDK entries did not catch an error before; they now do as
+  Simulation > Graphs > `Create device OP .save file` does, and that entry also writes its
+  line in the Command window. The alert wraps the sentence and has its OK button under
+  it, in view on 1920x1080 and on 1366x768 (`r2d_new_cp_sky130_aboff.log`,
+  `r2d_new_cp_opsave_aboff.log`, `r2d_new_cp_opsave_aboff_1366.log`).
+- `Create device OP .save file` says the same sentence with the autosave off; its older
+  one (issue 0626) opened with a proc name, cited the issue and named a menu entry that
   does not exist.
+- Following the sentence works: File > Save, then the command again (row X1s).
 
-**When there is no autosave file to read**, measured (`tests/headless/` rows X1, X2, X4 and
+**When there is no autosave file to read**, measured (rows X1, X2, X4, X6 and
 `/home/analog/gbs15/R4/U/P3.tcl`):
 
 | case | autosave file of this session | the command |
 |---|---|---|
 | the autosave switched off (`set autosave_backup 0`), then the edit | none is written | refuses |
-| the edit made while it was off, on again by the time of the command | none | refuses |
 | the sheet in a folder that cannot be written | cannot be made | refuses |
+| the edit made while it was off, on again by the time of the command | written from the window before the walk | walks, the edit stays |
+| an edit written, then one made while it was off, on again | brought up to date from the window | walks, both stay |
 | an untitled sheet | `untitled~.sch` in the start folder | walks, the edit stays |
 
 Measured in the user's form on 2026-12-06 (`/home/analog/gbs15/R4/U/r2_new_*.log`,
@@ -142,8 +160,10 @@ title and the autosave file on disk after the user's next action.
   `e` the next edit.
 - C: no unsaved edit. O: browse mode off. K: a sheet edited and then made read-only.
 - I: a walk started inside a block made editable, with an edit there.
-- X: the three refusals. Y: an error raised inside a block. G: a descend refused without
-  moving. H: the pair itself.
+- X: the two refusals and the sentence's cure followed; an edit made while the autosave
+  was off, alone and after one that was written (the door walks and keeps them); a sheet
+  with no block. Y: an error raised inside a block. G: a descend refused without moving.
+- H: the pair itself, and the write before the walk (H4).
 
 The rows of `test_op_save_walk_keeps_mode_1926` that held the older behaviour (M1, M2, and
 in bands B and P the rows on an unsaved edit with their Save rows) are rows of this cure
@@ -152,17 +172,12 @@ now; they still read the autosave file from the disk. The tip of the day
 
 ## Limits
 
-- **The autosave file is written again during the walk, with the bytes it held.** A way
-  back that reads a sheet from its autosave file writes that file from what it read
-  (`load_backup_as()`, then `set_modify(1)`). That is the engine's own step, the one the
-  user's way back up takes and the one such a walk has always taken with browse mode off.
-  No line of this change writes or removes the file; the rows compare its bytes.
-- **An edit made with the autosave off, after an earlier edit of the same sheet was
-  written, with the autosave on again when the command runs.** The autosave file is this
-  session's and holds the earlier edit only, so the walk is not refused and the later edit
-  leaves the sheet (`/home/analog/gbs15/R4/U/P3.tcl`, lines L1 and L2). The next edit made
-  with the autosave on brings the file up to date; nothing tells the two states apart from
-  outside the engine (Open 2).
+- **The autosave file is written by the walk.** Once from the window before the first
+  descend (`xschem backup write`), and again by each way back that reads the sheet from it
+  (`load_backup_as()`, then `set_modify(1)`): the engine's own steps, the second the one
+  the user's way back up takes. When the last edit was made with the autosave on the bytes
+  are the ones the file held (the rows compare them); when it was made with the autosave
+  off the first write is what brings the edit into the file. Nothing removes the file.
 - On a sheet with NO unsaved edit the limit of issue 1926 stands: the quiet way back reads
   the wires as the saved file holds them, where an ordinary load would tidy them. A sheet
   with unsaved edits is read from its autosave file, which holds the wires exactly as the
@@ -179,9 +194,7 @@ For the user to decide.
 
 1. **Should ASE-L collect the device OP save cards on a bench with unsaved edits?** The
    walk now keeps such edits, so the refusal of issue 0632 could go (also Open 4 of issue
-   1935).
-2. **The limit on an edit made with the autosave off.** Closing it needs the engine to say
-   whether the autosave file is as new as the sheet.
-3. **The alert of the two PDK menu entries.** These entries did not catch an error of
+   1935, with what the second reader measured).
+2. **The alert of the two PDK menu entries.** These entries did not catch an error of
    their walk before. They now show it in the alert the neighbouring entry uses and write
    it in the Command window. The other way is the Command window alone.

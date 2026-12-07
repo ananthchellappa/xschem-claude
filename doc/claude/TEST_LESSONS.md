@@ -1180,6 +1180,15 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   descend that answered 1. The list of paths tells a walk that ran over another sheet than
   the one on the screen: on the unrepaired walk of issue 1936 the second block came up
   twice, which no reading taken after the walk shows.
+- **A sentence that names a cure gets a row that FOLLOWS the cure and reads the sheet and
+  the files after it.** The close pass of issue 1935: a refusal rewritten to name a step
+  the user could take ("switch the autosave on and press it again") sent the user into a
+  path that lost the edit, and the only row on it read the sentence. One row per cure the
+  product names, each order of the steps a user can take them in, followed to its end
+  (band Q of `test_ase_netlist_in_block_unsaved_1935`, X1s of
+  `test_walk_keeps_unsaved_edit_1936`). And a cure is measured before it is written: with
+  the autosave off the user's own way up reads the saved sheet, so "go up and save it"
+  loses the edit on the way.
 - **A refusal keyed on the modified flag catches every fixture that leaves a flagged sheet
   behind.** `test_traversal_flag_leak` calls `traversal` on an untitled sheet with one
   resistor, flagged, the autosave off; the first cut of issue 1936 refused it, though no
