@@ -13,8 +13,9 @@
 #       reader's whole list of spellings with the answer each had before this
 #       issue wherever the issue does not change it.
 #   NG  the forms' gate, ase::analysis_emit_check, on the Tran form's stop
-#       time: no error out of it, the refusal's sentence for a value that is
-#       not finite, a blank inside a number.
+#       time: no error out of it, a value that is not finite and a blank
+#       inside a number refused in the form's own sentence (row W1 of
+#       test_ase_form_buttons_in_view_1925 holds the form's width with it).
 #   NS  what the deck carries and what the simulator reads: the card as
 #       ASE-L writes it for `010u`, run on the simulator on PATH, and the last
 #       time point read back. `skip:` when no ngspice is on PATH.
@@ -131,10 +132,10 @@ check "NR5 ase::si_decimal takes the zeros off the whole part of a plain decimal
 proc gate {stop} { pcall {ase::analysis_emit_check $::sim [dict create type tran enabled 1 stop $stop step 1u]} }
 check "NG1 the Tran form's gate with a stop time written with zeros in front (08u, 09u, 010u, 0200u): no offence and no error out of it (08u raised a Tcl error out of OK, with the form left up and no sentence in it)" \
   [lmap v {08u 09u 010u 0200u 200u} { gate $v }] {{} {} {} {} {}}
-check "NG2 ...a stop time that is not finite is refused in the form's own sentence, which names the field and says what to type (1e400 passed the gate before and reached the deck)" \
+check "NG2 ...a stop time that is not finite is refused in the form's own sentence, the one it has for any text that is no number, with the field named (1e400 passed the gate before and reached the deck)" \
   [list [gate 1e400] [gate 1e308k]] \
-  [list {{fill stop {cannot read '1e400' as a number for 'Stop time (s)': it is too large; type a smaller one}}} \
-        {{fill stop {cannot read '1e308k' as a number for 'Stop time (s)': it is too large; type a smaller one}}}]
+  [list {{fill stop {cannot read '1e400' as a number for 'Stop time (s)'}}} \
+        {{fill stop {cannot read '1e308k' as a number for 'Stop time (s)'}}}]
 check "NG2 ...inf, a spelling of another base and a unit with no suffix are refused in the sentence the form always had" \
   [list [gate inf] [gate 0x10] [gate 2V]] \
   [list {{fill stop {cannot read 'inf' as a number for 'Stop time (s)'}}} {{fill stop {cannot read '0x10' as a number for 'Stop time (s)'}}} \

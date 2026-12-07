@@ -49,7 +49,10 @@ working, a habit or a script that types powers does not."
   third round about powers of ten is gone.
 - **The typed commands take values too**: `wviewer::axes_apply <token> <strip> {x1 1k x2
   1meg}`, `wviewer::apply_range <token> <strip> 2k 200k {} {}`, `wviewer::zoom_to <token>
-  {<strip> {x1 5k x2 50k}}`. A zero or a negative end is refused by each in one sentence:
+  {<strip> {x1 5k x2 50k}}`. A plain number typed by hand in the Command window is a
+  value there (`x1 3` is 3 Hz); in a command that is read from a file it is the power, as
+  it always was (see "The session's log"). A zero or a negative end is refused by each in
+  one sentence:
   `wviewer::axes_apply: x1 '0' cannot be an end of a logarithmic axis, which has no zero
   and no negative values; give a value above zero such as 1, 1k or 1meg. Nothing was
   changed.`
@@ -78,7 +81,30 @@ depths before and after the change over a sequence of them; row LX15).
 a marked form, `10^<power>`, the stored number itself: `wviewer::axes_apply <token> 0 {x1
 10^3 x2 10^6}`, `wviewer::zoom_to <token> {0 {x1 10^3.6989700043360187 x2
 10^4.698970004336019}}`. Given again, such a line ends on the same rect texts, model and
-undo depth (row LX12). The marked form can be typed, in the commands and in the dialog.
+undo depth (rows LX12, LX16). The marked form can be typed, in the commands and in the
+dialog.
+
+**A log or a script written before this change replays as it was written** (the close
+pass, after the second reader replayed a session of the build before and saw nine of its
+ten steps land on other windows). Such a file holds, for a logarithmic axis, the power as
+a plain number (`x1 2 x2 5` for 100 Hz to 100 kHz), and nothing in the line tells it from
+the same words typed today. What tells them apart is where the command is read from:
+- a plain number given for a logarithmic axis by a command that is being READ FROM A FILE
+  (a session log given again with `source`, a script the user sources or passes with
+  `--script`) is the power of ten, as it always was;
+- the same words typed by hand (the Command window, a `--command` string) and the fields
+  of the dialog are values;
+- a value with a suffix (`1k`) and the marked form (`10^3`) mean the same everywhere;
+- a file whose plain numbers are values says so once, `wviewer::log_plain_powers 0`;
+- the first time in a file that a plain number is read as a power, one line says so, once
+  for that file: `wviewer: old_session.log: '2' given there for an end of a logarithmic
+  axis is read as the power of ten (100), as a session log or a script written before
+  this version means it; the same number typed by hand is the value. Spellings that mean
+  one thing everywhere: 10^2 for the power, a value with a suffix (1k). A file whose
+  plain numbers are values says wviewer::log_plain_powers 0 first.`
+Row LX16: a session of the build before (a Log tick, a dialog range, a box, `u`, a range
+with a power below zero, Log Y with a range) given again from its file ends every step on
+the windows it ended on then, to the last digit.
 
 ## Part B: Shared X Axis on, X typed for a strip that is not the first
 
@@ -143,14 +169,29 @@ Shared X the range is in every strip of the subwindow).
 
 ## Limits
 
-- **A line of a log written before this change cannot be told from the same words typed
-  today.** For a logarithmic axis it holds the power as a plain number (`x1 3 x2 6`),
-  and typed today those words mean 3 Hz and 6 Hz, as the answer says. So an older log
-  given again as it is lands on other windows wherever it zooms a logarithmic axis.
-  `wviewer::log_plain_powers 1` before the old lines (and `0` after them) makes a plain
-  number on a logarithmic axis the power again at the typed commands; with it the old
-  lines end on the windows the viewer before the change gave (row LX13). Nothing sets it
-  by itself (Open 2).
+- **"Read from a file" is the script language's own notion** (`info script`; measured
+  with `/home/analog/gbs15/R4/W/is_a.tcl`). A file given with `--script`, a file sourced
+  from the Command window or from another file, a proc of that file called while the file
+  is being read, and a timer or a binding that fires while a file is still being read
+  (the file called `update` or waits): a plain number is the power. A `--command` string,
+  a proc that a file defined and that is CALLED BY HAND later, and a timer that fires
+  once no file is being read: a plain number is the value. So a helper proc of the
+  user's own that types plain powers means them while its file runs and means values
+  when it is called from the Command window afterwards; write `10^3` or `1k` in it, which
+  mean one thing in both. Lines of an old log pasted into the Command window one by one
+  are typed by hand: `wviewer::log_plain_powers 1` typed first makes plain numbers
+  powers there too (and `0` puts the rule back).
+- **Steps whose `u` shows nothing, older** (measured by the second reader on this build
+  and on the one before, `/home/analog/gbs15/R4/Wv/logs/la_*.out`, `lr.tcl`): limits
+  typed the larger first that equal what the strip holds (one step, nothing moved; the
+  same on a linear axis); and both fields emptied after one of them was emptied (the
+  stored end leaves the model, the strip already showed the whole axis).
+- **Under Shared X, `U` after X and Y typed in one `OK` fits the automatic Y of the other
+  strips again** over the new X (`1.2 .. 1.4` where they showed `1 .. 2`). Older for the
+  first strip; since this issue the other strips' X moves too, so it reaches them. With X
+  alone `U` is exact for every strip (the reader's `sb2.tcl`, B6, both builds).
+- **Shared X switched on in the middle of a session** is no undo step (older): `u` back
+  past steps taken before it shows the strips on the first strip's X.
 - **Inside a zoom the fields of a logarithmic axis are long**: up to seventeen figures
   (Open 1). An end typed AS the field shows it (the same text, or the same number in
   another spelling) is that end untouched; the same value typed at a command
@@ -179,10 +220,12 @@ Shared X the range is in every strip of the subwindow).
    spelling (`1e3` after `1k`), and inside a zoom all the figures of the value. The
    alternative: fewer figures there (six, say); the end nobody typed would still not
    move, because an untouched field is handed on as the stored number.
-2. **An older log.** Built: a plain number on a logarithmic axis is a value, and
-   `wviewer::log_plain_powers 1` reads it as the power for giving an older log again.
-   The alternative: the viewer recognises a replayed log file by itself, which needs a
-   mark in the log's header that older logs do not carry.
+2. **A plain number in a file.** Built in the close pass: read from a file it is the
+   power, so every session log AND every script written before this change keeps
+   working; typed by hand it is the value. The answer's own words were "a habit or a
+   script that types powers does not [keep working]": a habit does not, a script does.
+   The alternative: values everywhere, and an older log or script lands on other windows
+   unless it is given with `wviewer::log_plain_powers 1`.
 3. **The marked form** `10^<power>` in the log's lines, and that it can be typed in the
    dialog too.
 4. **The Log tick alone.** Built: the stored range stays the same window in the new
@@ -199,5 +242,5 @@ Shared X the range is in every strip of the subwindow).
 8. **A stored end that has no place on a logarithmic axis** (zero or less) when Log is
    ticked alone. Built: that end becomes automatic and the axis is fitted. The
    alternative: refuse the tick with a sentence.
-9. **The words** of the two new sentences (quoted above), and of the command
+9. **The words** of the new sentences (quoted above), and of the command
    `wviewer::log_plain_powers`.

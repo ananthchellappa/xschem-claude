@@ -806,6 +806,46 @@ check "H1 Measurements dragged 20 pixels shorter than its form: the list of\
 catch {ase::ui::meas_cancel $gkey}
 catch {destroy $gm}
 
+## ── W: A NUMBER THE READER REFUSES DOES NOT WIDEN THE FORM (issue 1931) ─────────
+## The status line of Choose Analyses does not wrap while the dialog shows all of its
+## form, so a sentence sets the dialog's width. Issue 1931 made the reader refuse a
+## value that is not finite and a blank inside a number; its first cut said the first
+## in a sentence of its own, and the dialog grew to twice its width. Each spelling
+## the reader refuses is said in the form's one sentence for text that is no number,
+## and the dialog is as wide as with a spelling of the same length it always refused.
+proc w_refuse {cw v} {
+  $cw.form.stop delete 0 end
+  $cw.form.stop insert 0 $v
+  $cw.btns.proceed invoke
+  b_wait $cw
+  if {![winfo exists $cw]} { return {gone {}} }
+  return [list [winfo width $cw] [$cw.status cget -text]]
+}
+foreach {wtag wroom} {plain {} scrolling {0 430}} {
+  catch {ase::ui::chana_cancel $gkey}
+  unset -nocomplain ::ase::ui::dlg($gkey,nzopen) ::ase::ui::dlg($gkey,advopen)
+  if {$wtag eq {scrolling}} { set ::ase::ui::dlg($gkey,nzopen) 1 }
+  set ::ROOM $wroom
+  ase::ui::choose_analyses $gkey tran
+  set cw $gtop.chana
+  b_mapped $cw
+  set wgot {}
+  foreach {v older} {1e400 0x100 1e308k 0x1000 {50 u} 0x10} {
+    lassign [w_refuse $cw $older] wo so
+    lassign [w_refuse $cw $v] wv sv
+    lappend wgot [list [expr {$sv eq "This tran analysis cannot read '$v' as a number for 'Stop time (s)'."}] \
+                       [expr {[string is integer -strict $wv] && [string is integer -strict $wo] && abs($wv - $wo) <= 24}] \
+                       [b_seen $cw.btns.proceed]]
+  }
+  check "W1 Choose Analyses on tran ($wtag): a stop time the reader refuses since issue 1931\
+ (1e400, 1e308k, a blank inside 50 u): the dialog stays up with the form's own sentence\
+ for text that is no number, it is as wide as after a spelling of the same length the\
+ form always refused (0x100, 0x1000, 0x10), and OK is in view" \
+    $wgot {{1 1 1} {1 1 1} {1 1 1}}
+}
+catch {ase::ui::chana_cancel $gkey}
+set ::ROOM {}
+
 } berr]} { check {Z0 the rows ran to the end} "RAISED:$berr [string range $::errorInfo 0 600]" {} }
 
 b_finish

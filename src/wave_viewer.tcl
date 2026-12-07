@@ -25417,12 +25417,30 @@ proc wviewer::num_read {v {sufs {}}} {
 # nobody typed is not moved by a conversion there and back, and a replayed
 # line ends on the same windows to the last figure. It is typable.
 #
-# A LINE OF A LOG WRITTEN BEFORE THIS ISSUE holds, for a logarithmic axis,
-# the power as a plain number (`x1 3 x2 6`), and nothing in such a line tells
-# it from the same words typed today, which mean 3 Hz and 6 Hz. So the plain
-# number is read as the ruling says, a value; and to give an older log again,
-# wviewer::log_plain_powers 1 before it (and 0 after it) makes a plain number
-# on a logarithmic axis the power once more, at the typed commands only.
+# A PLAIN NUMBER FOR A LOGARITHMIC AXIS: A POWER IN A FILE, A VALUE BY HAND
+# (the close pass of issue 1930). A line of a log written before this issue
+# holds, for a logarithmic axis, the power as a plain number (`x1 3 x2 6`),
+# and so does every script written until then; nothing in such a line tells
+# it from the same words typed today, which mean 3 Hz and 6 Hz. What does
+# tell them apart is WHERE THE COMMAND IS READ FROM: inside `source` (a
+# session log given again, a script, `--script`) `info script` names the
+# file, and for a command typed in the Command window it names nothing. So:
+#   * a plain number given by a command that is being read from a file is
+#     the POWER OF TEN, as it always was: a log or a script of any age gives
+#     the windows it gave when it was written;
+#   * the same words typed by hand, and the fields of Graph > Axes..., are
+#     VALUES, as the ruling says;
+#   * a value with a suffix (`1k`) and the marked form (`10^3`) mean the same
+#     everywhere, and the lines the viewer writes hold the marked form;
+#   * a file whose plain numbers are values says so once,
+#     `wviewer::log_plain_powers 0` (wviewer::log_plain_powers answers what
+#     holds where it is asked, and with 0 or 1 sets it for the file it is
+#     read from, or for what is typed by hand when it is typed);
+#   * the first time in a file that a plain number is read as a power, ONE
+#     line says so and names the two spellings that are not ambiguous
+#     (wviewer::log_plain_note).
+# "Read from a file" is Tcl's own notion: a proc that a file defined and that
+# is CALLED BY HAND later is typed by hand (its plain numbers are values).
 
 # PURE: the stored number (the power of ten, as text) of the value `v`, a
 # plain finite number above zero; {} for any other text. A whole power is
@@ -25473,30 +25491,58 @@ proc wviewer::num_tidy {t} {
   return "$sg$lead${frac}e$k"
 }
 
-# 1 while a plain number given for an end of a logarithmic axis at a typed
-# command is read as the POWER, as before issue 1930: for giving again the
-# lines of a log written before it (the block comment above).
-variable ::wviewer::logplain 0
+# 1 when a plain number given for an end of a logarithmic axis at a typed
+# command is read as the POWER where this is asked: what the file being read
+# said with wviewer::log_plain_powers (`logplainf(<file>)`; the key {} is
+# what was typed by hand), else 1 in a file and 0 by hand (the block comment
+# above). 0 while Graph > Axes... judges its fields (`logdialog`).
+variable ::wviewer::logdialog 0
+proc wviewer::log_plain_is {} {
+  variable logplainf
+  variable logdialog
+  if {$logdialog} { return 0 }
+  set f [info script]
+  if {[info exists logplainf($f)]} { return $logplainf($f) }
+  return [expr {$f ne {} ? 1 : 0}]
+}
+# With 0 or 1: set it for the file this is read from (typed by hand: for what
+# is typed by hand). Answers what holds where it is asked.
 proc wviewer::log_plain_powers {{on {}}} {
-  variable logplain
-  if {$on ne {}} { set logplain [expr {[string is true -strict $on] ? 1 : 0}] }
-  return $logplain
+  variable logplainf
+  if {$on ne {}} { set logplainf([info script]) [expr {[string is true -strict $on] ? 1 : 0}] }
+  return [wviewer::log_plain_is]
+}
+# The one line, once for a file: a plain number `v` given there for a
+# logarithmic axis was read as a power (and the file did not ask for that
+# itself). It names the file, what the number was read as, and the spellings
+# that mean one thing wherever they stand.
+proc wviewer::log_plain_note {v} {
+  variable logplainf
+  variable lognoted
+  set f [info script]
+  if {$f eq {} || [info exists logplainf($f)] || [info exists lognoted($f)]} { return }
+  set lognoted($f) 1
+  set t [wviewer::log_val $v]
+  if {$t eq {}} { set t "10^$v" }
+  wviewer::echo "wviewer: [file tail $f]: '$v' given there for an end of a logarithmic axis is read as the power of ten ($t), as a session log or a script written before this version means it; the same number typed by hand is the value. Spellings that mean one thing everywhere: 10^$v for the power, a value with a suffix (1k). A file whose plain numbers are values says wviewer::log_plain_powers 0 first."
 }
 
-# PURE but for that switch: one end `v` typed for a LOGARITHMIC axis, read
+# PURE but for that rule: one end `v` given for a LOGARITHMIC axis, read
 # with the suffix table `sufs`. `{ok <power>}` or `{warn <power> caseM}` (the
 # stored number, as text), `{bad num}` for text that is no finite number
 # (wviewer::num_read), `{bad logneg}` for zero or a negative number: such an
 # axis has neither. The marked form `10^<power>` is the power itself.
 proc wviewer::log_read {v sufs} {
-  variable logplain
   if {[regexp {^10\^(.*)$} $v -> p]} {
     if {![wviewer::finite_num $p]} { return {bad num} }
     return [list ok [wviewer::num_plain $p]]
   }
   set r [wviewer::num_read $v $sufs]
   if {[lindex $r 0] eq {bad}} { return {bad num} }
-  if {$logplain && [wviewer::finite_num $v]} { return [list ok [lindex $r 1]] }
+  if {[wviewer::finite_num $v] && [wviewer::log_plain_is]} {
+    wviewer::log_plain_note $v
+    return [list ok [lindex $r 1]]
+  }
   set p [wviewer::log_pow [lindex $r 1]]
   if {$p eq {}} { return {bad logneg} }
   return [lreplace $r 1 1 $p]
@@ -28356,13 +28402,14 @@ proc wviewer::axes_ok {token} {
   # everything is judged BEFORE anything is written, so a typo leaves the
   # dialog up with nothing changed (and the fold of wviewer::axes_write, which
   # mutates the model and moves the xschem context, stays behind that line)
-  # (the fields of the dialog are values whatever wviewer::log_plain_powers
-  # says: that switch is for the lines of an older log, given as commands)
-  variable logplain
-  set lp_ $logplain
-  set logplain 0
-  set j [wviewer::axes_judge [lindex [wviewer::shared_graphs [wviewer::layout_for $token]] $gi] $asked $sufs]
-  set logplain $lp_
+  # (the fields of the dialog are values wherever OK is pressed from and
+  # whatever wviewer::log_plain_powers says: a plain number is a power only
+  # for a command read from a file)
+  variable logdialog
+  set logdialog 1
+  set jrc_ [catch {wviewer::axes_judge [lindex [wviewer::shared_graphs [wviewer::layout_for $token]] $gi] $asked $sufs} j]
+  set logdialog 0
+  if {$jrc_} { return -code error $j }
   if {[lindex $j 0] ne {ok}} {
     set lbl {x1 {X min} x2 {X max} y1 {Y min} y2 {Y max} logx {Log X} logy {Log Y}}
     lassign $j -> kind ka va kb vb

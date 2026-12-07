@@ -1,6 +1,6 @@
 # 1931 — A number typed with a leading zero in an ASE-L form: `08u` raised an error, `010u` was read as 8u
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=6`
 
 A card of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the user
 on the afternoon of 2026-12-06 and built in its fourth round. The defect was met beside
@@ -40,9 +40,11 @@ tests run with it."
   -7.5u, `0009k` is 9k, `08e1` is 80; `0.08`, `00` and `0e0` are what they say. No
   spelling with zeros in front raises an error any more.
 - **A number that is not finite is refused**, in the form's own status line, with the
-  field named: `This tran analysis cannot read '1e400' as a number for 'Stop time (s)': it
-  is too large; type a smaller one.` The same for `-1e400` and for `1e308k` (finite
-  digits, a product that is not). The form stays up and nothing is stored.
+  field named, in the sentence the form has for any text that is no number: `This tran
+  analysis cannot read '1e400' as a number for 'Stop time (s)'.` The same for `-1e400`
+  and for `1e308k` (finite digits, a product that is not). The form stays up and nothing
+  is stored. (The first cut had a longer sentence of its own for it, which made the form
+  twice as wide; the close pass took it back.)
 - **`inf`, `nan` and a spelling of another base** (`0x10`, `0o17`, `0b11`) are no number,
   as before: `This tran analysis cannot read '0x10' as a number for 'Stop time (s)'.` No
   form with a suffix table took `0x10` as 16 before either (the reader read `0` and an
@@ -86,9 +88,10 @@ outputs):
 | the Waveform Viewer's Axes dialog (`wviewer::num_read`) | decimal already (issue 1922) | the two readers agree on these spellings now (row NV1) |
 | the campaign's Seed field | cured in the first round (the `campaign-seed` rows) | |
 
-Not cured here, listed in the receipt with what was measured: the sweep lists of a
-campaign (`27 085`), the fields of a Monte Carlo distribution, the supply of a
-co-simulation, and the OP Analyzer's W and L.
+Not cured here, listed in the receipt with what was measured: the fields of a Monte Carlo
+distribution and the supply of a co-simulation (Open 5 and 6). The sweep lists of a
+campaign (`27 085`) go to the deck as typed, and the OP Analyzer's W and L were decimal
+already.
 
 ## Rows
 
@@ -102,11 +105,18 @@ reader beside the forms' reader, the differences that remain named. Rows AN4 and
 
 ## Limits
 
-- **The refusal's sentence does not wrap.** The status line of the Choose Analyses form
-  has no wrap width (an older choice of that form), so a sentence widens the form. As
-  opened the form is 537 px wide; the sentence it always had for `2V` makes it 707 px,
-  the new one for `1e400` 1028 px. Both are in view on 1920x1080 and on 1366x768, with
-  the buttons where they were (Open 1).
+- **The refusal names no cure.** Every spelling the reader refuses (`1e400`, `50 u`,
+  `0x10`, `2V`) gets the form's one short sentence, which says what cannot be read and
+  for which field, not what to type. The status line of the Choose Analyses form does not
+  wrap while the form shows all of its rows (an older choice of that form), so a sentence
+  sets the form's width: 537 px as opened, 707 px with that sentence for `2V`; words of
+  cure after it would widen the form further, and a second line would move its buttons
+  (Open 1). Row W1 of `test_ase_form_buttons_in_view_1925` holds that the form is no
+  wider after `1e400`, `1e308k` and `50 u` than after a spelling of the same length it
+  always refused, in a form that shows all of its rows and in one that scrolls.
+- **A negative stop time is taken** (`-007.50u`: the state holds it and the deck carries
+  `tran 10n -007.50u`). Older, the same on the build before (measured by the second
+  reader); the gate has no lower bound for a stop time.
 - A value too small to hold (`1e-400`) is zero, as before.
 - A plain number that ends in its point (`5.`) is refused by the forms, as before; the
   Waveform Viewer's dialog takes it (issue 1922).
@@ -119,11 +129,10 @@ reader beside the forms' reader, the differences that remain named. Rows AN4 and
 
 ## Open
 
-1. **The sentence for a number that is not finite**: `cannot read '1e400' as a number for
-   'Stop time (s)': it is too large; type a smaller one`. It is longer than the form's
-   other sentences and the form does not wrap its status line. The alternatives: the
-   shorter sentence the form has for any text that is no number, or a status line that
-   wraps (a change of that form's layout).
+1. **A cure in the refusal.** Built: the form's own short sentence for every spelling
+   the reader refuses, which names no cure. The alternative: a status line that wraps (a
+   change of that form's layout), and then a few words of what to type after the
+   sentence.
 2. **A blank inside a number is refused by the forms now** (`50 u`), where it was taken
    and the run then stopped in the simulator. The alternative: take it and write the deck
    without the blank.
@@ -132,6 +141,8 @@ reader beside the forms' reader, the differences that remain named. Rows AN4 and
    numeric`, which names no cure.
 4. **The deck carries the text as typed** (`tran 10n 010u`), which the simulator reads as
    ASE-L now does. The alternative: the deck carries the number ASE-L read.
-5. **The family's rest** (campaign sweep lists, Monte Carlo distributions, the
-   co-simulation supply, the OP Analyzer's W and L): to be cured through the same reader,
-   or left.
+5. **A Monte Carlo distribution reads its numbers as the script language does** (not
+   built): `ase::mc_draw` takes a mean of `010` as 8 with no message (the draw is around 8
+   where a mean of 10 gives values around 10) and refuses `08` as no number.
+6. **The co-simulation's supply** (not built): `ase::cosim_supply` does not take `08` and
+   answers the default 1.8 in its place; `010` is handed on as text.

@@ -1164,13 +1164,14 @@ startup_quiz::add wv-axes-log-values {
   ok  0
   why {The fields of a logarithmic axis hold values, with suffixes as on a linear
        one, and show them when the dialog is opened again (1e3, 1e6). A plain 3 is
-       3 Hz. Zero and negative limits are refused: such an axis has neither. The
-       typed wviewer::axes_apply and wviewer::zoom_to read the same way; the lines
-       of the log write 10^3 for the stored power.}
+       3 Hz. Zero and negative limits are refused: such an axis has neither. A
+       command typed by hand reads the same way. In a file (a session log, a
+       script) a plain 3 is the power, as it always was; 1k and 10^3 mean the same
+       everywhere.}
   proof {[P_proc ::wviewer::log_read]
          && [P_body ::wviewer::axes_judge {wviewer::log_read $v $sufs}]
          && [wviewer::log_read 1k [wviewer::num_suffixes]] eq {ok 3}
-         && [wviewer::log_read 0 [wviewer::num_suffixes]] eq {bad logneg}
+         && [wviewer::log_read 0u [wviewer::num_suffixes]] eq {bad logneg}
          && [wviewer::log_val 6] eq {1e6}
          && [P_body ::wviewer::axes_shown {wviewer::log_say $lg [dict get $out $k] value}]}
 }

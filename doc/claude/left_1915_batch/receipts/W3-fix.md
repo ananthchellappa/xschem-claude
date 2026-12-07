@@ -19,6 +19,8 @@ command. `double("1e400")` is infinity and nothing looked at the value.
 - `ase::si_parse`: the mantissa goes through `ase::si_decimal` (the zeros in front of the
   whole part of a plain decimal number taken off) before `double()`; a value that is not
   finite (`ase::si_finite`) answers `{bad notfinite}`.
+- (First cut; the close pass at the end of this receipt took the longer sentence back:
+  every refused spelling gets the form's own short one.)
 - `ase::analysis_emit_check`: `notfinite` is worded by a new token of
   `ase::analysis_emit_msg` (the offence's kind stays `fill`, so every consumer treats it
   as the refusal it had): `cannot read '1e400' as a number for 'Stop time (s)': it is too
@@ -206,3 +208,45 @@ W1. No C file changed.
 `ng/` (the decks and what two builds of the simulator answer), `c3.tcl`, `c4.tcl`,
 `t1.tcl` (the user's form: the Tran form, the form's size on two screens, the temperature
 field), `e4.py` (the edit), `logs/`.
+
+## Close pass (after the second reader, `/home/analog/gbs15/driver/verify_W.md`)
+
+On top of the checkpoint `6549be3e8`, uncommitted. Started 17:00 (6 December 2026).
+Changed for issue 1931: `src/ase.tcl` (`ase::analysis_emit_check`,
+`ase::analysis_emit_msg`), `tests/headless/test_ase_number_reader_decimal_1931.tcl` (NG2),
+`tests/headless/test_ase_form_buttons_in_view_1925.tcl` (row W1), the issue file, this
+receipt.
+
+**R2 (finding 5), done in part.** Done: every spelling the reader refuses (`1e400`,
+`1e308k`, `50 u`, and `0x10`, `2V` as ever) is said in the form's own short sentence,
+`This tran analysis cannot read '1e400' as a number for 'Stop time (s)'.`; the token
+`notfinite` of `ase::analysis_emit_msg` and its longer sentence are gone, so the form is
+no wider with any of them than with the sentence it always had for a spelling of the
+same length. Row W1 of `test_ase_form_buttons_in_view_1925` (display arm, two legs: the
+dialog showing all of its form, and scrolling in a room of 430 px): after `1e400`,
+`1e308k` and `50 u` as stop time the dialog stays up with exactly that sentence, its
+width is within 24 px (a few glyphs) of its width after `0x100`, `0x1000`, `0x10`, and
+OK is found at its own centre. Seen red on `6549be3e8`
+(`logs/ckp_test_ase_form_buttons_in_view_1925_disp.log`: `2 FAILED (26 passed)`, both
+legs of W1); NG2 of the reader's suite red there too
+(`logs/ckp_test_ase_number_reader_decimal_1931_--nogui.log`: `1 FAILED (23 passed)`).
+**Not done: the few words of cure after the sentence.** On one line they widen the
+form (its status line does not wrap while the form shows all of its rows; the reader's
+707 px for `2V` is the sentence alone, and `1e400` is three characters more already),
+and on a second line they move the buttons of a form whose status row is reserved one
+line high. So the refusals name no cure, as the form's sentence never did: Limits and
+Open 1 of the issue (the alternative there: a status line that wraps, a change of that
+form's layout). The two screens were not driven again in the user's form in this pass;
+the row measures the dialog on the private display in both of its modes.
+
+**Text only**, into the issue: Limits, older and measured by the reader on both builds:
+the Tran form takes a negative stop time (`-007.50u`). Open 5 and 6, not built:
+`ase::mc_draw` reads a mean of `010` as 8 with no message; `ase::cosim_supply` answers
+1.8 for `08`. The stamp says `open=6`.
+
+**What ran in the close pass, after the last edit**: the list is in the close pass of the
+receipt W1 (one copy, one set of runs); for this issue `test_ase_number_reader_decimal_1931`
+24 / 24, `test_ase_form_buttons_in_view_1925` 0 / 28, `test_ase_dialogs` 38 / 408,
+`test_startup_quiz` 335 / 420, `test_issue_stamp` 102 / 102, all `PASS ... RESULT: ALL
+PASS`; and `test_ase_core` 695 / 695 (it quotes the form's sentence once) and
+`test_ase_real_sim_1920` 89 / 93 (`logs/fam_u.sum`). Written 17:19.

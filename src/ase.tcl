@@ -6007,7 +6007,8 @@ proc ase::analysis_expand {row tmpl {fields {}}} {
 #
 # ⚠ AND THE VALUE IS FINITE. `1e400` and `1e308k` came back `{ok Inf}`, and a
 # form took them. They answer `{bad notfinite}` now, which the forms' gate
-# (ase::analysis_emit_check) words as its own refusal of that field.
+# (ase::analysis_emit_check) refuses in the sentence it has for any text
+# that is no number.
 proc ase::si_parse {text {suffixes {}}} {
   set t [string trim $text]
   if {$t eq {}} { return {bad empty} }
@@ -6282,11 +6283,12 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
           set r [ase::si_parse [dict get $row $slot] $sufs]
         }
         if {[lindex $r 0] eq {bad}} {
-          # issue 1931: a value too large to be a number is said as that, with
-          # what to type; every other refusal as before
-          set tk_ [expr {[lindex $r 1] eq {notfinite} ? {notfinite} : {fill}}]
+          # (issue 1931, the close pass: a value that is not finite and a blank
+          # inside a number are refused in the form's own sentence, the one of
+          # any text that is no number. A longer one widened the form: its
+          # status line does not wrap.)
           lappend out [list fill $slot \
-            [ase::analysis_emit_msg $tk_ $cap [dict get $row $slot]]]
+            [ase::analysis_emit_msg fill $cap [dict get $row $slot]]]
         } elseif {[dict exists $fd min] && [llength $r] >= 2 \
                   && [string is double -strict [lindex $r 1]]} {
           # --- 1432: A DECLARED LOWER BOUND, AND ngspice ENFORCES IT LATE ----
@@ -6475,7 +6477,6 @@ proc ase::analysis_emit_msg {token args} {
     missing      { return "needs a value for '$f'" }
     boolval      { return "'$f' must be on or off" }
     fill         { return "cannot read '[lindex $args 1]' as a number for '$f'" }
-    notfinite    { return "cannot read '[lindex $args 1]' as a number for '$f': it is too large; type a smaller one" }
     unrenderable { return "is not one this simulator can set up" }
     group        { return "needs every value of the $f, or none of them" }
     unknownkey   { return "has a setting named '$f' that ASE-L cannot emit" }

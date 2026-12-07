@@ -6,7 +6,7 @@ and logs in `/home/analog/gbs15/R4/W/`. Started 14:55, written 15:55, last chang
 Nothing is committed. Verdict: **Part A done, Part B done.** One thing could not be built as
 the brief words it and is said first.
 
-## What could not be done as asked: an old line of the log
+## What could not be done as asked: an old line of the log (first cut; SETTLED in the close pass, R1, at the end of this receipt: a plain number read from a file is the power, so an old log replays as written)
 
 The brief asks that a line written BEFORE this change (powers) replays to the same windows
 as before, and that the logged spelling tells old from new. The lines the viewer writes now
@@ -334,3 +334,116 @@ after, the corners, the engine's gestures and an old snapshot, the undo walk), `
 bench), `fam.sh` (one suite at a time on both arms), `e1.py` to `e3.py`, `t1.py`, `t2.py`,
 `q1.py` (the edits as they were made), `mut.sh`, `mut.py` and `mutsrc/` (one line taken out
 at a time), `t_pure.tcl` and `t_search.tcl` (the conversion in tclsh), `logs/`.
+
+## Close pass (after the second reader, `/home/analog/gbs15/driver/verify_W.md`)
+
+On top of the checkpoint `6549be3e8`, uncommitted. Started 17:00 (6 December 2026).
+Changed for issue 1930: `src/wave_viewer.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_wave_axes_dialog_1927.tcl`, the issue file, the spec, this receipt.
+
+**R1 (finding 1), done.** The first cut read a plain number on a logarithmic axis as a
+value at every typed command, so a session log of the build before replayed to other
+windows in 9 of 10 steps, mostly without a word; my receipt's "a mark needs the engine"
+was wrong, as the reader measured. Built, with no mark in old files:
+`wviewer::log_plain_is` asks where the command is read from (`info script`): a plain
+number given for a logarithmic axis by a command READ FROM A FILE is the power of ten, as
+it always was; typed by hand, and in the dialog's fields (`wviewer::axes_ok` sets
+`logdialog` around its judge), it is the value. A suffix and the marked form `10^<power>`
+mean the same everywhere. `wviewer::log_plain_powers 0|1` now sets the meaning for the
+file it is read from (typed by hand: for what is typed by hand), so a file whose plain
+numbers are values says `wviewer::log_plain_powers 0` once. The first plain number read
+as a power in a file is said in ONE line, once for that file
+(`wviewer::log_plain_note`): the file's name, what the number was read as, the two
+spellings that mean one thing everywhere, and the switch.
+
+What "from a file" is at each door (measured: `is_a.tcl`, `is_b.tcl`, `logs/is.out`):
+
+| door | `info script` | a plain `3` on a logarithmic axis |
+|---|---|---|
+| a file given with `--script` | the file | the power |
+| `source <file>` typed in the Command window, or from a `--command` string, or from another file | that file | the power |
+| a proc the file defined, called while the file is read | the file | the power |
+| a timer or binding that fires while a file is still being read (the file called `update`) | the file | the power |
+| a `--command` string | nothing | the value |
+| a proc a file defined, CALLED BY HAND later | nothing | the value (in the issue's Limits) |
+| a timer that fires once no file is being read | nothing | the value |
+| a command typed in the Command window | nothing (the reader's `Wv/logs/is_*.tcl`) | the value |
+| the fields of Graph > `Axes...`, wherever OK is pressed from | n/a | the value |
+
+There is no reader of session logs in the product other than `source`
+(`ciw_interactive_load` only rewrites `xschem load`). The suites drive from a sourced
+file, so `test_wave_axes_dialog_1927` says `wviewer::log_plain_powers 0` once at its top
+(its rows state what a user gets who types the command); the rows about the other
+meaning set the switch back (LG2, LX13), source a file of their own (LX16) or clear the
+name of the file being read (`info script {}`, LG2 and LX16). No other suite types a
+plain number for a logarithmic axis at these doors as a value: they were written for
+powers and read them again.
+
+Rows (new): a leg of LG2 (both arms: with nothing said, the power in a file and the value
+by hand; a suffix and the marked form alike in both), and LX16, six legs on the display
+arm: a session log as the viewer before issue 1930 wrote it (a Log tick, a dialog range
+`x1 2 x2 5`, a box's line, `u`, a range `x1 -1 x2 3`, Log Y with `y1 0 y2 1`), written
+to a file with a log's header and given again with `source` and nothing typed first:
+every step ends with the rect holding the numbers of its line, to the last digit; ONE
+line is said for the file, with its name and the two spellings; given a second time, the
+same windows and the line is not said again; the same line typed by hand (no file being
+read) is 2 Hz to 5 Hz; a file that says `wviewer::log_plain_powers 0` first reads values
+and says nothing; a log the viewer writes NOW, written to a file and given again: the
+same rect texts, model and depth, nothing said.
+Seen red on `6549be3e8` (the suite with that commit's Tcl as the share directory,
+`ckpsrc/`, made from `git diff --name-only`): `logs/ckp_test_wave_axes_dialog_1927_disp.log`
+`4 FAILED (201 passed)`: LG2's new leg and three legs of LX16 (the old log's windows, the
+one line, the second time); `..._--nogui.log` `1 FAILED (72 passed)`: LG2. Green there,
+and why: the three legs of LX16 that state what was so already (typed by hand: values; a
+file that asks for values; a new log's marked lines). The reader's own session
+(`/home/analog/gbs15/R4/Wv/logs/old_session.tcl`) was not run again by me: its lines are
+given by the reader's probe from a sourced file, which is the case the rule reads as
+powers.
+
+**R3 (finding 2), not done.** Inside a zoom the fields of a logarithmic axis still hold
+up to seventeen figures. Showing eight would need the field's text and the stored end
+kept apart at one more place (the typed doors would read the eight-figure text as
+another end), and the time box went to R1 and R2. Open 1 of the issue stands as it is.
+
+**Text only**, into the issue's Limits as older and measured by the reader on both
+builds: steps whose `u` shows nothing (limits the larger first that equal what is
+stored; both fields emptied after one); under Shared X, `U` after X and Y in one `OK`
+fits the other strips' Y again; `u` showing the first strip's X after Shared X was
+switched on mid-session. The issue's sentence about old logs is replaced (its section
+"A log or a script written before this change replays as it was written", its Limits,
+Open 2). The tip question `wv-axes-log-values` says what a plain number is in a file;
+its proof reads a zero with a suffix (`0u`), because the quiz suite is a file.
+
+**What a designer should know that the answer did not ask for** (Open 2 of the issue):
+a script that types plain powers for a logarithmic axis KEEPS working when it is read
+from a file. The answer said "a habit or a script that types powers does not"; a habit
+(typing in the Command window, the dialog) does not, a script does.
+
+**What ran in the close pass, all after the last edit of code and suites** (each suite
+alone, both arms, `fam.sh`; `logs/fam_r.sum`, `fam_s.sum`, `fam_t.sum`; without a display
+/ with one), all `PASS ... RESULT: ALL PASS`: `test_wave_axes_dialog_1927` 73 / 205, and
+on the display arm three times in a row (205 each time);
+`test_ase_number_reader_decimal_1931` 24 / 24; `test_wave_fit_zoom_undo_1922` 40 / 161;
+`test_wave_grid` 510 / 764; `test_wave_viewer` 59 / 535; `test_wave_subwindows` 302 /
+610; `test_ase_dialogs` 38 / 408; `test_ase_form_buttons_in_view_1925` 0 / 28 (a display
+suite: one `skip:` line without one); `test_startup_quiz` 335 / 420; `test_issue_stamp`
+102 / 102; and every `test_wave_*` suite that names `session_log` or `replay`
+(`/usr/bin/grep -l`): `test_wave_add_graph_undo` 22 / 32, `test_wave_axis_zoom` 200 /
+371, `test_wave_casemode` 74 / 134, `test_wave_clear_all` 3 / 76,
+`test_wave_empty_strips` 28 / 98, `test_wave_hilight` 139 / 196, `test_wave_modes` 212 /
+489, `test_wave_sigbrowser` 154 / 373, `test_wave_sigbrowser_i1315` 89 / 192,
+`test_wave_sigbrowser_keys` 25 / 49, `test_wave_sigsearch` 146 / 250, `test_wave_snap`
+64 / 106, `test_wave_split_strip` 80 / 223, `test_wave_tabs` 56 / 174,
+`test_wave_trace_menu` 71 / 407, `test_wave_zoom_steps_1917` 19 / 125; also
+`test_wave_ac_axes` 54 / 67 and `test_wave_undo_view_1781` 8 / 50. `test_wave_markers`
+(in that list) was not run: issue 1488, it times out under `run_suites.sh`. The full
+regression was not run. `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0
+problems)`. No line of the close pass was taken out one at a time; its reds are the runs
+on the checkpoint's Tcl above. Written 17:18.
+
+Files changed on top of `6549be3e8` (`git status --short`): the two issue files, the two
+receipts, `doc/claude/specs/waveform_viewer.md`, `src/ase.tcl`,
+`src/startup_quiz_bank.tcl`, `src/wave_viewer.tcl`,
+`tests/headless/test_ase_form_buttons_in_view_1925.tcl`,
+`tests/headless/test_ase_number_reader_decimal_1931.tcl`,
+`tests/headless/test_wave_axes_dialog_1927.tcl`. No autosave file in the copy.

@@ -89,6 +89,15 @@ check "AA0 the arm that ran is the arm that was asked for (arm=$::arm wanted-x=$
 
 if {[catch {
 
+# THIS FILE'S PLAIN NUMBERS ARE VALUES. A plain number given for a logarithmic
+# axis by a command that is read from a file is a POWER OF TEN (the close pass
+# of issue 1930: a session log or a script of any age replays as it was
+# written), and this suite is a file. Its rows state what a user gets who TYPES
+# the command, so it says so once, as any file may. The rows about the other
+# meaning (LG2, LX13, LX16) set the switch back, source a file of their own,
+# or clear the name of the file being read.
+wviewer::log_plain_powers 0
+
 # ============================================================================
 # AN* -- both arms: the reader
 # ============================================================================
@@ -258,6 +267,19 @@ check "LG2 ...zero and a negative number are refused as such (a logarithmic axis
 check "LG2 ...a line of a log written before issue 1930 holds the power as a plain number: after wviewer::log_plain_powers 1 a plain number is the power again (the marked form and a suffix as ever), and 0 puts the rule back" \
   [list [pcall {wviewer::log_plain_powers 1}] [lr 3] [lr -1] [lr 0] [lr 1k] [lr 10^2] [pcall {wviewer::log_plain_powers 0}] [lr 3]] \
   [list 1 {ok 3} {ok -1} {ok 0} {ok 3} {ok 2} 0 [list ok [expr {log10(3)}]]]
+# what a plain number means where nothing was said: in a file the power, by
+# hand the value (the name of the file being read is cleared for that leg and
+# put back)
+set me1927 [info script]
+unset -nocomplain ::wviewer::logplainf($me1927)
+set in_file [list [pcall {wviewer::log_plain_powers}] [lr 3] [lr -1] [lr 1k] [lr 10^3]]
+info script {}
+set by_hand [list [pcall {wviewer::log_plain_powers}] [lr 3] [lr -1] [lr 1k] [lr 10^3]]
+info script $me1927
+wviewer::log_plain_powers 0
+check "LG2 ...with nothing said, a plain number for a logarithmic axis is the POWER in a command read from a file (3 is 1 kHz, -1 is taken: a session log or a script written before issue 1930 means that) and the VALUE in one typed by hand (3 is 3 Hz, -1 is refused); 1k and 10^3 are the power 3 in both" \
+  [list $in_file $by_hand [pcall {wviewer::log_plain_powers}]] \
+  [list {1 {ok 3} {ok -1} {ok 3} {ok 3}} [list 0 [list ok [expr {log10(3)}]] {bad logneg} {ok 3} {ok 3}] 0]
 set Glx {x1 3 x2 6 y1 {} y2 {} logx 1 logy 0}
 check "LG3 axes_shown on a strip with Log X: the fields read the VALUES (a stored 3 to 6 reads 1e3 and 1e6) and the linear Y beside it as stored; inside a zoom the values of what the strip shows; a stored power ten to which is no number reads in the marked form; wviewer::axes_raw answers the stored numbers" \
   [list [sh $Glx [dict replace [srec 3 6 1 2] left {x1 3 x2 6 y1 1 y2 2}]] \
@@ -1358,6 +1380,75 @@ if {$::have_x && [winfo exists .drw]} {
   set got {}
   foreach l $old w [list [list $L3 [expr {log10(6)}]] [list [expr {log10(3.5)}] [expr {log10(4.5)}]]] { lappend got [pcall $l] ; update ; ctx ; lappend got [same_wins [list [xof [wins] 0]] [list $w]] }
   check "LX13 ...the same words typed today are values, as the ruling says: 3 Hz to 6 Hz, then 3.5 Hz to 4.5 Hz" $got {1 1 1 1}
+
+  # ---- a session log, or a script, given again from its file ----------------
+  # the lines of a session as the viewer BEFORE issue 1930 wrote them for a
+  # logarithmic axis (plain powers), in a file with the header of a session
+  # log; the lines of this suite between them note the windows
+  proc w16 {} { lappend ::W16 [wins] [model] [logs] }
+  set oldlog [file join $scratch old_session.log]
+  set f [open $oldlog w]
+  puts $f "# xschem action log\n# launch: xschem\n# cwd: $scratch"
+  foreach l [list \
+    [list wviewer::axes_apply $tok 0 {logx 1}] \
+    [list wviewer::axes_apply $tok 0 {x1 2 x2 5}] \
+    [list wviewer::zoom_to $tok {0 {x1 2.7494426 x2 3.3718829}}] \
+    [list wviewer::undo $tok] \
+    [list wviewer::axes_apply $tok 0 {x1 -1 x2 3}] \
+    [list wviewer::axes_apply $tok 1 {y1 0 y2 1 logy 1}]] { puts $f $l ; puts $f "update ; w16" }
+  close $f
+  freshlog
+  set ::W16 {}
+  set ::a_said {}
+  set src1 [catch {uplevel #0 [list source $oldlog]}]
+  set said1 [lsearch -all -inline $::a_said {*is read as the power of ten*}]
+  set X16 {} ; set Y16 {}
+  foreach {w m l} $::W16 { lappend X16 [xof $w 0] ; lappend Y16 [yof $w 1] }
+  check "LX16 a session log written BEFORE issue 1930 (Log X ticked, X 2 to 5, a box, u, X -1 to 3, Log Y with Y 0 to 1 on the other strip: plain powers, as that viewer wrote them), given again from its file with nothing typed first: every step ends on the windows it ended on then, the rect holding the very numbers of the line: 100 Hz to 100 kHz is 2 to 5, a power of zero or less is taken, the other strip becomes logarithmic in Y" \
+    [list $src1 [lrange $X16 1 4] [lindex $Y16 5] [lindex $::W16 end] [lindex $::W16 end-1 0 0] [lindex $::W16 end-1 0 1] [depth]] \
+    [list 0 {{2 5} {2.7494426 3.3718829} {2 5} {-1 3}} {0 1} {{1 0} {0 1}} -1 3 {4 0}]
+  check "LX16 ...ONE line says, once for that file, that its plain numbers are read as powers, with the file's name and the two spellings that mean one thing everywhere" \
+    [list [llength $said1] [string match "wviewer: old_session.log: '2' given there for an end of a logarithmic axis is read as the power of ten (100), *10^2 for the power, a value with a suffix (1k)*wviewer::log_plain_powers 0 first." [lindex $said1 0]]] {1 1}
+  freshlog
+  set ::a_said {}
+  pcall {uplevel #0 [list source $oldlog]}
+  check "LX16 ...given a second time: the same windows, and the line is not said again" \
+    [list [same_wins [list [xof [wins] 0]] {{-1 3}}] [llength [lsearch -all $::a_said {*is read as the power of ten*}]]] {1 0}
+  # the same words typed by hand (no file is being read) are values
+  freshlogx
+  set me [info script]
+  info script {}
+  set rh [pcall {wviewer::axes_apply $tok 0 {x1 2 x2 5}}]
+  info script $me
+  check "LX16 ...the line of that log typed by hand (wviewer::axes_apply ... {x1 2 x2 5} with no file being read): 2 Hz to 5 Hz, the values, as the ruling says" \
+    [list $rh [same_wins [list [xof [wins] 0]] [list [list [expr {log10(2)}] [expr {log10(5)}]]]]] {1 1}
+  # a file that says its plain numbers are values; a file with the marked form
+  set vfile [file join $scratch values.tcl]
+  set f [open $vfile w]
+  puts $f "wviewer::log_plain_powers 0\n[list wviewer::axes_apply $tok 0 {x1 2 x2 5}]"
+  close $f
+  freshlogx
+  set ::a_said {}
+  pcall {uplevel #0 [list source $vfile]}
+  check "LX16 ...a file that says wviewer::log_plain_powers 0 first: its plain 2 and 5 are values, and nothing is said" \
+    [list [same_wins [list [xof [wins] 0]] [list [list [expr {log10(2)}] [expr {log10(5)}]]]] [llength [lsearch -all $::a_said {*power of ten*}]]] {1 0}
+  # a log the viewer writes NOW, given again from its file
+  freshlogx
+  b3box 0
+  axes 0 {x1 2k x2 200k}
+  axes 1 {x2 50k}
+  pcall {wviewer::zoom_to $tok {0 {x1 5k x2 50k}}}
+  set L [zlines] ; set W1 [wins] ; set M1 [model] ; set D1 [depth]
+  set newlog [file join $scratch new_session.log]
+  set f [open $newlog w]
+  puts $f "# xschem action log\n# launch: xschem\n# cwd: $scratch"
+  foreach l $L { puts $f $l ; puts $f update }
+  close $f
+  freshlogx
+  set ::a_said {}
+  set src2 [pcall {uplevel #0 [list source $newlog]}]
+  check "LX16 ...a session log written by the viewer NOW (a box, two OKs, a typed zoom on logarithmic axes: every end in the marked form), given again from its file: the same rect texts, model and depth, and nothing is said" \
+    [list $src2 [llength $L] [expr {[wins] eq $W1}] [expr {[model] eq $M1}] [depth] [llength [lsearch -all $::a_said {*power of ten*}]]] [list {} 4 1 1 $D1 0]
 
   # a saved state holds the range of a logarithmic axis as before
   freshlogx

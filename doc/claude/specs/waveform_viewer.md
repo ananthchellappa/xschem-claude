@@ -668,10 +668,18 @@ and the input-binding table already do everything the RMB path needs).
   a Log tick has the unit of the axis after the change, and a Log tick that
   changes takes the ends the change does not name into the new unit
   (`wviewer::axes_judge`; an end with no place on a logarithmic axis becomes
-  automatic). A LINE OF A LOG WRITTEN BEFORE ISSUE 1930 holds a plain power
-  there and cannot be told from the same words typed today, which are
-  values; `wviewer::log_plain_powers 1` reads a plain number on a
-  logarithmic axis as the power again, for giving such a log again.
+  automatic). A PLAIN NUMBER FOR A LOGARITHMIC AXIS IS A POWER IN A FILE AND A
+  VALUE BY HAND (the close pass): a line of a log or of a script written
+  before issue 1930 holds a plain power there and cannot be told from the
+  same words typed today, so the typed doors ask where the command is read
+  from (`wviewer::log_plain_is`: `info script` names a file inside `source`
+  and `--script`, and nothing for the Command window): in a file the power,
+  as it always was, by hand and in the dialog (`logdialog`) the value. A
+  suffix (`1k`) and the marked form mean the same everywhere; a file says
+  `wviewer::log_plain_powers 0` to have its plain numbers read as values;
+  the first plain number read as a power in a file is said in one line, once
+  for that file (`wviewer::log_plain_note`). A proc a file defined and that
+  is called by hand later is typed by hand.
   *Shared X Axis on: an X typed for any strip is the subwindow's* (issue
   1930). `wviewer::axes_load`, `wviewer::axes_ok` and `wviewer::axes_apply`
   read and judge the strip as it is drawn (`wviewer::shared_graphs`), and
