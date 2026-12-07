@@ -317,6 +317,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
+                 "headless/test_ase_netlist_refused_in_edited_block_1937" \
+                 "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_recreate_own_window_1933" \
@@ -343,6 +345,25 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## PDK walks): the sheet, the autosave file and the blocks entered after each, the user's
 ## next Undo, Save and edit; the three refusals; an error raised inside a block. The title
 ## legs and the hierarchy list (traversal builds a window) print `skip:` lines here.
+## `headless/test_ase_netlist_refused_in_edited_block_1937` IS IN BOTH LISTS, registered in
+## the change that creates it (issue 1937, the user's ruling of the late evening of
+## 2026-12-06: a netlist asked from ASE-L from inside a block that holds unsaved edits, or
+## below such a block, is refused before anything moves, naming the sheet and File > Save).
+## This arm runs what needs no window: the sentence, the sheet, the autosave files and the
+## netlist file on disk after each refusal, the user's Undo, each cure followed to a netlist
+## that holds the edit, an edit on the bench itself (not refused), Find in design's netlist,
+## a symbol with unsaved edits, the one wording of the sentences. The title leg and the two
+## rows on where the sentence is shown print `skip:` lines here.
+## `headless/test_ase_op_cards_on_edited_bench_1938` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1938, the same ruling: measured again, the refusal of issue
+## 0632 is lifted and a netlist of a bench with unsaved edits has its device OP save cards).
+## Every row needs no window: the cards kept for the netlist's text against the saved
+## bench's, the autosave files on the disk (an old one of another session beside both blocks
+## is neither read nor written), the sheet, Undo, the next edit, from inside a block and two
+## levels down, the autosave off, the OP annotation switch. The same rows run on both arms.
+## Second pass: the device set changed and not saved, and the autosave write made to fail
+## between two edits, each at Recreate, at Netlist and Run and at the walk of Create device
+## OP .save file; the trip from an edited block whose autosave file cannot be written.
 ## `headless/test_ase_run_campaign_checks_1932` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1932: `Run Campaign` gets the checks of a ticked
 ## campaign whatever the box says, and an open Campaign Results window follows the
@@ -1691,6 +1712,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
+                 "headless/test_ase_netlist_refused_in_edited_block_1937" \
+                 "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_recreate_own_window_1933" \
@@ -1708,6 +1731,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## window on the same design and with the design's window not in front.
 ## `headless/test_walk_keeps_unsaved_edit_1936` IS ALSO IN `hcases` (see the note there):
 ## this arm adds the title after each walk and the hierarchy list (traversal).
+## `headless/test_ase_netlist_refused_in_edited_block_1937` IS ALSO IN `hcases` (see the
+## note there): this arm adds the title after the refusal and where the sentence is shown:
+## over the session window's status bar at Netlist and Run, there and in the Campaign form's
+## note at Run Campaign, read at the screen size the arm runs on.
+## `headless/test_ase_op_cards_on_edited_bench_1938` IS ALSO IN `hcases` (see the note
+## there): the same rows with a window, where the walk's way back draws and sets a title.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS ALSO IN `hcases` (see the note
 ## there): this arm adds what is read off the window: the title after each walk (it
 ## names the sheet shown, also when a walk leaves the window on a lower sheet), and

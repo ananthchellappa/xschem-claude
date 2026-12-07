@@ -140,6 +140,13 @@ next `Recreate` that writes its netlist gives the segment back as it was
    > would lose them. Save this sheet first (File > Save), then press it again. Nothing was
    > changed.
 
+   (Since 2026-12-07, issues 1937 and 1938: a NETLIST asked from such a sheet is refused
+   earlier, in other words, and this sentence is left to the one door that still makes
+   the trip from an edited sheet and writes no netlist, Results > Highlight Non-Converged
+   Nodes. Its middle now reads "This goes up to the design and comes back to this sheet,
+   which would lose them. Save this sheet first (File > Save), then press this again." It
+   is also said when the autosave file could not be written.)
+
    Before the close pass this sentence said "or switch the autosave on (type: set
    autosave_backup 1 ...) and press it again", and doing exactly that lost the edit: the
    trip left the block and came back to the saved one (the reader's finding 1; rows Q1, Q2).

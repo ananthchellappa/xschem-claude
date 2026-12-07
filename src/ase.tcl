@@ -22533,8 +22533,26 @@ proc ase::op_report_missing_dump {sim path raw devs} {
   return op_dump_partial
 }
 
+# Issue 1938, third pass. WHY THE LAST NETLIST OF A DESIGN'S SHEET HAS NO DEVICE
+# OP SAVE CARDS, when the reason is the sheet's unsaved edits that no autosave
+# file holds: the sentence ase::op_cards_capture told the Command window, or {}.
+# (Not ase::op_cards_why, which answers the WORD of a refusal kept with a
+# netlist's text.) Kept per design sheet (its file), set by the capture that refused and ended
+# by the next capture of that sheet. The session window shows it over its
+# status bar (ase::ui::nocards_show): a netlist without cards is no error, the
+# run is good, and the OP values then read blank with the reason out of view.
+namespace eval ase { variable op_cards_whyd [dict create] }
+proc ase::op_cards_unsaved_why {sheet} {
+  variable op_cards_whyd
+  if {[catch {file normalize $sheet} s]} { return {} }
+  if {[dict exists $op_cards_whyd $s]} { return [dict get $op_cards_whyd $s] }
+  return {}
+}
+
 # Does the design buffer carry unsaved edits? Exactly `xschem get modified`,
 # normalised to 1/0 and safe when the command is unavailable.
+# (Since issue 1938 ase::op_cards_capture no longer asks it: a bench with
+# unsaved edits gets its cards. Kept for the suites and scripts that call it.)
 proc ase::design_is_dirty {} {
   if {[catch {xschem get modified} m]} { return 0 }
   if {$m eq {} || $m eq {0}} { return 0 }
@@ -22561,6 +22579,12 @@ proc ase::op_analysis_enabled {state} {
 # is the exact failure class this whole feature exists to delete.
 proc ase::op_cards_capture {state netlistpath} {
   ase::op_cards_clear
+  ## issue 1938, third pass: the reason a netlist of this sheet was written
+  ## without its cards (ase::op_cards_unsaved_why) ends with the next capture
+  variable op_cards_whyd
+  set whysheet {}
+  catch {set whysheet [file normalize [xschem get schname]]}
+  catch {dict unset op_cards_whyd $whysheet}
   set have [expr {[info commands ::op_annot::save_cards] ne {}}]
   if {![ase::op_gate_on [ase::state_get $state save_op_params {}]]} {
     # ⚠ THE GATE NO LONGER DEFAULTS OFF (issue 0927): reaching here means the
@@ -22642,25 +22666,47 @@ proc ase::op_cards_capture {state netlistpath} {
  available in this session; no device OP save cards were added to the deck." error
     return {}
   }
-  # ⚠ THE PROVISIONAL 0632 REFUSAL. On a DIRTY entry buffer the op_annot walk
-  # rewrites the `~.sch` autosave backups of ancestor cells the user never
-  # touched (issue 0632) — and over a stale one it silently drops cards (0628).
-  # That ruling is with the user and is not this step's to make, so the ASE path
-  # takes the SAFE side: it does not walk, and it says why. Recorded as
-  # provisional in doc/claude/issues/0633-*.md.
-  if {[ase::design_is_dirty]} {
-    ase::op_cards_note_refusal $netlistpath   ;# 0635: ONE sentence, not two
-    ## Text pass of issues 1935 and 1936: the sentence no longer carries the
-    ## issue number and the words about a ruling. A user reads it, now also after
-    ## a netlist asked from inside a block; the rest is word for word.
-    ase::echo "ASE: no device OP save cards were added — this schematic has\
- unsaved edits, and walking a dirty sheet rewrites the `~` autosave backups of\
- ancestor cells you never touched. Save the schematic, then netlist again." error
-    return {}
-  }
+  ## ISSUE 1938 -- A BENCH WITH UNSAVED EDITS GETS ITS DEVICE OP SAVE CARDS.
+  ## Until this issue the capture refused a sheet with unsaved edits outright
+  ## (the provisional refusal of issue 0632: the walk rewrote the autosave file
+  ## of blocks the user never touched, and over an old one it left cards out
+  ## with nothing said). Neither happens any more, MEASURED on the bandgap bench
+  ## in the user's form on 2026-12-06 with an old autosave file planted beside
+  ## both blocks (doc/claude/issues/1938-*.md): since issue 1715 a way back up
+  ## reads an autosave file only for a level this session left with unsaved
+  ## edits, and since issue 1936 the walk keeps the sheet it starts from. The
+  ## user's ruling: "Measure it again, and lift the refusal only if it passes."
+  ## So the walk is asked, whatever the sheet's flag.
+  ##
+  ## WHAT IS STILL REFUSED, by the walk itself (op_annot::_assert_saveable,
+  ## quiet_walk_refusal): a sheet whose unsaved edits no autosave file of this
+  ## session holds -- the autosave is off, or its file cannot be written. The
+  ## way back would read the saved sheet. That sentence is said here in this
+  ## door's words: the netlist WAS written, and the cure is File > Save and the
+  ## netlist again.
   if {[catch {::op_annot::save_cards} block]} {
     ase::op_cards_note_refusal $netlistpath   ;# 0635: ONE sentence, not two
-    ase::echo "ASE: no device OP save cards were added — $block" error
+    set walk {}
+    catch {set walk [::quiet_walk_sentence]}
+    if {$walk ne {} && $block eq $walk} {
+      set cell {This schematic}
+      catch {set cell [file tail [xschem get schname]]}
+      ## Third pass: the sentence also says what the user will see (the OP
+      ## values of a run from this netlist read blank), and it is kept for the
+      ## session window, which shows it over its status bar until a netlist of
+      ## this sheet has its cards (ase::op_cards_unsaved_why,
+      ## ase::ui::nocards_show).
+      set msg "ASE: no device OP save cards were added — $cell has unsaved\
+ edits, and the autosave backup is off or its file does not hold these edits.\
+ Collecting the cards goes down into the blocks and reads the sheet again on\
+ the way back, which would lose the edits. Save the sheet (File > Save), then\
+ netlist again. The netlist was written, without the cards: after a run from\
+ it the OP values of the devices (id, gm, vth and the others) read blank."
+      ase::echo $msg error
+      catch {dict set op_cards_whyd $whysheet $msg}
+    } else {
+      ase::echo "ASE: no device OP save cards were added — $block" error
+    }
     return {}
   }
   # The under-emission channel: op_annot counts what it could not name and only
@@ -22895,6 +22941,105 @@ proc ase::unsaved_on_the_way {lev cur} {
   return {}
 }
 
+# ISSUE 1937 -- A NETLIST OF THE DESIGN ASKED FROM INSIDE A BLOCK THAT HOLDS
+# UNSAVED EDITS IS REFUSED, AND SO IS ONE ASKED BELOW SUCH A BLOCK.
+#
+# What the user met (measured in their form on 2026-12-06,
+# doc/claude/issues/1937-*.md): a block made editable, a capacitor deleted in
+# it, not saved, then Simulation > Netlist > Recreate or
+# Netlist and Run in the ASE-L window. The netlister reads every sheet BELOW the
+# design from its saved file, so the netlist and the simulation still held the
+# capacitor, and nothing said so. The editor's own Netlist button from that
+# sheet netlists the sheet shown, edit included, so a designer expects the edit
+# to count.
+#
+# The user's ruling of 2026-12-06 (late evening): "Refuse while a block on the
+# way holds unsaved edits, and name File > Save." Before anything moves: no
+# trip, no autosave file written, the window and its mark of unsaved edits as
+# they were.
+#
+# ase::block_edits_refusal <design file> -> {} when a netlist of the design may
+# be asked from the sheet shown, else the sentence to refuse with. READS ONLY.
+#   * the design is the sheet shown, or is not on this window's stack: {} (an
+#     unsaved edit on the DESIGN's own sheet is not refused: the netlist is of
+#     the sheet as the window holds it, issue 1935);
+#   * the sheet shown is below the design and is flagged modified: refused,
+#     whatever the autosave setting (asked of `xschem get modified`: the edits
+#     need not be in any file); when it was made read-only after the edit
+#     the sentence names Edit > Make Editable first, because File > Save refuses
+#     a read-only sheet;
+#   * a sheet between the one shown and the design holds unsaved edits of this
+#     session (`xschem get unsaved_levels`, the engine's answer of issue 1935):
+#     refused, naming that sheet; the nearest one when there are several, which
+#     is the one the user's way up reaches first.
+#
+# ⚠ THE CURE OF A SHEET IN BETWEEN IS "GO UP TO IT AND SAVE IT", AND WITH THE
+# AUTOSAVE OFF THAT WAY UP LOSES THE EDITS (go_back() reads such a sheet from
+# its autosave file only while the autosave is on: load_backup_as(),
+# src/save.c). So that arm asks the setting and, with it off, names the setting
+# first. Row S4 of test_ase_netlist_refused_in_edited_block_1937 follows it.
+#
+# Called by ase::netlist before its round trip (every door that netlists the
+# design ends there), by Find in design's own netlist
+# (ase::ui::var_find_netlist) and by ase::ui::optexport before it asks for a
+# folder. Results > Highlight Non-Converged Nodes also makes the trip and is
+# NOT refused: it writes no netlist, and the trip carries the edits.
+proc ase::block_edits_refusal {dpath} {
+  set lev [ase::stack_level $dpath]
+  if {$lev < 0} { return {} }
+  if {[catch {xschem get currsch} cur] || ![string is integer -strict $cur]} { return {} }
+  if {$cur <= $lev} { return {} }
+  ## One wording for every arm (second pass): "what is below the design" is
+  ## true of a block's sheet and of a symbol alike, and every arm ends "press
+  ## this again".
+  set tail "A netlist of the design reads everything below the design from its\
+ saved file, so the netlist and the simulation would be without these edits."
+  set mod 0
+  catch {set mod [xschem get modified]}
+  if {$mod ne {} && $mod ne {0}} {
+    set name {this sheet}
+    set what sheet
+    catch {
+      set f [xschem get schname]
+      set name "'[file tail $f]'"
+      ## a symbol entered from the design (the i key) is no sheet
+      if {[file extension $f] eq {.sym}} { set what symbol }
+    }
+    ## edited and then made read-only: File > Save refuses a read-only
+    ## window, so the cure starts one step earlier (row S6)
+    set ro 0
+    catch {set ro [xschem get readonly]}
+    if {$ro eq {1}} {
+      return "ase: $name has unsaved edits. $tail This $what is read-only now:\
+ make it editable (Edit > Make Editable), save it (File > Save), then press\
+ this again. Nothing was changed."
+    }
+    return "ase: $name has unsaved edits. $tail Save this $what first (File >\
+ Save), then press this again. Nothing was changed."
+  }
+  if {[catch {xschem get unsaved_levels} levels]} { return {} }
+  set held {}
+  foreach l $levels {
+    if {![string is integer -strict $l] || $l <= $lev || $l >= $cur} { continue }
+    if {$held eq {} || $l > $held} { set held $l }
+  }
+  if {$held eq {}} { return {} }
+  set name "level $held"
+  catch {set name "'[file tail [xschem get schname $held]]'"}
+  set ab 1
+  if {[info exists ::autosave_backup]} { set ab $::autosave_backup }
+  if {[string is false -strict $ab]} {
+    return "ase: $name, a sheet between this one and the design, has unsaved\
+ edits, and the autosave backup is off. $tail With the autosave off the way up\
+ would read that sheet from its saved file, so switch the autosave on again\
+ first (type: set autosave_backup 1 in the Command window); then go up to that\
+ sheet, save it (File > Save) and press this again. Nothing was changed."
+  }
+  return "ase: $name, a sheet between this one and the design, has unsaved\
+ edits. $tail Go up to that sheet and save it (File > Save), then press this\
+ again. Nothing was changed."
+}
+
 # WHERE THE USER WAS LEFT, in one sentence, minted once so the three failure
 # arms of ase::hier_redescend cannot describe one accident three different ways.
 proc ase::hier_stranded_msg {inst why} {
@@ -23120,19 +23265,29 @@ proc ase::with_design_current {dpath script} {
   ## The sentence names the one cure that always works, File > Save, and no
   ## setting to type. A user who switches the autosave on and presses again all
   ## the same loses nothing: the write above runs first.
+  ##
+  ## ISSUE 1938, SECOND PASS -- AND THE WRITE HAS TO HAVE HAPPENED. `xschem
+  ## backup write` answers 1 only when the file now holds the sheet
+  ## (write_backup(), src/save.c). With the file of an EARLIER edit left
+  ## read-only, or the disk full, the engine still named the level and the trip
+  ## came back to the older sheet. No answer of 1: REFUSE, the same sentence.
   if {$mod} {
-    if {$ab} { catch {xschem backup write} }
+    set wrote 0
+    if {$ab} { catch {set wrote [xschem backup write]} }
     set shown 0
     catch {
       if {[lsearch -exact [xschem get unsaved_levels] $cur] >= 0} { set shown 1 }
     }
-    if {!$ab || !$shown} {
+    if {!$ab || !$shown || $wrote ne {1}} {
       set cellname {this sheet}
       catch {set cellname [file tail [xschem get schname]]}
+      ## Third pass: since issue 1937 a netlist asked from an edited sheet is
+      ## refused before the trip, so the door that still says this writes no
+      ## netlist (Results > Highlight Non-Converged Nodes): words true of it.
       return -code error "ase: '$cellname' has unsaved edits, and the autosave\
- backup is off or its file does not hold these edits. Netlisting the design\
- from here leaves this sheet and comes back, which would lose them. Save this\
- sheet first (File > Save), then press it again. Nothing was changed."
+ backup is off or its file does not hold these edits. This goes up to the\
+ design and comes back to this sheet, which would lose them. Save this sheet\
+ first (File > Save), then press this again. Nothing was changed."
     }
   }
 
@@ -23495,6 +23650,13 @@ proc ase::netlist {state} {
     return [ase::netlist_in_place $state $cell]                        ;# (b)
   }
   if {[ase::stack_level $path] >= 0} {
+    ## Issue 1937: a block on the way holds unsaved edits, which the netlist
+    ## would not hold. Refused before the trip, with the sheet and File > Save
+    ## (ase::block_edits_refusal). Every door that netlists the design passes
+    ## here: Netlist > Recreate, Netlist and Run and its key on the design, Run
+    ## Campaign, Re-run Point, Export for Optimizer.
+    set why [ase::block_edits_refusal $path]
+    if {$why ne {}} { return -code error $why }
     return [ase::with_design_current $path \
               [list ase::netlist_in_place $state $cell]]               ;# (c)
   }

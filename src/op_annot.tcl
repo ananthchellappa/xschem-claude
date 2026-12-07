@@ -3521,6 +3521,26 @@ proc op_annot::sel_back {kept} {
   return [expr {$r eq {1}}]
 }
 
+## ISSUE 1938 -- THE OP ANNOTATION SWITCH IS GIVEN BACK AFTER A WALK THAT LOST IT.
+##
+## A walk of a sheet with unsaved edits comes back up through the sheet's autosave
+## file, and the engine switches the OP annotation off on that road (for the length
+## of that load the root sheet carries the autosave file's name: load_backup_as(),
+## src/save.c; annot_show_check_root(), src/actions.c). quiet_walk_keep
+## (src/xschem.tcl) reads the switch before the walk and quiet_walk_back hands it to
+## this proc once the window is home.
+##
+## op_annot::switch_back <what `xschem get annot_show` answered before the walk>
+## -> 1 when the switch was put back, 0 when there was nothing to do (it was off,
+## it was not read, or it still is what it was). Through the setter, so the stamp
+## of the sheet it is armed for is written with it.
+proc op_annot::switch_back {annot} {
+  if {$annot eq {} || $annot eq {0}} { return 0 }
+  if {[catch {xschem get annot_show} now] || $now eq $annot} { return 0 }
+  if {[catch {xschem set annot_show $annot}]} { return 0 }
+  return 1
+}
+
 ## `.save all` first (I2 / rule R2), then the cards.
 ##
 ## ⚠ THE DOT-CARD, AND IT IS NOT A SPELLING NICETY. Re-measured on ngspice 46+:

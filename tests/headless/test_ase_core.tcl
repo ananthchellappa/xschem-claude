@@ -1699,14 +1699,17 @@ check "C11 this suite added no untitled* to the repo root or to the directory it
  test it can still catch its OWN leak under T1, whose cwd is tests/)" \
   $c11_new {}
 
-# C12: THE PROVISIONAL 0632 REFUSAL. With unsaved edits on the sheet the ASE
-# path emits no cards AT ALL and says so -- it does not walk. On a dirty entry
-# buffer the S3 walk rewrites the `~.sch` autosave backups of ancestor cells the
-# user never touched (issue 0632); that ruling is with the user, and adopting
-# either disputed behaviour silently would manufacture it. Safe choice = refuse.
-# `design_is_dirty` is STUBBED rather than the buffer really dirtied, so the row
-# tests the contract (capture consults the predicate and honours it) and stays
-# independent of what a real dirty buffer would do.
+# C12: A SHEET WITH UNSAVED EDITS GETS ITS CARDS (issue 1938). Until that issue
+# the ASE path refused such a sheet outright (the provisional refusal of issue
+# 0632: on a dirty entry buffer the S3 walk rewrote the `~.sch` autosave backups
+# of ancestor cells the user never touched). The user's ruling of 2026-12-06:
+# measure it again and lift the refusal if it passes; it passed
+# (doc/claude/issues/1938-*.md, test_ase_op_cards_on_edited_bench_1938). So the
+# capture asks the walk whatever the sheet's flag, and what the walk still
+# refuses (a sheet whose edits no autosave file holds) it refuses itself: C13.
+# `design_is_dirty` is STUBBED to answer 1 rather than the buffer really
+# dirtied, so the row tests the contract (the capture no longer honours the
+# predicate) and stays independent of what a real dirty buffer would do.
 set c12_swapped 0
 if {[info commands ::ase::design_is_dirty] ne {}} {
   rename ::ase::design_is_dirty ::ase::c_real_design_is_dirty
@@ -1722,18 +1725,16 @@ proc ::op_annot::save_cards {} {
 cx {ase::op_cards_clear}
 c_echo_arm
 cx {ase::op_cards_capture $stC $c10_nl}
-check "C12 a dirty sheet never reaches op_annot::save_cards" $::c12_called 0
-check "C12 a dirty sheet leaves the cache empty" \
-  [cx {ase::op_cards_for $netlist_text}] {}
-check "C12 the refusal is reported and names the unsaved edits" \
-  [c_echoed {*unsaved*}] 1
-check "C12 the refusal names the cure, and carries no issue number and no word\
- about a ruling (a user reads it; text pass of issues 1935 and 1936)" \
-  [list [c_echoed {*Save the schematic, then netlist again.*}] \
-        [c_echoed {*0632*}] [c_echoed {*ruling*}]] {1 0 0}
+check "C12 a sheet said to be dirty reaches op_annot::save_cards (issue 1938)" $::c12_called 1
+check "C12 its cards are kept for the netlist's text" \
+  [regexp -all -line {^\.save @} [cx {ase::op_cards_for $netlist_text}]] 1
+check "C12 nothing is said about unsaved edits, and the cards are counted" \
+  [list [c_echoed {*unsaved*}] [c_echoed {*device OP save card(s) prepared*}]] {0 1}
+check "C12 no sentence carries an issue number or a word about a ruling" \
+  [list [c_echoed {*0632*}] [c_echoed {*ruling*}]] {0 0}
 set deckC12 [$render $stC $netlist_text]
-check "C12 the deck carries no device cards after a refusal" \
-  [llength [c_cards $deckC12]] 0
+check "C12 the deck carries the device card" \
+  [expr {[llength [c_cards $deckC12]] > 0}] 1
 c_echo_disarm
 rename ::op_annot::save_cards {}
 rename ::op_annot::c_real_save_cards ::op_annot::save_cards
@@ -1772,10 +1773,13 @@ proc c_echoed_n {pat {tag {}}} {
   }
   return $n
 }
+## Issue 1938: the refusal of a sheet with unsaved edits is the WALK's own now
+## (a sheet whose edits no autosave file holds: quiet_walk_sentence), so the row
+## makes the walk raise that sentence instead of stubbing design_is_dirty.
 set c13_swapped 0
-if {[info commands ::ase::design_is_dirty] ne {}} {
-  rename ::ase::design_is_dirty ::ase::c_real_design_is_dirty
-  proc ::ase::design_is_dirty {} { return 1 }
+if {[llength [info procs ::quiet_walk_sentence]]} {
+  rename ::op_annot::save_cards ::op_annot::c13_real_save_cards
+  proc ::op_annot::save_cards {} { return -code error [::quiet_walk_sentence] }
   set c13_swapped 1
 }
 cx {ase::op_cards_clear}
@@ -1794,10 +1798,13 @@ check "C13b ...whose block is still EMPTY (C12's claim survives)" \
   [cx {ase::op_cards_for $netlist_text}] {}
 check "C13 the deck still carries no device cards after a refusal" \
   [llength [c_cards $deckC13]] 0
+check "C13 issue 1938: the walk's refusal is said in this door's words: it names File > Save and the netlist again, says the netlist was written, and carries no issue number" \
+  [list [c_echoed {*Save the sheet (File > Save), then netlist again.*}] \
+        [c_echoed {*The netlist was written, without the cards: after a run*read blank.*}] [c_echoed {*0632*}]] {1 1 0}
 c_echo_disarm
 if {$c13_swapped} {
-  rename ::ase::design_is_dirty {}
-  rename ::ase::c_real_design_is_dirty ::ase::design_is_dirty
+  rename ::op_annot::save_cards {}
+  rename ::op_annot::c13_real_save_cards ::op_annot::save_cards
 }
 
 # C13c: the THIRD refusal return -- op_annot::save_cards itself raising. Same

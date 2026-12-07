@@ -2930,7 +2930,9 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
      * See doc/claude/suggestions/refactor_plan_action_registry_phase3.md */
     /* backup write|remove|name
      * Autosave "~" backup file for the current cell:
-     *   write  -> write cellName~.sch from the current (unsaved) buffer
+     *   write  -> write cellName~.sch from the current (unsaved) buffer; answers 1 when the
+     *             file now holds the buffer, 0 when nothing was written or the write failed
+     *             (the autosave off, a file that cannot be written, a full disk): issue 1938
      *   remove -> delete cellName~.sch
      *   drop   -> delete cellName~.sch if this window wrote it and no other open window or
      *             tab still relies on it (what No at a close or quit question does)
@@ -2940,7 +2942,7 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc < 3) { Tcl_SetResult(interp, "xschem backup: missing subcommand", TCL_STATIC); return TCL_ERROR; }
-      if(!strcmp(argv[2], "write")) write_backup();
+      if(!strcmp(argv[2], "write")) Tcl_SetResult(interp, write_backup() ? "1" : "0", TCL_STATIC);
       else if(!strcmp(argv[2], "remove")) remove_backup();
       else if(!strcmp(argv[2], "drop")) remove_backup_if_owned();
       else if(!strcmp(argv[2], "name")) {

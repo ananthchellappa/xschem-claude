@@ -5562,12 +5562,22 @@ proc quiet_walk_refusal {} {
   # src/save.c: the file and nothing else; with the autosave off it writes nothing). An edit
   # made while the autosave was off is then in the file like any other, and no order of
   # switching the autosave and editing can make the walk lose one.
-  if {$on} { catch {xschem backup write} }
+  #
+  # AND THE WRITE HAS TO HAVE HAPPENED (issue 1938, second pass). The verb answers 1 only when
+  # the file now holds the sheet (write_backup(), src/save.c: opened, written, flushed and
+  # closed without an error). It used to answer nothing, and the question after it, "is there
+  # a file this session wrote for this level", was answered yes by the file of an EARLIER
+  # edit: with that file read-only or the disk full, the walk's way back read the older sheet
+  # and a device deleted since was back on the sheet, with nothing said (measured through
+  # ASE-L's netlist, Create device OP .save file and the PDK's .save command). No answer of 1,
+  # no walk: the sentence, before anything moves. What this cannot see is in the issue file.
+  set wrote 0
+  if {$on} { catch {set wrote [xschem backup write]} }
   set mine 0
   if {![catch {xschem get unsaved_levels} levels] && ![catch {xschem get currsch} lev]} {
     if {[lsearch -exact $levels $lev] >= 0} { set mine 1 }
   }
-  if {$on && $mine} { return {} }
+  if {$on && $mine && $wrote eq {1}} { return {} }
   return [quiet_walk_sentence]
 }
 proc quiet_walk_keep {} {
@@ -5582,7 +5592,10 @@ proc quiet_walk_keep {} {
     set val {}
     if {$had} { set val $::descend_readonly }
     set ::descend_readonly 0
-    set held [list $had $val]
+    # issue 1938: the OP annotation switch as found, for quiet_walk_back (third word)
+    set annot {}
+    catch {set annot [xschem get annot_show]}
+    set held [list $had $val $annot]
     if {[lindex $kept 3] ne {0}} { catch {xschem set readonly 0} }
   }
   lappend kept $held
@@ -5592,7 +5605,7 @@ proc quiet_walk_back {kept} {
   if {[llength $kept] != 6} { return 0 }
   lassign $kept win lev sheet ro mod held
   set browse 0
-  if {[llength $held] == 2} {
+  if {[llength $held] >= 2} {
     if {[lindex $held 0]} {
       set ::descend_readonly [lindex $held 1]
       if {[string is true -strict $::descend_readonly]} { set browse 1 }
@@ -5616,6 +5629,19 @@ proc quiet_walk_back {kept} {
     catch {xschem load_backup $sheet 0}
   }
   catch {xschem set readonly $ro}
+  # ISSUE 1938 -- THE OP ANNOTATION SWITCH AS THE WALK FOUND IT. A way back that reads a sheet
+  # from its autosave file switches the annotation off: for the length of that load the root
+  # sheet's name is the autosave file's, and the engine takes the annotation for one armed on
+  # another design (load_backup_as(), src/save.c; annot_show_check_root(), src/actions.c). The
+  # walk of a sheet with unsaved edits takes that road once per block. ASE-L's netlist now
+  # walks such a sheet (the device OP save cards of a bench with unsaved edits), and a user
+  # reading OP values on the bench lost them at Netlist and Run; Create device OP .save file,
+  # traversal and the two PDK walks lost them the same way. Given back on the sheet the walk
+  # left from, as ase::with_design_current does for its own trip (issue 1935). The write
+  # itself is op_annot::switch_back's (src/op_annot.tcl): this file's writers of the switch
+  # are the two Annotate Operating Point menu bodies and no other (rows N22 and Y10 of
+  # test_op_annot count them).
+  catch {::op_annot::switch_back [lindex $held 2]}
   return 1
 }
 

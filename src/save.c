@@ -6773,28 +6773,45 @@ static int backup_claimed_elsewhere(const char *bak);
  * save_schematic). Used as the on-disk persistence of unsaved edits, so a descend
  * never has to save and edits survive a crash (doc/claude/specs/descend_hierarchy_in_memory.md).
  * NOT skipped for an untitled buffer -- it is a PRODUCER of <dir>/untitled~.sch (issue 0060,
- * gate note below). Skipped only when autosave_backup is off, during load, or on an empty name. */
-void write_backup(void)
+ * gate note below). Skipped only when autosave_backup is off, during load, or on an empty name.
+ *
+ * ISSUE 1938 (second pass): IT ANSWERS WHETHER THE FILE NOW HOLDS THE BUFFER. 1 when the file was
+ * opened, every byte was taken, and the flush and the close succeeded; 0 for everything else
+ * (skipped, a file that cannot be opened, a write, flush or close that failed: a read-only file,
+ * a full disk, a quota). It used to answer nothing and check nothing, so a caller that brings
+ * the file up to date before it leaves the sheet (`xschem backup write`: quiet_walk_refusal in
+ * src/xschem.tcl, ase::with_design_current in src/ase.tcl) could not tell a write from no write:
+ * with the file left over from an EARLIER edit the level still counted as held, and the way back
+ * read the older sheet into the window. Nothing else changes: what is written, when, and which
+ * path is remembered as this session's are as before, and set_modify() does not read the answer
+ * (the user's own way down and up is not touched; a write that fails there still says nothing,
+ * doc/claude/issues/1938-*.md, Open).
+ * What 1 cannot promise: a file system that accepts the bytes and loses them later. */
+int write_backup(void)
 {
   char bak[PATH_MAX];
   FILE *fd;
   const char *name;
+  int ok = 1;
 
-  if(xctx->no_autosave) return; /* e.g. during load: not a user edit */
-  if(!tclgetboolvar("autosave_backup")) return;
+  if(xctx->no_autosave) return 0; /* e.g. during load: not a user edit */
+  if(!tclgetboolvar("autosave_backup")) return 0;
   name = xctx->sch[xctx->currsch];
-  if(!name || !name[0]) return;
+  if(!name || !name[0]) return 0;
   /* Back up even when 'name' has no on-disk file yet (an untitled buffer): the backup
    * holds UNSAVED content, so whether the base file exists is irrelevant -- and descend
    * relies on it (go_back restores the parent from cellName~.sch). Skipping untitled here
    * lost the whole top level on descend+ascend from a new/pasted-into canvas (issue 0060). */
-  if(!backup_file_name(bak, S(bak), name)) return;
+  if(!backup_file_name(bak, S(bak), name)) return 0;
   if(!(fd = fopen(bak, "w"))) {
     dbg(0, "write_backup(): cannot open %s for write\n", bak);
-    return;
+    return 0;
   }
   write_xschem_file(fd);
-  fclose(fd);
+  if(ferror(fd)) ok = 0;
+  if(fflush(fd)) ok = 0;
+  if(fclose(fd)) ok = 0;
+  if(!ok) dbg(0, "write_backup(): the write of %s failed\n", bak);
   /* Remember the PATH we just wrote, so every later unlink is of a file this
    * session demonstrably produced. A "~" we never wrote is a previous session's
    * crash recovery and is not ours to delete (issue 1486). One slot: writing a
@@ -6802,6 +6819,7 @@ void write_backup(void)
    * never delete someone else's. */
   my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
   dbg(1, "write_backup(): wrote %s\n", bak);
+  return ok;
 }
 
 /* Remove the current cell's "~" backup file (after a real save, or when the

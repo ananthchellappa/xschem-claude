@@ -619,6 +619,24 @@ startup_quiz::add walk-keeps-unsaved-edit {
          && [P_body ::traversal {quiet_walk_refusal}]
          && [P_body ::op_annot::save_cards {quiet_walk_refusal}]}
 }
+# Issue 1938.
+startup_quiz::add ase-op-cards-on-edited-bench {
+  type tf  kind shipped  topic {Operating point}
+  q   {With an edit you have not saved on the test bench, Netlist and Run still saves the
+       device operating-point parameters (gm, gds, vth and the others) of that run.}
+  ok  true
+  why {Since issue 1938 the netlist of a bench with unsaved edits has its device OP save
+       cards. Collecting them goes down into every block and back, keeps your edit and
+       does not touch a block you never edited. Only when no autosave file holds the
+       edit (set autosave_backup 0) the netlist is written without the cards, and the
+       Command window says to save the sheet with File > Save and netlist again.}
+  proof {![P_body ::ase::op_cards_capture {if {[ase::design_is_dirty]}}]
+         && [P_body ::ase::op_cards_capture {catch {::op_annot::save_cards} block}]
+         && [P_body ::ase::op_cards_capture {quiet_walk_sentence}]
+         && [P_body ::op_annot::save_cards {quiet_walk_refusal}]
+         && [P_proc ::op_annot::switch_back]
+         && [P_body ::quiet_walk_back {op_annot::switch_back}]}
+}
 startup_quiz::add netlist-keeps-selection {
   type tf  kind myth  topic {Hierarchy}
   q   {Making a netlist (the Netlist button, the n key, Shift-N, Netlist and Run) unselects
@@ -2320,6 +2338,25 @@ startup_quiz::add ase-recreate-own-design-window {
          && [P_body ::ase::ui::route_design {ase::ui::door_refused}]
          && [P_body ::ase::ui::set_status {ase::ui::status_why $key {}}]
          && [ase::ui::lbl_netlist_recreate] eq {Recreate}}
+}
+
+# Issue 1937. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add ase-netlist-refused-in-edited-block {
+  type tf  kind myth  topic {ASE-L netlist}
+  q   {You go down into a block, make it editable, change it and do not save. Netlist and
+       Run pressed in the ASE-L window then simulates the block as the sheet shows it.}
+  ok  false
+  why {A netlist of the test bench reads every block from its saved file. So when the
+       block on screen, or one between it and the bench, holds unsaved edits, Netlist >
+       Recreate, Netlist and Run, Run Campaign, Re-run Point, Export for Optimizer and
+       Find in design refuse before anything moves and name the sheet to save with
+       File > Save. An unsaved edit on the bench itself is in the netlist.}
+  proof {[P_proc ::ase::block_edits_refusal]
+         && [P_body ::ase::netlist {set why [ase::block_edits_refusal $path]}]
+         && [P_body ::ase::block_edits_refusal {xschem get unsaved_levels}]
+         && [P_body ::ase::block_edits_refusal {xschem get modified}]
+         && [P_body ::ase::ui::var_find_netlist {ase::block_edits_refusal $dpath}]
+         && [P_body ::ase::ui::optexport {ase::block_edits_refusal}]}
 }
 
 # Issue 1934. A myth, so the answer is false (row A11 of test_startup_quiz).

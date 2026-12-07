@@ -12790,6 +12790,10 @@ proc ase::ui::var_find_netlist {key dpath} {
     if {$here eq $dpath} {
       uplevel #0 $script
     } elseif {[ase::stack_level $dpath] >= 0} {
+      # issue 1937: a block on the way holds unsaved edits, which this
+      # netlist would not hold; refused before the trip, as ase::netlist does
+      set why [ase::block_edits_refusal $dpath]
+      if {$why ne {}} { error $why }
       ase::with_design_current $dpath $script
     } else {
       error [ase::design_unreachable_msg [file tail $dpath]]
@@ -22399,6 +22403,7 @@ proc ase::ui::set_status {key what} {
   ## explained; a door that has one to say says it after this call
   ## (ase::ui::door_refused)
   ase::ui::status_why $key {}
+  catch {ase::ui::nocards_show $key}   ;# issue 1938: the reason of a netlist without cards stays
   ase::ui::refresh_status $key
   switch -- $what {
     running { set bg orange;         set txt Running }
@@ -22508,11 +22513,55 @@ proc ase::ui::door_refused {key msg} {
   catch {ase::ui::status_why $key $msg}
   return $msg
 }
+# ISSUE 1938, THIRD PASS -- A NETLIST WRITTEN WITHOUT ITS DEVICE OP SAVE CARDS
+# SAYS SO IN THE SESSION WINDOW. The netlist is good and so is the run, so the
+# status word is left to them; but the OP values then read blank (`id =` with
+# nothing after the sign) and the reason was in the Command window alone, under
+# the other windows. The sentence core keeps for the design's sheet
+# (ase::op_cards_unsaved_why) is shown over the status bar, the line every door's
+# refusal uses. It is put back after every change of the status
+# (ase::ui::set_status calls this: a run that starts, a run that ends), so it
+# stands through the run and after it, and it ends by itself: the next netlist
+# of the sheet that has its cards ends the reason, and the next change of the
+# status then finds nothing to show. Answers the sentence shown, or {}.
+#
+# FOURTH PASS -- THE LINE IS A NOTICE, NOT A REFUSAL. ase::ui::door_done takes a
+# sentence over the status bar for the refusal of a door and resets the status
+# to the resting `Ready` when a door then works; with this notice up, Netlist >
+# Display during a run turned `Running` to `Ready`, and the red of a failed run
+# and the green of a good one went the same way. So what this proc puts up is
+# remembered (`nocards(<key>)`), ase::ui::nocards_standing answers whether the
+# line over the bar is that notice, and door_done leaves the status alone
+# then. When the reason has ended (a netlist of the sheet with its cards) this
+# proc takes its own line down, and touches nothing else.
+proc ase::ui::nocards_show {key} {
+  variable nocards
+  set why {}
+  catch {set why [ase::op_cards_unsaved_why [ase::ui::design_path $key]]}
+  if {$why ne {}} {
+    catch {ase::ui::status_why $key $why}
+    set nocards($key) $why
+  } elseif {[info exists nocards($key)]} {
+    if {[ase::ui::nocards_standing $key]} { catch {ase::ui::status_why $key {}} }
+    unset nocards($key)
+  }
+  return $why
+}
+# 1 when the line over the status bar is the notice ase::ui::nocards_show put
+# up (and not the sentence of a door's refusal, and not nothing).
+proc ase::ui::nocards_standing {key} {
+  variable nocards
+  if {![info exists nocards($key)]} { return 0 }
+  return [expr {[ase::ui::status_why_text $key] eq $nocards($key)}]
+}
 # ...and when it then works, its own refusal is taken down: the status goes
 # back to the resting `Ready`. A status that is about a RUN (running, the
 # green or red of the last run, with no sentence over the bar) is left alone.
 proc ase::ui::door_done {key} {
-  if {[ase::ui::status_why_text $key] eq {}} { return 0 }
+  ## (issue 1938: the notice of a netlist written without its cards is not a
+  ## refusal: with only the notice standing this does what it does with nothing
+  ## standing, ase::ui::nocards_standing)
+  if {[ase::ui::status_why_text $key] eq {} || [ase::ui::nocards_standing $key]} { return 0 }
   ## issue 1940, the third pass: a sentence of that issue's three entries gives
   ## the bar back what it showed when the sentence went up (ase::ui::status_back).
   ## THE FOURTH PASS: BUT NOT ANOTHER ENTRY'S SENTENCE THAT STOOD UNDER IT. This
@@ -22877,6 +22926,7 @@ proc ase::ui::do_netlist_recreate {key} {
   }
   catch {::ase::echo "ase: netlist written: $nl"}
   ase::ui::door_done $key
+  catch {ase::ui::nocards_show $key}   ;# issue 1938: written without its cards, said in view
   return $nl
 }
 # --- R-OUT15: the plot destination of `~` and the run-end auto-plot
@@ -24363,6 +24413,15 @@ proc ase::ui::do_run {key} {
   ## the netlist for the reasons of the line above
   if {[ase::ui::camp_busy $key run] ne {}} { return }
   if {![ase::ui::route_design $key]} { return }
+  ## Issue 1937, second pass: a block on the way holds unsaved edits. Asked
+  ## HERE and said as Recreate says it (ase::ui::door_refused: the sentence over
+  ## the status bar too), for the menu entry, the button and the key on the
+  ## design. Left to ase::run's raise it reached ase::ui::run_raised, which
+  ## shows `Status: Error` and puts the sentence in the Command window alone,
+  ## under the other windows. The next run that starts takes the line down.
+  set why {}
+  catch {set why [ase::block_edits_refusal [ase::ui::design_path $key]]}
+  if {$why ne {}} { ase::ui::door_refused $key $why ; return }
   if {[catch {ase::run [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
     return
@@ -24513,6 +24572,16 @@ proc ase::ui::optexport {key} {
   ## this entry's own sentence (ase::ui::entry_own)
   set tok [ase::ui::entry_begin $key]
   if {![ase::ui::route_design $key]} { ase::ui::entry_own $key $tok ; return }
+  ## Issue 1937: the export netlists the design. Asked from inside a block
+  ## that holds unsaved edits (or below one) it is refused HERE, before the
+  ## folder is asked for, and in the session window too: ase::netlist's own
+  ## refusal would come after the folder dialog and reach the Command window
+  ## alone.
+  set why {}
+  catch {set why [ase::block_edits_refusal [ase::ui::design_path $key]]}
+  ## (joined with issue 1940: said as this entry's own sentence, so that the
+  ## export that then works takes it down, ase::ui::entry_done)
+  if {$why ne {}} { ase::ui::entry_refused $key $why ; return }
   set st [ase::session_state $key]
   set w [ase::ui::window_for $key]
   if {$w eq {} || ![winfo exists $w]} { set w . }
@@ -27227,6 +27296,21 @@ proc ase::ui::camp_run {key} {
   ## door does.
   if {![ase::ui::route_design $key]} {
     return [dict create status unreachable ran 0 of 0]
+  }
+  ## Issue 1937, second pass: a block on the way holds unsaved edits, which
+  ## the campaign's netlist would not hold. Asked HERE, before the form's state
+  ## is committed, and said as Recreate says it (ase::ui::door_refused: the
+  ## sentence over the session window's status bar too) and in this form's
+  ## note, where the hand that pressed Run Campaign is looking. The form used
+  ## to stay as it was, with the line of the run before, and the sentence was
+  ## in the Command window alone. The next repaint of the form
+  ## (ase::ui::camp_sync) writes the note anew.
+  set why {}
+  catch {set why [ase::block_edits_refusal [ase::ui::design_path $key]]}
+  if {$why ne {}} {
+    ase::ui::door_refused $key $why
+    catch {$w.note configure -text $why}
+    return [dict create status nonetlist ran 0 of 0]
   }
   ## Everything the form is showing becomes the session's state BEFORE the
   ## campaign runs: the campaign that runs is the one on screen, and the one

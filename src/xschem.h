@@ -3794,7 +3794,7 @@ extern int match_symbol(const char name[]);
 extern Sch_pin_record *sort_schematic_pins(int *npins);
 extern int save_schematic(const char *, int fast); /*  20171020 added return value */
 extern int backup_file_name(char *dest, int destsize, const char *src);
-extern void write_backup(void);
+extern int write_backup(void);
 extern void remove_backup(void);
 extern void remove_backup_if_owned(void);
 extern void drop_owned_backup(void);
