@@ -2984,8 +2984,17 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
           "xschem callback: usage: callback win_path event mx my key button aux state", TCL_STATIC);
         return TCL_ERROR;
       }
-      callback( argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), (KeySym)atol(argv[6]),
-               atoi(argv[7]), atoi(argv[8]), atoi(argv[9]) );
+      /* issue 1954: a key or a mouse button on a schematic window is a door a hand uses, real or
+       * generated; what the event leads to is marked for its length (hand_mark_push, xschem.tcl).
+       * Motion, expose and the other events are not marked. */
+      {
+        int ev = atoi(argv[3]);
+        int hand = (ev == KeyPress || ev == ButtonPress || ev == ButtonRelease || ev == -3);
+        if(hand) tcleval("hand_mark_push");
+        callback( argv[2], ev, atoi(argv[4]), atoi(argv[5]), (KeySym)atol(argv[6]),
+                 atoi(argv[7]), atoi(argv[8]), atoi(argv[9]) );
+        if(hand) tcleval("hand_mark_pop");
+      }
       dbg(2, "callback %s %s %s %s %s %s %s %s\n",
           argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], argv[9]);
       Tcl_ResetResult(interp);
@@ -3099,18 +3108,32 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
     }
 
-    /* check_loaded n <filename>
+    /* check_loaded [-above] <filename>
      *   check if schematic / symbol file is already opened and return window path
      *   the loaded schematic is in.
      *   for <filename> use absolute path or use [abs_sym_path filename]
      *     window_path[0] == ".drw"
      *     window_path[1] == ".x1.drw"
      *     ...
-     *   else return empty string */
+     *   else return empty string
+     *   '-above': also see a sheet a window went down from (it is above the sheet that
+     *     window shows). Returns the list {window_path level shown same}: 'shown' is 1 when
+     *     that window shows the sheet, 'same' is 1 when it is the current window; another
+     *     window is preferred to the current one. Empty string if no window holds it. */
     else if(!strcmp(argv[1], "check_loaded"))
     {
       char win_path[WINDOW_PATH_SIZE] = "";
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc > 3 && !strcmp(argv[2], "-above")) { /* issue 1954 */
+        int level, shown, same;
+        const char *showing;
+        if(sheet_open_where(argv[3], win_path, &level, &shown, &same, &showing)) {
+          char ans[WINDOW_PATH_SIZE + 60];
+          my_snprintf(ans, S(ans), "%s %d %d %d", win_path, level, shown, same);
+          Tcl_SetResult(interp, ans, TCL_VOLATILE);
+        } else Tcl_ResetResult(interp);
+        return TCL_OK;
+      }
       if(argc > 2) {
         check_loaded(argv[2], win_path);
       }
@@ -8617,6 +8640,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       int load_symbols = 1, force = 1, undo_reset = 1, nofullzoom = 0, nodraw = 0;
       int keep_symbols = 0, first, readonly_open = 0;
       int lastclosed = 0, lastopened = 0;
+      int reopen_door = 0;          /* issue 1954: -lastclosed or -lastopened was given */
       int first_loaded = 0;
       int loaded_any = 0;           /* a file was really loaded by this call (issue 1761) */
       int inplace = 0;              /* -inplace: force legacy in-place load (opt out of routing) */
@@ -8662,6 +8686,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
        * run `xschem load -gui -lastopened` directly, bypassing the actions.csv command, so threading
        * the flag only through the menu rows is not enough. Edit with Ctrl-2 / View > Toggle Read Only. */
       if(lastclosed || lastopened) readonly_open = 1;
+      reopen_door = lastclosed || lastopened;
       if(argc==first && !(lastclosed || lastopened)) {
         if(tclgetboolvar("new_file_browser")) {
           tcleval("file_chooser");
@@ -8776,14 +8801,22 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           if(!force && !skip && f[0] && check_loaded(f, win_path) &&
               xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
-            char msg[PATH_MAX + 100];
-            my_snprintf(msg, S(msg), "Warning: %s already open.", f);
             if(has_x) {
-              tcl_call("tk_messageBox -type okcancel -icon warning "
-                       "-parent [xschem get topwindow] -message", msg, NULL, NULL);
-              if(strcmp(tclresult(), "ok")) skip = 1;
+              if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
             }
             else dbg(0, "xschem load: %s already open: %s\n", f, win_path);
+          }
+          /* issue 1954, the two new cases (already_open_ask, xinit.c): a window went down from the
+           * sheet, or this window holds it and the open makes another window or tab. Asked only at
+           * a door a hand uses; the case above is as it was. */
+          else if(!force && !skip && f[0]) {
+            /* -lastopened and -lastclosed come only from the reopen shortcuts (the keys, the File
+             * menu's entries): the flag is the mark of a door a hand uses */
+            int go;
+            if(reopen_door) tcleval("hand_mark_push");
+            go = already_open_ask(f, route_newwin);
+            if(reopen_door) tcleval("hand_mark_pop");
+            if(!go) skip = 1;
           }
           if(!skip) {
             int ret;
@@ -8955,12 +8988,16 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
            char win_path[WINDOW_PATH_SIZE];
            dbg(1, "f=%s\n", f);
            if(check_loaded(f, win_path) && xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
-             char msg[PATH_MAX + 100];
-             my_snprintf(msg, S(msg),
-                "tk_messageBox -type okcancel -icon warning -parent [xschem get topwindow] "
-                "-message {Warning: %s already open.}", f);
-             tcleval(msg);
-             if(strcmp(tclresult(), "ok")) continue;
+             if(!already_open_box(f)) continue; /* issue 1954: asked as before, with the one text */
+           }
+           /* issue 1954, the two new cases, at a door a hand uses only; the case above is as it was */
+           else {
+             /* -lastopened and -lastclosed (reopen): the flag is the mark of a door a hand uses */
+             int go;
+             if(reopen) tcleval("hand_mark_push");
+             go = already_open_ask(f, 1);
+             if(reopen) tcleval("hand_mark_pop");
+             if(!go) continue;
            }
            /* reuse a pristine untitled scratch buffer rather than leaving it
             * orphaned beside the file being opened (editor behavior). Only when the
@@ -8982,6 +9019,21 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           my_snprintf(f, S(f), "%s", tclresult());
         } else {
           cancel = 1;
+        }
+        /* issue 1954, the two new cases on the file dialog's road into a new window. The dialog's
+         * button is a door a hand uses, so the request is marked here. The older case (another
+         * window SHOWS the sheet) was never asked on this road and is not asked now. */
+        if(!cancel && f[0] && has_x) {
+          char fa[PATH_MAX + 100];
+          char wp[WINDOW_PATH_SIZE];
+          my_strncpy(fa, abs_sym_path(f, ""), S(fa));
+          if(!(check_loaded(fa, wp) && xctx->current_win_path && strcmp(wp, xctx->current_win_path))) {
+            int go;
+            tcleval("hand_mark_push");
+            go = already_open_ask(fa, 1);
+            tcleval("hand_mark_pop");
+            if(!go) cancel = 1;
+          }
         }
         if(!cancel) {
           if(f[0]) {

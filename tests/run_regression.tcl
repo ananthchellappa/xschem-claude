@@ -315,6 +315,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
+                 "headless/test_op_values_stay_on_way_up_1953" \
+                 "headless/test_already_open_question_1954" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
@@ -398,6 +400,18 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## window never changes its value). Every row turns the wheel over a widget on a
 ## display; with none it prints one `skip:` line and checks nothing, so an `hcases`
 ## entry would measure nothing.
+## `headless/test_op_values_stay_on_way_up_1953` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1953: the OP values stay switched on at the way back up
+## to a top sheet with unsaved edits). Every row but the second window's needs no window:
+## the switch and the value drawn (read from an SVG print of the sheet) after the user's
+## trip down and up, after `xschem load_backup` and after the walks into the blocks, the
+## edit and the autosave file read from the disk, another design and the sheet's own
+## autosave file opened by hand still switching the values off.
+## `headless/test_already_open_question_1954` IS IN BOTH LISTS, registered in the change
+## that creates it (issue 1954: the `already open` question sees a sheet a window went
+## down from, at the doors a hand uses; the older case is as it was). This arm runs where
+## a sheet is held (`xschem check_loaded -above`) and the mark a door puts on its request;
+## every row on a box needs a second window and prints a `skip:` line here.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1926, the user's ruling of 2026-12-06: the walk behind
 ## the OP saving puts back the mode and the title it found). This arm runs what needs
@@ -1735,6 +1749,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_dialogs" \
                  "headless/test_netlist_holds_window_1924" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
+                 "headless/test_op_values_stay_on_way_up_1953" \
+                 "headless/test_already_open_question_1954" \
                  "headless/test_ase_form_buttons_in_view_1925" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
@@ -1766,6 +1782,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## note at Run Campaign, read at the screen size the arm runs on.
 ## `headless/test_ase_op_cards_on_edited_bench_1938` IS ALSO IN `hcases` (see the note
 ## there): the same rows with a window, where the walk's way back draws and sets a title.
+## `headless/test_op_values_stay_on_way_up_1953` IS ALSO IN `hcases` (see the note
+## there): this arm adds the second window, whose switch is its own.
+## `headless/test_already_open_question_1954` IS ALSO IN `hcases` (see the note there):
+## this arm adds the boxes: the older case on each road as before the issue, the new
+## cases through generated keys and menu entries, the same requests as script text, the
+## cure the box names, and the real box on the screen.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS ALSO IN `hcases` (see the note
 ## there): this arm adds what is read off the window: the title after each walk (it
 ## names the sheet shown, also when a walk leaves the window on a lower sheet), and

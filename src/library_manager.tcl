@@ -539,7 +539,7 @@ proc libmgr::open_view {args} {
     # not just a tab, even when the tabbed interface is on
     # (doc/claude/specs/multi_window_detach.md).
     xschem log_action -reset
-    xschem load_new_window -window $f
+    by_hand {xschem load_new_window -window $f}
     if {![xschem log_action -emitted]} {
       xschem log_action "xschem load_new_window -window {$f}"
     }
@@ -548,7 +548,7 @@ proc libmgr::open_view {args} {
     # untitled scratch; if it already holds a cellview (or has objects), open a
     # new window instead of clobbering it (doc/claude/specs/load_window_routing.md).
     xschem log_action -reset
-    xschem load -gui $f
+    by_hand {xschem load -gui $f}
     if {![xschem log_action -emitted]} {
       xschem log_action "xschem load -gui {$f}"
     }

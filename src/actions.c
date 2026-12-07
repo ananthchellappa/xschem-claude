@@ -876,12 +876,17 @@ void ask_new_file(int in_new_window, char *filename)
 
       if(check_loaded(f, win_path) && !filename &&
           xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
-        char msg[PATH_MAX + 100];
-        my_snprintf(msg, S(msg),
-           "tk_messageBox -type okcancel -icon warning -parent [xschem get topwindow] "
-           "-message {Warning: %s already open.}", f);
-        tcleval(msg);
-        if(strcmp(tclresult(), "ok")) skip = 1;
+        if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
+      }
+      /* issue 1954, the new case at the open OVER this window: another window went down from the
+       * sheet (already_open_ask, xinit.c). The file dialog's button is a door a hand uses, so the
+       * request is marked here; the case above is as it was. */
+      else if(!filename && has_x && !(in_new_window || tclgetboolvar("open_in_new_window"))) {
+        int go;
+        tcleval("hand_mark_push");
+        go = already_open_ask(f, 0);
+        tcleval("hand_mark_pop");
+        if(!go) skip = 1;
       }
       if(!skip) {
         if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
@@ -909,7 +914,11 @@ void ask_new_file(int in_new_window, char *filename)
           zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
         } else { /* load in new window/tab */
           tcl_call("update_recent_file", f, NULL, NULL);
+          /* issue 1954: a name the file dialog gave is a hand's request; `xschem load_new_window`
+           * asks the two new cases itself */
+          if(!filename && has_x) tcleval("hand_mark_push");
           tcl_call("xschem load_new_window", f, NULL, NULL);
+          if(!filename && has_x) tcleval("hand_mark_pop");
           /* the with-filename arm of load_new_window does not log (it is the
            * replay form); record this dialog-resolved new-window open here */
           if(!filename && tcl_braceable(f)) log_action("xschem load_new_window {%s}", f);
@@ -1624,13 +1633,33 @@ void annot_show_set(int mask)
  * passes through annot_show_set, so it is never stamped and must never be
  * cleared. That is decision D2 and it is what keeps this fix inside the 0683
  * ruling's scope. */
+static int annot_backup_load = 0; /* issue 1953: load_backup_as() is reading a sheet's autosave file */
+
 void annot_show_check_root(void)
 {
   if(!xctx) return;
   if(!xctx->annot_show) return;
   if(!xctx->annot_root) return;
   if(xctx->sch[0] && !strcmp(xctx->annot_root, xctx->sch[0])) return;
+  /* issue 1953: THE ROOT'S OWN AUTOSAVE FILE IS THE ROOT SHEET. load_backup_as() (save.c) reads a
+   * sheet with unsaved edits through load_schematic() under the autosave file's own name and gives
+   * the sheet its name back only after that load has returned, so on the way back up to an edited
+   * ROOT sheet (go_back(), `xschem load_backup`) this check saw sch[0] == "<cell>~.sch" and took it
+   * for another design. backup_file_name() only builds a name: nothing is read or written here.
+   * ONLY WHILE load_backup_as() IS READING IT (annot_show_backup_load): the same file opened by
+   * hand, or by a script, is another design in the window and clears the mask as it always did --
+   * the annotation of the bench must not stand on a window that shows another file. */
+  if(annot_backup_load) {
+    char bak[PATH_MAX];
+    if(xctx->sch[0] && backup_file_name(bak, S(bak), xctx->annot_root) && !strcmp(bak, xctx->sch[0])) return;
+  }
   annot_show_set(0);
+}
+
+/* issue 1953: load_backup_as() (save.c) brackets its load_schematic() with (1) and (0) */
+void annot_show_backup_load(int on)
+{
+  annot_backup_load = on;
 }
 
 /* 0615 -- THE COLOUR HALF, ONE helper for all SIX colour sites (draw.c x2,

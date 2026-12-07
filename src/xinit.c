@@ -2556,6 +2556,93 @@ int check_loaded(const char *f, char *win_path)
   return found;
 }
 
+/* issue 1954 -- WHERE IS THE SHEET `f` OPEN: SHOWN, OR ABOVE THE SHEET A WINDOW SHOWS. check_loaded()
+ * above answers only for the sheet each window SHOWS, and its other callers (get_lastopened, the
+ * descend in a new window, `xschem check_loaded`) rely on exactly that, so it is left as it is. A
+ * window that went down from `f` into a block still holds it (sch[0 .. currsch-1]) and reads it back
+ * on its way up from the cell's one autosave file, which is how two windows on one cell take over
+ * each other's unsaved edits (doc/claude/issues/1954-*.md).
+ * Returns 0 when no window holds `f`. Else 1, and: win_path = the window, *level = the level `f` has
+ * there, *shown = 1 when it is the sheet that window shows, *same = 1 when that window is the asking
+ * one (xctx), *showing = the sheet that window shows. Another window is preferred to the asking one,
+ * and a window that shows the sheet to one that holds it above. It compares names and reads no file. */
+int sheet_open_where(const char *f, char *win_path, int *level, int *shown, int *same, const char **showing)
+{
+  int i, l, best = 0;
+  Xschem_ctx *ctx;
+  win_path[0] = '\0';
+  *level = -1; *shown = 0; *same = 0; *showing = "";
+  if(!f || !f[0]) return 0;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    const char *wp;
+    ctx = get_window_ctx(i, &wp);
+    if(!ctx || !wp || !wp[0]) continue;
+    for(l = ctx->currsch; l >= 0; --l) {
+      int rank;
+      if(!ctx->sch[l] || strcmp(ctx->sch[l], f)) continue;
+      rank = (ctx == xctx ? 0 : 2) + (l == ctx->currsch ? 2 : 1);
+      if(rank > best) {
+        best = rank;
+        my_strncpy(win_path, wp, WINDOW_PATH_SIZE);
+        *level = l;
+        *shown = (l == ctx->currsch);
+        *same = (ctx == xctx);
+        *showing = ctx->sch[ctx->currsch] ? ctx->sch[ctx->currsch] : "";
+      }
+      break;
+    }
+  }
+  return best > 0;
+}
+
+/* issue 1954 -- THE QUESTION FOR THE TWO NEW CASES, AND ONLY AT A DOOR A HAND USES.
+ * The OLDER case (another window SHOWS the sheet) is asked by each road's own code, exactly as before
+ * issue 1954, for a hand and for a script alike; this function is called where that code did not
+ * ask. The new cases: a window went down from `f` and holds it above the sheet it shows, or the asking
+ * window itself holds `f` and the open makes another window or tab (`new_view` 1; a load over the
+ * window that holds the sheet makes no second view and is not asked).
+ * Returns 1 to go on and open, 0 when the user answered Cancel. Nothing is asked, and 1 is returned,
+ * when there is no display, when no window holds `f`, and when the request did not come through a
+ * door a hand uses: the mark is carried by the request (by_hand, hand_mark_push in xschem.tcl; the
+ * doors are listed there). Script text that calls the command itself -- a sourced file, --script,
+ * --command, the pipe, the TCP port, an `after` body -- is not asked and gets what it got before.
+ * It writes nothing. */
+int already_open_ask(const char *f, int new_view)
+{
+  char wp[WINDOW_PATH_SIZE];
+  const char *sh;
+  int level, shown, same;
+  if(!has_x) return 1;
+  if(!sheet_open_where(f, wp, &level, &shown, &same, &sh)) return 1;
+  if(same && !new_view) return 1;
+  if(strcmp(tcleval("already_open_by_hand"), "1")) return 1;
+  return already_open_box(f);
+}
+
+/* issue 1954 -- THE BOX: ONE QUESTION, ONE TEXT (the ruling of 7 December). It puts the question
+ * up with the words of already_open_words (xschem.tcl): where the sheet is open and what is at
+ * stake. Returns 1 for OK, 0 for Cancel (and for a box that could not come up). It decides nothing
+ * about WHO is asked: the older case's five places (ask_new_file(), the `load` and `load_new_window`
+ * branches of the dispatcher, create_new_window(), create_new_tab()) call it exactly where they
+ * called tk_messageBox before the issue, and already_open_ask() above calls it for the two new
+ * cases. The lines those places print without a display are theirs and are as they were. */
+int already_open_box(const char *f)
+{
+  char wp[WINDOW_PATH_SIZE];
+  char tail[WINDOW_PATH_SIZE + 40];
+  char showing[PATH_MAX];
+  const char *sh;
+  int level, shown, same;
+  if(!sheet_open_where(f, wp, &level, &shown, &same, &sh)) {
+    /* the caller found a holder and this did not: say the least that is true */
+    my_strncpy(wp, ".drw", S(wp)); shown = 1; same = 0; sh = f;
+  }
+  my_strncpy(showing, sh, S(showing));
+  my_snprintf(tail, S(tail), "%s %d %d", wp, shown, same);
+  tcl_call("already_open_question", f, showing, tail);
+  return !strcmp(tclresult(), "ok");
+}
+
 /* win_path: .drw for main (first) window, .x1.drw, ... for additional windows */
 static int switch_window(int *window_count, const char *win_path, int tcl_ctx)
 {
@@ -2718,13 +2805,8 @@ static void create_new_window(int *window_count, const char *win_path, const cha
   if(fname && fname[0] && check_loaded(fname, toppath)) {
     loaded = 1;
     if(confirm) {
-      char msg[PATH_MAX+100];
-      my_snprintf(msg, S(msg),
-         "tk_messageBox -type okcancel -icon warning -parent [xschem get topwindow] "
-         "-message {Warning: %s already open.}", fname);
       if(has_x) {
-        tcleval(msg);
-        if(strcmp(tclresult(), "ok")) return;
+        if(!already_open_box(fname)) return; /* issue 1954: asked as before, with the one text */
       }
       else {
         dbg(0, "create_new_window: %s already open: %s\n", fname, toppath);
@@ -2732,6 +2814,8 @@ static void create_new_window(int *window_count, const char *win_path, const cha
       }
     }
   }
+  /* issue 1954, the new case: no window SHOWS it, but one went down from it (a hand's door only) */
+  else if(confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;
   if(*window_count == 0) {
     for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
       save_xctx[i] = NULL;
@@ -2865,13 +2949,8 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
   if(fname && fname[0] && check_loaded(fname, open_path)) {
     loaded = 1;
     if(confirm) {
-      char msg[PATH_MAX+100];
-      my_snprintf(msg, S(msg),
-         "tk_messageBox -type okcancel -icon warning -parent [xschem get topwindow] "
-         "-message {Warning: %s already open.}", fname);
       if(has_x) {
-        tcleval(msg);
-        if(strcmp(tclresult(), "ok")) {
+        if(!already_open_box(fname)) { /* issue 1954: asked as before, with the one text */
           switch_tab(window_count, open_path, 1);
           return;
         }
@@ -2883,6 +2962,8 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
       }
     }
   }
+  /* issue 1954, the new case: no window SHOWS it, but one went down from it (a hand's door only) */
+  else if(confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;
   if(*window_count == 0) {
     for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
       save_xctx[i] = NULL;
@@ -5220,7 +5301,10 @@ int Tcl_AppInit(Tcl_Interp *inter)
 
  /* Execute tcl script given on command line with --command */
  if(cli_opt_tcl_post_command) {
+   /* issue 1954: --command is script text; no door's mark counts while it is evaluated */
+   tcleval("script_text_in");
    tcleval(cli_opt_tcl_post_command);
+   tcleval("script_text_out");
  }
 
  if(cli_opt_quit) {

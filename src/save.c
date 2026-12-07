@@ -6907,7 +6907,9 @@ int load_backup_as(const char *cellfile, int set_title)
   if(!tclgetboolvar("autosave_backup")) return 0;
   if(!backup_file_name(bak, S(bak), cellfile)) return 0;
   if(stat(bak, &sb)) return 0; /* no backup present */
+  annot_show_backup_load(1);  /* issue 1953: the sheet's own autosave file is the sheet (actions.c) */
   load_schematic(1, bak, set_title, 1);             /* content from the ~ file   */
+  annot_show_backup_load(0);
   /* restore the logical identity: this buffer IS cellfile, not cellfile~ */
   my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], cellfile);
   my_strncpy(xctx->current_name, rel_sym_path(cellfile), S(xctx->current_name));
@@ -7392,11 +7394,15 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
    * already read 0 the instant this returns -- the ASE-L menu PULL and every
    * scripted reader look before the next bulk bbox evaluation.
    *
-   * DESCEND-SAFE BY CONSTRUCTION, not by a special case: descend_schematic() and
-   * go_back() come through here with currsch > 0 and never move sch[0], so the
-   * comparison cannot fire on them. 0688 section 1 records descend+go_back KEEPING
+   * DESCEND-SAFE BY CONSTRUCTION, not by a special case: descend_schematic()
+   * comes through here with currsch > 0 and never moves sch[0], so the
+   * comparison cannot fire on it. 0688 section 1 records descend+go_back KEEPING
    * the mask as deliberate. Same-path reloads (Session > Design Window, `xschem
    * reload`, `load -keep_symbols`) keep it for the same reason.
+   * go_back() is NOT covered by that argument (issue 1953): it lowers currsch
+   * before it loads, and to a root sheet with unsaved edits it comes through here
+   * from load_backup_as() with sch[0] set to the root's autosave file. The check
+   * knows that file for the length of that load (annot_show_backup_load, actions.c).
    *
    * It reads and writes only the mask, its Tcl mirror and its stamp -- no raw is
    * cleared, re-read or re-attached (the reverted 0683 attempt's data-loss

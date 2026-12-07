@@ -3830,6 +3830,9 @@ extern void swap_windows(int dr);
  * See the comment on the definition in xinit.c (issue 0847). */
 extern int first_swappable_ctx(void);
 extern int check_loaded(const char *f, char *win_path);
+extern int sheet_open_where(const char *f, char *win_path, int *level, int *shown, int *same, const char **showing); /* issue 1954 */
+extern int already_open_ask(const char *f, int new_view); /* issue 1954 */
+extern int already_open_box(const char *f); /* issue 1954 */
 extern char *get_last_created_window_path(void);
 extern int get_last_created_window(void);
 extern char *get_window_path(int i);
@@ -4150,6 +4153,7 @@ extern void annot_show_pull_cache(void);
  * waveform database -- one int, one Tcl var and one path. */
 extern void annot_show_set(int mask);
 extern void annot_show_check_root(void);
+extern void annot_show_backup_load(int on); /* issue 1953 */
 /* ---------------------------------------------------------------------------
  * S9 -- THE DRAW-TIME OP-ANNOTATION OVERLAY (doc/claude/specs/op_annotation.md).
  * ONE shared reader, three thin call sites (draw.c, svgdraw.c, psprint.c). Every

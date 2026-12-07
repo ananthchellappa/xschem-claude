@@ -4192,7 +4192,7 @@ proc setup_recent_menu { { topwin {} } } {
   if { [info exists tctx::recentfile] } {
     foreach i $tctx::recentfile {
       $topwin.menubar.file.recent add command \
-        -command "xschem load -gui -readonly {$i}" \
+        -command "by_hand {xschem load -gui -readonly {$i}}" \
         -label [file tail $i]
     }
   }
@@ -5208,7 +5208,7 @@ proc cellview_edit_item {symbol w} {
     regsub {\(.*} $f {} f
     textwindow [abs_sym_path $f]
   } elseif { $sym_spice_sym_def eq {}} {
-    xschem load_new_window [$w get]
+    by_hand {xschem load_new_window [$w get]}
   } else {
     set current [xschem get current_name]
     set old_sym_def [xschem getprop symbol $symbol spice_sym_def 2]
@@ -5237,7 +5237,7 @@ proc cellview_edit_sym {w} {
       set sym $base_name
     }
   }
-  xschem load_new_window $sym
+  by_hand {xschem load_new_window $sym}
 }
 
 # derived_symbols: empty or 'derived_symbols'
@@ -5824,12 +5824,12 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
     }
     button $sf.f$cnt.bsym -text {Sym} -padx 4 -borderwidth 1 -pady 0 -font $font \
            -command "
-              xschem load_new_window \[$sf.f$cnt.l cget -text\]
+              by_hand {xschem load_new_window \[$sf.f$cnt.l cget -text\]}
             "
     button $sf.f$cnt.bsch -text {Sch} -padx 4 -borderwidth 1 -pady 0 -font $font \
          -command "
             if { [list $sym_spice_sym_def] eq {} && [list $inst_spice_sym_def] eq {}} {
-              xschem load_new_window \[$sf.f$cnt.s get\]
+              by_hand {xschem load_new_window \[$sf.f$cnt.s get\]}
             } elseif {[list $sym_spice_sym_def] ne {}} {
               editdata [list $sym_spice_sym_def] {Symbol spice_sym_def attribute}
             } else {
@@ -5918,7 +5918,9 @@ proc xschem_getdata {sock} {
   # xschem command must be executed at global scope...
   redef_puts
   xschem log_action -reset
+  script_text_in   ;# issue 1954: a line on the port is script text (already_open_by_hand)
   set tcp_rc [uplevel #0 [list catch $xschem_server_getdata(line,$sock) tclcmd_puts]]
+  script_text_out
   rename puts {}
   rename ::tcl::puts puts
   # action-log (issue 0003): record the TCP-driven command AFTER evaluation, the
@@ -9545,7 +9547,7 @@ proc load_additional_files {} {
 
   if {$file_dialog_others ne {} } {
     foreach i $file_dialog_others {
-      xschem load_new_window $i
+      by_hand {xschem load_new_window $i}
     }
   }
 }
@@ -10294,13 +10296,15 @@ proc file_chooser_place {action} {
           xschem place_symbol $f
         } elseif {$action eq {load}} {
           if {$open_in_new_window} {
-            xschem load_new_window $f
+            by_hand {xschem load_new_window $f}
             xschem log_action "xschem load_new_window {$f}"
           } else {
-            xschem load -gui $f
+            by_hand {
+              xschem load -gui $f
+            }
           }
         } elseif {$action eq {load_new_win}} {
-         xschem load_new_window $f
+         by_hand {xschem load_new_window $f}
          xschem log_action "xschem load_new_window {$f}"
         }
       }
@@ -11309,7 +11313,7 @@ proc make_symbol_dialog {schpath} {
   }
   # open the freshly created/updated symbol view for editing in a new window
   if {[info exists ::has_x] && $::has_x && [file exists $sympath]} {
-    xschem load_new_window $sympath
+    by_hand {xschem load_new_window $sympath}
   }
 }
 
@@ -17456,6 +17460,102 @@ proc get_lastopened {} {
   return {}
 }
 
+## issue 1954 -- THE `already open` QUESTION FOR THE TWO NEW CASES: its words, and who is asked.
+## Called from one place in the engine (already_open_ask, src/xinit.c) where a road opens a sheet
+## that a window went down from into a block, or that the asking window itself holds while the
+## open makes another window or tab. The OLDER case, another window or tab SHOWING the sheet, is
+## asked by each road where it asked before the issue, for a hand and for a script alike, and since
+## the ruling of 7 December with this same box and these same words (already_open_box, xinit.c).
+##   f        the sheet being opened (its file)
+##   showing  the sheet the window that holds it shows now
+##   win      that window (.drw, .x1.drw, ...)
+##   shown    1 when that window shows `f`, 0 when it went down from it
+##   same     1 when that window is the one the open is asked from
+## Answers `ok` (open it all the same) or `cancel` (open nothing). The box warns and prevents
+## nothing: see doc/claude/issues/1954-*.md.
+##
+## WHO IS ASKED: A REQUEST THAT CAME THROUGH A DOOR A HAND USES, AND CARRIES ITS MARK. The door
+## marks what it runs for the length of that run (`by_hand {script}` in Tcl; hand_mark_push and
+## hand_mark_pop around a run in C), in the shape of issue 1930's typed_mark_on: the mark notes
+## the file being read when it was set, and holds only while that is still the file being read.
+## So a door whose handler reads a file with `source` does not make that file's text a hand's.
+## Nothing is guessed from the interpreter's state: script text that calls a command itself -- a
+## sourced file, --script, --command, a line on the pipe or the TCP port, an `after` body, a
+## suite -- carries no mark, is not asked and gets what it got before issue 1954.
+## THE DOORS MARKED:
+##   keys and mouse buttons on a schematic window   the `callback` branch of the engine's dispatcher
+##   the menus built from actions.csv, the palette  menu_action_logged, palette_run (action_registry.tcl)
+##   the file dialog's roads                        ask_new_file() and the file dialog's arm of
+##                                                  `xschem load_new_window` (File > Open, the toolbar's
+##                                                  Open, File > Open in new window)
+##   File > Open recent                             the entries built in setup_recent_menu's loop
+##   Open most recent, Open last closed             the flags -lastopened and -lastclosed themselves, which
+##                                                  only these shortcuts give (`xschem load`, `xschem
+##                                                  load_new_window`): the flag is the mark
+##   the Library Manager's Open                     libmgr::open_view
+##   the file chooser's Open                        file_chooser_place, load_additional_files
+##   the Hierarchy list's Sym and Sch buttons       hier_traversal
+##   the cell view's buttons                        cellview_edit_item, cellview_edit_sym
+##   Make symbol's open of the new symbol           make_symbol_dialog
+##   a line typed in the Command window, and the    issue 1930's own mark (ciw_exec,
+##   Execute TCL dialog                             tclcmd_ok_button): accepted here as it stands
+proc hand_mark_push {} {
+  if {[info exists ::hand_door_in]} { lappend ::hand_door_was [list $::hand_door_in] } else { lappend ::hand_door_was {} }
+  set ::hand_door_in [info script]
+}
+proc hand_mark_pop {} {
+  set was {}
+  if {[info exists ::hand_door_was]} {
+    set was [lindex $::hand_door_was end]
+    set ::hand_door_was [lrange $::hand_door_was 0 end-1]
+  }
+  if {[llength $was]} { set ::hand_door_in [lindex $was 0] } else { unset -nocomplain ::hand_door_in }
+}
+## run `script` in the caller's scope as a request that came through a door a hand uses
+proc by_hand {script} {
+  hand_mark_push
+  set rc [catch {uplevel 1 $script} r o]
+  hand_mark_pop
+  return -options $o $r
+}
+## SCRIPT TEXT HANDED IN LINE BY LINE (the second reader's S1). The pipe's reader
+## (stdin_repl_read), the TCP port's (xschem_getdata) and the engine's evaluation of --command
+## count themselves in and out around the line they evaluate; while the count is up no door's
+## mark counts, so a line that gives a reopen flag (-lastopened, -lastclosed) or feeds a key
+## through `xschem callback` is script text like any other and does not wait on the box. A key
+## or a menu entry generated in a window from the event loop is a door as before.
+proc script_text_in {} { incr ::script_text_depth }
+proc script_text_out {} { incr ::script_text_depth -1 }
+proc already_open_by_hand {} {
+  if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
+  set f [info script]
+  if {[info exists ::hand_door_in] && $::hand_door_in eq $f} { return 1 }
+  if {[info exists ::typed_by_hand_in] && $::typed_by_hand_in eq $f} { return 1 }
+  return 0
+}
+
+proc already_open_words {f showing shown same} {
+  set cell [file tail $f]
+  set now [file tail $showing]
+  if {$same} { set who {this tab or window} } else { set who {another tab or window} }
+  if {$shown} {
+    set head "$cell is already open in $who."
+  } else {
+    set head "$cell is already open in $who, which went down from it into a block and now shows $now."
+  }
+  append head "\n\nTwo tabs or windows on one sheet do not keep their unsaved edits apart. "
+  append head "When one of them goes down into a block and comes back up, it shows the edits "
+  append head "the other one made last, and its own can be gone, with nothing said."
+  append head "\n\nTo be safe, edit this sheet in one of them only."
+  append head "\n\nOK opens it all the same. Cancel opens nothing."
+  return $head
+}
+
+proc already_open_question {f showing win shown same} {
+  return [tk_messageBox -type okcancel -icon warning -title {Already open} \
+            -parent [xschem get topwindow] -message [already_open_words $f $showing $shown $same]]
+}
+
 # Cadence-style hierarchy close: when closing/quitting while descended, walk UP the
 # descend stack of the current window from the bottom, prompting per cell that needs
 # attention (go_back's own per-level Save/No/Cancel dialog), then handle the top
@@ -21980,7 +22080,9 @@ proc stdin_repl_read {chan} {
   set stdin_repl_buf {}
   if {$cmd eq {}} return
   xschem log_action -reset
+  script_text_in   ;# issue 1954: a line on the pipe is script text (xschem.tcl, already_open_by_hand)
   set rc [catch {uplevel #0 $cmd} res]
+  script_text_out
   if {$rc} {
     catch {puts stderr $res}
     if {![xschem log_action -emitted]} {

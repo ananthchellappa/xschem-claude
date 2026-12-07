@@ -679,6 +679,24 @@ startup_quiz::add tabs-off {
          && [P_default tabbed_interface 1] && ![P_has src/options.c no_tabs]
          && [P_default open_in_new_window 0]}
 }
+# Issue 1954.
+startup_quiz::add already-open-sees-above {
+  type tf  kind shipped  topic {Windows and tabs}
+  q   {You went down from a test bench into a block and now open the bench once more, in
+       another tab. XSCHEM asks first, because the bench is already open in the tab you
+       went down from.}
+  ok  true
+  why {The Already open box sees a sheet a window went down from, not only the sheet it
+       shows, and it is asked from the same window too (issue 1954). Two windows on one
+       sheet do not keep their unsaved edits apart, so edit the sheet in one of them only.
+       OK opens it all the same, Cancel opens nothing. You are asked at a menu entry, a key
+       or a dialog; a script that calls the open command itself is not asked there.}
+  proof {[P_proc already_open_question] && [P_body already_open_by_hand {hand_door_in}]
+         && [P_proc by_hand] && [P_body ::menu_action_logged {by_hand}]
+         && [P_has src/xinit.c {int already_open_box(}]
+         && [P_body already_open_words {went down from it into a block}]
+         && [P_has src/xinit.c {int sheet_open_where(}]}
+}
 
 # -------------------------------------------------------------------------- Files
 startup_quiz::add autosave {
@@ -1481,6 +1499,18 @@ startup_quiz::add annot-tran {
   why {In ASE-L: Results > Annotate > Transient Node Voltages (at cursor). The same menu
        has Operating Point info and DC Node Voltages.}
   proof {[P_has src/ase_window.tcl {-label {Transient Node Voltages (at cursor)}}]
+         && [P_has src/ase_window.tcl {-label {Operating Point info}}]}
+}
+# Issue 1953.
+startup_quiz::add op-values-stay-on-way-up {
+  type tf  kind myth  topic {Operating point}
+  q   {With the operating-point values shown on a test bench that has an edit you have not
+       saved, going down into a block and coming back up switches the values off.}
+  ok  false
+  why {They stay on, and Results > Annotate > Operating Point info stays ticked, at every
+       way back up (issue 1953). Opening another design in the window still switches them
+       off: the values belong to the design they were switched on for.}
+  proof {[P_has src/actions.c {backup_file_name(bak, S(bak), xctx->annot_root)}]
          && [P_has src/ase_window.tcl {-label {Operating Point info}}]}
 }
 

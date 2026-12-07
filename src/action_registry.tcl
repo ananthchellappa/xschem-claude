@@ -201,7 +201,8 @@ proc menu_action_logged {cmd} {
     save_readonly_say
     return
   }
-  if {[catch {uplevel #0 $cmd} err]} {
+  ## issue 1954: a menu entry is a door a hand uses (by_hand, xschem.tcl)
+  if {[catch {uplevel #0 [list by_hand $cmd]} err]} {
     if {![xschem log_action -emitted]} { xschem log_action "# failed: $cmd" }
     error $err
   }
@@ -594,7 +595,8 @@ proc palette_run {} {
   set cmd [dict get [lindex $palette_rows $idx] command]
   destroy $w
   if {$cmd ne {}} {
-    if {[catch {uplevel #0 $cmd} err]} { puts stderr "command palette: $err" }
+    ## issue 1954: the palette is a door a hand uses (by_hand, xschem.tcl)
+    if {[catch {uplevel #0 [list by_hand $cmd]} err]} { puts stderr "command palette: $err" }
   }
 }
 
