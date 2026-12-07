@@ -1623,3 +1623,92 @@ probes of its own, two or three times.
   again in full. The small patch has its 12 suites on both arms. For the user to rule on
   there: the fence's letters against a public helper's name; the Integrator's two
   drop-downs, which the wheel guard does not reach. The replica is removed.
+
+## The fifth round: the user's third answers, a sixth item added at night, the join
+
+The night of 6 to 7 December 2026. The driver's own log of the round, entry by entry, is
+`/home/analog/gbs15/R5/DRIVER.md` (outside the tree); this section is what a later reader of
+the tree needs.
+
+- 23:23 (6 December): the user's third answers read from the page. Of nineteen questions:
+  eleven things to build, one to measure first, three to look into with nothing built, four
+  to leave. Numbers 1937 to 1942 reserved (`69c1848f5`).
+- The shape of the round: one builder per item in its own built copy of the work clone, one
+  second reader per item with its own probes in the user's form (the user's start line, a
+  copy of the user's settings in a throwaway HOME, a private display, 1920x1080 and
+  1366x768), the two alternating until a reading found nothing a designer would notice;
+  then a commit in the copy, a cherry-pick into a merge clone, a join agent for the places
+  where the items meet, the round's suites on both arms, the full regression alone. Heavy
+  work at `nice -n 15 ionice -c 3`, serial builds.
+- 00:10 (7 December): the three looks finished with nothing built; four question cards
+  (group `open5` of the page, version `1796628325-51ef`).
+- 00:40: the user added an item by a typed request: `sky130_fd_pr/npn_05v5` does not show its
+  multiplier. Issue 1943, a builder and a reader of its own.
+- What the readings found, by item (each line is what went BACK to a builder; the receipts
+  `receipts/R5-*-fix.md` have the passes):
+  - **1937, 1938** (four passes): a netlist at the top of an edited bench put a deleted
+    device back on the sheet when the autosave file could not be written (the weakness was
+    the fourth round's; the cure is in C: `write_backup()` reports, `xschem backup write`
+    answers, every quiet walk starts only on a good answer); the refusal's sentence was not
+    in view at Netlist and Run and Run Campaign; a netlist written without the cards left
+    blank OP values with no reason in view (a notice over the status bar now); that notice
+    was taken for a refusal by `ase::ui::door_done`.
+  - **1939** (three passes): the run key said nothing during a point (left: the key is
+    idle-only since issue 1764; Open 9); the form opened again read `not running`; a second
+    session of the same bench with another run directory still netlisted and ran, without
+    its device OP cards: the rule became every entry of every session of that xschem (the
+    user's answer named no session; the driver's ruling, on the confirm list); a stop was
+    taken back by closing the session window.
+  - **1940** (six passes): `Status: Ready` over a run; the Scatter stayed squeezed; then the
+    rule for a sentence that is taken down (it gives back the word, the colour and the line
+    that stood; an entry lifts only what it put up itself), found piece by piece.
+  - **1941** (three passes and a closing one): the first cut's door stopped two runs the
+    simulator runs (a sens row and a noise row with a zero count): the door keeps the Tran
+    bounds only; the refusal was not in view; the Samples note drew the whole sample at
+    every key.
+  - **1942** (three passes and a closing one): an older session log replayed to a blank
+    strip (the log line carries a word now, `kind2`); both ends of a deep zoom read the
+    same eight figures; an untouched `Add Graph` strip used by a split stayed linear.
+  - **1943** (two passes and a closing one): the pnp's place for the text lies under a net
+    label put on the `s` pin, which is how 8 of the 14 npn of the user's designs are drawn
+    (records read, counts only); the multiplier went to the end of the model's line; the
+    builder's rows and table had measured the wrong end of the line on a flipped npn.
+- 01:56 to 02:31: the six items committed in their copies and cherry-picked into the merge
+  clone `/home/analog/g5m`: 1942, 1939, 1943, 1941, 1940, 1937/1938. Conflicts joined by
+  hand in `ase::ui::optexport`, `ase::ui::campres_rerun`, `ase::ui::door_done`, the
+  registration list and the quiz bank (both sides kept each time).
+- 02:33 to 03:21: the join. Issue 1941's Open 17 done (a kept refusal's lift gives back the
+  line that stood); the five meeting places measured in the user's form at 1366x768, all
+  right; three repairs where the items' refusals did not follow issue 1940's rule (the
+  campaign-busy refusal's lift; a cured Tran sentence coming back after a Find; Re-run
+  Point's sentence staying with every analysis unticked); one row and one quiz proof that
+  read the text of a proc the merge changed. Read by the second reader of 1939 afterwards:
+  nothing found.
+- 03:27 to 03:48: the full regression in the merge clone at `518f1abf1`, alone: 466 cases,
+  4 counted failures, all one row on both arms: SVR-D1 of `test_ase_saved_results_1705`,
+  which holds that every proc naming a file of the run directory is classified;
+  `ase::ui::kept_refusal` (issue 1941) names `ase::deck_file` and was not in its list. The
+  driver's slip: that fence was not in the join's suite list, and the pass of issue 1941 that
+  added the question did not rerun it. The proc is entered as `neither` with its reason
+  (`4407da2ce`, tests only); asking through the view instead was tried first and taken back
+  (five rows of the 1941 suite hold the sentence for a bench that has a deck and no results
+  file).
+- 03:52 to 04:10: the full regression again at `4407da2ce`, alone: 466 cases, 465 blocks,
+  0 counted failures, 341 skips, 1124 s.
+- 04:11: THE FIFTH ROUND IS IN THE USER'S TREE. The work clone and the user's tree
+  fast-forwarded from `09039d277` to `4407da2ce` and rebuilt (the round changes C:
+  `src/save.c`, `src/scheduler.c`, `src/xschem.h`); in the user's tree the suite of issue
+  1938 passes on both arms after the rebuild. Nine commits ahead of `origin/fluid-editing`;
+  not pushed. The six item copies and the merge clone removed.
+- 04:15: the owed ledger (backed up first): `rule` 1937 to 1943, ten `look` entries (one per
+  look card of the page).
+- 04:14 to 04:55: the look steps rehearsed as written, off screen in the user's form at
+  1920x1080 and 1366x768 (eight of ten cards corrected to what the product does); the other
+  cards fact-checked against the merged code (2 wrong sentences, 1 stale, 7 stronger than
+  their source, 1 entry not as printed: all corrected).
+- 04:56: the page published, version `1796644597-5208`, 201 cards: ten things of the round
+  to look at, twenty choices to confirm, thirty-one new questions (four of them found by the
+  rehearsal), and two additions to questions already there. Two pictures on the card of the
+  npn's place.
+- The port for the private tree, `/home/analog/port_1915e/`, was being cut on a replica when
+  this was written; its state is in that folder's `READY`.
