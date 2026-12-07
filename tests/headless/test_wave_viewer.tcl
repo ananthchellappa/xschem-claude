@@ -2730,9 +2730,11 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
           [list [xschem getprop rect 2 0 reorder_handle] \
                 [xschem getprop rect 2 1 reorder_handle]] {1 1}
         check "TD1 the pointer is restored on release" [$vdrw cget -cursor] {}
+        # (issue 1945: the line a drag writes carries the word kind2, here and
+        # in TD2)
         check "TD1 exactly ONE log line, fully resolved" \
           [list [llength $::td_log] [lindex $::td_log end]] \
-          [list 1 "wviewer::move_trace 0 0 1 $tok"]
+          [list 1 "wviewer::move_trace 0 0 1 $tok kind2"]
         check "TD1 the DESTINATION strip became the target" \
           [wviewer::target_strip $tok] 1
         check "TD1 no drag state survived the drop" \
@@ -2761,7 +2763,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
           check "TD2 the strips still did not reorder" [sd_ids $tok] $tdids
           check "TD2 one log line for the upward move" \
             [list [llength $::td_log] [lindex $::td_log end]] \
-            [list 1 "wviewer::move_trace 1 0 0 $tok"]
+            [list 1 "wviewer::move_trace 1 0 0 $tok kind2"]
         }
 
         # TD3: the trace's own attributes ride along. Written into the model

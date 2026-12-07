@@ -1304,6 +1304,74 @@ startup_quiz::add wv-split-axis-kind {
          && [wviewer::strip_untouched [wviewer::empty_graph]] == 1
          && [wviewer::dget [lindex [wviewer::split_graph_in_graphs [list [dict create traces {{expr a name a vec a color 4} {expr b name b vec b color 5}} logx 1 logy 0 x1 3 x2 6 y1 {} y2 {}]] 0 -1 0 2] 1] logx 0] == 1}
 }
+startup_quiz::add wv-drag-empty-strip-kind {
+  type tf  kind myth  topic {Waveform viewer axes}
+  q   {In the Waveform Viewer, a trace of a Bode plot dragged onto an empty strip that
+       Graph > Add Graph put there leaves a linear strip beside the logarithmic one.}
+  ok  false
+  why {An empty strip nobody set anything on takes the kind of the trace that lands
+       on it, dragged or pasted: Log X and the Y unit (dB, deg) of the strip the
+       trace comes from, as Split Strip does. A strip you set keeps its own: tick
+       Log X or Log Y for the empty strip in Graph > Axes... first and the trace
+       lands on those ticks. u takes the move back, and the strip is as it was.}
+  proof {[wviewer::land_born 2 [wviewer::empty_graph]] == 1
+         && [wviewer::land_born 2 [dict replace [wviewer::empty_graph] logy 1]] == 2
+         && [P_body ::wviewer::trace_drag_drop {$to $token kind2}]
+         && [P_body ::wviewer::paste_traces {$colors $kinds}]
+         && [wviewer::dget [lindex [wviewer::move_trace_in_graphs [list [dict create traces {{expr a name a vec a color 4} {expr b name b vec b color 5}} logx 1 logy 0 x1 3 x2 6 y1 {} y2 {}] [wviewer::empty_graph]] 0 1 1 [wviewer::land_born 2 [wviewer::empty_graph]]] 1] logx 0] == 1}
+}
+startup_quiz::add wv-emptied-strip-unit {
+  type tf  kind myth  topic {Waveform viewer axes}
+  q   {In the Waveform Viewer, a strip that showed phase traces in deg still reads in
+       deg after its last trace was deleted or moved away, and so does the next
+       trace moved onto it.}
+  ok  false
+  why {A strip that is emptied drops its Y unit: the unit belongs to the traces, and
+       they have left. A trace that lands on the strip afterwards (a drag, a paste,
+       Split Strip, Move to Separate Strip) reads in its own unit, so a magnitude
+       is no longer labelled in degrees. u brings the traces back, and the unit
+       with them.}
+  proof {[dict exists [wviewer::strip_emptied [dict create traces {} logx 1 logy 0 x1 {} x2 {} y1 {} y2 {} yunit deg]] yunit] == 0
+         && [P_body ::wviewer::delete_in_graphs {wviewer::strip_emptied $G}]
+         && [P_body ::wviewer::move_trace_in_graphs {wviewer::strip_emptied $S}]}
+}
+startup_quiz::add wv-undo-after-run {
+  type mc  kind howto  topic {Waveform viewer undo}
+  q   {A bench was plotted from a transient run. ASE-L then runs an AC analysis and
+       plots the same outputs as a Bode plot in the Waveform Viewer. What does the
+       first u do there?}
+  a   {{It leaves the Bode plot as it is; the u after it takes back your last edit}
+       {It unticks Log X, so the Bode plot turns linear}
+       {It deletes the traces of the run}
+       {It starts the simulation again}}
+  ok  0
+  why {The plot of a run is one step for u. Going back to the plot it replaced
+       holds the same traces, and the logarithmic X axis the AC plot set stays; a
+       Y range you had typed comes back. A Log X you had set to another kind than
+       the plot's own, which the run overwrote, comes back with that u too. A run
+       that plots other traces: u brings the replaced traces back, on the X axis
+       the data in view is plotted on.}
+  proof {[P_body ::wviewer::owned_clear {wviewer::replace_step_mark $token}]
+         && [P_body ::wviewer::axes_write {wviewer::xkind_user $own}]
+         && [P_body ::wviewer::replace_step_kind {xkindby}]
+         && [P_body ::wviewer::history_step {wviewer::replace_step_kind $snap}]
+         && [wviewer::dget [lindex [lindex [wviewer::replace_step_kind [list [list [dict create traces {{expr a name a vec a color 4}} logx 0 logy 0 x1 {} x2 {} y1 0.5 y2 1.5]] 0 {} replace] [list [dict create traces {{expr a name a vec a color 4}} logx 1 logy 0 x1 {} x2 {} y1 {} y2 {}]]] 0] 0] logx 0] == 1
+         && [wviewer::dget [wviewer::xkind_user [dict create traces {{expr a name a vec a color 4}} logx 0] ac] xkindby -] eq {user}
+         && [wviewer::dget [wviewer::xkind_user [dict create traces {{expr a name a vec a color 4}} logx 1] ac] xkindby -] eq {-}}
+}
+startup_quiz::add wv-undo-keeps-automatic {
+  type tf  kind shipped  topic {Waveform viewer undo}
+  q   {In the Waveform Viewer, after Split Strip and u, a strip whose axes were
+       automatic is automatic again: the next run on a longer sweep is fitted.}
+  ok  true
+  why {u gives back the strip as it was, not only its picture. An axis that was
+       automatic before a split, a move or a delete follows the next run after u;
+       a window you zoomed with the mouse comes back as you left it; an axis you
+       typed in Graph > Axes... keeps its numbers.}
+  proof {[P_body ::wviewer::push_undo {$foldnote($token)}]
+         && [P_body ::wviewer::capture_live_graph_state {set foldnote($token)}]
+         && [P_body ::wviewer::state_apply {wviewer::step_keep}]}
+}
 startup_quiz::add wv-axes-eight-figures {
   type tf  kind shipped  topic {Waveform viewer axes}
   q   {Inside a zoom, a field of Graph > Axes... in the Waveform Viewer shows a limit

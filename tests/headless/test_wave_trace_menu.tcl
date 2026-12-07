@@ -2323,8 +2323,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # --- MM4: exactly ONE log line, with the NORMALISED pairs --------------
     set mmnew [mm_muts $mmlog0]
     check "MM4 the whole gesture logged exactly ONE mutation line" [llength $mmnew] 1
+    # (issue 1945: the line a drag writes carries the word kind2, here and in
+    # MM5, MM6, MM7 and MM14)
     check "MM4 ... and it is move_traces with the normalised MODEL pairs and the token" \
-      [lindex $mmnew 0] [list wviewer::move_traces {{0 0} {0 3}} 2 $tok]
+      [lindex $mmnew 0] [list wviewer::move_traces {{0 0} {0 3}} 2 $tok kind2]
 
     # --- MM3: exactly ONE undo point --------------------------------------
     lassign [wviewer::history_depth $tok] mmu1 mmr1
@@ -2373,7 +2375,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "MM5 the emptied source strip SURVIVES (D-51)" \
       [list [profile $tok] [mm_sdids $tok]] {{3 0 3} {A B C}}
     check "MM5 one mutation line, carrying the cross-strip pairs" \
-      [mm_muts $mmlog0] [list [list wviewer::move_traces {{0 0} {1 0}} 2 $tok]]
+      [mm_muts $mmlog0] [list [list wviewer::move_traces {{0 0} {1 0}} 2 $tok kind2]]
 
     # --- MM6: the destination IS one of the sources (D-44) ----------------
     mm_fill $tok $mmspec
@@ -2397,7 +2399,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       [vecs_at $tok 1] {vec_d vec_a vec_c}
     check "MM6 ... the other source is reduced" [vecs_at $tok 0] {{} vec_b}
     check "MM6 ONE mutation line, and its pairs EXCLUDE the already-there one" \
-      [mm_muts $mmlog0] [list [list wviewer::move_traces {{0 0} {0 3}} 1 $tok]]
+      [mm_muts $mmlog0] [list [list wviewer::move_traces {{0 0} {0 3}} 1 $tok kind2]]
 
     # --- MM7: a press on an UNSELECTED trace moves only it (D-41) ---------
     # and it logs the SINGULAR wviewer::move_trace line, which is a REPLAY
@@ -2423,7 +2425,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # NODE 1 is MODEL 2 on this fixture: the singular line naming index 2 is the
     # witness that trace_at's answer was crossed into model space (landmine 34)
     check "MM7 ... and it logged the SINGULAR shipped line, by MODEL index" \
-      [mm_muts $mmlog0] [list [list wviewer::move_trace 0 2 2 $tok]]
+      [mm_muts $mmlog0] [list [list wviewer::move_trace 0 2 2 $tok kind2]]
 
     # --- MM8: a same-strip drop where NOTHING could move is a no-op -------
     # The whole selection lives on the pressed strip, so a drop back on it has
@@ -2515,7 +2517,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "MM14 the selection followed: the arrival joins the one already there" \
       [mm_sels $vdrw] {{0 3} - -}
     check "MM14 ONE mutation line, naming only the pair that actually moved" \
-      [mm_muts $mmlog0] [list [list wviewer::move_traces {{1 0}} 0 $tok]]
+      [mm_muts $mmlog0] [list [list wviewer::move_traces {{1 0}} 0 $tok kind2]]
     check "MM14 exactly ONE undo point" \
       [expr {[lindex [wviewer::history_depth $tok] 0] - $mmu0}] 1
     check "MM14 one `u` puts it back" \

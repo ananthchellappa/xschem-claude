@@ -534,8 +534,10 @@ check "LG6 ...the X the subwindow shows already (its first strip's 0.2 to 0.6), 
   [list $r [ad_depth] $::ad_wrote $::ad_log] {0 {1 1} {} {}}
 ad_stage [list $G1 $G2] $vfit
 set r [pcall {wviewer::axes_apply $Z 1 {logx 1 x1 1k x2 100k}}]
+# (issue 1945: a strip whose Log X the user sets carries the mark `xkindby
+# user`, wviewer::xkind_user)
 check "LG6 ...the Log X tick given with it goes to every strip of the subwindow with the X, as Linear/Log of the axis menu does" \
-  [list $r [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 logx 1 x1 3 x2 5] [dict replace $G2 logx 1 x1 3 x2 5]]]
+  [list $r [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 logx 1 x1 3 x2 5 xkindby user] [dict replace $G2 logx 1 x1 3 x2 5 xkindby user]]]
 set ::ad_sharedx 0
 ad_stage [list $G1 $G2] $vfit
 set r [pcall {wviewer::axes_apply $Z 1 {x1 0.1 x2 0.9}}]

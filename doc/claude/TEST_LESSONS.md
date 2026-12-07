@@ -526,6 +526,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   engine's also pushes the walk's last sheet into the first redo slot. Rows for it read
   the SHEET after each redo, for one and for two undone edits; the pointers alone prove
   nothing.
+- **A row can count the mentions of a word in a proc's body** (row GX7 of
+  `test_wave_grid`: `skip_ranges` in `wviewer::capture_live_graph_state`). A note added to
+  such a proc must not name the word: key the new code on what the guarded loop did (the
+  ends it filled), not on the switch. Before adding a line to a proc, grep the suites for
+  the proc's name with `wvproc_body` and `P_body` (issue 1945).
+- **A step of the viewer's undo history is told by a mark it carries, never by its value**
+  (issue 1945, `wviewer::replace_step_mark`). An edit of an axis made later holds the same
+  strips as the step before it; matched by value, the user's own edit is taken for the
+  run's step.
+- **A quiz statement whose answer is false is `kind myth`**, not `shipped` (the bank's
+  header); `test_startup_quiz` leaves the entry out and goes red.
+- **A row must live through a proc that is not there**: `dict get` on the `ERR:` text a
+  `pcall` hands back stops the whole suite, and the rows after it are then never seen red on
+  the older code (issue 1945, row LT1 at first: the display rows did not run on the first
+  pass's Tcl). Read a key through a helper that hands the text back when it is no dict.
+- **A fixture's data decides what a row about an axis kind can say** (issue 1945, the mark
+  of a Log X the user set): the viewer asks the analysis in view for the plot's own kind,
+  and the fixture's result is a DC sweep, so "a Bode plot" made by writing `logx 1` into
+  the model is not one. Rows about an AC plot go through a real AC result (rows TA of
+  `test_wave_empty_strip_and_undo_1945`); the fixture rows state the mirror case.
+- **A row that states strips whole breaks on every new key of a strip** (LG6 of
+  `test_wave_axes_dialog_1927`, the mark `xkindby` of issue 1945). Before adding a key to
+  the strip model, run the suites that compare `[lay]` or the writer's argument whole.
 
 ## 3. Tk and event traps
 

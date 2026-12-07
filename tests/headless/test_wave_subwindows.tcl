@@ -4135,8 +4135,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   check "SWG15 a REAL drag of strip 2's sole trace into subwindow 2: the emptied strip is gone, the trace is there" \
     [list [ltags] [trx 1] [lindex [trx 1] end] [wviewer::target_index $tok]] \
     [list {1 2} [list b1 $mov] $mov 1]
+  # (issue 1945: the line a drag writes carries the word kind2, the mark of the
+  # rule by which an empty strip takes the axis kind of the trace that lands)
   check "SWG15 ...one log line, the move itself" \
-    [lsearch -all -inline -glob $::sw_log {wviewer::move*}] [list [list wviewer::move_trace 1 0 2 $tok]]
+    [lsearch -all -inline -glob $::sw_log {wviewer::move*}] [list [list wviewer::move_trace 1 0 2 $tok kind2]]
   pcall {wviewer::undo $tok}
   check "SWG15 one u restores the strip and the trace" \
     [list [ltags] [lmap gi [lsearch -all [ltags] *] {trx $gi}]] $pre
@@ -4176,7 +4178,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   check "SWG15 a REAL drag of an auto-plot strip's sole trace into subwindow 2 removes the emptied strip" \
     [list [ltags] [trx 1] [wviewer::target_index $tok] \
           [lsearch -all -inline -glob $::sw_log {wviewer::move*}]] \
-    [list {1 2} [list b1 $mov] 1 [list [list wviewer::move_trace 1 0 2 $tok]]]
+    [list {1 2} [list b1 $mov] 1 [list [list wviewer::move_trace 1 0 2 $tok kind2]]]
 
   # ---- SWG16: a REAL `e` (user report 2026-10-16). The user's path: a
   # multi-plot run (auto_plot_strips + add_trace, as ase::ui::auto_plot does),

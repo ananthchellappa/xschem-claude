@@ -1,6 +1,6 @@
 # 1942 — Waveform Viewer: a strip split from another takes its axis kind, and a field of Graph > Axes... holds eight figures
 
-**STAMP:** `v1 claim=fixed tree=69c1848f5 stamped=2026-12-07 fix=taken open=13`
+**STAMP:** `v1 claim=fixed tree=69c1848f5 stamped=2026-12-07 fix=taken open=9`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
 user on the late evening of 2026-12-06 and built in its fifth round (a first cut, and a
@@ -43,11 +43,18 @@ behaves as described."
   then is right on all of them. (The second pass left that strip linear: `minus` on `X 1
   .. 1e+12`, and after a box on 3 Hz to 6.4 Hz under `out` on 1 kHz to 2.3 MHz.)
 - **A used strip on which the user set something keeps exactly that**: Log X or Log Y
-  ticked for it in Graph > `Axes...`, or a Y unit. It is fitted in X when its scale is not
+  ticked for it in Graph > `Axes...`, or a Y unit. CHANGED BY ISSUE 1945 (the sixth round),
+  for the user to confirm (its Open 1 and 2): the ticks are kept as said here, but the
+  strip now READS IN THE UNIT OF THE TRACE that lands on it (`dB`, `deg`), where this
+  issue left it without one; and no empty strip holds a Y unit any more (a strip that is
+  emptied drops it), so a phase strip made linear on purpose and then emptied counts as a
+  strip nobody set and turns logarithmic at the next split, where it stayed linear in
+  `deg`. It is fitted in X when its scale is not
   the source's. (The first cut gave such a strip the kind of the trace's strip, and an
   empty strip the user had ticked Log X for turned linear.)
 - **A trace moved or dragged onto an empty strip that is already there** is as before
-  this issue: the strip keeps its own ticks, set or not. Open 1.
+  this issue: the strip keeps its own ticks, set or not. Open 1; settled by issue 1945: an
+  empty strip nobody set anything on takes the kind of the trace dragged onto it.
 - **A strip that already holds a trace keeps its own kind** when another trace lands on it.
 - **Undo**: the split is one step. `u` gives back the picture of the strip before: its
   traces, its Log X and the window it showed; `U` gives the split again. (See the limit
@@ -159,7 +166,8 @@ line it writes carry the word `kind2`).
   before, but a strip that was automatic is fixed on those numbers afterwards, so the next
   run on another sweep is not fitted. Older and the same before this issue, as after `u`
   of any command that folds the view into the model; the rows of this issue compare the
-  picture after `u` and do not see it. Open 10.
+  picture after `u` and do not see it. Open 10; settled by issue 1945: an axis that was
+  automatic is automatic again after `u`.
 - **The eight figures a field shows, typed over it, change nothing and say nothing**: the
   field counts as untouched, the dialog closes, no step. Typing `500000.12` over a field
   that reads `500000.12` for a stored `500000.123456` does not round the end. Open 7.
@@ -200,7 +208,9 @@ line it writes carry the word `kind2`).
 
 ## Open
 
-1. **A trace moved or dragged onto an empty strip that is already there.** Built: the
+1. **A trace moved or dragged onto an empty strip that is already there.** SETTLED by the
+   user's answer of the morning of 2026-12-07 and built as issue 1945 (an empty strip
+   nobody set anything on takes the kind of the trace that lands on it). As it stood: the
    strip keeps its own ticks, as before. The question: should an empty strip take the axis
    kind of the trace that lands on it? The road it matters on: a strip added to a Bode
    plot with Graph > `Add Graph` is linear, and a trace dragged into it leaves a linear
@@ -222,16 +232,20 @@ line it writes carry the word `kind2`).
 9. **The word `kind2`**, that a command without it in a file runs the older way, and the
    two sentences quoted above.
 10. **After `u` a strip that was automatic is fixed** and does not follow the next run
-    (older, not to be repaired here).
+    (older, not to be repaired here). SETTLED by the user's answer of the morning of
+    2026-12-07 and repaired as issue 1945.
 11. **The first `u` after an AC run turns the Bode plot linear** (older, the same on the
-    tree before this issue; `U` gives Log X back).
+    tree before this issue; `U` gives Log X back). SETTLED by the same answer and repaired
+    as issue 1945: that `u` leaves Log X as it is.
 12. **How an untouched strip is known.** Built: an empty strip with Log X and Log Y off and
     no Y unit counts as one nobody has set an axis of. So a strip made linear on purpose
     (Log X unticked for it in Graph > `Axes...`) and then emptied is taken for an untouched
     one: a later `Split Strip` uses it and makes it logarithmic. The alternative: a mark
     set by the doors through which a user sets an axis, which could tell a default chosen
     on purpose.
-13. **An emptied strip keeps the Y unit of the traces that left it** (older, the same on
+13. **An emptied strip keeps the Y unit of the traces that left it** (SETTLED by the user's
+    answer of the morning of 2026-12-07 and built as issue 1945: a strip that is emptied
+    drops its Y unit; older, the same on
     the tree before this issue): two phase traces plotted on an added strip and deleted,
     then `Split Strip` of the Bode strip uses that strip, and the trace on it reads in
     `deg`.
