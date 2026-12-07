@@ -5107,7 +5107,12 @@ of the same suite. The close pass: `Re-run Point` is greyed while a campaign of 
 runs and its proc refuses with a sentence (`ase::ui::campres_rerun`,
 `ase::ui::lbl_campres_rerun_busy`; row R10 presses during a run); a column is as wide as
 the widest value it shows, in the table's own font (`ase::ui::campres_fit_columns`, row
-R11).
+R11). The third pass: the window is never larger than the room of the screen
+(`ase::ui::fit_room`, `ase::ui::fit_room_w`; `ase::ui::campres_bounds` sets its largest
+and its smallest size), the table scrolls sideways and down behind scrollbars that stand
+only while something is cut off (`ase::ui::campres_scroll`), and a window that grew over
+a run is moved back inside the room (`ase::ui::campres_onscreen`); rows R12 to R14, with
+the suite answering for the room procs.
 
 ### A door of the session window reaches its design, or says why (issue 1933)
 

@@ -1055,7 +1055,7 @@ check {RF4 an axis kind this simulator cannot deliver is refused by name} \
       [c_state sweep [c_sweep enabled 1 axes {{kind supply values {1.8}}}]]]
     foreach e $r { if {[lindex $e 0] eq {badkind}} { return [lrange $e 2 3] } }
     return NONE
-  }}] {{'supply' is not a campaign axis this simulator can deliver} {choose one of: corner, inst, model, temp, var}}
+  }}] {{'supply' is not a campaign axis this simulator can deliver} {choose one of the Kind picker's own: Corner, Instance parameter, Model parameter, Temperature, Design variable}}
 
 check {RF5 two axes with one name are refused, because one column would hide the other} \
   [c_ids [c_ans ase::campaign_refusals ngspice \

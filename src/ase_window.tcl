@@ -3559,6 +3559,12 @@ proc ase::ui::fit_room {top} {
   set y0 [winfo vrooty $top]
   return [list $y0 [expr {$y0 + [winfo vrootheight $top] - 48}]]
 }
+# Its twin for the width (issue 1932, the third pass): the left and right edge
+# a window may take, with room for the frame the window manager draws.
+proc ase::ui::fit_room_w {top} {
+  set x0 [winfo vrootx $top]
+  return [list $x0 [expr {$x0 + [winfo vrootwidth $top] - 16}]]
+}
 
 # `pinrows`: the grid rows of the toplevel that stay at the bottom edge; the
 # row of the scaffold's button bar when none is given.
@@ -27024,20 +27030,38 @@ proc ase::ui::campaign_results {key} {
   grid $w.run -row 0 -column 0 -columnspan 2 -sticky we -padx 8 -pady 0
   bind $w.run <Configure> {catch {%W configure -wraplength [expr {%w > 40 ? %w - 4 : 560}]}}
   ## --- the table ----------------------------------------------------------
+  ## ISSUE 1932, THE THIRD PASS: THE WINDOW IS NEVER LARGER THAN THE SCREEN HAS
+  ## ROOM FOR, AND THE TABLE SCROLLS. The window was as wide as its columns:
+  ## with six long-named measurements a window left open grew to 1533 pixels
+  ## and its Close button left a 1366 screen, and one opened anew was cut by
+  ## the window manager with its right-hand columns out of reach (the second
+  ## reader's measurement). So the window has a largest size (the room,
+  ## ase::ui::campres_bounds), the table gives way inside it, and two
+  ## scrollbars stand beside and under the table while something is cut off
+  ## and only then (ase::ui::campres_scroll). The columns keep their widths:
+  ## a value is never cut, it is scrolled to.
   ttk::treeview $w.tv -columns $cols -show headings -selectmode browse \
-    -height 8 -style Ase.Treeview -yscrollcommand [list $w.sb set]
+    -height 8 -style Ase.Treeview \
+    -yscrollcommand [list ase::ui::campres_scroll $w.sb] \
+    -xscrollcommand [list ase::ui::campres_scroll $w.hsb]
   foreach c $cols {
     $w.tv heading $c -text $c
     $w.tv column $c -width [ase::ui::colw 10 $c] \
       -minwidth [ase::ui::colw 0 $c] -anchor w -stretch 0
   }
   scrollbar $w.sb -orient vertical -command [list $w.tv yview]
+  scrollbar $w.hsb -orient horizontal -command [list $w.tv xview]
   grid $w.tv -row 1 -column 0 -sticky nsew -padx {8 0} -pady 4
   grid $w.sb -row 1 -column 1 -sticky ns   -padx {0 8} -pady 4
+  grid $w.hsb -row 2 -column 0 -sticky we -padx {8 0} -pady {0 2}
+  ## the place of the scrollbar beside the table is kept while it is not
+  ## shown, so the window is as wide as it was when it always stood there
+  grid columnconfigure $w 1 -minsize [expr {[winfo reqwidth $w.sb] + 8}]
+  grid remove $w.hsb
 
   ## --- the distribution, with its numbers BESIDE it ------------------------
   labelframe $w.hist -text [ase::ui::lbl_campres_dist]
-  grid $w.hist -row 2 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
+  grid $w.hist -row 3 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
   grid columnconfigure $w.hist 1 -weight 1
   label $w.hist.lc -text [ase::ui::lbl_campres_col] -font AseLabelFont
   ttk::combobox $w.hist.col -state readonly -width 16 -values $cols \
@@ -27067,7 +27091,7 @@ proc ase::ui::campaign_results {key} {
 
   ## --- the scatter of any two columns --------------------------------------
   labelframe $w.sc -text [ase::ui::lbl_campres_scatter]
-  grid $w.sc -row 3 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
+  grid $w.sc -row 4 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
   grid columnconfigure $w.sc 4 -weight 1
   label $w.sc.lx -text [ase::ui::lbl_campres_x] -font AseLabelFont
   ttk::combobox $w.sc.x -state readonly -width 14 -values $cols \
@@ -27092,12 +27116,19 @@ proc ase::ui::campaign_results {key} {
   button $w.btns.close -text [ase::ui::lbl_campres_close] -command [list destroy $w]
   pack $w.btns.export $w.btns.rerun -side left -padx 3
   pack $w.btns.close -side right -padx 3
-  grid $w.btns -row 4 -column 0 -columnspan 2 -sticky we -padx 8 -pady 6
+  grid $w.btns -row 5 -column 0 -columnspan 2 -sticky we -padx 8 -pady 6
   grid rowconfigure $w 1 -weight 2
   grid columnconfigure $w 0 -weight 1
   ase::ui::bind_dialog_esc $w [list destroy $w]
+  ## the third pass: the largest size is set before the window comes up, and a
+  ## window that grew (a run with more or wider columns) is put back inside
+  ## the room when its new size arrives
+  catch {ase::ui::campres_bounds $key}
+  bind $w <Configure> +[list ase::ui::campres_resized $key %W]
+  set dlg($key,campres,grew) [clock milliseconds]
   ase::ui::campres_refresh $key
   ase::ui::apply_theme $w
+  catch {ase::ui::campres_bounds $key}
   return $w
 }
 
@@ -27145,7 +27176,8 @@ proc ase::ui::campres_refresh {key} {
     return [expr {[llength $rows] - 1}]
   }
   set sufs [ase::ui::campres_suffixes $key]
-  catch {ase::ui::campres_columns $key $rows}
+  set grew 0
+  catch {set grew [ase::ui::campres_columns $key $rows]}
   set sel {}
   catch {set sel [lindex [$w.tv selection] 0]}
   catch {$w.tv delete [$w.tv children {}]}
@@ -27164,7 +27196,13 @@ proc ase::ui::campres_refresh {key} {
       [expr {[ase::ui::campres_running $key] ? {disabled} : {normal}}]
   }
   ## R4 of the close pass: a column is as wide as the widest value it shows
-  catch {ase::ui::campres_fit_columns $key $rows}
+  catch {incr grew [ase::ui::campres_fit_columns $key $rows]}
+  ## the third pass: the window may ask for another size now; when that size
+  ## arrives it is put back inside the room (ase::ui::campres_resized)
+  if {$grew} {
+    set dlg($key,campres,grew) [clock milliseconds]
+    catch {ase::ui::campres_bounds $key}
+  }
   set col $dlg($key,campres,col)
   set vals [ase::stat_column $rows $col]
   set s [ase::stat_summary $vals $sufs]
@@ -27189,6 +27227,101 @@ proc ase::ui::campres_refresh {key} {
 # many quick points would spend its time here. The window of another session
 # is another key and is not looked at; one closed meanwhile is not there
 # (ase::ui::campres_win) and nothing is done.
+# ONE SCROLLBAR OF THE TABLE, THERE WHILE SOMETHING IS CUT OFF AND ONLY THEN
+# (issue 1932, the third pass): the table's own scroll command. `grid remove`
+# keeps the scrollbar's place in the grid for the next time.
+proc ase::ui::campres_scroll {sb first last} {
+  if {![winfo exists $sb]} { return }
+  if {$first <= 0.0 && $last >= 1.0} {
+    catch {grid remove $sb}
+  } else {
+    catch {grid $sb}
+  }
+  catch {$sb set $first $last}
+}
+# THE LARGEST AND THE SMALLEST SIZE OF THE RESULTS WINDOW (the third pass). The
+# largest is the room of the screen (ase::ui::fit_room and ase::ui::fit_room_w,
+# the two procs that answer it): Tk holds a window that follows its rows to
+# it, so the table's row and column give way and the scrollbars come. The
+# smallest keeps the line above the table, three lines of the table, the two
+# pictures and the buttons: a window the user drags smaller stops there. A
+# size the user gave the window inside the two is the user's and is kept.
+proc ase::ui::campres_bounds {key} {
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.tv]} { return {} }
+  lassign [ase::ui::fit_room $w] y0 y1
+  lassign [ase::ui::fit_room_w $w] x0 x1
+  ## less the frame the window manager draws around it (the same border and
+  ## title bar ase::ui::campres_onscreen allows for), so that the whole
+  ## window, frame included, has its place inside the room
+  set mw [expr {$x1 - $x0 - 8}] ; set mh [expr {$y1 - $y0 - 30}]
+  if {$mw < 200 || $mh < 200} { return {} }
+  wm maxsize $w $mw $mh
+  set rh 24
+  catch {set rh [ttk::style lookup Ase.Treeview -rowheight]}
+  if {![string is integer -strict $rh] || $rh < 8} { set rh 24 }
+  set minw [expr {[winfo reqwidth $w.btns] + 16}]
+  set minh [expr {[winfo reqheight $w] - [winfo reqheight $w.tv] + 3 * $rh}]
+  if {$minw > 1 && $minh > 3 * $rh} {
+    if {$minw > $mw} { set minw $mw }
+    if {$minh > $mh} { set minh $mh }
+    wm minsize $w $minw $minh
+  }
+  return [list $mw $mh]
+}
+# The window got another size or place. When that follows a repaint that
+# changed its columns (ase::ui::campres_refresh notes the time in
+# `dlg(<key>,campres,grew)`), a window whose right or lower edge is now
+# outside the room is moved back in, no further than it must. The new size
+# arrives from the window manager in one or several steps, the first of them
+# before the window is on screen, so every one of them within a second and a
+# half of the repaint is answered. A size or a place the user gives the
+# window at any other time is the user's and is not answered.
+proc ase::ui::campres_resized {key win} {
+  variable dlg
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || $win ne $w} { return }
+  ## the smallest size needs the sizes the rows ask for, which are known by now
+  catch {ase::ui::campres_bounds $key}
+  if {![info exists dlg($key,campres,grew)]} { return }
+  if {[clock milliseconds] - $dlg($key,campres,grew) > 1500} {
+    unset dlg($key,campres,grew)
+    return
+  }
+  ## ⚠ NOT FROM INSIDE THIS EVENT. A place asked for while the window manager's
+  ## own resize is being delivered was not taken (measured under openbox: the
+  ## window stayed where the growth had left it); asked a moment later it is.
+  ## One call is pending at most.
+  if {[info exists dlg($key,campres,mv)]} { return }
+  set dlg($key,campres,mv) [after 40 [list ase::ui::campres_onscreen_later $key $w]]
+}
+proc ase::ui::campres_onscreen_later {key w} {
+  variable dlg
+  unset -nocomplain dlg($key,campres,mv)
+  catch {ase::ui::campres_onscreen $w}
+}
+# ⚠ FROM THE PLACE `wm geometry` ANSWERS, NEVER FROM `winfo rootx`. The root
+# position is the last one the window manager confirmed, and a move asked for
+# a moment ago is not in it yet: the first cut subtracted the same overshoot
+# at every step of a resize and walked the window off the top of the screen.
+# The asked-for place is right at once, so a second call finds nothing to do.
+# The frame the window manager draws is allowed for by a border and a title
+# bar of the usual size.
+proc ase::ui::campres_onscreen {w} {
+  if {![winfo exists $w] || ![winfo ismapped $w]} { return 0 }
+  lassign [ase::ui::fit_room $w] y0 y1
+  lassign [ase::ui::fit_room_w $w] x0 x1
+  if {![regexp {^[0-9]+x[0-9]+\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $w] -> gx gy]} { return 0 }
+  set W [expr {[winfo width $w] + 8}] ; set H [expr {[winfo height $w] + 30}]
+  set nx $gx ; set ny $gy
+  if {$nx + $W > $x1} { set nx [expr {$x1 - $W}] }
+  if {$nx < $x0} { set nx $x0 }
+  if {$ny + $H > $y1} { set ny [expr {$y1 - $H}] }
+  if {$ny < $y0} { set ny $y0 }
+  if {$nx == $gx && $ny == $gy} { return 0 }
+  wm geometry $w +$nx+$ny
+  return 1
+}
 proc ase::ui::campres_follow_ms {} { return 1000 }
 proc ase::ui::campres_follow {key {phase end}} {
   variable dlg

@@ -1,6 +1,6 @@
 # 1932 — `Run Campaign` gets the checks of a ticked campaign, and an open Campaign Results window follows the run
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=6`
 
 Two items of the fourth round of the batch `doc/claude/left_1915_batch/`, both in ASE-L's
 Simulation > `Campaign…`. The user's answers of the afternoon of 6 December 2026 are quoted
@@ -56,6 +56,12 @@ just judged as absent.
   Directory…`. It used to print the sentence alone, and with the box clear that is now
   what a campaign that ran the day before meets. The line over the session window's status
   bar at a refused click is the same sentence.
+- **Three cures name their door** (the third pass, in `ase::campaign_refusals`): no
+  analysis enabled, `enable one in Analyses > Choose…` (was `enable at least one
+  analysis`); two axes of one name, `give one of them another Column name (Edit… in
+  Simulation > Campaign…)` (was `rename one of them`); a kind the simulator cannot
+  deliver, `choose one of the Kind picker's own: Corner, Instance parameter, Model
+  parameter, Temperature, Design variable` (it listed `corner, inst, model, temp, var`).
 - **With the box clear a sentence stands beside the box**: `The box is clear: Run Campaign
   still runs these axes, after the same checks. The box is read only by the noise section
   of Choose Analyses and by Export for Optimizer; Netlist and Run runs the bench once
@@ -135,6 +141,20 @@ The window read the campaign's index when it was built, when a column was picked
   Error` (the second reader's measurement, on the build before too). The other controls
   of the window stay live during a run: `Export…` writes the rows the window shows into
   the file the user names; Column, X, Y and the Spec fields only repaint.
+- **The window is never larger than the screen has room for, and the table scrolls** (the
+  third pass). It was as wide as its columns: with six long-named measurements a window
+  left open grew to 1533 pixels and `Close` left a 1366 screen; opened anew it was cut by
+  the window manager and its right-hand columns could not be reached. Now the window has a
+  largest size, the room of the screen (`ase::ui::fit_room`, and its twin for the width,
+  `ase::ui::fit_room_w`; `ase::ui::campres_bounds`); inside it the table gives way and the
+  line above it, the two pictures and the three buttons keep their places. A scrollbar
+  stands under the table, and one beside it, while something is cut off and only then
+  (`ase::ui::campres_scroll`); the columns keep their widths, so a value is scrolled to,
+  never cut. A window left open over a run that brings more or wider columns is moved
+  back inside the room, no further than it must (`ase::ui::campres_onscreen`). A size the
+  user gives the window is kept, down to a smallest one that still shows the line, three
+  lines of the table, the pictures and the buttons. With the look card's one measurement
+  on a large screen the window is the size it was.
 - **A column is as wide as the widest value it shows** (the close pass,
   `ase::ui::campres_fit_columns`): `1.16865e+00` showed as `1.16865e+0`. Measured in the
   table's own font, so a larger theme font gets wider columns; a column is only widened.
@@ -164,6 +184,11 @@ simulator is a stand-in script, so no row needs a simulator or a quiet machine.
   window while the second of three slowed points runs. R11: every value fits its cell,
   also with the table's font four points larger. R8 also runs the second session's own
   campaign.
+- R12 to R14 (the third pass), with the suite answering for the two room procs: six
+  long-named measurements in a room of 1366x768, the window opened anew; in a room of
+  1280x720, the window left open over the run that brings them; one measurement in a large
+  room. Seen red on the code before the pass (`logs/third_1932_RED.txt`: `1918x683` and
+  `2472x683`, no scrollbar); R14 holds on both, with the same size.
 - R1 to R9, the results window: opened after a run; left open over a second run with other
   values and failing points (selection, Spec limit and picks kept); what it showed when
   that run started and after each of its points; a run with another axis name and one
@@ -188,11 +213,12 @@ F5 and R6, which say what must not change. R9 was also seen red on this change w
   `/home/analog/gbs15/R4/Cv/`): with a measurement named `vbg` it answers `'VBG' and the
   Measurements row 'vbg' are the same name (ngspice ignores case in measurement names);
   rename one`, and the status stays `Status: Ready`.
-- Netlist and Run, Run and a second `Run Campaign` called by a script while a campaign runs
-  were not looked at in this pass (the form greys its own `Run Campaign`; the run doors ask
-  `ase::ui::run_busy`, which does not know of a campaign).
 - The scatter's axis labels are cut at the left (older, the second reader's pictures
   `logs/pa_a1920_results_crop.png`); not touched.
+- The Campaign form itself does not scroll. With seven refusal lines at once, which only a
+  script reaches, it is `943x744` and its `OK` and `Cancel` are 38 pixels under a 1280x720
+  screen (the second reader, `/home/analog/gbs15/R4/Cv/second/logs/s1280.txt`, `R2 five at
+  once`); by hand two refusals at once are reachable (`943x524`) and fit both screens.
 - The index file on disk (`campaign/index.tsv`) is core's and is as before: after a
   campaign that was stopped, a point that did not run has `-` as its exit code and, where
   its directory holds an earlier run, that run's results file and measurements, under a
@@ -230,3 +256,11 @@ F5 and R6, which say what must not change. R9 was also seen red on this change w
    the status bar), not only in the Command window. Reachable by a script, or when the
    bench changes between the note and the press: the button is greyed while a refusal
    stands.
+6. **The other run doors while a campaign runs** (older, both builds; the second reader's
+   `/home/analog/gbs15/R4/Cv/second/logs/t1920.txt`, `to1920.txt`). Netlist and Run is not
+   refused: both go on to their end, the ordinary run netlisted under the campaign. A
+   script's `ase::ui::camp_run` during a run starts a second campaign inside the first and
+   the outer one ends `Status: Error`. Run is refused and the form's `Run Campaign` is
+   greyed. `Re-run Point` is refused since the close pass. To decide: refuse Netlist and
+   Run and a second campaign while one runs (with the sentence `Re-run Point` has), or
+   leave them.

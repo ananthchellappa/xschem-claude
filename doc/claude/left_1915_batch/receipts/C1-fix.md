@@ -490,6 +490,119 @@ none was red. `test_ase_form_buttons_in_view_1925` prints one `skip:` line witho
 display (every row reads a dialog) and for its rows E1 and E2 on the small screen. The
 full regression was not run: it is the driver's.
 
+## Third pass
+
+After the second reader's second look (the new section at the top of
+`/home/analog/gbs15/driver/verify_C.md`, probes in `/home/analog/gbs15/R4/Cv/second/`), on
+top of the checkpoint `b74442701`, left uncommitted. Started 17:23 on 6 December 2026, time
+box 35 minutes. Where this section differs from the ones above, this section holds.
+
+**T1 (S1), the results window and the screen: done.**
+
+What was wrong: the window followed what its table asked for, and the table asked for the
+sum of its columns. Nothing bounded it, and the table had no horizontal scrollbar. The
+checkpoint, row R12 and R13 of the suite with a room of 1366x768 and 1280x720
+(`logs/third_1932_RED.txt`): `window 1918x683` opened anew (cut by the window manager to
+the 1920 screen, no scrollbar), `window 2472x683` left open over the run.
+
+What changed (`src/ase_window.tcl`):
+
+- `ase::ui::fit_room_w` (new, beside `ase::ui::fit_room`): the left and right edge a
+  window may take. No figure of a screen stands anywhere else.
+- `ase::ui::campres_bounds` (new): `wm maxsize` of the window from the two room procs,
+  less a border and a title bar for the frame; `wm minsize` from what the line, three
+  lines of the table, the two pictures and the buttons ask for. Called when the window
+  is built (before it comes up), when a repaint changed its columns, and when its size
+  arrives.
+- `ase::ui::campaign_results`: a horizontal scrollbar `<window>.hsb` in a row of its own
+  under the table; the table's two scroll commands go through `ase::ui::campres_scroll`
+  (new), which shows a scrollbar while its range is cut and takes it out of the grid when
+  it is not. The place of the vertical scrollbar is kept while it is hidden (a `-minsize`
+  on its grid column), so the window is as wide as it was.
+- `ase::ui::campres_refresh`: notes when the columns changed or were widened;
+  `ase::ui::campres_resized` (new, on the window's `<Configure>`) then puts a window whose
+  edge left the room back inside it (`ase::ui::campres_onscreen`, new), within a second
+  and a half of the repaint; a size or place the user gives at any other time is left.
+- The columns are as R4 left them: the window gives way, not the column.
+
+Two things met on the way, both in `ase::ui::campres_onscreen`'s comments: the place has
+to be taken from `wm geometry` and not from `winfo rootx` (the first cut walked the window
+off the top of the screen: the root position is stale while a move is under way); and
+under openbox a move asked for from inside the resize event is not taken, so it is asked
+40 ms later (one pending call at most).
+
+Rows R12, R13 and R14 of `test_ase_run_campaign_checks_1932` (the suite answers for
+`ase::ui::fit_room` and `ase::ui::fit_room_w`), their MEASURE lines on the last code
+(`logs/third_1932_5.txt`) and on the checkpoint:
+
+| row | last code | checkpoint |
+|---|---|---|
+| R12 six long-named measurements, opened anew, room 1366x768 | `window 1342x690`, the buttons and the line inside the window and the room, the scrollbar under the table, last and first column reached | `window 1918x683`, `Close` and the line outside the room, no scrollbar: red |
+| R13 the window open on a run with no measurement, left open over the run that brings six, room 1280x720 | `window 1256x642 at 1,20`, the same checks, its right and lower edge inside the room | `window 2472x683 at 1,392`: red |
+| R14 one measurement, a large room | `window 659x683 (asked 659x683)`, nothing under the table | the same size, holds |
+
+**T2 (S3), three cures: done** (`ase::campaign_refusals` in `src/ase.tcl`; new
+`ase::campaign_kind_labels`). `enable at least one analysis` is now `enable one in
+Analyses > Choose…`; `rename one of them` is now `give one of them another Column name
+(Edit… in Simulation > Campaign…)`; `choose one of: corner, inst, model, temp, var` is now
+`choose one of the Kind picker's own: Corner, Instance parameter, Model parameter,
+Temperature, Design variable`. Row RF4 of `test_ase_campaign_1462` quoted the old list and
+now expects the new one.
+
+**Text only:** S2 is in issue 1932's Limits (the Campaign form itself does not scroll;
+seven refusal lines, a script's doing, put `OK` and `Cancel` 38 pixels under a 1280x720
+screen). S4 is item 6 of its Open list (the other run doors while a campaign runs); the
+stamp reads `open=6`.
+
+**What changed that nobody asked for in this pass:** the scrollbar beside the table is
+hidden while every row is in view (it always stood there; its place is kept); a results
+window cannot be dragged larger than the room of the screen nor smaller than its buttons
+and pictures need.
+
+**In the user's form:** session `b6`, 1366x768, the bandgap bench, started as
+the sessions above (`look/steps/030.tcl`, `look/cmd_b6/030.out`, pictures
+`look/shots/030_six_right_b6.png`, `030_six_left_b6.png`). The first measurement was made
+through Outputs > Measurements… (`Add`, the name typed, `Average`, the analysis, `v(vbg)`,
+`OK`); the other five are copies of its row with other names, MADE IN MEMORY (the dialog
+five more times did not fit the time box). Temperature `27 27`, the box ticked, `Run
+Campaign`, `Results…`:
+
+```
+run: 2 of 2 done — 2 ran, 0 failed status={Status: Ready}
+results window 1342x690+0+0 on 1366x768 ; columns ask 3020, table is 1313 wide
+  Export … y=672..704 of 1366x768 IN ; Re-run … y=672..704 … IN ; Close x=1258 y=672..704 … IN ; line … y=20..44 … IN
+  scrollbar under the table mapped=1 beside it mapped=0
+  scrolled right: last column vbg_average_over_the_whole_transient_6 box=913 23 399 24 value=1.16865e+00
+  scrolled left: first column box=1 23 112 24
+```
+
+Not driven in the user's form: the window left open over the run that adds the columns
+(row R13 on the fixture), 1280x720 (rows R12 and R13 through the room procs, and the suite
+once on a 1280x720 screen), a window the user resized by hand (nothing drags a border in
+the suite either: `wm maxsize` and `wm minsize` are what holds it). The picture of the
+look card's one measurement on a large screen was not taken again; row R14 gives the same
+size on both codes (`659x683`).
+
+**Runs after the last edit** (`/home/analog/gbs15/R4/C/third.sh`, one suite at a time):
+
+| suite | verdicts |
+|---|---|
+| `test_ase_run_campaign_checks_1932` | display: PASS 25 three times in a row; `AUDIT_SCREEN=1366x768x24` PASS 25; `AUDIT_SCREEN=1280x720x24` PASS 25; `AUDIT_WM=none` PASS 25; no display PASS 5 |
+| `test_ase_campaign_gui_1464` | display PASS 164; no display PASS 78 |
+| `test_ase_campaign_1462` | display PASS 177; no display PASS 177 |
+| `test_ase_form_buttons_in_view_1925` | display PASS 26; no display PASS 0 (one `skip:` line) |
+| `test_ase_wheel_over_dropdown_1934` | display PASS 9; no display PASS 0 (one `skip:` line) |
+| `test_ase_dialogs` | display PASS 408; no display PASS 38 |
+| `test_startup_quiz` | display PASS 421; no display PASS 336 |
+| `test_issue_stamp` | display PASS 102; no display PASS 102 |
+
+Verdict lines: `logs/third_gui_soak1.txt` to `soak3.txt`, `third_gui_1366.txt`,
+`third_gui_1280.txt`, `third_gui_wmnone.txt`, `third_nogui.txt`, `third_gui.txt`. All after
+the last edit of the product and the suites; none timed out, none was red.
+`test_ase_recreate_own_window_1933` was not run again in this pass (its last run is the
+close pass's; the status line it reads was not touched). The full regression was not run:
+it is the driver's.
+
 ## The family, last runs
 
 After the last edit of the product (the session window keeps its size while the line over

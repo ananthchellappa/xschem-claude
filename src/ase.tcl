@@ -30873,6 +30873,19 @@ proc ase::campaign_point_lines {sim state} {
   return $out
 }
 
+# The kinds as the Campaign Axis form's Kind picker shows them (the adapter's
+# labels, in the picker's order: by kind), for a cure that names them. A kind
+# with no label keeps its name. (Issue 1932, the third pass: the cure listed
+# the internal words.)
+proc ase::campaign_kind_labels {kinds} {
+  set out {}
+  foreach k [lsort [dict keys $kinds]] {
+    set l [string trim [ase::state_get [dict get $kinds $k] label]]
+    lappend out [expr {$l eq {} ? $k : $l}]
+  }
+  return $out
+}
+
 # ─── THE REFUSALS ───────────────────────────────────────────────────────────
 #
 # `{id verdict sentence fix}`, the shape the rest of this file already uses. A
@@ -30903,7 +30916,7 @@ proc ase::campaign_refusals {sim state} {
   }
   if {[ase::n_enabled_analyses $state] < 1} {
     lappend out [list noanalysis refuse "no analysis is enabled, so every shard\
- would run nothing" "enable at least one analysis"]
+ would run nothing" "enable one in Analyses > Choose\u2026"]
   }
   ## ⚠ 1469: A SEED THE SIMULATOR WILL NOT HONOUR. Re-evaluated here, not only at
   ## the dialog, for this proc's own reason: the runner and Re-run Point are
@@ -30916,7 +30929,8 @@ proc ase::campaign_refusals {sim state} {
     set lbl [ase::campaign_axis_label $a]
     if {![dict exists $kinds $kind]} {
       lappend out [list badkind refuse "'$kind' is not a campaign axis this\
- simulator can deliver" "choose one of: [join [lsort [dict keys $kinds]] {, }]"]
+ simulator can deliver" "choose one of the Kind picker's own:\
+ [join [ase::campaign_kind_labels $kinds] {, }]"]
       incr i ; continue
     }
     if {$lbl eq {}} {
@@ -30924,7 +30938,8 @@ proc ase::campaign_refusals {sim state} {
  column could not be labelled" "give the axis a name"]
     } elseif {[dict exists $seen $lbl]} {
       lappend out [list dupname refuse "two axes are both called '$lbl', so one\
- column would hide the other" "rename one of them"]
+ column would hide the other" "give one of them another Column name\
+ (Edit\u2026 in Simulation > Campaign\u2026)"]
     } else { dict set seen $lbl 1 }
     set vals {}
     if {[catch {ase::campaign_axis_values $a [ase::campaign_seed $state $sim] $i} vals]} {

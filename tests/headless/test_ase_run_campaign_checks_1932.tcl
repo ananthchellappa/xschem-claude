@@ -241,7 +241,7 @@ check "N5 a ticked campaign runs and says what it did before; a bench with no ca
 
 ## ── THE FORM AND THE RESULTS WINDOW ────────────────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: F1 F2 F3 F4 F5 F6 R1 R2 R3 R4 R5 R6 R10 R11 R9 R7 R8 the Campaign form and the Campaign Results window on a display (no DISPLAY)"
+  puts "skip: F1 F2 F3 F4 F5 F6 R1 R2 R3 R4 R5 R6 R10 R11 R12 R13 R14 R9 R7 R8 the Campaign form and the Campaign Results window on a display (no DISPLAY)"
 } else {
   ase::open_state glib bench ngspice_state1
   update
@@ -720,6 +720,138 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   check "R11 every value of the results table fits the box of its cell (the results\
  file's name is the longest), at the font the table has and with that font four points\
  larger" [list $r11a $r11b [expr {[llength [$rw.tv children {}]] > 1}]] {{} {} 1}
+
+  ## R12 to R14: THE WINDOW AND THE ROOM OF THE SCREEN (the third pass). The room is
+  ## the product's two procs, ase::ui::fit_room and ase::ui::fit_room_w, and this
+  ## suite answers for them, so the rows are the same on any screen: a room of
+  ## 1366x768 and one of 1280x720, then a large one.
+  proc t_room {wh} {
+    foreach p {fit_room fit_room_w} {
+      if {[llength [info commands ::ase::ui::${p}_product]]} {
+        catch {rename ::ase::ui::$p {}} ; rename ::ase::ui::${p}_product ::ase::ui::$p
+      }
+    }
+    if {$wh eq {}} { return }
+    lassign $wh W H
+    foreach p {fit_room fit_room_w} {
+      if {[llength [info commands ::ase::ui::$p]]} { rename ::ase::ui::$p ::ase::ui::${p}_product }
+    }
+    proc ::ase::ui::fit_room {top} [list return [list 0 [expr {$H - 48}]]]
+    proc ::ase::ui::fit_room_w {top} [list return [list 0 [expr {$W - 16}]]]
+  }
+  ## the buttons and the line above the table that are not wholly inside the
+  ## window and inside the room
+  proc t_out {} {
+    global rw
+    lassign [ase::ui::fit_room $rw] y0 y1
+    lassign [ase::ui::fit_room_w $rw] x0 x1
+    set tx [winfo rootx $rw] ; set ty [winfo rooty $rw]
+    set bad {}
+    foreach b [list $rw.btns.export $rw.btns.rerun $rw.btns.close $rw.run] {
+      if {![winfo exists $b] || ![winfo viewable $b]} { lappend bad "[winfo name $b]:hidden" ; continue }
+      set bx [winfo rootx $b] ; set by [winfo rooty $b]
+      set bw [winfo width $b] ; set bh [winfo height $b]
+      if {$bx < $tx || $by < $ty || $bx + $bw > $tx + [winfo width $rw] || $by + $bh > $ty + [winfo height $rw]} {
+        lappend bad "[winfo name $b]:outside the window"
+      } elseif {$bx < $x0 || $by < $y0 || $bx + $bw > $x1 || $by + $bh > $y1} {
+        lappend bad "[winfo name $b]:outside the room"
+      }
+    }
+    return $bad
+  }
+  ## the window against the room, read when it has settled
+  proc t_roomed {} {
+    global rw
+    update
+    t_until {expr {[t_out] eq {}}} 6000
+    update
+    lassign [ase::ui::fit_room $rw] y0 y1
+    lassign [ase::ui::fit_room_w $rw] x0 x1
+    set hsb [expr {[winfo exists $rw.hsb] && [winfo ismapped $rw.hsb]}]
+    set cols [$rw.tv cget -columns]
+    set id [lindex [$rw.tv children {}] 0]
+    catch {$rw.tv xview moveto 1} ; update
+    set bl [$rw.tv bbox $id [lindex $cols end]]
+    set last [expr {[llength $bl] == 4 && [lindex $bl 0] + [lindex $bl 2] <= [winfo width $rw.tv] + 1}]
+    catch {$rw.tv xview moveto 0} ; update
+    set bf [$rw.tv bbox $id [lindex $cols 0]]
+    set first [expr {[llength $bf] == 4 && [lindex $bf 0] >= 0 && [lindex $bf 0] < 4}]
+    return [list [t_out] [expr {[winfo width $rw] <= $x1 - $x0}] [expr {[winfo height $rw] <= $y1 - $y0}] \
+              $hsb $last $first [llength $cols]]
+  }
+  proc t_meas {n} {
+    global gkey
+    set ms {}
+    for {set i 1} {$i <= $n} {incr i} {
+      lappend ms [dict create name vout_average_over_the_whole_transient_$i kind avg enabled 1 analysis op target v(a)]
+    }
+    set st [ase::session_state $gkey]
+    dict set st measurements $ms
+    ase::session_update $gkey $st
+  }
+  ## R12: six long-named measurements, the window opened anew, a room of 1366x768
+  t_room {1366 768}
+  catch {destroy $rw}
+  t_meas 6
+  t_camp [list {kind var name rload values {7 8}}]
+  set r12run [t_ans ase::ui::camp_run $gkey]
+  update
+  ase::ui::campaign_results $gkey
+  t_until [list winfo ismapped $rw] 8000
+  set r12 [t_roomed]
+  puts "MEASURE R12 six long-named measurements, opened anew, room 1366x768: window [winfo width $rw]x[winfo height $rw], the table's columns ask [winfo reqwidth $rw.tv]"
+  check "R12 six long-named measurements, the results window opened anew in a room of\
+ 1366x768: Export…, Re-run Point, Close and the line above the table are wholly inside\
+ the window and the room, the window is no wider and no taller than the room, a\
+ scrollbar stands under the table, the last column comes into view scrolled to the\
+ right and the first is back scrolled to the left" $r12 {{} 1 1 1 1 1 10}
+  ## R13: a room of 1280x720; the window open on a run with no measurement, then
+  ## left open over the run that brings the six
+  t_room {1280 720}
+  catch {destroy $rw}
+  t_meas 0
+  set r13a [t_ans ase::ui::camp_run $gkey]
+  update
+  ase::ui::campaign_results $gkey
+  t_until [list winfo ismapped $rw] 8000
+  update
+  set r13before [list [expr {[winfo exists $rw.hsb] && [winfo ismapped $rw.hsb]}] [llength [$rw.tv cget -columns]]]
+  t_meas 6
+  set r13b [t_ans ase::ui::camp_run $gkey]
+  update
+  set r13 [t_roomed]
+  lassign [ase::ui::fit_room_w $rw] _x0 _x1
+  lassign [ase::ui::fit_room $rw] _y0 _y1
+  set r13edge [list [expr {[winfo rootx $rw] + [winfo width $rw] <= $_x1}] [expr {[winfo rooty $rw] + [winfo height $rw] <= $_y1}]]
+  puts "MEASURE R13 left open over the run that adds six measurements, room 1280x720: window [winfo width $rw]x[winfo height $rw] at [winfo rootx $rw],[winfo rooty $rw]"
+  check "R13 the results window open on a run with no measurement (no scrollbar under\
+ the table), left open over the run that brings six long-named ones, in a room of\
+ 1280x720: the buttons and the line are wholly inside the window and the room, the\
+ window is no larger than the room and its right and lower edges are inside it, the\
+ scrollbar stands under the table, and the last and the first column are reached by it" \
+    [list $r13before $r13 $r13edge] {{0 4} {{} 1 1 1 1 1 10} {1 1}}
+  ## R14: one measurement in a large room: the window is the size its rows ask for,
+  ## with no scrollbar under the table
+  t_room {4000 3000}
+  catch {destroy $rw}
+  t_meas 0
+  set st [ase::session_state $gkey]
+  dict set st measurements [list [dict create name vbg kind avg enabled 1 analysis op target v(a)]]
+  ase::session_update $gkey $st
+  set r14a [t_ans ase::ui::camp_run $gkey]
+  update
+  ase::ui::campaign_results $gkey
+  t_until [list winfo ismapped $rw] 8000
+  update ; update idletasks
+  t_until {expr {[winfo width $::rw] == [winfo reqwidth $::rw]}} 4000
+  puts "MEASURE R14 one measurement, a large room: window [winfo width $rw]x[winfo height $rw] (asked [winfo reqwidth $rw]x[winfo reqheight $rw])"
+  check "R14 one measurement in a large room: the window is as large as its rows ask\
+ for, nothing stands under the table, and the buttons and the line are in view" \
+    [list [expr {[winfo width $rw] == [winfo reqwidth $rw]}] [expr {[winfo height $rw] == [winfo reqheight $rw]}] \
+          [expr {[winfo exists $rw.hsb] && [winfo ismapped $rw.hsb]}] [t_out]] {1 1 0 {}}
+  t_room {}
+  catch {destroy $rw}
+  t_meas 0
 
   ## R9: A CAMPAIGN STOPPED OVER AN EARLIER RUN. Three points are run to the end;
   ## then the same campaign is run again and stopped after its first point (the
