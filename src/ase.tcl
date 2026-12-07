@@ -22549,6 +22549,20 @@ proc ase::op_cards_unsaved_why {sheet} {
   return {}
 }
 
+# Issue 1947: THE SAME REASON IN THE ROOM THE CAMPAIGN FORM'S NOTE HAS. The
+# sentence above, whole, made that form taller than a 1366x768 screen in the
+# user's fonts (its OK and Cancel row left the screen: measured). So the form
+# gets the cause, what a designer will see and the cure, in the form's own
+# words: Run Campaign writes the netlist anew, so the sheet saved first is the
+# whole cure there. {} when no reason stands for `sheet`.
+proc ase::op_cards_unsaved_note {sheet} {
+  if {[ase::op_cards_unsaved_why $sheet] eq {}} { return {} }
+  return "campaign: the last netlist of [file tail $sheet] has no device OP save\
+ cards (the sheet has unsaved edits that no autosave file holds), and the OP\
+ values of every point then read blank. Save the sheet (File > Save) first: Run\
+ Campaign then writes the netlist with the cards"
+}
+
 # Does the design buffer carry unsaved edits? Exactly `xschem get modified`,
 # normalised to 1/0 and safe when the command is unavailable.
 # (Since issue 1938 ase::op_cards_capture no longer asks it: a bench with
@@ -28890,6 +28904,10 @@ proc ase::session_adopt {key newpath} {
 proc ase::session_load {key} {
   variable sessions
   if {![dict exists $sessions $key]} { return 0 }
+  ## issue 1947: not under a campaign of THIS session (a script is told why, as
+  ## ase::run is); another session's campaign does not stand in the way
+  set cbusy [ase::campaign_busy [dict get $sessions $key state] loadstate $key]
+  if {$cbusy ne {}} { return -code error $cbusy }
   set st [ase::state_load [dict get $sessions $key path]]
   dict set sessions $key state $st
   dict set sessions $key saved $st
@@ -28903,6 +28921,10 @@ proc ase::session_load {key} {
 proc ase::session_revert {key} {
   variable sessions
   if {![dict exists $sessions $key]} { return 0 }
+  ## issue 1947: not under a campaign of THIS session (a script is told why, as
+  ## ase::run is); another session's campaign does not stand in the way
+  set cbusy [ase::campaign_busy [dict get $sessions $key state] revert $key]
+  if {$cbusy ne {}} { return -code error $cbusy }
   dict set sessions $key state [dict get $sessions $key saved]
   catch {ase::result_sel_forget $key}   ;# issue 1705: the view derives anew
   ase::session_notify_fire $key
@@ -32154,6 +32176,14 @@ proc ase::campaign_blocking {state entry {session {}}} {
   if {$session eq {}} { catch {set session [ase::session_holding $state]} }
   dict for {tok e} $campaign_live {
     set mine [expr {$session ne {} && $session eq [dict get $e session]}]
+    ## ISSUE 1947: A STATE LOADED OR PUT BACK IS REFUSED IN THE CAMPAIGN'S OWN
+    ## SESSION ONLY. Measured on the code before: the load never disturbed the
+    ## campaign, and in ANOTHER session it worked cleanly; in the campaign's
+    ## own session it left the Campaign form on the old campaign, Campaign
+    ## Results on the loaded state's empty run directory, and the next Run
+    ## Campaign wrote the old axes into the loaded state. So another session
+    ## loads as before, with nothing said.
+    if {!$mine && $entry in {loadstate revert}} { return {} }
     return [dict set e mine $mine]
   }
   return {}
@@ -32176,6 +32206,9 @@ proc ase::campaign_busy_refusal {live entry} {
     existing { set so {Run starts nothing}             ; set again {press Run again} }
     campaign { set so {a second campaign cannot start} ; set again {press Run Campaign again} }
     netlist  { set so {no netlist can be written}      ; set again {ask for the netlist again} }
+    loadstate { set so {the state is not loaded}       ; set again {ask for Load State again} }
+    revert   { set so {the state is not put back}      ; set again {ask for it again} }
+    viewer   { set so {the Waveform Viewer is not opened} ; set again {ask for Waveform Viewer again} }
     default  { set so {no point can be re-run}         ; set again {press Re-run Point again} }
   }
   ## THE SECOND PASS: `Stop` IS NAMED ONLY WHERE IT CAN BE PRESSED, for a

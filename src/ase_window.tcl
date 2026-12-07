@@ -9154,6 +9154,7 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   }
   ## issue 1908: whether this call is the one that opens the viewer
   set opened [expr {[wviewer::window_for $key] eq {} ? 1 : 0}]
+  if {[ase::ui::viewer_refused $key 0]} { return 0 }   ;# issue 1947: a campaign's point is waited for (a notice)
   if {![wviewer::open $key]} {
     catch {::ase::echo "ase: cannot open the waveform viewer for $key" error}
     return 0
@@ -9797,6 +9798,7 @@ proc ase::ui::pd_shown {key rf an vcds} {
 proc ase::ui::pd_finish {key an first second} {
   set h "ase: Plot Difference ([ase::diff_word $an])"
   set what "[ase::diff_net $second] minus [ase::diff_net $first]"
+  if {[ase::ui::viewer_refused $key 0]} { return 0 }   ;# issue 1947: a campaign's point is waited for (a notice)
   if {![wviewer::open $key]} {
     catch {::ase::echo "$h — $what not plotted: cannot open the waveform viewer for $key;\
  open it from the session's ASE-L window (the ~ button), then press the key again" error}
@@ -10462,11 +10464,53 @@ proc ase::ui::open_viewer {key} {
   ## window which disappeared soon" -- with nothing in the log to say which arm
   ## ran. Still caught, because a viewer failure must not take the ASE-L window
   ## down with it, but now REPORTED.
+  ## ISSUE 1947: A VIEWER THAT IS NOT OPEN IS NOT OPENED WHILE A CAMPAIGN'S POINT
+  ## IS WAITED FOR (ase::ui::viewer_refused): the session window says why and
+  ## to ask again. A viewer that is open is raised as before, and between two
+  ## points the viewer opens as before.
+  if {[ase::ui::viewer_refused $key]} { return 0 }
   if {[catch {wviewer::open $key} err]} {
     catch {::ase::echo "ase: the waveform viewer could not be opened: $err" error}
     return 0
   }
+  catch {ase::ui::camp_said_done $key viewer}   ;# issue 1947: its own sentence
   return 1
+}
+# ISSUE 1947 -- THE ONE QUESTION OF EVERY DOOR THAT WOULD OPEN A SESSION'S VIEWER:
+# 1, with the sentence said in that session's window (ase::ui::camp_busy), when
+# the viewer is not open, a campaign is under way and the editor is busy with
+# one of its points. The viewer's window is a window of the editor; opened
+# then, it came up and a background error said `cannot switch to the viewer
+# window (context busy)` (wviewer::with_edit on a refused wviewer::switch_ctx,
+# which the editor refuses for as long as its busy count is raised). Asked by
+# Tools > Waveform Viewer and the `~` button (ase::ui::open_viewer), the Plot
+# button and a run's end (ase::ui::auto_plot), the end of a Direct Plot pick
+# (ase::ui::dp_finish) and a session opened with its viewer saved open
+# (ase::ui::viewer_restore). 0 in every other case, and nothing is said:
+# between two points (the editor is not busy) the viewer opens as before.
+# `pressed` 1 is an entry a hand pressed for the viewer (Tools > Waveform
+# Viewer, the `~` button): a refusal, `Status: Error` in a session where
+# nothing runs. `pressed` 0 is every other door (a run's end, the end of a
+# pick, a state loaded or a session opened with its viewer saved open): a
+# NOTICE, the sentence alone, the status word and its colour left as they are.
+# Measured on the code before, by a hand's road in the user's form with the
+# editor busy at that instant: each of those doors put the viewer up and
+# raised the error twice; with the editor not busy each opens the viewer, and
+# does so now.
+proc ase::ui::viewer_refused {key {pressed 1}} {
+  if {[ase::ui::viewer_is_open $key]} { return 0 }
+  set sem 0
+  catch {set sem [xschem get semaphore]}
+  if {![string is integer -strict $sem] || $sem == 0} { return 0 }
+  return [expr {[ase::ui::camp_busy $key viewer [expr {$pressed ? 0 : 1}]] ne {}}]
+}
+# 1 when the session's Waveform Viewer window is on the screen's list (issue 1947).
+proc ase::ui::viewer_is_open {key} {
+  set top {}
+  catch {
+    if {[dict exists $::wviewer::windows $key]} { set top [dict get $::wviewer::windows $key top] }
+  }
+  return [expr {$top ne {} && [winfo exists $top]}]
 }
 
 # ===========================================================================
@@ -21085,6 +21129,10 @@ proc ase::ui::state_views {lib cell} {
 proc ase::ui::load_state_dialog {key} {
   variable wins
   if {![dict exists $wins $key]} { return }
+  ## issue 1947: not while a campaign of THIS session is under way: the session
+  ## window says why, before anything is picked (ase::ui::camp_busy; another
+  ## session's campaign does not stand in the way: ase::campaign_blocking)
+  if {[ase::ui::camp_busy $key loadstate] ne {}} { return }
   set w [dict get $wins $key].loadst
   catch {destroy $w}
   toplevel $w
@@ -21204,6 +21252,10 @@ proc ase::ui::load_state_ok {key} {
   if {![dict exists $wins $key]} { return }
   set w [dict get $wins $key].loadst
   if {![winfo exists $w]} { return }
+  ## issue 1947: a browser that was up when this session's campaign started. OK closes it,
+  ## as it does when it loads, and the session window says why nothing was
+  ## loaded; no question about unsaved edits is asked first
+  if {[ase::ui::camp_busy $key loadstate] ne {}} { destroy $w ; return }
   set lib  [ase::ui::lb_sel $w.pw.lib.lb]
   set cell [ase::ui::lb_sel $w.pw.cell.lb]
   set view [ase::ui::lb_sel $w.pw.view.lb]
@@ -21239,6 +21291,10 @@ proc ase::ui::load_state_ok {key} {
 # untouched, so the dirty marker appears whenever the import differs from
 # the session's own file. No session retargeting, no key juggling.
 proc ase::ui::do_load_state_from {key path} {
+  ## issue 1947: THE ONE WORKER OF EVERY ROAD (the browser's OK, the OK of the
+  ## question about unsaved edits, a script), so nothing of a state is loaded
+  ## under a campaign of this session: asked before the file is read
+  if {[ase::ui::camp_busy $key loadstate] ne {}} { return 0 }
   if {[catch {ase::state_load $path} st]} {
     catch {::ase::echo $st error}
     return 0
@@ -21267,6 +21323,7 @@ proc ase::ui::do_load_state_from {key path} {
   # the viewer; open 0 / absent leaves an already-open viewer exactly as it
   # is (minimal contract arm — viewer_restore gates internally)
   ase::ui::viewer_restore $key
+  catch {ase::ui::camp_said_done $key loadstate}   ;# issue 1947: its own sentence
   return 1
 }
 
@@ -21892,6 +21949,7 @@ proc ase::ui::viewer_restore {key} {
   set st [ase::session_state $key]
   set vd [ase::state_get $st viewer]
   if {[ase::state_get $vd open 0] ne {1}} { return 0 }
+  if {[ase::ui::viewer_refused $key 0]} { return 0 }   ;# issue 1947: a campaign's point is waited for (a notice)
   # --- R604 / R201: THE RESOLVER, NOT A SECOND COPY OF IT ------------------
   # doc/claude/specs/results_selection.md section 4. This block used to
   # implement the `ok` and `invalid` arms BY HAND — absolute-ise a relative
@@ -22222,11 +22280,13 @@ proc ase::ui::save_state {key} {
   ase::session_save $key
 }
 proc ase::ui::load_state {key} {
+  if {[ase::ui::camp_busy $key loadstate] ne {}} { return 0 }   ;# issue 1947
   ase::session_load $key
   ase::ui::populate $key
   ase::ui::outputs_tab $key measures
 }
 proc ase::ui::revert_state {key} {
+  if {[ase::ui::camp_busy $key revert] ne {}} { return 0 }   ;# issue 1947
   ase::session_revert $key
   ase::ui::sim_enter $key   ;# issue 1762
   ase::ui::populate $key
@@ -22543,6 +22603,11 @@ proc ase::ui::nocards_show {key} {
   variable nocards
   set why {}
   catch {set why [ase::op_cards_unsaved_why [ase::ui::design_path $key]]}
+  ## issue 1947 (the join): the Campaign form follows the no-cards REASON, kept apart
+  ## from the line shown, which since issue 1950 can hold a second sentence
+  variable nocardswhy
+  set had [expr {[info exists nocardswhy($key)] ? $nocardswhy($key) : {}}]
+  set nocardswhy($key) $why
   ## issue 1950: the notice of a `Run` that went ahead without a block's unsaved
   ## edits (ase::ui::runstale_why) stands on the same line, by the same rule:
   ## with both true the line holds both sentences, each on lines of its own
@@ -22557,6 +22622,9 @@ proc ase::ui::nocards_show {key} {
     if {[ase::ui::nocards_standing $key]} { catch {ase::ui::status_why $key {}} }
     unset nocards($key)
   }
+  ## issue 1947: an open Campaign form follows the notice both ways, when it
+  ## comes and when it goes (ase::ui::camp_note_notice)
+  if {$why ne $had} { catch {ase::ui::camp_note_notice $key} }
   return $why
 }
 # ISSUE 1950 -- THE NOTICE OF A `Run` THAT WENT AHEAD WITHOUT A BLOCK'S UNSAVED
@@ -22654,6 +22722,22 @@ proc ase::ui::runstale_lift {key} {
   variable runstale
   if {![info exists runstale($key)]} { return 0 }
   ase::ui::runstale_refresh
+  return 1
+}
+# ISSUE 1947 -- AN OPEN CAMPAIGN FORM FOLLOWS THE NOTICE (issue 1940's rule for
+# the form: it follows what changes under it without being closed). The form's
+# note is written when the form is brought up to date; a netlist asked from
+# the session window (Netlist > Recreate) with the form up changed the reason
+# and not the note. Asked only when the reason came, went or changed
+# (ase::ui::nocards_show), so nothing else of the note moves at a change of the
+# status: the note is written anew, and a refusal of `Run Campaign` that stood
+# as its first line (ase::ui::camp_note_refused) is put back over it.
+proc ase::ui::camp_note_notice {key} {
+  variable campnote
+  set w [ase::ui::camp_win $key]
+  if {$w eq {} || ![winfo exists $w.note]} { return 0 }
+  ase::ui::camp_note $key
+  if {[info exists campnote($key)]} { ase::ui::camp_note_refused $key $campnote($key) }
   return 1
 }
 # 1 when the line over the status bar is the notice ase::ui::nocards_show put
@@ -23577,7 +23661,11 @@ proc ase::ui::auto_plot {key {why user}} {
     return
   }
   set wasup [expr {[wviewer::window_for $key] ne {}}]
+  ## issue 1947: a campaign's point is waited for. The `~` button is a press
+  ## (a refusal); a run's end is a notice over the run's own word
+  if {[ase::ui::viewer_refused $key [expr {$run ? 0 : 1}]]} { return }
   if {![wviewer::open $key]} { return }
+  catch {ase::ui::camp_said_done $key viewer}   ;# issue 1947: the plot is made: its sentence goes
   set rf [ase::last_rawfile $key]
   if {$pf ne {}} { set rf $pf }
   if {$rf eq {}} {
@@ -26485,9 +26573,23 @@ proc ase::ui::camp_note {key {st {}}} {
   foreach r [ase::ui::camp_refusals $key $st] {
     lappend lines [ase::ui::camp_refusal_line $r]
   }
+  set nref [llength $lines]
   if {![llength $lines]} {
     foreach n [ase::ui::camp_notes $key $st] { lappend lines $n }
   }
+  ## ISSUE 1947: THE NOTICE OF A NETLIST WRITTEN WITHOUT ITS DEVICE OP SAVE CARDS
+  ## (issue 1938) IS SAID HERE TOO, after what stops a Run and before the
+  ## notes. It stood over the session window's status bar alone, which this
+  ## form covers in the user's layout, and `Run Campaign` was pressed here: a
+  ## campaign of many points then ran with every point's OP values blank and
+  ## nothing in the form said so. Core's words for this form
+  ## (ase::op_cards_unsaved_note: the cause, what will be seen, the cure; the
+  ## whole sentence made the form taller than a small screen); asked of its
+  ## cause at every repaint of the note, so it goes when a netlist of the
+  ## sheet has its cards. Nothing is refused: the campaign runs.
+  set nc {}
+  catch {set nc [ase::op_cards_unsaved_note [ase::ui::design_path $key]]}
+  if {$nc ne {}} { set lines [linsert $lines $nref $nc] }
   ## ISSUE 1928: with no axis the sentence that names the cure is ALWAYS there
   ## (it used to give way to a refusal of the seed, and then nothing said why
   ## the box above does not answer); above it, that the form took the tick off.
@@ -27334,8 +27436,9 @@ proc ase::ui::camp_refusal_text {r} {
 # the Campaign form is opened again, and knows nothing of another session.
 # Nothing that runs is touched: the campaign goes on to its last point and
 # sets the status itself when it ends.
-proc ase::ui::camp_busy {key entry} {
+proc ase::ui::camp_busy {key entry {notice 0}} {
   variable campsaid
+  variable campsaid_by
   ase::ui::camp_form_sync
   set why {}
   catch {set why [ase::campaign_busy [ase::session_state $key] $entry $key]}
@@ -27344,11 +27447,63 @@ proc ase::ui::camp_busy {key entry} {
   ## which notes the word, the colour and the line the bar shows before the
   ## sentence goes up (issue 1940's rule), for ase::ui::camp_busy_lift. A second
   ## refused press keeps what the first one noted.
-  ase::ui::entry_refused $key $why
+  ## ISSUE 1947: Load State and Tools > Waveform Viewer start no run and fail
+  ## none, so in a session whose own run or campaign goes on they leave the
+  ## status word to it (ase::ui::camp_busy_line): the sentence alone goes up.
+  ## THE THIRD PASS: `notice` 1 IS A DOOR NOBODY PRESSED (a run's end, the end
+  ## of a pick, a viewer saved open in a state that is loaded or opened): the
+  ## sentence alone, in any session. A load that worked and a run that ended
+  ## well keep their word and colour; `Error` is for an entry a hand pressed.
+  if {$notice || ($entry in {loadstate revert viewer} && [ase::ui::status_resting $key] eq {running})} {
+    ase::ui::camp_busy_line $key $why
+  } else {
+    ase::ui::entry_refused $key $why
+  }
   set campsaid($key) $why
+  set campsaid_by($key) $entry
   return $why
 }
-namespace eval ase::ui { variable campsaid ; array set campsaid {} }
+namespace eval ase::ui {
+  variable campsaid ; array set campsaid {}
+  variable campsaid_by ; array set campsaid_by {}
+}
+# ISSUE 1947 -- THE SENTENCE OVER THE STATUS BAR, THE STATUS WORD LEFT AS IT IS.
+# What ase::ui::entry_refused does, without `Status: Error`: the Command window
+# is told, the word, the colour and the line the bar shows are noted (issue
+# 1940's `statwas`, so ase::ui::camp_busy_lift and ase::ui::status_back give
+# them back), and the sentence goes up. For an entry pressed in a session
+# whose run goes on and which that run does not concern.
+proc ase::ui::camp_busy_line {key msg} {
+  variable wins
+  variable statwas
+  catch {::ase::echo $msg error}
+  set up {}
+  catch {set up [ase::ui::status_why_up $key]}
+  if {[ase::ui::status_mine $key]} {
+    lset statwas($key) 0 $msg
+  } else {
+    unset -nocomplain statwas($key)
+    catch {
+      set seg [dict get $wins $key].status.stat
+      set statwas($key) [list $msg [$seg cget -text] [$seg cget -background] $up]
+    }
+  }
+  catch {ase::ui::status_why $key $msg}
+  return $msg
+}
+# ...and when the entry next works, the sentence IT put up is taken down with
+# what the bar showed given back (ase::ui::status_back). Another entry's
+# sentence, and a sentence something has replaced meanwhile, is left alone.
+proc ase::ui::camp_said_done {key entry} {
+  variable campsaid
+  variable campsaid_by
+  if {![info exists campsaid($key)] || ![info exists campsaid_by($key)]} { return 0 }
+  if {$campsaid_by($key) ne $entry} { return 0 }
+  set why $campsaid($key)
+  unset campsaid($key) ; unset campsaid_by($key)
+  if {[ase::ui::status_why_up $key] ne $why} { return 0 }
+  return [ase::ui::status_back $key]
+}
 # ...and when what was under way has ended, the line goes from every session
 # window that still shows it: "a campaign ... is running" is then no longer
 # true. The session that ran sets its own status after this; another session's
@@ -27362,6 +27517,7 @@ proc ase::ui::camp_busy_lift {} {
   foreach k [array names campsaid] {
     set why $campsaid($k)
     unset campsaid($k)
+    unset -nocomplain ::ase::ui::campsaid_by($k)
     ## the label's own text, mapped or not (the second pass: a window that
     ## was minimized when the campaign ended kept the line; the reader that
     ## rows use, ase::ui::status_why_text, answers nothing for one)

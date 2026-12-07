@@ -2301,6 +2301,78 @@ startup_quiz::add campaign-refuses-other-runs {
                [ase::campaign_busy_text [ase::campaign_busy_refusal {what campaign dir /r session k n 2 reasons {} form 1 mine 1} run]]]
          && [ase::ui::lbl_netlist_and_run] eq {Netlist and Run}}
 }
+# Issue 1947. Three things a designer meets while a campaign runs.
+startup_quiz::add campaign-load-state-says-why {
+  type mc  kind howto  topic {ASE-L during a campaign}
+  q   {An ASE-L campaign is running (Simulation > Campaign...). You press Session >
+       Load State in that session's window. What happens?}
+  a   {{No state is loaded: a line over the status bar says a campaign is running, and to ask again when it ended}
+       {The picked state is loaded under the campaign, after a question about unsaved edits}
+       {The campaign is stopped and the state is loaded}
+       {The state is loaded by itself when the campaign has ended}}
+  ok  0
+  why {A state loaded now would leave the Campaign form and Campaign Results on
+       the campaign that runs and the session on another state. So Load State brings no
+       browser up, and one that was already up loads nothing on OK. The status word
+       stays Running. Ask again when the campaign has ended. Another session of the
+       same xschem loads as before.}
+  proof {[P_body ::ase::ui::load_state_dialog {ase::ui::camp_busy $key loadstate}]
+         && [P_body ::ase::ui::load_state_ok {ase::ui::camp_busy $key loadstate}]
+         && [P_body ::ase::ui::do_load_state_from {ase::ui::camp_busy $key loadstate}]
+         && [P_body ::ase::session_load {loadstate $key}]
+         && [P_body ::ase::ui::camp_busy {ase::ui::camp_busy_line $key $why}]
+         && [P_body ::ase::campaign_blocking {if {!$mine && $entry in {loadstate revert}} { return {} }}]
+         && [string match {ase: a campaign of this session is running, so the state is not loaded now: wait for it to end, or press Stop in Simulation > Campaign*, then ask for Load State again} \
+               [ase::campaign_busy_text [ase::campaign_busy_refusal {what campaign dir /r session k n 2 reasons {} form 1 mine 1} loadstate]]]
+         && [P_has src/ase_window.tcl "add command -label {Load State}"]}
+}
+startup_quiz::add campaign-viewer-says-why {
+  type mc  kind howto  topic {ASE-L during a campaign}
+  q   {A point of an ASE-L campaign is being simulated. You press Tools > Waveform
+       Viewer in a session window whose viewer is not open. What happens?}
+  a   {{No viewer opens: a line over the status bar says a campaign is running, and to ask again when it ended}
+       {The viewer comes up with an error about a busy context}
+       {The viewer opens, and the campaign waits until it is closed}
+       {The campaign is stopped first}}
+  ok  0
+  why {The viewer's window is a window of the editor, which is busy while a point
+       is simulated. The session window says why; so do the ~ button and the end of a
+       Direct Plot. A viewer that is open is raised as before, and between two points
+       it opens as before. Tools > OP Analyzer is not held back: it works during a
+       campaign as without one.}
+  proof {[P_body ::ase::ui::open_viewer {ase::ui::viewer_refused $key}]
+         && [P_body ::ase::ui::auto_plot {ase::ui::viewer_refused $key}]
+         && [P_body ::ase::ui::dp_finish {ase::ui::viewer_refused $key}]
+         && [P_body ::ase::ui::viewer_refused {ase::ui::camp_busy $key viewer}]
+         && [P_body ::ase::ui::viewer_refused {xschem get semaphore}]
+         && [P_body ::ase::ui::viewer_refused {ase::ui::viewer_is_open $key}]
+         && ![P_has src/opa_window.tcl {ase::campaign}]
+         && [string match {ase: a campaign of this session is running, so the Waveform Viewer is not opened now: wait for it to end, or press Stop in Simulation > Campaign*, then ask for Waveform Viewer again} \
+               [ase::campaign_busy_text [ase::campaign_busy_refusal {what campaign dir /r session k n 2 reasons {} form 1 mine 1} viewer]]]
+         && [ase::ui::lbl_waveform_viewer] eq {Waveform Viewer}}
+}
+startup_quiz::add campaign-form-says-no-op-cards {
+  type mc  kind howto  topic {ASE-L during a campaign}
+  q   {The last netlist of a bench was written without its device OP save cards (the
+       sheet has unsaved edits and the autosave is off). You open Simulation >
+       Campaign... and press Run Campaign. Where do you read about the cards?}
+  a   {{As the first line of the Campaign form's note and over the session window's status bar; the campaign runs}
+       {Only in the Command window}
+       {Nowhere: Run Campaign stays greyed until the sheet is saved}
+       {In a box that must be answered before every point}}
+  ok  0
+  why {The notice says that the OP values of every point then read blank, and the
+       cure: save the sheet (File > Save) first; Run Campaign then writes the netlist
+       with the cards. A campaign of many points is where that costs most, so the form
+       where Run Campaign is pressed says it too. Nothing is refused; the notice goes
+       when a netlist of the sheet has its cards.}
+  proof {[P_body ::ase::ui::camp_note {ase::op_cards_unsaved_note [ase::ui::design_path $key]}]
+         && [P_proc ::ase::op_cards_unsaved_why]
+         && [P_body ::ase::op_cards_unsaved_note {Save the sheet (File > Save) first}]
+         && [P_body ::ase::ui::nocards_show {ase::op_cards_unsaved_why}]
+         && [P_body ::ase::ui::nocards_show {ase::ui::camp_note_notice $key}]
+         && [P_body ::ase::op_cards_capture {Save the sheet (File > Save), then}]}
+}
 # Issue 1940. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add campaign-form-follows-analyses {
   type tf  kind myth  topic {ASE-L campaigns}

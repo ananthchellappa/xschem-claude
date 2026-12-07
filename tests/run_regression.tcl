@@ -322,8 +322,16 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
+                 "headless/test_ase_campaign_says_why_1947" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_campaign_says_why_1947` IS IN BOTH LISTS, registered in the change
+## that creates it (issue 1947: while a campaign runs, Load State of its own session and a
+## Waveform Viewer that is not open say why they do nothing, and the Campaign form's note
+## carries the notice about missing device OP save cards). This arm runs what needs no
+## window: the sentences, a script's calls during a point and between two points, another
+## session's load. The rows that press the form and the windows' menus print one `skip:`
+## line here and run on the display arm.
 ## `headless/test_ase_campaign_while_running_1939` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1939: while a campaign runs, Netlist and Run, Run and a
 ## second campaign are refused; the index file says `-` for a point that did not run; a
@@ -1724,6 +1732,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
+                 "headless/test_ase_campaign_says_why_1947" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_ase_wheel_over_dropdown_1934" \
                  "headless/test_ase_campaign_form_follows_1940" \
