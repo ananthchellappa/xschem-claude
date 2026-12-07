@@ -652,8 +652,18 @@ and the input-binding table already do everything the RMB path needs).
   of ten (a sweep of 1 to 1e6 is 0 to 6). The doors convert: the fields of
   the dialog read ten to the stored power (`wviewer::axes_shown` over
   `wviewer::axes_raw`, spelled by `wviewer::log_val`: the shortest number
-  that reads back as the same power to the last bit, `1e3` for 3 and all
-  the figures it takes for an end the engine zoomed to), and an end typed
+  that reads back as the same power to the last bit, `1e3` for 3; A FIELD
+  HOLDS EIGHT FIGURES since issue 1942, `wviewer::field_num`: the value of
+  an end the engine zoomed to took up to seventeen, and so did an end of a
+  linear axis a wheel step or a pan worked out; more than eight only where
+  eight cannot tell the two ends of an axis apart, then as many as it takes
+  for the two texts to differ, `wviewer::field_pair`; a linear field keeps
+  the notation of the stored number, written out or with its exponent,
+  `wviewer::num_out`, a logarithmic one the viewer's spelling;
+  `wviewer::axes_ok` hands a field nobody typed in on as the stored number
+  behind it, on a logarithmic and on a linear axis, and a field typed to say
+  what the other field of its axis shows as that other end, so the two are
+  refused as equal), and an end typed
   there, with or without a suffix, is stored as its power
   (`wviewer::log_read`, `wviewer::log_pow`). Zero and a negative number are
   refused (`logneg`): `X min: '0' cannot be a limit of a logarithmic axis,
@@ -691,7 +701,8 @@ and the input-binding table already do everything the RMB path needs).
   gives an X window named for one strip to the strips of its subwindow that
   the command does not name (`wviewer::zoom_wins_shared`). EACH STRIP IN ITS
   OWN UNIT (after landing): a subwindow may hold a logarithmic and a linear
-  X (Split Strip on an AC plot), and what is shared is the WINDOW, not the
+  X (Log X ticked or unticked for one strip of it; until issue 1942 Split
+  Strip on an AC plot made one), and what is shared is the WINDOW, not the
   stored numbers: `wviewer::shared_graphs`, `wviewer::sharedx_keep`,
   `wviewer::axes_write`, `wviewer::apply_range` and
   `wviewer::zoom_wins_shared` hand a strip of the other scale the first
@@ -3655,6 +3666,38 @@ acts on the **target** strip (the one carrying the active bar — a menubar entr
 has no pointer position to resolve). Returns the NUMBER of **new** strips — which
 with reuse may be **0**, still a success — `{}` plus a CIW error on a refusal.
 
+- **THE STRIPS A SPLIT MAKES TAKE THE AXIS KIND OF THE STRIP THEY ARE SPLIT FROM**
+  (issue 1942, the user's answer of 2026-12-06). A strip the command MAKES for
+  a trace takes Log X and the unit its Y reads in (`yunit`) of the strip the
+  trace leaves, and with the scale the same its X window
+  (`wviewer::move_trace_in_graphs`, `born`; `wviewer::split_graph_in_graphs`,
+  `kind`): Split Strip by any door, and Move to Separate Strip. A strip split
+  from a Bode plot is logarithmic too; before, it kept the linear X it was
+  made with, and the subwindow held one strip of each scale by itself. Log Y
+  is not taken. AN EMPTY STRIP THE COMMAND USES INSTEAD OF MAKING ONE is treated
+  as the strip it makes when nobody has set an axis of it
+  (`wviewer::strip_untouched`: Log X and Log Y off, no Y unit, told by
+  comparison with what `wviewer::empty_graph` gives, so a default wanted on
+  purpose cannot be told): Graph > Add Graph, then Split Strip, gives
+  logarithmic strips. A used strip on which something is set keeps exactly
+  that. A TRACE MOVED ONTO AN EMPTY STRIP THAT EXISTS (`wviewer::move_trace`,
+  a drop) leaves that strip's ticks as they are, as before the issue, and so
+  does a strip that already holds a trace, so a subwindow of two kinds made on purpose
+  (Log X unticked for one strip in Graph > Axes... with Shared X Axis off)
+  stays one.
+  THE LAST WORD `kind2` (`wviewer::born_rule`) is the mark of that rule at
+  `wviewer::split_strip` and `wviewer::move_trace_to_new_strip`: the menus
+  give it and the line written then carries it; it may stand in the place of
+  a token that is left out (`wviewer::born_args`). `kind` is the rule as the
+  second pass of the issue wrote it for one evening (made strips only), kept
+  so that such a line is given again as it ran. Without a word the command typed
+  by hand does what the menu does, and READ FROM A FILE (`wviewer::read_from`:
+  Tools > Replay action log..., a script) it runs as before the issue and writes
+  the line without the word, so a session log of any age is given again to
+  the picture it was written on; one line says so once for a file
+  (`wviewer::born_note`). Rows and a log written before the issue:
+  `tests/headless/test_wave_split_keeps_axis_kind_1942.tcl`,
+  `tests/headless/wave_split_1942/`.
 - **Decision D-F**: node 0 **keeps** the original strip; the remaining drawn
   traces get strips directly **below** it, in order — a strip reading `a, b, c`
   becomes three strips reading `a, b, c` top to bottom. A full split, not a

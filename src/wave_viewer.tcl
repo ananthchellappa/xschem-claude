@@ -12664,7 +12664,8 @@ proc wviewer::drawn_refresh {token {only {}}} {
 #
 # IN ITS OWN UNIT (issue 1930, after landing). A stored end is a power of ten
 # on a strip with Log X and the value on a linear one, and one subwindow can
-# hold both (Graph > Split Strip on an AC plot gives the new strip a linear
+# hold both (Log X ticked or unticked for one strip of it; until issue 1942
+# Graph > Split Strip on an AC plot made one by giving the new strip a linear
 # X). A strip whose X scale is not the first strip's takes the first strip's
 # WINDOW, not its numbers (wviewer::x_unit): 3 to 6 on the logarithmic first
 # strip is 1e3 to 1e6 on a linear strip below it. Handed the numbers, a linear
@@ -13719,7 +13720,12 @@ proc wviewer::remap_sel_after_trace_delete {sel doomed} {
 # nothing is rebuilt field by field. The SELECTION (`hilight_wave` + `sel_waves`,
 # the C-written bold markers, issue 0175) is remapped on BOTH graphs, because it
 # is stored per graph in node-index space and both index spaces shift.
-proc wviewer::move_trace_in_graphs {graphs from_gi from_ti to_gi} {
+#
+# `born` 1 (issue 1942): strip `to_gi` was MADE for this trace by the command
+# that moves it (Split Strip, Move to Separate Strip), and takes the axis kind
+# of the strip the trace leaves; see the empty destination below. 0 for every
+# other move, a strip that existed before included: that strip keeps its own.
+proc wviewer::move_trace_in_graphs {graphs from_gi from_ti to_gi {born 0}} {
   set n [llength $graphs]
   foreach v [list $from_gi $from_ti $to_gi] {
     if {![string is integer -strict $v]} { return $graphs }
@@ -13768,7 +13774,27 @@ proc wviewer::move_trace_in_graphs {graphs from_gi from_ti to_gi} {
   # on the whole sweep beside a zoomed source, and the next strip plotted joined
   # the one stored window (user report 2026-11-23). Another subwindow or
   # another X scale is another axis: blank, fitted.
+  #
+  # A STRIP BORN FROM A STRIP TAKES ITS AXIS KIND (`born`; issue 1942, the
+  # user's answer of 2026-12-06: "Split Strip gives the new strip the axis
+  # kind of the strip it was split from"): Log X as the source has it, and
+  # the unit its Y reads in (`yunit`: a strip has one when every trace of it
+  # shares it, so the trace that leaves has the source's). Before, the strip
+  # kept the linear X it was made with, so a split of a Bode plot and Move to
+  # Separate Strip there each left a linear strip beside the logarithmic one:
+  # one subwindow, two X scales, by itself. With the scale the same, the strip
+  # takes the source's X window by the rule above. Log Y is not taken: the Y
+  # of the new strip is fitted.
+  # NOT a strip that existed before the command (a drop on an empty strip, an
+  # empty strip a split uses instead of making one): its Log X is a tick the
+  # user may have set, and it keeps it, as it always did.
   if {![llength [wviewer::dget $D traces {}]]} {
+    if {$born} {
+      set D [dict replace $D logx [wviewer::dget $S logx 0]]
+      if {[wviewer::dget $S yunit {}] ne {}} {
+        set D [dict replace $D yunit [dict get $S yunit]]
+      }
+    }
     set dx1 {}
     set dx2 {}
     lassign [wviewer::sw_range $graphs $from_gi] swf_ swl_
@@ -14239,11 +14265,28 @@ proc wviewer::reuse_strip_for_trace_move {gs from_gi {auto -1} {maxdist 0}} {
 # model, and it is asserted, not assumed (TG17: undo, replay the logged line,
 # compare strip identities).
 #
+# THE LAST WORD `kind` (issue 1942, wviewer::born_rule): with it the strip the
+# command MAKES takes Log X and the Y unit of the strip the trace leaves; the
+# menu gives it and the line written then carries it. Without it a command
+# read from a file runs as it did before that issue and writes the line
+# without the word, so a session log of any age is given again to the picture
+# it was written on.
+#
 # Returns the index of the DESTINATION strip — an existing empty strip when one
 # was reused, otherwise the newly inserted one — or {} on failure/refusal.
-proc wviewer::move_trace_to_new_strip {from_gi from_ti {token {}}} {
+proc wviewer::move_trace_to_new_strip {from_gi from_ti {token {}} {rule {}}} {
   variable windows
   variable target
+  lassign [wviewer::born_args $token $rule] token rule
+  set kind [wviewer::born_rule $rule]
+  if {$kind eq {}} {
+    wviewer::echo [wviewer::born_why wviewer::move_trace_to_new_strip $rule] error
+    return {}
+  }
+  if {$rule eq {} && $token ne {} && ![dict exists $windows $token]} {
+    wviewer::echo [wviewer::born_why wviewer::move_trace_to_new_strip $token token] error
+    return {}
+  }
   set token [wviewer::resolve_token $token]
   if {$token eq {} || ![dict exists $windows $token]} {
     if {[info exists ::has_x] && [info commands ::ciw_echo] ne {}} {
@@ -14309,16 +14352,29 @@ proc wviewer::move_trace_to_new_strip {from_gi from_ti {token {}}} {
   if {$hl_moved >= 0} {
     set hlset [wviewer::wavehl_after_trace_move $hlset $from_gi $hl_moved $at $hl_dst]
   }
+  # (issue 1942, wviewer::born_rule: a strip MADE here takes the axis kind of
+  # the strip the trace leaves; an empty strip that was used instead takes
+  # it too when nobody has set an axis of it, and keeps its own otherwise)
+  set lgsrc [string is true -strict [wviewer::dget [lindex $gs $from_gi] logx 0]]
+  set born 0
+  if {$kind >= 1 && $inserted} { set born 1 }
+  if {$kind >= 2 && !$inserted && [wviewer::strip_untouched [lindex $gs $at]]} { set born 1 }
   wviewer::set_graphs $token \
-    [wviewer::move_trace_in_graphs $gs $from_gi $from_ti $at]
+    [wviewer::move_trace_in_graphs $gs $from_gi $from_ti $at $born]
   # AFTER set_graphs: wavehl_remap_apply validates `gi` against the LIVE strip
   # count, and this command can have just GROWN it — applying first would drop
   # the entry that moved onto the brand-new strip.
   wviewer::wavehl_remap_apply $token $hlset
   set target($token) $at
   wviewer::regenerate $token
-  wviewer::log_action \
-    [list wviewer::move_trace_to_new_strip $from_gi $from_ti $token]
+  if {$kind} {
+    wviewer::log_action \
+      [list wviewer::move_trace_to_new_strip $from_gi $from_ti $token [wviewer::born_word $kind]]
+  } else {
+    wviewer::log_action \
+      [list wviewer::move_trace_to_new_strip $from_gi $from_ti $token]
+    if {$lgsrc && $inserted} { wviewer::born_note wviewer::move_trace_to_new_strip $from_gi }
+  }
   return $at
 }
 
@@ -14447,7 +14503,13 @@ proc wviewer::target_after_split {target plan} {
             [dict get $plan at] [dict get $plan block]]
 }
 
-proc wviewer::split_graph_in_graphs {graphs gi {auto -1} {maxdist 0}} {
+#
+# `kind` (issue 1942, wviewer::born_rule): 1, the strips the split MAKES take
+# the axis kind of the strip they are split from (wviewer::move_trace_in_graphs,
+# `born`); 2, so does an empty strip the split USES instead of making one when
+# nobody has set an axis of it (wviewer::strip_untouched). A used strip on
+# which something is set keeps exactly that. 0: as before the issue.
+proc wviewer::split_graph_in_graphs {graphs gi {auto -1} {maxdist 0} {kind 0}} {
   set plan [wviewer::plan_split $graphs $gi $auto $maxdist]
   if {![dict get $plan ok]} { return $graphs }
   set nc [wviewer::node_count [lindex $graphs $gi]]
@@ -14472,13 +14534,94 @@ proc wviewer::split_graph_in_graphs {graphs gi {auto -1} {maxdist 0}} {
     set graphs [linsert $graphs $at [lindex $block $k]]
   }
   # 3. the traces, from the split strip's POST-removal index
+  # (the block holds the strips the split took first, then the ones it made)
   set src [dict get $plan src]
+  if {![string is integer -strict $kind]} { set kind [expr {[string is true -strict $kind] ? 1 : 0}] }
+  set ntake [llength $take]
   for {set k [expr {$nc - 1}]} {$k >= 1} {incr k -1} {
     set ti [wviewer::trace_index_of_node [lindex $graphs $src] $k]
     if {$ti < 0} { continue }
-    set graphs [wviewer::move_trace_in_graphs $graphs $src $ti [expr {$src + $k}]]
+    set to [expr {$src + $k}]
+    set born 0
+    if {$kind >= 1 && $k - 1 >= $ntake} { set born 1 }
+    if {$kind >= 2 && $k - 1 < $ntake && [wviewer::strip_untouched [lindex $graphs $to]]} { set born 1 }
+    set graphs [wviewer::move_trace_in_graphs $graphs $src $ti $to $born]
   }
   return $graphs
+}
+
+# PURE: 1 when nobody has set an axis of the EMPTY strip `G` since it was made:
+# it holds the ticks wviewer::empty_graph gives a strip (Log X off, Log Y off)
+# and no Y unit. Told by COMPARISON with those defaults, not by a mark at the
+# doors that set an axis. Its stored window is not asked: an empty strip's
+# window is what the last fit left (the commands freeze the rects first), and
+# a trace that lands replaces it in any case.
+# WHAT THIS CANNOT TELL: a user who wants the defaults on purpose and so set
+# nothing (a strip added to a Bode plot to stay linear), and a tick set and
+# taken off again: both read as untouched.
+proc wviewer::strip_untouched {G} {
+  if {[catch {dict size $G}]} { return 0 }
+  if {[llength [wviewer::dget $G traces {}]]} { return 0 }
+  if {[string is true -strict [wviewer::dget $G logx 0]]} { return 0 }
+  if {[string is true -strict [wviewer::dget $G logy 0]]} { return 0 }
+  if {[wviewer::dget $G yunit {}] ne {}} { return 0 }
+  return 1
+}
+
+# THE MARK OF THE RULE OF ISSUE 1942 at the commands that make a strip from a
+# strip (wviewer::split_strip, wviewer::move_trace_to_new_strip): their last
+# word. Answers which rule runs, {} for a word that is none of the marks:
+#   2  `kind2`: the strip the command makes takes the axis kind of the strip
+#      it comes from, AND SO DOES AN EMPTY STRIP THE COMMAND USES INSTEAD OF
+#      MAKING ONE when nobody has set an axis of it (wviewer::strip_untouched:
+#      a strip Graph > Add Graph put there). The menus give this word, and so
+#      does every line the viewer writes for a command that ran this way.
+#   1  `kind`: the strip the command MAKES only; a used empty strip keeps its
+#      own. What the word meant for one evening (the second pass of the
+#      issue); a line that holds it is given again as it ran then.
+#   0  as before the issue: the new strip keeps the linear X it is made with.
+#   no word  TYPED BY HAND (the Command window): as the menu does, 2.
+#            READ FROM A FILE (wviewer::read_from: a session log given again
+#            with Tools > Replay action log..., a script): 0. A log or a script
+#            written before issue 1942 holds the command without a word, was
+#            written against linear new strips, and its later lines name
+#            their X in linear numbers; replayed the new way such a strip
+#            was logarithmic and empty.
+proc wviewer::born_rule {word} {
+  if {$word eq {kind2}} { return 2 }
+  if {$word eq {kind}} { return 1 }
+  if {$word ne {}} { return {} }
+  return [expr {[wviewer::read_from] eq {} ? 2 : 0}]
+}
+# The word a line carries for the rule `kind` that ran ({} for none).
+proc wviewer::born_word {kind} {
+  return [lindex {{} kind kind2} $kind]
+}
+# THE WORD IN THE PLACE OF THE TOKEN (`wviewer::split_strip 0 kind2`): a line
+# of a script that names no viewer. `{token word}` with the word moved to its
+# place and the token blank; any other pair as it is.
+proc wviewer::born_args {token word} {
+  if {$word eq {} && $token in {kind kind2}} { return [list {} $token] }
+  return [list $token $word]
+}
+# One line, once for a file: a command of that file made a strip from the
+# logarithmic strip `gi` the way an older log means it. It names the file,
+# what happened, and the word that asks for the other.
+proc wviewer::born_note {cmd gi} {
+  variable bornnoted
+  set f [wviewer::read_from]
+  if {$f eq {} || [info exists bornnoted($f)]} { return }
+  set bornnoted($f) 1
+  wviewer::echo "wviewer: [file tail $f]: $cmd there is given without the word kind2, as a session log or a script written before this version gives it, so the strip it made from strip $gi (Log X) has a linear X, as it had then. Write kind2 as the last word of the command for a strip of the same axis kind: that is what the menus do, and the same command typed by hand."
+}
+# What the three doors say for a last word that is not the mark.
+proc wviewer::born_why {cmd word {place word}} {
+  # (`place` token: the word stands where the viewer's token goes and is
+  # neither the token of a viewer that is open nor a word the command knows)
+  if {$place eq {token}} {
+    return "wviewer: $cmd: '$word' is neither the token of an open waveform viewer nor a word of this command; the words it takes are kind2 and kind (write kind2 for a new strip with the axis kind of the strip it comes from), or leave the word out. Nothing was changed."
+  }
+  return "wviewer: $cmd: '$word' is not a word of this command; write kind2 there for a new strip with the axis kind of the strip it comes from, or leave the word out. Nothing was changed."
 }
 
 # THE authoritative strip split. Returns the NUMBER of NEW strips created, or
@@ -14510,12 +14653,31 @@ proc wviewer::split_graph_in_graphs {graphs gi {auto -1} {maxdist 0}} {
 #      a target that IS the relocated strip follows it by identity
 #   8. exactly ONE regenerate, exactly ONE fully-resolved log line
 #
-# REPLAY DETERMINISM: the logged line is `split_strip <gi> <token>` — unchanged,
-# carrying no reuse decision — and that stays correct because plan_split is a
-# pure function of the model a replay reproduces. Asserted (SG16), not assumed.
-proc wviewer::split_strip {gi {token {}}} {
+# REPLAY DETERMINISM: the logged line is `split_strip <gi> <token>`, carrying
+# no reuse decision — and that stays correct because plan_split is a pure
+# function of the model a replay reproduces. Asserted (SG16), not assumed.
+#
+# THE LAST WORD `kind` (issue 1942, wviewer::born_rule): with it the strips the
+# split MAKES take Log X and the Y unit of the strip they are split from; the
+# menus give it, and the line written then is `split_strip <gi> <token> kind`.
+# Without it a command read from a file splits as it did before that issue
+# and writes the line without the word: a session log written then holds no
+# word, was written against linear new strips, and is given again to the
+# picture it was written on (the rows RP of
+# tests/headless/test_wave_split_keeps_axis_kind_1942.tcl replay one).
+proc wviewer::split_strip {gi {token {}} {rule {}}} {
   variable windows
   variable target
+  lassign [wviewer::born_args $token $rule] token rule
+  set kind [wviewer::born_rule $rule]
+  if {$kind eq {}} {
+    wviewer::echo [wviewer::born_why wviewer::split_strip $rule] error
+    return {}
+  }
+  if {$rule eq {} && $token ne {} && ![dict exists $windows $token]} {
+    wviewer::echo [wviewer::born_why wviewer::split_strip $token token] error
+    return {}
+  }
   set token [wviewer::resolve_token $token]
   if {$token eq {} || ![dict exists $windows $token]} {
     if {[info exists ::has_x] && [info commands ::ciw_echo] ne {}} {
@@ -14552,14 +14714,22 @@ proc wviewer::split_strip {gi {token {}}} {
   # §8: the highlight set is read in the SAME pre-split index space, for the same
   # reason, and applied after set_graphs because a split GROWS the strip count
   set hlset [wviewer::wave_hilights $token]
+  set lgsrc [string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]]
   wviewer::set_graphs $token \
-    [wviewer::split_graph_in_graphs $gs $gi $auto $maxdist]
+    [wviewer::split_graph_in_graphs $gs $gi $auto $maxdist $kind]
   wviewer::wavehl_remap_apply $token [wviewer::wavehl_after_split $hlset $plan $gi]
   if {[info exists target($token)]} {
     set target($token) [wviewer::target_after_split $tgt $plan]
   }
   wviewer::regenerate $token
-  wviewer::log_action [list wviewer::split_strip $gi $token]
+  # the line says which rule ran (wviewer::born_rule): given again it makes
+  # the same strips, whatever reads it
+  if {$kind} {
+    wviewer::log_action [list wviewer::split_strip $gi $token [wviewer::born_word $kind]]
+  } else {
+    wviewer::log_action [list wviewer::split_strip $gi $token]
+    if {$lgsrc && [dict get $plan new] > 0} { wviewer::born_note wviewer::split_strip $gi }
+  }
   return [dict get $plan new]
 }
 
@@ -14572,7 +14742,7 @@ proc wviewer::split_strip {gi {token {}}} {
 proc wviewer::split_target_strip {{token {}}} {
   set token [wviewer::resolve_token $token]
   if {$token eq {}} { return {} }
-  return [wviewer::split_strip [wviewer::target_index $token] $token]
+  return [wviewer::split_strip [wviewer::target_index $token] $token kind2]
 }
 
 # --- undo / redo of viewer model edits ---------------------------------------
@@ -25547,6 +25717,99 @@ proc wviewer::num_tidy {t} {
   return "$sg$lead${frac}e$k"
 }
 
+# PURE: the finite number `d` rounded to `figs` significant figures, in the
+# spelling the viewer shows (wviewer::num_tidy), with no zeros at the end of
+# the mantissa that say nothing (`31.5417`, not `31.541700`).
+proc wviewer::num_figs {d {figs 8}} {
+  set full [format %.[expr {$figs - 1}]e $d]
+  set t $full
+  for {set n 0} {$n < $figs} {incr n} {
+    set t [format %.${n}e $d]
+    if {double($t) == double($full)} { break }
+  }
+  return [wviewer::num_tidy $t]
+}
+
+# PURE: the finite number `d` rounded to `figs` significant figures and
+# WRITTEN OUT, with no exponent (`81030.803`, `0.000026018047`,
+# `123456790000`), no zeros behind the point that say nothing.
+proc wviewer::num_out {d {figs 8}} {
+  set full [format %.[expr {$figs - 1}]e $d]
+  set t $full
+  for {set n 0} {$n < $figs} {incr n} {
+    set t [format %.${n}e $d]
+    if {double($t) == double($full)} { break }
+  }
+  if {![regexp {^-?[0-9](?:\.([0-9]+))?e([-+][0-9]+)$} $t -> frac ex]} { return $t }
+  scan $ex %d k
+  set dec [expr {[string length $frac] - $k}]
+  if {$dec < 0} { set dec 0 }
+  return [format %.${dec}f $t]
+}
+
+# PURE: what a FIELD of Graph > Axes... shows for the number `v` (issue 1942,
+# the user's answer of 2026-12-06: "Eight figures in the field"). A finite
+# number that takes more than `figs` figures is shown rounded to that many:
+# the end the engine zoomed to on a logarithmic axis (ten to the power the
+# rect holds: `2.692554483791785e3` reads `2.6925545e3`) and, on a linear
+# one, an end a wheel step or a pan worked out (`0.26018047491422835` reads
+# `0.26018047`). Every other text is handed back as it is: a number that fits
+# is not spelled again (`50e-6`, `1e3`), nor is a blank or the marked form of
+# a power (`10^1000`).
+# THE NOTATION. `lin` 0, a logarithmic axis: the viewer's own spelling
+# (wviewer::num_figs), as such a field always had. `lin` 1, a LINEAR axis:
+# the notation of the stored text, which is what the field showed before it
+# was shortened: a number stored written out reads written out
+# (`81030.80261026177` reads `81030.803`, not `8.1030803e4`), and one stored
+# with an exponent keeps that exponent, its mantissa rounded.
+# THE FIELD IS NOT THE END: wviewer::axes_ok tells a field nobody typed in by
+# this text and hands that end on as the stored number (`raw` of
+# wviewer::axes_load), so the rounding moves nothing.
+proc wviewer::field_num {v {figs 8} {lin 0}} {
+  if {![wviewer::finite_num $v]} { return $v }
+  set p [wviewer::num_plain $v]
+  if {[catch {expr {double([format %.[expr {$figs - 1}]e $p]) == double($p)}} fits] || $fits} { return $v }
+  if {![string is true -strict $lin]} { return [wviewer::num_figs $p $figs] }
+  if {[regexp {^([^eE]+)([eE].*)$} $p -> mant ex]} {
+    set m [wviewer::num_out $mant $figs]
+    # a rounding that carries into one more whole figure (9.99999999999 is
+    # 10) leaves no mantissa to keep the stored exponent with (`10e5`): the
+    # number is then written in the viewer's own spelling (`1e6`)
+    regsub {\..*$} [string trimleft $m -+] {} mi
+    regsub {\..*$} [string trimleft $mant -+] {} si
+    if {[string length [string trimleft $mi 0]] > [string length [string trimleft $si 0]]} {
+      return [wviewer::num_figs $p $figs]
+    }
+    return "$m$ex"
+  }
+  return [wviewer::num_out $p $figs]
+}
+
+# PURE: the texts of the TWO fields of one axis for its ends `a` and `b` (the
+# values: on a logarithmic axis ten to the stored powers). Eight figures each
+# (wviewer::field_num), AND MORE WHEN EIGHT CANNOT TELL THE TWO ENDS APART:
+# inside a deep zoom (a late edge of a long transient, a window narrower than
+# a ten-millionth of its time) both fields read the same number, and the
+# dialog no longer said which window the strip shows. Then both get as many
+# figures as it takes for the two texts to differ. Two ends that ARE the same
+# number, a blank and text that is no number stay as wviewer::field_num gives
+# them.
+proc wviewer::field_pair {a b {lin 0}} {
+  set ta [wviewer::field_num $a 8 $lin]
+  set tb [wviewer::field_num $b 8 $lin]
+  if {![wviewer::finite_num $a] || ![wviewer::finite_num $b]
+      || ![wviewer::finite_num $ta] || ![wviewer::finite_num $tb]} { return [list $ta $tb] }
+  set pa [wviewer::num_plain $a]
+  set pb [wviewer::num_plain $b]
+  if {[catch {expr {double($pa) == double($pb)}} same] || $same} { return [list $ta $tb] }
+  for {set n 9} {$n <= 17} {incr n} {
+    if {[catch {expr {double([wviewer::num_plain $ta]) == double([wviewer::num_plain $tb])}} eq] || !$eq} { break }
+    set ta [wviewer::field_num $a $n $lin]
+    set tb [wviewer::field_num $b $n $lin]
+  }
+  return [list $ta $tb]
+}
+
 # THE ONE ANSWER TO "IS THIS COMMAND TYPED BY HAND" for the typed doors (the
 # third pass): 1 when no file is being read, and also while a door at which a
 # person types (the Command window, the Execute TCL dialog) evaluates a line,
@@ -27940,12 +28203,24 @@ proc wviewer::axes_dialog {token} {
 # is), and the field shows ten to that power, spelled with the figures it
 # takes to be read back as the same end (wviewer::log_val). A power ten to
 # which is no number reads in the marked form (`10^1000`).
+#
+# A FIELD HOLDS EIGHT FIGURES (issue 1942): the value of a zoomed end of a
+# logarithmic axis took up to seventeen, and so did an end of a linear axis a
+# wheel step or a pan had worked out (wviewer::field_num). More than eight
+# only where eight cannot tell the two ends of an axis apart
+# (wviewer::field_pair). The stored numbers behind the four texts are
+# wviewer::axes_raw's, and an end nobody types is handed on as that number
+# (wviewer::axes_ok).
 proc wviewer::axes_shown {G rec} {
   set out [wviewer::axes_raw $G $rec]
   if {[catch {dict size $G}]} { return $out }
   foreach lk {logx logy} {ka kb} {x1 x2 y1 y2} {
     set lg [wviewer::dget $G $lk 0]
-    foreach k [list $ka $kb] { dict set out $k [wviewer::log_say $lg [dict get $out $k] value] }
+    set vals {}
+    foreach k [list $ka $kb] { lappend vals [wviewer::log_say $lg [dict get $out $k] value] }
+    foreach k [list $ka $kb] t [wviewer::field_pair [lindex $vals 0] [lindex $vals 1] [expr {[string is true -strict $lg] ? 0 : 1}]] {
+      dict set out $k $t
+    }
   }
   return $out
 }
@@ -28480,9 +28755,11 @@ proc wviewer::axes_one_end {keep view gi G ch {asked {}}} {
 # WHAT IS ASKED FOR IS WHAT THE USER CHANGED IN THE DIALOG: an axis one of
 # whose two fields no longer says what wviewer::axes_load put in it
 # (wviewer::field_same: the same number in another spelling is no change), and
-# a Log tick that moved. For such an axis BOTH fields are handed on as they
-# stand, so the end nobody typed is the one the dialog showed, which is the
-# one the strip shows (wviewer::axes_shown). An axis whose fields were not
+# a Log tick that moved. For such an axis BOTH ends are handed on: a field
+# the user typed in as it stands, and the end nobody typed as the number
+# behind its field (issue 1942: the field holds at most eight figures, the
+# end all of them), which is the one the strip shows (wviewer::axes_shown,
+# wviewer::axes_raw). An axis whose fields were not
 # touched is not named at all. Nothing changed closes the dialog and is no
 # step. A value that cannot be taken leaves the dialog up with nothing changed
 # and says which field and what to type (issue 1922: a field holds ONE FINITE
@@ -28522,16 +28799,49 @@ proc wviewer::axes_ok {token} {
     if {[dict exists $was $ka] && [dict exists $was $kb]
         && [wviewer::field_same $fa [dict get $was $ka] $sufs]
         && [wviewer::field_same $fb [dict get $was $kb] $sufs]} { continue }
-    # AN END OF A LOGARITHMIC AXIS NOBODY TYPED (issue 1930): its field shows
-    # the value, and the end is stored as a power of ten. It is handed on as
-    # the stored number itself (`10^<power>`), so the conversion there and
-    # back cannot move it. Not when the Log tick moves in the same OK: the
-    # fields are values on either scale, and the end is read as one.
-    set asis [expr {[dict exists $was $lk] && [dict get $was $lk] && [dict get $tick $lk]}]
-    foreach k [list $ka $kb] f [list $fa $fb] {
-      if {$asis && $f ne {} && [dict exists $was $k] && [wviewer::dget $raw $k {}] ne {}
+    # AN END NOBODY TYPED IS HANDED ON AS THE STORED NUMBER (issue 1930 for a
+    # logarithmic axis, issue 1942 for every axis). Its field shows a text
+    # made for reading: on a logarithmic axis the value of an end that is
+    # stored as a power of ten, and on any axis at most eight figures
+    # (wviewer::field_num). A field that still says what the dialog put in it
+    # (wviewer::field_same against `was`) is no word of the user about that
+    # end, so what goes on is `raw`, the number the strip holds: neither the
+    # conversion there and back nor the rounding of the field can move it.
+    # What the user typed is taken as typed.
+    #   logarithmic before and after OK: the power itself (`10^<power>`)
+    #   linear before and after:         the stored number
+    #   the Log tick moves in the same OK: the fields are values on either
+    #     scale, so the end goes on as the VALUE with all its figures (ten to
+    #     the stored power when the axis was logarithmic, the stored number
+    #     when it was linear), and is read as one
+    set lgw [expr {[dict exists $was $lk] && [dict get $was $lk] ? 1 : 0}]
+    set lgn [dict get $tick $lk]
+    #
+    # A FIELD TYPED TO SAY WHAT THE OTHER FIELD OF ITS AXIS SHOWS, that one not
+    # touched: the two fields read the same number, a window of no width. The
+    # typed end goes on as the OTHER end's stored number, so the judge refuses
+    # the two as equal ends, as it did while a field held every figure. (Read
+    # as typed, the eight figures stand a hair beside the stored end: OK made
+    # a window too narrow to show anything, without a word.)
+    foreach k [list $ka $kb] f [list $fa $fb] o [list $kb $ka] of [list $fb $fa] {
+      set st {}
+      if {$f ne {} && [dict exists $was $k]
           && [wviewer::field_same $f [dict get $was $k] $sufs]} {
-        set f "10^[dict get $raw $k]"
+        set st [wviewer::dget $raw $k {}]
+      } elseif {$f ne {} && $of ne {} && [dict exists $was $o]
+                && [wviewer::field_same $of [dict get $was $o] $sufs]
+                && [wviewer::field_same $f [dict get $was $o] $sufs]} {
+        set st [wviewer::dget $raw $o {}]
+      }
+      if {$st ne {}} {
+        if {$lgw && $lgn} {
+          set f "10^$st"
+        } elseif {$lgw} {
+          set v [wviewer::log_val $st]
+          if {$v ne {}} { set f $v }
+        } else {
+          set f $st
+        }
       }
       dict set asked $k $f
     }
@@ -28570,7 +28880,16 @@ proc wviewer::axes_ok {token} {
         catch {focus $w.$ka}
       }
       same {
-        $w.err configure -text "$la and $lb are the same number ($va), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis."
+        # (THE NUMBER AS A FIELD SHOWS IT: the text of the field of the two
+        # that nobody typed in, with however many figures it holds
+        # (wviewer::field_pair); when both were typed, the number as it was
+        # typed, which is what the judge hands back)
+        set num_ $va
+        foreach k_ [list $ka $kb] {
+          set f_ [string trim [$w.$k_ get]]
+          if {$f_ ne {} && [dict exists $was $k_] && $f_ eq [dict get $was $k_]} { set num_ $f_ ; break }
+        }
+        $w.err configure -text "$la and $lb are the same number ($num_), a window of no width. Give two limits that differ, or leave both fields blank for an automatic axis."
         catch {focus $w.$kb}
       }
       far {
@@ -29603,7 +29922,7 @@ proc wviewer::trace_menu_build {token gi ti} {
   # and move_trace_to_new_strip refuses it (issue 1662)
   set mvst [expr {[wviewer::node_count [lindex $gs $gi]] < 2 ? {disabled} : {normal}}]
   $m add command -label {Move to Separate Strip} -state $mvst \
-    -command [list wviewer::move_trace_to_new_strip $gi $ti $token]
+    -command [list wviewer::move_trace_to_new_strip $gi $ti $token kind2]
   # DELETE, and it costs one line because the authoritative deleter already does
   # everything.  `wviewer::delete_items` pushes ONE undo point, writes ONE log
   # line, remaps markers and filters the selection -- its own comment says so --
@@ -29698,7 +30017,7 @@ proc wviewer::strip_menu_build {token gi} {
   # greyed out on a one-trace strip, which split_strip refuses (issue 1662)
   $m add command -label {Split Strip} \
     -state [expr {$nc < 2 ? {disabled} : {normal}}] \
-    -command [list wviewer::split_strip $gi $token]
+    -command [list wviewer::split_strip $gi $token kind2]
   return $m
 }
 

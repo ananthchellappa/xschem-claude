@@ -1175,6 +1175,40 @@ startup_quiz::add wv-axes-log-values {
          && [wviewer::log_val 6] eq {1e6}
          && [P_body ::wviewer::axes_shown {wviewer::log_say $lg [dict get $out $k] value}]}
 }
+startup_quiz::add wv-split-axis-kind {
+  type tf  kind shipped  topic {Waveform viewer axes}
+  q   {Graph > Split Strip on a Bode plot in the Waveform Viewer gives every strip it
+       makes the logarithmic X axis of the strip it was split from.}
+  ok  true
+  why {The strips that Split Strip and Move to Separate Strip make take Log X and the
+       Y unit (dB, deg) of the strip they come from, and its X window; so does an
+       empty strip they use instead, unless you set a tick on it. Log Y is not
+       taken: the new strip's Y is fitted. For a linear strip beside a logarithmic
+       one, untick Log X for it in Graph > Axes... while Shared X Axis is off.}
+  proof {[P_body ::wviewer::move_trace_in_graphs {set D [dict replace $D logx [wviewer::dget $S logx 0]]}]
+         && [P_has src/wave_viewer.tcl {-command [list wviewer::split_strip $gi $token kind2]}]
+         && [P_body ::wviewer::split_target_strip {$token kind2}]
+         && [wviewer::strip_untouched [wviewer::empty_graph]] == 1
+         && [wviewer::dget [lindex [wviewer::split_graph_in_graphs [list [dict create traces {{expr a name a vec a color 4} {expr b name b vec b color 5}} logx 1 logy 0 x1 3 x2 6 y1 {} y2 {}]] 0 -1 0 2] 1] logx 0] == 1}
+}
+startup_quiz::add wv-axes-eight-figures {
+  type tf  kind shipped  topic {Waveform viewer axes}
+  q   {Inside a zoom, a field of Graph > Axes... in the Waveform Viewer shows a limit
+       in eight figures, and OK pressed without typing in that field leaves the limit
+       exactly where it was.}
+  ok  true
+  why {The field is for reading: 2.6925545e3, not sixteen figures; more than eight
+       only where eight cannot tell X min from X max. A field you did not type in
+       is handed on as the number the strip stores, so OK moves nothing and an end
+       typed alone leaves the other end where it was to the last figure. A figure
+       you type is taken as typed. On a logarithmic and on a linear axis.}
+  proof {[wviewer::field_num 2.692554483791785e3] eq {2.6925545e3}
+         && [wviewer::field_num 50e-6] eq {50e-6}
+         && [wviewer::field_pair 0.5249814184940527 0.5249814184942875 1] eq {0.5249814184941 0.5249814184943}
+         && [P_body ::wviewer::axes_shown {wviewer::field_pair [lindex $vals 0] [lindex $vals 1]}]
+         && [P_body ::wviewer::axes_ok {set f "10^$st"}]
+         && [P_body ::wviewer::axes_ok {set f $st}]}
+}
 startup_quiz::add wv-axes-shared-x {
   type tf  kind shipped  topic {Waveform viewer zoom}
   q   {With Graph > Shared X Axis on, an X range typed in Graph > Axes... for any

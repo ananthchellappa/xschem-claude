@@ -724,9 +724,12 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "TG8 entry 2 is the command, live on a three-trace strip" \
       [list [$m type 2] [$m entrycget 2 -label] [$m entrycget 2 -state]] \
       {command {Move to Separate Strip} normal}
-    check "TG8 the command is fully resolved (indices + explicit token)" \
+    # (issue 1942: the menu's command carries the word `kind2`, the mark of the
+    # rule that the strip the command makes takes the axis kind of the strip
+    # the trace leaves; without it a line read from a file runs as before)
+    check "TG8 the command is fully resolved (indices + explicit token), and carries the mark of the rule of issue 1942 (the word kind2)" \
       [$m entrycget 2 -command] \
-      "wviewer::move_trace_to_new_strip $mgi $mti $tok"
+      "wviewer::move_trace_to_new_strip $mgi $mti $tok kind2"
     # --- the DELETE entry, asserted BEFORE the move below changes the layout.
     # It existed in no row until now: both arms passed with it already added,
     # which is what an unfenced menu entry looks like.

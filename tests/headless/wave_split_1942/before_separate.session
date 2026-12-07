@@ -1,0 +1,2 @@
+wviewer::move_trace_to_new_strip 0 1 sky130_tests/test_nfet_final/ngspice_state1
+wviewer::axes_apply sky130_tests/test_nfet_final/ngspice_state1 1 {x1 2e3 x2 200e3}

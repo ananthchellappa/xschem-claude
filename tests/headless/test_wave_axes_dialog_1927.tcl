@@ -43,6 +43,12 @@
 # into the new unit with a Log tick) and the model leg of AX29 (under Shared
 # X the range is written into every strip of the subwindow).
 #
+# ISSUE 1942 (the fifth round, the user's answer of the late evening of
+# 2026-12-06: "Eight figures in the field") changed what two rows stated,
+# brought along: LG3 (inside a zoom a field of a logarithmic axis read the
+# value with all its figures) and the tolerance of LX4. Its own rows are in
+# test_wave_split_keeps_axis_kind_1942.
+#
 # AN, AJ, AD and LG rows run on both arms; AX, LX and SX rows need a display.
 #
 # NO ROW WAITS: every "next run" is a result file written again and given a
@@ -281,12 +287,12 @@ check "LG2 ...with nothing said, a plain number for a logarithmic axis is the PO
   [list $in_file $by_hand [pcall {wviewer::log_plain_powers}]] \
   [list {1 {ok 3} {ok -1} {ok 3} {ok 3}} [list 0 [list ok [expr {log10(3)}]] {bad logneg} {ok 3} {ok 3}] 0]
 set Glx {x1 3 x2 6 y1 {} y2 {} logx 1 logy 0}
-check "LG3 axes_shown on a strip with Log X: the fields read the VALUES (a stored 3 to 6 reads 1e3 and 1e6) and the linear Y beside it as stored; inside a zoom the values of what the strip shows; a stored power ten to which is no number reads in the marked form; wviewer::axes_raw answers the stored numbers" \
+check "LG3 axes_shown on a strip with Log X: the fields read the VALUES (a stored 3 to 6 reads 1e3 and 1e6) and the linear Y beside it as stored; inside a zoom the values of what the strip shows, in at most eight figures (issue 1942; before, all the figures it takes to read back as the same end: 3.16227766016838e4); a stored power ten to which is no number reads in the marked form; wviewer::axes_raw answers the stored numbers" \
   [list [sh $Glx [dict replace [srec 3 6 1 2] left {x1 3 x2 6 y1 1 y2 2}]] \
         [sh {x1 {} x2 {} y1 {} y2 {} logx 1 logy 0} [srec 2 4.5 1 2]] \
         [sh {x1 1000 x2 {} y1 0 y2 0.5 logx 1 logy 1} {}] \
         [pcall {wviewer::axes_raw $Glx {}}]] \
-  {{x1 1e3 x2 1e6 y1 {} y2 {}} {x1 100 x2 3.16227766016838e4 y1 {} y2 {}} {x1 10^1000 x2 {} y1 1 y2 3.1622776601683795} {x1 3 x2 6 y1 {} y2 {}}}
+  {{x1 1e3 x2 1e6 y1 {} y2 {}} {x1 100 x2 3.1622777e4 y1 {} y2 {}} {x1 10^1000 x2 {} y1 1 y2 3.1622777} {x1 3 x2 6 y1 {} y2 {}}}
 check "LG4 axes_judge on a logarithmic axis: a zero or a negative end is refused as such, with the key and the text as typed; an end that is the stored number already is no change, given as the value or in the marked form; equal ends are said as values; ends the larger first are put in order" \
   [list [jd $Glx {x1 0}] [jd $Glx {x2 -3}] [jd $Glx {x1 1k x2 1meg}] [jd $Glx {x1 10^3 x2 1e6}] [jd $Glx {x1 1meg}] [jd $Glx {x1 2meg}]] \
   [list {bad logneg x1 0} {bad logneg x2 -3} {ok {}} {ok {}} {bad same x1 1e6 x2 1e6} [list ok [list x1 6 x2 [expr {log10(2e6)}]]]]
@@ -1269,9 +1275,9 @@ if {$::have_x && [winfo exists .drw]} {
   set texts {}
   for {set i 0} {$i < 10} {incr i} { axes 0 {} ; lappend texts $::ax_loaded }
   set f0 [lindex $texts 0]
-  check "LX4 inside a box zoom on a strip with Log X, the dialog opened and OK pressed TEN times with nothing typed: the rects read the same text to the last figure, no step, and the fields read the same four texts every time: X as the VALUES of the two ends on screen (ten to the power the rect holds, to twelve figures), not the powers" \
+  check "LX4 inside a box zoom on a strip with Log X, the dialog opened and OK pressed TEN times with nothing typed: the rects read the same text to the last figure, no step, and the fields read the same four texts every time: X as the VALUES of the two ends on screen (ten to the power the rect holds, to the eight figures a field holds since issue 1942; before, to twelve and more), not the powers" \
     [list [expr {[wins] eq $B}] [depth] [llength [lsort -unique $texts]] \
-          [expr {abs([lindex $f0 0] - pow(10.0, [lindex $B 0 0])) <= 1e-12 * [lindex $f0 0] && abs([lindex $f0 1] - pow(10.0, [lindex $B 0 1])) <= 1e-12 * [lindex $f0 1]}] \
+          [expr {abs([lindex $f0 0] - pow(10.0, [lindex $B 0 0])) <= 5.0000001e-8 * [lindex $f0 0] && abs([lindex $f0 1] - pow(10.0, [lindex $B 0 1])) <= 5.0000001e-8 * [lindex $f0 1]}] \
           [expr {[lindex $f0 0] ne [lindex $B 0 0]}]] \
     [list 1 $dB 1 1 1]
   set aw [axes 0 {x2 100k}]

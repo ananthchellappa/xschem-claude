@@ -1,0 +1,3 @@
+wviewer::add_graph sky130_tests/test_nfet_final/ngspice_state1
+wviewer::split_strip 0 sky130_tests/test_nfet_final/ngspice_state1 kind
+wviewer::axes_apply sky130_tests/test_nfet_final/ngspice_state1 1 {x1 1e3 x2 100e3}

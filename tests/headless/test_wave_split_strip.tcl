@@ -673,8 +673,12 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "SG9 entry 1 is the separator" [$m type 1] separator
     check "SG9 entry 2 is the command" \
       [list [$m type 2] [$m entrycget 2 -label]] {command {Split Strip}}
-    check "SG9 the command is fully resolved (index + explicit token)" \
-      [$m entrycget 2 -command] "wviewer::split_strip 0 $tok"
+    # (issue 1942: the menu's command carries the word `kind2`, the mark of the
+    # rule that the strips the split makes take the axis kind of the strip
+    # they are split from; a line without it is one a log written before that
+    # issue holds, and read from a file it splits as it did then)
+    check "SG9 the command is fully resolved (index + explicit token), and carries the mark of the rule of issue 1942 (the word kind2)" \
+      [$m entrycget 2 -command] "wviewer::split_strip 0 $tok kind2"
     check "SG9 Split Strip is live on a three-trace strip" [$m entrycget 2 -state] normal
     set m1 [pcall {wviewer::strip_menu_build $tok 1}]
     check "SG9b a one-trace strip's menu: singular header, Split Strip greyed out (issue 1662)" \
@@ -764,8 +768,8 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       check "SG11 split_target_strip resolves the target" \
         [pcall {wviewer::split_target_strip $tok}] 2
       check "SG11 and it split strip 1, not strip 0" [profile $tok] {1 1 1 1 1 1}
-      check "SG11 the logged line carries the RESOLVED index" \
-        [lindex $::sp_log end] "wviewer::split_strip 1 $tok"
+      check "SG11 the logged line carries the RESOLVED index, and the mark the menu's command gave (the word kind2, issue 1942)" \
+        [lindex $::sp_log end] "wviewer::split_strip 1 $tok kind2"
     }
   } else {
     puts "SKIPPED: SG11 (viewer menubar not found)"

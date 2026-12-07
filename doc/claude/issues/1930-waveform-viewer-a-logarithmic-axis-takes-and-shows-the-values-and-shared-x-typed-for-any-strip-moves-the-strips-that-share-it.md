@@ -1,6 +1,6 @@
 # 1930 — Waveform Viewer: a logarithmic axis takes and shows the values themselves, and with Shared X on an X typed for any strip moves every strip that shares it
 
-**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=11`
+**STAMP:** `v1 claim=fixed tree=2100f4ecc stamped=2026-12-06 fix=taken open=9`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the
 user on the afternoon of 2026-12-06 and built in its fourth round. Both are about Graph >
@@ -34,7 +34,9 @@ working, a habit or a script that types powers does not."
   `3` and `300` after those. The spelling is the viewer's own: a value from a thousandth
   up to a thousand is written out (`20`, `0.5`), any other as `<mantissa>e<exponent>`
   (`1e3`, `2.5e-9`). Inside a zoom the fields read the values of the two ends on screen
-  with all their figures, up to seventeen (`5.616200450361345e3`).
+  with all their figures, up to seventeen (`5.616200450361345e3`). (Since issue 1942 a
+  field holds eight figures, more only where eight cannot tell the two ends apart; an
+  end nobody typed is still handed on as the stored number.)
 - **An end nobody typed is not moved by the conversion.** A field that still says what
   the dialog put in it is handed on as the stored number itself, so X max typed alone
   inside a box leaves X min on the text the strip held; the dialog opened and `OK`
@@ -146,8 +148,9 @@ The strips of its subwindow move together. One undo step."
 - **Log X and Shared X together**: the limits are values, as in Part A. A Log X tick
   given in the dialog of any strip goes to every strip of the subwindow with the X, as
   the Linear/Log choice of the axis menu already does.
-- **A logarithmic and a linear strip in one subwindow** (after landing; on an AC plot
-  Graph > `Split Strip` gives the new strip a linear X beside the logarithmic one). The
+- **A logarithmic and a linear strip in one subwindow** (after landing; until issue 1942
+  Graph > `Split Strip` on an AC plot gave the new strip a linear X beside the
+  logarithmic one; since then such a subwindow is one made on purpose). The
   typed range reaches every strip in THAT strip's own unit: X min `1k`, X max `1meg` typed
   in the dialog of either strip shows 1 kHz to 1 MHz on both, the logarithmic strip
   storing the powers 3 and 6 and the linear one 1e3 and 1e6; the dialog opened on either
@@ -228,7 +231,7 @@ Shared X the range is in every strip of the subwindow).
 - **Shared X switched on in the middle of a session** is no undo step (older): `u` back
   past steps taken before it shows the strips on the first strip's X.
 - **Inside a zoom the fields of a logarithmic axis are long**: up to seventeen figures
-  (Open 1). An end typed AS the field shows it (the same text, or the same number in
+  (Open 1; settled by issue 1942: eight figures). An end typed AS the field shows it (the same text, or the same number in
   another spelling) is that end untouched; the same value typed at a command
   (`wviewer::axes_apply`) is converted, and for the ends described above lands one step
   of the last figure beside the stored one. The log's own lines use the marked form and
@@ -248,7 +251,8 @@ Shared X the range is in every strip of the subwindow).
   shows the same window as the first (before, the first strip's numbers). Open 11.
 - **`Split Strip` on an AC plot gives the new strip a linear X**, and the strip it was
   split from keeps Log X and gets its window stored (`0 12`). Older: the same on the Tcl
-  before this round (`u2.tcl`, `logs/u2_old.out`). Open 10.
+  before this round (`u2.tcl`, `logs/u2_old.out`). Open 10; settled by issue 1942: the
+  new strip takes the axis kind of the strip it was split from.
 - `wviewer::apply_range` takes no undo point, with Shared X as without (issue 1927's
   limit); the wheel's Y pan calls it.
 - With Shared X on, the X each strip of the subwindow stored for itself before is
@@ -260,7 +264,8 @@ Shared X the range is in every strip of the subwindow).
 
 ## Open
 
-1. **What a field of a logarithmic axis shows.** Built: the value in the viewer's own
+1. **What a field of a logarithmic axis shows.** SETTLED by the user's answer of the late
+   evening of 2026-12-06, built as issue 1942: eight figures in the field. As it stood: built: the value in the viewer's own
    spelling (`1e3` after `1k`), and inside a zoom all the figures of the value. The
    alternative: fewer figures there (six, say); the end nobody typed would still not
    move, because an untouched field is handed on as the stored number.
@@ -288,7 +293,9 @@ Shared X the range is in every strip of the subwindow).
    alternative: refuse the tick with a sentence.
 9. **The words** of the new sentences (quoted above), and of the command
    `wviewer::log_plain_powers`.
-10. **`Split Strip` on an AC plot** (older, not built): the new strip comes up with a
+10. **`Split Strip` on an AC plot.** SETTLED by the user's answer of the late evening of
+    2026-12-06, built as issue 1942: the new strip takes the axis kind of the strip it was
+    split from. As it stood (older, not built): the new strip comes up with a
     linear X beside the logarithmic one it was split from. The alternative: the new strip
     takes the axis kind of the strip it was split from.
 11. **A box zoom or a drag on the axis numbers in a subwindow with a logarithmic and a

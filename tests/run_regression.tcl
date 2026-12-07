@@ -307,6 +307,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_campaign_relative_include_1929" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_wave_axes_dialog_1927" \
+                 "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_netlist_holds_window_1924" \
@@ -507,6 +508,17 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## them, and refuses a value that is not finite). Nothing in it needs a
 ## display; its row NS2 runs the simulator on PATH on a five-line deck and
 ## prints one LOWERCASE `skip:` line where there is none.
+## `headless/test_wave_split_keeps_axis_kind_1942` IS IN BOTH LISTS, registered
+## in the change that creates it (issue 1942, two answers of the user of the
+## late evening of 2026-12-06: a strip split from another takes its axis kind,
+## and a field of Graph > Axes... holds eight figures). This arm runs the text
+## of a field against the stored number behind it (`wviewer::field_num`,
+## `wviewer::field_pair`, `wviewer::axes_shown`, `wviewer::axes_raw`), a move of
+## a trace to a strip the command made and to an empty strip that existed, a
+## split on the model (`wviewer::move_trace_in_graphs`,
+## `wviewer::split_graph_in_graphs`) and the mark of the rule
+## (`wviewer::born_rule`); it prints one lowercase `skip:` line for the rows
+## that drive the real viewer.
 ## `headless/test_wave_axes_dialog_1927` also holds the rows of issue 1930 (LG
 ## on both arms, LX and SX on the display arm): a logarithmic axis takes and
 ## shows the values, and with Shared X Axis on an X typed for any strip moves
@@ -1647,6 +1659,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_relative_include_1929" \
                  "headless/test_wave_fit_zoom_undo_1922" \
                  "headless/test_wave_axes_dialog_1927" \
+                 "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_netlist_keeps_selection_1923" \
                  "headless/test_ase_dialogs" \
@@ -1786,6 +1799,15 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## there): this arm adds the picture of the window before and after the netlist
 ## and after Shift-N, the draws it took, and ASE-L's session window: Netlist >
 ## Recreate from a lower sheet, Find in design and then Recreate.
+## `headless/test_wave_split_keeps_axis_kind_1942` IS ALSO IN `hcases` (see the
+## note there): this arm splits a strip with Log X in the real viewer by the
+## command, by Graph > Split Strip and by the strip's own menu, after a state
+## was loaded and inside a box zoom, walks `u` and `U` as keys until nothing
+## changes, reads the fields of Graph > Axes... inside a zoom on a
+## logarithmic and on a linear strip, with nothing typed, an end typed alone
+## and a figure typed, and gives a session log written before the issue
+## (`headless/wave_split_1942/`) and one written now again with the proc
+## Tools > Replay action log... calls. No row waits.
 ## `headless/test_wave_axes_dialog_1927` IS ALSO IN `hcases` (see the note
 ## there): this arm opens the real viewer's Graph > Axes... dialog, fills its
 ## fields, presses OK, Return, Cancel and the close button, sends `u` and `U` to
