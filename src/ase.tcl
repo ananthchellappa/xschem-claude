@@ -20862,6 +20862,67 @@ proc ase::rundir {state} {
   return [set_netlist_dir 0]
 }
 
+# ISSUE 1948: A WRITE INTO THE RUN DIRECTORY THAT FAILED IS SAID WITH ITS CURE. A
+# netlist or a deck that could not be written raised the system's own words
+# (`error deleting "<run directory>/<cell>.spice": permission denied`, `can't
+# create directory ...`, `couldn't open ".../<cell>_ase.spice": permission
+# denied`), with no `ase:` in front and nothing a user can do named.
+# THIS IS ASKED ONLY AFTER THE WRITE HAS FAILED (the second pass): `err` is what
+# the write raised, at the place where it is made (ase::netlist_in_place,
+# ase::run_existing, ase::run_deck, ase::ui::netlist_display_text). Nothing is
+# tried in advance and nothing is written here, so an entry that worked before
+# this issue works as it did: a first cut asked the directory beforehand,
+# refused a Run that its old files let through, and made and removed a folder
+# in the user's run directory at every netlist. What the disk shows now picks
+# the words (`file writable` is good enough for that: the failure itself was
+# found by trying); a failure it cannot name is passed on as it was raised.
+# `path`: the file whose opening for writing failed, when it is one.
+namespace eval ase { variable rundir_said {} }
+proc ase::rundir_write_why {state err {path {}}} {
+  variable rundir_said
+  set rd [ase::state_get $state rundir]
+  if {$rd eq {}} { catch {set rd [ase::rundir_default_preview]} }
+  if {$rd eq {}} { return $err }
+  set rd [file normalize $rd]
+  set cure "or set another in Setup > Run Directory\u2026"
+  set why {}
+  if {![file isdirectory $rd]} {
+    ## not there: the nearest thing over it that is
+    set d $rd
+    while {![file exists $d]} {
+      set up [file dirname $d]
+      if {$up eq $d} { break }
+      set d $up
+    }
+    if {[file exists $d] && ![file isdirectory $d]} {
+      if {$d eq $rd} {
+        set why "ase: the run directory $rd is a file and not a folder: remove or\
+ rename that file, $cure"
+      } else {
+        set why "ase: the run directory $rd cannot be made, because $d is a file and not\
+ a folder: remove or rename that file, $cure"
+      }
+    } elseif {[file isdirectory $d] && ![file writable $d]} {
+      set why "ase: the run directory $rd is not there and cannot be made, because $d\
+ cannot be written: make that folder writable, $cure"
+    }
+  } elseif {![file writable $rd]} {
+    set why "ase: the run directory $rd cannot be written: make it writable, $cure"
+  } elseif {$path ne {} && [file exists $path] && ![file writable $path]} {
+    set why "ase: $path cannot be written, the file is read-only: make it writable or\
+ delete it, $cure"
+  }
+  if {$why eq {}} { return $err }
+  set rundir_said $why
+  return $why
+}
+# 1 when `msg` is the sentence ase::rundir_write_why made last (the entries of
+# the session window show it over the status bar: ase::ui::run_raised).
+proc ase::rundir_write_said {msg} {
+  variable rundir_said
+  return [expr {$msg ne {} && $msg eq $rundir_said}]
+}
+
 # --- THE RUN-DIRECTORY DOOR (issue 1704) --------------------------------------
 # Setup > Run Directory… in src/ase_window.tcl is the door; these are the pure
 # halves it is built on, kept here so every decision counts on the headless
@@ -23784,16 +23845,20 @@ proc ase::design_trip_home {sheet path view parked {win {}}} {
 # way. The capture's own bracket in op_annot::save_cards covers the callers
 # that do not pass here.
 proc ase::netlist_in_place {state cell} {
-  set rd [ase::rundir $state]
+  ## issue 1948: the three writes that can fail for the run directory (it
+  ## cannot be made, the old netlist cannot be deleted, the new one cannot be
+  ## written) say the sentence with the cure (ase::rundir_write_why)
+  if {[catch {ase::rundir $state} rd]} { return -code error [ase::rundir_write_why $state $rd] }
   set nl [file join $rd $cell.spice]
   set selkept {}
   if {[llength [info commands ::op_annot::sel_keep]]} {
     catch {set selkept [::op_annot::sel_keep]}
   }
   set rc [catch {
-    file delete -force -- $nl   ;# a stale artifact must not mask a failed netlist
+    ## (a stale artifact must not mask a failed netlist)
+    if {[catch {file delete -force -- $nl} derr]} { error [ase::rundir_write_why $state $derr] }
     xschem netlist -noalert $nl
-    if {![file isfile $nl]} { error "ase: netlist not produced: $nl" }
+    if {![file isfile $nl]} { error [ase::rundir_write_why $state "ase: netlist not produced: $nl"] }
     catch {ase::op_cards_capture $state $nl}
     ## 1435: AND THE SAME BY-PRODUCT, FOR THE CIRCUIT'S OWN FACTS. This is the one
     ## `xschem netlist` in ASE-L and every arm of ase::netlist ends here, so this
@@ -24119,7 +24184,9 @@ proc ase::run_existing {state {callback {}}} {
   ## issue 1939: not under a campaign of this bench (ase::campaign_blocking)
   set cbusy [ase::campaign_busy $state existing]
   if {$cbusy ne {}} { return -code error $cbusy }
-  set nl [file join [ase::rundir $state] [dict get $design cell].spice]
+  ## issue 1948: a run directory that cannot be made says so with its cure
+  if {[catch {ase::rundir $state} rd]} { return -code error [ase::rundir_write_why $state $rd] }
+  set nl [file join $rd [dict get $design cell].spice]
   if {![file isfile $nl]} {
     return -code error "ase: no netlist artifact: $nl (run Simulation >\
  Netlist > Recreate first)"
@@ -24354,7 +24421,8 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   # here, before anything in the run directory is touched)
   ase::preflight_kept $state [ase::preflight_gate $state $netlist_text $netlistfile]
 
-  set rd   [ase::rundir $state]
+  ## issue 1948: a run directory that cannot be made says so with its cure
+  if {[catch {ase::rundir $state} rd]} { return -code error [ase::rundir_write_why $state $rd] }
   set cell [dict get [dict get $state design] cell]
 
   # --- mixed-signal co-simulation (spec section E) --------------------------
@@ -24667,7 +24735,9 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   }
 
   set deckpath [ase::deck_file $state]      ;# ONE owner of this path (issue 0838)
-  set f [open $deckpath w]
+  ## issue 1948: a deck that cannot be written (the run directory takes no new
+  ## file, or the deck of the last run is read-only) says so with its cure
+  if {[catch {open $deckpath w} f]} { return -code error [ase::rundir_write_why $state $f $deckpath] }
   puts -nonewline $f $deck
   close $f
   ## ISSUE 1705 (R906): the state this deck was rendered from, beside it, so a

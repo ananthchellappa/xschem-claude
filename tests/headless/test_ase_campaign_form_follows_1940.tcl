@@ -991,10 +991,12 @@ ase::ui::optexport $gkey ; update
 set ::t_dir [file join $scratch export4]
 ase::ui::optexport $gkey ; update
 lappend b3 [t_sc] [t_why]
-## what must not change: a sentence of issue 1933's own (Session > Design Window,
-## the design not in the libraries), the design named again, then Netlist >
-## Display, which works: the resting Ready, as before this issue. (Until the sixth
-## pass this part used Find with no variable selected, whose sentence is now Find's.)
+## a sentence of issue 1933's own (Session > Design Window, the design not in the
+## libraries), the design named again, then Netlist > Display, which works: the
+## failed run's Error again. (ISSUE 1948, the user's choice of 7 December 2026: these
+## entries put back what the bar showed too; until then this part asserted the
+## resting Ready, as before issue 1940. Until the sixth pass it used Find with no
+## variable selected, whose sentence is now Find's.)
 t_design gone
 t_ans ase::ui::design_window $gkey ; update
 set b3_1933 [list [t_sc] [expr {[t_why] eq $GONE}]]
@@ -1006,11 +1008,11 @@ check "B3 after a run that failed (Status: Error, red): Re-run Point with no poi
  then a point clicked: Status: Error in red still, no sentence; a Find that fails,\
  then one that answers: the same; an Export refused, then one that writes: the\
  same. A refusal of issue 1933's own (Session > Design Window) and Netlist > Display\
- after it read the resting Ready, as they did before this issue" \
+ after it: the failed run's Status: Error in red too (issue 1948)" \
   [list $b3 $b3_1933] \
   [list [list {{Status: Error} red} [list [list {{Status: Error} red} $NOROW] {{Status: Error} red} {}] \
               {{Status: Error} red} {{Status: Error} red} {} {{Status: Error} red} {}] \
-        [list {{Status: Error} red} 1 [list {Status: Ready} $IDLE] {}]]
+        [list {{Status: Error} red} 1 {{Status: Error} red} {}]]
 
 ## B4: after a run STOPPED with Simulation > Stop (the stand-in held, then Stop).
 catch {file delete $STARTF}
@@ -1096,7 +1098,9 @@ check "X3 over the netlist's sentence, Re-run Point with no point: select a poin
 
 ## X4: A SENTENCE WHOSE CAUSE IS GONE DOES NOT COME BACK. The run directory can be
 ## written again and Recreate works: the netlist's sentence goes. A refusal of
-## these entries and its lift after that leave the resting Ready and no line. Then
+## these entries and its lift after that leave the Ready and no line (ISSUE 1948:
+## the green Ready of the run that ended well before the netlist failed, which the
+## bar showed when that sentence went up; until then the resting Ready). Then
 ## once more with one of these entries' sentences STANDING over the netlist's when
 ## the Recreate that works comes: what that Recreate wrote stands, and a later
 ## refusal and lift do not bring the netlist's sentence back.
@@ -1114,12 +1118,12 @@ file attributes $GRUN -permissions 0755
 t_ans ase::ui::do_netlist_recreate $gkey
 update
 lappend x4 [t_sc] [t_why] [lrange [t_refuse_lift] 1 2]
-check "X4 the run directory writable again, Recreate works: the resting Ready and no\
- sentence; Re-run Point with no point and a click on a point: the same. The netlist\
- failing again, a Find that fails over it, then a Recreate that works: the resting\
- Ready and no sentence; a refusal and its lift after that: the same" \
-  $x4 [list 1 [list {Status: Ready} $IDLE] {} [list [list {Status: Ready} $IDLE] {}] 1 \
-            [list {Status: Ready} $IDLE] {} [list [list {Status: Ready} $IDLE] {}]]
+check "X4 the run directory writable again, Recreate works: the green Ready of the\
+ run before and no sentence; Re-run Point with no point and a click on a point: the\
+ same. The netlist failing again, a Find that fails over it, then a Recreate that\
+ works: that Ready and no sentence; a refusal and its lift after that: the same" \
+  $x4 [list 1 {{Status: Ready} Green} {} [list {{Status: Ready} Green} {}] 1 \
+            {{Status: Ready} Green} {} [list {{Status: Ready} Green} {}]]
 catch {file attributes $GRUN -permissions 0755}
 
 ## ── Y (the fifth pass): THESE ENTRIES LIFT ONLY A SENTENCE OF THEIR OWN ─────────

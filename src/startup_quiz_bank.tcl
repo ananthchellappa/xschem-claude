@@ -2532,6 +2532,71 @@ startup_quiz::add ase-recreate-own-design-window {
          && [ase::ui::lbl_netlist_recreate] eq {Recreate}}
 }
 
+# Issue 1948: four things the ASE-L window says over its status bar.
+startup_quiz::add ase-run-directory-unwritable-sentence {
+  type tf  kind shipped  topic {ASE-L netlist}
+  q   {When the run directory of an ASE-L session cannot be written, Netlist > Recreate,
+       Netlist and Run, Run and Run Campaign say so in the session window and name the
+       cure: make it writable, or set another in Setup > Run Directory.}
+  ok  true
+  why {The line over the status bar reads "the run directory ... cannot be written: make
+       it writable, or set another in Setup > Run Directory...". It is said where a write
+       fails, in place of the system's error, so a Run that only rewrites the files of the
+       last run still runs. Export for Optimizer writes into its own folder.}
+  proof {[P_proc ::ase::rundir_write_why] && ![P_proc ::ase::rundir_unwritable_why]
+         && [P_body ::ase::rundir_write_why {Setup > Run Directory}]
+         && [P_body ::ase::netlist_in_place {ase::rundir_write_why $state}]
+         && [P_body ::ase::run_deck {ase::rundir_write_why $state}]
+         && [P_body ::ase::ui::run_raised {ase::rundir_write_said $err}]}
+}
+startup_quiz::add ase-entry-that-works-keeps-failed-run-word {
+  type tf  kind myth  topic {ASE-L netlist}
+  q   {After a run that failed, a Netlist > Display or Recreate that works turns the red
+       Status: Error of the ASE-L window back to Status: Ready.}
+  ok  false
+  why {An entry that works takes down only the sentence of its own refusal. The status
+       word is the run's: after a failed run the bar still reads Status: Error in red,
+       and after a good run Status: Ready in green, until the next run.}
+  proof {[P_proc ::ase::ui::door_note] && [P_proc ::ase::ui::door_back]
+         && [P_body ::ase::ui::door_refused {ase::ui::door_note $key $msg}]
+         && [P_body ::ase::ui::door_done {ase::ui::door_back $key $under}]}
+}
+startup_quiz::add ase-export-during-run-says-it-over-status {
+  type tf  kind shipped  topic {ASE-L run checks}
+  q   {Export for Optimizer, Netlist and Run or Run asked in the ASE-L window while a
+       simulation of the session runs is not done; the window says why on the line over
+       its status bar and leaves the status word as it was.}
+  ok  true
+  why {The sentence names the run and Simulation > Stop, and is in the Command window
+       too. The word stays Running, or the Error of a refusal that already stood over
+       the run. The line goes when the run ends, and the bar then reads the run's own
+       end: Ready, or Error for a run that failed.}
+  proof {[P_proc ::ase::ui::busy_said]
+         && [P_body ::ase::ui::busy_said {ase::ui::entry_refused $key $m 0 {} 1}]
+         && [P_body ::ase::ui::optexport {ase::ui::busy_said $key $busy}]
+         && [P_body ::ase::ui::do_run_existing {ase::ui::busy_said $key $busy}]
+         && [P_body ::ase::ui::do_run {ase::ui::busy_said $key $busy}]
+         && [P_body ::ase::ui::door_refused {if {!$keep}}]
+         && [P_body ::ase::ui::entry_refused {ase::ui::door_refused $key $msg 1 $keep}]}
+}
+startup_quiz::add ase-refusal-brings-session-window-forward {
+  type tf  kind shipped  topic {ASE-L run checks}
+  q   {When an entry of an ASE-L session is refused and says why over the status bar,
+       the session window comes to the front, so the sentence is not left behind the
+       schematic window.}
+  ok  true
+  why {Only the window is brought forward: the keyboard stays in the form you type in,
+       the session's own forms (the Campaign form with its Stop) stay over it, and a
+       box that asks a question is not covered. A change of the status alone, as when
+       a run starts or ends, moves no window.}
+  proof {[P_proc ::ase::ui::status_front]
+         && [P_body ::ase::ui::door_refused {ase::ui::status_front $key}]
+         && [P_body ::ase::ui::kept_refusal {ase::ui::status_front $key}]
+         && [P_body ::ase::ui::status_front {raise $top}]
+         && ![P_body ::ase::ui::status_front {focus}]
+         && ![P_body ::ase::ui::set_status {status_front}]}
+}
+
 # Issue 1937. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add ase-netlist-refused-in-edited-block {
   type tf  kind myth  topic {ASE-L netlist}

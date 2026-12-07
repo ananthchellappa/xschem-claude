@@ -1001,6 +1001,20 @@ proc loglines {} {
 # every word of "the design window is where it was", read after a redraw
 set ::x_hook 0
 proc x_state {slot} {
+    # issue 1948: a refusal brings the session window to the front (the user's
+    # choice of 7 December 2026), and on this screen it then stands over part of
+    # the design window. The rows below ask what the design window DRAWS, so it
+    # is put on top for the picture; which window is in front is not their
+    # question (rows F of test_ase_status_bar_says_it_1948 ask that).
+    # (the window manager restacks when it gets to it: waited for, with a bound)
+    catch {
+        # (a sheet in a tab has a window path of its own and is drawn in the main window)
+        set dt .
+        catch {set dt [winfo toplevel [xschem get current_win_path]]}
+        raise $dt
+        set t0 [clock milliseconds]
+        while {[lindex [wm stackorder .] end] ne $dt && [clock milliseconds] - $t0 < 3000} { after 20 ; update }
+    }
     update ; xschem redraw ; update
     set btn {} ; catch {set btn [[xschem get top_path].menubar entrycget Netlist -background]}
     set tvar {} ; catch {set tvar [set ::tctx::[xschem get current_win_path]_netlist]}

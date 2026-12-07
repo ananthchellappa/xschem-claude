@@ -13074,6 +13074,10 @@ proc ase::ui::var_find {key {next 0} {var {}}} {
       }
     } else {
       catch {ase::ui::status_why $key $was}
+      ## issue 1948, the third pass: a sentence of Find's own that stood UNDER
+      ## that one is spent now that Find has answered (ase::ui::status_back
+      ## hands what it noted on to the record of the sentence over it)
+      catch {ase::ui::status_back $key}
     }
   }
   return $res
@@ -21410,6 +21414,9 @@ proc ase::ui::do_load_state_from {key path} {
   # choice naming an entry nobody has registered says so here
   ase::ui::sim_enter $key 1
   ase::ui::populate $key
+  ## issue 1948, the third pass: a row the run's door refused may be good in
+  ## the state now loaded: its sentence is asked of its cause again
+  catch {ase::ui::kept_lift $key}
   # item 14 (D7): an imported state with `viewer open 1` relaunches/rebuilds
   # the viewer; open 0 / absent leaves an already-open viewer exactly as it
   # is (minimal contract arm — viewer_restore gates internally)
@@ -22379,6 +22386,7 @@ proc ase::ui::load_state {key} {
   if {[ase::ui::camp_busy $key loadstate] ne {}} { return 0 }   ;# issue 1947
   ase::session_load $key
   ase::ui::populate $key
+  catch {ase::ui::kept_lift $key}   ;# issue 1948, the third pass (as ase::ui::revert_state)
   ase::ui::outputs_tab $key measures
 }
 proc ase::ui::revert_state {key} {
@@ -22386,6 +22394,9 @@ proc ase::ui::revert_state {key} {
   ase::session_revert $key
   ase::ui::sim_enter $key   ;# issue 1762
   ase::ui::populate $key
+  ## issue 1948, the third pass: a row the run's door refused may be good in
+  ## the state now shown: its sentence is asked of its cause again
+  catch {ase::ui::kept_lift $key}
   ase::ui::outputs_tab $key measures
 }
 
@@ -22526,7 +22537,11 @@ proc ase::ui::design_window {key {raise_mode always}} {
     ase::ui::door_refused $key [ase::ui::lbl_design_unresolved $key]
     return 0
   }
-  if {[ase::ui::raise_design_editor $dpath $raise_mode]} { return 1 }
+  ## issue 1948: its own sentence (the design not found) goes when it works
+  if {[ase::ui::raise_design_editor $dpath $raise_mode]} {
+    catch {ase::ui::door_own_done $key [ase::ui::lbl_design_unresolved $key]}
+    return 1
+  }
   # not open anywhere: interactive open (reuses a pristine untitled window,
   # else opens a new one — load_window_routing), action-log dedup-gated
   xschem log_action -reset
@@ -22546,6 +22561,7 @@ proc ase::ui::design_window {key {raise_mode always}} {
   ase::ui::raise_design_editor $dpath
   # WSLg deferred repaint (issue 0052)
   after 120 [list force_window_repaint [xschem get current_win_path] 0]
+  catch {ase::ui::door_own_done $key [ase::ui::lbl_design_unresolved $key]}
   return 1
 }
 
@@ -22666,13 +22682,204 @@ proc ase::ui::lbl_design_unresolved {key} {
 # A DOOR OF THE SESSION WINDOW THAT DID NOTHING SAYS SO THREE TIMES: the
 # sentence in the Command window (as before), `Status: Error`, and the sentence
 # over the status bar. `msg` names the cure.
-proc ase::ui::door_refused {key msg} {
+#
+# ISSUE 1948. WHAT THE BAR SHOWED IS NOTED FIRST (ase::ui::door_note), so that
+# the entry that then works puts it back (ase::ui::door_done); an entry of issue
+# 1940 has noted it itself and says so (`noted` 1, ase::ui::entry_refused).
+# `keep` 1: the status word is a run's and is left as it is, and the caller has
+# said the sentence in the Command window (Export for Optimizer asked during a
+# run). AND THE SESSION WINDOW COMES TO THE FRONT (ase::ui::status_front).
+proc ase::ui::door_refused {key msg {noted 0} {keep 0}} {
+  if {!$noted} { catch {ase::ui::door_note $key $msg} }
+  if {!$keep} {
   catch {::ase::echo $msg error}
   ## under `catch`: a line that cannot be shown must never turn a refusal
   ## into a raise out of the door that made it
   catch {ase::ui::set_status $key fail}
+  }
   catch {ase::ui::status_why $key $msg}
+  catch {ase::ui::status_front $key}
   return $msg
+}
+# ISSUE 1948 -- WHAT THE BAR SHOWED WHEN A SENTENCE OF ISSUE 1933'S ENTRIES WENT UP
+# (Session > Design Window, Netlist > Recreate and Display, Netlist and Run, Run
+# Campaign, the highlight of the convergence aid, the step into the design):
+# the status word and its colour, `doorwas(<key>)` = {sentence word colour}.
+# Until this they noted nothing and their lift wrote the resting `Ready`: after
+# a run that failed, a Display or a Recreate that worked read `Status: Ready`
+# (the user's choice of 7 December 2026: "put back what the bar showed").
+#  * A sentence of these entries that already stands, or stands noted as the
+#    line under a sentence of issue 1940's entries, passes its record on.
+#  * Over a sentence of issue 1940's entries, or over a refusal the run's gate
+#    kept (ase::ui::kept_refusal), the bar reads THAT sentence's `Error`: what it
+#    had noted is taken, not the `Error`.
+#  * The record is good only while its sentence stands (ase::ui::door_back): a
+#    run that starts or ends writes the status itself and takes the line down.
+# The line under the sentence is not noted: the notice of issue 1938 is asked
+# of its cause again at the lift (ase::ui::nocards_show).
+namespace eval ase::ui { variable doorwas ; array set doorwas {} }
+proc ase::ui::door_note {key msg} {
+  variable wins
+  variable doorwas
+  variable statwas
+  set up {}
+  catch {set up [ase::ui::status_why_up $key]}
+  if {[info exists doorwas($key)]} {
+    set d0 [lindex $doorwas($key) 0]
+    set mine 0
+    catch {set mine [ase::ui::status_mine $key]}
+    if {$up ne {} && ($up eq $d0 || ($mine && [lindex $statwas($key) 3] eq $d0))} {
+      lset doorwas($key) 0 $msg
+      return 1
+    }
+    unset doorwas($key)
+  }
+  ## the second pass: the word, the colour AND THE LINE the bar shows, whatever
+  ## put them there (a failed run's word; the sentence of a refusal the run's
+  ## gate kept, of the campaign that is busy, of a Find that failed; the notice
+  ## of a netlist without its cards). Their own records are not touched, so
+  ## what comes back can still be lifted by its own entry.
+  set w {} ; set c {}
+  catch {
+    set seg [dict get $wins $key].status.stat
+    set w [$seg cget -text] ; set c [$seg cget -background]
+  }
+  if {$w eq {}} { return 0 }
+  set doorwas($key) [list $msg $w $c $up]
+  return 1
+}
+# The bar shows again what ase::ui::door_note noted (word, colour, line), the
+# sentence taken down: 1, or 0 with nothing touched when the sentence that
+# stands is not the one noted (`under`: the caller has found it as the line
+# under a sentence of issue 1940's entries).
+proc ase::ui::door_back {key {under {}}} {
+  variable wins
+  variable doorwas
+  variable nocards
+  if {![info exists doorwas($key)] || ![dict exists $wins $key]} { return 0 }
+  lassign $doorwas($key) msg txt bg line
+  set up {}
+  catch {set up [ase::ui::status_why_up $key]}
+  if {$msg ne $up && ($under eq {} || $msg ne $under)} {
+    ## THE THIRD PASS: the entry has worked while its sentence stood UNDER a
+    ## refusal the run's gate kept: that record takes over what was noted here
+    ## (the word, the colour, the line before), so the kept refusal's own lift
+    ## does not put this sentence back (ase::ui::kept_lift)
+    variable keptwhy
+    if {[info exists keptwhy($key)] && [lindex $keptwhy($key) 5] eq $msg} {
+      if {$txt ne {}} { lset keptwhy($key) 1 $txt ; lset keptwhy($key) 2 $bg }
+      lset keptwhy($key) 5 $line
+      unset doorwas($key)
+    }
+    return 0
+  }
+  unset doorwas($key)
+  set top [dict get $wins $key]
+  if {![winfo exists $top.status.stat]} { return 0 }
+  ## (as ase::ui::status_back: a bar that is no longer red has had its colours
+  ## taken off by a write of the bench since, and stays as it is)
+  catch {if {[$top.status.stat cget -background] ne {red}} { set bg [$top.status.stat cget -background] }}
+  ase::ui::status_why $key {}
+  catch {ase::ui::refresh_status $key}
+  catch {$top.status.stat configure -background $bg -text $txt}
+  ## THE THIRD PASS: only a line its owner would still say now (ase::ui::line_back)
+  ase::ui::line_back $key $line
+  return 1
+}
+# THE THIRD PASS -- A LINE COMES BACK ONLY IF ITS OWNER WOULD STILL SAY IT NOW. A lift
+# that gives back the line that stood under its sentence asks the record of the
+# one who put that line up, at the moment of the lift, and never trusts the text
+# it noted: a refusal the run's gate kept (`keptwhy`, spent by ase::ui::kept_lift
+# when the row is cured), a sentence of issue 1940's entries (`statwas`, spent
+# when one of them works), a sentence of issue 1933's entries (`doorwas`, spent
+# when one of them works), the notice of issue 1938 (its cause asked again). The
+# second pass put the noted text back unasked, and a sentence came back over a
+# cause that was gone (the reader's four sequences: a cured Tran row, a Find
+# that had answered, an Export that had written, a netlist that was there).
+# Asked by ase::ui::door_back, ase::ui::status_back and ase::ui::kept_lift.
+proc ase::ui::line_stands {key line} {
+  variable keptwhy
+  variable statwas
+  variable doorwas
+  if {$line eq {}} { return 0 }
+  if {[info exists keptwhy($key)] && [lindex $keptwhy($key) 0] eq $line} { return 1 }
+  if {[info exists statwas($key)] && [lindex $statwas($key) 0] eq $line} { return 1 }
+  if {[info exists doorwas($key)] && [lindex $doorwas($key) 0] eq $line} { return 1 }
+  ## (the join of the sixth round: A NOTICE IS NEVER COMPARED AS TEXT. The notice
+  ## line can hold three sentences now -- no cards (1938), the co-simulation
+  ## supply (1949), a `Run` without the edits (1950) -- each with a cause that
+  ## can end or begin while a refusal stands over it, so the text noted under a
+  ## refusal says nothing about what is true at the lift. ase::ui::line_back
+  ## asks ase::ui::nocards_show instead.)
+  return 0
+}
+# THE JOIN OF THE SIXTH ROUND -- ONE RULE FOR WHAT COMES BACK WHEN A SENTENCE IS LIFTED.
+# A lift never puts back text it remembered. It asks every owner what stands
+# now, in the order the bar had them:
+#  1. the notices (ase::ui::nocards_show: its three causes asked again; shown
+#     if any holds, also one that began while the refusal stood over the bar;
+#     a notice whose causes have all ended stays down);
+#  2. over them, another refusal's sentence that stood under the lifted one,
+#     if its owner's record still says it (ase::ui::line_stands).
+# Called by the three lifts: ase::ui::door_back (issue 1933's entries, 1948),
+# ase::ui::status_back (issue 1940's entries) and ase::ui::kept_lift (a refusal
+# the run's gate kept, 1941). The status word and its colour are the caller's.
+# Answers 1 when a refusal's sentence came back, else 0.
+proc ase::ui::line_back {key line} {
+  catch {ase::ui::nocards_show $key}
+  if {[ase::ui::line_stands $key $line]} {
+    catch {ase::ui::status_why $key $line}
+    return 1
+  }
+  return 0
+}
+# An entry whose own sentence is `own` has worked: that sentence is lifted
+# (ase::ui::door_done), and nothing when the door's record holds another
+# (Session > Design Window, which other entries call on their way).
+proc ase::ui::door_own_done {key own} {
+  variable doorwas
+  if {![info exists doorwas($key)] || [lindex $doorwas($key) 0] ne $own} { return 0 }
+  return [ase::ui::door_done $key]
+}
+# ISSUE 1948 -- THE SESSION WINDOW COMES TO THE FRONT WHEN IT SAYS A REFUSAL. An
+# entry that reaches the design brings the design's window forward
+# (ase::ui::route_design), and on a small screen that window then stood over
+# the session window and the sentence the same entry had just put up (the
+# user's card of 7 December 2026). Called where a refusal's sentence goes up
+# (ase::ui::door_refused, ase::ui::kept_refusal), never for a change of the
+# status alone and never for a notice (ase::ui::nocards_show).
+#  * `raise` alone: the keyboard stays where it is.
+#  * The session's own forms and boxes that stood over it (the Campaign form
+#    and its `Stop`, a form the user types in, Campaign Results) are put over
+#    it again, in the order they had; its Simulation Log window is not.
+#  * Nothing is done while a box of another window holds the pointer and the
+#    keys (it asks something), for a window that is not on the screen, or when
+#    no other window stands over this one.
+proc ase::ui::status_front {key} {
+  variable wins
+  if {![llength [info commands winfo]] || ![dict exists $wins $key]} { return 0 }
+  set top [dict get $wins $key]
+  if {![winfo exists $top] || ![winfo ismapped $top]} { return 0 }
+  set g {}
+  catch {set g [grab current $top]}
+  if {$g ne {} && $g ne $top && ![string match $top.* $g]} { return 0 }
+  set so {}
+  catch {set so [wm stackorder .]}
+  set i [lsearch -exact $so $top]
+  if {$i < 0} { return 0 }
+  ## (the second pass: NOT THE SIMULATION LOG. It only shows, nobody presses in
+  ## it, and it came forward with the session window and covered the sheet:
+  ## measured after the run key, 34 % of the sheet at 1366x768. It has no tie to
+  ## the session window that a window manager keeps: the raise was this loop's.)
+  set own {} ; set other 0
+  foreach w [lrange $so [expr {$i + 1}] end] {
+    if {$w eq "$top.logwin"} { continue }
+    if {[string match $top.* $w]} { lappend own $w } else { set other 1 }
+  }
+  if {!$other} { return 0 }
+  catch {raise $top}
+  foreach w $own { catch {raise $w} }
+  return 1
 }
 # ISSUE 1938, THIRD PASS -- A NETLIST WRITTEN WITHOUT ITS DEVICE OP SAVE CARDS
 # SAYS SO IN THE SESSION WINDOW. The netlist is good and so is the run, so the
@@ -22885,17 +23092,25 @@ proc ase::ui::door_done {key} {
   ## that has now been written. So with a line noted under the sentence the
   ## lift is the family's, as it was before issue 1940 for that line.
   variable statwas
+  variable doorwas
   if {[ase::ui::status_mine $key]} {
-    if {[lindex $statwas($key) 3] eq {}} {
-      if {[ase::ui::status_back $key]} { return 1 }
-    } else {
+    set under [lindex $statwas($key) 3]
+    if {$under ne {} && [info exists doorwas($key)] && $under eq [lindex $doorwas($key) 0]} {
+      ## one of these entries' own sentence stands under it: both go, and what
+      ## the bar showed before the entry's sentence comes back
       unset statwas($key)
+      return [ase::ui::door_back $key $under]
     }
+    return [ase::ui::status_back $key]
   }
-  ## issue 1940, the second pass: to the word the session's state asks for,
-  ## which is `Running` while a run is under way (ase::ui::status_resting)
-  ase::ui::set_status $key [ase::ui::status_resting $key]
-  return 1
+  ## issue 1948: what the bar showed when the sentence of one of these entries
+  ## went up is put back (ase::ui::door_note, ase::ui::door_back): the red
+  ## `Error` of a run that failed, the green `Ready` of one that ended well,
+  ## and the line that stood. THE SECOND PASS: A SENTENCE THAT IS NOT THEIRS IS
+  ## LEFT, WITH ITS WORD (a refusal the run's gate kept, issue 1941: it wrote
+  ## the resting `Ready` over a failed run and took that sentence down though
+  ## its cause stood; ase::ui::kept_lift takes it down when the row is cured).
+  return [ase::ui::door_back $key]
 }
 # WHAT THE STATUS BAR SHOWED WHEN A SENTENCE OF ISSUE 1940'S ENTRIES WENT UP, AND
 # PUT BACK WHEN THAT SENTENCE IS LIFTED (the third pass). Export for Optimizer,
@@ -22935,7 +23150,25 @@ proc ase::ui::status_mine {key} {
 proc ase::ui::status_back {key {taken 0}} {
   variable wins
   variable statwas
-  if {!$taken && ![ase::ui::status_mine $key]} { return 0 }
+  if {!$taken && ![ase::ui::status_mine $key]} {
+    ## THE THIRD PASS: one of these entries has worked while its sentence stood
+    ## UNDER another's (a door's of issue 1933, a refusal the run's gate kept):
+    ## that record takes over what was noted here, and this one is spent, so the
+    ## other's lift does not put this sentence back (ase::ui::line_stands)
+    variable doorwas
+    variable keptwhy
+    if {[info exists statwas($key)]} {
+      lassign $statwas($key) m0 w0 c0 l0
+      if {[info exists doorwas($key)] && [lindex $doorwas($key) 3] eq $m0} {
+        lset doorwas($key) 1 $w0 ; lset doorwas($key) 2 $c0 ; lset doorwas($key) 3 $l0
+        unset statwas($key)
+      } elseif {[info exists keptwhy($key)] && [lindex $keptwhy($key) 5] eq $m0} {
+        lset keptwhy($key) 1 $w0 ; lset keptwhy($key) 2 $c0 ; lset keptwhy($key) 5 $l0
+        unset statwas($key)
+      }
+    }
+    return 0
+  }
   if {![info exists statwas($key)] || ![dict exists $wins $key]} { return 0 }
   lassign $statwas($key) msg txt bg line
   unset statwas($key)
@@ -22949,15 +23182,10 @@ proc ase::ui::status_back {key {taken 0}} {
   catch {ase::ui::refresh_status $key}
   catch {$top.status.stat configure -background $bg -text $txt}
   ## the fourth pass: and the sentence that stood there before, if one did.
-  ## issue 1949: a NOTICE that stood there (ase::ui::nocards_show's) is asked
-  ## of its cause again and not put back as it was noted: its cure may have
-  ## been typed while the refusal stood over it
-  variable nocards
-  if {$line ne {} && [info exists nocards($key)] && $line eq $nocards($key)} {
-    catch {ase::ui::nocards_show $key}
-  } elseif {$line ne {}} {
-    catch {ase::ui::status_why $key $line}
-  }
+  ## THE JOIN OF THE SIXTH ROUND (issues 1948 and 1949 met here): one rule, in
+  ## ase::ui::line_back: the notices are asked of their causes again, and another
+  ## refusal's sentence comes back only if its owner's record still says it
+  ase::ui::line_back $key $line
   return 1
 }
 # An entry of issue 1940 has worked: its own sentence, or one of the other two
@@ -23014,7 +23242,7 @@ proc ase::ui::entry_own {key tok} {
 # took that one down) nothing is noted, the bar showing that sentence's
 # `Error` and not the session's state, and the lift is the family's
 # (ase::ui::status_resting).
-proc ase::ui::entry_refused {key msg {chain 0} {under {}}} {
+proc ase::ui::entry_refused {key msg {chain 0} {under {}} {keep 0}} {
   variable wins
   variable statwas
   set up {}
@@ -23032,7 +23260,9 @@ proc ase::ui::entry_refused {key msg {chain 0} {under {}}} {
       set statwas($key) [list $msg [$seg cget -text] [$seg cget -background] $up]
     }
   }
-  ase::ui::door_refused $key $msg
+  ## (issue 1948: noted here, so ase::ui::door_refused notes nothing; `keep` 1
+  ## leaves the status word, for a sentence said over a run that goes on)
+  ase::ui::door_refused $key $msg 1 $keep
   return $msg
 }
 # THE WORD THE STATUS GOES BACK TO WHEN A SENTENCE OVER THE STATUS BAR IS LIFTED
@@ -24263,6 +24493,7 @@ proc ase::ui::kept_refusal {key err {door run}} {
   catch {ase::ui::set_status $key fail}
   catch {ase::ui::repair_banner $key {}}
   catch {ase::ui::status_why $key $why}
+  catch {ase::ui::status_front $key}   ;# issue 1948: a refusal is said in front
   return 1
 }
 namespace eval ase::ui { variable keptwhy ; array set keptwhy {} }
@@ -24308,6 +24539,28 @@ proc ase::ui::kept_lift {key} {
       unset keptwhy($key)
       return 1
     }
+    ## ISSUE 1948, THE THIRD PASS -- THE SAME FOR A SENTENCE OF ISSUE 1933'S ENTRIES that
+    ## stands over this one and has noted it as the line to give back
+    ## (ase::ui::door_note): with the row cured, what that entry noted is made
+    ## what stood BEFORE this refusal; while an offence remains the noted line is
+    ## written again from what remains.
+    variable doorwas
+    if {[info exists doorwas($key)] && [lindex $doorwas($key) 3] eq [lindex $rec 0]} {
+      set left [ase::door_refusal_clauses [ase::session_state $key]]
+      if {[llength $left]} {
+        set why [ase::preflight_kept_text $left [lindex $rec 3] [lindex $rec 4]]
+        lset keptwhy($key) 0 $why
+        lset doorwas($key) 3 $why
+        return 0
+      }
+      if {[lindex $rec 1] ne {}} {
+        lset doorwas($key) 1 [lindex $rec 1]
+        lset doorwas($key) 2 [lindex $rec 2]
+      }
+      lset doorwas($key) 3 [lindex $rec 5]
+      unset keptwhy($key)
+      return 1
+    }
     unset keptwhy($key)
     return 0
   }
@@ -24334,8 +24587,9 @@ proc ase::ui::kept_lift {key} {
   ## sentence over it, as ase::ui::door_refused had them. No run has started
   ## or ended since (the refusal's sentence still stood: the test above), so
   ## what that line said is as true as when it was taken down.
-  catch {ase::ui::nocards_show $key}
-  if {[lindex $rec 5] ne {}} { catch {ase::ui::status_why $key [lindex $rec 5]} }
+  ## (issue 1948, the third pass: only if its owner would still say it now; the
+  ## join of the sixth round: the one rule, ase::ui::line_back)
+  ase::ui::line_back $key [lindex $rec 5]
   return 1
 }
 
@@ -24343,6 +24597,9 @@ proc ase::ui::run_raised {key err} {
   set lk [ase::ui::run_busy $key]
   if {$lk ne {} && $err eq [ase::run_busy_msg $lk]} { return 0 }
   if {[ase::ui::kept_refusal $key $err]} { return 1 }
+  ## issue 1948: a write into the run directory that failed is said over the
+  ## status bar too, with its cure (ase::rundir_write_why made the sentence)
+  if {[ase::rundir_write_said $err]} { ase::ui::door_refused $key $err ; return 1 }
   catch {::ase::echo $err error}
   ase::ui::set_status $key fail
   ## ISSUE 1723: a refused Run surfaces HERE, for both doors (Netlist and Run,
@@ -24779,12 +25036,21 @@ proc ase::ui::route_design {key} {
 }
 
 # Simulation > Netlist and Run: re-netlist the design, then run.
+namespace eval ase::ui { variable runfrom window }
 proc ase::ui::do_run {key} {
+  variable runfrom
   ## 1389: FIRST STATEMENT, above the design-window routing. A refused launch
   ## must not withdraw+deiconify the schematic window on its way to saying no
   ## (issue 0616's cost), and must not re-netlist.
   set busy [ase::ui::run_busy $key]
-  if {$busy ne {}} { ase::run_refuse $busy ; return }
+  ## issue 1948, the second pass: asked in the session window, the refusal is
+  ## on the line over its status bar too (ase::ui::busy_said); the run key on
+  ## the sheet (ase::ui::run_for_window sets `runfrom` to sheet for the length
+  ## of its call) says it in the Command window alone, as before
+  if {$busy ne {}} {
+    if {$runfrom eq {sheet}} { ase::run_refuse $busy } else { ase::ui::busy_said $key $busy }
+    return
+  }
   ## 1939: NOR UNDER A CAMPAIGN (ase::ui::camp_busy), before the routing and
   ## the netlist for the reasons of the line above
   if {[ase::ui::camp_busy $key run] ne {}} { return }
@@ -24926,7 +25192,12 @@ proc ase::ui::run_for_window {win} {
     catch {::ase::echo "ase: [llength $keys] ASE-L sessions are open on\
  [lindex $r 1]/[lindex $r 2]; Netlist and Run goes to the one used last, $name"}
   }
-  ase::ui::do_run $key
+  ## issue 1948: this call is the run key's (ase::ui::do_run reads `runfrom`)
+  variable runfrom
+  set runfrom sheet
+  set rc [catch {ase::ui::do_run $key} r o]
+  set runfrom window
+  if {$rc} { return -options $o $r }
   return $key
 }
 
@@ -24939,9 +25210,31 @@ proc ase::ui::run_for_window {win} {
 # SHOWN. Choosing where to export is not part of the bench, so it does not
 # dirty the session; the last directory is a per-session attribute.
 # Notices go through ::ase::echo, the tree's notice channel -- never alert_.
+# ISSUE 1948 -- AN ENTRY OF THE SESSION WINDOW ASKED WHILE A RUN OF THE SESSION GOES
+# ON (Export for Optimizer, Netlist and Run, Run): the sentence of issue 1389 in
+# the Command window, as before, and on the line over the status bar; the
+# status word is left as it is found. The line is the entry's own
+# (ase::ui::entry_refused, its `keep`): the run's end takes it down.
+proc ase::ui::busy_said {key busy} {
+  set m [ase::run_refuse $busy]
+  catch {ase::ui::entry_refused $key $m 0 {} 1}
+  return $m
+}
 proc ase::ui::optexport {key} {
   set busy [ase::ui::run_busy $key]
-  if {$busy ne {}} { ase::run_refuse $busy ; return }
+  if {$busy ne {}} {
+    ## ISSUE 1948: AND OVER THE STATUS BAR, THE STATUS LEFT AT `Running` (the
+    ## user's choice of 7 December 2026). It was said in the Command window
+    ## alone (issue 1389), the one refusal of this entry not in the session
+    ## window. The sentence is this entry's own (ase::ui::entry_refused, its
+    ## `keep`): the run's end takes it down and writes the run's own word
+    ## (ase::ui::set_status).
+    ## THE SECOND PASS: the word is left AS IT IS FOUND, also when it is the
+    ## `Error` of another refusal that stands over the run (ase::ui::busy_said,
+    ## shared with Netlist and Run and Run).
+    ase::ui::busy_said $key $busy
+    return
+  }
   ## issue 1939: nor under a campaign: the export netlists the bench too
   if {[ase::ui::camp_busy $key netlist] ne {}} { return }
   ## issue 1940, the sixth pass: the refusal of the step into the design is
@@ -25012,7 +25305,7 @@ proc ase::ui::do_run_existing {key} {
   ## below -- that arm calls `set_status $key fail`, which would recolour a
   ## session whose earlier run is still perfectly healthy.
   set busy [ase::ui::run_busy $key]
-  if {$busy ne {}} { ase::run_refuse $busy ; return }
+  if {$busy ne {}} { ase::ui::busy_said $key $busy ; return }   ;# issue 1948: over the bar too
   ## 1939: nor under a campaign (ase::ui::camp_busy)
   if {[ase::ui::camp_busy $key existing] ne {}} { return }
   ## issue 1950: asked before the run starts, said when it has started (below)
@@ -25161,8 +25454,15 @@ proc ase::ui::netlist_display_text {key} {
     dict set out msg "ase: state has no design cell"
     return $out
   }
-  dict set out path [ase::deck_file $st]
-  set f [file join [ase::rundir $st] $cell.spice]
+  ## issue 1948: a run directory that is not there and cannot be made raised
+  ## the system's words out of this entry (Tk's error box): said with its cure
+  if {[catch {
+    dict set out path [ase::deck_file $st]
+    set f [file join [ase::rundir $st] $cell.spice]
+  } err]} {
+    dict set out msg [ase::rundir_write_why $st $err]
+    return $out
+  }
   if {![file isfile $f]} {
     set door {Simulation > Netlist > Recreate}
     catch {set door "[ase::ui::lbl_simulation] > [ase::ui::lbl_netlist] >\
@@ -27844,8 +28144,11 @@ proc ase::ui::camp_run {key} {
   }
   set nl {}
   if {[catch {ase::ui::camp_netlist_text $key} nl]} {
-    catch {::ase::echo $nl error}
-    ase::ui::set_status $key fail
+    ## issue 1948: a netlist that could not be written (a run directory that
+    ## cannot be written) is said as Recreate says it, over the status bar too,
+    ## and in this form's note (it was in the Command window alone)
+    ase::ui::door_refused $key $nl
+    catch {$w.note configure -text $nl}
     return [dict create status nonetlist ran 0 of 0]
   }
   set dlg($key,camp,running) 1
@@ -28974,7 +29277,10 @@ proc ase::ui::campres_rerun {key} {
   set st [ase::session_state $key]
   set nl {}
   if {[catch {ase::ui::camp_netlist_text $key} nl]} {
-    ase::ui::door_refused $key $nl
+    ## issue 1948: above the table too, where the button is (as the two
+    ## refusals below are said): the sentence over the session's status bar
+    ## can be under this window
+    ase::ui::campres_refused $key $nl
     return {}
   }
   ase::ui::door_done $key
