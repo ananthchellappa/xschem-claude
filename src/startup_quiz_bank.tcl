@@ -2283,6 +2283,23 @@ startup_quiz::add campaign-refuses-other-runs {
                [ase::campaign_busy_text [ase::campaign_busy_refusal {what campaign dir /r session k n 2 reasons {} form 1 mine 1} run]]]
          && [ase::ui::lbl_netlist_and_run] eq {Netlist and Run}}
 }
+# Issue 1940. A myth, so the answer is false (row A11 of test_startup_quiz).
+startup_quiz::add campaign-form-follows-analyses {
+  type tf  kind myth  topic {ASE-L campaigns}
+  q   {An open Campaign form in ASE-L whose note says that no analysis is enabled has to be
+       closed and opened again after you enable one, before Run Campaign comes live.}
+  ok  false
+  why {The open form follows the bench: enable an analysis in Analyses > Choose... or with
+       a click in the Analyses pane, and the refusal leaves the note and Run Campaign comes
+       live at once, as for a run directory set in Setup > Run Directory.... The axes, the
+       Seed and the box of the form stay as you left them. In Campaign Results the Scatter
+       shows its axis labels whole.}
+  proof {[P_proc ::ase::ui::camp_follow]
+         && [P_body ::ase::ui::session_changed {ase::ui::camp_follow $key}]
+         && [P_body ::ase::ui::camp_follow {ase::ui::camp_sync $key}]
+         && [P_body ::ase::ui::campres_scatter_draw {ase::ui::campres_label_w}]
+         && [ase::ui::lbl_camp_run] eq {Run Campaign}}
+}
 
 # Issue 1933. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add ase-recreate-own-design-window {

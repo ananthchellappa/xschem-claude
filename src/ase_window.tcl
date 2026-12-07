@@ -12913,7 +12913,8 @@ proc ase::ui::var_find {key {next 0} {var {}}} {
   set verb [expr {$next ? [ase::ui::lbl_find_next] : [ase::ui::lbl_find_in_design]}]
   set head "ase: $verb —"
   if {$var ne {} && ![ase::ui::var_find_pick $key $var]} {
-    catch {::ase::echo "$head $var is not a variable of this session any more; add it in the Design Variables pane, or pick another" error}
+    ## issue 1940: said in the session window too
+    ase::ui::entry_refused $key "$head $var is not a variable of this session any more; add it in the Design Variables pane, or pick another"
     return 0
   }
   set name [ase::ui::var_find_selected $key]
@@ -12921,11 +12922,32 @@ proc ase::ui::var_find {key {next 0} {var {}}} {
     ## issue 1933, the close pass: said in the session window too. (The menu
     ## greys the entry when no variable is selected; this is the key, a
     ## script, or the entry invoked without its menu being posted.)
-    ase::ui::door_refused $key "$head select a variable in the Design Variables pane first"
+    ## the sixth pass: noted as this entry's own, so that the Find that then
+    ## answers lifts it
+    ase::ui::entry_refused $key "$head select a variable in the Design Variables pane first"
     return 0
   }
   variable varsaid
   set varsaid {}
+  ## issue 1940: a refusal that stands over the status bar from before is
+  ## taken down first, so that one a step of this Find puts up itself
+  ## (ase::ui::design_window, for a design the libraries do not have) can be
+  ## told from it below
+  set was {}
+  catch {set was [ase::ui::status_why_up $key]}
+  set had [expr {$was ne {}}]
+  ## the fifth pass: the word and the colour as they are before this Find
+  set bar0 {}
+  catch {
+    set seg [dict get $wins $key].status.stat
+    set bar0 [list [$seg cget -text] [$seg cget -background]]
+  }
+  ## the third pass: was it a sentence of this issue's entries (what the bar
+  ## showed before it is then known: ase::ui::status_mine)
+  set mine 0
+  catch {set mine [ase::ui::status_mine $key]}
+  set chain [expr {$had ? ($mine ? 1 : -1) : 0}]
+  if {$had} { catch {ase::ui::status_why $key {}} }
   catch {xschem log_action -suppress push}
   set rc [catch {ase::ui::var_find_run $key $next $name $head} res]
   catch {xschem log_action -suppress pop}
@@ -12935,10 +12957,66 @@ proc ase::ui::var_find {key {next 0} {var {}}} {
   # hold the file half would be dropped
   set said $varsaid
   set varsaid {}
-  foreach {msg tag} $said { catch {::ase::echo $msg $tag} }
+  ## ISSUE 1940: A FIND THAT COULD NOT BE DONE SAYS SO IN THE SESSION WINDOW
+  ## TOO. Every sentence of a failure is said with the `error` tag (the design
+  ## that cannot be reached, a pick mode that holds the design window, a Find
+  ## next with nothing to go on from, a netlist that cannot be asked); it now
+  ## goes through ase::ui::door_refused, which says it in the Command window
+  ## as before and also turns the status to `Status: Error` with the sentence
+  ## on the line over the status bar. An ANSWER (where the variable is used,
+  ## or that nothing uses it) is not a failure and is said as it was; a Find
+  ## that said no failure takes an earlier refusal down (the status goes back
+  ## to the resting `Ready`, as ase::ui::door_done does it).
+  ## ⚠ A STEP'S OWN SENTENCE IS NOT WRITTEN OVER. For a design the libraries do
+  ## not have, the step that opens the design's window has already put its
+  ## sentence on the line, and it names the cure (`put its file back, or name
+  ## the design in Setup > Design…`); Find's `could not reach the design
+  ## window` then goes to the Command window alone, as it did.
+  set own 0
+  catch {set own [expr {[ase::ui::status_why_up $key] ne {}}]}
+  ## THE FIFTH PASS: THE STEP'S SENTENCE IS THIS FIND'S OWN, and is noted as one
+  ## of these entries' with what stood before it, so that the Find that then
+  ## answers lifts it (and only it: see the end of this proc).
+  if {$own} {
+    variable statwas
+    set stepmsg [ase::ui::status_why_up $key]
+    if {$mine && [info exists statwas($key)]} {
+      lset statwas($key) 0 $stepmsg
+    } elseif {[llength $bar0] == 2} {
+      set statwas($key) [list $stepmsg [lindex $bar0 0] [lindex $bar0 1] $was]
+    }
+  }
+  set failed 0
+  foreach {msg tag} $said {
+    if {$tag eq {error}} { set failed 1 }
+    if {$tag eq {error} && !$own} {
+      ase::ui::entry_refused $key $msg $chain $was
+      set chain 1
+    } else {
+      catch {::ase::echo $msg $tag}
+    }
+  }
   if {$rc} {
-    catch {::ase::echo "$head $name: $res" error}
+    ase::ui::entry_refused $key "$head $name: $res" [expr {$own ? 0 : $chain}] $was
     return 0
+  }
+  ## the third pass: a sentence of this issue's entries gives the bar back
+  ## what it showed when it went up (ase::ui::status_back); another entry's is
+  ## lifted the family's way, to the word the session's state asks for, which
+  ## is `Running` while a run is under way (ase::ui::status_resting)
+  ## THE FIFTH PASS: ONLY A SENTENCE OF THESE ENTRIES IS LIFTED. Another entry's
+  ## sentence (a netlist that could not be written), taken down above for the
+  ## time of this Find, is put back as it stood, the word and the colour not
+  ## having been touched: before this issue Find never wrote the status bar,
+  ## and such a sentence stood through a Find that answered.
+  if {!$failed && $had && !$own} {
+    if {$mine} {
+      if {![ase::ui::status_back $key 1]} {
+        catch {ase::ui::set_status $key [ase::ui::status_resting $key]}
+      }
+    } else {
+      catch {ase::ui::status_why $key $was}
+    }
   }
   return $res
 }
@@ -22116,6 +22194,12 @@ proc ase::ui::session_changed {key} {
   ## rule above is about the panes a commit fires from. A no-op when no sheet
   ## is up; caught, so it cannot cost the title or the status their update.
   catch {ase::ui::optsheet_preview $key}
+  ## 1940: AND AN OPEN Campaign FORM JUDGES THE BENCH AS IT NOW IS
+  ## (ase::ui::camp_follow). A no-op when no such form is up; caught likewise.
+  catch {ase::ui::camp_follow $key}
+  ## 1940, the second pass: and a refusal of `Re-run Point` whose cause this
+  ## write took away is lifted (ase::ui::campres_lift). A no-op with none.
+  catch {ase::ui::campres_lift $key}
 }
 
 # --- Session menu ------------------------------------------------------------
@@ -22388,6 +22472,17 @@ proc ase::ui::status_why_text {key} {
   if {![winfo exists $w] || ![winfo ismapped $w]} { return {} }
   return [$w cget -text]
 }
+# The sentence that is up over the status bar, also in the moment before the
+# window has drawn it (ase::ui::status_why_text answers only for a line that
+# is on screen, and a door that reads the line a step of its own has just put
+# up runs before the window is drawn again): issue 1940, ase::ui::var_find.
+proc ase::ui::status_why_up {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  set w [dict get $wins $key].why
+  if {![winfo exists $w] || [winfo manager $w] eq {}} { return {} }
+  return [$w cget -text]
+}
 # The session's design has no schematic the libraries resolve (the file was
 # moved, the library is not defined in this start): the sentence of the doors
 # that need it, with the two things a user can do. Until issue 1933 it read
@@ -22418,8 +22513,176 @@ proc ase::ui::door_refused {key msg} {
 # green or red of the last run, with no sentence over the bar) is left alone.
 proc ase::ui::door_done {key} {
   if {[ase::ui::status_why_text $key] eq {}} { return 0 }
-  ase::ui::set_status $key idle
+  ## issue 1940, the third pass: a sentence of that issue's three entries gives
+  ## the bar back what it showed when the sentence went up (ase::ui::status_back).
+  ## THE FOURTH PASS: BUT NOT ANOTHER ENTRY'S SENTENCE THAT STOOD UNDER IT. This
+  ## proc is called by an entry that has just worked (Recreate, Display, the
+  ## highlight, a re-run that netlisted): what that entry wrote stands, and a
+  ## netlist error's line from before it must not come back over a netlist
+  ## that has now been written. So with a line noted under the sentence the
+  ## lift is the family's, as it was before issue 1940 for that line.
+  variable statwas
+  if {[ase::ui::status_mine $key]} {
+    if {[lindex $statwas($key) 3] eq {}} {
+      if {[ase::ui::status_back $key]} { return 1 }
+    } else {
+      unset statwas($key)
+    }
+  }
+  ## issue 1940, the second pass: to the word the session's state asks for,
+  ## which is `Running` while a run is under way (ase::ui::status_resting)
+  ase::ui::set_status $key [ase::ui::status_resting $key]
   return 1
+}
+# WHAT THE STATUS BAR SHOWED WHEN A SENTENCE OF ISSUE 1940'S ENTRIES WENT UP, AND
+# PUT BACK WHEN THAT SENTENCE IS LIFTED (the third pass). Export for Optimizer,
+# `Re-run Point` and Find in design say a failure with `Status: Error` over a
+# bar that may have read the red `Error` of a run that failed or was stopped,
+# the green `Ready` of one that ended well, or `Running`. Lifted, the second
+# pass wrote the resting `Ready` (or `Running`), and the word of the failed run
+# was gone where the code before kept it (the second reader: a failed run,
+# `Re-run Point` with no point, a click on a point). So the word and its colour
+# are noted when the sentence goes up (ase::ui::entry_refused) and put back
+# when it comes down (ase::ui::status_back).
+# ⚠ ONLY WHILE THAT SENTENCE STILL STANDS. Every run that starts or ends writes
+# the status itself and takes the line down (ase::ui::set_status), so a
+# sentence that still stands has seen no run start or end since it went up,
+# and what was noted is still true; one that is gone is nobody's to lift.
+# `statwas(<key>)` is {sentence word colour line}.
+# THE FOURTH PASS: AND THE LINE THAT STOOD OVER THE BAR. A sentence of these
+# entries said over ANOTHER entry's sentence (a netlist that could not be
+# written, then a Find that fails) noted nothing in the third pass, and its
+# lift left the resting `Ready` with no line: the netlist's sentence was gone
+# though its cause held, where the code before this issue kept it through
+# both. Now the line is noted with the word and the colour, and all three are
+# put back.
+namespace eval ase::ui { variable statwas ; array set statwas {} }
+# 1 when the sentence over the status bar is one of those entries' and what
+# the bar showed before it is known.
+proc ase::ui::status_mine {key} {
+  variable statwas
+  if {![info exists statwas($key)]} { return 0 }
+  set up {}
+  catch {set up [ase::ui::status_why_up $key]}
+  return [expr {$up ne {} && $up eq [lindex $statwas($key) 0]}]
+}
+# The bar shows again what it showed, the sentence taken down: 1, or 0 when the
+# sentence that stands is not one of those entries'. `taken`: the caller has
+# taken the sentence down itself and answers for its having been one of them.
+proc ase::ui::status_back {key {taken 0}} {
+  variable wins
+  variable statwas
+  if {!$taken && ![ase::ui::status_mine $key]} { return 0 }
+  if {![info exists statwas($key)] || ![dict exists $wins $key]} { return 0 }
+  lassign $statwas($key) msg txt bg line
+  unset statwas($key)
+  set top [dict get $wins $key]
+  if {![winfo exists $top.status.stat]} { return 0 }
+  ## the sixth pass: a bar that is no longer the red the sentence gave it has
+  ## had its colours taken off by a write of the bench since (Session > Load
+  ## State does that): the colour stays as it is now
+  catch {if {[$top.status.stat cget -background] ne {red}} { set bg [$top.status.stat cget -background] }}
+  ase::ui::status_why $key {}
+  catch {ase::ui::refresh_status $key}
+  catch {$top.status.stat configure -background $bg -text $txt}
+  ## the fourth pass: and the sentence that stood there before, if one did
+  if {$line ne {}} { catch {ase::ui::status_why $key $line} }
+  return 1
+}
+# An entry of issue 1940 has worked: its own sentence, or one of the other two
+# entries', is lifted with everything put back (ase::ui::status_back).
+# THE FIFTH PASS: AND NOTHING ELSE IS TOUCHED. With none of theirs standing, the
+# word, the colour and the line stay exactly as they are: before this issue
+# these entries never wrote the status bar, and a netlist error's sentence
+# stood through an Export that wrote (it was taken down the family's way, and
+# the bench then read `Ready` though its last netlist had failed).
+proc ase::ui::entry_done {key} {
+  return [ase::ui::status_back $key]
+}
+# THE SIXTH PASS: A SENTENCE AN ENTRY PUTS UP THROUGH ANOTHER PROC IS ITS OWN TOO.
+# The step into the design that Export for Optimizer and `Re-run Point` make
+# (ase::ui::route_design) says its refusal through issue 1933's
+# ase::ui::door_refused, which notes nothing: the fifth pass then did not
+# count the sentence as the entry's, and an Export that wrote after the cure
+# left `Status: Error` and `cannot find the schematic …` standing.
+# ase::ui::entry_begin reads the bar when the entry starts ({word colour line
+# is-it-one-of-these-entries'}); ase::ui::entry_own, called where such a step
+# has just refused, notes the sentence now standing as the entry's own with
+# what stood at the start. A sentence put up by ANOTHER entry is never noted
+# here and stays untouched.
+proc ase::ui::entry_begin {key} {
+  variable wins
+  set w {} ; set c {} ; set l {} ; set m 0
+  catch {
+    set seg [dict get $wins $key].status.stat
+    set w [$seg cget -text] ; set c [$seg cget -background]
+  }
+  catch {set l [ase::ui::status_why_up $key]}
+  catch {set m [ase::ui::status_mine $key]}
+  return [list $w $c $l $m]
+}
+proc ase::ui::entry_own {key tok} {
+  variable statwas
+  set msg {}
+  catch {set msg [ase::ui::status_why_up $key]}
+  if {$msg eq {}} { return 0 }
+  lassign $tok w c l m
+  if {$m && [info exists statwas($key)]} {
+    lset statwas($key) 0 $msg
+  } elseif {$w ne {}} {
+    set statwas($key) [list $msg $w $c $l]
+  } else {
+    return 0
+  }
+  return 1
+}
+# ONE OF THE THREE ENTRIES SAYS A FAILURE: ase::ui::door_refused, with what the
+# bar shows noted first. A sentence of these entries that already stands (or
+# that the caller has just taken down, `chain` 1) passes what was noted for it
+# on to this one; over another entry's sentence (`chain` -1 when the caller
+# took that one down) nothing is noted, the bar showing that sentence's
+# `Error` and not the session's state, and the lift is the family's
+# (ase::ui::status_resting).
+proc ase::ui::entry_refused {key msg {chain 0} {under {}}} {
+  variable wins
+  variable statwas
+  set up {}
+  catch {set up [ase::ui::status_why_up $key]}
+  if {$chain > 0 || ($chain == 0 && [ase::ui::status_mine $key])} {
+    if {[info exists statwas($key)]} { lset statwas($key) 0 $msg }
+  } else {
+    ## the fourth pass: the line that stands over the bar is noted too: none,
+    ## or another entry's sentence (`under`, when the caller has just taken
+    ## that sentence down itself: `chain` -1)
+    if {$chain < 0} { set up $under }
+    unset -nocomplain statwas($key)
+    catch {
+      set seg [dict get $wins $key].status.stat
+      set statwas($key) [list $msg [$seg cget -text] [$seg cget -background] $up]
+    }
+  }
+  ase::ui::door_refused $key $msg
+  return $msg
+}
+# THE WORD THE STATUS GOES BACK TO WHEN A SENTENCE OVER THE STATUS BAR IS LIFTED
+# (issue 1940, the second pass): `running` while a simulation this session
+# started, or a campaign of its form, is under way, else the resting `idle`.
+# The status word is the one sign of a run in the session window. Since issue
+# 1940 an entry can say a failure during a run (Find in design, `Re-run Point`
+# with no point), and when that sentence was lifted by an entry that worked the
+# status was set to the resting `Status: Ready` with the run still going
+# (the second reader's measurement: Netlist and Run, `Re-run Point` with no
+# point, a Find that answers). Asked of what the product's own starts record:
+# the run id ase::ui::run_started notes and ase::ui::run_finished clears, and
+# the flag of the form's campaign (ase::ui::campres_running).
+proc ase::ui::status_resting {key} {
+  set id {}
+  catch {set id [ase::session_getattr $key run_id {}]}
+  if {$id ne {}} { return running }
+  set c 0
+  catch {set c [ase::ui::campres_running $key]}
+  if {$c} { return running }
+  return idle
 }
 
 # --- log window (UI v2: a toplevel, NOT a pane) ------------------------------
@@ -24246,7 +24509,10 @@ proc ase::ui::optexport {key} {
   if {$busy ne {}} { ase::run_refuse $busy ; return }
   ## issue 1939: nor under a campaign: the export netlists the bench too
   if {[ase::ui::camp_busy $key netlist] ne {}} { return }
-  if {![ase::ui::route_design $key]} { return }
+  ## issue 1940, the sixth pass: the refusal of the step into the design is
+  ## this entry's own sentence (ase::ui::entry_own)
+  set tok [ase::ui::entry_begin $key]
+  if {![ase::ui::route_design $key]} { ase::ui::entry_own $key $tok ; return }
   set st [ase::session_state $key]
   set w [ase::ui::window_for $key]
   if {$w eq {} || ![winfo exists $w]} { set w . }
@@ -24261,20 +24527,30 @@ proc ase::ui::optexport {key} {
   set d [tk_chooseDirectory -parent $w -mustexist 0 -initialdir $init \
            -title [ase::ui::lbl_export_optimizer]]
   if {$d eq {}} { return }
+  ## ISSUE 1940: AN EXPORT THAT WROTE NOTHING SAYS SO IN THE SESSION WINDOW TOO
+  ## (ase::ui::door_refused: `Status: Error` and the sentence on the line over
+  ## the status bar), and one that then works takes that line down
+  ## (ase::ui::door_done). Both arms below said it in the Command window
+  ## alone and left `Status: Ready` over an export that had written nothing
+  ## (the user's ruling of 6 December 2026: "These entries say it in the
+  ## session window too"). The words are as they were.
   set v [ase::optexport_dir_verdict $st $d]
   if {[lindex $v 0] ne {ok}} {
-    catch {::ase::echo "ase: Export for Optimizer: [lindex $v 1]" error}
+    ase::ui::entry_refused $key "ase: Export for Optimizer: [lindex $v 1]"
     return
   }
   ase::session_setattr $key optexport_dir [file normalize $d]
   set meta [dict create session $key state_file [ase::session_path $key] \
               dirty [ase::session_dirty $key]]
   if {[catch {ase::optexport $st $d [dict create meta $meta]} r]} {
+    ## (issue 1941: a Tran row that cannot run is said by ase::ui::kept_refusal;
+    ## every other failure by this entry's own sentence, issue 1940)
     if {[ase::ui::kept_refusal $key $r export]} { return }
-    catch {::ase::echo "ase: Export for Optimizer failed: $r" error}
+    ase::ui::entry_refused $key "ase: Export for Optimizer failed: $r"
     return
   }
   catch {ase::ui::kept_lift $key}
+  ase::ui::entry_done $key
   set c [dict get $r counts]
   set nv [dict get $c variables]
   catch {::ase::echo "ase: exported for optimizer to [dict get $r dir]:\
@@ -26059,6 +26335,27 @@ proc ase::ui::camp_sync {key} {
   return $st
 }
 
+# AN OPEN Campaign FORM FOLLOWS THE BENCH (issue 1940; the user's ruling of
+# 6 December 2026: "The open form sees the change of the analyses", as it
+# already saw a run directory set in Setup > Run Directory…). The note and
+# the refusals of the form are asked of the session's state as it is at the
+# time of the asking (ase::ui::camp_form_state), but nothing asked again when
+# that state changed behind the form: with no analysis enabled the note said
+# `enable one in Analyses > Choose…`, and after doing so the form went on
+# saying it with `Run Campaign` greyed until it was closed and opened again.
+# Called from the one seam every write of the session's state goes through
+# (ase::ui::session_changed), so it holds for an analysis enabled, disabled,
+# added or deleted, for a state loaded or reverted, and for every other part
+# of the bench the checks read (the run directory, the simulator).
+# What the form itself holds is not touched: its axes, its Seed field and its
+# box are the user's edits until OK or Cancel. Only the form's one repaint is
+# run (ase::ui::camp_sync). Answers 1 when a form was repainted, else 0.
+proc ase::ui::camp_follow {key} {
+  if {[ase::ui::camp_win $key] eq {}} { return 0 }
+  ase::ui::camp_sync $key
+  return 1
+}
+
 # The axis table.
 proc ase::ui::camp_fill {key} {
   set w [ase::ui::camp_win $key]
@@ -27451,6 +27748,12 @@ proc ase::ui::campaign_results {key} {
   ## the room when its new size arrives
   catch {ase::ui::campres_bounds $key}
   bind $w <Configure> +[list ase::ui::campres_resized $key %W]
+  ## issue 1940: a window that shows less of the Scatter than its picture is
+  ## wide draws the picture again, so that no label is cut at the right
+  bind $w <Configure> +[list ase::ui::campres_scatter_fit $key]
+  ## issue 1940: a refusal of `Re-run Point` that stands on the line above the
+  ## table gives the line back when a point is selected
+  bind $w.tv <<TreeviewSelect>> +[list ase::ui::campres_picked $key]
   set dlg($key,campres,grew) [clock milliseconds]
   ase::ui::campres_refresh $key
   ase::ui::apply_theme $w
@@ -27732,7 +28035,7 @@ proc ase::ui::campres_hist_draw {key vals spec {sufs {}}} {
 }
 
 # --- THE SCATTER OF ANY TWO COLUMNS ----------------------------------------
-proc ase::ui::campres_scatter_draw {key rows {sufs {}}} {
+proc ase::ui::campres_scatter_draw {key rows {sufs {}} {width {}}} {
   variable dlg
   set w [ase::ui::campres_win $key]
   if {$w eq {} || ![winfo exists $w.sc.c]} { return {} }
@@ -27742,23 +28045,52 @@ proc ase::ui::campres_scatter_draw {key rows {sufs {}}} {
   set fg  [dict get $pal fieldfg]
   set ax  [dict get $pal disabledfg]
   set dot [dict get $pal accent]
-  set cw [winfo width $c] ; set ch [winfo height $c]
-  if {$cw <= 1} { set cw [$c cget -width] }
+  ## issue 1940: the width is that of the canvas the window shows
+  ## (ase::ui::campres_scatter_room); it is kept with what the picture is
+  ## drawn from, and a window that then shows less of the canvas draws the
+  ## picture again (ase::ui::campres_scatter_fit)
+  ## THE SECOND PASS: `width` is given by ase::ui::campres_scatter_fit alone.
+  ## A repaint of the window gives none: it draws for the room there is and
+  ## notes that width (`scrw`), the widest the picture is drawn again for
+  ## when the window is dragged narrower and back.
+  set ch [winfo height $c]
   if {$ch <= 1} { set ch [$c cget -height] }
+  if {$width eq {}} {
+    set cw [ase::ui::campres_scatter_room $key]
+    set dlg($key,campres,scrw) $cw
+  } else {
+    set cw $width
+  }
+  set dlg($key,campres,scw) $cw
+  set dlg($key,campres,scargs) [list $rows $sufs]
   set pts [ase::stat_pairs $rows $dlg($key,campres,x) $dlg($key,campres,y) $sufs]
   if {![llength $pts]} {
     $c create text [expr {$cw/2}] [expr {$ch/2}] -anchor center -fill $ax \
       -text [ase::ui::lbl_campres_nostat] -font AseBodyFont
     return 0
   }
-  set l 44 ; set r 10 ; set t 10 ; set b 20
-  set pw [expr {$cw - $l - $r}] ; set ph [expr {$ch - $t - $b}]
-  if {$pw < 10 || $ph < 10} { return 0 }
   set xs {} ; set ys {}
   foreach p $pts { lappend xs [lindex $p 0] ; lappend ys [lindex $p 1] }
   set xs2 [lsort -real $xs] ; set ys2 [lsort -real $ys]
   set x0 [lindex $xs2 0] ; set x1 [lindex $xs2 end]
   set y0 [lindex $ys2 0] ; set y1 [lindex $ys2 end]
+  ## ISSUE 1940: THE LABELS OF THE TWO AXES ARE SHOWN WHOLE. The room left of
+  ## the picture was a fixed 44 pixels and the two labels of the Y axis end
+  ## there: a value of the table's own form, `1.16865e+00`, is wider, and what
+  ## stood beside the axis was its tail, `6865` (the second reader's picture
+  ## of issue 1932; the user's ruling of 6 December 2026: "The Scatter's axis
+  ## labels are shown whole"). The room is now that of the wider of the two
+  ## labels, measured in the font they are drawn in, and never less than it
+  ## was, so a picture of short labels is the one it was.
+  set tx0 [ase::stat_fmt $x0] ; set tx1 [ase::stat_fmt $x1]
+  set ty0 [ase::stat_fmt $y0] ; set ty1 [ase::stat_fmt $y1]
+  set l 44 ; set r 10 ; set t 10 ; set b 20
+  foreach lbl [list $ty0 $ty1] {
+    set lw [expr {[ase::ui::campres_label_w $lbl] + 8}]
+    if {$lw > $l} { set l $lw }
+  }
+  set pw [expr {$cw - $l - $r}] ; set ph [expr {$ch - $t - $b}]
+  if {$pw < 10 || $ph < 10} { return 0 }
   ## ⚠ A DEGENERATE AXIS IS CENTRED, NOT DIVIDED BY. One x value for every point
   ## is the ordinary picture of a corner sweep against a measurement, and a
   ## division by zero there would throw inside a repaint.
@@ -27773,15 +28105,82 @@ proc ase::ui::campres_scatter_draw {key rows {sufs {}}} {
   }
   $c create line $l [expr {$t + $ph}] [expr {$l + $pw}] [expr {$t + $ph}] -fill $ax
   $c create line $l $t $l [expr {$t + $ph}] -fill $ax
-  $c create text $l [expr {$t + $ph + 3}] -anchor nw -fill $fg \
-    -text [ase::stat_fmt $x0] -font AseBodyFont
+  ## The two labels of the X axis stand under its two ends. Where the picture
+  ## is too narrow for both side by side, the left one starts further left,
+  ## under the labels of the Y axis (that room is free: they stand above the
+  ## axis), so that neither is written over the other.
+  set xl $l
+  set need [expr {[ase::ui::campres_label_w $tx0] + [ase::ui::campres_label_w $tx1] + 8}]
+  if {$need > $pw} {
+    set xl [expr {$l + $pw - $need}]
+    if {$xl < 2} { set xl 2 }
+  }
+  $c create text $xl [expr {$t + $ph + 3}] -anchor nw -fill $fg \
+    -text $tx0 -font AseBodyFont
   $c create text [expr {$l + $pw}] [expr {$t + $ph + 3}] -anchor ne -fill $fg \
-    -text [ase::stat_fmt $x1] -font AseBodyFont
+    -text $tx1 -font AseBodyFont
   $c create text [expr {$l - 3}] $t -anchor ne -fill $fg \
-    -text [ase::stat_fmt $y1] -font AseBodyFont
+    -text $ty1 -font AseBodyFont
   $c create text [expr {$l - 3}] [expr {$t + $ph}] -anchor se -fill $fg \
-    -text [ase::stat_fmt $y0] -font AseBodyFont
+    -text $ty0 -font AseBodyFont
   return [llength $pts]
+}
+# The width in pixels of one label of a picture of the Campaign Results
+# window, in the font the pictures write their labels in (issue 1940).
+proc ase::ui::campres_label_w {text} {
+  set n [expr {7 * [string length $text]}]
+  catch {set n [font measure AseBodyFont $text]}
+  return $n
+}
+# THE WIDTH OF THE SCATTER'S CANVAS THAT THE WINDOW SHOWS (issue 1940). The
+# canvas's own width, or its asked-for width before it is on screen; less
+# where the window is narrower than its rows ask for and cuts them at the
+# right. That is the window at its smallest size: the row of the X and Y
+# pickers above the picture keeps the canvas wider than the window, and a
+# picture drawn for the canvas had its right label, and the points beside it,
+# outside the window.
+proc ase::ui::campres_scatter_room {key} {
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.sc.c]} { return 0 }
+  set c $w.sc.c
+  set cw [winfo width $c]
+  if {$cw <= 1} { return [$c cget -width] }
+  if {[winfo ismapped $c]} {
+    ## what is left of the canvas inside the window, less the frame's border
+    set vis [expr {[winfo rootx $w] + [winfo width $w] - [winfo rootx $c] - 10}]
+    if {$vis < $cw} { set cw $vis }
+  }
+  return $cw
+}
+# THE WINDOW, OR THE SCATTER'S CANVAS, GOT ANOTHER SIZE (issue 1940). The
+# picture is drawn at a repaint of the window, for the width it has then, and
+# its right label ends at the right edge of that width: a window dragged
+# narrower afterwards cut that label until the next repaint. So a window that
+# now shows less of the canvas than the picture is wide draws the picture
+# again, from the rows it was drawn from.
+# THE SECOND PASS: AND A WINDOW DRAGGED WIDE AGAIN GETS ITS PICTURE BACK, up to
+# the width the last repaint drew it for and no further. The first cut left
+# the picture as narrow as the narrowest the window had been, blank to its
+# right until the next repaint (the second reader: `778` wide, down to `342`
+# and back, the picture ended at 309 of 746 pixels where it had ended at 739).
+# A window made WIDER than at its last repaint is left alone, as it always
+# was: the picture keeps that repaint's width until the next one (the user's
+# ruling chose the labels, not the width the pictures are drawn for).
+# Bound to the window's <Configure> in ase::ui::campaign_results, which the
+# canvas's own resize reaches too; answers 1 when it drew.
+proc ase::ui::campres_scatter_fit {key} {
+  variable dlg
+  if {![info exists dlg($key,campres,scw)] || ![info exists dlg($key,campres,scargs)]} { return 0 }
+  set room [ase::ui::campres_scatter_room $key]
+  if {$room <= 1} { return 0 }
+  set want $room
+  if {[info exists dlg($key,campres,scrw)] && $dlg($key,campres,scrw) < $want} {
+    set want $dlg($key,campres,scrw)
+  }
+  if {$want == $dlg($key,campres,scw)} { return 0 }
+  lassign $dlg($key,campres,scargs) rows sufs
+  ase::ui::campres_scatter_draw $key $rows $sufs $want
+  return 1
 }
 
 # --- EXPORT: THE SAMPLES LEAVE THE PROGRAM (§11b) --------------------------
@@ -27850,6 +28249,113 @@ proc ase::ui::lbl_campres_rerun_busy {} {
  [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu], then press\
  [ase::ui::lbl_campres_rerun] again"
 }
+# A `Re-run Point` THAT DID NOTHING SAYS SO IN THE SESSION WINDOW AND WHERE THE
+# BUTTON IS (issue 1940). The user's ruling of 6 December 2026 puts the
+# sentence in the session window (`Status: Error` and the line over the status
+# bar, ase::ui::door_refused). The button is in the Campaign Results window,
+# which stands over the session window more often than not (measured in the
+# user's form on 1366x768: the session window wholly behind it, and nothing in
+# view changed at the press). So the sentence also takes the place of the line
+# above the table, until the user selects a point or the window is next
+# repainted; then the line says again whose rows these are.
+# THE SECOND PASS: THE SENTENCE GOES WHEN ITS CAUSE DOES. `kind` says what the
+# cause is: `norow` (no point selected), `check` (a refusal of the campaign's
+# own checks, whose id is `id`) or `raise` (anything else). The first two are
+# asked again by ase::ui::campres_lift at a click in the table and at every
+# write of the bench.
+proc ase::ui::campres_refused {key msg {kind raise} {id {}}} {
+  variable dlg
+  ase::ui::entry_refused $key $msg
+  catch {ase::ui::campres_say $key $msg}
+  set dlg($key,campres,why) [list $msg $kind $id]
+  return $msg
+}
+# A REFUSAL OF `Re-run Point` IS LIFTED WHEN ITS CAUSE IS GONE (issue 1940, the
+# second pass). `select a point in the table first` goes when a point is
+# selected; a refusal of the campaign's checks (no analysis enabled, no run
+# directory, ...) goes when the checks no longer make it, and stays while they
+# do. The second reader's measurement: `no analysis is enabled`, the analysis
+# enabled again as the sentence says, and both lines and `Status: Error` stood
+# until a point was clicked or the re-run pressed. What goes: the line over
+# the status bar when it still says that sentence, with the status back to
+# the word the session's state asks for (ase::ui::status_resting), and the
+# line above the table of the Results window (ase::ui::campres_unsay).
+# Called from the table's <<TreeviewSelect>> and from the one place every write
+# of the bench passes (ase::ui::session_changed). 1 when it lifted.
+proc ase::ui::campres_lift {key} {
+  variable dlg
+  if {![info exists dlg($key,campres,why)]} { return 0 }
+  lassign $dlg($key,campres,why) msg kind id
+  switch -- $kind {
+    norow {
+      if {[ase::ui::campres_selected $key] eq {}} { return 0 }
+    }
+    check {
+      set ids {}
+      if {[catch {
+        set st [ase::campaign_ticked [ase::session_state $key]]
+        foreach r [ase::campaign_refusals [ase::ui::camp_sim $key] $st] {
+          lappend ids [lindex $r 0]
+        }
+      }]} { return 0 }
+      if {$id in $ids} { return 0 }
+    }
+    default { return 0 }
+  }
+  unset dlg($key,campres,why)
+  ## the third pass: the bar gets back what it showed when the sentence went
+  ## up (ase::ui::status_back); the family's word where that is not known
+  if {[ase::ui::status_why_up $key] eq $msg} {
+    if {![ase::ui::status_back $key]} {
+      catch {ase::ui::set_status $key [ase::ui::status_resting $key]}
+    }
+  }
+  catch {ase::ui::campres_unsay $key}
+  return 1
+}
+# A point of the table was clicked (or the selection changed otherwise): a
+# refusal whose cause that cures is lifted in both windows, and any other
+# gives the line above the table back.
+proc ase::ui::campres_picked {key} {
+  catch {ase::ui::campres_lift $key}
+  catch {ase::ui::campres_unsay $key}
+}
+# The line above the table says `msg`. 1 when a window took it.
+# THE THIRD PASS: NOTHING OF WHAT THE LINE SAID IS KEPT. The second pass kept the
+# text it found there, to put it back; with a refusal already on the line that
+# text was the earlier refusal, which came back when the later one was lifted
+# and stayed (the second reader: no analysis, then no run directory, then both
+# cured). Only the sentence now on the line is remembered, and a refusal over
+# a refusal takes its place.
+proc ase::ui::campres_say {key msg} {
+  variable dlg
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.run]} { return 0 }
+  set dlg($key,campres,said) $msg
+  $w.run configure -text $msg
+  return 1
+}
+# The line above the table is the window's own again, written as the window
+# writes it now (ase::ui::campres_run_line, over the rows of its last
+# repaint), when it still shows the refusal put there (a repaint of the
+# window has written the line anew by itself). Bound to the table's selection.
+proc ase::ui::campres_unsay {key} {
+  variable dlg
+  if {![info exists dlg($key,campres,said)]} { return 0 }
+  set msg $dlg($key,campres,said)
+  unset dlg($key,campres,said)
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.run]} { return 0 }
+  if {[$w.run cget -text] ne $msg} { return 0 }
+  set rows {}
+  if {[info exists dlg($key,campres,scargs)]} {
+    set rows [lindex $dlg($key,campres,scargs) 0]
+  } else {
+    catch {set rows [ase::ui::campres_rows $key]}
+  }
+  $w.run configure -text [ase::ui::campres_run_line $key $rows]
+  return 1
+}
 proc ase::ui::campres_rerun {key} {
   ## issue 1939: the one check of the four entries (ase::ui::camp_busy), so a
   ## campaign of another session and a point that is being run again refuse
@@ -27858,7 +28364,10 @@ proc ase::ui::campres_rerun {key} {
   if {$why ne {}} { return [dict create status busy why $why] }
   set idx [ase::ui::campres_selected $key]
   if {$idx eq {}} {
-    catch {::ase::echo [ase::ui::lbl_campres_norow] error}
+    ## issue 1940: said in the session window too, and on the line above the
+    ## table of this window (ase::ui::campres_refused), as the two refusals of
+    ## the re-run itself further down now are
+    ase::ui::campres_refused $key [ase::ui::lbl_campres_norow] norow
     return {}
   }
   set busy [ase::ui::run_busy $key]
@@ -27871,7 +28380,9 @@ proc ase::ui::campres_rerun {key} {
   ## ISSUE 1933: THE SAME DESIGN ROUTING `Run Campaign` DOES. This door
   ## netlists as that one does and did not route: with the pointer last over
   ## another window it re-ran nothing and said so in the Command window alone.
-  if {![ase::ui::route_design $key]} { return {} }
+  ## issue 1940, the sixth pass: the step's refusal is this entry's own
+  set tok [ase::ui::entry_begin $key]
+  if {![ase::ui::route_design $key]} { ase::ui::entry_own $key $tok ; return {} }
   set st [ase::session_state $key]
   set nl {}
   if {[catch {ase::ui::camp_netlist_text $key} nl]} {
@@ -27883,11 +28394,14 @@ proc ase::ui::campres_rerun {key} {
   set rrc [catch {ase::campaign_rerun [ase::ui::camp_sim $key] $st $nl $idx $key} res]
   catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
   if {$rrc} {
-    catch {::ase::echo $res error}
+    ase::ui::campres_refused $key $res
     return {}
   }
   if {[dict get $res status] eq {refused}} {
-    catch {::ase::echo "ase: [lindex [lindex [dict get $res refusals] 0] 2]" error}
+    ## the second pass: with the cure the refusal names, in the words
+    ## `Run Campaign` says it (ase::ui::camp_refusal_text)
+    set r0 [lindex [dict get $res refusals] 0]
+    ase::ui::campres_refused $key [ase::ui::camp_refusal_text $r0] check [lindex $r0 0]
     return $res
   }
   ase::ui::campres_refresh $key

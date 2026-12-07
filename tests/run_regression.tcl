@@ -1695,7 +1695,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_ase_wheel_over_dropdown_1934" \
+                 "headless/test_ase_campaign_form_follows_1940" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_campaign_form_follows_1940` IS IN THIS LIST ALONE, registered in the
+## change that creates it (issue 1940: an open Campaign form follows the analyses, the
+## Scatter of Campaign Results shows its axis labels whole, and Export for Optimizer,
+## `Re-run Point` and Find in design say a failure in the session window too). Every row
+## reads a form, a picture or the status line on a display; with none the suite prints
+## one `skip:` line and checks nothing, so an `hcases` entry would measure nothing.
 ## `headless/test_ase_netlist_in_block_unsaved_1935` IS ALSO IN `hcases` (see the note
 ## there): this arm adds the title after the user's way back up, and the trip with a second
 ## window on the same design and with the design's window not in front.
