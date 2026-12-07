@@ -294,6 +294,9 @@ group V {
         set ::said {}
         set rc [catch {$m invoke [$m index Save]} r] ; update
         set s2 [xschem get statusmsg]
+        # (seen red once in a full regression's display lane, {… 2 …} for the count of lines,
+        # and green alone: the lines themselves are printed, so that a red says what was said)
+        if {[llength $::said]} { puts "note: V8 the Command window was told: [join $::said { || }]" }
         check "V8 THE CURE FOLLOWED AT THE DOORS (Edit > Make Editable, then the File menu's Save): the save works and the status line no longer says NOT saved, after either step, with the pointer still; the save that worked answers nothing, as it always did (the line after Make Editable says NOT saved; after the save; {raised; the answer}; lines the Command window got from the pick's answer; modified; R3 in the file)" \
             [list [in $s1 {NOT saved}] [in $s2 {NOT saved}] [list $rc $r] [llength $::said] [xschem get modified] [regexp {name=R3} [rfile $BLK]]] {0 0 {0 {}} 0 0 0}
         # the no-edit case at the three doors: {raised; the old words; lines in the Command
