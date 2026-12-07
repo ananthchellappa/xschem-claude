@@ -5271,7 +5271,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **1943**, taken on 2026-12-07 by the driver of the batch `doc/claude/left_1915_batch/` for item S of its fifth round (a typed request of the user): the sky130 symbol `npn_05v5` did not show its multiplier `m`; its model line now ends with the multiplier (`@model m=@m`) (`1943-the-sky130-npn-did-not-show-its-multiplier.md`).
 
-**The next free number is 1944.**
+~~**The next free number is 1944.**~~
+
+- **1944** to **1955**, taken on 2026-12-07 by the driver of the batch `doc/claude/left_1915_batch/` for its sixth round (the user's fourth answers on the batch's page, the morning of 7 December). **1944**: the sky130 `npn_05v5` shows its multiplier only when it is not 1, left of the bar under the base. **1945**: Waveform Viewer: an untouched empty strip takes the kind of the trace that lands on it, an emptied strip drops its Y unit, two older defects of `u`. **1946**: a campaign's own run: the Campaign form stays in front, a point that Stop interrupts is stopped and not failed, closing the main window during a campaign asks. **1947**: while a campaign runs, Session > Load State and Tools > Waveform Viewer and OP Analyzer say why they do nothing, and the Campaign form's note carries the notice about missing OP cards. **1948**: ASE-L status bar: an export asked during a run says so, the window comes to the front for a refusal, the fourth round's entries give back what the bar showed, Recreate into a run directory that cannot be written says what to do. **1949**: the co-simulation supply's sentence in the ASE-L window; the Tran form's status line wraps. **1950**: edited sheets: a netlist names a block edited in another tab, Run inside an edited block says the netlist does not hold the edits, File > Save on a read-only sheet names Edit > Make Editable. **1951**: with the autosave off, or beside another session's autosave file, the way down from an edited sheet is refused. **1952**: an autosave write that fails is checked on the way down. **1953**: the OP values stay on at the way back up to a bench with unsaved edits. **1954**: the `already open` question for two windows on one cell. **1955**: a window or form that would open off the screen is brought inside it.
+
+**The next free number is 1956.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
