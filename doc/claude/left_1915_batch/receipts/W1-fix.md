@@ -463,7 +463,7 @@ so an error in the typed line passes the same line). The mark holds the name of 
 that was being read when it was set; `typed_by_hand` answers 1 with no file being read,
 or inside a mark while `info script` is still that name, so a `source` typed at the door
 is a file again while it is read. ONE proc answers for the viewer's typed doors,
-`wviewer::typed_by_hand` (through `wviewer::log_file`, asked by `wviewer::log_plain_is`,
+`wviewer::typed_by_hand` (through `wviewer::read_from`, asked by `wviewer::log_plain_is`,
 `wviewer::log_plain_powers` and `wviewer::log_plain_note`).
 
 Doors where a person types a command, each looked at:

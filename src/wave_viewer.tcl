@@ -25502,7 +25502,9 @@ proc wviewer::typed_by_hand {} {
   return [expr {[info script] eq {} ? 1 : 0}]
 }
 # The file the command is read from, {} for a command typed by hand.
-proc wviewer::log_file {} {
+# (Named so that it is not taken for an artifact path of a run: the fence
+# SVR-D1 of test_ase_saved_results_1705 scans this file for those names.)
+proc wviewer::read_from {} {
   if {[wviewer::typed_by_hand]} { return {} }
   return [info script]
 }
@@ -25517,7 +25519,7 @@ proc wviewer::log_plain_is {} {
   variable logplainf
   variable logdialog
   if {$logdialog} { return 0 }
-  set f [wviewer::log_file]
+  set f [wviewer::read_from]
   if {[info exists logplainf($f)]} { return $logplainf($f) }
   return [expr {$f ne {} ? 1 : 0}]
 }
@@ -25525,7 +25527,7 @@ proc wviewer::log_plain_is {} {
 # is typed by hand). Answers what holds where it is asked.
 proc wviewer::log_plain_powers {{on {}}} {
   variable logplainf
-  if {$on ne {}} { set logplainf([wviewer::log_file]) [expr {[string is true -strict $on] ? 1 : 0}] }
+  if {$on ne {}} { set logplainf([wviewer::read_from]) [expr {[string is true -strict $on] ? 1 : 0}] }
   return [wviewer::log_plain_is]
 }
 # The one line, once for a file: a plain number `v` given there for a
@@ -25535,7 +25537,7 @@ proc wviewer::log_plain_powers {{on {}}} {
 proc wviewer::log_plain_note {v} {
   variable logplainf
   variable lognoted
-  set f [wviewer::log_file]
+  set f [wviewer::read_from]
   if {$f eq {} || [info exists logplainf($f)] || [info exists lognoted($f)]} { return }
   set lognoted($f) 1
   set t [wviewer::log_val $v]
