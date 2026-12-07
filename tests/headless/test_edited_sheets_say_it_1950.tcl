@@ -206,9 +206,16 @@ proc nl {} {
 # WHAT THE COMMAND WINDOW WAS TOLD: every line given to it, on both arms
 set ::said {}
 if {[llength [info commands ::ciw_echo]]} { rename ::ciw_echo ::ciw_echo_1950 }
+# ⚠ IT ANSWERS NOTHING, AS THE PRODUCT'S OWN PROC DOES. The engine mirrors every logged
+# action into the Command window through this proc (log_action_echo, util.c) and leaves
+# the answer of that call as the answer of the command being logged. A stand-in that
+# ended in its `catch` answered `0`, so with the action log on (the regression's display
+# lane; `run_suites.sh` passes --nolog) `xschem save` answered `0` and the menu's pick
+# echoed that as its output: row V8 was red there and green alone.
 proc ::ciw_echo {line {tag {}}} {
     lappend ::said $line
     if {[llength [info commands ::ciw_echo_1950]]} { catch {::ciw_echo_1950 $line $tag} }
+    return
 }
 proc said {pat} { set n 0 ; foreach m $::said { if {[string match $pat $m]} { incr n } } ; return $n }
 proc saidline {pat} { foreach m $::said { if {[string match $pat $m]} { return $m } } ; return {} }
@@ -294,11 +301,13 @@ group V {
         set ::said {}
         set rc [catch {$m invoke [$m index Save]} r] ; update
         set s2 [xschem get statusmsg]
-        # (seen red once in a full regression's display lane, {… 2 …} for the count of lines,
-        # and green alone: the lines themselves are printed, so that a red says what was said)
-        if {[llength $::said]} { puts "note: V8 the Command window was told: [join $::said { || }]" }
+        # WHAT THE PICK ANSWERED: every line but the action log's own mirror of the command
+        # (`xschem save`, there when the log is on and absent under --nolog; it is the
+        # logged action, not an answer). Printed when there is any, so a red says what.
+        set ans8 [lsearch -all -inline -not -exact $::said {xschem save}]
+        if {[llength $ans8]} { puts "note: V8 the Command window was told: [join $ans8 { || }]" }
         check "V8 THE CURE FOLLOWED AT THE DOORS (Edit > Make Editable, then the File menu's Save): the save works and the status line no longer says NOT saved, after either step, with the pointer still; the save that worked answers nothing, as it always did (the line after Make Editable says NOT saved; after the save; {raised; the answer}; lines the Command window got from the pick's answer; modified; R3 in the file)" \
-            [list [in $s1 {NOT saved}] [in $s2 {NOT saved}] [list $rc $r] [llength $::said] [xschem get modified] [regexp {name=R3} [rfile $BLK]]] {0 0 {0 {}} 0 0 0}
+            [list [in $s1 {NOT saved}] [in $s2 {NOT saved}] [list $rc $r] [llength $ans8] [xschem get modified] [regexp {name=R3} [rfile $BLK]]] {0 0 {0 {}} 0 0 0}
         # the no-edit case at the three doors: {raised; the old words; lines in the Command
         # window about read-only; the status line is the one that stood}
         proc quiet_row {script} {

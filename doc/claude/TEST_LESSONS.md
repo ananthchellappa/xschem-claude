@@ -520,6 +520,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   open one. Read the file's new lines, and print a `skip:` line naming `--logdir` when
   there is no file. A spy on a Tcl logging proc sees only the lines Tcl wrote, never what
   the engine logged on the way (a load, a descend), so it cannot show that those are held.
+- **A stand-in for `ciw_echo` must answer nothing, and a row that counts the Command
+  window's lines must hold with the action log on.** The engine mirrors every logged
+  action through `ciw_echo` (`log_action_echo`, `util.c`) and the answer of that call is
+  left as the answer of the command being logged. A wrapper that ends in `catch {...}`
+  answers `0`: `xschem save` then answers `0` and `menu_action_logged` echoes it. T1's
+  display lane runs with the log on, `run_suites.sh` passes `--nolog`, so such a row is
+  green alone and red in the gate (row V8 of `test_edited_sheets_say_it_1950`, issue 1950).
+  End the wrapper with `return`, and leave the mirrored command out of the count.
 - **A hierarchy walk that must keep the Redo history reads the sheet back with
   `pop_undo(2, 0)` and puts the three undo pointers back by hand** (`hier_instances()`,
   issue 1909). `pop_undo(4, 0)` leaves `head_undo_ptr` at the pointer, and the memory
