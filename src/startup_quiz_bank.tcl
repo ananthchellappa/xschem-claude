@@ -2446,18 +2446,34 @@ startup_quiz::add sky-res-series {
 }
 startup_quiz::add sky-npn-multiplier {
   type tf  kind shipped  topic {sky130 symbols}
-  q   {The sky130 bipolar symbols npn_05v5 and pnp_05v5 show their multiplier on the sheet,
-       as m= and the number.}
+  q   {The sky130 npn (npn_05v5) shows its multiplier on the sheet only when it is not 1:
+       with m=1 it shows no m= at all.}
   ok  true
-  why {Set m in the property form (q) and the symbol reads, for example, m=4: on the npn
-       at the end of the model's line, clear of a label on the s pin; on the pnp on a line
-       of its own. An instance that carries no m of its own reads m=1, the symbol's
-       default, which is also what the netlist gets.}
+  why {Set m in the property form (q) and the npn reads, for example, m=4; set it back to
+       1 and the line is gone, as a resistor shows no ns=1. An npn that carries no m of its
+       own, or a blank one, gets the symbol's default, 1, in the netlist and shows nothing.
+       A parameter name or an expression shows as typed. The pnp (pnp_05v5) still shows
+       m=1.}
   only  {[llength [info commands ::sky130_fet_drc]] > 0}
-  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {(?n)^T .@model m=@m. }]
+  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {(?n)^T .tcleval\(.*@m.*m=@m}]
+         && [P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {(?n)^T .@model. }]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/pnp_05v5/symbol/pnp_05v5.sym {T {m=@m}}]
          && [P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {template="[^"]*\mm=1\M}]
          && [P_hasre sky130A/xschem_libs/sky130_fd_pr/pnp_05v5/symbol/pnp_05v5.sym {template="[^"]*\mm=1\M}]}
+}
+startup_quiz::add sky-npn-multiplier-place {
+  type mc  kind howto  topic {sky130 symbols}
+  q   {A sky130 npn (npn_05v5) has m=4. Where on the sheet does it say so?}
+  a   {{After the model name, on the model's line}
+       {Left of the bar, under the base, on a line of its own}
+       {Nowhere: open the property form to read it}}
+  ok  1
+  why {m=4 stands close to the transistor, left of the bar and under the base line; on a
+       flipped npn it is the mirror image, on the base's side of the bar. A label on the s
+       pin with its text outward, and a wire that leaves any pin straight out, stay clear
+       of it.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {(?n)^T .tcleval\(.*m=@m.*\). -2\.5 5 0 1 }]}
 }
 
 startup_quiz::add sky-geometry-guards {
