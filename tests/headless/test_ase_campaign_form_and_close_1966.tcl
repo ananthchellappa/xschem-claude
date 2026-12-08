@@ -282,8 +282,14 @@ set SIM ngspice
 ## ── CE: WHAT THE CLOSE BUTTON ASKS FIRST ───────────────────────────────────────
 check "CE1 with one window open, `xschem exit closewindow` would end xschem: `xschem get close_ends` is 1" \
   [t_ans xschem get close_ends] 1
-check "CE2 the close button's own question about the sessions lets the close go on when no session window is open" \
-  [list [t_ans session_close_ask] [expr {[info commands winfo] ne {} && [winfo exists .asecampquit]}]] {1 0}
+## issue 1997: a close that ends xschem takes Quit's road (quit_xschem, stood in for here: the
+## real one would end the suite) and tells its caller that nothing is left to do
+set ::t_quits 0
+rename ::quit_xschem ::t_real_quit_xschem
+proc ::quit_xschem {args} { incr ::t_quits ; return }
+check "CE2 the close button's own question, when the close ends xschem: it hands the close to File > Quit Xschem's road (quit_xschem, once), answers that nothing is left to do, and no box of a campaign is up" \
+  [list [t_ans session_close_ask] $::t_quits [expr {[info commands winfo] ne {} && [winfo exists .asecampquit]}]] {0 1 0}
+rename ::quit_xschem {} ; rename ::t_real_quit_xschem ::quit_xschem
 
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
   puts "skip: CE3 CF1 CF2 CF2b CF5 CF6 CF3 CF4 BX1 BX2 BX3 BX4 CB1 CB1b CB2 CB3 CB6 CB7 CB8 CB9 CB10 CB4 CB5 the Campaign form's buttons, the box above the form, the close button's Save State? (no DISPLAY)"
@@ -505,6 +511,11 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
       lappend ::t_seen UNSAVED
       set b [lindex $::t_answers 0] ; set ::t_answers [lrange $::t_answers 1 end]
       catch {$m.$b invoke}
+    } elseif {[winfo exists .dialog.f1.b1] && [winfo ismapped .dialog]} {
+      ## issue 1997: the sheet's question at the close button is the box `Ask Save`
+      lappend ::t_seen ASKSAVE
+      set b [lindex $::t_answers 0] ; set ::t_answers [lrange $::t_answers 1 end]
+      catch {.dialog.f1.[dict get {yes b1 cancel b2 no b3} $b] invoke}
     }
     if {[clock milliseconds] - $t0 < 15000} { after 60 [list t_close_poll $t0] }
   }
@@ -547,10 +558,10 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     [list $cb1b [t_state]] {{{{Save State?}} 0} {1 1 1 0}}
   catch {xschem set_modify 1}
   set cb2 [t_close {no cancel}]
-  check "CB2 the same with an unsaved edit on the sheet: `Save State?` first, No; then the editor's question, Cancel: xschem is not ended, and the session window, its unsaved mark, the form and the sheet's edit are all as they were" \
-    [list $cb2 [t_state]] {{{{Save State?} UNSAVED} 0} {1 1 1 1}}
-  set cb3 [t_close {no ok}]
-  check "CB3 No at `Save State?` and OK at the editor's question: xschem is ended, once" $cb3 {{{Save State?} UNSAVED} 1}
+  check "CB2 the same with an unsaved edit on the sheet (issue 1997: Quit's order): the sheet's `Ask Save` first, No; then `Save State?`, Cancel: xschem is not ended, and the session window, its unsaved mark, the form and the sheet's edit are all as they were" \
+    [list $cb2 [t_state]] {{{ASKSAVE {Save State?}} 0} {1 1 1 1}}
+  set cb3 [t_close {no no}]
+  check "CB3 No at the sheet's `Ask Save` and No at `Save State?`: xschem is ended, once" $cb3 {{ASKSAVE {Save State?}} 1}
   catch {xschem set_modify 0}
   ## the closing pass: THE SESSION WINDOW MINIMIZED. The box was a transient of the
   ## session window and was never mapped: nothing came up and xschem took no click.

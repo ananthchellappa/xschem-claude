@@ -19115,10 +19115,37 @@ proc hierarchy_unsaved_sheets {} {
 # Issue 1978. Does the answer noted for `level` in `old` still stand for the sheet `file`? A
 # No or a Yes that waits for the walk stands while the same sheet is on that level. A sheet
 # that was saved at its Yes and holds unsaved edits again has no answer.
-proc hierarchy_answer_stands {old level file} {
+# Issue 1998: a No stands only while the sheet is as it was when the No was given: the mark
+# noted beside it (`mark,<level>`, hierarchy_edit_mark) is compared with the sheet's mark now.
+# `win` is the tab or window the answers were taken in ({}: the current one); the marks are
+# read for it without a switch.
+proc hierarchy_answer_stands {old level file {win {}}} {
   if {![dict exists $old $level] || ![dict exists $old file,$level]} { return 0 }
   if {[dict get $old file,$level] ne $file} { return 0 }
+  if {[dict get $old $level] eq {no} && [dict exists $old mark,$level]} {
+    if {$win eq {}} { set win [xschem get current_win_path] }
+    if {[hierarchy_edit_mark $win $level] ne [dict get $old mark,$level]} { return 0 }
+  }
   return [expr {[dict get $old $level] in {no yes}}]
+}
+
+# Issue 1998. WHAT TELLS THAT A SHEET CHANGED AFTER ITS No. The mark of the sheet on `level`
+# of the tab or window `win`, as the engine gives it for every window with no switch (`xschem
+# get edit_marks`, scheduler.c). Its first word is its kind and its second the number the
+# engine gave the window's context when it was made, so a tab that was closed and opened again
+# on the same file never has the mark of the tab before it. For the sheet the window shows:
+# `edits`, then the window's own count of its edits and its undo position; any edit, undo or
+# redo changes it, with the autosave on or off. For a sheet above it: `file`, then a sum over
+# what the autosave file that holds its edits holds, then that file as it is on the disk.
+# Empty when the window or the level is not there. Reads only.
+proc hierarchy_edit_mark {win level} {
+  set m {}
+  catch {
+    foreach e [xschem get edit_marks] {
+      if {[lindex $e 0] eq $win && [lindex $e 1] == $level} { set m [lindex $e 2] ; break }
+    }
+  }
+  return $m
 }
 
 # Issue 1978. THE QUESTIONS OF ONE WINDOW, AND NOTHING ELSE: for each sheet of the current
@@ -19148,11 +19175,13 @@ proc hierarchy_ask {action {old {}}} {
     if {[hierarchy_answer_stands $old $l $f]} {
       dict set answers $l [dict get $old $l]
       dict set answers file,$l $f
+      if {[dict exists $old mark,$l]} { dict set answers mark,$l [dict get $old mark,$l] }
+      if {[dict exists $old moves,$l]} { dict set answers moves,$l [dict get $old moves,$l] }
       continue
     }
     set cell [get_cell $f 0]
     incr ::hierarchy_asked
-    set ans [ask_save "Schematic \"$cell\" has unsaved changes.\n\nSave changes before $verb?"]
+    set ans [ask_save "[hierarchy_ask_head $old $l $f $cell]\n\nSave changes before $verb?"]
     if {$ans eq {}} { return cancel }
     if {$ans ne {yes}} { set ans no }                   ;# anything but Yes and Cancel is No, as ever
     if {$ans eq {yes} && $l == $cur} {
@@ -19162,8 +19191,50 @@ proc hierarchy_ask {action {old {}}} {
     }
     dict set answers $l $ans
     dict set answers file,$l $f
+    # issue 1998: the sheet's mark is noted beside its No (hierarchy_answer_stands), and the
+    # count of level changes at that moment (hierarchy_ask_head)
+    if {$ans eq {no}} {
+      dict set answers mark,$l [hierarchy_edit_mark [xschem get current_win_path] $l]
+      dict set answers moves,$l [hierarchy_level_moves]
+    }
   }
   return $answers
+}
+
+# Issue 1998. The first sentence of the question about the sheet `file` (`cell`) on `level` of
+# the current window. A sheet that was answered No in this Quit and is asked about a second
+# time is told that it changed only where the engine can tell that it did: the mark noted
+# beside the No (hierarchy_edit_mark) and the mark now are of the same kind and of the same
+# window's context, and
+#   the sheet on screen (`edits`): the count moved and no window went down or up a level
+#     since the No (hierarchy_level_moves). A way down and back up loads the sheet again and
+#     moves the count with nothing edited, so after one the sentence is the plain one;
+#   a sheet above (`file`): what its autosave file holds is not what it held. A file that
+#     cannot be opened (its sum reads `?`) tells nothing: the plain sentence.
+# Everywhere else the question reads as it always did.
+proc hierarchy_ask_head {old level file cell} {
+  set plain "Schematic \"$cell\" has unsaved changes."
+  if {![dict exists $old $level] || [dict get $old $level] ne {no} || ![dict exists $old mark,$level]
+      || ![dict exists $old file,$level] || [dict get $old file,$level] ne $file} { return $plain }
+  set was [dict get $old mark,$level]
+  set now [hierarchy_edit_mark [xschem get current_win_path] $level]
+  if {$was eq $now || $was eq {} || [lindex $was 0] ne [lindex $now 0]
+      || [lindex $was 1] ne [lindex $now 1]} { return $plain }
+  if {[lindex $was 0] eq {edits}} {
+    if {![dict exists $old moves,$level]
+        || [dict get $old moves,$level] ne [hierarchy_level_moves]} { return $plain }
+  } elseif {[lindex $was 2] eq [lindex $now 2] || [lindex $was 2] eq {?} || [lindex $now 2] eq {?}} {
+    return $plain
+  }
+  return "Schematic \"$cell\" has changed since you answered No for it."
+}
+
+# Issue 1998. How many times a window of this xschem went down or up a level (`xschem get
+# level_moves`, one count for all windows); empty when the engine does not say. Reads only.
+proc hierarchy_level_moves {} {
+  set n {}
+  catch {set n [xschem get level_moves]}
+  return $n
 }
 
 # Issue 1978. 1 when `answers` holds a Yes that waits for the walk (a sheet
@@ -19367,31 +19438,73 @@ proc campaign_close_ask {again} {
 # src/ase_window.tcl). Returns 1 when the close goes on, 0 when the box was put up; $again is
 # the script the box runs when its answer is to close. Anything that goes wrong here lets the
 # close go on, as before. `xschem exit` typed or run by a script does not ask.
+# Issue 1998: a run started with the editor's own Simulate button is asked about with the same
+# box (simulate_runs_under_way below, listed by ase::ui::runs_under_way).
 proc run_close_ask {again} {
   if {[info commands ase::ui::runquit_ask] eq {}} { return 1 }
   if {[catch {ase::ui::runquit_ask $again} go]} { return 1 }
   return [expr {$go ? 1 : 0}]
 }
 
-# Issue 1966: THE MAIN WINDOW'S CLOSE BUTTON ASKS `Save State?`, AS File > Quit Xschem DOES. With
-# an ASE-L session that has unsaved changes the close button ended xschem at once: one click
-# lost the setup. It now asks about every such session first (ase::ui::close_ask_sessions,
-# src/ase_window.tcl), but only when this close ENDS xschem (`xschem get close_ends`): a close
-# that only closes a tab leaves the sessions open, and asks what it always asked. Returns 1 when
-# the close goes on, 0 when a `Save State?` was answered Cancel: nothing was closed then, and
-# nothing was asked about the sheet. THE ORDER at the close button: the box of a running
-# campaign (campaign_close_ask), `Save State?` for each unsaved session, then the editor's own
-# question about unsaved edits of the sheet (`xschem exit closewindow`). Anything that goes
-# wrong here lets the close go on, as before. `xschem exit` typed or run by a script does not
-# ask. Rows CB of tests/headless/test_ase_campaign_form_and_close_1966.tcl.
+# Issue 1997: THE MAIN WINDOW'S CLOSE BUTTON, WHEN IT ENDS XSCHEM, TAKES Quit's ROAD. It used
+# to ask `Save State?` for each unsaved ASE-L session (issue 1966) and then the engine's box
+# `<cell>: UNSAVED data: want to exit?` with OK and Cancel, which cannot save and whose first
+# button, and Return, dropped the edits, while the first button of Quit's box saves them. Now
+# a close that ENDS xschem (`xschem get close_ends`: the main window's own sheet and no other
+# schematic to bring into it) calls quit_xschem, the one function of that road: `Ask Save`
+# with Yes, Cancel and No for each sheet with unsaved edits, then `Save State?` for each
+# unsaved session, a Cancel anywhere leaves all as it was (issue 1978), a sheet that changed
+# after its No is asked about again (issue 1998). THE ORDER at the close button is therefore
+# Quit's: the box of a running campaign (campaign_close_ask, asked by the caller), the box of
+# a running simulation, the sheets, then `Save State?`. A close that only closes a tab or
+# brings another window's sheet into the main window asks what it always asked: 1 is returned
+# and the caller goes on with `xschem exit closewindow`. Returns 0 when the close was dealt
+# with here (xschem has ended, or a question was answered Cancel, or a box is up). `xschem
+# exit` typed or run by a script does not ask.
+# Rows CB of tests/headless/test_ase_campaign_form_and_close_1966.tcl and the suite
+# tests/headless/test_close_button_quits_1997.tcl.
 proc session_close_ask {} {
-  if {[info commands ase::ui::close_ask_sessions] eq {}} { return 1 }
   if {[catch {xschem get close_ends} ends] || !$ends} { return 1 }
-  # issue 1979: a simulation of ASE-L under way is asked about first (run_close_ask); its
-  # `Stop it and close` presses the close button again
+  # issue 1979: a simulation under way is asked about first (run_close_ask), with the close
+  # button's words; its `Stop it and close` presses the close button again
   if {![run_close_ask {eval [wm protocol . WM_DELETE_WINDOW]}]} { return 0 }
-  if {[catch {ase::ui::close_ask_sessions} go]} { return 1 }
-  return [expr {$go ? 1 : 0}]
+  quit_xschem
+  return 0
+}
+
+# Issue 1998: THE RUNS OF THE EDITOR'S OWN Simulate BUTTON THAT ARE UNDER WAY AND WOULD BE CUT
+# WHEN XSCHEM ENDS: a list of {id win_path cell}, one per run. A run is one whose window still
+# holds the id `simulate` gave it (tctx::<window>_simulate_id, taken away by
+# execute_fileevent when the run has ended) and whose pipe is open: its process is then a
+# child of this xschem that has not been reaped, so the id names this xschem's own simulator
+# and nothing else. `cell` is the sheet that window shows now ({} when it was closed since).
+# NOT LISTED: a run in a terminal window (its command starts with the `terminal` setting):
+# the terminal and the simulator in it go on when xschem has ended, as they always did, and
+# asking would only take that away. A run in the background reads and writes through
+# xschem: one that prints on its standard output is cut at its next line when xschem has
+# ended, and xschem cannot tell beforehand that a simulator prints nothing, so every
+# background run is listed. Reads only.
+proc simulate_runs_under_way {} {
+  global execute terminal
+  set out {}
+  foreach v [info vars ::tctx::*_simulate_id] {
+    set id [set $v]
+    if {![string is integer -strict $id] || ![info exists execute(pipe,$id)]} { continue }
+    set first {} ; set term {}
+    catch {set first [lindex $execute(cmd,$id) 0]}
+    catch {set term [lindex $terminal 0]}
+    if {$term ne {} && $first eq $term} { continue }
+    set w {}
+    regexp {^::tctx::(.*)_simulate_id$} $v -> w
+    set cell {}
+    catch {
+      foreach e [xschem windows] {
+        if {[lindex $e 0] eq $w} { set cell [file rootname [file tail [lindex $e 4]]] }
+      }
+    }
+    lappend out [list $id $w $cell]
+  }
+  return $out
 }
 
 # Issue 1966: A BOX OF XSCHEM COMES ABOVE XSCHEM'S OTHER WINDOWS WHEN IT COMES UP WHILE XSCHEM
@@ -19430,7 +19543,7 @@ proc box_asks_top {w} {
 proc main_window_close {} {
   if {![campaign_close_ask main_window_close]} return
   set old [main_window_current]
-  if {[session_close_ask]} { xschem exit closewindow } ;# issue 1966: `Save State?` first
+  if {[session_close_ask]} { xschem exit closewindow } ;# issue 1997: Quit's road when it ends xschem
   if {$old eq {}} return
   foreach w [xschem windows] {
     if {[lindex $w 0] eq $old} { xschem new_schematic switch $old; return }
@@ -19455,8 +19568,11 @@ proc main_window_close {} {
 # session; a sheet or a session that holds unsaved changes and has no standing answer (it was
 # clean when it was looked at, or it was saved at its Yes and edited since) is asked about
 # now, the same way, and the look is repeated until one finds nothing to ask. A Cancel there
-# ends the Quit like any other. A sheet or session answered No is not asked again. The looks
-# are bounded; a look at the bound that still had something to ask ends the Quit (below).
+# ends the Quit like any other. A session answered No is not asked again. A sheet answered No
+# is asked about a second time when it changed after its No (issue 1998: the sheet's mark
+# noted beside the No, hierarchy_answer_stands), and a Cancel there ends the Quit like any
+# other. The looks are bounded; a look at the bound that still had something to ask ends the
+# Quit (below).
 proc quit_ask_all {} {
   set pressed [xschem get current_win_path]
   set display [expr {[info exists ::has_x] && $::has_x}]
@@ -19486,9 +19602,11 @@ proc quit_ask_all {} {
         set answers [dict create]
         foreach sh $sheets {
           lassign $sh l f
-          if {![hierarchy_answer_stands $old $l $f]} { set stands 0 ; break }
+          if {![hierarchy_answer_stands $old $l $f $w]} { set stands 0 ; break }
           dict set answers $l [dict get $old $l]
           dict set answers file,$l $f
+          if {[dict exists $old mark,$l]} { dict set answers mark,$l [dict get $old mark,$l] }
+          if {[dict exists $old moves,$l]} { dict set answers moves,$l [dict get $old moves,$l] }
         }
         if {!$stands} {
           xschem new_schematic switch $w
@@ -19608,6 +19726,13 @@ proc quit_xschem { {force {}}} {
   if {$force eq {}} {
     set plan [quit_ask_all]
     if {$plan eq {cancel}} return
+    # Issue 1998: a simulation or a campaign that was STARTED WHILE THE QUESTIONS WERE UP (the
+    # form `Save State` leaves the editor and the session windows free) is asked about before
+    # anything is closed or dropped: the two boxes are looked at once more. A box that comes
+    # up ends this Quit with nothing closed; its `Stop it and close` presses the door again
+    # from its first question.
+    if {![campaign_close_ask quit_xschem]} return
+    if {![run_close_ask quit_xschem]} return
     if {![quit_carry $plan]} return
     set force force
   }

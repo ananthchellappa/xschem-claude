@@ -29074,13 +29074,25 @@ proc ase::ui::lbl_campquit_text {live} {
  and the points that have ended keep their results), then the window closes\
  as it does at any other time."
 }
-namespace eval ase::ui { variable campquit ; array set campquit {agreed 0 door {}} }
+namespace eval ase::ui { variable campquit ; array set campquit {agreed 0 door {} stopped {}} }
 # 1: the close goes on (nothing is under way, the answer was given, or there
 # is no window to ask in). 0: the box is up and the close waits for it;
 # `door` is the script that closes, run again by `Stop it and close`.
 proc ase::ui::campquit_ask {door} {
   variable campquit
-  if {$campquit(agreed)} { return 1 }
+  ## issue 1998: the agreement given at `Stop it and close` answers for what
+  ## that button stopped (campquit(stopped), the tokens of ase::campaign_live:
+  ## one of them still under way at the bound is not asked about again), not
+  ## for a campaign that was started since
+  if {$campquit(agreed)} {
+    set since 0
+    catch {
+      foreach tok [dict keys $::ase::campaign_live] {
+        if {[lsearch -exact $campquit(stopped) $tok] < 0} { set since 1 }
+      }
+    }
+    if {!$since} { return 1 }
+  }
   set live {}
   catch {set live [ase::campaign_under_way]}
   if {$live eq {}} { return 1 }
@@ -29126,6 +29138,8 @@ proc ase::ui::campquit_answer {how} {
   variable campquit
   ase::ui::campquit_drop
   if {$how ne {close}} { return finish }
+  set campquit(stopped) {}
+  catch {set campquit(stopped) [dict keys $::ase::campaign_live]}
   catch {ase::campaign_stop {} 1}
   ## THE REPAIR PASS: THE CLOSE WAITS UNTIL WHAT WAS STOPPED HAS ENDED. The stop
   ## ends the simulator; the campaign (or the point run again) then writes its
@@ -29173,6 +29187,8 @@ proc ase::ui::campquit_close_when_ended {door t0} {
 # Simulation > Stop finds it (the session's run id, else the run lock of its
 # results file); a lock no session window answers for is listed with session
 # {}. While a campaign is under way nothing is listed: its box asks.
+# Issue 1998: a run started with the editor's own Simulate button is listed
+# too, as {{} id button window cell}, and asked about with the same box.
 proc ase::ui::runs_under_way {} {
   variable wins
   set u {}
@@ -29201,6 +29217,17 @@ proc ase::ui::runs_under_way {} {
       }
     }
   }
+  ## issue 1998: the runs of the editor's own Simulate button, which no session
+  ## answers for (simulate_runs_under_way, xschem.tcl): {{} id button win cell}
+  catch {
+    foreach r [simulate_runs_under_way] {
+      lassign $r id w cell
+      if {[lsearch -exact $seen $id] < 0} {
+        lappend out [list {} $id button $w $cell]
+        lappend seen $id
+      }
+    }
+  }
   return $out
 }
 proc ase::ui::runquit_win {} { return .aserunquit }
@@ -29211,8 +29238,17 @@ proc ase::ui::lbl_runquit_title {} { return {A simulation is running} }
 proc ase::ui::lbl_runquit_text {runs {door {}}} {
   variable wnum
   set names {}
+  ## issue 1998: `button` counts the runs of the editor's own Simulate button;
+  ## such a run is named by the sheet its window shows
+  set button 0
   foreach r $runs {
     set key [lindex $r 0]
+    if {[lindex $r 2] eq {button}} {
+      incr button
+      set cell [lindex $r 4]
+      if {$cell ne {}} { lappend names "“$cell” (started with the Simulate button)" }
+      continue
+    }
     if {$key eq {}} { continue }
     set nm "“[ase::ui::design_cell_name $key]”"
     if {[dict exists $wnum $key]} { append nm " (ASE-L window [dict get $wnum $key])" }
@@ -29224,11 +29260,23 @@ proc ase::ui::lbl_runquit_text {runs {door {}}} {
     set fin "the simulations go on. [expr {$quit ? {Quit} : {Close}}] again when they have ended"
     set stop {the simulations are stopped first, as Simulation > Stop stops a run: they write\
  no more results and the log of each closes as stopped}
+    if {$button == [llength $runs]} {
+      set stop {the simulations are stopped first, as a second press of the Simulate button\
+ stops a run: they write no more results}
+    } elseif {$button} {
+      set stop {the simulations are stopped first: a run of ASE-L as Simulation > Stop stops\
+ it (its log closes as stopped), a run started with the Simulate button as a second press of\
+ that button stops it. They write no more results}
+    }
   } else {
     set head {A simulation is running}
     set fin "the simulation goes on. [expr {$quit ? {Quit} : {Close}}] again when it has ended"
     set stop {the simulation is stopped first, as Simulation > Stop stops it: it writes no\
  more results and its log closes as stopped}
+    if {$button} {
+      set stop {the simulation is stopped first, as a second press of the Simulate button\
+ stops it: it writes no more results}
+    }
   }
   if {[llength $names]} { append head ": [join $names {, }]" }
   if {$quit} {
@@ -29242,14 +29290,24 @@ proc ase::ui::lbl_runquit_text {runs {door {}}} {
   return "$head.\n\n[ase::ui::lbl_campquit_finish]: nothing is closed and $fin; $self.\n\n[ase::ui::lbl_campquit_close]:\
  $stop. $then"
 }
-namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {}} }
+namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {}} }
 # 1: the close goes on (no run is under way, the answer was given, or there is
 # no window to ask in). 0: the box is up and the close waits for it; `door` is
 # the script that closes, run again by `Stop it and close`.
 proc ase::ui::runquit_ask {door} {
   variable runquit
-  if {$runquit(agreed)} { return 1 }
   set runs [ase::ui::runs_under_way]
+  ## issue 1998: the agreement given at `Stop it and close` answers for the
+  ## runs that button stopped (runquit(stopped), their ids: one of them that
+  ## has not ended at the bound is not asked about again), not for a run that
+  ## was started since
+  if {$runquit(agreed)} {
+    set since {}
+    foreach r $runs {
+      if {[lsearch -exact $runquit(stopped) [lindex $r 1]] < 0} { lappend since $r }
+    }
+    set runs $since
+  }
   if {![llength $runs]} { return 1 }
   if {[info commands winfo] eq {}} { return 1 }
   set runquit(door) $door
@@ -29297,9 +29355,17 @@ proc ase::ui::runquit_answer {how} {
   set b [ase::ui::runquit_win]
   if {[winfo exists $b]} { catch {destroy $b} }
   if {$how ne {close}} { return finish }
+  set runquit(stopped) {}
   foreach r [ase::ui::runs_under_way] {
     lassign $r key id
-    if {$key ne {}} {
+    lappend runquit(stopped) $id
+    if {[lindex $r 2] eq {button}} {
+      ## issue 1998: a run of the editor's own Simulate button is stopped as a
+      ## second press of that button stops it (simulate_from_button): the
+      ## signal goes to the process of the id's open pipe, a child of this
+      ## xschem that has not been reaped
+      catch {kill_running_cmds $id -15}
+    } elseif {$key ne {}} {
       catch {ase::ui::do_stop $key}
     } elseif {[info exists ::execute(pipe,$id)]} {
       ## a run no session window answers for: stopped by the id `execute` gave

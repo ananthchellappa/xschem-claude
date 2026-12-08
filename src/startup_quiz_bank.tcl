@@ -1002,11 +1002,13 @@ startup_quiz::add close-in-block-asks-autosave-off {
   q   {With the autosave switched off inside a block (set autosave_backup 0), the window's
        close button drops an unsaved edit of the sheet above without a question.}
   ok  false
-  why {The close asks '<sheet>: UNSAVED data: want to exit?' for every sheet above that this
-       window left with unsaved edits, whatever the autosave setting says at that moment, and
-       Cancel keeps the window. Before issue 1959 it asked only with the autosave on, and
-       the edit was left in the autosave file beside the cell.}
+  why {The close asks about every sheet above that this window left with unsaved edits,
+       whatever the autosave setting says then, and Cancel keeps the window. The close
+       button of the last window asks with Ask Save (Yes, Cancel, No), as File > Quit
+       Xschem; a tab's close asks '<sheet>: UNSAVED data: want to exit?'. Before issue
+       1959 it asked only with the autosave on.}
   proof {[P_has src/save.c {int hierarchy_modified(void)}]
+         && [P_body ::session_close_ask quit_xschem]
          && ![P_hasre src/save.c {if\(xctx->modified\) return 1;\s*if\(!tclgetboolvar\("autosave_backup"\)\) return 0;}]
          && [P_has src/save.c {: UNSAVED data: want to exit?}]}
 }
@@ -3846,17 +3848,18 @@ startup_quiz::add close-button-asks-save-state {
   type mc  kind howto  topic {Leaving xschem}
   q   {An ASE-L session has unsaved changes (its title ends in a star) and you press
        the close button of xschem's main window, with no other tab open. What happens?}
-  a   {{Save State? is asked first, as File > Quit Xschem asks it}
+  a   {{Save State? is asked, as File > Quit Xschem asks it}
        {xschem closes at once and the setup of the session is lost}
        {The state is saved under its old name without a question}
        {The button does nothing while an ASE-L window is open}}
   ok  0
   why {Yes opens Save State, No goes on, Cancel stops the close and leaves everything as
-       it was. The question about unsaved edits of the sheet comes after it, and its
-       Cancel leaves the session window open too. Until issue 1966 this button ended
-       xschem with one click. Only the button and File > Quit ask it: xschem exit run
-       by a script is not asked Save State?.}
+       it was. The close button of the last window takes the road of File > Quit Xschem
+       (issue 1997): the questions about unsaved edits of the sheets come before it.
+       Until issue 1966 this button ended xschem with one click. xschem exit run by a
+       script is not asked Save State?.}
   proof {[P_proc ::session_close_ask] && [P_proc ::ase::ui::close_ask_sessions]
+         && [P_body ::session_close_ask quit_xschem]
          && [P_body ::main_window_close session_close_ask]
          && [P_body ::session_close_ask close_ends]
          && ![P_body ::ase::ui::close_ask_sessions {ase::ui::close $key}]}
@@ -3938,6 +3941,65 @@ startup_quiz::add quit-during-a-run-asks {
          && [P_body ::quit_xschem {run_close_ask quit_xschem}]
          && [P_body ::session_close_ask run_close_ask]
          && [ase::ui::lbl_runquit_title] eq {A simulation is running}}
+}
+
+# Issues 1997 and 1998. The topic {Leaving xschem} is full; these three have one of their own.
+startup_quiz::add close-button-last-window-can-save {
+  type mc  kind howto  topic {Quit and the close button}
+  q   {One window is open and its sheet has unsaved edits. You press the window's close
+       button and then Return. What happens to the edits?}
+  a   {{They are saved: the box is Ask Save with Yes, Cancel and No, and Return is Yes}
+       {They are dropped: the box has OK and Cancel only, and Return is OK}
+       {They stay in the window: the box has no default button}
+       {xschem ends at once, with nothing asked}}
+  ok  0
+  why {When the close button would end xschem it takes the road of File > Quit Xschem:
+       Ask Save for each sheet with unsaved edits, then Save State? for each unsaved
+       session; Cancel at any of them leaves all as it was. Before issue 1997 that
+       button brought a box with OK and Cancel that could not save, and its first
+       button dropped the edits. A tab's close button and File > Close schematic still
+       ask with that box.}
+  proof {[P_body ::session_close_ask quit_xschem] && [P_body ::session_close_ask close_ends]
+         && [P_body ::main_window_close session_close_ask]
+         && [P_body ::hierarchy_ask ask_save]
+         && [P_body ::ask_save {bind .dialog <Return> {.dialog.f1.b1 invoke}}]}
+}
+startup_quiz::add quit-asks-again-after-no {
+  type tf  kind shipped  topic {Quit and the close button}
+  q   {At File > Quit Xschem you answer No for a sheet, and while a later question of
+       the same Quit is up (the form Save State leaves the editor free) you edit that
+       sheet again. Quit asks about that sheet a second time before it closes anything.}
+  ok  true
+  why {The second box reads: Schematic "<cell>" has changed since you answered No for
+       it. Each window's own count of its edits is noted beside each No and looked at
+       again when the last question is answered, so an undo counts too, with the
+       autosave on or off. Cancel at the second question keeps everything. Before issue
+       1998 the later edit went with the No. An ASE-L session answered No is not asked
+       about a second time.}
+  proof {[P_has src/scheduler.c {!strcmp(argv[2], "edit_marks")}] && [P_proc ::hierarchy_edit_mark]
+         && [P_body ::hierarchy_answer_stands hierarchy_edit_mark]
+         && [P_body ::hierarchy_ask {dict set answers mark,$l}]
+         && [P_body ::hierarchy_ask_head {has changed since you answered No for it.}]}
+}
+startup_quiz::add quit-asks-about-simulate-button-run {
+  type mc  kind howto  topic {Quit and the close button}
+  q   {A simulation started with the editor's own Simulate button runs in the background
+       and you press File > Quit Xschem. What happens?}
+  a   {{The box A simulation is running comes up, with Let it finish and Stop it and close}
+       {xschem ends at once and the simulator is cut at its next line of output}
+       {xschem waits by itself until the simulator has ended, then closes}
+       {Quit is refused until the Simulate button is green again}}
+  ok  0
+  why {It is the box that asks about a run of ASE-L; it names the sheet and the button.
+       Let it finish closes nothing and the run goes on; Stop it and close stops the
+       run as a second press of the Simulate button does, then the quit goes on with
+       its questions. A run in a terminal window is not asked about: the terminal and
+       its simulator go on when xschem has ended, as before. (Issue 1998.)}
+  proof {[P_proc ::simulate_runs_under_way]
+         && [P_body ::ase::ui::runs_under_way {foreach r [simulate_runs_under_way]}]
+         && [P_body ::ase::ui::lbl_runquit_text {started with the Simulate button}]
+         && [P_body ::ase::ui::runquit_answer {kill_running_cmds $id -15}]
+         && [P_body ::simulate_runs_under_way {lindex $terminal 0}]}
 }
 
 # Issue 1963. A myth, so the answer is false.

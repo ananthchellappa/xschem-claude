@@ -172,11 +172,23 @@ proc words {{i 0}} { return [string trim [string map [list \n { }] [lindex $::BO
 proc offered {} { return [expr {[llength $::BOXES] == 1 && [string match {*autosave file*} [words]]}] }
 # the close button is pressed with the editor's end stood in for: a close that asks nothing
 # would END THE PROCESS (the defect itself), and the row must go red, not the suite dead
+# Issue 1997: the close button of the last window takes Quit's road, so its question is the
+# box `Ask Save` (Yes, Cancel, No), one for each sheet with unsaved edits. `answer` is the list
+# of answers its questions get, in order; the words of each are recorded like a box's.
 proc press_close {answer} {
     set ::EXITED 0
     rename ::exit ::fd_real_exit
     proc ::exit {args} { set ::EXITED 1 ; return }
-    set n [asked $answer {main_window_close}]
+    rename ::ask_save ::fd_real_ask_save
+    proc ::ask_save {{ask {save file?}} {cancel 1}} {
+        lappend ::BOXES $ask
+        set a [lindex $::fd_answers 0] ; set ::fd_answers [lrange $::fd_answers 1 end]
+        return [expr {$a eq {cancel} || $a eq {} ? {} : $a}]
+    }
+    set ::fd_answers $answer
+    set n [asked [lindex $answer 0] {main_window_close}]
+    rename ::ask_save {}
+    rename ::fd_real_ask_save ::ask_save
     rename ::exit {}
     rename ::fd_real_exit ::exit
     return $n
@@ -243,8 +255,8 @@ group C {
         set ::autosave_backup 1
         set n [press_close cancel]
         set on [words]
-        check "C3 autosave on, the window's close button, Cancel: asked once, about the bench, the editor not ended" \
-            [list $n $on $::EXITED] [list 1 {tb.sch: UNSAVED data: want to exit?} 0]
+        check "C3 autosave on, the window's close button, Cancel: asked once, about the bench, with `Ask Save` as Quit asks (issue 1997), the editor not ended" \
+            [list $n $on $::EXITED] [list 1 {Schematic "tb.sch" has unsaved changes.  Save changes before quitting?} 0]
         set ::autosave_backup 0
         set n [press_close cancel]
         check "C4 autosave off, the window's close button, Cancel: the same question, word for word, the editor not ended" \
@@ -266,9 +278,14 @@ group C {
         fresh ; del V1 ; down x1
         xschem set readonly 0 ; del R1
         set ::autosave_backup 0
-        set n [press_close cancel]
-        check "C8 autosave off, the bench and the block both edited: the question names both, the one on screen first" \
-            [list $n [words] $::EXITED] [list 1 {blk.sch, tb.sch: UNSAVED data: want to exit?} 0]
+        set n [press_close {no cancel}]
+        check "C8 autosave off, the bench and the block both edited: one question for each, the one on screen first; Cancel at the second, the editor not ended" \
+            [list $n [words 0] [words 1] $::EXITED] \
+            [list 2 {Schematic "blk.sch" has unsaved changes.  Save changes before quitting?} {Schematic "tb.sch" has unsaved changes.  Save changes before quitting?} 0]
+        # a door that stays as it was asks with the engine's ONE question, which names both
+        set n [asked cancel {xschem exit}]
+        check "C8b the same state at File > `Close schematic`, a door that stays as it was (issue 1997): one question that names both sheets, the one on screen first; Cancel keeps the window in the block with its edit" \
+            [list $n [words] [at] [xschem get modified]] [list 1 {blk.sch, tb.sch: UNSAVED data: want to exit?} {1 blk.sch} 1]
         # the neighbour: nothing edited, nothing asked
         fresh ; down x1
         set ::autosave_backup 0

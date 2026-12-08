@@ -2497,6 +2497,12 @@ static int annot_cache_n = 0;
 static int annot_overlay_ok = 0;     /* ::op_annot::text is defined in this interpreter */
 static int annot_overlay_busy = 0;   /* re-entrancy guard: a devproc that redraws */
 static unsigned int annot_data_seq = 0;
+/* issue 1998: how many times a window of this xschem went down or up a level (a way down into a
+ * block or a symbol, a way back up). One count for all windows; `xschem get level_moves`.
+ * File > Quit Xschem notes it beside each No: when it has moved since, a sheet may have been
+ * loaded again with nothing edited, and the second question does not say that the sheet
+ * changed (hierarchy_ask_head, xschem.tcl). */
+unsigned int level_move_seq = 0;
 static int annot_invalidate_held = 0;
 
 /* S9b -- HOLD/RELEASE, depth-counted. ONE caller: prepare_netlist_structs()
@@ -7106,6 +7112,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
    xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905: go_back() puts it back */
    undo_park_level(filename, set_title & 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */
    xctx->currsch++;
+   ++level_move_seq; /* issue 1998 */
    hilight_child_pins();
    unselect_all(1);
    dbg(1, "descend_schematic(): filename=%s\n", filename);
@@ -7297,6 +7304,7 @@ void go_back(int what)
 
   xctx->sch_path_hash[xctx->currsch] = 0;
   xctx->currsch--;
+  ++level_move_seq; /* issue 1998 */
   my_free(_ALLOC_ID_, &xctx->hier_attr[xctx->currsch].prop_ptr);
   my_free(_ALLOC_ID_, &xctx->hier_attr[xctx->currsch].templ);
   my_free(_ALLOC_ID_, &xctx->hier_attr[xctx->currsch].sym_extra);

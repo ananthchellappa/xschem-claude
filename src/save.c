@@ -10793,6 +10793,7 @@ int descend_symbol(void)
     xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     undo_park_level(NULL, 0); /* issue 2008: an embedded symbol's way back changes the sheet: the list is emptied */
     ++xctx->currsch; /* increment level counter */
+    { extern unsigned int level_move_seq; ++level_move_seq; } /* issue 1998, actions.c */
     load_schematic(1, name_embedded, 1, 1);
   } else {
     char *sympath = NULL;
@@ -10822,6 +10823,7 @@ int descend_symbol(void)
     xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     undo_park_level(sympath, 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */
     ++xctx->currsch; /* increment level counter */
+    { extern unsigned int level_move_seq; ++level_move_seq; } /* issue 1998, actions.c */
     load_schematic(1, sympath, 1, 1);
     if(web_url) {
       /* restore web url current_dirname that is reset by load_schematic with local path */

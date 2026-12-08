@@ -5082,6 +5082,66 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(editing_symbol_view()),TCL_VOLATILE);
           }
+          /* issue 1998: what tells that a sheet is as it was at an earlier moment, for every tab
+           * and window and every level each holds, the current window included, with no switch.
+           * Every mark begins with its kind and the number the engine gave the window's context
+           * when it was made (window_number: never given twice, so a tab that was closed and
+           * opened again on the same file under the same path has another mark). Then, for the
+           * sheet a window shows (`edits`): the window's count of its edits (modify_seq, raised
+           * by set_modify() whenever something declares the sheet changed) and its undo position
+           * (cur_undo_ptr), the pair the OP annotations trust (op_sig_seq, op_sig_undo). For a
+           * sheet above it (`file`), whose edits are in the autosave file the window left on its
+           * way down: a sum over that file's bytes (what it holds; `?` when the file is there
+           * and cannot be opened), then the file as it is on the disk (backup_file_stamp());
+           * nothing after the number when there is no file.
+           * File > Quit Xschem notes the mark beside each No (hierarchy_ask, xschem.tcl) and
+           * asks again about a sheet whose mark has changed. Reads only. */
+          else if(!strcmp(argv[2], "edit_marks")) { /* what tells a sheet changed: list of {win_path level mark}, every tab/window and level */
+            extern void backup_file_stamp(const char *bak, char *stamp, int size); /* save.c */
+            int i, l;
+            const char *wp;
+            Xschem_ctx *ctx;
+            char bak[PATH_MAX];
+            char mark[200];
+            Tcl_Obj *result = Tcl_NewListObj(0, NULL);
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+              ctx = get_window_ctx(i, &wp);
+              if(!ctx) continue;
+              for(l = 0; l <= ctx->currsch && l < CADMAXHIER; ++l) {
+                Tcl_Obj *entry;
+                if(!ctx->sch[l] || !ctx->sch[l][0]) continue;
+                if(l == ctx->currsch) {
+                  my_snprintf(mark, S(mark), "edits %d %u %d", ctx->window_number,
+                              ctx->modify_seq, ctx->cur_undo_ptr);
+                } else {
+                  char stamp[160];
+                  unsigned int sum = 2166136261u; /* FNV-1a over the file's bytes */
+                  int summed = 0; /* 0: the file could not be opened, what it holds is not known */
+                  stamp[0] = '\0';
+                  if(backup_file_name(bak, S(bak), ctx->sch[l])) {
+                    FILE *fd;
+                    backup_file_stamp(bak, stamp, S(stamp));
+                    if(stamp[0] && (fd = fopen(bak, "rb"))) {
+                      int c;
+                      while((c = fgetc(fd)) != EOF) { sum ^= (unsigned int)c; sum *= 16777619u; }
+                      fclose(fd);
+                      summed = 1;
+                    }
+                  }
+                  if(stamp[0] && summed) my_snprintf(mark, S(mark), "file %d %u %s", ctx->window_number, sum, stamp);
+                  else if(stamp[0]) my_snprintf(mark, S(mark), "file %d ? %s", ctx->window_number, stamp);
+                  else my_snprintf(mark, S(mark), "file %d", ctx->window_number);
+                }
+                entry = Tcl_NewListObj(0, NULL);
+                Tcl_ListObjAppendElement(interp, entry, Tcl_NewStringObj(wp ? wp : "", -1));
+                Tcl_ListObjAppendElement(interp, entry, Tcl_NewIntObj(l));
+                Tcl_ListObjAppendElement(interp, entry, Tcl_NewStringObj(mark, -1));
+                Tcl_ListObjAppendElement(interp, result, entry);
+              }
+            }
+            Tcl_SetObjResult(interp, result);
+          }
           else if(!strcmp(argv[2], "en_pin_select")) { /* 1 if clicking a pin selects it (pin_selection.md) */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(xctx->en_pin_select),TCL_VOLATILE);
@@ -5640,6 +5700,14 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "last_command")) { /* armed wire/line COMMAND mode (issue 0240) */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(xctx->last_command), TCL_VOLATILE);
+          }
+          /* issue 1998: how many times a window went down or up a level (level_move_seq,
+           * actions.c). Reads only. */
+          else if(!strcmp(argv[2], "level_moves")) { /* count of level changes (ways down and up) of all windows */
+            extern unsigned int level_move_seq; /* actions.c */
+            char s[40];
+            my_snprintf(s, S(s), "%u", level_move_seq);
+            Tcl_SetResult(interp, s, TCL_VOLATILE);
           }
           else if(!strcmp(argv[2], "lastsel")) { /* number of selected objects */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
