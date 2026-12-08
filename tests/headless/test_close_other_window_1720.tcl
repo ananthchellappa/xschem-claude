@@ -79,7 +79,7 @@
 #     window or tab still relies on stays (the main window keeps its edit through a descend and
 #     return; B5.deep the same from one level down; B5.same two windows on one cell); B6 a ~
 #     beside a clean level above, not this session's, stays; B7 with the autosave off at close
-#     the level above is not named and its ~ stays; B8 Ctrl-W answered No in a tab opened on an
+#     the level above is named too and its ~ goes, as with the autosave on (issue 1959); B8 Ctrl-W answered No in a tab opened on an
 #     instance of an edited sheet leaves that sheet's ~
 #   band H -- the question names the cells that hold the edits (issue 1783 item 5):
 #     H1  a window on a sheet, edited, then descended into a clean child: the parent is named, and OK
@@ -1125,8 +1125,9 @@ band B {
         [list [list [list bandgap_opamp.sch $top $k]] 0 b 1]
 
     ## B7: the autosave switched off before the close. The level above has this session's edit in
-    ## its ~, but with the autosave off the question cannot vouch for it and does not name it: OK
-    ## must not remove what it did not name.
+    ## its ~. Until issue 1959 the question did not count that level with the autosave off (and
+    ## with only the level above edited the close asked nothing at all); it now names it whatever
+    ## the setting says, as with the autosave on, and OK drops what it named.
     reset_all; tabbed 0
     set k [second]; set top [winfo toplevel $k]
     edit
@@ -1140,10 +1141,11 @@ band B {
     press_close $k
     set ::autosave_backup 1
     check "B7 a window one level down, the level above edited (its ~ written), then the autosave switched off\
-           and the level on screen edited, closed with OK: the question names the level on screen only and\
-           the ~ of the level above, which it did not name, stays (question/window/~ files; fixture\
-           descend,level,modified,~: $pre)" \
-        [list [asked_names] [winfo exists $top] [baks]] [list [list [list bandgap_opamp.sch $top $k]] 0 b]
+           and the level on screen edited, closed with OK: the question names both levels, as it does with\
+           the autosave on (issue 1959), and the ~ of the level above, which it named, goes\
+           (question/window/~ files; fixture descend,level,modified,~: $pre)" \
+        [list [asked_names] [winfo exists $top] [baks]] \
+        [list [list [list {bandgap_opamp.sch, bandgap.sch} $top $k]] 0 {}]
 }
 
 # ================================================================================================

@@ -5328,6 +5328,17 @@ int Tcl_AppInit(Tcl_Interp *inter)
  if(has_x) {
    tcleval("if {[info commands ::startup_quiz::at_launch] ne {}} {catch {startup_quiz::at_launch}}");
  }
+ /* issue 1959: the sheet of the start line with a newer autosave file of an earlier session
+  * beside it: the offer is made once the window is up (backup_offer_at_launch, xschem.tcl; it
+  * only schedules, never waits, and declines in a session a script drives or with no display).
+  * Here for the reason the quiz is: after the rc, the --script file (the user's start line opens
+  * its sheet in one: cadence::open_launch_sheet) and --command, and after the -q exit. */
+ if(has_x) {
+   /* a start line with --command is a script's: the proc declines (the user's ruling) */
+   tclsetvar("backup_offer_launch_command", cli_opt_tcl_post_command ? "1" : "0");
+   tcleval("if {[info procs backup_offer_at_launch] ne {}} "
+           "{catch {backup_offer_at_launch $backup_offer_launch_command}}");
+ }
 
 
  /* */

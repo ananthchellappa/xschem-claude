@@ -886,6 +886,61 @@ startup_quiz::add autosave-written-beside {
          && [P_has src/save.c {if(rename(part, bak)) ok = 0;}]
          && [P_has src/save.c {if(beside && exists && !file_writable(bak))}]}
 }
+# Issue 1959. The topic {Files} is full; these three have one of their own.
+startup_quiz::add close-in-block-asks-autosave-off {
+  type tf  kind myth  topic {Saving and closing}
+  q   {With the autosave switched off inside a block (set autosave_backup 0), the window's
+       close button drops an unsaved edit of the sheet above without a question.}
+  ok  false
+  why {The close asks '<sheet>: UNSAVED data: want to exit?' for every sheet above that this
+       window left with unsaved edits, whatever the autosave setting says at that moment, and
+       Cancel keeps the window. Before issue 1959 it asked only with the autosave on, and
+       the edit was left in the autosave file beside the cell.}
+  proof {[P_has src/save.c {int hierarchy_modified(void)}]
+         && ![P_hasre src/save.c {if\(xctx->modified\) return 1;\s*if\(!tclgetboolvar\("autosave_backup"\)\) return 0;}]
+         && [P_has src/save.c {: UNSAVED data: want to exit?}]}
+}
+startup_quiz::add earlier-session-edits-offered {
+  type mc  kind howto  topic {Saving and closing}
+  q   {A session ended without a save. You start XSCHEM on that sheet again, or open it
+       with File > Open, and the box 'Recover unsaved changes?' comes up. Which answer opens
+       the sheet as saved and leaves the autosave file where it is?}
+  a   {{Cancel} {Yes} {No} {The box has no such answer}}
+  ok  0
+  last 3
+  why {Yes opens the sheet with the edits of the earlier session, marked unsaved; File >
+       Save then keeps them. No opens it as saved and removes the file. Cancel opens it as
+       saved and leaves the file; the first edit made here replaces it. The box comes up for
+       an autosave file newer than the sheet's file that no window of this session wrote.
+       It can be that of a session still open: answer No only when there is none.}
+  proof {[P_proc ::backup_offer_words] && [P_proc ::backup_offer_at_launch]
+         && [P_body ::xschem_recover_backup {-type yesnocancel}]
+         && [P_body ::backup_offer_words {Cancel: open the sheet as saved and leave the file}]
+         && [P_has src/scheduler.c {!strcmp(argv[2], "mine")}]
+         && [P_has src/xinit.c {backup_offer_at_launch}] && [P_sub backup]
+         && [P_has src/actions.c {tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);}]}
+}
+# Issue 1960.
+startup_quiz::add save-unwritable-names-save-as {
+  type mc  kind howto  topic {Saving and closing}
+  q   {File > Save answers with an alert: the sheet was NOT saved, its file cannot be
+       written. Which way out does the alert name?}
+  a   {{File > Save as, with another Library chosen in the form}
+       {Edit > Make Editable, then File > Save again}
+       {Close the window: the autosave file keeps the edits}
+       {File > Reload}}
+  ok  0
+  why {Where the file or its folder is read-only on the disk no Save can write it, also
+       not after Edit > Make Editable, and the Save as form proposes that same library.
+       Choose a library that can be written in the form; the copy there becomes the sheet in
+       the window. A read-only sheet with unsaved edits whose file cannot be written names
+       the same way out at File > Save, Ctrl-s, the toolbar and Check and Save.}
+  proof {[P_proc ::save_unwritable_alert] && [P_proc ::save_file_unwritable]
+         && [P_body ::save_readonly_sentence {save_file_unwritable}]
+         && [P_body ::check_and_save {save_file_unwritable}]
+         && [P_has src/save.c {save_failed_alert(schname);}]
+         && [P_label file.save_as {Save as}]}
+}
 startup_quiz::add check-and-save {
   type tf  kind shipped  topic {Files}
   q   {File > Check and Save checks the sheet against its symbol and its connectivity,
@@ -2943,7 +2998,7 @@ startup_quiz::add ase-run-says-unsaved-block-edits {
 startup_quiz::add save-on-read-only-names-make-editable {
   type mc  kind howto  topic {Files}
   q   {A sheet with unsaved edits was made read-only again, and File > Save does not write it.
-       What does its message tell you to do?}
+       Its file on the disk can be written. What does its message tell you to do?}
   a   {{Edit > Make Editable, then File > Save}
        {Close the window and open the file again}
        {Type xschem saveas in the Command window}
@@ -2952,7 +3007,8 @@ startup_quiz::add save-on-read-only-names-make-editable {
   why {On a read-only sheet that holds unsaved edits, File > Save, the toolbar button and
        Ctrl-s write nothing and say so with the cure: make the sheet editable with Edit >
        Make Editable, then save. The edits stay in the window meanwhile. File > Save as
-       writes a copy under another name.}
+       writes a copy under another name. Where the file cannot be written on the disk the
+       message names File > Save as with another Library instead (issue 1960).}
   proof {[P_proc ::save_readonly_sentence] && [P_proc ::save_door]
          && [P_body ::save_door {save_readonly_case}]
          && [P_body ::save_readonly_sentence {(Edit > Make Editable)}]

@@ -9207,29 +9207,242 @@ proc filter_backup_files {names} {
   return $out
 }
 
-# Crash recovery (B8): called after interactively opening $cellfile. If an autosave
-# backup (cellName~.sch / cellName~.sym, written by write_backup on every edit and
-# removed by a real save or a clean discard) is still present, the previous session
-# ended without committing -- i.e. a crash. Offer to restore it. A backup OLDER than
-# the on-disk cell is stale junk (the cell was saved more recently) and is removed
-# without asking. Returns 1 if the backup was restored, 0 otherwise.
-# doc/claude/specs/descend_hierarchy_in_memory.md
+# Crash recovery (B8), and since issue 1959 THE OFFER OF AN EARLIER SESSION'S EDITS at every
+# door a hand opens a sheet by. Called after $cellfile was opened into the current window or tab.
+#
+# WHICH FILE COUNTS: the autosave file of the cell (cellName~.sch / cellName~.sym, `xschem
+# backup name`) that is NEWER than the cell's own file (or the cell has no file), when no
+# window or tab of this session still HOLDS the sheet with the edits the file holds: on screen
+# and marked, or on a window's way up (`xschem backup mine`; backup_held_by_a_window(), save.c).
+# Such a file is what is left of a session that ended without a save, or of another session
+# that has the sheet open now (the two cannot be told apart, and the question says so), or of a
+# sheet this session edited and then dropped from every window (the road by Toggle view from
+# inside a block): edits nobody sees.
+#
+# WHERE IT IS ASKED: an open by hand into the window in front (`xschem load -gui`; the file
+# dialog of File > Open, the toolbar's Open and Ctrl-o: ask_new_file(), actions.c), an open by
+# hand that makes a tab or window (the doors through `xschem load -gui` and `xschem
+# load_new_window` that carry the mark of a hand: already_open_by_hand) and the sheet of the
+# start line (backup_offer_at_launch). Never of a script, never without a display, never while
+# the autosave is off (`xschem load_backup` reads no file then), never over a sheet that is
+# marked.
+#
+# THE ANSWERS: Yes loads the file as the sheet, under the cell's name, marked unsaved. No
+# removes the file. Cancel leaves it (the first edit here replaces it, as it always did).
+# A file that does not count is LEFT WHERE IT IS: the older one used to be removed with
+# nothing said, and it can be another open session's.
+# Returns 1 if the file was taken, 0 otherwise.
+# doc/claude/specs/descend_hierarchy_in_memory.md ; doc/claude/issues/1959-*.md
+proc backup_offer_words {cellfile bak} {
+  # two parts, {the question} {the rest}: the box sets the first in its heavy face and wraps
+  # both narrow, so the first is one sentence (the whole in the heavy face reached the bottom
+  # edge of a small screen: doc/claude/left_1915_batch/receipts/R7-F-fix.md)
+  set cell [file tail $cellfile]
+  set q "Unsaved edits of '$cell' were found in an autosave file newer than the sheet's file. Take them?"
+  set d "$bak\n\n"
+  append d "It was left by an earlier session that ended without a save, or by another session "
+  append d "that has this sheet open now: the two cannot be told apart.\n\n"
+  append d "Yes: open the sheet with those edits, marked unsaved (*); File > Save keeps them.\n"
+  append d "No: open the sheet as saved and remove that file. Not while another session has the "
+  append d "sheet open: it would lose its edits on its way back up from a block.\n"
+  append d "Cancel: open the sheet as saved and leave the file; the first edit made here replaces it."
+  return [list $q $d]
+}
 proc xschem_recover_backup {cellfile} {
-  set bak [xschem backup name]
+  # (no test of the display here: every caller makes it -- the arms in scheduler.c and
+  # ask_new_file() ask only with has_x, backup_offer_at_launch and backup_offer_launch_now
+  # test it themselves)
+  set bak {}
+  catch {set bak [xschem backup name]}
   if {$bak eq {} || ![file exists $bak]} { return 0 }
-  # cell at least as new as the backup -> backup is stale: drop it silently
-  if {[file exists $cellfile] && [file mtime $cellfile] >= [file mtime $bak]} {
-    catch {file delete -force $bak}
+  if {[file exists $cellfile] && [file mtime $cellfile] >= [file mtime $bak]} { return 0 }
+  set mine 0
+  catch {set mine [xschem backup mine]}
+  if {$mine eq {1}} { return 0 }
+  set mod 0
+  catch {set mod [xschem get modified]}
+  if {$mod ne {0} && $mod ne {}} { return 0 }
+  if {![info exists ::autosave_backup] || ![string is true -strict $::autosave_backup]} { return 0 }
+  # a file no window holds: the window that wrote it once (and shows another sheet now) stops
+  # naming it, so that it is not removed at that window's next clear or close
+  catch {xschem backup disown}
+  set words [backup_offer_words $cellfile $bak]
+  set cmd [list tk_messageBox -type yesnocancel -default cancel -icon question \
+    -title {Recover unsaved changes?} -message [lindex $words 0] -detail [lindex $words 1]]
+  set top {}
+  catch {
+    set top [xschem get topwindow]
+    if {[info commands winfo] ne {} && [winfo exists $top]} { lappend cmd -parent $top } else { set top {} }
+  }
+  set win {}
+  catch {set win [xschem get current_win_path]}
+  # the file as it is when the question is asked: what Yes loads and No removes
+  set was [backup_offer_read $bak]
+  # the box in view: above the window that asked and above a form of ours that stands over it
+  # (the Library Manager), and inside the screen (backup_offer_box_front)
+  if {$top ne {}} { set ::backup_offer_front_id [after 60 [list backup_offer_box_front $top 0]] }
+  set ans [eval $cmd]
+  catch {after cancel $::backup_offer_front_id}
+  # the box waits: an answer about a sheet that is no longer the one in front (a script closed
+  # it or switched away meanwhile) loads and removes nothing
+  set now {} ; set name {}
+  catch {set now [xschem get current_win_path]}
+  catch {set name [xschem get schname]}
+  if {$now ne $win || $name ne $cellfile} { return 0 }
+  if {$ans ne {yes} && $ans ne {no}} { return 0 }
+  # ...nor when the sheet was edited or the file changed while the box stood: the file then
+  # holds other edits than the ones offered. Said, and nothing loaded or removed.
+  set mod 0
+  catch {set mod [xschem get modified]}
+  set edited [expr {$mod ne {0} && $mod ne {}}]
+  if {$edited || [backup_offer_read $bak] ne $was} {
+    backup_offer_changed_say $cellfile $edited
     return 0
   }
-  set ans [tk_messageBox -type yesno -icon question -title {Recover unsaved changes?} \
-    -message "Unsaved changes from a previous session were found for:\n\n$cellfile\n\nRecover them? (choosing No discards the backup.)"]
   if {$ans eq {yes}} {
     return [xschem load_backup $cellfile]
-  } else {
-    catch {file delete -force $bak}
-    return 0
   }
+  catch {file delete -force $bak}
+  return 0
+}
+# the autosave file's content, or {} when it cannot be read
+proc backup_offer_read {bak} {
+  set t {}
+  catch {
+    set fd [open $bak r]
+    fconfigure $fd -translation binary
+    set t [read $fd]
+    close $fd
+  }
+  return $t
+}
+# Said when the answer came after the sheet was edited ($edited 1) or after the file changed
+# under an unedited sheet (another session wrote it): the Command window and the status line of
+# the window. Never raises, never waits.
+proc backup_offer_changed_say {cellfile {edited 0}} {
+  set cell [file tail $cellfile]
+  if {$edited} {
+    set msg "'$cell' was edited while the question 'Recover unsaved changes?' stood, so its\
+ autosave file no longer holds the edits that were offered. Nothing was loaded: the sheet is as\
+ it was, with the edit made meanwhile."
+    set short "Nothing loaded: '$cell' was edited while the question stood"
+  } else {
+    set msg "'$cell': its autosave file changed while the question 'Recover unsaved changes?'\
+ stood (another session wrote it), so it no longer holds the edits that were offered. Nothing was\
+ loaded and nothing was removed. Open the sheet again (File > Open) to be asked about the file\
+ as it is now."
+    set short "Nothing loaded: the autosave file changed meanwhile; File > Open again ('$cell')"
+  }
+  set ::backup_offer_changed_said $msg
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg error } }
+  catch {xschem statusmsg -hold $short}
+  return $msg
+}
+# The box of the offer is brought in view once it is on screen: raised (the window manager
+# keeps it above the window that asked, not above the Library Manager standing over that
+# window) and moved inside the screen when it reaches past an edge. For this box only.
+proc backup_offer_box_front {top n} {
+  if {[info commands winfo] eq {} || ![winfo exists $top]} return
+  set w {}
+  foreach c [winfo children $top] { if {[string match *__tk__messagebox $c]} { set w $c } }
+  if {$w ne {} && [winfo viewable $w]} {
+    catch {raise $w}
+    catch {place_inside_screen $w}
+    return
+  }
+  if {$n < 60} { set ::backup_offer_front_id [after 50 [list backup_offer_box_front $top [expr {$n + 1}]]] }
+}
+# The sheet of the start line (issue 1959). Called once by Tcl_AppInit when every file of the
+# launch is open (after the rc, the --script file and --command), in a session that has a
+# display and stays open; $command is 1 when the start line carried --command.
+# THE OFFER OF THE START LINE IS FOR A HAND, and declined only where nobody is there to answer:
+# with no display, with --pipe, with --command, and with a Tcl file given in place of the sheet
+# (with -q this is never reached: Tcl_AppInit has ended the session before). A --script file
+# and --nolog do not decline it (the user's ruling of 2026-12-07, third pass): a designer's
+# start line may give a script of its own, as run.sh gives the workarea's rc, and what such a
+# script does to the sheet meanwhile is caught at the question instead: only a window that
+# still shows the start line's sheet, unedited, is asked about (backup_offer_launch_now), and
+# an answer after the sheet or the file changed loads nothing (xschem_recover_backup).
+# It notes what each window shows (the start line's sheets) and schedules the question: it
+# comes up when the main window is on screen and no dialog holds a grab.
+# Returns 1 when it scheduled the question.
+proc backup_offer_at_launch {{command 0}} {
+  global has_x
+  set ::backup_offer_launch_sheets {}
+  if {![info exists has_x] || [info commands winfo] eq {}} { return 0 }
+  if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return 0 }
+  if {[string is true -strict $command]} { return 0 }
+  if {[info exists ::cli_opt_filename]
+      && [string tolower [file extension $::cli_opt_filename]] eq {.tcl}} { return 0 }
+  backup_offer_launch_note
+  after 300 [list backup_offer_launch_show 0]
+  return 1
+}
+# The start line's sheets: {window sheet} for what every window or tab shows now.
+proc backup_offer_launch_note {} {
+  set ::backup_offer_launch_sheets {}
+  catch {
+    foreach w [xschem windows] { lappend ::backup_offer_launch_sheets [list [lindex $w 0] [lindex $w 4]] }
+  }
+  return $::backup_offer_launch_sheets
+}
+proc backup_offer_launch_show {n} {
+  if {[info commands winfo] eq {}} return
+  set busy 0
+  catch { if {![winfo viewable .] || [grab current] ne {}} { set busy 1 } }
+  # something in hand already (a wire being drawn, a symbol being placed, a move): not now. A
+  # Yes reads the sheet again, and must not do that under an operation.
+  catch { if {[xschem get ui_state] ne {0}} { set busy 1 } }
+  if {$busy} {
+    # given up after the last try: nothing is asked and the file stays where it is
+    if {$n < 40} { after 250 [list backup_offer_launch_show [expr {$n + 1}]] } else { set ::backup_offer_launch_done 1 }
+    return
+  }
+  catch { backup_offer_launch_now }
+  set ::backup_offer_launch_done 1
+}
+# The question itself, for every window or tab that STILL SHOWS THE SHEET THE START LINE PUT IN
+# IT (backup_offer_launch_note), at the top level and unedited: a sheet loaded since, by a hand
+# or a script, is not the start line's, and an edited one is not asked about
+# (xschem_recover_backup). The window in front is asked last and is in front again afterwards.
+# Returns how many were taken.
+proc backup_offer_launch_now {} {
+  global has_x
+  if {![info exists has_x] || ![info exists ::backup_offer_launch_sheets]} { return 0 }
+  set front {}
+  catch {set front [xschem get current_win_path]}
+  array set shows {}
+  catch { foreach w [xschem windows] { set shows([lindex $w 0]) [lindex $w 4] } }
+  set others {} ; set mine 0
+  foreach e $::backup_offer_launch_sheets {
+    lassign $e p f
+    if {$f eq {} || ![info exists shows($p)] || $shows($p) ne $f} continue
+    if {$p eq $front} { set mine 1 ; continue }
+    # another window or tab is brought in front only when a file that can count stands
+    # beside its sheet (looked for by name here; the offer itself asks the engine)
+    set b "[file rootname $f]~[file extension $f]"
+    if {![file exists $b]} continue
+    if {[file exists $f] && [file mtime $f] >= [file mtime $b]} continue
+    lappend others $p
+  }
+  set ask $others
+  if {$mine} { lappend ask $front }
+  set taken 0
+  foreach p $ask {
+    # nothing is switched when only the window in front can be asked about
+    if {[llength $others]} {
+      if {[catch {xschem new_schematic switch $p}]} continue
+    }
+    set now {}
+    catch {set now [xschem get current_win_path]}
+    if {$now ne $p && $p ne {}} continue
+    set f {}
+    catch {set f [xschem get schname]}
+    if {$f eq {} || $f ne $shows($p) || [xschem get currsch] != 0} continue
+    if {[xschem_recover_backup $f] eq {1}} { incr taken }
+  }
+  if {[llength $others] && $front ne {}} { catch {xschem new_schematic switch $front} }
+  return $taken
 }
 
 proc setglob {dir} {
@@ -15180,6 +15393,15 @@ proc chksave::give_back {win w} {
 # Check and Save (Virtuoso's Shift+X). Returns the findings.
 proc check_and_save {} {
   if {[xschem get readonly]} {
+    ## issue 1960: where the file cannot be written, the cure the Save doors name
+    ## (save_readonly_sentence); a read-only sheet whose file can be written: as before
+    if {[save_file_unwritable]} {
+      set name {this sheet}
+      catch {set f [xschem get schname] ; if {$f ne {}} { set name "'[file tail $f]'" }}
+      catch {::xschem::notify [save_readonly_sentence {Check and Save: }] -short {read-only: not saved}}
+      catch {xschem statusmsg -hold "Check and Save: NOT saved: File > Save as, choose another Library (file not writable: $name)"}
+      return {}
+    }
     catch {xschem statusmsg -hold {Check and Save: read-only, NOT saved}}
     return {}
   }
@@ -16934,10 +17156,58 @@ proc save_readonly_sentence {{prefix {}}} {
     set f [xschem get schname]
     if {$f ne {}} { set name "'[file tail $f]'" }
   }
+  ## issue 1960: WHERE THE FILE CANNOT BE WRITTEN the cure above ends at an alert
+  ## (Make Editable, then File > Save: the file cannot be opened for writing).
+  ## The sentence says that instead, and names the way out that works.
+  if {[save_file_unwritable]} {
+    return "${prefix}$name is read-only and its file cannot be written on the disk,\
+ so it was not saved; its unsaved edits are still in the window. To keep them, save\
+ the sheet in a library that can be written: File > Save as, and choose another\
+ Library in the form. Nothing was changed."
+  }
   return "${prefix}$name is read-only, so it was not saved; its unsaved edits are\
  still in the window. Make it editable first (Edit > Make Editable), then save\
  it (File > Save). To write a copy under another name instead: File > Save as.\
  Nothing was changed."
+}
+# issue 1960: can the file a Save of this sheet writes NOT be opened for writing? The
+# file itself when there is one, else the folder it would be made in. $f: the sheet's
+# file (default: the sheet shown). A generator or a web address is not a file.
+proc save_file_unwritable {{f {}}} {
+  if {$f eq {}} { catch {set f [xschem get schname]} }
+  if {$f eq {} || [regexp {^[a-z]+://|\(} $f]} { return 0 }
+  if {[file exists $f]} { return [expr {![file writable $f]}] }
+  set d [file dirname $f]
+  return [expr {![file isdirectory $d] || ![file writable $d]}]
+}
+# issue 1960: the alert of a save that could not open its file for writing
+# (save_failed_alert(), src/save.c: File > Save, Ctrl-s, the toolbar and the tab menu on a
+# sheet made editable, Check and Save, and the Save as form on a library that cannot be
+# written). It read `file opening for write failed!` and nothing else. The words are
+# kept in ::save_unwritable_said. Never raises.
+proc save_unwritable_words {f} {
+  set name {This sheet}
+  if {$f ne {}} { set name "'[file tail $f]'" }
+  set where {}
+  if {$f ne {}} { set where " ([file dirname $f])" }
+  return "$name was NOT saved: its file cannot be written. The file or its folder$where is\
+ read-only on the disk. The unsaved edits are still in the window.\n\nTo keep them, save the\
+ sheet in a library that can be written: File > Save as, and choose another Library in the form."
+}
+proc save_unwritable_alert {f} {
+  set msg [save_unwritable_words $f]
+  set ::save_unwritable_said $msg
+  ## the Command window gets the sentence as the refusals of the way down do (ciw_echo), and
+  ## NOT through xschem::notify: that parks a short form in the status bar's red field, which
+  ## takes its width from the status line for as long as it stands (the short forms of issue
+  ## 1952's refusals then no longer fit: row P1 of
+  ## tests/headless/test_autosave_write_checked_1952.tcl; row A2b of
+  ## tests/headless/test_save_unwritable_says_1960.tcl). The alert is the notice here.
+  catch {
+    if {[info procs ciw_echo] ne {}} { ciw_echo [string map [list "\n\n" { }] $msg] error }
+  }
+  catch {alert_ $msg {}}
+  return $msg
 }
 # Is the sheet shown the card's case: read-only AND holding unsaved edits? A
 # read-only sheet with no unsaved edit (every block a user descends into in
@@ -16964,6 +17234,10 @@ proc save_readonly_say {} {
   ## line is one label that cuts what does not fit at its end, so a long file
   ## name is what is cut, never the cure (row V11, a name of 40 characters)
   set ::save_readonly_status "NOT saved: Edit > Make Editable first, then File > Save (read-only: $name)"
+  ## issue 1960: the file cannot be written: the way out that works, in the same order
+  if {[save_file_unwritable]} {
+    set ::save_readonly_status "NOT saved: File > Save as, choose another Library (file not writable: $name)"
+  }
   catch {xschem statusmsg -hold $::save_readonly_status}
   return $msg
 }

@@ -2945,6 +2945,13 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!strcmp(argv[2], "write")) Tcl_SetResult(interp, write_backup_leaving() ? "1" : "0", TCL_STATIC);
       else if(!strcmp(argv[2], "remove")) remove_backup();
       else if(!strcmp(argv[2], "drop")) remove_backup_if_owned();
+      /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with
+       * the edits the file beside it holds: on screen and marked, or on a window's way up (the
+       * offer of an earlier session's file is not made for it: xschem_recover_backup,
+       * xschem.tcl). disown -> a file no window holds stops being named by the window that
+       * wrote it once (backup_disown_unheld(), save.c). */
+      else if(!strcmp(argv[2], "mine")) Tcl_SetResult(interp, backup_is_this_sessions() ? "1" : "0", TCL_STATIC);
+      else if(!strcmp(argv[2], "disown")) backup_disown_unheld();
       else if(!strcmp(argv[2], "name")) {
         char bak[PATH_MAX];
         if(xctx->sch[xctx->currsch] && backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]))
@@ -6106,7 +6113,8 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
            * A file some other session left beside a sheet is not named (go_back() does not adopt
            * it either, issue 1715), nor is a sheet whose edits were never written to its autosave
            * file (edited with the autosave off, or in a folder that cannot be written).
-           * The `autosave_backup` setting is NOT consulted, unlike `xschem get hierarchy_modified`:
+           * The `autosave_backup` setting is NOT consulted (nor by `xschem get hierarchy_modified`
+           * since issue 1959; before that one answered for the level shown only with it off):
            * with it off the edits are in the file all the same, and the caller must know that the
            * way up would not read them. */
           else if(!strcmp(argv[2], "unsaved_levels")) { /* levels, the current one included, whose unsaved edits are in an autosave file of this session (list, top first; empty: none) */
@@ -8858,10 +8866,21 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
 
             if(first_loaded) {
               int dr = nofullzoom * 2 + !nodraw;
+              /* issue 1959: is this open a hand's (issue 1954's mark, or a reopen shortcut)? */
+              int hand = has_x && !force &&
+                         (reopen_door || !strcmp(tcleval("already_open_by_hand"), "1"));
               ret = new_schematic("create", "noconfirm", f, dr);
               loaded_any = 1;
               if(undo_reset) {
                 tcl_call("update_recent_file", f, NULL, NULL);
+              }
+              /* issue 1959: the offer of an earlier session's autosave file, as the open into
+               * the window in front makes it below. File > Open in a window that holds a sheet
+               * makes a tab or window, and was never asked here. Only at a door a hand uses, the
+               * rule of issue 1954's question: ASE-L's own open of the design window
+               * (ase::ui::design_window) comes this way too, and is not one. */
+              if(ret && hand && xctx->sch[xctx->currsch] && !strcmp(xctx->sch[xctx->currsch], f)) {
+                tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);
               }
             } else {
               first_loaded = 1;
@@ -9017,8 +9036,16 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             * path can be safely brace-wrapped; otherwise fall through to new_schematic
             * (which takes f as a C string, no Tcl quoting) so a brace/backslash in the
             * path can't corrupt the load command (issue 0022). */
-           if(is_pristine_untitled() && tcl_braceable(f)) tclvareval("xschem load {", f, "}", NULL);
-           else new_schematic(force_window ? "create_window" : "create", "noconfirm", f, 1);
+           {
+             /* issue 1959: asked now, before the open moves the mark's script */
+             int hand = has_x && (reopen || !strcmp(tcleval("already_open_by_hand"), "1"));
+             if(is_pristine_untitled() && tcl_braceable(f)) tclvareval("xschem load {", f, "}", NULL);
+             else new_schematic(force_window ? "create_window" : "create", "noconfirm", f, 1);
+             /* issue 1959: the offer of an earlier session's autosave file, at a door a hand uses */
+             if(hand && xctx && xctx->sch[xctx->currsch] && !strcmp(xctx->sch[xctx->currsch], f)) {
+               tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);
+             }
+           }
            tcl_call("update_recent_file", f, NULL, NULL);
            /* a reopen-shortcut new-window open is read mode by default, like the in-window reopen */
            if(reopen && xctx && !xctx->readonly) { xctx->readonly = 1; set_modify(-1); }
@@ -9059,6 +9086,15 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             * the with-filename arm above is the replay form and stays silent */
            if(tcl_braceable(f)) log_action("xschem load_new_window {%s}", f);
            tcl_call("update_recent_file", f, NULL, NULL);
+           /* issue 1959: the file dialog's button is a door a hand uses: the offer of an earlier
+            * session's autosave file, when the sheet asked for is the one in front now */
+           if(has_x && xctx && xctx->sch[xctx->currsch]) {
+             char fo[PATH_MAX + 100];
+             my_strncpy(fo, abs_sym_path(f, ""), S(fo));
+             if(!strcmp(xctx->sch[xctx->currsch], fo)) {
+               tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);
+             }
+           }
           } else {
             new_schematic("create", NULL, NULL, 1);
           }

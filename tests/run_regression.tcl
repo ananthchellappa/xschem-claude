@@ -334,6 +334,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_in_hand_not_written_at_the_way_down_1956" \
                  "headless/test_ase_way_home_is_asked_1957" \
                  "headless/test_autosave_written_beside_and_renamed_1958" \
+                 "headless/test_file_doors_ask_1959" \
+                 "headless/test_save_unwritable_says_1960" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \
@@ -1859,6 +1861,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_in_hand_not_written_at_the_way_down_1956" \
                  "headless/test_ase_way_home_is_asked_1957" \
                  "headless/test_autosave_written_beside_and_renamed_1958" \
+                 "headless/test_file_doors_ask_1959" \
+                 "headless/test_save_unwritable_says_1960" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \

@@ -10,7 +10,8 @@
 #     a leftover ~ on open unambiguously means a crash (not an intentional discard).
 # R3  recovery offer (xschem_recover_backup): a ~ newer than the saved cell is a
 #     crash artifact -> offered (yes restores it, no removes it); a ~ older than the
-#     cell is stale junk -> silently removed, never offered.
+#     cell is never offered and, since issue 1959, is left where it is (it used to be
+#     removed with nothing said, and it can be another open session's).
 #
 # Works on a /tmp copy so the ~ backups never pollute the committed fixtures.
 
@@ -96,6 +97,9 @@ check "R3a: 'yes' restored the backup content (3 wires)" \
   [expr {$rec == 1 && [xschem get wires] == 3 && [xschem get modified] == 1}]
 
 # (b) ~ NEWER, user says "no" -> backup removed, not loaded.
+# (after (a) this window wrote r3~.sch itself; the plain load below shows the cell as saved, so
+#  no window holds the file's edits any more and it is offered like an earlier session's:
+#  issue 1959, the ruling on a file this session wrote for a sheet nobody shows)
 write_sch $bak3 3
 file mtime $bak3 [expr {[file mtime $cell3] + 5}]
 xschem load $cell3
@@ -104,13 +108,14 @@ set rec [xschem_recover_backup $cell3]
 check "R3b: 'no' did not restore and removed the ~ backup" \
   [expr {$rec == 0 && ![file exists $bak3]}]
 
-# (c) ~ OLDER than the cell -> stale junk -> removed silently, never offered.
+# (c) ~ OLDER than the cell -> never offered; since issue 1959 not removed either.
 write_sch $bak3 3
 xschem load $cell3
 file mtime $cell3 [expr {[file mtime $bak3] + 5}]   ;# cell saved AFTER the backup
 set ::mb_answer yes; set ::mb_calls 0
 set rec [xschem_recover_backup $cell3]
-check "R3c: a stale (older) ~ is removed without asking" \
-  [expr {$rec == 0 && $::mb_calls == 0 && ![file exists $bak3]}]
+check "R3c: a stale (older) ~ is not offered, and is left where it is (issue 1959)" \
+  [expr {$rec == 0 && $::mb_calls == 0 && [file exists $bak3]}]
+file delete -force $bak3
 
 result

@@ -3843,6 +3843,8 @@ extern int load_backup_as(const char *cellfile, int set_title);
 extern int load_backup_mine(const char *cellfile, int set_title); /* issue 1951: go_back()'s, whatever the setting */
 extern int descend_carry_check(const char *verb); /* issues 1951, 1952: 1 = the sheet may be left */
 extern int hierarchy_modified(void);
+extern int backup_is_this_sessions(void); /* issue 1959: `xschem backup mine` (save.c) */
+extern void backup_disown_unheld(void);   /* issue 1959: `xschem backup disown` (save.c) */
 extern int ask_drop_unsaved(void); /* the UNSAVED question of every close; OK drops the "~" files too (save.c) */
 extern void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym);
 extern void push_undo(void);

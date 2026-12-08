@@ -919,6 +919,14 @@ void ask_new_file(int in_new_window, char *filename)
           xctx->sch_path_hash[xctx->currsch] = 0;
           xctx->sch_inst_number[xctx->currsch] = 1;
           zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
+          /* issue 1959 (second pass): THE DOOR OF THE CARD. File > Open, the toolbar's Open and
+           * Ctrl-o come here, and with `open_in_new_window` off (the default) they load into the
+           * window in front: a newer autosave file of an earlier session beside the sheet was
+           * never offered, and the first edit replaced it. Asked only for a name the file dialog
+           * gave (a hand's), after the load, as the `load` arm of the scheduler asks it. */
+          if(!filename && has_x && xctx->sch[xctx->currsch]) {
+            tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);
+          }
         } else { /* load in new window/tab */
           tcl_call("update_recent_file", f, NULL, NULL);
           /* issue 1954: a name the file dialog gave is a hand's request; `xschem load_new_window`

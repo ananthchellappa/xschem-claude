@@ -7333,8 +7333,8 @@ int descend_carry_check(const char *verb)
  * descending forced a save so every ancestor was clean-on-disk when you were deep,
  * and checking xctx->modified alone was enough; B5/B6 let you descend past an
  * unsaved parent (edits live in cellName~.sch), so a deep close/quit must look up
- * the WHOLE stack. (With autosave_backup off the ~ trail is gone, so we can only
- * report the current level -- consistent with there being no crash protection then.)
+ * the WHOLE stack. (Until issue 1959 only the current level was reported with
+ * autosave_backup off; see the note in the body.)
  * doc/claude/specs/descend_hierarchy_in_memory.md
  * Issue 1715: an ancestor counts only when THIS session left it with unsaved edits in its ~
  * (xctx->sch_backup_mine[i], recorded at descend). A ~ some other session left beside an ancestor
@@ -7346,7 +7346,12 @@ int hierarchy_modified(void)
   char bak[PATH_MAX];
   struct stat sb;
   if(xctx->modified) return 1;
-  if(!tclgetboolvar("autosave_backup")) return 0;
+  /* issue 1959: THE SETTING IS NOT ASKED HERE ANY MORE. A level above is counted by the record
+   * the way down made (sch_backup_mine[]: the file is this window's and held the sheet's edits
+   * when it was left; descend_carry_check() sees to that since issue 1951) and by the file
+   * still standing. With `autosave_backup` switched off inside a block this answered 0, and
+   * every close that asks through it (the window's close button, a tab's, a second window's,
+   * `xschem exit`) dropped the sheet above with no question, its edit left only in the file. */
   for(i = 0; i < xctx->currsch; i++) {
     if(xctx->sch_backup_mine[i] &&
        xctx->sch[i] && backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb))
@@ -7383,6 +7388,80 @@ static int backup_claimed_elsewhere(const char *bak)
   return 0;
 }
 
+/* issue 1959: DOES A WINDOW OR TAB OF THIS SESSION STILL HOLD THE SHEET WHOSE AUTOSAVE FILE IS
+ * `bak`, WITH THE EDITS THE FILE HOLDS? Either the sheet is on a window's way up, left there with
+ * its edits in that file (sch_backup_mine[]), or a window shows it, marked, and wrote the file
+ * last (backup_owned). The current window counts like the others.
+ * NOT the test backup_claimed_elsewhere() makes: that one asks who WROTE the file (it guards a
+ * removal), and a window goes on naming a file it wrote after it stopped showing the sheet. The
+ * road: an edit on a bench, the way down, Toggle view (the window then shows the block's symbol
+ * at the top level): the bench is in no window, its edits are in the file, and the window still
+ * names the file. Such a file holds edits nobody sees and is offered like an earlier session's
+ * (the user's ruling of 2026-12-07). */
+static int backup_held_by_a_window(const char *bak)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  char other[PATH_MAX];
+  int w, i;
+  /* w == -1 is the current window: with one window open the table of the others is empty */
+  for(w = -1; w < MAX_NEW_WINDOWS; ++w) {
+    c = (w < 0) ? xctx : ctxs[w];
+    if(!c || (w >= 0 && c == xctx)) continue;
+    for(i = 0; i < c->currsch; ++i) {
+      if(c->sch_backup_mine[i] && c->sch[i] &&
+         backup_file_name(other, S(other), c->sch[i]) && !strcmp(bak, other)) return 1;
+    }
+    if(c->modified && c->sch[c->currsch] && !strcmp(bak, c->backup_owned) &&
+       backup_file_name(other, S(other), c->sch[c->currsch]) && !strcmp(bak, other)) return 1;
+  }
+  return 0;
+}
+
+/* issue 1959: for `xschem backup mine`: 1 when a window or tab of this session holds the current
+ * cell with the edits its autosave file holds (backup_held_by_a_window()). The offer of an
+ * earlier session's file at an open (xschem_recover_backup, xschem.tcl) is made only for a file
+ * that is not, so that the question never offers, and its No never removes, the unsaved edits of
+ * a tab beside this one. */
+int backup_is_this_sessions(void)
+{
+  char bak[PATH_MAX];
+  const char *name = xctx->sch[xctx->currsch];
+  if(!name || !name[0] || !backup_file_name(bak, S(bak), name)) return 0;
+  return backup_held_by_a_window(bak);
+}
+
+/* issue 1959: for `xschem backup disown`, asked by the offer before its question: the autosave
+ * file beside the current cell is held by no window, so every window that still names it as the
+ * file it wrote last gives that up. From here on it is an earlier session's file: a window that
+ * wrote it once must not remove it at its own next clear or close (drop_owned_backup(),
+ * remove_backup_if_owned()), under the tab that took it or with the user's Cancel standing.
+ * Nothing is done for a file a window holds. Removes and writes nothing. */
+void backup_disown_unheld(void)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  char bak[PATH_MAX];
+  const char *name = xctx->sch[xctx->currsch];
+  int w;
+  if(!name || !name[0] || !backup_file_name(bak, S(bak), name)) return;
+  if(backup_held_by_a_window(bak)) return;
+  if(!strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    if(ctxs[w] && !strcmp(bak, ctxs[w]->backup_owned)) ctxs[w]->backup_owned[0] = '\0';
+  }
+}
+
+/* issue 1960: A SAVE THAT COULD NOT OPEN ITS FILE FOR WRITING SAYS WHICH FILE AND THE WAY OUT. The
+ * alert read `file opening for write failed!` and nothing else, also on the proposal of the
+ * Save as form. The words are save_unwritable_alert's (xschem.tcl); the old ones stand when that
+ * proc is not there. */
+static void save_failed_alert(const char *name)
+{
+  tclsetvar("save_unwritable_file", name ? name : "");
+  tcleval("if {[info procs save_unwritable_alert] ne {}} {save_unwritable_alert $save_unwritable_file} "
+          "else {alert_ {file opening for write failed!} {}}");
+}
+
 /* THE ONE QUESTION EVERY CLOSE ASKS: "<cells>: UNSAVED data: want to exit?", for the current
  * context. Asked by every door that drops a schematic without saving it: destroy_window(),
  * destroy_tab(), destroy_all_windows() and destroy_all_tabs() (xinit.c), the arms of `xschem
@@ -7402,9 +7481,9 @@ static int backup_claimed_elsewhere(const char *bak)
  * always done (hierarchy_close, xschem.tcl): a "~" left beside a cell means a crash, and the next
  * open of that cell offers it back (spec B8, doc/claude/specs/descend_hierarchy_in_memory.md).
  * Three limits, each a way OK could otherwise remove work nobody agreed to drop:
- *  - only the files of the cells the question NAMED. With the autosave switched off at close
- *    time the levels above are not named (hierarchy_modified() cannot vouch for them), so their
- *    files stay (row B7);
+ *  - only the files of the cells the question NAMED. Since issue 1959 the levels above are
+ *    named whatever `autosave_backup` says at close time (the record of the way down vouches
+ *    for them), so their files go as with the autosave on (row B7);
  *  - only files this session wrote (issue 1486): a level above by xctx->sch_backup_mine[], the
  *    level on screen by xctx->backup_owned (rows B4, B6);
  *  - not a file another open window or tab still relies on: backup_claimed_elsewhere() (row B5).
@@ -7428,7 +7507,8 @@ int ask_drop_unsaved(void)
     named_cur = 1;
     my_strdup2(_ALLOC_ID_, &msg, get_cell_w_ext(xctx->sch[xctx->currsch], 0));
   }
-  if(tclgetboolvar("autosave_backup")) {
+  /* issue 1959: whatever `autosave_backup` says now, as hierarchy_modified() counts them */
+  {
     for(i = xctx->currsch - 1; i >= 0; --i) {
       if(xctx->sch_backup_mine[i] && xctx->sch[i] &&
          backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb)) {
@@ -7499,7 +7579,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   if(!(fd=fopen(schname,"w")))
   {
     fprintf(errfp, "save_schematic(): problems opening file %s \n",schname);
-    tcleval("alert_ {file opening for write failed!} {}");
+    save_failed_alert(schname); /* issue 1960: which file, and the way out (File > Save as) */
     return 0;
   }
   unselect_all(1);
