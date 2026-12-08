@@ -3196,6 +3196,45 @@ startup_quiz::add opa-no-selection-says-it-in-status-line {
          && [P_body ::make_symbol_dialog {xschem::field_say}]}
 }
 
+# Issue 1988. Two more doors of the schematic window say a short form in its status line.
+startup_quiz::add prop-form-master-unchanged-in-status-line {
+  type mc  kind howto  topic {Status line}
+  q   {In the property form you empty the Cell row, or name a cell that has no symbol
+       view, and press Apply. The master stays as it was. Where are you told?}
+  a   {{In the schematic window's status line, with the whole sentence in the Command window}
+       {Only in the Command window}
+       {In a box you have to close}
+       {Nowhere: the form just closes}}
+  ok  0
+  why {The status line says what to do first: fill Library, Cell and View, all three; name
+       a cell and a view that exist; or name a symbol view in the View row. The Command
+       window keeps the whole sentence. The next click, the next thing the editor says, or
+       an Apply that the form takes, takes the line down.}
+  proof {[P_proc ::xschem::field_say]
+         && [P_body ::slickprop::lcv_field_say {xschem::field_say $short}]
+         && [P_body ::slickprop::lcv_compose_symbol {Fill Library, Cell and View, all three: master unchanged}]
+         && [P_body ::slickprop::lcv_compose_symbol {Name a cell and a view that exist}]
+         && [P_body ::slickprop::lcv_compose_symbol {Name a symbol view in the View row}]}
+}
+startup_quiz::add descend-no-new-tab-in-status-line {
+  type mc  kind howto  topic {Status line}
+  q   {In the Descend form you choose New tab and press OK, and no new tab can be opened
+       because every place is taken. What does the schematic window's status line say?}
+  a   {{To close a window or a tab, or to choose Current window}
+       {Nothing: the reason is only in the Command window}
+       {The coordinates of the pointer, as always}
+       {That the block was opened read-only}}
+  ok  0
+  why {A way down that you pressed and that is refused says a short form in the status
+       line, the way out first. The Command window keeps the whole sentence. A way down
+       typed as a command is answered in the Command window alone.}
+  proof {[P_proc ::hi_descend_field]
+         && [P_body ::hi_descend_field {xschem::field_say $short}]
+         && [P_body ::hi_descend_no_place {Close a window or tab, or choose Current window: no new one could be opened}]
+         && [P_body ::hi_descend_newwin {if {[hi_descend_house_full]} { return [hi_descend_no_place] }}]
+         && [P_body ::hi_descend_dialog {set ::hi_descend_pressed 1}]}
+}
+
 # Issue 1934. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add ase-wheel-leaves-dropdowns {
   type tf  kind myth  topic {ASE-L forms}

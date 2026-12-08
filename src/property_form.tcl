@@ -1598,6 +1598,31 @@ proc slickprop::update_name_row {} {
   catch {pack .dialog.fname -side top -fill x -after $anchor}
 }
 
+## issue 1988: the short form of a refused Library/Cell/View edit, in the status line of
+## the schematic window (xschem::field_say, issue 1970), and its way down: a compose that
+## refuses nothing (the rows as they were, or a master that is taken) takes this proc's
+## own line down when the status line still reads it, so that `master unchanged` does not
+## stand over a master that changed. A line that came after it is left alone.
+proc slickprop::lcv_field_say {short} {
+  variable lcv_field
+  set lcv_field {}
+  set r 0
+  catch {set r [xschem::field_say $short]}
+  if {$r} { set lcv_field $short }
+  return $r
+}
+proc slickprop::lcv_field_down {} {
+  variable lcv_field
+  if {![info exists lcv_field] || $lcv_field eq {}} { return 0 }
+  set was $lcv_field
+  set lcv_field {}
+  set now {}
+  catch {set now [xschem get statusmsg]}
+  if {$now ne $was} { return 0 }
+  catch {xschem statusmsg { }}
+  return 1
+}
+
 # If the Library/Cell/View rows are active (a library instance) AND the user
 # edited them, recompose them into the Symbol reference that the apply path
 # consumes (.dialog.f1.e2), so an L/C/V edit re-points the instance at a different
@@ -1612,17 +1637,30 @@ proc slickprop::lcv_compose_symbol {} {
   set lib  [string trim [.dialog.flcv.e0 get]]
   set cell [string trim [.dialog.flcv.e1 get]]
   set view [string trim [.dialog.flcv.e2 get]]
-  if {[list $lib $cell $view] eq $loaded_lcv} return    ;# unchanged: keep original ref
+  if {[list $lib $cell $view] eq $loaded_lcv} {    ;# unchanged: keep original ref
+    slickprop::lcv_field_down
+    return
+  }
   if {$lib eq {} || $cell eq {} || $view eq {}} {
     catch {ciw_echo "Library/Cell/View must all be set — master unchanged" error}
+    ## issue 1988: a short form, the way out first, in the schematic window's status line
+    slickprop::lcv_field_say {Fill Library, Cell and View, all three: master unchanged (Edit properties)}
     return
   }
   set f {}
   catch {set f [xschem cellview_path "$lib/$cell" $view]}
   if {$f eq {} || ![string match *.sym $f]} {
     catch {ciw_echo "no '$view' symbol view for $lib/$cell — master unchanged" error}
+    ## issue 1988: two cases, each with words that are true in it: nothing is found under
+    ## these three names, or what is found is a view that is no symbol
+    if {$f eq {}} {
+      slickprop::lcv_field_say "Name a cell and a view that exist: no '$view' view for $lib/$cell (master unchanged)"
+    } else {
+      slickprop::lcv_field_say "Name a symbol view in the View row: '$view' of $lib/$cell is not one (master unchanged)"
+    }
     return
   }
+  slickprop::lcv_field_down
   if {[winfo exists .dialog.f1.e2]} {
     .dialog.f1.e2 delete 0 end
     .dialog.f1.e2 insert 0 $f

@@ -8264,6 +8264,47 @@ proc hi_descend_inst_sym {instname} {
   return {}
 }
 
+## issue 1988: a refusal of the way down that was pressed (key e, Edit > Push schematic,
+## the Descend form: hi_descend_dialog marks the press in ::hi_descend_pressed) says a
+## short form, the way out first, in the status line of the schematic window too
+## (xschem::field_say, issue 1970); the Command window keeps the whole sentence, said by
+## the caller as before. A way down that was typed or said by a script (`hi_descend
+## view=... inst=...`) is answered in the Command window alone, as before: nothing is put
+## in the status line for it. Answers 1 when the line was given, else 0. Never raises.
+## One refusal uses it: the way into a new window or tab when every place is taken
+## (hi_descend_no_place).
+proc hi_descend_field {short} {
+  if {![info exists ::hi_descend_pressed] || !$::hi_descend_pressed} { return 0 }
+  set r 0
+  catch {set r [xschem::field_say $short]}
+  return $r
+}
+
+## issue 1988: 1 when every place the editor has for a window or a tab is taken. The
+## editor keeps the first sheet's place and makes others until `xschem get ntabs` (the
+## places beside the first) reaches its limit (MAX_NEW_WINDOWS, src/xschem.h); from
+## there new_schematic() (src/xinit.c) only writes `no more free slots` on stderr, and
+## `xschem schematic_in_new_window` still answers 1 with nothing selected. Tcl cannot ask
+## the editor for that limit, so it is written here, once. Rows D5 and D6 of
+## tests/headless/test_more_sentences_in_status_line_1988.tcl fill the house with the
+## editor's own command and ask that this count is the editor's: refused when the editor
+## takes no more, opened with one place free.
+proc hi_descend_house_full {} {
+  set n {} ; catch {set n [xschem get ntabs]}
+  if {![string is integer -strict $n]} { return 0 }
+  return [expr {$n + 1 >= 20}]
+}
+
+## issue 1988: the way down into a new window or tab, refused because no place is left.
+## The Command window is told the sentence as before; a press gets the short form, the
+## way out first, in the status line of the schematic window (hi_descend_field). Answers
+## 0, the answer of the refused way down.
+proc hi_descend_no_place {} {
+  ciw_echo "hi_descend: could not open a new window/tab" error
+  hi_descend_field {Close a window or tab, or choose Current window: no new one could be opened}
+  return 0
+}
+
 proc hi_descend_target_inst {inst} {
   if {$inst ne {}} {
     if {[hi_descend_inst_sym $inst] eq {}} {
@@ -8539,6 +8580,12 @@ proc hi_descend_current {instname row iter mode} {
 proc hi_descend_newwin {instname row dest iter mode} {
   lassign $row vname vtype vpath
   set current_win_path [xschem get current_win_path]
+  ## issue 1988: with every place for a window or a tab taken the editor opens nothing and
+  ## still answers 1 below; `xschem get last_created_window` then named a place made
+  ## earlier, and that place was taken over: its sheet replaced by this block, its unsaved
+  ## edit gone, an autosave file written beside the bench. Refused HERE, before anything
+  ## is asked, written, unselected or opened.
+  if {[hi_descend_house_full]} { return [hi_descend_no_place] }
   if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
@@ -8562,6 +8609,7 @@ proc hi_descend_newwin {instname row dest iter mode} {
     set raw_level [xschem get raw_level]
   }
 
+  set nwin_before [llength [xschem windows]]
   if {$dest eq {window}} {
     set res [xschem schematic_in_new_window force window]
   } else {
@@ -8569,7 +8617,9 @@ proc hi_descend_newwin {instname row dest iter mode} {
   }
   # Check the open result BEFORE touching last_created_window: on failure it is a stale
   # prior window, and copy_hierarchy into it would clobber that window's hierarchy path.
-  if {!$res} { ciw_echo "hi_descend: could not open a new window/tab" error; return 0 }
+  ## issue 1988: the answer alone does not say it (1 with nothing opened): a place must
+  ## have been made, as open_sub_schematic asks (newwin_open_ok, issue 0256).
+  if {![newwin_open_ok $res $nwin_before]} { return [hi_descend_no_place] }
   set new_window_path [xschem get last_created_window]
   xschem copy_hierarchy $current_win_path $new_window_path
 
@@ -8797,7 +8847,12 @@ proc hi_descend_dialog {{instname {}}} {
     set instname [hi_descend_target_inst {}]
     if {$instname eq {}} { cmdmode::resume_all; return 0 }
   }
+  ## issue 1988: this door is a press (the key, the menu's entry, the click of the pick):
+  ## what is refused below it says its short form in the status line (hi_descend_field)
+  set was 0 ; catch {set was $::hi_descend_pressed}
+  set ::hi_descend_pressed 1
   set rc [catch {hi_descend_dialog_body $instname} res opts]
+  set ::hi_descend_pressed $was
   cmdmode::resume_all
   if {$rc} { return -options $opts $res }
   return $res
