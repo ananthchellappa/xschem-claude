@@ -31,7 +31,14 @@
 # flush of the written file: /dev/full takes every open and refuses every byte with "No
 # space left on device". Rows L: the cell's file is a symbolic link to /dev/full (the save
 # is then made in place, through the link, as the code before the cure made every save).
-# Rows F: the part file's name is made a link to /dev/full before the save. The real full
+# Rows F, T, P3b, P6b, D, E: the part file. Its name used to be made a link to /dev/full
+# before the save; since issue 1990 no link under that name is followed (the file is made
+# new), so the stand-in is the one the product keeps for the suites: the part file named in
+# ::part_file_full_for_test has its descriptor turned to /dev/full when it is made, once
+# (part_open_new(), src/save.c). The flush fails with the same answer at the same call.
+# A NAME THAT CANNOT BE MADE (rows F3b, E4) was a link that leads to itself; that is
+# removed now too, so the stand-in is a folder under the part file's name (the open
+# answers "File exists", which is not the folder's doing either). The real full
 # file system was driven by hand: doc/claude/left_1915_batch/receipts/R8-S-fix.md.
 #
 # Rows read the FILE's bytes, the sheet and its mark after each step. Seen red on the
@@ -203,7 +210,7 @@ group F {
     } else {
         fresh
         del R2
-        file link -symbolic $PART /dev/full
+        set ::part_file_full_for_test $PART
         catch {xschem save}
         check "F1 THE NEW FILE CANNOT BE WRITTEN IN FULL: the saved file is byte for byte the last good one, the\
                sheet keeps its edit and its mark, the autosave file stays" [state] {1 1 0 1 1}
@@ -222,7 +229,7 @@ group F {
         # Save as into a folder that is full: the window keeps its name (issue 1975)
         fresh
         del R2
-        file link -symbolic [file join $scratch wlib2 .cell.sch.[pid].part] /dev/full
+        set ::part_file_full_for_test [file join $scratch wlib2 .cell.sch.[pid].part]
         catch {xschem saveas $COPY}
         check "F4 SAVE AS INTO A FOLDER WHOSE DISK IS FULL: no copy is left, the window keeps its name, its edit and\
                its mark" \
@@ -234,10 +241,10 @@ group F {
             [list [in [lindex $::ALERTS 0] {No file was made}] [in [lindex $::ALERTS 0] {last good save}]] {1 0}
         # the NAME of the new file cannot be made and it is not the folder's doing. Stand-in
         # for a disk with no room for one more name (ENOSPC at the open; driven for real in a
-        # namespace, receipt): the part name is a link that leads to itself (ELOOP)
+        # namespace, receipt): a folder stands under the part name (the open answers EEXIST)
         fresh
         del R2
-        exec ln -s $PART $PART
+        file mkdir $PART
         catch {xschem save}
         check "F3b THE NEW FILE CANNOT EVEN BE MADE, AND THE FOLDER IS NOT THE REASON: refused, never written in\
                place: the saved file is byte for byte the last good one, the edit, its mark and the autosave\
@@ -249,7 +256,7 @@ group F {
         file delete -force $PART
         # a sheet with no unsaved edit: the alert does not speak of edits or of a `*`
         fresh
-        file link -symbolic [file join $scratch wlib2 .cell.sch.[pid].part] /dev/full
+        set ::part_file_full_for_test [file join $scratch wlib2 .cell.sch.[pid].part]
         catch {xschem saveas $COPY}
         check "F5 SAVE AS OF A SHEET WITH NO UNSAVED EDIT INTO A FOLDER WHOSE DISK IS FULL: the alert says the sheet is\
                as it was, and not that edits are in the window; the window keeps its name, unmarked" \
@@ -289,7 +296,7 @@ group T {
     } else {
         fresh
         del R2
-        file link -symbolic $PART /dev/full
+        set ::part_file_full_for_test $PART
         set ::ERRS {}
         rename ::puts ::puts_1974
         proc ::puts {args} {
@@ -378,7 +385,7 @@ group P {
     if {$HAVE_FULL} {
         del R1
         set both0 [rbin $CELL]
-        file link -symbolic $PART /dev/full
+        set ::part_file_full_for_test $PART
         set ::ALERTS {}
         catch {xschem save}
         check "P3b THE SAME FILE, THE NEW CONTENT CANNOT BE WRITTEN IN FULL: both names are byte for byte as they\
@@ -390,24 +397,29 @@ group P {
         puts "skip: P3b no /dev/full on this machine to stand in for a full disk"
     }
     file delete -force $second
-    # THIRD PASS: the part file has the saved file's permission bits from the moment it is
-    # made, not only before the rename. A stand-in that stops between the two: a file with a
-    # second name never reaches the rename (its bytes are put in place), and a part name that
-    # leads to a scratch file leaves that file behind to be read
+    # THIRD PASS: the part file has the saved file's permission bits while it is written, not
+    # only before the rename. Read while it is written: the product asks the stand-in's
+    # variable when the part file is as the writer gets it, made and with its group and bits
+    # given (part_open_new(), src/save.c), and a read trace on that variable reads the file's
+    # bits then. The cell's bits are 0640 so that they differ from the bits the file is made
+    # with (its owner's alone). (It used to be read from a scratch file that a link under the
+    # part name led to; since issue 1990 no link there is followed.)
     fresh
     file link -hard $second $CELL
-    file attributes $CELL -permissions 0600
-    set pc [file join $scratch other partcopy]
-    wfile $pc x
-    file attributes $pc -permissions 0644
-    file link -symbolic $PART $pc
+    file attributes $CELL -permissions 0640
+    set ::SEEN {}
+    proc ::part_seen {args} { catch {lappend ::SEEN [file attributes $::PART -permissions] [file type $::PART]} }
+    trace add variable ::part_file_full_for_test read ::part_seen
     del R2
     catch {xschem save}
-    check "P3c A FILE OF MODE 0600: what the sheet is written to has those bits while it is written (0600, not the\
-           0644 a new file gets); the save is made, both names hold the edit, the mode stays, no part file" \
-        [list [file attributes $pc -permissions] [regexp {name=R1\M} [rbin $pc]] [regexp {name=R2\M} [rbin $CELL]] \
-              [regexp {name=R2\M} [rbin $second]] [file attributes $CELL -permissions] [parts]] {00600 1 0 0 00600 {}}
-    file delete -force $second $pc
+    trace remove variable ::part_file_full_for_test read ::part_seen
+    check "P3c A FILE OF MODE 0640: what the sheet is written to is a new plain file that has those bits while it\
+           is written (0640, not the 0644 a new file gets); the save is made, both names hold the edit, the mode\
+           stays, no part file" \
+        [list $::SEEN [regexp {name=R2\M} [rbin $CELL]] \
+              [regexp {name=R2\M} [rbin $second]] [file attributes $CELL -permissions] [parts]] {{00640 file} 0 0 00640 {}}
+    file delete -force $second
+    file attributes $CELL -permissions 0644
     # FOURTH PASS: the part file has the owner's read and write bits while it is written, so a
     # file with a second name whose own bits have no owner-read can be saved (its bytes are
     # read back from the part file); the file keeps its exact bits
@@ -485,7 +497,7 @@ group P {
     # Check and Save of a symbol whose save fails does not say "saved"
     if {$HAVE_FULL} {
         xschem line 5 -10 5 10
-        file link -symbolic [file join $scratch wlib .cell.sym.[pid].part] /dev/full
+        set ::part_file_full_for_test [file join $scratch wlib .cell.sym.[pid].part]
         set ::ALERTS {}
         catch {check_and_save}
         check "P6b CHECK AND SAVE OF A SYMBOL WHOSE NEW FILE CANNOT BE WRITTEN: the alert, the status line says NOT\
@@ -586,7 +598,7 @@ group Q {
             proc ::save_as_cellview_dialog {seed type} {
                 set ::saveform::made_dirs [saveform::missing_dirs wlib2 newcell schematic]
                 set path [saveform::resolve_target wlib2 newcell schematic schematic]
-                file link -symbolic [file join [file dirname $path] .newcell.sch.[pid].part] /dev/full
+                set ::part_file_full_for_test [file join [file dirname $path] .newcell.sch.[pid].part]
                 return $path
             }
             catch {xschem saveas}
@@ -609,7 +621,7 @@ group E {
     } else {
         fresh
         set BPART [file join $scratch wlib .cell~.sch.[pid].part]
-        file link -symbolic $BPART /dev/full
+        set ::part_file_full_for_test $BPART
         set ::autosave_failed_said {}
         del R2
         check "E1 AN EDIT WHOSE AUTOSAVE FILE CANNOT BE WRITTEN: the edit is made, no autosave file of 0 bytes is\
@@ -618,7 +630,7 @@ group E {
                   [in $::autosave_failed_said {File > Save}]] {0 0 1 1}
         puts "note: the sentence as the product says it: $::autosave_failed_said"
         set ::autosave_failed_said {}
-        file link -symbolic $BPART /dev/full
+        set ::part_file_full_for_test $BPART
         del R1
         check "E2 THE NEXT EDIT THERE: not said again" [list [has R1] $::autosave_failed_said] {0 {}}
         file delete -force $BPART
@@ -628,11 +640,11 @@ group E {
         # THIRD PASS: this window's autosave file, and the NAME of its part file cannot be made
         # for a reason that is not the folder's. Stand-in for a disk with no room for one more
         # name (ENOSPC at the open; driven for real in a namespace, receipt): the part name is
-        # a link that leads to itself
+        # a folder under the part file's name
         fresh
         del R2
         set a0 [rbin $BAK]
-        exec ln -s $BPART $BPART
+        file mkdir $BPART
         set ::autosave_failed_said {}
         del R1
         check "E4 THE AUTOSAVE FILE'S NEW FILE CANNOT EVEN BE MADE, AND THE FOLDER IS NOT THE REASON: the edit is made;\
@@ -646,7 +658,7 @@ group E {
         fresh
         wfile $BAK "$TEXT\nC {devices/res} 500 0 0 0 {name=R9 value=9k}"
         set f0 [rbin $BAK]
-        file link -symbolic $BPART /dev/full
+        set ::part_file_full_for_test $BPART
         set ::autosave_failed_said {}
         del R2
         check "E5 AN AUTOSAVE FILE THAT IS NOT THIS WINDOW'S, THE SHEET CANNOT BE WRITTEN IN FULL: the edit is made; that\

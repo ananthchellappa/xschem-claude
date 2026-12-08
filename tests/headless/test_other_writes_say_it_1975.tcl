@@ -211,14 +211,16 @@ group M {
     file attributes $SUB -permissions 0644
     xschem unselect_all
     # second pass: over a schematic that is there, on the same road as the save. Stand-in
-    # for a full disk at the same call (the flush of the new file): the part file's name is
-    # made a link to /dev/full
+    # for a full disk at the same call (the flush of the new file): the part file is named in
+    # ::part_file_full_for_test, and the product turns its descriptor to /dev/full when it
+    # makes it (part_open_new(), src/save.c; a link under that name is no longer followed,
+    # issue 1990)
     if {![file exists /dev/full] || ![file writable /dev/full]} {
         puts "skip: M2 M3 no /dev/full on this machine to stand in for a full disk"
     } else {
         fresh
         set part [file join $lib .usmall.sch.[pid].part]
-        file link -symbolic $part /dev/full
+        set ::part_file_full_for_test $part
         xschem select instance [idx xsm]
         set ::ASKSAVE yes
         catch {xschem make_sch}

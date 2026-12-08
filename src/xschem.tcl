@@ -17892,24 +17892,92 @@ proc save_empty_over_design_ask {f} {
 # (set_modify(), src/actions.c: said once, when the sheet first gets ahead of that file).
 # Where the refusals of the way down go: the Command window and the log; the status line
 # of the window gets the short form, held. No box: an edit is not stopped for it.
-proc autosave_failed_words {f} {
+#
+# issue 1992: THE SENTENCE NAMES THE CAUSE THAT HOLDS. It gave two causes whatever had
+# happened ("the disk is full, or the folder takes no file"), also for an autosave file
+# that was itself read-only in a folder that takes files. The cause is the one
+# write_backup() (src/save.c) measured at the call that failed, handed over in
+# ::autosave_failed_why, with what the system said in ::autosave_failed_sys:
+#   file    the autosave file is there and is read-only
+#   folder  the folder takes no new file
+#   full    no space, or a quota
+#   link    a symbolic link stands under the autosave file's name; it is not written through
+#   dir     a folder stands under the autosave file's name
+#   other   anything else (the system's own words, when it gave some)
+# What a save does to the thing in the way is said only where it holds: File > Save takes a
+# read-only file or a link away when its folder can be written, and not otherwise.
+# Each has its own way out, and its own short form for the status line
+# (autosave_failed_short).
+proc autosave_failed_words {f {why {}} {sys {}}} {
   set name {This sheet}
   if {$f ne {}} { set name "'[file tail $f]'" }
-  set where {}
-  if {$f ne {}} { set where " in [file dirname $f]" }
-  return "$name: the autosave file of this edit could not be written$where (the disk is\
- full, or the folder takes no file). This edit and the ones after it are in the window\
- only, and a crash would lose them. To keep them: File > Save, or File > Save as into a\
- folder that has room."
+  set dir {} ; set bak {its autosave file}
+  if {$f ne {}} {
+    set dir [file dirname $f]
+    set bak "[file rootname [file tail $f]]~[file extension $f]"
+  }
+  set in [expr {$dir eq {} ? {} : " in $dir"}]
+  switch -- $why {
+    file {
+      set cause ": $bak$in is read-only"
+      set way "File > Save"
+      if {$dir ne {} && [file writable $dir]} {
+        append way " (the save removes that file, and the next edit makes a new one)"
+      }
+      append way "; or make that file writable, and the next edit writes it"
+    }
+    link {
+      set cause ": a symbolic link stands under its name ($bak$in), and nothing is written through\
+ a link"
+      set way "File > Save"
+      if {$dir ne {} && [file writable $dir]} {
+        append way " (the save removes the link, and the next edit makes a new autosave file)"
+      }
+      append way "; or remove that link, and the next edit writes the file"
+    }
+    dir {
+      set cause ": a folder stands under its name ($bak$in)"
+      set way "File > Save; or remove that folder, and the next edit writes the file"
+    }
+    folder {
+      set cause ": the folder [expr {$dir eq {} ? {of the sheet} : $dir}] takes no new file (it is\
+ read-only)"
+      set way "File > Save, or File > Save as into another Library that can be written"
+    }
+    full {
+      set cause "$in: the disk is full, or a quota stops the write"
+      set way "File > Save, or File > Save as into a folder that has room"
+    }
+    default {
+      set cause $in
+      if {$sys ne {}} { append cause " (the system says: $sys)" }
+      set way "File > Save, or File > Save as into another Library"
+    }
+  }
+  return "$name: the autosave file of this edit could not be written$cause. This edit and the\
+ ones after it are in the window only, and a crash would lose them. To keep them: $way."
+}
+proc autosave_failed_short {{why {}}} {
+  switch -- $why {
+    file    { return {Autosave file is read-only: File > Save.} }
+    link    { return {Autosave file not written, a link stands under its name: File > Save.} }
+    dir     { return {Autosave file not written, a folder stands under its name: File > Save.} }
+    folder  { return {Autosave file not written, folder read-only: File > Save, or Save as.} }
+    full    { return {Autosave file not written: File > Save, or Save as into a folder with room.} }
+    default { return {Autosave file not written: File > Save, or File > Save as.} }
+  }
 }
 proc autosave_failed_say {f} {
-  set msg [autosave_failed_words $f]
+  set why {} ; set sys {}
+  if {[info exists ::autosave_failed_why]} { set why $::autosave_failed_why }
+  if {[info exists ::autosave_failed_sys]} { set sys $::autosave_failed_sys }
+  set msg [autosave_failed_words $f $why $sys]
   set ::autosave_failed_said $msg
   catch {
     if {[info procs ciw_echo] ne {}} { ciw_echo $msg error }
   }
   save_say_terminal $msg
-  catch {xschem statusmsg -hold {Autosave file not written: File > Save, or Save as into a folder with room.}}
+  catch {xschem statusmsg -hold [autosave_failed_short $why]}
   return $msg
 }
 # issue 1975: the alert of three writes that are not a Save of the sheet and cannot open

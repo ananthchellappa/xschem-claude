@@ -334,8 +334,8 @@ group L {
 #     xschem is a real one, still running (the way of rows X of
 #     tests/headless/test_discard_removes_autosave_1980.tcl).
 # J3  issue 1974's failed save at Quit: a Yes whose new file cannot be written in full (the
-#     stand-in of tests/headless/test_save_written_beside_and_renamed_1974.tcl: the name of
-#     the new file leads to /dev/full) stops the Quit, the save's alert is said once, no
+#     stand-in of tests/headless/test_save_written_beside_and_renamed_1974.tcl: the new
+#     file, named in ::part_file_full_for_test, takes no byte) stops the Quit, the save's alert is said once, no
 #     autosave file is removed and no part file is left; a sheet in a folder that takes no
 #     new file is let through by the test before the closing and saved in place.
 group J {
@@ -446,7 +446,7 @@ vwait ::forever_1978"
     set PART [file join $scratch .tb.sch.[pid].part]
     fresh ; del V1 ; down x1 ; del R1
     set tb0 [rbin $::TB] ; set b0 [baks] ; set ::ALERTS {}
-    file delete -force $PART ; file link -symbolic $PART /dev/full
+    set ::part_file_full_for_test $PART
     set r [press {no yes} {quit_xschem}]
     check "J3a inside the edited block, No for the block and Yes for the bench above, whose new file cannot be written in full (a full disk): the Quit stops, the save's alert is said once and says the disk is full, the bench's file is byte for byte the last good save, the window is on the bench with its edit and its mark, both autosave files are there (the block's holds its edit), no part file is left, xschem is not ended" \
       [list [kinds] [llength $::ALERTS] [string match {'tb.sch' was NOT saved: the new file could not be written in full.*is full*} [lindex $::ALERTS 0]] \
@@ -461,7 +461,7 @@ vwait ::forever_1978"
 
     fresh ; del V1
     set tb0 [rbin $::TB] ; set b0 [baks] ; set ::ALERTS {}
-    file delete -force $PART ; file link -symbolic $PART /dev/full
+    set ::part_file_full_for_test $PART
     set r [press {yes} {quit_xschem}]
     check "J3b one edited sheet, Yes, a full disk: the alert once, the file as it was, the sheet with its edit, its mark and its autosave file, no part file, xschem not ended" \
       [list [kinds] [llength $::ALERTS] [string match {'tb.sch' was NOT saved: the new file could not be written in full.*} [lindex $::ALERTS 0]] \

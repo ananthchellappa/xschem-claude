@@ -20,6 +20,15 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+/* issue 1990: this file gives a file its group and its bits through an open descriptor
+ * (fchown(), fchmod()), cuts one through it (ftruncate()) and opens a file that is there
+ * without following a link (O_NOFOLLOW). The feature level the build names (config.h:
+ * _XOPEN_SOURCE with no value) declares none of them, so this file asks for POSIX of 2008,
+ * before any header. Not where the system declares them all by itself (Apple); the other
+ * platform's branch is not touched. */
+#if defined(__unix__) && !defined(__APPLE__)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "xschem.h"
 #ifdef __unix__
 #include <dirent.h>   /* issue 1958: backup_part_sweep() */
@@ -6699,6 +6708,7 @@ void make_symbol(void)
 
 /* ISSUE 1974: one write that goes BESIDE the file and takes its place only when it is whole
  * (beside_open(), beside_close(), below save_failed_alert()). */
+typedef struct { int known; struct stat st; } Part_id; /* issue 1990: part_open_new() */
 typedef struct {
   char target[PATH_MAX]; /* the file that is replaced: the name, or what a symbolic link leads to */
   char part[PATH_MAX];   /* the hidden file beside it that is written */
@@ -6713,8 +6723,10 @@ typedef struct {
                           * not the folder's doing (a full disk): nothing was touched */
   int err;               /* the errno of that refusal, or of a putting in place that failed */
   int cut;               /* after a 0 of beside_close(): the write was in place, the file may be cut */
+  Part_id id;            /* issue 1990: what the hidden file is, as it was made (part_is_ours()) */
 } Beside_write;
 static FILE *beside_open(const char *name, Beside_write *w);
+static void beside_last_bits(FILE *fd, Beside_write *w);
 static int beside_close(const char *name, Beside_write *w, int ok);
 
 /* ISSUE 1974: A NEW FILE THAT WAS WRITTEN IN PLACE AND CUT IS REMOVED: WHAT THE WRITE
@@ -6796,6 +6808,7 @@ static int make_schematic(const char *schname)
   save_inst(fd, 1);
   if(ferror(fd)) ok = 0;
   if(fflush(fd)) ok = 0;
+  beside_last_bits(fd, &bw); /* issue 1990 */
   if(fclose(fd)) ok = 0;
   if(!beside_close(schname, &bw, ok)) {
     fprintf(errfp, "make_schematic(): the write of %s failed\n", schname);
@@ -7257,6 +7270,138 @@ static void backup_part_sweep(const char *bak)
 #endif
 }
 
+/* ISSUE 1990: THE HIDDEN FILE IS MADE NEW, FOR THIS WRITE ALONE, AND NO LINK IS FOLLOWED. The
+ * hidden name (backup_part_name()) was opened as any file is: a name that was already there was
+ * written into, and a symbolic link under it was followed, so the write emptied the file the
+ * link led to and the link was then put in the cell's place. Nothing in the editor makes such a
+ * link; in a folder that others can write, another person can. Now: what stands under the name
+ * is removed first (the name carries this process' number, so it is no live other process'
+ * file: issue 1958's rule stands), and the file is made with O_CREAT and O_EXCL, which never
+ * follows a link and never opens a file that is there. A name that cannot be cleared (a folder)
+ * answers NULL with EEXIST: the caller's road for a file that cannot be made.
+ * like: the file whose group and permission bits the new file is to have (the cell for an
+ * autosave file, the saved file for a save), with `bits` the bits wanted; NULL: the bits any
+ * new file gets. With `like` the file is made readable and writable by its owner alone, is
+ * given the group of `like` and then `bits`. Where the group cannot be given (the user is not
+ * in it) the group's and the others' bits are left off and *nogroup is 1: the file is never
+ * readable by more people than `like` is. id: what the file IS (device, inode), for
+ * part_is_ours() before it takes a place.
+ *
+ * THROUGH THE DESCRIPTOR, NEVER BY THE NAME. The group and the bits are given to the open
+ * file (fchown(), fchmod()), so that a link put under the name after the file was made gets
+ * nothing: a name can be swapped between a look and a call, a descriptor cannot. What stands
+ * under a name without following a link is asked of Tcl (name_lstat()) only where a look alone
+ * is wanted (part_is_ours(), name_is_link()); nothing is given or written by a name after one.
+ *
+ * THE STAND-IN OF THE SUITES FOR A DISK THAT FILLS DURING THE WRITE. They used to plant a link
+ * to /dev/full under the hidden name; no link is followed any more. In its place: the Tcl
+ * variable ::part_file_full_for_test names ONE hidden file; when exactly that file is made
+ * here, the variable is unset (once only, as the link was gone after one write) and the
+ * stream's descriptor is turned to /dev/full, so the flush fails as on a full disk (ENOSPC) at
+ * the same call as before. It leads nowhere else; nothing in the product sets the variable.
+ * It is asked last, when the file is as the writer gets it. */
+#ifdef __unix__
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+/* what stands under a name, a link not followed (0: something is there), and what the name
+ * leads to; both asked of Tcl */
+static int name_lstat(const char *name, Tcl_StatBuf *sb)
+{
+  Tcl_Obj *o = Tcl_NewStringObj(name, -1);
+  int r;
+  Tcl_IncrRefCount(o);
+  r = Tcl_FSLstat(o, sb);
+  Tcl_DecrRefCount(o);
+  return r;
+}
+
+static int name_stat(const char *name, Tcl_StatBuf *sb)
+{
+  Tcl_Obj *o = Tcl_NewStringObj(name, -1);
+  int r;
+  Tcl_IncrRefCount(o);
+  r = Tcl_FSStat(o, sb);
+  Tcl_DecrRefCount(o);
+  return r;
+}
+
+/* 1: a symbolic link stands under the name: something is there that leads nowhere, or what
+ * the name itself is, is not what it leads to */
+static int name_is_link(const char *name)
+{
+  Tcl_StatBuf lb, sb;
+  if(name_lstat(name, &lb)) return 0;
+  if(name_stat(name, &sb)) return 1;
+  return lb.st_dev != sb.st_dev || lb.st_ino != sb.st_ino;
+}
+#endif
+
+/* issue 1990: is the hidden name still the file part_open_new() made? Asked before the name
+ * is given a group or bits, read back or renamed: each of those goes by the name, and a link
+ * put under it meanwhile would be followed or put in the file's place. 1 also where the
+ * file's identity was not taken (no such thing on this system). */
+static int part_is_ours(const char *part, const Part_id *id)
+{
+#ifdef __unix__
+  Tcl_StatBuf sb;
+  if(!id || !id->known) return 1;
+  if(name_lstat(part, &sb)) return 0;
+  return S_ISREG(sb.st_mode) && sb.st_dev == id->st.st_dev && sb.st_ino == id->st.st_ino;
+#else
+  (void)part; (void)id;
+  return 1;
+#endif
+}
+
+static FILE *part_open_new(const char *part, const struct stat *like, int bits, Part_id *id, int *nogroup)
+{
+#ifdef __unix__
+  FILE *fd;
+  struct stat sb;
+  const char *full;
+  int d = -1, tries, e, have;
+
+  if(id) id->known = 0;
+  if(nogroup) *nogroup = 0;
+  for(tries = 0; tries < 2 && d < 0; tries++) {
+    unlink(part);
+    d = open(part, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, like ? (S_IRUSR | S_IWUSR) : 0666);
+    if(d < 0 && errno != EEXIST) break;
+  }
+  if(d < 0) return NULL;
+  have = !fstat(d, &sb);
+  if(id && have) { id->known = 1; id->st = sb; }
+  if(like) {
+    if((!have || sb.st_gid != like->st_gid) && fchown(d, (uid_t)-1, like->st_gid)) {
+      if(nogroup) *nogroup = 1;
+      bits = (bits & ~(S_IRWXG | S_IRWXO)) | S_IRUSR | S_IWUSR;
+    }
+    if(fchmod(d, (mode_t)bits)) { /* it stays its owner's alone */ }
+  }
+  full = Tcl_GetVar(interp, "part_file_full_for_test", TCL_GLOBAL_ONLY);
+  if(full && full[0] && !strcmp(full, part)) {
+    int f = open("/dev/full", O_WRONLY);
+    Tcl_UnsetVar(interp, "part_file_full_for_test", TCL_GLOBAL_ONLY);
+    if(f >= 0) { dup2(f, d); close(f); }
+  }
+  if(!(fd = fdopen(d, "w"))) {
+    e = errno;
+    close(d);
+    unlink(part);
+    errno = e;
+    return NULL;
+  }
+  return fd;
+#else
+  (void)like; (void)bits;
+  if(id) id->known = 0;
+  if(nogroup) *nogroup = 0;
+  return fopen(part, "w");
+#endif
+}
+
+
 /* ISSUE 1958: THE FILE IS WRITTEN BESIDE THE OLD ONE AND RENAMED, SO A WRITE THAT FAILS LEAVES THE
  * FILE OF THE LAST GOOD WRITE. It used to open the autosave file itself for writing, which emptied
  * it first: a write that then failed (a disk that fills, a quota) left a cut file where the last
@@ -7282,7 +7427,13 @@ static void backup_part_sweep(const char *bak)
  * first, so the room it took is there for the write. 1: the file holds them. 0: the part file
  * could not be read back, or the file could not be opened: it is as it was. -1: the write in
  * place failed and the file may be cut. The part file is gone in every case. */
-static int part_bytes_in_place(const char *part, const char *name)
+/* issue 1990: nofollow 1 (the autosave file's own name): the file is opened ONCE, with a link
+ * not followed and nothing made, looked at through its descriptor (a plain file), cut and
+ * written through it, and given the group and the bits of `like` through it where it is this
+ * user's file. Nothing is done by the name after the open. nofollow 0 (a save in place): by
+ * the name, as before; a cell that is a symbolic link is the user's own arrangement. */
+static int part_bytes_in_place(const char *part, const char *name, int nofollow,
+                               const struct stat *like, int bits)
 {
   FILE *fd;
   char *bytes = NULL;
@@ -7302,7 +7453,25 @@ static int part_bytes_in_place(const char *part, const char *name)
     if(bytes) my_free(_ALLOC_ID_, &bytes);
     return 0;
   }
-  if(!(fd = fopen(name, "wb"))) { /* not opened: not emptied either */
+  fd = NULL;
+#ifdef __unix__
+  if(nofollow) {
+    struct stat ib;
+    int d = open(name, O_WRONLY | O_NOFOLLOW);
+    if(d >= 0 && (fstat(d, &ib) || !S_ISREG(ib.st_mode))) { close(d); d = -1; }
+    if(d >= 0 && ftruncate(d, 0)) { close(d); d = -1; }
+    if(d >= 0 && like && ib.st_uid == geteuid()) {
+      if(ib.st_gid != like->st_gid && fchown(d, (uid_t)-1, like->st_gid))
+        bits = (bits & ~(S_IRWXG | S_IRWXO)) | S_IRUSR | S_IWUSR;
+      if(fchmod(d, (mode_t)bits)) { /* it keeps its bits */ }
+    }
+    if(d >= 0 && !(fd = fdopen(d, "wb"))) close(d);
+  } else
+#else
+  (void)nofollow; (void)like; (void)bits;
+#endif
+  fd = fopen(name, "wb");
+  if(!fd) { /* not opened: not emptied either */
     my_free(_ALLOC_ID_, &bytes);
     return 0;
   }
@@ -7321,6 +7490,84 @@ static int part_bytes_in_place(const char *part, const char *name)
 static int backup_write_failed = 0;
 int backup_last_write_failed(void) { return backup_write_failed; }
 
+/* ISSUE 1992: AND WHY IT FAILED, AS IT WAS MEASURED AT THE CALL THAT FAILED. The sentence of the
+ * first edit whose autosave failed gave two causes whatever had happened ("the disk is full, or
+ * the folder takes no file"), also for an autosave file that was itself read-only in a folder
+ * that takes files. The cause is noted where the write gives up:
+ *   file    the autosave file is there and cannot be written (read-only);
+ *   folder  the folder takes no new file, and there is no autosave file to write into (or the
+ *           file system is read-only);
+ *   full    the system answered "no space" or a quota, at the making of the hidden file, at the
+ *           write, the flush or the close;
+ *   other   anything else; backup_last_write_sys() is what the system said, when it said
+ *           something.
+ * Read by set_modify() (actions.c) for autosave_failed_say (xschem.tcl). */
+static const char *backup_write_why = "";
+static int backup_write_errno = 0;
+const char *backup_last_write_why(void) { return backup_write_why; }
+const char *backup_last_write_sys(void) { return backup_write_errno ? strerror(backup_write_errno) : ""; }
+
+static int backup_failed(const char *why, int e)
+{
+  backup_write_failed = 1;
+  backup_write_why = why;
+  backup_write_errno = e;
+  return 0;
+}
+
+/* the cause of a write, a flush, a close or a rename that failed, from what the system said */
+static const char *backup_why_of(int e)
+{
+  if(e == ENOSPC) return "full";
+#ifdef EDQUOT
+  if(e == EDQUOT) return "full";
+#endif
+  if(e == EROFS) return "folder";
+  return "other";
+}
+
+/* issue 1992: a cause that was said for this file and still holds is not said again after
+ * each save: a folder or a link under the autosave file's name stays there when a save cannot
+ * take it away, and the sentence came back at the first edit after every save. Remembered per
+ * window (xctx->backup_said_path, xctx->backup_said_why). Read by
+ * set_modify() (actions.c). A good write of the file forgets it, and so does the opening of a
+ * sheet (load_schematic()). */
+static int backup_write_repeat = 0;
+int backup_last_write_repeat(void) { return backup_write_repeat; }
+
+static int backup_failed_once(const char *why, const char *bak)
+{
+  backup_write_repeat = !strcmp(xctx->backup_said_path, bak) && !strcmp(xctx->backup_said_why, why);
+  my_strncpy(xctx->backup_said_path, bak, S(xctx->backup_said_path));
+  my_strncpy(xctx->backup_said_why, why, S(xctx->backup_said_why));
+  return backup_failed(why, 0);
+}
+
+/* ISSUE 1990: THE AUTOSAVE FILE AND ITS HIDDEN FILE TAKE THE PERMISSION BITS OF THE CELL. They
+ * were made with the bits any new file gets: beside a cell that only its owner may read stood
+ * an autosave file of the unsaved sheet that everybody could read. Now, when a plain file stands
+ * under the cell's name at the moment of the write, the hidden file is made readable by its
+ * owner alone, is given the cell's GROUP and then the cell's read, write and execute bits
+ * before a byte goes in (part_open_new()), and keeps them through the rename. The owner's own
+ * read and write bits are always there: the autosave file of a cell of mode 444 is 644, never
+ * a file this session could not write at the next edit. Where the cell's group cannot be given
+ * (the user is not in it), the group's and the others' bits are left off: the file is never
+ * readable by more people than the cell. A cell that has no file yet: the bits any new file
+ * gets, as before. The owner is not touched. No edit is stopped for any of this. A file that
+ * is written in place (a folder that takes no new file; a file that is not this window's and
+ * stays the file it is) gets group and bits too where it is this user's file (backup_give()).
+ *
+ * NO LINK IS FOLLOWED UNDER THE AUTOSAVE FILE'S OWN NAME. A symbolic link that stood under
+ * `cell~.sch` was written through: the file it led to took the sheet, and when it led to the
+ * cell itself the SAVED cell took the unsaved edit, with no save asked for. Now:
+ *   - a link that leads to a file and that this window did not put its own file under (it
+ *     stands there at this window's first write) is not this window's file: it stays (issue
+ *     1974's rule), nothing is written through it, and the write answers the cause `link`;
+ *   - a link that leads nowhere, or that stands where this window's own file stood, is
+ *     replaced by the rename of the hidden file, which follows nothing;
+ *   - nothing is written in place while a link stands under the name (a folder that takes no
+ *     new file): the cause `link`.
+ * A folder under the name answers the cause `dir` before anything is tried. */
 int write_backup(void)
 {
   char bak[PATH_MAX];
@@ -7328,10 +7575,23 @@ int write_backup(void)
   FILE *fd;
   const char *name;
   struct stat sb;
-  int ok = 1, exists, beside;
+  const struct stat *like = NULL; /* issue 1990: the cell's file, when one is there */
+  int bits = 0;                   /* ...and the bits the autosave file is to have */
+  int ok = 1, exists, beside, werr = 0;
   int keep; /* issue 1974: a file that is there and is not this window's stays that file */
+  int islink = 0; /* issue 1990: a symbolic link stands under the autosave file's name */
+  int nogroup = 0;
+  Part_id id;
+#ifdef __unix__
+  struct stat cb;
+#endif
 
   backup_write_failed = 0;
+  backup_write_why = "";
+  backup_write_errno = 0;
+  backup_write_repeat = 0;
+  id.known = 0;
+  xctx->backup_carried = 0; /* issue 1992: from here on the sheet holds an edit of its own */
   if(xctx->no_autosave) return 0; /* e.g. during load: not a user edit */
   if(!tclgetboolvar("autosave_backup")) return 0;
   name = xctx->sch[xctx->currsch];
@@ -7342,6 +7602,24 @@ int write_backup(void)
    * lost the whole top level on descend+ascend from a new/pasted-into canvas (issue 0060). */
   if(!backup_file_name(bak, S(bak), name)) return 0;
   exists = !stat(bak, &sb);
+#ifdef __unix__
+  if(!stat(name, &cb) && S_ISREG(cb.st_mode)) {
+    like = &cb;
+    bits = (cb.st_mode & 0777) | S_IRUSR | S_IWUSR;
+  }
+  islink = name_is_link(bak);
+  if(islink) {
+    if(exists && strcmp(bak, xctx->backup_owned)) {
+      dbg(0, "write_backup(): a link stands under %s; not written\n", bak);
+      return backup_failed_once("link", bak);
+    }
+    exists = 0; /* nothing of it is followed: the rename below takes its place */
+  }
+  if(exists && S_ISDIR(sb.st_mode)) {
+    dbg(0, "write_backup(): a folder stands under %s; not written\n", bak);
+    return backup_failed_once("dir", bak);
+  }
+#endif
   /* beside: the sheet goes to a part file, where the name fits. Renamed over the autosave file
    * when there is none yet or it is this window's own. ISSUE 1974: a file that is
    * there and is NOT this window's (keep) used to be written in place at once, which emptied
@@ -7351,9 +7629,9 @@ int write_backup(void)
   beside = backup_part_name(part, S(part), bak);
   keep = beside && exists && strcmp(bak, xctx->backup_owned);
   if(beside && exists && !file_writable(bak)) {
+    int e = errno;
     dbg(0, "write_backup(): cannot open %s for write\n", bak);
-    backup_write_failed = 1;
-    return 0;
+    return backup_failed(e == EROFS ? "folder" : "file", e);
   }
   fd = NULL;
   /* a folder that takes no new file (not writable) while the autosave file itself can be opened:
@@ -7362,7 +7640,7 @@ int write_backup(void)
    * system says it is the folder (EACCES, EPERM, EROFS) or the name (ENAMETOOLONG). Any other
    * answer, a disk with no room for one more name first of all, leaves the autosave file as it
    * is: it went in place too, and an edit cut the file of the last good write */
-  if(beside && !(fd = fopen(part, "w"))) {
+  if(beside && !(fd = part_open_new(part, like, bits, &id, &nogroup))) {
     int e = errno;
     if(e == EACCES || e == EPERM || e == EROFS || e == ENAMETOOLONG) {
       beside = 0;
@@ -7370,24 +7648,66 @@ int write_backup(void)
     } else {
       dbg(0, "write_backup(): cannot make %s (%s); %s is as it was\n", part, strerror(e), bak);
       xctx->backup_ahead = 1; /* the sheet is ahead of that file */
-      backup_write_failed = 1;
-      return 0;
+      return backup_failed(backup_why_of(e), e);
     }
   }
-  if(!fd && !(fd = fopen(bak, "w"))) {
-    dbg(0, "write_backup(): cannot open %s for write\n", bak);
-    backup_write_failed = 1;
-    return 0;
+  if(!fd) {
+    /* in place, through the name: never while a link stands under it (issue 1990) */
+    if(islink) {
+      dbg(0, "write_backup(): a link stands under %s; not written in place\n", bak);
+      return backup_failed_once("link", bak);
+    }
+#ifdef __unix__
+    {
+      /* opened ONCE, a link not followed; looked at, cut and given its group and bits through
+       * the descriptor (this user's own file); nothing by the name after the open */
+      struct stat ib;
+      int d = open(bak, O_WRONLY | O_CREAT | O_NOFOLLOW, like ? (S_IRUSR | S_IWUSR) : 0666);
+      if(d < 0 && errno == ELOOP) {
+        dbg(0, "write_backup(): a link stands under %s; not written in place\n", bak);
+        return backup_failed_once("link", bak);
+      }
+      if(d >= 0 && (fstat(d, &ib) || !S_ISREG(ib.st_mode))) { close(d); d = -1; errno = 0; }
+      if(d >= 0 && ftruncate(d, 0)) { int e = errno; close(d); d = -1; errno = e; }
+      if(d >= 0 && like && ib.st_uid == geteuid()) {
+        int b = bits;
+        if(ib.st_gid != like->st_gid && fchown(d, (uid_t)-1, like->st_gid)) b &= ~(S_IRWXG | S_IRWXO);
+        if(fchmod(d, (mode_t)b)) { /* it keeps its bits */ }
+      }
+      if(d >= 0 && !(fd = fdopen(d, "w"))) { int e = errno; close(d); errno = e; }
+    }
+#else
+    fd = fopen(bak, "w");
+#endif
+    if(!fd) {
+      int e = errno;
+      dbg(0, "write_backup(): cannot open %s for write\n", bak);
+      return backup_failed(exists ? (e == EROFS ? "folder" : "file") :
+                           (e == EACCES || e == EPERM || e == EROFS) ? "folder" : backup_why_of(e), e);
+    }
   }
+  errno = 0;
   write_xschem_file(fd);
-  if(ferror(fd)) ok = 0;
-  if(fflush(fd)) ok = 0;
-  if(fclose(fd)) ok = 0;
+  /* issue 1992: the cause is what the system said at the call that failed. A write that failed
+   * inside write_xschem_file() is seen here only afterwards, and the errno may be another
+   * call's by then: it is taken only when it says "no space" or a quota, which nothing but a
+   * write that found no room leaves behind. The flush and the close are asked right away. A
+   * write whose cause is not known is said without one. */
+  if(ferror(fd)) { ok = 0; if(!strcmp(backup_why_of(errno), "full")) werr = errno; }
+  if(fflush(fd)) { ok = 0; if(!werr) werr = errno; }
+  if(fclose(fd)) { ok = 0; if(!werr) werr = errno; }
+  /* issue 1990: the name must still be the file that was made here before it is read back or
+   * takes the autosave file's place (part_is_ours()) */
+  if(beside && ok && !part_is_ours(part, &id)) { ok = 0; werr = 0; }
   if(beside && ok && keep) {
     /* issue 1974: the whole part file's bytes into the file that is not this window's */
-    int r = part_bytes_in_place(part, bak);
-    if(r > 0) beside = 0;                    /* written: the good way out below */
-    else if(r < 0) { ok = 0; beside = 0; }   /* cut: as a write in place that failed, below */
+    /* issue 1990: ...opened once, no link followed; this user's own file gets the cell's group
+     * and bits through the descriptor (part_bytes_in_place()). It is this window's from here on */
+    int r = part_bytes_in_place(part, bak, 1, like, bits);
+    if(r > 0) {
+      beside = 0;                            /* written: the good way out below */
+    }
+    else if(r < 0) { ok = 0; werr = errno; beside = 0; } /* cut: as a write in place that failed, below */
     else ok = 0;                             /* not touched: as a part file that failed */
   }
   if(beside) {
@@ -7396,17 +7716,18 @@ int write_backup(void)
       if(exists) xunlink(bak); /* a rename onto a file that exists fails there */
 #endif
       if(rename(part, bak)) ok = 0;
+      if(!ok) werr = errno; /* issue 1992: what the system said, for the sentence */
     }
     if(!ok) {
       dbg(0, "write_backup(): the write of %s failed; %s is as it was\n", part, bak);
       xunlink(part); /* never left behind: the autosave file is the one of the last good write */
       xctx->backup_ahead = 1; /* the sheet is ahead of that file */
-      backup_write_failed = 1;
-      return 0;
+      return backup_failed(backup_why_of(werr), werr);
     }
   }
   if(!ok) dbg(0, "write_backup(): the write of %s failed\n", bak);
-  if(!ok) backup_write_failed = 1;
+  if(!ok) backup_failed(backup_why_of(werr), werr);
+  if(ok) xctx->backup_said_path[0] = '\0'; /* issue 1992: what was said for this file is over */
   /* issue 1952: the editor remembers whether the file holds the sheet. A write in place that
    * failed after the open left a cut file: the sheet is ahead of it. (A file that could not be
    * opened is as it was; set_modify() notes the edit it does not hold.) */
@@ -7617,6 +7938,12 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
              S(xctx->current_dirname));
   if(!stat(cellfile, &sb)) xctx->time_last_modify = sb.st_mtime;
   set_modify(1);                                     /* unsaved vs cellfile        */
+  /* issue 1992: a sheet that was taken from a file which another window or tab of this session
+   * holds, and that could not make the file its own (the write above failed): the tab a door
+   * opens beside the sheet (newwin_restore_unsaved, xschem.tcl). Until its first edit of its
+   * own (write_backup() takes the mark off) it holds no edits but the other window's; the way
+   * down asks (descend_carry_check()). */
+  xctx->backup_carried = (!mine && strcmp(bak, xctx->backup_owned) && backup_claimed_elsewhere(bak)) ? 1 : 0;
   if(mine && !on) {
     /* issue 1951: with the autosave off set_modify() wrote nothing and noted the sheet as ahead
      * of its file. It is not: the sheet IS that file, read a moment ago, and the file is this
@@ -7827,6 +8154,7 @@ static int carry_check(const char *verb, int walk)
   const char *save_brief; /* ...and for the status line */
   char *slash;
   int on, have, exists, mine, nosave;
+  int held = 0, door = 0; /* issue 1992 */
 
   if(!xctx->modified) return 1; /* nothing to carry */
   if(!name || !name[0]) return 1;
@@ -7858,8 +8186,35 @@ static int carry_check(const char *verb, int walk)
     save_brief = "File > Save first";
   }
   if(on) {
-    if(exists && !mine) {
+    /* ISSUE 1992: A FILE OF THIS SESSION THAT CANNOT BE WRITTEN IS NOT ANOTHER SESSION'S. A tab
+     * or window opened beside the sheet (the Descend form's New tab and New window, File > Open
+     * selected schematic in new window) takes the sheet's edits from the autosave file and
+     * writes it; with that file read-only the write fails, the file is not this window's, and
+     * the refusal blamed another xschem session that is not there. Three cases now, for a
+     * file that is there and is not this window's:
+     *   door  the sheet was taken from that file by such a door and holds no edit of its own
+     *         (xctx->backup_carried), the file cannot be written, and the window the door
+     *         was pressed in holds it: the write is tried, and its refusal names the file
+     *         that cannot be written and File > Save;
+     *   held  another window or tab of THIS session holds the file with edits of its own
+     *         (backup_claimed_elsewhere()): refused, in words about that tab, never about
+     *         another session, and never with File > Save alone, which would take the other
+     *         tab's file away;
+     *   else  another session's file: refused as before. */
+    held = exists && !mine && backup_claimed_elsewhere(bak);
+    door = held && xctx->backup_carried && !file_writable(bak);
+    if(exists && !mine && !door) {
       code = "foreign-autosave-file";
+      if(held) {
+        my_snprintf(brief, S(brief), "Not going down: save in the other tab and Reload here, or close it and Save here.");
+        my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits, and the autosave file beside it "
+          "(%s) holds the edits of another tab or window of this session on the same sheet. Two tabs on one "
+          "sheet do not keep their unsaved edits apart, and only one of them can keep the sheet: either save "
+          "in the other tab and take its sheet here (File > Reload, which gives up this tab's edits), or close "
+          "the other tab without saving and then %s here. A save here while the other tab is open removes "
+          "that autosave file, and the other tab's edits are then in its window only. Nothing was changed.",
+          verb, cell, bakcell, save_way);
+      } else {
       /* closing pass (the reader's S2, measured with two xschem processes): NO ORDER OF SAVING
        * KEEPS BOTH SESSIONS' EDITS IN THE FILE. The other session saves, a save here then asks
        * "Has been changed since opening. Save anyway?" and Yes writes this window's sheet over
@@ -7873,12 +8228,34 @@ static int carry_check(const char *verb, int walk)
         "gives up this window's edits), or close the other session without saving and then %s here. A "
         "save here while the other session is open removes its autosave file, and its edits are then in no "
         "file. Nothing was changed.", verb, cell, bakcell, save_way);
+      }
     } else {
+      const char *why;
       if(write_backup_leaving()) return 1; /* issue 1956: without what is in hand */
       code = "autosave-write-failed";
+      /* issue 1992: the cause the write measured (backup_last_write_why()), so that the edit's
+       * sentence and this refusal do not give two causes for one failure. A full disk, a link
+       * and a folder under the autosave file's name have their own words; the others are as
+       * they were */
+      why = backup_last_write_why();
       my_snprintf(brief, S(brief), "Not going down: %s (%s).", save_brief,
                   nosave ? "folder not writable" : "autosave file not writable");
-      if(nosave) {
+      if(!strcmp(why, "full")) {
+        my_snprintf(brief, S(brief), "Not going down: disk full. Free some space, or File > Save as into another library.");
+        my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and its autosave file cannot be "
+          "written (%s): the disk is full, or a quota stops the write. Free some space there, or save the "
+          "sheet in a folder that has room (File > Save as, and choose another Library), then go down again. "
+          "The way back up would lose the edits. The sheet is as it was.", verb, cell,
+          have ? bak : "this sheet's name gives none");
+      } else if(!strcmp(why, "link") || !strcmp(why, "dir")) {
+        const char *what = !strcmp(why, "link") ? "a symbolic link" : "a folder";
+        const char *that = !strcmp(why, "link") ? "that link" : "that folder";
+        my_snprintf(brief, S(brief), "Not going down: %s (%s under the autosave file's name).", save_brief, what);
+        my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and its autosave file cannot be "
+          "written: %s stands under its name (%s) and nothing is written through it. %s first, or remove "
+          "%s, then go down again. The way back up would lose the edits. The sheet is as it was.", verb, cell,
+          what, bak, save_way, that);
+      } else if(nosave) {
         my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits and its autosave file cannot be "
           "written (%s): %s, then go down again. The way back up would lose the edits. The sheet is as it "
           "was.", verb, cell, have ? bak : "this sheet's name gives none", save_way);
@@ -8217,6 +8594,7 @@ static FILE *beside_open(const char *name, Beside_write *w)
   FILE *fd = NULL;
 
   w->beside = 0; w->keep = 0; w->refused = 0; w->err = 0; w->cut = 0; w->part[0] = '\0';
+  w->id.known = 0;
   w->exists = !stat(name, &w->old);
   my_strncpy(w->target, name, S(w->target));
 #ifdef __unix__
@@ -8240,7 +8618,26 @@ static FILE *beside_open(const char *name, Beside_write *w)
   }
 #endif
   if(w->beside && !backup_part_name(w->part, S(w->part), w->target)) w->beside = 0;
-  if(w->beside && !(fd = fopen(w->part, "w"))) {
+  /* issue 1990: made new, for this write alone, no link followed; readable by its owner alone
+   * from the first moment where a file stands under the name (part_open_new()) */
+  {
+    int nogroup = 0, bits = 0;
+#ifdef __unix__
+    /* the file's group and its permission bits from the start, given through the descriptor.
+     * A part file that takes the file's place has the file's exact bits (the write goes
+     * through the descriptor that is open, whatever the bits say); one whose bytes are read
+     * back and put in place (w->keep: a file with a second name, another user's) has the
+     * owner's read and write bits added. Where the group cannot be given the file itself
+     * stays (w->keep), and the part file is its owner's alone */
+    if(w->exists) {
+      bits = (int)(w->old.st_mode & 07777);
+      if(w->keep) bits |= S_IRUSR | S_IWUSR;
+    }
+#endif
+    if(w->beside) fd = part_open_new(w->part, w->exists ? &w->old : NULL, bits, &w->id, &nogroup);
+    if(nogroup) w->keep = 1;
+  }
+  if(w->beside && !fd) {
     int e = errno;
     int full = (e == ENOSPC);
 #ifdef EDQUOT
@@ -8256,28 +8653,27 @@ static FILE *beside_open(const char *name, Beside_write *w)
       return NULL;
     }
   }
-#ifdef __unix__
-  if(fd && w->exists) {
-    /* the file's group: a new file takes the user's own (or the folder's, where the folder
-     * has the set-group-id bit). Given to the part file before anything is written; where
-     * that cannot be done the file itself stays (w->keep), which keeps its group */
-    struct stat pb;
-    if(!stat(w->part, &pb) && S_ISREG(pb.st_mode)) {
-      if(!w->keep && pb.st_gid != w->old.st_gid &&
-         chown(w->part, (uid_t)-1, w->old.st_gid)) w->keep = 1;
-      /* issue 1974: and the file's permission bits from the start, not only before the
-       * rename (beside_close()): a cell of mode 0600 had its new content under the part name
-       * with the bits of any new file for the time of the write. What this answers is not
-       * read: the chmod before the rename decides. They are given with the owner's read and
-       * write bits added for the time of the write (a file with a second name has its bytes
-       * read back from the part file: one of mode 0200 could no longer be saved). Nothing is
-       * added for the group or for others; the chmod before the rename gives the exact bits */
-      chmod(w->part, (w->old.st_mode & 07777) | S_IRUSR | S_IWUSR);
-    }
-  }
-#endif
   if(!fd && !(fd = fopen(name, "w"))) { w->refused = 1; w->err = errno; return NULL; }
   return fd;
+}
+
+/* issue 1990: THE LAST EXACT BITS OF A SAVE, THROUGH THE STREAM, BEFORE IT IS CLOSED. Called by
+ * the three writers after their last byte. The part file got the file's bits when it was made;
+ * the system takes the set-user-id and set-group-id bits off a file that is written, so the
+ * exact bits are given once more here, to the descriptor the stream holds and only when that
+ * descriptor is the plain file part_open_new() made (not the stand-in of the suites). Nothing
+ * for a write in place or for a file that itself stays (its bytes are put in place). */
+static void beside_last_bits(FILE *fd, Beside_write *w)
+{
+#ifdef __unix__
+  struct stat sb;
+  if(!fd || !w->beside || w->keep || !w->exists || !w->id.known) return;
+  if(fstat(fileno(fd), &sb) || !S_ISREG(sb.st_mode) ||
+     sb.st_dev != w->id.st.st_dev || sb.st_ino != w->id.st.st_ino) return;
+  if(fchmod(fileno(fd), w->old.st_mode & 07777)) { /* the bits it was made with stand */ }
+#else
+  (void)fd; (void)w;
+#endif
 }
 
 static int beside_close(const char *name, Beside_write *w, int ok)
@@ -8291,13 +8687,21 @@ static int beside_close(const char *name, Beside_write *w, int ok)
     xunlink(w->part); /* never left behind: the file is the one of the last good write */
     return 0;
   }
+  /* issue 1990: the name must still be the file that was made for this write before it is read
+   * back, given its last bits or renamed (part_is_ours()): what stands there instead is taken
+   * away, and the file is as it was */
+  if(!part_is_ours(w->part, &w->id)) {
+    xunlink(w->part);
+    w->err = 0;
+    return 0;
+  }
   if(w->keep) placed = 0;
   else {
-#ifdef __unix__
-    if(w->exists && chmod(w->part, w->old.st_mode & 07777)) placed = 0; /* its permission bits */
-#else
+#ifndef __unix__
     if(w->exists) xunlink(w->target); /* a rename onto a file that exists fails there */
 #endif
+    /* its permission bits were given through the descriptor (beside_open(), beside_last_bits()):
+     * nothing is given by the name here */
     if(placed && rename(w->part, w->target)) placed = 0;
     if(!placed) w->err = errno;
   }
@@ -8305,7 +8709,7 @@ static int beside_close(const char *name, Beside_write *w, int ok)
     /* the new file is whole and must not, or cannot, take the file's place: its bytes go in
      * place (part_bytes_in_place(): the part file is removed first, so the room it took is
      * there for them) */
-    int r = part_bytes_in_place(w->part, name);
+    int r = part_bytes_in_place(w->part, name, 0, NULL, 0);
     if(!r) return 0; /* the file is as it was */
     w->beside = 0;
     if(r < 0) { w->cut = 1; return 0; }
@@ -8471,6 +8875,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   /* issue 1974: the write is checked */
   if(ferror(fd)) ok = 0;
   if(fflush(fd)) ok = 0;
+  beside_last_bits(fd, &bw); /* issue 1990 */
   if(fclose(fd)) ok = 0;
   if(!beside_close(schname, &bw, ok)) {
     dbg(0, "save_schematic(): the write of %s failed%s\n", schname,
@@ -8492,6 +8897,16 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
     return 0;
   }
   if(renamed) {
+    /* ISSUE 1991: A SAVE AS THAT WORKED REMOVES THE AUTOSAVE FILE OF THE OLD PLACE, WHEN IT IS
+     * THIS WINDOW'S OWN. The sheet is saved under the new name and that file holds nothing
+     * unsaved any more; it stayed beside the old cell, and the next opening of the old cell
+     * offered an edit that was already saved elsewhere. By issue 1980's rule and with its test
+     * (remove_backup_file_if_owned()): only a file this window wrote, that no other window or
+     * tab relies on, and that nothing has replaced since. A Save as that failed does not come
+     * here: everything is kept (issue 1975). */
+    char oldbak[PATH_MAX];
+    if(!strstr(oldname, ".xschem_embedded_") && backup_file_name(oldbak, S(oldbak), oldname))
+      remove_backup_file_if_owned(oldbak);
     my_free(_ALLOC_ID_, &oldname);
     set_modify(-1); /* set title to new filename */
   }
@@ -8602,6 +9017,7 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
     xctx->fluid_reroute_settled = 1;
     xctx->prev_set_modify = -1; /* will force set_modify(0) to set window title */
     xctx->readonly = 0; /* default editable; raised below if the loaded file is not writable */
+    xctx->backup_said_path[0] = '\0'; /* issue 1992: a sheet opened anew is told its cause once more */
   }
   else  xctx->prev_set_modify = 0;           /* will prevent set_modify(0) from setting window title */
   if(ffname && ffname[0]) {
@@ -10992,6 +11408,7 @@ void create_sch_from_sym(void)
         int wr_ok = 1;
         if(ferror(fd)) wr_ok = 0;
         if(fflush(fd)) wr_ok = 0;
+        beside_last_bits(fd, &bw); /* issue 1990 */
         if(fclose(fd)) wr_ok = 0;
         if(!beside_close(schname, &bw, wr_ok)) {
           fprintf(errfp, "create_sch_from_sym(): the write of %s failed\n", schname);

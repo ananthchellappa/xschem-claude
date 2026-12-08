@@ -38,8 +38,12 @@ ck "backup name inserts ~ before extension" [string match "*/descend_parent~.sch
 file delete -force $bak
 xschem backup write
 ck "backup write creates the ~ file" [file exists $bak]
+# read before the Save as: a Save as that worked removes the old place's autosave file when it
+# is this window's own (issue 1991)
+set bak_body [body $bak]
 xschem saveas /tmp/b1_ref.sch schematic
-ck "backup content matches a normal save" [expr {[body $bak] eq [body /tmp/b1_ref.sch]}]
+ck "backup content matches a normal save" [expr {$bak_body ne {<missing>} && $bak_body eq [body /tmp/b1_ref.sch]}]
+ck "a Save as that worked removes the old place's autosave file (issue 1991)" [expr {![file exists $bak]}]
 file delete -force $bak
 
 # write reflects the CURRENT (unsaved) edit

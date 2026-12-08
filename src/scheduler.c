@@ -13939,10 +13939,14 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
     /* save [fast]
      *   Save schematic if modified. Does not ask confirmation!
      *   if 'fast' is given it is passed to save_schematic() to avoid
-     *   updating window/tab/sim button states */
+     *   updating window/tab/sim button states
+     *   Returns 1 when the file holds the sheet after the command (it was written, or
+     *   there was nothing to write), 0 when the save did not happen (issue 1993).
+     *   A read-only sheet raises an error, as before. */
     if(!strcmp(argv[1], "save"))
     {
       int fast = 0;
+      int saved; /* issue 1993: what the script is answered */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(xctx->readonly) {
         /* issue 1950: for a read-only sheet WITH UNSAVED EDITS (made editable, edited, made
@@ -13972,14 +13976,13 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!strcmp(xctx->sch[xctx->currsch], "")) {   /* check if unnamed schematic, use saveas in this case... */
         /* not logged here: saveas() records the resolved `xschem saveas {f} schematic`
          * at its dialog arm; a bare `xschem save` line would re-open the dialog on replay */
-        saveas(NULL, SCHEMATIC);
+        saved = saveas(NULL, SCHEMATIC);
       } else {
-        save(0, fast);
+        saved = (save(0, fast) == 1);
         /* issue 1950: a save that worked takes down the status line of an earlier refusal
          * of this window's Save (save_readonly_clear, xschem.tcl) */
         if(has_x && !fast && !xctx->modified) {
           tcleval("catch {save_readonly_clear}");
-          Tcl_ResetResult(interp);   /* the answer of `xschem save` stays empty, as it was */
         }
         /* self-log at the BRANCH, not inside save() (0062): save() is a shared
          * confirm-wrapper also entered from go_back/descend/window-close flows, where a
@@ -13995,6 +13998,13 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
          * (same machinery axis as the setprop -fast gate, slice 5). */
         if(!fast) log_action("xschem save");
       }
+      /* ISSUE 1993: THE COMMAND ANSWERS A SCRIPT. It answered nothing, also when the file could
+       * not be written (the sentence went to the alert or to the terminal, and only the `*`
+       * that stayed told): a script that went on after the save could not know. 1: the file
+       * holds the sheet. 0: the save did not happen (a file that cannot be written, a write
+       * that failed, a question answered No, the Save as form given up). A script that does
+       * not read the answer goes on as before. */
+      Tcl_SetResult(interp, saved ? "1" : "0", TCL_STATIC);
     }
 
     /* saveas [file] [type]
@@ -14006,11 +14016,13 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *     symbol: save as symbol (*.sym)
      *     If not specified default to schematic (*.sch)
      *   Does not ask confirmation if file name given
+     *   Returns 1 when the file was written, 0 when it was not (issue 1993)
      */
     else if(!strcmp(argv[1], "saveas"))
     {
       const char *fptr;
       char f[PATH_MAX + 100];
+      int saved; /* issue 1993 */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
 
       if(argc > 2) {
@@ -14025,21 +14037,23 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       if(argc > 3) {
         fptr = !strcmp(f, "") ? NULL : f;
-        if(!strcmp(argv[3], "schematic")) saveas(fptr, SCHEMATIC);
-        else if(!strcmp(argv[3], "symbol")) saveas(fptr, SYMBOL);
-        else saveas(fptr, SCHEMATIC);
+        if(!strcmp(argv[3], "schematic")) saved = saveas(fptr, SCHEMATIC);
+        else if(!strcmp(argv[3], "symbol")) saved = saveas(fptr, SYMBOL);
+        else saved = saveas(fptr, SCHEMATIC);
       }
       else if(argc > 2) {
         fptr = !strcmp(f, "") ? NULL : f;
-        saveas(fptr, SCHEMATIC);
+        saved = saveas(fptr, SCHEMATIC);
       }
-      else saveas(NULL, SCHEMATIC);
+      else saved = saveas(NULL, SCHEMATIC);
       /* after Save As the current file may have changed: re-derive read-only from
        * the new file's writability (a cancelled dialog leaves the file unchanged) */
       if(xctx) {
         xctx->readonly = !file_writable(xctx->sch[xctx->currsch]);
         set_modify(-1); /* refresh title marker */
       }
+      /* issue 1993: the same answer as `xschem save` gives */
+      Tcl_SetResult(interp, saved ? "1" : "0", TCL_STATIC);
     }
 
     /* sch_pinlist

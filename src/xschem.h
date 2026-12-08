@@ -2765,6 +2765,12 @@ typedef struct {
                        * that is no longer that: something else has replaced it since. */
   long backup_owned_nsec;      /* the same file's time below the second, where the system gives it */
   int backup_owned_known;      /* 1 while backup_owned_st is of the file named by backup_owned */
+  char backup_said_path[PATH_MAX]; /* save.c, issue 1992: the autosave file and the cause that the */
+  char backup_said_why[16];        /* sentence was last said for in this window (backup_failed_once()) */
+  int backup_carried; /* save.c, issue 1992: 1 while the sheet shown was taken from an autosave
+                       * file that another window or tab of this session holds and that this
+                       * one could not write, and no edit of its own was made since
+                       * (load_backup_as_1(), write_backup(), descend_carry_check()) */
   int backup_ahead; /* ISSUE 1952: 1 while the sheet shown holds an edit that its cellName~ autosave
                      * file does not hold: the write after that edit was skipped (the autosave off)
                      * or failed (a read-only file, a full disk). Set by set_modify() (actions.c) and
@@ -3348,7 +3354,7 @@ extern int schematic_in_new_window(int new_process, int dr, int force, int win);
 extern int symbol_in_new_window(int new_process);
 extern void new_xschem_process(const char *cell, int symbol);
 extern void ask_new_file(int in_new_window, char *filename);
-extern void saveas(const char *f, int type);
+extern int saveas(const char *f, int type); /* issue 1993: 1 when the file was written */
 extern const char *get_file_path(char *f);
 extern int save(int confirm, int fast);
 extern int save_answered_no(void); /* issue 1980: the last save() ended on `No` at `save file?` (actions.c) */
@@ -3936,6 +3942,9 @@ extern void attach_labels_to_inst(int interactive);
 extern void clear_partial_selected_wires(void);
 extern int connect_by_kissing(void);
 extern int backup_last_write_failed(void); /* save.c, issue 1974 */
+extern const char *backup_last_write_why(void); /* save.c, issue 1992: file, folder, full, other */
+extern const char *backup_last_write_sys(void); /* save.c, issue 1992: what the system said */
+extern int backup_last_write_repeat(void); /* save.c, issue 1992: this cause was said for this file */
 extern int save_schematic_failed(void); /* save.c, issue 1974 */
 extern int unselect_partial_sel_wires(void);
 extern void delete_files(void);

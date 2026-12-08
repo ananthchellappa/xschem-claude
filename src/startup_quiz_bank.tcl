@@ -1217,6 +1217,75 @@ startup_quiz::add autosave-failed-says-once {
          && [P_has src/actions.c {autosave_failed_say}]
          && [P_has src/save.c {int backup_last_write_failed(void)}]}
 }
+startup_quiz::add autosave-file-takes-the-cells-bits {
+  type tf  kind shipped  topic {File permissions}
+  q   {The autosave file of a cell that only you may read (mode 600) can be read by you
+       alone, too.}
+  ok  true
+  why {The autosave file, and the hidden file it is written to, take the permission bits of
+       the cell at every write, with your own read and write bits always there. A sheet that
+       has no file yet gets the bits any new file gets. Before, the unsaved sheet of a
+       private cell stood beside it readable by everybody.}
+  proof {[P_has src/save.c {THE AUTOSAVE FILE AND ITS HIDDEN FILE TAKE THE PERMISSION BITS OF THE CELL}]
+         && [P_has src/save.c {bits = (cb.st_mode & 0777) | S_IRUSR | S_IWUSR}]}
+}
+startup_quiz::add save-as-removes-the-old-autosave-file {
+  type tf  kind shipped  topic {Save as}
+  q   {After File > Save as into another Library, the autosave file beside the OLD cell is
+       removed: opening the old cell again offers no edit to recover.}
+  ok  true
+  why {The edit is saved under the new name, so that file holds nothing unsaved. It goes
+       only when it is this window's own: a file that another tab relies on, or that another
+       xschem session wrote, stays. A Save as that fails removes nothing.}
+  proof {[P_has src/save.c {A SAVE AS THAT WORKED REMOVES THE AUTOSAVE FILE OF THE OLD PLACE}]
+         && [P_has src/save.c {remove_backup_file_if_owned(oldbak)}]}
+}
+startup_quiz::add autosave-sentence-names-its-cause {
+  type mc  kind howto  topic {Read-only files}
+  q   {The status line says: Autosave file is read-only: File > Save. What happened, and what
+       does File > Save do about it?}
+  a   {{The autosave file beside the cell cannot be written; the save removes it, and the
+        next edit makes a new one}
+       {The cell's own file is read-only; the save makes it writable}
+       {The disk is full; the save frees some room}
+       {Another xschem session holds the cell; the save closes that session}}
+  ok  0
+  why {The sentence in the Command window names the cause that was measured: a read-only
+       autosave file, a full disk (or a quota), or a folder that takes no new file. Each has
+       its own short form in the status line and its own way out.}
+  proof {[P_body ::autosave_failed_short {Autosave file is read-only: File > Save.}]
+         && [P_body ::autosave_failed_words {is read-only}]
+         && [P_has src/save.c {const char *backup_last_write_why(void)}]}
+}
+startup_quiz::add new-tab-refusal-names-the-autosave-file {
+  type tf  kind shipped  topic {Read-only files}
+  q   {If the autosave file of an edited sheet cannot be written, the Descend form's New tab
+       is refused, and the status line names File > Save first.}
+  ok  true
+  why {A new tab takes the sheet's unsaved edits from its autosave file and writes it. When
+       that file is read-only the status line reads: Not going down: File > Save first
+       (autosave file not writable). The Command window names the file. Save the sheet, then
+       press New tab again. The words about another xschem session are kept for a file that
+       is another session's.}
+  proof {[P_has src/save.c {A FILE OF THIS SESSION THAT CANNOT BE WRITTEN IS NOT ANOTHER SESSION'S}]
+         && [P_has src/save.c {"Not going down: %s (%s)."}]
+         && [P_has src/save.c {"autosave file not writable"}]}
+}
+startup_quiz::add xschem-save-answers-1-or-0 {
+  type mc  kind howto  topic {Scripts}
+  q   {How does a script learn whether the command xschem save wrote the file?}
+  a   {{It reads the command's answer: 1 when the file holds the sheet, 0 when the save did
+        not happen}
+       {It catches the error the command raises on a full disk}
+       {It compares the file's time before and after}
+       {It cannot: the command answers nothing}}
+  ok  0
+  why {For example: if {![xschem save]} {puts {not saved}}. The command xschem saveas answers
+       the same way. A script that does not read the answer goes on as before; a read-only
+       sheet still raises an error.}
+  proof {[P_has src/scheduler.c {ISSUE 1993: THE COMMAND ANSWERS A SCRIPT}]
+         && [P_has src/actions.c {int saveas(const char *f, int type)}]}
+}
 startup_quiz::add cut-needs-its-clipboard-file {
   type tf  kind shipped  topic {Clipboard}
   q   {A cut whose clipboard file cannot be written deletes nothing: the alert says that

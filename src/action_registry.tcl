@@ -849,7 +849,10 @@ proc menu_action_logged {cmd} {
   }
   if {![xschem log_action -emitted]} { xschem log_action $cmd }
   # D1 (issue 0070): mirror the pick's OUTPUT to the CIW pane + transcript file.
-  if {$err ne {}} { ciw_echo $err result ; xschem log_action -result $err }
+  # issue 1993: not the 1 or 0 that `xschem save` and `xschem saveas` answer a script. A pick
+  # of File > Save, Save as or Save as symbol shows in the Command window what it showed
+  # before the command had an answer (a save that failed has its alert and its sentence).
+  if {$err ne {} && ![regexp {^\s*xschem\s+save(as)?\M} $cmd]} { ciw_echo $err result ; xschem log_action -result $err }
 }
 
 # --- EVERY menu pick is logged, by construction (issue 0930) -------------------

@@ -224,10 +224,16 @@ int set_modify(int mod)
      * window only, and the user learned it at the way down or after a crash. Said once, when
      * the sheet first gets ahead of its file; not again until a write or a save has caught up
      * (xctx->backup_ahead). The words are autosave_failed_say's (xschem.tcl). */
-    if(!ahead_before && xctx->backup_ahead && backup_last_write_failed()) {
+    /* issue 1992: not again for a cause that was said for this file and still holds (a folder
+     * or a link under the autosave file's name, which a save cannot always take away) */
+    if(!ahead_before && xctx->backup_ahead && backup_last_write_failed() && !backup_last_write_repeat()) {
       Tcl_Obj *saved = Tcl_GetObjResult(interp); /* an edit's answer must not become the sentence */
       Tcl_IncrRefCount(saved);
       tclsetvar("save_unwritable_file", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+      /* issue 1992: the cause as write_backup() measured it, for the words (two variables, so
+       * that the proc keeps its one argument) */
+      tclsetvar("autosave_failed_why", backup_last_write_why());
+      tclsetvar("autosave_failed_sys", backup_last_write_sys());
       tcleval("if {[info procs autosave_failed_say] ne {}} {catch {autosave_failed_say $save_unwritable_file}}");
       Tcl_SetObjResult(interp, saved);
       Tcl_DecrRefCount(saved);
@@ -919,7 +925,9 @@ int save(int confirm, int fast)
   return 1; /* circuit not changed: always succeeed */
 }
 
-void saveas(const char *f, int type) /*  changed name from ask_save_file to saveas 20121201 */
+/* issue 1993: answers 1 when the file was written, 0 when it was not (the form given up, a
+ * file that could not be written, a question answered No) */
+int saveas(const char *f, int type) /*  changed name from ask_save_file to saveas 20121201 */
 {
     char name[PATH_MAX+1000];
     char filename[PATH_MAX];
@@ -948,7 +956,7 @@ void saveas(const char *f, int type) /*  changed name from ask_save_file to save
     }
     else res[0]='\0';
 
-    if(!res[0]) return;
+    if(!res[0]) return 0;
     dbg(1, "saveas(): res = %s\n", res);
     /* issue 1975: a Save as that did not write leaves the window under its old name
      * (save_schematic()); the name that has no file is not logged and not put on the list of
@@ -957,7 +965,7 @@ void saveas(const char *f, int type) /*  changed name from ask_save_file to save
       /* issue 1975: the folders the Save as form made for a cell that was then not written
        * are taken away again (saveform::drop_made_dirs: only its own, only when empty) */
       if(!f) tcleval("catch {saveform::drop_made_dirs}");
-      return;
+      return 0;
     }
     if(!f) tcleval("catch {set ::saveform::made_dirs {}}");
     /* action-log (file-menu plan): record the RESOLVED save-as, after the
@@ -966,7 +974,7 @@ void saveas(const char *f, int type) /*  changed name from ask_save_file to save
     if(!f && tcl_braceable(res))
       log_action("xschem saveas {%s} %s", res, type == SYMBOL ? "symbol" : "schematic");
     tcl_call("update_recent_file", res, NULL, NULL);
-    return;
+    return 1;
 }
 
 void ask_new_file(int in_new_window, char *filename)
