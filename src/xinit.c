@@ -5357,6 +5357,10 @@ int Tcl_AppInit(Tcl_Interp *inter)
            " set update_recent_files 0");
    source_tcl_file(cli_opt_tcl_script);
    tcleval("set update_recent_files $::_saved_uref; unset ::_saved_uref");
+   /* issue 1981: a --script rc may have given keys another job (bind .drw ...): the menus
+    * show the key the form has for each entry, or none (menukeys::follow_all,
+    * action_registry.tcl). With no such binding nothing changes. */
+   if(has_x) tcleval("catch {menukeys::follow_all}");
  }
 
  /* autostart the Library Manager if the rc / --script asked for it (after the

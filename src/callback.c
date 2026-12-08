@@ -6943,6 +6943,10 @@ static int dispatch_input_action(const ActionEvent *e)
 {
   InputBinding *b;
   const ActionDef *d;
+  int key_tcl_rc; /* issue 1981: what the key's Tcl script answered */
+  const char *key_mark_var;                 /* issue 1981: ::key_mark_win as it stood before this key */
+  char key_mark_was[WINDOW_PATH_SIZE];
+  int key_mark_had = 0;
   ensure_input_bindings();
   b = find_binding(e->device, e->code, e->mods, e->ctx);
   if(!b && e->ctx != ACTX_GLOBAL) b = find_binding(e->device, e->code, e->mods, ACTX_GLOBAL);
@@ -6971,7 +6975,20 @@ static int dispatch_input_action(const ActionEvent *e)
      * that self-logs at its core sets actionlog_cmd_logged; skip the wrapper line
      * then so the action is recorded exactly once (self-log-at-core dedup). */
     actionlog_cmd_logged = 0;
-    if(Tcl_GlobalEval(interp, d->tcl) != TCL_OK) {
+    /* issue 1981: THE BUSY MARK ON THIS WINDOW IS THIS KEY'S, for the length of the script:
+     * said in ::key_mark_win (the window that carries it). A script that puts another tab in
+     * front moves that mark with it (alt2::unbusy_for) and no other: a wait's mark on the
+     * window (xschem wait_mark) is not the key's, and the same script run from the Command
+     * palette, a typed command or a script finds no such variable and lowers nothing. */
+    key_mark_var = Tcl_GetVar(interp, "key_mark_win", TCL_GLOBAL_ONLY);
+    if(key_mark_var) { key_mark_had = 1; my_strncpy(key_mark_was, key_mark_var, S(key_mark_was)); }
+    Tcl_SetVar(interp, "key_mark_win", xctx->current_win_path ? xctx->current_win_path : "", TCL_GLOBAL_ONLY);
+    key_tcl_rc = Tcl_GlobalEval(interp, d->tcl);
+    /* a key inside a key (the outer one's script waits with the event loop open): the value
+     * that stood is put back at the inner key's end, the outer key's word about its own mark */
+    if(key_mark_had) Tcl_SetVar(interp, "key_mark_win", key_mark_was, TCL_GLOBAL_ONLY);
+    else Tcl_UnsetVar(interp, "key_mark_win", TCL_GLOBAL_ONLY);
+    if(key_tcl_rc != TCL_OK) {
       fprintf(errfp, "dispatch_input_action(): evaluation of script: %s failed\n", d->tcl);
       fprintf(errfp, "         : %s\n", Tcl_GetStringResult(interp));
       if(!d->nolog && !actionlog_cmd_logged) log_action("# failed: %s", d->tcl);
@@ -8671,11 +8688,14 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
                  "-message {Are you sure you want to reload from disk?}");
         if(strcmp(tclresult(),"ok")==0) {
           char filename[PATH_MAX];
+          /* issue 1980: the user's OK throws the sheet's edits away: their autosave file is
+           * noted, and goes after the load below if that load gave the sheet */
+          discard_backup_note();
           unselect_all(1);
           remove_symbols();
           my_strncpy(filename, abs_sym_path(xctx->sch[xctx->currsch], ""), S(filename));
           text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
-          load_schematic(1, filename, 1, 1);
+          discard_backup_after_load(load_schematic(1, filename, 1, 1));
           text_unworked_hand(0);
           draw();
           /* self-log Alt-S (0062): inline reload bypasses the scheduler branch;

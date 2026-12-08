@@ -177,11 +177,270 @@ proc action_component_browser {} {
 
 proc action_reload {} {
   if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1} {
+    # issue 1980: the user's Yes throws the sheet's edits away, and their autosave file
+    # goes with them once the reload has given the sheet (reload_discard_backup, xschem.tcl,
+    # which runs `xschem reload`)
     # action-log: the reload branch self-logs (0062) -- no line here, or the
     # confirmed reload would be recorded twice; the cancelled case never
     # reaches the branch so it still leaves no line (the menu row is nolog)
-    xschem reload
+    reload_discard_backup
   }
+}
+
+# --- issue 1981: the key a menu entry shows is the key the form has for it -----
+# The accelerator beside a menu entry is a static string (actions.csv's `accel` column for the
+# File menu, `-accelerator` in xschem.tcl for the others). A form that gives a key another job
+# with a Tk binding on the drawing window (src/cadence_style_rc: `bind .drw <Alt-Key-e>
+# {cadence::return_to_top; break}`) left the old key beside the entry: File > `Open selected
+# schematic in new window` showed Alt+E, and Alt-e went to the top of the hierarchy.
+# menukeys::follow walks every entry of a window's menu bar and, for an entry whose shown key
+# the form has given to something else, shows the key the form has for the entry's own command
+# (a form binding that runs the same command), or none. The form's key table is read, not
+# copied: [bind <drawing window>]. A key the form does not touch, and every key of the stock
+# form, is shown as it was: the bindings set_bindings itself makes (the command palette's, the
+# Descend form's key, the plain forwards to `xschem callback`) are not a form's.
+# The text an entry was built with is kept (stock), so the walk can be run again after the
+# form changes a key. It reads and sets menu entries only.
+namespace eval menukeys {
+  variable stock   ;# stock(<menu path>,<entry label>) = the accelerator the entry was built with
+  array set stock {}
+  # same(<a proc of the form>) = the menu commands that proc does the job of, under the key
+  # the menu shows: such an entry keeps its key. Data of the form (src/cadence_style_rc sets
+  # it beside its bindings); empty in the stock form.
+  variable same
+  array set same {}
+  variable sym     ;# accelerator spelling of a key -> X keysym name
+  array set sym {
+    Esc Escape Del Delete Space space Ins Insert Enter Return BackSpace BackSpace Tab Tab
+    {Print Scrn} Print Left Left Right Right Up Up Down Down Home Home End End
+    # numbersign $ dollar * asterisk ! exclam & ampersand = equal - minus ? question
+    _ underscore : colon @ at + plus / slash . period , comma ; semicolon ^ asciicircum
+  }
+}
+
+# An accelerator text -> the key it names as {mods keysym}, mods a sorted list of
+# Control Alt Shift Super; {} when the text names no key (a mouse button, an empty text).
+# A letter's case carries Shift (`E` is the key e, `Shift+E` the key E), as Tk's keysyms do.
+proc menukeys::parse {accel} {
+  variable sym
+  set a [string trim $accel]
+  if {$a eq {} || [string match *Butt.* $a] || [string match *Click* $a]} { return {} }
+  set mods {}
+  while {[regexp {^(Ctrl|Control|Alt|Shift|Super)[+-](.+)$} $a -> m rest]} {
+    lappend mods [string map {Ctrl Control} $m]
+    set a $rest
+  }
+  if {[info exists sym($a)]} {
+    set k $sym($a)
+  } elseif {[regexp {^F[0-9]+$} $a]} {
+    set k $a
+  } elseif {[string length $a] == 1 && [string is alpha $a]} {
+    if {[lsearch -exact $mods Shift] >= 0} { set k [string toupper $a] } else { set k [string tolower $a] }
+  } elseif {[string length $a] == 1 && [string is digit $a]} {
+    set k $a
+  } else {
+    return {}
+  }
+  return [menukeys::canon $mods $k]
+}
+
+# one spelling for a key: a letter's Shift is in its case, modifiers are sorted
+proc menukeys::canon {mods k} {
+  set out {}
+  foreach m $mods {
+    switch -- $m {
+      Mod1 - Meta { set m Alt }
+      Mod4 { set m Super }
+      Ctrl { set m Control }
+    }
+    if {$m eq {Shift} && [string length $k] == 1 && [string is alpha $k]} {
+      set k [string toupper $k]
+      continue
+    }
+    if {[lsearch -exact $out $m] < 0} { lappend out $m }
+  }
+  return [list [lsort $out] $k]
+}
+
+# a Tk key sequence with a keysym (`<Alt-Key-e>`) -> {mods keysym}; {} for anything else
+proc menukeys::of_seq {seq} {
+  variable sym
+  # Tk lists `<Key-i>` as `i`: a single character is that key
+  if {[string length $seq] == 1} {
+    if {[string is alnum $seq]} { return [menukeys::canon {} $seq] }
+    if {[info exists sym($seq)]} { return [menukeys::canon {} $sym($seq)] }
+    return {}
+  }
+  if {![regexp {^<(.+)>$} $seq -> body] || [string match *<* $body]} { return {} }
+  set parts [split $body -]
+  set k [lindex $parts end]
+  # a sequence that ends in `-` names the minus key
+  if {$k eq {} && [llength $parts] > 1} { set k minus ; set parts [lrange $parts 0 end-1] }
+  set mods {}
+  set iskey 0
+  foreach p [lrange $parts 0 end-1] {
+    if {$p eq {Key} || $p eq {KeyPress}} { set iskey 1 ; continue }
+    if {[lsearch -exact {Control Ctrl Alt Shift Mod1 Meta Mod4 Super} $p] < 0} { return {} }
+    lappend mods $p
+  }
+  if {$k eq {Key} || $k eq {KeyPress} || $k eq {KeyRelease} || $k eq {}} { return {} }
+  if {!$iskey && [string length $k] > 1 && [string match {Button*} $k]} { return {} }
+  return [menukeys::canon $mods $k]
+}
+
+# what a binding script or a menu command does, without what it is wrapped in
+proc menukeys::plain {script} {
+  set s [string trim $script]
+  regsub {;\s*break\s*$} $s {} s
+  set s [string trim $s]
+  set again 1
+  while {$again} {
+    set again 0
+    if {![catch {llength $s} n] && $n == 2 &&
+        [lsearch -exact {menu_action_logged by_hand} [lindex $s 0]] >= 0} {
+      set s [string trim [lindex $s 1]] ; set again 1
+    }
+  }
+  regsub -all {\s+} $s { } s
+  return $s
+}
+
+# is this binding one that set_bindings (xschem.tcl) makes for every form
+proc menukeys::is_stock {drw script} {
+  set s [string trim $script]
+  # a plain forward to the engine's key table, with or without `; break`
+  if {[regexp {^xschem callback [^;\n]*$} [menukeys::plain $s]]} { return 1 }
+  if {![catch {winfo toplevel $drw} top] && $s eq "command_palette $top; break"} { return 1 }
+  if {[llength [info commands hi_descend_keybind_script]] &&
+      ![catch {hi_descend_keybind_script} h] && $s eq [string trim $h]} { return 1 }
+  return 0
+}
+
+# the form's own keys on a drawing window: a list {mods keysym} -> what the key does
+proc menukeys::form_keys {drw} {
+  set out {}
+  if {![llength [info commands winfo]] || ![winfo exists $drw]} { return $out }
+  foreach seq [bind $drw] {
+    set k [menukeys::of_seq $seq]
+    if {$k eq {}} continue
+    set script [bind $drw $seq]
+    # a command mode may hold the slot for its length (cmdmode.tcl): what is underneath counts
+    catch {set script [cmdmode::pristine $drw $seq $script bind_seq_spelling]}
+    if {$script eq {} || [menukeys::is_stock $drw $script]} continue
+    dict set out $k [menukeys::plain $script]
+  }
+  return $out
+}
+
+# {mods keysym} -> the text a menu shows for it
+proc menukeys::text {key} {
+  lassign $key mods k
+  set names {Control Ctrl Alt Alt Shift Shift Super Super}
+  set parts {}
+  foreach m {Control Alt Super Shift} {
+    if {[lsearch -exact $mods $m] >= 0} { lappend parts [dict get $names $m] }
+  }
+  if {[string length $k] == 1 && [string is alpha $k]} {
+    if {[string is upper $k] && [lsearch -exact $parts Shift] < 0} { lappend parts Shift }
+    set k [string toupper $k]
+  } else {
+    set k [string map {Escape Esc Delete Del space Space numbersign # dollar $ asterisk * exclam !
+                       ampersand & equal = minus - question ? underscore _ colon : at @ plus +
+                       asciicircum ^} $k]
+  }
+  lappend parts $k
+  return [join $parts +]
+}
+
+# The key one entry shows, by the form's keys: `was` when the form leaves the key alone or
+# gives it the entry's own command; else the form's key for that command, or {}.
+proc menukeys::for_entry {was cmd keys} {
+  set k [menukeys::parse $was]
+  if {$k eq {} || ![dict exists $keys $k]} { return $was }
+  set mine [menukeys::plain $cmd]
+  if {[menukeys::does [dict get $keys $k] $mine]} { return $was }
+  if {$mine ne {}} {
+    dict for {fk does} $keys { if {[menukeys::does $does $mine]} { return [menukeys::text $fk] } }
+  }
+  return {}
+}
+
+# does what a form's key runs (`does`) do the job of the menu command `mine`: the same
+# command, or a proc of the form that the form's table names for it (menukeys::same)
+proc menukeys::does {does mine} {
+  variable same
+  if {$mine eq {}} { return 0 }
+  if {$does eq $mine} { return 1 }
+  set p [lindex [split $does { }] 0]
+  if {[info exists same($p)] && [lsearch -exact $same($p) $mine] >= 0} { return 1 }
+  return 0
+}
+
+# walk one menu and its cascades
+proc menukeys::walk {m keys seenvar} {
+  variable stock
+  upvar 1 $seenvar seen
+  if {[info exists seen($m)] || ![winfo exists $m] || [winfo class $m] ne {Menu}} return
+  set seen($m) 1
+  set last [$m index end]
+  if {$last eq {none} || $last eq {}} return
+  for {set i 0} {$i <= $last} {incr i} {
+    set type [$m type $i]
+    if {$type eq {cascade}} {
+      set sub [$m entrycget $i -menu]
+      if {$sub ne {}} { menukeys::walk $sub $keys seen }
+      continue
+    }
+    if {$type ne {command} && $type ne {checkbutton} && $type ne {radiobutton}} continue
+    set id "$m,[$m entrycget $i -label]"
+    set now [$m entrycget $i -accelerator]
+    if {![info exists stock($id)]} {
+      if {$now eq {}} continue
+      set stock($id) $now
+    }
+    set want [menukeys::for_entry $stock($id) [$m entrycget $i -command] $keys]
+    if {$want ne $now} { $m entryconfigure $i -accelerator $want }
+  }
+}
+
+# is the menu bar of `topwin` the schematic editor's: its File menu is the one built from the
+# action table (build_menu_from_table), told by that table's first File entry
+proc menukeys::is_editor_bar {topwin} {
+  global action_table
+  if {![winfo exists $topwin.menubar.file] || ![info exists action_table]} { return 0 }
+  foreach row $action_table {
+    if {[dict get $row menu] eq {file} && [dict get $row type] eq {command}} {
+      return [expr {![catch {$topwin.menubar.file index [dict get $row label]} i] && $i ne {none}}]
+    }
+  }
+  return 0
+}
+
+# The door: make every entry of the menu bar of `topwin` ({} is the main window) show the key
+# the form has. `drw` is the drawing window whose bindings are the form's key table.
+# Returns the number of menus walked; without a display it does nothing and returns 0.
+proc menukeys::follow {{topwin {}} {drw .drw}} {
+  if {![llength [info commands winfo]] || ![winfo exists $topwin.menubar]} { return 0 }
+  # only the editor's own menu bar: a waveform viewer window has its own menus and its own keys
+  if {![menukeys::is_editor_bar $topwin]} { return 0 }
+  set keys [menukeys::form_keys $drw]
+  array set seen {}
+  foreach w [winfo children $topwin.menubar] { menukeys::walk $w $keys seen }
+  # a menu bar that is a Tk menu holds its cascades as entries
+  if {[winfo class $topwin.menubar] eq {Menu}} { menukeys::walk $topwin.menubar $keys seen }
+  return [array size seen]
+}
+
+# every window's menu bar (the form calls this once its keys are bound)
+proc menukeys::follow_all {} {
+  set n 0
+  if {![llength [info commands winfo]]} { return 0 }
+  foreach top [concat {{}} [winfo children .]] {
+    if {$top ne {} && [winfo class $top] ne {Toplevel}} continue
+    # a window's own drawing window holds the keys that work in it
+    if {[winfo exists $top.menubar]} { incr n [menukeys::follow $top $top.drw] }
+  }
+  return $n
 }
 
 # action-log (file-menu plan): run a menu pick's command and record it,

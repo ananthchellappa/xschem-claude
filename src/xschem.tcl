@@ -17346,6 +17346,24 @@ proc toolbar_hide { { topwin {} } } {
 }
 
 
+## issue 1980 -- A RELOAD THE USER ANSWERED YES TO THROWS THE SHEET'S EDITS AWAY: THEIR AUTOSAVE
+## FILE GOES WITH THEM, ONCE THE RELOAD HAS GIVEN THE SHEET. Called, in place of `xschem reload`,
+## by the two doors that ask `Are you sure you want to reload?` (File > Reload: action_reload;
+## the toolbar's Reload File) after the answer Yes. The file stayed, and since issue 1959 the
+## next open of the sheet offered the thrown-away edits back in words about another session.
+## The rule is the engine's (discard_backup_note(), actions.c): the file is noted before the
+## reload and removed after it only when (a) the user answered, (b) the reload gave the sheet
+## (a sheet whose own file is gone or cannot be read, an untitled sheet: the window is then
+## empty and the autosave file is the only copy left; it stays), and (c) the file is still the
+## one this window wrote, relied on by no other tab. A script's or a typed `xschem reload`
+## gives no answer and removes nothing.
+proc reload_discard_backup {} {
+  catch {xschem backup discard_note}
+  set rc [catch {xschem reload} r o]
+  catch {xschem backup discard_done}
+  return -options $o $r
+}
+
 proc add_toolbuttons {{topwin {}}} {
   # toolbar_add FileNew {xschem clear schematic} "New Schematic" $topwin
   # toolbar_add FileNewSym {xschem clear symbol} "New Symbol" $topwin
@@ -17354,7 +17372,7 @@ proc add_toolbuttons {{topwin {}}} {
   # toolbar_add FileMerge "xschem merge" "Merge File" $topwin
   toolbar_add FileReload {
       if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1} {
-        xschem reload
+        reload_discard_backup   ;# issue 1980: `xschem reload`, and the autosave file by its rule
       }
     } "Reload File" $topwin
   toolbar_add EditUndo "xschem undo; xschem redraw" "Undo" $topwin
@@ -19435,6 +19453,14 @@ proc clone_canvas_bindings {src dst} {
     if {$script eq {}} continue
     bind $dst $seq $script
   }
+  # issue 1981: the form's keys are on this canvas now: the menus of its window show the key
+  # the form has for each entry (menukeys::follow, action_registry.tcl)
+  catch {
+    set top [winfo toplevel $dst]
+    if {$top eq {.}} { set top {} }
+    menukeys::follow $top $dst
+  }
+  return   ;# the proc answers nothing, as before (rows CR8 of test_cmdmode_0201 read its answer)
 }
 
 # Tk's own spelling of a binding sequence, the one `bind` lists it under

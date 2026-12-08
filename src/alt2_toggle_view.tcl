@@ -1,4 +1,5 @@
-# Alt-2 "toggle the view type (schematic <-> symbol) in the same window".
+# Alt-2 "toggle the view type (schematic <-> symbol)": in the same window at the top level,
+# in a new tab below it (issue 1981).
 # Sourced unconditionally from xschem.tcl (next to library_defs.tcl) so the default
 # key binding view.toggle_view_type works with the stock keymap, independent of
 # cadence_style_rc. Pure Tcl over existing xschem subcommands -- the only C change is
@@ -180,10 +181,51 @@ proc alt2::choose_dialog {views default} {
   return $res
 }
 
+# issue 1981: THE KEY'S OWN BUSY MARK MOVES WITH THE TAB IN FRONT. Alt-2 runs inside the
+# engine's key handler, which marks the window busy for the length of the key and takes the
+# mark off the window that is in front when the key ends. A script that puts ANOTHER tab or
+# window in front (a new tab for the other view, a switch to the tab that shows it) left the
+# mark on the first one for good: every key there was dead afterwards (Ctrl-e did nothing),
+# and the engine refused the switch itself, so `activated existing window` was said and
+# nothing came forward. As the engine's own keys that open a tab do (Ctrl-Shift-o in
+# callback()): the mark is taken off this window for the script and put on the window in
+# front after it.
+# ONLY THE KEY'S OWN MARK, and only when the key says it is on: the engine names the window
+# that carries it in ::key_mark_win while the key's script runs (dispatch_input_action(),
+# callback.c). Run from the Command palette, a typed command or a script there is no such
+# variable and nothing is lowered, whatever the window's count is: a mark another wait put on
+# the window (a campaign's `xschem wait_mark`) stays where it is, the new tab is not left busy,
+# and the engine goes on refusing to leave a busy tab.
+proc alt2::unbusy_for {script} {
+  set mine 0
+  if {[info exists ::key_mark_win] && ![catch {xschem get current_win_path} w] && $::key_mark_win eq $w
+      && ![catch {xschem get semaphore} sem] && [string is integer -strict $sem] && $sem > 0} {
+    set mine 1
+  }
+  if {$mine} { xschem set semaphore [expr {$sem - 1}] }
+  set rc [catch {uplevel 1 $script} r o]
+  if {$mine} {
+    catch {xschem set semaphore [expr {[xschem get semaphore] + 1}]}
+    # the key's mark is on the window in front now
+    catch {set ::key_mark_win [xschem get current_win_path]}
+  }
+  return -options $o $r
+}
+
+# Is a mark on the window in front that is NOT the key's own: the count is above 1 when the
+# key runs this (the engine names the window that carries the key's mark in ::key_mark_win),
+# above 0 from the Command palette, a typed command or a script.
+proc alt2::other_mark {} {
+  if {[catch {xschem get semaphore} sem] || ![string is integer -strict $sem]} { return 0 }
+  set own 0
+  if {[info exists ::key_mark_win] && ![catch {xschem get current_win_path} w] && $::key_mark_win eq $w} { set own 1 }
+  return [expr {$sem > $own}]
+}
+
 # Bring an already-open window/tab to the front. For a tab it is a context switch;
 # for a detached toplevel also raise+activate it (WSLg-aware helper).
 proc alt2::activate {win_path top_path} {
-  catch { xschem new_schematic switch $win_path }
+  alt2::unbusy_for { catch { xschem new_schematic switch $win_path } }
   if {$top_path ne "." && [llength [info commands winfo]] && [winfo exists $top_path]} {
     catch { raise_activate_toplevel $top_path }
   }
@@ -247,11 +289,48 @@ proc alt2_toggle_view {} {
     return
   }
 
-  # open the alternate view in THIS window; read-only unless edited this session
+  # open the alternate view; read-only unless edited this session.
+  # AT THE TOP LEVEL in THIS window (with the `save file?` question of an edited sheet), as
+  # before. BELOW THE TOP LEVEL (issue 1981) in a NEW TAB, or a new window with the tabbed
+  # interface off: this window stays where it is, inside the block, with the sheets above it,
+  # their unsaved edits and Ctrl-e as before. The in-place load asked only about the sheet on
+  # screen and set the level to 0: an edited bench above the block was then in no window, its
+  # edit in its autosave file alone, and nothing said so. Without `-inplace` the `load` branch
+  # of the dispatcher makes the tab (a door a hand uses: its questions are that branch's).
+  # Without a display there are no tabs, and the load is in place there as it was.
   set ro [expr {[info exists ::alt2::edited($tpath)] ? 0 : 1}]
-  set cmd "xschem load -gui -inplace"
+  set below [expr {![catch {xschem get currsch} lvl] && [string is integer -strict $lvl] && $lvl > 0}]
+  set what [expr {$ctype ne {} ? $ctype : ([string match {*.sym} $cur] ? "schematic" : "symbol")}]
+  # THE WINDOW CARRIES MORE THAN THE KEY'S OWN MARK (alt2::other_mark): another command is
+  # under way in it (a key whose dialog is open, a campaign's wait). A new tab would leave
+  # that command's mark on this window for good when it ends (the engine takes a key's mark
+  # off the window in front at the key's end), and every key here would be dead: Ctrl-e, and
+  # with it the way up to an edited sheet. So no tab is opened; one sentence, where the
+  # full-house sentence goes, the cure first.
+  if {$below && [alt2::other_mark]} {
+    ciw_echo "Close the dialog of the command under way first, or let that command end: this window is busy with it, so the $what view of [file tail [file rootname $cur]] was not opened (toggle view)" error
+    catch {xschem::field_say "Close the dialog of the command under way first, or let it end (toggle view)"}
+    return
+  }
+  # every place for a tab or window taken: nothing can open; said where issue 1970's lines
+  # go, the cure first (the engine itself says it on the error stream only)
+  if {$below && [info exists ::tctx::max_new_windows] && [llength [xschem windows]] >= $::tctx::max_new_windows} {
+    set n [llength [xschem windows]]
+    ciw_echo "Close a tab or window first: all $n are in use, so the $what view of [file tail [file rootname $cur]] has no tab to open in (toggle view)" error
+    catch {xschem::field_say "Close a tab or window first: all $n are in use (toggle view)"}
+    return
+  }
+  set cmd "xschem load -gui"
+  if {!$below} { append cmd " -inplace" }
   if {$ro} { append cmd " -readonly" }
   append cmd " {$cpath}"
-  eval $cmd
-  ciw_echo "opened [alt2::label $tpath $cview] ([expr {$ro ? {read-only} : {editable}}])"
+  if {$below} { alt2::unbusy_for { eval $cmd } } else { eval $cmd }
+  # said only when it is so: a Cancel at a question of the load leaves the window as it was
+  if {[file normalize [xschem get schname]] ne $tpath} return
+  set where {}
+  if {$below && [xschem get current_win_path] ne $curwin} {
+    set tabs [expr {[info exists ::tabbed_interface] && $::tabbed_interface}]
+    set where " in a new [expr {$tabs ? {tab} : {window}}]; the first one stays inside [file tail $cur]"
+  }
+  ciw_echo "opened [alt2::label $tpath $cview] ([expr {$ro ? {read-only} : {editable}}])$where"
 }

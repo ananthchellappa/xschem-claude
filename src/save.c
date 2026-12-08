@@ -6850,6 +6850,54 @@ int backup_file_name(char *dest, int destsize, const char *src)
 
 static int backup_claimed_elsewhere(const char *bak);
 
+/* ISSUE 1980 -- IS THE FILE STILL THE ONE THIS WINDOW WROTE. A window knew its autosave file by
+ * its PATH alone (xctx->backup_owned). Another session that edits the same cell writes the same
+ * path, and this window's discard (the `No` of a close, of a quit, of the way up, of File > Open;
+ * a reload answered Yes) then removed that session's unsaved edits. What the file IS is noted
+ * where this session writes it or takes it over (write_backup(), load_backup_as()): device, inode,
+ * size and time. The removal that goes by ownership (remove_backup_file_if_owned()) leaves a file
+ * that is no longer that, and gives up the claim.
+ * Every window or tab of this session that names the same file gets the note: two tabs on one
+ * cell write one file in turn, and the file is this session's whichever of them wrote it last. */
+static long backup_stat_nsec(const struct stat *sb)
+{
+#if defined(__linux__) && defined(st_mtime)
+  return (long)sb->st_mtim.tv_nsec;   /* st_mtime is a macro where the system has st_mtim */
+#elif defined(__linux__) && defined(__GLIBC__)
+  return (long)sb->st_mtimensec;      /* glibc under an older feature set */
+#else
+  (void)sb;
+  return 0;
+#endif
+}
+
+static void backup_note_identity(const char *bak)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  struct stat sb;
+  int ok = !stat(bak, &sb), w;
+
+  xctx->backup_owned_known = ok;
+  if(ok) { xctx->backup_owned_st = sb; xctx->backup_owned_nsec = backup_stat_nsec(&sb); }
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx || strcmp(bak, c->backup_owned)) continue;
+    c->backup_owned_known = ok;
+    if(ok) { c->backup_owned_st = sb; c->backup_owned_nsec = backup_stat_nsec(&sb); }
+  }
+}
+
+/* 1 when `bak` is on the disk and is the file noted above: nothing has replaced it since */
+static int backup_is_as_noted(const char *bak)
+{
+  struct stat sb;
+  if(!xctx->backup_owned_known || stat(bak, &sb)) return 0;
+  return sb.st_dev == xctx->backup_owned_st.st_dev && sb.st_ino == xctx->backup_owned_st.st_ino &&
+         sb.st_size == xctx->backup_owned_st.st_size && sb.st_mtime == xctx->backup_owned_st.st_mtime &&
+         backup_stat_nsec(&sb) == xctx->backup_owned_nsec;
+}
+
 /* Autosave: write the current schematic content to its "~" backup file WITHOUT
  * touching the live buffer's identity, selection, timestamp or title (unlike
  * save_schematic). Used as the on-disk persistence of unsaved edits, so a descend
@@ -7028,7 +7076,10 @@ int write_backup(void)
   /* issue 1958, second pass: a good write that makes the file this window's also clears what a
    * killed process left beside it (backup_part_sweep()) */
   if(ok && strcmp(bak, xctx->backup_owned)) backup_part_sweep(bak);
+  /* issue 1980: a file this write did not make is not vouched for (backup_note_identity()) */
+  if(!ok && strcmp(bak, xctx->backup_owned)) xctx->backup_owned_known = 0;
   my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
+  if(ok) backup_note_identity(bak);
   dbg(1, "write_backup(): wrote %s\n", bak);
   return ok;
 }
@@ -7077,10 +7128,21 @@ void remove_backup_if_owned(void)
   const char *name = xctx->sch[xctx->currsch];
   if(!name || !name[0]) return;
   if(!backup_file_name(bak, S(bak), name)) return;
+  remove_backup_file_if_owned(bak);
+}
+
+/* The same for a file named by the caller: issue 1980's doors note the file BEFORE the load
+ * that replaces the sheet and remove it AFTER that load gave a sheet, when the sheet on screen
+ * is another one (discard_backup_done(), actions.c). */
+void remove_backup_file_if_owned(const char *bak)
+{
+  if(!bak || !bak[0]) return;
   if(strcmp(bak, xctx->backup_owned)) return; /* not ours: leave it where it is */
   /* nor while another open window or tab still relies on it (issue 1720): this context gives
-   * up its claim, the file stays for the other one (backup_claimed_elsewhere(), below) */
-  if(!backup_claimed_elsewhere(bak)) { xunlink(bak); backup_part_sweep(bak); }
+   * up its claim, the file stays for the other one (backup_claimed_elsewhere(), below).
+   * Issue 1980: nor a file that something else has replaced since this session wrote it
+   * (backup_is_as_noted(), above): another session's edits are in it. The claim is given up. */
+  if(!backup_claimed_elsewhere(bak) && backup_is_as_noted(bak)) { xunlink(bak); backup_part_sweep(bak); }
   xctx->backup_owned[0] = '\0';
 }
 
@@ -7111,8 +7173,12 @@ int backup_drop_would_unlink(char *bak, int size)
 void drop_owned_backup(void)
 {
   if(!xctx->backup_owned[0]) return;
-  xunlink(xctx->backup_owned);
-  backup_part_sweep(xctx->backup_owned); /* issue 1958 */
+  /* issue 1980: not a file that something else has replaced since this session wrote it
+   * (backup_is_as_noted()): another session's edits are in it. The claim is given up. */
+  if(backup_is_as_noted(xctx->backup_owned)) {
+    xunlink(xctx->backup_owned);
+    backup_part_sweep(xctx->backup_owned); /* issue 1958 */
+  }
   xctx->backup_owned[0] = '\0';
 }
 
@@ -7174,7 +7240,10 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
   /* ...and the file is this window's before the flag is set: set_modify() below writes it, and
    * a write that cannot be made must be told apart from another session's file by the next way
    * down (descend_carry_check(): autosave-write-failed, not foreign-autosave-file). */
-  if(mine) my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
+  if(mine) {
+    my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
+    backup_note_identity(bak); /* issue 1980: the file as it was taken over */
+  }
   /* restore the logical identity: this buffer IS cellfile, not cellfile~ */
   my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], cellfile);
   my_strncpy(xctx->current_name, rel_sym_path(cellfile), S(xctx->current_name));
@@ -7188,6 +7257,7 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
      * window's (go_back() asked sch_backup_mine[]). Say so, so that the next way down from this
      * sheet is not refused for an edit the file holds, and the discard paths know the file. */
     my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
+    backup_note_identity(bak); /* issue 1980 */
     xctx->backup_ahead = 0;
   }
   return 1;
@@ -7555,7 +7625,9 @@ int ask_drop_unsaved(void)
     }
     if(named_cur && xctx->sch[xctx->currsch] &&
        backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]) && !strcmp(bak, xctx->backup_owned)) {
-      if(!backup_claimed_elsewhere(bak)) { xunlink(bak); backup_part_sweep(bak); }
+      /* issue 1980: the level on screen, as remove_backup_file_if_owned(): not a file that
+       * something else has replaced since this session wrote it (backup_is_as_noted()) */
+      if(!backup_claimed_elsewhere(bak) && backup_is_as_noted(bak)) { xunlink(bak); backup_part_sweep(bak); }
       xctx->backup_owned[0] = '\0';
     }
   }

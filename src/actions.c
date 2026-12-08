@@ -765,11 +765,94 @@ int file_writable(const char *name)
 #endif
 }
 
+/* issue 1980: DID THE LAST save() END ON THE USER'S `No` AT `save file?`. Read right after
+ * save(1, 0) by the doors that then put another sheet in the window's place (ask_new_file()
+ * below; the in-place road of the dispatcher's `load` branch): the edits were thrown away by
+ * the user's own answer, and those doors then note the sheet's autosave file for removal
+ * (discard_backup_note()). 0 for every other way out: Yes, Cancel, a read-only sheet (no
+ * question is put), a sheet with no edit. */
+static int save_answer_no = 0;
+int save_answered_no(void) { return save_answer_no; }
+
+/* ISSUE 1980 -- THE ONE RULE OF THE REMOVAL. The autosave file of a sheet is removed only when
+ *   (a) the user answered that its edits may go (the `No` at `save file?` of File > Open, the
+ *       toolbar's Open, Ctrl-o and of a load over the window; the `Yes`/`OK` of a reload),
+ *   (b) the load that follows has SUCCEEDED (a reload of a sheet whose own file is gone or
+ *       cannot be read, an untitled sheet, a mistyped name at File > Open: the window is then
+ *       empty and the autosave file is the only copy of the sheet), and
+ *   (c) the file is beyond doubt still the one this window wrote (remove_backup_file_if_owned(),
+ *       save.c: this window's by its path, relied on by no other tab, and not replaced since).
+ * Otherwise it stays, as before the issue. It stayed always, and since issue 1959 the next
+ * open of the sheet offered the thrown-away edits back in words about another session.
+ * discard_backup_note() is called after the answer and BEFORE the load, while
+ * xctx->sch[xctx->currsch] is still the sheet the answer was about; discard_backup_after_load()
+ * right after the load, with what load_schematic() answered. A door whose load is another
+ * command's (File > Reload and the toolbar's: reload_discard_backup, xschem.tcl) notes through
+ * `xschem backup discard_note`, the `reload` branch of the dispatcher hands the load's answer
+ * to discard_backup_loaded(), and the door ends with `xschem backup discard_done`. A load with
+ * no note before it removes nothing. */
+static char discard_bak[PATH_MAX] = "";   /* the file noted at (a) */
+static Xschem_ctx *discard_ctx = NULL;     /* the window it was noted for */
+static int discard_loaded = 0;             /* (b): the load that followed gave the sheet */
+
+void discard_backup_note(void)
+{
+  const char *name = xctx->sch[xctx->currsch];
+  discard_bak[0] = '\0';
+  discard_ctx = NULL;
+  discard_loaded = 0;
+  save_answer_no = 0;
+  if(!xctx->modified || !name || !name[0]) return;
+  if(!backup_file_name(discard_bak, S(discard_bak), name)) { discard_bak[0] = '\0'; return; }
+  discard_ctx = xctx;
+}
+
+/* (b): the load succeeded only when the file that was read IS a sheet. load_schematic()
+ * answers 1 for any file it can open: a file of 0 bytes (what a save that failed on a full
+ * disk leaves) gives an empty window, and the autosave file is then the only copy of the sheet.
+ * The test is the one is_xschem_file (xschem.tcl) makes, asked only while a note stands. */
+void discard_backup_loaded(int ok)
+{
+  if(discard_ctx != xctx || !discard_bak[0]) return;
+  if(ok && xctx->sch[xctx->currsch] && xctx->sch[xctx->currsch][0]) {
+    tcl_call("is_xschem_file", xctx->sch[xctx->currsch], NULL, NULL);
+    if(!strcmp(tclresult(), "0")) ok = 0;
+  }
+  discard_loaded = ok ? 1 : 0;
+}
+
+/* A NOTE CANNOT OUTLIVE THE LOAD IT WAS MADE FOR. A door that loads and makes no note of its
+ * own (no question was put, or the answer was not `No`) forgets a note that stands: one made by
+ * a lone `xschem backup discard_note` (a typed command, a script that stopped between its two
+ * calls) removed the file of an edited sheet at the next File > Open, with no answer given. */
+void discard_backup_forget(void)
+{
+  discard_bak[0] = '\0';
+  discard_ctx = NULL;
+  discard_loaded = 0;
+}
+
+void discard_backup_done(void)
+{
+  if(discard_ctx == xctx && discard_bak[0] && discard_loaded) remove_backup_file_if_owned(discard_bak);
+  discard_bak[0] = '\0';
+  discard_ctx = NULL;
+  discard_loaded = 0;
+}
+
+void discard_backup_after_load(int ok)
+{
+  discard_backup_loaded(ok);
+  discard_backup_done();
+}
+
 int save(int confirm, int fast)
 {
   struct stat buf;
   char *name = xctx->sch[xctx->currsch];
   int force = 0;
+
+  save_answer_no = 0; /* issue 1980 */
 
   /* read-only window: never write the file (file-protection). Save As clears it. */
   if(xctx->readonly) {
@@ -794,7 +877,7 @@ int save(int confirm, int fast)
       tcleval("ask_save");
       if(!strcmp(tclresult(), "") ) return -1; /* user clicks "Cancel" */
       else if(!strcmp(tclresult(), "yes") ) return save_schematic(xctx->sch[xctx->currsch], fast);
-      else return 0; /* user clicks "no" */
+      else { save_answer_no = 1; return 0; } /* user clicks "no" (issue 1980: noted) */
     } else {
       return save_schematic(xctx->sch[xctx->currsch], fast);
     }
@@ -846,6 +929,7 @@ void saveas(const char *f, int type) /*  changed name from ask_save_file to save
 void ask_new_file(int in_new_window, char *filename)
 {
     char f[PATH_MAX]; /*  overflow safe 20161125 */
+    int said_no = 0; /* issue 1980: `No` at `save file?` below */
 
     if(!has_x) return;
     /* issue 0172: NEVER load in place over a waveform-viewer window. This is the fourth
@@ -867,6 +951,7 @@ void ask_new_file(int in_new_window, char *filename)
     if(!(in_new_window || tclgetboolvar("open_in_new_window"))) end_live_fluid_drag();
     if(!(in_new_window || tclgetboolvar("open_in_new_window")) && xctx->modified) {
       if(save(1, 0) == -1 ) return; /*  user cancels save, so do nothing. */
+      said_no = save_answered_no(); /* issue 1980 */
     }
     if(!filename || !filename[0]) {
       tcleval("load_file_dialog {Load file} *.\\{sch,sym,tcl\\} INITIALLOADDIR");
@@ -896,6 +981,13 @@ void ask_new_file(int in_new_window, char *filename)
       if(!skip) {
         if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
           dbg(1, "ask_new_file(): load file: %s\n", f);
+          /* issue 1980: the user answered `No` at `save file?` and the load now replaces the
+           * sheet: its autosave file is noted here and goes after the load, if the load gave
+           * the sheet (not when the file dialog was cancelled or the `Already open` box
+           * answered Cancel: the sheet and its edits are then still in the window, and so is
+           * the file; not when the picked name cannot be opened) */
+          if(said_no) discard_backup_note();
+          else discard_backup_forget(); /* a note that stands is not this load's */
           clear_all_hilights();
           pin_marker_clear(NULL); /* issue 1724: another document fills this context */
           xctx->currsch = 0;
@@ -906,7 +998,7 @@ void ask_new_file(int in_new_window, char *filename)
           xctx->xorigin=CADINITIALX;
           xctx->yorigin=CADINITIALY;
           text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
-          load_schematic(1, f, 1, 1);
+          discard_backup_after_load(load_schematic(1, f, 1, 1)); /* issue 1980: with no note, nothing */
           text_unworked_hand(0);
           /* action-log (file-menu plan): record the RESOLVED open, after the
            * load ran. Only the dialog path comes through here with !filename;

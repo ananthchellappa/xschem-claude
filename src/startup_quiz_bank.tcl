@@ -932,6 +932,58 @@ startup_quiz::add autosave-written-beside {
          && [P_has src/save.c {if(rename(part, bak)) ok = 0;}]
          && [P_has src/save.c {if(beside && exists && !file_writable(bak))}]}
 }
+# Issue 1980.
+startup_quiz::add discard-removes-autosave {
+  type tf  kind myth  topic {Autosave}
+  q   {You edit a sheet, press File > Open and answer No at "save file?". The next time you
+       open that sheet you are asked whether to recover the edits you threw away.}
+  ok  false
+  why {Your No drops the edits, and once the other sheet has loaded their autosave file is
+       removed, so nothing is offered back; File > Reload answered Yes does the same. The
+       file stays when the load gives no sheet (a name that cannot be opened), while another
+       tab still holds the sheet with those edits, and when another session has written it
+       since. A script's "xschem reload" asks nothing and leaves it.}
+  proof {[P_has src/actions.c {void discard_backup_note(void)}]
+         && [P_has src/actions.c {if(said_no) discard_backup_note();}]
+         && [P_has src/actions.c {discard_backup_after_load(load_schematic(1, f, 1, 1));}]
+         && [P_has src/save.c {static int backup_is_as_noted(const char *bak)}]
+         && [P_body ::reload_discard_backup {xschem backup discard_note}]
+         && [P_body ::reload_discard_backup {xschem backup discard_done}]
+         && [P_body ::action_reload {reload_discard_backup}]}
+}
+# Issue 1981. The topics {Hierarchy} and {Windows and tabs} are full.
+startup_quiz::add toggle-view-in-block-new-tab {
+  type mc  kind howto  topic {User interface}
+  q   {You went down into a block and press Alt+2 (Toggle schematic/symbol view). Where does
+       the block's symbol come up?}
+  a   {{In a new tab; the first tab stays inside the block, with the sheet above it}
+       {In the same tab, in place of the block, at the top level}
+       {Nowhere: the key works only at the top level}
+       {In the Library Manager}}
+  ok  0
+  why {Below the top level the other view comes in a new tab (a new window with the tabbed
+       interface off), so the sheet you came down from stays above the block with its unsaved
+       edits, and Ctrl-e goes back up as before. Alt+2 again in the new tab brings the first
+       tab forward. At the top level the other view replaces what the window shows, as it
+       always did.}
+  proof {[P_body ::alt2_toggle_view {xschem get currsch}]
+         && [P_body ::alt2_toggle_view {alt2::unbusy_for}]
+         && [P_proc ::alt2::unbusy_for]}
+}
+startup_quiz::add menu-key-follows-profile {
+  type tf  kind myth  topic {Cadence profile}
+  q   {In the Cadence profile the File menu still shows Alt+E beside "Open selected schematic
+       in new window", although Alt-e is Return to top there.}
+  ok  false
+  why {A menu entry shows the key this profile has for it, or none: Alt-e is Return to top
+       here, so that entry shows no key and is picked from the menu. Edit > Push symbol shows
+       Ctrl+Y, the profile's key for it. The stock keys show what they always showed.}
+  proof {[P_proc ::menukeys::follow_all]
+         && [P_has src/cadence_style_rc {catch {menukeys::follow_all}}]
+         && [P_has src/cadence_style_rc {cadence::return_to_top;}]
+         && [P_has src/xinit.c {catch {menukeys::follow_all}}]}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+}
 # Issue 1959. The topic {Files} is full; these three have one of their own.
 startup_quiz::add close-in-block-asks-autosave-off {
   type tf  kind myth  topic {Saving and closing}

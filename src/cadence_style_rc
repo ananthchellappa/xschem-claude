@@ -1089,4 +1089,18 @@ proc cadence::open_launch_sheet {rc} {
     catch {after idle [list catch [list alert_ $notice]]}
   }
 }
+# issue 1981: the keys above are bound: every menu entry now shows the key this form has for
+# it, or none (menukeys::follow_all, action_registry.tcl). File > `Open selected schematic in
+# new window` showed Alt+E, and Alt-e is `Return to top` here.
+# Keys of this form that run a proc of the form and do the job of the menu entry that shows
+# the key: those entries keep it. Every other entry whose key this form gave another job shows
+# the form's key for its own command (Edit > Push symbol: Ctrl+Y), or none.
+catch {
+  array set ::menukeys::same {
+    cadence::return_one_level {{xschem go_back}}
+    cadence::q_key            {{xschem edit_prop} {xschem edit_vi_prop}}
+    cadence::make_readonly    {toggle_readonly}
+  }
+}
+catch {menukeys::follow_all}
 cadence::open_launch_sheet [info script]

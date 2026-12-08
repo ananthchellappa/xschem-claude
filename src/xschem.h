@@ -2673,6 +2673,12 @@ typedef struct {
                        * ONE SLOT, so a session that writes a second backup stops tracking
                        * the first: the failure direction is a leftover "~", never a delete
                        * of someone else's (issue 1486, F fix round). */
+  struct stat backup_owned_st; /* save.c, issue 1980: what the file `backup_owned` was (device, inode,
+                       * size, time) when this session last wrote it or took it over
+                       * (backup_note_identity()). remove_backup_file_if_owned() leaves a file
+                       * that is no longer that: something else has replaced it since. */
+  long backup_owned_nsec;      /* the same file's time below the second, where the system gives it */
+  int backup_owned_known;      /* 1 while backup_owned_st is of the file named by backup_owned */
   int backup_ahead; /* ISSUE 1952: 1 while the sheet shown holds an edit that its cellName~ autosave
                      * file does not hold: the write after that edit was skipped (the autosave off)
                      * or failed (a read-only file, a full disk). Set by set_modify() (actions.c) and
@@ -3259,6 +3265,14 @@ extern void ask_new_file(int in_new_window, char *filename);
 extern void saveas(const char *f, int type);
 extern const char *get_file_path(char *f);
 extern int save(int confirm, int fast);
+extern int save_answered_no(void); /* issue 1980: the last save() ended on `No` at `save file?` (actions.c) */
+/* issue 1980, the one rule of the removal: (a) the user's answer, noted before the load;
+ * (b) the load that followed gave the sheet; (c) the file is still the one this window wrote */
+extern void discard_backup_note(void);       /* (a), actions.c */
+extern void discard_backup_loaded(int ok);   /* the load's answer, for a door that removes later */
+extern void discard_backup_done(void);       /* (b) and (c): removes, or leaves; the note is spent */
+extern void discard_backup_after_load(int ok); /* the two above in one call */
+extern void discard_backup_forget(void);     /* a door that loads without a note of its own forgets one that stands */
 extern void save_ascii_string(const char *ptr, FILE *fd, int newline);
 extern Hilight_hashentry *bus_hilight_hash_lookup(const char *token, int value, int what) ;
 /* wrapper function to hash highlighted instances, avoid clash with net names */
@@ -3841,6 +3855,7 @@ extern int write_backup(void);
 extern int write_backup_leaving(void); /* issue 1956: the same, without what is in hand */
 extern void remove_backup(void);
 extern void remove_backup_if_owned(void);
+extern void remove_backup_file_if_owned(const char *bak); /* issue 1980: the same for a file noted before a load (save.c) */
 extern void drop_owned_backup(void);
 extern int level_backup_is_mine(void);
 extern int load_backup_as(const char *cellfile, int set_title);

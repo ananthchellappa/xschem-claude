@@ -2955,6 +2955,12 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
         backup_drop_would_unlink(bak, S(bak));
         Tcl_SetResult(interp, bak, TCL_VOLATILE);
       }
+      /* issue 1980: a door that asks in Tcl and whose load is another command (File > Reload,
+       * the toolbar's Reload: reload_discard_backup, xschem.tcl). discard_note after the
+       * user's Yes, before `xschem reload`; discard_done after it: the file goes only if that
+       * reload gave the sheet and the file is still this window's (actions.c). */
+      else if(!strcmp(argv[2], "discard_note")) discard_backup_note();
+      else if(!strcmp(argv[2], "discard_done")) discard_backup_done();
       /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with
        * the edits the file beside it holds: on screen and marked, or on a window's way up (the
        * offer of an earlier session's file is not made for it: xschem_recover_backup,
@@ -8744,6 +8750,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
                          keep_symbols || !undo_reset;
       int route_newwin = 0;
       int target_done = 0;
+      int target_said_no = 0; /* issue 1980: `No` at the -window target's `save file?` */
 
       if(has_x && target_win && target_win[0]) {
         /* -window <winpath>: reuse the named existing window. Switch to it and,
@@ -8767,6 +8774,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           Tcl_ResetResult(interp);
           return TCL_OK;
         }
+        target_said_no = xctx->modified && save_answered_no(); /* issue 1980 */
         target_done = 1; /* save prompt already handled; don't re-prompt below */
       } else {
         /* Route only INTERACTIVE opens (-gui, so force==0): the File>Open / recent /
@@ -8783,6 +8791,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
 
       for(i = first; i < argc || lastclosed || lastopened; i++) {
         char f[PATH_MAX + 100];
+        int asked_save; /* issue 1980: `save file?` is put to the user below */
 
         if(lastclosed) {
           my_strncpy(f, tcleval("get_lastclosed"), S(f));
@@ -8815,10 +8824,13 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
         /* route_newwin: not clobbering the current window, so never prompt to save it.
          * target_done: the -window target's save prompt was already handled above. */
-        if(route_newwin || target_done || force || !has_x || !xctx->modified  ||
-           save(1, 0) != -1 ) { /* save(1)==-1 --> user cancel */
+        asked_save = !(route_newwin || target_done || force || !has_x || !xctx->modified);
+        if(!asked_save || save(1, 0) != -1 ) { /* save(1)==-1 --> user cancel */
           char win_path[WINDOW_PATH_SIZE];
           int skip = 0;
+          /* issue 1980: `No` at `save file?` of a load over this window (Toggle view at the top
+           * level is one): noted here, used where the load replaces the sheet */
+          int said_no = (asked_save && save_answered_no()) || target_said_no;
           if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
           dbg(1, "scheduler(): load: filename=%s\n", f);
           my_strncpy(f,  abs_sym_path(f, ""), S(f));
@@ -8861,6 +8873,14 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           if(!skip) {
             int ret;
+            /* issue 1980: the load now replaces the sheet whose edits the user's `No` threw
+             * away: their autosave file is noted (discard_backup_note(), actions.c) and goes
+             * after the load below, if that load gave the sheet. Here, before the level is set
+             * to 0: the sheet on screen is the one the answer was about. */
+            if(!first_loaded) {
+              if(said_no) discard_backup_note();
+              else discard_backup_forget(); /* a note that stands is not this load's */
+            }
             /* when routing to a new window the current window is left as-is;
              * its hilights/selection must not be touched */
             if(!route_newwin) {
@@ -8909,6 +8929,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
               loaded_any = 1;
               text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
               ret = load_schematic(load_symbols, f, undo_reset, !force);
+              discard_backup_after_load(ret); /* issue 1980: with no note before, nothing */
               text_unworked_hand(0);
               /* action-log (file-menu plan): -gui marks the interactive menu
                * invocations (recent / last-closed / most-recent / context
@@ -13417,7 +13438,8 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
       unselect_all(1);
       remove_symbols();
       text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
-      load_schematic(1, xctx->sch[xctx->currsch], 1, 1);
+      /* issue 1980: the load's answer, for a door that noted the user's Yes before this reload */
+      discard_backup_loaded(load_schematic(1, xctx->sch[xctx->currsch], 1, 1));
       text_unworked_hand(0);
       if(argc > 2 && !strcmp(argv[2], "zoom_full") ) {
         zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
