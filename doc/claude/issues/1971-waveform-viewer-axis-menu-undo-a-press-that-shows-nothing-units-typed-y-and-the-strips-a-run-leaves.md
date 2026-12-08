@@ -155,7 +155,9 @@ Unless you had set its kind yourself."
 that holds traces, and whose X axis kind is another than the plot's own for what it shows
 (logarithmic for an AC result, linear for anything else) takes that kind, and the X window a
 strip of that kind stores in its own subwindow; with none there its X is automatic, the whole
-range of the data.
+range of the data. **Since issue 1987** only a strip THIS plot filled gives its X window: a
+plot into another subwindow copied the range typed on a strip whose kind the user set, in the
+unit of the analysis before, and the strips that followed were empty.
 
 - **At every door that plots a run's results** (the user's ruling after the second reader): the
   plot of a finished run, and the plot button (a run with Results > `Auto Plot Outputs After
@@ -171,6 +173,9 @@ range of the data.
   stays linear). A strip that holds traces of two analyses is left as it is. A trace drawn
   against its own X (a Calculator wave) has no frequency on X and stays linear.
 - Its Y window, its unit and its Log Y stay as they are. Open 4.
+  **Since issue 1987**: a strip that drops an X range it stored (typed or zoomed) at the follow,
+  and stores no Y of its own, has its Y fitted to the curve it then shows; a Y the user typed or
+  zoomed stays.
 - It is part of the run's plot, not a step of its own: where the plot took an undo step (it
   replaced traces), `u` of that step keeps the kind on screen for such a strip, by the rule of
   issue 1945; where the plot took none (a new subwindow as target), `u` takes the edit before
@@ -221,12 +226,16 @@ and the list of `test_wave_grid` that classifies every rebuild (`wviewer::run_fo
 - **The follow is made by ASE-L's plot** (a finished run's, the plot button's). A reload of
   results in the viewer (`~`, Ctrl-R), a results file picked by hand, and a press of the plot
   button that reads no new data make no such plot and leave the strips as before.
+  **Since issue 1987** a Ctrl-R, a press of the plot button with no output ticked, a results
+  file typed in the viewer's own bar, a Direct Plot and a Plot Difference that bring a waveform
+  to another analysis than it showed ask the same rule.
 - **A run stopped by hand and a run that fails** make no plot (driven in the user's form on a
   bench whose run takes seconds: Simulation > `Stop` during the run, and the simulator ended
   from outside during the run; the session reads `Status: Error` both times): every strip is as
   it was, no undo step is taken, and `u` takes the user's last edit as before.
 - **Doors not driven** (read in the code only): Results > display of a saved result, a
   campaign's point, `Re-run Point`. Open 3.
+  **Driven and settled in issue 1987** (the user's answer `measure` on that card).
 - **`u` in a tab after a run that landed in another tab** takes that tab's last step, and the
   strips come back on the axis of that time (logarithmic over a transient, measured in the
   user's form). It is the picture of the card "`u` and `U` across a run", which the user

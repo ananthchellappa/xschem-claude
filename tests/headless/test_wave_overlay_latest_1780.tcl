@@ -8085,10 +8085,10 @@ group OV36 {
     set ::ov_said {}
     pcall ase::ui::dp_finish $key {v(b)}
     update
-    check "OV36 a session that plots its transient, row A on its run of 01:15; an AC result it saved earlier is selected in Results > Select, which leaves row A on the run (no file picked by path is in force); then a Direct Plot of v(b): the net and row A both show the saved AC result, no waveform is kept, every waveform is of one analysis and every strip shows hertz (the net on a logarithmic axis over 0 to 6 decades, row A's strip from 1 to 1e6), and one line in the CIW says that the waveform left on the earlier run shows the result read (read as the transient the session plots, the saved file gave nothing: the net was drawn from the AC data in view beside row A kept on the transient, hertz beside seconds in one window, and nothing was said)" \
+    check "OV36 a session that plots its transient, row A on its run of 01:15; an AC result it saved earlier is selected in Results > Select, which leaves row A on the run (no file picked by path is in force); then a Direct Plot of v(b): the net and row A both show the saved AC result, no waveform is kept, every waveform is of one analysis and every strip shows hertz on a logarithmic axis over 0 to 6 decades (the net, and since issue 1987 row A's strip too, which stood on its linear X from 1 to 1e6), and one line in the CIW says that the waveform left on the earlier run shows the result read (read as the transient the session plots, the saved file gave nothing: the net was drawn from the AC data in view beside row A kept on the transient, hertz beside seconds in one window, and nothing was said)" \
         [list $sel [ov_shows $key] [ov_noday [ov_names $key]] [pcall wviewer::held_traces $key] [ov36_types $key] [ov36_xs $key] \
               [ov36_said {Direct Plot:*}]] \
-        [list {1 1 v(a):3 A@01:15 1 reload {} ac tran} {v(b):2 v(a):2} {v(b) A} 0 ac {{1 0.0 6.0} {0 1.0 1000000.0}} \
+        [list {1 1 v(a):3 A@01:15 1 reload {} ac tran} {v(b):2 v(a):2} {v(b) A} 0 ac {{1 0.0 6.0} {1 0.0 6.0}} \
               [list {Direct Plot: the result read is of another analysis, so 1 trace kept on an earlier run shows it again.}]]
     ## the next gestures
     ov_key $key <Key-u>

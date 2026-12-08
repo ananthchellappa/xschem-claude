@@ -6862,6 +6862,8 @@ proc wviewer::reload {{token {}}} {
     }
   }
   wviewer::notice_close $token
+  # issue 1987: what the waveforms show before the load lets the kept ones go
+  set was [wviewer::follow_was $token]
   set back [wviewer::hold_release $token]
   wviewer::attach_raw $token $rf $type $vcds
   wviewer::data_from_read $token reload
@@ -6890,6 +6892,11 @@ proc wviewer::reload {{token {}}} {
   }
   wviewer::echo $msg
   wviewer::log_action [list wviewer::reload $token]
+  # issue 1987: a reload that brought a waveform to another analysis (a saved
+  # result of another analysis selected in ASE-L, a file that no longer holds
+  # the analysis shown): the strips take the axis of the analysis in view,
+  # unless the user had set their kind (wviewer::follow_moved)
+  catch {wviewer::follow_moved $token $was}
   return 1
 }
 proc wviewer::plural_traces {n} {
@@ -15407,8 +15414,16 @@ proc wviewer::ytyped_is {G} {
 # indices of the strips it changed. A strip that is not in `filled`, holds
 # traces, whose X kind the user did not set (wviewer::xkind_user) and is
 # another than the plot's own for what it shows (wviewer::axis_hint) takes
-# that kind, and the X window a strip of that kind stores in its OWN
-# subwindow; with none there its X is automatic, the whole range of the data.
+# that kind, and the X window of a strip of that kind in its OWN subwindow
+# THAT THIS PLOT FILLED; with none there its X is automatic, the whole range
+# of the data.
+# ISSUE 1987, THE SECOND PASS (the second reader's F1): the window was taken
+# from ANY strip of that kind in the subwindow. Where the plot filled none
+# there (a reload, the plot button with nothing ticked, a plot into another
+# subwindow) the only such strip is one whose kind the USER set, and its X
+# window is of the analysis that was in view: a range typed in seconds was
+# copied over the AC result onto every strip that followed, and the window was
+# empty. A window is fresh only on a strip this plot filled.
 # The analysis of a strip is the one its traces are drawn from: the analysis
 # in view, or for a trace that names a database of its own (kept on an
 # earlier run, picked from another loaded result) that database's; a strip of
@@ -15435,8 +15450,10 @@ proc wviewer::strips_follow {gs filled simtype} {
     if {[string is true -strict [wviewer::dget $G logx 0]] == $own} { lappend out $G ; continue }
     set wx1 {}
     set wx2 {}
+    set j -1
     foreach C $gs {
-      if {![catch {dict size $C}] && [wviewer::gsw $C] eq [wviewer::gsw $G]
+      incr j
+      if {$j in $filled && ![catch {dict size $C}] && [wviewer::gsw $C] eq [wviewer::gsw $G]
           && [llength [wviewer::dget $C traces {}]]
           && [string is true -strict [wviewer::dget $C logx 0]] == $own} {
         set wx1 [wviewer::dget $C x1 {}]
@@ -15499,10 +15516,82 @@ proc wviewer::run_follow {token filled} {
   # is folded
   wviewer::capture_live_view_state $token
   set view [wviewer::view_take $token]
-  lassign [wviewer::strips_follow [dict get [wviewer::layout_for $token] graphs] $filled $st] ngs changed
+  set was [dict get [wviewer::layout_for $token] graphs]
+  lassign [wviewer::strips_follow $was $filled $st] ngs changed
+  # ISSUE 1987, THE THIRD PASS (the closing read's C1): A STRIP THAT DROPS AN X
+  # WINDOW IT STORED (a range typed or zoomed over the analysis before) and
+  # takes none shows the whole range now, and the Y it shows was fitted by the
+  # load to the part of the curve INSIDE that window: carried along, the curve
+  # was cut (a roll-off left the strip through its floor). Its Y takes nothing
+  # from the view and is fitted to what the strip now shows, unless the strip
+  # stores a Y of its own (typed, or zoomed by the user: those stay, issue
+  # 1971's rule). Every other strip keeps the Y it shows, as before.
+  set drop {}
+  foreach i $changed {
+    set G0 [lindex $was $i]
+    set G1 [lindex $ngs $i]
+    if {([wviewer::dget $G0 x1 {}] ne {} || [wviewer::dget $G0 x2 {}] ne {})
+        && [wviewer::dget $G1 x1 {}] eq {} && [wviewer::dget $G1 x2 {}] eq {}
+        && [wviewer::dget $G1 y1 {}] eq {} && [wviewer::dget $G1 y2 {}] eq {}} {
+      dict set drop $i y
+    }
+  }
   wviewer::set_graphs $token $ngs
-  wviewer::regenerate $token [wviewer::view_keep $token $view]
+  wviewer::regenerate $token [wviewer::view_keep $token $view $drop]
   return [expr {[llength $changed] + $nother}]
+}
+# --- ...AND AT A LOAD THAT BRINGS THE WAVEFORMS TO ANOTHER ANALYSIS -----------
+# Issue 1987, the user's answer of 2026-12-07 on the doors nobody had driven
+# ("Measure the three doors first, then repair what shows the old picture").
+# Measured in the user's form: Results > Select of a saved AC result over a
+# transient plot plots nothing and says "Ctrl-R in the viewer brings them to
+# this result"; that Ctrl-R (wviewer::reload) drew the AC data on every
+# strip's linear X, ASE-L's own strip included. The same load is made by the
+# plot button with no output ticked for plotting (ase::ui::auto_plot). Neither
+# is a plot that fills strips, so the rule above was never asked.
+#
+# PURE: 1 when a load owes the strips the rule: `was` is the list of analyses
+# the waveforms showed before it (wviewer::shown_types), `now` the analysis in
+# view after it. Owed when a waveform showed another analysis than `now`; not
+# when nothing was shown, nothing is in view, or every waveform showed `now`
+# already (a reload of the same analysis moves no axis, as before).
+proc wviewer::follow_due {was now} {
+  if {![llength $was] || $now eq {}} { return 0 }
+  foreach t $was { if {$t ne $now} { return 1 } }
+  return 0
+}
+# The analyses the waveforms of `token` show, asked BEFORE a load lets go the
+# traces kept on an earlier run (wviewer::hold_release); {} with no viewer.
+proc wviewer::follow_was {token} {
+  set was {}
+  catch {
+    set ticket [wviewer::enter_ctx $token]
+    if {[lindex $ticket 0]} {
+      catch {set was [wviewer::shown_types $token]}
+      wviewer::leave_ctx $token $ticket
+    }
+  }
+  return $was
+}
+# THE ACT, called after a load that read the result and filled no strip
+# (wviewer::reload, the plot button with nothing ticked; since the second
+# pass a file typed in the viewer's bar, wviewer::rawbar_load, and the load of
+# a Direct Plot and of a Plot Difference, before their nets land), with
+# wviewer::follow_was's answer taken before it: when owed
+# (wviewer::follow_due), every strip follows by the ONE rule, with no strip
+# filled (wviewer::run_follow). No undo step, as there. Answers how many
+# strips took the axis.
+proc wviewer::follow_moved {token was} {
+  set now {}
+  catch {
+    set ticket [wviewer::enter_ctx $token]
+    if {[lindex $ticket 0]} {
+      catch {set now [wviewer::trace_simtype {}]}
+      wviewer::leave_ctx $token $ticket
+    }
+  }
+  if {![wviewer::follow_due $was $now]} { return 0 }
+  return [wviewer::run_follow $token {}]
 }
 # PURE: strip `G` marked as one whose X axis kind (Log X on or off) the USER
 # set: Graph > Axes... and the command typed by hand (wviewer::axes_write),
@@ -18883,6 +18972,9 @@ proc wviewer::rawbar_load {token path} {
   # and Ctrl-R (wviewer::hold_release), and go back on when the engine refuses
   # the file (wviewer::hold_settle, which asks `lastread`).
   variable lastread
+  # issue 1987, the second pass: what the waveforms show before the pins come
+  # off (wviewer::follow_was), for the strips' axis after the rebuild below
+  set was1987 [wviewer::follow_was $token]
   wviewer::hold_release $token
   if {[catch {results::select $path {} [::list token $token host none]} res]} { set res {} }
   if {[catch {dict get $res how} how]} { set how refused }
@@ -18903,6 +18995,12 @@ proc wviewer::rawbar_load {token path} {
   catch {wviewer::select_note $token $path $how}
   catch {wviewer::data_from $token hand}
   wviewer::regenerate $token
+  # issue 1987, the second pass (the second reader's F2): a file of another
+  # analysis typed here left every strip on the axis of the analysis before
+  # (an AC result on a linear `1 .. 1e+09`). The strips take the axis of the
+  # analysis in view, unless the user had set their kind: the one rule
+  # (wviewer::follow_moved), asked when a waveform showed another analysis
+  catch {wviewer::follow_moved $token $was1987}
   # $path, NOT the engine's spelling: the Location bar echoes what the user
   # typed and the replay log replays the gesture, not its resolution (R501c).
   wviewer::rawbar_sync $token $path

@@ -1795,6 +1795,27 @@ startup_quiz::add wv-strip-a-run-leaves-follows-the-axis {
          && [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 0 x2 9] [dict create traces {{expr b name b vec b color 5}} logx 0 x1 1 x2 5]] {0} ac] 1] eq {1}
          && [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 0 x2 9] [dict create traces {{expr b name b vec b color 5}} logx 0 x1 1 x2 5 xkindby user]] {0} ac] 1] eq {}}
 }
+startup_quiz::add wv-reload-of-another-analysis-follows-the-axis {
+  type tf  kind myth  topic {Waveform viewer strips}
+  q   {Over a transient plot you select a saved AC result in Results > Select and
+       press Ctrl-R in the Waveform Viewer. The AC curves are drawn on the
+       transient's linear X axis until you set Log X yourself.}
+  ok  false
+  why {Ctrl-R brings every waveform to the selected result, and the strips take
+       the X axis of that analysis: logarithmic for an AC result, linear for
+       anything else, over the whole range of the data. The plot button with no
+       output ticked, a results file typed in the viewer's own bar, a Direct Plot
+       and a Plot Difference do the same. A strip whose Log X you set keeps it,
+       and a reload of the same analysis moves no axis.}
+  proof {[P_body ::wviewer::reload {catch {wviewer::follow_moved $token $was}}]
+         && [P_body ::ase::ui::auto_plot {catch {wviewer::follow_moved $key $was_}}]
+         && [P_body ::wviewer::follow_moved {return [wviewer::run_follow $token {}]}]
+         && [wviewer::follow_due {tran} ac] == 1
+         && [wviewer::follow_due {ac} ac] == 0
+         && [P_body ::wviewer::rawbar_load {catch {wviewer::follow_moved $token $was1987}}]
+         && [P_body ::ase::ui::dp_finish {catch {wviewer::follow_moved $key $was1987}}]
+         && [wviewer::dget [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 0] [dict create traces {{expr b name b vec b color 5}} logx 1 x1 -9 x2 -8 xkindby user]] {} ac] 0 0] x1 -] eq {}}
+}
 startup_quiz::add wv-axes-eight-figures {
   type tf  kind shipped  topic {Waveform viewer axes}
   q   {Inside a zoom, a field of Graph > Axes... in the Waveform Viewer shows a limit

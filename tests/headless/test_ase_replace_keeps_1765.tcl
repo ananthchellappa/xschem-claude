@@ -2182,8 +2182,11 @@ group RK28 {
     check "RK28 ...a u after it takes v(c) out and leaves the row on the AC result, not kept; a Direct Plot after that says the line no more" \
         [list $r [pcall wviewer::held_traces $key] [rk_dbs $key] [lsearch -all -inline -glob $::rk_echoes {*another analysis*}]] \
         [list 1 0 {{tbrk28_ase.raw ac}} {}]
-    check "RK28 ...and every strip shows hertz: the picked net on a logarithmic axis from 1 Hz to 1 MHz (0 to 6 decades), the two strips that were there on their linear one (1 to 1e6)" \
-        [list [lmap G [rk_gs $key] {wviewer::dget $G logx 0}] [rk_xws $key]] [list {1 0 0} {{0 6} {1 1e+06} {1 1e+06}}]
+    ## issue 1987 (the second pass): the strips that were there take the axis of
+    ## the analysis the read brought them to; they stood on their linear X
+    ## (1 to 1e6) beside the picked net's logarithmic one
+    check "RK28 ...and every strip shows hertz on a logarithmic axis from 1 Hz to 1 MHz (0 to 6 decades): the picked net, and since issue 1987 the two strips that were there (they stood on their linear one, 1 to 1e6)" \
+        [list [lmap G [rk_gs $key] {wviewer::dget $G logx 0}] [rk_xws $key]] [list {1 1 1} {{0 6} {0 6} {0 6}}]
     check "RK28 no background error" $::rk_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}
@@ -2443,17 +2446,18 @@ group RK28 {
             [list [list 1 2 [list {picked_ac.raw ac} [list tbrk28e${plot}_ase.raw@held tran]] {{0 1e-08} {0 1e-08}}] \
                   [list [list 0 $new] {0 v(b)} {1 v(a)*}] 0 {{picked_ac.raw ac}} \
                   [list "[expr {$plot eq {direct} ? {Direct Plot} : {Plot Difference}}]: the result read is of another analysis, so 2 traces kept on an earlier run show it again."]]
-        check "RK28 ($plot) ...every strip shows hertz: the net the plot added on a logarithmic axis from 1 Hz to 1 MHz (it began at 10^-9.6 Hz), the two that were there on their linear one" \
-            [list [lmap G [rk_gs $key] {wviewer::dget $G logx 0}] [rk_xws $key]] [list {1 0 0} {{0 6} {1 1e+06} {1 1e+06}}]
+        ## issue 1987 (the second pass): the two that were there follow too
+        check "RK28 ($plot) ...every strip shows hertz on a logarithmic axis from 1 Hz to 1 MHz: the net the plot added (it began at 10^-9.6 Hz), and since issue 1987 the two that were there (they stood on their linear one, 1 to 1e6)" \
+            [list [lmap G [rk_gs $key] {wviewer::dget $G logx 0}] [rk_xws $key]] [list {1 1 1} {{0 6} {0 6} {0 6}}]
         ## the next gestures
         set r [pcall wviewer::undo $key]
         update
         set afteru [list $r [rk_strips $key] [pcall wviewer::held_traces $key]]
         set ::rk_echoes {}
         set had [rk_key $key <Control-Key-r>]
-        check "RK28 ($plot) ...a u after it takes the plotted net out and nothing more; a real Ctrl-R then finds no waveform kept on an earlier run to bring back" \
+        check "RK28 ($plot) ...a u after it takes the plotted net out and nothing more (since issue 1987 the two strips stay on the logarithmic axis they took before the plot's step); a real Ctrl-R then finds no waveform kept on an earlier run to bring back" \
             [list $afteru $had [pcall wviewer::held_traces $key] [rk_dbs $key] [rk_xws $key]] \
-            [list [list 1 {{0 v(b)} {1 v(a)*}} 0] 1 0 {{picked_ac.raw ac}} {{1 1e+06} {1 1e+06}}]
+            [list [list 1 {{0 v(b)} {1 v(a)*}} 0] 1 0 {{picked_ac.raw ac}} {{0 6} {0 6}}]
         check "RK28 ($plot) no background error" $::rk_bg {}
         catch {wviewer::close $key}
         catch {ase::session_close $key}

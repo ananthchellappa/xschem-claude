@@ -9264,6 +9264,10 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # issue 1780 (the ruling above): the waveforms kept on what they show; a
     # run that finished since the viewer read is a new result whatever the
     # file's time and size say (ase::ui::run_after_read)
+    # issue 1987, the second pass: what the waveforms show before this load
+    # (wviewer::follow_was), for the strips' axis once it has read
+    set was1987 {}
+    catch {set was1987 [wviewer::follow_was $key]}
     catch {set kept [wviewer::plot_keep $key $rf $sim_t $vcds [ase::ui::run_after_read $key]]}
     if {[wviewer::attach_raw $key $rf $sim_t $vcds]} { set attached 1 }
     if {$kept && ![wviewer::hold_settle $key]} { set kept 0 }
@@ -9280,6 +9284,14 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # the picked file in view was kept again by the load itself and read as
     # left on that file beside the net just drawn from it (the second review)
     if {$read} { catch {ase::ui::plot_same_release $key} }
+    # issue 1987, the second pass (the second reader's F2): the waveforms that
+    # followed this read to a result of ANOTHER analysis stood on the axis of
+    # the analysis before (hertz on a linear X beside the net just drawn on a
+    # logarithmic one). Their strips take the axis of the analysis in view,
+    # unless the user had set their kind: the one rule (wviewer::follow_moved).
+    # Here, before the undo point of the plot is taken, so `u` of the plot
+    # takes out the nets alone and the strips stay on the axis of what they show
+    if {$read} { catch {wviewer::follow_moved $key $was1987} }
     # issue 1780, as ruled: a new result was read (the plot asked for one and
     # the settle found data), so the CIW says which waveforms stay behind
     if {$kept} { catch {ase::ui::plot_stay_say $key {Direct Plot}} }
@@ -9936,6 +9948,9 @@ proc ase::ui::pd_finish {key an first second} {
   # waveforms the viewer shows are kept on what they show before the result is
   # read, and only the difference is drawn from it
   set pkept 0
+  # issue 1987, the second pass: as ase::ui::dp_finish (wviewer::follow_was)
+  set was1987 {}
+  catch {set was1987 [wviewer::follow_was $key]}
   if {!$pd_shown_} { catch {set pkept [wviewer::plot_keep $key $rf $an $vcds $newer]} }
   if {!$pd_shown_ && ![wviewer::attach_raw $key $rf $an $vcds]} {
     # the keep taken back when the viewer could not be switched to the results
@@ -9959,6 +9974,10 @@ proc ase::ui::pd_finish {key an first second} {
   # ...a waveform kept on a copy of the very result just read is let go first
   # (ase::ui::plot_same_release), after every load that read
   if {$pread} { catch {ase::ui::plot_same_release $key} }
+  # issue 1987, the second pass: the strips of the waveforms that followed this
+  # read to another analysis take its axis, as after a Direct Plot
+  # (wviewer::follow_moved)
+  if {$pread} { catch {wviewer::follow_moved $key $was1987} }
   # issue 1780, as ruled: a new result was read, so the CIW says which
   # waveforms stay behind, as after a Direct Plot
   if {$pkept} { catch {ase::ui::plot_stay_say $key {Plot Difference}} }
@@ -24483,12 +24502,16 @@ proc ase::ui::auto_plot {key {why user}} {
     # file picked by path when there is one (`pf`).
     set zrf [expr {$pf ne {} ? $pf : [ase::last_rawfile $key]}]
     set zvc [expr {$pf ne {} ? {} : [ase::last_vcdfiles $key]}]
+    # issue 1987: what the waveforms show before the load (the strips take
+    # the axis of the analysis this press brings them to, below)
+    set was_ {}
+    if {!$run} { catch {set was_ [wviewer::follow_was $key]} }
     if {!$run && $sim_t ni {op {}} && $zrf ne {}} {
       wviewer::hold_release $key
       wviewer::attach_raw $key $zrf $sim_t $zvc
       catch {wviewer::data_from_read $key user}
       # a load that read nothing: the kept traces stay on the run they show
-      wviewer::hold_settle $key
+      if {[wviewer::hold_settle $key]} { catch {wviewer::follow_moved $key $was_} }
     }
     return
   }
