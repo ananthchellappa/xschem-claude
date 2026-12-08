@@ -6414,7 +6414,9 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
            * that are in an autosave file THIS SESSION wrote, the one a way back up will read? The
            * answer go_back() itself acts on: for a level above the one shown, the mark descend
            * recorded for it (xctx->sch_backup_mine[]); for the level shown, what descend would
-           * record now (level_backup_is_mine()); and in both cases the autosave file still there.
+           * record now (level_backup_is_mine()); and in both cases the autosave file still there
+           * (issue 1999: or, for a level above, gone without this process' doing with its bytes
+           * still held by this window, which the way back up then shows: level_holds_edits()).
            * A file some other session left beside a sheet is not named (go_back() does not adopt
            * it either, issue 1715), nor is a sheet whose edits were never written to its autosave
            * file (edited with the autosave off, or in a folder that cannot be written).
@@ -6429,11 +6431,14 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_ResetResult(interp);
             for(i = 0; i <= xctx->currsch; ++i) {
-              int mine = (i < xctx->currsch) ? xctx->sch_backup_mine[i] : level_backup_is_mine();
-              if(mine && xctx->sch[i] &&
-                 backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb)) {
-                Tcl_AppendElement(interp, my_itoa(i));
-              }
+              int held;
+              /* issue 1999: a level above counts by its file or, when the file went without this
+               * process' doing, by the bytes this window kept of it (level_holds_edits(), save.c):
+               * the way back up shows those */
+              if(i < xctx->currsch) held = level_holds_edits(xctx, i);
+              else held = level_backup_is_mine() && xctx->sch[i] &&
+                          backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb);
+              if(held) Tcl_AppendElement(interp, my_itoa(i));
             }
           }
           /* issue 1950: the sheets with unsaved edits that OTHER tabs and windows hold. A netlist
@@ -6447,8 +6452,6 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             int i, l;
             const char *wp;
             Xschem_ctx *ctx;
-            char bak[PATH_MAX];
-            struct stat sb;
             Tcl_Obj *result = Tcl_NewListObj(0, NULL);
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
@@ -6459,8 +6462,7 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
                 Tcl_Obj *entry;
                 if(!ctx->sch[l] || !ctx->sch[l][0]) continue;
                 if(l == ctx->currsch) held = ctx->modified;
-                else held = ctx->sch_backup_mine[l] &&
-                            backup_file_name(bak, S(bak), ctx->sch[l]) && !stat(bak, &sb);
+                else held = level_holds_edits(ctx, l); /* issue 1999: the file, or the bytes kept */
                 if(!held) continue;
                 entry = Tcl_NewListObj(0, NULL);
                 Tcl_ListObjAppendElement(interp, entry, Tcl_NewStringObj(wp ? wp : "", -1));

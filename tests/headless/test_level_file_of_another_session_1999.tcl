@@ -30,6 +30,11 @@
 #       are shown with the mark and the sentence says so. With a real second xschem: both
 #       sessions a level down and Quit Yes here; the other session's File > Save. One xschem:
 #       the file removed behind its back; the file unreadable.
+#   J   both arms: THE CLOSE FROM INSIDE THE BLOCK WHEN THE BENCH'S FILE IS GONE (the other
+#       session's Quit, Yes, removed it): File > Quit Xschem and Ctrl-w ask about the bench
+#       before anything is closed; Cancel, No, Yes, and a Yes whose save is then refused. On a
+#       display: the window's close button, the box of a close, a tab's own close, Quit
+#       pressed in another tab.
 #   W   both arms: THE PRODUCT'S WALKS from the bench that came back (the traversal, Create
 #       device OP .save file, SKY130's Create FET .save file, ASE-L's netlist): refused as the
 #       way down is; nothing is written over the other session's file. On a display: the
@@ -240,6 +245,30 @@ proc two_on_the_bench {{blk 0}} {
   set ::THEIRS {} ; catch {set ::THEIRS [rbin $::TBB]}
   return [expr {$::THEIRS ne {} && $::THEIRS ne $::MINE}]
 }
+
+# THE LEFT DOOR (rows J). This window deletes V1 on the bench and goes down (`prep`); another
+# xschem deletes R1 on the bench, goes down too, and its File > Quit Xschem is answered Yes
+# there: its sheet is in the cell, its save has removed the bench's autosave file, and that
+# process is ended. Ordered by its answer file (other_do), never by a wait. Leaves ::CELL1, the
+# cell as that session saved it. Returns what the disk and this window say then.
+proc other_quit_yes {{prep {fresh ; del V1 ; down x1}}} {
+  uplevel #0 $prep
+  set ::PID [other_xschem $::TB R1 "xschem unselect_all\nxschem select instance \[idx x1\]\nxschem descend\nxschem unselect_all"]
+  set q [other_do {
+    rename ::ask_save ::t_ask ; proc ::ask_save {args} { return yes }
+    rename ::exit ::t_exit ; proc ::exit {args} { return }
+    catch {quit_xschem}
+    rename ::exit {} ; rename ::t_exit ::exit
+    rename ::ask_save {} ; rename ::t_ask ::ask_save
+    list [xschem get currsch] [xschem get modified]
+  }]
+  stop_other $::PID
+  set ::CELL1 [rbin $::TB]
+  return [list $q [saved_has $::TB V1] [saved_has $::TB R1] [bak_names] [at]]
+}
+set LEFT [list {0 0} 1 0 {} {1 blk.sch}]
+# what the disk holds: the cell as the other session saved it (1), and the autosave files
+proc disk {} { return [list [expr {[rbin $::TB] eq $::CELL1}] [bak_names]] }
 
 # THE STAND-INS that record: `Ask Save`, the editor's older box, the alert and the end of
 # xschem. Each question takes the next of ::ANSWERS; with none left: Cancel.
@@ -607,12 +636,14 @@ group G {
   set below [other_do {sheet}]
   set r [press {yes} {quit_xschem}]
   set mine_saved [list [saved_has $::TB V1] [saved_has $::TB R1] [bak_names]]
-  puts "note: G1 (what is left) the other session, still inside its block after that save: xschem get hierarchy_modified answers [other_do {xschem get hierarchy_modified}] and unsaved_levels {[other_do {xschem get unsaved_levels}]}: a Quit or a close pressed there, without going up first, asks nothing about its bench"
+  set counted [other_do {list [xschem get hierarchy_modified] [xschem get unsaved_levels]}]
   set up [other_do {xschem go_back 1 ; sheet}]
   set ask [other_do {proc ::ask_save {args} { incr ::ASKS ; return {} } ; set ::ASKS 0 ; xschem save ; list asked=$::ASKS mark=[xschem get modified]}]
   check "G1 this window and another xschem both edit the bench (V1 gone here, R1 gone there) and both go down; File > Quit Xschem, Yes here: the cell holds this window's edit and the autosave file is removed; THE OTHER SESSION'S way up then shows its OWN bench (V1 there, R1 gone) with its mark, says so, and its File > Save asks first (`Has been changed since opening`)" \
     [list $below $mine_saved $up $ask] \
     [list {1 blk.sch V1=0 R1=1 mark=0 said=} {0 1 {}} {0 tb.sch V1=1 R1=0 mark=1 said=kept} {asked=1 mark=1}]
+  check "G1b and BEFORE it went up, still inside its block with the bench's file gone, the other session counted its bench as a sheet with unsaved edits (xschem get hierarchy_modified, xschem get unsaved_levels): a Quit or a close pressed there asks about it (rows J)" \
+    $counted {1 0}
   stop_other $::PID
 
   # THE OTHER SESSION'S File > Save removes the autosave file under this window
@@ -671,6 +702,106 @@ group G {
   check "G4b and that file is as it was, byte for byte" [kept $::TBB $mine] 1
   xschem save
   check "G4c the cure it names: File > Save writes the bench with its edit into the cell (no V1, R1 there), no mark" [list [saved_has $::TB V1] [saved_has $::TB R1] [xschem get modified]] {0 1 0}
+}
+
+# ── J: THE CLOSE FROM INSIDE THE BLOCK WHEN THE BENCH'S FILE IS GONE ────────────
+# Both sessions a level down; the other session's Quit, Yes: its save removes the bench's
+# autosave file. This window, still inside its block, holds its bench's bytes and nothing else
+# of it. Every door that closes from there counts that bench as a sheet with unsaved edits
+# (level_holds_edits(), save.c) and asks about it before anything is closed.
+group J {
+  set left [other_quit_yes]
+  check "J0 this window deleted V1 on the bench and went down; another xschem deleted R1 there, went down, and its Quit was answered Yes (the cell holds its sheet, the bench's autosave file is gone): this window, still inside its block, counts its bench as a sheet with unsaved edits" \
+    [list $left [xschem get hierarchy_modified] [xschem get unsaved_levels]] [list $LEFT 1 0]
+  set r [press {cancel} {quit_xschem}]
+  set stay [list $::ASKED [ended $r] [at] [xschem get hierarchy_modified] [disk]]
+  xschem go_back 1
+  check "J1 File > Quit Xschem from inside the block then: asked about the bench; Cancel: xschem does not end, the window is where it was, nothing on the disk changed; and the way up by hand still shows the bench with its edit (V1 gone, R1 there) and its mark" \
+    [list $stay [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0]] \
+    [list [list save:tb.sch $END0 {1 blk.sch} 1 {1 {}}] {0 tb.sch} 0 1 1 kept]
+  xschem set_modify 0
+
+  set left [other_quit_yes]
+  set r [press {no} {quit_xschem}]
+  check "J2 the same Quit answered No: asked once, xschem ends, the cell is as the other session saved it and no autosave file is left" \
+    [list $left $::ASKED [ended $r] [disk]] [list $LEFT save:tb.sch $END1 {1 {}}]
+
+  set left [other_quit_yes]
+  set r [press {yes yes} {quit_xschem}]
+  check "J3 the same Quit answered Yes: the walk shows this window's bench and the save asks first (`Has been changed since opening. Save anyway?`: the cell on the disk is the other session's); Yes there: the cell holds THIS window's edit (no V1, R1 there), xschem ends" \
+    [list $left $::ASKED [saved_has $::TB V1] [saved_has $::TB R1] [bak_names] [ended $r]] \
+    [list $LEFT {save:tb.sch save:} 0 1 {} $END1]
+
+  foreach {row second} {J4 no J5 cancel} {
+    set left [other_quit_yes]
+    set r [press [list yes $second] {quit_xschem}]
+    check "$row the same Quit answered Yes and the save's own question answered [expr {$second eq {no} ? {No} : {Cancel}}]: the Quit STOPS, nothing is closed, the cell is as the other session saved it, and the window is on the bench with its edit (V1 gone, R1 there) and its mark" \
+      [list $left $::ASKED [lindex $r 1] [at] [has V1] [has R1] [xschem get modified] [lindex [disk] 0]] \
+      [list $LEFT {save:tb.sch save:} 0 {0 tb.sch} 0 1 1 1]
+    xschem set_modify 0
+  }
+
+  set left [other_quit_yes]
+  set r [press {cancel} {hierarchy_close close}]
+  set stay [list $::ASKED [at] [xschem get hierarchy_modified]]
+  set r [press {no} {hierarchy_close close}]
+  check "J6 Ctrl-w's road from inside the block: asked about the bench BEFORE the walk, so Cancel leaves the window in the block (it used to ask on the bench, after going up, and Cancel left the window there); again, No: the cell is as the other session saved it" \
+    [list $left $stay $::ASKED [disk]] [list $LEFT [list save:tb.sch {1 blk.sch} 1] save:tb.sch {1 {}}]
+  xschem set_modify 0
+
+  if {!$GUI} {
+    puts "skip: J7 J8 J9 J10 J11 the window's close button and a tab's own close ask only on a display"
+  } else {
+    set CLOSE {uplevel #0 [wm protocol . WM_DELETE_WINDOW]}
+    set left [other_quit_yes]
+    set r [press {cancel} $CLOSE]
+    set stay [list $::ASKED [lindex $r 1] [at] [disk]]
+    set r [press {no} $CLOSE]
+    check "J7 the close button of the last window from inside the block: asked about the bench as Quit asks; Cancel: nothing closed, the window where it was; pressed again, No: xschem ends, the cell is as the other session saved it" \
+      [list $left $stay $::ASKED [lindex $r 1] [disk]] \
+      [list $LEFT [list save:tb.sch 0 {1 blk.sch} {1 {}}] save:tb.sch 1 {1 {}}]
+
+    set left [other_quit_yes]
+    set r [press {yes yes} $CLOSE]
+    check "J8 the close button, Yes, and Yes at the save's own question: the cell holds this window's edit (no V1, R1 there), xschem ends" \
+      [list $left $::ASKED [saved_has $::TB V1] [saved_has $::TB R1] [bak_names] [lindex $r 1]] \
+      [list $LEFT {save:tb.sch save:} 0 1 {} 1]
+
+    set left [other_quit_yes]
+    set r [press {cancel} {xschem ask_unsaved}]
+    set stay [list $::ASKED [at] [xschem get hierarchy_modified]]
+    set r [press {ok} {xschem ask_unsaved}]
+    check "J9 the box of a close (`UNSAVED data: want to exit?`) from inside the block names the bench; Cancel leaves the bench's edit held; OK drops it, as answered: nothing is counted any more and the cell is as the other session saved it" \
+      [list $left $stay $::ASKED [xschem get hierarchy_modified] [disk]] \
+      [list $LEFT [list box:tb.sch {1 blk.sch} 1] box:tb.sch 0 {1 {}}]
+
+    # A TAB'S OWN CLOSE: the bench in a second tab, the first tab on another sheet
+    set tab0 $::tabbed_interface
+    if {!$tab0} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
+    set prep {fresh ; xschem load $::LEAF ; set ::ANSWERS {ok ok} ; xschem new_schematic create {} $::TB ; update ; set ::ANSWERS {} ; del V1 ; down x1 ; update}
+    set left [other_quit_yes $prep]
+    set tab [xschem get current_win_path]
+    set r [press {cancel} {xschem exit closewindow}]
+    set stay [list $::ASKED [xschem get current_win_path] [at] [llength [xschem windows]]]
+    set r [press {ok} {xschem exit closewindow}]
+    update
+    check "J10 a tab's own close (File > Close schematic) from inside the block, the bench in a second tab: asked about the bench; Cancel: the tab stays where it was; OK: the tab is closed, xschem goes on, the cell is as the other session saved it" \
+      [list [expr {$tab ne {.drw}}] $left $stay $::ASKED [lindex $r 1] [llength [xschem windows]] [disk]] \
+      [list 1 $LEFT [list box:tb.sch $tab {1 blk.sch} 2] box:tb.sch 0 1 {1 {}}]
+    one_window
+
+    # QUIT PRESSED IN ANOTHER TAB asks about the bench of the tab that is inside the block
+    set left [other_quit_yes $prep]
+    xschem new_schematic switch .drw ; update
+    set r [press {cancel} {quit_xschem}]
+    set stay [list $::ASKED [lindex $r 1] [llength [xschem windows]]]
+    set r [press {yes yes} {quit_xschem}]
+    check "J11 File > Quit Xschem pressed in the OTHER tab: the bench of the tab inside the block is asked about; Cancel: nothing closed; again, Yes and Yes at the save's question: the cell holds that tab's edit (no V1, R1 there), xschem ends" \
+      [list $left $stay $::ASKED [saved_has $::TB V1] [saved_has $::TB R1] [lindex $r 1]] \
+      [list $LEFT [list save:tb.sch 0 2] {save:tb.sch save:} 0 1 1]
+    one_window
+    if {!$tab0} { set ::tabbed_interface 0 ; setup_tabbed_interface ; update }
+  }
 }
 
 # ── W: THE PRODUCT'S WALKS FROM THE BENCH THAT CAME BACK ────────────────────────
@@ -785,7 +916,7 @@ group O {
     [list {save:blk.sch save:tb.sch} 1 1 {} $END1]
 
   if {!$GUI} {
-    puts "skip: O6 O7 O8 O9 O10 a close's box and a second tab need a display"
+    puts "skip: O6 O7 O8 O9 O10 O10b a close's box and a second tab need a display"
   } else {
     fresh ; del V1 ; down x1
     set r [press {ok} {xschem ask_unsaved}]
@@ -835,6 +966,9 @@ group O {
     xschem save ; update
     xschem new_schematic switch .drw ; update
     set ::way_up_file {}
+    set r [press {} {quit_xschem}]
+    check "O10b ...and before its way up the first tab, inside the block, does NOT count the bench (this xschem removed the file itself: the edit it held was replaced by a save, there is nothing to ask about), and File > Quit Xschem there asks nothing, as before" \
+      [list [xschem get hierarchy_modified] [xschem get unsaved_levels] [lindex $r 0] [lindex $r 1]] [list 0 {} {} 1]
     xschem go_back 1 ; update
     check "O10 a second tab of THIS session deleted R1 on the bench and saved it while the first tab was in the block: the first tab's way up reads the saved cell (V1 there, R1 gone), no mark, nothing said (as before)" \
       [list [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0] [bak_names]] \

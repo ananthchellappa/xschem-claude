@@ -133,6 +133,9 @@ Procs: `simulate_runs_under_way`, `run_close_ask`, `quit_xschem` (src/xschem.tcl
 - The autosave file of a sheet above that can no longer be opened (its rights were taken
   away after the `No`): what it holds is not known, so the sheet is asked about a second
   time, with the plain sentence.
+- The autosave file of a sheet above that another xschem's save removes, or that comes back,
+  between the `No` and the second look (issue 1999: such a sheet is asked about while this
+  window holds its bytes): asked about a second time, with the plain sentence.
 - The agreement given with `Stop it and close` in the box `A campaign is running` is for the
   campaign that button stopped, as it is for runs. A campaign that the Campaign form or a
   script starts under a question of the Quit holds that Quit in its own wait until it has

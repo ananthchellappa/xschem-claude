@@ -505,3 +505,157 @@ Item A changed the one condition `if(exists && !mine)` inside `if(on)` of
   write then goes over the other tab's sheet, as today; if it fails, `quiet_walk_refusal`
   answers its own sentence, as today).
 
+
+## The join with items C and H
+
+Made in the merged copy (branch `declutter`, eight items merged), 8 December 2026. Probes and
+logs: `/home/analog/gbs15/R9/J_EC/`. The binary before the change is kept there
+(`xschem.before_join`). No probe started a simulation.
+
+### What is built
+
+**The merged way down and up, read and driven.** git joined the three items' lines by itself
+and the order is the one the three readers wrote:
+- `descend_schematic()` and both arms of `descend_symbol()`: the `sch_backup_mine[]` line,
+  `level_backup_note()` (it only reads the file), the `sch_readonly[]` line,
+  `undo_park_level()`, the level increment, `++level_move_seq`. Nothing writes or touches the
+  level-above file after `undo_park_level()`.
+- `go_back()`: the decrement, `++level_move_seq`, `undo_park_leave()` after the copy of the
+  file name and before the block of `int mine`, no `return` between it and
+  `undo_park_back()` right after the block.
+- Driven with both undo kinds on both arms (`p1_undo.tcl`, logs `p1_gui.log`,
+  `p1_--nogui.log`; the two agree):
+  - one xschem, Delete on the bench, a look into the block and back by `xschem go_back 1`,
+    `xschem go_back 0` and the bare `xschem go_back`: `u` brings the device back, `U` takes
+    it away again;
+  - a real second xschem edits the bench meanwhile: this window's bench comes back from the
+    kept bytes with its `*` and the sentence, the other session's file byte for byte the
+    same, and the undo list is EMPTY (`u` and `U` change nothing; with two edits before the
+    look, the same);
+  - the second xschem saves the bench meanwhile (the file gone): the same, list empty;
+  - one xschem, the file made unreadable: the bench from the kept bytes, and the list is
+    BACK (`u` brings the device back): the file is the one noted, and the bytes shown are
+    the bytes item H compared with the sheet at the way down;
+  - `u` never showed another sheet and never a state the other session's file held.
+- File > Quit Xschem after such a look, on the bench: asked once, `Schematic "tb.sch" has
+  unsaved changes.`; `No` ends xschem with the other session's file, or the cell as the
+  other session saved it, untouched.
+
+**The left door (Open 1), built.** One new function and four callers:
+- new `level_holds_edits(Xschem_ctx *c, int level)` (`src/save.c`, before
+  `level_backup_removed_here()`; prototype in `src/xschem.h`): 1 for a level above that was
+  left with its edits in this window's file when that file is still beside the cell (as it
+  always counted) or is gone and the window still holds its bytes (what
+  `level_backup_replaced()` answers 2 for). A file this process removed itself voids the
+  bytes (`level_backup_removed_here()`), so it does not count.
+- `hierarchy_modified()` (`src/save.c`): its loop asks that function; two locals gone.
+- `ask_drop_unsaved()` (`src/save.c`): the loop that names the levels asks that function;
+  one local gone. `OK` then forgets the bytes with the mark (the lines were there).
+- the dispatcher's `get unsaved_levels` and `get unsaved_elsewhere` (`src/scheduler.c`): a
+  level above asks that function; the level on screen is counted as before.
+- `hierarchy_ask_head` (`src/xschem.tcl`): one condition more (a mark with no sum at either
+  moment gives the plain sentence); the comments of it and of `hierarchy_unsaved_sheets`.
+Nothing else changed: the roads are item C's (every sheet asked before anything is closed)
+and this item's (the walk shows the bytes; the save asks when the cell on the disk changed).
+
+What a designer sees is in issue 1999 ("A close from inside the block when the bench's file
+is gone"). One xschem alone and two tabs of one xschem are as before: rows O of the suite,
+and the new row O10b (a second tab saved the bench: the first tab, inside the block, counts
+nothing and Quit asks nothing).
+
+**Rows** (suite `test_level_file_of_another_session_1999`, group J, a real second xschem
+whose Quit is answered `Yes`; ordered by the other process' answer file, no bare wait):
+G1b (the other session counts its bench before it goes up), J0 (this window counts), J1
+(Quit, Cancel; then the way up by hand shows the edit), J2 (No), J3 (Yes, Yes at the save's
+question: the cell holds this window's edit), J4 and J5 (Yes, then No or Cancel at the
+save's question: the Quit stops, the window on the bench with its edit), J6 (Ctrl-w:
+Cancel leaves the window in the block), and on a display J7 and J8 (the close button), J9
+(the box of a close: Cancel, OK), J10 (a tab's own close), J11 (Quit pressed in another
+tab), O10b. Each reads the cell and the autosave files from the disk.
+Seen red on the binary before the change with the suite's file as it is now, but J6 whose
+Cancel was added after the first red run (`red_nogui.log`, 7 red: G1b, J0 to
+J5; `red_gui.log`, 13 red: G1b, J0 to J11). O10b is green there by design.
+After the change: 54 checks without a display, 72 with one (`green_--nogui.log`,
+`green_gui.log`).
+
+**Quit's look again at the join** (`p2_second_look.tcl`, `p2_gui.log`): the bench answered
+`No` from inside the block, then its file removed before the look again: asked a second
+time with the plain sentence, Cancel leaves all as it was and the way up shows the edit;
+the file gone at the `No` and another file there at the look again: the same; nothing
+changing: asked once.
+
+**A fixture of another suite that the counting uncovered.** `test_quit_asks_first_1978` went
+red on the display arm with the change (rows T6, S1, S2, S4; green on the binary before it,
+`q1978_before_gui.log`, `q1978_after_gui.log`). Its `one_window` closed a tab that was still
+inside a block without going up first; the close was asked about, the stand-in answered
+Cancel, and the tab stayed (on both binaries). The suite's `fresh` then removed the autosave
+files by hand, and from there the tab's bench counts (its file gone without xschem's doing,
+its bytes held), so the next Quit asked about it. That is the behaviour built, met by a
+leftover tab; the product is right and the fixture was not. `one_window` now goes up to the
+top sheet before it closes a tab, as this item's own suite does. After it: 38 checks on a
+display, 23 without (`q1978_fixed_gui.log`, `q1978_fixed_--nogui.log`).
+
+### Runs
+
+Through `tests/headless/run_suites.sh`, one at a time, private Xvfb for the display arm
+(`/home/analog/gbs15/R9/merged_suites.sh`).
+- The merged check, seventeen suites on both arms (`merged.txt`; the first run, before the
+  fixture of the 1978 suite was repaired, is `merged_first.txt`): every line PASS but
+  `test_close_other_window_1720` without a display, which is registered for the display arm
+  alone and skips itself there (the script prints no verdict line for a skip).
+- Nineteen more of the family and the fences on both arms (`more.txt`; the stand-in
+  simulator first in the PATH): `test_hier_close_prompt`, `test_hier_walkup`,
+  `test_edited_sheets_say_it_1950`, `test_ase_netlist_in_block_unsaved_1935`,
+  `test_netlist_holds_window_1924`, `test_drag_abort_backup_1716`,
+  `test_already_open_question_1954`, `test_ase_run_asks_at_close_1979`,
+  `test_ase_campaign_form_and_close_1966`, `test_ase_campaign_stop_and_front_1946`,
+  `test_ase_stopped_run_and_exit_1964`, `test_save_written_beside_and_renamed_1974`,
+  `test_given_up_leaves_no_step_1977`, `test_paste_in_hand_writes_nothing_2005`,
+  `test_reopen_recent`, `test_block_beside_bench_question_1961`, `test_ase_dirty`,
+  `test_ase_saved_results_1705`, `test_registered_banner_1626`: every line PASS but
+  `test_ase_dirty` without a display, which skips itself there.
+- Not run: the other suites that name a close door or a counting getter (the large ASE-L,
+  Calculator, waveform and OP annotation suites), and the full regression (the driver's).
+- The build: no warning on a line this round added (the six warnings are on older lines:
+  `actions.c`, `util.c`, `align_sch_pins_with_sym()` in `save.c`, `token.c`).
+
+### Gaps I know of
+
+- The close button and a tab's close were driven through the scripts the buttons run
+  (`wm protocol . WM_DELETE_WINDOW`, `xschem exit closewindow`, `xschem ask_unsaved`) with
+  stand-ins for the boxes, not by clicks, and not in the user's form (their start line and
+  settings, 1366x768).
+- A separate window's close button (the tabbed interface off) was not driven: it asks
+  through `hierarchy_modified()` and `ask_drop_unsaved()` like row J9.
+- ASE-L's readers of `xschem get unsaved_levels` and `xschem get unsaved_elsewhere`
+  (`ase::unsaved_on_the_way`, `ase::block_edits_refusal`, `ase::run_elsewhere_why`,
+  `ase::edited_elsewhere_say`) now see such a bench: read, not driven. One sentence of
+  `ase::with_design_current` for the autosave off says the edits "are in that sheet's
+  autosave file"; for this bench they are in the window's bytes.
+- `xschem get edit_marks` was not changed: for such a bench the mark is the kind and the
+  window's number alone.
+
+### Findings
+
+None of weight HIGH or MEDIUM in the merged way down and up. LOW:
+- a suite whose reset closes a tab left inside a block without going up first, then removes
+  autosave files by hand, and then presses Quit or reads `xschem get unsaved_elsewhere` or
+  `xschem get hierarchy_modified`, now meets that tab's bench. One was found and repaired
+  (`test_quit_asks_first_1978`); the suites run after it are listed under "Runs" below. A
+  red of that shape in the full regression is the fixture, and the cure is the same loop.
+- after a way up from kept bytes (file another session's, or gone) the undo list is empty,
+  though the sheet shown is the one that was left; item H gives a list back only with the
+  file it noted. Safe; in the Limits.
+
+### What the driver must decide
+
+- The undo list after a way up from kept bytes: empty (as merged), or given back since the
+  bytes are the sheet H compared at the way down.
+- Ctrl-w now asks about such a bench before the walk (it asked on the bench): it follows
+  from the counting; say if the older order is wanted.
+- For the joins still to come: item A changes `carry_check()` (this file's section "For the
+  join with item A"); `level_holds_edits()` must stay beside `level_backup_removed_here()`'s
+  callers: every new place where this process removes an autosave file needs that call, or
+  a level whose edit was saved or thrown away is asked about. Item B's doors of File > Open
+  and the clear ask through `hierarchy_modified()` and `ask_drop_unsaved()` and so count
+  such a bench too.

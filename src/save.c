@@ -7114,6 +7114,30 @@ int level_backup_replaced(int level, const char *cellfile)
   return kept ? 3 : 0;
 }
 
+/* ISSUE 1999: DOES A LEVEL ABOVE THE SHEET ON SCREEN HOLD UNSAVED EDITS? One answer for every
+ * place that counts such a level: hierarchy_modified() and ask_drop_unsaved() below, `xschem get
+ * unsaved_levels` and `xschem get unsaved_elsewhere` (scheduler.c), and through them File > Quit
+ * Xschem, Ctrl-w, the window's close button and a tab's own close. The level was left with its
+ * edits in an autosave file this window wrote (sch_backup_mine[]), and either that file is still
+ * beside the cell, as it always counted, or it is gone WITHOUT THIS PROCESS' DOING and the
+ * window still holds its bytes: the way back up then shows them (level_backup_replaced(),
+ * reason 2), so there is an edit to lose. Counted by the file alone, a Quit or a close pressed
+ * from inside the block asked nothing about such a bench once another xschem had saved or
+ * closed the cell, and the bench's edit went with the window.
+ * A file this process removed itself (a save in a tab, a discard) does not count: its removal
+ * voids the bytes (level_backup_removed_here()), and that edit is saved or thrown away
+ * already. Reads only. */
+int level_holds_edits(Xschem_ctx *c, int level)
+{
+  char bak[PATH_MAX];
+  struct stat sb;
+  if(!c || level < 0 || level >= c->currsch || level >= CADMAXHIER) return 0;
+  if(!c->sch_backup_mine[level] || !c->sch[level] ||
+     !backup_file_name(bak, S(bak), c->sch[level])) return 0;
+  if(!stat(bak, &sb)) return 1;
+  return c->sch_backup_known[level] && c->sch_backup_copy[level] != NULL;
+}
+
 /* THIS PROCESS HAS REMOVED THE AUTOSAVE FILE `bak` (a save in a tab, a discard, a clear): the
  * note every tab or window keeps of it for a level above is void, and so are the bytes. That
  * tab's way up then finds no file and reads the saved cell, as it always did inside one
@@ -8340,8 +8364,6 @@ int walk_carry_check(const char *verb)
 int hierarchy_modified(void)
 {
   int i;
-  char bak[PATH_MAX];
-  struct stat sb;
   if(xctx->modified) return 1;
   /* issue 1959: THE SETTING IS NOT ASKED HERE ANY MORE. A level above is counted by the record
    * the way down made (sch_backup_mine[]: the file is this window's and held the sheet's edits
@@ -8350,9 +8372,7 @@ int hierarchy_modified(void)
    * every close that asks through it (the window's close button, a tab's, a second window's,
    * `xschem exit`) dropped the sheet above with no question, its edit left only in the file. */
   for(i = 0; i < xctx->currsch; i++) {
-    if(xctx->sch_backup_mine[i] &&
-       xctx->sch[i] && backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb))
-      return 1;
+    if(level_holds_edits(xctx, i)) return 1; /* issue 1999: the file, or the bytes this window kept */
   }
   return 0;
 }
@@ -8495,7 +8515,6 @@ int ask_drop_unsaved(void)
   char bak[PATH_MAX];
   char named[CADMAXHIER]; /* 1 for each level above the one on screen that the question names */
   int named_cur = 0;      /* 1 when it names the level on screen */
-  struct stat sb;
   int i, ok;
   Xschem_ctx *asked = xctx;
 
@@ -8507,8 +8526,9 @@ int ask_drop_unsaved(void)
   /* issue 1959: whatever `autosave_backup` says now, as hierarchy_modified() counts them */
   {
     for(i = xctx->currsch - 1; i >= 0; --i) {
-      if(xctx->sch_backup_mine[i] && xctx->sch[i] &&
-         backup_file_name(bak, S(bak), xctx->sch[i]) && !stat(bak, &sb)) {
+      /* issue 1999: also a level whose file went without this process' doing and whose bytes
+       * this window still holds (level_holds_edits()): OK drops those bytes, as answered */
+      if(level_holds_edits(xctx, i)) {
         named[i] = 1;
         if(msg) my_strcat(_ALLOC_ID_, &msg, ", ");
         my_strcat(_ALLOC_ID_, &msg, get_cell_w_ext(xctx->sch[i], 0));

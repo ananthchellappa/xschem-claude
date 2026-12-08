@@ -19370,7 +19370,8 @@ proc hierarchy_close {action} {
 # Issue 1978. The sheets of the current window that hold unsaved edits, the one on screen
 # first, then upwards: a list of {level file}. The one on screen counts when it reads
 # modified; one above it when its edits are in an autosave file this window left on its way
-# down (`xschem get unsaved_levels`, what `xschem get hierarchy_modified` counts). Reads only.
+# down, or in the bytes the window kept of that file when it went without this xschem's doing
+# (`xschem get unsaved_levels`, what `xschem get hierarchy_modified` counts). Reads only.
 proc hierarchy_unsaved_sheets {} {
   set cur [xschem get currsch]
   set me [xschem get current_win_path]
@@ -19484,7 +19485,9 @@ proc hierarchy_ask {action {old {}}} {
 #     since the No (hierarchy_level_moves). A way down and back up loads the sheet again and
 #     moves the count with nothing edited, so after one the sentence is the plain one;
 #   a sheet above (`file`): what its autosave file holds is not what it held. A file that
-#     cannot be opened (its sum reads `?`) tells nothing: the plain sentence.
+#     cannot be opened (its sum reads `?`) tells nothing: the plain sentence. Nor does a file
+#     that is gone at either moment (no sum): since issue 1999 such a sheet is asked about
+#     when this window still holds its bytes, and the sheet itself has not changed.
 # Everywhere else the question reads as it always did.
 proc hierarchy_ask_head {old level file cell} {
   set plain "Schematic \"$cell\" has unsaved changes."
@@ -19497,7 +19500,8 @@ proc hierarchy_ask_head {old level file cell} {
   if {[lindex $was 0] eq {edits}} {
     if {![dict exists $old moves,$level]
         || [dict get $old moves,$level] ne [hierarchy_level_moves]} { return $plain }
-  } elseif {[lindex $was 2] eq [lindex $now 2] || [lindex $was 2] eq {?} || [lindex $now 2] eq {?}} {
+  } elseif {[lindex $was 2] eq [lindex $now 2] || [lindex $was 2] eq {?} || [lindex $now 2] eq {?}
+            || [lindex $was 2] eq {} || [lindex $now 2] eq {}} {
     return $plain
   }
   return "Schematic \"$cell\" has changed since you answered No for it."

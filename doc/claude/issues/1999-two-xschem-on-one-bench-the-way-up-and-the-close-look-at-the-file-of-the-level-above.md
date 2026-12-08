@@ -112,6 +112,28 @@ A Quit or Ctrl-w that was answered `Yes` for that bench stops there, on the benc
 sentence in the alert a stopped close uses, headed `Quit stopped.` (or `Close stopped.`):
 there is nothing to save, and xschem does not end over it.
 
+**A close from inside the block when the bench's file is gone** (another xschem saved the
+bench, or its Quit was answered `Yes`, while this window was in the block). The window holds
+its bench's bytes and nothing else of it, and every door that closes counts that bench as a
+sheet with unsaved edits and asks about it before anything is closed:
+
+- File > `Quit Xschem`, the close button of the last window and Ctrl-w ask, from inside the
+  block, `Schematic "tb.sch" has unsaved changes.` / `Save changes before quitting?` (Ctrl-w:
+  `before closing?`). `Cancel` leaves the window in the block and the bench's edit held.
+  `No` drops the edit; the cell on the disk stays as the other session saved it. `Yes` walks
+  up, which shows this window's bench from the bytes, and saves it; since the cell on the
+  disk is the other session's, the save asks first (`Has been changed since opening.` /
+  `Save anyway?`): `Yes` there writes this window's sheet into the cell, `No` or `Cancel`
+  there STOPS the Quit with nothing closed, the window on the bench with its edit and its
+  `*`, the cell as the other session saved it.
+- A tab's own close (File > `Close schematic` with another tab open) and a separate window's
+  close button ask `tb.sch: UNSAVED data: want to exit?`, as they ask about any edited sheet
+  above: `Cancel` leaves the tab as it was, `OK` closes it and the edit goes, as answered.
+- Quit pressed in another tab asks about that bench too.
+
+A file this xschem removed itself (a save in another tab, a discard) does not count: that
+edit is saved or thrown away already, and nothing is asked about it, as before.
+
 **One xschem with two tabs is as before**: a second tab that writes the bench's file keeps it
 this session's (the first tab's way up reads it), and a second tab that saves the bench removes
 the file itself, so the first tab's way up reads the saved cell, with nothing said. With nobody
@@ -129,14 +151,22 @@ from such a tab is refused in words about the other tab (issue 1992).
 
 ## Limits
 
-- QUIT AND A TAB'S CLOSE FROM INSIDE THE BLOCK DO NOT ASK ABOUT A BENCH WHOSE FILE IS GONE.
-  They count a level above by its autosave file on the disk. When another session's save has
-  removed that file, File > `Quit Xschem` and a tab's close button pressed from inside the
-  block ask nothing about the bench, and its edit goes with the bytes this window kept (as
-  before this issue; the suite's `note:` line G1 measures what they count). Ctrl-w is
-  different: it walks up first, the bench comes back with its edit, and it asks (`"tb.sch"
-  has unsaved changes. Save changes before closing?`, then `Has been changed since opening.
-  Save anyway?`); `Yes` at both keeps the edit. Open 1.
+- The close from inside the block asks about a bench whose file is gone only while this
+  window holds the bench's bytes. A level whose file this window could not vouch for at the
+  way down has none (below), and is not asked about, as before.
+- Ctrl-w from inside the block now asks about such a bench BEFORE it walks up, as Quit does
+  (it used to ask on the bench, after the walk, and a `Cancel` there left the window on the
+  bench).
+- At Quit's look again (issue 1998): a bench above answered `No` whose autosave file goes, or
+  comes, before the look again is asked about a second time, with the plain sentence
+  (`has unsaved changes.`): the sheet itself did not change.
+- After a way up that shows the bench from the kept bytes because the file was another
+  session's or gone, the bench's undo list is empty (issue 2008 gives a list back only with
+  the file it noted): `u` does nothing there. After a file that could not be read the list
+  is back, and `u` undoes the last edit of the bench.
+- ASE-L's questions about sheets with unsaved edits above or in other tabs (`xschem get
+  unsaved_levels`, `xschem get unsaved_elsewhere`) now name such a bench too. Read in the
+  code, not driven through the session window.
 - After such a way up this window's edits of the bench are on the screen and in no file,
   until its next edit or save: a crash in between loses them. Beside another session's file
   an edit there is written over that file, and a save there removes it (both older: two
@@ -180,9 +210,10 @@ from such a tab is refused in words about the other tab (issue 1992).
 
 ## Open (the user's to decide)
 
-1. Quit and a tab's close from inside the block when the bench's file is gone (Limits): they
-   ask nothing and the bench's edit goes. Count a level by the bytes this window keeps as well
-   as by the file, so that they ask about it; or leave it.
+1. Quit, the close button, Ctrl-w and a tab's close from inside the block when the bench's
+   file is gone: they ask about the bench, counting a level by the bytes this window keeps
+   as well as by the file (built). The alternative: they ask nothing and the bench's edit
+   goes with the window, as before this issue.
 2. What the way up shows when the file is not there to be taken: this window's own bench from
    the kept bytes (built). The alternatives: the cell as saved with a sentence that the edit
    is gone; or a way up that is refused.
@@ -204,4 +235,5 @@ from such a tab is refused in words about the other tab (issue 1992).
 
 `tests/headless/test_level_file_of_another_session_1999.tcl` (both arms; the other xschem is a
 real one, still running; the rows of a close's box, of tabs and of what the status line and
-the Command window show need a display).
+the Command window show need a display). Rows J are the close from inside the block when the
+bench's file is gone.

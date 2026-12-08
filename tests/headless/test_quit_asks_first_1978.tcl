@@ -136,6 +136,12 @@ proc one_window {} {
     set p [lindex $w 0]
     if {$p eq {.drw}} continue
     catch {xschem new_schematic switch $p {} 0}
+    # up to its top sheet first: a tab left inside a block holds the marks of the sheets above
+    # and, since issue 1999, their bytes: its close is then asked about and the stand-in
+    # answers Cancel, the tab stays, and once the autosave files are removed below (fresh)
+    # the next Quit asks about that tab's bench (row T6 after row W3)
+    set guard 0
+    while {![catch {xschem get currsch} l] && $l > 0 && [incr guard] < 20} { catch {xschem set_modify 0} ; catch {xschem go_back 0} }
     catch {xschem set_modify 0}
     catch {xschem new_schematic destroy $p {} 0}
   }
