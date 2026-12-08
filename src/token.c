@@ -185,6 +185,44 @@ void text_unworked_forget(int what)
   tcleval(what == -1 ? "text_unworked_drop sheet" : "text_unworked_drop window");
 }
 
+/* ISSUE 1989: A NETLIST IS BEING WRITTEN (netlist_unworked_begin() to netlist_unworked_end()),
+ * and how many devices of it have a line that could not be worked out (netlist_unworked_note()). */
+static int netlist_unworked_on = 0;
+static int netlist_unworked_n = 0;
+static int netlist_unworked_ever = 0; /* 1 once a device was noted in this session */
+static int netlist_unworked_quiet = 0; /* the netlist under way is a tool's own, not one a hand asked for */
+static int format_uses_token(const char *format, const char *tok);
+
+/* ISSUE 1989: is the netlist line of this instance worked out from the attribute `attr`, in the
+ * format the netlist under way is written in? The attribute names are the element printers'
+ * own (print_spice_element() through resolve_netlist_format(), print_spectre_element(),
+ * print_vhdl_primitive(), print_verilog_primitive()); tEDAx evaluates nothing. Asked by
+ * text_unworked_say() alone, and only while a netlist is written. */
+static int netlist_unworked_reads(int inst, const char *attr)
+{
+  const char *plain, *f;
+  int r = 0;
+  char *format = NULL;
+
+  if(!xctx || inst < 0 || inst >= xctx->instances || !attr || xctx->inst[inst].ptr < 0) return 0;
+  if(xctx->netlist_type == CAD_SPICE_NETLIST) plain = "format";
+  else if(xctx->netlist_type == CAD_SPECTRE_NETLIST) plain = "spectre_format";
+  else if(xctx->netlist_type == CAD_VHDL_NETLIST) plain = "vhdl_format";
+  else if(xctx->netlist_type == CAD_VERILOG_NETLIST) plain = "verilog_format";
+  else return 0;
+  f = xctx->format ? xctx->format : plain;
+  my_strdup(_ALLOC_ID_, &format, get_tok_value(xctx->inst[inst].prop_ptr, f, 2));
+  if(!xctx->tok_size)
+    my_strdup(_ALLOC_ID_, &format, get_tok_value(xctx->sym[xctx->inst[inst].ptr].prop_ptr, f, 2));
+  if(!xctx->tok_size && strcmp(f, plain))
+    my_strdup(_ALLOC_ID_, &format, get_tok_value(xctx->inst[inst].prop_ptr, plain, 2));
+  if(!xctx->tok_size && strcmp(f, plain))
+    my_strdup(_ALLOC_ID_, &format, get_tok_value(xctx->sym[xctx->inst[inst].ptr].prop_ptr, plain, 2));
+  if(format && strstr(format, "tcleval(") == format && format_uses_token(format, attr)) r = 1;
+  my_free(_ALLOC_ID_, &format);
+  return r;
+}
+
 /* ISSUE 1972: THE EDITOR SAYS SO WHEN A TEXT CANNOT BE WORKED OUT. Called by translate() after
  * a tcl_hook2() that failed (tcl_hook2_unworked holds the text as it was handed to Tcl). The
  * text is drawn as before (nothing), and the netlist is what it was: nothing here changes what
@@ -240,6 +278,16 @@ static void text_unworked_say(int inst)
       p = q;
     }
     my_free(_ALLOC_ID_, &toks);
+  }
+  /* issue 1989: ONE SENTENCE FOR ONE PRESS. While a netlist is written, a device whose netlist
+   * line reads this attribute is said by the netlist's own sentence (netlist_unworked_note()),
+   * which names the same value and the same cure: this one is neither said nor noted here, and
+   * comes when the sheet is next drawn. */
+  if(netlist_unworked_on && attr && netlist_unworked_reads(inst, attr)) {
+    my_free(_ALLOC_ID_, &text);
+    my_free(_ALLOC_ID_, &attr);
+    my_free(_ALLOC_ID_, &value);
+    return;
   }
   /* said already? The cause is the attribute and its value where one was found (a symbol with
    * two texts that read the same attribute, as the sky130 resistors' R= and ns=, says it once),
@@ -306,6 +354,187 @@ static void text_unworked_say(int inst)
   my_free(_ALLOC_ID_, &value);
   my_free(_ALLOC_ID_, &msg);
   my_free(_ALLOC_ID_, &brief);
+}
+
+/* ISSUE 1989: A DEVICE WHOSE NETLIST LINE CANNOT BE WORKED OUT IS SAID IN THE NETLIST AND AT THE
+ * NETLIST. An element line that starts with `tcleval(` is handed to Tcl whole, as the texts of
+ * a symbol are (tcl_hook2()); a value with a brace that has no partner (ns=3} of a sky130
+ * resistor, in the sheet's file or set by a script) stops that before anything runs, the line
+ * came out empty and the device was missing from the netlist with nothing said.
+ *
+ * netlist_unworked_note() is called (through netlist_unworked_hook()) by the element
+ * printers that evaluate their line (print_spice_element(), print_spectre_element(),
+ * print_vhdl_primitive(), print_verilog_primitive()) for a line Tcl could not take, and for a
+ * line whose script raised an error (written as `?`, as before). It writes ONE comment line
+ * where the device's line should be (`lead` is the format's comment leader) that names the
+ * instance, the attribute and the value, and, while a netlist is written, notes the device for
+ * the netlist's one sentence (the Tcl proc netlist_unworked_note, src/xschem.tcl).
+ * A line that Tcl could work out is written exactly as before: nothing here runs then.
+ *
+ * netlist_unworked_begin() and netlist_unworked_end() stand around the netlister at its
+ * doors (the `netlist` command, the key of the current level's netlist, the command line's
+ * -n). `quiet` is for a netlist a tool writes for itself (`netlist -keep_symbols` or
+ * `-internal`: the OP save cards' scratch netlist right after ASE-L's own, Find's): its file
+ * gets the comment, and nothing is said or kept, or one press said the sentence twice.
+ * The end says ONE sentence for the netlist, with a count when several devices are
+ * missing (the Tcl proc netlist_unworked_end: Command window and terminal), and a short form
+ * on the status line. Nothing is kept for later: a door that uses the netlist asks its FILE
+ * (the proc netlist_unworked_file_why reads the comments back). Free until the first such device
+ * of the session. */
+void netlist_unworked_begin(int quiet)
+{
+  netlist_unworked_on = 1;
+  netlist_unworked_quiet = quiet;
+  netlist_unworked_n = 0;
+  if(netlist_unworked_ever && interp) tcleval("netlist_unworked_begin");
+}
+
+void netlist_unworked_end(void)
+{
+  char *brief = NULL;
+  const char *b;
+
+  if(!netlist_unworked_on) return;
+  netlist_unworked_on = 0;
+  if(!netlist_unworked_ever || !xctx || !interp) return;
+  if(netlist_unworked_quiet) { /* a tool's own netlist: the comment is in its file, nothing is said or kept */
+    netlist_unworked_n = 0;
+    tcleval("netlist_unworked_begin");
+    return;
+  }
+  tclsetvar("netlist_unworked(top)", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+  tcleval("netlist_unworked_end");
+  if(netlist_unworked_n > 0) {
+    b = tclgetvar("netlist_unworked(brief)");
+    if(b && b[0]) {
+      my_strdup2(_ALLOC_ID_, &brief, b);
+      statusmsg_hold(brief, 1);
+      my_free(_ALLOC_ID_, &brief);
+    }
+  }
+  netlist_unworked_n = 0;
+}
+
+static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const char *line, int raised)
+{
+  char shown[160];
+  char *toks = NULL, *attr = NULL, *value = NULL;
+  char *text = NULL; /* a copy: tcl_hook2() frees its note at its next call */
+  char *p, *q;
+  const char *v;
+  const char *name = "?";
+  size_t n;
+
+  if(!xctx || !line || !fd) return;
+  my_strdup2(_ALLOC_ID_, &text, line);
+  if(inst >= 0 && inst < xctx->instances && xctx->inst[inst].instname && xctx->inst[inst].instname[0])
+    name = xctx->inst[inst].instname;
+  /* which attribute of the instance holds the stray brace: one whose value is in the failed line */
+  if(inst >= 0 && inst < xctx->instances && xctx->inst[inst].prop_ptr) {
+    my_strdup(_ALLOC_ID_, &toks, list_tokens(xctx->inst[inst].prop_ptr, 0));
+    p = toks;
+    while(p && *p) {
+      while(*p == ' ' || *p == '\t' || *p == '\n') ++p;
+      if(!*p) break;
+      q = p;
+      while(*q && *q != ' ' && *q != '\t' && *q != '\n') ++q;
+      if(*q) { *q = '\0'; ++q; }
+      v = get_tok_value(xctx->inst[inst].prop_ptr, p, 2); /* 2: the value as held, not run */
+      if(v && v[0] && text_unworked_stray(v) && strstr(text, v)) {
+        my_strdup(_ALLOC_ID_, &attr, p);
+        my_strdup(_ALLOC_ID_, &value, v);
+        break;
+      }
+      p = q;
+    }
+    my_free(_ALLOC_ID_, &toks);
+  }
+  /* A line whose script raised an error (written as `?`) is said only where a value with a
+   * stray brace is the cause. A line that fails for another reason (a variable of the PDK that
+   * is not set: the corner's .lib line) is written as before and nothing is said: see the
+   * issue file, Open. */
+  if(raised && !attr) {
+    my_free(_ALLOC_ID_, &text);
+    return;
+  }
+  /* the value as shown: ONE line (a comment must stay a comment), cut at a whole letter */
+  shown[0] = '\0';
+  if(attr) {
+    my_strncpy(shown, value, S(shown) - 4);
+    n = strlen(value);
+    if(n > S(shown) - 5) {
+      size_t len = strlen(shown), k = len, need;
+      unsigned char lead_byte;
+      while(k > 0 && ((unsigned char)shown[k - 1] & 0xC0) == 0x80) --k;
+      if(k > 0) {
+        lead_byte = (unsigned char)shown[k - 1];
+        need = lead_byte < 0x80 ? 1 : (lead_byte & 0xE0) == 0xC0 ? 2 : (lead_byte & 0xF0) == 0xE0 ? 3 : 4;
+        if(k - 1 + need > len) shown[k - 1] = '\0';
+      }
+      strcat(shown, "...");
+    }
+    for(p = shown; *p; ++p) if(*p == '\n' || *p == '\t' || *p == '\r') *p = ' ';
+  }
+  /* THE COMMENT'S WORDS ARE TCL'S (the proc netlist_unworked_comment, src/xschem.tcl), beside the
+   * proc that reads them back from a netlist's file (netlist_unworked_read): one marker for
+   * the two, and no brace and no quote in the line, whatever the value holds (src/break.awk
+   * turns a switch at each of them for the rest of the netlist). */
+  if(!interp) {
+    my_free(_ALLOC_ID_, &text);
+    my_free(_ALLOC_ID_, &attr);
+    my_free(_ALLOC_ID_, &value);
+    return;
+  }
+  tclsetvar("netlist_unworked(cell)",
+    get_cell_w_ext(xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "", 0));
+  tclsetvar("netlist_unworked(inst)", name);
+  tclsetvar("netlist_unworked(attr)", attr ? attr : "");
+  tclsetvar("netlist_unworked(value)", shown);
+  fprintf(fd, "%s %s\n", lead, tcleval("netlist_unworked_comment"));
+  if(netlist_unworked_on) {
+    char num[40];
+    char *cause = NULL;
+
+    ++netlist_unworked_n;
+    netlist_unworked_ever = 1;
+    /* ONE CAUSE, ONE SENTENCE: the device and its value count as said for issue 1972's record
+     * too (the proc netlist_unworked_note enters them), so another walk of the same press, or
+     * a later draw, does not say the same value again as a text that is not drawn. The
+     * forgets of that record (text_unworked_forget()) run from now on. */
+    text_unworked_any = 1;
+    my_snprintf(num, S(num), "%d", xctx->window_number);
+    tclsetvar("netlist_unworked(win)", num);
+    tclsetvar("netlist_unworked(sheet)", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+    if(attr) my_mstrcat(_ALLOC_ID_, &cause, attr, "=", value, NULL);
+    tclsetvar("netlist_unworked(cause)", cause ? cause : "");
+    if(cause) my_free(_ALLOC_ID_, &cause);
+    tcleval("netlist_unworked_note");
+  }
+  my_free(_ALLOC_ID_, &text);
+  my_free(_ALLOC_ID_, &attr);
+  my_free(_ALLOC_ID_, &value);
+}
+
+/* ISSUE 1989: the element printers' tcl_hook2(). The answer is tcl_hook2()'s own, untouched (a
+ * static buffer of tcl_hook2(): nothing below calls it again). Two ways a line is not worked
+ * out: Tcl could not take the text at all (a brace without its partner: tcl_hook2_unworked,
+ * the answer is empty), or the script in it raised an error, which tclpropeval2 catches and
+ * answers as a line `?` (it leaves Tcl's words in ::tclpropeval2_err; the variable is unset
+ * here before the call, so what is read after it is this call's; said only where a value
+ * with a stray brace is the cause, netlist_unworked_note()). Either way a comment is written
+ * first; what was written before follows it as before. */
+static const char *netlist_unworked_hook(FILE *fd, int inst, const char *lead, const char *line)
+{
+  const char *res;
+  int ev = line && strstr(line, "tcleval(") == line;
+
+  if(ev && interp) Tcl_UnsetVar(interp, "tclpropeval2_err", TCL_GLOBAL_ONLY);
+  res = tcl_hook2(line);
+  if(!ev || !interp) return res;
+  if(tcl_hook2_unworked) netlist_unworked_note(fd, inst, lead, line, 0);
+  else if(res && !strcmp(res, "?\n") && Tcl_GetVar(interp, "tclpropeval2_err", TCL_GLOBAL_ONLY))
+    netlist_unworked_note(fd, inst, lead, line, 1);
+  return res;
 }
 
 int is_generator(const char *name)
@@ -1553,7 +1782,8 @@ static void print_vhdl_primitive(FILE *fd, int inst) /* netlist  primitives, 200
           }
         }
       }
-      my_strdup2(_ALLOC_ID_, &result, tcl_hook2(result)); /* tcl evaluation if tcleval(....) */
+      /* tcl evaluation if tcleval(....); issue 1989: a comment where it cannot be worked out */
+      my_strdup2(_ALLOC_ID_, &result, netlist_unworked_hook(fd, inst, "--", result));
       if(is_expr(result)) {
         my_strdup2(_ALLOC_ID_, &result, eval_expr(result));
       }
@@ -4885,7 +5115,8 @@ int print_spice_element(FILE *fd, int inst)
   /* if result is like: 'tcleval(some_string)' pass it thru tcl evaluation so expressions
    * can be calculated */
   if(result) {
-     my_strdup(_ALLOC_ID_, &result, tcl_hook2(result));
+     /* issue 1989: a line that cannot be worked out gets a comment in its place */
+     my_strdup(_ALLOC_ID_, &result, netlist_unworked_hook(fd, inst, "*", result));
   }
   if(is_expr(result)) {
     my_strdup2(_ALLOC_ID_, &result, eval_expr(result));
@@ -5278,7 +5509,8 @@ int print_spectre_element(FILE *fd, int inst)
   /* if result is like: 'tcleval(some_string)' pass it thru tcl evaluation so expressions
    * can be calculated */
   if(result) {
-     my_strdup(_ALLOC_ID_, &result, tcl_hook2(result));
+     /* issue 1989: a line that cannot be worked out gets a comment in its place */
+     my_strdup(_ALLOC_ID_, &result, netlist_unworked_hook(fd, inst, "//", result));
   }
   if(is_expr(result)) {
     my_strdup2(_ALLOC_ID_, &result, eval_expr(result));
@@ -5928,7 +6160,8 @@ static void print_verilog_primitive(FILE *fd, int inst) /* netlist switch level 
           }
         }
       }
-      my_strdup2(_ALLOC_ID_, &result, tcl_hook2(result)); /* tcl evaluation if tcleval(....) */
+      /* tcl evaluation if tcleval(....); issue 1989: a comment where it cannot be worked out */
+      my_strdup2(_ALLOC_ID_, &result, netlist_unworked_hook(fd, inst, "//", result));
       if(is_expr(result)) {
         my_strdup2(_ALLOC_ID_, &result, eval_expr(result));
       }

@@ -23111,6 +23111,19 @@ proc ase::ui::nocards_show {key} {
   set stale {}
   catch {set stale [ase::ui::runstale_why $key]}
   if {$stale ne {}} { set show [expr {$show eq {} ? $stale : "$show\n$stale"}] }
+  ## issue 1989: THIS session's netlist FILE lacks a device whose line could not be worked
+  ## out (ase::ui::netlist_lacks_why: the file `Run` simulates is asked for the comment the
+  ## netlister left in it). A notice of the same kind (the netlist is written, the run goes
+  ## on), on the same line, by the same rule: asked here every time, so it is true in a new
+  ## xschem, after another netlist of the sheet into another file, and in a second session
+  ## window; a session with no netlist has no such notice. The next netlist into that file
+  ## that holds every device ends it. An open Campaign form follows it (below).
+  set unw {}
+  catch {set unw [ase::ui::netlist_lacks_why $key]}
+  if {$unw ne {}} { set show [expr {$show eq {} ? $unw : "$show\n$unw"}] }
+  variable lackswas
+  set hadunw [expr {[info exists lackswas($key)] ? $lackswas($key) : {}}]
+  set lackswas($key) $unw
   if {$show ne {}} {
     ## THE JOIN OF THE SIXTH ROUND -- A NOTICE NEVER TAKES A REFUSAL'S PLACE. Every
     ## lift and every change of the status takes the line down before it asks
@@ -23132,8 +23145,33 @@ proc ase::ui::nocards_show {key} {
   }
   ## issue 1947: an open Campaign form follows the notice both ways, when it
   ## comes and when it goes (ase::ui::camp_note_notice)
-  if {$why ne $had} { catch {ase::ui::camp_note_notice $key} }
+  if {$why ne $had || $unw ne $hadunw} { catch {ase::ui::camp_note_notice $key} }
   return $show
+}
+# ISSUE 1989 -- THE NETLIST FILE IS ASKED. What the netlist this session's `Run`
+# simulates says it lacks (a device whose line could not be worked out left a
+# comment there: netlist_unworked_file_why, src/xschem.tcl), in the words of
+# `form` (long: the whole sentence; campaign, results, export: the lines of
+# the Campaign form's note, of Campaign Results and of Export for Optimizer),
+# or {} for a session with no netlist and for a netlist that holds every
+# device. Asked by every door that uses the netlist, at the moment it uses it.
+namespace eval ase::ui { variable lackswas ; array set lackswas {} }
+#
+# THE FILE IS NAMED HERE WITHOUT MAKING ITS FOLDER. ase::run_netlist_file goes
+# through ase::rundir, which makes a run directory that is not there (and, for
+# the default one, can raise a box when it cannot): right at a run, wrong at a
+# window's opening and at every change of a status, which is when this is
+# asked. So: the state's own run directory, else the netlist folder as it is
+# set now, else the default one; a folder that is not there holds no netlist.
+proc ase::ui::netlist_lacks_why {key {form long}} {
+  set st [ase::session_state $key]
+  set design [ase::state_get $st design]
+  if {$design eq {} || ![dict exists $design cell]} { return {} }
+  set rd [ase::state_get $st rundir]
+  if {$rd eq {} && [info exists ::netlist_dir]} { set rd $::netlist_dir }
+  if {$rd eq {} && [info exists ::USER_CONF_DIR]} { set rd [file join $::USER_CONF_DIR simulations] }
+  if {$rd eq {} || ![file isdirectory $rd]} { return {} }
+  return [::netlist_unworked_file_why [file join [file normalize $rd] [dict get $design cell].spice] $form]
 }
 # ISSUE 1950 -- THE NOTICE OF A `Run` THAT WENT AHEAD WITHOUT A BLOCK'S UNSAVED
 # EDITS. `runstale(<key>)` is set by ase::ui::do_run_existing when the run it
@@ -23292,6 +23330,8 @@ proc ase::ui::nocards_again {key} {
     set up x ; set sup {}
     catch {set up [ase::ui::status_why_up $key]}
     catch {set sup [ase::cosim_supply_why $key]}
+    ## issue 1989: and the netlist file of a session window that is just opening
+    if {$sup eq {}} { catch {set sup [ase::ui::netlist_lacks_why $key]} }
     if {$up ne {} || $sup eq {}} { return 0 }
   }
   ase::ui::nocards_show $key
@@ -25909,6 +25949,15 @@ proc ase::ui::optexport {key} {
   foreach wn [dict get $r warnings] {
     catch {::ase::echo "ase: Export for Optimizer: $wn" note}
   }
+  ## issue 1989: the LAST line says when the deck that was EXPORTED lacks a device (the export
+  ## writes a netlist of its own into its deck, the first of the files it names; the
+  ## session's netlist file is another file and may be older or newer than the sheet)
+  set lacks {}
+  catch {
+    set lacks [::netlist_unworked_file_why \
+      [file join [dict get $r dir] [lindex [dict get $r files] 0]] export]
+  }
+  if {$lacks ne {}} { catch {::ase::echo "ase: Export for Optimizer: $lacks" note} }
 }
 
 proc ase::ui::do_run_existing {key} {
@@ -25954,6 +26003,13 @@ proc ase::ui::do_run_existing {key} {
     if {$saved} { catch {set told [ase::ui::runsaved_ask $key 1]} ; if {$told eq {}} { set told $stale } }
     catch {::ase::echo $told note}
   }
+  ## ISSUE 1989: `Run` OF A NETLIST WRITTEN EARLIER THAT LACKS A DEVICE SAYS SO (the
+  ## file is asked: the netlist may be another xschem's, or older than another
+  ## netlist of the sheet): the sentence in the Command window, and the notice
+  ## over the status bar at the change of the status just below
+  set lacks {}
+  catch {set lacks [ase::ui::netlist_lacks_why $key]}
+  if {$lacks ne {}} { catch {::ase::echo $lacks note} }
   ase::ui::run_started $key $id
 }
 
@@ -27687,6 +27743,13 @@ proc ase::ui::camp_note {key {st {}}} {
   set nc {}
   catch {set nc [ase::op_cards_unsaved_note [ase::ui::design_path $key]]}
   if {$nc ne {}} { set lines [linsert $lines $nref $nc] }
+  ## ISSUE 1989: and a netlist that lacks a device whose line could not be worked
+  ## out (the session's netlist file is asked, ase::ui::netlist_lacks_why): every
+  ## point would run, and has run, without it. Asked at every repaint of the
+  ## note; ase::ui::nocards_show repaints it when the answer changes.
+  set nu {}
+  catch {set nu [ase::ui::netlist_lacks_why $key campaign]}
+  if {$nu ne {}} { set lines [linsert $lines $nref $nu] }
   ## ISSUE 1928: with no axis the sentence that names the cure is ALWAYS there
   ## (it used to give way to a refusal of the seed, and then nothing said why
   ## the box above does not answer); above it, that the form took the tick off.
@@ -29732,7 +29795,10 @@ proc ase::ui::campres_run_line {key rows} {
       if {$e >= 0 && [lindex $r $e] eq {-} && [lsearch -exact $ids [lindex $r 0]] >= 0} { incr stp }
     }
   }
-  return [ase::ui::lbl_campres_of $when $ran $n $bad $stp]
+  ## issue 1989: the deck these points were rendered from says what its netlist lacks
+  set lacks {}
+  catch {set lacks [::netlist_unworked_file_why [ase::campaign_deck_path [ase::session_state $key]] results]}
+  return [string trim "[ase::ui::lbl_campres_of $when $ran $n $bad $stp] $lacks"]
 }
 # THE PICKS OF THE WINDOW (Column, X, Y) AGAINST THE COLUMNS IT NOW HAS: a
 # pick that still names a column is the user's and stays; one that does not

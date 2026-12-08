@@ -8401,6 +8401,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(!sel_kept) unselect_all(1);
         if( set_netlist_dir(0, NULL) ) {
           dbg(1, "callback(): -------------\n");
+          netlist_unworked_begin(0); /* issue 1989: as the `netlist` command does (scheduler.c) */
           if(xctx->netlist_type == CAD_SPICE_NETLIST)
             err = global_spice_netlist(0, 1);
           else if(xctx->netlist_type == CAD_VHDL_NETLIST)
@@ -8414,6 +8415,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           else
             tcleval("tk_messageBox -type ok -parent [xschem get topwindow] "
                     "-message {Please Set netlisting mode (Options menu)}");
+          netlist_unworked_end(); /* issue 1989 */
           dbg(1, "callback(): -------------\n");
           /* action-log (issue 0071 atom 14): the Shift-N current-level netlist
            * bypasses the scheduler `netlist` branch (it calls global_*_netlist()

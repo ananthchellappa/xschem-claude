@@ -12931,6 +12931,8 @@ proc tclpropeval2 {s} {
   # puts "tclpropeval2: subst $s=|[subst $s]|"
   if { [catch {uplevel #0 "subst \{$s\}"} res] } {
     if { $debug_tcleval > 0} { puts "tclpropeval2 warning: $s --> $res"}
+    ## issue 1989: Tcl's words, for a netlist's element printer (netlist_unworked_hook(), src/token.c)
+    set ::tclpropeval2_err $res
     set res ?\n
   }
   # puts "tclpropeval2: res=|$res|"
@@ -13039,6 +13041,202 @@ proc text_unworked_drop {what} {
     }
     unset -nocomplain text_unworked_more($s)
   }
+  return
+}
+
+## Issue 1989: A DEVICE WHOSE NETLIST LINE CANNOT BE WORKED OUT IS SAID AT THE NETLIST, ONCE, AND
+## AT EVERY DOOR THAT USES THE NETLIST: THE NETLIST FILE IS ASKED.
+## netlist_unworked_note() (src/token.c) writes a comment where the device's line should be
+## (its words are netlist_unworked_comment's) and notes the device here
+## (::netlist_unworked(inst), (cell), (attr), (value)); netlist_unworked_end() asks for the ONE
+## sentence when the netlister has answered (::netlist_unworked(top) is the sheet that was
+## netlisted). It goes to the Command window (ciw_echo guards itself without a display), to
+## the terminal, and into ::netlist_unworked(msg); the short form for the status line into
+## (brief); (count) counts the sentences of the session.
+## NOTHING IS KEPT IN MEMORY FOR LATER (the second pass): a run of a netlist written earlier,
+## in another xschem or after another netlist of the same sheet, would then run without the
+## device in silence. The comment travels with the file, so whoever is about to USE a netlist
+## asks its file: netlist_unworked_file_why. The comment's writer and its reader are side by
+## side here and share one marker (netlist_unworked_marker) and one way to say a brace in
+## words (netlist_unworked_words): the comment holds no brace and no quote, because the
+## netlist's line breaker (src/break.awk) turns a switch at each of them for the rest of the file.
+proc netlist_unworked_marker {} { return {NOT IN THIS NETLIST} }
+
+proc netlist_unworked_words {s} {
+  return [string map [list \{ {(opening brace)} \} {(closing brace)} ' {(quote)} \n { } \t { } \r { }] $s]
+}
+
+proc netlist_unworked_unwords {s} {
+  return [string map -nocase [list {(opening brace)} \{ {(closing brace)} \} {(quote)} '] $s]
+}
+
+## the comment, without the format's comment leader (asked by netlist_unworked_note(), src/token.c)
+proc netlist_unworked_comment {} {
+  global netlist_unworked
+  set i [netlist_unworked_words $netlist_unworked(inst)]
+  set head "[netlist_unworked_marker]: $i on [netlist_unworked_words $netlist_unworked(cell)]."
+  if {$netlist_unworked(attr) ne {}} {
+    return "$head Its line cannot be worked out: the value of [netlist_unworked_words $netlist_unworked(attr)],\
+[netlist_unworked_words $netlist_unworked(value)], has a brace without its partner"
+  }
+  return "$head Its line cannot be worked out: a brace in it has no partner (look at the attributes of $i\
+and at the format of its symbol)"
+}
+
+## the devices a netlist's TEXT says it lacks: a list of {inst cell attr value}. A long comment
+## is continued by the line breaker on lines that start `*+`: joined before it is read. A flat
+## netlist is in capitals: read whatever the case.
+## ONLY A COMMENT OF THE WRITER'S OWN SHAPE COUNTS (the third pass): the WHOLE line as
+## netlist_unworked_comment makes it, that is a comment leader, the marker, `<name> on
+## <sheet>. Its line cannot be worked out: ...`. The words anywhere else (a user's own
+## comment, a title line, a device's value, a comment after a device on its line) are no
+## device: the first cut of this reader took them for one and said `lacks a device on its
+## sheet` of a netlist that lacked nothing.
+proc netlist_unworked_read {text} {
+  set m [netlist_unworked_marker]
+  if {[string first $m $text] < 0} { return {} }
+  set out {}
+  set lines [split $text \n]
+  set n [llength $lines]
+  for {set i 0} {$i < $n} {incr i} {
+    set l [lindex $lines $i]
+    set at [string first $m $l]
+    if {$at < 0} continue
+    ## the line starts with a comment leader (`*`, `//`, `--`) and the marker, nothing else
+    if {[string trim [string range $l 0 [expr {$at - 1}]]] ni {* // --}} continue
+    while {$i + 1 < $n && [string range [lindex $lines [expr {$i + 1}]] 0 1] eq {*+}} {
+      incr i
+      append l [string range [lindex $lines $i] 2 end]
+    }
+    set rest [string range $l [expr {$at + [string length $m]}] end]
+    if {![regexp -nocase {^: (.+?) on (\S+)\. Its line cannot be worked out: (.*)$} $rest -> inst cell tail]} continue
+    set attr {} ; set value {}
+    regexp -nocase {^the value of (\S+), (.*), has a brace without its partner\s*$} $tail -> attr value
+    lappend out [list [netlist_unworked_unwords $inst] [netlist_unworked_unwords $cell] \
+      [netlist_unworked_unwords $attr] [netlist_unworked_unwords $value]]
+  }
+  return $out
+}
+
+## THE WORDS, for the devices `devs` ({inst cell attr value} each). `what` names the netlist:
+## `of <sheet>` when it has just been written, the file's name where a file is asked. Forms:
+##   long      the whole sentence (Command window, terminal, over the ASE-L status bar)
+##   brief     the status line of the design window
+##   campaign  the Campaign form's note      results  the Campaign Results line
+##   export    the last line of Export for Optimizer
+proc netlist_unworked_words_for {what devs {form long}} {
+  set n [llength $devs]
+  if {$n == 0} { return {} }
+  lassign [lindex $devs 0] inst cell attr value
+  if {$n == 1} {
+    set who "$inst on $cell"
+    set why [expr {$attr ne {} ? "a brace without its partner in $attr" : {a brace without its partner in its line}}]
+    set it it ; set vals {the value}
+  } else {
+    set show {}
+    foreach d [lrange $devs 0 2] {
+      lassign $d i c a v
+      if {$a ne {}} { lappend show "$i on $c ($a=$v)" } else { lappend show "$i on $c" }
+    }
+    set show [join $show {, }]
+    if {$n > 3} { append show " and [expr {$n - 3}] [expr {$n == 4 ? {other} : {others}}]" }
+    set who "$n devices: $show"
+    set why {a brace without its partner in a value of each}
+    set it them ; set vals {the values}
+  }
+  ## what q needs where the sheet came up read-only, as a block does from ASE-L's design window
+  set steps {a read-only sheet needs Edit > Make Editable first and File > Save after}
+  switch -- $form {
+    brief {
+      if {$n == 1 && $attr ne {}} { return "The netlist lacks $inst: stray \{ or \} in $attr (see the Command window)" }
+      if {$n == 1} { return "The netlist lacks $inst: stray \{ or \} in its line (see the Command window)" }
+      return "The netlist lacks $n devices: stray \{ or \} in a value of each (see the Command window)"
+    }
+    campaign {
+      return "campaign: the netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why), and every point runs without $it.\
+Correct $vals and save the sheet: Run Campaign writes the netlist anew"
+    }
+    results {
+      return "The netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why): these points ran without $it."
+    }
+    export {
+      return "the netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why): the exported circuit is without $it.\
+Correct $vals, save the sheet and export again."
+    }
+  }
+  if {$n == 1 && $attr ne {}} {
+    return "The netlist $what lacks $who: its netlist line cannot be worked out.\
+The value of $attr, $value, has a brace without its partner: look for a stray \{ or \} there\
+(select $who and press q; $steps), then netlist again. A comment in the netlist marks the\
+place; the simulator does not get the device."
+  }
+  if {$n == 1} {
+    return "The netlist $what lacks $who: its netlist line cannot be worked out,\
+a brace in it has no partner. Look for a stray \{ or \} in an attribute of $inst (select it on\
+$cell and press q; $steps) or in its symbol's format, then netlist again. A comment in the\
+netlist marks the place; the simulator does not get the device."
+  }
+  return "The netlist $what lacks $who. The netlist line of each cannot be worked\
+out: a brace in it has no partner. Look for a stray \{ or \} in the value shown (select the\
+device and press q; $steps), then netlist again. A comment in the netlist marks each place\
+(search it for [netlist_unworked_marker]); the simulator does not get these devices."
+}
+
+## THE NETLIST FILE IS ASKED: what `file` says it lacks, in the words of `form`, or {} (no such
+## file, or a netlist that holds every device). Read once per state of the file (its time and
+## size): the doors ask at every change of a status.
+proc netlist_unworked_file_why {file {form long}} {
+  global netlist_unworked_seen
+  if {$file eq {} || ![file isfile $file]} { return {} }
+  set stamp {}
+  catch {set stamp [list [file mtime $file] [file size $file]]}
+  if {![info exists netlist_unworked_seen($file)] || [lindex $netlist_unworked_seen($file) 0] ne $stamp} {
+    set devs {}
+    if {![catch {open $file r} fd]} {
+      catch {set devs [netlist_unworked_read [read $fd]]}
+      catch {close $fd}
+    }
+    set netlist_unworked_seen($file) [list $stamp $devs]
+  }
+  return [netlist_unworked_words_for [file tail $file] [lindex $netlist_unworked_seen($file) 1] $form]
+}
+
+proc netlist_unworked_begin {} {
+  set ::netlist_unworked(now) {}
+}
+
+proc netlist_unworked_note {} {
+  global netlist_unworked text_unworked_said text_unworked_names
+  lappend netlist_unworked(now) [list $netlist_unworked(inst) $netlist_unworked(cell) \
+    $netlist_unworked(attr) $netlist_unworked(value)]
+  ## one cause, one sentence: entered in issue 1972's record (text_unworked_new) as said
+  if {$netlist_unworked(cause) ne {}} {
+    set s $netlist_unworked(win)\n$netlist_unworked(sheet)
+    set k $s\n$netlist_unworked(inst)
+    if {![info exists text_unworked_said($k)]} {
+      lappend text_unworked_names($s) $netlist_unworked(inst)
+      lappend text_unworked_said($k) $netlist_unworked(cause)
+    } elseif {[lsearch -exact $text_unworked_said($k) $netlist_unworked(cause)] < 0} {
+      lappend text_unworked_said($k) $netlist_unworked(cause)
+    }
+  }
+}
+
+proc netlist_unworked_end {} {
+  global netlist_unworked
+  set now {}
+  if {[info exists netlist_unworked(now)]} { set now $netlist_unworked(now) }
+  set netlist_unworked(now) {}
+  set netlist_unworked(brief) {}
+  if {![llength $now]} { return }
+  set what "of [file tail $netlist_unworked(top)]"
+  set m [netlist_unworked_words_for $what $now long]
+  set netlist_unworked(msg) $m
+  set netlist_unworked(brief) [netlist_unworked_words_for $what $now brief]
+  if {![info exists netlist_unworked(count)]} { set netlist_unworked(count) 0 }
+  incr netlist_unworked(count)
+  if {[llength [info commands ciw_echo]]} { ciw_echo $m error }
+  catch {puts stderr $m}
   return
 }
 

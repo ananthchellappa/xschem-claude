@@ -3937,6 +3937,58 @@ startup_quiz::add stray-brace-text-said {
          && [P_has src/token.c {(see the Command window)}]}
 }
 
+startup_quiz::add netlist-lacks-device-said {
+  type mc  kind howto  topic {Netlist}
+  q   {A sky130 resistor came with a sheet whose file holds ns with a closing curly brace that
+       has no partner. Its netlist line cannot be worked out. What does the netlist do?}
+  a   {{A comment marks the resistor's place in the netlist, and one sentence names it, ns and the value}
+       {The netlist is refused until the value is repaired}
+       {The resistor is left out and nothing says so}}
+  ok  0
+  why {A curly brace without its partner in a value stops the line from being worked out. The
+       netlist is still written: a comment that starts NOT IN THIS NETLIST marks the place and
+       one sentence says so in the Command window, with a count for several devices. The
+       simulator runs without the device. Select it, press q, pair the brace
+       (a read-only sheet needs Edit > Make Editable first, File > Save after), then netlist
+       again.}
+  proof {[P_has src/token.c {netlist_unworked_note(FILE *fd, int inst}] && [P_proc netlist_unworked_end]
+         && [P_proc netlist_unworked_marker] && [P_body netlist_unworked_comment {netlist_unworked_marker}]
+         && [P_body netlist_unworked_words_for {then netlist again}]
+         && [P_body netlist_unworked_words_for {Edit > Make Editable first and File > Save after}]
+         && [P_has src/scheduler.c {netlist_unworked_end();}]}
+}
+
+startup_quiz::add netlist-lacks-device-ase-line {
+  type tf  kind shipped  topic {Netlist}
+  q   {A netlist that lacks a device for a stray curly brace was written yesterday. Today, in a
+       new xschem, you press Run in ASE-L without a new netlist. The session window says over
+       its status bar that the netlist lacks the device.}
+  ok  true
+  why {ASE-L asks the netlist file it is about to run: the comment the netlister left there
+       travels with the file. So Run, Netlist and Run, Re-run Point and the run key all say the
+       sentence over the status bar and in the Simulation Log, in any xschem and in every
+       session window that runs that file. It goes when a netlist into that file holds every
+       device again.}
+  proof {[P_proc netlist_unworked_file_why] && [P_body ase::ui::netlist_lacks_why {netlist_unworked_file_why}]
+         && [P_body ase::ui::nocards_show {netlist_lacks_why}]
+         && [P_body ase::ui::do_run_existing {netlist_lacks_why}]}
+}
+
+startup_quiz::add netlist-lacks-device-campaign {
+  type tf  kind shipped  topic {Netlist}
+  q   {A campaign whose netlist lacks a device because of a curly brace without its partner
+       says so in the Campaign form's note and on the Campaign Results line, and Export for
+       Optimizer says it on its last line.}
+  ok  true
+  why {Every point of such a campaign runs without the device and still ends as ran, not failed.
+       The form's note gets a line that starts campaign: and names the device and the cure;
+       the Results line and the export's last line say that the circuit is without it.}
+  proof {[P_body ase::ui::camp_note {netlist_lacks_why $key campaign}]
+         && [P_body ase::ui::campres_run_line {netlist_unworked_file_why}]
+         && [P_body ase::ui::optexport {netlist_unworked_file_why}]
+         && [P_body ase::ui::optexport {[lindex [dict get $r files] 0]] export]}]}
+}
+
 startup_quiz::add sky-geometry-guards {
   type mc  kind howto  topic {sky130 symbols}
   q   {You type W=1 for a sky130 precision poly resistor (res_high_po) and leave the field.

@@ -5260,6 +5260,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
        if(tclgetboolvar("flat_netlist"))
          fprintf(errfp, "xschem: flat netlist requested\n");
      }
+     netlist_unworked_begin(0); /* issue 1989: as the `netlist` command does (scheduler.c) */
      if(xctx->netlist_type == CAD_SPICE_NETLIST)
        global_spice_netlist(1, 1);                  /* 1 means global netlist */
      else if(xctx->netlist_type == CAD_VHDL_NETLIST)
@@ -5270,6 +5271,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
        global_spectre_netlist(1, 1);                /* 1 means global netlist */
      else if(xctx->netlist_type == CAD_TEDAX_NETLIST)
        global_tedax_netlist(1, 1);                  /* 1 means global netlist */
+     netlist_unworked_end(); /* issue 1989 */
    } else {
     fprintf(errfp, "xschem: please set netlist_dir in xschemrc\n");
    }
