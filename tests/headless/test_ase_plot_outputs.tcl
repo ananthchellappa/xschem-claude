@@ -35,7 +35,8 @@
 #        after-run callback says so; a Stop, a clean run and a run in flight
 #        are not failures
 #   PO9  a ticked row whose Value is a refusal sentence is not offered to the
-#        viewer; a ticked row with no Value yet still is
+#        viewer, and is named once with that sentence (issue 1986); a ticked
+#        row with no Value yet still is offered
 #   PO10 an operating-point-only view filters nothing: a ticked scalar measure
 #        is handed on, and auto_plot says the view has no sweep
 #   PO11 an edit that renames a row and changes its expression together drops
@@ -90,7 +91,8 @@
 #   PR8  editing a row's expression blanks its Value (never the old
 #        expression's number); `~` then shows the new expression's number
 #   PR9  a ticked row whose Value is a refusal is not handed to the viewer by
-#        `~`: no "cannot auto-plot" sentence repeats the Value cell
+#        `~`: no "cannot auto-plot" sentence repeats the Value cell; one line
+#        names the row with that sentence (issue 1986)
 #   PR10 renaming a row and changing its expression in the dialog drops the
 #        old name's Value
 #   PR11 R-OUT14 on the real viewer: in multi-plot a real click on `~` gives
@@ -489,7 +491,10 @@ group PO7 {
     check "PO7 fixture: vf(lp) is refused on a transient view" [expr {$why ne {}}] 1
     set ::po_echoes {}
     set rc [pcall ase::ui::plot_outputs $key]
-    set said "ase: cannot auto-plot 'vf(lp)': $why"
+    ## issue 1986 (pass 2): the line names the row as the `not plotted` lines
+    ## do, and ends with what to press. Here the AC analysis is not ticked, so
+    ## the press is a tick, an untick and a run.
+    set said "ase: cannot auto-plot 'A' (vf(lp)): $why; tick the AC analysis, untick the transient analysis and run to plot the AC rows"
     check "PO7 the button says the refusal sentence, and not the nothing-ticked note" \
         [list $rc [expr {$said in $::po_echoes}] \
               [expr {[ase::ui::lbl_plot_outputs_nowave] in $::po_echoes}]] {1 1 0}
@@ -618,8 +623,23 @@ group PO9 {
     ase::session_setattr $key results $res
     set ::po_echoes {}
     pcall ase::ui::plot_outputs $key
-    check "PO9 ~ says nothing about the refused rows: the Value cell is the one place" \
-        [lsearch -all -inline -regexp $::po_echoes {nosuch|unknown token}] {}
+    ## issue 1986 (the user's choice, card `phase-output-row-never-reaches-the-plot`):
+    ## a ticked row left out for its Value is NAMED, once per plot, with the
+    ## Value's sentence. Before it this row read "says nothing: the Value cell
+    ## is the one place". By the card's letter (the driver's ruling on the
+    ## second reader's point 4) a measurement call whose Value is a sentence
+    ## (R) is named too; rows of one same sentence share a line.
+    set vR [string trim [val $res R]]
+    set vN [string trim [val $res N]]
+    set eR "'R' ([dict get [lindex $outs 2] expr])"
+    set eN "'N' (vt(nosuch))"
+    if {$vR eq $vN} {
+        set exp9 [list "ase: not plotted: $eR, $eN: $vR"]
+    } else {
+        set exp9 [list "ase: not plotted: $eR: $vR" "ase: not plotted: $eN: $vN"]
+    }
+    check "PO9 ~ names each row left out, the measurement and the signal, once, with its Value's sentence (issue 1986)" \
+        [lsearch -all -inline -regexp $::po_echoes {nosuch|unknown token}] $exp9
     catch {wviewer::close $key}
     catch {ase::session_close $key}
 }
@@ -2575,8 +2595,15 @@ if {!$GUI} {
         set v [pr_cell $key R_refused]
         check "PR9 fixture: the row's Value is a refusal sentence" \
             [list [ase::ui::value_rank $v] [expr {[string trim $v] ne {}}]] {1 1}
-        check "PR9 ~ hands it to no viewer: nothing repeats the Value cell as an error" \
-            [lsearch -all -inline -regexp $::po_echoes {nosuch|unknown token|cannot auto-plot}] {}
+        ## issue 1986 (pass 2, by the card's letter): the row is NAMED once,
+        ## with the sentence of its Value cell -- a measurement too. Before it
+        ## this row read "nothing repeats the Value cell". Still no viewer and
+        ## no `cannot auto-plot` line.
+        set rv [string trim [ase::ui::output_value [dict create name R_refused expr $rex] \
+                                 [ase::session_getattr $key results]]]
+        check "PR9 ~ hands it to no viewer: the row is named once with its Value's sentence, and no `cannot auto-plot` line repeats it" \
+            [lsearch -all -inline -regexp $::po_echoes {nosuch|unknown token|cannot auto-plot}] \
+            [list "ase: not plotted: 'R_refused' ($rex): $rv"]
         check "PR9 ...and the ticked signals are still plotted" [lindex [pr_auto $key] 0] $::pr_want
     }
     group PR10 {

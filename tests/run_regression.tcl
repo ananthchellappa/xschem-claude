@@ -363,6 +363,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_save_written_beside_and_renamed_1974" \
                  "headless/test_other_writes_say_it_1975" \
                  "headless/test_wave_follow_at_reload_1987" \
+                 "headless/test_phase_rows_plot_1986" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -1926,6 +1927,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_save_written_beside_and_renamed_1974" \
                  "headless/test_other_writes_say_it_1975" \
                  "headless/test_wave_follow_at_reload_1987" \
+                 "headless/test_phase_rows_plot_1986" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS ALSO IN `hcases` (see the note
 ## there): this arm adds the rows at the session window and the Delete dialog (W).

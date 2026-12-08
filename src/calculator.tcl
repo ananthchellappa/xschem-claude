@@ -16612,6 +16612,29 @@ proc calc::et_check_text {text} {
                 rpn $rpn subs $subs text $t msg {}]
 }
 
+# issue 1986: THE ANALYSIS OF A TEXT THAT READS A PHASE COLUMN (`ph(out)`) AND
+# NAMES NONE, out of the file's own `$have`; {} for a text that reads no such
+# column.  The column exists only where the values are complex: the AC
+# analysis.  A file with no AC and one other analysis that is not the
+# transient, a DC sweep or the operating point is read as that one; any other
+# file answers `ac`, so the refusal says the result has no AC analysis rather
+# than reading the operating point and naming an unknown token.
+proc calc::et_ph_analysis {c have} {
+    set reads [list [dict get $c rpn]]
+    if {[dict get $c meas] ne {}} {
+        set keys [calc::ix_rpnkeys [dict get [dict get $c meas] verb]]
+        foreach {k v} [dict get $c vals] { if {$k in $keys} { lappend reads $v } }
+    }
+    set hit 0
+    foreach e $reads { if {[calc::ix_ph_reads $e]} { set hit 1 ; break } }
+    if {!$hit} { return {} }
+    if {[lsearch -exact $have ac] < 0} {
+        set o [calc::et_default $have 1]
+        if {$o ni {{} op tran dc}} { return $o }
+    }
+    return ac
+}
+
 # Everything decided BEFORE the registry is touched: `calc::et_check`, then the
 # analysis.  A plan that is a refusal never reaches a read.
 proc calc::et_plan {text have analysis} {
@@ -16623,6 +16646,7 @@ proc calc::et_plan {text have analysis} {
     }
     set an [dict get $c type]
     if {$an eq {}} { set an [string trim $analysis] }
+    if {$an eq {}} { set an [calc::et_ph_analysis $c $have] }
     if {$an eq {}} {
         set meas [expr {[dict get $c meas] ne {} || [llength [dict get $c subs]]}]
         set an [calc::et_default $have $meas]
@@ -17050,8 +17074,99 @@ proc calc::ix_msg {kind {a {}} {b {}}} {
         deep { return "Cannot evaluate: the expression is nested more than $a deep." }
         phasearg { return "Cannot evaluate: $a takes one AC signal, such as vf(out) or -vf(out)." }
         phasean { return "Cannot evaluate: $a needs an AC signal; write $b." }
+        pharg { return "Cannot evaluate: ph() reads the phase of one AC signal; the phase of an expression cannot be formed ('$a')." }
+        phnet { return "Cannot evaluate: ph() reads the phase of one AC signal. If '$a' is one net, write $b; the phase of an expression cannot be formed." }
+        phnone { return "Cannot evaluate: ph() reads the phase of one AC signal, and none is named." }
+        simfn { return "Cannot evaluate: unknown function '$a'; write $b." }
+        aritycure { return "Cannot evaluate: $a takes 2 arguments, a magnitude and a phase; write $b." }
     }
     return {}
+}
+
+# issue 1986: THE SIMULATOR'S OWN SPELLINGS OF AN AC VECTOR THAT ARE NOT
+# FUNCTIONS HERE, each with what to write instead for argument `$arg` (the text
+# of a call's one argument where it is one signal, else {}).  {} for a name that
+# is not one of them.  Nothing is computed for these: the language has no
+# complex value, so each is refused with the spelling that reads what the
+# results reader holds for an AC signal (the magnitude under the signal's name,
+# the phase under `ph(<signal>)`, degrees, wrapped).  `re` and `im` are here for
+# their ONE-argument spelling only (`calc::ix_call`'s arity fault): the
+# Calculator's own `re(m,p)` and `im(m,p)` take a magnitude and a phase.  Where
+# the argument is not one signal the cure is written with `<signal>`, never
+# with a net the bench may not have.
+#
+# THE CURE KEEPS THE ARGUMENT'S FAMILY (the closing read of pass 2): for a
+# current, `re(if(v1))`, it writes the current's own spelling
+# (`re(if(v1),ph(if(v1)))`), never a voltage's -- `vf(v1)` is the voltage of a
+# net called `v1`, another quantity, or no vector at all.
+proc calc::ix_simfn_cure {nm arg} {
+    set a [string trim $arg]
+    set fam v
+    if {[regexp {^([vViI])[a-zA-Z]*\((.*)\)$} $a -> f in]} {
+        set a [string trim $in]
+        set fam [string tolower $f]
+    }
+    set a [string trim $a {"}]
+    if {$a eq {} || [regexp {[\s()]} $a]} { set a <signal> }
+    set sig "vf($a)"
+    set phs "ph($a)"
+    if {$fam eq {i}} {
+        set sig "if($a)"
+        set phs "ph(if($a))"
+    }
+    switch -exact -- $nm {
+        vp - phase { return "$phs, the phase read from the results file (degrees, wrapped), or phaseDegUnwrapped($sig)" }
+        vdb { return "db($sig)" }
+        vm { return "mag($sig)" }
+        re - vr - real { return "re($sig,$phs)" }
+        im - vi - imag { return "im($sig,$phs)" }
+    }
+    return {}
+}
+
+# issue 1986: `ph(<signal>)` AS THE BENCH WRITES IT is the PHASE of one AC
+# signal as it is read from the results file: degrees, wrapped.  The file holds
+# a real and an imaginary part; the C reader works the phase out at load and
+# keeps it as a column `ph(<name>)` beside the magnitude (a current's under
+# `ph(i(<name>))`).  Here it is a NAME, not a call: this language computes
+# nothing for it, so every door reads the reader's own column.
+# `$inner` is the text between the parentheses.  Answers the lexer's token:
+# `{sig ph(<name>)}`, or a `bad` token whose flag names the refusal:
+#   phan   a signal qualified for another analysis; the fourth element is the
+#          AC spelling to write;
+#   phnone nothing between the parentheses;
+#   phnet  one word that is not a plain name (`in+`, `1out`, `out-minus`): it
+#          may be a net, so the sentence writes it in the `vf()` form, which is
+#          read as one name -- and says that an expression has no phase here;
+#   pharg  anything else: an expression.
+proc calc::ix_ph_tok {inner} {
+    set a [string trim $inner]
+    set typed "ph($a)"
+    if {[regexp {^([vViI])([a-zA-Z]*)\(\s*"?([^\s()",]+)"?\s*\)$} $a -> fam q net]} {
+        set fam [string tolower $fam]
+        set q [string tolower $q]
+        if {$q ni {{} f}} { return [list bad $typed phan "ph(${fam}f($net))"] }
+        if {$fam eq {v}} { return [list sig "ph($net)"] }
+        return [list sig "ph(i($net))"]
+    }
+    if {[regexp {^"?([A-Za-z_#][A-Za-z0-9_.:#$<>\[\]]*)"?$} $a -> net]} {
+        return [list sig "ph($net)"]
+    }
+    # a QUOTED name is one name by the user's own mark (`ph("in+")`), whatever
+    # its characters: the same name `vf("in+")` is read as
+    if {[regexp {^"([^\s()",]+)"$} $a -> net]} { return [list sig "ph($net)"] }
+    if {$a eq {}} { return [list bad $typed phnone] }
+    if {[regexp {^[^\s()",*/^<>=]+$} $a]} { return [list bad $a phnet "ph(vf($a))"] }
+    return [list bad $typed pharg]
+}
+
+# issue 1986: does postfix `$rpn` read a phase column?  Such a text names its
+# own analysis by existing only there (the header of R208d): AC.
+proc calc::ix_ph_reads {rpn} {
+    foreach tok [calc::rpn_tokens $rpn] {
+        if {[regexp -nocase {^ph\(.+\)$} $tok]} { return 1 }
+    }
+    return 0
 }
 
 # The R208c / ngspice signal wrappers an infix text names a signal through.
@@ -17124,8 +17239,16 @@ proc calc::ix_lex {s} {
             set lo [string tolower $m]
             set j2 $j
             if {$lo in [calc::ix_wrappers] || [calc::meas_verb $lo]
-                || [dict exists [calc::ix_fns] $lo]} {
+                || [dict exists [calc::ix_fns] $lo] || $lo eq {ph}} {
                 while {[string is space -strict [string index $s $j2]]} { incr j2 }
+            }
+            if {$lo eq {ph} && [string index $s $j2] eq "("} {
+                # issue 1986: the phase the reader keeps as a column, a name
+                set e [calc::ix_close $s $j2]
+                if {$e < 0} { return {ok 0} }
+                lappend toks [calc::ix_ph_tok [string range $s [expr {$j2 + 1}] [expr {$e - 1}]]]
+                set i [expr {$e + 1}]
+                continue
             }
             if {[string index $s $j2] eq "("} {
                 if {$m ne $lo && [calc::meas_verb $lo]} {
@@ -17142,7 +17265,7 @@ proc calc::ix_lex {s} {
                     set i [expr {$e + 1}]
                     continue
                 }
-                lappend toks [list fn $lo]
+                lappend toks [list fn $lo $m]
                 set i $j2
                 continue
             }
@@ -17251,6 +17374,10 @@ proc calc::ix_primary {} {
         bad {
             if {$flag eq {capM}} { calc::ix_fault capM $tx }
             if {$flag eq {case}} { calc::ix_fault case $tx $lo }
+            if {$flag eq {pharg}} { calc::ix_fault pharg $tx }
+            if {$flag eq {phnet}} { calc::ix_fault phnet $tx $lo }
+            if {$flag eq {phnone}} { calc::ix_fault phnone }
+            if {$flag eq {phan}} { calc::ix_fault phasean $tx $lo }
             calc::ix_fault number $tx
         }
         meas {
@@ -17280,7 +17407,23 @@ proc calc::ix_call {} {
     variable ix_p
     set nm [lindex [calc::ix_peek] 1]
     set fns [calc::ix_fns]
-    if {![dict exists $fns $nm]} { calc::ix_fault unknownfn $nm }
+    # issue 1986: the name as the user typed it (the token keeps it beside the
+    # lowercased one), and the call's ONE argument where it is one signal
+    # (`name ( x )`), for a sentence that writes the user's own net
+    variable ix_t
+    set typed [lindex [calc::ix_peek] 2]
+    if {$typed eq {}} { set typed $nm }
+    set one {}
+    if {[lindex [lindex $ix_t [expr {$ix_p + 3}]] 0] eq {rp}
+        && [lindex [lindex $ix_t [expr {$ix_p + 2}]] 0] eq {sig}} {
+        set one [lindex [lindex $ix_t [expr {$ix_p + 2}]] 1]
+    }
+    if {![dict exists $fns $nm]} {
+        # a spelling of the simulator's says what to write instead
+        set cure [calc::ix_simfn_cure $nm $one]
+        if {$cure ne {}} { calc::ix_fault simfn $typed $cure }
+        calc::ix_fault unknownfn $typed
+    }
     lassign [dict get $fns $nm] want suffix
     incr ix_p
     incr ix_p
@@ -17301,6 +17444,10 @@ proc calc::ix_call {} {
         if {$want == 1} { set w "1 argument" }
         if {$want == 0} { set w "no argument" }
         if {$nm eq {phasedegunwrapped}} { set nm phaseDegUnwrapped }
+        # issue 1986: the simulator's one-argument `re(x)` / `im(x)`
+        if {$nm in {re im} && [llength $args] == 1} {
+            calc::ix_fault aritycure $nm [calc::ix_simfn_cure $nm $one]
+        }
         calc::ix_fault arity $nm $w
     }
     if {$nm eq {phasedegunwrapped}} { return [calc::ix_phase_call $nm [lindex $args 0] $suffix] }

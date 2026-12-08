@@ -310,8 +310,11 @@ group OE18 {
     catch {ase::session_close $key}
     check "OE18 auto_plot on an op+ac+tran session (the viewer shows transient) says one refusal per PLOTTED row qualified for AC, naming the row as typed, and nothing about the transient row or the unplotted one" \
         [list $rc [lsearch -all -inline $::oe18_said {*cannot auto-plot*}]] \
-        [list 0 [list {ase: cannot auto-plot 'vf(g)': Cannot plot vf(): the waveform viewer shows transient} \
-                      {ase: cannot auto-plot 'db(if(vd)/if(vg))': Cannot plot if(): the waveform viewer shows transient}]]
+        [list 0 [list {ase: cannot auto-plot 'a' (vf(g)): Cannot plot vf(): the waveform viewer shows transient; untick the transient analysis and press ~ to plot the AC rows} \
+                      {ase: cannot auto-plot 'b' (db(if(vd)/if(vg))): Cannot plot if(): the waveform viewer shows transient; untick the transient analysis and press ~ to plot the AC rows}]]
+    ## issue 1986 (pass 2): the two lines above name the row (its name, then
+    ## the expression as typed) and end with what to press; before it they
+    ## quoted the expression alone and named no cure.
 }
 
 # =============================================================================

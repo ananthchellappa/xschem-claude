@@ -2643,6 +2643,64 @@ startup_quiz::add legend-time-seconds {
          && [P_body ::wviewer::held_end {if {$kind eq {file} && $twin && $time ne {}} { return "${text}_$time" }}]
          && [P_has src/cadence_style_rc {# set wviewer_legend_seconds 0}]}
 }
+# issue 1986: an output row that names a phase, and a ticked row that gets no curve.
+startup_quiz::add ase-out-ph-column {
+  type mc  kind howto  topic {ASE-L outputs}
+  q   {On an AC bench an ASE-L output row reads ph(out) and is ticked for the plot.
+       What is drawn?}
+  a   {{The phase of out read from the results file: in degrees, wrapped}
+       {The phase of out in radians, as ngspice prints ph(v(out))}
+       {The unwrapped phase}
+       {Nothing: ph is not a function of the Calculator}}
+  ok  0
+  why {ph(<signal>) is the phase read from the results file (degrees, wrapped): the
+       reader works it out from every AC signal's real and imaginary part, and the
+       row's Value reads 'wave'. For a phase that does not jump by 360 write
+       phaseDegUnwrapped(vf(out)). With a transient ticked too the viewer shows the
+       transient, and the Command window says what to untick to plot the AC rows.}
+  proof {[P_proc ::calc::ix_ph_tok] && [P_body ::calc::ix_lex {calc::ix_ph_tok}]
+         && [P_body ::calc::et_plan {calc::et_ph_analysis}]
+         && [P_body ::calc::ix_ph_tok {return [list sig "ph($net)"]}]
+         && [P_body ::ase::ui::plot_row_refusal {calc::aq_msg plot ph $sim_t}]
+         && [P_body ::ase::ui::plot_refusal_cure {and press ~ to plot the $word rows}]}
+}
+startup_quiz::add ase-out-phase-bode {
+  type tf  kind shipped  topic {ASE-L outputs}
+  q   {Two ASE-L output rows, db(vf(out)) and phaseDegUnwrapped(vf(out)), ticked for the
+       plot, give a Bode plot after an AC run: with the viewer in multi-plot mode, one
+       strip in dB and one in degrees.}
+  ok  true
+  why {Both rows are handed to the Waveform Viewer as the expressions it draws, and a
+       strip whose waveforms share a unit carries it on its Y axis. In single-plot
+       mode both land on one strip, which then has no unit.}
+  proof {[P_body ::ase::ui::plot_map_expr {calc::ix_route $typed}]
+         && [P_body ::ase::ui::plot_map_expr {return [calc::aq_strip [dict get $r rpn]]}]
+         && [P_body ::wviewer::trace_yunit {if {$last eq {cph()}} { return deg }}]
+         && [P_body ::wviewer::trace_yunit {if {$last eq {db20()}} { return dB }}]}
+}
+startup_quiz::add ase-out-left-out-named {
+  type mc  kind howto  topic {ASE-L outputs}
+  q   {An ASE-L output row is ticked for the plot. Its Value cell holds a sentence
+       instead of a number or 'wave', and after the run no curve of it is in the
+       Waveform Viewer. Where else is that said?}
+  a   {{In the Command window: a line 'not plotted' names the row and repeats the sentence of its Value cell}
+       {In a box that has to be answered before the plot is made}
+       {In the simulator's log}
+       {Nowhere else: the Value cell is the one place}}
+  ok  0
+  why {A ticked row whose Value is a sentence has no curve: db(out), which names no
+       analysis, or a measurement with a wrong argument. Each plot names such rows
+       once, with the sentence, which says what to write where the Calculator knows
+       it. Rows that share one sentence share one line, with a count. A row of an
+       analysis that is not in view gets its own line, 'cannot auto-plot', with what
+       to untick.}
+  proof {[P_proc ::ase::ui::plot_left_lines] && [P_body ::ase::ui::auto_plot {ase::ui::plot_left_lines}]
+         && [P_body ::ase::ui::plot_left_lines {ase: not plotted:}]
+         && [P_body ::ase::ui::plot_targets {lappend left [list [ase::state_get $o name] $ex [string trim $v]]}]
+         && ![P_body ::ase::ui::plot_targets {calc::meas_split}]
+         && [P_proc ::calc::ix_simfn_cure] && [P_proc ::ase::ui::plot_refused_line]
+         && [P_body ::ase::ui::auto_plot {ase::ui::plot_refused_line}]}
+}
 # The double-click grow is the Cadence profile's (`set cadence_compat 1` in its rc),
 # so this one is asked where the others above are.
 startup_quiz::add dblclick-labels {

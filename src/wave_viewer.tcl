@@ -4882,12 +4882,37 @@ proc wviewer::trace_yunit {ex} {
         && [string tolower [lindex $toks end-2]] eq {log10()}
         && [lindex $toks end-1] in {10 20}} { return dB }
   }
-  if {[regexp {^([A-Za-z_][A-Za-z0-9_]*)\s*\(.*\)$} $ex -> fn]} {
+  ## issue 1986: the call rule holds for a trace that IS one call, the first
+  ## parenthesis closing at the text's end (`ph(out)`, `db( v(out) )`). It
+  ## matched every text from a first `name(` to a last `)`, so whatever was
+  ## computed FROM a phase (`ph(out) deriv()`, `ph(out) 2 * exp()`) was drawn
+  ## on a strip that read `deg`.
+  if {[regexp {^([A-Za-z_][A-Za-z0-9_]*)\s*\(.*\)$} $ex -> fn]
+      && [wviewer::one_call $ex]} {
     set fn [string tolower $fn]
     if {$fn in {db db20 db10 vdb idb}} { return dB }
     if {$fn in {ph phase phasedeg vp ip cph}} { return deg }
   }
   return {}
+}
+
+# issue 1986: is `ex` ONE call, `name(...)` whose first parenthesis closes at
+# the very end of the text? PURE.
+proc wviewer::one_call {ex} {
+  set ex [string trim $ex]
+  set i [string first ( $ex]
+  if {$i < 0 || [string index $ex end] ne {)}} { return 0 }
+  set d 0
+  set n [string length $ex]
+  for {set k $i} {$k < $n} {incr k} {
+    set c [string index $ex $k]
+    if {$c eq {(}} { incr d }
+    if {$c eq {)}} {
+      incr d -1
+      if {$d == 0} { return [expr {$k == $n - 1}] }
+    }
+  }
+  return 0
 }
 
 # The axes a strip holding `exprs` should get, given the analysis `simtype` the

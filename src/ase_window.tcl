@@ -3166,6 +3166,13 @@ proc ase::ui::sod_merge {outputs ex flavor} {
 # verbatim after a trim; add_trace's validate_rpn is the backstop.
 proc ase::ui::plot_map_expr {ex} {
   set ex [string trim $ex]
+  ## issue 1986: the row AS TYPED is translated first. The Calculator's phase
+  ## verb reads its signal's analysis letter (`phaseDegUnwrapped(vf(out))`,
+  ## calc::ix_phase_call), so a translation asked after the letter was taken
+  ## off refused it and the viewer was handed the infix text. The letter comes
+  ## off the postfix instead. A row the translator does not take as typed goes
+  ## on as before.
+  set typed $ex
   ## R208c/R208d (calculator.md): a row may name its analysis -- `vt(out)`,
   ## `-idc(v1)` -- and the waveform viewer reads the raw's own names, so the
   ## qualifiers are rewritten to `v(...)`/`i(...)` before the viewer sees them.
@@ -3177,6 +3184,11 @@ proc ase::ui::plot_map_expr {ex} {
   ## R610: an ADE-style infix row (`db(if(vd)/if(vg))`) reaches the viewer as
   ## the Calculator's own postfix translation, which the viewer's RPN reads; a
   ## row carrying a measurement call is not a trace and is left as typed.
+  if {$typed ne $ex && [info commands ::calc::ix_route] ne {}
+      && ![catch {calc::ix_route $typed} r]
+      && [dict get $r mode] eq {infix} && ![llength [dict get $r subs]]} {
+    return [calc::aq_strip [dict get $r rpn]]
+  }
   if {[info commands ::calc::ix_route] ne {} && ![catch {calc::ix_route $ex} r]
       && [dict get $r mode] eq {infix} && ![llength [dict get $r subs]]} {
     return [dict get $r rpn]
@@ -3199,6 +3211,15 @@ proc ase::ui::plot_row_refusal {ex sim_t} {
     if {[calc::aq_analysis $id] ne [calc::aq_analysis $first]} {
       return [calc::aq_msg plotmixed $first $id]
     }
+  }
+  ## issue 1986: a row that reads a phase column and names no analysis
+  ## (`ph(out)`) reads the AC analysis by what it is; over a transient or a DC
+  ## sweep the viewer has no such column, and the row is refused here with a
+  ## sentence instead of failing there as an unknown token
+  if {$first eq {} && $sim_t in {tran dc} && [info commands ::calc::ix_ph_reads] ne {}
+      && ![catch {calc::ix_route [string trim $ex]} r] && [dict get $r mode] ne {refuse}
+      && [calc::ix_ph_reads [dict get $r rpn]]} {
+    return [calc::aq_msg plot ph $sim_t]
   }
   if {$first eq {} || [calc::aq_analysis $first] eq $sim_t} { return {} }
   return [calc::aq_msg plot $first $sim_t]
@@ -24205,7 +24226,12 @@ proc ase::ui::reload_noted {key} {
 #              signal (an op+tran bench's `VBG` reads the operating point and
 #              plots the transient), and a row with no Value yet is offered.
 # On an operating-point-only view nothing is filtered: auto_plot says that
-# view has no sweep.  -> {rows <rows> refused <pairs>}.  No Tk.
+# view has no sweep.  -> {rows <rows> refused <pairs> left <triples>}.  No Tk.
+# `left` (issue 1986): the rows skipped for a refusal sentence, a measurement
+# call included, as {name expr sentence}: ase::ui::auto_plot names them.
+# A `refused` entry carries two more elements after its pair (issue 1986): the
+# row's name and what to press so that the row is plotted
+# (ase::ui::plot_refusal_cure), for ase::ui::plot_refused_line.
 # `picked` 1 (issue 1780): the plot reads a file picked by path in Results >
 # Select (ase::ui::plot_picked). The Values are still the session's own run's,
 # so a sentence in a Value cell speaks of that run and not of the file about
@@ -24221,19 +24247,132 @@ proc ase::ui::plot_targets {key {picked 0}} {
     }
   }
   set refused {}
-  if {$sim_t in {op {}}} { return [dict create rows $rows refused $refused] }
+  set left {}
+  if {$sim_t in {op {}}} { return [dict create rows $rows refused $refused left $left] }
   set keep {}
   foreach o $rows {
     set ex [ase::state_get $o expr]
     set why [ase::ui::plot_row_refusal $ex $sim_t]
-    if {$why ne {}} { lappend refused [list $ex $why] ; continue }
+    if {$why ne {}} {
+      lappend refused [list $ex $why [ase::state_get $o name] \
+                         [ase::ui::plot_refusal_cure $st $ex $sim_t]]
+      continue
+    }
     set v [ase::ui::output_value $o $results]
     set rank [ase::ui::value_rank $v]
-    if {$rank == 1 && [string trim $v] ne {} && !$picked} { continue }
+    if {$rank == 1 && [string trim $v] ne {} && !$picked} {
+      ## issue 1986: left out for its Value's sentence, and listed so that the
+      ## plot can name it. By the card's letter ("one line for each ticked row
+      ## that was left out, with its Value's sentence") a measurement call
+      ## whose Value is a sentence is listed too; one whose Value is a figure
+      ## is not left out of anything (the test below) and is not listed.
+      lappend left [list [ase::state_get $o name] $ex [string trim $v]]
+      continue
+    }
     if {![ase::output_is_plain $ex] && $rank == 0} { continue }
     lappend keep $o
   }
-  return [dict create rows $keep refused $refused]
+  return [dict create rows $keep refused $refused left $left]
+}
+
+# issue 1986: WHAT TO PRESS SO THAT A ROW REFUSED FOR THE ANALYSIS IN VIEW IS
+# PLOTTED (ase::ui::plot_row_refusal's `Cannot plot vf(): the waveform viewer
+# shows transient`), as a clause; {} where no press shows it. The viewer shows
+# the ticked analysis of the highest view rank (ase::plot_sim_type), so the row's
+# own analysis `want` comes into view when every ticked analysis above it is
+# unticked; the results file of the last run holds every analysis that ran, so
+# the plot button then draws the row with no new run (measured on the tree's
+# `test_ac`: the transient unticked, `~`). Where `want` is not ticked it has to
+# be ticked and run. An operating point has no waveform: it says so. A row
+# that mixes two analyses has no one view. `want` is the analysis of the row's
+# qualifiers, or AC for a row that reads a phase column and names none. No Tk.
+proc ase::ui::plot_refusal_cure {st ex sim_t} {
+  if {[info commands ::calc::aq_ids] eq {}} { return {} }
+  set want {}
+  foreach id [calc::aq_ids $ex] {
+    set a [calc::aq_analysis $id]
+    if {$want eq {}} { set want $a ; continue }
+    if {$a ne $want} { return {} }
+  }
+  if {$want eq {}} { set want ac }
+  if {$want eq $sim_t} { return {} }
+  if {$want eq {op}} { return "an operating point has no waveform to plot" }
+  set sim [ase::state_get $st simulator ngspice]
+  set rank [dict create]
+  set on {}
+  foreach a [ase::state_get $st analyses] {
+    set ty [ase::state_get $a type]
+    set e [ase::analysis_entry $sim $ty]
+    if {$e eq {} || ![dict exists $e viewrank]} { continue }
+    dict set rank $ty [dict get $e viewrank]
+    if {[ase::state_get $a enabled 0] eq {1}} { lappend on $ty }
+  }
+  if {![dict exists $rank $want]} { return {} }
+  set way {}
+  foreach ty $on {
+    if {$ty ne $want && [dict get $rank $ty] > [dict get $rank $want]} {
+      lappend way [calc::analysis_word $ty]
+    }
+  }
+  set word [calc::analysis_word $want]
+  set un {}
+  if {[llength $way]} {
+    set un "untick the [calc::et_join $way and] [expr {[llength $way] > 1 ? {analyses} : {analysis}}]"
+  }
+  if {$want in $on} {
+    if {$un eq {}} { return {} }
+    return "$un and press ~ to plot the $word rows"
+  }
+  if {$un eq {}} { return "tick the $word analysis and run to plot the $word rows" }
+  return "tick the $word analysis, $un and run to plot the $word rows"
+}
+
+# issue 1986: THE LINE FOR A ROW REFUSED FOR THE ANALYSIS IN VIEW. The row is
+# named as ase::ui::plot_left_lines names one ('<name>' (<expression>), or the
+# expression alone), then the refusal's sentence, then what to press. PURE.
+proc ase::ui::plot_refused_line {ex why {nm {}} {cure {}}} {
+  set who "'$ex'"
+  if {$nm ne {} && $nm ne $ex} { set who "'$nm' ($ex)" }
+  set s "ase: cannot auto-plot $who: $why"
+  if {$cure ne {}} { append s "; $cure" }
+  return $s
+}
+
+# issue 1986: THE LINES THAT NAME THE TICKED ROWS LEFT OUT OF A PLOT FOR THEIR
+# VALUE (`left`: ase::ui::plot_targets' {name expr sentence} triples). The user:
+# "name each ticked row that is left out". One line for each row, with the
+# sentence its Value cell shows (the sentence says what to write where the
+# Calculator knows it). NO FLOOD: rows left out for one same sentence are one
+# line that names the first few and counts the rest, and after `cap` lines one
+# last line counts the rows not named. A row is named by its name, with its
+# expression in parentheses, or by its expression when it has no name. PURE.
+proc ase::ui::plot_left_lines {left {cap 6} {each 4}} {
+  set by [dict create]
+  foreach l $left {
+    lassign $l nm ex why
+    set who "'$ex'"
+    if {$nm ne {} && $nm ne $ex} { set who "'$nm' ($ex)" }
+    dict lappend by $why $who
+  }
+  set out {}
+  set rest 0
+  ## a last line is said only where it stands for two sentences or more, and a
+  ## count only where it stands for two rows or more
+  set short [expr {[dict size $by] > $cap + 1}]
+  dict for {why whos} $by {
+    if {$short && [llength $out] >= $cap} { incr rest [llength $whos] ; continue }
+    set n [llength $whos]
+    if {$n > $each + 1} {
+      set whos [lrange $whos 0 [expr {$each - 1}]]
+      lappend out "ase: not plotted: [join $whos {, }] and [expr {$n - $each}] more ticked rows: $why"
+    } else {
+      lappend out "ase: not plotted: [join $whos {, }]: $why"
+    }
+  }
+  if {$rest} {
+    lappend out "ase: not plotted: $rest more ticked rows; the Value cell of each says why."
+  }
+  return $out
 }
 
 # Ctrl-click on `~` (ase_l.md R-OUT16, user 2026-10-15): "only evaluate and
@@ -24314,8 +24453,10 @@ proc ase::ui::plot_outputs {key} {
   }
   set sim_t [ase::plot_sim_type [ase::session_state $key]]
   set t [ase::ui::plot_targets $key [expr {$pf ne {}}]]
+  ## issue 1986: not said either where a ticked row is left out for its Value:
+  ## ase::ui::auto_plot names that row, and "none is ticked" would be untrue
   if {$sim_t ni {op {}} && ![llength [dict get $t rows]]
-      && ![llength [dict get $t refused]]} {
+      && ![llength [dict get $t refused]] && ![llength [dict get $t left]]} {
     catch {::ase::echo [ase::ui::lbl_plot_outputs_nowave] note}
   }
   # DOES THE PRESS LEAVE THE SCREEN AS IT WAS when its load reads nothing? Not
@@ -24470,8 +24611,12 @@ proc ase::ui::auto_plot {key {why user}} {
   # none.
   set t [ase::ui::plot_targets $key [expr {$pf ne {}}]]
   foreach r [dict get $t refused] {
-    lassign $r ex why
-    catch {::ase::echo "ase: cannot auto-plot '$ex': $why" error}
+    lassign $r ex why rname rcure
+    catch {::ase::echo [ase::ui::plot_refused_line $ex $why $rname $rcure] error}
+  }
+  ## issue 1986: each ticked row left out for its Value is named, once per plot
+  foreach line [ase::ui::plot_left_lines [dict get $t left]] {
+    catch {::ase::echo $line error}
   }
   set rows [dict get $t rows]
   if {![llength $rows]} {

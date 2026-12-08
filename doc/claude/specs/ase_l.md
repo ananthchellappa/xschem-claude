@@ -1103,8 +1103,15 @@ They should not influence the input to the simulator."* ADE-L is the floor
     rows (`ase::ui::plot_targets`). A ticked **expression whose Value is a number** (a scalar
     measure such as `settlingTime(...)`) is not a trace and is not handed to the viewer, after
     a run either — it used to be, and the viewer answered *unknown token*. Nor is **any
-    ticked row whose Value is a refusal sentence**: the Value cell is the one place that is
-    said, and the viewer only repeated it as an error. A ticked plain signal valued a number
+    ticked row whose Value is a refusal sentence**: the viewer only repeated it as an error.
+    Since issue 1986 (the user's choice of 2026-12-07) such a row is NAMED in the Command
+    window, once per plot, with the sentence of its Value cell (`ase: not plotted: '<row>':
+    <sentence>`, `ase::ui::plot_left_lines`: rows of one sentence share a line, and a bound
+    counts the rest), a measurement call whose Value is a sentence included; a measurement
+    whose Value is a number is not left out and gets no line. Before it the Value cell was
+    the one place that was said. A row refused for the analysis in view gets its own line,
+    which names the row and what to press (`ase::ui::plot_refused_line`,
+    `ase::ui::plot_refusal_cure`). A ticked plain signal valued a number
     is plotted (an op+tran bench's `VBG` reads the operating point and plots the transient);
     a row with no Value yet is offered. On an operating-point-only view nothing is filtered,
     and the auto-plot says that view has no sweep.

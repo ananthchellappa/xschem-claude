@@ -1,0 +1,32 @@
+* phase_wrap_1986.cir -- the generating deck for tests/headless/data/phase_wrap_1986.raw
+*
+* Issue 1986, band PH15 of tests/headless/test_phase_rows_plot_1986.tcl: an AC
+* result whose phase is not a constant. Four buffered RC poles at 1 kHz: the
+* phase of `out` runs from about 0 to about -360 degrees and wraps once on the
+* way; the current through `v1` has a phase of its own (-90 falling to -180).
+* The sweep's points do not land on 1 kHz, where the phase is exactly -180.
+*
+* GENERATED ONCE AND COMMITTED. DO NOT REGENERATE IT FROM A TEST. This deck
+* writes `phase_wrap_1986.regen.raw`, NOT `phase_wrap_1986.raw`, so that
+* running it in place can never overwrite the committed fixture.
+*
+* Generator: /usr/bin/ngspice, batch mode:  ngspice -b phase_wrap_1986.cir
+v1 in 0 dc 0 ac 1
+r1 in n1 1k
+c1 n1 0 159.155n
+e1 b1 0 n1 0 1
+r2 b1 n2 1k
+c2 n2 0 159.155n
+e2 b2 0 n2 0 1
+r3 b2 n3 1k
+c3 n3 0 159.155n
+e3 b3 0 n3 0 1
+r4 b3 out 1k
+c4 out 0 159.155n
+.control
+set filetype=binary
+ac dec 4 3 300k
+write phase_wrap_1986.regen.raw v(in) v(out) i(v1)
+quit
+.endc
+.end
