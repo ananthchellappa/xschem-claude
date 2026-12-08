@@ -316,6 +316,22 @@ group F {
         [list [list $rc $rc2] [list $::said1 [said $S_CIW]] [list $ro0 $ro1 [xschem get readonly]] [expr {[state] eq $s0}]] \
         {{0 0} {1 1} {0 0 0} 1}
     catch {xschem set readonly 0}
+    # H8 the same flags on the command the keys and the File menu's entries run with the setting
+    # `open_in_new_window` off (the default): a load that is routed to a new tab
+    if {$GUI} {
+        set S_RO {Opened Read-Only*}
+        quiet ; set s0 [state] ; set ro0 [xschem get readonly]
+        set rc [catch {xschem load -gui -lastclosed -readonly} r] ; update
+        set ro1 [xschem get readonly] ; set told1 [said $S_RO]
+        quiet2
+        set rc2 [catch {xschem load -gui -lastopened} r2] ; update
+        check "H8 `xschem load -gui -lastclosed -readonly` (File > Open last closed) AND `xschem load -gui -lastopened` (Ctrl-Shift-O) IN THE FULL HOUSE: THE SENTENCE, AND THE EDITED TAB IN FRONT IS NOT MADE READ-ONLY NOR ANNOUNCED AS OPENED READ-ONLY (raised; the Command window once each; read-only before, after the first, after the second; `Opened Read-Only` told; everything as it was)" \
+            [list [list $rc $rc2] [list $::said1 [said $S_CIW]] [list $ro0 $ro1 [xschem get readonly]] [list $told1 [said $S_RO]] [expr {[state] eq $s0}]] \
+            {{0 0} {1 1} {0 0 0} {0 0} 1}
+        catch {xschem set readonly 0}
+    } else {
+        puts "skip: H8 a load is routed to a new tab only with a display"
+    }
     foreach p {get_lastclosed get_lastopened} {
         rename ::$p {}
         if {[llength [info commands ::${p}_2000]]} { rename ::${p}_2000 ::$p }

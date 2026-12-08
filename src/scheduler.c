@@ -9226,8 +9226,13 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
               /* issue 1959: is this open a hand's (issue 1954's mark, or a reopen shortcut)? */
               int hand = has_x && !force &&
                          (reopen_door || !strcmp(tcleval("already_open_by_hand"), "1"));
+              Xschem_ctx *asked_in = xctx;
               ret = new_schematic("create", "noconfirm", f, dr);
-              loaded_any = 1;
+              /* issue 2000: not when no tab was made (every place taken, the sentence was
+               * said): the tab in front is then the one the door was pressed in, and a reopen
+               * shortcut (-lastclosed, -lastopened, -readonly) must not make IT read-only and
+               * announce it as opened (the `load_new_window` arm has the same guard) */
+              if(xctx != asked_in) loaded_any = 1;
               if(undo_reset) {
                 tcl_call("update_recent_file", f, NULL, NULL);
               }

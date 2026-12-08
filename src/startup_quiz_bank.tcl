@@ -1128,12 +1128,14 @@ startup_quiz::add open-inside-a-block-asks-about-the-bench {
        press File > Open. Before the other sheet loads you are asked about the bench too.}
   ok  true
   why {File > Open loads at the top level of the window, so the bench above leaves the
-       window as well. The question is the one a close asks: Yes saves the bench, No drops
+       window as well. The question is a close's with this door's words ("Save changes
+       before another sheet is opened in this window?"): Yes saves the bench, No drops
        its edits, Cancel leaves you in the block with everything as it was. The bench is
        asked about first and its answer is carried out only once you have picked a file
        that can be read.}
-  proof {[P_proc ::open_asks_above] && [P_body ::open_asks_above {hierarchy_ask close $old}]
-         && [P_body ::open_carries_above {hierarchy_carry close $answers}]
+  proof {[P_proc ::open_asks_above] && [P_body ::open_asks_above {hierarchy_ask $door $old}]
+         && [P_body ::open_carries_above {hierarchy_carry $door $answers}]
+         && [P_body ::hierarchy_door_words {another sheet is opened in this window}]
          && [P_has src/actions.c {above = open_asks_above();}]}
 }
 startup_quiz::add clear-inside-a-block-asks-about-the-bench {
@@ -1141,11 +1143,13 @@ startup_quiz::add clear-inside-a-block-asks-about-the-bench {
   q   {You are inside a block, below a test bench that has unsaved edits, and press Ctrl-n
        (File > Clear Schematic). The window is cleared at once and the bench's edits are gone.}
   ok  false
-  why {You are asked about the bench first, as at a close: Yes saves it, No drops its
+  why {You are asked about the bench first ("Save changes before the window is cleared?"):
+       Yes saves it, No drops its
        edits, Cancel clears nothing and leaves you in the block. Then comes "save file?" for
        the block itself if it has edits. Only the menu entry and the key ask; "xschem clear
        force" and a clear typed as a command do not.}
-  proof {[P_proc ::clear_asks_above] && [P_body ::clear_asks_above {return [open_asks_above]}]
+  proof {[P_proc ::clear_asks_above] && [P_body ::clear_asks_above {return [open_asks_above clear]}]
+         && [P_body ::hierarchy_door_words {the window is cleared}]
          && [P_has src/actions.c {above = clear_asks_above();}]
          && [P_has src/actions.c {if(above == 1 && !open_carries_above()) return;}]
          && [P_label file.clear_schematic {Clear Schematic}]}

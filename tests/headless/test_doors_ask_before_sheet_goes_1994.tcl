@@ -14,6 +14,9 @@
 #       typed or scripted `xschem clear` and `xschem clear force` ask what they asked
 #   X*  the product's own boxes answered with generated clicks, and a load typed in the
 #       Command window (the rows above stand in for the boxes and set the typed mark by hand)
+#   D*  the door's words (the join with the close's questions): the question about a sheet
+#       above, the sentence of a walk that stops and the cure it names read for the door that
+#       asks (an open, a clear), not for a close; the product's own box is inside the screen
 #   N*  the walk up from inside a key's handler keeps the window marked busy: while a box of
 #       the walk waits, a click on another tab and a typed `xschem go_back` do nothing, and
 #       afterwards no tab holds a stale mark
@@ -224,6 +227,27 @@ proc ctrl_key {keysym saves} {
     return $::ASKS
 }
 proc untitled {} { return [string match untitled* [file tail [xschem get schname]]] }
+# what the Command window is told (ciw_echo), noted for the length of `script`
+proc said_in {script} {
+    set ::SAID {}
+    set had [llength [info commands ::ciw_echo]]
+    if {$had} { rename ::ciw_echo ::d1994_real_ciw_echo }
+    proc ::ciw_echo {args} { lappend ::SAID [lindex $args 0] ; return }
+    set rc [catch {uplevel 1 $script} r o]
+    rename ::ciw_echo {}
+    if {$had} { rename ::d1994_real_ciw_echo ::ciw_echo }
+    return -options $o $r
+}
+proc qtext {i} { return [string map [list \n { }] [lindex $::QTEXT $i]] }
+# is a box, with every button of it, inside the screen
+proc box_in_view {w} {
+    set sw [winfo screenwidth $w] ; set sh [winfo screenheight $w]
+    foreach c [concat [list $w] [buttons_of $w]] {
+        set x [winfo rootx $c] ; set y [winfo rooty $c]
+        if {$x < 0 || $y < 0 || $x + [winfo width $c] > $sw || $y + [winfo height $c] > $sh} { return 0 }
+    }
+    return 1
+}
 
 # THE PRODUCT'S OWN BOXES. `real_boxes` puts ask_save, alert_ and tk_messageBox back for the
 # length of `script`; `press` answers the boxes that come up, in turn, with generated clicks
@@ -280,6 +304,7 @@ proc press_poll {} {
             if {[catch {$b cget -text} t] || $t ne $want} continue
             lappend ::PRESSED "[wm title $w]:$want"
             lappend ::BOXSAID [join [labels_of $w] { }]
+            lappend ::BOXVIEW [box_in_view $w]
             set ::press_left [lrange $::press_left 1 end]
             event generate $b <Enter>
             event generate $b <ButtonPress-1> -x 5 -y 5
@@ -289,7 +314,7 @@ proc press_poll {} {
     }
 }
 proc press {answers} {
-    set ::PRESSED {} ; set ::BOXSAID {} ; set ::press_left $answers ; set ::press_n 0
+    set ::PRESSED {} ; set ::BOXSAID {} ; set ::BOXVIEW {} ; set ::press_left $answers ; set ::press_n 0
     after 100 press_poll
 }
 # the tab of the window that is not in front is pressed
@@ -473,8 +498,8 @@ group B {
     check "B1 File > Open inside the block: ONE question, about the bench above; Cancel: no file dialog, the\
            window is still in the block, the bench's autosave file is there" \
         [list $asked [at] files=[baks]] [list save {1 blk.sch} files=tb~.sch]
-    check "B2 the question is the close's and names the bench" \
-        [string map [list \n { }] [lindex $::QTEXT 0]] {Schematic "tb.sch" has unsaved changes.  Save changes before closing?}
+    check "B2 the question names the bench and reads for THIS door: nothing is being closed" \
+        [qtext 0] {Schematic "tb.sch" has unsaved changes.  Save changes before another sheet is opened in this window?}
     xschem go_back 0
     check "B3 THE NEXT ACTION after Cancel, back up (Ctrl-e): the bench with its edit and its mark" \
         [state R1] [list {0 tb.sch} has=0 mod=1 files=tb~.sch]
@@ -488,6 +513,12 @@ group B {
     set asked [file_open {} $TB]
     check "B5 THE NEXT ACTION, File > Open of the bench: the bench as saved, nothing asked or offered" \
         [list $asked {*}[state R1]] [list dialog {0 tb.sch} has=1 mod=0 files=]
+    down x1
+    reset ; set ::SAVES {{}}
+    set r [hierarchy_ask quit]
+    check "B5b and down into the block again: the bench that was answered No is not counted as a sheet with\
+           unsaved edits any more (its autosave file was removed by this xschem itself): a Quit asks nothing" \
+        [list $::ASKS [xschem get hierarchy_modified] [xschem get unsaved_levels] [at]] [list {} 0 {} {1 blk.sch}]
     fresh ; del R1 ; down x1
     set asked [file_open yes $OTHER]
     check "B6 answered Yes: the bench is saved without R1, the other sheet is in the window, no autosave file" \
@@ -609,6 +640,12 @@ group C {
     set asked [file_open {} $TB]
     check "C4 THE NEXT ACTION, File > Open of the bench: the bench as saved, nothing asked or offered" \
         [list $asked boxes=[llength $::BOXES] {*}[state R1]] [list dialog boxes=0 {0 tb.sch} has=1 mod=0 files=]
+    down x1
+    reset ; set ::SAVES {{}}
+    set r [hierarchy_ask quit]
+    check "C4b and down into the block again: nothing of the bench that the clear's No dropped is counted: a Quit\
+           asks nothing" \
+        [list $::ASKS [xschem get hierarchy_modified] [xschem get unsaved_levels] [at]] [list {} 0 {} {1 blk.sch}]
     fresh ; del R1 ; down x1
     set asked [file_menu {Clear Schematic} yes]
     check "C5 answered Yes: the bench is saved without R1 (V1 there), then the empty sheet; no autosave file" \
@@ -753,6 +790,104 @@ group X {
 }
 } else {
     puts "skip: X1-X4 the product's own boxes and the Command window need a display"
+}
+
+# ---------------------------------------------------------------------------
+# D -- the door's words
+# ---------------------------------------------------------------------------
+set OPENQ {Schematic "tb.sch" has unsaved changes.  Save changes before another sheet is opened in this window?}
+set CLEARQ {Schematic "tb.sch" has unsaved changes.  Save changes before the window is cleared?}
+set STOPTAIL { 'tb.sch', a sheet above the one on screen, was answered Yes and its file cannot be written. Go up to it (Ctrl-e), then File > Save as; or answer No for it.}
+if {$GUI} {
+group D {
+    fresh ; del R1 ; down x1
+    file_menu {Clear Schematic} {{}}
+    check "D1 File > Clear Schematic inside the block: the question about the bench reads for a clear" [qtext 0] $CLEARQ
+    ctrl_key 110 {{}}
+    check "D2 Ctrl-n: the same words" [qtext 0] $CLEARQ
+    file_menu {Clear Symbol} {{}}
+    check "D3 File > Clear Symbol: the same words" [qtext 0] $CLEARQ
+    typed [list xschem load $OTHER] {{}}
+    check "D4 a typed `xschem load <other>`: the open's words" [qtext 0] $OPENQ
+    reset ; set ::SAVES {{}} ; set ::PICK $OTHER
+    xschem callback .drw 2 400 300 111 0 0 4
+    check "D5 Ctrl-o: the open's words" [qtext 0] $OPENQ
+    xschem compare_schematics $OTHER
+    set e [menu_entry {Swap compare schematics}]
+    reset ; set ::SAVES {{}}
+    if {$e ne {}} { catch {[lindex $e 0] invoke [lindex $e 1]} }
+    check "D6 Highlight > Swap compare schematics: the open's words" [qtext 0] $OPENQ
+    catch {xschem compare_schematics {}}
+    check "D7 and after all those Cancels everything is as it was" [list [at] files=[baks]] [list {1 blk.sch} files=tb~.sch]
+    # a close of this tab still reads as a close (the close's own callers hand `close`)
+    reset ; set ::SAVES {{}}
+    set r [hierarchy_ask close]
+    check "D8 the close's own question is as it was" [list $r [qtext 0]] \
+        [list cancel {Schematic "tb.sch" has unsaved changes.  Save changes before closing?}]
+    reset ; set ::SAVES {{}}
+    set r [hierarchy_ask quit]
+    check "D9 and Quit's" [list $r [qtext 0]] [list cancel {Schematic "tb.sch" has unsaved changes.  Save changes before quitting?}]
+    # a walk that stops says which door stopped, and the cure it names works
+    file attributes $TB -permissions 0444
+    file attributes $scratch -permissions 0555
+    if {[file writable $scratch] || [file writable $TB]} {
+        puts "skip: D10-D15 a Yes for the bench whose save cannot be written (this user writes the folder all the same)"
+    } else {
+        said_in { set asked [file_open yes $OTHER] }
+        check "D10 File > Open, Yes for a bench that cannot be written: the Command window says that the OPEN\
+               stopped and that nothing was opened; nothing is loaded, the window is in the block" \
+            [list [lindex $::SAID 0] [at] files=[baks]] \
+            [list "Open: stopped before anything was opened or dropped.$STOPTAIL" {1 blk.sch} files=tb~.sch]
+        said_in { set asked [file_menu {Clear Schematic} yes] }
+        check "D11 File > Clear Schematic, the same: the CLEAR stopped, nothing was cleared" \
+            [list [lindex $::SAID 0] [at] inst=[xschem get instances] files=[baks]] \
+            [list "Clear: stopped before anything was cleared or dropped.$STOPTAIL" {1 blk.sch} inst=3 files=tb~.sch]
+        said_in { set asked [ctrl_key 110 yes] }
+        check "D12 Ctrl-n, the same; the window is not left marked busy" \
+            [list [lindex $::SAID 0] [at] busy=[xschem get semaphore]] \
+            [list "Clear: stopped before anything was cleared or dropped.$STOPTAIL" {1 blk.sch} busy=0]
+        said_in { hierarchy_carry close [dict create 0 yes file,0 $TB] }
+        check "D13 the close's own stop sentence is as it was" [lindex $::SAID 0] \
+            "Close: stopped before anything was closed or dropped.$STOPTAIL"
+        # THE CURE THE SENTENCE NAMES, followed: up to the bench, then Save as (into a folder that
+        # can be written)
+        xschem go_back 0
+        set kept [file join $::netlist_dir kept_bench.sch]
+        file delete -force $kept
+        catch {xschem saveas $kept schematic}
+        check "D14 the cure followed, `Go up to it (Ctrl-e), then File > Save as`: the bench with its edit is on\
+               the disk under the new name (without R1, with V1)" \
+            [list [file exists $kept] has-R1=[expr {[file exists $kept] && [saved_has $kept R1]}] \
+                  has-V1=[expr {[file exists $kept] && [saved_has $kept V1]}]] [list 1 has-R1=0 has-V1=1]
+        file delete -force $kept
+        file attributes $scratch -permissions 0755 ; file attributes $TB -permissions 0644
+        fresh ; del R1 ; down x1
+        file attributes $TB -permissions 0444
+        file attributes $scratch -permissions 0555
+        set asked [file_open no $OTHER]
+        check "D15 the other cure, `or answer No for it`: File > Open again, No: the other sheet is in the window,\
+               the bench's file as it was" \
+            [list $asked [at] bench-as-it-was=[expr {[rbin $TB] eq $::FILE0}]] [list {save dialog} {0 other.sch} bench-as-it-was=1]
+    }
+    catch {file attributes $scratch -permissions 0755} ; catch {file attributes $TB -permissions 0644}
+    catch {xschem set semaphore 0}
+    # the product's own box, with the pointer where the menu entry is pressed
+    fresh ; del R1 ; down x1
+    set ::PICK $OTHER
+    press Cancel
+    real_boxes { set m [xschem get top_path].menubar.file ; catch {$m invoke [$m index Open]} }
+    check "D16 the product's own question at File > Open inside the block: the open's words, whole, the box and\
+           its three buttons inside the screen; Cancel pressed with a click: all as it was" \
+        [list $::PRESSED [lindex $::BOXSAID 0] in-view=[lindex $::BOXVIEW 0] [at] files=[baks]] \
+        [list {{Ask Save:Cancel}} $OPENQ in-view=1 {1 blk.sch} files=tb~.sch]
+    press Cancel
+    real_boxes { set m [xschem get top_path].menubar.file ; catch {$m invoke [$m index {Clear Schematic}]} }
+    check "D17 the product's own question at File > Clear Schematic: the clear's words, whole, inside the screen" \
+        [list $::PRESSED [lindex $::BOXSAID 0] in-view=[lindex $::BOXVIEW 0] [at] files=[baks]] \
+        [list {{Ask Save:Cancel}} $CLEARQ in-view=1 {1 blk.sch} files=tb~.sch]
+}
+} else {
+    puts "skip: D1-D17 the doors' questions are asked only with a display"
 }
 
 # ---------------------------------------------------------------------------

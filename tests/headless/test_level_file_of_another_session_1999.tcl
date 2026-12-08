@@ -804,6 +804,90 @@ group J {
   }
 }
 
+# ── K: THE DOORS THAT PUT ANOTHER SHEET IN THE WINDOW, FROM INSIDE THE BLOCK ─────
+# The same left state as rows J (the other session's Quit, Yes: the bench's autosave file is
+# gone, this window holds its bench's bytes). File > Open and File > Clear Schematic take the
+# window to its top level: they ask about that bench first (issue 1994's doors ask through
+# the same count), and their answers are carried out by the close's walk. File > Reload reads
+# the sheet on screen again and leaves the bench above where it is.
+group K {
+  if {!$GUI} {
+    puts "skip: K1 K2 K3 K4 K5 K6 K7 K8 K9 File > Open and the clear ask about the sheets above only on a display"
+  } else {
+    set had_dlg [llength [info commands ::load_file_dialog]]
+    if {$had_dlg} { rename ::load_file_dialog ::t_real_dlg }
+    proc ::load_file_dialog {args} { lappend ::ASKED dialog ; return $::LEAF }
+    proc file_door {label} { set m [xschem get top_path].menubar.file ; catch {$m invoke [$m index $label]} ; return }
+    proc untitled {} { return [string match untitled* [file tail [xschem get schname]]] }
+
+    set left [other_quit_yes]
+    set r [press {cancel} {file_door Open}]
+    set stay [list $::ASKED [at] [xschem get hierarchy_modified] [disk]]
+    xschem go_back 1
+    check "K1 File > Open from inside the block, the bench's autosave file gone by the other session's save: asked about the bench; Cancel: no file dialog, the window is where it was, nothing on the disk changed; and the way up by hand still shows the bench with its edit (V1 gone, R1 there) and its mark" \
+      [list $left $stay [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0]] \
+      [list $LEFT [list save:tb.sch {1 blk.sch} 1 {1 {}}] {0 tb.sch} 0 1 1 kept]
+    xschem set_modify 0
+
+    set left [other_quit_yes]
+    set r [press {no} {file_door Open}]
+    set after [list $::ASKED [at] [xschem get hierarchy_modified] [disk]]
+    set r [press {} {quit_xschem}]
+    check "K2 the same answered No: the file dialog comes and the other sheet is in the window at its top level; the cell is as the other session saved it and no autosave file is left; a Quit pressed then asks nothing and xschem ends" \
+      [list $left $after $::ASKED [ended $r]] \
+      [list $LEFT [list {save:tb.sch dialog} {0 leaf.sch} 0 {1 {}}] {} $END1]
+
+    set left [other_quit_yes]
+    set r [press {yes yes} {file_door Open}]
+    check "K3 the same answered Yes: the walk shows this window's bench and the save asks first (the cell on the disk is the other session's); Yes there: the cell holds THIS window's edit (no V1, R1 there), then the other sheet is in the window" \
+      [list $left $::ASKED [saved_has $::TB V1] [saved_has $::TB R1] [bak_names] [at]] \
+      [list $LEFT {save:tb.sch dialog save:} 0 1 {} {0 leaf.sch}]
+
+    foreach {row second} {K4 no K5 cancel} {
+      set left [other_quit_yes]
+      set r [press [list yes $second] {file_door Open}]
+      check "$row the same answered Yes and the save's own question answered [expr {$second eq {no} ? {No} : {Cancel}}]: the Open STOPS, nothing is loaded, the cell is as the other session saved it, and the window is on the bench with its edit (V1 gone, R1 there) and its mark" \
+        [list $left $::ASKED [at] [has V1] [has R1] [xschem get modified] [lindex [disk] 0]] \
+        [list $LEFT {save:tb.sch dialog save:} {0 tb.sch} 0 1 1 1]
+      xschem set_modify 0
+    }
+
+    set left [other_quit_yes]
+    set r [press {cancel} {file_door {Clear Schematic}}]
+    set stay [list $::ASKED [at] [xschem get instances] [xschem get hierarchy_modified] [disk]]
+    xschem go_back 1
+    check "K6 File > Clear Schematic from inside the block then: asked about the bench; Cancel: nothing is cleared, the window is where it was; the way up by hand shows the bench with its edit and its mark" \
+      [list $left $stay [at] [has V1] [has R1] [xschem get modified]] \
+      [list $LEFT [list save:tb.sch {1 blk.sch} 4 1 {1 {}}] {0 tb.sch} 0 1 1]
+    xschem set_modify 0
+
+    set left [other_quit_yes]
+    set r [press {no} {file_door {Clear Schematic}}]
+    set after [list $::ASKED untitled=[untitled] [xschem get currsch] [xschem get instances] [xschem get hierarchy_modified] [disk]]
+    set r [press {} {quit_xschem}]
+    check "K7 the same answered No: an empty untitled sheet at the top level, the cell is as the other session saved it, no autosave file; a Quit pressed then asks nothing and xschem ends" \
+      [list $left $after $::ASKED [ended $r]] [list $LEFT [list save:tb.sch untitled=1 0 0 0 {1 {}}] {} $END1]
+
+    set left [other_quit_yes]
+    set r [press {yes yes} {file_door {Clear Schematic}}]
+    check "K8 the same answered Yes, and Yes at the save's own question: the cell holds this window's edit (no V1, R1 there), then the empty sheet" \
+      [list $left $::ASKED [saved_has $::TB V1] [saved_has $::TB R1] [bak_names] untitled=[untitled]] \
+      [list $LEFT {save:tb.sch save:} 0 1 {} untitled=1]
+
+    set left [other_quit_yes]
+    set r [press {} {file_door Reload}]
+    set stay [list $::ASKED [at] [xschem get hierarchy_modified] [disk]]
+    xschem go_back 1
+    check "K9 File > Reload from inside the block then (`Are you sure you want to reload?`, OK): the block is read again, the bench above stays above and is not asked about; it is still counted, and the way up shows it with its edit (V1 gone, R1 there) and its mark" \
+      [list $left $stay [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0]] \
+      [list $LEFT [list {} {1 blk.sch} 1 {1 {}}] {0 tb.sch} 0 1 1 kept]
+    xschem set_modify 0
+
+    rename ::load_file_dialog {}
+    if {$had_dlg} { rename ::t_real_dlg ::load_file_dialog }
+  }
+}
+
 # ── W: THE PRODUCT'S WALKS FROM THE BENCH THAT CAME BACK ────────────────────────
 # Each door asks quiet_walk_refusal first; on a bench beside another session's autosave file
 # it refuses as the user's own way down does, and nothing is written over that file.

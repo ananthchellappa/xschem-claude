@@ -185,9 +185,9 @@ edge 721 of 768); the refusal's alert 751x203+473+487 on 1366x768 (lower edge 69
    window too (they gave an empty sheet under the name). A typed or scripted load of a new
    name, `xschem load_new_window <name>` and the start line are as they were. Alternative:
    allow it in an empty untitled window, or ask `Make a new cell?`.
-2. The bench's question at an open reads `... Save changes before closing?` (the close's words;
-   its function is called). Alternative: a verb of its own, which needs `hierarchy_ask` changed
-   (neighbour C's ground).
+2. The bench's question at an open read `... Save changes before closing?` (the close's
+   words) until the join: it now reads for the door (last section, "The joins with items C,
+   E, T, A, G and H"); the words chosen there are the user's to confirm.
 3. The wire or line command goes OFF at such a door (after one Escape it stays on).
    Alternative: only the wire begun is given up.
 4. The read-only box comes at File > Clear Schematic and at the way down into an embedded
@@ -452,7 +452,7 @@ One question added: `clear-inside-a-block-asks-about-the-bench` (topic `Opening 
 
 ### What is left
 
-- F4's words (`Close: stopped ...`, `before closing?`) wait for the join with item C.
+- F4's words (`Close: stopped ...`, `before closing?`): done at the join (last section).
 - A typed or scripted clear inside a block (decision 3 above); a typed `xschem reload`
   (issue 1994, Open 5).
 - Not driven in the user's form: the Execute TCL dialog; the stock Ctrl-n (the profile
@@ -554,4 +554,192 @@ tests/headless/run_suites.sh [--nogui|--logdir] <suite>`, after the last change 
 ?? tests/headless/test_unreadable_file_is_not_loaded_1995.tcl
 ```
 (`doc/claude/left_1915_batch/CREW_BRIEF.md` was untracked in the copy before I began.)
+
+## The joins with items C, E, T, A, G and H
+
+The copy `/home/analog/g9jb` (branch `declutter`, thirteen items merged). Probes, logs, the
+unrepaired binary and Tcl: `/home/analog/gbs15/R9/J_B/` (`before/src` is a share directory
+with the binary and `xschem.tcl` as merged, before this section's changes; `p/*.tcl` the
+probes, `*_aft.log` their output on the copy, `*_gopw.log` / `*_g9t.log` on the build before
+the round and on item T's own copy).
+
+### What is built
+
+**With item C: the door's word (issue 1994's finding F4).**
+- New proc `hierarchy_door_words {action}` (xschem.tcl): for `quit`, `open`, `clear` and
+  anything else (`close`) the three words a door needs: what follows `Save changes before`,
+  the head of the sentence of a walk that stops, and what that sentence says was not done.
+- Item C's procs read it in place of their `quit ? ... : ...` pairs: `hierarchy_ask`,
+  `hierarchy_saves_can_write`, `hierarchy_carry_saves`, `way_up_file_lost_stop`,
+  `hierarchy_carry_drops`. For `close` and `quit` every word is as it was.
+- Item B's calls hand the door: `open_asks_above {{door open}}` notes it in
+  `::open_above_door` and calls `hierarchy_ask $door $old`; `clear_asks_above` calls
+  `open_asks_above clear`; `open_carries_above` calls `hierarchy_carry $door $answers`. No C
+  changed for this.
+- What a designer reads now. File > `Open`, Ctrl-o, a typed load, Swap compare schematics:
+  `Schematic "tb.sch" has unsaved changes.` / `Save changes before another sheet is opened in
+  this window?`. File > `Clear Schematic`, Ctrl-n, File > `Clear Symbol`: `... Save changes
+  before the window is cleared?`. A `Yes` for a bench that cannot be written: `Open: stopped
+  before anything was opened or dropped. 'tb.sch', a sheet above the one on screen, was
+  answered Yes and its file cannot be written. Go up to it (Ctrl-e), then File > Save as; or
+  answer No for it.` and `Clear: stopped before anything was cleared or dropped. ...`. Both
+  cures followed (rows D14, D15). A way up that finds nothing to save says `Open stopped.` /
+  `Clear stopped.` in its alert (read, not driven at these doors).
+- File > `Reload` does not come through these procs: inside a block it asks nothing about
+  a sheet above, and the sheet above stays above with its edits (row K9). No `reload` word
+  was made.
+- In view at 1366x768 (`p/p1.tcl`, `p1_1366.log`: the product's own box with the pointer at
+  three places, one in the far corner): the open's question takes one more line than the
+  close's (the box 414x147 against 406x130), the clear's is the size of the close's; the box
+  and its three buttons are inside the screen each time. Rows D16 and D17 read the same of
+  the box the menu entry brings, on both screen sizes.
+- The quiz: no question added; two corrected, which the change made wrong
+  (`open-inside-a-block-asks-about-the-bench`: its `why` and its proof read the calls with
+  the literal `close`; `clear-inside-a-block-asks-about-the-bench`: its proof).
+
+**With item E and the Quit join: a bench held in bytes.** Nothing changed in the product.
+- Driven with a real second xschem through the 1999 suite's own fixture (`other_quit_yes`:
+  both sessions a level down with an edit on the bench, the other session's save removes the
+  bench's autosave file), new rows K1 to K9 there: File > `Open` and File > `Clear
+  Schematic` from inside the block ask about the bench held in bytes; `Cancel` leaves all as
+  it was (the way up by hand shows the bench with its edit and its mark); `No` drops it (the
+  cell as the other session saved it, no autosave file, a Quit pressed then asks nothing);
+  `Yes` walks up, shows the bytes, and the save asks `Has been changed since opening. Save
+  anyway?`: Yes there writes this window's edit and the door goes on, No or Cancel there
+  stops the door with the window on the bench. File > `Reload` asks nothing about the bench
+  and leaves it counted (K9). The K rows are red on item B's own copy (`k1_on_g9b_*.log`:
+  there the whole suite is, having no item E).
+- Every removal of an autosave file at B's doors, read: the `No` for the sheet on screen
+  (`discard_backup_after_load()` to `remove_backup_file_if_owned()`), the `No` for a sheet
+  above (`xschem backup drop` to `remove_backup_if_owned()`), the clear
+  (`drop_owned_backup()`), the discard of a reload (`discard_backup_done` to
+  `remove_backup_file_if_owned()`), a save (`remove_backup()`): each calls
+  `level_backup_removed_here()`. One removal is made in Tcl and does not:
+  `hierarchy_drop_later` (item C's, reached through B's doors when the sheet on screen was
+  answered No and a sheet above Yes). It removes only a path `xschem backup droppable`
+  named, which no level above of any tab relies on, of a level this window has left by then:
+  no note can stand on it. Read, not driven beyond rows B17 and C12.
+- One xschem: after `No` at File > `Open` (row B5b) and at File > `Clear Schematic` (C4b)
+  inside a block, the bench opened again and gone down from: nothing is counted
+  (`xschem get hierarchy_modified` 0, `unsaved_levels` empty) and a Quit's question proc
+  asks nothing.
+
+**With item T: tabs.**
+- (a) The merged `load_new_window` arm of `xschem_cmds_l` reads right: T's `no_tab` guard in
+  the arm that is given a name, B's `if(load_refused_unreadable("open", fa)) cancel = 1;`
+  with its `else` in the file dialog's arm. Driven (`p/p3.tcl`): File > `Open in new window`
+  of a name that is not there and of a file of mode 000, with places free and in a full
+  house: the sentence `Open: ...`, no tab, the tab in front as it was, not read-only. A
+  readable name in a full house: the full-house sentence, the tab in front as it was.
+- (a) FOUND AND REPAIRED, a sibling of T's F4 on the arm the default setting uses: the two
+  reopen keys and File > `Open last closed` / `Open most recent` run `xschem load -gui
+  -lastclosed` / `-lastopened` when `open_in_new_window` is off, which is routed to a new
+  tab; refused in a full house it left the EDITED TAB IN FRONT READ-ONLY and said `Opened
+  Read-Only` (as Before: `p3_gopw.log`). The routed arm of the dispatcher's `load` branch
+  now counts a sheet as loaded only when a tab was made (`if(xctx != asked_in) loaded_any =
+  1;`, the guard T's arm has). Row H8 of the 2000 suite, red on the unrepaired binary
+  (`red1_test_doors_count_places_first_2000.log`).
+- (b) The order at File > `Open` in a full house (`p/p3.tcl`, lines B1 to B4). Setting off
+  (the default, and the user's): `save file?` about an edit of the sheet in front (inside a
+  block: the sheets above first), the file dialog, the refusal of a name that cannot be
+  read, `Already open` when another tab shows the sheet (OK loads it into the window in
+  front, Cancel leaves all as it was, the autosave file too); no place is needed, the
+  full-house sentence never comes, nothing asked is then refused. Setting on: nothing about
+  an edit (the sheet in front stays), the file dialog, the refusal of a name that cannot be
+  read, `Already open` (asked TWICE when answered OK: by `ask_new_file()` and again by the
+  `load_new_window` arm it calls; as Before), then the full-house sentence. A recent-file
+  entry (`xschem load -gui <f>` by a hand): `Already open` once, then the sentence. So a
+  question that leads to a refusal is still asked where a new tab is needed, and a designer
+  loses nothing by it: no edit is saved, dropped or removed before the refusal. In issue
+  2000's Limits.
+- (c) A wire begun before Ctrl-w answered `No` on the last tab: GONE with B's give-up merged
+  (`clear_schematic()` gives up what is in hand, and the last tab's close empties the window
+  through it); still in hand on item T's own copy and Before (`p3c_g9t.log`,
+  `p3c_gopw.log`). Guard row S20 of the 1996 suite (red on T's copy). No card needed.
+
+**With item A: `saveas()`.** Nothing changed. The merged `saveas()` is item A's (`int`, 1
+when the sheet was written); B has no hunk inside it (git's hunk header names it: the hunk
+adds B's functions after it). B's three hunks in `save()` read right (the read-only box; what
+is in hand given up before the write at `Yes`, and at a door that asks when the file changed
+on the disk). **The Save as form is not on the road of B's `Yes`** (`p/p4.tcl`, both builds
+alike): a sheet never saved has a name (`untitled.sch` in the startup folder), and `Yes` at
+`save file?` at File > `Open` writes it there and the load goes on; the form comes only for
+a sheet with an empty name (`xschem save`'s own arm) and at Save as. A `Yes` whose save
+cannot be written stops the door before the file dialog (the save's alert; line T3). `xschem
+save` answers `1` there, as item A's 1993 suite says (it answered nothing Before).
+
+**With items G and H: in hand, and the undo list.** Nothing changed (`p/p5.tcl`,
+`p/p5b.tcl`). A copy in hand, a cut block in hand again (Ctrl-x, Ctrl-v) and a move begun,
+at File > `Open`, File > `Reload` and File > `Clear Schematic`, each answer (24 lines):
+`Cancel`: all as it was, still in hand; `u` then gives up what is in hand, and for the cut
+block a second `u` brings the cut device back (`U` cuts it again). `No` and the reload's OK:
+nothing in hand on the sheet that comes, the old file as it was. `Yes`: the file holds what
+was put down (one voltage source, at its old place; the cut device gone) and not what was in
+hand. The cut block is in the clipboard after every answer, and Ctrl-v with a click puts it
+on the new sheet (rows S21 and S22 of the 1996 suite; S21 red on item G's own copy and
+Before). After a load `u` and `U` change nothing, at the top level and from one level down
+(two edited sheets, No and No), and after File > `Open` of the bench and a way down
+(lines U1 to U3, U5).
+
+### Rows (each seen red as said)
+
+- 1994 suite: B2 (the open's words) and new rows D1 to D17, B5b, C4b. Red on the merged
+  code before this section's change (`red1_test_doors_ask_before_sheet_goes_1994.log`, run
+  with `XSCHEM=.../J_B/before/src/xschem`: 12 FAILED): B2 D1 D2 D3 D4 D5 D6 D10 D11 D12 D16
+  D17. Guards, green before too: D7 D8 D9 (a close's and a Quit's words as they were) D13
+  (the close's stop sentence as it was) D14 D15 (the cures) B5b C4b.
+- 1999 suite: K1 to K9 (guards of the join; red on item B's own copy).
+- 2000 suite: H8, red on the unrepaired binary.
+- 1996 suite: S20 (red on item T's copy and Before), S21 (red on item G's copy and Before),
+  S22.
+
+### Runs (one at a time, `nice -n 15 ionice -c 3`, private display)
+
+- The merged check, after the last change of code (`/home/analog/gbs15/R9/J_B/merged.txt`,
+  `merged_suites.sh`, both arms, 24 suites): 47 lines PASS. The one line that is not:
+  `--nogui test_close_other_window_1720 :: NO-VERDICT-LINE`: the suite is registered for the
+  display arm alone and skips itself without a display (`SKIP ... RESULT: SKIP (no X)`,
+  which the script's pattern does not take); the same on the build before the round
+  (`nogui_gopw_test_close_other_window_1720.log`). Its display arm: PASS, 137.
+- Counts, no display / display: 1994 3 / 94; 1995 13 / 32; 1996 17 / 35; 1959 16 / 64; 1980
+  17 / 41; 1978 23 / 38; 1997 0 / 15; 1998 11 / 34; 1999 54 / 81; 2000, 2002, 2008, 2005,
+  1993, 1991, 1992, 1486, `test_backup_file`, `test_wave_tabs` 56 / 174, `test_issue_stamp`
+  102 / 102, `test_startup_quiz` 496 / 581, `test_home_isolation` 123 / 123,
+  `test_no_untitled_litter`: PASS on both arms.
+- The 1994 suite also at 1366x768 (`AUDIT_SCREEN=1366x768x24`): PASS.
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. The build: no
+  warning on a changed line (`build1.log`). The full regression was not run. No probe or
+  suite of this section started a simulation.
+
+### Gaps I know of
+
+- The sentence of a stopped walk and the `Open stopped.` alert of a way up that finds
+  nothing to save were read in the Command window's proc (`ciw_echo` stood in), not on the
+  user's start line with their settings.
+- With a `Yes` for a bench held in bytes the walk's save asks `Has been changed since
+  opening. Save anyway?`; that box names no door (it is the save's).
+- Not driven: two tabs of ONE xschem inside the same block at B's doors; the Cadence key
+  form; `File > Close schematic` on the last tab with something in hand.
+
+### Findings
+
+- **J1 LOW, older, card of item T (its builder's F1), seen again here:** File > `Clear
+  Schematic` at the TOP level keeps the undo list: after the clear (No or Yes) `u` puts the
+  old sheet's devices on the untitled sheet, marked edited (`p5_aft.log`, lines `Clear-No`,
+  `Clear-Yes`). From inside a block it does not (the walk up empties the list; line U4).
+  Not repaired: ruled a card.
+- **J2 LOW, older:** with `open_in_new_window` on, File > `Open` of a sheet another tab
+  shows asks `Already open` twice when answered OK (both builds).
+- **J3 LOW, older:** `xschem load_new_window -lastclosed` of a name that is not there says
+  the full-house sentence in a full house (with places free it makes an empty tab under the
+  name, as it was).
+
+### What the driver must decide
+
+1. The door's words (`another sheet is opened in this window`, `the window is cleared`; the
+   brief's example was `before the sheet is cleared`: a bench above is not cleared, it
+   leaves the window, so the window is named). One proc holds them.
+2. Whether File > `Open` with `open_in_new_window` on counts the places before `Already
+   open` (asked, then refused; nothing is lost by it).
+3. J1 is T's card; nothing new.
 

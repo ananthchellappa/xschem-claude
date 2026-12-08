@@ -19423,6 +19423,23 @@ proc hierarchy_edit_mark {win level} {
   return $m
 }
 
+# Issue 1994. THE WORDS OF THE DOOR THAT ASKS. `action` names the door: `close` and `quit`
+# (the close's own callers), `open` (another sheet is about to be loaded into this window from
+# inside a block: File > Open, a typed load, Swap compare schematics; open_asks_above) and
+# `clear` (File > Clear Schematic, its key, File > Clear Symbol; clear_asks_above). Returns
+# three words: what follows `Save changes before` in the question, the door's name at the head
+# of a sentence that says the door stopped, and what that sentence says was not done (`stopped
+# before anything was <word> or dropped`). A close and a Quit read as they always did; so does
+# a word this proc does not know.
+proc hierarchy_door_words {action} {
+  switch -exact -- $action {
+    quit  { return [list {quitting} Quit closed] }
+    open  { return [list {another sheet is opened in this window} Open opened] }
+    clear { return [list {the window is cleared} Clear cleared] }
+  }
+  return [list {closing} Close closed]
+}
+
 # Issue 1978. THE QUESTIONS OF ONE WINDOW, AND NOTHING ELSE: for each sheet of the current
 # window with unsaved edits (hierarchy_unsaved_sheets) the box `Ask Save` with Yes, Cancel and
 # No, naming the cell. The window does not move, no sheet is dropped and no autosave file is
@@ -19442,7 +19459,7 @@ proc hierarchy_ask {action {old {}}} {
   # it (end_live_fluid_drag() in src/callback.c).
   xschem end_live_drag
   set ::hierarchy_asked 0
-  set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
+  set verb [lindex [hierarchy_door_words $action] 0]
   set cur [xschem get currsch]
   set answers [dict create]
   foreach lv [hierarchy_unsaved_sheets] {
@@ -19534,9 +19551,9 @@ proc hierarchy_saves_can_write {action answers} {
     if {![string is integer -strict $k] || $v ne {yes}} { continue }
     set f [dict get $answers file,$k]
     if {![save_file_unwritable $f]} { continue }
-    set door [expr {$action eq {quit} ? {Quit} : {Close}}]
+    lassign [hierarchy_door_words $action] verb door done
     catch {
-      ciw_echo "$door: stopped before anything was closed or dropped. '[file tail $f]', a sheet\
+      ciw_echo "$door: stopped before anything was $done or dropped. '[file tail $f]', a sheet\
  above the one on screen, was answered Yes and its file cannot be written. Go up to it\
  (Ctrl-e), then File > Save as; or answer No for it." error
     }
@@ -19564,7 +19581,7 @@ proc hierarchy_carry_saves {action answers latervar} {
     if {[string is integer -strict $k] && $v eq {yes} && ($top < 0 || $k < $top)} { set top $k }
   }
   if {$top < 0} { return 1 }
-  set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
+  set verb [lindex [hierarchy_door_words $action] 0]
   while {1} {
     set l [xschem get currsch]
     if {[xschem get modified]} {
@@ -19610,7 +19627,7 @@ proc way_up_file_lost_stop {action answers} {
   if {![info exists ::way_up_file] || $::way_up_file ne {lost}} { return 0 }
   set l [xschem get currsch]
   if {![dict exists $answers $l] || [dict get $answers $l] ne {yes}} { return 0 }
-  set door [expr {$action eq {quit} ? {Quit} : {Close}}]
+  set door [lindex [hierarchy_door_words $action] 1]
   set msg {}
   catch {set msg $::way_up_file_msg}
   catch {ciw_echo "$door: stopped on '[file tail [xschem get schname]]'. It was answered Yes and\
@@ -19645,7 +19662,7 @@ proc hierarchy_drop_later {later} {
 # close, 0 when it must stop (a sheet with no answer noted, asked here, answered Cancel or
 # Yes with a save that did not happen; a window that would not move).
 proc hierarchy_carry_drops {action answers} {
-  set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
+  set verb [lindex [hierarchy_door_words $action] 0]
   while {1} {
     set l [xschem get currsch]
     if {[xschem get modified]} {
@@ -19724,18 +19741,22 @@ proc readonly_edits_ask {f} {
 
 ## (3) INSIDE A BLOCK, the open sets the window to its top level and loads there: every sheet
 ## above the one on screen leaves the window too, and one with unsaved edits (they are in its
-## autosave file) was not asked about. open_asks_above puts the CLOSE'S OWN questions
-## (hierarchy_ask: `Schematic "<cell>" has unsaved changes. Save changes before closing?`, Yes,
+## autosave file) was not asked about. open_asks_above puts the close's questions with THIS
+## DOOR'S WORDS (hierarchy_ask with the word `door`, hierarchy_door_words: `Schematic "<cell>"
+## has unsaved changes. Save changes before another sheet is opened in this window?`, Yes,
 ## Cancel, No) for the edited sheets above, where the window stands; the sheet on screen was
 ## answered just before, at `save file?`, and is not asked twice (its No is handed in as an
 ## answer that stands). Returns 0 when no sheet above holds edits (the door goes on as it
 ## always did), `cancel`, or 1 with the answers held for open_carries_above, which the door
 ## calls when a file is really about to be loaded (not after a cancelled file dialog, not for a
 ## file that cannot be read): the close's own walk (hierarchy_carry: every save first, then
-## what was answered No is dropped with its autosave file). Returns 1 when the window stands
+## what was answered No is dropped with its autosave file), with the door's word that
+## open_asks_above noted (::open_above_door), so that a walk that stops says `Open:` or
+## `Clear:` and not `Close:`. Returns 1 when the window stands
 ## at its top sheet; 0 when the walk stopped (a save that did not happen): nothing is loaded.
-proc open_asks_above {} {
+proc open_asks_above {{door open}} {
   set ::open_above_answers {}
+  set ::open_above_door $door
   set cur [xschem get currsch]
   if {$cur <= 0} { return 0 }
   set lv {}
@@ -19748,7 +19769,7 @@ proc open_asks_above {} {
     dict set old $cur no
     dict set old file,$cur [xschem get schname]
   }
-  set answers [hierarchy_ask close $old]
+  set answers [hierarchy_ask $door $old]
   if {$answers eq {cancel}} { return cancel }
   set ::open_above_answers $answers
   return 1
@@ -19763,7 +19784,7 @@ proc clear_asks_above {} {
   if {![info exists ::has_x] || !$::has_x} { return 0 }
   if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
   if {![info exists ::hand_door_in] || $::hand_door_in ne [info script]} { return 0 }
-  return [open_asks_above]
+  return [open_asks_above clear]
 }
 ## `token` is not used here: open_carries_above() (actions.c) hands it in so that it sits in
 ## this proc's frame, where walk_up_token finds it for the dispatcher's `go_back` branch: the
@@ -19781,7 +19802,9 @@ proc open_carries_above {{token {}}} {
   set ::open_above_answers {}
   set had [info exists ::hierarchy_close_no]
   if {$had} { set was $::hierarchy_close_no }
-  set ok [hierarchy_carry close $answers]
+  set door open
+  if {[info exists ::open_above_door]} { set door $::open_above_door }
+  set ok [hierarchy_carry $door $answers]
   if {$had} { set ::hierarchy_close_no $was } else { unset -nocomplain ::hierarchy_close_no }
   return $ok
 }

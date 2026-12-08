@@ -476,8 +476,36 @@ group S {
                    file has it" [list selected=[xschem get lastsel] {*}[sheet]] [list selected=0 {*}$NEW]
             xschem unselect_all
         }
+        # the close of the last tab empties the window: another sheet (an empty one) takes it
+        fresh ; del R1 ; pointer 300 300 ; xschem wire gui
+        set begun [expr {[ui] & 1}]
+        reset ; set ::SAVES no
+        catch {close_schematic_window}
+        pointer 500 400 ; click 500 400 ; pointer 600 400 ; click 600 400
+        check "S20 an edit and a wire begun, then Ctrl-w on the last tab answered No: the window is emptied and the\
+               wire begun is given up; THE NEXT ACTION, two clicks in the empty window, draws no wire (it stayed\
+               in hand and the next click drew it on the empty sheet)" \
+            [list begun=[expr {$begun != 0}] $::ASKS hand=[hand] cmd=[cmd] untitled=[untitled] wires=[xschem get wires] \
+                  mod=[xschem get modified] files=[baks]] \
+            [list begun=1 save hand=0 cmd=0 untitled=1 wires=0 mod=0 files=]
+        xschem abort_operation ; xschem abort_operation ; catch {xschem set_modify 0}
+        # a block that was cut and is in hand again: given up before the save, and not lost
+        fresh ; xschem select instance [idx R1] ; xschem cut
+        pointer 300 300 ; catch {xschem callback .drw 2 300 300 118 0 0 4} ; pointer 380 340
+        set inhand [expr {[hand] != 0}]
+        set asked [file_open yes $OTHER]
+        set clipf [file join $::USER_CONF_DIR .clipboard.sch]
+        check "S21 a device cut and its block in hand again (Ctrl-x, Ctrl-v), File > Open answered Yes: the bench is\
+               saved as cut, without the block that was in hand; the block is not lost: the clipboard holds it" \
+            [list in-hand=$inhand $asked [at] hand=[hand] saved-has-R1=[saved_has $TB R1] \
+                  clipboard-has-R1=[expr {[file exists $clipf] && [saved_has $clipf R1]}]] \
+            [list in-hand=1 {save dialog} {0 other.sch} hand=0 saved-has-R1=0 clipboard-has-R1=1]
+        pointer 300 300 ; catch {xschem callback .drw 2 300 300 118 0 0 4} ; pointer 380 340 ; click 380 340
+        check "S22 THE NEXT ACTION, Ctrl-v and a click on the new sheet: the block is put down there" \
+            [list has-R1=[has R1] inst=[xschem get instances]] [list has-R1=1 inst=2]
+        xschem abort_operation ; xschem abort_operation ; catch {xschem set_modify 0}
     } else {
-        puts "skip: S14-S19 `save file?` and the mouse need a display"
+        puts "skip: S14-S22 `save file?` and the mouse need a display"
     }
     fresh ; pointer 300 300 ; xschem wire gui
     xschem load -keep_symbols -nodraw -noundoreset $OTHER

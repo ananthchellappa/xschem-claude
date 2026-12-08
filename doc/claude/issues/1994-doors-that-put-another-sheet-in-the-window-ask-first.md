@@ -63,7 +63,7 @@ the window. File > `Open` and Ctrl-o ask `save file?` first; these did not.
    File > `Reload` already asked `Are you sure you want to reload?` on such a sheet, and the
    recent files open a new tab when the window holds a sheet; both are as they were.
 3. **Inside a block, File > `Open` asks about every edited sheet above too**, with the
-   question a close asks, BEFORE the one about the sheet on screen (`save file?` saves at its
+   question a close asks in this door's own words, BEFORE the one about the sheet on screen (`save file?` saves at its
    `Yes`; asked last, nothing is saved before the last answer, and a `Cancel` at either
    question leaves all as it was). This is the reverse of a close and of a Quit, which ask
    about the sheet in front first; and the last question, `save file?`, is the only one that
@@ -71,7 +71,11 @@ the window. File > `Open` and Ctrl-o ask `save file?` first; these did not.
 
    > Schematic "tb.sch" has unsaved changes.
    >
-   > Save changes before closing?
+   > Save changes before another sheet is opened in this window?
+
+   (at File > `Clear Schematic`, its key and File > `Clear Symbol`: `Save changes before the
+   window is cleared?`; a close and a Quit read as they did: `before closing?`, `before
+   quitting?`.)
 
    `Yes` saves that sheet, `No` drops its edits, `Cancel` stops the open: the window is still
    in the block and everything is as it was. The answers about the sheets above are not
@@ -104,7 +108,11 @@ the window. File > `Open` and Ctrl-o ask `save file?` first; these did not.
   edits when its caller asks and there is a display; `OK` is noted as a `No`.
 - `open_asks_above()` and `open_carries_above()` (actions.c) call `open_asks_above` and
   `open_carries_above` (xschem.tcl), which call the close's own `hierarchy_ask` and
-  `hierarchy_carry`; neither was changed. `ask_new_file()` and the dispatcher's `load` branch
+  `hierarchy_carry` with the door's word (`open`; `clear` from `clear_asks_above`; noted in
+  `::open_above_door` for the carrying). `hierarchy_door_words` (xschem.tcl) gives the close's
+  procs the words of each door: what follows `Save changes before`, the head of the sentence
+  of a walk that stops, and what that sentence says was not done; `close` and `quit` read as
+  they did. `ask_new_file()` and the dispatcher's `load` branch
   call them. `clear_schematic()` asks through `clear_asks_above()` (actions.c) and
   `clear_asks_above` (xschem.tcl), which answers only under the mark of a door a hand uses
   (the menu entry, the key: issue 1954's `hand_mark_push`), and carries out with the same
@@ -119,12 +127,16 @@ the window. File > `Open` and Ctrl-o ask `save file?` first; these did not.
 
 ## Limits
 
-- The question about a sheet above reads `Save changes before closing?`, the close's words,
-  at an open and at a clear as well; and when a `Yes` for a sheet above cannot be written,
-  the Command window says `Close: stopped before anything was closed or dropped. ...` though
-  nothing was being closed. Both are the close's own functions called with the close's word;
-  the door's word is to be handed to them when this item is joined with the one that changes
-  those functions.
+- When a `Yes` for a sheet above cannot be written, the door stops before anything is saved,
+  loaded, cleared or dropped, the save's own alert comes, and the Command window says, at an
+  open: `Open: stopped before anything was opened or dropped. 'tb.sch', a sheet above the one
+  on screen, was answered Yes and its file cannot be written. Go up to it (Ctrl-e), then File
+  > Save as; or answer No for it.` (at a clear: `Clear: stopped before anything was cleared or
+  dropped. ...`). Both cures were followed (rows D14, D15). The sentence is in the Command
+  window only; the alert is the save's.
+- File > `Reload` inside a block asks nothing about a sheet above: it reads the sheet on
+  screen again and the sheets above stay above, with their edits (row K9 of
+  `tests/headless/test_level_file_of_another_session_1999.tcl`).
 - `xschem clear schematic` typed by hand or run by a script inside a block below an edited
   bench still clears with no question about the bench and removes the bench's autosave file:
   only the menu entries and the key ask.
@@ -143,8 +155,11 @@ the window. File > `Open` and Ctrl-o ask `save file?` first; these did not.
 
 ## Open (the user's to decide)
 
-1. The question about the bench above could say `before opening another sheet?` in place of
-   the close's `before closing?`. It needs a change in the close's own function.
+1. The words of the door (`hierarchy_door_words`, xschem.tcl): `Save changes before another
+   sheet is opened in this window?` at an open, `Save changes before the window is cleared?`
+   at a clear, and `Open:` / `Clear:` at the head of the sentence of a walk that stops. They
+   were chosen when this item was joined with the close's; other words are a change of that
+   one proc.
 2. The box about a read-only sheet has `OK` and `Cancel`. It could offer `Save as...` as a
    third button that opens the form.
 3. A typed load in a session started with `--pipe` is not asked, the rule of issue 1974's
@@ -166,5 +181,8 @@ the window. File > `Open` and Ctrl-o ask `save file?` first; these did not.
 (the typed load), R (the read-only sheet), B (the bench above), C (the clears, one level down
 and two), each read after the answer and after the next action, with the files beside the
 cells read from the disk; rows X answer the product's own boxes with generated clicks and
-type the load in the Command window; rows N press another tab and run `xschem go_back` while
+type the load in the Command window; rows D read each door's words (the question at the
+menu entries, the keys, a typed load and Swap compare; the sentence of a walk that stops and
+both cures it names; the product's own box, whole and inside the screen; a close's and a
+Quit's words as they were); rows N press another tab and run `xschem go_back` while
 a box of the walk waits inside the key's handler, and read every tab afterwards.

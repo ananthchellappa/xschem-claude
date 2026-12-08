@@ -79,7 +79,14 @@ for such a tab.
 
 - **File > `Open` of a sheet another tab shows still asks `Already open` first**, then
   says the sentence: that question is asked by the Open command itself before it reaches
-  the makers, and File > `Open` belongs to another item of this round. From an untouched
+  the makers. Measured with both items merged, in a full house: with `open_in_new_window`
+  off (the default) File > `Open` needs no place and is never refused (`save file?` about an
+  edited sheet, the file dialog, the refusal of a name that cannot be read, `Already open`,
+  then the load into the window in front). With the setting on, and at a recent-file entry,
+  the order is: the file dialog, the refusal of a name that cannot be read, `Already open`
+  (twice at File > `Open` when answered OK, once at a recent-file entry), then the sentence.
+  Nothing is saved, dropped or removed before the refusal: nothing is asked about an edit
+  there, because the sheet in front stays. From an untouched
   untitled tab File > `Open` needs no place (it takes that tab over, as before) and is not
   refused.
 - **A sheet another tab shows is still gone to in a full house**, as before: at
@@ -101,7 +108,12 @@ for such a tab.
 - **The reopen flags of File > `Open`'s command** (`xschem load_new_window -lastclosed`,
   `-lastopened`; the two reopen keys run them when `open_in_new_window` is set): refused in
   a full house, they used to leave the tab in front read-only. That tab now stays as it
-  was (row H7). Nothing else of that command was changed.
+  was (row H7). Nothing else of that command was changed. The same holds for the command
+  the two keys and File > `Open last closed` / `Open most recent` run with the setting off
+  (`xschem load -gui -lastclosed`, `-lastopened`, routed to a new tab): refused in a full
+  house, the edited tab in front is not made read-only and not announced as `Opened
+  Read-Only` (row H8; the routed arm of the dispatcher's `load` branch counts a sheet as
+  loaded only when a tab was made).
 - A Waveform Viewer window takes one of the places (issue 1988, Limits). Asked for in a
   full house, its window's place is refused with the sentence above; what the viewer's own
   door says then was not driven.

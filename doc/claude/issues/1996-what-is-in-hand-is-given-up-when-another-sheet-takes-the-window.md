@@ -31,7 +31,9 @@ selected and no command on; a click on it stores nothing.
 The doors: File > `Open`, the toolbar's Open and Ctrl-o when they load into the window; a
 load over the window (typed, by a script, a recent file into an empty window, Toggle view at
 the top level); File > `Reload`, the toolbar's Reload, the reload key, `xschem reload`;
-File > `Clear Schematic` and `Clear Symbol`.
+File > `Clear Schematic` and `Clear Symbol`; and Ctrl-w on the last tab, which empties the
+window through the same clear: a wire begun before it used to stay in hand in the empty
+window, and the next click drew it there (row S20).
 
 It is given up after the door's questions are answered and only when the sheet really
 goes: `Cancel` at `save file?` leaves the wire begun in hand, as everything else; so do a
@@ -42,7 +44,9 @@ that leaves and no autosave file is left beside it.
 
 `Yes` at `save file?` saves what is put down: what is in hand is given up before the file is
 written, so a symbol that was never put down is not in the saved design. `No` saves nothing,
-and what is in hand goes when the other sheet comes.
+and what is in hand goes when the other sheet comes. A block that was cut and is in hand
+again (Ctrl-x, then Ctrl-v) is not lost by either answer: the bench is saved as cut, and the
+block is in the clipboard, from where Ctrl-v puts it on the new sheet (rows S21, S22).
 
 ## What is as it was
 
@@ -84,5 +88,6 @@ dispatcher's `load` branch, by its `reload` branch and by the reload key; and by
 
 `tests/headless/test_in_hand_given_up_when_sheet_replaced_1996.tcl` (both registration
 lists): rows W (a wire begun at each door, and what Cancel leaves in hand) and S (the other
-things in hand, with other things selected), each read on the new sheet and after the next
+things in hand, with other things selected; S20 the close of the last tab; S21 and S22 a
+cut block in hand), each read on the new sheet and after the next
 click, with the files beside the old cell read from the disk.
