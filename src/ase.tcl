@@ -34940,7 +34940,7 @@ proc ase::campaign_rerun_undash {state idx pre} {
   close $f
   return 1
 }
-# ISSUE 1985, PASS 2: THE POINT OF A RUN DIRECTORY THAT IS BEING RUN AGAIN NOW, by any
+# ISSUE 1985: THE POINT OF A RUN DIRECTORY THAT IS BEING RUN AGAIN NOW, by any
 # session of this xschem. The index file names such a point as stopped while it
 # ran (so that an end of xschem leaves a true file), and a Campaign Results of
 # ANOTHER session window on the same run directory read that name as it stood:
@@ -34964,13 +34964,13 @@ proc ase::campaign_rerun_live {state} {
   }
   return {}
 }
-# ISSUE 1985, PASS 2: IS THE TABLE ON DISK ONE OF THIS CAMPAIGN? {} when its axis
+# ISSUE 1985: IS THE TABLE ON DISK ONE OF THIS CAMPAIGN? {} when its axis
 # columns are the campaign's and every row of it reads the campaign's values for
 # that point (a table of fewer points than the campaign passes: no row of it
 # would read another value). Else what differs first: `{axes <table's names>
 # <campaign's names>}` or `{values <point, from 1> <names> <table's values>
 # <campaign's values>}`. Two values are the same when they read the same, or
-# are the same number to the simulator `sim` (pass 3).
+# are the same number to the simulator `sim` (ase::stimuli_num, ase::si_cmp).
 proc ase::campaign_rerun_other {sim state} {
   set rows [ase::campaign_index_read $state]
   if {[llength $rows] < 2} { return {} }
@@ -34993,7 +34993,7 @@ proc ase::campaign_rerun_other {sim state} {
     foreach x $a y $b {
       if {!$same} { break }
       if {$x eq $y} { continue }
-      ## pass 3: as the session's simulator reads them (ase::stimuli_num, issue 1931:
+      ## issue 1985: compared as the session's simulator reads them (ase::stimuli_num, issue 1931:
       ## `1k` is 1000, `08` is 8, `010` is ten and not Tcl's octal eight); a cell
       ## that is no number to it (a corner's name) is the same only when it reads the same
       set nx {} ; set ny {}
@@ -35066,7 +35066,7 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
  so running its point [expr {$idx + 1}] again would drop the table's\
  [ase::campaign_rerun_dropped $n $nt]: set the campaign up as it ran, or run the campaign for a new table"
   }
-  ## PASS 2: NOR OVER A TABLE THAT WAS RUN WITH OTHER AXES OR OTHER AXIS VALUES (the
+  ## ISSUE 1985: NOR OVER A TABLE THAT WAS RUN WITH OTHER AXES OR OTHER AXIS VALUES (the
   ## count can be the same). The index is written with THIS campaign's values in
   ## every row, so the other rows' earlier results were filed under values they
   ## were not run with, and nothing was said (ase::campaign_rerun_other).
@@ -35076,7 +35076,7 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
  so the table is not this campaign's and its point [expr {$idx + 1}] cannot be run again: set the\
  campaign up as it ran, or run the campaign for a new table"
   }
-  ## PASS 2: AN INDEX FILE THAT CANNOT BE WRITTEN IS FOUND BEFORE THE RUN. The point
+  ## ISSUE 1985: AN INDEX FILE THAT CANNOT BE WRITTEN IS FOUND BEFORE THE RUN. The point
   ## ran, cost its time, and the write at its end raised with no cure named, over
   ## a row that still read the earlier figures.
   set ip [ase::campaign_index_path $state]
@@ -35095,7 +35095,7 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   ## ISSUE 1985: THE ROW READS `-` FROM THE MOMENT THE POINT IS STARTED AGAIN, in the
   ## index file on disk, before the simulator runs (ase::campaign_rerun_dash)
   set live [ase::campaign_live_begin $asked point $session $n]
-  ## pass 2: the entry of what is under way names the point from here on, for the
+  ## issue 1985: the entry of what is under way names the point from here on, for the
   ## readers of other session windows on this run directory (ase::campaign_rerun_live)
   catch {ase::campaign_live_rerun $live $idx}
   set pre [ase::campaign_rerun_dash $sim $state $idx $n $old $unst $stp]

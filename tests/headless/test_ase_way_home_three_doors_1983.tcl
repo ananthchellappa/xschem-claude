@@ -14,7 +14,9 @@
 #       points run, the status word, and what stands when the campaign has ended
 #   R*  Re-run Point: the same, and the short form on the line above the table of
 #       Campaign Results, in front of issue 1965's line (R2b), gone with the point (R3);
-#       a point that is stopped (R4) and one that does not start (R5)
+#       a point that is stopped (R4) and one that does not start (R5); the word that
+#       comes back when the reason of R5 is lifted (R5b: the join with issue 1985)
+#   I1  the table the stand-in leaves is one of the session's campaign (issue 1985's check)
 #   X*  Export for Optimizer: the folder written, where the window is, the line, the word
 #   N*  the ordinary trip (the autosave file writable) says nothing at the three doors
 #
@@ -111,15 +113,19 @@ C {devices/lab_pin} 540 0 2 0 {name=l6 lab=0}"
                 [expr {[winfo exists $::gtop.campres.run] ? [seen $::gtop.campres.run] : {NO-TABLE}}] [at] \
                 [expr {[winfo exists $::gtop.campres.btns.rerun] ? [expr {[seen $::gtop.campres.btns.rerun] ni {NOT-SHOWN OUT-OF-ITS-WINDOW OFF-SCREEN}}] : {NO-TABLE}}]]
         }
-        # the index a campaign leaves, written with the product's own writer (two points that
-        # ran), so that Campaign Results has a table and its Re-run Point button
+        # the index a campaign leaves, its rows built by the product's own row builder
+        # (ase::campaign_index_row: every point with ITS axis values, as having run and ended
+        # well) and written by its own writer, so that Campaign Results has a table and its
+        # Re-run Point button. The join of issues 1983 and 1985: a row made here by hand had
+        # `-` where the axis value belongs; issue 1985's check (ase::campaign_rerun_other)
+        # reads those cells, found a table that is not the campaign's and refused every
+        # Re-run Point of this suite before the trip of the netlist. Row I1 below holds the
+        # fixture to what that check asks.
         proc leaves_index {sim state} {
-            set hdr [ase::campaign_index_header $sim $state]
+            set state [ase::campaign_ticked $state]
             set rows {}
-            foreach k {1 2} {
-                set r {} ; set i 0
-                foreach c $hdr { lappend r [expr {$i == 0 ? "shard-000$k" : ($c eq {exit} ? 0 : {-})}] ; incr i }
-                lappend rows $r
+            for {set i 0} {$i < [ase::campaign_count $state]} {incr i} {
+                lappend rows [ase::campaign_index_row $sim $state $i 0]
             }
             ase::campaign_index_write $sim $state $rows
         }
@@ -161,6 +167,11 @@ C {devices/lab_pin} 540 0 2 0 {name=l6 lab=0}"
             t_until [list winfo ismapped $::gtop.campres] 8000
             rename ::ase::ui::campres_selected ::ase::ui::campres_selected_1983
             proc ::ase::ui::campres_selected {key} { return 0 }
+            # the join of issues 1983 and 1985: the table the stand-in left reads as a table
+            # of this session's campaign to issue 1985's check, as one a campaign wrote does
+            check "I1 the table the campaign's stand-in left is one of this session's campaign: its axis cells hold the campaign's values (what differs, as ase::campaign_rerun_other answers; the first row's axis cell)" \
+                [list [ase::campaign_rerun_other [ase::ui::camp_sim $gkey] [ase::campaign_ticked [ase::session_state $gkey]]] \
+                    [lindex [ase::campaign_index_read [ase::session_state $gkey]] 1 1]] {{} 1k}
             set r [road 1]
             set res {}
             set rc [catch {set res [ase::ui::campres_rerun $gkey]} e]
@@ -200,6 +211,18 @@ C {devices/lab_pin} 540 0 2 0 {name=l6 lab=0}"
                 [list $r $rc [string match $WAYHOME [lindex $::during 4]] [lindex $::during 1] \
                     [regexp {left on|run again} $tl2] [expr {[string first {did not start} $tl2] >= 0}] [at] [has RD] [xschem get modified]] \
                 {1 0 1 {1 1 1} 0 1 {0 bench.sch} 0 1}
+            # the join of issues 1983 and 1985: the word under the way-home sentence is
+            # `Running` (the point's), and the reason a point did not start took that
+            # sentence's record over: the next entry that worked gave `Running` back
+            # with nothing running
+            set after5 [list [$::gtop.status.stat cget -text] [expr {[string first {did not start} [seen $::gtop.why]] >= 0}]]
+            ase::ui::entry_done $gkey ; update
+            set l5 [seen $::gtop.why]
+            check "R5b ...and over the status bar the reason stands under Error; an entry that then works lifts it: the status word of before the press, not Running, and neither the reason nor the way-home words over the bar (word and reason after the press; word, its colour as before the press, the reason, the way-home words after the lift)" \
+                [list $after5 [list [$::gtop.status.stat cget -text] \
+                    [expr {[$::gtop.status.stat cget -background] eq $::ase::ui::idlebg($gkey)}] \
+                    [expr {[string first {did not start} $l5] >= 0}] [parts $l5]]] \
+                {{{Status: Error} 1} {{Status: Ready} 1 0 {0 0 0}}}
             set ::rerun_mode done
             rename ::ase::ui::campres_selected {} ; rename ::ase::ui::campres_selected_1983 ::ase::ui::campres_selected
             # --- Export for Optimizer, the folder chosen

@@ -106,6 +106,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   because the write bracket (`wviewer::with_edit`) refuses a token with no window. The row
   now replaces the bracket with a recorder and asserts that nothing was written; a row
   about a refusal says which refusal by counting what the later stages were handed.
+- **A file the product writes is made by the product's own builder in a fixture, cell by
+  cell** (the join of issues 1983 and 1985). `test_ase_way_home_three_doors_1983` stood in
+  for a campaign and wrote its index file with the product's writer but with rows made by
+  hand, `-` in every cell but the name and the exit code. Nothing read the axis cells when
+  the suite was written; issue 1985's check (`ase::campaign_rerun_other`) reads them, found
+  a table that is not the campaign's and refused every `Re-run Point` of the suite before
+  the code under test was reached: its `Re-run Point` rows red on the merged tree, and the
+  red hid a defect of the product behind it (the status word written after the way-home
+  sentence took that sentence down). The rows are now `ase::campaign_index_row`'s, and row `I1`
+  asks the check itself whether the table is the campaign's. A red that reads `{}` where a
+  result is expected is first asked "which refusal answered?" (print the line the product
+  put up), and the suite is run again with an honest fixture before the product is cleared.
 - **A comparand read back from the product agrees with whatever the product chose** (the
   difference's name, same report). Row `GK7` compared the CIW's *as trace '…'* with the
   vector name read out of the viewer's own model, so any name passed, `expr1` included,
