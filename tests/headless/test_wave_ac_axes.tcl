@@ -146,10 +146,13 @@ group AX2 {
         [pcall wviewer::axis_hint ac {{v(a) db20()} v(a)}] {logx 1 yunit {}}
     check "AX2 AC, a trace on its own X column gets no log X" \
         [pcall wviewer::axis_hint ac {{v(o) db20()}} {calcx}] {logx 0 yunit dB}
-    foreach t {tran dc op noise {}} {
+    foreach t {tran dc op {}} {
         check "AX2 [list $t] is unchanged, even for a dB expression" \
             [pcall wviewer::axis_hint $t {{v(o) db20()} ph(o)}] {logx 0 yunit {}}
     }
+    ## issue 2024: a noise result is frequency on X too
+    check "AX2 noise takes the log X as AC does, and no unit, even for a dB expression" \
+        [pcall wviewer::axis_hint noise {{v(o) db20()} ph(o)}] {logx 1 yunit {}}
     check "AX2 AC with no trace answers linear" [pcall wviewer::axis_hint ac {}] {logx 0 yunit {}}
 }
 

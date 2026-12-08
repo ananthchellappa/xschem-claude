@@ -24337,6 +24337,149 @@ proc ase::ui::plot_refusal_cure {st ex sim_t} {
   return "tick the $word analysis, $un and run to plot the $word rows"
 }
 
+# ISSUE 2023: WHAT A ROW THE VIEWER REFUSED NEEDS (the user's answer of
+# 2026-12-08: "Look into what the rows of the three benches need, and give the
+# line what to write"). The viewer refuses a ticked row whose expression names
+# something the results do not hold (wviewer::add_trace, by
+# wviewer::validate_rpn) and the line said `unknown token 'gain' (not an
+# operator/function, number or raw variable)` at every run, with no cure.
+# Looked into on the three benches of the tree's sky130 test library that get
+# it (their saved states are not changed):
+#   * two rows name a device's current as a save line spells it,
+#     `@m.x4.xm1.<model>[id]`, and the results file holds that very current
+#     under the simulator's name for it, `i(@m.x4.xm1.<model>[id])`. That name
+#     is a plain current, which the Measures tab does not take
+#     (ase::output_admit: "is a save -- add it under Saves"): the row needs
+#     its twin in the Saves tab;
+#   * two rows are a bare name, `gain` and `ft`: a vector that a script of
+#     the bench this one was made from computed (a `let` in a `.control`
+#     block); this bench has no such script, so its run writes no such vector:
+#     the row needs the formula itself.
+# PURE: the clause for the name `tok` that the viewer's refusal named
+# (ase::ui::plot_unknown_token), against `low`, the vectors of the result the
+# viewer shows keyed by their lower-case spelling (ase::ui::plot_unknown_vars);
+# {} with no name or no vectors at hand. `saved` is the row's Save tick; `tab`
+# is the tab of Outputs the row is shown in (ase::output_tab of its text:
+# `measures` or `saves`); `allv` is the session's Save All for the nets (its
+# `save_all_v`); `alone` is 1 when the row IS that name and nothing more;
+# `from` names the result the viewer shows when it is not the run's own (a
+# file picked in Results > Select, a saved result), {} for the run's own. It
+# is worded apart from the line that says which file was plotted
+# (ase::ui::lbl_plot_picked), which rows of other suites pick out by its words.
+# `iq` is the Calculator's name for a current of the analysis in view (`it`
+# over a transient; ase::ui::plot_unknown_vars), {} when it has none.
+#   * a vector `i(<tok>)` is in the results: that name. Where the row is the
+#     name alone and the name is a plain current (ase::output_is_save), it is
+#     to be added in the Saves tab, and THIS row is kept with its Save and its
+#     Plot unticked: its save line is what brings the current into the
+#     results. A row that is more than the name (a formula over the current)
+#     is told the spelling such a row is DRAWN with: the current named for
+#     the analysis in view, `it(...)` over a transient (calc::aq_qualify).
+#     The results' own `i(...)` is admitted by the Measures tab inside a
+#     formula and then left out of the plot ("names no analysis");
+#   * a name followed by `(` that is none of the forms a result names a
+#     vector by (`v(`, `i(`, and an AC result's `ph(`, `re(`, `im(`): a
+#     function the plot does not know, said as that;
+#   * the form of something a result can hold (`v(...)`, `i(...)`,
+#     `@device[parameter]`, `...#branch`). Over a picked file or a saved
+#     result: THAT result does not hold the name; no Save and no check
+#     against the design is named, the run's own results may well hold it.
+#     Over the run's own results: with the row's Save unticked, tick it and
+#     run again; with it ticked, or for a net while Save All saves the nets,
+#     the run wrote no such vector, and the name is to be checked against the
+#     design;
+#   * anything else (a bare name, which no result holds): the formula, or the
+#     Plot tick off, whichever result is in view.
+proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alone 1} {from {}} {iq {}}} {
+  if {$tok eq {} || [catch {dict size $low} n] || !$n} { return {} }
+  set door "double-click it in the [expr {$tab eq {saves} ? {Saves} : {Measures}}] tab"
+  set k "i([string tolower $tok])"
+  if {[dict exists $low $k]} {
+    set name [dict get $low $k]
+    if {[string is true -strict $alone] && [ase::output_is_save $name]} {
+      return "the results hold it as '$name', a plain current: add that in the Saves tab with Plot ticked (right-click there, Add\u2026); keep this row and its Save, and untick its Plot"
+    }
+    if {![string is true -strict $alone] && $iq ne {}
+        && ![catch {calc::aq_qualify $iq $name} as] && $as ne $name} {
+      return "the results hold it as '$name': write '$as' for it in the row ($door)"
+    }
+    return "the results hold it as '$name': write that in the row ($door)"
+  }
+  if {[regexp {^([A-Za-z_][A-Za-z0-9_]*)\(.*\)$} $tok -> fn]
+      && [string tolower $fn] ni {v i ph re im}} {
+    return "'$tok' is no vector of the results and '$fn' is no function the plot knows: check the function's name in the row ($door)"
+  }
+  if {[regexp -nocase {^(v|i)\(.+\)$|^@.+\[.+\]$|#branch$} $tok]} {
+    if {$from ne {}} {
+      return "'$tok' is not in $from (Results > Select\u2026 picks another result)"
+    }
+    if {[string is true -strict $saved]} {
+      return "'$tok' is not in the results of this run though the row's Save is ticked: check the name against the design"
+    }
+    if {[string is true -strict $allv] && [regexp -nocase {^v\(} $tok]} {
+      return "'$tok' is not in the results of this run though Save All saves the nets: check the name against the design"
+    }
+    return "'$tok' is not in the results of this run: tick the row's Save and run again"
+  }
+  return "'$tok' names no vector of the results (a value that a script of a bench computed, a let of a .control block, is not in them): write the row's formula instead ($door), or untick its Plot"
+}
+# issue 2023, PURE: the name the viewer's refusal `err` names as unknown
+# (wviewer::validate_rpn's sentence, the first name of the row that the
+# results do not answer); {} for any other refusal (two vectors that answer
+# one name, a database named by the trace, a viewer that is busy).
+proc ase::ui::plot_unknown_token {err} {
+  if {[regexp {^unknown token '(.+)' \(not an operator/function, number or raw variable\)$} $err -> tok]} { return $tok }
+  return {}
+}
+# issue 2023: what ase::ui::plot_unknown_words is asked with for every refused
+# row of ONE plot, read ONCE (ase::ui::auto_plot asks at the first row the
+# viewer refuses; a plot of many refused rows over a result of many vectors
+# read the list and built the lookup again for every row, and the window
+# stood frozen meanwhile): `low`, the vectors of the data the viewer of `key`
+# shows keyed by their lower-case spelling, read on a loan of the viewer's
+# context (wviewer::enter_ctx / wviewer::leave_ctx); `allv`, the session's
+# Save All for the nets; `from`, what names the result plotted when it is not
+# the run's own: `pf` is the file picked by Path that this plot reads
+# (ase::ui::plot_picked), else the saved result the session's view follows
+# (ase::result_view); `iq`, the Calculator's name for a current of the
+# analysis `sim_t` this plot reads (calc::aq_analyses: `it` for a transient),
+# {} when it has none. No Tk.
+proc ase::ui::plot_unknown_vars {key {pf {}} {sim_t {}}} {
+  set low [dict create]
+  catch {
+    set t [wviewer::enter_ctx $key]
+    if {[lindex $t 0]} {
+      catch {
+        foreach v [split [xschem raw list] "\n"] {
+          set k [string tolower $v]
+          if {![dict exists $low $k]} { dict set low $k $v }
+        }
+      }
+      wviewer::leave_ctx $key $t
+    }
+  }
+  set allv 0
+  catch {set allv [ase::state_get [ase::session_state $key] save_all_v 0]}
+  set from {}
+  if {$pf ne {}} {
+    set from "[file tail $pf], the picked file this plot reads"
+  } else {
+    catch {
+      set dir [ase::result_view $key]
+      if {$dir ne {}} {
+        set from "the saved result '[ase::state_get [ase::saved_meta $dir] name]'"
+      }
+    }
+  }
+  set iq {}
+  catch {
+    dict for {id an} [calc::aq_analyses] {
+      if {$an eq $sim_t && [string index $id 0] eq {i}} { set iq $id ; break }
+    }
+  }
+  return [dict create low $low allv $allv from $from iq $iq]
+}
+
 # issue 1986: THE LINE FOR A ROW REFUSED FOR THE ANALYSIS IN VIEW. The row is
 # named as ase::ui::plot_left_lines names one ('<name>' (<expression>), or the
 # expression alone), then the refusal's sentence, then what to press. PURE.
@@ -24839,7 +24982,24 @@ proc ase::ui::auto_plot {key {why user}} {
     set err [wviewer::add_trace $key $gi $ex $nm]
     wviewer::owner_take $key
     if {$err ne {}} {
-      catch {::ase::echo "ase: cannot auto-plot '[ase::state_get $o expr]': $err" error}
+      ## issue 2023: the row named as the Outputs pane shows it (its name,
+      ## the expression in parentheses: ase::ui::plot_refused_line), the
+      ## viewer's refusal, and after it what the row needs
+      ## (ase::ui::plot_unknown_words, for the name the refusal names; the
+      ## result's vectors are read once per plot, at the first refused row)
+      set cure2023 {}
+      catch {
+        set tok2023 [ase::ui::plot_unknown_token $err]
+        if {$tok2023 ne {}} {
+          if {![info exists look2023]} { set look2023 [ase::ui::plot_unknown_vars $key $pf $sim_t] }
+          set cure2023 [ase::ui::plot_unknown_words $tok2023 [dict get $look2023 low] \
+                          [ase::state_get $o save 0] [ase::output_tab [ase::state_get $o expr]] \
+                          [dict get $look2023 allv] \
+                          [expr {[llength [regexp -all -inline {\S+} $ex]] == 1}] [dict get $look2023 from] \
+                          [dict get $look2023 iq]]
+        }
+      }
+      catch {::ase::echo [ase::ui::plot_refused_line [ase::state_get $o expr] $err [ase::state_get $o name] $cure2023] error}
     }
   }
   # issue 1734: the rows are in. The expression traces the quiet load above

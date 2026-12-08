@@ -1860,12 +1860,12 @@ startup_quiz::add wv-reload-of-another-analysis-follows-the-axis {
        press Ctrl-R in the Waveform Viewer. The AC curves are drawn on the
        transient's linear X axis until you set Log X yourself.}
   ok  false
-  why {Ctrl-R brings every waveform to the selected result, and the strips take
-       the X axis of that analysis: logarithmic for an AC result, linear for
-       anything else, over the whole range of the data. The plot button with no
-       output ticked, a results file typed in the viewer's own bar, a Direct Plot
-       and a Plot Difference do the same. A strip whose Log X you set keeps it,
-       and a reload of the same analysis moves no axis.}
+  why {Ctrl-R brings every waveform to the selected result, and the strips take the X
+       axis of that analysis: logarithmic for AC and noise, linear for anything else,
+       over the whole range of the data. The plot button with no output ticked, a
+       results file typed in the viewer's own bar, a Direct Plot and a Plot Difference
+       do the same. A strip whose Log X you set keeps it, and a reload of the same
+       analysis moves no axis.}
   proof {[P_body ::wviewer::reload {catch {wviewer::follow_moved $token $was}}]
          && [P_body ::ase::ui::auto_plot {catch {wviewer::follow_moved $key $was_}}]
          && [P_body ::wviewer::follow_moved {return [wviewer::run_follow $token {}]}]
@@ -1874,6 +1874,46 @@ startup_quiz::add wv-reload-of-another-analysis-follows-the-axis {
          && [P_body ::wviewer::rawbar_load {catch {wviewer::follow_moved $token $was1987}}]
          && [P_body ::ase::ui::dp_finish {catch {wviewer::follow_moved $key $was1987}}]
          && [wviewer::dget [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 0] [dict create traces {{expr b name b vec b color 5}} logx 1 x1 -9 x2 -8 xkindby user]] {} ac] 0 0] x1 -] eq {}}
+}
+# issues 2024 and 2027: the X axis a noise result gets, and the X window a strip that a plot makes takes.
+startup_quiz::add wv-noise-result-log-x {
+  type tf  kind shipped  topic {Waveform viewer X axis}
+  q   {A noise result (the noise spectral density versus frequency) is drawn in the
+       Waveform Viewer on a logarithmic X axis, as an AC result is.}
+  ok  true
+  why {A spectrum from 1 Hz to 1 MHz on a linear axis shows only its last decade. A
+       noise result that is versus frequency gets a logarithmic X where it comes into
+       the viewer: a trace on a new strip, and when the strips follow a result brought
+       by Ctrl-R, by the plot button after Results > Select, or by the viewer's bar.
+       Its Y gets no unit. A strip whose Log X you set keeps its kind; a noise
+       analysis' totals stay linear.}
+  proof {[dict get [wviewer::axis_hint noise {onoise_spectrum}] logx] == 1
+         && [dict get [wviewer::axis_hint noise {onoise_spectrum}] yunit] eq {}
+         && [dict get [wviewer::axis_hint tran {v(a)}] logx] == 0
+         && [wviewer::axis_simtype [dict create type noise names {frequency onoise_spectrum}]] eq {noise}
+         && [wviewer::axis_simtype [dict create type noise names {v(onoise_total)}]] eq {op}
+         && [P_body ::wviewer::add_trace {wviewer::axis_simtype $trdb}]
+         && [P_body ::wviewer::run_follow {wviewer::axis_simtype {}}]
+         && [wviewer::dget [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 0]] {} noise] 0 0] logx -] == 1}
+}
+startup_quiz::add wv-made-strip-not-the-users-window {
+  type tf  kind myth  topic {Waveform viewer X axis}
+  q   {Over a transient you set Log X on one strip of the Waveform Viewer and typed an
+       X range on it. An AC result then comes into view and a Direct Plot makes a new
+       strip beside yours. The new strip comes up at the X range you typed.}
+  ok  false
+  why {A new strip joins the X window the plain strips of its subwindow show, so a net
+       plotted into a zoomed window comes up at that zoom. It never takes the window of
+       a strip whose Log X you set yourself: the viewer leaves that strip alone when
+       another analysis comes into view, so its range can be one typed in seconds over
+       a frequency sweep, and the new net showed nothing. The new strip then shows the
+       whole range.}
+  proof {[P_proc ::wviewer::xkind_user_strips]
+         && [wviewer::xkind_user_strips [list [dict create traces {} logx 1 xkindby user] [dict create traces {} logx 1]]] eq {0}
+         && [P_body ::wviewer::view_keep {[wviewer::xkind_user_strips $gs]}]
+         && [P_body ::wviewer::view_keep_subwin {[wviewer::xkind_user_strips $gs]}]
+         && [dict exists [lindex [wviewer::view_align {{} {}} [list [dict create x {-9 -8 1} y {{} {} 0} tr {{expr b name b vec b color 4}}] [dict create x {{} {} 1} y {{} {} 0} tr {{expr a name a vec a color 5}}]] {{0 1}} {1}] 1] x1]
+         && ![dict exists [lindex [wviewer::view_align {{} {}} [list [dict create x {-9 -8 1} y {{} {} 0} tr {{expr b name b vec b color 4}}] [dict create x {{} {} 1} y {{} {} 0} tr {{expr a name a vec a color 5}}]] {{0 1}} {1} {} {0}] 1] x1]}
 }
 startup_quiz::add wv-axes-eight-figures {
   type tf  kind shipped  topic {Waveform viewer axes}
@@ -2759,6 +2799,32 @@ startup_quiz::add ase-out-left-out-named {
          && ![P_body ::ase::ui::plot_targets {calc::meas_split}]
          && [P_proc ::calc::ix_simfn_cure] && [P_proc ::ase::ui::plot_refused_line]
          && [P_body ::ase::ui::auto_plot {ase::ui::plot_refused_line}]}
+}
+# issue 2023: the line for a ticked row the viewer refuses ends with what the row needs.
+startup_quiz::add ase-out-refused-row-says-what-to-write {
+  type mc  kind howto  topic {ASE-L plot refusals}
+  q   {After a run the Command window says of an ASE-L output row: cannot auto-plot
+       ... unknown token '@m.xm1.<model>[id]' ...; the results hold it as
+       'i(@m.xm1.<model>[id])', a plain current. What plots it?}
+  a   {{Add i(@m.xm1.<model>[id]) in the Saves tab with Plot ticked; keep the refused row, its Plot unticked}
+       {Write i(@m.xm1.<model>[id]) in the refused row of the Measures tab}
+       {Press Ctrl-R in the Waveform Viewer}
+       {Nothing: the current of a device cannot be plotted}}
+  ok  0
+  why {The simulator writes a device's current into the results as i(@device[id]); a
+       save line names it @device[id]. A plain current belongs in the Saves tab, not in
+       Measures; the refused row stays, with its Save: its save line brings the
+       current. The line for a ticked row the viewer refuses ends with what the row
+       needs: for a net not in the results, Save and a run; for a bare name, its
+       formula.}
+  proof {[P_proc ::ase::ui::plot_unknown_words] && [P_proc ::ase::ui::plot_unknown_vars]
+         && [P_body ::ase::ui::auto_plot {ase::ui::plot_unknown_vars $key $pf}]
+         && [string match {the results hold it as 'i(@m.xm1?id?)', a plain current: add that in the Saves tab with Plot ticked (right-click there, Add*); keep this row and its Save, and untick its Plot} [ase::ui::plot_unknown_words {@m.xm1[id]} [dict create {i(@m.xm1[id])} {i(@m.xm1[id])}] 1]]
+         && [ase::ui::plot_unknown_words {@m.xm1[id]} [dict create {i(@m.xm1[id])} {i(@m.xm1[id])}] 1 measures 0 0] eq {the results hold it as 'i(@m.xm1[id])': write that in the row (double-click it in the Measures tab)}
+         && [ase::output_admit measures {i(@m.xm1[id])}] eq {refuse {i(@m.xm1[id]) is a save -- add it under Saves}}
+         && [lindex [ase::output_admit saves {i(@m.xm1[id])}] 0] eq {ok}
+         && [ase::ui::plot_unknown_words v(c) [dict create v(a) v(a)] 0] eq {'v(c)' is not in the results of this run: tick the row's Save and run again}
+         && [string match {'gain' names no vector of the results*write the row's formula instead (double-click it in the Measures tab), or untick its Plot} [ase::ui::plot_unknown_words gain [dict create v(a) v(a)] 0]]}
 }
 # The double-click grow is the Cadence profile's (`set cadence_compat 1` in its rc),
 # so this one is asked where the others above are.

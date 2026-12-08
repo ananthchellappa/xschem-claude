@@ -1181,7 +1181,7 @@ group RK14 {
     pcall ase::ui::auto_plot_idle $key
     update
     check "RK14 a finished run that lacks a row's net: the row is refused with its sentence, as with nothing kept, and no trace of ASE-L's is drawn from the kept run" \
-        [list [llength [lsearch -all -glob $::rk_echoes {ase: cannot auto-plot 'v(c)':*}]] [rk_strips $key] \
+        [list [llength [lsearch -all -glob $::rk_echoes {ase: cannot auto-plot 'C' (v(c)):*}]] [rk_strips $key] \
               [lmap G [rk_gs $key] {lmap t [wviewer::dget $G traces {}] {expr {[wviewer::dget $t byase 0] eq {1} && [dict exists $t rawfile]}}}]] \
         {1 {{1 v(a)*} {0 v(b)} {0 hs}} {0 0 0}}
     check "RK14 ...the hand traces are kept on run 1, the expression with its vector" \
@@ -2719,7 +2719,7 @@ group RK29 {
     check "RK29 view_within_x: the strip a plot adds above a kept, zoomed strip of the same net joins that strip's X window when the kept strip is read as a strip of the result in view (x_kept_resolve), and takes nothing else from it (no Y: the two are told apart by the traces as they are named); the kept strip carries X and Y" \
         [list [lmap e [pcall wviewer::view_within_x $live $before $sigs $xs {0 0} {0 1} {{0 1}}] {list [wviewer::dget $e x1 -] [wviewer::dget $e x2 -] [wviewer::dget $e y2 -]}] \
               [info args wviewer::view_within_x]] \
-        [list {{2e-9 5e-9 -} {2e-9 5e-9 1}} {live view sigs xsigs old new runs skip}]
+        [list {{2e-9 5e-9 -} {2e-9 5e-9 1}} {live view sigs xsigs old new runs skip nogive}]
     check "RK29 ...and compared as the strips are named (view_within, and a list of X strips that does not count the strips) the added strip joins nothing" \
         [list [lmap e [pcall wviewer::view_within $live $before $sigs {0 0} {0 1} {{0 1}}] {list [wviewer::dget $e x1 -] [wviewer::dget $e x2 -]}] \
               [lmap e [pcall wviewer::view_within_x $live $before $sigs [lrange $xs 0 0] {0 0} {0 1} {{0 1}}] {list [wviewer::dget $e x1 -] [wviewer::dget $e x2 -]}]] \

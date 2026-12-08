@@ -7204,7 +7204,7 @@ group OV36 {
     check "OV36 the plot button then draws from the picked file: row A and the net plotted by hand show it and none is kept on the run; row C's strip is empty, for the file holds no v(c)" \
         [list $r [ov_shows $key] [ov_cur $key] [pcall wviewer::held_traces $key]] [list 1 {v(b):5 {} v(a):5} {ov36_f12foo.raw tran} 0]
     check "OV36 ...the CIW says which file was plotted and whose the Values are, and that v(c) could not be plotted; the Values are still the session's own run's (row C, which the file lacks, reads a wave)" \
-        [list [ov36_said {ase: plotted from*}] [llength [ov36_said {ase: cannot auto-plot 'v(c)'*}]] [ov36_values $key]] \
+        [list [ov36_said {ase: plotted from*}] [llength [ov36_said {ase: cannot auto-plot 'C' (v(c)): unknown token 'v(c)'*}]] [ov36_values $key]] \
         [list [list $picked] 1 {wave wave}]
     set lay0 [wviewer::layout_for $key]
     ov_key $key <Alt-Shift-Key-P>

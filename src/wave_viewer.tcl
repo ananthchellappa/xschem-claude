@@ -4916,20 +4916,29 @@ proc wviewer::one_call {ex} {
 }
 
 # The axes a strip holding `exprs` should get, given the analysis `simtype` the
-# traces come from: {logx 0|1 yunit {}|dB|deg}. Only an `ac` result is
-# touched: X is frequency on a log axis, and Y carries a unit when EVERY trace
-# shares one. A trace drawn against its own X column (`sweeps` non-empty, a
-# Calculator wave destination) does not have frequency on X, so it gets no log
-# X. Anything else answers {logx 0 yunit {}}: non-AC plots are unchanged.
+# traces come from: {logx 0|1 yunit {}|dB|deg}. Only an `ac` result and a
+# `noise` result are touched. AC: X is frequency on a log axis, and Y carries
+# a unit when EVERY trace shares one. A trace drawn against its own X column
+# (`sweeps` non-empty, a Calculator wave destination) does not have frequency
+# on X, so it gets no log X. Anything else answers {logx 0 yunit {}}.
+#
+# ISSUE 2024 (the user's answer of 2026-12-08: "A noise result takes a
+# logarithmic X, as an AC result does"): a `noise` result is frequency on X
+# too, and its strip gets the log X by the same words (a spectrum from 1 Hz
+# to 1 MHz on a linear axis showed only its last decade). Its Y gets NO unit:
+# the unit rule stays the AC result's alone. The callers hand `noise` only
+# for a noise result that is versus frequency (wviewer::axis_simtype).
 proc wviewer::axis_hint {simtype exprs {sweeps {}}} {
   set logx 0
   set yunit {}
-  if {$simtype eq {ac} && [llength $exprs]} {
+  if {$simtype in {ac noise} && [llength $exprs]} {
     set own 0
     foreach s $sweeps { if {[string trim $s] ne {}} { set own 1 } }
     if {!$own} { set logx 1 }
-    set us [lsort -unique [lmap e $exprs {wviewer::trace_yunit $e}]]
-    if {[llength $us] == 1} { set yunit [lindex $us 0] }
+    if {$simtype eq {ac}} {
+      set us [lsort -unique [lmap e $exprs {wviewer::trace_yunit $e}]]
+      if {[llength $us] == 1} { set yunit [lindex $us 0] }
+    }
   }
   return [dict create logx $logx yunit $yunit]
 }
@@ -4975,6 +4984,34 @@ proc wviewer::trace_simtype {trdb} {
     if {[dict get $d idx] == [dict get $ri cur]} { return [dict get $d type] }
   }
   return {}
+}
+
+# The analysis the plot's axis rule (wviewer::axis_hint) is asked with for a
+# trace of the database `trdb` ({} = the data in view): wviewer::trace_simtype's
+# answer, except that a NOISE result which is not versus frequency answers
+# `op` (issue 2024). A read that asks for `noise` can be handed the one-point
+# totals of the analysis (`Integrated Noise`: a file that holds no spectral
+# density curves), which every other read of that file calls its operating
+# point; they have no frequency, and a strip of them takes no logarithmic X.
+# Versus frequency means: the first vector of the database, its X, is named
+# `frequency`. A record of another database that carries no vector names (the
+# one a name search answers, wviewer::resolve_signal_db) is looked up by its
+# index in the viewer `token` (wviewer::db_by_index); with no names to read
+# the answer is `op`, the linear side.
+proc wviewer::axis_simtype {trdb {token {}}} {
+  set st [wviewer::trace_simtype $trdb]
+  if {$st ne {noise}} { return $st }
+  set x {}
+  if {$trdb ne {}} {
+    if {![dict exists $trdb names] && $token ne {}} {
+      catch {set trdb [wviewer::db_by_index $token [wviewer::dget $trdb idx {}]]}
+    }
+    set x [lindex [wviewer::dget $trdb names {}] 0]
+  } else {
+    catch {set x [lindex [split [xschem raw list] "\n"] 0]}
+  }
+  if {[string tolower [string trim $x]] eq {frequency}} { return noise }
+  return op
 }
 
 proc wviewer::graph_props {G {active 0} {grid 1}} {
@@ -10753,7 +10790,7 @@ cannot be carried in a graph node= token (it contains whitespace or one of % \" 
   set G [dict replace $G traces $trs]
   # AC axes: the decision is wviewer::axis_hint's; this only applies it.
   if {$rawok} {
-    set G [wviewer::axis_apply $G $fresh [wviewer::trace_simtype $trdb]]
+    set G [wviewer::axis_apply $G $fresh [wviewer::axis_simtype $trdb $token]]
   }
   wviewer::set_graphs $token [lreplace $gs $gi $gi $G]
   wviewer::regenerate $token [wviewer::view_keep $token $view]
@@ -11752,8 +11789,11 @@ proc wviewer::view_keep {token view {drop {}} {gone {}}} {
   if {[wviewer::held_count $gs]} {
     set xsigs [wviewer::x_kept_resolve $sigs [wviewer::dget [wviewer::attach_db_of $token] cur {}]]
   }
+  # (issue 2027: a strip whose X kind the user set hands its window to no
+  # fresh strip, wviewer::xkind_user_strips)
   return [wviewer::view_align [wviewer::view_entries $view $sigs $drop $gone] $xsigs \
-            [wviewer::sw_runs $gs] [wviewer::view_fresh $view $sigs $gone]]
+            [wviewer::sw_runs $gs] [wviewer::view_fresh $view $sigs $gone] {} \
+            [wviewer::xkind_user_strips $gs]]
 }
 
 # PURE (issue 1780, the review of the fifth choice): the strips `sigs`
@@ -11846,7 +11886,20 @@ proc wviewer::view_fresh {view sigs {gone {}}} {
 # was last fitted to, the same sweep), or blank ends when the giver's X came
 # from its model -- blank never equals a number, so the strip's X still counts
 # as moved at the next rebuild and is carried again (wviewer::view_zoomed).
-proc wviewer::view_align {keep sigs runs fresh {skip {}}} {
+#
+# ISSUE 2027 (the user's answer of 2026-12-08: "A strip that a plot makes
+# never takes the X window of a strip whose kind you set"): a strip in
+# `nogive` GIVES its window to no fresh strip; it still takes one when it is
+# itself fresh. The callers name there the strips whose X kind the user set
+# (wviewer::xkind_user_strips). Such a strip is the only one of its subwindow
+# that the follow at a load leaves alone (wviewer::strips_follow), so the
+# window it stores can be one typed over the analysis BEFORE: with X typed
+# `1n .. 10n` on the strip of the user's Log X, a saved AC result selected
+# and a Direct Plot of a net, the strip the plot made joined that window,
+# `-9 .. -8` on a frequency axis, and the net just asked for showed nothing.
+# The strip stores no word of which analysis its window was set over, so it
+# gives none in either case.
+proc wviewer::view_align {keep sigs runs fresh {skip {}} {nogive {}}} {
   if {[llength $keep] != [llength $sigs]} { return $keep }
   foreach r $runs {
     lassign $r f l
@@ -11854,7 +11907,7 @@ proc wviewer::view_align {keep sigs runs fresh {skip {}}} {
     # i -> {x1 x2 leftx1 leftx2}: what strip i shows in X after the rebuild
     set shown {}
     for {set i $f} {$i <= $l} {incr i} {
-      if {$i in $skip || $i in $fresh} { continue }
+      if {$i in $skip || $i in $fresh || $i in $nogive} { continue }
       set s [lindex $sigs $i]
       if {[catch {dict size $s}] || ![llength [wviewer::dget $s tr {}]]} { continue }
       set e [lindex $keep $i]
@@ -12003,7 +12056,7 @@ proc wviewer::view_keep_subwin {token view old new} {
     set xsigs [wviewer::x_kept_resolve $sigs [wviewer::dget [wviewer::attach_db_of $token] cur {}]]
   }
   return [wviewer::view_within_x [wviewer::view_take $token] $view $sigs $xsigs $old $new \
-            [wviewer::sw_runs $gs]]
+            [wviewer::sw_runs $gs] {} [wviewer::xkind_user_strips $gs]]
 }
 
 # PURE: view_keep_subwin's answer, one regenerate `keep` entry per strip of
@@ -12024,8 +12077,9 @@ proc wviewer::view_within {live view sigs old new runs {skip {}}} {
 # decided by `sigs`, the traces as they are named: the records on screen name
 # a kept trace by the database it is kept on, so read as a plain trace the
 # kept strip would not find the record it was drawn with, and would lose its
-# view. A list of another length than `sigs` is not used.
-proc wviewer::view_within_x {live view sigs xsigs old new runs {skip {}}} {
+# view. A list of another length than `sigs` is not used. `nogive` is
+# view_align's (issue 2027).
+proc wviewer::view_within_x {live view sigs xsigs old new runs {skip {}} {nogive {}}} {
   set n [llength $sigs]
   if {[llength $xsigs] != $n} { set xsigs $sigs }
   if {[llength $live] == $n} {
@@ -12042,7 +12096,7 @@ proc wviewer::view_within_x {live view sigs xsigs old new runs {skip {}}} {
   if {$ok && ($f < 0 || $l < $f || $l >= [llength $view]
               || $f2 < 0 || $l2 < $f2 || $l2 >= $n)} { set ok 0 }
   if {!$ok} {
-    return [wviewer::view_align $keep $xsigs $runs $lfresh $skip]
+    return [wviewer::view_align $keep $xsigs $runs $lfresh $skip $nogive]
   }
   set fresh {}
   foreach j $lfresh { if {$j < $f2 || $j > $l2} { lappend fresh $j } }
@@ -12050,7 +12104,7 @@ proc wviewer::view_within_x {live view sigs xsigs old new runs {skip {}}} {
   set subs [lrange $sigs $f2 $l2]
   set keep [lreplace $keep $f2 $l2 {*}[wviewer::view_entries $subv $subs]]
   foreach j [wviewer::view_fresh $subv $subs] { lappend fresh [expr {$f2 + $j}] }
-  return [wviewer::view_align $keep $xsigs $runs [lsort -integer $fresh] $skip]
+  return [wviewer::view_align $keep $xsigs $runs [lsort -integer $fresh] $skip $nogive]
 }
 
 # PURE: one regenerate `keep` entry per strip of `sigs` (wviewer::axis_sigs of
@@ -15267,6 +15321,7 @@ proc wviewer::replace_step_mark {token} {
 # kind show on screen IN ITS OWN SUBWINDOW; with none there to take it from
 # its X is automatic, the full range of the data in view. Not a strip whose kind the user had set
 # (the mark), and not an empty strip. Its Y comes back as the step holds it.
+# The window is never taken FROM a strip whose kind the user set (issue 2027).
 proc wviewer::replace_step_kind {snap now {simtype {}}} {
   if {[llength $snap] != 4 || [lindex $snap 3] ne {replace}} { return $snap }
   set was [lindex $snap 0]
@@ -15287,8 +15342,11 @@ proc wviewer::replace_step_kind {snap now {simtype {}}} {
           set wx2 {}
           # (the closing pass, the reader's F1: a strip of the returning
           # strip's OWN subwindow only; another subwindow shows another X)
+          # (issue 2027: and never a strip whose kind the USER set: the
+          # window it stores can be one typed over the analysis before)
           foreach C $now {
             if {![catch {dict size $C}] && [wviewer::gsw $C] eq [wviewer::gsw $A]
+                && [wviewer::dget $C xkindby {}] ne {user}
                 && [string is true -strict [wviewer::dget $C logx 0]] == $own} {
               set wx1 [wviewer::dget $C x1 {}]
               set wx2 [wviewer::dget $C x2 {}]
@@ -15504,7 +15562,7 @@ proc wviewer::run_follow {token filled} {
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
   if {![wviewer::switch_ctx $token]} { return 0 }
   set st {}
-  catch {set st [wviewer::trace_simtype {}]}
+  catch {set st [wviewer::axis_simtype {}]}
   if {$st eq {}} { return 0 }
   # THE OTHER TABS OF THE VIEWER (the second pass, the reader's M3 a: a new
   # tab as the plot's target left the first tab's strips on the other
@@ -15641,6 +15699,18 @@ proc wviewer::xkind_user {G {simtype {}}} {
                        [lmap t $trs {wviewer::dget $t sweep {}}]] logx]
   if {[string is true -strict [wviewer::dget $G logx 0]] == $own} { return [dict remove $G xkindby] }
   return [dict replace $G xkindby user]
+}
+# PURE (issue 2027): the strips of `gs` whose X kind the USER set (the mark
+# above), by their place in the list, ascending: the strips that hand their X
+# window to no strip a plot makes (wviewer::view_align's `nogive`).
+proc wviewer::xkind_user_strips {gs} {
+  set out {}
+  set i -1
+  foreach G $gs {
+    incr i
+    if {![catch {dict size $G}] && [wviewer::dget $G xkindby {}] eq {user}} { lappend out $i }
+  }
+  return $out
 }
 
 # How many steps are available, as {undo redo} — the test/UI seam.
@@ -15792,7 +15862,7 @@ proc wviewer::history_step {dir token} {
   # keeps the axis kind the plot set (wviewer::replace_step_kind)
   if {$dir eq {undo}} {
     set xk_st {}
-    catch {set xk_st [wviewer::trace_simtype {}]}
+    catch {set xk_st [wviewer::axis_simtype {}]}
     set snap [wviewer::replace_step_kind $snap [lindex $step 0] $xk_st]
   }
   set own [wviewer::step_view $view]
@@ -29427,7 +29497,7 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
     # (issue 1945: an axis kind the USER set is marked as such on the strip,
     # wviewer::xkind_user)
     set xk_st {}
-    catch {set xk_st [wviewer::trace_simtype {}]}
+    catch {set xk_st [wviewer::axis_simtype {}]}
     if {[dict exists $ch logx]} { set own [wviewer::xkind_user $own $xk_st] }
     # (issue 1971: a Y range the USER typed is marked as such on the strip,
     # wviewer::ytyped_mark)
@@ -30983,7 +31053,7 @@ proc wviewer::set_axis_scale {token gi axis log} {
   set gs [dict get $lay graphs]
   # (issue 1945: the analysis in view, for the mark of a kind the user sets)
   set xk_st {}
-  catch {set xk_st [wviewer::trace_simtype {}]}
+  catch {set xk_st [wviewer::axis_simtype {}]}
   if {[wviewer::axis_scale_graphs $lay $gi $axis $log $xk_st] eq $gs} { return 0 }
   # issue 0194, as in axes_ok: every other strip's selection survives
   wviewer::capture_live_view_state $token
