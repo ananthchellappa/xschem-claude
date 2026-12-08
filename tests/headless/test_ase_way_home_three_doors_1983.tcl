@@ -30,6 +30,9 @@
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name ase_way_home_three_doors_1983
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
+## the rows that register a stand-in simulator must not reach the user's own list
+## (~/.xschem/ase_simulators): row L1 of test_ase_simchoice_1395 reads this file for it
+catch {test_sim_registry_isolate}
 
 proc del {nm} { xschem unselect_all ; xschem select instance [idx $nm] ; xschem delete ; xschem unselect_all }
 proc t_until {script {ms 8000}} {
