@@ -7431,6 +7431,10 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
 
     dbg(1, "load_schematic(): opening file for loading:%s, ffname=%s\n", name, ffname);
     dbg(1, "load_schematic(): sch[currsch]=%s\n", xctx->sch[xctx->currsch]);
+    /* issue 1972: a sheet loaded by a hand (File > Open, `xschem load`, `xschem reload`, which
+     * bracket this call with text_unworked_hand()) says its texts that cannot be worked out
+     * anew; the way down, the way back up and the netlister's walk do not */
+    text_unworked_forget(-1);
     if(!name[0]) {
       my_free(_ALLOC_ID_, &ffname);
       xctx->no_autosave = save_no_autosave;

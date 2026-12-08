@@ -1402,6 +1402,7 @@ static int apply_symbol_prop(const char *new_prop, const char *old_prop,
       my_free(_ALLOC_ID_, &old_name);
     }
     set_inst_flags(&xctx->inst[*ii]);
+    text_unworked_forget(*ii); /* issue 1972: its attributes were applied: a stray brace typed again is said again */
     /* A renamed interface pin drags its net labels along, in this same undo slot
      * (doc/claude/specs/pin_rename_propagation.md). No-op unless the edit really
      * renamed a pin, so it is safe on every Apply.

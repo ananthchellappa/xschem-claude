@@ -4329,6 +4329,8 @@ extern double ceil_to_n_digits(double x, int n);
 extern int count_lines_bytes(int fd, size_t *lines, size_t *bytes);
 extern const char *subst_token(const char *s, const char *tok, const char *new_val);
 extern void new_prop_string(int i, const char *old_prop, int dis_uniq_names);
+extern void text_unworked_forget(int what); /* issue 1972: token.c; an instance, -1 the sheet, -2 the window */
+extern void text_unworked_hand(int on); /* issue 1972: token.c; around a load of a sheet by a hand */
 extern void hash_name(char *token, int remove);
 extern void hash_names(int inst, int action); /* if i == -1 hash all instances, else do only inst */
 extern void floater_hash_all_names(void);

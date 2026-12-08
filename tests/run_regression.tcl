@@ -180,6 +180,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_obj_pos_bounds_1719" \
                  "headless/test_sky130_fet_pin_voltage" \
                  "headless/test_sky130_multiplier_shown_1943" \
+                 "headless/test_unworked_text_said_1972" \
                  "headless/test_upstream_memsafety_port" \
                  "headless/test_calc_engine" \
                  "headless/test_calc_phase_unwrapped" \
@@ -1623,6 +1624,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_annot_stale_0684" \
                  "headless/test_annot_blank_cause_0909" \
                  "headless/test_annot_declutter_1244" \
+                 "headless/test_unworked_text_said_1972" \
                  "headless/test_lib_new_path_guards_0799" \
                  "headless/test_lib_dialog_wayout_0999" \
                  "headless/test_ase_simdlg_0937" \

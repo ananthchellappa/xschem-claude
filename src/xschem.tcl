@@ -12409,6 +12409,111 @@ proc tclpropeval2 {s} {
   return $res
 }
 
+## Issue 1972: a text of a symbol that cannot be worked out is said ONCE, and a sheet with many
+## of them does not flood (text_unworked_say(), src/token.c, fills ::text_unworked(win), (sheet),
+## (inst) and (text), the cause, and asks here). The record, ::text_unworked_said, has one
+## element per window number, sheet (its file) and instance name, holding the causes said;
+## ::text_unworked_names lists the instance names noted per window and sheet, for the forgets.
+## Answers 0: said already. 1: the first new one of this sheet since the event loop was last
+## idle: the caller says it in full. 2: another new one of the same sheet: counted, and
+## text_unworked_rest says ONE line for the sheet when the event loop is idle.
+## ::text_unworked(count) counts the full sentences of the session, (rests) the count lines.
+## It must not call `xschem`: it runs inside translate(), whose answer is live in the caller.
+proc text_unworked_new {} {
+  global text_unworked text_unworked_said text_unworked_names text_unworked_more
+  set s $text_unworked(win)\n$text_unworked(sheet)
+  set k $s\n$text_unworked(inst)
+  if {[info exists text_unworked_said($k)]} {
+    if {[lsearch -exact $text_unworked_said($k) $text_unworked(text)] >= 0} { return 0 }
+  } else {
+    lappend text_unworked_names($s) $text_unworked(inst)
+  }
+  lappend text_unworked_said($k) $text_unworked(text)
+  if {![info exists text_unworked(idle)]} { set text_unworked(idle) [after idle text_unworked_rest] }
+  if {[info exists text_unworked_more($s)]} {
+    lappend text_unworked_more($s) $text_unworked(inst)
+    return 2
+  }
+  set text_unworked_more($s) {}
+  if {![info exists text_unworked(count)]} { set text_unworked(count) 0 }
+  incr text_unworked(count)
+  return 1
+}
+
+## Issue 1972: the ONE line for a sheet that holds more such texts than the one said in full.
+## Run when the event loop is idle (after the redraw, the netlist or the print that worked the
+## texts out); a script without an event loop reaches it with `update idletasks`. The line goes
+## to the Command window (ciw_echo guards itself without a display) and to ::text_unworked(rest).
+proc text_unworked_rest {} {
+  global text_unworked text_unworked_more
+  unset -nocomplain text_unworked(idle)
+  foreach s [lsort [array names text_unworked_more]] {
+    set names $text_unworked_more($s)
+    unset text_unworked_more($s)
+    set n [llength $names]
+    if {$n == 0} continue
+    set show [join [lrange $names 0 2] {, }]
+    if {$n > 3} { append show " and [expr {$n - 3}] others" }
+    ## the command it names lists the sheet in the window it is typed for: `all` when this
+    ## line's sheet is not that one (a block the netlister walked through, a sheet left since)
+    set here {}
+    catch { set here [xschem get window_number]\n[xschem get schname] }
+    set m "... and $n more on [file tail [lindex [split $s \n] 1]]: $show.\
+[expr {$n == 1 ? {It has} : {Each has}}] a text that is not drawn for a stray \{ or \} in a value.\
+Type text_unworked_list[expr {$s eq $here ? {} : { all}}] here to list them all with their values."
+    set text_unworked(rest) $m
+    if {![info exists text_unworked(rests)]} { set text_unworked(rests) 0 }
+    incr text_unworked(rests)
+    if {[llength [info commands ciw_echo]]} { ciw_echo $m error }
+  }
+}
+
+## Issue 1972: the texts on record that cannot be worked out, one line each: the sheet (its
+## file, whole: two sheets of one name in two folders are told apart), the instance, the
+## attribute and its value (or the text itself). With no argument: those of the sheet in the
+## window it is typed for, which is what the count line names it for. `text_unworked_list all`:
+## every sheet's of every window. Typed in the Command window its answer is shown there.
+proc text_unworked_list {{what {}}} {
+  global text_unworked_said
+  set mine {}
+  if {$what ne {all}} {
+    if {[catch { set mine [xschem get window_number]\n[xschem get schname]\n }]} { set mine \n }
+  }
+  set out {}
+  foreach k [lsort -dictionary [array names text_unworked_said]] {
+    if {$what ne {all} && [string first $mine $k] != 0} continue
+    set f [split $k \n]
+    foreach c $text_unworked_said($k) { lappend out "[lindex $f 1]: [lindex $f 2]: $c" }
+  }
+  if {![llength $out]} {
+    if {$what eq {all}} { return {no text that cannot be worked out is on record} }
+    return {no text of this sheet that cannot be worked out is on record (text_unworked_list all: every sheet's)}
+  }
+  return [join $out \n]
+}
+
+## Issue 1972: text_unworked_forget() (src/token.c) lets go of the record of one sheet of a
+## window (a hand loads the sheet again) or of all of a window's (its tab or window closes, the
+## sheet is cleared). ::text_unworked(win) and (sheet) say which.
+proc text_unworked_drop {what} {
+  global text_unworked text_unworked_said text_unworked_names text_unworked_more
+  set w $text_unworked(win)
+  if {$what eq {sheet}} {
+    set todo [list $w\n$text_unworked(sheet)]
+  } else {
+    set todo {}
+    foreach s [array names text_unworked_names] { if {[string first $w\n $s] == 0} { lappend todo $s } }
+  }
+  foreach s $todo {
+    if {[info exists text_unworked_names($s)]} {
+      foreach i $text_unworked_names($s) { unset -nocomplain text_unworked_said($s\n$i) }
+      unset text_unworked_names($s)
+    }
+    unset -nocomplain text_unworked_more($s)
+  }
+  return
+}
+
 proc attach_labels_to_inst {} {
   global use_lab_wire use_label_prefix custom_label_prefix do_all_inst rotated_text
 

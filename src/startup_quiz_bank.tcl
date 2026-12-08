@@ -3114,6 +3114,26 @@ startup_quiz::add sky-npn-multiplier-place {
   proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/npn_05v5/symbol/npn_05v5.sym {(?n)^T .tcleval\(.*m=@m.*\). -2\.5 5 0 1 }]}
 }
 
+# Issue 1972.
+startup_quiz::add stray-brace-text-said {
+  type mc  kind howto  topic {Symbol texts}
+  q   {You click a sky130 npn, press q and type into m a value with an opening curly brace
+       that is never closed. Its multiplier is no longer drawn. How do you learn why?}
+  a   {{The status line names the instance and the attribute; the Command window has the whole sentence}
+       {A box comes up at every redraw until the value is repaired}
+       {Nothing says so: compare the sheet with the netlist}}
+  ok  0
+  why {A symbol's text that starts with tcleval is worked out at every redraw; a curly brace
+       without its partner in a value stops that, so the text is left out. The editor says so
+       once: a short line on the status bar and the whole sentence in the Command window. A
+       sheet with many such texts (values that came with its file) gets one sentence and one
+       line with the count. Select the instance, press q and pair the brace.}
+  proof {[P_has src/token.c {text_unworked_say(inst)}] && [P_proc text_unworked_new]
+         && [P_proc text_unworked_rest] && [P_proc text_unworked_list]
+         && [P_has src/token.c {has a brace without its partner}]
+         && [P_has src/token.c {(see the Command window)}]}
+}
+
 startup_quiz::add sky-geometry-guards {
   type mc  kind howto  topic {sky130 symbols}
   q   {You type W=1 for a sky130 precision poly resistor (res_high_po) and leave the field.

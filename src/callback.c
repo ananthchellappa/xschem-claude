@@ -8674,7 +8674,9 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           unselect_all(1);
           remove_symbols();
           my_strncpy(filename, abs_sym_path(xctx->sch[xctx->currsch], ""), S(filename));
+          text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
           load_schematic(1, filename, 1, 1);
+          text_unworked_hand(0);
           draw();
           /* self-log Alt-S (0062): inline reload bypasses the scheduler branch;
            * inside the "ok" arm so a cancelled dialog logs nothing */

@@ -1263,6 +1263,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   alert box: a suite that saves there stalls unless it answers `.alert.b1` through
   `test_dialog_answer`; the first cut of row U5 timed out on the display arm only). Rows R3,
   R4, R6 and U5, U7, U8 of the two suites.
+- **`xschem apply_properties` reads the form's Symbol field from the Tcl global `symbol`.** A
+  row that calls the property form's door directly without setting it (`set ::symbol
+  <lib>/<cell>`, with `no_change_attrs` and `user_wants_copy_cell` 0) gets an instance whose
+  symbol is missing: the attribute reads right and the export draws `---MISSING SYMBOL---`
+  (row UT6b of `test_unworked_text_said_1972`, issue 1972).
+- **An export read right after `xschem apply_properties` lacks the edited instance's texts**
+  until `xschem unselect_all` (the property form's door leaves the instance in a state the
+  export skips; a selection alone changes nothing, and it is the same before issue 1972, an
+  older defect of the product listed in that issue's Open list). A row that reads the SVG after
+  that door unselects first (`ut_paint` of `test_unworked_text_said_1972`).
+- **A row with a brace in a value needs three backslashes in a double-quoted Tcl string**
+  (`"m=2*\\\{N"` writes the file's `\{`): with two, the brace counts for the enclosing
+  `if {[catch {` block and the suite does not parse (`missing close-brace` at the `source`,
+  no row runs). `info complete` on the file's text shows it before the run.
 
 ## 5. Registration, gates and flakes
 

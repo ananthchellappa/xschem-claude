@@ -73,6 +73,14 @@ void floater_hash_all_names(void)
   }
 }
 
+/* ISSUE 1972: THE TEXT tcl_hook2() COULD NOT HAND TO TCL, or NULL after a call that worked.
+ * A `tcleval(...)` text goes to Tcl as one braced word (below), so a brace without its partner
+ * in it (a value typed `2*{N`, put there by translate()) stops the call before tclpropeval2
+ * runs: the answer is the empty string and the text is drawn as nothing. The evaluation is
+ * left as it is; this only remembers that it failed, for translate() to say so
+ * (text_unworked_say()). Set and cleared by tcl_hook2() alone, at every call. */
+static char *tcl_hook2_unworked = NULL;
+
 /* if cmd is wrapped inside tcleval(...) pass the content to tcl
  * for evaluation, return tcl result. If no tcleval(...) found return copy of cmd */
 const char *tcl_hook2(const char *cmd)
@@ -83,18 +91,221 @@ const char *tcl_hook2(const char *cmd)
 
   if(cmd == NULL) {
     my_free(_ALLOC_ID_, &result);
+    my_free(_ALLOC_ID_, &tcl_hook2_unworked);
     return empty;
   }
   if(strstr(cmd, "tcleval(") == cmd) {
     unescaped_res = str_replace(cmd, "\\}", "}", 0, -1);
-    tclvareval("tclpropeval2 {", unescaped_res, "}" , NULL);
+    /* issue 1972: the call's answer is read; a call nested in the script must not leave its
+     * own failure behind for this one, so a call that worked clears the note */
+    if(tclvareval("tclpropeval2 {", unescaped_res, "}" , NULL) != TCL_OK) {
+      my_strdup2(_ALLOC_ID_, &tcl_hook2_unworked, cmd);
+    } else if(tcl_hook2_unworked) {
+      my_free(_ALLOC_ID_, &tcl_hook2_unworked);
+    }
     my_strdup2(_ALLOC_ID_, &result, tclresult());
     /* dbg(0, "tcl_hook2: return: %s\n", result);*/
   } else {
     /* dbg(0, "tcl_hook2: return: %s\n", cmd); */
+    if(tcl_hook2_unworked) my_free(_ALLOC_ID_, &tcl_hook2_unworked);
     my_strdup2(_ALLOC_ID_, &result, cmd);
   }
   return result;
+}
+
+/* ISSUE 1972: does this value hold a brace without its partner? Read as tcl_hook2() hands it
+ * on: `\{` is not a brace, `\}` is one (tcl_hook2() turns it into `}`). Used only to NAME the
+ * attribute in a sentence that is said because the evaluation failed, never to decide that. */
+static int text_unworked_stray(const char *v)
+{
+  int depth = 0;
+
+  if(!v) return 0;
+  for(; *v; ++v) {
+    if(*v == '\\' && v[1] == '{') { ++v; continue; }
+    if(*v == '{') ++depth;
+    else if(*v == '}') { if(--depth < 0) return 1; }
+  }
+  return depth != 0;
+}
+
+/* ISSUE 1972: THE RECORD OF WHAT WAS SAID, AND WHEN IT IS FORGOTTEN. Kept in Tcl (text_unworked_new,
+ * src/xschem.tcl): array ::text_unworked_said, one element per WINDOW NUMBER, SHEET (its file) and
+ * INSTANCE NAME, holding the causes said. The sheet is in the key: the netlister's walk loads
+ * block after block in one window, and their instances share names (Q1, M1, R1).
+ *   an instance's record : forgotten when its attributes are applied (new_prop_string(),
+ *                          apply_symbol_prop()) and when an instance is created under that name
+ *                          (new_prop_string(), after the name is set: a copy made, deleted and
+ *                          made again is a new instance)
+ *   a sheet's record     : forgotten when a HAND loads the sheet (text_unworked_hand() around the
+ *                          load of File > Open, `xschem load`, `xschem reload`). NOT by the way
+ *                          down or back up, and not by the netlister's walk: a sheet that was said
+ *                          is not said again for being come back to.
+ *   a window's records   : forgotten when its tab or window closes and when the sheet is cleared.
+ * Nothing here evaluates Tcl for an instance (Tcl_UnsetVar2 leaves the interpreter's result
+ * alone); the sheet and window forms call the proc text_unworked_drop. All are free until the
+ * first sentence of the session (text_unworked_any). */
+static int text_unworked_any = 0;  /* 1 once anything was noted in this session */
+static int text_unworked_by_hand = 0;
+
+void text_unworked_hand(int on)
+{
+  text_unworked_by_hand = on;
+}
+
+static void text_unworked_forget_name(const char *name)
+{
+  char num[40];
+  char *key = NULL;
+
+  if(!text_unworked_any || !xctx || !interp || !name) return;
+  my_snprintf(num, S(num), "%d", xctx->window_number);
+  my_mstrcat(_ALLOC_ID_, &key, num, "\n", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "",
+             "\n", name, NULL);
+  Tcl_UnsetVar2(interp, "text_unworked_said", key, TCL_GLOBAL_ONLY);
+  my_free(_ALLOC_ID_, &key);
+}
+
+/* what >= 0: that instance's record on the sheet now loaded; -1: this window's record of the
+ * sheet now loaded, only inside text_unworked_hand(1) (called by load_schematic() once the
+ * sheet's name is set); -2: all of this window's records */
+void text_unworked_forget(int what)
+{
+  char num[40];
+
+  if(!text_unworked_any || !xctx || !interp) return;
+  if(what >= 0) {
+    if(what < xctx->instances) text_unworked_forget_name(xctx->inst[what].instname);
+    return;
+  }
+  if(what == -1 && !text_unworked_by_hand) return;
+  my_snprintf(num, S(num), "%d", xctx->window_number);
+  tclsetvar("text_unworked(win)", num);
+  tclsetvar("text_unworked(sheet)", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+  tcleval(what == -1 ? "text_unworked_drop sheet" : "text_unworked_drop window");
+}
+
+/* ISSUE 1972: THE EDITOR SAYS SO WHEN A TEXT CANNOT BE WORKED OUT. Called by translate() after
+ * a tcl_hook2() that failed (tcl_hook2_unworked holds the text as it was handed to Tcl). The
+ * text is drawn as before (nothing), and the netlist is what it was: nothing here changes what
+ * translate() answers.
+ *
+ * ONCE per window, sheet, instance and cause: translate() runs at every redraw, so the Tcl proc
+ * text_unworked_new answers 0 for what was said already (forgotten by text_unworked_forget()).
+ * NO FLOOD: it answers 1 for the first new one of a sheet, which is said here in full, and 2 for
+ * the others until the event loop is idle: those are counted, and the proc text_unworked_rest
+ * then says ONE line for the sheet ("... and 49 more on <sheet>: ..."). Nothing is said, and
+ * nothing noted, for a context that is no window or tab (window number 0: the file dialog's
+ * preview pane, a scratch context): the sheet it draws is not open.
+ * WHERE: the whole sentence in the Command window (ciw_echo, with a display only) and in
+ * ::text_unworked(msg); a short form on the status line (statusmsg_hold(), which records it
+ * without a display too) and in ::text_unworked(brief); ::text_unworked(count) counts the
+ * sentences of the session. No box: a redraw, a print or a netlist never blocks here.
+ * NO Tcl here may reach translate() again: its answer is one static buffer, live in the caller. */
+static void text_unworked_say(int inst)
+{
+  char num[40];
+  char shown[160];
+  char cell[PATH_MAX]; /* the sheet: the Command window is one for all windows, and the
+                        * netlister's walk works out the texts of a block that is not in view */
+  char *toks = NULL, *attr = NULL, *value = NULL, *msg = NULL, *brief = NULL;
+  char *text = NULL; /* a copy: tcl_hook2() frees its note at its next call */
+  char *p, *q;
+  const char *v;
+  const char *name = "";
+  size_t n;
+
+  if(!xctx || !tcl_hook2_unworked) return;
+  if(xctx->window_number == 0) return; /* a preview pane, a scratch context: not an open sheet */
+  my_strdup2(_ALLOC_ID_, &text, tcl_hook2_unworked);
+  if(inst >= 0 && inst < xctx->instances && xctx->inst[inst].instname) name = xctx->inst[inst].instname;
+  my_snprintf(num, S(num), "%d", xctx->window_number);
+
+  /* which attribute of the instance holds the stray brace: one whose value is in the failed text */
+  if(inst >= 0 && inst < xctx->instances && xctx->inst[inst].prop_ptr) {
+    my_strdup(_ALLOC_ID_, &toks, list_tokens(xctx->inst[inst].prop_ptr, 0));
+    p = toks;
+    while(p && *p) {
+      while(*p == ' ' || *p == '\t' || *p == '\n') ++p;
+      if(!*p) break;
+      q = p;
+      while(*q && *q != ' ' && *q != '\t' && *q != '\n') ++q;
+      if(*q) { *q = '\0'; ++q; }
+      v = get_tok_value(xctx->inst[inst].prop_ptr, p, 2); /* 2: the value as held, not run */
+      if(v && v[0] && text_unworked_stray(v) && strstr(text, v)) {
+        my_strdup(_ALLOC_ID_, &attr, p);
+        my_strdup(_ALLOC_ID_, &value, v);
+        break;
+      }
+      p = q;
+    }
+    my_free(_ALLOC_ID_, &toks);
+  }
+  /* said already? The cause is the attribute and its value where one was found (a symbol with
+   * two texts that read the same attribute, as the sky130 resistors' R= and ns=, says it once),
+   * the failed text otherwise */
+  tclsetvar("text_unworked(win)", num);
+  tclsetvar("text_unworked(sheet)", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+  tclsetvar("text_unworked(inst)", name);
+  if(attr) {
+    my_mstrcat(_ALLOC_ID_, &msg, attr, "=", value, NULL);
+    tclsetvar("text_unworked(text)", msg);
+    my_free(_ALLOC_ID_, &msg);
+  } else tclsetvar("text_unworked(text)", text);
+  n = (size_t)tcleval("text_unworked_new")[0];
+  if(n == '1' || n == '2') text_unworked_any = 1;
+  if(n != '1') { /* 0: said already; 2: counted for the sheet's one line */
+    my_free(_ALLOC_ID_, &text);
+    my_free(_ALLOC_ID_, &attr);
+    my_free(_ALLOC_ID_, &value);
+    return;
+  }
+  /* the text (or the value) as shown: one line, cut to a length a status line and a log line hold */
+  my_strncpy(shown, attr ? value : text, S(shown) - 4);
+  n = strlen(attr ? value : text);
+  if(n > S(shown) - 5) {
+    /* cut at a character, not inside a letter of several bytes (UTF-8) */
+    size_t len = strlen(shown), k = len, need;
+    unsigned char lead;
+    while(k > 0 && ((unsigned char)shown[k - 1] & 0xC0) == 0x80) --k; /* k - 1: the last lead byte */
+    if(k > 0) {
+      lead = (unsigned char)shown[k - 1];
+      need = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
+      if(k - 1 + need > len) shown[k - 1] = '\0'; /* its letter is not whole: leave it out */
+    }
+    strcat(shown, "...");
+  }
+  for(p = shown; *p; ++p) if(*p == '\n' || *p == '\t') *p = ' ';
+  my_strncpy(cell, get_cell_w_ext(xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "", 0), S(cell));
+
+  if(attr && name[0]) {
+    my_mstrcat(_ALLOC_ID_, &msg, name, " on ", cell, ": a text of its symbol cannot be worked out and is not drawn."
+      " The value of ", attr, ", ", shown, ", has a brace without its partner: look for a stray { or }"
+      " there (select ", name, " and press q); the attribute itself is kept as typed.", NULL);
+    my_mstrcat(_ALLOC_ID_, &brief, "Stray { or } in ", attr, " of ", name,
+      ": a text of it is not drawn (see the Command window)", NULL);
+  } else if(name[0]) {
+    my_mstrcat(_ALLOC_ID_, &msg, name, " on ", cell, ": a text of its symbol cannot be worked out and is not drawn:"
+      " a brace in it has no partner. Look for a stray { or } in an attribute of ", name,
+      " (select it and press q) or in the symbol's text: ", shown, NULL);
+    my_mstrcat(_ALLOC_ID_, &brief, "Stray { or } in a text of ", name,
+      ": it is not drawn (see the Command window)", NULL);
+  } else {
+    my_mstrcat(_ALLOC_ID_, &msg, "A text of the sheet ", cell, " cannot be worked out and is not drawn:"
+      " a brace in it has no partner. Look for a stray { or } in: ", shown, NULL);
+    my_mstrcat(_ALLOC_ID_, &brief, "Stray { or } in a text of this sheet: it is not drawn"
+      " (see the Command window)", NULL);
+  }
+  tclsetvar("text_unworked(attr)", attr ? attr : "");
+  tclsetvar("text_unworked(msg)", msg);
+  tclsetvar("text_unworked(brief)", brief);
+  if(has_x) tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::text_unworked(msg) error}");
+  statusmsg_hold(brief, 1);
+  my_free(_ALLOC_ID_, &text);
+  my_free(_ALLOC_ID_, &attr);
+  my_free(_ALLOC_ID_, &value);
+  my_free(_ALLOC_ID_, &msg);
+  my_free(_ALLOC_ID_, &brief);
 }
 
 int is_generator(const char *name)
@@ -896,6 +1107,7 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
   int is_used;
 
   dbg(1, "new_prop_string(): i=%d, old_prop=%s\n", i, old_prop);
+  text_unworked_forget(i); /* issue 1972: its attributes change: what was said of it may be said anew */
   if(old_prop==NULL) {
    my_free(_ALLOC_ID_, &xctx->inst[i].prop_ptr);
    return;
@@ -913,6 +1125,7 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
   if(dis_uniq_names || is_used == -1 || is_used == i) {
    my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, old_prop);
    my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, old_name);
+   text_unworked_forget_name(xctx->inst[i].instname); /* issue 1972: an instance under this name now */
    my_free(_ALLOC_ID_, &old_name);
    return;
   }
@@ -939,6 +1152,7 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
     my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, new_prop);
     my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, new_name);
   }
+  text_unworked_forget_name(new_name); /* issue 1972: an instance under this name now */
   my_free(_ALLOC_ID_, &old_name);
   my_free(_ALLOC_ID_, &new_name);
   my_free(_ALLOC_ID_, &up_new_name);
@@ -7374,6 +7588,7 @@ const char *translate(int inst, const char* s)
    * if result is like: 'tcleval(some_string)' pass it thru tcl evaluation so expressions
    * can be calculated */
   my_strdup2(_ALLOC_ID_, &result, spice_get_node(tcl_hook2(result)));
+  if(tcl_hook2_unworked) text_unworked_say(inst); /* issue 1972: said once; result is untouched */
 
   if(is_expr(result) && inst >= 0) {
     dbg(1, "translate(): expr():%s\n", result);

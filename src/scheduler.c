@@ -3308,6 +3308,7 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!strcmp(argv[i], "force") ) cancel = 0;
         if(!strcmp(argv[i], "symbol")) symbol = 1;
       }
+      text_unworked_forget(-2); /* issue 1972: the window's record goes with its sheet */
       clear_schematic(cancel, symbol);
       Tcl_ResetResult(interp);
     }
@@ -8859,7 +8860,9 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             } else {
               first_loaded = 1;
               loaded_any = 1;
+              text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
               ret = load_schematic(load_symbols, f, undo_reset, !force);
+              text_unworked_hand(0);
               /* action-log (file-menu plan): -gui marks the interactive menu
                * invocations (recent / last-closed / most-recent / context
                * menu / file_chooser) whose filename resolves here. Replay
@@ -13348,7 +13351,9 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       unselect_all(1);
       remove_symbols();
+      text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
       load_schematic(1, xctx->sch[xctx->currsch], 1, 1);
+      text_unworked_hand(0);
       if(argc > 2 && !strcmp(argv[2], "zoom_full") ) {
         zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
       } else {

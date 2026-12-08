@@ -905,7 +905,9 @@ void ask_new_file(int in_new_window, char *filename)
           xctx->mooz=1/CADINITIALZOOM;
           xctx->xorigin=CADINITIALX;
           xctx->yorigin=CADINITIALY;
+          text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
           load_schematic(1, f, 1, 1);
+          text_unworked_hand(0);
           /* action-log (file-menu plan): record the RESOLVED open, after the
            * load ran. Only the dialog path comes through here with !filename;
            * a replayed/typed `xschem load f` goes through the scheduler and

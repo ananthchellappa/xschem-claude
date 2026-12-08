@@ -3404,6 +3404,7 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
           tclvareval("winfo toplevel ", win_path, NULL);
           my_strdup2(_ALLOC_ID_, &toplevel, tclresult());
         }
+        text_unworked_forget(-2); /* issue 1972: the record of a window that closes is let go */
         delete_schematic_data(1);
         save_xctx[n] = NULL;
         if(has_x) {
@@ -3500,6 +3501,7 @@ static void destroy_tab(int *window_count, const char *win_path)
         tclvareval("delete_ctx ", win_path, NULL);
         tclvareval("delete_tab ", win_path, NULL);
         xctx = save_xctx[n];
+        text_unworked_forget(-2); /* issue 1972: the record of a tab that closes is let go */
         delete_schematic_data(1);
         save_xctx[n] = NULL;
         my_strncpy(window_path[n], "", S(window_path[n]));
@@ -3586,6 +3588,7 @@ static void destroy_all_windows(int *window_count, int force, const char *keep)
               savectx = save_xctx[0];
               dbg(1, "setting savectx to xctx[0]: current saved context=%s, i=%d\n", savectx->current_win_path, i);
             }
+            text_unworked_forget(-2); /* issue 1972: the record of a window that closes is let go */
             delete_schematic_data(1);
             save_xctx[i] = NULL;
             if(has_x) {
@@ -3644,6 +3647,7 @@ static void destroy_all_tabs(int *window_count, int force, const char *keep) /* 
           if(has_x) tclvareval("delete_tab ", window_path[i], NULL);
           /* set saved ctx to main window if previous is about to be destroyed */
           if(savectx == save_xctx[i]) savectx = save_xctx[0];
+          text_unworked_forget(-2); /* issue 1972: the record of a tab that closes is let go */
           delete_schematic_data(1);
           save_xctx[i] = NULL;
           my_strncpy(window_path[i], "", S(window_path[i]));
