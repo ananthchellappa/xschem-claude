@@ -13139,11 +13139,25 @@ proc netlist_unworked_unwords {s} {
   return [string map -nocase [list {(opening brace)} \{ {(closing brace)} \} {(quote)} '] $s]
 }
 
+## Issue 2012: Tcl's words for a DEVICE's line whose script failed (::netlist_unworked(err),
+## set by netlist_unworked_note(), src/token.c), as the comment and the sentence say them:
+## Tcl's `can't`, `couldn't` written out, so that the comment holds no quote and reads as a
+## sentence (`cannot read "x": no such variable`); {} for a line that failed by a stray brace.
+proc netlist_unworked_err {} {
+  global netlist_unworked
+  if {![info exists netlist_unworked(err)]} { return {} }
+  return [string trim [string map [list can't cannot won't {will not} n't { not}] $netlist_unworked(err)]]
+}
+
 ## the comment, without the format's comment leader (asked by netlist_unworked_note(), src/token.c)
 proc netlist_unworked_comment {} {
   global netlist_unworked
   set i [netlist_unworked_words $netlist_unworked(inst)]
   set head "[netlist_unworked_marker]: $i on [netlist_unworked_words $netlist_unworked(cell)]."
+  set e [netlist_unworked_err]
+  if {$netlist_unworked(attr) eq {} && $e ne {}} {
+    return "$head Its line cannot be worked out: Tcl says [netlist_unworked_words $e]"
+  }
   if {$netlist_unworked(attr) ne {}} {
     return "$head Its line cannot be worked out: the value of [netlist_unworked_words $netlist_unworked(attr)],\
 [netlist_unworked_words $netlist_unworked(value)], has a brace without its partner"
@@ -13179,15 +13193,23 @@ proc netlist_unworked_read {text} {
     }
     set rest [string range $l [expr {$at + [string length $m]}] end]
     if {![regexp -nocase {^: (.+?) on (\S+)\. Its line cannot be worked out: (.*)$} $rest -> inst cell tail]} continue
-    set attr {} ; set value {}
+    set attr {} ; set value {} ; set err {}
     regexp -nocase {^the value of (\S+), (.*), has a brace without its partner\s*$} $tail -> attr value
+    ## issue 2012: a device whose script failed carries Tcl's words (a fifth element, only then)
+    if {$attr eq {} && [regexp -nocase {^Tcl says (.*?)\s*$} $tail -> err] && $err ne {}} {
+      lappend out [list [netlist_unworked_unwords $inst] [netlist_unworked_unwords $cell] {} {} \
+        [netlist_unworked_unwords $err]]
+      continue
+    }
     lappend out [list [netlist_unworked_unwords $inst] [netlist_unworked_unwords $cell] \
       [netlist_unworked_unwords $attr] [netlist_unworked_unwords $value]]
   }
   return $out
 }
 
-## THE WORDS, for the devices `devs` ({inst cell attr value} each). `what` names the netlist:
+## THE WORDS, for the devices `devs` ({inst cell attr value} each, and for a device whose
+## script failed for another reason than a brace, issue 2012, {inst cell {} {} <Tcl's words>}).
+## `what` names the netlist:
 ## `of <sheet>` when it has just been written, the file's name where a file is asked. Forms:
 ##   long      the whole sentence (Command window, terminal, over the ASE-L status bar)
 ##   brief     the status line of the design window
@@ -13196,32 +13218,47 @@ proc netlist_unworked_read {text} {
 proc netlist_unworked_words_for {what devs {form long}} {
   set n [llength $devs]
   if {$n == 0} { return {} }
-  lassign [lindex $devs 0] inst cell attr value
+  lassign [lindex $devs 0] inst cell attr value err
+  ## issue 2012: how many of them have a line whose script failed (Tcl's words, no brace)
+  set nerr 0
+  foreach d $devs { if {[lindex $d 4] ne {}} { incr nerr } }
   if {$n == 1} {
     set who "$inst on $cell"
     set why [expr {$attr ne {} ? "a brace without its partner in $attr" : {a brace without its partner in its line}}]
     set it it ; set vals {the value}
+    ## (the three one-line forms do not carry Tcl's words: they say where the whole reason
+    ## is, and advise a save only for a change of the sheet: a variable that is not set is
+    ## cured outside it)
+    if {$nerr} { set why {its line cannot be worked out: the Command window and the netlist's comment say why} ; set vals {what its line reads} }
   } else {
     set show {}
     foreach d [lrange $devs 0 2] {
-      lassign $d i c a v
-      if {$a ne {}} { lappend show "$i on $c ($a=$v)" } else { lappend show "$i on $c" }
+      lassign $d i c a v e
+      if {$a ne {}} { lappend show "$i on $c ($a=$v)" } elseif {$e ne {}} { lappend show "$i on $c (Tcl: $e)" } \
+      else { lappend show "$i on $c" }
     }
     set show [join $show {, }]
     if {$n > 3} { append show " and [expr {$n - 3}] [expr {$n == 4 ? {other} : {others}}]" }
     set who "$n devices: $show"
     set why {a brace without its partner in a value of each}
     set it them ; set vals {the values}
+    if {$nerr} { set why {the line of each cannot be worked out: the Command window and the netlist's comments say why} ; set vals {what their lines read} }
   }
   ## what q needs where the sheet came up read-only, as a block does from ASE-L's design window
   set steps {a read-only sheet needs Edit > Make Editable first and File > Save after}
   switch -- $form {
     brief {
+      if {$n == 1 && $nerr} { return "The netlist lacks $inst: its line cannot be worked out (see the Command window)" }
+      if {$nerr} { return "The netlist lacks $n devices: the line of each cannot be worked out (see the Command window)" }
       if {$n == 1 && $attr ne {}} { return "The netlist lacks $inst: stray \{ or \} in $attr (see the Command window)" }
       if {$n == 1} { return "The netlist lacks $inst: stray \{ or \} in its line (see the Command window)" }
       return "The netlist lacks $n devices: stray \{ or \} in a value of each (see the Command window)"
     }
     campaign {
+      if {$nerr} {
+        return "campaign: the netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why), and every point runs without $it.\
+Correct $vals (save the sheet if you change it): Run Campaign writes the netlist anew"
+      }
       return "campaign: the netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why), and every point runs without $it.\
 Correct $vals and save the sheet: Run Campaign writes the netlist anew"
     }
@@ -13229,9 +13266,29 @@ Correct $vals and save the sheet: Run Campaign writes the netlist anew"
       return "The netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why): these points ran without $it."
     }
     export {
+      if {$nerr} {
+        return "the netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why): the exported circuit is without $it.\
+Correct $vals (save the sheet if you change it) and export again."
+      }
       return "the netlist lacks [expr {$n == 1 ? $who : "$n devices"}] ($why): the exported circuit is without $it.\
 Correct $vals, save the sheet and export again."
     }
+  }
+  ## issue 2012: a device whose script failed: Tcl's words, and the two cures there are (what
+  ## the device's attributes give its line, what the line reads from outside the sheet)
+  if {$n == 1 && $nerr} {
+    return "The netlist $what lacks $who: its netlist line cannot be worked out.\
+Tcl says: $err. Correct what the line reads: an attribute of $inst (select it on $cell and\
+press q; $steps), the format of its symbol, or a variable the format names that is not set\
+(the PDK's settings), then netlist again. A comment in the netlist marks the place; the\
+simulator does not get the device."
+  }
+  if {$nerr} {
+    return "The netlist $what lacks $who. The netlist line of each cannot be worked\
+out: Tcl's words, or the value with a stray \{ or \}, are shown. Correct what each line reads\
+(select the device and press q; $steps; or set the variable its symbol's format names), then\
+netlist again. A comment in the netlist marks each place (search it for\
+[netlist_unworked_marker]); the simulator does not get these devices."
   }
   if {$n == 1 && $attr ne {}} {
     return "The netlist $what lacks $who: its netlist line cannot be worked out.\
@@ -13276,8 +13333,14 @@ proc netlist_unworked_begin {} {
 
 proc netlist_unworked_note {} {
   global netlist_unworked text_unworked_said text_unworked_names
-  lappend netlist_unworked(now) [list $netlist_unworked(inst) $netlist_unworked(cell) \
-    $netlist_unworked(attr) $netlist_unworked(value)]
+  set e [netlist_unworked_err]
+  if {$netlist_unworked(attr) eq {} && $e ne {}} {
+    ## issue 2012: a device whose script failed: Tcl's words ride as a fifth element
+    lappend netlist_unworked(now) [list $netlist_unworked(inst) $netlist_unworked(cell) {} {} $e]
+  } else {
+    lappend netlist_unworked(now) [list $netlist_unworked(inst) $netlist_unworked(cell) \
+      $netlist_unworked(attr) $netlist_unworked(value)]
+  }
   ## one cause, one sentence: entered in issue 1972's record (text_unworked_new) as said
   if {$netlist_unworked(cause) ne {}} {
     set s $netlist_unworked(win)\n$netlist_unworked(sheet)

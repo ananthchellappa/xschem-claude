@@ -4552,6 +4552,44 @@ startup_quiz::add netlist-lacks-device-campaign {
          && [P_body ase::ui::optexport {[lindex [dict get $r files] 0]] export]}]}
 }
 
+# Issues 2011 and 2012 (the topic Netlist has room).
+startup_quiz::add netlist-lacks-said-at-run-end {
+  type tf  kind shipped  topic {Netlist}
+  q   {A netlist lacks a resistor for a curly brace without its partner. You run the
+       simulation from ASE-L and move the pointer in the sheet meanwhile. At the end of the
+       run the schematic window's status line says again that the netlist lacks it.}
+  ok  true
+  why {The short form (The netlist lacks R12: ...) is said in the schematic window's status
+       line when the netlist is written and again at the end of the run: after Netlist and
+       Run, the run key and Run of an earlier netlist, whichever window the editor is on.
+       One line, with a count for several devices. A newer sentence the editor still holds
+       there is left standing.}
+  proof {[P_proc ase::ui::lacks_field_again]
+         && [P_body ase::ui::run_finished {ase::ui::lacks_field_again $key}]
+         && [P_body ase::ui::lacks_field_again {xschem statusmsg -hold -polite}]
+         && [P_body ase::ui::lacks_field_again {netlist_lacks_why $key brief}]
+         && [P_has src/scheduler.c {!strcmp(argv[ti], "-polite")}]}
+}
+
+startup_quiz::add netlist-device-line-script-fails {
+  type mc  kind howto  topic {Netlist}
+  q   {The netlist line of a device is worked out by a script in its symbol's format, and the
+       script fails: it reads a variable that is not set. What does the netlist do?}
+  a   {{A comment with Tcl's words stands before the line that reads ?, and one sentence names the device}
+       {It writes a line that reads ? and says nothing}
+       {The netlist is refused until the variable is set}}
+  ok  0
+  why {For a device (a symbol with pins) a line that comes out as ? is said as a stray brace
+       is: a comment that starts NOT IN THIS NETLIST gives Tcl's words, one sentence says so
+       in the Command window, and ASE-L says it at every run of that netlist. Correct the
+       attribute the line reads (select the device, press q) or set the variable, then
+       netlist again. The corner's .lib line is no device's and stays as before.}
+  proof {[P_has src/token.c {netlist_unworked_device(inst)}] && [P_proc netlist_unworked_err]
+         && [P_body netlist_unworked_comment {Tcl says}]
+         && [P_body netlist_unworked_words_for {Tcl says: $err}]
+         && [P_body netlist_unworked_words_for {then netlist again}]}
+}
+
 startup_quiz::add sky-geometry-guards {
   type mc  kind howto  topic {sky130 symbols}
   q   {You type W=1 for a sky130 precision poly resistor (res_high_po) and leave the field.

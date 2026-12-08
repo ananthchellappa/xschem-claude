@@ -422,6 +422,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   while it is held. The same for the process id a row reads: written before the count the
   row polls, or the row reads the previous run's id (a process that is long gone).
 
+- **A wait that keeps a sentence fresh must look for the event BEFORE it says the sentence
+  again.** `while {...} { say ; if {ended} break ; after 20 ; update }` serves the end inside
+  `update` and then says the sentence once more before it looks: whatever the end wrote over
+  it is covered, and the row cannot fail. Say, `update`, look, break (rows R3 and T1a of
+  `test_netlist_lacks_said_at_run_end_2011`: the first form of T1a read the tab's own
+  sentence in the label on a build that had written over it).
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **An `expr` ternary hands a text that reads as a number back as that number.**
@@ -1322,6 +1329,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (code 2) with an empty message and whatever `$::errorInfo` held before: a probe said
   `PROBE-ERR` with a git message of an earlier, caught call of the product. Set a flag instead
   of returning (the rehearsal probe of issue 2005).
+- **`xschem setprop` answers the instance's name and sets nothing for a value the symbol's
+  own check refuses, once that check is loaded.** For a sky130 resistor `xschem setprop
+  instance R ns "3\}"` sets the stray brace before the first netlist of the session and leaves
+  `ns` as it was after it (the resistors' check is read at the first netlist), with nothing
+  said and no error. A row that needs such a value takes it from the sheet's FILE, and reads
+  the attribute back (`xschem getprop`) before it goes on (rows R1 and R6 of
+  `test_netlist_lacks_said_at_run_end_2011`, issue 2011).
+- **At the end of an ASE-L run that ended well the design's tab is in front**, whatever tab
+  was: `ase::ui::annot_refresh_after_run` goes to the design's tab with a drawing switch and
+  back to where the editor was, and with the editor on a window of its own (the Waveforms
+  window) the main window stays on the design. A row about "another tab in view at the
+  run's end" ends its run with a failure (`exit 3` of the stand-in) or a Stop, or it reads
+  the design's tab without knowing it (`xschem get drw_front_win` says which tab the window
+  shows; rows T1a to T1c of `test_netlist_lacks_said_at_run_end_2011`).
 
 ## 5. Registration, gates and flakes
 

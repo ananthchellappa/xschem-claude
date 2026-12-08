@@ -2851,6 +2851,7 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
       tcleval("tab_queue STORE");
       /* issue 0073: track the tab now shown on .drw. A switch that draws ends a visit. */
       if(dr) note_drw_front_drawn(); else note_drw_front();
+      if(dr) statusmsg_owed_show(); /* issue 2011: a line this tab was given while not in view */
       return 0;
     } else return 1;
   }
@@ -3620,6 +3621,7 @@ static void destroy_tab(int *window_count, const char *win_path)
       tcleval("tab_queue STORE");
       note_drw_front_drawn(); /* issue 0073: the surviving tab now owns the shared .drw canvas */
       draw();
+      statusmsg_owed_show(); /* issue 2011: a line the tab now in front was given while not in view */
     }
   } else {
     dbg(0, "new_schematic() destroy_tab: there are no additional tabs\n");

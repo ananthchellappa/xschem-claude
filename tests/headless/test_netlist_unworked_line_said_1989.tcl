@@ -165,7 +165,14 @@ set s_five  [nu_sheet five.sch  [list [format $RES 0 RF1 $CLOSE] [format $RES 30
 set s_top   [nu_sheet top.sch   [list "C {t/blk} 0 0 0 0 {name=x1}" [format $RES 300 RT2 2]]]
 set s_fmt   [nu_sheet fmt.sch   [list "C {t/fmtdev} 0 0 0 0 {name=F1 val=$CLOSE}" "C {t/fmtdev} 300 0 0 0 {name=F2 val=4}"]]
 set s_fmtok [nu_sheet fmtok.sch [list "C {t/fmtdev} 0 0 0 0 {name=F1 val=3}" "C {t/fmtdev} 300 0 0 0 {name=F2 val=4}"]]
-set s_other [nu_sheet other.sch [list "C {t/fmtdev} 0 0 0 0 {name=F1 val=\[nu_no_such_command\]}" "C {t/fmtdev} 300 0 0 0 {name=F2 val=4}"]]
+## a block of netlist commands whose line fails for another reason than a brace (issue 2012: a
+## DEVICE's line that fails so is said now, test_netlist_device_line_said_2012; a line that is
+## no device's is held as it was, row NU9)
+file mkdir [file join $tmp lib cmdblk symbol]
+set fp [open [file join $tmp lib cmdblk symbol cmdblk.sym] w]
+puts $fp "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=netlist_commands\ntemplate=\"name=C1 only_toplevel=false\"\nformat=\"tcleval(.lib \[nu_no_such_command\] tt )\"}\nV {}\nS {}\nE {}\nL 4 0 0 20 0 {}"
+close $fp
+set s_other [nu_sheet other.sch [list "C {t/cmdblk} 0 0 0 0 {name=C1 only_toplevel=false}" "C {t/fmtdev} 300 0 0 0 {name=F2 val=4}"]]
 
 if {$have_x && ![winfo exists .ciw.l.t]} { catch {ciw_create} }
 set SAY_CLOSE [nu_say {of close.sch} RS1 close.sch ns "3\}"]
@@ -316,13 +323,14 @@ check "NU8b the same device with val=3: no such comment and no sentence in any f
     $got {{spice 0 0} {spectre 0 0} {verilog 0 0} {vhdl 0 0} {tedax 0 0}}
 
 # ---------------------------------------------------------------------------
-# NU9 (held, not new): a line that fails for ANOTHER reason (a command that is not there) is
-# written as `?`, as before, with no comment and no sentence (the issue file, Open)
+# NU9 (held, not new): a line that is no device's (a block of netlist commands) and fails for
+# ANOTHER reason (a command that is not there) is written as `?`, as before, with no comment
+# and no sentence. A device's line that fails so is issue 2012's.
 # ---------------------------------------------------------------------------
 pcall xschem load $s_other
 set n0 [nu_n]
 set nl [nu_netlist]
-check "NU9 held as it was: a line whose script fails for another reason than a stray brace is written as ?, with no comment of this kind and no sentence" \
+check "NU9 held as it was: the line of a block of netlist commands whose script fails for another reason than a stray brace is written as ?, with no comment of this kind and no sentence" \
     [list [expr {[lsearch -exact [split $nl \n] ?] >= 0}] [regexp -all {NOT IN THIS NETLIST} $nl] [expr {[nu_n] - $n0}]] {1 0 0}
 
 # ---------------------------------------------------------------------------

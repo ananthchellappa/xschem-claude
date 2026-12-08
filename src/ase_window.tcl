@@ -23213,6 +23213,51 @@ proc ase::ui::netlist_lacks_why {key {form long}} {
   if {$rd eq {} || ![file isdirectory $rd]} { return {} }
   return [::netlist_unworked_file_why [file join [file normalize $rd] [dict get $design cell].spice] $form]
 }
+# ISSUE 2011 -- AT THE END OF A RUN THE SCHEMATIC WINDOW'S STATUS LINE SAYS AGAIN
+# WHAT THE NETLIST LACKS. The short form (`The netlist lacks R12: ...`) is said
+# there when the netlist is written; the editor holds a line a few seconds and
+# the next move of the pointer in the sheet takes it, so at the end of the run
+# the line read the pointer's place, and after `Run` of an earlier netlist it
+# had never been there. Asked by ase::ui::run_finished for every end (a run
+# that ended well, failed or was stopped: the netlist lacks the device all the
+# same), when the editor is idle, so after the plot of the finished run. The
+# editor is then on the Waveforms window (measured in the user's start, after
+# every run), which is why the design's window is named to the engine.
+#  * WHAT: this session's netlist FILE is asked at that moment
+#    (ase::ui::netlist_lacks_why, the short form: one line, with a count for
+#    several devices); a netlist that holds every device says nothing.
+#  * WHERE: the status line of the window or tab that holds the design
+#    (ase::ui::annot_design_win), whichever window the editor is on then
+#    (`xschem statusmsg -hold -polite -win`). A design in a TAB THAT IS NOT IN
+#    VIEW gets the line in its own record alone: the window's one status label
+#    belongs to the tab in view (its held sentence, its gesture's readout) and
+#    is not touched, and the line is painted when the design's tab comes in
+#    front. The line never goes up through another tab's record. A design that
+#    no window holds has no status line to say it in.
+#  * NEVER OVER A NEWER SENTENCE: a line the editor still holds there (said in
+#    the last seconds, not released by a click) that reads otherwise is left
+#    standing and nothing is written (`-polite`); the session window's line and
+#    the Simulation Log say it as before.
+#  * HOW LONG: the editor's own rule (issue 1970): held a few seconds against
+#    the pointer's readout, then the next move of the pointer in the sheet, the
+#    next click or the next thing the editor says takes it.
+#    A netlist asked from that window that holds every device takes it down
+#    at once (netlist_unworked_end(), src/token.c): it has stopped being true.
+# Answers 1 when the line was written, else 0. Never raises and asks Tk
+# nothing, so it runs without a display too (the editor keeps its record of
+# the line there).
+proc ase::ui::lacks_field_again {key} {
+  if {![ase::session_exists $key]} { return 0 }
+  set brief {}
+  catch {set brief [ase::ui::netlist_lacks_why $key brief]}
+  if {$brief eq {}} { return 0 }
+  set win {}
+  catch {set win [ase::ui::annot_design_win $key]}
+  if {$win eq {}} { return 0 }
+  set r 0
+  catch {set r [xschem statusmsg -hold -polite -win $win $brief]}
+  return $r
+}
 # ISSUE 1950 -- THE NOTICE OF A `Run` THAT WENT AHEAD WITHOUT A BLOCK'S UNSAVED
 # EDITS. `runstale(<key>)` is set by ase::ui::do_run_existing when the run it
 # started was of a netlist that does not hold unsaved edits of a block
@@ -25219,6 +25264,10 @@ proc ase::ui::run_finished {key} {
   ## issue 1970: the notice that stands over the status bar after this run is
   ## said at the end of its log too (the window that comes up in front)
   catch {ase::ui::log_notice $key end}
+  ## issue 2011: and the schematic window's status line says again, in its short
+  ## form, what the netlist of this run lacks (ase::ui::lacks_field_again), once
+  ## the editor is idle: after the plot of the finished run
+  catch {after idle [list catch [list ase::ui::lacks_field_again $key]]}
   ase::session_setattr $key run_id {}
   ## issue 1939, the second pass: a Campaign form whose note says that this
   ## run is under way gets its own note back

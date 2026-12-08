@@ -4292,6 +4292,7 @@ extern void statusmsg(char str[],int n);
 extern void statusmsg_hold(char str[],int n);
 extern int statusmsg_held(void);
 extern void statusmsg_hold_clear(void);
+extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */
 extern int place_text(int draw_text, double mx, double my);
 extern int create_text(int draw_text, double x, double y, int rot, int flip, const char *txt,
        const char *props, double hsize, double vsize);

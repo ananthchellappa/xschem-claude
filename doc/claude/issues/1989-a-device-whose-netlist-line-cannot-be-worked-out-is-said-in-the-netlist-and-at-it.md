@@ -121,7 +121,8 @@ asks the netlist's file**:
   netlist's FILE holds one comment per placed device, in capitals and with no path of the
   placed block, so a door that asks that file counts three (`lacks 3 devices: RK1 on BLK.SCH
   (NS=3}), ...`).
-- A line that fails for another reason than a stray brace is as before (Open 1).
+- A line that fails for another reason than a stray brace is as before (Open 1). **For a
+  device's line, built since: issue 2012**; a line that is no device's is as before.
 - The key of the current level's netlist and the command line's `-n` were driven by the
   second reader (one sentence each); `-n` needs the sheet on the command line.
 - The Campaign Results line asks the campaign's deck on the disk, the export the deck it
@@ -135,6 +136,7 @@ asks the netlist's file**:
   seconds and the next move of the pointer in the sheet takes it; after `Run` of an earlier
   netlist it was never there. At the end of the run the session window's line and the
   Simulation Log say it. (Not built in the third pass: the run's end was left alone.)
+  **Built since: issue 2011** (the end of a run says the short form again there).
 - **With the netlist folder following the sheet** (`local_netlist_dir`) and no run directory
   of the session's own, the folder asked is the netlist folder as it was last set, which
   follows the window that was current then: the line can be down while the bench's own
@@ -151,6 +153,7 @@ asks the netlist's file**:
 1. **A line that fails for another reason** (a variable of the PDK that is not set, a command
    that is not there) is still written as `?` and nothing is said. For a device's line it has
    the same grave effect by another cause. The driver's ruling: its own card, not built.
+   (The card was answered `device` on 2026-12-08: issue 2012.)
 2. **The `.subckt` line of a block** whose symbol's format is worked out by Tcl
    (`print_spice_subckt_nodes`, `print_spectre_subckt_nodes`) can fail the same way and is not
    covered. The driver's ruling: a card, not built.

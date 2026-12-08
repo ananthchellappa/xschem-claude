@@ -116,6 +116,45 @@ void statusmsg_hold_clear(void)
   if(xctx) xctx->statusmsg_hold_ms = 0.0;
 }
 
+/* issue 2011: A LINE GIVEN TO A TAB THAT IS NOT IN VIEW. The main window has ONE status label
+ * for all its tabs, and it shows the line of the tab in view: that tab's held sentence, its
+ * gesture's readout. A line addressed to another tab (`xschem statusmsg -hold -win <tab>`, the
+ * end of a simulation for the design's tab) goes into THAT tab's record and hold alone and is
+ * owed to it: the label is not touched. statusmsg_owed_show() paints it, held anew, when the
+ * tab comes in front (switch_tab(), xinit.c), if the tab's record still reads it. A window of
+ * its own has its own label and is always in view. */
+static Xschem_ctx *statusmsg_owed_ctx[MAX_NEW_WINDOWS];
+static char statusmsg_owed_text[MAX_NEW_WINDOWS][256];
+
+static int statusmsg_in_view(Xschem_ctx *ctx, const char *win_path)
+{
+  if(ctx->top_path && ctx->top_path[0]) return 1; /* a window of its own */
+  return win_path && !strcmp(win_path, main_window_ctx_path()); /* the tab the main window shows */
+}
+
+static void statusmsg_owe(int slot, Xschem_ctx *ctx, const char *text)
+{
+  if(slot < 0 || slot >= MAX_NEW_WINDOWS) return;
+  statusmsg_owed_ctx[slot] = ctx;
+  my_strncpy(statusmsg_owed_text[slot], text, S(statusmsg_owed_text[slot]));
+}
+
+void statusmsg_owed_show(void)
+{
+  int i;
+
+  if(!xctx) return;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    if(statusmsg_owed_ctx[i] != xctx) continue;
+    statusmsg_owed_ctx[i] = NULL;
+    /* only a line the tab's record still reads: what was said there since stands */
+    if(statusmsg_owed_text[i][0] &&
+       !strncmp(xctx->statusmsg_text, statusmsg_owed_text[i], S(xctx->statusmsg_text) - 1))
+      statusmsg_hold(statusmsg_owed_text[i], 1);
+    statusmsg_owed_text[i][0] = '\0';
+  }
+}
+
 /* A modal PLACEMENT and a wire/line draw cannot usefully coexist: end_place_move_copy_zoom()
  * tests STARTWIRE (callback.c:2872) BEFORE the placement arm (:2927), and under
  * `persistent_command` the press handler (callback.c:7843) seizes the click one step earlier
@@ -15965,7 +16004,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       xctx->ui_state2 = MENUSTARTSNAPWIRE;
     }
 
-    /* statusmsg [-hold] [text]
+    /* statusmsg [-hold [-polite] [-win win_path]] [text]
      *   Write 'text' (default: a blank) to the wide status bar field, exactly as an internal
      *   command message does. A script asking for the field is deliberate news, so this RELEASES
      *   any hold a gate/prompt message has on it (issue 0248) instead of being dropped by it --
@@ -15979,15 +16018,61 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "statusmsg"))
     {
       int hold = 0, ti = 2;
+      /* issue 2011: statusmsg -hold [-polite] [-win <win_path>] text
+       *   -win: the line goes to the status line of THAT window or tab (a path of `xschem
+       *   windows`), whichever window the editor is on: its own record (`xschem get
+       *   statusmsg` there), its own hold, and its label when the window shows it. The end
+       *   of a simulation says its line in the design's window, and the editor is on the
+       *   Waveforms window then. A TAB THAT IS NOT IN VIEW gets the record and the hold
+       *   alone: the main window's one label belongs to the tab in view and is not touched;
+       *   the line is painted when that tab comes in front (statusmsg_owed_show()).
+       *   -polite: a line this window still holds (said in the last seconds, not released)
+       *   that reads otherwise is left standing, and nothing is written; nor is anything
+       *   written while something is in hand in that window (a move, a copy, a wire or a
+       *   shape being drawn, a symbol or a text being placed, a selection box, a verb that
+       *   waits for its object): the status line is that gesture's readout and prompt.
+       *   With either, the answer is 1 when the line was written, 0 when not (no such window,
+       *   or a held line of other words); without them the answer is empty, as before. */
+      int polite = 0, said = 1, asked = 0, inview = 1, slot = -1;
+      Xschem_ctx *here = xctx;
+      const char *text;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2 && !strcmp(argv[2], "-hold")) { hold = 1; ti = 3; }
-      if(hold) {
-        statusmsg_hold(argc > ti ? (char *)argv[ti] : (char *)" ", 1);
-      } else {
-        statusmsg_hold_clear();
-        statusmsg(argc > ti ? (char *)argv[ti] : (char *)" ", 1);
+      if(hold && argc > ti && !strcmp(argv[ti], "-polite")) { polite = 1; asked = 1; ++ti; }
+      if(hold && argc > ti + 1 && !strcmp(argv[ti], "-win")) {
+        int i;
+        Xschem_ctx *there = NULL;
+        for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+          const char *wp = NULL;
+          Xschem_ctx *ctx = get_window_ctx(i, &wp);
+          if(ctx && wp && !strcmp(wp, argv[ti + 1])) { there = ctx; break; }
+        }
+        asked = 1;
+        if(there) {
+          xctx = there; /* statusmsg() and the hold read and write xctx alone */
+          slot = i;
+          inview = statusmsg_in_view(there, argv[ti + 1]);
+        } else said = 0;
+        ti += 2;
       }
-      Tcl_ResetResult(interp);
+      text = argc > ti ? argv[ti] : " ";
+      if(said && polite && statusmsg_held() &&
+         strncmp(xctx->statusmsg_text, text, S(xctx->statusmsg_text) - 1)) said = 0;
+      if(said && polite && (xctx->ui_state & ~SELECTION)) said = 0; /* something in hand */
+      if(said && !inview) {
+        /* a tab that is not in view: its record and its hold, owed to it; no label */
+        my_strncpy(xctx->statusmsg_text, text, S(xctx->statusmsg_text));
+        xctx->statusmsg_hold_ms = net_hilight_now_ms() + STATUSMSG_HOLD_MS;
+        statusmsg_owe(slot, xctx, text);
+      } else if(said && hold) {
+        statusmsg_hold((char *)text, 1);
+      } else if(said) {
+        statusmsg_hold_clear();
+        statusmsg((char *)text, 1);
+      }
+      xctx = here;
+      if(asked) Tcl_SetResult(interp, said ? "1" : "0", TCL_STATIC);
+      else Tcl_ResetResult(interp);
     }
 
     /* str_replace str rep with [escape] [count]

@@ -396,6 +396,16 @@ void netlist_unworked_end(void)
 
   if(!netlist_unworked_on) return;
   netlist_unworked_on = 0;
+  /* issue 2011: THE SHORT FORM GOES WHEN IT HAS STOPPED BEING TRUE. The end of a run says the
+   * short form again in this window's status line, where it stands until the pointer moves in
+   * the sheet. A netlist a hand asked for from this window that holds every device (the cure
+   * followed) takes down a line of that kind the status line still reads (the words of the
+   * Tcl proc netlist_unworked_words_for, form `brief`, all start so); any other line is left. */
+  if(xctx && !netlist_unworked_quiet && netlist_unworked_n == 0 &&
+     !strncmp(xctx->statusmsg_text, "The netlist lacks ", 18)) {
+    statusmsg_hold_clear();
+    statusmsg(" ", 1);
+  }
   if(!netlist_unworked_ever || !xctx || !interp) return;
   if(netlist_unworked_quiet) { /* a tool's own netlist: the comment is in its file, nothing is said or kept */
     netlist_unworked_n = 0;
@@ -415,10 +425,28 @@ void netlist_unworked_end(void)
   netlist_unworked_n = 0;
 }
 
+/* ISSUE 2012: is this instance a DEVICE, for the netlist's sentence about a line whose script
+ * failed? A device has terminals: its symbol has at least one pin, and it is not a block of
+ * netlist commands or options. The corner's .lib line of the sky130 benches, a code block, a
+ * title: no pins, not devices, and their line that comes out as `?` is written as before with
+ * nothing said (in a session that has not read the PDK's settings every sky130 bench has
+ * such a corner line). */
+static int netlist_unworked_device(int inst)
+{
+  xSymbol *sym;
+
+  if(!xctx || inst < 0 || inst >= xctx->instances || xctx->inst[inst].ptr < 0) return 0;
+  sym = xctx->sym + xctx->inst[inst].ptr;
+  if(!sym->type || !strcmp(sym->type, "netlist_commands") || !strcmp(sym->type, "netlist_options")) return 0;
+  return sym->rects[PINLAYER] > 0;
+}
+
 static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const char *line, int raised)
 {
   char shown[160];
   char *toks = NULL, *attr = NULL, *value = NULL;
+  char *err = NULL; /* issue 2012: Tcl's words for a device's line whose script failed */
+  const char *src;
   char *text = NULL; /* a copy: tcl_hook2() frees its note at its next call */
   char *p, *q;
   const char *v;
@@ -449,19 +477,29 @@ static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const ch
     }
     my_free(_ALLOC_ID_, &toks);
   }
-  /* A line whose script raised an error (written as `?`) is said only where a value with a
-   * stray brace is the cause. A line that fails for another reason (a variable of the PDK that
-   * is not set: the corner's .lib line) is written as before and nothing is said: see the
-   * issue file, Open. */
+  /* A line whose script raised an error (written as `?`) with no stray brace in a value.
+   * ISSUE 2012: A DEVICE's line is said as the stray brace is (the comment here, the netlist's
+   * one sentence, the doors that ask the netlist's file), with Tcl's own words for the cause.
+   * A line that is no device's (netlist_unworked_device(): the corner's .lib line when a
+   * variable of the PDK is not set, a block of commands) is written as before and nothing is
+   * said. */
   if(raised && !attr) {
-    my_free(_ALLOC_ID_, &text);
-    return;
+    const char *e;
+
+    if(!interp || !netlist_unworked_device(inst)) {
+      my_free(_ALLOC_ID_, &text);
+      return;
+    }
+    e = Tcl_GetVar(interp, "tclpropeval2_err", TCL_GLOBAL_ONLY);
+    my_strdup2(_ALLOC_ID_, &err, (e && e[0]) ? e : "the script of its line failed");
   }
-  /* the value as shown: ONE line (a comment must stay a comment), cut at a whole letter */
+  /* the value (or Tcl's words) as shown: ONE line (a comment must stay a comment), cut at a
+   * whole letter */
   shown[0] = '\0';
-  if(attr) {
-    my_strncpy(shown, value, S(shown) - 4);
-    n = strlen(value);
+  src = attr ? value : err;
+  if(src) {
+    my_strncpy(shown, src, S(shown) - 4);
+    n = strlen(src);
     if(n > S(shown) - 5) {
       size_t len = strlen(shown), k = len, need;
       unsigned char lead_byte;
@@ -483,13 +521,17 @@ static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const ch
     my_free(_ALLOC_ID_, &text);
     my_free(_ALLOC_ID_, &attr);
     my_free(_ALLOC_ID_, &value);
+    if(err) my_free(_ALLOC_ID_, &err);
     return;
   }
   tclsetvar("netlist_unworked(cell)",
     get_cell_w_ext(xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "", 0));
   tclsetvar("netlist_unworked(inst)", name);
   tclsetvar("netlist_unworked(attr)", attr ? attr : "");
-  tclsetvar("netlist_unworked(value)", shown);
+  tclsetvar("netlist_unworked(value)", attr ? shown : "");
+  tclsetvar("netlist_unworked(err)", err ? shown : ""); /* issue 2012 */
+  /* (VHDL joins the lines of a primitive into one, src/vhdl.awk: the `?` of a script that
+   * failed, written by the caller after this comment, ends up at the comment's end there) */
   fprintf(fd, "%s %s\n", lead, tcleval("netlist_unworked_comment"));
   if(netlist_unworked_on) {
     char num[40];
@@ -513,6 +555,7 @@ static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const ch
   my_free(_ALLOC_ID_, &text);
   my_free(_ALLOC_ID_, &attr);
   my_free(_ALLOC_ID_, &value);
+  if(err) my_free(_ALLOC_ID_, &err);
 }
 
 /* ISSUE 1989: the element printers' tcl_hook2(). The answer is tcl_hook2()'s own, untouched (a
@@ -520,9 +563,10 @@ static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const ch
  * out: Tcl could not take the text at all (a brace without its partner: tcl_hook2_unworked,
  * the answer is empty), or the script in it raised an error, which tclpropeval2 catches and
  * answers as a line `?` (it leaves Tcl's words in ::tclpropeval2_err; the variable is unset
- * here before the call, so what is read after it is this call's; said only where a value
- * with a stray brace is the cause, netlist_unworked_note()). Either way a comment is written
- * first; what was written before follows it as before. */
+ * here before the call, so what is read after it is this call's; said where a value with a
+ * stray brace is the cause, and, issue 2012, for a DEVICE whatever the cause:
+ * netlist_unworked_note()). Where it is said a comment is written first; what was written
+ * before follows it as before. */
 static const char *netlist_unworked_hook(FILE *fd, int inst, const char *lead, const char *line)
 {
   const char *res;
