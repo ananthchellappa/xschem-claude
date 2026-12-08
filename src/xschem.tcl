@@ -8120,10 +8120,28 @@ proc newwin_descend_failed {src_win new_win} {
   # context carries the source's restored edits, so drop its modified flag first or the
   # close prompts about data that still lives in the source window. set_modify 0 does
   # NOT delete the crash-recovery ~ backup.
+  # issue 1982, repair pass 2 (the reader's F5): THIS DOOR ENDS ON A SENTENCE TOO. The name of
+  # the block, for the words of a device that is not a block, is read while its window stands.
+  set inst {}
+  catch { set inst [lindex [xschem selected_set] 0] }
+  set said [descend_refusal_said $why]
   catch { xschem new_schematic switch $new_win }
   catch { xschem set_modify 0 }
   catch { xschem new_schematic destroy $new_win }
   catch { xschem new_schematic switch $src_win }
+  if {$inst ne {}} { catch { xschem select instance $inst fast } }
+  # the refusal's own sentence where it has one: whole in the Command window (once: not again
+  # where the editor has said it), its short form in the status line of the window the user
+  # is back on. The line in the program's words stays for a reason that has no sentence.
+  set b [descend_refusal_brief $inst $why]
+  if {$b ne {}} {
+    if {!$said} {
+      set s [descend_refusal_sentence $inst $why]
+      if {[llength $s] == 2 && [info procs ciw_echo] ne {}} { ciw_echo [lindex $s 0] error }
+    }
+    catch {xschem::field_say $b}
+    return 0
+  }
   set tail [expr {$why eq {} ? {} : " ($why)"}]
   newwin_refuse "Open in new window: cannot descend into the selected instance$tail"
   return 0
@@ -8168,7 +8186,8 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
       # 0256(b): this used to fall through the whole window-creating body and return 1
       return [newwin_refuse "Open in new window: select an instance to descend into"]
     }
-    if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
+    ## (issue 1982, pass 2: not asked for a tab that is sure not to be made: descend_sure_refusal)
+    if {![descend_sure_refusal $inst] && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
     xschem unselect_all
   } else {
     set instlist {}
@@ -8178,7 +8197,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
     if {[lsearch -exact $instlist $inst] == -1} {
       return [newwin_refuse "Open in new window: no such instance: $inst"]
     }
-    if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
+    if {![descend_sure_refusal $inst] && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   }
   # carry the source window's unsaved edits across to the new window (issue 0037) -- capture
   # BEFORE opening the new window, while the source is still the active context, but AFTER
@@ -8547,10 +8566,104 @@ proc hi_descend_finish {instname vtype vpath iter mode} {
     # Command window a moment ago; this line under it said the refusal again in the program's
     # words and named no cure. Every other reason keeps the line: it is all that is said there.
     if {![descend_refusal_said $why]} {
-      ciw_echo "hi_descend: cannot descend into $instname$tail" error
+      # issue 1982: a device that is not a block, a symbol not found and a schematic file that
+      # is not there say one sentence in a user's words (descend_refusal_sentence); the raw
+      # line is kept for the reasons that have no sentence of their own
+      set s [descend_refusal_sentence $instname $why]
+      if {[llength $s] == 2} {
+        ciw_echo [lindex $s 0] error
+        catch {xschem::field_say [lindex $s 1]}
+      } else {
+        ciw_echo "hi_descend: cannot descend into $instname$tail" error
+      }
     }
   }
   return $ok
+}
+
+# issue 1982: THE SENTENCE OF A REFUSAL OF THE WAY DOWN THAT HAD ONLY THE RAW LINE
+# `hi_descend: cannot descend into x1 (<reason>)`. Answers {whole short}: the whole
+# sentence for the Command window and its short form for the schematic window's status
+# line, the way out first (xschem::field_say, issue 1970); {} for a reason that has none.
+# A symbol not found and a schematic file that is not there are worded by the editor,
+# which knows the files (descend_missing_sym(), descend_no_sch_file(), src/actions.c:
+# ::descend_refused_msg and ::descend_refused_brief); a device that is not a block is
+# worded here, because the editor's own doors say nothing for it by rule (a press of the
+# key on a label promised no way down: tests/headless/test_descend_inert_class.tcl).
+proc descend_refusal_sentence {instname why} {
+  if {[regexp {^not-descendable:(.*)$} $why -> type]} {
+    return [list "Descend: not going down. '$instname' is not a block: its symbol is a '$type',\
+ and there is no sheet under it. Select a block (a symbol that has a schematic) and go down\
+ again. Nothing was changed." \
+      "Not going down: select a block. '$instname' is a '$type', with no sheet under it."]
+  }
+  if {$why in {schematic-file-missing schematic-file-unreadable primitive-no-schematic}
+      || [string match missing-symbol:* $why]} {
+    if {[info exists ::descend_refused_msg] && $::descend_refused_msg ne {}
+        && [info exists ::descend_refused_brief]} {
+      return [list $::descend_refused_msg $::descend_refused_brief]
+    }
+  }
+  return {}
+}
+
+# issue 1982, repair pass 2: THE SHORT FORM OF THE REFUSAL JUST MADE, FOR EVERY REASON THAT HAS
+# ONE: the reasons of descend_refusal_sentence, and the three of descend_carry_check()
+# (src/save.c; issues 1951, 1956), whose short form the editor leaves in
+# ::descend_refused_brief. {} for a reason with no sentence. For a door that takes its new
+# tab or window down after a refusal and says the short form again in the window the user is
+# back on (hi_descend_newwin, newwin_descend_failed).
+proc descend_refusal_brief {instname why} {
+  set s [descend_refusal_sentence $instname $why]
+  if {[llength $s] == 2} { return [lindex $s 1] }
+  if {$why in {unsaved-not-carried autosave-write-failed foreign-autosave-file}
+      && [info exists ::descend_refused_brief]} { return $::descend_refused_brief }
+  return {}
+}
+
+# issue 1982, repair pass 2: 1 WHEN THE WAY DOWN INTO $instname IS SURE TO BE REFUSED BEFORE
+# ANYTHING IS OPENED, so that a door that would first ask the box `Already open` (issue 1961:
+# already_open_beside_ask, at the form's New tab and New window and at File > Open selected
+# schematic in new window) does not ask it for a tab that will not be made. Measured in the
+# user's form: the box came, was answered OK, and then the refusal. Sure means: the device is
+# not a block or its symbol is not found (the symbol's type), or, with no `schematic`
+# attribute on the block or its symbol, the cell's own schematic file is not there or cannot
+# be read (the file `xschem get_sch_from_sym` names, which is the one the way down opens).
+# Everything else answers 0 and the box is asked as before: a wrong 1 would leave a tab
+# beside the bench with no question, a wrong 0 only asks a box before a refusal. `typeonly`
+# 1: the form goes into a view the user chose, so only the type is asked. Reads only.
+proc descend_sure_refusal {instname {typeonly 0}} {
+  if {$instname eq {}} { return 0 }
+  ## pass 3: on a sheet read from the web the way down goes on (the file is fetched), so not sure
+  if {[catch {xschem get current_dirname} d] || [regexp {^[a-z]+://} $d]} { return 0 }
+  if {[catch {xschem getprop instance $instname cell::type} type]} { return 0 }
+  if {$type ne {} && $type ni {subcircuit primitive}} { return 1 }
+  if {$typeonly} { return 0 }
+  if {[catch {xschem getprop instance $instname schematic} a1] || $a1 ne {}} { return 0 }
+  if {[catch {xschem getprop instance $instname cell::schematic} a2] || $a2 ne {}} { return 0 }
+  if {[catch {xschem get_sch_from_sym $instname} f] || $f eq {}} { return 0 }
+  if {[string index $f end] eq {)} || [regexp {^[a-z]+://} $f]} { return 0 }   ;# a generator, the web
+  return [expr {![file exists $f] || ![file readable $f] ? 1 : 0}]
+}
+
+# issue 1982, repair pass 2: WHERE File > Save as MAKES THE SCHEMATIC OF A BLOCK, AND THE WAY
+# DOWN THEN FINDS IT: for a block of a library whose cells are folders, the cell's schematic
+# view (`<library>/<cell>/schematic/<cell>.sch`: cellview_resolve looks there first). The
+# file the way down looked for is beside the symbol (`<cell>/symbol/<cell>.sch`), which is not
+# where a save puts it. {} where that is not known (a symbol outside a library, a library of
+# plain files): the sentence then names the file alone (descend_no_sch_file(), src/actions.c).
+proc descend_sch_home {symref} {
+  set home {}
+  catch {
+    set rel [rel_sym_path [abs_sym_path $symref]]
+    if {[regexp {^([^/]+)/([^/]+)$} $rel -> lib cell] && [file extension $cell] eq {}} {
+      set lp [library_resolve $lib]
+      if {$lp ne {} && [file isdirectory [file join $lp $cell]]} {
+        set home [file normalize [file join $lp $cell schematic $cell.sch]]
+      }
+    }
+  }
+  return $home
 }
 
 # issue 1956: 1 when `xschem get descend_error` names a refusal whose whole sentence
@@ -8559,7 +8672,10 @@ proc hi_descend_finish {instname vtype vpath iter mode} {
 # Without a display the editor does not echo that sentence (there is no Command window
 # to read it in), so there the caller's own line is still all that is said.
 proc descend_refusal_said {why} {
-  if {$why ni {unsaved-not-carried autosave-write-failed foreign-autosave-file}} { return 0 }
+  # issue 1982: and the two refusals descend_refusal_say() (src/actions.c) says the same way
+  if {$why ni {unsaved-not-carried autosave-write-failed foreign-autosave-file schematic-file-missing
+               schematic-file-unreadable primitive-no-schematic}
+      && ![string match missing-symbol:* $why]} { return 0 }
   if {![info exists ::has_x] || !$::has_x} { return 0 }
   return [expr {[info exists ::descend_refused_msg] && $::descend_refused_msg ne {}}]
 }
@@ -8586,7 +8702,13 @@ proc hi_descend_newwin {instname row dest iter mode} {
   ## edit gone, an autosave file written beside the bench. Refused HERE, before anything
   ## is asked, written, unselected or opened.
   if {[hi_descend_house_full]} { return [hi_descend_no_place] }
-  if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
+  ## issue 1982, pass 2: the box is not asked for a tab or window that is sure not to be made
+  ## (descend_sure_refusal: the way down into the schematic view will be refused)
+  set sure 0
+  if {$vtype eq {schematic}} {
+    catch {set sure [descend_sure_refusal $instname [expr {![hi_descend_is_default_sch $instname $vpath]}]]}
+  }
+  if {!$sure && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
   set src_unsaved [newwin_capture_unsaved]
@@ -8609,6 +8731,8 @@ proc hi_descend_newwin {instname row dest iter mode} {
     set raw_level [xschem get raw_level]
   }
 
+  # issue 1982, repair pass 2: what THIS press makes is noted (the count before; below, the
+  # name of the one made), so that a refusal takes down that one and never another
   set nwin_before [llength [xschem windows]]
   if {$dest eq {window}} {
     set res [xschem schematic_in_new_window force window]
@@ -8621,6 +8745,10 @@ proc hi_descend_newwin {instname row dest iter mode} {
   ## have been made, as open_sub_schematic asks (newwin_open_ok, issue 0256).
   if {![newwin_open_ok $res $nwin_before]} { return [hi_descend_no_place] }
   set new_window_path [xschem get last_created_window]
+  # 1 only when the count of windows and tabs grew by one at this press: then the name just
+  # read is the one made here. With every place taken nothing is made, the call above still
+  # answers 1 and the name is an OLDER tab of the user's (issue 0256, newwin_open_ok).
+  set made_here [expr {[llength [xschem windows]] == $nwin_before + 1 && $new_window_path ne {}}]
   xschem copy_hierarchy $current_win_path $new_window_path
 
   xschem copy_hilights
@@ -8631,7 +8759,32 @@ proc hi_descend_newwin {instname row dest iter mode} {
     xschem set raw_level $raw_level
   }
   xschem select instance $instname fast
+  set lvl0 [xschem get currsch]
   set ok [hi_descend_finish $instname $vtype $vpath $iter $mode]
+  # issue 1982: THE WAY DOWN WAS REFUSED AND NOTHING WAS OPENED IN THE NEW WINDOW OR TAB (a
+  # schematic file that is not there, a device that is not a block, a symbol not found): it
+  # is not left standing on a copy of the sheet the user came from. Taken down as
+  # newwin_descend_failed does for Open in new window (issue 0256); the refusal's sentence
+  # has been said, and its short form is said again in the window the user is back on.
+  # REPAIR PASS 2 (the reader's F1, HIGH): ONLY THE TAB OR WINDOW THIS PRESS MADE ($made_here).
+  # With every place taken none was made and $new_window_path names a tab the user made
+  # earlier: it was closed here, with its unsaved edits and no question. It is left alone.
+  # (F6) The block is selected again in the window the user is back on, as it was at the
+  # press, and the short form is said there for every reason that has one
+  # (descend_refusal_brief: the refusals of issues 1951 and 1956 too).
+  if {!$ok && [xschem get currsch] == $lvl0} {
+    set why [xschem get descend_error]
+    if {$made_here} {
+      catch { xschem new_schematic switch $new_window_path }
+      catch { xschem set_modify 0 }
+      catch { xschem new_schematic destroy $new_window_path }
+    }
+    catch { xschem new_schematic switch $current_win_path }
+    catch { xschem select instance $instname fast }
+    set b [descend_refusal_brief $instname $why]
+    if {$b ne {}} { catch {xschem::field_say $b} }
+    return 0
+  }
   # Cross-window descend chain (issue 0053): link the new window/tab to the window it
   # was descended FROM, and remember the level it was born at (its "entry level"), so the
   # Cadence return (Ctrl-E) / return-to-top (Alt-E) can step back to the PARENT window

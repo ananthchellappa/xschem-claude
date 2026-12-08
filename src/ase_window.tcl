@@ -23809,6 +23809,64 @@ proc ase::ui::left_above_said {key {run 0}} {
   }
   return $m
 }
+# Issue 1983, repair pass 2. THE SHORT FORM OF THE WAY-HOME SENTENCE, THE WAY OUT FIRST, for
+# a line that holds another sentence too (the line above the table of Campaign Results):
+# `File > Save first (autosave file not writable): the schematic window is left on
+# 'bench.sch', not back in 'x1'.` The way out is the editor's own short form of the refusal
+# that ended the trip (::descend_refused_brief, descend_carry_check() in src/save.c), taken
+# only while its whole sentence is the one this sentence carries; else the Command window
+# is named. PURE apart from reading those two variables.
+proc ase::ui::left_above_short {m} {
+  set sheet {this sheet} ; set inst {the block}
+  regexp {left on '([^']*)'} $m -> sheet
+  regexp {down into '([^']*)'} $m -> inst
+  set way {}
+  if {[info exists ::descend_refused_msg] && [info exists ::descend_refused_brief]} {
+    set tail {}
+    regsub {^[^:]*: not going down\. } $::descend_refused_msg {} tail
+    if {$tail ne {} && [string first $tail $m] >= 0} {
+      regsub {^Not going down: } $::descend_refused_brief {} way
+      set way [string trimright [string trim $way] .]
+    }
+  }
+  if {$way eq {}} { set way {See the Command window} }
+  return "$way: the schematic window is left on '$sheet', not back in '$inst'."
+}
+# Issue 1983. THE SAME SENTENCE AT `Run Campaign` AND `Re-run Point`, which take their
+# netlist the same way (ase::ui::camp_netlist_text) and went on with it while the
+# sentence was in the Command window alone. Over the status bar by the one way
+# (ase::ui::left_above_said with `run` 1: the points run, the status word is theirs,
+# and the end of the campaign or of the point writes the word and takes the line
+# down), and where the button pressed is: the note of the Campaign form, or with
+# `results` 1 the line above the table of Campaign Results (its short form, in front of
+# issue 1965's line and for as long as that line stands). Answers the sentence, or {}
+# when none was due.
+proc ase::ui::camp_left_above_said {key {results 0}} {
+  variable dlg
+  set m [ase::ui::left_above_said $key 1]
+  if {$m eq {}} { return {} }
+  if {$results} {
+    ## REPAIR PASS 2 (the reader's F4): IN FRONT OF ISSUE 1965'S LINE, IN ITS RECORD
+    ## (dlg(<key>,camp,rerunline), which ase::ui::campres_run_line writes through
+    ## every repaint and ase::ui::campres_again_line takes down with the point). The
+    ## first cut wrote the label before ase::ui::camp_rerun_mark did, so the
+    ## sentence was never seen there. The short form, the way out first: the label
+    ## holds two sentences and the window must not grow past a 768 px screen.
+    catch {
+      set w [ase::ui::campres_win $key]
+      if {$w ne {} && [winfo exists $w.run] && [info exists dlg($key,camp,rerunline)]} {
+        set dlg($key,camp,rerunline) "[ase::ui::left_above_short $m] $dlg($key,camp,rerunline)"
+        $w.run configure -text $dlg($key,camp,rerunline)
+      }
+    }
+  } else {
+    catch {
+      set w [ase::ui::camp_win $key]
+      if {$w ne {} && [winfo exists $w.note]} { $w.note configure -text $m }
+    }
+  }
+  return $m
+}
 # --- R-OUT15: the plot destination of `~` and the run-end auto-plot
 # (Direct Plot does not read it: ase::ui::dp_finish always appends.)
 # doc/claude/specs/waveform_viewer_subwindows.md SW18 and §8. The four choices
@@ -25695,6 +25753,10 @@ proc ase::ui::optexport {key} {
   }
   catch {ase::ui::kept_lift $key}
   ase::ui::entry_done $key
+  ## issue 1983: the trip of the export's netlist ended above the sheet the
+  ## window was on: the sentence over the status bar too, as Netlist > Recreate
+  ## says it (the status word left as it is found; nothing is running)
+  catch {ase::ui::left_above_said $key}
   set c [dict get $r counts]
   set nv [dict get $c variables]
   catch {::ase::echo "ase: exported for optimizer to [dict get $r dir]:\
@@ -29092,6 +29154,12 @@ proc ase::ui::camp_run {key} {
   ase::ui::camp_progress $key \
     [ase::ui::lbl_camp_at 1 $n [ase::ui::camp_coords $key $st 0]]
   ase::ui::set_status $key running
+  ## issue 1983: the trip of the campaign's netlist ended above the sheet the
+  ## window was on (ase::netlist, ::ase::left_above_note): the sentence over the
+  ## status bar too, as Netlist and Run says it (ase::ui::left_above_said, the
+  ## word left at `Running`, the campaign's end takes the line down), and in
+  ## this form's note, where the button is
+  catch {ase::ui::camp_left_above_said $key}
   ## ISSUE 1932, part B: AN OPEN Campaign Results WINDOW FOLLOWS THIS RUN, from
   ## here (its rows become this campaign's points, none run yet), through every
   ## point (ase::ui::camp_step) to the end, three lines down.
@@ -30484,6 +30552,12 @@ proc ase::ui::campres_rerun {key} {
   ## stays above the window the routing above brought forward
   ## (ase::ui::campres_front).
   catch {ase::ui::camp_rerun_mark $key 1 $idx [expr {$npts > 0 ? $npts : $idx + 1}]}
+  ## issue 1983: as `Run Campaign` (ase::ui::camp_left_above_said), and on the
+  ## line above the table of this window, where this button is. REPAIR PASS 2
+  ## (the reader's F4): AFTER the mark, which writes issue 1965's line there: the
+  ## short form is put in front of that line and goes with it when the point
+  ## ends, is stopped or does not start (ase::ui::campres_again_line).
+  catch {ase::ui::camp_left_above_said $key 1}
   catch {ase::ui::campres_front $key}
   ## ISSUE 1985: `Status: Running` WHILE THE POINT RUNS AGAIN (never `Ready` over a
   ## run), as ase::ui::camp_run puts it up for a campaign; and the table is painted

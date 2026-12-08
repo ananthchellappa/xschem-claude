@@ -303,8 +303,10 @@ xschem unselect_all
 set ::REC {}
 set ret [hi_descend inst=l1 view=schematic target=current]
 check "R27 hi_descend on a type=label instance returns 0" "$ret" "0"
+# issue 1982: the reason is said in a user's words (descend_refusal_sentence), the token
+# stays in `xschem get descend_error`
 check "R27 ... and reports the reason to the CIW (today it echoes NOTHING)" \
-      [rec_has {*not-descendable*}] 1
+      [list [rec_has {*'l1' is not a block*}] [xschem get descend_error]] {1 not-descendable:label}
 
 # R28: the symbol view. hi_descend_finish infers success from currsch rising
 # because "descend_symbol has no return value" -- it does, the dispatcher throws
@@ -321,7 +323,8 @@ xschem unselect_all
 set ::REC {}
 set ret [hi_descend inst=XM view=symbol target=current]
 check "R28 hi_descend into a MISSING symbol view returns 0" "$ret" "0"
-check "R28 ... and reports missing-symbol to the CIW" [rec_has {*missing-symbol*}] 1
+check "R28 ... and reports the symbol that is not found to the CIW (in words since issue 1982)" \
+      [list [rec_has {*The symbol of 'XM' is not found*}] [string match missing-symbol:* [xschem get descend_error]]] {1 1}
 
 # ===========================================================================
 puts "--- E. the descend target rule, RATIFIED (issue 0255) ---"

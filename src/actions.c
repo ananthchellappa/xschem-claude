@@ -6506,6 +6506,24 @@ void descend_set_error(const char *code, const char *detail, const char *msg, in
   if(descend_speak_p(speak)) descend_speak(msg);
 }
 
+/* issue 1982: a refusal with a sentence of its own. The token and the short form (the status line,
+ * the way out first) as descend_set_error() takes them; the whole sentence for the Command window,
+ * said here on a display and left in ::descend_refused_msg (with ::descend_refused_brief) for the
+ * form's road (hi_descend_finish, src/xschem.tcl), which says it where there is no display and does
+ * not say the raw `hi_descend:` line under it. The way descend_carry_check() (save.c) says its own. */
+static int descend_whole_ok = 1; /* 0 while descend_schematic() asks for a quiet walk (no title bit) */
+static void descend_refusal_say(const char *code, const char *detail, const char *brief, const char *whole)
+{
+  descend_set_error(code, detail, brief, 1);
+  tclsetvar("descend_refused_msg", whole);
+  tclsetvar("descend_refused_brief", brief);
+  /* not for the walks that go down quietly (`xschem descend <n> 0`, src/op_annot.tcl; the netlist
+   * of every level): they meet a block whose symbol is not found at every walk, and one line per
+   * block per walk in the Command window is a flood nobody asked for; the status line they had */
+  if(has_x && descend_whole_ok)
+    tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::descend_refused_msg error}");
+}
+
 /* Which instance does the user mean? Counted over the ELEMENT entries of the
  * selection -- what `xschem selected_set` reports and what is highlighted on
  * screen -- NOT xctx->lastsel, which also counts INST_PIN pseudo-selections
@@ -6566,11 +6584,96 @@ int descend_missing_sym(int n, const char *symname)
   if(path && path[0] && !stat(path, &sbuf)) {
     my_snprintf(msg, S(msg), "Descend: %s declares type=missing -- nothing to descend into",
                 symname);
+    descend_set_error("missing-symbol", symname, msg, 1);
+    /* issue 1982: this arm has no sentence of its own: none of an earlier refusal is left to be
+     * taken for it (descend_refusal_said, descend_refusal_sentence, src/xschem.tcl) */
+    tclsetvar("descend_refused_msg", "");
+    tclsetvar("descend_refused_brief", "");
   } else {
-    my_snprintf(msg, S(msg), "Descend: symbol not found: %s -- nothing to descend into",
-                symname ? symname : "");
+    /* issue 1982: the sentence in a user's words, whole in the Command window, its short form
+     * (the way out first) in the status line; the token is as it was */
+    char whole[2 * PATH_MAX + 512];
+    const char *iname = xctx->inst[n].instname ? xctx->inst[n].instname : "";
+    const char *sn = symname ? symname : "";
+    my_snprintf(msg, S(msg), "Not going down: give '%s' a symbol that is there (q), or put %s back. "
+                "Its symbol is not found.", iname, get_cell_w_ext(sn, 0));
+    my_snprintf(whole, S(whole), "Descend: not going down. The symbol of '%s' is not found: %s. Give '%s' "
+                "a symbol that is there (q, the Symbol field), or put that symbol file back and open the "
+                "sheet again, then go down again. Nothing was changed.", iname, sn, iname);
+    descend_refusal_say("missing-symbol", symname, msg, whole);
   }
-  descend_set_error("missing-symbol", symname, msg, 1);
+  return 1;
+}
+
+/* issue 1982: THE BLOCK'S SCHEMATIC FILE IS NOT THERE. Asked by descend_schematic() for the doors a
+ * hand presses (they ask for the fallback: `e`, the form `Descend into ...`, Edit > Push schematic,
+ * the toolbar, ASE-L's way home), once the file to open is known and BEFORE anything of the path is
+ * built or written. Until now the level was pushed first and the load then failed: the window stood
+ * one level down on an empty sheet under the missing file's name, after a box `Unable to open file`,
+ * and the Command window had `hi_descend: cannot descend into x1 (load-failed)`. Now nothing is
+ * opened: the window stays on its sheet and level, and the sentence names the block, the file and
+ * what to do. A generator and a sheet from the web are not files to ask for; the scripted verb with
+ * no fallback (`xschem descend`, the walks of src/op_annot.tcl) is as it was (`load-failed`, one
+ * level down: row A7 of tests/headless/test_descend_doors_1228.tcl). Rows of
+ * tests/headless/test_way_down_refused_stays_1982.tcl. */
+static int descend_no_sch_file(int n, const char *symname, const char *filename)
+{
+  struct stat sbuf;
+  char brief[512];
+  char whole[3 * PATH_MAX + 900];
+  char named[PATH_MAX];
+  char symcell[PATH_MAX];
+  const char *iname, *tail, *type, *home;
+  FILE *fd;
+  if(!filename || !filename[0]) return 0;
+  if(is_generator(filename) || is_from_web(filename) || is_from_web(xctx->current_dirname)) return 0;
+  iname = xctx->inst[n].instname ? xctx->inst[n].instname : "";
+  tail = strrchr(filename, '/');
+  tail = tail ? tail + 1 : filename;
+  my_strncpy(symcell, get_cell_w_ext(symname ? symname : "", 0), S(symcell));
+  if(!stat(filename, &sbuf)) {
+    /* REPAIR PASS 2 (the reader's F2): THE FILE IS THERE AND CANNOT BE READ. The same defect as a
+     * file that is not there (the level pushed, then the load fails), asked the way the load
+     * opens it (my_fopen(), load_schematic()), with words of its own */
+    fd = my_fopen(filename, fopen_read_mode);
+    if(fd) { fclose(fd); return 0; }
+    my_snprintf(brief, S(brief), "Not going down: make %s readable, then go down again. "
+                "It is there and cannot be read.", tail);
+    my_snprintf(whole, S(whole), "Descend: not going down. The schematic of block '%s' (%s) is there and "
+                "cannot be read: %s. Make that file readable (its permissions), then go down again. "
+                "Nothing was opened; the sheet is as it was.", iname, symcell, filename);
+    descend_refusal_say("schematic-file-unreadable", NULL, brief, whole);
+    return 1;
+  }
+  /* REPAIR PASS 2 (the reader's F3): A CELL THAT HAS NO SCHEMATIC BY DESIGN (type=primitive: a
+   * standard cell, a device of a library) is not told to save one. It says what it is; the one
+   * thing there is to look at is its symbol (Edit > Push symbol, row P3 of the suite). */
+  type = (xctx->inst[n].ptr + xctx->sym)->type;
+  if(type && !strcmp(type, "primitive")) {
+    my_snprintf(brief, S(brief), "Not going down: '%s' (%s) is a primitive cell, it has no schematic. "
+                "Edit > Push symbol shows its symbol.", iname, symcell);
+    my_snprintf(whole, S(whole), "Descend: not going down. '%s' (%s) is a primitive cell: a cell of a "
+                "library that has a symbol and no schematic, so there is no sheet under it. Edit > Push "
+                "symbol shows its symbol. Nothing was opened; the sheet is as it was.", iname, symcell);
+    descend_refusal_say("primitive-no-schematic", NULL, brief, whole);
+    return 1;
+  }
+  /* REPAIR PASS 2 (the reader's F7): THE PATH THAT IS NAMED IS THE ONE File > Save as MAKES and
+   * the way down then finds (descend_sch_home, src/xschem.tcl: the schematic view of a cell of a
+   * library); where that is not known, the file's name alone. In a library the file looked for
+   * is beside the symbol, which is not where a save puts it. */
+  home = tcl_call("descend_sch_home", symname ? symname : "", NULL, NULL);
+  if(home && home[0] == '/') my_strncpy(named, home, S(named));
+  else my_strncpy(named, tail, S(named));
+  /* short enough for the way out to stand in the status line at the editor's own window width
+   * (measured: p2_form of the receipt) */
+  my_snprintf(brief, S(brief), "Not going down: save a new sheet as %s, or set 'schematic' on '%s' (q). "
+              "That file is not there.", tail, iname);
+  my_snprintf(whole, S(whole), "Descend: not going down. The schematic of block '%s' (%s) is not there: "
+              "%s. Make that file (a new sheet, saved under that name) or put it back, or name a "
+              "schematic that is there in the 'schematic' attribute of '%s' (q), then go down again. "
+              "Nothing was opened; the sheet is as it was.", iname, symcell, named, iname);
+  descend_refusal_say("schematic-file-missing", NULL, brief, whole);
   return 1;
 }
 
@@ -6647,7 +6750,9 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
    /* issue 0254: the placeholder is checked BEFORE the generic type guard, so the
     * one refusal in this family that a user provoked on purpose can name the
     * symbol that failed to resolve instead of joining the silent class. */
-   if(descend_missing_sym(n, symname)) return 0;
+   descend_whole_ok = (set_title & 1) ? 1 : 0; /* issue 1982: see descend_refusal_say() */
+   if(descend_missing_sym(n, symname)) { descend_whole_ok = 1; return 0; }
+   descend_whole_ok = 1;
    dbg(1, "descend_schematic(): selected:%s\n", xctx->inst[n].name);
    dbg(1, "descend_schematic(): inst type: %s\n", (xctx->inst[n].ptr+ xctx->sym)->type);
    /* THE SILENT ONE (speak = 0), and it must stay silent: this is the annotation
@@ -6691,6 +6796,8 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
      }
      return 0;
    }
+   /* issue 1982: the file is not there: nothing is opened and the window stays (the doors of a hand) */
+   if(fallback && descend_no_sch_file(n, symname, filename)) return 0;
    /* No save prompt on descend: a genuine edit to the parent was already
     * persisted to cellName~.sch by the autosave hook (set_modify -> write_backup),
     * and go_back() reloads that backup, restoring the unsaved edits and the

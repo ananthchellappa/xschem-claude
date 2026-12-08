@@ -851,7 +851,8 @@ startup_quiz::add descend-refusal-said-once {
   ok  false
   why {The refusal is said once, in the sentence that names the ways out (File > Save, or
        set autosave_backup 1). The line 'hi_descend: cannot descend into x1 (...)' is kept
-       for the refusals that have no sentence of their own, such as a press on a label.}
+       only for the few refusals that have no sentence of their own, such as the deepest
+       level reached.}
   proof {[P_proc ::descend_refusal_said]
          && [P_body ::hi_descend_finish {if {![descend_refusal_said $why]}}]}
 }
@@ -870,6 +871,51 @@ startup_quiz::add ase-way-home-asked {
          && [P_body ::ase::hier_redescend {xschem descend -fallback -inst $n $form}]
          && [P_body ::ase::with_design_current {if {!$back} { catch {xschem set readonly $ro} }}]
          && [P_has src/save.c {if(xctx->readonly && !file_writable(bak))}]}
+}
+# Issue 1982.
+startup_quiz::add descend-missing-schematic-stays {
+  type tf  kind shipped  topic {Status line}
+  q   {Pressing e on a block whose schematic file is missing leaves the window on the sheet
+       you were on, and the status line says what to do.}
+  ok  true
+  why {Nothing is opened: no empty sheet one level down and no box. The status line gives the
+       way out first (save a new sheet under the missing name, or set the block's schematic
+       attribute with q), and the Command window has the whole sentence with the block and the
+       file. A device that is not a block and a block whose symbol is not found say a sentence
+       of their own the same way.}
+  proof {[P_has src/actions.c {static int descend_no_sch_file(int n, const char *symname, const char *filename)}]
+         && [P_has src/actions.c {if(fallback && descend_no_sch_file(n, symname, filename)) return 0;}]
+         && [P_proc ::descend_refusal_sentence]
+         && [P_body ::hi_descend_finish {set s [descend_refusal_sentence $instname $why]}]}
+}
+startup_quiz::add descend-primitive-cell-says-so {
+  type tf  kind myth  topic {Status line}
+  q   {Pressing e on a standard cell, which has a symbol and no schematic, tells you to save a
+       new sheet for it.}
+  ok  false
+  why {A primitive cell of a library has no schematic by design. The way down is refused, the
+       window stays, and the status line says that it is a primitive cell and that Edit > Push
+       symbol shows its symbol. Only a block whose schematic file is missing is told how to
+       make one.}
+  proof {[P_has src/actions.c {descend_refusal_say("primitive-no-schematic", NULL, brief, whole);}]
+         && [P_proc ::descend_refusal_sentence]}
+}
+# Issue 1983.
+startup_quiz::add ase-way-home-campaign-doors {
+  type tf  kind shipped  topic {ASE-L Run and the sheet}
+  q   {Run Campaign, pressed from inside a block while the bench above has unsaved edits whose
+       autosave file cannot be written, runs the campaign and says over the session window's
+       status bar that the window is left on the bench.}
+  ok  true
+  why {The campaign takes its netlist by the same trip up to the bench as Netlist does, and the
+       way back down is not made from a sheet whose edits its autosave file does not hold. The
+       points run on the netlist of the edited bench. The sentence, with the way out, stands
+       over the status bar and in the Campaign form's note while the points run. Re-run Point
+       and Export for Optimizer say it over the status bar too.}
+  proof {[P_proc ::ase::ui::camp_left_above_said]
+         && [P_body ::ase::ui::camp_run {ase::ui::camp_left_above_said $key}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::camp_left_above_said $key 1}]
+         && [P_body ::ase::ui::optexport {ase::ui::left_above_said $key}]}
 }
 # Issue 1958.
 startup_quiz::add autosave-written-beside {

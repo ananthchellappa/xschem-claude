@@ -23,7 +23,8 @@
 #   K*   the neighbours: nothing in hand is written whole; the click that puts the
 #        thing down is written (needs a display)
 #   R*   the raw line `hi_descend: cannot descend into x1 (unsaved-not-carried)` is
-#        not said where the refusal's sentence was said; another refusal keeps it
+#        not said where the refusal's sentence was said; another refusal says its own
+#        sentence (issue 1982)
 #
 # Seen red on the code before the cure: see the receipt
 # doc/claude/left_1915_batch/receipts/R7-W-fix.md.
@@ -316,14 +317,16 @@ group R {
     check "R4 Descend symbol: refused, the sentence once (on a display), no raw line under it" \
         [list $r [said {not going down\. }] [said {^hi_descend: cannot descend}]] \
         [expr {$GUI ? {0 1 0} : {0 0 1}}]
-    # another reason keeps the line: it is all that is said there
+    # another reason: since issue 1982 a label has a sentence of its own in place of the line
+    # (tests/headless/test_way_down_refused_stays_1982.tcl); one thing is said there, as before
     xschem set_modify 0
     set ::autosave_backup 1
     set ::said {}
     xschem unselect_all ; xschem select instance [idx l1]
     set r [hi_descend_finish l1 schematic [file join $scratch nothing.sch] 1 edit]
-    check "R5 a refusal for another reason (a label) keeps its line" \
-        [list $r [said {^hi_descend: cannot descend into l1}]] {0 1}
+    check "R5 a refusal for another reason (a label) says its own sentence, once, and no raw line" \
+        [list $r [said {^Descend: not going down\. 'l1' is not a block}] [said {^hi_descend: cannot descend into l1}] \
+            [said {^Descend: |^hi_descend: }]] {0 1 0 1}
     xschem unselect_all
 }
 rename ciw_echo {}
