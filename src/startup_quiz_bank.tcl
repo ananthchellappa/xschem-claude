@@ -920,7 +920,7 @@ startup_quiz::add ase-way-home-campaign-doors {
 # Issue 1958.
 # Issue 1977, second pass.
 startup_quiz::add autosave-none-after-paste-given-up {
-  type tf  kind shipped  topic {Autosave}
+  type tf  kind shipped  topic {Clipboard}
   q   {On a sheet with no unsaved edits you press Ctrl-v and then give the paste up. No autosave
        file is left beside the cell, so the next start does not ask to recover anything.}
   ok  true
