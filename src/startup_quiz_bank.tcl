@@ -928,6 +928,47 @@ startup_quiz::add descend-primitive-cell-says-so {
   proof {[P_has src/actions.c {descend_refusal_say("primitive-no-schematic", NULL, brief, whole);}]
          && [P_proc ::descend_refusal_sentence]}
 }
+# Issues 2009 and 2010. A topic of its own: {Hierarchy} is full and {Status line} has room for one.
+startup_quiz::add descend-form-names-the-file-to-make {
+  type tf  kind shipped  topic {The way down}
+  q   {For a block whose schematic is missing, the View line of the form 'Descend into ...'
+       names the file to make: the same file the refusal names in the Command window.}
+  ok  true
+  why {In a library whose cells are folders that is <cell>/schematic/<cell>.sch, where File >
+       Save as puts a new sheet and where the way down then finds it. For a device that is not
+       a block, such as a voltage source, and for a primitive cell the line names no schematic
+       at all: it says what the device is and that Edit > Push symbol shows its symbol.}
+  proof {[P_proc ::hi_descend_dlg_pathtext]
+         && [P_body ::hi_descend_dlg_pathupd {hi_descend_dlg_pathtext $inst $r}]
+         && [P_body ::hi_descend_dlg_pathtext {set home [descend_sch_home $sym]}]}
+}
+startup_quiz::add descend-attribute-missing-file-says-a-sentence {
+  type tf  kind shipped  topic {The way down}
+  q   {A block's schematic attribute names a file that is not there, and you do not take the
+       cell's own schematic instead. The status line then says to correct or clear the
+       attribute with q.}
+  ok  true
+  why {The way out comes first in the status line of the window you are back on, also after
+       the form's New tab; the Command window has the whole sentence with the attribute's
+       value and the file that is not there. Where the cell's own schematic cannot be opened
+       either, no question and no box come first: the way down is refused straight away.}
+  proof {[P_has src/actions.c {descend_refusal_say("view-missing", NULL, brief, whole);}]
+         && [P_body ::descend_refusal_sentence {view-missing not-a-schematic}]
+         && [P_body ::descend_sure_refusal {return [descend_file_refused $base]}]}
+}
+startup_quiz::add descend-not-a-schematic-is-refused {
+  type tf  kind myth  topic {The way down}
+  q   {Pressing e on a block whose schematic file is there but holds something else, such as a
+       text or a netlist, lands you on an empty sheet one level down.}
+  ok  false
+  why {The way down is refused like a missing file. The window stays on its sheet, and the
+       status line says that the file is there and is not a schematic, with the way out first:
+       name a schematic in the block's schematic attribute (q). An empty file and a new sheet
+       that holds its header alone still open.}
+  proof {[P_has src/actions.c {static int descend_not_a_schematic(FILE *fd)}]
+         && [P_has src/actions.c {descend_refusal_say("not-a-schematic", NULL, brief, whole);}]
+         && [P_proc ::descend_file_not_a_schematic]}
+}
 # Issue 1983.
 startup_quiz::add ase-way-home-campaign-doors {
   type tf  kind shipped  topic {ASE-L Run and the sheet}

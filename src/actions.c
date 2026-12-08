@@ -6386,6 +6386,79 @@ static void get_base_sch_from_sym(char *out, xSymbol *sym, int web_url)
   }
 }
 
+static void descend_refusal_say(const char *code, const char *detail, const char *brief, const char *whole);
+
+static int descend_not_a_schematic(FILE *fd);
+
+/* issues 2009, 2010: WHERE THE FILE get_sch_from_sym() ANSWERED LAST CAME FROM, for the words of
+ * descend_no_sch_file(): 0 the cell's own schematic, 1 the `schematic` attribute of the block, 2
+ * the `schematic` attribute of its symbol, 3 a view picked in the form Descend; and the
+ * attribute's value as it was read (after its Tcl, if it holds any, was evaluated). Written at
+ * the end of get_sch_from_sym(), read by descend_no_sch_file(), which descend_schematic() calls
+ * right after it. */
+static int descend_sch_origin = 0;
+static char descend_sch_value[PATH_MAX] = "";
+static char descend_sch_base[PATH_MAX] = ""; /* the cell's own schematic file, where an attribute named another */
+
+/* issue 2009: 1 when the way down can open this schematic file: it is there, it is not a folder, it
+ * can be read, asked the way the load opens it (my_fopen(), load_schematic()), and it can be a
+ * schematic (issue 2010: descend_not_a_schematic()). */
+static int descend_sch_file_opens(const char *f)
+{
+  struct stat sb;
+  FILE *fd;
+  int notsch;
+  if(!f || !f[0] || stat(f, &sb) || S_ISDIR(sb.st_mode)) return 0;
+  fd = my_fopen(f, fopen_read_mode);
+  if(!fd) return 0;
+  notsch = S_ISREG(sb.st_mode) ? descend_not_a_schematic(fd) : 0;
+  fclose(fd);
+  return !notsch;
+}
+
+/* issue 2009: THE WORDS OF THE REFUSAL FOR A BLOCK WHOSE `schematic` ATTRIBUTE NAMES A FILE THAT IS
+ * NOT THERE. The short form (the status line, the way out first) and the whole sentence (the Command
+ * window): they name the block, the attribute's value and the file that is not there.
+ * on_inst: 1 the attribute stands on the block itself (it can be cleared there); 0 on its symbol;
+ * 2 no attribute: a view picked in the form Descend, whose file went away.
+ * base_ok: the cell's own schematic is there, so clearing the attribute is a way down. */
+static void descend_attr_missing_words(char *brief, size_t blen, char *whole, size_t wlen,
+     const char *iname, const char *value, const char *file, const char *basefile, int on_inst, int base_ok)
+{
+  const char *tail = strrchr(file, '/');
+  const char *btail = strrchr(basefile, '/');
+  tail = tail ? tail + 1 : file;
+  btail = btail ? btail + 1 : basefile;
+  if(on_inst == 2) {
+    my_snprintf(brief, blen, "Not going down: pick another view of '%s' in the form. %s is not there.",
+                iname, tail);
+    my_snprintf(whole, wlen, "Descend: not going down. The view picked for block '%s' is not there: %s. "
+                "Pick another view in the form Descend, then go down again. Nothing was opened; the sheet "
+                "is as it was.", iname, file);
+  } else if(on_inst && base_ok) {
+    my_snprintf(brief, blen, "Not going down: correct or clear 'schematic' on '%s' (q). It names %s, "
+                "which is not there.", iname, tail);
+    my_snprintf(whole, wlen, "Descend: not going down. The 'schematic' attribute of block '%s' names %s, and "
+                "that file is not there: %s. Correct the attribute (q) so that it names a schematic that is "
+                "there, or clear it to go down into the cell's own schematic (%s), then go down again. "
+                "Nothing was opened; the sheet is as it was.", iname, value, file, btail);
+  } else if(on_inst) {
+    my_snprintf(brief, blen, "Not going down: correct 'schematic' on '%s' (q). It names %s, "
+                "which is not there.", iname, tail);
+    my_snprintf(whole, wlen, "Descend: not going down. The 'schematic' attribute of block '%s' names %s, and "
+                "that file is not there: %s. Correct the attribute (q) so that it names a schematic that is "
+                "there, then go down again. (The cell's own schematic, %s, cannot be opened either.) "
+                "Nothing was opened; the sheet is as it was.", iname, value, file, btail);
+  } else {
+    my_snprintf(brief, blen, "Not going down: set 'schematic' on '%s' (q) to a file that is there. Its "
+                "symbol names %s, which is not there.", iname, tail);
+    my_snprintf(whole, wlen, "Descend: not going down. The symbol of block '%s' names the schematic %s (its "
+                "'schematic' attribute), and that file is not there: %s. Give '%s' a 'schematic' attribute "
+                "of its own that names a schematic that is there (q), or correct the symbol's, then go down "
+                "again. Nothing was opened; the sheet is as it was.", iname, value, file, iname);
+  }
+}
+
 void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
 {
   char *sch = NULL;
@@ -6398,10 +6471,16 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
   char basefile[PATH_MAX];
   char sentence[2*PATH_MAX + 256];
   char msg[2*PATH_MAX + 512];
+  int from_form = 0; /* issue 2009: the file is a view picked in the form Descend */
+  int on_inst = 0;   /* issue 2009: the `schematic` attribute stands on the block itself */
+  int origin = 0;    /* see descend_sch_origin */
 
   my_strncpy(filename, "", PATH_MAX);
   basefile[0] = '\0';
   sentence[0] = '\0';
+  descend_sch_origin = 0;
+  descend_sch_value[0] = '\0';
+  descend_sch_base[0] = '\0';
 
   if(inst >= xctx->instances) {
     dbg(0, "get_sch_from_sym() error: called with invalid inst=%d\n", inst);
@@ -6432,12 +6511,14 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
     const char *hi_ov = tclgetvar("hi_descend_view_path");
     if(hi_ov && hi_ov[0]) {
       my_strdup2(_ALLOC_ID_, &str_tmp, hi_ov);
+      from_form = 1;
       Tcl_SetVar(interp, "hi_descend_view_path", "", TCL_GLOBAL_ONLY);
     } else {
       /* instance based symbol selection */
       /* resolve schematic=generator.tcl( @n ) where n=11 is defined in instance attrs */
       my_strdup2(_ALLOC_ID_, &str_tmp, get_tok_value(xctx->inst[inst].prop_ptr,"schematic", 6));
     }
+    if(str_tmp[0]) on_inst = 1;
     if(str_tmp[0])
       my_strdup2(_ALLOC_ID_, &str_tmp, translate3(str_tmp, 1, xctx->inst[inst].prop_ptr, NULL, NULL, NULL));
     /*
@@ -6479,11 +6560,13 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
    * Netlisting passes fallback = 0, so none of this runs for it. */
   if(fallback && !is_gen && filename[0]) {
     file_exists = !stat(filename, &buf);
+    /* the cell's own schematic file: for the sentence below, and for the words of a file that is
+     * there and cannot be opened as a schematic (descend_attr_file_words()) */
+    get_base_sch_from_sym(basefile, sym, web_url);
     if(!file_exists) {
       const char *iname = (inst >= 0 && xctx->inst[inst].instname) ? xctx->inst[inst].instname : "";
       const char *wantshort;
       const char *baseshort;
-      get_base_sch_from_sym(basefile, sym, web_url);
       /* The SENTENCE names the two files by file name, the dialog shows the full
        * paths underneath it as data. Not cosmetic: xctx->statusmsg_text is 256
        * bytes (xschem.h), and two absolute paths inside one sentence overflow it
@@ -6495,29 +6578,46 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
       baseshort = strrchr(basefile, '/');
       baseshort = baseshort ? baseshort + 1 : basefile;
       if(has_x) {
+        /* issue 2009: THE QUESTION IS ASKED ONLY WHERE `Yes` HAS A SHEET TO OPEN (the cell's own
+         * schematic can be opened: a file that is there and can be read, a generator, a sheet of the
+         * web). Where it has none the box stood before a refusal that was sure, so it is not asked
+         * and the way down is refused here, with the file that was asked for in the sentence (for a
+         * view picked in the form, from_form, the file the form's line named). The cell's own view
+         * picked in the form goes on to descend_no_sch_file(), which names the file to make. */
+        int base_ok = is_generator(basefile) || web_url || descend_sch_file_opens(basefile);
+        int yes = 0;
         descend_view_missing_sentence(sentence, S(sentence), iname, wantshort, baseshort);
-        my_snprintf(msg, S(msg),
-          "%s\n\nThe file it is looking for:\n    %s"
-          "\n\nThis cell's own schematic file:\n    %s"
-          "\n\nDo you want to open this cell's own schematic instead?"
-          "\n\nYes opens it.\nNo leaves you on the sheet you are on now."
-          "\n\nTo change which schematic file this copy opens, edit the copy's "
-          "'schematic' setting.", sentence, filename, basefile);
-        /* two buttons, Yes and No: ask_save's third (Cancel) button meant the same
-         * thing as No here and only made the choice ambiguous. issue 1230 */
-        tcl_call("ask_save", msg, NULL, "0");
-        if(strcmp(tclresult(), "yes")) {
+        if(base_ok) {
+          my_snprintf(msg, S(msg),
+            "%s\n\nThe file it is looking for:\n    %s"
+            "\n\nThis cell's own schematic file:\n    %s"
+            "\n\nDo you want to open this cell's own schematic instead?"
+            "\n\nYes opens it.\nNo leaves you on the sheet you are on now."
+            "\n\nTo change which schematic file this copy opens, edit the copy's "
+            "'schematic' setting.", sentence, filename, basefile);
+          /* two buttons, Yes and No: ask_save's third (Cancel) button meant the same
+           * thing as No here and only made the choice ambiguous. issue 1230 */
+          tcl_call("ask_save", msg, NULL, "0");
+          yes = !strcmp(tclresult(), "yes");
+        } else if(from_form && !strcmp(filename, basefile)) yes = 1;
+        if(!yes) {
           /* ISSUE 1230. Answering anything but Yes used to set fallback = 0 and LEAVE
            * `filename` pointing at the file that is not there; descend_schematic()
            * then loaded it, and because xctx->currsch is incremented BEFORE the load
            * the person ended up one level down on a blank page they had just declined.
            * Refusing has to mean opening nothing. The reason is recorded here so the
            * "has no schematic view" arm in descend_schematic() cannot overwrite it
-           * with something that did not happen. */
+           * with something that did not happen.
+           * issue 2009: said the way the other refusals of the way down are (descend_refusal_say()):
+           * the whole sentence in the Command window, its short form, the way out first, in the
+           * status line. Until now the status line had a sentence of two file names whose end was
+           * cut, and the Command window the line `hi_descend: cannot descend into x9 (view-missing)`. */
+          char brief[512];
+          char whole[3 * PATH_MAX + 900];
           cancel = 1;
-          my_snprintf(msg, S(msg), "%s Nothing was opened -- you are still on the "
-                      "sheet you started from.", sentence);
-          descend_set_error("view-missing", NULL, msg, 1);
+          descend_attr_missing_words(brief, S(brief), whole, S(whole), iname,
+              (sch && sch[0]) ? sch : wantshort, filename, basefile, from_form ? 2 : on_inst, base_ok);
+          descend_refusal_say("view-missing", NULL, brief, whole);
           my_strncpy(filename, "", PATH_MAX);
         }
       }
@@ -6539,7 +6639,12 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
    * the file actually opened here can never disagree. */
   if(!cancel && (!str_tmp[0] || (fallback && !is_gen && filename[0] && !file_exists ))) {
     get_base_sch_from_sym(filename, sym, web_url);
+  } else if(str_tmp[0]) {
+    origin = from_form ? 3 : (on_inst ? 1 : 2);
   }
+  descend_sch_origin = origin;
+  my_strncpy(descend_sch_value, (sch && sch[0]) ? sch : "", S(descend_sch_value));
+  my_strncpy(descend_sch_base, basefile, S(descend_sch_base));
   if(sch) my_free(_ALLOC_ID_, &sch);
 
   if(web_url && filename[0] && xschem_web_dirname[0]) {
@@ -6776,6 +6881,106 @@ int descend_missing_sym(int n, const char *symname)
   return 1;
 }
 
+/* issue 2010: 1 WHEN AN OPEN FILE CANNOT BE A SCHEMATIC: it holds something, and no line of it begins
+ * as a record of the sheet's loader does (read_xschem_file(), save.c). A line begins as a record
+ * when, after blanks, it has a letter of the loader and then an opening brace (v G K V S E F T C),
+ * or blanks and a number (L B P A N), or nothing more: the loader passes over line ends between a
+ * record's letter and what follows it, so a letter alone on its line counts. Lines that begin
+ * with `#` are comments; a byte order mark at the head is passed over. 0 for an empty file, for
+ * blanks and comments alone, and for a file in which ANY line begins as a record does: the loader
+ * passes over what it does not know, so a sheet with something else before its first record is
+ * read, and is not refused here. The file is read on until a line says it; a file of more than
+ * 16 MiB in which none has is not judged (0: it goes down as before). Only what is sure not to
+ * be a sheet is refused (a text, a script, a netlist, a picture). The same test in Tcl for the
+ * doors that ask before they open a tab: descend_file_not_a_schematic (src/xschem.tcl); row S1 of
+ * tests/headless/test_way_down_not_a_schematic_2010.tcl holds the two together. */
+static int descend_not_a_schematic(FILE *fd)
+{
+  int c, d, k, tag, content = 0;
+  long n = 0;
+  const long cap = 16L * 1024L * 1024L;
+  unsigned char head[3];
+  if(fread(head, 1, 3, fd) != 3 || head[0] != 0xEF || head[1] != 0xBB || head[2] != 0xBF) rewind(fd);
+  for(;;) {
+    /* the beginning of a line: blanks are passed over */
+    do { c = fgetc(fd); ++n; } while(c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v');
+    if(c == EOF) return content;
+    if(n > cap) return 0;
+    if(c == '\n') continue;
+    if(c != '#') {
+      content = 1;
+      if(c && strchr("vGKVSEFTCLBPAN", c)) {
+        tag = c;
+        k = 0;
+        c = fgetc(fd); ++n;
+        while(c == ' ' || c == '\t') { ++k; c = fgetc(fd); ++n; }
+        if(c == '{' && strchr("vGKVSEFTC", tag)) return 0;
+        if(k && strchr("LBPAN", tag) && (isdigit(c) || c == '-' || c == '+' || c == '.')) return 0;
+        /* the letter alone on its line */
+        d = c;
+        while(d == ' ' || d == '\t' || d == '\r' || d == '\f' || d == '\v') { d = fgetc(fd); ++n; }
+        if(d == '\n' || d == EOF) return 0;
+        c = d;
+      }
+    }
+    while(c != '\n' && c != EOF) { c = fgetc(fd); if(++n > cap) return 0; }
+    if(c == EOF) return content;
+  }
+}
+
+/* issue 2010: THE WORDS FOR A FILE THAT A `schematic` ATTRIBUTE NAMES AND THAT IS THERE AND CANNOT BE
+ * OPENED AS A SCHEMATIC. notsch: 0 it cannot be read, 1 it holds no record of a schematic, 2 it is
+ * a folder. The attribute on the block (descend_sch_origin 1) can be corrected, and cleared where
+ * the cell's own schematic can be opened; the attribute on the symbol (2) is answered by one of
+ * the block's own. The way out comes first in the short form. */
+static void descend_attr_file_words(char *brief, size_t blen, char *whole, size_t wlen,
+     const char *iname, const char *file, int notsch)
+{
+  char clear[PATH_MAX + 80];
+  const char *tail = strrchr(file, '/');
+  const char *btail, *what, *wwhat, *filecure;
+  int base_ok;
+  tail = tail ? tail + 1 : file;
+  /* the cell's own schematic, as get_sch_from_sym() worked it out (descend_sch_base) */
+  base_ok = descend_sch_base[0] && (is_generator(descend_sch_base) || descend_sch_file_opens(descend_sch_base));
+  btail = strrchr(descend_sch_base, '/');
+  btail = btail ? btail + 1 : descend_sch_base;
+  if(notsch == 2) {
+    what = "is a folder, not a schematic";
+    wwhat = "is there and is not a schematic (it is a folder)";
+    filecure = "put a schematic in that file's place";
+  } else if(notsch) {
+    what = "is not a schematic";
+    wwhat = "is there and is not a schematic (it holds no record of a schematic)";
+    filecure = "put a schematic in that file's place";
+  } else {
+    what = "cannot be read";
+    wwhat = "is there and cannot be read";
+    filecure = "make that file readable (its permissions)";
+  }
+  if(descend_sch_origin == 1) {
+    if(base_ok) my_snprintf(clear, S(clear), " or clear it to go down into the cell's own schematic (%s),", btail);
+    else clear[0] = '\0';
+    if(notsch) my_snprintf(brief, blen, "Not going down: correct%s 'schematic' on '%s' (q). It names %s, which %s.",
+                           base_ok ? " or clear" : "", iname, tail, what);
+    else my_snprintf(brief, blen, "Not going down: make %s readable, or correct%s 'schematic' on '%s' (q). "
+                     "It cannot be read.", tail, base_ok ? " or clear" : "", iname);
+    my_snprintf(whole, wlen, "Descend: not going down. The 'schematic' attribute of block '%s' names %s, and "
+                "that file %s: %s. Correct the attribute (q) so that it names a schematic that can be "
+                "opened,%s or %s, then go down again. Nothing was opened; the sheet is as it was.",
+                iname, descend_sch_value, wwhat, file, clear, filecure);
+  } else {
+    if(notsch) my_snprintf(brief, blen, "Not going down: set 'schematic' on '%s' (q) to a schematic. Its symbol "
+                           "names %s, which %s.", iname, tail, what);
+    else my_snprintf(brief, blen, "Not going down: make %s readable, or set 'schematic' on '%s' (q). Its "
+                     "symbol names it, and it cannot be read.", tail, iname);
+    my_snprintf(whole, wlen, "Descend: not going down. The symbol of block '%s' names the schematic %s (its "
+                "'schematic' attribute), and that file %s: %s. Give '%s' a 'schematic' attribute of its own "
+                "that names a schematic that can be opened (q), or %s, then go down again. Nothing was "
+                "opened; the sheet is as it was.", iname, descend_sch_value, wwhat, file, iname, filecure);
+  }
+}
+
 /* issue 1982: THE BLOCK'S SCHEMATIC FILE IS NOT THERE. Asked by descend_schematic() for the doors a
  * hand presses (they ask for the fallback: `e`, the form `Descend into ...`, Edit > Push schematic,
  * the toolbar, ASE-L's way home), once the file to open is known and BEFORE anything of the path is
@@ -6796,6 +7001,7 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
   char symcell[PATH_MAX];
   const char *iname, *tail, *type, *home;
   FILE *fd;
+  int notsch = 0;
   if(!filename || !filename[0]) return 0;
   if(is_generator(filename) || is_from_web(filename) || is_from_web(xctx->current_dirname)) return 0;
   iname = xctx->inst[n].instname ? xctx->inst[n].instname : "";
@@ -6806,8 +7012,35 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
     /* REPAIR PASS 2 (the reader's F2): THE FILE IS THERE AND CANNOT BE READ. The same defect as a
      * file that is not there (the level pushed, then the load fails), asked the way the load
      * opens it (my_fopen(), load_schematic()), with words of its own */
-    fd = my_fopen(filename, fopen_read_mode);
-    if(fd) { fclose(fd); return 0; }
+    /* issue 2010: THE FILE IS THERE, CAN BE READ AND IS NOT A SCHEMATIC (a folder; a file whose
+     * lines hold no record the sheet's loader takes: descend_not_a_schematic()). The level was
+     * pushed and the load took nothing: the window stood one level down on an empty sheet under
+     * that file's name and nothing was said. Refused like a file that is not there. An empty file
+     * and a sheet that holds its header alone go down as before. */
+    if(S_ISDIR(sbuf.st_mode)) { fd = NULL; notsch = 2; }
+    else fd = my_fopen(filename, fopen_read_mode);
+    /* (only a plain file is read: a pipe or a device is left to the load, as before) */
+    if(fd) { notsch = S_ISREG(sbuf.st_mode) ? descend_not_a_schematic(fd) : 0; fclose(fd); if(!notsch) return 0; }
+    /* issue 2010: IT IS THE `schematic` ATTRIBUTE THAT NAMES THIS FILE (descend_sch_origin): the
+     * sentence says so, and the ways out are the attribute's (correct it; clear it, where the
+     * cell's own schematic can be opened) or the file's */
+    if(descend_sch_origin == 1 || descend_sch_origin == 2) {
+      descend_attr_file_words(brief, S(brief), whole, S(whole), iname, filename, notsch);
+      descend_refusal_say(notsch ? "not-a-schematic" : "schematic-file-unreadable", NULL, brief, whole);
+      return 1;
+    }
+    if(notsch) {
+      my_snprintf(brief, S(brief), "Not going down: name a schematic in 'schematic' on '%s' (q). %s is "
+                  "there and is not a schematic%s.", iname, tail, notsch == 2 ? " (a folder)" : "");
+      my_snprintf(whole, S(whole), "Descend: not going down. The file of the schematic of block '%s' (%s) "
+                  "is there and is not a schematic%s: %s. Name a schematic in the 'schematic' attribute of "
+                  "'%s' (q), or put a schematic in that file's place, then go down again. Nothing was "
+                  "opened; the sheet is as it was.", iname, symcell,
+                  notsch == 2 ? " (it is a folder)" : " (it holds no record of a schematic)",
+                  filename, iname);
+      descend_refusal_say("not-a-schematic", NULL, brief, whole);
+      return 1;
+    }
     my_snprintf(brief, S(brief), "Not going down: make %s readable, then go down again. "
                 "It is there and cannot be read.", tail);
     my_snprintf(whole, S(whole), "Descend: not going down. The schematic of block '%s' (%s) is there and "

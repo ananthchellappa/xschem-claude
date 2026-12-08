@@ -8665,7 +8665,10 @@ proc descend_refusal_sentence {instname why} {
  again. Nothing was changed." \
       "Not going down: select a block. '$instname' is a '$type', with no sheet under it."]
   }
-  if {$why in {schematic-file-missing schematic-file-unreadable primitive-no-schematic}
+  ## (issues 2009, 2010: and a `schematic` attribute that names a file that is not there, and a
+  ## schematic file that is there and is not a schematic)
+  if {$why in {schematic-file-missing schematic-file-unreadable primitive-no-schematic
+               view-missing not-a-schematic}
       || [string match missing-symbol:* $why]} {
     if {[info exists ::descend_refused_msg] && $::descend_refused_msg ne {}
         && [info exists ::descend_refused_brief]} {
@@ -8697,6 +8700,9 @@ proc descend_refusal_brief {instname why} {
 # not a block or its symbol is not found (the symbol's type), or, with no `schematic`
 # attribute on the block or its symbol, the cell's own schematic file is not there or cannot
 # be read (the file `xschem get_sch_from_sym` names, which is the one the way down opens).
+# Issues 2009 and 2010: also a file that is there and is not a schematic, and a `schematic`
+# attribute that names a file that is not there where the cell's own schematic cannot be
+# opened either (where it can, the editor asks whether to open that one: not sure).
 # Everything else answers 0 and the box is asked as before: a wrong 1 would leave a tab
 # beside the bench with no question, a wrong 0 only asks a box before a refusal. `typeonly`
 # 1: the form goes into a view the user chose, so only the type is asked. Reads only.
@@ -8707,11 +8713,76 @@ proc descend_sure_refusal {instname {typeonly 0}} {
   if {[catch {xschem getprop instance $instname cell::type} type]} { return 0 }
   if {$type ne {} && $type ni {subcircuit primitive}} { return 1 }
   if {$typeonly} { return 0 }
-  if {[catch {xschem getprop instance $instname schematic} a1] || $a1 ne {}} { return 0 }
-  if {[catch {xschem getprop instance $instname cell::schematic} a2] || $a2 ne {}} { return 0 }
+  if {[catch {xschem getprop instance $instname schematic} a1]} { return 0 }
+  if {[catch {xschem getprop instance $instname cell::schematic} a2]} { return 0 }
   if {[catch {xschem get_sch_from_sym $instname} f] || $f eq {}} { return 0 }
   if {[string index $f end] eq {)} || [regexp {^[a-z]+://} $f]} { return 0 }   ;# a generator, the web
-  return [expr {![file exists $f] || ![file readable $f] ? 1 : 0}]
+  ## issue 2010: and a file that is there, can be read and is not a schematic (descend_file_refused)
+  if {$a1 eq {} && $a2 eq {}} { return [descend_file_refused $f] }
+  ## issue 2009: A `schematic` ATTRIBUTE, ON THE BLOCK OR ON ITS SYMBOL. The file it names is there:
+  ## sure when that file cannot be read or is not a schematic. It is not there: the editor asks
+  ## whether to open the cell's own schematic where that one can be opened (not sure: `Yes` goes
+  ## down), and refuses with no question where it cannot (sure).
+  if {[file exists $f]} { return [descend_file_refused $f] }
+  if {[catch {xschem get_sch_from_sym -1 [hi_descend_inst_sym $instname]} base] || $base eq {}} { return 0 }
+  if {[string index $base end] eq {)} || [regexp {^[a-z]+://} $base]} { return 0 }
+  return [descend_file_refused $base]
+}
+
+# issues 1982, 2010: 1 when the way down into the schematic file $f is refused: it is not there, it
+# cannot be read, or it is there and is not a schematic. Reads only.
+proc descend_file_refused {f} {
+  return [expr {![file exists $f] || ![file readable $f] || [descend_file_not_a_schematic $f] ? 1 : 0}]
+}
+
+# issue 2010: 1 WHEN THE FILE $f CANNOT BE A SCHEMATIC: a folder, or a plain file that holds
+# something and in which no line begins as a record of the sheet's loader does. The test of
+# descend_not_a_schematic() (src/actions.c), which is the one the way down asks; this copy is
+# for the doors that ask a box before they make a tab (descend_sure_refusal). A line begins as
+# a record when, after blanks, it has a letter of the loader and then an opening brace
+# (v G K V S E F T C), or blanks and a number (L B P A N), or nothing more (the loader passes
+# over line ends, so a letter alone on its line counts); lines that begin with `#` are comments;
+# a byte order mark at the head is passed over. The file is read on until a line says it; a
+# file of more than 16 MiB in which none has is not judged. 0 for an empty file, for blanks and
+# comments alone, for a file that cannot be opened, is no plain file or is not judged, and for
+# a file in which any line begins as a record does. Reads only.
+proc descend_file_not_a_schematic {f} {
+  if {[file isdirectory $f]} { return 1 }
+  if {[catch {file stat $f st}] || $st(type) ne {file}} { return 0 }
+  if {[catch {open $f r} fd]} { return 0 }
+  set r 0
+  catch {
+    fconfigure $fd -translation binary
+    set content 0 ; set carry {} ; set n 0
+    while {1} {
+      set t [read $fd 65536]
+      if {$n == 0} { regsub {\A\xEF\xBB\xBF} $t {} t }
+      incr n [string length $t]
+      set end [eof $fd]
+      ## whole lines are asked; what stands after the last line end waits for the rest of its line
+      set t $carry$t ; set carry {}
+      if {!$end} {
+        set i [string last "\n" $t]
+        set carry [string range $t [expr {$i + 1}] end]
+        set t [string range $t 0 $i]
+      }
+      set s [descend_text_records $t]
+      if {$s == 2} { set r 0 ; break }
+      if {$s == 1} { set content 1 }
+      if {$end} { set r $content ; break }
+      if {$n > 16777216} { set r 0 ; break }
+    }
+  }
+  catch {close $fd}
+  return $r
+}
+# 2 when a line of the text $t begins as a record of a schematic does, 1 when something else
+# stands in it, 0 for blanks and comment lines alone (descend_file_not_a_schematic)
+proc descend_text_records {t} {
+  if {[regexp -line {^[ \t\r\f\v]*(?:[vGKVSEFTC][ \t]*\{|[LBPAN][ \t]+[-+.0-9]|[vGKVSEFTCLBPAN][ \t\r\f\v]*$)} $t]} {
+    return 2
+  }
+  return [regexp -line {^[ \t\r\f\v]*[^ \t\r\f\v\n#]} $t]
 }
 
 # issue 1982, repair pass 2: WHERE File > Save as MAKES THE SCHEMATIC OF A BLOCK, AND THE WAY
@@ -8742,7 +8813,7 @@ proc descend_sch_home {symref} {
 proc descend_refusal_said {why} {
   # issue 1982: and the two refusals descend_refusal_say() (src/actions.c) says the same way
   if {$why ni {unsaved-not-carried autosave-write-failed foreign-autosave-file schematic-file-missing
-               schematic-file-unreadable primitive-no-schematic}
+               schematic-file-unreadable primitive-no-schematic view-missing not-a-schematic}
       && ![string match missing-symbol:* $why]} { return 0 }
   if {![info exists ::has_x] || !$::has_x} { return 0 }
   return [expr {[info exists ::descend_refused_msg] && $::descend_refused_msg ne {}}]
@@ -8966,14 +9037,57 @@ proc hi_descend {args} {
 # ::hi_descend_dlg_view). Greys a missing file.
 proc hi_descend_dlg_pathupd {args} {
   if {![winfo exists .hi_descend.view.path]} return
+  set inst {}
+  if {[info exists ::hi_descend_dlg_inst]} { set inst $::hi_descend_dlg_inst }
   foreach r $::hi_descend_dlg_rows {
     if {[lindex $r 0] eq $::hi_descend_dlg_view} {
-      set p [lindex $r 2]
-      .hi_descend.view.path configure -text [expr {[file exists $p] ? $p : "$p  (missing)"}]
+      .hi_descend.view.path configure -text [hi_descend_dlg_pathtext $inst $r]
       return
     }
   }
   .hi_descend.view.path configure -text {}
+}
+
+# issue 2009: WHAT THE FORM'S `View:` LINE SAYS FOR THE VIEW ROW $row {name type path} OF THE
+# DEVICE $instname: the view's file; for a schematic view the way down will refuse, what the
+# refusal says. Until now the line gave the file the editor LOOKS for with `(missing)` behind it:
+# for a block of a library whose cells are folders that is `<cell>/symbol/<cell>.sch`, while the
+# refusal names `<cell>/schematic/<cell>.sch`, the file to make (descend_sch_home), and for a
+# device that is not a block (a voltage source) it named a schematic nobody is to make.
+#  - a device that is not a block, and a primitive cell with no schematic: no file is named; the
+#    line says what the device is and where its symbol is shown (the refusal's words)
+#  - a block whose symbol is not found: no file is named; the line says so and names the cure
+#  - the cell's own schematic is not there: the file the refusal names, with `(missing)`
+#  - any other file that is not there (the one a `schematic` attribute names, which is the one
+#    its refusal names; a symbol): that file, with `(missing)`, as before
+# Reads only; asks no window.
+proc hi_descend_dlg_pathtext {instname row} {
+  lassign $row vname vtype p
+  if {$vtype ne {schematic} || $instname eq {}} {
+    return [expr {[file exists $p] ? $p : "$p  (missing)"}]
+  }
+  set type {}
+  catch {set type [xschem getprop instance $instname cell::type]}
+  ## a block whose symbol is not found (the placeholder's type): the words of its own refusal
+  ## (descend_missing_sym(), src/actions.c); Push symbol has nothing to show there
+  if {$type eq {missing}} {
+    return "symbol not found: give '$instname' a symbol that is there (q), or put its symbol file back"
+  }
+  if {$type ne {} && $type ni {subcircuit primitive}} {
+    return "not a block: '$instname' is a '$type' (Edit > Push symbol shows its symbol)"
+  }
+  if {[file exists $p]} { return $p }
+  set sym [hi_descend_inst_sym $instname]
+  set own {}
+  catch {set own [xschem get_sch_from_sym -1 $sym]}
+  if {$own ne {} && $p eq $own} {
+    if {$type eq {primitive}} {
+      return "no schematic: '$instname' is a primitive cell (Edit > Push symbol shows its symbol)"
+    }
+    set home [descend_sch_home $sym]
+    if {$home ne {}} { set p $home }
+  }
+  return "$p  (missing)"
 }
 
 # --- verb-noun descend: pick the instance AFTER the verb ----------------------------
@@ -9095,6 +9209,7 @@ proc hi_descend_dialog_body {instname} {
 
   # --- View drop-down ---
   set ::hi_descend_dlg_rows $rows
+  set ::hi_descend_dlg_inst $instname   ;# issue 2009: for the View line (hi_descend_dlg_pathtext)
   set viewnames {}; set default_view {}
   # ISSUE 1228: the drop-down opens on the file THIS COPY is set to open, not on
   # the cell's own schematic. Offered and preselected are two different things and
