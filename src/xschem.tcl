@@ -8087,6 +8087,31 @@ proc newwin_refuse {msg} {
   return 0
 }
 
+## issue 2000: the window or tab, other than the one in front, that shows the sheet f;
+## empty when none does. Going to it needs no place, so the doors look for it before they
+## count the places (the editor's own look, check_loaded in src/xinit.c, takes the first
+## that shows the sheet, the one in front included).
+proc newwin_shown_elsewhere {f} {
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  set l {} ; catch {set l [xschem tab_list]}
+  foreach {w name} $l { if {$w ne $cur && $name eq $f} { return $w } }
+  return {}
+}
+
+## issue 2000: a new window or tab was asked for and every place is taken. Said by the
+## editor itself (no_place_left, src/xinit.c) at the doors that have no sentence of their
+## own: the ` + ` of the tab row, Ctrl-t, File > Open into a new tab, the tab menu's
+## `Open ...` of the other view, Alt-i, and the typed `xschem new_schematic create`,
+## `xschem schematic_in_new_window` and `xschem symbol_in_new_window`. The whole sentence
+## in the Command window, its short form (the way out first) in the status line of the
+## schematic window (xschem::field_say, issue 1970). Nothing else happens. Answers 0.
+proc newwin_no_place {} {
+  set msg {New window or tab: could not open one, every place is taken (close a window or tab first)}
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
+  catch {xschem::field_say {Close a window or tab: no new one could be opened}}
+  return 0
+}
+
 # Did `xschem schematic_in_new_window` really open something?
 #
 # Two ways it can say yes and mean no, and BOTH end with open_sub_schematic
@@ -8167,14 +8192,24 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
   set n_sel [xschem get lastsel]
   set current_win_path [xschem get current_win_path] ;# .drw or .x1.drw or .x2.drw ...
 
+  ## issue 2000: the places are counted (hi_descend_house_full, issue 1988) BEFORE the
+  ## question `Already open` is asked, the autosave file is written or the selection is
+  ## dropped: with every place taken the door says its sentence and nothing else happens.
+  ## What needs no place comes before the count and is as it was: a selection or a name
+  ## the door opens nothing for (its own refusal), and, with nothing selected, another
+  ## window or tab that already shows the sheet asked for (newwin_shown_elsewhere: the
+  ## question `Already open` and the way to that tab).
   if { $inst eq {} && $n_sel == 0} {
     # documented arm: nothing selected -> re-open THIS sheet in another window/tab
-    set src_unsaved [newwin_capture_unsaved]
     if {$search_schematic == 1} {
       set f [abs_sym_path [xschem get current_name] {.sch}]
     } else {
       set f [file rootname [xschem get schname]].sch
     }
+    if {[hi_descend_house_full] && [newwin_shown_elsewhere $f] eq {}} {
+      return [newwin_refuse "Open in new window: could not open a new window or tab"]
+    }
+    set src_unsaved [newwin_capture_unsaved]
     xschem new_schematic create {} $f
     return 1
   } elseif { $inst eq {} } {
@@ -8186,6 +8221,9 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
       # 0256(b): this used to fall through the whole window-creating body and return 1
       return [newwin_refuse "Open in new window: select an instance to descend into"]
     }
+    if {[hi_descend_house_full]} {   ;# issue 2000
+      return [newwin_refuse "Open in new window: could not open a new window or tab"]
+    }
     ## (issue 1982, pass 2: not asked for a tab that is sure not to be made: descend_sure_refusal)
     if {![descend_sure_refusal $inst] && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
     xschem unselect_all
@@ -8196,6 +8234,9 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
     # if provided $inst is not in the list refuse -- and now say so
     if {[lsearch -exact $instlist $inst] == -1} {
       return [newwin_refuse "Open in new window: no such instance: $inst"]
+    }
+    if {[hi_descend_house_full]} {   ;# issue 2000
+      return [newwin_refuse "Open in new window: could not open a new window or tab"]
     }
     if {![descend_sure_refusal $inst] && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   }
@@ -17267,6 +17308,8 @@ proc tab_ctx_cmd {tab_but what} {
       }
       if {$found} {
         xschem new_schematic switch $tabname {} 1 ;# draw
+      } elseif {[hi_descend_house_full]} {
+        newwin_no_place   ;# issue 2000: no place: said, and this tab keeps its kind
       } else {
         xschem new_schematic create {1} $counterpart
         if {$filetype ne {symbol} } { xschem set netlist_type symbol}
@@ -18164,6 +18207,7 @@ proc setup_tabbed_interface {} {
           -command "xschem new_schematic create"
       pack .tabs.x0 .tabs.add -side left
       balloon .tabs.add {Create a new tab}
+      bind .tabs <Configure> {if {"%W" eq ".tabs"} {tabs_fit}}   ;# issue 2001
       pack_tabs
     }
   } else {
@@ -18194,9 +18238,119 @@ proc setup_tabbed_interface {} {
   }
 }
 
+## issue 2001: EVERY TAB OF A FULL ROW CAN BE REACHED. The row of tabs is one line of
+## buttons packed from the left; with more tabs than the window is wide the last ones and
+## the ` + ` were beyond the window's right edge, where no click reaches them. tabs_fit
+## keeps the row inside the window. While the names fit as they are nothing changes (a row
+## of few tabs looks as it did). When they do not, the whole row changes its form
+## (tabs_fit_short): the `.sch` every schematic ends with is left out of every tab, a
+## symbol keeps its `.sym`, and the letters before the extension are cut in the middle to a
+## common length, the longest at which the row fits. Then two tabs of different sheets
+## that still read alike are given a letter more each, as long as the row has the room.
+## The whole name stays in the tab's balloon and in the window's title. Run when a tab is
+## named or renamed (set_tab_names), when one goes (delete_tab) and when the row changes
+## its width (the <Configure> of .tabs, setup_tabbed_interface). The name another proc
+## gave a tab is the tab's whole name: tabs_fit knows its own cut by what it wrote last
+## (tabsfit::shown). Limits (issue 2001): where the room is too small two names can still
+## read alike; a window narrower than the row at one letter a tab cuts the row.
+namespace eval tabsfit {
+  variable full  ;# tab button -> the whole name
+  variable shown ;# tab button -> what tabs_fit wrote on it last
+  array set full {}
+  array set shown {}
+}
+
+## the short form of a tab's name, k letters for what stands before the extension: those
+## letters whole when there are no more than k, else cut in the middle (the first letters,
+## `..`, the last letters: names that differ at their end still read differently; under
+## four letters only the first stay). `.sch` is left out; another extension is kept as the
+## mark of what the tab shows (`.sym`; with `mark` set only its first letter, `.s`, for a
+## row too narrow for more). The `*` of an unsaved edit stays at the end.
+proc tabs_fit_short {name k {mark 0}} {
+  set star {}
+  if {[string index $name end] eq {*}} { set star * ; set name [string range $name 0 end-1] }
+  set ext [file extension $name]
+  set root [string range $name 0 end-[string length $ext]]
+  if {$root eq {}} { set root $name ; set ext {} }
+  if {$ext eq {.sch}} { set ext {} } elseif {$mark} { set ext [string range $ext 0 1] }
+  if {$k < 1} { set k 1 }
+  if {[string length $root] > $k} {
+    if {$k < 4} {
+      set root [string range $root 0 [expr {$k - 1}]]
+    } else {
+      set t [expr {($k - 2) / 2}]
+      set h [expr {$k - 2 - $t}]
+      set root [string range $root 0 [expr {$h - 1}]]..[string range $root end-[expr {$t - 1}] end]
+    }
+  }
+  return $root$ext$star
+}
+
+proc tabs_fit {} {
+  if {![info exists ::has_x] || [catch {winfo exists .tabs} e] || !$e} { return }
+  set avail [winfo width .tabs]
+  if {$avail <= 1} { return }   ;# not laid out yet: the <Configure> of .tabs comes back here
+  set tabs {} ; set other 0 ; set whole 0 ; set maxroot 1
+  foreach b [pack slaves .tabs] {
+    if {![string match .tabs.x* $b]} { incr other [winfo reqwidth $b] ; continue }
+    set t [$b cget -text]
+    if {![info exists tabsfit::shown($b)] || $tabsfit::shown($b) ne $t} { set tabsfit::full($b) $t }
+    set font($b) [$b cget -font]
+    ## what a tab takes beside its letters (its border and padding), read from the tab itself
+    set pad($b) [expr {[winfo reqwidth $b] - [font measure $font($b) $t]}]
+    lappend tabs $b
+    set show($b) $tabsfit::full($b)
+    incr whole [expr {$pad($b) + [font measure $font($b) $show($b)]}]
+    set r [string length [file rootname [string trimright $show($b) *]]]
+    if {$r > $maxroot} { set maxroot $r }
+  }
+  if {$other + $whole > $avail} {
+    ## the common length: the longest at which the row fits; at one letter a tab, once
+    ## more with the short mark
+    set mark 0
+    set k $maxroot
+    while {1} {
+      set w $other
+      foreach b $tabs {
+        set show($b) [tabs_fit_short $tabsfit::full($b) $k $mark]
+        set wd($b) [expr {$pad($b) + [font measure $font($b) $show($b)]}]
+        incr w $wd($b)
+      }
+      if {$w <= $avail} { break }
+      if {$k > 1} { incr k -1 } elseif {!$mark} { set mark 1 } else { break }
+    }
+    ## two tabs of different sheets that read alike get a letter more each while the row
+    ## has the room
+    foreach b $tabs { set len($b) $k }
+    while {$w <= $avail} {
+      array unset same
+      foreach b $tabs { lappend same($show($b)) $b }
+      set moved 0
+      foreach b $tabs {
+        set alike 0
+        foreach o $same($show($b)) { if {$tabsfit::full($o) ne $tabsfit::full($b)} { set alike 1 ; break } }
+        if {!$alike} { continue }
+        set s [tabs_fit_short $tabsfit::full($b) [expr {$len($b) + 1}] $mark]
+        if {$s eq $show($b)} { continue }
+        set nw [expr {$pad($b) + [font measure $font($b) $s]}]
+        if {$w - $wd($b) + $nw > $avail} { continue }
+        set w [expr {$w - $wd($b) + $nw}]
+        set wd($b) $nw ; set show($b) $s ; incr len($b) ; set moved 1
+      }
+      if {!$moved} { break }
+    }
+  }
+  foreach b $tabs {
+    if {[$b cget -text] ne $show($b)} { $b configure -text $show($b) }
+    set tabsfit::shown($b) $show($b)
+  }
+}
+
 proc delete_tab {path} {
   regsub {\.drw$} $path {} path
   destroy .tabs$path
+  unset -nocomplain tabsfit::full(.tabs$path) tabsfit::shown(.tabs$path)
+  tabs_fit   ;# issue 2001: the tabs that stay get their letters back
 }
 
 # button press on a tab, drag onto another tab, release button --> swap
@@ -18337,6 +18491,7 @@ proc set_tab_names {{mod {}}} {
          .tabs.x$i configure -background $tctx::tab_bg
       }
     }
+    tabs_fit   ;# issue 2001: the row stays inside the window
   }
 }
 

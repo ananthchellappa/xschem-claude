@@ -3921,6 +3921,7 @@ extern char *get_last_created_window_path(void);
 extern int get_last_created_window(void);
 extern char *get_window_path(int i);
 extern int get_window_count(void);
+extern int no_place_left(int say); /* issue 2000 (xinit.c) */
 extern void get_unused_untitled_name(const char *dir, int symbol, char *name, int namesize);
 extern Xschem_ctx **get_save_xctx(void);
 /* resolve open-window slot i -> its Xschem_ctx (NULL if empty) and, if win_path!=NULL, its window
@@ -4003,6 +4004,7 @@ extern int  descend_pick_target(int *n, int multi_ok, const char *verb);
 extern int  descend_missing_sym(int n, const char *symname);
 extern void go_back(int what); /* what == 1: confirm save; what == 2: do not reset window title */
 extern void clear_schematic(int cancel, int symbol);
+extern void last_sheet_given_up(void); /* issue 2002 */
 extern void view_unzoom(double z);
 extern void view_zoom(double z);
 extern void draw_stuff(void);

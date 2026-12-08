@@ -4243,6 +4243,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                else {
                  if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
                  clear_schematic(0, 0);
+                 last_sheet_given_up(); /* issue 2002 */
                }
             }
           }
@@ -4283,6 +4284,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                else {
                  if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
                  clear_schematic(0, 0);
+                 last_sheet_given_up(); /* issue 2002 */
                }
             }
           }
@@ -9169,6 +9171,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           if(f[0]) {
            char win_path[WINDOW_PATH_SIZE];
+           int no_tab = 0; /* issue 2000: 1 when a tab was asked for and none was made */
            dbg(1, "f=%s\n", f);
            if(check_loaded(f, win_path) && xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
              if(!already_open_box(f)) continue; /* issue 1954: asked as before, with the one text */
@@ -9191,15 +9194,21 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
              /* issue 1959: asked now, before the open moves the mark's script */
              int hand = has_x && (reopen || !strcmp(tcleval("already_open_by_hand"), "1"));
              if(is_pristine_untitled() && tcl_braceable(f)) tclvareval("xschem load {", f, "}", NULL);
-             else new_schematic(force_window ? "create_window" : "create", "noconfirm", f, 1);
+             else {
+               Xschem_ctx *asked_in = xctx;
+               new_schematic(force_window ? "create_window" : "create", "noconfirm", f, 1);
+               no_tab = (xctx == asked_in); /* issue 2000: refused (every place taken) */
+             }
              /* issue 1959: the offer of an earlier session's autosave file, at a door a hand uses */
              if(hand && xctx && xctx->sch[xctx->currsch] && !strcmp(xctx->sch[xctx->currsch], f)) {
                tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);
              }
            }
            tcl_call("update_recent_file", f, NULL, NULL);
-           /* a reopen-shortcut new-window open is read mode by default, like the in-window reopen */
-           if(reopen && xctx && !xctx->readonly) { xctx->readonly = 1; set_modify(-1); }
+           /* a reopen-shortcut new-window open is read mode by default, like the in-window reopen.
+            * issue 2000: not when no tab was made: the tab in front is then the one the door was
+            * pressed in, and it stays as it was */
+           if(reopen && !no_tab && xctx && !xctx->readonly) { xctx->readonly = 1; set_modify(-1); }
           } else {
             new_schematic(force_window ? "create_window" : "create", NULL, NULL, 1);
           }
@@ -15881,7 +15890,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   If nothing selected open another window of the second schematic (issues a warning).
      *   if 'new_process' is given start a new xschem process
      *   Returns what happened (issue 0258): 0 nothing done, 1 opened, 2 switched to the
-     *   tab/window that already holds it, 3 refused (new_process on an already-open symbol).
+     *   tab/window that already holds it, 3 refused and said why (new_process on an
+     *   already-open symbol; every place for a window or tab taken: issue 2000).
      *   It used to be Tcl_ResetResult() over a void function, so a caller could not tell a
      *   switch from a silent no-op. */
     else if(!strcmp(argv[1], "symbol_in_new_window"))

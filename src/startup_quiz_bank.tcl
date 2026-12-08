@@ -4206,6 +4206,46 @@ startup_quiz::add voice {
          && [llength [info commands ::recipe::*]] == 0}
 }
 
+# Issue 2000. The topic {Windows and tabs} is full.
+startup_quiz::add full-house-plus-says-so {
+  type mc  kind howto  topic {User interface}
+  q   {Every place for a tab is taken and you press the + at the end of the tab row. What
+       happens?}
+  a   {{Nothing opens; the status line says 'Close a window or tab: no new one could be opened'}
+       {The oldest tab is closed to make room}
+       {The tab in front is replaced by an empty sheet}
+       {A second xschem is started}}
+  ok  0
+  why {The editor has a fixed number of places for windows and tabs together. With all of
+       them taken, a door that would make a new one says so before it asks, writes or
+       unselects anything: the +, File > Create new window/tab, 'Open selected schematic in
+       new window' and the Descend form. A tab that already shows the sheet is still gone
+       to. The Command window keeps the whole sentence. Close a tab and press again.}
+  proof {[P_proc newwin_no_place]
+         && [P_body newwin_no_place {Close a window or tab: no new one could be opened}]
+         && [P_has src/xinit.c {if(say) tcleval("catch {newwin_no_place}");}]
+         && [P_order src/xinit.c {if(no_place_left(1))} {if(!loaded && confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;}]
+         && [P_body open_sub_schematic {[hi_descend_house_full] && [newwin_shown_elsewhere $f] eq {}}]}
+}
+# Issue 2001.
+startup_quiz::add full-tab-row-names-cut {
+  type tf  kind shipped  topic {User interface}
+  q   {With more tabs than fit the window, the names in the tab row are cut short so that
+       every tab and the + stay inside the window.}
+  ok  true
+  why {While the names fit, the row looks as ever. When they do not, every tab drops its
+       '.sch' and the names are cut in the middle: the first letters, '..', the last
+       letters. A symbol keeps its '.sym', and the '*' of an unsaved edit stays at the end.
+       Rest the pointer on a tab for the whole path, or make the window wider: the names
+       grow again.}
+  proof {[P_proc tabs_fit] && [P_proc tabs_fit_short]
+         && [P_body set_tab_names tabs_fit] && [P_body delete_tab tabs_fit]
+         && [P_body setup_tabbed_interface {bind .tabs <Configure>}]
+         && [P_body set_tab_names {balloon .tabs$tabname $currsch}]
+         && [tabs_fit_short tb_amplifier.sch* 6] eq {tb..er*}
+         && [tabs_fit_short bandgap_opamp.sym 6] eq {ba..mp.sym}}
+}
+
 # -------------------------------------------------------------------------- Undo
 # Issue 1976. Asked where a plain press starts a connected drag (the Cadence profile).
 startup_quiz::add undo-click-leaves-nothing {
@@ -4266,6 +4306,20 @@ startup_quiz::add escape-after-text-keeps-devices {
        rides along with the text while you place it, and stays where it was when you give up.}
   proof {[P_has src/select.c {int select_placement_created(void)}]
          && [P_has src/callback.c {(riders ? select_placement_created() : select_placement_preview()) > 0}]}
+}
+
+# Issue 2002.
+startup_quiz::add last-tab-closed-undo-empty {
+  type tf  kind myth  topic {Undo}
+  q   {You close the last tab with Ctrl-w and answer No at 'Save changes before closing?'.
+       In the empty window that is left, u brings the closed sheet back.}
+  ok  false
+  why {The close of the last tab gives the sheet up: the window is an empty new sheet, its
+       undo list is empty, and u does nothing there. No at the question meant that the edits
+       go; the sheet as it was saved is opened again with File > Open.}
+  proof {[P_has src/actions.c {void last_sheet_given_up(void)}]
+         && [P_has src/actions.c {if(xctx) xctx->delete_undo();}]
+         && [P_order src/scheduler.c {clear_schematic(0, 0);} {last_sheet_given_up(); /* issue 2002 */}]}
 }
 
 # ---------------------------------------------------------------------- This quiz

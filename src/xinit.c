@@ -2857,6 +2857,24 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
   return 0;
 }
 
+/* issue 2000: 1 when every place for a window or a tab is taken (the first sheet's place and
+ * the MAX_NEW_WINDOWS - 1 beside it), else 0. With `say` set the refusal is said as well, by
+ * newwin_no_place (xschem.tcl): the sentence in the Command window and its short form, the
+ * way out first, in the status line. A door that would make a new window or tab asks here
+ * BEFORE it asks a question, writes an autosave file or drops the selection:
+ * create_new_window() and create_new_tab() below (so the ` + ` of the tab row, Ctrl-t, File >
+ * Open and the typed `xschem new_schematic create` say it), schematic_in_new_window() and
+ * symbol_in_new_window() (actions.c), which then answer that nothing was opened. What needs
+ * no place is looked at first and is as it was: a window or tab that already shows the
+ * sheet asked for (the question `Already open`, and the way to that tab), and a selection
+ * the door opens nothing for. */
+int no_place_left(int say)
+{
+  if(window_count + 1 < MAX_NEW_WINDOWS) return 0;
+  if(say) tcleval("catch {newwin_no_place}");
+  return 1;
+}
+
 /* non NULL and not empty win_path is used to avoid warning for duplicated filenames */
 /* dr: 1 : draw
        2 : draw without doing a fullzoom
@@ -2885,8 +2903,14 @@ static void create_new_window(int *window_count, const char *win_path, const cha
       }
     }
   }
+  /* issue 2000: the places are counted here: after the look for a window that shows the sheet
+   * (that road needs no place and is as it was), before anything else is asked */
+  if(no_place_left(1)) {
+    dbg(0, "new_schematic(\"create\"...): no more free slots\n");
+    return; /* no more free slots */
+  }
   /* issue 1954, the new case: no window SHOWS it, but one went down from it (a hand's door only) */
-  else if(confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;
+  if(!loaded && confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;
   if(*window_count == 0) {
     for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
       save_xctx[i] = NULL;
@@ -2895,10 +2919,6 @@ static void create_new_window(int *window_count, const char *win_path, const cha
     save_xctx[0] = xctx; /* save current schematic */
     /* window_path[0] = Tk_NameToWindow(interp, ".drw", mainwindow); */
     my_strncpy(window_path[0], xctx->current_win_path, S(window_path[0]));
-  }
-  if(*window_count + 1 >= MAX_NEW_WINDOWS) {
-    dbg(0, "new_schematic(\"create\"...): no more free slots\n");
-    return; /* no more free slots */
   }
   tclvareval("save_ctx ", xctx->current_win_path, NULL);
   (*window_count)++;
@@ -3033,8 +3053,14 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
       }
     }
   }
+  /* issue 2000: the places are counted here: after the look for a tab that shows the sheet
+   * (going to that tab needs no place and is as it was), before anything else is asked */
+  if(no_place_left(1)) {
+    dbg(0, "new_schematic(\"new_tab\"...): no more free slots\n");
+    return; /* no more free slots */
+  }
   /* issue 1954, the new case: no window SHOWS it, but one went down from it (a hand's door only) */
-  else if(confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;
+  if(!loaded && confirm && fname && fname[0] && !already_open_ask(fname, 1)) return;
   if(*window_count == 0) {
     for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
       save_xctx[i] = NULL;
@@ -3042,10 +3068,6 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
     }
     save_xctx[0] = xctx; /* save current schematic */
     my_strncpy(window_path[0], xctx->current_win_path, S(window_path[0]));
-  }
-  if(*window_count + 1 >= MAX_NEW_WINDOWS) {
-    dbg(0, "new_schematic(\"new_tab\"...): no more free slots\n");
-    return; /* no more free slots */
   }
   tclvareval("save_ctx ", xctx->current_win_path, NULL);
   (*window_count)++;

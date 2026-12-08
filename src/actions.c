@@ -4704,14 +4704,22 @@ int symbol_in_new_window(int new_process)
       my_strncpy(filename, add_ext(xctx->sch[xctx->currsch], ".sym"), S(filename));
     }
     if(new_process) new_xschem_process(filename, 1);
-    else new_schematic("create", NULL, filename, 1);
+    else {
+      /* issue 2000: said; nothing was opened. A tab that shows the symbol needs no place:
+       * that road (the question, the way to the tab, the answer 1) is as it was */
+      if(!check_loaded(filename, win_path) && no_place_left(1)) return 3;
+      new_schematic("create", NULL, filename, 1);
+    }
     return 1;
   }
   else {
     my_strncpy(filename, abs_sym_path(tcl_hook2(xctx->inst[xctx->sel_array[0].n].name), ""), S(filename));
     if(!check_loaded(filename, win_path)) {
       if(new_process) new_xschem_process(filename, 1);
-      else new_schematic("create", NULL, filename, 1);
+      else {
+        if(no_place_left(1)) return 3; /* issue 2000: said; nothing was opened */
+        new_schematic("create", NULL, filename, 1);
+      }
       return 1;
     }
     return symbol_already_open(filename, win_path, new_process);
@@ -4814,6 +4822,11 @@ int schematic_in_new_window(int new_process, int dr, int force, int win)
       int gf = xctx->graph_flags;
       double c1 = xctx->graph_cursor1_x;
       double c2 = xctx->graph_cursor2_x;
+      /* issue 2000: with every place taken a forced open makes nothing: said, and answered 0
+       * (it answered 1 before, with nothing opened). Not forced, the sheet is shown already
+       * (by this window): the question about it comes first, as before. The count comes after
+       * the look at the selection: a selection this opens nothing for answers as it did. */
+      if(force && no_place_left(1)) return 0;
       new_schematic(create_verb, force ? "noalert" : "", xctx->sch[xctx->currsch], dr);
 
       /* propagte raw cursor info to new window */
@@ -4844,7 +4857,10 @@ int schematic_in_new_window(int new_process, int dr, int force, int win)
     get_sch_from_sym(filename, xctx->inst[xctx->sel_array[0].n].ptr+ xctx->sym, xctx->sel_array[0].n, 0);
     if(force || !check_loaded(filename, win_path)) {
       if(new_process) new_xschem_process(filename, 0);
-      else new_schematic(create_verb, "noalert", filename, dr);
+      else {
+        if(no_place_left(1)) return 0; /* issue 2000: said; nothing was opened */
+        new_schematic(create_verb, "noalert", filename, dr);
+      }
     }
   }
   return 1;
@@ -7456,6 +7472,19 @@ void clear_schematic(int cancel, int symbol)
           set_modify(-1);
         }
       }
+}
+
+/* issue 2002: the close of the last tab (File > Close schematic, Ctrl-w, the tab's own
+ * Close; with the tabbed interface off, of the last window) gives the sheet up for an
+ * empty new one, and the undo list of the closed sheet goes with it: `u` in the empty
+ * window then does nothing, where it brought the closed sheet back under the new sheet's
+ * name. The engine's own delete does it: the steps, and for the undo kept on disk the
+ * step files and their folder (the next edit makes a new one). Called by the two close
+ * arms of `xschem exit` (scheduler.c) right after clear_schematic(); File > New
+ * (`xschem clear`) keeps the list, as before. */
+void last_sheet_given_up(void)
+{
+  if(xctx) xctx->delete_undo();
 }
 
 #ifndef __unix__
