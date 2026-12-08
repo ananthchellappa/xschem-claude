@@ -275,6 +275,7 @@ void mem_clear_undo(void)
   dbg(1, "mem_clear_undo(): undo_initialized = %d\n", xctx->mem_undo_initialized);
   op_values_undo_cleared(); /* issue 1962 */
   undo_park_cleared(); /* issue 2008: a list put aside for this level or one below it is given up */
+  xctx->cut_undo_cur = -1; /* issue 2005: the place of a cut's step is not known any more */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;

@@ -556,6 +556,26 @@ static int undo_gives_up_gesture(const char *what)
   return gave;
 }
 
+/* ISSUE 2007 -- `u` WITH A WIRE BEGUN, OR WITH A MOVE OR A COPY WAITING FOR ITS CLICK, GIVES IT UP
+ * AND TAKES BACK NOTHING ELSE. Issues 1976 and 1977 gave that rule to a move under way and to a
+ * thing in hand; these two were left: `u` took back the edit made before and the wire (or the
+ * waiting move) stayed. Called after wire_run_step() (actions.c), which steps a run that HAS put
+ * pieces down back one point; what comes here is a wire with no piece of its run to step back, a
+ * wire command that waits for its first click, and `m` or `c` pressed with nothing selected.
+ * Given up as Escape gives it up (escape_gesture(), callback.c), without stopping a simulation.
+ * Returns 1 when something was given up: that is then the whole key. */
+static int undo_gives_up_wire_or_waiting(void)
+{
+  int wire, waiting;
+  if(!xctx) return 0;
+  wire = (xctx->ui_state & STARTWIRE) ||
+         ((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE)));
+  waiting = (xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY));
+  if(!wire && !waiting) return 0;
+  escape_gesture_keeping_selection(); /* `u` never dropped a selection; Escape may (escape_deselects) */
+  return 1;
+}
+
 static int run_core(const char *verb, int argc, const char *argv[])
 {
   (void)argc; (void)argv;
@@ -1447,6 +1467,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
     /* issues 1976, 1977 (second pass): a thing in hand or a move under way is given up, as
      * Escape gives it up, and that is all this press does; what could be redone before it is
      * still there for the next `U` (undo_gives_up_gesture(), above) */
+    if(wire_run_step(1)) return TCL_OK; /* issue 2007: a piece of the run in hand is made again */
     if(undo_gives_up_gesture("Redo")) return TCL_OK;
     pop_undo_keep_selection(1, 1); /* issue 0007: keep selection across redo */
     return TCL_OK;
@@ -1488,6 +1509,10 @@ static int run_core(const char *verb, int argc, const char *argv[])
      * `U` does. The two forms that only scripts use (4: no step to redo; 2: read the top without
      * moving the list) keep the gate they had. */
     if(redo == 0 || redo == 1) {
+      /* issue 2007: inside a run of wire pieces the key steps the run one point; with no piece
+       * of the run down, `u` gives the wire (or a move that waits for its click) up */
+      if(wire_run_step(redo)) return TCL_OK;
+      if(!redo && undo_gives_up_wire_or_waiting()) return TCL_OK;
       if(undo_gives_up_gesture(redo ? "Redo" : "Undo")) return TCL_OK;
     } else {
       leave_placement_for("Undo");
@@ -3690,10 +3715,13 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(scheduler_readonly_reject(interp, "cut")) return TCL_ERROR;
+      /* issue 2005: with a paste in hand the verb gives the paste up, as Escape does */
+      if(paste_in_hand_given_up()) { Tcl_ResetResult(interp); return TCL_OK; }
       rebuild_selected_array();
       /* issue 1975: a cut whose clipboard file could not be written deletes nothing */
       if(save_selection(2)) {
         delete(1/*to_push_undo*/);
+        clipboard_cut_note(); /* issue 2005: the clipboard holds a cut of this sheet */
         log_action("xschem cut"); /* self-log at core: covers menu/toolbar/key/ctx-menu */
       }
       Tcl_ResetResult(interp);
@@ -3743,8 +3771,12 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
      * scheduler_readonly_reject + if(argc==2) log_action are GONE (the boundary owns both). Only
      * this branch (menu Edit>Delete + scripted `xschem delete`) crosses; the Ctrl-X / XK_Delete
      * inline keys (callback.c) stay raw + self-logging and never reach here (no double-log). */
-    else if(!strcmp(argv[1], "delete"))
+    else if(!strcmp(argv[1], "delete")) {
+      /* issue 2005: with a paste in hand the verb gives the paste up, as Escape does; that is
+       * no delete, so it does not go through the boundary that would log one */
+      if(xctx && argc == 2 && paste_in_hand_given_up()) { Tcl_ResetResult(interp); return TCL_OK; }
       return perform_action("delete", argc, argv);
+    }
 
     /* delete_files
      *   Bring up a file selector the user can use to delete files */

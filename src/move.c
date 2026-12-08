@@ -13057,6 +13057,11 @@ void move_objects(int what, int merge, double dx, double dy)
         * `xschem paste dx dy` / `xschem move_objects end dx dy` forms, which reach move_objects(END)
         * without passing through end_place_move_copy_zoom()'s own clear (callback.c). */
        clear_placement_preview();
+       xctx->merge_undeclared = 0; /* issue 2005: put down; the accept arm below declares the edit */
+       if(xctx->merge_is_cut) { /* the cut block is on the sheet again: the clipboard holds a copy of it now */
+         xctx->merge_is_cut = 0;
+         xctx->cut_noted = 0;
+       }
      }
      xctx->ui_state &= ~STARTMERGE;
      /* wire_label_ride.md S1, §11 hazard A: the LEASH apply site. The next two lines zero

@@ -630,16 +630,19 @@ static void snapc_damage(double x, double y, int size); /* styled overlay, defin
  * `snap_cursor` and `cadence_compat` are handle_key_press() parameters read from Tcl by callback()
  * microseconds earlier; re-reading them here keeps the helper self-contained and callable from a
  * verb, at the cost of two tclgetboolvar() lookups on a key press. */
-void escape_terminal(void)
+/* issue 2007: `stop` is Escape itself (it also stops a running simulation); without it this is
+ * what Escape GIVES UP and no more, for a key that lets go of a wire or of a waiting move the way
+ * Escape does (escape_gesture(), below; the `undo` arm of run_core(), scheduler.c) */
+static void escape_do(int stop, int deselect)
 {
   if(!xctx) return;
   if(xctx->semaphore < 2) {
     /* escape_deselects gates the idle-case unselect: 0 => keep selection,
      * only redraw; 1 => legacy deselect-all. Pending ops abort regardless. */
-    abort_operation(tclgetboolvar("escape_deselects"));
+    abort_operation(deselect);
   }
   /* stuff that can be done reentrantly ... */
-  tclsetvar("tclstop", "1"); /* stop simulation if any running */
+  if(stop) tclsetvar("tclstop", "1"); /* stop simulation if any running */
   if(xctx->ui_state2 & MENUSTARTWIRE) {
     /* abort_operation() alone NEVER clears this bit (measured: `xschem wire` then
      * `xschem abort_operation` leaves ui_state 0 but ui_state2 1), and wire_draw_active
@@ -652,6 +655,11 @@ void escape_terminal(void)
     xctx->last_command &= ~STARTWIRE;
   }
 }
+
+void escape_terminal(void) { escape_do(1, tclgetboolvar("escape_deselects")); }
+void escape_gesture(void) { escape_do(0, tclgetboolvar("escape_deselects")); }
+/* the same for the `u` key, which never dropped a selection: whatever escape_deselects says */
+void escape_gesture_keeping_selection(void) { escape_do(0, 0); }
 
 /* Leave any live (or menu-armed) wire/line DRAW, or the RESTING wire/line command mode, before a
  * modal PLACEMENT is armed on top of it
@@ -998,6 +1006,65 @@ int leave_placement_for(const char *what)
   return 1;
 }
 
+/* ISSUE 2005: A COPY THAT A DESELECT LEFT ON THE SHEET IS AN EDIT, AS IT WAS BEFORE THAT ISSUE.
+ * A pending paste is always selected, so every unselect_all() with nothing else to say drops
+ * STARTMERGE wholesale and leaves the copy on the sheet, deselected, looking put down (issue
+ * 0265 gated the ARMS; the bare deselect is left ungated on purpose, issues 0123 and 0262). While
+ * merge_file() declared the paste at Ctrl-v that copy was an edit: the `*`, the autosave file, the
+ * question at Quit. Now that a copy in hand declares nothing, a copy left that way would be on
+ * the sheet with a clean title, and a Quit that asks nothing would lose it. So merge_file() notes
+ * that a copy is in hand and undeclared (xctx->merge_undeclared); the put-down (move_objects(END))
+ * and the teardown (abort_pending_merge()) take the note off; and callback() asks here, at the
+ * entry of every event of its own: the note stands, the paste's bit is gone, the stamp still
+ * names the copy (a sheet that was replaced has no stamp: clear_drawing()) and nobody declared an
+ * edit since: then the copy is declared as the edit it has become. Nothing is deleted. Asked at
+ * the event entry and not inside unselect_all(): the brackets that zero ui_state and put it back
+ * (select_placement_stamp(), the fluid restore) must not be taken for a deselect. */
+static void declare_paste_left_in_place(void)
+{
+  if(!xctx || !xctx->merge_undeclared) return;
+  if(xctx->ui_state & STARTMERGE) return;   /* the copy is still in hand */
+  xctx->merge_undeclared = 0;
+  if(xctx->preview_sel_n <= 0) return;      /* put down, given up, or the sheet was replaced */
+  clear_placement_preview();                /* the copy is the document's: no later teardown may take it */
+  if(xctx->merge_modify_seq != xctx->modify_seq) return; /* an edit declared since holds it already */
+  set_modify(1);
+}
+
+/* ISSUE 2006: A TEXT AND A SCREEN GRAB ARE PLACED ALONE. The `t` key, the context menu's Insert
+ * text and the screen grab (grabscreen(), draw.c) took the new thing in hand without unselecting,
+ * so move_objects(START) grabbed the user's selection with it: the selected devices rode along
+ * and were MOVED when the text was put down. A symbol, a pin, a label of a form, a graph, an
+ * image and the `place_text` verb (Tools > Insert text) drop the selection when they start;
+ * these three doors now do the same, after their gates and before the thing is made. */
+void placed_alone(void)
+{
+  if(!xctx) return;
+  /* A MOVE, A COPY OR A DRAG UNDER WAY IS GIVEN UP FIRST, by its own give-up (move_objects(ABORT),
+   * copy_objects(ABORT) through abort_operation(): the things back in their places, the rubber
+   * wires gone, no step, no `*` that was not there), as a wire, a paste and a placement are
+   * given up at these doors by their gates. The unselect alone zeroes the gesture bits and
+   * leaves the half-made move on the sheet: neither given up nor ended, so the END of
+   * move_objects() (its fluid checks, its refusal, its declaration) never ran for it. A drag
+   * with the button still held: the release that follows finds no move and does nothing. */
+  if(xctx->ui_state & (STARTMOVE | STARTCOPY)) abort_operation(0);
+  unselect_all(1);
+}
+
+/* ISSUE 2005: DELETE AND CTRL-X WITH A PASTE IN HAND GIVE THE PASTE UP, AS ESCAPE DOES. The
+ * selection of a paste in hand is the paste, so these keys deleted it with a declared delete(1):
+ * the `*`, the autosave file written (over an earlier session's file, after Cancel at the
+ * recovery question), a step whose `u` put the copy on the sheet, and the paste's bits left set
+ * with nothing in hand. Now the key is the give-up and nothing else: nothing declared, no step,
+ * the bits cleared, the clipboard as it was. Honours gate_bypass, the suites' construction seam,
+ * as the other gates do. Returns 1 when a paste was given up. */
+int paste_in_hand_given_up(void)
+{
+  if(!xctx || xctx->gate_bypass || !(xctx->ui_state & STARTMERGE)) return 0;
+  escape_gesture();
+  return 1;
+}
+
 /* Tear down a pending PASTE/MERGE (STARTMERGE) without committing it -- the merge twin of
  * abort_placement_preview() above, and the body abort_operation()'s two merge arms used to carry
  * inline, once each. Issue 0265.
@@ -1030,6 +1097,7 @@ int abort_pending_merge(void)
   unsigned int seq;
   if(!xctx) return 0;
   if(!(xctx->ui_state & STARTMERGE)) return 0;
+  xctx->merge_undeclared = 0; /* issue 2005: given up here, so never "left in place" (declare_paste_left_in_place()) */
   /* ISSUE 0267 -- read the modify sequence BEFORE this teardown's own delete() dirties it, so the
    * comparison below is "did anyone OTHER THAN this cancel claim a modification since the arm".
    * Taken before move_objects(ABORT) too: an aborted move deliberately does not set_modify (move.c),
@@ -1053,14 +1121,25 @@ int abort_pending_merge(void)
      * copy that was given up on the sheet. While the paste's own push is the only thing that
      * happened to the list (undo_gesture_holds(), save.c) the delete pushes nothing and that push
      * is taken back: the list is what it was before Ctrl-v, the steps that could be redone
-     * included. The delete still declares itself (no hold): merge_file() wrote the autosave file
-     * with the copy in hand, and this write is what takes the copy out of it again. */
+     * included. */
+    /* ISSUE 2005 -- A PASTE GIVEN UP DECLARES NOTHING EITHER. Since that issue merge_file()
+     * declares nothing while the copy is in hand, so while nobody else declared an edit since
+     * the arm (`quiet`) the sheet is, after this delete, exactly what it was before Ctrl-v: the
+     * delete's own declaration is held (xctx->modify_hold, issue 1716), and the flag, the title
+     * and the autosave file are left as they were. An autosave file of an earlier session that
+     * stands beside the cell (the user answered Cancel at "Recover unsaved changes?") is neither
+     * written over nor removed, and the next start offers it again. If an edit WAS declared
+     * while the copy was in hand, its write holds the copy, and this delete declares itself as
+     * before so that the file is written again without it. */
+    int quiet = !xctx->merge_is_cut && (seq == xctx->merge_modify_seq);
+    if(quiet) xctx->modify_hold++;
     if(undo_gesture_holds(GEST_UNDO_PASTE)) {
       delete(0 /* to_push_undo */);
       undo_gesture_drop(GEST_UNDO_PASTE);
     } else {
       delete(1/* to_push_undo */);
     }
+    if(quiet) xctx->modify_hold--;
   } else {
     /* THIS FUNCTION OWNS THE REPAINT DEBT, unconditionally -- decided, not inherited.
      * select_placement_preview() drops the current selection with dr=0 on the promise that
@@ -1078,36 +1157,22 @@ int abort_pending_merge(void)
                                * resurrected paste must not be deletable by a later, unrelated
                                * abort (the 0123/0240 desync class, WIRING.md §8 D) */
   xctx->ui_state &= ~STARTMERGE;
-  /* ISSUE 0244 -- an aborted merge restores the document, so it must restore the FLAG, not zero it.
-   * See xctx->pre_merge_modified (xschem.h) and its latch in merge_file() (paste.c) for why the
-   * pre-merge value has to be latched rather than read here. `if(!pre_merge_modified)` rather than
-   * set_modify(xctx->pre_merge_modified): on the dirty path delete()'s own set_modify(1) has
-   * already rewritten the `~` backup with the correct restored content, so the flat form would
-   * trigger a second, redundant write_backup(); it also keeps set_modify(0)'s
-   * `mod == 0 && prev_set_modify` branch -- the Netlist/Simulate/Waves button recolor -- on exactly
-   * the paths that had it before.
-   * ISSUE 0267 -- and only while the latch still DESCRIBES this document. pre_merge_modified is
-   * written once, at the arm; gating every arm (leave_merge_for() below) bounds a pending merge's
-   * lifetime against every ARMING gesture, but NOT against the pure-commit forms
-   * (`xschem wire x1 y1 x2 y2`, `xschem text ...`, menus, keybindings, action-log replay), which are
-   * deliberately never gated -- they are the replay/test seams. So a real edit can still land
-   * between the arm and the ESC, and restoring a flag that predates it reported that edit SAVED
-   * (measured: clean doc, merge, move_objects abort, one wire + one text, ESC -> both survive,
-   * modified == 0). The sequence test is what makes the latch self-invalidating; a second latch
-   * would only move the problem. */
-  if(!xctx->pre_merge_modified && seq == xctx->merge_modify_seq) {
+  /* ISSUE 2005: NOTHING IS RESTORED HERE ANY MORE. Issue 0244 put the flag back here (an aborted
+   * merge restores the document, so it restores the flag), issue 0267 only while nobody else had
+   * declared an edit since the arm (the pure-commit forms, `xschem wire x1 y1 x2 y2` and the
+   * like, are never gated, so a real edit can land between the arm and the Escape), and issue
+   * 1977 removed the autosave file the paste had written. All three undid the declaration
+   * merge_file() made at Ctrl-v. It declares nothing now, and the delete above is held under
+   * issue 0267's same sequence test, so the flag and the file ARE what they were; a removal
+   * here would take an autosave file this window wrote for an earlier, real edit.
+   * A paste that is the CUT of this sheet (xctx->merge_is_cut) is still declared at Ctrl-v, so
+   * for it the three are as they were: the flag of before the paste comes back, and on a sheet
+   * that was clean before it (the cut was saved) the file the paste wrote goes. */
+  if(xctx->merge_is_cut && !xctx->pre_merge_modified && seq == xctx->merge_modify_seq) {
     set_modify(0);
-    /* ISSUE 1977 (second pass) -- A PASTE GIVEN UP ON A SHEET WITH NO UNSAVED EDIT LEAVES NO
-     * AUTOSAVE FILE. merge_file() declared the paste (set_modify(1)), which wrote the autosave
-     * file with the copy in hand; the delete above wrote it again without the copy; and there it
-     * stayed, beside a sheet with a clean title. File > Quit asked nothing, and the next start
-     * offered "Recover unsaved changes?" for edits that did not exist. The sheet is exactly what
-     * it was before Ctrl-v here (the flag was clean then and nobody else declared an edit since),
-     * so the file this window wrote for the paste goes: remove_backup_if_owned() (save.c) takes
-     * it only if this window wrote it and no other window relies on it. A sheet that HAS unsaved
-     * edits never comes here: its file stays, written without the copy by the delete above. */
     remove_backup_if_owned();
   }
+  xctx->merge_is_cut = 0;
   return 1;
 }
 
@@ -5757,6 +5822,7 @@ static void context_menu_action(double mx, double my)
                                             * folded into this placement's stamp; now the paste is
                                             * torn down here and the stamp names only the text. */
       xctx->last_command = 0;
+      placed_alone(); /* issue 2006: the selection is dropped when the entry is picked */
       xctx->mx_double_save=xctx->mousex_snap;
       xctx->my_double_save=xctx->mousey_snap;
       if(place_text(0, mx, my)) { /* 1 = draw text */
@@ -5772,10 +5838,14 @@ static void context_menu_action(double mx, double my)
       }
       break;
     case 7: /* cut selection into clipboard */
+      if(paste_in_hand_given_up()) break; /* issue 2005 */
       rebuild_selected_array();
       if(xctx->lastsel) { /* 20071203 check if something selected */
         /* issue 1975: a cut whose clipboard file could not be written deletes nothing */
-        if(save_selection(2)) delete(1/* to_push_undo */);
+        if(save_selection(2)) {
+          delete(1/* to_push_undo */);
+          clipboard_cut_note(); /* issue 2005: the clipboard holds a cut of this sheet */
+        }
       }
       break;
     case 8: /* paste from clipboard */
@@ -8802,6 +8872,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_placement_for("Place text");  /* issue 0242 -- the `t` key, twin of the verb */
         leave_merge_for("Place text");      /* issue 0265 -- ditto for a pending paste */
         xctx->last_command = 0;
+        placed_alone(); /* issue 2006: `t` drops the selection when it starts */
         xctx->mx_double_save = xctx->mousex_snap;
         xctx->my_double_save = xctx->mousey_snap;
         if(place_text(0, xctx->mousex_snap, xctx->mousey_snap)) { /* 1 = draw text 24122002 */
@@ -9005,11 +9076,13 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       else if(rstate == ControlMask) { /* cut selection into clipboard */
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
+        if(paste_in_hand_given_up()) break; /* issue 2005: a paste in hand is given up, as with Escape */
         rebuild_selected_array();
         if(xctx->lastsel) { /* 20071203 check if something selected */
           /* issue 1975: a cut whose clipboard file could not be written deletes nothing */
           if(!save_selection(2)) break;
           delete(1/* to_push_undo */);
+          clipboard_cut_note(); /* issue 2005: the clipboard holds a cut of this sheet */
           /* action-log (issue 0071): Ctrl-X is an inline legacy-switch key -- it never
            * reaches the `xschem cut` scheduler branch, so it must self-log here. Logged as
            * `xschem cut` (fills the clipboard), NOT `xschem delete`. delete() is a shared
@@ -9224,6 +9297,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           }
         }
       }
+      if(paste_in_hand_given_up()) break; /* issue 2005: a paste in hand is given up, as with Escape */
       if(xctx->ui_state & SELECTION) { /* delete selection */
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
@@ -10829,6 +10903,9 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   }
 
   xctx->semaphore++; /* to recognize recursive callback() calls */
+  /* issue 2005: a copy that a deselect left on the sheet is declared, at the first event that is
+   * not nested in another one and after the window the event belongs to is the current one */
+  if(xctx->semaphore == 1) declare_paste_left_in_place();
 
 
   /* file exists and modification time on disk has changed since file loaded ... */

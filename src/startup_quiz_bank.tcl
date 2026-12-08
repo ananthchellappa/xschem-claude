@@ -506,6 +506,33 @@ startup_quiz::add wire-drag-escape {
          && [P_has src/move.c {if(fluid_was_dirty || abort_sel_changed) draw();}]
          && [P_has tests/headless/test_wire_drag_junction_1740.tcl {G7 click the bar's upper half, drag it, press Escape}]}
 }
+# Issue 2007.
+startup_quiz::add undo-steps-a-wire-run {
+  type mc  kind howto  topic {Wires}
+  q   {You have pressed w and clicked three points: two pieces of wire are down and the wire
+       still hangs on the pointer. You press u. What happens?}
+  a   {{The last piece goes, and the wire in hand starts where that piece started}
+       {The last piece goes, and the wire in hand still starts at its far end}
+       {Both pieces go and the wire is given up}
+       {The wire is given up and both pieces stay}}
+  ok  0
+  why {Inside a run of wire pieces u steps the run back one point, and U steps it forward
+       again. When no piece of the run is left, the next u gives the wire up, as Escape does.}
+  proof {[P_has src/actions.c {int wire_run_step(int redo)}]
+         && [P_has src/scheduler.c {if(wire_run_step(redo)) return TCL_OK;}]}
+}
+startup_quiz::add undo-gives-up-a-wire-begun {
+  type tf  kind shipped  topic {Wires}
+  q   {You make an edit, press w and click once: the wire hangs on the pointer and nothing of
+       it is put down yet. u now gives the wire up and leaves your edit alone.}
+  ok  true
+  why {u first lets go of what is under way and never takes back an edit you were not
+       looking at. The next u takes the edit back. The same holds for m or c pressed with
+       nothing selected, while the move or the copy waits for its click.}
+  proof {[P_has src/scheduler.c {static int undo_gives_up_wire_or_waiting(void)}]
+         && [P_has src/scheduler.c {if(!redo && undo_gives_up_wire_or_waiting()) return TCL_OK;}]
+         && [P_has src/callback.c {void escape_gesture_keeping_selection(void) { escape_do(0, 0); }}]}
+}
 
 # ---------------------------------------------------------------- Labels and pins
 startup_quiz::add wire-label {
@@ -832,10 +859,10 @@ startup_quiz::add in-hand-not-written-at-way-down {
        gone when you come back up: it is not left on the sheet as if you had put it down.}
   ok  true
   why {The way down writes the sheet's autosave file, so that the way back up cannot lose an
-       unsaved edit, and it leaves out only what a placement made and you have not put down
-       yet: the new symbol, text or pin. Whatever was on the sheet before is written, also
-       when it is selected and rides along. A paste in hand is your own material: it is
-       written and comes back put down.}
+       unsaved edit. It leaves out what you have not put down yet: a new symbol, text or pin,
+       or a copy after Ctrl-v. Whatever was on the sheet before is written, also when it is
+       selected. A block you CUT from the sheet is written too: it lives only in its paste,
+       and comes back put down.}
   proof {[P_has src/save.c {int write_backup_leaving(void)}]
          && [P_has src/save.c {if(write_backup_leaving()) return 1;}]
          && [P_has src/save.c {static int skip_in_hand(unsigned short type, unsigned int id)}]
@@ -918,17 +945,35 @@ startup_quiz::add ase-way-home-campaign-doors {
          && [P_body ::ase::ui::optexport {ase::ui::left_above_said $key}]}
 }
 # Issue 1958.
-# Issue 1977, second pass.
+# Issue 1977, second pass; the explanation is issue 2005's.
 startup_quiz::add autosave-none-after-paste-given-up {
   type tf  kind shipped  topic {Clipboard}
   q   {On a sheet with no unsaved edits you press Ctrl-v and then give the paste up. No autosave
        file is left beside the cell, so the next start does not ask to recover anything.}
   ok  true
-  why {The autosave file is written while the copy is in hand, and removed again when the
-       paste is given up on a sheet that had no unsaved edits. A sheet that has unsaved edits
-       keeps its file, with the edits and without the copy.}
-  proof {[P_order src/callback.c {A PASTE GIVEN UP ON A SHEET WITH NO UNSAVED EDIT LEAVES NO} {remove_backup_if_owned();}]
-         && [P_has src/callback.c {if(!xctx->pre_merge_modified && seq == xctx->merge_modify_seq)}]}
+  why {A copy that hangs on the pointer is not an edit yet: nothing is written for it, and
+       giving it up leaves the title and the files beside the cell as they were. A sheet that
+       has unsaved edits keeps its file, with the edits and without the copy.}
+  proof {[P_has src/paste.c {if(in_hand) xctx->modify_hold++;}]
+         && [P_has src/callback.c {int quiet = !xctx->merge_is_cut && (seq == xctx->merge_modify_seq);}]
+         && [P_has src/callback.c {if(quiet) xctx->modify_hold++;}]}
+}
+# Issue 2005.
+startup_quiz::add paste-in-hand-declares-nothing {
+  type mc  kind howto  topic {Clipboard}
+  q   {You press Ctrl-c and Ctrl-v, and the copy hangs on the pointer. When does the title get
+       its * and the autosave file the copy?}
+  a   {{When you click to put the copy down}
+       {At Ctrl-v, while the copy still hangs on the pointer}
+       {At Ctrl-c}
+       {Never: a paste is not an edit}}
+  ok  0
+  why {A copy in hand is like a text or a symbol in hand: it is no edit until you put it down.
+       If xschem ends while it hangs on the pointer, the next start does not offer it back,
+       and Escape, u or U leave the sheet, the title and the autosave file as they were.}
+  proof {[P_has src/paste.c {if(in_hand) xctx->modify_hold++;}]
+         && [P_has src/paste.c {in_hand = 1; /* issue 2005: the copy is in hand, not put down */}]
+         && [P_has src/save.c {if(!(xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT | STARTMERGE)))}]}
 }
 startup_quiz::add autosave-written-beside {
   type tf  kind shipped  topic {Autosave}
@@ -4419,11 +4464,26 @@ startup_quiz::add escape-after-text-keeps-devices {
        {They are deleted with the text, and u brings them back}
        {They stay on the sheet but are no longer selected}
        {They move to where the pointer was}}
-  ok  0
-  why {Escape gives up only what the placement made: the text. What was selected before t
-       rides along with the text while you place it, and stays where it was when you give up.}
+  ok  2
+  why {t drops the selection when it starts, as a symbol does, so the text is in hand alone.
+       Escape gives up the text; the devices stand where they stood and nothing is selected.}
   proof {[P_has src/select.c {int select_placement_created(void)}]
-         && [P_has src/callback.c {(riders ? select_placement_created() : select_placement_preview()) > 0}]}
+         && [P_has src/callback.c {(riders ? select_placement_created() : select_placement_preview()) > 0}]
+         && [P_has src/callback.c {void placed_alone(void)}]
+         && [regexp -all {placed_alone\(\);} [P_text src/callback.c]] == 2}
+}
+# Issue 2006.
+startup_quiz::add text-placed-alone {
+  type tf  kind shipped  topic {Texts}
+  q   {Devices are selected. You press t, type a text and click to put it down. The devices
+       stay where they are: only the text is placed.}
+  ok  true
+  why {The t key and the context menu's Insert text drop the selection when they start, as
+       Tools > Insert text and a symbol do. A screen grab does the same when the picture is
+       taken. Select the devices again afterwards if you still need them.}
+  proof {[P_has src/callback.c {void placed_alone(void)}]
+         && [regexp -all {placed_alone\(\);} [P_text src/callback.c]] == 2
+         && [P_has src/draw.c {placed_alone();}]}
 }
 # Issue 2008.
 startup_quiz::add undo-kept-across-a-look {

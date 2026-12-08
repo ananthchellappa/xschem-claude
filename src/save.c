@@ -5907,7 +5907,13 @@ static void in_hand_begin(void)
    * (and a graph, an image, a screen grab). A PASTE IN HAND IS THE USER'S OWN MATERIAL, a cut
    * block lives only there: it is written, at every door, as before issues 1951 and 1952. */
   if(!xctx->preview_new_valid) return;
-  if(!(xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) {
+  /* ISSUE 2005: A COPY IN HAND IS LEFT OUT TOO, AS A TEXT IN HAND IS. merge_file() (paste.c) takes
+   * the creator's note before it loads, so the stamp of a paste names what the paste brought, and
+   * STARTMERGE is its arm bit. Before, a paste had no note and was written at every door (issue
+   * 1956's third rule): the way down and back put the copy on the sheet, put down. A paste that
+   * is the CUT of this sheet still takes no note (merge_file()) and is written as before: the
+   * block lives nowhere else. */
+  if(!(xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT | STARTMERGE))) {
     /* NO ARM BIT, AND STILL NEVER PUT DOWN (found in the user's form: `e` there brings the
      * dialog `Descend into ...`, and its road, hi_descend_current in src/xschem.tcl, unselects
      * everything before it selects the instance to go down into; unselect_all() zeroes ui_state
@@ -5915,7 +5921,6 @@ static void in_hand_begin(void)
      * stamp still names it: a click that puts a thing down clears the stamp. It is left out
      * only while no edit was declared since it was taken in hand (xctx->preview_modify_seq):
      * after one, that edit's write holds it and it is the document's. */
-    if(xctx->ui_state & STARTMERGE) return; /* a paste owns the stamp: the user's material */
     if(xctx->preview_modify_seq != xctx->modify_seq) return;
   }
   in_hand_lo = in_hand_hi = xctx->preview_sel[0].id;
@@ -8467,6 +8472,7 @@ void clear_undo(void)
 {
   op_values_undo_cleared(); /* issue 1962 */
   undo_park_cleared(); /* issue 2008: a list put aside for this level or one below it is given up */
+  xctx->cut_undo_cur = -1; /* issue 2005: the place of a cut's step is not known any more */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;
@@ -10941,6 +10947,39 @@ void round_schematic_to_grid(double c_snap)
 /*                      2: save clipboard */
 /* issue 1975: it answers whether the file holds the selection (1), or could not be opened or
  * written in full (0, with the alert said): a cut asks before it deletes what it copied. */
+/* ISSUE 2005: IS THE CLIPBOARD STILL WHAT A CUT OF THIS SHEET WROTE? A paste declares nothing and
+ * is in no file until it is put down; a block that was CUT lives nowhere but in the clipboard, and
+ * the clipboard is one file for every xschem of the user, written over by the next Ctrl-c. So a
+ * paste whose source is the cut of this very sheet keeps what issue 1956 gave it (its third rule):
+ * it is declared and written while it hangs, at every door, and comes back put down. The cut notes
+ * the clipboard file as it left it (device, inode, size, time: backup_file_stamp()), how often
+ * this process has written the clipboard (a Ctrl-c in the same instant would leave the same
+ * time) and the sheet; merge_file() (paste.c) asks. The note does not outlive the clipboard being
+ * written again by anyone, another sheet in the window, or the block being put down. */
+static unsigned int clip_serial = 0;
+
+void clipboard_cut_note(void)
+{
+  if(!xctx) return;
+  xctx->cut_serial = clip_serial;
+  backup_file_stamp(clip_file, xctx->cut_stamp, S(xctx->cut_stamp));
+  my_strncpy(xctx->cut_sheet, xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "", S(xctx->cut_sheet));
+  xctx->cut_noted = xctx->cut_stamp[0] ? 1 : 0;
+  xctx->cut_undo_cur = xctx->no_undo ? -1 : xctx->cur_undo_ptr;
+}
+
+int clipboard_holds_this_cut(void)
+{
+  char now[128];
+  if(!xctx || !xctx->cut_noted || xctx->cut_serial != clip_serial) return 0;
+  if(strcmp(xctx->cut_sheet, xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "")) return 0;
+  /* `u` has taken the cut back: the block is on the sheet again, so a paste now is a copy of it
+   * (`U` makes the cut again, and the note with it) */
+  if(xctx->cut_undo_cur >= 0 && xctx->cur_undo_ptr < xctx->cut_undo_cur) return 0;
+  backup_file_stamp(clip_file, now, S(now));
+  return now[0] && !strcmp(now, xctx->cut_stamp);
+}
+
 int save_selection(int what)
 {
  FILE *fd;
@@ -11034,6 +11073,7 @@ int save_selection(int what)
    xunlink(name); /* issue 1975: a paste finds nothing, not a part of the selection */
    other_write_failed_alert(what == 1 ? "selection" : "clipboard", name);
  }
+ if(what != 1) ++clip_serial; /* issue 2005: the clipboard is no longer what a cut of before wrote */
  return ok;
 }
 

@@ -233,7 +233,13 @@ int set_modify(int mod)
       Tcl_DecrRefCount(saved);
     }
   }
-  if(!held && (mod == 0 || mod == 2)) xctx->backup_ahead = 0; /* nothing unsaved: nothing to hold */
+  if(!held && (mod == 0 || mod == 2)) {
+    xctx->backup_ahead = 0; /* nothing unsaved: nothing to hold */
+    /* issue 2005: nor a copy that a deselect left on the sheet (a save unselects, writes the
+     * sheet with that copy and then comes here): it is saved, so there is nothing left to
+     * declare (declare_paste_left_in_place(), callback.c). A copy still in hand keeps its note. */
+    if(!(xctx->ui_state & STARTMERGE)) xctx->merge_undeclared = 0;
+  }
   if(!held && (mod == 1 || (mod == 0  && xctx->prev_set_modify) || mod == -2)) {
     /*                Do not configure buttons if displaying in preview window */
     if(has_x && (xctx->top_path[0] == '\0' || strstr(xctx->top_path, ".x") == xctx->top_path)) {
@@ -7982,11 +7988,59 @@ static void restore_selection(double x1, double y1, double x2, double y2)
   bbox(END,0.0, 0.0, 0.0, 0.0);
 }
 
+/* ISSUE 2007: `u` (redo 0) AND `U` (redo 1) INSIDE A RUN OF WIRE PIECES STEP THE RUN ONE POINT.
+ * Before, `u` with a wire in hand took back the last piece put down and left the wire starting at
+ * the end of the piece that was gone. Now the piece goes and the wire in hand starts where that
+ * piece started; `U` makes the piece again and the wire starts at its end. Only while the step on
+ * top of the undo list is the run's own (xctx->wire_run_cur/head, noted by new_wire() below): with
+ * no piece of the run down, after something else moved the list, or with the undo switched off,
+ * this answers 0 and the caller gives the wire up (the `undo` arm of run_core(), scheduler.c).
+ * Returns 1 when the key is used up. */
+int wire_run_step(int redo)
+{
+  unsigned int ui2;
+  int lc, before;
+  if(!xctx || !(xctx->ui_state & STARTWIRE) || xctx->no_undo) return 0;
+  if(xctx->cur_undo_ptr != xctx->wire_run_cur || xctx->head_undo_ptr != xctx->wire_run_head) return 0;
+  if(!redo && xctx->wire_run_n <= 0) return 0;
+  if(redo && xctx->wire_run_n >= xctx->wire_run_top) return 0;
+  ui2 = xctx->ui_state2;
+  lc = xctx->last_command;
+  before = xctx->cur_undo_ptr;
+  new_wire(RUBBER|CLEAR, xctx->mousex_snap, xctx->mousey_snap); /* the band goes before the sheet is replaced */
+  pop_undo_keep_selection(redo, 1);
+  /* the pop ends in an unselect that can zero ui_state: the wire is still in hand */
+  xctx->ui_state |= STARTWIRE;
+  xctx->ui_state2 = ui2;
+  xctx->last_command = lc;
+  if(xctx->cur_undo_ptr == before) {
+    /* the list did not move (its oldest step was written over): the run cannot be stepped */
+    xctx->wire_run_n = xctx->wire_run_top = 0;
+    xctx->wire_run_x[0] = xctx->nl_x1; xctx->wire_run_y[0] = xctx->nl_y1;
+    xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
+    new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
+    return 0;
+  }
+  xctx->wire_run_n += redo ? 1 : -1;
+  xctx->nl_x1 = xctx->nl_x2 = xctx->mx_double_save = xctx->wire_run_x[xctx->wire_run_n];
+  xctx->nl_y1 = xctx->nl_y2 = xctx->my_double_save = xctx->wire_run_y[xctx->wire_run_n];
+  xctx->rubber_shown &= ~STARTWIRE;
+  xctx->wire_run_cur = xctx->cur_undo_ptr;
+  xctx->wire_run_head = xctx->head_undo_ptr;
+  new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap); /* the band from the new start to the pointer */
+  return 1;
+}
+
 void new_wire(int what, double mx_snap, double my_snap)
 {
   int modified = 0;
   double nl_xx1, nl_yy1, nl_xx2, nl_yy2;
   if( (what & PLACE) ) {
+    /* issue 2007: is the undo list still as this run last left it? (read before the push below) */
+    int run_was = (xctx->ui_state & STARTWIRE) != 0;
+    int run_holds = run_was && !xctx->no_undo && xctx->cur_undo_ptr == xctx->wire_run_cur &&
+                    xctx->head_undo_ptr == xctx->wire_run_head;
+    double run_x0 = xctx->nl_x1, run_y0 = xctx->nl_y1;
     if( (xctx->ui_state & STARTWIRE) && (xctx->nl_x1!=xctx->nl_x2 || xctx->nl_y1!=xctx->nl_y2) ) {
       xctx->push_undo();
       if(xctx->manhattan_lines & 1) {
@@ -8065,6 +8119,35 @@ void new_wire(int what, double mx_snap, double my_snap)
     if(!(xctx->ui_state & STARTWIRE) || modified) xctx->rubber_shown &= ~STARTWIRE;
     xctx->nl_x1 = xctx->nl_x2=mx_snap; xctx->nl_y1 = xctx->nl_y2=my_snap;
     xctx->ui_state |= STARTWIRE;
+    /* ISSUE 2007: THE RUN'S POINTS, for wire_run_step() above. A first click starts a run; a click
+     * that put a piece down adds the point the wire in hand now starts at, and cuts off what `U`
+     * could have made again of this run. A piece put down after something else moved the undo
+     * list (or with the undo off) starts the count afresh: the pieces before it are no longer
+     * known to be the steps on top of the list. */
+    if(!run_was) {
+      xctx->wire_run_n = xctx->wire_run_top = 0;
+      xctx->wire_run_x[0] = mx_snap; xctx->wire_run_y[0] = my_snap;
+      xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
+    } else if(modified) {
+      if(!run_holds) {
+        xctx->wire_run_n = 0;
+        xctx->wire_run_x[0] = run_x0; xctx->wire_run_y[0] = run_y0;
+      }
+      if(xctx->no_undo) {
+        xctx->wire_run_n = 0;
+        xctx->wire_run_x[0] = mx_snap; xctx->wire_run_y[0] = my_snap;
+      } else {
+        if(xctx->wire_run_n >= WIRE_RUN_MAX) { /* a very long run: its oldest point is forgotten */
+          memmove(xctx->wire_run_x, xctx->wire_run_x + 1, WIRE_RUN_MAX * sizeof(double));
+          memmove(xctx->wire_run_y, xctx->wire_run_y + 1, WIRE_RUN_MAX * sizeof(double));
+          xctx->wire_run_n--;
+        }
+        xctx->wire_run_n++;
+        xctx->wire_run_x[xctx->wire_run_n] = mx_snap; xctx->wire_run_y[xctx->wire_run_n] = my_snap;
+      }
+      xctx->wire_run_top = xctx->wire_run_n;
+      xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
+    }
     if(modified) set_modify(1);
   }
   if( what & END) {

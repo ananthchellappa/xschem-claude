@@ -17,6 +17,10 @@
 ##   that held the only copy of the work is deleted with no prompt ever shown.
 ##   THE FIX under test: xctx->pre_merge_modified, latched in merge_file() (paste.c) before the
 ##   first mutation, and both arms now do `if(!xctx->pre_merge_modified) set_modify(0);`.
+##   SINCE ISSUE 2005 the same rows are held another way: merge_file() declares nothing while the
+##   copy is in hand and abort_pending_merge() holds the declaration of its delete (while no other
+##   edit was declared since the arm: issue 0267's sequence test), so there is no flag to put
+##   back. The latch is still taken and no longer read. Only row A2's middle check moved.
 ##   The obvious save/restore idiom (the one the PLACEMENT arm uses) is WRONG here and section A5
 ##   is its witness: merge_file() ends with an unconditional set_modify(1), so a `save = modified`
 ##   read taken at abort time always sees 1 and would leave a CLEAN document dirty after every
@@ -211,11 +215,16 @@ foreach {form armv} {
   # A2 -- THE CONTROL that must stay 0. This is the ONLY case the old flat set_modify(0) was
   #       right about, and it is what makes A1 mean something: a fix that just wrote 1 everywhere
   #       (or the save/restore idiom the placement arm uses -- see the header) reddens exactly
-  #       here, because merge_file() ends with an unconditional set_modify(1).
+  #       here.
+  #       ISSUE 2005 moved the middle row. It read "arming dirties" (1): merge_file() ended with
+  #       an unconditional set_modify(1), so a copy that only hung on the pointer already had the
+  #       `*` and was written into the autosave file. A paste in hand declares nothing now; the
+  #       click that puts it down does (row A4). The flag after the cancel is 0 as before, and
+  #       now because nothing ever raised it.
   primed_doc_clean $form
   check "0244 A2 $form: doc clean before"   [xschem get modified] 0
   eval $armv
-  check "0244 A2 $form: arming dirties"     [xschem get modified] 1
+  check "0244 A2 $form: arming declares nothing (issue 2005)" [list [merging] [xschem get modified]] {1 0}
   xschem abort_operation
   check "0244 A2 $form: back to clean"      [xschem get modified] 0
   check "0244 A2 $form: survivors kept"     [xschem get wires] 2

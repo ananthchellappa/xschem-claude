@@ -16,8 +16,10 @@
 # src/scheduler.c).
 #
 #   P*  a paste given up: `u`, `U`; what could be redone before it; a paste put down
-#   T*  `t` with devices selected, Escape: the devices, the selection, the title, the
-#       autosave file, `u`; with nothing selected; on an edited sheet; a text put down
+#   T*  `t` with devices selected, Escape: the devices, the title, the autosave file, `u`
+#       (since issue 2006 `t` drops the selection when it starts, so nothing rides along and
+#       nothing is selected after Escape); with nothing selected; on an edited sheet; a text
+#       put down
 #   Y*  a symbol given up; a symbol put down
 #   G*  a pin of a form (of a symbol, of a schematic), a label of a form, a graph, an image
 #       and a screen grab (display only): given up by Escape, by `u` and by `U`, read after the
@@ -27,8 +29,9 @@
 #   H*  `u` pressed with a symbol, a text or a paste in hand: the thing in hand goes, no more
 #   Q*  a paste given up with `u`, and `U` pressed with a paste in hand: the copy is never put
 #       down by `U`, and what could be redone before Ctrl-v still can
-#   B*  the autosave file of a paste: none beside a sheet with no unsaved edit after the paste
-#       is given up (Escape, `u`, `U`), so the next start asks nothing; an edited sheet keeps it
+#   B*  the autosave file of a paste: none beside a sheet with no unsaved edit, with the copy
+#       in hand (issue 2005) and after the paste is given up (Escape, `u`, `U`), so the next
+#       start asks nothing; an edited sheet keeps it
 #
 # Seen red on the code before the cure: see the receipt
 # doc/claude/left_1915_batch/receipts/R8-U-fix.md.
@@ -59,7 +62,8 @@ proc clickat {x y} { press $x $y ; release $x $y }
 proc ukey {} { key 117 }
 proc Ukey {} { key 85 1 }
 proc esc {} { key 65307 }
-# the `t` key of the editor: Insert text WITHOUT unselecting, so the selection rides along
+# the `t` key of the editor (the text dialog is answered by a stand-in). Since issue 2006 it
+# drops the selection when it starts, as Tools > Insert text does: the text is placed alone
 rename enter_text enter_text_1977
 proc enter_text {args} { set ::tctx::retval HANDTEXT ; set ::props {} ; return }
 proc tkey {} { key 116 }
@@ -116,12 +120,12 @@ group T {
     start
     xschem select instance [idx R1] ; xschem select instance [idx RD]
     tkey ; hover 380 60
-    check "T0 R1 and RD selected, `t`, a text typed: the text is in hand, the two ride along" \
-        [list [xschem get texts] [lrange [selnames] 0 1] [xschem get lastsel] [expr {([xschem get ui_state] & 1024) != 0}]] {1 {R1 RD} 3 1}
+    check "T0 R1 and RD selected, `t`, a text typed: the text is in hand, alone (issue 2006)" \
+        [list [xschem get texts] [lsearch -all -inline -regexp [selnames] {^R}] [xschem get lastsel] [expr {([xschem get ui_state] & 1024) != 0}]] {1 {} 1 1}
     esc
     check "T1 Escape gives up the text and leaves the two devices on the sheet" \
         [list [xschem get texts] [has R1] [has RD] [xschem get instances]] {0 1 1 12}
-    check "T2 ...they are still selected, and nothing else is" [list [selnames] [xschem get lastsel]] {{R1 RD} 2}
+    check "T2 ...nothing is selected: `t` dropped the selection when it started (issue 2006)" [list [selnames] [xschem get lastsel]] {{} 0}
     check "T3 ...the title is clean and no autosave file was written" [list [xschem get modified] [file exists $::TBB]] {0 0}
     ukey
     check "T4 `u` then puts no text on the sheet and changes nothing" [seen] {12 3 0 0}
@@ -279,8 +283,8 @@ set RES  {^C \{devices/res\}}
 group B {
     start
     copy_paste
-    check "B0 a sheet just opened, a paste in hand: the autosave file is written, with the copy" \
-        [list [beside] [infile $RES]] {tb~.sch 3}
+    check "B0 a sheet just opened, a paste in hand: no autosave file is written and the title is clean (issue 2005)" \
+        [list [beside] [infile $RES] [xschem get modified]] {{} nofile 0}
     esc
     check "B1 Escape: the title is clean and NO autosave file stands beside the cell" [list [xschem get modified] [beside]] {0 {}}
     ukey ; Ukey

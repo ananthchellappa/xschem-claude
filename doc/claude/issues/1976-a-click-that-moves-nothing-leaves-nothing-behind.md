@@ -133,3 +133,4 @@ Escape's own teardown before the undo list moves (`undo_gives_up_gesture()`, the
    from another edit and step the wire back: more than the gate of this issue's second pass.
    The reader's offer: `u` there gives up the wire or the waiting move when the run has put
    nothing down, and steps the run back one point when it has; or leave it. A card.
+   **Built as issue 2007 (2026-12-08)**, the card answered `step`.

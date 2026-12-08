@@ -502,6 +502,9 @@ void merge_file(int selection_load, const char ext[])
     int got_mouse, generator = 0;
     int rubber = 1;
     int pf;   /* issue 0265: xctx->paste_from for THIS merge, saved across the teardowns below */
+    int in_hand = 0; /* issue 2005: 1 = nothing is declared here (see the end of this function) */
+    unsigned int id_inst = 0, id_text = 0, id_gfx = 0, id_wire = 0; /* issue 2005: the id counters before the load */
+    int is_cut = 0; /* issue 2005: this paste is the cut of this very sheet (clipboard_holds_this_cut(), save.c) */
 
     rubber = !(selection_load & 8);
     selection_load &= 7;
@@ -628,9 +631,23 @@ void merge_file(int selection_load, const char ext[])
       * abort_placement_preview() does set_modify(save) -- so the order is not load-bearing yet,
       * but it stays correct if it ever stops being neutral). */
      xctx->pre_merge_modified = xctx->modified;
+     /* issue 2005: asked before the paste's own step is taken: the answer reads where the undo list stands */
+     is_cut = (selection_load == 2) && clipboard_holds_this_cut();
      undo_gesture_note(GEST_UNDO_PASTE); /* issue 1977: a paste given up takes this step back */
      xctx->push_undo();
      unselect_all(1);
+     /* issue 2005: what is loaded below is the paste's own and is IN HAND until it is put down.
+      * The creator's note (issue 1956) says so to the stamp taken below, so that a write that
+      * leaves the sheet leaves the copy out, as it leaves out a text in hand (in_hand_begin(),
+      * save.c). Nothing of the sheet has an id above this note. */
+     /* ...BUT NOT A BLOCK THAT WAS CUT FROM THIS SHEET: it lives nowhere but in the clipboard,
+      * which the next Ctrl-c of any xschem writes over. Such a paste is as every paste was before
+      * issue 2005: declared at Ctrl-v, written while it hangs (the autosave file, the way down,
+      * `xschem backup write`: issue 1956's third rule) and back put down after a look into a
+      * block. It takes no creator's note, so nothing of it is ever left out. */
+     if(is_cut) xctx->create_base_valid = 0; else placement_creates();
+     id_inst = xctx->inst_id_counter; id_text = xctx->text_id_counter;
+     id_gfx = xctx->gfx_id_counter; id_wire = xctx->wire_id_counter;
      old=xctx->instances;
      /* cross-view paste: fresh state per merge; mode arms only if the clipboard's
       * view marker (read in the '#' case below, always before object records)
@@ -804,6 +821,11 @@ void merge_file(int selection_load, const char ext[])
        xctx->mousex_snap = xctx->mx_double_save;
        xctx->mousey_snap = xctx->my_double_save;
        if(rubber) move_objects(RUBBER,0,0,0);
+       if(!is_cut) {
+         in_hand = 1; /* issue 2005: the copy is in hand, not put down */
+         xctx->merge_undeclared = 1; /* ...and undeclared: see declare_paste_left_in_place(), callback.c */
+       }
+       xctx->merge_is_cut = is_cut;
      }
      else {
        /* nothing merged (empty file / empty clipboard): move_objects(START) early-returned,
@@ -813,12 +835,34 @@ void merge_file(int selection_load, const char ext[])
         * later ESC would delete(1) whatever selection exists. */
        xctx->ui_state &= ~STARTMERGE;
        clear_placement_preview(); /* issue 0244 part B: nothing merged, so nothing to name */
+       /* issue 2005: nothing came with the paste (an empty clipboard, a file with no object: no
+        * id was given out since the load began), so the sheet is what it was: the step taken
+        * above goes and nothing is declared below */
+       if(xctx->inst_id_counter == id_inst && xctx->text_id_counter == id_text &&
+          xctx->gfx_id_counter == id_gfx && xctx->wire_id_counter == id_wire) {
+         undo_gesture_drop(GEST_UNDO_PASTE);
+         in_hand = 1;
+       }
      }
     } else {
       dbg(0, "merge_file(): can not open %s\n", name);
       xctx->paste_from = 0;
+      in_hand = 1; /* issue 2005: nothing was read, so nothing was changed */
     }
+    /* ISSUE 2005 -- A PASTE DECLARES NOTHING UNTIL THE COPY IS PUT DOWN. This was a flat
+     * set_modify(1): at Ctrl-v, with the copy still on the pointer, the title got its `*` and the
+     * autosave file was written with the copy in it. If xschem ended there, the next start
+     * offered the copy back, put down, for a sheet that had no edit; and after `Cancel` at
+     * "Recover unsaved changes?" a Ctrl-v wrote over the earlier session's file, also when the
+     * paste was then given up. Now the copy in hand is as a text or a symbol in hand: the flag,
+     * the title and the autosave file are left alone (the declaration is HELD, issue 1716; the
+     * held call still flushes the floater and annotation caches for the redraw). The click that
+     * puts the copy down declares the edit (the accept arm of move_objects(END), move.c), and a
+     * paste that is given up leaves the flag and the file exactly as they were
+     * (abort_pending_merge(), callback.c). */
+    if(in_hand) xctx->modify_hold++;
     set_modify(1);
+    if(in_hand) xctx->modify_hold--;
     /* ISSUE 0267 -- latch the modify SEQUENCE the pending paste leaves behind, AFTER this
      * function's own set_modify(1) above, so it records "nobody has claimed a modification since
      * the arm". abort_pending_merge() (callback.c) restores xctx->pre_merge_modified only while the

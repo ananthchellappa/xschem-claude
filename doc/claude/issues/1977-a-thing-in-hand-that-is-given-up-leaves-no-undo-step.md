@@ -58,12 +58,16 @@ cards' own steps, from the user's start line on a copy of the bandgap bench:
 - **Escape after `t` gives up the text only.** The devices that were selected before `t` stay
   on the sheet, where they were, and are still selected. The same for a screen grab with
   devices selected.
+  **Changed by issue 2006 (2026-12-08):** `t`, the context menu's `Insert text` and a screen
+  grab drop the selection when they start, so the devices are not selected after Escape.
 - **A thing given up writes nothing and leaves the title as it was.** A text, a symbol, a pin,
   a label, a graph, an image or a screen grab given up on a sheet with no unsaved edit leaves
   no autosave file; one that is there is not written again. **A paste given up on a sheet
   with no unsaved edit leaves no autosave file either** (it is written while the copy is in
   hand, and removed when the paste is given up), so the next start asks nothing. On a sheet
   WITH unsaved edits the file stays and holds the edits, without the copy.
+  **Changed by issue 2005 (2026-12-08):** no file is written while the copy is in hand, so
+  none is removed either.
 - **A thing that is put down is one undo step:** one `u` takes it away, one `U` puts it back.
   That is new for a graph and an image, which had no step.
 - **A screen grab asked for with a thing in hand** (a symbol, a paste, a pin of a form): the
@@ -159,3 +163,5 @@ again (`select_placement_riders()`).
    this issue only takes the last trace away, a file that no longer held it. A cure is not
    small: the paste's write would have to wait until the copy is put down, and that runs into
    issue 0244's rows on the paste's flag. Not built; a card.
+   **Built as issue 2005 (2026-12-08):** a copy in hand declares nothing, and a paste that is
+   given up leaves the earlier session's file as it was.

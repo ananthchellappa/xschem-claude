@@ -231,6 +231,7 @@ typedef int Tcl_Size;
 
 /*  possible states, encoded in global 'ui_state' */
 #define STARTWIRE 1U
+#define WIRE_RUN_MAX 256    /* issue 2007: the points of one run of wire pieces that `u` can step back */
 #define STARTRECT 2U
 #define STARTLINE 4U
 #define SELECTION 8U        /*  signals that some objects are selected. */
@@ -2099,6 +2100,15 @@ typedef struct {
   int gest_undo_kind, gest_undo_cur, gest_undo_head, gest_undo_tail;
   int gest_undo_gave;    /* set by undo_gesture_drop() when it put the list back: lets the `u` and
                        * `U` keys know that giving the thing up was the whole undo (scheduler.c) */
+  /* ISSUE 2007: THE RUN OF A WIRE THAT IS BEING DRAWN, SO THAT `u` CAN STEP IT BACK ONE POINT.
+   * wire_run_x/y[i] is where the wire in hand starts when i pieces of this run are down ([0] is
+   * the first click); wire_run_n is how many are down now, wire_run_top how many the run knows
+   * (the ones from wire_run_n up were stepped back and `U` can make them again).
+   * wire_run_cur/head is the undo list as the run last left it: while it still reads so, the
+   * step on top of the list is the run's own last piece and nothing else has moved the list.
+   * Written by new_wire() at every click of a run, read by wire_run_step() (actions.c). */
+  int wire_run_n, wire_run_top, wire_run_cur, wire_run_head;
+  double wire_run_x[WIRE_RUN_MAX + 1], wire_run_y[WIRE_RUN_MAX + 1];
   unsigned int preview_modify_seq; /* ISSUE 1956: modify_seq as it stood when preview_sel was stamped
                        * (stamp_placement_preview(), select.c). While it still matches, no edit
                        * was declared since the thing was taken in hand, so no write of an edit
@@ -2182,6 +2192,23 @@ typedef struct {
                                 * opened it -- read by the drop logger (callback.c
                                 * end_move_copy_logged) to record `xschem paste ... -file {f}`
                                 * for non-clipboard merges (issue 0069) */
+  int merge_is_cut;       /* ISSUE 2005: the paste in hand is the cut of this very sheet (merge_file(),
+                           * paste.c; clipboard_holds_this_cut(), save.c): it is declared and written
+                           * while it hangs, as every paste was before that issue, because a cut
+                           * block lives nowhere else. Read by abort_pending_merge() (callback.c). */
+  int cut_noted;          /* ISSUE 2005: the note a cut takes of the clipboard it wrote (clipboard_cut_note()) */
+  unsigned int cut_serial;
+  int cut_undo_cur;       /* ...and where the undo list stood right after the cut's step: below it, `u`
+                           * has taken the cut back and a paste is a copy; -1 = not known (the list
+                           * was emptied by a load: the block is still cut, the note stands) */
+  char cut_stamp[128];
+  char cut_sheet[PATH_MAX];
+  int merge_undeclared;   /* ISSUE 2005: 1 while a copy is in hand after a paste and nothing has been
+                           * declared for it (merge_file(), paste.c). Taken off when the copy is put
+                           * down (move_objects(END)) or given up (abort_pending_merge()). If it
+                           * still stands when the paste's bit is gone, a deselect left the copy on
+                           * the sheet: callback() then declares it (declare_paste_left_in_place(),
+                           * callback.c). */
   int pre_merge_modified; /* ISSUE 0244: xctx->modified as it was BEFORE the pending STARTMERGE,
                            * latched by merge_file() (paste.c) and read by abort_operation()'s two
                            * merge arms (callback.c) to decide whether cancelling the paste may
@@ -3530,6 +3557,10 @@ extern void abort_operation(int deselect);
  * seized `.drw <Key-Escape>` can forward to it (`xschem escape`) instead of swallowing Escape.
  * NOT the same teardown as abort_operation() -- see the comment in callback.c. */
 extern void escape_terminal(void);
+extern void escape_gesture(void); /* issue 2007: what Escape gives up, and no more */
+extern void escape_gesture_keeping_selection(void); /* issue 2007: the same for `u`: the selection stays */
+extern void placed_alone(void); /* issue 2006: a text and a screen grab drop the selection when they start */
+extern int paste_in_hand_given_up(void); /* issue 2005: Delete and Ctrl-x with a paste in hand */
 extern void enter_deselect_mode(void);
 extern void draw_crosshair(int what, int state);
 extern void start_line(double mx, double my);
@@ -4053,6 +4084,7 @@ extern void view_unzoom(double z);
 extern void view_zoom(double z);
 extern void draw_stuff(void);
 extern void new_wire(int what, double mx_snap, double my_snap);
+extern int wire_run_step(int redo); /* issue 2007: `u` and `U` inside a run of wire pieces */
 extern void new_line(int what, double mx_snap, double my_snap);
 extern void new_arc(int what, double sweep, double mousex_snap, double mousey_snap);
 extern void arc_3_points(double x1, double y1, double x2, double y2, double x3, double y3,
@@ -4517,6 +4549,8 @@ extern Node_hashentry
 /* extern void insert_missing_pin(); */
 extern void round_schematic_to_grid(double cadsnap);
 extern int save_selection(int what); /* issue 1975: 1 written, 0 not (said) */
+extern void clipboard_cut_note(void);      /* issue 2005: a cut notes the clipboard it wrote */
+extern int clipboard_holds_this_cut(void);  /* issue 2005: is a paste now the cut of this sheet? */
 extern void print_vhdl_signals(FILE *fd);
 extern void print_verilog_signals(FILE *fd);
 extern void list_nets(char **result);

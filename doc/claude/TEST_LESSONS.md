@@ -1306,6 +1306,22 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (`"m=2*\\\{N"` writes the file's `\{`): with two, the brace counts for the enclosing
   `if {[catch {` block and the suite does not parse (`missing close-brace` at the `source`,
   no row runs). `info complete` on the file's text shows it before the run.
+- **A row that reads where the next piece of wire starts must turn a corner.** With
+  `autotrim_wires` on (the user's form) two pieces in one line are merged into one wire at the
+  click, so `{700 -300 700 -200}` then `{700 -200 700 -100}` reads as one wire from -300 to
+  -100, the same whether the second piece started at the right point or not. And a list of
+  wire coordinates sorted with `lsort` is sorted as text (`-200` before `-300`): compare the
+  whole sorted list, never `lindex ... end` (rows W-14 of `test_u_steps_a_wire_run_2007`,
+  issue 2007).
+- **`xschem select instance` alone leaves the editor's selection list not rebuilt**: an
+  `unselect_all()` that follows without a query in between finds "nothing selected" and
+  leaves the objects selected. A row about what a key does to the selection selects with a
+  click, as a hand does: row K1 of `test_u_steps_a_wire_run_2007`, written with `xschem
+  select instance`, was green on the code before its repair (issue 2007).
+- **`return` inside a probe's `after` script that is wrapped in `catch` reads as an error**
+  (code 2) with an empty message and whatever `$::errorInfo` held before: a probe said
+  `PROBE-ERR` with a git message of an earlier, caught call of the product. Set a flag instead
+  of returning (the rehearsal probe of issue 2005).
 
 ## 5. Registration, gates and flakes
 

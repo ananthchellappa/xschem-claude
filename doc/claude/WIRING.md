@@ -153,6 +153,22 @@ first (it's built only there).
   `U` alike. So ABORT can now be reached from a KEY in mid-drag with the button still held; the
   release that follows finds no move and does nothing (rows U5, U6). Before, the pop ran over
   the half-made gesture and saved the mid-move sheet as the step to redo.
+- **`u` inside a run of wire pieces steps the run one point; with nothing of the run down it
+  gives the wire up (issue 2007).** `new_wire()` (actions.c) notes at every click of a run the
+  point the wire in hand starts at (`xctx->wire_run_x/y[]`, `wire_run_n`, `wire_run_top`) and
+  the undo list as the run leaves it (`wire_run_cur`, `wire_run_head`). `wire_run_step(redo)`
+  pops the list as the key always did and moves `nl_x1/nl_y1` (and the constraint anchor
+  `mx_double_save/my_double_save`) to the noted point, only while the list still reads as the
+  run left it; `U` steps forward the same way. The pop ends in an unselect that can zero
+  `ui_state`: the step puts `STARTWIRE`, `ui_state2` and `last_command` back. Where it cannot
+  step, `undo_gives_up_wire_or_waiting()` (scheduler.c) gives up a wire, a wire command that
+  waits for its first click (`MENUSTART` with `MENUSTARTWIRE`) and a waiting move or copy
+  (`MENUSTARTMOVE`, `MENUSTARTCOPY`) through `escape_gesture()` (callback.c: Escape without
+  `tclstop`; for `u` without the deselect of `escape_deselects`:
+  `escape_gesture_keeping_selection()`). A line (`STARTLINE`) and the shapes are NOT on this
+  road. Rows:
+  `tests/headless/test_u_steps_a_wire_run_2007.tcl`. A row that reads where the next piece
+  starts must turn a corner: with `autotrim_wires` two pieces in one line are merged.
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
   `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.
 - Mid-drag transforms: ALT-R = `ROTATE|ROTATELOCAL` (callback.c:5100), Shift-R = `ROTATE`,
@@ -229,6 +245,17 @@ inverse-ROTATION fallback assumes the global pivot and is wrong under rotateloca
 ---
 
 ## 3. Master END pipeline (`move_objects`, `(what&END)||commit_now`, move.c:6154-7137)
+
+**A move is ended only by END or ABORT, never by a deselect.** `unselect_all()` zeroes
+`ui_state` wholesale when something is selected, and a move under way always has something
+selected: an unselect in mid-gesture leaves the half-made move on the sheet (the device where
+the pointer was, the short wires of `connect_by_kissing()`, the live fluid steps), and this
+pipeline (its checks, its refusal, its declaration) never runs for it. A door that drops the
+selection to place something alone therefore gives the gesture up FIRST: `placed_alone()`
+(callback.c; the `t` key, the context menu's `Insert text`, the screen grab) calls
+`abort_operation(0)` while `STARTMOVE|STARTCOPY` is set, then unselects (issue 2006; rows E, F, D
+of `tests/headless/test_text_placed_alone_2006.tcl`). With the button still held, the release
+that follows finds no move and does nothing, as after `u` in mid-drag.
 
 Outer scaffold: `for(attempt=0..2)` × `for(leg=0..nlegs-1)`.
 - `leg_snap` P2 safety net armed on **four** branches (all fluid+stretch+ortho):
@@ -520,6 +547,31 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     a step that holds the thing that was given up, and `u` puts it on the sheet. A placement's
     note dies with its stamp (`clear_placement_preview()`), so a thing put down keeps its step.
     A new arm that pushes: note before the push, or its Escape leaves a step.
+    **A paste declares nothing until it is put down (issue 2005).** `merge_file()` holds its
+    `set_modify(1)` while the copy is in hand (`xctx->modify_hold`), `abort_pending_merge()`
+    holds the declaration of its delete while nobody else declared an edit since the arm
+    (`seq == xctx->merge_modify_seq`), and the accept arm of `move_objects(END)` declares the
+    edit of the put-down. The paste takes the creator's note (`placement_creates()`), so
+    `in_hand_begin()` (save.c) leaves the copy out of a write that leaves the sheet. A teardown
+    that restores the flag or removes the autosave file after a paste is wrong now: nothing
+    was declared, so there is nothing to put back.
+    A paste in hand is always selected, so a bare `unselect_all()` drops `STARTMERGE` and
+    leaves the copy on the sheet (ungated on purpose, issues 0123, 0262): that copy is declared
+    at the entry of the next `callback()` (`declare_paste_left_in_place()`, on the note
+    `xctx->merge_undeclared`), never inside `unselect_all()` (nor at the `unselect_all` verb:
+    the form's way down unselects and descends in one step, and the copy must stay out of
+    that write), whose bracketed callers put
+    `ui_state` back. `set_modify()` takes the note off when it clears the flag with no paste
+    in hand: a save unselects, writes the sheet with that copy and comes there.
+    **A paste that is the CUT of this sheet is the exception** (`clipboard_cut_note()` at the
+    three doors of a cut, `clipboard_holds_this_cut()` in `merge_file()`, `xctx->merge_is_cut`):
+    the block lives nowhere but in the clipboard, which the next Ctrl-c of any xschem writes
+    over, so it is declared at Ctrl-v and written while it hangs, and `abort_pending_merge()`
+    restores for it what it restored before issue 2005. The cut also notes where the undo
+    list stood after its step (`xctx->cut_undo_cur`): below it (`u` took the cut back) a paste
+    is a copy again; a load that empties the list sets it to "not known". Delete, Ctrl-x and the `delete` and
+    `cut` verbs with a paste in hand are the give-up (`paste_in_hand_given_up()`), not a
+    declared `delete(1)` of the selection.
 17. **`sel_array` is NOT the delete set.** `rebuild_selected_array()` admits any object with a
     non-zero `sel`, but `delete()` (and `delete_wires`, `del_rect_line_arc_poly`) removes only
     `sel == SELECTED` **exactly**. A stretch box-select marks a wire/line `SELECTED1`/`SELECTED2`

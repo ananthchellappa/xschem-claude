@@ -146,7 +146,8 @@ proc lines {} {
     }
     return [lsort $o]
 }
-# the `t` key of the editor: Insert text WITHOUT unselecting, so the selection rides along
+# the `t` key of the editor. Since issue 2006 it drops the selection when it starts, so the
+# text is in hand alone; the form's road (which selects the block itself) still goes down
 proc tkey {} { xschem callback .drw 2 400 300 116 0 0 0 }
 proc ekey {} { xschem callback .drw 2 400 300 101 0 0 0 }
 rename enter_text enter_text_1956
@@ -198,10 +199,10 @@ group RD {
     if {!$CANKEY} {
         puts "skip: RD1 to RD6 the `t` key (a key press needs a display on this arm)"
     } else {
-        check "RD1 `t` with the block selected, `xschem descend` typed: down into the block; the file holds every object of before and no text in hand; the sheet after the way back is the sheet of before" \
-            [ride text x1 typed] {1 1 1 1 1}
+        check "RD1 `t` with the block selected, `xschem descend` typed: `t` dropped the selection (issue 2006), so nothing is selected to go down into: the sheet is not left and the file is as it was" \
+            [ride text x1 typed] {1 0 0 1 -}
         check "RD2 the same through the form `Descend into x1` (its road)" [ride text x1 form] {1 1 1 1 1}
-        check "RD3 the same through the key `e`" [ride text x1 key] {1 1 1 1 1}
+        check "RD3 the same through the key `e`: not down, the file as it was" [ride text x1 key] {1 0 0 1 -}
         check "RD4 `t` with the block selected, the write that leaves the sheet: every object of before, no text in hand" \
             [ride text x1 write] {1 1 0 1 -}
         check "RD5 `t` with several objects selected (two devices and the block), the write that leaves the sheet" \
@@ -230,7 +231,13 @@ group RD {
 rename enter_text {}
 rename enter_text_1956 enter_text
 
-# A PASTE IN HAND IS THE USER'S OWN MATERIAL: written at every door, as before issues 1951 and 1952
+# A COPY IN HAND IS LEFT OUT TOO (issue 2005; every paste was written at every door, issue
+# 1956's third rule): a copy that hangs on the pointer is in no file and is not on the sheet
+# after the way back; the original stands. A block that was CUT from this sheet keeps the rule
+# as it was: it lives nowhere but in the clipboard, which the next Ctrl-c writes over, so it is
+# written at every door and is on the sheet, put down, after the way back (M4 to M8).
+# The rows read: in hand; the door's answer; down; blocks in the file; devices on the sheet
+# after the way back, against the count with the paste in hand; the `*` (the edit made first).
 proc pasted {cut door} {
     global scratch
     fresh
@@ -254,11 +261,11 @@ proc pasted {cut door} {
     return [list $hand $r $down $blkfile [expr {[xschem get instances] - $want}] [xschem get modified]]
 }
 group M {
-    check "M1 a copy of the block in hand as a paste, `xschem descend` typed: written, and on the sheet after the way back" \
-        [pasted 0 typed] {1 1 1 2 0 1}
-    check "M2 ...the form's road" [pasted 0 form] {1 1 1 2 0 1}
-    check "M3 ...the write that leaves the sheet holds it" [pasted 0 write] {1 1 0 2 0 1}
-    check "M4 THE BLOCK CUT and in hand as a paste, `xschem descend` typed: the block is on the sheet after the way back" \
+    check "M1 a copy of the block in hand as a paste, `xschem descend` typed: down into it; the copy is NOT written, and not on the sheet after the way back" \
+        [pasted 0 typed] {1 1 1 1 -1 1}
+    check "M2 ...the form's road" [pasted 0 form] {1 1 1 1 -1 1}
+    check "M3 ...the write that leaves the sheet does not hold it; it is still in hand" [pasted 0 write] {1 1 0 1 0 1}
+    check "M4 THE BLOCK CUT from this sheet and in hand as a paste, `xschem descend` typed: written, and on the sheet after the way back (issue 1956's rule, kept for a cut)" \
         [pasted 1 typed] {1 1 1 1 0 1}
     check "M5 ...the form's road" [pasted 1 form] {1 1 1 1 0 1}
     check "M6 ...the write that leaves the sheet holds the block" [pasted 1 write] {1 1 0 1 0 1}
@@ -267,6 +274,19 @@ group M {
     } else {
         puts "skip: M7 the key `e` with a paste in hand (a key press needs a display)"
     }
+    # the block cut and in hand, a look into it by the form's road, a device COPIED below (the
+    # clipboard no longer holds the block), back up: the block must be on the sheet
+    fresh
+    edit
+    xschem unselect_all ; xschem select instance [idx x1]
+    xschem cut ; xschem paste
+    set into [xschem getprop instance [expr {[xschem get instances] - 1}] name]
+    set r [hi_descend_current $into [list schematic schematic [file join $scratch blk.sch]] 1 edit]
+    set down [expr {[xschem get currsch] > 0}]
+    xschem unselect_all ; xschem select instance 0 ; xschem copy ; xschem unselect_all
+    if {$down} { xschem go_back }
+    check "M8 the block cut and in hand, a look into it, a device copied below, back up: the block is on the sheet and in the autosave file" \
+        [list $down [xschem get instances] [has $into] [infile $::BLK] [xschem get modified]] {1 12 1 1 1}
 }
 
 group K {

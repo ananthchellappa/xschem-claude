@@ -39,6 +39,11 @@ Suite: `tests/headless/test_in_hand_not_written_at_the_way_down_1956.tcl` (regis
 3. **A paste in hand, a move and a copy under way are the user's own material** (a block that
    was cut lives only in its paste): they are written as before issues 1951 and 1952, at every
    door, and a paste in hand comes back put down.
+   **Changed by issue 2005 (2026-12-08) for a COPY:** a copy that hangs on the pointer is
+   left out of the write that leaves the sheet, as a text in hand is, and is not on the sheet
+   after the way back (the original stands). A block that was CUT from this sheet keeps this
+   rule: it is written at every door and comes back put down. And since issue 2006 the `t`
+   key drops the selection when it starts, so nothing rides along with a text any more.
 4. **The raw line is not said where the sentence was said.** After one of the three refusals
    that have a sentence of their own (the autosave off, the file not writable, another
    session's file) the dialog's road says nothing more. Every other refusal (a press on a
@@ -69,7 +74,8 @@ steps of the lost block, after the repair: see the receipt ("Runs", `W2`).
 | a block's symbol | `e`, the form, `xschem descend` typed | every object of before, not the symbol | the sheet of before; `u` twice changes nothing |
 | a text, the block (or several objects) selected before `t` | `e`, the form, `xschem descend` typed, `xschem backup write` | every object of before, the selected ones included, not the text | the sheet of before, the block on it |
 | a pin | `xschem backup write`; the form's road | every object of before, not the pin | the sheet of before |
-| a paste (a copy, or a block that was cut) | `e`, the form, `xschem descend` typed, `xschem backup write` | the paste, as before issues 1951 and 1952 | the paste put down; a cut block is on the sheet |
+| a block that was cut from this sheet, in hand as a paste | `e`, the form, `xschem descend` typed, `xschem backup write` | the block, as before issues 1951 and 1952 | the block put down on the sheet |
+| a copy in hand as a paste (since issue 2005) | the same | every object of before, not the copy | the sheet of before; the original stands |
 | a wire being drawn, a move, a copy under way | `xschem backup write` | as before: they are not on the sheet's list (or stand at their old place) until their end | unchanged |
 
 ## The cause

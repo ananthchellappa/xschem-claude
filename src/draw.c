@@ -362,6 +362,7 @@ int grabscreen(const char *win_path, int event, int mx, int my, KeySym key,
        * the four arms that never unselect_all(), so before the gate the merged objects were simply
        * folded into the stamp below and dropped with the image. GUI-only, proved by code. */
       leave_merge_for("Screen grab");
+      placed_alone(); /* issue 2006: the selection is dropped when the picture is taken in hand */
       /* issue 1977 (second pass): the grab's undo step, noted, so that a grab that is GIVEN UP
        * takes it back (abort_placement_preview(), callback.c); a grab put down keeps it as its
        * own step. What is created below is the grab's; the selection that rides along with it
