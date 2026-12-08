@@ -9428,8 +9428,26 @@ proc backup_offer_at_launch {{command 0}} {
   if {[info exists ::cli_opt_filename]
       && [string tolower [file extension $::cli_opt_filename]] eq {.tcl}} { return 0 }
   backup_offer_launch_note
+  # is there a file to ask about at all? (by name, as backup_offer_launch_now looks for the
+  # other windows.) While there is and the question has not been answered, the start's own
+  # windows that come by a timer wait for it: backup_offer_launch_pending
+  unset -nocomplain ::backup_offer_launch_done ::backup_offer_launch_due
+  foreach e $::backup_offer_launch_sheets {
+    set f [lindex $e 1]
+    if {$f eq {}} continue
+    set b "[file rootname $f]~[file extension $f]"
+    if {![file exists $b]} continue
+    if {[file exists $f] && [file mtime $f] >= [file mtime $b]} continue
+    set ::backup_offer_launch_due 1
+  }
   after 300 [list backup_offer_launch_show 0]
   return 1
+}
+# 1 while the start line's offer has a file to ask about and its question has not been asked
+# and answered (or given up). Asked by the tip of the day (startup_quiz::launch_show), which
+# comes by a timer of the start too and must not come over the box.
+proc backup_offer_launch_pending {} {
+  return [expr {[info exists ::backup_offer_launch_due] && ![info exists ::backup_offer_launch_done]}]
 }
 # The start line's sheets: {window sheet} for what every window or tab shows now.
 proc backup_offer_launch_note {} {

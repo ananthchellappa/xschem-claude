@@ -3,6 +3,101 @@
 Seventh round, item F. Copy `/home/analog/g7f` at `ec5d5d852`, nothing committed. Probes, logs:
 `/home/analog/gbs15/R7/F/`. Both issue numbers are used.
 
+## FOURTH PASS (after the landing: the `Tip of the day` came up over the box): what it changed, by full name
+
+Copy `/home/analog/g7f`, a new clone at `b1f10213f` (the round merged), nothing committed. Probes,
+logs, pictures: `/home/analog/gbs15/R7/F/p4/`. No C change: the binary is the one built at
+`b1f10213f`.
+
+- `src/startup_quiz.tcl`: `startup_quiz::launch_show` (it waits, uncounted, while a dialog holds
+  a grab or the start line's offer is pending; the tries are counted only for a main window that
+  is not on screen yet).
+- `src/xschem.tcl`: `backup_offer_at_launch` (it notes whether a file is due:
+  `::backup_offer_launch_due`); added `backup_offer_launch_pending`.
+- `doc/claude/specs/startup_quiz.md`: the sentence on when the window appears.
+- `tests/headless/test_file_doors_ask_1959.tcl`: band T (rows T1 to T5).
+- Issue 1959 (one paragraph, Open 11). The quiz bank says nothing about when the tip comes: not
+  changed.
+
+**What decided the order before.** Two timers of the start. The offer: `backup_offer_at_launch`
+schedules `backup_offer_launch_show` at 300 ms; it waits for the main window on screen, for no
+grab and for nothing in hand. The tip: `startup_quiz::at_launch` schedules
+`startup_quiz::launch_show` at 400 ms; it waited for the main window and for no grab, 25 tries
+of 200 ms, and then showed the tip anyway. With the main window up in time the box came first
+and held the grab; five seconds later the tip's tries ran out and it came up over the box. With
+the main window late, whichever timer fired first after it was on screen came first.
+
+**What decides it now.** `Tcl_AppInit()` calls the tip's `at_launch` and then
+`backup_offer_at_launch`, both before any timer runs. The offer notes whether an autosave file
+that can count stands beside a sheet of the start line; `backup_offer_launch_pending` is 1 from
+then until the question was asked and answered (or given up after ten seconds with something
+in hand). `startup_quiz::launch_show` does not show the tip while that is 1, nor while any
+dialog holds a grab, and does not count those waits. So with a file due the offer is always
+first and the tip comes after the answer; with no file due nothing holds the tip back.
+
+**The other windows the start opens by itself in the user's form**: the Command window (lowest
+in the stacking order); the Library Manager, opened inside `Tcl_AppInit()` before any timer (the
+box is raised above it since the second pass); the tip (above). The rc's alert `Unable to open
+file` (a sheet named on the start line that has no file; put up at idle, holds no grab) comes
+before the box, and the box is raised above it: not driven. I searched `Tcl_AppInit()` and
+`cadence::open_launch_sheet` for timers, not every file the rc sources.
+
+**The other doors of the offer (point 2).** The tip is scheduled only at a start, so it can be
+due while a box of File > `Open` waits only in the first seconds of a session. The cure is
+general for that: the tip waits while ANY dialog holds a grab, however long (row T5: the offer
+at File > `Open`, the tip due under it). What else that changes: at a start, a dialog that
+holds a grab for more than five seconds (the `Already open` question, a Tk error box, a posted
+menu) is no longer covered by the tip; the tip comes when it is closed, and a grab that never
+ends keeps the tip away for that session. Listed as Open 11 of issue 1959.
+
+**Rows, and how each was seen red.** The suite run against the Tcl of `b1f10213f` as the share
+directory (`p4/share_old`: `git show HEAD:src/xschem.tcl` and `HEAD:src/startup_quiz.tcl`
+beside links to the other files of `src/`; the same binary), `p4/red-T-disp.log`: T2, T3, T4,
+T5 red, each reading `{1 0 1}` (the tip on screen while the box waits; the box not the topmost;
+the box whole on the screen), T1 green. The rows use the product's own box and the product's
+own tip, switched on for these rows alone (`::startup_quiz 1`, the start made a hand's by
+`as_hand_launch`: the suites run as `--pipe` sessions, in which the tip declines).
+- T1 no autosave file: the offer has nothing due and the tip comes. Its time is printed as a
+  note: 446 ms after the start on the Tcl of `b1f10213f`, 452 ms now.
+- T2 a newer autosave file, the box left waiting 6.5 s (longer than the tip's old patience):
+  no tip, the box on top and whole (its question, its text, its three buttons inside the
+  screen); after Cancel the tip comes, the file is left.
+- T3, T4 the same answered Yes and No after 2.5 s, with the tip's patience cut to 0.8 s for
+  these two rows (`startup_quiz::launch_tries 4`) so that they need no long wait.
+- T5 the offer at File > `Open`, the tip due under that box.
+
+**In the user's form** (`p4/start.sh`: `run.sh`'s exec line through `gated_xschem.sh` on a
+private Xvfb with openbox; HOME a fresh copy of the rehearsal's copy of the user's settings; a
+scratch copy of the workarea `p4/wa`; the driver `p4/tip.tcl` read from the rc of that HOME, no
+`--command`; `p4/look-tip.log`):
+- 1366x768, Cancel: the box at 523,288..890,763 after waiting 6.5 s, the tip not on screen,
+  stacking `.ciw . .libmgr .__tk__messagebox`, the Library Manager at 1,52..761,512; the tip
+  103 ms after the answer at 399,358..1012,763. Picture `p4/shots/s1366cancel.png`.
+- 1920x1080, Yes: the box at 1077,382..1444,857, the tip not on screen, the same stacking; the
+  tip 51 ms after the answer; the bench with its `*`. Picture `p4/shots/s1920yes.png`.
+- Both looks were run twice: the first time my scratch workarea had no link to
+  `xschem_libs_newsym` and the bench was drawn with `MISSING SYMBOL`; with the link (the
+  pictures kept) the figures of the box and of the stacking were the same.
+
+**Not driven:** the tip already on screen when a box of another door comes (the box is raised
+above our windows by `backup_offer_box_front`; by the code, not by a row); the alert of a
+missing sheet together with the box; a start with two sheets and the tip; `No` in the user's
+form (rows T4 and the first rehearsal cover it).
+
+Runs of the fourth pass: `/home/analog/gbs15/R7/F/p4/p4.log` (30 runs, all pass, none timed out, none hung at a box
+or at a tip): `test_file_doors_ask_1959` 63 checks with a display, 16 without, 63 with
+`--logdir`, 63 at 1366x768; `test_save_unwritable_says_1960` 18 / 10, 18 with `--logdir`, 18 at
+1366x768; `test_startup_quiz` 501 / 416 (the only registered suite whose name holds `quiz` or
+`startup`); the fences `test_issue_stamp`, `test_home_isolation`,
+`test_ase_saved_results_1705`, `test_registered_banner_1626` (with `test_startup_quiz` the five)
+and `test_backup_recovery` on both arms; on the display arm ten registered suites of other
+families: `test_workarea_launch_sheet_1900`, `test_pdk_launcher`, `test_ciw_interactive_load`,
+`test_untitled_autosave_1486`, `test_drag_abort_backup_1716`, `test_check_and_save`,
+`test_go_back_readonly_1905`, `test_op_values_stay_on_way_up_1953`, `test_ase_core`,
+`test_op_annot`. `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`;
+`info complete` holds for `src/xschem.tcl`, `src/startup_quiz.tcl` and the suite. The scratch
+workarea `p4/wa` is removed.
+
 ## THIRD PASS (closing, small): what it changed, by full name
 
 - `src/xschem.tcl`: `backup_offer_at_launch` (the start-line offer is declined only with no

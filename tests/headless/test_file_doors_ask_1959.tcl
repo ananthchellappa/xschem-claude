@@ -26,6 +26,11 @@
 #       --script file and with --nolog; at the timer only a window that still shows the
 #       start line's sheet, unedited; an answer after the sheet or the file changed loads
 #       nothing and says so, so a script on the start line loses nothing.
+#   T*  (after the landing) THE TIP OF THE DAY WAITS FOR THE BOX. The start opens both by
+#       a timer; the tip gave up waiting for the box's grab after five seconds and came up
+#       over it, and neither could be reached. With the tip switched on: while the box
+#       waits the tip is not on screen and the box is whole on screen and on top; after
+#       each answer the tip comes; with no autosave file the tip comes as before.
 #
 # Rows read what a user has after the answer: the sheet (is the device on it), the
 # modified mark, and the FILES beside the cell from disk.
@@ -617,6 +622,124 @@ group M {
         fresh ; earlier
         check "M1n no display: the start line's offer schedules nothing" \
             [as_hand_launch {backup_offer_at_launch 0}] 0
+    }
+}
+
+# =====================================================================================
+# T -- the tip of the day waits for the box (after the landing)
+# =====================================================================================
+group T {
+    if {$GUI && [llength [info commands ::startup_quiz::at_launch]] && [llength [info commands ::fd_real_box]]} {
+        set had_quiz [info exists ::startup_quiz]
+        if {$had_quiz} { set was_quiz $::startup_quiz }
+        set was_tries $::startup_quiz::launch_tries
+        # the start as Tcl_AppInit makes it: the tip's call, then the offer's, the tip switched ON
+        # (the suites run as --pipe sessions, in which the tip declines: a hand's start here)
+        proc start_both {} {
+            set ::startup_quiz 1
+            catch {destroy .startup_quiz}
+            unset -nocomplain ::backup_offer_launch_done
+            set ::WAITED {box-never-seen}
+            set ::T0 [clock milliseconds]
+            return [as_hand_launch {list [lindex [startup_quiz::at_launch] 0] [backup_offer_at_launch 0]}]
+        }
+        # the product's own box, read after it has waited $hold ms, then answered:
+        # {the tip is on screen; the box is the topmost of our windows; the box, its question,
+        # its text and its three buttons are whole on the screen}
+        proc box_then {answer hold n} {
+            set w {}
+            foreach c [winfo children .] { if {[string match *__tk__messagebox $c]} { set w $c } }
+            if {$w ne {} && [winfo viewable $w]} {
+                if {$n < 100000} { after $hold [list box_then $answer $hold 100000] ; return }
+                update idletasks
+                set sw [winfo screenwidth .] ; set sh [winfo screenheight .]
+                set in 1
+                foreach x [list $w $w.msg $w.dtl $w.yes $w.no $w.cancel] {
+                    if {![winfo exists $x] || [winfo rootx $x] < 0 || [winfo rooty $x] < 0
+                        || [winfo rootx $x] + [winfo width $x] > $sw
+                        || [winfo rooty $x] + [winfo height $x] > $sh} { set in 0 }
+                }
+                set tip [expr {[winfo exists .startup_quiz] && [winfo viewable .startup_quiz]}]
+                set ::WAITED [list $tip [expr {[lindex [wm stackorder .] end] eq $w}] $in]
+                catch {$w.$answer invoke}
+                return
+            }
+            if {$n < 400} { after 50 [list box_then $answer $hold [expr {$n + 1}]] }
+        }
+        # the tip on screen, waited for with a bound: the ms since the start, or -1
+        proc tip_wait {ms} {
+            set t0 [clock milliseconds]
+            while {[clock milliseconds] - $t0 < $ms} {
+                if {[winfo exists .startup_quiz] && [winfo viewable .startup_quiz]} {
+                    return [expr {[clock milliseconds] - $::T0}]
+                }
+                after 50 ; update
+            }
+            return -1
+        }
+        rename ::tk_messageBox ::fd_standin_box ; rename ::fd_real_box ::tk_messageBox
+
+        # no autosave file: the tip comes as before
+        fresh
+        set r [start_both]
+        set due [expr {[llength [info commands backup_offer_launch_pending]] && [backup_offer_launch_pending]}]
+        set t [tip_wait 8000]
+        puts "note: T1 no autosave file: the tip was on screen $t ms after the start"
+        check "T1 A START WITH NO AUTOSAVE FILE, THE TIP SWITCHED ON: nothing holds the tip back and it comes ({both\
+               scheduled; the offer has nothing due; the tip came})" [list $r $due [expr {$t >= 0}]] [list {1 1} 0 1]
+        catch {destroy .startup_quiz}
+
+        # a newer autosave file: the box waits longer than the tip used to wait for a grab
+        fresh ; earlier
+        set r [start_both]
+        after 50 [list box_then cancel 6500 0]
+        launch_wait
+        set t [tip_wait 8000]
+        check "T2 A START WITH A NEWER AUTOSAVE FILE, THE TIP SWITCHED ON, THE BOX LEFT WAITING 6.5 s: while it waits\
+               the tip is not on screen, the box is on top and whole on screen with its question and its three\
+               buttons; after Cancel the tip comes, the file is left ({both scheduled; {tip up; box on top; box\
+               whole}; the tip came afterwards; the file})" \
+            [list $r $::WAITED [expr {$t >= 0}] [baks]] [list {1 1} {0 1 1} 1 tb~.sch]
+        catch {destroy .startup_quiz}
+
+        # Yes and No, with the tip's patience cut short (so that these two need no long wait)
+        set ::startup_quiz::launch_tries 4
+        fresh ; earlier
+        set r [start_both]
+        after 50 [list box_then yes 2500 0]
+        launch_wait
+        set t [tip_wait 8000]
+        check "T3 the same, answered Yes after 2.5 s (the tip's old patience cut to 0.8 s): the tip not on screen\
+               while the box waits; after Yes the bench has the edits and its mark, and the tip comes" \
+            [list $r $::WAITED [has V1] [xschem get modified] [expr {$t >= 0}]] [list {1 1} {0 1 1} 0 1 1]
+        catch {destroy .startup_quiz}
+        fresh ; earlier
+        set r [start_both]
+        after 50 [list box_then no 2500 0]
+        launch_wait
+        set t [tip_wait 8000]
+        check "T4 the same, answered No: the tip not on screen while the box waits; after No the bench is as saved,\
+               the file is removed, and the tip comes" \
+            [list $r $::WAITED [has V1] [xschem get modified] [baks] [expr {$t >= 0}]] [list {1 1} {0 1 1} 1 0 {} 1]
+        catch {destroy .startup_quiz}
+
+        # a box of another door (File > Open's offer), the tip due while it waits
+        fresh $OTHER ; earlier
+        set ::startup_quiz 1 ; set ::WAITED {box-never-seen}
+        after 50 [list box_then cancel 2500 0]
+        after 300 {startup_quiz::launch_show 0}
+        catch {by_hand {xschem load -gui -inplace $TB}}
+        set ::T0 [clock milliseconds]
+        set t [tip_wait 8000]
+        check "T5 THE OFFER AT FILE > OPEN, THE TIP DUE WHILE THAT BOX WAITS: the tip is not on screen while the box\
+               waits, and comes after the answer" [list $::WAITED [expr {$t >= 0}]] [list {0 1 1} 1]
+        catch {destroy .startup_quiz}
+
+        rename ::tk_messageBox ::fd_real_box ; rename ::fd_standin_box ::tk_messageBox
+        set ::startup_quiz::launch_tries $was_tries
+        if {$had_quiz} { set ::startup_quiz $was_quiz } else { unset -nocomplain ::startup_quiz }
+    } else {
+        puts "skip: T1 to T5 the tip of the day and the box (no display on this arm, or no tip in this build)"
     }
 }
 

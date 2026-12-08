@@ -132,8 +132,12 @@ PDK launcher has a checkbox for it), and the flag C derives from it,
 own as `::cli_opt_pipe`.
 
 When the answer is yes the window is scheduled with `after`, never waited on. It
-appears once the main window is on screen and no other dialog holds a grab, and
-is shown anyway after a few seconds of waiting.
+appears once the main window is on screen and no other dialog holds a grab. For a
+main window that does not come on screen it is shown anyway after a few seconds of
+waiting. For a dialog that holds a grab, and for the start line's offer of an
+autosave file while it is due or up (`backup_offer_launch_pending`), it waits as
+long as that stands: it never comes over a box that asks (issue 1959; before, it
+gave up there too and came up over the box `Recover unsaved changes?`).
 
 The decision is kept in `startup_quiz::launch` as `{show reason}`.
 

@@ -1,6 +1,6 @@
 # 1959 — The close from inside a block asks with the autosave off too, and a newer autosave file of an earlier session is offered on the start line and at File > Open
 
-**STAMP:** `v1 claim=fixed tree=ec5d5d852 stamped=2026-12-07 fix=taken open=10`
+**STAMP:** `v1 claim=fixed tree=ec5d5d852 stamped=2026-12-07 fix=taken open=11`
 
 Two cards of the decision page of the batch `doc/claude/left_1915_batch/`, answered by the user
 on the evening of 2026-12-07 and built in its seventh round (a first cut, a second pass after
@@ -124,6 +124,18 @@ past an edge. Measured with the Library Manager standing over the main window, a
 at 1920x1080 (row H16; and the start line off screen with the windows placed as the second
 reader found the user's: the box 367 by 475 pixels, on top, its buttons at y 727 to 755 of 768).
 
+**The tip of the day waits for the box** (found after the landing, in the rehearsal of the
+look cards). The start opens both by a timer: the box about 300 ms after the launch, the `Tip
+of the day` at 400 ms. The tip waited for a dialog that holds the keyboard, but only for five
+seconds, and then came up anyway: over the box, which went on holding the keyboard, so that
+neither window could be reached (at 1366x768 the question was hidden and the buttons half
+cut). Now the tip waits for as long as a box that asks stands: while the start line's offer
+has a file to ask about and has not been answered, and while any dialog holds the keyboard.
+After the answer the tip comes as it would have (measured in the user's form at both screen
+sizes: the box left waiting 6.5 s, whole on screen and on top, no tip; the tip 0.1 s after the
+answer). With no autosave file beside the sheet the tip comes at its time, as before (about
+450 ms after the launch, before and after). Rows T1 to T5.
+
 ## Limits
 
 - An open by `xschem load -gui` INTO THE WINDOW IN FRONT (an empty untitled window) asks as it
@@ -172,3 +184,6 @@ reader found the user's: the box 367 by 475 pixels, on top, its buttons at y 727
     `Recover unsaved changes?` about it (Cancel is the default, nothing is lost). File >
     `Reload` leaves the same file behind. The other ways: remove the file at those two
     discards, or name the case in the box.
+11. The tip of the day now waits for ANY dialog that holds the keyboard at a start, however
+    long it stands (it used to come over it after five seconds): also the `Already open`
+    question, an error box, a menu left open. The other way: only the offer's box.

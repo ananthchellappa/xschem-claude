@@ -513,14 +513,30 @@ proc startup_quiz::at_launch {} {
 }
 
 # Show the launch question once the main window is on screen and no dialog
-# holds a grab; give up waiting after launch_tries and show it anyway.
+# holds a grab; give up waiting FOR THE MAIN WINDOW after launch_tries and show
+# it anyway.
+# NEVER OVER A BOX THAT ASKS (issue 1959, found after the landing). While a
+# dialog holds a grab, or the start line's offer of an autosave file is still
+# due or up (backup_offer_launch_pending, xschem.tcl), this waits for as long
+# as that stands, and the tries are not counted. It used to give up after
+# launch_tries here too, and came up over the box `Recover unsaved changes?`
+# of the start line, which held the grab: neither window could be reached.
 proc startup_quiz::launch_show {n} {
   variable launch_retry
   variable launch_tries
   if {![have_tk]} return
   if {[winfo exists .startup_quiz]} return
+  set asks 0
+  catch { if {[grab current] ne {}} { set asks 1 } }
+  catch {
+    if {[llength [info commands ::backup_offer_launch_pending]] && [::backup_offer_launch_pending]} { set asks 1 }
+  }
+  if {$asks} {
+    after $launch_retry [list startup_quiz::launch_show $n]
+    return
+  }
   set busy 0
-  catch { if {![winfo viewable .] || [grab current] ne {}} { set busy 1 } }
+  catch { if {![winfo viewable .]} { set busy 1 } }
   if {$busy && $n < $launch_tries} {
     after $launch_retry [list startup_quiz::launch_show [expr {$n + 1}]]
     return
