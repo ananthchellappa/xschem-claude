@@ -2728,3 +2728,60 @@ during the night are in `decided_tonight.md` beside it; this section is for a la
   of C. The skips are the same count as in the first run.
 - The landing in the user's tree, the rehearsal of the look steps, the page and the port are a
   later section's.
+
+## The eighth round lands: the rehearsal, the page with the night's rulings, the port's cut
+
+8 December 2026, after the gate of the section before this one.
+
+- 05:12: THE EIGHTH ROUND IS IN THE USER'S TREE. The work clone and the user's tree
+  fast-forwarded to `16d93a4c9`: on top of the reservation of the numbers, the eleven items,
+  the first join's two commits, the second join, four small repairs made at the merge (a tip
+  of the day moved to another topic, a row of the capture suite, the isolation of the
+  way-home suite, the guard in the status-line suite) and the ledger. Both rebuilt (the round
+  changes C; the six compiler warnings of before). The Save suite and the Quit suite run in
+  the user's tree after the rebuild: both arms pass. Not pushed.
+- 05:14: the owed ledger, after a backup: one `rule` entry for each of the issues 1973 to
+  1989 and sixteen `look` entries, one per look card. Nothing cleared. The fourteen scratch
+  copies of the round removed, each clean, nothing live in it, its commit carried.
+- 05:12 to 06:04: the look steps rehearsed as written on the landed commit, by two agents,
+  eight cards each, off screen in the user's form at 1920x1080 and 1366x768 with the Tip of
+  the day on. All sixteen run as a hand's; two as written, fourteen with steps corrected
+  (most often a first step that says the Tip comes up; two cards had told the user to type a
+  file name without its folder into `Load file`, which leaves an empty sheet under that
+  name; three looks work on a scratch copy and no longer on a file of the tree). What they
+  found in the product, all of it for the user to rule on and none built: a copy still on the
+  pointer after Ctrl-v is in the autosave file, and comes back put down if xschem dies then;
+  after an AC plot with a phase row, Ctrl-R onto a saved transient keeps the row's name in
+  the legend with no curve (measured afterwards: nothing wrong is drawn); the Descend form
+  names another missing file than the refusal does; with twenty tabs the last seven and the
+  ` + ` are beyond the window's edge; a read-only autosave file is reported as a full disk;
+  the Simulation Log window and the log file end with different lines after `Stop it and
+  close`. One finding was withdrawn after six more runs: at a full house the short form IS in
+  the status line, with and without a Waveform Viewer open; the probe had read the line
+  inside the timer that pressed `OK`, before the refusal ran.
+- 06:19: the page is published with the round: 169 cards of this round beside the 427 older
+  ones. First among them a new group, the rulings the driver took for the user during the
+  night (eight by then: the seven of the section before the gate, and the port's two open
+  places, below), each with the option not taken and what it costs to turn it round; the
+  page's button that accepts all choices to confirm leaves that group out, so that each is
+  answered by the user's own hand. Then sixteen looks, 63 choices to confirm and 82
+  questions. The cards were drafted from the receipts and reports, checked against the final
+  tree by a second agent (64 of 159 corrected, 30 claims taken out for want of a source),
+  and the looks' steps are the rehearsed ones.
+- 06:13: the port to the private tree is cut on top of the seventh round's, which is not
+  taken yet: two patches to be taken in order. That tree had already repaired parts of issues
+  1976, 1977 and 1982 in its own way: ten files in conflict at 36 places, resolved by hand,
+  that tree's own code standing almost everywhere. In two places that could go either way
+  (giving up a move of a device that carries its wires; a paste that is given up) the cut
+  takes this round's rule, on the driver's recommendation, recorded for the user as the
+  eighth ruling of the night. At 06:15 that tree's one full regression over both rounds was
+  started on a fresh replica, alone on the machine; neither hand-over folder is marked ready
+  before it is green. A later entry closes it.
+- What the driver's own context took, measured on the session's record from the compaction
+  of 00:58 to 06:12: about half of the seventh round's rate per hour. The hand-backs of eight
+  lines and the rulings kept in files did that; the driver's own briefs and rulings are now
+  the largest part.
+- Mistakes of method to keep away from: four clock times told to the user from memory, up to
+  22 minutes ahead (a time is read from the clock in the same command that makes the thing
+  reported); three hunts whose method was never tried on a case known to be positive; an
+  early full regression started while a join's commit was still out, and stopped again.
