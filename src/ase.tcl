@@ -20149,6 +20149,72 @@ proc ase::preflight_is_name_refusal {err} {
   return [regexp {^ase: REFUSED — [0-9]+ \.nodeset/\.ic names? in [0-9]+ include files? stops? at an instance this circuit does not have\.} $first]
 }
 
+# ISSUE 1984, THE SECOND PASS -- THE SHORT FORM OF THAT REFUSAL, FOR THE LINE OVER THE
+# STATUS BAR OF THE SESSION WINDOW. The refusal itself runs to a dozen lines and
+# is said in the Command window, line by line, by ase::preflight_gate; the
+# session window showed `Status: Error` with nothing of its own (and, with no
+# correction to offer, nothing at all). One sentence: which output, what the
+# netlist on disk does not have, and the cure a user can press.
+#   scan   ase::preflight_scan's answer for the session (its `absent` rows and
+#          `incrows`)
+#   newer  1 when the sheet is newer than the netlist on disk (the session
+#          window asks ase::ui::runstale_ask and ase::ui::runsaved_ask): the
+#          cure is then the netlist written again
+# {} when the scan names nothing (the caller then says the general sentence).
+# The sentence does not speak of the offer of a correction (issue 1723), which
+# stands under it with its own words and buttons when there is one, and can be
+# dismissed while the sentence stays: what the sentence says holds either way.
+proc ase::preflight_names_short {scan {newer 0}} {
+  set groups [ase::preflight_group_rows [ase::state_get $scan absent]]
+  set n [dict size $groups]
+  set k 0
+  set kf {}
+  foreach r [ase::state_get $scan incrows] {
+    if {[dict exists $r miss] || [ase::state_get $r stops 0]} {
+      incr k
+      catch {if {[lsearch -exact $kf [dict get $r path]] < 0} { lappend kf [dict get $r path] }}
+    }
+  }
+  if {$n} {
+    set ex [lindex [dict keys $groups] 0]
+    set row [lindex [dict get $groups $ex] 0]
+    set what "[dict get $row kind] '[dict get $row ident]'"
+    if {$n == 1} {
+      set s "ase: the run was not started: the output '$ex' asks for $what,\
+ which the netlist on disk does not have."
+    } else {
+      set s "ase: the run was not started: $n outputs ask for something the\
+ netlist on disk does not have (the first: '$ex' asks for $what)."
+    }
+    set fix "correct [expr {$n == 1 ? {that name} : {those names}}] in the\
+ Outputs pane (Edit\u2026 on the row)"
+  } elseif {$k} {
+    set fs [expr {[llength $kf] > 1 ? {s} : {}}]
+    set s "ase: the run was not started: $k .nodeset/.ic\
+ name[expr {$k == 1 ? {} : {s}}] in the include file$fs\
+ name[expr {$k == 1 ? {s} : {}}] something the netlist on disk does not have."
+    set fix "change [expr {$k == 1 ? {it} : {them}}] in the\
+ file$fs ([ase::preflight_include_door])"
+  } else {
+    return {}
+  }
+  ## The third pass: WHEN THE SESSION DOES NOT KNOW, `Netlist and Run` IS NAMED
+  ## FIRST, with the two cases a user can know it by. A sheet edited again
+  ## while it was already unsaved (a net renamed, Netlist and Run, the name put
+  ## back, Run) is not one the session's record can tell
+  ## (ase::run_stale_bench_why speaks only of a netlist written from a sheet
+  ## with no unsaved edit), and correcting the name is not the cure there.
+  if {$newer} {
+    append s " The sheet is newer than that netlist: press Simulation > Netlist\
+ and Run."
+  } else {
+    append s " Press Simulation > Netlist and Run if the sheet changed since\
+ that netlist or the netlist is not this sheet's; else $fix."
+  }
+  append s " The full reason is in the Command window."
+  return $s
+}
+
 # THE GATE'S REFUSAL OF A ROW, KEPT FOR THE BOUNDS OF THE TRAN FORM: `g` is what
 # ase::preflight_gate answered for `state`. Issue 1941.
 #
@@ -24612,10 +24678,21 @@ proc ase::run_existing {state {callback {}}} {
   if {[catch {ase::rundir $state} rd]} { return -code error [ase::rundir_write_why $state $rd] }
   set nl [file join $rd [dict get $design cell].spice]
   if {![file isfile $nl]} {
-    return -code error "ase: no netlist artifact: $nl (run Simulation >\
- Netlist > Recreate first)"
+    return -code error [ase::run_no_netlist_why $nl]   ;# issue 1984
   }
   return [ase::run_deck $state $nl $callback]
+}
+# ISSUE 1984 -- `Run` WITH NO NETLIST IN THE RUN DIRECTORY SAYS WHY, WITH BOTH CURES.
+# `Run` simulates the netlist on disk and writes none (ADE-L's Run), so with no
+# file there it starts nothing. The sentence named one cure, Netlist >
+# Recreate, and was in the Command window alone under a red `Error`; it names
+# the file and both entries now, and the session window shows it over its
+# status bar (ase::ui::run_raised, as every run that started nothing since
+# this issue).
+proc ase::run_no_netlist_why {nl} {
+  return "ase: no netlist to run: $nl is not there, and Run simulates the netlist\
+ on disk without writing one. Press Simulation > Netlist and Run, or Simulation\
+ > Netlist > Recreate and then Run."
 }
 
 # ─── WHERE ELSE A RUN'S SIMULATOR LOOKS FOR A FILE (issue 1929) ─────────────

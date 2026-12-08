@@ -3080,6 +3080,76 @@ startup_quiz::add ase-delete-of-saved-result-says-delete-failed {
          && [P_body ::ase::saved_delete {ase::saved_say rdel_failed}]
          && ![P_body ::ase::saved_delete {rsave_failed}]}
 }
+# Issue 1984: Run with no netlist, a refused run under an older notice, Delete again.
+startup_quiz::add ase-row-stays-selected-after-failed-delete {
+  type tf  kind myth  topic {ASE-L saved results}
+  q   {After Results > Delete in ASE-L has failed with 'press Delete again', you must
+       click the result in the list once more before Delete does anything.}
+  ok  false
+  why {The results that could not be removed stay selected in the list. Make the folder
+       writable and press Delete: it asks and deletes, with no click in between. Of
+       several asked, the ones that went have no row any more and the one that is still
+       there is the one selected.}
+  proof {[P_proc ::ase::ui::rdel_reselect]
+         && [P_body ::ase::ui::rdel_go {ase::ui::rdel_reselect $key $names}]}
+}
+startup_quiz::add ase-run-with-no-netlist-says-why-over-the-bar {
+  type mc  kind howto  topic {ASE-L run directory}
+  q   {Simulation > Run in ASE-L shows Status: Error at once, and the line over the status
+       bar says there is no netlist to run. What gets the simulation going?}
+  a   {{Simulation > Netlist and Run, or Netlist > Recreate and then Run}
+       {Pressing Run a second time}
+       {Session > Load State}
+       {Setup > Run Directory, to the same folder}}
+  ok  0
+  why {Run simulates the netlist that is in the run directory and writes none, so a hand
+       edit of that file survives. With no file there it starts nothing, and the session
+       window says so over its status bar with the file's name and both ways on: Netlist
+       and Run writes the netlist and runs; Netlist > Recreate writes it, and Run then
+       runs it.}
+  proof {[P_proc ::ase::run_no_netlist_why]
+         && [P_body ::ase::run_no_netlist_why {Netlist and Run}]
+         && [P_body ::ase::run_existing {ase::run_no_netlist_why $nl}]
+         && [P_body ::ase::ui::run_raised {ase::ui::door_refused $key $err}]}
+}
+startup_quiz::add ase-refused-run-says-its-own-sentence-not-the-older-notice {
+  type tf  kind shipped  topic {ASE-L Run and the sheet}
+  q   {When Netlist and Run in ASE-L is refused before it writes a netlist, the line over
+       the status bar is that refusal's own sentence, also when a notice about an earlier
+       netlist stood there.}
+  ok  true
+  why {A notice such as 'The netlist was written, without the cards' is about the last
+       netlist of the sheet. A press that wrote none puts its own reason and cure over
+       the status bar, under Status: Error. When an entry then works and that sentence
+       goes, the notice comes back for as long as the sheet's last netlist was written
+       without its cards: the next netlist of the sheet that has them ends it.}
+  proof {[P_body ::ase::ui::run_raised {ase::preflight_is_name_refusal $err}]
+         && [P_body ::ase::ui::run_raised {ase::ui::door_refused $key $err}]
+         && [P_body ::ase::ui::line_back {ase::ui::nocards_show $key}]
+         && [P_body ::ase::ui::nocards_show {$up eq {} ||}]
+         && [P_body ::ase::op_cards_unsaved_why {dict exists $op_cards_whyd $s}]}
+}
+startup_quiz::add ase-run-refused-for-output-name-says-short-sentence {
+  type tf  kind shipped  topic {ASE-L Run and the sheet}
+  q   {When a run in ASE-L is refused because an output asks for something the netlist on
+       disk does not have, the session window names that output over its status bar and
+       says what to press.}
+  ok  true
+  why {The line names the output and what the netlist on disk does not have. When ASE-L
+       knows the sheet to be newer it says to press Simulation > Netlist and Run.
+       Otherwise it names Netlist and Run first, for a sheet changed since that netlist,
+       then the correction of the name in the Outputs pane. Apply Corrections, when
+       offered under the line, takes the line down. The long reason is in the Command
+       window, once.}
+  proof {[P_proc ::ase::preflight_names_short]
+         && [P_body ::ase::preflight_names_short {the run was not started}]
+         && [P_body ::ase::preflight_names_short {The sheet is newer than that netlist}]
+         && [P_body ::ase::preflight_names_short {if the sheet changed since}]
+         && [P_body ::ase::ui::run_raised {ase::ui::names_refused_why $key}]
+         && [P_body ::ase::ui::names_refused_why {ase::preflight_names_short}]
+         && [P_body ::ase::ui::repair_apply {ase::ui::names_refused_done $key}]
+         && [P_body ::ase::ui::repair_confirm_ok {ase::ui::names_refused_done $key}]}
+}
 # Issue 1948: four things the ASE-L window says over its status bar.
 startup_quiz::add ase-run-directory-unwritable-sentence {
   type tf  kind shipped  topic {ASE-L netlist}

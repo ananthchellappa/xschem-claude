@@ -12100,8 +12100,34 @@ proc ase::ui::rdel_go {key names dir} {
   ase::ui::rdel_status $key [ase::state_get $r msg]
   if {[ase::state_get $r ok 0]} { catch {::ase::echo "ase: [ase::state_get $r msg]"} }
   catch {ase::ui::rdel_fill $key}
+  catch {ase::ui::rdel_reselect $key $names}   ;# issue 1984
   catch {ase::ui::rsel_fill $key}
   return $r
+}
+# ISSUE 1984 -- AFTER A DELETE THAT FAILED, THE ROWS THAT ARE STILL THERE STAY
+# SELECTED. The list is filled anew after every delete, and that took the
+# selection away: the sentence of a failure ends `then press Delete again`
+# (ase::ui::lbl_rdel_failed), and Delete then answered `Nothing selected.`
+# (the user's card of 7 December 2026). Of the names that were asked, those
+# still in the list are selected again, whatever the kind of failure; a row
+# that was not asked is not, and a result that was deleted has no row.
+proc ase::ui::rdel_reselect {key names} {
+  variable dlg
+  set w [ase::ui::rdel_win $key]
+  if {$w eq {} || ![llength $names]} { return {} }
+  set tv $w.saved.list.tv
+  set ids {}
+  foreach id [$tv children {}] {
+    if {[info exists dlg($key,rselmap,rdel-saved,$id)]
+        && [lsearch -exact $names [ase::state_get $dlg($key,rselmap,rdel-saved,$id) name]] >= 0} {
+      lappend ids $id
+    }
+  }
+  if {[llength $ids]} {
+    $tv selection set $ids
+    catch {$tv see [lindex $ids 0]}
+  }
+  return $ids
 }
 
 proc ase::ui::rdel_close {key} {
@@ -22782,7 +22808,15 @@ proc ase::ui::status_why {key {text {}}} {
   set ww 600
   catch {if {[winfo width $top] > 60} { set ww [expr {[winfo width $top] - 14}] }}
   $w configure -text $text -wraplength $ww
-  if {![info exists whyprop($top)] && [winfo ismapped $top]} {
+  ## Issue 1984, the second pass: A WINDOW THAT IS MINIMIZED HOLDS ITS SIZE TOO. The
+  ## hold was for a window on the screen only, so a line that came while the
+  ## session window was minimized (the run key's refusal, pressed in the
+  ## schematic window) made the window taller by the line, and it came back
+  ## higher than the user had put it and stayed there when the line went. A
+  ## window that was never shown still follows its rows, as before.
+  set held 0
+  catch {set held [expr {[winfo ismapped $top] || [wm state $top] eq {iconic}}]}
+  if {![info exists whyprop($top)] && $held} {
     catch {
       set whyprop($top) [pack propagate $top]
       pack propagate $top 0
@@ -25035,6 +25069,45 @@ proc ase::ui::kept_lift {key} {
   return 1
 }
 
+# Issue 1984, the second pass: the short sentence of a run refused for names
+# the netlist on disk does not have (ase::preflight_names_short), for the
+# session `key`. Never raises and never answers {}: a scan that cannot be made
+# gets the general sentence.
+proc ase::ui::names_refused_why {key} {
+  set short {}
+  catch {
+    set newer 0
+    set a {} ; set b {}
+    catch {set a [ase::ui::runstale_ask $key]}
+    if {$a eq {}} { catch {set b [ase::ui::runsaved_ask $key]} }
+    if {$a ne {} || $b ne {}} { set newer 1 }
+    set short [ase::preflight_names_short [ase::preflight_session_scan $key] $newer]
+  }
+  if {$short eq {}} {
+    set short "ase: the run was not started: an output or an include file names\
+ something the netlist on disk does not have. The full reason is in the\
+ Command window."
+  }
+  return $short
+}
+# ISSUE 1984, THE THIRD PASS -- `Apply Corrections` TAKES THAT SENTENCE DOWN. The
+# press rewrites the outputs (and, after asking, the names in the include
+# files), so "the output ... asks for ..., which the netlist on disk does not
+# have" was false from then on, and it stood over the bar until the next
+# entry that worked. `namesaid(<key>)` is the sentence the name arm of
+# ase::ui::run_raised put up; when a press has rewritten something it is
+# lifted the door's own way (ase::ui::door_own_done: only while it is the one
+# that stands, the bar shows again what it showed before the refused press,
+# and the notices are asked by the one rule, ase::ui::line_back). `Dismiss`
+# does not come here: the sentence is still true then. 1 when it was lifted.
+namespace eval ase::ui { variable namesaid ; array set namesaid {} }
+proc ase::ui::names_refused_done {key} {
+  variable namesaid
+  if {![info exists namesaid($key)]} { return 0 }
+  set own $namesaid($key)
+  unset namesaid($key)
+  return [ase::ui::door_own_done $key $own]
+}
 proc ase::ui::run_raised {key err} {
   set lk [ase::ui::run_busy $key]
   if {$lk ne {} && $err eq [ase::run_busy_msg $lk]} { return 0 }
@@ -25042,12 +25115,61 @@ proc ase::ui::run_raised {key err} {
   ## issue 1948: a write into the run directory that failed is said over the
   ## status bar too, with its cure (ase::rundir_write_why made the sentence)
   if {[ase::rundir_write_said $err]} { ase::ui::door_refused $key $err ; return 1 }
-  catch {::ase::echo $err error}
-  ase::ui::set_status $key fail
   ## ISSUE 1723: a refused Run surfaces HERE, for both doors (Netlist and Run,
   ## Run), so this is where the repair is offered. Under `catch`: an offer that
   ## cannot be composed must never cost the user the refusal itself.
-  catch {ase::ui::repair_after_refusal $key $err}
+  ## ISSUE 1984, THE SECOND PASS -- AND THIS REFUSAL SAYS ONE SHORT SENTENCE OF ITS
+  ## OWN OVER THE STATUS BAR, as every other run that started nothing (the
+  ## user's ruling of 8 December 2026). It stood as a red `Error` with the
+  ## offer when there was something to correct and with NOTHING when there was
+  ## not; and the change of the status put the notice of an earlier netlist up
+  ## under it ("The netlist was written, without the cards", issue 1938).
+  ##  * The sentence is ase::preflight_names_short's (which output, what the
+  ##    netlist on disk does not have, the cure that can be pressed), made by
+  ##    ase::ui::names_refused_why; the offer stands under it, next to the
+  ##    status bar, as it did.
+  ##  * The long reason is NOT said again: ase::preflight_gate has said it in
+  ##    the Command window line by line, and saying the joined lines once more
+  ##    here put it there twice.
+  ##  * What the bar showed is noted first and the word is written here
+  ##    (ase::ui::door_note, then ase::ui::door_refused with `noted` and
+  ##    `keep`: the line, the window to the front), so the entry that then
+  ##    works puts it back, and the one rule keeps the notice down meanwhile.
+  if {[ase::preflight_is_name_refusal $err]} {
+    set offer {}
+    catch {set offer [ase::ui::repair_after_refusal $key $err]}
+    set short [ase::ui::names_refused_why $key]
+    variable namesaid
+    set namesaid($key) $short   ;# the third pass: for ase::ui::names_refused_done
+    catch {ase::ui::door_note $key $short}
+    ase::ui::set_status $key fail
+    ase::ui::door_refused $key $short 1 1
+    catch {ase::ui::repair_banner $key $offer}
+    return 1
+  }
+  ## ISSUE 1984 -- EVERY OTHER RUN THAT STARTED NOTHING SAYS WHY OVER THE STATUS BAR
+  ## TOO. Until this they showed `Status: Error` with the reason in the Command
+  ## window alone, which can lie under the other windows (the user's cards of
+  ## 7 December 2026):
+  ##  * Simulation > `Run` with no netlist in the run directory
+  ##    (ase::run_no_netlist_why: the sentence names both cures);
+  ##  * `Netlist and Run` refused on its way to the netlist (from inside a block
+  ##    with the bench above edited and the autosave off,
+  ##    ase::with_design_current). The change of the status then put the notice
+  ##    of an EARLIER netlist up, "The netlist was written, without the cards"
+  ##    (issue 1938), under the red `Error` of a press that wrote none;
+  ##  * and the others of the same road (a deck the simulator's adapter
+  ##    refuses, a simulator that cannot be started).
+  ## They go up as the run directory's sentences do (ase::ui::door_refused: the
+  ## word and the line noted first, the sentence in the Command window once,
+  ## as before). The one rule is untouched: a notice never takes a refusal's
+  ## place (ase::ui::nocards_show), and when the sentence is lifted the notice
+  ## is asked of its cause again (ase::ui::line_back), so the notice of the
+  ## netlist on disk comes back while that netlist is still the one written
+  ## without its cards, with the word the bar showed before. An offer of a
+  ## repair from an earlier refusal is taken down, as before.
+  catch {ase::ui::repair_banner $key {}}
+  ase::ui::door_refused $key $err
   return 1
 }
 
@@ -25308,6 +25430,9 @@ proc ase::ui::repair_apply {key} {
     return -1
   }
   ase::ui::log_action [list ase::preflight_fix_session $key]
+  ## issue 1984, the third pass: the refused run's sentence goes with what it
+  ## said (ase::ui::names_refused_done), when something was rewritten
+  if {[string is integer -strict $n] && $n > 0} { catch {ase::ui::names_refused_done $key} }
   catch {ase::ui::populate $key}
   return $n
 }
@@ -25366,6 +25491,7 @@ proc ase::ui::repair_confirm_ok {key} {
   unset fixconf($key)
   catch {destroy $w}
   ase::ui::repair_banner $key {}
+  catch {ase::ui::names_refused_done $key}   ;# issue 1984, the third pass
   catch {ase::ui::populate $key}
   return [dict get $c files]
 }
