@@ -2930,6 +2930,91 @@ startup_quiz::add campaign-close-asks {
          && [ase::ui::lbl_campquit_finish] eq {Let it finish}
          && [ase::ui::lbl_campquit_close] eq {Stop it and close}}
 }
+# Issue 1965: Simulation > Stop and the form's Stop reach the session's campaign and a
+# point that is run again; three things of Re-run Point.
+startup_quiz::add campaign-simulation-stop {
+  type mc  kind howto  topic {A campaign under way}
+  q   {An ASE-L campaign of this session is running. What does Simulation > Stop in the
+       menu of the session window do?}
+  a   {{It stops the campaign, as Stop in the Campaign form does}
+       {It says that no simulation is running, and the campaign goes on}
+       {It ends the point under way, and the campaign goes on with the next one}
+       {It asks which of the points to stop}}
+  ok  0
+  why {Simulation > Stop (and the ! button) stops what runs for the session: a single
+       run, its campaign, or a point that Re-run Point runs again. The point under way
+       reads as stopped (-), not as failed. In another session's window it stops that
+       session's own run only.}
+  proof {[P_body ::ase::ui::do_stop {ase::campaign_under_way}]
+         && [P_body ::ase::ui::do_stop {ase::ui::camp_stop $key}]
+         && [P_body ::ase::ui::camp_stop {ase::campaign_stop $key}]}
+}
+startup_quiz::add rerun-point-form-stop {
+  type tf  kind shipped  topic {A campaign under way}
+  q   {While Re-run Point of Campaign Results runs a point again, Stop in the Campaign
+       form (Simulation > Campaign...) is live and stops that point.}
+  ok  true
+  why {The form's Stop is live for as long as the point runs, also in a form you open
+       meanwhile; an open form is kept in front, so Stop is in reach, and its line
+       names the point. The stopped point reads as every stopped point: - in the
+       table, counted as stopped, in the form's line too. A sentence that refuses
+       another entry meanwhile names this Stop.}
+  proof {[P_proc ::ase::ui::camp_rerun_mark]
+         && [P_body ::ase::ui::campres_front {ase::ui::camp_front $key}]
+         && [P_proc ::ase::ui::camp_line_of_table]
+         && [P_body ::ase::ui::camp_sync {ase::ui::camp_rerunning $key}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::camp_rerun_mark $key 1}]
+         && [string match {*or press Stop in Simulation > Campaign*} [ase::campaign_busy_text [ase::campaign_busy_refusal {what point dir {} session s n 2 form 1 mine 1} run]]]}
+}
+startup_quiz::add rerun-point-results-in-front {
+  type tf  kind shipped  topic {A campaign under way}
+  q   {Re-run Point brings the schematic window forward, and Campaign Results then stays
+       above it while its point runs.}
+  ok  true
+  why {Campaign Results is raised again after the windows the run raises, so the table
+       and its buttons stay in view. It does not take the keyboard, and a window you
+       bring over it by hand stays there. While the point runs, the line above the
+       table says how to stop it: Simulation > Stop, or Stop in the Campaign form.}
+  proof {[P_proc ::ase::ui::campres_front]
+         && [P_body ::ase::ui::camp_rerun_mark {ase::ui::campres_again_line $key 1}]
+         && [string match {*to stop it pick Simulation > Stop in the session window*} [ase::ui::lbl_campres_again 1 2]]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::campres_front $key}]
+         && ![P_body ::ase::ui::campres_front {focus}]}
+}
+startup_quiz::add rerun-point-status-follows-table {
+  type mc  kind howto  topic {ASE-L during a campaign}
+  q   {A campaign ended with one failed point and the ASE-L window reads Status: Error.
+       You select that point in Campaign Results and press Re-run Point; this time it
+       ends well. What does the status read now?}
+  a   {{Ready: it follows the table, which now counts 0 failed}
+       {Error, until the whole campaign is run again}
+       {Error, until Netlist and Run is pressed}
+       {Running, until Campaign Results is closed}}
+  ok  0
+  why {After every Re-run Point the status word follows the table: Error while a point
+       of it failed, else Ready. A point you stopped is not a failed one.}
+  proof {[P_body ::ase::ui::campres_rerun {in {stopped done}}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::set_status $key [expr {$bad ? {fail} : {ok}}]}]}
+}
+startup_quiz::add rerun-point-not-in-campaign {
+  type mc  kind howto  topic {ASE-L during a campaign}
+  q   {Campaign Results shows a table of 4 points that an earlier session ran; the
+       campaign of this session has 1 point. You select the second row and press
+       Re-run Point. What happens?}
+  a   {{Nothing runs; a sentence says to set the campaign up as it ran, or to press Run
+        Campaign for a new table}
+       {The point runs with the values of the table's row}
+       {The second row is taken out of the table}
+       {The whole campaign of 4 points is run again}}
+  ok  0
+  why {Re-run Point runs a point of the campaign the session holds now (Simulation >
+       Campaign...). A row past its last point is refused, counted as the table counts
+       it, with the cure: set the campaign up as it ran and press OK, or Run Campaign for a
+       new table and select a point of it.}
+  proof {[P_proc ::ase::ui::lbl_campres_nopoint]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::lbl_campres_nopoint}]
+         && [string match {ase: the table's point 2 is not a point of this session's campaign, which has 1 point now*} [ase::ui::lbl_campres_nopoint 2 1 4]]}
+}
 
 # Issue 1929. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add campaign-relative-include {

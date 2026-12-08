@@ -25490,6 +25490,20 @@ proc ase::ui::do_run_existing {key} {
 # rather than hopeful.
 proc ase::ui::do_stop {key} {
   global OS
+  ## ISSUE 1965: WHAT RUNS FOR THIS SESSION MAY BE ITS CAMPAIGN, OR A POINT OF IT
+  ## THAT IS BEING RUN AGAIN (the user's ruling of 7 December 2026: "Simulation >
+  ## Stop stops the session's campaign, as the form's Stop does. Also a point
+  ## that is being run again"). A point has a results file of its own, so the
+  ## two lookups below found nothing and this said "no simulation running" over
+  ## a campaign that went on. It is stopped through the form's own Stop
+  ## (ase::ui::camp_stop), so every place reads what it reads after that one.
+  ## Another session's campaign is not this session's run: its Stop is not here.
+  set u {}
+  catch {set u [::ase::campaign_under_way]}
+  if {$u ne {} && [dict get $u session] eq $key} {
+    ase::ui::camp_stop $key
+    return
+  }
   set id [ase::session_getattr $key run_id {}]
   if {$id eq {} || ![string is integer -strict $id] || ![info exists ::execute(pipe,$id)]} {
     set id {}
@@ -27263,7 +27277,9 @@ proc ase::ui::camp_sync {key} {
   catch {set npts [ase::campaign_count $st]}
   set blocked [expr {[llength [ase::ui::camp_refusals $key $st]] > 0 || $npts < 1}]
   catch {$w.btns2.run  configure -state [expr {$running || $blocked ? {disabled} : {normal}}]}
-  catch {$w.btns2.stop configure -state [expr {$running ? {normal} : {disabled}}]}
+  ## issue 1965: Stop is live also while a point of the session is run again
+  catch {$w.btns2.stop configure -state \
+    [expr {$running || [ase::ui::camp_rerunning $key] ? {normal} : {disabled}}]}
   foreach b {add edit del} {
     catch {$w.ax.b.$b configure -state [expr {$running ? {disabled} : {normal}}]}
   }
@@ -27884,8 +27900,11 @@ proc ase::ui::camp_form_sync {} {
   catch {
     foreach s [ase::campaign_live_sessions] {
       if {$s eq {}} { continue }
+      ## issue 1965: a point run again from Campaign Results can be stopped
+      ## with the form's Stop too (ase::ui::camp_rerun_mark)
       ase::campaign_live_form $s [expr {[dict exists $wins $s]
-        && [info exists dlg($s,camp,running)] && $dlg($s,camp,running)}]
+        && (([info exists dlg($s,camp,running)] && $dlg($s,camp,running))
+            || [ase::ui::camp_rerunning $s])}]
     }
   }
 }
@@ -27905,7 +27924,16 @@ proc ase::ui::lbl_camp_stop_asked {} { return {stop asked} }
 # the form), that it was. {} when no campaign of the form runs.
 proc ase::ui::camp_progress_now {key} {
   variable dlg
-  if {![ase::ui::camp_form_running $key]} { return {} }
+  if {![ase::ui::camp_form_running $key]} {
+    ## issue 1965: a point of the session that is being run again (the form's
+    ## Stop is live meanwhile, and the line says what it would stop)
+    if {![ase::ui::camp_rerunning $key]} { return {} }
+    set t [ase::ui::lbl_camp_again [expr {$dlg($key,camp,rerunidx) + 1}] $dlg($key,camp,rerunn)]
+    if {[info exists dlg($key,camp,rerunstop)] && $dlg($key,camp,rerunstop)} {
+      append t "   [ase::ui::lbl_camp_stop_asked]"
+    }
+    return [ase::ui::camp_progress $key $t]
+  }
   set st $dlg($key,camp,state)
   set n 0 ; catch {set n [ase::campaign_count $st]}
   set at 0 ; catch {set at $dlg($key,camp,at)}
@@ -27921,6 +27949,160 @@ proc ase::ui::camp_progress {key text} {
   if {$w eq {} || ![winfo exists $w.btns2.prog]} { return {} }
   catch {$w.btns2.prog configure -text $text}
   return $text
+}
+
+# ═══ ISSUE 1965: A POINT THAT IS RUN AGAIN, IN THE FORM AND IN FRONT ════════
+#
+# THE FORM'S Stop IS LIVE DURING `Re-run Point` (the user's ruling of 7 December
+# 2026: "The form's Stop is live during Re-run Point. And the refusals said
+# meanwhile name it"). The button was greyed whenever no campaign of the form
+# ran, so the one way a hand had to stop a point that was run again was to
+# close xschem. `ase::ui::campres_rerun` marks the time its point runs
+# (`ase::ui::camp_rerun_mark`); meanwhile the form's Stop is live (also in a
+# form opened meanwhile: ase::ui::camp_sync), the form's line says which point
+# runs again, and a sentence that refuses an entry names Stop
+# (ase::ui::camp_form_sync). When the point has ended the button is greyed
+# again and the line reads what it read before.
+proc ase::ui::lbl_camp_again {k n} { return "point $k of $n — running again" }
+proc ase::ui::camp_rerunning {key} {
+  variable dlg
+  return [expr {[info exists dlg($key,camp,rerun)] && $dlg($key,camp,rerun) ? 1 : 0}]
+}
+proc ase::ui::camp_rerun_mark {key on {idx 0} {n 0}} {
+  variable dlg
+  set w [ase::ui::camp_win $key]
+  if {$on} {
+    set dlg($key,camp,rerun) 1
+    set dlg($key,camp,rerunidx) $idx
+    set dlg($key,camp,rerunn) $n
+    set dlg($key,camp,rerunstop) 0
+    unset -nocomplain dlg($key,camp,rerunwas)
+    ## what the line read, to give it back to the SAME form (one opened meanwhile
+    ## starts with the resting line, as every form does)
+    if {$w ne {}} { catch {set dlg($key,camp,rerunwas) [list [winfo id $w] [$w.btns2.prog cget -text]]} }
+    catch {ase::ui::camp_progress_now $key}
+    catch {ase::ui::campres_again_line $key 1 [expr {$idx + 1}] $n}   ;# the second pass
+  } else {
+    catch {ase::ui::campres_again_line $key 0}
+    set was [ase::ui::lbl_camp_idle]
+    if {$w ne {} && [info exists dlg($key,camp,rerunwas)]} {
+      catch {
+        if {[lindex $dlg($key,camp,rerunwas) 0] eq [winfo id $w]} { set was [lindex $dlg($key,camp,rerunwas) 1] }
+      }
+    }
+    array unset dlg $key,camp,rerun*
+    catch {ase::ui::camp_progress $key $was}
+  }
+  if {$w ne {}} {
+    set running [expr {[info exists dlg($key,camp,running)] && $dlg($key,camp,running)}]
+    catch {$w.btns2.stop configure -state [expr {$running || $on ? {normal} : {disabled}}]}
+  }
+  return $on
+}
+# Campaign Results STAYS ABOVE THE WINDOWS ITS POINT'S RUN RAISES (the user's
+# ruling of 7 December 2026: "Campaign Results stays in front while its point
+# runs"). `Re-run Point` brings the design window forward
+# (ase::ui::route_design), with the user's window positions over the table and
+# the button just pressed. As for the Campaign form (ase::ui::camp_front), and
+# with its limits: a plain `raise` after that raise and after a refusal said
+# meanwhile (ase::ui::camp_front_all: not over the sentence), at no other
+# time, so a window the user brings over it stays over it; the keyboard stays
+# where it is; a minimized window stays so; a box that asks is put back above.
+#
+# THE SECOND PASS -- THE FORM, WHEN IT IS OPEN, COMES IN FRONT TOO (the ruling
+# on the second reader's finding: "a live Stop must be in reach"). The press
+# brings the schematic window forward; with the user's window places the form
+# and its live Stop then lay under it, at 1366x768 the session window too. So
+# the form is raised first, as during a campaign and with the same limits
+# (ase::ui::camp_front), then Campaign Results above it; AND WHERE Campaign
+# Results WOULD THEN LIE OVER THE FORM'S Stop, THE FORM IS THE UPPER ONE
+# (ase::ui::camp_stop_under: by the places of the two windows). `speaker`: a
+# session whose refusal has just been said; a window that would lie over that
+# sentence is left where it is (ase::ui::camp_front_covers).
+proc ase::ui::campres_front {key {speaker {}}} {
+  if {![ase::ui::camp_rerunning $key]} { return 0 }
+  set kf 0
+  set fw [ase::ui::camp_win $key]
+  if {$fw ne {} && !($speaker ne {} && [ase::ui::camp_front_covers $key $speaker])} {
+    set kf [ase::ui::camp_front $key]
+  }
+  set k 0
+  set w [ase::ui::campres_win $key]
+  if {$w ne {} && [winfo ismapped $w]
+      && !($speaker ne {} && [ase::ui::camp_front_covers $key $speaker $w])} {
+    catch {raise $w}
+    set k 1
+    if {$kf && [ase::ui::camp_stop_under $key $w]} { catch {raise $fw} }
+    foreach b [ase::ui::camp_front_boxes $w] { catch {raise $b} }
+  }
+  return [expr {$k || $kf ? 1 : 0}]
+}
+# 1 when the window `over`, in front, would lie over the Stop button of the
+# Campaign form of `key` (the places of the button and of the window).
+proc ase::ui::camp_stop_under {key over} {
+  set w [ase::ui::camp_win $key]
+  if {$w eq {} || ![winfo exists $w.btns2.stop] || ![winfo ismapped $w.btns2.stop]} { return 0 }
+  set b $w.btns2.stop
+  set ax0 [winfo rootx $b] ; set ay0 [winfo rooty $b]
+  set ax1 [expr {$ax0 + [winfo width $b]}] ; set ay1 [expr {$ay0 + [winfo height $b]}]
+  set bx0 [winfo rootx $over] ; set by0 [winfo rooty $over]
+  set bx1 [expr {$bx0 + [winfo width $over]}] ; set by1 [expr {$by0 + [winfo height $over]}]
+  return [expr {$ax0 < $bx1 && $bx0 < $ax1 && $ay0 < $by1 && $by0 < $ay1 ? 1 : 0}]
+}
+# THE SECOND PASS -- THE LINE ABOVE THE TABLE SAYS HOW TO STOP THE POINT WHILE IT
+# RUNS. Campaign Results has no Stop of its own, and with the form closed
+# nothing in view named one. Put up by ase::ui::camp_rerun_mark for the time of
+# the point; the window's own line comes back when the point has ended
+# (ase::ui::campres_refresh writes it anew; a press that ran nothing gets it
+# back here).
+proc ase::ui::lbl_campres_again {k n} {
+  return "Point $k of $n is being run again; to stop it pick [ase::ui::menu_path_stop] in the\
+ session window, or press [ase::ui::lbl_camp_stop] in [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu]"
+}
+proc ase::ui::campres_again_line {key on {k 0} {n 0}} {
+  variable dlg
+  set w [ase::ui::campres_win $key]
+  if {$on} {
+    if {$w eq {} || ![winfo exists $w.run]} { return 0 }
+    set dlg($key,camp,rerunline) [ase::ui::lbl_campres_again $k $n]
+    $w.run configure -text $dlg($key,camp,rerunline)
+    return 1
+  }
+  if {![info exists dlg($key,camp,rerunline)]} { return 0 }
+  set msg $dlg($key,camp,rerunline)
+  unset dlg($key,camp,rerunline)
+  if {$w eq {} || ![winfo exists $w.run] || [$w.run cget -text] ne $msg} { return 0 }
+  set rows {}
+  catch {set rows [ase::ui::campres_rows $key]}
+  $w.run configure -text [ase::ui::campres_run_line $key $rows]
+  return 1
+}
+# THE SECOND PASS -- THE FORM'S LINE AFTER A POINT WAS RUN AGAIN FOLLOWS THE TABLE,
+# in the words the form uses at a campaign's end: `2 of 2 done — 2 ran, 0
+# failed`, or, while the table holds a point that did not run, `stopped after 1
+# of 2 — 0 failed, 1 stopped` (the form the user confirmed for a stopped
+# point). It gave the line back as it stood: after the form's own Stop had
+# stopped the point, the campaign's old outcome beside the button just pressed.
+# {} when the table cannot be read.
+proc ase::ui::camp_line_of_table {key} {
+  set rows {}
+  catch {set rows [ase::ui::campres_rows $key]}
+  set n [expr {[llength $rows] - 1}]
+  if {$n < 1} { return {} }
+  set e [ase::ui::campres_exit_col [lindex $rows 0]]
+  if {$e < 0} { return {} }
+  set ids {}
+  catch {set ids [ase::campaign_index_stopped [ase::session_state $key]]}
+  set ok 0 ; set bad 0 ; set unrun 0 ; set stp 0
+  foreach r [lrange $rows 1 end] {
+    set x [lindex $r $e]
+    if {$x eq {-} || $x eq {}} {
+      incr unrun
+      if {[lsearch -exact $ids [lindex $r 0]] >= 0} { incr stp }
+    } elseif {$x eq {0}} { incr ok } else { incr bad }
+  }
+  if {!$unrun} { return [ase::ui::lbl_camp_done $n $ok $bad] }
+  return [ase::ui::lbl_camp_stopped [expr {$ok + $bad}] $n $stp $bad]
 }
 
 # This point's coordinates, as `label=value` pairs, for the progress line. A
@@ -27988,7 +28170,10 @@ proc ase::ui::camp_front {key} {
   variable dlg
   set w [ase::ui::camp_win $key]
   if {$w eq {}} { return 0 }
-  if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} { return 0 }
+  ## issue 1965, the second pass: ...and while a point of the session is run
+  ## again, when the form is open: its Stop is live then, and must be in reach
+  if {(![info exists dlg($key,camp,running)] || !$dlg($key,camp,running))
+      && ![ase::ui::camp_rerunning $key]} { return 0 }
   if {![winfo ismapped $w]} { return 0 }
   catch {raise $w}
   foreach b [ase::ui::camp_front_boxes $w] { catch {raise $b} }
@@ -28022,6 +28207,7 @@ proc ase::ui::camp_front_later {speaker} {
   set any 0
   foreach key [dict keys $wins] {
     if {[info exists dlg($key,camp,running)] && $dlg($key,camp,running)} { set any 1 }
+    if {[ase::ui::camp_rerunning $key]} { set any 1 }   ;# issue 1965: Campaign Results
   }
   if {!$any} { return 0 }
   after cancel [list ase::ui::camp_front_all $speaker]
@@ -28034,6 +28220,9 @@ proc ase::ui::camp_front_all {{speaker {}}} {
   set k 0
   catch {update idletasks}
   foreach key [dict keys $wins] {
+    ## issue 1965: Campaign Results of a point that is run again, by the same rule
+    ## (the second pass: the form too; ase::ui::campres_front asks for each)
+    if {[ase::ui::camp_rerunning $key]} { incr k [ase::ui::campres_front $key $speaker] }
     if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} { continue }
     if {$speaker ne {} && [ase::ui::camp_front_covers $key $speaker]} { continue }
     incr k [ase::ui::camp_front $key]
@@ -28042,9 +28231,10 @@ proc ase::ui::camp_front_all {{speaker {}}} {
 }
 # 1 when the Campaign form of `key`, in front, would lie over the line over the
 # status bar of the session window of `speaker` (the sentence it shows now).
-proc ase::ui::camp_front_covers {key speaker} {
+proc ase::ui::camp_front_covers {key speaker {w {}}} {
   variable wins
-  set w [ase::ui::camp_win $key]
+  ## issue 1965: `w` names another window of `key` to ask for (Campaign Results)
+  if {$w eq {}} { set w [ase::ui::camp_win $key] }
   if {$w eq {} || ![dict exists $wins $speaker]} { return 0 }
   set l [dict get $wins $speaker].why
   if {![winfo exists $l] || ![winfo ismapped $l]} { return 0 }
@@ -28193,11 +28383,18 @@ proc ase::ui::camp_stop {key} {
   if {![info exists dlg($key,camp,running)] || !$dlg($key,camp,running)} {
     ## issue 1946, the repair pass: a point of this session that is being run
     ## again (`Re-run Point`) is stopped as a campaign's point is
+    ## issue 1965: ...and so is a campaign of this session that no form started
+    ## (a script's), for Simulation > Stop (ase::ui::do_stop)
     set u {}
     catch {set u [ase::campaign_under_way]}
-    if {$u ne {} && [dict get $u what] eq {point} && [dict get $u session] eq $key} {
+    if {$u ne {} && [dict get $u session] eq $key} {
       set id {}
       catch {set id [ase::campaign_stop $key]}
+      ## issue 1965: the form says that the stop was asked for
+      if {[dict get $u what] eq {point} && [ase::ui::camp_rerunning $key]} {
+        set dlg($key,camp,rerunstop) 1
+        catch {ase::ui::camp_progress_now $key}
+      }
       return $id
     }
     catch {::ase::echo [ase::ui::lbl_camp_norun]}
@@ -28760,6 +28957,11 @@ proc ase::ui::campres_running_rows {key rows} {
 # The line above the table (issue 1932, part B).
 proc ase::ui::campres_run_line {key rows} {
   variable dlg
+  ## issue 1965, the closing pass: WHILE A POINT IS RUN AGAIN THE LINE SAYS HOW TO
+  ## STOP IT (ase::ui::campres_again_line), also through a repaint of the window:
+  ## a pick of the Scatter's X or Y (ase::ui::campres_refresh) wrote the table's
+  ## line over a point that was running. It goes when the point has ended.
+  if {[info exists dlg($key,camp,rerunline)]} { return $dlg($key,camp,rerunline) }
   set n [expr {[llength $rows] - 1}]
   if {[ase::ui::campres_running $key]} {
     set at 0
@@ -29654,6 +29856,15 @@ proc ase::ui::campres_lift {key} {
       ## press.
       if {$id in $ids && $msg in $txts} { return 0 }
     }
+    nopoint {
+      ## issue 1965: a row the session's campaign does not have. The sentence
+      ## goes when the campaign has the selected row (the campaign set up as it
+      ## ran and OK pressed, or another row selected), and stays while it has not.
+      set n -1
+      catch {set n [ase::campaign_count [ase::campaign_ticked [ase::session_state $key]]]}
+      set i [ase::ui::campres_selected $key]
+      if {$n < 0 || ![string is integer -strict $i] || $i >= $n} { return 0 }
+    }
     default { return 0 }
   }
   unset dlg($key,campres,why)
@@ -29710,6 +29921,30 @@ proc ase::ui::campres_unsay {key} {
   $w.run configure -text [ase::ui::campres_run_line $key $rows]
   return 1
 }
+# ISSUE 1965: A POINT OF THE TABLE THAT THE SESSION'S CAMPAIGN DOES NOT HAVE.
+# The table is the index file of the run directory, which another session may
+# have written (or this one, before its campaign was changed); the point that
+# is run again is a point of the campaign the session holds NOW. A row past
+# that campaign's last point was refused as `ase: campaign has no point 1`: it
+# counted from 0 where the table counts from 1, and named no cure. `k` is the
+# row as the table counts it, `n` the points of the session's campaign, `rows`
+# the points of the table. A session with no campaign set up (no axis: `n` 0)
+# has no `Run Campaign` to press, so its sentence names the one cure it has.
+# `and press OK`: the form's axes are the session's only after OK (followed in
+# the user's form: with the axis added and the form left open the press was
+# refused again).
+proc ase::ui::lbl_campres_nopoint {k n rows} {
+  if {$n < 1} {
+    return "ase: this session has no campaign set up, so the table's point $k cannot be\
+ run again: set the campaign up as it ran in [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu]\
+ and press OK (the table has $rows point[expr {$rows == 1 ? {} : {s}}]), then press [ase::ui::lbl_campres_rerun] again"
+  }
+  return "ase: the table's point $k is not a point of this session's campaign,\
+ which has $n point[expr {$n == 1 ? {} : {s}}] now, so it cannot be run again: set the\
+ campaign up as it ran in [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu] and press OK (the table\
+ has $rows point[expr {$rows == 1 ? {} : {s}}]), then press [ase::ui::lbl_campres_rerun] again; or press\
+ [ase::ui::lbl_camp_run] there for a new table, select a point of it and press [ase::ui::lbl_campres_rerun]"
+}
 proc ase::ui::campres_rerun {key} {
   ## issue 1939: the one check of the four entries (ase::ui::camp_busy), so a
   ## campaign of another session and a point that is being run again refuse
@@ -29731,6 +29966,24 @@ proc ase::ui::campres_rerun {key} {
     catch {ase::run_ciw_raise}
     return {}
   }
+  ## ISSUE 1965: A ROW THE SESSION'S CAMPAIGN DOES NOT HAVE IS REFUSED HERE, in
+  ## the table's own count and with the cure (ase::ui::lbl_campres_nopoint),
+  ## before a window is brought forward or a netlist written for it. Only when
+  ## the campaign's own checks refuse nothing: those are said first, as core
+  ## says them first (ase::campaign_rerun).
+  set npts -1
+  catch {
+    set cst [ase::campaign_ticked [ase::session_state $key]]
+    if {![llength [ase::campaign_refusals [ase::ui::camp_sim $key] $cst]]} {
+      set npts [ase::campaign_count $cst]
+    }
+  }
+  if {$npts >= 0 && [string is integer -strict $idx] && $idx >= $npts} {
+    set nrows 0
+    catch {set nrows [expr {[llength [ase::ui::campres_rows $key]] - 1}]}
+    ase::ui::campres_refused $key [ase::ui::lbl_campres_nopoint [expr {$idx + 1}] $npts $nrows] nopoint
+    return {}
+  }
   ## ISSUE 1933: THE SAME DESIGN ROUTING `Run Campaign` DOES. This door
   ## netlists as that one does and did not route: with the pointer last over
   ## another window it re-ran nothing and said so in the Command window alone.
@@ -29747,8 +30000,15 @@ proc ase::ui::campres_rerun {key} {
     return {}
   }
   ase::ui::door_done $key
+  ## ISSUE 1965: WHILE THE POINT RUNS the Campaign form's Stop is live and its
+  ## line names the point (ase::ui::camp_rerun_mark), and Campaign Results
+  ## stays above the window the routing above brought forward
+  ## (ase::ui::campres_front).
+  catch {ase::ui::camp_rerun_mark $key 1 $idx [expr {$npts > 0 ? $npts : $idx + 1}]}
+  catch {ase::ui::campres_front $key}
   set res {}
   set rrc [catch {ase::campaign_rerun [ase::ui::camp_sim $key] $st $nl $idx $key} res]
+  catch {ase::ui::camp_rerun_mark $key 0}
   catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
   if {$rrc} {
     ase::ui::campres_refused $key $res
@@ -29778,7 +30038,11 @@ proc ase::ui::campres_rerun {key} {
     after idle [list catch [list ase::ui::camp_nostart_show $key rerun]]
     return $res
   }
-  if {[dict get $res status] eq {stopped}} {
+  ## ISSUE 1965: AND AFTER EVERY `Re-run Point` THAT RAN (the user's ruling of 7
+  ## December 2026: "The status follows the index after every Re-run Point"). A
+  ## failed point run again that ended well left `Status: Error` on red over a
+  ## table that read `0 failed`: only a stopped point wrote the word.
+  if {[dict get $res status] in {stopped done}} {
     set bad 0
     catch {
       set rows [ase::ui::campres_rows $key]
@@ -29789,6 +30053,11 @@ proc ase::ui::campres_rerun {key} {
       }
     }
     catch {ase::ui::set_status $key [expr {$bad ? {fail} : {ok}}]}
+    ## the second pass: ...and so does the form's line (ase::ui::camp_line_of_table)
+    catch {
+      set fl [ase::ui::camp_line_of_table $key]
+      if {$fl ne {}} { ase::ui::camp_progress $key $fl }
+    }
   }
   ase::ui::campres_refresh $key
   return $res

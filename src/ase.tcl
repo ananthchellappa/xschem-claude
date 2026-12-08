@@ -32676,7 +32676,9 @@ proc ase::campaign_busy_refusal {live entry} {
   ## campaign the Campaign form started (`form`). The form shows that
   ## campaign's progress and a live Stop whenever it is opened while the
   ## campaign runs (ase::ui::campaign_dialog).
-  set stop [expr {!$point && [dict exists $live form] && [dict get $live form]}]
+  ## ISSUE 1965: ALSO FOR A POINT THAT IS RUN AGAIN: the form's Stop is live
+  ## for it since then (ase::ui::camp_rerun_mark), and was not named.
+  set stop [expr {[dict exists $live form] && [dict get $live form]}]
   if {$mine} {
     set head [expr {$point ? {a point of this session's campaign is being run again}
                            : {a campaign of this session is running}}]

@@ -287,12 +287,12 @@ lappend l2 [t_ans ase::campaign_busy_text [t_ans ase::campaign_busy_refusal [dic
 lappend l2 [t_ans ase::campaign_busy_text [t_ans ase::campaign_busy_refusal {} run]]
 check "L2 the sentence names whose campaign it is and a cure that can be followed: another\
  session's (the session by its name, its run directory, and Stop in that session's form), one no session\
- started (no Stop to press), a point being run again (no Stop either), one of this\
+ started (no Stop to press), a point being run again (Stop in the form too, since issue 1965), one of this\
  session that no form started (no Stop: the form could not stop it); nothing under way,\
  no sentence" $l2 \
   [list "ase: a campaign of another session (k2) is running in /r/b, so Netlist and Run starts nothing now: wait for it to end, or press Stop in that session's $STOP, then press Netlist and Run again" \
         "ase: a campaign is running in /r/b, so a second campaign cannot start now: wait for it to end, then press Run Campaign again" \
-        "ase: a point of this session's campaign is being run again, so Run starts nothing now: wait for it to end, then press Run again" \
+        "ase: a point of this session's campaign is being run again, so Run starts nothing now: wait for it to end, or press Stop in $STOP, then press Run again" \
         $S_RUNQ \
         {}]
 

@@ -594,10 +594,11 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
           "The run written WHEN: 1 of 4 points ran, 1 failed, 1 stopped while it ran (shown as -)."]
 
   ## W3 (the repair pass): THE FORM'S Stop DURING Re-run Point. A campaign of two
-  ## points to its end; the first row run again, slowed. MEASURED: the form's Stop
-  ## button is greyed while a point is run again, so a hand cannot press it (the
-  ## box at the close is a hand's one way to stop that point). The row runs the
-  ## button's command, as a script can: it stops the point as the box does.
+  ## points to its end; the first row run again, slowed. The form's Stop button was
+  ## greyed while a point is run again, so a hand could not press it; SINCE ISSUE
+  ## 1965 IT IS LIVE (rows D2 to D4 of test_ase_campaign_stop_entries_1965 click it).
+  ## This row runs the button's command, as a script can: it stops the point as
+  ## the box at the close does.
   t_bench $GRUN [t_axis {1 2}] $MEAS
   t_open
   catch {file delete $SLOWF} ; catch {file delete $TALLY}
@@ -615,11 +616,11 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   set w3 [t_ans ase::ui::campres_rerun $gkey] ; update
   catch {file delete $SLOWF}
   set w3v {} ; catch {set w3v [dict get $w3 status]}
-  check "W3 the command of the form's Stop (the button is greyed) while the first of two points\
+  check "W3 the command of the form's Stop (the button is live: issue 1965) while the first of two points\
  is run again: the point is stopped, its row reads -, Campaign Results counts it as stopped,\
  the session window does not read Error" \
     [list $::t_pressed $::t_w3stop $w3v [lindex [t_cols $GRUN] 0] [t_resline] [t_stat]] \
-    [list 1 disabled stopped {shard-0001 - - -} \
+    [list 1 normal stopped {shard-0001 - - -} \
           "The run written WHEN: 1 of 2 points ran, 0 failed, 1 stopped while it ran (shown as -)." {Status: Ready}]
   t_bench $GRUN [t_axis {1 2 3 4}] $MEAS
   catch {destroy $RES}
@@ -855,8 +856,9 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     [list {{Status: Error} 1} {Status: Ready} Green {}]
   ## B6c (the closing pass): ...AND Error WHEN A POINT OF THE CAMPAIGN FAILED, as after the
   ## form's own Stop (row W2). The third row is run again and fails (the session window
-  ## keeps its green Ready: Re-run Point never wrote the word); the fourth is run
-  ## again, slowed, and stopped. B6b above reads the same on the code before this pass
+  ## kept its green Ready then: Re-run Point never wrote the word; SINCE ISSUE 1965 the
+  ## status follows the index after every Re-run Point, so it reads Error here
+  ## already); the fourth is run again, slowed, and stopped. B6b above reads the same on the code before this pass
   ## (the entry gives back the green Ready that stood); this row does not.
   t_errors [list shard-0003 "Error: no such model"]
   catch {file delete $SLOWF}
@@ -881,7 +883,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   check "B6c with a failed row in the campaign (the third, run again), the fourth run again and\
  stopped: the session window reads Error on red, as after the form's own Stop when a point failed" \
     [list $b6cwas $::t_pressed [t_stat] [$gtop.status.stat cget -background]] \
-    [list {1 {Status: Ready}} 1 {Status: Error} red]
+    [list {1 {Status: Error}} 1 {Status: Error} red]
   catch {destroy $RES}
 
   ## B7 (the repair pass): `Let it finish`, THEN THE CLOSE BUTTON AGAIN WHEN THE CAMPAIGN

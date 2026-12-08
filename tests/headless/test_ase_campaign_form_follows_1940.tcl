@@ -1229,9 +1229,12 @@ set z3 [list [t_all]]
 t_design bench
 $rw.btns.rerun invoke ; update
 lappend z3 [t_all]
+## SINCE ISSUE 1965 the word after a Re-run Point that ran is the run's own, as after
+## Run Campaign: Ready on green while no point of the table failed (it was the bar as
+## it stood before the refusal: Re-run Point wrote no word when it ended well).
 check "Z3 Re-run Point with the design not in the libraries: the step's sentence; the\
- design named again, Re-run Point re-runs: the bar as it was before, no sentence" \
-  $z3 [list [list {{Status: Error} red} $GONE] [list [list {Status: Ready} $IDLE] {}]]
+ design named again, Re-run Point re-runs: Ready on green (the table has no failed point), no sentence" \
+  $z3 [list [list {{Status: Error} red} $GONE] [list [list {Status: Ready} Green] {}]]
 
 ## A7: THE SAME WHILE A CAMPAIGN OF THE FORM RUNS, started by the form's own Run
 ## Campaign with the stand-in held at its first point. Read from inside the run

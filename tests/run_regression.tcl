@@ -334,6 +334,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_status_bar_says_it_1948" \
                  "headless/test_ase_run_writes_and_deletes_1968" \
                  "headless/test_ase_campaign_stop_and_front_1946" \
+                 "headless/test_ase_campaign_stop_entries_1965" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -360,6 +361,13 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## that works puts back what the bar showed). This arm runs the rows that ask the core
 ## (the D rows: the sentences, what must still pass, nothing tried in advance); it prints
 ## one lowercase `skip:` line for the rows that read the status bar and the windows.
+## `headless/test_ase_campaign_stop_entries_1965` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1965: Simulation > Stop stops the session's campaign and
+## a point that is run again; the Campaign form's Stop is live during Re-run Point; the
+## status follows the index, the sentence names the cure, Campaign Results stays in
+## front). This arm runs the command of Simulation > Stop, the index file read from disk,
+## what the Command window is told and core's sentence; the rows that press the entries
+## and read the windows print one `skip:` line here and run on the display arm.
 ## `headless/test_ase_campaign_stop_and_front_1946` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1946: a point that Stop interrupts is stopped, not failed;
 ## the Campaign form stays above the windows its run raises; the main window's close asks
@@ -1819,6 +1827,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_status_bar_says_it_1948" \
                  "headless/test_ase_run_writes_and_deletes_1968" \
                  "headless/test_ase_campaign_stop_and_front_1946" \
+                 "headless/test_ase_campaign_stop_entries_1965" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS ALSO IN `hcases` (see the note
 ## there): this arm adds the rows at the session window and the Delete dialog (W).
