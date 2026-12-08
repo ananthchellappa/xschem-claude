@@ -1084,6 +1084,15 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
     ## prompts, its save or its discard) and its answer is recorded, then the teardown is refused
     rename ::hierarchy_close ::k_real_hc
     proc ::hierarchy_close {action} { set r [::k_real_hc $action]; lappend ::k_hc [list $action $r]; return 0 }
+    ## Issue 1978: Quit no longer goes through hierarchy_close. It asks everything first
+    ## (quit_ask_all, which asks this window through hierarchy_ask: its end_live_drag, its prompts,
+    ## a Yes saved at once) and carries the answers out afterwards (quit_carry: its save or its
+    ## discard). Both run for real here and the answer is recorded as hierarchy_close's was, {quit 0}
+    ## for a Cancel and {quit 1} otherwise; then the teardown is refused.
+    rename ::quit_ask_all ::k_real_qa
+    proc ::quit_ask_all {} { set p [::k_real_qa]; if {$p eq {cancel}} { lappend ::k_hc {quit 0} }; return $p }
+    rename ::quit_carry ::k_real_qc
+    proc ::quit_carry {plan} { set r [::k_real_qc $plan]; lappend ::k_hc [list quit $r]; return 0 }
     ## every other dialog a verb could open is counted and declined, so none can block
     rename ::tk_messageBox ::k_real_mb
     proc ::tk_messageBox {args} { lappend ::k_mb [dict get $args -message]; return cancel }
@@ -1349,6 +1358,8 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
     }
     set ::descend_readonly 1
     rename ::hierarchy_close {}; rename ::k_real_hc ::hierarchy_close
+    rename ::quit_ask_all {}; rename ::k_real_qa ::quit_ask_all
+    rename ::quit_carry {}; rename ::k_real_qc ::quit_carry
     rename ::tk_messageBox {}; rename ::k_real_mb ::tk_messageBox
     rename ::load_file_dialog {}; rename ::k_real_lfd ::load_file_dialog
     fresh $TB

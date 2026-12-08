@@ -3559,6 +3559,84 @@ startup_quiz::add close-button-asks-save-state {
          && [P_body ::session_close_ask close_ends]
          && ![P_body ::ase::ui::close_ask_sessions {ase::ui::close $key}]}
 }
+# Issues 1978 and 1979.
+startup_quiz::add quit-asks-first-closes-after {
+  type mc  kind howto  topic {Leaving xschem}
+  q   {Two tabs hold unsaved edits. You press File > Quit Xschem, answer No at the
+       first question and Cancel at the second. What is left?}
+  a   {{Everything: both tabs, both edits and both autosave files, as before the press}
+       {Only the second tab; the first was closed at No}
+       {Both tabs, but the first has lost its edit}
+       {Nothing: xschem ends at the first No}}
+  ok  0
+  why {Quit asks all its questions first and closes nothing meanwhile. A No is only
+       noted, and Cancel at any question leaves every window, tab, session and autosave
+       file as it was. A Yes saves: at once for the sheet a tab shows; for a sheet above
+       it when the closing starts, after a check that its file can be written. A sheet
+       edited while a question was up is asked about too. (Issue 1978.)}
+  proof {[P_proc ::quit_ask_all] && [P_proc ::quit_carry] && [P_proc ::hierarchy_ask]
+         && [P_order src/xschem.tcl {set plan [quit_ask_all]} {if {![quit_carry $plan]} return}]
+         && ![P_body ::hierarchy_ask {xschem backup drop}]
+         && ![P_body ::quit_ask_all {new_schematic destroy}]
+         && [P_body ::quit_carry hierarchy_saves_can_write]
+         && [P_order src/xschem.tcl {hierarchy_carry_saves quit $answers later} {hierarchy_carry_drops quit $answers}]
+         && ![P_bodyre ::hierarchy_carry_saves {xschem backup drop\M}]
+         && [P_body ::quit_ask_all hierarchy_answer_stands]}
+}
+startup_quiz::add quit-edited-tab-can-be-saved {
+  type tf  kind shipped  topic {Leaving xschem}
+  q   {At File > Quit Xschem a tab with unsaved edits that is not in front comes to the
+       front and is asked with the box Ask Save: Yes, Cancel, No.}
+  ok  true
+  why {Yes saves that sheet at once. Before issue 1978 such a tab got a box with OK and
+       Cancel only, "UNSAVED data: want to exit?", from which nothing could be saved.
+       After a Cancel the tab Quit was pressed in is in front again.}
+  proof {[P_body ::quit_ask_all {xschem get unsaved_elsewhere}]
+         && [P_body ::quit_ask_all {hierarchy_ask quit}]
+         && [P_body ::hierarchy_ask ask_save]}
+}
+startup_quiz::add close-from-block-cancel-keeps-level {
+  type tf  kind myth  topic {Leaving xschem}
+  q   {Ctrl+W from inside a block, with unsaved edits on the sheet above: Cancel at the
+       question about that sheet leaves the window one level further up.}
+  ok  false
+  why {Ctrl+W and File > Quit Xschem ask about every sheet of the window that holds
+       unsaved edits where the window stands, the one on screen first, and walk up only
+       when no question was cancelled. Cancel leaves the window on the sheet and the
+       level it was on. Before issue 1978 the walk was made while asking.}
+  proof {[P_body ::hierarchy_close hierarchy_ask] && [P_body ::hierarchy_close hierarchy_carry]
+         && ![P_body ::hierarchy_ask go_back] && [P_body ::hierarchy_carry_drops {xschem go_back 0}]}
+}
+startup_quiz::add save-state-box-names-its-session {
+  type tf  kind shipped  topic {Leaving xschem}
+  q   {With two ASE-L sessions open on one cell, each Save State? box says which session
+       it asks about: the name of its state and the number of its ASE-L window.}
+  ok  true
+  why {The number is the one that stands first in the status bar of the session window.
+       Before issue 1978 both boxes read the same sentence, and a No given to the wrong
+       one gave up that session's unsaved setup.}
+  proof {[P_proc ::ase::ui::askclose_words] && [P_body ::ase::ui::ask_save_close askclose_words]
+         && [P_body ::ase::ui::askclose_words {ASE-L window}]}
+}
+startup_quiz::add quit-during-a-run-asks {
+  type mc  kind howto  topic {Leaving xschem}
+  q   {Netlist and Run of an ASE-L session is under way and you press File > Quit Xschem
+       (or the close button of the last window). What happens?}
+  a   {{A box, A simulation is running, with Let it finish and Stop it and close}
+       {xschem ends at once and the simulator is cut with it, with nothing said}
+       {xschem ends and the simulator runs on by itself to the end}
+       {Quit is refused until the run has ended}}
+  ok  0
+  why {Let it finish closes nothing and the run goes on; nothing closes later by itself,
+       so quit again when it has ended. Stop it and close stops the run as Simulation >
+       Stop does (its log closes as stopped), then the close goes on with its questions.
+       Before issue 1979 the run was cut with xschem: no results, no closing line in its
+       log. xschem exit run by a script is not asked.}
+  proof {[P_proc ::run_close_ask] && [P_proc ::ase::ui::runquit_ask]
+         && [P_body ::quit_xschem {run_close_ask quit_xschem}]
+         && [P_body ::session_close_ask run_close_ask]
+         && [ase::ui::lbl_runquit_title] eq {A simulation is running}}
+}
 
 # Issue 1963. A myth, so the answer is false.
 startup_quiz::add wait-marks-same-window {

@@ -2069,8 +2069,8 @@ if {$FIXOK && [info exists ::has_x] && [info commands winfo] ne {}} {
   # --- S43: AND THE QUIT ASKS ------------------------------------------
   ## The last clause of the ruling: "if user initiates an Xschem shutdown, then
   ## she must get a warning and a prompt to save." src/xschem.tcl's quit path
-  ## calls ase::ui::prompt_all_on_quit, which walks every open session and asks
-  ## about each DIRTY one. MEASURED BEFORE THE FIX: it never fired, because a
+  ## runs ase::ui::close_ask_each (through ase::ui::close_ask_sessions, since
+  ## issue 1978), which walks every open session and asks about each DIRTY one. MEASURED BEFORE THE FIX: it never fired, because a
   ## simulator pick did not dirty anything.
   ##
   ## ask_save_close IS STUBBED, not invoked for real -- it is a modal dialog and
@@ -2088,11 +2088,11 @@ if {$FIXOK && [info exists ::has_x] && [info commands winfo] ne {}} {
   }
   pcall ase::session_load $key
   set S43CLEAN [pcall ase::session_dirty $key]
-  set S43R0 [pcall ase::ui::prompt_all_on_quit]
+  set S43R0 [pcall ase::ui::close_ask_each]
   set S43F0 $::s43_fired
   dlg_use $key one41
   set S43DIRTY [pcall ase::session_dirty $key]
-  set S43R1 [pcall ase::ui::prompt_all_on_quit]
+  set S43R1 [pcall ase::ui::close_ask_each]
   set S43F1 $::s43_fired
   if {$s43_had} {
     rename ase::ui::ask_save_close {}

@@ -26,7 +26,7 @@
 #          reaches the conf file, what dirties a session, and what a run
 #          resolves through.
 #   Q1-Q7  THE QUIT PROMPT, headless. `ase::ui::close_request` and
-#          `ase::ui::prompt_all_on_quit` are driven purely by
+#          `ase::ui::close_ask_each` are driven purely by
 #          `ase::session_dirty`, so once the choice is a state key the warning
 #          and the save prompt follow for free -- measured here rather than
 #          read off the source, and with no Tk widget anywhere.
@@ -435,7 +435,8 @@ check "B8 ...a state with no choice of its own runs the installation default, an
 # "...and if user initiates an Xschem shutdown, then she must get a warning and
 # a prompt to save."
 #
-# `ase::ui::close_request` and `ase::ui::prompt_all_on_quit` (src/ase_window.tcl)
+# `ase::ui::close_request` and `ase::ui::close_ask_each` (src/ase_window.tcl; the
+# loop File > Quit Xschem runs since issue 1978)
 # are driven by `ase::session_dirty` and by nothing else, so making the choice a
 # schema key is the whole implementation of that sentence. THE CLAIM IS MEASURED
 # HERE RATHER THAN READ OFF THE SOURCE: a structural grep of those two procs
@@ -526,25 +527,29 @@ ase::ui::close_request L/C/q4b
 check "Q4 ...and so does putting the choice back: dirtiness follows the value, not the fact that it was touched" \
   [list $Q4D3 $Q4D4 $::q_asked $::q_closed] {1 0 {} L/C/q4b}
 
-## Q5-Q7 THE SHUTDOWN SWEEP. `ase::ui::prompt_all_on_quit` is what xschem's own
-## quit calls; it returns 0 to ABORT the quit.
+## Q5-Q7 THE SHUTDOWN SWEEP. `ase::ui::close_ask_each` is the loop xschem's own
+## quit runs (through `ase::ui::close_ask_sessions`, since issue 1978); it returns 0
+## to ABORT the quit. It closes no session: Quit asks every question first, and the
+## sessions go when xschem ends.
 set ::ase::ui::wins [dict create]
 q_reset ; set ::q_answer cancel
 q_session L/C/q5
 check "Q5 quitting with only clean sessions open proceeds, and asks nobody" \
-  [list [ase::ui::prompt_all_on_quit] $::q_asked $::q_closed] {1 {} {}}
+  [list [ase::ui::close_ask_each] $::q_asked $::q_closed] {1 {} {}}
 
 q_reset
 q_session L/C/q6 ng-beta
 check "Q6 a session dirty by the simulator choice is warned about on quit, and Cancel ABORTS the quit" \
-  [list [ase::ui::prompt_all_on_quit] $::q_asked $::q_closed] {0 L/C/q6 {}}
+  [list [ase::ui::close_ask_each] $::q_asked $::q_closed] {0 L/C/q6 {}}
 q_reset ; set ::q_answer no
-check "Q6 ...and No lets the quit proceed, closing it" \
-  [list [ase::ui::prompt_all_on_quit] $::q_asked $::q_closed] {1 L/C/q6 L/C/q6}
+check "Q6 ...and No lets the quit proceed; the answer closes nothing (issue 1978: the session goes when xschem ends)" \
+  [list [ase::ui::close_ask_each] $::q_asked $::q_closed] {1 L/C/q6 {}}
 
+## (the session of Q6 is still open: saved here, so that nothing dirty is left)
+ase::session_save L/C/q6
 q_reset ; set ::q_answer cancel
 check "Q7 with nothing dirty left the sweep is silent again -- the clean session from Q5 is still open and is still not asked about" \
-  [list [ase::ui::prompt_all_on_quit] $::q_asked $::q_closed [q_open L/C/q5]] \
+  [list [ase::ui::close_ask_each] $::q_asked $::q_closed [q_open L/C/q5]] \
   {1 {} {} 1}
 
 ## RESTORE, AND PROVE IT. A rename that left a shim in place would poison every

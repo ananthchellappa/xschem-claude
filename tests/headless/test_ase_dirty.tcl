@@ -13,7 +13,8 @@
 #            no prompt; Cancel keeps window+state; No discards+closes; Yes ->
 #            REAL Save-As (own view / untitled new view / RO -> different view);
 #            a cancelled Save-As aborts the close.
-#   DR12-14  the xschem-quit sweep (prompt_all_on_quit): Cancel aborts the quit,
+#   DR12-14  the xschem-quit sweep (ase::ui::close_ask_sessions, the road File >
+#            Quit Xschem takes since issue 1978): Cancel aborts the quit,
 #            No proceeds, and it is a no-op (returns 1) with no ASE window open.
 #
 # The prompt behavior is entirely GUI (windows/dialogs), so the whole DR block
@@ -234,7 +235,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   }
 
   # stub the modal prompt for the decision-flow legs (keep save_state_modal /
-  # save_state_dialog / prompt_all_on_quit REAL). askc counts invocations.
+  # save_state_dialog / close_ask_sessions REAL). askc counts invocations.
   proc ase::ui::ask_save_close {key} { incr ::askc; return $::askans }
 
   # --- DR5: unedited (clean) close -> NO prompt ------------------------------
@@ -334,24 +335,30 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   set top [ase::ui::window_for $key]
   make_dirty $key
   set ::askans {}
-  set r [ase::ui::prompt_all_on_quit]
+  set r [ase::ui::close_ask_sessions]
   update
   check "DR12 quit Cancel returns 0" $r 0
   check_true "DR12 quit Cancel: session window survives" [winfo exists $top]
   check "DR12 quit Cancel: still dirty" [ase::session_dirty $key] 1
 
-  # --- DR13: quit sweep, No proceeds + closes (same session) -----------------
+  # --- DR13: quit sweep, No proceeds (same session) --------------------------
+  # Issue 1978: the answer is only noted. Quit asks every question first and closes
+  # afterwards, so the sweep closes no session: the window goes when xschem ends, and
+  # a Cancel at a later question of Quit finds it as it was. (The old sweep closed the
+  # session at the No; that a later Cancel keeps it is read by rows S1 and S2 of
+  # test_quit_asks_first_1978.)
   set ::askans no
-  set r [ase::ui::prompt_all_on_quit]
+  set r [ase::ui::close_ask_sessions]
   update
   check "DR13 quit No returns 1" $r 1
-  check_true "DR13 quit No: session window gone" [expr {![winfo exists $top]}]
-  check "DR13 quit No: session unregistered" [ase::session_state $key] {}
+  check_true "DR13 quit No: the session window is not closed by the answer" [winfo exists $top]
+  check "DR13 quit No: the session is still registered, with its unsaved changes" [ase::session_dirty $key] 1
+  ase::ui::close $key ; update
 
   # --- DR14: quit sweep is a no-op with no ASE window open -------------------
   check "DR14 no ASE windows remain" [dict size [set ::ase::ui::wins]] 0
   set ::askc 0
-  check "DR14 quit no-op with no ASE windows -> 1" [ase::ui::prompt_all_on_quit] 1
+  check "DR14 quit no-op with no ASE windows -> 1" [ase::ui::close_ask_sessions] 1
   check "DR14 no prompt fired (askc unchanged)" $::askc 0
 
  }

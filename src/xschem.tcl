@@ -18536,44 +18536,212 @@ proc already_open_beside_ask {} {
 # doc/claude/specs/descend_hierarchy_in_memory.md
 proc hierarchy_close {action} {
   set ::hierarchy_close_no 0
+  # Issue 1978: EVERY QUESTION FIRST, THEN THE WALK. This used to walk up level by level and
+  # ask on the way (`xschem go_back 1`): a Cancel at a question left the window one level
+  # further up than it was, and what an earlier No had dropped stayed dropped. Now every sheet
+  # of this window that holds unsaved edits is asked about where the window stands
+  # (hierarchy_ask), and only when none was cancelled are the answers carried out
+  # (hierarchy_carry): what would stop a save is tested first, then the saves are made, and
+  # only then is anything that was answered No removed.
+  set answers [hierarchy_ask $action]
+  if {$answers eq {cancel}} { return 0 }
+  return [hierarchy_carry $action $answers]
+}
+
+# Issue 1978. The sheets of the current window that hold unsaved edits, the one on screen
+# first, then upwards: a list of {level file}. The one on screen counts when it reads
+# modified; one above it when its edits are in an autosave file this window left on its way
+# down (`xschem get unsaved_levels`, what `xschem get hierarchy_modified` counts). Reads only.
+proc hierarchy_unsaved_sheets {} {
+  set cur [xschem get currsch]
+  set me [xschem get current_win_path]
+  set hier {}
+  foreach w [xschem windows] { if {[lindex $w 0] eq $me} { set hier [lindex $w 6] } }
+  set out {}
+  if {[xschem get modified]} { lappend out [list $cur [xschem get schname]] }
+  set lv {}
+  catch {set lv [xschem get unsaved_levels]}
+  for {set l [expr {$cur - 1}]} {$l >= 0} {incr l -1} {
+    if {[lsearch -exact $lv $l] >= 0} { lappend out [list $l [lindex $hier $l]] }
+  }
+  return $out
+}
+
+# Issue 1978. Does the answer noted for `level` in `old` still stand for the sheet `file`? A
+# No or a Yes that waits for the walk stands while the same sheet is on that level. A sheet
+# that was saved at its Yes and holds unsaved edits again has no answer.
+proc hierarchy_answer_stands {old level file} {
+  if {![dict exists $old $level] || ![dict exists $old file,$level]} { return 0 }
+  if {[dict get $old file,$level] ne $file} { return 0 }
+  return [expr {[dict get $old $level] in {no yes}}]
+}
+
+# Issue 1978. THE QUESTIONS OF ONE WINDOW, AND NOTHING ELSE: for each sheet of the current
+# window with unsaved edits (hierarchy_unsaved_sheets) the box `Ask Save` with Yes, Cancel and
+# No, naming the cell. The window does not move, no sheet is dropped and no autosave file is
+# touched. Returns the word `cancel` when a question was answered Cancel, or a dict: level ->
+# answer and `file,<level>` -> the sheet's file. The answers: `saved` (Yes for the sheet on
+# screen: saved at once, a save is no loss), `yes` (Yes for a sheet above: saved when the
+# walk gets there, hierarchy_carry_saves), `no`. A Yes whose save did not happen (the file
+# could not be written, a Save As was cancelled) is a `cancel`: the answer was not "drop it"
+# (issue 1783).
+# `old` (the second pass): the answers an earlier look took in this window. A sheet whose
+# answer still stands (hierarchy_answer_stands) is not asked again; ::hierarchy_asked counts
+# the questions this call put, so that Quit knows when a look found nothing new.
+proc hierarchy_ask {action {old {}}} {
   # Issue 1716 G1: Ctrl-Q / Ctrl-W pressed with Button-1 still held (or File > Quit during a
   # keyboard 'm' move) reach here with a fluid drag LIVE, whose shapes are committed on screen
   # while the sheet still reads clean. End it as its release would, so the prompts below ask about
   # it (end_live_fluid_drag() in src/callback.c).
   xschem end_live_drag
-  # Walk up: each dirty intermediate level gets go_back's Save/No/Cancel prompt,
-  # which saves (removes ~) or discards (removes ~) that cell, then ascends. A clean
-  # level just ascends with no prompt. Cancel leaves currsch unchanged -> abort.
-  while {[xschem get currsch] > 0} {
-    set before [xschem get currsch]
-    xschem go_back 1
-    if {[xschem get currsch] >= $before} { return 0 } ;# user cancelled at this level
-  }
-  # Top level: the last cell that may need attention. Offer Save / No / Cancel.
-  if {[xschem get modified]} {
-    set cell [get_cell [xschem get schname] 0]
-    set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
-    set ans [ask_save "Schematic \"$cell\" has unsaved changes.\n\nSave changes before $verb?"]
-    if {$ans eq {}} { return 0 }                       ;# Cancel -> abort
-    if {$ans eq {yes}} {
-      xschem save
-      # Yes, and the save did not happen (the file could not be written, "Save anyway?" was
-      # declined, a Save As was cancelled): the sheet still reads modified, and the answer was
-      # not "drop it". The close or quit stops here. It used to go on, and a Quit with no other
-      # window open, or Ctrl-W, then dropped the sheet unasked (issue 1783; row Q4 of
-      # tests/headless/test_close_other_window_1720.tcl).
-      if {[xschem get modified]} { return 0 }
-    } else {
-      # discard -> drop the ~, if it is this window's and no other open window or tab still
-      # relies on it. It used to be `xschem backup remove`, which removes it whoever needs it:
-      # Ctrl-W answered No in a tab opened on an instance of an edited sheet took that sheet's
-      # ~ away, and the sheet lost its edit at its next descend and return (issue 1720, row B8
-      # of tests/headless/test_close_other_window_1720.tcl).
-      xschem backup drop
-      set ::hierarchy_close_no 1                       ;# the answer was No: read by quit_xschem
+  set ::hierarchy_asked 0
+  set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
+  set cur [xschem get currsch]
+  set answers [dict create]
+  foreach lv [hierarchy_unsaved_sheets] {
+    lassign $lv l f
+    if {[hierarchy_answer_stands $old $l $f]} {
+      dict set answers $l [dict get $old $l]
+      dict set answers file,$l $f
+      continue
     }
+    set cell [get_cell $f 0]
+    incr ::hierarchy_asked
+    set ans [ask_save "Schematic \"$cell\" has unsaved changes.\n\nSave changes before $verb?"]
+    if {$ans eq {}} { return cancel }
+    if {$ans ne {yes}} { set ans no }                   ;# anything but Yes and Cancel is No, as ever
+    if {$ans eq {yes} && $l == $cur} {
+      xschem save
+      if {[xschem get modified]} { return cancel }
+      set ans saved
+    }
+    dict set answers $l $ans
+    dict set answers file,$l $f
+  }
+  return $answers
+}
+
+# Issue 1978, the second pass. 1 when `answers` holds a Yes that waits for the walk (a sheet
+# above the one that was on screen).
+proc hierarchy_saves_wait {answers} {
+  dict for {k v} $answers { if {[string is integer -strict $k] && $v eq {yes}} { return 1 } }
+  return 0
+}
+
+# Issue 1978, the second pass: BEFORE ANYTHING IS WALKED OR DROPPED, every Yes whose save is
+# still to come is tested for what would stop it, with the test the save itself makes
+# (save_file_unwritable: the file, or the folder it would be made in, cannot be written). One
+# that fails stops the close HERE with the save's own sentence (save_unwritable_alert) and one
+# line that says what to do; nothing was moved, saved, dropped or removed. Returns 1 when
+# every such sheet can be written. It was found out during the walk, after the sheets below
+# that were answered No had been dropped with their autosave files.
+proc hierarchy_saves_can_write {action answers} {
+  dict for {k v} $answers {
+    if {![string is integer -strict $k] || $v ne {yes}} { continue }
+    set f [dict get $answers file,$k]
+    if {![save_file_unwritable $f]} { continue }
+    set door [expr {$action eq {quit} ? {Quit} : {Close}}]
+    catch {
+      ciw_echo "$door: stopped before anything was closed or dropped. '[file tail $f]', a sheet\
+ above the one on screen, was answered Yes and its file cannot be written. Go up to it\
+ (Ctrl-e), then File > Save as; or answer No for it." error
+    }
+    catch {save_unwritable_alert $f}
+    return 0
   }
   return 1
+}
+
+# Issue 1978. THE SAVES OF ONE WINDOW, WITH THE ANSWERS hierarchy_ask TOOK: the current window
+# walks up as far as its highest sheet that was answered Yes and saves each such sheet when
+# it gets there. NOTHING IS REMOVED HERE: a sheet answered No that the walk leaves keeps its
+# autosave file, and the path `xschem backup drop` would have removed is appended to the
+# caller's list `latervar` (`xschem backup droppable`), to be removed when every save of the
+# close has succeeded. Returns 1, or 0 when the close must stop: a save that did not happen
+# (the sheet still reads modified; issue 1783, row Q4 of
+# tests/headless/test_close_other_window_1720.tcl), a window that would not move. A sheet that
+# reads modified with no answer noted (the sheet above an embedded symbol that was edited)
+# is asked about when the walk gets there, as it always was.
+proc hierarchy_carry_saves {action answers latervar} {
+  upvar 1 $latervar later
+  set top -1
+  dict for {k v} $answers {
+    if {[string is integer -strict $k] && $v eq {yes} && ($top < 0 || $k < $top)} { set top $k }
+  }
+  if {$top < 0} { return 1 }
+  set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
+  while {1} {
+    set l [xschem get currsch]
+    if {[xschem get modified]} {
+      if {[dict exists $answers $l]} {
+        set ans [dict get $answers $l]
+      } else {
+        set cell [get_cell [xschem get schname] 0]
+        set ans [ask_save "Schematic \"$cell\" has unsaved changes.\n\nSave changes before $verb?"]
+        if {$ans eq {}} { return 0 }
+        if {$ans ne {yes}} { set ans no }
+      }
+      if {$ans eq {no}} {
+        set bak {}
+        catch {set bak [xschem backup droppable]}
+        if {$bak ne {}} { lappend later $bak }
+      } else {
+        xschem save
+        if {[xschem get modified]} { return 0 }
+      }
+    }
+    if {$l <= $top} { break }
+    xschem go_back 0                                     ;# answered above: nothing is asked here
+    if {[xschem get currsch] >= $l} { return 0 }         ;# the window is busy and did not move
+  }
+  return 1
+}
+
+# Issue 1978. WHAT WAS ANSWERED No IN ONE WINDOW IS DROPPED, when every save of the close has
+# succeeded: the current window walks up to its top sheet, and on each sheet that reads
+# modified and was answered No its autosave file is removed if it is this window's and no
+# other window or tab relies on it (`xschem backup drop`; it used to be `xschem backup
+# remove`, which removes it whoever needs it: issue 1720, row B8 of
+# tests/headless/test_close_other_window_1720.tcl). Returns 1 when the caller goes on to
+# close, 0 when it must stop (a sheet with no answer noted, asked here, answered Cancel or
+# Yes with a save that did not happen; a window that would not move).
+proc hierarchy_carry_drops {action answers} {
+  set verb [expr {$action eq {quit} ? {quitting} : {closing}}]
+  while {1} {
+    set l [xschem get currsch]
+    if {[xschem get modified]} {
+      if {[dict exists $answers $l]} {
+        set ans [dict get $answers $l]
+      } else {
+        set cell [get_cell [xschem get schname] 0]
+        set ans [ask_save "Schematic \"$cell\" has unsaved changes.\n\nSave changes before $verb?"]
+        if {$ans eq {}} { return 0 }
+        if {$ans ne {yes}} { set ans no }
+      }
+      if {$ans eq {no}} {
+        xschem backup drop
+        if {$l == 0} { set ::hierarchy_close_no 1 }      ;# the answer was No at the top sheet
+      } else {
+        xschem save
+        if {[xschem get modified]} { return 0 }
+      }
+    }
+    if {$l <= 0} { break }
+    xschem go_back 0                                     ;# answered above: nothing is asked here
+    if {[xschem get currsch] >= $l} { return 0 }         ;# the window is busy and did not move
+  }
+  return 1
+}
+
+# Issue 1978. THE ANSWERS OF ONE WINDOW CARRIED OUT (Ctrl-w's road; Quit does the same over
+# all its windows, quit_carry): the test of what would stop a save, the saves, and only then
+# what was answered No. Returns 1 when the caller goes on to close.
+proc hierarchy_carry {action answers} {
+  if {![hierarchy_saves_can_write $action $answers]} { return 0 }
+  set later {}
+  if {![hierarchy_carry_saves $action $answers later]} { return 0 }
+  foreach bak $later { catch {file delete $bak} }
+  return [hierarchy_carry_drops $action $answers]
 }
 
 # Ctrl-W: close the current schematic window/tab, walking up the hierarchy first.
@@ -18626,6 +18794,19 @@ proc campaign_close_ask {again} {
   return [expr {$go ? 1 : 0}]
 }
 
+# Issue 1979: the same for a simulation of ASE-L that is under way and is no campaign (Netlist
+# and Run, Run, the run key): it ended with xschem, with no results and no closing line in its
+# log, and nothing said so. The main window's close button, when it ends xschem
+# (session_close_ask), and File > Quit ask first (the box of ase::ui::runquit_ask,
+# src/ase_window.tcl). Returns 1 when the close goes on, 0 when the box was put up; $again is
+# the script the box runs when its answer is to close. Anything that goes wrong here lets the
+# close go on, as before. `xschem exit` typed or run by a script does not ask.
+proc run_close_ask {again} {
+  if {[info commands ase::ui::runquit_ask] eq {}} { return 1 }
+  if {[catch {ase::ui::runquit_ask $again} go]} { return 1 }
+  return [expr {$go ? 1 : 0}]
+}
+
 # Issue 1966: THE MAIN WINDOW'S CLOSE BUTTON ASKS `Save State?`, AS File > Quit Xschem DOES. With
 # an ASE-L session that has unsaved changes the close button ended xschem at once: one click
 # lost the setup. It now asks about every such session first (ase::ui::close_ask_sessions,
@@ -18640,6 +18821,9 @@ proc campaign_close_ask {again} {
 proc session_close_ask {} {
   if {[info commands ase::ui::close_ask_sessions] eq {}} { return 1 }
   if {[catch {xschem get close_ends} ends] || !$ends} { return 1 }
+  # issue 1979: a simulation of ASE-L under way is asked about first (run_close_ask); its
+  # `Stop it and close` presses the close button again
+  if {![run_close_ask {eval [wm protocol . WM_DELETE_WINDOW]}]} { return 0 }
   if {[catch {ase::ui::close_ask_sessions} go]} { return 1 }
   return [expr {$go ? 1 : 0}]
 }
@@ -18687,25 +18871,136 @@ proc main_window_close {} {
   }
 }
 
-# Quit, after No at its own question for the window it was pressed in ($pressed): ask about every
-# OTHER sheet, each once, by the engine's own question, and close the ones that agree. Returns 1
-# when every one of them agreed (quit_xschem then closes $pressed unasked and exits). Returns 0
-# when one was kept: the quit stops, $pressed stays with its edit, and its "~" is written again
-# (hierarchy_close removed it at No). The main window's sheet is asked about last, without
-# closing it (`xschem ask_unsaved`). Issue 1783 item 1.
-proc quit_ask_others {pressed} {
-  xschem new_schematic destroy_all keep:$pressed
-  set agreed [expr {[xschem new_schematic ntabs] == ($pressed eq {.drw} ? 0 : 1)}]
-  if {$agreed && $pressed ne {.drw}} {
-    xschem new_schematic switch .drw
-    # a busy context refuses the switch: an answer about another sheet is not the main
-    # window's, so the quit stops with nothing dropped
-    if {[xschem get current_win_path] eq {.drw}} { set agreed [xschem ask_unsaved] } else { set agreed 0 }
+# Issue 1978, pass one of File > Quit Xschem: EVERY QUESTION, EACH ONCE, AND NOTHING CLOSED.
+# THE ORDER (after the box of a running campaign and the box of a running simulation, which
+# quit_xschem puts first): the window Quit was pressed in, its sheets with unsaved edits from
+# the one on screen upwards (hierarchy_ask); then every other tab or window that holds unsaved
+# edits (`xschem get unsaved_elsewhere`), each made the current one, a tab brought to the
+# front, and asked the same way; then the tab Quit was pressed in is in front again and every
+# ASE-L session with unsaved changes is asked `Save State?` (ase::ui::close_ask_sessions,
+# which closes no session). Returns the word `cancel` (a Cancel, a Yes whose save did not
+# happen, a window that could not be asked), or the plan for quit_carry: a list of
+# {window answers}, the window Quit was pressed in first. Without a display the other windows
+# are not asked, as before.
+# THE SECOND PASS -- NOTHING THAT WAS NOT ASKED ABOUT IS CLOSED. A question of Quit can stand
+# for a while with the editor free under it (the form `Save State` that a Yes at `Save State?`
+# opens holds no grab), and a sheet edited meanwhile had no answer: it was closed with no
+# question. So when the last question is answered Quit LOOKS AGAIN at every tab, window and
+# session; a sheet or a session that holds unsaved changes and has no standing answer (it was
+# clean when it was looked at, or it was saved at its Yes and edited since) is asked about
+# now, the same way, and the look is repeated until one finds nothing to ask. A Cancel there
+# ends the Quit like any other. A sheet or session answered No is not asked again. The looks
+# are bounded; a look at the bound that still had something to ask ends the Quit (below).
+proc quit_ask_all {} {
+  set pressed [xschem get current_win_path]
+  set display [expr {[info exists ::has_x] && $::has_x}]
+  set plan [dict create]
+  set said_no {}
+  set settled 0
+  for {set look 0} {$look < 50} {incr look} {
+    set asked 0
+    if {[xschem get current_win_path] ne $pressed} { catch {xschem new_schematic switch $pressed} }
+    set new [dict create]
+    set old [expr {[dict exists $plan $pressed] ? [dict get $plan $pressed] : {}}]
+    set answers [hierarchy_ask quit $old]
+    if {$answers eq {cancel}} { return cancel }
+    incr asked $::hierarchy_asked
+    if {[dict size $answers]} { dict set new $pressed $answers }
+    set go 1
+    if {$display} {
+      # what the other tabs and windows hold: window -> list of {level file}
+      set there [dict create]
+      foreach e [xschem get unsaved_elsewhere] {
+        lassign $e w f l
+        if {$w ne $pressed} { dict lappend there $w [list $l $f] }
+      }
+      dict for {w sheets} $there {
+        set old [expr {[dict exists $plan $w] ? [dict get $plan $w] : {}}]
+        set stands 1
+        set answers [dict create]
+        foreach sh $sheets {
+          lassign $sh l f
+          if {![hierarchy_answer_stands $old $l $f]} { set stands 0 ; break }
+          dict set answers $l [dict get $old $l]
+          dict set answers file,$l $f
+        }
+        if {!$stands} {
+          xschem new_schematic switch $w
+          if {[xschem get current_win_path] ne $w} {
+            # a busy window refuses the switch: it cannot be asked, so nothing is closed
+            ciw_echo "Quit: a window with unsaved changes is busy and cannot be asked about them.\
+ Finish or cancel what is under way in it, then quit." error
+            set go 0
+            break
+          }
+          set answers [hierarchy_ask quit $old]
+          if {$answers eq {cancel}} { set go 0 ; break }
+          incr asked $::hierarchy_asked
+        }
+        if {[dict size $answers]} { dict set new $w $answers }
+      }
+      if {[xschem get current_win_path] ne $pressed} { catch {xschem new_schematic switch $pressed} }
+    }
+    if {!$go} { return cancel }
+    set plan $new
+    if {[info commands ase::ui::close_ask_sessions] ne {}} {
+      set pending {}
+      catch {set pending [ase::ui::close_ask_pending $said_no]}
+      if {[llength $pending]} {
+        incr asked [llength $pending]
+        if {![ase::ui::close_ask_sessions $said_no]} { return cancel }
+        # a session that still reads unsaved after its question was answered No
+        foreach key $pending {
+          if {![catch {ase::session_dirty $key} d] && $d} { lappend said_no $key }
+        }
+      }
+    }
+    if {!$asked} { set settled 1 ; break }
   }
-  catch {xschem new_schematic switch $pressed}
-  if {!$agreed} {
-    if {[xschem get current_win_path] eq $pressed} { xschem backup write }
-    return 0
+  # The third pass: AT ITS BOUND THE LOOK STOPS THE QUIT. A look that still asked something
+  # was the last one, and the closing started on its plan: what changed under its last
+  # question was not looked at. Now Quit ends there like a Cancel, with one line that says why.
+  if {!$settled} {
+    catch {
+      ciw_echo "Quit: stopped; nothing was closed and nothing answered No was dropped. Sheets or\
+ sessions kept changing while Quit asked about them, look after look. Stop what changes them,\
+ then quit again." error
+    }
+    return cancel
+  }
+  set out {}
+  dict for {w answers} $plan { lappend out [list $w $answers] }
+  return $out
+}
+
+# Issue 1978, pass two of File > Quit Xschem, run only when no question was cancelled. THE
+# ORDER (the second pass; the user's card: "Then what was answered `No` is dropped and xschem
+# closes"): first every Yes whose save is still to come, in every window, is tested for what
+# would stop it (hierarchy_saves_can_write: a sheet that cannot be written ends the Quit there,
+# nothing moved); then those saves are made (hierarchy_carry_saves); and only when the last
+# save has succeeded are the autosave files of the sheets answered No removed, the other
+# tabs' included (hierarchy_carry_drops). Returns 1 when xschem may end. Returns 0 when a save
+# did not happen: the quit stops there, on that sheet, with its edit, and no autosave file of
+# a sheet answered No has been removed.
+proc quit_carry {plan} {
+  foreach p $plan {
+    lassign $p w answers
+    if {![hierarchy_saves_can_write quit $answers]} { return 0 }
+  }
+  set later {}
+  foreach p $plan {
+    lassign $p w answers
+    if {![hierarchy_saves_wait $answers]} { continue }
+    if {[xschem get current_win_path] ne $w} { xschem new_schematic switch $w }
+    if {[xschem get current_win_path] ne $w} { return 0 }
+    if {![hierarchy_carry_saves quit $answers later]} { return 0 }
+  }
+  foreach bak $later { catch {file delete $bak} }
+  foreach p $plan {
+    lassign $p w answers
+    if {[xschem get current_win_path] ne $w} { xschem new_schematic switch $w }
+    if {[xschem get current_win_path] ne $w} { return 0 }
+    if {![hierarchy_carry_drops quit $answers]} { return 0 }
   }
   return 1
 }
@@ -18732,33 +19027,23 @@ proc quit_xschem { {force {}}} {
   # Issue 1946: a campaign of ASE-L is running: ask before anything is closed
   if {$force eq {} && ![campaign_close_ask quit_xschem]} return
 
-  # Interactive quit (force not preset): walk up the current window's hierarchy with
-  # per-cell prompts first. Only force the teardown when this is the sole window, so
-  # any OTHER open windows still get their own unsaved-data prompt via destroy_all.
+  # Issue 1979: a simulation of ASE-L is under way: ask before anything is asked or closed
+  if {$force eq {} && ![run_close_ask quit_xschem]} return
+
+  # Issue 1978: ALL THE QUESTIONS FIRST, THEN THE CLOSING. Quit used to ask and close in one
+  # pass: the window it was pressed in, then each unsaved ASE-L session (closed at once at Yes
+  # or No), then every other tab or window (one with edits got the box "UNSAVED data: want to
+  # exit?" with OK and Cancel, which cannot save), then one more sheet whether or not a tab was
+  # kept. A Cancel at a later question did not bring back what the earlier answers had closed
+  # or dropped. Now quit_ask_all asks everything and closes nothing; a Cancel anywhere ends the
+  # Quit with every window, tab, session, level and autosave file as it was. Only then
+  # quit_carry saves and drops what the answers say, and the forced teardown below asks
+  # nothing more. A forced quit (a script that asks for the end) is not asked.
   if {$force eq {}} {
-    set pressed [xschem get current_win_path]
-    if {![hierarchy_close quit]} return
-    # item 16: prompt to save any dirty ASE-L session before exit; a Cancel on
-    # any aborts the quit. No-op when no ASE window is open (and when ase_window
-    # is not loaded), so normal quit / other windows are unaffected.
-    if {[info commands ase::ui::prompt_all_on_quit] ne {}} {
-      if {![ase::ui::prompt_all_on_quit]} return
-    }
-    if {[xschem new_schematic ntabs] == 0} { set force force }
-    # Issue 1783 item 1: QUIT ASKED TWICE about the window it was pressed in. hierarchy_close
-    # has put its question for this window, and after No ("do not save") the sheet still reads
-    # modified: with other windows or tabs open the unforced destroy_all below, or the `xschem
-    # exit closewindow` after it, asked "UNSAVED data: want to exit?" for the same sheet again.
-    # Now the others are asked first (quit_ask_others) and this window, already answered, is
-    # closed last and only if every one of them agreed: a Cancel anywhere stops the quit and
-    # this sheet stays, with its edit. Only after a real No, and only if this window is still
-    # the current one (the ASE-L prompt above runs an event loop); otherwise the old flow
-    # below asks as it always did. Band Q of tests/headless/test_close_other_window_1720.tcl.
-    if {$force eq {} && $::hierarchy_close_no && [xschem get modified]
-        && [xschem get current_win_path] eq $pressed} {
-      if {![quit_ask_others $pressed]} return
-      set force force
-    }
+    set plan [quit_ask_all]
+    if {$plan eq {cancel}} return
+    if {![quit_carry $plan]} return
+    set force force
   }
   xschem new_schematic destroy_all $force
   xschem new_schematic switch .drw

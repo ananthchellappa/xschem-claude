@@ -1945,8 +1945,9 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   holds unsaved edits (ask_drop_unsaved(), save.c). Returns 1 when nothing is unsaved,
      *   when there is no display, or when the answer is OK (the "~" files holding the edits are
      *   then removed, as at every close); 0 when the answer is Cancel. Nothing is closed.
-     *   For Quit, which asks about the main window's sheet before it closes the window it was
-     *   pressed in (quit_ask_others, xschem.tcl; issue 1783). */
+     *   It was made for Quit (issue 1783). Since issue 1978 Quit does not come here: it asks
+     *   about every sheet itself, with `Ask Save`, before it closes anything (quit_ask_all,
+     *   xschem.tcl). No caller is left in the product; kept for scripts. */
     else if(!strcmp(argv[1], "ask_unsaved"))
     {
       int ok = 1;
@@ -2945,6 +2946,15 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!strcmp(argv[2], "write")) Tcl_SetResult(interp, write_backup_leaving() ? "1" : "0", TCL_STATIC);
       else if(!strcmp(argv[2], "remove")) remove_backup();
       else if(!strcmp(argv[2], "drop")) remove_backup_if_owned();
+      /* issue 1978: droppable -> the path `drop` would remove from disk now, or nothing. Reads
+       * only. A close that carries out its answers saves first and removes afterwards
+       * (hierarchy_carry_saves, xschem.tcl): it asks here when it leaves a sheet answered No. */
+      else if(!strcmp(argv[2], "droppable")) {
+        extern int backup_drop_would_unlink(char *bak, int size); /* save.c */
+        char bak[PATH_MAX];
+        backup_drop_would_unlink(bak, S(bak));
+        Tcl_SetResult(interp, bak, TCL_VOLATILE);
+      }
       /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with
        * the edits the file beside it holds: on screen and marked, or on a window's way up (the
        * offer of an earlier session's file is not made for it: xschem_recover_backup,

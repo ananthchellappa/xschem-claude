@@ -886,9 +886,8 @@ proc ase::ui::asksave_done {w val} {
 # minimized (or withdrawn, or on another desktop) the box of the main window's
 # close button, and of File > Quit Xschem before it, was never shown. At those
 # two doors the box now belongs to the window the designer pressed in
-# (`askclose_over`, set by ase::ui::close_ask_sessions and
-# ase::ui::prompt_all_on_quit for the time of their questions, from
-# ase::ui::askclose_door); at the session window's own close it belongs to the
+# (`askclose_over`, set by ase::ui::close_ask_sessions for the time of its
+# questions, from ase::ui::askclose_door); at the session window's own close it belongs to the
 # session window, as before. A window that is not showing is never the master;
 # with none showing the box is a window of its own. The session window is left
 # in the state the designer gave it.
@@ -907,6 +906,33 @@ proc ase::ui::askclose_master {top} {
   }
   return {}
 }
+# ISSUE 1978 -- THE `Save State?` BOX NAMES ITS SESSION, at every door that asks it
+# (the session window's own close, Session > Close, the main window's close
+# button, File > Quit Xschem). It read `Simulation state “<cell>” has unsaved
+# changes.` for every session of a cell: with two sessions on one cell the two
+# boxes read alike, and a No given to the wrong one gave up that session's
+# setup. It now names the state as the session window's status bar does
+# (`State:`; a session with no state name yet says so instead), the cell,
+# and the number that stands first in that window's status bar, which no two
+# session windows share.
+proc ase::ui::askclose_words {key} {
+  variable meta; variable wnum
+  set cell [ase::ui::design_cell_name $key]
+  set view {}
+  if {[dict exists $meta $key]} { set view [lindex [dict get $meta $key] 2] }
+  set who "“$cell”"
+  if {[dict exists $wnum $key] && [dict get $wnum $key] ne {}} {
+    append who " (ASE-L window [dict get $wnum $key])"
+  }
+  if {[ase::session_getattr $key untitled 0] eq {1}} {
+    set what "The simulation setup of $who, which has no state name yet,"
+  } elseif {$view ne {}} {
+    set what "Simulation state “$view” of $who"
+  } else {
+    set what "The simulation setup of $who"
+  }
+  return "$what has unsaved changes.\n\nSave changes before closing?"
+}
 proc ase::ui::ask_save_close {key} {
   variable wins
   if {![dict exists $wins $key]} { return no }
@@ -921,9 +947,9 @@ proc ase::ui::ask_save_close {key} {
   ## click.
   set over [ase::ui::askclose_master $top]
   if {$over ne {}} { catch {wm transient $w $over} }
-  set cell [ase::ui::design_cell_name $key]
-  label $w.msg -font AseLabelFont -justify left -anchor w \
-    -text "Simulation state “$cell” has unsaved changes.\n\nSave changes before closing?"
+  ## issue 1978: THE BOX SAYS WHICH SESSION IT ASKS ABOUT (ase::ui::askclose_words)
+  label $w.msg -font AseLabelFont -justify left -anchor w -wraplength 460 \
+    -text [ase::ui::askclose_words $key]
   pack $w.msg -side top -fill x -padx 16 -pady 12
   frame $w.btns
   button $w.btns.yes    -text Yes    -width 8 -command [list ase::ui::asksave_done $w yes]
@@ -988,55 +1014,46 @@ proc ase::ui::close_request {key} {
   }
 }
 
-# item 16: xschem-quit ASE sweep. Prompt each dirty open session; a Cancel on
-# ANY aborts the whole quit (return 0). Yes -> Save-As (a cancelled Save-As also
-# aborts); No -> discard+close. Returns 1 to proceed. No-op (returns 1) when no
-# ASE window is open. Iterates a snapshot of the open-window keys so the
-# ase::ui::close dict-unset mid-loop is safe.
-proc ase::ui::prompt_all_on_quit {} {
-  variable wins
-  ## issue 1966, the closing pass: the box belongs to the window Quit was
-  ## pressed in (ase::ui::askclose_master), so it shows with the session
-  ## window minimized too
-  variable askclose_over
-  set askclose_over [ase::ui::askclose_door]
-  foreach key [dict keys $wins] {
-    if {![dict exists $wins $key]} { continue }
-    if {![ase::session_dirty $key]} { continue }
-    catch {raise [dict get $wins $key]}
-    switch -- [ase::ui::ask_save_close $key] {
-      yes     { if {![ase::ui::save_state_modal $key]} { set askclose_over {} ; return 0 }
-                ase::ui::close $key }
-      no      { ase::ui::close $key }
-      default { set askclose_over {} ; return 0 }
-    }
-  }
-  set askclose_over {}
-  return 1
-}
-
 # ISSUE 1966: THE MAIN WINDOW'S CLOSE BUTTON ASKS `Save State?` TOO (session_close_ask,
-# xschem.tcl), when it ends xschem. The question of ase::ui::prompt_all_on_quit, for
+# xschem.tcl), when it ends xschem, and since issue 1978 File > Quit Xschem asks it
+# here too (quit_ask_all, xschem.tcl; the sweep it had, which closed a session at Yes
+# or No, is gone). The question `Save State?`, for
 # every session with unsaved changes; Yes saves (a cancelled Save State stops the
 # close), Cancel stops the close. ⚠ NOTHING IS CLOSED HERE, which is the one
 # difference: the editor's own question about the sheet comes AFTER this one at the
 # close button, and its Cancel must leave the session windows as they were. They go
 # when xschem ends. Returns 1 to go on.
-proc ase::ui::close_ask_sessions {} {
+## ISSUE 1978, THE SECOND PASS: `skip` names sessions that are not asked (File >
+## Quit Xschem looks again after its last question and asks only what has no
+## answer yet: the sessions it was told No about are given here, quit_ask_all in
+## xschem.tcl). ase::ui::close_ask_pending answers which sessions a call would
+## ask about. The close button gives no list and asks as before.
+proc ase::ui::close_ask_sessions {{skip {}}} {
   variable wins
   variable askclose_over
   if {[info commands winfo] eq {}} { return 1 }
   ## the closing pass: the box belongs to the window whose close button was
   ## pressed (ase::ui::askclose_master)
   set askclose_over [ase::ui::askclose_door]
-  set go [ase::ui::close_ask_each]
+  set go [ase::ui::close_ask_each $skip]
   set askclose_over {}
   return $go
 }
-proc ase::ui::close_ask_each {} {
+proc ase::ui::close_ask_pending {{skip {}}} {
+  variable wins
+  if {[info commands winfo] eq {}} { return {} }
+  set out {}
+  foreach key [dict keys $wins] {
+    if {[lsearch -exact $skip $key] >= 0} { continue }
+    if {[ase::session_dirty $key]} { lappend out $key }
+  }
+  return $out
+}
+proc ase::ui::close_ask_each {{skip {}}} {
   variable wins
   foreach key [dict keys $wins] {
     if {![dict exists $wins $key]} { continue }
+    if {[lsearch -exact $skip $key] >= 0} { continue }
     if {![ase::session_dirty $key]} { continue }
     ## the second pass: the session window is NOT raised for the question (Quit
     ## raises it): after a Cancel the windows are stacked as they were. The box
@@ -28780,6 +28797,176 @@ proc ase::ui::campquit_close_when_ended {door t0} {
   set rc [catch {uplevel #0 $door} r]
   ## still here: the close itself was answered Cancel (an unsaved sheet)
   set campquit(agreed) 0
+  return 1
+}
+
+# ISSUE 1979 -- THE SAME BOX FOR A SIMULATION THAT IS NO CAMPAIGN (the user's
+# choice of 7 December 2026: "Ask at the close button and at File > Quit Xschem,
+# as for a campaign"). A run started by Netlist and Run, Run or the run key
+# ended with xschem: no results, no closing line in its log, nothing said. The
+# main window's close button, when it ends xschem, and File > Quit ask here
+# first (run_close_ask, xschem.tcl). Not modal, as the campaign's box.
+#   `Let it finish`      the box goes; xschem stays open and the run goes on.
+#                        Nothing closes later by itself: the box says so.
+#   `Stop it and close`  every run under way is stopped as Simulation > Stop
+#                        stops it (ase::ui::do_stop: its log closes as stopped),
+#                        then the close goes on with its questions.
+# `xschem exit` from a script does not come here and is never held.
+# The runs under way: a list of {session id}, one per run. A run is found as
+# Simulation > Stop finds it (the session's run id, else the run lock of its
+# results file); a lock no session window answers for is listed with session
+# {}. While a campaign is under way nothing is listed: its box asks.
+proc ase::ui::runs_under_way {} {
+  variable wins
+  set u {}
+  catch {set u [ase::campaign_under_way]}
+  if {$u ne {}} { return {} }
+  set out {}
+  set seen {}
+  foreach key [dict keys $wins] {
+    set id {}
+    catch {
+      set id [ase::session_getattr $key run_id {}]
+      if {$id eq {} || ![string is integer -strict $id] || ![info exists ::execute(pipe,$id)]} {
+        set id [ase::run_in_flight [ase::run_lock_key [ase::session_state $key]]]
+      }
+    }
+    if {$id ne {} && [lsearch -exact $seen $id] < 0} {
+      lappend out [list $key $id]
+      lappend seen $id
+    }
+  }
+  catch {
+    dict for {lk id} $::ase::runlocks {
+      if {[info exists ::execute(pipe,$id)] && [lsearch -exact $seen $id] < 0} {
+        lappend out [list {} $id]
+        lappend seen $id
+      }
+    }
+  }
+  return $out
+}
+proc ase::ui::runquit_win {} { return .aserunquit }
+proc ase::ui::lbl_runquit_title {} { return {A simulation is running} }
+## `door`: the script that closes. At File > Quit Xschem (quit_xschem) it is
+## xschem that ends, and the box says so; at the main window's close button the
+## words are about the window.
+proc ase::ui::lbl_runquit_text {runs {door {}}} {
+  variable wnum
+  set names {}
+  foreach r $runs {
+    set key [lindex $r 0]
+    if {$key eq {}} { continue }
+    set nm "“[ase::ui::design_cell_name $key]”"
+    if {[dict exists $wnum $key]} { append nm " (ASE-L window [dict get $wnum $key])" }
+    lappend names $nm
+  }
+  set quit [expr {$door eq {quit_xschem}}]
+  if {[llength $runs] > 1} {
+    set head "[llength $runs] simulations are running"
+    set fin "the simulations go on. [expr {$quit ? {Quit} : {Close}}] again when they have ended"
+    set stop {the simulations are stopped first, as Simulation > Stop stops a run: they write\
+ no more results and the log of each closes as stopped}
+  } else {
+    set head {A simulation is running}
+    set fin "the simulation goes on. [expr {$quit ? {Quit} : {Close}}] again when it has ended"
+    set stop {the simulation is stopped first, as Simulation > Stop stops it: it writes no\
+ more results and its log closes as stopped}
+  }
+  if {[llength $names]} { append head ": [join $names {, }]" }
+  if {$quit} {
+    set self {xschem does not end by itself}
+    set then {Then the quit goes on: it asks about unsaved changes as at any other time, and\
+ xschem ends.}
+  } else {
+    set self {nothing closes by itself}
+    set then {Then the window closes as it does at any other time.}
+  }
+  return "$head.\n\n[ase::ui::lbl_campquit_finish]: nothing is closed and $fin; $self.\n\n[ase::ui::lbl_campquit_close]:\
+ $stop. $then"
+}
+namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {}} }
+# 1: the close goes on (no run is under way, the answer was given, or there is
+# no window to ask in). 0: the box is up and the close waits for it; `door` is
+# the script that closes, run again by `Stop it and close`.
+proc ase::ui::runquit_ask {door} {
+  variable runquit
+  if {$runquit(agreed)} { return 1 }
+  set runs [ase::ui::runs_under_way]
+  if {![llength $runs]} { return 1 }
+  if {[info commands winfo] eq {}} { return 1 }
+  set runquit(door) $door
+  set b [ase::ui::runquit_win]
+  if {[winfo exists $b]} {
+    ## the box is up already: its words are those of the door pressed last
+    catch {$b.msg configure -text [ase::ui::lbl_runquit_text $runs $door]}
+    catch {raise $b}
+    return 0
+  }
+  toplevel $b
+  wm title $b [ase::ui::lbl_runquit_title]
+  ## the box belongs to the main window when that is showing (a transient of a
+  ## minimized window is never mapped)
+  if {![catch {wm state .} st] && $st eq {normal} && [winfo ismapped .]} { catch {wm transient $b .} }
+  wm protocol $b WM_DELETE_WINDOW [list ase::ui::runquit_answer finish]
+  label $b.msg -text [ase::ui::lbl_runquit_text $runs $door] -justify left -anchor w \
+    -wraplength 440 -padx 14 -pady 12
+  frame $b.btns
+  button $b.btns.finish -text [ase::ui::lbl_campquit_finish] -default active \
+    -command [list ase::ui::runquit_answer finish]
+  button $b.btns.close -text [ase::ui::lbl_campquit_close] \
+    -command [list ase::ui::runquit_answer close]
+  pack $b.btns.finish $b.btns.close -side left -padx 8 -pady 8
+  pack $b.msg -side top -fill x
+  pack $b.btns -side bottom
+  bind $b <Escape> [list ase::ui::runquit_answer finish]
+  bind $b <Return> [list ase::ui::runquit_answer finish]
+  ## over the main window, whole on the screen
+  catch {
+    update idletasks
+    set bw [winfo reqwidth $b] ; set bh [winfo reqheight $b]
+    set x [expr {[winfo rootx .] + ([winfo width .] - $bw) / 2}]
+    set y [expr {[winfo rooty .] + ([winfo height .] - $bh) / 3}]
+    set x [expr {max(0, min($x, [winfo screenwidth .] - $bw - 10))}]
+    set y [expr {max(0, min($y, [winfo screenheight .] - $bh - 50))}]
+    wm geometry $b +$x+$y
+  }
+  catch {raise $b}
+  catch {focus $b.btns.finish}
+  return 0
+}
+proc ase::ui::runquit_answer {how} {
+  variable runquit
+  set b [ase::ui::runquit_win]
+  if {[winfo exists $b]} { catch {destroy $b} }
+  if {$how ne {close}} { return finish }
+  foreach r [ase::ui::runs_under_way] {
+    lassign $r key id
+    if {$key ne {}} {
+      catch {ase::ui::do_stop $key}
+    } elseif {[info exists ::execute(pipe,$id)]} {
+      ## a run no session window answers for: stopped by the id `execute` gave
+      ## it, which stands only while its pipe is open
+      catch {::ase::run_stop_mark $id}
+      catch {kill_running_cmds $id -9}
+    }
+  }
+  ## the close waits until what was stopped has ended and written its log's
+  ## last line (the campaign's box waits the same way), or for a bound
+  after 20 [list ase::ui::runquit_close_when_ended $runquit(door) [clock milliseconds]]
+  return close
+}
+proc ase::ui::runquit_close_when_ended {door t0} {
+  variable runquit
+  if {[llength [ase::ui::runs_under_way]]
+      && [clock milliseconds] - $t0 < [ase::ui::campquit_close_wait_ms]} {
+    after 50 [list ase::ui::runquit_close_when_ended $door $t0]
+    return 0
+  }
+  set runquit(agreed) 1
+  set rc [catch {uplevel #0 $door} r]
+  ## still here: a later question of the close was answered Cancel
+  set runquit(agreed) 0
   return 1
 }
 

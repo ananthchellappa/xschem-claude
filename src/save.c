@@ -7084,6 +7084,25 @@ void remove_backup_if_owned(void)
   xctx->backup_owned[0] = '\0';
 }
 
+/* Issue 1978: WOULD remove_backup_if_owned() TAKE THE CURRENT CELL'S "~" OFF THE DISK NOW? The
+ * same two tests, and nothing done: the file is this window's (backup_owned) and no other open
+ * window or tab relies on it (backup_claimed_elsewhere()). Returns 1 with the path in `bak`, 0
+ * with `bak` empty. For a close that saves first and removes afterwards (`xschem backup
+ * droppable`): a sheet answered No is left on the way up to a sheet answered Yes, and its "~"
+ * must stay until that save has happened. */
+int backup_drop_would_unlink(char *bak, int size)
+{
+  const char *name = xctx->sch[xctx->currsch];
+  bak[0] = '\0';
+  if(!name || !name[0]) return 0;
+  if(!backup_file_name(bak, size, name) || strcmp(bak, xctx->backup_owned) ||
+     backup_claimed_elsewhere(bak)) {
+    bak[0] = '\0';
+    return 0;
+  }
+  return 1;
+}
+
 /* Drop whatever "~" this session still owns, wherever it is. For clear_schematic():
  * the WHOLE buffer (and the hierarchy above it) is being thrown away, so the file
  * to remove is the one we wrote -- which is not necessarily the one beside the name

@@ -473,7 +473,7 @@ pcall ase::ui::set_rundir $K13 [file join $scratch r13]
 ase::ui::close_request $K13
 set q1 [list $::q_asked $::q_closed]
 set ::q_asked {}
-set q2 [ase::ui::prompt_all_on_quit]
+set q2 [ase::ui::close_ask_each]   ;# the loop File > Quit Xschem runs since issue 1978
 set q2a $::q_asked
 rename ase::ui::ask_save_close {}
 rename ase::ui::close {}

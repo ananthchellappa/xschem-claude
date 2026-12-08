@@ -3603,8 +3603,9 @@ static void destroy_tab(int *window_count, const char *win_path)
   }
 }
 
-/* keep: NULL, or the path of one window that is neither asked about nor closed (Quit asks the
- * window it was pressed in first and closes it last: quit_ask_others, xschem.tcl; issue 1783) */
+/* keep: NULL, or the path of one window that is neither asked about nor closed (made for Quit,
+ * issue 1783; since issue 1978 Quit asks about every sheet first, quit_ask_all in xschem.tcl,
+ * and comes here forced, with no window kept) */
 static void destroy_all_windows(int *window_count, int force, const char *keep)
 {
   int i;

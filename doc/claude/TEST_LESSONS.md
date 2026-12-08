@@ -1562,6 +1562,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **A probe that lists "every file newer than the case's start" lists your own edits.**
   Edit nothing in the tree while such a run goes, or read only the names with a `~`.
 
+### A stand-in that stops a close is bypassed when the road changes (issue 1978)
+
+Two fences died with `NORESULT (exit 0 -- binary never reported)`, not with a red row, when
+File > Quit Xschem began to ask every question first: band K of `test_drag_abort_backup_1716`
+wrapped `hierarchy_close` to refuse the teardown, and Quit no longer passes that proc; band Q
+of `test_close_other_window_1720` answered every `ask_save` alike, and with no Cancel left the
+real `exit` ran. A suite that drives a door which can end xschem stands in for `exit` itself
+(count it, do not obey it), and gives the answers to a chain of questions in turn. After
+changing a road, grep `tests/` for every proc on the OLD road that a suite renames, not only
+for the procs whose arguments changed.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB

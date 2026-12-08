@@ -374,12 +374,19 @@ proc baks {} {
 }
 ## Quit's own question (hierarchy_close asks through ask_save): recorded {text-up-to-the-quote
 ## context} and answered $::ASANS ({} is Cancel, yes saves, anything else is No)
+## Issue 1978: Quit asks about EVERY sheet with this question now, one after the other; a row
+## that answers them differently gives the answers in turn in $::ASLIST (the word `cancel` is
+## Cancel), and when that list is used up, or was never set, every question gets $::ASANS.
 rename ::ask_save ::cow_real_ask_save
-set ::AS {}; set ::ASANS {}
+set ::AS {}; set ::ASANS {}; set ::ASLIST {}
 proc ::ask_save {args} {
     set cell {}
     regexp {"([^"]*)"} [lindex $args 0] -> cell
     lappend ::AS [list $cell [xschem get current_win_path]]
+    if {[llength $::ASLIST]} {
+        set a [lindex $::ASLIST 0]; set ::ASLIST [lrange $::ASLIST 1 end]
+        return [expr {$a eq "cancel" ? {} : $a}]
+    }
     return $::ASANS
 }
 ## the main window's sheet and its modified flag, whichever window is current
@@ -1184,10 +1191,13 @@ band H {
 # Q -- Quit asks about each sheet once, and a Cancel anywhere keeps what was not yet agreed
 # ================================================================================================
 band Q {
-    ## Q1: Quit pressed in a separate window; three modified sheets. No at Quit's own question for
-    ## that window, Cancel at the next sheet's question: the quit stops there. The window Quit was
-    ## pressed in is asked about once and STAYS, with its edit and its ~ (No removed the ~; it is
-    ## written again), and the main window, which comes last, is not asked at all.
+    ## ISSUE 1978: QUIT ASKS EVERY QUESTION FIRST AND CLOSES AFTERWARDS. Every sheet with unsaved
+    ## edits is asked about with Quit's own question (`Ask Save`: Yes, Cancel, No), the window Quit
+    ## was pressed in first; the engine's box with OK and Cancel is no longer part of Quit. A No is
+    ## only noted: nothing is closed and no ~ is removed until every question is answered.
+    ## Q1: Quit pressed in a separate window; three modified sheets. No at the question for that
+    ## window, Cancel at the next sheet's question: the quit stops there. Every window stays, with
+    ## its edit and its ~ (the ~ of the window answered No was never removed).
     reset_all; tabbed 0
     edit
     set k1 [second]; set top1 [winfo toplevel $k1]; edit
@@ -1195,19 +1205,20 @@ band Q {
     xschem new_schematic switch $k1; update
     set w1 [xschem get wires]
     set pre [list [xschem get current_win_path] [xschem get modified] [baks]]
-    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS no
+    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS {}; set ::ASLIST {no cancel}
     quit_xschem; update
+    set ::ASLIST {}
     check "Q1 Quit pressed in a separate window, three modified sheets, No for that window, Cancel at the next\
-           question: its sheet is asked about ONCE (Quit's own question), the next sheet once, the quit stops:\
-           all three windows stay, the window Quit was pressed in is current and still has its edit and its ~\
-           (Quit's question/the other questions/the three windows/current,modified,wires as before/~ files;\
-           before: $pre)" \
-        [list $::AS [asked_names] [list [winfo exists $top1] [winfo exists $top2] [winfo exists .drw]] \
+           question: its sheet is asked about ONCE, first, the next sheet once, the quit stops: all three\
+           windows stay, the window Quit was pressed in is current and still has its edit and its ~\
+           (how many of Quit's questions, the first/the engine's box, never/the three windows/current,\
+           modified,wires as before/~ files; before: $pre)" \
+        [list [llength $::AS] [lindex $::AS 0] [asked_names] [list [winfo exists $top1] [winfo exists $top2] [winfo exists .drw]] \
             [list [xschem get current_win_path] [xschem get modified] [expr {[xschem get wires] == $w1}]] [baks]] \
-        [list [list [list bandgap.sch $k1]] [list [list lvnand.sch $top2 $k2]] {1 1 1} [list $k1 1 1] {b t l}]
+        [list 2 [list bandgap.sch $k1] {} {1 1 1} [list $k1 1 1] {b t l}]
 
-    ## Q1b: the same, every other sheet answered OK: each sheet asked about once (the pressed-in
-    ## window's by Quit's question only), then xschem exits (the exit is counted, not obeyed).
+    ## Q1b: the same, every sheet answered No: each sheet asked about once, then xschem exits (the
+    ## exit is counted, not obeyed) and no ~ is left.
     reset_all; tabbed 0
     edit
     set k1 [second]; set top1 [winfo toplevel $k1]; edit
@@ -1217,11 +1228,11 @@ band Q {
     fake_exit 1
     set e [catch {quit_xschem} err]; update
     fake_exit 0
-    check "Q1b the same, OK at every other question: Quit's question for the window it was pressed in, one\
-           question for each other sheet, the main window's last, and xschem exits\
-           (err/Quit's question/the other questions/exits/~ files left)" \
-        [list $e $::AS [asked_names] $::EXITED [baks]] \
-        [list 0 [list [list bandgap.sch $k1]] [list [list lvnand.sch $top2 $k2] {tb_bandgap.sch . .drw}] 1 {}]
+    check "Q1b the same, No at every question: the window Quit was pressed in first, one question for each\
+           other sheet, never the engine's box, and xschem exits\
+           (err/the first question/the sheets asked about/the engine's box/exits/~ files left)" \
+        [list $e [lindex $::AS 0] [lsort $::AS] [asked_names] $::EXITED [baks]] \
+        [list 0 [list bandgap.sch $k1] [lsort [list [list bandgap.sch $k1] [list lvnand.sch $k2] {tb_bandgap.sch .drw}]] {} 1 {}]
 
     ## Q2: Quit pressed in the main window, another window modified and kept
     reset_all; tabbed 0
@@ -1229,8 +1240,9 @@ band Q {
     set w0 [xschem get wires]
     set k1 [second]; set top1 [winfo toplevel $k1]; edit
     xschem new_schematic switch .drw; update
-    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS no
+    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS {}; set ::ASLIST {no cancel}
     quit_xschem; update
+    set ::ASLIST {}
     check "Q2 Quit pressed in the main window, its sheet and another window's modified, No for the main\
            window's sheet and Cancel for the other: each asked about once, the quit stops, and BOTH sheets\
            stay as they were, the main window's with its edit and its ~\
@@ -1239,20 +1251,21 @@ band Q {
         [list $::AS [asked_names] [winfo exists $top1] \
             [list [xschem get current_win_path] [file tail [xschem get schname]] [xschem get modified] \
                   [expr {[xschem get wires] == $w0}]] [baks]] \
-        [list {{tb_bandgap.sch .drw}} [list [list bandgap.sch $top1 $k1]] 1 {.drw tb_bandgap.sch 1 1} {b t}]
+        [list [list {tb_bandgap.sch .drw} [list bandgap.sch $k1]] {} 1 {.drw tb_bandgap.sch 1 1} {b t}]
 
     ## Q3: Quit pressed on a tab; the first tab says Cancel
     reset_all; tabbed 1
     edit
     set t [tab2 $BG]; edit
-    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS no
+    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS {}; set ::ASLIST {no cancel}
     quit_xschem; update
+    set ::ASLIST {}
     check "Q3 tabbed interface on, Quit pressed on a modified tab with the first tab modified too, No for the\
            tab and Cancel for the first tab: each asked about once, the quit stops, the tab stays, current,\
            with its edit and its ~ (Quit's question/the other questions/tabs left/current/sheet/modified/~)" \
         [list $::AS [asked_names] [xschem new_schematic ntabs] [xschem get current_win_path] \
             [file tail [xschem get schname]] [xschem get modified] [baks]] \
-        [list [list [list bandgap.sch $t]] {{tb_bandgap.sch . .drw}} 1 $t bandgap.sch 1 {b t}]
+        [list [list [list bandgap.sch $t] {tb_bandgap.sch .drw}] {} 1 $t bandgap.sch 1 {b t}]
 
     ## Q4: Yes at Quit's question and a save that does not happen (the file cannot be written). The
     ## answer was not "drop it": the quit stops, nothing else is asked, the sheet keeps its edit.
@@ -1280,28 +1293,42 @@ band Q {
             [list 0 $TB_MD5 0 0 1 1 1]
     }
 
-    ## Q5: the current window changes while the ASE-L prompt is up (it runs an event loop). Quit's
-    ## own answer was for the main window; the window that became current was never asked, so
-    ## nothing is taken as answered: every sheet meets the engine's question, as before.
+    ## Q5: ANOTHER WINDOW BECOMES MODIFIED WHILE THE ASE-L QUESTION IS UP (it runs an event loop,
+    ## and its form `Save State` holds no grab). That window was clean when the sheets were asked
+    ## about, so it has no answer: Quit looks again after its last question and asks about it; it
+    ## used to be closed with no question (issue 1978, the second pass: the row's old claim, on
+    ## the road Quit takes today). Cancel there keeps every window. The ASE-L question is stood
+    ## in for: it edits the other window and becomes current there, and it is asked once.
     reset_all; tabbed 0
     edit
-    set k1 [second]; set top1 [winfo toplevel $k1]; edit
+    set k1 [second]; set top1 [winfo toplevel $k1]
     xschem new_schematic switch .drw; update
-    set had [expr {[info commands ::ase::ui::prompt_all_on_quit] ne {}}]
-    if {$had} { rename ::ase::ui::prompt_all_on_quit ::ase::ui::cow_real_paoq }
+    set hadq {}
+    foreach q {close_ask_sessions close_ask_pending} {
+        if {[info commands ::ase::ui::$q] ne {}} { rename ::ase::ui::$q ::ase::ui::cow_real_$q; lappend hadq $q }
+    }
     namespace eval ::ase::ui {}
-    proc ::ase::ui::prompt_all_on_quit {} "xschem callback $k1 7 400 300 0 0 0 0; return 1"
-    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS no
+    set ::q5_asked 0
+    proc ::ase::ui::close_ask_pending {{skip {}}} { return [expr {$::q5_asked ? {} : {q5}}] }
+    proc ::ase::ui::close_ask_sessions {{skip {}}} \
+        "incr ::q5_asked; xschem new_schematic switch $k1; update; edit; return 1"
+    set pre [list [xschem get unsaved_elsewhere] [xschem get modified]]
+    set ::MB {}; set ::ANS cancel; set ::AS {}; set ::ASANS {}; set ::ASLIST {no cancel}; set ::EXITED 0
+    fake_exit 1
     set e [catch {quit_xschem} err]; update
-    rename ::ase::ui::prompt_all_on_quit {}
-    if {$had} { rename ::ase::ui::cow_real_paoq ::ase::ui::prompt_all_on_quit }
-    check "Q5 Quit in the main window, No at its question, then another modified window becomes current\
-           while the ASE-L prompt is up, Cancel at the engine's questions: that window is asked about (it\
-           used to be closed with no question), and both windows stay\
-           (err/Quit's question/the other questions/the other window/the main window's sheet)" \
-        [list $e $::AS [asked_names] [winfo exists $top1] [mainst_of_main]] \
-        [list 0 {{tb_bandgap.sch .drw}} [list [list bandgap.sch $top1 $k1] {tb_bandgap.sch . .drw}] 1 \
-              {tb_bandgap.sch 1}]
+    fake_exit 0
+    set ::ASLIST {}
+    foreach q {close_ask_sessions close_ask_pending} { rename ::ase::ui::$q {} }
+    foreach q $hadq { rename ::ase::ui::cow_real_$q ::ase::ui::$q }
+    check "Q5 Quit in the main window, No at its question, then another window, clean until then, becomes\
+           modified while the ASE-L question is up, Cancel at that window's question: that window is asked\
+           about (it used to be closed with no question), xschem does not exit, and both windows stay with\
+           their edits (err/Quit's questions/the engine's box/the ASE-L question asked/exits/the other\
+           window/its sheet modified/the main window's sheet; before: nothing unsaved elsewhere, the main\
+           sheet modified: $pre)" \
+        [list $e $::AS [asked_names] $::q5_asked $::EXITED [winfo exists $top1] \
+              [llength [xschem get unsaved_elsewhere]] [mainst_of_main]] \
+        [list 0 [list {tb_bandgap.sch .drw} [list bandgap.sch $k1]] {} 1 0 1 1 {tb_bandgap.sch 1}]
 
     ## Q6: Quit pressed in a separate window whose context is busy. The switch to the main window,
     ## to ask about its sheet, is refused: no answer is taken for the main window's sheet, the quit
