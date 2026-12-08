@@ -4494,9 +4494,28 @@ namespace eval rdw {
 # grammars and a suite can observe the channel by stubbing one command.
 # `ciw_echo` (ciw.tcl:502) is defined under --nogui and silently returns when
 # there is no CIW widget, so this is safe on every arm.
-proc rdw::_ciw {msg} {
+## issue 1970: `field`, when given, is the short form for the status line of the
+## schematic window the key was pressed in (xschem::field_say), the way out
+## first; the Command window keeps the whole sentence.
+proc rdw::_ciw {msg {field {}}} {
     catch {ciw_echo $msg}
+    if {$field ne {}} {
+        catch {xschem::field_say $field}
+        set ::rdw::fieldsaid $field   ;# rdw::pick_end takes the pick mode's own line down
+    }
     return {}
+}
+## The closing pass: the pick mode has ended, so its line in the status line goes,
+## when the status line still reads it (the editor's rule held it up to 5 s).
+proc rdw::_field_down {} {
+    if {![info exists ::rdw::fieldsaid]} { return 0 }
+    set was $::rdw::fieldsaid
+    unset ::rdw::fieldsaid
+    set now {}
+    catch {set now [xschem get statusmsg]}
+    if {$now ne $was} { return 0 }
+    catch {xschem statusmsg { }}
+    return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -4811,10 +4830,12 @@ proc rdw::key {kind} {
     ## it on both arms.
     lassign [rdw::_selected_instance] what name
     if {$what eq {many}} {
-        return [rdw::_ciw {Results window: more than one object is selected - select exactly one device instance, or select nothing at all and press the key again to pick devices by clicking.}]
+        return [rdw::_ciw {Results window: more than one object is selected - select exactly one device instance, or select nothing at all and press the key again to pick devices by clicking.} \
+            {Select exactly one device, or nothing, then press the key again (Results window)}]
     }
     if {$what ne {one} && $what ne {none}} {
-        return [rdw::_ciw {Results window: the selected object is not a device instance - select one instance, or select nothing at all and press the key again to pick devices by clicking.}]
+        return [rdw::_ciw {Results window: the selected object is not a device instance - select one instance, or select nothing at all and press the key again to pick devices by clicking.} \
+            {Select one device instance, or nothing, then press the key again (Results window)}]
     }
     ## B3's ONE list-identity setter.  A second state variable here would be
     ## the drift invariant I1 forbids, and the button greying reads this one.
@@ -5602,7 +5623,8 @@ proc rdw::pick_start {} {
     ## back, so resume_all finds nothing to resume.  BELOW the guard above.
     unset -nocomplain pick(suspended)
     rdw::_pick_seize $cv
-    rdw::_ciw {Results window: click a device to show its operating-point columns; ESC ends. Clicking does not change the selection.}
+    rdw::_ciw {Results window: click a device to show its operating-point columns; ESC ends. Clicking does not change the selection.} \
+        {Click a device; ESC ends (Results window)}
     ## ISSUE 1384 -- THE SHEET SAYS IT TOO.  The CIW line above is a different
     ## window; this is the one that is under the user's eyes.
     rdw::_hint_start
@@ -5648,12 +5670,14 @@ proc rdw::pick_click {{x {}} {y {}}} {
     if {$x eq {}} { catch {set x [xschem get mousex]} }
     if {$y eq {}} { catch {set y [xschem get mousey]} }
     if {$x eq {} || $y eq {}} {
-        return [rdw::_ciw {Results window: this build cannot report the un-snapped mouse position, so a click cannot be resolved to the device under the cursor - press ESC to leave.}]
+        return [rdw::_ciw {Results window: this build cannot report the un-snapped mouse position, so a click cannot be resolved to the device under the cursor - press ESC to leave.} \
+            {Press ESC: a click cannot be resolved in this build}]
     }
     rdw::_refresh_pick_gate
     set inst [rdw::_pick_at $x $y]
     if {[string trim $inst] eq {}} {
-        return [rdw::_ciw {Results window: no device under the click - click on a device body, or press ESC to leave.}]
+        return [rdw::_ciw {Results window: no device under the click - click on a device body, or press ESC to leave.} \
+            {Click a device body or press ESC (no device there)}]
     }
     rdw::show $inst
     return $inst
@@ -5737,6 +5761,7 @@ proc rdw::pick_end {} {
     variable pick
     set r [rdw::pick_release]
     array unset pick
+    catch {rdw::_field_down}   ;# issue 1970: the pick mode's line in the status line goes with it
     ## ISSUE 1384, AND STRICTLY AFTER THE UNSET: `rdw::_hint_sync` asks
     ## `rdw::pick_running`, so it can only decide to blank the slot once the
     ## record is gone.  This is the synchronous door -- ESC, `.rdw`'s own

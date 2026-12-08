@@ -26,8 +26,12 @@ proc opaw::have_tk {} {
   return [expr {[info commands ::toplevel] ne {} && [info commands ::winfo] ne {}}]
 }
 
-proc opaw::say {msg} {
+## issue 1970: `field`, when given, is the short form for the status line of the
+## schematic window whose menu or key was pressed (xschem::field_say); the
+## Command window keeps the whole sentence.
+proc opaw::say {msg {field {}}} {
   if {[catch {xschem::notify $msg}]} { catch {puts $msg} }
+  if {$field ne {}} { catch {xschem::field_say $field} }
 }
 
 proc opaw::color {role} {
@@ -45,7 +49,8 @@ proc opaw::key {} {
   set name {}
   catch {lassign [rdw::_selected_instance] what name}
   if {$what ne {one}} {
-    opaw::say "OP Analyzer: select one transistor on the schematic first, then press 7 (or Tools > OP Analyzer)."
+    opaw::say "OP Analyzer: select one transistor on the schematic first, then press 7 (or Tools > OP Analyzer)." \
+      {Select one transistor, then press 7 (OP Analyzer)}
     return {}
   }
   return [opaw::open_on $name]
@@ -57,7 +62,7 @@ proc opaw::open_on {inst} {
   variable W
   variable top
   if {[catch {opa::context_from_instance $inst} ctx]} {
-    opaw::say "OP Analyzer: $ctx"
+    opaw::say "OP Analyzer: $ctx" "OP Analyzer did not open: $ctx"
     return {}
   }
   if {[info exists W($top,id)] && [opa::exists $W($top,id)]} {
@@ -68,7 +73,7 @@ proc opaw::open_on {inst} {
   opa::listen $id [list opaw::heard $top]
   if {[opaw::have_tk]} { opaw::build $top }
   opa::connect $id
-  foreach n [dict get $ctx notes] { opaw::say "OP Analyzer: $n" }
+  foreach n [dict get $ctx notes] { opaw::say "OP Analyzer: $n" "OP Analyzer opened; note: $n" }
   return $id
 }
 
@@ -752,7 +757,8 @@ proc opaw::apply_text {w} {
   if {[llength $held]} { append tail " [join $held {; }]." }
   lassign [opaw::design_verdict $id] verdict miss
   if {$miss} { append tail " Design: [opa::label [dict get [opa::design $id] target]] $verdict." }
-  opaw::say "OP Analyzer: $inst on the sheet now has [join $long {, }]. One undo there (u) takes it back; run the simulation again to see it there.$tail"
+  opaw::say "OP Analyzer: $inst on the sheet now has [join $long {, }]. One undo there (u) takes it back; run the simulation again to see it there.$tail" \
+    "u on the sheet takes it back: $inst now has [join $long {, }] (OP Analyzer, Apply to sheet)"
   return "$inst on the sheet: [join $did {, }]. One undo there (u) takes it back.$tail"
 }
 

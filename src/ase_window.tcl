@@ -23029,7 +23029,30 @@ proc ase::ui::runstale_ask {key} {
   if {$why ne {}} { return $why }
   set nl {}
   catch {set nl [ase::run_netlist_file [ase::session_state $key]]}
+  ## issue 1969: then a block of the design edited in ANOTHER tab or window
+  ## (ase::run_elsewhere_why): a block before the bench, as the user confirmed
+  set why {}
+  catch {set why [ase::run_elsewhere_why $dpath $nl $win]}
+  if {$why ne {}} { return $why }
   return [ase::run_stale_bench_why $dpath $nl $win]
+}
+# ISSUE 1969 -- THE NETLIST IS OLDER THAN A SAVED SHEET (ase::run_stale_saved_why).
+# Asked by `Run` AFTER the sentences about unsaved edits (one sentence at a
+# time; what the hand has not saved yet comes first), and only a `Run` puts it
+# up: `runsaved(<key>)` is set by ase::ui::do_run_existing when this was the
+# sentence that `Run` said. So a line about unsaved edits still GOES at File >
+# Save, as the user confirmed for issue 1950, and the next `Run` then says
+# this one; once said it stands until the next netlist (the stamp kept in
+# `runstale(<key>)` ends it, ase::ui::runstale_why).
+namespace eval ase::ui { variable runsaved ; array set runsaved {} }
+# (the repair pass: `full` 1 is the Command window's form, which names the
+# other files that are newer too)
+proc ase::ui::runsaved_ask {key {full 0}} {
+  set nl {}
+  catch {set nl [ase::run_netlist_file [ase::session_state $key]]}
+  set why {}
+  catch {set why [ase::run_stale_saved_why [ase::ui::design_path $key] $nl $full]}
+  return $why
 }
 # THE REPAIR PASS: `runstale(<key>)` IS THE STAMP OF THE NETLIST FILE THAT `Run`
 # SIMULATED, and it is kept for as long as that file stands: the notice is
@@ -23043,9 +23066,17 @@ proc ase::ui::runstale_why {key} {
   if {![info exists runstale($key)]} { return {} }
   set nl {}
   catch {set nl [ase::run_netlist_file [ase::session_state $key]]}
-  if {[ase::facts_stamp $nl] ne $runstale($key)} { unset runstale($key) ; return {} }
+  variable runsaved
+  if {[ase::facts_stamp $nl] ne $runstale($key)} {
+    unset runstale($key) ; unset -nocomplain runsaved($key) ; return {}
+  }
   set why {}
   catch {set why [ase::ui::runstale_ask $key]}
+  ## issue 1969: with nothing unsaved to name, the sentence of a `Run` of a
+  ## netlist older than a saved sheet, for as long as that netlist stands
+  if {$why eq {} && [info exists runsaved($key)]} {
+    catch {set why [ase::ui::runsaved_ask $key]}
+  }
   return $why
 }
 # THE EDITOR SAYS WHEN A SHEET'S MARK OF UNSAVED EDITS CHANGES: set_modify() (the
@@ -23440,6 +23471,110 @@ proc ase::ui::log_append {key text} {
   $t see end
 }
 
+# ISSUE 1970 -- THE NOTICE OVER THE STATUS BAR IS SAID IN THE SIMULATION LOG TOO.
+# Right after a run that plots, the Waveforms window and the Simulation Log
+# stand over the session window, and the notice over its status bar (a netlist
+# without its device OP save cards, issue 1938; the co-simulation supply, issue
+# 1949; a `Run` without an edit, issues 1950 and 1969) was mostly under them.
+# The user's ruling of 7 December 2026: "The sentence is said in the Simulation
+# Log too". The log is one of the windows that come up in front.
+#
+#  * WHICH: the notice ase::ui::nocards_show keeps (`nocards(<key>)`), every
+#    sentence of it, as it stands over the bar. A refusal's sentence is not a
+#    notice and is not said here.
+#  * WHEN: at the two moments that are the run's: when it starts (the log has
+#    just been emptied: the notice is its first lines, and they stay) and when
+#    it ends (said again at the END, which is what is in view, with whatever
+#    stands then and was not said at the start). It is the record of that
+#    run, as the line in the Command window is: an edit or a save during the
+#    run or after it moves the line over the status bar and not these lines.
+#  * WHERE: the WINDOW only, never the run's log file on the disk. So nothing
+#    that reads a log (the first error line, the saved results, the measures,
+#    Simulation > Log filling a window opened later from the file) can take
+#    the sentence for simulator output, and an older log reads as it did.
+#  * The lines carry the tag `asenote`: wrapped at the window's width (the
+#    simulator's own lines are not wrapped), under a line that says whose
+#    words they are. Answers the text said, or {}.
+proc ase::ui::lbl_log_notice {} {
+  return {--- ASE-L about this run (not simulator output; not in the log file) ---}
+}
+# THE REPAIR PASS -- THE LINES THE LOG GOT WHEN THE RUN STARTED ARE THE RECORD OF THAT
+# RUN: THEY STAY, AND THE END OF THE RUN ONLY ADDS. The first cut took the lines
+# out at the run's end and said the notice that stood THEN: after a File > Save
+# during the run the bar was empty, the log held nothing, and the result was
+# still without the edit. Now: `start` writes the notice as the log's first
+# lines and keeps it (`lognote(<key>)`: the run's id, what it was started
+# with, what its end said and when); `end` leaves those lines and says at the
+# END of the log what the run was started with, and after it every sentence
+# that stands at the end and was not among them. A log window closed and
+# opened again shows the same lines (ase::ui::log_notice_again, asked by
+# ase::ui::show_log): during the run the first lines; after it both, when the
+# log file it is filled from is not newer than the run's end (a file written
+# since is another run's).
+namespace eval ase::ui { variable lognote ; array set lognote {} }
+proc ase::ui::log_notice {key {when end}} {
+  variable nocards
+  variable lognote
+  set why {}
+  if {[info exists nocards($key)]} { set why $nocards($key) }
+  set id {}
+  catch {set id [ase::session_getattr $key run_id {}]}
+  if {$when eq {start}} {
+    set lognote($key) [dict create id $id start $why end {} at {}]
+    set say $why
+  } else {
+    set start {}
+    if {[info exists lognote($key)]} { set start [dict get $lognote($key) start] }
+    set say $start
+    foreach l [split $why "\n"] {
+      if {$l ne {} && [string first $l $start] < 0} { set say [string trim "$say\n$l"] }
+    }
+    set lognote($key) [dict create id {} start $start end $say at [clock seconds]]
+  }
+  if {$say eq {}} { return {} }
+  set t [ase::ui::log_widget $key]
+  if {$t eq {}} { return $say }
+  ase::ui::log_notice_put $t $say end
+  return $say
+}
+# The lines themselves: under the head line, tagged `asenote` (wrapped at the
+# window's width), at the log's end or as its first lines (`top`).
+proc ase::ui::log_notice_put {t text {where end}} {
+  $t configure -state normal
+  catch {$t tag configure asenote -wrap word}
+  if {$where eq {top}} {
+    $t insert 1.0 "[ase::ui::lbl_log_notice]\n$text\n" asenote
+  } else {
+    set lead {}
+    if {[$t index {end - 1 chars}] ne {1.0} && [$t get {end - 2 chars}] ne "\n"} { set lead "\n" }
+    $t insert end "$lead[ase::ui::lbl_log_notice]\n$text\n" asenote
+  }
+  $t configure -state disabled
+  if {$where ne {top}} { catch {$t see end} }
+}
+# A log window made anew (ase::ui::show_log) gets the run's lines again.
+# `running`: filled from the live run; else `ftime` is the time of the log file
+# it was filled from. Answers 1 when lines were written.
+proc ase::ui::log_notice_again {key running ftime} {
+  variable lognote
+  if {![info exists lognote($key)]} { return 0 }
+  set t [ase::ui::log_widget $key]
+  if {$t eq {}} { return 0 }
+  set d $lognote($key)
+  if {$running} {
+    set id {}
+    catch {set id [ase::session_getattr $key run_id {}]}
+    if {[dict get $d start] eq {} || [dict get $d id] eq {} || [dict get $d id] ne $id} { return 0 }
+    ase::ui::log_notice_put $t [dict get $d start] top
+    return 1
+  }
+  if {[dict get $d end] eq {} || [dict get $d at] eq {}} { return 0 }
+  if {![string is integer -strict $ftime] || $ftime > [dict get $d at]} { return 0 }
+  if {[dict get $d start] ne {}} { ase::ui::log_notice_put $t [dict get $d start] top }
+  ase::ui::log_notice_put $t [dict get $d end] end
+  return 1
+}
+
 # Simulation > Log: raise the log window if open; else recreate it and fill
 # it from the live execute buffer (run in flight) or the backend's log file
 # (the old view_log resolution idiom).
@@ -23459,6 +23594,7 @@ proc ase::ui::show_log {key} {
     # subsequent deltas continue from the right offset
     ase::ui::log_append $key $::execute(data,$id)
     set loglen($key) [string length $::execute(data,$id)]
+    catch {ase::ui::log_notice_again $key 1 {}}   ;# issue 1970: the run's notice again
     return
   }
   set st [ase::session_state $key]
@@ -23482,6 +23618,7 @@ proc ase::ui::show_log {key} {
     ## went unnoticed while the `::open` above was being fixed.
     ::close $fh
     ase::ui::log_append $key $data
+    catch {ase::ui::log_notice_again $key 0 [file mtime $f]}   ;# issue 1970
   } else {
     catch {::ase::echo "ase: no simulation log yet: $f"}
   }
@@ -24466,6 +24603,9 @@ proc ase::ui::run_finished {key} {
   # ── STAGE 10c: and the strip is cleared or refilled on a FAILED run too, so
   # it can never go on describing the run before last.
   catch {ase::ui::health_refresh $key}
+  ## issue 1970: the notice that stands over the status bar after this run is
+  ## said at the end of its log too (the window that comes up in front)
+  catch {ase::ui::log_notice $key end}
   ase::session_setattr $key run_id {}
   ## issue 1939, the second pass: a Campaign form whose note says that this
   ## run is under way gets its own note back
@@ -24493,6 +24633,7 @@ proc ase::ui::run_started {key id} {
   ase::ui::attach_trace $key $id
   catch {ase::cosim_supply_take $key}   ;# issue 1949: what this run's deck said is this window's
   ase::ui::set_status $key running
+  catch {ase::ui::log_notice $key start}   ;# issue 1970: the notice of this run, in its log too
 }
 
 # 1389: IS THIS SESSION'S RESULTS FILE ALREADY BEING WRITTEN? The lock key
@@ -25443,6 +25584,12 @@ proc ase::ui::do_run_existing {key} {
   ## issue 1950: asked before the run starts, said when it has started (below)
   set stale {}
   catch {set stale [ase::ui::runstale_ask $key]}
+  ## issue 1969: with no unsaved edit to name, a netlist older than a saved sheet
+  set saved 0
+  if {$stale eq {}} {
+    catch {set stale [ase::ui::runsaved_ask $key]}
+    set saved [expr {$stale ne {}}]
+  }
   if {[catch {ase::run_existing [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
     return
@@ -25454,13 +25601,20 @@ proc ase::ui::do_run_existing {key} {
   ## up at the change of the status just below (ase::ui::runstale_why). A
   ## notice, not a refusal: the status word stays the run's.
   variable runstale
+  variable runsaved
   unset -nocomplain runstale($key)
+  unset -nocomplain runsaved($key)
   if {$stale ne {}} {
+    if {$saved} { set runsaved($key) 1 }
     set nlf {}
     catch {set nlf [ase::run_netlist_file [ase::session_state $key]]}
     set runstale($key) [ase::facts_stamp $nlf]
     catch {ase::ui::runstale_watch}
-    catch {::ase::echo $stale note}
+    ## (issue 1969, the repair pass: the Command window's sentence names the
+    ## other newer files too; the line over the bar counts them)
+    set told $stale
+    if {$saved} { catch {set told [ase::ui::runsaved_ask $key 1]} ; if {$told eq {}} { set told $stale } }
+    catch {::ase::echo $told note}
   }
   ase::ui::run_started $key $id
 }

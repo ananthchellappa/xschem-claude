@@ -11301,6 +11301,8 @@ proc make_symbol {name {ask {no}} {view symbol}} {
 proc make_symbol_dialog {schpath} {
   if {$schpath eq {} || [string match {*untitled*} [file tail $schpath]]} {
     catch {ciw_echo "Save the schematic to a real file before making a symbol." error}
+    ## issue 1970: the schematic window's status line says it too
+    catch {xschem::field_say {File > Save as first, then make the symbol (this sheet has no file yet)}}
     return
   }
   set ans [ask_symbol_view $schpath]

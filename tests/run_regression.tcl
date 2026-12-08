@@ -324,6 +324,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_ase_netlist_refused_in_edited_block_1937" \
                  "headless/test_edited_sheets_say_it_1950" \
+                 "headless/test_run_says_stale_netlist_1969" \
+                 "headless/test_notice_in_log_and_status_field_1970" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_descend_refused_without_autosave_1951" \
                  "headless/test_autosave_write_checked_1952" \
@@ -398,6 +400,15 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## PDK walks): the sheet, the autosave file and the blocks entered after each, the user's
 ## next Undo, Save and edit; the three refusals; an error raised inside a block. The title
 ## legs and the hierarchy list (traversal builds a window) print `skip:` lines here.
+## `headless/test_run_says_stale_netlist_1969` and
+## `headless/test_notice_in_log_and_status_field_1970` ARE IN BOTH LISTS, registered in
+## the change that creates them (issues 1969 and 1970, the user's answers of the evening
+## of 7 December 2026: `Run` says when the netlist is older than a saved sheet and names a
+## block edited in another tab; a notice over the status bar is said in the Simulation
+## Log too; a sentence of the schematic window's OP Analyzer entry is said in its status
+## line too). This arm runs what needs no window (the sentences `Run` says about a saved
+## sheet, the Command window's count and the hold of the status line); the rows on a
+## second tab, the session window and the Simulation Log print `skip:`.
 ## `headless/test_edited_sheets_say_it_1950` IS IN BOTH LISTS, registered in the change
 ## that creates it (issue 1950, the user's answers of 7 December 2026: a netlist names a
 ## block edited in another tab, `Run` inside an edited block says so, File > Save on a
@@ -1816,6 +1827,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
                  "headless/test_ase_netlist_refused_in_edited_block_1937" \
                  "headless/test_edited_sheets_say_it_1950" \
+                 "headless/test_run_says_stale_netlist_1969" \
+                 "headless/test_notice_in_log_and_status_field_1970" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_descend_refused_without_autosave_1951" \
                  "headless/test_autosave_write_checked_1952" \

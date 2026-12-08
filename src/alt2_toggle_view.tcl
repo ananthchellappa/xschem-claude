@@ -194,6 +194,8 @@ proc alt2_toggle_view {} {
   set cur [xschem get schname]
   if {$cur eq "" || [string match {*untitled.sch} $cur]} {
     ciw_echo "toggle view: open a real schematic or symbol first"
+    ## issue 1970: the schematic window's status line says it too
+    catch {xschem::field_say {Open a real schematic or symbol first (toggle view)}}
     return
   }
   # remember an editable current view before leaving it (so toggling back re-opens edit)
@@ -203,6 +205,8 @@ proc alt2_toggle_view {} {
   if {![llength $cands]} {
     set what [expr {[string match {*.sym} $cur] ? "schematic" : "symbol"}]
     ciw_echo "no $what view for [file tail [file rootname $cur]]" error
+    ## issue 1970: the schematic window's status line says it too
+    catch {xschem::field_say "Make a $what view first: there is none for [file tail [file rootname $cur]] (toggle view)"}
     return
   }
   if {[llength $cands] == 1} {

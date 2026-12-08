@@ -2862,6 +2862,84 @@ startup_quiz::add save-on-read-only-names-make-editable {
          && [P_label file.save Save] && [P_label file.save_as {Save as}]}
 }
 
+# Issue 1969: Run says when the netlist is older than a saved sheet, and names a block
+# edited in another tab.
+startup_quiz::add ase-run-says-netlist-older-than-saved-sheet {
+  type tf  kind shipped  topic {ASE-L Run and the sheet}
+  q   {You delete a device on the test bench and press File > Save. Simulation > Run in the
+       ASE-L window then simulates the netlist written before, and says that the netlist is
+       older than the saved sheet.}
+  ok  true
+  why {Run writes no netlist: it simulates the one written last. When a sheet the netlist
+       was made from was edited and saved after that netlist was written, Run goes ahead and
+       says so, in the Command window and over the status bar of the ASE-L window, until the
+       next netlist. Press Netlist and Run to simulate the sheet as saved. A netlist written
+       from the edited sheet holds the edit, so a save after it brings no line.}
+  proof {[P_proc ::ase::run_stale_saved_why] && [P_proc ::ase::netlist_sheets]
+         && [P_proc ::ase::sheet_mark_event]
+         && [P_body ::ase::run_stale_saved_why {was edited and saved after the netlist was written}]
+         && [P_body ::ase::ui::do_run_existing {ase::ui::runsaved_ask $key}]
+         && [P_body ::ase::ui::runsaved_ask {ase::run_stale_saved_why}]
+         && [P_body ::ase::run_stale_saved_why {the netlist is older than the saved}]
+         && [ase::ui::lbl_run] eq {Run} && [ase::ui::lbl_netlist_and_run] eq {Netlist and Run}}
+}
+startup_quiz::add ase-run-names-block-edited-in-another-tab {
+  type mc  kind howto  topic {ASE-L Run and the sheet}
+  q   {Simulation > Run in the ASE-L window says that a block has unsaved edits in another
+       tab or window. How do you get those edits into the simulation?}
+  a   {{Save the block in its own tab with File > Save, then press Netlist and Run}
+       {Press Run a second time}
+       {Close the other tab}
+       {Turn the autosave off}}
+  ok  0
+  why {Run simulates the netlist written last, and a netlist reads every block from its saved
+       file. So the edits made in the other tab are in neither. Run goes ahead and names the
+       sheet; save it in its own tab, then press Netlist and Run.}
+  proof {[P_proc ::ase::run_elsewhere_why]
+         && [P_body ::ase::ui::runstale_ask {ase::run_elsewhere_why $dpath $nl $win}]
+         && [P_body ::ase::run_elsewhere_why {has unsaved edits in another tab or window that}]
+         && [P_body ::ase::run_elsewhere_why {xschem get unsaved_elsewhere}]
+         && [ase::ui::lbl_netlist_and_run] eq {Netlist and Run}}
+}
+# Issue 1970: a notice is said in the Simulation Log too; a sentence of the schematic
+# window's OP Analyzer entry is said in that window's status line too.
+startup_quiz::add ase-notice-in-simulation-log {
+  type tf  kind shipped  topic {Simulation Log}
+  q   {A notice that stands over the status bar of the ASE-L window after a run is said at
+       the end of the Simulation Log window too.}
+  ok  true
+  why {Right after a run that plots, the Waveforms window and the Simulation Log stand over
+       the ASE-L window. So the notice about that run is said in the log window as well, under
+       a line that says the words are ASE-L's: first while the run goes on, and at the end of
+       the log once it is over. The log file on the disk does not hold it.}
+  proof {[P_proc ::ase::ui::log_notice]
+         && [P_body ::ase::ui::run_finished {ase::ui::log_notice $key}]
+         && [P_body ::ase::ui::run_started {ase::ui::log_notice $key}]
+         && [P_body ::ase::ui::log_notice_put {asenote}]
+         && [P_proc ::ase::ui::log_notice_again]
+         && [P_has src/ase_window.tcl {wm title $lw "Simulation Log}]}
+}
+startup_quiz::add opa-no-selection-says-it-in-status-line {
+  type mc  kind howto  topic {Status line}
+  q   {You press 7 (Tools > OP Analyzer) with no transistor selected. Where does the
+       schematic window tell you what to do?}
+  a   {{In its status line, with the whole sentence in the Command window}
+       {Only in the Command window}
+       {In a box you have to close}
+       {Nowhere: nothing happens}}
+  ok  0
+  why {The status line of the schematic window says the short form: select one transistor,
+       then press 7. The Command window keeps the whole sentence as the record. The next
+       click, or the next thing the editor says, takes the line down.}
+  proof {[P_proc ::xschem::field_say]
+         && [P_body ::xschem::field_say {xschem statusmsg -hold}]
+         && [P_body ::opaw::say {xschem::field_say $field}]
+         && [P_body ::opaw::key {Select one transistor, then press 7}]
+         && [P_body ::rdw::_ciw {xschem::field_say $field}]
+         && [P_body ::alt2_toggle_view {xschem::field_say}]
+         && [P_body ::make_symbol_dialog {xschem::field_say}]}
+}
+
 # Issue 1934. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add ase-wheel-leaves-dropdowns {
   type tf  kind myth  topic {ASE-L forms}

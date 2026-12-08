@@ -23334,6 +23334,286 @@ proc ase::run_netlist_file {state} {
   return [file join $rd [dict get $design cell].spice]
 }
 
+# ISSUE 1969 -- `Run` NAMES A BLOCK EDITED IN ANOTHER TAB, AND SAYS WHEN THE
+# NETLIST IS OLDER THAN A SAVED SHEET. Two more cases of the gap of issue 1950
+# (a simulation without an edit the user made, and no word about it), the user's
+# rulings of the evening of 7 December 2026: "`Run` says the same line as the
+# netlist. The line that names the sheet edited in another tab" and "`Run` says
+# that the netlist is older than the saved sheet. Until the next netlist; the
+# product can compare the times of the two files. The run goes ahead."
+#
+# ase::netlist_sheets <netlist file> -> a dict of the files the netlist says
+# it was made from: its `sch_path:` and `sym_path:` comment lines, which the
+# netlister writes for the design and for every block (the lines
+# ase::edited_elsewhere_say reads). Empty for a file that has none (a netlist
+# written by another road). READS ONLY.
+proc ase::netlist_sheets {nl} {
+  set used [dict create]
+  if {[string trim $nl] eq {} || [catch {open $nl r} fd]} { return $used }
+  catch {
+    while {[gets $fd line] >= 0} {
+      if {[regexp {^.. s(?:ch|ym)_path: (.+)$} $line -> p]} {
+        dict set used [file normalize [string trim $p]] 1
+      }
+    }
+  }
+  catch {close $fd}
+  return $used
+}
+# ase::run_elsewhere_why <design file> <netlist file> ?win? -> the sentence, or
+# {}: a sheet BELOW the design that the netlist `Run` simulates was made from
+# holds unsaved edits in a tab or window OTHER than the one that holds the
+# design (`win`, as `xschem windows` lists it; {}: the window the editor is on).
+# A netlist reads every block from its saved file, so those edits are not in
+# it. The design's own sheet open a second time is NOT named here: whether the
+# netlist was written from that copy is not known at `Run`. One sentence (the
+# first such sheet): the line follows the sheets, so the next one is named when
+# this one is saved. READS ONLY.
+proc ase::run_elsewhere_why {dpath nl {win {}}} {
+  if {[string trim $dpath] eq {} || [catch {file normalize $dpath} dn]} { return {} }
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  if {$win eq {}} { set win $cur }
+  set rows {}
+  catch {set rows [xschem get unsaved_elsewhere]}
+  ## the window the editor is on is not among those: asked directly when it is
+  ## not the design's
+  if {$cur ne $win} {
+    catch {
+      set m [xschem get modified]
+      if {$m ne {} && $m ne {0}} { lappend rows [list $cur [xschem get schname] [xschem get currsch]] }
+      foreach l [xschem get unsaved_levels] { lappend rows [list $cur [xschem get schname $l] $l] }
+    }
+  }
+  if {![llength $rows]} { return {} }
+  set used [ase::netlist_sheets $nl]
+  foreach row $rows {
+    lassign $row w f l
+    if {$w eq $win || $f eq {} || [catch {file normalize $f} fn]} { continue }
+    if {$fn eq $dn || ![dict exists $used $fn]} { continue }
+    set what sheet
+    if {[file extension $fn] eq {.sym}} { set what symbol }
+    return "ase: '[file tail $fn]' has unsaved edits in another tab or window that\
+ the netlist does not hold: Run simulates the netlist as it was written last,\
+ without them. To simulate with them, save that $what in its own tab (File >\
+ Save) and press Netlist and Run."
+  }
+  return {}
+}
+# ISSUE 1969, THE REPAIR PASS -- WHAT THIS SESSION KNOWS ABOUT A SAVE. The first cut
+# compared file times alone, and said the line over a netlist that held
+# everything that was saved (edit the bench, Netlist and Run, File > Save, Run:
+# the design is netlisted from the window, so the time of its file proves
+# nothing). The user's ruling: where this session wrote the netlist, its own
+# record decides. The record:
+#   * `sheet_gen` counts the netlists ASE-L wrote in this session: one more at
+#     every ase::facts_capture (a write trace on `netlist_facts_slot`, which
+#     that proc empties and fills; no proc of the netlist's road is changed);
+#   * `sheet_pend(<window> <file>)` is the stamp of a sheet's file noted while
+#     that window holds the sheet with unsaved edits: at the editor's own event
+#     (`set_tab_names`, called by the engine at every change of the mark; an
+#     execution trace, put on at the first netlist), and for the sheets that
+#     hold edits already when a netlist is written;
+#   * `sheet_saved(<file>)` is the count of netlists when that window's mark
+#     went off again AND the file on the disk had changed: a save of this
+#     session (edits dropped leave the file as it was, and are not one).
+# The engine sends the event only with a display (set_modify()), so without
+# one there is no record of a save and only the times of the files are left.
+# THE CLOSING PASS. (1) THE RECORD IS KEPT PER NETLIST FILE (`sheet_nl(<file>)`: what
+# ase::facts_capture noted of that netlist, the count of netlists then, and the
+# stamp of the bench's autosave file then): the one slot of the program is
+# overwritten by a netlist of another session window, and `Run` in the first
+# window then fell to the time comparison over a netlist that held everything.
+# (2) A BENCH THAT HELD UNSAVED EDITS WHEN ITS NETLIST WAS WRITTEN, EDITED AGAIN
+# AND THEN SAVED, IS SAID TOO. The editor gives no event for a second edit, but
+# every edit rewrites the sheet's autosave file (set_modify()), and at a save
+# the mark goes off BEFORE that file is removed (save_schematic()): so the
+# stamp of the autosave file at the netlist and at the save tell whether the
+# sheet was edited between the two. With the autosave off there is no such
+# file, the record cannot tell, and nothing is said.
+namespace eval ase {
+  variable sheet_pend  ; array set sheet_pend {}
+  variable sheet_saved ; array set sheet_saved {}
+  variable sheet_nl    ; array set sheet_nl {}
+  variable sheet_gen 0
+  variable sheet_cleared 1
+}
+# The stamp of a sheet's autosave file (`<cell>~.sch` beside it), or {}.
+proc ase::sheet_bak {f} {
+  if {$f eq {}} { return {} }
+  return [ase::facts_stamp "[file rootname $f]~[file extension $f]"]
+}
+proc ase::sheet_trace_cmd {} { return [list apply {args {catch {::ase::sheet_mark_event}}}] }
+proc ase::sheet_watch {} {
+  if {![llength [info procs ::set_tab_names]]} { return 0 }
+  set cmd [ase::sheet_trace_cmd]
+  foreach t [trace info execution ::set_tab_names] {
+    if {[lindex $t 1] eq $cmd} { return 1 }
+  }
+  trace add execution ::set_tab_names leave $cmd
+  return 1
+}
+# The editor's event: the mark of the sheet the editor is on has changed.
+proc ase::sheet_mark_event {} {
+  variable sheet_pend
+  variable sheet_saved
+  variable sheet_gen
+  if {[catch {xschem get current_win_path} w]} { return }
+  if {[catch {file normalize [xschem get schname]} f]} { return }
+  set m 0
+  catch {set m [xschem get modified]}
+  set k [list $w $f]
+  if {$m ne {} && $m ne {0}} { set sheet_pend($k) [ase::facts_stamp $f] ; return }
+  if {![info exists sheet_pend($k)]} { return }
+  set was $sheet_pend($k)
+  unset sheet_pend($k)
+  if {[ase::facts_stamp $f] eq $was} { return }
+  set sheet_saved($f) [list $sheet_gen [ase::sheet_bak $f]]
+}
+# A netlist of this session was recorded (ase::facts_capture): one more
+# netlist, the event watched, and the sheets that hold unsaved edits now noted.
+proc ase::sheet_slot_event {} {
+  variable netlist_facts_slot
+  variable sheet_pend
+  variable sheet_gen
+  variable sheet_cleared
+  if {![dict size $netlist_facts_slot]} { set sheet_cleared 1 ; return }
+  if {!$sheet_cleared} { return }
+  set sheet_cleared 0
+  incr sheet_gen
+  ## the closing pass: this netlist's own record, kept by its file
+  catch {
+    variable sheet_nl
+    set s $netlist_facts_slot
+    set sheet_nl([dict get $s path]) [dict create sch [dict get $s sch] \
+      deckstamp [dict get $s deckstamp] schcur [dict get $s schcur] \
+      schmod [dict get $s schmod] gen $sheet_gen bak [ase::sheet_bak [dict get $s sch]]]
+  }
+  catch {ase::sheet_watch}
+  set rows {}
+  catch {set rows [xschem get unsaved_elsewhere]}
+  catch {
+    set w [xschem get current_win_path]
+    set m [xschem get modified]
+    if {$m ne {} && $m ne {0}} { lappend rows [list $w [xschem get schname] [xschem get currsch]] }
+    foreach l [xschem get unsaved_levels] { lappend rows [list $w [xschem get schname $l] $l] }
+  }
+  foreach row $rows {
+    lassign $row w f l
+    if {$f eq {} || [catch {file normalize $f} fn]} { continue }
+    set k [list $w $fn]
+    if {![info exists sheet_pend($k)]} { set sheet_pend($k) [ase::facts_stamp $fn] }
+  }
+}
+apply {{} {
+  set cmd [list apply {args {catch {::ase::sheet_slot_event}}}]
+  foreach t [trace info variable ::ase::netlist_facts_slot] {
+    if {[lindex $t 1] eq $cmd} { return }
+  }
+  trace add variable ::ase::netlist_facts_slot write $cmd
+}}
+# ase::run_stale_saved_why <design file> <netlist file> ?full? -> the sentence,
+# or {}: a sheet the netlist was made from is newer than the netlist `Run`
+# simulates. Asked of every file the netlist names as its source
+# (ase::netlist_sheets: the design and every block and symbol below it).
+#
+# WHERE THIS SESSION WROTE THE NETLIST AND IT STILL STANDS (`sheet_nl(<file>)` is
+# of this design, with the file's stamp), ITS RECORD DECIDES:
+#   * a block or a symbol this session saved after that netlist: said (a
+#     netlist reads every block from its saved file);
+#   * the design's own sheet: said when this session has saved it since and it
+#     was edited after the netlist: it held no unsaved edit when the netlist was
+#     written (`schmod` 0), or its autosave file moved between the netlist and
+#     the save (an edit after the netlist). A design that held unsaved edits
+#     when its netlist was written is netlisted WITH them, so a save with no
+#     edit between proves nothing and NOTHING IS SAID; nor for a design's file
+#     that another program changed (the netlist is of the window, not the file);
+#   * a block's or symbol's file that changed with no save of this session
+#     (another program): the times of the two files are all there is, below.
+# WHERE THE SESSION HAS NO RECORD OF THE NETLIST (a netlist of an earlier
+# session, a netlist file changed since), THE TIMES OF THE FILES ARE ALL THERE
+# IS, and the words are those of a time comparison: the file changed on disk
+# after the netlist was written. Not said for two files of the same second,
+# nor when a time is later than the clock reads now (a clock that went back).
+# Never said for a netlist that does not name the design's own file.
+#
+# ONE SENTENCE, THE FILE CHANGED LAST NAMED. With `full` (the Command window)
+# the others are listed after it, up to eight names, then counted; without
+# (the line over the status bar) they are counted, with where to read them.
+proc ase::run_stale_saved_why {dpath nl {full 0}} {
+  variable sheet_saved
+  variable sheet_nl
+  if {[string trim $dpath] eq {} || [catch {file normalize $dpath} dn]} { return {} }
+  if {[string trim $nl] eq {} || ![file isfile $nl] || [catch {file mtime $nl} tn]} { return {} }
+  set nlp [file normalize $nl]
+  set used [ase::netlist_sheets $nl]
+  if {![dict exists $used $dn]} { return {} }
+  ## (the closing pass: the record of THIS netlist file, not the program's one slot)
+  set s [dict create]
+  set mine 0
+  catch {
+    set s $sheet_nl($nlp)
+    if {[dict get $s sch] eq $dn && [dict get $s deckstamp] eq [ase::facts_stamp $nl]} { set mine 1 }
+  }
+  set now [clock seconds]
+  set sure [expr {$tn <= $now}]
+  set late {}
+  foreach f [dict keys $used] {
+    if {![file isfile $f] || [catch {file mtime $f} tf]} { continue }
+    set sess [expr {$mine && [info exists sheet_saved($f)] && [lindex $sheet_saved($f) 0] >= [dict get $s gen]}]
+    if {$mine && $f eq $dn} {
+      ## said when the bench held no unsaved edit at the netlist, or (the closing
+      ## pass) when its autosave file moved between the netlist and the save
+      if {$sess && [dict get $s schcur]} {
+        set b0 [dict get $s bak] ; set b1 [lindex $sheet_saved($f) 1]
+        if {[dict get $s schmod] eq {0} || ($b0 ne {} && $b1 ne {} && $b0 ne $b1)} {
+          lappend late [list $tf $f session]
+        }
+      }
+      continue
+    }
+    if {$sess} { lappend late [list $tf $f session] ; continue }
+    if {$tf > $now} { set sure 0 }
+    if {$tf > $tn} { lappend late [list $tf $f disk] }
+  }
+  if {!$sure} {
+    set keep {}
+    foreach e $late { if {[lindex $e 2] eq {session}} { lappend keep $e } }
+    set late $keep
+  }
+  if {![llength $late]} { return {} }
+  set late [lsort -integer -decreasing -index 0 $late]
+  lassign [lindex $late 0] t f kind
+  set what sheet
+  if {[file extension $f] eq {.sym}} { set what symbol }
+  set n [expr {[llength $late] - 1}]
+  set more {}
+  if {$n > 8 && !$full} {
+    set more " (and $n more: the Command window names 8 of them)"
+  } elseif {$n > 0 && !$full} {
+    set more " (and $n more, named in the Command window)"
+  }
+  if {$kind eq {session}} {
+    set msg "ase: the netlist is older than the saved $what '[file tail $f]'$more:\
+ that $what was edited and saved after the netlist was written, and Run\
+ simulates the netlist as it was written then. To simulate the $what as saved,\
+ press Netlist and Run."
+  } else {
+    set msg "ase: the netlist is older than the file of the $what\
+ '[file tail $f]'$more: that file changed on disk after the netlist was\
+ written, and Run simulates the netlist as it was written. Netlist and Run\
+ takes the file in as it is now."
+  }
+  if {$full && $n > 0} {
+    set names {}
+    foreach e [lrange $late 1 8] { lappend names "'[file tail [lindex $e 1]]'" }
+    append msg " Also newer than the netlist: [join $names {, }]"
+    if {$n > 8} { append msg " (and [expr {$n - 8}] more)" }
+    append msg "."
+  }
+  return $msg
+}
+
 # WHERE THE USER WAS LEFT, in one sentence, minted once so the three failure
 # arms of ase::hier_redescend cannot describe one accident three different ways.
 proc ase::hier_stranded_msg {inst why} {

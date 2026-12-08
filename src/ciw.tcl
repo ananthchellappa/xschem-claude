@@ -138,6 +138,32 @@ proc xschem::notify_statusbar {short tag} {
   return 1
 }
 
+# ISSUE 1970 -- A SENTENCE SAID IN THE COMMAND WINDOW ALONE IS SAID IN THE SCHEMATIC
+# WINDOW'S OWN STATUS LINE TOO. In the user's layout the Command window is a
+# window of its own under the schematic window, so a sentence a menu entry or a
+# key of the schematic window answered with was said where nothing was seen
+# (issue 0659: `winfo ismapped` is 1 for a Command window that is covered). The
+# user's ruling of 7 December 2026: "The schematic window's own status field
+# says it too. The Command window keeps the line as the record."
+#
+# xschem::field_say <short> puts a SHORT FORM (the way out first: the status
+# line is one label that cuts what does not fit at its end) into the status
+# line of the window the editor is on, the line File > Save on a read-only
+# sheet and the refused way down already use (`xschem statusmsg -hold`). The
+# caller says the whole sentence through xschem::notify as before; this adds
+# nothing to the Command window and is no sink of xschem::notify (its count of
+# lines and its `sinks` are as they were). The editor's own rule takes the line
+# down: it is held for a moment against the coordinate readout, the next click
+# releases it, and what the editor says next stands in its place. Said once
+# per call, never at a redraw. Answers 1 when the line was given to the status
+# line, else 0 (no text, no window context). Never raises.
+proc xschem::field_say {short} {
+  set s [string trim [string map [list "\n" { } "\r" { } "\t" { }] $short]]
+  if {$s eq {}} { return 0 }
+  if {[catch {xschem statusmsg -hold $s}]} { return 0 }
+  return 1
+}
+
 # SINK 4, opt-in (::notify_style popup): ONE reusable, NON-BLOCKING toplevel that
 # APPENDS and raises.
 #
