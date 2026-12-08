@@ -19683,6 +19683,148 @@ proc hierarchy_carry {action answers} {
   return [hierarchy_carry_drops $action $answers]
 }
 
+## ISSUE 1994 -- THE DOORS THAT PUT ANOTHER SHEET IN THE WINDOW ASK FIRST (three holes).
+## (1) A PLAIN `xschem load <file>` THAT A PERSON TYPED is asked `save file?` before it loads
+## over an edited sheet, as File > Open asks (the dispatcher's `load` branch, through
+## typed_load_asks() in actions.c). typed_load_by_hand answers 1 only for a line typed at a door
+## (the Command window's ciw_exec, the Execute TCL dialog: issue 1930's mark, typed_mark_on, read
+## as it stands) in a session a person drives: with a display, not started with --pipe, and not
+## while script text is being handed in (script_text_in). A file read as a script, a suite, an
+## `after` body and the tool's own loads (a menu's handler that calls `xschem load`) carry no such
+## mark and load as before; this is why issue 1974's typed_by_hand, which also takes every step
+## of the event loop for a hand, is not the test here.
+proc typed_load_by_hand {} {
+  if {![info exists ::has_x] || !$::has_x} { return 0 }
+  if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return 0 }
+  if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
+  return [expr {[info exists ::typed_by_hand_in] && $::typed_by_hand_in eq [info script] ? 1 : 0}]
+}
+
+## (2) A READ-ONLY SHEET WITH UNSAVED EDITS (edited, then made read-only) was dropped with no
+## question by every door that asks `save file?`: save() (actions.c) answers at once for a
+## read-only sheet. `save file?` cannot be put there (Yes cannot write a read-only sheet), so
+## the box says what is the case and names the way to keep the edits. Answers `ok` (drop the
+## edits and go on: the user's own No) or `cancel` (Cancel, or the box closed by its corner:
+## the door stops and everything is as it was). Called only with a display.
+proc readonly_edits_words {f} {
+  return "'[file tail $f]' is read-only in this window and holds unsaved edits. They cannot be\
+ saved into its file from here.\n\nTo keep the edits: answer Cancel, then File > Save as, and give\
+ another name.\n\nOK drops the edits and goes on. Cancel leaves everything as it is."
+}
+proc readonly_edits_ask {f} {
+  if {![info exists ::has_x] || !$::has_x} { return ok }
+  set ans cancel
+  catch {
+    set ans [tk_messageBox -type okcancel -default cancel -icon warning \
+               -title {Read-only sheet with edits} -parent [xschem get topwindow] \
+               -message [readonly_edits_words $f]]
+  }
+  return $ans
+}
+
+## (3) INSIDE A BLOCK, the open sets the window to its top level and loads there: every sheet
+## above the one on screen leaves the window too, and one with unsaved edits (they are in its
+## autosave file) was not asked about. open_asks_above puts the CLOSE'S OWN questions
+## (hierarchy_ask: `Schematic "<cell>" has unsaved changes. Save changes before closing?`, Yes,
+## Cancel, No) for the edited sheets above, where the window stands; the sheet on screen was
+## answered just before, at `save file?`, and is not asked twice (its No is handed in as an
+## answer that stands). Returns 0 when no sheet above holds edits (the door goes on as it
+## always did), `cancel`, or 1 with the answers held for open_carries_above, which the door
+## calls when a file is really about to be loaded (not after a cancelled file dialog, not for a
+## file that cannot be read): the close's own walk (hierarchy_carry: every save first, then
+## what was answered No is dropped with its autosave file). Returns 1 when the window stands
+## at its top sheet; 0 when the walk stopped (a save that did not happen): nothing is loaded.
+proc open_asks_above {} {
+  set ::open_above_answers {}
+  set cur [xschem get currsch]
+  if {$cur <= 0} { return 0 }
+  set lv {}
+  catch {set lv [xschem get unsaved_levels]}
+  set any 0
+  foreach l $lv { if {$l < $cur} { set any 1 } }
+  if {!$any} { return 0 }
+  set old [dict create]
+  if {[xschem get modified]} {
+    dict set old $cur no
+    dict set old file,$cur [xschem get schname]
+  }
+  set answers [hierarchy_ask close $old]
+  if {$answers eq {cancel}} { return cancel }
+  set ::open_above_answers $answers
+  return 1
+}
+## THE SAME AT File > `Clear Schematic`, Ctrl-n AND File > `Clear Symbol` (clear_schematic(),
+## through clear_asks_above() in actions.c): inside a block the clear drops every sheet above
+## too, and it removed the bench's autosave file with them. Asked only at a door a hand uses:
+## the menu entry and the key carry issue 1954's mark of such a door (hand_mark_push). A typed
+## `xschem clear` (issue 1930's mark is NOT taken here), a script's, and `xschem clear force`
+## ask what they asked.
+proc clear_asks_above {} {
+  if {![info exists ::has_x] || !$::has_x} { return 0 }
+  if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
+  if {![info exists ::hand_door_in] || $::hand_door_in ne [info script]} { return 0 }
+  return [open_asks_above]
+}
+## `token` is not used here: open_carries_above() (actions.c) hands it in so that it sits in
+## this proc's frame, where walk_up_token finds it for the dispatcher's `go_back` branch: the
+## walk's own way up is let through under the window's busy mark, and nothing else is.
+proc walk_up_token {} {
+  for {set l [expr {[info level] - 1}]} {$l > 0} {incr l -1} {
+    set w [info level $l]
+    if {[namespace tail [lindex $w 0]] eq {open_carries_above}} { return [lindex $w 1] }
+  }
+  return {}
+}
+proc open_carries_above {{token {}}} {
+  set answers {}
+  if {[info exists ::open_above_answers]} { set answers $::open_above_answers }
+  set ::open_above_answers {}
+  set had [info exists ::hierarchy_close_no]
+  if {$had} { set was $::hierarchy_close_no }
+  set ok [hierarchy_carry close $answers]
+  if {$had} { set ::hierarchy_close_no $was } else { unset -nocomplain ::hierarchy_close_no }
+  return $ok
+}
+
+## ISSUE 1995 -- A FILE THAT CANNOT BE READ IS NOT LOADED OVER THE SHEET IN THE WINDOW
+## (load_refused_unreadable(), actions.c: File > Open, the toolbar's Open and Ctrl-o for a name
+## the file dialog gave; File > Reload, the toolbar's Reload, the reload key and `xschem
+## reload`). The sentence of the refusal: what could not be read, that nothing changed, and
+## what to do. Said in the Command window and, with a display, in an alert; without one on
+## the terminal. `door` is `open` or `reload`.
+proc load_refused_words {door f} {
+  set cell [file tail $f]
+  if {$door eq {reload}} {
+    if {![file exists $f]} {
+      set why "'$cell' has no file on the disk (it was never saved, or its file is gone)"
+    } elseif {![file readable $f] || ![file isfile $f]} {
+      set why "the file of '$cell' cannot be read"
+    } elseif {[file size $f] == 0} {
+      set why "the file of '$cell' is empty (a save that failed can leave an empty file)"
+    } else {
+      set why "the file of '$cell' does not read as a schematic or symbol"
+    }
+    return "Reload: $why:\n$f\n\nNothing was reloaded. The sheet in the window, its unsaved edits\
+ and its undo list are as they were.\n\nTo put the sheet on the disk: File > Save as."
+  }
+  if {![file exists $f]} { set why "there is no such file" } else { set why "the file cannot be read" }
+  return "Open: $why:\n$f\n\nNothing was opened. The sheet in the window is as it was.\n\nA name\
+ typed without a folder is looked for in the folder the file dialog shows. To make a new cell:\
+ File > Clear Schematic, then File > Save as."
+}
+proc load_refused_say {door f} {
+  set msg [load_refused_words $door $f]
+  set ::load_refused_said $msg
+  set line [string map [list "\n\n" { } "\n" { }] $msg]
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $line error } }
+  if {![info exists ::has_x] || !$::has_x} {
+    catch {puts stderr $line}
+    return $msg
+  }
+  catch {alert_ $msg {}}
+  return $msg
+}
+
 # Ctrl-W: close the current schematic window/tab, walking up the hierarchy first.
 proc close_schematic_window {} {
   if {![hierarchy_close close]} return
@@ -22374,7 +22516,7 @@ proc build_widgets { {topwin {} } } {
    -command "xschem compare_schematics; set compare_sch 1"
   $topwin.menubar.hilight add command \
    -label {Swap compare schematics} \
-   -command "swap_compare_schematics"
+   -command "by_hand swap_compare_schematics"
   $topwin.menubar.hilight add checkbutton \
    -selectcolor $selectcolor -label {Compare schematics} \
    -command {

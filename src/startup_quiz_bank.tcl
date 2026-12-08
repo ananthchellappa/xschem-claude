@@ -1039,9 +1039,9 @@ startup_quiz::add discard-removes-autosave {
   ok  false
   why {Your No drops the edits, and once the other sheet has loaded their autosave file is
        removed, so nothing is offered back; File > Reload answered Yes does the same. The
-       file stays when the load gives no sheet (a name that cannot be opened), while another
-       tab still holds the sheet with those edits, and when another session has written it
-       since. A script's "xschem reload" asks nothing and leaves it.}
+       file stays when nothing was loaded (a name that cannot be opened is refused), while
+       another tab still holds the sheet with those edits, and when another session has
+       written it since. A script's "xschem reload" asks nothing and leaves it.}
   proof {[P_has src/actions.c {void discard_backup_note(void)}]
          && [P_has src/actions.c {if(said_no) discard_backup_note();}]
          && [P_has src/actions.c {discard_backup_after_load(load_schematic(1, f, 1, 1));}]
@@ -1094,6 +1094,94 @@ startup_quiz::add other-session-save-keeps-my-bench {
   proof {[P_has src/save.c {static void level_backup_removed_here(const char *bak)}]
          && [P_has src/save.c {if(stat(bak, &sb)) return kept ? 2 : 0;}]
          && [P_has src/save.c {load_content_from = tmp;}]}
+}
+# Issue 1994. The topic {Files} is full.
+startup_quiz::add typed-load-asks-save-file {
+  type tf  kind shipped  topic {Opening a sheet}
+  q   {A plain "xschem load <file>" that you type by hand loads over the sheet in the window.
+       If that sheet has unsaved edits, you are asked "save file?" first.}
+  ok  true
+  why {As at File > Open: Yes saves and then loads, No drops the edits, Cancel loads nothing.
+       A load that a script makes is not asked, as before. In the Command window a typed load
+       is run as "load -gui" and opens a new tab when the window holds a sheet; a load typed
+       there with -inplace, and one typed in the Execute TCL dialog, load over the window.}
+  proof {[P_proc ::typed_load_by_hand]
+         && [P_has src/scheduler.c {int typed = force && has_x && typed_load_asks();}]
+         && [P_has src/scheduler.c {(force && !typed) || !has_x || !xctx->modified);}]
+         && [P_has src/ciw.tcl {regsub {^(xschem[ \t]+load)[ \t]} $cmd {\1 -gui } cmd}]}
+}
+startup_quiz::add readonly-sheet-with-edits-is-asked {
+  type tf  kind myth  topic {Opening a sheet}
+  q   {You edit a sheet and then make it read-only. File > Open now loads another sheet
+       without a question, because a read-only sheet cannot be saved anyway.}
+  ok  false
+  why {A box says that the sheet is read-only and holds unsaved edits. OK drops the edits
+       and goes on; Cancel leaves everything as it is. To keep the edits, answer Cancel and
+       use File > Save as with another name. File > Clear Schematic asks the same.}
+  proof {[P_proc ::readonly_edits_ask] && [P_body ::readonly_edits_words {File > Save as}]
+         && [P_has src/actions.c {tcl_call("readonly_edits_ask", name, NULL, NULL);}]
+         && [P_label file.save_as {Save as}]}
+}
+startup_quiz::add open-inside-a-block-asks-about-the-bench {
+  type tf  kind shipped  topic {Opening a sheet}
+  q   {You are inside a block, one level below a test bench that has unsaved edits, and
+       press File > Open. Before the other sheet loads you are asked about the bench too.}
+  ok  true
+  why {File > Open loads at the top level of the window, so the bench above leaves the
+       window as well. The question is the one a close asks: Yes saves the bench, No drops
+       its edits, Cancel leaves you in the block with everything as it was. The bench is
+       asked about first and its answer is carried out only once you have picked a file
+       that can be read.}
+  proof {[P_proc ::open_asks_above] && [P_body ::open_asks_above {hierarchy_ask close $old}]
+         && [P_body ::open_carries_above {hierarchy_carry close $answers}]
+         && [P_has src/actions.c {above = open_asks_above();}]}
+}
+startup_quiz::add clear-inside-a-block-asks-about-the-bench {
+  type tf  kind myth  topic {Opening a sheet}
+  q   {You are inside a block, below a test bench that has unsaved edits, and press Ctrl-n
+       (File > Clear Schematic). The window is cleared at once and the bench's edits are gone.}
+  ok  false
+  why {You are asked about the bench first, as at a close: Yes saves it, No drops its
+       edits, Cancel clears nothing and leaves you in the block. Then comes "save file?" for
+       the block itself if it has edits. Only the menu entry and the key ask; "xschem clear
+       force" and a clear typed as a command do not.}
+  proof {[P_proc ::clear_asks_above] && [P_body ::clear_asks_above {return [open_asks_above]}]
+         && [P_has src/actions.c {above = clear_asks_above();}]
+         && [P_has src/actions.c {if(above == 1 && !open_carries_above()) return;}]
+         && [P_label file.clear_schematic {Clear Schematic}]}
+}
+# Issue 1995.
+startup_quiz::add file-that-cannot-be-read-is-not-loaded {
+  type tf  kind myth  topic {Opening a sheet}
+  q   {In File > Open you type a name that does not exist. The window then shows an empty
+       sheet under that name, ready for a new design.}
+  ok  false
+  why {An alert says that there is no such file, and nothing is opened: the sheet in the
+       window, its unsaved edits and its undo list stay as they were. File > Open in new
+       window makes no tab for such a name either, and File > Reload of a sheet whose file
+       is gone, cannot be read or was never saved is refused in the same way. For a new
+       cell use File > Clear Schematic and then File > Save as.}
+  proof {[P_proc ::load_refused_say] && [P_body ::load_refused_words {Nothing was opened.}]
+         && [P_has src/actions.c {int load_refused_unreadable(const char *door, const char *f)}]
+         && [P_has src/actions.c {if(!filename && load_refused_unreadable("open", f)) skip = 1;}]
+         && [P_has src/scheduler.c {load_refused_unreadable("reload", xctx->sch[xctx->currsch])}]
+         && [P_label file.clear_schematic {Clear Schematic}] && [P_label file.save_as {Save as}]}
+}
+# Issue 1996.
+startup_quiz::add wire-begun-is-given-up-at-file-open {
+  type tf  kind shipped  topic {Wires}
+  q   {You have begun a wire and, before ending it, you open another sheet in the same
+       window with File > Open. The wire you had begun does not go on over the new sheet.}
+  ok  true
+  why {A wire begun on one sheet has no meaning on another: the open gives it up and
+       switches the wire command off. A line or a shape begun, a move or a copy under way
+       and a symbol in hand go the same way, also at a reload and at File > Clear
+       Schematic. A Cancel at "save file?" leaves the wire in hand; a Yes there gives it
+       up before the save.}
+  proof {[P_has src/callback.c {int give_up_in_hand(void)}]
+         && [P_has src/actions.c {give_up_in_hand(); /* issue 1996: what was begun on the sheet that leaves */}]
+         && [P_has src/scheduler.c {if(!first_loaded && !route_newwin && !nodraw && undo_reset) give_up_in_hand();}]
+         && [P_has tests/headless/test_in_hand_given_up_when_sheet_replaced_1996.tcl {W2 THE NEXT ACTION, a click on the new sheet}]}
 }
 # Issue 1981. The topics {Hierarchy} and {Windows and tabs} are full.
 startup_quiz::add toggle-view-in-block-new-tab {

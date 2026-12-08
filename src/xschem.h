@@ -3366,6 +3366,15 @@ extern void discard_backup_loaded(int ok);   /* the load's answer, for a door th
 extern void discard_backup_done(void);       /* (b) and (c): removes, or leaves; the note is spent */
 extern void discard_backup_after_load(int ok); /* the two above in one call */
 extern void discard_backup_forget(void);     /* a door that loads without a note of its own forgets one that stands */
+/* issue 1994: inside a block, a door that puts another sheet in the window asks about every
+ * edited sheet above too, with the close's own questions, and carries the answers out (actions.c) */
+extern int open_asks_above(void);            /* -1 Cancel, 0 nothing above to ask, 1 answers are held */
+extern int open_carries_above(void);         /* 1 the window is at its top sheet, 0 stopped: load nothing */
+extern int go_back_let_through(void);        /* the walk's own `xschem go_back` under the busy mark */
+extern int typed_load_asks(void);            /* issue 1994: is this `xschem load` a line a person typed */
+/* issue 1995: a file that cannot be read is not loaded over the sheet in the window (actions.c) */
+extern int load_refused_unreadable(const char *door, const char *f);
+extern int give_up_in_hand(void);            /* issue 1996: another sheet takes the window (callback.c) */
 extern void save_ascii_string(const char *ptr, FILE *fd, int newline);
 extern Hilight_hashentry *bus_hilight_hash_lookup(const char *token, int value, int what) ;
 /* wrapper function to hash highlighted instances, avoid clash with net names */

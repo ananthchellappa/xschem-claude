@@ -7240,7 +7240,9 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc > 2 ) {
         what = atoi(argv[2]);
       }
-      if(xctx->semaphore == 0) go_back(what);
+      /* issue 1994: under the busy mark only the walk of open_carries_above() (actions.c)
+       * goes up: its own call, nothing typed or clicked while one of its boxes waits */
+      if(xctx->semaphore == 0 || go_back_let_through()) go_back(what);
       Tcl_ResetResult(interp);
     }
 
@@ -9030,6 +9032,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       int route_newwin = 0;
       int target_done = 0;
       int target_said_no = 0; /* issue 1980: `No` at the -window target's `save file?` */
+      /* issue 1994: a plain `xschem load` that a person typed is asked `save file?` first, as
+       * at File > Open (typed_load_asks(), actions.c); a script's is not, as ever */
+      int typed = force && has_x && typed_load_asks();
+      int above = 0;          /* issue 1994: answers about the edited sheets above are held */
 
       if(has_x && target_win && target_win[0]) {
         /* -window <winpath>: reuse the named existing window. Switch to it and,
@@ -9071,6 +9077,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       for(i = first; i < argc || lastclosed || lastopened; i++) {
         char f[PATH_MAX + 100];
         int asked_save; /* issue 1980: `save file?` is put to the user below */
+        int go_on = 1;      /* issue 1994: 0 when a question was answered Cancel */
+        int answered_no = 0; /* `No` at `save file?`, read before another question is put */
 
         if(lastclosed) {
           my_strncpy(f, tcleval("get_lastclosed"), S(f));
@@ -9103,13 +9111,28 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
         /* route_newwin: not clobbering the current window, so never prompt to save it.
          * target_done: the -window target's save prompt was already handled above. */
-        asked_save = !(route_newwin || target_done || force || !has_x || !xctx->modified);
-        if(!asked_save || save(1, 0) != -1 ) { /* save(1)==-1 --> user cancel */
+        asked_save = !(route_newwin || target_done || (force && !typed) || !has_x || !xctx->modified);
+        /* issue 1994: inside a block a load that takes the window to its top sheet (the level
+         * is set to 0 below) leaves every sheet above too. At a door a hand uses (a typed
+         * load; -gui through a key, a menu or a reopen shortcut: issue 1954's mark) the edited
+         * sheets above are asked about as well, with the close's questions, BEFORE the one
+         * about the sheet on screen (which saves at its Yes): nothing is saved until the last
+         * question is answered. A script's load, with -gui too, asks what it asked */
+        above = 0;
+        if(has_x && !route_newwin && !target_done && !first_loaded &&
+           undo_reset && xctx->currsch > 0 &&
+           (typed || (!force && (reopen_door || !strcmp(tcleval("already_open_by_hand"), "1"))))) {
+          above = open_asks_above();
+          if(above == -1) go_on = 0;
+        }
+        if(go_on && asked_save && save(1, 0) == -1) go_on = 0; /* save(1)==-1 --> user cancel */
+        else if(go_on) answered_no = asked_save && save_answered_no();
+        if(go_on) {
           char win_path[WINDOW_PATH_SIZE];
           int skip = 0;
           /* issue 1980: `No` at `save file?` of a load over this window (Toggle view at the top
            * level is one): noted here, used where the load replaces the sheet */
-          int said_no = (asked_save && save_answered_no()) || target_said_no;
+          int said_no = answered_no || target_said_no;
           if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
           dbg(1, "scheduler(): load: filename=%s\n", f);
           my_strncpy(f,  abs_sym_path(f, ""), S(f));
@@ -9156,6 +9179,19 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
              * away: their autosave file is noted (discard_backup_note(), actions.c) and goes
              * after the load below, if that load gave the sheet. Here, before the level is set
              * to 0: the sheet on screen is the one the answer was about. */
+            /* issue 1994: the answers about the sheets above are carried out now (the saves,
+             * then what was answered No): the window then stands at its top sheet, and what
+             * the answers dropped was removed by the close's own rule */
+            if(above == 1) {
+              above = 0;
+              if(!open_carries_above()) break;
+              said_no = 0;
+            }
+            /* issue 1996: what was begun on the sheet that leaves is given up. Not at the
+             * tool's own passing loads (-nodraw, -noundoreset: a walk that loads a sheet and
+             * loads the one that was there again): the sheet in the window is not replaced
+             * for the user there, and the command that was on stays on */
+            if(!first_loaded && !route_newwin && !nodraw && undo_reset) give_up_in_hand();
             if(!first_loaded) {
               if(said_no) discard_backup_note();
               else discard_backup_forget(); /* a note that stands is not this load's */
@@ -9396,7 +9432,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           char fa[PATH_MAX + 100];
           char wp[WINDOW_PATH_SIZE];
           my_strncpy(fa, abs_sym_path(f, ""), S(fa));
-          if(!(check_loaded(fa, wp) && xctx->current_win_path && strcmp(wp, xctx->current_win_path))) {
+          /* issue 1995: a name the file dialog gave that cannot be read makes no tab (File >
+           * Open in new window, Alt+O); a name given to the command is as it was */
+          if(load_refused_unreadable("open", fa)) cancel = 1;
+          else if(!(check_loaded(fa, wp) && xctx->current_win_path && strcmp(wp, xctx->current_win_path))) {
             int go;
             tcleval("hand_mark_push");
             go = already_open_ask(fa, 1);
@@ -13737,6 +13776,14 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "reload"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* issue 1995: a sheet whose file is gone, cannot be read or was never saved is not
+       * reloaded: the reload emptied the window. Refused for a script too: nothing is
+       * logged, and a note of the user's Yes (issue 1980) removes nothing */
+      if(load_refused_unreadable("reload", xctx->sch[xctx->currsch])) {
+        Tcl_ResetResult(interp);
+        return TCL_OK;
+      }
+      give_up_in_hand(); /* issue 1996: what was begun on the sheet that is read again */
       unselect_all(1);
       remove_symbols();
       text_unworked_hand(1); /* issue 1972: a hand loads this sheet */

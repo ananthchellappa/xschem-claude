@@ -1647,6 +1647,44 @@ a bench for an autosave file) turns it off around every edit of the untitled she
 show such a row red on a variant of the suite without the guard. Check a hunt's method with a
 positive control before believing its silence.
 
+**A door that learns to ask or to refuse turns another suite's rows over, and the rows read
+as green claims about the old behaviour (2026-12-08, the ninth round, issues 1994 and 1995).**
+Rows L5, L7 and L8 of `test_discard_removes_autosave_1980` stood on "File > Open inside a
+block asks nothing" and "a reload of a file that is no sheet empties the window": when the
+doors began to ask and to refuse they went red, and one of them (L8, a note does not outlive
+its load) had lost its own premise. A row whose premise the change removes is not just
+re-pointed at the new value: find another way to make the premise (there, the mark taken off
+the edited sheet by hand, so that nothing is asked), and show the rewritten row red once with
+its guard taken out of the code. For the reds of a new suite, `XSCHEM=<the old binary>` with
+`run_suites.sh` needs only a folder that holds the old binary and the old Tcl together; a
+start in the user's form needs the folders beside `src` too, so point its `src` link at a
+whole unrepaired tree. A stand-in for `ask_save` gets NO argument for the plain `save file?`
+(the words are the proc's default): note the default when the argument list is empty.
+
+**`xschem go_back` does nothing inside a key's handler, and a guard row can inherit the
+answer of the row before (2026-12-08, the repair pass of issue 1994).** A walk up the
+hierarchy made with `xschem go_back` from Tcl works from a menu entry and silently stays put
+from a key bound through the key table (Ctrl-n): the dispatcher's `go_back` branch runs only
+while the window's busy count is 0, and the key's handler holds it at 1. The first cut of
+"File > Clear Schematic inside a block asks about the bench" passed every row driven
+through the menu and cleared nothing through the key; only the row that pressed the key
+with the answer No showed it. Drive every door of a change through each way a hand reaches
+it (the menu entry AND the key, `xschem callback <win> 2 x y <keysym> 0 0 <state>`), with
+the answer that makes the door act, not only with Cancel. And a stand-in's answer is a
+global: a guard row "the file dialog cancelled" that did not set `::PICK {}` itself ran with
+the name the row before had picked, and was green for another reason on the new code and red
+on the old. A row sets every answer it stands on.
+The cure of the first half made the next defect: the busy count was taken off for the walk,
+an alert with no grab waited inside it, a press on another tab got in, and the count was put
+back on a window that was no longer in front: that tab was dead (the closing read found it;
+no row pressed a tab while a box waited inside a key's handler). A count that guards a
+window is not lowered to get one call through: let that one call through, by name of its
+caller (rows N1 to N4 of `test_doors_ask_before_sheet_goes_1994`). And a generated
+press and release on a tab's button starts the tab bar's drag handlers, which raise a
+background error (`bad window path name ".tabs.mm"`) whose box then holds the suite until
+its timeout with nothing printed: press a tab with `<button> invoke`, and when a suite
+stalls silently, print `wm stackorder .` from a timer: an `Application Error` box says it.
+
 **A row that registers a simulator isolates the suite first, and an item's own copy does not
 run the fence that says so.** Rows added at a join registered a stand-in simulator in a suite
 that had none before; row L1 of `test_ase_simchoice_1395` reads every suite's text for a

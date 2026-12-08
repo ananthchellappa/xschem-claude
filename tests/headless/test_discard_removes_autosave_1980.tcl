@@ -369,8 +369,11 @@ group G {
 # L -- (pass 2) THE LOAD THAT FOLLOWS THE ANSWER MUST HAVE GIVEN A SHEET. The rule of the issue:
 # the file goes only when the user answered that the edits may go, the load that follows
 # succeeded, and the file is still the one this window wrote. A reload of a sheet whose own
-# file is gone or cannot be read gives an empty window: the autosave file is then the only
+# file is gone or cannot be read gave an empty window: the autosave file is then the only
 # copy of the sheet, and it stays. A name that cannot be opened at File > Open: the same.
+# Since issue 1995 such a reload and such an open are REFUSED and the sheet stays in the window
+# with its edits (tests/headless/test_unreadable_file_is_not_loaded_1995.tcl); the rows here
+# go on reading the autosave file, which stays as before.
 # ---------------------------------------------------------------------------
 group L {
     fresh ; del R1
@@ -397,20 +400,24 @@ group L {
     set fd [open $TB w] ; close $fd
     reset ; set ::RELOAD 1
     action_reload
-    check "L7 File > Reload answered Yes, the bench's own file on the disk with 0 bytes: the window is empty,\
-           and the autosave file, the only copy of the sheet, stays" \
-        [list instances=[xschem get instances] files=[baks] file-has-V1=[bakhas V1] file-has-R1=[bakhas R1]] \
-        [list instances=0 files=tb~.sch file-has-V1=1 file-has-R1=0]
+    check "L7 File > Reload answered Yes, the bench's own file on the disk with 0 bytes: the reload is refused\
+           (issue 1995: the window was emptied), the sheet and its edit stay, and so does the autosave file" \
+        [list has-V1=[has V1] has-R1=[has R1] mod=[xschem get modified] files=[baks] file-has-V1=[bakhas V1] file-has-R1=[bakhas R1]] \
+        [list has-V1=1 has-R1=0 mod=1 files=tb~.sch file-has-V1=1 file-has-R1=0]
     if {$GUI} {
         # (pass 3) a note cannot outlive the load it was made for: a lone note (a typed command,
         # a script that stops between its two calls), then a load that asks nothing
+        # Since issue 1994 File > Open inside a block asks about the edited bench above, so the
+        # load that asks nothing is made here with the mark taken off the edited sheet by hand:
+        # the file beside the bench is still the one this window wrote, and nothing is asked.
         fresh ; del R1
         xschem backup discard_note
-        down x1
+        xschem set_modify 0
+        set before [baks]
         set asked [file_open no $OTHER]
-        check "L8 a lone `xschem backup discard_note` on the edited bench, then down into the unedited block and\
-               File > Open of another sheet (no question is put there): no answer was given, the bench's file stays" \
-            [list $asked [at] files=[baks]] [list dialog {0 other.sch} files=tb~.sch]
+        check "L8 a lone `xschem backup discard_note` on the edited bench, then File > Open of another sheet with\
+               no question put (the sheet reads unedited): no answer was given, the bench's file stays" \
+            [list before=$before $asked [at] files=[baks]] [list before=tb~.sch dialog {0 other.sch} files=tb~.sch]
         fresh ; del R1
         file delete -force $TB
         reset ; set ::ANSWER ok
@@ -419,15 +426,16 @@ group L {
             [list boxes=[llength $::BOXES] files=[baks] file-has-R1=[bakhas R1]] [list boxes=1 files=tb~.sch file-has-R1=0]
         fresh ; del R1
         file_open no [file join $scratch nosuch_1980.sch]
-        check "L4 File > Open, No at `save file?`, then a name that cannot be opened: the bench's autosave file\
-               stays, with the edit in it" \
+        check "L4 File > Open, No at `save file?`, then a name that cannot be opened (refused since issue 1995,\
+               the bench and its edit stay in the window): the bench's autosave file stays, with the edit in it" \
             [list files=[baks] file-has-R1=[bakhas R1]] [list files=tb~.sch file-has-R1=0]
         set ::ANSWER cancel
         file_open no $TB
-        check "L5 THE NEXT ACTION, File > Open of the bench: the edits are offered (`Recover unsaved changes?`),\
-               and Cancel leaves the file" \
-            [list boxes=[llength $::BOXES] offer=[string match {*autosave file*} [lindex $::BOXES 0]] [at] files=[baks]] \
-            [list boxes=1 offer=1 {0 tb.sch} files=tb~.sch]
+        check "L5 THE NEXT ACTION, File > Open of the bench answered No at `save file?` (the edits are still in\
+               the window since issue 1995, so the question comes): the bench as saved, the edits the answer\
+               dropped are not offered and their file is gone" \
+            [list $::ASKS boxes=[llength $::BOXES] [at] has-R1=[has R1] files=[baks]] \
+            [list {save dialog} boxes=0 {0 tb.sch} has-R1=1 files=]
         # kept as built (the reader's F8): an earlier session's edits TAKEN at the offer are this
         # window's from then on, and a reload answered Yes removes their file
         fresh $OTHER

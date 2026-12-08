@@ -884,6 +884,21 @@ int save(int confirm, int fast)
   /* read-only window: never write the file (file-protection). Save As clears it. */
   if(xctx->readonly) {
     dbg(1, "save(): schematic is read-only, not saving %s\n", name);
+    /* ISSUE 1994: A READ-ONLY SHEET WITH UNSAVED EDITS IS ASKED ABOUT TOO. A sheet edited and
+     * then made read-only (View > Toggle Read Only) came here from a door that asks before it
+     * puts another sheet in the window (File > Open, Ctrl-o, File > New, a load over the
+     * window, the way down into an embedded symbol), was answered 0, the answer of `No`, with
+     * no question put, and the edits were gone. `save file?` cannot be the question: Yes
+     * cannot write a read-only sheet. The box says so and names File > Save as
+     * (readonly_edits_ask, xschem.tcl): OK is the user's own `No` (noted as one: the door then
+     * removes the autosave file of the edits by issue 1980's rule), Cancel and the box closed
+     * by its corner stop the door. Asked only where `save file?` would be asked: the caller
+     * asks (confirm) and there is a display. */
+    if(confirm && has_x && xctx->modified) {
+      tcl_call("readonly_edits_ask", name, NULL, NULL);
+      if(strcmp(tclresult(), "ok")) return -1;
+      save_answer_no = 1;
+    }
     return 0;
   }
 
@@ -910,11 +925,18 @@ int save(int confirm, int fast)
          * "the unsaved edits are still in the window". Every caller that asks takes -1 as "do
          * nothing": load_file() and clear_schematic() (this file), the load arms of the
          * scheduler, the way down into an embedded symbol (save.c). */
+        /* issue 1996: Yes saves what is PUT DOWN. A symbol, a text or a pin still in hand, a
+         * copy or a paste not yet put down sit among the sheet's objects until they are put
+         * down or given up, and were written into the file by this save: the design then held
+         * a device nobody had placed. The doors that ask go on to another sheet, where what is
+         * in hand is given up anyway; it is given up here, before the write. */
+        give_up_in_hand();
         if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
         return save_schematic_failed() ? -1 : 0;
       }
       else { save_answer_no = 1; return 0; } /* user clicks "no" (issue 1980: noted) */
     } else {
+      if(asked) give_up_in_hand(); /* issue 1996: as at Yes above, for a door that asks */
       if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
       /* the same when the caller asked and the file changed on the disk since it was opened
        * (save_schematic() then asks "Save anyway?" itself): a save that FAILED stops the door;
@@ -977,10 +999,129 @@ int saveas(const char *f, int type) /*  changed name from ask_save_file to savea
     return 1;
 }
 
+/* ISSUE 1994 -- IS THIS `xschem load` A LINE A PERSON TYPED. The plain `xschem load <file>`
+ * loads over the window and never asked: every script and suite calls it. A person who types
+ * it (the Command window, the Execute TCL dialog: issue 1930's mark, typed_load_by_hand in
+ * xschem.tcl) is asked `save file?` first, as at File > Open. A file read as a script, a line
+ * on the pipe or the port, a session started with --pipe and one with no display are not. */
+int typed_load_asks(void)
+{
+  if(!has_x) return 0;
+  return !strcmp(tcleval("typed_load_by_hand"), "1");
+}
+
+/* ISSUE 1994 -- INSIDE A BLOCK, A DOOR THAT PUTS ANOTHER SHEET IN THE WINDOW ASKS ABOUT EVERY
+ * EDITED SHEET ABOVE TOO. The open sets the level to 0 and loads there: the bench above, with
+ * its unsaved edits in its autosave file, was then in no window, and nothing was asked about
+ * it. The questions are the close's own (hierarchy_ask, xschem.tcl, through open_asks_above
+ * there), put while the window stands where it is: -1 when one was answered Cancel (the door
+ * stops, nothing was moved), 0 when no sheet above holds edits (the door goes on as before),
+ * 1 when answers are held. open_carries_above() carries them out with the close's own walk
+ * (hierarchy_carry: the saves first, then what was answered No) right before the load, when
+ * the file dialog has given a name that can be opened: 1 when the window stands at its top
+ * sheet, 0 when the walk stopped (a save that did not happen): then nothing is loaded. */
+int open_asks_above(void)
+{
+  const char *r;
+  if(!has_x || !xctx || xctx->currsch <= 0) return 0;
+  r = tcleval("open_asks_above");
+  if(!strcmp(r, "cancel")) return -1;
+  return !strcmp(r, "1") ? 1 : 0;
+}
+
+/* THE WALK UNDER THE BUSY MARK. The walk goes up with `xschem go_back`, which does nothing
+ * while the window is marked busy, and a key's own handler marks it for its length (Ctrl-n
+ * comes here from inside it). The mark STAYS ON: a box of the walk that waits with no grab
+ * (the alert of a save that cannot happen) lets a click on another tab in, and with the mark
+ * off that click switched the tab; the key's end then lowered the mark on the tab in front
+ * and the first tab kept one for good. Instead the walk's own `xschem go_back` is let through
+ * by an allowance that only this function sets: the window, and a token that is handed to the
+ * Tcl proc as its argument and is therefore in the proc's frame. The dispatcher's `go_back`
+ * branch asks go_back_let_through(): the window is this one AND the command that asks is
+ * running below that very call of the proc (walk_up_token, xschem.tcl, reads the frames above
+ * its caller). A `xschem go_back` typed while a box of the walk waits runs from the event
+ * loop, below no such frame, and stays refused; so do a click, a key and a tab switch, as at
+ * the top level. Cleared on every way out (tcleval() returns on a Tcl error too); a walk
+ * begun inside another one's box gets its own and gives the outer one's back. */
+static Xschem_ctx *walk_up_ctx = NULL;
+static char walk_up_tok[40] = "";
+
+int open_carries_above(void)
+{
+  static unsigned int count = 0;
+  Xschem_ctx *ctx = xctx, *was_ctx = walk_up_ctx;
+  char was_tok[40], cmd[80];
+  int ok;
+  if(!ctx) return 0;
+  my_strncpy(was_tok, walk_up_tok, S(was_tok));
+  my_snprintf(walk_up_tok, S(walk_up_tok), "walk%u.%ld", ++count, (long)time(NULL));
+  my_snprintf(cmd, S(cmd), "open_carries_above %s", walk_up_tok);
+  walk_up_ctx = ctx;
+  ok = !strcmp(tcleval(cmd), "1");
+  walk_up_ctx = was_ctx;
+  my_strncpy(walk_up_tok, was_tok, S(walk_up_tok));
+  return ok;
+}
+
+int go_back_let_through(void)
+{
+  if(!walk_up_ctx || walk_up_ctx != xctx || !walk_up_tok[0]) return 0;
+  /* in the caller's frame, not at the top (tcleval() evaluates at the top) */
+  if(Tcl_EvalEx(interp, "walk_up_token", -1, 0) != TCL_OK) return 0;
+  return !strcmp(Tcl_GetStringResult(interp), walk_up_tok);
+}
+
+/* issue 1994: THE SAME AT File > `Clear Schematic`, Ctrl-n AND File > `Clear Symbol` INSIDE A
+ * BLOCK. The clear sets the window to its top level too, and it removes the autosave file this
+ * window wrote last, which below an edited bench is the BENCH's: the bench's edits were then in
+ * no window and in no file, with nothing asked. Asked only at a door a hand uses (the menu
+ * entry, the key: clear_asks_above in xschem.tcl reads issue 1954's mark of such a door); a
+ * typed or scripted `xschem clear` asks what it asked, and `xschem clear force` nothing.
+ * -1 Cancel, 0 nothing to ask or not such a door, 1 answers are held (open_carries_above()). */
+static int clear_asks_above(void)
+{
+  const char *r;
+  if(!has_x || !xctx || xctx->currsch <= 0) return 0;
+  r = tcleval("clear_asks_above");
+  if(!strcmp(r, "cancel")) return -1;
+  return !strcmp(r, "1") ? 1 : 0;
+}
+
+/* ISSUE 1995 -- A FILE THAT CANNOT BE READ IS NOT LOADED OVER THE SHEET IN THE WINDOW.
+ * load_schematic() of a name that cannot be opened (no such file, no permission to read it,
+ * not a regular file) says `Unable to open file` and then EMPTIES the window under that name:
+ * File > Open of a mistyped name, File > Reload of a sheet whose file is gone or was never
+ * saved. The sheet and its edits were then in no window, and the first device placed in the
+ * empty one replaced their autosave file. The doors ask here first, with the test
+ * load_schematic() itself makes (my_fopen()): 1 when the file cannot be read; the refusal is
+ * then said (load_refused_say, xschem.tcl) and the door loads nothing: the sheet, its edits,
+ * its mark, its undo list and its autosave file are as they were. A generator and a sheet
+ * from the web are not local files and are not tested. `door` is `open` or `reload`.
+ * A RELOAD is refused as well when the file opens and is no sheet (0 bytes, what a save that
+ * failed on a full disk leaves: the test is is_xschem_file's, the one discard_backup_loaded()
+ * above makes): the window's own sheet would be emptied in the same way. An open of such a
+ * file is not tested here. */
+int load_refused_unreadable(const char *door, const char *f)
+{
+  FILE *probe;
+  if(!f || !f[0] || is_generator(f) || is_from_web(f)) return 0;
+  if(xctx && xctx->current_dirname[0] && is_from_web(xctx->current_dirname)) return 0;
+  probe = my_fopen(f, fopen_read_mode);
+  if(probe) {
+    fclose(probe);
+    if(strcmp(door, "reload")) return 0;
+    tcl_call("is_xschem_file", f, NULL, NULL);
+    if(strcmp(tclresult(), "0")) return 0;
+  }
+  tcl_call("load_refused_say", door, f, NULL);
+  return 1;
+}
+
 void ask_new_file(int in_new_window, char *filename)
 {
     char f[PATH_MAX]; /*  overflow safe 20161125 */
     int said_no = 0; /* issue 1980: `No` at `save file?` below */
+    int above = 0;   /* issue 1994: answers about the edited sheets above are held */
 
     if(!has_x) return;
     /* issue 0172: NEVER load in place over a waveform-viewer window. This is the fourth
@@ -1000,6 +1141,15 @@ void ask_new_file(int in_new_window, char *filename)
      * drag is ended first and the save prompt below asks about it -- see end_live_fluid_drag()
      * (callback.c). An open into a new window leaves this buffer, and its drag, alone. */
     if(!(in_new_window || tclgetboolvar("open_in_new_window"))) end_live_fluid_drag();
+    /* issue 1994: inside a block the open leaves every sheet above too: asked here, where the
+     * window stands, and carried out below when a file is really loaded. Asked BEFORE `save
+     * file?` about the sheet on screen: that question saves at its Yes, and a Cancel at a
+     * question that came after it left the sheet on screen saved. Now nothing is saved until
+     * the last question is answered, and a Cancel at either leaves all as it was. */
+    if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
+      above = open_asks_above();
+      if(above == -1) return;
+    }
     if(!(in_new_window || tclgetboolvar("open_in_new_window")) && xctx->modified) {
       if(save(1, 0) == -1 ) return; /*  user cancels save, so do nothing. */
       said_no = save_answered_no(); /* issue 1980 */
@@ -1015,7 +1165,10 @@ void ask_new_file(int in_new_window, char *filename)
       int skip = 0;
       dbg(1, "ask_new_file(): load: f=%s\n", f);
 
-      if(check_loaded(f, win_path) && !filename &&
+      /* issue 1995: a name the file dialog gave that cannot be read is refused, in the window
+       * and in a new tab alike: nothing is emptied and no empty sheet is made under the name */
+      if(!filename && load_refused_unreadable("open", f)) skip = 1;
+      else if(check_loaded(f, win_path) && !filename &&
           xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
         if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
       }
@@ -1032,6 +1185,14 @@ void ask_new_file(int in_new_window, char *filename)
       if(!skip) {
         if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
           dbg(1, "ask_new_file(): load file: %s\n", f);
+          /* issue 1994: the answers about the sheets above are carried out now (the saves,
+           * then what was answered No); the window then stands at its top sheet, and what the
+           * answers dropped was removed by the close's own rule, so no note is made below */
+          if(above == 1) {
+            if(!open_carries_above()) return;
+            said_no = 0;
+          }
+          give_up_in_hand(); /* issue 1996: what was begun on the sheet that leaves */
           /* issue 1980: the user answered `No` at `save file?` and the load now replaces the
            * sheet: its autosave file is noted here and goes after the load, if the load gave
            * the sheet (not when the file dialog was cancelled or the `Already open` box
@@ -7655,12 +7816,22 @@ void go_back(int what)
 
 void clear_schematic(int cancel, int symbol)
 {
+      int above = 0; /* issue 1994: answers about the edited sheets above are held */
       if(cancel == 1) {
         end_live_fluid_drag(); /* issue 1716 G1: Ctrl-N / Ctrl-Shift-N mid-drag ask -- see end_live_fluid_drag() (callback.c) */
+        /* issue 1994: inside a block, at a hand's door, the edited sheets above are asked
+         * about first (clear_asks_above()), then the sheet on screen; nothing is saved,
+         * cleared or removed before the last answer */
+        above = clear_asks_above();
+        if(above == -1) return;
         cancel=save(1, 0);
       }
       if(cancel != -1) { /* -1 means user cancel save request */
         char name[PATH_MAX];
+        /* issue 1994: the answers about the sheets above are carried out by the close's own
+         * walk (the saves, then what was answered No with its autosave file); the window
+         * then stands at its top sheet. A walk that stopped clears nothing. */
+        if(above == 1 && !open_carries_above()) return;
         /* The current buffer is being discarded (saved above, or the user declined
          * to save). Drop its cellName~.sch autosave backup so a leftover ~ on the
          * next open unambiguously means a crash, not an intentional discard. (A real
@@ -7687,6 +7858,8 @@ void clear_schematic(int cancel, int symbol)
          * a boolean that load_schematic clears. With the boolean,
          * `load foo; edit; load foo; clear` measurably left foo~.sch behind.
          * Issue 1486, F fix round; rows U1/U4 and U3/U5 hold the two directions. */
+        give_up_in_hand(); /* issue 1996: what was begun on the sheet that leaves; before the
+                            * removal below, so that nothing it touches is left beside the cell */
         drop_owned_backup();
         xctx->currsch = 0;
         unselect_all(1);

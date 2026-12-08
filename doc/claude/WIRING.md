@@ -169,6 +169,19 @@ first (it's built only there).
   road. Rows:
   `tests/headless/test_u_steps_a_wire_run_2007.tcl`. A row that reads where the next piece
   starts must turn a corner: with `autotrim_wires` two pieces in one line are merged.
+- **A door that replaces the sheet in the window gives up what is in hand (issue 1996).**
+  `give_up_in_hand()` (callback.c) is called by `ask_new_file()` and `clear_schematic()`, by
+  the in-place road of the dispatcher's `load` branch (not at its `-nodraw` / `-noundoreset`
+  passing loads), by its `reload` branch and by the reload key, after the door's questions
+  are answered and before the old sheet is taken down. It is `abort_operation()` after
+  `abort_shape_draw()` (a polygon begun is dropped, not closed and stored), run until no wire
+  or line command is left on. `save()` calls it too, before the write, at the `Yes` of a door
+  that asks `save file?` (a symbol in hand was written into the file). So ABORT is now also
+  reached from a load and from that save; a wire begun
+  (`STARTWIRE`) no longer survives into another sheet, nor does a selection rectangle being
+  dragged (`STARTSELECT`). The ways down and up, a new tab and a new window do not call it
+  themselves; the way down into an embedded symbol reaches it through `save()` when its
+  `save file?` is answered `Yes`. Rows: `tests/headless/test_in_hand_given_up_when_sheet_replaced_1996.tcl`.
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
   `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.
 - Mid-drag transforms: ALT-R = `ROTATE|ROTATELOCAL` (callback.c:5100), Shift-R = `ROTATE`,

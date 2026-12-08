@@ -508,6 +508,35 @@ void abort_operation(int deselect)
   draw();
 }
 
+/* ISSUE 1996 -- WHAT IS IN HAND IS GIVEN UP WHEN ANOTHER SHEET TAKES THE WINDOW. A wire begun
+ * and not ended, a line, a rectangle, an arc or a polygon begun, a move or a copy under way, a
+ * symbol, a text or a pin being placed, a paste not yet put down, a selection rectangle being
+ * dragged, and the wire or line command
+ * that was on: all of it was begun on the sheet that leaves and has no meaning on the one that
+ * comes. It stayed: the rubber wire went on from a point of the old sheet over the new one, and
+ * the next click stored a wire there. Called by the doors that replace the sheet in the window,
+ * AFTER their questions are answered and when it is known that the sheet goes (a Cancel, a
+ * cancelled file dialog and a file that cannot be read leave what is in hand as it was) and
+ * BEFORE the old sheet is taken down: ask_new_file() and clear_schematic() (actions.c), the
+ * in-place road of the dispatcher's `load` branch, its `reload` branch and the reload key.
+ * The ways down and up, a new tab and a new window are not such doors.
+ * It is Escape's own road (abort_operation()), with two differences: a polygon begun is
+ * dropped (abort_shape_draw()) where Escape closes and stores it, and the wire or line command
+ * goes off too, where the first Escape keeps it for the next wire. Returns 1 if something was
+ * given up. Nothing is written: a move is put back, a thing being placed is taken off. */
+int give_up_in_hand(void)
+{
+  if(!xctx) return 0;
+  if(!(xctx->ui_state & (STARTWIRE | STARTLINE | STARTRECT | STARTPOLYGON | STARTARC | STARTZOOM |
+                         STARTMOVE | STARTCOPY | STARTMERGE | PLACE_TEXT | PLACE_SYMBOL |
+                         START_SYMPIN | STARTSELECT | MENUSTART)) && !xctx->last_command) return 0;
+  abort_shape_draw();
+  abort_operation(1);
+  if(xctx->last_command || (xctx->ui_state & ~SELECTION)) abort_operation(1);
+  xctx->last_command = 0;
+  return 1;
+}
+
 /* One click in interactive net-(un)highlight mode: act on the net/label/pin under the
  * cursor and stay in the mode (ESC exits via abort_operation). add!=0 highlights with
  * the current style and advances the style cursor (per-net); add==0 removes the
@@ -8819,12 +8848,16 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
                  "-message {Are you sure you want to reload from disk?}");
         if(strcmp(tclresult(),"ok")==0) {
           char filename[PATH_MAX];
+          /* issue 1995: a sheet whose file cannot be read is not reloaded (it emptied the
+           * window): said, and everything is as it was */
+          my_strncpy(filename, abs_sym_path(xctx->sch[xctx->currsch], ""), S(filename));
+          if(load_refused_unreadable("reload", filename)) break;
+          give_up_in_hand(); /* issue 1996: what was begun on the sheet that is read again */
           /* issue 1980: the user's OK throws the sheet's edits away: their autosave file is
            * noted, and goes after the load below if that load gave the sheet */
           discard_backup_note();
           unselect_all(1);
           remove_symbols();
-          my_strncpy(filename, abs_sym_path(xctx->sch[xctx->currsch], ""), S(filename));
           text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
           discard_backup_after_load(load_schematic(1, filename, 1, 1));
           text_unworked_hand(0);
