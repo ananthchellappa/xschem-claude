@@ -2785,3 +2785,33 @@ during the night are in `decided_tonight.md` beside it; this section is for a la
   22 minutes ahead (a time is read from the clock in the same command that makes the thing
   reported); three hunts whose method was never tried on a case known to be positive; an
   early full regression started while a join's commit was still out, and stopped again.
+
+## The port of both rounds is ready: one green run of that tree, and what its reader found here
+
+- 09:10 on 8 December: that tree's full regression over both rounds ended with 700 cases
+  and no counted failure, alone on the machine, with no line of a live peer. The seventh
+  round's patch and the eighth's were committed in order on a built copy, as the hand-over
+  types them. It was the third whole run. The first had two cases, repaired by a rule in
+  the patch. The second had one case, a bridge's one-second timeout during a minute of
+  another session's load, green alone; the whole run was repeated rather than the case
+  excused. Both hand-over folders were marked ready at 09:11.
+- That tree gained 27 commits during the night, one of them in a file of the patches
+  (`tests/run_regression.tcl`), so both patches were cut again on its new head before the
+  second run. The seventh round's patch was not run whole by itself on that head, only
+  together with the eighth's; the hand-over says so.
+- Two finds of the port's reader about THIS tree, neither built:
+  - The routine that takes back the undo step of a start that is given up
+    (`undo_gesture_drop()`, issues 1976 and 1977) cannot give back the oldest step of a
+    full undo list, whose place the start's step was written into. Its own comment says
+    so; no card did. It is a card of the round's questions now, read in the code and not
+    measured.
+  - Row A8 of `test_ase_campaign_form_follows_1940` reads the state of a button and wants
+    `normal`; a button reads `active` while the pointer is over it. Where the display lane
+    leaves the pointer follows the order of the cases before, so the row can go red in a
+    whole run and green alone. It did in that tree, twice, and the port makes the row firm
+    there. Here the row is as it was: owed, for the first pass of the next round.
+- The page was published again at 09:16: the port's state in the header, the two cards of
+  the night's rulings about the port brought up to the green run, and the one new card.
+- The time-bound hand-over of rulings ended at 09:18 on 8 December with eight entries. All
+  eight are on the page, in a group of their own that the bulk button leaves out, each for
+  the user to keep or to turn round by their own hand.
