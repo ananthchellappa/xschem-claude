@@ -18532,6 +18532,7 @@ proc setup_tabbed_interface {} {
 namespace eval tabsfit {
   variable full  ;# tab button -> the whole name
   variable shown ;# tab button -> what tabs_fit wrote on it last
+  variable sig {} ;# what the last fit was made for (the guard at the top of tabs_fit)
   array set full {}
   array set shown {}
 }
@@ -18566,6 +18567,33 @@ proc tabs_fit {} {
   if {![info exists ::has_x] || [catch {winfo exists .tabs} e] || !$e} { return }
   set avail [winfo width .tabs]
   if {$avail <= 1} { return }   ;# not laid out yet: the <Configure> of .tabs comes back here
+  ## NOTHING THE FIT DEPENDS ON HAS CHANGED SINCE THE LAST ONE: the last fit stands, and no
+  ## name is measured. set_modify() comes here through set_tab_names at every forced
+  ## refresh of the title (every window or tab switch, every trip of ASE-L or of the
+  ## Waveform Viewer to a window and back), and in a full row each fit measures every tab
+  ## at every length it tries. What it depends on: the row's width, the width of what else
+  ## stands in the row, and for every tab, in the row's order, its whole name and its font
+  ## (as the font measures, not its name: a named font can be given another size). A tab
+  ## whose text another proc wrote meanwhile (set_tab_names writes the whole name of the
+  ## tab in front at every call) gets back what the fit showed for it.
+  set sig [list $avail]
+  foreach b [pack slaves .tabs] {
+    if {![string match .tabs.x* $b]} { lappend sig [winfo reqwidth $b] ; continue }
+    set t [$b cget -text]
+    if {![info exists tabsfit::shown($b)] || $tabsfit::shown($b) ne $t} { set tabsfit::full($b) $t }
+    set f [$b cget -font]
+    if {![info exists fa($f)]} { set fa($f) [font actual $f] }
+    lappend sig $b $tabsfit::full($b) $fa($f)
+  }
+  if {$sig eq $tabsfit::sig} {
+    foreach b [pack slaves .tabs] {
+      if {[info exists tabsfit::shown($b)] && [$b cget -text] ne $tabsfit::shown($b)} {
+        $b configure -text $tabsfit::shown($b)
+      }
+    }
+    return
+  }
+  set tabsfit::sig $sig
   set tabs {} ; set other 0 ; set whole 0 ; set maxroot 1
   foreach b [pack slaves .tabs] {
     if {![string match .tabs.x* $b]} { incr other [winfo reqwidth $b] ; continue }

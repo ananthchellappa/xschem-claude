@@ -15,6 +15,12 @@
 #   S   a family of names that begin alike, symbols and schematics, twenty tabs at 1307 px:
 #       no two read alike, a symbol keeps `.sym`, a cut name ends with the letters before
 #       the extension, `.sch` is left out of every tab of the row, the `*` after the mark
+#   G   the fit is made again only when something it depends on has changed. set_tab_names
+#       comes at every forced refresh of the title (every window or tab switch): in a full
+#       row a second one with nothing changed makes no fit (a count of tabs_fit_short) and
+#       leaves every tab's text; a `*` coming and going, a tab renamed by Save as, a tab
+#       closed, a tab made, the window narrower and wider, the tabs' font changed: each
+#       makes the fit again
 #
 # WHICH ROWS CARRY THE REPAIR: the receipt R9-T-fix.md says how each was seen red.
 
@@ -249,6 +255,79 @@ group T {
     check "S4 AN UNSAVED EDIT IN A SYMBOL'S TAB: THE `*` STANDS AFTER THE MARK (the tab ends with `.sym*`; still none that cannot be reached)" \
         [list [string match {*.sym\*} $starred] [beyond]] {1 0}
     xschem set_modify 0 ; update
+
+    # G  the fit is made again only when something it depends on has changed
+    set ::fits 0
+    proc ::fit_count {args} { incr ::fits }
+    trace add execution tabs_fit_short enter ::fit_count
+    proc texts {} { set r {} ; foreach b [lrange [row] 0 end-1] { lappend r [$b cget -text] } ; return $r }
+    proc front {} { regsub {\.drw$} [cur] {} p ; return .tabs[expr {$p eq {} ? {.x0} : $p}] }
+    set_tab_names ; update
+    set t0 [texts] ; set fb [front]
+    set crowded [expr {[$fb cget -text] ne [file tail [xschem get schname]]}]
+    set ::fits 0
+    set_tab_names ; update
+    set n1 $::fits ; set t1 [texts]
+    xschem set_modify -1 ; update
+    set n2 $::fits ; set t2 [texts]
+    check "G1 A FULL ROW, NOTHING CHANGED: set_tab_names AGAIN, AND THE FORCED REFRESH OF A TAB SWITCH, MAKE NO FIT AND LEAVE EVERY TAB'S TEXT (the tab in front reads a cut name; cuts tried at the second set_tab_names; the texts as they were; cuts tried at the forced refresh; the texts as they were; none that cannot be reached)" \
+        [list $crowded $n1 [expr {$t1 eq $t0}] $n2 [expr {$t2 eq $t0}] [beyond]] {1 0 1 0 1 0}
+    # the `*` of an unsaved edit comes, stands at a refresh, and goes
+    set ::fits 0
+    xschem set_modify 1 ; update
+    set n3 $::fits ; set s3 [$fb cget -text]
+    set ::fits 0
+    xschem set_modify -1 ; update
+    set n3b $::fits ; set s3b [$fb cget -text]
+    set ::fits 0
+    xschem set_modify 0 ; update
+    set n4 $::fits
+    check "G2 THE `*` IS PART OF THE NAME: IT COMES WITH A FIT, STANDS AT A REFRESH WITH NONE, AND GOES WITH A FIT (a fit when it comes; the tab ends with `*`; cuts tried at the refresh; the tab as it was; a fit when it goes; the texts of before the edit; none that cannot be reached)" \
+        [list [expr {$n3 > 0}] [string match {*\*} $s3] $n3b [expr {$s3b eq $s3}] [expr {$n4 > 0}] [expr {[texts] eq $t0}] [beyond]] {1 1 0 1 1 1 0}
+    # a tab renamed by Save as
+    set lb [lindex [row] end-1]
+    xschem new_schematic switch [lindex [$lb cget -command] 3] ; update
+    set told [$lb cget -text]
+    set ::fits 0
+    xschem saveas [file join $scratch renamed_sheet_05.sch] schematic ; update
+    set n5 $::fits ; set tnew [$lb cget -text]
+    check "G3 A TAB RENAMED BY SAVE AS IS FITTED AGAIN UNDER ITS NEW NAME (a fit; the tab reads another text; it starts as the new name does; none that cannot be reached)" \
+        [list [expr {$n5 > 0}] [expr {$tnew ne $told}] [string match re* $tnew] [beyond]] {1 1 1 0}
+    # a tab closed, a tab made
+    set ::fits 0
+    xschem set_modify 0
+    xschem new_schematic destroy [lindex [$lb cget -command] 3] {} ; update
+    set n6 $::fits ; set r6 [expr {[llength [row]] - 1}] ; set b6 [beyond]
+    set ::fits 0
+    xschem new_schematic create {} $SH(7) ; update
+    set n7 $::fits
+    check "G4 A TAB CLOSED AND A TAB MADE ARE EACH A FIT (a fit at the close; tabs; none that cannot be reached; a fit at the new tab; tabs; none that cannot be reached)" \
+        [list [expr {$n6 > 0}] $r6 $b6 [expr {$n7 > 0}] [expr {[llength [row]] - 1}] [beyond]] {1 19 0 1 20 0}
+    # the window narrower and wider again
+    set_tab_names ; update
+    set t6 [texts]
+    set ::fits 0 ; set okn [wide 1000] ; set n8 $::fits ; set b8 [beyond] ; set t8 [texts]
+    set ::fits 0 ; set okw [wide 1307] ; set n9 $::fits
+    check "G5 THE WINDOW MADE NARROWER AND WIDER AGAIN IS A FIT EACH TIME (came to 1000; a fit; none that cannot be reached; the texts are shorter ones; came to 1307; a fit; none that cannot be reached; the texts of before)" \
+        [list $okn [expr {$n8 > 0}] $b8 [expr {$t8 ne $t6}] $okw [expr {$n9 > 0}] [beyond] [expr {[texts] eq $t6}]] {1 1 0 1 1 1 0 1}
+    # the tabs' font made larger and put back (the tree has no setting for it; a script can)
+    set fnt [[front] cget -font]
+    if {$fnt in [font names]} {
+        set sz [font configure $fnt -size]
+        set ::fits 0
+        font configure $fnt -size [expr {$sz < 0 ? $sz - 3 : $sz + 3}] ; update
+        set_tab_names ; update
+        set n10 $::fits ; set b10 [beyond]
+        set ::fits 0
+        font configure $fnt -size $sz ; update
+        set_tab_names ; update
+        set n11 $::fits
+        check "G6 THE TABS' FONT MADE LARGER AND PUT BACK IS A FIT EACH TIME, UNDER THE SAME FONT NAME (a fit; none that cannot be reached; a fit; none that cannot be reached; the texts of before)" \
+            [list [expr {$n10 > 0}] $b10 [expr {$n11 > 0}] [beyond] [expr {[texts] eq $t6}]] {1 0 1 0 1}
+    } else {
+        puts "note: G6 not run: the tabs' font `$fnt` is no named font"
+    }
+    trace remove execution tabs_fit_short enter ::fit_count
     foreach b [lrange [row] 1 end-1] {
         set w [lindex [$b cget -command] 3]
         xschem new_schematic switch $w ; update

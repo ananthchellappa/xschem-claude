@@ -60,6 +60,20 @@ does, run when a tab is named or renamed (`set_tab_names`), when one goes (`dele
 and when the row changes its width (a `<Configure>` binding on `.tabs`, set in
 `setup_tabbed_interface`); `tabs_fit_short` is the short form of one name.
 
+**The fit is made only when something it depends on has changed** (the join of the round).
+`set_modify()` calls `set_tab_names` at every forced refresh of the title, which is every
+window or tab switch and every trip ASE-L or the Waveform Viewer makes to a window and back,
+and `set_tab_names` writes the whole name of the tab in front before it calls `tabs_fit`.
+In a full row every such call measured every tab at every length it tried (the family of
+band S, twenty tabs at 1307 px: two hundred cuts tried at each call). `tabs_fit` now notes
+what its last fit was made for (the row's width, the width of the ` + `, and for every tab,
+in the row's order, its whole name and its font as the font measures) and, while that is
+unchanged, only gives the tab in front its cut name back. Measured, 200 forced refreshes
+(`xschem set_modify -1`) with twenty tabs in a full row at 1307 px, three turns of three at
+a load average of 11 to 12: 60 to 78 ms on the code before this issue (no fit at all), 341
+to 365 ms with the fit at every call, 71 to 118 ms with the guard; with two tabs 15 to 20
+ms, 37 to 39 ms, and 23 to 45 ms.
+
 ## What did not change
 
 - A row whose names fit: the names, the widths, the colours.
@@ -123,6 +137,12 @@ registered in the display list of `tests/run_regression.tcl`.
   (`/home/analog/gbs15/R9/T/red2-test_full_tab_row_can_be_reached_2001-disp.log`).
 - T2b: twenty names that differ only at their end read differently.
 - Guards: T1 (three tabs: every name whole), T6 (closed down to five: whole again).
+- G1 (a full row, nothing changed: `set_tab_names` again and the forced refresh try no
+  cut and leave every tab's text) and G2 (the `*` comes with a fit, stands at a refresh with
+  none, goes with a fit): red on the fit at every call, by the count of `tabs_fit_short`.
+  G3 to G6 hold that what must make the fit again does: a tab renamed by Save as, a tab
+  closed and a tab made, the window narrower and wider, the tabs' font given another size
+  under the same name.
 
 ## Open
 

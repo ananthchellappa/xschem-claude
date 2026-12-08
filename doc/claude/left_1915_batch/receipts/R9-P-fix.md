@@ -940,3 +940,62 @@ not this join's proc: it runs at every `set_modify` of every window, the viewer'
    item of issue 2001), and whether P's legend may ask a strip's names once per plot instead
    of once per row added.
 3. The one `u` after Ctrl-R stays as P's issue 2021 says it (Open 6).
+
+### The guard on the tabs' fit (F5, after the hand-back; 8 December 2026, 15:23 to 15:35)
+
+`set_modify()` calls `set_tab_names` whenever the modified mark changes and at every forced
+refresh (every window or tab switch, every trip of ASE-L or of the viewer to a window and
+back), and `set_tab_names` ends in `tabs_fit` (issue 2001). In a full row that was a whole
+fit each time: every tab measured at every length tried.
+
+**Changed: `tabs_fit` (+27 lines, none removed: 9 of comment, 18 of code) and one line in
+`namespace eval tabsfit` (the variable `sig`).** Before its own loop the proc gathers what
+the fit depends on: the row's width, the width each other widget of the row asks for, and
+for every tab, in the row's order, its whole name (after the step that takes a renamed
+tab's text) and its font as it measures (`font actual`, asked once for each font of the
+row: a named font can be given another size). When that is what the last fit was made for,
+every tab whose text is not what the fit showed gets it back (`set_tab_names` has just
+written the whole name of the tab in front) and the proc returns; else it notes the new
+state and goes on as it did. Nothing else of the proc changed.
+
+**Rows** (`test_full_tab_row_can_be_reached_2001`, display, twenty tabs of band S's family
+at 1307 px; a trace counts the calls of `tabs_fit_short`): G1 (nothing changed: a second
+`set_tab_names` and `xschem set_modify -1` try no cut and leave every text), G2 (the `*`
+comes with a fit, stands at a refresh with none, goes with a fit and the texts of before),
+G3 (Save as under a new name), G4 (a tab closed, a tab made), G5 (the window at 1000 px and
+back at 1307 px: the texts of before), G6 (the tabs' font three sizes larger and back,
+under the same font name). Red before the guard, by the count: G1 `{1 200 1 400 1 0}` for
+`{1 0 1 0 1 0}` and G2 `{1 1 200 1 1 1 0}`
+(`J_PV/logs/pre2.test_full_tab_row_2001.disp.log`); G3 to G6 pass before and after (they
+hold that the guard lets every needed fit through). The code before: `J_PV/pre2/`.
+
+**Measured** (`J_PV/m.sh`, its output `m.out`: Before and the copy in turn, three turns,
+three figures a turn; the load average was 11 to 12; the copy before the guard once, at
+12.4; milliseconds):
+
+| what | Before | the copy before the guard | the copy |
+|---|---|---|---|
+| 200 `xschem set_modify -1`, two tabs | 15 to 20 | 37 to 39 | 23 to 24, 37 to 45 in the first turn |
+| the same, twenty tabs in a full row at 1307 px | 60 to 78 | 341 to 365 | 71 to 118 |
+| 200 switches between two tabs, two tabs open | 387 to 486 | 445 to 564 | 465 to 571 |
+| the same, twenty tabs open | 481 to 687 | 925 to 937 | 511 to 748 |
+| the plot button, 75 plotted rows on one strip | 561 to 778 | (case 5 above) | 592 to 788, one press 960 |
+
+Before has no fit at all (its row runs off the window). In the full row a forced refresh
+cost 1.7 to 1.8 ms and costs 0.36 to 0.59 ms now, against 0.30 to 0.39 ms on Before; no cut
+is tried in the 600 refreshes and 600 switches of a turn (192000 before the guard).
+
+**After the guard** (`J_PV/fences2.txt`, one at a time, through `run_suites.sh`): 14 of 14
+PASS. `--nogui`: `test_wave_tabs` (56), `test_alt2_new_tab_and_menu_keys_1981` (6),
+`test_doors_count_places_first_2000`, `test_last_tab_close_empties_undo_2002`,
+`test_issue_stamp` (102), `test_startup_quiz` (501). Display:
+`test_full_tab_row_can_be_reached_2001` (20 checks, read from a direct run: its verdict line
+carries no count), `test_doors_count_places_first_2000`,
+`test_last_tab_close_empties_undo_2002`, `test_wave_tabs` (174), `test_multi_window` (15),
+`test_close_other_window_1720` (137), `test_alt2_new_tab_and_menu_keys_1981` (41),
+`test_no_untitled_litter` (21). `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0
+problems)`.
+
+Not driven: the user's start line with twenty tabs by hand; a row with a detached window; a
+tab renamed to exactly the text its cut showed (the fit knows a cut by what it wrote last:
+issue 2001's own limit, as before).
