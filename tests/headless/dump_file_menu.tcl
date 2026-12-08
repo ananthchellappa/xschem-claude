@@ -49,6 +49,10 @@ set expected {
   {command {Save as symbol} Ctrl+Alt+S}
   {cascade {Image export} {}}
   {sub: command {EPS Selection Export} {}}
+  {sub: command {SVG Selection Export} {}}
+  {sub: command {PNG Selection Export} {}}
+  {sub: command {PDF Selection Export} {}}
+  {sub: separator {} {}}
   {sub: command {PDF/PS Export} *}
   {sub: command {PDF/PS Export Full} {}}
   {sub: command {Hierarchical PDF/PS Export} {}}

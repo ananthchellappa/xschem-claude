@@ -5387,6 +5387,10 @@ int Tcl_AppInit(Tcl_Interp *inter)
     * action_registry.tcl). With no such binding nothing changes. */
    if(has_x) tcleval("catch {menukeys::follow_all}");
  }
+ /* issue 2003: with no --script the user's files (a keybindings.csv, an xschemrc and the Tcl
+  * files it names) may still have moved keys in the engine's key table (`xschem bind`): the
+  * menus show the keys the table has now. With nothing moved nothing changes. */
+ else if(has_x) tcleval("catch {menukeys::follow_all}");
 
  /* autostart the Library Manager if the rc / --script asked for it (after the
   * main window and any --script exist). See doc/claude/specs/library_manager_launch.md. */

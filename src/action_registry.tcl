@@ -187,6 +187,89 @@ proc action_reload {} {
   }
 }
 
+# issue 2004: File > Image export > `SVG Selection Export`, `PNG Selection Export`, `PDF
+# Selection Export` and `EPS Selection Export`: the cut-out. The area of what is selected is
+# exported by the plain words of `xschem print`, which take the selection's area and unselect
+# it. Unselecting ends whatever is in hand as if it were put down, and it happens before the
+# engine asks for a file, so this door looks first and hands the engine a file it can write:
+#  - something in hand (a move, a copy, a paste, a placement, a wire or a shape begun): refused,
+#    with the way out; the thing in hand, the selection and the sheet are not touched;
+#  - nothing selected: refused (a box, as the EPS entry always did, with the EPS entry's own
+#    words for EPS);
+#  - the file chooser cancelled, or a folder that is not there or cannot be written: nothing
+#    written, the selection kept, and for the folder it is said (export_not_written).
+# The entries `SVG Export`, `PNG Export` and `PDF/PS Export` write the view whatever is
+# selected (`xschem print svg_view` ...), and the typed words are as they were.
+# Answers 1 when the export was asked of the engine, 0 when not. `file`: the file to write,
+# for a script; with none the chooser asks, and without a display the engine takes its own
+# plot file.
+proc export_selection {fmt {file {}}} {
+  set view [dict create svg {SVG Export} png {PNG Export} pdf {PDF/PS Export} eps {}]
+  if {![dict exists $view $fmt]} { error "export_selection: svg, png, pdf or eps, not '$fmt'" }
+  set name "[string toupper $fmt] Selection Export"
+  set gui [llength [info commands winfo]]
+  if {[export_in_hand]} {
+    set say "$name: something is in hand (a move, a copy, a paste, a placement or a wire begun).\
+Put it down or press Escape first, then export again; nothing was written and nothing was changed (export)"
+    catch {ciw_echo $say error}
+    catch {xschem statusmsg -hold "Put down what is in hand or press Escape first ($name)"}
+    if {!$gui} { puts stderr $say }
+    return 0
+  }
+  if {[xschem get lastsel] == 0} {
+    # the EPS entry says what it always said, by the engine's own refusal
+    if {$fmt eq {eps}} { xschem print eps ; return 0 }
+    set say "$name works only on a selection.\
+Select what to export first, or use [dict get $view $fmt] for the whole view."
+    if {$gui} { alert_ $say {} } else { puts stderr $say }
+    return 0
+  }
+  if {$file eq {}} {
+    if {!$gui} { xschem print $fmt ; return 1 }
+    set ext [dict get {svg *.svg png *.png pdf *.{ps,pdf} eps *.{ps,pdf}} $fmt]
+    set first [file join [pwd] [file rootname [file tail [xschem get schname]]].$fmt]
+    set file [save_file_dialog {Select destination file} $ext INITIALLOADDIR $first]
+    if {$file eq {}} { return 0 }
+  }
+  # a file that is there is asked about itself; the folder only for a new name, and for a PDF,
+  # which is written through a second file beside it
+  set dir [file dirname [file normalize $file]]
+  if {[file exists $file] && ![file writable $file]} { export_not_written $file ; return 0 }
+  if {(![file exists $file] || $fmt eq {pdf}) && (![file isdirectory $dir] || ![file writable $dir])} {
+    export_not_written $file
+    return 0
+  }
+  xschem print $fmt $file
+  return 1
+}
+
+# issue 2004: is something in hand in this window: a wire, a line, a rectangle, a polygon or an
+# arc begun, a move, a copy, a merge or a paste, a text, a symbol or a pin being placed (the
+# bits STARTWIRE, STARTRECT, STARTLINE, STARTMOVE, STARTCOPY, STARTMERGE, PLACE_TEXT,
+# STARTPOLYGON, STARTARC, PLACE_SYMBOL, START_SYMPIN of xschem.h)
+proc export_in_hand {} {
+  if {[catch {xschem get ui_state} ui] || ![string is integer -strict $ui]} { return 0 }
+  return [expr {($ui & (1|2|4|32|64|256|1024|2048|4096|8192|16384)) != 0}]
+}
+
+# issue 2004: an export could not open its file (the engine's SVG writer calls this, and
+# export_selection before it asks the engine): said in the Command window and on the status
+# line, with the way on. Answers the sentence.
+proc export_not_written {file} {
+  set dir [file dirname [file normalize $file]]
+  if {![file isdirectory $dir]} {
+    set why "the folder $dir is not there"
+    set short "the folder is not there"
+  } else {
+    set why "[file tail $file] cannot be written in $dir"
+    set short "the file cannot be written there"
+  }
+  set say "Nothing was written: $why. Export again and choose another folder (export)"
+  catch {ciw_echo $say error}
+  catch {xschem statusmsg -hold "Nothing was written: $short (export)"}
+  return $say
+}
+
 # --- issue 1981: the key a menu entry shows is the key the form has for it -----
 # The accelerator beside a menu entry is a static string (actions.csv's `accel` column for the
 # File menu, `-accelerator` in xschem.tcl for the others). A form that gives a key another job
@@ -215,6 +298,26 @@ namespace eval menukeys {
     {Print Scrn} Print Left Left Right Right Up Up Down Down Home Home End End
     # numbersign $ dollar * asterisk ! exclam & ampersand = equal - minus ? question
     _ underscore : colon @ at + plus / slash . period , comma ; semicolon ^ asciicircum
+  }
+  # issue 2003: the engine's own key table (`xschem bindings dump`) as it is before the user's
+  # files and the form move anything in it: load_input_bindings notes it. Unset until then.
+  variable stock_table
+  # job(<what a menu entry runs>) = the action of the engine's key table that does the entry's
+  # job, for an entry whose command is not spelled as the action table spells that action's.
+  # A check box is spelled by what a press does: its variable flipped, then its command.
+  variable job
+  array set job {
+    {set draw_grid [expr {!$draw_grid}]; xschem redraw} view.toggle_draw_grid
+    {xschem set cadsnap [expr {$cadsnap / 2.0} ]}       view.snap_half
+    {xschem set cadsnap [expr {$cadsnap * 2.0} ]}       view.snap_double
+    toggle_case                                         edit.toggle_case
+  }
+  variable ours    ;# ours(<menu path>,<entry label>) = the text put beside an entry in place of its own
+  array set ours {}
+  variable code    ;# a code of the engine's key table (an X keysym number) -> X keysym name
+  array set code {
+    32 space 65288 BackSpace 65289 Tab 65293 Return 65307 Escape 65360 Home 65361 Left
+    65362 Up 65363 Right 65364 Down 65367 End 65377 Print 65379 Insert 65535 Delete
   }
 }
 
@@ -354,14 +457,259 @@ proc menukeys::text {key} {
 
 # The key one entry shows, by the form's keys: `was` when the form leaves the key alone or
 # gives it the entry's own command; else the form's key for that command, or {}.
-proc menukeys::for_entry {was cmd keys} {
+# issue 2003: `eng` is the engine's key table as menukeys::engine gives it and `job` the action
+# of that table that does the entry's job (menukeys::job_of); with neither, the keys of the
+# drawing window alone are followed, as before.
+proc menukeys::for_entry {was cmd keys {eng {}} {job {}}} {
   set k [menukeys::parse $was]
-  if {$k eq {} || ![dict exists $keys $k]} { return $was }
-  set mine [menukeys::plain $cmd]
-  if {[menukeys::does [dict get $keys $k] $mine]} { return $was }
-  if {$mine ne {}} {
-    dict for {fk does} $keys { if {[menukeys::does $does $mine]} { return [menukeys::text $fk] } }
+  if {$k ne {} && [dict exists $keys $k]} {
+    set mine [menukeys::plain $cmd]
+    if {[menukeys::does [dict get $keys $k] $mine]} { return $was }
+    if {$mine ne {}} {
+      dict for {fk does} $keys { if {[menukeys::does $does $mine]} { return [menukeys::text $fk] } }
+    }
+    if {$eng eq {} || [menukeys::not_its_key $k $job $eng]} { return {} }
+    # the engine's table may still hold a key for the entry's job
+    return [menukeys::engine_key [menukeys::action_of $k $job $eng] $eng 0]
   }
+  if {$eng eq {}} { return $was }
+  return [menukeys::engine_for $was $k $job $eng]
+}
+
+# issue 2003: the key of one entry by the engine's key table, for an entry whose shown key no
+# binding of the drawing window took. Only a key the form or the user's files MOVED in the
+# table changes what an entry shows: with the table as it ships every entry shows what it did.
+# The entry's action: menukeys::action_of.
+#  - the shown key has the action it had and the keys of the entry's action are where they
+#    were, or the shown key now does the entry's job: shown as it was;
+#  - the shown key was given another action, or taken away: the table's key for the entry's
+#    action, or none;
+#  - an entry that shows no key: the key the form put in the table for the entry's job.
+proc menukeys::engine_for {was k job eng} {
+  set stock [dict get $eng stock]
+  set now [dict get $eng now]
+  if {$k eq {}} {
+    # a text that names no key (a mouse button) stays; so does an entry with no known job
+    if {[string trim $was] ne {} || $job eq {}} { return $was }
+    return [menukeys::engine_key $job $eng 1]
+  }
+  # a key that a binding of the drawing window holds in every form (the Command palette's)
+  # never reaches the engine: the table says nothing about it
+  if {[dict exists [dict get $eng taken] $k]} { return $was }
+  set a0 [expr {[dict exists $stock $k] ? [dict get $stock $k] : {}}]
+  set a1 [expr {[dict exists $now $k] ? [dict get $now $k] : {}}]
+  set mine [menukeys::action_of $k $job $eng]
+  if {[menukeys::not_its_key $k $job $eng]} { return $was }
+  if {$a1 ne $a0} {
+    if {$a1 ne {} && $a1 eq $mine} { return $was }
+    return [menukeys::engine_key $mine $eng 0]
+  }
+  # the shown key has the action it had. An entry whose text does not name the key of its job
+  # as the table spells it (Tools > `Insert polygon` shows P; the table has Shift+P) follows
+  # the keys of its job.
+  if {$mine eq $a0 || [menukeys::keys_of $mine $stock] eq [menukeys::keys_of $mine $now]} { return $was }
+  return [menukeys::engine_key $mine $eng 0]
+}
+
+# The action of the engine's table that is an entry's own. The action its shown key `k` has in
+# the table as it ships; but the entry's job (menukeys::job_of) where the table has, or
+# shipped with, a key for that job: the text of such an entry names another job's key (Tools >
+# `Insert polygon`). A job the table holds no key for is no guide: the action table names
+# many menu entries by an id of their own (`edit.rotate_in_place_selected_objects`), and the
+# key's action is the engine's (`edit.rotate_in_place`).
+proc menukeys::action_of {k job eng} {
+  set stock [dict get $eng stock]
+  set a0 [expr {$k ne {} && [dict exists $stock $k] ? [dict get $stock $k] : {}}]
+  if {$job ne {} && $job ne $a0 && ([llength [menukeys::keys_of $job $stock]]
+      || [llength [menukeys::keys_of $job [dict get $eng now]]])} { return $job }
+  return $a0
+}
+
+# Is the key `k` that an entry shows another entry's: the menus do not know this entry's job,
+# and they know that another entry showing the same key does the job the key has in the table
+# as it ships (`owned`, noted by menukeys::owners). Options > `Enable orthogonal wiring`
+# shows Shift-L, the key of Tools > `Insert line`: the follower leaves such an entry as it was
+# built and does not put Insert line's new key beside it. An entry whose job is known follows
+# its job (Tools > `Insert polygon` shows P, the key of Symbol > `Place symbol pin`).
+proc menukeys::not_its_key {k job eng} {
+  if {$job ne {} || $k eq {} || ![dict exists $eng owned]} { return 0 }
+  return [dict exists [dict get $eng owned] $k]
+}
+
+# One menu and its cascades: the keys that an entry shows and that the menus know to be that
+# entry's own job in the table as it ships; added to the dict named `outvar`.
+proc menukeys::owners {m eng jobs seenvar outvar} {
+  variable stock
+  upvar 1 $seenvar seen $outvar out
+  if {[info exists seen($m)] || ![winfo exists $m] || [winfo class $m] ne {Menu}} return
+  set seen($m) 1
+  set last [$m index end]
+  if {$last eq {none} || $last eq {}} return
+  set st [dict get $eng stock]
+  for {set i 0} {$i <= $last} {incr i} {
+    set type [$m type $i]
+    if {$type eq {cascade}} {
+      set sub [$m entrycget $i -menu]
+      if {$sub ne {}} { menukeys::owners $sub $eng $jobs seen out }
+      continue
+    }
+    if {$type ne {command} && $type ne {checkbutton}} continue
+    set id "$m,[$m entrycget $i -label]"
+    set k [menukeys::parse [expr {[info exists stock($id)] ? $stock($id) : [$m entrycget $i -accelerator]}]]
+    if {$k eq {} || ![dict exists $st $k]} continue
+    set text [expr {[info exists stock($id)] ? $stock($id) : [$m entrycget $i -accelerator]}]
+    if {[menukeys::entry_job $m $i $text $eng $jobs] eq [dict get $st $k]} { dict set out $k 1 }
+  }
+}
+
+# The action that does the job of entry `i` of menu `m`, whose key text as built is `text`: by
+# the entry's command (menukeys::job_of); else the action of the key the entry shows, where
+# the action table names that action by the entry's own label (Tools > `Insert line` runs
+# `xschem line gui`, and the row `tools.insert_line` of the table is labelled `Insert line`).
+proc menukeys::entry_job {m i text eng jobs} {
+  set job [menukeys::job_of $m $i $jobs]
+  if {$job ne {} || $eng eq {} || ![dict exists $eng labels]} { return $job }
+  set k [menukeys::parse $text]
+  set st [dict get $eng stock]
+  if {$k eq {} || ![dict exists $st $k]} { return {} }
+  set a0 [dict get $st $k]
+  if {[dict exists [dict get $eng labels] $a0] && [dict get $eng labels $a0] eq [$m entrycget $i -label]} { return $a0 }
+  return {}
+}
+
+# the action table's label of each action: id -> label
+proc menukeys::labels {} {
+  global action_table
+  set out {}
+  if {[info exists action_table]} {
+    foreach row $action_table {
+      if {[dict get $row type] eq {command}} { dict set out [dict get $row id] [dict get $row label] }
+    }
+  }
+  return $out
+}
+
+# the keys a table (menukeys::table) has for one action, in the table's order
+proc menukeys::keys_of {act table} {
+  set out {}
+  dict for {k id} $table { if {$id eq $act} { lappend out $k } }
+  return $out
+}
+
+# the first key of the engine's table, in the table's order, that runs the action `act`,
+# that the menus can spell and that no binding of the drawing window keeps from the engine;
+# {} when there is none. `moved` 1: only a key the table did not ship with for that action.
+proc menukeys::engine_key {act eng moved} {
+  if {$eng eq {} || $act eq {}} { return {} }
+  set stock [dict get $eng stock]
+  set taken [dict get $eng taken]
+  dict for {nk id} [dict get $eng now] {
+    if {$id ne $act || [dict exists $taken $nk]} continue
+    if {$moved && [dict exists $stock $nk] && [dict get $stock $nk] eq $id} continue
+    return [menukeys::text $nk]
+  }
+  return {}
+}
+
+# a code of the engine's key table (an X keysym number) with its modifiers (`ctrl+alt`, `0`)
+# -> {mods keysym}; {} for a key the menus cannot spell (a keypad key)
+proc menukeys::of_code {num mods} {
+  variable code
+  variable sym
+  if {![string is integer -strict $num]} { return {} }
+  if {[info exists code($num)]} {
+    set k $code($num)
+  } elseif {$num >= 65470 && $num <= 65481} {
+    set k F[expr {$num - 65469}]
+  } elseif {$num >= 33 && $num <= 126} {
+    set k [format %c $num]
+    if {![string is alnum $k]} {
+      if {![info exists sym($k)]} { return {} }
+      set k $sym($k)
+    }
+  } else {
+    return {}
+  }
+  set m {}
+  foreach t [split $mods +] {
+    switch -- [string tolower $t] {
+      ctrl - control { lappend m Control }
+      alt - mod1 { lappend m Alt }
+      super - mod4 { lappend m Super }
+      shift { lappend m Shift }
+    }
+  }
+  # a lowercase letter's code with shift is a row that cannot fire: with Shift held the engine
+  # is given the capital's code and no shift (`key 107 alt+shift` never runs; `key 75 alt` does)
+  if {[lsearch -exact $m Shift] >= 0 && [string length $k] == 1 && [string is lower -strict $k]} { return {} }
+  set key [menukeys::canon $m $k]
+  # only a key whose menu text reads back as the same key
+  if {[menukeys::parse [menukeys::text $key]] ne $key} { return {} }
+  return $key
+}
+
+# rows of `xschem bindings dump` -> a list {mods keysym} -> action id, in the table's order:
+# the keys of the drawing area that the menus can spell
+proc menukeys::table {rows} {
+  set out {}
+  foreach row $rows {
+    lassign $row dev num mods ctx id
+    if {$dev ne {key} || $ctx ne {canvas}} continue
+    set k [menukeys::of_code $num $mods]
+    if {$k ne {} && ![dict exists $out $k]} { dict set out $k $id }
+  }
+  return $out
+}
+
+# The engine's key table as the menus read it: `stock` (as it ships), `now`, and `taken`, the
+# keys a binding of the drawing window keeps from the engine (any binding that is not a plain
+# forward to `xschem callback`). {} when the table was not noted at the start.
+proc menukeys::engine {drw} {
+  variable stock_table
+  if {![info exists stock_table] || [catch {xschem bindings dump} rows]} { return {} }
+  set taken {}
+  if {[llength [info commands winfo]] && [winfo exists $drw]} {
+    foreach seq [bind $drw] {
+      set k [menukeys::of_seq $seq]
+      if {$k eq {}} continue
+      set script [bind $drw $seq]
+      catch {set script [cmdmode::pristine $drw $seq $script bind_seq_spelling]}
+      if {$script eq {} || [regexp {^xschem callback [^;\n]*$} [menukeys::plain $script]]} continue
+      dict set taken $k 1
+    }
+  }
+  return [dict create stock [menukeys::table $stock_table] now [menukeys::table $rows] taken $taken]
+}
+
+# what the menus know of jobs: <what an entry runs> -> the action of the engine's table that
+# does it. The action table's own commands (actions.csv), then the table menukeys::job.
+proc menukeys::jobs {} {
+  global action_table
+  variable job
+  set out {}
+  if {[info exists action_table]} {
+    foreach row $action_table {
+      if {[dict get $row type] ne {command}} continue
+      set c [menukeys::plain [dict get $row command]]
+      if {$c ne {} && ![dict exists $out $c]} { dict set out $c [dict get $row id] }
+    }
+  }
+  foreach {c id} [array get job] { dict set out [menukeys::plain $c] $id }
+  return $out
+}
+
+# the action of the engine's table that does the job of entry `i` of menu `m`, or {}.
+# A check box is spelled by what a press does; a radio button's command alone names no job.
+proc menukeys::job_of {m i jobs} {
+  set type [$m type $i]
+  set mine [menukeys::plain [$m entrycget $i -command]]
+  if {$type eq {radiobutton}} { return {} }
+  if {$type eq {checkbutton}} {
+    set v [$m entrycget $i -variable]
+    if {$v eq {}} { return {} }
+    set mine [menukeys::plain "set $v \[expr {!\$$v}\]; $mine"]
+  }
+  if {$mine ne {} && [dict exists $jobs $mine]} { return [dict get $jobs $mine] }
   return {}
 }
 
@@ -377,8 +725,9 @@ proc menukeys::does {does mine} {
 }
 
 # walk one menu and its cascades
-proc menukeys::walk {m keys seenvar} {
+proc menukeys::walk {m keys seenvar {eng {}} {jobs {}}} {
   variable stock
+  variable ours
   upvar 1 $seenvar seen
   if {[info exists seen($m)] || ![winfo exists $m] || [winfo class $m] ne {Menu}} return
   set seen($m) 1
@@ -388,18 +737,29 @@ proc menukeys::walk {m keys seenvar} {
     set type [$m type $i]
     if {$type eq {cascade}} {
       set sub [$m entrycget $i -menu]
-      if {$sub ne {}} { menukeys::walk $sub $keys seen }
+      if {$sub ne {}} { menukeys::walk $sub $keys seen $eng $jobs }
       continue
     }
     if {$type ne {command} && $type ne {checkbutton} && $type ne {radiobutton}} continue
     set id "$m,[$m entrycget $i -label]"
     set now [$m entrycget $i -accelerator]
+    # issue 2003: an entry built with no key is followed too (the engine's table may hold a
+    # key for its job). A text another hand put beside an entry since the last walk (not the
+    # text it was built with, not the one put here) is the entry's own from then on.
+    if {[info exists stock($id)]} {
+      set mine [expr {[info exists ours($id)] ? $ours($id) : $stock($id)}]
+      if {$now ne $mine} { unset stock($id) ; unset -nocomplain ours($id) }
+    }
     if {![info exists stock($id)]} {
-      if {$now eq {}} continue
+      if {$now eq {} && $eng eq {}} continue
       set stock($id) $now
     }
-    set want [menukeys::for_entry $stock($id) [$m entrycget $i -command] $keys]
+    set job {}
+    if {$eng ne {}} { set job [menukeys::entry_job $m $i $stock($id) $eng $jobs] }
+    set want [menukeys::for_entry $stock($id) [$m entrycget $i -command] $keys $eng $job]
     if {$want ne $now} { $m entryconfigure $i -accelerator $want }
+    if {$want ne $stock($id)} { set ours($id) $want } else { unset -nocomplain ours($id) }
+    if {$stock($id) eq {} && ![info exists ours($id)]} { unset stock($id) }
   }
 }
 
@@ -424,11 +784,33 @@ proc menukeys::follow {{topwin {}} {drw .drw}} {
   # only the editor's own menu bar: a waveform viewer window has its own menus and its own keys
   if {![menukeys::is_editor_bar $topwin]} { return 0 }
   set keys [menukeys::form_keys $drw]
+  # issue 2003: and the keys moved in the engine's own table (`xschem bind key`, a keybindings.csv)
+  set eng [menukeys::engine $drw]
+  set jobs {}
+  if {$eng ne {}} {
+    set jobs [menukeys::jobs]
+    dict set eng labels [menukeys::labels]
+    # the keys that one entry is known to own (menukeys::not_its_key)
+    set owned {}
+    array set oseen {}
+    foreach w [winfo children $topwin.menubar] { menukeys::owners $w $eng $jobs oseen owned }
+    if {[winfo class $topwin.menubar] eq {Menu}} { menukeys::owners $topwin.menubar $eng $jobs oseen owned }
+    dict set eng owned $owned
+  }
   array set seen {}
-  foreach w [winfo children $topwin.menubar] { menukeys::walk $w $keys seen }
+  foreach w [winfo children $topwin.menubar] { menukeys::walk $w $keys seen $eng $jobs }
   # a menu bar that is a Tk menu holds its cascades as entries
-  if {[winfo class $topwin.menubar] eq {Menu}} { menukeys::walk $topwin.menubar $keys seen }
+  if {[winfo class $topwin.menubar] eq {Menu}} { menukeys::walk $topwin.menubar $keys seen $eng $jobs }
   return [array size seen]
+}
+
+# issue 2003: the engine's key table was changed (`xschem bind`, `xschem unbind`: the engine
+# calls this). The menus follow at the next idle moment, once for any number of changes.
+proc menukeys::later {} {
+  variable pending
+  if {[info exists pending] || ![llength [info commands winfo]]} return
+  set pending [after idle {unset -nocomplain ::menukeys::pending ; catch {menukeys::follow_all}}]
+  return
 }
 
 # every window's menu bar (the form calls this once its keys are bound)
@@ -640,6 +1022,11 @@ proc load_input_bindings {} {
   foreach dir [list $XSCHEM_SHAREDIR $USER_CONF_DIR] {
     foreach f {keybindings.csv mousebindings.csv} {
       incr n [load_input_bindings_file [file join $dir $f]]
+    }
+    # issue 2003: the table as it ships, before the user's files and the form move a key in
+    # it: what the menus' own key texts were written for (menukeys::engine)
+    if {$dir eq $XSCHEM_SHAREDIR && ![info exists ::menukeys::stock_table]} {
+      catch {set ::menukeys::stock_table [xschem bindings dump]}
     }
   }
   return $n

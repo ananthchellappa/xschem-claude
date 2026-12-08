@@ -7305,6 +7305,9 @@ int action_cmd_bind(int argc, const char **argv)
   /* set idle_only to the requested value explicitly, so re-binding a row flips it both
    * ways (the replace path in set_input_binding leaves other fields untouched). */
   { InputBinding *b = find_binding(device, code, mods, ctx); if(b) b->idle_only = idle; }
+  /* issue 2003: the menus show the key the table has for an entry's job
+   * (menukeys::later, action_registry.tcl: once, at the next idle moment) */
+  if(has_x && device == DEV_KEY) tcleval("catch {menukeys::later}");
   Tcl_ResetResult(interp);
   return TCL_OK;
 }
@@ -7328,6 +7331,8 @@ int action_cmd_unbind(int argc, const char **argv)
     return TCL_ERROR;
   }
   removed = unset_input_binding(device, code, mods, ctx);
+  /* issue 2003: as in action_cmd_bind() */
+  if(removed && has_x && device == DEV_KEY) tcleval("catch {menukeys::later}");
   my_snprintf(res, S(res), "%d", removed);
   Tcl_SetResult(interp, res, TCL_VOLATILE);
   return TCL_OK;

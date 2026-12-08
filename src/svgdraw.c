@@ -1284,6 +1284,11 @@ void svg_draw(void)
     fd=fopen(xctx->plotfile, "w");
     if(!fd) {
       dbg(0, "can not open file: %s\n", xctx->plotfile);
+      /* issue 2004: it is said where a designer looks (export_not_written,
+       * src/action_registry.tcl), and the destination is forgotten: left set, the next
+       * export of any kind went to this name again without asking for a file */
+      tcl_call("export_not_written", xctx->plotfile, NULL, NULL);
+      my_strncpy(xctx->plotfile, "", S(xctx->plotfile));
       my_free(_ALLOC_ID_, &svg_colors);
       return;
     }

@@ -11987,6 +11987,9 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   xschem print pdf file.pdf  [400 300]       [ -300 -200 300 200 ]
      *   xschem print ps_full  file.ps
      *   xschem print pdf_full file.pdf
+     *   xschem print svg_view|png_view|pdf_view [img_file]
+     *      the view as the window shows it, whatever is selected; the
+     *      selection is kept (what File > Image export does, issue 2004)
      */
     else if(!strcmp(argv[1], "print") )
     {
@@ -12007,7 +12010,18 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
         my_strncpy(xctx->plotfile, tcl_call("file normalize", argv[3], NULL, NULL),
                    S(xctx->plotfile));
       }
-      if(!strcmp(argv[2], "pdf") || !strcmp(argv[2],"ps") || !strcmp(argv[2],"eps")) {
+      /* issue 2004: the words of the three entries File > Image export > `SVG Export`,
+       * `PNG Export` and `PDF/PS Export`. They write the view, as the entries' descriptions
+       * say and as the print keys do (handle_key_press() calls the same three functions),
+       * and never look at the selection: the plain words below take the selection's area
+       * when something is selected and unselect it, which after `q` and `OK` in the
+       * property form wrote the edited device alone. The plain words keep that rule for
+       * scripts; the cut-out has menu entries of its own (export_selection,
+       * src/action_registry.tcl). */
+      if(!strcmp(argv[2], "svg_view")) svg_draw();
+      else if(!strcmp(argv[2], "png_view")) print_image();
+      else if(!strcmp(argv[2], "pdf_view")) ps_draw(7, 0, 0);
+      else if(!strcmp(argv[2], "pdf") || !strcmp(argv[2],"ps") || !strcmp(argv[2],"eps")) {
         double save_lw = xctx->lw;
         int save_min_lw = xctx->min_lw; /* given back with it: linewidth_back(), issue 1916 */
         int fullzoom = 0;

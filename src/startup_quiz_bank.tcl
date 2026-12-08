@@ -111,8 +111,8 @@ startup_quiz::add keys-remap {
   ok  0
   why {Key chords are data. The defaults ship in keybindings.csv; rows in your own copy
        under ~/.xschem are read after them and win. For a quick try, 'xschem bind' does
-       the same in a running session. The shortcut text in actions.csv and beside the
-       menu entries is display only.}
+       the same in a running session. The shortcut text in actions.csv binds nothing;
+       the menus show the key the table has for an entry whose job they know.}
   proof {[P_bodyre ::load_input_bindings {XSCHEM_SHAREDIR \$USER_CONF_DIR}]
          && [P_file src/keybindings.csv] && [P_sub bind] && [P_sub unbind]}
 }
@@ -139,8 +139,9 @@ startup_quiz::add keys-live {
        {Help > Show Keybindings}}
   ok  0
   why {Keybindings (from table) is generated from the live binding table each time you
-       open it. The shortcut text in the menus and the two older Help entries are fixed
-       text and do not follow a remap.}
+       open it. The shortcut text in the menus follows a remap only for the entries
+       whose job the menus know and for keys they can spell; the two older Help entries
+       are fixed text.}
   proof {[P_has src/xschem.tcl {-label "Keybindings (from table)" -command "show_keybindings_help"}]
          && [P_body ::generate_keybindings_text {xschem bindings dump}]}
 }
@@ -1085,6 +1086,23 @@ startup_quiz::add menu-key-follows-profile {
          && [P_has src/cadence_style_rc {cadence::return_to_top;}]
          && [P_has src/xinit.c {catch {menukeys::follow_all}}]}
   only  {[llength [info commands ::cadence::q_key]] > 0}
+}
+# Issue 2003. The topics {Key bindings} and {Cadence profile} are full.
+startup_quiz::add menu-key-follows-bind {
+  type tf  kind shipped  topic {User interface}
+  q   {After 'xschem bind key 103 ctrl canvas view.toggle_draw_grid', Options > Draw grid
+       shows Ctrl+G beside it.}
+  ok  true
+  why {A menu entry shows the key the key table has for its job. A key moved with
+       'xschem bind', a keybindings.csv or a profile is followed: the Cadence profile's
+       Ctrl+G, Alt+Down, Alt+Up and Ctrl+5 stand beside Draw grid, the two Snap Threshold
+       entries and Toggle Case. An entry whose key went to another action shows its job's
+       key now, or none. Help > Keybindings (from table) lists every key.}
+  proof {[P_proc ::menukeys::engine_for] && [P_proc ::menukeys::later]
+         && [P_has src/callback.c {tcleval("catch {menukeys::later}")}]
+         && [P_body ::load_input_bindings {::menukeys::stock_table}]
+         && [info exists {::menukeys::job(set draw_grid [expr {!$draw_grid}]; xschem redraw)}]
+         && [P_has src/xschem.tcl {add checkbutton -label "Draw grid" -variable draw_grid}]}
 }
 # Issue 1959. The topic {Files} is full; these three have one of their own.
 startup_quiz::add close-in-block-asks-autosave-off {
@@ -2262,6 +2280,28 @@ startup_quiz::add pdf-nav {
   proof {[P_default ps_hier_nav none] && [P_has src/psprint.c ps_hier_nav_strip]
          && [P_label file.im_exp.pdf_hier {Hierarchical PDF/PS Export}]
          && ![P_has src/xschem.tcl {PDF navigation}]}
+}
+# Issue 2004.
+startup_quiz::add export-view-keeps-selection {
+  type mc  kind howto  topic {Image export}
+  q   {A device is selected (you just edited it with q and OK). You pick File > Image
+       export > SVG Export. What is written?}
+  a   {{The whole view; the device stays selected}
+       {Only the selected device; nothing is selected afterwards}
+       {Nothing: a box asks you to unselect first}
+       {The whole sheet at full zoom, on one page}}
+  ok  0
+  why {SVG Export, PNG Export and PDF/PS Export write the view as the window shows it and
+       leave the selection alone, as the print keys do. For a cut-out of what is selected
+       use SVG, PNG, PDF or EPS Selection Export in the same menu; those refuse when nothing
+       is selected. In a script, 'xschem print svg file' still takes the selection's area
+       when something is selected; 'xschem print svg_view file' is the view.}
+  proof {[P_label file.im_exp.svg {SVG Export}] && [P_label file.im_exp.svg_sel {SVG Selection Export}]
+         && [P_label file.im_exp.png_sel {PNG Selection Export}]
+         && [P_label file.im_exp.pdf_sel {PDF Selection Export}]
+         && [P_has src/actions.csv {,xschem print svg_view,}] && [P_has src/actions.csv {,xschem print png_view,}]
+         && [P_has src/actions.csv {,xschem print pdf_view,}] && [P_proc ::export_selection]
+         && [P_has src/scheduler.c {!strcmp(argv[2], "svg_view")}]}
 }
 
 # ------------------------------------------------------------------------ Colours

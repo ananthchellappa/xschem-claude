@@ -136,7 +136,8 @@ table beside its bindings (`::menukeys::same`), and those entries keep their key
 
 - Only keys given a new job by a binding on the drawing window are followed. A key moved in the
   engine's table (`xschem bind key ...`, a `keybindings.csv` of the user) is not: the menus show
-  the stock key there, as before.
+  the stock key there, as before. (Issue 2003 follows the engine's table too; Open 8 below
+  is answered there.)
 - An entry whose label changes with the state (Edit > `Make Read Only` / `Make Editable`) is
   followed under the label it has when the walk runs.
 

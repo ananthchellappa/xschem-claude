@@ -787,9 +787,9 @@ set descend_readonly 1
 # The defaults live in src/keybindings.csv (generated from the C table); a copy in
 # your USER_CONF_DIR (~/.xschem/keybindings.csv) is loaded afterwards and wins, so
 # you can remap there instead of here -- edit the row, or set its action to '-' to
-# un-bind. The MENU accelerator text (Edit > "Rotate in place ... Alt-R") is a static
-# display string and does NOT follow a remap; `xschem bindings dump` and the
-# generated keybindings cheat-sheet always show the live truth.
+# un-bind. The MENU text beside an entry follows a remap where the menus know the entry's
+# job and can spell the key (issue 2003, menukeys::engine_for in action_registry.tcl);
+# `xschem bindings dump` and the generated keybindings cheat-sheet always show the live truth.
 
 # --- snap / grid / highlight key actions (doc/claude/specs/keybind_snap_grid_actions.md) --
 # These ship UNBOUND: no built-in default chord. Each is a registered action, also
