@@ -12136,7 +12136,7 @@ proc ase::ui::rdel_delete {key} {
 }
 
 proc ase::ui::rdel_go {key names dir} {
-  set r [ase::saved_delete $key $names $dir]
+  set r [ase::saved_delete $key $names $dir 1]   ;# issue 2015: names of this dialog's list
   ase::ui::rdel_status $key [ase::state_get $r msg]
   if {[ase::state_get $r ok 0]} { catch {::ase::echo "ase: [ase::state_get $r msg]"} }
   catch {ase::ui::rdel_fill $key}
@@ -20799,6 +20799,28 @@ proc ase::ui::lbl_rdel_done {n} {
   return "Deleted $n saved results."
 }
 proc ase::ui::lbl_rdel_none {} { return "Nothing selected." }
+# ISSUE 2015: a result that was removed somewhere else (another ASE-L window, a
+# shell) after this list was filled; it said `<name> exists and is not a saved
+# result.` (ase::saved_delete, ase::saved_gone)
+proc ase::ui::lbl_rdel_gone {name} {
+  return "$name is already gone: it was removed somewhere else after this list was\
+ filled, and nothing was deleted now."
+}
+# ...the same asked by a script, which has no list: nothing says the result
+# ever was there
+proc ase::ui::lbl_rdel_nosuch {name} {
+  return "No saved result is named $name: nothing was deleted."
+}
+# ...a name no saved result can have (empty, or with a path in it)
+proc ase::ui::lbl_rdel_badname {name} {
+  return "'$name' is no name of a saved result (a name has 1 to 64 characters and\
+ no / or \\): nothing was deleted."
+}
+# ...and the folder of the saved results cannot be read (ase::saved_delete)
+proc ase::ui::lbl_rdel_unreadable {root} {
+  return "Delete failed: the folder of the saved results, $root, cannot be read:\
+ make that folder readable, then press Delete again."
+}
 # ISSUE 1968: A DELETE THAT FAILED SAYS THAT A DELETE FAILED, WITH THE CURE (it
 # said `Save failed:` and the system's words). `name` the saved result, `root`
 # the folder of the saved results, `why` the system's words, or `{}` when that
@@ -22919,6 +22941,7 @@ proc ase::ui::door_refused {key msg {noted 0} {keep 0}} {
   }
   catch {ase::ui::status_why $key $msg}
   catch {ase::ui::status_front $key}
+  catch {ase::ui::refusal_ciw_front $key}   ;# issue 2013: the session window minimized
   ## issue 1946 (after issue 1948's raise above, and at idle, so it comes last):
   ## a refusal said while a Campaign form's campaign runs brings
   ## windows forward (the Command window; the session window); the form goes
@@ -23106,6 +23129,111 @@ proc ase::ui::status_front {key} {
   catch {raise $top}
   foreach w $own { catch {raise $w} }
   return 1
+}
+# ISSUE 2013 -- THE RUN KEY REFUSED WHILE THE SESSION WINDOW IS MINIMIZED: THE
+# COMMAND WINDOW COMES IN FRONT OF THE SHEET (the user's choice of 8 December
+# 2026). ase::ui::status_front does nothing for a window that is not on the
+# screen, so the sentence went up over the status bar of a window nobody could
+# see and into a Command window that can lie under the sheet: nothing on the
+# screen answered the key. The Command window, which was told the sentence,
+# comes forward the way it does for this key while a run is under way
+# (ase::run_ciw_raise). Called beside ase::ui::status_front, where a refusal's
+# sentence goes up (ase::ui::door_refused, ase::ui::kept_refusal).
+#  * Only for the run key and Tools > Netlist and Run (ASE-L) of a schematic
+#    window (`runfrom` is `sheet` for the length of ase::ui::run_for_window's
+#    press), and only while the session window is minimized: it stays
+#    minimized, and with it in view everything is as before.
+#  * Nothing is done while a box holds the pointer and the keys (it asks
+#    something), and the two boxes that ask without holding them (a campaign
+#    or a simulation under way at a close) are put back above.
+#  * Nothing without a display, and nothing when there is no Command window.
+#  * THE KEYBOARD STAYS ON THE SHEET, so that the key pressed again is answered
+#    again. ase::run_ciw_raise raises plainly, asks in the same moment whether
+#    the Command window is above, and maps it a second time when it is not;
+#    a window manager that restacks a moment later (openbox) was then taken
+#    for one that ignores the raise, and the second map gave the keyboard to
+#    the Command window: the run key pressed again went there and nothing
+#    answered it. So here the plain raise is given a short bounded wait first
+#    (ase::ui::ciw_raise_plain) and the second map is not taken where the
+#    raise works; where it is still needed (a Command window the user closed
+#    or minimized, a server that ignores a raise) the keyboard is given back
+#    to the widget that had it (ase::ui::kbd_back). ase::run_ciw_raise itself
+#    is as it was, for its other callers.
+# 1 when the Command window was brought forward, else 0.
+proc ase::ui::refusal_ciw_front {key} {
+  variable wins
+  variable runfrom
+  if {$runfrom ne {sheet}} { return 0 }
+  if {![llength [info commands winfo]] || ![dict exists $wins $key]} { return 0 }
+  set top [dict get $wins $key]
+  if {![winfo exists $top]} { return 0 }
+  set st {}
+  catch {set st [wm state $top]}
+  if {$st ne {iconic}} { return 0 }
+  set g {}
+  catch {set g [grab current]}
+  if {$g ne {}} { return 0 }
+  set kw {}
+  catch {set kw [focus]}
+  if {![ase::ui::ciw_raise_plain $kw]} {
+    if {![ase::run_ciw_raise]} { return 0 }
+    catch {ase::ui::kbd_back $kw}
+  }
+  foreach b [list [ase::ui::campquit_win] [ase::ui::runquit_win]] {
+    if {[winfo exists $b]} { catch {raise $b} }
+  }
+  return 1
+}
+# The Command window raised plainly over the window that holds the keyboard
+# (`kw` is the widget that has it): 1 when it is above within the wait, with
+# the keyboard where it was; 0 when it is not on the screen, when no window of
+# ours holds the keyboard, or when the raise did not show within the wait
+# (ase::ui::ciw_raise_wait_ms: the editor stands still for that long at most).
+proc ase::ui::ciw_raise_wait_ms {} { return 250 }
+proc ase::ui::ciw_raise_plain {kw} {
+  if {[catch {winfo exists .ciw} e] || !$e || ![winfo ismapped .ciw]} { return 0 }
+  if {$kw eq {} || ![winfo exists $kw]} { return 0 }
+  set top [winfo toplevel $kw]
+  if {$top eq {.ciw}} { return 0 }
+  catch {raise .ciw}
+  set t0 [clock milliseconds]
+  while {1} {
+    set above 0
+    catch {set above [wm stackorder .ciw isabove $top]}
+    if {$above} { return 1 }
+    if {[clock milliseconds] - $t0 >= [ase::ui::ciw_raise_wait_ms]} { return 0 }
+    after 10
+  }
+}
+# The keyboard given back to the widget `kw` after the Command window was
+# mapped a second time. The window manager gives the keyboard to the mapped
+# window a moment later, so this looks again at short intervals, without
+# holding the editor: when the keyboard is found on the Command window it is
+# put back on `kw` (at most three times), and the watch ends a little after
+# the last time, or after ase::ui::kbd_back_ms when the keyboard never left.
+# It ends at once when the keyboard is on a third window of xschem (the user
+# put it there), and it never takes the keyboard from another program.
+# `kbdback` is 1 while the watch goes on. Answers how often it gave it back.
+namespace eval ase::ui { variable kbdback 0 }
+proc ase::ui::kbd_back_ms {} { return 1500 }
+proc ase::ui::kbd_back {kw {t0 {}} {gave 0} {tg 0}} {
+  variable kbdback
+  set kbdback 0
+  if {$kw eq {} || ![winfo exists $kw]} { return $gave }
+  set now [clock milliseconds]
+  if {$t0 eq {}} { set t0 $now }
+  set f {}
+  catch {set f [focus -displayof $kw]}
+  if {$f ne {} && $f ne $kw} {
+    if {[winfo toplevel $f] ne {.ciw} || $gave >= 3} { return $gave }
+    catch {focus -force $kw}
+    incr gave
+    set tg $now
+  }
+  if {$gave ? ($now - $tg >= 400) : ($now - $t0 >= [ase::ui::kbd_back_ms])} { return $gave }
+  set kbdback 1
+  after 50 [list ase::ui::kbd_back $kw $t0 $gave $tg]
+  return $gave
 }
 # ISSUE 1938, THIRD PASS -- A NETLIST WRITTEN WITHOUT ITS DEVICE OP SAVE CARDS
 # SAYS SO IN THE SESSION WINDOW. The netlist is good and so is the run, so the
@@ -25211,7 +25339,10 @@ proc ase::ui::run_finished {key} {
     }
     if {[ase::session_getattr $key stopped 0] eq {1}} {
       ase::ui::set_status $key stopped
-      catch {ase::ui::log_append $key "\n[ase::ui::lbl_run_stopped_log]\n"}
+      ## issue 2014: the line names the door that stopped the run
+      set _how stop
+      catch {if {[dict get $_end stophow] ne {}} { set _how [dict get $_end stophow] }}
+      catch {ase::ui::log_append $key "\n[ase::ui::lbl_run_stopped_log $_how]\n"}
     } else {
       ase::ui::set_status $key fail
     }
@@ -25279,8 +25410,20 @@ proc ase::ui::run_finished {key} {
 
 # The last line of the Simulation Log of a run that Simulation > Stop ended
 # (issue 1964); the log file on disk closes `=== stopped after ... s ===`.
-proc ase::ui::lbl_run_stopped_log {} {
-  return {=== stopped: this run was ended with Simulation > Stop ===}
+# ISSUE 2014: THE LINE NAMES THE DOOR THAT WAS USED. A run ended by `Stop it and
+# close`, in the box that File > Quit Xschem or the main window's close button
+# shows while a simulation runs, read "ended with Simulation > Stop" (the box
+# stops a run through Simulation > Stop's own proc). `how` is what
+# ase::run_stop_mark was told: `stop`, `quit` or `close`. The log file's last
+# line names no door and is as it was. The lines are kept shorter than the
+# log window is wide (its text is not wrapped), so the door's name is in view.
+proc ase::ui::lbl_run_stopped_log {{how stop}} {
+  switch -- $how {
+    quit  { set by "[ase::ui::lbl_campquit_close], at File > Quit Xschem" }
+    close { set by "[ase::ui::lbl_campquit_close], at the close button" }
+    default { set by {Simulation > Stop} }
+  }
+  return "=== stopped: this run was ended with $by ==="
 }
 
 # Wire a successfully started run into the window: run id bookkeeping, the
@@ -25397,6 +25540,7 @@ proc ase::ui::kept_refusal {key err {door run}} {
   catch {ase::ui::repair_banner $key {}}
   catch {ase::ui::status_why $key $why}
   catch {ase::ui::status_front $key}   ;# issue 1948: a refusal is said in front
+  catch {ase::ui::refusal_ciw_front $key}   ;# issue 2013: the session window minimized
   return 1
 }
 namespace eval ase::ui { variable keptwhy ; array set keptwhy {} }
@@ -26473,7 +26617,10 @@ proc ase::ui::do_stop {key} {
   catch {::ase::session_setattr $key stopped 1}
   ## issue 1964: and the run itself is named as stopped, so its end reads
   ## stopped (the log's last line, no "first error line"; ase::run_done)
-  catch {::ase::run_stop_mark $id}
+  ## issue 2014: ...with the door that stops it (`stopby`: Simulation > Stop,
+  ## or the box of a close for the length of ase::ui::runquit_answer's call)
+  variable stopby
+  catch {::ase::run_stop_mark $id $stopby}
   catch {kill_running_cmds $id -9}
   ## STAGE 2e: SAY WHAT THE STOP COST, AND ONLY ON THE PATH THAT KILLED
   ## SOMETHING. The two early returns above keep the sentences they have -- the
@@ -29510,6 +29657,7 @@ proc ase::ui::lbl_runquit_text {runs {door {}}} {
  $stop. $then"
 }
 namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {}} }
+namespace eval ase::ui { variable stopby stop }   ;# issue 2014: the door ase::ui::do_stop stops for
 # 1: the close goes on (no run is under way, the answer was given, or there is
 # no window to ask in). 0: the box is up and the close waits for it; `door` is
 # the script that closes, run again by `Stop it and close`.
@@ -29571,10 +29719,14 @@ proc ase::ui::runquit_ask {door} {
 }
 proc ase::ui::runquit_answer {how} {
   variable runquit
+  variable stopby
   set b [ase::ui::runquit_win]
   if {[winfo exists $b]} { catch {destroy $b} }
   if {$how ne {close}} { return finish }
   set runquit(stopped) {}
+  ## issue 2014: the runs this box stops are named as stopped by it (the box of
+  ## File > Quit Xschem, or of the main window's close button)
+  set by [expr {$runquit(door) eq {quit_xschem} ? {quit} : {close}}]
   foreach r [ase::ui::runs_under_way] {
     lassign $r key id
     lappend runquit(stopped) $id
@@ -29585,11 +29737,13 @@ proc ase::ui::runquit_answer {how} {
       ## xschem that has not been reaped
       catch {kill_running_cmds $id -15}
     } elseif {$key ne {}} {
+      set stopby $by
       catch {ase::ui::do_stop $key}
+      set stopby stop
     } elseif {[info exists ::execute(pipe,$id)]} {
       ## a run no session window answers for: stopped by the id `execute` gave
       ## it, which stands only while its pipe is open
-      catch {::ase::run_stop_mark $id}
+      catch {::ase::run_stop_mark $id $by}
       catch {kill_running_cmds $id -9}
     }
   }

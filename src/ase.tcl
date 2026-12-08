@@ -25993,6 +25993,9 @@ proc ase::run_done {logpath state callback {meta {}}} {
   ## the run (ase::last_run_end), which may not be the one whose Stop was pressed.
   set stoprun 0
   set failedfirst 0
+  ## issue 2014: which door stopped it (ase::run_stop_how), read before the take
+  set stophow {}
+  catch {set stophow [ase::run_stop_how $logpath $meta]}
   catch {
     if {[ase::run_stop_take $logpath $meta] && $exitcode != 0} {
       if {[info exists ::execute(ownexit,last)] && $::execute(ownexit,last) == 1} {
@@ -26035,7 +26038,8 @@ proc ase::run_done {logpath state callback {meta {}}} {
     }
   }
   set last_run [dict create results $results exitcode $exitcode log $logpath \
-                            diagnostics $diags stoprun $stoprun failedfirst $failedfirst]
+                            diagnostics $diags stoprun $stoprun failedfirst $failedfirst \
+                            stophow [expr {$stoprun ? $stophow : {}}]]
   foreach d $diags {
     lassign $d dsev dcode dn dmsg
     if {$dsev ne {error}} continue
@@ -26199,14 +26203,32 @@ proc ase::wait {id} {
 # same directory is never taken for it. A run that had ended before Stop was
 # pressed has no record any more and is not named: a failed run stays failed.
 namespace eval ase { variable run_stops [dict create] }
-proc ase::run_stop_mark {id} {
+# ISSUE 2014 -- AND BY WHICH DOOR. `how` is `stop` (Simulation > Stop), `quit`
+# (`Stop it and close` in the box File > Quit Xschem shows while a simulation
+# runs) or `close` (the same button in the box of the main window's close
+# button): the Simulation Log window's last line names it
+# (ase::ui::lbl_run_stopped_log). The door that named the run FIRST is kept: a
+# run that Stop is already ending is not renamed by a box pressed meanwhile.
+proc ase::run_stop_mark {id {how stop}} {
   variable run_stops
   if {![string is integer -strict $id]} { return 0 }
   if {![info exists ::execute(callback,$id)]} { return 0 }
   set cb $::execute(callback,$id)
   if {[lindex $cb 0] ne {ase::run_done} || [llength $cb] < 5} { return 0 }
-  dict set run_stops [list [lindex $cb 1] [ase::state_get [lindex $cb 4] t0 {}]] 1
+  set k [list [lindex $cb 1] [ase::state_get [lindex $cb 4] t0 {}]]
+  if {$how ni {stop quit close}} { set how stop }
+  if {![dict exists $run_stops $k]} { dict set run_stops $k $how }
   return 1
+}
+# The door that named this run as stopped (`stop`, `quit`, `close`), or {} for
+# a run nobody named. Asked by ase::run_done before ase::run_stop_take.
+proc ase::run_stop_how {logpath meta} {
+  variable run_stops
+  set k [list $logpath [ase::state_get $meta t0 {}]]
+  if {![dict exists $run_stops $k]} { return {} }
+  set how [dict get $run_stops $k]
+  if {$how ni {stop quit close}} { set how stop }
+  return $how
 }
 # How the most recent run ended, for the callback of the window that started it
 # (issue 1964, pass 2): `{stoprun 0|1 failedfirst 0|1}`. `stoprun`: Simulation >
@@ -26214,8 +26236,9 @@ proc ase::run_stop_mark {id} {
 # was named as stopped but had failed by itself before the Stop reached it.
 proc ase::last_run_end {} {
   variable last_run
-  set o [dict create stoprun 0 failedfirst 0]
-  foreach k {stoprun failedfirst} {
+  ## issue 2014: `stophow`, the door that stopped it ({} when it was not stopped)
+  set o [dict create stoprun 0 failedfirst 0 stophow {}]
+  foreach k {stoprun failedfirst stophow} {
     if {[dict exists $last_run $k]} { dict set o $k [dict get $last_run $k] }
   }
   return $o
@@ -27293,11 +27316,56 @@ proc ase::saved_rmtree {p} {
   file delete -force -- $p
 }
 
+# ISSUE 2015 -- IS THE SAVED RESULT `name` GONE FROM `root`? Results > `Delete…`
+# on a result that another session window (or a shell) had removed since the
+# dialog's list was filled said `<name> exists and is not a saved result.`: the
+# name is not in the listing any more, and that sentence was the only one for
+# it. 1 when the result's own folder is not there: no entry of `root` is named
+# as the folder a result of this name is given (ase::saved_folder_for: the
+# name with its unsafe characters replaced), or that entry is ANOTHER saved
+# result of this session (it is in the listing under its own name). A folder
+# of a like name beside it (`<name>-2`) does not count. 0 when an entry of
+# the very name is there and is no saved result of this session (its
+# description is missing or damaged, it is a file, a link): the old sentence
+# is the true one then. Reads only.
+proc ase::saved_gone {key name root} {
+  if {[string trim $root] eq {} || ![file isdirectory $root]} { return 1 }
+  set st [ase::session_state $key]
+  set base [string tolower [ase::saved_folder_for {} $name]]
+  foreach t [glob -nocomplain -tails -directory $root * .*] {
+    if {[string tolower $t] ne $base} { continue }
+    set m [ase::saved_meta [file join $root $t]]
+    if {$m ne {} && [ase::saved_meta_matches $m $st]} { continue }
+    return 0
+  }
+  return 1
+}
+# ...and the sentence (its label) for a name that Delete was asked for and that
+# is not in the listing:
+#  * `rdel_badname`: no name a saved result can have (empty, a path in it:
+#    ase::saved_name_ok);
+#  * `rsave_notsaved`: an entry of the very name is there and is no saved
+#    result (the sentence it always had);
+#  * `rdel_gone`: the result is not there, and the asker took the name from a
+#    list (`listed` 1: the Delete dialog), so it was there when that list was
+#    filled;
+#  * `rdel_nosuch`: the result is not there and nothing says it ever was (a
+#    script's name).
+proc ase::saved_unlisted_why {key name root listed} {
+  if {![lindex [ase::saved_name_ok $name] 0]} { return rdel_badname }
+  set gone 0
+  catch {set gone [ase::saved_gone $key $name $root]}
+  if {!$gone} { return rsave_notsaved }
+  return [expr {$listed ? {rdel_gone} : {rdel_nosuch}}]
+}
+
 # R918 -- delete saved results by NAME (mapped through the listing, so a
-# path-shaped string reaches nothing). {ok 0|1 deleted {names} refused
+# path-shaped string reaches nothing). `listed` 1: the names come from a list
+# the asker filled earlier (the Delete dialog), which decides the words for a
+# name that is not there any more (issue 2015, ase::saved_unlisted_why). {ok 0|1 deleted {names} refused
 # {{name sentence} ...} msg ..}. Never throws. A deleted folder that was in
 # view drops its registry slots and the view falls back to the live run.
-proc ase::saved_delete {key names {dir {}}} {
+proc ase::saved_delete {key names {dir {}} {listed 0}} {
   set r [dict create ok 0 deleted {} refused {} msg {}]
   if {![ase::session_exists $key]} {
     dict set r msg [ase::saved_say rsave_nosession]
@@ -27310,10 +27378,26 @@ proc ase::saved_delete {key names {dir {}}} {
   catch {set view [ase::result_view $key]}
   set deleted {} ; set refused {}
   set wasview 0
+  ## issue 2015: THE FOLDER OF THE SAVED RESULTS CANNOT BE READ. The listing
+  ## raised `couldn't read directory ...: permission denied` out of this proc,
+  ## whose answer is a sentence. Nothing is tried: one sentence for the names
+  ## asked, with the folder and the cure.
+  if {[llength $names] && [string trim $root] ne {} && [file isdirectory $root] && ![file readable $root]} {
+    set why [ase::saved_say rdel_unreadable $root]
+    foreach n $names { lappend refused [list $n $why] }
+    dict set r refused $refused
+    dict set r msg $why
+    return $r
+  }
+  set gonenow {}
   foreach n $names {
     set row [ase::saved_find $key $n $dir]
     if {$row eq {}} {
-      lappend refused [list $n [ase::saved_say rsave_notsaved $n]]
+      ## issue 2015: a name that is not listed. One this very call has removed
+      ## (asked twice) is not asked again; the others get the sentence that is
+      ## true of them (ase::saved_unlisted_why)
+      if {[lsearch -exact $gonenow [string tolower [string trim $n]]] >= 0} { continue }
+      lappend refused [list $n [ase::saved_say [ase::saved_unlisted_why $key $n $root $listed] $n]]
       continue
     }
     set folder [ase::state_get $row folder]
@@ -27354,6 +27438,7 @@ proc ase::saved_delete {key names {dir {}}} {
     }
     if {$isview} { set wasview 1 }
     lappend deleted [ase::state_get $row name]
+    lappend gonenow [string tolower [string trim [ase::state_get $row name]]]
   }
   # the folder is already gone, so `result_view_reset`'s own was/now test
   # cannot see that the view moved: the repaint is forced (SVR29b)

@@ -4342,6 +4342,71 @@ startup_quiz::add wait-marks-same-window {
          && [P_body ::ase::wait {xschem wait_unmark $mark}]
          && [P_body ::execute_wait {xschem wait_unmark $waitmark}]}
 }
+# Issues 2013, 2014, 2015.
+startup_quiz::add run-key-refused-minimized-ciw {
+  type mc  kind howto  topic {Run key on the sheet}
+  q   {The ASE-L window is minimized. You press the run key (Ctrl+Alt+Shift+R) on the
+       sheet and the run is refused. What answers the key on the screen?}
+  a   {{The Command window comes in front of the sheet, with the sentence}
+       {The ASE-L window opens again by itself}
+       {A box with an OK button}
+       {Nothing: the sentence waits in the minimized window}}
+  ok  0
+  why {The refusal is said in the Command window, and that window comes forward, as it
+       does for this key while a run is under way. The keyboard stays on the sheet, so
+       the key pressed again is answered again. The ASE-L window stays minimized, as you
+       left it; when you bring it back the sentence stands over its status bar. With the
+       ASE-L window in view it is that window that comes over the sheet, as before.}
+  proof {[P_proc ::ase::ui::refusal_ciw_front]
+         && [P_body ::ase::ui::door_refused {ase::ui::refusal_ciw_front $key}]
+         && [P_body ::ase::ui::kept_refusal {ase::ui::refusal_ciw_front $key}]
+         && [P_body ::ase::ui::refusal_ciw_front {ase::run_ciw_raise}]
+         && [P_body ::ase::ui::refusal_ciw_front {ase::ui::ciw_raise_plain $kw}]
+         && [P_body ::ase::ui::refusal_ciw_front {ase::ui::kbd_back $kw}]
+         && [P_body ::ase::ui::kbd_back {focus -force $kw}]
+         && [P_body ::ase::ui::refusal_ciw_front {$st ne {iconic}}]
+         && [P_body ::ase::ui::refusal_ciw_front {$runfrom ne {sheet}}]
+         && ![P_body ::ase::ui::refusal_ciw_front {deiconify}]}
+}
+startup_quiz::add stopped-log-names-the-door {
+  type tf  kind shipped  topic {Stopping a run}
+  q   {A run ended with 'Stop it and close', in the box File > Quit Xschem shows while a
+       simulation runs, closes its Simulation Log window with a line that names Stop it
+       and close at File > Quit Xschem, not Simulation > Stop.}
+  ok  true
+  why {The window's last line names the door that was used: Simulation > Stop, or Stop it
+       and close at File > Quit Xschem, or Stop it and close at the main window's close
+       button. You can read it when the quit is then cancelled at the question
+       about unsaved changes. The log file ends with === stopped after ... s === in all
+       three cases; a run that failed or was killed from outside is not called stopped.}
+  proof {[ase::ui::lbl_run_stopped_log quit] eq {=== stopped: this run was ended with Stop it and close, at File > Quit Xschem ===}
+         && [ase::ui::lbl_run_stopped_log close] eq {=== stopped: this run was ended with Stop it and close, at the close button ===}
+         && [P_proc ::ase::run_stop_how]
+         && [P_body ::ase::ui::runquit_answer {::ase::run_stop_mark $id $by}]
+         && [P_body ::ase::ui::do_stop {::ase::run_stop_mark $id $stopby}]
+         && [P_body ::ase::ui::run_finished {ase::ui::lbl_run_stopped_log $_how}]
+         && [string match {=== stopped after * s ===*} [string trim [ase::run_log_footer {} 1 1]]]}
+}
+startup_quiz::add delete-result-already-gone {
+  type mc  kind howto  topic {ASE-L saved results}
+  q   {In Results > Delete... you select a saved result that another ASE-L window has just
+       deleted, and press Delete. What does the dialog say?}
+  a   {{That the result is already gone, and that nothing was deleted now}
+       {That it exists and is not a saved result}
+       {Delete failed, press Delete again}
+       {Deleted 1 saved result}}
+  ok  0
+  why {The list was filled before the other window removed the result. The line says it
+       is already gone; the row leaves the list and nothing stays selected. A folder that
+       is still there but is no saved result any more (its description file is missing)
+       is said as before: it exists and is not a saved result.}
+  proof {[P_proc ::ase::saved_gone]
+         && [P_body ::ase::saved_unlisted_why {ase::saved_gone $key $name $root}]
+         && [P_body ::ase::saved_delete {ase::saved_unlisted_why $key $n $root $listed}]
+         && [P_body ::ase::ui::rdel_go {ase::saved_delete $key $names $dir 1}]
+         && [ase::ui::lbl_rdel_gone fourth] eq {fourth is already gone: it was removed somewhere else after this list was filled, and nothing was deleted now.}
+         && [ase::ui::lbl_rsave_notsaved x] eq {x exists and is not a saved result.}}
+}
 # Issue 1964.
 startup_quiz::add run-stopped-reads-stopped {
   type mc  kind howto  topic {Stopping a run}
