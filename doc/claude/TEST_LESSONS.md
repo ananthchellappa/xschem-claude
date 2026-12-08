@@ -1594,6 +1594,29 @@ real `exit` ran. A suite that drives a door which can end xschem stands in for `
 changing a road, grep `tests/` for every proc on the OLD road that a suite renames, not only
 for the procs whose arguments changed.
 
+**A suite that litters its startup folder is invisible under the launchers (2026-12-08, the
+eighth round of the 1915 batch).** `run_suites.sh` and `gated_xschem.sh` give every suite a
+private startup folder (`$PWD` is a folder of its own under `tests/headless/.scratch`, and the
+launcher changes directory first), so an edit of the untitled sheet with the autosave on
+leaves its `untitled~.sch` there and nobody sees it; looking in the folder the launcher was
+started from, or in the clone's root, finds nothing whatever the suite did. The full
+regression's display lane hands ONE startup folder to all its cases and runs them with
+`--logdir`: there the file stays, and row G1 of `test_no_untitled_litter`, the last case, is
+red without knowing who left it. What names the case is a copy of the tree whose
+`run_regression.tcl` looks into that folder after every display case and writes the case
+down; one run of the lane. A suite that must keep the autosave on (it reads the folder beside
+a bench for an autosave file) turns it off around every edit of the untitled sheet and reads
+`[test_startup_dir]` at its own end (row Z1 of `test_more_sentences_in_status_line_1988`);
+show such a row red on a variant of the suite without the guard. Check a hunt's method with a
+positive control before believing its silence.
+
+**A row that registers a simulator isolates the suite first, and an item's own copy does not
+run the fence that says so.** Rows added at a join registered a stand-in simulator in a suite
+that had none before; row L1 of `test_ase_simchoice_1395` reads every suite's text for a
+registration with no `test_sim_registry_isolate` (or redirect) above it, and went red only in
+the full regression. When a row is added that calls `ase::sim_register`, put
+`catch {test_sim_registry_isolate}` after the suite's `source` lines and run that fence.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB
