@@ -432,7 +432,7 @@ pass's suite runs had it first too.
 
 ### Left
 
-- F1 waits for the join with item T (the probe above is its row).
+- F1 waits for the join with item T (the probe above is its row). Joined since: the section "The join with item T" at the end of this receipt.
 - The four Open items of the issue file and the older things beside the item are the
   driver's cards.
 
@@ -512,7 +512,131 @@ block's sheet under the second block's name). N1 is green on both.
 
 ### Left
 
-- F1 of the reader and C3 wait for the join with item T (the probe is their row).
+- F1 of the reader and C3 wait for the join with item T (the probe is their row). Joined since: the section "The join with item T" at the end of this receipt.
 - Older, in the Limits: a quiet way down typed on a sheet that has a list and not taken back
   keeps that list in the window below.
 
+
+## The join with item T (issue 2002: the close of the last tab empties the undo list)
+
+8 December 2026, 13:37 to 14:02. The copy: `/home/analog/g9jht` (items T, H and C on
+`bf872871b`), built serially; the compiler's six `discards 'const' qualifier` warnings are
+all on lines older than the round (`git blame`), none is new. Probes and logs:
+`/home/analog/gbs15/R9/J_HT/`.
+
+### What is built
+
+**No line of the product changed: the two items meet in the right order.** Ctrl-w's road
+(`close_schematic_window`) asks every question first (`hierarchy_ask`; a Cancel returns
+before anything moves), then walks up (`hierarchy_carry_saves`, `hierarchy_carry_drops`:
+each `xschem go_back 0` runs `undo_park_leave()` and `undo_park_back()`, which give the
+bench's list back), and only then calls `xschem exit force`, whose two close arms run
+`clear_schematic()` and right after it item T's `last_sheet_given_up()`:
+`xctx->delete_undo()`, which empties the list the walk gave back and, through
+`undo_park_drop_all()`, every list still put aside with its folder. The tab menu's Close
+and a typed `xschem exit` clear with no walk up: the same call drops the bench's list where
+it waits (put aside) and the block's own steps in the window.
+
+- The reader's probe `/home/analog/gbs15/R9/H/join_F1.tcl`: Before (`/home/analog/gopw`)
+  `JOIN-F1: RED (1 of 9)` (the folder left after Ctrl-w from below, undo on disk); item H
+  alone `JOIN-F1: RED (7 of 9)`; the joined copy `JOIN-F1: RED (2 of 9)`: all five rows of
+  the Ctrl-w case pass with both kinds, and the two red rows are the second case (File >
+  `Clear Schematic`), which is not cured here (below).
+- `matrix.tcl` (with a display, 122 cases, `matrix.merged.txt`: `MX: ok (122 cases)`): both
+  undo kinds; the window at the top, one level down, two levels down; with and without a
+  step taken below; Ctrl-w by its key with the tabbed interface on and off, the tab menu's
+  Close, a typed `xschem exit` and `xschem exit force`; answered No, Yes and Cancel. After
+  No and Yes: an empty untitled sheet at the top with no `*`; `u` and `U` pressed until
+  nothing changes change nothing; no folder `xschem_undo_*` under `XSCHEM_TMP_DIR`; two
+  wires drawn in the empty window walk back and forth as two steps and no further `u`
+  reaches the closed sheet; after Yes the saved file holds the edit. After Cancel: the
+  level, the sheet, its `*` and the folders are as before the key; then, by hand, the way
+  up and `u`, `U`: the bench's two steps walk back and forth (with a step taken below and
+  answered No on the way up the list is empty, item H's rule). A tab that is NOT the last,
+  closed one and two levels down with a step below, by Ctrl-w's road and by the main
+  window's close button (`main_window_close`): the tab that stays shows its own sheet,
+  its one step walks, and only its own folder is left. Cancel at the close button of the
+  last window (Quit's road) from the top and from two levels down: nothing closed, the
+  list walks.
+- The same probe on a control build with item T's line taken out (the joined sources with
+  `last_sheet_given_up()` empty, linked in `J_HT/noT/`; the tree was not touched):
+  `MX: RED (56 of 122)` (`matrix.noT.txt`): every No and Yes case that had a step to bring
+  back or a folder to leave; every Cancel case passes on both builds.
+- `after_close_look.tcl` (`after_close_look.txt`: `ACL: ok (6 rows)`, both kinds): after the close from inside the block (Ctrl-w, the tab
+  menu's Close, the typed close), a block placed and a wire drawn on the empty sheet, a
+  look into that block and back, `u` four times: the new sheet's own two steps are taken
+  back (item H keeps them across the look) and nothing of the closed bench comes.
+
+### The rows
+
+Group J of `tests/headless/test_undo_kept_across_a_look_2008.tcl` (this suite holds the
+fixture with a block one and two levels down), with both undo kinds; the stand-in for
+`ask_save` now counts its questions (`::asks`):
+
+| row | steps | on the control build without T's line |
+|---|---|---|
+| J1 | Delete, the way down, Ctrl-w's road, No: asked once, an empty new sheet, `u` and `U` change nothing | red, both kinds (`u` and `U` each changed the sheet, a `*`) |
+| J2 | no folder of undo steps is left | red with the undo on disk (1 left); cannot be red in memory |
+| J3 | two steps, two levels down, No | red, both kinds |
+| J4 | answered Yes: the saved file has the edit, then as J1 | red, both kinds |
+| J5 | the bench saved after its Delete, nothing asked | red, both kinds |
+| J6 | Cancel one level down: nothing closed; the way up, `u` brings the source back, `U` takes it away | green on both (the guard against an emptying that comes too early) |
+| J7 | Cancel two levels down, two steps: `u` and `U` walk the hand list | green on both (guard) |
+| J8 | (display) the tab menu's Close from inside the block with a step taken there | red, both kinds (disk: 2 folders left) |
+
+Seen red: `suite_H.noT.gui.txt` (`RESULT: 11 FAILED (133 passed)`, the eleven are J1 to J5
+and J8 with both kinds, J2 on disk) and `suite_H.noT.nogui.txt` (`RESULT: 9 FAILED (128 passed)`: J1 to J5, J2 on disk). On the joined build: `ALL PASS (137
+checks)` without a display (J8 and group T print `skip:`), `ALL PASS (144 checks)` with one.
+
+### File > `Clear Schematic` at the top (the probe's second case): not cured
+
+It is the user's to decide on a card (File > `Clear Schematic` keeps the undo list). What
+its row prints (two Deletes on the bench, Ctrl-n and No, a block placed and a wire drawn,
+a look, `u` four times; devices after each `u`):
+
+| build | both undo kinds |
+|---|---|
+| Before (`/home/analog/gopw`) | `1 1 1 1`: the look had emptied the list, `u` does nothing (the new sheet's own two steps are lost too) |
+| item H alone, and the joined copy (the join changes nothing here) | `1 0 11 12`: the new sheet's two steps, then the bench under `untitled.sch` |
+
+So item H makes this older matter reach further than Before, in this one sequence: with a
+look between the work on the new sheet and the `u`. With no look both builds walk into the
+bench already (the reader's `p8b`). Issue 2008's Limits say so; its sentence that the close
+of the last tab leaves the list too is corrected (it empties it, issue 2002).
+
+### The merged check of the three items (both arms, serial)
+
+`sh /home/analog/gbs15/R9/merged_suites.sh /home/analog/gbs15/R9/J_HT/merged.txt` over the 18
+suites of the brief (the three items' own, the families of the close, the quit and the way
+down, the fences): `make rc=0`, 36 lines, 31 `PASS`, 5 not:
+
+| line | what it is | Before (`/home/analog/gopw`) |
+|---|---|---|
+| `--nogui test_startup_quiz :: FAIL 1 FAILED (461 passed)`, `display ... 1 FAILED (546 passed)` | row A8 `no one topic has more than 6 questions (most: 7)`: the topic `Undo` held five, item T added `last-tab-closed-undo-empty`, item H `undo-kept-across-a-look`. **Made by the join; repaired**: item T's question is under `User interface` now (four there, five with it; `Windows and tabs` is full). Rerun: `ALL PASS (462 checks)` and `ALL PASS (547 checks)` | not red (five under `Undo`) |
+| `display test_descend_symbol :: TIMEOUT (after 400s)` | older, with a display on every tree (the brief) | the same |
+| `--nogui test_multi_window :: NORESULT (exit 0 -- binary never reported)` | not registered; needs a display (`display`: `ALL PASS (15 checks)`) | the same line (run there) |
+| `--nogui test_close_other_window_1720 :: NO-VERDICT-LINE` | registered in `dcases` alone; without a display it prints `RESULT: SKIP (no X)` by design (`display`: `ALL PASS (137 checks)`) | by design |
+
+The suite of this item in that run: `ALL PASS (137 checks)` without a display, `ALL PASS (144
+checks)` with one; item T's suite `PASS` on both arms. `tclsh tests/headless/issue_stamp.tcl`:
+`ISSUE-STAMP: ok (0 problems)`.
+
+### The files of the join (`git show --stat`)
+
+`tests/headless/test_undo_kept_across_a_look_2008.tcl` (group J, the counting stand-in, the
+header), `src/startup_quiz_bank.tcl` (the topic of one question, its comment),
+`doc/claude/issues/2008-*.md` (one sentence of Limits), this receipt, one sentence of
+`R9-T-fix.md` (the question's topic). No C, no proc of `src/xschem.tcl`.
+
+### Gaps I know of
+
+- With the tabbed interface off the matrix switches the setting in a running session with
+  one window; a session started with it off and a second window was not driven.
+- Nothing in hand was tried at the close from below (a symbol, a wire under way): the close
+  and its emptying come after the walk up, which is as before the join.
+- The joins to come (items E, G, A, B, M and others) must keep this order: whatever closes
+  the last tab from below empties the list AFTER the walk up and after the last question
+  that can still be cancelled, and `last_sheet_given_up()` stays right after
+  `clear_schematic()` in both close arms of `xschem exit`. Rows J1 to J8 and the probes
+  above are the check; `join_F1.tcl` stays `RED (2 of 9)` until the card about File >
+  `Clear Schematic` is built.

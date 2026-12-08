@@ -26,7 +26,7 @@ Tcl (`src/xschem.tcl`):
 
 Quiz (`src/startup_quiz_bank.tcl`): `full-house-plus-says-so` and `full-tab-row-names-cut`
 (topic `User interface`: `Windows and tabs` is full; the topic had two questions, now four),
-`last-tab-closed-undo-empty` (topic `Undo`: five before, now six, the cap).
+`last-tab-closed-undo-empty` (topic `User interface` since the join with item H, whose question took the sixth place of `Undo`; it was written under `Undo`: five before, six with it, the cap).
 
 Suites (new; `tests/run_regression.tcl`: 2000 and 2002 in both lists, 2001 in the display
 list alone, each before `test_no_untitled_litter`):

@@ -32,6 +32,10 @@
 #       nothing left over; a reload below costs nothing
 #   H*  something in hand at the way down: no step that shows nothing
 #   L*  no litter: the folders of undo steps under XSCHEM_TMP_DIR, counted
+#   J*  the last tab closed while the window is inside a block (issue 2002 meets this one):
+#       Ctrl-w's road walks up first and the walk gives the bench's list back, so the
+#       close must empty it after the walk: `u` and `U` bring nothing into the empty new
+#       sheet, no folder is left; Cancel closes nothing and the list is as it was
 #   S*  a step whose snapshot is gone is not read back after the trip (issue 1973's rule)
 #   Q*  xschem ends one level down, by exit and by a signal: what is left on the disk
 #   T*  (display) a look in a new tab: each tab keeps its own list (so before; a guard);
@@ -61,7 +65,8 @@ set TB20 [rbin $TB2]
 # the question of the way back up from an edited sheet: answered by a stand-in
 set ::answer no
 rename ask_save ask_save_2008
-proc ask_save {args} { return $::answer }
+set ::asks 0
+proc ask_save {args} { incr ::asks ; return $::answer }
 # the Command window, by a stand-in that answers nothing (and ends with return)
 rename ciw_echo ciw_echo_2008
 proc ciw_echo {args} { lappend ::said [lindex $args 0] ; return }
@@ -547,6 +552,111 @@ group L-$K {
     xschem undo_type $K ; set ::undo_type $K
     set ::answer no
     up
+}
+
+group J-$K {
+    # THE LAST TAB CLOSED FROM INSIDE A BLOCK. Ctrl-w's road (close_schematic_window) asks, walks
+    # up to the bench and only then clears the window; the walk up gives the bench's list back
+    # (undo_park_back()), so issue 2002's emptying (last_sheet_given_up(), after the clear) is
+    # what keeps `u` from putting the closed bench under the new sheet's name. The tab menu's
+    # Close clears with no walk: the list put aside and its folder go there too.
+    set nof [expr {$K eq {disk} ? 1 : 0}]
+    # what the window is after the close: level, an untitled name, devices, wires, the `*`
+    proc closed {} { list [xschem get currsch] [string match untitled* [file tail [xschem get schname]]] [xschem get instances] [xschem get wires] [xschem get modified] }
+    # `u` until nothing changes and `U` until nothing changes: presses that changed the sheet
+    # (the autosave is off meanwhile: the window is an untitled sheet of the startup folder)
+    proc presses {} {
+        set ::autosave_backup 0
+        set r [list [llength [walk undo]] [llength [walk redo]] [xschem get instances] [xschem get modified]]
+        xschem set_modify 0
+        return $r
+    }
+    start $K
+    del V1
+    down x1
+    set where [at] ; set d0 [llength [undo_dirs]]
+    set ::answer no ; set ::asks 0
+    close_schematic_window
+    set e [closed]
+    check "J1 $K: Delete on the bench, the way down, Ctrl-w, No: asked once, an empty new sheet at the top with no `*`, and u and U bring nothing back (where it stood; folders of undo steps then; questions; the window after the close; presses of u and of U that changed the sheet, devices and `*` after them)" \
+        [list $where $d0 $::asks $e [presses]] [list {1 blk.sch} $nof 1 {0 1 0 0 0} {0 0 0 0}]
+    check "J2 $K: ...and no folder of undo steps is left under XSCHEM_TMP_DIR" [llength [undo_dirs]] 0
+
+    start $K $TB2
+    del V1 ; del RD
+    down xm ; down x2
+    set where [at]
+    set ::answer no ; set ::asks 0
+    close_schematic_window
+    set e [closed]
+    check "J3 $K: two steps on the bench, two levels down, Ctrl-w, No: the same (where it stood; questions; the window; presses; folders left)" \
+        [list $where $::asks $e [presses] [llength [undo_dirs]]] [list {2 blk.sch} 1 {0 1 0 0 0} {0 0 0 0} 0]
+
+    start $K
+    del V1
+    down x1
+    set ::answer yes ; set ::asks 0
+    close_schematic_window
+    set e [closed]
+    set saved [rbin $TB]
+    check "J4 $K: the same close answered Yes: the bench is saved without the source, then closed, and u and U bring nothing back (questions; V1 and RD in the saved file; the window; presses; folders left)" \
+        [list $::asks [regexp {name=V1} $saved] [regexp {name=RD} $saved] $e [presses] [llength [undo_dirs]]] [list 1 0 1 {0 1 0 0 0} {0 0 0 0} 0]
+
+    start $K
+    del V1
+    xschem save
+    down x1
+    set ::asks 0
+    close_schematic_window
+    set e [closed]
+    check "J5 $K: the bench saved after its Delete, the way down, Ctrl-w: nothing is asked, and u does not put the saved bench under the new sheet's name (questions; the window; presses; folders left)" \
+        [list $::asks $e [presses] [llength [undo_dirs]]] [list 0 {0 1 0 0 0} {0 0 0 0} 0]
+
+    # Cancel: nothing is closed, the window stays where it was, and the list is the bench's still
+    start $K
+    set s0 [sheet]
+    del V1
+    set s1 [sheet]
+    down x1
+    set d0 [llength [undo_dirs]]
+    set ::answer {} ; set ::asks 0
+    close_schematic_window
+    set stays [list [at] [xschem get modified] [expr {[llength [undo_dirs]] == $d0}]]
+    set ::answer no
+    up
+    set back [list [at] [xschem get modified] [expr {[sheet] eq $s1}]]
+    xschem undo
+    set u1 [expr {[sheet] eq $s0}]
+    xschem redo
+    check "J6 $K: Cancel at that question: nothing is closed, the window stays in the block with its folders; after the way up u brings the source back and U takes it away again (questions; the window right after Cancel; back on the bench; after u; after U)" \
+        [list $::asks $stays $back $u1 [expr {[sheet] eq $s1}]] [list 1 {{1 blk.sch} 0 1} {{0 tb.sch} 1 1} 1 1]
+
+    start $K $TB2
+    set s0 [sheet] ; del V1 ; set s1 [sheet] ; del RD ; set s2 [sheet]
+    down xm ; down x2
+    set ::answer {} ; set ::asks 0
+    close_schematic_window
+    set stays [at]
+    set ::answer no
+    up ; up
+    set got_u [walk undo] ; set got_U [walk redo]
+    check "J7 $K: Cancel two levels down, two steps on the bench: after both ways up u walks the two steps back and U walks them again (questions; where the window stayed; back at; u's sheets as the hand list; U's)" \
+        [list $::asks $stays [at] [expr {$got_u eq [list $s1 $s0]}] [expr {$got_U eq [list $s1 $s2]}]] [list 1 {2 blk.sch} {0 tb2.sch} 1 1]
+
+    if {!$GUI || ![winfo exists .tabs.x0]} {
+        puts "skip: J8 $K the tab menu's Close from inside a block (the tab is a widget: no display, or no tab row, on this arm)"
+    } else {
+        start $K
+        del V1
+        down x1
+        del R1
+        set ::boxes 0
+        catch {tab_ctx_cmd .tabs.x0 close} ; update idletasks
+        set e [closed]
+        check "J8 $K: the tab menu's Close from inside the block, a step taken there, OK: asked once, an empty new sheet, u and U bring neither the block nor the bench, no folder is left (boxes; the window; presses; folders left)" \
+            [list $::boxes $e [presses] [llength [undo_dirs]]] [list 1 {0 1 0 0 0} {0 0 0 0} 0]
+    }
+    rename closed {} ; rename presses {}
 }
 
 if {$K eq {disk}} {

@@ -4652,9 +4652,9 @@ startup_quiz::add undo-kept-across-a-look {
          && [P_has src/actions.c {undo_park_back();}]}
 }
 
-# Issue 2002.
+# Issue 2002. The topic {Undo} is full with issue 2008's question; {Windows and tabs} is full too.
 startup_quiz::add last-tab-closed-undo-empty {
-  type tf  kind myth  topic {Undo}
+  type tf  kind myth  topic {User interface}
   q   {You close the last tab with Ctrl-w and answer No at 'Save changes before closing?'.
        In the empty window that is left, u brings the closed sheet back.}
   ok  false

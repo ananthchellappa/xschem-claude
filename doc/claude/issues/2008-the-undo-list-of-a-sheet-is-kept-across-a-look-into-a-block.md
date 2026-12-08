@@ -146,10 +146,13 @@ wait for the sheets above when a signal ends xschem (see below).
   left through the form's road, `u` after the look took back the edit before it and showed no
   empty step.
 - File > `Clear Schematic` (Ctrl-n) pressed on a sheet that has a list leaves that list in
-  the window, as before (older; so does the close of the last tab): the steps made on the
+  the window, as before (older): the steps made on the
   new sheet go on top of it, and `u` pressed past them brings the cleared sheet under
   `untitled.sch`. A look into a block from the new sheet used to empty that list by the way;
   the look keeps it now, so it no longer hides this. Not cured here.
+  The close of the last tab is not such a door: it empties the list (issue 2002), from
+  inside a block too, where the walk up of the close gives the bench's list back first
+  (rows J of the suite).
 
 ## Open
 
