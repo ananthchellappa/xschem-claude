@@ -10031,6 +10031,7 @@ void undo_park_level(const char *below, int titled)
   p->cur = xctx->cur_undo_ptr;
   p->head = xctx->head_undo_ptr;
   p->tail = xctx->tail_undo_ptr;
+  p->cut_cur = xctx->cut_undo_cur;
   if(p->kind == 0) {
     p->dirname = xctx->undo_dirname;
     p->ids = xctx->undo_ids;
@@ -10117,6 +10118,10 @@ void undo_park_back(void)
   xctx->cur_undo_ptr = p->cur;
   xctx->head_undo_ptr = p->head;
   xctx->tail_undo_ptr = p->tail;
+  /* the place of a cut's step belongs to the list (issue 2005): the load a moment ago set it to
+   * "not known", and with the list back `u` can take the cut back again. A Ctrl-v after that is
+   * a copy of a block that is on the sheet, and stays out of every write while it hangs */
+  xctx->cut_undo_cur = p->cut_cur;
   xctx->gest_undo_kind = 0; /* a gesture's note is of a list that is not this one */
   xctx->undo_level = lev;
   op_values_undo_cleared();

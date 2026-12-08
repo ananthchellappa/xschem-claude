@@ -32,6 +32,11 @@
 #   V*  Ctrl-s with a copy in hand, on a scratch copy of the bench: a sheet with no unsaved
 #       edit; a sheet with one (the save unselects, so the copy is left on the sheet and saved,
 #       as before: the title stays clean afterwards)
+#   J*  a look into a block and back (the undo list of the sheet is kept across it, issue
+#       2008), with both undo kinds: a CUT block in hand at the form's way down is on the
+#       sheet after the way back, and `u`, `u`, `U`, `U` walk the paste and the cut; the same
+#       with a Ctrl-c below; a COPY in hand is given up and the list is empty; a cut, a look,
+#       `u`: the next Ctrl-v is a copy, in no file
 #
 # Seen red on the code before the cure: see the receipt
 # doc/claude/left_1915_batch/receipts/R9-G-fix.md.
@@ -343,6 +348,124 @@ group L {
     check "L6 a copy put down, then a deselect and a move of the pointer: the file is not written again" \
         [list [file mtime $::TBB] [expr {[rbin $::TBB] eq $b0}]] {1000000000 1}
 }
+
+# WHERE THIS ISSUE MEETS ISSUE 2008 (the undo list of a sheet is kept across a look into a
+# block). The form `Descend into ...` drops the selection and goes down in one step
+# (hi_descend_current). A block that was CUT and hangs is written at that door and comes back
+# put down, with the list: its steps on top are the paste's and the cut's. A COPY that hangs
+# is given up there, and the list is not kept (issue 2008, Open 1: something was in hand).
+set BLKPAT {^C \{colib/blk\.sym\}}
+proc formdown {inst} { hi_descend_current $inst [list schematic schematic [file join $::scratch blk.sch]] 1 edit }
+proc wayup {} { key 101 4 }
+proc start_kind {k} { start ; xschem undo_type memory ; xschem undo_type $k ; set ::undo_type $k }
+proc clipnames {} {
+    set o {}
+    foreach l [regexp -all -inline -line {^C [^\n]*} [rbin [file join $::USER_CONF_DIR .clipboard.sch]]] {
+        regexp {name=(\S+)} $l -> nm ; lappend o $nm
+    }
+    return $o
+}
+# the block after each of `u`, `u`, `u`, `U`, `U`, `U`: devices on the sheet, the block
+# among them, blocks in the autosave file
+proc uuUU {} {
+    set o {}
+    foreach k {u u u U U U} {
+        if {$k eq {u}} { ukey } else { Ukey }
+        lappend o [list [xschem get instances] [has x1] [infile $::BLKPAT]]
+    }
+    return $o
+}
+set kind0 $::undo_type
+foreach K {disk memory} {
+group J-$K {
+    start_kind $K
+    clickat 500 0 ; xschem cut
+    key 118 4 ; hover 600 200
+    check "J1 $K: the block clicked, Edit > Cut, Ctrl-v: it hangs, and the autosave file holds it" \
+        [list [xschem get instances] [bit 256] [infile $BLKPAT]] {12 1 1}
+    set r [formdown x1]
+    check "J2 $K: the form's way down into it: one level down, the file of the bench still holds the block" \
+        [list $r [at] [infile $BLKPAT]] {1 {1 blk.sch} 1}
+    wayup
+    check "J3 $K: Ctrl-e: the block is on the bench, put down, nothing in hand, the `*`, and in the file" \
+        [list [at] [xschem get instances] [where x1] [bit 256] [xschem get modified] [infile $BLKPAT]] \
+        {{0 tb.sch} 12 {500 0} 0 1 1}
+    check "J4 $K: `u` takes the block off (the paste's step), `u` brings it back (the cut undone), a third changes nothing; `U` takes it off (the cut made again), `U` puts it back (the paste), a third changes nothing; the file follows" \
+        [uuUU] {{11 0 0} {12 1 1} {12 1 1} {11 0 0} {12 1 1} {12 1 1}}
+    check "J5 $K: ...and the block stands where it stood" [where x1] {500 0}
+
+    # the clipboard written over below: the block has no other home than the sheet
+    start_kind $K
+    clickat 500 0 ; xschem cut
+    key 118 4 ; hover 600 200
+    formdown x1
+    xschem zoom_full
+    clickat 100 0 ; key 99 4 ; xschem unselect_all
+    set below [list [at] [clipnames]]
+    wayup
+    check "J6 $K: the same with a device clicked and Ctrl-c below: the clipboard holds that device, and the block is on the bench after the way back" \
+        [list $below [at] [xschem get instances] [has x1] [infile $BLKPAT]] {{{1 blk.sch} R1} {0 tb.sch} 12 1 1}
+    check "J7 $K: ...and `u`, `u`, `U`, `U` walk the paste and the cut all the same" \
+        [uuUU] {{11 0 0} {12 1 1} {12 1 1} {11 0 0} {12 1 1} {12 1 1}}
+
+    # three devices cut and in hand, an edit before them: the list holds the edit under the cut
+    start_kind $K
+    edit
+    xschem unselect_all ; foreach n {V1 RD R1} { xschem select instance [idx $n] }
+    xschem cut ; key 118 4 ; hover 380 300
+    formdown x1 ; wayup
+    set o [list [xschem get instances]]
+    foreach k {u u u u} { ukey ; lappend o [list [xschem get instances] [xschem get wires]] }
+    check "J8 $K: an edit, three devices cut and in hand, the look: all twelve after the way back; `u` walks the paste (9), the cut (12), the edit (3 wires), and a fourth changes nothing" \
+        $o {12 {9 4} {12 4} {12 3} {12 3}}
+
+    # a COPY in hand at the way down: given up, in no file; the list is not kept
+    start_kind $K
+    clickat 0 0 ; key 65535 ; xschem unselect_all
+    edit
+    clickat 500 0 ; key 99 4 ; key 118 4 ; hover 600 200
+    check "J9 $K: the source deleted, a wire drawn, the block clicked, Ctrl-c, Ctrl-v: its copy hangs; the file holds one block" \
+        [list [xschem get instances] [bit 256] [infile $BLKPAT]] {12 1 1}
+    formdown x1 ; wayup
+    check "J10 $K: the form's way down and Ctrl-e: the copy is given up (11 devices, one block, in the file too), the two edits stand" \
+        [list [at] [xschem get instances] [xschem get wires] [has V1] [bit 256] [infile $BLKPAT] [xschem get modified]] \
+        {{0 tb.sch} 11 4 0 0 1 1}
+    ukey ; set a [seen] ; Ukey
+    check "J11 $K: ...and `u` and `U` change nothing: with something in hand at the way down the list is not kept (issue 2008, Open 1)" \
+        [list $a [seen]] {{11 4 0 1} {11 4 0 1}}
+
+    # the place of the cut's step comes back with the list
+    start_kind $K
+    clickat 350 0 ; xschem cut
+    formdown x1 ; wayup
+    ukey
+    check "J12 $K: RD cut, a look and back with nothing in hand, `u`: RD is on the sheet again" \
+        [list [xschem get instances] [has RD]] {12 1}
+    xschem unselect_all
+    key 118 4 ; hover 380 60
+    check "J13 $K: ...the next Ctrl-v is a COPY of a device that is on the sheet: in hand, not written" \
+        [list [xschem get instances] [bit 256] [res_in_file]] {13 1 2}
+    esc
+    Ukey
+    key 118 4 ; hover 380 60
+    check "J14 $K: `U` makes the cut again: Ctrl-v is the cut device once more, written while it hangs" \
+        [list [xschem get instances] [bit 256] [res_in_file]] {12 1 2}
+    esc
+
+    # the verb typed with the cut block in hand (no deselect before it): the block comes back,
+    # the list does not
+    start_kind $K
+    clickat 500 0 ; xschem cut
+    key 118 4 ; hover 600 200
+    set r [xschem descend]
+    wayup
+    set a [list [xschem get instances] [has x1]]
+    ukey
+    check "J15 $K: the block cut and in hand, `xschem descend` typed, Ctrl-e: the block is on the bench; `u` changes nothing (in hand at the way down: the list is not kept)" \
+        [list $r $a [xschem get instances] [has x1]] {1 {12 1} 12 1}
+}
+}
+start ; xschem undo_type memory ; xschem undo_type $kind0 ; set ::undo_type $kind0
 
 # a scratch copy of the bench that a row may save (the fixture's own file is never written)
 set TS [file join $scratch tbs.sch]

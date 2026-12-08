@@ -569,7 +569,8 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     over, so it is declared at Ctrl-v and written while it hangs, and `abort_pending_merge()`
     restores for it what it restored before issue 2005. The cut also notes where the undo
     list stood after its step (`xctx->cut_undo_cur`): below it (`u` took the cut back) a paste
-    is a copy again; a load that empties the list sets it to "not known". Delete, Ctrl-x and the `delete` and
+    is a copy again; a load that empties the list sets it to "not known", and a list that comes
+    back after a look (`undo_park_back()`, issue 2008) brings its place back. Delete, Ctrl-x and the `delete` and
     `cut` verbs with a paste in hand are the give-up (`paste_in_hand_given_up()`), not a
     declared `delete(1)` of the selection.
 17. **`sel_array` is NOT the delete set.** `rebuild_selected_array()` admits any object with a

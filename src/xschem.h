@@ -1278,6 +1278,7 @@ typedef struct {
   int on;             /* 1: the level's list is put aside here; 2: it is being given back */
   int kind;           /* the engine it was taken in: 0 disk, 1 memory (xctx->undo_type) */
   int cur, head, tail;
+  int cut_cur;        /* where a cut's step stood on that list (xctx->cut_undo_cur, issue 2005) */
   char *dirname;      /* disk: the folder of the level's steps */
   Undo_ids *ids;      /* disk: the id ring of those steps */
   Undo_slot *slots;   /* memory: the level's slots, MAX_UNDO of them */

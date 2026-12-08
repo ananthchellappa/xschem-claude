@@ -127,6 +127,13 @@ src/callback.c).
   deselect: a second Ctrl-v is then declared and written while it hangs, as every paste was
   before this issue (nothing is lost). The same after a cut, `u` and another edit: the undo
   list stands where it stood after the cut, so the note holds again.
+- **A look into a block and back keeps the undo list (issue 2008), and the place of the cut's
+  step comes back with it:** a cut, a look, `u`: the block is on the sheet again and a Ctrl-v
+  is a copy, in no file (rows J12 to J14 of the suite). A cut block that hangs at the form's
+  way down is on the sheet after the way back, and `u`, `u` take the paste and the cut back
+  (rows J1 to J8). A COPY that hangs at the way down is given up, and the list is then not
+  kept: `u` after the look does nothing, so the edits made before the copy can no longer be
+  taken back (rows J9 to J11; issue 2008, Open 1).
 - An edit that is declared WHILE the copy is in hand (a command typed in the Command window)
   is written as every edit is, with everything the sheet holds at that moment, the copy
   included; when the paste is then given up the file is written again without it (rows M0, M1

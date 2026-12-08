@@ -610,3 +610,115 @@ was: as a wire did before issue 2007.
 Nothing else is left in the copy: the binaries kept for the red runs (`src/xschem.before`,
 `src/xschem.mid`) and an `untitled~.sch` that the wire-edit runner leaves in the folder it is
 started from (F3) are removed.
+
+## The join with item H
+
+Item H (issue 2008) keeps the undo list of a sheet across a look into a block. The two items
+were driven together in a copy with both merged (`/home/analog/g9jgh`), on the bench of issue
+1956's fixture (V1, RD, R1, the block x1), with keys and clicks generated, both undo kinds, the
+form `Descend into ...` (`hi_descend_current`) and the key of the way down, with and without a
+display, and beside it on the code before the round and on each item's own build. After every
+step the devices with their places, the `*`, the autosave file, the clipboard and the walk of
+`u` and `U` to their ends were read. Probes and logs: `/home/analog/gbs15/R9/J_GH/` (`lib.tcl`,
+`p1.tcl` to `p4.tcl`; `p<n>_<build>_<arm>.log`, where `gopw` is the code before the round, `g9g`
+and `g9h` one item alone, `after` the two merged before the change below, `after2` with it).
+
+**What the product does.**
+
+- **A cut block in hand at the form's way down** (x1 clicked, Edit > `Cut`, Ctrl-v, the form,
+  Ctrl-e; the same for three devices, and with an edit before): the block is on the bench, put
+  down at the place it was cut from (a paste left by the form's deselect stands where Ctrl-v
+  put it; the pointer's move is in the sheet only after a click), nothing in hand, the `*`, the
+  autosave file with it. Then `u` takes the block off (the paste's step; the file follows),
+  `u` brings it back (the cut undone), a third `u` changes nothing; `U` takes it off (the cut
+  made again), `U` puts it back, a third `U` changes nothing. So the builder's line holds for
+  the two `u`, the reader's for the two `U`, and "where it hung" is its old place. The sheet as
+  it was before the cut and the sheet after the way back hold the same devices at the same
+  places, and from every point of the walk each is at most two keys away; the block is in
+  the file whenever it is on the sheet. With an edit before the cut a third `u` takes the
+  edit back and `U` walks all three forward.
+- **The same with a device clicked and Ctrl-c below** (the clipboard holds that device): the
+  block is on the bench after the way back and the walk is the same.
+- **The key of the way down or `xschem descend` typed with the cut block in hand** (no deselect
+  before the way down; in the user's profile that is Ctrl-x, `e` shows the form): the block is
+  on the bench after the way back, at its old place, and the list is empty (`u` changes
+  nothing): something was in hand at the way down (issue 2008, Open 1).
+- **A COPY in hand at the way down** (V1 deleted, a wire drawn, x1 clicked, Ctrl-c, Ctrl-v, the
+  form or the key, Ctrl-e): the copy is given up, in no file; V1 is still deleted and the wire
+  is there; `u` and `U` change nothing. That is item H's rule, and the same as before the round
+  and as item G alone; item H alone put the copy down and kept the list (`u` walked the copy,
+  the wire, V1). What a designer misses: the two edits made before the copy can no longer be
+  taken back with `u`. Issue 2008 named the paste only for the typed verb; its Open 1 and issue
+  2005's Limits now say it for the copy by every way down.
+- **Something else in hand at the form's way down, an edit (V1 deleted) on the list:** a move
+  begun with `m`: the device is back at its place after the way back, the list empty (the same
+  on item H's own build; issue 2008's Limits sentence about the form's road is about a move
+  begun by command). A wire begun (`w`, a click): given up, and the list IS kept (`u` brings V1
+  back). A symbol or a text in hand: not on the sheet after the way back, the list empty.
+- **An edit, a cut, Ctrl-v, a click that puts the block down at another place, a look, back:**
+  `u` walks the paste, the cut, the edit; `U` walks them forward to the block at its new place.
+- **An edit below taken back with `u` there:** the bench's list is empty after the way up
+  (item H's rule). **`xschem backup write` with the cut block in hand:** the file holds it;
+  Escape then takes it off and `u` brings it back.
+- **ASE-L's trip** (`ase::with_design_current`, as the suite of issue 1957 drives it; no
+  session window, no run): from inside the block after the form's way down with the cut block:
+  the netlist holds the block, the window is home again, and after Ctrl-e the bench's list
+  walks the paste, the cut and the edit. With a device cut and in hand BELOW: the device is on
+  the sheet below after the trip, put down, with the `*`; both lists are empty after the way up.
+- **Two tabs:** RD cut in the first tab, a look and back there, Ctrl-v in a second tab on
+  another sheet: a copy there (nothing declared; `xschem backup write` leaves it out); `u` in
+  the first tab brings RD back, a second `u` the edit before it.
+- **A kill by PID one level down** (V1 deleted, x1 cut, Ctrl-v, the form or the key; `kill -9`
+  of the probe's own xschem; a fresh start on the bench with the saved file older than the
+  session; `Yes` at `Recover unsaved changes?`): the bench comes up with the block at its
+  place, without V1, with the `*`. Both undo kinds, both doors.
+
+Disk and memory read the same line for line; so do the two arms, where a step exists on both.
+The sheets after every step of cases 4 to 6 are the same as before the round: only the walks
+differ.
+
+**Found and changed (one seam, LOW).** Issue 2005's last pass made a paste a copy while `u` has
+taken the cut back (row W7c), with the place of the cut's step noted in `xctx->cut_undo_cur`
+and set to "not known" by a load, because a load emptied the list. With issue 2008 the list
+comes back after a look, so `u` could take the cut back there, and the Ctrl-v after it was
+still "the cut": declared and written while it hung (`{13 1 3}`: three resistors in the
+autosave file with one of them on the pointer; the first card's sentence not met in that
+place). Nothing was lost by it. Now the place rides with the list: `undo_park_level()` notes
+it and `undo_park_back()` gives it back (src/save.c, one line and five with the comment;
+`Undo_park` one field, src/xschem.h). Nothing else of either item was changed;
+`in_hand_begin()` is as item G left it.
+
+**Rows:** group J of `tests/headless/test_paste_in_hand_writes_nothing_2005.tcl`, J1 to J15,
+once per undo kind (30 checks; the suite reads 97 without a display and 100 with). Seen red:
+J13 of both kinds on the merged build before the change, on both arms (`{13 1 3}`; binary kept
+as `/home/analog/gbs15/R9/J_GH/xschem.unrepaired`, logs `unrepaired_*.log`). The rows that
+hold the meeting place were never red on the merged build; on item G's own build J4, J7, J8,
+J12, J13 are red (no list after a look), on item H's own build J9, J10, J11, J13 (the copy
+written and put down) (`g9g_*.log`, `g9h_*.log`).
+
+**Not driven:** `Netlist and Run` from a session window with a stand-in simulator (only the
+trip it makes); the user's start line with a copy of their settings (the bench of the
+fixture only); the key `e` without a display (it needs one). No simulation was started; the
+linked simulator was not run.
+
+**New, beside the join (not cured):** ASE-L's trip made ON the bench while a cut block hangs
+there gives the paste up first: the block is off the sheet, the netlist is made without it,
+and `u` brings it back (`p2.tcl`, case 6c). The same before the round and on both items alone.
+
+**For the user:** a copy on the pointer at the way down costs the undo list of the sheet
+(issue 2008, Open 1; the other way: take the paste's own step back and keep the rest).
+
+**What ran in the merged copy after the change** (both arms, serial; one line per suite and
+arm in `/home/analog/gbs15/R9/J_GH/merged.txt`): `test_paste_in_hand_writes_nothing_2005`,
+`test_text_placed_alone_2006`, `test_u_steps_a_wire_run_2007`,
+`test_undo_kept_across_a_look_2008`, `test_in_hand_not_written_at_the_way_down_1956`,
+`test_given_up_leaves_no_step_1977`, `test_paste_modify_flag_0244`,
+`test_level_file_of_another_session_1999`, `test_quit_asks_again_1998`,
+`test_last_tab_close_empties_undo_2002`, `test_walk_keeps_unsaved_edit_1936`,
+`test_issue_stamp`, `test_startup_quiz`, `test_home_isolation`, `test_no_untitled_litter`:
+every line PASS on both arms, none red, none timed out. Beside them, without a display:
+`test_registered_banner_1626` and `test_ase_saved_results_1705`, PASS. The four probes were
+run again on the changed build: the same line for line as on the build before the change but
+for the seam (`p4.tcl`, case A: three resistors in the file, now two). The build after the
+change gives no warning on a line of this round (the six it prints are on lines older than
+the round). The quiz bank was not touched (topic `Undo` is full).

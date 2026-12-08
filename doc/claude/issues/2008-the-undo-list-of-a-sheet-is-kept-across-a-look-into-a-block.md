@@ -83,7 +83,7 @@ the sheet below flagged, was the file opened below written: then the steps of th
 below are emptied there and then, whatever form the way up has; is the file that brings the
 sheet back still the one noted) and `undo_park_back()` after it (the sheet came back as
 expected: the storage of the level below is given up and the level's own is the window's
-again). `clear_undo()`, `mem_clear_undo()`, `delete_undo()` and `mem_delete_undo()` give up
+again, with the place of a cut's step on it, issue 2005's `xctx->cut_undo_cur`). `clear_undo()`, `mem_clear_undo()`, `delete_undo()` and `mem_delete_undo()` give up
 what was put aside when the window loads another sheet at the same or a higher level, when
 the undo kind is switched, and when the window is closed.
 
@@ -160,8 +160,14 @@ wait for the sheets above when a signal ends xschem (see below).
    down by a way down and does not come back (issue 1956); the step its placement took would
    show nothing at `u`. The list is not kept then, as before. The same when the verb is
    typed with a move, a copy or a paste under way; a move begun with `m` and left by the key
-   of the way down is put down first, and then the list is kept. The alternative: take that
-   one step back and keep the rest.
+   of the way down is put down first, and then the list is kept. The same for a COPY that
+   hangs on the pointer after Ctrl-v, by every way down, the form `Descend into ...`
+   included: the copy is given up there (issue 2005), and `u` after the look does nothing,
+   so the edits made before the copy can no longer be taken back (measured: a device
+   deleted, a wire drawn, Ctrl-c, Ctrl-v, the form, Ctrl-e, `u`: nothing changes). A block
+   that was CUT and hangs is the exception: through the form it comes back put down, with
+   the list (`u` takes it off, `u` again undoes the cut). The alternative: take that one
+   step back and keep the rest.
 2. **Nothing is said when `u` finds an empty list after a way up.** The card's option `say`
    was not chosen; it can ride with this one for the cases above where the list is given up.
 3. **An edit below that is taken back with `u` before the way up still empties the list.**
