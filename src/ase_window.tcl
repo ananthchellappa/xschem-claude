@@ -31004,19 +31004,25 @@ proc ase::ui::campres_others_repaint {key {dir {}}} {
 # ISSUE 1985: the status word a `Re-run Point` that ran nothing gives back: the one
 # that stood at the press (`tok` of ase::ui::entry_begin), over the `Running` this
 # entry put up. 1 when it wrote the word.
-# THE JOIN OF THE EIGHTH ROUND (issues 1983 and 1985): `home` is the way-home sentence
-# this entry put up over that `Running` (ase::ui::camp_left_above_said), or {}. While
-# it still stands it is lifted first, by the family's own lift (ase::ui::status_back),
-# so that the reason said next notes the word of the press. Left standing, the
-# reason took its record over (ase::ui::entry_refused), the word in that record
-# was `Running`, and the next entry that worked wrote `Status: Running` with
-# nothing running (row R5b of tests/headless/test_ase_way_home_three_doors_1983.tcl).
-# An entry lifts only what it put up itself: another sentence is left as it is.
-proc ase::ui::campres_word_back {key tok {home {}}} {
+# THE JOIN OF THE EIGHTH ROUND (issues 1983 and 1985): THE POINT HAS ENDED, SO WHAT WAS SAID
+# OVER THE STATUS BAR WHILE IT RAN GOES WITH IT, as at the end of every run: the line
+# is taken down by a change of the status (ase::ui::set_status), which a point that
+# ran gets from the status rule of ase::ui::campres_rerun and a point that ran
+# nothing gets here, before the word of the press is written. A sentence put up
+# while the point ran (this entry's own way-home sentence,
+# ase::ui::camp_left_above_said; another entry's failure) notes the `Running` it
+# stands over, and that is true only while the point runs. Left standing, the
+# reason said next took its record over (ase::ui::entry_refused), and the entry
+# that next worked wrote `Status: Running` with nothing running (row D8b of
+# tests/headless/test_ase_campaign_rerun_running_dash_1985.tcl, row R5b of
+# tests/headless/test_ase_way_home_three_doors_1983.tcl). With the line down, every
+# record of a sentence that stood there is spent, by the rule those records have:
+# they hold only while their sentence stands.
+proc ase::ui::campres_word_back {key tok} {
   variable wins
   lassign $tok w c
   if {$w eq {} || ![dict exists $wins $key]} { return 0 }
-  if {$home ne {} && [ase::ui::status_why_up $key] eq $home} { catch {ase::ui::status_back $key} }
+  catch {ase::ui::set_status $key idle}
   set seg [dict get $wins $key].status.stat
   if {[catch {$seg configure -text $w -background $c}]} { return 0 }
   return 1
@@ -31124,8 +31130,7 @@ proc ase::ui::campres_rerun {key} {
   ## (the reader's F4): AFTER the mark, which writes issue 1965's line there: the
   ## short form is put in front of that line and goes with it when the point
   ## ends, is stopped or does not start (ase::ui::campres_again_line).
-  set home {}
-  catch {set home [ase::ui::camp_left_above_said $key 1]}
+  catch {ase::ui::camp_left_above_said $key 1}
   catch {ase::ui::campres_front $key}
   ## ISSUE 1985: the table is painted once the index says `-` for the point
   ## (ase::campaign_rerun_dash writes it before the simulator starts; the repaint
@@ -31140,12 +31145,12 @@ proc ase::ui::campres_rerun {key} {
   catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
   catch {ase::ui::campres_others_repaint $key $rdir}   ;# issue 1985: the other session windows on this run directory read the result
   if {$rrc} {
-    catch {ase::ui::campres_word_back $key $word $home}
+    catch {ase::ui::campres_word_back $key $word}
     ase::ui::campres_refused $key $res
     return {}
   }
   if {[dict get $res status] eq {refused}} {
-    catch {ase::ui::campres_word_back $key $word $home}
+    catch {ase::ui::campres_word_back $key $word}
     ## the second pass: with the cure the refusal names, in the words
     ## `Run Campaign` says it (ase::ui::camp_refusal_text)
     set r0 [lindex [dict get $res refusals] 0]

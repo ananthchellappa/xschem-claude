@@ -118,6 +118,15 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   asks the check itself whether the table is the campaign's. A red that reads `{}` where a
   result is expected is first asked "which refusal answered?" (print the line the product
   put up), and the suite is run again with an honest fixture before the product is cleared.
+- **A stand-in that reads the windows before it hands on to the product runs the event
+  loop first** (the same join, its second commit). `Re-run Point` queues the repaint of
+  the tables (`after 0`) for the first wait of the point's run, by when the index says
+  `-` and the point is entered as under way. A stand-in for `ase::campaign_rerun` that
+  called `update` to read what stood and then called the product's own proc ran that
+  repaint early, and the second session window read the table of before the press: a red
+  the product does not have. The mode that hands on reads nothing first (mode `product`
+  of `test_ase_way_home_three_doors_1983`); what stands meanwhile is read by a poll from
+  inside the point's wait.
 - **A comparand read back from the product agrees with whatever the product chose** (the
   difference's name, same report). Row `GK7` compared the CIW's *as trace '…'* with the
   vector name read out of the viewer's own model, so any name passed, `expr1` included,

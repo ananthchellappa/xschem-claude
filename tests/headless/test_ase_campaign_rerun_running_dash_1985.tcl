@@ -460,7 +460,7 @@ check "C6 the index file read-only, a point run again from a script: refused bef
 
 ## ── D: THE WINDOWS ─────────────────────────────────────────────────────────────
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: D1 D2 D2b D3 D4 D5 D5b D5c D6 D7 D8 D9 D9b D9c D10 D11 D12 the status word while a point runs again, the row of the table, a refusal said meanwhile, the stop, the failure, the larger table refused in the windows and its two cures, nothing raised (no DISPLAY)"
+  puts "skip: D1 D2 D2b D3 D4 D5 D5b D5c D6 D7 D8 D8b D9 D9b D9c D10 D11 D12 the status word while a point runs again, the row of the table, a refusal said meanwhile, the stop, the failure, the larger table refused in the windows and its two cures, nothing raised (no DISPLAY)"
 } else {
   set GRUN [t_newdir grun]
   t_bench $GRUN [t_axis {1 2}] $MEAS
@@ -722,6 +722,50 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
  index file reads what it read; the sentence lifted by an entry that works: the status of before\
  the press and no sentence" \
     $d8 [list {Status: Error} 1 0 1 1 {}]
+
+  ## D8b (the second commit of the join J1): AFTER THE POINT HAS ENDED NO LIFT WRITES `Running`.
+  ## Another entry says a failure while the point runs again (issue 1940's way,
+  ## ase::ui::entry_refused: what a Find in design that fails calls), and notes the
+  ## `Running` it stands over. The point then runs to its end and the write of the index
+  ## raises (the file made read-only while the simulator ran): the reason took that
+  ## record over, and the entry that next worked wrote `Status: Running` on orange with
+  ## nothing running. Now what was said while the point ran goes with the point, and the
+  ## lift gives back the word of before the press. Then the file is made writable and the
+  ## point run again, so the rows below find the table and the bar as D8 left them.
+  set d8bidx [file join $GRUN campaign index.tsv]
+  t_pick 0
+  set d8bwas [t_stat]
+  t_wr $HOLDF 1 ; catch {file delete $TALLY}
+  t_when_point 1 {
+    global gkey d8bidx
+    ase::ui::entry_refused $gkey "ase: a sentence of another entry, said while the point runs again" ; update
+    set o [list [lindex [t_stat] 0] [ase::ui::status_why_up $gkey]]
+    ase::ui::entry_done $gkey ; update
+    lappend o [t_stat]
+    ase::ui::entry_refused $gkey "ase: a sentence of another entry, said while the point runs again" ; update
+    file attributes $d8bidx -permissions 0444
+    return $o
+  }
+  t_ans ase::ui::campres_rerun $gkey ; update
+  catch {file delete $HOLDF}
+  set d8bro [expr {![file writable $d8bidx]}]
+  file attributes $d8bidx -permissions 0644
+  set d8b [list [lindex [t_stat] 0] [string match {*permission denied*} [ase::ui::status_why_up $gkey]] [lindex [t_tally] 0]]
+  ase::ui::entry_done $gkey ; update
+  lappend d8b [expr {[t_stat] eq $d8bwas}] [lindex [t_stat] 0] [ase::ui::status_why_up $gkey]
+  if {!$d8bro} {
+    puts "skip: D8b the index file is writable although read-only (a privileged user)"
+  } else {
+    check "D8b another entry's failure said while the point runs again (Error and its sentence; lifted\
+ meanwhile: Running on orange, as D2b; said again), then the point ends and its index cannot be\
+ written: the reason with Error, the simulator ran once; the sentence lifted by an entry that works:\
+ the status of before the press, not Running, and no sentence" \
+      [list $::t_pressed $d8b] \
+      [list [list {Status: Error} "ase: a sentence of another entry, said while the point runs again" {{Status: Running} orange}] \
+            [list {Status: Error} 1 1 1 [lindex $d8bwas 0] {}]]
+  }
+  t_pick 0
+  t_ans ase::ui::campres_rerun $gkey ; update
 
   ## D9 (pass 2): A TABLE RUN WITH OTHER AXIS VALUES, IN THE WINDOWS. The table of two
   ## points over 1 and 2; the axis set to 50 and 60; the first row, Re-run Point.

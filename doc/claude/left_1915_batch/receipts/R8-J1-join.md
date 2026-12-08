@@ -3,8 +3,9 @@
 Written 2026-12-08, about 02:25. Tree: `/home/analog/g8y` on `af4ecc6cf` (items N, K, W, Q, A, R
 merged). Probes and logs: `/home/analog/gbs15/R8/J1/`.
 
-Procs changed: `ase::ui::campres_rerun`, `ase::ui::campres_word_back` (one more argument, with a
-default). Nothing else of the product. `ase::ui::line_back`, `ase::ui::line_stands`,
+Procs changed: `ase::ui::campres_rerun`, `ase::ui::campres_word_back` (in the first commit one
+more argument, with a default; the second commit took it out again for one rule, see `## Second
+commit` at the end, which is the last state). Nothing else of the product. `ase::ui::line_back`, `ase::ui::line_stands`,
 `ase::ui::nocards_show` and `ase::ui::set_status` are untouched.
 
 ## What is built
@@ -47,7 +48,8 @@ R4, R5 red (`J1/w1983_before.log`). Two causes, one behind the other.
   is handed the way-home sentence this entry put up and, while that sentence still stands, lifts
   it by the family's own lift (`ase::ui::status_back`) before the word of the press is written
   back; the reason then notes the word of the press, as item K's row D8 asks. Another sentence
-  standing there is left as it is (an entry lifts only what it put up itself).
+  standing there is left as it is (an entry lifts only what it put up itself). (The second
+  commit replaced this lift by the end of the point for every sentence said meanwhile.)
 
 ### The suite (`tests/headless/test_ase_way_home_three_doors_1983.tcl`)
 
@@ -190,3 +192,156 @@ is named and not repaired here.
    Campaign Results at 1366x768 would cover the live Stop the ruling of issue 1965 keeps in reach).
 3. The look step of items K and W at `Re-run Point` can be rehearsed with `J1/form/j1.tcl` as it
    stands (both screen sizes ran clean, `DONE`, exit 0).
+
+## Second commit
+
+Written 2026-12-08, about 02:45, on top of `9b3aec151`, on the coordinator's three points: F2
+repaired, the two paths that were only read driven and given rows, F1 not built (it is a card).
+
+Procs changed: `ase::ui::campres_word_back` (its argument list is `{key tok}` again, as item K
+wrote it), `ase::ui::campres_rerun` (item W's call reads as W wrote it again; the two calls of
+`ase::ui::campres_word_back` hand on nothing more). Against `af4ecc6cf` the product now differs
+in two things only: the order in `ase::ui::campres_rerun` (the word, then the sentence) and one
+line in `ase::ui::campres_word_back`.
+
+### What is built
+
+**F2 repaired: after the point has ended no lift writes `Running`.** Cause: a sentence put up
+while the point runs notes the `Status: Running` it stands over, and that record is good only
+while the point runs. A point that ran ends with a change of the status
+(`ase::ui::set_status`, the rule of issues 1965 and 1968), which takes the line down and spends
+every such record. A point that ran NOTHING (a raise out of `ase::campaign_rerun`, or its
+refusal) wrote the word of the press back on the bar directly and left the line standing: the
+reason said next took the record over (`ase::ui::entry_refused`) and the entry that next worked
+wrote `Running`. Repair, one line: `ase::ui::campres_word_back` ends the point as every run
+ends (`ase::ui::set_status $key idle`: the line down, the notices asked again) before it writes
+the word of the press. So the word that goes back is the one the bar showed before the press
+(a point that ran nothing) or the table's (a point that ran), and never `Running`.
+
+This is one rule for every sentence said meanwhile, so the first commit's own lift of the
+way-home sentence (its third argument) is taken out again: row R5b holds as before, by this
+rule. It also covers what F2's steps do not reach (read, not driven): a refusal of issue 1933's
+entries said meanwhile (Netlist > Recreate refused while the point runs) noted `Running` in its
+own record, came back under the reason, and its entry's next success would have written
+`Running`; with the line down that record is spent too.
+
+**Rows.**
+
+- `test_ase_campaign_rerun_running_dash_1985`, row **D8b** (the steps of F2 with the product's
+  own re-run and the suite's simulator): another entry's failure said while the point runs
+  (Error and its sentence; lifted meanwhile: Running on orange, as D2b; said again); the index
+  file made read-only while the simulator runs, so the point ends in a raise; the reason with
+  Error; an entry that works lifts it: the status of before the press and no sentence. **Red
+  on `9b3aec151`** (`J1/k1985_d8b_red.log`: `... 1 1 0 {Status: Running} {}` where
+  `... 1 1 1 {Status: Ready} {}` is expected), green with the repair. The row then runs the
+  point once more so the rows after it find the table and the bar as D8 left them.
+- `test_ase_way_home_three_doors_1983`, with the product's own `ase::campaign_rerun` on the road
+  that ends on the bench (two new modes of the stand-in, `own` and `product`; a simulator stand-in
+  that is held while the rows read):
+  - **J1**: `Re-run Point` from inside the block, a point that runs: while the simulator runs
+    `Status: Running` on orange, the way-home sentence over the bar, its short form in front of
+    the point's line above the table, the row and the index on disk read `-`, the window on the
+    bench; after it Ready on green, no way-home words, the exit code back.
+  - **J2**: the second session window on the same run directory, its Campaign Results open, no
+    hand on it: while the simulator runs `Point 1 of 2 is being run again in another session
+    window (...)` and `-` in its row, nothing over its status bar, its status word as it was;
+    after it the table's own line and the exit code.
+  - **R6**, **R6b**: issue 1968's point that does not start (its own folder read-only, its files
+    writable), pressed from inside the block: at the start of the re-run the way-home words
+    stood above the table and over the bar; after it both lines say `ase: point shard-0001 of
+    the campaign did not start: the run directory ... cannot be written: make it writable, or
+    set another in ...`, nothing of the way-home words or of the point being run again, `Status:
+    Error` on red (the table's: the point reads as failed), the window on the bench with the
+    edit and its `*`; an entry that then works lifts the reason and the status stays the table's
+    Error on red.
+  - How they were seen red: on the tree before the join (`src/ase_window.tcl` of `af4ecc6cf`
+    put in place for one run and put back, `J1/c2_w1983_on_af4ecc6cf.log`) **J1 and R6 are red**
+    (the sentence is not over the bar: `{0 0 0}`), with R2, R4, R5; J2 and R6b are green there
+    and on `9b3aec151` (they hold what was only read; they were not seen red).
+  - A fixture lesson of this pass is in `doc/claude/TEST_LESSONS.md` §1 (a stand-in that reads
+    the windows before it hands on to the product runs the event loop, and with it the repaint
+    the press had queued for the point's start: J2 was red for that, once, in my first cut).
+
+**In the user's form** (`J1/form/j2.tcl`, log `J1/form/logs/j2_1920.txt`, pictures
+`J1/form/shots/j2_1920_*.png`; 1920x1080; the first run's log, in which my script read the
+second window's bar by a wrong name, is kept as `logs/j2_1920_first.txt`). The start line, a
+campaign of two points, the saved state opened as a second session window and set to the same
+run directory, its Campaign form and `Results…`; the bench edited, `e` on `x1`, the autosave
+file read-only:
+
+- (b) `Re-run Point` in the first window. While the point runs: first window `Status: Running`
+  on orange, the way-home sentence over its bar (5 lines, in view), the short form above its
+  table, row `shard-0001 27 - -`; **second window** `Status: Ready` as before, no line over its
+  bar, above its table `Point 1 of 2 is being run again in another session window
+  (sky130_tests_ase/tb_bandgap/(unsaved)); its row reads - until the point has ended`, row
+  `shard-0001 27 - -`; the schematic window on `tb_bandgap.sch`, level 0. After: both tables
+  `2 of 2 points ran, 0 failed.` with the result; the second window's bar untouched.
+- (a) the folder of point 1 made read-only (its 7 files writable), down into `x1` again,
+  `Re-run Point`: `Status: Error` on red; over the bar (3 lines, in view) and above the table
+  `ase: point shard-0001 of the campaign did not start: the run directory .../campaign/shard-0001
+  cannot be written: make it writable, or set another in Setup > Run Directory…`; row
+  `shard-0001 27 -1 -`; the schematic window on the bench, level 0, with the edit and its `*`;
+  nothing of the way-home words in either window; the second window's table `1 of 2 points
+  ran, 1 failed.`. The cure followed (the folder writable, `Re-run Point` again from inside the
+  block): `Status: Ready` on Green, `2 of 2 points ran, 0 failed.` in both tables.
+
+### Suites, one at a time, both arms (`J1/suites2/verdicts.txt`, logs beside it)
+
+Run after the last change of `src/` and of the suites, through `run_suites.sh` with
+`AUDIT_DISPLAY=private`: every one PASS on `--nogui` and on the display arm, no red to name.
+
+- `test_ase_campaign_rerun_running_dash_1985`: `--nogui` ALL PASS (13 checks, 1 `skip:` its D
+  rows need a display), display ALL PASS (31 checks)
+- `test_ase_way_home_three_doors_1983`: ALL PASS (2 checks, 1 `skip:`) / ALL PASS (20 checks)
+- `test_ase_run_says_no_netlist_1984`: ALL PASS (2 checks) / ALL PASS (18 checks)
+- `test_ase_campaign_stop_entries_1965`: ALL PASS (9 checks) / ALL PASS (30 checks)
+- `test_ase_run_writes_and_deletes_1968`: ALL PASS (15 checks) / ALL PASS (30 checks)
+- the fences `test_issue_stamp`, `test_startup_quiz`, `test_home_isolation`,
+  `test_ase_saved_results_1705`, `test_registered_banner_1626`: PASS on both arms
+- also PASS on both arms: `test_ase_campaign_says_why_1947`,
+  `test_ase_campaign_while_running_1939`, `test_ase_campaign_form_follows_1940`,
+  `test_ase_campaign_stop_and_front_1946`, `test_ase_status_bar_says_it_1948`,
+  `test_ase_run_campaign_checks_1932`, `test_ase_recreate_own_window_1933`,
+  `test_ase_campaign_gui_1464`
+- with the action log on (`--logdir`): `test_ase_way_home_three_doors_1983` ALL PASS (20
+  checks), `test_ase_campaign_rerun_running_dash_1985` ALL PASS (31 checks)
+
+The full regression was not run (the driver's).
+
+### Gaps I know of (second commit)
+
+- Not driven: a refusal of issue 1933's entries said meanwhile and then a point that raises
+  (read: covered by the same line; see above). D8b drives issue 1940's way.
+- Not driven at 1366x768 in this pass (no line or form was added; the first commit's drive is
+  `logs/j1_1366.txt`).
+- R6 and R6b were not seen red on any tree but through the sentence at the start (R6 on
+  `af4ecc6cf`); what they read after the press held already on `9b3aec151`.
+- The issue files of 1983 and 1985 are not edited.
+
+### Findings (second commit)
+
+### F3 (low, item W's design and the coordinator's wording, as built) In the path of a point that does not start the way-home words are never seen
+
+They go up and come down within the one press (a point that does not start has no wait, so the
+window is not drawn in between), and afterwards nothing in view says the schematic window was
+left on the bench: the reason of the point stands there, as asked. The way-home sentence is in
+the Command window (`j2_1920.txt`, step 4, `Command window since the press`). The same holds
+for a raise (row R5).
+
+### F4 (low, older than this round, beside the item) A point whose folder holds no file and cannot be written says a bare Tcl sentence
+
+Met while building R6: with the point's folder read-only and EMPTY, `Re-run Point` says
+`couldn't open ".../campaign/shard-0001/bench.spice": permission denied` over the bar and above
+the table, with no cure named: the netlist's own write raises before issue 1968's check of the
+folder is reached (the same raise as item K's row D8 drives by a read-only file). With the
+point's files in the folder issue 1968's sentence with its cure is said (R6). To see it: R6
+with `file mkdir` of a new folder and no run before it.
+
+### What the driver must decide (second commit)
+
+1. F1 is a card, not built (the coordinator's ruling).
+2. F3: whether a point that does not start, pressed from inside a block, should keep the
+   way-home words somewhere in view (for example in front of the reason above the table), or
+   stay as asked.
+3. F4: whether the raise of the point's own netlist write gets issue 1968's sentence and cure.
+
