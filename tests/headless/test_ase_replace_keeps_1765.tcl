@@ -2215,8 +2215,11 @@ group RK28 {
     check "RK28 the same under Append: the row left on the transient of run 1, then a finished AC run: no waveform stays on the transient and one database is loaded (the row stayed there, in a window of 0 to 1e6)" \
         [list $f0 [rk_strips $key] [pcall wviewer::held_traces $key] [rk_dbs $key]] \
         [list {1 {{tbrk28b_ase.raw tran} {tbrk28b_ase.raw@held tran}}} {{0 v(a)*} {0 v(b)} {1 v(a)*}} 0 {{tbrk28b_ase.raw ac}}]
-    check "RK28 ...every strip shows hertz: the row the run added on a logarithmic axis (0 to 6 decades), the strips that were there on their linear one (1 to 1e6)" \
-        [list [lmap G [rk_gs $key] {wviewer::dget $G logx 0}] [rk_xws $key]] [list {1 0 0} {{0 6} {1 1e+06} {1 1e+06}}]
+    # (issue 1971, the user's answer of 2026-12-07: "A strip the run does not
+    # fill takes the axis of the analysis in view": the two strips that were
+    # there stood on their linear X, 1 to 1e6, over the AC result until then)
+    check "RK28 ...every strip shows hertz on a logarithmic axis (0 to 6 decades): the row the run added, and the strips that were there, which the run's plot did not fill and which take the axis of the analysis in view (issue 1971)" \
+        [list [lmap G [rk_gs $key] {wviewer::dget $G logx 0}] [rk_xws $key]] [list {1 1 1} {{0 6} {0 6} {0 6}}]
     check "RK28 no background error" $::rk_bg {}
     pcall ase::ui::set_plot_dest $key replace
     catch {wviewer::close $key}

@@ -24534,6 +24534,11 @@ proc ase::ui::auto_plot {key {why user}} {
   # fits (every waveform that follows the result is asked about: the empty
   # list). Not after `~`, which fits every strip to the result.
   if {$run} { catch {ase::ui::plot_unseen_say $key {}} }
+  # issue 1971: a strip this plot did not fill takes the axis of the analysis
+  # in view, unless the user had set its kind (wviewer::run_follow). At the
+  # plot of a finished run and at the plot button's alike: every door that
+  # plots a run's results.
+  catch {wviewer::run_follow $key $gis}
 }
 
 # The deferred auto-plot entry run_finished schedules (item 13, D5). WHY

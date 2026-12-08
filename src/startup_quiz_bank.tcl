@@ -1527,6 +1527,87 @@ startup_quiz::add wv-undo-keeps-automatic {
          && [P_body ::wviewer::capture_live_graph_state {set foldnote($token)}]
          && [P_body ::wviewer::state_apply {wviewer::step_keep}]}
 }
+startup_quiz::add wv-axis-menu-is-undo-step {
+  type tf  kind shipped  topic {Waveform viewer undo}
+  q   {In the Waveform Viewer, Linear or Log picked in the right-click menu of an
+       axis is an undo step: u takes the choice back.}
+  ok  true
+  why {The menu of the axis numbers and the two ticks of Graph > Axes... are one
+       choice with two doors, and u treats them alike: it gives back the scale
+       and the window the axis showed, and U gives the choice again.}
+  proof {[P_body ::wviewer::set_axis_scale {wviewer::push_undo $token}]
+         && [P_body ::wviewer::set_axis_scale {wviewer::log_action [list wviewer::set_axis_scale $token $gi $axis $log]}]}
+}
+startup_quiz::add wv-undo-that-shows-nothing-says-so {
+  type mc  kind howto  topic {Waveform viewer undo}
+  q   {After a run that plotted the same traces again you press u in the Waveform
+       Viewer and the picture does not change. How do you know the key arrived?}
+  a   {{The viewer's status line says which step u took and what to press next}
+       {A dialog box pops up over the plot}
+       {The plot flashes once}
+       {You cannot tell}}
+  ok  0
+  why {The plot of a run is one step for u, and going back to the plot it replaced
+       can show the same picture. The status line at the bottom of the viewer then
+       reads, behind the plot mode: press u again: plot step, no change. It also
+       says when there is nothing to undo or to redo. The word goes at your next
+       edit, and it never takes the place of the pointer's readout.}
+  proof {[P_body ::wviewer::history_step {wviewer::status_note $token [wviewer::step_word $dir $sn_kind}]
+         && [P_body ::wviewer::status_refresh {wviewer::status_noted $txt $stnote($token)}]
+         && [wviewer::step_word undo run 1] eq {press u again: plot step, no change}
+         && [wviewer::step_word redo run 0] eq {no more to redo: plot step, no change}
+         && [P_body ::wviewer::status_refresh {wviewer::status_fits $w $with}]
+         && [wviewer::step_word undo none 0] eq {u: nothing to undo}}
+}
+startup_quiz::add wv-undo-brings-back-only-a-typed-y {
+  type tf  kind shipped  topic {Waveform viewer undo}
+  q   {In the Waveform Viewer, u after a run's plot brings back a Y range you typed
+       in Graph > Axes..., but not a Y window the strip merely stored (after Delete
+       Empty Strips or a split): there the curves stay fitted.}
+  ok  true
+  why {A window nobody typed should not come back over the curves of another
+       analysis. A Y range typed in Graph > Axes... is marked as yours and comes
+       back with u; a window a strip stored on the way, and a zoom, are left out,
+       so the new curves stay in view.}
+  proof {[P_body ::wviewer::axes_write {wviewer::ytyped_mark $own}]
+         && [P_body ::wviewer::apply_range {wviewer::ytyped_mark $G}]
+         && [P_body ::wviewer::replace_step_kind {wviewer::ytyped_is $A}]
+         && [wviewer::dget [lindex [lindex [wviewer::replace_step_kind [list [list [dict create traces {{expr a name a vec a color 4}} logx 0 logy 0 x1 {} x2 {} y1 0.9 y2 0.92]] 0 {} replace] [list [dict create traces {{expr a name a vec a color 4}} logx 1 logy 0 x1 {} x2 {} y1 {} y2 {}]]] 0] 0] y1 -] eq {}
+         && [wviewer::dget [lindex [lindex [wviewer::replace_step_kind [list [list [wviewer::ytyped_mark [dict create traces {{expr a name a vec a color 4}} logx 0 logy 0 x1 {} x2 {} y1 1 y2 100]]] 0 {} replace] [list [dict create traces {{expr a name a vec a color 4}} logx 1 logy 0 x1 {} x2 {} y1 {} y2 {}]]] 0] 0] y1 -] == 1}
+}
+startup_quiz::add wv-strip-drops-unit-for-other-unit {
+  type tf  kind shipped  topic {Waveform viewer axes}
+  q   {In the Waveform Viewer, a phase trace dragged onto a strip that reads in dB
+       makes that strip drop the dB behind its Y numbers.}
+  ok  true
+  why {A strip shows a unit only while every trace on it shares it. A trace of
+       another unit that is dragged or pasted onto the strip takes the unit off,
+       as a plot onto that strip always did; the strip keeps its ticks and its
+       windows. Drag the trace away again and the strip reads in dB again, and
+       the trace's own strip in degrees.}
+  proof {[wviewer::land_born 2 [dict create traces {{expr a name a vec a color 4}} logx 1 yunit dB]] == 3
+         && ![dict exists [lindex [wviewer::move_trace_in_graphs [list [dict create traces {{expr p name p vec p color 5}} logx 1 yunit deg] [dict create traces {{expr a name a vec a color 4}} logx 1 yunit dB]] 0 0 1 3] 1] yunit]
+         && [P_body ::wviewer::paste_traces_in_graphs {[wviewer::dget $kd yunit {}] ne [dict get $D yunit]}]
+         && [wviewer::dget [lindex [wviewer::units_settle [list [dict create traces {{expr {a db20()} name a vec a color 4}} logx 1]] {0} ac] 0] yunit -] eq {dB}
+         && [P_body ::wviewer::move_trace {wviewer::units_settle $ng_}]}
+}
+startup_quiz::add wv-strip-a-run-leaves-follows-the-axis {
+  type tf  kind shipped  topic {Waveform viewer strips}
+  q   {After an AC run, a strip of the Waveform Viewer that the run's plot did not
+       fill (a Calculator trace on a strip of its own) turns logarithmic in X too,
+       unless you had set its Log X yourself.}
+  ok  true
+  why {A curve of the new analysis on the axis of the analysis before is pressed
+       to one edge or out of view. After a run's plot, and after the plot button,
+       every strip that follows the result takes the X axis of the analysis in
+       view, in every tab of the viewer. A strip whose Log X you set, an empty
+       strip, and a strip of traces kept on an earlier run keep theirs.}
+  proof {[P_body ::ase::ui::auto_plot {wviewer::run_follow $key $gis}]
+         && ![P_bodyre ::ase::ui::auto_plot {\$run[^\n]*run_follow}]
+         && [P_body ::wviewer::run_follow {$tabstash($token)}]
+         && [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 0 x2 9] [dict create traces {{expr b name b vec b color 5}} logx 0 x1 1 x2 5]] {0} ac] 1] eq {1}
+         && [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 0 x2 9] [dict create traces {{expr b name b vec b color 5}} logx 0 x1 1 x2 5 xkindby user]] {0} ac] 1] eq {}}
+}
 startup_quiz::add wv-axes-eight-figures {
   type tf  kind shipped  topic {Waveform viewer axes}
   q   {Inside a zoom, a field of Graph > Axes... in the Waveform Viewer shows a limit

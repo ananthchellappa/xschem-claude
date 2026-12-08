@@ -414,8 +414,8 @@ check "AD1 axes_apply with a Y range for strip 0 of a viewer inside a box zoom: 
 check "AD1 ...the point holds the model as it was (no range in it) and beside it the windows the engine alone knew before the change, so u shows the box again" \
   [pcall {lindex $::wviewer::undo_hist($Z) end}] \
   [list SNAP [list $G1 $G2] [pcall {wviewer::step_view $vb2}]]
-check "AD1 ...the model takes the two Y ends of that strip and nothing else" \
-  [list [llength $::ad_wrote] [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 y1 1.2 y2 1.8] $G2]]
+check "AD1 ...the model takes the two Y ends of that strip, the mark that they were typed (issue 1971, wviewer::ytyped_mark), and nothing else" \
+  [list [llength $::ad_wrote] [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 y1 1.2 y2 1.8 ytyped {1.2 1.8}] $G2]]
 check "AD1 ...THE X OF THAT STRIP IS HANDED TO THE REBUILD AS THE STRIP SHOWS IT (the box, with what it was last fitted to, so it still counts as a zoom), its Y is left to the model, and the other strip keeps both axes as shown" \
   [list [pcall {dict remove [lindex $::ad_keep 0] dataset}] [pcall {dict remove [lindex $::ad_keep 1] dataset}]] \
   [list [list x1 0.3 x2 0.6 left [dict get [lindex $vb2 0] left]] \
@@ -527,7 +527,7 @@ check "LG6 with Shared X on, an X range for the strip that is NOT the first of i
 ad_stage [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8]] $vfit
 set r [pcall {wviewer::axes_apply $Z 1 {y1 1.2 y2 1.8}}]
 check "LG6 ...a Y range for that strip is the strip's alone: the other strip is not written, and the X the strip stores for itself is left as it is" \
-  [list $r [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8 y1 1.2 y2 1.8]]]
+  [list $r [lindex $::ad_wrote end]] [list 1 [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8 y1 1.2 y2 1.8 ytyped {1.2 1.8}]]]
 ad_stage [list [dict replace $G1 x1 0.2 x2 0.6] [dict replace $G2 x1 0.7 x2 0.8]] $vfit
 set r [pcall {wviewer::axes_apply $Z 1 {x1 0.2 x2 0.6}}]
 check "LG6 ...the X the subwindow shows already (its first strip's 0.2 to 0.6), given for that strip: no change, 0, no point, nothing written" \

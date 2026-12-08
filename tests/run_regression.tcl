@@ -311,6 +311,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_axes_dialog_1927" \
                  "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_wave_empty_strip_and_undo_1945" \
+                 "headless/test_wave_axis_undo_and_follow_1971" \
                  "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_ase_number_readers_1941" \
                  "headless/test_ase_cosim_sentence_and_tran_wrap_1949" \
@@ -662,6 +663,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## them, and refuses a value that is not finite). Nothing in it needs a
 ## display; its row NS2 runs the simulator on PATH on a five-line deck and
 ## prints one LOWERCASE `skip:` line where there is none.
+## `headless/test_wave_axis_undo_and_follow_1971` IS IN BOTH LISTS, registered
+## in the change that creates it (issue 1971, five answers of the user of the
+## evening of 2026-12-07: Linear/Log of the axis menu is an undo step, a press
+## of `u` that shows nothing says so in the status line, a strip drops its
+## unit for a trace of another unit, only a typed Y range comes back with a
+## run's step, a strip the run does not fill takes the axis in view). This arm
+## runs the rules on the model; the display arm drives the real viewer, its
+## axis menu, a drag, a paste and the keys `u` and `U`.
 ## `headless/test_wave_empty_strip_and_undo_1945` IS IN BOTH LISTS, registered
 ## in the change that creates it (issue 1945, three answers of the user of the
 ## morning of 2026-12-07: a trace that lands on an empty strip nobody set
@@ -1847,6 +1856,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_axes_dialog_1927" \
                  "headless/test_wave_split_keeps_axis_kind_1942" \
                  "headless/test_wave_empty_strip_and_undo_1945" \
+                 "headless/test_wave_axis_undo_and_follow_1971" \
                  "headless/test_ase_number_reader_decimal_1931" \
                  "headless/test_ase_number_readers_1941" \
                  "headless/test_ase_cosim_sentence_and_tran_wrap_1949" \

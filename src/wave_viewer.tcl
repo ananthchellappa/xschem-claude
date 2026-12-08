@@ -1043,6 +1043,9 @@ proc wviewer::forget {token} {
   catch {unset plotbold($token)}
   variable foldnote
   catch {unset foldnote($token)}
+  # the word of a press of `u` or `U` that showed nothing (wviewer::status_note)
+  variable stnote
+  catch {unset stnote($token)}
   # the zoom step a burst of the wheel is still part of (wviewer::zoom_step)
   variable zoomstep
   catch {unset zoomstep($token)}
@@ -13859,6 +13862,18 @@ proc wviewer::move_trace_in_graphs {graphs from_gi from_ti to_gi {born 0}} {
       set dx2 [wviewer::dget $S x2 {}]
     }
     set D [dict replace $D x1 $dx1 x2 $dx2 y1 {} y2 {}]
+  } elseif {$born == 3 && [wviewer::dget $D yunit {}] ne {}} {
+    # A STRIP THAT HOLDS TRACES DROPS ITS UNIT FOR A TRACE OF ANOTHER UNIT
+    # (`born` 3; issue 1971, the user's answer of 2026-12-07: "The strip drops
+    # its unit when a trace of another unit lands on it. As after a plot.",
+    # wviewer::axis_apply). The trace's unit is the one of the strip it
+    # leaves; a strip of mixed traces has none, and then the trace's own
+    # (wviewer::trace_yunit). Nothing else of the strip changes: its windows
+    # and its ticks stay, as after a plot. Before, a phase trace dragged onto
+    # the strip in dB read in dB there.
+    set tu $s_yunit
+    if {$tu eq {}} { set tu [wviewer::trace_yunit [wviewer::dget $tr expr {}]] }
+    if {$tu ne [dict get $D yunit]} { set D [dict remove $D yunit] }
   }
   set D [dict replace $D traces [linsert [wviewer::dget $D traces {}] end $tr]]
   set S [wviewer::model_sel_set $S [wviewer::remap_sel_after_trace_move $src_sel $moved_ni]]
@@ -13951,9 +13966,11 @@ proc wviewer::move_trace {from_gi from_ti to_gi {token {}} {rule {}}} {
   # exactly where move_trace_in_graphs measures its own (landmine 34)
   set hl_moved [wviewer::node_index_of_trace [lindex $gs $from_gi] $from_ti]
   set hl_dst   [wviewer::node_count [lindex $gs $to_gi]]
-  wviewer::set_graphs $token \
-    [wviewer::move_trace_in_graphs $gs $from_gi $from_ti $to_gi \
-       [wviewer::land_born $kind [lindex $gs $to_gi]]]
+  set ng_ [wviewer::move_trace_in_graphs $gs $from_gi $from_ti $to_gi \
+             [wviewer::land_born $kind [lindex $gs $to_gi]]]
+  # (issue 1971, the reader's M2: wviewer::units_settle)
+  if {$kind >= 2} { catch {set ng_ [wviewer::units_settle $ng_ [list $from_gi $to_gi] [wviewer::trace_simtype {}]]} }
+  wviewer::set_graphs $token $ng_
   if {$hl_moved >= 0} {
     wviewer::wavehl_remap_apply $token \
       [wviewer::wavehl_after_trace_move [wviewer::wave_hilights $token] \
@@ -14202,7 +14219,12 @@ proc wviewer::move_traces {pairs to_gi {token {}} {rule {}}} {
   # only ever sees `graphs`, and the highlight set is not in the model.
   wviewer::wavehl_remap_apply $token \
     [wviewer::wavehl_after_traces_move [wviewer::wave_hilights $token] $gs $norm $to_gi]
-  wviewer::set_graphs $token [wviewer::move_traces_in_graphs $gs $norm $to_gi $kind]
+  set ng_ [wviewer::move_traces_in_graphs $gs $norm $to_gi $kind]
+  # (issue 1971, the reader's M2: wviewer::units_settle)
+  if {$kind >= 2} {
+    catch {set ng_ [wviewer::units_settle $ng_ [concat [lmap p_ $norm {lindex $p_ 0}] [list $to_gi]] [wviewer::trace_simtype {}]]}
+  }
+  wviewer::set_graphs $token $ng_
   # the source strips this move emptied into another subwindow go (move_trace)
   set target($token) [wviewer::drop_emptied_sources $token \
                         [lsort -unique -integer [lmap p $norm {lindex $p 0}]] $to_gi]
@@ -14451,8 +14473,10 @@ proc wviewer::move_trace_to_new_strip {from_gi from_ti {token {}} {rule {}}} {
   set born 0
   if {$kind >= 1 && $inserted} { set born 1 }
   if {$kind >= 2 && !$inserted} { set born [wviewer::land_born $kind [lindex $gs $at]] }
-  wviewer::set_graphs $token \
-    [wviewer::move_trace_in_graphs $gs $from_gi $from_ti $at $born]
+  set ng_ [wviewer::move_trace_in_graphs $gs $from_gi $from_ti $at $born]
+  # (issue 1971, the reader's M2: wviewer::units_settle)
+  if {$kind >= 2} { catch {set ng_ [wviewer::units_settle $ng_ [list $from_gi $at] [wviewer::trace_simtype {}]]} }
+  wviewer::set_graphs $token $ng_
   # AFTER set_graphs: wavehl_remap_apply validates `gi` against the LIVE strip
   # count, and this command can have just GROWN it — applying first would drop
   # the entry that moved onto the brand-new strip.
@@ -14713,6 +14737,9 @@ proc wviewer::land_born {kind D} {
   if {![string is integer -strict $kind] || $kind < 2} { return 0 }
   if {[wviewer::strip_untouched $D]} { return 1 }
   if {![catch {dict size $D}] && ![llength [wviewer::dget $D traces {}]]} { return 2 }
+  # issue 1971: a strip that holds a trace drops its unit for a trace of
+  # another unit (wviewer::move_trace_in_graphs, `born` 3)
+  if {![catch {dict size $D}]} { return 3 }
   return 0
 }
 # What wviewer::move_trace and wviewer::move_traces say for a last word that
@@ -14868,8 +14895,12 @@ proc wviewer::split_strip {gi {token {}} {rule {}}} {
   # reason, and applied after set_graphs because a split GROWS the strip count
   set hlset [wviewer::wave_hilights $token]
   set lgsrc [string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]]
-  wviewer::set_graphs $token \
-    [wviewer::split_graph_in_graphs $gs $gi $auto $maxdist $kind]
+  set ng_ [wviewer::split_graph_in_graphs $gs $gi $auto $maxdist $kind]
+  # (issue 1971, the closing pass: every strip the split made or changed
+  # reads in the unit of its traces, wviewer::units_settle_changed; not for a
+  # line of an older log, which runs as it did)
+  if {$kind >= 1} { catch {set ng_ [wviewer::units_settle_changed $gs $ng_ [wviewer::trace_simtype {}]]} }
+  wviewer::set_graphs $token $ng_
   wviewer::wavehl_remap_apply $token [wviewer::wavehl_after_split $hlset $plan $gi]
   if {[info exists target($token)]} {
     set target($token) [wviewer::target_after_split $tgt $plan]
@@ -15124,6 +15155,10 @@ proc wviewer::push_undo {token} {
       }
     }
   }
+  # (issue 1971: an edit takes the word of the last `u` or `U` off the status
+  # line, wviewer::status_note)
+  variable stnote
+  if {[info exists stnote($token)]} { catch {wviewer::status_note $token {}} }
   lappend undo_hist($token) $snap
   if {[llength $undo_hist($token)] > $undo_depth} {
     set undo_hist($token) \
@@ -15245,9 +15280,229 @@ proc wviewer::replace_step_kind {snap now {simtype {}}} {
                  x1 [wviewer::dget $B x1 {}] x2 [wviewer::dget $B x2 {}]]
       }
     }
+    # ONLY A Y RANGE THE USER TYPED COMES BACK (issue 1971, the user's answer
+    # of 2026-12-07: "Only a Y range you typed comes back. A stored window is
+    # left out, so the curves stay fitted."). A Y window the strip stored
+    # without anybody typing it (the fold of a move, a split, a delete,
+    # Delete Empty Strips: wviewer::capture_live_graph_state) is not the
+    # step's to give: a strip that holds the traces of the strip on screen
+    # keeps the Y that strip has, any other strip is fitted. Typed is what
+    # Graph > Axes... and the command wviewer::axes_apply write
+    # (wviewer::ytyped_mark, wviewer::ytyped_is).
+    if {![catch {dict size $A}] && ![wviewer::ytyped_is $A]
+        && ([wviewer::dget $A y1 {}] ne {} || [wviewer::dget $A y2 {}] ne {})} {
+      if {![catch {dict size $B}]
+          && [wviewer::dget $A traces {}] eq [wviewer::dget $B traces {}]} {
+        set A [dict replace $A y1 [wviewer::dget $B y1 {}] y2 [wviewer::dget $B y2 {}]]
+        if {[dict exists $B ytyped]} { set A [dict replace $A ytyped [dict get $B ytyped]] }
+      } else {
+        set A [dict replace $A y1 {} y2 {}]
+      }
+    }
     lappend out $A
   }
   return [lreplace $snap 0 0 $out]
+}
+# --- A STRIP READS IN THE UNIT OF ITS TRACES (issue 1971, the second pass) ----
+# The reader's M2, and the user's confirmation: a phase trace moved onto the
+# strip in dB takes the unit off that strip (wviewer::move_trace_in_graphs,
+# `born` 3); moved back, BOTH strips stayed without a unit, because a strip
+# hands its own unit to the trace that leaves and a mixed strip has none.
+# After a move under the rule of the drag, a strip the move touched that
+# holds traces and shows no unit takes the unit its traces share.
+
+# PURE: the unit the traces `trs` share when every one of them is drawn from
+# an AC result (the analysis in view `simtype`, or the trace's own database's)
+# and reads in one unit (wviewer::trace_yunit); {} otherwise. The plot's own
+# rule for a strip's unit (wviewer::axis_hint), trace by trace.
+proc wviewer::traces_unit {trs simtype} {
+  set us {}
+  foreach t $trs {
+    if {[catch {dict size $t}]} { return {} }
+    set st $simtype
+    if {[dict exists $t rawfile]} { set st [wviewer::dget $t sim_type {}] }
+    if {$st ne {ac}} { return {} }
+    set u [wviewer::trace_yunit [wviewer::dget $t expr {}]]
+    if {$u eq {}} { return {} }
+    if {$u ni $us} { lappend us $u }
+  }
+  if {[llength $us] != 1} { return {} }
+  return [lindex $us 0]
+}
+# PURE: the strip list `gs` with every strip of the indices `idxs` that holds
+# traces and has no unit given the unit its traces share
+# (wviewer::traces_unit); a strip that has a unit, an empty strip and every
+# other strip as they are. It never takes a unit off.
+proc wviewer::units_settle {gs idxs simtype} {
+  foreach i [lsort -unique -integer $idxs] {
+    if {$i < 0 || $i >= [llength $gs]} { continue }
+    set G [lindex $gs $i]
+    if {[catch {dict size $G}] || [wviewer::dget $G yunit {}] ne {}} { continue }
+    set trs [wviewer::dget $G traces {}]
+    if {![llength $trs]} { continue }
+    set u [wviewer::traces_unit $trs $simtype]
+    if {$u ne {}} { set gs [lreplace $gs $i $i [dict replace $G yunit $u]] }
+  }
+  return $gs
+}
+
+# PURE (the closing pass, the reader's B: ONE RULE AT EVERY DOOR by which a
+# trace leaves a strip or a strip is made from another): the strip list `now`
+# with wviewer::units_settle over the strips a command changed or made, that
+# is the strips of `now` that `was` does not hold as they are. A delete of a
+# trace (wviewer::delete_items: Delete Trace, the Delete key) and a split
+# (wviewer::split_strip) hand their strips before and after to it; the moves
+# name their two strips themselves.
+proc wviewer::units_settle_changed {was now simtype} {
+  set idxs {}
+  set i -1
+  foreach G $now {
+    incr i
+    if {[lsearch -exact $was $G] < 0} { lappend idxs $i }
+  }
+  return [wviewer::units_settle $now $idxs $simtype]
+}
+
+# PURE (issue 1971): strip `G` marked as one whose Y RANGE THE USER TYPED:
+# Graph > Axes... and the command typed by hand or given again from a log
+# (wviewer::axes_write). The mark is the key `ytyped` and holds the two ends
+# as typed; with both ends blank (the axis made automatic) it goes. Nothing
+# reads it but wviewer::ytyped_is.
+proc wviewer::ytyped_mark {G} {
+  if {[catch {dict size $G}]} { return $G }
+  set y1 [wviewer::dget $G y1 {}]
+  set y2 [wviewer::dget $G y2 {}]
+  if {$y1 eq {} && $y2 eq {}} { return [dict remove $G ytyped] }
+  return [dict replace $G ytyped [list $y1 $y2]]
+}
+# PURE (issue 1971): 1 when the Y range strip `G` holds is the one the user
+# typed: the mark names these two ends. A range a fold stored since, a Fit
+# that blanked it and a zoom are other numbers, so a mark left behind by them
+# says nothing.
+# (The ends are compared as numbers where both are: a fold writes the window
+# the strip shows, which is the typed one in the engine's spelling.)
+proc wviewer::ytyped_is {G} {
+  if {[catch {dict size $G}] || ![dict exists $G ytyped]} { return 0 }
+  set m [dict get $G ytyped]
+  if {[llength $m] != 2} { return 0 }
+  foreach a $m k {y1 y2} {
+    set b [wviewer::dget $G $k {}]
+    if {$a eq $b} { continue }
+    if {![string is double -strict $a] || ![string is double -strict $b] || $a != $b} { return 0 }
+  }
+  return 1
+}
+
+# --- A STRIP THE RUN DOES NOT FILL TAKES THE AXIS OF THE ANALYSIS IN VIEW ----
+# Issue 1971, the user's answer of 2026-12-07: "A strip the run does not fill
+# takes the axis of the analysis in view. Unless you had set its kind
+# yourself." The plot's axis rule (wviewer::axis_apply) sets the axis of the
+# analysis on the strips a run's plot fills; a strip it left alone (a
+# Calculator trace on a strip of its own, the strips of another subwindow)
+# stayed on the X axis of the analysis before: AC curves on a linear
+# `1 .. 1e+12`, a transient over a logarithmic X.
+
+# PURE: `{strips changed}`: the strip list `gs` after a run's plot that filled
+# the strips `filled` (indices), the analysis in view being `simtype`, and the
+# indices of the strips it changed. A strip that is not in `filled`, holds
+# traces, whose X kind the user did not set (wviewer::xkind_user) and is
+# another than the plot's own for what it shows (wviewer::axis_hint) takes
+# that kind, and the X window a strip of that kind stores in its OWN
+# subwindow; with none there its X is automatic, the whole range of the data.
+# The analysis of a strip is the one its traces are drawn from: the analysis
+# in view, or for a trace that names a database of its own (kept on an
+# earlier run, picked from another loaded result) that database's; a strip of
+# traces from two analyses is left as it is. Its Y, its unit and its Log Y
+# stay.
+proc wviewer::strips_follow {gs filled simtype} {
+  set out {}
+  set changed {}
+  set i -1
+  foreach G $gs {
+    incr i
+    if {[catch {dict size $G}] || $i in $filled
+        || [wviewer::dget $G xkindby {}] eq {user}} { lappend out $G ; continue }
+    set trs [wviewer::dget $G traces {}]
+    if {![llength $trs]} { lappend out $G ; continue }
+    set sts {}
+    foreach t $trs {
+      set st $simtype
+      if {![catch {dict size $t}] && [dict exists $t rawfile]} { set st [wviewer::dget $t sim_type {}] }
+      if {$st ni $sts} { lappend sts $st }
+    }
+    if {[llength $sts] != 1} { lappend out $G ; continue }
+    set own [dict get [wviewer::axis_hint [lindex $sts 0]                          [lmap t $trs {wviewer::dget $t expr {}}]                          [lmap t $trs {wviewer::dget $t sweep {}}]] logx]
+    if {[string is true -strict [wviewer::dget $G logx 0]] == $own} { lappend out $G ; continue }
+    set wx1 {}
+    set wx2 {}
+    foreach C $gs {
+      if {![catch {dict size $C}] && [wviewer::gsw $C] eq [wviewer::gsw $G]
+          && [llength [wviewer::dget $C traces {}]]
+          && [string is true -strict [wviewer::dget $C logx 0]] == $own} {
+        set wx1 [wviewer::dget $C x1 {}]
+        set wx2 [wviewer::dget $C x2 {}]
+        break
+      }
+    }
+    lappend out [dict remove [dict replace $G logx $own x1 $wx1 x2 $wx2] xkindby]
+    lappend changed $i
+  }
+  return [list $out $changed]
+}
+# THE ACT, called by ASE-L's plot once its rows are in (ase::ui::auto_plot:
+# the plot of a finished run AND the plot button's, the user's ruling on the
+# reader's M3 b: every door that plots a run's results), with the strips
+# that plot filled. Inside the plot's gesture: it takes no undo step of its own (the run's plot took one when it
+# replaced traces, and `u` of that step keeps the kind on screen,
+# wviewer::replace_step_kind). Every other strip keeps the view it shows.
+# Answers how many strips took the axis, 0 for none or no viewer.
+proc wviewer::run_follow {token filled} {
+  variable windows
+  variable tabstash
+  if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  if {![wviewer::switch_ctx $token]} { return 0 }
+  set st {}
+  catch {set st [wviewer::trace_simtype {}]}
+  if {$st eq {}} { return 0 }
+  # THE OTHER TABS OF THE VIEWER (the second pass, the reader's M3 a: a new
+  # tab as the plot's target left the first tab's strips on the other
+  # analysis' axis). A tab that is not in view is its record
+  # (wviewer::tab_freeze); its strips are written there, none of them filled
+  # by this plot, and the tab is rebuilt from them when it is shown
+  # (wviewer::tab_thaw, wviewer::tab_keep: an axis the model changed since
+  # the tab was drawn is left to the model).
+  set nother 0
+  catch {
+    if {[info exists tabstash($token)]} {
+      set cur_ [wviewer::tab_index $token]
+      set recs_ {}
+      set i_ -1
+      foreach rec_ $tabstash($token) {
+        incr i_
+        if {$i_ != $cur_ && ![catch {dict get $rec_ layout} lay_] && ![catch {dict get $lay_ graphs} tg_]} {
+          lassign [wviewer::strips_follow $tg_ {} $st] ng_ ch_
+          if {[llength $ch_]} {
+            dict set lay_ graphs $ng_
+            dict set rec_ layout $lay_
+            incr nother [llength $ch_]
+          }
+        }
+        lappend recs_ $rec_
+      }
+      if {$nother} { set tabstash($token) $recs_ }
+    }
+  }
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  lassign [wviewer::strips_follow $gs $filled $st] ngs changed
+  if {![llength $changed]} { return $nother }
+  # issue 0194: the selection of every strip survives the rebuild; no range
+  # is folded
+  wviewer::capture_live_view_state $token
+  set view [wviewer::view_take $token]
+  lassign [wviewer::strips_follow [dict get [wviewer::layout_for $token] graphs] $filled $st] ngs changed
+  wviewer::set_graphs $token $ngs
+  wviewer::regenerate $token [wviewer::view_keep $token $view]
+  return [expr {[llength $changed] + $nother}]
 }
 # PURE: strip `G` marked as one whose X axis kind (Log X on or off) the USER
 # set: Graph > Axes... and the command typed by hand (wviewer::axes_write),
@@ -15400,6 +15655,8 @@ proc wviewer::history_step {dir token} {
     if {[info exists ::has_x] && [info commands ::ciw_echo] ne {}} {
       ciw_echo "wviewer: nothing to $dir"
     }
+    # (issue 1971: and the viewer's own status line says so)
+    catch {wviewer::status_note $token [wviewer::step_word $dir none 0]}
     return {}
   }
   if {![wviewer::switch_ctx $token]} { return {} }
@@ -15426,6 +15683,13 @@ proc wviewer::history_step {dir token} {
   }
   set own [wviewer::step_view $view]
   if {[llength $own]} { lappend step $own }
+  # (issue 1971, the reader's L1: the step that goes on the other stack for a
+  # plot step keeps that name, as a fourth word that nothing else reads)
+  set sn_plot [expr {[llength $snap] == 4 && [lindex $snap 3] in {replace plot}}]
+  if {$sn_plot} {
+    if {[llength $step] == 2} { lappend step {} }
+    lappend step plot
+  }
   lappend to($token) $step
   # THE TRACE HIGHLIGHTS GO (doc/claude/specs/wave_trace_hilight.md D4). The set
   # is deliberately NOT in the undo unit -- it is view state, like the plot mode
@@ -15435,9 +15699,116 @@ proc wviewer::history_step {dir token} {
   # trace. Losing a highlight across an undo is a cosmetic annoyance; painting
   # the WRONG trace is a lie. Same call `restore` makes, for the same reason.
   wviewer::wave_hilight_clear_set $token
+  # issue 1971: what the strips show before the step goes in, to tell a press
+  # that showed nothing (wviewer::seen_of)
+  set sn_was {}
+  catch {set sn_was [wviewer::seen_of [dict get [wviewer::layout_for $token] graphs] $view]}
+  set sn_kind [expr {$sn_plot ? {run} : {step}}]
   wviewer::state_apply $token $snap $view
   wviewer::log_action [list wviewer::$dir $token]
+  # A PRESS THAT SHOWS NOTHING SAYS SO in the viewer's status line (issue
+  # 1971, the user's answer of 2026-12-07: "A word in the status line at a
+  # press that shows nothing. The count of presses stays as it is."): the
+  # step of a run's plot that put the same traces back is the usual one. A
+  # press that shows something takes the word of the press before it off.
+  catch {
+    set sn_now [wviewer::seen_of [dict get [wviewer::layout_for $token] graphs] [wviewer::view_take $token]]
+    if {[wviewer::seen_same $sn_was $sn_now]} {
+      wviewer::status_note $token [wviewer::step_word $dir $sn_kind [llength $from($token)]]
+    } else {
+      wviewer::status_note $token {}
+    }
+  }
   return 1
+}
+
+# --- THE WORD OF A PRESS OF `u` OR `U` THAT SHOWS NOTHING (issue 1971) --------
+# PURE: what a designer sees of the strips `gs` with the view `view`
+# (wviewer::view_take) on them: per strip its traces, scales, unit and every
+# other key that is drawn, and the windows its rect shows. The ranges the
+# model stores and the marks nobody sees (who set the X kind, a typed Y) are
+# left out: a strip that stores the window it shows looks like one that is
+# automatic on it.
+proc wviewer::seen_of {gs view} {
+  set out {}
+  set i -1
+  foreach G $gs {
+    incr i
+    if {![catch {dict size $G}]} { set G [dict remove $G x1 x2 y1 y2 xkindby ytyped] }
+    set cur {}
+    set r [lindex $view $i]
+    if {![catch {dict size $r}]} { set cur [wviewer::dget $r cur {}] }
+    lappend out [list $G $cur]
+  }
+  return $out
+}
+# PURE: 1 when two wviewer::seen_of answers are one picture: the same strips,
+# and windows that differ by less than a pixel can show. A strip whose rect
+# answered no numbers on either side is not the same.
+proc wviewer::seen_same {a b} {
+  if {[llength $a] != [llength $b] || ![llength $a]} { return 0 }
+  foreach ea $a eb $b {
+    lassign $ea ga ca
+    lassign $eb gb cb
+    if {$ga ne $gb || [llength $ca] != [llength $cb] || ![llength $ca]} { return 0 }
+    foreach {ka va} $ca {kb vb} $cb {
+      if {$ka ne $kb} { return 0 }
+      if {$va eq $vb} { continue }
+      if {![string is double -strict $va] || ![string is double -strict $vb]} { return 0 }
+      if {abs($va - $vb) > 1e-6 * (abs($va) + abs($vb)) + 1e-30} { return 0 }
+    }
+  }
+  return 1
+}
+# PURE: the sentence. `dir` undo|redo, `what` none (nothing to take), run (the
+# step of a run's plot) or step (any other), `left` the steps still to take
+# that way.
+# SHORT, THE CURE FIRST (the second pass, the reader's M1): the line is one
+# line, the pointer's readout stands behind the word, and a viewer as it
+# opens on a 1366 pixel screen is 683 pixels wide. ONE STEP HAS ONE NAME (the
+# reader's L1): the step of a plot that replaced traces (a run's plot, the
+# plot button's) is the `plot step` in every sentence, also when `U` gives it
+# again and when `u` takes it once more (wviewer::history_step hands the
+# name on with the step).
+proc wviewer::step_word {dir what left} {
+  set k [expr {$dir eq {undo} ? {u} : {U}}]
+  if {$what eq {none}} { return "$k: nothing to $dir" }
+  set name [expr {$what eq {run} ? {plot step} : {that step}}]
+  if {$left > 0} { return "press $k again: $name, no change" }
+  return "no more to $dir: $name, no change"
+}
+# 1 when the text `txt` fits the status label `w` as it is on screen (its
+# font, its padding), also when that cannot be asked. Never throws.
+proc wviewer::status_fits {w txt} {
+  if {[catch {
+    set have [winfo width $w]
+    set f [$w cget -font]
+    set pad [expr {[winfo reqwidth $w] - [font measure $f [$w cget -text]]}]
+    set need [expr {[font measure $f $txt] + $pad}]
+  }]} { return 1 }
+  if {$have <= 1} { return 1 }
+  return [expr {$need <= $have}]
+}
+# PURE: the status line `txt` (wviewer::status_text) with the word `note`
+# behind the plot mode, before the readout of the pointer.
+proc wviewer::status_noted {txt note} {
+  if {$note eq {}} { return $txt }
+  if {[regexp {^(Plot: \S+)(.*)$} $txt -> a b]} { return "$a    $note$b" }
+  return "$txt    $note"
+}
+# Put the word `text` on the status line of `token`, or take it off ({}). It
+# stands until the next press of `u` or `U` that shows something and until
+# the next edit that takes an undo point (wviewer::push_undo). Never throws.
+proc wviewer::status_note {token {text {}}} {
+  variable stnote
+  if {$text eq {}} {
+    if {![info exists stnote($token)]} { return {} }
+    unset stnote($token)
+  } else {
+    set stnote($token) $text
+  }
+  catch {wviewer::status_refresh $token}
+  return $text
 }
 
 # Undo / redo the last viewer model edit (strip reorder, trace move). Optional
@@ -23923,6 +24294,9 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   }
   wviewer::wavehl_remap_apply $token $hlset
   lassign [wviewer::delete_in_graphs $gs $delg $delt] out gone
+  # (issue 1971, the closing pass: a strip a delete leaves with traces of one
+  # unit reads in that unit again, wviewer::units_settle_changed)
+  catch {set out [wviewer::units_settle_changed $gs $out [wviewer::trace_simtype {}]]}
   foreach nm $delm { lappend gone $nm }
   # ONE sweep does both jobs: markers_drop_number REMOVES the record whose
   # number is in `gone` (that is the marker arm) and zeroes every surviving
@@ -25537,6 +25911,17 @@ proc wviewer::status_refresh {token} {
   }
   if {[llength $snap] == 4} { set x [lindex $snap 2]; set y [lindex $snap 3] }
   set txt [wviewer::status_text $m $x $y]
+  # issue 1971: the word of a press of `u` or `U` that showed nothing stands
+  # behind the plot mode until the next edit or press (wviewer::status_note)
+  variable stnote
+  if {[info exists stnote($token)] && $stnote($token) ne {}} {
+    # THE WORD NEVER COSTS THE POINTER'S READOUT (the second pass, the
+    # reader's M1): with the pointer on the plot the two stand on the line
+    # together where they fit, and where they do not the word gives way
+    # while the readout is there. With no readout the word stands alone.
+    set with [wviewer::status_noted $txt $stnote($token)]
+    if {$x eq {} || $y eq {} || [wviewer::status_fits $w $with]} { set txt $with }
+  }
   # only touch Tk when the string actually changed: this runs on every motion
   # event, and a -text configure is not free.
   if {[catch {$w cget -text} cur] || $cur ne $txt} { catch {$w configure -text $txt} }
@@ -26392,6 +26777,9 @@ proc wviewer::apply_range {token gi x1 x2 y1 y2 {how typed}} {
   foreach {k v} [list x1 $x1 x2 $x2 y1 $y1 y2 $y2] {
     if {$v ne {}} { dict set G $k $v }
   }
+  # (issue 1971, the reader's M4: a Y range this command is GIVEN is typed,
+  # as one of Graph > Axes... is: wviewer::ytyped_mark. Not the wheel's pan.)
+  if {$how eq {typed} && ($y1 ne {} || $y2 ne {})} { set G [wviewer::ytyped_mark $G] }
   set gs [lreplace $gs $gi $gi $G]
   set mine {}
   if {$x1 ne {} || $x2 ne {}} { append mine x }
@@ -28918,6 +29306,9 @@ proc wviewer::axes_write {token gi ch {asked {}}} {
     set xk_st {}
     catch {set xk_st [wviewer::trace_simtype {}]}
     if {[dict exists $ch logx]} { set own [wviewer::xkind_user $own $xk_st] }
+    # (issue 1971: a Y range the USER typed is marked as such on the strip,
+    # wviewer::ytyped_mark)
+    if {[dict exists $ch y1] || [dict exists $ch y2]} { set own [wviewer::ytyped_mark $own] }
     set gs [lreplace $gs $gi $gi $own]
     # SHARED X (issue 1930, the user's ruling of 2026-12-06: "X typed in any
     # strip sets the X of every strip that shares it. The strips of its
@@ -30463,6 +30854,7 @@ proc wviewer::axis_scale_graphs {lay gi axis log {simtype {}}} {
 # wviewer::axes_ok). Returns 1 when anything changed, 0 for a no-op/refusal.
 proc wviewer::set_axis_scale {token gi axis log} {
   variable windows
+  variable undo_hist
   if {![dict exists $windows $token]} { return 0 }
   set lay [wviewer::layout_for $token]
   set gs [dict get $lay graphs]
@@ -30475,9 +30867,22 @@ proc wviewer::set_axis_scale {token gi axis log} {
   # the axes whose scale changes are fitted in the new unit (their model range
   # is blanked, so view_keep leaves them out); every other axis keeps its view
   set view [wviewer::view_take $token]
+  # issue 1971 (the user's answer of 2026-12-07: "The menu's choice is an undo
+  # step too"): the point the tick in Graph > Axes... takes
+  # (wviewer::axes_write), the model with no range folded in and beside it the
+  # windows the engine alone knew. `u` gives back the scale and the window the
+  # axis showed, `U` the choice. The choice is a line of the session's log
+  # from here on, so that a log given again counts the steps the session had.
+  catch {
+    set own [wviewer::step_view $view]
+    if {[wviewer::push_undo $token] && [llength $own]} {
+      lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
+    }
+  }
   set lay [wviewer::layout_for $token]
   wviewer::set_graphs $token [wviewer::axis_scale_graphs $lay $gi $axis $log $xk_st]
   wviewer::regenerate $token [wviewer::view_keep $token $view]
+  wviewer::log_action [list wviewer::set_axis_scale $token $gi $axis $log]
   return 1
 }
 
@@ -31644,6 +32049,15 @@ proc wviewer::paste_traces_in_graphs {graphs groups sites colors {kinds {}}} {
       } elseif {[dict exists $D yunit]} {
         set D [dict remove $D yunit]
       }
+    }
+    # issue 1971: a strip that held traces drops its unit for a group copied
+    # from a strip of another unit, as after a plot and as a move does
+    # (wviewer::move_trace_in_graphs). A line without the kinds (a log written
+    # before issue 1945): as before, the unit stays.
+    if {!$was_empty && ![catch {dict size $kd}] && [dict size $kd]
+        && [wviewer::dget $D yunit {}] ne {}
+        && [wviewer::dget $kd yunit {}] ne [dict get $D yunit]} {
+      set D [dict remove $D yunit]
     }
     set graphs [lreplace $graphs $site $site $D]
   }

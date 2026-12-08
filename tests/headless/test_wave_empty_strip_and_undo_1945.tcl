@@ -93,10 +93,10 @@ proc yu {gs} { if {[string match ERR:* $gs]} { return $gs } ; lmap g $gs { wview
 # ============================================================================
 set bode [S traces [list [T a] [T b] [T c]] logx 1 x1 3 x2 6 y1 -1 y2 5 yunit dB]
 set added [S x1 0 x2 9 y1 0 y2 9]
-check "TK1 land_born, what a trace that lands on a strip that EXISTED does to it under the rule of the menus (2): an empty strip nobody has set an axis of takes the kind (1); an empty strip with Log X or Log Y ticked keeps its ticks and takes the unit alone (2); a strip that holds a trace nothing (0); under the older rules (0, 1) nothing, whatever the strip" \
+check "TK1 land_born, what a trace that lands on a strip that EXISTED does to it under the rule of the menus (2): an empty strip nobody has set an axis of takes the kind (1); an empty strip with Log X or Log Y ticked keeps its ticks and takes the unit alone (2); a strip that holds a trace drops its unit for a trace of another unit (3, issue 1971) and nothing else; under the older rules (0, 1) nothing, whatever the strip" \
   [list [lmap g [list [S] $added [S logx 1] [S logy 1] [S traces [list [T k]]] notadict] { pcall {wviewer::land_born 2 $g} }] \
         [lmap k {0 1 {} x} { pcall {wviewer::land_born $k [S]} }]] \
-  {{1 1 2 2 0 0} {0 0 0 0}}
+  {{1 1 2 2 3 0} {0 0 0 0}}
 check "TK2 the card: a trace of a Bode strip (Log X, dB, the powers 3 to 6) moved onto an empty strip nobody set anything on: the strip takes Log X, the unit and the X window of the strip the trace leaves, its Y is fitted, Log Y is not taken" \
   [kvs [pcall {wviewer::move_trace_in_graphs [list $bode $added] 0 1 1 [wviewer::land_born 2 $added]}]] \
   {{1 0 3 6 -1 5 dB} {1 0 3 6 {} {} dB}}
@@ -150,7 +150,10 @@ check "UN2 replace_step_kind, the step u puts back: a step marked by the door of
         [pcall {wviewer::replace_step_kind [list [list $tran] 0 {} replace] [list [dict replace $tran traces [list [T out]]]]}]] \
   [list [list [list [dict replace $tran logx 1]] 0 {} replace] [list [list $tran] 0] [list [list $tran] 0 {} replace]]
 # THE THIRD PASS (the reader's second look, S2 and S3): strip by strip
-set stp [dict replace $tran x1 0 x2 1e-7 y1 0.5 y2 1.5]
+# (issue 1971: the Y range is one the user TYPED, so it carries the mark; a
+# window the strip merely stored is left out of the step, rows YT of
+# test_wave_axis_undo_and_follow_1971)
+set stp [dict replace $tran x1 0 x2 1e-7 y1 0.5 y2 1.5 ytyped {0.5 1.5}]
 set bod [dict replace $tran logx 1 yunit dB]
 check "UN5 the step of a run's plot comes back STRIP BY STRIP: a strip with the same traces, no mark of the user and another kind than on screen keeps the kind and the X window on screen (a typed Y range and a stored X window of the transient: Log X stays, the X is the screen's, the Y range comes back) and reads in the unit on screen; beside it in the same step a strip the user marked keeps its own kind and window; a strip whose traces differ and whose kind is the plot's own for the data in view comes back as it is; in a step with fewer strips than the screen each strip is judged against the strip in its place" \
   [list [kvs [lindex [pcall {wviewer::replace_step_kind [list [list $stp [dict replace $stp xkindby user]] 0 {} replace] [list $bod $bod]}] 0]] \
@@ -164,7 +167,7 @@ set two [dict replace $tran x1 0 x2 1e-7]
 set one [dict replace $two traces [list [T out]]]
 set bz  [dict replace $tran traces [list [T out]] logx 1 x1 3 x2 6]
 check "UN6 no strip is left on the other analysis' X axis: (a) the step holds a linear strip of two traces on the transient's window, the screen (an AC result) one trace on Log X zoomed to the powers 3 to 6: the strip comes back with its two traces on Log X and that window; (b) the step holds a split (two linear strips), the screen one logarithmic strip and an empty one: both come back logarithmic on the screen's window; a strip of the step where the screen has none too; the Y of each as the step holds it" \
-  [list [kvs [lindex [pcall {wviewer::replace_step_kind [list [list [dict replace $two y1 0.5 y2 1.5]] 0 {} replace] [list $bz] ac}] 0]] \
+  [list [kvs [lindex [pcall {wviewer::replace_step_kind [list [list [dict replace $two y1 0.5 y2 1.5 ytyped {0.5 1.5}]] 0 {} replace] [list $bz] ac}] 0]] \
         [kvs [lindex [pcall {wviewer::replace_step_kind [list [list $one [dict replace $one traces [list [T minus]]]] 0 {} replace] [list [dict replace $tran logx 1] [S]] ac}] 0]] \
         [kvs [lindex [pcall {wviewer::replace_step_kind [list [list $one $one] 0 {} replace] [list $bz] ac}] 0]]] \
   {{{1 0 3 6 0.5 1.5 -}} {{1 0 {} {} {} {} -} {1 0 {} {} {} {} -}} {{1 0 3 6 {} {} -} {1 0 3 6 {} {} -}}}
