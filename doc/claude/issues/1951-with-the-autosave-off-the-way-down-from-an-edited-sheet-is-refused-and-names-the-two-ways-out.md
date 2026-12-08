@@ -73,7 +73,7 @@ gone and that file untouched.
 
   Command window:
 
-  `Descend: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) is not this session's: another xschem session is editing this cell and has unsaved edits of its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here. A save here while the other session is open removes its autosave file, and its edits are then lost on its own way back up. Nothing was changed.`
+  `Descend: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) is not this session's: another xschem session is editing this cell and has unsaved edits of its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here. A save here while the other session is open removes its autosave file, and its edits are then in no file. Nothing was changed.`
 
   Followed on the fixture (one process; the other session's part done on the files). The first
   choice: the other session's sheet in the cell's file and its autosave file gone, File > Reload

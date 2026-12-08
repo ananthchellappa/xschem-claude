@@ -98,7 +98,9 @@ to reload?`, buttons `Yes` and `No`) gives the sheet as saved and removes their 
 
 - Without a display File > `Open` asks nothing and loads nothing (as before); the reload rows of
   the suite run on both arms.
-- THE LEVELS ABOVE at the `OK` of a close: a tab one level down below an edited bench, another
+- (Cured by issue 1999, `doc/claude/issues/1999-*.md`: a level above now has a note of what
+  its file is, and the way up shows this window's own sheet. What follows is the state this
+  issue left.) THE LEVELS ABOVE at the `OK` of a close: a tab one level down below an edited bench, another
   session replaces the bench's file, the tab is closed with `OK`: the bench's file is removed
   with the other session's edits in it (`ask_drop_unsaved()` goes by `sch_backup_mine[]`, which
   has no note of what the file is; it needs a note per level, taken where the way down writes

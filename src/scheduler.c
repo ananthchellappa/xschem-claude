@@ -3090,6 +3090,34 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
        * the toolbar's Reload: reload_discard_backup, xschem.tcl). discard_note after the
        * user's Yes, before `xschem reload`; discard_done after it: the file goes only if that
        * reload gave the sheet and the file is still this window's (actions.c). */
+      /* issue 1999: foreign [verb] -> the way down's sentence when the autosave file beside
+       * the current cell is there and is not this window's, while the sheet holds unsaved
+       * edits; nothing otherwise. Reads only. Asked by the product's walks before they write
+       * that file (quiet_walk_refusal, xschem.tcl). */
+      else if(!strcmp(argv[2], "foreign")) {
+        extern int walk_carry_check(const char *verb); /* save.c */
+        if(walk_carry_check(argc > 3 ? argv[3] : "This command")) Tcl_ResetResult(interp);
+        else Tcl_SetResult(interp, (char *)tclgetvar("walk_refused_msg"), TCL_VOLATILE);
+      }
+      /* issue 1999: held <file> -> the bytes this window still holds of the sheet on screen
+       * (kept at the way down, not shown at the way up: level_backup_return(), save.c) are
+       * written into that file, which must not be there yet; 1 when the file holds them, a
+       * sentence otherwise (the name is there, the bytes are another sheet's, nothing is held,
+       * the write failed) */
+      else if(!strcmp(argv[2], "held")) {
+        const char *f = argc > 3 ? argv[3] : "";
+        int r = level_backup_held_write(f);
+        Tcl_ResetResult(interp);
+        if(r == 1) Tcl_SetResult(interp, "1", TCL_STATIC);
+        else if(r == -3) Tcl_AppendResult(interp, "xschem backup held: '", f, "' is there already and was "
+          "not touched. Give the name of a file that is not there yet.", NULL);
+        else if(r == -2) Tcl_AppendResult(interp, "xschem backup held: the bytes this window holds are of '",
+          get_cell_w_ext(xctx->sch_backup_held_for[xctx->currsch], 0), "', not of the sheet on screen: nothing "
+          "was written. Open that sheet in this tab again and type it there.", NULL);
+        else if(r == -1) Tcl_AppendResult(interp, "xschem backup held: this window holds no bytes for the "
+          "sheet on screen.", NULL);
+        else Tcl_AppendResult(interp, "xschem backup held: '", f, "' could not be written.", NULL);
+      }
       else if(!strcmp(argv[2], "discard_note")) discard_backup_note();
       else if(!strcmp(argv[2], "discard_done")) discard_backup_done();
       /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with

@@ -637,6 +637,7 @@ static void free_xschem_data()
   int i;
   window_wait_forget(xctx); /* issue 1963: a wait that ends later writes nothing into it */
   xctx->delete_undo();
+  for(i = 0; i < CADMAXHIER; ++i) level_backup_forget(xctx, i); /* issue 1999 */
   free_simdata();
 
   my_free(_ALLOC_ID_, &xctx->node_table);

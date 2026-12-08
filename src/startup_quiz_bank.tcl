@@ -1008,6 +1008,51 @@ startup_quiz::add discard-removes-autosave {
          && [P_body ::reload_discard_backup {xschem backup discard_done}]
          && [P_body ::action_reload {reload_discard_backup}]}
 }
+# Issue 1999. The topics {Autosave}, {Hierarchy} and {Saving and closing} are full; these two
+# have one of their own.
+startup_quiz::add way-up-other-session-file {
+  type tf  kind myth  topic {Two xschem on one bench}
+  q   {Two xschem sessions have one bench open. You delete a device on it and go down into a
+       block; meanwhile the other session edits the bench. Back up with Ctrl-e, your window
+       shows the other session's edits in place of yours.}
+  ok  false
+  why {The way back up looks at the bench's autosave file before it takes it. A file that
+       was written since you went down is left as it is, your window shows your own bench
+       from the copy it kept at the way down, with its *, and the Command window says so.
+       Yes for that bench at Quit then saves your edit. Only one of the two sessions can
+       keep the cell: save in one of them and File > Reload in the other.}
+  proof {[P_has src/save.c {int level_backup_replaced(int level, const char *cellfile)}]
+         && [P_has src/save.c {void level_backup_note(int level)}]
+         && [P_has src/actions.c {if(theirs) level_backup_return(filename, set_title, theirs);}]
+         && [P_has src/save.c {own unsaved edits, as it left them; they are in no file now.}]}
+}
+startup_quiz::add close-in-block-leaves-other-session-file {
+  type tf  kind shipped  topic {Two xschem on one bench}
+  q   {Two xschem sessions have one bench open, and you are inside a block below it. When the
+       other session has edited the bench since you went down, closing your tab, or No for
+       the bench at Quit, leaves the bench's autosave file where it is.}
+  ok  true
+  why {Your answer drops your own edits of the bench. The autosave file beside it holds the
+       other session's sheet by then, so it stays: a close removes only a file that is
+       still the one this window wrote, for the sheet on screen and for every sheet above
+       it. With nobody else on the bench the file is removed, as before.}
+  proof {[P_has src/save.c {if(!backup_claimed_elsewhere(bak) && level_backup_as_noted(xctx, i, bak))}]
+         && [P_has src/save.c {if(why == 1 && bak[0] && !strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';}]}
+}
+startup_quiz::add other-session-save-keeps-my-bench {
+  type tf  kind shipped  topic {Two xschem on one bench}
+  q   {Another xschem session saves the bench while you are inside a block, with an unsaved
+       edit of your own on that bench. Back up with Ctrl-e, your edit is still on the sheet.}
+  ok  true
+  why {That save removes the bench's autosave file, the only file your edit was in. Your
+       window kept the bench as you left it when it went down: it shows that, with its *,
+       and the Command window says that the file is gone. File > Save then asks first,
+       because the cell on the disk has changed. The same when that file cannot be read.
+       Inside one xschem a second tab's save still gives the first tab the saved cell.}
+  proof {[P_has src/save.c {static void level_backup_removed_here(const char *bak)}]
+         && [P_has src/save.c {if(stat(bak, &sb)) return kept ? 2 : 0;}]
+         && [P_has src/save.c {load_content_from = tmp;}]}
+}
 # Issue 1981. The topics {Hierarchy} and {Windows and tabs} are full.
 startup_quiz::add toggle-view-in-block-new-tab {
   type mc  kind howto  topic {User interface}

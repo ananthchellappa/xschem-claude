@@ -4782,6 +4782,7 @@ int copy_hierarchy_data(const char *from_win_path, const char *to_win_path)
     /* issue 1715: the per-level record of which ancestors left their unsaved edits in a ~ this
      * session wrote travels with the hierarchy, so the new window's go_back restores them too */
     to->sch_backup_mine[i] = from->sch_backup_mine[i];
+    level_backup_copy_to(to, from, i); /* issue 1999: and what each of those files is */
     to->sch_readonly[i] = from->sch_readonly[i]; /* issue 1905: and how each level above was open */
     to->zoom_array[i].x = zoom_array[i].x;
     to->zoom_array[i].y = zoom_array[i].y;
@@ -7115,6 +7116,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
    /* issue 1715: record, for the level being left, whether its unsaved edits are in a ~ THIS
     * session wrote -- go_back() adopts that file on the way up and nothing else. */
    xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine();
+   level_backup_note(xctx->currsch); /* issue 1999: what that file is, and its bytes */
    xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905: go_back() puts it back */
    undo_park_level(filename, set_title & 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */
    xctx->currsch++;
@@ -7337,12 +7339,21 @@ void go_back(int what)
    * and leaves the ~ exactly where it is, neither adopted nor deleted (test_drag_abort_backup_1716 G). */
   {
     int mine = xctx->sch_backup_mine[xctx->currsch];
+    /* issue 1999: the file is looked at before it is taken. One that something else has written
+     * since this window left the level (another xschem on the same cell) is left as it is, and
+     * the window shows its own sheet from the bytes kept at the way down; so it does when the
+     * file is gone without this process' doing, or cannot be read (level_backup_replaced(),
+     * level_backup_return(), save.c, which says so) */
+    int theirs = (mine && !from_embedded_sym) ? level_backup_replaced(xctx->currsch, filename) : 0;
     xctx->sch_backup_mine[xctx->currsch] = 0;  /* consumed: this level is current again */
     /* issue 1951: the file the descend noted as this window's is read whatever the autosave
      * setting says now (load_backup_mine(), save.c) */
-    if(from_embedded_sym || !mine || !load_backup_mine(filename, set_title)) {
+    if(theirs) level_backup_return(filename, set_title, theirs);
+    else if(from_embedded_sym || !mine || !load_backup_mine(filename, set_title)) {
       load_schematic(1, filename, set_title, 1);
     }
+    /* issue 1999: consumed with the mark; bytes that could not be shown stay held */
+    if(!theirs) level_backup_forget(xctx, xctx->currsch);
   }
   undo_park_back(); /* issue 2008: the level's undo list comes back with its sheet, or stays empty */
   /* ISSUE 1905: THE LEVEL COMES BACK IN THE MODE IT WAS LEFT IN. The load above sets the

@@ -430,13 +430,14 @@ vwait ::forever_1978"
     [list [kinds] [saved_has $::TB V1] [saved_has $::BLK R1] [bak_names] [ended $r]] \
     [list {save:blk.sch save:tb.sch} 0 1 {} $END1]
 
-  # issue 1980's Limit (the levels above), read here and not judged: the BENCH's file
-  # replaced by the other xschem while this window is one level down
+  # the levels above (issue 1980's Limit, cured by issue 1999 and judged by its own suite),
+  # read here and not judged: the BENCH's file replaced by the other xschem while this window
+  # is one level down
   fresh ; del V1 ; down x1 ; del R1
   set pid [other_xschem $::TB R1]
   set theirs {} ; catch {set theirs [rbin $TBB]}
   set r [press {no no} {quit_xschem}]
-  puts "note: J1 the BENCH's autosave file written by another xschem while this window is one level down, Quit, No, No: the other xschem's file kept=[kept $TBB $theirs] files=[bak_names] (issue 1980, Limits: the levels above have no note of what the file is)"
+  puts "note: J1 the BENCH's autosave file written by another xschem while this window is one level down, Quit, No, No: the other xschem's file kept=[kept $TBB $theirs] files=[bak_names] (since issue 1999 a level above has a note of what its file is: rows N of tests/headless/test_level_file_of_another_session_1999.tcl)"
   stop_other $pid
 
   if {![file exists /dev/full] || ![file writable /dev/full]} {

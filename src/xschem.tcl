@@ -5622,6 +5622,17 @@ proc quiet_walk_refusal {} {
   # and a device deleted since was back on the sheet, with nothing said (measured through
   # ASE-L's netlist, Create device OP .save file and the PDK's .save command). No answer of 1,
   # no walk: the sentence, before anything moves. What this cannot see is in the issue file.
+  # Issue 1999: A FILE BESIDE THE SHEET THAT IS NOT THIS WINDOW'S IS NOT WRITTEN OVER BY A WALK
+  # EITHER. A bench that came back from this window's own bytes stands beside another xschem
+  # session's autosave file (level_backup_return(), src/save.c); the write below would put this
+  # sheet over that session's unsaved work, where the user's own way down is refused. Refused
+  # here in the same words and with the same cure (`xschem backup foreign`: the sentence of
+  # descend_carry_check(), src/save.c), before anything is written or moves.
+  if {$on} {
+    set theirs {}
+    catch {set theirs [xschem backup foreign {This command}]}
+    if {$theirs ne {}} { return $theirs }
+  }
   set wrote 0
   if {$on} { catch {set wrote [xschem backup write]} }
   set mine 0
@@ -8078,6 +8089,20 @@ proc newwin_restore_unsaved {src} {
   catch { xschem load_backup $src }
 }
 
+# Issue 1999: THE DOORS THAT OPEN A SHEET OR A BLOCK IN A NEW TAB OR WINDOW DO NOT WRITE OVER AN
+# AUTOSAVE FILE THAT IS NOT THIS WINDOW'S. newwin_capture_unsaved writes this sheet's autosave
+# file so that the new window can read it; on a bench that came back from this window's own
+# bytes that file holds another xschem session's sheet (level_backup_return(), src/save.c).
+# Refused before anything is written, asked or opened, with the sentence the way down says
+# there (`xschem backup foreign`). Returns 1 when it refused.
+proc newwin_foreign_refusal {} {
+  set theirs {}
+  catch {set theirs [xschem backup foreign {Open in new window}]}
+  if {$theirs eq {}} { return 0 }
+  newwin_refuse $theirs
+  return 1
+}
+
 # Say WHY a new-window descend did not happen. Held (issue 0248), because the plain
 # status line is clobbered one call later by select.c's "n= x= y= w= h=" info line --
 # the same discipline the C-side descend refusals use (descend_speak, actions.c).
@@ -8209,6 +8234,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
     if {[hi_descend_house_full] && [newwin_shown_elsewhere $f] eq {}} {
       return [newwin_refuse "Open in new window: could not open a new window or tab"]
     }
+    if {[newwin_foreign_refusal]} { return 0 }   ;# issue 1999
     set src_unsaved [newwin_capture_unsaved]
     xschem new_schematic create {} $f
     return 1
@@ -8244,6 +8270,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
   # BEFORE opening the new window, while the source is still the active context, but AFTER
   # the refusals above: `xschem backup write` for an operation that never happened leaves a
   # <cell>~.sch nobody asked for (issue 0256).
+  if {[newwin_foreign_refusal]} { return 0 }   ;# issue 1999
   set src_unsaved [newwin_capture_unsaved]
   # open a new top level in another window / tab
   if {[xschem raw loaded] >= 0} {
@@ -8752,6 +8779,7 @@ proc hi_descend_newwin {instname row dest iter mode} {
   if {!$sure && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
+  if {[newwin_foreign_refusal]} { return 0 }   ;# issue 1999
   set src_unsaved [newwin_capture_unsaved]
 
   # Open the CURRENT (parent) schematic in the new window, then descend -- NOT the
@@ -19311,9 +19339,33 @@ proc hierarchy_carry_saves {action answers latervar} {
       }
     }
     if {$l <= $top} { break }
+    set ::way_up_file {}
     xschem go_back 0                                     ;# answered above: nothing is asked here
     if {[xschem get currsch] >= $l} { return 0 }         ;# the window is busy and did not move
+    if {[way_up_file_lost_stop $action $answers]} { return 0 }   ;# issue 1999
   }
+  return 1
+}
+
+# Issue 1999. THE CLOSE STOPS WHEN A SHEET ANSWERED Yes CAME BACK WITHOUT ITS EDITS. The walk of
+# hierarchy_carry_saves has just gone up to a sheet whose autosave file another xschem session
+# has written since this window went down from it, or has removed, or that cannot be read. The
+# way up leaves that file and shows this window's own sheet from the copy it kept
+# (level_backup_return(), save.c: ::way_up_file is `kept`), and the save that follows writes
+# this window's edits, as answered. Only when the copy could not be read back (`lost`) is the
+# sheet there as saved, with nothing to save: a Yes would end xschem with the edits not on the
+# sheet and the sentence in a window that closes. So the close stops there, on that sheet, and
+# the sentence is put in the alert a stopped close uses. Returns 1 to stop.
+proc way_up_file_lost_stop {action answers} {
+  if {![info exists ::way_up_file] || $::way_up_file ne {lost}} { return 0 }
+  set l [xschem get currsch]
+  if {![dict exists $answers $l] || [dict get $answers $l] ne {yes}} { return 0 }
+  set door [expr {$action eq {quit} ? {Quit} : {Close}}]
+  set msg {}
+  catch {set msg $::way_up_file_msg}
+  catch {ciw_echo "$door: stopped on '[file tail [xschem get schname]]'. It was answered Yes and\
+ there is nothing to save: its unsaved edits are not on the sheet." error}
+  catch {alert_ "$door stopped.\n\n$msg" {}}
   return 1
 }
 

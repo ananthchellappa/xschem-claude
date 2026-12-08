@@ -6930,6 +6930,7 @@ int backup_file_name(char *dest, int destsize, const char *src)
 }
 
 static int backup_claimed_elsewhere(const char *bak);
+static const char *load_content_from = NULL; /* issue 1999, see the read in load_schematic() */
 
 /* ISSUE 1980 -- IS THE FILE STILL THE ONE THIS WINDOW WROTE. A window knew its autosave file by
  * its PATH alone (xctx->backup_owned). Another session that edits the same cell writes the same
@@ -6967,6 +6968,21 @@ static void backup_note_identity(const char *bak)
     c->backup_owned_known = ok;
     if(ok) { c->backup_owned_st = sb; c->backup_owned_nsec = backup_stat_nsec(&sb); }
   }
+  /* issue 1999: and the record of every level above that is carried in this file
+   * (level_backup_note()). A tab of THIS session that writes the file of a sheet another tab
+   * went down from keeps it this session's, as before: that tab's way back up reads it. */
+  for(w = -1; w < MAX_NEW_WINDOWS; ++w) {
+    char other[PATH_MAX];
+    int i;
+    c = (w < 0) ? xctx : ctxs[w];
+    if(!c || (w >= 0 && c == xctx)) continue;
+    for(i = 0; i < c->currsch && i < CADMAXHIER; ++i) {
+      if(!c->sch_backup_mine[i] || !c->sch[i] ||
+         !backup_file_name(other, S(other), c->sch[i]) || strcmp(bak, other)) continue;
+      c->sch_backup_known[i] = ok;
+      if(ok) { c->sch_backup_st[i] = sb; c->sch_backup_nsec[i] = backup_stat_nsec(&sb); }
+    }
+  }
 }
 
 /* 1 when `bak` is on the disk and is the file noted above: nothing has replaced it since */
@@ -6977,6 +6993,171 @@ static int backup_is_as_noted(const char *bak)
   return sb.st_dev == xctx->backup_owned_st.st_dev && sb.st_ino == xctx->backup_owned_st.st_ino &&
          sb.st_size == xctx->backup_owned_st.st_size && sb.st_mtime == xctx->backup_owned_st.st_mtime &&
          backup_stat_nsec(&sb) == xctx->backup_owned_nsec;
+}
+
+/* ISSUE 1999 -- THE SAME QUESTION FOR A LEVEL ABOVE THE SHEET ON SCREEN. A window knew the
+ * autosave file of a level it had gone down from by a mark alone (xctx->sch_backup_mine[]). With
+ * another xschem on the same bench, which writes the same path, the way back up read that
+ * session's sheet as this window's (a Yes then saved it into the cell, in place of this
+ * window's own edit), and a close from inside the block removed that session's file. What the
+ * file IS is now noted for each level where the way down sets the mark: what
+ * backup_owned_st holds, the cell file's time as this window knew it, and the file's bytes,
+ * which are the only copy of this window's sheet once another session has replaced the file.
+ * A file that is no longer the one noted is neither taken (go_back(): level_backup_replaced(),
+ * level_backup_return()) nor removed (ask_drop_unsaved(): level_backup_as_noted()).
+ * One xschem alone is as before: a tab of the same session that writes the path renews the
+ * record (backup_note_identity()), and a file that is gone is a file that is gone. */
+void level_backup_forget(Xschem_ctx *c, int level)
+{
+  if(!c || level < 0 || level >= CADMAXHIER) return;
+  c->sch_backup_known[level] = 0;
+  c->sch_backup_copy_len[level] = 0;
+  if(c->sch_backup_copy[level]) my_free(_ALLOC_ID_, &c->sch_backup_copy[level]);
+  if(c->sch_backup_held_for[level]) my_free(_ALLOC_ID_, &c->sch_backup_held_for[level]);
+}
+
+/* 1 when `bak` is on the disk and is the file noted for that level of context c */
+static int level_backup_as_noted(Xschem_ctx *c, int level, const char *bak)
+{
+  struct stat sb;
+  if(level < 0 || level >= CADMAXHIER || !c->sch_backup_known[level] || stat(bak, &sb)) return 0;
+  return sb.st_dev == c->sch_backup_st[level].st_dev && sb.st_ino == c->sch_backup_st[level].st_ino &&
+         sb.st_size == c->sch_backup_st[level].st_size && sb.st_mtime == c->sch_backup_st[level].st_mtime &&
+         backup_stat_nsec(&sb) == c->sch_backup_nsec[level];
+}
+
+/* The record of the level being left, right after its mark was set (descend_schematic(),
+ * descend_symbol()). The user's own way down has just written the file afresh
+ * (descend_carry_check()), so the note of the sheet on screen is the note of this file. The
+ * bytes are kept only of a file that is that note before and after the read. */
+void level_backup_note(int level)
+{
+  char bak[PATH_MAX];
+  FILE *fd;
+  size_t n, got;
+  int bad;
+
+  if(level < 0 || level >= CADMAXHIER) return;
+  level_backup_forget(xctx, level);
+  if(!xctx->sch_backup_mine[level] || !xctx->sch[level] ||
+     !backup_file_name(bak, S(bak), xctx->sch[level]) || strcmp(bak, xctx->backup_owned)) return;
+  xctx->sch_backup_known[level] = xctx->backup_owned_known;
+  xctx->sch_backup_st[level] = xctx->backup_owned_st;
+  xctx->sch_backup_nsec[level] = xctx->backup_owned_nsec;
+  xctx->sch_backup_cell_time[level] = xctx->time_last_modify;
+  if(!backup_is_as_noted(bak)) return;
+  n = (size_t)xctx->backup_owned_st.st_size;
+  if(!n || !(fd = fopen(bak, "rb"))) return;
+  xctx->sch_backup_copy[level] = my_malloc(_ALLOC_ID_, n);
+  got = fread(xctx->sch_backup_copy[level], 1, n, fd);
+  bad = (got != n || ferror(fd));
+  if(fclose(fd)) bad = 1;
+  if(bad || !backup_is_as_noted(bak)) {
+    my_free(_ALLOC_ID_, &xctx->sch_backup_copy[level]);
+    return;
+  }
+  xctx->sch_backup_copy_len[level] = n;
+}
+
+/* the record travels with the hierarchy into a new tab or window (copy_hierarchy_data()) */
+void level_backup_copy_to(Xschem_ctx *to, Xschem_ctx *from, int level)
+{
+  if(!to || !from || to == from || level < 0 || level >= CADMAXHIER) return;
+  level_backup_forget(to, level);
+  to->sch_backup_known[level] = from->sch_backup_known[level];
+  to->sch_backup_st[level] = from->sch_backup_st[level];
+  to->sch_backup_nsec[level] = from->sch_backup_nsec[level];
+  to->sch_backup_cell_time[level] = from->sch_backup_cell_time[level];
+  if(from->sch_backup_copy[level] && from->sch_backup_copy_len[level]) {
+    to->sch_backup_copy[level] = my_malloc(_ALLOC_ID_, from->sch_backup_copy_len[level]);
+    memcpy(to->sch_backup_copy[level], from->sch_backup_copy[level], from->sch_backup_copy_len[level]);
+    to->sch_backup_copy_len[level] = from->sch_backup_copy_len[level];
+  }
+}
+
+/* For go_back(), asked for the level it returns to before it reads anything. 0: the file is
+ * taken as it always was (a level with no note, or with no bytes kept where bytes are needed).
+ * Otherwise why this window's own bytes are shown in its place (level_backup_return()):
+ *   1  the autosave file is on the disk and is NOT the file this window left there (another
+ *      xschem on the same cell has written it);
+ *   2  it is GONE and this process did not remove it (another xschem saved the cell or closed
+ *      it: its save removes the file by its path), and the bytes are kept. A removal this
+ *      process makes voids the note (level_backup_removed_here()), so one xschem with two tabs
+ *      reads the saved cell there, as it always did;
+ *   3  it is the file noted and cannot be opened for reading, and the bytes are kept (it used
+ *      to come back as an empty sheet with its mark). */
+int level_backup_replaced(int level, const char *cellfile)
+{
+  char bak[PATH_MAX];
+  struct stat sb;
+  FILE *fd;
+  int kept;
+  if(level < 0 || level >= CADMAXHIER || !xctx->sch_backup_known[level]) return 0;
+  if(!cellfile || !backup_file_name(bak, S(bak), cellfile)) return 0;
+  kept = (xctx->sch_backup_copy[level] != NULL);
+  if(stat(bak, &sb)) return kept ? 2 : 0;
+  if(!level_backup_as_noted(xctx, level, bak)) return 1;
+  if((fd = fopen(bak, "r"))) { fclose(fd); return 0; }
+  return kept ? 3 : 0;
+}
+
+/* THIS PROCESS HAS REMOVED THE AUTOSAVE FILE `bak` (a save in a tab, a discard, a clear): the
+ * note every tab or window keeps of it for a level above is void, and so are the bytes. That
+ * tab's way up then finds no file and reads the saved cell, as it always did inside one
+ * xschem; only a file that went without this process' doing brings the kept bytes back
+ * (level_backup_replaced(), reason 2). */
+static void level_backup_removed_here(const char *bak)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  char other[PATH_MAX];
+  int w, i;
+  for(w = -1; w < MAX_NEW_WINDOWS; ++w) {
+    c = (w < 0) ? xctx : ctxs[w];
+    if(!c || (w >= 0 && c == xctx)) continue;
+    for(i = 0; i < c->currsch && i < CADMAXHIER; ++i) {
+      if(!c->sch_backup_mine[i] || !c->sch[i] ||
+         !backup_file_name(other, S(other), c->sch[i]) || strcmp(bak, other)) continue;
+      level_backup_forget(c, i);
+    }
+  }
+}
+
+/* `xschem backup held <file>`: the bytes this window still holds of the sheet on screen, kept
+ * at the way down and not shown at the way up (level_backup_return() could not read them
+ * back), written into a NEW file the user names: a name that is there already is not written
+ * (the cell's own name would replace the cell) and no link is followed. Only the bytes of the
+ * sheet on screen: after another cell was opened in the window the bytes are still that
+ * earlier sheet's, and nothing is written. They stay held until the next way down from this
+ * sheet or the tab's close. 1 written; 0 the write failed; -1 nothing is held here; -2 the
+ * bytes held are another sheet's; -3 the name is there already. */
+int level_backup_held_write(const char *file)
+{
+  FILE *fd;
+  int level = xctx->currsch;
+  int ok;
+  size_t n;
+#ifdef __unix__
+  int d;
+#else
+  struct stat sb;
+#endif
+  if(!file || !file[0] || level < 0 || level >= CADMAXHIER || !xctx->sch_backup_copy[level] ||
+     !xctx->sch_backup_held_for[level]) return -1;
+  if(!xctx->sch[level] || strcmp(xctx->sch_backup_held_for[level], xctx->sch[level])) return -2;
+#ifdef __unix__
+  d = open(file, O_WRONLY | O_CREAT | O_EXCL, 0666);
+  if(d < 0) return errno == EEXIST ? -3 : 0;
+  if(!(fd = fdopen(d, "wb"))) { close(d); return 0; }
+#else
+  if(!stat(file, &sb)) return -3;
+  if(!(fd = fopen(file, "wb"))) return 0;
+#endif
+  n = xctx->sch_backup_copy_len[level];
+  ok = (fwrite(xctx->sch_backup_copy[level], 1, n, fd) == n);
+  if(ferror(fd)) ok = 0;
+  if(fclose(fd)) ok = 0;
+  return ok;
 }
 
 /* Autosave: write the current schematic content to its "~" backup file WITHOUT
@@ -7271,6 +7452,7 @@ void remove_backup(void)
   if(!name || !name[0]) return;
   if(!backup_file_name(bak, S(bak), name)) return;
   xunlink(bak);
+  level_backup_removed_here(bak); /* issue 1999 */
   backup_part_sweep(bak); /* issue 1958: and what a killed process left beside it */
   /* only that path stops being ours -- a backup we wrote for a DIFFERENT cell
    * (an ancestor level, or the untitled buffer we edited before opening this one)
@@ -7304,7 +7486,11 @@ void remove_backup_file_if_owned(const char *bak)
    * up its claim, the file stays for the other one (backup_claimed_elsewhere(), below).
    * Issue 1980: nor a file that something else has replaced since this session wrote it
    * (backup_is_as_noted(), above): another session's edits are in it. The claim is given up. */
-  if(!backup_claimed_elsewhere(bak) && backup_is_as_noted(bak)) { xunlink(bak); backup_part_sweep(bak); }
+  if(!backup_claimed_elsewhere(bak) && backup_is_as_noted(bak)) {
+    xunlink(bak);
+    level_backup_removed_here(bak); /* issue 1999 */
+    backup_part_sweep(bak);
+  }
   xctx->backup_owned[0] = '\0';
 }
 
@@ -7356,6 +7542,7 @@ void drop_owned_backup(void)
    * (backup_is_as_noted()): another session's edits are in it. The claim is given up. */
   if(backup_is_as_noted(xctx->backup_owned)) {
     xunlink(xctx->backup_owned);
+    level_backup_removed_here(xctx->backup_owned); /* issue 1999 */
     backup_part_sweep(xctx->backup_owned); /* issue 1958 */
   }
   xctx->backup_owned[0] = '\0';
@@ -7459,6 +7646,136 @@ int load_backup_mine(const char *cellfile, int set_title)
   return load_backup_as_1(cellfile, set_title, 1);
 }
 
+/* ISSUE 1999: THE WAY BACK UP TO A LEVEL WHOSE AUTOSAVE FILE IS NOT THERE TO BE TAKEN
+ * (level_backup_replaced() answered `why`: 1 another xschem has written it, 2 it is gone and
+ * this process did not remove it, 3 it cannot be read). The file, where there is one, is left
+ * exactly as it is. With why 1 the claim on its path is given up, so that no discard of this
+ * window removes it and neither a way down nor a walk from here writes over it unasked
+ * (descend_carry_check() and quiet_walk_refusal refuse: "foreign-autosave-file"). What the
+ * window shows is its OWN sheet, as it left it, from the bytes kept at the way down: they go
+ * into a file of the session's temporary folder (open_tmpfile(); nothing is made beside the
+ * cell), load_schematic() reads the sheet's content from there under the cell's own name and
+ * folder (load_content_from), and the file is removed at once. The sheet comes back flagged,
+ * and NOTHING is written: xctx->backup_ahead says the sheet is in no file. The cell file's
+ * time is the one this window knew, so a save here asks first when another session has saved
+ * the cell meanwhile.
+ * When the bytes cannot be read back (the temporary folder takes no file) the cell is read as
+ * saved, the bytes STAY held for this sheet (`xschem backup held <file>` writes them out;
+ * until the next way down from it or the tab's close), and the sentence says so. When no
+ * bytes were kept (why 1 only: a level left with the autosave off whose file was already
+ * another session's), the cell is read as saved and the sentence says the edits are gone.
+ * Says one sentence either way: whole to the Command window and ::way_up_file_msg, a short form
+ * on the status line (::way_up_file_brief); ::way_up_file is `kept` or `lost` (the close's
+ * walk stops at `lost`: way_up_file_lost_stop, xschem.tcl). No box, for a hand and for a
+ * script alike. Returns 1 when this window's sheet is shown. */
+int level_backup_return(const char *cellfile, int set_title, int why)
+{
+  char bak[PATH_MAX];
+  char tmp[PATH_MAX];
+  char cell[PATH_MAX];
+  char bakcell[PATH_MAX];
+  char msg[3 * PATH_MAX + 1600];
+  char brief[PATH_MAX + 300];
+  const char *what;   /* what was found, for the whole sentence */
+  const char *swhat;  /* ...and for the status line */
+  char *tmpname = NULL;
+  FILE *fd;
+  int level = xctx->currsch;
+  int ok = 0;
+  int held = (level >= 0 && level < CADMAXHIER && xctx->sch_backup_copy[level] != NULL);
+
+  if(!cellfile || !backup_file_name(bak, S(bak), cellfile)) bak[0] = '\0';
+  if(why == 1 && bak[0] && !strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
+  tmp[0] = '\0';
+  if(level >= 0 && level < CADMAXHIER && xctx->sch_backup_copy[level] &&
+     (fd = open_tmpfile("xschem_level_", ".sch", &tmpname))) {
+    size_t n = xctx->sch_backup_copy_len[level];
+    my_strncpy(tmp, tmpname, S(tmp));
+    ok = (fwrite(xctx->sch_backup_copy[level], 1, n, fd) == n);
+    if(ferror(fd)) ok = 0;
+    if(fflush(fd)) ok = 0;
+    if(fclose(fd)) ok = 0;
+    if(ok) {
+      annot_show_backup_load(1);
+      load_content_from = tmp;
+      ok = load_schematic(1, cellfile, set_title, 0);
+      load_content_from = NULL;
+      annot_show_backup_load(0);
+    }
+    xunlink(tmp);
+  }
+  if(ok) {
+    int save_no_autosave = xctx->no_autosave;
+    xctx->time_last_modify = xctx->sch_backup_cell_time[level];
+    xctx->readonly = 0;   /* it held unsaved edits when it was left; go_back() gives a mode back */
+    xctx->no_autosave = 1; /* flagged, and nothing written at this moment */
+    set_modify(1);
+    xctx->no_autosave = save_no_autosave;
+    xctx->backup_ahead = 1;
+    level_backup_forget(xctx, level); /* shown: consumed */
+  } else {
+    load_schematic(1, cellfile, set_title, 1);
+    if(level >= 0 && level < CADMAXHIER) xctx->sch_backup_known[level] = 0; /* the bytes stay */
+    if(held) my_strdup2(_ALLOC_ID_, &xctx->sch_backup_held_for[level], cellfile); /* ...and whose they are */
+  }
+  my_strncpy(cell, get_cell_w_ext(cellfile, 0), S(cell));
+  my_strncpy(bakcell, bak[0] ? get_cell_w_ext(bak, 0) : "", S(bakcell));
+  if(why == 2) {
+    what = "is gone, and this xschem did not remove it: most likely another xschem session that has "
+           "this cell open has saved it or closed it";
+    swhat = "is gone";
+  } else if(why == 3) {
+    what = "could not be read";
+    swhat = "cannot be read";
+  } else {
+    what = "is no longer the file this window wrote when it went down: something else has written it "
+           "since, most likely another xschem session that is editing this cell, and then that session's "
+           "unsaved edits are in it. That file was left as it is";
+    swhat = "is not this window's";
+  }
+  if(ok) {
+    my_snprintf(brief, S(brief), "'%s' shows this window's own edits; its autosave file %s "
+      "(see the Command window).", cell, swhat);
+    if(why == 1) {
+      my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This window shows '%s' with its "
+        "own unsaved edits, as it left them; they are in no file now. Only one of the two sessions can keep "
+        "the cell: no order of saving keeps both sessions' edits in the file. Either save in the other "
+        "session and take its sheet here (File > Reload, which gives up this window's edits), or close the "
+        "other session without saving and then File > Save here. While the other session is open, a save "
+        "here removes its autosave file and an edit here is written over it.", cell, bakcell, what, cell);
+    } else {
+      my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This window shows '%s' with its "
+        "own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save "
+        "writes them into the cell (it asks first when the cell on the disk has changed since this window "
+        "read it); File > Reload gives them up and shows the cell as it is on the disk.",
+        cell, bakcell, what, cell);
+    }
+  } else if(held) {
+    my_snprintf(brief, S(brief), "'%s' is shown as saved: this window's unsaved edits of it are not "
+      "on the sheet (see the Command window).", cell);
+    my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This window's unsaved edits of "
+      "'%s' are in a copy it kept, and that copy could not be read back through the temporary folder "
+      "(%s): the sheet is shown as saved, without them. This window still holds them until it goes down "
+      "from this sheet again or is closed: type  xschem backup held <file>  in the Command window to "
+      "write them into a new file of that name, which File > Open then shows.",
+      cell, bakcell, what, cell, tclgetvar("XSCHEM_TMP_DIR") ? tclgetvar("XSCHEM_TMP_DIR") : "");
+  } else {
+    my_snprintf(brief, S(brief), "'%s' is shown as saved: this window's unsaved edits of it are gone "
+      "(see the Command window).", cell);
+    my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This window's unsaved edits of "
+      "'%s' were in the file it wrote, and it kept no copy of them: the sheet is shown as saved, without "
+      "them, and they have to be made again. Only one of the two sessions can keep the cell: either save "
+      "in the other session and File > Reload here before editing, or close the other session first.",
+      cell, bakcell, what, cell);
+  }
+  statusmsg_hold(brief, 1);
+  tclsetvar("way_up_file", ok ? "kept" : "lost");
+  tclsetvar("way_up_file_msg", msg);
+  tclsetvar("way_up_file_brief", brief);
+  if(has_x) tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::way_up_file_msg error}");
+  return ok;
+}
+
 /* ISSUES 1951 AND 1952: MAY THE USER'S OWN WAY DOWN LEAVE THIS SHEET? Going down throws the sheet
  * away and the way up reads it again; the one thing that brings unsaved edits back is the sheet's
  * autosave file. So before descend_schematic() (the titled forms: Ctrl-x, `e`, the menu and
@@ -7491,7 +7808,11 @@ int load_backup_mine(const char *cellfile, int set_title)
  * which have quiet_walk_refusal, src/xschem.tcl) nor by a form that sets bit 8 of set_title
  * (ase::hier_redescend, the way home of ASE-L's own trip, which has ase::with_design_current's
  * gate): those behave as before. Returns 1 when the sheet may be left. */
-int descend_carry_check(const char *verb)
+/* issue 1999: walk = 1 asks for a walk of the product (quiet_walk_refusal, xschem.tcl: `xschem
+ * backup foreign`): only the case of a file that is not this window's is looked at, nothing
+ * is written, and the sentence is left in ::walk_refused_msg for the walk's door to say (not
+ * said here, no status line, no token). */
+static int carry_check(const char *verb, int walk)
 {
   char bak[PATH_MAX];
   char msg[3 * PATH_MAX + 1200];
@@ -7513,6 +7834,7 @@ int descend_carry_check(const char *verb)
   have = backup_file_name(bak, S(bak), name);
   exists = have && !stat(bak, &sb);
   mine = have && !strcmp(bak, xctx->backup_owned);
+  if(walk && !(on && exists && !mine)) return 1;
   my_strncpy(cell, get_cell_w_ext(name, 0), S(cell));
   my_strncpy(bakcell, have ? get_cell_w_ext(bak, 0) : "", S(bakcell));
   /* REPAIR PASS (the second reader's M2, L2): A WAY OUT IS NAMED ONLY WHERE IT WORKS. File > Save
@@ -7549,8 +7871,8 @@ int descend_carry_check(const char *verb)
         "its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' "
         "edits in the file. Either save in the other session and take its sheet here (File > Reload, which "
         "gives up this window's edits), or close the other session without saving and then %s here. A "
-        "save here while the other session is open removes its autosave file, and its edits are then lost "
-        "on its own way back up. Nothing was changed.", verb, cell, bakcell, save_way);
+        "save here while the other session is open removes its autosave file, and its edits are then in no "
+        "file. Nothing was changed.", verb, cell, bakcell, save_way);
     } else {
       if(write_backup_leaving()) return 1; /* issue 1956: without what is in hand */
       code = "autosave-write-failed";
@@ -7588,11 +7910,31 @@ int descend_carry_check(const char *verb)
    * sentences up to its first way out. The whole sentence goes to the Command window. Rows P* of
    * tests/headless/test_descend_refused_without_autosave_1951.tcl measure the short forms against
    * the line in pixels. */
+  if(walk) {
+    tclsetvar("walk_refused_msg", msg);
+    return 0;
+  }
   descend_set_error(code, NULL, brief, 1);
   tclsetvar("descend_refused_msg", msg);
   tclsetvar("descend_refused_brief", brief);
   if(has_x) tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::descend_refused_msg error}");
   return 0;
+}
+
+int descend_carry_check(const char *verb)
+{
+  return carry_check(verb, 0);
+}
+
+/* ISSUE 1999: MAY A WALK OF THE PRODUCT WRITE THIS SHEET'S AUTOSAVE FILE? Not when a file is
+ * beside the cell that is not this window's (the sheet came back from this window's own bytes
+ * with another xschem's sheet in that file, level_backup_return(); or another session's file
+ * was found there): the walk's own write (`xschem backup write`) would go over that session's
+ * unsaved work, where the user's own way down is refused. Returns 1 when it may; 0 with the
+ * way down's sentence in ::walk_refused_msg. Writes nothing. */
+int walk_carry_check(const char *verb)
+{
+  return carry_check(verb, 1);
 }
 
 /* Return 1 if the current hierarchy has unsaved edits the user must be warned about
@@ -7797,16 +8139,27 @@ int ask_drop_unsaved(void)
   if(ok && xctx == asked) {
     for(i = 0; i < xctx->currsch; ++i) {
       if(named[i] && backup_file_name(bak, S(bak), xctx->sch[i])) {
-        if(!backup_claimed_elsewhere(bak)) { xunlink(bak); backup_part_sweep(bak); }
+        /* issue 1999: a level above as the level on screen below: not a file that something
+         * else has replaced since this window left the level (level_backup_as_noted()) */
+        if(!backup_claimed_elsewhere(bak) && level_backup_as_noted(xctx, i, bak)) {
+          xunlink(bak);
+          level_backup_removed_here(bak);
+          backup_part_sweep(bak);
+        }
         if(!strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
         xctx->sch_backup_mine[i] = 0;
+        level_backup_forget(xctx, i);
       }
     }
     if(named_cur && xctx->sch[xctx->currsch] &&
        backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]) && !strcmp(bak, xctx->backup_owned)) {
       /* issue 1980: the level on screen, as remove_backup_file_if_owned(): not a file that
        * something else has replaced since this session wrote it (backup_is_as_noted()) */
-      if(!backup_claimed_elsewhere(bak) && backup_is_as_noted(bak)) { xunlink(bak); backup_part_sweep(bak); }
+      if(!backup_claimed_elsewhere(bak) && backup_is_as_noted(bak)) {
+        xunlink(bak);
+        level_backup_removed_here(bak); /* issue 1999 */
+        backup_part_sweep(bak);
+      }
       xctx->backup_owned[0] = '\0';
     }
   }
@@ -8327,7 +8680,10 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
         my_free(_ALLOC_ID_, &cmd);
       } else fd = NULL;
     }
-    else fd=my_fopen(name,fopen_read_mode);
+    /* issue 1999: the sheet's bytes may come from another file than the one it is named after
+     * (level_backup_return(): the bytes this window kept of a level above). Name, folder, mode
+     * and time are the cell's; only the read is from that file */
+    else fd=my_fopen(load_content_from ? load_content_from : name,fopen_read_mode);
     if( fd == NULL) {
       size_t len;
       ret = 0;
@@ -10796,6 +11152,7 @@ int descend_symbol(void)
     remove_symbols(); /* must follow save (if) embedded */
     /* load_symbol(name_embedded); */
     xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine(); /* issue 1715, see go_back() */
+    level_backup_note(xctx->currsch); /* issue 1999: what that file is, and its bytes */
     xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     undo_park_level(NULL, 0); /* issue 2008: an embedded symbol's way back changes the sheet: the list is emptied */
     ++xctx->currsch; /* increment level counter */
@@ -10826,6 +11183,7 @@ int descend_symbol(void)
     }
     dbg(1, "descend_symbol(): name=%s, sympath=%s, dirname=%s\n", name, sympath, xctx->current_dirname);
     xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine(); /* issue 1715, see go_back() */
+    level_backup_note(xctx->currsch); /* issue 1999: what that file is, and its bytes */
     xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     undo_park_level(sympath, 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */
     ++xctx->currsch; /* increment level counter */

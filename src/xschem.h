@@ -1985,6 +1985,21 @@ typedef struct {
                    * first step (push_undo(), mem_push_undo()). A quiet way down
                    * (`xschem descend <n> 0`) keeps the list of the sheet above in the window: such a
                    * list is never put aside for the level shown (undo_park_level()). */
+  /* ISSUE 1999: WHAT THE FILE OF LEVEL i WAS WHEN THIS WINDOW LEFT THE LEVEL (level_backup_note(),
+   * save.c, called where sch_backup_mine[] is set): what backup_owned_st holds for the sheet
+   * on screen (device, inode, size, time), and the file's bytes. Another xschem
+   * that edits the same cell writes the same path; a file that is no longer this is neither
+   * taken by the way back up nor removed by a close (level_backup_replaced(),
+   * level_backup_as_noted()), and the way back up shows this window's own sheet from the bytes
+   * (level_backup_return()); so it does when the file is gone without this process' doing, or
+   * cannot be read. Freed with the context (level_backup_forget()). */
+  struct stat sch_backup_st[CADMAXHIER];
+  long sch_backup_nsec[CADMAXHIER];
+  int sch_backup_known[CADMAXHIER];   /* 1 while sch_backup_st[i] is of that file */
+  char *sch_backup_copy[CADMAXHIER];  /* the file's bytes as this window left it, or NULL */
+  size_t sch_backup_copy_len[CADMAXHIER];
+  time_t sch_backup_cell_time[CADMAXHIER]; /* the cell file's time as this window knew it then */
+  char *sch_backup_held_for[CADMAXHIER]; /* the cell whose bytes stayed held here (not shown at the way up) */
   int sch_readonly[CADMAXHIER]; /* ISSUE 1905: the read-only state of level i at the moment it was descended
                                  * FROM. go_back() reloads the level it returns to, and the load sets the
                                  * flag from the file's writability alone, which made a sheet that had been
@@ -3937,6 +3952,13 @@ extern void remove_backup_if_owned(void);
 extern void remove_backup_file_if_owned(const char *bak); /* issue 1980: the same for a file noted before a load (save.c) */
 extern void drop_owned_backup(void);
 extern int level_backup_is_mine(void);
+/* issue 1999 (save.c): the record of a level above, taken at the way down */
+extern void level_backup_note(int level);
+extern void level_backup_forget(Xschem_ctx *c, int level);
+extern void level_backup_copy_to(Xschem_ctx *to, Xschem_ctx *from, int level);
+extern int level_backup_replaced(int level, const char *cellfile);
+extern int level_backup_return(const char *cellfile, int set_title, int why);
+extern int level_backup_held_write(const char *file);
 extern int load_backup_as(const char *cellfile, int set_title);
 extern int load_backup_mine(const char *cellfile, int set_title); /* issue 1951: go_back()'s, whatever the setting */
 extern int descend_carry_check(const char *verb); /* issues 1951, 1952: 1 = the sheet may be left */
