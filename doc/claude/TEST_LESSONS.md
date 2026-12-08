@@ -392,6 +392,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one-shot verb**: `xschem copy_objects <dx> <dy>` writes `.selection.sch` and removes it
   in the same call (issue 1923). A row about "the file is still there" writes the file
   itself, says in its name what it stands for, and removes it afterwards.
+- **A stand-in simulator that outlives xschem is ended by its own next line of output**:
+  its output is a pipe to xschem, and a write after xschem has gone ends it (issue 1964:
+  a row that reads "the simulator is still there" failed twice on a loaded machine, by
+  that reading, which was not seen directly; the rows that read "the simulator was ended"
+  could have passed for the same reason). The
+  stand-in writes everything it has to say BEFORE the mark the row waits for, and nothing
+  while it is held. The same for the process id a row reads: written before the count the
+  row polls, or the row reads the previous run's id (a process that is long gone).
 
 ## 2. Text scans, names and Tcl parse traps
 

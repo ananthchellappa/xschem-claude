@@ -3555,10 +3555,13 @@ Values:
       set ec7 [ase::wait $id7]
       update
       check_true "W7 nonzero exit after Stop" [expr {$ec7 != 0}]
-      check "W7 status light red after Stop" \
-        [$top.status.stat cget -background] red
-      check "W7 status text Error after Stop" \
-        [$top.status.stat cget -text] {Status: Error}
+      ## issue 1964: a run that Simulation > Stop ended reads stopped, not failed
+      ## (these two rows read `red` and `Status: Error` until then)
+      check "W7 status light on the panel's own colour after Stop, not red (issue 1964)" \
+        [list [$top.status.stat cget -background] [expr {[$top.status.stat cget -background] eq {red}}]] \
+        [list $::ase::ui::idlebg($key) 0]
+      check "W7 status text Stopped after Stop (issue 1964)" \
+        [$top.status.stat cget -text] {Status: Stopped}
       check_true "W7 execute pipe cleaned up" \
         [expr {![info exists ::execute(pipe,$id7)]}]
       # back to the op-only saved state

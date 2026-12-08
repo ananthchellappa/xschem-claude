@@ -3398,6 +3398,10 @@ extern int window_close_refused(Xschem_ctx *ctx);      /* 1: ctx is inside a wal
 extern void window_walk_begin(void);                    /* the current window is inside a hierarchy walk (issue 1924) */
 extern void window_walk_end(void);                      /* the walk begun last has ended, in the window it began in */
 extern int windows_in_walk(void);                       /* how many windows are inside a walk */
+extern const char *exit_kill_get(void);                 /* that list as text (`xschem get exit_kill_pids`) */
+extern void exit_kill_set(const char *list);            /* the process ids a signal that ends xschem ends too (issue 1964, main.c) */
+extern int window_wait_mark(void);                      /* the current window is busy for a wait: a token, 0 when not raised (issue 1963) */
+extern int window_wait_unmark(int tok);                 /* the wait has ended: lowered on the window of the token, 1; 0 when that window is gone */
 extern void windows_redraw_owed(void);                  /* the redraws refused while a window was busy (issue 1924) */
 extern const char *main_window_ctx_path(void);          /* the context the main window shows: .drw, or its tab in front (issue 1720) */
 /* Adaptive net-highlight tick bounds (ms): floor caps the wake rate near a blink edge; the

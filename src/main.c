@@ -26,6 +26,87 @@
 #endif
 #include <locale.h>
 
+/* THE PROCESSES THAT END WITH XSCHEM (issue 1964).
+ * The simulator of a campaign's point that is under way. The Tcl side keeps the list
+ * (exit_kill_add, exit_kill_forget, exit_kill_tell in xschem.tcl) and tells it here with
+ * `xschem set exit_kill_pids <list>`; `xschem get exit_kill_pids` reads it back.
+ *
+ * NOTHING IS SIGNALLED THAT IS NOT, AT THAT MOMENT, A PROCESS THIS XSCHEM STARTED AND HAS NOT
+ * YET REAPED (the second reading of the first cut: a number stayed listed after its simulator
+ * had been reaped, a later unrelated process was given the same number, and `kill <xschem>`
+ * killed it). Two things hold that, and either alone would:
+ *  1. A number leaves the list BEFORE its process is reaped: execute_fileevent calls
+ *     exit_kill_forget just before it closes the pipe, which is where Tcl reaps the process.
+ *     xwin_exit() empties the list at the orderly end.
+ *  2. exit_kill_now() asks waitpid(pid, WNOHANG) before it signals, and signals only on the
+ *     answer 0. That answer is given only for a child of THIS process that has not ended and
+ *     has not been reaped. A number xschem has reaped, and a number that belongs to a process
+ *     xschem did not start, answer -1 (ECHILD). A child that has ended and is not yet reaped
+ *     answers its own number and is not signalled. While a child is not reaped the system
+ *     gives its number to nobody else, so a number that passes is the process that was listed.
+ * waitpid() and kill() are both on POSIX's list of what a signal handler may call; nothing
+ * else is called here. A status taken by this waitpid() is not missed: xschem ends on the
+ * next lines of the handler. Nothing can be done after SIGKILL. */
+#define EXIT_KILL_MAX 16
+static volatile long exit_kill_pid[EXIT_KILL_MAX];
+
+void exit_kill_set(const char *list)
+{
+  int i = 0;
+  char *end;
+  long v;
+
+  while(list && *list && i < EXIT_KILL_MAX) {
+    v = strtol(list, &end, 10);
+    if(end == list) break;
+    if(v > 1) exit_kill_pid[i++] = v; /* never 0, 1 or a negative number: those name groups */
+    list = end;
+  }
+  for(; i < EXIT_KILL_MAX; ++i) exit_kill_pid[i] = 0;
+}
+
+/* the list as text, for a row */
+const char *exit_kill_get(void)
+{
+  static char s[EXIT_KILL_MAX * 24 + 1];
+  int i;
+  size_t n;
+
+  s[0] = '\0';
+  for(i = 0; i < EXIT_KILL_MAX; ++i) {
+    if(exit_kill_pid[i] > 1) {
+      n = strlen(s);
+      sprintf(s + n, n ? " %ld" : "%ld", (long)exit_kill_pid[i]);
+    }
+  }
+  return s;
+}
+
+static void exit_kill_now(void)
+{
+  #ifdef __unix__
+  int i, st;
+  pid_t p;
+
+  for(i = 0; i < EXIT_KILL_MAX; ++i) {
+    p = (pid_t)exit_kill_pid[i];
+    exit_kill_pid[i] = 0;
+    if(p > 1 && waitpid(p, &st, WNOHANG) == 0) kill(p, SIGKILL);
+  }
+  #endif
+}
+
+#ifdef __unix__
+/* a hang-up (the terminal xschem was started from is closed): the point's simulator is ended
+ * as above, and xschem then ends as it always did at a hang-up (the default action) */
+static void hup_handler(int s)
+{
+  exit_kill_now();
+  signal(s, SIG_DFL);
+  raise(s);
+}
+#endif
+
 /* can not install a child handler as the tcl-tk toolkit probably already uses it */
 /* #define HANDLE_SIGCHLD */
 
@@ -37,6 +118,7 @@ static void sig_handler(int s){
     fprintf(errfp, "Use 'exit' to close the program\n");
     return;
   }
+  exit_kill_now(); /* issue 1964: the simulator of a campaign's point does not outlive xschem */
 
   /* A window that has pushed nothing yet has no undo directory (undo_dirname is NULL until
    * the first push_undo(), see init_undo() in save.c): there is nothing to keep, so no
@@ -88,6 +170,10 @@ int main(int argc, char **argv)
   signal(SIGILL, sig_handler);
   signal(SIGTERM, sig_handler);
   signal(SIGFPE, sig_handler);
+  #ifdef __unix__
+  /* issue 1964: see hup_handler(). Not where a hang-up is ignored (xschem started with nohup) */
+  if(signal(SIGHUP, hup_handler) == SIG_IGN) signal(SIGHUP, SIG_IGN);
+  #endif
 
   #ifdef HANDLE_SIGCHLD
   signal(SIGCHLD, child_handler); /* avoid zombies 20180925 --> conflicts with tcl exec */

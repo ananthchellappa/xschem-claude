@@ -238,6 +238,38 @@ proc set_ne { var val } {
 #   execute(status,last)  : the status argument as was given when calling proc execute
 #   execute(exitcode,last): exit code of last finished process
 #
+# THE PROCESSES THAT END WITH XSCHEM (issue 1964): the simulator of a campaign's
+# point under way, by execute id (ase::campaign_live_point adds it). The engine
+# is told the process ids (`xschem set exit_kill_pids`, main.c) and a signal that
+# ends xschem ends them. AN ID IS FORGOTTEN BEFORE ITS PROCESS IS REAPED:
+# execute_fileevent calls exit_kill_forget just before it closes the pipe, so the
+# engine's list never names a process xschem has reaped (a number the system may
+# give to another process). exit_kill_tell also drops every id whose pipe is gone.
+array set exit_kill {}
+proc exit_kill_tell {} {
+  global exit_kill execute
+  set l {}
+  foreach id [array names exit_kill] {
+    if {![info exists execute(pipe,$id)]} { unset exit_kill($id) ; continue }
+    foreach p $exit_kill($id) { lappend l $p }
+  }
+  xschem set exit_kill_pids $l
+  return $l
+}
+proc exit_kill_add {id} {
+  global exit_kill execute
+  if {![info exists execute(pipe,$id)]} { return [exit_kill_tell] }
+  set exit_kill($id) [pid $execute(pipe,$id)]
+  return [exit_kill_tell]
+}
+proc exit_kill_forget {id} {
+  global exit_kill
+  if {![info exists exit_kill($id)]} { return 0 }
+  unset exit_kill($id)
+  exit_kill_tell
+  return 1
+}
+
 # execute service function
 proc execute_fileevent {id} {
   global execute OS has_x errorCode
@@ -272,6 +304,12 @@ proc execute_fileevent {id} {
       # occur before process ends and following close blocks until process terminates.
       if {$finished} {fconfigure $execute(pipe,$id) -blocking 1}
       set exit_status 0
+      ## issue 1964: the close below is where the process is reaped; its number
+      ## leaves the list of what ends with xschem first (exit_kill_forget)
+      catch {exit_kill_forget $id}
+      ## issue 1964: 1 when the process ended BY ITSELF (its own exit code), 0 when
+      ## something ended it (a signal: Stop); handed on as execute(ownexit,last)
+      set own_exit 1
       set catch_return [eval catch [list {close $execute(pipe,$id)} err] ]
       # puts "catch_return=$catch_return"
       if {$catch_return} {
@@ -283,6 +321,7 @@ proc execute_fileevent {id} {
           # puts "exit_status=$exit_status"
         } else {
           set exit_status  $catch_return
+          set own_exit 0
         }
         if {$exit_status != 0} {
           if {$report} {viewdata "Failed: $execute(cmd,$id)\nstderr:\n$err\ndata:\n$execute(data,$id)"}
@@ -294,6 +333,7 @@ proc execute_fileevent {id} {
       }
       set execute(exitcode,last) $exit_status
       set execute(exitcode,$id) $exit_status
+      set execute(ownexit,last) $own_exit
       set execute(cmd,last) $execute(cmd,$id)
       set execute(win_path,last) $execute(win_path,$id)
       set execute(data,last) $execute(data,$id)
@@ -331,9 +371,11 @@ proc execute_wait {status args} {
   if {$id == -1} {
     return -1
   }
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  ## issue 1963: the mark comes off the window it was put on, whatever window
+  ## is current when the wait ends (`xschem wait_mark`, xinit.c)
+  set waitmark [xschem wait_mark]
   vwait execute(pipe,$id)
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $waitmark
   return $id
 }
 
@@ -4884,8 +4926,16 @@ proc simconf_close {} {
   if {![simconf_have_tk]} { return 0 }
   if {![winfo exists .sim]} { return 0 }
   destroy .sim
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  ## issue 1963: the mark comes off the window simconf put it on (the form holds
+  ## no grab, so another tab can be current by now)
+  simconf_unmark
   return 1
+}
+proc simconf_unmark {} {
+  if {[info exists ::simconf_waitmark]} {
+    xschem wait_unmark $::simconf_waitmark
+    unset ::simconf_waitmark
+  }
 }
 
 # CANCEL MEANS CANCEL. Window first, then the array, then the file -- see the
@@ -4980,9 +5030,10 @@ proc simconf {{keepsnap 0}} {
 
   if {[winfo exists .sim]} {
     destroy .sim
-    xschem set semaphore [expr {[xschem get semaphore] -1}]
+    simconf_unmark
   }
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  simconf_unmark   ;# issue 1963: never two marks of this form out
+  set ::simconf_waitmark [xschem wait_mark]
   set_sim_defaults
   # CANCEL'S SNAPSHOT (casemode item 13). Taken after set_sim_defaults, so it is
   # the configuration the user is about to see -- and taken for the WHOLE array,
@@ -6232,7 +6283,9 @@ proc simulate {{callback {}}} {
        relay_sim_case_collisions
        $callback
     "
-    if {$fg eq {execute_wait}} {xschem set semaphore [expr {[xschem get semaphore] +1}]}
+    ## issue 1963: see execute_wait
+    set waitmark 0
+    if {$fg eq {execute_wait}} {set waitmark [xschem wait_mark]}
 
     set save [pwd]
     cd $netlist_dir
@@ -6253,7 +6306,7 @@ proc simulate {{callback {}}} {
       if {$id >= 0} {
         vwait execute(pipe,$id)
       }
-      xschem set semaphore [expr {[xschem get semaphore] -1}]
+      xschem wait_unmark $waitmark
     }
     return $id
   } else {
@@ -6487,9 +6540,9 @@ proc waves {{type {}}} {
 
     if {$fg eq {execute_wait}} {
       if {$id >= 0} {
-        xschem set semaphore [expr {[xschem get semaphore] +1}]
+        set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait
         vwait execute(pipe,$id)
-        xschem set semaphore [expr {[xschem get semaphore] -1}]
+        xschem wait_unmark $waitmark
       }
     }
   }
@@ -9907,7 +9960,11 @@ proc load_file_dialog {{msg {}} {ext {}} {global_initdir {INITIALINSTDIR}}
   set file_dialog_save_initialfile $initialf
   set file_dialog_retval {}
   upvar #0 $global_initdir initdir
-  if { $loadfile != 2} {xschem set semaphore [expr {[xschem get semaphore] +1}]}
+  ## issue 1963: this dialog holds no grab, so File > Create new window/tab is
+  ## live while it is up: the mark comes off the window it was put on (see
+  ## execute_wait)
+  set waitmark 0
+  if { $loadfile != 2} {set waitmark [xschem wait_mark]}
   toplevel .load -class Dialog
   wm title .load $msg
   # wm transient .load [xschem get topwindow]
@@ -10254,7 +10311,7 @@ proc load_file_dialog {{msg {}} {ext {}} {global_initdir {INITIALINSTDIR}}
   }
   if {$loadfile != 2} {
     tkwait window .load
-    xschem set semaphore [expr {[xschem get semaphore] -1}]
+    xschem wait_unmark $waitmark
   }
   return [file_dialog_getresult $loadfile $confirm_overwrt]
 }
@@ -12445,7 +12502,7 @@ proc selection_dim_percent_ask {} {
 
 proc color_dim {} {
   global dim_bg dim_value enable_dim_bg
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait
   toplevel .dim -class Dialog
   wm title .dim {Dim colors}
   wm transient .dim [xschem get topwindow]
@@ -12460,7 +12517,7 @@ proc color_dim {} {
   pack .dim.bg -side left
   pack .dim.ok -side right -anchor e
   tkwait window .dim
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $waitmark
 }
 
 # show xschem about dialog
@@ -12526,7 +12583,7 @@ proc property_search {} {
   set search_found 0
   while { !$search_found} {
     if { [winfo exists .dialog] } return
-    xschem set semaphore [expr {[xschem get semaphore] +1}]
+    set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait
     toplevel .dialog -class Dialog
     wm title .dialog {Search}
     wm transient .dialog [xschem get topwindow]
@@ -12585,7 +12642,7 @@ proc property_search {} {
     # grab set .dialog
     catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
     tkwait window .dialog
-    xschem set semaphore [expr {[xschem get semaphore] -1}]
+    xschem wait_unmark $waitmark
   }
   return {}
 }

@@ -22714,6 +22714,7 @@ proc ase::ui::set_status {key what} {
     running { set bg orange;         set txt Running }
     ok      { set bg Green;          set txt Ready }
     fail    { set bg red;            set txt Error }
+    stopped { set bg $idlebg($key);  set txt Stopped }
     default { set bg $idlebg($key);  set txt Ready }
   }
   catch {$top.status.stat configure -background $bg -text "Status: $txt"}
@@ -24651,7 +24652,28 @@ proc ase::ui::run_finished {key} {
     # than the viewer's. Row F34 pins that order, row F31 the behaviour.
     after idle [list ase::ui::annot_refresh_idle $key]
   } else {
-    ase::ui::set_status $key fail
+    ## issue 1964: a run that Simulation > Stop ended reads `Status: Stopped`
+    ## on the panel's own colour, not `Error` on red, and its Simulation Log
+    ## closes with a line that says so; a run that failed reads as before
+    ## PASS 2: WHAT THE RUN'S OWN END SAID DECIDES, in the window that STARTED
+    ## the run (ase::last_run_end): stopped also when Stop was pressed in another
+    ## session window of the same cell (this session's own mark was not set
+    ## then: the window read Error on red over a log that closed `stopped`);
+    ## failed when the run had failed by itself before the Stop reached it.
+    catch {
+      set _end [ase::last_run_end]
+      if {[dict get $_end stoprun]} {
+        ase::session_setattr $key stopped 1
+      } elseif {[dict get $_end failedfirst]} {
+        ase::session_setattr $key stopped 0
+      }
+    }
+    if {[ase::session_getattr $key stopped 0] eq {1}} {
+      ase::ui::set_status $key stopped
+      catch {ase::ui::log_append $key "\n[ase::ui::lbl_run_stopped_log]\n"}
+    } else {
+      ase::ui::set_status $key fail
+    }
     # R-OUT13: say it failed and where the log is, and let every Value cell
     # say so too, rather than leave the previous run's numbers standing.  A
     # Stop already said what it cost (do_stop) and is not a failure.  The
@@ -24708,6 +24730,12 @@ proc ase::ui::run_finished {key} {
   ## ISSUE 1705 (SVR44): Save's OK comes back, and Select's list moves
   catch {after idle [list catch [list ase::ui::rsave_refresh $key]]}
   catch {ase::ui::rsel_fill $key}
+}
+
+# The last line of the Simulation Log of a run that Simulation > Stop ended
+# (issue 1964); the log file on disk closes `=== stopped after ... s ===`.
+proc ase::ui::lbl_run_stopped_log {} {
+  return {=== stopped: this run was ended with Simulation > Stop ===}
 }
 
 # Wire a successfully started run into the window: run id bookkeeping, the
@@ -25786,6 +25814,9 @@ proc ase::ui::do_stop {key} {
   catch {set stopckpt [::ase::state_get [::ase::run_record $id] ckpt {}]}
   ## R-OUT13: a Stop is not a failure; ase::run_failed reads this mark.
   catch {::ase::session_setattr $key stopped 1}
+  ## issue 1964: and the run itself is named as stopped, so its end reads
+  ## stopped (the log's last line, no "first error line"; ase::run_done)
+  catch {::ase::run_stop_mark $id}
   catch {kill_running_cmds $id -9}
   ## STAGE 2e: SAY WHAT THE STOP COST, AND ONLY ON THE PATH THAT KILLED
   ## SOMETHING. The two early returns above keep the sentences they have -- the

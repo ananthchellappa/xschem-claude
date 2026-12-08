@@ -4960,6 +4960,9 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(xctx->en_pin_select),TCL_VOLATILE);
           }
+          else if(!strcmp(argv[2], "exit_kill_pids")) { /* issue 1964: the process ids that end with xschem */
+            Tcl_SetResult(interp, (char *)exit_kill_get(), TCL_VOLATILE);
+          }
           break;
           case 'f':
           if(!strcmp(argv[2], "first_sel")) { /* get data about first selected object */
@@ -14613,6 +14616,11 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
              * config, not saved content -> no read-only guard (0066 policy b, like cadsnap). */
             tclsetboolvar("enable_stretch", atoi(argv[3]) ? 1 : 0);
           }
+          else if(!strcmp(argv[2], "exit_kill_pids")) { /* issue 1964: process ids that end with xschem */
+            /* the simulator of a campaign's point under way; {} when it has ended. Read by the
+             * signal handler only (exit_kill_set(), main.c). Not a setting of a window. */
+            exit_kill_set(argv[3]);
+          }
           else if(!strcmp(argv[2], "hide_symbols")) { /* set to 0,1,2 for various hiding level of symbols */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             xctx->hide_symbols=atoi(argv[3]);
@@ -16784,6 +16792,28 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
       } else {
         warning_overlapped_symbols(0);
       }
+    }
+    /* wait_mark
+     *   Mark the current window busy for a wait that keeps the event loop open (issue 1963):
+     *   its count (`xschem get semaphore`) goes up by one. Returns a token for
+     *   `xschem wait_unmark`, 0 when nothing was raised. */
+    else if(!strcmp(argv[1], "wait_mark"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      Tcl_SetResult(interp, my_itoa(window_wait_mark()), TCL_VOLATILE);
+    }
+    /* wait_unmark token
+     *   The wait of `xschem wait_mark` has ended: the count is lowered on the window the
+     *   token was given for, whatever window is current now. Returns 1; 0 when that window
+     *   was closed meanwhile or the token is not one that is out (nothing is written). */
+    else if(!strcmp(argv[1], "wait_unmark"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {
+        Tcl_SetResult(interp, "xschem wait_unmark: usage: <token>", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      Tcl_SetResult(interp, my_itoa(window_wait_unmark(atoi(argv[2]))), TCL_VOLATILE);
     }
     /* xschem wave_hilight <gi> <ni> <style>
      * xschem wave_hilight -clear [<gi>]

@@ -3320,6 +3320,65 @@ startup_quiz::add close-button-asks-save-state {
          && ![P_body ::ase::ui::close_ask_sessions {ase::ui::close $key}]}
 }
 
+# Issue 1963. A myth, so the answer is false.
+startup_quiz::add wait-marks-same-window {
+  type tf  kind myth  topic {Busy windows}
+  q   {If you open a sheet in another tab while an ASE-L campaign runs, the tab the
+       campaign was started in is stuck afterwards: Ctrl+E and File > Quit Xschem do
+       nothing there until you type xschem set semaphore 0 in the Command window.}
+  ok  false
+  why {It was so until issue 1963. A campaign marks its window busy while a point is
+       simulated, and it took the mark off whatever window was current when the point
+       ended. Now the mark comes off the window it was put on, whatever tab you are in
+       by then, and a tab you closed meanwhile is left alone. After the campaign the
+       first tab goes up, quits and switches as always. The same holds for a run that a
+       script waits for.}
+  proof {[P_sub wait_mark] && [P_sub wait_unmark]
+         && [P_body ::ase::campaign_wait {xschem wait_unmark $mark}]
+         && ![P_body ::ase::campaign_wait {xschem set semaphore}]
+         && [P_body ::ase::wait {xschem wait_unmark $mark}]
+         && [P_body ::execute_wait {xschem wait_unmark $waitmark}]}
+}
+# Issue 1964.
+startup_quiz::add run-stopped-reads-stopped {
+  type mc  kind howto  topic {Stopping a run}
+  q   {You end an ordinary ASE-L run with Simulation > Stop. What does the session
+       window read afterwards?}
+  a   {{Status: Stopped, on the panel's own colour}
+       {Status: Error, on red}
+       {Status: Ready, on green}
+       {Status: Running, until the next run}}
+  ok  0
+  why {A run you stopped is stopped, not failed. The Simulation Log closes with a line
+       that says so, the log file ends with === stopped after ... s ===, and the
+       Command window says simulation stopped with no first error line of the simulator
+       that was ended. A run that failed by itself still reads Status: Error on red.}
+  proof {[P_proc ::ase::run_stop_mark] && [P_proc ::ase::run_stop_take]
+         && [P_body ::ase::ui::do_stop {::ase::run_stop_mark $id}]
+         && [P_body ::ase::ui::set_status {set txt Stopped}]
+         && [P_body ::ase::ui::run_finished {ase::ui::set_status $key stopped}]
+         && [P_body ::ase::run_done {ase::run_stop_take $logpath $meta}]
+         && [string match {=== stopped after * s ===*} [string trim [ase::run_log_footer {} 1 1]]]
+         && [ase::ui::lbl_run_stopped_log] eq {=== stopped: this run was ended with Simulation > Stop ===}}
+}
+startup_quiz::add exit-ends-point-simulator {
+  type tf  kind shipped  topic {Stopping a run}
+  q   {When a script ends xschem (xschem exit closewindow force, or exit) while a point
+       of an ASE-L campaign is being simulated, that point's simulator is ended too.}
+  ok  true
+  why {At such an end the simulator of the point under way is ended as Stop ends it, the
+       point's log closes with stopped and the index file names the point as stopped.
+       When xschem is ended with kill, or its terminal is closed, the point's simulator
+       is ended too and nothing more is written. Nothing can be done after kill -9.}
+  proof {[P_proc ::ase::campaign_end_at_exit]
+         && [P_has src/xinit.c {::ase::campaign_end_at_exit}]
+         && [P_has src/main.c {waitpid(p, &st, WNOHANG) == 0}]
+         && [P_has src/main.c {signal(SIGHUP, hup_handler)}]
+         && [P_body ::ase::campaign_live_point {exit_kill_add $id}]
+         && [P_body ::execute_fileevent {exit_kill_forget $id}]
+         && [P_body ::ase::campaign_end_at_exit {ase::campaign_stop_note}]}
+}
+
 # Issue 1929. A myth, so the answer is false (row A11 of test_startup_quiz).
 startup_quiz::add campaign-relative-include {
   type tf  kind myth  topic {ASE-L campaigns}

@@ -569,9 +569,73 @@ void init_pixdata()/* populate xctx->fill_type array that is used in create_gc()
  }
 }
 
+/* THE MARK OF A WAIT (issue 1963).
+ * A Tcl proc that waits with the event loop open (a run that is waited for, a point of a
+ * campaign) marks its window busy for the time of the wait, so that no key or menu starts
+ * an edit under it. It did so with `xschem set semaphore <count + 1>` before the wait and
+ * `<count - 1>` after it, each on whatever window was current at that moment. Work in
+ * another tab during the wait (File > Open there) made another window current, the mark was
+ * taken off that one, and the window that waited stayed busy for good: no way up, no Quit,
+ * no switch of tabs, with nothing on screen that said so.
+ * window_wait_mark() raises the count of the current window and answers a token (> 0; 0 when
+ * nothing was raised). window_wait_unmark() lowers the count on THE WINDOW THE TOKEN WAS
+ * GIVEN FOR, whatever is current by then, and answers 1; a window that was closed during the
+ * wait is not written into (free_xschem_data() forgets its tokens, so a context made later at
+ * the same address is never taken for it) and the answer is 0. The current window is left as
+ * it is: the user may have gone to another tab on purpose.
+ * Dispatcher: `xschem wait_mark`, `xschem wait_unmark <token>` (scheduler.c).
+ * Rows: tests/headless/test_wait_marks_same_window_1963.tcl. */
+#define WAIT_MARKS 64
+static Xschem_ctx *wait_mark_ctx[WAIT_MARKS];
+static int wait_mark_tok[WAIT_MARKS];
+static int wait_mark_last = 0;
+
+int window_wait_mark(void)
+{
+  int i;
+
+  if(!xctx) return 0;
+  for(i = 0; i < WAIT_MARKS; ++i) if(!wait_mark_ctx[i]) break;
+  if(i == WAIT_MARKS) return 0; /* nothing raised, so nothing is left raised */
+  if(wait_mark_last >= INT_MAX - 1) wait_mark_last = 0;
+  wait_mark_ctx[i] = xctx;
+  wait_mark_tok[i] = ++wait_mark_last;
+  xctx->semaphore++;
+  return wait_mark_tok[i];
+}
+
+int window_wait_unmark(int tok)
+{
+  int i;
+  Xschem_ctx *c;
+
+  if(tok <= 0) return 0;
+  for(i = 0; i < WAIT_MARKS; ++i) if(wait_mark_ctx[i] && wait_mark_tok[i] == tok) break;
+  if(i == WAIT_MARKS) return 0; /* not given, given back already, or its window was closed */
+  c = wait_mark_ctx[i];
+  wait_mark_ctx[i] = NULL;
+  wait_mark_tok[i] = 0;
+  if(c->semaphore > 0) c->semaphore--;
+  return 1;
+}
+
+/* the context is about to be freed: its tokens name nothing any more */
+static void window_wait_forget(Xschem_ctx *ctx)
+{
+  int i;
+
+  for(i = 0; i < WAIT_MARKS; ++i) {
+    if(wait_mark_ctx[i] == ctx) {
+      wait_mark_ctx[i] = NULL;
+      wait_mark_tok[i] = 0;
+    }
+  }
+}
+
 static void free_xschem_data()
 {
   int i;
+  window_wait_forget(xctx); /* issue 1963: a wait that ends later writes nothing into it */
   xctx->delete_undo();
   free_simdata();
 
@@ -1280,6 +1344,12 @@ static void xwin_exit(void)
    return;
  }
 
+ /* issue 1964: a point of a campaign whose simulator still runs is ended with xschem, and
+  * its log and the campaign's index say `stopped` (ase::campaign_end_at_exit, ase.tcl).
+  * First, while every window and the interpreter are whole. Every orderly end passes here
+  * (tclexit(): Tcl's `exit`, `xschem exit ... force`, Quit). A plain run is not touched. */
+ tcleval("if {[llength [info commands ::ase::campaign_end_at_exit]]} {catch {::ase::campaign_end_at_exit}}");
+ exit_kill_set(""); /* nothing is left for a signal that arrives while xschem ends */
  if(has_x) tcleval("store_geom . [xschem get current_name]");
 
  if(xctx->infowindow_text) my_free(_ALLOC_ID_, &xctx->infowindow_text);

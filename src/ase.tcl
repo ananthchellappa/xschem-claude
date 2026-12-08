@@ -25883,6 +25883,27 @@ proc ase::run_done {logpath state callback {meta {}}} {
   ## the line that names the log, and quotes no "first error line"
   set stoppedpt 0
   catch {set stoppedpt [expr {$exitcode != 0 && [ase::campaign_state_stopped $state]}]}
+  ## issue 1964: and so does a single run that Simulation > Stop ended
+  ## (ase::run_stop_mark). A run that ended well before the kill reached it
+  ## (exit 0) is a finished run.
+  ## PASS 2: WHAT THE PROCESS'S OWN END SAYS DECIDES. A run that was named as
+  ## stopped and ended BY ITSELF with a failure (execute(ownexit,last) 1, handed
+  ## on by execute_fileevent: Stop landed after the simulator had failed and
+  ## before xschem had read its end) is a failed run, with its first error line.
+  ## `stoprun` and `failedfirst` go into `last_run` for the window that started
+  ## the run (ase::last_run_end), which may not be the one whose Stop was pressed.
+  set stoprun 0
+  set failedfirst 0
+  catch {
+    if {[ase::run_stop_take $logpath $meta] && $exitcode != 0} {
+      if {[info exists ::execute(ownexit,last)] && $::execute(ownexit,last) == 1} {
+        set failedfirst 1
+      } else {
+        set stoprun 1
+        set stoppedpt 1
+      }
+    }
+  }
   ase::run_log_write $logpath $meta $data $exitcode $stoppedpt
   set results [dict create]
   catch {
@@ -25915,7 +25936,7 @@ proc ase::run_done {logpath state callback {meta {}}} {
     }
   }
   set last_run [dict create results $results exitcode $exitcode log $logpath \
-                            diagnostics $diags]
+                            diagnostics $diags stoprun $stoprun failedfirst $failedfirst]
   foreach d $diags {
     lassign $d dsev dcode dn dmsg
     if {$dsev ne {error}} continue
@@ -26059,12 +26080,53 @@ proc ase::run_finish_note_take {} {
 proc ase::wait {id} {
   if {![string is integer -strict $id] || $id < 0} { return -1 }
   if {[info exists ::execute(pipe,$id)]} {
-    xschem set semaphore [expr {[xschem get semaphore] + 1}]
+    ## issue 1963: the mark comes off the window it was put on (see
+    ## ase::campaign_wait)
+    set mark [xschem wait_mark]
     vwait ::execute(pipe,$id)
-    xschem set semaphore [expr {[xschem get semaphore] - 1}]
+    xschem wait_unmark $mark
   }
   if {[info exists ::execute(exitcode,$id)]} { return $::execute(exitcode,$id) }
   return -1
+}
+
+# A SINGLE RUN THAT Simulation > Stop ENDS IS A STOPPED RUN, NOT A FAILED ONE
+# (issue 1964). ase::ui::do_stop names the run here just before it ends its
+# simulator; ase::run_done asks once when that run's end arrives and then
+# writes `=== stopped after ... s ===` as the log's last line, quotes no
+# "first error line" and says `ase: simulation stopped, log: ...`, as it does
+# for a campaign's point since issue 1946. The run is named by its log and its
+# start stamp, both read from the run's own record, so a later run into the
+# same directory is never taken for it. A run that had ended before Stop was
+# pressed has no record any more and is not named: a failed run stays failed.
+namespace eval ase { variable run_stops [dict create] }
+proc ase::run_stop_mark {id} {
+  variable run_stops
+  if {![string is integer -strict $id]} { return 0 }
+  if {![info exists ::execute(callback,$id)]} { return 0 }
+  set cb $::execute(callback,$id)
+  if {[lindex $cb 0] ne {ase::run_done} || [llength $cb] < 5} { return 0 }
+  dict set run_stops [list [lindex $cb 1] [ase::state_get [lindex $cb 4] t0 {}]] 1
+  return 1
+}
+# How the most recent run ended, for the callback of the window that started it
+# (issue 1964, pass 2): `{stoprun 0|1 failedfirst 0|1}`. `stoprun`: Simulation >
+# Stop ended it (pressed in ANY session window of the cell). `failedfirst`: it
+# was named as stopped but had failed by itself before the Stop reached it.
+proc ase::last_run_end {} {
+  variable last_run
+  set o [dict create stoprun 0 failedfirst 0]
+  foreach k {stoprun failedfirst} {
+    if {[dict exists $last_run $k]} { dict set o $k [dict get $last_run $k] }
+  }
+  return $o
+}
+proc ase::run_stop_take {logpath meta} {
+  variable run_stops
+  set k [list $logpath [ase::state_get $meta t0 {}]]
+  if {![dict exists $run_stops $k]} { return 0 }
+  dict unset run_stops $k
+  return 1
 }
 
 # Results dict (output name -> parsed value) of the most recent completed run;
@@ -32881,7 +32943,52 @@ proc ase::campaign_live_point {idx id} {
     }
     dict set campaign_live $tok $e
   }
+  ## issue 1964: a signal that ends xschem ends this simulator too (the
+  ## process ids are told to exit_kill_set(), main.c; none between two points)
+  ## (pass 2: by execute id, through exit_kill_add of xschem.tcl; the id is
+  ## forgotten by execute_fileevent BEFORE the process is reaped, never here)
+  if {$id ne {}} { catch {exit_kill_add $id} } else { catch {exit_kill_tell} }
   if {$late ne {}} { catch {kill_running_cmds $late -9} }
+}
+# XSCHEM ENDS WHILE A POINT IS BEING SIMULATED (issue 1964). Asked by
+# xwin_exit() (xinit.c) at every orderly end of xschem: Tcl's `exit`, `xschem
+# exit ... force`, Quit. A road that asks (the close button, File > Quit
+# Xschem) has stopped the campaign already and nothing is left to do here. A
+# road that does not ask left the point's simulator running after xschem: it
+# is ended here as Stop ends it (`kill_running_cmds <id> -9`, that run's own
+# processes), and since no event comes after this, the point's log gets its
+# last line now (`=== stopped after ... s ===`, as issue 1946 writes a stopped
+# point) and the index names the point as stopped (ase::campaign_stop_note).
+# A PLAIN RUN IS NOT TOUCHED HERE, and nothing of xschem signals it: what
+# becomes of it is as it was before this issue (measured with the real
+# simulator on both codes: it is gone within the second xschem ends, with no
+# results file and no closing line in its log).
+# Answers how many simulators were ended.
+proc ase::campaign_end_at_exit {} {
+  variable campaign_live
+  if {![info exists campaign_live] || ![dict size $campaign_live]} { return 0 }
+  set n 0
+  dict for {tok e} $campaign_live {
+    set id [dict get $e id]
+    if {$id eq {} || ![info exists ::execute(pipe,$id)]} { continue }
+    set cb {}
+    catch {set cb $::execute(callback,$id)}
+    set idx [dict get $e at]
+    if {[lsearch -exact [dict get $e killed] $idx] < 0} { dict lappend e killed $idx }
+    dict set e stop 1
+    dict set e stopkill 1
+    dict set campaign_live $tok $e
+    catch {kill_running_cmds $id -9}
+    if {[lindex $cb 0] eq {ase::run_done} && [llength $cb] >= 5} {
+      set data {}
+      catch {set data $::execute(data,$id)}
+      catch {append data [read $::execute(pipe,$id)]}
+      catch {ase::run_log_write [lindex $cb 1] [lindex $cb 4] $data 1 1}
+    }
+    incr n
+  }
+  catch {ase::campaign_stop_note}
+  return $n
 }
 # 1 when `state` is the state of a point (of a campaign under way, or of a
 # point being run again) whose simulator a stop ended (issue 1946, the repair
@@ -33316,9 +33423,16 @@ proc ase::campaign_wait {id tok ms} {
   set ::ase::campaign_wake($tok) {}
   set tid {}
   if {$ms > 0} { set tid [after $ms [list set ::ase::campaign_wake($tok) timeout]] }
-  xschem set semaphore [expr {[xschem get semaphore] + 1}]
+  ## ISSUE 1963: THE MARK COMES OFF THE WINDOW IT WAS PUT ON. The count was
+  ## raised on the window current here and lowered on the window current when
+  ## the wait ended; File > Open in another tab in between left the first
+  ## window busy for good (no way up, no Quit, no switch of tabs) and the
+  ## other one below zero. `xschem wait_mark` answers a token for the window it
+  ## raised, `xschem wait_unmark` lowers that window and no other, and writes
+  ## nothing when its tab was closed meanwhile.
+  set mark [xschem wait_mark]
   vwait ::ase::campaign_wake($tok)
-  xschem set semaphore [expr {[xschem get semaphore] - 1}]
+  xschem wait_unmark $mark
   set how $::ase::campaign_wake($tok)
   if {$tid ne {}} { catch {after cancel $tid} }
   catch {unset ::ase::campaign_wake($tok)}

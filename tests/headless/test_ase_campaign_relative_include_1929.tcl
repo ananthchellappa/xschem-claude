@@ -807,12 +807,14 @@ catch {
   set g_i -1
   for {set n 0} {$n < 1200 && $g_i < 0} {incr n} {
     update
-    set g_i [lsearch -glob $::Q_SAID {ase: simulation finished (exit *}]
+    ## issue 1964: a single run that Stop ended says `simulation stopped`, as a
+    ## campaign's point does (it said `simulation finished (exit 1)` before)
+    set g_i [lsearch -glob $::Q_SAID {ase: simulation stopped, log: *}]
     if {$g_i < 0} { after 100 }
   }
   puts "MEASURE G4 what the Command window is told when a run is stopped: [lrange $::Q_SAID end-3 end]"
   set g4 [list $g_started [expr {$g_i >= 0}] [r13_first $::Q_SAID] [r9_misled $::Q_SAID] \
-               [regexp -all {simulation failed} [join $::Q_SAID "\n"]]]
+               [expr {[regexp -all {simulation failed} [join $::Q_SAID "\n"]] + [regexp -all {simulation finished \(exit [1-9]} [join $::Q_SAID "\n"]]}]]
   xschem set modified 0
 } g_err
 if {$g1 eq {RAISED} || $g2 eq {RAISED} || $g3 eq {RAISED} || $g4 eq {RAISED}} { puts "note: band G raised: $g_err" }
@@ -827,7 +829,7 @@ check {G2 the file taken away and Run pressed again: the progress line says both
         [list $G_LINE $R9_FIN $R9_FIN [r10_closing $G_LINE]] 0]
 check {G3 Netlist and Run from the form's menu on that sheet, the file still away: the Command window names the missing file just above the form's own sentence that the simulation failed, and nothing is said about the seed} \
   $g3 [list $G_LINE {ase: simulation failed (exit 1); log: <log>} 0]
-check {G4 a run stopped with Stop from the form's menu while it is in flight: the finish line is said, no line is quoted as the simulator's first error line, nothing is said about the seed, and the run is not called failed} \
+check {G4 a run stopped with Stop from the form's menu while it is in flight: the line that says it was stopped and names the log is said (issue 1964), no line is quoted as the simulator's first error line, nothing is said about the seed, and the run is not called failed} \
   $g4 {1 1 0 0 0}
 
 q_finish
