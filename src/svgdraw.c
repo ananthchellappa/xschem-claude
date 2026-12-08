@@ -1520,6 +1520,14 @@ void svg_draw(void)
         xctx->text[i].xscale, xctx->text[i].yscale);
   }
 
+  if(op_values_mark_shown()) { /* issue 1962: the print holds the line the screen holds, at the same place */
+    if(text_svg)
+      svg_draw_string(PINLAYER, op_values_mark_text(), 0, 0, 0, 0,
+        X_TO_XSCHEM(xctx->xrect[0].x + 8), Y_TO_XSCHEM(xctx->xrect[0].y + 6), 0.3 * xctx->zoom, 0.3 * xctx->zoom);
+    else
+      old_svg_draw_string(PINLAYER, op_values_mark_text(), 0, 0, 0, 0,
+        X_TO_XSCHEM(xctx->xrect[0].x + 8), Y_TO_XSCHEM(xctx->xrect[0].y + 6), 0.3 * xctx->zoom, 0.3 * xctx->zoom);
+  }
   dbg(1, "svg_draw(): INT_LINE_W(lw)=%d\n",INT_LINE_W(xctx->lw));
   fprintf(fd, "</svg>\n");
   fclose(fd);

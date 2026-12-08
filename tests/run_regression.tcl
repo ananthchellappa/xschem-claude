@@ -319,6 +319,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
                  "headless/test_op_values_stay_on_way_up_1953" \
                  "headless/test_already_open_question_1954" \
+                 "headless/test_block_beside_bench_question_1961" \
+                 "headless/test_op_values_marked_after_edit_1962" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
                  "headless/test_walk_keeps_unsaved_edit_1936" \
@@ -481,6 +483,15 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## down from, at the doors a hand uses; the older case is as it was). This arm runs where
 ## a sheet is held (`xschem check_loaded -above`) and the mark a door puts on its request;
 ## every row on a box needs a second window and prints a `skip:` line here.
+## `headless/test_block_beside_bench_question_1961` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1961: the same box at the doors that open a block beside
+## its bench). This arm holds that script text is not asked and that nothing is asked
+## without a display; every row on a box prints a `skip:` line here.
+## `headless/test_op_values_marked_after_edit_1962` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1962: the OP values of the run before an edit are
+## marked). Without a window the rows ask the drawer's own question (`xschem get
+## op_values_old`) and read the line in the SVG and PostScript prints; the rows on
+## gestures given up and on the window's pixels print a `skip:` line here.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1926, the user's ruling of 2026-12-06: the walk behind
 ## the OP saving puts back the mode and the title it found). This arm runs what needs
@@ -1832,6 +1843,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_op_save_walk_keeps_mode_1926" \
                  "headless/test_op_values_stay_on_way_up_1953" \
                  "headless/test_already_open_question_1954" \
+                 "headless/test_block_beside_bench_question_1961" \
+                 "headless/test_op_values_marked_after_edit_1962" \
                  "headless/test_ase_form_buttons_in_view_1925" \
                  "headless/test_ase_campaign_tick_needs_axis_1928" \
                  "headless/test_ase_netlist_in_block_unsaved_1935" \
@@ -1892,6 +1905,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## this arm adds the boxes: the older case on each road as before the issue, the new
 ## cases through generated keys and menu entries, the same requests as script text, the
 ## cure the box names, and the real box on the screen.
+## `headless/test_block_beside_bench_question_1961` IS ALSO IN `hcases` (see the note
+## there): this arm adds the box at the File menu's entry and its stock key, one level
+## down, with windows instead of tabs, and at the doors as a hand presses them (the key of
+## the Descend form with the block selected and with the pick, Ctrl-Shift-x of the
+## Cadence-style keys), and what Cancel leaves.
+## `headless/test_op_values_marked_after_edit_1962` IS ALSO IN `hcases` (see the note
+## there): this arm adds the gestures given up, with keys in the window, and the line's
+## pixels in the PNG print of the window's picture for each rule.
 ## `headless/test_op_save_walk_keeps_mode_1926` IS ALSO IN `hcases` (see the note
 ## there): this arm adds what is read off the window: the title after each walk (it
 ## names the sheet shown, also when a walk leaves the window on a lower sheet), and

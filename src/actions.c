@@ -1669,6 +1669,315 @@ void annot_show_backup_load(int on)
   annot_backup_load = on;
 }
 
+/* issue 1962 -- THE OP VALUES OF THE RUN BEFORE AN EDIT ARE MARKED (doc/claude/issues/1962-*.md).
+ * WHAT THE MARK MEANS (the ruling of 7 December, second pass): THE SHEET IN THIS WINDOW IS NOT
+ * THE SHEET OF THE NETLIST THE DRAWN VALUES COME FROM. So the two sheets are COMPARED, by what
+ * they hold, and nothing is counted: no undo position, no modified flag, no file time of a sheet.
+ *   op_sheet_sig()            what a sheet holds for a netlist, as one number: every instance
+ *                             (symbol, place, orientation, attributes) and every wire (its line,
+ *                             its attributes). The instances are summed, so their order does not
+ *                             count; a wire adds the difference of its two ends' numbers, so a
+ *                             wire cut in two at a point of its own length adds the same as the
+ *                             uncut one (a netlist does that to the sheet in memory). Texts and
+ *                             drawn shapes are not in it: they are not in a netlist.
+ *   op_values_netlisted()     the `netlist` branch of the dispatcher calls it when the netlister
+ *                             is back: the sheet's number is kept as the reference that WAITS
+ *                             (op_pend), with the time.
+ *   op_values_note()          update_op() (save.c), the one publisher of point 0, calls it.
+ *                             Results NEWER than every results file drawn in this session are a
+ *                             new run's: the waiting reference becomes the one in force (op_ref),
+ *                             when the results were written after that netlist. New results with
+ *                             NO new netlist (a Run of the deck that is there, the next point of
+ *                             a campaign) keep the reference of the last netlist. Only where
+ *                             nothing of the design was netlisted in this session is the sheet
+ *                             as it is when the values are loaded the reference. The same
+ *                             results drawn again, or older ones (ASE-L
+ *                             switches between the results it holds while it plots and
+ *                             measures), change nothing. So an edit made WHILE the simulation
+ *                             runs stays marked when the run ends, and the values of the run
+ *                             before stay marked until the new ones are drawn.
+ *   op_values_loaded()        load_schematic() (save.c) calls it at its end: a sheet with no
+ *                             reference gets the sheet as loaded as one.
+ *   op_values_old()           1 when the sheet shown is not its reference, or when another
+ *                             sheet of the same design (the same top sheet) was not its
+ *                             reference when it was last asked (op_diff): an edit in a block
+ *                             below marks the bench too, an edited bench the blocks below it.
+ *                             A sheet with no reference (a block, another design) gets one the
+ *                             first time it is asked: the sheet as it is shown then; such a
+ *                             reference lasts until the next new results.
+ * The references are kept by the sheet's file name for the whole session, not by window: a tab
+ * or window opened on a sheet that another one holds marked is marked too, saved or not.
+ * Nothing is latched: a sheet that is its reference again (an undo, a redo, a reload from the
+ * disk, a gesture given up) has no mark. A save does not take the mark away: the sheet is
+ * still not the netlist's.
+ * COST. The number is worked out again only when the sheet changed (set_modify()'s counter, the
+ * undo position, the two counts, a load): once per edit, where the autosave file is written too.
+ * A redraw compares integers and looks up one name per level. */
+static Str_hashtable op_ref = {NULL, 0};   /* sheet name -> "<kind><serial>:<number>" */
+static Str_hashtable op_pend = {NULL, 0};  /* sheet name -> "<number>", of the last netlist */
+static Str_hashtable op_diff = {NULL, 0};  /* sheets found not to be their reference, last time asked */
+static double op_pend_time = 0.0;          /* when that netlist was written */
+static double op_gen_time = 0.0;           /* time of the newest results file drawn in this session */
+static unsigned int op_gen = 0;            /* counts the new results */
+
+static unsigned int op_mix(unsigned int h, unsigned int v)
+{
+  h ^= v + 0x9e3779b9u + (h << 6) + (h >> 2);
+  return h;
+}
+
+static unsigned int op_coord(double v)
+{
+  return (unsigned int)(int)floor(v * 16.0 + 0.5);
+}
+
+static unsigned int op_sheet_sig(void)
+{
+  int i;
+  unsigned int sig = 0, h;
+  for(i = 0; i < xctx->instances; ++i) {
+    xInstance *inst = &xctx->inst[i];
+    h = str_hash(inst->name ? inst->name : "");
+    h = op_mix(h, str_hash(inst->prop_ptr ? inst->prop_ptr : ""));
+    h = op_mix(h, op_coord(inst->x0));
+    h = op_mix(h, op_coord(inst->y0));
+    h = op_mix(h, (unsigned int)(inst->rot * 2 + inst->flip));
+    sig += h;
+  }
+  for(i = 0; i < xctx->wires; ++i) {
+    xWire *w = &xctx->wire[i];
+    unsigned int dir, p, e1, e2;
+    double x1 = w->x1, y1 = w->y1, x2 = w->x2, y2 = w->y2;
+    if(x2 < x1 || (x2 == x1 && y2 < y1)) { double t; t = x1; x1 = x2; x2 = t; t = y1; y1 = y2; y2 = t; }
+    /* its attributes without `lab`: the netlister writes the net's name there (netlist.c), on a
+     * sheet nobody edited */
+    p = str_hash((w->prop_ptr && w->prop_ptr[0]) ? subst_token(w->prop_ptr, "lab", NULL) : "");
+    if(y1 == y2) dir = op_mix(1u, op_coord(y1));              /* the line it lies on */
+    else if(x1 == x2) dir = op_mix(2u, op_coord(x1));
+    else dir = op_mix(3u, op_coord((y2 - y1) / (x2 - x1) * 64.0));
+    dir = op_mix(dir, p);
+    e1 = op_mix(op_mix(dir, op_coord(x1)), op_coord(y1));
+    e2 = op_mix(op_mix(dir, op_coord(x2)), op_coord(y2));
+    sig += e2 - e1;
+  }
+  sig = op_mix(sig, (unsigned int)xctx->instances);
+  return sig ? sig : 1u;
+}
+
+/* the sheet's number, worked out again only when the sheet changed */
+static unsigned int op_sheet_sig_cached(void)
+{
+  unsigned int sch = xctx->sch[xctx->currsch] ? str_hash(xctx->sch[xctx->currsch]) : 0;
+  if(!xctx->op_sig_valid || xctx->op_sig_seq != xctx->modify_seq || xctx->op_sig_undo != xctx->cur_undo_ptr ||
+     xctx->op_sig_ni != xctx->instances || xctx->op_sig_nw != xctx->wires || xctx->op_sig_sch != sch) {
+    xctx->op_sig = op_sheet_sig();
+    xctx->op_sig_valid = 1;
+    xctx->op_sig_seq = xctx->modify_seq;
+    xctx->op_sig_undo = xctx->cur_undo_ptr;
+    xctx->op_sig_ni = xctx->instances;
+    xctx->op_sig_nw = xctx->wires;
+    xctx->op_sig_sch = sch;
+  }
+  return xctx->op_sig;
+}
+
+static void op_table_set(Str_hashtable *t, const char *name, const char *value)
+{
+  if(!t->table) str_hash_init(t, 257);
+  str_hash_lookup(t, name, value, XINSERT);
+}
+
+static void op_ref_set(const char *name, char kind, unsigned int sig)
+{
+  char v[80];
+  my_snprintf(v, S(v), "%c%u:%u", kind, op_gen, sig);
+  op_table_set(&op_ref, name, v);
+}
+
+/* the dispatcher's `netlist` branch, when the netlister is back and the sheet it started from
+ * is the sheet of the window again */
+void op_values_netlisted(void)
+{
+  char v[40];
+  const char *name;
+  if(!xctx || xctx->currsch < 0 || !(name = xctx->sch[xctx->currsch]) || !name[0]) return;
+  if(op_pend.table) str_hash_free(&op_pend);
+  xctx->op_sig_valid = 0; /* a netlist may cut wires in memory and says nothing */
+  my_snprintf(v, S(v), "%u", op_sheet_sig_cached());
+  op_table_set(&op_pend, name, v);
+  op_pend_time = (double)time(NULL);
+}
+
+/* 1: a netlist of this session is the reference for the design in this window: its top sheet,
+ * or the sheet shown, has a reference that came from a netlist (kind N; M is the sheet as it
+ * was when values were loaded by hand, L a block as first shown) */
+static int op_values_netlisted_here(void)
+{
+  int k;
+  const char *names[2];
+  if(!op_ref.table || xctx->currsch < 0) return 0;
+  names[0] = xctx->sch[0];
+  names[1] = xctx->sch[xctx->currsch];
+  for(k = 0; k < 2; ++k) {
+    Str_hashentry *e;
+    if(!names[k] || !names[k][0]) continue;
+    e = str_hash_lookup(&op_ref, names[k], NULL, XLOOKUP);
+    if(e && e->value && e->value[0] == 'N') return 1;
+  }
+  return 0;
+}
+
+void op_values_note(void)
+{
+  struct stat buf;
+  double t;
+  int i;
+  const char *name;
+  if(!xctx || !xctx->raw || !xctx->raw->rawfile || stat(xctx->raw->rawfile, &buf)) return;
+  t = (double)buf.st_mtime;
+  if(op_gen_time != 0.0 && t <= op_gen_time) return; /* results this session drew already, or older ones */
+  op_gen_time = t;
+  if(!(op_pend.table && t >= op_pend_time - 2.0) && op_values_netlisted_here()) {
+    /* NEW RESULTS WITH NO NEW NETLIST (a Run of the deck that is there, the next point of a
+     * campaign, a saved result of this deck displayed): they come from the netlist whose sheets
+     * are the reference already. Nothing moves: the references, the sheets found to differ and
+     * the references of the blocks all stay. */
+    return;
+  }
+  ++op_gen;
+  if(op_diff.table) str_hash_free(&op_diff);
+  if(op_pend.table && t >= op_pend_time - 2.0) {
+    /* the run of the last netlist: its sheets are the reference now */
+    for(i = 0; i < op_pend.size; ++i) {
+      Str_hashentry *e;
+      for(e = op_pend.table[i]; e; e = e->next) {
+        op_ref_set(e->token, 'N', (unsigned int)strtoul(e->value, NULL, 10));
+      }
+    }
+    str_hash_free(&op_pend);
+  } else if(xctx->currsch >= 0 && (name = xctx->sch[xctx->currsch]) && name[0]) {
+    /* nothing of this design was ever netlisted in this session (values loaded from a results
+     * file by hand): the sheet as it is when they are loaded */
+    xctx->op_sig_valid = 0;
+    op_ref_set(name, 'M', op_sheet_sig_cached());
+  }
+}
+
+/* 1: the sheet `name`, whose number is `sig`, is not its reference. A sheet with no reference
+ * of this generation gets `sig` as one (a block, another design: as first shown). */
+static int op_sheet_old(const char *name, unsigned int sig)
+{
+  Str_hashentry *e;
+  unsigned int gen = 0, ref = 0;
+  char kind = 0;
+  int old;
+  if(!name || !name[0]) return 0;
+  e = op_ref.table ? str_hash_lookup(&op_ref, name, NULL, XLOOKUP) : NULL;
+  if(e && e->value) sscanf(e->value, "%c%u:%u", &kind, &gen, &ref);
+  if(!e || (kind == 'L' && gen != op_gen)) {
+    op_ref_set(name, 'L', sig);
+    ref = sig;
+  }
+  old = (ref != sig);
+  if(old) {
+    /* kept with the design it was seen in: the top sheet of the window that shows it */
+    if(!op_diff.table) str_hash_init(&op_diff, 17);
+    str_hash_lookup(&op_diff, name, xctx->sch[0] ? xctx->sch[0] : "", XINSERT);
+  }
+  else if(op_diff.table) str_hash_lookup(&op_diff, name, NULL, XDELETE);
+  return old;
+}
+
+int op_values_old(void)
+{
+  int i;
+  const char *top;
+  if(!xctx || op_gen == 0 || xctx->currsch < 0) return 0;
+  if(op_sheet_old(xctx->sch[xctx->currsch], op_sheet_sig_cached())) return 1;
+  /* ANOTHER SHEET OF THIS DESIGN (above the one shown, below it, in another tab) that was not
+   * its reference when it was last asked: the values drawn here come from that netlist too.
+   * The table holds the sheets found so, a handful at most, each with the top sheet of the
+   * window it was seen in; it is emptied by every new results. */
+  top = xctx->sch[0] ? xctx->sch[0] : "";
+  if(op_diff.table) {
+    for(i = 0; i < op_diff.size; ++i) {
+      Str_hashentry *e;
+      for(e = op_diff.table[i]; e; e = e->next) {
+        if(e->value && !strcmp(e->value, top)) return 1;
+      }
+    }
+  }
+  return 0;
+}
+
+/* the two clear_undo() call it before they empty the list, which is at every load: the
+ * sheet's number is worked out again for what is loaded */
+void op_values_undo_cleared(void)
+{
+  if(xctx) xctx->op_sig_valid = 0;
+}
+
+/* load_schematic() calls it at its end: a sheet with no reference gets one as it is loaded,
+ * not at its first redraw (a script edits before any redraw). Nothing before the first results. */
+void op_values_loaded(void)
+{
+  Str_hashentry *e;
+  unsigned int gen = 0, ref = 0;
+  char kind = 0;
+  const char *name;
+  if(!xctx || op_gen == 0 || xctx->currsch < 0 || !(name = xctx->sch[xctx->currsch]) || !name[0]) return;
+  e = op_ref.table ? str_hash_lookup(&op_ref, name, NULL, XLOOKUP) : NULL;
+  if(e && e->value) sscanf(e->value, "%c%u:%u", &kind, &gen, &ref);
+  if(e && !(kind == 'L' && gen != op_gen)) return; /* it has one; what differs is said at a redraw, not here */
+  xctx->op_sig_valid = 0;
+  op_ref_set(name, 'L', op_sheet_sig_cached());
+}
+
+/* xwin_exit() (xinit.c): the three tables are given back */
+void op_values_exit(void)
+{
+  if(op_ref.table) str_hash_free(&op_ref);
+  if(op_pend.table) str_hash_free(&op_pend);
+  if(op_diff.table) str_hash_free(&op_diff);
+}
+
+/* the line is on the sheet when values are: one of the three value switches on, results loaded */
+int op_values_mark_shown(void)
+{
+  if(!xctx || !xctx->raw) return 0;
+  if(!(xctx->annot_show & (ANNOT_SHOW_OP | ANNOT_SHOW_VOLTAGE | ANNOT_SHOW_TRAN))) return 0;
+  return op_values_old();
+}
+
+const char *op_values_mark_text(void)
+{
+  return "Values of the run before an edit. Netlist and Run draws the new ones.";
+}
+
+/* draw() calls it once per redraw, after the sheet. The line keeps its place and its size on the
+ * screen whatever the zoom. A redraw limited to an area (a move, a property) may not hold the
+ * line's place: when the mark comes or goes in one, a full redraw is asked for once. */
+void op_values_mark_draw(void)
+{
+  int old = op_values_mark_shown();
+  if(old != xctx->op_old_drawn) {
+    if(xctx->bbox_set) {
+      if(!xctx->op_old_redraw) {
+        xctx->op_old_redraw = 1;
+        tcleval("after idle {catch {xschem redraw}}");
+      }
+    } else {
+      xctx->op_old_drawn = old;
+      xctx->op_old_redraw = 0;
+    }
+  }
+  if(old) {
+    draw_string(PINLAYER, NOW, op_values_mark_text(), 0, 0, 0, 0,
+                X_TO_XSCHEM(xctx->xrect[0].x + 8), Y_TO_XSCHEM(xctx->xrect[0].y + 6),
+                0.3 * xctx->zoom, 0.3 * xctx->zoom);
+  }
+}
+
 /* 0615 -- THE COLOUR HALF, ONE helper for all SIX colour sites (draw.c x2,
  * svgdraw.c x2, psprint.c x2), the same three-back-end fan-out text_hidden() has.
  * Returns -1 for "no override", so every caller is one `else if` and nothing else

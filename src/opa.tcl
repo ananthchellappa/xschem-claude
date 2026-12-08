@@ -2981,6 +2981,12 @@ proc opa::run_state {} {
       if {[dict size $ran]} {
         set state $ran
         set source "the last run of [lindex $s 3]"
+        ## issue 1962: opened on a sheet that shows the line `Values of the run before an edit`,
+        ## the window says so where it names the run (`xschem get op_values_old` is the question
+        ## the sheet's drawer asks)
+        if {![catch {xschem get op_values_old} old_] && $old_ eq {1}} {
+          append source ": values of the run before an edit"
+        }
       } else {
         set state $live
         set source "the ASE-L setup of [lindex $s 3] (not run yet)"

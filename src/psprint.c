@@ -2339,6 +2339,16 @@ void create_ps(char **psfile, int what, int fullzoom, int eps)
        ps_string_body(fd, xctx->current_name);
        fprintf(fd, ") show\n");
     }
+    /* issue 1962: the page holds the line the screen holds, at the PAGE's top left, under the
+     * title, in the page's own units: the printed view is centred on the page, so the view's
+     * corner is not the page's. The colour is given back with the graphics state. */
+    if(op_values_mark_shown()) {
+       fprintf(fd, "GS\n");
+       set_ps_colors(PINLAYER);
+       fprintf(fd, "/Helvetica FF 10 SCF SF NP 20 %g MT (", pagey - 34);
+       ps_string_body(fd, op_values_mark_text());
+       fprintf(fd, ") show\nGR\n");
+    }
 
     /* Add anchor for pdfmarks. ISSUE 1352: a /Dest is a PostScript NAME, and a name ends
      * at the first whitespace or delimiter -- so a cell whose file name contains a space

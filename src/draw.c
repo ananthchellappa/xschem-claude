@@ -12766,6 +12766,7 @@ void draw(void)
       sel_dim_apply(0);
       xctx->sel_dim_only = 0;
     }
+    op_values_mark_draw(); /* issue 1962: the OP values of the run before an edit are marked */
     /* do_copy_area is zero only when doing png hardcopy to avoid video flickering */
     if(xctx->do_copy_area) {
       if(!xctx->draw_window && xctx->draw_pixmap) {

@@ -697,6 +697,45 @@ startup_quiz::add already-open-sees-above {
          && [P_body already_open_words {went down from it into a block}]
          && [P_has src/xinit.c {int sheet_open_where(}]}
 }
+# Issue 1961.
+startup_quiz::add block-beside-bench-asks {
+  type tf  kind myth  topic {Key bindings}
+  q   {With a block selected on a test bench, File > Open selected schematic in new window
+       opens the block in a new tab at once and asks nothing.}
+  ok  false
+  why {It asks first, with the Already open box (issue 1961). So do New tab and New window
+       of the Descend form (the key e) and, with the Cadence-style keys, Ctrl-Shift-x. The new
+       tab holds the bench above the block, and two tabs on one sheet do not keep their
+       unsaved edits apart. OK opens the tab all the same; Cancel opens nothing. A script
+       that calls the command itself is not asked.}
+  proof {[P_proc already_open_beside_ask] && [P_body open_sub_schematic {already_open_beside_ask}]
+         && [P_body hi_descend_newwin {already_open_beside_ask}]
+         && [P_body already_open_beside_ask {already_open_by_hand}]
+         && [P_body hi_descend_keybind_script {by_hand {hi_descend}}]
+         && [P_body hi_descend_pick_done {by_hand}]
+         && [P_has src/cadence_style_rc {by_hand {cadence::descend_into_inst_newwin_ro}}]
+         && [P_label file.open_sub_sch {Open selected schematic in new window}]}
+}
+# Issue 1962.
+startup_quiz::add op-values-marked-after-edit {
+  type tf  kind shipped  topic {Operating point}
+  q   {After Netlist and Run with Operating Point info ticked you delete a source and do
+       not run again. The values of the run stay on the sheet, and a line at the top left
+       of the sheet says that they are of the run before an edit.}
+  ok  true
+  why {The line reads: Values of the run before an edit. Netlist and Run draws the new
+       ones (issue 1962). It is there while the devices and wires of the sheet are not those
+       of the netlist the values come from, also after an edit made while the simulation
+       ran. An undo back, a reload or the next Netlist and Run take it away; a save and a
+       Run of the old netlist do not. The SVG and PDF prints carry it too.}
+  proof {[P_has src/actions.c {int op_values_old(void)}]
+         && [P_has src/actions.c {Values of the run before an edit. Netlist and Run draws the new ones.}]
+         && [P_has src/draw.c {op_values_mark_draw();}]
+         && [P_has src/save.c {op_values_note();}]
+         && [P_has src/scheduler.c {op_values_netlisted();}]
+         && [P_has src/svgdraw.c {op_values_mark_text()}]
+         && [P_has src/psprint.c {op_values_mark_text()}]}
+}
 startup_quiz::add window-saved-place-inside-screen {
   type tf  kind shipped  topic {Windows and tabs}
   q   {A window whose remembered place lies past the edge of the screen you are on now

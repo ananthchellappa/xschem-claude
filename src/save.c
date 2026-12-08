@@ -4228,6 +4228,7 @@ int update_op()
   op_annot_autofill();
   if(xctx->raw && xctx->raw->values) {
     xctx->raw->annot_p = 0;
+    op_values_note(); /* issue 1962: a new run's values take the mark of the edits before them away */
     dbg(1, "update_op(): nvars=%d\n", xctx->raw->nvars);
     for(i = 0; i < xctx->raw->nvars; ++i) {
       res = 1;
@@ -7818,6 +7819,7 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
    * cleared, re-read or re-attached (the reverted 0683 attempt's data-loss
    * regression, 0683 section 7). */
   annot_show_check_root();
+  op_values_loaded(); /* issue 1962: a sheet with no reference gets the sheet as loaded as one */
   return ret;
 }
 
@@ -7838,6 +7840,7 @@ int load_sheet_as_is(const char *fname)
 
 void clear_undo(void)
 {
+  op_values_undo_cleared(); /* issue 1962 */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;

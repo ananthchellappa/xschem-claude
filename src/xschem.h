@@ -2144,6 +2144,16 @@ typedef struct {
                            * clear the flag. It must be LATCHED and cannot be read at abort time:
                            * merge_file() ends with an unconditional set_modify(1), so by then the
                            * pre-merge value is already gone. Per-window, like merge_source. */
+  /* issue 1962: the OP values on the sheet and the sheet of their netlist (op_values_old(), actions.c) */
+  unsigned int op_sig;      /* what the sheet holds for a netlist, as one number (op_sheet_sig()) */
+  int op_sig_valid;         /* 0: work it out again (a load) */
+  unsigned int op_sig_seq;  /* modify_seq, cur_undo_ptr, instances, wires and the sheet's name when */
+  int op_sig_undo;          /* it was worked out: any of them moved, and it is worked out again */
+  int op_sig_ni;
+  int op_sig_nw;
+  unsigned int op_sig_sch;
+  int op_old_drawn;     /* what the last full redraw showed */
+  int op_old_redraw;    /* a full redraw is asked for, to bring the line or take it away */
   unsigned int modify_seq;  /* ISSUE 0267: bumped by set_modify() (actions.c) every time something
                              * DECLARES this buffer dirty (mod 1/3, not suppressed by readonly).
                              * Not a change counter and not user-visible -- it exists so a latched
@@ -4186,6 +4196,15 @@ extern void annot_show_pull_cache(void);
 extern void annot_show_set(int mask);
 extern void annot_show_check_root(void);
 extern void annot_show_backup_load(int on); /* issue 1953 */
+extern void op_values_note(void);          /* issue 1962 */
+extern void op_values_netlisted(void);     /* issue 1962 */
+extern int op_values_old(void);            /* issue 1962 */
+extern void op_values_undo_cleared(void);  /* issue 1962 */
+extern void op_values_loaded(void);        /* issue 1962 */
+extern void op_values_exit(void);          /* issue 1962 */
+extern int op_values_mark_shown(void);     /* issue 1962 */
+extern const char *op_values_mark_text(void); /* issue 1962 */
+extern void op_values_mark_draw(void);     /* issue 1962 */
 /* ---------------------------------------------------------------------------
  * S9 -- THE DRAW-TIME OP-ANNOTATION OVERLAY (doc/claude/specs/op_annotation.md).
  * ONE shared reader, three thin call sites (draw.c, svgdraw.c, psprint.c). Every

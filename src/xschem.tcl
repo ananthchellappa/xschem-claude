@@ -8115,6 +8115,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
       # 0256(b): this used to fall through the whole window-creating body and return 1
       return [newwin_refuse "Open in new window: select an instance to descend into"]
     }
+    if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
     xschem unselect_all
   } else {
     set instlist {}
@@ -8124,6 +8125,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
     if {[lsearch -exact $instlist $inst] == -1} {
       return [newwin_refuse "Open in new window: no such instance: $inst"]
     }
+    if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   }
   # carry the source window's unsaved edits across to the new window (issue 0037) -- capture
   # BEFORE opening the new window, while the source is still the active context, but AFTER
@@ -8484,6 +8486,7 @@ proc hi_descend_current {instname row iter mode} {
 proc hi_descend_newwin {instname row dest iter mode} {
   lassign $row vname vtype vpath
   set current_win_path [xschem get current_win_path]
+  if {![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
   set src_unsaved [newwin_capture_unsaved]
@@ -8697,8 +8700,15 @@ proc hi_descend_pick_arm {} {
 # loop and leave every subsequent event at semaphore >= 2 -- which gates the hover
 # outline, the fly-lines, the ESC abort and the button-chord dispatcher. One idle turn
 # puts the dialog outside the callback.
+## issue 1961: the click that ends the pick came through the engine's mouse door; the mark it
+## carries (already_open_by_hand) is carried through the idle turn, not guessed there: a pick
+## ended by script text stays script text.
 proc hi_descend_pick_done {instname} {
-  after idle [list hi_descend_dialog $instname]
+  if {[already_open_by_hand]} {
+    after idle [list by_hand [list hi_descend_dialog $instname]]
+  } else {
+    after idle [list hi_descend_dialog $instname]
+  }
 }
 
 # Called from C when the armed click hit no instance: no dialog, no descend, and (since
@@ -8846,8 +8856,11 @@ proc hi_descend_dialog_body {instname} {
 # -- with no more-specific <Control-Key-x> on the tag it swallows the modified presses
 # too -- so we discriminate on the modifier mask here. 0x4c = Control|Mod1(Alt)|Mod4
 # (Super); Lock/NumLock are ignored (a plain key + NumLock must still open the dialog).
+## issue 1961: the plain press is a door a hand uses (by_hand), so that the Descend form's
+## `New tab` and `New window` ask issue 1954's question (already_open_beside_ask). The engine's
+## own key door marks only what goes through `xschem callback`.
 proc hi_descend_keybind_script {} {
-  return {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %s} else {hi_descend}; break}
+  return {if {[expr {%s & 0x4c}]} {xschem callback %W %T %x %y %N 0 0 %s} else {by_hand {hi_descend}}; break}
 }
 
 # Remap the interactive hi_descend key (default E) to $newkey on every open
@@ -17937,6 +17950,25 @@ proc already_open_words {f showing shown same} {
 proc already_open_question {f showing win shown same} {
   return [tk_messageBox -type okcancel -icon warning -title {Already open} \
             -parent [xschem get topwindow] -message [already_open_words $f $showing $shown $same]]
+}
+
+## issue 1961 -- THE SAME BOX AT THE DOORS THAT OPEN A BLOCK BESIDE ITS BENCH (Alt-e and File >
+## `Open selected schematic in new window`: open_sub_schematic; the Descend form's new tab and
+## new window: hi_descend_newwin). The tab or window those doors make holds, above the block,
+## every sheet the asking window holds down to the one it shows (`xschem copy_hierarchy`), so
+## two views come on the sheet the asking window shows, and their unsaved edits cross on the
+## ways up exactly as issue 1954's box says. The box, its title, its words and its buttons are
+## that issue's (already_open_question, `this tab or window` shows the sheet); who is asked is
+## that issue's rule too (already_open_by_hand: a door a hand uses; script text is not asked
+## and gets the tab it got), and without a display nothing can be asked.
+## Returns 1 to go on, 0 when the user answered Cancel. It is called BEFORE the door unselects,
+## writes the autosave file or makes a window, so Cancel leaves everything as it was. It writes
+## nothing. See doc/claude/issues/1961-*.md.
+proc already_open_beside_ask {} {
+  if {![info exists ::has_x] || !$::has_x} { return 1 }
+  if {![already_open_by_hand]} { return 1 }
+  set f [xschem get schname]
+  return [expr {[already_open_question $f $f [xschem get current_win_path] 1 1] eq {ok}}]
 }
 
 # Cadence-style hierarchy close: when closing/quitting while descended, walk UP the

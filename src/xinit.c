@@ -1310,6 +1310,7 @@ static void xwin_exit(void)
    my_free(_ALLOC_ID_, &pixdata[i]);
  }
  my_free(_ALLOC_ID_, &pixdata);
+ op_values_exit(); /* issue 1962 */
  my_free(_ALLOC_ID_, &cli_opt_tcl_command);
  my_free(_ALLOC_ID_, &cli_opt_preinit_command);
  my_free(_ALLOC_ID_, &cli_opt_tcl_post_command);

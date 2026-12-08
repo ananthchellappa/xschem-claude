@@ -273,6 +273,7 @@ void mem_clear_undo(void)
 {
   int slot;
   dbg(1, "mem_clear_undo(): undo_initialized = %d\n", xctx->mem_undo_initialized);
+  op_values_undo_cleared(); /* issue 1962 */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;

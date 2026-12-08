@@ -5702,6 +5702,12 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
           }
           break;
+          case 'o':
+          if(!strcmp(argv[2], "op_values_old")) { /* issue 1962: 1 when the line `Values of the run before an edit` is on the sheet */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, my_itoa(op_values_mark_shown()),TCL_VOLATILE);
+          }
+          break;
           case 'p':
           if(!strcmp(argv[2], "pinlayer")) { /* layer number for pins */
             Tcl_SetResult(interp, my_itoa(PINLAYER),TCL_VOLATILE);
@@ -10304,6 +10310,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(has_x) tcleval("tk_messageBox -type ok -parent [xschem get topwindow] "
                             "-message {Please Set netlisting mode (Options menu)}");
         netlist_sel_back(sel_kept);
+        op_values_netlisted(); /* issue 1962: the sheet of this netlist is what the next values are held against */
         tclsetboolvar("keep_symbols", save_keep);
 
         if(erc == 0) {
