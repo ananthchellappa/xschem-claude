@@ -17511,7 +17511,7 @@ proc setup_tabbed_interface {} {
       restore_ctx .drw
       housekeeping_ctx
       xschem new_schematic switch .drw
-      xschem exit closewindow
+      if {[session_close_ask]} { xschem exit closewindow } ;# issue 1966
       # did not exit (user cancel) ... switch back
       restore_ctx $old
       housekeeping_ctx
@@ -18343,6 +18343,53 @@ proc campaign_close_ask {again} {
   return [expr {$go ? 1 : 0}]
 }
 
+# Issue 1966: THE MAIN WINDOW'S CLOSE BUTTON ASKS `Save State?`, AS File > Quit Xschem DOES. With
+# an ASE-L session that has unsaved changes the close button ended xschem at once: one click
+# lost the setup. It now asks about every such session first (ase::ui::close_ask_sessions,
+# src/ase_window.tcl), but only when this close ENDS xschem (`xschem get close_ends`): a close
+# that only closes a tab leaves the sessions open, and asks what it always asked. Returns 1 when
+# the close goes on, 0 when a `Save State?` was answered Cancel: nothing was closed then, and
+# nothing was asked about the sheet. THE ORDER at the close button: the box of a running
+# campaign (campaign_close_ask), `Save State?` for each unsaved session, then the editor's own
+# question about unsaved edits of the sheet (`xschem exit closewindow`). Anything that goes
+# wrong here lets the close go on, as before. `xschem exit` typed or run by a script does not
+# ask. Rows CB of tests/headless/test_ase_campaign_form_and_close_1966.tcl.
+proc session_close_ask {} {
+  if {[info commands ase::ui::close_ask_sessions] eq {}} { return 1 }
+  if {[catch {xschem get close_ends} ends] || !$ends} { return 1 }
+  if {[catch {ase::ui::close_ask_sessions} go]} { return 1 }
+  return [expr {$go ? 1 : 0}]
+}
+
+# Issue 1966: A BOX OF XSCHEM COMES ABOVE XSCHEM'S OTHER WINDOWS WHEN IT COMES UP WHILE XSCHEM
+# HOLDS THE KEYBOARD. A window manager maps a new window UNDER the window that holds the
+# keyboard when the two are not of one family: with the Campaign form of ASE-L clicked last,
+# the editor's "UNSAVED data: want to exit?" at the main window's close button came up under
+# the form, and nothing of it showed. Every toplevel of class Dialog (tk_messageBox, tk_dialog,
+# ask_save, alert_, and the editor's own dialogs of that class) is brought to the top once, when
+# it is mapped (the binding is made where the other Tk settings are, below).
+# THE SECOND PASS -- NOT OVER ANOTHER PROGRAM. A plain `raise` goes to the top of the whole
+# screen: a box that came from a timer while the designer typed in another program stood on
+# that program's window, with the keyboard still there. So the box is raised only when a
+# window of xschem holds the keyboard (`focus -displayof`). A box that came while another
+# program had it stays where the window manager put it and is looked at again a few times a
+# second for as long as it is up: it is raised, once, when xschem holds the keyboard again, so
+# a designer who comes back by a click on a form of ours finds the question above that form.
+# The raise takes the keyboard from nobody (a box may take it itself, as an Alert always did).
+# Rows BX of tests/headless/test_ase_campaign_form_and_close_1966.tcl.
+proc box_asks_above {w} {
+  if {![winfo exists $w] || [winfo toplevel $w] ne $w} return
+  after idle [list box_asks_top $w]
+}
+proc box_asks_top {w} {
+  if {![winfo exists $w] || ![winfo ismapped $w]} return
+  if {[focus -displayof $w] eq {}} {
+    after 300 [list box_asks_top $w]
+    return
+  }
+  catch {raise $w}
+}
+
 # The main window's close button with the tabbed interface on (the script of its window manager
 # delete request). It used to be a bare `xschem exit closewindow`. If xschem is still running
 # afterwards and the window that was current is still open, that window is current again, as it
@@ -18350,7 +18397,7 @@ proc campaign_close_ask {again} {
 proc main_window_close {} {
   if {![campaign_close_ask main_window_close]} return
   set old [main_window_current]
-  xschem exit closewindow
+  if {[session_close_ask]} { xschem exit closewindow } ;# issue 1966: `Save State?` first
   if {$old eq {}} return
   foreach w [xschem windows] {
     if {[lindex $w 0] eq $old} { xschem new_schematic switch $old; return }
@@ -21098,7 +21145,7 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
        restore_ctx .drw
        housekeeping_ctx
        xschem new_schematic switch .drw
-       xschem exit closewindow
+       if {[session_close_ask]} { xschem exit closewindow } ;# issue 1966
        # did not exit ... switch back
        restore_ctx $old
        housekeeping_ctx
@@ -21560,6 +21607,9 @@ proc entry_replace_selection {w} {
 set_ne dark_colorscheme 1
 set_ne dark_gui_colorscheme 0
 if { [info exists has_x]} {
+
+  # issue 1966: a box that asks comes above every other window of xschem (box_asks_above)
+  bind Dialog <Map> {+box_asks_above %W}
 
   # set or get scaling factor
   if { [info exists tk_scaling] } {

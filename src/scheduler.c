@@ -4863,6 +4863,15 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           /* (issue 0207) a byte-equivalent `actionlog_filename` arm used to sit here, under
            * `case 'c':`. The outer switch is on argv[2][0], so this arm was unreachable dead
            * code -- the live one is under `case 'a':` above. Removed, not moved. */
+          else if(!strcmp(argv[2], "close_ends")) { /* 1 if `xschem exit closewindow` in the current window would end xschem */
+            /* issue 1966: the test of the two arms of `xschem exit` that end the process (the main
+             * window's own sheet, and no other schematic to bring into it: a Waveform Viewer is not
+             * one, first_swappable_ctx()). Asked by session_close_ask (xschem.tcl) before the main
+             * window's close button ends xschem with an unsaved ASE-L session. */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, (!strcmp(xctx->current_win_path, ".drw") &&
+              !(get_window_count() > 0 && first_swappable_ctx() >= 0)) ? "1" : "0", TCL_STATIC);
+          }
           else if(!strcmp(argv[2], "current_win_path")) { /* path of current tab/window (.drw, .x1.drw, ...) */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, xctx->current_win_path, TCL_VOLATILE);

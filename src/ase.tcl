@@ -27628,6 +27628,60 @@ proc ase::cosim_supply_why {key} {
   return [lindex $rec 0]
 }
 
+# Issue 1967 (the user's answer of 7 December 2026: "The line goes up for a
+# campaign's points and for `Re-run Point` too"). A point of a campaign, and a
+# point run again, is a run of the session window the campaign was started
+# from: when its deck has been written and its simulator started
+# (ase::campaign_step), what that deck said about the supply becomes that
+# window's record (ase::cosim_supply_take, the same rule: the line is about the
+# window's last run and ends at its next run, a Load State or a change of the
+# supply's text), and the window's notices are asked again, which puts the line
+# up while the point runs (ase::ui::nocards_show, the one rule of the status
+# bar). The plain runs alone did this (ase::ui::run_started), so a campaign as
+# the first thing a window ran used the 1.8 V bridges and the window said
+# nothing. A script's campaign is the session's that holds its state
+# (ase::campaign_live_begin); one of a state no session holds has no line.
+# THE SECOND PASS -- THE LINE IS ABOUT THE DECK, WHATEVER AXIS ITS TEXT CAME FROM.
+# A point whose own value of the supply differs from the session's (a campaign
+# axis over VDD) left a record that ase::cosim_supply_why ended at once (it
+# compares the record's text with the session's): the line went up for the
+# first point and came down at the second, and the campaign ended with no line
+# though every deck used 1.8 V. Such a point's record is now kept under the
+# SESSION's text, so it ends when that text is changed in the window, and its
+# sentence (the deck's own, naming the point's value) says where that value is
+# typed: in the axis. A point whose deck does not use the default bridges ends
+# the record, as before.
+proc ase::campaign_supply_axis_cure {} {
+  return "For this point the text is the value of a campaign axis: write plain\
+ numbers in the axis (Simulation > Campaign\u2026, Edit\u2026)."
+}
+proc ase::campaign_supply_told {} {
+  set live [ase::campaign_under_way]
+  if {$live eq {}} { return {} }
+  set key [dict get $live session]
+  if {$key eq {}} { return {} }
+  set rec [ase::cosim_supply_take $key]
+  if {[llength $rec] == 2} {
+    set own [ase::cosim_supply_text [ase::session_state $key]]
+    if {[lindex $rec 1] ne $own} {
+      ## the closing pass: ONLY THE CURE THAT WORKS FOR THIS POINT. The deck's
+      ## sentence ends in the cure of a text typed in Variables > Edit...,
+      ## which does nothing for a point whose text is the axis's: that cure is
+      ## taken out and the axis named in its place. A sentence that does not
+      ## end so (the `vsupply` of the .state file) is not about the axis and is
+      ## kept word for word.
+      set n [lindex $rec 0]
+      if {[regsub { Give \S+ a plain number such as 3\.3 \(Variables > Edit\u2026\)\.$} $n {} n]} {
+        set n "$n [ase::campaign_supply_axis_cure]"
+      }
+      set rec [list $n $own]
+      ase::session_setattr $key cosim_supply $rec
+    }
+  }
+  if {[info commands ::ase::ui::nocards_show] ne {}} { catch {ase::ui::nocards_show $key} }
+  return $rec
+}
+
 # The LOCAL `.so` basename a `simulation=` value names, or {} when this card is
 # not something ASE may build or trace. Three rejections, each measured:
 #   - not a `.so` at all -> upstream's Icarus arm, `simulation="ivlng"`, whose
@@ -33354,6 +33408,7 @@ proc ase::campaign_step {sim state netlist_text idx {session {}}} {
   }
   ## issue 1946: the campaign under way knows which simulator is this point's
   catch {ase::campaign_live_point $idx $id}
+  catch {ase::campaign_supply_told}   ;# issue 1967: what this point's deck said is its window's
   set rc [ase::campaign_wait $id $tok \
             [expr {[ase::campaign_shard_timeout] * 1000}]]
   catch {ase::campaign_live_point $idx {}}

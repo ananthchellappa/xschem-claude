@@ -2556,6 +2556,25 @@ startup_quiz::add ase-cosim-supply-sentence-in-window {
          && [P_body ::ase::ui::populate nocards_again]
          && [P_body ::ase::cosim_supply_say cosim_supply_keep]}
 }
+# Issue 1967: the same line for a campaign's points and for a point run again.
+startup_quiz::add ase-cosim-supply-line-campaign-points {
+  type tf  kind shipped  topic {ASE-L co-simulation}
+  q   {The sentence about the 1.8 V of a co-simulation's default bridge models also
+       goes up over the status bar of the ASE-L window when what the window runs is a
+       campaign from Simulation > Campaign..., or Re-run Point.}
+  ok  true
+  why {Each point of a campaign is a run on the same bridges. The line goes up when
+       the first point's simulator has started and stands when the campaign has
+       ended; it ends at the window's next run, at a Load State, or when the supply's
+       text is changed (Variables > Edit...). With an axis over VDD it names the
+       point's value and the axis as the place for plain numbers. Until issue 1967
+       only Netlist and Run and Run put it up.}
+  proof {[P_proc ::ase::campaign_supply_told]
+         && [P_body ::ase::campaign_step campaign_supply_told]
+         && [P_body ::ase::campaign_supply_told cosim_supply_take]
+         && [P_body ::ase::campaign_supply_told nocards_show]
+         && [P_body ::ase::campaign_supply_told campaign_supply_axis_cure]}
+}
 startup_quiz::add ase-chana-status-line-wraps {
   type tf  kind myth  topic {ASE-L forms}
   q   {In Analyses > Choose..., a very long value typed as the stop time makes the
@@ -3248,6 +3267,57 @@ startup_quiz::add rerun-point-not-in-campaign {
   proof {[P_proc ::ase::ui::lbl_campres_nopoint]
          && [P_body ::ase::ui::campres_rerun {ase::ui::lbl_campres_nopoint}]
          && [string match {ase: the table's point 2 is not a point of this session's campaign, which has 1 point now*} [ase::ui::lbl_campres_nopoint 2 1 4]]}
+}
+
+# Issue 1966: the Campaign form's buttons, a box above the form, the close button.
+startup_quiz::add campaign-form-buttons-in-view {
+  type tf  kind shipped  topic {ASE-L forms}
+  q   {The Campaign form of ASE-L keeps Run Campaign, Stop, OK and Cancel in view when
+       its note grows by several sentences on a small screen, and when you drag the
+       form short.}
+  ok  true
+  why {The form is never made taller than the screen has room for: the table of the
+       axes gives its lines first. A form shorter than its rows keeps the two button
+       rows at its lower edge and scrolls the rest above them (the wheel works; over
+       the table of the axes it stays the table's). Until issue 1966 a 1366x768 screen cut OK and Cancel when the note held the
+       notice about missing OP cards.}
+  proof {[P_body ::ase::ui::campaign_dialog {ase::ui::fit_arm $w {4 5}}]
+         && [P_proc ::ase::ui::fit_arm]}
+}
+startup_quiz::add box-that-asks-comes-above {
+  type tf  kind shipped  topic {ASE-L forms}
+  q   {A box of xschem that asks something, such as "UNSAVED data: want to exit?",
+       comes up above the Campaign form of ASE-L even when the form was the window
+       you clicked last.}
+  ok  true
+  why {A window manager may put a new window under the one that holds the keyboard,
+       so the question came up under the form and nothing of it showed. A box or
+       dialog of xschem is now brought to the top when it comes up while a window of
+       xschem holds the keyboard. While you type in another program it is left under
+       that program's window, and it comes above xschem's windows when you come back
+       to xschem. (Issue 1966.)}
+  proof {[P_proc ::box_asks_above] && [P_proc ::box_asks_top]
+         && [P_body ::box_asks_top {focus -displayof}]
+         && [P_has src/xschem.tcl {bind Dialog <Map> {+box_asks_above %W}}]}
+}
+startup_quiz::add close-button-asks-save-state {
+  type mc  kind howto  topic {Leaving xschem}
+  q   {An ASE-L session has unsaved changes (its title ends in a star) and you press
+       the close button of xschem's main window, with no other tab open. What happens?}
+  a   {{Save State? is asked first, as File > Quit Xschem asks it}
+       {xschem closes at once and the setup of the session is lost}
+       {The state is saved under its old name without a question}
+       {The button does nothing while an ASE-L window is open}}
+  ok  0
+  why {Yes opens Save State, No goes on, Cancel stops the close and leaves everything as
+       it was. The question about unsaved edits of the sheet comes after it, and its
+       Cancel leaves the session window open too. Until issue 1966 this button ended
+       xschem with one click. Only the button and File > Quit ask it: xschem exit run
+       by a script is not asked Save State?.}
+  proof {[P_proc ::session_close_ask] && [P_proc ::ase::ui::close_ask_sessions]
+         && [P_body ::main_window_close session_close_ask]
+         && [P_body ::session_close_ask close_ends]
+         && ![P_body ::ase::ui::close_ask_sessions {ase::ui::close $key}]}
 }
 
 # Issue 1929. A myth, so the answer is false (row A11 of test_startup_quiz).

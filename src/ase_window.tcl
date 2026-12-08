@@ -881,6 +881,32 @@ proc ase::ui::asksave_done {w val} {
 # Modal "save this dirty ASE session?" prompt (ask_save semantics + ASE theme).
 # Returns yes / no / {} (empty == Cancel). Child of the session toplevel so it
 # dies with it and tests can find it at $top.askclose.
+# ISSUE 1966, THE CLOSING PASS -- WHICH WINDOW THE `Save State?` BOX BELONGS TO.
+# Tk maps a transient in the state of its master: with the session window
+# minimized (or withdrawn, or on another desktop) the box of the main window's
+# close button, and of File > Quit Xschem before it, was never shown. At those
+# two doors the box now belongs to the window the designer pressed in
+# (`askclose_over`, set by ase::ui::close_ask_sessions and
+# ase::ui::prompt_all_on_quit for the time of their questions, from
+# ase::ui::askclose_door); at the session window's own close it belongs to the
+# session window, as before. A window that is not showing is never the master;
+# with none showing the box is a window of its own. The session window is left
+# in the state the designer gave it.
+namespace eval ase::ui { variable askclose_over {} }
+proc ase::ui::askclose_door {} {
+  if {[info commands winfo] eq {}} { return {} }
+  set t {}
+  catch {set t [xschem get topwindow]}
+  return $t
+}
+proc ase::ui::askclose_master {top} {
+  variable askclose_over
+  foreach m [list $askclose_over $top] {
+    if {$m eq {} || ![winfo exists $m]} { continue }
+    if {![catch {wm state $m} st] && $st eq {normal} && [winfo ismapped $m]} { return $m }
+  }
+  return {}
+}
 proc ase::ui::ask_save_close {key} {
   variable wins
   if {![dict exists $wins $key]} { return no }
@@ -889,7 +915,12 @@ proc ase::ui::ask_save_close {key} {
   catch {destroy $w}
   toplevel $w
   wm title $w {Save State?}
-  catch {wm transient $w $top}
+  ## issue 1966, the closing pass: the box belongs to a window that is SHOWING
+  ## (ase::ui::askclose_master). As a transient of a minimized session window it
+  ## was never mapped, and it held the grab: nothing came up and xschem took no
+  ## click.
+  set over [ase::ui::askclose_master $top]
+  if {$over ne {}} { catch {wm transient $w $over} }
   set cell [ase::ui::design_cell_name $key]
   label $w.msg -font AseLabelFont -justify left -anchor w \
     -text "Simulation state “$cell” has unsaved changes.\n\nSave changes before closing?"
@@ -964,14 +995,55 @@ proc ase::ui::close_request {key} {
 # ase::ui::close dict-unset mid-loop is safe.
 proc ase::ui::prompt_all_on_quit {} {
   variable wins
+  ## issue 1966, the closing pass: the box belongs to the window Quit was
+  ## pressed in (ase::ui::askclose_master), so it shows with the session
+  ## window minimized too
+  variable askclose_over
+  set askclose_over [ase::ui::askclose_door]
   foreach key [dict keys $wins] {
     if {![dict exists $wins $key]} { continue }
     if {![ase::session_dirty $key]} { continue }
     catch {raise [dict get $wins $key]}
     switch -- [ase::ui::ask_save_close $key] {
-      yes     { if {![ase::ui::save_state_modal $key]} { return 0 }
+      yes     { if {![ase::ui::save_state_modal $key]} { set askclose_over {} ; return 0 }
                 ase::ui::close $key }
       no      { ase::ui::close $key }
+      default { set askclose_over {} ; return 0 }
+    }
+  }
+  set askclose_over {}
+  return 1
+}
+
+# ISSUE 1966: THE MAIN WINDOW'S CLOSE BUTTON ASKS `Save State?` TOO (session_close_ask,
+# xschem.tcl), when it ends xschem. The question of ase::ui::prompt_all_on_quit, for
+# every session with unsaved changes; Yes saves (a cancelled Save State stops the
+# close), Cancel stops the close. ⚠ NOTHING IS CLOSED HERE, which is the one
+# difference: the editor's own question about the sheet comes AFTER this one at the
+# close button, and its Cancel must leave the session windows as they were. They go
+# when xschem ends. Returns 1 to go on.
+proc ase::ui::close_ask_sessions {} {
+  variable wins
+  variable askclose_over
+  if {[info commands winfo] eq {}} { return 1 }
+  ## the closing pass: the box belongs to the window whose close button was
+  ## pressed (ase::ui::askclose_master)
+  set askclose_over [ase::ui::askclose_door]
+  set go [ase::ui::close_ask_each]
+  set askclose_over {}
+  return $go
+}
+proc ase::ui::close_ask_each {} {
+  variable wins
+  foreach key [dict keys $wins] {
+    if {![dict exists $wins $key]} { continue }
+    if {![ase::session_dirty $key]} { continue }
+    ## the second pass: the session window is NOT raised for the question (Quit
+    ## raises it): after a Cancel the windows are stacked as they were. The box
+    ## comes to the top by itself (ase::ui::ask_save_close).
+    switch -- [ase::ui::ask_save_close $key] {
+      yes     { if {![ase::ui::save_state_modal $key]} { return 0 } }
+      no      { }
       default { return 0 }
     }
   }
@@ -3978,8 +4050,13 @@ proc ase::ui::fit_elastic {top} {
     if {![info exists nat($r)] || $h > $nat($r)} { set nat($r) $h }
   }
   set e 0
+  ## issue 1966, the closing pass: a dialog may say how far its stretching rows
+  ## give before its rows scroll (`fit(<top>,floor)`, set after `fit_arm`); 40
+  ## pixels for every dialog that says nothing, as before
+  set floor 40
+  if {[info exists fit($top,floor)]} { set floor $fit($top,floor) }
   foreach r [array names nat] {
-    if {$nat($r) > 40} { incr e [expr {$nat($r) - 40}] }
+    if {$nat($r) > $floor} { incr e [expr {$nat($r) - $floor}] }
   }
   return $e
 }
@@ -27622,6 +27699,32 @@ proc ase::ui::campaign_dialog {key} {
   ase::ui::dialog_buttons $w 5 [list ase::ui::camp_ok $key] \
     [list ase::ui::camp_cancel $key]
   grid rowconfigure $w 2 -weight 1
+  ## ISSUE 1966: THE TWO BUTTON ROWS STAY IN VIEW (issue 1925's rule,
+  ## `ase::ui::fit_arm`): `Run Campaign`, `Stop` and the progress, and `OK` and
+  ## `Cancel`. The note under the table grows by whole sentences (the notes of
+  ## a campaign, a refusal, the notice of issue 1947), and with them the form
+  ## asked for more than a 1366x768 screen has under a title bar: the screen's
+  ## lower edge cut `OK` and `Cancel`, and a form dragged short lost both rows.
+  ## Now the form is never taller than the room of the screen (the table of
+  ## the axes gives its lines first), and a form shorter than its rows keeps
+  ## the two rows at its lower edge and scrolls the rest above them. Rows CF
+  ## of tests/headless/test_ase_campaign_form_and_close_1966.tcl.
+  ase::ui::fit_arm $w {4 5}
+  ## the closing pass: the form begins to scroll while the table of the axes
+  ## still shows two rows and its three buttons (the row of the table gives
+  ## lines down to 120 pixels, not down to its heading)
+  set ::ase::ui::fit($w,floor) 120
+  ## the second pass: while the form scrolls the seed row's sentence takes lines,
+  ## the form's scrollbar is no Tab stop (ase::ui::camp_fit_follow), and the
+  ## wheel over the table of the axes stays the table's: a tag after the table's
+  ## class stops the event before the form's own wheel binding
+  bind $w <Configure> +[list ase::ui::camp_fit_follow_later $key]
+  set bt [bindtags $w.ax.tv]
+  set i [lsearch -exact $bt $w]
+  if {$i > 0} {
+    bindtags $w.ax.tv [linsert $bt $i AseCampTableWheel]
+    foreach ev {<Button-4> <Button-5> <MouseWheel>} { bind AseCampTableWheel $ev break }
+  }
   $w.sd.e insert 0 [ase::campaign_get $st seed]
   ase::ui::camp_sync $key
   ## issue 1968, the third pass: a point that did not start, still said over
@@ -27631,6 +27734,43 @@ proc ase::ui::campaign_dialog {key} {
   catch {ase::ui::camp_progress_now $key}
   ase::ui::apply_theme $w
   return $w
+}
+
+# ISSUE 1966, THE SECOND PASS -- THE SEED ROW WHILE THE FORM SCROLLS. The row of
+# the seed (`Seed`, the field, its sentence) is the widest row of the form, and
+# the scrollbar of issue 1925's rule takes its width from the rows: the
+# sentence lost its last letters (`...unless the bench sets a see`). While the
+# form scrolls the sentence is wrapped to the room its row has in the frame
+# the rows scroll in, so it takes a second line and nothing of it is cut; when
+# the form shows all of its rows again the sentence is on one line as before.
+# ⚠ ONLY WHILE THE FORM SCROLLS, and from the width of the frame the row is in,
+# never from the row's own width: a form whose width Tk follows would grow
+# narrower with every look. The form's scrollbar is no Tab stop here (it was
+# one more stop after Cancel). Run after any <Configure> in the form, once.
+namespace eval ase::ui { variable campfit ; array set campfit {} }
+proc ase::ui::camp_fit_follow_later {key} {
+  variable campfit
+  if {[info exists campfit($key)]} { return }
+  set campfit($key) [after idle [list ase::ui::camp_fit_follow $key]]
+}
+proc ase::ui::camp_fit_follow {key} {
+  variable campfit
+  unset -nocomplain campfit($key)
+  set w [ase::ui::camp_win $key]
+  if {$w eq {} || ![winfo exists $w.sd.why]} { return 0 }
+  set l $w.sd.why
+  set wl 0
+  if {[ase::ui::fit_scrolls $w]} {
+    catch {$w.fitsb configure -takefocus 0}
+    set m $w
+    catch {set m [dict get [grid info $w.sd] -in]}
+    set room [expr {[winfo width $m] - 16 - [winfo reqwidth $w.sd.l] - [winfo reqwidth $w.sd.e] - 18}]
+    if {$room < 120} { set room 120 }
+    if {[font measure [$l cget -font] [$l cget -text]] > $room} { set wl $room }
+  }
+  if {[$l cget -wraplength] == $wl} { return 0 }
+  $l configure -wraplength $wl -justify left
+  return 1
 }
 
 # The seed entry's canonical path, so every reader spells one name.
