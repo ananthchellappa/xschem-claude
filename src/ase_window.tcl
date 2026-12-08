@@ -25243,8 +25243,10 @@ proc ase::ui::reload_undrawn {key type dead} {
 # said as before); an expression, which the viewer computes again or tells of
 # by itself (wviewer::expr_remake).
 # -> the waveforms taken out, `{strip vector}` each (wviewer::held_keys'
-# shape), for the reload's count.
-proc ase::ui::reload_refuse {key type} {
+# shape), for the reload's count. With `drop` 0 they are named and stay (the
+# rows are noted all the same): wviewer::reload asks so first, to fold the
+# strips' live state before the model changes.
+proc ase::ui::reload_refuse {key type {drop 1}} {
   variable reloadout
   catch {unset reloadout($key)}
   if {[catch {ase::session_exists $key} ok] || !$ok} { return {} }
@@ -25308,6 +25310,7 @@ proc ase::ui::reload_refuse {key type} {
   }
   if {[llength $outrows]} { set reloadout($key) $outrows }
   if {![llength $took]} { return {} }
+  if {!$drop} { return $took }
   wviewer::traces_drop $key $delt
   return $took
 }

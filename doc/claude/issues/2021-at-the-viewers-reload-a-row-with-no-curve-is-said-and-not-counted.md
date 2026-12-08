@@ -163,6 +163,12 @@ on the logarithmic X of the noise sweep (band RN19).
 - **The Value cells do not follow `u`.** They say what the last plot or reload did; after `u`
   or `U` in the viewer a cell can read `no curve` beside a curve that is drawn again, or
   `wave` beside none, until the next plot or reload.
+- **What the user set on a strip with the mouse stays at a Ctrl-R that takes a waveform out**
+  (band RN20): the selected waveform, carried over the gap the waveform left, and on the same
+  analysis the X window zoomed to. A strip that lost a waveform keeps only the axes the user
+  moved; the other is fitted again, as at every rebuild that changes a strip's waveforms.
+  Onto another analysis the X window is the new analysis's, as at every reload. Not driven:
+  markers on such a strip, a Y window the user dragged.
 - The line is in the Command window, in the colour of the plot's own lines.
 - Two rows that hand the viewer one same signal are both named when that signal has no data.
 - Not driven: a second session window on the bench (each session has its own viewer and its

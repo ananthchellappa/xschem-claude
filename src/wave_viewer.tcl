@@ -6978,7 +6978,16 @@ proc wviewer::reload {{token {}}} {
   # own plot leaves it out (ase::ui::reload_refuse), and is not counted
   set took {}
   if {[info commands ::ase::ui::reload_refuse] ne {}} {
-    catch {set took [::ase::ui::reload_refuse $token $type]}
+    ## asked first, with nothing taken out yet: what the engine wrote on the
+    ## strips (the selection, the markers) is folded into the model BEFORE the
+    ## waveforms leave it (issue 0194: a fold after the model changed would
+    ## give a strip's selection to the wrong waveform), and only where some
+    ## will: a reload that takes none out folds and rebuilds nothing here
+    catch {set took [::ase::ui::reload_refuse $token $type 0]}
+    if {[llength $took]} {
+      wviewer::capture_live_view_state $token
+      catch {set took [::ase::ui::reload_refuse $token $type]}
+    }
   }
   if {[llength $took]} {
     foreach k $took {

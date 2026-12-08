@@ -49,6 +49,11 @@
 #        the plot button and at Ctrl-R it is a row written for the AC
 #        analysis, with that sentence and the door's cure; its strip follows
 #        the noise sweep on a logarithmic X
+#   RN20 what the engine wrote on the strips (issue 0194's rule: a zoom of the X
+#        axis, the selected waveform) is there after a Ctrl-R that takes a
+#        row's waveform out: on the same analysis the zoom and the selection of
+#        the strip that stays; onto another analysis the selection, carried over
+#        the gap the waveform left
 # Band (both arms)
 #   RN12 the rows of a plot are refused for the analysis the plot reads
 #   RN18 whose a waveform is: the row's by its text and its name
@@ -446,8 +451,56 @@ if {$GUI} {
             [list noise {dbl phlp} {1 1} {0 6} [list "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; it draws again when the viewer shows an AC analysis: Results > Select of a result that holds one, then Ctrl-R"] {no curve}]
         rn_close $key
     }
+    ## what a strip's rect holds (the engine writes a zoom and the selection there)
+    proc rn_live {key gi tok} {
+        if {[catch {
+            xschem new_schematic switch [rw_drw $key]
+            set v [xschem getprop rect 2 $gi $tok]
+        } e]} { return ERR:$e }
+        if {[string is double -strict $v] && $tok in {x1 x2}} { return [format %.4g $v] }
+        return $v
+    }
+    group RN20 {
+        ## a transient in view, and the AC row's waveform in the viewer as a
+        ## state of before this issue left it: ASE-L's own, under the row's name
+        set key [rw_session rn20 [list $R_LP {name trv expr vt(div) plot 1 save 0} {name acv expr vf(div) plot 1 save 0}] $::RW_TR]
+        set top [rw_window $key]
+        rw_finished $key
+        wviewer::owner_arm $key
+        set a [pcall wviewer::add_trace $key 0 v(div) acv]
+        wviewer::owner_take $key
+        update
+        ## the user's hand on the strip, written on the rect alone as the engine
+        ## writes it: a zoom of the X axis, the second waveform selected
+        xschem new_schematic switch [rw_drw $key]
+        xschem graph_axis_zoom 0 x 0.002 0.004
+        wviewer::with_edit $key { xschem setprop rect 2 0 hilight_wave 1 }
+        update
+        check "RN20 fixture: the transient's strip with the AC row's waveform on it, X zoomed to 2 ms .. 4 ms and the second waveform selected, on the rect alone" \
+            [list $a [rw_cur $key] [rw_legend $key] [rn_live $key 0 x1] [rn_live $key 0 x2] [rn_live $key 0 hilight_wave]] {{} tran {{lp trv acv}} 0.002 0.004 1}
+        rw_hush
+        rw_key $key <Control-Key-r>
+        check "RN20 Ctrl-R on the same analysis takes the AC row's waveform out, with its line: the strip that stays shows the X window the user zoomed to and the waveform they selected" \
+            [list [rw_cur $key] [rw_legend $key] [rn_live $key 0 x1] [rn_live $key 0 x2] [rn_live $key 0 hilight_wave] \
+                  [llength [rw_said {ase: no curve after the reload for 'acv' (vf(div))*}]]] {tran {{lp trv}} 0.002 0.004 1 1}
+        rn_close $key
+        ## onto another analysis: the waveform taken out stands BEFORE the selected one
+        set key [rw_session rn20b [list $R_LP {name acv expr vf(div) plot 1 save 0} {name sq expr sq plot 1 save 0}] $::RW_AC]
+        set top [rw_window $key]
+        rw_finished $key
+        xschem new_schematic switch [rw_drw $key]
+        wviewer::with_edit $key { xschem setprop rect 2 0 hilight_wave 2 }
+        update
+        set b0 [list [rw_cur $key] [rw_legend $key] [rn_live $key 0 hilight_wave]]
+        rw_select $key $::rw_raw tran lastrun
+        rw_hush
+        rw_key $key <Control-Key-r>
+        check "RN20 the AC plot with its third waveform selected on the rect, Results > Select of the transient, Ctrl-R: the AC row's waveform, the second, is taken out, and the selection is on the same waveform, now the second" \
+            [list $b0 [rw_cur $key] [rw_legend $key] [rn_live $key 0 hilight_wave]] {{ac {{lp acv sq}} 2} tran {{lp sq}} 1}
+        rn_close $key
+    }
 } else {
-    puts "skip: RN4 to RN11, RN13 to RN17 and RN19 need a display (the real viewer and a real Ctrl-R on its canvas, the session window's cells)"
+    puts "skip: RN4 to RN11, RN13 to RN17, RN19 and RN20 need a display (the real viewer and a real Ctrl-R on its canvas, the session window's cells)"
 }
 
 rw_bgcheck

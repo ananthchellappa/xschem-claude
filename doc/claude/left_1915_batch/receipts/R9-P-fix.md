@@ -999,3 +999,73 @@ problems)`.
 Not driven: the user's start line with twenty tabs by hand; a row with a detached window; a
 tab renamed to exactly the text its cut showed (the fit knows a cut by what it wrote last:
 issue 2001's own limit, as before).
+
+### What the full regression found (8 December 2026, 15:51 to 16:15; in `/home/analog/g9f`)
+
+One red that only the full regression runs: row GX4 of `test_wave_grid` (issue 0194's
+rule), `every regenerate call site is classified by the rule -> {40} (exp {39})`. The new
+site is this item's rebuild in `wviewer::reload`, after `ase::ui::reload_refuse` has taken
+the waveforms of rows written for another analysis out of the model.
+
+**The class: `gx_must`** (a rebuild that carries the strips on the canvas forward folds what
+the engine wrote on them first, before any change of the model). **Nothing was lost on the
+code as it was**: `wviewer::attach_raw`, which the reload calls first, folds at its start and
+rebuilds, and nothing reaches the strips between that rebuild and the one after the
+waveforms leave; `wviewer::traces_drop` carries the selection over the gap. Band RN20, added
+before the change, passes on the unrepaired source (`J_PV/logs/pre3.test_reload_2021.disp.log`:
+63 checks, PASS; the files as they were: `J_PV/pre3/`). So the change makes the code fit
+the rule the fence holds; it repairs no loss.
+
+**The change.** `wviewer::reload` (+10 -1: five lines of code, five of comment): it asks
+`ase::ui::reload_refuse` first with nothing taken out; where some waveform will leave it
+calls `wviewer::capture_live_view_state $token` and then lets them leave; the rebuild is the
+one P wrote. `ase::ui::reload_refuse` (+5 -2: a third argument `drop`, default 1, one line
+that answers before the drop, the header's words). A reload that takes no waveform out makes
+the same one call as before, folds nothing and rebuilds nothing there: the fold is on the
+path that rebuilds alone, because it switches to the viewer's window and writes the model,
+and a reload that takes nothing out had neither at that place. On the path that takes
+waveforms out the rows are asked twice (the model is not changed by the fold, so both
+answers are the same). P's `[wviewer::live_axes $token]` stays: the fold leaves the axes
+alone by design, and the zoom of the strips is carried by what the rebuild is handed.
+`tests/headless/test_wave_grid.tcl`: `reload` joins `gx_must` with its reason (+5 -1); the
+sum of GX4 is computed from the lists as before, and GX1 now holds the order in `reload`.
+
+**The row that drives it** (`test_reload_row_with_no_curve_2021`, band RN20, 3 checks,
+display): a zoom of the X axis and a selected waveform written on the strip's rect as the
+engine writes them, then Ctrl-R on the same analysis, which takes the AC row's waveform
+out: the strip shows the X window zoomed to and the same waveform selected; and onto
+another analysis with the waveform taken out standing before the selected one: the
+selection is on the same waveform, one place earlier. Green before and after.
+
+**After** (`J_PV/fences3.txt`, one at a time, after the regression's end line): 23 of 23
+PASS. `test_wave_grid` 514 checks `--nogui`, 768 display. `--nogui` / display: 2019 60 / 61;
+2020 27 / 46; 2021 19 / 63; 2022 24 / 45; `test_wave_expr_reattach_1734` 35 / 76;
+`test_ase_replace_keeps_1765` 78 / 274; `test_wave_overlay_latest_1780` 167 / 801;
+`test_wave_tabs` 56 / 174; `test_wave_sigbrowser` 154 / 373; `test_wave_reload_1766` 8 / 43;
+`test_issue_stamp` 102. Also 2021 with `--logdir` (63), `test_startup_quiz` `--nogui` (501),
+`test_registered_banner_1626` (10): PASS. `tclsh tests/headless/issue_stamp.tcl`: ok.
+
+**The red's siblings, by reading** (`J_PV/round_wave.diff`: every line the round added to
+`src/wave_viewer.tcl` and `src/ase_window.tcl`; the lines that write the model or rebuild
+strips are three: the rebuild above, the write of `wviewer::traces_drop`, the write of
+`wviewer::apart_site`). Nothing changed for any of them.
+
+- `wviewer::apart_site`: inserts a strip in the model with no fold of its own. One road
+  leads to it (`ase::ui::auto_plot` under Append, through `ase::ui::plot_apart_append`),
+  between `wviewer::attach_raw`'s fold and rebuild and auto_plot's own carrying rebuild,
+  where the older `wviewer::plot_sites` stands with the same cover; a strip's selection and
+  markers are keys of the strip and move with it, the bold marks and the target take their
+  new numbers. No loss; no fence sees its write (it is no rebuild).
+- `wviewer::traces_drop` and `ase::ui::reload_refuse`: the model's waveforms change; the
+  fold now stands before, in `wviewer::reload`, their one caller.
+- `wviewer::auto_plot_strips` (the phase's strip under Replace): writes through the write it
+  had, after `wviewer::owned_clear`'s fold, as before the round.
+- The legend's fit (`wviewer::legend_fit` in `wviewer::regenerate`): cuts the names on a
+  copy for the rect's text; the model and the record of what was drawn keep the whole
+  names, and the fold reads no name back. No model change.
+- V's `wviewer::view_keep`, `view_align`, `view_keep_subwin`, `view_within_x`,
+  `xkind_user_strips`, `axis_hint`, `axis_simtype`, `replace_step_kind`: they work out what
+  a rebuild is handed; none writes the model or rebuilds. V's one-line changes in
+  `add_trace`, `axes_write`, `set_axis_scale`, `run_follow` are in procs the fence already
+  holds; `history_step` captures before `state_apply`, as before.
+- `wviewer::undrawn`, `undrawn_say`, `ase::ui::reload_undrawn`: read and say.

@@ -291,13 +291,17 @@ proc wvproc_body {src name} {
 # ⚠ `run_follow` ADDED WITH ISSUE 1971 (2026-12-07): after the plot of a
 # finished run it gives the strips that plot did not fill the axis of the
 # analysis in view and carries every other strip forward, so gx_must.
+# ⚠ `reload` ADDED WITH ISSUE 2021 (2026-12-08): after its load, Ctrl-R takes
+# the waveforms of rows written for another analysis out of the model
+# (ase::ui::reload_refuse) and rebuilds, carrying every strip forward. The
+# fold stands before the call that takes them out, on that path alone.
 set gx_must {configure_apply display_raw attach_raw add_trace add_graph
              plot_signals grid_apply sharedx_toggle apply_range wheel_zoom
              pan_x axes_write set_axis_scale
              select_tab new_tab close_tab paste_traces paste_payload
              rawbar_load new_subwin close_subwin clear_subwin set_text_size
              sw_stored_settle owned_clear hold_settle overlay_latest unpin_and_tidy
-             run_follow}
+             run_follow reload}
 set gx_pre  {move_strip move_trace move_traces move_trace_to_new_strip
              split_strip delete_empty_strips delete_items}
 set gx_exempt {restore state_apply clear_all}
