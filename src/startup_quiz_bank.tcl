@@ -3813,6 +3813,62 @@ startup_quiz::add rerun-point-other-values-refused {
          && [string match {ase: the table was run with rload=1 at its point 1 and this session's campaign has rload=50 there now*} [ase::ui::lbl_campres_other 1 {values 1 rload 1 50}]]}
 }
 
+# Issues 2016, 2017 and 2018: a point folder that takes no netlist, a measurement added
+# since the campaign ran, and a press from inside a block that runs no point.
+startup_quiz::add rerun-point-empty-folder-names-cure {
+  type mc  kind howto  topic {ASE-L Re-run Point}
+  q   {A point's folder under the run directory holds no file and is read-only. You
+       select its row in Campaign Results and press Re-run Point. What is said over the
+       status bar and above the table?}
+  a   {{That the point did not start because its folder cannot be written, with the cure}
+       {The system's own line, couldn't open ... permission denied, and nothing more}
+       {Nothing; the point is run in a temporary folder instead}
+       {That the whole campaign must be run again}}
+  ok  0
+  why {The point is filed as one that did not start, with the sentence a read-only folder
+       that holds the point's files gets: make the folder writable, or set another run
+       directory in Setup > Run Directory. Press Re-run Point again after the cure and
+       the point runs. Run Campaign over such a folder files that point the same way and
+       goes on to the next.}
+  proof {[P_body ::ase::campaign_step {ase::rundir_write_why $sst $werr $nlpath}]
+         && [P_body ::ase::campaign_step {started 0}]
+         && [P_body ::ase::rundir_write_why {cannot be written: make it writable}]}
+}
+startup_quiz::add rerun-point-no-start-names-the-bench {
+  type mc  kind howto  topic {ASE-L Re-run Point}
+  q   {You press Re-run Point from inside a block. The bench above has unsaved edits, its
+       autosave file cannot be written, and the point does not start. Where does ASE-L say
+       that the schematic window was left on the bench?}
+  a   {{On the line above the table, in front of the reason, and in the Command window}
+       {Nowhere; the window is taken back down into the block}
+       {In a box that must be answered before the reason is shown}
+       {Only in the title bar of the schematic window}}
+  ok  0
+  why {The trip for the netlist ended on the bench, so the line above the table of
+       Campaign Results starts with the short way-home words (File > Save first, where
+       the window is) and then gives the reason. The line over the status bar keeps the
+       reason of the point with its cure. A click on a point gives the line back to the
+       table.}
+  proof {[P_proc ::ase::ui::campres_home_front]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::campres_home_front $key $home}]
+         && [P_body ::ase::ui::campres_rerun {after idle [list catch [list ase::ui::campres_home_front $key $home]]}]
+         && [P_body ::ase::ui::campres_home_front {ase::ui::campres_say}]}
+}
+startup_quiz::add rerun-point-keeps-rows-after-new-measurement {
+  type tf  kind shipped  topic {Measurements}
+  q   {After a campaign has run you add a measurement, select one row of Campaign Results
+       and press Re-run Point. The other rows keep their exit codes and results files and
+       read - in the new measurement's column.}
+  ok  true
+  why {Only the point that is run again takes the new measurement; the rows that were not
+       run again stay as they were, with - under a measurement their runs never took. Run
+       Campaign fills the column for every point. A campaign with other axes or axis
+       values than the table's is still refused.}
+  proof {[P_proc ::ase::campaign_index_same_points]
+         && [P_body ::ase::campaign_index_exits {ase::campaign_index_same_points $sim $state $hdr}]
+         && [P_body ::ase::campaign_index_unstarted {ase::campaign_index_same_points $sim $state $hdr}]}
+}
+
 # Issue 1966: the Campaign form's buttons, a box above the form, the close button.
 startup_quiz::add campaign-form-buttons-in-view {
   type tf  kind shipped  topic {ASE-L forms}

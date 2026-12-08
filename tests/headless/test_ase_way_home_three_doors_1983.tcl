@@ -217,9 +217,13 @@ C {devices/lab_pin} 540 0 2 0 {name=l6 lab=0}"
             set rc [catch {set res [ase::ui::campres_rerun $gkey]} e]
             update
             set tl2 [seen $::gtop.campres.run]
-            check "R5 RE-RUN POINT, the point does not start: meanwhile the way-home words stood on the line above the table and over the status bar; after it the line above the table says why the point did not start, and nothing of the way-home words or of the point being run again" \
+            # issue 2018: the short form of the way-home words stands in front of the reason
+            # there (the window changed its sheet under the press), as it stood in front of
+            # the point's line; the line over the status bar keeps the reason alone
+            set HOMEWORDS "File > Save first (autosave file not writable): the schematic window is left on 'bench.sch', not back in 'x1'."
+            check "R5 RE-RUN POINT, the point does not start: meanwhile the way-home words stood on the line above the table and over the status bar; after it the line above the table says why the point did not start, behind the short form of the way-home words (issue 2018), and nothing of the point being run again" \
                 [list $r $rc [string match $WAYHOME [lindex $::during 4]] [lindex $::during 1] \
-                    [regexp {left on|run again} $tl2] [expr {[string first {did not start} $tl2] >= 0}] [at] [has RD] [xschem get modified]] \
+                    [regexp {run again} $tl2] [expr {$tl2 eq "$HOMEWORDS ase: point shard-0001 of the campaign did not start: its folder cannot be written"}] [at] [has RD] [xschem get modified]] \
                 {1 0 1 {1 1 1} 0 1 {0 bench.sch} 0 1}
             # the join of issues 1983 and 1985: the word under the way-home sentence is
             # `Running` (the point's), and the reason a point did not start took that
@@ -334,10 +338,10 @@ exit 0}]
             t_until {expr {[string first {did not start} [$::gtop.campres.run cget -text]] >= 0}} 8000
             set tl6 [seen $::gtop.campres.run] ; set l6 [seen $::gtop.why]
             file attributes $S1 -permissions 0755
-            check "R6 RE-RUN POINT, the point's own folder cannot be written (issue 1968's point that does not start), the product's own re-run: at its start the way-home words stood on the line above the table and over the status bar; after it the line above the table and the line over the status bar say why the point did not start, with the cure, and nothing of the way-home words or of the point being run again; the status is the table's (a point that did not start reads as failed): Error on red; the window is on the bench with the edit and its `*`" \
+            check "R6 RE-RUN POINT, the point's own folder cannot be written (issue 1968's point that does not start), the product's own re-run: at its start the way-home words stood on the line above the table and over the status bar; after it the line over the status bar says why the point did not start, with the cure, and nothing of the way-home words; the line above the table says the same behind the short form of the way-home words (issue 2018), and nothing of the point being run again; the status is the table's (a point that did not start reads as failed): Error on red; the window is on the bench with the edit and its `*`" \
                 [list $r $rc [expr {[dict exists $res status] ? [dict get $res status] : $res}] [string match $WAYHOME [lindex $::during 4]] [lindex $::during 1] \
-                    [regexp {left on|run again} $tl6] [string match "ase: point shard-0001 of the campaign did not start: the run directory * cannot be written: make it writable, or set another in *" $tl6] \
-                    [parts $l6] [expr {$l6 eq $tl6}] \
+                    [regexp {run again} $tl6] [string match "ase: point shard-0001 of the campaign did not start: the run directory * cannot be written: make it writable, or set another in *" $l6] \
+                    [parts $l6] [expr {$tl6 eq "$HOMEWORDS $l6"}] \
                     [$::gtop.status.stat cget -text] [$::gtop.status.stat cget -background] [at] [has RD] [xschem get modified]] \
                 {1 0 done 1 {1 1 1} 0 1 {0 0 0} 1 {Status: Error} red {0 bench.sch} 0 1}
             ase::ui::entry_done $gkey ; update

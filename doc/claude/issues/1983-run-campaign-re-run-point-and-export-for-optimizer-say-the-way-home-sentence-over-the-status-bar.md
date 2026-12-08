@@ -31,7 +31,9 @@ The same sentence stands over the session window's status bar too:
   first) on the line above the table of Campaign Results, where the button is, in front of the
   line that says the point is run again: `File > Save first (autosave file not writable): the
   schematic window is left on 'bench.sch', not back in 'x1'. Point 1 of 2 is being run again;
-  to stop it pick ...`. Both go when the point ends, is stopped or does not start.
+  to stop it pick ...`. Both go when the point ends, is stopped or does not start. (Since
+  issue 2018 a press that runs no point keeps the short form above the table, in front of
+  the reason.)
 - Export for Optimizer: over the status bar after the export, the status word as it was found.
 
 The sentence, as the product says it: `ase: this window is left on 'bench.sch', above the sheet

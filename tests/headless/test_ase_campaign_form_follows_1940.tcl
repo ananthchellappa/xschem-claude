@@ -184,7 +184,11 @@ proc t_open {} {
   update
 }
 proc t_note {} { global gw ; return [split [$gw.note cget -text] "\n"] }
-proc t_run_state {} { global gw ; return [$gw.btns2.run cget -state] }
+## `normal` when the button can be pressed, `disabled` when it is greyed: a button the
+## pointer rests on reads `active`, and where the pointer rests follows the cases run
+## before this one
+proc t_can {w} { return [expr {[$w cget -state] ne {disabled} ? {normal} : {disabled}}] }
+proc t_run_state {} { global gw ; return [t_can $gw.btns2.run] }
 proc t_axes {} { global gw ; set o {} ; foreach i [$gw.ax.tv children {}] { lappend o [lindex [$gw.ax.tv item $i -values] 1] } ; return $o }
 ## is `w` wholly inside its toplevel and its toplevel's lower edge on the screen
 proc t_inview {w} {
@@ -1260,7 +1264,7 @@ proc ::t_during {} {
     set o [list [t_status]]
     t_pane_click 0 enable
     t_pane_click 0 enable
-    lappend o [t_enabled] [t_run_state] [$gw.btns2.stop cget -state]
+    lappend o [t_enabled] [t_run_state] [t_can $gw.btns2.stop]
     t_ans ase::ui::var_find $gkey 0 no_such_variable
     update
     lappend o [t_status] [string match {ase: Find in design — no_such_variable is not a variable*} [t_why]]
@@ -1298,7 +1302,7 @@ check "A7 Run Campaign pressed, the first point still running: the status reads\
  variable the session has (the window is busy); Simulation > Netlist > Display\
  lifts the sentence: the status reads Running again; the campaign let go: it\
  ends with both points run and Run Campaign live" \
-  [list $::t_seen [$gw.btns2.prog cget -text] [t_run_state] [$gw.btns2.stop cget -state] [t_status]] \
+  [list $::t_seen [$gw.btns2.prog cget -text] [t_run_state] [t_can $gw.btns2.stop] [t_status]] \
   [list {{Status: Running} {{op 1}} disabled normal {Status: Error} 1 {Status: Error} 1 {Status: Running} {}} \
         "2 of 2 done \u2014 2 ran, 0 failed" normal disabled {Status: Ready}]
 
@@ -1323,11 +1327,14 @@ set gtop2 [ase::ui::window_for $gkey2]
 ase::ui::campaign_dialog $gkey2
 t_until [list winfo ismapped $gtop2.camp] 8000
 update
+## Whether each form's Run Campaign CAN BE PRESSED (1) or is greyed (0), not the word of
+## its `-state`: a button the pointer rests on reads `active`, and where the pointer
+## rests follows the cases run before this one (green alone, red in a whole run).
 proc t_two {} {
   global gw gtop2 NOANA
   update
-  return [list [expr {$NOANA in [split [$gw.note cget -text] "\n"]}] [$gw.btns2.run cget -state] \
-            [expr {$NOANA in [split [$gtop2.camp.note cget -text] "\n"]}] [$gtop2.camp.btns2.run cget -state]]
+  return [list [expr {$NOANA in [split [$gw.note cget -text] "\n"]}] [expr {[$gw.btns2.run cget -state] ne {disabled}}] \
+            [expr {$NOANA in [split [$gtop2.camp.note cget -text] "\n"]}] [expr {[$gtop2.camp.btns2.run cget -state] ne {disabled}}]]
 }
 set a8a [t_two]
 ase::ui::toggle_flag $gkey analyses 0 enabled
@@ -1337,7 +1344,7 @@ check "A8 two sessions with no analysis enabled, the Campaign form of each open:
  analysis enabled in the first is seen by the first's form alone; one enabled in the\
  second by the second's" \
   [list $a8a $a8b [t_two]] \
-  {{1 disabled 1 disabled} {0 normal 1 disabled} {0 normal 0 normal}}
+  {{1 0 1 0} {0 1 1 0} {0 1 0 1}}
 catch {ase::ui::camp_cancel $gkey2}
 
 catch {rename ::tk_chooseDirectory {}}

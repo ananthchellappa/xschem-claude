@@ -20974,6 +20974,11 @@ proc ase::rundir_write_why {state err {path {}}} {
     } elseif {[file isdirectory $d] && ![file writable $d]} {
       set why "ase: the run directory $rd is not there and cannot be made, because $d\
  cannot be written: make that folder writable, $cure"
+    } elseif {![catch {file readlink $rd} to]} {
+      ## issue 2016: a link that leads nowhere stands where the folder should be
+      ## (a disk that is not mounted reads like this): no folder can be made there
+      set why "ase: the run directory $rd is a link to $to, which is not there: make\
+ that folder or remove the link, $cure"
     }
   } elseif {![file writable $rd]} {
     set why "ase: the run directory $rd cannot be written: make it writable, $cure"
@@ -23704,6 +23709,12 @@ proc ase::hier_stranded_msg {inst why} {
 set ::ase::hier_left_above_last {}
 set ::ase::left_above {}
 set ::ase::left_above_note {}
+# Issue 2018. ::ase::left_above_failed: the sentence of the last ase::netlist whose trip
+# ended above AND whose netlist was not written (its own raise is what the caller
+# got; ase::with_design_current said this sentence in the Command window); {} at
+# the start of every ase::netlist. For a door that says in view where the window
+# was left (ase::ui::campres_rerun).
+set ::ase::left_above_failed {}
 
 # Issue 1957. 1 when `why` (`xschem get descend_error`) is one of the refusals of
 # descend_carry_check() (src/save.c): the sheet shown holds unsaved edits that its
@@ -24344,6 +24355,7 @@ proc ase::netlist_in_place {state cell} {
 # standing inside it". It now fires only for the first case (DECISIONS.md D5).
 proc ase::netlist {state} {
   set ::ase::left_above_note {}   ;# issue 1957: the note is this call's or none
+  set ::ase::left_above_failed {} ;# issue 2018: and so is this one
   ## issue 1939: NOT UNDER A CAMPAIGN OF THIS BENCH (ase::campaign_blocking). A
   ## netlist written while a campaign holds the stack is written with the
   ## editor busy: the walk into the blocks is not made, so it carries no
@@ -24393,6 +24405,8 @@ proc ase::netlist {state} {
     ## in the Command window with what was done, and kept in
     ## ::ase::left_above_note for the door to put over the status bar.
     set ::ase::left_above {}
+    ## issue 2018: asked below; the trip writes it anew only when it reaches its way home
+    set ::ase::hier_left_above_last {}
     set rc [catch {ase::with_design_current $path \
                      [list ase::netlist_in_place $state $cell]} res opts]   ;# (c)
     if {$rc && [llength $::ase::left_above] == 2 \
@@ -24405,6 +24419,14 @@ proc ase::netlist {state} {
       return $nl
     }
     set ::ase::left_above {}
+    ## ISSUE 2018: THE NETLIST WAS NOT WRITTEN AND THE TRIP ENDED ABOVE (the run directory
+    ## cannot be written, and the sheet above may not be left). The caller gets the
+    ## netlist's own raise, as before; the sentence that says where the window is
+    ## now is kept beside it (::ase::left_above_failed), not in the note of a
+    ## netlist that went on, which the doors read as "the netlist was written".
+    if {$rc && $::ase::hier_left_above_last ne {} && $res ne $::ase::hier_left_above_last} {
+      set ::ase::left_above_failed $::ase::hier_left_above_last
+    }
     if {$rc} { return -options $opts $res }
     return $res
   }
@@ -33572,16 +33594,45 @@ proc ase::campaign_step {sim state netlist_text idx {session {}}} {
   variable campaign_fin
   set sst [ase::campaign_shard_state $sim $state $idx $netlist_text]
   set dir [ase::campaign_shard_dir $state $idx]
-  file mkdir $dir
   ## The netlist this point runs, in the shard, because `ase::run_deck` reads a
   ## FILE -- it is the same artifact `ase::netlist` would have written for a
   ## single run, under the same name, in what is now this run's own directory.
   set cell [ase::state_get [ase::state_get $state design] cell shard]
   set nlpath [file join $dir ${cell}.spice]
-  set f [open $nlpath w]
-  puts -nonewline $f $netlist_text
-  close $f
   set tok [ase::campaign_shard_id $idx]
+  ## ISSUE 2016: A POINT WHOSE FOLDER TAKES NO NETLIST DID NOT START, AND SAYS SO WITH
+  ## THE CURE. The folder made and the netlist written here raised the system's
+  ## own words (`couldn't open ".../shard-0001/<cell>.spice": permission denied`,
+  ## `can't create directory ...`) above the check of the folder that
+  ## ase::run_deck makes (issue 1968), so a point folder that held no file and
+  ## could not be written named no cure, where the same folder with the point's
+  ## files in it did; and a campaign ended there, with the points behind it not
+  ## run. Asked only after the write has failed, of what the disk shows
+  ## (ase::rundir_write_why, with the point's own folder as its run directory):
+  ## the point is then filed as one that did not start, as ase::run_deck's
+  ## refusal is below. ONLY WHEN THE FOLDER IS WHAT STANDS IN THE WAY (it cannot
+  ## be written, is not there and cannot be made, or is a link that leads
+  ## nowhere). A read-only netlist file in a folder that can be written is
+  ## RAISED, in the sentence ase::rundir_write_why has for it and no longer in
+  ## the system's words: `Re-run Point` then puts the table back as it stood
+  ## (ase::campaign_rerun_undash; issue 1985), which a point filed as not
+  ## started does not get, and a campaign ends there as it did. A failure the
+  ## disk does not explain is raised as it was.
+  if {[catch {
+    file mkdir $dir
+    set f [open $nlpath w]
+    puts -nonewline $f $netlist_text
+    close $f
+  } werr wopts]} {
+    set why $werr
+    catch {set why [ase::rundir_write_why $sst $werr $nlpath]}
+    if {$why eq $werr} { return -options $wopts $werr }
+    if {[file isdirectory $dir] && [file writable $dir]} { return -code error $why }
+    ::ase::echo "ase: campaign $tok did not start: $why" error
+    variable campaign_nostart
+    dict lappend campaign_nostart $session [list $tok $why]
+    return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0 started 0]
+  }
   catch {dict unset campaign_fin $tok}
   set rc -1
   set id -1
@@ -34846,8 +34897,30 @@ proc ase::campaign_export_formats {} { return {tsv csv} }
 # A user who re-runs point 7 after adding an axis would otherwise get an index
 # whose surviving rows are the old campaign's coordinates wearing the new
 # campaign's column headings, and nothing would say so. The header is the test:
-# it carries every axis label and every enabled measurement name, so any edit
-# that changes what a shard id MEANS changes it.
+# it carries every axis label, so any edit that changes what a shard id MEANS
+# changes it. Since issue 2017 the test is the header up to its `raw` column
+# (ase::campaign_index_same_points): the measurement names behind it say
+# nothing of what a shard id means.
+# ISSUE 2017: IS THE TABLE ON DISK ONE OF THIS CAMPAIGN'S POINTS? 1 when the header
+# `hdr` of the index file has this campaign's columns up to `raw` (the point's
+# name, the axes, the exit code, the results file); the measurement columns
+# behind them may differ. The rows' exit codes, the points that did not start
+# and the points named as stopped were carried over a `Re-run Point` only when
+# the WHOLE header was the campaign's, so a measurement added, renamed or
+# removed since the campaign ran cost every other row its exit code and its
+# results file in the table (they read `-`; the files stayed on disk), and
+# nothing was said. What a shard id MEANS is in the axis columns, and those are
+# compared here, and their values by ase::campaign_rerun_other; a measurement
+# column is read anew from each point's own files (ase::campaign_index_row), so
+# a row that was not run again reads `-` under a measurement its run never took.
+proc ase::campaign_index_same_points {sim state hdr} {
+  set xi [lsearch -exact $hdr exit]
+  if {$xi < 1} { return 0 }
+  set now {}
+  foreach c [ase::campaign_index_header $sim $state] { lappend now [ase::campaign_index_cell $c] }
+  if {[lsearch -exact $now exit] != $xi} { return 0 }
+  return [expr {[lrange $hdr 0 [expr {$xi + 1}]] eq [lrange $now 0 [expr {$xi + 1}]] ? 1 : 0}]
+}
 # The points the index on disk gives as NOT STARTED: an exit code of `-1` and
 # no results file (ase::campaign_index_row writes that for a run that did not
 # start). Carried over by `Re-run Point` beside the exit codes, so that such a
@@ -34857,7 +34930,7 @@ proc ase::campaign_index_unstarted {sim state} {
   set rows [ase::campaign_index_read $state]
   if {[llength $rows] < 2} { return [dict create] }
   set hdr [lindex $rows 0]
-  if {$hdr ne [ase::campaign_index_header $sim $state]} { return [dict create] }
+  if {![ase::campaign_index_same_points $sim $state $hdr]} { return [dict create] }   ;# issue 2017
   set xi [lsearch -exact $hdr exit]
   if {$xi < 0} { return [dict create] }
   set out [dict create]
@@ -34872,7 +34945,7 @@ proc ase::campaign_index_exits {sim state} {
   set rows [ase::campaign_index_read $state]
   if {[llength $rows] < 2} { return [dict create] }
   set hdr [lindex $rows 0]
-  if {$hdr ne [ase::campaign_index_header $sim $state]} { return [dict create] }
+  if {![ase::campaign_index_same_points $sim $state $hdr]} { return [dict create] }   ;# issue 2017
   set xi [lsearch -exact $hdr exit]
   if {$xi < 0} { return [dict create] }
   set out [dict create]
@@ -35088,7 +35161,8 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   set unst [ase::campaign_index_unstarted $sim $state]
   set stp {}
   ## issue 1946: the names of the stopped points, of an index of this campaign
-  if {[lindex [ase::campaign_index_read $state] 0] eq [ase::campaign_index_header $sim $state]} {
+  ## issue 2017: ...whatever its measurement columns are (ase::campaign_index_same_points)
+  if {[ase::campaign_index_same_points $sim $state [lindex [ase::campaign_index_read $state] 0]]} {
     set stp [ase::campaign_index_stopped $state]
   }
   ## issue 1939: the point holds the stack while it runs, as a campaign does

@@ -348,10 +348,12 @@ foreach f $c4files { file attributes $f -permissions 0444 }
 catch {file delete $TALLY}
 set c4 [t_ans ase::campaign_rerun $SIM $st $NL 0 $gkey]
 foreach f $c4files { file attributes $f -permissions 0644 }
+## (issue 2016: what is raised is the sentence with the cure, no longer the system's
+## `permission denied`; the table is put back as before)
 check "C4 the point's netlist cannot be written, so the re-run raises before the simulator\
- starts: no deck was handed over, the results file is still there and the index file reads\
- what it read" \
-  [list [string match {RAISED:*permission denied*} $c4] [lindex [t_tally] 0] \
+ starts, in the sentence that names the file and the cure: no deck was handed over, the results\
+ file is still there and the index file reads what it read" \
+  [list [string match {RAISED:ase: *.spice cannot be written, the file is read-only: make it writable or delete it,*} $c4] [lindex [t_tally] 0] \
         [file exists [file join $R1 campaign shard-0001 bench_ase.raw]] \
         [expr {[t_rd [file join $R1 campaign index.tsv]] eq $c4idx}]] \
   [list 1 0 1 1]
@@ -714,7 +716,8 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   catch {file delete $TALLY}
   t_ans ase::ui::campres_rerun $gkey ; update
   foreach f $d8files { file attributes $f -permissions 0644 }
-  set d8 [list [lindex [t_stat] 0] [string match {*permission denied*} [ase::ui::status_why_up $gkey]] \
+  ## (issue 2016: the sentence with the cure, no longer the system's `permission denied`)
+  set d8 [list [lindex [t_stat] 0] [string match {ase: *.spice cannot be written, the file is read-only: make it writable or delete it,*} [ase::ui::status_why_up $gkey]] \
             [lindex [t_tally] 0] [expr {[t_rd [file join $GRUN campaign index.tsv]] eq $d8idx}]]
   ase::ui::entry_done $gkey ; update
   lappend d8 [expr {[t_stat] eq $d8was}] [ase::ui::status_why_up $gkey]

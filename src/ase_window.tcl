@@ -23963,6 +23963,16 @@ proc ase::ui::left_above_short {m} {
   if {$way eq {}} { set way {See the Command window} }
   return "$way: the schematic window is left on '$sheet', not back in '$inst'."
 }
+# Issue 2018. The short form of the sentence ase::netlist kept for a trip that ended above
+# while the netlist was NOT written (::ase::left_above_failed), taken: {} when
+# the last ase::netlist left none. For the door whose call of ase::netlist has
+# just raised (ase::ui::camp_run).
+proc ase::ui::left_above_failed_short {} {
+  if {![info exists ::ase::left_above_failed] || $::ase::left_above_failed eq {}} { return {} }
+  set m $::ase::left_above_failed
+  set ::ase::left_above_failed {}
+  return [ase::ui::left_above_short $m]
+}
 # Issue 1983. THE SAME SENTENCE AT `Run Campaign` AND `Re-run Point`, which take their
 # netlist the same way (ase::ui::camp_netlist_text) and went on with it while the
 # sentence was in the Command window alone. Over the status bar by the one way
@@ -29750,6 +29760,14 @@ proc ase::ui::camp_run {key} {
     ## and in this form's note (it was in the Command window alone)
     ase::ui::door_refused $key $nl
     catch {$w.note configure -text $nl}
+    ## issue 2018: pressed from inside a block, the trip can have ended above before
+    ## the netlist could not be written: the short form of the way-home words in
+    ## front of the reason in this form's note, where the button is, as at
+    ## `Re-run Point`; the line over the status bar keeps the reason alone
+    catch {
+      set home [ase::ui::left_above_failed_short]
+      if {$home ne {}} { $w.note configure -text "$home $nl" }
+    }
     return [dict create status nonetlist ran 0 of 0]
   }
   set dlg($key,camp,running) 1
@@ -29794,6 +29812,11 @@ proc ase::ui::camp_run {key} {
     ase::ui::set_status $key fail
     ase::ui::camp_progress $key [ase::ui::lbl_camp_idle]
     catch {ase::ui::camp_sync $key}
+    ## issue 2016: what ended the campaign is said in view too, not in the Command
+    ## window alone: over the status bar (issue 1940's entry with its `keep`: the
+    ## word is the campaign's `Error`, written above) and in this form's note
+    catch {ase::ui::entry_refused $key $res 0 {} 1}
+    catch {ase::ui::camp_note_refused $key $res}
     return [dict create status raised ran 0 of 0 why $res]
   }
   set ran 0 ; set of $n
@@ -29841,6 +29864,39 @@ proc ase::ui::camp_run {key} {
 # the line says so when it left something out. The record is the session's own
 # (ase::campaign_nostart $key).
 proc ase::ui::camp_nostart_max {} { return 320 }
+# ISSUE 2016: A LINE THAT IS TOO LONG LOSES THE MIDDLE OF ITS PATHS, NOT ITS CURE. The
+# reason of a point whose folder cannot be written names one path or two and
+# ends with what to do; cut at the end, a workarea's path lengths took "make it
+# writable, or set another in ..." off the line in view. The longest absolute
+# path gives up its middle (`/home/…/campaign/shard-0001`: the start and the
+# end of a path are what tell it), then the next, until `line` fits `max` or
+# no path is left to shorten. The Command window keeps the whole reason, and
+# the line says so. PURE.
+proc ase::ui::camp_nostart_fit {line max} {
+  ## a path: from a `/` that starts a word to the end of the last word that holds a
+  ## `/`, before the next `,` or `:` and before the next path (a blank may stand in
+  ## it: a folder's name can hold one)
+  set re { (/(?:(?:[^,: ]| (?!/))*/)?[^ ,:]*)}
+  set guard 0
+  while {[string length $line] > $max && [incr guard] < 12} {
+    set best {} ; set bi -1 ; set from 0
+    while {[regexp -indices -start $from $re " $line" -> span]} {
+      lassign $span a b
+      set w [string range " $line" $a $b]
+      if {[string first \u2026 $w] < 0 && [string length $w] > [string length $best]} {
+        set best $w ; set bi [expr {$a - 1}]
+      }
+      set from [expr {$b + 1}]
+    }
+    if {[string length $best] < 24} { break }
+    set keep [expr {[string length $best] - ([string length $line] - $max) - 1}]
+    if {$keep < 20} { set keep 20 }
+    set h [expr {$keep / 2}]
+    set short "[string range $best 0 [expr {$h - 1}]]\u2026[string range $best end-[expr {$keep - $h - 1}] end]"
+    set line [string replace $line $bi [expr {$bi + [string length $best] - 1}] $short]
+  }
+  return $line
+}
 proc ase::ui::camp_nostart_line {key} {
   set l {}
   catch {set l [ase::campaign_nostart $key]}
@@ -29850,6 +29906,12 @@ proc ase::ui::camp_nostart_line {key} {
   set lines [split [string trim $why] "\n"]
   set first [string trim [lindex $lines 0]]
   set cut [expr {[llength $lines] > 1}]
+  if {[string length $first] > [ase::ui::camp_nostart_max]} {
+    ## issue 2016: a path is shortened in its middle before anything is cut off the
+    ## end, where the cure stands (ase::ui::camp_nostart_fit)
+    set first [ase::ui::camp_nostart_fit $first [ase::ui::camp_nostart_max]]
+    set cut 1
+  }
   if {[string length $first] > [ase::ui::camp_nostart_max]} {
     set first "[string range $first 0 [expr {[ase::ui::camp_nostart_max] - 1}]]\u2026"
     set cut 1
@@ -31067,6 +31129,53 @@ proc ase::ui::campres_others_repaint {key {dir {}}} {
   }
   return $n
 }
+# ISSUE 2018: A `Re-run Point` THAT RAN NO POINT, PRESSED FROM INSIDE A BLOCK, SAYS ABOVE
+# THE TABLE THAT THE SCHEMATIC WINDOW WAS LEFT ON THE BENCH. The trip for the
+# netlist can end above the sheet the window was on (the bench edited, its
+# autosave file not writable: issue 1983). While a point runs, the short form
+# of the way-home words stands in front of the point's line above the table.
+# A point that does not start, a re-run that raises before its simulator
+# starts and a re-run the campaign's checks refuse have no wait: the words
+# went up and came down within the one press and were never drawn, and the
+# reason that took their place said nothing of the window, which had changed
+# its sheet under the press (the Command window alone held the sentence). So
+# the short form (`home`, ase::ui::left_above_short, worked out at the press)
+# is put in front of the reason on the line above the table, where the button
+# is, by the one way that line is written and given back (ase::ui::campres_say,
+# ase::ui::campres_unsay): it goes with the reason, at a click on a point or
+# the next repaint. The line over the status bar keeps the reason alone, and
+# the record the reason is lifted by (ase::ui::campres_lift) is not touched.
+# `home` {}: the trip came home, nothing is added. 1 when the line was written.
+# Only over a reason of this entry that stands there now (the record of
+# ase::ui::campres_refused and the label's own text agree with what was said).
+proc ase::ui::campres_home_front {key home} {
+  variable dlg
+  if {$home eq {} || ![info exists dlg($key,campres,said)] || ![info exists dlg($key,campres,why)]} { return 0 }
+  set msg $dlg($key,campres,said)
+  if {[lindex $dlg($key,campres,why) 0] ne $msg} { return 0 }
+  set w [ase::ui::campres_win $key]
+  if {$w eq {} || ![winfo exists $w.run] || [$w.run cget -text] ne $msg} { return 0 }
+  return [ase::ui::campres_say $key "$home $msg"]
+}
+# ISSUE 2018: ...AND THE LINE IS IN VIEW WHEN IT IS SAID. The press brings the Campaign
+# form above Campaign Results where the two overlap, so that a live Stop is in
+# reach while the point runs (ase::ui::campres_front). A press that ran no
+# point has nothing to stop, and left the form over the line above the table,
+# with the reason and these words under it (measured in the user's form at
+# 1920x1080 and 1366x768, the form open). So at the three ends of such a press
+# Campaign Results is put back above the form, when the form is above it: a
+# plain `raise`, the boxes that ask put back above it (ase::ui::camp_front_boxes),
+# the keyboard left where it is, a window that is not mapped left so. 1 when
+# it raised.
+proc ase::ui::campres_reason_front {key} {
+  set w [ase::ui::campres_win $key]
+  set fw [ase::ui::camp_win $key]
+  if {$w eq {} || $fw eq {} || ![winfo ismapped $w] || ![winfo ismapped $fw]} { return 0 }
+  if {[catch {wm stackorder $fw isabove $w} up] || !$up} { return 0 }
+  catch {raise $w}
+  foreach b [ase::ui::camp_front_boxes $w] { catch {raise $b} }
+  return 1
+}
 # ISSUE 1985: the status word a `Re-run Point` that ran nothing gives back: the one
 # that stood at the press (`tok` of ase::ui::entry_begin), over the `Running` this
 # entry put up. 1 when it wrote the word.
@@ -31171,7 +31280,26 @@ proc ase::ui::campres_rerun {key} {
     ## issue 1948: above the table too, where the button is (as the two
     ## refusals below are said): the sentence over the session's status bar
     ## can be under this window
+    ## issue 2018: the trip for the netlist can have ended above the sheet AND the
+    ## netlist not been written (the run directory read-only). The way-home
+    ## sentence is asked for as below (ase::ui::camp_left_above_said answers
+    ## only for a netlist that was written), then the sentence ase::netlist
+    ## kept for this case (::ase::left_above_failed: this press's trip or
+    ## none). Its short form stands in front of the reason above the table
+    ## (ase::ui::campres_home_front); the line over the status bar holds the
+    ## reason alone and no status word is written for it.
+    set home {}
+    catch {
+      set hm [ase::ui::camp_left_above_said $key 1]
+      if {$hm eq {} && [info exists ::ase::left_above_failed]} {
+        set hm $::ase::left_above_failed
+        set ::ase::left_above_failed {}
+      }
+      if {$hm ne {}} { set home [ase::ui::left_above_short $hm] }
+    }
     ase::ui::campres_refused $key $nl
+    catch {ase::ui::campres_home_front $key $home}
+    catch {ase::ui::campres_reason_front $key}
     return {}
   }
   ase::ui::door_done $key
@@ -31196,7 +31324,14 @@ proc ase::ui::campres_rerun {key} {
   ## (the reader's F4): AFTER the mark, which writes issue 1965's line there: the
   ## short form is put in front of that line and goes with it when the point
   ## ends, is stopped or does not start (ase::ui::campres_again_line).
-  catch {ase::ui::camp_left_above_said $key 1}
+  ## issue 2018: the short form of what was said is kept for a press that runs
+  ## no point (ase::ui::campres_home_front), worked out now, while the editor's
+  ## own words of the trip are the ones of this press (ase::ui::left_above_short)
+  set home {}
+  catch {
+    set hm [ase::ui::camp_left_above_said $key 1]
+    if {$hm ne {}} { set home [ase::ui::left_above_short $hm] }
+  }
   catch {ase::ui::campres_front $key}
   ## ISSUE 1985: the table is painted once the index says `-` for the point
   ## (ase::campaign_rerun_dash writes it before the simulator starts; the repaint
@@ -31213,6 +31348,8 @@ proc ase::ui::campres_rerun {key} {
   if {$rrc} {
     catch {ase::ui::campres_word_back $key $word}
     ase::ui::campres_refused $key $res
+    catch {ase::ui::campres_home_front $key $home}   ;# issue 2018
+    catch {ase::ui::campres_reason_front $key}
     return {}
   }
   if {[dict get $res status] eq {refused}} {
@@ -31221,6 +31358,8 @@ proc ase::ui::campres_rerun {key} {
     ## `Run Campaign` says it (ase::ui::camp_refusal_text)
     set r0 [lindex [dict get $res refusals] 0]
     ase::ui::campres_refused $key [ase::ui::camp_refusal_text $r0] check [lindex $r0 0]
+    catch {ase::ui::campres_home_front $key $home}   ;# issue 2018
+    catch {ase::ui::campres_reason_front $key}
     return $res
   }
   ## ISSUE 1946, THE CLOSING PASS: A POINT RUN AGAIN THAT WAS STOPPED (the box at
@@ -31265,6 +31404,10 @@ proc ase::ui::campres_rerun {key} {
     ## selection that the repaint makes gives the line above the table back
     ## to the window (ase::ui::campres_picked), and would take this one down
     after idle [list catch [list ase::ui::camp_nostart_show $key rerun]]
+    ## issue 2018: ...and then the short form of the way-home words in front of it
+    ## above the table, when the trip of this press ended above the sheet
+    after idle [list catch [list ase::ui::campres_home_front $key $home]]
+    catch {ase::ui::campres_reason_front $key}
     return $res
   }
   ase::ui::campres_refresh $key

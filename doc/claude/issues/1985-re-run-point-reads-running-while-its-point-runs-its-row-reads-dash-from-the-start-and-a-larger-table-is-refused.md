@@ -127,6 +127,9 @@ code before this change, on a stand-in simulator (`/home/analog/gbs15/R8/K/red/`
    earlier results file is still on disk. The other way: put the row's earlier figures back. A
    re-run that RAISES before the simulator starts (the point's netlist cannot be written) does
    put the index file back as it was, when the earlier results file is still there (row C4).
+   (Since issue 2016 what is raised there is the sentence with the cure, `ase: <file> cannot be
+   written, the file is read-only: make it writable or delete it, …`, and rows C4 and D8 read
+   that in place of the system's `permission denied`; the table is put back as before.)
 3. **The sentence of the larger table is not word for word the one of a row past the last
    point**: its first half says what is true here (the row IS a point of the campaign; another
    row would be dropped). The two cures are the same.
@@ -151,7 +154,8 @@ code before this change, on a stand-in simulator (`/home/analog/gbs15/R8/K/red/`
    `shard-0002 2 - - -`: its exit code and results file are gone from the table (the files stay
    on disk), and nothing is said. The refusals above compare the axis columns and values only.
    The choice: keep the other rows' exit codes and results files when only the measurement
-   columns differ, or refuse as the others are refused.
+   columns differ, or refuse as the others are refused. (Answered on 2026-12-08: keep. Built
+   as issue 2017.)
 
 ## Tests
 
