@@ -721,6 +721,27 @@ set w8b [list [expr {[$rw.run cget -text] eq $PLINE}] [winfo ismapped $rw.run] [
 check "W8b Re-run Point of that point: the sentence on the line above the table of\
  Campaign Results and over the status bar, `Status: Error`, the results file as it was" \
   $w8b [list 1 1 1 {{Status: Error} red} [list shard-0001:$ONE shard-0002:$ONE]]
+## W8b2 (the join of the seventh round, items R and K): THE WORD UNDER THAT SENTENCE IS THE
+## TABLE'S. The point that did not start reads as failed in the table. The designer's next
+## entry that works (Simulation > Netlist > Display) lifts the sentence: the bar then gave
+## back the `Ready` that stood before the press, over a table with a failed point (issue
+## 1965's rule is that the status follows the table after every Re-run Point; the block of
+## issue 1968 returned before it).
+set nlm $gtop.mb.sim.netlist
+set di -1
+for {set i 0} {$i <= [$nlm index end]} {incr i} {
+  if {![catch {$nlm entrycget $i -label} l] && $l eq {Display}} { set di $i }
+}
+unset -nocomplain ::viewdata_w
+catch {$nlm invoke $di}
+update
+set w8b2 [list [t_why] [t_sc] [lindex [$rw.tv item [lindex [$rw.tv children {}] 0] -values] end-1]]
+catch {if {[winfo exists $::viewdata_w]} { destroy $::viewdata_w }}
+update
+check "W8b2 then Simulation > Netlist > Display (an entry that works): the sentence is\
+ lifted and the bar reads `Status: Error` on red, as the table's failed point says, not\
+ the `Ready` that stood before Re-run Point was pressed" \
+  $w8b2 [list {} {{Status: Error} red} -1]
 ## W8c: the cure followed.
 file attributes $S1 -permissions 0755
 $rw.tv selection set [lindex [$rw.tv children {}] 0]

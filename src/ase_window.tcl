@@ -30376,17 +30376,6 @@ proc ase::ui::campres_rerun {key} {
   ## form's own Stop of a campaign (ase::ui::camp_run): `Ready` on green, or
   ## `Error` when a point of the campaign failed, and no line. The status word
   ## is the run's (ase::ui::set_status), as there.
-  ## issue 1968, the second pass: the point did not start (its own folder
-  ## cannot be written, ...): the reason on the line above the table and over
-  ## the status bar, as this entry's other refusals are
-  if {[ase::ui::camp_nostart_line $key] ne {}} {
-    ase::ui::campres_refresh $key
-    ## said once the table has told of its repaint: the change of the
-    ## selection that the repaint makes gives the line above the table back
-    ## to the window (ase::ui::campres_picked), and would take this one down
-    after idle [list catch [list ase::ui::camp_nostart_show $key rerun]]
-    return $res
-  }
   ## ISSUE 1965: AND AFTER EVERY `Re-run Point` THAT RAN (the user's ruling of 7
   ## December 2026: "The status follows the index after every Re-run Point"). A
   ## failed point run again that ended well left `Status: Error` on red over a
@@ -30407,6 +30396,23 @@ proc ase::ui::campres_rerun {key} {
       set fl [ase::ui::camp_line_of_table $key]
       if {$fl ne {}} { ase::ui::camp_progress $key $fl }
     }
+  }
+  ## THE JOIN OF THE SEVENTH ROUND (issues 1968 and 1965): BELOW THE STATUS RULE, NOT
+  ## ABOVE IT. A point that did not start reads as failed in the table, so the
+  ## word under its sentence is the table's too: this block returned before the
+  ## rule, and the next entry that worked gave back the `Ready` of before the
+  ## press over a table with a failed point (row W8b2 of
+  ## tests/headless/test_ase_run_writes_and_deletes_1968.tcl).
+  ## issue 1968, the second pass: the point did not start (its own folder
+  ## cannot be written, ...): the reason on the line above the table and over
+  ## the status bar, as this entry's other refusals are
+  if {[ase::ui::camp_nostart_line $key] ne {}} {
+    ase::ui::campres_refresh $key
+    ## said once the table has told of its repaint: the change of the
+    ## selection that the repaint makes gives the line above the table back
+    ## to the window (ase::ui::campres_picked), and would take this one down
+    after idle [list catch [list ase::ui::camp_nostart_show $key rerun]]
+    return $res
   }
   ase::ui::campres_refresh $key
   return $res
