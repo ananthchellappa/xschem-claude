@@ -25,6 +25,9 @@
 #   RC9  display: a formula over a device's current, and its cure followed:
 #        the rows are drawn
 #   RC10 display: a bare name over a picked file keeps its own sentence
+#   RC11 display: issue 2020 beside this line: a formula row whose Value reads
+#        `wave`, refused by the viewer: the line with what the row needs, the
+#        row's Value cell `no curve`, once, and the rows after it drawn
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -387,8 +390,39 @@ if {$GUI} {
         catch {wviewer::close $key}
         catch {ase::session_close $key}
     }
+    group RC11 {
+        set C2 {name C2 expr 2*vt(c) save 0 plot 1}
+        set key [rc_session rc11 tbrc [list {name A expr v(a) save 1 plot 1} $C2 {name B expr v(b) save 1 plot 1}]]
+        rc_nets $::rc_raw {v(a) v(b) v(c)}
+        ## the Values the run left, as ase::run_done notes them
+        catch {dict set ::ase::last_run results [ase::ui::results_from_disk $key]}
+        set ::rc_said {}
+        rc_finished $key
+        rc_ready $key
+        set l0 [rc_lines]
+        set t0 [lsort [concat {*}[rc_trs $key]]]
+        set v0 [pcall ase::ui::value_cell $key $C2 [ase::session_getattr $key results]]
+        set pf [file join [file dirname $::rc_raw] picked.raw]
+        rc_nets $pf {v(a) v(b)}
+        pcall ase::ui::rsel_arm $key $pf tran path
+        set sel [pcall ase::ui::rsel_commit $key]
+        update
+        set ::rc_said {}
+        pcall ase::ui::plot_outputs $key
+        update
+        check "RC11 fixture: a run that holds v(c): the three rows are drawn, no line, and the formula row's Value reads `wave`" \
+            [list $l0 $t0 $v0 $sel] [list {} [lsort {v(a) {2 v(c) *} v(b)}] wave 1]
+        check "RC11 a file picked by Path lacks the net of the formula row, the plot button: ONE line for the row, the viewer's refusal and after it what the row needs; the row is among the rows with no curve and its Value cell says `no curve`; the row after it is drawn" \
+            [list [lsearch -all -inline -glob $::rc_said {ase: *'C2'*}] [pcall ase::ui::nocurve_rows $key] \
+                  [pcall ase::ui::value_cell $key $C2 [ase::session_getattr $key results]] [lsort [concat {*}[rc_trs $key]]]] \
+            [list [list "ase: cannot auto-plot 'C2' (2*vt(c)): unknown token 'v(c)' $::rc_head; 'v(c)' is not in picked.raw, the picked file this plot reads (Results > Select\u2026 picks another result)"] \
+                  C2 {no curve} {v(a) v(b)}]
+        check "RC11 no background error" $::rc_bg {}
+        catch {wviewer::close $key}
+        catch {ase::session_close $key}
+    }
 } else {
-    puts "skip: RC4 to RC10 need a display (a run's plot in the real viewer)"
+    puts "skip: RC4 to RC11 need a display (a run's plot in the real viewer)"
 }
 
 catch {test_scratch_drop $scratch}

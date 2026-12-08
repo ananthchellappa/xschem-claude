@@ -45,6 +45,10 @@
 #   RN16 the same after Session > Load State of a state saved with its viewer
 #        (no plot of this session made the waveforms); the user's own stays
 #   RN17 ...and after a state as the code before this round wrote it
+#   RN19 a phase row over a NOISE result (issue 2024 brought it in view): at
+#        the plot button and at Ctrl-R it is a row written for the AC
+#        analysis, with that sentence and the door's cure; its strip follows
+#        the noise sweep on a logarithmic X
 # Band (both arms)
 #   RN12 the rows of a plot are refused for the analysis the plot reads
 #   RN18 whose a waveform is: the row's by its text and its name
@@ -404,8 +408,46 @@ if {$GUI} {
         rn_after_load RN17 $key
         rn_close $key
     }
+    ## a noise result: the two spectra over 1 Hz .. 1 MHz
+    proc rn_noise {path} {
+        set f [open $path w]
+        fconfigure $f -translation binary
+        set np 21
+        puts -nonewline $f "Title: rn fixture\nDate: Tue Dec  8 00:00:00  2026\nPlotname: Noise Spectral Density Curves\nFlags: real\nNo. Variables: 3\nNo. Points: $np\nVariables:\n\t0\tfrequency\tfrequency\tgrid=3\n\t1\tonoise_spectrum\tvoltage-density\n\t2\tinoise_spectrum\tvoltage-density\nBinary:\n"
+        for {set i 0} {$i < $np} {incr i} {
+            set fr [expr {pow(10.0, 6.0 * $i / ($np - 1.0))}]
+            set m [expr {1e-6 / (1.0 + $i)}]
+            puts -nonewline $f [binary format q3 [list $fr $m [expr {2 * $m}]]]
+        }
+        close $f
+    }
+    group RN19 {
+        set key [rw_session rn19 [list {name dbl expr db(vf(lp)) plot 1 save 0} $R_PH {name on expr onoise_spectrum plot 1 save 0}] $::RW_AC]
+        set top [rw_window $key]
+        rw_finished $key
+        set nf [file join [file dirname $::rw_raw] nz.raw]
+        rn_noise $nf
+        set sel [rw_select $key $nf noise path]
+        rw_hush
+        rw_plot $key
+        check "RN19 a noise result picked by Path in Results > Select, the plot button: the phase row is refused as a row written for the AC analysis, with the cure of this door, as the dB row beside it is (it reached the viewer and was told that `ph(lp)` is a value a script of a bench computed, to be replaced by the row's formula)" \
+            [list $sel [rw_cur $key] [rw_legend $key] [rw_said {ase: cannot auto-plot*}] [rw_cell $key phlp]] \
+            [list 1 noise on [list "ase: cannot auto-plot 'dbl' (db(vf(lp))): Cannot plot vf(): the waveform viewer shows noise; $SEL_AC" \
+                                   "ase: cannot auto-plot 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; $SEL_AC"] {no curve}]
+        rw_select $key $::rw_raw ac lastrun
+        rw_plot $key
+        rw_select $key $nf noise path
+        rw_hush
+        rw_key $key <Control-Key-r>
+        xschem new_schematic switch [rw_drw $key]
+        set x1 [list [format %.4g [xschem getprop rect 2 1 x1]] [format %.4g [xschem getprop rect 2 1 x2]]]
+        check "RN19 the AC plot again (the phase on its own strip), the noise result selected, Ctrl-R: the phase's line names the analysis the row was written for and what brings the curve back at this door (it said `the result in view holds no 'ph(lp)'`); its strip stays, on the logarithmic X of the noise sweep, 1 Hz to 1 MHz" \
+            [list [rw_cur $key] [rw_legend $key] [rw_logs $key] $x1 [rw_said {ase: no curve after the reload for 'phlp'*}] [rw_cell $key phlp]] \
+            [list noise {dbl phlp} {1 1} {0 6} [list "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; it draws again when the viewer shows an AC analysis: Results > Select of a result that holds one, then Ctrl-R"] {no curve}]
+        rn_close $key
+    }
 } else {
-    puts "skip: RN4 to RN11 and RN13 to RN17 need a display (the real viewer and a real Ctrl-R on its canvas, the session window's cells)"
+    puts "skip: RN4 to RN11, RN13 to RN17 and RN19 need a display (the real viewer and a real Ctrl-R on its canvas, the session window's cells)"
 }
 
 rw_bgcheck

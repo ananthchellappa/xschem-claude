@@ -106,6 +106,20 @@ Measured in the user's form at 1920x1080 and at 1366x768 with the real simulator
     result in view (bands RN16 and RN17: after Load State, and after the same state with the
     marks taken off its waveforms).
 
+**Over a noise result too** (the join with issue 2024, which brings a noise result in view on
+its logarithmic X). A phase row (`ph(lp)`) names no analysis and reads the AC analysis by what
+it is; `ase::ui::plot_row_refusal` refused it over a transient and a DC sweep only, so with a
+noise result selected the plot button handed it to the viewer, and the line (issue 2023's)
+said that `ph(lp)` is a value a script of a bench computed, to be written as the row's
+formula. It is now a row written for the AC analysis there as well:
+
+    ase: cannot auto-plot 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; select a result that holds an AC analysis in Results > Select and press ~ to plot the AC rows
+
+and at Ctrl-R onto the noise result `ase: no curve after the reload for 'phlp' (ph(lp)):
+Cannot plot ph(): the waveform viewer shows noise; it draws again when the viewer shows an AC
+analysis: Results > Select of a result that holds one, then Ctrl-R`; the phase's strip stays,
+on the logarithmic X of the noise sweep (band RN19).
+
 ## Limits
 
 - **The name stays in the legend**, on its strip, with no curve under it (the phase's own strip

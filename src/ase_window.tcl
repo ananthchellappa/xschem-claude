@@ -3225,8 +3225,11 @@ proc ase::ui::plot_row_refusal {ex sim_t} {
   ## issue 1986: a row that reads a phase column and names no analysis
   ## (`ph(out)`) reads the AC analysis by what it is; over a transient or a DC
   ## sweep the viewer has no such column, and the row is refused here with a
-  ## sentence instead of failing there as an unknown token
-  if {$first eq {} && $sim_t in {tran dc} && [info commands ::calc::ix_ph_reads] ne {}
+  ## sentence instead of failing there as an unknown token. Over a noise
+  ## result too (issue 2024 brings one in view): refused there by the viewer,
+  ## the row was told that `ph(out)` is a value a script computed (the words
+  ## of ase::ui::plot_unknown_words for a name the results lack)
+  if {$first eq {} && $sim_t in {tran dc noise} && [info commands ::calc::ix_ph_reads] ne {}
       && ![catch {calc::ix_route [string trim $ex]} r] && [dict get $r mode] ne {refuse}
       && [calc::ix_ph_reads [dict get $r rpn]]} {
     return [calc::aq_msg plot ph $sim_t]

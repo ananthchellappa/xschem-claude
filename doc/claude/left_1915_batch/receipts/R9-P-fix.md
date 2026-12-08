@@ -770,3 +770,173 @@ the driver's.
 ```
 
 (`doc/claude/left_1915_batch/CREW_BRIEF.md` was untracked in the copy as it was handed over.)
+
+## The join with item V
+
+8 December 2026, 14:53 to 15:23, in the merge copy `/home/analog/g9jpv` (all fourteen items of
+the round), against Before `/home/analog/gopw`. Probes, logs and pictures:
+`/home/analog/gbs15/R9/J_PV/` (`j1.tcl` refused rows and Ctrl-R, `j2.tcl` and `j3.tcl` the
+strips, `j4.tcl` and `j5.tcl` the same on a real results file, `t.tcl` and `p.tcl`, `p2.tcl`
+the times; `run.sh <after|before> disp <probe>`; logs `logs/<probe>.<tree>.disp.log`). The
+real results file is `real/rc.raw`: a transient, an AC sweep and a noise sweep of one small
+RC circuit, one run of the simulator's copy `/home/analog/gbs15/R9/simbin/ngspice` at two
+threads (the linked binary: 0 runs). The other fixtures are the suites' own.
+
+### What is built
+
+**The merge of `ase::ui::auto_plot` is right as it stands**: V's block whole, P's
+`lappend nocv_` at its end, one line per refused row. Nothing in `src/wave_viewer.tcl` had to
+change. One word changed in `src/ase_window.tcl` (F1), two rows of P's suite were corrected
+(F2, F3), and five bands were added.
+
+**Case 1, a refused row has both answers** (`j1`, `j4` R1 to R3; band RC11). Ten ticked rows
+over an AC run: `trv` (a row for the transient) gets the plot's sentence `Cannot plot vt():
+the waveform viewer shows AC; ...`, once; a row left out for its Value gets `ase: not
+plotted: ...`, once; a row the VIEWER refuses (`v(c)`, `gain`, a formula over a net the
+picked file lacks) gets V's line, word for word as V's suite says it, and joins the rows
+with no curve; the rows after it are drawn. No row is said twice at a run's plot, at the
+plot button, after Results > Select of a file by Path, or after Select of the run's other
+analysis. The Value cell reads `no curve` where the cell read `wave` (a formula row whose
+Value the last run left: RC11); a signal row keeps its figure or its blank (P's known limit).
+
+**Case 2, the strip a plot makes and the phase's strip** (`j2`, `j3`, `j4` R2; bands OS21,
+OS22; pictures `shots/j2_S0_3.<683|1110>.<tree>.png`, `j2_AP_2.*`, `j3_SX_6.*`). With the
+user's own strip on Linear X and X 300 .. 900 typed (1k .. 10k on the real file), the plot
+button under Replace and under Append: the phase's strip shows the whole sweep on a
+logarithmic X, stores no X of its own, carries ASE-L's two marks; the user's strip keeps its
+kind and its range; after Replace no empty strip; after multi-plot mode and back the target
+is strip 0. With the range typed on Log X while a transient was in view and the AC analysis
+then plotted under Append: the phase's strip shows the AC sweep, the user's strip keeps the
+decades typed. Under Replace at that change of analysis the user's strip loses the typed
+range and follows the result, as on Before (the plot button brings every strip to the
+result). With Shared X Axis on, an X range typed applies to every strip of the subwindow,
+the phase's too: one window, as Shared X means. Over a noise result (Select, then Ctrl-R)
+the phase's strip stays, logarithmic over 1 Hz .. 1 MHz (band RN19).
+
+**Case 3, Ctrl-R** (`j1` C1 to C8, `j4` R4 to R6, `j5`). After Select of the transient:
+a plain `vf()` row leaves the viewer, with its line, and is not counted (`1 trace kept on an
+earlier run shows it again`); the phase and the expression rows stay named with no curve
+(the phase's line; the viewer's own `is empty` sentence for an expression); every strip the
+plot made goes to the transient's linear X; a strip whose kind the user set keeps its typed
+window. The legend names keep P's cut and mark (`d |a|-|b|`); V's head `'C' (v(c))` is as V
+wrote it. The plot button after it: the rows of the analysis in view; after Select of the AC
+and the plot button the AC rows are back. `u`: after a plot it shows the plot before; after
+Ctrl-R with no undo step between, the plot before the last. **One `u` after Ctrl-R with an
+undo step between** (a typed Y window; `j5` D1 to D7): the plain `vf()` row is back in the
+legend, drawn from the transient, and the strips are on the AC plot's logarithmic X over the
+transient (X -8 .. -2.301); a Ctrl-R after it takes the row off again with its line; `U`
+gives the state after the reload. Before draws the row at Ctrl-R itself and shows the same
+logarithmic X after `u`. Not changed.
+
+**Case 4, the 2019 line beside the refusal lines**: the order of one plot is the plot's
+refusals, the rows left out, V's lines, then the 2019 lines (tag `note`), each once.
+
+**Case 5, the time** (`t.sh`: Before and the copy in turn, three presses each, three turns;
+milliseconds; load average 6.3 to 6.8 in turns one and two, 9.1 in turn three):
+
+| plotted rows | Before | the copy |
+|---|---|---|
+| 12 | 112 117 116 / 130 129 130 / 179 185 172 | 144 146 153 / 130 129 142 / 173 172 186 |
+| 42 | 256 265 281 / 418 300 299 / 378 366 371 | 353 325 367 / 359 405 352 / 421 389 399 |
+| 75 | 516 521 516 / 544 558 549 / 658 675 595 | 681 652 659 / 617 609 610 / 765 754 800 |
+| 60 refused rows, 20000 vectors, the run's plot | 4033, 4053 (4876 under the profiler) | 4563, 4859 (4556 under the profiler) |
+
+Twelve and 42 rows are within Before's spread. With 75 rows the copy is above Before in each
+turn, by 60 to 140 ms. Where it goes (`p.tcl`, the procs of the path and the `xschem`
+subcommands wrapped, three presses): `wviewer::legend_fit` (every name of the strip asked
+again at each of the 75 rebuilds: about 25 ms a press, the wrapper's own cost in it);
+`tabs_fit`, which `set_tab_names` now calls (issue 2001, another item of the round) at
+every `xschem set readonly` and `xschem set_modify` of the viewer's rebuild (711 calls in
+three presses, 38 + 34 ms more than Before: about 24 ms a press); `ase::ui::plot_legend_name`
+and the Value cells (about 12 ms a press); the longer names in `xschem setprop` (6 ms). The
+refused rows: the time is `wviewer::add_trace` on both trees (70 ms a refused row); V's block
+does not reach 20 ms in the whole plot (`p2.tcl`), and the two trees change places from one
+run to the next. Nothing changed for the time.
+
+**Case 6, the quiz**: no question added. `test_startup_quiz` passes on both arms (501 and 586
+checks), its row A8 (no topic over six) among them.
+
+### The change, and the rows
+
+- `ase::ui::plot_row_refusal` (+5 -2: one word of code, the comment over it): a phase row that names
+  no analysis is refused over a noise result as over a transient and a DC sweep (F1).
+- `tests/headless/test_reload_row_with_no_curve_2021.tcl`: band RN19 (2 checks, display).
+  Red on the source before the change (kept: `J_PV/pre_src/ase_window.tcl`;
+  `logs/pre.test_reload_row_with_no_curve_2021.disp.log`: `2 FAILED (58 passed)`, the plot
+  button's line and Ctrl-R's line).
+- `tests/headless/test_phase_own_strip_2022.tcl`: bands OS21 (5 checks) and OS22 (1), display;
+  OS18's expected line takes V's head (F2: red on the merged tree as handed over,
+  `logs/pre.test_phase_own_strip_2022.disp.log`: `1 FAILED (44 passed)`); OS17 switches
+  Shared X on before it reads (F3).
+- `tests/headless/test_ase_plot_row_cure_2023.tcl`: band RC11 (3 checks, display).
+- OS21, OS22 and RC11 hold the meeting place; they pass on the merged tree as it was handed
+  over and were not seen red (RC11's first run was red for its fixture's spelling only).
+- Issue 2021 ("What it does now") and issue 2023 (Limits) say the noise cases. The suites as
+  they were are in `J_PV/pre/`.
+
+**The merged check** (`J_PV/merged.txt`, both arms, serial, after the last change): 40 lines
+of 40 PASS: the nineteen suites of the list and `test_phase_rows_plot_1986` (189 / 189).
+Counts, `--nogui` / display: 2019 60 / 61; 2020 27 / 46; 2021 19 / 60; 2022 24 / 45; 2023
+12 / 32; 2024 11 / 26; 2027 9 / 22; `test_wave_expr_reattach_1734` 35 / 76;
+`test_ase_replace_keeps_1765` 78 / 274; `test_wave_overlay_latest_1780` 167 / 801;
+`test_wave_ac_axes` 54 / 67; `test_ase_plot_outputs` 131 / 295 (no timeout);
+`test_netlist_lacks_said_at_run_end_2011` 4 / 15; `test_ase_rerun_point_keeps_rows_2017`
+7 / 9; `test_ase_saved_results_1705` 79 / 92; `test_issue_stamp` 102 / 102;
+`test_startup_quiz` 501 / 586; `test_home_isolation` 123 / 123; `test_no_untitled_litter`
+21 / 21. `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. After the last
+edit of the papers: the three changed suites with the action log on (`--logdir`): 45, 60, 32
+checks, PASS; `test_issue_stamp` (102) and `test_registered_banner_1626` (10) on `--nogui`,
+PASS.
+
+### Gaps I know of
+
+- Not driven in the user's form (their start line, their settings): the fixtures and one
+  real results file only. No second session window, no campaign, no state loaded from disk.
+- 1366x768 was not driven; the pictures are the viewer at 1110 and 683 px on 1920x1080.
+- A real noise result with a phase row was driven at the plot button and at Ctrl-R; a run
+  whose plotted analysis IS the noise analysis was not.
+- OS21, OS22 and RC11 were not seen red.
+
+### Findings
+
+#### F1 LOW (cured): a phase row over a noise result was told it is a value a script computed
+
+`ase::ui::plot_row_refusal` refused `ph(lp)` over a transient and a DC sweep only. With a
+noise result selected (issue 2024 brings one in view) the plot button handed the row to the
+viewer, and V's line said `'ph(lp)' names no vector of the results (a value that a script of
+a bench computed, ...): write the row's formula instead ..., or untick its Plot`; Ctrl-R said
+`the result in view holds no 'ph(lp)'`. Now both doors say the sentence of a row written for
+the AC analysis, with the door's cure (issue 2021, band RN19).
+
+#### F2 (cured, a red of the merge): OS18 pinned the head of the line that V changed
+
+`test_phase_own_strip_2022`, display arm, read `ase: cannot auto-plot 'ph(lp)': unknown
+token*`; the merged tree says `'phlp' (ph(lp)): unknown token 'ph(lp)' ...`. The row reads
+V's head now. No other row of P's four suites pins the old head.
+
+#### F3 LOW (cured, a row that passed for the wrong reason): OS17 never switched Shared X on
+
+`wviewer::sharedx_toggle` reads the menu's check box; the row called it with the box off.
+The row sets the box first and reads `sharedx 1` from the layout; what it expects still holds.
+
+#### F4 LOW to MEDIUM (not cured, item V's own sentences): a row of another kind than the result
+
+`j4` R1 and R3: `onoise_spectrum` over an AC result is told it is a value a script computed;
+a net row with Save ticked over the noise result OF THE SAME RUN is told `'v(lp)' is not in
+the results of this run though the row's Save is ticked: check the name against the design`.
+Both name a wrong cause. Issue 2023's Limits say both now. A cure is a clause of
+`ase::ui::plot_unknown_words` for a noise result in view and for a noise name: new words.
+
+#### F5 LOW (not cured): the plot of 75 rows on one strip is 60 to 140 ms slower than Before
+
+See case 5. About a quarter of it is `tabs_fit` in `set_tab_names` (issue 2001), which is
+not this join's proc: it runs at every `set_modify` of every window, the viewer's included.
+
+### What the driver must decide
+
+1. F4: two more clauses in V's line (a noise result in view; a noise name over another
+   result), or the Limits lines as they are.
+2. F5: whether `set_tab_names` should skip `tabs_fit` when the tab row did not change (the
+   item of issue 2001), and whether P's legend may ask a strip's names once per plot instead
+   of once per row added.
+3. The one `u` after Ctrl-R stays as P's issue 2021 says it (Open 6).

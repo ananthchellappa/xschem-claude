@@ -44,6 +44,13 @@
 #   OS16 a strip plotted by hand stays as it is
 #   OS17 (display) Shared X switched on: both strips still draw, in one window
 #   OS18 (display) a phase the data in view cannot draw readies no strip
+#   OS21 (display) issue 2027's rule on the phase's strip: beside a strip whose
+#        X kind the user set and whose X range they typed, the strip the plot
+#        makes for the phase shows the result's whole sweep on its logarithmic
+#        X, under Replace and under Append; the user's strip keeps its range;
+#        with Shared X on the subwindow's strips are in one window
+#   OS22 (display) the same with the range typed while a transient was in
+#        view, the phase appended once the session plots its AC analysis
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -316,8 +323,9 @@ if {$GUI} {
         rw_plot $key
         rename ::ase::ui::plot_row_refusal {}
         rename ::os18_refusal ::ase::ui::plot_row_refusal
+        ## the line names the row as its tab shows it (issue 2023)
         check "OS18 (display) a phase row that the data in view cannot draw (the viewer refuses it): NO strip is readied for it; the two signals are on one strip and no empty band is left" \
-            [list [rw_cur $key] [rw_legend $key] [llength [rw_said {ase: cannot auto-plot 'ph(lp)': unknown token*}]] [pcall wviewer::drawable $key ph(lp)] [pcall wviewer::drawable $key v(lp)]] \
+            [list [rw_cur $key] [rw_legend $key] [llength [rw_said {ase: cannot auto-plot 'phlp' (ph(lp)): unknown token 'ph(lp)'*}]] [pcall wviewer::drawable $key ph(lp)] [pcall wviewer::drawable $key v(lp)]] \
             {tran {{lp div}} 1 0 1}
         os_close $key
     }
@@ -337,6 +345,8 @@ if {$GUI} {
     group OS17 {
         set key [os_open os17 [list $R_LP $R_DIV $R_PH] $::RW_AC]
         rw_plot $key
+        ## the menu's check box, then its command (the command reads the box)
+        set ::wviewer::sharedx($key) 1
         set t0 [pcall wviewer::sharedx_toggle $key]
         update
         rw_plot $key
@@ -344,11 +354,108 @@ if {$GUI} {
         set x0 [list [format %.4g [xschem getprop rect 2 0 x1]] [format %.4g [xschem getprop rect 2 0 x2]]]
         set x1 [list [format %.4g [xschem getprop rect 2 1 x1]] [format %.4g [xschem getprop rect 2 1 x2]]]
         check "OS17 Shared X switched on and the plot button: the two strips with their rows, the phase's in `deg`, both on the logarithmic X in one same window" \
-            [list [rw_legend $key] [rw_units $key] [rw_logs $key] [expr {$x0 eq $x1}]] {{{lp div} phlp} {- deg} {1 1} 1}
+            [list [dict get [wviewer::layout_for $key] sharedx] [rw_legend $key] [rw_units $key] [rw_logs $key] [expr {$x0 eq $x1}]] {1 {{lp div} phlp} {- deg} {1 1} 1}
+        os_close $key
+    }
+    ## the axis menu's entry `label` on strip gi, invoked; Graph > Axes... on
+    ## strip gi, the fields typed and OK pressed; what each strip shows
+    proc os_axis {key gi label} {
+        set m [pcall wviewer::axis_menu_build $key $gi x]
+        set n [$m index end]
+        for {set i 0} {$i <= $n} {incr i} {
+            if {[$m type $i] in {separator tearoff}} { continue }
+            if {[$m entrycget $i -label] eq $label} { $m invoke $i ; update ; return 1 }
+        }
+        return 0
+    }
+    proc os_axes {key gi fields} {
+        set aw [pcall wviewer::axes_dialog $key]
+        update
+        if {![winfo exists $aw]} { return "NO DIALOG: $aw" }
+        if {$gi != 0} {
+            $aw.graph set $gi
+            event generate $aw.graph <<ComboboxSelected>>
+            update
+        }
+        foreach {en v} $fields {
+            $aw.$en delete 0 end
+            $aw.$en insert 0 $v
+        }
+        update
+        $aw.btns.proceed invoke
+        update
+        return [expr {[winfo exists $aw] ? "STILL UP: [pcall $aw.err cget -text]" : {ok}}]
+    }
+    ## each strip: its names, its logarithmic X, the X window drawn, who set
+    ## its X kind, the X window stored on it, ASE-L's two marks
+    proc os_strips {key} {
+        set o {}
+        set i -1
+        update
+        xschem new_schematic switch [rw_drw $key]
+        foreach G [rw_gs $key] names [rw_legend $key] {
+            incr i
+            lappend o [list $names [expr {[string is true -strict [wviewer::dget $G logx 0]] ? 1 : 0}] \
+                            [list [format %.4g [xschem getprop rect 2 $i x1]] [format %.4g [xschem getprop rect 2 $i x2]]] \
+                            [wviewer::dget $G xkindby -] [list [wviewer::dget $G x1 {}] [wviewer::dget $G x2 {}]] \
+                            [list [wviewer::dget $G auto 0] [wviewer::dget $G own 0]]]
+        }
+        return $o
+    }
+    set R_DBL {name dbl expr db(vf(lp)) plot 1 save 0}
+    set R_SQ  {name sq expr sq plot 1 save 0}
+    group OS21 {
+        set key [os_open os21 [list $R_DBL] $::RW_AC]
+        rw_plot $key
+        pcall wviewer::add_graph $key
+        pcall wviewer::add_trace $key 1 v(sq)
+        set a [os_axis $key 1 {Linear X}]
+        set t [os_axes $key 1 {x1 300 x2 900}]
+        check "OS21 fixture: the AC plot's strip on the logarithmic sweep, and under it a strip of the user's: a signal by hand, Linear X from its axis menu, X 300 .. 900 typed in Graph > Axes" \
+            [list $a $t [os_strips $key]] {1 ok {{dbl 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 0 {300 900} user {300 900} {0 0}}}}
+        pcall ase::session_update $key [dict replace [ase::session_state $key] outputs [list $R_DBL $R_PH]]
+        rw_plot $key
+        check "OS21 the phase ticked, the plot button (Replace): the strip the plot MAKES for the phase, right above the user's, shows the whole sweep of the result on a logarithmic X as the plot's other strip does, and stores no X of its own (never the 300 .. 900 typed on the user's strip, nor its linear kind); the user's strip keeps its kind and its range" \
+            [os_strips $key] {{dbl 1 {2 3.301} - {{} {}} {1 1}} {phlp 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 0 {300 900} user {300 900} {0 0}}}
+        pcall ase::ui::set_plot_dest $key append
+        pcall ase::session_update $key [dict replace [ase::session_state $key] outputs [list $R_PH]]
+        rw_plot $key
+        check "OS21 ...and a phase appended goes to that strip, which is as it was" \
+            [os_strips $key] {{dbl 1 {2 3.301} - {{} {}} {1 1}} {{phlp phlp} 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 0 {300 900} user {300 900} {0 0}}}
+        pcall ase::ui::set_plot_dest $key replace
+        pcall ase::session_update $key [dict replace [ase::session_state $key] outputs [list $R_DBL $R_PH]]
+        rw_plot $key
+        check "OS21 ...Replace after it: the plot's two strips and the user's, no empty strip" \
+            [os_strips $key] {{dbl 1 {2 3.301} - {{} {}} {1 1}} {phlp 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 0 {300 900} user {300 900} {0 0}}}
+        ## Shared X Axis on: one X window for the subwindow, the phase's strip in it
+        set ::wviewer::sharedx($key) 1
+        pcall wviewer::sharedx_toggle $key
+        update
+        rw_plot $key
+        set s [os_strips $key]
+        check "OS21 Shared X Axis switched on and the plot button: the phase's strip is there with its row, logarithmic, in the same X window as the plot's other strip" \
+            [list [dict get [wviewer::layout_for $key] sharedx] [lmap e $s {lindex $e 0}] [lrange [rw_logs $key] 0 1] [expr {[lindex $s 0 2] eq [lindex $s 1 2]}]] {1 {dbl phlp v(sq)} {1 1} 1}
+        os_close $key
+    }
+    group OS22 {
+        set key [os_open os22 [list $R_LP $R_SQ] $::RW_TR]
+        rw_plot $key
+        pcall wviewer::add_graph $key
+        pcall wviewer::add_trace $key 1 v(sq)
+        set a [os_axis $key 1 {Log X}]
+        set t [os_axes $key 1 {x1 1e-4 x2 1e-3}]
+        rw_analyses $key $::RW_AC
+        pcall ase::ui::set_plot_dest $key append
+        pcall ase::session_update $key [dict replace [ase::session_state $key] outputs [list $R_DBL $R_PH]]
+        rw_plot $key
+        set s [os_strips $key]
+        check "OS22 a transient in view, the user's strip on Log X with X 1e-4 .. 1e-3 typed; the session then plots its AC analysis under Append: the strip made for the phase shows the AC sweep on a logarithmic X (never the decades typed in seconds on the user's strip), and the user's strip keeps what was typed" \
+            [list $a $t [rw_cur $key] [lrange $s 1 2]] {1 ok ac {{phlp 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 1 {-4 -3} user {-4 -3} {0 0}}}}
+        pcall ase::ui::set_plot_dest $key replace
         os_close $key
     }
 } else {
-    puts "skip: OS3, OS9, OS10, OS11, OS16, OS17, OS18 and the New Win half of OS13 need a display (the real viewer: the Y window drawn, a real Ctrl-R, u and U, a new tab, a strip added by hand, Shared X)"
+    puts "skip: OS3, OS9, OS10, OS11, OS16, OS17, OS18, OS21, OS22 and the New Win half of OS13 need a display (the real viewer: the Y window drawn, a real Ctrl-R, u and U, a new tab, a strip added by hand, Shared X, the axis menu and Graph > Axes)"
 }
 
 rw_bgcheck

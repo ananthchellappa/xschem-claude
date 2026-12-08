@@ -161,6 +161,14 @@ named `C` with the expression `v(c)` is now named `'C' (v(c))`).
   Direct Plot has that door's own sentence, not changed here.
 - A second ASE-L session window on the same bench says its own lines at its own plot; the
   Command window is one for both.
+- A row that names a noise spectrum (`onoise_spectrum`) plotted over a result of another
+  analysis is a bare name the results lack, and gets the sentence of such a name (a value a
+  script computed; the row's formula, or its Plot unticked). Nothing tells it that the name
+  is a noise result's. The other way round, a net row with Save ticked (`v(lp)`) plotted over
+  the noise result of the same run is told `'v(lp)' is not in the results of this run though
+  the row's Save is ticked: check the name against the design`: the run holds the net in its
+  other analyses, and a noise result holds no net at all. A phase row over a noise result has
+  its own sentence (issue 2021).
 
 ## Open
 
