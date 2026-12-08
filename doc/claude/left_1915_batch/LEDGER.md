@@ -2239,3 +2239,60 @@ the tree); this section is for a later reader.
   against the merged code (no wrong sentence; 2 stale, 5 stronger than their source, 1 entry
   not as printed, 7 notes that carried their source line: all corrected; two recommendations
   turned to `leave`).
+
+## The seventh round lands, and a repair of its own work the same evening
+
+7 December 2026, after the gate of the section before this one.
+
+- 21:30: THE SEVENTH ROUND IS IN THE USER'S TREE. The work clone and the user's tree
+  fast-forwarded from `2806c4772` to `b1f10213f` (twelve commits: the ten items, the join, the
+  ledger) and rebuilt (the round changes C; the six compiler warnings of before). Two of the
+  round's suites run in the user's tree after the rebuild: both arms pass. Not pushed.
+- 21:32 to 22:14: the look steps rehearsed as written on the landed commit, by two agents, eight
+  cards each, off screen in the user's form at 1920x1080 and 1366x768. All sixteen cards run as
+  a hand's; nine had steps corrected (the recent list's first entry after Alt-2 is the symbol;
+  a look that saves a sheet and takes it back with `u` leaves a file that is not the old one
+  byte for byte, so it is done on a copy; a look of `Re-run Point` cut from two sessions to
+  one). What they measured of the places the join had not driven: the questions at a close
+  with the session window minimized come each once and in view, in the order the items were
+  built to (the close button: the campaign's box, `Save State?`, the editor's question; File >
+  `Quit Xschem`: the campaign's box, the editor's question, `Save State?`), and `Cancel` leaves
+  everything; an edit made during a run: at the run's end only the sheet's red line speaks,
+  and after `u` the sheet and the ASE-L window tell two stories (a card); in the schematic
+  window's status line the last sentence said stands alone, about five seconds.
+- What the rehearsals found in the round's own work:
+  - A DEFECT AT THE USER'S START LINE, REPAIRED THE SAME EVENING (below): started on a sheet
+    with a newer autosave file, the `Tip of the day` came up over the box `Recover unsaved
+    changes?` while the box held the grab; at 1366x768 the question was hidden and its buttons
+    half cut. The user was told at once, with the way out (the Tip dragged aside).
+  - On cards, not built: after a failed Results > `Delete…` the cure the sentence names
+    answers `Nothing selected.` until the row is clicked again; after a refused `Re-run Point`
+    and the axis set back the status reads `Ready` on grey where the table reads `0 failed`;
+    Simulation > `Run` with no netlist in the run directory says why in the Command window
+    alone.
+- 21:33: the owed ledger (backed up first): `rule` 1956 to 1972 and sixteen `look` entries, one
+  per look card. The look of the npn's multiplier, which the user answered `ok`, had been
+  cleared at 17:18. The ten item copies removed.
+- 22:17: the page published, version `1796707040-186b`, 426 cards: sixteen things of the round
+  to look at, 55 choices to confirm, 45 questions (the five the user had asked to have looked
+  into first, the full disk at the top; three from the rehearsals), sentences added to 26
+  older cards. Its header and one look card carried the known defect until the repair landed.
+- 22:16 to 22:36: THE REPAIR (`28024e96d`, issue 1959). Both windows come by a timer of the
+  start; `startup_quiz::launch_show` waited for a grab only for its count of tries and then
+  showed the Tip anyway. It now waits, without counting, while a dialog holds a grab or the
+  start line's offer is due and unanswered (`backup_offer_launch_pending`). Rows T1 to T5 of
+  the 1959 suite, with the Tip switched on for them alone, four of them red on the landed
+  code. Built by the item's builder in a new copy, driven in the user's form at both sizes
+  (the box whole and on top for ten seconds, the Tip a twentieth of a second after each
+  answer), read by the item's reader (no finding; `done` is set on every road out of the
+  offer). The rule is general (the Tip waits for any dialog that holds a grab at a start): a
+  card asks the user.
+- 22:36 to 23:06: the full regression on the merged tree with the repair (`28024e96d`), beside
+  the first stage of the port alone: green at its first start: 522 cases, 521 blocks, 0 counted
+  failures, 403 skips, 1786 s, no line of a live peer. The work clone and the user's tree
+  fast-forwarded and rebuilt (no C in the repair); the page published again without the
+  warning, with a card that asks the user to confirm the repair's rule.
+- The port for the private tree (`/home/analog/port_1915g/`, on top of
+  `/home/analog/port_1915f/` if that is not applied) was in its first stage when this was
+  written; that tree's full regression is its last stage, on a patch that carries the repair
+  too. A later entry closes it.
