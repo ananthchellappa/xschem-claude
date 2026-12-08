@@ -13,6 +13,13 @@
 ## D2 D3 (the window's line named Simulation > Stop). D1 D4 D5 are guards: Simulation >
 ## Stop, the simulator's own end and a kill from outside read as before. The rows D*
 ## need the session window: with no display the suite prints one `skip:` line for them.
+##
+## THE CLOSE BUTTON ON Quit's ROAD (issues 1997 and 1998). The main window's close button,
+## when it ends xschem, takes Quit's road, and a run started while one of its questions is
+## up is asked about by Quit's function: the line then named File > Quit Xschem for a press
+## of the close button. The road now carries the door that was pressed. RED FIRST, on the
+## Tcl before that repair: C4 (the box's sentences for such a door were the button's), D6
+## D8 (the line named File > Quit Xschem). D7 is a guard: the same steps at File > Quit.
 
 set fail 0; set npass 0
 proc check {name got exp} {
@@ -123,8 +130,18 @@ check "C3 at the run's end: stopped by the box of Quit, by the box of the close 
         {1 stop {=== stopped after T s ===}} {0 {} {=== exit 137 after T s ===}} \
         {0 {} {=== exit 0 after T s ===}}]
 
+## ── C4: the close button on Quit's road hands its name on (both arms) ───────────────
+set w4 [list [t_ans ase::ui::lbl_runquit_text {{{} 7}} quit_xschem] \
+  [t_ans ase::ui::lbl_runquit_text {{{} 7}} {quit_xschem {} close}] \
+  [t_ans ase::ui::lbl_runquit_text {{{} 7}} {eval [wm protocol . WM_DELETE_WINDOW]}]]
+set q4 {} ; foreach w $w4 { lappend q4 [regexp {Quit again when it has ended; xschem does not end by itself\.} $w] }
+check "C4 the box `A simulation is running` on Quit's road: its sentences are Quit's at\
+ File > Quit Xschem and when the close button took that road (the script it is handed\
+ then names the button), and the button's own at the close button's first question" \
+  $q4 {1 1 0}
+
 if {![info exists ::has_x] || [info commands winfo] eq {}} {
-  puts "skip: D1 D2 D3 D4 D5 the Simulation Log window's last line after each way a run ends (no DISPLAY)"
+  puts "skip: D1 D2 D3 D4 D5 D6 D7 D8 the Simulation Log window's last line after each way a run ends (no DISPLAY)"
 } else {
 
 ## ── THE STAND-IN SIMULATOR (as in test_ase_run_asks_at_close_1979): it writes its
@@ -341,6 +358,100 @@ check "D5 a simulator killed from outside xschem: the window reads Error, there 
  code, not `stopped`" \
   [list $live $mine [$gtop.status.stat cget -text] [lindex $l5 1] [string match {=== exit * after T s ===} [t_foot $LOGF]]] \
   [list 1 1 {Status: Error} 0 1]
+
+## ── D6 D7 D8: a run started while a question of the close is up ───────────────────
+## The session gets an unsaved change and the bench an edit. The door asks about the
+## bench (No), then `Save State?` (Yes), and shows the form `Save State`, which leaves
+## the session window free: Netlist and Run under it, then OK. The box `A simulation is
+## running` comes for that run: `Stop it and close`, then Cancel at the bench's question,
+## so that xschem stays open and the log window can be read. With `first`, a run is under
+## way at the door and the box of the first question is answered `Stop it and close`.
+rename ::ask_save ::t_real_ask_save
+set ::t_ans {} ; set ::t_asked {} ; set ::t_nrun 0
+proc ::ask_save {args} {
+  lappend ::t_asked 1
+  set a [lindex $::t_ans 0] ; set ::t_ans [lrange $::t_ans 1 end]
+  return $a
+}
+proc t_form_poll {t0} {
+  global gtop gkey
+  foreach b [list $gtop.askclose $gtop.saveas $gtop.confirm] {
+    if {![winfo exists $b] || ![winfo ismapped $b]} continue
+    if {![info exists ::t_sight] || $::t_sight ne $b} { set ::t_sight $b ; after 200 [list t_form_poll $t0] ; return }
+    unset ::t_sight
+    switch -glob -- $b {
+      *.askclose { $b.btns.yes invoke }
+      *.saveas {
+        if {!$::t_under} { set ::t_under 1 ; set ::t_live [t_start] ; update }
+        ase::ui::save_state_ok $gkey
+      }
+      *.confirm { $b.btns.proceed invoke }
+    }
+    break
+  }
+  if {[clock milliseconds] - $t0 < 90000 && !$::t_done} { after 80 [list t_form_poll $t0] }
+}
+proc t_second {door {first 0}} {
+  global B gtop gkey LOGF scratch
+  set st [ase::session_state $gkey]
+  set d [file join $scratch grun[incr ::t_nrun]] ; file mkdir $d
+  dict set st rundir $d
+  ase::session_update $gkey $st
+  set LOGF [file join $d bench_ase.log]
+  catch {xschem set readonly 0}
+  xschem wire 2000 2000 2100 2000 ; update
+  set ::t_under 0 ; set ::t_done 0 ; set ::t_live 0 ; set ::t_exits 0
+  set ::t_asked {} ; set ::t_ans {no}
+  set box1 -
+  if {$first} {
+    t_start
+    catch {uplevel #0 $door} ; update
+    set box1 [t_box]
+    after 80 [list t_form_poll [clock milliseconds]]
+    catch {$B.btns.close invoke}
+    t_until {expr {$::t_under && $::t_live}} 90000
+    update
+  } else {
+    after 80 [list t_form_poll [clock milliseconds]]
+    catch {uplevel #0 $door} ; update
+  }
+  set box [t_box]
+  set ::t_done 1
+  set words {} ; catch {set words [string map [list \n { }] [$B.msg cget -text]]}
+  set n [llength $::t_asked]
+  catch {$B.btns.close invoke}
+  set asked [t_until [list expr "\[llength \$::t_asked\] > $n"] 30000]
+  t_ended
+  set r [list $box1 $::t_live $box [regexp {Quit again when it has ended; xschem does not end by itself\.} $words] \
+    $asked $::t_exits [$gtop.status.stat cget -text] [t_last] [t_whole] [t_foot $LOGF]]
+  catch {xschem undo} ; catch {xschem set_modify 0}
+  catch {ase::ui::save_state $gkey}
+  return $r
+}
+set BTN {uplevel #0 [wm protocol . WM_DELETE_WINDOW]}
+set r6 [t_second $BTN]
+puts "say: the close button, a run started under the form Save State, Stop it and close -> $r6"
+check "D6 the main window's close button with an unsaved session and the bench edited; No\
+ for the bench, Yes at `Save State?`, and under the form `Save State` Netlist and Run,\
+ then OK: the box `A simulation is running` comes for that run, with Quit's sentences\
+ (the road behind the button is Quit's); `Stop it and close`, then Cancel at the bench's\
+ question: the window reads Stopped and the Simulation Log window's last line names\
+ `Stop it and close` at the close button, the door that was pressed, once and in view to\
+ its last character; the log file closes `stopped after T s`" \
+  $r6 [list - 1 1 1 1 0 {Status: Stopped} [list $CLOSE 1] 1 {=== stopped after T s ===}]
+set r7 [t_second quit_xschem]
+puts "say: Quit, a run started under the form Save State, Stop it and close -> $r7"
+check "D7 the same steps at File > Quit Xschem: the line names `Stop it and close` at\
+ File > Quit Xschem" \
+  $r7 [list - 1 1 1 1 0 {Status: Stopped} [list $QUIT 1] 1 {=== stopped after T s ===}]
+set r8 [t_second $BTN 1]
+puts "say: the close button, Stop it and close, a run started under the form, Stop it and close -> $r8"
+check "D8 a run under way at the close button, `Stop it and close` in its box (that run\
+ is ended), then the same steps: the run started under the form is asked about (the\
+ agreement answers only for the run the button stopped), and the line of that run names\
+ the close button too" \
+  $r8 [list 1 1 1 1 1 0 {Status: Stopped} [list $CLOSE 1] 1 {=== stopped after T s ===}]
+rename ::ask_save {} ; rename ::t_real_ask_save ::ask_save
 
 rename ::exit {} ; rename ::t_real_exit ::exit
 catch {ase::ui::close $gkey}

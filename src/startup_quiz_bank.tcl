@@ -4043,7 +4043,7 @@ startup_quiz::add campaign-close-asks {
        asks the same; xschem exit in a script is not held.}
   proof {[P_proc ::campaign_close_ask] && [P_proc ::ase::ui::campquit_ask]
          && [P_body ::main_window_close {campaign_close_ask main_window_close}]
-         && [P_body ::quit_xschem {campaign_close_ask quit_xschem}]
+         && [P_body ::quit_xschem {campaign_close_ask $again}]
          && [ase::ui::lbl_campquit_finish] eq {Let it finish}
          && [ase::ui::lbl_campquit_close] eq {Stop it and close}}
 }
@@ -4388,7 +4388,7 @@ startup_quiz::add quit-during-a-run-asks {
        Before issue 1979 the run was cut with xschem: no results, no closing line in its
        log. xschem exit run by a script is not asked.}
   proof {[P_proc ::run_close_ask] && [P_proc ::ase::ui::runquit_ask]
-         && [P_body ::quit_xschem {run_close_ask quit_xschem}]
+         && [P_body ::quit_xschem {run_close_ask $again}]
          && [P_body ::session_close_ask run_close_ask]
          && [ase::ui::lbl_runquit_title] eq {A simulation is running}}
 }
@@ -4498,11 +4498,11 @@ startup_quiz::add run-key-refused-minimized-ciw {
          && ![P_body ::ase::ui::refusal_ciw_front {deiconify}]}
 }
 startup_quiz::add stopped-log-names-the-door {
-  type tf  kind shipped  topic {Stopping a run}
+  type tf  kind myth  topic {Stopping a run}
   q   {A run ended with 'Stop it and close', in the box File > Quit Xschem shows while a
-       simulation runs, closes its Simulation Log window with a line that names Stop it
-       and close at File > Quit Xschem, not Simulation > Stop.}
-  ok  true
+       simulation runs, closes its Simulation Log window with a line that says it was
+       ended with Simulation > Stop.}
+  ok  false
   why {The window's last line names the door that was used: Simulation > Stop, or Stop it
        and close at File > Quit Xschem, or Stop it and close at the main window's close
        button. You can read it when the quit is then cancelled at the question

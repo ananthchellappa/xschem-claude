@@ -29600,7 +29600,9 @@ proc ase::ui::runquit_win {} { return .aserunquit }
 proc ase::ui::lbl_runquit_title {} { return {A simulation is running} }
 ## `door`: the script that closes. At File > Quit Xschem (quit_xschem) it is
 ## xschem that ends, and the box says so; at the main window's close button the
-## words are about the window.
+## words are about the window. Issue 2014: a box that Quit's road puts up after
+## the close button took that road (`quit_xschem {} close`: a run started while
+## a question was up) keeps Quit's words, as before.
 proc ase::ui::lbl_runquit_text {runs {door {}}} {
   variable wnum
   set names {}
@@ -29620,7 +29622,7 @@ proc ase::ui::lbl_runquit_text {runs {door {}}} {
     if {[dict exists $wnum $key]} { append nm " (ASE-L window [dict get $wnum $key])" }
     lappend names $nm
   }
-  set quit [expr {$door eq {quit_xschem}}]
+  set quit [regexp {^quit_xschem( |$)} $door]
   if {[llength $runs] > 1} {
     set head "[llength $runs] simulations are running"
     set fin "the simulations go on. [expr {$quit ? {Quit} : {Close}}] again when they have ended"
@@ -29725,7 +29727,8 @@ proc ase::ui::runquit_answer {how} {
   if {$how ne {close}} { return finish }
   set runquit(stopped) {}
   ## issue 2014: the runs this box stops are named as stopped by it (the box of
-  ## File > Quit Xschem, or of the main window's close button)
+  ## File > Quit Xschem, or of the main window's close button: every door but
+  ## File > Quit's own script, the close button on Quit's road included)
   set by [expr {$runquit(door) eq {quit_xschem} ? {quit} : {close}}]
   foreach r [ase::ui::runs_under_way] {
     lassign $r key id

@@ -19912,7 +19912,8 @@ proc session_close_ask {} {
   # issue 1979: a simulation under way is asked about first (run_close_ask), with the close
   # button's words; its `Stop it and close` presses the close button again
   if {![run_close_ask {eval [wm protocol . WM_DELETE_WINDOW]}]} { return 0 }
-  quit_xschem
+  # issue 2014: Quit's road is told that the close button was pressed
+  quit_xschem {} close
   return 0
 }
 
@@ -20133,8 +20134,16 @@ proc quit_carry {plan} {
   return 1
 }
 
-proc quit_xschem { {force {}}} {
+proc quit_xschem { {force {}} {door {}}} {
   global tabbed_interface
+
+  # Issue 2014: `door` is {} at File > Quit Xschem and `close` when the main window's close
+  # button took this road (session_close_ask, issue 1997). The script handed to the box of a
+  # running campaign or simulation carries it, also when that box presses the door again: a
+  # run stopped there is named by the door that was pressed (ase::ui::runquit_answer), and
+  # the box keeps Quit's sentences (ase::ui::lbl_runquit_text).
+  set again quit_xschem
+  if {$door ne {}} { set again [list quit_xschem {} $door] }
 
   # Issue 1924: QUIT ASKS FIRST. A window that is inside a walk of its hierarchy (a netlist,
   # a hierarchical print, a hierarchy list) is not closed, and Quit used to find that out
@@ -20153,10 +20162,10 @@ proc quit_xschem { {force {}}} {
   }
 
   # Issue 1946: a campaign of ASE-L is running: ask before anything is closed
-  if {$force eq {} && ![campaign_close_ask quit_xschem]} return
+  if {$force eq {} && ![campaign_close_ask $again]} return
 
   # Issue 1979: a simulation of ASE-L is under way: ask before anything is asked or closed
-  if {$force eq {} && ![run_close_ask quit_xschem]} return
+  if {$force eq {} && ![run_close_ask $again]} return
 
   # Issue 1978: ALL THE QUESTIONS FIRST, THEN THE CLOSING. Quit used to ask and close in one
   # pass: the window it was pressed in, then each unsaved ASE-L session (closed at once at Yes
@@ -20175,8 +20184,8 @@ proc quit_xschem { {force {}}} {
     # anything is closed or dropped: the two boxes are looked at once more. A box that comes
     # up ends this Quit with nothing closed; its `Stop it and close` presses the door again
     # from its first question.
-    if {![campaign_close_ask quit_xschem]} return
-    if {![run_close_ask quit_xschem]} return
+    if {![campaign_close_ask $again]} return
+    if {![run_close_ask $again]} return
     if {![quit_carry $plan]} return
     set force force
   }

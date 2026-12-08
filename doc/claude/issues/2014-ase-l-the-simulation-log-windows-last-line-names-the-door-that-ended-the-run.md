@@ -43,6 +43,8 @@ Every way a run ends, as measured by the suite's rows:
 | Simulation > `Stop` | `… ended with Simulation > Stop ===` | `=== stopped after T s ===` | `Stopped` |
 | `Stop it and close` at File > `Quit Xschem` | `… Stop it and close, at File > Quit Xschem ===` | `=== stopped after T s ===` | `Stopped` |
 | `Stop it and close` at the main window's close button | `… Stop it and close, at the close button ===` | `=== stopped after T s ===` | `Stopped` |
+| `Stop it and close` in the box that comes later, for a run started while a question of the close button was up | `… Stop it and close, at the close button ===` | `=== stopped after T s ===` | `Stopped` |
+| the same after File > `Quit Xschem` | `… Stop it and close, at File > Quit Xschem ===` | `=== stopped after T s ===` | `Stopped` |
 | the simulator's own end | no `stopped` line | `=== exit 0 after T s ===` | `Ready` |
 | the simulator killed from outside xschem | no `stopped` line | `=== exit N after T s ===` | `Error` |
 
@@ -54,6 +56,15 @@ The door that named the run first is kept: a run that Simulation > `Stop` is alr
 is not renamed when the box of a Quit is answered a moment later. A run that had ended well
 before the stop reached it is a finished run, and one that had failed by itself is a failed
 one, as before (issue 1964).
+
+The line names the door that was PRESSED. The main window's close button, when it ends
+xschem, takes Quit's road (issue 1997), and a run started while one of its questions is up
+(under the form `Save State`) is asked about by that road, in a box that carries Quit's
+sentences (issue 1998; issue 1997, Open 3). `Stop it and close` in that box closes the log
+window with `…, at the close button ===` when the close button was pressed and with
+`…, at File > Quit Xschem ===` at a Quit. A run that the first box of the close button
+stopped and a run started after it, stopped in the later box, are both named by the button
+(rows D3, D6, D7 and D8 of the suite).
 
 ## Limits
 
@@ -67,6 +78,9 @@ one, as before (issue 1964).
   window); as before.
 - A campaign's point and a point that is run again are not this issue's: their stop is the
   campaign's.
+- A run of the editor's own Simulate button has no Simulation Log window, and `Stop it and
+  close` writes no line for it anywhere. A run whose session window was closed while it ran
+  has no window to read either: its log file closes `=== stopped after T s ===`.
 
 ## Open
 

@@ -387,7 +387,8 @@ clean sheet). The full regression was not run (the driver's).
 
 Quiz questions (`src/startup_quiz_bank.tcl`, before `run-stopped-reads-stopped`):
 `run-key-refused-minimized-ciw` (a new topic, `Run key on the sheet`),
-`stopped-log-names-the-door` (topic `Stopping a run`, which held two),
+`stopped-log-names-the-door` (topic `Stopping a run`, which held two; a false statement since
+the join, see the last section),
 `delete-result-already-gone` (topic `ASE-L saved results`, which held two). The question
 `run-stopped-reads-stopped` of issue 1964 is still right (its proof asks the line with no door).
 
@@ -496,3 +497,161 @@ sheet. In issue 2013, Open 3.
 - Neighbours: `ase::ui::runquit_answer` and `ase::ui::do_stop` are also near item C's road (the box
   for a run from the editor's Simulate button) and item K's (the campaign's box); my change in
   each is three lines and one line. `ase::ui::door_refused` and `ase::ui::kept_refusal`: one line each.
+
+## The join with items C and K
+
+Made on 8 December 2026 in the copy `/home/analog/g9jrc` (eleven items merged), Before
+`/home/analog/gopw`. Probes, fixtures and outputs: `/home/analog/gbs15/R9/J_RC/` (`p1.tcl` the
+doors, `p2.tcl` the agreement for a run with no session window, `p3j.tcl` the two raises,
+`p4j.tcl` a campaign's Stop; `out/`). Every display run on a private Xvfb under Openbox (read off
+`_NET_WM_NAME` by the probe). All runs of the probes started shell stand-ins; none started the
+linked `ngspice` (0).
+
+### What is built
+
+**One defect of the join, repaired.** Since item C the main window's close button, when it ends
+xschem, takes Quit's road: `session_close_ask` calls `quit_xschem`, and the box for a run started
+while one of its questions was up (issue 1998's second look) was handed the script `quit_xschem`.
+`ase::ui::runquit_answer` reads the door off that script, so after a press of the CLOSE BUTTON the
+Simulation Log window closed with
+
+> === stopped: this run was ended with Stop it and close, at File > Quit Xschem ===
+
+(`out/p1-merged.txt`, S1 and S3). Now the road carries the door that was pressed:
+
+- `quit_xschem` (`src/xschem.tcl`): one more optional argument `door` ({} at File > Quit Xschem,
+  `close` from the close button); the script it hands to `campaign_close_ask` and `run_close_ask`
+  at its four looks is `quit_xschem`, or `quit_xschem {} close`, so the name also survives the
+  box pressing the door again. +4 lines, 4 changed.
+- `session_close_ask` (`src/xschem.tcl`): calls `quit_xschem {} close`. 1 changed.
+- `ase::ui::lbl_runquit_text` (`src/ase_window.tcl`): the box keeps Quit's sentences for that
+  script too (it compared the script with `quit_xschem` exactly). 1 changed. Item C's words at the
+  second look are therefore as they were (issue 1997, point 1 and Open 3).
+- `ase::ui::runquit_answer`: no line of code changed (every door but File > Quit's own script is
+  the close button's); its comment says so.
+- `src/startup_quiz_bank.tcl`: two proofs read the body of `quit_xschem` for the text
+  `campaign_close_ask quit_xschem` and `run_close_ask quit_xschem`; they now read
+  `campaign_close_ask $again` and `run_close_ask $again`. No question added.
+- `src/startup_quiz_bank.tcl`, the question `stopped-log-names-the-door` of this item: from a
+  true statement (`kind shipped`, `ok true`) to a false one (`kind myth`, `ok false`: "…closes
+  its Simulation Log window with a line that says it was ended with Simulation > Stop."), the
+  explanation and the proof as they were. Why: see "The merged check" below.
+- Issue 2014: two rows in its table, one paragraph, one Limit.
+
+**Task 1, every door on the merged copy, after the repair** (`out/p1-after.txt`, 1920x1080; the
+window's last line and the log file's, word for word; status):
+
+| door | Simulation Log window's last line | log file's last line | status |
+|---|---|---|---|
+| Simulation > `Stop` | `=== stopped: this run was ended with Simulation > Stop ===` | `=== stopped after T s ===` | Stopped |
+| File > `Quit Xschem`, `Stop it and close` | `=== stopped: this run was ended with Stop it and close, at File > Quit Xschem ===` | `=== stopped after T s ===` | Stopped |
+| the close button of the last window, `Stop it and close` | `=== stopped: this run was ended with Stop it and close, at the close button ===` | `=== stopped after T s ===` | Stopped |
+| the close button; a run started under the form `Save State`; the box of the second look, `Stop it and close` | `…, at the close button ===` (before the repair: `…, at File > Quit Xschem ===`) | `=== stopped after T s ===` | Stopped |
+| File > `Quit Xschem`; the same steps | `…, at File > Quit Xschem ===` | `=== stopped after T s ===` | Stopped |
+| the close button with a run under way, `Stop it and close`; then a run started under the form, `Stop it and close` at the second look | `…, at the close button ===` (before: `…, at File > Quit Xschem ===`) | `=== stopped after T s ===` | Stopped |
+| File > `Quit Xschem`; the same steps | `…, at File > Quit Xschem ===` | `=== stopped after T s ===` | Stopped |
+| the close button with a second tab behind (the tab closes, no box, the run goes on), own end | no `stopped` line (the stand-in's last word) | `=== exit 0 after T s ===` | Ready |
+| a tab's close (no box, the run goes on), own end | no `stopped` line | `=== exit 0 after T s ===` | Ready |
+| own end, green | no `stopped` line | `=== exit 0 after T s ===` | Ready |
+| own end, red (the stand-in exits 3) | no `stopped` line | `=== exit 3 after T s ===` | Error |
+| the session window's own close during a run, then File > `Quit Xschem`, `Stop it and close` | no window (the run went on, listed as a run no session window answers for) | `=== stopped after T s ===` | |
+| a run of the Simulate button; File > `Quit Xschem` or the close button, `Stop it and close` | the session's log window unchanged; no file written but the stand-in's own | the session's log file unchanged | |
+| a campaign's point under way (`Re-run Point`, or `Run Campaign`), `Stop` in the Campaign form or Simulation > `Stop` (`out/p4j-merged.log`) | no Simulation Log window in that fixture | the point's log: `=== stopped after T s ===` | Ready (Before too, `out/p4j-before.log`) |
+
+Every line is true. The box at the second look reads `Quit again when it has ended; xschem does
+not end by itself.` at both doors, as item C left it.
+
+**Task 2, the agreement.** On the merged copy: the reader's `v2b_block.tcl` (W7: the first run
+stopped by `Stop it and close`, the run started under the form asked about in a second box,
+`Let it finish` ends the Quit with nothing closed, `exits=0`; W7b: the box comes for the run
+started under the form; `out/v2b-merged.log`). The twin with ASE-L runs is rows S3 and S4 of
+`p1.tcl` and row D8 of the suite. A run that no session window answers for (`p2.tcl`,
+`out/p2-merged.txt`): with the agreement given and its id among `runquit(stopped)` the door goes
+on with no box; not among them, the box comes; `Stop it and close` there puts its id in
+`runquit(stopped)`, the run ends and its log file closes `=== stopped after T s ===`. Rows R10
+and K1 are green in `test_quit_asks_again_1998` on the merged copy (below).
+
+**Task 3, the two raises** (`p3j.tcl`; 5 presses of each case with the session window minimized
+and 5 with it in view, at 1920x1080 and at 1366x768, on the merged copy and on Before;
+`out/p3j-summary.txt`). Identical in all 5 of 5 at both sizes:
+
+| press, the session window minimized | merged copy | Before |
+|---|---|---|
+| the run key refused from the sheet (the run directory cannot be written) | item R's raise fires: the Command window on top, the keyboard on the sheet, the session window still minimized; the key once more, nothing clicked, is answered | nothing comes forward (the sheet on top) |
+| `Re-run Point`, the point's folder cannot be written | R's helper is called and does nothing (not the run key); item K's raise fires: Campaign Results on top, above the form; the keyboard on Campaign Results' `Re-run Point` button, where it was; K's line over the table in view | the Campaign form on top, over the line |
+| `Re-run Point`, the campaign's checks refuse (no analysis) | the same | the same as above |
+| `Re-run Point` from inside a block, the bench's autosave file read-only | the same (two refusals, R fires for neither) | the same as above |
+| `Re-run Point` from inside a block, the netlist cannot be written (the fourth end) | R does nothing; K's raise has nothing to do (the form was not above); Campaign Results on top, the line in view, the keyboard on its button | Campaign Results on top |
+| `Run Campaign` refused by its checks (no analysis) | no refusal entry is taken (the form's note says it); the form on top, the keyboard on its `Run Campaign` button | the same |
+| `Run Campaign`, the run directory cannot be written | R's helper is called and does nothing; the form on top, the keyboard on its button | the same |
+
+With the session window in view nothing of R fires in any case (the helper is called, answers 0);
+the refused run key brings the session window over the sheet, as before.
+
+### The rows
+
+In `tests/headless/test_ase_log_last_line_names_the_door_2014.tcl` (the fixture is there):
+
+- **C4** (both arms): the box's sentences are Quit's for `quit_xschem` and for
+  `quit_xschem {} close`, and the button's own for the close button's script.
+- **D6**: the close button with an unsaved session and the bench edited; No, Yes at `Save State?`,
+  Netlist and Run under the form, OK; the box of the second look, `Stop it and close`, Cancel:
+  the line names the close button, once, in view to its last character.
+- **D7** (a guard): the same at File > Quit Xschem names File > Quit Xschem.
+- **D8**: a run under way at the close button, `Stop it and close`; then the same steps: the run
+  started under the form is asked about, and its line names the close button.
+
+Red before: the suite with the new rows on the unrepaired Tcl, display arm:
+`RESULT: 3 FAILED (10 passed)`, red C4 D6 D8 (`out/red-2014-disp.log`; the unrepaired
+`xschem.tcl`, `ase_window.tcl` and suite are in `before_src/`). After: 13 checks on the display
+arm, 4 without a display (D1 to D8 print one `skip:` line there).
+
+### The merged check
+
+`sh /home/analog/gbs15/R9/merged_suites.sh` over the twenty suites of the brief, both arms,
+serial, in the copy. First run (`merged.txt`, with the repair of the door, before the quiz
+change): 38 of 40 PASS; not PASS: `test_startup_quiz` on both arms, one row:
+
+> FAIL: A11 'always answer True' is not a winning strategy: at least a third of true/false is false (58 of 175)
+
+That red is the merge's, not the door's: the bank stood at 58 of 174 with ten items merged
+(exactly a third), and this item's one true/false question, a true statement, was the 175th. Not
+red on Before nor on the copies of items R, C and K (the suite of this copy with each tree's
+binary: `out/quiz-nogui-<tree>.log`; the one row red there, A15, is a proof of this copy's suite
+read against another tree's sources). The cure taken is the smallest inside this item: its own
+question became a false statement (59 of 175). After it `test_startup_quiz` is green on both
+arms (487 and 572 checks), and the whole check was run once more on the last state
+(`merged2.txt`): 40 of 40 PASS, no line that is not PASS.
+
+Beside the brief's list, on both arms, after the repair (`neighbours.txt`):
+`test_ase_campaign_form_and_close_1966`, `test_ase_run_asks_at_close_1979`,
+`test_ase_campaign_stop_and_front_1946`, `test_registered_banner_1626`,
+`test_ase_simchoice_1395`: 10 of 10 PASS. `tclsh tests/headless/issue_stamp.tcl`: `ok (0 problems)`.
+
+### Gaps I know of
+
+- The box's sentences at the second look after the close button are still Quit's (issue 1997,
+  Open 3, the user's): the log line now says `at the close button` under a box that said `Quit
+  again when it has ended`.
+- A campaign's `Stop` was driven with no Simulation Log window open; whether a log window that
+  is open takes a line for a campaign's point was not read (issue 2014's Limits: not this issue's).
+- Task 3 on the fixture of item K's reader, not on the user's start line; the user's own X server
+  is the look issue 2013 names. The run key refused while a Campaign Results window is up and the
+  session window minimized IS case (a) of the table (R fires, K is not called).
+- The agreement at the bound (a stopped run that has not ended after 8 seconds) was driven by
+  state (`p2.tcl`), not by a simulator that refuses to end.
+
+### Findings
+
+None left open. One LOW note, older and item K's reader's (N1): `Run Campaign` refused for a
+run directory that cannot be written says its sentence in the form's note; nothing of R or K
+moves a window there.
+
+### What the driver must decide
+
+- The quiz question `stopped-log-names-the-door` is now a false statement, to bring row A11 of
+  `test_startup_quiz` back to green after the merge of eleven items. If another question should
+  be the false one, put this one back (`before_src/startup_quiz_bank.before_flip.tcl` in the
+  join's folder) and turn that one; the bank needs 59 false statements of its 175.
+- For the user's page, with issue 1997's Open 3: the box at the second look keeps Quit's
+  sentences while the log line names the close button.
