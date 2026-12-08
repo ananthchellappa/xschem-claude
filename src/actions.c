@@ -217,7 +217,21 @@ int set_modify(int mod)
   if((mod == 1 || mod == 3) && !ro_suppress && !held) {
     /* issue 1952: an edit the file does not hold (the autosave off, a load under way, a write that
      * failed) is remembered: the sheet is ahead of its file (xctx->backup_ahead, xschem.h) */
+    int ahead_before = xctx->backup_ahead;
     if(!write_backup()) xctx->backup_ahead = 1;
+    /* ISSUE 1974: ONE SENTENCE AT THE FIRST EDIT WHOSE AUTOSAVE FAILED. A write that was tried
+     * and failed (a full disk, a folder that takes no file) said nothing: the edit was in the
+     * window only, and the user learned it at the way down or after a crash. Said once, when
+     * the sheet first gets ahead of its file; not again until a write or a save has caught up
+     * (xctx->backup_ahead). The words are autosave_failed_say's (xschem.tcl). */
+    if(!ahead_before && xctx->backup_ahead && backup_last_write_failed()) {
+      Tcl_Obj *saved = Tcl_GetObjResult(interp); /* an edit's answer must not become the sentence */
+      Tcl_IncrRefCount(saved);
+      tclsetvar("save_unwritable_file", xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "");
+      tcleval("if {[info procs autosave_failed_say] ne {}} {catch {autosave_failed_say $save_unwritable_file}}");
+      Tcl_SetObjResult(interp, saved);
+      Tcl_DecrRefCount(saved);
+    }
   }
   if(!held && (mod == 0 || mod == 2)) xctx->backup_ahead = 0; /* nothing unsaved: nothing to hold */
   if(!held && (mod == 1 || (mod == 0  && xctx->prev_set_modify) || mod == -2)) {
@@ -851,6 +865,7 @@ int save(int confirm, int fast)
   struct stat buf;
   char *name = xctx->sch[xctx->currsch];
   int force = 0;
+  int asked = confirm; /* issue 1974: the caller's door asks before it replaces the sheet */
 
   save_answer_no = 0; /* issue 1980 */
 
@@ -876,10 +891,23 @@ int save(int confirm, int fast)
     if(confirm) {
       tcleval("ask_save");
       if(!strcmp(tclresult(), "") ) return -1; /* user clicks "Cancel" */
-      else if(!strcmp(tclresult(), "yes") ) return save_schematic(xctx->sch[xctx->currsch], fast);
+      else if(!strcmp(tclresult(), "yes") ) {
+        /* ISSUE 1974: Yes WHOSE SAVE DID NOT HAPPEN STOPS THE DOOR, AS Cancel DOES. It answered 0,
+         * the answer of "No": File > New then cleared the sheet and removed its autosave file,
+         * and File > Open went on to the other file, right after the save's alert had said
+         * "the unsaved edits are still in the window". Every caller that asks takes -1 as "do
+         * nothing": load_file() and clear_schematic() (this file), the load arms of the
+         * scheduler, the way down into an embedded symbol (save.c). */
+        if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
+        return save_schematic_failed() ? -1 : 0;
+      }
       else { save_answer_no = 1; return 0; } /* user clicks "no" (issue 1980: noted) */
     } else {
-      return save_schematic(xctx->sch[xctx->currsch], fast);
+      if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
+      /* the same when the caller asked and the file changed on the disk since it was opened
+       * (save_schematic() then asks "Save anyway?" itself): a save that FAILED stops the door;
+       * a question answered No is 0, as before */
+      return (asked && save_schematic_failed()) ? -1 : 0;
     }
   }
   return 1; /* circuit not changed: always succeeed */
@@ -916,7 +944,16 @@ void saveas(const char *f, int type) /*  changed name from ask_save_file to save
 
     if(!res[0]) return;
     dbg(1, "saveas(): res = %s\n", res);
-    save_schematic(res, 0);
+    /* issue 1975: a Save as that did not write leaves the window under its old name
+     * (save_schematic()); the name that has no file is not logged and not put on the list of
+     * recent files either */
+    if(!save_schematic(res, 0)) {
+      /* second pass: the folders the Save as form made for a cell that was then not written
+       * are taken away again (saveform::drop_made_dirs: only its own, only when empty) */
+      if(!f) tcleval("catch {saveform::drop_made_dirs}");
+      return;
+    }
+    if(!f) tcleval("catch {set ::saveform::made_dirs {}}");
     /* action-log (file-menu plan): record the RESOLVED save-as, after the
      * save ran. Only the dialog path (!f) logs: a replayed/typed
      * `xschem saveas path` passes f and is already in the log. */
@@ -7207,9 +7244,21 @@ void go_back(int what)
      */
   }
   if(save_ok==0) {
-    fprintf(errfp, "go_back(): file opening for write failed! %s \n", xctx->current_name);
-    my_snprintf(msg, S(msg), "file opening for write failed! %s", xctx->current_name);
-    tcl_call("alert_", msg, NULL, "{}");
+    /* ISSUE 1975: THE WAY BACK UP ANSWERED `Save` WHOSE SAVE DID NOT HAPPEN STAYS ON THE LEVEL.
+     * It said `file opening for write failed! <cell>` in a second alert and went up all the
+     * same, away from the edits the save's own alert had just called "still in the window".
+     * save_schematic() has said what was not written, why and the way out (issues 1960, 1974);
+     * here the level stays as it is and one line says that the way up was not made. */
+    fprintf(errfp, "go_back(): %s was not saved: not going up\n", xctx->current_name);
+    my_snprintf(msg, S(msg), "Not going up: '%s' was not saved, and its unsaved edits are "
+        "still in the window. Save it under another name (File > Save as), or go up again "
+        "and answer No to drop the edits.", get_cell_w_ext(xctx->sch[xctx->currsch], 0));
+    statusmsg_hold(msg, 1);
+    if(has_x) {
+      tclsetvar("ciw_line", msg);
+      tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $ciw_line note}");
+    }
+    return;
   }
   unselect_all(1);
   if(!tclgetboolvar("keep_symbols")) remove_symbols();

@@ -85,6 +85,7 @@ proc saveform::prefill {seed type} {
 # the chosen datafile path, or "" to abort the save.
 proc save_as_cellview_dialog {seed type} {
   set ::saveform::result ""
+  set ::saveform::made_dirs {}   ;# issue 1975: only the folders THIS run of the form makes
   set ::saveform::type   $type
   set ::saveform::seed   $seed
   saveform::prefill $seed $type
@@ -165,6 +166,7 @@ proc saveform::save {} {
     saveform::status "no such library: $lib"
     return
   }
+  set made [saveform::missing_dirs $lib $cell $view]
   if {[catch {saveform::resolve_target $lib $cell $view $type} path]} {
     catch {tk_messageBox -parent .saveform -icon error -type ok -title "Save As" -message $path}
     return
@@ -177,9 +179,37 @@ proc saveform::save {} {
       -message "$lib/$cell ($view) already exists.\n\nOverwrite [file tail $path]?"]
     if {$ans ne "yes"} { return }
   }
+  set ::saveform::made_dirs $made   ;# issue 1975: taken away again when the save does not write
   set ::saveform::result $path
   catch {destroy .savebrowse}
   destroy .saveform
+}
+
+# issue 1975, second pass: the folders this form is about to make for a NEW cell or view
+# (saveform::resolve_target makes them before the save writes). Deepest first; {} when the
+# folder of $lib/$cell/$view is already there or the library is not known.
+proc saveform::missing_dirs {lib cell view} {
+  set lp {}
+  catch {set lp [xschem library $lib]}
+  if {$lp eq {} || $cell eq {} || $view eq {}} { return {} }
+  set made {}
+  set d [file join $lp $cell $view]
+  while {$d ne $lp && ![file exists $d] && [string length $d] > [string length $lp]} {
+    lappend made $d
+    set d [file dirname $d]
+  }
+  return $made
+}
+# When the save the form ended in wrote nothing (saveas(), src/actions.c): the folders the
+# form made go again, deepest first, each only while it is EMPTY (a plain `file delete`
+# refuses a folder that holds anything). Never raises.
+proc saveform::drop_made_dirs {} {
+  if {![info exists ::saveform::made_dirs]} { return }
+  foreach d $::saveform::made_dirs {
+    if {![file isdirectory $d]} { continue }
+    if {[catch {file delete $d}]} { break }
+  }
+  set ::saveform::made_dirs {}
 }
 
 # Drop to the old file-path dialog (unchanged behavior); its result flows back to

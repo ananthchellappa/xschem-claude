@@ -3585,9 +3585,11 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(scheduler_readonly_reject(interp, "cut")) return TCL_ERROR;
       rebuild_selected_array();
-      save_selection(2);
-      delete(1/*to_push_undo*/);
-      log_action("xschem cut"); /* self-log at core: covers menu/toolbar/key/ctx-menu */
+      /* issue 1975: a cut whose clipboard file could not be written deletes nothing */
+      if(save_selection(2)) {
+        delete(1/*to_push_undo*/);
+        log_action("xschem cut"); /* self-log at core: covers menu/toolbar/key/ctx-menu */
+      }
       Tcl_ResetResult(interp);
     }
     else { *cmd_found = 0;}

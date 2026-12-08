@@ -15888,6 +15888,11 @@ proc check_and_save {} {
   }
   if {[file extension [xschem get schname]] eq {.sym}} {
     xschem save
+    ## issue 1974: a save that failed (its alert has said why) is not called saved
+    if {[xschem get modified]} {
+      catch {xschem statusmsg -hold {Check and Save: symbol NOT saved}}
+      return {}
+    }
     catch {xschem statusmsg -hold {Check and Save: symbol saved (checks apply to schematics)}}
     return {}
   }
@@ -17705,6 +17710,175 @@ proc save_unwritable_alert {f} {
   catch {
     if {[info procs ciw_echo] ne {}} { ciw_echo [string map [list "\n\n" { }] $msg] error }
   }
+  catch {save_say_terminal $msg}   ;# issue 1974, second pass: with no display, to the terminal
+  catch {alert_ $msg {}}
+  return $msg
+}
+# issue 1974: where a save beside and renamed must write when the cell's file is a symbolic
+# link (save_schematic(), src/save.c): {} when $f is no link, the file the link leads to
+# (followed through at most 20 links), or - when it leads nowhere. Reads only.
+proc save_link_target {f} {
+  if {[catch {file type $f} t] || $t ne {link}} { return {} }
+  set g $f
+  for {set i 0} {$i < 20} {incr i} {
+    if {[catch {file type $g} t]} { return - }
+    if {$t ne {link}} { return $g }
+    if {[catch {file readlink $g} l]} { return - }
+    set g [file normalize [file join [file dirname $g] $l]]
+  }
+  return -
+}
+# issue 1974: the alert of a save whose WRITE failed: the file could be opened and not
+# every byte went in (a full disk, a quota). save_write_failed_alert(), src/save.c. $cut 1:
+# the write was made in place (a file with a second name, of another user, or in a folder
+# that takes no new file) and the file on the disk may be cut. The words are kept in
+# ::save_unwritable_said, as the other alert's. Never raises.
+proc save_write_failed_words {f {cut 0} {had 1} {why {}}} {
+  set name {This sheet}
+  if {$f ne {}} { set name "'[file tail $f]'" }
+  set where {}
+  if {$f ne {}} { set where " ([file dirname $f])" }
+  ## $had 0: there was no file under the name (a Save as to a new cell): nothing is said
+  ## about a last good save
+  if {$cut} {
+    set disk "The file on the disk may now be INCOMPLETE: do not close this window before\
+ the sheet is saved somewhere."
+  } elseif {$had} {
+    set disk "The file on the disk is the one of the last good save."
+  } else {
+    set disk "No file was made."
+  }
+  ## $why: what the system answered when it was neither "no space" nor a quota
+  if {$why ne {}} {
+    set reason "Its folder$where did not take the new file: $why."
+  } else {
+    set reason "The disk of its folder$where is full, or a quota stops the write."
+  }
+  ## a sheet with no unsaved edit can fail to save too (Save as of a clean sheet): no `*` then
+  set mod 0 ; catch {set mod [xschem get modified]}
+  if {$mod ne {} && $mod ne {0}} {
+    set win "The unsaved edits are still in the window, and the title keeps its *."
+    set keep "To keep them"
+  } else {
+    set win "The sheet in the window is as it was."
+    set keep "To save it"
+  }
+  return "$name was NOT saved: the new file could not be written in full. $reason $disk\
+ $win\n\n$keep, free some space there and save again (File > Save), or save the sheet in a\
+ folder that has room: File > Save as, and choose another Library in the form."
+}
+# issue 1974, second pass: with no display there is no alert and no Command window: the
+# sentence (what, why, the way out) goes to the terminal, on one line. Never raises.
+proc save_say_terminal {msg} {
+  if {[info exists ::has_x] && $::has_x} { return }
+  catch { puts stderr [string map [list "\n\n" { } "\n" { }] $msg] }
+}
+proc save_write_failed_alert {f {cut 0} {had 1} {why {}}} {
+  set msg [save_write_failed_words $f $cut $had $why]
+  set ::save_unwritable_said $msg
+  catch {
+    if {[info procs ciw_echo] ne {}} { ciw_echo [string map [list "\n\n" { }] $msg] error }
+  }
+  save_say_terminal $msg
+  catch {alert_ $msg {}}
+  return $msg
+}
+# issue 1974: THE QUESTION BEFORE AN EMPTY SHEET GOES OVER A DESIGN (save_schematic(),
+# src/save.c, which calls this only with a display, for a sheet with nothing on it and a
+# file that holds objects). Answers yes or no. Asked only of a hand: a menu, a key, the
+# toolbar, a command typed in the Command window (typed_by_hand); a file that is being read
+# as a script is not asked and gets the save it asked for, as before. The default is No.
+proc save_empty_over_design_words {f} {
+  return "The sheet in this window is EMPTY, and '[file tail $f]' on the disk holds a\
+ design.\n\nSaving now writes the empty sheet over that file. If the sheet was emptied by\
+ mistake, answer No and press u (Edit > Undo).\n\nWrite the empty sheet over the file?"
+}
+proc save_empty_over_design_ask {f} {
+  if {![info exists ::has_x] || !$::has_x} { return yes }
+  ## second pass: only in a session a person drives. One started with --pipe (the suites, a
+  ## driver that feeds commands) saves as before, also from an event-loop step, which
+  ## typed_by_hand takes for a hand; as backup_offer_at_launch and the Tip of the day do
+  if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return yes }
+  if {![typed_by_hand]} { return yes }
+  set msg [save_empty_over_design_words $f]
+  set ::save_empty_asked $msg
+  set ans no
+  catch {
+    set ans [tk_messageBox -type yesno -default no -icon warning -title {Save an empty sheet?} \
+               -parent [xschem get topwindow] -message $msg]
+  }
+  if {$ans ne {yes}} {
+    catch {
+      if {[info procs ciw_echo] ne {}} {
+        ciw_echo "Not saved: the sheet is empty and '[file tail $f]' holds a design. The file\
+ is as it was." note
+      }
+    }
+  }
+  return $ans
+}
+# issue 1974: the sentence at the first edit whose autosave file could not be written
+# (set_modify(), src/actions.c: said once, when the sheet first gets ahead of that file).
+# Where the refusals of the way down go: the Command window and the log; the status line
+# of the window gets the short form, held. No box: an edit is not stopped for it.
+proc autosave_failed_words {f} {
+  set name {This sheet}
+  if {$f ne {}} { set name "'[file tail $f]'" }
+  set where {}
+  if {$f ne {}} { set where " in [file dirname $f]" }
+  return "$name: the autosave file of this edit could not be written$where (the disk is\
+ full, or the folder takes no file). This edit and the ones after it are in the window\
+ only, and a crash would lose them. To keep them: File > Save, or File > Save as into a\
+ folder that has room."
+}
+proc autosave_failed_say {f} {
+  set msg [autosave_failed_words $f]
+  set ::autosave_failed_said $msg
+  catch {
+    if {[info procs ciw_echo] ne {}} { ciw_echo $msg error }
+  }
+  save_say_terminal $msg
+  catch {xschem statusmsg -hold {Autosave file not written: File > Save, or Save as into a folder with room.}}
+  return $msg
+}
+# issue 1975: the alert of three writes that are not a Save of the sheet and cannot open
+# their file (other_write_failed_alert(), src/save.c): the schematic made from a selection
+# or from a symbol ($kind schematic), the file of a saved selection (selection) and the
+# clipboard file (clipboard). What was not written, why, and the way out. The words are
+# kept in ::save_unwritable_said. Never raises.
+proc other_write_failed_words {kind f} {
+  set where [file dirname $f]
+  switch -- $kind {
+    schematic_cut {
+      return "The schematic '[file tail $f]' was NOT written in full: the disk of its folder\
+ ($where) is full, or a quota stops the write. The file that was there under this name may\
+ now be INCOMPLETE.\n\nFree some space there, then make the schematic again."
+    }
+    schematic {
+      return "The schematic '[file tail $f]' was NOT made: its file cannot be written. The file\
+ or its folder ($where) is read-only on the disk, or the disk is full. Nothing was changed.\n\nMake\
+ that folder writable, or save the symbol in a library that can be written first (File > Save\
+ as), then make the schematic again."
+    }
+    clipboard {
+      return "Nothing was copied: the clipboard file cannot be written ($f). The file or its\
+ folder is read-only on the disk, or the disk is full. The sheet is as it was.\n\nMake the file\
+ and its folder writable, or free some space there, then copy again."
+    }
+    default {
+      return "The selection was NOT saved: its file cannot be written ($f). The file or its\
+ folder is read-only on the disk, or the disk is full. The sheet is as it was.\n\nMake the file\
+ and its folder writable, or free some space there, then do it again."
+    }
+  }
+}
+proc other_write_failed_alert {kind f} {
+  set msg [other_write_failed_words $kind $f]
+  set ::save_unwritable_said $msg
+  catch {
+    if {[info procs ciw_echo] ne {}} { ciw_echo [string map [list "\n\n" { }] $msg] error }
+  }
+  save_say_terminal $msg
   catch {alert_ $msg {}}
   return $msg
 }

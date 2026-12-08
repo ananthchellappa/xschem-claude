@@ -6692,17 +6692,82 @@ void make_symbol(void)
 
 }
 
-static void make_schematic(const char *schname)
+/* ISSUE 1974: one write that goes BESIDE the file and takes its place only when it is whole
+ * (beside_open(), beside_close(), below save_failed_alert()). */
+typedef struct {
+  char target[PATH_MAX]; /* the file that is replaced: the name, or what a symbolic link leads to */
+  char part[PATH_MAX];   /* the hidden file beside it that is written */
+  struct stat old;       /* the file as it was, when there is one */
+  int exists;            /* 1: there is a file under the name */
+  int beside;            /* 1: written to `part`; 0: written in place */
+  int keep;              /* 1: the file itself must stay (a second name, another user's file, a
+                          * group the new file cannot take): written to `part` all the same, and
+                          * the bytes of the whole part file then go in place */
+  int refused;           /* after a NULL of beside_open(): 1 the file or its folder cannot be
+                          * written (issue 1960); 2 no new file can be made beside it and that is
+                          * not the folder's doing (a full disk): nothing was touched */
+  int err;               /* the errno of that refusal, or of a putting in place that failed */
+  int cut;               /* after a 0 of beside_close(): the write was in place, the file may be cut */
+} Beside_write;
+static FILE *beside_open(const char *name, Beside_write *w);
+static int beside_close(const char *name, Beside_write *w, int ok);
+
+/* ISSUE 1974, FOURTH PASS: A NEW FILE THAT WAS WRITTEN IN PLACE AND CUT IS REMOVED: WHAT THE WRITE
+ * MADE, NEVER THE NAME. For a plain name that is the name. For a name that is a symbolic link
+ * to a file that was not there, the write went through the link and made the file it leads
+ * to: that cut file goes, and the link stays as the user made it (the third pass removed the
+ * name, that is the link, and left the cut file). The link is asked of Tcl again
+ * (save_link_target, xschem.tcl), now that the file it leads to is there; a link that still
+ * leads nowhere, or an asker that is not there, removes nothing. */
+static void unlink_made(const char *name)
+{
+#ifdef __unix__
+  const char *lt;
+  tclsetvar("save_unwritable_file", name);
+  tcleval("if {[info procs save_link_target] ne {}} {save_link_target $save_unwritable_file} "
+          "else {set save_unwritable_kind -}");
+  lt = tclresult();
+  if(!strcmp(lt, "-")) return;
+  if(lt[0]) {
+    xunlink(lt);
+    return;
+  }
+#endif
+  xunlink(name);
+}
+
+/* ISSUE 1975: THE OTHER WRITES SAY WHAT WAS NOT WRITTEN, WHY, AND THE WAY OUT. Three writes that
+ * are not a Save of the sheet answered a file that cannot be opened for writing with `file
+ * opening for write failed!` alone: make_schematic() (the schematic made from a selection),
+ * create_sch_from_sym() (Make schematic from symbol) and save_selection() (the selection and the
+ * clipboard files). kind: schematic, selection or clipboard. The words are
+ * other_write_failed_alert's (xschem.tcl); the old ones stand when that proc is not there. */
+static void other_write_failed_alert(const char *kind, const char *name)
+{
+  tclsetvar("save_unwritable_file", name ? name : "");
+  tclsetvar("save_unwritable_kind", kind);
+  tcleval("if {[info procs other_write_failed_alert] ne {}} "
+          "{other_write_failed_alert $save_unwritable_kind $save_unwritable_file} "
+          "else {alert_ {file opening for write failed!} {}}");
+}
+
+/* issue 1975: 0 when the file could not be opened or written in full (said); 1 otherwise,
+ * also when nothing is selected and nothing is written, as before. */
+static int make_schematic(const char *schname)
 {
   FILE *fd=NULL;
+  int ok = 1;
+  Beside_write bw;
 
   rebuild_selected_array();
-  if(!xctx->lastsel)  return;
-  if (!(fd = fopen(schname, "w")))
+  if(!xctx->lastsel)  return 1;
+  /* second pass: the same road as the save (beside_open()): a schematic that is already there
+   * under the name is as it was when this write fails */
+  if (!(fd = beside_open(schname, &bw)))
   {
     fprintf(errfp, "make_schematic(): problems opening file %s \n", schname);
-    tcleval("alert_ {file opening for write failed!} {}");
-    return;
+    other_write_failed_alert("schematic", schname); /* issue 1975 */
+    return 0;
   }
   fprintf(fd, "v {xschem version=%s file_version=%s}\n", XSCHEM_VERSION, XSCHEM_FILE_VERSION);
   fprintf(fd, "G {}");
@@ -6724,7 +6789,18 @@ static void make_schematic(const char *schname)
   save_text(fd, 1);
   save_wire(fd, 1);
   save_inst(fd, 1);
-  fclose(fd);
+  if(ferror(fd)) ok = 0;
+  if(fflush(fd)) ok = 0;
+  if(fclose(fd)) ok = 0;
+  if(!beside_close(schname, &bw, ok)) {
+    fprintf(errfp, "make_schematic(): the write of %s failed\n", schname);
+    /* written in place (a name that could not be replaced) and cut: a file that was there
+     * before is said to be incomplete; a new one is not left under the name */
+    if(bw.cut && !bw.exists) unlink_made(schname);
+    other_write_failed_alert(bw.cut && bw.exists ? "schematic_cut" : "schematic", schname);
+    return 0;
+  }
+  return 1;
 }
 
 static int order_changed;
@@ -7006,11 +7082,59 @@ static void backup_part_sweep(const char *bak)
  *     open for writing did: a rename needs only the folder and would have replaced it silently, and
  *     the way down's refusal for it (autosave-write-failed, issue 1952) keeps its meaning;
  *   - a file that is NOT this window's (another session's, a leftover the user did not take) is
- *     never renamed over: it is written the old way, in place, exactly as before this issue, and
- *     is this window's from then on;
- *   - a folder that takes no new file: written in place, as before (see the body);
+ *     never renamed over. Since issue 1974's third pass it is not emptied first either: the
+ *     sheet goes to the part file, and the bytes of the whole part file are put into it
+ *     (part_bytes_in_place()); it is this window's from then on;
+ *   - a folder that takes no new file (the system says so: EACCES, EPERM, EROFS, or a name too
+ *     long): written in place, as before (see the body). A disk with no room for the part
+ *     file's name is not such a folder: the autosave file is left as it is (issue 1974);
  *   - a part file left by a process that was killed during a write is never read by anything; it
  *     is removed once that process is gone (backup_part_sweep()). */
+/* ISSUE 1974: THE BYTES OF A WHOLE PART FILE GO INTO THE FILE ITSELF, for a file that must stay
+ * the file it is (a second name, another user's file, an autosave file that is not this
+ * window's) or that cannot be replaced (beside_close()). The part file is read back and removed
+ * first, so the room it took is there for the write. 1: the file holds them. 0: the part file
+ * could not be read back, or the file could not be opened: it is as it was. -1: the write in
+ * place failed and the file may be cut. The part file is gone in every case. */
+static int part_bytes_in_place(const char *part, const char *name)
+{
+  FILE *fd;
+  char *bytes = NULL;
+  size_t n = 0, got = 0;
+  struct stat pb;
+  int rd = 0, ok = 1;
+
+  if(!stat(part, &pb) && (fd = fopen(part, "rb"))) {
+    n = (size_t)pb.st_size;
+    bytes = my_malloc(_ALLOC_ID_, n + 1);
+    got = fread(bytes, 1, n, fd);
+    rd = (got == n && !ferror(fd));
+    fclose(fd);
+  }
+  xunlink(part);
+  if(!rd) {
+    if(bytes) my_free(_ALLOC_ID_, &bytes);
+    return 0;
+  }
+  if(!(fd = fopen(name, "wb"))) { /* not opened: not emptied either */
+    my_free(_ALLOC_ID_, &bytes);
+    return 0;
+  }
+  if(n && fwrite(bytes, 1, n, fd) != n) ok = 0;
+  if(ferror(fd)) ok = 0;
+  if(fflush(fd)) ok = 0;
+  if(fclose(fd)) ok = 0;
+  my_free(_ALLOC_ID_, &bytes);
+  return ok ? 1 : -1;
+}
+
+/* issue 1974: did the last write_backup() TRY to write and fail (1), or write, or have nothing
+ * to write (0)? Its answer 0 alone cannot tell a write that failed from a write that was not
+ * wanted (the autosave off, a load under way, a name with no autosave file). Read by
+ * set_modify() (actions.c), which says one sentence at the first edit whose autosave failed. */
+static int backup_write_failed = 0;
+int backup_last_write_failed(void) { return backup_write_failed; }
+
 int write_backup(void)
 {
   char bak[PATH_MAX];
@@ -7019,7 +7143,9 @@ int write_backup(void)
   const char *name;
   struct stat sb;
   int ok = 1, exists, beside;
+  int keep; /* issue 1974, third pass: a file that is there and is not this window's stays that file */
 
+  backup_write_failed = 0;
   if(xctx->no_autosave) return 0; /* e.g. during load: not a user edit */
   if(!tclgetboolvar("autosave_backup")) return 0;
   name = xctx->sch[xctx->currsch];
@@ -7030,25 +7156,54 @@ int write_backup(void)
    * lost the whole top level on descend+ascend from a new/pasted-into canvas (issue 0060). */
   if(!backup_file_name(bak, S(bak), name)) return 0;
   exists = !stat(bak, &sb);
-  /* beside and renamed: no file yet, or this window's own; and only where the name fits */
-  beside = (!exists || !strcmp(bak, xctx->backup_owned)) && backup_part_name(part, S(part), bak);
+  /* beside: the sheet goes to a part file, where the name fits. Renamed over the autosave file
+   * when there is none yet or it is this window's own. ISSUE 1974, THIRD PASS: a file that is
+   * there and is NOT this window's (keep) used to be written in place at once, which emptied
+   * it first: on a full disk another session's autosave file was cut. It takes the part file
+   * too now, and the bytes of the whole part file are put into it (never renamed over: issue
+   * 1958's rule stands) */
+  beside = backup_part_name(part, S(part), bak);
+  keep = beside && exists && strcmp(bak, xctx->backup_owned);
   if(beside && exists && !file_writable(bak)) {
     dbg(0, "write_backup(): cannot open %s for write\n", bak);
+    backup_write_failed = 1;
     return 0;
   }
   fd = NULL;
   /* a folder that takes no new file (not writable) while the autosave file itself can be opened:
    * the write is made in place, as it was before this issue and with its limit (what worked
-   * there keeps working; a write that fails there can cut the file) */
-  if(beside && !(fd = fopen(part, "w"))) beside = 0;
+   * there keeps working; a write that fails there can cut the file). THIRD PASS: only when the
+   * system says it is the folder (EACCES, EPERM, EROFS) or the name (ENAMETOOLONG). Any other
+   * answer, a disk with no room for one more name first of all, leaves the autosave file as it
+   * is: it went in place too, and an edit cut the file of the last good write */
+  if(beside && !(fd = fopen(part, "w"))) {
+    int e = errno;
+    if(e == EACCES || e == EPERM || e == EROFS || e == ENAMETOOLONG) {
+      beside = 0;
+      keep = 0;
+    } else {
+      dbg(0, "write_backup(): cannot make %s (%s); %s is as it was\n", part, strerror(e), bak);
+      xctx->backup_ahead = 1; /* the sheet is ahead of that file */
+      backup_write_failed = 1;
+      return 0;
+    }
+  }
   if(!fd && !(fd = fopen(bak, "w"))) {
     dbg(0, "write_backup(): cannot open %s for write\n", bak);
+    backup_write_failed = 1;
     return 0;
   }
   write_xschem_file(fd);
   if(ferror(fd)) ok = 0;
   if(fflush(fd)) ok = 0;
   if(fclose(fd)) ok = 0;
+  if(beside && ok && keep) {
+    /* third pass: the whole part file's bytes into the file that is not this window's */
+    int r = part_bytes_in_place(part, bak);
+    if(r > 0) beside = 0;                    /* written: the good way out below */
+    else if(r < 0) { ok = 0; beside = 0; }   /* cut: as a write in place that failed, below */
+    else ok = 0;                             /* not touched: as a part file that failed */
+  }
   if(beside) {
     if(ok) {
 #ifndef __unix__
@@ -7060,10 +7215,12 @@ int write_backup(void)
       dbg(0, "write_backup(): the write of %s failed; %s is as it was\n", part, bak);
       xunlink(part); /* never left behind: the autosave file is the one of the last good write */
       xctx->backup_ahead = 1; /* the sheet is ahead of that file */
+      backup_write_failed = 1;
       return 0;
     }
   }
   if(!ok) dbg(0, "write_backup(): the write of %s failed\n", bak);
+  if(!ok) backup_write_failed = 1;
   /* issue 1952: the editor remembers whether the file holds the sheet. A write in place that
    * failed after the open left a cut file: the sheet is ahead of it. (A file that could not be
    * opened is as it was; set_modify() notes the edit it does not hold.) */
@@ -7635,6 +7792,226 @@ int ask_drop_unsaved(void)
   return ok;
 }
 
+/* issue 1974: the alert of a save whose WRITE failed (the file was opened, and not every byte
+ * went in: a full disk, a quota), or whose new file could not be made on a full disk. cut = 1:
+ * the write was in place and the file on the disk may be cut. had = 0: there was no file
+ * under the name (nothing is said about a last good save). err: an errno that is not "no
+ * space" and not a quota is said as the system says it. The words are
+ * save_write_failed_alert's (xschem.tcl). */
+static void save_write_failed_alert(const char *name, int cut, int had, int err)
+{
+  tclsetvar("save_unwritable_file", name ? name : "");
+  tclsetvar("save_write_cut", cut ? "1" : "0");
+  tclsetvar("save_write_had", had ? "1" : "0");
+#ifdef EDQUOT
+  if(err == EDQUOT) err = 0;
+#endif
+  tclsetvar("save_write_why", (err && err != ENOSPC) ? strerror(err) : "");
+  tcleval("if {[info procs save_write_failed_alert] ne {}} "
+          "{save_write_failed_alert $save_unwritable_file $save_write_cut $save_write_had $save_write_why} "
+          "else {alert_ {file write failed!} {}}");
+}
+
+/* ISSUE 1974, SECOND PASS: THE ROAD OF A WRITE THAT GOES BESIDE THE FILE, in one place, for the
+ * save (save_schematic()), Make schematic from symbol (create_sch_from_sym()) and the schematic
+ * made from a selection (make_schematic()). The rule: the new road is never worse for the file
+ * than the write in place that was there before. What it cannot keep goes in place, and a disk
+ * that is full never goes in place.
+ * beside_open() answers the stream to write, or NULL (w->refused says why; nothing was touched):
+ *   - a file that cannot be written (read-only) is refused, as the open for writing refused it;
+ *   - a symbolic link is kept: the part file is made beside the file the link leads to;
+ *   - THE FILE ITSELF STAYS (w->keep), and still nothing is written into it before the new
+ *     content is whole: a file with a second name (hard link), a file of another user, a part
+ *     file that cannot take the file's GROUP (the user is not in it). The sheet goes to the
+ *     part file like any other; beside_close() then puts its bytes in place. On a full disk
+ *     the part file is what fails, and the file is as it was;
+ *   - IN PLACE, through the name, as before this issue: a file that is not a plain file, a
+ *     link that leads nowhere, a name too long for a part name, and a folder that takes no new
+ *     file: the open of the part file answered EACCES, EPERM, EROFS or ENAMETOOLONG;
+ *   - any other answer of that open while a file stands under the name (ENOSPC, EDQUOT: a disk
+ *     with no room left for one more name) REFUSES: w->refused = 2. It used to go in place,
+ *     which empties the saved file first, on exactly the disk this is about.
+ * beside_close() takes what the caller's checks of the stream gave (ok) and answers 1 when the
+ * name holds the new content. Beside: a write that failed removes the part file (the file is as
+ * it was); a whole part file gets the file's permission bits and is renamed over it; when THAT
+ * fails (a file that is a mount point, a file system that refuses the rename) the part file is
+ * read back, removed, and its bytes are written in place, checked as a write in place is. In
+ * place: a write that failed may have cut the file (w->cut). */
+static FILE *beside_open(const char *name, Beside_write *w)
+{
+  FILE *fd = NULL;
+
+  w->beside = 0; w->keep = 0; w->refused = 0; w->err = 0; w->cut = 0; w->part[0] = '\0';
+  w->exists = !stat(name, &w->old);
+  my_strncpy(w->target, name, S(w->target));
+#ifdef __unix__
+  {
+    /* a symbolic link: asked of Tcl (save_link_target, xschem.tcl). "" not a link, "-" a link
+     * that leads nowhere (written in place, through it), else the file it leads to */
+    const char *lt;
+    w->beside = 1;
+    tclsetvar("save_unwritable_file", name);
+    tcleval("if {[info procs save_link_target] ne {}} {save_link_target $save_unwritable_file} "
+            "else {set save_unwritable_kind -}");
+    lt = tclresult();
+    if(!strcmp(lt, "-")) w->beside = 0;
+    else if(lt[0]) my_strncpy(w->target, lt, S(w->target));
+  }
+  if(w->exists) {
+    if(!S_ISREG(w->old.st_mode)) w->beside = 0;
+    else if(w->old.st_nlink > 1 || w->old.st_uid != geteuid()) w->keep = 1;
+    /* issue 1960: a file that cannot be written is refused, as the open for writing did */
+    if(!file_writable(name)) { w->refused = 1; w->err = EACCES; return NULL; }
+  }
+#endif
+  if(w->beside && !backup_part_name(w->part, S(w->part), w->target)) w->beside = 0;
+  if(w->beside && !(fd = fopen(w->part, "w"))) {
+    int e = errno;
+    int full = (e == ENOSPC);
+#ifdef EDQUOT
+    if(e == EDQUOT) full = 1;
+#endif
+    /* a folder that takes no new file while the file itself can be opened: in place, as
+     * before. With no file under the name nothing can be cut: in place too, unless the disk
+     * is full (the same answer would come, with the wrong words) */
+    if(e == EACCES || e == EPERM || e == EROFS || e == ENAMETOOLONG || (!w->exists && !full)) {
+      w->beside = 0;
+    } else {
+      w->refused = 2; w->err = e;
+      return NULL;
+    }
+  }
+#ifdef __unix__
+  if(fd && w->exists) {
+    /* the file's group: a new file takes the user's own (or the folder's, where the folder
+     * has the set-group-id bit). Given to the part file before anything is written; where
+     * that cannot be done the file itself stays (w->keep), which keeps its group */
+    struct stat pb;
+    if(!stat(w->part, &pb) && S_ISREG(pb.st_mode)) {
+      if(!w->keep && pb.st_gid != w->old.st_gid &&
+         chown(w->part, (uid_t)-1, w->old.st_gid)) w->keep = 1;
+      /* third pass: and the file's permission bits from the start, not only before the
+       * rename (beside_close()): a cell of mode 0600 had its new content under the part name
+       * with the bits of any new file for the time of the write. What this answers is not
+       * read: the chmod before the rename decides. FOURTH PASS: with the owner's read and
+       * write bits added for the time of the write (a file with a second name has its bytes
+       * read back from the part file: one of mode 0200 could no longer be saved). Nothing is
+       * added for the group or for others; the chmod before the rename gives the exact bits */
+      chmod(w->part, (w->old.st_mode & 07777) | S_IRUSR | S_IWUSR);
+    }
+  }
+#endif
+  if(!fd && !(fd = fopen(name, "w"))) { w->refused = 1; w->err = errno; return NULL; }
+  return fd;
+}
+
+static int beside_close(const char *name, Beside_write *w, int ok)
+{
+  int placed = 1;
+  if(!w->beside) {
+    if(!ok) w->cut = 1;
+    return ok;
+  }
+  if(!ok) {
+    xunlink(w->part); /* never left behind: the file is the one of the last good write */
+    return 0;
+  }
+  if(w->keep) placed = 0;
+  else {
+#ifdef __unix__
+    if(w->exists && chmod(w->part, w->old.st_mode & 07777)) placed = 0; /* its permission bits */
+#else
+    if(w->exists) xunlink(w->target); /* a rename onto a file that exists fails there */
+#endif
+    if(placed && rename(w->part, w->target)) placed = 0;
+    if(!placed) w->err = errno;
+  }
+  if(!placed) {
+    /* the new file is whole and must not, or cannot, take the file's place: its bytes go in
+     * place (part_bytes_in_place(): the part file is removed first, so the room it took is
+     * there for them) */
+    int r = part_bytes_in_place(w->part, name);
+    if(!r) return 0; /* the file is as it was */
+    w->beside = 0;
+    if(r < 0) { w->cut = 1; return 0; }
+    backup_part_sweep(w->target); /* what a killed process left beside the file */
+    return 1;
+  }
+  backup_part_sweep(w->target); /* what a killed process left beside the file */
+  return 1;
+}
+
+/* issue 1974: does the sheet in the window hold nothing at all? */
+static int sheet_is_empty(void)
+{
+  int c;
+  if(xctx->instances || xctx->wires || xctx->texts) return 0;
+  for(c = 0; c < cadlayers; ++c)
+    if(xctx->rects[c] || xctx->lines[c] || xctx->polygons[c] || xctx->arcs[c]) return 0;
+  return 1;
+}
+
+/* issue 1974: does the file hold a design, that is at least one object line (a device, a wire,
+ * a text, a line, a box, a polygon, an arc)? A file that cannot be read holds none. */
+static int file_holds_objects(const char *name)
+{
+  FILE *f = fopen(name, "r");
+  int ch, bol = 1, found = 0, depth = 0;
+  if(!f) return 0;
+  while((ch = fgetc(f)) != EOF) {
+    if(ch == '\\') { if(fgetc(f) == EOF) break; bol = 0; continue; }
+    if(ch == '{') depth++;
+    else if(ch == '}') { if(depth > 0) depth--; }
+    if(bol && depth == 0 && strchr("CNTLBPA", ch)) {
+      int nx = fgetc(f);
+      if(nx == ' ') { found = 1; break; }
+      if(nx == EOF) break;
+      if(nx == '{') depth++;
+      bol = (nx == '\n');
+      continue;
+    }
+    bol = (ch == '\n');
+  }
+  fclose(f);
+  return found;
+}
+
+/* ISSUE 1974: THE SAVED FILE IS WRITTEN BESIDE THE OLD ONE, CHECKED, AND ONLY THEN TAKES ITS
+ * PLACE. save_schematic() opened the cell's file for writing, which emptied it first, checked
+ * neither the write nor the close, and then cleared the `*` and removed the autosave file
+ * whatever had happened: on a full disk the saved design was cut (or emptied) under a clean
+ * title, and the only other copy of the edits was removed. Now, as write_backup() does for the
+ * autosave file since issue 1958: the sheet goes to a hidden part file beside the cell
+ * (backup_part_name(): /p/cell.sch -> /p/.cell.sch.<pid>.part), is flushed and closed, takes the
+ * old file's permission bits, and only a whole file is renamed over the saved one. Anything that
+ * fails removes the part file, says so (save_write_failed_alert()) and answers 0: the saved
+ * file, the `*`, the autosave file and the sheet are as they were.
+ *   - a saved file that cannot be written (read-only) is refused before anything is written,
+ *     with issue 1960's alert, as the open for writing refused it: a rename needs only the
+ *     folder and would have replaced it silently;
+ *   - a symbolic link is kept: the part file is made beside the file the link leads to, and
+ *     renamed over that file;
+ *   - written IN PLACE, as before this issue but with the write checked and said: a file with
+ *     more than one name (hard links: a rename would leave the other names on the old content),
+ *     a file of another user (a rename would change its owner), a link that leads nowhere, and
+ *     a folder that takes no new file. A write that fails there can cut the file; the alert
+ *     says so, and the `*` and the autosave file stay;
+ *   - a part file left by a process that was killed is removed at the next good save of that
+ *     cell (backup_part_sweep()).
+ * THE QUESTION BEFORE AN EMPTY SHEET GOES OVER A DESIGN: with a display, and when no file is
+ * being read as a script (typed_by_hand, xschem.tcl: a menu, a key, the toolbar, a command typed
+ * in the Command window), a sheet with nothing on it is not written over a file that holds
+ * objects without asking; the default is No. Not asked when the file holds no object either.
+ * ISSUE 1975: A SAVE UNDER ANOTHER NAME THAT FAILS LEAVES THE WINDOW UNDER ITS OLD NAME. The
+ * new name was taken before the file was opened; it is taken back on every failure, and the
+ * title is set to it only after the file is written. */
+/* issue 1974: did the last save_schematic() answer 0 because the file could not be opened or
+ * written (1), or because the question before an empty sheet goes over a design was answered
+ * No (2)? 0: the user declined "Has been changed since opening. Save anyway?", or nothing was
+ * to do. Read by save() (actions.c): a Yes whose save did not happen stops the door that asked. */
+static int save_did_fail = 0;
+int save_schematic_failed(void) { return save_did_fail; }
+
 int save_schematic(const char *schname, int fast) /* 20171020 added return value */
 {
   FILE *fd;
@@ -7642,7 +8019,11 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   xRect *rect;
   int rects;
   char msg[PATH_MAX + 100];
+  Beside_write bw;      /* the write beside the file and its putting in place (beside_open()) */
+  char *oldname = NULL;  /* issue 1975: the name the window had, when this save changes it */
+  int renamed = 0, exists, ok = 1;
 
+  save_did_fail = 0;
   if(!schname || !strcmp(schname, "")) return 0;
 
   dbg(1, "save_schematic(): currsch=%d schname=%s\n",xctx->currsch, schname);
@@ -7653,8 +8034,11 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
     set_modify(-1); /* set title to new filename */
   }
   else if(strcmp(schname, xctx->sch[xctx->currsch])) { /* user asks to save to a different filename */
+    /* issue 1975: the name is needed by the write (write_xschem_file() reads it), the title
+     * waits for the file; `oldname` comes back on every failure below */
+    my_strdup2(_ALLOC_ID_, &oldname, xctx->sch[xctx->currsch]);
     my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], schname);
-    set_modify(-1); /* set title to new filename */
+    renamed = 1;
   }
   else { /* user asks to save to same filename */
     if(!stat(xctx->sch[xctx->currsch], &buf)) {
@@ -7667,10 +8051,37 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
       }
     }
   }
-  if(!(fd=fopen(schname,"w")))
+  exists = !stat(schname, &buf);
+  /* issue 1974: the question before a sheet with nothing on it goes over a design */
+  if(exists && has_x && sheet_is_empty() && file_holds_objects(schname)) {
+    tclsetvar("save_unwritable_file", schname);
+    tcleval("if {[info procs save_empty_over_design_ask] ne {}} "
+            "{save_empty_over_design_ask $save_unwritable_file} else {set _x_ yes}");
+    if(strcmp(tclresult(), "yes")) {
+      if(renamed) {
+        my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], oldname);
+        my_free(_ALLOC_ID_, &oldname);
+      }
+      /* second pass: No here means the save that was asked for did not happen. A door that
+       * asked "save?" and was answered Yes stops, as for a save that failed (save(),
+       * actions.c): File > New no longer goes on to an untitled sheet in which the box's
+       * "press u" would bring the design back */
+      save_did_fail = 2;
+      return 0;
+    }
+  }
+  if(!(fd = beside_open(schname, &bw)))
   {
     fprintf(errfp, "save_schematic(): problems opening file %s \n",schname);
-    save_failed_alert(schname); /* issue 1960: which file, and the way out (File > Save as) */
+    if(renamed) { /* issue 1975: the window keeps its old name */
+      my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], oldname);
+      my_free(_ALLOC_ID_, &oldname);
+    }
+    save_did_fail = 1;
+    /* a disk with no room for one more name: the alert of a failed write, and the saved file
+     * is as it was; else issue 1960's: which file, and the way out (File > Save as) */
+    if(bw.refused == 2) save_write_failed_alert(schname, 0, bw.exists, bw.err);
+    else save_failed_alert(schname);
     return 0;
   }
   unselect_all(1);
@@ -7682,7 +8093,33 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   coalesce_wires_on_save = 1;
   write_xschem_file(fd);
   coalesce_wires_on_save = 0;
-  fclose(fd);
+  /* issue 1974: the write is checked */
+  if(ferror(fd)) ok = 0;
+  if(fflush(fd)) ok = 0;
+  if(fclose(fd)) ok = 0;
+  if(!beside_close(schname, &bw, ok)) {
+    dbg(0, "save_schematic(): the write of %s failed%s\n", schname,
+        bw.cut ? "" : "; the saved file is as it was");
+    /* second pass: a write in place that failed has changed the file's time, and it was this
+     * window that changed it: the next File > Save is not asked whether the file "has been
+     * changed since opening" (not for a Save as: that time is the old name's) */
+    if(bw.cut && !renamed && !stat(schname, &buf)) xctx->time_last_modify = buf.st_mtime;
+    if(renamed) { /* issue 1975: the window keeps its old name */
+      my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], oldname);
+      my_free(_ALLOC_ID_, &oldname);
+    }
+    /* third pass: a NEW name that was written in place and cut (a name too long for a part
+     * name, on a full disk) is not left under that name: no file is made, and the alert says
+     * so, as make_schematic() and create_sch_from_sym() do */
+    if(bw.cut && !bw.exists) unlink_made(schname);
+    save_did_fail = 1;
+    save_write_failed_alert(schname, bw.cut && bw.exists, bw.exists, 0);
+    return 0;
+  }
+  if(renamed) {
+    my_free(_ALLOC_ID_, &oldname);
+    set_modify(-1); /* set title to new filename */
+  }
   /* update time stamp */
   if(!stat(schname, &buf)) {
     xctx->time_last_modify =  buf.st_mtime;
@@ -8241,7 +8678,76 @@ static void restore_undo_ids(Undo_ids *s)
   walk_gfx_ids(s->gfx_id, 1);
 }
 
-void push_undo(void)
+/* ISSUE 1973: IS THE SNAPSHOT OF THIS SLOT ON THE DISK? A file that is there and holds bytes
+ * (gzip writes a header even for an empty sheet, so a file of 0 bytes is a write that failed:
+ * a full disk leaves exactly that). Asked by push_undo() after its write and by pop_undo()
+ * BEFORE it clears the sheet. */
+static int undo_slot_on_disk(int ptr)
+{
+  char name[PATH_MAX + 40];
+  struct stat sb;
+  if(!xctx->undo_dirname) return 0;
+  my_snprintf(name, S(name), "%s/undo%d", xctx->undo_dirname, ptr % MAX_UNDO);
+  return !stat(name, &sb) && S_ISREG(sb.st_mode) && sb.st_size > 0;
+}
+
+/* ISSUE 1973: where the sentences about an undo step that is not on the disk go: stderr and the
+ * Command window get the whole sentence, the status line (held) the short form, or the whole
+ * one when no short form is given. As undo_dir_failed() says its own. The Tcl result of the
+ * command under way is kept: an edit's answer must not become this sentence. */
+static void undo_say(const char *text, const char *brief)
+{
+  char msg[PATH_MAX + 500];
+  Tcl_Obj *saved = Tcl_GetObjResult(interp);
+
+  Tcl_IncrRefCount(saved);
+  dbg(0, "%s\n", text);
+  my_strncpy(msg, brief ? brief : text, S(msg));
+  statusmsg_hold(msg, 1);
+  if(has_x) {
+    tclsetvar("ciw_line", text);
+    tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $ciw_line note}");
+  }
+  Tcl_SetObjResult(interp, saved);
+  Tcl_DecrRefCount(saved);
+}
+
+/* ISSUE 1973: AN UNDO SNAPSHOT THAT DID NOT REACH THE DISK (a full disk, a quota, a folder
+ * that went away: gzip answered an error, or the file is not there or empty). It used to count
+ * as taken, and the next reader (a click on a device, a netlist, u) cleared the sheet and read
+ * an empty file back: the sheet was gone, with nothing said. Now the window keeps its undo IN
+ * MEMORY from here on, as after a folder that could not be made (undo_dir_failed(), issue
+ * 1725): the files of the earlier steps are removed (they are behind a step that is missing,
+ * and they give their room back), the state this step was to hold is taken in memory, and the
+ * user is told ONCE. Nothing reads the disk any more for this window: pop_undo() called by name
+ * (the abort of a move, move.c) returns at once on a context with no folder. */
+static void undo_write_failed(void)
+{
+  char msg[PATH_MAX + 400];
+  const char *dir = tclgetvar("XSCHEM_TMP_DIR");
+
+  if(!dir) dir = "";
+  delete_undo(); /* the files, the folder, the ids, the pointers */
+  xctx->push_undo = mem_push_undo;
+  xctx->pop_undo = mem_pop_undo;
+  xctx->delete_undo = mem_delete_undo;
+  xctx->clear_undo = mem_clear_undo;
+  xctx->undo_type = 1; /* memory */
+  if(has_x) tclsetvar("undo_type", "memory");
+  my_snprintf(msg, S(msg), "An undo step could not be written in %s (disk full?). The sheet "
+         "is as it is. From now on undo is kept in memory in this window%s. Steps before this "
+         "one cannot be undone. Free some space, then Options > Undo buffer on Disk goes back "
+         "to the disk, with a new undo list.", dir,
+         has_x ? ", and in every window or tab opened from it" : "");
+  undo_say(msg, has_x ? "Undo step not written (disk full?): undo is kept in memory now. "
+                        "The Command window says more." : NULL);
+  mem_push_undo(); /* the state this step was to hold: the edit that follows can be undone */
+}
+
+/* the disk engine's write of one step. 1: the step is on the disk and counted. 0: it is not
+ * (undo off, no folder: then the memory engine took it, issue 1725). -1: the write failed;
+ * nothing is counted and the file is removed (issue 1973). */
+static int push_undo_disk(void)
 {
     #if HAS_PIPE==1
     int pd[2];
@@ -8249,6 +8755,7 @@ void push_undo(void)
     FILE *diff_fd;
     #endif
     FILE *fd;
+    int wr_ok = 1, slot;
     char diff_name[PATH_MAX+100]; /* overflow safe 20161122 */
 
     dbg(1, "push_undo(): cur_undo_ptr=%d tail_undo_ptr=%d head_undo_ptr=%d\n",
@@ -8258,9 +8765,10 @@ void push_undo(void)
        * and undo_dir_failed() just moved this context to memory undo: this push is then
        * the first one of that engine (issue 1725). */
       if(!xctx->no_undo && xctx->undo_type == 1) mem_push_undo();
-      return;
+      return 0;
     }
-    if(xctx->no_undo)return;
+    if(xctx->no_undo)return 0;
+    slot = xctx->cur_undo_ptr;
     #if HAS_POPEN==1
     my_snprintf(diff_name, S(diff_name), "gzip --fast -c > %s/undo%d",
          xctx->undo_dirname, xctx->cur_undo_ptr%MAX_UNDO);
@@ -8268,7 +8776,7 @@ void push_undo(void)
     if(!fd) {
       fprintf(errfp, "push_undo(): failed to open write pipe %s\n", diff_name);
       xctx->no_undo=1;
-      return;
+      return 0;
     }
     #elif HAS_PIPE==1
     my_snprintf(diff_name, S(diff_name), "%s/undo%d", xctx->undo_dirname, xctx->cur_undo_ptr%MAX_UNDO);
@@ -8304,10 +8812,27 @@ void push_undo(void)
     if(!fd) {
       fprintf(errfp, "push_undo(): failed to open undo file %s\n", diff_name);
       xctx->no_undo=1;
-      return;
+      return 0;
     }
     #endif
     write_xschem_file(fd);
+    /* issue 1973: the write is checked: what the stream took, what gzip answered, and the file */
+    if(ferror(fd)) wr_ok = 0;
+    #if HAS_POPEN==1
+    if(pclose(fd)) wr_ok = 0;
+    #elif HAS_PIPE==1
+    if(fclose(fd)) wr_ok = 0;
+    { int st = 0; if(waitpid(pid, &st, 0) < 0 || !WIFEXITED(st) || WEXITSTATUS(st)) wr_ok = 0; }
+    #else
+    if(fclose(fd)) wr_ok = 0;
+    #endif
+    if(wr_ok && !undo_slot_on_disk(slot)) wr_ok = 0;
+    if(!wr_ok) {
+      my_snprintf(diff_name, S(diff_name), "%s/undo%d", xctx->undo_dirname, slot % MAX_UNDO);
+      dbg(0, "push_undo(): the undo step %s could not be written\n", diff_name);
+      xunlink(diff_name); /* empty or cut: never read back */
+      return -1;
+    }
     /* snapshot the live ids for this slot, on the SAME ring index the disk file
      * used above, before cur_undo_ptr advances (issue 0043) */
     if(!xctx->undo_ids) xctx->undo_ids = my_calloc(_ALLOC_ID_, MAX_UNDO, sizeof(Undo_ids));
@@ -8315,14 +8840,12 @@ void push_undo(void)
     xctx->cur_undo_ptr++;
     xctx->head_undo_ptr = xctx->cur_undo_ptr;
     xctx->tail_undo_ptr = xctx->head_undo_ptr <= MAX_UNDO? 0: xctx->head_undo_ptr-MAX_UNDO;
-    #if HAS_POPEN==1
-    pclose(fd);
-    #elif HAS_PIPE==1
-    fclose(fd);
-    waitpid(pid, NULL,0);
-    #else
-    fclose(fd);
-    #endif
+    return 1;
+}
+
+void push_undo(void)
+{
+  if(push_undo_disk() < 0) undo_write_failed(); /* issue 1973 */
 }
 
 /* redo:
@@ -8336,6 +8859,7 @@ void pop_undo(int redo, int set_modify_status)
   FILE *fd;
   char diff_name[PATH_MAX+12];
   int id_restore_slot = -1;   /* disk-undo id side-channel slot to restore (issue 0043) */
+  int no_redo = 0;            /* issue 1973: the step a redo would read could not be written */
   #if HAS_PIPE==1
   int pd[2];
   pid_t pid;
@@ -8347,6 +8871,25 @@ void pop_undo(int redo, int set_modify_status)
    * to read and no name to build one from. */
   if(!xctx->undo_initialized || !xctx->undo_dirname) return;
   dbg(1, "pop_undo: redo=%d, set_modify_status=%d\n", redo, set_modify_status);
+  /* ISSUE 1973: THE STEP IS LOOKED AT BEFORE THE SHEET IS CLEARED. The file this call would read
+   * (the same arithmetic as below) must be on the disk and hold bytes; when it is not, nothing
+   * is cleared, no pointer moves, and a sentence says it. Before, an empty or missing file read
+   * as an empty sheet. */
+  {
+    int target = -1;
+    if(redo == 1) { if(xctx->cur_undo_ptr < xctx->head_undo_ptr) target = xctx->cur_undo_ptr + 1; }
+    else if(redo == 0 || redo == 4) {
+      if(xctx->cur_undo_ptr != xctx->tail_undo_ptr && xctx->cur_undo_ptr > 0) target = xctx->cur_undo_ptr - 1;
+    } else if(xctx->cur_undo_ptr > 0) target = xctx->cur_undo_ptr - 1;
+    if(target >= 0 && !undo_slot_on_disk(target)) {
+      char msg[PATH_MAX + 300];
+      my_snprintf(msg, S(msg), "%s: not done, the sheet is as it was. The step it would read is "
+          "missing or empty on the disk (%s/undo%d). Edits made from now on can be undone.",
+          redo == 1 ? "Redo" : "Undo", xctx->undo_dirname, target % MAX_UNDO);
+      undo_say(msg, NULL);
+      return;
+    }
+  }
   if(redo == 1) {
     if(xctx->cur_undo_ptr < xctx->head_undo_ptr) {
       dbg(1, "pop_undo(): redo; cur_undo_ptr=%d tail_undo_ptr=%d head_undo_ptr=%d\n",
@@ -8361,9 +8904,13 @@ void pop_undo(int redo, int set_modify_status)
        xctx->cur_undo_ptr, xctx->tail_undo_ptr, xctx->head_undo_ptr);
     if(redo == 0 && xctx->head_undo_ptr == xctx->cur_undo_ptr) {
       dbg(1, "pop_undo(): doing push_undo, head=%d  cur=%d\n", xctx->head_undo_ptr, xctx->cur_undo_ptr);
-      xctx->push_undo();
-      xctx->head_undo_ptr--;
-      xctx->cur_undo_ptr--;
+      /* issue 1973: the step a redo would read. When it cannot be written (a full disk) the
+       * undo is still made, from the step that IS on the disk, and there is no redo for it:
+       * the engine is not changed in the middle of an undo. */
+      if(push_undo_disk() > 0) {
+        xctx->head_undo_ptr--;
+        xctx->cur_undo_ptr--;
+      } else no_redo = 1;
     }
     /* was incremented by a previous push_undo() in netlisting code, so restore */
     if(redo == 4 && xctx->head_undo_ptr == xctx->cur_undo_ptr) xctx->head_undo_ptr--;
@@ -8428,6 +8975,11 @@ void pop_undo(int redo, int set_modify_status)
    * appends transient pin-name texts -- so the non-synth text sequence matches capture. */
   if(xctx->undo_ids && id_restore_slot >= 0) restore_undo_ids(&xctx->undo_ids[id_restore_slot]);
   if(redo == 2) xctx->cur_undo_ptr++; /* restore undo stack pointer */
+  if(no_redo) { /* issue 1973: nothing to redo */
+    xctx->head_undo_ptr = xctx->cur_undo_ptr;
+    undo_say("Undo: done. It cannot be redone (U): the step a redo reads could not be "
+             "written to the disk (disk full?).", NULL);
+  }
 
   #if HAS_POPEN==1
   pclose(fd); /* 20150326 moved before load symbols */
@@ -9603,8 +10155,11 @@ void make_schematic_symbol_from_sel(void)
               "-message {Cannot overwrite current schematic}");
   }
   else if (strlen(filename)) {
+    /* issue 1975: a schematic that could not be written is not made: the selection stays on
+     * the sheet (it used to be deleted and a symbol with no file put in its place) and no
+     * undo step is taken for nothing */
+    if(!make_schematic(filename)) return;
     if (xctx->lastsel) xctx->push_undo();
-    make_schematic(filename);
     delete(0/*to_push_undo*/);
     place_symbol(-1, filename, 0, 0, 0, 0, NULL, 4, 1, 0/*to_push_undo*/);
     if (has_x)
@@ -9651,6 +10206,7 @@ void create_sch_from_sym(void)
   struct stat buf;
   char *sch = NULL;
   size_t ln;
+  Beside_write bw;
 
   my_strdup(_ALLOC_ID_, &pinname[0], tcleval("rel_sym_path [find_file_first ipin.sym]"));
   my_strdup(_ALLOC_ID_, &pinname[1], tcleval("rel_sym_path [find_file_first opin.sym]"));
@@ -9678,10 +10234,13 @@ void create_sch_from_sym(void)
           return;
         }
       }
-      if(!(fd=fopen(schname,"w")))
+      /* second pass: the same road as the save (beside_open()): a schematic that is there
+       * (the warning above was answered Yes) is as it was when this write fails. It used to
+       * be emptied by the open, and neither the write nor the close was checked */
+      if(!(fd=beside_open(schname, &bw)))
       {
         fprintf(errfp, "create_sch_from_sym(): problems opening file %s \n",schname);
-        tcleval("alert_ {file opening for write failed!} {}");
+        other_write_failed_alert("schematic", schname); /* issue 1975 */
         return;
       }
       fprintf(fd, "v {xschem version=%s file_version=%s}\n", XSCHEM_VERSION, XSCHEM_FILE_VERSION);
@@ -9734,7 +10293,26 @@ void create_sch_from_sym(void)
           } /* if() */
         } /* for(i) */
       }  /* for(j) */
-      fclose(fd);
+      {
+        int wr_ok = 1;
+        if(ferror(fd)) wr_ok = 0;
+        if(fflush(fd)) wr_ok = 0;
+        if(fclose(fd)) wr_ok = 0;
+        if(!beside_close(schname, &bw, wr_ok)) {
+          fprintf(errfp, "create_sch_from_sym(): the write of %s failed\n", schname);
+          if(bw.cut && !bw.exists) unlink_made(schname); /* a cut file is not left under a new name */
+          other_write_failed_alert(bw.cut && bw.exists ? "schematic_cut" : "schematic", schname);
+          my_free(_ALLOC_ID_, &dir);
+          my_free(_ALLOC_ID_, &prop);
+          my_free(_ALLOC_ID_, &sub2_prop);
+          my_free(_ALLOC_ID_, &str);
+          my_free(_ALLOC_ID_, &pinname[0]);
+          my_free(_ALLOC_ID_, &pinname[1]);
+          my_free(_ALLOC_ID_, &pinname[2]);
+          my_free(_ALLOC_ID_, &generic_pin);
+          return;
+        }
+      }
       /* self-log only after the schematic file is actually written -- the many early
        * returns (multi-select, non-element selection, declined overwrite, fopen
        * failure, pins-not-found) leave no line. Covers `xschem make_sch` (menu/script)
@@ -10024,10 +10602,12 @@ void round_schematic_to_grid(double c_snap)
 /* what: */
 /*                      1: save selection */
 /*                      2: save clipboard */
-void save_selection(int what)
+/* issue 1975: it answers whether the file holds the selection (1), or could not be opened or
+ * written in full (0, with the alert said): a cut asks before it deletes what it copied. */
+int save_selection(int what)
 {
  FILE *fd;
- int i, c, n, k;
+ int i, c, n, k, ok = 1;
  char *name;
 
  dbg(3, "save_selection():\n");
@@ -10039,8 +10619,8 @@ void save_selection(int what)
  if(!(fd=fopen(name,"w")))
  {
     fprintf(errfp, "save_selection(): problems opening file %s \n", name);
-    tcleval("alert_ {file opening for write failed!} {}");
-    return;
+    other_write_failed_alert(what == 1 ? "selection" : "clipboard", name); /* issue 1975 */
+    return 0;
  }
  fprintf(fd, "v {xschem version=%s file_version=%s}\n", XSCHEM_VERSION, XSCHEM_FILE_VERSION);
  fprintf(fd, "G { %.16g %.16g }\n", xctx->mousex_snap, xctx->mousey_snap);
@@ -10108,7 +10688,15 @@ void save_selection(int what)
      break;
    }
  }
- fclose(fd);
-
+ /* issue 1975: the write is checked (a full disk leaves a cut file that a paste would read) */
+ if(ferror(fd)) ok = 0;
+ if(fflush(fd)) ok = 0;
+ if(fclose(fd)) ok = 0;
+ if(!ok) {
+   fprintf(errfp, "save_selection(): the write of %s failed\n", name);
+   xunlink(name); /* second pass: a paste finds nothing, not a part of the selection */
+   other_write_failed_alert(what == 1 ? "selection" : "clipboard", name);
+ }
+ return ok;
 }
 

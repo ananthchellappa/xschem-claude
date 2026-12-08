@@ -1019,6 +1019,95 @@ startup_quiz::add earlier-session-edits-offered {
          && [P_has src/actions.c {tcl_call("xschem_recover_backup", xctx->sch[xctx->currsch], NULL, NULL);}]}
 }
 # Issue 1960.
+startup_quiz::add undo-step-not-written-full-disk {
+  type mc  kind howto  topic {Undo}
+  q   {The disk that holds the undo files (XSCHEM_TMP_DIR, usually /tmp) is full, and an
+       undo step cannot be written. What happens to the sheet in the window?}
+  a   {{It stays as it is; the window keeps its undo in memory from then on, and says so once}
+       {It is emptied at the next click on a device}
+       {The editor closes the window to protect the file}
+       {The edit that needed the step is refused}}
+  ok  0
+  why {An undo step that did not reach the disk is never read back. The window moves its
+       undo to memory and says so once, in the status line and the Command window: steps
+       taken before that cannot be undone, edits made after it can. Free some space, then
+       Options > Undo buffer on Disk goes back to the disk. A step that is missing or empty
+       on the disk is refused by u before the sheet is cleared.}
+  proof {[P_has src/save.c {static void undo_write_failed(void)}]
+         && [P_has src/save.c {static int undo_slot_on_disk(int ptr)}]
+         && [P_has src/save.c {From now on undo is kept in memory in this window}]
+         && [P_has src/save.c {Options > Undo buffer on Disk goes back}]}
+}
+startup_quiz::add save-written-beside-then-renamed {
+  type tf  kind shipped  topic {Saving and closing}
+  q   {File > Save on a disk that fills during the write leaves the saved file as it was:
+       the sheet is written to a new file beside the cell first, and takes the saved
+       file's place only when it is whole.}
+  ok  true
+  why {The new file is written beside the cell, checked, and renamed over the saved one.
+       When the write fails an alert says the sheet was NOT saved; the last good file, the *
+       in the title and the autosave file stay, and the Yes of the question at Quit does not
+       quit. The alert names two ways on: free some space and File > Save again, or File >
+       Save as into a folder that has room.}
+  proof {[P_proc ::save_write_failed_alert] && [P_proc ::save_link_target]
+         && [P_has src/save.c {if(placed && rename(w->part, w->target)) placed = 0;}]
+         && [P_body ::save_write_failed_words {File > Save as}]
+         && [P_body ::save_write_failed_words {the one of the last good save}]}
+}
+startup_quiz::add save-empty-sheet-over-design-asks {
+  type mc  kind howto  topic {Saving and closing}
+  q   {The sheet in the window is empty, and its file on the disk holds a design. You press
+       File > Save. What happens?}
+  a   {{A box asks whether to write the empty sheet over the file; its default is No}
+       {The empty sheet is written over the file at once}
+       {The save is refused: an empty sheet cannot be saved}
+       {The file is reloaded}}
+  ok  0
+  why {A sheet with nothing on it is not written over a file that holds objects without a
+       question. No leaves the file as it was: press u to get the design back. Yes writes the empty sheet. A sheet whose file holds no object is not asked,
+       and neither is a script, a session started with --pipe or one with no display. At
+       File > New, No stops there: the emptied sheet stays in its window.}
+  proof {[P_proc ::save_empty_over_design_ask] && [P_body ::save_empty_over_design_ask {-default no}]
+         && [P_body ::save_empty_over_design_ask {typed_by_hand}]
+         && [P_body ::save_empty_over_design_ask {cli_opt_pipe}]
+         && [P_has src/save.c {sheet_is_empty() && file_holds_objects(schname)}]}
+}
+startup_quiz::add save-as-failed-keeps-the-name {
+  type tf  kind shipped  topic {Saving and closing}
+  q   {File > Save as into a folder that cannot be written leaves the window under the
+       name it had: the title does not change to a name that has no file.}
+  ok  true
+  why {The alert says the sheet was not saved and names the way out. The window keeps its
+       old name, its edits and its *, so File > Save after it still writes the old file.
+       The same holds when the folder's disk is full.}
+  proof {[P_has src/save.c {issue 1975: the window keeps its old name}]
+         && [P_has src/actions.c {if(!save_schematic(res, 0))}]}
+}
+startup_quiz::add autosave-failed-says-once {
+  type tf  kind shipped  topic {Autosave}
+  q   {When the autosave file of an edit cannot be written (a full disk), the editor says
+       so once, at the first such edit, and names File > Save.}
+  ok  true
+  why {The sentence goes to the Command window and the status line: the edit and the ones
+       after it are in the window only until a save. File > Save, or File > Save as into a
+       folder that has room, keeps them. It is not said again at every edit.}
+  proof {[P_proc ::autosave_failed_say] && [P_body ::autosave_failed_words {File > Save}]
+         && [P_has src/actions.c {autosave_failed_say}]
+         && [P_has src/save.c {int backup_last_write_failed(void)}]}
+}
+startup_quiz::add cut-needs-its-clipboard-file {
+  type tf  kind shipped  topic {Clipboard}
+  q   {A cut whose clipboard file cannot be written deletes nothing: the alert says that
+       nothing was copied, and the selection stays on the sheet.}
+  ok  true
+  why {The clipboard is a file in your settings folder. When it cannot be written, copy
+       and cut say what was not written, why, and what to do; a cut no longer deletes
+       what it could not copy. The way back up answered Save on a file that cannot be
+       written stays on the level in the same way, with the edits in the window.}
+  proof {[P_proc ::other_write_failed_alert] && [P_body ::other_write_failed_words {Nothing was copied}]
+         && [P_has src/scheduler.c {if(save_selection(2))}]
+         && [P_has src/actions.c {Not going up: '%s' was not saved}]}
+}
 startup_quiz::add save-unwritable-names-save-as {
   type mc  kind howto  topic {Saving and closing}
   q   {File > Save answers with an alert: the sheet was NOT saved, its file cannot be

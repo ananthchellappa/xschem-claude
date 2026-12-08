@@ -3843,6 +3843,8 @@ extern int wire_label_try_commit(void);
 extern void attach_labels_to_inst(int interactive);
 extern void clear_partial_selected_wires(void);
 extern int connect_by_kissing(void);
+extern int backup_last_write_failed(void); /* save.c, issue 1974 */
+extern int save_schematic_failed(void); /* save.c, issue 1974 */
 extern int unselect_partial_sel_wires(void);
 extern void delete_files(void);
 extern int sym_vs_sch_pins(int all);
@@ -4449,7 +4451,7 @@ extern Node_hashentry
                 char *verilog_type, char *value, char *class);
 /* extern void insert_missing_pin(); */
 extern void round_schematic_to_grid(double cadsnap);
-extern void save_selection(int what);
+extern int save_selection(int what); /* issue 1975: 1 written, 0 not (said) */
 extern void print_vhdl_signals(FILE *fd);
 extern void print_verilog_signals(FILE *fd);
 extern void list_nets(char **result);

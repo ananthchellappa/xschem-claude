@@ -5720,8 +5720,8 @@ static void context_menu_action(double mx, double my)
     case 7: /* cut selection into clipboard */
       rebuild_selected_array();
       if(xctx->lastsel) { /* 20071203 check if something selected */
-        save_selection(2);
-        delete(1/* to_push_undo */);
+        /* issue 1975: a cut whose clipboard file could not be written deletes nothing */
+        if(save_selection(2)) delete(1/* to_push_undo */);
       }
       break;
     case 8: /* paste from clipboard */
@@ -8953,7 +8953,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(readonly_block()) break;
         rebuild_selected_array();
         if(xctx->lastsel) { /* 20071203 check if something selected */
-          save_selection(2);
+          /* issue 1975: a cut whose clipboard file could not be written deletes nothing */
+          if(!save_selection(2)) break;
           delete(1/* to_push_undo */);
           /* action-log (issue 0071): Ctrl-X is an inline legacy-switch key -- it never
            * reaches the `xschem cut` scheduler branch, so it must self-log here. Logged as
