@@ -4307,6 +4307,21 @@ startup_quiz::add escape-after-text-keeps-devices {
   proof {[P_has src/select.c {int select_placement_created(void)}]
          && [P_has src/callback.c {(riders ? select_placement_created() : select_placement_preview()) > 0}]}
 }
+# Issue 2008.
+startup_quiz::add undo-kept-across-a-look {
+  type tf  kind shipped  topic {Undo}
+  q   {You delete a device, go down into a block to look at it and come back up without
+       changing anything there. u then brings the deleted device back.}
+  ok  true
+  why {The undo list of the sheet you leave is put aside on the way down and comes back with
+       the sheet, with what you could redo. It is empty, as it always was, after an edit
+       made below, or when the sheet that comes back is not the one you left because its
+       file was written meanwhile.}
+  proof {[P_has src/save.c {void undo_park_level(const char *below, int titled)}]
+         && [P_has src/save.c {void undo_park_back(void)}]
+         && [P_has src/actions.c {undo_park_leave();}]
+         && [P_has src/actions.c {undo_park_back();}]}
+}
 
 # Issue 2002.
 startup_quiz::add last-tab-closed-undo-empty {

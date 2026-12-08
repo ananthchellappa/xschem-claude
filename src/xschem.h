@@ -1261,6 +1261,34 @@ typedef struct {
   int valid;                            /* 1 once captured by push_undo */
 } Undo_ids;
 
+/* ISSUE 2008: THE UNDO LIST OF ONE LEVEL, PUT ASIDE WHILE THE WINDOW LOOKS INTO A BLOCK BELOW IT.
+ * A window has one undo list for whatever sheet it shows, and a load empties it; so a way down and
+ * up left `u` with nothing to take back. The user's own way down (descend_schematic() with a title,
+ * descend_symbol()) now puts the list of the sheet it leaves aside here, whole and out of reach:
+ * the three numbers and the storage itself (the folder of the disk engine with its id ring, the
+ * slots of the memory engine), so that the level below starts with an empty list in storage of its
+ * own and nothing done there (a click that takes a step and gives it back, a netlist's own step,
+ * `u`) can read or write a step of the sheet above. go_back() gives the list back when nothing was
+ * changed below and the sheet that comes back is the one that was left; otherwise the list is
+ * empty, as before this issue. The functions are undo_park_level(), undo_park_leave() and
+ * undo_park_back() (save.c). */
+typedef struct {
+  int way;            /* 1: this level was left by a way down that empties the list (a look) */
+  int on;             /* 1: the level's list is put aside here; 2: it is being given back */
+  int kind;           /* the engine it was taken in: 0 disk, 1 memory (xctx->undo_type) */
+  int cur, head, tail;
+  char *dirname;      /* disk: the folder of the level's steps */
+  Undo_ids *ids;      /* disk: the id ring of those steps */
+  Undo_slot *slots;   /* memory: the level's slots, MAX_UNDO of them */
+  int slots_init;     /* memory: xctx->mem_undo_initialized as it was */
+  int mine;           /* the sheet was carried in this window's autosave file (sch_backup_mine[]) */
+  char *cell;         /* the level's own file name (xctx->sch[]) */
+  char *file;         /* the file that brings the sheet back: the autosave file, or the cell's */
+  char stamp[160];    /* ...and what it was at the way down (backup_file_stamp()) */
+  char *below;        /* the file opened below */
+  char below_stamp[160];
+} Undo_park;
+
 typedef struct
 { /* used for symbols containing schematics as instances (LCC, Local Custom Cell) */
   double x0;
@@ -1950,6 +1978,12 @@ typedef struct {
                                     * new window). A ~ beside an ancestor that this flag does not vouch for is a
                                     * previous session's file: go_back loads the cell from disk and
                                     * leaves that file alone (issue 1486). */
+  Undo_park undo_park[CADMAXHIER]; /* ISSUE 2008: the undo list of level i while the window is below it */
+  int undo_level; /* ISSUE 2008: the level whose sheet the list in the window is of: where it was last
+                   * emptied (undo_park_cleared()), given back (undo_park_back()) or started by its
+                   * first step (push_undo(), mem_push_undo()). A quiet way down
+                   * (`xschem descend <n> 0`) keeps the list of the sheet above in the window: such a
+                   * list is never put aside for the level shown (undo_park_level()). */
   int sch_readonly[CADMAXHIER]; /* ISSUE 1905: the read-only state of level i at the moment it was descended
                                  * FROM. go_back() reloads the level it returns to, and the load sets the
                                  * flag from the file's writability alone, which made a sheet that had been
@@ -3887,6 +3921,16 @@ extern void pop_undo(int redo, int set_modify_status);
 #define GEST_UNDO_PASTE 2
 #define GEST_UNDO_PLACE 3
 extern void undo_gesture_note(int kind);
+/* issue 2008: see Undo_park */
+extern void undo_park_level(const char *below, int titled);
+extern void undo_park_leave(void);
+extern void undo_park_back(void);
+extern void undo_park_drop_all(void);
+extern void undo_park_cleared(void);
+extern int undo_park_emergency(void);
+extern void mem_undo_park(Undo_slot **slots, int *init);
+extern void mem_undo_unpark(Undo_slot **slots, int init);
+extern void mem_undo_park_free(Undo_slot **slots, int init);
 extern int undo_gesture_holds(int kind);
 extern int undo_gesture_drop(int kind);
 extern void delete_undo(void);

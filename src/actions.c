@@ -7104,6 +7104,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
     * session wrote -- go_back() adopts that file on the way up and nothing else. */
    xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine();
    xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905: go_back() puts it back */
+   undo_park_level(filename, set_title & 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */
    xctx->currsch++;
    hilight_child_pins();
    unselect_all(1);
@@ -7304,6 +7305,7 @@ void go_back(int what)
                             /* by default) to parent schematic if going back from embedded symbol */
 
   my_strncpy(filename, xctx->sch[xctx->currsch], S(filename)); /* logical cell name */
+  undo_park_leave(); /* issue 2008: was anything changed below, and does the sheet that was left come back? */
   /* If the parent has unsaved edits persisted in its cellName~.sch backup, load
    * those instead of the on-disk cellName.sch -- the buffer's logical identity
    * stays cellName and it returns flagged modified, so descending neither lost
@@ -7328,6 +7330,7 @@ void go_back(int what)
       load_schematic(1, filename, set_title, 1);
     }
   }
+  undo_park_back(); /* issue 2008: the level's undo list comes back with its sheet, or stays empty */
   /* ISSUE 1905: THE LEVEL COMES BACK IN THE MODE IT WAS LEFT IN. The load above sets the
    * read-only flag from the file's writability alone, so a sheet that was read-only for
    * another reason -- opened read-only (ASE-L's Design Window, Open Recent), or reached by a

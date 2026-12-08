@@ -274,6 +274,7 @@ void mem_clear_undo(void)
   int slot;
   dbg(1, "mem_clear_undo(): undo_initialized = %d\n", xctx->mem_undo_initialized);
   op_values_undo_cleared(); /* issue 1962 */
+  undo_park_cleared(); /* issue 2008: a list put aside for this level or one below it is given up */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;
@@ -295,6 +296,7 @@ void mem_delete_undo(void)
 {
   int slot;
   dbg(1, "mem_delete_undo(): undo_initialized = %d\n", xctx->mem_undo_initialized);
+  undo_park_drop_all(); /* issue 2008: with the window's undo go the lists put aside for the levels above */
   if(!xctx->mem_undo_initialized) return;
   mem_clear_undo();
   for(slot = 0;slot<MAX_UNDO; slot++) {
@@ -321,6 +323,64 @@ void mem_delete_undo(void)
     my_free(_ALLOC_ID_, &xctx->uslot[slot].eptr);
   }
   xctx->mem_undo_initialized = 0;
+}
+
+/* ISSUE 2008 (Undo_park, xschem.h): THE SLOTS OF THE LEVEL THAT IS LEFT GO ASIDE, WHOLE. The window
+ * is left with no slots, as a window that has taken no step: the level below gets its own at its
+ * first step (mem_init_undo()), and the load's mem_clear_undo() finds nothing to free. */
+void mem_undo_park(Undo_slot **slots, int *init)
+{
+  *slots = my_malloc(_ALLOC_ID_, MAX_UNDO * sizeof(Undo_slot));
+  memcpy(*slots, xctx->uslot, MAX_UNDO * sizeof(Undo_slot));
+  memset(xctx->uslot, 0, MAX_UNDO * sizeof(Undo_slot));
+  *init = xctx->mem_undo_initialized;
+  xctx->mem_undo_initialized = 0;
+}
+
+/* ...and come back: what the level below took is freed first, the slots put aside are the
+ * window's again. The three numbers are the caller's (undo_park_back(), save.c). */
+void mem_undo_unpark(Undo_slot **slots, int init)
+{
+  if(!*slots) return;
+  mem_delete_undo();
+  memcpy(xctx->uslot, *slots, MAX_UNDO * sizeof(Undo_slot));
+  xctx->mem_undo_initialized = init;
+  my_free(_ALLOC_ID_, slots);
+}
+
+/* a list put aside that is given up: freed as mem_clear_undo() and mem_delete_undo() free the
+ * window's own */
+void mem_undo_park_free(Undo_slot **slots, int init)
+{
+  int slot;
+  Undo_slot *u = *slots;
+  if(!u) return;
+  if(init) for(slot = 0; slot < MAX_UNDO; slot++) {
+    free_undo_lines(&u[slot]);
+    free_undo_rects(&u[slot]);
+    free_undo_polygons(&u[slot]);
+    free_undo_arcs(&u[slot]);
+    free_undo_wires(&u[slot]);
+    free_undo_texts(&u[slot]);
+    free_undo_instances(&u[slot]);
+    free_undo_symbols(&u[slot]);
+    my_free(_ALLOC_ID_, &u[slot].lines);
+    my_free(_ALLOC_ID_, &u[slot].rects);
+    my_free(_ALLOC_ID_, &u[slot].arcs);
+    my_free(_ALLOC_ID_, &u[slot].polygons);
+    my_free(_ALLOC_ID_, &u[slot].lptr);
+    my_free(_ALLOC_ID_, &u[slot].bptr);
+    my_free(_ALLOC_ID_, &u[slot].aptr);
+    my_free(_ALLOC_ID_, &u[slot].pptr);
+    my_free(_ALLOC_ID_, &u[slot].hptr);
+    my_free(_ALLOC_ID_, &u[slot].gptr);
+    my_free(_ALLOC_ID_, &u[slot].vptr);
+    my_free(_ALLOC_ID_, &u[slot].sptr);
+    my_free(_ALLOC_ID_, &u[slot].fptr);
+    my_free(_ALLOC_ID_, &u[slot].kptr);
+    my_free(_ALLOC_ID_, &u[slot].eptr);
+  }
+  my_free(_ALLOC_ID_, slots);
 }
 
 /* Deep-copy the current schematic drawing state (wires, instances, symbols,
@@ -456,6 +516,7 @@ void mem_push_undo(void)
   int slot;
 
   if(xctx->no_undo)return;
+  if(!xctx->head_undo_ptr) xctx->undo_level = xctx->currsch; /* issue 2008: a list that starts here is this sheet's */
   mem_init_undo();
   slot = xctx->cur_undo_ptr%MAX_UNDO;
   mem_serialize_slot(&xctx->uslot[slot]);

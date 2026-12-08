@@ -113,6 +113,7 @@ static void hup_handler(int s)
 static void sig_handler(int s){
   char emergency_prefix[PATH_MAX];
   const char *emergency_dir;
+  int above; /* issue 2008 */
 
   if(s==SIGINT) {
     fprintf(errfp, "Use 'exit' to close the program\n");
@@ -123,7 +124,11 @@ static void sig_handler(int s){
   /* A window that has pushed nothing yet has no undo directory (undo_dirname is NULL until
    * the first push_undo(), see init_undo() in save.c): there is nothing to keep, so no
    * emergency directory is made for it and rename() is not handed a NULL (issue 1706). */
+  /* issue 2008: inside a block the step files of the sheets above wait in folders of their own
+   * (Undo_park, xschem.h): they are kept too, each under its own cell's name */
+  above = undo_park_emergency();
   if(xctx->undo_type == 0 && !xctx->undo_dirname) {
+    if(!above)
     fprintf(errfp, "No emergency save: this window has no undo directory, nothing was pushed in it\n");
   } else if(xctx->undo_type == 0 ) { /* on disk undo */
     my_snprintf(emergency_prefix, S(emergency_prefix), "xschem_emergencysave_%s_",
