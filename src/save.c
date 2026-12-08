@@ -8136,7 +8136,8 @@ int level_backup_return(const char *cellfile, int set_title, int why)
  * (ase::hier_redescend, the way home of ASE-L's own trip, which has ase::with_design_current's
  * gate): those behave as before. Returns 1 when the sheet may be left. */
 /* issue 1999: walk = 1 asks for a walk of the product (quiet_walk_refusal, xschem.tcl: `xschem
- * backup foreign`): only the case of a file that is not this window's is looked at, nothing
+ * backup foreign`): only the case of a file that is not this window's and that no other
+ * window or tab of this session holds is looked at (another session's file), nothing
  * is written, and the sentence is left in ::walk_refused_msg for the walk's door to say (not
  * said here, no status line, no token). */
 static int carry_check(const char *verb, int walk)
@@ -8162,7 +8163,16 @@ static int carry_check(const char *verb, int walk)
   have = backup_file_name(bak, S(bak), name);
   exists = have && !stat(bak, &sb);
   mine = have && !strcmp(bak, xctx->backup_owned);
-  if(walk && !(on && exists && !mine)) return 1;
+  /* issues 1992 and 1999: who else holds a file that is there and is not this window's is
+   * asked before the walk's line (the three cases are told apart inside `if(on)`, below). A
+   * walk is refused only beside ANOTHER SESSION's file: a file that another tab or window of
+   * this session holds (held; door implies it) is no reason for a walk to refuse, and
+   * nothing is written for a walk here. The walk's own `xschem backup write` comes after
+   * this answer and does what it always did (rows J of
+   * tests/headless/test_autosave_sentence_names_the_cause_1992.tcl). */
+  held = exists && !mine && backup_claimed_elsewhere(bak);
+  door = held && xctx->backup_carried && !file_writable(bak);
+  if(walk && !(on && exists && !mine && !held)) return 1;
   my_strncpy(cell, get_cell_w_ext(name, 0), S(cell));
   my_strncpy(bakcell, have ? get_cell_w_ext(bak, 0) : "", S(bakcell));
   /* REPAIR PASS (the second reader's M2, L2): A WAY OUT IS NAMED ONLY WHERE IT WORKS. File > Save
@@ -8200,9 +8210,8 @@ static int carry_check(const char *verb, int walk)
      *         (backup_claimed_elsewhere()): refused, in words about that tab, never about
      *         another session, and never with File > Save alone, which would take the other
      *         tab's file away;
-     *   else  another session's file: refused as before. */
-    held = exists && !mine && backup_claimed_elsewhere(bak);
-    door = held && xctx->backup_carried && !file_writable(bak);
+     *   else  another session's file: refused as before.
+     * (held and door are asked above, before the line for a walk.) */
     if(exists && !mine && !door) {
       code = "foreign-autosave-file";
       if(held) {
@@ -8307,8 +8316,9 @@ int descend_carry_check(const char *verb)
  * beside the cell that is not this window's (the sheet came back from this window's own bytes
  * with another xschem's sheet in that file, level_backup_return(); or another session's file
  * was found there): the walk's own write (`xschem backup write`) would go over that session's
- * unsaved work, where the user's own way down is refused. Returns 1 when it may; 0 with the
- * way down's sentence in ::walk_refused_msg. Writes nothing. */
+ * unsaved work, where the user's own way down is refused. A file that another tab or window of
+ * THIS session holds is not such a file: the walk goes on as it always did (carry_check()).
+ * Returns 1 when it may; 0 with the way down's sentence in ::walk_refused_msg. Writes nothing. */
 int walk_carry_check(const char *verb)
 {
   return carry_check(verb, 1);

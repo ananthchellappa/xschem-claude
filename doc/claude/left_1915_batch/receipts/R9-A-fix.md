@@ -694,3 +694,113 @@ say that the fallback `#define O_NOFOLLOW 0` leaves a file written in place with
 guard on a unix whose headers lack the flag (no `#error`: such a build goes on).
 `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`; `test_issue_stamp` on
 `--nogui`: PASS, 102 checks.
+
+## The join with item E (issue 1999), 8 December 2026, 14:06 to 14:25
+
+The copy `/home/analog/g9jae` (nine items merged; item A on top). Probes and logs:
+`/home/analog/gbs15/R9/J_AE/` (`pr/*.tcl`, `pr/run.sh`, `logs/`, `merged.txt`; the binary of
+the merge before this change is kept there as `xschem.unrepaired`). Changed: `carry_check()`
+(`src/save.c`: three lines moved, one condition, comments), the comment over
+`walk_carry_check()`, rows J of `tests/headless/test_autosave_sentence_names_the_cause_1992.tcl`,
+the papers of issues 1992 and 1999. No Tcl of the product, no quiz question.
+
+### What is built
+
+**The merge's one textual conflict** (the sentence for another session's file): read against
+item E's own copy with `diff` of the two functions: the whole sentence is item E's, the brace
+is item A's `if(held) { ... } else { ... }`. Row J6 reads its ending as the product says it.
+
+**The walk's line.** As merged, the line for a walk stood before item A's two tests, so a
+walk never knew `held` or `door`. Now, in `carry_check()`:
+
+```c
+  mine = have && !strcmp(bak, xctx->backup_owned);
+  held = exists && !mine && backup_claimed_elsewhere(bak);
+  door = held && xctx->backup_carried && !file_writable(bak);
+  if(walk && !(on && exists && !mine && !held)) return 1;
+```
+
+and inside `if(on)` item A's `if(exists && !mine && !door) { ... if(held) ... else ... }` is as
+it was. With `walk` set the function returns at that line for everything but another
+session's file, and for that one at `if(walk) { tclsetvar("walk_refused_msg", msg); return 0; }`:
+no path of `xschem backup foreign` reaches `write_backup_leaving()`.
+
+| ruling | what was driven | before this change (the merge) | now |
+|---|---|---|---|
+| (a) `xschem backup foreign` only reads | the tab a door opened (edits carried, the file read-only): the question, then the way down (`pr/b.tcl` state `door`, row J5) | the question tried the write, answered `This command: not going down ... cannot be written`, and took the tab's mark off: the next way down spoke of another tab | answers nothing, the file byte for byte, nothing said; the next way down says `Not going down: File > Save first (autosave file not writable).` |
+| (b) one xschem, two tabs, a quiet walk | `pr/b.tcl`: three states of a second tab (its own edit and the file writable; its own edit and the file read-only; the tab a door opened) times the guard, the traversal, `op_annot::save_cards`, `sky130_sch_expand`, `ase::op_cards_capture`, Alt-e with the block selected and with nothing selected; on `/home/analog/gopw` and here, the lines compared (`logs/b-before.M`, `logs/b-after.M`) | every walk refused in item A's words about the other tab (or, in the door state, about the file), and both Alt-e forms refused | line for line what `/home/analog/gopw` gives at all seven doors in all three states: the walk goes and writes the second tab's sheet into the file where it can be written; where it cannot, the walk's own sentence. The only lines that differ from `gopw` are item A's own: the words of the user's way down, and the door's refusal with a block selected |
+| (c) another session's file | rows W0 to W7 of the suite of issue 1999 (a real second xschem), rows J6 and J7 here | refused, nothing written (already so) | the same |
+| (d) the user's way down | rows D1 to D10 and J2 | item A's words (already so) | the same |
+
+**Rows** (suite of issue 1992, group J; J1 to J5 need a display and print one `skip:` line
+without): J1 the question from a second tab with an edit of its own; J2 the way down from it,
+still in the words about the other tab; J3 a quiet walk from it is not refused and writes
+that tab's sheet; J4 the same with the file read-only: the walk's own sentence; J5 the tab a
+door opened: the question writes and says nothing and the next way down names the file; J6
+and J7 another session's file, writable and read-only. Seen red: the suite run on the display
+arm with `xschem.unrepaired` in place of the binary (`logs/1992-gui-unrepaired.log`): J1, J3,
+J4, J5 FAIL (4 FAILED, 28 passed); J2, J6, J7 pass on both binaries (they hold what the merge
+already did).
+
+**The other meeting places, driven** (nothing found wrong):
+- `save_schematic()` (`pr/s.tcl`, both trees): Save as with this window's autosave file: gone;
+  with another session's file under the name: it stays, byte for byte; from a bench that came
+  back from this window's own bytes beside another session's file (item E's way up): the copy
+  holds this window's edit and that file stays; `untitled~.sch`: gone. The suite of issue 1991
+  passes on both arms (K2, K4 in it).
+- `write_backup()` (`pr/w.tcl`, both arms alike): a cell made `640 users`: the autosave file is
+  `640 users`; a look into the block and back: the file is the same bytes, nothing is said at
+  the way up, `u` brings the deleted source back and `U` takes it away. A copy of the block in
+  hand at the way down: not written, not on the sheet after the way back. The block cut and in
+  hand: written, on the sheet after the way back. In both in-hand cases `u` after the look
+  changes nothing: item H empties the list when something is in hand at the way down (its
+  rows H1, H2); the join that adds rows for a cut block across a look owns that.
+- `set_modify()`: read against items A's and G's own copies: the merged function is the two
+  changes side by side, in two different branches. The suites of issues 2005 and 1992 pass.
+- `menu_action_logged` (`pr/m.tcl`, display): the File menu's entry `Save` (`Ctrl+S`, command
+  `menu_action_logged {xschem save}`) invoked: saved, the autosave file gone, the Command
+  window told nothing; the same command typed answers 1.
+- `saveas()` returns `int` now: item B has hunks at `saveas()` and `save()`; for its join.
+
+**The build**: `save.c` prints the one warning it printed before the round (`assignment
+discards 'const' qualifier`), no other.
+
+**The merged check** (`/home/analog/gbs15/R9/J_AE/merged.txt`): 20 suites on both arms, 40
+lines, 40 PASS.
+After the papers, on `--nogui`: `test_issue_stamp` (102 checks), `test_registered_banner_1626`
+(10), `test_ase_saved_results_1705` (79): PASS; `tclsh tests/headless/issue_stamp.tcl`:
+`ISSUE-STAMP: ok (0 problems)`.
+
+### Gaps I know of
+
+- (b) was compared on the fixture's bench, by commands (`traversal`, `op_annot::save_cards`,
+  `sky130_sch_expand`, `ase::op_cards_capture`, `open_sub_schematic`), not by clicks in the
+  user's form.
+- The second tab is made with `xschem new_schematic create`, the door's tab with `xschem
+  load_backup`, which is what `newwin_restore_unsaved` calls.
+- Nothing was run in `/home/analog/g9a` or `/home/analog/g9e` (read only).
+
+### Findings
+
+### JF1 LOW (item A's own, not made by the join): a walk tried in the tab a door opened changes the words of its next way down
+
+`write_backup()` takes the mark `xctx->backup_carried` off at its head, before it knows
+whether it can write. In the tab a door opened beside a read-only file, a walk (the
+traversal) is refused in the walk's own words, as before the round; its `xschem backup write`
+has taken the mark off, and the next way down from that tab is refused in the words about
+the other tab, where it said `File > Save first (autosave file not writable)` before the walk
+(`pr/c.tcl`, `logs/c-after-gui.log`). The same line stands in `/home/analog/g9a`. Written into
+issue 1992's Limits. A cure would take the mark off only after a write that worked.
+
+### JF2 LOW (item A's own): the door pressed in a SECOND tab
+
+With the first tab's file read-only and a second tab that holds an edit of its own, Alt-e
+with a block selected from the second tab is refused with `Not going down: File > Save first
+(autosave file not writable).` (the new tab took the first tab's sheet from the file and is
+in item A's `door` case), where the way down from that second tab itself speaks of the other
+tab. `pr/b.tcl`, lines `held-ro newtab-block`. Not changed here: the brief's (d) names the
+doors with no other holder.
+
+### What the driver must decide
+
+Nothing. JF1 and JF2 are notes for the user's Open 4 of issue 1992 (what a second tab is told).

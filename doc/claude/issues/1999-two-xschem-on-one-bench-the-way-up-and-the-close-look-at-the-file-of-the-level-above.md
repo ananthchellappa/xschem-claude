@@ -117,6 +117,16 @@ this session's (the first tab's way up reads it), and a second tab that saves th
 the file itself, so the first tab's way up reads the saved cell, with nothing said. With nobody
 else on the bench there is no new question, no new sentence and no file left.
 
+**The walks ask about another session's file only.** The question a walk and a door into a
+new tab ask before they write (`xschem backup foreign`) reads and writes nothing. A file that
+another tab or window of this same xschem holds is not another session's: from a second tab
+on the same bench the traversal, the two `Create ... .save file` entries, ASE-L's netlist and
+Alt-e do what they did before this issue (the walk's own write puts that tab's sheet into
+the file the two tabs share; where the file is read-only the walk is refused in its own
+words, `... has unsaved edits, and the autosave backup is off or its file does not hold these
+edits. ... Save the sheet first (File > Save), then run it again.`). The user's own way down
+from such a tab is refused in words about the other tab (issue 1992).
+
 ## Limits
 
 - QUIT AND A TAB'S CLOSE FROM INSIDE THE BLOCK DO NOT ASK ABOUT A BENCH WHOSE FILE IS GONE.
@@ -135,6 +145,9 @@ else on the bench there is no new question, no new sentence and no file left.
   file (`xschem descend 1 2` or `1 6` and `xschem go_back 2`; `op_annot::_descend_to` called
   alone) ask nobody: they come back with the cell as saved, and the `*` stays on. The user's
   own way down, the product's walks and ASE-L's way home are refused there instead.
+- Two tabs of one xschem on one bench still write one autosave file in turn: a walk from the
+  second tab is not refused, and its write puts that tab's sheet over the first tab's (as
+  before; only another session's file stops a walk).
 - There is no second look between the look at the file and its read: a file replaced in
   that moment is read as this window's, as before.
 - Where the system gives no time below the second, a file another session rewrote in place

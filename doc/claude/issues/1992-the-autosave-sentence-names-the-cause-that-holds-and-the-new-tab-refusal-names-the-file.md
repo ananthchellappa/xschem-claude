@@ -96,6 +96,14 @@ and is not this window's own:
 - no window of this session holds it: another session's file, refused in the words about
   another xschem session, as before.
 
+**A walk of the product is not the way down.** The hierarchy traversal, SKY130 > `Create FET
+.save file`, Simulation > Graphs > `Create device OP .save file`, ASE-L's netlist and the doors
+into a new tab ask before they write the autosave file, and are refused beside another
+session's file only (issue 1999). The three cases above are not asked of them: from a tab
+beside a file that another tab of this session holds, a walk does what it did before this
+issue. Its question writes nothing and says nothing, so the tab a door has opened is still
+told about the file that cannot be written at its next way down.
+
 **One failure, one cause.** The refusal of the way down takes the cause the write measured. On
 a full disk it reads `Not going down: disk full. Free some space, or File > Save as into
 another library.` and `Descend: not going down. 'tb.sch' has unsaved edits and its autosave
@@ -126,6 +134,10 @@ the next edit had a new autosave file with nothing said. After the refusal, File
   no answer from the system is said without a cause.
 - A read-only file that no window of this session holds is still refused in the words about
   another session.
+- A walk that is tried in the tab a door has opened beside a read-only file is refused in the
+  walk's own words (its write of that file fails). The tab then counts as one that tried to
+  write an edit of its own: its next way down is refused in the words about the other tab,
+  no longer in the words about the file.
 
 ## Open (the user's to decide)
 
@@ -147,5 +159,10 @@ and for a folder that takes no file, the read-only file in a folder that takes n
 way down after an edit on a full disk, a folder under the autosave file's name said once. Rows
 D: the two doors (the words, the window as it was), the ways out followed, a second tab with an
 edit of its own (the file read-only; the autosave off), and the refusal that stays for another
-session's file, writable and read-only. The link under the autosave file's name is in the
+session's file, writable and read-only. Rows J (the join with issue 1999): the walk's question
+from a second tab with an edit of its own (it answers nothing, the file is the first tab's
+byte for byte, the way down is still refused in the words about the other tab, a walk is
+not refused), the same with the file read-only (the walk's own sentence), the tab a door
+opened (the question writes and says nothing, the next way down names the file), and beside
+another session's file, writable and read-only (the way down's sentence, nothing written). The link under the autosave file's name is in the
 suite of issue 1990 (rows N).

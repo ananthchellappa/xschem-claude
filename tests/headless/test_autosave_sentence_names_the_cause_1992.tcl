@@ -17,6 +17,11 @@
 #   D*   the two doors with the bench's autosave file read-only: the refusal's words, the
 #        window as it was, the way out followed; and the refusal that must stay: a file that
 #        is another session's
+#   J*   the join with issue 1999: the question a quiet walk of the product asks before it
+#        writes the autosave file (`xschem backup foreign`, quiet_walk_refusal) only reads;
+#        beside a file that another tab of THIS session holds it answers nothing and the walk
+#        does what it did before the question was there; beside another session's file it
+#        answers the way down's sentence
 #
 # Rows read the sentence as the product says it, the status line, and after the way out the
 # file from disk. Seen red on the code before the cure:
@@ -358,6 +363,124 @@ group D {
     check "D7 ...and the same when that file is read-only: still the other session's, not this one's" \
         [list $r [xschem get descend_error] [regexp $OTHERS $::descend_refused_brief] [expr {[rbin $TBB] eq $o0}]] \
         {0 foreign-autosave-file 1 1}
+    catch {file attributes $TBB -permissions 0644}
+    file delete -force $TBB
+    xschem set_modify 0
+}
+
+# ── J: THE WALK'S QUESTION BESIDE A FILE THAT IS NOT THIS WINDOW'S ──────────────
+# The product's quiet walks (the traversal, SKY130 > Create FET .save file, Simulation > Graphs
+# > Create device OP .save file, ASE-L's netlist) and the doors into a new tab ask `xschem
+# backup foreign` before they write the sheet's autosave file (quiet_walk_refusal,
+# newwin_foreign_refusal, src/xschem.tcl; carry_check() with walk set, src/save.c). The
+# question reads only. A file that another tab or window of this session holds is not
+# another session's: no walk is refused for it, and the tab a door opened is still told about
+# the file that cannot be written at its next way down.
+group J {
+    set ::tabbed_interface 1
+    set BRIEF {Not going down: File > Save first (autosave file not writable).}
+    set TABWORDS {another tab or window of this session}
+    set WALKS {tb.sch has unsaved edits, and the autosave backup is off or its file does not hold these edits.*Save the sheet first (File > Save), then run it again.*}
+    proc tab_gone {w0 w1} {
+        if {$w1 ne $w0} {
+            catch {xschem new_schematic switch $w1}
+            xschem set_modify 0
+            catch {xschem new_schematic destroy $w1}
+            catch {xschem new_schematic switch $w0}
+        }
+        xschem set_modify 0
+        catch {file attributes $::TBB -permissions 0644}
+    }
+    if {!$GUI} {
+        puts "skip: J1 J2 J3 J4 J5 a second tab on the same bench is opened only on a display"
+    } else {
+        # a second tab with an edit of its own that the file does not hold (made with the
+        # autosave off); the first tab's file can be written
+        fresh
+        del RD
+        set w0 [xschem get current_win_path]
+        set a0 [rbin $TBB]
+        xschem new_schematic create {} $TB 0
+        set w1 [xschem get current_win_path]
+        set ::autosave_backup 0 ; del R1 ; set ::autosave_backup 1
+        set q [xschem backup foreign {This command}]
+        check "J1 A SECOND TAB WITH AN EDIT OF ITS OWN BESIDE THE FIRST TAB'S AUTOSAVE FILE, THE WALK'S QUESTION: it answers nothing (the file is this session's), and the file is the first tab's, byte for byte" \
+            [list [expr {$w1 ne $w0}] $q [expr {[rbin $TBB] eq $a0}] [beside]] [list 1 {} 1 tb~.sch]
+        set ::descend_refused_msg {}
+        sel x1 ; set r [xschem descend] ; xschem unselect_all
+        check "J2 ...and the user's own way down from that tab is still refused in the words about the other tab, the file as it was" \
+            [list $r [xschem get descend_error] [regexp $TABWORDS $::descend_refused_msg] [expr {[rbin $TBB] eq $a0}]] \
+            {0 foreign-autosave-file 1 1}
+        set why [quiet_walk_refusal]
+        check "J3 ...and a quiet walk from that tab is not refused, as before the question was there: its own write puts this tab's sheet into the file (R1 gone, RD there), and the tab is as it was" \
+            [list $why [infile {name=R1\M}] [infile {name=RD\M}] [at] [has R1] [has RD] [xschem get modified]] \
+            [list {} 0 1 {0 tb.sch} 0 1 1]
+        tab_gone $w0 $w1
+
+        # the same with the first tab's file read-only: the walk says its OWN sentence
+        fresh
+        del RD
+        set w0 [xschem get current_win_path]
+        file attributes $TBB -permissions 0444
+        if {[file writable $TBB]} {
+            puts "skip: J4 J5 the autosave file is writable although read-only (a privileged user)"
+        } else {
+            set a0 [rbin $TBB]
+            xschem new_schematic create {} $TB 0
+            set w1 [xschem get current_win_path]
+            del R1
+            set q [xschem backup foreign {This command}]
+            set why [quiet_walk_refusal]
+            check "J4 THE SAME WITH THE FIRST TAB'S FILE READ-ONLY: the question answers nothing, the walk is refused in its own words (File > Save first), not in words about another tab or session, and the file is as it was" \
+                [list $q [string match $WALKS $why] [regexp "$TABWORDS|another xschem session" $why] [expr {[rbin $TBB] eq $a0}] \
+                      [at] [has R1] [xschem get modified]] [list {} 1 0 1 {0 tb.sch} 0 1]
+            tab_gone $w0 $w1
+
+            # the tab a door opens beside the sheet: it took the sheet from the first tab's
+            # file (newwin_restore_unsaved: `xschem load_backup`) and holds no edit of its own
+            fresh
+            del RD
+            set w0 [xschem get current_win_path]
+            file attributes $TBB -permissions 0444
+            set a0 [rbin $TBB]
+            xschem new_schematic create {} $TB 0
+            set w1 [xschem get current_win_path]
+            xschem load_backup $TB
+            set took [list [has RD] [xschem get modified]]
+            set ::autosave_failed_said {} ; set ::said {}
+            set q [xschem backup foreign {This command}]
+            set quiet [list $::autosave_failed_said [llength $::said]]
+            set ::descend_refused_msg {} ; set ::descend_refused_brief {}
+            sel x1 ; set r [xschem descend] ; xschem unselect_all
+            check "J5 THE TAB A DOOR OPENED BESIDE THE SHEET, ITS FILE READ-ONLY, THE WALK'S QUESTION AND THEN THE WAY DOWN: the question answers nothing, writes nothing and says nothing; the way down after it still names the file that cannot be written and File > Save first, not another tab" \
+                [list $took $q $quiet [expr {[rbin $TBB] eq $a0}] $r [xschem get descend_error] $::descend_refused_brief \
+                      [regexp $TABWORDS $::descend_refused_msg]] \
+                [list {0 1} {} {{} 0} 1 0 autosave-write-failed $BRIEF 0]
+            tab_gone $w0 $w1
+        }
+        catch {file attributes $TBB -permissions 0644}
+    }
+
+    # another SESSION's file (no window of this one wrote it): the question answers the way
+    # down's sentence, and nothing is written
+    fresh
+    set ::autosave_backup 0
+    xschem wire 2000 2000 2100 2000
+    set ::autosave_backup 1
+    wfile $TBB "$head\nC {devices/res} 900 900 0 0 {name=ROTHER value=1}"
+    set o0 [rbin $TBB]
+    set before [stands]
+    set q [xschem backup foreign {This command}]
+    set why [quiet_walk_refusal]
+    puts "note: the walk's refusal beside another session's file, as said: $q"
+    check "J6 BESIDE ANOTHER SESSION'S AUTOSAVE FILE, THE WALK'S QUESTION: the way down's sentence about the other session, which ends with what a save here would do to that session's edits; the walk says the same; the file and the window are as they were" \
+        [list [regexp {^This command: not going down\. 'tb\.sch' has unsaved edits, and the autosave file beside it \(tb~\.sch\) is not this session's: another xschem session} $q] \
+              [regexp {removes its autosave file, and its edits are then in no file\. Nothing was changed\.$} $q] \
+              [expr {$why eq $q}] [expr {[rbin $TBB] eq $o0}] [expr {[stands] eq $before}]] {1 1 1 1 1}
+    file attributes $TBB -permissions 0444
+    set q [xschem backup foreign {This command}]
+    check "J7 ...and the same when that file is read-only" \
+        [list [regexp {another xschem session} $q] [expr {[rbin $TBB] eq $o0}] [expr {[stands] eq $before}]] {1 1 1}
     catch {file attributes $TBB -permissions 0644}
     file delete -force $TBB
     xschem set_modify 0
