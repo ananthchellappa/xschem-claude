@@ -329,6 +329,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_descend_refused_without_autosave_1951" \
                  "headless/test_autosave_write_checked_1952" \
+                 "headless/test_in_hand_not_written_at_the_way_down_1956" \
+                 "headless/test_ase_way_home_is_asked_1957" \
+                 "headless/test_autosave_written_beside_and_renamed_1958" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \
@@ -430,6 +433,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## autosave file holds it, and says why when it does not). This arm reads the sheet, the
 ## modified mark, the undo list, the files beside the cell and the sentence; the rows on the
 ## Command window, the title and "no window was put up" print `skip:` lines here.
+## `headless/test_in_hand_not_written_at_the_way_down_1956`, `headless/test_ase_way_home_is_asked_1957`
+## AND `headless/test_autosave_written_beside_and_renamed_1958` ARE IN BOTH LISTS, registered in
+## the change that creates them (issues 1956 to 1958: the way down does not write what is in
+## hand and the raw line is not said under the refusal's sentence; ASE-L's own way home is
+## asked; the autosave file is written beside the old one and renamed). They share
+## `headless/way_down_fixture_1956.tcl` (a fixture, not a suite). The rows read the sheet, the
+## modified mark and the files beside the cell from disk; the click that puts a symbol down
+## prints a `skip:` line without a display.
 ## `headless/test_ase_op_cards_on_edited_bench_1938` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1938, the same ruling: measured again, the refusal of issue
 ## 0632 is lifted and a netlist of a bench with unsaved edits has its device OP save cards).
@@ -1832,6 +1843,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_op_cards_on_edited_bench_1938" \
                  "headless/test_descend_refused_without_autosave_1951" \
                  "headless/test_autosave_write_checked_1952" \
+                 "headless/test_in_hand_not_written_at_the_way_down_1956" \
+                 "headless/test_ase_way_home_is_asked_1957" \
+                 "headless/test_autosave_written_beside_and_renamed_1958" \
                  "headless/test_ase_run_campaign_checks_1932" \
                  "headless/test_ase_campaign_while_running_1939" \
                  "headless/test_ase_campaign_says_why_1947" \

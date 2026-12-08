@@ -22,6 +22,10 @@
 
 #include "xschem.h"
 #ifdef __unix__
+#include <dirent.h>   /* issue 1958: backup_part_sweep() */
+#include <errno.h>
+#endif
+#ifdef __unix__
 #include <sys/wait.h>  /* waitpid */
 #endif
 
@@ -5851,6 +5855,76 @@ static void save_embedded_symbol(xSymbol *s, FILE *fd)
   }
 }
 
+/* ISSUE 1956: WHAT IS IN HAND IS NOT WRITTEN BY A WRITE THAT LEAVES THE SHEET. "In hand" is what a
+ * placement CREATED and has not yet put down: the new symbol, the new text, the new pin (ruled by
+ * the user's side on 7 December 2026, after the first cut lost a block that rode along with a
+ * text). They are already in the object arrays (the preview IS
+ * the object, selected and dragged by move_objects()), so a write of the sheet at that moment took
+ * them for edits: the way down wrote the autosave file afresh (descend_carry_check(), issues 1951,
+ * 1952), and on the way back up the thing in hand stood on the sheet, put down, with no undo step.
+ * What is in hand is known by identity: xctx->preview_sel[], stamped by stamp_placement_preview()
+ * (select.c) at every arm; in_hand_begin() says when it may be read. The writers below
+ * leave those objects out while backup_skip_in_hand is set, which only write_backup_leaving() does
+ * (the way down, `xschem backup write`). The write after an edit (set_modify()) is NOT narrowed:
+ * the click that puts the thing down declares its edit while the arm bit may still be set, and
+ * that write must hold it. A wire or a shape being drawn and a move or a copy under way are not in
+ * the arrays (or stand at their old place) until their END, so no write ever held them. A PASTE in
+ * hand is the user's own material and is written (in_hand_begin()). */
+static int backup_skip_in_hand = 0;
+static unsigned int in_hand_lo = 0, in_hand_hi = 0;
+
+static int skip_in_hand(unsigned short type, unsigned int id)
+{
+  int i;
+  unsigned int base;
+  if(!backup_skip_in_hand || !id || id < in_hand_lo || id > in_hand_hi) return 0;
+  /* SECOND PASS: ONLY WHAT THE PLACEMENT CREATED. The stamp is the whole selection: at the `t`
+   * key (and the context menu's Insert text, the screen grab) the user's selection rides along
+   * with the thing in hand, and the first cut left those objects out of the file: a block
+   * selected before `t` was gone after the way down and up. An object that was on the sheet
+   * before the placement started has an id at or below the creator's note (xschem.h,
+   * preview_new_*) and is never left out, whatever is selected. */
+  switch(type) {
+    case ELEMENT: base = xctx->preview_new_inst; break;
+    case xTEXT:   base = xctx->preview_new_text; break;
+    case WIRE:    base = xctx->preview_new_wire; break;
+    default:      base = xctx->preview_new_gfx;  break;
+  }
+  if(id <= base) return 0;
+  for(i = 0; i < xctx->preview_sel_n; ++i) {
+    if(xctx->preview_sel[i].id == id && xctx->preview_sel[i].type == type) return 1;
+  }
+  return 0;
+}
+
+static void in_hand_begin(void)
+{
+  int i;
+  backup_skip_in_hand = 0;
+  if(xctx->preview_sel_n <= 0 || !xctx->preview_sel) return;
+  /* no creator's note for this stamp: nothing of it was made by a placement. That is the paste
+   * (and a graph, an image, a screen grab). A PASTE IN HAND IS THE USER'S OWN MATERIAL, a cut
+   * block lives only there: it is written, at every door, as before issues 1951 and 1952. */
+  if(!xctx->preview_new_valid) return;
+  if(!(xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) {
+    /* NO ARM BIT, AND STILL NEVER PUT DOWN (found in the user's form: `e` there brings the
+     * dialog `Descend into ...`, and its road, hi_descend_current in src/xschem.tcl, unselects
+     * everything before it selects the instance to go down into; unselect_all() zeroes ui_state
+     * wholesale, so the symbol in hand is left on the sheet with no bit to say what it is). The
+     * stamp still names it: a click that puts a thing down clears the stamp. It is left out
+     * only while no edit was declared since it was taken in hand (xctx->preview_modify_seq):
+     * after one, that edit's write holds it and it is the document's. */
+    if(xctx->ui_state & STARTMERGE) return; /* a paste owns the stamp: the user's material */
+    if(xctx->preview_modify_seq != xctx->modify_seq) return;
+  }
+  in_hand_lo = in_hand_hi = xctx->preview_sel[0].id;
+  for(i = 1; i < xctx->preview_sel_n; ++i) {
+    if(xctx->preview_sel[i].id < in_hand_lo) in_hand_lo = xctx->preview_sel[i].id;
+    if(xctx->preview_sel[i].id > in_hand_hi) in_hand_hi = xctx->preview_sel[i].id;
+  }
+  backup_skip_in_hand = 1;
+}
+
 static void save_inst(FILE *fd, int select_only)
 {
  int i, oldversion;
@@ -5870,6 +5944,7 @@ static void save_inst(FILE *fd, int select_only)
     dbg(0, "save_inst(): WARNING: inst %d .ptr = -1 ... current_name=%s\n", i, xctx->current_name);
   }
   if (select_only && inst[i].sel != SELECTED) continue;
+  if (skip_in_hand(ELEMENT, inst[i].id)) continue; /* issue 1956: not what is in hand */
   if(ptr >=0) xctx->sym[ptr].flags &=~EMBEDDED;
   fputs("C ", fd);
   if(oldversion) {
@@ -5926,6 +6001,7 @@ static void save_wire(FILE *fd, int select_only)
  for(i=0;i<nw; ++i)
  {
    if (select_only && ptr[i].sel != SELECTED) continue;
+   if (skip_in_hand(WIRE, ptr[i].id)) continue; /* issue 1956: not what is in hand */
   fprintf(fd, "N %.16g %.16g %.16g %.16g ",ptr[i].x1, ptr[i].y1, ptr[i].x2,
      ptr[i].y2);
   save_ascii_string(ptr[i].prop_ptr,fd, 1);
@@ -5941,6 +6017,7 @@ static void save_text(FILE *fd, int select_only)
  for(i=0;i<xctx->texts; ++i)
  {
    if (select_only && ptr[i].sel != SELECTED) continue;
+   if (skip_in_hand(xTEXT, ptr[i].id)) continue; /* issue 1956: not what is in hand */
    if (ptr[i].owner_pin_id) continue; /* P1 S3: synthesized pin-name views never persist */
   fprintf(fd, "T ");
   save_ascii_string(ptr[i].txt_ptr,fd, 0);
@@ -5961,6 +6038,7 @@ static void save_polygon(FILE *fd, int select_only)
      for(i=0;i<xctx->polygons[c]; ++i)
      {
        if (select_only && ptr[i].sel != SELECTED) continue;
+       if (skip_in_hand(POLYGON, ptr[i].id)) continue; /* issue 1956: not what is in hand */
       fprintf(fd, "P %d %d ", c,ptr[i].points);
       for(j=0;j<ptr[i].points; ++j) {
         fprintf(fd, "%.16g %.16g ", ptr[i].x[j], ptr[i].y[j]);
@@ -5980,6 +6058,7 @@ static void save_arc(FILE *fd, int select_only)
      for(i=0;i<xctx->arcs[c]; ++i)
      {
        if (select_only && ptr[i].sel != SELECTED) continue;
+       if (skip_in_hand(ARC, ptr[i].id)) continue; /* issue 1956: not what is in hand */
       fprintf(fd, "A %d %.16g %.16g %.16g %.16g %.16g ", c,ptr[i].x, ptr[i].y,ptr[i].r,
        ptr[i].a, ptr[i].b);
       save_ascii_string(ptr[i].prop_ptr,fd, 1);
@@ -5997,6 +6076,7 @@ static void save_box(FILE *fd, int select_only)
      for(i=0;i<xctx->rects[c]; ++i)
      {
        if (select_only && ptr[i].sel != SELECTED) continue;
+       if (skip_in_hand(xRECT, ptr[i].id)) continue; /* issue 1956: not what is in hand */
       fprintf(fd, "B %d %.16g %.16g %.16g %.16g ", c,ptr[i].x1, ptr[i].y1,ptr[i].x2,
        ptr[i].y2);
       save_ascii_string(ptr[i].prop_ptr,fd, 1);
@@ -6014,6 +6094,7 @@ static void save_line(FILE *fd, int select_only)
      for(i=0;i<xctx->lines[c]; ++i)
      {
        if (select_only && ptr[i].sel != SELECTED) continue;
+       if (skip_in_hand(LINE, ptr[i].id)) continue; /* issue 1956: not what is in hand */
       fprintf(fd, "L %d %.16g %.16g %.16g %.16g ", c,ptr[i].x1, ptr[i].y1,ptr[i].x2,
        ptr[i].y2 );
       save_ascii_string(ptr[i].prop_ptr,fd, 1);
@@ -6787,12 +6868,108 @@ static int backup_claimed_elsewhere(const char *bak);
  * (the user's own way down and up is not touched; a write that fails there still says nothing,
  * doc/claude/issues/1938-*.md, Open).
  * What 1 cannot promise: a file system that accepts the bytes and loses them later. */
+/* ISSUE 1958: the name the autosave file is written under before it takes the autosave file's
+ * name: beside it (a rename never crosses a file system), hidden, with this process' number, and
+ * ending in neither .sch nor .sym, so backup_file_name() builds nothing from it and nothing that
+ * looks for a cell or for an autosave file (the cleanups at a save and at a discard, crash recovery,
+ * the question about another session's file, which all go through backup_file_name()) can take it
+ * for one: /p/cell~.sch -> /p/.cell~.sch.<pid>.part. 0 = the name does not fit. */
+static int backup_part_name(char *dest, int destsize, const char *bak)
+{
+  const char *slash = strrchr(bak, '/');
+  size_t dirlen = slash ? (size_t)(slash - bak) + 1 : 0;
+  char tail[40];
+
+  dest[0] = '\0';
+  my_snprintf(tail, S(tail), ".%d.part", (int)getpid());
+  if(strlen(bak) + 1 + strlen(tail) + 1 > (size_t)destsize) return 0;
+  memcpy(dest, bak, dirlen);
+  dest[dirlen] = '.';
+  strcpy(dest + dirlen + 1, bak + dirlen);
+  strcat(dest, tail);
+  return 1;
+}
+
+/* ISSUE 1958, SECOND PASS: A PART FILE WHOSE PROCESS IS GONE IS REMOVED. A process killed between
+ * the write and the rename leaves `.cell~.sch.<pid>.part` beside the cell. Nothing reads it (never:
+ * it may be whole or cut, and it is not this session's), but it stood there for good, showed in
+ * a file chooser with the filter `*` and in `git status`. It is removed here, for the cell whose
+ * autosave file is `bak`: a name of exactly that form whose process number is not this process'
+ * and names no process that lives (kill(pid, 0) answers ESRCH). Called after a good write that
+ * makes the autosave file this window's (the first of a session for that cell; not at every
+ * edit, so the cost of an edit is as it was) and wherever the cell's autosave file is removed
+ * (a save, a discard). A part file of a live process, or of this one, is left alone. */
+static void backup_part_sweep(const char *bak)
+{
+#ifdef __unix__
+  char dir[PATH_MAX], pre[PATH_MAX], victim[PATH_MAX];
+  const char *slash, *base, *q, *n;
+  size_t prelen, len, dlen;
+  long pid;
+  DIR *d;
+  struct dirent *e;
+
+  if(!bak || !bak[0]) return;
+  slash = strrchr(bak, '/');
+  base = slash ? slash + 1 : bak;
+  if(slash) {
+    dlen = (size_t)(slash - bak);
+    if(dlen == 0) dlen = 1; /* a cell in the root folder */
+    if(dlen >= S(dir)) return;
+    memcpy(dir, bak, dlen);
+    dir[dlen] = '\0';
+  } else {
+    strcpy(dir, ".");
+  }
+  if(strlen(base) + 3 > S(pre)) return;
+  my_snprintf(pre, S(pre), ".%s.", base);
+  prelen = strlen(pre);
+  if(!(d = opendir(dir))) return;
+  while((e = readdir(d))) {
+    n = e->d_name;
+    len = strlen(n);
+    if(len < prelen + 6 || strncmp(n, pre, prelen) || strcmp(n + len - 5, ".part")) continue;
+    pid = 0;
+    for(q = n + prelen; q < n + len - 5; q++) {
+      if(*q < '0' || *q > '9' || pid > 99999999L) { pid = -1; break; }
+      pid = pid * 10 + (*q - '0');
+    }
+    if(pid <= 0 || (pid_t)pid == getpid()) continue;
+    if(!kill((pid_t)pid, 0) || errno != ESRCH) continue; /* it lives, or cannot be asked */
+    if(strlen(dir) + 1 + len + 1 > S(victim)) continue;
+    my_snprintf(victim, S(victim), "%s/%s", dir, n);
+    xunlink(victim);
+  }
+  closedir(d);
+#else
+  (void)bak;
+#endif
+}
+
+/* ISSUE 1958: THE FILE IS WRITTEN BESIDE THE OLD ONE AND RENAMED, SO A WRITE THAT FAILS LEAVES THE
+ * FILE OF THE LAST GOOD WRITE. It used to open the autosave file itself for writing, which emptied
+ * it first: a write that then failed (a disk that fills, a quota) left a cut file where the last
+ * good copy stood, and that cut file is what a crash recovery or the way back up would read.
+ * Now, for a file this window wrote before (xctx->backup_owned) or when there is none: the sheet
+ * goes to backup_part_name(), is flushed and closed, and only a whole file is renamed over the
+ * autosave file. Anything that fails removes the part file and answers 0; the old file is as it was.
+ *   - an old file that cannot be written (read-only) answers 0 before anything is written, as the
+ *     open for writing did: a rename needs only the folder and would have replaced it silently, and
+ *     the way down's refusal for it (autosave-write-failed, issue 1952) keeps its meaning;
+ *   - a file that is NOT this window's (another session's, a leftover the user did not take) is
+ *     never renamed over: it is written the old way, in place, exactly as before this issue, and
+ *     is this window's from then on;
+ *   - a folder that takes no new file: written in place, as before (see the body);
+ *   - a part file left by a process that was killed during a write is never read by anything; it
+ *     is removed once that process is gone (backup_part_sweep()). */
 int write_backup(void)
 {
   char bak[PATH_MAX];
+  char part[PATH_MAX];
   FILE *fd;
   const char *name;
-  int ok = 1;
+  struct stat sb;
+  int ok = 1, exists, beside;
 
   if(xctx->no_autosave) return 0; /* e.g. during load: not a user edit */
   if(!tclgetboolvar("autosave_backup")) return 0;
@@ -6803,7 +6980,19 @@ int write_backup(void)
    * relies on it (go_back restores the parent from cellName~.sch). Skipping untitled here
    * lost the whole top level on descend+ascend from a new/pasted-into canvas (issue 0060). */
   if(!backup_file_name(bak, S(bak), name)) return 0;
-  if(!(fd = fopen(bak, "w"))) {
+  exists = !stat(bak, &sb);
+  /* beside and renamed: no file yet, or this window's own; and only where the name fits */
+  beside = (!exists || !strcmp(bak, xctx->backup_owned)) && backup_part_name(part, S(part), bak);
+  if(beside && exists && !file_writable(bak)) {
+    dbg(0, "write_backup(): cannot open %s for write\n", bak);
+    return 0;
+  }
+  fd = NULL;
+  /* a folder that takes no new file (not writable) while the autosave file itself can be opened:
+   * the write is made in place, as it was before this issue and with its limit (what worked
+   * there keeps working; a write that fails there can cut the file) */
+  if(beside && !(fd = fopen(part, "w"))) beside = 0;
+  if(!fd && !(fd = fopen(bak, "w"))) {
     dbg(0, "write_backup(): cannot open %s for write\n", bak);
     return 0;
   }
@@ -6811,19 +7000,49 @@ int write_backup(void)
   if(ferror(fd)) ok = 0;
   if(fflush(fd)) ok = 0;
   if(fclose(fd)) ok = 0;
+  if(beside) {
+    if(ok) {
+#ifndef __unix__
+      if(exists) xunlink(bak); /* a rename onto a file that exists fails there */
+#endif
+      if(rename(part, bak)) ok = 0;
+    }
+    if(!ok) {
+      dbg(0, "write_backup(): the write of %s failed; %s is as it was\n", part, bak);
+      xunlink(part); /* never left behind: the autosave file is the one of the last good write */
+      xctx->backup_ahead = 1; /* the sheet is ahead of that file */
+      return 0;
+    }
+  }
   if(!ok) dbg(0, "write_backup(): the write of %s failed\n", bak);
-  /* issue 1952: the editor remembers whether the file holds the sheet. A write that failed after
-   * the open left a cut file: the sheet is ahead of it. (A file that could not be opened is as it
-   * was; set_modify() notes the edit it does not hold.) */
+  /* issue 1952: the editor remembers whether the file holds the sheet. A write in place that
+   * failed after the open left a cut file: the sheet is ahead of it. (A file that could not be
+   * opened is as it was; set_modify() notes the edit it does not hold.) */
   xctx->backup_ahead = ok ? 0 : 1;
   /* Remember the PATH we just wrote, so every later unlink is of a file this
    * session demonstrably produced. A "~" we never wrote is a previous session's
    * crash recovery and is not ours to delete (issue 1486). One slot: writing a
    * second backup stops tracking the first, which can leave a stray "~" but can
    * never delete someone else's. */
+  /* issue 1958, second pass: a good write that makes the file this window's also clears what a
+   * killed process left beside it (backup_part_sweep()) */
+  if(ok && strcmp(bak, xctx->backup_owned)) backup_part_sweep(bak);
   my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
   dbg(1, "write_backup(): wrote %s\n", bak);
   return ok;
+}
+
+/* ISSUE 1956: the write of a moment that LEAVES the sheet (the user's own way down,
+ * descend_carry_check(); `xschem backup write`, which the quiet walks, ASE-L's trips and the open
+ * in a new window call before they go): the same file, the same checks, without what is in hand
+ * (in_hand_begin(), above the writers). */
+int write_backup_leaving(void)
+{
+  int r;
+  in_hand_begin();
+  r = write_backup();
+  backup_skip_in_hand = 0;
+  return r;
 }
 
 /* Remove the current cell's "~" backup file (after a real save, or when the
@@ -6838,6 +7057,7 @@ void remove_backup(void)
   if(!name || !name[0]) return;
   if(!backup_file_name(bak, S(bak), name)) return;
   xunlink(bak);
+  backup_part_sweep(bak); /* issue 1958: and what a killed process left beside it */
   /* only that path stops being ours -- a backup we wrote for a DIFFERENT cell
    * (an ancestor level, or the untitled buffer we edited before opening this one)
    * is still ours and must stay tracked. */
@@ -6859,7 +7079,7 @@ void remove_backup_if_owned(void)
   if(strcmp(bak, xctx->backup_owned)) return; /* not ours: leave it where it is */
   /* nor while another open window or tab still relies on it (issue 1720): this context gives
    * up its claim, the file stays for the other one (backup_claimed_elsewhere(), below) */
-  if(!backup_claimed_elsewhere(bak)) xunlink(bak);
+  if(!backup_claimed_elsewhere(bak)) { xunlink(bak); backup_part_sweep(bak); }
   xctx->backup_owned[0] = '\0';
 }
 
@@ -6872,6 +7092,7 @@ void drop_owned_backup(void)
 {
   if(!xctx->backup_owned[0]) return;
   xunlink(xctx->backup_owned);
+  backup_part_sweep(xctx->backup_owned); /* issue 1958 */
   xctx->backup_owned[0] = '\0';
 }
 
@@ -6917,6 +7138,23 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
   annot_show_backup_load(1);  /* issue 1953: the sheet's own autosave file is the sheet (actions.c) */
   load_schematic(1, bak, set_title, 1);             /* content from the ~ file   */
   annot_show_backup_load(0);
+  /* ISSUE 1957: THE MODE IS THE SHEET'S, NOT THE AUTOSAVE FILE'S. load_schematic() takes the
+   * read-only mode from the file it read, and that file is the autosave file: with that file made
+   * read-only (or its file system turned read-only) the sheet came back read-only, a read-only
+   * sheet is never flagged, and its edits stood on screen with no `*`, held by nothing: the next
+   * way down left them only in the file and nothing was said. Only that case is changed (a load
+   * that came back read-only from an autosave file that cannot be written): a level this window
+   * left with unsaved edits (mine: go_back() asked sch_backup_mine[]) was editable when it was
+   * left and is editable again (go_back() gives a level left read-only its mode back afterwards,
+   * sch_readonly[]); for a file nobody vouches for the mode follows the cell's own file. Every
+   * other load through here is as it was. */
+  if(xctx->readonly && !file_writable(bak)) {
+    xctx->readonly = mine ? 0 : (!stat(cellfile, &sb) ? !file_writable(cellfile) : 0);
+  }
+  /* ...and the file is this window's before the flag is set: set_modify() below writes it, and
+   * a write that cannot be made must be told apart from another session's file by the next way
+   * down (descend_carry_check(): autosave-write-failed, not foreign-autosave-file). */
+  if(mine) my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
   /* restore the logical identity: this buffer IS cellfile, not cellfile~ */
   my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], cellfile);
   my_strncpy(xctx->current_name, rel_sym_path(cellfile), S(xctx->current_name));
@@ -6974,7 +7212,9 @@ int load_backup_mine(const char *cellfile, int set_title)
  *                                                 is written beside the cell.
  *
  * A refusal moves nothing: the sheet, its flag, its undo list and the files beside the cell are as
- * they were (a write that failed may have cut the autosave file; the sheet is whole). The whole
+ * they were (since issue 1958 a write that failed leaves the autosave file of the last good write;
+ * only a write made in place, write_backup(), can still cut it; the sheet is whole). The write
+ * leaves out what is in hand (issue 1956, write_backup_leaving()). The whole
  * sentence goes to the Command window (ciw_echo) and to ::descend_refused_msg; the status line
  * (descend_set_error()) gets a short form with the way out first, also in ::descend_refused_brief. No box is put up: a script, a test or a walk can never block
  * here, and `xschem get descend_error` carries the token.
@@ -7043,7 +7283,7 @@ int descend_carry_check(const char *verb)
         "save here while the other session is open removes its autosave file, and its edits are then lost "
         "on its own way back up. Nothing was changed.", verb, cell, bakcell, save_way);
     } else {
-      if(write_backup()) return 1;
+      if(write_backup_leaving()) return 1; /* issue 1956: without what is in hand */
       code = "autosave-write-failed";
       my_snprintf(brief, S(brief), "Not going down: %s (%s).", save_brief,
                   nosave ? "folder not writable" : "autosave file not writable");
@@ -7208,14 +7448,14 @@ int ask_drop_unsaved(void)
   if(ok && xctx == asked) {
     for(i = 0; i < xctx->currsch; ++i) {
       if(named[i] && backup_file_name(bak, S(bak), xctx->sch[i])) {
-        if(!backup_claimed_elsewhere(bak)) xunlink(bak);
+        if(!backup_claimed_elsewhere(bak)) { xunlink(bak); backup_part_sweep(bak); }
         if(!strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
         xctx->sch_backup_mine[i] = 0;
       }
     }
     if(named_cur && xctx->sch[xctx->currsch] &&
        backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]) && !strcmp(bak, xctx->backup_owned)) {
-      if(!backup_claimed_elsewhere(bak)) xunlink(bak);
+      if(!backup_claimed_elsewhere(bak)) { xunlink(bak); backup_part_sweep(bak); }
       xctx->backup_owned[0] = '\0';
     }
   }

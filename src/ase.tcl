@@ -23628,6 +23628,43 @@ proc ase::hier_stranded_msg {inst why} {
   return $msg
 }
 
+# Issue 1957, second pass. What a trip that ended above left for its caller:
+#   ::ase::hier_left_above_last  the sentence ase::hier_redescend raised with
+#   ::ase::left_above            {what the trip's script answered, that sentence}
+#   ::ase::left_above_note       the sentence of the last ase::netlist that went on
+#                                with its netlist although the trip ended above; {}
+#                                at the start of every ase::netlist. The session
+#                                window's doors put it over the status bar.
+set ::ase::hier_left_above_last {}
+set ::ase::left_above {}
+set ::ase::left_above_note {}
+
+# Issue 1957. 1 when `why` (`xschem get descend_error`) is one of the refusals of
+# descend_carry_check() (src/save.c): the sheet shown holds unsaved edits that its
+# autosave file does not hold, so it is not left.
+proc ase::hier_left_above {why} {
+  return [expr {$why in {autosave-write-failed unsaved-not-carried foreign-autosave-file}}]
+}
+
+# Issue 1957. THE SENTENCE FOR A TRIP THAT ENDS ABOVE WHERE IT STARTED BECAUSE THE
+# SHEET IT STANDS ON MAY NOT BE LEFT: why the window is on that sheet, and what to
+# do, in the editor's own words for that sheet (::descend_refused_msg, written by
+# descend_carry_check(): it names the save that works for THIS sheet). `inst` is
+# the instance the way home did not go down into.
+proc ase::hier_left_above_msg {inst} {
+  set where {this sheet}
+  catch {set where [file tail [xschem get schname]]}
+  set tail {}
+  if {[info exists ::descend_refused_msg]} {
+    ## without the editor's head ("Descend: not going down. "): this sentence has its own
+    regsub {^[^:]*: not going down\. } $::descend_refused_msg {} tail
+  }
+  set msg "ase: this window is left on '$where', above the sheet you were on:\
+ it was not taken back down into '$inst'."
+  if {[string trim $tail] ne {}} { append msg " $tail" }
+  return $msg
+}
+
 # Re-descend to level `target` by replaying `names` (ase::hier_instnames' list,
 # taken BEFORE the ascent). 1 on arrival; raises, NAMING WHERE THE USER WAS
 # LEFT, on any failed step. Silence here strands a person part-way down their
@@ -23655,7 +23692,17 @@ proc ase::hier_stranded_msg {inst why} {
 # the sheet shown left the window. Only on the sheet the dict names for that
 # level: a load_backup against another sheet would pour one cell's edits into
 # another cell's buffer.
-proc ase::hier_redescend {names target {passed {}}} {
+#
+# `ask` (issue 1957) is 1 when the trip carries unsaved edits (it was made with the
+# autosave live, ase::with_design_current). The way home is then asked as the
+# user's own way down is (`xschem descend ... 1`, descend_carry_check() in
+# src/save.c): a sheet above whose autosave file does not hold it is not left, the
+# trip ends on that sheet with its edits and its `*`, and the sentence says why the
+# window is there and what to do (ase::hier_left_above_msg). With 0 the form is the
+# one of issue 1951 (`9`: not asked), for the trip that parked the autosave: nothing
+# is carried there, and a sheet that a load alone flagged must not stop the way home.
+proc ase::hier_redescend {names target {passed {}} {ask 0}} {
+  set form [expr {$ask ? 1 : 9}]
   set guard 0
   while {1} {
     if {[catch {xschem get currsch} c] || ![string is integer -strict $c]} {
@@ -23675,12 +23722,19 @@ proc ase::hier_redescend {names target {passed {}}} {
     ## home (8): the user's own way down asks whether the sheet's autosave file
     ## holds it and can refuse (descend_carry_check(), src/save.c); this trip has
     ## its own gate (ase::with_design_current) and comes home as it did before.
-    if {[catch {xschem descend -fallback -inst $n 9} ok]} {
+    ## Issue 1957: that holds for the trip that parked the autosave; a trip that
+    ## carries unsaved edits asks ($form is 1, see `ask` above).
+    if {[catch {xschem descend -fallback -inst $n $form} ok]} {
       return -code error [ase::hier_stranded_msg $n $ok]
     }
     if {$ok != 1} {
       set why {}
       catch {set why [xschem get descend_error]}
+      ## issue 1957: the way home was asked and the sheet may not be left
+      if {$ask && [ase::hier_left_above $why]} {
+        set ::ase::hier_left_above_last [ase::hier_left_above_msg $n]
+        return -code error $::ase::hier_left_above_last
+      }
       return -code error [ase::hier_stranded_msg $n $why]
     }
     if {[catch {xschem get currsch} c2] || ![string is integer -strict $c2] \
@@ -24045,8 +24099,15 @@ proc ase::with_design_current {dpath script} {
   set back 0
   set berr {}
   if {!$gone} {
-    set back [catch {ase::hier_redescend $names $cur $passed} berr]
-    catch {xschem set readonly $ro}
+    ## issue 1957: a trip that carries unsaved edits (not parked) asks its way home
+    set ::ase::hier_left_above_last {}
+    set back [catch {ase::hier_redescend $names $cur $passed \
+                       [expr {![llength $park]}]} berr]
+    ## issue 1957: the mode found at the start is the ENTRY sheet's. Given back only
+    ## when the trip came home: a trip that ended above (the way home refused, a
+    ## descend that failed) gave the block's read-only mode to the sheet it ended
+    ## on, and that sheet's edits then could not be saved.
+    if {!$back} { catch {xschem set readonly $ro} }
   }
   if {!$gone && !$back && $carry && $entrysch ne {}} {
     ## The edits, back into the buffer -- but only once we are demonstrably
@@ -24091,7 +24152,16 @@ proc ase::with_design_current {dpath script} {
     if {$back} { catch {ase::echo $berr error} }
     return -options $opts $res
   }
-  if {$back} { return -code error $berr }
+  if {$back} {
+    ## issue 1957, second pass: the script was done and only the way home was
+    ## not made, because the sheet the window stands on may not be left. What
+    ## the script answered is kept for a caller that goes on with it
+    ## (ase::netlist): nothing that ran before this issue is stopped by it.
+    if {$::ase::hier_left_above_last ne {} && $::ase::hier_left_above_last eq $berr} {
+      set ::ase::left_above [list $res $berr]
+    }
+    return -code error $berr
+  }
   return $res
 }
 
@@ -24207,6 +24277,7 @@ proc ase::netlist_in_place {state cell} {
 # could not tell "the design is elsewhere" from "the design is open and you are
 # standing inside it". It now fires only for the first case (DECISIONS.md D5).
 proc ase::netlist {state} {
+  set ::ase::left_above_note {}   ;# issue 1957: the note is this call's or none
   ## issue 1939: NOT UNDER A CAMPAIGN OF THIS BENCH (ase::campaign_blocking). A
   ## netlist written while a campaign holds the stack is written with the
   ## editor busy: the walk into the blocks is not made, so it carries no
@@ -24247,8 +24318,29 @@ proc ase::netlist {state} {
     ## Campaign, Re-run Point, Export for Optimizer.
     set why [ase::block_edits_refusal $path]
     if {$why ne {}} { return -code error $why }
-    return [ase::with_design_current $path \
-              [list ase::netlist_in_place $state $cell]]               ;# (c)
+    ## ISSUE 1957, SECOND PASS -- A TRIP THAT ENDS ABOVE DOES NOT STOP WHAT WAS ASKED.
+    ## When a sheet above holds unsaved edits that its autosave file does not
+    ## hold, the way home is not made and the window stays on that sheet
+    ## (ase::hier_redescend). The netlist was written all the same, of the
+    ## sheet as it is on screen, and before this issue every door went on from
+    ## it (Netlist and Run ran). So the netlist is answered, the sentence is said
+    ## in the Command window with what was done, and kept in
+    ## ::ase::left_above_note for the door to put over the status bar.
+    set ::ase::left_above {}
+    set rc [catch {ase::with_design_current $path \
+                     [list ase::netlist_in_place $state $cell]} res opts]   ;# (c)
+    if {$rc && [llength $::ase::left_above] == 2 \
+        && [lindex $::ase::left_above 1] eq $res} {
+      set nl [lindex $::ase::left_above 0]
+      set ::ase::left_above {}
+      set ::ase::left_above_note "$res The netlist was written, of the sheet as\
+ it is on screen."
+      catch {ase::echo $::ase::left_above_note error}
+      return $nl
+    }
+    set ::ase::left_above {}
+    if {$rc} { return -options $opts $res }
+    return $res
   }
   return -code error [ase::design_unreachable_msg $lib/$cell \
     "open it via Session > Design Window first"]

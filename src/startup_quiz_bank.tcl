@@ -782,9 +782,70 @@ startup_quiz::add descend-checks-autosave-write {
        window holds the whole sentence. The editor remembers that the sheet is ahead of its
        file (xschem get backup_ahead).}
   proof {[P_has src/save.c {code = "autosave-write-failed";}]
-         && [P_has src/save.c {if(write_backup()) return 1;}]
+         && [P_has src/save.c {if(write_backup_leaving()) return 1;}]
          && [P_has src/scheduler.c {!strcmp(argv[2], "backup_ahead")}]
          && [P_has src/actions.c {if(!write_backup()) xctx->backup_ahead = 1;}]}
+}
+# Issue 1956.
+startup_quiz::add in-hand-not-written-at-way-down {
+  type tf  kind shipped  topic {Autosave}
+  q   {A symbol that still hangs on the pointer when you press e to go down into a block is
+       gone when you come back up: it is not left on the sheet as if you had put it down.}
+  ok  true
+  why {The way down writes the sheet's autosave file, so that the way back up cannot lose an
+       unsaved edit, and it leaves out only what a placement made and you have not put down
+       yet: the new symbol, text or pin. Whatever was on the sheet before is written, also
+       when it is selected and rides along. A paste in hand is your own material: it is
+       written and comes back put down.}
+  proof {[P_has src/save.c {int write_backup_leaving(void)}]
+         && [P_has src/save.c {if(write_backup_leaving()) return 1;}]
+         && [P_has src/save.c {static int skip_in_hand(unsigned short type, unsigned int id)}]
+         && [P_has src/save.c {if(!xctx->preview_new_valid) return;}]
+         && [P_has src/select.c {void placement_creates(void)}]
+         && [P_has src/scheduler.c {write_backup_leaving() ? "1" : "0"}]}
+}
+startup_quiz::add descend-refusal-said-once {
+  type tf  kind myth  topic {Autosave}
+  q   {When the way down from a sheet with unsaved edits is refused in the Descend dialog, the
+       Command window gives the reason twice: the sentence, and under it a line that starts
+       with hi_descend.}
+  ok  false
+  why {The refusal is said once, in the sentence that names the ways out (File > Save, or
+       set autosave_backup 1). The line 'hi_descend: cannot descend into x1 (...)' is kept
+       for the refusals that have no sentence of their own, such as a press on a label.}
+  proof {[P_proc ::descend_refusal_said]
+         && [P_body ::hi_descend_finish {if {![descend_refusal_said $why]}}]}
+}
+# Issue 1957.
+startup_quiz::add ase-way-home-asked {
+  type tf  kind shipped  topic {Autosave}
+  q   {ASE-L's Netlist, pressed from inside a block while the bench above has unsaved edits
+       whose autosave file cannot be written, leaves the window on the bench and says why.}
+  ok  true
+  why {For the netlist ASE-L goes up to the bench and comes back down by itself. The way back
+       down is asked as your own Ctrl-x is: a sheet whose autosave file does not hold its
+       edits is not left. The window stays on the bench, with the edit and its * in the title,
+       and ASE-L names the way out (File > Save, or make the file writable). The netlist is
+       written all the same, and Netlist and Run goes on from it.}
+  proof {[P_proc ::ase::hier_left_above_msg] && [P_proc ::ase::ui::left_above_said]
+         && [P_body ::ase::hier_redescend {xschem descend -fallback -inst $n $form}]
+         && [P_body ::ase::with_design_current {if {!$back} { catch {xschem set readonly $ro} }}]
+         && [P_has src/save.c {if(xctx->readonly && !file_writable(bak))}]}
+}
+# Issue 1958.
+startup_quiz::add autosave-written-beside {
+  type tf  kind shipped  topic {Autosave}
+  q   {When an autosave write fails half way (a disk that fills up), the autosave file of the
+       last good write is still there, whole.}
+  ok  true
+  why {The sheet is written to a file beside the autosave file, and only a whole file takes
+       its name: a write that fails leaves the last good copy, which a crash recovery or the
+       way back up reads. A read-only autosave file is still not replaced: the way down says
+       so. A part file that a killed session left beside the cell is never read, and is
+       removed once that session is gone.}
+  proof {[P_has src/save.c {static int backup_part_name(char *dest, int destsize, const char *bak)}]
+         && [P_has src/save.c {if(rename(part, bak)) ok = 0;}]
+         && [P_has src/save.c {if(beside && exists && !file_writable(bak))}]}
 }
 startup_quiz::add check-and-save {
   type tf  kind shipped  topic {Files}

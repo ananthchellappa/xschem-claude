@@ -23707,7 +23707,25 @@ proc ase::ui::do_netlist_recreate {key} {
   catch {::ase::echo "ase: netlist written: $nl"}
   ase::ui::door_done $key
   catch {ase::ui::nocards_show $key}   ;# issue 1938: written without its cards, said in view
+  ase::ui::left_above_said $key
   return $nl
+}
+# Issue 1957, second pass. The trip of the netlist ended above the sheet the window
+# was on (ase::netlist, ::ase::left_above_note): the sentence, already in the
+# Command window, goes over the status bar too. The status word is left as it is
+# found (the netlist was written; a run that follows writes its own word): the
+# `keep` of ase::ui::door_refused and ase::ui::entry_refused, as issue 1948's
+# sentence over a run. `run` 1: a run was started, its end takes the line down.
+proc ase::ui::left_above_said {key {run 0}} {
+  if {![info exists ::ase::left_above_note] || $::ase::left_above_note eq {}} { return {} }
+  set m $::ase::left_above_note
+  set ::ase::left_above_note {}
+  if {$run} {
+    catch {ase::ui::entry_refused $key $m 0 {} 1}
+  } else {
+    catch {ase::ui::door_refused $key $m 0 1}
+  }
+  return $m
 }
 # --- R-OUT15: the plot destination of `~` and the run-end auto-plot
 # (Direct Plot does not read it: ase::ui::dp_finish always appends.)
@@ -25304,6 +25322,7 @@ proc ase::ui::do_run {key} {
     return
   }
   ase::ui::run_started $key $id
+  ase::ui::left_above_said $key 1   ;# issue 1957: the trip ended above; the run goes on
 }
 
 # --- the run key on the design (issue 1764) -----------------------------------

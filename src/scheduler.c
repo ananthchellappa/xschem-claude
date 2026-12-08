@@ -2942,7 +2942,7 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc < 3) { Tcl_SetResult(interp, "xschem backup: missing subcommand", TCL_STATIC); return TCL_ERROR; }
-      if(!strcmp(argv[2], "write")) Tcl_SetResult(interp, write_backup() ? "1" : "0", TCL_STATIC);
+      if(!strcmp(argv[2], "write")) Tcl_SetResult(interp, write_backup_leaving() ? "1" : "0", TCL_STATIC);
       else if(!strcmp(argv[2], "remove")) remove_backup();
       else if(!strcmp(argv[2], "drop")) remove_backup_if_owned();
       else if(!strcmp(argv[2], "name")) {

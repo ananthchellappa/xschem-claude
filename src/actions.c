@@ -2848,6 +2848,7 @@ int create_pin(double x, double y, const char *name, const char *dir, unsigned s
    * `dir` needs no such care: it is forced non-empty a few lines above. */
   my_mstrcat_tok(_ALLOC_ID_, &prop, "name", name, NULL);
   my_mstrcat(_ALLOC_ID_, &prop, " dir=", dir, nums, NULL);
+  placement_creates(); /* issue 1956: the pin and its name made below are the placement's */
   storeobject(-1, x - 2.5, y - 2.5, x + 2.5, y + 2.5, xRECT, PINLAYER, sel, prop);
   my_free(_ALLOC_ID_, &prop);
   ri = xctx->rects[PINLAYER] - 1;
@@ -4018,6 +4019,7 @@ int place_symbol(int pos, const char *symbol_name, double x, double y, short rot
    return 0;
  }
  if(first_call && to_push_undo) xctx->push_undo();
+ placement_creates(); /* issue 1956: the instance made below is the placement's; nothing else is */
 
  if(i!=-1)
  {
@@ -8138,6 +8140,7 @@ int place_text(int draw_text, double mx, double my)
   xctx->push_undo();
   dbg(1,"props=%s, txt=%s\n", props, txt);
 
+  placement_creates(); /* issue 1956: the text made below is the placement's; nothing else is */
   create_text(draw_text, mx, my, 0, 0, txt, props, atof(hsize), atof(vsize));
   select_text(xctx->texts - 1, SELECTED, 0, 1);
   rebuild_selected_array(); /* sets xctx->ui_state |= SELECTION */

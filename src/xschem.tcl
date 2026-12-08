@@ -8446,9 +8446,26 @@ proc hi_descend_finish {instname vtype vpath iter mode} {
     # Also covers hi_descend_newwin, which routes every descend through here.
     set why [xschem get descend_error]
     set tail [expr {$why eq {} ? {} : " ($why)"}]
-    ciw_echo "hi_descend: cannot descend into $instname$tail" error
+    # issue 1956: not where the refusal's own sentence was said. The three refusals of
+    # descend_carry_check() (src/save.c) have put their whole sentence, with the ways out, in the
+    # Command window a moment ago; this line under it said the refusal again in the program's
+    # words and named no cure. Every other reason keeps the line: it is all that is said there.
+    if {![descend_refusal_said $why]} {
+      ciw_echo "hi_descend: cannot descend into $instname$tail" error
+    }
   }
   return $ok
+}
+
+# issue 1956: 1 when `xschem get descend_error` names a refusal whose whole sentence
+# descend_carry_check() (src/save.c) has already said in the Command window (and that
+# ::descend_refused_msg holds), so that a caller does not say the refusal a second time.
+# Without a display the editor does not echo that sentence (there is no Command window
+# to read it in), so there the caller's own line is still all that is said.
+proc descend_refusal_said {why} {
+  if {$why ni {unsaved-not-carried autosave-write-failed foreign-autosave-file}} { return 0 }
+  if {![info exists ::has_x] || !$::has_x} { return 0 }
+  return [expr {[info exists ::descend_refused_msg] && $::descend_refused_msg ne {}}]
 }
 
 # Descend in the CURRENT window into the chosen view.

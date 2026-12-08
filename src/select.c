@@ -3042,6 +3042,16 @@ void stamp_placement_preview(void)
     ++n;
   }
   xctx->preview_sel_n = n;
+  xctx->preview_modify_seq = xctx->modify_seq; /* issue 1956: see xschem.h */
+  /* issue 1956, second pass: what of this stamp the placement CREATED (see xschem.h). The
+   * creator's note is taken over only when it is this placement's: set, and no edit declared
+   * since (a creator called for a real object declares its edit). It is used up here. */
+  xctx->preview_new_valid = (xctx->create_base_valid && xctx->create_base_seq == xctx->modify_seq);
+  xctx->preview_new_inst = xctx->create_base_inst;
+  xctx->preview_new_text = xctx->create_base_text;
+  xctx->preview_new_gfx  = xctx->create_base_gfx;
+  xctx->preview_new_wire = xctx->create_base_wire;
+  xctx->create_base_valid = 0;
   dbg(1, "stamp_placement_preview(): %d objects stamped\n", n);
 }
 
@@ -3050,7 +3060,22 @@ void stamp_placement_preview(void)
  * later, unrelated abort (the 0123/0240 desync class, WIRING.md §8 D). */
 void clear_placement_preview(void)
 {
-  if(xctx) xctx->preview_sel_n = 0;
+  if(xctx) { xctx->preview_sel_n = 0; xctx->preview_new_valid = 0; }
+}
+
+/* ISSUE 1956, SECOND PASS: a creator of a thing that may be taken in hand (place_symbol(),
+ * place_text(), create_pin() in actions.c) notes the id counters as they stand BEFORE it creates
+ * anything. Every object the sheet holds at this moment has an id at or below them; what the
+ * creator makes next gets ids above. stamp_placement_preview() reads the note (xschem.h). */
+void placement_creates(void)
+{
+  if(!xctx) return;
+  xctx->create_base_inst = xctx->inst_id_counter;
+  xctx->create_base_text = xctx->text_id_counter;
+  xctx->create_base_gfx  = xctx->gfx_id_counter;
+  xctx->create_base_wire = xctx->wire_id_counter;
+  xctx->create_base_seq  = xctx->modify_seq;
+  xctx->create_base_valid = 1;
 }
 
 /* Narrow the selection to exactly the stamped preview, so the delete() that follows is scoped

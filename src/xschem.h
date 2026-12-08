@@ -2040,6 +2040,28 @@ typedef struct {
                        * deletes NOTHING (backstop: a stray preview is cosmetic, a wiped
                        * schematic is not). */
   int preview_sel_size; /* allocated entries in preview_sel (high-water mark, never shrinks) */
+  /* ISSUE 1956, SECOND PASS: "IN HAND" IS ONLY WHAT THE PLACEMENT CREATED. The stamp above is the
+   * whole selection (at the `t` key, the context menu's Insert text and the screen grab the
+   * user's own selection rides along), so it cannot say which objects the placement made. A
+   * creator notes the id counters just before it creates (placement_creates(), select.c: called
+   * by place_symbol(), place_text() and create_pin()); the stamp takes that note over
+   * (preview_new_*), and only a stamped object whose id is ABOVE the note of its kind was made
+   * by the placement. Everything that was on the sheet before has a lower id and is never left
+   * out of a file. A note is good for the one stamp that follows it with no edit declared in
+   * between (create_base_seq); a stamp with no good note (a paste, a graph, an image, a screen
+   * grab) names nothing as created. */
+  unsigned int create_base_inst, create_base_text, create_base_gfx, create_base_wire;
+  unsigned int create_base_seq;
+  int create_base_valid;
+  unsigned int preview_new_inst, preview_new_text, preview_new_gfx, preview_new_wire;
+  int preview_new_valid;
+  unsigned int preview_modify_seq; /* ISSUE 1956: modify_seq as it stood when preview_sel was stamped
+                       * (stamp_placement_preview(), select.c). While it still matches, no edit
+                       * was declared since the thing was taken in hand, so no write of an edit
+                       * holds it: a deselect that took the arm bits (unselect_all() zeroes
+                       * ui_state; the Descend dialog's road does it before it goes down) left a
+                       * thing on the sheet that was never put down, and the write that leaves
+                       * the sheet still leaves it out (in_hand_begin(), save.c). */
   double statusmsg_hold_ms; /* issue 0248: wall-clock deadline (ms, net_hilight_now_ms() scale)
                        * until which the .statusbar.1 coordinate readout must NOT overwrite the
                        * message that is up. 0 = no hold. Armed by statusmsg_hold() (every gate /
@@ -3413,6 +3435,7 @@ extern void unselect_all(int dr);
 /* issue 0241: stamp / forget / re-select the object set a modal cursor placement is made of,
  * so its teardown deletes the PREVIEW and not whatever happens to be selected. See select.c. */
 extern void stamp_placement_preview(void);
+extern void placement_creates(void); /* issue 1956: a creator notes the ids of before it creates */
 extern void clear_placement_preview(void);
 extern int select_placement_preview(void);
 extern void drag_sel_free(void);          /* cadence deferred-selection: reset the pre-press snapshot */
@@ -3801,6 +3824,7 @@ extern Sch_pin_record *sort_schematic_pins(int *npins);
 extern int save_schematic(const char *, int fast); /*  20171020 added return value */
 extern int backup_file_name(char *dest, int destsize, const char *src);
 extern int write_backup(void);
+extern int write_backup_leaving(void); /* issue 1956: the same, without what is in hand */
 extern void remove_backup(void);
 extern void remove_backup_if_owned(void);
 extern void drop_owned_backup(void);
