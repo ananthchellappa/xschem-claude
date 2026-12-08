@@ -1905,3 +1905,90 @@ The day of 7 December 2026. The driver's own log of the round, entry by entry, i
   rehearsal of the look steps on the landed commit, the owed ledger and the port for the
   private tree (`/home/analog/port_1915f/`) were under way when this was written; a later
   entry closes them.
+
+## The sixth round closes: the page, the rehearsals, an older stuck tab, the port
+
+7 December 2026, after the round reached the user's tree at 14:18 (the section before this
+one). Nothing in this section is built: what was found after the landing is on the user's
+page as cards.
+
+- 14:20 to 15:10: the cards of the round. Drafted as text from the receipts, the issue files
+  and the readers' reports, then checked sentence by sentence against the merged code: 29 of
+  89 choice and question cards corrected (6 wrong sentences, 10 stale, 22 stronger than
+  their source, 3 entries not as printed, 1 name), one card dropped, three recommendations
+  turned to `leave` because they went against answers the user had already given.
+- 14:20 to 15:05: the look steps rehearsed as written on the landed commit, by two agents,
+  seven cards each, off screen in the user's form at 1920x1080 and at 1366x768. All
+  fourteen cards were run as typed; twelve had steps corrected to what the product does.
+  What the rehearsals found in the round's own work, on cards, not built:
+  - at 1366x768 under a window manager the Campaign form with the notice about the device
+    OP save cards has `OK` and `Cancel` cut by 10 pixels at the bottom edge;
+  - Tools > `Netlist and Run (ASE-L)` picked in the schematic window during a campaign
+    leaves the Campaign form over the refusal's sentence in the session window (the Command
+    window carries it whole), so the choice "the form is not raised over a refusal" is a
+    real question on its confirm card now;
+  - on the close button's road the `UNSAVED data: want to exit?` box opens under the
+    Campaign form; Quit's `Cancel` does not bring back what earlier answers closed;
+  - a raw `hi_descend: cannot descend into x1 (unsaved-not-carried)` line under the refusal
+    of the way down; three Save doors give three answers on a read-only sheet with no edit.
+  Not followed up: `xschem print svg` right after `OK` in Edit Properties held only the
+  edited npn.
+- 15:05 to 15:26: A TAB THAT DOES NOT GO UP AND DOES NOT QUIT, OLDER THAN THE ROUND. Found by
+  the second rehearsal, then measured apart. From a window inside a block: Run Campaign;
+  while it runs File > `Create new window/tab` and File > `Open` of any sheet in the new
+  tab. After the campaign the first tab ignores Ctrl-e, `Quit Xschem` asks nothing and
+  closes nothing, and the tabs do not switch: 5 of 5 with the File > `Open` step, 0 of 3
+  without it. `xschem get semaphore` answers 1 in the first window and -1 in the second:
+  `ase::campaign_wait` raises the mark of the window that is current when a point starts
+  and lowers the mark of the window that is current when it ends. The way out, measured:
+  `xschem set semaphore 0` typed in the Command window. The same on the code before the
+  round (a tree built at `a2ab1e4ea` for this and removed: 3 of 3); a plain `Netlist and
+  Run` with the same tab work does not do it (2 of 2). Not repaired: it is the first card
+  of the new questions, recommendation `repair`, and the user was told the way out at once.
+- 14:25: the owed ledger (backed up first): `rule` 1944 to 1955 and fourteen `look` entries,
+  one per look card.
+- 15:28: the page published, version `1796682497-8748`, 309 cards: fourteen things of the
+  round to look at, 37 choices to confirm, 57 new questions, and sentences added to
+  eighteen older cards. Four pictures from the rehearsals. Two looks only the user's own
+  screen can give: where windows and forms open, and the session window coming to the front.
+- 16:49: THE SIXTH PORT IS READY, `/home/analog/port_1915f/` (149 of 180 minutes): one patch,
+  75 files, six of them C, cut on the private tree's head `fea790fe8`. That tree had taken
+  the fifth port, and its head moved during the work (thirteen commits of its own), so the
+  patch was cut a second time. It carries public `1a4b0130f` to `feab46523` (nineteen
+  commits; this section of the ledger is not in it). Eight conflicted files, one rule
+  each. Of the 245 procs and functions the round touches, 214 are the public's letter for
+  letter, 22 keep that tree's own lines beside exactly the public change, 9 are written by
+  a rule. On the cut before the last: 130 suites one at a time on both arms, and that
+  tree's full regression, 633 cases, red in one suite of that tree's own on both arms:
+  the port's (below), repaired there by a rule. On the patch handed over: the commands as
+  typed on a replica (`make -C src` right after the apply), 22 suites, then 20 suites on
+  both arms. That tree's full regression on the patch as handed over, run as a last stage of its own (16:52 to 17:56,
+  the head still `fea790fe8`): 633 cases, 0 counted failures, 353 skips. Reds that are not the port's (the same on an unpatched replica):
+  `test_load_window_routing` without a display, three suites that stand at a box on a
+  display, six unregistered suites with no result. For the user to rule on there: five
+  points in that folder's README. The replicas are removed.
+- 16:54: FROM THE PORT, FOR THIS TREE: A SYMBOL IN HAND AT THE WAY DOWN. That tree's
+  regression went red where the public way down (`descend_carry_check()`, issues 1951 and
+  1952) writes the autosave file afresh from the sheet on screen with something in hand.
+  Measured here at `feab46523`, off screen, on a copy of the example `poweramp.sch` with the
+  autosave on: an unsaved edit, a block's symbol in hand (`xschem place_symbol`), `e`: the
+  editor goes down into the symbol in hand; the autosave file holds the symbol after the
+  `e` and did not before it; on the way back up the symbol is on the sheet, put down, not
+  selected, and neither Escape nor two `u` take it away. With no other unsaved edit the
+  symbol is gone on the way back; a primitive in hand stays in hand and nothing is
+  written; with the autosave off the way down is refused and the symbol stays in hand.
+  Before the round nothing was written at the way down (`write_backup()` was called from
+  `set_modify()` alone), so the symbol in hand was gone on the way back: read from the code
+  and from the file as it stood before the `e`, not run on the old code. So the round made
+  it. Not repaired: the second card of the new questions (give back what the editor did
+  before; refuse `e` with something in hand; keep it; leave it), recommendation the first.
+  The page republished, version `1796687654-877d`, 310 cards.
+  The driver's slip: no reader and no rehearsal drove the way down with something in hand;
+  the briefs named the window and descend interleavings, not the states of a gesture.
+- 17:07: the user answered the page a fifth time (all 109 cards of the round's three groups):
+  the next section. Open with the user from this round: thirteen looks (the npn's was found
+  as described and its owed entry cleared); `/home/analog/port_1915f/` to apply in the
+  private tree; the push.
+- Scratch: the item copies, the merge clone, the before-tree and the port's replicas are
+  removed. `/home/analog/gbs15/R6/` stays as the round's record (briefs, reports, probes,
+  the driver's log).
