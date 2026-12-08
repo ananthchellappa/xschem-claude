@@ -328,8 +328,161 @@ group L {
   xschem set_modify 0
 }
 
+# ── J: WHERE THIS ISSUE MEETS ISSUES 1974 AND 1980, both arms ───────────────────
+# J1  issue 1980's rule at Quit: an autosave file ANOTHER xschem has written since this window
+#     wrote it is never removed, also not by the removal Quit makes after its saves. The other
+#     xschem is a real one, still running (the way of rows X of
+#     tests/headless/test_discard_removes_autosave_1980.tcl).
+# J3  issue 1974's failed save at Quit: a Yes whose new file cannot be written in full (the
+#     stand-in of tests/headless/test_save_written_beside_and_renamed_1974.tcl: the name of
+#     the new file leads to /dev/full) stops the Quit, the save's alert is said once, no
+#     autosave file is removed and no part file is left; a sheet in a folder that takes no
+#     new file is let through by the test before the closing and saved in place.
+group J {
+  # it loads the sheet, deletes one device (its first edit writes the autosave file over this
+  # session's), says so in a flag file and stays alive; it ends by itself after a minute
+  proc other_xschem {sheet inst} {
+    set child [file join $::scratch other_1978.tcl]
+    set flag  [file join $::scratch other_1978.flag]
+    file delete -force $flag
+    wfile $child "set ::autosave_backup 1
+set no_recent_files 1
+set ::XSCHEM_LIBRARY_DEFS {$::XSCHEM_LIBRARY_DEFS}
+set ::library_registry_defs_only 1
+set ::XSCHEM_LIBRARY_PATH {}
+set ::netlist_dir {$::netlist_dir}
+xschem load {$sheet}
+xschem unselect_all
+xschem select instance $inst
+xschem delete
+set f \[open {$flag} w\] ; puts \$f \[xschem get modified\] ; close \$f
+after 60000 {exit 0}
+vwait ::forever_1978"
+    set pid [exec [info nameofexecutable] --nogui -q --nolog --script $child >& [file join $::scratch other_1978.out] < /dev/null &]
+    for {set i 0} {$i < 600 && ![file exists $flag]} {incr i} { after 100 }
+    after 200
+    return $pid
+  }
+  proc stop_other {pid} {
+    catch {exec kill $pid}
+    foreach e {tcl flag out} { file delete -force [file join $::scratch other_1978.$e] }
+  }
+  proc kept {f theirs} { return [expr {$theirs ne {} && [file exists $f] && [rbin $f] eq $theirs}] }
+  proc bak_names {} { return [lsort [glob -nocomplain -directory $::scratch -tails *~*]] }
+  proc parts {} { return [lsort [glob -nocomplain -directory $::scratch -tails .*.part]] }
+  set BLKB [file join $scratch blk~.sch]
+  set TBB  [file join $scratch tb~.sch]
+
+  # the block's file replaced by the other xschem; No for the block, Yes for the bench: the
+  # removal that waits for the save (hierarchy_carry_saves: `xschem backup droppable`)
+  fresh ; del V1 ; down x1 ; del R1
+  set mine [rbin $BLKB]
+  set pid [other_xschem $::BLK p1]
+  set theirs {} ; catch {set theirs [rbin $BLKB]}
+  set r [press {no yes} {quit_xschem}]
+  check "J1a inside the edited block with the bench edited above; another xschem, still running, has written the block's autosave file since; Quit, No for the block and Yes for the bench: the bench is saved (its file holds no V1) and the other xschem's file is still there, byte for byte" \
+    [list [expr {$theirs ne {} && $theirs ne $mine}] [kinds] [saved_has $::TB V1] [kept $BLKB $theirs] [bak_names] [ended $r]] \
+    [list 1 {save:blk.sch save:tb.sch} 0 1 blk~.sch $END1]
+  stop_other $pid
+
+  # the same, No for both: the removal on the way up (hierarchy_carry_drops: `xschem backup drop`)
+  fresh ; del V1 ; down x1 ; del R1
+  set pid [other_xschem $::BLK p1]
+  set theirs {} ; catch {set theirs [rbin $BLKB]}
+  set r [press {no no} {quit_xschem}]
+  check "J1b the same, No for the block and No for the bench: xschem ends, both saved files are as they were, the bench's own autosave file is gone and the other xschem's file is still there, byte for byte" \
+    [list [kinds] [saved_has $::TB V1] [saved_has $::BLK R1] [kept $BLKB $theirs] [bak_names] [ended $r]] \
+    [list {save:blk.sch save:tb.sch} 1 1 1 blk~.sch $END1]
+  stop_other $pid
+
+  # Ctrl-w's road (hierarchy_carry), No for the block and Yes for the bench
+  fresh ; del V1 ; down x1 ; del R1
+  set pid [other_xschem $::BLK p1]
+  set theirs {} ; catch {set theirs [rbin $BLKB]}
+  set r [press {no yes} {hierarchy_close close}]
+  check "J1e the same at Ctrl-w's road, No for the block and Yes for the bench: the window is on the bench, saved (its file holds no V1), and the other xschem's file is still there, byte for byte" \
+    [list [kinds] [at] [xschem get modified] [saved_has $::TB V1] [kept $BLKB $theirs] [bak_names]] \
+    [list {save:blk.sch save:tb.sch} {0 tb.sch} 0 0 1 blk~.sch]
+  stop_other $pid
+
+  # the other xschem writes the file AFTER Quit has noted it and BEFORE Quit removes it: it
+  # is started when the saves of the close are done (a step that can take as long as a
+  # question stands on screen)
+  fresh ; del V1 ; down x1 ; del R1
+  set ::J_pid {} ; set ::J_theirs {}
+  proc j_replace {args} {
+    set ::J_pid [other_xschem $::BLK p1]
+    catch {set ::J_theirs [rbin [file join $::scratch blk~.sch]]}
+  }
+  trace add execution hierarchy_carry_saves leave j_replace
+  set r [press {no yes} {quit_xschem}]
+  trace remove execution hierarchy_carry_saves leave j_replace
+  check "J1c the block's autosave file is this window's when Quit notes it for removal, and the other xschem writes it before Quit removes it (while the saves are made): the bench is saved and the other xschem's file is still there, byte for byte" \
+    [list [expr {$::J_pid ne {}}] [kinds] [saved_has $::TB V1] [kept $BLKB $::J_theirs] [bak_names] [ended $r]] \
+    [list 1 {save:blk.sch save:tb.sch} 0 1 blk~.sch $END1]
+  stop_other $::J_pid
+
+  # nothing replaced: the removal that waits still removes this window's own file (H4, X1),
+  # also when the file was written more than once (each write is a new file put in place)
+  fresh ; del V1 ; down x1 ; del R1 ; del p1
+  set r [press {no yes} {quit_xschem}]
+  check "J1d nobody else wrote it, the block edited twice: No for the block and Yes for the bench: the bench is saved and no autosave file is left" \
+    [list [kinds] [saved_has $::TB V1] [saved_has $::BLK R1] [bak_names] [ended $r]] \
+    [list {save:blk.sch save:tb.sch} 0 1 {} $END1]
+
+  # issue 1980's Limit (the levels above), read here and not judged: the BENCH's file
+  # replaced by the other xschem while this window is one level down
+  fresh ; del V1 ; down x1 ; del R1
+  set pid [other_xschem $::TB R1]
+  set theirs {} ; catch {set theirs [rbin $TBB]}
+  set r [press {no no} {quit_xschem}]
+  puts "note: J1 the BENCH's autosave file written by another xschem while this window is one level down, Quit, No, No: the other xschem's file kept=[kept $TBB $theirs] files=[bak_names] (issue 1980, Limits: the levels above have no note of what the file is)"
+  stop_other $pid
+
+  if {![file exists /dev/full] || ![file writable /dev/full]} {
+    puts "skip: J3a J3b no /dev/full on this machine to stand in for a full disk"
+  } else {
+    set PART [file join $scratch .tb.sch.[pid].part]
+    fresh ; del V1 ; down x1 ; del R1
+    set tb0 [rbin $::TB] ; set b0 [baks] ; set ::ALERTS {}
+    file delete -force $PART ; file link -symbolic $PART /dev/full
+    set r [press {no yes} {quit_xschem}]
+    check "J3a inside the edited block, No for the block and Yes for the bench above, whose new file cannot be written in full (a full disk): the Quit stops, the save's alert is said once and says the disk is full, the bench's file is byte for byte the last good save, the window is on the bench with its edit and its mark, both autosave files are there (the block's holds its edit), no part file is left, xschem is not ended" \
+      [list [kinds] [llength $::ALERTS] [string match {'tb.sch' was NOT saved: the new file could not be written in full.*is full*} [lindex $::ALERTS 0]] \
+         [expr {[rbin $::TB] eq $tb0}] [at] [has V1] [xschem get modified] [expr {[baks] eq $b0}] [bak_names] \
+         [regexp {name=R1\M} [rbin $BLKB]] [parts] [ended $r]] \
+      [list {save:blk.sch save:tb.sch} 1 1 1 {0 tb.sch} 0 1 1 {blk~.sch tb~.sch} 0 {} $END0]
+    # the next action: the disk has room again, Quit, Yes
+    set ::ALERTS {}
+    set r [press {yes} {quit_xschem}]
+    check "J3a.2 THE NEXT ACTION, room on the disk again, Quit, Yes for the bench: saved (its file holds no V1), nothing more said, xschem ends, once" \
+      [list [kinds] [llength $::ALERTS] [saved_has $::TB V1] [ended $r]] [list {save:tb.sch} 0 0 $END1]
+
+    fresh ; del V1
+    set tb0 [rbin $::TB] ; set b0 [baks] ; set ::ALERTS {}
+    file delete -force $PART ; file link -symbolic $PART /dev/full
+    set r [press {yes} {quit_xschem}]
+    check "J3b one edited sheet, Yes, a full disk: the alert once, the file as it was, the sheet with its edit, its mark and its autosave file, no part file, xschem not ended" \
+      [list [kinds] [llength $::ALERTS] [string match {'tb.sch' was NOT saved: the new file could not be written in full.*} [lindex $::ALERTS 0]] \
+         [expr {[rbin $::TB] eq $tb0}] [at] [has V1] [xschem get modified] [expr {[baks] eq $b0}] [parts] [ended $r]] \
+      [list {save:tb.sch} 1 1 1 {0 tb.sch} 0 1 1 {} $END0]
+    file delete -force $PART
+  }
+
+  # a folder that takes no new file, the bench's own file writable: the test before the
+  # closing (hierarchy_saves_can_write) lets the Yes through, and the save is made in place
+  fresh ; del V1 ; down x1 ; del R1
+  set ::ALERTS {}
+  file attributes $scratch -permissions 0555
+  set r [press {no yes} {quit_xschem}]
+  file attributes $scratch -permissions 0755
+  check "J3c the folder takes no new file and the bench's file can be written: No for the block, Yes for the bench: not stopped beforehand, the bench is saved in place (its file holds no V1), nothing is said, xschem ends" \
+    [list [kinds] [llength $::ALERTS] [saved_has $::TB V1] [saved_has $::BLK R1] [ended $r]] \
+    [list {save:blk.sch save:tb.sch} 0 0 1 $END1]
+}
+
 if {!$GUI} {
-  puts "skip: T1 T2 T3 T4 T5 T6 T7 W3 S1 S2 S3 S4 X1 tabs that are not in front, the real box, an unsaved ASE-L session (no display)"
+  puts "skip: T1 T2 T3 T4 T5 T6 T7 T7b W3 S1 S2 S3 S4 X1 tabs that are not in front, the real box, an unsaved ASE-L session (no display)"
 } else {
 
 # ── T: TABS ─────────────────────────────────────────────────────────────────────
@@ -413,6 +566,24 @@ group T {
     [list [kinds] [lindex [lindex $::ASKED 0] 3] $t0 [tabs] [expr {[front] eq $f1}] [expr {[xschem get current_win_path] eq $pressed}] \
        [edits_elsewhere] [expr {[baks] eq $b0}] [llength $b0] [lindex $r 1]] \
     [list {save:tb.sch} tb.sch {other.sch tb.sch} {other.sch tb.sch} 1 1 tb.sch 1 2 0]
+  # THE SAME FROM THE TAB Alt-2 MADE (issue 1981): the bench edited, down into the block,
+  # Alt-2 as the key sends it: the block's symbol comes in a new tab, in front. Quit there.
+  fresh ; del V1 ; update
+  down x1 ; update
+  xschem callback .drw 2 400 300 50 0 0 8 ; update
+  set pressed [xschem get current_win_path] ; set shown [at]
+  set b0 [baks] ; set n0 [llength [xschem windows]] ; set f1 [front]
+  set r [press {cancel} {quit_xschem}]
+  set got [list [expr {$pressed ne {.drw}}] $shown [kinds] [lindex [lindex $::ASKED 0] 2] [lindex [lindex $::ASKED 0] 3] \
+    $n0 [llength [xschem windows]] [expr {[front] eq $f1}] [expr {[xschem get current_win_path] eq $pressed}] \
+    [at] [expr {[baks] eq $b0}] [llength $b0] [lindex $r 1]]
+  xschem new_schematic switch .drw ; update
+  lappend got [at]
+  check "T7b Quit pressed in the tab Alt-2 made (the block's symbol, in front) with the bench edited in the first tab, which is one level down: `Ask Save` for the bench, asked with the first tab in front where it stands, in the block; Cancel: both tabs are there, Alt-2's tab is in front and current again on the symbol, the first tab is in the block still, the bench's autosave file is as it was, xschem is not ended" \
+    $got [list 1 {0 blk.sym} {save:tb.sch} 1 blk.sch 2 2 1 1 {0 blk.sym} 1 2 0 {1 blk.sch}]
+  xschem go_back 0 ; update
+  set got2 [list [at] [has V1] [xschem get modified]]
+  check "T7c THE NEXT ACTION in the first tab, the way up: the bench with its edit and its mark" $got2 [list {0 tb.sch} 0 1]
   # W3: THE SHEET ANSWERED No IS IN ANOTHER TAB THAN THE SAVE THAT CANNOT HAPPEN
   fresh ; del R1 ; update
   set TB2 [file join $::scratch tb2.sch]

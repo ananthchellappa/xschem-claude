@@ -3051,6 +3051,16 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
         backup_drop_would_unlink(bak, S(bak));
         Tcl_SetResult(interp, bak, TCL_VOLATILE);
       }
+      /* issues 1978 and 1980: stamp <file> -> what that file is now (device, inode, size,
+       * time), or nothing when there is none. Reads only. The close notes it beside the path
+       * `droppable` names and removes later only a file that still is that
+       * (hierarchy_drop_later, xschem.tcl). */
+      else if(!strcmp(argv[2], "stamp")) {
+        extern void backup_file_stamp(const char *bak, char *stamp, int size); /* save.c */
+        char stamp[200];
+        backup_file_stamp(argc > 3 ? argv[3] : "", stamp, S(stamp));
+        Tcl_SetResult(interp, stamp, TCL_VOLATILE);
+      }
       /* issue 1980: a door that asks in Tcl and whose load is another command (File > Reload,
        * the toolbar's Reload: reload_discard_backup, xschem.tcl). discard_note after the
        * user's Yes, before `xschem reload`; discard_done after it: the file goes only if that

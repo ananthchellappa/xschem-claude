@@ -18,6 +18,8 @@
 #   X*  (pass 2) another session, a real second xschem, replaced the file: it stays;
 #       (pass 3) at File > Clear Schematic and at the OK of a close too (X2, X3); L7 a file
 #       of 0 bytes is no sheet; L8 a note does not outlive its load
+#   J*  where this issue meets issue 1974: the note of what this window wrote holds on every
+#       road the autosave file is written by (J5); a Yes whose save did not happen is no `No` (J4)
 #
 # Rows read what a user has after the answer and after the NEXT action: the sheet (is the
 # device on it), the modified mark, and the FILES beside the cell from disk.
@@ -526,6 +528,72 @@ group X {
         one_window
     } else {
         puts "skip: X2 a second tab and its close need a display"
+    }
+}
+
+# ---------------------------------------------------------------------------
+# J -- WHERE THIS ISSUE MEETS ISSUE 1974 (the autosave file and the save are written beside the
+# cell and put in place; a Yes whose save did not happen stops the door)
+# ---------------------------------------------------------------------------
+group J {
+    # THE NOTE OF WHAT THIS WINDOW WROTE IS OF THE FILE AS IT STANDS AFTER THE WRITE, on each
+    # road write_backup() (src/save.c) has: a new file put in place (every write after the
+    # first), a write in place (a folder that takes no new file), the bytes put into a file
+    # that was there and was not this window's
+    fresh ; del R1 ; del V1
+    reset ; set ::RELOAD 1
+    action_reload
+    check "J5a two edits (the second write puts a new file in the first one's place), File > Reload answered\
+           Yes: the autosave file is gone" [state R1] [list {0 tb.sch} has=1 mod=0 files=]
+
+    fresh ; del R1
+    file attributes $scratch -permissions 0555
+    del V1
+    file attributes $scratch -permissions 0755
+    set held [list file-has-V1=[bakhas V1] parts=[llength [glob -nocomplain -directory $scratch .*.part]]]
+    reset ; set ::RELOAD 1
+    action_reload
+    check "J5b the second edit made while the folder takes no new file (the autosave file is written in\
+           place): the file holds that edit, and File > Reload answered Yes removes it" \
+        [list $held {*}[state R1]] [list {file-has-V1=0 parts=0} {0 tb.sch} has=1 mod=0 files=]
+
+    fresh
+    wbin $TBB $EARLIER
+    del R1
+    set held [list file-has-V1=[bakhas V1] file-has-R1=[bakhas R1]]
+    reset ; set ::RELOAD 1
+    action_reload
+    check "J5c a file an earlier session left beside the bench, then this window's first edit (its sheet goes\
+           INTO that file): the file holds this window's sheet, and File > Reload answered Yes removes it" \
+        [list $held {*}[state R1]] [list {file-has-V1=1 file-has-R1=0} {0 tb.sch} has=1 mod=0 files=]
+
+    if {$GUI} {
+        # Yes AT `save file?` WHOSE SAVE DID NOT HAPPEN IS NOT A No: the bench emptied, File >
+        # Open, Yes, then No at `Save an empty sheet?` (asked of a hand, in a session a person
+        # drives: the suites are started with --pipe, where it is not asked)
+        fresh
+        xschem select_all ; xschem delete ; xschem unselect_all
+        set had [baks]
+        set hadp [info exists ::cli_opt_pipe] ; if {$hadp} { set p0 $::cli_opt_pipe }
+        set ::cli_opt_pipe 0
+        set m [typed_mark_on]
+        set ::ANSWER no
+        set asked [file_open yes $OTHER]
+        typed_mark_off $m
+        if {$hadp} { set ::cli_opt_pipe $p0 } else { unset -nocomplain ::cli_opt_pipe }
+        check "J4 the bench emptied, File > Open, Yes at `save file?`, then No at `Save an empty sheet?`: the door\
+               stops (no file dialog; the bench is in the window still, empty, with its mark), the saved file\
+               is as it was, and the autosave file is still there: nobody said that the edits may go" \
+            [list $had $asked boxes=[llength $::BOXES] \
+                  empty-asked=[string match {*EMPTY*Write the empty sheet over the file?} [lindex $::BOXES 0]] \
+                  [at] n=[xschem get instances] mod=[xschem get modified] files=[baks] saved=[expr {[rbin $TB] eq $::FILE0}]] \
+            [list tb~.sch save boxes=1 empty-asked=1 {0 tb.sch} n=0 mod=1 files=tb~.sch saved=1]
+        xschem undo
+        check "J4.2 THE NEXT ACTION, u: the devices are back in that window, under its name" \
+            [list [at] has-V1=[has V1] has-R1=[has R1]] [list {0 tb.sch} has-V1=1 has-R1=1]
+        set ::ANSWER cancel
+    } else {
+        puts "skip: J4 J4.2 File > Open and `Save an empty sheet?` need a display"
     }
 }
 

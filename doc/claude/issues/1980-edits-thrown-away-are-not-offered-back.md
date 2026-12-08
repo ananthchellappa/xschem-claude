@@ -72,7 +72,9 @@ The file STAYS, by the three parts of the rule:
     is no longer that is left, with the other session's edits in it. Driven with a real second
     xschem, still running, on a scratch copy. This part of the rule sits in the removal every
     discard by ownership uses, so it also holds for the `No` of a quit, of Ctrl-w and of the way
-    up, and for `xschem backup drop`; and, for the sheet on screen, at the `OK` of a close's
+    up, and for `xschem backup drop`; for the removal a quit or Ctrl-w makes after its saves
+    (issue 1978: `xschem backup droppable`, `hierarchy_drop_later`; rows J1 of
+    `tests/headless/test_quit_asks_first_1978.tcl`); and, for the sheet on screen, at the `OK` of a close's
     question (`UNSAVED data: want to exit?`) and at File > `Clear Schematic` (both driven with
     the second xschem).
 
@@ -100,7 +102,9 @@ to reload?`, buttons `Yes` and `No`) gives the sheet as saved and removes their 
   session replaces the bench's file, the tab is closed with `OK`: the bench's file is removed
   with the other session's edits in it (`ask_drop_unsaved()` goes by `sch_backup_mine[]`, which
   has no note of what the file is; it needs a note per level, taken where the way down writes
-  the file). Measured by the second reader, not built: a card.
+  the file). Measured by the second reader, not built: a card. The same at the `No` of File >
+  `Quit Xschem` and of Ctrl-w from one level down: the way up reads the other session's file as
+  this window's (`load_backup_mine()`), and the `No` for the bench then removes it.
 - Where the system gives no time below the second, a file another session rewrote in place
   within the same second and to the same size is not told apart.
 - One level down below an edited bench, File > `Open` asks only about the block on screen and

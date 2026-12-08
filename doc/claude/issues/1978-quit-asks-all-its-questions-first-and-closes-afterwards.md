@@ -92,7 +92,15 @@ Procs: `quit_xschem`, `quit_ask_all`, `quit_carry`, `hierarchy_close`, `hierarch
 `hierarchy_unsaved_sheets` (src/xschem.tcl); `ase::ui::askclose_words`,
 `ase::ui::ask_save_close`, `ase::ui::close_ask_sessions`, `ase::ui::close_ask_pending`
 (src/ase_window.tcl); `backup_drop_would_unlink()` (src/save.c) behind `xschem backup
-droppable`. The older `quit_ask_others` and `ase::ui::prompt_all_on_quit` are gone. Suite:
+droppable`. The older `quit_ask_others` and `ase::ui::prompt_all_on_quit` are gone.
+
+Where this issue meets issue 1980 (the join of the round): an autosave file another xschem has
+written since this window wrote it holds that session's edits and is not removed by a close.
+`xschem backup droppable` names a file only while it is still the one this session wrote
+(`backup_is_as_noted()`), and the removal that waits for the saves (`hierarchy_drop_later`)
+removes a noted file only if it still is what it was when it was noted (`xschem backup stamp`,
+`backup_file_stamp()`: device, inode, size, time). Rows J1 of the suite, with a real second
+xschem; rows J3 drive a `Yes` whose save fails as issue 1974's save fails (a full disk). Suite:
 `tests/headless/test_quit_asks_first_1978.tcl`; band Q of
 `tests/headless/test_close_other_window_1720.tcl` was brought to the new road, and band K of
 `tests/headless/test_drag_abort_backup_1716.tcl` refuses the teardown at the new procs.
@@ -132,6 +140,13 @@ droppable`. The older `quit_ask_others` and `ase::ui::prompt_all_on_quit` are go
   with nothing closed and one line in the Command window.
 - The sheet above an embedded symbol that was edited is asked about when the walk gets there,
   as before.
+- A sheet ABOVE the one on screen whose autosave file another xschem has written since this
+  window went down: the way up reads that file as this window's, and a `No` for that sheet then
+  removes it (issue 1980, Limits: the levels above have no note of what the file is). The suite
+  prints what it measures there as a `note:` line (J1), not as a row.
+- A `Yes` whose save failed during the closing (the limit above) leaves the autosave file of a
+  sheet below that was answered `No`; a second Quit does not know that file, so it stays and the
+  next open of that cell offers it (`Recover unsaved changes?`).
 - Without a display `quit_xschem` asks nothing about other windows and raises at its
   teardown, as before; `xschem exit` from a script is never asked.
 

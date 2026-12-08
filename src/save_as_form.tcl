@@ -185,7 +185,7 @@ proc saveform::save {} {
   destroy .saveform
 }
 
-# issue 1975, second pass: the folders this form is about to make for a NEW cell or view
+# issue 1975: the folders this form is about to make for a NEW cell or view
 # (saveform::resolve_target makes them before the save writes). Deepest first; {} when the
 # folder of $lib/$cell/$view is already there or the library is not known.
 proc saveform::missing_dirs {lib cell view} {

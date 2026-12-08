@@ -17710,7 +17710,7 @@ proc save_unwritable_alert {f} {
   catch {
     if {[info procs ciw_echo] ne {}} { ciw_echo [string map [list "\n\n" { }] $msg] error }
   }
-  catch {save_say_terminal $msg}   ;# issue 1974, second pass: with no display, to the terminal
+  catch {save_say_terminal $msg}   ;# issue 1974: with no display, to the terminal
   catch {alert_ $msg {}}
   return $msg
 }
@@ -17767,7 +17767,7 @@ proc save_write_failed_words {f {cut 0} {had 1} {why {}}} {
  $win\n\n$keep, free some space there and save again (File > Save), or save the sheet in a\
  folder that has room: File > Save as, and choose another Library in the form."
 }
-# issue 1974, second pass: with no display there is no alert and no Command window: the
+# issue 1974: with no display there is no alert and no Command window: the
 # sentence (what, why, the way out) goes to the terminal, on one line. Never raises.
 proc save_say_terminal {msg} {
   if {[info exists ::has_x] && $::has_x} { return }
@@ -17795,7 +17795,7 @@ proc save_empty_over_design_words {f} {
 }
 proc save_empty_over_design_ask {f} {
   if {![info exists ::has_x] || !$::has_x} { return yes }
-  ## second pass: only in a session a person drives. One started with --pipe (the suites, a
+  ## issue 1974: only in a session a person drives. One started with --pipe (the suites, a
   ## driver that feeds commands) saves as before, also from an event-loop step, which
   ## typed_by_hand takes for a hand; as backup_offer_at_launch and the Tip of the day do
   if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return yes }
@@ -18975,7 +18975,7 @@ proc hierarchy_answer_stands {old level file} {
 # walk gets there, hierarchy_carry_saves), `no`. A Yes whose save did not happen (the file
 # could not be written, a Save As was cancelled) is a `cancel`: the answer was not "drop it"
 # (issue 1783).
-# `old` (the second pass): the answers an earlier look took in this window. A sheet whose
+# `old` (Quit looks again, quit_ask_all): the answers an earlier look took in this window. A sheet whose
 # answer still stands (hierarchy_answer_stands) is not asked again; ::hierarchy_asked counts
 # the questions this call put, so that Quit knows when a look found nothing new.
 proc hierarchy_ask {action {old {}}} {
@@ -19011,14 +19011,14 @@ proc hierarchy_ask {action {old {}}} {
   return $answers
 }
 
-# Issue 1978, the second pass. 1 when `answers` holds a Yes that waits for the walk (a sheet
+# Issue 1978. 1 when `answers` holds a Yes that waits for the walk (a sheet
 # above the one that was on screen).
 proc hierarchy_saves_wait {answers} {
   dict for {k v} $answers { if {[string is integer -strict $k] && $v eq {yes}} { return 1 } }
   return 0
 }
 
-# Issue 1978, the second pass: BEFORE ANYTHING IS WALKED OR DROPPED, every Yes whose save is
+# Issue 1978: BEFORE ANYTHING IS WALKED OR DROPPED, every Yes whose save is
 # still to come is tested for what would stop it, with the test the save itself makes
 # (save_file_unwritable: the file, or the folder it would be made in, cannot be written). One
 # that fails stops the close HERE with the save's own sentence (save_unwritable_alert) and one
@@ -19046,8 +19046,9 @@ proc hierarchy_saves_can_write {action answers} {
 # walks up as far as its highest sheet that was answered Yes and saves each such sheet when
 # it gets there. NOTHING IS REMOVED HERE: a sheet answered No that the walk leaves keeps its
 # autosave file, and the path `xschem backup drop` would have removed is appended to the
-# caller's list `latervar` (`xschem backup droppable`), to be removed when every save of the
-# close has succeeded. Returns 1, or 0 when the close must stop: a save that did not happen
+# caller's list `latervar` (`xschem backup droppable`) with what the file is at that moment
+# (`xschem backup stamp`), to be removed when every save of the close has succeeded and the
+# file still is that (hierarchy_drop_later). Returns 1, or 0 when the close must stop: a save that did not happen
 # (the sheet still reads modified; issue 1783, row Q4 of
 # tests/headless/test_close_other_window_1720.tcl), a window that would not move. A sheet that
 # reads modified with no answer noted (the sheet above an embedded symbol that was edited)
@@ -19072,9 +19073,12 @@ proc hierarchy_carry_saves {action answers latervar} {
         if {$ans ne {yes}} { set ans no }
       }
       if {$ans eq {no}} {
-        set bak {}
+        set bak {} ; set was {}
         catch {set bak [xschem backup droppable]}
-        if {$bak ne {}} { lappend later $bak }
+        if {$bak ne {}} {
+          catch {set was [xschem backup stamp $bak]}
+          lappend later [list $bak $was]
+        }
       } else {
         xschem save
         if {[xschem get modified]} { return 0 }
@@ -19085,6 +19089,23 @@ proc hierarchy_carry_saves {action answers latervar} {
     if {[xschem get currsch] >= $l} { return 0 }         ;# the window is busy and did not move
   }
   return 1
+}
+
+# Issues 1978 and 1980. THE REMOVAL THAT WAITED FOR THE SAVES. `later` is what
+# hierarchy_carry_saves noted when it left a sheet answered No: pairs of the path `xschem
+# backup droppable` named (this window's file, as this session wrote it) and what that file
+# was at that moment (`xschem backup stamp`: device, inode, size, time). Only a file that
+# still is that is removed: one that was written since (another xschem that edits the same
+# cell, while a save or a question of the close took its time) holds that session's edits
+# and stays. Rows J1 of tests/headless/test_quit_asks_first_1978.tcl.
+proc hierarchy_drop_later {later} {
+  foreach e $later {
+    lassign $e bak was
+    if {$was eq {}} { continue }
+    set now {}
+    catch {set now [xschem backup stamp $bak]}
+    if {$now eq $was} { catch {file delete $bak} }
+  }
 }
 
 # Issue 1978. WHAT WAS ANSWERED No IN ONE WINDOW IS DROPPED, when every save of the close has
@@ -19130,7 +19151,7 @@ proc hierarchy_carry {action answers} {
   if {![hierarchy_saves_can_write $action $answers]} { return 0 }
   set later {}
   if {![hierarchy_carry_saves $action $answers later]} { return 0 }
-  foreach bak $later { catch {file delete $bak} }
+  hierarchy_drop_later $later
   return [hierarchy_carry_drops $action $answers]
 }
 
@@ -19272,7 +19293,7 @@ proc main_window_close {} {
 # happen, a window that could not be asked), or the plan for quit_carry: a list of
 # {window answers}, the window Quit was pressed in first. Without a display the other windows
 # are not asked, as before.
-# THE SECOND PASS -- NOTHING THAT WAS NOT ASKED ABOUT IS CLOSED. A question of Quit can stand
+# THE LOOK AGAIN -- NOTHING THAT WAS NOT ASKED ABOUT IS CLOSED. A question of Quit can stand
 # for a while with the editor free under it (the form `Save State` that a Yes at `Save State?`
 # opens holds no grab), and a sheet edited meanwhile had no answer: it was closed with no
 # question. So when the last question is answered Quit LOOKS AGAIN at every tab, window and
@@ -19347,7 +19368,7 @@ proc quit_ask_all {} {
     }
     if {!$asked} { set settled 1 ; break }
   }
-  # The third pass: AT ITS BOUND THE LOOK STOPS THE QUIT. A look that still asked something
+  # AT ITS BOUND THE LOOK STOPS THE QUIT (issue 1978). A look that still asked something
   # was the last one, and the closing started on its plan: what changed under its last
   # question was not looked at. Now Quit ends there like a Cancel, with one line that says why.
   if {!$settled} {
@@ -19364,7 +19385,7 @@ proc quit_ask_all {} {
 }
 
 # Issue 1978, pass two of File > Quit Xschem, run only when no question was cancelled. THE
-# ORDER (the second pass; the user's card: "Then what was answered `No` is dropped and xschem
+# ORDER (the user's card: "Then what was answered `No` is dropped and xschem
 # closes"): first every Yes whose save is still to come, in every window, is tested for what
 # would stop it (hierarchy_saves_can_write: a sheet that cannot be written ends the Quit there,
 # nothing moved); then those saves are made (hierarchy_carry_saves); and only when the last
@@ -19385,7 +19406,7 @@ proc quit_carry {plan} {
     if {[xschem get current_win_path] ne $w} { return 0 }
     if {![hierarchy_carry_saves quit $answers later]} { return 0 }
   }
-  foreach bak $later { catch {file delete $bak} }
+  hierarchy_drop_later $later
   foreach p $plan {
     lassign $p w answers
     if {[xschem get current_win_path] ne $w} { xschem new_schematic switch $w }

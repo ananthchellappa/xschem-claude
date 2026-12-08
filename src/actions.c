@@ -948,7 +948,7 @@ void saveas(const char *f, int type) /*  changed name from ask_save_file to save
      * (save_schematic()); the name that has no file is not logged and not put on the list of
      * recent files either */
     if(!save_schematic(res, 0)) {
-      /* second pass: the folders the Save as form made for a cell that was then not written
+      /* issue 1975: the folders the Save as form made for a cell that was then not written
        * are taken away again (saveform::drop_made_dirs: only its own, only when empty) */
       if(!f) tcleval("catch {saveform::drop_made_dirs}");
       return;

@@ -6712,11 +6712,11 @@ typedef struct {
 static FILE *beside_open(const char *name, Beside_write *w);
 static int beside_close(const char *name, Beside_write *w, int ok);
 
-/* ISSUE 1974, FOURTH PASS: A NEW FILE THAT WAS WRITTEN IN PLACE AND CUT IS REMOVED: WHAT THE WRITE
+/* ISSUE 1974: A NEW FILE THAT WAS WRITTEN IN PLACE AND CUT IS REMOVED: WHAT THE WRITE
  * MADE, NEVER THE NAME. For a plain name that is the name. For a name that is a symbolic link
  * to a file that was not there, the write went through the link and made the file it leads
- * to: that cut file goes, and the link stays as the user made it (the third pass removed the
- * name, that is the link, and left the cut file). The link is asked of Tcl again
+ * to: that cut file goes, and the link stays as the user made it (removing the name would
+ * take the link away and leave the cut file). The link is asked of Tcl again
  * (save_link_target, xschem.tcl), now that the file it leads to is there; a link that still
  * leads nowhere, or an asker that is not there, removes nothing. */
 static void unlink_made(const char *name)
@@ -6761,7 +6761,7 @@ static int make_schematic(const char *schname)
 
   rebuild_selected_array();
   if(!xctx->lastsel)  return 1;
-  /* second pass: the same road as the save (beside_open()): a schematic that is already there
+  /* issue 1975: the same road as the save (beside_open()): a schematic that is already there
    * under the name is as it was when this write fails */
   if (!(fd = beside_open(schname, &bw)))
   {
@@ -7082,7 +7082,7 @@ static void backup_part_sweep(const char *bak)
  *     open for writing did: a rename needs only the folder and would have replaced it silently, and
  *     the way down's refusal for it (autosave-write-failed, issue 1952) keeps its meaning;
  *   - a file that is NOT this window's (another session's, a leftover the user did not take) is
- *     never renamed over. Since issue 1974's third pass it is not emptied first either: the
+ *     never renamed over. Since issue 1974 it is not emptied first either: the
  *     sheet goes to the part file, and the bytes of the whole part file are put into it
  *     (part_bytes_in_place()); it is this window's from then on;
  *   - a folder that takes no new file (the system says so: EACCES, EPERM, EROFS, or a name too
@@ -7143,7 +7143,7 @@ int write_backup(void)
   const char *name;
   struct stat sb;
   int ok = 1, exists, beside;
-  int keep; /* issue 1974, third pass: a file that is there and is not this window's stays that file */
+  int keep; /* issue 1974: a file that is there and is not this window's stays that file */
 
   backup_write_failed = 0;
   if(xctx->no_autosave) return 0; /* e.g. during load: not a user edit */
@@ -7157,7 +7157,7 @@ int write_backup(void)
   if(!backup_file_name(bak, S(bak), name)) return 0;
   exists = !stat(bak, &sb);
   /* beside: the sheet goes to a part file, where the name fits. Renamed over the autosave file
-   * when there is none yet or it is this window's own. ISSUE 1974, THIRD PASS: a file that is
+   * when there is none yet or it is this window's own. ISSUE 1974: a file that is
    * there and is NOT this window's (keep) used to be written in place at once, which emptied
    * it first: on a full disk another session's autosave file was cut. It takes the part file
    * too now, and the bytes of the whole part file are put into it (never renamed over: issue
@@ -7172,7 +7172,7 @@ int write_backup(void)
   fd = NULL;
   /* a folder that takes no new file (not writable) while the autosave file itself can be opened:
    * the write is made in place, as it was before this issue and with its limit (what worked
-   * there keeps working; a write that fails there can cut the file). THIRD PASS: only when the
+   * there keeps working; a write that fails there can cut the file). Issue 1974: only when the
    * system says it is the folder (EACCES, EPERM, EROFS) or the name (ENAMETOOLONG). Any other
    * answer, a disk with no room for one more name first of all, leaves the autosave file as it
    * is: it went in place too, and an edit cut the file of the last good write */
@@ -7198,7 +7198,7 @@ int write_backup(void)
   if(fflush(fd)) ok = 0;
   if(fclose(fd)) ok = 0;
   if(beside && ok && keep) {
-    /* third pass: the whole part file's bytes into the file that is not this window's */
+    /* issue 1974: the whole part file's bytes into the file that is not this window's */
     int r = part_bytes_in_place(part, bak);
     if(r > 0) beside = 0;                    /* written: the good way out below */
     else if(r < 0) { ok = 0; beside = 0; }   /* cut: as a write in place that failed, below */
@@ -7304,22 +7304,39 @@ void remove_backup_file_if_owned(const char *bak)
 }
 
 /* Issue 1978: WOULD remove_backup_if_owned() TAKE THE CURRENT CELL'S "~" OFF THE DISK NOW? The
- * same two tests, and nothing done: the file is this window's (backup_owned) and no other open
- * window or tab relies on it (backup_claimed_elsewhere()). Returns 1 with the path in `bak`, 0
- * with `bak` empty. For a close that saves first and removes afterwards (`xschem backup
- * droppable`): a sheet answered No is left on the way up to a sheet answered Yes, and its "~"
- * must stay until that save has happened. */
+ * same tests, and nothing done: the file is this window's (backup_owned), no other open window
+ * or tab relies on it (backup_claimed_elsewhere()) and, since issue 1980, nothing has replaced
+ * it since this session wrote it (backup_is_as_noted(): another session's edits are in a file
+ * that is no longer that). Returns 1 with the path in `bak`, 0 with `bak` empty. For a close
+ * that saves first and removes afterwards (`xschem backup droppable`): a sheet answered No is
+ * left on the way up to a sheet answered Yes, and its "~" must stay until that save has
+ * happened. */
 int backup_drop_would_unlink(char *bak, int size)
 {
   const char *name = xctx->sch[xctx->currsch];
   bak[0] = '\0';
   if(!name || !name[0]) return 0;
   if(!backup_file_name(bak, size, name) || strcmp(bak, xctx->backup_owned) ||
-     backup_claimed_elsewhere(bak)) {
+     backup_claimed_elsewhere(bak) || !backup_is_as_noted(bak)) {
     bak[0] = '\0';
     return 0;
   }
   return 1;
+}
+
+/* Issues 1978 and 1980: WHAT A FILE IS, AS A WORD TO COMPARE LATER (`xschem backup stamp`):
+ * device, inode, size and time, the four things backup_is_as_noted() compares. Empty when
+ * there is no file. The close that removes afterwards (hierarchy_carry_saves, xschem.tcl)
+ * takes it with the path `droppable` names; by the time it removes, the window has gone up
+ * and its one note (backup_owned_st) is about another file, so the removal compares this
+ * word (hierarchy_drop_later): a file another session wrote meanwhile is left. */
+void backup_file_stamp(const char *bak, char *stamp, int size)
+{
+  struct stat sb;
+  stamp[0] = '\0';
+  if(!bak || !bak[0] || stat(bak, &sb)) return;
+  my_snprintf(stamp, size, "%lu %lu %ld %ld %ld", (unsigned long)sb.st_dev,
+              (unsigned long)sb.st_ino, (long)sb.st_size, (long)sb.st_mtime, backup_stat_nsec(&sb));
 }
 
 /* Drop whatever "~" this session still owns, wherever it is. For clear_schematic():
@@ -7812,7 +7829,7 @@ static void save_write_failed_alert(const char *name, int cut, int had, int err)
           "else {alert_ {file write failed!} {}}");
 }
 
-/* ISSUE 1974, SECOND PASS: THE ROAD OF A WRITE THAT GOES BESIDE THE FILE, in one place, for the
+/* ISSUES 1974 AND 1975: THE ROAD OF A WRITE THAT GOES BESIDE THE FILE, in one place, for the
  * save (save_schematic()), Make schematic from symbol (create_sch_from_sym()) and the schematic
  * made from a selection (make_schematic()). The rule: the new road is never worse for the file
  * than the write in place that was there before. What it cannot keep goes in place, and a disk
@@ -7890,10 +7907,10 @@ static FILE *beside_open(const char *name, Beside_write *w)
     if(!stat(w->part, &pb) && S_ISREG(pb.st_mode)) {
       if(!w->keep && pb.st_gid != w->old.st_gid &&
          chown(w->part, (uid_t)-1, w->old.st_gid)) w->keep = 1;
-      /* third pass: and the file's permission bits from the start, not only before the
+      /* issue 1974: and the file's permission bits from the start, not only before the
        * rename (beside_close()): a cell of mode 0600 had its new content under the part name
        * with the bits of any new file for the time of the write. What this answers is not
-       * read: the chmod before the rename decides. FOURTH PASS: with the owner's read and
+       * read: the chmod before the rename decides. They are given with the owner's read and
        * write bits added for the time of the write (a file with a second name has its bytes
        * read back from the part file: one of mode 0200 could no longer be saved). Nothing is
        * added for the group or for others; the chmod before the rename gives the exact bits */
@@ -8062,7 +8079,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
         my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], oldname);
         my_free(_ALLOC_ID_, &oldname);
       }
-      /* second pass: No here means the save that was asked for did not happen. A door that
+      /* issue 1974: No here means the save that was asked for did not happen. A door that
        * asked "save?" and was answered Yes stops, as for a save that failed (save(),
        * actions.c): File > New no longer goes on to an untitled sheet in which the box's
        * "press u" would bring the design back */
@@ -8100,7 +8117,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   if(!beside_close(schname, &bw, ok)) {
     dbg(0, "save_schematic(): the write of %s failed%s\n", schname,
         bw.cut ? "" : "; the saved file is as it was");
-    /* second pass: a write in place that failed has changed the file's time, and it was this
+    /* issue 1974: a write in place that failed has changed the file's time, and it was this
      * window that changed it: the next File > Save is not asked whether the file "has been
      * changed since opening" (not for a Save as: that time is the old name's) */
     if(bw.cut && !renamed && !stat(schname, &buf)) xctx->time_last_modify = buf.st_mtime;
@@ -8108,7 +8125,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
       my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], oldname);
       my_free(_ALLOC_ID_, &oldname);
     }
-    /* third pass: a NEW name that was written in place and cut (a name too long for a part
+    /* issue 1974: a NEW name that was written in place and cut (a name too long for a part
      * name, on a full disk) is not left under that name: no file is made, and the alert says
      * so, as make_schematic() and create_sch_from_sym() do */
     if(bw.cut && !bw.exists) unlink_made(schname);
@@ -10277,7 +10294,7 @@ void create_sch_from_sym(void)
           return;
         }
       }
-      /* second pass: the same road as the save (beside_open()): a schematic that is there
+      /* issue 1975: the same road as the save (beside_open()): a schematic that is there
        * (the warning above was answered Yes) is as it was when this write fails. It used to
        * be emptied by the open, and neither the write nor the close was checked */
       if(!(fd=beside_open(schname, &bw)))
@@ -10737,7 +10754,7 @@ int save_selection(int what)
  if(fclose(fd)) ok = 0;
  if(!ok) {
    fprintf(errfp, "save_selection(): the write of %s failed\n", name);
-   xunlink(name); /* second pass: a paste finds nothing, not a part of the selection */
+   xunlink(name); /* issue 1975: a paste finds nothing, not a part of the selection */
    other_write_failed_alert(what == 1 ? "selection" : "clipboard", name);
  }
  return ok;
