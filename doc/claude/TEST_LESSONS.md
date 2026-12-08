@@ -905,6 +905,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   a refusal, and left its column in the index for rows GT2 and GT3b). A red like that in
   an old row is a finding about the product first: the second reader read it as one, and
   the form now ticks the box again when an axis is back.
+- **A poll that records what it did must take the record's place when the thing STARTS,
+  not when it comes back.** `press_poll` of `test_doors_ask_before_sheet_goes_1994` answers
+  the product's boxes from an `after` timer and, between two answers, does what a hand does
+  while a box waits (a click on the other tab, which ends in an `update`). It appended the
+  click's record at the click's return; on a loaded machine the next poll ran inside that
+  `update` and answered the box first, so the answer's record stood before the click's and
+  row N1, which reads the click at a fixed place of the list, went red in a full regression
+  that ran beside four rehearsal agents (green alone and in the run before). Several copies
+  of the suite started at once reproduced it at will; the product's state was right in both
+  orders. Anything a timer callback does that runs the event loop (`update`, a `tkwait`, a
+  command that asks) can be overtaken by the callback's own next round: reserve the place in
+  the list first and fill it in after, or keep the next round out until the first is back.
 
 ## 4. `xschem` command and data traps
 

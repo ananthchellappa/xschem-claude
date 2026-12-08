@@ -288,16 +288,27 @@ proc press_poll {} {
         if {![winfo exists $w] || ![winfo viewable $w]} continue
         set want [lindex $::press_left 0]
         # not answers: things a hand does while the box waits
+        # Their record takes its place in ::PRESSED when the thing STARTS, and is filled in when it
+        # comes back: the click ends in an `update`, and on a loaded machine the next poll answers
+        # the box inside that `update`, before the click has returned. A record made at the return
+        # then stood AFTER the answer's, and row N1 read the answer where it looks for the click
+        # (the second full regression of 8 December 2026; the product's state was right in both
+        # orders, and the rows below hold it to that in both).
         if {$want eq {!tab}} {
             set ::press_left [lrange $::press_left 1 end]
-            lappend ::PRESSED "[wm title $w]:click-on-the-other-tab=[other_tab_click]"
+            set i [llength $::PRESSED] ; set t [wm title $w]
+            lappend ::PRESSED "$t:click-on-the-other-tab=begun"
+            set r [other_tab_click]
+            catch {lset ::PRESSED $i "$t:click-on-the-other-tab=$r"}
             return
         }
         if {$want eq {!goback}} {
             set ::press_left [lrange $::press_left 1 end]
+            set i [llength $::PRESSED] ; set t [wm title $w]
+            lappend ::PRESSED "$t:go_back-typed:begun"
             set l0 [xschem get currsch]
             catch {uplevel #0 {xschem go_back}}
-            lappend ::PRESSED "[wm title $w]:go_back-typed:level-$l0-to-[xschem get currsch]"
+            catch {lset ::PRESSED $i "$t:go_back-typed:level-$l0-to-[xschem get currsch]"}
             return
         }
         foreach b [buttons_of $w] {
