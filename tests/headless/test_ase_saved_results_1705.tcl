@@ -1133,6 +1133,9 @@ group SVR-D1 {
   ## whether the session's own run directory holds a deck, to say whether
   ## there is a last run whose log and values are still the ones on screen;
   ## it shows no result and takes no number from one.
+  ## ase::run_write_refusal is `neither` (issue 1968): at the run's door, above
+  ## the first delete, it asks whether the deck of the session's own run
+  ## directory could be written; it shows no result and reads none.
   set CLASS {
     ase::campaign_index_row neither  ase::ckpt_path neither  ase::ckpt_report neither
     ase::ckpt_tmp_path neither  ase::cosim_file neither  ase::cosim_load_map neither
@@ -1162,6 +1165,7 @@ group SVR-D1 {
     wviewer::own_result neither  ase::live_rawpath neither
     ase::ui::plot_picked_digital_say reader
     ase::ui::kept_refusal neither
+    ase::run_write_refusal neither
   }
   set pat {raw_file|log_file|plotmap_path|meas_path|deck_file|cosim_file|event_vcd_files|s2p_file|ckpt_path|last_rawfile|last_vcdfiles}
   set found {}

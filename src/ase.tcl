@@ -20876,6 +20876,9 @@ proc ase::rundir {state} {
 # in the user's run directory at every netlist. What the disk shows now picks
 # the words (`file writable` is good enough for that: the failure itself was
 # found by trying); a failure it cannot name is passed on as it was raised.
+# ISSUE 1968: ONE CALLER ASKS IT BEFORE A WRITE, ase::run_write_refusal, with an
+# empty `err`: a Run asks what the disk shows before it deletes anything (the
+# user's choices of 7 December 2026). It still tries and writes nothing.
 # `path`: the file whose opening for writing failed, when it is one.
 namespace eval ase { variable rundir_said {} }
 proc ase::rundir_write_why {state err {path {}}} {
@@ -20915,6 +20918,22 @@ proc ase::rundir_write_why {state err {path {}}} {
   if {$why eq {}} { return $err }
   set rundir_said $why
   return $why
+}
+# ISSUE 1968: WHAT STANDS IN THE WAY OF A RUN'S WRITES, ASKED BEFORE THE RUN
+# DELETES ANYTHING (ase::run_deck, above its first delete; ase::run, above the
+# netlist). `{}` when the disk shows nothing in the way, else the sentence of
+# issue 1948 with its cure: the run directory cannot be written (or is not
+# there and cannot be made), or the deck of the last run is read-only. It
+# reads the disk and nothing else: nothing is tried, made or written, and a
+# run directory that is not there yet is not made here. A read-only results
+# file in a run directory that can be written is NOT asked about: the run
+# deletes it and goes on, as before.
+proc ase::run_write_refusal {state} {
+  set rd [ase::state_get $state rundir]
+  if {$rd eq {}} { catch {set rd [ase::rundir_default_preview]} }
+  set deck {}
+  if {$rd ne {} && [file isdirectory $rd]} { catch {set deck [ase::deck_file $state]} }
+  return [ase::rundir_write_why $state {} $deck]
 }
 # 1 when `msg` is the sentence ase::rundir_write_why made last (the entries of
 # the session window show it over the status bar: ase::ui::run_raised).
@@ -24058,6 +24077,20 @@ proc ase::run_busy_msg {key} {
   return $msg
 }
 
+# ISSUE 1968: WHAT Netlist > `Recreate` SAYS WHILE A RUN OF ITS RESULTS FILE IS
+# UNDER WAY, in the form of the campaign's refusal (ase::campaign_busy_refusal,
+# its `netlist` entry): what runs, what is not done, and the two ways out. The
+# way to stop is read from the menu's own mint, for ase::run_busy_msg's reason.
+proc ase::netlist_busy_msg {key} {
+  set msg "ase: a simulation is running for [file tail $key], so no netlist can be\
+ written now: wait for it to end"
+  if {[llength [info commands ::ase::ui::menu_path_stop]]} {
+    append msg ", or stop it ([::ase::ui::menu_path_stop])"
+  }
+  append msg ", then ask for the netlist again"
+  return $msg
+}
+
 # Bring the CIW to the front WITHOUT taking the keyboard, if this X server lets
 # us. Returns 1 if it was asked to rise.
 #
@@ -24168,6 +24201,17 @@ proc ase::run {state {callback {}}} {
   ## the stack is the mix-up the refusal is for
   set cbusy [ase::campaign_busy $state run]
   if {$cbusy ne {}} { return -code error $cbusy }
+  ## issue 1968: the two refusals of ase::run_deck that the netlist does not
+  ## change are asked BEFORE the netlist, in its words, so that a `Netlist and
+  ## Run` that starts nothing rewrites nothing: a run of this results file
+  ## under way (the session window's entries ask before they come here; a
+  ## script's call wrote the netlist anew under the run and was then refused),
+  ## and a run directory or a deck that cannot be written.
+  if {![catch {ase::run_lock_key $state} _lk] && [ase::run_in_flight $_lk] ne {}} {
+    return -code error [ase::run_refuse $_lk]
+  }
+  set _cw [ase::run_write_refusal $state]
+  if {$_cw ne {}} { return -code error $_cw }
   set nl [ase::netlist $state]
   return [ase::run_deck $state $nl $callback]
 }
@@ -24432,6 +24476,19 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   ## issue 1948: a run directory that cannot be made says so with its cure
   if {[catch {ase::rundir $state} rd]} { return -code error [ase::rundir_write_why $state $rd] }
   set cell [dict get [dict get $state design] cell]
+  ## ISSUE 1968: A RUN THAT CANNOT WRITE ITS DECK IS REFUSED HERE, ABOVE EVERYTHING
+  ## THAT WRITES OR DELETES (the pre-deck start-up file a few lines down is the
+  ## first write; the last run's files go further down, above the deck's write:
+  ## `THE LAST RUN'S FILES GO HERE`). Two cases, both read off the disk and nothing
+  ## tried or written: the run directory takes no new file (the user's choice of
+  ## 7 December 2026: with the files of the last run still writable in it, the
+  ## results file could not be deleted below and this run's plots were appended
+  ## to it under a green `Ready`), and the deck of the last run is read-only
+  ## (refused at its `open` further down, after the last run's results, plot
+  ## map, values and run state were gone). The sentences are issue 1948's
+  ## (ase::rundir_write_why); `{}` means the disk shows nothing in the way.
+  set _cw [ase::run_write_refusal $state]
+  if {$_cw ne {}} { return -code error $_cw }
 
   # --- mixed-signal co-simulation (spec section E) --------------------------
   # Detect at NETLIST time (E1), record the instance<->VCD map beside the
@@ -24441,83 +24498,19 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   # A failed build THROWS out of here on purpose — falling through would run
   # the previous .so, i.e. silently simulate last week's Verilog.
   set cosim [ase::cosim_map $state $netlist_text]
-  ase::cosim_save_map $state $cosim
-  # Delete the VCDs this deck is about to promise, for the reason ase::netlist
-  # gives for deleting its own artifact: a stale one must not mask a failed
-  # run. The VCD is written by the SHIM, not by ngspice's `write`, so the analog
-  # half can succeed while the digital half writes nothing at all — and then
-  # both the E7 missing-artifact check and last_vcdfiles would serve the
-  # PREVIOUS run's digital data beside this run's analog raw.
-  ase::cosim_clear_artifacts $cosim
-  ## 0929: AND THE RAW, for the same reason one line up — plus a new one. The
-  ## deck now emits `set appendwrite` and one `write` per analysis, so a raw
-  ## left over from the previous run would not be truncated: this run's plots
-  ## would be APPENDED to it, and `xschem raw read <file> op` would hand `6` the
-  ## PREVIOUS run's operating point. Deleting it also restores the plain
-  ## property the single-`write` deck used to have for free — a run that dies
-  ## before it writes leaves no raw, instead of serving last run's numbers as
-  ## though they were this one's.
-  catch {file delete -- [[ase::backend_hook $sim raw_file] $state]}
-  ## 1724: AND WHAT THE LAST RUN'S PROBE REPORT SAID ABOUT THOSE RESULTS
-  ## (ase::probe_said_keep), for the reason of the line above: a run that dies
-  ## before its own report must not leave Direct Plot quoting the previous
-  ## run's reasons about results that are gone.
-  catch {ase::probe_said_clear $rawlock}
-  ## 1430: AND THE PLOT SIDECAR, for a sharper version of the same reason. The
-  ## deck APPENDS to it (`echo … >> path`), so a sidecar left over from the
-  ## previous run does not get truncated -- this run's records land behind last
-  ## run's and every position in the file is then off by however many plots the
-  ## previous run wrote. The sidecar's whole value is that position N names the
-  ## row that wrote plot N, so a stale one is worse than none: it answers, and
-  ## it answers wrong. Caught for ase::plotmap_path's raise on a state with no
-  ## design cell, which is the same shape the line above already tolerates.
-  catch {file delete -- [ase::plotmap_path $state]}
-  ## 1433 (6f): AND THE CHECKPOINT AND ITS TEMP, for the reason the rawfile is
-  ## deleted and one more. A `.ckpt` left over from the previous run is a
-  ## COMPLETE-LOOKING partial result of a DIFFERENT run: ase::ckpt_report reads
-  ## the verdict from this run's log and would then describe last run's file as
-  ## what this one salvaged. And the `.tmp` is swept here rather than by the
-  ## deck, because the case it exists for is a kill that lands mid-write, and a
-  ## killed deck runs no more lines. Caught for ase::ckpt_path's raise on a
-  ## state with no design cell, the shape the two lines above already tolerate.
-  catch {file delete -- [ase::ckpt_path $state]}
-  catch {file delete -- [ase::ckpt_tmp_path $state]}
-  ## §7f (issue 1442): AND THE EFFECTIVE-SETTINGS SIDECAR, for the
-  ## rawfile's reason with the sharpest version of it in the batch. The deck
-  ## APPENDS to it (`set >> path`), so a file left over from the previous run is
-  ## not truncated -- this run's variables land behind last run's and the diff
-  ## then compares this run's REQUEST against last run's EFFECT. A stale
-  ## verification channel does not fail quietly: it answers, confidently, about
-  ## a run that is over.
-  ##
-  ## ⚠ AT THE TOP, WITH ITS FOUR SIBLINGS, AND NOT JUST BEFORE `eval execute`.
-  ## Issue 1430 already learned where and why: a second run arriving mid-flight
-  ## would otherwise delete the live run's file on its way past. Caught for
-  ## ase::effective_path's raise on a state with no design cell, the shape the
-  ## four lines above already tolerate.
-  catch {file delete -- [ase::effective_path $state]}
-  ## --- 1443 (§8a): AND THE MEASUREMENT SIDECAR, for the same reason as the
-  ## five above it. The deck APPENDS to it (`echo … >> path`, then one
-  ## `meas … >> path` per row), so a file left from the previous run is not
-  ## truncated and this run's numbers land behind last run's -- and a row whose
-  ## condition never occurs in THIS run would then be served the PREVIOUS run's
-  ## answer, under its own name, with nothing said. ⚠ AT THE TOP WITH ITS
-  ## SIBLINGS, not just before `eval execute`: issue 1430 learned where, and
-  ## issue 1442's sabotage S24 learned it again when the row's bound admitted
-  ## the wrong placement. Caught for ase::meas_path's raise on a state with no
-  ## design cell, the shape the five lines above already tolerate.
-  catch {file delete -- [ase::meas_path $state]}
-  ## --- ISSUE 1705 (R906): AND THE RUN-STATE SNAPSHOT, for the same reason:
-  ## Save copies it as the description of THIS run, so one left by the previous
-  ## run must not survive a run that dies before writing its own.
-  catch {file delete -- [ase::runstate_path $state]}
-  ## --- 1465 (Stage 12): AND THE EVENT VCDs, for the co-simulation VCDs' reason
-  ## four lines up the proc. They are written by a command that runs AFTER the
-  ## analog `write`, so the analog half can succeed while the digital half
-  ## writes nothing -- and ase::last_vcdfiles decides with `file isfile`, so a
-  ## survivor would be served beside THIS run's raw as though it were this run's.
-  ## ⚠ WITH ITS SIBLINGS, below the gate, for 1430's reason.
-  catch {ase::event_vcd_clear $state}
+  ## ISSUE 1968, THE SECOND PASS: WHAT STOOD HERE IS FURTHER DOWN. The save of the
+  ## co-simulation map and every delete of the last run's files (its VCDs, its
+  ## results file, plot map, checkpoint, effective values, measurements, run
+  ## state and event VCDs) sat here, above the build of the co-simulation models
+  ## and above the deck's rendering, and both can refuse: a model that does not
+  ## build and a deck that cannot be rendered left the last run's results gone.
+  ## The group now sits below everything that can refuse, directly above the
+  ## deck's write (search `THE LAST RUN'S FILES GO HERE`). The map this run needs
+  ## is in `$cosim`; nothing between here and there reads the saved one.
+  ## (issue 1968, the second pass: "the list one line up" that the next comment
+  ## speaks of is the group that moved below the rendering; this file stays
+  ## here, because the question about event nodes further down must be asked
+  ## with this run's start-up file in place)
   ## --- §7d (issue 1439): AND THE PRE-DECK FILE, WHICH IS ⚖ R2 CONDITION 1 ---
   ## It joins the list one line up for the rawfile's reason and for a sharper
   ## one. A stale rawfile serves last run's numbers; a stale pre-deck file
@@ -24742,6 +24735,96 @@ proc ase::run_deck {state netlistfile {callback {}}} {
     set probes [ase::probe_plan $state $netlist_text [ase::probe_mode $state]]
   }
 
+  ## ISSUE 1968, THE SECOND PASS: THE LAST RUN'S FILES GO HERE, AND NOT BEFORE. The
+  ## user's choice of 7 December 2026 ("refuse before anything is deleted: the
+  ## last run's results stay on disk when the run cannot start"): every line
+  ## of this road that can refuse is above this one -- the gates, the run
+  ## directory and the deck asked (ase::run_write_refusal), the build of the
+  ## co-simulation models (ase::cosim_build) and the deck's rendering -- and what
+  ## follows is the deck's write and the simulator's start. The group is the
+  ## one that stood above the build, in its order, with its reasons; it is
+  ## still below the gate of a run under way at the top of this proc, which is
+  ## what issue 1430 asked of it (a second run must not delete the live run's
+  ## files on its way to being refused). What a run refused above leaves
+  ## changed is its own preparation only: the pre-deck start-up file and the
+  ## models it built.
+  ase::cosim_save_map $state $cosim
+  # Delete the VCDs this deck is about to promise, for the reason ase::netlist
+  # gives for deleting its own artifact: a stale one must not mask a failed
+  # run. The VCD is written by the SHIM, not by ngspice's `write`, so the analog
+  # half can succeed while the digital half writes nothing at all — and then
+  # both the E7 missing-artifact check and last_vcdfiles would serve the
+  # PREVIOUS run's digital data beside this run's analog raw.
+  ase::cosim_clear_artifacts $cosim
+  ## 0929: AND THE RAW, for the same reason one line up — plus a new one. The
+  ## deck now emits `set appendwrite` and one `write` per analysis, so a raw
+  ## left over from the previous run would not be truncated: this run's plots
+  ## would be APPENDED to it, and `xschem raw read <file> op` would hand `6` the
+  ## PREVIOUS run's operating point. Deleting it also restores the plain
+  ## property the single-`write` deck used to have for free — a run that dies
+  ## before it writes leaves no raw, instead of serving last run's numbers as
+  ## though they were this one's.
+  catch {file delete -- [[ase::backend_hook $sim raw_file] $state]}
+  ## 1724: AND WHAT THE LAST RUN'S PROBE REPORT SAID ABOUT THOSE RESULTS
+  ## (ase::probe_said_keep), for the reason of the line above: a run that dies
+  ## before its own report must not leave Direct Plot quoting the previous
+  ## run's reasons about results that are gone.
+  catch {ase::probe_said_clear $rawlock}
+  ## 1430: AND THE PLOT SIDECAR, for a sharper version of the same reason. The
+  ## deck APPENDS to it (`echo … >> path`), so a sidecar left over from the
+  ## previous run does not get truncated -- this run's records land behind last
+  ## run's and every position in the file is then off by however many plots the
+  ## previous run wrote. The sidecar's whole value is that position N names the
+  ## row that wrote plot N, so a stale one is worse than none: it answers, and
+  ## it answers wrong. Caught for ase::plotmap_path's raise on a state with no
+  ## design cell, which is the same shape the line above already tolerates.
+  catch {file delete -- [ase::plotmap_path $state]}
+  ## 1433 (6f): AND THE CHECKPOINT AND ITS TEMP, for the reason the rawfile is
+  ## deleted and one more. A `.ckpt` left over from the previous run is a
+  ## COMPLETE-LOOKING partial result of a DIFFERENT run: ase::ckpt_report reads
+  ## the verdict from this run's log and would then describe last run's file as
+  ## what this one salvaged. And the `.tmp` is swept here rather than by the
+  ## deck, because the case it exists for is a kill that lands mid-write, and a
+  ## killed deck runs no more lines. Caught for ase::ckpt_path's raise on a
+  ## state with no design cell, the shape the two lines above already tolerate.
+  catch {file delete -- [ase::ckpt_path $state]}
+  catch {file delete -- [ase::ckpt_tmp_path $state]}
+  ## §7f (issue 1442): AND THE EFFECTIVE-SETTINGS SIDECAR, for the
+  ## rawfile's reason with the sharpest version of it in the batch. The deck
+  ## APPENDS to it (`set >> path`), so a file left over from the previous run is
+  ## not truncated -- this run's variables land behind last run's and the diff
+  ## then compares this run's REQUEST against last run's EFFECT. A stale
+  ## verification channel does not fail quietly: it answers, confidently, about
+  ## a run that is over.
+  ##
+  ## ⚠ AT THE TOP, WITH ITS FOUR SIBLINGS, AND NOT JUST BEFORE `eval execute`.
+  ## Issue 1430 already learned where and why: a second run arriving mid-flight
+  ## would otherwise delete the live run's file on its way past. Caught for
+  ## ase::effective_path's raise on a state with no design cell, the shape the
+  ## four lines above already tolerate.
+  catch {file delete -- [ase::effective_path $state]}
+  ## --- 1443 (§8a): AND THE MEASUREMENT SIDECAR, for the same reason as the
+  ## five above it. The deck APPENDS to it (`echo … >> path`, then one
+  ## `meas … >> path` per row), so a file left from the previous run is not
+  ## truncated and this run's numbers land behind last run's -- and a row whose
+  ## condition never occurs in THIS run would then be served the PREVIOUS run's
+  ## answer, under its own name, with nothing said. ⚠ AT THE TOP WITH ITS
+  ## SIBLINGS, not just before `eval execute`: issue 1430 learned where, and
+  ## issue 1442's sabotage S24 learned it again when the row's bound admitted
+  ## the wrong placement. Caught for ase::meas_path's raise on a state with no
+  ## design cell, the shape the five lines above already tolerate.
+  catch {file delete -- [ase::meas_path $state]}
+  ## --- ISSUE 1705 (R906): AND THE RUN-STATE SNAPSHOT, for the same reason:
+  ## Save copies it as the description of THIS run, so one left by the previous
+  ## run must not survive a run that dies before writing its own.
+  catch {file delete -- [ase::runstate_path $state]}
+  ## --- 1465 (Stage 12): AND THE EVENT VCDs, for the co-simulation VCDs' reason
+  ## four lines up the proc. They are written by a command that runs AFTER the
+  ## analog `write`, so the analog half can succeed while the digital half
+  ## writes nothing -- and ase::last_vcdfiles decides with `file isfile`, so a
+  ## survivor would be served beside THIS run's raw as though it were this run's.
+  ## ⚠ WITH ITS SIBLINGS, below the gate, for 1430's reason.
+  catch {ase::event_vcd_clear $state}
   set deckpath [ase::deck_file $state]      ;# ONE owner of this path (issue 0838)
   ## issue 1948: a deck that cannot be written (the run directory takes no new
   ## file, or the deck of the last run is read-only) says so with its cure
@@ -26660,6 +26743,18 @@ proc ase::saved_rename {from to} {
   file rename -- $from $to
 }
 
+# How many entries a saved result's folder holds, hidden ones counted and `.`
+# and `..` not (a glob for hidden names answers both): what a delete that
+# failed is measured against (issue 1968, ase::saved_delete).
+proc ase::saved_entries {p} {
+  set n 0
+  foreach f [concat [glob -nocomplain -types hidden -directory $p *] \
+                    [glob -nocomplain -directory $p *]] {
+    if {[file tail $f] ni {. ..}} { incr n }
+  }
+  return $n
+}
+
 # The tree-delete primitive, a proc so a suite can make it fail (SVR18e).
 proc ase::saved_rmtree {p} {
   file delete -force -- $p
@@ -26693,9 +26788,30 @@ proc ase::saved_delete {key names {dir {}}} {
     if {!$ok} { lappend refused [list $n $why] ; continue }
     set p [file join $root $folder]
     set isview [expr {$view ne {} && [ase::saved_realpath $view] eq [ase::saved_realpath $p]}]
+    ## ISSUE 1968: A DELETE THAT FAILED SAYS THAT A DELETE FAILED, WITH THE CURE.
+    ## With the folder of the saved results read-only the dialog said `Save
+    ## failed: error deleting ...: permission denied`; the result stayed whole
+    ## and listed (measured: the tree delete fails on the folder before it
+    ## removes a file). The folder is now asked first and nothing is tried
+    ## there; a failure found by trying says what the disk shows after it
+    ## (ase::ui::lbl_rdel_failed: whole, some files gone, or only the empty
+    ## folder left).
+    if {![file writable $root]} {
+      lappend refused [list $n [ase::saved_say rdel_failed [ase::state_get $row name] $root {} whole]]
+      continue
+    }
+    set had [ase::saved_entries $p]
     catch {ase::saved_registry_drop $p}
     if {[catch {ase::saved_rmtree $p} err]} {
-      lappend refused [list $n [ase::saved_say rsave_failed $err]]
+      set now 0
+      catch {set now [ase::saved_entries $p]}
+      set left [expr {$now >= $had ? {whole} : ($now == 0 ? {gone} : {part})}]
+      if {[string trim $err] eq {}} { set err {the system gave no reason} }
+      ## the third pass: a result that lost its description on the way is off
+      ## the list, and `press Delete again` cannot be followed: the sentence
+      ## then names the folder that is left and says to remove it by hand
+      if {$left eq {part} && [ase::saved_find $key $n $dir] eq {}} { set left partoff }
+      lappend refused [list $n [ase::saved_say rdel_failed [ase::state_get $row name] $root $err $left $p]]
       continue
     }
     # an `.old` left by an interrupted overwrite would be renamed back by the
@@ -26714,7 +26830,11 @@ proc ase::saved_delete {key names {dir {}}} {
   dict set r ok [expr {[llength $deleted] > 0 ? 1 : 0}]
   dict set r deleted $deleted
   dict set r refused $refused
-  if {[llength $deleted]} {
+  if {[llength $deleted] && [llength $refused]} {
+    ## issue 1968: some went and some did not: both are said (the count of the
+    ## deleted ones alone stood, and the one still on the list had no word)
+    dict set r msg [ase::saved_say rdel_some [llength $deleted] [lindex [lindex $refused 0] 1]]
+  } elseif {[llength $deleted]} {
     dict set r msg [ase::saved_say rdel_done [llength $deleted]]
   } elseif {[llength $refused]} {
     dict set r msg [lindex [lindex $refused 0] 1]
@@ -32809,7 +32929,27 @@ proc ase::campaign_exit {id} {
 # gate; the casemode pre-check; the operating-point tier; the run log with its
 # header and footer; and the result probe. A shard directory is therefore
 # exactly what a single run's directory is, produced by exactly the same code.
-proc ase::campaign_step {sim state netlist_text idx} {
+# ISSUE 1968, THE SECOND PASS: THE POINTS THAT DID NOT START IN THE CAMPAIGN, OR
+# THE RE-RUN OF A POINT, ASKED LAST, each `{point reason}` in the order they
+# were met; the reason is what ase::run_deck raised, as the Command window got
+# it. Emptied when a campaign or a re-run begins (ase::campaign_nostart_reset,
+# from ase::campaign_run and ase::campaign_rerun), so it never speaks of an
+# older one. The session window shows the first (ase::ui::camp_nostart_show).
+# THE THIRD PASS: ONE RECORD PER SESSION (`session` is the key the campaign or
+# the re-run was asked with, `{}` for a script's), so that a second session
+# window neither shows nor empties another session's points.
+namespace eval ase { variable campaign_nostart {} }
+proc ase::campaign_nostart {{session {}}} {
+  variable campaign_nostart
+  if {![dict exists $campaign_nostart $session]} { return {} }
+  return [dict get $campaign_nostart $session]
+}
+proc ase::campaign_nostart_reset {{session {}}} {
+  variable campaign_nostart
+  catch {dict unset campaign_nostart $session}
+  return
+}
+proc ase::campaign_step {sim state netlist_text idx {session {}}} {
   variable campaign_fin
   set sst [ase::campaign_shard_state $sim $state $idx $netlist_text]
   set dir [ase::campaign_shard_dir $state $idx]
@@ -32833,6 +32973,9 @@ proc ase::campaign_step {sim state netlist_text idx} {
   ## is said by `run_deck` itself, per shard, in its own words.
   if {[catch {ase::run_deck $sst $nlpath [list ase::campaign_woke $tok]} id]} {
     ::ase::echo "ase: campaign $tok did not start: $id" error
+    ## issue 1968, the second pass: remembered for the form (ase::campaign_nostart)
+    variable campaign_nostart
+    dict lappend campaign_nostart $session [list $tok $id]
     return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0 started 0]
   }
   ## issue 1946: the campaign under way knows which simulator is this point's
@@ -32879,6 +33022,7 @@ proc ase::campaign_step {sim state netlist_text idx} {
 # describing what really happened -- an index written only on success is an
 # index that never describes the run anyone needs it for.
 proc ase::campaign_run {sim state netlist_text {onstep {}} {session {}}} {
+  ase::campaign_nostart_reset $session   ;# issue 1968: what did not start is this campaign's
   ## ISSUE 1939: NOT WHILE ANOTHER CAMPAIGN, OR A POINT RUN AGAIN, HOLDS THE
   ## STACK (ase::campaign_blocking). Asked with the state as it was handed
   ## over, which is the one a session holds; refused as every other refusal of
@@ -32911,7 +33055,7 @@ proc ase::campaign_run {sim state netlist_text {onstep {}} {session {}}} {
   ## When it goes, a reason many failed points shared is said with its count
   ## (ase::campaign_reason_lines).
   set live [ase::campaign_live_begin $asked campaign $session $n]
-  set rc [catch {ase::campaign_run_points $sim $state $netlist_text $onstep $n} res opts]
+  set rc [catch {ase::campaign_run_points $sim $state $netlist_text $onstep $n $session} res opts]
   set nran {}
   catch {set nran [ase::campaign_rows_started $state [dict get $res rows]]}
   foreach l [ase::campaign_reason_lines [ase::campaign_live_end $live] $nran] {
@@ -32943,7 +33087,7 @@ proc ase::campaign_step_started {r} {
 }
 # The points of `ase::campaign_run`, one after the other: its body from the
 # notes on, for a campaign that was not refused. Called by nothing else.
-proc ase::campaign_run_points {sim state netlist_text onstep n} {
+proc ase::campaign_run_points {sim state netlist_text onstep n {session {}}} {
   ## THE CLOSE PASS OF ITEM L: WITH THE NETLIST THIS RUN RENDERS FROM. Without
   ## it the note was judged as for a sheet with no seed text, and a run over a
   ## sheet with a seed card echoed "ASE-L seeds its points from 1 ... each
@@ -32959,7 +33103,7 @@ proc ase::campaign_run_points {sim state netlist_text onstep n} {
   ## issue 1946: the points a stop interrupted, by name
   set stopped {}
   for {set i 0} {$i < $n} {incr i} {
-    set r [ase::campaign_step $sim $state $netlist_text $i]
+    set r [ase::campaign_step $sim $state $netlist_text $i $session]
     if {[dict exists $r stopped] && [dict get $r stopped]} {
       ## ISSUE 1946: NOT RUN, NOT FAILED. The row is the one of a point that did
       ## not run (`-`, issue 1939), the point is named in the index's comment
@@ -34132,6 +34276,7 @@ proc ase::campaign_index_exits {sim state} {
 # ⚠ AND IT REFUSES FIRST, so a re-run against a campaign the bench can no longer
 # honour leaves the index it already had rather than a half-rewritten one.
 proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
+  ase::campaign_nostart_reset $session   ;# issue 1968: what did not start is this re-run's
   ## issue 1939: not while a campaign, or another point run again, holds the
   ## stack (ase::campaign_blocking); refused before anything is touched
   set busy [ase::campaign_busy_refusal [ase::campaign_blocking $state rerun $session] rerun]
@@ -34159,7 +34304,7 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   }
   ## issue 1939: the point holds the stack while it runs, as a campaign does
   set live [ase::campaign_live_begin $asked point $session $n]
-  set rc [catch {ase::campaign_step $sim $state $netlist_text $idx} r opts]
+  set rc [catch {ase::campaign_step $sim $state $netlist_text $idx $session} r opts]
   ase::campaign_live_end $live
   if {$rc} { return -options $opts $r }
   ## ISSUE 1946, THE REPAIR PASS: A POINT RUN AGAIN THAT A STOP INTERRUPTED IS A

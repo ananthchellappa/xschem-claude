@@ -2634,6 +2634,99 @@ startup_quiz::add ase-recreate-own-design-window {
          && [ase::ui::lbl_netlist_recreate] eq {Recreate}}
 }
 
+# Issue 1968: the run directory and the deck, and a delete that failed.
+startup_quiz::add ase-recreate-refused-during-a-run {
+  type tf  kind myth  topic {ASE-L run checks}
+  q   {While a simulation of an ASE-L session runs, Simulation > Netlist > Recreate writes
+       the netlist anew under that run.}
+  ok  false
+  why {Recreate is refused while a run of the session goes on, as Netlist and Run and Run
+       are: the line over the status bar says that a simulation is running, so no netlist
+       can be written now, and to wait for it to end or to stop it (Simulation > Stop).
+       The status word stays Running and the files of the run are left as they are.
+       After the run ends, Recreate works again.}
+  proof {[P_proc ::ase::netlist_busy_msg]
+         && [P_body ::ase::netlist_busy_msg {so no netlist can be}]
+         && [P_body ::ase::ui::do_netlist_recreate {ase::netlist_busy_msg $busy}]
+         && [P_body ::ase::ui::do_netlist_recreate {ase::ui::entry_refused $key $m 0 {} 1}]}
+}
+startup_quiz::add ase-refused-run-deletes-nothing {
+  type tf  kind shipped  topic {ASE-L run directory}
+  q   {When an ASE-L Run is refused (a read-only deck file, a deck that cannot be rendered,
+       a co-simulation model that does not build), the results of the last run are still
+       on disk afterwards.}
+  ok  true
+  why {The checks, the build of co-simulation models and the rendering of the deck are
+       done before anything of the last run is deleted: the results file, the plot map,
+       the effective values and the run state stay. The last run's files go only when the
+       deck is about to be written. What can still fail after that is the write of the
+       deck itself and the start of the simulator program.}
+  proof {[P_proc ::ase::run_write_refusal]
+         && [P_bodyre ::ase::run_deck {(?s)ase::run_write_refusal \$state.*ase::cosim_save_map \$state}]
+         && [P_bodyre ::ase::run_deck {(?s)ase::cosim_build \$state \$cosim.*\$render_deck \$state \$netlist_text.*ase::cosim_save_map \$state \$cosim.*ase::runstate_path \$state.*open \$deckpath w}]
+         && [P_bodyre ::ase::run {(?s)ase::run_write_refusal \$state.*ase::netlist \$state}]}
+}
+startup_quiz::add ase-campaign-point-that-did-not-start-says-why {
+  type tf  kind shipped  topic {ASE-L run directory}
+  q   {When a point of an ASE-L campaign does not start (its own folder cannot be written,
+       for instance), the reason is said in the Campaign form and over the status bar of
+       the session window, not in the Command window alone.}
+  ok  true
+  why {The first such point is named with the first line of its reason (and the cure,
+       when that line holds it) as the first line of the Campaign form's note and on the
+       line over the status bar; Re-run Point says it on the line above the table of
+       Campaign Results too. The Command window has the whole reason of every point that
+       did not start. The campaign goes on to its other points.}
+  proof {[P_proc ::ase::campaign_nostart] && [P_proc ::ase::ui::camp_nostart_show]
+         && [P_body ::ase::campaign_step {dict lappend campaign_nostart $session [list $tok $id]}]
+         && [P_body ::ase::ui::camp_run {ase::ui::camp_nostart_show $key form}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::camp_nostart_show $key rerun}]}
+}
+startup_quiz::add ase-display-with-no-netlist-during-a-run {
+  type tf  kind shipped  topic {ASE-L run directory}
+  q   {Netlist > Display asked in ASE-L while a simulation runs and no netlist is there
+       says to wait for the run to end or to stop it, and then to use Netlist > Recreate.}
+  ok  true
+  why {Recreate is refused while a run of the session goes on, so the sentence names
+       the way that works then. In a second session window on the same results file a
+       line that says a simulation is running goes when that run ends.}
+  proof {[P_body ::ase::ui::netlist_display_text {A simulation is running: wait for it to}]
+         && [P_proc ::ase::ui::busy_line_lift]
+         && [P_body ::ase::ui::run_finished {ase::ui::busy_line_lift}]}
+}
+startup_quiz::add ase-run-in-read-only-run-directory {
+  type mc  kind howto  topic {ASE-L run directory}
+  q   {The run directory of an ASE-L session was made read-only after a run, with the files
+       of that run still writable in it. What does Simulation > Run do now?}
+  a   {{It starts nothing and says that the run directory cannot be written, with the cure}
+       {It runs and adds the new plots behind the old ones in the results file}
+       {It runs in a temporary folder and copies the results back}
+       {It asks for another run directory in a file dialog}}
+  ok  0
+  why {The old results file could not be deleted there, so a run would add its plots to
+       it and the file would hold two runs. Run is refused with: the run directory ...
+       cannot be written: make it writable, or set another in Setup > Run Directory. A
+       read-only results file in a run directory that can be written is no obstacle: it
+       is deleted and written anew.}
+  proof {[P_body ::ase::run_write_refusal {ase::rundir_write_why $state {} $deck}]
+         && [P_body ::ase::rundir_write_why {cannot be written: make it writable}]
+         && [P_body ::ase::run_deck {ase::run_write_refusal $state}]}
+}
+startup_quiz::add ase-delete-of-saved-result-says-delete-failed {
+  type tf  kind shipped  topic {ASE-L saved results}
+  q   {When Results > Delete in ASE-L cannot remove a saved result, the dialog says that
+       the delete failed and what to do about it.}
+  ok  true
+  why {With the folder of the saved results read-only the line reads: Delete failed: the
+       result could not be removed and is still there, because the folder of the saved
+       results cannot be written: make that folder writable, then press Delete again.
+       Nothing of the result is removed. Of several asked, the ones that went are counted
+       and the one that did not is named.}
+  proof {[P_proc ::ase::ui::lbl_rdel_failed]
+         && [P_body ::ase::ui::lbl_rdel_failed {Delete failed:}]
+         && [P_body ::ase::saved_delete {ase::saved_say rdel_failed}]
+         && ![P_body ::ase::saved_delete {rsave_failed}]}
+}
 # Issue 1948: four things the ASE-L window says over its status bar.
 startup_quiz::add ase-run-directory-unwritable-sentence {
   type tf  kind shipped  topic {ASE-L netlist}
@@ -2642,9 +2735,9 @@ startup_quiz::add ase-run-directory-unwritable-sentence {
        cure: make it writable, or set another in Setup > Run Directory.}
   ok  true
   why {The line over the status bar reads "the run directory ... cannot be written: make
-       it writable, or set another in Setup > Run Directory...". It is said where a write
-       fails, in place of the system's error, so a Run that only rewrites the files of the
-       last run still runs. Export for Optimizer writes into its own folder.}
+       it writable, or set another in Setup > Run Directory...". A netlist says it where
+       its write fails, in place of the system's error; a Run asks before it deletes
+       anything of the last run. Export for Optimizer writes into its own folder.}
   proof {[P_proc ::ase::rundir_write_why] && ![P_proc ::ase::rundir_unwritable_why]
          && [P_body ::ase::rundir_write_why {Setup > Run Directory}]
          && [P_body ::ase::netlist_in_place {ase::rundir_write_why $state}]

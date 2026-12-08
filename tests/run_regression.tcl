@@ -332,8 +332,15 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_recreate_own_window_1933" \
                  "headless/test_window_opens_inside_screen_1955" \
                  "headless/test_ase_status_bar_says_it_1948" \
+                 "headless/test_ase_run_writes_and_deletes_1968" \
                  "headless/test_ase_campaign_stop_and_front_1946" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
+## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
+## that is refused deletes nothing; a Run into a run directory that cannot be written is
+## refused; a delete of a saved result that fails says so). This arm runs the rows that
+## ask the core (the C rows, with a stand-in simulator); it prints one lowercase `skip:`
+## line for the rows that read the session window and the Delete dialog (the W rows).
 ## `headless/test_ase_campaign_says_why_1947` IS IN BOTH LISTS, registered in the change
 ## that creates it (issue 1947: while a campaign runs, Load State of its own session and a
 ## Waveform Viewer that is not open say why they do nothing, and the Campaign form's note
@@ -1810,8 +1817,11 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_campaign_form_follows_1940" \
                  "headless/test_window_opens_inside_screen_1955" \
                  "headless/test_ase_status_bar_says_it_1948" \
+                 "headless/test_ase_run_writes_and_deletes_1968" \
                  "headless/test_ase_campaign_stop_and_front_1946" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_run_writes_and_deletes_1968` IS ALSO IN `hcases` (see the note
+## there): this arm adds the rows at the session window and the Delete dialog (W).
 ## `headless/test_window_opens_inside_screen_1955` IS ALSO IN `hcases` (see the note
 ## there): this arm gives a saved place back through `set_geom`, saves through
 ## `store_geom`, and opens Edit Properties and a pin's form with the pointer at the

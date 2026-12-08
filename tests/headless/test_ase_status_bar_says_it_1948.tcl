@@ -431,10 +431,12 @@ ase::ui::do_netlist_recreate $gkey
 ase::ui::set_status $gkey idle
 update
 
-## E6 (the second pass, the reader's H1): WHAT RAN BEFORE STILL RUNS. A run directory
+## E6 (the second pass, the reader's H1; ISSUE 1968 TURNS IT ROUND). A run directory
 ## made read-only with the files of its last run still writable: Simulation > Run
-## rewrites those files and ends as before; Recreate, which must delete, says the
-## sentence.
+## ran to a green Ready there and appended its plots to the old results file, which
+## it could not delete. The user's choice of 7 December 2026 for exactly this case:
+## that Run is refused with the sentence, as Recreate is (rows C1 and W2 of
+## test_ase_run_writes_and_deletes_1968 read the results file).
 set GH [file join $scratch ghold]
 file mkdir $GH
 set gst [t_bench $GH {{type op enabled 1}} {}]
@@ -449,9 +451,9 @@ ase::ui::do_netlist_recreate $gkey
 lappend e6 [t_sc] [expr {[t_why] eq [t_sent $GH]}]
 file attributes $GH -permissions 0755
 check "E6 a run directory made read-only, the files of its last run writable: Run\
- runs to the green Ready with no sentence (the first cut refused it); Recreate\
- there says the sentence" \
-  $e6 {{{Status: Ready} Green} {{Status: Ready} Green} {} 1 0 {{Status: Error} red} 1}
+ is refused with the sentence over the status bar (issue 1968), no run made;\
+ Recreate there says the sentence" \
+  $e6 [list {{Status: Ready} Green} {{Status: Error} red} [t_sent $GH] 0 1 {{Status: Error} red} 1]
 ## E7 (L1): the deck of the last run is read-only in a run directory that can be
 ## written. Run says which file and both cures; each cure followed.
 ase::ui::do_netlist_recreate $gkey
@@ -623,6 +625,10 @@ check "T5 the resting Ready; a Display refused and a Recreate that works: the\
   $t5 [list [list {Status: Ready} $IDLE] {{{Status: Error} red} 1} [list {Status: Ready} $IDLE] {}]
 ## T6: a run under way; and a run that ENDS while the sentence stands takes it down
 ## and writes its own word: the entry that works afterwards touches nothing.
+## ISSUE 1968: Recreate asked while the run goes on is refused with its own sentence;
+## the Display's sentence that stood goes with its `Error`, as it did when Recreate
+## worked there, so the word is the run's `Running` (the second pass).
+set T6BUSY "ase: a simulation is running for bench_ase.raw, so no netlist can be written now: wait for it to end, or stop it (Simulation > Stop), then ask for the netlist again"
 set t6 [list [t_hold] [t_sc] [t_refuse_display]]
 ase::ui::do_netlist_recreate $gkey
 lappend t6 [t_sc] [t_why] [expr {[ase::ui::run_busy $gkey] ne {}}]
@@ -631,11 +637,11 @@ t_let_go
 lappend t6 [t_sc] [t_why]
 ase::ui::do_netlist_recreate $gkey
 lappend t6 [t_sc] [t_why]
-check "T6 a run under way (Status: Running); a Display refused and a Recreate that\
- works: Running again, the run still going; refused once more and the run ends\
- over the sentence: the run's own green Ready, no sentence, and a Recreate that\
- works after it changes nothing" \
-  $t6 {1 {{Status: Running} orange} {{{Status: Error} red} 1} {{Status: Running} orange} {} 1 {{{Status: Error} red} 1} {{Status: Ready} Green} {} {{Status: Ready} Green} {}}
+check "T6 a run under way (Status: Running); a Display refused and a Recreate asked\
+ during the run: refused with its sentence, Running again, the run still\
+ going; a Display refused once more and the run ends over the sentence: the run's\
+ own green Ready, no sentence, and a Recreate that works after it changes nothing" \
+  $t6 [list 1 {{Status: Running} orange} {{{Status: Error} red} 1} {{Status: Running} orange} $T6BUSY 1 {{{Status: Error} red} 1} {{Status: Ready} Green} {} {{Status: Ready} Green} {}]
 
 ## T7 (the second pass, the reader's H2): A SENTENCE THAT IS NOT THE ENTRY'S OWN IS LEFT,
 ## WITH ITS WORD. A failed run; a Tran row with a negative stop time, refused at the

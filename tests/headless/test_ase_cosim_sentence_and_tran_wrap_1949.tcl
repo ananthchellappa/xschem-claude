@@ -575,6 +575,8 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
 
   # Results > Delete...: a saved result that cannot be deleted (the folder that
   # holds the saved results is read-only), Delete, OK in the box that asks
+  # (issue 1968: the line says that the delete failed, with the cure; it said
+  # `Save failed: error deleting ...`)
   set RDN [string repeat saved_ 5]result
   set rdraw [pcall {ase::run_lock_key [ase::session_state $gkey]}]
   catch { set f [open $rdraw w] ; puts $f "a results file, for the row" ; close $f }
@@ -600,7 +602,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     puts "skip: RD1 -- the folder of the saved results stays writable after its permissions are taken (root, or a file system without them): no delete fails here"
   } else {
     check "RD1 Results > Delete..., a saved result whose folder cannot be removed (the folder of the saved results is read-only), Delete, OK, on a dialog that fills the screen when it opens: the dialog keeps its width ($dw0 px; it grew to hold the folder's whole path on one line) and its height, the sentence names the result on more than one line inside the dialog, and Delete and Close are in view" \
-      [list $dtall [expr {[lindex $rd 5] == $dh0}] [dict get $rd_save ok] $rd_n [expr {[lindex $rd 0] == $dw0}] [string match {Save failed: error deleting*permission denied} [lindex $rd 1]] \
+      [list $dtall [expr {[lindex $rd 5] == $dh0}] [dict get $rd_save ok] $rd_n [expr {[lindex $rd 0] == $dw0}] [string match {Delete failed: * could not be removed and is still there, because the folder of the saved results, *, cannot be written: make that folder writable, then press Delete again.} [lindex $rd 1]] \
             [expr {[string first $RDN [lindex $rd 1]] >= 0}] [expr {[lindex $rd 2 0] > 1}] [lrange [lindex $rd 2] 1 2] [lrange $rd 3 4]] \
       [list {1 1} 1 1 $RDN 1 1 1 1 {1 1} {1 1}]
   }

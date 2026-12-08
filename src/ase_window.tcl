@@ -20639,6 +20639,43 @@ proc ase::ui::lbl_rdel_done {n} {
   return "Deleted $n saved results."
 }
 proc ase::ui::lbl_rdel_none {} { return "Nothing selected." }
+# ISSUE 1968: A DELETE THAT FAILED SAYS THAT A DELETE FAILED, WITH THE CURE (it
+# said `Save failed:` and the system's words). `name` the saved result, `root`
+# the folder of the saved results, `why` the system's words, or `{}` when that
+# folder cannot be written and nothing was tried (ase::saved_delete); `left` is
+# what the disk shows after it: `whole` (nothing of the result was removed),
+# `part` (some of its files are gone) or `gone` (its files are gone, its empty
+# folder is not).
+# THE THIRD PASS: `partoff` is `part` with the result off the list (its
+# description went with the files that are gone); `folder` is the result's own
+# folder. Off the list (`partoff`, `gone`) there is no row to press Delete on,
+# so the sentence names the folder and says to remove it by hand.
+proc ase::ui::lbl_rdel_failed {name root why {left whole} {folder {}}} {
+  set why [string trim $why]
+  if {$left eq {partoff}} {
+    return "Delete failed: $name could not be removed whole ($why). It is off the list\
+ now, and what is left of it is in $folder: make that folder and what it holds\
+ writable and remove it by hand."
+  }
+  if {$left eq {gone}} {
+    return "Delete failed: the files of $name are gone and its empty folder, $folder,\
+ could not be removed ($why): remove that folder by hand."
+  }
+  switch -- $left {
+    part    { set what "$name could not be removed whole and some of its files are gone" }
+    default { set what "$name could not be removed and is still there" }
+  }
+  if {$why eq {}} {
+    return "Delete failed: $what, because the folder of the saved results, $root,\
+ cannot be written: make that folder writable, then press Delete again."
+  }
+  return "Delete failed: $what ($why): make the folder of that result and the files in\
+ it writable, then press Delete again."
+}
+# ...and a delete of several of which some failed says both
+proc ase::ui::lbl_rdel_some {n failed} {
+  return "[ase::ui::lbl_rdel_done $n] $failed"
+}
 proc ase::ui::lbl_rsel_lastrun {} { return {Last run} }
 proc ase::ui::lbl_rsel_saved {} { return {Saved} }
 proc ase::ui::lbl_rsel_noraw {name} {
@@ -23501,6 +23538,28 @@ proc ase::ui::log_trace {key id args} {
 # The refusal of a trip from inside a block (issue 1935: unsaved edits that no
 # autosave file of this session holds) is shown by the same line.
 proc ase::ui::do_netlist_recreate {key} {
+  ## ISSUE 1968: NOT UNDER A RUN OF THE SESSION (the user's choice of 7 December
+  ## 2026). The netlist that the run under way was started on was written anew
+  ## under it. Asked first, as `Netlist and Run` and `Run` ask (ase::ui::run_busy),
+  ## and said as their refusal is (ase::ui::busy_said): the Command window, and
+  ## the line over the status bar through issue 1940's entry with its `keep`,
+  ## so the status word is left as it is found (`Running`) and the run's end
+  ## takes the line down. Nothing is reached, written or deleted.
+  set busy [ase::ui::run_busy $key]
+  if {$busy ne {}} {
+    ## THE SECOND PASS: a sentence of another entry that stands over the run
+    ## (Netlist > Display with no netlist says `Status: Error` and names this
+    ## entry) is taken down first, as it was when this entry worked there
+    ## (ase::ui::door_done), so the word is the run's `Running` again and not
+    ## an `Error` left over a run that goes well.
+    catch {ase::ui::door_done $key}
+    set m [ase::netlist_busy_msg $busy]
+    catch {::ase::echo $m note}
+    catch {ase::run_ciw_raise}
+    catch {ase::ui::entry_refused $key $m 0 {} 1}
+    catch {ase::ui::busy_line_note $key $m $busy}
+    return {}
+  }
   ## issue 1939: not under a campaign, and said before the design is reached
   if {[ase::ui::camp_busy $key netlist] ne {}} { return {} }
   if {![ase::ui::route_design $key]} { return {} }
@@ -24268,6 +24327,9 @@ proc ase::ui::auto_plot_idle {key} {
 # the live run id.
 proc ase::ui::run_finished {key} {
   variable loglen
+  ## issue 1968, the second pass: a line in ANOTHER session window that says a
+  ## simulation is running is asked of its cause now (ase::ui::busy_line_lift)
+  catch {ase::ui::busy_line_lift}
   # ISSUE 1705 (R911a): the finished run is what the user is waiting for. A
   # saved result selected WHILE it ran must not hide it from the Outputs, the
   # auto-plot and the annotation below (SVR27f).
@@ -25250,7 +25312,45 @@ proc ase::ui::run_for_window {win} {
 proc ase::ui::busy_said {key busy} {
   set m [ase::run_refuse $busy]
   catch {ase::ui::entry_refused $key $m 0 {} 1}
+  catch {ase::ui::busy_line_note $key $m $busy}   ;# issue 1968: it goes when that run ends
   return $m
+}
+# ISSUE 1968, THE SECOND PASS -- A LINE THAT SAYS "A SIMULATION IS RUNNING" GOES WHEN
+# THAT RUN ENDS, IN EVERY SESSION WINDOW THAT SHOWS IT. In the window of the
+# session that runs, the run's end writes the status and takes the line down
+# (ase::ui::set_status). A second session window on the same results file is
+# not told of that end: `a simulation is running ... wait for it to end` stood
+# there over a `Ready` bar until that window's next entry that worked (the
+# second reader's steps: `Netlist and Run` in one window, Netlist > `Recreate`
+# in the other, the run ends). So the entries that say such a line note it
+# (ase::ui::busy_line_note: the sentence and the results file it names), and
+# every run's end asks each note for its cause NOW (ase::ui::busy_line_lift,
+# from ase::ui::run_finished): is a run of that results file under way
+# (ase::run_in_flight)? While it is, the line stays. When it is not, the line
+# comes down only where it still stands as that entry's own (the text is the
+# entry's record, as ase::ui::status_mine reads it), and the bar gets back
+# what it showed (ase::ui::status_back, which asks ase::ui::line_back).
+namespace eval ase::ui { variable busyline ; array set busyline {} }
+proc ase::ui::busy_line_note {key msg lk} {
+  variable busyline
+  set busyline($key) [list $msg $lk]
+  return 1
+}
+proc ase::ui::busy_line_lift {} {
+  variable busyline
+  set n 0
+  foreach k [array names busyline] {
+    lassign $busyline($k) msg lk
+    set live {}
+    catch {set live [ase::run_in_flight $lk]}
+    if {$live ne {}} { continue }
+    unset busyline($k)
+    set up {}
+    catch {set up [ase::ui::status_why_up $k]}
+    if {$up eq {} || $up ne $msg} { continue }
+    if {![catch {ase::ui::status_back $k} r] && $r} { incr n }
+  }
+  return $n
 }
 proc ase::ui::optexport {key} {
   set busy [ase::ui::run_busy $key]
@@ -25499,6 +25599,17 @@ proc ase::ui::netlist_display_text {key} {
     set door {Simulation > Netlist > Recreate}
     catch {set door "[ase::ui::lbl_simulation] > [ase::ui::lbl_netlist] >\
  [ase::ui::lbl_netlist_recreate]"}
+    ## issue 1968, the second pass: while a run of the session goes on that
+    ## entry is refused, so the sentence names the way that works then
+    set busy {}
+    catch {set busy [ase::ui::run_busy $key]}
+    if {$busy ne {}} {
+      set stop {Simulation > Stop}
+      catch {set stop [ase::ui::menu_path_stop]}
+      dict set out msg "ase: no netlist yet: $f. A simulation is running: wait for it to\
+ end, or stop it ($stop), then $door."
+      return $out
+    }
     dict set out msg "ase: no netlist yet: $f. $door."
     return $out
   }
@@ -27324,6 +27435,9 @@ proc ase::ui::campaign_dialog {key} {
   grid rowconfigure $w 2 -weight 1
   $w.sd.e insert 0 [ase::campaign_get $st seed]
   ase::ui::camp_sync $key
+  ## issue 1968, the third pass: a point that did not start, still said over
+  ## the status bar, is in the note of the form opened again too
+  catch {ase::ui::camp_nostart_note $key}
   ## issue 1939, the second pass: the progress of the campaign that runs
   catch {ase::ui::camp_progress_now $key}
   ase::ui::apply_theme $w
@@ -28467,11 +28581,78 @@ proc ase::ui::camp_run {key} {
   }
   ase::ui::set_status $key [expr {$dlg($key,camp,bad) ? {fail} : {ok}}]
   catch {ase::ui::camp_sync $key}
+  ## issue 1968, the second pass: a point that did not start says why in view
+  catch {ase::ui::camp_nostart_show $key form}
   ## the third pass: a session window closed meanwhile left the campaign's
   ## own entries standing (ase::ui::close); they go with the campaign
   variable wins
   if {![dict exists $wins $key]} { array unset dlg $key,camp,* }
   return $res
+}
+
+# ISSUE 1968, THE SECOND PASS -- A POINT OF A CAMPAIGN THAT DID NOT START SAYS WHY
+# WHERE A DESIGNER OF A CAMPAIGN LOOKS. Core says it in the Command window per
+# point (ase::campaign_step) and remembers it (ase::campaign_nostart). The
+# Campaign form and Campaign Results counted the point as failed and said no
+# reason: the note read the count of points, the line above the table `1 of 2
+# points ran, 1 failed`, and nothing stood over the status bar. The case that
+# brought it up: a point whose own folder cannot be written is refused since
+# this issue (before, it ran and its results file held one more run each
+# time), and its sentence with the cure was in the Command window alone.
+# `where` is `form` (Run Campaign: the first line of the form's note, the line
+# above the table of Campaign Results when that window is open, and the line
+# over the status bar through issue 1940's entry with its `keep`, the status
+# word being the campaign's own `Error`) or `rerun` (Re-run Point: the line
+# above the table and over the status bar, as its other refusals are:
+# ase::ui::campres_refused). Answers the sentence, or {} with nothing said.
+# THE THIRD PASS: THE REASON'S FIRST LINE ONLY, AND NOT LONGER THAN
+# ase::ui::camp_nostart_max CHARACTERS. A reason can have many lines (a build's
+# whole output, the pre-flight gate's lines): carried whole into the form's
+# note it made the Campaign form taller than a 1366x768 screen and cut every
+# button. The whole reason is in the Command window (ase::campaign_step), and
+# the line says so when it left something out. The record is the session's own
+# (ase::campaign_nostart $key).
+proc ase::ui::camp_nostart_max {} { return 320 }
+proc ase::ui::camp_nostart_line {key} {
+  set l {}
+  catch {set l [ase::campaign_nostart $key]}
+  if {![llength $l]} { return {} }
+  lassign [lindex $l 0] tok why
+  regsub {^ase: } $why {} why
+  set lines [split [string trim $why] "\n"]
+  set first [string trim [lindex $lines 0]]
+  set cut [expr {[llength $lines] > 1}]
+  if {[string length $first] > [ase::ui::camp_nostart_max]} {
+    set first "[string range $first 0 [expr {[ase::ui::camp_nostart_max] - 1}]]\u2026"
+    set cut 1
+  }
+  set m "ase: point $tok of the campaign did not start: $first"
+  set more [expr {[llength $l] - 1}]
+  set tail {}
+  if {$cut} { lappend tail "the Command window has the whole reason" }
+  if {$more == 1} { lappend tail "1 more point did not start" }
+  if {$more > 1} { lappend tail "$more more points did not start" }
+  if {[llength $tail]} { append m " ([join $tail {; }])" }
+  return $m
+}
+# THE THIRD PASS: the Campaign form opened again while that line still stands
+# over the status bar shows it in its note again: both from the one record.
+proc ase::ui::camp_nostart_note {key} {
+  set m [ase::ui::camp_nostart_line $key]
+  if {$m eq {} || [ase::ui::status_why_up $key] ne $m} { return {} }
+  return [ase::ui::camp_note_refused $key $m]
+}
+proc ase::ui::camp_nostart_show {key where} {
+  set m [ase::ui::camp_nostart_line $key]
+  if {$m eq {}} { return {} }
+  if {$where eq {rerun}} {
+    ase::ui::campres_refused $key $m
+    return $m
+  }
+  catch {ase::ui::entry_refused $key $m 0 {} 1}
+  catch {ase::ui::camp_note_refused $key $m}
+  catch {ase::ui::campres_say $key $m}
+  return $m
 }
 
 # ═══ §11c: THE RESULT TABLE ════════════════════════════════════════════════
@@ -29586,6 +29767,17 @@ proc ase::ui::campres_rerun {key} {
   ## form's own Stop of a campaign (ase::ui::camp_run): `Ready` on green, or
   ## `Error` when a point of the campaign failed, and no line. The status word
   ## is the run's (ase::ui::set_status), as there.
+  ## issue 1968, the second pass: the point did not start (its own folder
+  ## cannot be written, ...): the reason on the line above the table and over
+  ## the status bar, as this entry's other refusals are
+  if {[ase::ui::camp_nostart_line $key] ne {}} {
+    ase::ui::campres_refresh $key
+    ## said once the table has told of its repaint: the change of the
+    ## selection that the repaint makes gives the line above the table back
+    ## to the window (ase::ui::campres_picked), and would take this one down
+    after idle [list catch [list ase::ui::camp_nostart_show $key rerun]]
+    return $res
+  }
   if {[dict get $res status] eq {stopped}} {
     set bad 0
     catch {

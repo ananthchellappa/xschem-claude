@@ -650,30 +650,42 @@ check {EF11 the read-back is armed by there being something to verify} \
 ## comment as code (see section HK), and it is worth the sentence: **a lexical
 ## assertion over a proc body must strip comments, because in this tree the
 ## comments quote the very strings the assertion is looking for.**
+## ISSUE 1968 (the user's choice of 7 December 2026: a run that is refused deletes
+## nothing): the group of deletes sits BELOW the lines that can refuse (the build of
+## the co-simulation models, the deck's rendering) and directly above the deck's
+## write. So the lower bound is now the deck's own `open`, and the pre-deck plan,
+## which was the bound, is asked to be above the group. It is still below the gate of
+## a run under way, which is what issue 1430 asked.
 check {EF12 the sidecar is deleted with the other artefacts, above the launch} \
   [s_ans apply {{} {
      set b [s_nocomment [info body ::ase::run_deck]]
      set eff [string first {ase::effective_path $state} $b]
      set ckt [string first {ase::ckpt_tmp_path $state} $b]
-     set wri [string first {ase::predeck_plan} $b]
+     set wri [string first {open $deckpath w} $b]
+     set gate [string first {ase::run_in_flight $rawlock} $b]
+     set ren [string first {$render_deck $state $netlist_text} $b]
      if {$eff < 0} { return {no delete at all} }
      if {$wri < 0} { return {no first-writer found -- the anchor moved} }
      if {$ckt < 0} { return {no checkpoint delete -- the anchor moved} }
+     if {$gate < 0 || $ren < 0} { return {no gate or no rendering found -- the anchor moved} }
      if {$eff < $ckt} { return {above its siblings} }
      if {$eff > $wri} { return {below the first line that may write} }
+     if {$eff < $gate} { return {above the gate of a run under way} }
+     if {$eff < $ren} { return {above the rendering, which can refuse} }
      return ok }}] ok
 
 ## ⚠ ITS NON-VACUITY HALF: the three anchors EF12 rests on must all be real, or
 ## the row would pass on a body that had lost every one of them.
-check {EF12b and all three anchors EF12 measures against are present} \
+check {EF12b and all the anchors EF12 measures against are present} \
   [s_ans apply {{} {
      set b [s_nocomment [info body ::ase::run_deck]]
      set out {}
      foreach a {{ase::effective_path $state} {ase::ckpt_tmp_path $state}
-                {ase::predeck_plan} {ase::plotmap_path $state}} {
+                {open $deckpath w} {ase::run_in_flight $rawlock}
+                {$render_deck $state $netlist_text} {ase::plotmap_path $state}} {
        lappend out [expr {[string first $a $b] >= 0 ? 1 : 0}]
      }
-     return $out }}] {1 1 1 1}
+     return $out }}] {1 1 1 1 1 1}
 
 } eferr]} { check {EF0 section EF ran to the end} "RAISED:$eferr" {} }
 
