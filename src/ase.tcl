@@ -34808,6 +34808,146 @@ proc ase::campaign_index_exits {sim state} {
   return $out
 }
 
+# ISSUE 1985: THE ROW OF A POINT THAT IS STARTED AGAIN READS `-` AT ONCE, ON DISK.
+# The point's earlier results file is removed when its run starts, and until the
+# run ended the index kept the earlier exit code and named that file: untrue while
+# the point ran, and left so by an end of xschem from outside (`kill`). The index
+# is written here, before the simulator runs, with the point as an orderly stop
+# leaves it: `-`, and named as stopped while it ran (the one way the table tells a
+# point whose run was cut from one that was never run). The write at the point's
+# end puts its new figures there and drops the name. Answers what
+# ase::campaign_rerun_undash needs, or {} when nothing was written (no index
+# file yet, or one that cannot be written: the run then goes as it did).
+proc ase::campaign_rerun_dash {sim state idx n old unst stp} {
+  set p [ase::campaign_index_path $state]
+  if {![file isfile $p]} { return {} }
+  set was {}
+  if {[catch {set f [open $p r] ; set was [read $f] ; close $f}]} { return {} }
+  set sid [ase::campaign_shard_id $idx]
+  catch {dict unset old $sid}
+  if {[catch {
+    set rows {}
+    for {set i 0} {$i < $n} {incr i} {
+      set s [ase::campaign_shard_id $i]
+      set ec {}
+      if {[dict exists $old $s]} { set ec [dict get $old $s] }
+      lappend rows [ase::campaign_index_row $sim $state $i $ec [expr {![dict exists $unst $s]}]]
+    }
+    ase::campaign_index_write $sim $state $rows [concat $stp [list $sid]]
+  }]} { return {} }
+  return [list $was]
+}
+# The step raised before the point ran (its folder cannot be made, ...): the index
+# reads again what it read, unless the row named a results file that is gone by
+# now (then `-` is what is true). 1 when the earlier text was put back.
+proc ase::campaign_rerun_undash {state idx pre} {
+  if {![llength $pre]} { return 0 }
+  set was [lindex $pre 0]
+  set p [ase::campaign_index_path $state]
+  set sid [ase::campaign_shard_id $idx]
+  set xi -1
+  foreach l [split $was "\n"] {
+    if {[string index $l 0] eq {#}} { continue }
+    set c [split $l \t]
+    if {$xi < 0} {
+      set xi [lsearch -exact $c exit]
+      if {$xi < 0} { break }
+      continue
+    }
+    if {[lindex $c 0] ne $sid} { continue }
+    set raw [lindex $c [expr {$xi + 1}]]
+    if {$raw ne {-} && $raw ne {} && ![file isfile [file join [file dirname $p] $raw]]} { return 0 }
+  }
+  set f [open $p w]
+  puts -nonewline $f $was
+  close $f
+  return 1
+}
+# ISSUE 1985, PASS 2: THE POINT OF A RUN DIRECTORY THAT IS BEING RUN AGAIN NOW, by any
+# session of this xschem. The index file names such a point as stopped while it
+# ran (so that an end of xschem leaves a true file), and a Campaign Results of
+# ANOTHER session window on the same run directory read that name as it stood:
+# `1 stopped while it ran` over a point at work. The readers ask here instead.
+# `{session <key> idx <n> n <points>}`, or {} when no point of `state`'s run
+# directory is being run again.
+proc ase::campaign_live_rerun {tok idx} {
+  variable campaign_live
+  if {![dict exists $campaign_live $tok]} { return 0 }
+  dict set campaign_live $tok rerun $idx
+  return 1
+}
+proc ase::campaign_rerun_live {state} {
+  variable campaign_live
+  set dir [ase::state_get $state rundir]
+  if {$dir eq {}} { return {} }
+  set dir [file normalize $dir]
+  dict for {tok e} $campaign_live {
+    if {[dict get $e what] ne {point} || [dict get $e dir] ne $dir || ![dict exists $e rerun]} { continue }
+    return [dict create session [dict get $e session] idx [dict get $e rerun] n [dict get $e n]]
+  }
+  return {}
+}
+# ISSUE 1985, PASS 2: IS THE TABLE ON DISK ONE OF THIS CAMPAIGN? {} when its axis
+# columns are the campaign's and every row of it reads the campaign's values for
+# that point (a table of fewer points than the campaign passes: no row of it
+# would read another value). Else what differs first: `{axes <table's names>
+# <campaign's names>}` or `{values <point, from 1> <names> <table's values>
+# <campaign's values>}`. Two values are the same when they read the same, or
+# are the same number to the simulator `sim` (pass 3).
+proc ase::campaign_rerun_other {sim state} {
+  set rows [ase::campaign_index_read $state]
+  if {[llength $rows] < 2} { return {} }
+  set hdr [lindex $rows 0]
+  set xi [lsearch -exact $hdr exit]
+  if {$xi < 1} { return {} }
+  set was [lrange $hdr 1 [expr {$xi - 1}]]
+  set nh [ase::campaign_index_header $sim $state]
+  set now {}
+  foreach c [lrange $nh 1 [expr {[lsearch -exact $nh exit] - 1}]] { lappend now [ase::campaign_index_cell $c] }
+  if {$was ne $now} { return [list axes $was $now] }
+  set pts [ase::campaign_points $state]
+  set i 0
+  foreach r [lrange $rows 1 end] {
+    if {$i >= [llength $pts]} { break }
+    set a [lrange $r 1 [expr {$xi - 1}]]
+    set b {}
+    foreach v [lindex $pts $i] { lappend b [ase::campaign_index_cell $v] }
+    set same [expr {[llength $a] == [llength $b]}]
+    foreach x $a y $b {
+      if {!$same} { break }
+      if {$x eq $y} { continue }
+      ## pass 3: as the session's simulator reads them (ase::stimuli_num, issue 1931:
+      ## `1k` is 1000, `08` is 8, `010` is ten and not Tcl's octal eight); a cell
+      ## that is no number to it (a corner's name) is the same only when it reads the same
+      set nx {} ; set ny {}
+      catch {set nx [ase::stimuli_num $sim $x]}
+      catch {set ny [ase::stimuli_num $sim $y]}
+      if {$nx ne {} && $ny ne {} && [ase::si_cmp $nx $ny] == 0} { continue }
+      set same 0
+    }
+    if {!$same} { return [list values [expr {$i + 1}] $was $a $b] }
+    incr i
+  }
+  return {}
+}
+# What ase::campaign_rerun_other found, in words: `tbl` and `camp` are how the
+# speaker names the table and the campaign.
+proc ase::campaign_rerun_other_text {oth tbl camp} {
+  if {[lindex $oth 0] eq {axes}} {
+    return "$tbl was run over [join [lindex $oth 1] {, }] and $camp is over [join [lindex $oth 2] {, }] now"
+  }
+  lassign $oth _ k names a b
+  set pa {} ; set pb {}
+  foreach nm $names x $a y $b { lappend pa "$nm=$x" ; lappend pb "$nm=$y" }
+  return "$tbl was run with [join $pa {, }] at its point $k and $camp has [join $pb {, }] there now"
+}
+# The rows a re-run over a larger table would drop, as the refusals name them.
+proc ase::campaign_rerun_dropped {n rows} {
+  if {$rows - $n == 1} { return "point $rows" }
+  if {$rows - $n == 2} { return "points [expr {$n + 1}] and $rows" }
+  return "points [expr {$n + 1}] to $rows"
+}
+
 # RUN ONE POINT AGAIN AND REWRITE THE INDEX AROUND IT. Returns
 # `{status done|refused idx <n> exit <rc> refusals <list>}`.
 #
@@ -34838,6 +34978,35 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   if {![string is integer -strict $idx] || $idx < 0 || $idx >= $n} {
     return -code error "ase: campaign has no point $idx"
   }
+  ## ISSUE 1985: NOT OVER THE TABLE OF A LARGER CAMPAIGN. The index is written anew
+  ## with this campaign's rows, so a table that holds more points lost its other
+  ## rows and nothing was said (the user's ruling of 7 December 2026: refuse).
+  ## Refused here, before anything is written or run; a table of as many points,
+  ## or of fewer, runs as it did.
+  set nt [expr {[llength [ase::campaign_index_read $state]] - 1}]
+  if {$nt > $n} {
+    return -code error "ase: the campaign's table has $nt points and the campaign has $n now,\
+ so running its point [expr {$idx + 1}] again would drop the table's\
+ [ase::campaign_rerun_dropped $n $nt]: set the campaign up as it ran, or run the campaign for a new table"
+  }
+  ## PASS 2: NOR OVER A TABLE THAT WAS RUN WITH OTHER AXES OR OTHER AXIS VALUES (the
+  ## count can be the same). The index is written with THIS campaign's values in
+  ## every row, so the other rows' earlier results were filed under values they
+  ## were not run with, and nothing was said (ase::campaign_rerun_other).
+  set oth [ase::campaign_rerun_other $sim $state]
+  if {[llength $oth]} {
+    return -code error "ase: [ase::campaign_rerun_other_text $oth {the campaign's table} {the campaign}],\
+ so the table is not this campaign's and its point [expr {$idx + 1}] cannot be run again: set the\
+ campaign up as it ran, or run the campaign for a new table"
+  }
+  ## PASS 2: AN INDEX FILE THAT CANNOT BE WRITTEN IS FOUND BEFORE THE RUN. The point
+  ## ran, cost its time, and the write at its end raised with no cure named, over
+  ## a row that still read the earlier figures.
+  set ip [ase::campaign_index_path $state]
+  if {[file exists $ip] && ![file writable $ip]} {
+    return -code error "ase: the campaign's table $ip cannot be written, so its point [expr {$idx + 1}]\
+ is not run again (how it ended could not be filed): make that file writable, then run the point again"
+  }
   set old [ase::campaign_index_exits $sim $state]
   set unst [ase::campaign_index_unstarted $sim $state]
   set stp {}
@@ -34846,10 +35015,19 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
     set stp [ase::campaign_index_stopped $state]
   }
   ## issue 1939: the point holds the stack while it runs, as a campaign does
+  ## ISSUE 1985: THE ROW READS `-` FROM THE MOMENT THE POINT IS STARTED AGAIN, in the
+  ## index file on disk, before the simulator runs (ase::campaign_rerun_dash)
   set live [ase::campaign_live_begin $asked point $session $n]
+  ## pass 2: the entry of what is under way names the point from here on, for the
+  ## readers of other session windows on this run directory (ase::campaign_rerun_live)
+  catch {ase::campaign_live_rerun $live $idx}
+  set pre [ase::campaign_rerun_dash $sim $state $idx $n $old $unst $stp]
   set rc [catch {ase::campaign_step $sim $state $netlist_text $idx $session} r opts]
   ase::campaign_live_end $live
-  if {$rc} { return -options $opts $r }
+  if {$rc} {
+    catch {ase::campaign_rerun_undash $state $idx $pre}
+    return -options $opts $r
+  }
   ## ISSUE 1946, THE REPAIR PASS: A POINT RUN AGAIN THAT A STOP INTERRUPTED IS A
   ## STOPPED POINT: not run, not failed. Its row says `-` (the results it held
   ## went when this run started, as for every run) and it is named as stopped.

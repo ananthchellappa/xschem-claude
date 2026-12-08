@@ -3388,6 +3388,80 @@ startup_quiz::add rerun-point-not-in-campaign {
          && [P_body ::ase::ui::campres_rerun {ase::ui::lbl_campres_nopoint}]
          && [string match {ase: the table's point 2 is not a point of this session's campaign, which has 1 point now*} [ase::ui::lbl_campres_nopoint 2 1 4]]}
 }
+# Issue 1985: Re-run Point: Running while the point runs, its row reads - from the
+# start, a re-run over the table of a larger campaign is refused.
+startup_quiz::add rerun-point-status-running {
+  type tf  kind shipped  topic {ASE-L during a campaign}
+  q   {While Re-run Point of Campaign Results runs its point, the status bar of the
+       ASE-L window reads Status: Running.}
+  ok  true
+  why {As during Run Campaign: Running on orange for as long as the point's simulator
+       runs. When the point has ended, failed or was stopped, the word follows the
+       table: Error while a point of it failed, else Ready. Load State refused
+       meanwhile says why over the bar and leaves Running. A Re-run Point that is
+       refused before anything ran gives back the word that stood.}
+  proof {[P_body ::ase::ui::campres_rerun {ase::ui::set_status $key running}]
+         && [P_body ::ase::ui::status_resting {ase::ui::camp_rerunning $key}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::campres_word_back $key $word}]}
+}
+startup_quiz::add rerun-point-row-dash-from-start {
+  type mc  kind howto  topic {ASE-L Re-run Point}
+  q   {You press Re-run Point for a point of a finished campaign. What does its row in
+       Campaign Results read while the point runs again?}
+  a   {{A - in its exit code, results file and measurements, from the moment it is started}
+       {Its earlier exit code and results file, until the point has ended}
+       {Exit code 0, since the point ran well before}
+       {Nothing: the row is taken out of the table until the point has ended}}
+  ok  0
+  why {The point's earlier results file is removed when its run starts, so the row
+       reads - at once, in the table and in the index file of the run directory;
+       Histogram and Scatter leave the point out. If xschem is ended meanwhile the
+       table is still true: the point reads -, named as stopped while it ran. When
+       the point ends, the row holds its new figures.}
+  proof {[P_proc ::ase::campaign_rerun_dash]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::campres_refresh $key}]
+         && [P_order src/ase.tcl {set pre [ase::campaign_rerun_dash $sim $state $idx $n $old $unst $stp]} {set rc [catch {ase::campaign_step $sim $state $netlist_text $idx $session} r opts]}]}
+}
+startup_quiz::add rerun-point-larger-table-refused {
+  type mc  kind howto  topic {ASE-L Re-run Point}
+  q   {Campaign Results shows a table of 3 points. Since it was run, the campaign of
+       this session was set to 2 points. You select the first row and press Re-run
+       Point. What happens?}
+  a   {{Nothing runs; a sentence says that the table's point 3 would be dropped, and names two cures}
+       {The point runs, and the table is left with two rows}
+       {The point runs, and the third row reads -}
+       {All three points of the table are run again}}
+  ok  0
+  why {Re-run Point writes the table anew with the points of the campaign the session
+       holds now, so over the table of a larger campaign the other rows would go. It
+       is refused before anything is written: set the campaign up as it ran in
+       Simulation > Campaign... and press OK, then press Re-run Point again; or press
+       Run Campaign there for a new table. A table of fewer points than the campaign
+       still takes a re-run.}
+  proof {[P_proc ::ase::ui::lbl_campres_larger]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::lbl_campres_larger}]
+         && [P_body ::ase::campaign_rerun {ase::campaign_rerun_dropped $n $nt}]
+         && [string match {ase: the table has 3 points and this session's campaign has 2 now*would drop the table's point 3: set the campaign up as it ran*} [ase::ui::lbl_campres_larger 1 2 3]]}
+}
+startup_quiz::add rerun-point-other-values-refused {
+  type mc  kind howto  topic {ASE-L Re-run Point}
+  q   {A campaign over rload = 1 and 2 ran. You then set the axis to 50 and 60, press OK,
+       select the first row of Campaign Results and press Re-run Point. What happens?}
+  a   {{Nothing runs; a sentence says the table was run with other values, and names two cures}
+       {The point runs at 50, and the second row reads 60 over the results simulated at 2}
+       {The point runs at 1, the value of the table's row}
+       {Both points are run again, at 50 and at 60}}
+  ok  0
+  why {Re-run Point writes every row of the table with the values of the campaign the
+       session holds now, so the other rows' results would be filed under values they
+       were not run with. It is refused before anything is written: set the campaign up
+       as it ran and press OK, then Re-run Point again; or Run Campaign for a new table.
+       A value typed another way (1.0 for 1) is the same value.}
+  proof {[P_proc ::ase::campaign_rerun_other]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::lbl_campres_other}]
+         && [P_body ::ase::campaign_rerun {ase::campaign_rerun_other $sim $state}]
+         && [string match {ase: the table was run with rload=1 at its point 1 and this session's campaign has rload=50 there now*} [ase::ui::lbl_campres_other 1 {values 1 rload 1 50}]]}
+}
 
 # Issue 1966: the Campaign form's buttons, a box above the form, the close button.
 startup_quiz::add campaign-form-buttons-in-view {

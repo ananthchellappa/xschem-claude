@@ -23461,6 +23461,10 @@ proc ase::ui::status_resting {key} {
   set c 0
   catch {set c [ase::ui::campres_running $key]}
   if {$c} { return running }
+  ## issue 1985: ...and while a point of its table is run again
+  set c 0
+  catch {set c [ase::ui::camp_rerunning $key]}
+  if {$c} { return running }
   return idle
 }
 
@@ -29311,6 +29315,10 @@ proc ase::ui::campres_run_line {key rows} {
   ## a pick of the Scatter's X or Y (ase::ui::campres_refresh) wrote the table's
   ## line over a point that was running. It goes when the point has ended.
   if {[info exists dlg($key,camp,rerunline)]} { return $dlg($key,camp,rerunline) }
+  ## issue 1985, pass 2: a point of this run directory that ANOTHER session window
+  ## runs again is said as that, not counted as stopped (ase::ui::campres_again_other)
+  set o [ase::ui::campres_again_other $key]
+  if {[llength $o]} { return [ase::ui::lbl_campres_again_other [lindex $o 0] [lindex $o 1] [lindex $o 2]] }
   set n [expr {[llength $rows] - 1}]
   if {[ase::ui::campres_running $key]} {
     set at 0
@@ -30214,6 +30222,23 @@ proc ase::ui::campres_lift {key} {
       set i [ase::ui::campres_selected $key]
       if {$n < 0 || ![string is integer -strict $i] || $i >= $n} { return 0 }
     }
+    larger {
+      ## issue 1985: a table of more points than the session's campaign has. The
+      ## sentence goes when the campaign has as many points as the table (set up
+      ## as it ran and OK pressed) or the table is a new one, and stays while not.
+      set n -1 ; set t -1
+      catch {set n [ase::campaign_count [ase::campaign_ticked [ase::session_state $key]]]}
+      catch {set t [expr {[llength [ase::campaign_index_read [ase::session_state $key]]] - 1}]}
+      if {$n < 0 || $t > $n} { return 0 }
+    }
+    other {
+      ## issue 1985, pass 2: a table run with other axes or axis values. The
+      ## sentence goes when the table is one of the session's campaign (set up as
+      ## it ran and OK pressed, or a new table), and stays while it is not.
+      set o 1
+      catch {set o [llength [ase::campaign_rerun_other [ase::ui::camp_sim $key] [ase::campaign_ticked [ase::session_state $key]]]]}
+      if {$o} { return 0 }
+    }
     default { return 0 }
   }
   unset dlg($key,campres,why)
@@ -30294,6 +30319,84 @@ proc ase::ui::lbl_campres_nopoint {k n rows} {
  has $rows point[expr {$rows == 1 ? {} : {s}}]), then press [ase::ui::lbl_campres_rerun] again; or press\
  [ase::ui::lbl_camp_run] there for a new table, select a point of it and press [ase::ui::lbl_campres_rerun]"
 }
+# ISSUE 1985: A ROW THE CAMPAIGN HAS, OVER THE TABLE OF A LARGER CAMPAIGN. The
+# point ran and the index was written anew with the campaign's rows only: the
+# table's other rows went and nothing was said. Refused as a row past the last
+# point is (the user's ruling of 7 December 2026), with the same two cures. `k`
+# is the row as the table counts it, `n` the points of the session's campaign,
+# `rows` the points of the table.
+proc ase::ui::lbl_campres_larger {k n rows} {
+  return "ase: the table has $rows points and this session's campaign has $n now, so running\
+ the table's point $k again would drop the table's [ase::campaign_rerun_dropped $n $rows]: set the\
+ campaign up as it ran in [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu] and press OK, then press\
+ [ase::ui::lbl_campres_rerun] again; or press [ase::ui::lbl_camp_run] there for a new table, select a\
+ point of it and press [ase::ui::lbl_campres_rerun]"
+}
+# ISSUE 1985, PASS 2: A TABLE THAT WAS RUN WITH OTHER AXES OR AXIS VALUES (the count can
+# be the same). The index was written anew with the campaign's values in every
+# row: the other rows' earlier results were filed under values they were not
+# run with. Refused in the shape of the two refusals above, with the same two
+# cures. `k` is the row as the table counts it, `oth` what
+# ase::campaign_rerun_other found.
+proc ase::ui::lbl_campres_other {k oth} {
+  return "ase: [ase::campaign_rerun_other_text $oth {the table} {this session's campaign}], so the\
+ table is not this campaign's and its point $k cannot be run again: set the campaign up as it ran in\
+ [ase::ui::lbl_simulation] > [ase::ui::lbl_camp_menu] and press OK, then press [ase::ui::lbl_campres_rerun] again;\
+ or press [ase::ui::lbl_camp_run] there for a new table, select a point of it and press [ase::ui::lbl_campres_rerun]"
+}
+# ISSUE 1985, PASS 2: AN INDEX FILE THAT CANNOT BE WRITTEN, found before the run.
+proc ase::ui::lbl_campres_nowrite {path k} {
+  return "ase: the table's file $path cannot be written, so point $k is not run again (how it ended\
+ could not be filed): make that file writable, then press [ase::ui::lbl_campres_rerun] again"
+}
+# ISSUE 1985, PASS 2: A POINT OF THIS SESSION'S RUN DIRECTORY THAT ANOTHER SESSION WINDOW
+# OF THIS XSCHEM RUNS AGAIN: `{k n session}` (k as the table counts), or {}. Asked
+# of core's table of what is under way, not of the index file, which names such
+# a point as stopped for the time of its run.
+proc ase::ui::campres_again_other {key} {
+  set e {}
+  catch {set e [ase::campaign_rerun_live [ase::session_state $key]]}
+  if {$e eq {} || [dict get $e session] eq $key} { return {} }
+  return [list [expr {[dict get $e idx] + 1}] [dict get $e n] [dict get $e session]]
+}
+proc ase::ui::lbl_campres_again_other {k n session} {
+  return "Point $k of $n is being run again in another session window ($session); its row reads -\
+ until the point has ended"
+}
+# The Campaign Results windows of the OTHER session windows on this session's run
+# directory are painted anew: when a point starts again (its row reads - there
+# too) and when it has ended (its result). How many were painted.
+# PASS 3: `dir` is the run directory, noted by the caller BEFORE the run: the
+# session `key` can be closed by the time the point has ended, and asked then
+# it named no directory, so the other window went on reading `is being run again`.
+proc ase::ui::campres_others_repaint {key {dir {}}} {
+  variable wins
+  if {$dir eq {}} { catch {set dir [ase::state_get [ase::session_state $key] rundir]} }
+  if {$dir eq {}} { return 0 }
+  set dir [file normalize $dir]
+  set n 0
+  foreach k [dict keys $wins] {
+    if {$k eq $key} { continue }
+    set d {}
+    catch {set d [ase::state_get [ase::session_state $k] rundir]}
+    if {$d eq {} || [file normalize $d] ne $dir} { continue }
+    if {[ase::ui::campres_win $k] eq {}} { continue }
+    catch {ase::ui::campres_refresh $k}
+    incr n
+  }
+  return $n
+}
+# ISSUE 1985: the status word a `Re-run Point` that ran nothing gives back: the one
+# that stood at the press (`tok` of ase::ui::entry_begin), over the `Running` this
+# entry put up. 1 when it wrote the word.
+proc ase::ui::campres_word_back {key tok} {
+  variable wins
+  lassign $tok w c
+  if {$w eq {} || ![dict exists $wins $key]} { return 0 }
+  set seg [dict get $wins $key].status.stat
+  if {[catch {$seg configure -text $w -background $c}]} { return 0 }
+  return 1
+}
 proc ase::ui::campres_rerun {key} {
   ## issue 1939: the one check of the four entries (ase::ui::camp_busy), so a
   ## campaign of another session and a point that is being run again refuse
@@ -30333,6 +30436,33 @@ proc ase::ui::campres_rerun {key} {
     ase::ui::campres_refused $key [ase::ui::lbl_campres_nopoint [expr {$idx + 1}] $npts $nrows] nopoint
     return {}
   }
+  ## ISSUE 1985: A ROW THE CAMPAIGN HAS, OVER A TABLE OF MORE POINTS, IS REFUSED TOO
+  ## (ase::ui::lbl_campres_larger), before anything is written or brought forward
+  if {$npts >= 0 && [string is integer -strict $idx]} {
+    set nrows 0
+    catch {set nrows [expr {[llength [ase::ui::campres_rows $key]] - 1}]}
+    if {$nrows > $npts} {
+      ase::ui::campres_refused $key [ase::ui::lbl_campres_larger [expr {$idx + 1}] $npts $nrows] larger
+      return {}
+    }
+  }
+  ## PASS 2: ...AND A TABLE THAT WAS RUN WITH OTHER AXES OR AXIS VALUES
+  ## (ase::ui::lbl_campres_other), and one whose file cannot be written
+  ## (ase::ui::lbl_campres_nowrite): both before anything is written or run
+  if {$npts >= 0 && [string is integer -strict $idx]} {
+    set oth {}
+    catch {set oth [ase::campaign_rerun_other [ase::ui::camp_sim $key] $cst]}
+    if {[llength $oth]} {
+      ase::ui::campres_refused $key [ase::ui::lbl_campres_other [expr {$idx + 1}] $oth] other
+      return {}
+    }
+    set ip {}
+    catch {set ip [ase::campaign_index_path $cst]}
+    if {$ip ne {} && [file exists $ip] && ![file writable $ip]} {
+      ase::ui::campres_refused $key [ase::ui::lbl_campres_nowrite $ip [expr {$idx + 1}]]
+      return {}
+    }
+  }
   ## ISSUE 1933: THE SAME DESIGN ROUTING `Run Campaign` DOES. This door
   ## netlists as that one does and did not route: with the pointer last over
   ## another window it re-ran nothing and said so in the Command window alone.
@@ -30355,15 +30485,29 @@ proc ase::ui::campres_rerun {key} {
   ## (ase::ui::campres_front).
   catch {ase::ui::camp_rerun_mark $key 1 $idx [expr {$npts > 0 ? $npts : $idx + 1}]}
   catch {ase::ui::campres_front $key}
+  ## ISSUE 1985: `Status: Running` WHILE THE POINT RUNS AGAIN (never `Ready` over a
+  ## run), as ase::ui::camp_run puts it up for a campaign; and the table is painted
+  ## once the index says `-` for the point (ase::campaign_rerun_dash writes it
+  ## before the simulator starts; the repaint is the first thing the wait runs).
+  ## A re-run that ran nothing gives the word of the press back below.
+  set word [ase::ui::entry_begin $key]
+  catch {ase::ui::set_status $key running}
+  set rdir {}
+  catch {set rdir [ase::state_get $st rundir]}
+  set paint [after 0 "catch {ase::ui::campres_refresh [list $key]} ; catch {ase::ui::campres_others_repaint [list $key] [list $rdir]}"]
   set res {}
   set rrc [catch {ase::campaign_rerun [ase::ui::camp_sim $key] $st $nl $idx $key} res]
+  catch {after cancel $paint}
   catch {ase::ui::camp_rerun_mark $key 0}
   catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
+  catch {ase::ui::campres_others_repaint $key $rdir}   ;# pass 2: the other windows read the result
   if {$rrc} {
+    catch {ase::ui::campres_word_back $key $word}
     ase::ui::campres_refused $key $res
     return {}
   }
   if {[dict get $res status] eq {refused}} {
+    catch {ase::ui::campres_word_back $key $word}
     ## the second pass: with the cure the refusal names, in the words
     ## `Run Campaign` says it (ase::ui::camp_refusal_text)
     set r0 [lindex [dict get $res refusals] 0]
