@@ -758,6 +758,11 @@ group V {
     foreach v [lsort -unique $names] {
         ## the capture's own answer, not a setting
         if {$v eq {fluid_case_said}} continue
+        ## issue 1989: two answers that the netlister's own Tcl leaves for the C that asked
+        ## in the same call (the short words for a device left out of a netlist; the reason a
+        ## property's Tcl failed, unset before the property is evaluated). Not settings of the
+        ## session: nothing a capture could put back would change what a move's commit does.
+        if {$v in {netlist_unworked(brief) tclpropeval2_err}} continue
         if {[lsearch -exact $fluid_case::vars $v] < 0} { lappend missing $v }
     }
     check "V1 the capture records every variable the commit code reads" $missing {}
