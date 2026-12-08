@@ -983,10 +983,12 @@ group RD {
         update
         set vecs [lmap t [traces] {lindex $t 0}]
         lappend names $vecs
-        lappend reads [near [rd_at [lindex $vecs 0] $T] $wantn 2e-3]
+        ## issue 2020: the row is SHOWN under its expression; the bar is read
+        ## under the name the legend shows for the vector
+        lappend reads [near [rd_at [label_of [lindex $vecs 0]] $T] $wantn 2e-3]
     }
-    check "RD3 an Outputs row with no name of its own, plotted by three runs in a row under the destination Replace, is one trace each time, under the same name the viewer gave it at the first run, and reads minus the column each time" \
-        [list [lsort -unique $names] [regexp {^expr[0-9]+$} [lindex $names 0]] $reads] [list [list [lindex $names 0]] 1 {ok ok ok}]
+    check "RD3 an Outputs row with no name of its own, plotted by three runs in a row under the destination Replace, is one trace each time, in the same vector the viewer named at the first run, shown under the row's expression (issue 2020), and reads minus the column each time" \
+        [list [lsort -unique $names] [regexp {^expr[0-9]+$} [lindex $names 0]] [label_of [lindex [lindex $names 0] 0]] $reads] [list [list [lindex $names 0]] 1 -vt(ramp) {ok ok ok}]
     pcall ase::session_update $::key $st0
 }
 

@@ -2176,6 +2176,47 @@ startup_quiz::add wv-made-strip-not-the-users-window {
          && [dict exists [lindex [wviewer::view_align {{} {}} [list [dict create x {-9 -8 1} y {{} {} 0} tr {{expr b name b vec b color 4}}] [dict create x {{} {} 1} y {{} {} 0} tr {{expr a name a vec a color 5}}]] {{0 1}} {1}] 1] x1]
          && ![dict exists [lindex [wviewer::view_align {{} {}} [list [dict create x {-9 -8 1} y {{} {} 0} tr {{expr b name b vec b color 4}}] [dict create x {{} {} 1} y {{} {} 0} tr {{expr a name a vec a color 5}}]] {{0 1}} {1} {} {0}] 1] x1]}
 }
+# issue 2022: a phase stands apart in single-plot mode.
+startup_quiz::add wv-phase-row-gets-its-own-strip {
+  type mc  kind howto  topic {Waveform viewer strips}
+  q   {An AC bench plots two voltages and a phase row, ph(out), with the Waveform Viewer
+       in single-plot mode. Where is the phase drawn?}
+  a   {{On a strip of its own under the voltages' strip, which reads deg}
+       {On the voltages' strip, which is stretched to hold the degrees}
+       {In a new tab of the viewer}
+       {Nowhere until you set multi-plot mode}}
+  ok  0
+  why {A phase in degrees and a magnitude share no scale: on one axis each flattens
+       the other. In single-plot mode the plot of ASE-L's rows gives the phase rows
+       one strip of their own, in deg, under the strip of the other rows, which keep
+       their scale. Phase rows alone share one strip, multi-plot mode gives every row
+       its strip, and under the destination Append the phase goes to a strip in deg
+       under the target strip.}
+  proof {[P_proc ::ase::ui::plot_apart]
+         && [P_body ::ase::ui::auto_plot {wviewer::auto_plot_strips $key [llength $rows] [ase::ui::plot_apart $exs $key]}]
+         && [P_body ::wviewer::auto_plot_strips {if {$two} { set want 2 }}]
+         && [P_body ::ase::ui::auto_plot {ase::ui::plot_apart_append $key $gis [ase::ui::plot_apart $exs $key]}]
+         && [P_proc ::wviewer::apart_site]
+         && [ase::ui::plot_apart {v(out) ph(out)}] eq {0 1}}
+}
+# issue 2020: the legend's name of a row with no name.
+startup_quiz::add wv-row-with-no-name-shows-its-expression {
+  type tf  kind myth  topic {Waveform viewer strips}
+  q   {An ASE-L output row db(vf(out)) with no name is listed as expr1 in the legend of
+       the Waveform Viewer.}
+  ok  false
+  why {A row with no name is shown in the legend under its expression, db(vf(out)),
+       so a Bode plot's two strips say which is the gain and which the phase. A name
+       that has no room in the legend's line is cut in its middle with three dots;
+       the readout bar shows it whole. A row whose name holds a blank is shown under
+       that name.}
+  proof {[P_proc ::ase::ui::plot_legend_name]
+         && [P_body ::ase::ui::auto_plot {set lbl_ [ase::ui::plot_legend_name $o]}]
+         && [P_body ::ase::ui::auto_plot {wviewer::expr_label_arm $key $lbl_}]
+         && [P_body ::wviewer::regenerate {wviewer::legend_fit $G_}]
+         && [wviewer::name_cut {vf(out)-vf(minus)} 13] eq {vf(ou...inus)}
+         && [ase::ui::plot_legend_name {expr db(vf(out)) plot 1}] eq {db(vf(out))}}
+}
 startup_quiz::add wv-axes-eight-figures {
   type tf  kind shipped  topic {Waveform viewer axes}
   q   {Inside a zoom, a field of Graph > Axes... in the Waveform Viewer shows a limit
@@ -3039,7 +3080,8 @@ startup_quiz::add ase-out-ph-column {
        reader works it out from every AC signal's real and imaginary part, and the
        row's Value reads 'wave'. For a phase that does not jump by 360 write
        phaseDegUnwrapped(vf(out)). With a transient ticked too the viewer shows the
-       transient, and the Command window says what to untick to plot the AC rows.}
+       transient: the row's Value cell reads 'no curve', and the Command window says
+       what to untick to plot the AC rows.}
   proof {[P_proc ::calc::ix_ph_tok] && [P_body ::calc::ix_lex {calc::ix_ph_tok}]
          && [P_body ::calc::et_plan {calc::et_ph_analysis}]
          && [P_body ::calc::ix_ph_tok {return [list sig "ph($net)"]}]
@@ -3054,7 +3096,8 @@ startup_quiz::add ase-out-phase-bode {
   ok  true
   why {Both rows are handed to the Waveform Viewer as the expressions it draws, and a
        strip whose waveforms share a unit carries it on its Y axis. In single-plot
-       mode both land on one strip, which then has no unit.}
+       mode the phase gets a strip of its own under the other rows' strip, so the
+       gain still reads dB and the phase deg.}
   proof {[P_body ::ase::ui::plot_map_expr {calc::ix_route $typed}]
          && [P_body ::ase::ui::plot_map_expr {return [calc::aq_strip [dict get $r rpn]]}]
          && [P_body ::wviewer::trace_yunit {if {$last eq {cph()}} { return deg }}]
@@ -3108,6 +3151,48 @@ startup_quiz::add ase-out-refused-row-says-what-to-write {
          && [lindex [ase::output_admit saves {i(@m.xm1[id])}] 0] eq {ok}
          && [ase::ui::plot_unknown_words v(c) [dict create v(a) v(a)] 0] eq {'v(c)' is not in the results of this run: tick the row's Save and run again}
          && [string match {'gain' names no vector of the results*write the row's formula instead (double-click it in the Measures tab), or untick its Plot} [ase::ui::plot_unknown_words gain [dict create v(a) v(a)] 0]]}
+}
+# issue 2020: the Value cell of a ticked row that the plot gave no curve.
+startup_quiz::add ase-out-value-cell-no-curve {
+  type mc  kind howto  topic {ASE-L outputs}
+  q   {An ASE-L output row of the AC analysis is ticked for the plot, and the Waveform
+       Viewer shows the transient. What does the row's Value cell read after the plot?}
+  a   {{no curve}
+       {wave}
+       {The row's value at the last point of the transient}
+       {Nothing: the cell is empty until the AC analysis is in view}}
+  ok  0
+  why {A ticked row that the last plot gave no curve says so where you look: its
+       Value cell reads 'no curve' instead of 'wave'. The Command window still has
+       the line that says why and what to untick. The cell reads 'wave' again at
+       the plot that draws the row; a row whose Plot box is not ticked reads 'wave'.}
+  proof {[P_body ::ase::ui::lbl_value_nocurve {return "no curve"}]
+         && [P_body ::ase::ui::value_cell {return [ase::ui::lbl_value_nocurve]}]
+         && [P_body ::ase::ui::populate {ase::ui::value_cell $key $row $results}]
+         && [P_body ::ase::ui::refresh_output_values {ase::ui::value_cell $key [lindex $rows $i] $results}]
+         && [P_body ::ase::ui::auto_plot {ase::ui::nocurve_note $key $nocv_}]}
+}
+# issue 2019: a row that adds or subtracts two AC signals.
+startup_quiz::add ase-out-ac-difference-is-of-magnitudes {
+  type tf  kind myth  topic {ASE-L outputs}
+  q   {An ASE-L output row vf(out)-vf(minus) on an AC bench is the differential signal:
+       the magnitude of out minus minus.}
+  ok  false
+  why {The Calculator has no complex value: vf(out) is the magnitude of the signal, so
+       the row is the difference of the two magnitudes. For two equal and opposite
+       signals it reads 0 where the differential signal is twice either. The row's
+       Value cell says so: 'wave |a|-|b|', '|a|+|b|' for a sum. The legend carries
+       the mark, and the Command window says it at the plot. A ratio of two AC
+       signals is right as it stands.}
+  proof {[P_body ::ase::ui::ac_mags_word {return "|a|-|b|"}]
+         && [P_body ::ase::ui::value_cell {return "wave $m"}]
+         && [ase::ui::ac_mags_word {vf(out)-vf(minus)}] eq {|a|-|b|}
+         && [ase::ui::ac_mags_word {-vf(out)+vf(minus)}] eq {|a|-|b|}
+         && [ase::ui::plot_legend_name {name vd expr vf(out)-vf(minus)}] eq {vd |a|-|b|}
+         && [P_body ::ase::ui::auto_plot {ase::ui::mags_lines $drawn_}]
+         && [ase::ui::ac_mags_word {vf(out)+vf(minus)}] eq {|a|+|b|}
+         && [ase::ui::ac_mags_word {vf(out)/vf(minus)}] eq {}
+         && [ase::ui::ac_mags_word {db(vf(out))-db(vf(minus))}] eq {}}
 }
 # The double-click grow is the Cadence profile's (`set cadence_compat 1` in its rc),
 # so this one is asked where the others above are.
@@ -3668,6 +3753,25 @@ startup_quiz::add ase-row-stays-selected-after-failed-delete {
        there is the one selected.}
   proof {[P_proc ::ase::ui::rdel_reselect]
          && [P_body ::ase::ui::rdel_go {ase::ui::rdel_reselect $key $names}]}
+}
+# issue 2021: a row the reloaded result cannot draw.
+startup_quiz::add wv-reload-says-a-row-with-no-curve {
+  type mc  kind howto  topic {ASE-L saved results}
+  q   {An AC plot shows a phase row. You select a saved transient in Results > Select and
+       press Ctrl-R in the Waveform Viewer. What happens to the phase row?}
+  a   {{Its name stays with no curve; the Command window and its Value cell say so}
+       {It is drawn from the transient's data}
+       {It is removed from the viewer for good}
+       {The reload is refused until the row is unticked}}
+  ok  0
+  why {A transient holds no phase. The reload says 'no curve after the reload' for the
+       row, with the sentence a run's own plot says of it, and does not count it among
+       the traces that show the result again. Select a result that holds an AC
+       analysis and press Ctrl-R, and the phase is drawn again; u takes the name off.}
+  proof {[P_body ::wviewer::reload {wviewer::undrawn_say $token $dead $rf $type}]
+         && [P_body ::wviewer::reload {incr back -1}]
+         && [P_body ::ase::ui::reload_undrawn {ase: no curve after the reload for}]
+         && [P_body ::ase::ui::reload_nocurve_why {then Ctrl-R}]}
 }
 startup_quiz::add ase-run-with-no-netlist-says-why-over-the-bar {
   type mc  kind howto  topic {ASE-L run directory}

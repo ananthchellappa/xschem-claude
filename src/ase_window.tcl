@@ -99,6 +99,12 @@ namespace eval ase::ui {
   # (R-OUT9).  Both are view state: neither reaches the session state.
   variable outtab;  array set outtab {}
   variable outsort; array set outsort {}
+  # nocurve(key): the ticked rows the session's last plot gave no curve (issue
+  # 2020, ase::ui::nocurve_note). View state too.
+  variable nocurve; array set nocurve {}
+  # reloadout(key): the rows the viewer's last reload took out, until its lines
+  # are said (issue 2021, ase::ui::reload_refuse)
+  variable reloadout; array set reloadout {}
   # selclear(key): suppress flag while pane_selected clears the other panes'
   # selections (the libmgr::suppress_select idiom)
   variable selclear; array set selclear {}
@@ -824,6 +830,10 @@ proc ase::ui::close {key} {
   variable outtab; variable outsort
   catch {unset outtab($key)}
   catch {unset outsort($key)}
+  variable nocurve
+  catch {unset nocurve($key)}
+  variable reloadout
+  catch {unset reloadout($key)}
   # issue 1737: the records of this window's two paned windows go; the split
   # the user left (panesplit) stays for the next window of this session.
   variable panepress; variable panearmed
@@ -3289,7 +3299,7 @@ proc ase::ui::populate {key} {
     set row [lindex $rows $i]
     $tv insert {} end -id $i -values \
       [list [ase::ui::output_display_name $row] \
-        [ase::format_value [ase::ui::output_value $row $results]] \
+        [ase::ui::value_cell $key $row $results] \
         [ase::ui::measures_by $key $i] \
         [ase::ui::chk_glyph [ase::state_get $row plot 0]] \
         [ase::ui::chk_glyph [ase::state_get $row save 0]] \
@@ -3343,8 +3353,7 @@ proc ase::ui::refresh_output_values {key} {
       continue
     }
     if {![string is integer -strict $i] || $i >= [llength $rows]} { continue }
-    catch {$tv set $i value \
-      [ase::format_value [ase::ui::output_value [lindex $rows $i] $results]]}
+    catch {$tv set $i value [ase::ui::value_cell $key [lindex $rows $i] $results]}
   }
   # R-OUT9: a sorted view re-sorts on new values; `move` keeps the selection
   if {[info exists outsort($key)] && $outsort($key)} {
@@ -24419,10 +24428,22 @@ proc ase::ui::reload_noted {key} {
 # Select (ase::ui::plot_picked). The Values are still the session's own run's,
 # so a sentence in a Value cell speaks of that run and not of the file about
 # to be read: such a row is offered.
-proc ase::ui::plot_targets {key {picked 0}} {
+# `view` (issue 2021): the analysis the plot is about to read, where that is
+# not the one the session plots: the row Results > Select noted
+# (ase::ui::auto_plot's `sim_t` at the plot button). The rows are refused for
+# THAT analysis, as the viewer will show it. Without it a phase row drawn from
+# a saved transient was handed to the viewer, which answered `unknown token`,
+# an AC row (`vf(out)`) was drawn from the transient's column of that name,
+# and a transient row was refused for the AC analysis nobody was looking at.
+# What to do is then to select a result of the row's analysis
+# (ase::ui::plot_select_cure). {} is every caller that plots what the session
+# plots: a finished run, and the plot button with nothing selected.
+proc ase::ui::plot_targets {key {picked 0} {view {}}} {
   set st [ase::session_state $key]
   set results [ase::session_getattr $key results]
   set sim_t [ase::plot_sim_type $st]
+  set own_t $sim_t
+  if {$view ni {{} op <NULL>} && $sim_t ni {op {}}} { set sim_t $view }
   set rows {}
   foreach o [ase::state_get $st outputs] {
     if {[ase::state_get $o plot 0] eq {1} && [dict exists $o expr]} {
@@ -24437,8 +24458,9 @@ proc ase::ui::plot_targets {key {picked 0}} {
     set ex [ase::state_get $o expr]
     set why [ase::ui::plot_row_refusal $ex $sim_t]
     if {$why ne {}} {
-      lappend refused [list $ex $why [ase::state_get $o name] \
-                         [ase::ui::plot_refusal_cure $st $ex $sim_t]]
+      set cure_ [ase::ui::plot_refusal_cure $st $ex $sim_t]
+      if {$sim_t ne $own_t} { set cure_ [ase::ui::plot_select_cure $ex] }
+      lappend refused [list $ex $why [ase::state_get $o name] $cure_]
       continue
     }
     set v [ase::ui::output_value $o $results]
@@ -24701,6 +24723,645 @@ proc ase::ui::plot_left_lines {left {cap 6} {each 4}} {
   return $out
 }
 
+# issue 2020: THE TICKED ROWS THE LAST PLOT OF THIS SESSION GAVE NO CURVE, by
+# the key their Value is kept under (ase::ui::output_result_key). The user's
+# card: "the row's Value cell says that the row has no curve in this view".
+# The line that says why goes to the Command window, which is under the other
+# windows after a run; where the user looks the cell read `wave` beside a
+# ticked box. The record is written by every plot (ase::ui::auto_plot: the
+# rows refused for the analysis in view, and the rows the viewer refused) and
+# by the viewer's reload (ase::ui::reload_undrawn), and read by the two places
+# that fill a Value cell (ase::ui::value_cell). It says what the LAST plot
+# did: a row reads `wave` again at the plot that draws it. `keys` is the whole
+# record; a key given twice is kept once. A change of the
+# record repaints the cells of this session's window; no status word and no
+# line over the status bar is touched.
+proc ase::ui::nocurve_note {key keys} {
+  variable nocurve
+  set was {}
+  if {[info exists nocurve($key)]} { set was $nocurve($key) }
+  set once {}
+  foreach k $keys { if {[lsearch -exact $once $k] < 0} { lappend once $k } }
+  set keys $once
+  set nocurve($key) $keys
+  if {$was ne $keys} { catch {ase::ui::refresh_output_values $key} }
+  return {}
+}
+# issue 2021: DOES A WAVEFORM OF THE VIEWER BELONG TO THE OUTPUT ROW `row`?
+# `tex` is the text the waveform draws (a column's name or a postfix
+# expression), `label` the name its legend shows (wviewer::trace_label), `own`
+# 1 where it carries ASE-L's mark. Asked at the viewer's reload, WHATEVER
+# brought the waveform into the viewer: a plot of this session, a state read
+# back from disk, the viewer's own state file. So nothing of it hangs on what
+# this session plotted:
+#   the row is ticked for the plot and hands the viewer this text
+#   (ase::ui::plot_map_expr); AND
+#   the waveform is shown under the row's own name; or, for a waveform with
+#   ASE-L's mark, under the name the plot gives a row with none: its
+#   expression, with its mark (ase::ui::plot_legend_name), or the signal's
+#   own name for a row that is one signal.
+# Two rows can hand the viewer one same text (`vf(lp)` and `vt(lp)` are both
+# `v(lp)` there): named, they are told apart by the name; with no name the
+# waveform is both rows', and the caller asks which of them the analysis in
+# view can draw. A waveform WITHOUT the mark is a row's only under the row's
+# own name: a state saved before the mark existed holds the rows' waveforms
+# so, and what the user plotted by hand has no row's name and stays the
+# user's. No Tk.
+proc ase::ui::row_owns {row tex label own} {
+  if {[ase::state_get $row plot 0] ne {1} || ![dict exists $row expr]} { return 0 }
+  # (the text a row hands the viewer is worked out once for an expression:
+  # every waveform is asked against every ticked row at a reload)
+  variable rowtext
+  set e [ase::state_get $row expr]
+  if {![info exists rowtext($e)]} {
+    if {[array size rowtext] > 4000} { array unset rowtext }
+    set rowtext($e) {}
+    catch {set rowtext($e) [ase::ui::plot_map_expr $e]}
+  }
+  set m $rowtext($e)
+  if {$m eq {} || $m ne $tex} { return 0 }
+  set nm [ase::state_get $row name]
+  set legal [regexp {^[A-Za-z_][A-Za-z0-9_]*$} $nm]
+  if {$legal && $label eq $nm} { return 1 }
+  if {$own ne {1}} { return 0 }
+  set lbl {}
+  catch {set lbl [ase::ui::plot_legend_name $row]}
+  if {$lbl ne {} && $label eq $lbl} { return 1 }
+  if {!$legal && $label eq $tex} { return 1 }
+  return 0
+}
+proc ase::ui::nocurve_rows {key} {
+  variable nocurve
+  if {[info exists nocurve($key)]} { return $nocurve($key) }
+  return {}
+}
+proc ase::ui::lbl_value_nocurve {} { return "no curve" }
+
+# WHAT THE VALUE CELL OF AN OUTPUT ROW SHOWS (the populate and the refresh
+# shape, once): the row's Value as it is formatted, and two words where the
+# user looks, neither of which changes the Value itself (the sort, the plot's
+# rules and every reader of the session's results see the Value):
+#   issue 2020  a ticked row whose Value is `wave` and that the last plot gave
+#               no curve reads `no curve` (ase::ui::nocurve_note);
+#   issue 2019  a row that adds or subtracts two AC signals says what it holds:
+#               `wave |a|-|b|`, and the same signs after a measurement's
+#               figure (ase::ui::ac_mags_word).
+# The words are short on purpose: the Value column is about thirteen
+# characters wide in a session window of the default size, and a cell cuts
+# what does not fit. No Tk.
+proc ase::ui::value_cell {key row results} {
+  set v [ase::ui::output_value $row $results]
+  set t [string trim $v]
+  if {$t eq {}} { return [ase::format_value $v] }
+  set ex [ase::state_get $row expr]
+  if {$t eq {wave}} {
+    if {[ase::state_get $row plot 0] eq {1}
+        && [lsearch -exact [ase::ui::nocurve_rows $key] [ase::ui::output_result_key $row]] >= 0} {
+      return [ase::ui::lbl_value_nocurve]
+    }
+    set m {}
+    catch {set m [ase::ui::ac_mags_word $ex]}
+    if {$m ne {}} { return "wave $m" }
+    return [ase::format_value $v]
+  }
+  if {[ase::ui::value_rank $v] == 0} {
+    set m {}
+    catch {set m [ase::ui::ac_mags_word $ex]}
+    if {$m ne {}} { return "[ase::format_value $v] $m" }
+  }
+  return [ase::format_value $v]
+}
+
+# issue 2019: DOES THE ROW ADD OR SUBTRACT TWO AC SIGNALS? The user's card:
+# "A row that adds or subtracts two AC signals says where you look what it is
+# (the difference of the magnitudes), so that no differential gain is read from
+# it by mistake". The Calculator has no complex value: `vf(out)` is the
+# magnitude of the signal, one real curve, so `vf(out)-vf(minus)` is the
+# difference of the two magnitudes and not the magnitude of the difference
+# (on a deck whose `minus` is the inverted `out` it reads 0 where the
+# differential signal is 2). Nothing of what the row computes is changed here.
+# -> {} for a row that does neither, else what it holds, in the signs a
+# designer writes a magnitude with: `|a|-|b|` (the difference of the
+# magnitudes), `|a|+|b|` (their sum), or the two signs in one for a row that
+# does both. PURE.
+#
+# WHAT COUNTS (ase::ui::ac_sum_scan). An AC signal is a qualified token of the
+# AC analysis (`vf(net)`, `if(dev)`; calc::aq_analysis), also multiplied or
+# divided by anything, in parentheses, or with a sign. A `+` or `-` with such a
+# signal on BOTH sides is named. What a function returns is a figure of its
+# own and is not a signal: `db(vf(a))-db(vf(b))` is the dB of the ratio and
+# `ph(a)-ph(b)` the phase between the two, both right as they stand, and
+# `mag(vf(a))-mag(vf(b))` says itself what it is. The arguments of a function
+# are looked into, so `db(vf(a)-vf(b))` and `value(vf(a)-vf(b),1k)` are named.
+# A signal and a number (`1+vf(loop)`) is not named: the card names two
+# signals.
+proc ase::ui::ac_mags_word {ex} {
+  set ops [lindex [ase::ui::ac_sum_scan $ex] 1]
+  if {![llength $ops]} { return {} }
+  set minus [expr {[lsearch -exact $ops -] >= 0}]
+  set plus [expr {[lsearch -exact $ops +] >= 0}]
+  if {$minus && $plus} { return "|a|\u00b1|b|" }
+  if {$minus} { return "|a|-|b|" }
+  return "|a|+|b|"
+}
+# PURE: infix `text` -> {sig ops sign}: `sig` 1 when the text stands for an AC
+# signal; `ops` one `+` or `-` for each AC signal after the first at one
+# level, at any depth: `+` where it stands with the SAME sign as the signal
+# before it (their magnitudes are added), `-` where the signs differ (they are
+# subtracted); `sign` 1 or -1, the sign the first AC signal stands with (for
+# the text that holds this one in parentheses). The text is cut at its
+# top-level `+` and `-` into terms and each term at its `*` and `/` into
+# factors; a sign after an operator or an opening parenthesis is the term's
+# own and is counted into its sign with the operator before it, so
+# `-vf(a)+vf(b)` and `vf(a)+-vf(b)` are differences and `vf(a)--vf(b)` and
+# `-vf(a)-vf(b)` sums. The sign of an exponent (`1e-3`) cuts nothing. A
+# negative number in parentheses (`(-2)*vf(a)`) is not read as a sign.
+proc ase::ui::ac_sum_scan {text {depth 0}} {
+  if {$depth > 40} { return {0 {} 1} }
+  set s [string trim $text]
+  set terms {} ; set tops {} ; set cur {} ; set d 0 ; set q 0 ; set prev {}
+  set n [string length $s]
+  for {set i 0} {$i < $n} {incr i} {
+    set c [string index $s $i]
+    if {$c eq "\""} { set q [expr {!$q}] ; append cur $c ; set prev $c ; continue }
+    if {$q} { append cur $c ; continue }
+    if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
+    if {$d == 0 && ($c eq "+" || $c eq "-") && $prev ne {}
+        && [string first $prev "+-*/^(,<>=?:!&|"] < 0
+        && ![regexp {(^|[^A-Za-z0-9_.])[0-9][0-9.]*[eE]$} [string trimright $cur]]} {
+      lappend terms $cur ; lappend tops $c ; set cur {} ; set prev {}
+      continue
+    }
+    append cur $c
+    if {![string is space $c]} { set prev $c }
+  }
+  lappend terms $cur
+  set ops {} ; set sig 0 ; set ti -1 ; set firstsign 1 ; set lastsign 1
+  foreach term $terms {
+    incr ti
+    # the factors of the term
+    set fs {} ; set cur {} ; set d 0 ; set q 0
+    set m [string length $term]
+    for {set i 0} {$i < $m} {incr i} {
+      set c [string index $term $i]
+      if {$c eq "\""} { set q [expr {!$q}] ; append cur $c ; continue }
+      if {$q} { append cur $c ; continue }
+      if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
+      if {$d == 0 && ($c eq "*" || $c eq "/")} {
+        if {$c eq "*" && [string index $term [expr {$i + 1}]] eq "*"} {
+          append cur "^" ; incr i ; continue
+        }
+        lappend fs $cur ; set cur {} ; continue
+      }
+      append cur $c
+    }
+    lappend fs $cur
+    set tsig 0
+    set tsign 1
+    foreach f $fs {
+      lassign [ase::ui::ac_factor_scan $f $depth] fsig fops fsign
+      if {$fsig} { set tsig 1 }
+      if {$fsign eq {-1}} { set tsign [expr {-$tsign}] }
+      foreach o $fops { lappend ops $o }
+    }
+    # the sign the term stands with: the operator before it and the signs it
+    # carries itself (`-vf(a)+vf(b)` is a difference, `vf(a)--vf(b)` a sum)
+    if {$ti > 0 && [lindex $tops [expr {$ti - 1}]] eq {-}} { set tsign [expr {-$tsign}] }
+    if {$tsig} {
+      if {$sig} { lappend ops [expr {$tsign == $lastsign ? {+} : {-}}] } else { set firstsign $tsign }
+      set lastsign $tsign
+      set sig 1
+    }
+  }
+  return [list $sig $ops $firstsign]
+}
+# PURE: one factor of ase::ui::ac_sum_scan -> {sig ops sign}: `sign` -1 where
+# the factor carries an odd number of minus signs of its own, counted with
+# the sign of what it holds in parentheses.
+proc ase::ui::ac_factor_scan {f depth} {
+  set f [string trim $f]
+  set sign 1
+  while {[string index $f 0] in {+ -}} {
+    if {[string index $f 0] eq {-}} { set sign [expr {-$sign}] }
+    set f [string trim [string range $f 1 end]]
+  }
+  # a power: the base says what the factor is
+  set d 0
+  set n [string length $f]
+  for {set i 0} {$i < $n} {incr i} {
+    set c [string index $f $i]
+    if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
+    if {$d == 0 && $c eq "^"} { set f [string trim [string range $f 0 [expr {$i - 1}]]] ; break }
+  }
+  if {$f eq {}} { return [list 0 {} $sign] }
+  if {![regexp {^([A-Za-z_][A-Za-z0-9_]*)?\s*\((.*)\)$} $f -> fn inner]} { return [list 0 {} $sign] }
+  # the first parenthesis has to close at the end of the text
+  set d 0 ; set n [string length $f] ; set i0 [string first ( $f]
+  for {set i $i0} {$i < $n} {incr i} {
+    set c [string index $f $i]
+    if {$c eq "("} { incr d } elseif {$c eq ")"} {
+      incr d -1
+      if {$d == 0 && $i != $n - 1} { return [list 0 {} $sign] }
+    }
+  }
+  if {$fn eq {}} {
+    lassign [ase::ui::ac_sum_scan $inner [expr {$depth + 1}]] gsig gops gsign
+    if {$gsign eq {-1}} { set sign [expr {-$sign}] }
+    return [list $gsig $gops $sign]
+  }
+  set an {}
+  if {[info commands ::calc::aq_analysis] ne {}} {
+    catch {set an [calc::aq_analysis [string tolower $fn]]}
+  } elseif {[string tolower $fn] in {vf if}} { set an ac }
+  if {$an eq {ac}} { return [list 1 {} $sign] }
+  # a function: each argument is looked into, and what it returns is no signal
+  set ops {} ; set cur {} ; set d 0 ; set q 0
+  set args_ {}
+  set n [string length $inner]
+  for {set i 0} {$i < $n} {incr i} {
+    set c [string index $inner $i]
+    if {$c eq "\""} { set q [expr {!$q}] ; append cur $c ; continue }
+    if {$q} { append cur $c ; continue }
+    if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
+    if {$d == 0 && $c eq ","} { lappend args_ $cur ; set cur {} ; continue }
+    append cur $c
+  }
+  lappend args_ $cur
+  foreach a $args_ {
+    foreach o [lindex [ase::ui::ac_sum_scan $a [expr {$depth + 1}]] 1] { lappend ops $o }
+  }
+  return [list 0 $ops $sign]
+}
+
+# issue 2020: THE NAME THE LEGEND OF THE WAVEFORMS WINDOW SHOWS FOR A ROW, where
+# it is not the name of the row's vector; {} for a row that keeps that name.
+# The user's card: "A row with no name shows its expression in the legend"
+# (the two strips of a Bode plot were titled `expr1` and `expr2`, which does
+# not say which is the gain and which the phase). The row's name where it has
+# one that cannot name a vector (a name with a blank or a sign in it: its row
+# was `expr<N>` too), else its expression as typed, WHOLE: the viewer cuts a
+# name to the room the legend's line has for it, in its middle
+# (wviewer::legend_fit), and shows the whole name on its readout bar.
+#
+# issue 2019: a row that adds or subtracts two AC signals carries the short
+# mark of its Value cell after its name, `|a|-|b|` (ase::ui::ac_mags_word; the
+# two signs in one are written `+-` here, in plain letters for the legend's
+# text). A row with a plain name carries it too: `vd |a|-|b|`. The curve is
+# the difference of the magnitudes, and the legend titled it with the
+# expression of the difference of the signals.
+#
+# A text with a quote, a semicolon or a backslash cannot be carried in a
+# strip's `node` token: such a row keeps the viewer's own name
+# (wviewer::add_trace). PURE.
+proc ase::ui::plot_legend_name {row} {
+  set nm {}
+  if {[dict exists $row name]} { set nm [string trim [dict get $row name]] }
+  set e [string trim [ase::state_get $row expr]]
+  set mark {}
+  catch {set mark [string map [list \u00b1 +-] [ase::ui::ac_mags_word $e]]}
+  set plain [regexp {^[A-Za-z_][A-Za-z0-9_]*$} $nm]
+  if {$plain && $mark eq {}} { return {} }
+  set base [expr {$nm ne {} ? $nm : $e}]
+  if {$mark ne {}} { return "$base $mark" }
+  return $base
+}
+# issue 2019: THE LINES THE COMMAND WINDOW IS TOLD AT A PLOT about the rows
+# drawn that add or subtract two AC signals (`rows`: the rows this plot put a
+# waveform in the viewer for). The user's card: "A row that adds or subtracts
+# two AC signals says where you look what it is (the difference of the
+# magnitudes), so that no differential gain is read from it by mistake". The
+# Value cell and the legend carry the short mark; the whole sentence stood
+# nowhere. One line a row, once per plot, the row named as the plot's other
+# lines name one; NO FLOOD: after four rows one last line counts the rest. PURE.
+proc ase::ui::mags_lines {rows {each 4}} {
+  set out {}
+  set rest 0
+  foreach o $rows {
+    set ex [ase::state_get $o expr]
+    set m {}
+    catch {set m [ase::ui::ac_mags_word $ex]}
+    if {$m eq {}} { continue }
+    if {[llength $out] >= $each} { incr rest ; continue }
+    set nm [ase::state_get $o name]
+    set who "'$ex'"
+    if {$nm ne {} && $nm ne $ex} { set who "'$nm' ($ex)" }
+    set mk [string map [list \u00b1 +-] $m]
+    switch -exact -- $mk {
+      {|a|-|b|} { set what "the difference of the two magnitudes, $mk, not of the two signals: do not read a differential gain from it" }
+      {|a|+|b|} { set what "the sum of the two magnitudes, $mk, not of the two signals: do not read the gain of their sum from it" }
+      default   { set what "sums and differences of magnitudes, $mk, not of the signals: do not read the gain of their sum or difference from it" }
+    }
+    lappend out "ase: $who is $what"
+  }
+  if {$rest == 1} {
+    lappend out "ase: 1 more plotted row adds or subtracts the magnitudes of AC signals; its Value cell says which"
+  } elseif {$rest > 1} {
+    lappend out "ase: $rest more plotted rows add or subtract the magnitudes of AC signals; the Value cell of each says which"
+  }
+  return $out
+}
+
+# issue 2022: WHICH ROWS OF A PLOT STAND APART IN SINGLE-PLOT MODE: one 0 or 1
+# for each text the viewer is handed, 1 for a phase (the viewer's own rule of
+# what reads `deg`, wviewer::trace_yunit). A phase in degrees and a magnitude
+# share no scale: the phase rows get a strip of their own under the other
+# rows' strip (wviewer::auto_plot_strips), which then reads `deg`, and the
+# bench's other curves keep their scale. PURE with no `key`. With the session's
+# key the viewer is asked whether the data in view can draw the text
+# (wviewer::drawable): a phase it cannot draw is not marked, so that no strip
+# is readied for a row the viewer is about to refuse (it stayed, empty).
+proc ase::ui::plot_apart {exs {key {}}} {
+  set out {}
+  foreach ex $exs {
+    set u {}
+    catch {set u [wviewer::trace_yunit $ex]}
+    set m [expr {$u eq {deg} ? 1 : 0}]
+    if {$m && $key ne {}} {
+      set can 1
+      catch {set can [wviewer::drawable $key $ex]}
+      if {$can eq {0}} { set m 0 }
+    }
+    lappend out $m
+  }
+  return $out
+}
+
+# issue 2022: THE STRIPS OF A BATCH UNDER THE DESTINATION APPEND, with the
+# phase rows apart. `gis` is the viewer's own answer (wviewer::plot_sites: in
+# single-plot mode every row in the target strip), `apart` the rows' marks
+# (ase::ui::plot_apart). In single-plot mode the rows marked 1 go to the strip
+# wviewer::apart_site answers for the strip they were headed for: that strip
+# where it is empty or reads `deg`, a strip of its subwindow that reads `deg`
+# (the phase's strip of an earlier plot), else a new strip right under it. The
+# other rows land where the viewer said, as before. Multi-plot mode, and a
+# batch with no phase, are the viewer's answer untouched. No Tk.
+proc ase::ui::plot_apart_append {key gis apart} {
+  if {[llength $apart] != [llength $gis] || [lsearch -exact $apart 1] < 0} { return $gis }
+  if {[wviewer::plot_mode $key] eq {multi}} { return $gis }
+  set g [lindex $gis [lsearch -exact $apart 1]]
+  set site [wviewer::apart_site $key $g]
+  if {$site eq $g} { return $gis }
+  set out {}
+  foreach gi $gis a $apart { lappend out [expr {$a eq {1} ? $site : $gi}] }
+  return $out
+}
+
+# issue 2021: THE VIEWER'S RELOAD HAS READ A RESULT (Ctrl-R, File > Reload;
+# wviewer::reload asks here when it has read). `type` is the analysis now in
+# view; `dead` the waveforms that follow the result and that it holds no data
+# for (wviewer::undrawn: {strip vector label is-an-expression ASE-L's-own
+# text}). The user's card: "at Ctrl-R a row that the result cannot draw is
+# said, as a run's own plot says it, and is not counted". A phase row drawn
+# from an AC run kept its name in the legend, with no curve, after Results >
+# Select of a saved transient and Ctrl-R, and nothing said so.
+#
+# The session's ticked rows are matched to ASE-L's own waveforms by the text
+# the viewer was handed for the row (ase::ui::plot_map_expr). For each such
+# row with no curve one line names the row as the plot's lines name it, with
+# the sentence a run's own plot refuses it with where the analysis in view is
+# why (ase::ui::plot_row_refusal), and what brings the curve back at this
+# door. NO FLOOD: rows with one same sentence share a line that names the
+# first four and counts the rest. An expression the viewer could not compute
+# again has been told of by the load itself (wviewer::expr_remake), so no
+# second line is said of it. The Value cells follow (ase::ui::nocurve_note):
+# a row whose waveform has no curve now reads `no curve`, one
+# whose waveform draws again reads `wave`, and a row the last plot left out
+# stays as it was (a reload adds no waveform).
+# -> the entries of `dead` that are not a row of this session, for the viewer
+# to speak of.
+proc ase::ui::reload_undrawn {key type dead} {
+  if {[catch {ase::session_exists $key} ok] || !$ok} { return $dead }
+  set st [ase::session_state $key]
+  # a waveform is a row's by its text AND the name it is shown under
+  # (ase::ui::row_owns): a row the plot left out is not taken for another
+  # row's waveform of the same text
+  set ticked {}
+  foreach o [ase::state_get $st outputs] {
+    if {[ase::state_get $o plot 0] eq {1} && [dict exists $o expr]} { lappend ticked $o }
+  }
+  set rest {}
+  set by [dict create]
+  set deadkeys {}
+  # the rows this reload took out of the viewer (ase::ui::reload_refuse): each
+  # with the plot's own sentence and what plots it again
+  variable reloadout
+  if {[info exists reloadout($key)]} {
+    foreach e $reloadout($key) {
+      lassign $e k who why
+      if {[lsearch -exact $deadkeys $k] < 0} { lappend deadkeys $k }
+      if {$who ne {}} { dict lappend by $why $who }
+    }
+    unset reloadout($key)
+  }
+  foreach d $dead {
+    lassign $d gi vec label isexpr own tex
+    set mine {}
+    foreach o $ticked { if {[ase::ui::row_owns $o $tex $label $own]} { lappend mine $o } }
+    if {![llength $mine]} { lappend rest $d ; continue }
+    foreach o $mine {
+      set k [ase::ui::output_result_key $o]
+      if {[lsearch -exact $deadkeys $k] >= 0} { continue }
+      lappend deadkeys $k
+      if {$isexpr} { continue }
+      set rex [ase::state_get $o expr]
+      set nm [ase::state_get $o name]
+      set who "'$rex'"
+      if {$nm ne {} && $nm ne $rex} { set who "'$nm' ($rex)" }
+      dict lappend by [ase::ui::reload_nocurve_why $rex $type $vec] $who
+    }
+  }
+  # the Value cells: what has a curve now, what has none
+  set live {}
+  catch {
+    foreach G [wviewer::all_graphs $key] {
+      foreach tr [wviewer::dget $G traces {}] {
+        if {[catch {dict size $tr}] || [wviewer::dget $tr vec {}] eq {}} { continue }
+        set tex [wviewer::dget $tr expr {}]
+        set lab [wviewer::trace_label $tr]
+        set own [wviewer::dget $tr byase 0]
+        foreach o $ticked {
+          if {![ase::ui::row_owns $o $tex $lab $own]} { continue }
+          # a row the analysis in view refuses has no curve under a waveform
+          # that stays for another row of the same text
+          set no {}
+          catch {set no [ase::ui::plot_row_refusal [ase::state_get $o expr] $type]}
+          if {$no ne {}} { continue }
+          set k [ase::ui::output_result_key $o]
+          if {[lsearch -exact $deadkeys $k] < 0} { lappend live $k }
+        }
+      }
+    }
+  }
+  set keep {}
+  foreach k [ase::ui::nocurve_rows $key] {
+    if {[lsearch -exact $live $k] < 0 && [lsearch -exact $keep $k] < 0} { lappend keep $k }
+  }
+  foreach k $deadkeys {
+    if {[lsearch -exact $keep $k] < 0} { lappend keep $k }
+  }
+  catch {ase::ui::nocurve_note $key $keep}
+  dict for {why whos} $by {
+    set n [llength $whos]
+    if {$n > 5} {
+      set whos "[join [lrange $whos 0 3] {, }] and [expr {$n - 4}] more ticked rows"
+    } else {
+      set whos [join $whos {, }]
+    }
+    catch {::ase::echo "ase: no curve after the reload for $whos: $why" error}
+  }
+  return $rest
+}
+# issue 2021: AT THE VIEWER'S RELOAD, THE ROWS QUALIFIED FOR AN ANALYSIS THAT
+# IS NOT THE ONE NOW IN VIEW ARE NOT DRAWN FROM IT (wviewer::reload asks here
+# right after its read, before it counts and speaks). A row `vf(lp)` drawn
+# from an AC run hands the viewer `v(lp)`; brought to a transient by Ctrl-R,
+# that waveform was drawn from the transient's `v(lp)` under the AC row's
+# name, and counted among the traces that show the result again (and a
+# transient row the other way round read the AC magnitude). A run's own plot
+# refuses such a row (ase::ui::plot_row_refusal), and so does the plot button
+# after Results > Select. Here the row's waveform is taken out of the viewer,
+# as those plots leave it out: ASE-L's own waveform of that text and name, in
+# the tab shown. The row is noted for ase::ui::reload_undrawn, which says its
+# line after the reload's own and brings its Value cell along; what plots it
+# again is the plot button on a result of its analysis
+# (ase::ui::plot_select_cure), because a reload adds no waveform.
+#
+# WHICH WAVEFORM IS A ROW'S is asked of the viewer as it stands
+# (ase::ui::row_owns), not of a record of this session's plots: a viewer read
+# back from a saved state, or by Session > Load State, holds the rows'
+# waveforms and no plot of this session made them. A waveform that two rows
+# with no name share (`vf(lp)` and `vt(lp)`) stays where the analysis in view
+# can draw one of them; the other then reads `no curve`. A waveform the user
+# plotted by hand is no row's and stays.
+#
+# NOT taken out: a row that names no analysis (`lp` follows the result in
+# view, as before); a row the data in view cannot draw anyway (a phase under
+# a transient: its name stays for the reload that draws it again, and it is
+# said as before); an expression, which the viewer computes again or tells of
+# by itself (wviewer::expr_remake).
+# -> the waveforms taken out, `{strip vector}` each (wviewer::held_keys'
+# shape), for the reload's count.
+proc ase::ui::reload_refuse {key type} {
+  variable reloadout
+  catch {unset reloadout($key)}
+  if {[catch {ase::session_exists $key} ok] || !$ok} { return {} }
+  set ticked {}
+  foreach o [ase::state_get [ase::session_state $key] outputs] {
+    if {[ase::state_get $o plot 0] eq {1} && [dict exists $o expr]} { lappend ticked $o }
+  }
+  if {![llength $ticked]} { return {} }
+  set gs [dict get [wviewer::layout_for $key] graphs]
+  set delt [dict create]
+  set took {}
+  set outrows {}
+  set seen {}
+  set gi -1
+  foreach G $gs {
+    incr gi
+    set ti -1
+    foreach tr [wviewer::dget $G traces {}] {
+      incr ti
+      if {[catch {dict size $tr}] || [dict exists $tr rawfile]} { continue }
+      set tex [wviewer::dget $tr expr {}]
+      if {[wviewer::dget $tr vec {}] eq {} || [llength [regexp -all -inline {\S+} $tex]] != 1} { continue }
+      set lab [wviewer::trace_label $tr]
+      set own [wviewer::dget $tr byase 0]
+      # the rows this waveform is, and which of them the analysis in view refuses
+      set mine {}
+      set stays 0
+      foreach o $ticked {
+        if {![ase::ui::row_owns $o $tex $lab $own]} { continue }
+        set why {}
+        catch {set why [ase::ui::plot_row_refusal [ase::state_get $o expr] $type]}
+        if {$why eq {}} { set stays 1 } else { lappend mine [list $o $why] }
+      }
+      if {![llength $mine]} { continue }
+      set can 1
+      catch {set can [wviewer::drawable $key $tex]}
+      if {$can eq {0}} { continue }
+      if {!$stays} {
+        dict lappend delt $gi $ti
+        lappend took [list $gi [wviewer::dget $tr vec {}]]
+      }
+      foreach e $mine {
+        lassign $e o why
+        set k [ase::ui::output_result_key $o]
+        if {[lsearch -exact $seen $k] >= 0} { continue }
+        lappend seen $k
+        if {$stays} {
+          # the waveform stays for another row of the same text: this row
+          # has no curve under it, and its cell says so
+          lappend outrows [list $k {} {}]
+          continue
+        }
+        set ex [ase::state_get $o expr]
+        set who "'$ex'"
+        set rn [ase::state_get $o name]
+        if {$rn ne {} && $rn ne $ex} { set who "'$rn' ($ex)" }
+        set cure [ase::ui::plot_select_cure $ex]
+        lappend outrows [list $k $who [expr {$cure ne {} ? "$why; $cure" : $why}]]
+      }
+    }
+  }
+  if {[llength $outrows]} { set reloadout($key) $outrows }
+  if {![llength $took]} { return {} }
+  wviewer::traces_drop $key $delt
+  return $took
+}
+
+# issue 2021: why a row has no curve after a reload, and what brings it back,
+# as one clause pair. Where the analysis in view is why, the sentence is the
+# one a run's own plot refuses the row with, and the curve comes back when a
+# result's analysis of the row's kind is in view: selected in Results >
+# Select, then Ctrl-R. Where the result merely does not hold the signal, that
+# is said. `vec` is the vector the waveform reads. No Tk.
+proc ase::ui::reload_nocurve_why {ex type vec} {
+  set why {}
+  catch {set why [ase::ui::plot_row_refusal $ex $type]}
+  if {$why eq {}} {
+    return "the result in view holds no '$vec'; it draws again when the viewer shows a result that holds it"
+  }
+  set want [ase::ui::row_analysis $ex]
+  if {$want in {{} op}} { return $why }
+  return "$why; it draws again when the viewer shows [ase::ui::an_article [calc::analysis_word $want]] analysis: Results > Select of a result that holds one, then Ctrl-R"
+}
+# THE ONE ANALYSIS A ROW READS: the analysis of its qualifiers (`vf()` reads
+# AC, `vt()` the transient), or AC for a row that reads a phase column and
+# names none; {} for a row that names none or two. No Tk.
+proc ase::ui::row_analysis {ex} {
+  set want {}
+  set two 0
+  catch {
+    foreach id [calc::aq_ids $ex] {
+      set a [calc::aq_analysis $id]
+      if {$want eq {}} { set want $a } elseif {$a ne $want} { set two 1 }
+    }
+  }
+  if {$two} { return {} }
+  if {$want eq {}} {
+    catch {
+      if {[calc::ix_ph_reads [dict get [calc::ix_route [string trim $ex]] rpn]]} { set want ac }
+    }
+  }
+  return $want
+}
+# issue 2021: WHAT TO DO SO THAT A ROW REFUSED AT THE PLOT BUTTON IS PLOTTED,
+# where the analysis in view is the one of a result chosen in Results > Select
+# (ase::ui::plot_targets' `view`): a result of the row's own analysis has to be
+# selected. A clause, as ase::ui::plot_refusal_cure's; {} for a row that reads
+# no one analysis, and for the operating point, which has no waveform. No Tk.
+proc ase::ui::plot_select_cure {ex} {
+  set want [ase::ui::row_analysis $ex]
+  if {$want in {{} op}} { return {} }
+  set word [calc::analysis_word $want]
+  return "select a result that holds [ase::ui::an_article $word] analysis in Results > Select and press ~ to plot the $word rows"
+}
+# `an AC`, `a transient`, `a DC sweep`: the analysis's word with its article.
+proc ase::ui::an_article {word} {
+  if {[string index $word 0] in {A a E e I i O o}} { return "an $word" }
+  return "a $word"
+}
+
 # Ctrl-click on `~` (ase_l.md R-OUT16, user 2026-10-15): "only evaluate and
 # display measures, not do any plotting action". The first half of
 # plot_outputs, and the whole of it up to the plot: every row re-evaluated from
@@ -24778,7 +25439,13 @@ proc ase::ui::plot_outputs {key} {
     catch {ase::quiet [list ase::ui::results_refill $key]}
   }
   set sim_t [ase::plot_sim_type [ase::session_state $key]]
-  set t [ase::ui::plot_targets $key [expr {$pf ne {}}]]
+  ## issue 2021: the rows as the plot below will take them: refused for the
+  ## analysis of the row Results > Select noted, where there is one
+  ## (ase::ui::auto_plot reads it the same way)
+  set view_ {}
+  lassign [ase::ui::rsel_noted $key] vp_ vt_
+  if {$vp_ ne {} && $vt_ ni {{} op <NULL>}} { set view_ $vt_ }
+  set t [ase::ui::plot_targets $key [expr {$pf ne {}}] $view_]
   ## issue 1986: not said either where a ticked row is left out for its Value:
   ## ase::ui::auto_plot names that row, and "none is ticked" would be untrue
   if {$sim_t ni {op {}} && ![llength [dict get $t rows]]
@@ -24935,7 +25602,8 @@ proc ase::ui::auto_plot {key {why user}} {
   # Before the viewer opens, so the sentence is said even where it cannot; a
   # run whose every plot row is refused empties the auto graph like one with
   # none.
-  set t [ase::ui::plot_targets $key [expr {$pf ne {}}]]
+  ## (issue 2021: for the analysis this plot reads, `sim_t`)
+  set t [ase::ui::plot_targets $key [expr {$pf ne {}}] $sim_t]
   foreach r [dict get $t refused] {
     lassign $r ex why rname rcure
     catch {::ase::echo [ase::ui::plot_refused_line $ex $why $rname $rcure] error}
@@ -24944,8 +25612,21 @@ proc ase::ui::auto_plot {key {why user}} {
   foreach line [ase::ui::plot_left_lines [dict get $t left]] {
     catch {::ase::echo $line error}
   }
+  ## issue 2020: the rows refused for the analysis in view have no curve in
+  ## this plot, and their Value cells say so (ase::ui::nocurve_note). They
+  ## join the record now, where their lines are said; the record is written
+  ## whole where the plot is made (below: with no row to draw, and once the
+  ## rows are in), so a press that leaves the viewer as it was (a campaign's
+  ## point waited for, a load that read nothing) takes no row off it
+  set nocv_ {}
+  foreach r [dict get $t refused] {
+    lappend nocv_ [expr {[lindex $r 2] ne {} ? [lindex $r 2] : [lindex $r 0]}]
+  }
+  catch {ase::ui::nocurve_note $key [concat [ase::ui::nocurve_rows $key] $nocv_]}
+  set plt_ [dict create]
   set rows [dict get $t rows]
   if {![llength $rows]} {
+    catch {ase::ui::nocurve_note $key $nocv_}
     if {[wviewer::window_for $key] eq {}} { return }
     if {$dest eq {replace}} {
       set gs [dict get [wviewer::layout_for $key] graphs]
@@ -25129,13 +25810,18 @@ proc ase::ui::auto_plot {key {why user}} {
     # the viewer's own append rule, in the target subwindow; ASE's batch may
     # land in an auto strip (autook)
     set gis [dict get [wviewer::plot_sites $key [llength $rows] append 1] targets]
+    # issue 2022: in single-plot mode the phase rows do not join the strip of
+    # the other curves under Append either (ase::ui::plot_apart_append)
+    catch {set gis [ase::ui::plot_apart_append $key $gis [ase::ui::plot_apart $exs $key]]}
   } else {
     # R-OUT14: the viewer's plot mode decides the strips -- one auto strip in
     # single-plot, one per row in multi-plot (wviewer::auto_plot_strips), in the
     # target subwindow. Every auto strip there is cleared first, so a second run
     # or `~` still REPLACES the previous auto-plot. The issue-0194 fold was
     # taken by attach_raw just above.
-    set gis [wviewer::auto_plot_strips $key [llength $rows]]
+    # issue 2022: in single-plot mode the phase rows get a strip of their own
+    # (ase::ui::plot_apart), so the other rows keep their scale
+    set gis [wviewer::auto_plot_strips $key [llength $rows] [ase::ui::plot_apart $exs $key]]
   }
   # reflect the clear even if every add fails. It CARRIES every strip as it
   # shows (issue 1733 review): attach_raw, clear_subwin and new_subwin each
@@ -25149,11 +25835,21 @@ proc ase::ui::auto_plot {key {why user}} {
     incr ei
     set nm [ase::state_get $o name]
     if {![regexp {^[A-Za-z_][A-Za-z0-9_]*$} $nm]} { set nm {} }
+    # issue 2020: a row with no name that can name a vector is an expression
+    # trace the viewer would call expr<N>. It is shown in the legend under
+    # its expression, or its name; issue 2019: a row that adds or subtracts
+    # two AC signals carries its mark there (ase::ui::plot_legend_name; armed
+    # for the one add below and taken back after it, wviewer::expr_label_arm;
+    # a plain signal keeps the signal's own name)
+    set lbl_ {}
+    catch {set lbl_ [ase::ui::plot_legend_name $o]}
+    if {$lbl_ ne {}} { catch {wviewer::expr_label_arm $key $lbl_} }
     # issue 1765: the trace is ASE-L's own (armed, and taken back in case the
     # call returned before it took it, as an armed display name is)
     wviewer::owner_arm $key
     set err [wviewer::add_trace $key $gi $ex $nm]
     wviewer::owner_take $key
+    catch {wviewer::expr_label_take $key}
     if {$err ne {}} {
       ## issue 2023: the row named as the Outputs pane shows it (its name,
       ## the expression in parentheses: ase::ui::plot_refused_line), the
@@ -25173,8 +25869,18 @@ proc ase::ui::auto_plot {key {why user}} {
         }
       }
       catch {::ase::echo [ase::ui::plot_refused_line [ase::state_get $o expr] $err [ase::state_get $o name] $cure2023] error}
+      ## issue 2020: the viewer refused the row: it has no curve either
+      lappend nocv_ [ase::ui::output_result_key $o]
     }
+    ## issue 2019: the row is drawn (for the lines after the rows)
+    if {$err eq {}} { dict set plt_ [ase::ui::output_result_key $o] $ex }
   }
+  catch {ase::ui::nocurve_note $key $nocv_}
+  ## issue 2019: the rows drawn that add or subtract two AC signals are said,
+  ## once per plot (ase::ui::mags_lines)
+  set drawn_ {}
+  foreach o $rows { if {[dict exists $plt_ [ase::ui::output_result_key $o]]} { lappend drawn_ $o } }
+  foreach line [ase::ui::mags_lines $drawn_] { catch {::ase::echo $line note} }
   # issue 1734: the rows are in. The expression traces the quiet load above
   # could not evaluate and that are still there, still empty, are told of now;
   # one that names a vector a row has just made is evaluated, and the strips

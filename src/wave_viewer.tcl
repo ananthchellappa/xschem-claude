@@ -4077,11 +4077,23 @@ proc wviewer::auto_graph_indices {token} {
 # strip was inserted or removed carry the target strip and the trace
 # highlights with them, by the same pure rules delete_empty_strips and
 # plot_signals use.
-proc wviewer::auto_plot_strips {token n} {
+#
+# SIGNALS THAT STAND APART IN SINGLE-PLOT MODE (issue 2022; `apart`, one 0 or 1
+# for each signal, {} for none). A phase in degrees and a magnitude share no
+# scale: on one axis each flattens the other. Where the batch holds signals of
+# both marks, single-plot mode readies TWO auto strips: the signals marked 0 in
+# the first, the ones marked 1 in a strip of their own right below it (a strip
+# already there keeps the signals it held, the new one is put under the last
+# auto strip). A batch of one mark alone is the one strip as before, and
+# multi-plot mode gives each signal its strip whatever the marks say.
+proc wviewer::auto_plot_strips {token n {apart {}}} {
   variable target
   set mode [wviewer::plot_mode $token]
   if {$mode eq {}} { set mode [wviewer::default_plot_mode] }
   set want [expr {($mode eq {multi} && $n > 1) ? $n : 1}]
+  set two [expr {$mode ne {multi} && [llength $apart] == $n
+                 && [lsearch -exact $apart 1] >= 0 && [lsearch -exact $apart 0] >= 0}]
+  if {$two} { set want 2 }
   # SUBWINDOWS (doc/claude/specs/waveform_viewer_subwindows.md §8): the run
   # plots into the TARGET subwindow, so only ITS auto strips are readied --
   # another subwindow's are an earlier run's plot (New SubWin) and are kept,
@@ -4163,6 +4175,12 @@ proc wviewer::auto_plot_strips {token n} {
       } else {
         set tgt [wviewer::index_after_removal $was $kill]
       }
+      # issue 2022: where strips of a longer batch go (multi-plot mode left)
+      # and the two strips kept are the other rows' and the phase's, the
+      # target is not left on the phase's: the strip it stood on held one of
+      # the other rows, and the next plot under Append would put every row
+      # on the phase's strip
+      if {$two && $tgt ne {} && $tgt == [lindex $A 1]} { set tgt [lindex $A 0] }
     }
     if {[llength $kill]} {
       wviewer::wavehl_remap_apply $token \
@@ -4174,6 +4192,13 @@ proc wviewer::auto_plot_strips {token n} {
     set k [expr {$want - [llength $A]}]
     # above the first auto strip, or at the TOP of the target subwindow
     set at [expr {[llength $A] ? [lindex $A 0] : $f}]
+    set swof $at
+    # issue 2022: the strip of the signals that stand apart goes right BELOW
+    # the last auto strip, which keeps what it held, and takes its subwindow
+    if {$two && [llength $A]} {
+      set at [expr {[lindex $A end] + 1}]
+      set swof [lindex $A end]
+    }
     set gs [dict get [wviewer::layout_for $token] graphs]
     set tgt {}
     if {[info exists target($token)] && [llength $gs]} {
@@ -4182,7 +4207,7 @@ proc wviewer::auto_plot_strips {token n} {
     set fresh {}
     # SUBWINDOWS: inserted ABOVE the strip at `at`, so they take ITS subwindow
     # explicitly (untagged they would join the subwindow above, sw_normalize)
-    set swat [wviewer::gsw [lindex $gs $at]]
+    set swat [wviewer::gsw [lindex $gs $swof]]
     for {set i 0} {$i < $k} {incr i} {
       set g [dict merge [wviewer::empty_graph] [dict create auto 1 own 1]]
       if {$swat ne {}} { dict set g sw $swat }
@@ -4207,7 +4232,9 @@ proc wviewer::auto_plot_strips {token n} {
   set A [wviewer::sw_auto_in $gs $f $l]
   set out {}
   for {set i 0} {$i < $n} {incr i} {
-    if {$want == 1} {
+    if {$two} {
+      lappend out [lindex $A [expr {[lindex $apart $i] eq {1} ? 1 : 0}]]
+    } elseif {$want == 1} {
       lappend out [lindex $A 0]
     } else {
       lappend out [lindex $A [expr {$want - 1 - $i}]]
@@ -6926,6 +6953,9 @@ proc wviewer::reload {{token {}}} {
   wviewer::notice_close $token
   # issue 1987: what the waveforms show before the load lets the kept ones go
   set was [wviewer::follow_was $token]
+  # issue 2021: which waveforms are kept on an earlier run, before they are let go
+  set heldk {}
+  catch {set heldk [wviewer::held_keys $token]}
   set back [wviewer::hold_release $token]
   wviewer::attach_raw $token $rf $type $vcds
   wviewer::data_from_read $token reload
@@ -6943,6 +6973,26 @@ proc wviewer::reload {{token {}}} {
     wviewer::echo "wviewer: could not reload [file tail $rf]: nothing was read[expr {$type ne {} ? " as its $type analysis" : {}}]; the viewer shows what it showed" error
     return 0
   }
+  # issue 2021: a row of the session that names another analysis than the one
+  # now in view is not drawn from it: its waveform is taken out, as a run's
+  # own plot leaves it out (ase::ui::reload_refuse), and is not counted
+  set took {}
+  if {[info commands ::ase::ui::reload_refuse] ne {}} {
+    catch {set took [::ase::ui::reload_refuse $token $type]}
+  }
+  if {[llength $took]} {
+    foreach k $took {
+      if {$back > 0 && [lsearch -exact $heldk $k] >= 0} { incr back -1 }
+    }
+    catch {wviewer::regenerate $token [wviewer::live_axes $token]}
+  }
+  # issue 2021: a waveform the result just read holds no data for does not
+  # "show it again": it is not counted here, and it is said below
+  set dead {}
+  catch {set dead [wviewer::undrawn $token]}
+  foreach d $dead {
+    if {$back > 0 && [lsearch -exact $heldk [lrange $d 0 1]] >= 0} { incr back -1 }
+  }
   set msg "wviewer: reloaded [wviewer::db_label $rf $type]"
   if {$back > 0} {
     append msg " ([wviewer::plural_traces $back] kept on an earlier run [expr {$back == 1 ? {shows} : {show}}] it again)"
@@ -6959,7 +7009,284 @@ proc wviewer::reload {{token {}}} {
   # the analysis shown): the strips take the axis of the analysis in view,
   # unless the user had set their kind (wviewer::follow_moved)
   catch {wviewer::follow_moved $token $was}
+  catch {wviewer::undrawn_say $token $dead $rf $type}
   return 1
+}
+# issue 2020: A LEGEND NAME IS CUT ONLY WHERE IT WOULD RUN INTO ITS NEIGHBOUR
+# OR OFF THE VIEWER'S EDGE. The legend's line gives each waveform of a strip
+# an equal share of the strip's width and draws a name from the left of its
+# share (draw.c: `rx1 + 2 + rw / n * k`), in the strip's one text size
+# (`textpx` pixels, wviewer::font_props) and the engine's font
+# (`cairo_font_name`). A row with no name is shown under its expression since
+# this issue, and an expression is long: at 1366x768 four names on a strip
+# collided from about 17 characters.
+#
+#   wviewer::legend_fit G px textpx   strip `G`, `px` pixels wide, its text
+#       `textpx` pixels high: the display names of its EXPRESSION waveforms,
+#       each measured ONCE in the legend's own font (wviewer::legend_px keeps
+#       the measure); a name that fits its share, less a gap of 0.6 of the
+#       text's height, is left WHOLE; a longer one is cut to the number of
+#       characters its own width says fit (wviewer::name_cut). A plain signal is drawn under its own name and is
+#       left alone (it has no display name to shorten), and so is an
+#       expression shown under the name of its vector. `px` or `textpx` 0 (no
+#       display, a window not yet on screen) is no cut.
+#   wviewer::name_cut name n   `name` in at most `n` characters, cut in its
+#       MIDDLE with three dots, so that two long names that differ at their
+#       end still differ. WHAT A CUT NAME KEEPS: at least three characters of
+#       its head and three of its tail (it is never shorter than nine, also
+#       where its share is). A last word that is a mark in bars
+#       (` |a|-|b|`, issue 2019) is kept only where the name before it still
+#       has those nine characters; where it has not, the MARK is dropped and
+#       the name is cut alone: the mark is on the row's Value cell and in the
+#       Command window's line, the name is what tells the curves apart. PURE.
+#   wviewer::legend_px name textpx   the pixels `name` is wide in the legend's
+#       font; {} where it cannot be measured.
+#   wviewer::strip_px ...      the pixels a strip is wide on the canvas.
+#
+# The cut is made where the strip's text is written (wviewer::regenerate), on
+# a copy: the model keeps the whole name, which the readout bar, the trace's
+# menu and a saved state show, and a resize of the window cuts again.
+proc wviewer::name_cut {name n} {
+  if {![string is integer -strict $n] || $n < 1} { return $name }
+  if {[string length $name] <= $n} { return $name }
+  if {$n < 9} { set n 9 }
+  set mark {}
+  set base $name
+  if {[regexp {^(.*\S) (\|\S{1,8})$} $name -> b m]} { set base $b ; set mark " $m" }
+  if {$mark ne {} && $n - [string length $mark] < 9} { set mark {} }
+  set room [expr {$n - [string length $mark]}]
+  if {[string length $base] <= $room} { return $base$mark }
+  set head [expr {($room - 3 + 1) / 2}]
+  set tail [expr {($room - 3) / 2}]
+  return [string range $base 0 [expr {$head - 1}]]...[string range $base end-[expr {$tail - 1}] end]$mark
+}
+proc wviewer::legend_px {name textpx} {
+  variable legendpx
+  if {[info commands font] eq {} || ![string is double -strict $textpx] || $textpx < 1} { return {} }
+  set fam Sans-Serif
+  if {[info exists ::cairo_font_name] && [string trim $::cairo_font_name] ne {}} { set fam $::cairo_font_name }
+  set px [expr {int(round($textpx))}]
+  # A NAME IS MEASURED ONCE and kept by font, size and name: Tk opens the
+  # font at every `font measure` (about half a millisecond), and the strips
+  # are rebuilt for every waveform a plot adds
+  set k "$fam|$px|$name"
+  if {[info exists legendpx($k)]} { return $legendpx($k) }
+  if {[catch {font measure [list $fam -$px] $name} w]} { return {} }
+  if {[array size legendpx] > 4000} { array unset legendpx }
+  set legendpx($k) $w
+  return $w
+}
+proc wviewer::legend_fit {G px {textpx 0}} {
+  if {[catch {dict size $G}] || ![string is double -strict $px] || $px <= 0} { return $G }
+  if {![string is double -strict $textpx] || $textpx < 1} { return $G }
+  set trs [wviewer::dget $G traces {}]
+  set n 0
+  foreach tr $trs { if {![catch {dict size $tr}] && [wviewer::dget $tr vec {}] ne {}} { incr n } }
+  if {!$n} { return $G }
+  # the engine draws a name some four per cent wider than Tk measures it in
+  # the same family and size: the room is taken six per cent smaller, so that
+  # a name neither touches the next nor runs over the viewer's edge
+  set room [expr {($px / double($n) - 2.0 - 0.6 * $textpx) / 1.06}]
+  set out {}
+  set hit 0
+  foreach tr $trs {
+    if {![catch {dict size $tr}]} {
+      set nm [wviewer::dget $tr name {}]
+      if {$nm ne {} && $nm ne [wviewer::dget $tr vec {}]
+          && [llength [regexp -all -inline {\S+} [wviewer::dget $tr expr {}]]] > 1} {
+        set w [wviewer::legend_px $nm $textpx]
+        if {$w ne {} && $w > $room} {
+          # how many characters fit, by the name's own measured width (no
+          # further measuring: its dots and its mark are narrower than its
+          # letters), less two for letters wider than the name's average
+          set cut [wviewer::name_cut $nm [expr {int(floor([string length $nm] * $room / double($w))) - 2}]]
+          if {$cut ne [wviewer::dget $tr vec {}] && $cut ne $nm} { dict set tr name $cut ; set hit 1 }
+        }
+      }
+    }
+    lappend out $tr
+  }
+  if {!$hit} { return $G }
+  return [dict replace $G traces $out]
+}
+proc wviewer::strip_px {wp rx1 rx2 vx1 vx2} {
+  if {[info commands winfo] eq {} || ![winfo exists $wp]} { return 0 }
+  set w [winfo width $wp]
+  if {$w < 50 || $vx2 == $vx1} { return 0 }
+  return [expr {$w * abs(($rx2 - $rx1) / double($vx2 - $vx1))}]
+}
+# issue 2021: THE TRACES `delt` (a dict, strip -> trace indices, of the tab
+# shown) LEAVE THE MODEL, as wviewer::owned_drop takes ASE-L's own out: the
+# bold and selected waveforms of the strips are carried over the gap, the
+# markers of what went are swept, and a strip left empty keeps the X half of
+# its view and nothing of its Y. Model only; the caller rebuilds. Answers how
+# many went.
+proc wviewer::traces_drop {token delt} {
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  set n 0
+  dict for {k idx} $delt { incr n [llength $idx] }
+  if {!$n} { return 0 }
+  set hl [wviewer::wave_hilights $token]
+  dict for {k idx} $delt {
+    set doomed {}
+    foreach ti $idx {
+      set ni [wviewer::node_index_of_trace [lindex $gs $k] $ti]
+      if {$ni >= 0} { lappend doomed $ni }
+    }
+    if {[llength $doomed]} { set hl [wviewer::wavehl_after_trace_delete $hl $k $doomed] }
+  }
+  wviewer::wavehl_remap_apply $token $hl
+  lassign [wviewer::delete_in_graphs $gs {} $delt] out gone
+  dict for {k idx} $delt {
+    set G [lindex $out $k]
+    if {![catch {dict size $G}] && ![llength [wviewer::dget $G traces {}]]} {
+      set out [lreplace $out $k $k \
+        [dict remove [dict replace $G y1 {} y2 {} logy 0] markers hilight_wave sel_waves yunit]]
+    }
+  }
+  wviewer::set_graphs $token [wviewer::markers_sweep_numbers $out $gone]
+  if {[llength $gone]} { catch {xschem graph_marker select -none} }
+  return $n
+}
+# issue 2021: THE WAVEFORMS OF `token` THAT FOLLOW THE RESULT IN VIEW AND THAT
+# IT HOLDS NO DATA FOR, over every tab: `{strip vector label is-an-expression
+# ASE-L's-own text}` each (`strip` counts over wviewer::all_graphs). A phase
+# drawn from an AC result has no column in a transient, and its name stayed in
+# the legend with no curve. A waveform kept on another result, a digital one
+# and one with an X column of its own read another database and are not asked
+# about. The test is the one a new trace is held to (wviewer::validate_rpn
+# over the names of the data in view). The viewer's context is borrowed and
+# given back; {} with no viewer or no data.
+proc wviewer::undrawn {token} {
+  variable windows
+  set out {}
+  if {$token eq {} || ![dict exists $windows $token]} { return $out }
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} { return $out }
+  catch {
+    if {[xschem raw loaded] >= 0} {
+      set names [split [xschem raw list] "\n"]
+      set gi -1
+      foreach G [wviewer::all_graphs $token] {
+        incr gi
+        foreach tr [wviewer::dget $G traces {}] {
+          if {[catch {dict size $tr}]} { continue }
+          set vec [wviewer::dget $tr vec {}]
+          if {$vec eq {} || [dict exists $tr rawfile] || [dict exists $tr sweep]} { continue }
+          if {[wviewer::validate_rpn $vec $names] eq {}} { continue }
+          set ex [wviewer::dget $tr expr {}]
+          lappend out [list $gi $vec [wviewer::trace_label $tr] \
+                         [expr {[llength [regexp -all -inline {\S+} $ex]] > 1}] \
+                         [expr {[wviewer::dget $tr byase 0] eq {1}}] $ex]
+        }
+      }
+    }
+  }
+  wviewer::leave_ctx $token $ticket
+  return $out
+}
+# issue 2022: THE STRIP FOR THE SIGNALS THAT STAND APART (a phase) WHEN A BATCH
+# IS ADDED TO THE STRIP `g`, the destination Append in single-plot mode:
+#   `g` itself where it is empty or already reads `deg` (every waveform on it
+#   is a phase: wviewer::axis_apply's unit);
+#   else a strip of `g`'s subwindow that reads `deg` (the phase's strip of an
+#   earlier plot);
+#   else a NEW strip right under `g`, in its subwindow. Inserted below, it moves
+#   no strip above it: the target stays where it is, and the waveform
+#   highlights of the strips further down are carried with them.
+# The strip made here carries the marks `auto 1` and `own 1`, as the strips
+# wviewer::auto_plot_strips makes: it is one of ASE-L's own plot, so a later
+# plot under Replace takes it for its phase rows again, or removes it when it
+# is left empty (without the marks that plot readied another strip and this
+# one stayed, empty). A strip the user made is never marked here.
+# Model only: the caller rebuilds, then adds the traces. Answers the strip's
+# index (`g` for an index that names no strip).
+proc wviewer::apart_site {token g} {
+  variable target
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  if {![string is integer -strict $g] || $g < 0 || $g >= [llength $gs]} { return $g }
+  set G [lindex $gs $g]
+  if {[wviewer::graph_is_empty $G] || [wviewer::dget $G yunit {}] eq {deg}} { return $g }
+  lassign [wviewer::sw_range $gs $g] f l
+  for {set i $f} {$i <= $l && $i < [llength $gs]} {incr i} {
+    if {$i != $g && [wviewer::dget [lindex $gs $i] yunit {}] eq {deg}} { return $i }
+  }
+  set at [expr {$g + 1}]
+  set ng [dict merge [wviewer::empty_graph] [dict create auto 1 own 1]]
+  set sw [wviewer::gsw $G]
+  if {$sw ne {}} { dict set ng sw $sw }
+  set tgt {}
+  if {[info exists target($token)]} {
+    set tgt [wviewer::index_after_insert [wviewer::target_index $token] $at 1]
+  }
+  set hl [lmap e [wviewer::wave_hilights $token] {
+    lassign $e hg hn hs
+    list [wviewer::index_after_insert $hg $at 1] $hn $hs}]
+  wviewer::set_graphs $token [linsert $gs $at $ng]
+  if {$tgt ne {}} { set target($token) $tgt }
+  wviewer::wavehl_remap_apply $token $hl
+  return $at
+}
+# issue 2022: CAN THE DATA IN VIEW DRAW THE TEXT `ex` (a column's name, or a
+# postfix expression)? 1 or 0, by the test a new trace is held to
+# (wviewer::validate_rpn over the names of the data in view); 1 where it
+# cannot be asked (no viewer, no data, a context that cannot be borrowed): the
+# add that follows then says what it finds.
+proc wviewer::drawable {token ex} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return 1 }
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} { return 1 }
+  set can 1
+  catch {
+    if {[xschem raw loaded] >= 0} {
+      set can [expr {[wviewer::validate_rpn [string trim $ex] [split [xschem raw list] "\n"]] eq {} ? 1 : 0}]
+    }
+  }
+  wviewer::leave_ctx $token $ticket
+  return $can
+}
+# issue 2021: the waveforms kept on an earlier run, `{strip vector}` each, in
+# wviewer::undrawn's count of the strips. PURE over the model.
+proc wviewer::held_keys {token} {
+  set out {}
+  set gi -1
+  foreach G [wviewer::all_graphs $token] {
+    incr gi
+    foreach tr [wviewer::dget $G traces {}] {
+      if {[wviewer::trace_held $tr]} { lappend out [list $gi [wviewer::dget $tr vec {}]] }
+    }
+  }
+  return $out
+}
+# issue 2021: AFTER A RELOAD THAT READ, what has no curve is said. ASE-L is
+# asked first: it speaks for its own rows, in the words of a run's own plot,
+# and brings their Value cells along (ase::ui::reload_undrawn; asked with
+# nothing to say too, so that a row whose waveform draws again reads `wave`).
+# What is left is the viewer's to say, in ONE line that names the first four
+# waveforms and counts the rest. An expression that could not be computed
+# again was told of by the load (wviewer::expr_remake's sentence) and gets no
+# second line. -> how many waveforms the viewer's own line names.
+proc wviewer::undrawn_say {token dead rf type} {
+  set rest $dead
+  if {[info commands ::ase::ui::reload_undrawn] ne {}} {
+    catch {set rest [::ase::ui::reload_undrawn $token $type $dead]}
+  }
+  set whos {}
+  foreach d $rest {
+    if {[lindex $d 3]} { continue }
+    lappend whos "'[lindex $d 2]'"
+  }
+  set n [llength $whos]
+  if {!$n} { return 0 }
+  set many [expr {$n > 1}]
+  if {$n > 5} {
+    set whos "[join [lrange $whos 0 3] {, }] and [expr {$n - 4}] more"
+  } else {
+    set whos [join $whos {, }]
+  }
+  wviewer::echo "wviewer: [expr {$many ? {traces} : {trace}}] $whos [expr {$many ? {have} : {has}}] no curve: [wviewer::db_label $rf $type] holds no such [expr {$many ? {signals} : {signal}}]; [expr {$many ? {they draw} : {it draws}}] again when the viewer shows a result that holds [expr {$many ? {them} : {it}}]" error
+  return $n
 }
 proc wviewer::plural_traces {n} {
   return "$n [expr {$n == 1 ? {trace} : {traces}}]"
@@ -9721,6 +10048,10 @@ proc wviewer::regenerate {token {keep {}}} {
     set gi_ 0
     foreach G_ $gs {
       lassign [lindex $rects_ $gi_] rx1_ ry1_ rx2_ ry2_
+      # issue 2020: the names of this strip's expression waveforms as the
+      # legend's line has room for them (on the rect only, never in the model)
+      catch {set G_ [wviewer::legend_fit $G_ [wviewer::strip_px $wp $rx1_ $rx2_ $vx1 $vx2] \
+                       [expr {[lindex $fonts_ $gi_] * $sc_}]]}
       wviewer::place_graph_rect $rx1_ $ry1_ $rx2_ $ry2_ \
         "[wviewer::graph_props $G_ [expr {$gi_ == $act_gi}] \
             [lindex $grids_ $gi_]][wviewer::sw_props \
