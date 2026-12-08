@@ -628,6 +628,7 @@ void merge_file(int selection_load, const char ext[])
       * abort_placement_preview() does set_modify(save) -- so the order is not load-bearing yet,
       * but it stays correct if it ever stops being neutral). */
      xctx->pre_merge_modified = xctx->modified;
+     undo_gesture_note(GEST_UNDO_PASTE); /* issue 1977: a paste given up takes this step back */
      xctx->push_undo();
      unselect_all(1);
      old=xctx->instances;

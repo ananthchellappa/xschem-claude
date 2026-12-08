@@ -306,17 +306,27 @@ check "E5 control: wire committed"       [xschem get wires] 2
 check "E5 control: preview still there"  [xschem get sympin_preview] 1
 xschem abort_operation
 
-# E6 -- one undo baseline per gesture (add_wire_label.md / cadence_pin_name_text.md item #3).
-#    The arm pushed ONE baseline and the F2 teardown removes the preview undo-free, so a single
-#    undo must land on the pre-gesture drawing. A second baseline would leave the preview
-#    instance behind on that undo instead.
+# E6 -- a preview that is given up leaves NO undo step (issue 1977, second pass; add_wire_label.md /
+#    cadence_pin_name_text.md item #3).
+#    UNTIL ISSUE 1977 this row said: "The arm pushed ONE baseline and the F2 teardown removes the
+#    preview undo-free, so a single undo must land on the pre-gesture drawing": the baseline stayed
+#    in the list, and the first undo after a preview that was given up showed nothing.
+#    NOW the F2 teardown also takes that baseline back (undo_gesture_drop(), save.c), so the
+#    drawing after the teardown IS the pre-gesture one, the first undo takes back the edit made
+#    BEFORE the gesture (`reset`'s wire), and a redo makes it again. What the old row guarded
+#    still holds and is still asserted: no undo and no redo brings the preview instance back.
 reset
 check "E6 pre-gesture: one wire, no inst" [expr {[xschem get wires]==1 && [xschem get instances]==0}] 1
 xschem add_sch_pin -place
 xschem wire gui                                ;# F2 teardown
 xschem abort_operation ; xschem abort_operation
+check "E6 given up: the drawing is the pre-gesture one" [expr {[xschem get wires]==1 && [xschem get instances]==0}] 1
 xschem undo
-check "E6 undo lands pre-gesture"        [expr {[xschem get wires]==1 && [xschem get instances]==0}] 1
+check "E6 the gesture left no step: undo takes back the edit made before it, no preview comes" \
+  [list [xschem get wires] [xschem get instances]] {0 0}
+xschem redo
+check "E6 redo makes that edit again, and no preview comes" \
+  [list [xschem get wires] [xschem get instances]] {1 0}
 
 # E7 -- issue 0241 landed, so F2 no longer carves itself out. This section used to assert that a
 #    wire verb DECLINED while a multiple selection was live: abort_placement_preview() tore the

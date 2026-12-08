@@ -1743,6 +1743,38 @@ for the procs whose arguments changed.
     it ends with `TIMEOUT`: take that red log through `gated_xschem.sh ... --script
     <suite>.tcl` under `timeout`, which keeps the `ok:` and `FAIL:` lines before the stall.
 
+- **A move started with a KEY follows the pointer with no button held.** Rows that gave an
+  `m` or `c` move a motion with the button mask (`xschem callback .drw 6 x y 0 0 0 256`) ended
+  the move instead of following it, read red for that reason, and left a state in which the
+  NEXT group's plain click on a read-only sheet raised the box `Read-only view` (a row that
+  asserts "nothing is asked" then fails far from its cause). Give a key-started move
+  `... 0 0 0 0`, and read the placement or move bit of `xschem get ui_state` in a row of its
+  own before the row that needs it (rows U0, U9 of `test_click_leaves_nothing_1976.tcl`).
+- **The screen grab can be driven on a display, by warping the pointer.** `grabscreen()` reads
+  the REAL pointer (`XQueryPointer`) at the press, the motion and the release, so events given
+  through `xschem callback` alone grab nothing. `event generate .drw <Motion> -warp 1 -x .. -y ..`
+  before the press and before the release moves it (proc `take`, kind `grab`, of
+  `test_given_up_leaves_no_step_1977.tcl`). Display arm only.
+- **A second xschem, to see what a START does** (the recovery offer is made only by a start
+  line with a display, no `--pipe`, no `--command`): `exec timeout <n> [info nameofexecutable]
+  --nolog --rcfile <rc with the fixture's libraries> --script <probe> <sheet>`; the probe
+  polls with `after` until `::backup_offer_launch_done` exists, answers the box `Cancel`, writes
+  what it saw to a file and exits (proc `second_start`, rows B5 and B7 of the same suite: B7 is
+  the control that the box IS seen when there is a file to ask about).
+- **"Read from the code, not driven" is still a claim, and it was wrong.** A gap of item U's
+  second pass said a screen grab asked for with a thing in hand "behaves as before": the gate
+  that gives the thing up ran AFTER the grab's store and dropped the picture's selection, and
+  the new note made that teardown declare nothing, so the picture was on the sheet and in no
+  file. The reader drove it in four minutes. Where a door can be driven (this one can, on a
+  display, with the pointer warped), drive it before writing what it does; where it cannot,
+  write "not known", not what the code seems to say.
+- **A copy of `src/` kept as "the code before" needs the tree's other folders beside it.**
+  The binary finds its libraries from where it stands. A suite whose fixture names its own
+  libraries ran true on a bare copy; `test_cadence_drag`, which loads a sheet of the tree, read
+  seven rows red on the copy and two with the tree's top folders linked beside the copied
+  `src/` (the same two as on the changed build). A red that only the copy shows is the copy's
+  until that is ruled out (eighth round of the batch of issue 1915, item U).
+
 - **A share directory that holds the code before a change must hold EVERY Tcl file the
   change touches.** The cheap red (the binary of the clone with `XSCHEM_SHAREDIR` set to
   a folder of links to `src/` and the files of `HEAD` in place of the changed ones, fourth

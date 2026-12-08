@@ -134,6 +134,25 @@ first (it's built only there).
 - Cadence plain LMB drag / `m` key: `connect_by_kissing=2` armed **before**
   `select_attached_nets()` (ordering load-bearing) then `move_objects(START,0,0,0)`
   (callback.c:6232-6236, 4813-4818). Ctrl = detached; Shift = copy; `Shift+M` = rigid move.
+- **A start that comes to nothing takes back what it did (issue 1976).** `connect_by_kissing()`
+  pushes an undo step and mints zero-length stubs at the kissed pins, and EVERY plain press on a
+  device is such a start. `connect_by_kissing()` notes the undo list before its push
+  (`undo_gesture_note()`, save.c); the three ways a start comes to nothing (`move_objects(ABORT)`,
+  `copy_objects(ABORT)`, and the zero-delta early return of END: a drag out and back) call
+  `kiss_take_back()` (move.c), which sweeps the stubs (`check_collapsing_objects()`) and puts the
+  list back (`undo_gesture_drop()`). It does NOT reload the sheet, so the selection survives
+  like after any other aborted move. Never take a start back with `pop_undo(0, 0)`: at the head
+  of the list the user's undo first saves "the sheet as it is now", stubs included, as a redo
+  step. A move that is MADE keeps the push as its one undo step (`move_objects(END)` uses the
+  note up). Rows: `tests/headless/test_click_leaves_nothing_1976.tcl`.
+- **`u` and `U` end a gesture the way Escape does (issues 1976, 1977, second pass).** The `undo`
+  and `redo` arms of `run_core()` (scheduler.c) call `undo_gives_up_gesture()` before the undo
+  list moves: a placement in hand goes through `leave_placement_for()`, a paste through
+  `leave_merge_for()`, and a move, a copy or a drag under way through `abort_operation()`, i.e.
+  `move_objects(ABORT)` / `copy_objects(ABORT)`. That is then all the key does, for `u` and for
+  `U` alike. So ABORT can now be reached from a KEY in mid-drag with the button still held; the
+  release that follows finds no move and does nothing (rows U5, U6). Before, the pop ran over
+  the half-made gesture and saved the mid-move sheet as the step to redo.
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
   `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.
 - Mid-drag transforms: ALT-R = `ROTATE|ROTATELOCAL` (callback.c:5100), Shift-R = `ROTATE`,
@@ -490,6 +509,17 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     (it runs after `compute_wire_slide()`, which may promote), and decides scope by wire **id**
     (`fluid_startsel_id`), never by index: a live step restores the whole wire array.
 
+19. **A gesture that pushes undo when it STARTS must give the push back when it is given up
+    (issues 1976, 1977).** The kissed press, the paste (`merge_file()`), a symbol, a text, the
+    three pin/label forms, a graph, an image and a screen grab all push before the user has done
+    anything (a graph and an image did not push at all until the second pass: a thing put down
+    had no step). Each notes the list first
+    (`undo_gesture_note(kind)`), and its teardown (`kiss_take_back()`, `abort_pending_merge()`,
+    `abort_placement_preview()`) takes the push back only while `undo_gesture_holds(kind)`: one
+    push since the note and nothing else. A teardown that deletes with `delete(1)` instead leaves
+    a step that holds the thing that was given up, and `u` puts it on the sheet. A placement's
+    note dies with its stamp (`clear_placement_preview()`), so a thing put down keeps its step.
+    A new arm that pushes: note before the push, or its Escape leaves a step.
 17. **`sel_array` is NOT the delete set.** `rebuild_selected_array()` admits any object with a
     non-zero `sel`, but `delete()` (and `delete_wires`, `del_rect_line_arc_poly`) removes only
     `sel == SELECTED` **exactly**. A stretch box-select marks a wire/line `SELECTED1`/`SELECTED2`

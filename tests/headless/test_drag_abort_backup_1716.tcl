@@ -75,8 +75,11 @@
 #   O  1716's ORPHANED gesture, on the scripted seam: a stretch of l1 p2 p4, three live steps, then a
 #      verb that ends it without END or ABORT:
 #        O0  (per-step leg) nothing is declared while the gesture is live -- not modified, no ~;
-#        O1-O4  `unselect_all`, `undo`, `redo`, `netlist -noalert` with no undo history: modified,
+#        O1, O4  `unselect_all`, `netlist -noalert` with no undo history: modified,
 #            hierarchy_modified (the quit prompt), and the ~ holds the sheet on screen;
+#        O2, O3  `undo`, `redo` (since issues 1976, 1977, second pass): they END the gesture as
+#            Escape does, so nothing is orphaned and nothing declared: not modified, no ~, the
+#            dragged pin back where it was (until then these two rows read as O1 does);
 #        O5  the declaration is made once: a ~ removed after it is not written again;
 #        O6  `undo 0 0` WITH history: the ~ is the restored sheet, never an empty or stale one;
 #        O7  `save` mid-drag of a dirty sheet: clean, no ~, the file holds the moved geometry;
@@ -111,7 +114,8 @@
 #        E3  issue 1715's walk with the rc's settings (descend_readonly 1): no prompt, disk geometry,
 #            the foreign backup untouched;
 #        E4  a press on l1 and four motions, then the REAL `u` key with Button-1 still held: the
-#            gesture is orphaned (STARTMOVE gone, no END or ABORT) and its shapes are declared.
+#            drag is given up as Escape gives it up, nothing is declared (since issues 1976, 1977,
+#            second pass; until then: orphaned, its shapes declared).
 #   Z  crash recovery, the one place a foreign ~ that go_back now leaves in place is meant for:
 #        Z1  no SCRIPTED load in the bands above offered it (only an interactive load does);
 #        Z2/Z3  (display arm only: the offer needs has_x) an interactive `xschem load -gui` into a
@@ -384,7 +388,23 @@ check "O1 'xschem unselect_all' mid-drag leaves the moved shapes DECLARED: modif
        hierarchy_modified (the quit prompt), the ~ holds the sheet on screen; the gesture really\
        was orphaned and p2 really moved" [orphaned $p0] {1 1 1 1 1}
 
-foreach {row verb} {O2 {xschem undo} O3 {xschem redo} O4 {xschem netlist -noalert}} {
+## ISSUES 1976, 1977 (second pass, 2026-12-08): `xschem undo` AND `xschem redo` IN MID-DRAG GIVE THE
+## DRAG UP, AS ESCAPE DOES. Until then rows O2 and O3 said "declared as O1 is": the verb orphaned the
+## gesture, the moved shapes stayed on screen and were declared (modified, the quit prompt, the ~
+## holding the sheet on screen), and a `U` after that `u` "made again" a drag that was never made.
+## Now the `undo` and `redo` arms give up a move under way through Escape's own teardown before the
+## undo list moves (undo_gives_up_gesture(), src/scheduler.c): p2 is back where it was and nothing
+## is declared. A netlist in mid-drag (O4) is not changed and still orphans the gesture.
+foreach {row verb} {O2 {xschem undo} O3 {xschem redo}} {
+    fresh $BG
+    lassign [odrag3] s p0
+    eval $verb
+    check "$row '$verb' mid-drag of a sheet with no undo history gives the drag up as Escape does:\
+           not modified, no hierarchy_modified, no ~, STARTMOVE gone, p2 back where it was" \
+        [list [xschem get modified] [xschem get hierarchy_modified] [file exists $BGB] \
+              [expr {([xschem get ui_state] & 32) == 0}] [expr {[ixy p2] eq $p0}]] {0 0 0 1 1}
+}
+foreach {row verb} {O4 {xschem netlist -noalert}} {
     fresh $BG
     lassign [odrag3] s p0
     eval $verb
@@ -1057,11 +1077,14 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
             [expr {[filed $::BGB] eq [onscreen]}] [expr {[ixy p2] ne $p0}]
     }
     set k [ekey u]
-    check "E4 the REAL 'u' key (undo) pressed mid-drag ends the gesture with no END or ABORT, and the\
-           moved shapes stay DECLARED: modified, hierarchy_modified, the ~ holds the sheet on screen" \
-        [lrange $k 2 4] {1 1 1}
-    check "E4n non-vacuity: STARTMOVE, no flag and no ~ before the key; STARTMOVE gone after it; p2 moved\
-           ($k)" [list {*}[lindex $k 0] [lindex $k 1] [lindex $k 5]] {32 0 0 0 1}
+    ## Issues 1976, 1977 (second pass): until then this row read "ends the gesture with no END or
+    ## ABORT, and the moved shapes stay DECLARED: modified, hierarchy_modified, the ~ holds the
+    ## sheet on screen" ({1 1 1}, p2 moved). The `u` key now gives the drag up as Escape does.
+    check "E4 the REAL 'u' key (undo) pressed mid-drag gives the drag up as Escape does: nothing is\
+           declared (not modified, no hierarchy_modified, no ~ file)" \
+        [list [lindex $k 2] [lindex $k 3] [file exists $::BGB]] {0 0 0}
+    check "E4n non-vacuity: STARTMOVE, no flag and no ~ before the key; STARTMOVE gone after it; p2 back\
+           where it was ($k)" [list {*}[lindex $k 0] [lindex $k 1] [lindex $k 5]] {32 0 0 0 0}
 
     set w [walk {} 1 no $::descend_readonly]
     check "E3 issue 1715's walk under the rc: no prompt, bandgap clean at its disk geometry,\

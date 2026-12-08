@@ -1812,6 +1812,38 @@ void update_attached_floaters(const char *from_name, int inst, int sel)
 }
 
 
+/* ISSUE 1976 -- A MOVE OR A COPY THAT COMES TO NOTHING TAKES BACK WHAT ITS START DID.
+ * connect_by_kissing() (actions.c) pushes an undo step and puts a wire of length zero at every
+ * pin of the moving set that sits on another pin or on a wire, for the drag to stretch. Every
+ * plain press on a device starts such a move (callback.c, the Cadence-style press), so a CLICK
+ * did both. The start was taken back with pop_undo(0, 0), the user's undo: at the head of the
+ * list that first saves "the sheet as it is now" as a step to redo -- and "now" held the short
+ * wires. So after a click `U` drew them, a click after `u` had cut off everything that could be
+ * redone, and the `*` and an autosave file came to a sheet nobody had edited. A drag out and back
+ * to its start (END with no delta) took nothing back at all: the short wires stayed on the sheet
+ * and the step stayed in the list.
+ * Now the short wires are swept (they are the only thing the start put on the sheet; a live fluid
+ * step is rolled back to that state by the caller before this) and the list is put back exactly
+ * as connect_by_kissing() noted it (undo_gesture_drop(), save.c). The sheet is not reloaded, so
+ * the selection stays what it is, as after every other move that is given up
+ * (move_objects(ABORT) never unselects). If the note does not hold any more (something else
+ * moved the list while the gesture was live) this is what it was before the issue. */
+static void kiss_take_back(int old_way)
+{
+  if(!xctx->kissing) return;
+  /* old_way: what ABORT did before the issue when the note does not hold. The zero-delta END
+   * never popped anything, so there a note that does not hold only gets the sweep. */
+  if(!undo_gesture_drop(GEST_UNDO_KISS) && old_way) pop_undo(0, 0);
+  /* connect_by_kissing() created zero-length stub wires at the kissed pins (meant to be
+   * stretched by the move): sweep them with the degenerate-wire cleanup the move END uses. */
+  check_collapsing_objects();
+  xctx->movelastsel = xctx->lastsel; /* the stubs were in the moving set; they are gone */
+  xctx->prep_hash_wires = 0;
+  xctx->prep_net_structs = 0;
+  xctx->prep_hi_structs = 0;
+  xctx->kissing = 0;
+}
+
 void copy_objects(int what)
 {
   int tmpi, c, i, n, k /*, tmp */ ;
@@ -1850,10 +1882,7 @@ void copy_objects(int what)
   {
    draw_selection(xctx->gctiled,0);
 
-   if(xctx->kissing) {
-     pop_undo(0, 0);
-     check_collapsing_objects(); /* sweep degenerate kiss stubs (see move_objects ABORT) */
-   }
+   kiss_take_back(1); /* issue 1976: the stubs and the step of the start (see move_objects ABORT) */
    /* Always clear the kissing request on abort (see move_objects ABORT): a
     * stale connect_by_kissing == 2 would leak into the next gesture. */
    if(xctx->connect_by_kissing == 2) xctx->connect_by_kissing = 0;
@@ -1898,9 +1927,12 @@ void copy_objects(int what)
     /* button released after clicking elements, without moving... do nothing */
     if(xctx->drag_elements && xctx->deltax==0 && xctx->deltay == 0) {
        xctx->ui_state &= ~STARTCOPY;
+       if(xctx->kissing) { kiss_take_back(0); draw(); } /* issue 1976: out and back leaves nothing */
        return;
     }
 
+    /* issue 1976: the copy is made: the step of its start is the copy's own (see move END) */
+    if(xctx->gest_undo_kind == GEST_UNDO_KISS) xctx->gest_undo_kind = 0;
     if( !xctx->kissing ) {
       dbg(1, "copy_objects(): push undo state\n");
       xctx->push_undo();
@@ -11727,15 +11759,9 @@ void move_objects(int what, int merge, double dx, double dy)
    }
    xctx->paste_from = 0;
    draw_selection(xctx->gctiled,0);
-   if(xctx->kissing) {
-     pop_undo(0, 0);
-     /* connect_by_kissing() created zero-length stub wires at the kissed pins
-      * (meant to be stretched by the move). On an aborted/no-motion gesture they
-      * stay degenerate; the pop_undo above can miss them when the cadence
-      * deselect-on-release path perturbed the undo pointers, so sweep them with
-      * the same degenerate-wire cleanup the normal move END uses. */
-     check_collapsing_objects();
-   }
+   /* issue 1976: the short wires connect_by_kissing() put at the kissed pins are swept and the
+    * undo step it took is taken back, without a reload: see kiss_take_back(). */
+   kiss_take_back(1);
    /* Always clear the kissing request on abort, even when nothing was kissed
     * (xctx->kissing == 0). Otherwise connect_by_kissing stays at 2 and leaks
     * into the NEXT move/copy gesture -- e.g. a plain press that kisses nothing
@@ -11751,9 +11777,9 @@ void move_objects(int what, int merge, double dx, double dy)
    if(xctx->stretch_select && tclgetboolvar("fluid_editing")) {
      int wi;
      for(wi = 0; wi < xctx->wires; ++wi) {
-       if(!xctx->wire[wi].sel) continue;               /* never ADD a selection here: the pop_undo
-                                                        * above (a kissed drag) clears it all, and
-                                                        * what follows that is the callers' business */
+       if(!xctx->wire[wi].sel) continue;               /* never ADD a selection here: only the
+                                                        * tool's wires go out (since issue 1976 a
+                                                        * kissed drag keeps its selection too) */
        /* the user's own wires keep the state they have (a wire held by one end with a stretch
         * box stays held by that end: END makes it whole for the next grab, an abort changes
         * nothing); every other wire goes out */
@@ -11920,11 +11946,17 @@ void move_objects(int what, int merge, double dx, double dy)
                            * fluid_startsel_id lifecycle exactly. Nothing to apply (zero delta). */
       /* a dirty fluid drag committed live steps that the roll-back above reverted to pristine --
        * repaint so the stale committed route is cleared from the canvas. */
+      /* issue 1976: a drag out and back to its start is a move that came to nothing: the short
+       * wires of its start and the step it took go, as on ABORT (kiss_take_back()). */
+      if(xctx->kissing) { kiss_take_back(0); end_was_dirty = 1; }
       if(end_was_dirty) draw();
       if(fcase_ctx) fcase_end();                        /* issue 1817 */
       return;
    }
 
+   /* issue 1976: the move is made, so the step its start took (connect_by_kissing()) is the
+    * move's own from here on: nothing may take it back any more */
+   if(xctx->gest_undo_kind == GEST_UNDO_KISS) xctx->gest_undo_kind = 0;
    /* no undo push for MERGE ad PLACE, already done before */
    if(!xctx->kissing &&
       !(xctx->ui_state & (START_SYMPIN | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT)) ) {

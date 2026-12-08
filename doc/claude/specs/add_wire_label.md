@@ -239,7 +239,15 @@ context-menu inserts, the Wire/Line menu or toolbar entries, or a scripted `xsch
 `xschem snap_wire`) while a label preview rides the cursor **abandons the preview** and starts
 drawing — `leave_placement_for()` (`callback.c`), the mirror of `leave_wire_draw_for()`, wrapping
 the shared `abort_placement_preview()`. Same ratified rule as `l`: whatever you just pressed is what
-you meant. The preview is torn down undo-free, so the gesture still owns exactly one baseline.
+you meant. The preview is torn down undo-free. Until issue 1977 the sentence here went on "so the
+gesture still owns exactly one baseline": the baseline of the first arm stayed in the undo list
+after a preview that was given up, and the first `u` after it showed nothing. **Since issue 1977
+(second pass, 2026-12-08) a preview that is given up, by Escape, by `u`, by `U` or by another
+gesture's arm, leaves no undo step:** the teardown takes the first arm's baseline back
+(`undo_gesture_note()` at the arm, `undo_gesture_drop()` in `abort_placement_preview()`), and what
+could be redone before the form still can. A label that is put down keeps the baseline as its one
+step. Row E6 of `tests/headless/test_placement_wire_gate.tcl` and rows `G-label-*` of
+`tests/headless/test_given_up_leaves_no_step_1977.tcl`.
 
 One carve-out: while a **multiple selection** is live (e.g. `Ctrl+A` under the preview — the forms
 are modeless) the gate DECLINES instead, says so in the statusbar, and the draw does not arm. The

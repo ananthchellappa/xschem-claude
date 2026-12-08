@@ -2055,6 +2055,16 @@ typedef struct {
   int create_base_valid;
   unsigned int preview_new_inst, preview_new_text, preview_new_gfx, preview_new_wire;
   int preview_new_valid;
+  /* ISSUES 1976, 1977: A GESTURE THAT IS GIVEN UP LEAVES NO STEP. A gesture that takes an undo step
+   * when it STARTS (a press that puts a short wire where a pin sits on a pin, connect_by_kissing();
+   * a paste, merge_file(); a symbol or a text taken in hand) notes the undo list as it
+   * stands just before that push (undo_gesture_note(), save.c). When the gesture comes to nothing
+   * its teardown puts the list back exactly (undo_gesture_drop()), so no step is left and what
+   * could be redone before still can. The note is good only while that one push is the only
+   * thing that happened to the list; gest_undo_kind says whose it is (GEST_UNDO_*), 0 = none. */
+  int gest_undo_kind, gest_undo_cur, gest_undo_head, gest_undo_tail;
+  int gest_undo_gave;    /* set by undo_gesture_drop() when it put the list back: lets the `u` and
+                       * `U` keys know that giving the thing up was the whole undo (scheduler.c) */
   unsigned int preview_modify_seq; /* ISSUE 1956: modify_seq as it stood when preview_sel was stamped
                        * (stamp_placement_preview(), select.c). While it still matches, no edit
                        * was declared since the thing was taken in hand, so no write of an edit
@@ -3466,6 +3476,8 @@ extern void stamp_placement_preview(void);
 extern void placement_creates(void); /* issue 1956: a creator notes the ids of before it creates */
 extern void clear_placement_preview(void);
 extern int select_placement_preview(void);
+extern int select_placement_created(void); /* issue 1977: only what the placement made */
+extern int select_placement_riders(void);  /* issue 1977: what rode along, selected again */
 extern void drag_sel_free(void);          /* cadence deferred-selection: reset the pre-press snapshot */
 extern void drag_sel_snapshot(void);      /* snapshot pre-press selection ids before a transient drag-select */
 extern void drag_sel_restore_now(void);   /* restore the pre-press selection after a moved drag */
@@ -3870,6 +3882,13 @@ extern int ask_drop_unsaved(void); /* the UNSAVED question of every close; OK dr
 extern void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym);
 extern void push_undo(void);
 extern void pop_undo(int redo, int set_modify_status);
+/* issues 1976, 1977: see xctx->gest_undo_kind */
+#define GEST_UNDO_KISS 1
+#define GEST_UNDO_PASTE 2
+#define GEST_UNDO_PLACE 3
+extern void undo_gesture_note(int kind);
+extern int undo_gesture_holds(int kind);
+extern int undo_gesture_drop(int kind);
 extern void delete_undo(void);
 extern void clear_undo(void);
 extern void mem_push_undo(void);

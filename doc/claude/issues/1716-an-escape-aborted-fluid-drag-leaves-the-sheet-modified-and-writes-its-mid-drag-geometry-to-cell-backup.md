@@ -223,6 +223,13 @@ step's own `set_modify(1)` had declared them, by accident.
   `unselect_all()` inside `descend_schematic()`, on any `xschem descend` mid-drag. On the four
   cases F1 named, the two shapes give the same flag, the same `~` and the same quit prompt, and a
   sweep of 58 keys pressed mid-drag on the display gives identical results for both.
+- **Changed by issues 1976 and 1977, second pass (2026-12-08): `undo` and `redo` no longer
+  orphan a drag.** The `u` and Shift-U keys and `xschem undo|redo` in mid-drag now give the drag
+  up through Escape's own teardown before the undo list moves (`undo_gives_up_gesture()`,
+  `src/scheduler.c`): the shapes go back, nothing is declared, and no step to redo is made (a
+  `U` after that `u` used to "make again" the drag that was never made). Rows O2, O3 and E4
+  below say so since; `unselect_all` (O1) and `netlist` (O4) still orphan the gesture and are
+  declared as described here.
 - **Fence:** band O and row E4 of `tests/headless/test_drag_abort_backup_1716.tcl`. O0 is the
   per-step leg (nothing is declared while the gesture is live), O1 to O4 and E4 (the real `u` key)
   are the four orphaning verbs, O5 is the once-per-gesture latch, O6 the undo-with-history restore,

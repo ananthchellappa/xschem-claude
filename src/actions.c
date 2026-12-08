@@ -3920,6 +3920,7 @@ int connect_by_kissing(void)
       if(kissing) {
 
         if(!done_undo) {
+          undo_gesture_note(GEST_UNDO_KISS); /* issue 1976: a start that comes to nothing takes it back */
           xctx->push_undo();
           done_undo = 1;
         }
@@ -3993,6 +3994,7 @@ int connect_by_kissing(void)
       }
       if(kissing) {
         if(!done_undo) {
+          undo_gesture_note(GEST_UNDO_KISS); /* issue 1976: a start that comes to nothing takes it back */
           xctx->push_undo();
           done_undo = 1;
         }
@@ -4464,7 +4466,10 @@ int place_symbol(int pos, const char *symbol_name, double x, double y, short rot
    if(has_x) tclvareval("alert_ {", msg, "} {} 1", NULL);
    return 0;
  }
- if(first_call && to_push_undo) xctx->push_undo();
+ if(first_call && to_push_undo) {
+   undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: a placement given up takes this step back */
+   xctx->push_undo();
+ }
  placement_creates(); /* issue 1956: the instance made below is the placement's; nothing else is */
 
  if(i!=-1)
@@ -8702,6 +8707,7 @@ int place_text(int draw_text, double mx, double my)
   hsize =  (char *)tclgetvar("tctx::hsize");
   vsize =  (char *)tclgetvar("tctx::vsize");
   if(!txt || !strcmp(txt,"")) return 0;   /*  dont allocate text object if empty string given */
+  undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: a text given up takes this step back */
   xctx->push_undo();
   dbg(1,"props=%s, txt=%s\n", props, txt);
 

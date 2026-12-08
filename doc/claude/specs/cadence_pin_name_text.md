@@ -560,7 +560,13 @@ pin tokens, no separate persisted object.
     the last-armed `{name dir}` and early-returns when unchanged AND still placing, so
     non-editing keystrokes (arrows/Shift/Ctrl/Tab) no longer tear down + rebuild the preview.
     DEFERRED (user call): F3 the redundant no-op undo baseline after closing the form (extra
-    Ctrl-Z; only safe fix is pop_undo which risks redo-resurrect) and the ciform/addpin
+    Ctrl-Z; only safe fix is pop_undo which risks redo-resurrect) -- **DONE by issue 1977,
+    second pass, 2026-12-08, with no pop:** the first arm notes the undo list before its push
+    (`undo_gesture_note()`), and a preview that is given up puts the list's three counters back
+    (`undo_gesture_drop()` in `abort_placement_preview()`), so no step is left, nothing is
+    resurrected and what could be redone before the form still can; a pin that is put down
+    keeps the baseline as its one step (rows `G-sympin-*`, `G-schpin-*` of
+    `tests/headless/test_given_up_leaves_no_step_1977.tcl`) -- and the ciform/addpin
     lifecycle duplication (factor into a shared modeless-placement helper).
 - **D-sel — pin rect fill-selectable. [DONE 2026-06-30, UNCOMMITTED]** `find_closest_box`
   (findnet.c) gated the inner-box (border-ring) exclusion on `c != PINLAYER`: a PINLAYER pin

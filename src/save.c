@@ -9013,6 +9013,49 @@ void pop_undo(int redo, int set_modify_status)
   dbg(2, "pop_undo(): returning\n");
 }
 
+/* ISSUES 1976, 1977 -- see xctx->gest_undo_kind (xschem.h). The three counters are the whole
+ * state of the undo list for both engines (disk here, memory in in_memory_undo.c), so these work
+ * for either. Called just BEFORE the push a gesture makes when it starts. */
+void undo_gesture_note(int kind)
+{
+  if(!xctx) return;
+  xctx->gest_undo_kind = kind;
+  xctx->gest_undo_cur = xctx->cur_undo_ptr;
+  xctx->gest_undo_head = xctx->head_undo_ptr;
+  xctx->gest_undo_tail = xctx->tail_undo_ptr;
+}
+
+/* 1 while the note of this kind still describes the list: exactly ONE push since it was taken,
+ * and nothing else (no undo, no redo, no second push, undo not switched off). */
+int undo_gesture_holds(int kind)
+{
+  if(!xctx || xctx->no_undo || !kind || xctx->gest_undo_kind != kind) return 0;
+  return xctx->cur_undo_ptr == xctx->gest_undo_cur + 1 && xctx->head_undo_ptr == xctx->cur_undo_ptr;
+}
+
+/* Take the gesture's push back: the list is as it was before the gesture started, the steps that
+ * could be redone included (the push wrote only the slot of the current position, with the sheet
+ * as it stood, which is what that slot holds for a redo list). The one thing a push cannot give
+ * back is the oldest step of a FULL list, whose slot it wrote over: the tail then stays where
+ * the push moved it, as it does for any edit. The caller removes what the gesture put on the
+ * sheet. Returns 1 if the list was put back; 0 = the note no longer holds, nothing was touched
+ * and the caller falls back on what it did before these issues. The note is used up. */
+int undo_gesture_drop(int kind)
+{
+  int t;
+  if(!undo_gesture_holds(kind)) {
+    if(xctx && xctx->gest_undo_kind == kind) xctx->gest_undo_kind = 0;
+    return 0;
+  }
+  t = (xctx->gest_undo_cur + 1 <= MAX_UNDO) ? 0 : xctx->gest_undo_cur + 1 - MAX_UNDO;
+  xctx->cur_undo_ptr = xctx->gest_undo_cur;
+  xctx->head_undo_ptr = xctx->gest_undo_head;
+  xctx->tail_undo_ptr = xctx->gest_undo_tail > t ? xctx->gest_undo_tail : t;
+  xctx->gest_undo_kind = 0;
+  xctx->gest_undo_gave = 1;
+  return 1;
+}
+
 /* given a 'symname' component instantiation in a LCC schematic instance
  * get the type attribute from symbol global properties.
  * first look in already loaded symbols else inspect symbol file

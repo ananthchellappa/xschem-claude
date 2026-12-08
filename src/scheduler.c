@@ -506,6 +506,56 @@ static int pin_scope_resolve(const char *scope, int *primary_out, int **targets_
  * align()/move-END autotrim; maintain_wire_segments() is called raw by many edits),
  * and those callers keep calling them raw (they are not user verbs and must not
  * self-log). round_schematic_to_grid() is exclusive to the align verb. */
+/* ISSUES 1976, 1977 (second pass) -- WHAT IS IN HAND OR UNDER WAY IS GIVEN UP BEFORE THE UNDO LIST
+ * MOVES, WHICHEVER KEY ASKS: `u` AND `U` AS ESCAPE.
+ * The first pass made Escape and a plain click leave nothing behind. `u` and `U` were doors of
+ * their own, and the cards' sentences were not true at them:
+ *   - a move, a copy or a drag under way, then `u`: the pop found itself at the head of the list
+ *     and first saved the mid-move sheet (the short wires of connect_by_kissing() included) as
+ *     the step to redo, the very thing kiss_take_back() (move.c) exists to avoid. `U` then drew
+ *     the wire, or "made again" a drag that was never made; what could be redone before was lost;
+ *     in mid-copy `u` took back the edit made before the copy.
+ *   - a paste in hand, then `u`: the pop took the paste's own step, so the copy went, but `U`
+ *     put it on the sheet and what could be redone before Ctrl-v was lost. A paste in hand, then
+ *     `U` with nothing to redo: the pop's last unselect dropped the paste's bits and the copy
+ *     stayed on the sheet, exactly on the original.
+ * Now each is given up the way Escape gives it up, before anything is popped:
+ *   - a symbol, a text, a pin or a label of a form, a graph, an image or a screen grab in hand:
+ *     leave_placement_for(), whose teardown takes the placement's step back
+ *     (abort_placement_preview(), callback.c).
+ *   - a paste in hand: leave_merge_for() (abort_pending_merge(), callback.c), while the note of
+ *     the paste's step holds. If it does not hold (undo off, something else moved the list) the
+ *     paste is left to the pop, as before these issues: its own step is then what covers it.
+ *   - a move, a copy or a drag under way: abort_operation(), Escape's own teardown for it
+ *     (move_objects(ABORT) / copy_objects(ABORT), which take a kissed start back).
+ * Returns 1 when something was given up AND the list is as it was before the gesture started.
+ * That is then the whole effect of the key, for `u` and for `U` alike, as it is for Escape: the
+ * caller pops nothing. (Before these issues a thing in hand had cut off what could be redone
+ * when it started, so `U` with a thing in hand never made anything again; now that the redo
+ * list survives, a `U` that went on would change the sheet under a key that only ever dropped
+ * the thing. The next `U` makes the step again.)
+ * A placement whose note does not hold is torn down as before these issues and answers 0 here:
+ * the pop that follows is then what it always was. */
+static int undo_gives_up_gesture(const char *what)
+{
+  int gave = 0;
+  if(!xctx) return 0;
+  /* undo_gesture_drop() (save.c) says so when a teardown put the list back */
+  xctx->gest_undo_gave = 0;
+  leave_placement_for(what);
+  if(xctx->gest_undo_gave) gave = 1;
+  if((xctx->ui_state & STARTMERGE) && undo_gesture_holds(GEST_UNDO_PASTE)) {
+    xctx->gest_undo_gave = 0;
+    leave_merge_for(what);
+    if(xctx->gest_undo_gave) gave = 1;
+  }
+  if((xctx->ui_state & (STARTMOVE | STARTCOPY)) && !(xctx->ui_state & STARTMERGE)) {
+    abort_operation(tclgetboolvar("escape_deselects")); /* what Escape does for it */
+    gave = 1;
+  }
+  return gave;
+}
+
 static int run_core(const char *verb, int argc, const char *argv[])
 {
   (void)argc; (void)argv;
@@ -1394,7 +1444,10 @@ static int run_core(const char *verb, int argc, const char *argv[])
      * outlives a reloaded document and the next click commits geometry measured against a drawing
      * that no longer exists. */
     leave_shape_draw_for("Redo");
-    leave_placement_for("Redo");
+    /* issues 1976, 1977 (second pass): a thing in hand or a move under way is given up, as
+     * Escape gives it up, and that is all this press does; what could be redone before it is
+     * still there for the next `U` (undo_gives_up_gesture(), above) */
+    if(undo_gives_up_gesture("Redo")) return TCL_OK;
     pop_undo_keep_selection(1, 1); /* issue 0007: keep selection across redo */
     return TCL_OK;
   }
@@ -1428,7 +1481,17 @@ static int run_core(const char *verb, int argc, const char *argv[])
     leave_shape_draw_for(redo ? "Redo" : "Undo");   /* issue 0269 -- phase 3; see the redo
                                                     * verb above for why undo/redo gate the
                                                     * shape draw but not the merge */
-    leave_placement_for(redo ? "Redo" : "Undo");
+    /* ISSUES 1976, 1977 -- `u` WITH A THING IN HAND OR A MOVE UNDER WAY GIVES IT UP, AND THAT IS
+     * THE UNDO: nothing else is taken back, no step to redo is made, and what could be redone
+     * before the gesture still can (undo_gives_up_gesture(), above). One rule for every thing in
+     * hand, a move, a copy and a drag. `xschem undo 1 1` is a redo wearing this verb and does as
+     * `U` does. The two forms that only scripts use (4: no step to redo; 2: read the top without
+     * moving the list) keep the gate they had. */
+    if(redo == 0 || redo == 1) {
+      if(undo_gives_up_gesture(redo ? "Redo" : "Undo")) return TCL_OK;
+    } else {
+      leave_placement_for("Undo");
+    }
     pop_undo_keep_selection(redo, set_modify); /* issue 0007: keep selection across undo */
     return TCL_OK;
   }
@@ -2152,8 +2215,13 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
              * field wiped the drawing (measured: 2 wires + 1 instance -> 0 wires, with only
              * the freshly armed preview left standing). */
             if(select_placement_preview() > 0) {
+              /* issue 1977: while the form's own step is the only thing that happened to the undo
+               * list, the sheet under the preview is what it was before the form, so taking the
+               * old preview away declares nothing (no autosave file beside a clean sheet) */
+              int held = undo_gesture_holds(GEST_UNDO_PLACE);
+              if(held) xctx->modify_hold++;
               delete(0 /* to_push_undo: no, keep the single baseline */);
-              set_modify(save);
+              if(held) xctx->modify_hold--; else set_modify(save);
             }
           }
           xctx->ui_state &= ~START_SYMPIN;
@@ -2171,6 +2239,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
            * baseline is pushed, and that decision is read BEFORE either flag is written. */
           xctx->sympin_preview = 0;
         } else {
+          undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: a pin given up takes this step back */
           xctx->push_undo();        /* one undo baseline (no preview pin) per gesture */
         }
         unselect_all(1);
@@ -2231,13 +2300,19 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
              * field wiped the drawing (measured: 2 wires + 1 instance -> 0 wires, with only
              * the freshly armed preview left standing). */
             if(select_placement_preview() > 0) {
+              /* issue 1977: while the form's own step is the only thing that happened to the undo
+               * list, the sheet under the preview is what it was before the form, so taking the
+               * old preview away declares nothing (no autosave file beside a clean sheet) */
+              int held = undo_gesture_holds(GEST_UNDO_PLACE);
+              if(held) xctx->modify_hold++;
               delete(0 /* to_push_undo: no, keep the single baseline */);
-              set_modify(save);
+              if(held) xctx->modify_hold--; else set_modify(save);
             }
           }
           xctx->ui_state &= ~START_SYMPIN;
           xctx->sympin_preview = 0;   /* issue 0242 -- see the add_symbol_pin arm above */
         } else {
+          undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: given up, this step is taken back */
           xctx->push_undo();        /* one undo baseline per gesture */
         }
         unselect_all(1);
@@ -2319,13 +2394,19 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
              * field wiped the drawing (measured: 2 wires + 1 instance -> 0 wires, with only
              * the freshly armed preview left standing). */
             if(select_placement_preview() > 0) {
+              /* issue 1977: while the form's own step is the only thing that happened to the undo
+               * list, the sheet under the preview is what it was before the form, so taking the
+               * old preview away declares nothing (no autosave file beside a clean sheet) */
+              int held = undo_gesture_holds(GEST_UNDO_PLACE);
+              if(held) xctx->modify_hold++;
               delete(0 /* to_push_undo: no, keep the single baseline */);
-              set_modify(save);
+              if(held) xctx->modify_hold--; else set_modify(save);
             }
           }
           xctx->ui_state &= ~START_SYMPIN;
           xctx->sympin_preview = 0;   /* issue 0242 -- see the add_symbol_pin arm above */
         } else {
+          undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: given up, this step is taken back */
           xctx->push_undo();        /* one undo baseline per gesture */
         }
         xctx->wirelabel_preview = 1;  /* mark this preview as a constrained net-label */
@@ -2389,6 +2470,17 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * wire kept). Always after the placement gate: shared xctx->preview_sel. */
       leave_merge_for("Add graph");
       unselect_all(1);
+      /* ISSUE 1977 (second pass) -- A GRAPH IN HAND TAKES ITS UNDO STEP WHEN IT STARTS, AS A SYMBOL
+       * DOES. It took none: the move END that puts it down takes none for a placement ("already
+       * done before", move.c), so a graph put down had no step at all (`u` did not take it away),
+       * and one given up got its only step from the teardown's delete, a step that held the graph
+       * (`u` after Escape put it on the sheet). Now: the step is taken here, before the graph is
+       * made, and noted; put down, it is the graph's step; given up, the teardown takes it back
+       * (abort_placement_preview(), callback.c). placement_creates() says what the placement
+       * made, as for a symbol (issue 1956). */
+      undo_gesture_note(GEST_UNDO_PLACE);
+      xctx->push_undo();
+      placement_creates();
       xctx->graph_lastsel = xctx->rects[GRIDLAYER];
       storeobject(-1, xctx->mousex_snap-400, xctx->mousey_snap-200, xctx->mousex_snap+400, xctx->mousey_snap+200,
                   xRECT, GRIDLAYER, SELECTED,
@@ -2459,6 +2551,10 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
              my_mstrcat(_ALLOC_ID_, &str, "filter=\"", tclgetvar("svg_to_png"), "\"\n", NULL);
           }
         }
+        /* issue 1977 (second pass): as the graph above -- the image's step is taken here, noted */
+        undo_gesture_note(GEST_UNDO_PLACE);
+        xctx->push_undo();
+        placement_creates();
         storeobject(-1, xctx->mousex_snap-100, xctx->mousey_snap-100, xctx->mousex_snap+100, xctx->mousey_snap+100,
                     xRECT, GRIDLAYER, SELECTED, str);
 

@@ -3052,6 +3052,11 @@ void stamp_placement_preview(void)
   xctx->preview_new_gfx  = xctx->create_base_gfx;
   xctx->preview_new_wire = xctx->create_base_wire;
   xctx->create_base_valid = 0;
+  /* issue 1977: the note of the undo step a placement took when it started (undo_gesture_note(),
+   * save.c) is good for this stamp only together with the creator's note: a stamp with none (a
+   * graph, an image, a screen grab; a creator that was called for a real object, which declared
+   * its edit) must not take back a step that is not its own when it is torn down. */
+  if(xctx->gest_undo_kind == GEST_UNDO_PLACE && !xctx->preview_new_valid) xctx->gest_undo_kind = 0;
   dbg(1, "stamp_placement_preview(): %d objects stamped\n", n);
 }
 
@@ -3060,7 +3065,12 @@ void stamp_placement_preview(void)
  * later, unrelated abort (the 0123/0240 desync class, WIRING.md §8 D). */
 void clear_placement_preview(void)
 {
-  if(xctx) { xctx->preview_sel_n = 0; xctx->preview_new_valid = 0; }
+  if(xctx) {
+    xctx->preview_sel_n = 0; xctx->preview_new_valid = 0;
+    /* issue 1977: the note of the step a placement took when it started dies with the stamp (a
+     * thing put down keeps its step; a later, unrelated teardown must not take one back) */
+    if(xctx->gest_undo_kind == GEST_UNDO_PLACE) xctx->gest_undo_kind = 0;
+  }
 }
 
 /* ISSUE 1956, SECOND PASS: a creator of a thing that may be taken in hand (place_symbol(),
@@ -3085,16 +3095,40 @@ void placement_creates(void)
  * unselect_all() zeroes ui_state WHOLESALE when anything was selected, which would drop the very
  * placement bits the caller is in the middle of tearing down, so it is bracketed by a save and
  * restore -- the same idiom as net_hilight_mode_click() in callback.c. */
-int select_placement_preview(void)
+/* ISSUE 1977: WHAT RODE ALONG IS NOT THE PLACEMENT'S TO DELETE. At the `t` key (and the context
+ * menu's Insert text) the user's selection rides along with the text in hand and is in the
+ * stamp; Escape then deleted those objects with the text. Issue 1956's note says which stamped
+ * objects the placement CREATED (an id above the creator's note of its kind, xschem.h
+ * preview_new_*): everything else in the stamp was on the sheet before and is a rider. A stamp
+ * with no good note (a paste, a graph, an image, a screen grab) has no riders: all of it is the
+ * gesture's, as before. */
+static int stamp_is_rider(int i)
+{
+  unsigned int base;
+  if(!xctx->preview_new_valid) return 0;
+  switch(xctx->preview_sel[i].type) {
+    case ELEMENT: base = xctx->preview_new_inst; break;
+    case xTEXT:   base = xctx->preview_new_text; break;
+    case WIRE:    base = xctx->preview_new_wire; break;
+    default:      base = xctx->preview_new_gfx;  break;
+  }
+  return xctx->preview_sel[i].id <= base;
+}
+
+/* which: 0 the whole stamp (select_placement_preview()), 1 only what the placement created,
+ * 2 only the riders, ADDED to the selection as it stands (after the delete of the created). */
+static int select_placement_stamp(int which)
 {
   int i, resolved = 0, idx, layer;
   unsigned int ui;
   if(!xctx || xctx->preview_sel_n <= 0) return 0;
   ui = xctx->ui_state;
-  unselect_all(0);   /* dr=0: delete()'s trailing full draw() repaints */
+  if(which != 2) unselect_all(0);   /* dr=0: delete()'s trailing full draw() repaints */
   xctx->ui_state = ui;
   for(i = 0; i < xctx->preview_sel_n; ++i) {
     unsigned int id = xctx->preview_sel[i].id;
+    if(which == 1 && stamp_is_rider(i)) continue;
+    if(which == 2 && !stamp_is_rider(i)) continue;
     /* select_*(..., fast=3, override_lock=1): no status line, no draw, and reselect faithfully
      * -- a locked object that the arm nonetheless grabbed must still be released. */
     switch(xctx->preview_sel[i].type) {
@@ -3110,8 +3144,12 @@ int select_placement_preview(void)
   }
   xctx->need_reb_sel_arr = 1;
   rebuild_selected_array();
-  dbg(1, "select_placement_preview(): %d/%d preview objects resolved\n", resolved, xctx->preview_sel_n);
+  dbg(1, "select_placement_stamp(%d): %d/%d preview objects resolved\n", which, resolved, xctx->preview_sel_n);
   return resolved;
 }
+
+int select_placement_preview(void) { return select_placement_stamp(0); }
+int select_placement_created(void) { return select_placement_stamp(1); }
+int select_placement_riders(void)  { return select_placement_stamp(2); }
 
 

@@ -918,6 +918,18 @@ startup_quiz::add ase-way-home-campaign-doors {
          && [P_body ::ase::ui::optexport {ase::ui::left_above_said $key}]}
 }
 # Issue 1958.
+# Issue 1977, second pass.
+startup_quiz::add autosave-none-after-paste-given-up {
+  type tf  kind shipped  topic {Autosave}
+  q   {On a sheet with no unsaved edits you press Ctrl-v and then give the paste up. No autosave
+       file is left beside the cell, so the next start does not ask to recover anything.}
+  ok  true
+  why {The autosave file is written while the copy is in hand, and removed again when the
+       paste is given up on a sheet that had no unsaved edits. A sheet that has unsaved edits
+       keeps its file, with the edits and without the copy.}
+  proof {[P_order src/callback.c {A PASTE GIVEN UP ON A SHEET WITH NO UNSAVED EDIT LEAVES NO} {remove_backup_if_owned();}]
+         && [P_has src/callback.c {if(!xctx->pre_merge_modified && seq == xctx->merge_modify_seq)}]}
+}
 startup_quiz::add autosave-written-beside {
   type tf  kind shipped  topic {Autosave}
   q   {When an autosave write fails half way (a disk that fills up), the autosave file of the
@@ -4192,6 +4204,68 @@ startup_quiz::add voice {
        palette (Ctrl+Shift+P) is the quickest way to run a command by name.}
   proof {![P_file src/voice.tcl] && [llength [info commands ::voice::*]] == 0
          && [llength [info commands ::recipe::*]] == 0}
+}
+
+# -------------------------------------------------------------------------- Undo
+# Issue 1976. Asked where a plain press starts a connected drag (the Cadence profile).
+startup_quiz::add undo-click-leaves-nothing {
+  type tf  kind shipped  topic {Undo}
+  q   {You click a device once and move nothing. That click leaves no step in the undo list:
+       U after it draws nothing, and what you could redo before the click you still can.}
+  ok  true
+  why {A press on a device may become a drag that keeps its pins connected, so it prepares a
+       short wire where a pin sits on another pin. When nothing is moved, the wire and the
+       step are taken back: the title stays clean and no autosave file is written.}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+  proof {[P_has src/move.c {static void kiss_take_back(int old_way)}]
+         && [P_has src/move.c {if(!undo_gesture_drop(GEST_UNDO_KISS) && old_way) pop_undo(0, 0);}]
+         && [P_has src/actions.c {undo_gesture_note(GEST_UNDO_KISS);}]}
+}
+# Issue 1977.
+startup_quiz::add undo-paste-given-up {
+  type tf  kind myth  topic {Undo}
+  q   {You press Ctrl-c, Ctrl-v and then Escape to give the paste up. A later u puts the copy
+       you gave up on the sheet.}
+  ok  false
+  why {A thing in hand that you give up leaves no undo step: a paste, a text, a symbol, a pin
+       or a label of a form, a graph, an image. That holds for Escape, for u and for U. u then
+       takes back the edit you made before it, and what you could redo you still can.}
+  proof {[P_has src/paste.c {undo_gesture_note(GEST_UNDO_PASTE);}]
+         && [P_has src/callback.c {if(undo_gesture_holds(GEST_UNDO_PASTE))}]
+         && [P_has src/callback.c {undo_gesture_drop(GEST_UNDO_PLACE);}]
+         && [P_has src/scheduler.c {static int undo_gives_up_gesture(const char *what)}]}
+}
+# Issue 1976, second pass.
+startup_quiz::add undo-key-gives-up-a-move {
+  type mc  kind howto  topic {Undo}
+  q   {You have picked a device up with m, or you are dragging it, and you press u before you
+       put it down. What happens?}
+  a   {{The move is given up, as with Escape, and nothing else is undone}
+       {The move is given up and your last edit is undone as well}
+       {The device is put down where the pointer is}
+       {Nothing: u waits until the move is finished}}
+  ok  0
+  why {u with a move, a copy or a drag under way gives it up the way Escape does. The edit you
+       made before it stays, U afterwards moves nothing and draws no wire, and what you could
+       redo before the move you still can.}
+  proof {[P_has src/scheduler.c {static int undo_gives_up_gesture(const char *what)}]
+         && [P_has src/scheduler.c {if(undo_gives_up_gesture(redo ? "Redo" : "Undo")) return TCL_OK;}]
+         && [P_has src/scheduler.c {abort_operation(tclgetboolvar("escape_deselects")); /* what Escape does for it */}]}
+}
+# Issue 1977.
+startup_quiz::add escape-after-text-keeps-devices {
+  type mc  kind howto  topic {Undo}
+  q   {Devices are selected. You press t, type a text, and then press Escape instead of
+       putting the text down. What becomes of the selected devices?}
+  a   {{They stay on the sheet, still selected}
+       {They are deleted with the text, and u brings them back}
+       {They stay on the sheet but are no longer selected}
+       {They move to where the pointer was}}
+  ok  0
+  why {Escape gives up only what the placement made: the text. What was selected before t
+       rides along with the text while you place it, and stays where it was when you give up.}
+  proof {[P_has src/select.c {int select_placement_created(void)}]
+         && [P_has src/callback.c {(riders ? select_placement_created() : select_placement_preview()) > 0}]}
 }
 
 # ---------------------------------------------------------------------- This quiz

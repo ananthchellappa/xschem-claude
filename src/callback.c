@@ -720,6 +720,7 @@ int abort_wire_line_command(void)
 int abort_placement_preview(void)
 {
   int save;
+  int drop_step, riders;   /* issues 1976, 1977: see below */
   if(!xctx) return 0;
   if(!(xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) return 0;
   /* the preview rides the cursor as a move-in-progress; drop that first so delete() below
@@ -739,7 +740,27 @@ int abort_placement_preview(void)
    * delete(0)/delete(1) discriminator, the save/set_modify(save) pair, the undo baseline.
    * BACKSTOP: nothing resolves -> delete nothing and just clear the flags. A stray preview
    * object left in the drawing is cosmetic; a wiped schematic is not. */
-  if(select_placement_preview() > 0) {
+  /* ISSUES 1976, 1977 -- A PLACEMENT GIVEN UP LEAVES NOTHING BEHIND, AND TAKES NOTHING WITH IT.
+   * (1) Only what the placement CREATED is deleted (select_placement_created(), select.c): at the
+   *     `t` key the user's selection rides along with the text in hand and is in the stamp, and
+   *     Escape deleted those devices with the text. They stay, and are selected again below.
+   * (2) The step the placement took when it started is taken back (undo_gesture_drop(),
+   *     save.c), and the delete pushes none: before, `u` after Escape put the thing that was
+   *     given up on the sheet (the delete's own step held it).
+   * (3) The sheet is then exactly what it was before the placement started, so nothing is
+   *     declared: the delete's set_modify(1) is held (xctx->modify_hold, issue 1716), which
+   *     leaves the flag, the title and the autosave file alone -- Escape wrote an autosave file
+   *     beside a sheet nobody had edited.
+   * (2) and (3) only while the note still holds (the placement's own step, or none for a
+   * placement that takes none, is the only thing that happened to the list); otherwise the
+   * teardown is what it was. SECOND PASS: the same rule for a pin or a label placed from a
+   * form (their one step per gesture, scheduler.c, now goes with a preview that is given up;
+   * the specs add_wire_label.md and cadence_pin_name_text.md say so since) and for a graph, an
+   * image and a screen grab (they take their step when they start now, as a symbol does:
+   * scheduler.c add_graph / add_image, draw.c grabscreen()). */
+  drop_step = undo_gesture_holds(GEST_UNDO_PLACE);
+  riders = xctx->preview_new_valid;
+  if((riders ? select_placement_created() : select_placement_preview()) > 0) {
     /* An Add-Pin cursor preview pushed its undo baseline at arm and must be torn down
      * undo-free: delete(1) here would snapshot the (about-to-be-removed) preview pin and a
      * later undo would resurrect it (cadence_pin_name_text.md item #3). delete(0) keeps the
@@ -755,9 +776,18 @@ int abort_placement_preview(void)
      * (leave_placement_for() below). The conjunct stays -- it is the cheap local guard that keeps
      * this correct if a thirteenth arm is ever added without its gate, which is exactly the
      * residue check_placement_preview_invariant() reports. */
-    delete((xctx->sympin_preview && (xctx->ui_state & START_SYMPIN)) ? 0 : 1/* to_push_undo */);
-    set_modify(save); /* aborted placement: no change, so reset modify flag set by delete() */
+    if(drop_step) {
+      xctx->modify_hold++;
+      delete(0 /* to_push_undo: no, the placement's own step goes too */);
+      xctx->modify_hold--;
+      undo_gesture_drop(GEST_UNDO_PLACE);
+    } else {
+      delete((xctx->sympin_preview && (xctx->ui_state & START_SYMPIN)) ? 0 : 1/* to_push_undo */);
+      set_modify(save); /* aborted placement: no change, so reset modify flag set by delete() */
+    }
+    if(riders && select_placement_riders() > 0) draw(); /* what rode along: selected, as before */
   } else {
+    if(riders) select_placement_riders();
     /* Nothing to delete -- but select_placement_preview() may already have dropped the user's
      * selection with dr=0, on the promise that delete()'s trailing draw() (select.c) would
      * repaint. On THIS branch there is no delete(), and abort_operation()'s STARTMOVE arm
@@ -1018,7 +1048,19 @@ int abort_pending_merge(void)
    * BACKSTOP: nothing resolves -> delete nothing. A leftover pasted object is cosmetic; a wiped
    * schematic is not. */
   if(select_placement_preview() > 0) {
-    delete(1/* to_push_undo */);
+    /* ISSUE 1977 -- A PASTE GIVEN UP LEAVES NO UNDO STEP. merge_file() pushed its baseline before
+     * it loaded; this delete then pushed the sheet WITH the copy, and `u` after Escape put the
+     * copy that was given up on the sheet. While the paste's own push is the only thing that
+     * happened to the list (undo_gesture_holds(), save.c) the delete pushes nothing and that push
+     * is taken back: the list is what it was before Ctrl-v, the steps that could be redone
+     * included. The delete still declares itself (no hold): merge_file() wrote the autosave file
+     * with the copy in hand, and this write is what takes the copy out of it again. */
+    if(undo_gesture_holds(GEST_UNDO_PASTE)) {
+      delete(0 /* to_push_undo */);
+      undo_gesture_drop(GEST_UNDO_PASTE);
+    } else {
+      delete(1/* to_push_undo */);
+    }
   } else {
     /* THIS FUNCTION OWNS THE REPAINT DEBT, unconditionally -- decided, not inherited.
      * select_placement_preview() drops the current selection with dr=0 on the promise that
@@ -1053,7 +1095,19 @@ int abort_pending_merge(void)
    * (measured: clean doc, merge, move_objects abort, one wire + one text, ESC -> both survive,
    * modified == 0). The sequence test is what makes the latch self-invalidating; a second latch
    * would only move the problem. */
-  if(!xctx->pre_merge_modified && seq == xctx->merge_modify_seq) set_modify(0);
+  if(!xctx->pre_merge_modified && seq == xctx->merge_modify_seq) {
+    set_modify(0);
+    /* ISSUE 1977 (second pass) -- A PASTE GIVEN UP ON A SHEET WITH NO UNSAVED EDIT LEAVES NO
+     * AUTOSAVE FILE. merge_file() declared the paste (set_modify(1)), which wrote the autosave
+     * file with the copy in hand; the delete above wrote it again without the copy; and there it
+     * stayed, beside a sheet with a clean title. File > Quit asked nothing, and the next start
+     * offered "Recover unsaved changes?" for edits that did not exist. The sheet is exactly what
+     * it was before Ctrl-v here (the flag was clean then and nobody else declared an edit since),
+     * so the file this window wrote for the paste goes: remove_backup_if_owned() (save.c) takes
+     * it only if this window wrote it and no other window relies on it. A sheet that HAS unsaved
+     * edits never comes here: its file stays, written without the copy by the delete above. */
+    remove_backup_if_owned();
+  }
   return 1;
 }
 

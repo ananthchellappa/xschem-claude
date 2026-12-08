@@ -298,7 +298,6 @@ int grabscreen(const char *win_path, int event, int mx, int my, KeySym key,
     INT_RECTORDER(x1, y1, x2, y2);
     tclvareval("grab release ", xctx->top_path, ".drw", NULL);
     if(x2 - x1 > 10 && y2 -y1 > 10) {
-      xctx->push_undo();
       grab_w = (x2 - x1 + 1);
       grab_h = (y2 - y1 + 1);
       dbg(1, "grabscreen(): grab area: %d %d - %d %d\n", x1, y1, x2, y2);
@@ -334,11 +333,17 @@ int grabscreen(const char *win_path, int event, int mx, int my, KeySym key,
       my_free(_ALLOC_ID_, &closure.buffer);
       my_mstrcat(_ALLOC_ID_, &prop, "flags=image,unscaled\nalpha=0.8\nimage_data=", encoded_data, NULL);
       my_free(_ALLOC_ID_, &encoded_data);
-      storeobject(-1, xctx->mousex_snap, xctx->mousey_snap, xctx->mousex_snap + grab_w, xctx->mousey_snap + grab_h,
-                  xRECT, GRIDLAYER, SELECTED, prop);
-      my_free(_ALLOC_ID_, &prop);
-      xctx->need_reb_sel_arr=1;
-      rebuild_selected_array();
+      /* ISSUE 1977 (third pass, the reader's C1): THE FOUR GATES COME BEFORE THE GRAB'S NOTE, ITS
+       * STEP AND ITS STORE. They stood after the store. A grab asked for with a thing in hand (a
+       * symbol, a paste, a pin of a form) then stored its picture first; the gate's teardown of
+       * that thing dropped the whole selection, the picture's included, so move_objects(START)
+       * took nothing: the picture lay ON the sheet, not in hand, under a clean title. Since the
+       * second pass that teardown also found the grab's own note (taken at the top of this block)
+       * and declared nothing, so no autosave file was written and a Quit that asks nothing lost
+       * the picture. Now the thing in hand is given up first, with its own note; then the grab
+       * takes its step (it used to take it before the surface was made, also on a grab that
+       * failed), notes it, and stores its picture: in hand like any other grab. The gates still
+       * come after every way the grab can fail above, so an abandoned grab leaves a wire alone. */
       /* phase 2 of doc/claude/suggestions/plan_modal_gesture_exclusion.md (issue 0247) -- see
        * leave_wire_draw_for() in scheduler.c. The grabbed image arms the same cursor placement
        * (START_SYMPIN + STARTMOVE) as add_graph/add_image and would jam the same way on top of a
@@ -357,6 +362,19 @@ int grabscreen(const char *win_path, int event, int mx, int my, KeySym key,
        * the four arms that never unselect_all(), so before the gate the merged objects were simply
        * folded into the stamp below and dropped with the image. GUI-only, proved by code. */
       leave_merge_for("Screen grab");
+      /* issue 1977 (second pass): the grab's undo step, noted, so that a grab that is GIVEN UP
+       * takes it back (abort_placement_preview(), callback.c); a grab put down keeps it as its
+       * own step. What is created below is the grab's; the selection that rides along with it
+       * (this arm never unselects) is not, and stays when the grab is given up (issue 1956's
+       * note of what a placement made: placement_creates(), select.c). */
+      undo_gesture_note(GEST_UNDO_PLACE);
+      xctx->push_undo();
+      placement_creates();
+      storeobject(-1, xctx->mousex_snap, xctx->mousey_snap, xctx->mousex_snap + grab_w, xctx->mousey_snap + grab_h,
+                  xRECT, GRIDLAYER, SELECTED, prop);
+      my_free(_ALLOC_ID_, &prop);
+      xctx->need_reb_sel_arr=1;
+      rebuild_selected_array();
       move_objects(START,0,0,0);
       /* issue 0241. This arm never unselect_all()s, so the stamp deliberately captures the
        * user's pre-existing selection too -- it rides the cursor with the grabbed image and is
