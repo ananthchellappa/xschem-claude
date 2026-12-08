@@ -31,6 +31,8 @@ proc group {name script} {
 }
 
 set ::autosave_backup 1
+## for row Z1 at the end: was an autosave file of an untitled sheet in the startup folder before this suite
+set ::litter0 [file exists [file join [test_startup_dir] untitled~.sch]]
 set no_recent_files 1 ; set ::update_recent_files 0
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
@@ -214,6 +216,12 @@ group P {
         puts "skip: P1 N1 PF1 N2 N3 P2 PV PF2 P3 the property form (the form is a window: no display on this arm)"
     } else {
         set SYM [file join $scratch olib oblk symbol oblk.sym]
+        ## THE AUTOSAVE IS OFF FOR THIS GROUP. Its sheet is the untitled one, and a device placed
+        ## there with the autosave on writes untitled~.sch into the startup folder, where it stays
+        ## when the suite ends (row G1 of test_no_untitled_litter, red on the display arm of the
+        ## full regression). The group is about the property form's sentences; the groups that
+        ## read the autosave file beside the bench keep it on (put back below).
+        set ::autosave_backup 0
         xschem clear force schematic
         xschem instance $SYM 0 0 0 0 {name=x7}
         xschem set_modify 0
@@ -286,6 +294,7 @@ group P {
         check "P3 NO BOX WAS LEFT UP AND NOTHING RAISED IN THE BACKGROUND (the form; background errors)" \
             [list [winfo exists .dialog] $::BG] {0 {}}
         xschem set_modify 0
+        set ::autosave_backup 1
     }
     fresh
 }
@@ -420,6 +429,12 @@ group H {
 }
 
 xschem set_modify 0
+## Z1: the suite runs with the autosave on (groups D and H read the folder beside the bench for
+## it), so an edit of the UNTITLED sheet would leave untitled~.sch in the startup folder. In the
+## full regression's display lane that folder is shared by every case, and the last case of the
+## list (test_no_untitled_litter, row G1) finds the file without knowing who left it.
+check "Z1 THIS SUITE LEAVES NO AUTOSAVE FILE OF AN UNTITLED SHEET IN ITS STARTUP FOLDER (one that stood there before is not its own)" \
+    [expr {$::litter0 || ![file exists [file join [test_startup_dir] untitled~.sch]]}] 1
 if {$fail == 0} { puts "OVERALL: ok ($npass checks)" } else { puts "OVERALL: $fail FAILED ($npass ok)" }
 puts "RESULT: [expr {$fail == 0 ? {ALL PASS} : "$fail FAIL"}]"
 exit [expr {$fail != 0}]
