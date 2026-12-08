@@ -659,3 +659,45 @@ None of weight HIGH or MEDIUM in the merged way down and up. LOW:
   a level whose edit was saved or thrown away is asked about. Item B's doors of File > Open
   and the clear ask through `hierarchy_modified()` and `ask_drop_unsaved()` and so count
   such a bench too.
+
+### After the join's second reader (`/home/analog/gbs15/driver/verify9_JEC.md`, F1 to F4)
+
+Made in `/home/analog/g9jec2` (all fourteen items and five joins). Logs: `f_green_*.log`,
+`f_red_gui.log`, `final2.txt`, `final3.txt` in `/home/analog/gbs15/R9/J_EC/`.
+- F1, built. New `level_backup_removed_in_tcl()` (`src/save.c`, 4 lines and 2 of comment,
+  right after `level_backup_removed_here()`, which stays static: a tip-of-the-day proof
+  names its first line). New arm `backup removed <file>` of the dispatcher
+  (`src/scheduler.c`, 5 lines and 6 of comment): it calls that function and removes nothing. `xschem_recover_backup`
+  (`src/xschem.tcl`, 2 lines) and `hierarchy_drop_later` (`src/xschem.tcl`, 1 line became 4)
+  call it after their `file delete`, when the file is gone. Rows R1 (the close's later
+  removal, both arms) and R2 (the `No` of the offer, behind its guard, whose answer is stood
+  in for; display) read the telling; rows R3 and R4 are FENCES of the two guards the reader
+  measured (the offer is not made while a tab holds the bench above; `xschem backup
+  droppable` names no file a tab relies on): they hold without the telling too.
+- F3, built. `ase::with_design_current` (`src/ase.tcl`, 17 lines added, 2 changed): the
+  refusal with the autosave off ends as before when the sheet's autosave file is there, and
+  says that the file is gone and the edits are held by the window when the sheet's mark
+  carries no file (`hierarchy_edit_mark`). Row R5 reads the sentence, row R5b follows the
+  cure it names (the autosave on, the same again: the trip is made and the bench's file is
+  written anew). The sentence is quoted in issue 1999's Limits as the product prints it.
+- F4. Row J5's name says what the box has (`Yes` and `No`; closed at its corner), and so
+  does issue 1999. No tip-of-the-day question was added (the brief of the join said none;
+  the three questions of issue 1999 stay true).
+- F2, NOT built: issue 1999's Limits say it and Open 7 asks it (the stamp's count follows).
+  A cure would compare device and inode where `level_backup_removed_here()`,
+  `backup_note_identity()` and `backup_claimed_elsewhere()` compare paths: three functions
+  and rows with a linked folder, about an hour with its second look.
+- Seen red with `src/xschem.tcl` and `src/ase.tcl` as they were before this pass, in a
+  share folder of their own beside the new binary (`f_red_gui.log`): R1, R2, R5; R3, R4
+  and R5b green there, by design.
+- Runs on the last binary, through `run_suites.sh`, both arms: this suite twice on each arm
+  (57 checks without a display, 78 with one), `test_startup_quiz`,
+  `test_ase_netlist_in_block_unsaved_1935`, `test_issue_stamp` (`final4.txt`);
+  `test_quit_asks_first_1978`, `test_close_button_quits_1997`, `test_quit_asks_again_1998`,
+  `test_discard_removes_autosave_1980`, `test_walk_keeps_unsaved_edit_1936`
+  (`final5.txt`): every line PASS. One build earlier (`final3.txt`): `test_file_doors_ask_1959`,
+  `test_backup_file`, `test_ase_saved_results_1705`, `test_registered_banner_1626`,
+  `test_home_isolation` PASS on both arms, and `test_startup_quiz` red on both: the first
+  cut had taken `static` off `level_backup_removed_here()`, whose first line a
+  tip-of-the-day proof names; the wrapper cured it. `tclsh tests/headless/issue_stamp.tcl`:
+  `ok (0 problems)`.

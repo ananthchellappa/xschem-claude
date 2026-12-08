@@ -7160,6 +7160,13 @@ static void level_backup_removed_here(const char *bak)
   }
 }
 
+/* `xschem backup removed <file>`: the same for a removal this xschem makes in Tcl (the No of
+ * the offer of an earlier session's file, the removal a close makes after its saves) */
+void level_backup_removed_in_tcl(const char *bak)
+{
+  if(bak && bak[0]) level_backup_removed_here(bak);
+}
+
 /* `xschem backup held <file>`: the bytes this window still holds of the sheet on screen, kept
  * at the way down and not shown at the way up (level_backup_return() could not read them
  * back), written into a NEW file the user names: a name that is there already is not written

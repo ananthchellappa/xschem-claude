@@ -3157,6 +3157,17 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
           "sheet on screen.", NULL);
         else Tcl_AppendResult(interp, "xschem backup held: '", f, "' could not be written.", NULL);
       }
+      /* issue 1999: removed <file> -> this xschem has just removed that autosave file from
+       * Tcl (the No of the offer of an earlier session's file, xschem_recover_backup; the
+       * removal a close makes after its saves, hierarchy_drop_later): the note and the bytes
+       * every tab keeps of it for a level above are void, as after a removal save.c makes
+       * itself (level_backup_removed_in_tcl(), save.c), so that no close asks about an edit that was
+       * thrown away. Removes nothing. */
+      else if(!strcmp(argv[2], "removed")) {
+        extern void level_backup_removed_in_tcl(const char *bak); /* save.c */
+        if(argc > 3) level_backup_removed_in_tcl(argv[3]);
+        Tcl_ResetResult(interp);
+      }
       else if(!strcmp(argv[2], "discard_note")) discard_backup_note();
       else if(!strcmp(argv[2], "discard_done")) discard_backup_done();
       /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with

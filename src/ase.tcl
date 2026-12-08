@@ -24019,12 +24019,27 @@ proc ase::with_design_current {dpath script} {
   ## where they were.
   set heldsheet [ase::unsaved_on_the_way $lev $cur]
   if {$heldsheet ne {} && !$ab} {
+    ## Issue 1999: that sheet's autosave file can be gone (another xschem saved the
+    ## cell or closed it) with the edits held by this window alone: its mark then
+    ## carries no file (hierarchy_edit_mark), and the last sentence says so.
+    set where "the edits\
+ are in that sheet's autosave file, and your own way up reads them from it"
+    catch {
+      foreach l [xschem get unsaved_levels] {
+        if {![string is integer -strict $l] || $l < $lev || $l >= $cur} { continue }
+        if {[llength [hierarchy_edit_mark [xschem get current_win_path] $l]] < 3} {
+          set where "that sheet's\
+ autosave file is gone (most likely another xschem saved the cell or closed\
+ it), its edits are held by this window, and your own way up shows them"
+        }
+        break
+      }
+    }
     return -code error "ase: '$heldsheet', a sheet above this one, has unsaved\
  edits and the autosave backup is off. Netlisting the design from here goes up\
  through that sheet and comes back down, and ASE-L makes that trip only with\
  the autosave on. Switch the autosave on again, then press this again (type:\
- set autosave_backup 1 in the Command window). Nothing was changed: the edits\
- are in that sheet's autosave file, and your own way up reads them from it."
+ set autosave_backup 1 in the Command window). Nothing was changed: $where."
   }
 
   ## ROW 2 -- modified + autosave ON: CARRY the edits, and do NOT park.

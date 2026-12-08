@@ -1,6 +1,6 @@
 # 1999 — Two xschem on one bench: the way back up, Quit's `Yes` and a close look at the file of the level above
 
-**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=7`
 
 Item E of the ninth round of the batch `doc/claude/left_1915_batch/`: two cards of the batch's
 decision page, answered by the user on the morning of 2026-12-08 with `repair`:
@@ -123,9 +123,10 @@ sheet with unsaved edits and asks about it before anything is closed:
   `No` drops the edit; the cell on the disk stays as the other session saved it. `Yes` walks
   up, which shows this window's bench from the bytes, and saves it; since the cell on the
   disk is the other session's, the save asks first (`Has been changed since opening.` /
-  `Save anyway?`): `Yes` there writes this window's sheet into the cell, `No` or `Cancel`
-  there STOPS the Quit with nothing closed, the window on the bench with its edit and its
-  `*`, the cell as the other session saved it.
+  `Save anyway?`; that box has `Yes` and `No`, no `Cancel`): `Yes` there writes this
+  window's sheet into the cell; `No` there, or the box closed at its corner, STOPS the Quit
+  with nothing closed, the window on the bench with its edit and its `*`, the cell as the
+  other session saved it.
 - A tab's own close (File > `Close schematic` with another tab open) and a separate window's
   close button ask `tb.sch: UNSAVED data: want to exit?`, as they ask about any edited sheet
   above: `Cancel` leaves the tab as it was, `OK` closes it and the edit goes, as answered.
@@ -165,8 +166,24 @@ from such a tab is refused in words about the other tab (issue 1992).
   the file it noted): `u` does nothing there. After a file that could not be read the list
   is back, and `u` undoes the last edit of the bench.
 - ASE-L's questions about sheets with unsaved edits above or in other tabs (`xschem get
-  unsaved_levels`, `xschem get unsaved_elsewhere`) now name such a bench too. Read in the
-  code, not driven through the session window.
+  unsaved_levels`, `xschem get unsaved_elsewhere`) name such a bench too. With the autosave
+  OFF its trip to the design from inside the block is refused for it (before, the trip was
+  made and the bench came back as the other session saved it, with nothing asked):
+
+  > ase: 'tb.sch', a sheet above this one, has unsaved edits and the autosave backup is off. Netlisting the design from here goes up through that sheet and comes back down, and ASE-L makes that trip only with the autosave on. Switch the autosave on again, then press this again (type: set autosave_backup 1 in the Command window). Nothing was changed: that sheet's autosave file is gone (most likely another xschem saved the cell or closed it), its edits are held by this window, and your own way up shows them.
+
+  The cure it names, followed: the trip is made, shows the bench with the edit, comes back
+  into the block and writes the bench's autosave file anew. Driven through
+  `ase::with_design_current`, not through the session window's buttons.
+- ONE XSCHEM, THE SAME BENCH UNDER TWO SPELLINGS OF ITS PATH. "Removed by this xschem" is
+  told by the path as it is spelled. The bench edited in the first tab and left for its
+  block; the same bench opened in a second tab through a LINKED folder (another spelling of
+  the same file), edited and saved there: that save removes the autosave file under the other
+  spelling, so the first tab is not told. From inside its block the first tab then counts
+  its bench, Quit asks about it, and `Yes` followed by `Yes` at `Save anyway?` writes the
+  first tab's bench over what the second tab saved. Before this issue nothing was counted
+  and nothing asked, and the cell stayed as the second tab saved it. With one spelling
+  nothing is asked, as before. Open 7.
 - After such a way up this window's edits of the bench are on the screen and in no file,
   until its next edit or save: a crash in between loses them. Beside another session's file
   an edit there is written over that file, and a save there removes it (both older: two
@@ -231,9 +248,16 @@ from such a tab is refused in words about the other tab (issue 1992).
    the window was in the block now comes back with its edits and a sentence (built; it used
    to come back as saved, or empty).
 
+7. One xschem, the bench open in two tabs under two spellings of its path (a linked folder),
+   saved in the second tab while the first is inside its block (Limits): the first tab is
+   asked about its bench at Quit, and its `Yes`, `Yes` writes over the second tab's save
+   (not built). Should the two spellings be told as one file (by device and inode), so that
+   nothing is asked there, as with one spelling; or is the question, behind `Save anyway?`,
+   right for an edit that is unsaved?
+
 ## Suite
 
 `tests/headless/test_level_file_of_another_session_1999.tcl` (both arms; the other xschem is a
 real one, still running; the rows of a close's box, of tabs and of what the status line and
 the Command window show need a display). Rows J are the close from inside the block when the
-bench's file is gone.
+bench's file is gone; rows K the removals this xschem makes from Tcl and ASE-L's refusal.

@@ -35,6 +35,10 @@
 #       before anything is closed; Cancel, No, Yes, and a Yes whose save is then refused. On a
 #       display: the window's close button, the box of a close, a tab's own close, Quit
 #       pressed in another tab.
+#   K   both arms: A REMOVAL OF AN AUTOSAVE FILE THIS XSCHEM MAKES FROM TCL is told to the
+#       engine (a close's later removal; on a display the No of the offer of an earlier
+#       session's file, and the two guards in front of them); ASE-L's refusal with the
+#       autosave off says where such a bench's edits are.
 #   W   both arms: THE PRODUCT'S WALKS from the bench that came back (the traversal, Create
 #       device OP .save file, SKY130's Create FET .save file, ASE-L's netlist): refused as the
 #       way down is; nothing is written over the other session's file. On a display: the
@@ -735,7 +739,7 @@ group J {
   foreach {row second} {J4 no J5 cancel} {
     set left [other_quit_yes]
     set r [press [list yes $second] {quit_xschem}]
-    check "$row the same Quit answered Yes and the save's own question answered [expr {$second eq {no} ? {No} : {Cancel}}]: the Quit STOPS, nothing is closed, the cell is as the other session saved it, and the window is on the bench with its edit (V1 gone, R1 there) and its mark" \
+    check "$row the same Quit answered Yes and the save's own question [expr {$second eq {no} ? {answered No} : {closed at its corner (that box has Yes and No, no Cancel)}}]: the Quit STOPS, nothing is closed, the cell is as the other session saved it, and the window is on the bench with its edit (V1 gone, R1 there) and its mark" \
       [list $left $::ASKED [lindex $r 1] [at] [has V1] [has R1] [xschem get modified] [lindex [disk] 0]] \
       [list $LEFT {save:tb.sch save:} 0 {0 tb.sch} 0 1 1 1]
     xschem set_modify 0
@@ -886,6 +890,81 @@ group K {
     rename ::load_file_dialog {}
     if {$had_dlg} { rename ::t_real_dlg ::load_file_dialog }
   }
+}
+
+# ── R: A REMOVAL THIS XSCHEM MAKES FROM TCL IS TOLD TO THE ENGINE ───────────────
+# Two removals of an autosave file are made in Tcl: the removal a close makes after its saves
+# (hierarchy_drop_later) and the No of the offer of an earlier session's file
+# (xschem_recover_backup). Each tells the engine (`xschem backup removed`), so that a level
+# above is not counted for an edit that was thrown away. Each stands behind a guard that keeps
+# it from a file a tab still relies on: rows R3 and R4 are FENCES of those guards (they hold
+# without the telling too); rows R1 and R2 go behind the guards and read the telling.
+group R {
+  fresh ; del V1 ; down x1
+  hierarchy_drop_later [list [list $::TBB [xschem backup stamp $::TBB]]]
+  set cnt [list [file exists $::TBB] [xschem get hierarchy_modified] [xschem get unsaved_levels]]
+  set ::way_up_file {}
+  xschem go_back 1
+  check "R1 one xschem inside the block; the removal a close makes after its saves (hierarchy_drop_later) takes the bench's autosave file: the engine is told, the bench is not counted (nothing would be asked about an edit that was thrown away), and the way up reads the saved cell with nothing said" \
+    [list $cnt [at] [has V1] [xschem get modified] [lindex [said] 0]] [list {0 0 {}} {0 tb.sch} 1 0 {}]
+  xschem set_modify 0
+
+  if {!$GUI} {
+    puts "skip: R2 R3 R4 a second tab needs a display"
+  } else {
+    set tab0 $::tabbed_interface
+    if {!$tab0} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
+    rename ::tk_messageBox ::t_box_k
+    proc ::tk_messageBox {args} { incr ::KBOX ; return no }
+    fresh ; del V1 ; down x1 ; update
+    set ::ANSWERS {ok ok} ; xschem new_schematic create {} $::TB ; update ; set ::ANSWERS {}
+    set ::KBOX 0
+    set mine {} ; catch {set mine [xschem backup mine]}
+    set r [xschem_recover_backup $::TB]
+    set else {} ; foreach e [xschem get unsaved_elsewhere] { lappend else [file tail [lindex $e 1]] }
+    check "R3 (a fence) the first tab inside its block with the bench edited above, the bench opened in a second tab: the offer of an earlier session's file is not made there (nothing asked, the file stays), and the first tab's bench is still counted" \
+      [list $mine $r $::KBOX [bak_names] $else] [list 1 0 0 tb~.sch tb.sch]
+    del R1 ; update
+    check "R4 (a fence) and after an edit in the second tab its close has no file to remove later while the first tab relies on that file (xschem backup droppable names none)" \
+      [list [xschem backup droppable] [bak_names]] [list {} tb~.sch]
+    xschem set_modify 0
+    one_window
+
+    # behind the guard of R3: `xschem backup mine` stood in for, the box answered No
+    fresh ; del V1 ; down x1 ; update
+    set ::ANSWERS {ok ok} ; xschem new_schematic create {} $::TB ; update ; set ::ANSWERS {}
+    set ::KBOX 0
+    rename ::xschem ::t_xschem_k
+    proc ::xschem {args} { if {$args eq {backup mine}} { return 0 } ; uplevel 1 [linsert $args 0 ::t_xschem_k] }
+    catch {xschem_recover_backup $::TB}
+    rename ::xschem {} ; rename ::t_xschem_k ::xschem
+    xschem new_schematic switch .drw ; update
+    set cnt [list $::KBOX [bak_names] [xschem get hierarchy_modified] [xschem get unsaved_levels]]
+    set ::way_up_file {}
+    xschem go_back 1 ; update
+    check "R2 behind the guard of R3 (its answer stood in for), the No of `Recover unsaved changes?` in the second tab removes the bench's autosave file and tells the engine: the first tab's bench is not counted, and its way up reads the saved cell with nothing said" \
+      [list $cnt [at] [has V1] [xschem get modified] [lindex [said] 0]] [list {1 {} 0 {}} {0 tb.sch} 1 0 {}]
+    rename ::tk_messageBox {} ; rename ::t_box_k ::tk_messageBox
+    xschem set_modify 0
+    one_window
+    if {!$tab0} { set ::tabbed_interface 0 ; setup_tabbed_interface ; update }
+  }
+
+  # ASE-L's trip with the autosave off, the bench's file gone and its edits held by the window
+  fresh ; del V1 ; down x1
+  file delete -force $::TBB
+  set ::autosave_backup 0
+  set rc [catch {ase::with_design_current $::TB {at}} m]
+  set ::autosave_backup 1
+  puts "note: R5 the refusal, as said: [string map [list \n { }] $m]"
+  check "R5 ASE-L's trip to the design from inside the block with the autosave off, the bench's autosave file gone and its edits held by this window: refused, and the sentence says where the edits are (not in a file that is not there) and names the cure" \
+    [list $rc [string match {*Switch the autosave on again, then press this again*Nothing was changed: that sheet's autosave file is gone (most likely another xschem saved the cell or closed it), its edits are held by this window, and your own way up shows them.} $m] [at] [xschem get hierarchy_modified]] \
+    [list 1 1 {1 blk.sch} 1]
+  set rc [catch {ase::with_design_current $::TB {list [at] [has V1] [xschem get modified]}} m]
+  check "R5b the cure it names, followed (the autosave on, the same again): the trip is made, the design is shown with the bench's edit and its mark, the window comes back into the block and the bench's autosave file is written anew" \
+    [list $rc $m [at] [bak_names]] [list 0 {{0 tb.sch} 0 1} {1 blk.sch} tb~.sch]
+  xschem go_back 1
+  xschem set_modify 0
 }
 
 # ── W: THE PRODUCT'S WALKS FROM THE BENCH THAT CAME BACK ────────────────────────

@@ -9748,6 +9748,8 @@ proc xschem_recover_backup {cellfile} {
     return [xschem load_backup $cellfile]
   }
   catch {file delete -force $bak}
+  # issue 1999: the engine is told, as it tells itself at its own removals
+  if {![file exists $bak]} { catch {xschem backup removed $bak} }
   return 0
 }
 # the autosave file's content, or {} when it cannot be read
@@ -19649,7 +19651,10 @@ proc hierarchy_drop_later {later} {
     if {$was eq {}} { continue }
     set now {}
     catch {set now [xschem backup stamp $bak]}
-    if {$now eq $was} { catch {file delete $bak} }
+    if {$now ne $was} { continue }
+    catch {file delete $bak}
+    # issue 1999: the engine is told, as it tells itself at its own removals
+    if {![file exists $bak]} { catch {xschem backup removed $bak} }
   }
 }
 
