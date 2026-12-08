@@ -1992,3 +1992,250 @@ page as cards.
 - Scratch: the item copies, the merge clone, the before-tree and the port's replicas are
   removed. `/home/analog/gbs15/R6/` stays as the round's record (briefs, reports, probes,
   the driver's log).
+
+## The seventh round: the user's fifth answers, ten items, two looks, the join
+
+7 December 2026, from 17:08 to the start of the last full regression on the merged tree. The
+driver's own log of the round, entry by entry, is `/home/analog/gbs15/R7/DRIVER.md` (outside
+the tree); this section is for a later reader.
+
+- 17:08: the user's fifth answers read from the page, all 109 cards. The 37 choices to confirm
+  all `yes`; the npn's look `ok`, thirteen looks not tried; the 58 questions all answered as
+  recommended: 34 to build, 5 to look into first, 19 to leave. One note, on the pnp's card
+  (`leave`): "do no work. We have more important things to focus on." Two answers met in item
+  R: the confirmed choice that the run directory gets a sentence only where a run failed, and a
+  `Run` that appends in a read-only run directory, answered `refuse`. The driver's reading: the
+  specific card wins for its one case; a confirm card follows.
+- 17:12 to 17:20, the set-up: numbers 1956 to 1972 reserved (`ec5d5d852`); twelve built copies
+  of the work clone; ten builders and two looks launched together at 17:18; the shape as in the
+  sixth round (a second reader per item with its own probes in the user's form, repair passes,
+  a closing read, a merge clone, a join agent, the full regression). The work clone, built on
+  the sixth round's code, was the tree before for every measurement. The page was republished
+  with the state of the answers (310 cards).
+- The rules' new points, the sixth round's lessons: (24) a card's "Today" can be wrong: measure
+  it first on the code before, and cure only where the product failed or left a mess; (25) both
+  arms, the registered suites of every file touched, at every pass; (26) a proc whose argument
+  list changes: find the suites that stand in for it; (27) a row that counts the Command
+  window's lines runs once with the action log on; (28) one rule for what stands over the ASE-L
+  status bar (`ase::ui::line_back`), and nobody writes another; (29) a change that writes or
+  reads the sheet at a new moment is driven with something in hand; (30) what marks a window
+  busy and waits takes the mark off the same window; (31) a form that gains a line is measured
+  again at 1366x768, and a box that asks comes above our forms; (32) the states the readers
+  found untried again and again (a second session window, a campaign under way, the autosave
+  off, no display) are answered one by one in the receipt.
+- The two looks, nothing built, each thing a card of the next page:
+  - 17:39: A REALLY FULL DISK (a file system of its own, made full; the user's form; the undo
+    on disk, as the user has it). With the undo's place full a click on a device empties the
+    sheet (8 of 8), nothing is said, and File > `Save` then writes the empty sheet over the
+    bench (4 of 4). With the bench's folder full File > `Save` cuts the saved file at a block
+    boundary and removes the autosave file, silently: the way out that issue 1952's refusal
+    names. Cause, older: `push_undo()` never checks its snapshot, `pop_undo()` clears the sheet
+    before reading back, the abort branch of `move_objects()` reads back at every click on a
+    device, `save_schematic()` cuts the file first. Cures: check the snapshot and refuse an
+    empty read-back (5 to 7 h); save to a new file, check, rename (5 to 6 h); ask before an
+    empty sheet goes over a file (2 h); 12 to 15 h as two items. The user was told at once.
+  - 17:39: a phase output row is not plotted: the Calculator reads `ph(<signal>)` as a call of
+    an unknown function (`calc::ix_call`), and `ase::ui::plot_targets` silently leaves out
+    every ticked row whose Value is a sentence; the unwrapped phase, a sibling, is refused by
+    the viewer (`ase::ui::plot_map_expr`). Cure: 5 to 6 h, with the sibling 7 to 9 h.
+  - 17:59: Alt-2 one level down (4 of 4; before the sixth round too) leaves the edited bench in
+    no window, its edit only in the autosave file; the one road back is an empty tab, File >
+    `Open` and `Yes` at `Recover unsaved changes?`. Cause: `alt2_toggle_view` loads in place on
+    a road that asks the window's own flag, not `hierarchy_modified()`. Cures: below the top
+    level Alt-2 opens a new tab (3 h); the in-place load asks (2.5 h more).
+  - 17:59: Quit with an edited tab not in front: older, but for the sixth round's `A campaign
+    is running` box: `No` at `Save State?` closes the session before the tabs are asked, and
+    after `Cancel` the bench's tab is closed anyway. Cause: `quit_xschem` asks and closes in
+    one pass. Cure: all questions first, 8 to 10 h, after this round's close cards; a half
+    measure 4 to 5 h.
+  - 17:59: one `U` too many adds a wire, wider than the card: any plain click on an instance
+    whose pin sits on another instance's pin leaves a redo step with a zero-length wire. Cause:
+    `handle_button_press` arms `connect_by_kissing()`, which pushes undo and adds the stub; the
+    abort of `move_objects()` takes it back with `pop_undo()`, which first saves the sheet with
+    the stub as a redo step. Cure: 3 h, in wiring code.
+- The ten items, in the order they reached the merge clone (time and commit are the merge
+  clone's; passes counted after the first cut; RULED: a ruling of the driver's, for the user's
+  page to confirm; the receipts are `receipts/R7-*-fix.md`):
+  - **R, 1968** (19:08, `02bde3c7c`; two passes): `Recreate` is refused during a run, a refused
+    `Run` deletes nothing, a `Run` into a run directory that cannot be written is refused, a
+    failed delete says what went. The reader (2 high, 3 medium, 4 low): a `Run` refused below
+    the first delete still lost the last results (the deletes of `ase::run_deck` sit below the
+    build and the rendering now); a campaign's point with a read-only folder, green before with
+    its results file doubling, failed with its sentence in the Command window alone. RULED:
+    that refusal stays (the card's own harm), its sentence where a campaign's reasons are
+    shown. The closing read: a 21-line reason pushed the form's buttons out at 1366x768; capped
+    at 320 characters. Open, a card: a script's `ase::netlist` still writes under a run
+    (older).
+  - **K, 1965** (19:22, `01b5031a1`; two passes; no C): Simulation > `Stop` and the `!` button
+    stop the session's campaign or its point run again; the form's `Stop` is live during
+    `Re-run Point`; the status after it follows the table. The reader (2 medium, 3 low): the
+    live `Stop` lay under the schematic window the press raises (at 1366x768 none in view);
+    form and Campaign Results gave different counts after a stopped re-run. RULED: `Stop` must
+    be in reach: an open Campaign form stays in front during a re-run; with the form closed a
+    line above the table says how to stop (the closing pass keeps it through the table's
+    refresh). Open: at 1366x768 the form comes over the schematic window at the press; a look
+    on the user's screen is owed.
+  - **X, 1972** (19:22, `af453d5dd`; two passes; C): a text of a symbol that cannot be worked
+    out (a stray brace in an attribute) is still not drawn, and the editor says why: a short
+    form in the status line, one red line in the Command window, once; the 2826 sheets and
+    symbols of the tree's libraries say nothing. The reader (no high, 3 medium, 6 low): the
+    record of what was said had no sheet in its key (three blocks with the same instance name:
+    silent); the file dialog's preview pane spoke for a file not open; fifty such texts said
+    fifty sentences at every reload and way back. RULED: one sentence and one count line per
+    sheet, once until a value changes or a hand reloads; the preview pane silent. The closing
+    pass: `text_unworked_list` answers for the sheet in the window; the close-all roads let the
+    record go.
+  - **N, 1969, 1970** (19:25, `122643064`; two passes; Tcl only): `Run` says when the netlist
+    is older than a saved sheet and names a block edited in another tab; a notice over the
+    status bar is in the Simulation Log window too (never in its file); a sentence the Command
+    window alone had for a key or entry of the schematic window is in that window's status line
+    (`xschem::field_say`). The reader (1 high, 4 medium, 6 low): `Run` said "older" over a
+    netlist that held everything saved (`ase::run_stale_saved_why` trusted the file's time).
+    RULED: the session's own record decides where it wrote the netlist, file times only without
+    one; every sentence of the reader's table gets the status line. The closing read, two
+    medium: the record was one slot for the program; edit, netlist, edit again, Save, `Run`
+    said nothing, the card's own case. Closed: a record per netlist file, the second edit told
+    from the autosave file's stamp (`ase::sheet_bak`).
+  - **W, 1956, 1957, 1958** (19:31, `e47975e2d`; one pass; C): what a placement holds in hand
+    at `e` is not written and is gone on the way back; ASE-L's way home that cannot leave the
+    bench ends on it, editable, and says why; the autosave file is written beside the old one
+    and renamed. The reader (1 high, 3 medium, 4 low): A BLOCK OF THE USER'S LOST: with an
+    instance selected, a text placed and `e` pressed, the block was gone from the bench, the
+    autosave file and undo (`stamp_placement_preview()` stamped the whole selection,
+    `skip_in_hand()` left all of it out); a `Netlist and Run` whose trip ended on the bench did
+    not run (the code before ran it). RULED: "in hand" is only what a placement made and has
+    not put down (`placement_creates()`); a paste, a move, a copy are the user's own, written
+    as before at every door; the run goes ahead when only the trip's end is in the way. The
+    closing read: held against eight attacks; Save, the undo snapshots, the clipboard and the
+    netlist byte for byte as before.
+  - **O, 1961, 1962** (19:38, `9d161c307`; two passes; C): a block opened beside its bench asks
+    `Already open` first at every door of a hand; OP values of the run before an edit stay
+    under one red line, `Values of the run before an edit. Netlist and Run draws the new
+    ones.`, in the prints too. The reader (2 high, 6 medium, 4 low): three doors opened the
+    block with no box; the end of a run took the line away after an edit made during it; the
+    line stood with no edit standing (34 of 44 marked prints of `test_op_annot`). RULED: the
+    mark means "the sheet in this window is not the sheet of the netlist the drawn values come
+    from"; none without an edit standing, none for a gesture given up; no rule by file times
+    after a restart (a card). Rebuilt so: the sheet is compared with the netlist's by devices
+    and wires, nothing latched, at no cost seen in a redraw of 5000 devices and 5000 wires. The
+    closing read, one high: a plain `Run` after an edit took the line away
+    (`op_values_note()`): closed.
+  - **F, 1959, 1960** (19:40, `2832f98b5`; two passes; C): the close from inside a block asks
+    with the autosave off too; a newer autosave file of an earlier session is offered on the
+    start line and at an open by hand; a Save that cannot write says which sheet and names File
+    > `Save as` with another Library. The reader (2 high, 2 medium, 4 low): File > `Open`
+    itself asked nothing with the user's setting (`ask_new_file()`; the rows had sent a command
+    the menu does not); the Alt-2 road was not caught; the start's timer asked about a sheet a
+    script had loaded. RULED: the offer at every door of a hand that loads a sheet into a
+    window; then, the closing read finding the start-line rule too wide, no offer only with no
+    display, `--pipe`, `--command` or a Tcl file in place of the sheet. Open: edits thrown away
+    in this session are offered back as another session's.
+  - **Q, 1966, 1967** (19:47, `f89848a2d`; two passes): the Campaign form keeps its buttons in
+    view at 1366x768 and scrolls when dragged short; a box that asks comes above it; the close
+    button with an unsaved session asks `Save State?`; the supply's line goes up for a
+    campaign's points and for `Re-run Point`. The reader (no high, 3 medium, 4 low): the raise
+    put a box of xschem over another program's window; with the supply as an axis the line went
+    down at point 2. RULED: a box is raised only when xschem holds the keyboard. The closing
+    read, one high: with the session window minimized the `Save State?` box was never shown
+    while it held the grab, and xschem took no click (Quit did the same before the round): the
+    box belongs to the window pressed in, at both doors (`ase::ui::askclose_door`). Open: two
+    waiting boxes come back in the wrong order.
+  - **C, 1963, 1964** (19:52, `118915aad`; one pass; C): a wait marks and unmarks the same
+    window (`xschem wait_mark`, `xschem wait_unmark`), so the first tab is no longer stuck
+    after File > `Open` in another tab during a campaign; a run stopped by hand reads `Status:
+    Stopped`; xschem, when it ends, ends the simulator of a campaign's running point. The
+    reader (1 high, 4 medium, 3 low): a pid stayed listed after its simulator had gone, and a
+    kill of xschem then killed whatever held that number; three dialogs still gave the stuck
+    tab by hand; a plain run does not outlive xschem, where a row and the quiz said it does.
+    RULED: nothing is signalled that is not beyond doubt the session's own simulator, or the
+    signal road comes out. Repaired: the handler asks `waitpid` and signals only a child still
+    running (row X6); the three dialogs cured. Open: a listed number reaped and used again by
+    another child of xschem passes by construction.
+  - **V, 1971** (20:26, `ec34d12f4`; two passes): in the Waveform Viewer Linear/Log of the axis
+    menu is an undo step; a `u` that shows nothing says so; a strip drops its unit for a trace
+    of another unit; only a typed Y range comes back; strips a run's plot did not fill take the
+    new X axis. The reader (no high, 4 medium, 5 low): at 1366x768 the sentence pushed the
+    readout off the status line; a phase trace moved onto the dB strip and back left both
+    without a unit; the strips did not follow at two doors. RULED: the plot button's plot is
+    the run's plot too; a range given by `wviewer::apply_range` is typed. The closing read: the
+    unit came back after a move only; closed for Delete Trace and Split Strip
+    (`wviewer::units_settle_changed`).
+- The merges into the merge clone `/home/analog/g7j` (made 18:55 from the work clone at
+  `2806c4772`), in the order above. Clean: R, X, N, W, O, V; git itself joined R's and Q's
+  changes in `ase::ui::campaign_dialog` and `ase::campaign_step` (both present, checked). By
+  hand:
+  - 19:22, K: in `ase::ui::campres_rerun` R's block for a point that did not start, which
+    returns early, then K's status rule. The order was wrong (the join, below).
+  - 19:40, F: list joins by a keep-both helper (the quiz bank; the two registration lists).
+    FIRST TRAP: two questions added at one place shared a closing brace, and the bank was not
+    complete as Tcl. Repaired by hand, the commit amended: 207 questions (211 after Q's list
+    join, 19:47).
+  - 19:52, C: THE TRAP AGAIN, WORSE: both sides of the conflict held the lists' last entry,
+    keep-both left two terminators in each list, the lists closed early and C's entries hung
+    after them as commands, while `info complete` still answered 1. Repaired by hand, the
+    commit amended: 289 entries without a display, 227 with, none twice. A helper since,
+    `check_lists.tcl` (both lists evaluated, the quiz bank's ids, conflict markers), run after
+    every list join.
+- Three merged runs (the suites the items added or changed, their families, the fences; both
+  arms): m1 (19:25 to 19:38, four items) 34 of 34 pass, its last two suites on W's Tcl with the
+  older binary, W having been merged under it at 19:31 (a slip); m2 (to 19:51, six items, in a
+  copy) 64 of 64; m3 (19:53 to 20:27, nine items, in a copy) 103 of 106, the three others not
+  the round's (`test_ase_optier_0963` timed out on the display arm, where it is not registered;
+  one suite skips itself without a display; one, not registered, gives no result there, as
+  before).
+- 19:53 to 20:51, the join agent, on a copy of the nine merged items, in the user's form. The
+  joins hold, with ONE DEFECT MADE BY THE DRIVER'S HAND JOIN: R's block returned before K's
+  status rule, so after a `Re-run Point` that did not start (a point's folder made read-only)
+  the next entry that works gave back `Status: Ready` on green over a table with a failed
+  point. R's block moved below K's rule; row W8b2 of the 1968 suite, red first (`a598a12ed`,
+  20:55). Its second finding, that issue 1962's line stays after `Netlist and Run`, IS NOT A
+  DEFECT: the driver ran the probe again with the status printed; it had deleted the supply
+  source, the run ended `Status: Error`, no new values came and the line rightly stayed; with
+  another source deleted the line goes. Held: the one rule of the status bar byte for byte; the
+  busy mark 0 after a stop from another tab (K's probe on C's code); the offer at the start
+  never names a planted part file; a box that asks comes above the form at 1366x768. Not
+  driven: the session window minimized or something in hand at a close; a second session
+  window; an edit made during a run.
+- 20:28: an early full regression (start a) in a copy of the merge clone at `ec34d12f4`, all
+  ten items, rebuilt: 522 cases planned (the sixth round's 488 and 17 new suites in both
+  lists). Green at its first start, ended 20:56:52: 522 cases, 521 blocks, 0 counted failures,
+  402 skips, 1706 s, no line of a live peer. It ran before the join's repair, so it is not the
+  gate.
+- 20:57: THE GATE, the final start (b), in the merge clone at `a598a12ed`, rebuilt (the six
+  compiler warnings of before), alone among the driver's jobs but for text-only work on the
+  cards and this ledger. GREEN AT ITS FIRST START, ended 21:28:12: 522 cases, 521 blocks, 0
+  counted failures, 402 skips, 1841 s, no line of a live peer.
+- The driver's slips: for about an hour the clock times it gave the user in its status lines
+  were estimated, not read, and ran ahead by up to 27 minutes (said to the user at 19:26; the
+  times of this log are read); the
+  rules said wrongly what the two registration lists are (copied from the sixth round's): the
+  list without a display is that arm's alone, so X's suite stood in one list and its row UT3
+  gated nothing until its reader said so; the cherry-pick of W under the live run m1: no merge
+  under a live run since, the later runs in a copy; the hand join in the wrong order; item F's
+  brief named a suite that does not exist. Incidents: a builder's probe pressed File > `Save`
+  on a bench of its own copy (restored); a reader's first co-simulation run wrote into a run
+  directory of the sixth round's record folder (nothing live).
+- Older defects met beside the round, for cards, not repaired. From the join: Quit from inside
+  a block, `No` at `Ask Save`, then `Cancel` at `Save State?`: the quit is off, the edit stays,
+  the bench's autosave file is gone (`hierarchy_close` drops it before the second question);
+  during a campaign Ctrl-q does nothing and says nothing, and a tab closed with `OK` at
+  `UNSAVED data` leaves the campaign running without its window. From the readers: a sky130
+  resistor whose `ns` holds a stray brace has no line in the netlist and nothing is said;
+  `Re-run Point` over the table of a larger campaign drops the rows past the campaign's last
+  point; `u` after a paste given up puts the copy on the sheet. Where two items meet, the
+  user's to decide: issue 1950's line is still said after an edit is undone, while issue 1962's
+  compares what the sheet holds; a stopped single run reads `Stopped`, a stopped campaign the
+  table's word. `CLAUDE.md` is 40,087 characters, 87 over its cap, as before the round.
+- Test-only: red by the order of the suites on the display arm, older, green alone: row KM18 of
+  `test_wave_viewer`, row WD1b of `test_wave_hilight` (each by a line an earlier suite leaves
+  in the test home's geometry file), row SWA14 of `test_wave_subwindows`. A flake, not cured:
+  row CS19 of `test_check_and_save` (1 red in 11 for a reader, none in 20 for the builder).
+  Timeouts at 200 s under load: `test_ase_plot_outputs` (alone 295 checks in 312 s),
+  `test_wave_empty_strip_and_undo_1945`.
+- THE SEVENTH ROUND IS IN THE USER'S TREE: the entry after this section gives the time, the
+  rebuild and what follows (the cards, the rehearsal of the look steps, the owed entries, the
+  port for the private tree, the removal of the copies). When this was written the cards were
+  drafted (16 looks, 55 choices to confirm, 42 questions, the full disk first) and checked
+  against the merged code (no wrong sentence; 2 stale, 5 stronger than their source, 1 entry
+  not as printed, 7 notes that carried their source line: all corrected; two recommendations
+  turned to `leave`).
