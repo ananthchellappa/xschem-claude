@@ -147,7 +147,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `dcases` run in a second process, the *display lane*, while the run does the `hcases`.
   Only the run writes the verdict. `1`, a real/custom home, an empty list or no Xvfb is
   the serial run. A suite whose text says `# T1 LANES: runs alone` is run by the run
-  after the lane (row VL8). Fenced by rows VL (`test_regression_concurrency_1476`).
+  after the lane (row VL8). Fenced by rows VL (`test_regression_concurrency_1476`), TDL
+  (`test_t1_display_arm`), H8 and X5 (`test_home_isolation`).
 - The lock is only a publish mutex around the final copy. Knobs: `T1_LOG_LOCK_WAIT`
   (60 s), `T1_LOG_LOCK_TTL` (300 s), `T1_VERDICT_KEEP` (86400 s; sweeps dead runs'
   `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken only
