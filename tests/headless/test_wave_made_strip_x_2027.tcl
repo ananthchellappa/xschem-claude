@@ -432,9 +432,13 @@ if {$GUI} {
         pcall ase::session_update $key [dict replace [ase::session_state $key] analyses $::ms_an_ac]
         file mtime $::ms_raw [expr {[file mtime $::ms_raw] + 5}]
         ms_finished $key
-        check "MS8 a transient plotted by a run, two strips by hand, the typed X on the user's Log X strip, then an AC run that ends: the strip its plot fills and the plain strip beside it show the whole sweep on a logarithmic X, as before (a run's plot gives a strip its stored X back only over the same analysis, so the user's strip shows the sweep too and hands no window on)" \
+        ## (item V of the tenth round, issue 2083: the row held `{0 6}` for the
+        ## user's strip: the run's plot blanked the X it stored. The user's
+        ## answer of 2026-12-08 keeps a range typed on a strip whose kind the
+        ## user set, at a run as at a reload; it still hands no window on.)
+        check "MS8 a transient plotted by a run, two strips by hand, the typed X on the user's Log X strip, then an AC run that ends: the strip its plot fills and the plain strip beside it show the whole sweep on a logarithmic X, as before; the user's strip keeps the range typed on it (issue 2083; before: the run's plot blanked it and the strip showed the sweep) and hands no window on" \
             [list [ms_cur $key] [ms_strips $key]] \
-            {ac {{v(a) 1 {0 6} -} {v(b) 1 {0 6} -} {v(b) 1 {0 6} user}}}
+            {ac {{v(a) 1 {0 6} -} {v(b) 1 {0 6} -} {v(b) 1 {-9 -8} user}}}
         check "MS8 no background error" $::ms_bg {}
         catch {wviewer::close $key}
         catch {ase::session_close $key}

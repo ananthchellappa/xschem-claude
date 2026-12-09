@@ -2330,6 +2330,90 @@ startup_quiz::add wv-made-strip-not-the-users-window {
          && [dict exists [lindex [wviewer::view_align {{} {}} [list [dict create x {-9 -8 1} y {{} {} 0} tr {{expr b name b vec b color 4}}] [dict create x {{} {} 1} y {{} {} 0} tr {{expr a name a vec a color 5}}]] {{0 1}} {1}] 1] x1]
          && ![dict exists [lindex [wviewer::view_align {{} {}} [list [dict create x {-9 -8 1} y {{} {} 0} tr {{expr b name b vec b color 4}}] [dict create x {{} {} 1} y {{} {} 0} tr {{expr a name a vec a color 5}}]] {{0 1}} {1} {} {0}] 1] x1]}
 }
+# issue 2082: under Shared X a first strip whose kind the user set hands its window to no plain strip.
+startup_quiz::add wv-sharedx-your-first-strip-keeps-its-range {
+  type tf  kind myth  topic {Waveform viewer X axis}
+  q   {Shared X Axis is on, and the first strip of the Waveform Viewer is on a Log X you set,
+       with an X range typed over a transient. An AC result comes into view. Every strip of
+       the subwindow takes the first strip's range.}
+  ok  false
+  why {A strip takes the X window of the first strip of its subwindow, but not from a first
+       strip whose X kind you set yourself, unless you set its own kind too. The viewer leaves
+       your strip alone when another analysis comes into view, so its range can be one typed
+       in seconds over a frequency sweep, and every strip was empty. The others show their
+       own window; a range typed or zoomed under Shared X still moves them all.}
+  proof {[P_body ::wviewer::shared_graphs {if {$u0 && [wviewer::dget $gg xkindby {}] ne {user}} { continue }}]
+         && [P_bodyre ::wviewer::sharedx_keep {xkindby \{\}\] eq \{user\}}]
+         && [lmap G [wviewer::shared_graphs [dict create sharedx 1 graphs [list [dict create traces {} logx 1 x1 -9 x2 -8 xkindby user] [dict create traces {} logx 1 x1 {} x2 {}] [dict create traces {} logx 1 x1 {} x2 {} xkindby user]]]] {wviewer::dget $G x1 -}] eq {-9 {} -9}
+         && [lmap G [wviewer::shared_graphs [dict create sharedx 1 graphs [list [dict create traces {} logx 1 x1 3 x2 5] [dict create traces {} logx 1 x1 {} x2 {}]]]] {wviewer::dget $G x1 -}] eq {3 3}}
+}
+# issue 2083: the X range typed on the user's own strip is kept at a run's plot.
+startup_quiz::add wv-typed-x-on-your-strip-kept-at-a-run {
+  type tf  kind shipped  topic {Waveform viewer X axis}
+  q   {In the Waveform Viewer you added a strip, chose Log X on it yourself and typed an X
+       range on it in Graph > Axes.... Other results come into view, then a new run is
+       plotted. The strip still holds the range you typed.}
+  ok  true
+  why {A strip you made yourself and whose X kind you set is yours: neither a reload nor a
+       run's plot takes its X range away. Over a result of another analysis the range shows
+       nothing until you change it (Graph > Axes..., or f to fit); at the next run of the
+       analysis it was typed over, the strip is back on it. A strip the run's plot fills, or
+       whose kind you did not set, follows the analysis in view.}
+  proof {[P_body ::wviewer::sw_stored_apply {$drop && $l > $f && ([wviewer::dget $G xkindby {}] ne {user}}]
+         && [P_body ::wviewer::sw_stored_apply {[llength [wviewer::owned_indices $G]]}]
+         && [lmap G [wviewer::sw_stored_apply [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 -9 x2 -8 xkindby user] [dict create traces {{expr b name b vec b color 4}} logx 1 x1 -9 x2 -8]] 0 1 [wviewer::axis_sigs [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 -9 x2 -8] [dict create traces {{expr b name b vec b color 4}} logx 1 x1 -9 x2 -8]]] 1 [dict create type noise x0 frequency cur {/x/n.raw noise}] [dict create type tran x0 time cur {/x/t.raw tran}]] {wviewer::dget $G x1 -}] eq {-9 {}}}
+}
+# issue 2084: at a Ctrl-R onto another analysis the Y window of a zoom is given up.
+startup_quiz::add wv-ctrl-r-other-analysis-gives-up-the-y-zoom {
+  type tf  kind myth  topic {Waveform viewer reload}
+  q   {You zoomed a strip of the Waveform Viewer over an AC result, then chose a saved
+       transient in Results > Select and pressed Ctrl-R on the waveforms. The strip keeps
+       the Y window of your zoom.}
+  ok  false
+  why {At a Ctrl-R onto another analysis the strips follow the result in view: the X window
+       of the zoom is given up and its Y window with it, so each strip is fitted to the
+       curves it now shows (25 to 80 dB says nothing about a transient at 0.9 V). A Y range
+       you typed in Graph > Axes... stays (and comes back under a zoom made over it), and
+       so does a zoom when the result read again is of the same analysis.}
+  proof {[P_body ::wviewer::strips_follow {![wviewer::ytyped_is $G]}]
+         && [P_body ::wviewer::run_follow {dict set drop $i y}]
+         && [lmap G [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 3 x2 5 y1 25 y2 80] [wviewer::ytyped_mark [dict create traces {{expr b name b vec b color 4}} logx 1 x1 3 x2 5 y1 25 y2 80]]] {} tran] 0] {wviewer::dget $G y1 -}] eq {{} 25}
+         && [lmap G [lindex [wviewer::strips_follow [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 3 x2 5 y1 25 y2 80]] {} ac] 0] {wviewer::dget $G y1 -}] eq {25}}
+}
+# issue 2085: no u and no U leaves the result in view on the X kind of another analysis.
+startup_quiz::add wv-u-after-ctrl-r-keeps-the-axis-of-the-result {
+  type tf  kind shipped  topic {Waveform viewer reload}
+  q   {Over an AC plot in the Waveform Viewer you zoomed, then brought a saved transient
+       into view with Ctrl-R and pressed u. The transient stays on a linear X axis.}
+  ok  true
+  why {u puts the strips back as they were before the step it takes, but a step taken
+       before a Ctrl-R onto another analysis follows that result: a strip that would come
+       back logarithmic over a transient (or linear over an AC sweep) takes the kind of the
+       result in view and shows its whole range. U does the same. A kind you set yourself, in
+       the axis menu or in Graph > Axes..., comes back as you set it.}
+  proof {[P_proc ::wviewer::step_follow]
+         && [P_body ::wviewer::follow_moved {wviewer::hist_follow $token}]
+         && [P_body ::wviewer::hist_follow {[wviewer::stack_follow }]
+         && [P_body ::wviewer::stack_follow {[wviewer::step_follow }]
+         && [lmap G [lindex [wviewer::step_follow [list [list [dict create traces {{expr a name a vec a color 4}} logx 1 x1 3 x2 5 y1 {} y2 {}] [dict create traces {{expr b name b vec b color 4}} logx 1 x1 -9 x2 -8 y1 {} y2 {} xkindby user]] 0] tran] 0] {list [wviewer::dget $G logx -] [wviewer::dget $G x1 -]}] eq {{0 {}} {1 -9}}}
+}
+# issue 2086: after u and U the reload's rule for a row of another analysis holds.
+startup_quiz::add wv-u-does-not-draw-a-row-of-another-analysis {
+  type tf  kind myth  topic {Waveform viewer reload}
+  q   {An ASE-L row written for the AC analysis, vf(out), left the Waveform Viewer at a
+       Ctrl-R onto a transient. You press u in the viewer, which puts the plot of before
+       back. The row is drawn again, from the transient.}
+  ok  false
+  why {After u and U the rule of the reload holds: a row written for another analysis than
+       the one in view is not drawn from it (it would be a wrong curve under the row's
+       name). It is taken out again, the Command window says so with what plots it again,
+       and the row's Value cell reads no curve. u shows the plot of before, less those rows.}
+  proof {[P_proc ::wviewer::step_rows]
+         && [P_order src/wave_viewer.tcl {wviewer::state_apply $token $snap $view} {catch {wviewer::step_rows $token $sr_was}}]
+         && [P_body ::wviewer::step_rows {::ase::ui::reload_refuse $token $type}]
+         && [P_body ::wviewer::step_rows {wviewer::undrawn_say $token $dead $rf $type}]
+         && [P_proc ::ase::ui::reload_refuse]}
+}
 # issue 2022: a phase stands apart in single-plot mode.
 startup_quiz::add wv-phase-row-gets-its-own-strip {
   type mc  kind howto  topic {Waveform viewer strips}

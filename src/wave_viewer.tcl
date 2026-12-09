@@ -1255,7 +1255,7 @@ proc wviewer::forget {token} {
   catch {unset drag_y0($token)}
   catch {unset drag_active($token)}
   foreach a {tdrag_gi tdrag_ti tdrag_to tdrag_x0 tdrag_y0 tdrag_active tdrag_pairs
-             undo_hist redo_hist wavehl cursor_warned} {
+             undo_hist redo_hist wavehl cursor_warned followst} {
     catch {unset ::wviewer::${a}($token)}
   }
   catch {unset mmb($token)}
@@ -12880,8 +12880,9 @@ proc wviewer::sw_stored {token {gi {}}} {
 # in the header above. A strip that takes one gets its X window, its Y window
 # and its Y scale. `was` and `now` are wviewer::attach_db answers: the data the
 # views were stored on and the data shown now. `drop` 1 blanks the stored X of
-# a strip that takes none when `f`..`l` is more than one strip. A range that
-# is not two integers in order inside the list changes nothing.
+# a strip that takes none when `f`..`l` is more than one strip, unless the
+# user set that strip's X kind and the plot does not fill it (issue 2083). A
+# range that is not two integers in order inside the list changes nothing.
 proc wviewer::sw_stored_apply {gs f l strips {drop 0} {was {}} {now {}}} {
   foreach v [list $f $l] { if {![string is integer -strict $v]} { return $gs } }
   if {$f < 0 || $l < $f || $l >= [llength $gs]} { return $gs }
@@ -12909,7 +12910,18 @@ proc wviewer::sw_stored_apply {gs f l strips {drop 0} {was {}} {now {}}} {
         lassign [wviewer::dget $r y {}] y1 y2 ly
         if {$ly eq {}} { set ly 0 }
         set G [dict replace $G x1 $x1 x2 $x2 y1 $y1 y2 $y2 logy $ly]
-      } elseif {$drop && $l > $f} {
+      } elseif {$drop && $l > $f && ([wviewer::dget $G xkindby {}] ne {user}
+                                      || [llength [wviewer::owned_indices $G]])} {
+        # (issue 2083, the user's answer of 2026-12-08: "A range you typed on
+        # your own strip is kept at a run of the analysis it was typed over":
+        # a strip whose X kind the USER set and that the plot does not fill
+        # (it holds none of ASE-L's own traces: a strip made by hand, or an
+        # empty one) keeps the X window it stores, as the follow at a load
+        # leaves it, wviewer::strips_follow. The run of another analysis
+        # blanked it, and the run of the analysis it was typed over then
+        # found nothing to give back. A strip the plot FILLS is blanked as
+        # before, whoever set its kind: the plot's own curves landed on a
+        # window in the unit of the other analysis and the strip was empty.)
         set G [dict replace $G x1 {} x2 {}]
       }
       lset gs $j $G
@@ -13285,6 +13297,20 @@ proc wviewer::drawn_refresh {token {only {}}} {
 # strip showed 3 to 6 and a logarithmic one, given 1e3 and 1e6 as powers,
 # nothing at all. An end with no place on a logarithmic strip (zero or less)
 # is automatic there.
+#
+# ISSUE 2082 (the user's answer of 2026-12-08: "Under Shared X a strip of
+# another kind than the first strip's is not given the first strip's window
+# when you set that kind"): A FIRST STRIP WHOSE X KIND THE USER SET
+# (wviewer::xkind_user) hands its window to no strip whose kind the user did
+# not set. Such a first strip is the one strip the follow at a load leaves
+# alone (wviewer::strips_follow), so the window it stores can be one typed
+# over the analysis before: `1n .. 10n` typed on the strip of the user's Log
+# X, an AC result brought into view, and every strip of the subwindow, a new
+# one too, read `-9 .. -8` over the sweep and was empty. A strip that is not
+# handed the window shows its own: the whole range, where it stores none. The
+# strip stores no word of which analysis its window was set over, so the rule
+# cannot tell a stale window from a fresh one and holds for both (the issue's
+# Limits). wviewer::sharedx_keep has the same condition.
 proc wviewer::shared_graphs {lay} {
   set gs [wviewer::dget $lay graphs {}]
   if {[wviewer::dget $lay sharedx 0] && [llength $gs] > 1} {
@@ -13294,8 +13320,10 @@ proc wviewer::shared_graphs {lay} {
       set sx1 [wviewer::dget $g0 x1 {}]
       set sx2 [wviewer::dget $g0 x2 {}]
       set l0 [wviewer::dget $g0 logx 0]
+      set u0 [expr {[wviewer::dget $g0 xkindby {}] eq {user}}]
       for {set i [expr {$f + 1}]} {$i <= $l} {incr i} {
         set gg [lindex $gs $i]
+        if {$u0 && [wviewer::dget $gg xkindby {}] ne {user}} { continue }
         set li [wviewer::dget $gg logx 0]
         set gg [dict replace $gg x1 [wviewer::x_unit $sx1 $l0 $li] x2 [wviewer::x_unit $sx2 $l0 $li]]
         set gs [lreplace $gs $i $i $gg]
@@ -16025,12 +16053,16 @@ proc wviewer::ytyped_is {G} {
 # subwindow) the only such strip is one whose kind the USER set, and its X
 # window is of the analysis that was in view: a range typed in seconds was
 # copied over the AC result onto every strip that followed, and the window was
-# empty. A window is fresh only on a strip this plot filled.
+# empty. A window is fresh only on a strip this plot filled, and it is never
+# taken FROM a strip whose kind the user set, filled or not (the guard
+# wviewer::replace_step_kind has since issue 2027): the plot leaves that
+# strip's kind alone, so the window it stores can be the user's own.
 # The analysis of a strip is the one its traces are drawn from: the analysis
 # in view, or for a trace that names a database of its own (kept on an
 # earlier run, picked from another loaded result) that database's; a strip of
-# traces from two analyses is left as it is. Its Y, its unit and its Log Y
-# stay.
+# traces from two analyses is left as it is. Its unit and its Log Y stay, and
+# a Y range the user typed; a Y window a zoom stored is given up (issue 2084,
+# below).
 proc wviewer::strips_follow {gs filled simtype} {
   set out {}
   set changed {}
@@ -16057,13 +16089,25 @@ proc wviewer::strips_follow {gs filled simtype} {
       incr j
       if {$j in $filled && ![catch {dict size $C}] && [wviewer::gsw $C] eq [wviewer::gsw $G]
           && [llength [wviewer::dget $C traces {}]]
+          && [wviewer::dget $C xkindby {}] ne {user}
           && [string is true -strict [wviewer::dget $C logx 0]] == $own} {
         set wx1 [wviewer::dget $C x1 {}]
         set wx2 [wviewer::dget $C x2 {}]
         break
       }
     }
-    lappend out [dict remove [dict replace $G logx $own x1 $wx1 x2 $wx2] xkindby]
+    set G [dict remove [dict replace $G logx $own x1 $wx1 x2 $wx2] xkindby]
+    # ISSUE 2084 (the user's answer of 2026-12-08: "At a Ctrl-R onto ANOTHER
+    # analysis the Y window of a zoom is given up, as its X is"): a Y window
+    # the strip stores and nobody typed (a zoom) goes with the X of the
+    # analysis before, and the strip is fitted to the curves of the result in
+    # view; a Y range typed in Graph > Axes... stays (wviewer::ytyped_is,
+    # issue 1971's rule), and so does every strip that does not follow (a
+    # reload of the same analysis, a strip whose kind the user set).
+    if {([wviewer::dget $G y1 {}] ne {} || [wviewer::dget $G y2 {}] ne {}) && ![wviewer::ytyped_is $G]} {
+      set G [dict replace $G y1 {} y2 {}]
+    }
+    lappend out $G
     lappend changed $i
   }
   return [list $out $changed]
@@ -16090,6 +16134,10 @@ proc wviewer::run_follow {token filled} {
   # by this plot, and the tab is rebuilt from them when it is shown
   # (wviewer::tab_thaw, wviewer::tab_keep: an axis the model changed since
   # the tab was drawn is left to the model).
+  # issue 2085: the analysis of this follow is noted for the window, for a
+  # later load with no waveform shown (wviewer::follow_moved)
+  variable followst
+  set followst($token) $st
   set nother 0
   catch {
     if {[info exists tabstash($token)]} {
@@ -16126,18 +16174,20 @@ proc wviewer::run_follow {token filled} {
   # load to the part of the curve INSIDE that window: carried along, the curve
   # was cut (a roll-off left the strip through its floor). Its Y takes nothing
   # from the view and is fitted to what the strip now shows, unless the strip
-  # stores a Y of its own (typed, or zoomed by the user: those stay, issue
-  # 1971's rule). Every other strip keeps the Y it shows, as before.
+  # stores a Y the user typed (that stays, issue 1971's rule).
+  # ISSUE 2084 (the user's answer of 2026-12-08: "At a Ctrl-R onto ANOTHER
+  # analysis the Y window of a zoom is given up, as its X is"): EVERY strip
+  # that follows takes no Y from the view, whether or not it stored an X. The
+  # load before this call carries the Y of a box zoom on the screen (the
+  # engine's zoom lives on the strip, not in the model), and carried once
+  # more here it stood over the curves of the other analysis: 25 to 80 dB
+  # over a transient at 0.9 V, an empty strip. A Y window a zoom STORED in the
+  # strip goes by the rule itself (wviewer::strips_follow). A strip that does
+  # not follow keeps the Y it shows, as before.
+  # A strip that stores a Y the user typed shows THAT range again: a box zoom
+  # made over it afterwards is on the screen alone and goes like any other.
   set drop {}
-  foreach i $changed {
-    set G0 [lindex $was $i]
-    set G1 [lindex $ngs $i]
-    if {([wviewer::dget $G0 x1 {}] ne {} || [wviewer::dget $G0 x2 {}] ne {})
-        && [wviewer::dget $G1 x1 {}] eq {} && [wviewer::dget $G1 x2 {}] eq {}
-        && [wviewer::dget $G1 y1 {}] eq {} && [wviewer::dget $G1 y2 {}] eq {}} {
-      dict set drop $i y
-    }
-  }
+  foreach i $changed { dict set drop $i y }
   wviewer::set_graphs $token $ngs
   wviewer::regenerate $token [wviewer::view_keep $token $view $drop]
   return [expr {[llength $changed] + $nother}]
@@ -16189,6 +16239,24 @@ proc wviewer::follow_moved {token was} {
     set ticket [wviewer::enter_ctx $token]
     if {[lindex $ticket 0]} {
       catch {set now [wviewer::trace_simtype {}]}
+      # issue 2085: the steps of the undo history follow with the strips
+      variable followst
+      if {[wviewer::follow_due $was $now]} {
+        catch {wviewer::hist_follow $token [wviewer::axis_simtype {}]}
+      } elseif {![llength $was] && $now ne {}} {
+        # WITH NO WAVEFORM SHOWN (they were cleared) nothing says which
+        # analysis the steps were taken over, and a step that `u` brings back
+        # must still not stand on the other one's X kind: the steps follow
+        # here too, unless the follow before this load was on the analysis
+        # now in view (a reload of the same analysis rewrites nothing)
+        catch {
+          set st_ [wviewer::axis_simtype {}]
+          if {![info exists followst($token)] || $followst($token) ne $st_} {
+            wviewer::hist_follow $token $st_
+            set followst($token) $st_
+          }
+        }
+      }
       wviewer::leave_ctx $token $ticket
     }
   }
@@ -16230,6 +16298,143 @@ proc wviewer::xkind_user_strips {gs} {
     if {![catch {dict size $G}] && [wviewer::dget $G xkindby {}] eq {user}} { lappend out $i }
   }
   return $out
+}
+# --- NO STEP LEAVES THE RESULT IN VIEW ON THE X KIND OF ANOTHER ANALYSIS -------
+# Issue 2085, the user's answer of 2026-12-08: "No `u` leaves the result in
+# view on the X kind of another analysis. Where a `u` would put back a strip's
+# kind of before a Ctrl-R onto another analysis, the strip takes the kind of
+# the result in view". A step of the history holds the strips as they were
+# when it was taken. After an AC plot, a zoom and a Ctrl-R onto a saved
+# transient, the first `u` put the strips of before the zoom back, on the AC
+# plot's logarithmic X: the transient over decades of time.
+#
+# WHEN: at the load that brings the waveforms to another analysis, the one
+# moment a step's kind becomes the kind of another analysis
+# (wviewer::follow_moved, the door of Ctrl-R and of every other load that owes
+# the strips the follow): the steps of both stacks follow with the strips on
+# screen, by the same rule (wviewer::hist_follow). A step taken AFTER that
+# load is never touched, so `u` of a kind somebody chose since, with or
+# without the user's mark, gives it back as before; and the steps of a run's
+# own plot keep their own rule (wviewer::replace_step_kind).
+#
+# PURE: the step `snap` (wviewer::state_snapshot's shape, with what
+# wviewer::history_step and wviewer::push_undo add behind it) as it stands
+# when the analysis in view is `simtype`: its strips by the ONE rule of
+# the follow, with no strip filled (wviewer::strips_follow: not a strip whose
+# kind the user set, not one of traces kept on their own data), and the window
+# the step holds beside the model for a strip that follows (wviewer::step_view:
+# a box zoom, in the unit of the other kind) left out, so that strip shows the
+# whole range of the result in view. A step no strip of which follows, and
+# every step when nothing is in view, is handed back as it is.
+proc wviewer::step_follow {snap simtype} {
+  if {$simtype eq {} || [llength $snap] < 2} { return $snap }
+  lassign [wviewer::strips_follow [lindex $snap 0] {} $simtype] gs changed
+  if {![llength $changed]} { return $snap }
+  set snap [lreplace $snap 0 0 $gs]
+  set own [lindex $snap 2]
+  if {[llength $snap] > 2 && [llength $own] == [llength $gs]} {
+    foreach i $changed { lset own $i {} }
+    set snap [lreplace $snap 2 2 $own]
+  }
+  return $snap
+}
+# PURE: the list of steps `stack` by wviewer::step_follow, the analysis in
+# view being `simtype`: `{stack followed}`, the list and how many of its steps
+# followed. A trace a step holds on kept data that is no longer loaded (`keep`
+# names what is, as `{path type}` pairs) is read as the plain trace it comes
+# back as (wviewer::state_apply); a step no strip of which follows is left as
+# it is, its kept traces too.
+proc wviewer::stack_follow {stack simtype keep} {
+  set out {}
+  set n 0
+  foreach snap $stack {
+    set g0 [wviewer::held_plain [lindex $snap 0] $keep]
+    set new [wviewer::step_follow [lreplace $snap 0 0 $g0] $simtype]
+    if {[lindex $new 0] ne $g0} { lappend out $new ; incr n } else { lappend out $snap }
+  }
+  return [list $out $n]
+}
+# The steps of both lists of `token` follow (wviewer::stack_follow), the
+# analysis in view being `simtype`: the lists of the tab shown, and those of
+# every other tab of the window, which are in the tab's record while it is
+# not on screen (wviewer::tab_freeze), as its strips are
+# (wviewer::run_follow writes those there). The context is the viewer's.
+# Answers how many steps followed.
+proc wviewer::hist_follow {token simtype} {
+  variable undo_hist; variable redo_hist
+  variable tabstash
+  if {$simtype eq {}} { return 0 }
+  set keep {}
+  catch {set keep [dict keys [wviewer::loaded_dbs]]}
+  set n 0
+  foreach hv {undo_hist redo_hist} {
+    if {![info exists ${hv}($token)]} { continue }
+    lassign [wviewer::stack_follow [set ${hv}($token)] $simtype $keep] out k
+    if {$k} { set ${hv}($token) $out ; incr n $k }
+  }
+  catch {
+    if {[info exists tabstash($token)]} {
+      set cur_ [wviewer::tab_index $token]
+      set recs_ {}
+      set hit_ 0
+      set i_ -1
+      foreach rec_ $tabstash($token) {
+        incr i_
+        if {$i_ != $cur_ && ![catch {dict size $rec_}]} {
+          foreach key_ {undo redo} {
+            if {![dict exists $rec_ $key_]} { continue }
+            lassign [wviewer::stack_follow [dict get $rec_ $key_] $simtype $keep] out k
+            if {$k} { dict set rec_ $key_ $out ; incr n $k ; set hit_ 1 }
+          }
+        }
+        lappend recs_ $rec_
+      }
+      if {$hit_} { set tabstash($token) $recs_ }
+    }
+  }
+  return $n
+}
+# --- AFTER `u` OR `U` THE RULE OF THE RELOAD HOLDS (issue 2086) ----------------
+# The user's answer of 2026-12-08: "After `u` the rule of the reload holds: a
+# row of another analysis is not drawn, is said, and the cells follow". At
+# Ctrl-R a row of the session that is written for another analysis than the
+# one in view leaves the viewer (issue 2021). A step of the history taken
+# before that reload still holds the row's waveform, and `u` drew it from the
+# result in view under the row's name: a wrong curve, beside a Value cell that
+# went on reading `no curve`.
+#
+# Called by wviewer::history_step once the step is on screen, in the viewer's
+# context, with what had no curve before the step went in (`was`, a
+# wviewer::undrawn answer). It writes no rule of its own and asks the
+# reload's: the rows the analysis in view refuses are taken out
+# (ase::ui::reload_refuse; asked first with nothing taken out, so that the
+# strips are folded before the model changes, as wviewer::reload does), what
+# the result in view holds no data for is looked up (wviewer::undrawn), and
+# both are said and the Value cells brought along (wviewer::undrawn_say).
+# NO FLOOD: a press that takes no row out and leaves the waveforms with no
+# curve as they were says nothing. No undo step of its own: what is on screen
+# is the step that came back, less those rows. A viewer with no ASE-L session
+# behind it has no rows, and nothing leaves it. Answers how many waveforms
+# left.
+proc wviewer::step_rows {token {was {}}} {
+  set cur {}
+  catch {set cur [wviewer::dget [wviewer::attach_db] cur {}]}
+  if {[llength $cur] != 2} { return 0 }
+  lassign $cur rf type
+  set took {}
+  if {[info commands ::ase::ui::reload_refuse] ne {}} {
+    catch {set took [::ase::ui::reload_refuse $token $type 0]}
+    if {[llength $took]} {
+      wviewer::capture_live_view_state $token
+      catch {set took [::ase::ui::reload_refuse $token $type]}
+      catch {wviewer::regenerate $token [wviewer::live_axes $token]}
+    }
+  }
+  set dead {}
+  catch {set dead [wviewer::undrawn $token]}
+  if {![llength $took] && $dead eq $was} { return 0 }
+  catch {wviewer::undrawn_say $token $dead $rf $type}
+  return [llength $took]
 }
 
 # How many steps are available, as {undo redo} — the test/UI seam.
@@ -16407,6 +16612,9 @@ proc wviewer::history_step {dir token} {
   set sn_was {}
   catch {set sn_was [wviewer::seen_of [dict get [wviewer::layout_for $token] graphs] $view]}
   set sn_kind [expr {$sn_plot ? {run} : {step}}]
+  # issue 2086: what has no curve before the step goes in (wviewer::step_rows)
+  set sr_was {}
+  catch {set sr_was [wviewer::undrawn $token]}
   wviewer::state_apply $token $snap $view
   # issue 2072: THE `u` AND THE `U` OF A PLOT'S STEP ARE A COMMENT IN THE
   # SESSION LOG. The plot itself is not in the log (the press of the plot
@@ -16421,6 +16629,9 @@ proc wviewer::history_step {dir token} {
   } else {
     wviewer::log_action [list wviewer::$dir $token]
   }
+  # issue 2086: a row of another analysis that the step brought back is not
+  # drawn from the result in view, is said, and its Value cell follows
+  catch {wviewer::step_rows $token $sr_was}
   # A PRESS THAT SHOWS NOTHING SAYS SO in the viewer's status line (issue
   # 1971, the user's answer of 2026-12-07: "A word in the status line at a
   # press that shows nothing. The count of presses stays as it is."): the
@@ -26330,6 +26541,10 @@ proc wviewer::sharedx_keep {gs keep was now} {
     for {set i [expr {$f + 1}]} {$i <= $l} {incr i} {
       set k [lindex $keep $i]
       if {[llength $k] % 2} { continue }
+      # (issue 2082: a first strip whose X kind the user set hands its window
+      # to no strip whose kind the user did not set, wviewer::shared_graphs)
+      if {$now && [wviewer::dget [lindex $gs $f] xkindby {}] eq {user}
+          && [wviewer::dget [lindex $gs $i] xkindby {}] ne {user}} { continue }
       if {$now} {
         # (in the strip's own unit, issue 1930 after landing: a strip whose X
         # scale is not the first strip's takes the first strip's WINDOW,

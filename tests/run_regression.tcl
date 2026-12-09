@@ -425,6 +425,11 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_append_plot_undo_2072" \
                  "headless/test_wave_log_strip_own_x_2073" \
                  "headless/test_ase_param_row_handover_2074" \
+                 "headless/test_wave_sharedx_user_strip_2082" \
+                 "headless/test_wave_typed_x_kept_2083" \
+                 "headless/test_wave_y_zoom_at_follow_2084" \
+                 "headless/test_wave_undo_follows_view_2085" \
+                 "headless/test_wave_undo_row_rule_2086" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2059,6 +2064,11 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_append_plot_undo_2072" \
                  "headless/test_wave_log_strip_own_x_2073" \
                  "headless/test_ase_param_row_handover_2074" \
+                 "headless/test_wave_sharedx_user_strip_2082" \
+                 "headless/test_wave_typed_x_kept_2083" \
+                 "headless/test_wave_y_zoom_at_follow_2084" \
+                 "headless/test_wave_undo_follows_view_2085" \
+                 "headless/test_wave_undo_row_rule_2086" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

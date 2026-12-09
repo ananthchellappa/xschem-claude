@@ -1813,8 +1813,23 @@ if {$::have_x && [winfo exists .drw]} {
   axes 0 {logx 1}
   pcall {wviewer::zoom_to $tok {0 {x1 100 x2 10k}}}
   shx 1
-  check "MX11 Shared X switched on while the logarithmic first strip shows 100 Hz to 10 kHz (a zoom, the powers 2 to 4): the linear strip below takes that window, 100 to 1e4, not the powers as values" \
-    [same_wins [xw] {{2 4} {100 1e4}}] 1
+  ## (item V of the tenth round, issue 2082: the row said the linear strip
+  ## below "takes that window, 100 to 1e4". The first strip's Log X is one the
+  ## USER set (the dialog's tick over a result that is not an AC result), and
+  ## the user's answer of 2026-12-08 hands such a strip's window to no strip
+  ## whose kind nobody set. THE UNIT RULE OF THE ROW IS KEPT, the other way
+  ## round: a first strip whose kind nobody set hands its window on, as powers
+  ## to a logarithmic strip below it, not as its numbers.)
+  check "MX11 Shared X switched on while the logarithmic first strip, whose Log X the user set, shows 100 Hz to 10 kHz (a zoom, the powers 2 to 4): the linear strip below, whose kind nobody set, is NOT handed that window and shows its whole sweep (issue 2082; before: it took the window, 100 to 1e4)" \
+    [same_wins [xw] {{2 4} {1 1e6}}] 1
+  shx 0
+  freshlog
+  shx 0
+  axes 1 {logx 1}
+  pcall {wviewer::zoom_to $tok {0 {x1 100 x2 10k}}}
+  shx 1
+  check "MX11 ...the unit rule holds as before where the FIRST strip's kind is nobody's: the linear first strip shows 100 Hz to 10 kHz (a zoom), Shared X switched on: the logarithmic strip below takes that window as the powers 2 to 4, not the values as powers" \
+    [same_wins [xw] {{100 1e4} {2 4}}] 1
   shx 0
 
   # ==========================================================================

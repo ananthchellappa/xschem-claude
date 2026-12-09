@@ -157,9 +157,16 @@ proc fo {gs filled st} {
 }
 set run1 [S traces [list [T out] [T minus]] logx 1 x1 0 x2 12 auto 1 own 1]
 set calc [S traces [list [T {out 2 *}]] x1 1 x2 1e12 y1 0 y2 3]
-check "FO1 the card: after the first AC run the run's strip is logarithmic; a strip beside it that holds a Calculator trace and that the run did not fill takes Log X and the X window of the run's strip; its Y stays (before: linear, 1 .. 1e+12)" \
-  [list [fo [list $run1 $calc] {0} ac] [lrange [kv [lindex [lindex [pcall {wviewer::strips_follow [list $run1 $calc] {0} ac}] 0] 1]] 4 5]] \
-  {{{{1 0 12 -} {1 0 12 -}} 1} {0 3}}
+## (item V of the tenth round, issue 2084: the row said "its Y stays" and held
+## `0 3`. The Y window was one the strip STORED and nobody typed, over the
+## analysis before; the user's answer of 2026-12-08 gives the Y window of a
+## zoom up with its X where a strip follows, and keeps a Y range that was
+## typed: both are stated here.)
+set calct [wviewer::ytyped_mark $calc]
+check "FO1 the card: after the first AC run the run's strip is logarithmic; a strip beside it that holds a Calculator trace and that the run did not fill takes Log X and the X window of the run's strip (before: linear, 1 .. 1e+12); a Y window it stored and nobody typed is given up with the X it had (issue 2084), a Y range the user typed stays" \
+  [list [fo [list $run1 $calc] {0} ac] [lrange [kv [lindex [lindex [pcall {wviewer::strips_follow [list $run1 $calc] {0} ac}] 0] 1]] 4 5] \
+        [lrange [kv [lindex [lindex [pcall {wviewer::strips_follow [list $run1 $calct] {0} ac}] 0] 1]] 4 5]] \
+  {{{{1 0 12 -} {1 0 12 -}} 1} {{} {}} {0 3}}
 check "FO2 ...a strip whose kind the user set keeps it; an empty strip is left; a strip of the plot's own kind already is left" \
   [list [fo [list $run1 [dict replace $calc xkindby user]] {0} ac] [fo [list $run1 [S x1 1 x2 9]] {0} ac] [fo [list $run1 [dict replace $calc logx 1 x1 2 x2 5]] {0} ac]] \
   {{{{1 0 12 -} {0 1 1e12 user}} {}} {{{1 0 12 -} {0 1 9 -}} {}} {{{1 0 12 -} {1 2 5 -}} {}}}

@@ -435,8 +435,13 @@ if {$GUI} {
         lappend walk [pcall wviewer::history_depth $key]
         check "FV6 u and U after that Ctrl-R, against the hand list: the reload is no step; u takes the axis menu's Log X back (the last edit before it) and a second u finds nothing; U gives that choice back with the strips on the logarithmic X, and a second U finds nothing" \
             [list $walk $byu $lU $byU] {{{1 0} {0 1} {0 1} {1 0} {1 0}} {- - -} {1 1 1} {- - user}}
-        check "FV6 ...what the strips SHOW after that first u: the kind of that edit's time, linear, over the AC result, 1 Hz to 1 MHz on every strip (the picture of the card `u and U across a run`, which the user answered to leave)" \
-            [list $lu $xu] {{0 0 0} {{1 1e+06} {1 1e+06} {1 1e+06}}}
+        ## (item V of the tenth round, issue 2085: the row held the linear X of
+        ## that edit's time over the AC result, `{0 0 0}` and 1 .. 1e+06 on every
+        ## strip. The user's answer of 2026-12-08: no `u` leaves the result in
+        ## view on the X kind of another analysis; the steps of before a Ctrl-R
+        ## onto another analysis follow with the strips, wviewer::hist_follow.)
+        check "FV6 ...what the strips SHOW after that first u: the kind of the result in view, logarithmic, the whole sweep on every strip (issue 2085; before: the kind of that edit's time, linear, 1 Hz to 1 MHz, over the AC result)" \
+            [list $lu $xu] {{1 1 1} {{0 6} {0 6} {0 6}}}
         check "FV6 no background error" $::fr_bg {}
         catch {wviewer::close $key}
         catch {ase::session_close $key}
@@ -581,9 +586,15 @@ if {$GUI} {
         fr_key $key <Control-Key-r>
         set xc [fr_x $key 1]
         fr_key $key <Key-u>
-        check "FV14 an X range typed on a plain strip (2n .. 6n): Ctrl-R onto the AC result drops it (a range in seconds shows nothing over hertz) and the strip shows the whole sweep; the way back shows the whole transient, NOT the typed range; u, which takes the user's last edit back (the axis menu's Log X on the other strip), shows the typed range again" \
+        ## (item V of the tenth round, issue 2085: the row ended "u ... shows
+        ## the typed range again", `{2e-09 6e-09}`. The step that held the range
+        ## was taken before the Ctrl-R onto the AC result and follows that load
+        ## with the strips: over the AC result it must not put a window in
+        ## seconds back, and the range typed on a strip whose kind nobody set
+        ## goes with it there, as it goes on the strip itself.)
+        check "FV14 an X range typed on a plain strip (2n .. 6n): Ctrl-R onto the AC result drops it (a range in seconds shows nothing over hertz) and the strip shows the whole sweep; the way back shows the whole transient, NOT the typed range; u, which takes the user's last edit back (the axis menu's Log X on the other strip), leaves the strip on the whole transient (issue 2085: the step followed the AC result with the strips; before: u showed the typed range again)" \
             [list $t $xa $xb $xc [fr_x $key 1] [fr_by $key] [pcall wviewer::history_depth $key]] \
-            {ok {2e-09 6e-09} {0 6} {0 1e-08} {2e-09 6e-09} {- - -} {1 1}}
+            {ok {2e-09 6e-09} {0 6} {0 1e-08} {0 1e-08} {- - -} {1 1}}
         check "FV14 no background error" $::fr_bg {}
         catch {wviewer::close $key}
         catch {ase::session_close $key}
