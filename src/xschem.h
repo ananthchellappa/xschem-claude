@@ -1980,6 +1980,14 @@ typedef struct {
                                     * new window). A ~ beside an ancestor that this flag does not vouch for is a
                                     * previous session's file: go_back loads the cell from disk and
                                     * leaves that file alone (issue 1486). */
+  int sch_backup_from_tab[CADMAXHIER]; /* ISSUE 2077: 1 when level i holds nothing of this window's
+                                    * own: its sheet came from the autosave file of another tab
+                                    * or window of this session (a door into a new tab,
+                                    * load_backup_as_1(), save.c) and was not edited here before
+                                    * the way down, or the level was copied from the window the
+                                    * door was pressed in (copy_hierarchy_data()). Set where
+                                    * sch_backup_mine[] is set (level_from_tab(), save.c), cleared
+                                    * by go_back(), read by carried_levels_release() (Ctrl-w). */
   Undo_park undo_park[CADMAXHIER]; /* ISSUE 2008: the undo list of level i while the window is below it */
   int undo_level; /* ISSUE 2008: the level whose sheet the list in the window is of: where it was last
                    * emptied (undo_park_cleared()), given back (undo_park_back()) or started by its
@@ -2789,7 +2797,14 @@ typedef struct {
   int backup_carried; /* save.c, issue 1992: 1 while the sheet shown was taken from an autosave
                        * file that another window or tab of this session holds and that this
                        * one could not write, and no edit of its own was made since
-                       * (load_backup_as_1(), write_backup(), descend_carry_check()) */
+                       * (load_backup_as_1(), write_backup(), descend_carry_check()).
+                       * Issue 2076: taken off by an edit (set_modify()) and by a write of
+                       * the file that worked, not by a write that failed. */
+  int backup_from_tab;              /* save.c, issue 2077: 1 when the sheet shown was taken from an */
+  unsigned int backup_from_tab_seq; /* autosave file that another tab or window of this session holds
+                                     * (a door into a new tab), and the count of edits (modify_seq)
+                                     * at that moment: level_from_tab() answers 1 only while no edit
+                                     * was made since */
   int backup_ahead; /* ISSUE 1952: 1 while the sheet shown holds an edit that its cellName~ autosave
                      * file does not hold: the write after that edit was skipped (the autosave off)
                      * or failed (a read-only file, a full disk). Set by set_modify() (actions.c) and
@@ -4005,6 +4020,9 @@ extern int level_backup_held_write(const char *file);
 extern int load_backup_as(const char *cellfile, int set_title);
 extern int load_backup_mine(const char *cellfile, int set_title); /* issue 1951: go_back()'s, whatever the setting */
 extern int descend_carry_check(const char *verb); /* issues 1951, 1952: 1 = the sheet may be left */
+extern int door_unwritable_check(const char *verb); /* issue 2075: `xschem backup unwritable`, asked before the box `Already open` */
+extern int level_from_tab(void);               /* issue 2077: the level being left holds nothing of this window's own */
+extern int carried_levels_release(void);       /* issue 2077: `xschem backup carried_release` (Ctrl-w in a block's tab) */
 extern int level_holds_edits(Xschem_ctx *c, int level); /* issue 1999: a level above with unsaved edits (save.c) */
 extern int hierarchy_modified(void);
 extern int backup_is_this_sessions(void); /* issue 1959: `xschem backup mine` (save.c) */

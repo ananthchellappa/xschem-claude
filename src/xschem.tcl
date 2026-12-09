@@ -8103,6 +8103,37 @@ proc newwin_foreign_refusal {} {
   return 1
 }
 
+## Issue 2075: THE REFUSAL COMES BEFORE THE BOX `Already open`. The doors that open a block
+## beside its bench (open_sub_schematic, hi_descend_newwin) asked the box, were answered OK,
+## and were then refused where the tab they make could not open: beside another xschem
+## session's autosave file (newwin_foreign_refusal), and with the edited bench's autosave file
+## there and not writable (the new tab takes the bench's edits from that file and is refused
+## at its own way down; the autosave sentence was said for the write the tab tried, and a tab
+## was made and taken down again). Both are asked here, where the box would be asked, and
+## nothing is written, unselected or opened for either: `xschem backup unwritable` says the refusal
+## the way down from this window would say (the words about the file, or about the other tab
+## when another tab holds that file and this one has an edit of its own: issue 2076), and its
+## short form is put in the status line as the door put it after it had taken its tab down.
+## `rawline`: the line the Descend form's door says without a display, where the editor does
+## not echo the whole sentence; `verb`: the first words of the sentence, which name the door
+## the hand used (`Open in new window` at the File menu's entry, as that door's other refusals
+## begin; `Descend` and `Descend symbol` at the Descend form's doors). Returns 1 when the door
+## is refused.
+proc newwin_refused_first {{rawline {}} {verb Descend}} {
+  if {[newwin_foreign_refusal]} { return 1 }
+  set go 1
+  catch {set go [xschem backup unwritable $verb]}
+  if {$go} { return 0 }
+  set why {} ; catch {set why [xschem get descend_error]}
+  if {$rawline ne {} && ![descend_refusal_said $why] && [info procs ciw_echo] ne {}} {
+    ciw_echo "$rawline ($why)" error
+  }
+  if {[info exists ::descend_refused_brief] && $::descend_refused_brief ne {}} {
+    catch {xschem::field_say $::descend_refused_brief}
+  }
+  return 1
+}
+
 # Say WHY a new-window descend did not happen. Held (issue 0248), because the plain
 # status line is clobbered one call later by select.c's "n= x= y= w= h=" info line --
 # the same discipline the C-side descend refusals use (descend_speak, actions.c).
@@ -8251,7 +8282,9 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
       return [newwin_refuse "Open in new window: could not open a new window or tab"]
     }
     ## (issue 1982, pass 2: not asked for a tab that is sure not to be made: descend_sure_refusal)
-    if {![descend_sure_refusal $inst] && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
+    ## issue 2075: nor where the tab would be refused for the bench's autosave file: that
+    ## refusal is said first (newwin_refused_first), and nothing is asked, written or unselected
+    if {![descend_sure_refusal $inst] && ([newwin_refused_first {} {Open in new window}] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing
     xschem unselect_all
   } else {
     set instlist {}
@@ -8264,7 +8297,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
     if {[hi_descend_house_full]} {   ;# issue 2000
       return [newwin_refuse "Open in new window: could not open a new window or tab"]
     }
-    if {![descend_sure_refusal $inst] && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
+    if {![descend_sure_refusal $inst] && ([newwin_refused_first {} {Open in new window}] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing; issue 2075
   }
   # carry the source window's unsaved edits across to the new window (issue 0037) -- capture
   # BEFORE opening the new window, while the source is still the active context, but AFTER
@@ -8847,7 +8880,9 @@ proc hi_descend_newwin {instname row dest iter mode} {
   if {$vtype eq {schematic}} {
     catch {set sure [descend_sure_refusal $instname [expr {![hi_descend_is_default_sch $instname $vpath]}]]}
   }
-  if {!$sure && ![already_open_beside_ask]} { return 0 }   ;# issue 1961: Cancel opens nothing
+  ## issue 2075: nor where the tab would be refused for the bench's autosave file: that refusal
+  ## is said first (newwin_refused_first), and nothing is asked, written or opened
+  if {!$sure && ([newwin_refused_first "hi_descend: cannot descend into $instname" [expr {$vtype eq {symbol} ? {Descend symbol} : {Descend}}]] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
   if {[newwin_foreign_refusal]} { return 0 }   ;# issue 1999
@@ -20054,8 +20089,32 @@ proc load_refused_say {door f} {
   return $msg
 }
 
+# Issue 2077: CTRL-W IN A TAB THAT SHOWS A BLOCK DOES NOT ASK ABOUT THE BENCH ANOTHER TAB IS
+# STILL EDITING. A door into a new tab gives the tab the bench with its unsaved edits and goes
+# down in it; Ctrl-w there asked `Schematic "<bench>" has unsaved changes.` about a sheet the
+# tab does not show, and Yes saved the bench as the first tab had last autosaved it. Answers 1
+# when the tab closes without a word: the sheet on screen holds no unsaved edit, and every
+# sheet above it that does was taken from another tab or window, never edited here, and is
+# still held there with its edits (`xschem backup carried_release`, which then lets this
+# tab's record of those sheets go; no file is touched, the autosave file stays for the tab
+# that holds the edit). In every other case 0, nothing changed, and the close asks as before:
+# the tab went up and came down again, the tab that held the edit is gone, the block itself
+# was edited.
+proc close_without_a_word {} {
+  # a drag that is live is ended first, as the close's questions end it (hierarchy_ask, issue
+  # 1716): what it committed marks the sheet, and a marked sheet is asked about
+  catch {xschem end_live_drag}
+  # a window inside a walk of the hierarchy is not closed (the engine refuses, issue 1924):
+  # nothing is let go for a close that will not happen
+  if {[catch {xschem get walk_hold} wh] || $wh > 0} { return 0 }
+  set r 0
+  catch {set r [xschem backup carried_release]}
+  return [expr {$r eq {1}}]
+}
+
 # Ctrl-W: close the current schematic window/tab, walking up the hierarchy first.
 proc close_schematic_window {} {
+  if {[close_without_a_word]} { xschem exit force ; return }   ;# issue 2077
   if {![hierarchy_close close]} return
   xschem exit force   ;# prompts already handled above -> force skips the generic one
 }

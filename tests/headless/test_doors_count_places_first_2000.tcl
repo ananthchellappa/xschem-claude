@@ -12,7 +12,7 @@
 #        F7 the tab menu's `Open` of the other view (a display)
 #        F8 the Descend form's own door says its own sentence, once (issue 1988), no other
 #   H  the full house, and what needs no place: a tab that already shows the sheet asked
-#      for (H1 to H3: `Already open` and the way to that tab, as before), a selection the
+#      for (H1 to H3: the way to that tab; since issue 2075 with no box), a selection the
 #      typed command opens nothing for (H4 to H6: answered as before, nothing said), and
 #      the reopen flags of File > Open's command (H7: the tab in front is not made read-only)
 #   G  one place free: the same doors open, and say nothing
@@ -259,11 +259,11 @@ group F {
     xschem load [file join $scratch blk.sch]
     xschem unselect_all
     xschem new_schematic switch $w0 ; if {$GUI} { update }
-    set asks [expr {$GUI ? 1 : 0}]   ;# `Already open` is a box: asked with a display only
+    set asks 0   ;# issue 2075: in a full house `Already open` is not asked (its OK could only be refused): the door goes to the tab
     # H1 the typed command for a sheet the last tab shows
     quiet ; set ::aoq_answer cancel
     set rc [catch {xschem new_schematic create {} $::OTH} r] ; if {$GUI} { update }
-    check "H1 `xschem new_schematic create {} <sheet>` IN THE FULL HOUSE, THE SHEET SHOWN BY ANOTHER TAB: AS BEFORE, `Already open` AND THE WAY TO THAT TAB (raised; asked; in front now: the tab that shows it; the refusal told; places as they were)" \
+    check "H1 `xschem new_schematic create {} <sheet>` IN THE FULL HOUSE, THE SHEET SHOWN BY ANOTHER TAB: THE WAY TO THAT TAB, AND NO BOX (issue 2075) (raised; asked; in front now: the tab that shows it; the refusal told; places as they were)" \
         [list $rc [llength $::asked] [expr {[cur] eq $last}] [said $S_CIW] [expr {[xschem get ntabs] == $full}]] \
         [list 0 $asks 1 0 1]
     # H2 the symbol of the sheet in front, shown by another tab
@@ -271,7 +271,7 @@ group F {
     xschem unselect_all
     quiet ; set ::aoq_answer cancel
     set rc [catch {xschem symbol_in_new_window} r] ; if {$GUI} { update }
-    check "H2 `xschem symbol_in_new_window`, NOTHING SELECTED, THE SYMBOL SHOWN BY ANOTHER TAB: AS BEFORE ({raised, answer 1}; asked; in front now: the symbol's tab; the refusal told)" \
+    check "H2 `xschem symbol_in_new_window`, NOTHING SELECTED, THE SYMBOL SHOWN BY ANOTHER TAB: THE WAY TO THAT TAB, AND NO BOX ({raised, answer 1}; asked; in front now: the symbol's tab; the refusal told)" \
         [list [list $rc $r] [llength $::asked] [expr {[cur] eq $ta}] [said $S_CIW]] \
         [list {0 1} $asks 1 0]
     # H3 Alt+E's door pressed in the symbol's tab: it asks for the symbol's schematic, which another tab shows
@@ -279,7 +279,7 @@ group F {
     xschem unselect_all
     quiet ; set ::aoq_answer cancel
     set rc [catch {by_hand {open_sub_schematic}} r] ; if {$GUI} { update }
-    check "H3 `Open selected schematic in new window` PRESSED IN A SYMBOL'S TAB, ITS SCHEMATIC SHOWN BY ANOTHER TAB: AS BEFORE ({raised, answer 1}; asked; in front now: the schematic's tab; either refusal told)" \
+    check "H3 `Open selected schematic in new window` PRESSED IN A SYMBOL'S TAB, ITS SCHEMATIC SHOWN BY ANOTHER TAB: THE WAY TO THAT TAB, AND NO BOX ({raised, answer 1}; asked; in front now: the schematic's tab; either refusal told)" \
         [list [list $rc $r] [llength $::asked] [expr {[cur] eq $tb}] [expr {[said $S_OPEN] + [said $S_CIW]}]] \
         [list {0 1} $asks 1 0]
     set ::aoq_answer ok

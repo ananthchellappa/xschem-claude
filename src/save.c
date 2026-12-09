@@ -7907,10 +7907,18 @@ int write_backup_leaving(void)
 {
   int r;
   int shared = xctx->backup_shared; /* issue 2040: leaving a sheet is no edit of it */
+  /* issue 2076: THE MARK GOES ONLY AFTER A WRITE THAT WORKED. write_backup() takes off the mark
+   * of a sheet that was taken from another tab's file (xctx->backup_carried, issue 1992)
+   * before it knows whether it can write. For an edit that is right: the sheet then holds an
+   * edit of its own. A write of a moment that leaves the sheet is no edit: when it fails (a
+   * walk tried in the tab a door opened beside a file that cannot be written) the mark stays,
+   * and the next way down from that tab still names the file, not the other tab. */
+  int carried = xctx->backup_carried;
   in_hand_begin();
   r = write_backup();
   backup_skip_in_hand = 0;
   xctx->backup_shared = shared;
+  if(!r) xctx->backup_carried = carried;
   return r;
 }
 
@@ -8116,6 +8124,11 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
    * own (write_backup() takes the mark off) it holds no edits but the other window's; the way
    * down asks (descend_carry_check()). */
   xctx->backup_carried = (!mine && strcmp(bak, xctx->backup_owned) && backup_claimed_elsewhere(bak)) ? 1 : 0;
+  /* issue 2077: ...and, whether that write worked or not, a sheet taken from a file that
+   * another window or tab of this session holds is nothing of this window's own while no
+   * edit is made here: noted with the count of edits as it stands now (level_from_tab()) */
+  xctx->backup_from_tab = (!mine && backup_claimed_elsewhere(bak)) ? 1 : 0;
+  xctx->backup_from_tab_seq = xctx->modify_seq;
   if(mine && !on) {
     /* issue 1951: with the autosave off set_modify() wrote nothing and noted the sheet as ahead
      * of its file. It is not: the sheet IS that file, read a moment ago, and the file is this
@@ -8396,6 +8409,21 @@ static int carry_check(const char *verb, int walk)
    * state after a way up that showed this tab's own bench, where the way down by the key is
    * refused. A file that cannot be written is left to the door's own write, as before. */
   if(walk == 2 && !(on && exists && !mine && (!held || file_writable(bak)))) return 1;
+  /* issue 2075: walk = 3 asks for a door into a new tab or window BEFORE its box `Already
+   * open` (door_unwritable_check(), newwin_refused_first in xschem.tcl). The tab such a door
+   * makes takes this sheet's edits from the autosave file and is refused at its own way down
+   * when that file cannot be written; the box was asked first, for a tab that could not open.
+   * Only that case is looked at: the autosave on, and a plain file under the autosave file's
+   * name that cannot be written. Nothing is written, and the refusal is the one the way down
+   * from this window would say (the words about the file, or about the other tab). Every
+   * other case answers 1 and the door goes on as it did. */
+  if(walk == 3) {
+    int plain = exists && S_ISREG(sb.st_mode);
+#ifdef __unix__
+    if(plain && name_is_link(bak)) plain = 0;
+#endif
+    if(!(on && plain && !file_writable(bak))) return 1;
+  }
   my_strncpy(cell, get_cell_w_ext(name, 0), S(cell));
   my_strncpy(bakcell, have ? get_cell_w_ext(bak, 0) : "", S(bakcell));
   /* REPAIR PASS (the second reader's M2, L2): A WAY OUT IS NAMED ONLY WHERE IT WORKS. File > Save
@@ -8406,6 +8434,10 @@ static int carry_check(const char *verb, int walk)
   slash = strrchr(dir, '/');
   if(slash && slash != dir) *slash = '\0';
   nosave = !stat(name, &sb) ? !file_writable(name) : (slash ? !file_writable(dir) : 0);
+  /* issue 2075: ...and only where the sheet's own file can be written. Where it cannot (a
+   * read-only library: the cell file, or the whole folder) the tab the door makes shows the
+   * sheet read-only, takes no edit and is not refused: the door goes on as it always did. */
+  if(walk == 3 && nosave) return 1;
   if(nosave) {
     /* closing pass (the reader's S1): in the user's form File > Save as is a form with Library,
      * Cell and View, not a folder chooser, so the words name what is seen there */
@@ -8463,13 +8495,16 @@ static int carry_check(const char *verb, int walk)
       }
     } else {
       const char *why;
-      if(write_backup_leaving()) return 1; /* issue 1956: without what is in hand */
+      /* issue 2075: a door that asks before its box (walk 3) tries no write: the file is there
+       * and cannot be written, which is the cause a write would measure */
+      if(walk == 3) { /* nothing is written */ }
+      else if(write_backup_leaving()) return 1; /* issue 1956: without what is in hand */
       code = "autosave-write-failed";
       /* issue 1992: the cause the write measured (backup_last_write_why()), so that the edit's
        * sentence and this refusal do not give two causes for one failure. A full disk, a link
        * and a folder under the autosave file's name have their own words; the others are as
        * they were */
-      why = backup_last_write_why();
+      why = (walk == 3) ? "file" : backup_last_write_why();
       my_snprintf(brief, S(brief), "Not going down: %s (%s).", save_brief,
                   nosave ? "folder not writable" : "autosave file not writable");
       if(!strcmp(why, "full")) {
@@ -8519,7 +8554,7 @@ static int carry_check(const char *verb, int walk)
    * sentences up to its first way out. The whole sentence goes to the Command window. Rows P* of
    * tests/headless/test_descend_refused_without_autosave_1951.tcl measure the short forms against
    * the line in pixels. */
-  if(walk) {
+  if(walk && walk != 3) { /* issue 2075: a door that asks before its box says it as the way down does */
     tclsetvar("walk_refused_msg", msg);
     return 0;
   }
@@ -8552,6 +8587,105 @@ int walk_carry_check(const char *verb)
 int door_carry_check(const char *verb)
 {
   return carry_check(verb, 2);
+}
+
+/* ISSUE 2075: WOULD THE TAB A DOOR IS ABOUT TO MAKE BE REFUSED FOR THIS SHEET'S AUTOSAVE FILE?
+ * Asked by the doors that open a block beside its bench (open_sub_schematic, hi_descend_newwin:
+ * newwin_refused_first, xschem.tcl) before their box `Already open`. Returns 1 when the door may
+ * go on; 0 when the autosave file of the edited sheet is there and cannot be written: the
+ * refusal has then been said as the way down says it (the status line, ::descend_refused_msg,
+ * ::descend_refused_brief, the Command window), nothing was written, and no box was put up. */
+int door_unwritable_check(const char *verb)
+{
+  return carry_check(verb, 3);
+}
+
+/* ISSUE 2077: CTRL-W IN A TAB THAT SHOWS A BLOCK ASKED ABOUT THE BENCH ANOTHER TAB IS STILL
+ * EDITING. A door into a new tab (open_sub_schematic, hi_descend_newwin: xschem.tcl) gives the
+ * tab the bench with its unsaved edits, taken from the bench's autosave file, and goes down in
+ * it; the way down marks the bench as a level whose edits are in a file of this window
+ * (sch_backup_mine[]), so the tab's close counted the bench and asked about it: a sheet the tab
+ * does not show, whose edits the first tab holds. `Yes` there saved the bench as the first tab
+ * had last autosaved it.
+ *
+ * level_from_tab(): asked where sch_backup_mine[] is set, for the level being left. 1 when the
+ * sheet was taken from an autosave file that another tab or window of this session holds
+ * (load_backup_as_1()) and no edit was made in this window since: the level holds nothing of
+ * this window's own. An edit moves the count (modify_seq) and the answer is 0; the way back up
+ * (go_back()) clears the level's mark, so a tab that went up asks as before. */
+int level_from_tab(void)
+{
+  int r = xctx->backup_from_tab && xctx->backup_from_tab_seq == xctx->modify_seq &&
+          level_backup_is_mine();
+  xctx->backup_from_tab = 0;
+  return r;
+}
+
+/* THE ONE PLACE THAT READS THE MARK: 1 when level `l` of the window `c` holds nothing of that
+ * window's own (it was taken from another tab's file and never edited there). */
+static int level_nothing_of_its_own(Xschem_ctx *c, int l)
+{
+  return c->sch_backup_from_tab[l] ? 1 : 0;
+}
+
+/* 1 when a tab or window OTHER than the current one holds the sheet `file` with unsaved edits
+ * of its own: it shows the sheet, marked, or it left the sheet on its way down with its edits
+ * in the autosave file and that level is not itself one it took from another tab (two tabs
+ * opened by a door do not vouch for each other when the tab that held the edit is gone).
+ * Compares names, as backup_claimed_elsewhere() does; reads only. */
+static int sheet_edits_held_elsewhere(const char *file)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  int w, l;
+
+  if(!file || !file[0]) return 0;
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx) continue;
+    if(c->modified && c->sch[c->currsch] && !strcmp(c->sch[c->currsch], file)) return 1;
+    for(l = 0; l < c->currsch && l < CADMAXHIER; ++l) {
+      if(c->sch[l] && !strcmp(c->sch[l], file) && !level_nothing_of_its_own(c, l) &&
+         level_holds_edits(c, l)) return 1;
+    }
+  }
+  return 0;
+}
+
+/* `xschem backup carried_release`, asked by Ctrl-w's road before its questions
+ * (close_schematic_window, xschem.tcl). Answers 1 only when ALL of this holds: the sheet on
+ * screen has no unsaved edit; a level above holds edits; EVERY level above that holds edits
+ * is one this window took from another tab and never edited (sch_backup_from_tab[]); and for
+ * each of them another tab or window still holds that sheet with its edits
+ * (sheet_edits_held_elsewhere()). Then this window gives up its record of those levels
+ * (the mark and the bytes it kept; NO FILE IS TOUCHED: the autosave file stays for the tab
+ * that holds the edit) and the caller closes the tab with no question. In every other case
+ * it answers 0, changes nothing, and the close asks as it always did. */
+int carried_levels_release(void)
+{
+  int i, any = 0;
+
+  if(xctx->modified || xctx->currsch <= 0) return 0;
+  for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) {
+    if(!level_holds_edits(xctx, i)) continue;
+    if(!level_nothing_of_its_own(xctx, i) || !sheet_edits_held_elsewhere(xctx->sch[i])) return 0;
+    any = 1;
+  }
+  if(!any) return 0;
+  for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) {
+    if(!level_holds_edits(xctx, i)) continue;
+    xctx->sch_backup_mine[i] = 0;
+    xctx->sch_backup_from_tab[i] = 0;
+    level_backup_forget(xctx, i);
+  }
+  /* THE SESSION LOG GETS THE WAY UP THE TAB DOES NOT MAKE. The door wrote the way down into
+   * the log (`xschem descend -inst ...`; the making of its tab is not in the log), and a
+   * close that asks walks the tab up and writes each `xschem go_back 0` before the destroy
+   * line. Without those lines a replay of the log ended inside the block, where the session
+   * ended on the bench. One line for each level the tab is down; the log line only: the tab
+   * is not walked, and nothing else of the session changes. */
+  for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
+  return 1;
 }
 
 /* Return 1 if the current hierarchy has unsaved edits the user must be warned about
@@ -11818,6 +11952,7 @@ int descend_symbol(void)
     remove_symbols(); /* must follow save (if) embedded */
     /* load_symbol(name_embedded); */
     xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine(); /* issue 1715, see go_back() */
+    xctx->sch_backup_from_tab[xctx->currsch] = level_from_tab(); /* issue 2077 */
     level_backup_note(xctx->currsch); /* issue 1999: what that file is, and its bytes */
     xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     undo_park_level(NULL, 0); /* issue 2008: an embedded symbol's way back changes the sheet: the list is emptied */
@@ -11849,6 +11984,7 @@ int descend_symbol(void)
     }
     dbg(1, "descend_symbol(): name=%s, sympath=%s, dirname=%s\n", name, sympath, xctx->current_dirname);
     xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine(); /* issue 1715, see go_back() */
+    xctx->sch_backup_from_tab[xctx->currsch] = level_from_tab(); /* issue 2077 */
     level_backup_note(xctx->currsch); /* issue 1999: what that file is, and its bytes */
     xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905, see go_back() */
     undo_park_level(sympath, 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */

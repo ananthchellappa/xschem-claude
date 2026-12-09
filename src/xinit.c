@@ -2896,6 +2896,12 @@ static void create_new_window(int *window_count, const char *win_path, const cha
   if(fname && fname[0] && check_loaded(fname, toppath)) {
     loaded = 1;
     if(confirm) {
+      /* issue 2075: with every place taken `Already open` is not asked: its OK could only be
+       * refused. The sentence is said (as it was after the box) and nothing else happens. */
+      if(no_place_left(1)) {
+        dbg(0, "new_schematic(\"create\"...): no more free slots\n");
+        return;
+      }
       if(has_x) {
         if(!already_open_box(fname)) return; /* issue 1954: asked as before, with the one text */
       }
@@ -3042,6 +3048,22 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
   if(fname && fname[0] && check_loaded(fname, open_path)) {
     loaded = 1;
     if(confirm) {
+      /* issue 2075: with every place taken `Already open` is not asked: its OK could only be
+       * refused. Where ANOTHER tab shows the sheet the door goes to that tab, as its Cancel
+       * did; where only the tab in front shows it, the sentence is said (as it was after the
+       * box). Nothing else happens. */
+      if(no_place_left(0)) {
+        char wp[WINDOW_PATH_SIZE];
+        const char *sh;
+        int level, shown, same;
+        if(sheet_open_where(fname, wp, &level, &shown, &same, &sh) && shown && !same) {
+          switch_tab(window_count, wp, 1);
+        } else {
+          no_place_left(1);
+          dbg(0, "new_schematic(\"new_tab\"...): no more free slots\n");
+        }
+        return;
+      }
       if(has_x) {
         if(!already_open_box(fname)) { /* issue 1954: asked as before, with the one text */
           switch_tab(window_count, open_path, 1);

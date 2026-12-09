@@ -246,9 +246,12 @@ group D {
         if {$door eq {form}} {
             set r [hi_descend_newwin x1 [list schematic schematic $BLK] tab 1 edit]
             set name "the Descend form's New tab"
+            set WHOLE {^Descend: not going down\. 'tb\.sch' has unsaved edits and its autosave file cannot be written \(.*tb~\.sch\): File > Save first}
         } else {
             set r [open_sub_schematic x1]
             set name "File > Open selected schematic in new window"
+            # issue 2075: the first words name the door the hand used
+            set WHOLE {^Open in new window: not going down\. 'tb\.sch' has unsaved edits and its autosave file cannot be written \(.*tb~\.sch\): File > Save first}
         }
         puts "note: the status line as the product says it: [xschem get statusmsg]"
         puts "note: the Command window's sentence: $::descend_refused_msg"

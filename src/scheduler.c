@@ -3229,6 +3229,23 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(argc > 3) level_backup_removed_in_tcl(argv[3]);
         Tcl_ResetResult(interp);
       }
+      /* issue 2075: unwritable [verb] -> 1 when a door into a new tab or window may go on; 0
+       * when the tab it would make is sure to be refused because this sheet's autosave file
+       * is there and cannot be written: the refusal has then been said as the way down says
+       * it, and nothing was written (door_unwritable_check(), save.c). Asked before the box
+       * `Already open` (newwin_refused_first, xschem.tcl). */
+      else if(!strcmp(argv[2], "unwritable")) {
+        Tcl_SetResult(interp, door_unwritable_check(argc > 3 ? argv[3] : "Descend") ? "1" : "0", TCL_STATIC);
+      }
+      /* issue 2077: carried_release -> 1 when the tab shows a sheet with no unsaved edit and
+       * every sheet above it that holds unsaved edits was taken from another tab or window,
+       * never edited here, and is still held there with its edits: this tab then gives up its
+       * record of those sheets (no file is touched) and Ctrl-w closes it with no question
+       * (carried_levels_release(), save.c; close_schematic_window, xschem.tcl). 0 otherwise,
+       * and nothing changed. */
+      else if(!strcmp(argv[2], "carried_release")) {
+        Tcl_SetResult(interp, carried_levels_release() ? "1" : "0", TCL_STATIC);
+      }
       else if(!strcmp(argv[2], "discard_note")) discard_backup_note();
       else if(!strcmp(argv[2], "discard_done")) discard_backup_done();
       /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with
@@ -4374,6 +4391,13 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
        * button (`xschem exit closewindow`) end a live fluid drag first, so the UNSAVED prompt below sees
        * it -- see end_live_fluid_drag() (callback.c). A forced exit has answered already. */
       if(!force) end_live_fluid_drag();
+      /* issue 2077: File > `Close schematic` and the tab menu's `Close` (this command with no
+       * `closewindow` and no `force`) in a tab that shows a block asked `<bench>: UNSAVED data:
+       * want to exit?` about the bench another tab is still editing, where Ctrl-w closes
+       * without a word. The same condition is asked here (carried_levels_release(), save.c):
+       * when it holds the tab lets its record of those sheets go, no file is touched, and
+       * nothing below finds an edit to ask about. Otherwise nothing changes. */
+      if(!force && !closewindow && has_x && !windows_in_walk()) carried_levels_release();
       if(!strcmp(xctx->current_win_path, ".drw")) {
         /* non tabbed interface */
         if(!tclgetboolvar("tabbed_interface")) {
@@ -9283,6 +9307,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(go_on) {
           char win_path[WINDOW_PATH_SIZE];
           int skip = 0;
+          int full = 0; /* issue 2075: 1 when this load needs a new tab and every place is taken */
           /* issue 1980: `No` at `save file?` of a load over this window (Toggle view at the top
            * level is one): noted here, used where the load replaces the sheet */
           int said_no = answered_no || target_said_no;
@@ -9307,7 +9332,12 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
               skip = 1;
             }
           }
-          if(!force && !skip && f[0] && check_loaded(f, win_path) &&
+          /* issue 2075: a load that needs a new tab (first_loaded) asks nothing when every
+           * place is taken: `Already open` was asked, answered, and the open then refused. The
+           * maker below says the sentence (no_place_left(), xinit.c), as it did after the box. */
+          full = first_loaded && no_place_left(0);
+          if(full) { /* nothing is asked for a tab that cannot be made */ }
+          else if(!force && !skip && f[0] && check_loaded(f, win_path) &&
               xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
             if(has_x) {
               if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
@@ -9535,8 +9565,14 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(f[0]) {
            char win_path[WINDOW_PATH_SIZE];
            int no_tab = 0; /* issue 2000: 1 when a tab was asked for and none was made */
+           /* issue 2075: with every place taken nothing is asked for a tab that cannot be made
+            * (`Already open` came, was answered, and the open was then refused). The maker
+            * below says the sentence, as it did after the box. An untouched untitled tab is
+            * taken over by the open and needs no place: asked as before. */
+           int full = !(is_pristine_untitled() && tcl_braceable(f)) && no_place_left(0);
            dbg(1, "f=%s\n", f);
-           if(check_loaded(f, win_path) && xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
+           if(full) { /* nothing is asked */ }
+           else if(check_loaded(f, win_path) && xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
              if(!already_open_box(f)) continue; /* issue 1954: asked as before, with the one text */
            }
            /* issue 1954, the two new cases, at a door a hand uses only; the case above is as it was */
@@ -9593,6 +9629,9 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           /* issue 1995: a name the file dialog gave that cannot be read makes no tab (File >
            * Open in new window, Alt+O); a name given to the command is as it was */
           if(load_refused_unreadable("open", fa)) cancel = 1;
+          /* issue 2075: nothing is asked for a tab that cannot be made (every place taken);
+           * the maker below says the sentence */
+          else if(!(is_pristine_untitled() && tcl_braceable(f)) && no_place_left(0)) { /* nothing is asked */ }
           else if(!(check_loaded(fa, wp) && xctx->current_win_path && strcmp(wp, xctx->current_win_path))) {
             int go;
             tcleval("hand_mark_push");

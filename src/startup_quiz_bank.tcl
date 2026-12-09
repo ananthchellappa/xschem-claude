@@ -5333,6 +5333,58 @@ startup_quiz::add last-tab-closed-undo-empty {
          && [P_order src/scheduler.c {clear_schematic(0, 0);} {last_sheet_given_up(); /* issue 2002 */}]}
 }
 
+# Issue 2075.
+startup_quiz::add refusal-before-already-open {
+  type tf  kind shipped  topic {The way down}
+  q   {The bench is edited and its autosave file cannot be written. File > Open selected
+       schematic in new window on a block is refused at once, before the Already open box
+       is asked.}
+  ok  true
+  why {The new tab could not go down, so the question is not asked for it. The status line
+       says 'Not going down: File > Save first (autosave file not writable).' and nothing is
+       asked, written or unselected. So does New tab of the Descend form. With every place
+       for a tab taken, a door goes to the tab that already shows the sheet, or says that
+       every place is taken, with no box either.}
+  proof {[P_proc newwin_refused_first]
+         && [P_body open_sub_schematic {[newwin_refused_first {} {Open in new window}] || ![already_open_beside_ask]}]
+         && [P_body hi_descend_newwin {newwin_refused_first}]
+         && [P_body newwin_refused_first {xschem backup unwritable $verb}]
+         && [P_has src/save.c {int door_unwritable_check(const char *verb)}]
+         && [P_has src/xinit.c {sheet_open_where(fname, wp, &level, &shown, &same, &sh) && shown && !same}]}
+}
+# Issue 2076.
+startup_quiz::add second-tab-door-speaks-of-other-tab {
+  type tf  kind shipped  topic {Two tabs on one bench}
+  q   {Two tabs hold unsaved edits of one bench, and the first tab's autosave file cannot
+       be written. From the second tab, File > Open selected schematic in new window is
+       refused in the words the key e says there, about the other tab.}
+  ok  true
+  why {One state, one set of words: 'Not going down: save in the other tab and Reload here,
+       or close it and Save here.' The door used to say 'File > Save first', and a save in
+       the second tab removes the file that holds the other tab's edits. Only one of the two
+       tabs can keep the sheet.}
+  proof {[P_body newwin_refused_first {xschem backup unwritable $verb}]
+         && [P_has src/save.c {return carry_check(verb, 3);}]
+         && [P_has src/save.c {if(!r) xctx->backup_carried = carried;}]
+         && [P_has src/save.c {Not going down: save in the other tab and Reload here, or close it and Save here.}]}
+}
+# Issue 2077.
+startup_quiz::add ctrl-w-in-block-tab-asks-about-bench {
+  type tf  kind myth  topic {Two tabs on one bench}
+  q   {You edit a bench and open one of its blocks in a second tab. Ctrl-w in that second tab
+       asks whether to save the bench.}
+  ok  false
+  why {The tab that holds the edit asks. The block's tab closes without a word while the
+       first tab still shows the bench with its edits; the bench keeps its * and its
+       autosave file there, and is asked about when that tab is closed or at Quit. The
+       block's tab does ask when it went up to the bench itself, when the block was edited
+       in it, or when the first tab is gone.}
+  proof {[P_proc close_without_a_word]
+         && [P_body close_schematic_window {if {[close_without_a_word]} { xschem exit force ; return }}]
+         && [P_body close_without_a_word {xschem backup carried_release}]
+         && [P_has src/save.c {int carried_levels_release(void)}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

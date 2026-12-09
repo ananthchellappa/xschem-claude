@@ -852,7 +852,9 @@ proc menu_action_logged {cmd} {
   # issue 1993: not the 1 or 0 that `xschem save` and `xschem saveas` answer a script. A pick
   # of File > Save, Save as or Save as symbol shows in the Command window what it showed
   # before the command had an answer (a save that failed has its alert and its sentence).
-  if {$err ne {} && ![regexp {^\s*xschem\s+save(as)?\M} $cmd]} { ciw_echo $err result ; xschem log_action -result $err }
+  # issue 2075: nor the 1 or 0 that File > `Open selected schematic in new window` answers a
+  # script (open_sub_schematic): a refused pick left a `0` under its sentence.
+  if {$err ne {} && ![regexp {^\s*(xschem\s+save(as)?|open_sub_schematic)\M} $cmd]} { ciw_echo $err result ; xschem log_action -result $err }
 }
 
 # --- EVERY menu pick is logged, by construction (issue 0930) -------------------

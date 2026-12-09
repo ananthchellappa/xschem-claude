@@ -593,6 +593,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **A row that states strips whole breaks on every new key of a strip** (LG6 of
   `test_wave_axes_dialog_1927`, the mark `xkindby` of issue 1945). Before adding a key to
   the strip model, run the suites that compare `[lay]` or the writer's argument whole.
+- **A tip-of-the-day proof can quote a whole line of C** (`[P_has src/save.c {if(write_backup_leaving()) return 1;}]`,
+  two questions of issues 1952 and 1956). A condition added inside that line reddens row A15
+  of `test_startup_quiz` for questions nobody touched (issue 2075). Before changing a line,
+  grep the bank for its text; where the questions are still right, shape the change so that
+  the quoted line stays (`if(new case) { } else if(write_backup_leaving()) return 1;`).
 
 ## 3. Tk and event traps
 
@@ -1359,6 +1364,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   run's end" ends its run with a failure (`exit 3` of the stand-in) or a Stop, or it reads
   the design's tab without knowing it (`xschem get drw_front_win` says which tab the window
   shows; rows T1a to T1c of `test_netlist_lacks_said_at_run_end_2011`).
+- **`xschem selected_set` answers a list**: one selected block reads `{x1}` when it is put
+  into another list, and a row that compares it with `x1` is red on both codes. Take
+  `[lindex [xschem selected_set] 0]` (rows A2 and A6 of
+  `test_refusal_before_already_open_2075`).
+- **A second tab on the SAME sheet without a display** is made with `xschem new_schematic
+  create noconfirm <file>`: with an empty second word the editor goes to the tab that shows
+  the sheet instead (there is no box to ask). Rows of two tabs on one bench then run on
+  both arms (`test_one_set_of_words_second_tab_2076`).
 
 ## 5. Registration, gates and flakes
 

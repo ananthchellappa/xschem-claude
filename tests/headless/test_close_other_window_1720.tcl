@@ -79,8 +79,8 @@
 #     window or tab still relies on stays (the main window keeps its edit through a descend and
 #     return; B5.deep the same from one level down; B5.same two windows on one cell); B6 a ~
 #     beside a clean level above, not this session's, stays; B7 with the autosave off at close
-#     the level above is named too and its ~ goes, as with the autosave on (issue 1959); B8 Ctrl-W answered No in a tab opened on an
-#     instance of an edited sheet leaves that sheet's ~
+#     the level above is named too and its ~ goes, as with the autosave on (issue 1959); B8 Ctrl-W in a tab opened on an
+#     instance of an edited sheet asks nothing (issue 2077) and leaves that sheet's ~
 #   band H -- the question names the cells that hold the edits (issue 1783 item 5):
 #     H1  a window on a sheet, edited, then descended into a clean child: the parent is named, and OK
 #         removes the parent's ~; H2 both levels edited: both named, the one on screen first, and
@@ -1090,9 +1090,11 @@ band B {
            window/~ files/questions; two windows, the cell, ~ files before: $pre)" $got [list 0 b 0 {} 2]
 
     ## B8: the same loss through another door. Ctrl-W (close_schematic_window) in a tab or window
-    ## opened on an instance of an edited sheet walks up to that sheet and asks Save / No / Cancel;
-    ## No drops this window's copy. The sheet is still open, edited, in the main window: its ~
-    ## stays, and the main window keeps the edit through a descend and return.
+    ## opened on an instance of an edited sheet used to walk up to that sheet and ask Save / No /
+    ## Cancel; No dropped this window's copy. Since issue 2077 it asks nothing there (the main
+    ## window still holds the sheet with its edits) and closes. The sheet is still open, edited,
+    ## in the main window: its ~ stays, and the main window keeps the edit through a descend and
+    ## return.
     foreach {tb tname} {1 tab 0 window} {
         reset_all; tabbed $tb
         edit
@@ -1109,9 +1111,10 @@ band B {
         xschem go_back 1; update
         lappend got [xschem get modified] [expr {[xschem get wires] == $w0}] [baks]
         check "B8.$tname the main window's sheet edited, an instance of it opened in a new $tname, Ctrl-W there\
-               answered No: the main window still has its edit and its ~, through a descend and return\
+               closes it with no question (issue 2077): the main window still has its edit and its ~,\
+               through a descend and return\
                (Save questions/others left/modified/~ files, then modified/wires as before/~ files;\
-               open: $e, the new $tname: $k)" $got [list 1 0 1 t 1 1 t]
+               open: $e, the new $tname: $k)" $got [list 0 0 1 t 1 1 t]
     }
 
     ## B6: the level above is CLEAN and a ~ someone else left lies beside it; only the level on

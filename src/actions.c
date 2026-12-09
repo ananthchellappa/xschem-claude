@@ -1198,6 +1198,11 @@ void ask_new_file(int in_new_window, char *filename)
       /* issue 1995: a name the file dialog gave that cannot be read is refused, in the window
        * and in a new tab alike: nothing is emptied and no empty sheet is made under the name */
       if(!filename && load_refused_unreadable("open", f)) skip = 1;
+      /* issue 2075: an open into a new tab asks nothing here when every place is taken
+       * (`Already open` came, was answered, and the open was then refused): `xschem
+       * load_new_window` below counts for itself, asks where the open takes an untouched
+       * untitled tab over, and says the sentence where no tab can be made */
+      else if((in_new_window || tclgetboolvar("open_in_new_window")) && no_place_left(0)) { /* nothing is asked */ }
       else if(check_loaded(f, win_path) && !filename &&
           xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
         if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
@@ -4997,6 +5002,9 @@ int copy_hierarchy_data(const char *from_win_path, const char *to_win_path)
     /* issue 1715: the per-level record of which ancestors left their unsaved edits in a ~ this
      * session wrote travels with the hierarchy, so the new window's go_back restores them too */
     to->sch_backup_mine[i] = from->sch_backup_mine[i];
+    /* issue 2077: a level above that is copied from the window the door was pressed in holds
+     * nothing of the new window's own */
+    to->sch_backup_from_tab[i] = (i < from->currsch && from->sch_backup_mine[i]) ? 1 : 0;
     level_backup_copy_to(to, from, i); /* issue 1999: and what each of those files is */
     to->sch_readonly[i] = from->sch_readonly[i]; /* issue 1905: and how each level above was open */
     to->zoom_array[i].x = zoom_array[i].x;
@@ -7564,6 +7572,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
    /* issue 1715: record, for the level being left, whether its unsaved edits are in a ~ THIS
     * session wrote -- go_back() adopts that file on the way up and nothing else. */
    xctx->sch_backup_mine[xctx->currsch] = level_backup_is_mine();
+   xctx->sch_backup_from_tab[xctx->currsch] = level_from_tab(); /* issue 2077: nothing of this window's own */
    level_backup_note(xctx->currsch); /* issue 1999: what that file is, and its bytes */
    xctx->sch_readonly[xctx->currsch] = xctx->readonly; /* issue 1905: go_back() puts it back */
    undo_park_level(filename, set_title & 1); /* issue 2008: the undo list of the sheet that is left waits for the way back up */
@@ -7797,6 +7806,7 @@ void go_back(int what)
      * level_backup_return(), save.c, which says so) */
     int theirs = (mine && !from_embedded_sym) ? level_backup_replaced(xctx->currsch, filename) : 0;
     xctx->sch_backup_mine[xctx->currsch] = 0;  /* consumed: this level is current again */
+    xctx->sch_backup_from_tab[xctx->currsch] = 0; /* issue 2077: a tab that went up asks as before */
     /* issue 1951: the file the descend noted as this window's is read whatever the autosave
      * setting says now (load_backup_mine(), save.c) */
     if(theirs) level_backup_return(filename, set_title, theirs);
