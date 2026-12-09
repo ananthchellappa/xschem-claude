@@ -10472,6 +10472,9 @@ proc ase::ui::annot_refresh_after_run {key {force 0}} {
   set cur {}
   catch {set cur [xschem get current_win_path]}
   if {$cur eq {}} { return 0 }
+  ## issue 2080: the tab the schematic window shows now (ase::ui::annot_front_back)
+  set front {}
+  catch {set front [xschem get drw_front_win]}
   set back 0
   if {$cur ne $win} {
     catch {xschem new_schematic switch $win}
@@ -10482,8 +10485,60 @@ proc ase::ui::annot_refresh_after_run {key {force 0}} {
   }
   set did 0
   catch {set did [ase::ui::annot_refresh_here $key $force]}
-  if {$back} { catch {xschem new_schematic switch $cur} }
+  if {$back} {
+    catch {ase::ui::annot_front_back $front $cur}
+    catch {xschem new_schematic switch $cur}
+  }
   return $did
+}
+
+# ISSUE 2080 -- THE REFRESH LEAVES THE SCHEMATIC WINDOW ON THE TAB THAT WAS IN VIEW.
+# The borrow above goes to the design's tab, and a tab that becomes current is
+# the one the schematic window shows. The way back went to where the editor
+# was, and at the end of a run that is the Waveforms window (the run plots
+# into it): a window of its own, so the schematic window was left showing the
+# design, whatever tab the user had in view, with a wire or a move begun there
+# left behind in a tab no longer shown.
+# `front` is the tab the schematic window showed before the borrow, `cur` the
+# window the editor goes back to. When the window shows another tab now, and
+# the way back to `cur` will not bring `front` in view by itself, `front` is
+# put back in front first. Nothing in that tab is given up: what was in hand
+# there (a wire being drawn, a move) is as it was.
+proc ase::ui::annot_front_back {front cur} {
+  if {$front eq {} || $front eq $cur} { return 0 }
+  set now {}
+  catch {set now [xschem get drw_front_win]}
+  if {$now eq {} || $now eq $front} { return 0 }
+  catch {xschem new_schematic switch $front}
+  return 1
+}
+
+# ISSUE 2081 -- AFTER THE PLOT THE EDITOR GOES BACK TO THE WINDOW THE POINTER IS IN.
+# The plot of a finished run leaves the editor on the Waveforms window. With
+# the pointer resting in a sheet all the while, no Enter follows (the pointer
+# did not move in), the moves in the sheet were handled for the Waveforms
+# window, and the schematic window's status line stood still until the
+# pointer left the sheet and came back.
+# Scheduled by ase::ui::run_finished after the plot and the annotation's
+# refresh: when the pointer rests on a schematic canvas whose sheet is not
+# the editor's current one, that sheet becomes current, by the engine's own
+# rule for a key typed in a window (`xschem callback_key_window`: only when
+# the editor is idle, not away from a copy under way, not while the pointer is
+# in the current window's own canvas). The pointer in no window of xschem, in
+# the Waveforms window, on a menu or a form: nothing is done.
+# ONLY AWAY FROM A WAVEFORMS WINDOW: that is where the plot leaves the editor.
+# An editor that is on a schematic window of its own when the run ends stays
+# there, as before (with several windows the pointer coming into one decides).
+# Asks Tk, so it answers 0 at once without a display.
+proc ase::ui::back_to_pointer_win {} {
+  if {![llength [info commands winfo]]} { return 0 }
+  if {[catch {xschem get wave_viewer} v] || $v ne {1}} { return 0 }
+  set w {}
+  catch {set w [winfo containing {*}[winfo pointerxy .]]}
+  if {![regexp {^(\.x[0-9]+)?\.drw$} $w]} { return 0 }
+  set r 0
+  catch {set r [xschem callback_key_window $w]}
+  return $r
 }
 
 # The design-context half of the refresh. Caller must already BE in the design
@@ -26161,6 +26216,8 @@ proc ase::ui::run_finished {key} {
     # runs first and balances itself, so ours reads a restored context rather
     # than the viewer's. Row F34 pins that order, row F31 the behaviour.
     after idle [list ase::ui::annot_refresh_idle $key]
+    ## issue 2081: and then the editor goes back to the window the pointer is in
+    after idle [list catch [list ase::ui::back_to_pointer_win]]
   } else {
     ## issue 1964: a run that Simulation > Stop ended reads `Status: Stopped`
     ## on the panel's own colour, not `Error` on red, and its Simulation Log

@@ -346,6 +346,8 @@ static int edit_rect_property(int x)
   char *oldprop=NULL;
   double bus = 0.0, oldbus = 0.0;
   double width;
+  Xschem_ctx *own = xctx; /* issue 2078: the window the form is opened in */
+  int own_n = xctx->window_number;
   if(x < 0 || x > 2) {
     fprintf(errfp, "edit_rect_property() : unknown parameter x=%d\n",x);
     return 0;
@@ -357,12 +359,17 @@ static int edit_rect_property(int x)
     tclsetvar("tctx::retval","");
   }
   if(x==0) {
-    xctx->semaphore++;
+    own->semaphore++; /* issue 2078: the form's mark comes off the window that got it */
     tcleval("text_line {Input property:} 0 normal");
-    xctx->semaphore--;
+    window_mark_lower(own);
   }
   else if(x==2) tcleval("viewdata $tctx::retval");
   else tcleval("edit_vi_prop {Text:}"); /* x == 1 */
+  /* issue 2078: a form (or the editor) answered after another tab came in front changes nothing */
+  if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+    my_free(_ALLOC_ID_, &oldprop);
+    return 0;
+  }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(strcmp(tclgetvar("tctx::rcode"),"") )
   {
@@ -472,9 +479,18 @@ static int edit_line_property(void)
   } else {
     tclsetvar("tctx::retval","");
   }
-  xctx->semaphore++;
-  tcleval("text_line {Input property:} 0 normal");
-  xctx->semaphore--;
+  {
+    Xschem_ctx *own = xctx; /* issue 2078: the form's mark comes off the window that got it */
+    int own_n = own->window_number;
+    own->semaphore++;
+    tcleval("text_line {Input property:} 0 normal");
+    window_mark_lower(own);
+    /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
+    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+      my_free(_ALLOC_ID_, &oldprop);
+      return 0;
+    }
+  }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(strcmp(tclgetvar("tctx::rcode"),"") )
   {
@@ -535,9 +551,18 @@ static int edit_wire_property(void)
   } else {
     tclsetvar("tctx::retval","");
   }
-  xctx->semaphore++;
-  tcleval("text_line {Input property:} 0 normal");
-  xctx->semaphore--;
+  {
+    Xschem_ctx *own = xctx; /* issue 2078: the form's mark comes off the window that got it */
+    int own_n = own->window_number;
+    own->semaphore++;
+    tcleval("text_line {Input property:} 0 normal");
+    window_mark_lower(own);
+    /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
+    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+      my_free(_ALLOC_ID_, &oldprop);
+      return 0;
+    }
+  }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(strcmp(tclgetvar("tctx::rcode"),"") )
   {
@@ -594,9 +619,18 @@ static int edit_arc_property(void)
   } else {
     tclsetvar("tctx::retval","");
   }
-  xctx->semaphore++;
-  tcleval("text_line {Input property:} 0 normal");
-  xctx->semaphore--;
+  {
+    Xschem_ctx *own = xctx; /* issue 2078: the form's mark comes off the window that got it */
+    int own_n = own->window_number;
+    own->semaphore++;
+    tcleval("text_line {Input property:} 0 normal");
+    window_mark_lower(own);
+    /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
+    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+      my_free(_ALLOC_ID_, &oldprop);
+      return 0;
+    }
+  }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(strcmp(tclgetvar("tctx::rcode"),"") )
   {
@@ -674,9 +708,18 @@ static int edit_polygon_property(void)
   } else {
     tclsetvar("tctx::retval","");
   }
-  xctx->semaphore++;
-  tcleval("text_line {Input property:} 0 normal");
-  xctx->semaphore--;
+  {
+    Xschem_ctx *own = xctx; /* issue 2078: the form's mark comes off the window that got it */
+    int own_n = own->window_number;
+    own->semaphore++;
+    tcleval("text_line {Input property:} 0 normal");
+    window_mark_lower(own);
+    /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
+    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+      my_free(_ALLOC_ID_, &oldprop);
+      return 0;
+    }
+  }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(strcmp(tclgetvar("tctx::rcode"),"") )
   {
@@ -757,6 +800,8 @@ static int edit_text_property(int x)
   char property[100];/* used for float 2 string conv (xscale  and yscale) overflow safe */
   /* const char *str; */
   char *oldprop = NULL;
+  Xschem_ctx *own = xctx; /* issue 2078: the window the form is opened in */
+  int own_n = xctx->window_number;
 
   if(x < 0 || x > 2) {
     fprintf(errfp, "edit_text_property() : unknown parameter x=%d\n",x);
@@ -776,9 +821,17 @@ static int edit_text_property(int x)
   tclsetvar("tctx::hsize",property);
   if(x==0) {
     const char *props;
-    xctx->semaphore++;
+    own->semaphore++; /* issue 2078: the form's mark comes off the window that got it */
     tcleval("enter_text {text:} normal");
-    xctx->semaphore--;
+    window_mark_lower(own);
+    /* issue 2078: THE FORM WAS LEFT WITH ANOTHER TAB IN FRONT. `sel` is a text of the window
+     * the form was opened in; the tab in front may hold no text at all (xschem ended with
+     * signal 11 here, at Cancel and at the corner too). Nothing of xctx->text[] is read or
+     * written from here on: the answer is dropped (window_form_elsewhere(), xinit.c). */
+    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit text")) {
+      my_free(_ALLOC_ID_, &oldprop);
+      return 0;
+    }
     hsize =atof(tclgetvar("tctx::hsize"));
     vsize =atof(tclgetvar("tctx::vsize"));
     props = tclgetvar("props");
@@ -789,6 +842,11 @@ static int edit_text_property(int x)
   }
   else if(x==2) tcleval("viewdata $tctx::retval");
   else tcleval("edit_vi_prop {Text:}"); /* x == 1 */
+  /* issue 2078: the same after the editor, before xctx->text[sel] is read again */
+  if(x != 0 && window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit text")) {
+    my_free(_ALLOC_ID_, &oldprop);
+    return 0;
+  }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(x == 0 || x == 1) {
     if(strcmp(xctx->text[sel].txt_ptr, tclgetvar("tctx::retval") ) ) {
@@ -1543,12 +1601,22 @@ static int edit_symbol_property(int x, int first_sel)
      my_free(_ALLOC_ID_, &xctx->old_prop);
    }
    else {
+     Xschem_ctx *own = xctx; /* issue 2078: the window the editor is started for */
+     int own_n = xctx->window_number;
      /* edit_vi_netlist_prop will replace \" with " before editing,
         replace back " with \" when done and wrap the resulting text with quotes
         ("text") when done */
      if(*netl_com && x==1)    tcleval("edit_vi_netlist_prop {Input property:}");
      else if(x==1)    tcleval("edit_vi_prop {Input property:}");
      else if(x==2)    tcleval("viewdata $tctx::retval");
+     /* issue 2078: the editor was left with another tab in front: `*ii` is an instance of the
+      * window it was started for, so nothing is written (update_symbol() below would write into
+      * the tab in front). What that window noted for the form is given up if it is still there;
+      * `ii` points into it and is not written through after its window may be gone. */
+     if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+       if(window_ctx_alive(own)) { own->edit_sym_i = -1; my_free(_ALLOC_ID_, &own->old_prop); }
+       return 0;
+     }
      my_strdup(_ALLOC_ID_, &result, tclresult());
      dbg(1, "edit_symbol_property(): before update_symbol, modified=%d\n", xctx->modified);
      modified = update_symbol(result, x, *ii);
@@ -1574,9 +1642,20 @@ void change_elem_order(int n)
     if(n < 0) {
       my_snprintf(tmp_txt, S(tmp_txt), "%d",xctx->sel_array[0].n);
       tclsetvar("tctx::retval",tmp_txt);
-      xctx->semaphore++;
-      tclvareval("input_line {Object Sequence number} {} ", tmp_txt, NULL);
-      xctx->semaphore--;
+      {
+        Xschem_ctx *own = xctx; /* issue 2078: the form's mark comes off the window that got it */
+        int own_n = own->window_number;
+        own->semaphore++;
+        tclvareval("input_line {Object Sequence number} {} ", tmp_txt, NULL);
+        window_mark_lower(own);
+        /* and a form answered after another tab came in front changes nothing: xctx->sel_array[0]
+         * below would be the selection of that other tab (window_form_elsewhere(), xinit.c) */
+        {
+          const char *ok = tclgetvar("input_line_ok"); /* 1: the form was left by its OK, not by its corner */
+          if(window_form_elsewhere(own_n, ok && ok[0] == '1' && strcmp(tclgetvar("tctx::retval"),"") != 0,
+                                   "Change order")) return;
+        }
+      }
       if(strcmp(tclgetvar("tctx::retval"),"") )
       {
         int c = 0;
@@ -1774,6 +1853,8 @@ void edit_property(int x)
  if(xctx->lastsel==0 )      /* the array of selected objs */
  {
    char *new_prop = NULL;
+   Xschem_ctx *own = xctx; /* issue 2078: the window the form is opened in */
+   int own_n = xctx->window_number;
 
    if(x == 1) {
      if(xctx->netlist_type==CAD_SYMBOL_ATTRS) {
@@ -1815,15 +1896,19 @@ void edit_property(int x)
    }
 
    if(x==0) {
-     xctx->semaphore++;
+     own->semaphore++; /* issue 2078: the form's mark comes off the window that got it */
      tcleval("text_line {Global schematic property:} 0");
-     xctx->semaphore--;
+     window_mark_lower(own);
    }
    else if(x==1) {
       dbg(1, "edit_property(): executing edit_vi_prop\n");
       tcleval("edit_vi_prop {Global schematic property:}");
    }
    else if(x==2)    tcleval("viewdata $tctx::retval");
+   /* issue 2078: the form (or the editor) was answered after another tab came in front: the
+    * property typed for this sheet is not written into that tab's (window_form_elsewhere(),
+    * xinit.c; the form's own write is held back the same way in text_line_legacy, xschem.tcl) */
+   if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) return;
    dbg(1, "edit_property(): done executing edit_vi_prop, result=%s\n",tclresult());
    dbg(1, "edit_property(): tctx::rcode=%s\n",tclgetvar("tctx::rcode") );
 

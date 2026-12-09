@@ -144,7 +144,7 @@ proc inutile { {filename {}} {wait {}} } {
   global XSCHEM_SHAREDIR netlist_dir
 
   if {$wait ne {}} {
-    xschem set semaphore [expr {[xschem get semaphore] +1}]
+    set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   }
   if { ![string compare $filename  ""]  } then {
    tk_messageBox -type ok -message "Please give a file name as argument"
@@ -202,7 +202,7 @@ proc inutile { {filename {}} {wait {}} } {
   }
   if {$wait ne {}} {
     tkwait window .inutile
-    xschem set semaphore [expr {[xschem get semaphore] -1}]
+    xschem wait_unmark $busy_mark_
   }
 }
 
@@ -4399,9 +4399,12 @@ proc ngspice::get_voltage {n} {
 }
 
 proc update_schematic_header {} {
+  set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
   set tctx::retval [xschem get header_text]
   text_line {Header/License text:} 0 header
   if { $tctx::rcode ne {}} {
+    ## another tab came in front while the form waited: its header is not written
+    if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Header text}} ; return }
     xschem set header_text $tctx::retval
   }
 }
@@ -5263,8 +5266,11 @@ proc cellview_edit_item {symbol w} {
   } else {
     set current [xschem get current_name]
     set old_sym_def [xschem getprop symbol $symbol spice_sym_def 2]
+    set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
     set new_sym_def [editdata $sym_spice_sym_def {Symbol spice_sym_def attribute}]
     if {$new_sym_def ne $old_sym_def} {
+      ## another tab came in front while the form waited: nothing is loaded, saved or changed there
+      if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Symbol spice_sym_def}} ; return }
       xschem load -keep_symbols -nodraw -noundoreset $symbol
       set oldprop [xschem get schsymbolprop]
       set newprop [xschem subst_tok $oldprop spice_sym_def $new_sym_def]
@@ -8161,6 +8167,25 @@ proc newwin_shown_elsewhere {f} {
 ## `xschem schematic_in_new_window` and `xschem symbol_in_new_window`. The whole sentence
 ## in the Command window, its short form (the way out first) in the status line of the
 ## schematic window (xschem::field_say, issue 1970). Nothing else happens. Answers 0.
+# issue 2078: A FORM ANSWERED AFTER ANOTHER TAB CAME IN FRONT CHANGES NOTHING, AND THIS SAYS SO.
+# A form that waits inside a command (the property forms, `Enter text`, `Text input`, `Input
+# number`, the context menu) is opened for ONE window. When another tab or window is current
+# by the time the form is confirmed (a tab made or a file opened while it waited), its answer
+# is dropped: the engine asks window_form_elsewhere() (xinit.c) after each of its forms, and
+# the procs below that write by themselves compare `xschem get window_number`, which is never
+# given twice. Said once per form: the sentence in the Command window, its short form, the
+# way out first, in the status line of the window in front. `what` names the form.
+# `cure` is the way out when it is another than opening the form again (the instance's form
+# stays up); the context menu is a menu and is called one.
+proc form_other_tab_say {what {cure {}}} {
+  set thing [expr {$what eq {Context menu} ? {menu} : {form}}]
+  if {$cure eq {}} { set cure "Open the $thing again in its own tab" }
+  set msg "$what: nothing was changed, because another tab came in front while the $thing was open. $cure."
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
+  catch {xschem::field_say "$cure: nothing was changed ($what)"}
+  return 0
+}
+
 proc newwin_no_place {} {
   set msg {New window or tab: could not open one, every place is taken (close a window or tab first)}
   if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
@@ -13661,7 +13686,7 @@ proc attach_labels_to_inst {} {
 
   set tctx::rcode {}
   if { [winfo exists .dialog] } return
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel .dialog -class Dialog
   wm title .dialog {Add labels to instances}
   wm transient .dialog [xschem get topwindow]
@@ -13710,7 +13735,7 @@ proc attach_labels_to_inst {} {
   grab set .dialog
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
   return {}
 }
 
@@ -13755,7 +13780,7 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   set tctx::rcode {}
   if { [winfo exists .dialog] } return
   array unset ::ask_save_up                    ;# issue 2035: the releases this box has seen
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel .dialog -class Dialog
   wm title .dialog {Ask Save}
   wm transient .dialog [xschem get topwindow]
@@ -13805,7 +13830,7 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   raise .dialog
   grab set .dialog
   tkwait window .dialog
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
   return $tctx::rcode
 }
 
@@ -13821,9 +13846,9 @@ proc edit_vi_prop {txtlabel} {
     # external editor missing: internal dialog, keeping the vi-path contract
     # (rcode set to ok ONLY if the text really changed, retval untouched otherwise)
     set prev $tctx::retval
-    xschem set semaphore [expr {[xschem get semaphore] +1}]
+    set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
     text_line $txtlabel 0 header
-    xschem set semaphore [expr {[xschem get semaphore] -1}]
+    xschem wait_unmark $busy_mark_
     if {$tctx::rcode ne {} && [string compare $tctx::retval $prev]} {
       set tctx::rcode ok
     } else {
@@ -13869,9 +13894,9 @@ proc edit_vi_netlist_prop {txtlabel} {
     # external editor missing: internal dialog on the unescaped text; on change
     # re-escape and wrap in quotes exactly like the editor path below
     set prev $tctx::retval
-    xschem set semaphore [expr {[xschem get semaphore] +1}]
+    set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
     text_line $txtlabel 0 header
-    xschem set semaphore [expr {[xschem get semaphore] -1}]
+    xschem wait_unmark $busy_mark_
     if {$tctx::rcode ne {} && [string compare $tctx::retval $prev]} {
       regsub -all {(["\\])} $tctx::retval {\\\1} tctx::retval ;#"  editor is confused by the previous quote
       set tctx::retval \"${tctx::retval}\"
@@ -13912,7 +13937,7 @@ proc reset_colors {ask} {
         -icon warning -parent [xschem get topwindow] -type okcancel]
     if {$answer ne {ok}} { return }
   }
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   set light_colors $light_colors_save
   set dark_colors $dark_colors_save
   if { $dark_colorscheme == 1 } {
@@ -13927,7 +13952,7 @@ proc reset_colors {ask} {
   file delete ${USER_CONF_DIR}/colors
   xschem build_colors
   xschem redraw
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
 }
 
 proc change_color {} {
@@ -13935,7 +13960,7 @@ proc change_color {} {
 
   set n [xschem get rectcolor]
   if { $n < 0 || $n >=$cadlayers} return
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   if { $dark_colorscheme == 1 } {
     set c $dark_colors
   } else {
@@ -13964,7 +13989,7 @@ proc change_color {} {
     append savedata "set dark_colors {$dark_colors}\n"
     write_data $savedata ${USER_CONF_DIR}/colors
   }
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
 }
 
 # Read-only "Pin properties" viewer (pin_selection.md D5). Invoked from C
@@ -14013,7 +14038,7 @@ proc edit_prop_legacy {txtlabel} {
   set tctx::retval_orig $tctx::retval
   if {$debug_var <= -1}  {puts " edit_prop{}: tctx::retval=$tctx::retval"}
   if { [winfo exists .dialog] } return
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel .dialog  -class Dialog
   wm title .dialog {Edit Properties}
   wm transient .dialog [xschem get topwindow]
@@ -14242,7 +14267,7 @@ proc edit_prop_legacy {txtlabel} {
   focus .dialog.symprop
   dialog_minsize_floor .dialog
   tkwait window .dialog
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
   return $tctx::rcode
 }
 
@@ -15614,6 +15639,13 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   if $clear==1 then {set tctx::retval ""}
   set tctx::rcode {}
   if { [winfo exists .dialog] } return
+  ## issue 2078: the window the form is opened for. The form writes the global property by
+  ## itself (at a change of its Mode, and after it is left): only into that window, never into
+  ## a tab that came in front meanwhile (the engine's edit_property() then says so). A plain
+  ## global on purpose: the tctx:: values are swapped at a tab switch. BELOW the return above:
+  ## a second call while the form is up (q or Shift+B pressed once more, in any tab) opens no
+  ## form and must not note its own window over the one the form that is up belongs to.
+  set ::text_line_own_window [xschem get window_number]
   toplevel .dialog  -class Dialog
   wm title .dialog {Text input}
   wm transient .dialog [xschem get topwindow]
@@ -15775,7 +15807,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
             set tctx::retval [xschem subst_tok $tctx::retval_orig $tctx::selected_tok $tctx::retval]
           }
 
-          if {$tctx::retval ne $tctx::retval_orig} {
+          if {$tctx::retval ne $tctx::retval_orig && [xschem get window_number] eq $::text_line_own_window} {
             xschem push_undo
             xschem set_modify 1
             set glob_attr [string map {
@@ -15838,7 +15870,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
 
-  if {$preserve_disabled eq {disabled} && ![xschem get readonly]} {
+  if {$preserve_disabled eq {disabled} && ![xschem get readonly] && [xschem get window_number] eq $::text_line_own_window} {
     if {$tctx::retval ne $tctx::retval_orig} {
       xschem push_undo
       xschem set_modify 1
@@ -16496,7 +16528,7 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   global text_tabs_setting tabstop
   set window .editdata
   set tctx::retval $data
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel $window
   wm title $window $title
   wm iconname $window $title
@@ -16552,7 +16584,7 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   # 20171103 insert at insertion cursor(insert tag) instead of 0.0
   $window.text insert insert $data
   tkwait window $window
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
   return $tctx::retval
 }
 
@@ -17152,7 +17184,12 @@ proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
   global wm_fix
   set tctx::retval $preset
   if { [winfo exists .dialog] } {return}
-  xschem set semaphore [expr {[xschem get semaphore] +1}]
+  set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
+  ## and whether it was left by its OK: the corner leaves the number shown in tctx::retval,
+  ## which is no answer (change_elem_order(), editprop.c). Below the return above: a second
+  ## call while the form is up does not rewrite it.
+  set ::input_line_ok 0
+  set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel .dialog -class Dialog
   wm title .dialog {Input number}
   wm transient .dialog [xschem get topwindow]
@@ -17191,11 +17228,17 @@ proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
   ## OK on an emptied field must keep doing nothing.
   ## Do NOT drop either half: rows S1-S4 of
   ## tests/headless/test_input_line_inject_1352.tcl are structural and redden.
+  ## issue 2078: with another tab in front by now, the command is not run (it would set a
+  ## value of that tab) and one sentence says so (form_other_tab_say)
   button .dialog.f2.ok -text OK  -command  "
     if { {$cmd} ne {} && \[.dialog.f1.e get\] ne {} } {
+      if {\[xschem get window_number\] ne {$own_}} { catch {form_other_tab_say {Input number}}
+      } else {
       eval $cmd \[list \[.dialog.f1.e get\]\]
+      }
     }
     set tctx::retval \[.dialog.f1.e get\]
+    set ::input_line_ok 1
     destroy .dialog
   "
   button .dialog.f2.cancel -text Cancel -command {  set tctx::retval {}; destroy .dialog }
@@ -17210,7 +17253,7 @@ proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
   grab set .dialog
   focus .dialog.f1.e
   tkwait window .dialog
-  xschem set semaphore [expr {[xschem get semaphore] -1}]
+  xschem wait_unmark $busy_mark_
   return $tctx::retval
 }
 

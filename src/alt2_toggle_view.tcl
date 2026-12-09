@@ -181,15 +181,14 @@ proc alt2::choose_dialog {views default} {
   return $res
 }
 
-# issue 1981: THE KEY'S OWN BUSY MARK MOVES WITH THE TAB IN FRONT. Alt-2 runs inside the
-# engine's key handler, which marks the window busy for the length of the key and takes the
-# mark off the window that is in front when the key ends. A script that puts ANOTHER tab or
-# window in front (a new tab for the other view, a switch to the tab that shows it) left the
-# mark on the first one for good: every key there was dead afterwards (Ctrl-e did nothing),
-# and the engine refused the switch itself, so `activated existing window` was said and
-# nothing came forward. As the engine's own keys that open a tab do (Ctrl-Shift-o in
-# callback()): the mark is taken off this window for the script and put on the window in
-# front after it.
+# issue 1981: THE KEY'S OWN BUSY MARK IS OFF FOR A SCRIPT THAT PUTS ANOTHER TAB IN FRONT.
+# Alt-2 runs inside the engine's key handler, which marks the window busy for the length of
+# the key. A script that puts ANOTHER tab or window in front (a new tab for the other view, a
+# switch to the tab that shows it) is refused by the engine while the mark is on (`activated
+# existing window` was said and nothing came forward). As the engine's own keys that open a
+# tab do (Ctrl-Shift-o in callback()): the mark is taken off this window for the script.
+# Since issue 2078 the key's end takes the mark off the window the key was pressed in, so it
+# is put back after the script on that window alone (see below).
 # ONLY THE KEY'S OWN MARK, and only when the key says it is on: the engine names the window
 # that carries it in ::key_mark_win while the key's script runs (dispatch_input_action(),
 # callback.c). Run from the Command palette, a typed command or a script there is no such
@@ -204,10 +203,12 @@ proc alt2::unbusy_for {script} {
   }
   if {$mine} { xschem set semaphore [expr {$sem - 1}] }
   set rc [catch {uplevel 1 $script} r o]
-  if {$mine} {
+  # issue 2078: the engine takes the key's mark off the window that got it, whatever is in
+  # front when the key ends (callback(), window_mark_lower()). So the mark goes back on that
+  # window alone, when it is still the one in front. With another tab in front the first one
+  # stays as the key's end would leave it, and the tab in front is never marked.
+  if {$mine && ![catch {xschem get current_win_path} w2] && $w2 eq $w} {
     catch {xschem set semaphore [expr {[xschem get semaphore] + 1}]}
-    # the key's mark is on the window in front now
-    catch {set ::key_mark_win [xschem get current_win_path]}
   }
   return -options $o $r
 }

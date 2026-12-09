@@ -155,6 +155,21 @@ void statusmsg_owed_show(void)
   }
 }
 
+/* issue 2079: THE LABEL IS PAINTED FROM THE RECORD OF THE TAB THAT COMES IN FRONT. The main
+ * window's one status label kept the line of the tab that was left (its sentence, its pointer
+ * readout) until the pointer moved in the sheet, while the tab in front had a record of its
+ * own line. Called where a tab comes in front (switch_tab(), create_new_tab() and
+ * destroy_tab(), xinit.c), before statusmsg_owed_show(): the label shows what the incoming
+ * tab's record reads, empty for a tab that has said nothing yet. The record and its hold are
+ * not written. The text goes through a variable, so a line with a brace is painted as it is. */
+void statusmsg_front_paint(void)
+{
+  if(!xctx || !has_x) return;
+  tclsetvar("statusmsg_front_text", xctx->statusmsg_text);
+  tclvareval("catch {", xctx->top_path, ".statusbar.1 configure -text $::statusmsg_front_text}; "
+             "unset -nocomplain ::statusmsg_front_text", NULL);
+}
+
 /* A modal PLACEMENT and a wire/line draw cannot usefully coexist: end_place_move_copy_zoom()
  * tests STARTWIRE (callback.c:2872) BEFORE the placement arm (:2927), and under
  * `persistent_command` the press handler (callback.c:7843) seizes the click one step earlier
@@ -12042,6 +12057,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "place_symbol"))
     {
       int ret;
+      Xschem_ctx *own; /* issue 2078: the window this command marks busy */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(scheduler_readonly_reject(interp, "place_symbol")) return TCL_ERROR;
       /* issue 0243 F1 -- see leave_wire_draw_for(). ALL three arg forms arm a cursor placement
@@ -12059,7 +12075,8 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
        * and dropped STARTMERGE with no delete() (measured: merge, place_symbol -> ui 296 -> 8232,
        * merged wire committed, ESC then removes only the symbol). */
       leave_merge_for("Insert symbol");
-      xctx->semaphore++;
+      own = xctx;
+      own->semaphore++;
       rebuild_selected_array();
       if(xctx->lastsel && xctx->sel_array[0].type==ELEMENT) {
         /* issue 0831 -- the symbol reference is .sch DATA and the old splice sat inside
@@ -12100,7 +12117,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
         stamp_placement_preview();  /* issue 0241 -- see stamp_placement_preview() in select.c */
         xctx->ui_state |= PLACE_SYMBOL;
       }
-      xctx->semaphore--;
+      window_mark_lower(own); /* on the window that was marked, whatever is in front now */
       Tcl_ResetResult(interp);
     }
 
@@ -12108,6 +12125,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   Start a GUI placement of a text object */
     else if(!strcmp(argv[1], "place_text"))
     {
+      Xschem_ctx *own; /* issue 2078: the window this command marks busy */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* phase 2 -- see leave_wire_draw_for(). The scriptable twin of `case 't'` (callback.c) and
        * of context-menu pick 6; all three arm a PLACE_TEXT cursor placement. */
@@ -12121,7 +12139,8 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
       leave_placement_for("Place text");
       leave_merge_for("Place text");   /* issue 0265 -- and a pending paste, before the same
                                         * unselect_all(1) and the same modal dialog */
-      xctx->semaphore++;
+      own = xctx;
+      own->semaphore++;
       xctx->last_command = 0;
       unselect_all(1);
       xctx->mx_double_save = xctx->mousex_snap;
@@ -12133,7 +12152,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
         stamp_placement_preview();  /* issue 0241 -- see stamp_placement_preview() in select.c */
         xctx->ui_state |= PLACE_TEXT;
       }
-      xctx->semaphore--;
+      window_mark_lower(own); /* on the window that was marked, whatever is in front now */
       Tcl_ResetResult(interp);
     }
 

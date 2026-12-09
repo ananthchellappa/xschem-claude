@@ -9529,9 +9529,18 @@ int place_text(int draw_text, double mx, double my)
    tclsetvar("tctx::hsize","0.4");
   if(!tclgetvar("tctx::vsize"))
    tclsetvar("tctx::vsize","0.4");
-  xctx->semaphore++;
-  tcleval("enter_text {text:} normal");
-  xctx->semaphore--;
+  {
+    Xschem_ctx *own = xctx; /* issue 2078: the form's mark comes off the window that got it */
+    int own_n = own->window_number;
+    const char *typed;
+    own->semaphore++;
+    tcleval("enter_text {text:} normal");
+    window_mark_lower(own);
+    /* and a form answered after another tab came in front makes no text: it would hang on the
+     * pointer in that other tab (window_form_elsewhere(), xinit.c) */
+    typed = tclgetvar("tctx::retval");
+    if(window_form_elsewhere(own_n, typed && typed[0], "Place text")) return 0;
+  }
 
   dbg(1, "place_text(): hsize=%s vsize=%s\n",tclgetvar("tctx::hsize"), tclgetvar("tctx::vsize") );
   /* get: retval, hsize, vsize, props,  */

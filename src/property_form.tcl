@@ -1076,6 +1076,15 @@ proc slickprop::do_apply {} {
   variable identity_pending
   global symbol prev_symbol copy_cell user_wants_copy_cell
   if {[xschem get readonly]} { return 0 }  ;# read-only viewer: never commit (issue 0051)
+  ## issue 2078: THE FORM SHOWS AN INSTANCE OF ONE WINDOW. It does not wait, so a click on
+  ## another tab is taken while it is up; the id it holds then names another instance of the
+  ## sheet in front, which it does not show, and OK or Apply wrote the typed values there. With
+  ## another window current nothing is written, one sentence says so, and the form stays up
+  ## (the answer -1, as for an instance that is gone): back in its own tab OK writes as ever.
+  if {[info exists nav(win)] && [xschem get window_number] ne $nav(win)} {
+    catch {form_other_tab_say {Edit properties} {Go back to the form's own tab and press OK there}}
+    return -1
+  }
   slickprop::lcv_compose_symbol     ;# fold any Library/Cell/View edit into the ref
   set symbol [.dialog.f1.e2 get]
   set abssymbol [abs_sym_path $symbol]
@@ -1157,7 +1166,7 @@ proc slickprop::log_event {line} {
 # baseline (dirty dots clear, further edits diff against the applied state).
 proc slickprop::apply_now {} {
   variable nav
-  slickprop::do_apply
+  if {[slickprop::do_apply] == -1} { return }  ;# nothing applied (issue 2078, 0042): the form is left as it is
   if {[info exists nav(ids)] && [llength $nav(ids)] > 0} {
     slickprop::load_pos $nav(pos)
   }
@@ -1494,6 +1503,9 @@ proc slickprop::load_pos {pos} {
   set nav(pos) $pos
   set id [lindex $nav(ids) $pos]
   set nav(disp_id) $id
+  ## issue 2078: the window this instance is of (its number is never given twice): noted where
+  ## the instance shown is noted, and nowhere else, so the two always go together
+  set nav(win) [xschem get window_number]
   set idx [xschem instance_index $id]
   if {$idx < 0} return   ;# stale id (should not happen during a modal session)
   set prop [xschem getprop instance $idx]

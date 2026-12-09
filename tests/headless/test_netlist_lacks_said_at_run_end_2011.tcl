@@ -303,9 +303,9 @@ if {!$have_x || ![llength [info commands ase::ui::do_netlist_recreate]]} {
     ## readout and its record are left as they are; the line goes into the design tab's own
     ## record and is read when the design's tab comes in front. W2 is the other window of R5
     ## (the editor is on it at the end, as on the Waveforms window after a run).
-    ## T1a and T1b end with a run that FAILS: a run that ends well refreshes the annotation
-    ## of the design (ase::ui::annot_refresh_after_run), which brings the design's tab in
-    ## front before the line is said (row T1c holds that state).
+    ## T1a and T1b end with a run that FAILS; T1c with one that ends well, which refreshes
+    ## the annotation of the design (ase::ui::annot_refresh_after_run) and, since issue 2080,
+    ## leaves the tab that was in view in front.
     set third [file join $tmp alib third schematic third.sch]
     file mkdir [file dirname $third]
     wfile $third "$HEADER\n[format $RES 0 RT1 2]"
@@ -379,9 +379,11 @@ if {!$have_x || ![llength [info commands ase::ui::do_netlist_recreate]]} {
             [list $inhand $up $ended $l_after $recB [sl] [lbl]] [list 1 1 1 {the move's own readout in tab B} [list {the move's own readout in tab B} 1] $BRIEF $BRIEF]
         run_over
 
-        ## T1c (held): a run that ENDS WELL with the editor on the other window: the refresh of
-        ## the design's annotation brings the design's tab in front, the line is said in it
-        ## (label and record), and the other tab's record keeps what it read
+        ## T1c (issue 2080, item U of the tenth round): a run that ENDS WELL with the editor on
+        ## the other window: the refresh of the design's annotation goes to the design's tab and
+        ## LEAVES THE TAB THAT WAS IN VIEW IN FRONT (it brought the design's tab in front until
+        ## issue 2080). The label reads the line of the tab in view (issue 2079); the line is
+        ## owed to the design's tab and is read when that tab comes in front
         pcall xschem new_schematic switch $WB ; update
         pcall xschem statusmsg {the other tab's own line}
         pcall xschem new_schematic switch $W1 ; update
@@ -391,14 +393,17 @@ if {!$have_x || ![llength [info commands ase::ui::do_netlist_recreate]]} {
         pcall xschem new_schematic switch $WB ; update
         pcall xschem new_schematic switch $W2 ; update
         set ended [run_ends]
-        t_until {expr {[lbl] eq $::BRIEF}} 5000
+        ## (the design tab's record is read by a look that does not show the tab)
+        pcall xschem new_schematic switch $W1 {} 0
+        set owed [expr {[sl] eq $BRIEF}]
+        pcall xschem new_schematic switch $W2
         set l_after [lbl] ; set front [pcall xschem get drw_front_win]
         pcall xschem new_schematic switch $WB ; update
         set recB [sl]
         pcall xschem statusmsg $MOUSE
         pcall xschem new_schematic switch $W1 ; update
-        check "T1c held: a run that ENDS WELL with the design's tab not in view and the editor on another window: the run's end brings the design's tab in front (the refresh of its annotation), and the line is said there, in the label and in the design tab's record; the other tab's record keeps its own line (the run started; ended within the bound; the tab in front after the end is the design's; the label; the other tab's record; the design tab's record)" \
-            [list $up $ended [expr {$front eq $W1}] $l_after $recB [sl]] [list 1 1 1 $BRIEF {the other tab's own line} $BRIEF]
+        check "T1c U2080: a run that ENDS WELL with the design's tab not in view and the editor on another window: the schematic window still shows the tab that was in view, and its label reads that tab's own line; the line is in the design tab's record and the label says it when the design's tab comes in front; the other tab's record keeps its own line (the run started; ended within the bound; the design tab's record holds the line; the tab in front after the end is the other tab; the label then; the other tab's record; the design's tab in front: record, label)" \
+            [list $up $ended $owed [expr {$front eq $WB}] $l_after $recB [sl] [lbl]] [list 1 1 1 1 {the other tab's own line} {the other tab's own line} $BRIEF $BRIEF]
         run_over
 
         ## T2: the editor on tab B itself at the end; then a clean netlist OF TAB B takes nothing

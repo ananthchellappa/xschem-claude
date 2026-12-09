@@ -2040,7 +2040,14 @@ proc wviewer::leave_ctx {token ticket} {
   # the condition is on `$sem`, never on `$ok`.
   # (Silent, like the refused restore beside it: every caller rides a keystroke
   # or the motion pump, and the event is already counted in ctx_restore_refused.)
-  if {$sem ne {} && $sem ne {0}} { catch {xschem set semaphore $sem} }
+  #
+  # ISSUE 2078 CHANGED WHO RECEIVES THE FRAME'S DECREMENT: the engine now takes a
+  # key's mark off THE WINDOW THAT GOT IT (`prev`), whatever is current when the
+  # key ends (callback(), window_mark_lower()). So the borrowed count goes back
+  # only when the restore landed, on `prev`. Stranded in the viewer, nothing is
+  # written: `prev` keeps the lowered count, which is what the key's end would
+  # have left it at, and the viewer is not marked with a count nobody takes off.
+  if {$ok && $sem ne {} && $sem ne {0}} { catch {xschem set semaphore $sem} }
   # unconditional: the switch INTO the viewer already clobbered its title, and
   # that damage outlives a refused restore.
   wviewer::retitle $token

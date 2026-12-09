@@ -619,6 +619,61 @@ int window_wait_unmark(int tok)
   return 1;
 }
 
+/* THE BUSY MARK IS THE WINDOW'S OWN (issue 2078).
+ * A key marks its window busy for as long as its command runs (callback() raises the count),
+ * and a form that waits inside a command raises it once more. Both took the mark off whatever
+ * window was in front at the end. A new tab made while a key's form waited (Ctrl-Shift-O, the
+ * ` + ` of the tab row, File > Open recent ...) came in front, the mark came off THAT tab, and
+ * the tab the key was pressed in stayed busy for good: no key, no click, no way up.
+ * So whoever raises the count notes the context it raised it on and lowers it THERE:
+ *   window_ctx_alive()  1 when ctx is still one of the editor's windows or tabs (a window
+ *                       closed while it was marked is not written into);
+ *   window_mark_lower() the count of ctx goes down by one, never below 0;
+ *   window_mark_put()   the count of ctx is set (a branch that took the count off for a
+ *                       command that switches windows puts it back on the window it took it off).
+ * The window in front is left as it is. Rows: tests/headless/test_key_mark_own_window_2078.tcl. */
+int window_ctx_alive(const Xschem_ctx *ctx)
+{
+  int i;
+
+  if(!ctx) return 0;
+  if(ctx == xctx) return 1;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) if(save_xctx[i] == ctx) return 1;
+  return 0;
+}
+
+void window_mark_lower(Xschem_ctx *ctx)
+{
+  if(window_ctx_alive(ctx) && ctx->semaphore > 0) ctx->semaphore--;
+}
+
+void window_mark_put(Xschem_ctx *ctx, int count)
+{
+  if(window_ctx_alive(ctx)) ctx->semaphore = count;
+}
+
+/* A FORM ANSWERED AFTER ANOTHER TAB OR WINDOW CAME IN FRONT CHANGES NOTHING (issue 2078).
+ * A form that waits inside a command (the property forms, `Enter text`, `Object Sequence
+ * number`, the context menu) handed its answer to code that went on in whatever window was
+ * current by then: a tab made or a file opened while the form waited. The global property
+ * typed for one sheet was written into the file just opened, a wire's or a text's form into
+ * the selection of the other tab, and `q` on a text ended xschem with signal 11 when the tab
+ * in front held no text.
+ * The command notes the number of its window before the form (xctx->window_number: never
+ * given twice, so a tab closed and another made in its place is another window too) and asks
+ * here right after it: 1 when the window current now is not that one. The caller then drops
+ * the answer: it writes nothing, pushes nothing on an undo list, marks no sheet edited and
+ * frees what it holds. Only the current context is read, never the one the form was opened
+ * in, which may be gone. When the form was confirmed (`confirmed`), one sentence says it
+ * (form_other_tab_say, xschem.tcl); a Cancel asked for no change and says nothing.
+ * Rows F of tests/headless/test_key_mark_own_window_2078.tcl. */
+int window_form_elsewhere(int own_number, int confirmed, const char *what)
+{
+  if(xctx && xctx->window_number == own_number) return 0;
+  if(confirmed) tclvareval("catch {form_other_tab_say {", what, "}}", NULL);
+  return 1;
+}
+
 /* the context is about to be freed: its tokens name nothing any more */
 static void window_wait_forget(Xschem_ctx *ctx)
 {
@@ -2851,6 +2906,7 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
       tcleval("tab_queue STORE");
       /* issue 0073: track the tab now shown on .drw. A switch that draws ends a visit. */
       if(dr) note_drw_front_drawn(); else note_drw_front();
+      if(dr) statusmsg_front_paint(); /* issue 2079: the label shows this tab's own line */
       if(dr) statusmsg_owed_show(); /* issue 2011: a line this tab was given while not in view */
       return 0;
     } else return 1;
@@ -3163,6 +3219,7 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
     note_drw_front_drawn(); /* issue 0073: this new tab now owns the shared .drw canvas */
     if(!loaded && !(dr & 2) ) zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97); /* draw */
     else draw();
+    statusmsg_front_paint(); /* issue 2079: the label shows the new tab's own line */
   }
   tcleval("tab_queue STORE");
   /* xctx->pending_fullzoom=1; */
@@ -3643,6 +3700,7 @@ static void destroy_tab(int *window_count, const char *win_path)
       tcleval("tab_queue STORE");
       note_drw_front_drawn(); /* issue 0073: the surviving tab now owns the shared .drw canvas */
       draw();
+      statusmsg_front_paint(); /* issue 2079: the label shows the line of the tab now in front */
       statusmsg_owed_show(); /* issue 2011: a line the tab now in front was given while not in view */
     }
   } else {

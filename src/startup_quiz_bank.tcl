@@ -5021,6 +5021,84 @@ startup_quiz::add wait-marks-same-window {
          && [P_body ::ase::wait {xschem wait_unmark $mark}]
          && [P_body ::execute_wait {xschem wait_unmark $waitmark}]}
 }
+# Issue 2078. A myth, so the answer is false.
+startup_quiz::add key-mark-own-window {
+  type tf  kind myth  topic {Busy windows}
+  q   {If you make a new tab while the form of a key waits (the Text input of Shift+B,
+       the Enter text form of t), the tab you pressed the key in is dead once the form is
+       closed: Ctrl+E does nothing there and a click selects nothing.}
+  ok  false
+  why {It was so until issue 2078. A key marks its window busy while its command runs,
+       and a form that waits marks it once more; both took the mark off whatever tab was
+       in front at the end, so the first tab kept it for good. Now each mark comes off
+       the window that got it, whatever is in front by then: after the form is closed
+       both tabs take keys and clicks. The same holds for the Ask Save box and the other
+       forms that wait.}
+  proof {[P_has src/callback.c {window_mark_lower(marked);}]
+         && [P_has src/xinit.c {void window_mark_lower(Xschem_ctx *ctx)}]
+         && [P_has src/actions.c {window_mark_lower(own);}]
+         && [P_body ::ask_save {xschem wait_unmark $busy_mark_}]
+         && ![P_body ::ask_save {xschem set semaphore}]}
+}
+startup_quiz::add form-answer-in-its-own-tab {
+  type tf  kind shipped  topic {Busy windows}
+  q   {You open the property form of a wire, make a new tab while the form waits, and
+       press the form's OK with that other tab in front. Nothing is changed in either
+       tab, and one sentence says so.}
+  ok  true
+  why {Since issue 2078. A form is opened for one window. Confirmed after another tab came
+       in front, its answer is dropped: no sheet is written or marked edited, and the Command
+       window says so. The form of a device stays up: go back to its tab and press OK there.
+       Before, the global property typed for one sheet went into the file just opened in
+       the other tab, and q on a text could end xschem.}
+  proof {[P_proc ::form_other_tab_say]
+         && [P_has src/xinit.c {int window_form_elsewhere(int own_number, int confirmed, const char *what)}]
+         && [P_has src/editprop.c {window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit text")}]
+         && [P_body ::update_schematic_header {form_other_tab_say {Header text}}]
+         && [P_has src/property_form.tcl {[xschem get window_number] ne $nav(win)}]}
+}
+# Issue 2079.
+startup_quiz::add status-line-follows-tab {
+  type tf  kind shipped  topic {Status line}
+  q   {The schematic window has one status line for all its tabs. When another tab
+       comes in front (a click on the tab, Ctrl+Right, a new tab, the tab in front
+       closed), the line shows that tab's own last line at once.}
+  ok  true
+  why {Since issue 2079. Each tab keeps a record of its own line, and the label is
+       painted from the record of the tab that comes in front. Before, the label kept
+       the line of the tab you left until the pointer moved in the sheet. A new tab that
+       has said nothing yet shows an empty line.}
+  proof {[P_has src/scheduler.c {void statusmsg_front_paint(void)}]
+         && [P_order src/xinit.c {statusmsg_front_paint();} {statusmsg_owed_show();}]}
+}
+# Issues 2080 and 2081.
+startup_quiz::add run-end-keeps-tab-in-view {
+  type tf  kind myth  topic {The end of a run}
+  q   {When an ASE-L run ends well while you work in another tab of the schematic
+       window, the window turns to the design's tab by itself and the wire you were
+       drawing is left behind in a tab that is no longer shown.}
+  ok  false
+  why {It was so until issue 2080. The end of a run refreshes the annotation on the
+       design's sheet; that refresh visits the design's tab and now puts the tab you had
+       in view back in front. The numbers on the design are the new ones when you go to
+       its tab, and a wire or a move begun in the other tab is still in hand.}
+  proof {[P_proc ::ase::ui::annot_front_back]
+         && [P_body ::ase::ui::annot_refresh_after_run {ase::ui::annot_front_back $front $cur}]}
+}
+startup_quiz::add run-end-back-to-pointer-window {
+  type tf  kind shipped  topic {The end of a run}
+  q   {After a run that plots into the Waveforms window, with the pointer left resting
+       in the sheet all the while, the status line of the schematic window follows the
+       next move of the pointer.}
+  ok  true
+  why {Since issue 2081. The plot leaves the editor on the Waveforms window; after it
+       the editor goes back to the sheet the pointer rests in, so its status line
+       follows the pointer again. Before, the line stood still until the pointer left
+       the sheet and came back. With the pointer in no sheet nothing is changed.}
+  proof {[P_proc ::ase::ui::back_to_pointer_win]
+         && [P_body ::ase::ui::run_finished {ase::ui::back_to_pointer_win}]
+         && [P_body ::ase::ui::back_to_pointer_win {xschem callback_key_window $w}]}
+}
 # Issues 2013, 2014, 2015.
 startup_quiz::add run-key-refused-minimized-ciw {
   type mc  kind howto  topic {Run key on the sheet}

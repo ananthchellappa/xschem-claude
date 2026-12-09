@@ -5876,9 +5876,17 @@ static void context_menu_action(double mx, double my)
    * applied to the action log. Index 13 is the only replay hazard (12/22 record `#`
    * comments) but one flag covers all three uniformly. */
   int verb_refused = 0;
-  xctx->semaphore++;
-  status = tcleval("context_menu");
-  xctx->semaphore--;
+  {
+    Xschem_ctx *own = xctx; /* issue 2078: the menu's own mark comes off the window that got it */
+    int own_n = own->window_number;
+    own->semaphore++;
+    status = tcleval("context_menu");
+    window_mark_lower(own);
+    /* and a pick made after another tab came in front does nothing there: `Delete selection`
+     * would take that tab's selection (window_form_elsewhere(), xinit.c). The pick is read
+     * before the sentence is said: saying it writes the interpreter's result. */
+    if(window_form_elsewhere(own_n, status && atoi(status) != 0, "Context menu")) return;
+  }
   if(!status) return;
   ret = atoi(status);
   /* read-only: refuse the object-mutating context-menu picks (place sym/wire/line/
@@ -7247,7 +7255,7 @@ static int dispatch_input_action(const ActionEvent *e)
     actionlog_cmd_logged = 0;
     /* issue 1981: THE BUSY MARK ON THIS WINDOW IS THIS KEY'S, for the length of the script:
      * said in ::key_mark_win (the window that carries it). A script that puts another tab in
-     * front moves that mark with it (alt2::unbusy_for) and no other: a wait's mark on the
+     * front takes that mark off for the switch (alt2::unbusy_for) and no other: a wait's mark on the
      * window (xschem wait_mark) is not the key's, and the same script run from the Command
      * palette, a typed command or a script finds no such variable and lowers nothing. */
     key_mark_var = Tcl_GetVar(interp, "key_mark_win", TCL_GLOBAL_ONLY);
@@ -8294,20 +8302,22 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         go_back(1);
       }
       else if(EQUAL_MODMASK) { /* edit schematic in new window */
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         xctx->semaphore--; /* so semaphore for current context wll be saved correctly */
         /*  schematic_in_new_window(0, 1, 0); */
         tcleval("open_sub_schematic");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       break;
 
     case 'E':
       if(EQUAL_MODMASK) { /* edit schematic in new window - new xschem process */
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         xctx->semaphore--; /* so semaphore for current context wll be saved correctly */
         schematic_in_new_window(1, 1, 0, 0);
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       break;
 
@@ -8368,10 +8378,11 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
 
     case 'h':
       if(rstate==ControlMask ) { /* go to http link */
-        int savesem = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int savesem = own->semaphore;
         xctx->semaphore = 0;
         launcher();
-        xctx->semaphore = savesem;
+        window_mark_put(own, savesem);
       }
       else if (rstate == 0) { /* horizontally constrained drag 20171023 */
         if ( xctx->constr_mv == 1 ) {
@@ -8415,10 +8426,11 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         }
       }
       else if(EQUAL_MODMASK) { /* edit symbol in new window */
-        int save =  xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         xctx->semaphore--; /* so semaphore for current context wll be saved correctly */
         symbol_in_new_window(0);
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       break;
 
@@ -8434,10 +8446,11 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         }
       }
       else if(EQUAL_MODMASK) { /* edit symbol in new window - new xschem process */
-        int save =  xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         xctx->semaphore--; /* so semaphore for current context wll be saved correctly */
         symbol_in_new_window(1);
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       break;
 
@@ -8745,33 +8758,36 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
 
     case 'o':
       if(EQUAL_MODMASK) { /* load in new tab/window */
-        xctx->semaphore--;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        own->semaphore--;
         ask_new_file(1, NULL);
         tcleval("load_additional_files");
-        xctx->semaphore++;
+        if(window_ctx_alive(own)) own->semaphore++;
       }
       else if(rstate == ControlMask) { /* load */
         if(xctx->semaphore >= 2) break;
         if(tclgetboolvar("new_file_browser")) {
           tcleval("file_chooser");
         } else {
-          xctx->semaphore--;
+          Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+          own->semaphore--;
           ask_new_file(0, NULL);
           tcleval("load_additional_files");
-          xctx->semaphore++;
+          if(window_ctx_alive(own)) own->semaphore++;
         }
       }
       break;
 
     case 'O':
       if(rstate == ControlMask ) { /* load most recent tile */
-        xctx->semaphore--;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        own->semaphore--;
         if(tclgetboolvar("open_in_new_window")) {
           tclvareval("xschem load_new_window -lastopened", NULL);
         } else {
           tclvareval("xschem load -gui -lastopened", NULL);
         }
-        xctx->semaphore++;
+        if(window_ctx_alive(own)) own->semaphore++;
       }
       /* plain 'O' (toggle light/dark colorscheme) is data-driven now ->
        * view.toggle_colorscheme (Phase 3d.2). */
@@ -9046,7 +9062,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         }
       }
       else if(rstate & ControlMask) { /* new schematic */
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         /* Exact Ctrl+t routing is data (over_graph row); this guard remains only for
          * the Ctrl+<other mods> remainder the row doesn't cover (rstate != ControlMask).
          * Skipping it for the exact chord also avoids a redundant waves_selected. */
@@ -9057,7 +9074,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         new_schematic("create", NULL, NULL, 1);
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       break;
 
@@ -9065,13 +9082,14 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* plain 'T' (toggle *_ignore on selected instances) is data-driven now ->
        * prop.toggle_ignore_attribute_on_selected_instances (Phase 3d.2). */
       if(rstate == ControlMask ) { /* load last closed */
-        xctx->semaphore--;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        own->semaphore--;
         if(tclgetboolvar("open_in_new_window")) {
           tclvareval("xschem load_new_window -lastclosed", NULL);
         } else {
           tclvareval("xschem load -gui -lastclosed", NULL);
         }
-        xctx->semaphore++;
+        if(window_ctx_alive(own)) own->semaphore++;
       }
 
       break;
@@ -9201,14 +9219,15 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         }
       }
       else if(rstate == ControlMask) { /* close current schematic */
+        Xschem_ctx *own = xctx; /* issue 2078 */
         int save_sem;
         if(xctx->semaphore >= 2) break;
-        save_sem = xctx->semaphore;
+        save_sem = own->semaphore;
         /* must be 0 so the go_back walk-up in close_schematic_window can proceed
          * (mirrors the Ctrl-Q / quit_xschem path) */
         xctx->semaphore = 0;
         tcleval("close_schematic_window");
-        xctx->semaphore = save_sem;
+        window_mark_put(own, save_sem);
       }
       break;
 
@@ -9476,45 +9495,50 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
 
     case XK_Tab:
       if(state == ControlMask) {
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         /* tcleval("next_tab"); */
         new_schematic("switch", "previous", "", 1);
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
 #ifndef __unix__
       else if(state == ShiftMask) {
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         tcleval("next_tab");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       else if(state == (ControlMask | ShiftMask)) {
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         tcleval("prev_tab");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
 #endif
       break;
 #ifdef __unix__
     case XK_ISO_Left_Tab: /* Shift is pressed */
       if(state == (ControlMask | ShiftMask)) {
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         tcleval("prev_tab");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       else if(state == ShiftMask) {
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         tcleval("next_tab");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
 
       break;
@@ -9525,11 +9549,12 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
        * Ctrl (tab switch) and every other modified chord — do not delete the else
        * pan, it serves Shift/Alt/lock-mask arrows. */
       if(state == ControlMask) { /* tab switch (graph routing is data: over_graph -> graph.forward) */
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         tcleval("next_tab");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       else { /* left */
         if(waves_selected(event, key, state, button)) {
@@ -9546,11 +9571,12 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* No-modifier scroll is data-driven (view.scroll_left, Phase 3c). This case
        * still owns Ctrl (tab switch) and other modified chords. */
       if(state == ControlMask) { /* tab switch (graph routing is data: over_graph -> graph.forward) */
-        int save = xctx->semaphore;
+        Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+        int save = own->semaphore;
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         tcleval("prev_tab");
-        xctx->semaphore = save;
+        window_mark_put(own, save);
       }
       else { /* right */
         if(waves_selected(event, key, state, button)) {
@@ -10366,16 +10392,18 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
    /* launcher, no intuitive interface */
    if(!intuitive && state == (Button1Mask | ControlMask) &&
       !xctx->shape_point_selected && xctx->mouse_moved == 0) {
-     int savesem = xctx->semaphore;
+     Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+     int savesem = own->semaphore;
      xctx->semaphore = 0;
      launcher(); /* works only if lastsel == 1 */
-     xctx->semaphore = savesem;
+     window_mark_put(own, savesem);
    }
 
    /* launcher, intuitive_interface, only if no movement has been done */
    else if(intuitive && state == (Button1Mask | ControlMask) &&
       !xctx->shape_point_selected && (xctx->ui_state & STARTMOVE) && xctx->mouse_moved == 0) {
-     int savesem = xctx->semaphore;
+     Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
+     int savesem = own->semaphore;
      move_objects(ABORT, 0, 0.0, 0.0);
      unselect_all(1);
      xctx->drag_elements = 0; /* after ctrl-Button1Press on a launcher need to clear this */
@@ -10383,7 +10411,7 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
      rebuild_selected_array();
      xctx->semaphore = 0;
      launcher(); /* works only if lastsel == 1 */
-     xctx->semaphore = savesem;
+     window_mark_put(own, savesem);
    }
 
    /* in cadence_compat mode a button release on a selected item will unselect everything
@@ -10960,6 +10988,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    * zoom that exposes another window and reenters callback() -- cannot overwrite this
    * call's restore target and strand the context on the wrong window (Ctrl+wheel bug). */
   char restore_win[PATH_MAX];
+  Xschem_ctx *marked; /* issue 2078 */
   double c_snap;
   int tabbed_interface = tclgetboolvar("tabbed_interface");
   int enable_stretch = tclgetboolvar("enable_stretch");
@@ -11065,6 +11094,9 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   }
 
   xctx->semaphore++; /* to recognize recursive callback() calls */
+  /* issue 2078: the window this event marked busy. The mark comes off THIS one at the end,
+   * whatever window is in front by then (window_mark_lower(), xinit.c) */
+  marked = xctx;
   /* issue 2005: a copy that a deselect left on the sheet is declared, at the first event that is
    * not nested in another one and after the window the event belongs to is the current one */
   if(xctx->semaphore == 1) declare_paste_left_in_place();
@@ -11220,9 +11252,9 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
     break;
   } /* switch(event) */
 
-  if(xctx->semaphore > 0) xctx->semaphore--;
+  window_mark_lower(marked); /* issue 2078: on the window that was marked, not the one in front */
   if(redraw_only) {
-    xctx->semaphore--; /* decrement articially incremented semaphore (see above) */
+    window_mark_lower(marked); /* decrement articially incremented semaphore (see above) */
     dbg(1, "callback(): semaphore >=2 restoring window context: %s <-- %s\n", restore_win, win_path);
     if(restore_win[0]) new_schematic("switch_no_tcl_ctx", restore_win, "", 1);
   }

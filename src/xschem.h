@@ -3564,6 +3564,10 @@ extern const char *exit_kill_get(void);                 /* that list as text (`x
 extern void exit_kill_set(const char *list);            /* the process ids a signal that ends xschem ends too (issue 1964, main.c) */
 extern int window_wait_mark(void);                      /* the current window is busy for a wait: a token, 0 when not raised (issue 1963) */
 extern int window_wait_unmark(int tok);                 /* the wait has ended: lowered on the window of the token, 1; 0 when that window is gone */
+extern int window_ctx_alive(const Xschem_ctx *ctx);     /* 1: ctx is still a window or tab of the editor (issue 2078) */
+extern void window_mark_lower(Xschem_ctx *ctx);         /* the busy count of ctx goes down by one, on that window (issue 2078) */
+extern void window_mark_put(Xschem_ctx *ctx, int count); /* the busy count of ctx is set, if that window is still there */
+extern int window_form_elsewhere(int own_number, int confirmed, const char *what); /* 1: a form's window is not the current one any more; said once when confirmed (issue 2078) */
 extern void windows_redraw_owed(void);                  /* the redraws refused while a window was busy (issue 1924) */
 extern const char *main_window_ctx_path(void);          /* the context the main window shows: .drw, or its tab in front (issue 1720) */
 /* Adaptive net-highlight tick bounds (ms): floor caps the wake rate near a blink edge; the
@@ -4369,6 +4373,7 @@ extern void statusmsg_hold(char str[],int n);
 extern int statusmsg_held(void);
 extern void statusmsg_hold_clear(void);
 extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */
+extern void statusmsg_front_paint(void); /* issue 2079: the status label is painted from the record of the tab that came in front */
 extern int place_text(int draw_text, double mx, double my);
 extern int create_text(int draw_text, double x, double y, int rot, int flip, const char *txt,
        const char *props, double hsize, double vsize);
