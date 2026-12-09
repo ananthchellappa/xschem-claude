@@ -94,3 +94,7 @@ refuse in their first arms with issue 2068's raise of the Command window; no win
 repainted or raised behind them and the table's file is byte for byte what it was), and rows
 D2 to D4 of `tests/headless/test_ase_campaign_meas_meaning_2056.tcl` (what the other window's
 table reads under a measurement whose definition changed: `-`, as the file does).
+An older row was turned by this issue, after the round's first full regression found it
+still reading the rule of before: R8 of `tests/headless/test_ase_run_campaign_checks_1932.tcl`
+(two sessions of one bench on one run directory; it read that the other session's window was
+left as it was, and reads now that each session's campaign shows in both windows).

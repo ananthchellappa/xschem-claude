@@ -1797,18 +1797,22 @@ static int spice_netlist(FILE *fd, int spice_stop )
  * as it was. */
 static void netlist_one_level_note(FILE *fd, int lvs_ignore)
 {
-  int i, blocks = 0;
+  int i, sym_i, blocks = 0;
   char *abs_path = NULL;
 
   if(!interp) return;
   for(i = 0; i < xctx->instances && !blocks; ++i) {
     xSymbol *sym;
     if(skip_instance(i, 1, lvs_ignore)) continue;
-    sym = xctx->inst[i].ptr + xctx->sym;
-    if(!sym->type || strcmp(sym->type, "subcircuit")) continue;
+    sym_i = xctx->inst[i].ptr; /* this loop walks the instances: the symbol's own index is sym_i */
+    sym = xctx->sym + sym_i;
+    if(!sym->type || strcmp(sym->type, "subcircuit")) continue; /* (first: no path is looked up for a device) */
     if(!strboolcmp(get_tok_value(sym->prop_ptr, "spice_primitive", 0), "true")) continue;
     my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(sym->name, ""));
-    if(check_lib(1, abs_path)) blocks = 1;
+    /* the line as global_spice_netlist() spells it, with the symbol's index on it: row P3 of
+     * tests/headless/test_vhdl_component_index_1611.tcl reads which symbol a check_lib line asks
+     * about. The type was tested above already; it stands here a second time for that row. */
+    if(strcmp(xctx->sym[sym_i].type, "subcircuit") == 0 && check_lib(1, abs_path)) blocks = 1;
   }
   my_free(_ALLOC_ID_, &abs_path);
   if(!blocks) return;

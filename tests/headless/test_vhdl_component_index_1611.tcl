@@ -669,10 +669,13 @@ foreach f $PEERS {
 ## spice_netlist.c has two such lines since issue 1909: global_spice_netlist()'s
 ## and the one of hier_instances_expands(), which asks the same question of the
 ## same symbol for `xschem hier_instances` (and is spelled with the index for
-## this row to read).
-check "P3 every `check_lib(1,` line in the four sibling netlisters, comments stripped, tests the symbol it is about with `i` -- none needs `j`, because none has a second index in scope" \
+## this row to read). Since issue 2094 it has a third, between them in the file:
+## netlist_one_level_note() walks the INSTANCES with `i` and asks about the
+## symbol of instance `i`, whose own index it calls `sym_i` (spelled on the line
+## for this row too). A line this row reads as `?` names no symbol index at all.
+check "P3 every `check_lib(1,` line in the four sibling netlisters, comments stripped, names the index of the symbol it is about: `i` where the loop walks the symbols, `sym_i` where netlist_one_level_note() walks the instances -- none needs `j`, because none has a second symbol index in scope" \
   $peer_sites \
-  {{spice_netlist.c {i i}} {spectre_netlist.c i} {verilog_netlist.c i} {tedax_netlist.c i}}
+  {{spice_netlist.c {i sym_i i}} {spectre_netlist.c i} {verilog_netlist.c i} {tedax_netlist.c i}}
 
 set peer_comp {}
 foreach f $PEERS {

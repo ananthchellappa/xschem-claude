@@ -164,8 +164,10 @@ The window read the campaign's index when it was built, when a column was picked
   touched.
 - **A window that said `No campaign has run in this bench's run directory yet.`** becomes
   the table of the run, where it stood.
-- **The window of another session is not touched**, and a window closed while the campaign
-  runs raises nothing: the run goes to its end.
+- **The window of another session** was not touched when this was built. Since issue 2088
+  (the user's choice of 8 December 2026) every session window on the same run directory
+  paints its Campaign Results anew at a campaign's end; row R8 reads that now. A window
+  closed while the campaign runs raises nothing: the run goes to its end.
 
 ## Rows
 
@@ -183,7 +185,7 @@ simulator is a stand-in script, so no row needs a simulator or a quiet machine.
   refusals at once, the note wrapped and the buttons on the screen. R10: presses in the
   window while the second of three slowed points runs. R11: every value fits its cell,
   also with the table's font four points larger. R8 also runs the second session's own
-  campaign.
+  campaign (turned by issue 2088: each run shows in both sessions' windows).
 - R12 to R14 (the third pass), with the suite answering for the two room procs: six
   long-named measurements in a room of 1366x768, the window opened anew; in a room of
   1280x720, the window left open over the run that brings them; one measurement in a large

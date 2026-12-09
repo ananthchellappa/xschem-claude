@@ -910,9 +910,15 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
           [string match {The run written *: 2 of 2 points ran, 0 failed.} [t_line]]] \
     [list [list 0 {No campaign has run in this bench's run directory yet.}] 1 {1k 2k} {0 0} 1]
 
-  ## R8: the window of ANOTHER session is not touched. A second state of the same
-  ## bench, with the same run directory, has its Campaign Results window open on the
-  ## run above; the first session runs other values.
+  ## R8: the window of ANOTHER session on the same run directory. A second state of
+  ## the same bench, with the same run directory, has its Campaign Results window open
+  ## on the run above; the first session runs other values. TURNED BY ISSUE 2088 (the
+  ## user's choice of 8 December 2026): until then this row read that the other
+  ## session's window was left as it was; since then every session window on the run
+  ## directory paints its Campaign Results anew at a campaign's end, because the
+  ## table is that directory's one index file
+  ## (tests/headless/test_ase_campres_other_window_after_campaign_2088.tcl has the
+  ## rows of that rule; this row keeps the two sessions' own runs).
   library_new_view glib bench ngspice_state2 ngspice_state2
   set gkey2 [ase::session_key glib bench ngspice_state2]
   ase::session_open $gkey2 [file normalize [xschem cellview_path glib/bench ngspice_state2]]
@@ -935,8 +941,9 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   set r8 [t_ans ase::ui::camp_run $gkey]
   update
   set r8same [expr {[list [t_rows2] [t_line2]] eq $r8a}]
+  set r8other [t_rows2]
   ## and the other way round: the second session runs its own campaign (three
-  ## values); its window shows them and the first session's window keeps its one
+  ## values); its window shows them, and so does the first session's (issue 2088)
   set r8mine [list [t_col myres] [t_line]]
   ase::ui::campaign_dialog $gkey2
   t_until [list winfo ismapped $gtop2.camp] 8000
@@ -944,12 +951,13 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   ase::ui::camp_sync $gkey2
   set r8b [t_ans ase::ui::camp_run $gkey2]
   update
-  check "R8 a second session of the same bench has its own Campaign Results window\
- open; a run of the first session changes the first session's window (one point, 9k)\
- and leaves the second session's window and its line as they were; a run of the second\
- session (three values) then shows in its own window and leaves the first session's" \
-    [list [lindex $r8mine 0] $r8same [lindex $r8a 0] [t_rows2] [t_col myres]] \
-    {9k 1 {1k 2k} {20 30 40} 9k}
+  check "R8 a second session of the same bench, on the same run directory, has its own\
+ Campaign Results window open; a run of the first session (one point, 9k) shows in the\
+ first session's window and, since issue 2088, in the second session's too, whose rows\
+ and line are no longer those of before; a run of the second session (three values)\
+ then shows in its own window and in the first session's" \
+    [list [lindex $r8mine 0] $r8same [lindex $r8a 0] $r8other [t_rows2] [t_col myres]] \
+    {9k 0 {1k 2k} 9k {20 30 40} {20 30 40}}
   catch {ase::ui::camp_cancel $gkey2}
   catch {ase::ui::camp_cancel $gkey}
   catch {destroy $rw}
