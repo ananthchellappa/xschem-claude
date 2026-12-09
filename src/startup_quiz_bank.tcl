@@ -4910,6 +4910,58 @@ startup_quiz::add netlist-or-save-in-mid-move {
          && [P_has src/actions.c {int gave_up = door_gives_up_in_hand("Save", 1);}]
          && [P_has src/callback.c {%s given up, as Escape does}]
          && [P_bind key 110 0 canvas toolbar.netlist]}
+# Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).
+startup_quiz::add netlist-block-definition-left-out {
+  type mc  kind howto  topic {Netlist names and notes}
+  q   {The format of a block's symbol is worked out by tcleval( and holds a curly brace
+       without its partner. What do the SPICE and Spectre netlists do with the block's
+       definition?}
+  a   {{A comment stands where it would be, and one sentence names the block and its symbol}
+       {They leave it out and say nothing: the simulator stops with unknown subckt}
+       {They write it from the format as typed}}
+  ok  0
+  why {The definition (.subckt, body, .ends) cannot be written. A comment that starts NOT IN
+       THIS NETLIST names the block and its symbol, the netlist's one sentence says so in
+       the Command window, and ASE-L says it at every run of that netlist. Go down into the
+       symbol, correct its format attribute, save it, come back up and netlist
+       again. A format that works out to nothing on purpose still leaves the block out.}
+  proof {[P_has src/token.c {void netlist_unworked_block(FILE *fd, int symbol, const char *lead)}]
+         && [P_has src/spice_netlist.c {netlist_unworked_block(split_f ? NULL : fd, i, "*");}]
+         && [P_has src/spectre_netlist.c {netlist_unworked_block(split_f ? NULL : fd, i, "//");}]
+         && [P_body netlist_unworked_comment {the definition of block}]
+         && [P_body netlist_unworked_more_words {lacks the definition of block}]}
+}
+
+startup_quiz::add netlist-attribute-script-fails {
+  type mc  kind howto  topic {Netlist names and notes}
+  q   {A voltage source has value=tcleval(...) and that script fails, so its SPICE line
+       reads V1 net1 net2 ? in the netlist. What is said?}
+  a   {{A comment before the line gives Tcl's words, and one sentence names the device and the attribute}
+       {Nothing: the ? in the line is all there is}
+       {The device is left out of the netlist}}
+  ok  0
+  why {The device is in the netlist with ? for that attribute, as before. Now a comment
+       that starts NOT IN THIS NETLIST stands before its line with Tcl's words, the
+       netlist's one sentence names the device and the attribute (with a count for several),
+       and ASE-L says it at every run of that netlist. Correct the attribute (select the
+       device, press q) or set the variable its script reads, then netlist again.}
+  proof {[P_has src/token.c {netlist_unworked_value(fd, inst, "*", token + 1)}]
+         && [P_has src/token.c {netlist_unworked_value(fd, inst, "//", token + 1)}]
+         && [P_body netlist_unworked_comment {A question mark is written for it}]
+         && [P_body netlist_unworked_more_words {attributes of devices}]}
+}
+
+startup_quiz::add generator-name-no-tail {
+  type tf  kind myth  topic {Netlist names and notes}
+  q   {A sheet places a generator symbol whose argument is an attribute, such as
+       tier.tcl(@lab). The name the netlist writes for it depends on the folder the tree
+       stands in.}
+  ok  false
+  why {It did: the name came out followed by the tail of the sheet's path
+       (tier_tcl(VDD)chem_libs/...), more or less of it with the length of that path, so two
+       copies of one tree gave two netlists. The text is now read from a copy, and the name
+       is tier_tcl_VDD wherever the tree stands.}
+  proof {[P_has src/token.c {s = s_own;}] && [P_has src/token.c {my_free(_ALLOC_ID_, &s_own);}]}
 }
 
 startup_quiz::add sky-geometry-guards {

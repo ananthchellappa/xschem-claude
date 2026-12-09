@@ -2233,6 +2233,8 @@ int spice_block_netlist(FILE *fd, int i, int alert)
   else
      spice_stop=0;
   if(!strcmp(get_tok_value(xctx->sym[i].prop_ptr, "format", 0), "")) {
+    /* issue 2091: a format that Tcl could not take (a brace without its partner) is said */
+    netlist_unworked_block(split_f ? NULL : fd, i, "*");
     return err;
   }
   get_sch_from_sym(filename, xctx->sym + i, -1, 0);

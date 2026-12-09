@@ -13272,6 +13272,17 @@ proc netlist_unworked_comment {} {
   set i [netlist_unworked_words $netlist_unworked(inst)]
   set head "[netlist_unworked_marker]: $i on [netlist_unworked_words $netlist_unworked(cell)]."
   set e [netlist_unworked_err]
+  ## issues 2091, 2092: a block's definition (its symbol's format has a stray brace); a value
+  ## of a device whose script failed (the device's line follows, with ? for that value)
+  set kind [expr {[info exists netlist_unworked(kind)] ? $netlist_unworked(kind) : {}}]
+  if {$kind eq {block}} {
+    return "[netlist_unworked_marker]: the definition of block $i, symbol [netlist_unworked_words $netlist_unworked(cell)].\
+The format of the symbol cannot be worked out: a brace in it has no partner"
+  }
+  if {$kind eq {value}} {
+    return "[netlist_unworked_marker]: the attribute [netlist_unworked_words $netlist_unworked(attr)] of $i on\
+[netlist_unworked_words $netlist_unworked(cell)]. A question mark is written for it because its script failed: Tcl says [netlist_unworked_words $e]"
+  }
   if {$netlist_unworked(attr) eq {} && $e ne {}} {
     return "$head Its line cannot be worked out: Tcl says [netlist_unworked_words $e]"
   }
@@ -13309,6 +13320,19 @@ proc netlist_unworked_read {text} {
       append l [string range [lindex $lines $i] 2 end]
     }
     set rest [string range $l [expr {$at + [string length $m]}] end]
+    ## issues 2091, 2092: a block's definition {block symbol {} {} {} block}; a device's value
+    ## {inst cell attr {} <Tcl's words> value}. The kind is a sixth element, only for these.
+    if {[regexp -nocase {^: the definition of block (.+?), symbol (.+?)\. The format of the symbol cannot be worked out} $rest -> inst cell]} {
+      set d [list [netlist_unworked_unwords $inst] [netlist_unworked_unwords $cell] {} {} {} block]
+      if {$d ni $out} { lappend out $d }
+      continue
+    }
+    if {[regexp -nocase {^: the attribute (\S+) of (.+?) on (\S+)\. A question mark is written for it because its script failed: Tcl says (.*?)\s*$} $rest -> attr inst cell err]} {
+      set d [list [netlist_unworked_unwords $inst] [netlist_unworked_unwords $cell] [netlist_unworked_unwords $attr] {} \
+        [netlist_unworked_unwords $err] value]
+      if {$d ni $out} { lappend out $d }
+      continue
+    }
     if {![regexp -nocase {^: (.+?) on (\S+)\. Its line cannot be worked out: (.*)$} $rest -> inst cell tail]} continue
     set attr {} ; set value {} ; set err {}
     regexp -nocase {^the value of (\S+), (.*), has a brace without its partner\s*$} $tail -> attr value
@@ -13335,6 +13359,10 @@ proc netlist_unworked_read {text} {
 proc netlist_unworked_words_for {what devs {form long}} {
   set n [llength $devs]
   if {$n == 0} { return {} }
+  ## issues 2091, 2092: a block's definition, a device's value (a sixth element names the kind)
+  set more {} ; set lacks {}
+  foreach d $devs { if {[lindex $d 5] ne {}} { lappend more $d } else { lappend lacks $d } }
+  if {[llength $more]} { return [netlist_unworked_more_words $what $lacks $more $form] }
   lassign [lindex $devs 0] inst cell attr value err
   ## issue 2012: how many of them have a line whose script failed (Tcl's words, no brace)
   set nerr 0
@@ -13425,6 +13453,102 @@ device and press q; $steps), then netlist again. A comment in the netlist marks 
 (search it for [netlist_unworked_marker]); the simulator does not get these devices."
 }
 
+## Issues 2091 and 2092: THE WORDS for a netlist that lacks a block's DEFINITION (kind `block`:
+## the format of the block's symbol has a brace without its partner, so no .subckt line, body
+## or .ends was written) or a VALUE of a device (kind `value`: the attribute's script failed;
+## the device is in the netlist with ? for that value). `lacks` are the devices whose whole
+## line is missing: their words (netlist_unworked_words_for) come first, then the blocks',
+## then the values', in ONE message, each kind once with a count when there are several.
+## The status line names the first kind there is; the others name them all.
+proc netlist_unworked_more_words {what lacks more form} {
+  set blocks {} ; set values {}
+  foreach d $more { if {[lindex $d 5] eq {block}} { lappend blocks $d } else { lappend values $d } }
+  set nb [llength $blocks] ; set nv [llength $values]
+  set first {}
+  if {[llength $lacks]} { set first [netlist_unworked_words_for $what $lacks $form] }
+  if {$form eq {brief}} {
+    if {$first ne {}} { return $first }
+    ## (kept short: with a name of twelve letters each is in view whole in the status line of
+    ## the window that opens on a 1366x768 screen)
+    if {$nb == 1} { return "The netlist lacks block [lindex $blocks 0 0]: stray \{ or \} in its format (see the Command window)" }
+    if {$nb} { return "The netlist lacks $nb blocks: stray \{ or \} in the format of each (see the Command window)" }
+    if {$nv == 1} { return "The netlist lacks attribute [lindex $values 0 2] of [lindex $values 0 0]: its script failed (see the Command window)" }
+    return "The netlist lacks $nv attributes: their scripts failed (see the Command window)"
+  }
+  ## each kind in a few words: the one-line forms, and the kinds after the first in the long one
+  set tb {} ; set tv {}
+  if {$nb == 1} {
+    set tb "the definition of block [lindex $blocks 0 0] (a stray \{ or \} in the format of its symbol [lindex $blocks 0 1])"
+  } elseif {$nb} { set tb "the definitions of $nb blocks (a stray \{ or \} in the format of each symbol)" }
+  if {$nv == 1} {
+    set tv "the attribute [lindex $values 0 2] of [lindex $values 0 0] on [lindex $values 0 1] (its script failed: ? is written)"
+  } elseif {$nv} { set tv "$nv attributes of devices (their scripts failed: ? is written for each)" }
+  if {$form ne {long}} {
+    set things [join [concat [expr {$tb ne {} ? [list $tb] : {}}] [expr {$tv ne {} ? [list $tv] : {}}]] { and }]
+    if {$first ne {}} { return "[string trimright $first .]. Also: the netlist lacks $things." }
+    set where {the Command window and the netlist's comments say why}
+    switch -- $form {
+      campaign { return "campaign: the netlist lacks $things, and every point is run with it as it is ($where).\
+Correct that (save what you change): Run Campaign writes the netlist anew" }
+      results { return "The netlist lacks $things: these points were run with it as it is." }
+    }
+    return "the netlist lacks $things: the exported circuit is as that netlist ($where).\
+Correct that (save what you change) and export again."
+  }
+  ## the whole sentence: the first kind there is in full (a device whose line is missing, then
+  ## a block, then an attribute), the kinds after it in a few words, so that the line over the
+  ## ASE-L status bar stays a few text lines
+  set steps {a read-only sheet needs Edit > Make Editable first and File > Save after}
+  ## a FLAT netlist holds no comment for a block (the flattener keeps nothing of what stands
+  ## between the definitions): the sentence then does not say that one marks the place
+  set flat [expr {[info exists ::flat_netlist] && [string is true -strict $::flat_netlist]}]
+  set also {}
+  if {$first ne {}} {
+    set m $first
+    set also [join [concat [expr {$tb ne {} ? [list $tb] : {}}] [expr {$tv ne {} ? [list $tv] : {}}]] { and }]
+  } elseif {$nb == 1} {
+    lassign [lindex $blocks 0] blk sym
+    set m "The netlist $what lacks the definition of block $blk: the format of its symbol,\
+$sym, cannot be worked out, a brace in it has no partner. Look for a stray \{ or \} in the\
+format attribute of that symbol (go down into the symbol from the block, correct it, save it\
+and come back up), then netlist again. [expr {$flat ? {The} : {A comment in the netlist marks\
+the place; the}}] simulator does not get the definition of the block."
+    set also $tv
+  } elseif {$nb} {
+    set show {}
+    foreach d [lrange $blocks 0 2] { lappend show "[lindex $d 0] (symbol [lindex $d 1])" }
+    set show [join $show {, }]
+    if {$nb > 3} { append show " and [expr {$nb - 3}] [expr {$nb == 4 ? {other} : {others}}]" }
+    set m "The netlist $what lacks the definitions of $nb blocks: $show. The format of each\
+symbol cannot be worked out: a brace in it has no partner. Look for a stray \{ or \} in the\
+format attribute of each symbol (go down into the symbol from its block, correct it, save it\
+and come back up), then netlist again. [expr {$flat ? {The} : "A comment in the netlist marks\
+each place (search it for [netlist_unworked_marker]); the"}] simulator does not get these definitions."
+    set also $tv
+  } elseif {$nv == 1} {
+    lassign [lindex $values 0] inst cell attr value err
+    set m "The netlist $what lacks the attribute $attr of $inst on $cell: it cannot be\
+worked out (its script failed) and ? is written in its place. Tcl says: $err. Correct the\
+attribute (select $inst on $cell and press q; $steps) or set the variable its script names,\
+then netlist again. A comment in the netlist marks the place; the simulator gets the device\
+with ? for that attribute."
+  } else {
+    set show {}
+    foreach d [lrange $values 0 2] { lappend show "[lindex $d 2] of [lindex $d 0] on [lindex $d 1] (Tcl: [lindex $d 4])" }
+    set show [join $show {, }]
+    if {$nv > 3} { append show " and [expr {$nv - 3}] [expr {$nv == 4 ? {other} : {others}}]" }
+    set m "The netlist $what lacks $nv attributes of devices: $show. Each cannot be\
+worked out (its script failed) and ? is written in its place. Correct each attribute (select\
+the device and press q; $steps) or set the variable its script names, then netlist again. A\
+comment in the netlist marks each place (search it for [netlist_unworked_marker]); the\
+simulator gets these devices with ? for the attribute."
+  }
+  if {$also ne {}} {
+    append m " Also: the netlist lacks $also[expr {$flat && $first ne {} && $tb ne {} ? {.} : {; a comment in the netlist marks each.}}]"
+  }
+  return $m
+}
+
 ## THE NETLIST FILE IS ASKED: what `file` says it lacks, in the words of `form`, or {} (no such
 ## file, or a netlist that holds every device). Read once per state of the file (its time and
 ## size): the doors ask at every change of a status.
@@ -13446,11 +13570,19 @@ proc netlist_unworked_file_why {file {form long}} {
 
 proc netlist_unworked_begin {} {
   set ::netlist_unworked(now) {}
+  set ::netlist_unworked(kind) {}   ;# issues 2091, 2092: no note's kind is left for a later caller
 }
 
 proc netlist_unworked_note {} {
   global netlist_unworked text_unworked_said text_unworked_names
   set e [netlist_unworked_err]
+  if {[info exists netlist_unworked(kind)] && $netlist_unworked(kind) ne {}} {
+    ## issues 2091, 2092: a block's definition, a device's value: the kind rides as a sixth
+    ## element; the same thing noted twice (a format that reads the attribute twice) is one
+    set d [list $netlist_unworked(inst) $netlist_unworked(cell) $netlist_unworked(attr) {} $e $netlist_unworked(kind)]
+    if {![info exists netlist_unworked(now)] || $d ni $netlist_unworked(now)} { lappend netlist_unworked(now) $d }
+    return
+  }
   if {$netlist_unworked(attr) eq {} && $e ne {}} {
     ## issue 2012: a device whose script failed: Tcl's words ride as a fifth element
     lappend netlist_unworked(now) [list $netlist_unworked(inst) $netlist_unworked(cell) {} {} $e]

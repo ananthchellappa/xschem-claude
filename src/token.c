@@ -191,6 +191,15 @@ static int netlist_unworked_on = 0;
 static int netlist_unworked_n = 0;
 static int netlist_unworked_ever = 0; /* 1 once a device was noted in this session */
 static int netlist_unworked_quiet = 0; /* the netlist under way is a tool's own, not one a hand asked for */
+/* issue 2091: the blocks (cells) of which the netlist under way has printed an instance
+ * (netlist_unworked_uses()), and the blocks whose definition was left out before any line
+ * named them (netlist_unworked_block(); said by the first line that does); each name between
+ * two line ends. By the cell's NAME, never by the symbol's number: the netlister makes its
+ * list of symbols anew between the top sheet's lines and the definitions (remove_symbols(),
+ * pop_undo(2, 0) in global_spice_netlist()), and after an ordinary delete on the sheet the
+ * numbers are other ones. Kept from netlist_unworked_begin() to netlist_unworked_end(). */
+static char *netlist_used = NULL;
+static char *netlist_wait = NULL;
 static int format_uses_token(const char *format, const char *tok);
 
 /* ISSUE 1989: is the netlist line of this instance worked out from the attribute `attr`, in the
@@ -386,6 +395,8 @@ void netlist_unworked_begin(int quiet)
   netlist_unworked_on = 1;
   netlist_unworked_quiet = quiet;
   netlist_unworked_n = 0;
+  if(netlist_used) my_free(_ALLOC_ID_, &netlist_used);
+  if(netlist_wait) my_free(_ALLOC_ID_, &netlist_wait);
   if(netlist_unworked_ever && interp) tcleval("netlist_unworked_begin");
 }
 
@@ -396,6 +407,8 @@ void netlist_unworked_end(void)
 
   if(!netlist_unworked_on) return;
   netlist_unworked_on = 0;
+  if(netlist_used) my_free(_ALLOC_ID_, &netlist_used);
+  if(netlist_wait) my_free(_ALLOC_ID_, &netlist_wait);
   /* issue 2011: THE SHORT FORM GOES WHEN IT HAS STOPPED BEING TRUE. The end of a run says the
    * short form again in this window's status line, where it stands until the pointer moves in
    * the sheet. A netlist a hand asked for from this window that holds every device (the cure
@@ -530,6 +543,7 @@ static void netlist_unworked_note(FILE *fd, int inst, const char *lead, const ch
   tclsetvar("netlist_unworked(attr)", attr ? attr : "");
   tclsetvar("netlist_unworked(value)", attr ? shown : "");
   tclsetvar("netlist_unworked(err)", err ? shown : ""); /* issue 2012 */
+  tclsetvar("netlist_unworked(kind)", ""); /* issues 2091, 2092: a device's line, the first kind */
   /* (VHDL joins the lines of a primitive into one, src/vhdl.awk: the `?` of a script that
    * failed, written by the caller after this comment, ends up at the comment's end there) */
   fprintf(fd, "%s %s\n", lead, tcleval("netlist_unworked_comment"));
@@ -579,6 +593,136 @@ static const char *netlist_unworked_hook(FILE *fd, int inst, const char *lead, c
   else if(res && !strcmp(res, "?\n") && Tcl_GetVar(interp, "tclpropeval2_err", TCL_GLOBAL_ONLY))
     netlist_unworked_note(fd, inst, lead, line, 1);
   return res;
+}
+
+/* ISSUES 2091 AND 2092: the two other things a netlist can lack are said by the same road as a
+ * device's line: ONE comment line in the netlist's file (the words are the Tcl proc
+ * netlist_unworked_comment's, which reads ::netlist_unworked(kind)), and, while a netlist is
+ * written, a note for the netlist's one sentence (the proc netlist_unworked_note). `who` and
+ * `where` are what the comment names; `err` is Tcl's words, cut to one line here. */
+static void netlist_unworked_more(FILE *fd, const char *lead, const char *kind, const char *who,
+                                  const char *where, const char *attr, const char *err)
+{
+  char shown[160];
+  char *p;
+
+  my_strncpy(shown, err ? err : "", S(shown) - 4);
+  if(err && strlen(err) > S(shown) - 5) {
+    size_t k = strlen(shown);
+    while(k > 0 && ((unsigned char)shown[k - 1] & 0x80)) shown[--k] = '\0'; /* no half letter (UTF-8) at the cut */
+    strcat(shown, "...");
+  }
+  for(p = shown; *p; ++p) if(*p == '\n' || *p == '\t' || *p == '\r') *p = ' ';
+  tclsetvar("netlist_unworked(kind)", kind);
+  tclsetvar("netlist_unworked(inst)", who);
+  tclsetvar("netlist_unworked(cell)", where);
+  tclsetvar("netlist_unworked(attr)", attr);
+  tclsetvar("netlist_unworked(value)", "");
+  tclsetvar("netlist_unworked(err)", shown);
+  tclsetvar("netlist_unworked(cause)", "");
+  if(fd) fprintf(fd, "%s %s\n", lead, tcleval("netlist_unworked_comment"));
+  if(netlist_unworked_on) {
+    ++netlist_unworked_n;
+    netlist_unworked_ever = 1;
+    tcleval("netlist_unworked_note");
+  }
+  tclsetvar("netlist_unworked(kind)", ""); /* not left behind for the next one who asks for a comment */
+}
+
+/* ISSUE 2091: THE NETLIST UNDER WAY PRINTS AN INSTANCE OF THIS BLOCK. Called by
+ * print_spice_element() and print_spectre_element() for an instance that gets a line (one
+ * that is switched off, spice_ignore and its sisters, never comes here); only a symbol of
+ * type subcircuit has a definition to lack, any other costs one comparison. A block whose
+ * definition is left out is said only when such an instance names it: a block that no line
+ * of the netlist uses lacks nothing the simulator asks for. When the definition was reached
+ * before any line named the block (netlist_wait: its first placing sheet holds it switched
+ * off), the first line that does says it: the comment then stands before that line. */
+static void netlist_unworked_uses(FILE *fd, int inst, const char *lead)
+{
+  xSymbol *sym;
+  char *cell = NULL, *key = NULL;
+
+  if(!netlist_unworked_on || !xctx || inst < 0 || inst >= xctx->instances || xctx->inst[inst].ptr < 0) return;
+  sym = xctx->sym + xctx->inst[inst].ptr;
+  if(!sym->type || strcmp(sym->type, "subcircuit")) return;
+  my_strdup2(_ALLOC_ID_, &cell, get_cell(sanitize(sym->name), 0));
+  my_mstrcat(_ALLOC_ID_, &key, "\n", cell, "\n", NULL);
+  if(!netlist_used || !strstr(netlist_used, key)) {
+    my_mstrcat(_ALLOC_ID_, &netlist_used, key, NULL);
+    if(netlist_wait && strstr(netlist_wait, key))
+      netlist_unworked_more(fd, lead, "block", cell, sym->name ? sym->name : "", "", "");
+  }
+  my_free(_ALLOC_ID_, &key);
+  my_free(_ALLOC_ID_, &cell);
+}
+
+/* has the netlist under way printed an instance of this cell so far? */
+static int netlist_unworked_named(const char *blk)
+{
+  char *key = NULL;
+  int r;
+
+  my_mstrcat(_ALLOC_ID_, &key, "\n", blk, "\n", NULL);
+  r = netlist_used && strstr(netlist_used, key);
+  my_free(_ALLOC_ID_, &key);
+  return r;
+}
+
+/* ISSUE 2091: A BLOCK WHOSE DEFINITION IS LEFT OUT OF THE NETLIST IS SAID. spice_block_netlist()
+ * and spectre_block_netlist() write nothing for a symbol whose `format` reads empty: a symbol
+ * that is not netlisted, on purpose. A format worked out by `tcleval(` with a brace that has
+ * no partner reads empty too (tcl_hook2() cannot hand it to Tcl): the block's .subckt line,
+ * its body and its .ends were left out and nothing was said. The two call this right after
+ * that reading came out empty. ONLY when that reading is the text Tcl could not take
+ * (tcl_hook2_unworked is the note of the reading just made; a format that works out to
+ * nothing, no format at all, or default_schematic=ignore, which the two test next, leaves
+ * the block out in silence as before): a comment stands
+ * where the definition would, naming the block and its symbol, and the block joins the
+ * netlist's one sentence. And only when an instance line of the netlist names the block
+ * (netlist_unworked_uses()): by then, or later, where the first such line then says it.
+ * `fd` is NULL when each block gets a file of its own (split_files: that file is not open
+ * yet): the sentence is said, no comment is written.
+ * Verilog and VHDL write a block from its pins and tEDAx works nothing out: not called there. */
+void netlist_unworked_block(FILE *fd, int symbol, const char *lead)
+{
+  char *blk = NULL;
+
+  if(!xctx || !interp || !tcl_hook2_unworked || symbol < 0 || symbol >= xctx->symbols) return;
+  if(strcmp(get_tok_value(xctx->sym[symbol].prop_ptr, "format", 2), tcl_hook2_unworked)) return;
+  /* a symbol that is left out on purpose whatever its format reads: nothing is lacking */
+  if(!strcmp(get_tok_value(xctx->sym[symbol].prop_ptr, "default_schematic", 2), "ignore")) return;
+  my_strdup2(_ALLOC_ID_, &blk, get_cell(sanitize(xctx->sym[symbol].name), 0));
+  /* said only when an instance line names the block: one printed so far, here; one that
+   * comes later, there (netlist_unworked_uses()) */
+  if(netlist_unworked_named(blk))
+    netlist_unworked_more(fd, lead, "block", blk, xctx->sym[symbol].name ? xctx->sym[symbol].name : "", "", "");
+  else if(netlist_unworked_on) my_mstrcat(_ALLOC_ID_, &netlist_wait, "\n", blk, "\n", NULL);
+  my_free(_ALLOC_ID_, &blk);
+}
+
+/* ISSUE 2092: A DEVICE WRITTEN WITH `?` FOR A VALUE IS SAID. An attribute whose value is a
+ * script (value="tcleval(...)") that fails is answered `?` by tclpropeval2 (Tcl's words are
+ * in ::tclpropeval2_err): the device IS in the netlist, with `?` where the value should be,
+ * and nothing was said. Called by print_spice_element() and print_spectre_element() for an
+ * attribute of the line that came out as exactly that answer; said for a DEVICE
+ * (netlist_unworked_device(), as issue 2012 has it) when Tcl's words are there: the comment
+ * stands before the device's line, which is written as before. The words are taken (unset)
+ * so that they are never read for another value. Costs one comparison of two characters for
+ * a value that works. */
+static void netlist_unworked_value(FILE *fd, int inst, const char *lead, const char *attr)
+{
+  const char *e;
+  char *err = NULL;
+
+  if(!xctx || !interp || !fd || !netlist_unworked_device(inst)) return;
+  e = Tcl_GetVar(interp, "tclpropeval2_err", TCL_GLOBAL_ONLY);
+  if(!e) return;
+  my_strdup2(_ALLOC_ID_, &err, e[0] ? e : "the script failed");
+  Tcl_UnsetVar(interp, "tclpropeval2_err", TCL_GLOBAL_ONLY);
+  netlist_unworked_more(fd, lead, "value",
+    (xctx->inst[inst].instname && xctx->inst[inst].instname[0]) ? xctx->inst[inst].instname : "?",
+    get_cell_w_ext(xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "", 0), attr, err);
+  my_free(_ALLOC_ID_, &err);
 }
 
 int is_generator(const char *name)
@@ -4841,6 +4985,7 @@ int print_spice_element(FILE *fd, int inst)
    * where the question "does this instance set anything the deck will never
    * see?" can be asked against the string the deck is actually written from. */
   warn_unused_instance_attr(inst, format);
+  netlist_unworked_uses(fd, inst, "*"); /* issue 2091: this netlist prints an instance of that symbol */
   no_of_pins= (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
   s=format;
   dbg(1, "print_spice_element(): name=%s, format=%s xctx->netlist_count=%d\n",name,format, xctx->netlist_count);
@@ -5096,6 +5241,8 @@ int print_spice_element(FILE *fd, int inst)
         /* still unresolved: set to empty */
         if(val[0] == '@') value = "";
         else value = val;
+        /* issue 2092: an attribute whose script failed (tclpropeval2's answer) is said */
+        if(val[0] == '?' && val[1] == '\n' && !val[2]) netlist_unworked_value(fd, inst, "*", token + 1);
         token_exists = xctx->tok_size;
         tok_val_len = strlen(value);
         /* @spiceprefix needs a special tag for postprocessing */
@@ -5222,6 +5369,7 @@ int print_spectre_element(FILE *fd, int inst)
     my_free(_ALLOC_ID_, &result);
     return 0; /* do no netlist unwanted insts(no format) */
   }
+  netlist_unworked_uses(fd, inst, "//"); /* issue 2091: this netlist prints an instance of that symbol */
   no_of_pins= (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
   s=format;
   dbg(1, "print_spectre_element(): name=%s, format=%s xctx->netlist_count=%d\n",name,format, xctx->netlist_count);
@@ -5490,6 +5638,8 @@ int print_spectre_element(FILE *fd, int inst)
         /* still unresolved: set to empty */
         if(val[0] == '@') value = "";
         else value = val;
+        /* issue 2092: an attribute whose script failed (tclpropeval2's answer) is said */
+        if(val[0] == '?' && val[1] == '\n' && !val[2]) netlist_unworked_value(fd, inst, "//", token + 1);
         token_exists = xctx->tok_size;
         tok_val_len = strlen(value);
         /* @spiceprefix needs a special tag for postprocessing */
@@ -7041,6 +7191,7 @@ const char *translate(int inst, const char* s)
   char *value1 = NULL;
   int sim_is_ngspice, sim_is_vacask /*, sim_is_xyce */;
   char *instname = NULL;
+  char *s_own = NULL; /* issue 2093: the text is read from a copy (below) */
 
   if(!s && inst == -1) {
     if(result) my_free(_ALLOC_ID_, &result);
@@ -7087,6 +7238,17 @@ const char *translate(int inst, const char* s)
   result[0]='\0';
 
   dbg(1, "translate(): substituting props in <%s>, instance <%s>\n", s ? s : "<NULL>" , instname);
+
+  /* ISSUE 2093: THE TEXT IS READ FROM A COPY. The netlist printers hand in the answer of
+   * get_sym_name(), which lives in the ONE static buffer of get_trailing_path(), and the
+   * token branches below call get_cell() and get_sym_name() themselves (the general branch
+   * does for every attribute: schname_attr). The buffer was then overwritten with the
+   * sheet's path while the text was still being read: the name of a generator symbol whose
+   * argument is an attribute (`tier.tcl(@lab\)`) came out with the tail of that path after
+   * it, as much of it as the path's length left (`tier_tcl(VDD)chem_libs/...`), and
+   * sanitize() no longer took it for a generator's name. */
+  my_strdup2(_ALLOC_ID_, &s_own, s);
+  s = s_own;
 
   while(1)
   {
@@ -7861,6 +8023,7 @@ const char *translate(int inst, const char* s)
   } /* while(1) */
   dbg(2, "translate(): returning %s\n", result);
   my_free(_ALLOC_ID_, &token);
+  my_free(_ALLOC_ID_, &s_own); /* issue 2093 */
   /* resolve spice_get_node patterns.
    * if result is like: 'tcleval(some_string)' pass it thru tcl evaluation so expressions
    * can be calculated */

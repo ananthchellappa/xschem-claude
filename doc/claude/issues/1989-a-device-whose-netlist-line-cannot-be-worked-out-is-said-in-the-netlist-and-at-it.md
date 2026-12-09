@@ -157,6 +157,8 @@ asks the netlist's file**:
 2. **The `.subckt` line of a block** whose symbol's format is worked out by Tcl
    (`print_spice_subckt_nodes`, `print_spectre_subckt_nodes`) can fail the same way and is not
    covered. The driver's ruling: a card, not built.
+   (The card was answered `say` on 2026-12-08: issue 2091 says a block whose definition is
+   left out for a stray brace in its symbol's format.)
 3. **One cause, one sentence**: a value the netlist's sentence has named is not said again
    as a text that is not drawn, neither by the netlist's walk (issue 1972 said it there) nor
    at the way down into the block. The other way: the block's first draw says its own

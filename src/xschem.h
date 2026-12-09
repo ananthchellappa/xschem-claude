@@ -4545,6 +4545,7 @@ extern void text_unworked_forget(int what); /* issue 1972: token.c; an instance,
 extern void text_unworked_hand(int on); /* issue 1972: token.c; around a load of a sheet by a hand */
 extern void netlist_unworked_begin(int quiet); /* issue 1989: token.c; around the netlister, at each of its doors */
 extern void netlist_unworked_end(void);   /* issue 1989: the ONE sentence for devices whose line could not be worked out */
+extern void netlist_unworked_block(FILE *fd, int symbol, const char *lead); /* issue 2091: token.c; a block whose definition is left out for a stray brace in its format is said */
 extern void hash_name(char *token, int remove);
 extern void hash_names(int inst, int action); /* if i == -1 hash all instances, else do only inst */
 extern void floater_hash_all_names(void);

@@ -114,12 +114,12 @@ sentence, the same doors.
   True of the line, loose in the word. The tree's own probe symbols hold no script.
 - **A device whose VALUE is a failing script** (a `format` without `tcleval(` and an
   attribute like `value="tcleval(...)"` whose script fails) comes out as `V1 net1 net2 ?`:
-  the device is in the netlist with `?` for its value, and nothing is said (older, the same
-  on the code before). Not built here: the value is worked out while the line is put
-  together, token by token, not at the line's end where this issue's note is made, and the
-  words differ (the netlist does not lack the device). Its own card.
+  the device is in the netlist with `?` for its value. Not built in this issue (the value is
+  worked out while the line is put together, token by token, not at the line's end where
+  this issue's note is made, and the words differ). **Said since issue 2092.**
 - The `.subckt` line of a block whose symbol's format is worked out by Tcl can fail the same
-  way and is not covered (issue 1989, Open 2: its own card).
+  way and is not covered here (issue 1989, Open 2). **A stray brace there is said since
+  issue 2091.**
 - Driven in the user's start with the simulator, at 1366x768 and at 1920x1080: `Netlist and
   Run` (the comment, the sentence in the Command window, the line over the session window's
   status bar on five text lines inside the window, the Simulation Log's last lines, the
