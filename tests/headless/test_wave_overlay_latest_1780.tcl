@@ -5021,11 +5021,18 @@ group OV34 {
     pcall ase::ui::set_plot_after_sim $key 0
     set fin [ov_shows $key v(vb)]
     ov_key $key <Key-u>
-    check "OV34 OUT and IN from run 1, run 2 and a real Alt-Shift-P (run 2 beside run 1 in each strip), VB plotted from run 2, an undo step (a new empty strip); Auto Plot on, Append; run 3 finishes: the versions stay on runs 1 and 2, VB follows to run 3 and ASE-L's rows are drawn again from run 3. A real u, to the step before the new strip: the version that showed run 2 still shows run 2, its name ending in run 2's time (that keep did not pin the history: it came back plain, on run 3); and VB, which that keep left to follow the run, still shows run 3 under its plain name (pinned as a Direct Plot pins, every trace, the step's VB went back to run 2 at a u that only takes a strip out)" \
-        [list $fin [ov_shows $key v(vb)] [ov_noday [ov_names $key]] [pcall wviewer::held_traces $key]] \
-        {{v(in):3 v(vb):3 {v(in):1 v(in):2:1+40} {v(out):1 v(out):2:1+40} v(out):3} {v(vb):3 {v(in):1 v(in):2:1+40} {v(out):1 v(out):2:1+40}} {v(vb) IN@01:02 IN@01:03 OUT@01:02 OUT@01:03} 4}
+    ## (issue 2072: the run's plot under Append is an undo step of its own: the
+    ## first u takes the rows it drew off, the second is the step before the
+    ## new strip)
+    set u2072 [ov_shows $key v(vb)]
+    ov_key $key <Key-u>
+    check "OV34 OUT and IN from run 1, run 2 and a real Alt-Shift-P (run 2 beside run 1 in each strip), VB plotted from run 2, an undo step (a new empty strip); Auto Plot on, Append; run 3 finishes: the versions stay on runs 1 and 2, VB follows to run 3 and ASE-L's rows are drawn again from run 3. A real u takes just the rows that plot drew off (issue 2072); a second, to the step before the new strip: the version that showed run 2 still shows run 2, its name ending in run 2's time (that keep did not pin the history: it came back plain, on run 3); and VB, which that keep left to follow the run, still shows run 3 under its plain name (pinned as a Direct Plot pins, every trace, the step's VB went back to run 2 at a u that only takes a strip out)" \
+        [list $fin $u2072 [ov_shows $key v(vb)] [ov_noday [ov_names $key]] [pcall wviewer::held_traces $key]] \
+        {{v(in):3 v(vb):3 {v(in):1 v(in):2:1+40} {v(out):1 v(out):2:1+40} v(out):3} {v(vb):3 {v(in):1 v(in):2:1+40} {v(out):1 v(out):2:1+40} {}} {v(vb):3 {v(in):1 v(in):2:1+40} {v(out):1 v(out):2:1+40}} {v(vb) IN@01:02 IN@01:03 OUT@01:02 OUT@01:03} 4}
     ov_key $key <Key-U>
-    check "OV34 ...a real U puts the strip and run 3's rows back" [ov_shows $key v(vb)] $fin
+    ## (issue 2072: two steps came off, so two come back)
+    ov_key $key <Key-U>
+    check "OV34 ...two real U put the strip and run 3's rows back" [ov_shows $key v(vb)] $fin
     check "OV34 no background error" $::ov_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}
@@ -5466,8 +5473,13 @@ group OV34 {
         pcall ase::ui::set_plot_after_sim $key 0
         set fin [list [ov_noday [ov_names $key]] [ov34_dbruns $key]]
         ov_key $key <Key-u>
+        ## (issue 2072: under Append the run's plot is an undo step of its own,
+        ## taken off first; the step that holds the versions is the next. Under
+        ## Replace that plot replaced nothing and is no step, as before)
+        if {$dest eq {append}} { ov_key $key <Key-u> }
         set u1 [list [ov_noday [ov_names $key]] [ov_shows $key v(vb)] [pcall wviewer::held_traces $key]]
         ov_key $key <Key-U>
+        if {$dest eq {append}} { ov_key $key <Key-U> }
         check "OV34 OUT from run 1, run 2 and a real Alt-Shift-P (run 2 beside run 1), both versions deleted; Auto Plot on, $dest; run 3 finishes: ASE-L's row is drawn from run 3, and runs 1 and 2 stay loaded for the step that holds the versions. A real u: the version that showed run 2 shows run 2, its name ending in run 2's time, beside the one on run 1 (no version was on screen at that plot, so nothing was kept: it came back drawing run 3 in the second version's shade); a real U puts run 3's row back" \
             [list $fin $u1 [ov_noday [ov_names $key]] [lindex [ov_shows $key v(vb)] 0]] \
             {{OUT {1 2 3}} {{OUT@01:02 OUT@01:03} {{v(out):1 v(out):2:1+40}} 2} OUT v(out):3}

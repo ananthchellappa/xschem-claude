@@ -339,8 +339,10 @@ if {!$GUI} {
         ax_settle
         set s [ax_strips $key]
         set mine [lsearch -all -inline -glob $s "*db20()*"]
-        check "AR4 single-plot: the rows share one log X strip with no unit" \
-            [lmap e $mine {lrange $e 1 2}] {{1 {}}}
+        ## (issue 2071: every unit its own strip in single-plot mode; the dB
+        ## row shared the strip of the other rows, which then read no unit)
+        check "AR4 single-plot: the dB row stands on a log X strip of its own, which reads dB (issue 2071: the rows shared one strip with no unit)" \
+            [lmap e $mine {lrange $e 1 2}] {{1 dB}}
     }
     group AR5 {
         set errs [pcall wviewer::plot_signals $key [list {ph(i(c1:n2))}] {} newsubwin]

@@ -241,9 +241,11 @@ if {$GUI} {
         check "RC4 a run that ends, four rows ticked for the plot: one line for each row the viewer refused, the row named as its tab shows it (its name, the expression in parentheses), each ending with what the row needs (they named the expression alone and ended at the viewer's `unknown token`)" \
             [rc_lines] \
             [list "ase: cannot auto-plot 'gain15' (gain): unknown token 'gain' $::rc_head; $::rc_bare" \
-                  "ase: cannot auto-plot 'idx4' ($::rc_id): unknown token '$::rc_id' $::rc_head; $::rc_near" \
                   "ase: cannot auto-plot 'C' (v(c)): unknown token 'v(c)' $::rc_head; $::rc_unsaved"]
-        check "RC4 ...and the row beside them is plotted" [concat {*}[rc_trs $key]] {v(a)}
+        ## (issue 2074: the row that is a device's current alone is no longer
+        ## refused: it is drawn from the results' `i(...)`; its clause is RC1's)
+        check "RC4 ...and the rows beside them are plotted: the net, and the row that names a device's current as a save line spells it, from the results' own name for it (issue 2074)" \
+            [concat {*}[rc_trs $key]] [list "i($::rc_id)" v(a)]
         check "RC4 no background error" $::rc_bg {}
         ## the cures followed: the current added as a plain row with Plot ticked
         ## and the first row's Plot unticked; the bare name's row given what it
@@ -275,7 +277,7 @@ if {$GUI} {
         set r0 $::rc_reads
         pcall ase::ui::plot_outputs $key
         update
-        check "RC6 the vectors of the result are read ONCE per plot for its lines, whatever the number of rows the viewer refused: once at the run's plot with three refused rows (they were read again for every refused row), once at the plot button with one, and not at all at a plot with none" \
+        check "RC6 the vectors of the result are read ONCE per plot for its lines, whatever the number of rows the viewer refused: once at the run's plot with two refused rows (they were read again for every refused row; issue 2074: the third row of this fixture, a device's current alone, is drawn now), once at the plot button with one, and not at all at a plot with none" \
             [list $tr $reads1 $reads2 [expr {$::rc_reads - $r0}] [rc_lines]] {{} 1 1 0 {}}
         catch {trace remove execution ase::ui::plot_unknown_vars enter rc_count}
         catch {wviewer::close $key}

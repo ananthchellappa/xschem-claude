@@ -139,8 +139,10 @@ group LG2 {
 group LG3 {
     set key [lg_open lg3 [list $R_LP $R_DB {expr vf(div) plot 1 save 0} {name gdb expr db(vf(div)) plot 1 save 0} {name {gain dB} expr db(vf(lp)/vf(div)) plot 1 save 0}] $::RW_AC]
     rw_plot $key
+    ## (issue 2071: the three dB rows stand on a strip of their own, under the
+    ## strip of the two signals)
     check "LG3 single-plot mode: a row with no name among named ones reads its expression; LG4 a name with a blank, which cannot name a vector, is shown as it is; a name that can, and a plain signal with no name, read as before" \
-        [rw_legend $key] {{lp db(vf(lp)) v(div) gdb {gain dB}}}
+        [rw_legend $key] {{lp v(div)} {db(vf(lp)) gdb {gain dB}}}
     lg_close $key
 }
 
@@ -153,9 +155,10 @@ group LG8 {
     rename ::ase::ui::plot_legend_name {}
     rename ::lg_name_orig ::ase::ui::plot_legend_name
     check "LG8 fixture: a layout as a state saved before the change holds it: the row with no name is `expr1`" \
-        [rw_legend $key] {{lp expr1}}
+        [rw_legend $key] {lp expr1}
     rw_plot $key
-    check "LG8 the next plot shows the row under its expression" [rw_legend $key] {{lp db(vf(lp))}}
+    ## (issue 2071: the dB row on its own strip, before and after)
+    check "LG8 the next plot shows the row under its expression" [rw_legend $key] {lp db(vf(lp))}
     lg_close $key
 }
 
@@ -168,14 +171,21 @@ if {$GUI} {
         return [wviewer::legend_px $name $tp]
     }
     group LG11 {
+        ## issue 2071: THESE ROWS ASK THE LEGEND'S ROOM ON ONE STRIP THAT HOLDS n
+        ## NAMES. Rows of several kinds (a signal, a dB row) stand on a strip each
+        ## since that issue, so the rows of this group are of ONE kind, rows with
+        ## no unit: where the fixture had the dB rows `db(vf(lp))` and
+        ## `db(vf(lp)/vf(div))` it has rows computed from them (`...+0`), which
+        ## read no unit and stand with the signal, laid out by the product.
         set long {expr db(vf(lp)/vf(div))+db(vf(div)/vf(lp))+db(vf(lp))+1 plot 1 save 0}
         set long2 {expr db(vf(lp)/vf(div))+db(vf(div)/vf(lp))+db(vf(lp))+2 plot 1 save 0}
-        set dq {expr db(vf(lp)/vf(div)) plot 1 save 0}
+        set short {expr db(vf(lp))+0 plot 1 save 0}
+        set dq {expr db(vf(lp)/vf(div))+0 plot 1 save 0}
         set key [lg_open lg11 [list $long $long2] $::RW_AC]
         ## two to five names on the strip, at the two widths the viewer opens
         ## with: no name touches the next or runs over the viewer's edge. A
         ## name is drawn some four per cent wider than Tk measures it.
-        foreach {n rows} [list 2 [list $long $long2] 3 [list $R_LP $long $long2] 4 [list $R_LP $R_DB $dq $long] 5 [list $R_LP $R_DB $dq $long $long2]] {
+        foreach {n rows} [list 2 [list $long $long2] 3 [list $R_LP $long $long2] 4 [list $R_LP $short $dq $long] 5 [list $R_LP $short $dq $long $long2]] {
             pcall ase::session_update $key [dict replace [ase::session_state $key] outputs $rows]
             rw_plot $key
             foreach w {683 1110} {
@@ -188,14 +198,14 @@ if {$GUI} {
                           [lsort -unique [lmap x $names {expr {![string match *...* $x] || [regexp {^.{3,}\.\.\..{3,}$} $x]}}]]] \
                     [list $w $n 1 1 1]
                 if {$n >= 4} {
-                    check "LG11 (display) ...and `db(vf(lp))`, which fits its share of $w px among $n, is WHOLE; the model keeps the whole names, which the readout bar shows" \
-                        [list [lindex $names 1] [lindex [rw_legend $key] 0 3]] [list db(vf(lp)) db(vf(lp)/vf(div))+db(vf(div)/vf(lp))+db(vf(lp))+1]
+                    check "LG11 (display) ...and `db(vf(lp))+0`, which fits its share of $w px among $n, is WHOLE; the model keeps the whole names, which the readout bar shows" \
+                        [list [lindex $names 1] [lindex [rw_legend $key] 0 3]] [list db(vf(lp))+0 db(vf(lp)/vf(div))+db(vf(div)/vf(lp))+db(vf(lp))+1]
                 }
             }
         }
         lg_close $key
         ## the row of card 2019 among four at 683 px: its name is what is kept
-        set key [lg_open lg11b [list $R_LP $R_DIV {expr vf(lp)-vf(div) plot 1 save 0} $R_DB] $::RW_AC]
+        set key [lg_open lg11b [list $R_LP $R_DIV {expr vf(lp)-vf(div) plot 1 save 0} $short] $::RW_AC]
         rw_plot $key
         rw_width $key 683
         set nm [lindex [rw_drawn_names $key 0] 2]
@@ -207,7 +217,7 @@ if {$GUI} {
         set key [lg_open lg9 [list $R_LP {expr {db(vf("lp"))} plot 1 save 0}] $::RW_AC]
         rw_plot $key
         check "LG9 (display) the limit: an expression with a quote in it cannot be carried in a strip's name and keeps the viewer's own (`expr1`); it is drawn" \
-            [list [rw_legend $key] [pcall wviewer::undrawn $key]] {{{lp expr1}} {}}
+            [list [rw_legend $key] [pcall wviewer::undrawn $key]] {{lp expr1} {}}
         lg_close $key
     }
     group LG7 {
@@ -220,7 +230,7 @@ if {$GUI} {
         set b [rw_legend $key]
         rw_key $key <Key-U>
         check "LG7 (display) u takes the row's waveform off and U brings it back under its expression" \
-            [list $a $b [rw_legend $key]] {{{lp db(vf(lp))}} lp {{lp db(vf(lp))}}}
+            [list $a $b [rw_legend $key]] {{lp db(vf(lp))} lp {lp db(vf(lp))}}
         lg_close $key
     }
 } else {
@@ -280,8 +290,9 @@ group VC1 {
         [list [rw_cell $key phlp] [rw_legend $key]] {{no curve} {{lp div}}}
     rw_hush
     rw_plot $key
+    ## (issue 2071: the dB row on its own strip, between the signals' and the phase's)
     check "VC2 ...second half, the plot button: the row is drawn and its cell reads `wave` again; no line is said" \
-        [list [rw_cell $key phlp] [rw_cell $key db(vf(lp))] [rw_legend $key] [rw_said {ase: cannot auto-plot*}]] {wave wave {{lp div db(vf(lp))} phlp} {}}
+        [list [rw_cell $key phlp] [rw_cell $key db(vf(lp))] [rw_legend $key] [rw_said {ase: cannot auto-plot*}]] {wave wave {{lp div} db(vf(lp)) phlp} {}}
     # VC6
     set k2 [rw_session vc6 [list $R_LP $R_PH] $::RW_BOTH]
     check "VC6 another session on a bench of the same rows, which has made no plot: its phase row reads `wave`; and this one's record is its own" \

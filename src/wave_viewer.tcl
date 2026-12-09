@@ -4086,20 +4086,35 @@ proc wviewer::auto_graph_indices {token} {
 # already there keeps the signals it held, the new one is put under the last
 # auto strip). A batch of one mark alone is the one strip as before, and
 # multi-plot mode gives each signal its strip whatever the marks say.
+#
+# EVERY UNIT ITS OWN STRIP (issue 2071; the user's answer of 2026-12-08: "Every
+# unit its own strip in single-plot mode"). A dB row on the strip of the
+# voltages stretched their axis as the phase had. The marks name a kind each
+# (0 no unit, 2 dB, 1 degrees: ase::ui::plot_apart), and single-plot mode
+# readies ONE AUTO STRIP FOR EACH KIND THE BATCH HOLDS, in the order
+# wviewer::apart_kinds gives: the signals with no unit, the dB signals under
+# them, the phases last, as a Bode plot stands.
 proc wviewer::auto_plot_strips {token n {apart {}}} {
   variable target
   set mode [wviewer::plot_mode $token]
   if {$mode eq {}} { set mode [wviewer::default_plot_mode] }
   set want [expr {($mode eq {multi} && $n > 1) ? $n : 1}]
-  set two [expr {$mode ne {multi} && [llength $apart] == $n
-                 && [lsearch -exact $apart 1] >= 0 && [lsearch -exact $apart 0] >= 0}]
-  if {$two} { set want 2 }
+  set kinds {}
+  if {$mode ne {multi} && [llength $apart] == $n} { set kinds [wviewer::apart_kinds $apart] }
+  set two [expr {[llength $kinds] > 1}]
+  if {$two} { set want [llength $kinds] }
   # SUBWINDOWS (doc/claude/specs/waveform_viewer_subwindows.md §8): the run
   # plots into the TARGET subwindow, so only ITS auto strips are readied --
   # another subwindow's are an earlier run's plot (New SubWin) and are kept,
   # traces and all. With one subwindow the scope is the whole tab, as before.
   set gs [dict get [wviewer::layout_for $token] graphs]
   lassign [wviewer::sw_range $gs [wviewer::target_index $token]] f l
+  # (issue 2071: the unit the target strip reads before ASE-L's traces leave
+  # it, for the target's rule at the end: as the plot noted it before Replace
+  # emptied the strip, wviewer::target_unit_note, else as the strip reads now)
+  variable tunitnote
+  set tunit [wviewer::strip_unit [lindex $gs [wviewer::target_index $token]]]
+  if {[info exists tunitnote($token)]} { set tunit $tunitnote($token) ; unset tunitnote($token) }
   # issue 1765: ASE-L's traces leave first (no strip index moves), so the
   # strips are judged by what stays in them
   wviewer::owned_drop $token $f $l
@@ -4179,8 +4194,8 @@ proc wviewer::auto_plot_strips {token n {apart {}}} {
       # and the two strips kept are the other rows' and the phase's, the
       # target is not left on the phase's: the strip it stood on held one of
       # the other rows, and the next plot under Append would put every row
-      # on the phase's strip
-      if {$two && $tgt ne {} && $tgt == [lindex $A 1]} { set tgt [lindex $A 0] }
+      # on the phase's strip (issue 2071: nor on any strip kept but the first)
+      if {$two && $tgt ne {} && [lsearch -exact [lrange $A 1 [expr {$want - 1}]] $tgt] >= 0} { set tgt [lindex $A 0] }
     }
     if {[llength $kill]} {
       wviewer::wavehl_remap_apply $token \
@@ -4230,10 +4245,25 @@ proc wviewer::auto_plot_strips {token n {apart {}}} {
   set gs [dict get [wviewer::layout_for $token] graphs]
   lassign [wviewer::sw_range $gs $anchor] f l
   set A [wviewer::sw_auto_in $gs $f $l]
+  # issue 2071: THE TARGET IS NOT LEFT ON A UNIT'S STRIP IT DID NOT STAND ON.
+  # Where the strips change their rows (a first plot made in multi-plot mode,
+  # then single-plot mode), the strip the target stands on can become the dB
+  # strip or the phase's with nobody having chosen it, and the next plot under
+  # Append would put the rows with no unit there. The target stays on such a
+  # strip only where the strip read that unit before this plot (the user had
+  # made a dB strip or a phase strip the target); else it is the first strip.
+  if {$two && [info exists target($token)]} {
+    set ti [lsearch -exact $A [wviewer::target_index $token]]
+    if {$ti > 0 && $ti < [llength $kinds]} {
+      set tk [lindex $kinds $ti]
+      if {$tunit ne [expr {$tk eq {1} ? {deg} : ($tk eq {2} ? {dB} : {})}]} { set target($token) [lindex $A 0] }
+    }
+  }
   set out {}
   for {set i 0} {$i < $n} {incr i} {
     if {$two} {
-      lappend out [lindex $A [expr {[lindex $apart $i] eq {1} ? 1 : 0}]]
+      # (issue 2071: the strip of the signal's kind)
+      lappend out [lindex $A [lsearch -exact $kinds [lindex $apart $i]]]
     } elseif {$want == 1} {
       lappend out [lindex $A 0]
     } else {
@@ -4241,6 +4271,54 @@ proc wviewer::auto_plot_strips {token n {apart {}}} {
     }
   }
   return $out
+}
+
+# PURE (issue 2071): the kinds a batch holds, from its marks `apart` (one for
+# each signal: 0 a signal with no unit, 2 a dB signal, 1 a phase in degrees),
+# each once, IN THE ORDER THEIR STRIPS STAND IN: no unit, dB, degrees. The
+# viewer knows these two units and no other (wviewer::trace_yunit): a voltage
+# and a current are both "no unit" and share a strip. A mark that is none of
+# the three follows, in the order of its first signal.
+proc wviewer::apart_kinds {apart} {
+  set out {}
+  foreach m [concat {0 2 1} $apart] {
+    if {[lsearch -exact $apart $m] >= 0 && [lsearch -exact $out $m] < 0} { lappend out $m }
+  }
+  return $out
+}
+# issue 2071: THE UNIT THE TARGET STRIP OF `token` READS NOW, noted for the
+# next wviewer::auto_plot_strips, which takes the note. A plot under Replace
+# takes ASE-L's traces out of the strip before the strips are readied
+# (wviewer::owned_clear), and the unit goes with the rows: asked then, a dB
+# strip or a phase strip the user had made the target reads nothing.
+proc wviewer::target_unit_note {token} {
+  variable tunitnote
+  set tunitnote($token) {}
+  catch {
+    set tunitnote($token) [wviewer::strip_unit \
+      [lindex [dict get [wviewer::layout_for $token] graphs] [wviewer::target_index $token]]]
+  }
+  return $tunitnote($token)
+}
+# PURE (issue 2071): the unit the strip `G` reads: the unit its model carries
+# (an AC result's strip whose every waveform shares one: wviewer::axis_apply),
+# else the unit every one of its waveforms is in by its own text
+# (wviewer::trace_yunit): a strip of dB rows over a transient carries no unit
+# in its model and is a strip of dB rows all the same. {} for an empty strip
+# and for a strip of two kinds.
+proc wviewer::strip_unit {G} {
+  if {[catch {dict size $G}]} { return {} }
+  set u [wviewer::dget $G yunit {}]
+  if {$u ne {}} { return $u }
+  set us {}
+  foreach t [wviewer::dget $G traces {}] {
+    set e {}
+    if {![catch {dict size $t}]} { set e [wviewer::dget $t expr {}] }
+    set k [wviewer::trace_yunit $e]
+    if {[lsearch -exact $us $k] < 0} { lappend us $k }
+  }
+  if {[llength $us] == 1} { return [lindex $us 0] }
+  return {}
 }
 
 # PURE: the indices in [f,l] of `gs` whose strip carries the `auto 1` marker.
@@ -5042,6 +5120,59 @@ proc wviewer::axis_simtype {trdb {token {}}} {
   }
   if {[string tolower [string trim $x]] eq {frequency}} { return noise }
   return op
+}
+
+# ISSUE 2073 (the user's answer of 2026-12-08: "A logarithmic strip that a
+# plot makes takes the range of its own result's X"). A second results file
+# read beside the one in view, its vector plotted by name on a new strip: the
+# automatic X window of every strip is the range of BOTH files (the engine's
+# rule for strips that share their X, not changed), so the strip a plot made
+# for a noise result of 1 kHz to 100 kHz beside a transient, logarithmic
+# since issue 2024, read `-9.602 .. 5`: the spectrum in the last two of
+# fourteen decades.
+#
+# wviewer::db_xrange: the X range of the loaded database number `idx`
+# (`xschem raw info`'s numbering), `{lo hi}`: the smallest value above 0 and
+# the largest value of its first vector, its X by the engine's convention
+# (wviewer::sweep_default), over all its datasets; {} when the database
+# cannot be reached or holds no two such values. The context is the viewer's;
+# the database that was current is put back.
+proc wviewer::db_xrange {idx} {
+  if {![string is integer -strict $idx]} { return {} }
+  set cur {}
+  catch {set cur [dict get [wviewer::rawinfo_parse [xschem raw info]] cur]}
+  if {![string is integer -strict $cur] || $cur < 0} { return {} }
+  set r {}
+  catch {
+    if {$idx == $cur || [xschem raw switch $idx] == 1} {
+      set lo {}
+      set hi {}
+      foreach v [xschem raw values [lindex [split [xschem raw list] "\n"] 0] -1] {
+        if {![string is double -strict $v] || $v <= 0} { continue }
+        if {$lo eq {} || $v < $lo} { set lo $v }
+        if {$hi eq {} || $v > $hi} { set hi $v }
+      }
+      if {$lo ne {} && $hi > $lo} { set r [list $lo $hi] }
+    }
+  }
+  catch {xschem raw switch $cur}
+  return $r
+}
+# The strip model `G`, which has just taken its first trace, of the database
+# `trdb` (wviewer::add_trace's record of a database that is not the one in
+# view): where the plot's own axis for it is the logarithmic X
+# (wviewer::axis_apply has set it), no X window is stored on it and the user
+# did not set its kind, it STORES the range of that database's X, in powers
+# of ten. It then no longer follows a load (its window is its own, as a typed
+# one is). Every other strip is handed back as it is: a linear strip, a strip
+# that already holds a window, a strip whose Log X is the user's.
+proc wviewer::made_strip_own_x {G trdb} {
+  if {![string is true -strict [wviewer::dget $G logx 0]]} { return $G }
+  if {[wviewer::dget $G x1 {}] ne {} || [wviewer::dget $G x2 {}] ne {}} { return $G }
+  if {[wviewer::dget $G xkindby {}] eq {user}} { return $G }
+  set r [wviewer::db_xrange [wviewer::dget $trdb idx {}]]
+  if {[llength $r] != 2} { return $G }
+  return [dict replace $G x1 [expr {log10([lindex $r 0])}] x2 [expr {log10([lindex $r 1])}]]
 }
 
 proc wviewer::graph_props {G {active 0} {grid 1}} {
@@ -7219,17 +7350,25 @@ proc wviewer::undrawn {token} {
 # one stayed, empty). A strip the user made is never marked here.
 # Model only: the caller rebuilds, then adds the traces. Answers the strip's
 # index (`g` for an index that names no strip).
-proc wviewer::apart_site {token g} {
+#
+# ISSUE 2071 (every unit its own strip): `unit` is the unit asked for, `deg`
+# as before or `dB`, read off a strip by wviewer::strip_unit. `taken` 1 says
+# that rows of another kind of this batch land in `g`, so `g` is not this
+# kind's although it is empty; `under` is the strip the new one goes right
+# under (the strip made for the kind before, so that the dB strip stands
+# above the phase's), `g` when not given.
+proc wviewer::apart_site {token g {unit deg} {taken 0} {under {}}} {
   variable target
   set gs [dict get [wviewer::layout_for $token] graphs]
   if {![string is integer -strict $g] || $g < 0 || $g >= [llength $gs]} { return $g }
   set G [lindex $gs $g]
-  if {[wviewer::graph_is_empty $G] || [wviewer::dget $G yunit {}] eq {deg}} { return $g }
+  if {([wviewer::graph_is_empty $G] && !$taken) || [wviewer::strip_unit $G] eq $unit} { return $g }
   lassign [wviewer::sw_range $gs $g] f l
   for {set i $f} {$i <= $l && $i < [llength $gs]} {incr i} {
-    if {$i != $g && [wviewer::dget [lindex $gs $i] yunit {}] eq {deg}} { return $i }
+    if {$i != $g && [wviewer::strip_unit [lindex $gs $i]] eq $unit} { return $i }
   }
-  set at [expr {$g + 1}]
+  if {![string is integer -strict $under] || $under < $g || $under > $l} { set under $g }
+  set at [expr {$under + 1}]
   set ng [dict merge [wviewer::empty_graph] [dict create auto 1 own 1]]
   set sw [wviewer::gsw $G]
   if {$sw ne {}} { dict set ng sw $sw }
@@ -11140,6 +11279,9 @@ cannot be carried in a graph node= token (it contains whitespace or one of % \" 
   # AC axes: the decision is wviewer::axis_hint's; this only applies it.
   if {$rawok} {
     set G [wviewer::axis_apply $G $fresh [wviewer::axis_simtype $trdb $token]]
+    # issue 2073: a logarithmic strip this plot makes for a result that is
+    # not the data in view takes the range of its own result's X
+    if {$fresh && $trdb ne {}} { catch {set G [wviewer::made_strip_own_x $G $trdb]} }
   }
   wviewer::set_graphs $token [lreplace $gs $gi $gi $G]
   wviewer::regenerate $token [wviewer::view_keep $token $view]
@@ -15640,7 +15782,35 @@ proc wviewer::replace_step_mark {token} {
   if {![info exists undo_hist($token)] || ![llength $undo_hist($token)]} { return 0 }
   set top [lindex $undo_hist($token) end]
   if {[llength $top] != 2} { return 0 }
-  lset undo_hist($token) end [list [lindex $top 0] [lindex $top 1] {} replace]
+  # (issue 2072: `replace-live` where the plot's own line is in the session
+  # log, wviewer::typed_live: the same step for what `u` puts back, and an
+  # ordinary step for the log)
+  lset undo_hist($token) end [list [lindex $top 0] [lindex $top 1] {} [expr {[wviewer::typed_live] ? {replace-live} : {replace}}]]
+  return 1
+}
+# issue 2072: IS THE COMMAND BEING EVALUATED NOW A LIVE LINE OF THE SESSION
+# LOG? 1 while the Command window evaluates what was typed in it (ciw_exec
+# writes the command to the log once it has run; its capture of `puts`,
+# `::ciw_saved_puts`, is in place for exactly that time), else 0: the press of
+# the plot button, a finished run's plot and the Execute TCL dialog write no
+# line. A plot typed in the Command window is in the log, so the `u` that
+# takes it back must be a live line too, or a replay keeps the plot the
+# session took back.
+proc wviewer::typed_live {} { return [expr {[llength [info commands ::ciw_saved_puts]] ? 1 : 0}] }
+# issue 2072: mark the step just pushed as a PLOT'S step and nothing more (the
+# fourth word `plot`, which wviewer::history_step itself gives the step it
+# pushes on the other stack for a plot's step): the step of a plot under
+# Append that kept the data in view. wviewer::replace_step_kind does not run
+# on it, so `u` puts the sheet of before the plot back exactly;
+# wviewer::history_step knows it as a plot's step for the session log and for
+# the word of a press that shows nothing.
+proc wviewer::plot_step_mark {token} {
+  variable undo_hist
+  if {[wviewer::typed_live]} { return 0 }
+  if {![info exists undo_hist($token)] || ![llength $undo_hist($token)]} { return 0 }
+  set top [lindex $undo_hist($token) end]
+  if {[llength $top] != 2} { return 0 }
+  lset undo_hist($token) end [list [lindex $top 0] [lindex $top 1] {} plot]
   return 1
 }
 # PURE: the step `snap` as `u` puts it back when the strips on screen are
@@ -15672,7 +15842,7 @@ proc wviewer::replace_step_mark {token} {
 # (the mark), and not an empty strip. Its Y comes back as the step holds it.
 # The window is never taken FROM a strip whose kind the user set (issue 2027).
 proc wviewer::replace_step_kind {snap now {simtype {}}} {
-  if {[llength $snap] != 4 || [lindex $snap 3] ne {replace}} { return $snap }
+  if {[llength $snap] != 4 || [lindex $snap 3] ni {replace replace-live}} { return $snap }
   set was [lindex $snap 0]
   set out {}
   set i -1
@@ -16238,7 +16408,19 @@ proc wviewer::history_step {dir token} {
   catch {set sn_was [wviewer::seen_of [dict get [wviewer::layout_for $token] graphs] $view]}
   set sn_kind [expr {$sn_plot ? {run} : {step}}]
   wviewer::state_apply $token $snap $view
-  wviewer::log_action [list wviewer::$dir $token]
+  # issue 2072: THE `u` AND THE `U` OF A PLOT'S STEP ARE A COMMENT IN THE
+  # SESSION LOG. The plot itself is not in the log (the press of the plot
+  # button and a finished run's plot write no line), so a replay that ran
+  # `wviewer::undo` here met a sheet with no plot on it and took the EDIT
+  # before the plot back. An ordinary step's line is as it was.
+  # ONLY WHERE THE PLOT IS NOT IN THE LOG: a plot typed in the Command window
+  # is a live line there, its step carries no plot's word (`replace-live`, or
+  # none: wviewer::typed_live), and its `u` and `U` are the live lines.
+  if {$sn_plot} {
+    wviewer::log_action "# wviewer::$dir $token: a plot of ASE-L's rows is [expr {$dir eq {undo} ? {taken back; the plot is not in this log, so a replay takes nothing back for it} : {brought back; the plot is not in this log, so a replay brings nothing back for it}}]"
+  } else {
+    wviewer::log_action [list wviewer::$dir $token]
+  }
   # A PRESS THAT SHOWS NOTHING SAYS SO in the viewer's status line (issue
   # 1971, the user's answer of 2026-12-07: "A word in the status line at a
   # press that shows nothing. The count of presses stays as it is."): the

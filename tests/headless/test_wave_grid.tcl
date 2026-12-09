@@ -1440,7 +1440,9 @@ set gzr_borrow {wviewer::signal_list_all wviewer::trace_cursor_value wviewer::ra
                 ase::cosim_db_inventory ase::optexport_datasets
                 calc::wave_dest calc::wave_dest_drop calc::wave_dest_restore
                 calc::aq_run calc::aq_restore calc::et_run
-                wviewer::held_sweep}
+                wviewer::held_sweep wviewer::db_xrange}
+# (wviewer::db_xrange, issue 2073: it reads the X range of a loaded database
+# by its number and puts the current one back)
 # (wviewer::held_sweep, issue 1780: it unloads the kept copies of earlier
 # results that no trace names any more and puts the current database back when
 # the unload moved it)

@@ -356,8 +356,10 @@ if {$GUI} {
         check "NX4 a noise result loaded beside the transient in view, its vector plotted by name on a fresh strip: that strip is logarithmic, the transient's strip linear (the record a name search answers carries no vector names: the database is looked up by its index)" \
             [list $rr $r [nx_cur $key] [nx_logs $key] [lmap G [nx_gs $key] {lmap t [wviewer::dget $G traces {}] {wviewer::dget $t sim_type -}}]] \
             {1 {} tran {0 1} {- noise}}
-        check "NX4 ...and the window DRAWN on that strip is the range of BOTH files, as every automatic strip's is once a second file is read beside the one in view (an older rule, not changed: issue 2024, Limits): from the transient's first step (10^-9.602 s) to the noise sweep's end (10^6 Hz), the spectrum in its last six decades" \
-            [list [nx_x $key 1] [nx_stored $key 1]] {{-9.602 6} {{} {}}}
+        ## (issue 2073: the strip takes the range of its own result's X and
+        ## stores it; it showed the range of both files, -9.602 .. 6)
+        check "NX4 ...and the window DRAWN on that strip is the sweep of its own result, 1 Hz to 1 MHz, which the strip stores (issue 2073); the transient's strip beside it stores none: it is automatic and reads the range of both files, as every automatic strip does once a second file is read (the older rule, not changed)" \
+            [list [nx_x $key 1] [lmap v [nx_stored $key 1] {format %.4g $v}] [nx_stored $key 0]] {{0 6} {0 6} {{} {}}}
         check "NX4 no background error (the second database)" $::nx_bg {}
         catch {wviewer::close $key}
         catch {ase::session_close $key}

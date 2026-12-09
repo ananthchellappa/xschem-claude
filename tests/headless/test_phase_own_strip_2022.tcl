@@ -84,9 +84,10 @@ proc os_close {key} {
 }
 
 group OS1 {
-    check "OS1 a phase column, in every spelling the viewer is handed, and the Calculator's unwrapped phase stand apart; a signal, a dB row and what is computed FROM a phase do not" \
+    ## (issue 2071: a dB row has a mark of its own, 2, and its own strip)
+    check "OS1 a phase column, in every spelling the viewer is handed, and the Calculator's unwrapped phase stand apart with the mark 1; a signal and what is computed FROM a phase do not; a dB row has the mark of its own kind" \
         [pcall ase::ui::plot_apart {v(lp) ph(lp) {ph(lp) dup() -180 == 360 * + cph()} {v(lp) abs() db20()} {ph(lp) deriv()} lp}] \
-        {0 1 1 0 0 0}
+        {0 1 1 2 0 0}
     check "OS1 no row to plot: no mark" [pcall ase::ui::plot_apart {}] {}
 }
 
@@ -449,8 +450,10 @@ if {$GUI} {
         pcall ase::session_update $key [dict replace [ase::session_state $key] outputs [list $R_DBL $R_PH]]
         rw_plot $key
         set s [os_strips $key]
-        check "OS22 a transient in view, the user's strip on Log X with X 1e-4 .. 1e-3 typed; the session then plots its AC analysis under Append: the strip made for the phase shows the AC sweep on a logarithmic X (never the decades typed in seconds on the user's strip), and the user's strip keeps what was typed" \
-            [list $a $t [rw_cur $key] [lrange $s 1 2]] {1 ok ac {{phlp 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 1 {-4 -3} user {-4 -3} {0 0}}}}
+        ## (issue 2071: the dB row of the plot gets a strip of its own too, above
+        ## the phase's; the user's strip is one further down)
+        check "OS22 a transient in view, the user's strip on Log X with X 1e-4 .. 1e-3 typed; the session then plots its AC analysis under Append: the strips made for the dB row and for the phase show the AC sweep on a logarithmic X (never the decades typed in seconds on the user's strip), and the user's strip keeps what was typed" \
+            [list $a $t [rw_cur $key] [lrange $s 1 3]] {1 ok ac {{dbl 1 {2 3.301} - {{} {}} {1 1}} {phlp 1 {2 3.301} - {{} {}} {1 1}} {v(sq) 1 {-4 -3} user {-4 -3} {0 0}}}}
         pcall ase::ui::set_plot_dest $key replace
         os_close $key
     }

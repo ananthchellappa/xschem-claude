@@ -2348,10 +2348,68 @@ startup_quiz::add wv-phase-row-gets-its-own-strip {
        under the target strip.}
   proof {[P_proc ::ase::ui::plot_apart]
          && [P_body ::ase::ui::auto_plot {wviewer::auto_plot_strips $key [llength $rows] [ase::ui::plot_apart $exs $key]}]
-         && [P_body ::wviewer::auto_plot_strips {if {$two} { set want 2 }}]
+         && [P_body ::wviewer::auto_plot_strips {if {$two} { set want [llength $kinds] }}]
          && [P_body ::ase::ui::auto_plot {ase::ui::plot_apart_append $key $gis [ase::ui::plot_apart $exs $key]}]
          && [P_proc ::wviewer::apart_site]
          && [ase::ui::plot_apart {v(out) ph(out)}] eq {0 1}}
+}
+# issue 2071: every unit its own strip in single-plot mode.
+startup_quiz::add wv-every-unit-its-own-strip {
+  type mc  kind howto  topic {Waveform viewer strips}
+  q   {An AC bench plots two voltages, a row db(vf(out)) and a phase row, with the
+       Waveform Viewer in single-plot mode. How many strips does the plot make?}
+  a   {{Three: the voltages, the dB row under them, the phase last}
+       {One: single-plot mode puts every row on one strip}
+       {Two: the dB row shares the strip of the voltages}
+       {Four: one for each row}}
+  ok  0
+  why {Two kinds on one axis flatten each other, so in single-plot mode the plot of
+       ASE-L's rows gives every unit the viewer knows a strip of its own: the rows
+       with no unit (voltages and currents), the dB rows, and the phases in degrees,
+       in that order, as a Bode plot stands. Rows of one kind share their strip; a
+       bench of one kind is one strip. Multi-plot mode still gives every row its
+       strip.}
+  proof {[P_proc ::wviewer::apart_kinds] && [P_proc ::wviewer::strip_unit]
+         && [wviewer::apart_kinds {0 1 2 0}] eq {0 2 1}
+         && [ase::ui::plot_apart {v(out) {v(out) db20()} ph(out)}] eq {0 2 1}
+         && [P_body ::wviewer::auto_plot_strips {lappend out [lindex $A [lsearch -exact $kinds [lindex $apart $i]]]}]}
+}
+# issue 2072: a plot under the destination Append is an undo step.
+startup_quiz::add wv-append-plot-is-an-undo-step {
+  type tf  kind myth  topic {Plot destinations}
+  q   {After a plot of ASE-L's rows under the destination Append, u in the Waveforms
+       window cannot take just the appended rows back.}
+  ok  false
+  why {A plot under Append is an undo step of its own, as a plot under Replace is: u
+       takes off the rows it added, and a strip it made for them, and nothing done
+       before it; U brings them back. Where the plot kept the same analysis in view,
+       the strips come back on the windows they drew before it, a wheel zoom included;
+       after a plot that brought another analysis into view their X follows the data
+       in view.}
+  proof {[P_body ::ase::ui::auto_plot {append    { catch {set ut2072 [wviewer::plot_undo_open $key]} }}]
+         && [P_body ::ase::ui::auto_plot {wviewer::plot_undo_close $key $ut2072}]
+         && [P_body ::ase::ui::auto_plot {wviewer::plot_step_mark $key}]
+         && [P_proc ::wviewer::plot_step_mark]
+         && [P_proc ::wviewer::plot_undo_open] && [P_proc ::wviewer::plot_undo_close]}
+}
+# issue 2073: a logarithmic strip made for a second results file shows that file's X.
+startup_quiz::add wv-log-strip-of-a-second-file-shows-its-own-range {
+  type mc  kind howto  topic {Waveform viewer X axis}
+  q   {A transient is in view in the Waveform Viewer. You read a noise results file of
+       1 kHz to 100 kHz beside it and plot its spectrum by name on a new strip. Which X
+       window does that strip come up with?}
+  a   {{The sweep of the noise file, 1 kHz to 100 kHz, on a logarithmic X}
+       {The range of both files, from the transient's first time step to 100 kHz}
+       {The transient's time axis}
+       {0 to 100 kHz on a linear X}}
+  ok  0
+  why {A logarithmic strip that a plot makes for a result that is not the one in view
+       takes the range of its own result's X and stores it, as a typed range is
+       stored. The automatic strips still show the range of both files once a second
+       file is read; Graph > Axes... types another range.}
+  proof {[P_proc ::wviewer::made_strip_own_x] && [P_proc ::wviewer::db_xrange]
+         && [P_body ::wviewer::add_trace {catch {set G [wviewer::made_strip_own_x $G $trdb]}}]
+         && [wviewer::made_strip_own_x {traces {} logx 0 x1 {} x2 {}} {idx 0}] eq {traces {} logx 0 x1 {} x2 {}}}
 }
 # issue 2020: the legend's name of a row with no name.
 startup_quiz::add wv-row-with-no-name-shows-its-expression {
@@ -3284,20 +3342,21 @@ startup_quiz::add ase-out-left-out-named {
 startup_quiz::add ase-out-refused-row-says-what-to-write {
   type mc  kind howto  topic {ASE-L plot refusals}
   q   {After a run the Command window says of an ASE-L output row: cannot auto-plot
-       ... unknown token '@m.xm1.<model>[id]' ...; the results hold it as
-       'i(@m.xm1.<model>[id])', a plain current. What plots it?}
-  a   {{Add i(@m.xm1.<model>[id]) in the Saves tab with Plot ticked; keep the refused row, its Plot unticked}
-       {Write i(@m.xm1.<model>[id]) in the refused row of the Measures tab}
-       {Press Ctrl-R in the Waveform Viewer}
-       {Nothing: the current of a device cannot be plotted}}
+       'gain15' (gain): unknown token 'gain' ...; 'gain' names no vector of the
+       results. What plots the row?}
+  a   {{Its formula written in place of the name: double-click the row in the Measures tab}
+       {Its Save ticked, and a run}
+       {Ctrl-R in the Waveform Viewer}
+       {Nothing: a row of the Measures tab is never plotted}}
   ok  0
-  why {The simulator writes a device's current into the results as i(@device[id]); a
-       save line names it @device[id]. A plain current belongs in the Saves tab, not in
-       Measures; the refused row stays, with its Save: its save line brings the
-       current. The line for a ticked row the viewer refuses ends with what the row
-       needs: for a net not in the results, Save and a run; for a bare name, its
-       formula.}
+  why {A bare name such as gain is a value that a script of another bench computed (a
+       let of a .control block); this run wrote no such vector, so the row needs the
+       formula itself, or its Plot unticked. The line for a refused row ends with what
+       the row needs: for a net not in the results, Save and a run. A row that is a
+       device's current alone, @device[id], needs nothing: it is drawn from the
+       results' i(@device[id]).}
   proof {[P_proc ::ase::ui::plot_unknown_words] && [P_proc ::ase::ui::plot_unknown_vars]
+         && [P_proc ::ase::ui::plot_params]
          && [P_body ::ase::ui::auto_plot {ase::ui::plot_unknown_vars $key $pf}]
          && [string match {the results hold it as 'i(@m.xm1?id?)', a plain current: add that in the Saves tab with Plot ticked (right-click there, Add*); keep this row and its Save, and untick its Plot} [ase::ui::plot_unknown_words {@m.xm1[id]} [dict create {i(@m.xm1[id])} {i(@m.xm1[id])}] 1]]
          && [ase::ui::plot_unknown_words {@m.xm1[id]} [dict create {i(@m.xm1[id])} {i(@m.xm1[id])}] 1 measures 0 0] eq {the results hold it as 'i(@m.xm1[id])': write that in the row (double-click it in the Measures tab)}
@@ -3305,6 +3364,25 @@ startup_quiz::add ase-out-refused-row-says-what-to-write {
          && [lindex [ase::output_admit saves {i(@m.xm1[id])}] 0] eq {ok}
          && [ase::ui::plot_unknown_words v(c) [dict create v(a) v(a)] 0] eq {'v(c)' is not in the results of this run: tick the row's Save and run again}
          && [string match {'gain' names no vector of the results*write the row's formula instead (double-click it in the Measures tab), or untick its Plot} [ase::ui::plot_unknown_words gain [dict create v(a) v(a)] 0]]}
+}
+# issue 2074: a row that is a device's parameter is drawn from the results' i(...).
+startup_quiz::add ase-out-device-current-row-plots-as-saved {
+  type tf  kind myth  topic {ASE-L plot refusals}
+  q   {An ASE-L output row that names a transistor's current as a save line spells it,
+       @m.xm1.<model>[id], cannot be plotted, because the results file holds it as
+       i(@m.xm1.<model>[id]).}
+  ok  false
+  why {The plot hands such a row to the Waveform Viewer under the results' own name
+       for it, i(@m.xm1.<model>[id]), as the Calculator reads it, and one line in the
+       Command window says which spelling it plotted. The row keeps your text. This
+       holds for a row that is the name alone; a formula over the current is told the
+       spelling to write, it(@m.xm1.<model>[id]) over a transient.}
+  proof {[P_proc ::ase::ui::plot_param_name] && [P_proc ::ase::ui::plot_params]
+         && [P_body ::ase::ui::auto_plot {catch {set exs [ase::ui::plot_params $key $exs]}}]
+         && [P_body ::ase::ui::plot_param_name {xschem raw index "i($ex)"}]
+         && [P_body ::calc::et_resolve {xschem raw index "i($tok)"}]
+         && [ase::ui::plot_params_line {{@m.xm1[id]} {i(@m.xm1[id])}}] eq {ase: plotting the row '@m.xm1[id]' as 'i(@m.xm1[id])', the results' own name for it}
+         && [ase::ui::plot_param_name {v(a)}] eq {}}
 }
 # issue 2020: the Value cell of a ticked row that the plot gave no curve.
 startup_quiz::add ase-out-value-cell-no-curve {

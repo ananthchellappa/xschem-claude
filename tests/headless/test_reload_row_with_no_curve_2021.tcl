@@ -262,7 +262,8 @@ if {$GUI} {
         set key [rw_session rn9 [list $R_LP $R_DB] $::RW_AC]
         set top [rw_window $key]
         rw_finished $key
-        check "RN9 fixture: a dB row with no name, drawn" [list [rw_legend $key] [rw_cell $key db(vf(lp))]] {{{lp db(vf(lp))}} wave}
+        ## (issue 2071: the dB row on a strip of its own)
+        check "RN9 fixture: a dB row with no name, drawn" [list [rw_legend $key] [rw_cell $key db(vf(lp))]] {{lp db(vf(lp))} wave}
         rw_select $key $::rw_raw tran lastrun
         rw_hush
         rw_key $key <Control-Key-r>
@@ -446,6 +447,9 @@ if {$GUI} {
         rw_key $key <Control-Key-r>
         xschem new_schematic switch [rw_drw $key]
         set x1 [list [format %.4g [xschem getprop rect 2 1 x1]] [format %.4g [xschem getprop rect 2 1 x2]]]
+        ## (issue 2071: the dB row and the phase stand on a strip each; the
+        ## row `on`, which the AC result cannot draw, gets no strip: its
+        ## refusal is said on the dB strip)
         check "RN19 the AC plot again (the phase on its own strip), the noise result selected, Ctrl-R: the phase's line names the analysis the row was written for and what brings the curve back at this door (it said `the result in view holds no 'ph(lp)'`); its strip stays, on the logarithmic X of the noise sweep, 1 Hz to 1 MHz" \
             [list [rw_cur $key] [rw_legend $key] [rw_logs $key] $x1 [rw_said {ase: no curve after the reload for 'phlp'*}] [rw_cell $key phlp]] \
             [list noise {dbl phlp} {1 1} {0 6} [list "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; it draws again when the viewer shows an AC analysis: Results > Select of a result that holds one, then Ctrl-R"] {no curve}]

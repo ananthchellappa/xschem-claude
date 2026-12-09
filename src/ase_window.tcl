@@ -24829,6 +24829,9 @@ proc ase::ui::row_owns {row tex label own} {
     catch {set rowtext($e) [ase::ui::plot_map_expr $e]}
   }
   set m $rowtext($e)
+  ## issue 2074: a row that is a device's parameter is drawn under the
+  ## results' own name for it, `i(<the row's text>)` (ase::ui::plot_params)
+  if {$m ne $tex && [regexp {^@\S+\[\S+\]$} $m] && [string equal -nocase "i($m)" $tex]} { set m $tex }
   if {$m eq {} || $m ne $tex} { return 0 }
   set nm [ase::state_get $row name]
   set legal [regexp {^[A-Za-z_][A-Za-z0-9_]*$} $nm]
@@ -25026,6 +25029,80 @@ proc ase::ui::mags_lines {rows {each 4}} {
   return $out
 }
 
+# ISSUE 2074: THE HAND-OVER OF A ROW THAT IS A DEVICE'S PARAMETER (the user's
+# answer of 2026-12-08: "Build the hand-over step: a row `@device[parameter]`
+# is drawn from the results' `i(@device[parameter])`"). A row can name a
+# transistor's current as a save line spells it, `@m.x4.xm1.<model>[id]`; the
+# run saves it and the results hold it under the simulator's name for a
+# current, `i(@m.x4.xm1.<model>[id])`. The Calculator reads such a row
+# (calc::et_resolve: a bare `@...` name the data does not know, whose `i(...)`
+# spelling it does, is read through that spelling); the viewer had no such
+# step, refused the row at every run, and the bench `sky130_oscillator` of the
+# tree got two lines at every plot.
+#
+# ase::ui::plot_param_name: the results' own name for the row text `ex`, or {}.
+# Asked of the data that is CURRENT (the caller borrows the viewer's context),
+# by the Calculator's two questions to the engine, so the two agree: `ex` is
+# ONE name of the form `@device[parameter]`, the data does not answer it, and
+# it answers `i(<ex>)`. The name is given as the results spell it.
+# Only a row that is the name alone: a formula over it keeps the line of
+# issue 2023, which names the spelling to write.
+proc ase::ui::plot_param_name {ex} {
+  set ex [string trim $ex]
+  if {![regexp {^@\S+\[\S+\]$} $ex]} { return {} }
+  set k -1
+  catch {set k [xschem raw index $ex]}
+  if {$k ne {-1}} { return {} }
+  set k2 -1
+  catch {set k2 [xschem raw index "i($ex)"]}
+  if {![string is integer -strict $k2] || $k2 < 0} { return {} }
+  set nm {}
+  catch {set nm [lindex [split [xschem raw list] "\n"] $k2]}
+  if {![string equal -nocase $nm "i($ex)"]} { set nm "i($ex)" }
+  return $nm
+}
+# PURE: the one line that says which spelling was plotted, for `pairs`
+# ({row-text results-name ...}, each row text once); {} for none. NO FLOOD:
+# one line for all the rows of a plot, the first four named and the rest
+# counted.
+proc ase::ui::plot_params_line {pairs} {
+  set n [expr {[llength $pairs] / 2}]
+  if {$n < 1} { return {} }
+  set names {}
+  foreach {ex nm} [lrange $pairs 0 7] { lappend names "'$ex' as '$nm'" }
+  set more [expr {$n > 4 ? " and [expr {$n - 4}] more" : {}}]
+  if {$n == 1} {
+    return "ase: plotting the row [lindex $names 0], the results' own name for it"
+  }
+  return "ase: plotting $n rows under the results' own names for them: [join $names {, }]$more"
+}
+# The texts `exs` a plot of the session `key` hands the viewer, each row that
+# is such a name replaced by the results' own (ase::ui::plot_param_name, asked
+# on a loan of the viewer's context, as ase::ui::plot_unknown_vars reads the
+# vectors), and the line said (tag `note`). The list keeps its length; the
+# session's rows are not rewritten (the rule of ase::ui::repair_currents: the
+# row keeps the user's text, the waveform says what is drawn). No Tk.
+proc ase::ui::plot_params {key exs} {
+  if {[lsearch -glob $exs {@*}] < 0} { return $exs }
+  set out {}
+  set pairs {}
+  set t [wviewer::enter_ctx $key]
+  if {![lindex $t 0]} { return $exs }
+  catch {
+    foreach ex $exs {
+      set nm [ase::ui::plot_param_name $ex]
+      if {$nm eq {}} { lappend out $ex ; continue }
+      lappend out $nm
+      if {[lsearch -exact $pairs [string trim $ex]] < 0} { lappend pairs [string trim $ex] $nm }
+    }
+  }
+  wviewer::leave_ctx $key $t
+  if {[llength $out] != [llength $exs]} { return $exs }
+  set line [ase::ui::plot_params_line $pairs]
+  if {$line ne {}} { catch {::ase::echo $line note} }
+  return $out
+}
+
 # issue 2022: WHICH ROWS OF A PLOT STAND APART IN SINGLE-PLOT MODE: one 0 or 1
 # for each text the viewer is handed, 1 for a phase (the viewer's own rule of
 # what reads `deg`, wviewer::trace_yunit). A phase in degrees and a magnitude
@@ -25035,18 +25112,43 @@ proc ase::ui::mags_lines {rows {each 4}} {
 # key the viewer is asked whether the data in view can draw the text
 # (wviewer::drawable): a phase it cannot draw is not marked, so that no strip
 # is readied for a row the viewer is about to refuse (it stayed, empty).
+#
+# ISSUE 2071 (the user's answer of 2026-12-08: "Every unit its own strip in
+# single-plot mode"): a dB row is marked too, with 2, by the same rule of the
+# viewer (what reads `dB`). The marks are the kinds wviewer::apart_kinds puts
+# in the order of their strips: 0 (no unit), 2 (dB), 1 (degrees).
 proc ase::ui::plot_apart {exs {key {}}} {
   set out {}
   foreach ex $exs {
     set u {}
     catch {set u [wviewer::trace_yunit $ex]}
-    set m [expr {$u eq {deg} ? 1 : 0}]
+    set m [expr {$u eq {deg} ? 1 : ($u eq {dB} ? 2 : 0)}]
     if {$m && $key ne {}} {
       set can 1
       catch {set can [wviewer::drawable $key $ex]}
       if {$can eq {0}} { set m 0 }
     }
     lappend out $m
+  }
+  ## issue 2071: NO STRIP IS READIED FOR ROWS THE VIEWER IS ABOUT TO REFUSE.
+  ## Where the batch is of several kinds and NO row with no unit can be drawn
+  ## (a bare name the results lack beside a dB row and a phase), those rows
+  ## take the mark of the first kind that is drawn: they are refused on its
+  ## strip with their line, and no empty strip stands above the others. The
+  ## viewer is asked row by row until one can be drawn (one question where
+  ## the first signal is in the results).
+  if {$key ne {} && [lsearch -exact $out 0] >= 0 && [llength [lsort -unique $out]] > 1} {
+    set can 0
+    foreach ex $exs m $out {
+      if {$m ne {0}} { continue }
+      set c 1
+      catch {set c [wviewer::drawable $key $ex]}
+      if {$c ne {0}} { set can 1 ; break }
+    }
+    if {!$can} {
+      set to [lindex [wviewer::apart_kinds [lsearch -all -inline -not -exact $out 0]] 0]
+      set out [lmap m $out {expr {$m eq {0} ? $to : $m}}]
+    }
   }
   return $out
 }
@@ -25060,14 +25162,38 @@ proc ase::ui::plot_apart {exs {key {}}} {
 # (the phase's strip of an earlier plot), else a new strip right under it. The
 # other rows land where the viewer said, as before. Multi-plot mode, and a
 # batch with no phase, are the viewer's answer untouched. No Tk.
+#
+# ISSUE 2071 (every unit its own strip): the dB rows (mark 2) go to a strip
+# that reads `dB` by the same three steps, and where both a dB strip and a
+# phase strip are made the dB strip stands above the phase's. The rows with
+# no unit land where the viewer said, the strip the user named, whatever it
+# reads; a strip that is empty is theirs when the batch holds any, else the
+# first kind's that asks.
 proc ase::ui::plot_apart_append {key gis apart} {
-  if {[llength $apart] != [llength $gis] || [lsearch -exact $apart 1] < 0} { return $gis }
+  if {[llength $apart] != [llength $gis]} { return $gis }
+  set kinds [wviewer::apart_kinds $apart]
+  if {![llength $kinds] || $kinds eq {0}} { return $gis }
   if {[wviewer::plot_mode $key] eq {multi}} { return $gis }
-  set g [lindex $gis [lsearch -exact $apart 1]]
-  set site [wviewer::apart_site $key $g]
-  if {$site eq $g} { return $gis }
+  set site [dict create]
+  set taken [expr {[lsearch -exact $kinds 0] >= 0}]
+  set under {}
+  foreach {m unit} {2 dB 1 deg} {
+    set k [lsearch -exact $apart $m]
+    if {$k < 0} { continue }
+    set g [lindex $gis $k]
+    set n0 [llength [dict get [wviewer::layout_for $key] graphs]]
+    set s [wviewer::apart_site $key $g $unit $taken $under]
+    if {[llength [dict get [wviewer::layout_for $key] graphs]] > $n0} {
+      # a strip was made at `s`: the strips answered before that stood there
+      # or further down are one further down
+      dict for {km sv} $site { if {$sv >= $s} { dict set site $km [expr {$sv + 1}] } }
+      set under $s
+    }
+    if {$s eq $g} { set taken 1 }
+    dict set site $m $s
+  }
   set out {}
-  foreach gi $gis a $apart { lappend out [expr {$a eq {1} ? $site : $gi}] }
+  foreach gi $gis a $apart { lappend out [expr {[dict exists $site $a] ? [dict get $site $a] : $gi}] }
   return $out
 }
 
@@ -25667,6 +25793,10 @@ proc ase::ui::auto_plot {key {why user}} {
   # the run they show; `~` puts every kept trace back on the result.
   set vcds [ase::last_vcdfiles $key]
   if {$pf ne {}} { set vcds {} }
+  ## issue 2072: the analysis in view before this plot's load, for the mark of
+  ## the step a plot under Append takes (where that step is closed, below)
+  set was2072 {}
+  if {$dest eq {append}} { catch {set was2072 [wviewer::dget [wviewer::attach_db_of $key] type {}]} }
   if {$run} {
     if {$dest eq {replace}} { wviewer::hold_manual $key $rf $sim_t $vcds }
     # issue 1780, the seventeenth choice as ruled ("Yes, they move"): under the
@@ -25761,10 +25891,19 @@ proc ase::ui::auto_plot {key {why user}} {
   if {$dest eq {replace}} { set view [wviewer::recs_owned_plain $view {*}$vsw] }
   # R-OUT15: the destination's window half. A viewer this press opened is one
   # empty tab, which IS a new window and a new subwindow already.
+  ## (issue 2071: under Replace the unit the target strip reads is noted
+  ## before its rows leave, for wviewer::auto_plot_strips' rule of the target)
+  ## issue 2072 (the user's answer of 2026-12-08: "A plot under Append is an
+  ## undo step of its own"): the step is taken here, before the rows and a
+  ## strip made for them land, where Replace takes its own
+  ## (wviewer::owned_clear); it is closed once the rows are in, below
+  set ut2072 {}
+  if {$dest eq {replace}} { catch {wviewer::target_unit_note $key} }
   switch -exact -- $dest {
     newtab    { if {$wasup} { wviewer::new_tab $key } }
     newsubwin { if {$wasup} { wviewer::new_subwin $key } }
     replace   { wviewer::owned_clear $key }
+    append    { catch {set ut2072 [wviewer::plot_undo_open $key]} }
   }
   # casemode item 12: map every row FIRST, then repair the batch in ONE pass —
   # wviewer::repair_currents reads the whole database inventory per call, so a
@@ -25774,6 +25913,9 @@ proc ase::ui::auto_plot {key {why user}} {
   set exs {}
   foreach o $rows { lappend exs [ase::ui::plot_map_expr [ase::state_get $o expr]] }
   set exs [ase::ui::repair_currents $key $exs]
+  ## issue 2074: a row that IS a device's parameter as a save line spells it
+  ## is handed over under the results' own name for it (ase::ui::plot_params)
+  catch {set exs [ase::ui::plot_params $key $exs]}
   if {$dest eq {append}} {
     # the viewer's own append rule, in the target subwindow; ASE's batch may
     # land in an auto strip (autook)
@@ -25844,6 +25986,31 @@ proc ase::ui::auto_plot {key {why user}} {
     if {$err eq {}} { dict set plt_ [ase::ui::output_result_key $o] $ex }
   }
   catch {ase::ui::nocurve_note $key $nocv_}
+  ## issue 2072: the rows are in: the step of a plot under Append stands when
+  ## the plot changed something (wviewer::plot_undo_close gives it back when
+  ## every row was refused and no strip was made). Closed here, right after
+  ## the rows, so that nothing further down can end the plot with the step
+  ## left open.
+  ## WHICH STEP IT IS. A plot that KEPT the data in view (the analysis in view
+  ## is the one of before the load) leaves a step that `u` puts back exactly:
+  ## the strips, their rows and every window they drew, a zoom nobody typed
+  ## among them. It is only named a plot's step (wviewer::plot_step_mark: for
+  ## the session log's comment and the word of a press that shows nothing).
+  ## A plot that put ANOTHER ANALYSIS in view leaves the step of a run's plot,
+  ## as Replace's is (wviewer::replace_step_mark): `u` then puts no strip back
+  ## on the X axis of the analysis that is no longer in view
+  ## (wviewer::replace_step_kind).
+  if {$ut2072 ne {}} {
+    catch {
+      if {[wviewer::plot_undo_close $key $ut2072]} {
+        if {$was2072 ni {{} <NULL>} && $was2072 ne [wviewer::dget [wviewer::attach_db_of $key] type {}]} {
+          wviewer::replace_step_mark $key
+        } else {
+          wviewer::plot_step_mark $key
+        }
+      }
+    }
+  }
   ## issue 2019: the rows drawn that add or subtract two AC signals are said,
   ## once per plot (ase::ui::mags_lines)
   set drawn_ {}
