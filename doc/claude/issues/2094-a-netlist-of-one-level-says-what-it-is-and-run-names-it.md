@@ -90,7 +90,14 @@ directory of its own is that very file. The file did not say what it was, so no 
   its FAILED end ONE sentence, this one, at every place: over the status bar, in the Command
   window, on the schematic window's status line, and in the block at the end of the
   Simulation Log (such a file is not the design's netlist; what the whole netlist lacks is
-  said again when `Netlist and Run` has written it).
+  said again when `Netlist and Run` has written it). The same holds for a comment of issue
+  2092 (a device written with `?` for a value: driven, rows `JXY-J1` to `JXY-J6`) and, by
+  the same reader of the file, of issue 2012; a comment of issue 2091 (a block's definition
+  left out) is never in such a file, which writes no definitions. At the
+  netlist's own doors (the key, the command, the menu bar's `Netlist`, `Netlist and Run`)
+  nothing of this issue is said: the sentence there is the netlist's own (issue 1989's road).
+  The Campaign form's note, the Campaign Results line and the export say issue 1989's words
+  whatever the run did.
 
 ## Rows
 
@@ -104,6 +111,18 @@ title in both). With a display, in the session window: `Run` after the key (the 
 and wrapped, the Simulation Log, the Command window, the status word), the cure, a second
 session window, a session with a run directory of its own, a file the simulator takes
 (nothing said), `Run` pressed twice (said once per run).
+
+The join with issues 2091 and 2092 (rows `JXY-J1` to `JXY-J6` of the same suite; the receipt
+is `doc/claude/left_1915_batch/receipts/R10-JOIN-JX.md`): a sheet with a block AND a device
+whose value is a script that fails. One level: this issue's comment at line 2, issue 2092's
+above the device's line, and which sentence each form of the session's question answers
+beside a run that failed and beside one that did not (J1); the whole netlist (J2); the key
+and the command (J3a); a block whose symbol's format has a stray brace (J4). With a display:
+`Netlist and Run`, the key, `Run` and `Run` again (the line over the bar while the run goes
+on, the Command window, both blocks of the Simulation Log, the schematic window's status
+line), a change of status, a second session window, the cure (J3b); the schematic window's
+status line at the menu bar's `Netlist` after the failed `Run` (J5); a file of one level
+that is complete and holds a `?` (J6, as built).
 
 ## Limits
 
@@ -127,6 +146,13 @@ session window, a session with a run directory of its own, a file the simulator 
   its cure as a condition; the simulator's own first error line stands beside it in the
   Command window. A run that was stopped is no failure and says nothing (`Status: Stopped`,
   no line: driven by the second reader).
+- **A file of one level that is complete and holds a device written with `?`** (issue 2092):
+  the simulator stops at the device (both simulators: `unknown parameter (?)`), and the
+  failed end says this sentence alone, whose cure is said as a condition that is not this
+  run's. Issue 2092's sentence, which names the device, is said at that run's start (the
+  Command window, the first lines of the Simulation Log), and `Netlist and Run` says it at
+  the netlist and over the bar (row `JXY-J6`, as built; an open card of the join's receipt
+  asks whether the failed end should say both).
 - **"A run that failed" is the result in view, which may be older than the key.** The whole
   netlist's run fails for another reason (red `Error`, no sentence); then the key. A session
   window opened now, which never ran, reads `Status: Ready` with the sentence over it, and

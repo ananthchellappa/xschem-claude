@@ -10,6 +10,11 @@
 ## in the Command window. The whole netlist, a netlist of one level of a sheet with no
 ## block, and a netlist of one level in another format are as they were.
 ##
+## THE JOIN WITH ITEM X (issues 2091, 2092; the tenth round's join J_XY): rows JXY-J1 to
+## JXY-J6 read a sheet that holds a block AND something item X says (a device whose value
+## is written as ?, a block whose definition is left out): which item's sentence each door
+## says, never both at one place, never none where the file lacks something.
+##
 ## The rows read what a designer reads: the netlist's FILE, the line over the session
 ## window's status bar (in view, wrapped), the status word and its colour, the Simulation
 ## Log's text, what the Command window was told. Scratch sheets only; nothing of the tree
@@ -112,8 +117,17 @@ for a in "$@"; do
   if [ -f "$a" ]; then deck="$a"; fi
 done
 [ -z "$deck" ] && exit 0
+# (row JXY-J3b reads the session window WHILE a run goes on: the run waits for as long as
+# this file is there, a bounded number of short sleeps at the most)
+n=0
+while [ -f @HOLD@ ] && [ $n -lt 100 ]; do sleep 0.1; n=`expr $n + 1`; done
 if grep -qi '^x1 ' "$deck" && ! grep -qi '^\.subckt mblk' "$deck"; then
   echo "Error: unknown subckt: x1 in 0 mblk"
+  exit 1
+fi
+# (the join with item X: ...and on a device written with ? for its value, as ngspice does)
+if grep -q '^[Rr][^ ]* .* ?$' "$deck"; then
+  echo "Error: unknown parameter (?)"
   exit 1
 fi
 out=`grep -E '^[ 	]*write[ 	]' "$deck" | head -1 | sed -e 's/^[ 	]*write[ 	][ 	]*//' -e 's/[ 	]*$//'`
@@ -121,15 +135,17 @@ if [ -n "$out" ]; then cat @RAW@ >> "$out"; fi
 echo OL2094-STUB-RAN
 exit 0
 }
-t_wr [file join $BIN standin] [string map [list @RAW@ $RAWF] $STUB] 0755
+set HOLD [file join $scratch hold.run]
+t_wr [file join $BIN standin] [string map [list @RAW@ $RAWF @HOLD@ $HOLD] $STUB] 0755
 catch {ase::sim_register ol2094 [file join $BIN standin]}
 catch {ase::sim_select ol2094}
 
 ## ── THE SHEETS: a bench with one block; a sheet with no block; a block that is not
 ##    netlisted (spice_ignore on the instance); a block that is a primitive ───────────
 set glib [file join $scratch glib]
-foreach c {bench plain ign prim incl} { file mkdir [file join $glib $c schematic] }
+foreach c {bench plain ign prim incl joinb joinc} { file mkdir [file join $glib $c schematic] }
 file mkdir [file join $glib mblk schematic] [file join $glib mblk symbol] [file join $glib pblk symbol]
+file mkdir [file join $glib cblk schematic] [file join $glib cblk symbol]
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
 set SRC "C {devices/vsource} 0 0 0 0 {name=V1 value=1}\nC {devices/lab_pin} 0 -30 0 0 {name=l1 lab=IN}\nC {devices/lab_pin} 0 30 0 0 {name=l2 lab=0}"
 set PINS "C {devices/lab_pin} 460 0 0 0 {name=l5 lab=IN}\nC {devices/lab_pin} 540 0 0 2 {name=l6 lab=0}"
@@ -143,6 +159,16 @@ t_wr [file join $glib incl schematic incl.sch] "$head\n$SRC\nC {glib/mblk} 500 0
 t_wr [file join $glib mblk schematic mblk.sch] "$head\nC {devices/iopin} 100 -100 0 0 {name=p1 lab=A}\nC {devices/iopin} 100 100 0 0 {name=p2 lab=B}\nC {devices/res} 100 0 0 0 {name=R1 value=1k}\nC {devices/lab_pin} 100 -30 0 0 {name=l3 lab=A}\nC {devices/lab_pin} 100 30 0 0 {name=l4 lab=B}\n"
 set SYM "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"%s}\nV {}\nS {}\nF {}\nE {}\nL 4 -40 0 -20 0 {}\nL 4 20 0 40 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=inout}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=inout}\n"
 t_wr [file join $glib mblk symbol mblk.sym] [format $SYM {}]
+## THE JOIN WITH ITEM X (issues 2091, 2092; rows JXY-J1 to JXY-J5): the bench again with a
+## device whose value is a script that fails (item X writes ? for the value and a comment
+## above the device's line), and a bench whose block's symbol has a stray closing brace in
+## its format (item X leaves the block's definition out of the WHOLE netlist and writes a
+## comment where it would stand; the shape is that of test_netlist_block_definition_said_2091)
+t_wr [file join $glib joinb schematic joinb.sch] "$head\n$SRC\nC {glib/mblk} 500 0 0 0 {name=x1}\n$PINS\nC {devices/res} 700 0 0 0 {name=R2 value=\"tcleval(\[ol2094_no_such_command\])\"}\nC {devices/lab_pin} 700 -30 0 0 {name=l7 lab=IN}\nC {devices/lab_pin} 700 30 0 0 {name=l8 lab=0}\n"
+t_wr [file join $glib joinc schematic joinc.sch] "$head\n$SRC\nC {glib/cblk} 500 0 0 0 {name=x1}\n$PINS\n"
+t_wr [file join $glib cblk schematic cblk.sch] [t_rd [file join $glib mblk schematic mblk.sch]]
+t_wr [file join $glib cblk symbol cblk.sym] [string map [list {format="@name @pinlist @symname"} {format="tcleval(@name @pinlist @symname m=@m\})"} \
+  {template="name=x1"} {template="name=x1 m=1"}] [format $SYM {}]]
 t_wr [file join $glib pblk symbol pblk.sym] [format $SYM "\nspice_primitive=true"]
 set f [::open [file join $scratch library.defs] w]
 puts $f "DEFINE glib $glib"
@@ -354,6 +380,175 @@ check "Y2094-F10 a netlist of one level as it was written before this change (no
 file delete -force $NL
 t_failed real
 
+## ── THE JOIN WITH ITEM X (issues 2091, 2092): rows JXY-J1 to JXY-J4 (both arms) ──────
+## A file can be BOTH of one level (this item's line under the title) AND hold comments of
+## item X (a device whose value is `?`, a block whose definition is left out). ONE sentence
+## per door, never both, never neither where the file lacks something:
+##   * the netlist's own doors (the key, the command, Netlist and Run): item X's sentence
+##     alone (netlist_unworked_end); this item says nothing there;
+##   * the session window (ase::ui::netlist_lacks_why), long and short form: beside a run of
+##     a file of one level that FAILED this item's sentence alone; in every other state
+##     item X's (the tail of that proc);
+##   * the Campaign form's note, the Campaign Results line: item X's, whatever the run did.
+## THE MERGED CODE WAS RIGHT AT EVERY ONE OF THESE: the rows pin it. HOW EACH WAS SEEN RED
+## (lines taken out of a scratch state of the source, this suite run on the display arm, the
+## source put back; the logs are named in doc/claude/left_1915_batch/receipts/R10-JOIN-JX.md):
+##   * ase::ui::netlist_lacks_why without its early return of this item's sentence: J1, J2
+##     (its form `onelevel`), J3b, J5, J6;
+##   * ...without its last line, item X's question: J1, J2, J3b, J6;
+##   * ase::ui::do_run_existing without the line that says the sentence at the start: J3b, J6;
+##   * ase::ui::log_notice without the line that keeps the start's sentence out of the block
+##     at the failed end: J3b;
+##   * ase::ui::run_finished without the line that says this item's sentence: J3b, J6;
+##   * global_spice_netlist() with the guard off its call of netlist_one_level_note(), and
+##     netlist_unworked_end() (src/token.c) without the two lines that take a short form
+##     down: J2, J4, J3b, J5;
+##   * spice_block_netlist() without its call of netlist_unworked_block(), and
+##     netlist_unworked_end() without the line that puts the short form up: J3a, J4, J5.
+library_new_view glib joinb ngspice_state1 ngspice_state1
+set jpath [xschem cellview_path glib/joinb ngspice_state1]
+if {$jpath eq {}} { error "fixture: the join's state view did not resolve" }
+set jkey [ase::session_key glib joinb ngspice_state1]
+ase::session_open $jkey [file normalize $jpath]
+set jst [t_bench $jkey {}]
+set NLJ [file join $SHARED joinb.spice]
+## item X's words, as the product says them for the ONE thing this file lacks
+set XERR {invalid command name "ol2094_no_such_command"}
+set XENT [list [list R2 joinb.sch value {} $XERR value]]
+set XCMT "* NOT IN THIS NETLIST: the attribute value of R2 on joinb.sch. A question mark is written for it because its script failed: Tcl says $XERR"
+set XHEAD {The netlist joinb.spice lacks the attribute value of R2 on joinb.sch: *}
+set XBRIEF {The netlist lacks attribute value of R2: its script failed (see the Command window)}
+foreach {v form} {XLONG long XCAMP campaign XRES results XEXP export} {
+  set $v [netlist_unworked_words_for joinb.spice $XENT $form]
+}
+set XSHEET [netlist_unworked_words_for {of joinb.sch} $XENT long]
+set SENTJ [string map [list bench.spice joinb.spice] $SENT]
+## the comments of item X in a netlist's text, each whole (the line breaker continues a
+## long comment on lines that start `*+`), with the line each starts at and the line after
+proc t_xcomments {text} {
+  set out {} ; set ls [split $text \n]
+  for {set i 0} {$i < [llength $ls]} {incr i} {
+    set l [lindex $ls $i]
+    if {[string first {NOT IN THIS NETLIST} $l] < 0} continue
+    set at $i
+    while {[string range [lindex $ls [expr {$i + 1}]] 0 1] eq {*+}} { incr i ; append l [string range [lindex $ls $i] 2 end] }
+    lappend out [list $at $l [lindex $ls [expr {$i + 1}]]]
+  }
+  return $out
+}
+## what the session says of its netlist file, in every form a door asks:
+## {long brief campaign results export onelevel}
+set JFORMS {long brief campaign results export onelevel}
+proc t_forms {key} {
+  set o {}
+  foreach f $::JFORMS { lappend o [t_ans ase::ui::netlist_lacks_why $key $f] }
+  return $o
+}
+## ...named: Y (this item's sentence), X (item X's), - (nothing), else the words themselves
+proc t_who {key} {
+  set o {}
+  foreach f $::JFORMS got [t_forms $key] {
+    set w $got
+    if {$got eq {}} { set w - } \
+    elseif {$got eq $::SENTJ || $got eq $::BRIEF} { set w Y } \
+    elseif {($f eq {long} && $got eq $::XLONG) || ($f eq {brief} && $got eq $::XBRIEF) ||
+            ($f eq {campaign} && $got eq $::XCAMP) || ($f eq {results} && $got eq $::XRES) ||
+            ($f eq {export} && $got eq $::XEXP)} { set w X }
+    lappend o $w
+  }
+  return $o
+}
+
+## ── J1: one level, a block AND a device whose value is ? ─────────────────────────
+t_sheet joinb
+file delete -force $NLJ
+xschem netlist -nohier
+set j1t [t_rd $NLJ]
+set j1l [split $j1t \n]
+set j1x [t_xcomments $j1t]
+puts "say: JXY-J1 the file -> line 2 {[lindex $j1l 1]} ; item X's comments {$j1x}"
+t_failed 1
+set j1f [t_who $jkey]
+t_failed 0
+set j1g [t_who $jkey]
+check "JXY-J1 a sheet with a block AND a device whose value is a script that fails, one level\
+ (xschem netlist -nohier): the file's second line is this item's comment, item X's comment\
+ stands below it, right above the device's line with its ?; the reader of item X's\
+ comments (netlist_unworked_read) answers that device alone and not this item's line.\
+ The session, beside a run that FAILED: this item's sentence alone in the long and the\
+ short form; beside a run that did not fail: item X's in both. The words of the Campaign\
+ form's note, of the Campaign Results line and of the export are item X's in both states" \
+  [list [string match {\*\* sch_path: *} [lindex $j1l 0]] [expr {[lindex $j1l 1] eq $COMMENT}] \
+    [regexp -all -nocase {NETLIST OF ONE LEVEL} $j1t] [llength $j1x] \
+    [expr {[lindex $j1x 0 0] > 1}] [expr {[lindex $j1x 0 1] eq $XCMT ? 1 : [lindex $j1x 0 1]}] \
+    [regexp -nocase {^R2 \S+ \S+ \?\s*$} [lindex $j1x 0 2]] \
+    [expr {[t_ans netlist_unworked_read $j1t] eq $XENT ? 1 : [t_ans netlist_unworked_read $j1t]}] \
+    [string match $XHEAD $XLONG] $j1f $j1g] \
+  {1 1 1 1 1 1 1 1 1 {Y Y X X X Y} {X X X X X -}}
+
+## ── J2: the whole netlist of the same sheet ──────────────────────────────────────
+file delete -force $NLJ
+xschem netlist
+set j2t [t_rd $NLJ]
+set j2x [t_xcomments $j2t]
+t_failed 1
+set j2f [t_who $jkey]
+t_failed 0
+set j2g [t_who $jkey]
+check "JXY-J2 the whole netlist of that sheet: no line of this item's (the block is defined in\
+ it), item X's comment above the device's line; the session says item X's sentence in every\
+ form, beside a run that failed and beside one that did not, and never this item's" \
+  [list [regexp -all -nocase {NETLIST OF ONE LEVEL} $j2t] [regexp -all -line -nocase {^\.subckt mblk} $j2t] \
+    [llength $j2x] [expr {[lindex $j2x 0 1] eq $XCMT ? 1 : [lindex $j2x 0 1]}] \
+    [expr {[t_ans netlist_unworked_read $j2t] eq $XENT}] $j2f $j2g] \
+  {0 1 1 1 1 {X X X X X -} {X X X X X -}}
+
+## ── J3 (the netlist's own doors; the Run is row JXY-J3b, display arm) ────────────
+## the key and the command on that sheet: ONE sentence, item X's, about the sheet; nothing
+## of this item's is said or kept; the status line reads item X's short form
+proc t_nu {name} { if {[info exists ::netlist_unworked($name)]} { return $::netlist_unworked($name) } ; return {} }
+set j3 {}
+foreach door {key command} {
+  catch {xschem statusmsg { }}
+  set n0 [t_nu count] ; if {$n0 eq {}} { set n0 0 }
+  file delete -force $NLJ
+  if {$door eq {key}} { t_key_N } else { xschem netlist -nohier }
+  set n1 [t_nu count] ; if {$n1 eq {}} { set n1 0 }
+  lappend j3 [list [expr {$n1 - $n0}] [expr {[t_nu msg] eq $XSHEET ? 1 : [t_nu msg]}] \
+    [regexp -all -nocase {one sheet alone|one level} [t_nu msg]] \
+    [expr {[t_ans xschem get statusmsg] eq $XBRIEF ? 1 : [t_ans xschem get statusmsg]}] \
+    [expr {[lindex [split [t_rd $NLJ] \n] 1] eq $COMMENT}]]
+}
+check "JXY-J3a at the key for a netlist of the current level and at the command, on the sheet\
+ with a block and a device whose value is ?: ONE sentence is said, item X's, about the\
+ sheet; it holds nothing of this item's; the status line reads item X's short form; the\
+ file written is of one level" $j3 {{1 1 0 1 1} {1 1 0 1 1}}
+catch {xschem statusmsg { }}
+
+## ── J4: a block whose symbol's format item X cannot take (issue 2091) ────────────
+t_sheet joinc
+set NLC [file join $SHARED joinc.spice]
+file delete -force $NLC
+xschem netlist -nohier
+set j4a [t_rd $NLC]
+file delete -force $NLC
+xschem netlist
+set j4b [t_rd $NLC]
+puts "say: JXY-J4 one level -> {[t_xcomments $j4a]} lines that call x1 {[regexp -all -inline -line -nocase {^x1 .*$} $j4a]} ; whole -> {[t_xcomments $j4b]}"
+check "JXY-J4 a block whose symbol's format has a stray brace (issue 2091), one level: this\
+ item's comment at line 2 and NO comment of item X's (the definition is not this file's to\
+ hold: nothing of item X's is read from it); the whole netlist of that sheet: no line of\
+ this item's, and item X's comment where the definition would stand (its reader answers\
+ the block)" \
+  [list [expr {[lindex [split $j4a \n] 1] eq $COMMENT}] [llength [t_xcomments $j4a]] [t_ans netlist_unworked_read $j4a] \
+    [regexp -all -line -nocase {^x1 } $j4a] \
+    [regexp -all -nocase {NETLIST OF ONE LEVEL} $j4b] [llength [t_xcomments $j4b]] \
+    [t_ans netlist_unworked_read $j4b] [regexp -all -line -nocase {^\.subckt cblk} $j4b]] \
+  [list 1 0 {} 1 0 1 [list [list cblk glib/cblk {} {} {} block]] 0]
+file delete -force $NLC $NLJ
+t_failed real
+catch {xschem statusmsg { }}
+
 ## ── F11: A REAL SIMULATOR on a netlist of one level (both arms; needs ngspice on PATH) ──
 ## Two benches through ASE-L's own launch: `bench` (its block is not in the file: the run
 ## fails) and `incl` (a code block on the sheet defines the block: the file is complete and
@@ -415,7 +610,7 @@ if {$NG eq {}} {
 }
 
 if {!$HAVEX} {
-  puts "skip: Y2094-W1 W2 W3 W4 W5 W6 W7 the session window's status bar, the Simulation Log and the Command window at Run (they need the session window: no display on this arm)"
+  puts "skip: Y2094-W1 W2 W3 W4 W5 W6 W7 JXY-J3b JXY-J6 JXY-J5 the session window's status bar, the Simulation Log and the Command window at Run (they need the session window: no display on this arm)"
 } else {
 
 rename ::ase::echo ::ase::t_echo_real
@@ -615,6 +810,194 @@ check "Y2094-W7 a file of one level that also lacks a device, Run: issue 1989's 
  once: over the status bar, in the Command window, and in the block at the end of the\
  Simulation Log, which does not say issue 1989's sentence again; Netlist and Run ends on\
  the green Ready with no line" $w7 {{{Status: Error} red} 1 1 1 2 1 1 1 0 {{Status: Ready} Green} {}}
+
+## ── THE JOIN WITH ITEM X at the session window: rows JXY-J3b and JXY-J5 ──────────
+## the Command window as a designer reads it: how many of its lines since t_ciw_mark are
+## `sentence`, and how many hold words of this item's sentence
+proc t_ciw_mark {} { catch {update} ; set ::t_ciw0 1 ; catch {set ::t_ciw0 [lindex [split [.ciw.l.t index end] .] 0]} }
+proc t_ciw_lines {} {
+  catch {update}
+  if {![winfo exists .ciw.l.t]} { return NO-COMMAND-WINDOW }
+  return [split [.ciw.l.t get "$::t_ciw0.0 - 1 lines" end] \n]
+}
+proc t_ciw {sentence} {
+  set n 0
+  foreach l [t_ciw_lines] { if {$l eq $sentence} { incr n } }
+  return $n
+}
+proc t_ciw_y {} {
+  set n 0
+  foreach l [t_ciw_lines] { if {[regexp -nocase {of one sheet alone|netlist of one level} $l]} { incr n } }
+  return $n
+}
+## the schematic window's status line, when the editor is idle (the end of a run writes
+## it then: ase::ui::lacks_field_again)
+proc t_field {} {
+  catch {update} ; after 50 ; catch {update}
+  return [string trim [t_ans xschem get statusmsg]]
+}
+## what a move of the pointer in the sheet writes there: the hold of a line just said is over
+proc t_pointer {} { catch {xschem statusmsg {mouse = 10 20}} }
+## the entry `Netlist` of the menu bar of the window the editor is on
+proc t_menu_netlist {} { [xschem get top_path].menubar invoke Netlist ; catch {update} }
+## (the Command window is made when a session starts with a display; a suite's start has
+## none until it asks, as test_netlist_block_definition_said_2091 does)
+if {![winfo exists .ciw.l.t]} { catch {ciw_create} ; update }
+ase::open_state glib joinb ngspice_state1
+update
+set jtop [ase::ui::window_for $jkey]
+if {$jtop eq {} || ![winfo exists $jtop]} { error "fixture: no session window for the join's bench" }
+t_bench $jkey {}
+catch {ase::ui::populate $jkey} ; catch {ase::ui::set_status $jkey idle} ; update
+
+## ── J3b: Netlist and Run, the key, Run, Run again, the cure ──────────────────────
+## (a) Netlist and Run: the whole netlist; the simulator stops at the device written with ?
+t_design $jkey
+t_ciw_mark
+t_menu nlrun $jtop ; t_ended $jkey
+set j3a [list [t_sc $jtop] [expr {[t_why $jtop] eq $XLONG ? {X} : [t_why $jtop]}] [t_ciw $XSHEET] [t_ciw_y] \
+  [regexp -all -nocase {NETLIST OF ONE LEVEL} [t_rd $NLJ]]]
+## (b) the key at the top of that sheet
+t_design $jkey
+t_ciw_mark
+t_key_N
+set j3k [list [t_ciw $XSHEET] [t_ciw $XLONG] [t_ciw_y] [expr {[t_field] eq $XBRIEF ? {X} : [t_field]}] \
+  [expr {[lindex [split [t_rd $NLJ] \n] 1] eq $COMMENT}]]
+t_pointer
+## (c) Run of that file, and (d) Run pressed again: each starts with item X's sentence about
+## the FILE, once, which stands over the bar WHILE the run goes on (the stand-in waits until
+## the row has read the window), and ends failed with this item's alone, once
+set j3r {}
+foreach press {first again} {
+  t_ciw_mark
+  t_wr $HOLD x
+  t_menu run $jtop
+  set during [list [lindex [t_sc $jtop] 0] [expr {[t_why $jtop] eq $XLONG ? {X} : [t_why $jtop]}] [t_ciw $SENTJ]]
+  file delete -force $HOLD
+  t_ended $jkey
+  set lg [t_log $jtop]
+  set first [string range $lg 0 [expr {[string first $HEAD $lg [expr {[string first $HEAD $lg] + 1}]] - 1}]]
+  set endblock [string range $lg [string last $HEAD $lg] end]
+  lappend j3r [list $during [t_sc $jtop] [expr {[t_why $jtop] eq $SENTJ ? {Y} : [t_why $jtop]}] \
+    [t_ciw $XLONG] [t_ciw $SENTJ] [t_ciw $XSHEET] \
+    [t_count $lg $HEAD] [t_count $first $XLONG] [t_count $first $SENTJ] \
+    [t_count $endblock $SENTJ] [t_count $endblock {lacks the attribute value of R2}] \
+    [expr {[t_field] eq $BRIEF ? {Y} : [t_field]}]]
+  t_pointer
+}
+puts "say: JXY-J3b Run of a file of one level that also holds item X's comment -> [lindex $j3r 0]"
+## (d2) what a change of that window's status asks (ase::ui::nocards_show: the line it puts
+## over the bar), and a second session window opened on the same file and the same results
+set j3w [list [expr {[t_ans ase::ui::nocards_show $jkey] eq $SENTJ ? {Y} : [t_ans ase::ui::nocards_show $jkey]}]]
+library_new_view glib joinb ngspice_state2 ngspice_state2
+set jkey2 [ase::session_key glib joinb ngspice_state2]
+ase::session_open $jkey2 [file normalize [xschem cellview_path glib/joinb ngspice_state2]]
+t_bench $jkey2 {}
+ase::open_state glib joinb ngspice_state2
+update
+set jtop2 [ase::ui::window_for $jkey2]
+catch {ase::ui::populate $jkey2} ; catch {ase::ui::set_status $jkey2 idle} ; update
+lappend j3w [expr {[t_why $jtop2] eq $SENTJ ? {Y} : [t_why $jtop2]}]
+## (e) the cure this item's sentence names: the whole netlist again; item X's sentence at
+## the netlist, and over the bar of the run that stops at the device; nothing of this item's
+t_design $jkey
+t_ciw_mark
+t_menu nlrun $jtop ; t_ended $jkey
+set j3e [list [t_sc $jtop] [expr {[t_why $jtop] eq $XLONG ? {X} : [t_why $jtop]}] [t_ciw $XSHEET] [t_ciw_y] \
+  [expr {[t_field] eq $XBRIEF ? {X} : [t_field]}]]
+## ...and the second window at its next change of status: item X's, alone
+catch {ase::ui::set_status $jkey2 idle} ; update
+lappend j3w [expr {[t_why $jtop2] eq $XLONG ? {X} : [t_why $jtop2]}]
+catch {ase::ui::close_window $jkey2}
+catch {destroy $jtop2}
+update
+check "JXY-J3b the session window of a bench with a block AND a device whose value is ?.\
+ Netlist and Run: item X's sentence at the netlist, once, and over the bar of the run, which\
+ stops at that device; nothing of this item's. The key: item X's sentence about the sheet, once, in\
+ the Command window, nothing of this item's, item X's short form on the status line. Run of\
+ that file, and Run again: each says item X's sentence about the file ONCE, at its start\
+ (the Command window; the first lines of the Simulation Log; over the status bar while the\
+ run goes on, where nothing of this item's is said yet), and at its failed end this\
+ item's sentence ALONE, once: over the status bar, in the Command window, in the last\
+ block of the Simulation Log, and in its short form on the schematic window's status line.\
+ A change of that window's status then, and a second session window opened on that file:\
+ this item's sentence alone. The cure (Netlist and Run): item X's sentence again, at the\
+ netlist and over the bar, and nothing of this item's; the second window says item X's\
+ alone at its next change of status" \
+  [list $j3a $j3k $j3r $j3e $j3w] \
+  [list {{{Status: Error} red} X 1 0 0} {1 0 0 X 1} \
+    {{{{Status: Running} X 0} {{Status: Error} red} Y 1 1 0 2 1 0 1 0 Y} {{{Status: Running} X 0} {{Status: Error} red} Y 1 1 0 2 1 0 1 0 Y}} \
+    {{{Status: Error} red} X 1 0 X} {Y Y X}]
+
+## ── J6: AS BUILT, AN OPEN CARD OF THE JOIN (receipt R10-JOIN-JX, `A file of one level that
+##    is complete and holds a value written as ?`) ────────────────────────────────────
+## The file the key wrote, with the block's definition in it (as a bench does that brings its
+## block's netlist in itself: row W5) AND the device written with ?. The simulator stops at
+## the device (both real ones do: `unknown parameter (?)`). Run says item X's sentence, which
+## names that device, at its start; at its failed end this item's sentence stands ALONE (the
+## rule of rows F9 and W7: one sentence beside a failed run of a file of one level), though
+## the cure it names as a condition is not this run's. The cure followed all the same
+## (Netlist and Run) says item X's sentence at the netlist and over the bar.
+t_design $jkey
+set ::netlist_dir $SHARED
+t_key_N
+t_pointer
+set d [t_rd $NLJ]
+set at [string last "\n.end" $d]
+t_wr $NLJ "[string range $d 0 $at].subckt mblk A B\nR1 A B 1k\n.ends\n[string range $d [expr {$at + 1}] end]"
+t_ciw_mark
+t_menu run $jtop ; t_ended $jkey
+set lg [t_log $jtop]
+set j6 [list [t_sc $jtop] [expr {[t_why $jtop] eq $SENTJ ? {Y} : [t_why $jtop]}] [t_ciw $XLONG] [t_ciw $SENTJ] \
+  [regexp -all {unknown parameter} $lg] [regexp -all {unknown subckt} $lg] \
+  [t_count [string range $lg 0 [expr {[string first $HEAD $lg [expr {[string first $HEAD $lg] + 1}]] - 1}]] $XLONG]]
+t_design $jkey
+t_ciw_mark
+t_menu nlrun $jtop ; t_ended $jkey
+lappend j6 [t_sc $jtop] [expr {[t_why $jtop] eq $XLONG ? {X} : [t_why $jtop]}] [t_ciw $XSHEET] [t_ciw_y]
+check "JXY-J6 (as built; an open card of the join) a file of one level that is complete (the\
+ block is defined in it) and holds a device written with ?: the simulator stops at the\
+ device; Run says item X's sentence, which names it, once at its start (the Command window,\
+ the first lines of the Simulation Log), and at its failed end this item's sentence alone;\
+ Netlist and Run then says item X's at the netlist and over the bar, nothing of this item's" \
+  $j6 {{{Status: Error} red} Y 1 1 1 0 1 {{Status: Error} red} X 1 0}
+
+## ── J5: the schematic window's status line after the failed Run ──────────────────
+## (a) the bench whose whole netlist lacks nothing: this item's short form stands at the
+## end of the failed Run and goes down at the next netlist asked from that window
+t_design
+set ::netlist_dir $SHARED
+t_key_N
+t_pointer
+t_menu run ; t_ended
+set j5 [list [expr {[t_field] eq $BRIEF ? {Y} : [t_field]}]]
+t_design
+t_ciw_mark
+t_menu_netlist
+lappend j5 [t_field] [t_file $NL] [t_ciw_y]
+## (b) the bench whose whole netlist still lacks a value: item X's short form comes up in
+## its place (the status line never reads both, and is never left on this item's words
+## over a whole netlist)
+t_design $jkey
+set ::netlist_dir $SHARED
+t_key_N
+t_pointer
+t_menu run $jtop ; t_ended $jkey
+lappend j5 [expr {[t_field] eq $BRIEF ? {Y} : [t_field]}]
+t_design $jkey
+t_ciw_mark
+t_menu_netlist
+lappend j5 [expr {[t_field] eq $XBRIEF ? {X} : [t_field]}] [regexp -all -nocase {NETLIST OF ONE LEVEL} [t_rd $NLJ]] \
+  [t_ciw $XSHEET] [t_ciw_y]
+check "JXY-J5 the schematic window's status line: at the end of the failed Run of a file of\
+ one level it reads this item's short form; the next whole netlist asked from that window\
+ (the menu bar's Netlist) takes it down when that netlist lacks nothing, and nothing is said;\
+ when the whole netlist still lacks a value it puts item X's short form in its place and\
+ says item X's sentence about the sheet, once, in the Command window, nothing of this item's" \
+  $j5 {Y {} {0 0 1 1} 0 Y X 0 1 0}
+catch {ase::ui::close_window $jkey}
+catch {destroy $jtop}
+update
 catch {ase::ui::close_window $gkey}
 update
 }

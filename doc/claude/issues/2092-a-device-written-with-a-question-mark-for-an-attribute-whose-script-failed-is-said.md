@@ -108,6 +108,14 @@ netlist commands or options), in the SPICE and the Spectre netlist:
   2012, Limits).
 - A netlist written before this change holds no comment for such a device: its `Run` is
   silent about it until the netlist is written again.
+- **In a netlist of one level** (issue 2094: the key for a netlist of the current level,
+  `xschem netlist -nohier`) the comment and the `?` are written as in any netlist, under that
+  issue's own comment, and the netlist's doors say this sentence alone. `Run` of that file
+  says this sentence at its start (the Command window, the first lines of the Simulation
+  Log, the line over the status bar while the run goes on); beside its FAILED end issue
+  2094's sentence stands alone, and this one is said again by the whole netlist that
+  `Netlist and Run` writes. One sentence at each place, never both (the join of the two
+  items: rows `JXY-J1` to `JXY-J6` of `tests/headless/test_one_level_netlist_says_it_2094.tcl`).
 
 ## Open (the user's to decide)
 

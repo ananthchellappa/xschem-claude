@@ -129,9 +129,20 @@ with a brace that has no partner cannot be handed to Tcl (`tcl_hook2`), so it re
 - **The symbol is named as the sheets name it** (library and cell, `t/blk_close`), not by its
   file's whole path, and the sheets that place the block are not listed.
 - **The netlist of the current level** (Shift-N) writes no definitions: nothing is said there.
+  Its file says what it is (issue 2094: one comment under the title line) and holds no
+  comment of this issue; `Run` of it names the key, and the whole netlist that
+  `Netlist and Run` then writes says this sentence (the join of the two items: row `JXY-J4`
+  of `tests/headless/test_one_level_netlist_says_it_2094.tcl`).
 - **A block whose `format` is `tcleval(@name @pinlist @symname)`** (the closing parenthesis
   right after `@symname`) gives an instance line without the block's name: another card,
   being looked into, not touched here.
+- **The cause of that line and of the cut instance line above is one, found by look L of this
+  round** (`/home/analog/gbs15/driver/look10_L.md`, findings F2 and F3): in a format
+  `tcleval(... @token)` whose last token runs into the wrapper's closing parenthesis, the
+  parenthesis is read as the last letter of the token's name, the token is then unknown and
+  the line is netlisted without it. Tcl succeeds, so this issue says nothing there (for a
+  source's `@value` the simulator runs on 0 V and ends well). An open card on the user's
+  page, not built.
 - **A symbol corrected and saved from another tab or another xschem** is read again by the
   sheet's next netlist, not before it: that netlist holds the definition (from the saved
   symbol) and an instance line still worked out from the sheet's own copy of the symbol; the
