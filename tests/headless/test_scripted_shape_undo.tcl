@@ -30,8 +30,8 @@ proc check {name ok detail} {
   if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail }
 }
 
-# The undo ring persists across `xschem clear force` (clear_schematic never
-# calls clear_undo), so each block empties the ring first or its second-undo
+# The undo ring persisted across `xschem clear force` until issue 2031 (the
+# clear now empties it), so each block empties the ring first or its second-undo
 # checks would walk into the previous block's snapshots. Same trick as
 # test_undo_selection.tcl: switching undo_type resets the other type's ring;
 # the double toggle ends on a clean disk stack from either starting type.

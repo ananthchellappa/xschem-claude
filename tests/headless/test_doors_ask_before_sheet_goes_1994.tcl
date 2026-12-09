@@ -11,7 +11,8 @@
 #       the close's question; Cancel leaves all as it was; a script's load asks nothing more
 #   C*  File > Clear Schematic, Ctrl-n and File > Clear Symbol inside a block, one level down
 #       and two: the sheets above are asked about before anything is cleared or removed; a
-#       typed or scripted `xschem clear` and `xschem clear force` ask what they asked
+#       scripted `xschem clear` and `xschem clear force` ask what they asked; a typed one is
+#       asked since issue 2029 (tests/headless/test_typed_reload_and_clear_ask_2029.tcl)
 #   X*  the product's own boxes answered with generated clicks, and a load typed in the
 #       Command window (the rows above stand in for the boxes and set the typed mark by hand)
 #   D*  the door's words (the join with the close's questions): the question about a sheet
@@ -715,8 +716,9 @@ group C {
         [list $::ASKS untitled=[untitled]] [list {} untitled=1]
     fresh ; del R1 ; down x1
     set asked [typed [list xschem clear schematic] {{}}]
-    check "C16 a typed `xschem clear schematic` inside the block asks nothing either" \
-        [list $asked untitled=[untitled]] [list {} untitled=1]
+    check "C16 a typed `xschem clear schematic` inside the block is asked about the bench above, as the menu entry\
+           is (since issue 2029; it asked nothing); Cancel: nothing is cleared" \
+        [list $asked untitled=[untitled] [at] files=[baks]] [list save untitled=0 {1 blk.sch} files=tb~.sch]
     fresh ; del R1 ; down x1
     reset ; set ::SAVES {{}}
     xschem clear force

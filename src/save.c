@@ -8030,6 +8030,30 @@ void drop_owned_backup(void)
   xctx->backup_owned[0] = '\0';
 }
 
+/* Issue 2029: A CLEAR THAT ASKED NOTHING ABOUT THE SHEETS ABOVE LEAVES THEIR AUTOSAVE FILES.
+ * xctx->backup_owned is ONE slot, the file this window wrote last: inside a block that has no
+ * edit of its own it is the autosave file of a sheet ABOVE, and drop_owned_backup() removed it
+ * at `xschem clear force` and at a script's `xschem clear schematic`: the bench's unsaved edits
+ * were then in no window and in no file. Called by clear_schematic() (actions.c) before that
+ * removal when no answer about the sheets above is held: when the file is the autosave file of
+ * a sheet above the one on screen, the claim is given up and the file stays beside its cell,
+ * where the next open of the sheet offers it. The file of the sheet on screen is not touched
+ * here: it goes with the clear, as before. */
+void backup_keep_above(void)
+{
+  int i;
+  char bak[PATH_MAX];
+  if(!xctx->backup_owned[0]) return;
+  for(i = 0; i < xctx->currsch; ++i) {
+    if(!xctx->sch[i] || !xctx->sch[i][0]) continue;
+    if(!backup_file_name(bak, S(bak), xctx->sch[i])) continue;
+    if(!strcmp(bak, xctx->backup_owned)) {
+      xctx->backup_owned[0] = '\0';
+      return;
+    }
+  }
+}
+
 /* Issue 1715: does the CURRENT level hold unsaved edits that this session wrote to its own
  * cellName~ backup? Asked by descend_schematic() / descend_symbol() for the level being left, and
  * recorded in xctx->sch_backup_mine[] so go_back() can tell the backup that step B3 of

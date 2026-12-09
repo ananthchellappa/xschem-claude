@@ -355,10 +355,10 @@ group O {
         puts "skip: O10b a typed load of a file made unreadable (this user reads it all the same)"
     } else {
         set asked [typed [list xschem load $OTHER] {}]
-        check "O10b a typed `xschem load` of a file that is there and cannot be read: as before too (the empty\
-               sheet under its name, no alert)" \
-            [list $asked alerts=[llength $::ALERTS] [at] instances=[xschem get instances]] \
-            [list {} alerts=0 {0 other.sch} instances=0]
+        check "O10b a typed `xschem load` of a file that is there and cannot be read is refused with the sentence\
+               (since issue 2030; it gave the empty sheet under its name, with no alert): the bench stays" \
+            [list $asked alerts=[llength $::ALERTS] [at] has-R1=[has R1]] \
+            [list {} alerts=1 {0 tb.sch} has-R1=1]
     }
     file attributes $OTHER -permissions 0644
     # File > Open in new window (Alt+O): the hand's door refuses, the command given a name does not

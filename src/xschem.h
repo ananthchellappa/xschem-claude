@@ -3405,9 +3405,12 @@ extern int open_asks_above(void);            /* -1 Cancel, 0 nothing above to as
 extern int open_carries_above(void);         /* 1 the window is at its top sheet, 0 stopped: load nothing */
 extern int go_back_let_through(void);        /* the walk's own `xschem go_back` under the busy mark */
 extern int typed_load_asks(void);            /* issue 1994: is this `xschem load` a line a person typed */
+extern void typed_line_declined(void);       /* issue 2029: a typed line answered No or Cancel, for the action log */
 /* issue 1995: a file that cannot be read is not loaded over the sheet in the window (actions.c) */
 extern int load_refused_unreadable(const char *door, const char *f);
-extern int give_up_in_hand(void);            /* issue 1996: another sheet takes the window (callback.c) */
+extern int load_refused_there(const char *f); /* issue 2030: a typed load of a file that is there and cannot be read */
+extern int discard_backup_noted(void);       /* issue 2029: a door's note of the user's answer stands for this window */
+extern int give_up_in_hand(void);           /* issue 1996: another sheet takes the window (callback.c) */
 extern void save_ascii_string(const char *ptr, FILE *fd, int newline);
 extern Hilight_hashentry *bus_hilight_hash_lookup(const char *token, int value, int what) ;
 /* wrapper function to hash highlighted instances, avoid clash with net names */
@@ -4009,6 +4012,7 @@ extern void remove_backup(void);
 extern void remove_backup_if_owned(void);
 extern void remove_backup_file_if_owned(const char *bak); /* issue 1980: the same for a file noted before a load (save.c) */
 extern void drop_owned_backup(void);
+extern void backup_keep_above(void); /* issue 2029: an autosave file of a sheet above stays at a clear that asked nothing */
 extern int level_backup_is_mine(void);
 /* issue 1999 (save.c): the record of a level above, taken at the way down */
 extern void level_backup_note(int level);

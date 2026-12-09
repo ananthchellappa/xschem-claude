@@ -395,6 +395,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_doors_ask_before_sheet_goes_1994" \
                  "headless/test_unreadable_file_is_not_loaded_1995" \
                  "headless/test_in_hand_given_up_when_sheet_replaced_1996" \
+                 "headless/test_typed_reload_and_clear_ask_2029" \
+                 "headless/test_typed_load_unreadable_refused_2030" \
+                 "headless/test_clear_empties_undo_2031" \
                  "headless/test_ac_sum_of_magnitudes_2019" \
                  "headless/test_row_legend_and_value_cell_2020" \
                  "headless/test_reload_row_with_no_curve_2021" \
@@ -2010,6 +2013,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_doors_ask_before_sheet_goes_1994" \
                  "headless/test_unreadable_file_is_not_loaded_1995" \
                  "headless/test_in_hand_given_up_when_sheet_replaced_1996" \
+                 "headless/test_typed_reload_and_clear_ask_2029" \
+                 "headless/test_typed_load_unreadable_refused_2030" \
+                 "headless/test_clear_empties_undo_2031" \
                  "headless/test_ac_sum_of_magnitudes_2019" \
                  "headless/test_row_legend_and_value_cell_2020" \
                  "headless/test_reload_row_with_no_curve_2021" \

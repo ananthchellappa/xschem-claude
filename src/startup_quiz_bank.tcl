@@ -1245,12 +1245,15 @@ startup_quiz::add clear-inside-a-block-asks-about-the-bench {
   why {You are asked about the bench first ("Save changes before the window is cleared?"):
        Yes saves it, No drops its
        edits, Cancel clears nothing and leaves you in the block. Then comes "save file?" for
-       the block itself if it has edits. Only the menu entry and the key ask; "xschem clear
-       force" and a clear typed as a command do not.}
+       the block itself if it has edits. The menu entry, the key and "xschem clear schematic"
+       typed by hand ask; "xschem clear force" and a script's clear do not, and leave the
+       bench's autosave file beside it.}
   proof {[P_proc ::clear_asks_above] && [P_body ::clear_asks_above {return [open_asks_above clear]}]
+         && [P_body ::clear_asks_above {![typed_load_by_hand]}]
          && [P_body ::hierarchy_door_words {the window is cleared}]
          && [P_has src/actions.c {above = clear_asks_above();}]
          && [P_has src/actions.c {if(above == 1 && !open_carries_above()) return;}]
+         && [P_has src/actions.c {if(above != 1) backup_keep_above();}]
          && [P_label file.clear_schematic {Clear Schematic}]}
 }
 # Issue 1995.
@@ -1269,6 +1272,54 @@ startup_quiz::add file-that-cannot-be-read-is-not-loaded {
          && [P_has src/actions.c {if(!filename && load_refused_unreadable("open", f)) skip = 1;}]
          && [P_has src/scheduler.c {load_refused_unreadable("reload", xctx->sch[xctx->currsch])}]
          && [P_label file.clear_schematic {Clear Schematic}] && [P_label file.save_as {Save as}]}
+}
+# Issue 2030. It takes the last place of {Opening a sheet}.
+startup_quiz::add typed-load-of-unreadable-file-is-refused {
+  type tf  kind myth  topic {Opening a sheet}
+  q   {You type "xschem load -inplace <file>" in the Command window for a file that is there
+       but that you may not read. The window then shows an empty sheet under that file's name.}
+  ok  false
+  why {The load is refused: an alert says "Open: the file cannot be read", and the sheet in
+       the window, its unsaved edits and its undo list stay as they were. A name that does not
+       exist still starts a new cell there, as before. A recent-file entry whose file cannot be
+       opened says the same sentence.}
+  proof {[P_has src/actions.c {int load_refused_there(const char *f)}]
+         && [P_has src/scheduler.c {if(load_refused_there(fa)) go_on = 0;}]
+         && [P_body ::load_refused_words {the file cannot be read}]
+         && [P_has src/scheduler.c {if(has_x) tcl_call("load_refused_say", "load", f, NULL);}]}
+}
+# Issue 2029. {Opening a sheet}, {Files} and {Saving and closing} are full; a topic of its own.
+startup_quiz::add typed-reload-is-asked {
+  type tf  kind shipped  topic {Typed commands}
+  q   {You delete a device and then type "xschem reload" in the Command window. Before the
+       sheet is read again from its file you are asked "Are you sure you want to reload?".}
+  ok  true
+  why {A reload drops the unsaved edits, so a person who types it is asked, as at File >
+       Reload: Yes reloads, No and the box closed by its corner leave the sheet, its edits and
+       its undo list as they were. A script's reload is not asked, nor is one over a sheet
+       with no unsaved edit. "xschem clear schematic" typed inside a block asks about the
+       edited sheets above in the same way, as File > Clear Schematic does.}
+  proof {[P_proc ::typed_reload_ask] && [P_body ::typed_reload_ask {Are you sure you want to reload?}]
+         && [P_has src/scheduler.c {strcmp(tcleval("typed_reload_ask"), "yes")}]
+         && [P_body ::clear_asks_above {![typed_load_by_hand]}]
+         && [P_body ::action_reload {Are you sure you want to reload?}]}
+}
+# Issue 2029, File > Reload's own question; with issue 2029's first question under {Typed
+# commands} it has a topic of its own.
+startup_quiz::add reload-question-closed-is-no {
+  type tf  kind myth  topic {Questions}
+  q   {File > Reload asks "Are you sure you want to reload?". You close that box by its
+       corner, without pressing a button. The sheet is reloaded and your unsaved edits are gone.}
+  ok  false
+  why {Only Yes is a yes. The box closed by its corner, or with Escape, answers No: the
+       sheet, its edits and its autosave file stay. Return presses the button that holds the
+       keyboard, which is Yes when the box comes up. The same holds for "Overwrite <file>?"
+       in the classic file dialog.}
+  proof {[P_body ::alert_ {set ans_ ::alert_yesno_answer([incr ::alert_yesno_serial]) ; set $ans_ 0}]
+         && [P_body ::alert_ {wm protocol .alert WM_DELETE_WINDOW "set $ans_ 0 ; destroy .alert"}]
+         && [P_body ::alert_ {bind .alert <Escape> "set $ans_ 0 ; destroy .alert"}]
+         && [P_body ::alert_ {[focus] eq {.alert.b2}}]
+         && [P_body ::action_reload {Are you sure you want to reload?}]}
 }
 # Issue 1996.
 startup_quiz::add wire-begun-is-given-up-at-file-open {
@@ -5333,6 +5384,21 @@ startup_quiz::add last-tab-closed-undo-empty {
   proof {[P_has src/actions.c {void last_sheet_given_up(void)}]
          && [P_has src/actions.c {if(xctx) xctx->delete_undo();}]
          && [P_order src/scheduler.c {clear_schematic(0, 0);} {last_sheet_given_up(); /* issue 2002 */}]}
+}
+# Issue 2031. {Undo} and {User interface} are full; with issue 2029's under {Typed commands}
+# this one has a topic of its own.
+startup_quiz::add clear-schematic-undo-empty {
+  type tf  kind myth  topic {New sheet}
+  q   {You press File > Clear Schematic and answer No at "save file?". On the empty new
+       sheet, u brings the sheet you cleared back.}
+  ok  false
+  why {Clear Schematic and Clear Symbol give the sheet up: its undo list is emptied, as at
+       the close of the last tab, and u and Shift-u do nothing on the new sheet. A sheet
+       cleared by mistake is opened again from its file with File > Open. Cancel at the
+       question clears nothing and keeps the undo list.}
+  proof {[P_has src/actions.c {void last_sheet_given_up(void)}]
+         && [P_order src/actions.c {void clear_schematic(int cancel, int symbol)} {last_sheet_given_up();}]
+         && [P_label file.clear_schematic {Clear Schematic}] && [P_label file.clear_symbol {Clear Symbol}]}
 }
 
 # Issue 2075.

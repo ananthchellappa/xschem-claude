@@ -21,6 +21,7 @@
  */
 
 #include "xschem.h"
+#include <errno.h> /* load_refused_there() */
 #ifdef __unix__
 #include <sys/wait.h>  /* waitpid */
 #endif
@@ -894,6 +895,14 @@ int save_schematic_asked(const char *schname)
   return wrote;
 }
 
+/* issue 2029: does a note stand for this window (a door asked, the user answered, and the
+ * load that follows is the door's own: File > Reload's `xschem reload`). The `reload` branch
+ * of the dispatcher then does not ask a second time. */
+int discard_backup_noted(void)
+{
+  return discard_ctx == xctx && discard_bak[0];
+}
+
 int save(int confirm, int fast)
 {
   struct stat buf;
@@ -1040,6 +1049,17 @@ int typed_load_asks(void)
   return !strcmp(tcleval("typed_load_by_hand"), "1");
 }
 
+/* issue 2029: A TYPED LINE WHOSE QUESTION WAS ANSWERED No OR Cancel DID NOT RUN. The Command
+ * window writes every typed line into the action log; a line that was declined is noted
+ * (typed_line_declined, xschem.tcl) and goes there as a comment (ciw_log_outcome, ciw.tcl): a
+ * replay of the log, which is a script and is asked nothing, then leaves the sheet. Called
+ * where a typed clear or a typed load stops at a Cancel, where a typed load is refused, and
+ * where the walk up of either stops (open_carries_above()); the typed reload notes its own. */
+void typed_line_declined(void)
+{
+  if(has_x) tcleval("catch {typed_line_declined}");
+}
+
 /* ISSUE 1994 -- INSIDE A BLOCK, A DOOR THAT PUTS ANOTHER SHEET IN THE WINDOW ASKS ABOUT EVERY
  * EDITED SHEET ABOVE TOO. The open sets the level to 0 and loads there: the bench above, with
  * its unsaved edits in its autosave file, was then in no window, and nothing was asked about
@@ -1090,6 +1110,11 @@ int open_carries_above(void)
   ok = !strcmp(tcleval(cmd), "1");
   walk_up_ctx = was_ctx;
   my_strncpy(walk_up_tok, was_tok, S(walk_up_tok));
+  /* issue 2029: a walk that stopped (a Yes for a sheet above that could not be saved): the
+   * typed clear or load that asked for it did not run, and goes into the action log as a
+   * comment (typed_line_declined()). Here, for both callers: the line of clear_schematic()
+   * that calls this is read word for word by a quiz proof */
+  if(!ok && typed_load_asks()) typed_line_declined();
   return ok;
 }
 
@@ -1105,8 +1130,9 @@ int go_back_let_through(void)
  * BLOCK. The clear sets the window to its top level too, and it removes the autosave file this
  * window wrote last, which below an edited bench is the BENCH's: the bench's edits were then in
  * no window and in no file, with nothing asked. Asked only at a door a hand uses (the menu
- * entry, the key: clear_asks_above in xschem.tcl reads issue 1954's mark of such a door); a
- * typed or scripted `xschem clear` asks what it asked, and `xschem clear force` nothing.
+ * entry, the key: clear_asks_above in xschem.tcl reads issue 1954's mark of such a door; and
+ * since issue 2029 a `xschem clear schematic` that a person typed: issue 1994's mark of a typed
+ * load); a script's `xschem clear` asks what it asked, and `xschem clear force` nothing.
  * -1 Cancel, 0 nothing to ask or not such a door, 1 answers are held (open_carries_above()). */
 static int clear_asks_above(void)
 {
@@ -1144,6 +1170,38 @@ int load_refused_unreadable(const char *door, const char *f)
     if(strcmp(tclresult(), "0")) return 0;
   }
   tcl_call("load_refused_say", door, f, NULL);
+  return 1;
+}
+
+/* ISSUE 2030 -- A TYPED LOAD OF A FILE THAT IS THERE AND CANNOT BE READ IS REFUSED. The typed
+ * doors that take the window (`xschem load -inplace <file>` in the Command window, a plain
+ * load in the Execute TCL dialog, a helper typed by name: typed_load_asks()) made an empty
+ * sheet under the file's name, with no alert. A file that is there was meant to be opened: the
+ * door now says the sentence of File > Open (load_refused_say with the door `load`,
+ * xschem.tcl) and loads nothing, before any question is put: 1 then. 0 for a name that is not
+ * there (a link that leads nowhere included): it starts a new cell, as before, which is how
+ * the helpers of a settings file make one. The test is load_schematic()'s own (my_fopen()),
+ * so a folder under the name is refused too (with a sentence of its own), and so is a file
+ * in a folder that cannot be searched (stat() fails with EACCES: it is there and cannot be
+ * read). A generator and a sheet from the web are not local files and are not tested. */
+int load_refused_there(const char *f)
+{
+  struct stat sb;
+  FILE *probe;
+  if(!f || !f[0] || is_generator(f) || is_from_web(f)) return 0;
+  if(xctx && xctx->current_dirname[0] && is_from_web(xctx->current_dirname)) return 0;
+  if(stat(f, &sb)) {
+    /* a folder of the path cannot be searched: the file is there and cannot be read. A name
+     * that is not there (ENOENT, ENOTDIR) starts a cell */
+    if(errno != EACCES) return 0;
+  } else {
+    probe = my_fopen(f, fopen_read_mode);
+    if(probe) {
+      fclose(probe);
+      return 0;
+    }
+  }
+  tcl_call("load_refused_say", "load", f, NULL);
   return 1;
 }
 
@@ -7882,8 +7940,12 @@ void clear_schematic(int cancel, int symbol)
          * about first (clear_asks_above()), then the sheet on screen; nothing is saved,
          * cleared or removed before the last answer */
         above = clear_asks_above();
-        if(above == -1) return;
+        if(above == -1) {
+          if(typed_load_asks()) typed_line_declined(); /* issue 2029: for the action log */
+          return;
+        }
         cancel=save(1, 0);
+        if(cancel == -1 && typed_load_asks()) typed_line_declined(); /* issue 2029 */
       }
       if(cancel != -1) { /* -1 means user cancel save request */
         char name[PATH_MAX];
@@ -7891,6 +7953,12 @@ void clear_schematic(int cancel, int symbol)
          * walk (the saves, then what was answered No with its autosave file); the window
          * then stands at its top sheet. A walk that stopped clears nothing. */
         if(above == 1 && !open_carries_above()) return;
+        /* issue 2029: a clear that asked nothing about the sheets above (`xschem clear force`,
+         * a script's `xschem clear schematic`) does not take their unsaved edits: an autosave
+         * file of a sheet above the one on screen stays beside its cell (the removal below
+         * goes by the file this window wrote last, which below an edited bench is the
+         * bench's). The next open of that sheet offers the edits. */
+        if(above != 1) backup_keep_above();
         /* The current buffer is being discarded (saved above, or the user declined
          * to save). Drop its cellName~.sch autosave backup so a leftover ~ on the
          * next open unambiguously means a crash, not an intentional discard. (A real
@@ -7972,6 +8040,12 @@ void clear_schematic(int cancel, int symbol)
         if(has_x) {
           set_modify(-1);
         }
+        /* issue 2031: the cleared sheet is given up, and its undo list goes with it, as at
+         * the close of the last tab (issue 2002): `u` on the new sheet brought the cleared
+         * sheet back under the new sheet's name. Here, where the clear has happened: not
+         * after a question answered Cancel or a walk up that stopped. The lists put aside
+         * for the sheets above (issue 2008) go too, with their step files. */
+        last_sheet_given_up();
       }
 }
 
@@ -7981,8 +8055,9 @@ void clear_schematic(int cancel, int symbol)
  * window then does nothing, where it brought the closed sheet back under the new sheet's
  * name. The engine's own delete does it: the steps, and for the undo kept on disk the
  * step files and their folder (the next edit makes a new one). Called by the two close
- * arms of `xschem exit` (scheduler.c) right after clear_schematic(); File > New
- * (`xschem clear`) keeps the list, as before. */
+ * arms of `xschem exit` (scheduler.c) right after clear_schematic(), and since issue 2031
+ * by clear_schematic() itself after a clear that happened (File > Clear Schematic, its
+ * key, File > Clear Symbol, `xschem clear`). */
 void last_sheet_given_up(void)
 {
   if(xctx) xctx->delete_undo();

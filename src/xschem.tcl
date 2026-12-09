@@ -15841,6 +15841,19 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   set tctx::rcode 1
   if {![info exists has_x] } {return}
   toplevel .alert -class Dialog
+  ## issue 2029: THE ANSWER OF A Yes/No QUESTION IS THIS CALL'S OWN, AND ONLY Yes IS A YES. It
+  ## lived in tctx::rcode, which starts from 1, which the line above writes again before a
+  ## second call fails on `toplevel` (the door pressed twice, another alert asked for), and
+  ## which every switch of tabs swaps (tctx::global_list): File > Reload's question closed by
+  ## its corner or with Escape reloaded and dropped the unsaved edits. Each question now has a
+  ## slot that no other call writes and no tab keeps, made here, once the box exists. It
+  ## starts from No; every way out writes it: Yes 1; No, the corner and Escape 0; Return
+  ## presses the button that holds the keyboard. An alert with OK alone is as it was.
+  set ans_ {}
+  if {$yesno} {
+    if {![info exists ::alert_yesno_serial]} { set ::alert_yesno_serial 0 }
+    set ans_ ::alert_yesno_answer([incr ::alert_yesno_serial]) ; set $ans_ 0
+  }
   wm title .alert {Alert}
   wm transient .alert [xschem get topwindow]
   set X [expr {[winfo pointerx .alert] - 70}]
@@ -15863,11 +15876,9 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
     destroy .alert
   }
   if {$yesno} {
-    button .alert.b2 -text "No" -command  \
-    {
-      set tctx::rcode 0
-      destroy .alert
-    }
+    .alert.b1 configure -command "set $ans_ 1 ; destroy .alert"
+    button .alert.b2 -text "No" -command "set $ans_ 0 ; destroy .alert"
+    wm protocol .alert WM_DELETE_WINDOW "set $ans_ 0 ; destroy .alert"
   }
 
   pack .alert.l1 -side top -fill both -expand yes
@@ -15879,6 +15890,12 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   focus .alert.b1
   bind .alert <Return> { destroy .alert }
   bind .alert <Escape> { destroy .alert }
+  if {$yesno} {
+    bind .alert <Return> {
+      if {[focus] eq {.alert.b2}} { .alert.b2 invoke } elseif {[winfo exists .alert.b1]} { .alert.b1 invoke }
+    }
+    bind .alert <Escape> "set $ans_ 0 ; destroy .alert"
+  }
   bind .alert <Visibility> {
     if { [winfo exists .alert] && [winfo ismapped .alert] && [winfo ismapped .] && [wm stackorder .alert isbelow . ]} {
       if { [winfo exists .drw] } {
@@ -15890,6 +15907,11 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
     }
   }
   if {!$nowait} {tkwait window .alert}
+  if {$yesno} {
+    set r_ 0 ; catch {set r_ [set $ans_]}
+    if {!$nowait} { unset -nocomplain $ans_ }
+    return $r_
+  }
   return $tctx::rcode
 }
 
@@ -17991,8 +18013,15 @@ proc toolbar_hide { { topwin {} } } {
 ## reload and removed after it only when (a) the user answered, (b) the reload gave the sheet
 ## (a sheet whose own file is gone or cannot be read, an untitled sheet: the window is then
 ## empty and the autosave file is the only copy left; it stays), and (c) the file is still the
-## one this window wrote, relied on by no other tab. A script's or a typed `xschem reload`
-## gives no answer and removes nothing.
+## one this window wrote, relied on by no other tab. A script's `xschem reload` gives no
+## answer and removes nothing; one a person typed over unsaved edits is asked by the dispatcher
+## itself and follows the same rule after its Yes (issue 2029).
+## issue 2029: File > Reload's QUESTION IS ABOUT THE SHEET IN FRONT WHEN IT IS ASKED. Its box
+## holds no grab: the tab can be closed or left while it is up, and a Yes given then reloaded
+## the sheet of the tab that had come in front, with that sheet's unsaved edits gone. The two
+## doors (action_reload; the toolbar's Reload File) note what the question is about and
+## reload only when the same window still shows the same sheet at the Yes.
+proc reload_asked_about {} { return [list [xschem get current_win_path] [xschem get schname]] }
 proc reload_discard_backup {} {
   catch {xschem backup discard_note}
   set rc [catch {xschem reload} r o]
@@ -18007,7 +18036,8 @@ proc add_toolbuttons {{topwin {}}} {
   toolbar_add FileSave "save_door" "Save File" $topwin   ;# issue 1950: `xschem save`, or the sentence on a read-only sheet
   # toolbar_add FileMerge "xschem merge" "Merge File" $topwin
   toolbar_add FileReload {
-      if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1} {
+      set ::reload_toolbar_about [reload_asked_about]   ;# issue 2029: the sheet the question is about
+      if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1 && $::reload_toolbar_about eq [reload_asked_about]} {
         reload_discard_backup   ;# issue 1980: `xschem reload`, and the autosave file by its rule
       }
     } "Reload File" $topwin
@@ -20018,15 +20048,36 @@ proc open_asks_above {{door open}} {
 ## THE SAME AT File > `Clear Schematic`, Ctrl-n AND File > `Clear Symbol` (clear_schematic(),
 ## through clear_asks_above() in actions.c): inside a block the clear drops every sheet above
 ## too, and it removed the bench's autosave file with them. Asked only at a door a hand uses:
-## the menu entry and the key carry issue 1954's mark of such a door (hand_mark_push). A typed
-## `xschem clear` (issue 1930's mark is NOT taken here), a script's, and `xschem clear force`
-## ask what they asked.
+## the menu entry and the key carry issue 1954's mark of such a door (hand_mark_push), and
+## since issue 2029 a `xschem clear schematic` that a person typed is one too, by the rule of
+## the typed load (typed_load_by_hand). A script's and `xschem clear force` ask what they
+## asked, and no longer take the autosave file of a sheet above (backup_keep_above(), save.c).
 proc clear_asks_above {} {
   if {![info exists ::has_x] || !$::has_x} { return 0 }
   if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
-  if {![info exists ::hand_door_in] || $::hand_door_in ne [info script]} { return 0 }
+  if {(![info exists ::hand_door_in] || $::hand_door_in ne [info script]) && ![typed_load_by_hand]} { return 0 }
   return [open_asks_above clear]
 }
+## ISSUE 2029 -- `xschem reload` THAT A PERSON TYPED OVER A SHEET WITH UNSAVED EDITS IS ASKED
+## (the `reload` branch of the dispatcher, which calls this only for a line a person typed, with
+## a display, on a sheet with unsaved edits). The question is File > Reload's; Yes reloads, and
+## No, the default, and the box closed by its corner reload nothing: the sheet, its edits, its
+## undo list and its autosave file are as they were.
+proc typed_reload_ask {} {
+  set ans no
+  catch {
+    set ans [tk_messageBox -type yesno -default no -icon question -title {Reload} \
+               -parent [xschem get topwindow] -message {Are you sure you want to reload?}]
+  }
+  if {$ans ne {yes}} { typed_line_declined }
+  return $ans
+}
+## A TYPED LINE WHOSE QUESTION WAS ANSWERED No OR Cancel DID NOT RUN (the typed reload above;
+## the typed clear and the typed load through typed_line_declined() in actions.c). Noted for
+## the Command window, which writes such a line into the action log as a comment
+## (ciw_log_outcome, ciw.tcl), so that a replay of the log leaves the sheet as the answer left
+## it. The Execute TCL dialog writes no line of its own into that log.
+proc typed_line_declined {} { set ::typed_line_declined 1 }
 ## `token` is not used here: open_carries_above() (actions.c) hands it in so that it sits in
 ## this proc's frame, where walk_up_token finds it for the dispatcher's `go_back` branch: the
 ## walk's own way up is let through under the window's busy mark, and nothing else is.
@@ -20055,9 +20106,30 @@ proc open_carries_above {{token {}}} {
 ## the file dialog gave; File > Reload, the toolbar's Reload, the reload key and `xschem
 ## reload`). The sentence of the refusal: what could not be read, that nothing changed, and
 ## what to do. Said in the Command window and, with a display, in an alert; without one on
-## the terminal. `door` is `open` or `reload`.
+## the terminal. `door` is `open` or `reload`, or, since issue 2030, `load`: a load a person
+## typed of a file that is there and cannot be read (load_refused_there(), actions.c), and a
+## `xschem load -gui` of a name that cannot be opened (a recent-file entry, a plain load typed in
+## the Command window), which said `Unable to open file: <path>`. It is File > Open's sentence;
+## no file dialog is in play at these doors, so it ends on the cure of the case alone.
 proc load_refused_words {door f} {
   set cell [file tail $f]
+  if {$door eq {load}} {
+    set as_was "Nothing was opened. The sheet in the window is as it was."
+    if {[file isdirectory $f]} { return "Open: this is a folder, not a sheet:\n$f\n\n$as_was" }
+    ## a file in a folder that cannot be searched is there and cannot be read: the system
+    ## answers `permission denied` where it looks for the name (load_refused_there(), actions.c)
+    set there [file exists $f]
+    if {!$there && [catch {file stat $f st_}] && [lindex $::errorCode 1] eq {EACCES}} { set there 1 }
+    if {!$there} {
+      set why "there is no such file"
+      set cure "To make a new cell: File > Clear Schematic, then File > Save as."
+    } else {
+      set why "the file cannot be read"
+      set cure "To open it: make the file and the folders of its path readable (their permissions),\
+ then open it again."
+    }
+    return "Open: $why:\n$f\n\n$as_was\n\n$cure"
+  }
   if {$door eq {reload}} {
     if {![file exists $f]} {
       set why "'$cell' has no file on the disk (it was never saved, or its file is gone)"

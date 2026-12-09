@@ -9289,6 +9289,14 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* route_newwin: not clobbering the current window, so never prompt to save it.
          * target_done: the -window target's save prompt was already handled above. */
         asked_save = !(route_newwin || target_done || (force && !typed) || !has_x || !xctx->modified);
+        /* issue 2030: a load a person typed of a file that is there and cannot be read is
+         * refused with the sentence of File > Open, before any question: it made an empty
+         * sheet under the file's name. A name that is not there starts a cell, as before */
+        if(typed && f[0]) {
+          char fa[PATH_MAX + 100];
+          my_strncpy(fa, abs_sym_path(f, ""), S(fa));
+          if(load_refused_there(fa)) go_on = 0;
+        }
         /* issue 1994: inside a block a load that takes the window to its top sheet (the level
          * is set to 0 below) leaves every sheet above too. At a door a hand uses (a typed
          * load; -gui through a key, a menu or a reopen shortcut: issue 1954's mark) the edited
@@ -9296,7 +9304,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
          * about the sheet on screen (which saves at its Yes): nothing is saved until the last
          * question is answered. A script's load, with -gui too, asks what it asked */
         above = 0;
-        if(has_x && !route_newwin && !target_done && !first_loaded &&
+        if(go_on && has_x && !route_newwin && !target_done && !first_loaded &&
            undo_reset && xctx->currsch > 0 &&
            (typed || (!force && (reopen_door || !strcmp(tcleval("already_open_by_hand"), "1"))))) {
           above = open_asks_above();
@@ -9304,6 +9312,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
         if(go_on && asked_save && save(1, 0) == -1) go_on = 0; /* save(1)==-1 --> user cancel */
         else if(go_on) answered_no = asked_save && save_answered_no();
+        /* issue 2029: a typed load that did not run (refused above, or a question answered
+         * Cancel): the Command window writes it into the action log as a comment
+         * (typed_line_declined(), actions.c) */
+        if(typed && !go_on) typed_line_declined();
         if(go_on) {
           char win_path[WINDOW_PATH_SIZE];
           int skip = 0;
@@ -9325,9 +9337,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             FILE *probe = my_fopen(f, fopen_read_mode);
             if(probe) fclose(probe);
             else {
-              char amsg[PATH_MAX + 100];
-              my_snprintf(amsg, S(amsg), "Unable to open file: %s", f);
-              if(has_x) tcl_call("alert_", amsg, NULL, NULL);
+              /* issue 2030: the sentence of File > Open (load_refused_say with the door
+               * `load`, xschem.tcl) in the place of `Unable to open file: <path>`, which
+               * named no cure: a recent-file entry, a plain load typed in the Command window */
+              if(has_x) tcl_call("load_refused_say", "load", f, NULL);
               else dbg(0, "xschem load -gui: unable to open file: %s\n", f);
               skip = 1;
             }
@@ -13980,6 +13993,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   Forced (be careful!) Reload current schematic from disk */
     else if(!strcmp(argv[1], "reload"))
     {
+      int typed_yes = 0; /* issue 2029: a person typed it and answered Yes */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* issue 1995: a sheet whose file is gone, cannot be read or was never saved is not
        * reloaded: the reload emptied the window. Refused for a script too: nothing is
@@ -13988,12 +14002,32 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_ResetResult(interp);
         return TCL_OK;
       }
+      /* issue 2029: `xschem reload` that a person typed (the Command window, the Execute TCL
+       * dialog: typed_load_asks(), actions.c) over a sheet with unsaved edits is asked File >
+       * Reload's question first (typed_reload_ask, xschem.tcl); it dropped the edits with
+       * nothing asked. Anything but Yes reloads nothing. Not asked: a script's, a sheet with
+       * no edit, a session with no display, and a reload whose door has asked already (File >
+       * Reload's own, typed by name: its note of the answer stands). The file is looked at
+       * once more after the answer: it may have gone while the box was up. */
+      if(has_x && xctx->modified && !discard_backup_noted() && typed_load_asks()) {
+        Xschem_ctx *asked_in = xctx;
+        if(strcmp(tcleval("typed_reload_ask"), "yes") || xctx != asked_in ||
+           load_refused_unreadable("reload", xctx->sch[xctx->currsch])) {
+          Tcl_ResetResult(interp);
+          return TCL_OK;
+        }
+        typed_yes = 1;
+      }
+      /* issue 2029: the Yes threw the edits away: their autosave file goes by issue 1980's
+       * rule once the reload has given the sheet, as after File > Reload's Yes */
+      if(typed_yes) discard_backup_note();
       give_up_in_hand(); /* issue 1996: what was begun on the sheet that is read again */
       unselect_all(1);
       remove_symbols();
       text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
       /* issue 1980: the load's answer, for a door that noted the user's Yes before this reload */
       discard_backup_loaded(load_schematic(1, xctx->sch[xctx->currsch], 1, 1));
+      if(typed_yes) discard_backup_done(); /* issue 2029 */
       text_unworked_hand(0);
       if(argc > 2 && !strcmp(argv[2], "zoom_full") ) {
         zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);

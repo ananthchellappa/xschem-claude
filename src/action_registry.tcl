@@ -176,7 +176,8 @@ proc action_component_browser {} {
 }
 
 proc action_reload {} {
-  if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1} {
+  set about_ [reload_asked_about]   ;# issue 2029: the sheet the question is about (xschem.tcl)
+  if {[alert_ "Are you sure you want to reload?" {} 0 1] == 1 && $about_ eq [reload_asked_about]} {
     # issue 1980: the user's Yes throws the sheet's edits away, and their autosave file
     # goes with them once the reload has given the sheet (reload_discard_backup, xschem.tcl,
     # which runs `xschem reload`)

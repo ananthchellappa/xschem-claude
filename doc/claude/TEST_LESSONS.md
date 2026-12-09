@@ -926,6 +926,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   2026-12-08): one `wm geometry` gives 3 `<Configure>` events on `:0`, 1 on Xvfb. It was
   that file's example of an Xwayland quirk Xvfb does not show, under "Xvfb is not a
   substitute for `:0`".
+- **A poll that presses a button by its text needs a way out of a box it did not expect.**
+  A row of `test_typed_load_unreadable_refused_2030` waits for the product's alert and
+  presses `OK`. On the build before the cure the product put `save file?` there (`Yes`,
+  `Cancel`, `No`): no button matched, the box waited for ever, and the whole suite ended in
+  the driver's `TIMEOUT` with no row named (2026-12-08). The poll now counts the rounds in
+  which a box is up and no button matches; after three seconds it notes
+  `<title>:unexpected`, gives the box up by its corner (the `WM_DELETE_WINDOW` protocol, or
+  `destroy`), and the row fails with what came up in place of what it expected.
 
 ## 4. `xschem` command and data traps
 

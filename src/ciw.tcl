@@ -697,6 +697,7 @@ proc ciw_exec {} {
   ## be sitting in the event loop meanwhile (typed_mark_on in xschem.tcl); the
   ## mark comes off on every way out of the evaluation, an error included
   set typed_ [typed_mark_on]
+  unset -nocomplain ::typed_line_declined   ;# issue 2029: set while this line is evaluated, read in ciw_log_outcome
   set code [catch {uplevel #0 $cmd} res]
   typed_mark_off $typed_
   rename ::puts {}
@@ -724,7 +725,15 @@ proc ciw_log_outcome {code cmd res} {
     foreach {kind txt} $::ciw_out_pending { xschem log_action -$kind $txt }
     xschem log_action -error $res   ;# D1 (issue 0070): error output as a source-able comment
   } else {
-    if {![xschem log_action -emitted]} { xschem log_action -noecho $cmd }
+    ## issue 2029: A LINE WHOSE QUESTION WAS ANSWERED No OR Cancel DID NOT RUN (a typed
+    ## `xschem reload`, `xschem clear schematic`, `xschem load`: typed_line_declined in
+    ## xschem.tcl notes it). It was written as a command all the same, and a replay of the
+    ## log, which is a script and is asked nothing, then ran it over the sheet. It goes in as
+    ## a comment, the way a line that raised an error does.
+    if {[info exists ::typed_line_declined]} {
+      unset -nocomplain ::typed_line_declined
+      if {![xschem log_action -emitted]} { xschem log_action -noecho "# declined: [string map [list \n { }] $cmd]" }
+    } elseif {![xschem log_action -emitted]} { xschem log_action -noecho $cmd }
     foreach {kind txt} $::ciw_out_pending { xschem log_action -$kind $txt }
     if {$res ne {}} { xschem log_action -result $res }
   }
