@@ -562,18 +562,20 @@ group G {
     foreach eng {disk memory} {
         stage $eng spice
         set i [idx R1]
+        set x0 [lindex [xschem instance_coord [idx R1]] 2]
         xschem select instance $i
         xschem move_objects start 200 0
         set u0 [xschem get ui_state]
         netlist_to g.$eng.nohier -nohier
-        set u1 [xschem get ui_state]
-        set n1 [xschem get lastsel]
-        xschem move_objects end 100 0
-        lappend got [list [expr {$u0 == $u1 && ($u0 & 32) != 0}] $n1 [lindex [xschem instance_coord [idx R1]] 2] [xschem get ui_state]]
-        xschem undo
+        lappend got [list [expr {($u0 & 32) != 0}] [xschem get ui_state] [xschem get lastsel] \
+            [expr {[lindex [xschem instance_coord [idx R1]] 2] == $x0}]]
+        xschem unselect_all
     }
-    check "G a current-level netlist asked while a move is under way leaves the move alone: it is still under way, and it ends where the user drops it (both undo engines)" \
-        $got {{1 1 300 8} {1 1 300 8}}
+    # issue 2028: a netlist asked while a move is under way gives the move up first, as Escape
+    # does (until then the current-level netlist left the move under way and was made of the
+    # sheet as the move had it)
+    check "G a current-level netlist asked while a move is under way gives the move up first: it was under way, it is over after the netlist, R1 is still selected and in its place (both undo engines)" \
+        $got {{1 8 1 1} {1 8 1 1}}
     set got {}
     foreach eng {disk memory} {
         stage $eng spice
@@ -583,8 +585,9 @@ group G {
         lappend got [list [xschem get ui_state] [xschem get lastsel]]
         xschem unselect_all
     }
-    check "G the limit, as before this issue: a hierarchical netlist asked while a move is under way ends the move, and nothing is selected after it (both undo engines)" \
-        $got {{0 0} {0 0}}
+    # issue 2028 (until then the netlist ended the move with nothing selected after it)
+    check "G a hierarchical netlist asked while a move is under way gives the move up first, and R1 is still selected after it (both undo engines)" \
+        $got {{8 1} {8 1}}
 }
 
 # =============================================================================
@@ -809,8 +812,11 @@ group A {
         lappend got [llength $::a_held] [expr {1 in $::a_held}]
         xschem unselect_all
         catch {ase::session_close $key}
-        check "A the limit, as before this issue: Netlist > Recreate asked while a move is under way ends the move, nothing is selected after it and no holder parked anything; on the memory undo engine both holders were asked and neither parked anything" \
-            $got {1 0 0 0 2 0}
+        # issue 2028: the netlist gives the move up first, so R1 is still selected after it,
+        # and the holder that comes after the netlist (the capture's) finds a selection to
+        # park (until then: the move ended, nothing selected, no holder parked anything)
+        check "A Netlist > Recreate asked while a move is under way gives the move up first: R1 is still selected after it, and the holder that came after the netlist parked it; on the memory undo engine both holders were asked and one parked" \
+            $got {1 8 1 1 2 1}
         # A menu command waits for its first click (`xschem wire` with no
         # coordinates): the window is idle for the door, the selection is held.
         # (What the command does afterwards is band I's; behind this door the

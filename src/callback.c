@@ -1005,7 +1005,8 @@ void check_placement_preview_invariant(const char *where)
  * delete() for the sake of the flags alone. The other half of the ratified rule (D9 rule B) is
  * that a door which additionally COMMITS or PERSISTS the orphan still needs its own VERB gate,
  * because a repair is retroactive and cannot un-write a file or un-emit a deck: `netlist` has that
- * gate (issue 0263), `save`/`saveas`/Ctrl+S does not (issue 0358, still open).
+ * gate (issue 0263), and `save`/`saveas`/Ctrl+S has it since issue 2028 (save_schematic_asked(),
+ * actions.c; before, issue 0358).
  * Not called from the pure-commit coordinate forms (`xschem wire x1 y1 x2 y2`, snapped_wire()'s
  * END half): those commit outright, arm no draw, and are the replay/test seams.
  * Returns 1 if the caller may go ahead and arm the draw. It no longer returns 0 for anything --
@@ -1340,6 +1341,119 @@ int leave_merge_for(const char *what)
   my_snprintf(msg, S(msg), "%s: pending paste abandoned", what);
   statusmsg_hold(msg, 1);
   return 1;
+}
+
+/* ISSUE 2028 -- A NETLIST OR A SAVE THE DESIGNER ASKS FOR GIVES UP A MOVE OR A COPY UNDER WAY
+ * FIRST, AS Escape, `u` AND `U` DO. With a block on the pointer in mid-move a netlist or a save
+ * ended the move without putting it down or giving it up: the netlist drivers push_undo() the
+ * sheet as the move's live step has it (with fluid editing move_objects() changes the sheet
+ * itself while the pointer moves), unselect_all(1) zeroes xctx->ui_state, so the move's bit goes
+ * with neither move_objects(END) nor move_objects(ABORT) run, and pop_undo() reads that sheet
+ * back as a finished edit; save_schematic()'s own unselect_all(1) did the same and the half-made
+ * move was written into the cell's file. The netlist (and ASE-L's run of it) was of a circuit
+ * nobody drew.
+ * ONE RULE, at the doors where it is known that the designer asked: the `netlist` branch of the
+ * dispatcher (the toolbar button, the key `n`, the menu and ASE-L's roads all end there) and the
+ * Shift-N key, after their two older teardowns (issue 0263); the `list_hierarchy` and
+ * `hier_psprint` branches, whose walk reads the sheet back the same way; save_schematic_asked()
+ * (actions.c: the saves a person asks for); and `xschem give_up_under_way` for a script that
+ * reads or leaves the sheet on the designer's behalf (Check and Save before its checks, ASE-L's
+ * trip to the bench). NOT in
+ * save_schematic() and not in the autosave write (write_backup(), save.c): what the program
+ * writes by itself leaves a thing in hand out and in hand (issues 1956, 1962, 2005).
+ *   all == 0 (the netlist's doors, whose placement and paste teardowns are the caller's own
+ *     and say their own sentence): a move or a copy under way is given up, abort_operation()'s
+ *     own road for it (move_objects(ABORT) / copy_objects(ABORT)): the block goes back, no undo
+ *     step is left, and what was selected stays selected whatever `escape_deselects` says (that
+ *     arm of abort_operation() returns before it unselects).
+ *   all != 0 (the save's doors, the hierarchy list and print): a symbol, a text or a pin still
+ *     in hand and a paste not yet put down are given up first as well, by leave_placement_for()
+ *     and leave_merge_for(): they were written into the file put down (issue 0358).
+ * Not given up, because nothing of them is on the sheet and the doors leave them as they are: a
+ * wire, a line or a shape being drawn, a selection or zoom box, a menu command that waits for
+ * its click.
+ * Answers what was given up, for door_gave_up_say(): 0 nothing, 1 a move, 2 a copy, 3 a
+ * placement, 4 a paste. */
+int door_gives_up_in_hand(const char *what, int all)
+{
+  unsigned int placing = START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT;
+  unsigned int st;
+  int gave = 0;
+
+  if(!xctx) return 0;
+  if(xctx->gate_bypass) return 0;   /* test-only construction seam, see xschem.h gate_bypass */
+  st = xctx->ui_state;
+  if(!(st & (placing | STARTMERGE | STARTMOVE | STARTCOPY))) return 0;
+  if(all) {
+    leave_placement_for(what);
+    if((st & placing) && !(xctx->ui_state & placing)) gave = 3;
+    leave_merge_for(what);
+    if(!gave && (st & STARTMERGE) && !(xctx->ui_state & STARTMERGE)) gave = 4;
+  }
+  /* a placement or a paste that its teardown refused (a read-only window) is left to the door,
+   * as before: its bits ride STARTMOVE, and abort_operation() would delete what it holds */
+  if((xctx->ui_state & (STARTMOVE | STARTCOPY)) && !(xctx->ui_state & (placing | STARTMERGE))) {
+    /* A move or a copy always has something selected. The bit with NOTHING selected is what a
+     * walk through the hierarchy leaves when it took the window off the sheet in mid-move (a
+     * scripted go_back(): the sheet shown is another one): move_objects(ABORT) would put the
+     * old sheet's wires into this one. Left to the door, as before. */
+    rebuild_selected_array();
+    if(xctx->lastsel) {
+      gave = (xctx->ui_state & STARTMOVE) ? 1 : 2;
+      abort_operation(0);
+    }
+  }
+  return gave;
+}
+
+/* issue 2028: the ONE sentence of door_gives_up_in_hand(), said when the door's work is done
+ * so that it is what stands in the status line afterwards, and true of what the door did: `how`
+ * says what the door made of the sheet as drawn ("the netlist is made from the sheet as drawn"),
+ * or is NULL when the door then made nothing (a netlist directory that cannot be written, a save
+ * that failed or was answered No). The status line of the window the door was pressed in, held
+ * as the other gates' lines are (issue 0248), and the Command window once. Nothing is said when
+ * nothing was given up. */
+/* issue 2028: is something of door_gives_up_in_hand()'s kinds STILL under way in this window?
+ * After a give-up that answered 0 this says that it could not be made: a move's or a copy's
+ * bit with nothing selected (with `all` also a placement or a paste that its teardown
+ * refused). Asked by `xschem give_up_under_way`, whose caller then leaves the sheet alone
+ * (ASE-L's trip is refused). With all == 0 a placement or a paste in hand is NOT such a
+ * thing, though it rides the move's bit: it is none of that give-up's kinds, and the caller
+ * goes on with it as before. */
+int door_in_hand_left(int all)
+{
+  unsigned int riders = START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT | STARTMERGE;
+
+  if(!xctx) return 0;
+  if(all) return (xctx->ui_state & (riders | STARTMOVE | STARTCOPY)) ? 1 : 0;
+  return ((xctx->ui_state & (STARTMOVE | STARTCOPY)) && !(xctx->ui_state & riders)) ? 1 : 0;
+}
+
+/* issue 2028: what door_gave_up_say() says of the FILE after a save that gave up `gave`.
+ * wrote 0: the save did not happen: NULL, no word about a file. wrote 2: nothing was to write
+ * (Check and Save on a sheet with no unsaved edit): only that the checks read the sheet as
+ * drawn. A paste that was given up is in no file, and the title is clean afterwards: the
+ * sentence says so and how to place it again, in words that hold after a copy, after a cut
+ * (the clipboard still has the block) and for a block merged from a file alike. No key is
+ * named: the profiles bind the keys differently. */
+const char *door_save_tail(int gave, int wrote)
+{
+  if(!wrote) return NULL;
+  if(wrote == 2) return "the checks read the sheet as drawn";
+  if(gave == 4) return "the file is saved without it; paste or merge it again to place it";
+  return "the file is saved from the sheet as drawn";
+}
+
+void door_gave_up_say(int gave, const char *how)
+{
+  static const char *thing[] = { "", "Move", "Copy", "Placement", "Paste" };
+  char msg[200];
+
+  if(!xctx || gave < 1 || gave > 4) return;
+  if(how) my_snprintf(msg, S(msg), "%s given up, as Escape does: %s", thing[gave], how);
+  else    my_snprintf(msg, S(msg), "%s given up, as Escape does", thing[gave]);
+  statusmsg_hold(msg, 1);
+  tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
 }
 
 /* THE FIFTH TEARDOWN of the family (issue 0257), after abort_wire_line_command(),
@@ -7995,7 +8109,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         {
          /* keyboard 'a' (no canvas binding entry -> legacy switch). Don't overwrite a
           * read-only schematic on disk (0041); make_symbol() self-logs at its core. */
-         if(!xctx->readonly) save_schematic(xctx->sch[xctx->currsch], 0);
+         if(!xctx->readonly) save_schematic_asked(xctx->sch[xctx->currsch]); /* issue 2028 */
          make_symbol();
         }
       }
@@ -8538,6 +8652,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
     case 'N':
       if(rstate == 0) { /* current level only netlist */
         int err = 0;
+        int gave_up = 0, made = 0; /* issue 2028: what was under way and given up; a netlist was made */
         void *sel_kept; /* issue 1923: the selection, off the sheet while the driver runs */
         yyparse_error = 0;
         if(xctx->semaphore >= 2) break;
@@ -8550,6 +8665,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
          * and a live window, so it carries no headless check. */
         leave_placement_for("Netlist");
         leave_merge_for("Netlist");
+        /* issue 2028: and a move or a copy under way is given up, as at the `netlist` command */
+        gave_up = door_gives_up_in_hand("Netlist", 0);
         /* issue 1923: the selection is the same before and after the netlist. It is parked
          * (netlist_sel_keep(), spice_netlist.c) where this key used to unselect, and put back
          * below whatever the driver answered. NULL means nothing is selected or a gesture is
@@ -8559,6 +8676,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(!sel_kept) unselect_all(1);
         if( set_netlist_dir(0, NULL) ) {
           dbg(1, "callback(): -------------\n");
+          made = 1;
           netlist_unworked_begin(0); /* issue 1989: as the `netlist` command does (scheduler.c) */
           if(xctx->netlist_type == CAD_SPICE_NETLIST)
             err = global_spice_netlist(0, 1);
@@ -8601,6 +8719,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         }
         window_walk_end(); /* issue 1924 */
         netlist_sel_back(sel_kept);
+        door_gave_up_say(gave_up, made ? "the netlist is made from the sheet as drawn" : NULL); /* issue 2028 */
         if(err) {
           if(has_x) {
             tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Netlist -background red}", NULL);

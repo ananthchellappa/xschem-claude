@@ -604,8 +604,7 @@ startup_quiz::add hier-round-trip-keeps-view {
        back down. Since issue 1916 it comes back with your zoom, origin and selection, for
        Netlist > Recreate and the Convergence Aids highlight too. A hierarchical PDF print
        and xschem list_hierarchy keep them too, also in the highlight and deselect
-       modes; a move, a copy, a placement, a drawing, a selection box or a zoom box under
-       way they end.}
+       modes; a move, a copy, a placement or a paste under way they give up first.}
   proof {[P_proc ::ase::design_trip_home] && [P_body ::ase::with_design_current {ase::design_trip_home $entrysch $entrypath $view $parked}]
          && [P_body ::ase::design_trip_home {xschem selection_unpark $parked}] && [P_sub selection_park]
          && [P_has src/spice_netlist.c {hier_win_back(win, what & 1);}]}
@@ -1336,7 +1335,7 @@ startup_quiz::add save-as-failed-keeps-the-name {
        old name, its edits and its *, so File > Save after it still writes the old file.
        The same holds when the folder's disk is full.}
   proof {[P_has src/save.c {issue 1975: the window keeps its old name}]
-         && [P_has src/actions.c {if(!save_schematic(res, 0))}]}
+         && [P_has src/actions.c {if(!save_schematic_asked(res))}]}
 }
 startup_quiz::add autosave-failed-says-once {
   type tf  kind shipped  topic {Autosave}
@@ -4890,6 +4889,27 @@ startup_quiz::add netlist-device-line-script-fails {
          && [P_body netlist_unworked_comment {Tcl says}]
          && [P_body netlist_unworked_words_for {Tcl says: $err}]
          && [P_body netlist_unworked_words_for {then netlist again}]}
+}
+
+# Issue 2028.
+startup_quiz::add netlist-or-save-in-mid-move {
+  type mc  kind howto  topic {Netlist}
+  q   {You click a block, press m, move the pointer, and with the block still on the pointer
+       you press n for a netlist (or Ctrl-s). What is netlisted (or saved)?}
+  a   {{The sheet as drawn: the move is given up first, as with Escape}
+       {The sheet with the block where the pointer is}
+       {Nothing: the key waits until the block is put down}}
+  ok  0
+  why {A netlist or a save you ask for while a move or a copy is under way gives it up first:
+       the block goes back, no undo step is left, and the status line says "Move given up,
+       as Escape does". ASE-L's Netlist and Run does the same, so no run is made of a
+       circuit you did not draw. To keep the move, click to put the block down first. On a
+       sheet with no unsaved edit Ctrl-s writes nothing and the move goes on.}
+  proof {[P_has src/callback.c {int door_gives_up_in_hand(const char *what, int all)}]
+         && [P_has src/scheduler.c {gave_up = door_gives_up_in_hand("Netlist", 0);}]
+         && [P_has src/actions.c {int gave_up = door_gives_up_in_hand("Save", 1);}]
+         && [P_has src/callback.c {%s given up, as Escape does}]
+         && [P_bind key 110 0 canvas toolbar.netlist]}
 }
 
 startup_quiz::add sky-geometry-guards {

@@ -23941,6 +23941,27 @@ proc ase::with_design_current {dpath script} {
   ## byte-for-byte what it was.
   if {$lev == $cur} { return [uplevel #0 $script] }
 
+  ## ISSUE 2028 -- A MOVE OR A COPY UNDER WAY ON THE SHEET THE TRIP LEAVES IS GIVEN UP
+  ## FIRST, as Escape gives it up (`xschem give_up_under_way`: the block goes back,
+  ## what was selected stays selected and is parked below, one status-line sentence).
+  ## The trip took the window off the sheet in mid-move: from a block with an
+  ## unsaved edit the move's bit stayed up over the bench and the trip ended in a
+  ## crash (signal 11). Before the safety gate, whose autosave write would write the
+  ## half-made move; so a trip that the gate then refuses has given the move up too.
+  ## A symbol, a text or a paste in hand is NOT given up here: the trip drops it as
+  ## it always did (a block that was cut and is in hand comes back where it was cut
+  ## from; given up as Escape gives it up it would be off the sheet).
+  ## The answer -1: a move or a copy is under way and could NOT be given up (its
+  ## bit with nothing selected: a caller that parked the selection before it asked).
+  ## The trip is refused, in the words the engine's own walks refuse with, and
+  ## nothing is touched: the trip from there was the same crash.
+  set gave2028 0
+  catch {set gave2028 [xschem give_up_under_way]}
+  if {$gave2028 eq {-1}} {
+    return -code error "ase: a placement, a move or a drawing is under way in this\
+ window; end it or press Esc, then ask again"
+  }
+
   ## --- THE SAFETY GATE, and it runs BEFORE anything moves -----------------
   set mod 0
   catch {xschem get modified} mod

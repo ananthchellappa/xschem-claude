@@ -483,8 +483,10 @@ group V {
     edit
     copy_paste
     key 115 4
-    check "V2 an unsaved edit, the copy in hand, Ctrl-s: saved with the copy, which is left on the sheet (as before)" \
-        [list [res_in $::TS] [bit 256] [xschem get instances] [xschem get modified]] {3 0 13 0}
+    # issue 2028: a save the designer asks for gives up what is in hand first (until then the
+    # copy was saved with the sheet and left on it: 3 resistors in the file, 13 devices)
+    check "V2 an unsaved edit, the copy in hand, Ctrl-s: the copy is given up first and the file is saved without it" \
+        [list [res_in $::TS] [bit 256] [xschem get instances] [xschem get modified]] {2 0 12 0}
     hover 400 100
     check "V3 ...and the title stays clean at the next move of the pointer: nothing is left to declare" \
         [list [xschem get modified] [file exists [file join $::scratch tbs~.sch]]] {0 0}

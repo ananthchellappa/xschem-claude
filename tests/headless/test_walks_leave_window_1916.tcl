@@ -952,21 +952,25 @@ foreach {how walk what bits} {
         if {$::GUI} { update }
         set g1 [g_state]
         check "G fixture: $what is under way, with the object it holds selected" [list [lindex $g0 0] [lindex $g0 1]] [list $bits 1]
-        check "G $what under way, the hierarchy $walk: it answers, and the gesture is ended with nothing selected, as before issue 1916: no bit of the gesture is handed back on the sheet that was read again" \
-            [list $rc $told $g1] [list 0 [expr {$walk eq {list} ? {tb.sch blk.sch sub.sch} : 1}] {0 0 {}}]
+        # issue 2028: the list and the print give up a placement, a move or a copy before the
+        # walk, as Escape does (until then the walk ended the gesture with nothing selected,
+        # and what the gesture held came back an ordinary object of the sheet). A move that
+        # is given up keeps its selection, and the walk then keeps it too.
+        check "G $what under way, the hierarchy $walk: it answers, the gesture is given up before the walk, and no bit of it is handed back on the sheet that was read again; what a move held is still selected" \
+            [list $rc $told $g1] [list 0 [expr {$walk eq {list} ? {tb.sch blk.sch sub.sch} : 1}] \
+                [expr {$how eq {place} ? {0 0 {}} : [list 0 1 [lindex $g0 2]]}]]
         # the user's next action: Esc finds no gesture, and takes nothing off the sheet.
-        # After a placement the instance that rode the pointer is an instance of the
-        # sheet that was read again: it STAYS (a listed defect, older than issue 1916),
-        # so the count is the one before the placement plus one. The day the walk takes
-        # it away this row is the one to change.
+        # Since issue 2028 the instance that rode the pointer is given up before the walk:
+        # the count is the one before the placement (until then it STAYED on the sheet that
+        # was read again, the count plus one).
         xschem callback $w 2 0 0 65307 0 0 0
         if {$::GUI} { update }
         if {$how eq {place}} {
-            check "G ...and the user's Esc after it finds no gesture; the instance that was being placed STAYS on the sheet (the listed defect, as before issue 1916): instances, the count before the placement plus one" \
-                [list [g_state] [xschem get instances] [expr {$n0 == $::g_before + 1}]] [list {0 0 {}} [expr {$::g_before + 1}] 1]
+            check "G ...and the user's Esc after it finds no gesture; the instance that was being placed is NOT on the sheet: instances, the count before the placement (it was one more while it rode the pointer)" \
+                [list [g_state] [xschem get instances] [expr {$n0 == $::g_before + 1}]] [list {0 0 {}} $::g_before 1]
         } else {
             check "G ...and the user's Esc after it finds no gesture and changes nothing on the sheet: instances, the count before the move" \
-                [list [g_state] [xschem get instances]] [list {0 0 {}} $::g_before]
+                [list [lindex [g_state] 0] [xschem get instances]] [list 0 $::g_before]
         }
         xschem set modified 0
         file delete -force $g_out

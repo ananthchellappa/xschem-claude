@@ -3611,6 +3611,12 @@ extern int leave_placement_for(const char *what);
  * instead of silently committing it. See callback.c. */
 extern int abort_pending_merge(void);
 extern int leave_merge_for(const char *what);
+/* issue 2028: a netlist or a save the designer asks for gives up what is under way first */
+extern int door_gives_up_in_hand(const char *what, int all);
+extern void door_gave_up_say(int gave, const char *how);
+extern int door_in_hand_left(int all);
+extern const char *door_save_tail(int gave, int wrote);
+extern int save_schematic_asked(const char *schname); /* actions.c */
 /* the forward gate (issue 0240 / 0243 F1, widened to every remaining draw and placement verb by
  * phases 1-2 of doc/claude/suggestions/plan_modal_gesture_exclusion.md). Lives in scheduler.c
  * next to the arms that first needed it; callback.c / actions.c / draw.c arms call it too. */

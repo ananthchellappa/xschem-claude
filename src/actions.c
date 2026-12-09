@@ -872,6 +872,28 @@ void discard_backup_after_load(int ok)
   discard_backup_done();
 }
 
+/* ISSUE 2028 -- A SAVE THE DESIGNER ASKS FOR GIVES UP WHAT IS UNDER WAY FIRST. A move in mid-air
+ * was written into the cell's file as the pointer had it, and a symbol, a text or a paste still
+ * in hand was written put down (issue 0358): save_schematic()'s own unselect_all(1) ended the
+ * gesture with neither its END nor its ABORT run. This is save_schematic() for the doors where
+ * it is known that a person asked for the write: save() when it is neither asked a question nor
+ * `fast` (Ctrl-s, File > Save, the toolbar, `xschem save`, the Yes of Quit and of the close
+ * button), saveas(), the save that `Make symbol` makes first, and the `Yes` of the way up
+ * (go_back()). What is under way
+ * is given up as Escape gives it up (door_gives_up_in_hand(), callback.c), the file is written
+ * from the sheet as drawn, and one sentence says so (door_gave_up_say()): after the write, so
+ * that it says what happened to the file.
+ * NOT in save_schematic() itself, which the program's own saves share, and not in the autosave
+ * write: those leave a thing in hand out, and in hand (issues 1956, 1962, 2005). */
+int save_schematic_asked(const char *schname)
+{
+  int gave_up = door_gives_up_in_hand("Save", 1);
+  int wrote = save_schematic(schname, 0);
+
+  door_gave_up_say(gave_up, door_save_tail(gave_up, wrote));
+  return wrote;
+}
+
 int save(int confirm, int fast)
 {
   struct stat buf;
@@ -937,7 +959,13 @@ int save(int confirm, int fast)
       else { save_answer_no = 1; return 0; } /* user clicks "no" (issue 1980: noted) */
     } else {
       if(asked) give_up_in_hand(); /* issue 1996: as at Yes above, for a door that asks */
-      if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
+      /* issue 2028: Ctrl-s, File > Save, the toolbar, `xschem save` and the Yes of Quit and of
+       * the close button come here unasked and not `fast`: what is under way is given up
+       * before the write (save_schematic_asked()). Not for `save fast`, the cellview
+       * machinery's save of a sheet it loaded itself. Sited where the write is certain to be
+       * tried: a sheet with no unsaved edit writes nothing, and what is under way goes on. */
+      if(!asked && !fast) { if(save_schematic_asked(xctx->sch[xctx->currsch])) return 1; }
+      else if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
       /* the same when the caller asked and the file changed on the disk since it was opened
        * (save_schematic() then asks "Save anyway?" itself): a save that FAILED stops the door;
        * a question answered No is 0, as before */
@@ -983,7 +1011,9 @@ int saveas(const char *f, int type) /*  changed name from ask_save_file to savea
     /* issue 1975: a Save as that did not write leaves the window under its old name
      * (save_schematic()); the name that has no file is not logged and not put on the list of
      * recent files either */
-    if(!save_schematic(res, 0)) {
+    /* issue 2028: what is under way is given up before the write (save_schematic_asked()),
+     * after the form has given a name: a form that is given up leaves it under way */
+    if(!save_schematic_asked(res)) {
       /* issue 1975: the folders the Save as form made for a cell that was then not written
        * are taken away again (saveform::drop_made_dirs: only its own, only when empty) */
       if(!f) tcleval("catch {saveform::drop_made_dirs}");
@@ -7664,7 +7694,10 @@ void go_back(int what)
       my_snprintf(as, S(as), "ask_save {Schematic \"%s\" has unsaved changes.\n\nSave changes to this cell before returning to the upper level?}",
                   get_cell(xctx->sch[xctx->currsch], 0));
       tcleval(as);
-      if(!strcmp(tclresult(), "yes") ) save_ok = save_schematic(xctx->sch[xctx->currsch], 0);
+      /* issue 2028: a symbol, a text or a paste still in hand is given up before this save too
+       * (save_schematic_asked()); it was written into the cell put down. A move in mid-air was
+       * put down above, before the question (issue 1716), and is saved as the box showed it */
+      if(!strcmp(tclresult(), "yes") ) save_ok = save_schematic_asked(xctx->sch[xctx->currsch]);
       else if(!strcmp(tclresult(), "") ) return;
       /* "No": discard this level's edits -> drop its cellName~ backup, BUT ONLY IF
        * THIS SESSION WROTE IT (issue 1486). The two usually coincide -- a modified

@@ -16145,9 +16145,24 @@ proc check_and_save {} {
     catch {xschem statusmsg -hold {Check and Save: symbol saved (checks apply to schematics)}}
     return {}
   }
+  ## issue 2028: what is under way is given up BEFORE the checks, as the save below
+  ## would give it up after them: the checks read the sheet, and with a move in
+  ## mid-air they reported its findings (`Net shorted`) for a file that is saved as
+  ## drawn and has none. The sentence is said when the save is done, so that it says
+  ## what the file holds; the summary then takes the status line, and the Command
+  ## window keeps the sentence.
+  ## On a sheet with no unsaved edit the save writes nothing: the sentence then says
+  ## only that the checks read the sheet as drawn, not that a file is saved.
+  set gave 0
+  catch {set gave [xschem give_up_under_way save]}
+  set dirty 1
+  catch {set dirty [xschem get modified]}
   set findings [chksave::run]
   xschem save
   set saved [expr {![xschem get modified]}]
+  if {[string is integer -strict $gave] && $gave > 0} {
+    catch {xschem give_up_under_way said $gave [expr {$dirty ? $saved : 2}]}
+  }
   set s [chksave::summary $findings $saved]
   catch {xschem statusmsg -hold $s}
   if {[llength $findings]} {

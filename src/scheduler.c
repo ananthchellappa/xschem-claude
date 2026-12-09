@@ -7239,6 +7239,37 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
        * my_snprintf_spec_ok(). */
     }
 
+    /* give_up_under_way [save | said <what> <saved>]
+     *   A move or a copy under way in this window is given up, as Escape gives it up
+     *   (the block goes back, what was selected stays selected, no undo step is left),
+     *   and one status-line sentence says so. For a script that is about to leave the
+     *   sheet, or to read it, on the designer's behalf (issue 2028; ASE-L's walk to
+     *   the bench).
+     *   save: a symbol, a text or a pin in hand and a paste not yet put down are given
+     *     up as well, and nothing is said: for a door that saves after checks of its
+     *     own (Check and Save), which then says it with `said`.
+     *   said <what> <saved>: the sentence of a save that gave <what> up (the answer of
+     *     `save`); <saved> 0 when the save did not happen, 2 when nothing was to write
+     *     (the sentence then says only that the checks read the sheet as drawn).
+     *   Returns 1 for a move, 2 for a copy, 3 for a placement, 4 for a paste, 0 when
+     *   none was under way, -1 when one is under way and could not be given up (a
+     *   move with nothing selected): the caller then leaves the sheet alone. */
+    else if(!strcmp(argv[1], "give_up_under_way"))
+    {
+      int gave, all = 0;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc > 4 && !strcmp(argv[2], "said")) {
+        gave = atoi(argv[3]);
+        door_gave_up_say(gave, door_save_tail(gave, atoi(argv[4])));
+      } else {
+        if(argc > 2 && !strcmp(argv[2], "save")) all = 1;
+        gave = door_gives_up_in_hand(all ? "Save" : "Netlist", all);
+        if(!gave && door_in_hand_left(all)) gave = -1;
+        if(!all) door_gave_up_say(gave, NULL);
+      }
+      Tcl_SetResult(interp, my_itoa(gave), TCL_VOLATILE);
+    }
+
     /* go_back [what]
      *   Go up one level (pop) in hierarchy
      *   if integer 'what' given pass it to the go_back() function
@@ -7714,9 +7745,17 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
         my_strncpy(xctx->plotfile, argv[2], S(xctx->plotfile));
       }
       {
+        /* issue 2028: what is under way is given up before the walk reads the sheet back, as
+         * at a netlist: the walk made a move in mid-air a finished edit, and a symbol in
+         * hand an instance of the sheet (door_gives_up_in_hand(), callback.c) */
+        int gave_up = door_gives_up_in_hand("Hierarchy print", 1);
         Xschem_ctx *held = window_hold(); /* issue 1924: as the `netlist` arm */
         hier_psprint(NULL, 1);
         window_release(held);
+        /* a paste is on no sheet afterwards: said, with the way to place it again, as a save says it */
+        door_gave_up_say(gave_up, gave_up == 4 ?
+          "the hierarchy print is made without it; paste or merge it again to place it" :
+          "the hierarchy print is made from the sheet as drawn");
       }
       Tcl_ResetResult(interp);
     }
@@ -8904,9 +8943,13 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       Tcl_ResetResult(interp);
       {
+        int gave_up = door_gives_up_in_hand("Hierarchy list", 1); /* issue 2028: as the print */
         Xschem_ctx *held = window_hold(); /* issue 1924: as the `netlist` arm */
         hier_psprint(&res, 2);
         window_release(held);
+        door_gave_up_say(gave_up, gave_up == 4 ?
+          "the hierarchy list is made without it; paste or merge it again to place it" :
+          "the hierarchy list is made from the sheet as drawn");
       }
       Tcl_SetResult(interp, res, TCL_VOLATILE);
       my_free(_ALLOC_ID_, &res);
@@ -9785,7 +9828,7 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* don't overwrite a read-only schematic on disk (0041 sibling hole): the
          * on-disk file already matches the buffer since read-only blocks edits, so
          * the symbol still generates from it. make_symbol() self-logs. */
-        if(!xctx->readonly) save_schematic(xctx->sch[xctx->currsch], 0);
+        if(!xctx->readonly) save_schematic_asked(xctx->sch[xctx->currsch]); /* issue 2028 */
         make_symbol();
       }
       Tcl_ResetResult(interp);
@@ -10618,6 +10661,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *path;
       char savedir[PATH_MAX];
       int done_netlist = 0;
+      int gave_up = 0; /* issue 2028: what was under way and was given up before the netlist */
       void *sel_kept = NULL; /* issue 1923: the selection, off the sheet while the driver runs */
       Xschem_ctx *held; /* issue 1924: the window this netlist was asked in */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -10704,10 +10748,16 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
          * BEFORE `--script` is sourced, so no gesture can exist there.
          * RESIDUE, recorded not fixed: leave_placement_for() early-returns on xctx->readonly (the
          * teardown IS a delete()) and on the already-stripped 0262 orphan state, so a netlist taken
-         * in either state still emits the stray object; and `save` has the identical blindness
-         * (issue 0358). See doc/claude/issues/0263-*.md. */
+         * in either state still emits the stray object; and `save` had the identical blindness
+         * (issue 0358) until issue 2028. See doc/claude/issues/0263-*.md. */
         leave_placement_for("Netlist");
         leave_merge_for("Netlist");
+        /* issue 2028: a move or a copy under way is given up too, as Escape gives it up, before
+         * the drivers save and read back the sheet as the move's live step has it; said once,
+         * below, when the netlist is made (door_gives_up_in_hand(), callback.c). After the two
+         * teardowns above, which keep their own sentence, and before the selection is parked:
+         * a move that is given up keeps its selection, and the netlist then keeps it too */
+        gave_up = door_gives_up_in_hand("Netlist", 0);
 
         save_keep = tclgetboolvar("keep_symbols");
         if(keep_symbols) tclsetboolvar("keep_symbols", keep_symbols);
@@ -10732,6 +10782,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
                             "-message {Please Set netlisting mode (Options menu)}");
         netlist_sel_back(sel_kept);
         netlist_unworked_end(); /* issue 1989 */
+        door_gave_up_say(gave_up, "the netlist is made from the sheet as drawn"); /* issue 2028 */
         op_values_netlisted(); /* issue 1962: the sheet of this netlist is what the next values are held against */
         tclsetboolvar("keep_symbols", save_keep);
 

@@ -191,6 +191,13 @@ on the user's next Delete and Undo.
   function): with one, the list and the print do what they did before this issue, line
   for line in the probe. No refusal. Rows G (four groups: a placement and a move, the
   list and the print), on both arms.
+  **Changed by issue 2028 (2026-12-08).** The list and the print now give up what is in
+  hand BEFORE the walk, as Escape does, and say so in one status-line sentence: a move or
+  a copy goes back and what it held stays selected, a symbol, a text or a paste in hand
+  is taken off the sheet (it used to stay on it as an ordinary object). Rows G assert
+  that since then: after a placement the instance is NOT on the sheet, after a move the
+  device is still selected. A wire begun still follows the pointer.
+  `doc/claude/issues/2028-a-netlist-or-a-save-gives-up-a-move-under-way-first.md`.
 - **A print given up at its file dialog draws the user's sheet once (C1).** The collect
   pass of the print draws every lower sheet into the window's pixmap before the dialog
   opens; the return gave the window back without a redraw, so the screen showed the

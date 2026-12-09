@@ -468,7 +468,8 @@ check "E4 replay ESC: invariant holds"       [desync] 0
 #    abort_placement_preview() is gated on the bit that is gone, and the only in-session recovery
 #    measured is `clear`/`load`/`new` -- i.e. discarding the document. Nor is the bare verb the last
 #    door: `save`/`saveas`/Ctrl+S reaches the same desync through save_schematic()'s own
-#    unselect_all(1), and PERSISTS the undropped object into the .sch (issue 0358). Rows F11/F12.
+#    unselect_all(1), and PERSISTED the undropped object into the .sch (issue 0358) until issue
+#    2028 gave that door a gate of its own. Rows F11/F12.
 #
 #    THE RATIFIED DECISION (issue 0262 D1-D10). Do NOT gate the verb -- it arms nothing, so the
 #    "whatever you just pressed is what you meant" rule has no subject, and 0123's objection to a
@@ -489,7 +490,7 @@ check "E4 replay ESC: invariant holds"       [desync] 0
 #        still claims the click;
 #      * the repair names itself once (F6), because a repair the user cannot see is
 #        indistinguishable from the bug (the 0241 rule);
-#      * the ORPHAN AND THE RENAMED NET STAY (F3, F7, F8, F12). That is the knowingly-kept residue
+#      * the ORPHAN AND THE RENAMED NET STAY (F3, F7, F8). That is the knowingly-kept residue
 #        of decision D3, written here as a contract so nobody "improves" it into a deferred
 #        delete() by accident. It is also why 0358 stays open: a repair is retroactive and cannot
 #        un-write a file (decision D9 rule B -- a door that COMMITS or PERSISTS still needs its own
@@ -545,15 +546,17 @@ esc3
 ##     canvas dies exactly as above (F11, covered by the repair) AND the object the user never
 ##     dropped is written into the file with the wire's net renamed after it, while `modified` goes
 ##     to 0 and the user is told the buffer is clean (F12, NOT covered -- the repair is retroactive
-##     and cannot un-write a file). F12 asserts the residue as a CONTRACT, not a wish: it is what
-##     keeps 0358 open and pointed at a verb gate of the 0263 shape.
+##     and cannot un-write a file). F12 asserted that residue as a CONTRACT until issue 2028 gave
+##     the saves a person asks for the verb gate of the 0263 shape (save_schematic_asked(),
+##     src/actions.c): the preview is given up before the write, and F12 now asserts that the
+##     object the user never dropped is NOT in the file.
 setup ; arm
 set f11 [file join $::scratch f11.sch]
 file delete -force $f11
 catch {xschem saveas $f11}
 check "F11 saveas: preview flag repaired"        [sp] 0
 check "F11 saveas: invariant restored"           [desync] 0
-check "F12 saveas: orphan PERSISTED (0358)"      [expr {[string match *lab_pin* [filetext $f11]] ? 1 : 0}] 1
+check "F12 saveas: orphan NOT persisted (0358, closed by 2028)" [expr {[string match *lab_pin* [filetext $f11]] ? 1 : 0}] 0
 esc3
 
 ## F13/F14 THE CONSTRUCTION SEAM. gate_bypass is the ratified test-only seam (issue 0247) that the

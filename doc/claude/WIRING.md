@@ -169,6 +169,49 @@ first (it's built only there).
   road. Rows:
   `tests/headless/test_u_steps_a_wire_run_2007.tcl`. A row that reads where the next piece
   starts must turn a corner: with `autotrim_wires` two pieces in one line are merged.
+- **A netlist or a save the designer asks for gives up a move or a copy under way first (issue
+  2028).** Before, both ended a move in mid-air with neither END nor ABORT run: the netlist
+  drivers `push_undo()` the sheet as the live step of `move_objects()` has it, `unselect_all(1)`
+  zeroes `ui_state`, and `pop_undo()` reads that sheet back as a finished edit;
+  `save_schematic()`'s own `unselect_all(1)` did the same and the half-made move went into the
+  cell's file. Now `door_gives_up_in_hand()` (callback.c) runs `abort_operation(0)` for a move or
+  a copy, i.e. `move_objects(ABORT)` / `copy_objects(ABORT)`: the block goes back, the kissed
+  start is taken back (`kiss_take_back()`), no undo step is left and the selection stays
+  (that arm of `abort_operation()` returns before it unselects, whatever `escape_deselects`
+  says). Called by the `netlist` branch of `xschem()` and the Shift-N arm of the key handler,
+  after their `leave_placement_for()` / `leave_merge_for()` and before `netlist_sel_keep()`, so
+  that the netlist then keeps the selection too (issue 1923); and by `save_schematic_asked()`
+  (actions.c), which is `save_schematic()` for the saves a person asks for: `save()` when it is
+  neither asked a question nor `fast`, `saveas()`, the save `Make symbol` makes first, and the
+  `Yes` of the way up in `go_back()` (after `end_live_fluid_drag()` has put a live drag down). There
+  a placement and a paste in hand are given up as well (`all` != 0: issue 0358's door).
+  `door_gave_up_say()` says one sentence when the door's work is done. So ABORT is now reached
+  from a third family of doors, in mid-move, with or without the pointer moved.
+  The same hook stands before the two other walks that read the sheet back, the
+  `list_hierarchy` and `hier_psprint` branches of `xschem()` (with `all` != 0: they have no
+  teardown of issue 0263's kind), and before the checks of `check_and_save` (xschem.tcl:
+  `xschem give_up_under_way save`, then `... said` once the save is done).
+  **A trip through the hierarchy must give the move up BEFORE it leaves the sheet.** ASE-L's
+  trip to the bench (`ase::with_design_current`, ase.tcl) left the sheet by a scripted
+  `go_back` with `STARTMOVE` still up. From a block with an unsaved edit the bit stood over
+  the bench with nothing selected and the trip died with signal 11 (the door that gets
+  there is Results > `Highlight Non-Converged Nodes`; the netlist's doors are refused from
+  an edited block, issue 1937, and Find refuses in mid-move); from a block with no unsaved
+  edit the move was dropped silently. The trip now calls `xschem give_up_under_way` (the same
+  `door_gives_up_in_hand()`) before its safety gate, whose autosave write would otherwise
+  write the half-made move. And `door_gives_up_in_hand()` does not ABORT a move or copy bit
+  that stands with NOTHING selected (`rebuild_selected_array()`, `lastsel == 0`): that is the
+  mark of a move whose sheet has left the window or whose selection a caller parked, and
+  `move_objects(ABORT)` would put the old sheet's wires into the one shown. For that state
+  `xschem give_up_under_way` answers -1 (`door_in_hand_left()`), and the trip is refused
+  with the engine's own sentence instead of leaving the sheet: a trip from there was the
+  same crash. A placement or a paste in hand at the trip is left to the trip, as before (it
+  drops it; a block that was cut comes back where it was cut from). NOT changed:
+  `save_schematic()` itself, `xschem save fast` and the autosave write (they leave a thing in
+  hand out and in hand: issues 1956, 1962, 2005); the way up, which puts a live fluid drag down
+  and asks (`end_live_fluid_drag()`, issue 1716); a wire, a line or a shape being drawn (nothing
+  of it is on the sheet); a save on a sheet with no unsaved edit, which writes nothing and
+  leaves the move under way. Rows: `tests/headless/test_netlist_or_save_gives_up_a_move_2028.tcl`.
 - **A door that replaces the sheet in the window gives up what is in hand (issue 1996).**
   `give_up_in_hand()` (callback.c) is called by `ask_new_file()` and `clear_schematic()`, by
   the in-place road of the dispatcher's `load` branch (not at its `-nodraw` / `-noundoreset`
@@ -723,7 +766,8 @@ traversal, because `preview_sel`, the identity such a filter would key off, is d
 driver's own `clear_drawing()` before the pass that needs it. Two lessons for this class: (iii) **a
 verb that only READS can still be a door, if the way it reads is push_undo → mutate → pop_undo**;
 (iv) **a census row that says "not a door" is a claim, and an unasserted claim rots** — this one sat
-in four documents for a day. `save` has the identical blindness and is still open (issue 0358).
+in four documents for a day. `save` had the identical blindness (issue 0358) until issue 2028 gave
+the saves a person asks for the same gate (`save_schematic_asked()`, §2.1).
 
 **A SIXTH swallower, 2026-08-11 (issue 0245, FIXED): a Tk-level KEY SEIZE.** The five families above
 are all C-side doors. This one is not a door at all — it is a *Tcl binding that steals the key that
@@ -761,7 +805,8 @@ every door named or unnamed goes from *terminal* to *orphan-only*, and **no verb
 / 82 C call sites, dominant idiom `unselect_all ; select <thing>`, a housekeeping PREFIX; issue
 0123's objection unchanged). **B — a door that additionally COMMITS or PERSISTS the orphan still
 needs its own VERB gate**, because a repair is retroactive and cannot un-write a file or un-emit a
-deck: `netlist` has that gate (**0263**), `save` does not (**0358**). What the repair knowingly
+deck: `netlist` has that gate (**0263**), `save` did not (**0358**) and has it since issue **2028**
+(`save_schematic_asked()`, actions.c: the saves a person asks for; §2.1). What the repair knowingly
 KEEPS: the object the user never dropped, its net rename, and the modify flag as the door left it
 (**0398**). Asserted in `tests/headless/test_placement_preview_doors.tcl` section F, 29 checks
 (177 → 206). Plus the wire-family `ui_state2`

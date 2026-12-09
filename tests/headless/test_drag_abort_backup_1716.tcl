@@ -75,14 +75,16 @@
 #   O  1716's ORPHANED gesture, on the scripted seam: a stretch of l1 p2 p4, three live steps, then a
 #      verb that ends it without END or ABORT:
 #        O0  (per-step leg) nothing is declared while the gesture is live -- not modified, no ~;
-#        O1, O4  `unselect_all`, `netlist -noalert` with no undo history: modified,
+#        O1  `unselect_all` with no undo history: modified,
 #            hierarchy_modified (the quit prompt), and the ~ holds the sheet on screen;
 #        O2, O3  `undo`, `redo` (since issues 1976, 1977, second pass): they END the gesture as
 #            Escape does, so nothing is orphaned and nothing declared: not modified, no ~, the
 #            dragged pin back where it was (until then these two rows read as O1 does);
+#        O4  `netlist -noalert` (since issue 2028): the same as O2 and O3 (until then as O1);
 #        O5  the declaration is made once: a ~ removed after it is not written again;
 #        O6  `undo 0 0` WITH history: the ~ is the restored sheet, never an empty or stale one;
-#        O7  `save` mid-drag of a dirty sheet: clean, no ~, the file holds the moved geometry;
+#        O7  `save` mid-drag of a dirty sheet (since issue 2028 the save gives the drag up
+#            first): clean, no ~, the file holds the sheet as drawn, the pin back where it was;
 #        O8-O11  `load` of another cell, `reload`, `clear force` below the top, go_back: no ~ is
 #            written for a document the verb replaced, and nothing is declared on the new one;
 #        O12/O13  `descend 1 0` and `go_back 2` (no-title forms, which load WITHOUT an undo reset):
@@ -394,8 +396,9 @@ check "O1 'xschem unselect_all' mid-drag leaves the moved shapes DECLARED: modif
 ## holding the sheet on screen), and a `U` after that `u` "made again" a drag that was never made.
 ## Now the `undo` and `redo` arms give up a move under way through Escape's own teardown before the
 ## undo list moves (undo_gives_up_gesture(), src/scheduler.c): p2 is back where it was and nothing
-## is declared. A netlist in mid-drag (O4) is not changed and still orphans the gesture.
-foreach {row verb} {O2 {xschem undo} O3 {xschem redo}} {
+## is declared. ISSUE 2028: a netlist in mid-drag (O4) gives the drag up the same way
+## (door_gives_up_in_hand(), src/callback.c); until then that row read as O1 does.
+foreach {row verb} {O2 {xschem undo} O3 {xschem redo} O4 {xschem netlist -noalert}} {
     fresh $BG
     lassign [odrag3] s p0
     eval $verb
@@ -403,12 +406,6 @@ foreach {row verb} {O2 {xschem undo} O3 {xschem redo}} {
            not modified, no hierarchy_modified, no ~, STARTMOVE gone, p2 back where it was" \
         [list [xschem get modified] [xschem get hierarchy_modified] [file exists $BGB] \
               [expr {([xschem get ui_state] & 32) == 0}] [expr {[ixy p2] eq $p0}]] {0 0 0 1 1}
-}
-foreach {row verb} {O4 {xschem netlist -noalert}} {
-    fresh $BG
-    lassign [odrag3] s p0
-    eval $verb
-    check "$row '$verb' mid-drag of a sheet with no undo history: declared as O1 is" [orphaned $p0] {1 1 1 1 1}
 }
 
 ## the orphan is declared once per gesture: a ~ removed after the declaration stays removed
@@ -434,7 +431,9 @@ check "O6 'xschem undo 0 0' mid-drag with history: the ~ is the sheet on screen,
        stale one (p2/instances/wires filed vs on screen: [filed $BGB] / [onscreen])" \
     [list [xschem get modified] [expr {[filed $BGB] eq [onscreen]}] [expr {[xschem get instances] > 0}]] {1 1 1}
 
-## a SAVE mid-drag commits the drag's geometry to the file: nothing is left to declare
+## a SAVE mid-drag gives the drag up first (issue 2028: save_schematic_asked(), src/actions.c) and
+## writes the sheet as drawn: nothing is left to declare, and the dragged pin is back where it was
+## (until that issue the save committed the drag's geometry to the file)
 fresh $BG
 xschem wire -400 -900 -300 -900
 lassign [odrag3] s p0
@@ -443,9 +442,10 @@ xschem save
 xschem redraw
 ## (wires are not compared: a real save coalesces split wire segments, a backup does not)
 check "O7 'xschem save' mid-drag of a DIRTY sheet (modified $o7_pre before) leaves it clean with no ~,\
-       and the file holds p2 and the instances where the screen has them" \
-    [list [xschem get modified] [file exists $BGB] [expr {[lrange [filed $BG] 0 1] eq [lrange [onscreen] 0 1]}]] {0 0 1}
-## that save wrote the dragged geometry into the scratch cell: put the pristine copy back
+       the file holds p2 and the instances where the screen has them, and p2 is back where it was" \
+    [list [xschem get modified] [file exists $BGB] [expr {[lrange [filed $BG] 0 1] eq [lrange [onscreen] 0 1]}] \
+          [expr {[ixy p2] eq $p0}]] {0 0 1 1}
+## that save wrote the edit of this band into the scratch cell: put the pristine copy back
 file copy -force [file join $SRCL bandgap schematic bandgap.sch] $BG
 
 ## a verb that REPLACES the buffer takes the drag's geometry with it: no ~ for a document that is gone
