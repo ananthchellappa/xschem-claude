@@ -3,10 +3,11 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 The why behind these rules (measurements, incidents, dated corrections) is in
-`doc/claude/claude_md_history_2026_11_21.md` (this file verbatim at `7c77f3594`, before
-its second condensation) and `doc/claude/claude_md_history.md` (verbatim at `a7d0876d`,
-before the first); where they differ, this file wins. A bare `D<n>` means a decision in
-`doc/claude/outsider_fixes_batch/DECISIONS.md`; "row X" is a check in a suite.
+`doc/claude/claude_md_history_2026_12_08.md` (this file verbatim at `e6f193a84`, before
+its third condensation), `doc/claude/claude_md_history_2026_11_21.md` (verbatim at
+`7c77f3594`, before the second) and `doc/claude/claude_md_history.md` (verbatim at
+`a7d0876d`, before the first); where they differ, this file wins. A bare `D<n>` means a
+decision in `doc/claude/outsider_fixes_batch/DECISIONS.md`; "row X" is a check in a suite.
 
 **Keep this file under 40,000 characters**: every agent reloads it on every call. Dated
 figures, incident narratives and test-writing lessons go in `doc/claude/TEST_LESSONS.md`
@@ -40,11 +41,11 @@ cd src && ./xschem   # run directly from the source tree, no install needed
   `Makefile.in`).
 - A `CMakeLists.txt` exists as an alternative build but the Makefile path is canonical.
 - **Editing `src/Makefile.in` obliges you to re-run `./configure`.** `src/Makefile`
-  and `config.h` are generated and gitignored with no self-regeneration rule, so `make`
-  never notices a stale `Makefile`. In-tree the miss is invisible (`XSCHEM_SHAREDIR`
-  resolves to `src/`); installed, `xschem.tcl` sources a file `make install` never
-  shipped and the binary segfaults at startup (exit 139; issues 0423, 0424). Verify with
-  `/usr/bin/grep -c <newfile> src/Makefile`: expect 2, an install and an uninstall line.
+  and `config.h` are generated and gitignored, so `make` never notices a stale `Makefile`.
+  In-tree the miss is invisible; installed, `xschem.tcl` sources a file `make install`
+  never shipped and the binary segfaults at startup (exit 139; issues 0423, 0424). Verify
+  with `/usr/bin/grep -c <newfile> src/Makefile`: expect 2, an install and an uninstall
+  line.
 - Concurrent `make` is unmeasured; nothing here declares it safe.
 
 ### Generated parsers (do not hand-edit the .c)
@@ -66,8 +67,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
 - Each case is a `<name>.tcl` script that `run_regression.tcl` execs and scores into
   `results.log`. Run one case by sourcing it directly: `cd tests && tclsh open_close.tcl`.
 - **Run T1 from `tests/`, never as `tclsh tests/run_regression.tcl` from the repo
-  root**: that exits 1 without running (the nonzero exit says it never ran) and leaves
-  the previous `results.log`, whose `T1-RUN-BEGIN` pid and start time give it away.
+  root**: that exits 1 without running and leaves the previous `results.log`, whose
+  `T1-RUN-BEGIN` pid and start time give it away.
 - **Your run's answer is `tests/results.<pid>.log`, not `results.log`.** Each run copies
   (never renames) its own onto `results.log` at the end, so that holds whichever run
   finished last. Case logs `<name>.<pid><suffix>` are published to `<name>.log` once
@@ -78,9 +79,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `PATH`** (issue 0147) and runs it headless (`--pipe -q --script <file>`).
 - **Always give the binary a path** (`./src/xschem`, `$XSCHEM`, `devdisplay.sh exec
   ./src/xschem`), never a bare `xschem`, which is not this tree: none is on PATH unless
-  someone ran `make install` (so `command not found` is not a broken harness), and an
-  installed build older than issue 0119 rewrites `~/.xschem/recent_files` despite
-  `--pipe`/`--nogui`/`--norecent` (issue 0924), outside any throwaway HOME.
+  someone ran `make install` (so `command not found` is not a broken harness), and an old
+  installed build rewrites `~/.xschem/recent_files` whatever its flags (issue 0924).
 - **`create_save`, `open_close` and `netlisting` have no committed `gold/` baseline**:
   they report `NOGOLD` and verify nothing. Trust the headless cases
   (`tests/headless/gold/`), run as `tests/headless/run_suites.sh --nogui <t>` (drop
@@ -106,9 +106,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   blocks= counted_failures= skips= elapsed= end=`. `home=` is `throwaway`, `real` or `custom`;
   `lanes=` is what the run set out with (`T1_LANES`, below); `binary=` is the path
   `auto_execok` resolved (a PATH fallback shows). All three are sanitised and precede
-  `canonical=`, so no value can plant a counted shape or a fake sentinel (D6, D13.10,
-  D13.17; row `V4a`). **No `T1-RUN-END` means the run did not
-  finish**, whatever the contents.
+  `canonical=`, so no value can plant a counted shape or a fake sentinel (D13.17; row
+  `V4a`). **No `T1-RUN-END` means the run did not finish**, whatever the contents.
 - **Every prefix of a green run is green** (counted shapes need a line to exist): a run
   killed mid-write (an outer `timeout` on the driver, any kill) can score zero (row
   `V3c`). The missing `T1-RUN-END` exposes it, as does a block count short of cases − 1.
@@ -151,9 +150,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   whose display rows get a private Xvfb. Only the run writes the verdict, which reads as a
   one-lane run's once `lanes=`, pids and times are masked. `1`, a real/custom home, an
   empty list or no Xvfb is the serial run. A suite whose text says `# T1 LANES: runs alone`
-  is run by the run after the lane (row VL8). Fenced by rows VL
-  (`test_regression_concurrency_1476`), TDL (`test_t1_display_arm`), H8 and X5
-  (`test_home_isolation`).
+  is run by the run after the lane (row VL8). Fenced by rows VL of
+  `test_regression_concurrency_1476`.
 - The lock is only a publish mutex around the final copy. Knobs: `T1_LOG_LOCK_WAIT`
   (60 s), `T1_LOG_LOCK_TTL` (300 s), `T1_VERDICT_KEEP` (86400 s; sweeps dead runs'
   `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken
@@ -174,10 +172,9 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
 
 ### Harness rules
 - **No test harness builds.** `full_audit.sh` and every suite run `$REPO/src/xschem` as
-  found, so a stale binary (e.g. after `git stash` → build → `git stash pop`) gives a
-  plausible audit with wrong answers. **Rebuild before any audit meant as evidence**; on
-  an unexpected red, check the binary before the code (`make -C src` recompiling
-  everything means a header moved).
+  found, so a stale binary gives a plausible audit with wrong answers. **Rebuild before
+  any audit meant as evidence**; on an unexpected red, check the binary before the code
+  (`make -C src` recompiling everything means a header moved).
 - **A suite that is not in `run_regression.tcl` does not gate a commit, and a fence
   nothing gates rots silently** (`full_audit.sh` globs every `test_*.tcl`; T1 runs only
   the registered ones). **Register a suite in the commit that adds a fence to it.**
@@ -188,8 +185,7 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   goes in `dcases` alone; measure `banner_complete` on both arms before registering.
 - **T1's baseline is ZERO counted failures, on both display arms** (`DISPLAY` set and
   unset). A standing red is a defect, not furniture: name the case and why, per case;
-  never carry a count forward. Coverage is the second number: `skips=N` with N > 0 means
-  rows that did not run, named in the blocks.
+  never carry a count forward. Coverage is the second number (`skips=`, above).
 - **Gate in a clone at a SHORT path** (e.g. `~/gc26`), never under `/tmp` or the session
   scratchpad: a deep path fails two suites (`TEST_LESSONS.md` §5).
 - **Remove a scratch clone, worktree or build copy when its stage is done**, and read
@@ -198,8 +194,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   (`TEST_LESSONS.md` §5).
 - **Run T1 detached (`setsid`) and poll in the foreground** (a bounded `grep` for
   `T1-RUN-END` plus a `/proc/<pid>` test): the harness kills background waiters with
-  "system is running low on memory" at ~80% of RAM free. It is not a memory report;
-  never shrink a run or serialise crews for it.
+  "system is running low on memory", which is not a memory report: never shrink a run
+  or serialise crews for it.
 - **The banner rule lives in `tests/banner_rule.tcl`** (`banner_complete`,
   `banner_died`, `regression_case_failed`); `run_suites.sh` and `full_audit.sh` keep
   their own EREs (`/bin/sh` can't source Tcl), locked to it by section K of
@@ -244,8 +240,8 @@ sparing your clipboard, `~/.xschem/simulations` netlists and geometry.
 **What your real HOME still sees (D13.2):** the dev display itself, which writes
 `~/.claude/xschem_dev_display` and `~/.cache/openbox` whether started by hand
 (`devdisplay.sh start`) or by T1 (which attaches to or auto-starts it only if that state
-dir exists), as a persistent display must outlive the run; likewise an existing
-`~/.claude/gui_test_gate`. Neither is created for someone who lacks it (T1 then uses a
+dir exists); likewise an existing `~/.claude/gui_test_gate`. Neither is created for
+someone who lacks it (T1 then uses a
 private Xvfb from `:100` and removes it). A `TMPDIR` inside your HOME puts the throwaway
 there, and the banner says so instead of "untouched". Rules and reasons: D4–D20.
 
@@ -263,20 +259,18 @@ tests/headless/devdisplay.sh status|stop
   `~/.bashrc`): a person launching xschem is launching it to use it. The armed drivers
   need nothing.
 - For the assistant's own bare invocations: (1) **launch the session as `DISPLAY=:99
-  claude`** (tool shells inherit it, the human's terminals don't; `~/.bashrc` can't,
-  as it returns early for the non-interactive Bash tool shell); else (2)
+  claude`** (tool shells inherit it, the human's terminals don't); else (2)
   `tests/headless/devdisplay.sh exec ./src/xschem …`. **Only `run_suites.sh [--nogui]
-  <t>` also arms HOME**: (1) and `devdisplay.sh exec` (which pins only `DISPLAY` and
-  `GUI_GATE=0`) still write your clipboard, geometry and `simulations/`, so prefer it.
-- `devdisplay.sh shellinit` is only for a terminal dedicated to hand-run tests; its
-  export is conditional, as an unconditional one outlives the display (GUI programs then
-  die with `cannot open display`). **The display does not survive a reboot**; re-run
-  `start`.
+  <t>` also arms HOME** (`devdisplay.sh exec` pins only `DISPLAY` and `GUI_GATE=0`), so
+  prefer it.
+- `devdisplay.sh shellinit` is only for a terminal dedicated to hand-run tests (its
+  export is conditional: an unconditional one outlives the display). **The display does
+  not survive a reboot**; re-run `start`.
 - **`test_wave_markers` times out under `run_suites.sh` on either display** (issue 1488,
   pre-existing; `MF` rows red before the stall): that `TIMEOUT` is not your change.
-- **A launcher steps aside for another run on the dev display**, by the same detector as
-  `T1_DISPLAY=auto` (`tests/headless/dev_display_users.tcl`, shared): it then prints
-  `display arm: the dev display :99 is IN USE by …` and takes a private Xvfb.
+- **A launcher steps aside for another run on the dev display** as `T1_DISPLAY=auto`
+  does: same detector (`tests/headless/dev_display_users.tcl`, shared), same `IN USE`
+  line, then a private Xvfb.
 
 ### There are three X servers here, and `:0` is not the user's screen
 
@@ -287,9 +281,8 @@ tests/headless/devdisplay.sh status|stop
 | `:99` | `The X.Org Foundation` | Xvfb, the persistent dev display |
 
 - `$DISPLAY` comes from `~/.profile` (`export DISPLAY="$WINDOWS_IP:0"`); `~/.bashrc`
-  would reset it to `:0` (`WAYLAND_DISPLAY` is set) but returns early for
-  non-interactive shells, so tool shells keep the TCP display and interactive terminals
-  may not. **Check `$DISPLAY`; don't assume.**
+  resets it to `:0` but returns early for non-interactive shells, so tool shells keep the
+  TCP display and interactive terminals may not. **Check `$DISPLAY`; don't assume.**
 - **`AUDIT_DISPLAY=:0` exports the literal string `:0`**, not `$DISPLAY`: a `:0` figure
   taken through it, and every "run the suite on `:0`", means Xwayland. A **bare**
   `./src/xschem --script …` inherits `$DISPLAY`, the **user's real screen**: never run
@@ -298,10 +291,9 @@ tests/headless/devdisplay.sh status|stop
 - Do not "correct" WSLg to VcXsrv here: both exist, and the distinction is load-bearing.
 - `_gate_enabled` is false on the dev display on purpose, or `_gate_attention` would
   relaunch the user's Pause panel where nobody can see it. `doc/claude/specs/dev_display.md`
-  records two traps: under WSLg `/tmp/.X11-unix` lacks the sticky bit, so Xvfb binds
-  only the abstract socket `@/tmp/.X11-unix/XN` and a `[ -S /tmp/.X11-unix/XN ]` poll is
-  always false; and `xdpyinfo` on a dead display **hangs** on the TCP fallback, so check
-  the listen state before probing.
+  records two traps: under WSLg Xvfb binds only an abstract socket, so a
+  `[ -S /tmp/.X11-unix/XN ]` poll is always false; and `xdpyinfo` on a dead display
+  **hangs**, so check the listen state before probing.
 
 ### The owed ledger (`tests/headless/owed.sh`)
 Record each debt on the user's attention the moment it is incurred; pay them in one batch.
@@ -321,8 +313,8 @@ owed.sh add|clear … --repo <clone>     # ANOTHER clone's entry: path, basename
   converts one kind into another (`drain` never opens the other two lists).
 - **One ledger (`~/.claude/xschem_owed/`) for every clone.** Entries are stamped with the
   filing clone; an `add` or `clear` that would write another clone's entry **refuses,
-  exit 5**, saying what is there and what to type (`clear` also lists this tree's ids on
-  that number), unless you pass `--repo <clone>` (issue 1400; `owed.md` §R6b). The stamp
+  exit 5**, saying what is there and what to type, unless you pass `--repo <clone>`
+  (issue 1400; `owed.md` §R6b). The stamp
   is an absolute path, so a moved or renamed clone sees its own entries as foreign;
   there is no re-stamp, only `--repo`.
 - **An unstamped entry is evidence, not legacy**: another clone's older `owed.sh`
@@ -330,10 +322,10 @@ owed.sh add|clear … --repo <clone>     # ANOTHER clone's entry: path, basename
   them with `/usr/bin/grep -L '^repo:' ~/.claude/xschem_owed/{rule,look,suite}/*`;
   `-h '^repo:' … | sort | uniq -c` splits entries by clone (re-run; never quote counts).
   **Read the mtimes first** (entries milliseconds apart are one filing), then
-  `cleared.log` in the state dir root (append-only pre-images of this script's clears
+  `cleared.log` in the state dir root (pre-images of this script's clears
   and overwrites; silence about a missing debt means the other clone did it). Known
   innocent: `rule/1357`, `look/hier_pdf_nav_1357_H6.…`, `suite/test_hier_pdf_links_1333`
-  (one op-wcard filing) and `rule/1357@xschem-claude` (the collision guard working); a
+  and `rule/1357@xschem-claude`; a
   `ref:` to an op-wcard branch nobody here has is not evidence either.
 - **Back up before any pass that touches the ledger** (`cp -r ~/.claude/xschem_owed …`).
   The guard lives in each clone's own `owed.sh` and a third clone would arrive
@@ -353,36 +345,33 @@ its own defects; `=$DISPLAY` for the user's screen) or `=none` (GUI legs self-sk
 `AUDIT_SCREEN` (default `1920x1080x24`; **pin it**, never `1600x1200`, where
 `test_fluid_bodyshove_guards_0132` fails); `AUDIT_XVFB_BASE` (first private display,
 default 200, never below 100, since bare `xvfb-run -a` starts at the dev display's `:99`;
-D17.8); `AUDIT_WM` (default `openbox`, `/usr/bin/openbox` 3.6.1 as checked 2026-09-17;
-`none` = empty Xvfb).
+D17.8); `AUDIT_WM` (default `openbox`; `none` = empty Xvfb).
 
-- **`AUDIT_DISPLAY=auto|dev|private` (default `auto`) is `T1_DISPLAY`'s vocabulary**: `auto`
-  attaches to the dev display unless another live run holds it, `dev` attaches regardless,
-  `private` never attaches; an explicit display (`:0`, `none`) wins and asks nobody. A
-  launcher that cannot ask (no `tclsh`, helper missing, past `XVFB_ARM_ASK_TIMEOUT`) goes
-  private; one stepping aside with no `xvfb-run` unsets `DISPLAY`, never inheriting it. Fenced
-  by rows `TL1`–`TL11` of `test_t1_display_arm`.
+- **`AUDIT_DISPLAY=auto|dev|private` (default `auto`) is `T1_DISPLAY`'s vocabulary**, with
+  the same meanings; an explicit display (`:0`, `none`) wins and asks nobody. A launcher
+  that cannot ask (no `tclsh`, helper missing, past `XVFB_ARM_ASK_TIMEOUT`) goes private;
+  one stepping aside with no `xvfb-run` unsets `DISPLAY`, never inheriting it. Fenced by
+  rows `TL1`–`TL11` of `test_t1_display_arm`.
 
 - **`GUI_GATE=0` is forced on the Xvfb arm, not defaulted**: `_gate_enabled` only
-  checks that `$DISPLAY` is non-empty, so `gate_start` → `_gate_attention` would move
-  every session's live panel onto the invisible display and break Pause.
+  checks that `$DISPLAY` is non-empty, and every session's live panel would move onto
+  the invisible display and break Pause.
 - Empty Xvfb doesn't reparent and silently no-ops `wm iconify`; a WM fixes both, so
   decoration, iconify, stacking and raise are no reason to use `:0`. **An absent WM
-  falls back silently** (stderr warning only) and **`xfwm4` is not installed** (checked
-  2026-09-17), so `command -v` a WM before naming it. A suite about reparenting, iconify,
+  falls back silently** (stderr warning only) and **`xfwm4` is not installed**, so
+  `command -v` a WM before naming it. A suite about reparenting, iconify,
   stacking or raise must report which WM was live, naming `AUDIT_WM=openbox` when it
   needs certainty. WM measurements from before 2026-08-23 were WM-less; re-measure.
-- **Xvfb is not a substitute for `:0`** for a human eyeball or Xwayland quirks (one
-  `wm geometry` gives 3 `<Configure>` events on `:0`, 1 on Xvfb). **Run a GUI feature's
-  suite on `:0` once before calling it done**, and treat a `:0`-only bug as a test
-  defect too: force the race deterministically (`test_calc_skeleton` S12).
+- **Xvfb is not a substitute for `:0`** for a human eyeball or Xwayland quirks. **Run a
+  GUI feature's suite on `:0` once before calling it done**, and treat a `:0`-only bug as
+  a test defect too: force the race deterministically (`test_calc_skeleton` S12).
 
 ### GUI-test control gate (`tests/headless/gui_gate.sh`)
 Under a real/WSLg `$DISPLAY` a suite pops a control panel
 (`tests/headless/gui_gate_widget.tcl` via `wish`): Proceed / Snooze 5·15·30 min before,
-Pause/Resume and Stop during, since a GUI suite otherwise floods the display. It lives in
-the harness: **do NOT reintroduce it as a Claude Code settings hook**. Control dir `~/.claude/gui_test_gate/` is shared
-by every session, worktree and subagent, so one Pause pauses every suite. It **fails
+Pause/Resume and Stop during. It lives in the harness: **do NOT reintroduce it as a
+Claude Code settings hook**. Control dir `~/.claude/gui_test_gate/` is shared by every
+session, worktree and subagent, so one Pause pauses every suite. It **fails
 open** (no `DISPLAY`, `GUI_GATE=0`, or a closed panel). Spec:
 `doc/claude/specs/gui_test_gate.md`.
 
@@ -397,8 +386,7 @@ open** (no `DISPLAY`, `GUI_GATE=0`, or a closed panel). Spec:
 ### A hand-rolled suite loop also forfeits the timeout, and a stall then has no upper bound
 - `run_suites.sh` wraps every arm in `timeout` (`SUITE_TIMEOUT`, default 200 s) and
   reports `TIMEOUT | <name> run i/n (after 200s)`; `full_audit.sh` uses `AUDIT_TIMEOUT`
-  (default 300 s) and a `crash/timeout` column in `SUMMARY:` (a startup Tcl error popup
-  hangs rather than failing). A private loop has neither
+  (default 300 s) and a `crash/timeout` column in `SUMMARY:`. A private loop has neither
   (`doc/claude/code_analysis/a_hung_suite_and_an_unbounded_wait.md`).
 - **Use `run_suites.sh`; extend it rather than replacing it.** Otherwise put
   `timeout <n>` on **each command** (rc 124 is a result) and a self-announcing deadline
@@ -417,11 +405,11 @@ open** (no `DISPLAY`, `GUI_GATE=0`, or a closed panel). Spec:
   loop, so it catches a `vwait`/`tkwait` hang but not a blocking `exec`, a busy Tcl loop
   (row W13 of `test_suite_watchdog_1403.tcl`) or a loop on `update idletasks` (which runs
   no timers; a full `update` does). Bound those externally.
-- **Arm `scratch.tcl`'s watchdog rather than a hand-rolled deadline**: it exits 124
-  (scored `TIMED OUT`), prints on both streams and names the suite and its last row,
-  where `after <n> {exit 1}` is scored as a crash. A stall killed from outside prints
-  `FATAL: signal 15` and is scored a **death**, not a timeout. Row `W20h` fails any
-  registered suite that reaches the event loop with no deadman: give it the bound.
+- **Arm `scratch.tcl`'s watchdog rather than a hand-rolled deadline**: its exit 124 is
+  scored `TIMED OUT` and names the suite and its last row, where `after <n> {exit 1}` is
+  scored as a crash. A stall killed from outside prints `FATAL: signal 15` and is scored
+  a **death**, not a timeout. Row `W20h` fails any registered suite that reaches the
+  event loop with no deadman: give it the bound.
 - **Do not gate a whole report on the last check**: report (and where appropriate
   commit) the verified majority, naming what is outstanding.
 
@@ -433,11 +421,10 @@ Almost all program state hangs off a single global `Xschem_ctx *xctx` (defined i
 (`wire`, `inst`, `sym`, `rect[layer]`, `line[layer]`, `poly`, `arc`, `text`),
 the hierarchy stack (`sch[CADMAXHIER]`, `sch_path[]`, `currsch`), zoom/pan state,
 selection (`sel_array`), spatial hash tables, undo slots, highlight/node tables, and
-the drawing GCs/colors. When reading or modifying behavior, the relevant fields are
-usually grouped in the struct with comments pointing to the owning `.c` file
-(e.g. `/* move.c */`, `/* callback.c */`). Multiple open windows/tabs each have their
-own context — see `get_save_xctx()` / `get_old_xctx()` and the tabbed-interface logic
-in `xinit.c`.
+the drawing GCs/colors. The fields are grouped in the struct with comments naming the
+owning `.c` file (e.g. `/* move.c */`, `/* callback.c */`). Each open window/tab has its
+own context: see `get_save_xctx()` / `get_old_xctx()` and the tabbed-interface logic in
+`xinit.c`.
 
 Core object types (`xWire`, `xRect`, `xLine`, `xPoly`, `xArc`, `xText`, `xInstance`,
 `xSymbol`) are all defined together near the top of `xschem.h`.
@@ -454,7 +441,7 @@ than inventing a new C entry point. GUI events are funneled in as
 `xschem callback <win> <event> ...` → `callback()` in `callback.c`.
 
 ### Layering: C engine ↔ Tcl GUI
-- `src/xschem.tcl` (~12k lines) is the Tcl GUI: menus, dialogs, simulation launchers,
+- `src/xschem.tcl` is the Tcl GUI: menus, dialogs, simulation launchers,
   preferences. Many config variables are deliberately **mirrored between C and Tcl**
   (search `MIRRORED IN TCL` in `xschem.h`) — keep both sides in sync when changing one.
 - Other `.tcl` files are loadable helpers (`mouse_bindings.tcl`, `place_pins.tcl`,
@@ -531,7 +518,7 @@ existing question wrong.
 never in `doc/claude/issues/`**: an `NNNN-*.md` there with no stamp reddens T1 (below).
 
 **Cite code by symbol (proc or function name), not by bare `file:line`**: coordinates
-rot, identity holds (`src/op_annot.tcl` does this on purpose). A line number that cannot
+rot, identity holds. A line number that cannot
 be avoided needs the commit it was measured at; re-grep before quoting it again.
 
 **Keep command output small**: send a long run's output to a file and print only bounded
@@ -540,8 +527,8 @@ range, never `cat` it.
 
 **Issue numbers: `doc/claude/issues/NUMBERING.md` is authoritative about what a number
 MEANS, and blind to what is free.** Tracked per branch, its `next free number` line is
-a per-clone pointer, so two clones here have minted the same numbers for different
-defects (issue 1400). Minting takes **two** checks, neither substituting for the other:
+a per-clone pointer, so two clones can mint one number (issue 1400). Minting takes
+**two** checks, neither substituting for the other:
 the **candidate** from this clone's `NUMBERING.md` (its pointer, and the **reserved-block
 table at its head**: a band is a range no per-number grep can see), then a grep proving
 no *other* checkout took it:
@@ -564,11 +551,10 @@ ls ~/dev/*/doc/claude/issues/"$n"-* ~/private/*/doc/claude/issues/"$n"-* \
 - A free candidate prints only this clone's `NUMBERING.md` (its pointer line names it);
   an issue file or any other `NUMBERING.md` means taken (a reserved number often has no
   file yet). `n=1550` shows the band check catching what every grep misses.
-- `~/dev/*` plus `~/private/*` is every checkout today; add any clone living elsewhere
-  (a missed clone has cost a renumbering). The `[ -e "$f" ]` loop catches a glob matching
-  nothing (grep would exit 2 with silent stdout, reading "free").
-- A batch's worktree mints too: the third `ls` glob is for it (issue 1760: 1750 to 1752
-  were held there, unseen).
+- `~/dev/*` plus `~/private/*` is every checkout today; add any clone living elsewhere.
+  The `[ -e "$f" ]` loop catches a glob matching nothing (grep would exit 2 with silent
+  stdout, reading "free").
+- A batch's worktree mints too: the third `ls` glob is for it (issue 1760).
 - **Use `/usr/bin/grep`, never the bare `grep`**: here `grep` is a function routing to
   ugrep, which misses forms like `-lE "(^|[^0-9])$n([^0-9]|$)"`.
 - **`1500–1599` is reserved for the op-wcard branch: after 1499 the next number here
@@ -579,8 +565,8 @@ ls ~/dev/*/doc/claude/issues/"$n"-* ~/private/*/doc/claude/issues/"$n"-* \
 
 **A NEW issue file must open with a valid stamp line, or T1 goes red.** Row `D9` of
 `test_issue_stamp` (a T1 case) fails on an issue file with no `**STAMP:**` line unless
-its **exact file name** is in `tests/headless/issue_stamp_baseline.txt` (grandfathering
-is by name, not number). The line sits in the first 12 lines, on one physical line;
+its **exact file name** is in `tests/headless/issue_stamp_baseline.txt`. The line sits in
+the first 12 lines, on one physical line;
 `tree=` is a commit abbreviation with an `a`–`f` letter (lengthen an all-decimal one)
 that, in a full clone, resolves **to an ancestor of HEAD** (D15.4), not to a commit only
 on another branch or clone, or amended away. Grammar and vocabulary:
