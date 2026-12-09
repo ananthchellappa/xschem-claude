@@ -24697,7 +24697,13 @@ proc ase::run_ciw_raise {} {
 proc ase::run_refuse {key} {
   set msg [ase::run_busy_msg $key]
   catch {::ase::echo $msg note}
-  ase::run_ciw_raise
+  ## issue 2068: brought forward the way that leaves the keyboard where it is
+  ## (ase::ui::ciw_front, where the session windows' code is loaded)
+  if {[llength [info commands ::ase::ui::ciw_front]]} {
+    catch {::ase::ui::ciw_front}
+  } else {
+    ase::run_ciw_raise
+  }
   return $msg
 }
 
@@ -26649,6 +26655,22 @@ proc ase::saved_root {key {dir {}}} {
   return [file join $base $lib $cell]
 }
 
+# ISSUE 2070 -- THE FOLDER OF THE SAVED RESULTS IS THERE AND CANNOT BE READ: its
+# path, else {}. The listing (ase::saved_list) raises `couldn't read directory
+# ...: permission denied` on such a folder, and Results > `Save...` and
+# `Delete...` then showed the toolkit's own error box over a dialog built in
+# part; `Select...` listed nothing, not even `Last run`, and said nothing. The
+# doors ask this first and say one sentence with the folder and the cure
+# (ase::ui::saved_unreadable_say, ase::ui::rsave_dialog, ase::saved_save_body;
+# the delete's own answer is issue 2015's, ase::saved_delete). Only this cause
+# is answered so: a listing that fails for another reason still raises.
+proc ase::saved_unreadable {key {dir {}}} {
+  set root {}
+  catch {set root [ase::saved_root $key $dir]}
+  if {[string trim $root] eq {} || ![file isdirectory $root] || [file readable $root]} { return {} }
+  return $root
+}
+
 # R905 -- {1 {}} or {0 <sentence>}. Any printable text, 1-64 characters, no
 # `/`, `\` or control character, not all blank.
 proc ase::saved_name_ok {name} {
@@ -27135,6 +27157,13 @@ proc ase::saved_save_body {key name comment dir confirmed} {
   # the destination (I-L)
   set root [ase::saved_root $key $dir]
   if {$root eq {}} { dict set r msg [ase::saved_say rsave_nosession] ; return $r }
+  ## issue 2070: a folder of saved results that cannot be read: whether the
+  ## name is taken there cannot be known, so nothing is written, and the
+  ## sentence names the folder and the cure
+  if {[ase::saved_unreadable $key $dir] ne {}} {
+    dict set r msg [ase::saved_say rsave_unreadable $root]
+    return $r
+  }
   set live [ase::op_dump_dir $st]
   set lr [expr {$live eq {} ? {} : [ase::saved_realpath $live]}]
   set existing [ase::saved_find $key $name $dir]
@@ -27537,7 +27566,11 @@ proc ase::saved_default_name {key {now {}}} {
   if {$t eq {}} { set t [expr {$now eq {} ? [clock seconds] : $now}] }
   set base "${cell}_[clock format $t -format %Y%m%d_%H%M]"
   set names {}
-  foreach r [ase::saved_list $key] { lappend names [string tolower [ase::state_get $r name]] }
+  ## (issue 2070: a folder that cannot be read is not listed; the name offered
+  ## is then the plain one, and the save itself refuses with its sentence)
+  if {[ase::saved_unreadable $key] eq {}} {
+    foreach r [ase::saved_list $key] { lappend names [string tolower [ase::state_get $r name]] }
+  }
   set cand $base
   set n 2
   while {[string tolower $cand] in $names} {

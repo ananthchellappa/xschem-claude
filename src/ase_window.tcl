@@ -11515,6 +11515,7 @@ proc ase::ui::rsel_fill {key} {
       }
     }
   }
+  catch {ase::ui::saved_unreadable_say $key rsel}   ;# issue 2070
   return 1
 }
 
@@ -11945,6 +11946,10 @@ proc ase::ui::rsave_dialog {key} {
   catch {ase::ui::dialog_close_protocol $w [list ase::ui::rsave_close $key]}
   ase::ui::apply_theme $w
   ase::ui::rsave_refresh $key
+  ## issue 2070: the folder of the saved results cannot be read (the save
+  ## itself refuses with the same sentence: ase::saved_save_body)
+  set u [ase::saved_unreadable $key]
+  if {$u ne {}} { ase::ui::rsave_status $key [ase::ui::lbl_rsave_unreadable $u] }
   focus $e
   $e selection range 0 end
   $e icursor end
@@ -11972,19 +11977,29 @@ proc ase::ui::rsave_close {key} {
 }
 
 # OK (and the confirm's OK, with CONFIRMED 1). One path for both.
-proc ase::ui::rsave_ok {key {confirmed 0}} {
+# ISSUE 2069: THE BOX'S `OK` WRITES OVER THE RESULT THE BOX NAMED, AND NO OTHER.
+# The box `<name> exists. Overwrite?` holds neither the pointer nor the keys,
+# so the dialog under it stays live; its `OK` read the name and the Directory
+# from the dialog AGAIN, and with another existing name typed meanwhile wrote
+# over that one, which no box had named. The box's command now carries the
+# name and the Directory it asked about (`asked`, `askdir`): confirmed with
+# anything else in the dialog, this falls back to the unconfirmed road (it
+# asks about the new name if that exists and saves if it is new, as `OK` in
+# the dialog itself does).
+proc ase::ui::rsave_ok {key {confirmed 0} {asked {}} {askdir {}}} {
   set w [ase::ui::rsave_win $key]
   if {$w eq {}} { return {} }
   if {[$w.btns.proceed cget -state] eq {disabled}} { return {} }
   set name [string trim [$w.name get]]
   set comment [string trimright [$w.comment get 1.0 end] "\n"]
   set dir [string trim [$w.dir get]]
+  if {$confirmed && ($name ne $asked || $dir ne $askdir)} { set confirmed 0 }
   set ddef [ase::saved_default_base [ase::session_state $key]]
   set r [ase::saved_save $key $name $comment $dir $confirmed]
   set how [ase::state_get $r how refused]
   if {$how eq {needconfirm}} {
     ase::ui::confirm $key [ase::ui::lbl_rsave_title] [ase::state_get $r msg] \
-      [list ase::ui::rsave_ok $key 1]
+      [list ase::ui::rsave_ok $key 1 $name $dir] $w   ;# issue 2069: over this dialog
     return $r
   }
   if {![ase::state_get $r ok 0]} {
@@ -12036,6 +12051,9 @@ proc ase::ui::rsel_saved_rows {key {dir {}} {lastrun 1}} {
     lappend out [dict create kind lastrun path [ase::live_rawfile $key] type {} \
                    label [ase::ui::lbl_rsel_lastrun] name {} saved {} comment {} dir {}]
   }
+  ## issue 2070: a folder of saved results that cannot be read lists none (the
+  ## listing raised; the dialogs say the sentence: ase::ui::saved_unreadable_say)
+  if {[ase::saved_unreadable $key $dir] ne {}} { return $out }
   set cell [lindex [ase::saved_design [ase::session_state $key]] 1]
   foreach r [ase::saved_list $key $dir] {
     set d [ase::state_get $r dir]
@@ -12148,6 +12166,47 @@ proc ase::ui::saved_relist {key form} {
   if {$form eq {rsel}} { return [ase::ui::rsel_fill $key] }
   return [ase::ui::rdel_fill $key]
 }
+# ISSUE 2070 -- A FOLDER OF SAVED RESULTS THAT CANNOT BE READ GETS A SENTENCE IN
+# THE DIALOG THAT LISTS IT (`form` rsel: Results > Select..., rdel: Delete...).
+# Called at the end of each fill of the Saved list. While the folder the
+# dialog's Directory names cannot be read (ase::saved_unreadable) the dialog's
+# line says so, with the folder and the cure; at the next fill that can read
+# it the sentence goes, where it still stands (Select then says the verdict of
+# its armed row again).
+# THE DIALOG KEEPS ITS SIZE AND ITS BUTTONS IN VIEW. A sentence put on the line
+# before the dialog is first shown would open the dialog as wide as the
+# sentence, or (wrapped) taller by its lines, and the Select dialog has no
+# room to grow on a small screen. So before the first showing the
+# sentence waits for the line to be on the screen (its <Map>, once); the dialog
+# opens at the size it always has, and the line then wraps inside it as every
+# later sentence does (ase::ui::status_wrap: the lists give the room).
+# 1 while the folder cannot be read, else 0.
+proc ase::ui::saved_unreadable_say {key form} {
+  variable wins; variable dlg
+  if {![dict exists $wins $key] || ![llength [info commands winfo]]} { return 0 }
+  set w [dict get $wins $key].$form
+  if {![winfo exists $w.status]} { return 0 }
+  bind $w.status <Map> {}
+  set u [ase::saved_unreadable $key [ase::ui::rsel_saved_dir $key $form]]
+  if {$u eq {}} {
+    if {[info exists dlg($key,unread,$form)]} {
+      if {[$w.status cget -text] eq $dlg($key,unread,$form)} {
+        if {$form eq {rsel}} { ase::ui::rsel_preview $key } else { ase::ui::rdel_status $key {} }
+      }
+      unset dlg($key,unread,$form)
+    }
+    return 0
+  }
+  if {![winfo ismapped $w.status]} {
+    bind $w.status <Map> [list ase::ui::saved_unreadable_say $key $form]
+    return 1
+  }
+  catch {ase::ui::status_wrap $w}
+  set m [ase::ui::lbl_saved_unreadable $u $form]
+  set dlg($key,unread,$form) $m
+  if {$form eq {rsel}} { ase::ui::rsel_status $key $m } else { ase::ui::rdel_status $key $m }
+  return 1
+}
 
 # A Saved row was picked in Select: arm it like any other row, and show its
 # whole comment.
@@ -12198,6 +12257,7 @@ proc ase::ui::rdel_fill {key} {
   set rows [ase::ui::rsel_saved_rows $key [ase::ui::rsel_saved_dir $key rdel] 0]
   ase::ui::saved_tv_fill $key rdel $w.saved.list.tv $rows
   ase::ui::saved_comment_show $key rdel {}
+  catch {ase::ui::saved_unreadable_say $key rdel}   ;# issue 2070
   return 1
 }
 
@@ -12238,19 +12298,29 @@ proc ase::ui::rdel_status {key msg} {
 proc ase::ui::rdel_delete {key} {
   set names [ase::ui::rdel_names $key]
   if {![llength $names]} {
+    ## issue 2070: on a folder that cannot be read the list is filled anew,
+    ## which says why nothing is there to select (ase::ui::saved_unreadable_say)
+    if {[ase::saved_unreadable $key [ase::ui::rsel_saved_dir $key rdel]] ne {}} {
+      ase::ui::rdel_fill $key
+      return {}
+    }
     ase::ui::rdel_status $key [ase::ui::lbl_rdel_none]
     return {}
   }
   return [ase::ui::confirm $key [ase::ui::lbl_rdel_title] \
             [ase::ui::lbl_rdel_confirm [llength $names]] \
-            [list ase::ui::rdel_go $key $names [ase::ui::rsel_saved_dir $key rdel]]]
+            [list ase::ui::rdel_go $key $names [ase::ui::rsel_saved_dir $key rdel]] \
+            [ase::ui::rdel_win $key]]   ;# issue 2069: over this dialog
 }
 
 proc ase::ui::rdel_go {key names dir} {
   set r [ase::saved_delete $key $names $dir 1]   ;# issue 2015: names of this dialog's list
   ase::ui::rdel_status $key [ase::state_get $r msg]
   if {[ase::state_get $r ok 0]} { catch {::ase::echo "ase: [ase::state_get $r msg]"} }
-  catch {ase::ui::rdel_fill $key}
+  ## (issue 2070: a folder that cannot be read at this moment is not listed
+  ## anew: the rows stay as they were read, selected, under the delete's own
+  ## sentence, whose cure is `press Delete again`: issue 2015)
+  if {[ase::saved_unreadable $key $dir] eq {}} { catch {ase::ui::rdel_fill $key} }
   catch {ase::ui::rdel_reselect $key $names}   ;# issue 1984
   catch {ase::ui::rsel_fill $key}
   return $r
@@ -13591,8 +13661,15 @@ proc ase::ui::lb_select_value {lb val} {
 # drivability, the item-06 modeless doctrine): label + OK/Cancel,
 # Return = proceed. Proceed destroys the popup FIRST, then runs `oncmd` at
 # global level; Cancel just destroys. Re-open replaces any live confirm.
-proc ase::ui::confirm {key title msg oncmd} {
+# ISSUE 2069: `over` is the dialog that asked. The box then comes up centred on
+# it and goes away with it (ase::ui::confirm_over); with none given the window
+# manager places the box, as before.
+# And Return = proceed holds for the keyboard on `OK`, where it starts: with
+# the keyboard on `Cancel` (one Tab) Return CANCELS. It deleted, and wrote over
+# (the window's binding ran whichever button held the keyboard).
+proc ase::ui::confirm {key title msg oncmd {over {}}} {
   variable wins
+  variable confirmfor
   if {![dict exists $wins $key]} { return }
   set w [dict get $wins $key].confirm
   catch {destroy $w}
@@ -13607,11 +13684,67 @@ proc ase::ui::confirm {key title msg oncmd} {
   pack $w.btns.cancel -side right -padx 5
   pack $w.btns -side bottom -fill x -padx 8 -pady 6
   bind $w <Return> [list ase::ui::confirm_ok $w $oncmd]
+  bind $w.btns.cancel <Return> "[list destroy $w] ; break"
   # item 10: ESC = the Cancel destroy — oncmd must NOT run
   ase::ui::bind_dialog_esc $w [list destroy $w]
   ase::ui::apply_theme $w
   focus $w.btns.proceed
+  ## the dialog this box was asked by, {} for none (ase::ui::confirm_drop)
+  set confirmfor($w) $over
+  if {$over ne {}} { catch {ase::ui::confirm_over $key $w $over} }
   return $w
+}
+# ISSUE 2069 -- THE BOX OF A RESULTS DIALOG COMES UP OVER THE DIALOG THAT ASKED
+# (the user's choice of 8 December 2026). `Delete 1 saved result?` was given no
+# place, so the window manager chose one: at 1366x768 the top left corner of
+# the screen, away from the dialog whose `Delete` had just been pressed. The
+# box `w` is centred on the dialog `over` (on the session window when that
+# dialog is not on the screen), and kept inside the screen with the frame the
+# window manager puts around it (read off the dialog's own). It is placed
+# before it is first shown, so it does not jump.
+# And it goes with its dialog: a box left up after `Close` in the dialog had a
+# live `OK` that still deleted (ase::ui::confirm_drop, as the box of Save
+# State has it).
+# IT STAYS ABOVE THE WINDOW IT STANDS ON (`wm transient`): standing on its
+# dialog, it went under it whenever the dialog was raised (Results > `Delete...`
+# chosen again, a raise by the window manager) and was then wholly hidden,
+# with a live `OK`.
+# The place it was given, or {} when it was left to the window manager.
+proc ase::ui::confirm_over {key w over} {
+  variable wins
+  if {![llength [info commands winfo]] || ![winfo exists $w]} { return {} }
+  if {[winfo exists $over]} {
+    set drop [list ase::ui::confirm_drop $over $w %W]
+    if {[string first $drop [bind $over <Destroy>]] < 0} { bind $over <Destroy> +$drop }
+  }
+  if {![winfo exists $over] || ![winfo ismapped $over]} {
+    set over {}
+    if {[dict exists $wins $key]} { set over [dict get $wins $key] }
+    if {$over eq {} || ![winfo exists $over] || ![winfo ismapped $over]} { return {} }
+  }
+  wm withdraw $w
+  update idletasks
+  set bw [winfo reqwidth $w] ; set bh [winfo reqheight $w]
+  ## the frame: `wm geometry` gives the place of the frame's corner, `winfo
+  ## rootx` and `rooty` that of the window inside it
+  set fx 0 ; set fy 0
+  if {[scan [wm geometry $over] "%dx%d+%d+%d" gw gh gx gy] == 4} {
+    set fx [expr {[winfo rootx $over] - $gx}]
+    set fy [expr {[winfo rooty $over] - $gy}]
+    if {$fx < 0 || $fx > 40} { set fx 0 }
+    if {$fy < 0 || $fy > 80} { set fy 0 }
+  }
+  set x [expr {[winfo rootx $over] + ([winfo width $over] - $bw) / 2 - $fx}]
+  set y [expr {[winfo rooty $over] + ([winfo height $over] - $bh) / 2 - $fy}]
+  set sw [winfo screenwidth $w] ; set sh [winfo screenheight $w]
+  if {$x + $bw + 2 * $fx > $sw} { set x [expr {$sw - $bw - 2 * $fx}] }
+  if {$y + $bh + $fy + $fx > $sh} { set y [expr {$sh - $bh - $fy - $fx}] }
+  if {$x < 0} { set x 0 }
+  if {$y < 0} { set y 0 }
+  wm geometry $w +$x+$y
+  catch {wm transient $w $over}
+  wm deiconify $w
+  return [list $x $y]
 }
 
 proc ase::ui::confirm_ok {w oncmd} {
@@ -20962,6 +21095,20 @@ proc ase::ui::lbl_rdel_badname {name} {
   return "'$name' is no name of a saved result (a name has 1 to 64 characters and\
  no / or \\): nothing was deleted."
 }
+# ISSUE 2070: the folder of the saved results cannot be read when a dialog
+# lists it (`form` rsel: Results > Select..., rdel: Delete...; the cure names
+# the menu entry by its own label), and when Results > Save... is opened on it
+# or its OK is pressed (ase::ui::saved_unreadable_say, ase::ui::rsave_dialog,
+# ase::saved_save_body)
+proc ase::ui::lbl_saved_unreadable {root form} {
+  set again [expr {$form eq {rsel} ? [ase::ui::lbl_rsel_menu] : [ase::ui::lbl_rdel_menu]}]
+  return "The folder of the saved results, $root, cannot be read, so its saved results\
+ are not listed: make that folder readable, then choose Results > $again again."
+}
+proc ase::ui::lbl_rsave_unreadable {root} {
+  return "The folder of the saved results, $root, cannot be read, so nothing can be\
+ saved there: make that folder readable, or name another Directory, then press OK."
+}
 # ...and the folder of the saved results cannot be read (ase::saved_delete)
 proc ase::ui::lbl_rdel_unreadable {root} {
   return "Delete failed: the folder of the saved results, $root, cannot be read:\
@@ -22274,12 +22421,23 @@ proc ase::ui::confirm_safe_default {w} {
 # the `%W` guard. By the time an ACCEPTED confirm runs its command the popup is
 # already gone (`confirm_ok` destroys first, then evals, :4064), so a successful
 # save reaches this handler with nothing left to drop.
+# ISSUE 2069: ONLY THE BOX THIS DIALOG ASKED FOR. Every box of a session window
+# has the same window path, and a dialog that asked once keeps its binding: a
+# box of ANOTHER door (Session > `Load State`'s question) went away, unanswered,
+# when a Results dialog that had asked earlier was closed. Each box notes the
+# dialog it was asked by (`confirmfor`, set by ase::ui::confirm and here), and
+# the drop is made only for that one.
+namespace eval ase::ui { variable confirmfor ; array set confirmfor {} }
 proc ase::ui::confirm_owned_by {owner w} {
+  variable confirmfor
   if {$owner eq {} || $w eq {} || ![winfo exists $owner]} { return }
+  set confirmfor($w) $owner
   bind $owner <Destroy> [list ase::ui::confirm_drop $owner $w %W]
 }
 proc ase::ui::confirm_drop {owner w ev} {
+  variable confirmfor
   if {$ev ne $owner} { return }
+  if {![info exists confirmfor($w)] || $confirmfor($w) ne $owner} { return }
   catch {destroy $w}
 }
 
@@ -23307,7 +23465,8 @@ proc ase::ui::status_front {key} {
 #    raise works; where it is still needed (a Command window the user closed
 #    or minimized, a server that ignores a raise) the keyboard is given back
 #    to the widget that had it (ase::ui::kbd_back). ase::run_ciw_raise itself
-#    is as it was, for its other callers.
+#    is as it was. (Issue 2068: this way is ase::ui::ciw_front, and the other
+#    doors that bring the Command window forward take it too.)
 # 1 when the Command window was brought forward, else 0.
 proc ase::ui::refusal_ciw_front {key} {
   variable wins
@@ -23319,6 +23478,36 @@ proc ase::ui::refusal_ciw_front {key} {
   set st {}
   catch {set st [wm state $top]}
   if {$st ne {iconic}} { return 0 }
+  return [ase::ui::ciw_front]
+}
+# ISSUE 2068 -- THE COMMAND WINDOW BROUGHT FORWARD WITH THE KEYBOARD LEFT WHERE
+# IT IS: the one way for every door of the session that says a sentence there
+# and brings it forward (the user's choices of 8 December 2026). It was built
+# for the run key refused with the session window minimized (issue 2013,
+# ase::ui::refusal_ciw_front: the reasons are over that proc); the doors that
+# still called ase::run_ciw_raise by itself had its second map give the
+# keyboard to the Command window, so that the next key meant for the sheet
+# landed there: the run key pressed while a run is under way (ase::run_refuse),
+# the session's entries asked during a run, Netlist > Recreate, Run Campaign
+# and Re-run Point during a run, the menu entry Tools > `Netlist and Run
+# (ASE-L)` of a schematic window under a campaign. And that menu entry's
+# sentence `the editor is busy` brought nothing forward at all
+# (ase::ui::run_for_window). (The run KEY itself is skipped by the key table
+# while the editor is busy, so also under a campaign and under Re-run Point:
+# it says nothing there, and reaches neither of those two.)
+#  * A plain raise with a short bounded wait (ase::ui::ciw_raise_plain); where
+#    the raise does not show, or the Command window is not on the screen, the
+#    second map (ase::run_ciw_raise) and then the keyboard given back to the
+#    widget that had it (ase::ui::kbd_back).
+#  * Nothing is done while a box holds the pointer and the keys (it asks
+#    something), and the boxes that ask without holding them are put back
+#    above: a campaign or a simulation under way at a close, and a session's
+#    own box (ase::ui::confirm: Results > `Delete...`'s and the like).
+#  * Nothing without a display, and nothing when there is no Command window.
+# 1 when the Command window was brought forward, else 0.
+proc ase::ui::ciw_front {} {
+  if {![llength [info commands winfo]]} { return 0 }
+  if {[catch {winfo exists .ciw} e] || !$e} { return 0 }
   set g {}
   catch {set g [grab current]}
   if {$g ne {}} { return 0 }
@@ -23330,6 +23519,13 @@ proc ase::ui::refusal_ciw_front {key} {
   }
   foreach b [list [ase::ui::campquit_win] [ase::ui::runquit_win]] {
     if {[winfo exists $b]} { catch {raise $b} }
+  }
+  ## (and a session's own box, ase::ui::confirm: it asks without holding them
+  ## too, and stood hidden under the Command window where its dialog stands
+  ## in the Command window's place)
+  variable wins
+  dict for {k top} $wins {
+    if {[winfo exists $top.confirm]} { catch {raise $top.confirm} }
   }
   return 1
 }
@@ -24263,7 +24459,7 @@ proc ase::ui::do_netlist_recreate {key} {
     catch {ase::ui::door_done $key}
     set m [ase::netlist_busy_msg $busy]
     catch {::ase::echo $m note}
-    catch {ase::run_ciw_raise}
+    catch {ase::ui::ciw_front}   ;# issue 2068: the keyboard stays where it is
     catch {ase::ui::entry_refused $key $m 0 {} 1}
     catch {ase::ui::busy_line_note $key $m $busy}
     return {}
@@ -27276,9 +27472,14 @@ proc ase::ui::run_for_window {win} {
     ## need not be in view: the Command window comes forward with the
     ## sentence, as it does for this key when a run is in flight
     ## (ase::run_refuse)
-    if {$said ne {}} { catch {ase::run_ciw_raise} ; return {} }
+    ## (issue 2068: the new way, which leaves the keyboard on the sheet; and
+    ## the `editor is busy` sentence brings the Command window forward too: it
+    ## was said there alone, under the sheet, and nothing on the screen
+    ## answered the menu entry)
+    if {$said ne {}} { catch {ase::ui::ciw_front} ; return {} }
     catch {::ase::echo "ase: the editor is busy; Netlist and Run was not\
  started. Press the key again." error}
+    catch {ase::ui::ciw_front}
     return {}
   }
   if {$win ne {}} {
@@ -31067,7 +31268,7 @@ proc ase::ui::camp_run {key} {
     set why [ase::ui::lbl_run_busy_for $busy campaign]
     ase::ui::door_refused $key $why
     ase::ui::camp_note_refused $key $why
-    catch {ase::run_ciw_raise}
+    catch {ase::ui::ciw_front}   ;# issue 2068: the keyboard stays where it is
     return [dict create status busy ran 0 of 0 why $why]
   }
   ## ⚠ AND THE SAME DESIGN ROUTING `Netlist and Run` DOES, THROUGH THE SAME
@@ -32597,7 +32798,7 @@ proc ase::ui::campres_rerun {key} {
   if {$busy ne {}} {
     ## issue 1939: in the session window too, as `Run Campaign` says it
     ase::ui::door_refused $key [ase::ui::lbl_run_busy_for $busy rerun]
-    catch {ase::run_ciw_raise}
+    catch {ase::ui::ciw_front}   ;# issue 2068: the keyboard stays where it is
     return {}
   }
   ## ISSUE 1965: A ROW THE SESSION'S CAMPAIGN DOES NOT HAVE IS REFUSED HERE, in

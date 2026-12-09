@@ -5155,9 +5155,10 @@ startup_quiz::add run-key-refused-minimized-ciw {
   proof {[P_proc ::ase::ui::refusal_ciw_front]
          && [P_body ::ase::ui::door_refused {ase::ui::refusal_ciw_front $key}]
          && [P_body ::ase::ui::kept_refusal {ase::ui::refusal_ciw_front $key}]
-         && [P_body ::ase::ui::refusal_ciw_front {ase::run_ciw_raise}]
-         && [P_body ::ase::ui::refusal_ciw_front {ase::ui::ciw_raise_plain $kw}]
-         && [P_body ::ase::ui::refusal_ciw_front {ase::ui::kbd_back $kw}]
+         && [P_body ::ase::ui::refusal_ciw_front {ase::ui::ciw_front}]
+         && [P_body ::ase::ui::ciw_front {ase::run_ciw_raise}]
+         && [P_body ::ase::ui::ciw_front {ase::ui::ciw_raise_plain $kw}]
+         && [P_body ::ase::ui::ciw_front {ase::ui::kbd_back $kw}]
          && [P_body ::ase::ui::kbd_back {focus -force $kw}]
          && [P_body ::ase::ui::refusal_ciw_front {$st ne {iconic}}]
          && [P_body ::ase::ui::refusal_ciw_front {$runfrom ne {sheet}}]
@@ -5201,6 +5202,87 @@ startup_quiz::add delete-result-already-gone {
          && [P_body ::ase::ui::rdel_go {ase::saved_delete $key $names $dir 1}]
          && [ase::ui::lbl_rdel_gone fourth] eq {fourth is already gone: it was removed somewhere else after this list was filled, and nothing was deleted now.}
          && [ase::ui::lbl_rsave_notsaved x] eq {x exists and is not a saved result.}}
+}
+# Issues 2068, 2069, 2070.
+startup_quiz::add run-key-during-run-keyboard-stays {
+  type mc  kind howto  topic {Run key on the sheet}
+  q   {A run is under way and you press the run key (Ctrl+Alt+Shift+R) on the sheet once
+       more. The key is refused. Where is the keyboard afterwards?}
+  a   {{On the sheet: the Command window comes forward with the sentence and leaves the keyboard where it was}
+       {On the Command window, so the next key is typed there}
+       {On the Simulation Log window}
+       {On the ASE-L window}}
+  ok  0
+  why {The Command window comes in front of the sheet and says that a simulation is
+       already running, with the way to stop it. The keyboard stays on the sheet, so the
+       next key you press there is taken by the sheet. Where the window has to be shown
+       anew (you closed or minimized it), the keyboard is given back a moment later.
+       Other entries refused during a run bring the Command window forward the same way.}
+  proof {[P_proc ::ase::ui::ciw_front]
+         && [P_body ::ase::run_refuse {::ase::ui::ciw_front}]
+         && [P_body ::ase::ui::ciw_front {ase::ui::ciw_raise_plain $kw}]
+         && [P_body ::ase::ui::ciw_front {ase::ui::kbd_back $kw}]
+         && ![P_body ::ase::ui::do_netlist_recreate {ase::run_ciw_raise}]
+         && [P_bind key 82 ctrl+alt canvas ase.netlist_and_run]}
+}
+startup_quiz::add run-key-editor-busy-ciw-front {
+  type tf  kind myth  topic {Run key on the sheet}
+  q   {When Tools > Netlist and Run (ASE-L) of a schematic window is asked while the editor
+       is in the middle of something, the sentence 'the editor is busy' is said in the
+       Command window only, which stays under the sheet.}
+  ok  false
+  why {The sentence is said in the Command window, and that window comes in front of
+       the sheet, so the entry is answered on the screen. The keyboard stays on the
+       sheet: when the editor is idle again, press the run key again, as the sentence
+       says. While a box that asks something holds the pointer and the keys, nothing is
+       brought forward.}
+  proof {[P_body ::ase::ui::run_for_window {the editor is busy; Netlist and Run was not}]
+         && [P_body ::ase::ui::run_for_window {catch {ase::ui::ciw_front}}]
+         && [P_body ::ase::ui::ciw_front {grab current}]}
+}
+startup_quiz::add results-delete-box-over-dialog {
+  type mc  kind howto  topic {ASE-L saved results}
+  q   {In Results > Delete... you select a row and press Delete. Where does the box
+       'Delete 1 saved result?' come up?}
+  a   {{Over the Delete Results dialog, centred on it and kept inside the screen}
+       {Where the window manager puts it, often a corner of the screen}
+       {At the pointer}
+       {Over the schematic window}}
+  ok  0
+  why {The question comes up on its dialog and stays above it, with the keyboard on OK.
+       Cancel, Escape, the close button, and Return with the keyboard on Cancel delete
+       nothing. The box goes away with its dialog. 'exists. Overwrite?' of Results >
+       Save... comes up over the Save dialog the same way. With another name typed in
+       the dialog, its OK writes over nothing: it asks about that name if it
+       exists, and saves if it is new.}
+  proof {[P_proc ::ase::ui::confirm_over]
+         && [P_body ::ase::ui::confirm {ase::ui::confirm_over $key $w $over}]
+         && [P_body ::ase::ui::confirm_over {wm transient $w $over}]
+         && [P_body ::ase::ui::confirm {bind $w.btns.cancel <Return>}]
+         && [P_body ::ase::ui::rsave_ok {ase::ui::rsave_ok $key 1 $name $dir}]
+         && [P_body ::ase::ui::rsave_ok {$name ne $asked || $dir ne $askdir}]
+         && [P_body ::ase::ui::rdel_delete {ase::ui::rdel_win $key}]
+         && [P_body ::ase::ui::confirm_over {ase::ui::confirm_drop $over $w %W}]
+         && [P_body ::ase::ui::confirm_over {wm geometry $w +$x+$y}]
+         && [ase::ui::lbl_rdel_confirm 1] eq {Delete 1 saved result?}}
+}
+startup_quiz::add saved-results-folder-unreadable {
+  type tf  kind shipped  topic {ASE-L saved results}
+  q   {When the folder of the saved results cannot be read, Results > Delete... still opens:
+       its list is empty and its line names the folder and says to make it readable and
+       choose the entry again.}
+  ok  true
+  why {The three Results dialogs each say one sentence instead of an error box. Select...
+       lists Last run alone, Delete... lists nothing, and Save... refuses at OK and writes
+       nothing, because whether the name is taken there cannot be known. Make the folder
+       readable (or, for Save..., name another Directory) and do what the sentence says:
+       the list, or the save, is back.}
+  proof {[P_proc ::ase::saved_unreadable]
+         && [P_body ::ase::ui::rdel_fill {ase::ui::saved_unreadable_say $key rdel}]
+         && [P_body ::ase::ui::rsel_fill {ase::ui::saved_unreadable_say $key rsel}]
+         && [P_body ::ase::saved_save_body {ase::saved_say rsave_unreadable $root}]
+         && [ase::ui::lbl_saved_unreadable /x rdel] eq "The folder of the saved results, /x, cannot be read, so its saved results are not listed: make that folder readable, then choose Results > [ase::ui::lbl_rdel_menu] again."
+         && [ase::ui::lbl_rsave_unreadable /x] eq {The folder of the saved results, /x, cannot be read, so nothing can be saved there: make that folder readable, or name another Directory, then press OK.}}
 }
 # Issue 1964.
 startup_quiz::add run-stopped-reads-stopped {
