@@ -30876,9 +30876,30 @@ proc ase::inst_path_segment {nm} {
   return [ase::spice_seg_name $nm $pfx $fmt]
 }
 
+# ISSUES 2068 AND 2079, WHERE THEY MEET -- AN ENTRY OF THE SCHEMATIC WINDOW'S MENU BAR IS
+# ASKED OF THE TAB IN FRONT. The two entries that name their window (Tools > `Netlist
+# and Run (ASE-L)`, Tools > `Show in Signal Browser`) pass its canvas, and the tabs of
+# the schematic window share one menu bar and one canvas, `.drw`, which is also the
+# name of the window's FIRST sheet. Chosen with another tab in front, the entry went to
+# the first tab: it came in front, and the run (or the browser) was the first tab's
+# bench's, while the key typed in the same tab is asked of the tab in front. So `.drw`
+# stands for the sheet the schematic window shows (`xschem get drw_front_win`, the rule
+# of every other menu of the main window: main_window_current, issue 1720). A window
+# of its own names itself and is answered as given. Asked at the gesture, by the two
+# entries' commands (ase::ui::run_for_current, ase::show_in_browser_for_current): the
+# work that follows is given the tab by its own name.
+proc ase::menu_win {win} {
+  if {$win ne {.drw}} { return $win }
+  set front {}
+  catch {set front [xschem get drw_front_win]}
+  if {$front eq {}} { return $win }
+  return $front
+}
+
 proc ase::show_in_browser_for_current {{win {}}} {
-  # 0. the window the gesture happened in
+  # 0. the window the gesture happened in (with tabs: the tab in front, ase::menu_win)
   if {$win ne {}} {
+    set win [ase::menu_win $win]
     set cur {}
     catch {set cur [xschem get current_win_path]}
     if {$cur ne $win} {

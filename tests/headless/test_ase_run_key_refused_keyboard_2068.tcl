@@ -27,7 +27,14 @@
 ## R6 (a box of the session that asks, standing where the Command window is, is put
 ## back above it) is red on the first cut of this issue too (that source folder kept:
 ## the box was left under the Command window).
-## R2, B1m and B3 need a window manager that minimizes a window: without one each
+## Rows J (the join of the tenth round: this issue and issue 2069 where they meet issues
+## 2078 to 2081, the tab in front): J1 to J6 are guards, green on the merged code and seen
+## red with stand-ins (a raise that gives the keyboard to the box it puts back above: J1 to
+## J4, the Return typed then ran the box's command; an answer for a sheet with no session
+## that goes to the first tab: J5; an end of a run that brings the Command window forward
+## with the keyboard: J6). J7 and J8 were red on the merged code: the two menu entries of
+## the schematic window that name the window went to the window's FIRST tab.
+## R2, B1m, B3 and J1 need a window manager that minimizes a window: without one each
 ## prints its `skip:` line.
 ## The rows R* and B* need windows: with no display the suite prints one `skip:` line.
 
@@ -164,7 +171,7 @@ check "D1 no door calls the older raise by itself: every proc that names it is t
  asked first" $d1 {}
 
 if {!$HAVEX} {
-  puts "skip: R1 R2 R3 R4 R5 R6 B1 B1m B2 B3 the Command window, the sheet and the keyboard on a display (no DISPLAY)"
+  puts "skip: R1 R2 R3 R4 R5 R6 B1 B1m B2 B3 J1 J2 J3 J4 J5 J6 J7 J8 the Command window, the sheet and the keyboard on a display (no DISPLAY)"
 } else {
 
 ase::open_state glib bench ngspice_state1
@@ -228,7 +235,7 @@ proc t_kbd {} {
 }
 
 if {[t_sheet_front] ne {1} || [focus -displayof $cv] ne $cv} {
-  puts "skip: R1 R2 R3 R4 R5 R6 B1 B1m B2 B3 the sheet did not come over the Command window with the keyboard on this display"
+  puts "skip: R1 R2 R3 R4 R5 R6 B1 B1m B2 B3 J1 J2 J3 J4 J5 J6 J7 J8 the sheet did not come over the Command window with the keyboard on this display"
 } else {
 
 ## ── A RUN UNDER WAY: Netlist and Run of the session, held by the stand-in ─────────
@@ -454,6 +461,302 @@ check "B3 with the box `A simulation is running` up (it holds nothing): the Comm
  window comes in front of the sheet and the box stays above it" $w {{0 1 1} 1 1 iconic}
 }
 wm deiconify $gtop ; t_until [list winfo ismapped $gtop] 8000
+
+## ══ J: WHERE THIS ISSUE AND ISSUE 2069 MEET ISSUES 2078 TO 2081 (the join J_UR of the
+## tenth round) ═══════════════════════════════════════════════════════════════════════
+## The new way (ase::ui::ciw_front) puts a session's question box back above the Command
+## window. The box starts with the keyboard on its `OK` (`Delete`, `Overwrite`), so what
+## must hold after every refusal of the key is: the keyboard is on the sheet and NOT in
+## the box, and a Return typed then answers nothing. Issues 2078 to 2081 take the busy
+## mark off the window that got the key, paint the status label from the record of the
+## tab in front and leave the tab in view at a run's end: with two tabs the key in the
+## other tab leaves both tabs unmarked, each tab's line in its own record, and the end
+## of a run moves no window and no keyboard.
+## A box of the session that asks (as Results > `Delete…`'s), where the Command window is
+proc t_jbox {} {
+  global gkey gtop
+  catch {destroy $gtop.confirm} ; update
+  unset -nocomplain ::t_j_did
+  t_ans ase::ui::confirm $gkey {Delete Results} {Delete 1 saved result?} {set ::t_j_did 1}
+  if {![winfo exists $gtop.confirm]} { return 0 }
+  t_until [list winfo ismapped $gtop.confirm] 8000
+  wm geometry $gtop.confirm +[expr {[winfo rootx .ciw] + 30}]+[expr {[winfo rooty .ciw] + 30}] ; update
+  t_until [list expr "abs(\[winfo rootx $gtop.confirm\] - \[winfo rootx .ciw\] - 30) < 30"] 5000
+  return [winfo ismapped $gtop.confirm]
+}
+## the keyboard after a key, as t_kbd reads it, for the canvas `cvw`
+proc t_jkbd {cvw} {
+  t_until {expr {!$::ase::ui::kbdback}} 6000
+  set t0 [clock milliseconds]
+  while {[clock milliseconds] - $t0 < 200} { update ; after 20 }
+  return [expr {[focus -displayof $cvw] eq $cvw}]
+}
+## what stands after a key typed on the canvas `cvw`: {the Command window above the
+## schematic window; the box above the Command window; the keyboard on that canvas; the
+## keyboard inside the box}; then a Return typed where the keyboard is: {the box's
+## command ran; the box is still up}. With no box asked for: `-` in its places.
+proc t_jafter {cvw box} {
+  global gtop main
+  set bx $gtop.confirm
+  set kb [t_jkbd $cvw]
+  set f [focus -displayof $cvw]
+  set ab ? ; catch {set ab [wm stackorder $bx isabove .ciw]}
+  set r [list [wm stackorder .ciw isabove $main] [expr {$box ? $ab : {-}}] $kb \
+    [expr {$f ne {} && [winfo exists $bx] && [winfo toplevel $f] eq $bx}]]
+  if {$f ne {}} {
+    event generate $f <KeyPress-Return> ; update
+    catch {event generate $f <KeyRelease-Return>} ; update
+  }
+  lappend r [info exists ::t_j_did] [expr {$box ? [winfo exists $bx] : {-}}]
+  return $r
+}
+## the key refused one way: `run` (a run under way), `second` (the same where the plain
+## raise does not show), `busy` (the editor busy, the menu entry), `older` (issue 2013:
+## the run's own check refuses it, the session window minimized)
+proc t_jway {way} {
+  global cv gkey BUSY
+  switch -- $way {
+    run { return [t_press $BUSY] }
+    second {
+      catch {rename ::ase::ui::ciw_raise_plain ::t_real_plain}
+      proc ::ase::ui::ciw_raise_plain {kw} { return 0 }
+      set a [t_press $BUSY]
+      t_until {expr {!$::ase::ui::kbdback}} 6000
+      rename ::ase::ui::ciw_raise_plain {}
+      catch {rename ::t_real_plain ::ase::ui::ciw_raise_plain}
+      return $a
+    }
+    busy { return [lindex [t_busy_press] 1] }
+    older {
+      catch {ase::ui::set_status $gkey idle} ; update
+      event generate $cv <Control-Mod1-Shift-KeyPress-R> ; update
+      event generate $cv <Control-Mod1-Shift-KeyRelease-R> ; update
+      set up [t_until {expr {[ase::ui::status_why_up $::gkey] ne {}}} 20000]
+      update
+      return $up
+    }
+  }
+}
+## one refusal: {the sheet was over the Command window with the keyboard; refused and
+## said}, then what t_jafter reads
+proc t_jrow {way box} {
+  global cv gtop
+  catch {destroy $gtop.confirm} ; update
+  unset -nocomplain ::t_j_did
+  if {$box && ![t_jbox]} { return {the box did not come up} }
+  set under [t_sheet_front]
+  set a [t_jway $way]
+  set r [list $under $a {*}[t_jafter $cv $box]]
+  catch {destroy $gtop.confirm} ; update
+  return $r
+}
+set JNOBOX {1 1 1 - 1 0 0 -}
+set JBOX {1 1 1 1 1 0 0 1}
+## (what t_jafter alone reads with a box up)
+set JAFT {1 1 1 0 0 1}
+
+## ── J1: the older refusal (issue 2013), with and without a box ────────────────────
+set st [ase::session_state $gkey]
+set sim0 [dict get $st sim_entry]
+catch {ase::sim_register rk2068gone [file join $scratch bin notthere]}
+dict set st sim_entry {name rk2068gone}
+ase::session_update $gkey $st
+set min [t_min]
+set j1 [list [t_jrow older 0] [t_jrow older 1]]
+set st [ase::session_state $gkey]
+dict set st sim_entry $sim0
+ase::session_update $gkey $st
+catch {ase::ui::set_status $gkey idle}
+wm deiconify $gtop ; t_until [list winfo ismapped $gtop] 8000
+puts "say: J1 the key refused by the run's own check, the session window minimized, without and with a box -> $j1"
+if {!$min} {
+  puts "skip: J1 this display has no window manager that minimizes a window"
+} else {
+check "J1 the run key refused the older way (the run's own check, the session window\
+ minimized), without a box of the session and with one standing where the Command\
+ window is: the Command window is in front of the sheet, the box above it, the keyboard\
+ on the sheet and not in the box, and a Return typed then runs nothing: the box is\
+ still up, unanswered" $j1 [list $JNOBOX $JBOX]
+}
+
+## ── J2: the editor busy (the menu entry), with and without a box ──────────────────
+set j2 [list [t_jrow busy 0] [t_jrow busy 1]]
+puts "say: J2 the editor busy, the menu entry, without and with a box -> $j2"
+check "J2 the same for `the editor is busy` (Tools > Netlist and Run (ASE-L) of the\
+ schematic window): the Command window in front, the box above it, the keyboard on the\
+ sheet and not in the box, a Return typed then runs nothing" $j2 [list $JNOBOX $JBOX]
+
+## ── J3: a run under way, the key; and the same where the plain raise does not show ─
+t_wr $SLOWRUN held
+t_ans ase::ui::do_run $gkey
+set live [t_until {expr {[ase::ui::run_busy $::gkey] ne {}}} 60000]
+if {!$live} { error "fixture: the stand-in's second run did not start" }
+t_sheet_front
+set j3 [list [t_jrow run 0] [t_jrow run 1] [t_jrow second 1]]
+puts "say: J3 the key during a run, without and with a box, and with a box where the plain raise does not show -> $j3"
+check "J3 the same for the key during a run, and with a box where the plain raise does\
+ not show (the Command window mapped a second time, which gives it the keyboard, and\
+ the box raised after it): the keyboard is back on the sheet and never in the box, a\
+ Return typed then runs nothing; the run goes on" \
+  [list $j3 [expr {[ase::ui::run_busy $gkey] ne {}}]] [list [list $JNOBOX $JBOX $JBOX] 1]
+
+## ── J4 to J6: TWO TABS, the run still under way ───────────────────────────────────
+set OTHER [t_wr [file join $scratch other.sch] "$head\nN 0 0 100 0 {lab=A}\n"]
+set tabs0 $::tabbed_interface
+set ::tabbed_interface 1
+setup_tabbed_interface ; update
+xschem load_new_window $OTHER ; update
+set cv2 [xschem get current_win_path]
+## (the tabs of the schematic window share its one canvas, `$cv`: a key typed there is the
+## key of the tab in front; `$cv2` names the other tab to the editor)
+if {$cv2 eq $cv || [xschem get top_path] ne {}} {
+  puts "skip: J4 J5 J6 J7 J8 two tabs (this xschem opened the second sheet in a window of its own, or not at all: $cv2)"
+} else {
+## the tab `w` in front, the schematic window over the Command window, with the keyboard
+proc t_tab_front {w} {
+  global main cv
+  if {[xschem get current_win_path] ne $w} { xschem new_schematic switch $w ; update }
+  raise $main ; update
+  catch {focus -force $cv} ; update
+  t_until [list expr "\[focus -displayof $cv\] eq {$cv}"] 15000
+  t_until [list wm stackorder $main isabove .ciw] 15000
+  return [list [xschem get current_win_path] [wm stackorder $main isabove .ciw] [expr {[focus -displayof $cv] eq $cv}]]
+}
+## each tab's busy mark and record, read by a look that does not show the tab: for each
+## {the look reached the tab; its mark; its record}
+proc t_tabs_read {args} {
+  set here [xschem get current_win_path]
+  set r {}
+  foreach w $args {
+    xschem new_schematic switch $w {} 0
+    lappend r [list [expr {[xschem get current_win_path] eq $w}] [xschem get semaphore] [xschem get statusmsg]]
+  }
+  xschem new_schematic switch $here {} 0
+  return $r
+}
+proc t_lbl {} { if {[winfo exists .statusbar.1]} { return [.statusbar.1 cget -text] } ; return NO-LABEL }
+set LA {the bench's tab says this}
+set LB {the other tab says that}
+proc t_say_both {} {
+  global cv cv2 LA LB
+  xschem new_schematic switch $cv ; update
+  xschem statusmsg -hold $LA
+  xschem new_schematic switch $cv2 ; update
+  xschem statusmsg -hold $LB
+}
+
+## J4: the editor busy, the menu entry asked in the OTHER tab, a box up
+t_say_both
+set box [t_jbox]
+set tf [t_tab_front $cv2]
+set c0 [t_count $EB]
+set sem0 [xschem get semaphore]
+xschem set semaphore [expr {$sem0 + 1}]
+ase::ui::run_for_current $cv
+set ok [t_until [list expr "\[t_count {$EB}\] > $c0"] 8000]
+update
+xschem set semaphore $sem0
+set aft [t_jafter $cv 1]
+set j4 [list $box $tf $ok $aft [xschem get drw_front_win] [t_lbl] [t_tabs_read $cv2 $cv]]
+catch {destroy $gtop.confirm} ; update
+puts "say: J4 the editor busy, the menu entry in the other tab, a box up -> $j4"
+check "J4 two tabs, the bench's and another sheet's, each with a line of its own, a box of\
+ the session up; the editor busy and Netlist and Run asked in the OTHER tab: said, the\
+ Command window in front with the box above it, the keyboard on that tab's sheet and not\
+ in the box, a Return typed then runs nothing; the other tab is still the one in view,\
+ the label reads its line, neither tab is left marked and each record holds its own line" \
+  $j4 [list 1 [list $cv2 1 1] 1 $JAFT $cv2 $LB [list [list 1 0 $LB] [list 1 0 $LA]]]
+
+## J5: the run key typed in the OTHER tab during the bench's run, a box up
+t_say_both
+set box [t_jbox]
+set tf [t_tab_front $cv2]
+set n0 [llength [split [.ciw.l.t get 1.0 end] "\n"]]
+event generate $cv <Control-Mod1-Shift-KeyPress-R> ; update
+event generate $cv <Control-Mod1-Shift-KeyRelease-R> ; update
+set ans [t_until [list expr "\[llength \[split \[.ciw.l.t get 1.0 end\] \"\\n\"\]\] > $n0"] 8000]
+update
+set said [lindex [split [string trimright [.ciw.l.t get 1.0 end]] "\n"] end]
+set aft [t_jafter $cv 1]
+set j5 [list $box $tf $ans [lrange $aft 2 end] [xschem get drw_front_win] [t_lbl] [t_tabs_read $cv2 $cv] [expr {[ase::ui::run_busy $gkey] ne {}}]]
+catch {destroy $gtop.confirm} ; update
+puts "say: J5 the run key in the other tab during the bench's run, a box up -> $j5; the Command window's last line {$said}; Command window above the sheet [lindex $aft 0], the box above it [lindex $aft 1]"
+check "J5 the run key typed in the OTHER tab while the bench's run is under way, a box of\
+ the session up: the key is answered in the Command window (that sheet has no session),\
+ the keyboard stays on that tab's sheet and is not in the box, a Return typed then runs\
+ nothing; the other tab is still in view, the label reads its line, neither tab is left\
+ marked, each record holds its own line; the run goes on" \
+  $j5 [list 1 [list $cv2 1 1] 1 {1 0 0 1} $cv2 $LB [list [list 1 0 $LB] [list 1 0 $LA]] 1]
+
+## J7, J8: the two entries of the schematic window's menu bar that name the window, asked
+## with the OTHER tab in front and the editor idle. The tabs share the menu bar, which
+## names the window by its first sheet: the entry is asked of the tab in front, as the key
+## is and as every other menu of the main window is (issue 1720's rule). RED before the
+## join: the bench's tab came in front and the entry was asked of the bench (Netlist and
+## Run: `a simulation is already running`, and with no run under way it started one; Show
+## in Signal Browser: the bench's browser came up).
+proc t_ciw_lines {} { return [llength [split [string trimright [.ciw.l.t get 1.0 end]] "\n"]] }
+proc t_ciw_last {} { return [lindex [split [string trimright [.ciw.l.t get 1.0 end]] "\n"] end] }
+set NOSESS {other.sch' is not under a registered library}
+set j78 {}
+foreach door {ase::ui::run_for_current ase::show_in_browser_for_current} {
+  t_say_both
+  set tf [t_tab_front $cv2]
+  set n0 [t_ciw_lines]
+  set w0 [lsort [wm stackorder .]]
+  $door $cv
+  t_until [list expr "\[t_ciw_lines\] > $n0"] 8000
+  set t0 [clock milliseconds]
+  while {[clock milliseconds] - $t0 < 300} { update ; after 20 }
+  lappend j78 [list $tf [xschem get drw_front_win] [xschem get current_win_path] [t_lbl] \
+    [expr {[string first $NOSESS [t_ciw_last]] >= 0}] [expr {[lsort [wm stackorder .]] eq $w0}] \
+    [t_tabs_read $cv2 $cv]]
+  puts "say: $door asked in the other tab, the editor idle -> [lindex $j78 end]; the Command window's last line {[t_ciw_last]}"
+}
+set j78x [list [list $cv2 1 1] $cv2 $cv2 $LB 1 1 [list [list 1 0 $LB] [list 1 0 $LA]]]
+check "J7 Tools > Netlist and Run (ASE-L) chosen with the OTHER tab in front, the editor\
+ idle, the bench's run under way: it is asked of the tab in front, as the key is (that\
+ sheet has no session, and the Command window says so); the other tab stays in view with\
+ the editor on it, the label reads its line, no window comes or goes, neither tab is\
+ marked and each record holds its own line; the bench's run goes on" \
+  [list [lindex $j78 0] [expr {[ase::ui::run_busy $gkey] ne {}}]] [list $j78x 1]
+check "J8 the same for Tools > Show in Signal Browser of the schematic window: asked of\
+ the tab in front, which stays in view; the bench's browser does not come up" \
+  [lindex $j78 1] $j78x
+
+## J6: the run ends with the other tab in front, a box up and in view
+t_say_both
+set box [t_jbox]
+set tf [t_tab_front $cv2]
+raise $gtop.confirm ; update
+t_until [list wm stackorder $gtop.confirm isabove $main] 8000
+catch {focus -force $cv} ; update
+t_until [list expr "\[focus -displayof $cv\] eq {$cv}"] 15000
+xschem statusmsg -hold $LB
+set so0 [wm stackorder .] ; set f0 [focus -displayof $cv]
+catch {file delete $SLOWRUN}
+set ended [t_until {expr {[ase::ui::run_busy $::gkey] eq {}}} 90000]
+set t0 [clock milliseconds]
+while {[clock milliseconds] - $t0 < 600} { update ; after 20 }
+set so1 [wm stackorder .] ; set f1 [focus -displayof $cv]
+set j6 [list $box $ended [expr {$so1 eq $so0}] [expr {$f0 eq $cv && $f1 eq $cv}] \
+  [info exists ::t_j_did] [winfo exists $gtop.confirm] [wm stackorder $gtop.confirm isabove $main] \
+  [xschem get drw_front_win] [xschem get current_win_path] [t_lbl] [t_tabs_read $cv2 $cv]]
+puts "say: J6 the run ends with the other tab in front, a box up -> $j6; status {[$gtop.status.stat cget -text]}; windows before {$so0} after {$so1}"
+set aft [t_jafter $cv 1]
+catch {destroy $gtop.confirm} ; update
+check "J6 the run started from the bench's tab ends while the other tab is in front with\
+ the keyboard, a box of the session up over the sheet: no window changes its place, the\
+ keyboard stays on the sheet, the box is still up and unanswered above the sheet, the\
+ other tab is still in view and the editor on it, the label reads its line, neither tab\
+ is marked, and the bench's tab keeps its own line; a Return typed then runs nothing" \
+  [list $j6 [lrange $aft 2 end]] \
+  [list [list 1 1 1 1 0 1 1 $cv2 $cv2 $LB [list [list 1 0 $LB] [list 1 0 $LA]]] {1 0 0 1}]
+}
+catch {xschem new_schematic switch $cv2} ; catch {xschem set_modify 0}
+catch {if {$cv2 ne $cv} { xschem new_schematic destroy $cv2 {} }} ; update
+catch {xschem new_schematic switch $cv} ; update
+set ::tabbed_interface $tabs0
 
 }
 catch {file delete $SLOWRUN}

@@ -5462,6 +5462,21 @@ startup_quiz::add run-key-editor-busy-ciw-front {
          && [P_body ::ase::ui::run_for_window {catch {ase::ui::ciw_front}}]
          && [P_body ::ase::ui::ciw_front {grab current}]}
 }
+# The join of issues 2068 and 2079 (the tenth round): the entry with tabs.
+startup_quiz::add run-entry-with-tabs-asks-tab-in-front {
+  type tf  kind myth  topic {Run key on the sheet}
+  q   {The schematic window has two tabs and the second one is in front. Tools > Netlist
+       and Run (ASE-L) chosen there runs the bench of the window's first tab.}
+  ok  false
+  why {The entry is asked of the tab in front, as the run key is: the session of the
+       sheet that tab shows is run, or the Command window says that the sheet has no
+       session. The tab in view stays in view. Tools > Show in Signal Browser follows
+       the same rule.}
+  proof {[P_proc ::ase::menu_win]
+         && [P_body ::ase::menu_win {xschem get drw_front_win}]
+         && [P_body ::ase::ui::run_for_current {set win [ase::menu_win $win]}]
+         && [P_body ::ase::show_in_browser_for_current {set win [ase::menu_win $win]}]}
+}
 startup_quiz::add results-delete-box-over-dialog {
   type mc  kind howto  topic {ASE-L saved results}
   q   {In Results > Delete... you select a row and press Delete. Where does the box

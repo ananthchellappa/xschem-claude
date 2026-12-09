@@ -1057,9 +1057,17 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   set fd_lv [pcall ::wviewer::leave_ctx $tok {1 .no.such.drw 1}]
   set fd_lv_sem [pcall xschem get semaphore]
   xschem set semaphore 0
-  check {FD70c (0314) a REFUSED context restore still hands the borrowed
-         semaphore back, to the context that will decrement it} \
-    [list $fd_lv $fd_lv_sem] [list 0 1]
+  ## TURNED BY ISSUE 2078 (found red at the join J_UR of the tenth round; it read {0 1}).
+  ## The paragraph above is the rule of issue 0314 as it stood: the frame's decrement
+  ## landed on whatever context was current. Since issue 2078 the engine takes a key's
+  ## mark off THE WINDOW THAT GOT THE KEY (callback(), window_mark_lower()), whatever is
+  ## current when the key ends, so a count written on the context the restore is stranded
+  ## in would be a mark nobody takes off. wviewer::leave_ctx now hands the borrowed count
+  ## back only when the restore landed; refused, it writes nothing. The row keeps its
+  ## name and its hand-made ticket, and reads what the stranded context is left with.
+  check {FD70c (0314, turned by 2078) a REFUSED context restore writes no count on
+         the context it is stranded in: the key's end lowers the window that got the key} \
+    [list $fd_lv $fd_lv_sem] [list 0 0]
   # ⚠ THE BORROW IS OPT-IN, AND ONLY THE TWO READ-ONLY REGISTRY READERS ASK.
   # `semaphore == 1` is NOT proof of a gesture frame — `ase::wait` holds exactly
   # 1 across a `vwait` that pumps the event loop, and a menu-raised modal dialog

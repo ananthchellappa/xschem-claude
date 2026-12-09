@@ -27614,7 +27614,15 @@ proc ase::ui::last_used {keys} {
 # `ase::ui::run_for_window` does it once the handler has returned. Rows RK1
 # and RK2 of tests/headless/test_ase_run_key_1764.tcl press the real key.
 proc ase::ui::run_for_current {{win {}}} {
-  if {$win eq {}} { catch {set win [xschem get current_win_path]} }
+  if {$win eq {}} {
+    catch {set win [xschem get current_win_path]}
+  } else {
+    ## (where issues 2068 and 2079 meet: the menu bar of a window with tabs names the
+    ## window's first sheet; the entry is asked of the tab in front at the click, as the
+    ## key is. Decided HERE, at the gesture: the work below is given that tab by name, and
+    ## still runs for it when another one has come in front by then)
+    set win [ase::menu_win $win]
+  }
   after idle [list ase::ui::run_for_window $win]
   return {}
 }

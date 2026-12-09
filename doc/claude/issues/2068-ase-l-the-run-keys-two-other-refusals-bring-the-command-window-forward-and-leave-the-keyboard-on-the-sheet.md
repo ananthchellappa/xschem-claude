@@ -65,6 +65,26 @@ the session is under way (`Netlist and Run`, `Run`, `Export for Optimizer…`, N
 - With no display, and in a session started with no Command window, nothing is done.
 - The refusal with the session window minimized (issue 2013) is as it was: it is the same code.
 
+**Where this issue meets the tab in front (issues 2078 to 2081; the join of the tenth round).**
+
+- After each of the three refusals (a run under way, `the editor is busy`, the run's own check
+  with the session window minimized) the keyboard is on the sheet and NOT in a box of the
+  session that the raise put back above the Command window: a Return typed then runs nothing,
+  and the box stays up, unanswered. The same where the Command window had to be shown a
+  second time (rows J1 to J3 of `tests/headless/test_ase_run_key_refused_keyboard_2068.tcl`).
+- With two tabs, the refusal asked in the tab that is not the bench's leaves that tab in view,
+  the keyboard on its sheet, neither tab marked busy, and each tab's status line its own (rows
+  J4, J5). The end of a run that was started from the bench's tab, with the other tab in
+  front, moves no window and no keyboard; a box that was up stays up, unanswered (row J6).
+- **Changed at the join**: Tools > `Netlist and Run (ASE-L)` and Tools > `Show in Signal
+  Browser` of a schematic window with tabs are asked of the tab in FRONT, as the run key is
+  and as every other menu of the main window is (`ase::menu_win`, `src/ase.tcl`; issue 1720's
+  rule). Before, both went to the window's first tab: it came in front, and the run was
+  asked of (with no run under way: started for) the first tab's bench, and the first tab's
+  browser came up, while another tab was being looked at (rows J7, J8). In a tab whose sheet
+  has no session the entry now says what the key says there (`... is not under a registered
+  library`, or the `no ASE-L session` line).
+
 ## Limits
 
 - The user's own X server was not measured (nothing may be started there). If it ignores a
@@ -87,11 +107,19 @@ the session is under way (`Netlist and Run`, `Run`, `Export for Optimizer…`, N
 - What makes the editor busy, and for how long, is not this issue's (issue 2078).
 - The Command window comes above a Tip of the day that is still up, where the two overlap
   (as for issue 2013).
+- The rows of the join are measured under openbox, which gives the keyboard to no window at
+  a raise. A window manager that gives the keyboard to a window it raises would put it in the
+  box that `ase::ui::ciw_front` puts back above the Command window, with the keyboard on its
+  `OK`: the user's own X server was not measured (Open 1's look covers it: after the refused
+  key with a box of the session up, is the keyboard on the sheet?).
 
 ## Open
 
 1. The look on the user's own screen: after the run key pressed during a run, is the keyboard
    on the sheet (the next key is taken by the sheet)?
+   And with a box of the session up (Results > `Delete…`, `Delete`, then a click on the
+   sheet and the key): is the keyboard still on the sheet, and not in the box that came back
+   above the Command window (the join of the tenth round)?
 2. Whether the run key pressed while the editor is busy (so also under a campaign and under
    Re-run Point) should be answered at all (today the key is skipped without a word; only the
    menu entry says the sentence).

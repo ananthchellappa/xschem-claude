@@ -35,6 +35,15 @@ brace is painted as it is.
 Rows: `tests/headless/test_status_label_follows_tab_2079.tcl` (L1 to L7, display arm; the
 label is a widget, so without a display every row is a `skip:`).
 
+The sentences the tenth round's other items say from inside a door are in the record of the
+tab the door was used in, and are painted with it (band S of the same suite, the join of the
+tenth round): `Move given up, as Escape does: ...` (issue 2028), `Opened the cell's own
+schematic, ...` (issue 2038), `Search: no instance ...; the walk ends here ...` (issue 2039),
+`See the Command window: '<cell>' shows ...` (issue 2042), `Undo: nothing to take back after
+going down and up: ...` (issue 2048). Each is said in one tab by its real door; the other tab
+is clicked, says a line of its own, and the first tab is clicked again: the sentence is there
+again in its tab, the other tab never showed it, and the other tab's line is not lost.
+
 ## Limits
 
 - Nothing is painted on the way OUT of a tab, and nothing where no tab comes in front: a
