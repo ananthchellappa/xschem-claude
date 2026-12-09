@@ -19,3 +19,15 @@ right, and if not it is a plausible wrong answer, which ruling D5-1 forbids.
 
 Row E6 in `tests/headless/test_descend_doors_1228.tcl` asserts the five stay bare
 **by count**, so a later crew cannot quietly opt one in without meeting this issue.
+
+## 2026-12-09, issue 2039: two of the five no longer use the bare verb, and still do not fall back
+
+The user's answer of 8 December 2026 to the card about the walks a hand starts (issue 2039):
+`descend_hierarchy` and the wave browser's walk (`wviewer::hier_walk`), with the walk of
+ASE-L's find of a variable, are refused what every door of a hand is refused (a schematic
+that is not there, cannot be read or is not a schematic) and stay on the sheet. They ask
+through `xschem descend -stay`, which never takes the cell's own schematic in the place of a
+file that a `schematic` setting names and that is not there: such a block is refused with its
+sentence and nothing is asked. So the measurement this issue asks for is still not taken and
+still not needed for them. `hier_traversal` and the two `.save` deck builders keep the bare
+verb. Row E6 pins all of it.

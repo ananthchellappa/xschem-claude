@@ -1010,6 +1010,44 @@ startup_quiz::add descend-not-a-schematic-is-refused {
          && [P_has src/actions.c {descend_refusal_say("not-a-schematic", NULL, brief, whole);}]
          && [P_proc ::descend_file_not_a_schematic]}
 }
+# Issues 2037, 2038 and 2039. Two more under {The way down} (another item of the same round adds
+# one there); the walks get a topic of their own.
+startup_quiz::add descend-form-marks-a-file-it-will-refuse {
+  type tf  kind shipped  topic {The way down}
+  q   {For a block whose schematic file is there but is a text, the View line of the form
+       'Descend into ...' shows the file with '(not a schematic)' behind it, before you press OK.}
+  ok  true
+  why {The line marks what OK will refuse: '(missing)', '(cannot be read)', '(not a schematic)'
+       or '(a folder, not a schematic)'. It asks the test the refusal itself asks, so the line
+       and the refusal cannot say different things about the file.}
+  proof {[P_sub descend_file_state]
+         && [P_body ::hi_descend_dlg_pathtext {xschem descend_file_state $p}]
+         && [P_has src/actions.c {st = descend_sch_file_state(filename);}]}
+}
+startup_quiz::add descend-own-schematic-after-yes-short-form {
+  type tf  kind myth  topic {The way down}
+  q   {After Yes at 'Do you want to open this cell's own schematic instead?' the status line
+       begins with the file that is not there and says what was done at its end.}
+  ok  false
+  why {What was done comes first: 'Opened the cell's own schematic, <file>: ...', then the
+       block and the file its schematic attribute names. The whole sentence is in the Command
+       window (Alt+F5 raises it), under the line of the command.}
+  proof {[P_has src/actions.c {"Opened the cell's own schematic, %s: 'schematic' on '%s' "}]
+         && [P_has src/actions.c {ciw_echo $::descend_fallback_msg note}]}
+}
+startup_quiz::add walks-stay-on-the-sheet {
+  type tf  kind myth  topic {Walks in the hierarchy}
+  q   {Going down from a row of the waveform viewer's signal browser into a block whose
+       schematic file is a text leaves the schematic window one level down on an empty sheet.}
+  ok  false
+  why {The walk stays on the sheet and says why it did not go down, in the status line and in
+       the Command window, as the key e does. The same holds for ASE-L's find of a variable and
+       for select_inst and probe_net typed in the Command window. Nothing is asked in a walk.
+       The typed 'xschem descend' with no flag is as it was, for scripts.}
+  proof {[P_body ::wviewer::hier_walk {xschem descend -stay -inst $real}]
+         && [P_body ::ase::ui::var_find_walk {xschem descend -stay 1}]
+         && [P_body ::descend_hierarchy {xschem descend -stay $instnum}]}
+}
 # Issue 1983.
 startup_quiz::add ase-way-home-campaign-doors {
   type tf  kind shipped  topic {ASE-L Run and the sheet}

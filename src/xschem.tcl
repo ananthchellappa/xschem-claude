@@ -6076,11 +6076,27 @@ proc descend_hierarchy {path {redraw 1}} {
     regsub {\..*} $inst {} inst    ;# take 1st path component: xlev1[3].xlev2.m3 -> xlev1[3]
     regsub {[^.]+\.} $path {} path ;# take remaining path: xlev1[3].xlev2.m3 -> xlev2.m3
     xschem search exact 1 name $inst 1
+    ## issue 2039: a name that is on no instance of the sheet ends the walk, with one sentence
+    if {[xschem selected_set] eq {}} {
+      set msg "Search: no instance '$inst' on [file tail [xschem get schname]]; the walk ends here and nothing was selected."
+      catch {ciw_echo $msg error} ; catch {xschem::field_say $msg}
+      set path {} ; break
+    }
     # handle vector instances: xlev1[3:0] -> xlev1[3],xlev1[2],xlev1[1],xlev1[0]
     # descend into the right one
     set inst_list [split [lindex [xschem expandlabel [lindex [xschem selected_set] 0 ] ] 0] {,}]
     set instnum [expr {[lsearch -exact  $inst_list $inst] + 1}]
-    xschem descend $instnum
+    ## issue 2039: THE WALK IS REFUSED WHAT EVERY DOOR OF A HAND IS REFUSED (`-stay`). With the
+    ## bare verb a block whose schematic is not there, cannot be read or is not a schematic
+    ## left the window one level down on an empty sheet, and the walk went on searching there.
+    ## Now the way down is refused with its sentence (the status line, the Command window) and
+    ## the window stays on the sheet that holds the block; nothing is asked in a walk. A walk
+    ## that did not go down stops there and answers the empty name, so that no caller selects
+    ## or probes a device of the same name on a sheet above the one that was asked for.
+    set lvl [xschem get currsch]
+    set went 0
+    catch {set went [xschem descend -stay $instnum]}
+    if {$went ne {1} || [xschem get currsch] <= $lvl} { set path {} ; break }
   }
   xschem set no_draw 0
   if {$redraw} {xschem redraw}
@@ -6158,15 +6174,35 @@ proc reroute_inst {fullinst pinattr pinval newnet} {
     xschem redraw
     return 1
   }
+  ## issue 2039: the walk did not reach the instance's sheet (a way down on the way was refused,
+  ## or a name is on no sheet): back at the top, the way the other failures above end
+  while { [xschem get currsch] } { xschem go_back }
   return 0
 }
 
 ## put $new net labels close to pins on all elements connected to $old
 proc reroute_net {old new} {
-  xschem push_undo
-  xschem set no_undo 1
+  ## issue 2039: THE UNDO STEP IS PUSHED ONLY ONCE THE NET IS FOUND, and a call that finds
+  ## nothing (its walk was refused on the way, or no net of the name is on the sheet reached)
+  ## places nothing, pushes nothing and takes nothing back. It used to push first and go on:
+  ## where the sheet in view held a net of the same last name the labels were placed there,
+  ## on a sheet nobody named. What is found is as it was. `flat`: the net is asked on the
+  ## sheet in view at the top level, so no way down or up can happen: the step is then pushed
+  ## where it always was, on this sheet, with undo as the caller left it. Any other call
+  ## walks with undo switched off, as before; the step pushed first was lost with the list at
+  ## the first way down or up (a way down or up in that state drops the list), so none is
+  ## pushed.
+  set flat [expr {![regexp {\.} $old] && [xschem get currsch] == 0}]
+  if {!$flat} { xschem set no_undo 1 }
   xschem unhilight
-  probe_net $old
+  if {[probe_net $old] eq {}} {
+    xschem set no_undo 0
+    ## what the walk selected is let go (a call on the sheet in view selected nothing)
+    if {!$flat} { xschem unselect_all }
+    return
+  }
+  if {$flat} { xschem push_undo }
+  xschem set no_undo 1
   set old_nopath [regsub {.*\.} $old {}]
   set new_nopath [regsub {.*\.} $new {}]
   set devlist [xschem instances_to_net $old_nopath]
@@ -9101,7 +9137,13 @@ proc hi_descend_dlg_pathupd {args} {
   if {[info exists ::hi_descend_dlg_inst]} { set inst $::hi_descend_dlg_inst }
   foreach r $::hi_descend_dlg_rows {
     if {[lindex $r 0] eq $::hi_descend_dlg_view} {
-      .hi_descend.view.path configure -text [hi_descend_dlg_pathtext $inst $r]
+      set t [hi_descend_dlg_pathtext $inst $r]
+      ## issue 2037: a path with a mark behind it (`(missing)`, `(cannot be read)`, `(not a
+      ## schematic)`) keeps its END in view when the form is dragged narrower than the line:
+      ## the mark and the file's name stay, the leading folders are cut. Every other line is
+      ## cut at its end, as before.
+      .hi_descend.view.path configure -text $t \
+        -anchor [expr {[regexp {^/.*  \([a-z, ]+\)$} $t] ? {e} : {w}}]
       return
     }
   }
@@ -9135,6 +9177,17 @@ proc hi_descend_dlg_pathtext {instname row} {
   }
   if {$type ne {} && $type ni {subcircuit primitive}} {
     return "not a block: '$instname' is a '$type' (Edit > Push symbol shows its symbol)"
+  }
+  ## issue 2037: A FILE THAT IS THERE AND THAT THE WAY DOWN WILL REFUSE IS MARKED, as a missing one
+  ## is: it cannot be read, it holds no record of a schematic, or it is a folder. The test is the
+  ## refusal's own (`xschem descend_file_state`: descend_sch_file_state(), src/actions.c, which
+  ## descend_no_sch_file() asks at `OK`), so the line and the refusal cannot name different things.
+  set st ok
+  catch {set st [xschem descend_file_state $p]}
+  switch -- $st {
+    unreadable      { return "$p  (cannot be read)" }
+    not-a-schematic { return "$p  (not a schematic)" }
+    folder          { return "$p  (a folder, not a schematic)" }
   }
   if {[file exists $p]} { return $p }
   set sym [hi_descend_inst_sym $instname]
@@ -9254,6 +9307,28 @@ proc hi_descend_dialog {{instname {}}} {
   return $res
 }
 
+## issue 2037: the form's `OK` given after another tab or window came in front: the whole
+## sentence in the Command window, its short form, the way out first, in the status line of
+## the window in front. Nothing else happens. Answers 0.
+## `win` and `sch`: the place and the sheet of the tab the form was opened in. The sentence
+## names that sheet (the tab in front may hold a block of the same name); when the place is
+## not among the windows any more, it says that the tab was closed.
+proc hi_descend_other_tab_say {instname {win {}} {sch {}}} {
+  set sheet [file tail $sch]
+  set there 0
+  catch { foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set there 1 } } }
+  if {$there} {
+    set msg "Descend: nothing was opened, because another tab came in front while the form 'Descend into $instname' was open. Go to the tab of $sheet, where the form was opened, and go down again."
+    set short "Go to the tab of $sheet and go down again: nothing was opened (another tab came in front)."
+  } else {
+    set msg "Descend: nothing was opened, because the tab of $sheet, where the form 'Descend into $instname' was opened, was closed."
+    set short "Nothing was opened: the tab of $sheet, where the form 'Descend into $instname' was opened, was closed."
+  }
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
+  catch {xschem::field_say $short}
+  return 0
+}
+
 proc hi_descend_dialog_body {instname} {
   set rows [hi_descend_enum_views $instname]
   if {![llength $rows]} { ciw_echo "hi_descend: no views found for $instname" error; return 0 }
@@ -9340,10 +9415,20 @@ proc hi_descend_dialog_body {instname} {
   bind $w <Return> "set ::hi_descend_dlg_done 1; destroy $w"
   bind $w <Escape> "set ::hi_descend_dlg_done -1; destroy $w"
 
+  ## issue 2037: THE FORM IS OPENED FOR ONE WINDOW. Its line, its mark and its `OK` are about
+  ## the block of the tab that was in front when it came up. When another tab or window is
+  ## current by the time `OK` is given (a run that ended, a script, a tab made meanwhile),
+  ## nothing is opened there and one sentence says so. `xschem get window_number` is never
+  ## given twice, so a tab closed and another made in its place is not taken for it.
+  set own {} ; catch {set own [xschem get window_number]}
+  set ownwin {} ; catch {set ownwin [xschem get current_win_path]}
+  set ownsch {} ; catch {set ownsch [xschem get schname]}
   catch {grab $w}
   tkwait window $w
   catch {trace remove variable ::hi_descend_dlg_view write hi_descend_dlg_pathupd}
   if {$::hi_descend_dlg_done != 1} { return 0 }
+  set now {} ; catch {set now [xschem get window_number]}
+  if {$now ne $own} { return [hi_descend_other_tab_say $instname $ownwin $ownsch] }
 
   set iter 1
   if {[info exists ::hi_descend_dlg_iterlabel] && [llength $iters] > 1} {

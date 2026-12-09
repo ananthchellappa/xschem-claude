@@ -6769,6 +6769,10 @@ static int descend_not_a_schematic(FILE *fd);
  * the end of get_sch_from_sym(), read by descend_no_sch_file(), which descend_schematic() calls
  * right after it. */
 static int descend_sch_origin = 0;
+/* issue 2038: the whole sentence of a way down that took the cell's own schematic after `Yes`, kept
+ * from get_sch_from_sym() until the sheet is opened (descend_schematic(), after the load); "" when
+ * none waits */
+static char descend_fallback_whole[2 * PATH_MAX + 512] = "";
 static char descend_sch_value[PATH_MAX] = "";
 static char descend_sch_base[PATH_MAX] = ""; /* the cell's own schematic file, where an attribute named another */
 
@@ -6786,6 +6790,30 @@ static int descend_sch_file_opens(const char *f)
   notsch = S_ISREG(sb.st_mode) ? descend_not_a_schematic(fd) : 0;
   fclose(fd);
   return !notsch;
+}
+
+/* issue 2037: WHAT THE WAY DOWN OF A HAND MAKES OF THE SCHEMATIC FILE f. 0: it is opened (also a
+ * generator and a sheet of the web, which are no files to ask for); 1: it is not there; 2: it is
+ * there and cannot be read (asked the way the load opens it); 3: it holds something and no record
+ * of a schematic (descend_not_a_schematic()); 4: it is a folder. ONE test for two askers: the
+ * refusal (descend_no_sch_file()) and the mark on the `View:` line of the form `Descend into ...`
+ * (`xschem descend_file_state`, hi_descend_dlg_pathtext, src/xschem.tcl), so that the form cannot
+ * mark a file the way down opens, nor show unmarked a file it refuses. Reads only. */
+int descend_sch_file_state(const char *f)
+{
+  struct stat sb;
+  FILE *fd;
+  int notsch;
+  if(!f || !f[0]) return 0;
+  if(is_generator(f) || is_from_web(f) || (xctx && is_from_web(xctx->current_dirname))) return 0;
+  if(stat(f, &sb)) return 1;
+  if(S_ISDIR(sb.st_mode)) return 4;
+  fd = my_fopen(f, fopen_read_mode);
+  if(!fd) return 2;
+  /* (only a plain file is read: a pipe or a device is left to the load, as before) */
+  notsch = S_ISREG(sb.st_mode) ? descend_not_a_schematic(fd) : 0;
+  fclose(fd);
+  return notsch ? 3 : 0;
 }
 
 /* issue 2009: THE WORDS OF THE REFUSAL FOR A BLOCK WHOSE `schematic` ATTRIBUTE NAMES A FILE THAT IS
@@ -6846,6 +6874,12 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
   int from_form = 0; /* issue 2009: the file is a view picked in the form Descend */
   int on_inst = 0;   /* issue 2009: the `schematic` attribute stands on the block itself */
   int origin = 0;    /* see descend_sch_origin */
+  /* issue 2039: THE FORM OF A WALK THAT A HAND STARTS (fallback 2: `xschem descend -stay`). It is
+   * refused all that the doors of a hand are refused, and it never takes the cell's own schematic
+   * in place of a file that a `schematic` attribute names and that is not there: nothing is asked
+   * in a walk, with or without a display, and the walk does not land on a sheet that the netlist
+   * may not have been made from (issue 1233). Refused as `view-missing`, with its sentence. */
+  int stay = (fallback == 2);
 
   my_strncpy(filename, "", PATH_MAX);
   basefile[0] = '\0';
@@ -6949,7 +6983,7 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
       wantshort = wantshort ? wantshort + 1 : filename;
       baseshort = strrchr(basefile, '/');
       baseshort = baseshort ? baseshort + 1 : basefile;
-      if(has_x) {
+      if(has_x || stay) {
         /* issue 2009: THE QUESTION IS ASKED ONLY WHERE `Yes` HAS A SHEET TO OPEN (the cell's own
          * schematic can be opened: a file that is there and can be read, a generator, a sheet of the
          * web). Where it has none the box stood before a refusal that was sure, so it is not asked
@@ -6959,7 +6993,7 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
         int base_ok = is_generator(basefile) || web_url || descend_sch_file_opens(basefile);
         int yes = 0;
         descend_view_missing_sentence(sentence, S(sentence), iname, wantshort, baseshort);
-        if(base_ok) {
+        if(base_ok && !stay) {
           my_snprintf(msg, S(msg),
             "%s\n\nThe file it is looking for:\n    %s"
             "\n\nThis cell's own schematic file:\n    %s"
@@ -6971,7 +7005,7 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
            * thing as No here and only made the choice ambiguous. issue 1230 */
           tcl_call("ask_save", msg, NULL, "0");
           yes = !strcmp(tclresult(), "yes");
-        } else if(from_form && !strcmp(filename, basefile)) yes = 1;
+        } else if(!stay && from_form && !strcmp(filename, basefile)) yes = 1;
         if(!yes) {
           /* ISSUE 1230. Answering anything but Yes used to set fallback = 0 and LEAVE
            * `filename` pointing at the file that is not there; descend_schematic()
@@ -7000,7 +7034,22 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
          * copy names. Before issue 0979 this path said nothing whatsoever. */
         descend_view_missing_sentence(sentence, S(sentence), iname, wantshort, baseshort);
         my_snprintf(msg, S(msg), "%s Opened the cell's own schematic instead.", sentence);
-        descend_speak(msg);
+        if(has_x) {
+          /* issue 2038: ON A DISPLAY THE STATUS LINE GETS A SHORT FORM THAT SAYS WHAT WAS DONE FIRST.
+           * The sentence above is some 1400 pixels in a status line of under 900 at 1366x768, and
+           * its last words, the ones that say what was done, were cut. The whole sentence goes to
+           * the Command window, once, when the sheet has been opened (descend_fallback_whole,
+           * said by descend_schematic() after the load): a refusal that still comes after `Yes`
+           * (descend_carry_check()) then leaves no line there about a sheet that was not opened.
+           * Without a display the status text is all there is and is as it was. */
+          char brief[512];
+          if(iname[0]) my_snprintf(brief, S(brief), "Opened the cell's own schematic, %s: 'schematic' on '%s' "
+                                   "names %s, which is not there.", baseshort, iname, wantshort);
+          else my_snprintf(brief, S(brief), "Opened the cell's own schematic, %s: the 'schematic' attribute "
+                           "names %s, which is not there.", baseshort, wantshort);
+          descend_speak(brief);
+          my_strncpy(descend_fallback_whole, msg, S(descend_fallback_whole));
+        } else descend_speak(msg);
       }
     }
   }
@@ -7170,6 +7219,33 @@ static void descend_refusal_say(const char *code, const char *detail, const char
    * block per walk in the Command window is a flood nobody asked for; the status line they had */
   if(has_x && descend_whole_ok)
     tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::descend_refused_msg error}");
+}
+
+/* issue 2039: THE SELECTION A REFUSED WALK LEAVES IS A LINE OF THE SESSION LOG. A walk of a hand
+ * (`xschem descend -stay`) that is refused stays on its sheet with the block selected and writes
+ * no line of a way down. The next key of the user acts on that selection (Delete removed the
+ * block), and a replay of the log, which had no line for it, did not. So the selection is
+ * written the way a command typed by hand is: `xschem unselect_all` and `xschem select instance
+ * {<name>}`. Only where exactly one device is selected and its name can stand in braces;
+ * nothing where the refusal left no selection (a load that failed one level down). Asked by the
+ * verb's branch (scheduler.c) after a refused `-stay`. */
+void descend_stay_log_selection(void)
+{
+  int i, n = -1, cnt = 0;
+  const char *name;
+  if(!xctx) return;
+  rebuild_selected_array();
+  for(i = 0; i < xctx->lastsel; ++i) {
+    if(xctx->sel_array[i].type == ELEMENT) {
+      if(n < 0) n = xctx->sel_array[i].n;
+      ++cnt;
+    }
+  }
+  if(cnt != 1 || xctx->lastsel != 1) return;
+  name = xctx->inst[n].instname;
+  if(!name || !name[0] || !tcl_braceable(name)) return;
+  log_action("xschem unselect_all");
+  log_action("xschem select instance {%s}", name);
 }
 
 /* Which instance does the user mean? Counted over the ELEMENT entries of the
@@ -7366,21 +7442,23 @@ static void descend_attr_file_words(char *brief, size_t blen, char *whole, size_
  * tests/headless/test_way_down_refused_stays_1982.tcl. */
 static int descend_no_sch_file(int n, const char *symname, const char *filename)
 {
-  struct stat sbuf;
   char brief[512];
   char whole[3 * PATH_MAX + 900];
   char named[PATH_MAX];
   char symcell[PATH_MAX];
   const char *iname, *tail, *type, *home;
-  FILE *fd;
   int notsch = 0;
+  int st;
   if(!filename || !filename[0]) return 0;
-  if(is_generator(filename) || is_from_web(filename) || is_from_web(xctx->current_dirname)) return 0;
+  /* issue 2037: the one test of the file (descend_sch_file_state()), which the form's `View:`
+   * line asks too: what is refused here is what is marked there */
+  st = descend_sch_file_state(filename);
+  if(!st) return 0;
   iname = xctx->inst[n].instname ? xctx->inst[n].instname : "";
   tail = strrchr(filename, '/');
   tail = tail ? tail + 1 : filename;
   my_strncpy(symcell, get_cell_w_ext(symname ? symname : "", 0), S(symcell));
-  if(!stat(filename, &sbuf)) {
+  if(st != 1) {
     /* REPAIR PASS 2 (the reader's F2): THE FILE IS THERE AND CANNOT BE READ. The same defect as a
      * file that is not there (the level pushed, then the load fails), asked the way the load
      * opens it (my_fopen(), load_schematic()), with words of its own */
@@ -7389,10 +7467,7 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
      * pushed and the load took nothing: the window stood one level down on an empty sheet under
      * that file's name and nothing was said. Refused like a file that is not there. An empty file
      * and a sheet that holds its header alone go down as before. */
-    if(S_ISDIR(sbuf.st_mode)) { fd = NULL; notsch = 2; }
-    else fd = my_fopen(filename, fopen_read_mode);
-    /* (only a plain file is read: a pipe or a device is left to the load, as before) */
-    if(fd) { notsch = S_ISREG(sbuf.st_mode) ? descend_not_a_schematic(fd) : 0; fclose(fd); if(!notsch) return 0; }
+    notsch = st == 4 ? 2 : (st == 3 ? 1 : 0);
     /* issue 2010: IT IS THE `schematic` ATTRIBUTE THAT NAMES THIS FILE (descend_sch_origin): the
      * sentence says so, and the ways out are the attribute's (correct it; clear it, where the
      * cell's own schematic can be opened) or the file's */
@@ -7474,6 +7549,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
  int descend_ok = 1;
 
  descend_clear_error();
+ descend_fallback_whole[0] = '\0'; /* issue 2038: no sentence of an earlier way down waits */
  if(xctx->currsch + 1 >= CADMAXHIER) {
    char msg[128];
    my_snprintf(msg, S(msg), "Descend: maximum hierarchy depth (%d) reached", CADMAXHIER);
@@ -7758,6 +7834,14 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
       * select_at. doc/claude/specs/action_log_absorb.md */
      if(descend_logname[0]) log_action_descend("descend", n, descend_logname);
      else log_action("xschem descend");
+     /* issue 2038: the sheet is open: the whole sentence of a way down that took the cell's own
+      * schematic after `Yes` is said in the Command window, once (the status line has its short
+      * form: get_sch_from_sym()). Not for a walk that goes down quietly (no title bit), by the
+      * rule of descend_refusal_say(). */
+     if(descend_fallback_whole[0] && has_x && (set_title & 1)) {
+       tclsetvar("descend_fallback_msg", descend_fallback_whole);
+       tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::descend_fallback_msg note}");
+     }
      if(xctx->hilight_nets) {
        prepare_netlist_structs(0);
        propagate_hilights(1, 0, XINSERT_NOREPLACE);
@@ -7808,6 +7892,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
        }
      }
    }
+   descend_fallback_whole[0] = '\0';
    /* Cadence-style browse mode: a descended schematic opens READ-ONLY by default.
     * Off by default (descend_readonly=0 -> normal editable descend, unchanged);
     * cadence_style_rc turns it on. Only the descended level is forced: ascending

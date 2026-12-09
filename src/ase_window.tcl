@@ -12942,9 +12942,13 @@ proc ase::ui::var_find_walk {names} {
     catch {xschem select instance $idx}
     set before [llength [wviewer::hier_now]]
     set ok 0
-    catch {set ok [xschem descend 1]}
+    ## issue 2039: refused what every door of a hand is refused (`-stay`): a sheet that is
+    ## not there, cannot be read or is not a schematic is refused with its sentence, the
+    ## window stays, and nothing is asked
+    catch {set ok [xschem descend -stay 1]}
     set now [wviewer::hier_now]
     if {$ok ne {1} || [llength $now] <= $before} {
+      set ::wviewer::hier_refused [lrange $names 0 $k]   ;# issue 2039: see ase::ui::var_find_try
       return [list err "the sheet under the vector instance '$nm' was not opened" [join $now .]]
     }
     lappend done [lindex $now end] ; incr k
@@ -13078,17 +13082,48 @@ proc ase::ui::var_find_goto {use} {
 # index -1 when none was. Each one passed over is {<index> <why>}. A use whose
 # sheet cannot be opened is passed over, so that Find next goes on instead of
 # standing in front of it for ever; a refused way up ends the search.
+#
+# issue 2039: ONE PRESS SAYS A REFUSAL ONCE. A block on the way that refuses the way down
+# (its schematic is not there, cannot be read, is not a schematic) says its sentence at the
+# walk that meets it. The uses under that block that come later at the same press are passed
+# over without a walk, which would be refused again and say the sentence again, and the
+# entry of the use that met the refusal says how many they are. `shut` holds, per such
+# block: its path as the uses spell it, the place of that entry in `passed`, the count.
 proc ase::ui::var_find_try {uses idx} {
   set n [llength $uses]
   set passed {}
+  set shut {}
   for {set k 0} {$k < $n} {incr k} {
     set i [expr {($idx + $k) % $n}]
-    set res [ase::ui::var_find_goto [lindex $uses $i]]
-    if {[lindex $res 0] eq {ok}} { return [list $i $res $passed] }
+    set use [lindex $uses $i]
+    set path [dict get $use path]
+    set under -1
+    for {set s 0} {$s < [llength $shut]} {incr s} {
+      set p [lindex $shut $s 0]
+      if {[lrange $path 0 [expr {[llength $p] - 1}]] eq $p} { set under $s ; break }
+    }
+    if {$under >= 0} { lset shut $under 2 [expr {[lindex $shut $under 2] + 1}] ; continue }
+    set ::wviewer::hier_refused {}
+    set res [ase::ui::var_find_goto $use]
+    if {[lindex $res 0] eq {ok}} { return [list $i $res [ase::ui::var_find_counted $passed $shut]] }
     lappend passed [list $i [lindex $res 1]]
     if {[lindex $res 2] eq {stop}} { break }
+    set m 0 ; catch {set m [llength $::wviewer::hier_refused]}
+    if {$m > 0} { lappend shut [list [lrange $path 0 [expr {$m - 1}]] [expr {[llength $passed] - 1}] 0] }
   }
-  return [list -1 {} $passed]
+  return [list -1 {} [ase::ui::var_find_counted $passed $shut]]
+}
+
+# issue 2039: the entries of `passed` with, for each block that refused a walk, the count of
+# the other uses under it that were passed over without a walk (ase::ui::var_find_try).
+proc ase::ui::var_find_counted {passed shut} {
+  foreach s $shut {
+    lassign $s p at more
+    if {$more > 0} {
+      lset passed $at 1 "[lindex $passed $at 1]; $more more use[expr {$more == 1 ? {} : {s}}] under [join $p .] passed over, not walked to"
+    }
+  }
+  return $passed
 }
 
 # Write the SPICE netlist of the design that is the current schematic to

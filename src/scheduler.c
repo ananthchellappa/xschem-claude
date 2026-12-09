@@ -4001,7 +4001,14 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
      * meets an assertion rather than a surprise.
      * fallback and alert move together on purpose: with the flag, this verb behaves
      * exactly like the right-click canvas item, which is the one door that was
-     * always right. Any answer but Yes to the offer opens nothing (issue 1230). */
+     * always right. Any answer but Yes to the offer opens nothing (issue 1230).
+     * ISSUE 2039 -- `-stay`, IN THE FLAG'S PLACE: THE FORM OF A WALK THAT A HAND STARTS (a row of the
+     * wave browser, ASE-L's find of a variable, select_inst and probe_net). It is refused all
+     * that the flag above refuses (the block's schematic is not there, cannot be read or is not
+     * a schematic: the window stays on its sheet and the refusal says its sentence), and it
+     * never takes the cell's own schematic in place of a file that a `schematic` attribute
+     * names and that is not there: no question is asked in a walk, with or without a display
+     * (refused as view-missing). A script's own walk and the netlister keep the bare form. */
     else if(!strcmp(argv[1], "descend"))
     {
       int ret=0;
@@ -4011,6 +4018,9 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > a && !strcmp(argv[a], "-fallback")) {
         fallback = 1;
+        a++;
+      } else if(argc > a && !strcmp(argv[a], "-stay")) {
+        fallback = 2; /* issue 2039: a walk's form (get_sch_from_sym(), actions.c) */
         a++;
       }
       if(xctx->semaphore == 0) {
@@ -4045,6 +4055,9 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
             ret = descend_schematic(0, fallback, fallback, set_title);
           }
         }
+        /* issue 2039: a walk that was refused leaves its block selected: that selection is a
+         * line of the session log (descend_stay_log_selection(), actions.c) */
+        if(fallback == 2 && !ret) descend_stay_log_selection();
       } else {
         /* issue 0251: a call the dispatcher's semaphore gate swallowed returns the
          * same "0" as a refusal, but nothing was even attempted. Give it its own
@@ -4148,6 +4161,28 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
         statusmsg_hold(msg, 1);
       }
       Tcl_ResetResult(interp);
+    }
+
+    /* descend_file_state <file>
+     *   What the way down of a hand (`xschem descend -fallback`: the key, the form `Descend
+     *   into ...`, Edit > Push schematic, the toolbar) makes of the schematic file <file>:
+     *   `ok` it is opened (also a generator and a sheet of the web), `missing` it is not there,
+     *   `unreadable` it is there and cannot be read, `not-a-schematic` it holds something and
+     *   no record of a schematic, `folder` it is a folder. The test the refusal itself asks
+     *   (descend_sch_file_state(), actions.c), for the mark on the form's `View:` line
+     *   (issue 2037). Reads only; nothing is selected, opened or logged. */
+    else if(!strcmp(argv[1], "descend_file_state"))
+    {
+      static const char *state_word[] = {"ok", "missing", "unreadable", "not-a-schematic", "folder"};
+      int st;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {
+        Tcl_SetResult(interp, "xschem descend_file_state: file name required", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      st = descend_sch_file_state(argv[2]);
+      if(st < 0 || st > 4) st = 0;
+      Tcl_SetResult(interp, (char *)state_word[st], TCL_STATIC);
     }
 
     /* destroy_all [force]

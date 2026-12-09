@@ -1355,6 +1355,28 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `winfo width .statusbar.1` at `winfo reqwidth .`: rows P1 of
   `test_descend_refused_without_autosave_1951` and `test_autosave_write_checked_1952`), on
   both screen sizes. Counting characters measured nothing: the font is proportional.
+- **`xschem get statusmsg` is the LAST sentence that window was given, also one of an earlier
+  row.** A row that says "the line says nothing of X after this step" is red or green by what
+  a group before it left there, in that window and in every other tab. Give the line a
+  sentence of the row's own first (`xschem statusmsg -hold {...}`) and compare the whole text
+  after the step, or ask the Command window's record of this step alone (rows R3 and T1 of
+  `test_short_form_after_yes_2038` were first written the other way and were red on the new
+  code for an earlier row's sentence).
+- **`xschem new_schematic destroy <tab>` closes a tab only while that tab is the one in
+  front.** Asked for the tab in front it closes it and answers 0; asked for a tab that is
+  not in front it closes nothing and answers 1 (`destroy_tab()`: "must be in this tab to
+  destroy", said at debug level only). So a row that switches to another tab and then
+  "closes" the first one closes nothing, and whatever it then asserts about a closed tab is
+  about an open one; the answer is no proof either way for a row that does not know which
+  tab was in front. Close the tab while it is current and read `xschem get ntabs` after it
+  (row G3 of
+  `test_descend_form_marks_refused_file_2037` was first written the other way and was red on
+  the new code).
+- **A structural row can pin, by count, the very spelling a later answer of the user
+  changes.** Row E6 of `test_descend_doors_1228` counts the walks that use the bare `xschem
+  descend`; giving a walk another form of the verb reddens it in a suite far from the
+  change. Before a walk or a door gets another spelling, grep `tests/headless` for the old
+  one in a `dd_count`, and change the row with its reason in the same change.
 - **A way out is named per case, and each case gets a row that follows it AND a control that
   shows the plain one failing there.** The first cut named File > Save in every refusal; on a
   sheet that is read-only in the editor it answers `schematic is read-only`, in a folder that

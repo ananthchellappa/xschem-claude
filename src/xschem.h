@@ -4188,6 +4188,10 @@ extern void descend_set_error(const char *code, const char *detail, const char *
 extern int  descend_pick_target(int *n, int multi_ok, const char *verb);
 /* 1 (and reported) when instance n is a ---MISSING SYMBOL--- placeholder. */
 extern int  descend_missing_sym(int n, const char *symname);
+/* issue 2037: what the way down of a hand makes of a schematic file: 0 opened, 1 not there, 2 cannot
+ * be read, 3 no record of a schematic, 4 a folder. The refusal and the Descend form's mark ask it. */
+extern int  descend_sch_file_state(const char *f);
+extern void descend_stay_log_selection(void); /* issue 2039: a refused walk's selection, in the log */
 extern void go_back(int what); /* what == 1: confirm save; what == 2: do not reset window title */
 extern void clear_schematic(int cancel, int symbol);
 extern void last_sheet_given_up(void); /* issue 2002 */

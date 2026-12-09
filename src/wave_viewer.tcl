@@ -22919,6 +22919,7 @@ proc wviewer::hier_walk {target {rollback 1} {leaf 0}} {
   }
   lassign [wviewer::hier_plan $start $tgt] nup segs
   set problem {}
+  set refpre {}   ;# issue 2039: the target's segments up to the block that refused the way down
   for {set i 0} {$i < $nup} {incr i} {
     set before [llength [wviewer::hier_now]]
     catch {xschem go_back}
@@ -22950,7 +22951,12 @@ proc wviewer::hier_walk {target {rollback 1} {leaf 0}} {
       }
       set before [llength [wviewer::hier_now]]
       set r {}
-      set threw [catch {xschem descend -inst $real} r]
+      ## issue 2039: the walk is refused what every door of a hand is refused (`-stay`): a
+      ## block whose schematic is not there, cannot be read or is not a schematic is refused
+      ## with its sentence and the window stays on its sheet (it stood one level down on an
+      ## empty sheet); nothing is asked in a walk. The first refusal ends the walk, so one
+      ## sentence is said for a walk.
+      set threw [catch {xschem descend -stay -inst $real} r]
       if {$r ne {1} || [llength [wviewer::hier_now]] <= $before} {
         if {$last && !$threw && [wviewer::hier_no_sheet]} {
           set dev [wviewer::hier_device $seg]
@@ -22960,6 +22966,7 @@ proc wviewer::hier_walk {target {rollback 1} {leaf 0}} {
           }
         }
         set problem "descend refused at '$real'"
+        set refpre [lrange $tgt 0 [expr {[llength $tgt] - [llength $segs] + $k - 1}]]
         break
       }
     }
@@ -22970,8 +22977,13 @@ proc wviewer::hier_walk {target {rollback 1} {leaf 0}} {
   }
   if {$problem ne {}} {
     if {$rollback} { wviewer::hier_walk [join $start .] 0 }
+    ## issue 2039: which block refused, for a caller that tries several targets at one press
+    ## and reads this right after the call (ase::ui::var_find_try): set after the way back,
+    ## which is a walk of its own. The answer's shape is as it was.
+    set ::wviewer::hier_refused $refpre
     return [list err $problem [join [wviewer::hier_now] .]]
   }
+  set ::wviewer::hier_refused {}
   return [list ok [join $now .]]
 }
 
@@ -23210,7 +23222,9 @@ proc wviewer::browser_descend_to {token ids} {
     return $done
   }
   if {[lindex $res 0] ne {ok}} {
-    set m "descend to '$path' failed: [lindex $res 1] (returned to [lindex $res 2])"
+    ## (issue 2039: the top level is named; the line ended `(returned to )` there)
+    set back [lindex $res 2]
+    set m "descend to '$path' failed: [lindex $res 1] (returned to [expr {$back eq {} ? {the top level} : $back}])"
     catch {wviewer::browser_status $token $m}
     catch {wviewer::echo "signal browser: $m" error}
     return 0

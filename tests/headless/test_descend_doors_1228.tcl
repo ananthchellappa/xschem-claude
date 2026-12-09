@@ -581,6 +581,12 @@ check {E5 STRUCTURAL the symbol form of the view resolver checks the instance\
 # E6. Seven controls ask for the fallback; five scripted walks deliberately do
 # not. Asserted by COUNT so a later crew cannot quietly opt one of the five in
 # without meeting the measurement issue 1233 asks for.
+# Issue 2039 (the user's answer of 8 December 2026 to the card about the walks a hand
+# starts): the search through the hierarchy (descend_hierarchy) and the wave browser's walk
+# no longer use the bare verb. They do NOT ask for the fallback either: they use `-stay`,
+# which is refused what the fallback's doors are refused and never takes the cell's own
+# schematic in a missing file's place, so the measurement of issue 1233 is still not needed
+# for them. The last three figures pin that; the first six are as they were.
 check {E6 STRUCTURAL every control a person can press asks for the fallback, and\
  the five scripted walks that must keep agreeing with the netlist do not} \
   [list [dd_count $SRC_TCL  {xschem descend -fallback}] \
@@ -590,8 +596,11 @@ check {E6 STRUCTURAL every control a person can press asks for the fallback, and
         [dd_count $SRC_SKY  {descend -fallback}] \
         [dd_count $SRC_IHP  {descend -fallback}] \
         [dd_count $SRC_TCL  {xschem descend 1 6}] \
-        [dd_count $SRC_TCL  {xschem descend $instnum}]] \
-  {3 3 1 0 0 0 1 1}
+        [dd_count $SRC_TCL  {xschem descend $instnum}] \
+        [dd_count $SRC_TCL  {xschem descend -stay $instnum}] \
+        [dd_count $SRC_WAVE {xschem descend -stay -inst $real}] \
+        [dd_count $SRC_WAVE {xschem descend -inst}]] \
+  {3 3 1 0 0 0 1 0 1 1 0}
 
 # E7. The literal deviation from this tool's own spec, doc/claude/specs/hi_descend.md
 # lines 132-134: the list of choices must be built with the INSTANCE form of the
