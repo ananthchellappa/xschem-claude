@@ -4210,7 +4210,9 @@ startup_quiz::add wv-other-doors-say-a-row-with-no-curve {
          && [P_body ::ase::ui::dp_finish {wviewer::door_undrawn $key $rf $sim_t}]
          && [P_body ::ase::ui::pd_finish {wviewer::door_undrawn $key $rf $an}]
          && [P_body ::ase::ui::auto_plot {wviewer::door_undrawn $key $zrf $sim_t}]
-         && [P_body ::wviewer::rawbar_load {wviewer::door_undrawn $token $path}]}
+         && [P_body ::wviewer::rawbar_load {wviewer::door_undrawn $token $path}]
+         && [P_body ::ase::ui::auto_plot {ase::ui::plot_rows_out $key $sim_t}]
+         && [P_body ::ase::ui::plot_rows_out {ase::ui::reload_refuse $key $type}]}
 }
 # issue 2064: Ctrl-R on a file that is gone or cut short.
 startup_quiz::add wv-reload-says-a-file-cut-short {

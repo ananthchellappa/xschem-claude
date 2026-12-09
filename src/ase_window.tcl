@@ -25803,6 +25803,29 @@ proc ase::ui::reload_refuse {key type {drop 1}} {
   return $took
 }
 
+# THE JOIN OF ISSUES 2064, 2072 AND 2086: THE PLOT OF THE SESSION'S ROWS HAS
+# READ THE ANALYSIS `type` (ase::ui::auto_plot asks here right after its load
+# has read). The waveforms of ticked rows written for another analysis that
+# an earlier plot left in the tab shown leave it, by the reload's own rule
+# (ase::ui::reload_refuse: asked first with nothing taken out, the strips
+# folded before the model changes, then the waveforms out and the strips
+# rebuilt with every other strip carried, as wviewer::door_undrawn does).
+# Nothing is said here and the note for ase::ui::reload_undrawn is dropped:
+# the plot's own line has named each of these rows with its cure, and the
+# plot writes their Value cells. -> how many waveforms left.
+proc ase::ui::plot_rows_out {key type} {
+  variable reloadout
+  set took {}
+  catch {set took [ase::ui::reload_refuse $key $type 0]}
+  if {[llength $took]} {
+    catch {wviewer::capture_live_view_state $key}
+    catch {set took [ase::ui::reload_refuse $key $type]}
+    catch {wviewer::regenerate $key [wviewer::live_axes $key]}
+  }
+  catch {unset reloadout($key)}
+  return [llength $took]
+}
+
 # issue 2064: the cause of a row whose signal the result in view does not
 # hold, for one row and (`many` 1) for several.
 proc ase::ui::lbl_nocurve_nodata {{many 0}} {
@@ -26305,6 +26328,19 @@ proc ase::ui::auto_plot {key {why user}} {
   # wviewer::hold_manual under Replace, by wviewer::load_other_release under
   # Append, New SubWin and New Win), and one line says so
   if {$run} { catch {ase::ui::plot_follow_say $key {Auto Plot} $pread_} }
+  # THE JOIN OF ISSUES 2064, 2072 AND 2086: A TICKED ROW WRITTEN FOR ANOTHER
+  # ANALYSIS THAN THE ONE THIS PLOT HAS READ IS NOT LEFT DRAWN FROM IT. Under
+  # Append, New SubWin and New Win the waveforms of an earlier plot stay and
+  # follow the data in view: a transient row `vt(lp)` stood, after a plot of
+  # the AC analysis under Append, over the AC magnitude under its own name,
+  # beside its Value cell `no curve` and the line that refused it. Its
+  # waveform leaves the tab shown here, by the reload's own rule
+  # (ase::ui::plot_rows_out), BEFORE the plot's undo point, as a Direct Plot
+  # takes it out (ase::ui::dp_finish): `u` then goes back to a sheet that
+  # does not hold it, and says nothing. NO SECOND LINE: the row was named
+  # above, with its cure (ase::ui::plot_targets' `refused`). Only where the
+  # load read: a plot that read nothing has not brought the analysis in view.
+  if {$pread_} { catch {ase::ui::plot_rows_out $key $sim_t} }
   # ISSUE 1733 (user ruling 2026-11-22: "yes, re-run which then plots in
   # Replace mode should retain zoom level, not reset it"). attach_raw has just
   # kept each strip's view by the same-data or the new-data rule; this is that

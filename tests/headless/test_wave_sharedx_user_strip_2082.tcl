@@ -24,6 +24,9 @@
 #   V2082-8  two tabs
 #   V2082-9  one edit before the Ctrl-R, then `u`, `u`, `U`, `U`: no strip
 #            nobody set is ever on the window of the user's strip
+#   V2082-10 THE JOIN with issue 2072: the same road through a step of each
+#            kind that issue names (a run's plot, a plot under Append, a plot
+#            typed in the Command window) and an ordinary one
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -229,8 +232,60 @@ if {$GUI} {
         check "V2082-9 no background error" $::ms_bg {}
         ms_done $key
     }
+    group V2082-10 {
+        ## THE JOIN with issue 2072 (join row J6 of the tenth round). That
+        ## issue names the steps of ASE-L's plots: `replace` (the plot button
+        ## or a run under Replace), `plot` (a plot under Append that kept the
+        ## data in view) and `replace-live` (a plot typed in the Command
+        ## window). The road of V2082-9 with one step of each kind and an
+        ## ordinary one in the list before the load.
+        proc sx_plot {key} { pcall ase::ui::plot_outputs $key ; ms_ready $key ; update }
+        set key [ms_session v10 tbms {{name B expr v(b) save 1 plot 1}}]
+        ms_both $::ms_raw 1.0
+        pcall ase::session_update $key [dict replace [ase::session_state $key] analyses $::ms_an_tran]
+        pcall wviewer::open $key
+        ms_ready $key
+        pcall wviewer::attach_raw $key $::ms_raw tran
+        pcall wviewer::add_trace $key 0 v(a)
+        pcall wviewer::add_graph $key
+        pcall wviewer::set_target_strip 1 $key
+        update
+        pcall wviewer::clear_history $key
+        ms_axis $key 0 {Log X}
+        ms_axes $key 0 {x1 1e-9 x2 1e-8}
+        ms_shared $key 1
+        sx_plot $key
+        sx_plot $key
+        pcall ase::ui::set_plot_dest $key append
+        sx_plot $key
+        pcall ase::ui::set_plot_dest $key replace
+        ## (a plot typed in the Command window: wviewer::typed_live asks for
+        ## the Command window's capture of `puts`, in place while it evaluates)
+        set mine [expr {[info commands ::ciw_saved_puts] eq {}}]
+        if {$mine} { proc ::ciw_saved_puts {args} {} }
+        sx_plot $key
+        if {$mine} { rename ::ciw_saved_puts {} }
+        pcall wviewer::add_graph $key
+        update
+        set marks {}
+        catch {set marks [lmap s $::wviewer::undo_hist($key) {lindex $s 3}]}
+        check "V2082-10 fixture: the user's first strip (Log X, X typed 1n .. 10n), Shared X, the session's row plotted on a strip of its own; in the undo list, after the two edits, a step marked a run's plot, one named a plot's (Append), one of a plot typed in the Command window, and an ordinary one (a strip added)" \
+            [list $marks [lindex [ms_strips $key] 0] [sx_plain $key]] {{{} {} replace plot replace-live {}} {v(a) 1 {-9 -8} user} {{0 1e-08}}}
+        ms_select $key ac
+        ms_key $key <Control-Key-r>
+        set seen [list [sx_plain $key]]
+        set oks {}
+        foreach k {u u u u u u U U U U U U} {
+            lappend oks [ms_key$k $key]
+            lappend seen [sx_plain $key]
+        }
+        check "V2082-10 JOIN ROW (issue 2072's steps): Ctrl-R onto the AC result, then u six times and U six times, through the ordinary step, the typed plot's, the plot's under Append and the run's plot: after the load and after EVERY press each strip nobody set that holds a trace shows the whole sweep; none is ever on the user's strip's -9 .. -8, and none is left on the transient's linear X" \
+            [list [ms_cur $key] [lsort -unique $oks] [llength $seen] [lsort -unique [concat {*}$seen]] [lindex [pcall wviewer::history_depth $key] 1]] {ac ok 13 {{0 6}} 0}
+        check "V2082-10 no background error" $::ms_bg {}
+        ms_done $key
+    }
 } else {
-    puts "skip: V2082-3 to V2082-9 need a display (the real viewer, Graph > Axes..., a real Ctrl-R)"
+    puts "skip: V2082-3 to V2082-10 need a display (the real viewer, Graph > Axes..., a real Ctrl-R)"
 }
 
 ms_end

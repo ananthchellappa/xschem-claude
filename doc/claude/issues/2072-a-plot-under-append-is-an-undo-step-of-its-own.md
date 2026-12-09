@@ -56,6 +56,11 @@ to 7).
   back with other rows is not left on the X axis of the analysis that is no longer in view (it
   takes the X kind of the data in view and its X window goes), and of its Y only a range you
   typed comes back. `U` gives the sheet after the plot again.
+  Since the round was joined, a ticked row written for the analysis of before (a transient row
+  `vt(lp)` when the AC result is appended) is no longer left on the strip, drawn from the result
+  the plot read: its waveform leaves before the step is taken (issue 2064, the fifth door), so
+  `u` does not bring it back. And after every `u` and `U` of a plot's step the rule of the
+  reload is asked (issue 2086), after this issue's line of the session log.
 - **The session log.** The `u` and the `U` of a plot's step, under Append and under Replace,
   are written as a comment, for example `# wviewer::undo <session>: a plot of ASE-L's rows is
   taken back; the plot is not in this log, so a replay takes nothing back for it`. Before, the

@@ -1,6 +1,6 @@
 # 2086 — Waveform Viewer: `u` after a reload drew a row of another analysis again, from the result in view
 
-**STAMP:** `v1 claim=fixed tree=70c93099c stamped=2026-12-09 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=70c93099c stamped=2026-12-09 fix=taken open=2`
 
 Item V of the tenth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on 2026-12-08
@@ -46,19 +46,39 @@ and the cells of the AC row and of the phase row read `no curve`.
 The code: `wviewer::step_rows` (new) and `wviewer::history_step` (it notes what has no curve
 before the step goes in, and calls `wviewer::step_rows` after `wviewer::state_apply`).
 
+**Where the round was joined** (receipt `doc/claude/left_1915_batch/receipts/R10-JOIN-JP.md`):
+
+- **After the other doors onto another result (issue 2064)**: a file typed in the viewer's bar,
+  a Direct Plot, a Plot Difference. Those doors take the row out themselves; a step from before
+  the door (any edit on the plot) still holds it. The `u` that goes back to such a step (the
+  first after a typed file, the second after a Direct Plot or a Plot Difference) does not draw
+  the row from the result in view: it is out, its cell reads `no curve`, and its line is said
+  once, at that press; Shift-u and the presses after say nothing. Both ways (an AC row over a
+  transient, a transient row over an AC result).
+- **The steps of ASE-L's plots (issue 2072)**: the `u` of a step named a plot's (Append), of a
+  step marked a run's plot (Replace) and of the step of a plot typed in the Command window ask
+  the rule like any other, after that issue's line of the session log (a comment for the first
+  two, the live line for the third); the rule writes no log line of its own.
+- **A plot under Append that reads another analysis** takes the waveform of a ticked row written
+  for the analysis of before out itself, before its undo point (`ase::ui::plot_rows_out`, asked
+  by `ase::ui::auto_plot`; the plot's own line names the row with its cure): `u` then goes back
+  to a sheet that does not hold it and says nothing.
+
 ## Rows
 
 `tests/headless/test_wave_undo_row_rule_2086.tcl` (in both lists of `tests/run_regression.tcl`):
 V2086-1 on both arms (the door, and that it is the reload's own rule), V2086-2 to V2086-4 with a
 display (the card's steps with real keys on the real viewer and session window, the walk of `u`
 and `U` to both ends, no flood, the cure followed, a viewer whose rows are all of the analysis
-in view). `test_wave_grid`'s list of the rebuilds that fold the strips first has one name more,
+in view), and the join's V2086-5 (the other doors of issue 2064, then `u`; what stays is held
+against the file's own bytes by `tests/headless/raw_points.py`) and V2086-6 (the Append door;
+the `u` of each kind of step of issue 2072 after a Ctrl-R onto another analysis). `test_wave_grid`'s list of the rebuilds that fold the strips first has one name more,
 `step_rows`.
 
 ## Limits
 
-- **The line says "after the reload"** at a press of `u`: the words are the reload's own (issue
-  2021; item P of this round owns them).
+- The line names no door (issue 2064): it reads the same at Ctrl-R, at a Direct Plot, at a file
+  typed in the viewer's bar and at a press of `u`.
 - A row whose waveform stays for another row of the same text (two rows that hand the viewer one
   text) has its cell brought along only when the press took a row out or changed what has no
   curve.
@@ -77,7 +97,5 @@ in view). `test_wave_grid`'s list of the rebuilds that fold the strips first has
 
 1. **`U` asks the rule as `u` does** (the card names `u`; a step given again can hold such a
    row too).
-2. **The words "after the reload" at a `u`** (the first Limit): to be worded with the reload's
-   own line.
-3. **Said only at a press that changes something about the rows** (no flood); the alternative:
+2. **Said only at a press that changes something about the rows** (no flood); the alternative:
    at every press, as every Ctrl-R says its lines.

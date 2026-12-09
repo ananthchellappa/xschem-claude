@@ -24,6 +24,10 @@
 #            another analysis no strip is empty that showed its curves before,
 #            and no plain strip holds the window of the user's strip (both
 #            directions)
+#   V2083-6  THE JOIN with issue 2072: the same road with the destination
+#            Append (the step of a plot under Append that reads another
+#            analysis): the plain strip is handed no window, at the plot and
+#            at its u and U
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -186,8 +190,48 @@ if {$GUI} {
         check "V2083-5 no background error" $::ms_bg {}
         ms_done $key
     }
+    group V2083-6 {
+        ## THE JOIN with issue 2072 (join row J5 of the tenth round): the road
+        ## of V2083-5 with the session's destination on Append. A plot under
+        ## Append that reads another analysis is that issue's step, marked a
+        ## run's plot; the row lands on the strip whose kind the user set.
+        set ::tx_said {}
+        rename ::ase::echo ::tx_ase_echo_orig
+        proc ::ase::echo {msg args} { lappend ::tx_said $msg ; return [::tx_ase_echo_orig $msg {*}$args] }
+        set key [ms_session v6 tbms {{name A expr v(a) save 1 plot 1}}]
+        ms_both $::ms_raw 1.0
+        pcall ase::session_update $key [dict replace [ase::session_state $key] analyses $::ms_an_tran]
+        ms_finished $key
+        ms_ready $key
+        pcall wviewer::add_graph $key
+        pcall wviewer::add_trace $key 1 v(b)
+        update
+        ms_axis $key 0 {Log X}
+        set t [ms_axes $key 0 {x1 1e-9 x2 1e-8}]
+        pcall ase::ui::set_plot_dest $key append
+        set ::tx_said {}
+        tx_run $key $::ms_an_ac
+        set mark {}
+        catch {set mark [lindex [lindex $::wviewer::undo_hist($key) end] 3]}
+        check "V2083-6 JOIN ROW (issue 2072's step): the fixture of V2083-5, the destination Append, an AC run: the plain strip beside the user's strip shows the whole sweep and stores no window (it is handed none from a strip whose kind the user set); the user's strip, which the row is appended to, keeps its kind and the range typed on it, as at Ctrl-R (issue 2082); the step is marked a run's plot" \
+            [list $t [ms_cur $key] [ms_strips $key] [ms_stored $key 1] $mark] \
+            {ok ac {{{v(a) v(a)} 1 {-9 -8} user} {v(b) 1 {0 6} -}} {{} {}} replace}
+        check "V2083-6 ...and the run says of the curves on the user's strip that the window shown holds none of their data, with the key that fits" \
+            [lsearch -all -inline -glob $::tx_said {*press f in the viewer to fit*}] {{A has no data in the window shown, press f in the viewer to fit.}}
+        set k1 [ms_keyu $key]
+        set s1 [ms_strips $key]
+        set k2 [ms_keyU $key]
+        check "V2083-6 ...u takes the appended row off and U gives it again: at both presses the plain strip is on the whole sweep and the user's strip on its own range" \
+            [list $k1 $s1 $k2 [ms_strips $key]] \
+            {ok {{v(a) 1 {-9 -8} user} {v(b) 1 {0 6} -}} ok {{{v(a) v(a)} 1 {-9 -8} user} {v(b) 1 {0 6} -}}}
+        check "V2083-6 no background error" $::ms_bg {}
+        pcall ase::ui::set_plot_dest $key replace
+        ms_done $key
+        rename ::ase::echo {}
+        rename ::tx_ase_echo_orig ::ase::echo
+    }
 } else {
-    puts "skip: V2083-2 to V2083-5 need a display (the real viewer, Graph > Axes..., a run's plot)"
+    puts "skip: V2083-2 to V2083-6 need a display (the real viewer, Graph > Axes..., a run's plot)"
 }
 
 ms_end

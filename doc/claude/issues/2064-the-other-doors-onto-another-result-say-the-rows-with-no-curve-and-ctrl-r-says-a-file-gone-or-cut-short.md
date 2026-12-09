@@ -1,6 +1,6 @@
 # 2064 — The other doors that bring the waveforms to another result say the rows with no curve too; Ctrl-R says truly that the result's file is gone or ends early
 
-**STAMP:** `v1 claim=fixed tree=70c93099c stamped=2026-12-09 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=70c93099c stamped=2026-12-09 fix=taken open=7`
 
 Item P of the tenth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the morning of 2026-12-08
@@ -130,6 +130,18 @@ and a results file cut to a third of its length was reloaded without a word
 other windows and comes to the front with Alt+F5 (pointer over the main window). The Value cell
 is in the ASE-L window's Outputs pane.
 
+**Where the round was joined: a fifth door, the plot of the session's rows under Append** (and
+New SubWin, New Win), where it reads another analysis than the one in view (receipt
+`doc/claude/left_1915_batch/receipts/R10-JOIN-JP.md`). The waveforms of an earlier plot stay
+there and follow the data: a ticked transient row `vt(lp)` stood, after a plot of the AC
+analysis under Append, over the AC magnitude under its own name, beside its Value cell `no
+curve` and the plot's line `ase: cannot auto-plot 'trv' (vt(lp)): Cannot plot vt(): …`. Its
+waveform now leaves the tab shown, by the reload's own rule, before the plot's undo point
+(`ase::ui::plot_rows_out`, asked by `ase::ui::auto_plot` once its load has read). No second
+line: the plot's own line has named the row with its cure. Rows V2086-6 of
+`test_wave_undo_row_rule_2086` (both ways; what the appended row shows is held against the
+file's bytes), GX9 of `test_wave_grid` (the fold before the waveforms leave).
+
 ## Limits
 
 - The fourth door, the plot button with no row ticked, takes nothing out: every waveform of
@@ -141,14 +153,14 @@ is in the ASE-L window's Outputs pane.
   file holds its nets: older, not changed; it is said (above), and Ctrl-R computes it.
 - **`u` and a row taken out at a door.** The row leaves before the plot's undo point, so the
   FIRST `u` after a Direct Plot or a Plot Difference takes the plot's waveform out and nothing
-  more. A LATER `u` can bring the row back, drawn from the result in view under its own name,
-  its cell still `no curve`, with no line: the first `u` after a typed file, the second after a
-  Direct Plot or a Plot Difference, wherever a step from BEFORE the door holds the row (any
-  edit of the user's on the plot before the door: a waveform added by hand, an earlier Direct
-  Plot, a typed axis; with no such edit nothing comes back). The undo list restores strips, not
-  the result in view (issue 2021's limit). In this issue alone that stands. Issue 2086 of this
-  round asks the reload's rule after every `u` and Shift-u: it takes the row out again and says
-  its line; the two meet where the round is joined, and rows hold it there.
+  more, and says nothing. A LATER `u` can go back to a step from BEFORE the door that holds the
+  row (any edit of the user's on the plot before the door: a waveform added by hand, an earlier
+  Direct Plot, a typed axis): the first `u` after a typed file, the second after a Direct Plot
+  or a Plot Difference. Since the round was joined, issue 2086 asks the reload's rule after
+  every `u` and Shift-u: the row is not drawn from the result in view, its cell reads `no
+  curve`, and its line is said once, at that press (rows V2086-5 of
+  `test_wave_undo_row_rule_2086`; this issue alone drew it there under its own name, with no
+  line). The undo list restores strips, not the result in view (issue 2021's limit).
 - Which of the two cures the line ends with is asked as the plot asks it
   (`ase::ui::plot_targets`): by whether the analysis in view is the session's own. With a result
   of the SAME analysis as the session's own chosen in Results > `Select…`, the line ends with the
@@ -198,3 +210,6 @@ is in the ASE-L window's Outputs pane.
    to a tab, take out and say the rows of another analysis than the result in view, by the rule
    of Ctrl-R (recommended: small); or each tab keeps the result it was drawn from (a feature of
    its own); or leave. Not built.
+7. **A plot under Append (New SubWin, New Win) that reads another analysis takes the waveform
+   of a ticked row of the analysis of before out** (built at the join, to confirm). The other
+   option: it stays drawn from the result read, beside the plot's line and the cell `no curve`.

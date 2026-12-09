@@ -1627,8 +1627,29 @@ set fp [open $aw r]; set asrc [read $fp]; close $fp
 # show. It needs no fold of its own -- it follows the plot's own attach_raw,
 # which folds and rebuilds, and nothing reaches the rects between the two -- and
 # has its own order legs below.
-check "GX9 ase_window.tcl has exactly the six known regenerate sites" \
-  [pcall {count_emitters $aw {wviewer::regenerate \$key}}] 6
+# ⚠ RESTATED 2026-12-09 (the join of issues 2064, 2072 and 2086), from SIX to
+# SEVEN, by the same rule: a plot of the session's rows that has read another
+# analysis takes the waveforms of the ticked rows written for the analysis of
+# before out of the tab shown (ase::ui::plot_rows_out, asked by auto_plot
+# right after its load has read), and the strips are rebuilt as they show. It
+# changes the model, so it owes the fold BEFORE the waveforms leave, as
+# wviewer::door_undrawn takes it: its own order legs are right below.
+check "GX9 ase_window.tcl has exactly the seven known regenerate sites" \
+  [pcall {count_emitters $aw {wviewer::regenerate \$key}}] 7
+set gx_po [wvproc_body $asrc ase::ui::plot_rows_out]
+set gx_po0 [string first {ase::ui::reload_refuse $key $type 0]} $gx_po]
+set gx_pof [string first {wviewer::capture_live_view_state $key} $gx_po]
+set gx_pod [string first {ase::ui::reload_refuse $key $type]} $gx_po]
+check_true "GX9 plot_rows_out asks first with nothing taken out, folds, takes the waveforms out and only then rebuilds, carrying the live view" \
+  [expr {$gx_po0 >= 0 && $gx_pof > $gx_po0 && $gx_pod > $gx_pof
+         && [string first {wviewer::regenerate $key [wviewer::live_axes $key]} $gx_po] > $gx_pod}]
+set gx_apo [wvproc_body $asrc ase::ui::auto_plot]
+check_true "GX9 auto_plot asks plot_rows_out after its load has read, before it reads the view and before the destination's window half (the plot's undo point)" \
+  [expr {[string first {ase::ui::plot_rows_out $key $sim_t} $gx_apo] > [string first {set pread_ [wviewer::hold_settle $key]} $gx_apo]
+         && [string first {set pread_ [wviewer::hold_settle $key]} $gx_apo] > 0
+         && [string first {ase::ui::plot_rows_out $key $sim_t} $gx_apo] < [string first {set view [wviewer::view_take $key]} $gx_apo]
+         && [string first {ase::ui::plot_rows_out $key $sim_t} $gx_apo] < [string first {wviewer::plot_undo_open $key} $gx_apo]
+         && [string first {ase::ui::plot_rows_out $key $sim_t} $gx_apo] < [string last {wviewer::owned_clear $key} $gx_apo]}]
 # auto_plot's no-plottable-rows branch clears the AUTO strip's traces and
 # regenerates — every other strip carries forward, so it owes the fold, and it
 # must take it BEFORE the model mutation. Since ase_l.md R-OUT14 that mutation is

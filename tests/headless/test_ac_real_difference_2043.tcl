@@ -51,8 +51,8 @@
 #        points for the token that stores, however late it stands in a long
 #        expression (the limit of tokens went from 198 to 1998)
 #   CD12 THE JOIN ROW for the merge with the item that gives every unit a
-#        strip of its own: the phase of a difference lands on a strip that
-#        reads `deg`, its dB never on a strip of another unit
+#        strip of its own (issue 2071): the phase of a difference lands on a
+#        strip that reads `deg`, its dB on a strip that reads `dB`
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -861,10 +861,12 @@ group CD13 {
 ## the same round (every unit a strip of its own in single-plot mode). What
 ## must hold on either side of that merge: the phase of a difference is on a
 ## strip that reads `deg` and holds nothing of another unit, and the dB of a
-## difference is on a strip that reads `dB` or, where it still shares the
-## strip of the volts, on one that carries no unit at all. AFTER THE MERGE the
-## row is to be tightened to the units strip by strip (the receipt of this
-## issue, section "Join with P, S and V", says how).
+## difference is on a strip that reads `dB`.
+## TURNED AT THE JOIN with issue 2071 (every unit a strip of its own in
+## single-plot mode), as the receipt of this issue asked (section "Join with
+## P, S and V"): before that issue the dB row could still share the strip of
+## the volts, which carries no unit, and the row let it; now the dB row's
+## strip must read `dB`, and the strips' units hold `dB` and `deg` once each.
 group CD12 {
     set key [rw_session cd12 [list {name lp expr lp plot 1 save 0} \
                                    {expr db(vf(lp)-vf(sq)) plot 1 save 0} \
@@ -881,12 +883,13 @@ group CD12 {
             if {$u eq {}} { continue }
             lappend seen $u
             if {$u eq {deg} && $gu ne {deg}} { lappend bad "a phase on a strip that reads '$gu'" }
-            if {$u eq {dB} && $gu ni {dB {}}} { lappend bad "a dB row on a strip that reads '$gu'" }
+            if {$u eq {dB} && $gu ne {dB}} { lappend bad "a dB row on a strip that reads '$gu'" }
             if {$gu eq {deg} && $u ne {deg}} { lappend bad "a '$u' row on the phase's strip" }
         }
     }
-    check "CD12 JOIN ROW: after the plot the dB of a difference and its two phases are in the viewer, the phases on a strip that reads `deg` and holds no other unit, the dB on no strip of another unit" \
-        [list [lsort $seen] $bad] {{dB deg deg} {}}
+    set units [lsort [lsearch -all -inline -not -exact [lmap G [rw_gs $key] {wviewer::dget $G yunit {}}] {}]]
+    check "CD12 JOIN ROW: after the plot the dB of a difference and its two phases are in the viewer, the phases on a strip that reads `deg` and holds no other unit, the dB on a strip that reads `dB` (issue 2071: it shared the strip of the volts), and the strips' units are `dB` and `deg` once each" \
+        [list [lsort $seen] $bad $units] {{dB deg deg} {} {dB deg}}
     if {$GUI} { catch {wviewer::close $key} ; catch {ase::ui::close $key} ; update } else { rw_unstub $key }
     catch {ase::session_close $key}
 }
