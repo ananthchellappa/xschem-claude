@@ -443,7 +443,11 @@ group RL8 {
     check "RL9 nothing to read (the file is gone): one sentence, 0, nothing changes, nothing logged" \
         [list $r [lsearch -all -inline -glob $::rl_said {wviewer: nothing to reload*}] \
               [expr {[wviewer::layout_for $tok] eq $lay0}] [rl_run_of $tok v(b)] $::rl_logged] \
-        [list 0 [list {wviewer: nothing to reload: no result file is attached to this window}] 1 7 {}]
+        [list 0 [list "wviewer: nothing to reload: rl8.raw is no longer in [file dirname $f]; the viewer shows what it showed"] 1 7 {}]
+    ## (issue 2064: the sentence names the file that is gone and its folder; it
+    ## said `no result file is attached to this window`, though one was. A
+    ## window that never read a file keeps those words: row P2064-7 of
+    ## test_wave_other_doors_no_curve_2064)
     check "RL9 a window that does not exist: a sentence and nothing else" \
         [list [pcall wviewer::reload no_such_viewer] [expr {[lsearch -glob $::rl_said {wviewer: no waveform viewer window to reload}] >= 0}]] {{} 1}
     check "RL9 no background error" $::rl_bg {}

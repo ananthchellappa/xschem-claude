@@ -4162,14 +4162,131 @@ startup_quiz::add wv-reload-says-a-row-with-no-curve {
        {It is removed from the viewer for good}
        {The reload is refused until the row is unticked}}
   ok  0
-  why {A transient holds no phase. The reload says 'no curve after the reload' for the
+  why {A transient holds no phase. The reload says 'no curve' for the
        row, with the sentence a run's own plot says of it, and does not count it among
        the traces that show the result again. Select a result that holds an AC
        analysis and press Ctrl-R, and the phase is drawn again; u takes the name off.}
   proof {[P_body ::wviewer::reload {wviewer::undrawn_say $token $dead $rf $type}]
          && [P_body ::wviewer::reload {incr back -1}]
-         && [P_body ::ase::ui::reload_undrawn {ase: no curve after the reload for}]
+         && [P_body ::ase::ui::reload_undrawn {ase: no curve for }]
          && [P_body ::ase::ui::reload_nocurve_why {then Ctrl-R}]}
+}
+# issue 2063: the `is empty` lines name a saved result by its name.
+startup_quiz::add wv-is-empty-line-names-a-saved-result {
+  type mc  kind howto  topic {Waveform viewer sentences}
+  q   {You select the saved result 'tranres' in Results > Select and press Ctrl-R in the
+       Waveform Viewer. The Command window says of an expression row: trace
+       'db(vf(out))' is empty ... What does that line call the result?}
+  a   {{tranres: the name it was saved under, as the reload's own line calls it}
+       {The name of the file inside the saved result, which is the last run's file name}
+       {The folder the saved result lies in}
+       {Nothing: the line names no result}}
+  ok  0
+  why {The file inside a saved result bears the name of the last run's file, so a line
+       that named the file read as if the last run were in view. Every 'is empty' line
+       names a saved result by its name; a results file that is not a saved result
+       keeps its file name.}
+  proof {[P_proc ::wviewer::result_name]
+         && [P_body ::wviewer::expr_lost_msg {wviewer::result_name $c}]
+         && [wviewer::result_name /no/such/folder/x.raw] eq {x.raw}}
+}
+# issue 2064: the other doors onto another result say the rows with no curve.
+startup_quiz::add wv-other-doors-say-a-row-with-no-curve {
+  type mc  kind howto  topic {Waveform viewer sentences}
+  q   {An AC plot shows a phase row. A Direct Plot, or a results file typed in the
+       Waveform Viewer's own bar, brings the waveforms to a transient. How do you
+       learn that the phase row has no curve now?}
+  a   {{The Command window says 'no curve' for the row and its Value cell reads 'no curve', as after Ctrl-R}
+       {Only Ctrl-R says it: these doors say nothing}
+       {The row is removed from the Outputs pane}
+       {A box asks whether the row is to be kept}}
+  ok  0
+  why {Whichever door brings another result in view says the rows with no curve: the
+       reload, the plot button, a Direct Plot, a Plot Difference, a file typed in the
+       viewer's bar. On the tab in front a row written for another analysis is taken
+       out there and said too, as at Ctrl-R. Rows with one same cause share a line,
+       which ends with what brings the curve back.}
+  proof {[P_proc ::wviewer::door_undrawn]
+         && [P_body ::ase::ui::dp_finish {wviewer::door_undrawn $key $rf $sim_t}]
+         && [P_body ::ase::ui::pd_finish {wviewer::door_undrawn $key $rf $an}]
+         && [P_body ::ase::ui::auto_plot {wviewer::door_undrawn $key $zrf $sim_t}]
+         && [P_body ::wviewer::rawbar_load {wviewer::door_undrawn $token $path}]}
+}
+# issue 2064: Ctrl-R on a file that is gone or cut short.
+startup_quiz::add wv-reload-says-a-file-cut-short {
+  type mc  kind howto  topic {Waveform viewer sentences}
+  q   {A results file was cut short (a disk that filled, a copy that stopped): its
+       header is whole, its points are not all there. What does Ctrl-R in the
+       Waveform Viewer do with it?}
+  a   {{It reads the file and says that it ends early: the curves end where the file does}
+       {It reads the file without a word}
+       {It refuses the file and empties the strips}
+       {It starts the simulation again}}
+  ok  0
+  why {The reload compares the points each header counts with the length of the file
+       and says so when the file is shorter. And when the file is gone, the line says
+       that it is no longer in its folder; it used to say that no file was attached.}
+  proof {[P_proc ::wviewer::raw_short] && [P_proc ::wviewer::reload_gone]
+         && [P_body ::wviewer::reload {wviewer::raw_short $rf}]
+         && [P_body ::wviewer::reload {is no longer in}]
+         && [wviewer::raw_short /no/such/folder/x.raw] == 0}
+}
+# issue 2065: a result of one point is said.
+startup_quiz::add wv-result-of-one-point-is-said {
+  type mc  kind howto  topic {Waveform viewer sentences}
+  q   {A results file that holds a single point, the totals of a noise analysis for
+       instance, is loaded in the Waveform Viewer. What do you get?}
+  a   {{No curve, and a line in the Command window: the result holds one point}
+       {A dot at the point's X, in view}
+       {An error box, and the strips are removed}
+       {A flat line across the strip}}
+  ok  0
+  why {A curve needs two points. A strip over a result of one point shows its names
+       and nothing else, which read as a plot that failed; the load now says that the
+       result holds one point. Nothing else about the strip changes.}
+  proof {[P_proc ::wviewer::one_point] && [P_proc ::wviewer::one_point_say]
+         && [P_body ::wviewer::attach_raw {wviewer::one_point_say $token}]
+         && [P_body ::wviewer::rawbar_load {wviewer::one_point_say $token}]
+         && [P_body ::wviewer::one_point_say {holds one point}]}
+}
+# issue 2066: every name of the legend is cut by its room.
+startup_quiz::add wv-legend-cuts-a-long-signal-name {
+  type mc  kind howto  topic {Waveform viewer legend}
+  q   {Two signals, out_differential_positive and out_differential_negative, share a
+       narrow strip of the Waveform Viewer with other waveforms. How does the legend
+       show the two?}
+  a   {{Each cut in its middle to the room it has, where the cut keeps them apart}
+       {Whole, running into each other and into their neighbours}
+       {Cut at the end, so that both read the same}
+       {Not at all: a narrow strip has no legend}}
+  ok  0
+  why {Every name of the legend is cut by its share of the strip, a signal's as an
+       expression's: head, three dots, tail. Where no cut within the room would keep
+       two names apart, both stay whole: two curves never share one name. The whole
+       name stays in the saved state, and a wider window shows it again.}
+  proof {[P_body ::wviewer::legend_fit {wviewer::trace_label $tr}]
+         && [P_body ::wviewer::legend_fit {dict lappend same $cut}]
+         && [wviewer::name_cut out_differential_positive 20] eq {out_diffe...positive}
+         && [wviewer::name_cut out_differential_negative 20] eq {out_diffe...negative}}
+}
+# issue 2067: a row of another kind than the result in view is told the true cause.
+startup_quiz::add ase-out-row-of-another-kind-is-told-the-true-cause {
+  type mc  kind howto  topic {ASE-L plot refusals}
+  q   {A row v(out), its Save ticked, is plotted while a noise result is in view. The
+       Command window says: cannot auto-plot ... 'v(out)' is not in a noise result,
+       which holds noise spectra and no nets or currents. What plots the row?}
+  a   {{A result of another analysis in view: select one in Results > Select and press the plot button}
+       {Checking the net's name against the design}
+       {Ticking the row's Save and running again}
+       {Writing a formula in the row}}
+  ok  0
+  why {A noise result holds the noise spectra alone, so a net's row over it is not a
+       misspelt name, however the net is written (out with its Save ticked, v(out)).
+       The other way round, a row that names onoise_spectrum over an AC or a transient
+       result is told that it needs a noise result in view.}
+  proof {[string match {'v(out)' is not in a noise result, which holds noise spectra and no nets or currents*} [ase::ui::plot_unknown_words v(out) [dict create onoise_spectrum onoise_spectrum] 1 measures 0 1 {} {} noise]]
+         && [string match {'onoise_spectrum' is a vector of a noise result and the viewer shows an AC analysis*} [ase::ui::plot_unknown_words onoise_spectrum [dict create v(a) v(a)] 0 measures 0 1 {} {} ac]]
+         && [P_body ::ase::ui::auto_plot {[dict get $look2023 iq] $sim_t}]}
 }
 startup_quiz::add ase-run-with-no-netlist-says-why-over-the-bar {
   type mc  kind howto  topic {ASE-L run directory}

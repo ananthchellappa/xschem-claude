@@ -9375,6 +9375,11 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # issue 1780: who put the data there (the viewer's small window names the
     # Auto Plot option only when a finished run's plot did)
     catch {wviewer::data_from_read $key hand}
+    # issue 2064: what followed this read and has no curve on it is said,
+    # when the read brought other data in view (wviewer::read_other)
+    # (a row written for another analysis than the one read leaves the viewer
+    # there, as at Ctrl-R: before the plot's undo point is taken)
+    if {$read} { catch {wviewer::door_undrawn $key $rf $sim_t 1 [expr {![wviewer::read_other $key]}]} }
     # THE PICKED FILE IS ON DISK AND GAVE NOTHING TO READ AS ITS ANALYSIS (it
     # was written again without it): the nets would be drawn from the copy of
     # it still in memory, which is no longer on disk, under a plain name. One
@@ -10059,6 +10064,11 @@ proc ase::ui::pd_finish {key an first second} {
   # waveforms stay behind, as after a Direct Plot
   if {$pkept} { catch {ase::ui::plot_stay_say $key {Plot Difference}} }
   if {!$pd_shown_} { catch {wviewer::data_from_read $key hand} }   ;# issue 1780, as for a Direct Plot
+  # issue 2064: what followed this read and has no curve on it is said, when
+  # the read brought other data in view (wviewer::read_other)
+  # (a row written for another analysis than the one read leaves the viewer
+  # there, as at Ctrl-R: before the plot's undo point is taken)
+  if {$pread} { catch {wviewer::door_undrawn $key $rf $an 1 [expr {![wviewer::read_other $key]}]} }
   # ...and the picked file was read with no digital database beside it
   if {$pread && $pf ne {}} { catch {ase::ui::plot_picked_digital_say $key {Plot Difference} $pf} }
   set r [calc::ix_route [ase::diff_text $an $first $second]]
@@ -24957,9 +24967,39 @@ proc ase::ui::plot_refusal_cure {st ex sim_t} {
 #     design;
 #   * anything else (a bare name, which no result holds): the formula, or the
 #     Plot tick off, whichever result is in view.
-proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alone 1} {from {}} {iq {}}} {
+proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alone 1} {from {}} {iq {}} {an {}}} {
   if {$tok eq {} || [catch {dict size $low} n] || !$n} { return {} }
   set door "double-click it in the [expr {$tab eq {saves} ? {Saves} : {Measures}}] tab"
+  # issue 2067: A ROW OF ANOTHER KIND THAN THE RESULT IN VIEW (`an` is the
+  # analysis this plot reads). A noise result holds the noise spectra and no
+  # net or current: a net's row over it was told to check its name against
+  # the design. And a noise result's own name (`onoise_spectrum`,
+  # `inoise_spectrum`, `onoise.<device>`) over a result of another analysis
+  # was told that it is a script's value. Both are told the true cause and
+  # the same cure, which is the door that brings another analysis in view.
+  set pick "select [expr {$an eq {noise} ? {a result of another analysis} : {a noise result}}] in Results > Select\u2026 and press ~"
+  # A NOISE RESULT'S OWN NAME is one the simulator gives its noise vectors:
+  # `onoise_spectrum`, `inoise_spectrum`, `onoise_total`, `inoise_total` and
+  # a device's share (`onoise_<device>`, `onoise.<device>`,
+  # `inoise_total_<device>`); not any name that holds the word (`v(noise_out)`
+  # is a net, `inoise_ref` a script's value).
+  set nzname [regexp -nocase {^(onoise([._].*)?|inoise(_spectrum|_total([._].*)?)?)$} $tok]
+  # A NET OR A CURRENT: the forms a result holds one by, whatever the name
+  # says; and a bare name where the row's Save is ticked or the row is in the
+  # Saves tab (a script's value is not saved). The totals of a noise analysis
+  # written as a net (`v(onoise_total)`) are no net.
+  set net [regexp -nocase {^(v|i)\(.+\)$|^@.+\[.+\]$|#branch$} $tok]
+  if {!$net && !$nzname && ![regexp {[()]} $tok]
+      && ([string is true -strict $saved] || $tab eq {saves})} { set net 1 }
+  if {$net && [regexp -nocase {^[vi]\([oi]noise_total} $tok]} { set net 0 }
+  if {$an eq {noise} && $net} {
+    return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: the row needs a result of another analysis in view ($pick)"
+  }
+  if {$an ni {{} noise} && $nzname} {
+    set word $an
+    catch {set word [calc::analysis_word $an]}
+    return "'$tok' is a vector of a noise result and the viewer shows [ase::ui::an_article $word] analysis: the row needs a noise result in view ($pick)"
+  }
   set k "i([string tolower $tok])"
   if {[dict exists $low $k]} {
     set name [dict get $low $k]
@@ -25542,7 +25582,7 @@ proc ase::ui::plot_apart_append {key gis apart} {
 # stays as it was (a reload adds no waveform).
 # -> the entries of `dead` that are not a row of this session, for the viewer
 # to speak of.
-proc ase::ui::reload_undrawn {key type dead} {
+proc ase::ui::reload_undrawn {key type dead {exprs 0}} {
   if {[catch {ase::session_exists $key} ok] || !$ok} { return $dead }
   set st [ase::session_state $key]
   # a waveform is a row's by its text AND the name it is shown under
@@ -25552,6 +25592,11 @@ proc ase::ui::reload_undrawn {key type dead} {
   foreach o [ase::state_get $st outputs] {
     if {[ase::state_get $o plot 0] eq {1} && [dict exists $o expr]} { lappend ticked $o }
   }
+  # the cure of the state (the session's ticks) is named only where no result
+  # is chosen in Results > Select: with one chosen the reload's cure is the
+  # one that can be followed (ase::ui::reload_refuse has the same rule)
+  set stc2064 $st
+  if {[lindex [ase::ui::rsel_noted $key] 0] ne {}} { set stc2064 {} }
   set rest {}
   set by [dict create]
   set deadkeys {}
@@ -25575,12 +25620,19 @@ proc ase::ui::reload_undrawn {key type dead} {
       set k [ase::ui::output_result_key $o]
       if {[lsearch -exact $deadkeys $k] >= 0} { continue }
       lappend deadkeys $k
-      if {$isexpr} { continue }
+      # an expression is told of by the load itself (wviewer::expr_remake);
+      # issue 2064: not at a file typed in the viewer's own bar, which makes
+      # no such load: `exprs` 1 asks for its line here
+      if {$isexpr && !$exprs} { continue }
       set rex [ase::state_get $o expr]
       set nm [ase::state_get $o name]
       set who "'$rex'"
       if {$nm ne {} && $nm ne $rex} { set who "'$nm' ($rex)" }
-      dict lappend by [ase::ui::reload_nocurve_why $rex $type $vec] $who
+      set why2064 [ase::ui::reload_nocurve_why $rex $type $vec $stc2064]
+      # (an expression whose analysis is in view has no curve at that door
+      # because nothing computed it again, not for a signal the result lacks)
+      if {$isexpr && $why2064 eq [ase::ui::lbl_nocurve_nodata]} { set why2064 [ase::ui::lbl_nocurve_expr] }
+      dict lappend by $why2064 $who
     }
   }
   # the Value cells: what has a curve now, what has none
@@ -25615,12 +25667,21 @@ proc ase::ui::reload_undrawn {key type dead} {
   catch {ase::ui::nocurve_note $key $keep}
   dict for {why whos} $by {
     set n [llength $whos]
+    # issue 2064: the cause of rows whose signal the result does not hold
+    # names no row, so such rows share ONE line; said of several, in the plural
+    if {$n > 1 && $why eq [ase::ui::lbl_nocurve_nodata]} { set why [ase::ui::lbl_nocurve_nodata 1] }
+    if {$n > 1 && $why eq [ase::ui::lbl_nocurve_expr]} { set why [ase::ui::lbl_nocurve_expr 1] }
+    # (a line that names more than one row speaks of them in the plural)
+    if {$n > 1} { regsub {; it draws again when } $why {; they draw again when } why }
     if {$n > 5} {
       set whos "[join [lrange $whos 0 3] {, }] and [expr {$n - 4}] more ticked rows"
     } else {
       set whos [join $whos {, }]
     }
-    catch {::ase::echo "ase: no curve after the reload for $whos: $why" error}
+    # issue 2064: the words name no door: the line is said at the reload, at
+    # the other doors onto another result (wviewer::door_undrawn) and at a
+    # `u` of the viewer, and is true at each
+    catch {::ase::echo "ase: no curve for $whos: $why" error}
   }
   return $rest
 }
@@ -25665,6 +25726,15 @@ proc ase::ui::reload_refuse {key type {drop 1}} {
     if {[ase::state_get $o plot 0] eq {1} && [dict exists $o expr]} { lappend ticked $o }
   }
   if {![llength $ticked]} { return {} }
+  set st2064 [ase::session_state $key]
+  set own2064 {}
+  catch {set own2064 [ase::plot_sim_type $st2064]}
+  # ...and only where NO result is chosen in Results > Select (ase::ui::rsel_noted):
+  # with one chosen, the plot button reads the chosen result whatever the
+  # ticks say, and the cure that works is the select cure (a transient of the
+  # session's own analysis chosen over an AC plot: `untick the transient
+  # analysis and press ~` left the viewer on the chosen transient)
+  if {[lindex [ase::ui::rsel_noted $key] 0] ne {}} { set own2064 {} }
   set gs [dict get [wviewer::layout_for $key] graphs]
   set delt [dict create]
   set took {}
@@ -25714,6 +25784,14 @@ proc ase::ui::reload_refuse {key type {drop 1}} {
         set rn [ase::state_get $o name]
         if {$rn ne {} && $rn ne $ex} { set who "'$rn' ($ex)" }
         set cure [ase::ui::plot_select_cure $ex]
+        # issue 2064: where the analysis in view is the one the session itself
+        # plots (its ticks: a Direct Plot after a tick), the cure is the
+        # plot's own, which that state can follow (ase::ui::reload_nocurve_why)
+        if {$own2064 ne {} && $own2064 eq $type} {
+          set c2 {}
+          catch {set c2 [ase::ui::plot_refusal_cure $st2064 $ex $type]}
+          if {$c2 ne {}} { set cure $c2 }
+        }
         lappend outrows [list $k $who [expr {$cure ne {} ? "$why; $cure" : $why}]]
       }
     }
@@ -25725,20 +25803,53 @@ proc ase::ui::reload_refuse {key type {drop 1}} {
   return $took
 }
 
+# issue 2064: the cause of a row whose signal the result in view does not
+# hold, for one row and (`many` 1) for several.
+proc ase::ui::lbl_nocurve_nodata {{many 0}} {
+  if {$many} { return "the result in view does not hold their signals; they draw again when the viewer shows a result that holds them" }
+  return "the result in view does not hold the row's signal; it draws again when the viewer shows a result that holds it"
+}
+# issue 2064: the cause of an expression that a file typed in the viewer's own
+# bar left with no curve though its analysis is in view: that door computes no
+# expression again (the loads of wviewer::attach_raw do, and say so themselves).
+proc ase::ui::lbl_nocurve_expr {{many 0}} {
+  if {$many} { return "they are expressions, which are not computed again on a file typed in the viewer's bar; Ctrl-R computes them when the result it reads is of the analysis they were computed on" }
+  return "the row is an expression, which is not computed again on a file typed in the viewer's bar; Ctrl-R computes it when the result it reads is of the analysis it was computed on"
+}
 # issue 2021: why a row has no curve after a reload, and what brings it back,
 # as one clause pair. Where the analysis in view is why, the sentence is the
 # one a run's own plot refuses the row with, and the curve comes back when a
 # result's analysis of the row's kind is in view: selected in Results >
 # Select, then Ctrl-R. Where the result merely does not hold the signal, that
-# is said. `vec` is the vector the waveform reads. No Tk.
-proc ase::ui::reload_nocurve_why {ex type vec} {
+# is said. `vec` is the vector the waveform reads; `st`, when given, is the
+# session's state, which chooses between that cure and the plot's own
+# (issue 2064, below). No Tk.
+proc ase::ui::reload_nocurve_why {ex type vec {st {}}} {
   set why {}
   catch {set why [ase::ui::plot_row_refusal $ex $type]}
   if {$why eq {}} {
-    return "the result in view holds no '$vec'; it draws again when the viewer shows a result that holds it"
+    # issue 2064: the cause names no row and no vector (it read `holds no
+    # '<vector>'`, and thirty rows over a result of another bench were thirty lines)
+    return [ase::ui::lbl_nocurve_nodata]
   }
   set want [ase::ui::row_analysis $ex]
   if {$want in {{} op}} { return $why }
+  # issue 2064: WHERE THE ANALYSIS IN VIEW IS THE ONE THE SESSION ITSELF PLOTS
+  # (`st`, the session's state: its ticks decide, no result of another
+  # analysis was chosen in Results > Select), the cure is the plot's own
+  # (ase::ui::plot_refusal_cure), as ase::ui::plot_targets chooses it. A
+  # Direct Plot after the transient was ticked again brought the transient in
+  # view, and the Select form then lists no result of the AC analysis to
+  # select: the cure of the reload could not be followed there.
+  if {$st ne {}} {
+    set own {}
+    catch {set own [ase::plot_sim_type $st]}
+    if {$own ne {} && $own eq $type} {
+      set cure {}
+      catch {set cure [ase::ui::plot_refusal_cure $st $ex $type]}
+      if {$cure ne {}} { return "$why; $cure" }
+    }
+  }
   return "$why; it draws again when the viewer shows [ase::ui::an_article [calc::analysis_word $want]] analysis: Results > Select of a result that holds one, then Ctrl-R"
 }
 # THE ONE ANALYSIS A ROW READS: the analysis of its qualifiers (`vf()` reads
@@ -26079,7 +26190,11 @@ proc ase::ui::auto_plot {key {why user}} {
       wviewer::attach_raw $key $zrf $sim_t $zvc
       catch {wviewer::data_from_read $key user}
       # a load that read nothing: the kept traces stay on the run they show
-      if {[wviewer::hold_settle $key]} { catch {wviewer::follow_moved $key $was_} }
+      if {[wviewer::hold_settle $key]} {
+        catch {wviewer::follow_moved $key $was_}
+        # issue 2064: what follows the result and has no curve on it is said
+        catch {wviewer::door_undrawn $key $zrf $sim_t}
+      }
     }
     return
   }
@@ -26297,7 +26412,7 @@ proc ase::ui::auto_plot {key {why user}} {
                           [ase::state_get $o save 0] [ase::output_tab [ase::state_get $o expr]] \
                           [dict get $look2023 allv] \
                           [expr {[llength [regexp -all -inline {\S+} $ex]] == 1}] [dict get $look2023 from] \
-                          [dict get $look2023 iq]]
+                          [dict get $look2023 iq] $sim_t]
         }
       }
       catch {::ase::echo [ase::ui::plot_refused_line [ase::state_get $o expr] $err [ase::state_get $o name] $cure2023] error}

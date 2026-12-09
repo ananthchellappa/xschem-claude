@@ -300,13 +300,19 @@ proc wvproc_body {src name} {
 # written for another analysis leave the model and the strips are rebuilt,
 # carrying every strip forward. The fold stands before the call that takes
 # them out, as in `reload`.
+# ⚠ `door_undrawn` ADDED WITH ISSUE 2064 (2026-12-09): after a Direct Plot, a
+# Plot Difference or a file typed in the viewer's bar read another analysis,
+# the reload's rule is asked there too: the waveforms of rows written for
+# another analysis leave the model and the strips are rebuilt, carrying every
+# strip forward. The fold stands before the call that takes them out, as in
+# `reload`.
 set gx_must {configure_apply display_raw attach_raw add_trace add_graph
              plot_signals grid_apply sharedx_toggle apply_range wheel_zoom
              pan_x axes_write set_axis_scale
              select_tab new_tab close_tab paste_traces paste_payload
              rawbar_load new_subwin close_subwin clear_subwin set_text_size
              sw_stored_settle owned_clear hold_settle overlay_latest unpin_and_tidy
-             run_follow reload step_rows}
+             run_follow reload step_rows door_undrawn}
 set gx_pre  {move_strip move_trace move_traces move_trace_to_new_strip
              split_strip delete_empty_strips delete_items}
 set gx_exempt {restore state_apply clear_all}

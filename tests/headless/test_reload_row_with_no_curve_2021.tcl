@@ -75,6 +75,8 @@ set R_PH   {name phlp expr ph(lp) plot 1 save 0}
 set R_DB   {expr db(vf(lp)) plot 1 save 0}
 
 set CURE_AC "it draws again when the viewer shows an AC analysis: Results > Select of a result that holds one, then Ctrl-R"
+## (issue 2064: a line that names more than one row speaks of them in the plural; it read `it draws again`)
+set CURE_ACS [string map {{it draws again} {they draw again}} $CURE_AC]
 
 group RN1 {
     check "RN1 a phase row under a transient in view: the sentence a run's own plot refuses the row with, and what brings the curve back at this door" \
@@ -82,9 +84,11 @@ group RN1 {
     check "RN1 a transient row under an AC analysis in view names the transient" \
         [pcall ase::ui::reload_nocurve_why vt(lp) ac v(lp)] \
         "Cannot plot vt(): the waveform viewer shows AC; it draws again when the viewer shows a transient analysis: Results > Select of a result that holds one, then Ctrl-R"
+    ## (issue 2064: the cause names no vector, so that rows which differ only
+    ## by their name share one line; it read `holds no 'v(nonet)'`)
     check "RN1 a row of the analysis in view whose signal the result does not hold: said as that, with no analysis to blame" \
         [pcall ase::ui::reload_nocurve_why vt(nonet) tran v(nonet)] \
-        "the result in view holds no 'v(nonet)'; it draws again when the viewer shows a result that holds it"
+        "the result in view does not hold the row's signal; it draws again when the viewer shows a result that holds it"
     check "RN1 the article of an analysis's word" [list [pcall ase::ui::an_article AC] [pcall ase::ui::an_article transient] [pcall ase::ui::an_article {DC sweep}]] {{an AC} {a transient} {a DC sweep}}
 }
 
@@ -100,16 +104,16 @@ group RN2 {
     rw_hush
     set rest [pcall ase::ui::reload_undrawn $key tran $dead]
     check "RN2 nine rows of the session with no curve after a reload onto a transient, all for one sentence: ONE line that names the first four as the plot's lines name a row and counts the other five" \
-        [rw_said {ase: no curve after the reload*}] \
-        [list "ase: no curve after the reload for 'phlp' (ph(lp)), 'p0' (ph(n0)), 'p1' (ph(n1)), 'p2' (ph(n2)) and 5 more ticked rows: Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]
+        [rw_said {ase: no curve for*}] \
+        [list "ase: no curve for 'phlp' (ph(lp)), 'p0' (ph(n0)), 'p1' (ph(n1)), 'p2' (ph(n2)) and 5 more ticked rows: Cannot plot ph(): the waveform viewer shows transient; $CURE_ACS"]
     check "RN2 the waveform that is no row of the session is handed back for the viewer to speak of" $rest [list [list 2 v(byhand) v(byhand) 0 0 v(byhand)]]
     check "RN2 the nine rows are noted for their Value cells, which read `no curve`; the signal's row reads as before" \
         [list [llength [pcall ase::ui::nocurve_rows $key]] [pcall ase::ui::value_cell $key $R_PH {phlp wave}] [pcall ase::ui::value_cell $key $R_LP {lp 1.5}]] {9 {no curve} 1.5}
     rw_hush
     pcall ase::ui::reload_undrawn $key tran [lrange $dead 0 1]
     check "RN2 two rows: both named, no count" \
-        [rw_said {ase: no curve after the reload*}] \
-        [list "ase: no curve after the reload for 'phlp' (ph(lp)), 'p0' (ph(n0)): Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]
+        [rw_said {ase: no curve for*}] \
+        [list "ase: no curve for 'phlp' (ph(lp)), 'p0' (ph(n0)): Cannot plot ph(): the waveform viewer shows transient; $CURE_ACS"]
     rw_hush
     set rest [pcall ase::ui::reload_undrawn $key ac {}]
     check "RN2 a reload with nothing without data says nothing" [list $rest [rw_said {ase: no curve*}]] {{} {}}
@@ -124,8 +128,8 @@ group RN2 {
     rw_hush
     set rest [pcall ase::ui::reload_undrawn $key tran [list [list 0 v(lp) trv 0 1 v(lp)]]]
     check "RN2 `vf(lp)` and `vt(lp)` hand the viewer one same text, `v(lp)`: a waveform of that text with no data, shown under the name `trv`, is the row `trv`'s, and the row `acv` is not named for it and stays as it was" \
-        [list [rw_said {ase: no curve after the reload*}] [lsort [pcall ase::ui::nocurve_rows $key]] $rest] \
-        [list [list "ase: no curve after the reload for 'trv' (vt(lp)): the result in view holds no 'v(lp)'; it draws again when the viewer shows a result that holds it"] {acv trv} {}]
+        [list [rw_said {ase: no curve for*}] [lsort [pcall ase::ui::nocurve_rows $key]] $rest] \
+        [list [list "ase: no curve for 'trv' (vt(lp)): the result in view does not hold the row's signal; it draws again when the viewer shows a result that holds it"] {acv trv} {}]
     catch {ase::session_close $key}
 }
 
@@ -203,8 +207,8 @@ if {$GUI} {
         check "RN4 THE COUNT: two traces show the result again, the two signals (it said three, with the phase row that has no curve)" \
             [rw_said {wviewer: reloaded*}] [list "wviewer: reloaded [wviewer::db_label $saved tran] (2 traces kept on an earlier run show it again)"]
         check "RN4 THE LINE: the phase row is said once, named as a run's own plot names it, with that plot's sentence and what brings the curve back" \
-            [rw_said {ase: no curve after the reload*}] \
-            [list "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]
+            [rw_said {ase: no curve for*}] \
+            [list "ase: no curve for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]
         check "RN4 THE CELL: the row's Value cell reads `no curve`; the signals' cells read as before" \
             [list [rw_cell $key phlp] [expr {[rw_cell $key lp] ni {wave {no curve} {}}}]] {{no curve} 1}
         check "RN4 the name stays in the legend, on its own strip, for the reload that draws it again (as built; the issue file's Open list)" \
@@ -215,7 +219,7 @@ if {$GUI} {
         rw_hush
         rw_key $key <Control-Key-r>
         check "RN6 Ctrl-R once more on the same result: the line is said again, once (as every plot says its lines), and no trace is counted as shown again" \
-            [list [llength [rw_said {ase: no curve after the reload for 'phlp'*}]] [rw_said {wviewer: reloaded*}] [rw_cell $key phlp]] \
+            [list [llength [rw_said {ase: no curve for 'phlp'*}]] [rw_said {wviewer: reloaded*}] [rw_cell $key phlp]] \
             [list 1 [list "wviewer: reloaded [wviewer::db_label $saved tran]"] {no curve}]
         # RN5: the cure as the line writes it, right after
         rw_select $key $::rw_raw ac lastrun
@@ -286,7 +290,7 @@ if {$GUI} {
             [lsort -unique [lmap n {plp pdiv psq pramp pdcmid q1 q2} {rw_cell $key $n}]] {{no curve}}
         check "RN10 ...and ONE line says it: the first four rows named, the other three counted" \
             [rw_said {ase: no curve*}] \
-            [list "ase: no curve after the reload for 'plp' (ph(lp)), 'pdiv' (ph(div)), 'psq' (ph(sq)), 'pramp' (ph(ramp)) and 3 more ticked rows: Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]
+            [list "ase: no curve for 'plp' (ph(lp)), 'pdiv' (ph(div)), 'psq' (ph(sq)), 'pramp' (ph(ramp)) and 3 more ticked rows: Cannot plot ph(): the waveform viewer shows transient; $CURE_ACS"]
         rn_close $key
     }
     group RN13 {
@@ -325,9 +329,9 @@ if {$GUI} {
         check "RN14 ...it is NOT COUNTED: one trace shows the result again, the signal" \
             [rw_said {wviewer: reloaded*}] [list "wviewer: reloaded [wviewer::db_label $::rw_raw tran] (1 trace kept on an earlier run shows it again)"]
         check "RN14 ...it is SAID, with the sentence a run's own plot refuses it with and what plots it again (the plot button: a reload adds no waveform); the phase row's line is as it was" \
-            [lsort [rw_said {ase: no curve after the reload*}]] \
-            [lsort [list "ase: no curve after the reload for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; $SEL_AC" \
-                         "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]]
+            [lsort [rw_said {ase: no curve for*}]] \
+            [lsort [list "ase: no curve for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; $SEL_AC" \
+                         "ase: no curve for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows transient; $CURE_AC"]]
         check "RN14 ...and its Value cell reads `no curve`; the signal's cell is its figure; the transient row, which no plot drew, stays `no curve`" \
             [list [rw_cell $key acv] [expr {[rw_cell $key lp] ni {wave {no curve} {}}}] [rw_cell $key trv] [rw_cell $key phlp]] {{no curve} 1 {no curve} {no curve}}
         rw_select $key $::rw_raw ac lastrun
@@ -351,8 +355,8 @@ if {$GUI} {
             [list [rw_cur $key] [rw_legend $key] [rw_said {wviewer: reloaded*}]] \
             [list ac lp [list "wviewer: reloaded [wviewer::db_label $::rw_raw ac] (1 trace kept on an earlier run shows it again)"]]
         check "RN15 ...it is said, with what plots it again" \
-            [rw_said {ase: no curve after the reload*}] \
-            [list "ase: no curve after the reload for 'trv' (vt(lp)): Cannot plot vt(): the waveform viewer shows AC; select a result that holds a transient analysis in Results > Select and press ~ to plot the transient rows"]
+            [rw_said {ase: no curve for*}] \
+            [list "ase: no curve for 'trv' (vt(lp)): Cannot plot vt(): the waveform viewer shows AC; select a result that holds a transient analysis in Results > Select and press ~ to plot the transient rows"]
         check "RN15 ...and the AC row `acv`, which has NO waveform in the viewer (the plot left it out, and a reload adds none), still reads `no curve`: it is not taken for the transient row's waveform of the same text (it turned to `wave`)" \
             [list [rw_cell $key acv] [rw_cell $key trv]] {{no curve} {no curve}}
         rn_close $key
@@ -384,9 +388,9 @@ if {$GUI} {
         check "$tag Ctrl-R onto the saved transient: `acv` is NOT DRAWN from the transient (it was, again, and counted, and its cell read `wave`); the signal, the phase's name and THE USER'S OWN waveform stay" \
             [list [rw_cur $key] [rw_legend $key] [rw_cell $key acv]] {tran {lp phlp v(lp)} {no curve}}
         check "$tag ...the phase row gets the card's line and its `no curve` cell (it got the viewer's general line and read `wave`), and `acv` its own" \
-            [list [lsort [rw_said {ase: no curve after the reload*}]] [rw_said {wviewer: trace*has no curve*}] [rw_cell $key phlp]] \
-            [list [lsort [list "ase: no curve after the reload for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; $::SEL_AC" \
-                               "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows transient; $::CURE_AC"]] {} {no curve}]
+            [list [lsort [rw_said {ase: no curve for*}]] [rw_said {wviewer: trace*has no curve*}] [rw_cell $key phlp]] \
+            [list [lsort [list "ase: no curve for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; $::SEL_AC" \
+                               "ase: no curve for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows transient; $::CURE_AC"]] {} {no curve}]
     }
     group RN16 {
         set sf [rn_saved_state rn16]
@@ -451,8 +455,8 @@ if {$GUI} {
         ## row `on`, which the AC result cannot draw, gets no strip: its
         ## refusal is said on the dB strip)
         check "RN19 the AC plot again (the phase on its own strip), the noise result selected, Ctrl-R: the phase's line names the analysis the row was written for and what brings the curve back at this door (it said `the result in view holds no 'ph(lp)'`); its strip stays, on the logarithmic X of the noise sweep, 1 Hz to 1 MHz" \
-            [list [rw_cur $key] [rw_legend $key] [rw_logs $key] $x1 [rw_said {ase: no curve after the reload for 'phlp'*}] [rw_cell $key phlp]] \
-            [list noise {dbl phlp} {1 1} {0 6} [list "ase: no curve after the reload for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; it draws again when the viewer shows an AC analysis: Results > Select of a result that holds one, then Ctrl-R"] {no curve}]
+            [list [rw_cur $key] [rw_legend $key] [rw_logs $key] $x1 [rw_said {ase: no curve for 'phlp'*}] [rw_cell $key phlp]] \
+            [list noise {dbl phlp} {1 1} {0 6} [list "ase: no curve for 'phlp' (ph(lp)): Cannot plot ph(): the waveform viewer shows noise; it draws again when the viewer shows an AC analysis: Results > Select of a result that holds one, then Ctrl-R"] {no curve}]
         rn_close $key
     }
     ## what a strip's rect holds (the engine writes a zoom and the selection there)
@@ -486,7 +490,7 @@ if {$GUI} {
         rw_key $key <Control-Key-r>
         check "RN20 Ctrl-R on the same analysis takes the AC row's waveform out, with its line: the strip that stays shows the X window the user zoomed to and the waveform they selected" \
             [list [rw_cur $key] [rw_legend $key] [rn_live $key 0 x1] [rn_live $key 0 x2] [rn_live $key 0 hilight_wave] \
-                  [llength [rw_said {ase: no curve after the reload for 'acv' (vf(div))*}]]] {tran {{lp trv}} 0.002 0.004 1 1}
+                  [llength [rw_said {ase: no curve for 'acv' (vf(div))*}]]] {tran {{lp trv}} 0.002 0.004 1 1}
         rn_close $key
         ## onto another analysis: the waveform taken out stands BEFORE the selected one
         set key [rw_session rn20b [list $R_LP {name acv expr vf(div) plot 1 save 0} {name sq expr sq plot 1 save 0}] $::RW_AC]

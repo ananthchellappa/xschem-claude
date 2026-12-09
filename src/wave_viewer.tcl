@@ -7064,7 +7064,14 @@ proc wviewer::reload {{token {}}} {
   }
   set src [wviewer::reload_source $token]
   if {![llength $src]} {
-    wviewer::echo "wviewer: nothing to reload: no result file is attached to this window" error
+    # issue 2064: a result file that was attached and is no longer on the
+    # disk is said as that (the line said that none was attached)
+    set gone [wviewer::reload_gone $token]
+    if {$gone ne {}} {
+      wviewer::echo "wviewer: nothing to reload: [file tail $gone] is no longer in [file dirname $gone]; the viewer shows what it showed" error
+    } else {
+      wviewer::echo "wviewer: nothing to reload: no result file is attached to this window" error
+    }
     return 0
   }
   lassign $src rf type vcds
@@ -7166,6 +7173,174 @@ proc wviewer::reload {{token {}}} {
   # unless the user had set their kind (wviewer::follow_moved)
   catch {wviewer::follow_moved $token $was}
   catch {wviewer::undrawn_say $token $dead $rf $type}
+  # issue 2064: a file that ends before the points its headers count was read
+  # without a word
+  catch {
+    if {[wviewer::raw_short $rf]} {
+      wviewer::echo "wviewer: [wviewer::result_name $rf] ends early: its file holds fewer points than its header counts, and the curves end where the file does" error
+    }
+  }
+  return 1
+}
+# issue 2064: THE FILE A RELOAD WOULD READ, WHEN IT WAS NAMED AND IS GONE: the
+# first of wviewer::reload_source's places that names a file which is no
+# longer on the disk; {} when none names one. No Tk.
+proc wviewer::reload_gone {token} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return {} }
+  set src {}
+  if {[info commands ::ase::ui::reload_source] ne {}} {
+    catch {set src [::ase::ui::reload_source $token]}
+  }
+  set p [lindex $src 0]
+  if {$p ne {} && ![file isfile $p]} { return $p }
+  set p {}
+  catch {set p [dict get [wviewer::attach_record $token] path]}
+  if {$p ne {} && ![file isfile $p]} { return $p }
+  set cur {}
+  set ticket [wviewer::enter_ctx $token]
+  if {[lindex $ticket 0]} {
+    catch {set cur [wviewer::dget [wviewer::attach_db] cur {}]}
+    wviewer::leave_ctx $token $ticket
+  }
+  if {[llength $cur] == 2} {
+    set p [lindex $cur 0]
+    set h [wviewer::held_parse $p]
+    if {$h ne {}} { set p [lindex $h 0] }
+    if {$p ne {} && [file pathtype $p] eq {absolute} && ![file isfile $p]} { return $p }
+  }
+  return {}
+}
+# issue 2064, PURE over the file: DOES THE RESULTS FILE `path` END BEFORE THE
+# POINTS ITS HEADERS COUNT? Only the headers are read: each binary block is
+# stepped over by the size its header gives (`No. Variables:` times
+# `No. Points:` times 8 bytes, 16 under `Flags: complex`), and a block whose
+# end lies beyond the file's is the answer 1. The engine reads such a file
+# without a word: a short read leaves the numbers of the point before. A
+# block of text (`Values:`) and a block written `unpadded` are not sized (the
+# walk stops there), and a file that cannot be read answers 0.
+proc wviewer::raw_short {path} {
+  # (`::open`, `::close`: in this namespace the bare words are the viewer's own)
+  set short 0
+  if {[catch {
+    set size [file size $path]
+    set fd [::open $path r]
+    fconfigure $fd -translation binary
+  }]} { return 0 }
+  catch {
+    set nv 0 ; set np 0 ; set cx 0
+    while {[gets $fd line] >= 0} {
+      if {[regexp {^No\. Variables:\s*([0-9]+)} $line -> x]} { scan $x %d nv ; continue }
+      if {[regexp {^No\. Points:\s*([0-9]+)} $line -> x]} { scan $x %d np ; continue }
+      if {[regexp {^Flags:} $line]} {
+        # a block written `unpadded` holds vectors of their own lengths: not sized
+        if {[regexp -nocase {unpadded} $line]} { break }
+        set cx [regexp -nocase {complex} $line]
+        continue
+      }
+      if {[string match {Values:*} $line]} { break }
+      if {![string match {Binary:*} $line]} { continue }
+      set end [expr {[tell $fd] + wide($nv) * $np * ($cx ? 16 : 8)}]
+      if {$end > $size} { set short 1 ; break }
+      seek $fd $end
+      set nv 0 ; set np 0 ; set cx 0
+    }
+  }
+  catch {::close $fd}
+  return $short
+}
+# issue 2064: ANOTHER DOOR THAN THE RELOAD HAS READ A RESULT INTO THE VIEWER
+# (the plot button with no row ticked, a file typed in the viewer's own bar,
+# a Direct Plot, a Plot Difference): what follows the result and has no curve
+# on it is said there too, by the reload's own two procs (wviewer::undrawn,
+# wviewer::undrawn_say: ASE-L's line for its rows, with their Value cells,
+# and the viewer's one line for the rest). Nothing is taken out and nothing
+# is counted here. `rf` and `type` name the result read; left out, they are
+# the data the viewer's context has current. `refuse`, `same`: below.
+# `exprs` 1: an expression with no curve is said too (a file typed in the
+# bar: no load of wviewer::attach_raw spoke of it). -> how many waveforms the
+# viewer's own line names.
+proc wviewer::door_undrawn {token {rf {}} {type {}} {refuse 0} {same 0} {exprs 0}} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  if {$rf eq {} || $type eq {}} {
+    set cur {}
+    set ticket [wviewer::enter_ctx $token]
+    if {[lindex $ticket 0]} {
+      catch {set cur [wviewer::dget [wviewer::attach_db] cur {}]}
+      wviewer::leave_ctx $token $ticket
+    }
+    if {[llength $cur] == 2} {
+      if {$rf eq {}} { set rf [lindex $cur 0] }
+      if {$type eq {}} { set type [lindex $cur 1] }
+    }
+    if {$type eq {<NULL>}} { set type {} }
+  }
+  # A ROW WRITTEN FOR ANOTHER ANALYSIS THAN THE ONE READ IS NOT DRAWN FROM IT
+  # (`refuse` 1: a Direct Plot, a Plot Difference, a file typed in the bar):
+  # the rule Ctrl-R has since issue 2021, asked as wviewer::reload asks it
+  # (ase::ui::reload_refuse with nothing taken out first, the strips folded
+  # before the model changes, then the waveforms out and the strips rebuilt
+  # with every other strip carried). The row's line and its cell come from
+  # ase::ui::reload_undrawn below. Such a row was drawn from the result read,
+  # under its own name, beside the line that said which rows had no curve.
+  set took {}
+  if {$refuse && $type ne {} && [info commands ::ase::ui::reload_refuse] ne {}} {
+    catch {set took [::ase::ui::reload_refuse $token $type 0]}
+    if {[llength $took]} {
+      wviewer::capture_live_view_state $token
+      catch {set took [::ase::ui::reload_refuse $token $type]}
+      catch {wviewer::regenerate $token [wviewer::live_axes $token]}
+    }
+  }
+  # `same` 1: the door read the data that was in view already (a second Direct
+  # Plot on one result): with nothing taken out there is nothing new to say
+  if {$same && ![llength $took]} { return 0 }
+  set dead {}
+  catch {set dead [wviewer::undrawn $token]}
+  set n 0
+  catch {set n [wviewer::undrawn_say $token $dead $rf $type $exprs]}
+  return $n
+}
+# issue 2064: DID THE LAST LOAD OF `token` BRING OTHER DATA IN VIEW than the
+# data it had attached before? 1 or 0, by the load's own record
+# (wviewer::attach_raw's `same`); 1 with no record. A Direct Plot and a Plot
+# Difference read the result at every press: on the result already shown they
+# have nothing new to say of the waveforms that were there.
+proc wviewer::read_other {token} {
+  set rec [wviewer::attach_record $token]
+  if {[catch {dict size $rec} n] || !$n} { return 1 }
+  return [expr {[wviewer::dget $rec same 0] eq {1} ? 0 : 1}]
+}
+# issue 2065: A RESULT OF ONE POINT IS SAID. A strip over it shows nothing
+# (a curve needs two points, and the strip's X window is not the point's):
+# it read as a plot that failed. Asked right after a load that read, with the
+# viewer's context current: one line names the result and says that it holds
+# one point; nothing of the strips changes. A result of several data sets
+# (a stepped run) is said when each of them holds one point.
+# wviewer::one_point is the question (how many data sets of one point each;
+# 0 for any other data), wviewer::one_point_say the line. No Tk.
+proc wviewer::one_point {} {
+  set nd 0
+  catch { if {[xschem raw loaded] >= 0} { set nd [xschem raw datasets] } }
+  if {![string is integer -strict $nd] || $nd < 1} { return 0 }
+  for {set d 0} {$d < $nd} {incr d} {
+    if {[catch {xschem raw points $d} np] || $np ne {1}} { return 0 }
+  }
+  return $nd
+}
+proc wviewer::one_point_say {token} {
+  set nd [wviewer::one_point]
+  if {!$nd} { return 0 }
+  set cur {}
+  catch {set cur [wviewer::dget [wviewer::attach_db] cur {}]}
+  if {[llength $cur] != 2} { return 0 }
+  # (the engine reads the totals of a noise analysis, `Integrated Noise`, as an
+  # operating point: where that is its kind the line names the file alone)
+  set kind [lindex $cur 1]
+  if {$kind in {op <NULL>}} { set kind {} }
+  set what [wviewer::db_label [lindex $cur 0] $kind]
+  wviewer::echo "wviewer: $what holds one point[expr {$nd > 1 ? " in each of its $nd data sets" : {}}]: no curve is drawn from it (a curve needs two points)" error
   return 1
 }
 # issue 2020: A LEGEND NAME IS CUT ONLY WHERE IT WOULD RUN INTO ITS NEIGHBOUR
@@ -7178,14 +7353,17 @@ proc wviewer::reload {{token {}}} {
 # collided from about 17 characters.
 #
 #   wviewer::legend_fit G px textpx   strip `G`, `px` pixels wide, its text
-#       `textpx` pixels high: the display names of its EXPRESSION waveforms,
+#       `textpx` pixels high: the names the legend shows for its waveforms
+#       (wviewer::trace_label; since issue 2066 EVERY waveform's, a plain
+#       signal's too, which until then ran into its neighbours),
 #       each measured ONCE in the legend's own font (wviewer::legend_px keeps
 #       the measure); a name that fits its share, less a gap of 0.6 of the
 #       text's height, is left WHOLE; a longer one is cut to the number of
-#       characters its own width says fit (wviewer::name_cut). A plain signal is drawn under its own name and is
-#       left alone (it has no display name to shorten), and so is an
-#       expression shown under the name of its vector. `px` or `textpx` 0 (no
-#       display, a window not yet on screen) is no cut.
+#       characters its own width says fit (wviewer::name_cut), and a plain
+#       signal then gets the cut text as its display name on the rect. Two
+#       names of one strip that the cut made equal stay whole. A digital
+#       strip is left alone. `px` or `textpx` 0
+#       (no display, a window not yet on screen) is no cut.
 #   wviewer::name_cut name n   `name` in at most `n` characters, cut in its
 #       MIDDLE with three dots, so that two long names that differ at their
 #       end still differ. WHAT A CUT NAME KEEPS: at least three characters of
@@ -7235,6 +7413,8 @@ proc wviewer::legend_px {name textpx} {
 proc wviewer::legend_fit {G px {textpx 0}} {
   if {[catch {dict size $G}] || ![string is double -strict $px] || $px <= 0} { return $G }
   if {![string is double -strict $textpx] || $textpx < 1} { return $G }
+  # issue 2066: a digital strip writes its names beside its lanes, not on a line
+  if {[wviewer::dget $G digital 0] eq {1}} { return $G }
   set trs [wviewer::dget $G traces {}]
   set n 0
   foreach tr $trs { if {![catch {dict size $tr}] && [wviewer::dget $tr vec {}] ne {}} { incr n } }
@@ -7245,24 +7425,54 @@ proc wviewer::legend_fit {G px {textpx 0}} {
   set room [expr {($px / double($n) - 2.0 - 0.6 * $textpx) / 1.06}]
   set out {}
   set hit 0
+  set same [dict create]
+  set ncut 0
   foreach tr $trs {
-    if {![catch {dict size $tr}]} {
-      set nm [wviewer::dget $tr name {}]
-      if {$nm ne {} && $nm ne [wviewer::dget $tr vec {}]
-          && [llength [regexp -all -inline {\S+} [wviewer::dget $tr expr {}]]] > 1} {
-        set w [wviewer::legend_px $nm $textpx]
-        if {$w ne {} && $w > $room} {
-          # how many characters fit, by the name's own measured width (no
-          # further measuring: its dots and its mark are narrower than its
-          # letters), less two for letters wider than the name's average
-          set cut [wviewer::name_cut $nm [expr {int(floor([string length $nm] * $room / double($w))) - 2}]]
-          if {$cut ne [wviewer::dget $tr vec {}] && $cut ne $nm} { dict set tr name $cut ; set hit 1 }
+    if {![catch {dict size $tr}] && [wviewer::dget $tr vec {}] ne {}} {
+      # issue 2066: EVERY name of the legend, a plain signal's too: the name
+      # the legend shows (wviewer::trace_label), with the ending of a
+      # waveform kept on an earlier result (wviewer::held_cue), which
+      # wviewer::graph_props writes after the name and which is never cut
+      set nm [wviewer::trace_label $tr]
+      set cue {}
+      catch {set cue [wviewer::held_cue $tr]}
+      set w [wviewer::legend_px $nm$cue $textpx]
+      if {$w ne {} && $w > $room} {
+        # how many characters fit, by the name's own measured width (no
+        # further measuring: its dots and its mark are narrower than its
+        # letters), less two for letters wider than the name's average
+        set fit [expr {int(floor([string length $nm$cue] * $room / double($w))) - 2 - [string length $cue]}]
+        if {$fit < 1} { set fit 1 }
+        set cut [wviewer::name_cut $nm $fit]
+        if {$cut ne [wviewer::dget $tr vec {}] && $cut ne $nm} {
+          dict set tr name $cut
+          set hit 1
+          incr ncut
+          dict lappend same $cut$cue [list [llength $out] $nm]
         }
       }
     }
     lappend out $tr
   }
   if {!$hit} { return $G }
+  # issue 2066: TWO NAMES OF ONE STRIP THAT THE CUT MADE EQUAL (the room is
+  # narrower than what they differ in: `out_differential_positive` and
+  # `out_differential_negative` both read `out...ive` in nine characters)
+  # STAY WHOLE, as every signal's name was before this issue: no cut within
+  # the room keeps them apart, and two curves under one same name read as
+  # one signal. Names that are equal whole (two waveforms of one signal)
+  # stay cut.
+  set back 0
+  dict for {cut members} $same {
+    if {[llength $members] < 2} { continue }
+    if {[llength [lsort -unique [lmap m $members {lindex $m 1}]]] < 2} { continue }
+    foreach m $members {
+      set ti [lindex $m 0]
+      lset out $ti [lindex $trs $ti]
+      incr back
+    }
+  }
+  if {$back && $back == $ncut} { return $G }
   return [dict replace $G traces $out]
 }
 proc wviewer::strip_px {wp rx1 rx2 vx1 vx2} {
@@ -7423,7 +7633,9 @@ proc wviewer::held_keys {token} {
   }
   return $out
 }
-# issue 2021: AFTER A RELOAD THAT READ, what has no curve is said. ASE-L is
+# issue 2021: AFTER A RELOAD THAT READ, what has no curve is said (issue
+# 2064: and after the other doors onto another result, wviewer::door_undrawn;
+# a `u` of the viewer asks here too). ASE-L is
 # asked first: it speaks for its own rows, in the words of a run's own plot,
 # and brings their Value cells along (ase::ui::reload_undrawn; asked with
 # nothing to say too, so that a row whose waveform draws again reads `wave`).
@@ -7431,26 +7643,43 @@ proc wviewer::held_keys {token} {
 # waveforms and counts the rest. An expression that could not be computed
 # again was told of by the load (wviewer::expr_remake's sentence) and gets no
 # second line. -> how many waveforms the viewer's own line names.
-proc wviewer::undrawn_say {token dead rf type} {
+proc wviewer::undrawn_say {token dead rf type {exprs 0}} {
   set rest $dead
   if {[info commands ::ase::ui::reload_undrawn] ne {}} {
-    catch {set rest [::ase::ui::reload_undrawn $token $type $dead]}
+    catch {set rest [::ase::ui::reload_undrawn $token $type $dead $exprs]}
   }
   set whos {}
+  set exw {}
   foreach d $rest {
-    if {[lindex $d 3]} { continue }
+    # (issue 2064: `exprs` 1 at a door whose load did not speak of the
+    # expressions: they get one line of their own, with their own cause)
+    if {[lindex $d 3]} {
+      if {$exprs} { lappend exw "'[lindex $d 2]'" }
+      continue
+    }
     lappend whos "'[lindex $d 2]'"
   }
   set n [llength $whos]
-  if {!$n} { return 0 }
-  set many [expr {$n > 1}]
-  if {$n > 5} {
-    set whos "[join [lrange $whos 0 3] {, }] and [expr {$n - 4}] more"
-  } else {
-    set whos [join $whos {, }]
+  if {$n} {
+    set many [expr {$n > 1}]
+    if {$n > 5} {
+      set whos "[join [lrange $whos 0 3] {, }] and [expr {$n - 4}] more"
+    } else {
+      set whos [join $whos {, }]
+    }
+    wviewer::echo "wviewer: [expr {$many ? {traces} : {trace}}] $whos [expr {$many ? {have} : {has}}] no curve: [wviewer::db_label $rf $type] holds no such [expr {$many ? {signals} : {signal}}]; [expr {$many ? {they draw} : {it draws}}] again when the viewer shows a result that holds [expr {$many ? {them} : {it}}]" error
   }
-  wviewer::echo "wviewer: [expr {$many ? {traces} : {trace}}] $whos [expr {$many ? {have} : {has}}] no curve: [wviewer::db_label $rf $type] holds no such [expr {$many ? {signals} : {signal}}]; [expr {$many ? {they draw} : {it draws}}] again when the viewer shows a result that holds [expr {$many ? {them} : {it}}]" error
-  return $n
+  set m [llength $exw]
+  if {$m} {
+    set many [expr {$m > 1}]
+    if {$m > 5} {
+      set exw "[join [lrange $exw 0 3] {, }] and [expr {$m - 4}] more"
+    } else {
+      set exw [join $exw {, }]
+    }
+    wviewer::echo "wviewer: [expr {$many ? {traces} : {trace}}] $exw [expr {$many ? {have} : {has}}] no curve: an expression is not computed again on a file typed in the viewer's bar; Ctrl-R computes [expr {$many ? {them} : {it}}] when the result it reads is of the analysis [expr {$many ? {they were} : {it was}}] computed on" error
+  }
+  return [expr {$n + $m}]
 }
 proc wviewer::plural_traces {n} {
   return "$n [expr {$n == 1 ? {trace} : {traces}}]"
@@ -9679,6 +9908,27 @@ proc wviewer::expr_an_word {type} {
   return $w
 }
 
+# issue 2063: THE NAME A SENTENCE CALLS THE RESULT READ FROM `path` BY: a
+# result saved in ASE-L by the name it was saved under, as the reload's line
+# and the Select form's list name it (wviewer::db_label's rule for a saved
+# result); any other results file by its file name. The file inside a saved
+# result bears the name of the last run's file, and the lines of one reload
+# named one result twice: `tranres` and `test_ac_ase.raw`. No Tk.
+proc wviewer::result_name {path} {
+  if {$path eq {}} { return {} }
+  set kr {}
+  catch {set kr [lindex [wviewer::held_find $path] 1]}
+  if {[wviewer::dget $kr saved {}] ne {}} { return [dict get $kr saved] }
+  if {[info commands ::ase::saved_name_of] ne {}} {
+    set sp $path
+    if {[wviewer::dget $kr path {}] ne {}} { set sp [dict get $kr path] }
+    set sn {}
+    catch {set sn [::ase::saved_name_of $sp]}
+    if {$sn ne {}} { return $sn }
+  }
+  return [file tail $path]
+}
+
 # The sentence for a trace that was left with no vector. `label` is the name
 # the trace is shown under, `b` the analysis the viewer shows and `c` its
 # file. One `kind { return ... }` per line; `a` is, by kind:
@@ -9691,6 +9941,8 @@ proc wviewer::expr_an_word {type} {
 # Only `missing` tells the user to save something and run again: that cure is
 # for a net or a current a run can save, and for nothing else.
 proc wviewer::expr_lost_msg {kind label a b c} {
+  # issue 2063: the result is named as the reload's own line names it
+  set c [wviewer::result_name $c]
   set n [llength $a]
   set many [expr {$n > 1}]
   set names [lindex $a 0]
@@ -9699,10 +9951,10 @@ proc wviewer::expr_lost_msg {kind label a b c} {
   foreach x $a { lappend q "'$x'" }
   set quoted [lindex $q 0]
   if {$many} { set quoted "[join [lrange $q 0 end-1] {, }] and [lindex $q end]" }
-  set shows "the results the viewer now shows (the [wviewer::expr_an_word $b] analysis of [file tail $c])"
+  set shows "the results the viewer now shows (the [wviewer::expr_an_word $b] analysis of $c)"
   switch -exact -- $kind {
     missing { return "wviewer: trace '$label' is empty: $names [expr {$many ? {are} : {is}}] not in $shows; save [expr {$many ? {them} : {it}}] in ASE-L (Outputs > To Be Saved) and run again, and the trace draws again" }
-    analysis { return "wviewer: trace '$label' is empty: it was computed on the [wviewer::expr_an_word $a] analysis and the viewer now shows the [wviewer::expr_an_word $b] analysis of [file tail $c]; it draws again when the viewer shows the [wviewer::expr_an_word $a] analysis" }
+    analysis { return "wviewer: trace '$label' is empty: it was computed on the [wviewer::expr_an_word $a] analysis and the viewer now shows the [wviewer::expr_an_word $b] analysis of $c; it draws again when the viewer shows the [wviewer::expr_an_word $a] analysis" }
     trace { return "wviewer: trace '$label' is empty: it is computed from [expr {$many ? {traces} : {trace}}] $quoted, which [expr {$many ? {are} : {is}}] empty; it draws again when [expr {$many ? {those traces do} : {that trace does}}]" }
     unknown { return "wviewer: trace '$label' is empty: $names [expr {$many ? {are} : {is}}] neither in $shows nor [expr {$many ? {traces} : {a trace}}] of this viewer; if [expr {$many ? {they are nets, save them} : {it is a net, save it}}] in ASE-L (Outputs > To Be Saved) and run again, and if [expr {$many ? {they were traces, plot those traces} : {it was a trace, plot that trace}}] again" }
     ambiguous { return "wviewer: trace '$label' is empty: $names [expr {$many ? {each answer} : {answers}}] to two vectors of $shows that differ only in letter case; plot the trace again with the exact spelling of one" }
@@ -10212,7 +10464,7 @@ proc wviewer::regenerate {token {keep {}}} {
     set gi_ 0
     foreach G_ $gs {
       lassign [lindex $rects_ $gi_] rx1_ ry1_ rx2_ ry2_
-      # issue 2020: the names of this strip's expression waveforms as the
+      # issue 2020, issue 2066: the names of this strip's waveforms as the
       # legend's line has room for them (on the rect only, never in the model)
       catch {set G_ [wviewer::legend_fit $G_ [wviewer::strip_px $wp $rx1_ $rx2_ $vx1 $vx2] \
                        [expr {[lindex $fonts_ $gi_] * $sc_}]]}
@@ -10537,6 +10789,8 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
     # names follow what this load left loaded
     catch {wviewer::hist_after_load $token $let $dropall}
     catch {wviewer::expr_remake $token $leave 0 $quiet}
+    # issue 2065: a result of one point draws no curve, and that is said
+    catch {wviewer::one_point_say $token}
   } else {
     set same 0
     catch {unset attached($token)}
@@ -19845,6 +20099,12 @@ proc wviewer::rawbar_load {token path} {
   # analysis in view, unless the user had set their kind: the one rule
   # (wviewer::follow_moved), asked when a waveform showed another analysis
   catch {wviewer::follow_moved $token $was1987}
+  # issue 2065: a file of one point draws no curve, and that is said; issue
+  # 2064: and what follows the file and has no curve on it, as at the reload
+  catch {
+    if {[wviewer::switch_ctx $token]} { wviewer::one_point_say $token }
+  }
+  catch {wviewer::door_undrawn $token $path {} 1 0 1}
   # $path, NOT the engine's spelling: the Location bar echoes what the user
   # typed and the replay log replays the gesture, not its resolution (R501c).
   wviewer::rawbar_sync $token $path
