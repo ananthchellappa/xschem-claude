@@ -340,7 +340,7 @@ exit 0}]
             file attributes $S1 -permissions 0755
             check "R6 RE-RUN POINT, the point's own folder cannot be written (issue 1968's point that does not start), the product's own re-run: at its start the way-home words stood on the line above the table and over the status bar; after it the line over the status bar says why the point did not start, with the cure, and nothing of the way-home words; the line above the table says the same behind the short form of the way-home words (issue 2018), and nothing of the point being run again; the status is the table's (a point that did not start reads as failed): Error on red; the window is on the bench with the edit and its `*`" \
                 [list $r $rc [expr {[dict exists $res status] ? [dict get $res status] : $res}] [string match $WAYHOME [lindex $::during 4]] [lindex $::during 1] \
-                    [regexp {run again} $tl6] [string match "ase: point shard-0001 of the campaign did not start: the run directory * cannot be written: make it writable, or set another in *" $l6] \
+                    [regexp {run again} $tl6] [string match "ase: point shard-0001 of the campaign did not start: the point's folder * cannot be written: make it writable" $l6] \
                     [parts $l6] [expr {$tl6 eq "$HOMEWORDS $l6"}] \
                     [$::gtop.status.stat cget -text] [$::gtop.status.stat cget -background] [at] [has RD] [xschem get modified]] \
                 {1 0 done 1 {1 1 1} 0 1 {0 0 0} 1 {Status: Error} red {0 bench.sch} 0 1}

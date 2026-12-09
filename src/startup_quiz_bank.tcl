@@ -4838,14 +4838,16 @@ startup_quiz::add rerun-point-empty-folder-names-cure {
        {Nothing; the point is run in a temporary folder instead}
        {That the whole campaign must be run again}}
   ok  0
-  why {The point is filed as one that did not start, with the sentence a read-only folder
-       that holds the point's files gets: make the folder writable, or set another run
-       directory in Setup > Run Directory. Press Re-run Point again after the cure and
-       the point runs. Run Campaign over such a folder files that point the same way and
-       goes on to the next.}
+  why {The point is filed as one that did not start, with the sentence of a point's own
+       folder: the point's folder ... cannot be written: make it writable. That is the
+       one cure it names (another run directory would start a new table that holds this
+       point alone). Press Re-run Point again after the cure and the point runs. Run
+       Campaign over such a folder files that point the same way and goes on.}
   proof {[P_body ::ase::campaign_step {ase::rundir_write_why $sst $werr $nlpath}]
          && [P_body ::ase::campaign_step {started 0}]
-         && [P_body ::ase::rundir_write_why {cannot be written: make it writable}]}
+         && [P_body ::ase::rundir_write_why {cannot be written: make it writable}]
+         && [P_body ::ase::rundir_write_why {the point's folder}]
+         && [P_body ::ase::rundir_write_why {ase::campaign_get $state point}]}
 }
 startup_quiz::add rerun-point-no-start-names-the-bench {
   type mc  kind howto  topic {ASE-L Re-run Point}
@@ -4880,6 +4882,44 @@ startup_quiz::add rerun-point-keeps-rows-after-new-measurement {
   proof {[P_proc ::ase::campaign_index_same_points]
          && [P_body ::ase::campaign_index_exits {ase::campaign_index_same_points $sim $state $hdr}]
          && [P_body ::ase::campaign_index_unstarted {ase::campaign_index_same_points $sim $state $hdr}]}
+}
+
+# Issues 2055 and 2056: an axis of any name, and a measurement's name given to another thing.
+startup_quiz::add campaign-axis-may-be-called-exit {
+  type tf  kind myth  topic {Campaign table}
+  q   {A campaign of ASE-L cannot sweep a design variable whose name is also a column of
+       its results table, such as exit: Re-run Point is then refused.}
+  ok  false
+  why {An axis may carry any name the bench has. The table's own columns are found by
+       their place (the point's name, the axes, exit, raw, then the measurements), not by
+       the first column of that name, so a variable called exit is an axis like any
+       other: Campaign Results counts its points, and Re-run Point runs the row you
+       selected and keeps the others.}
+  proof {[P_proc ::ase::campaign_index_exit_col]
+         && [P_body ::ase::campaign_rerun_other {ase::campaign_index_exit_col $hdr $na}]
+         && [P_body ::ase::campaign_index_same_points {ase::campaign_index_exit_col $hdr $na}]}
+}
+startup_quiz::add campaign-value-only-under-its-own-meaning {
+  type mc  kind howto  topic {Campaign table}
+  q   {A campaign ran with the measurement vavg. You change what vavg measures (or rename
+       it and give its name to a new measurement), select one row of Campaign Results and
+       press Re-run Point. What do the other rows show under vavg?}
+  a   {{A dash (-), until their own point is run again}
+       {The value their run took under that name, beside the new meaning}
+       {The new measurement, worked out from their kept results files}
+       {Nothing: the rows are removed from the table}}
+  ok  0
+  why {A value stands under a name only when the name means what it meant when the point
+       ran: each point's folder keeps the definitions it ran with (measurements.defs). A
+       row whose point ran under another definition reads - there, also under a
+       measurement made of the changed one; the Command window says how many rows. Press
+       Re-run Point on such a row, or Run Campaign. A campaign run before this was kept
+       reads as it did.}
+  proof {[P_proc ::ase::campaign_point_defs]
+         && [P_body ::ase::campaign_index_row {ase::campaign_point_def_how $defs $r $mrows}]
+         && [P_body ::ase::campaign_rerun {ase::campaign_changed_line $k}]
+         && [P_body ::ase::campaign_step {ase::campaign_point_defs_write $state $idx}]
+         && [P_body ::ase::campaign_point_defs_name {measurements.defs}]}
 }
 
 # Issue 1966: the Campaign form's buttons, a box above the form, the close button.

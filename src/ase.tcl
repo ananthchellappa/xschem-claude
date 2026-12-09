@@ -20969,7 +20969,21 @@ proc ase::rundir_write_why {state err {path {}}} {
   if {$rd eq {}} { catch {set rd [ase::rundir_default_preview]} }
   if {$rd eq {}} { return $err }
   set rd [file normalize $rd]
-  set cure "or set another in Setup > Run Directory\u2026"
+  set cure ", or set another in Setup > Run Directory\u2026"
+  set what "the run directory"
+  ## ISSUE 2057: THE FOLDER OF ONE POINT OF A CAMPAIGN HAS A SENTENCE OF ITS OWN. A
+  ## point runs in a folder of its own inside the campaign's, and the state it
+  ## runs with names that folder as its run directory (ase::campaign_shard_state),
+  ## so the sentence called it "the run directory" and named a second cure, "or
+  ## set another in Setup > Run Directory...": that is the SESSION's run
+  ## directory, and followed for one point it made a new table in the other
+  ## folder that held this point alone. For a point (its state carries the
+  ## point: ase::campaign_get) the folder is called the point's, and the one
+  ## cure named is the one that makes this point run. The session's own run
+  ## directory keeps both cures.
+  set ispt 0
+  catch {set ispt [llength [ase::campaign_get $state point]]}
+  if {$ispt} { set cure {} ; set what "the point's folder" }
   set why {}
   if {![file isdirectory $rd]} {
     ## not there: the nearest thing over it that is
@@ -20981,26 +20995,26 @@ proc ase::rundir_write_why {state err {path {}}} {
     }
     if {[file exists $d] && ![file isdirectory $d]} {
       if {$d eq $rd} {
-        set why "ase: the run directory $rd is a file and not a folder: remove or\
- rename that file, $cure"
+        set why "ase: $what $rd is a file and not a folder: remove or\
+ rename that file$cure"
       } else {
-        set why "ase: the run directory $rd cannot be made, because $d is a file and not\
- a folder: remove or rename that file, $cure"
+        set why "ase: $what $rd cannot be made, because $d is a file and not\
+ a folder: remove or rename that file$cure"
       }
     } elseif {[file isdirectory $d] && ![file writable $d]} {
-      set why "ase: the run directory $rd is not there and cannot be made, because $d\
- cannot be written: make that folder writable, $cure"
+      set why "ase: $what $rd is not there and cannot be made, because $d\
+ cannot be written: make that folder writable$cure"
     } elseif {![catch {file readlink $rd} to]} {
       ## issue 2016: a link that leads nowhere stands where the folder should be
       ## (a disk that is not mounted reads like this): no folder can be made there
-      set why "ase: the run directory $rd is a link to $to, which is not there: make\
- that folder or remove the link, $cure"
+      set why "ase: $what $rd is a link to $to, which is not there: make\
+ that folder or remove the link$cure"
     }
   } elseif {![file writable $rd]} {
-    set why "ase: the run directory $rd cannot be written: make it writable, $cure"
+    set why "ase: $what $rd cannot be written: make it writable$cure"
   } elseif {$path ne {} && [file exists $path] && ![file writable $path]} {
     set why "ase: $path cannot be written, the file is read-only: make it writable or\
- delete it, $cure"
+ delete it$cure"
   }
   if {$why eq {}} { return $err }
   set rundir_said $why
@@ -33009,6 +33023,260 @@ proc ase::campaign_seed_notes {{sim {}}} {
 # built from the ODOMETER, not from the directory listing, and a point that never
 # ran carries `-` in `exit` and in `raw` -- which is a visible answer, where a
 # missing row is not an answer at all.
+# ISSUE 2056: WHAT A POINT'S MEASUREMENTS MEANT WHEN IT RAN, KEPT IN ITS FOLDER.
+# The table and a point's measurement file hold names, and a name can be given
+# to another thing after the campaign ran (a measurement renamed and a new one
+# given its name; a definition changed under its name). `Re-run Point` builds
+# every other row from that row's own folder, so such a row showed the value
+# its run took under the name, beside the new meaning, and nothing marked it.
+# So a point's folder holds, beside its measurement file, the definitions the
+# point was run with: the file `measurements.defs`, written when the point's
+# simulator has been started (ase::campaign_step) and read when a row is built
+# (ase::campaign_index_row). Its text is one comment line, then one line per
+# enabled measurement: the name, then the definition as one Tcl word (the whole
+# text behind the comment line reads as a Tcl list of names and definitions).
+# A DEFINITION is the measurement's row without its name and its `enabled`
+# switch, without the keys that hold nothing, the keys in order
+# (ase::campaign_meas_def): what the row says is measured, not how it is called.
+proc ase::campaign_meas_def {row} {
+  set out {}
+  if {[catch {dict size $row}]} { return [list _ $row] }
+  foreach k [lsort [dict keys $row]] {
+    if {$k eq {name} || $k eq {enabled}} { continue }
+    set v [string trim [dict get $row $k]]
+    if {$v eq {}} { continue }
+    lappend out $k $v
+  }
+  return $out
+}
+proc ase::campaign_point_defs_name {} { return measurements.defs }
+proc ase::campaign_point_defs_text {state} {
+  set out [list "# ASE-L: the measurements this point was run with, a name and its definition per line"]
+  foreach r [ase::meas_rows $state] {
+    if {![ase::meas_enabled $r]} { continue }
+    lappend out [list [string tolower [ase::meas_name $r]] [ase::campaign_meas_def $r]]
+  }
+  return "[join $out \n]\n"
+}
+# Written into the folder of point `idx`; 1 when it was written. No folder is
+# made: it is the one the point's simulator was just started in. A definitions
+# file that cannot be opened for writing (made read-only by hand) is removed
+# and written anew: left as it was it would say an earlier run's definitions
+# beside this run's values.
+proc ase::campaign_point_defs_write {state idx} {
+  set p [file join [ase::campaign_shard_dir $state $idx] [ase::campaign_point_defs_name]]
+  set text [ase::campaign_point_defs_text $state]
+  if {[catch {set f [open $p w]}]} {
+    file delete -- $p
+    set f [open $p w]
+  }
+  puts -nonewline $f $text
+  close $f
+  return 1
+}
+# The definitions the folder of point `idx` holds, as a dict from a name (folded
+# as the measurement file folds it) to its definition; the word `none` for a
+# folder with no such file (a point run before the record was kept, or by a
+# build that does not keep it), the word `unread` for a file that is there and
+# cannot be read as it was written.
+proc ase::campaign_point_defs {state idx} {
+  set p [file join [ase::campaign_shard_dir $state $idx] [ase::campaign_point_defs_name]]
+  if {![file isfile $p]} { return none }
+  set f {}
+  if {[catch {open $p r} f]} { return unread }
+  set text [read $f]
+  catch {close $f}
+  set nl [string first "\n" $text]
+  if {[string index $text 0] ne {#} || $nl < 0} { return unread }
+  set body [string range $text [expr {$nl + 1}] end]
+  set out [dict create]
+  if {[catch {
+    if {[llength $body] % 2} { error shape }
+    ## the first row of a name is the one the simulator ran (ase::meas_verdict
+    ## refuses a second row of the same name), so the first definition is kept
+    foreach {nm def} $body { if {![dict exists $out $nm]} { dict set out $nm $def } }
+  }]} { return unread }
+  return $out
+}
+# HOW THE RECORD `defs` OF A POINT'S FOLDER (ase::campaign_point_defs) STANDS TO
+# THE MEASUREMENT `row`, one of today's measurements `rows`, for the simulator
+# `sim` (its adapter says which kinds are producers and which resample):
+#   same     the record holds the row's name with the row's definition, every
+#            measurement the row names is `same` too, and for a producer row
+#            the Resample rows in front of it are those of the record
+#   changed  the record holds the name with another definition, or the row
+#            names a measurement that is not `same` (or is no longer there),
+#            or the Resample rows in front of a producer row are others
+#   absent   the record does not hold the name: the point's run never took it
+#   none     the folder holds no record: nobody knows what its values meant,
+#            and the cell is read as it was before the record was kept
+#   unread   the record does not read as it was written
+# A cell is shown for `same` and for `none` (ase::campaign_index_row).
+# A ROW NAMES ANOTHER MEASUREMENT when a word of its definition is that
+# measurement's name (ase::campaign_meas_def_words): `c = 2*a`, Kind
+# `Expression over other measurements`; a row `on` a spectrum; a `Find ...
+# when` over the vector of another measurement. Its own text does not change
+# when the measurement it is made of is given another meaning, and its
+# earlier value stood beside the `-` of that one.
+# A PRODUCER ROW READS WHAT THE RESAMPLE ROWS IN FRONT OF IT SET (the adapter's
+# block sends every producer behind a `Resample onto a uniform time grid` row
+# to the resampled data): it names none of them, and a Resample row put in
+# front of a spectrum, taken away, changed or moved behind it changed every
+# figure of the spectrum and of the rows on it while the rows not run again
+# kept theirs. The rows on a producer follow it by its name.
+# ALL OF TODAY'S MEASUREMENTS ARE JUDGED AGAINST ONE RECORD ONCE
+# (ase::campaign_point_def_table) and the answer is remembered by the text of
+# the record and of the rows: the table of a campaign asks for every cell of
+# every point, and a judgement made anew for each cell, through every chain of
+# names again, cost seconds for a few dozen measurements made of each other.
+namespace eval ase { variable campaign_def_memo [dict create] ; variable campaign_def_judged 0 }
+proc ase::campaign_point_def_how {defs row rows {sim {}}} {
+  if {$defs eq {none} || $defs eq {unread}} { return $defs }
+  if {$sim eq {}} { set sim [ase::default_simulator] }
+  set k [string tolower [ase::meas_name $row]]
+  if {![dict exists $defs $k]} { return absent }
+  set t [ase::campaign_point_def_table $defs $rows $sim]
+  set d [ase::campaign_meas_def $row]
+  if {[dict exists $t today $k] && [dict get $t today $k] eq $d} {
+    return [expr {[dict exists $t bad $k] ? {changed} : {same}}]
+  }
+  ## a second row of a name, or a row that is switched off: its own text against
+  ## the record, then what it names
+  if {[dict get $defs $k] ne $d} { return changed }
+  foreach x [ase::campaign_meas_def_words $d] {
+    if {$x ne $k && [dict exists $t bad $x]} { return changed }
+  }
+  return same
+}
+# 1 when the record holds the row's name with the row's own text: a row that is
+# `changed` all the same is so by what it is made of, or by what stands in
+# front of it.
+proc ase::campaign_point_def_made {defs row} {
+  if {$defs eq {none} || $defs eq {unread}} { return 0 }
+  set k [string tolower [ase::meas_name $row]]
+  return [expr {[dict exists $defs $k] && [dict get $defs $k] eq [ase::campaign_meas_def $row] ? 1 : 0}]
+}
+# THE WORDS OF A DEFINITION AMONG WHICH ANOTHER MEASUREMENT'S NAME IS LOOKED FOR:
+# the words (letters, digits, underscores, in lower case) of every field but
+# the row's Kind, Analysis and handle (a measurement called `max` or `tran1` is
+# not named by a row of that kind or analysis), read from the fields' text
+# joined by a blank (the text of a Tcl list writes a tab or a newline behind a
+# brace as `\t`, `\n`, and the letter joined the name behind it). NOTHING ELSE
+# IS LEFT OUT, and a name inside `v(...)` or `i(...)` counts: the simulator
+# reads `v(x)` as the vector called `x`, and a measurement's result is one, so
+# `d = 2*v(a)` behind a measurement `a` is made of that measurement (left out,
+# such a row kept twice the old meaning of `a`). A net called like a measurement
+# is followed too: a `-` too many is safe and a figure too many is not.
+proc ase::campaign_meas_def_words {def} {
+  set vals {}
+  foreach {k v} $def { if {$k ni {kind analysis id}} { lappend vals $v } }
+  set text [join $vals { }]
+  return [lsort -unique [split [string tolower [string trim [regsub -all {[^A-Za-z0-9_]+} $text { }]]]]]
+}
+# The adapter's word on a definition's Kind: a producer row (it reads the source
+# the Resample rows set), and a row that resamples (the adapter's proc
+# `postproc_resamples`, beside its `meas_kinds`). 0 where an adapter says nothing.
+proc ase::campaign_def_kind_is {sim def what} {
+  set kind {}
+  catch {set kind [string trim [dict get $def kind]]}
+  if {$kind eq {}} { return 0 }
+  set r 0
+  catch {
+    if {$what eq {producer}} {
+      set r [expr {[ase::meas_kind_form $sim $kind] eq {producer}}]
+    } else {
+      set p [namespace qualifiers [ase::backend_hook $sim meas_kinds]]::postproc_resamples
+      if {[llength [info commands $p]]} { set r [$p $kind] }
+    }
+  }
+  return [expr {$r ? 1 : 0}]
+}
+# Today's measurements against one record, each judged once: `today` (a name to
+# the definition of its first enabled row) and `bad` (the names that are not
+# `same`: by their own text, by the Resample rows in front of a producer, gone
+# from today's, or naming a bad one). Remembered by its arguments' text.
+proc ase::campaign_point_def_table {defs rows sim} {
+  variable campaign_def_memo
+  variable campaign_def_judged
+  set key [list $defs $rows $sim]
+  if {[dict exists $campaign_def_memo $key]} { return [dict get $campaign_def_memo $key] }
+  set today [dict create] ; set tfront [dict create] ; set front {}
+  foreach r $rows {
+    if {![ase::meas_enabled $r]} { continue }
+    set n [string tolower [ase::meas_name $r]]
+    if {$n eq {} || [dict exists $today $n]} { continue }
+    set d [ase::campaign_meas_def $r]
+    dict set today $n $d
+    dict set tfront $n $front
+    if {[ase::campaign_def_kind_is $sim $d resamples]} { lappend front [list $n $d] }
+  }
+  set rfront [dict create] ; set front {}
+  dict for {n d} $defs {
+    dict set rfront $n $front
+    if {[ase::campaign_def_kind_is $sim $d resamples]} { lappend front [list $n $d] }
+  }
+  set all [lsort -unique [concat [dict keys $defs] [dict keys $today]]]
+  set bad [dict create] ; set names [dict create]
+  foreach x $all { if {![dict exists $today $x]} { dict set bad $x 1 } }
+  dict for {n d} $today {
+    incr campaign_def_judged
+    if {![dict exists $defs $n] || [dict get $defs $n] ne $d ||
+        ([ase::campaign_def_kind_is $sim $d producer] && [dict get $rfront $n] ne [dict get $tfront $n])} {
+      dict set bad $n 1
+      continue
+    }
+    set w [ase::campaign_meas_def_words $d]
+    set nm {}
+    foreach x $all { if {$x ne $n && [lsearch -exact -sorted $w $x] >= 0} { lappend nm $x } }
+    if {[llength $nm]} { dict set names $n $nm }
+  }
+  set more 1
+  while {$more} {
+    set more 0
+    dict for {n nm} $names {
+      if {[dict exists $bad $n]} { continue }
+      foreach x $nm { if {[dict exists $bad $x]} { dict set bad $n 1 ; set more 1 ; break } }
+    }
+  }
+  set t [dict create today $today bad $bad]
+  if {[dict size $campaign_def_memo] >= 64} { set campaign_def_memo [dict create] }
+  dict set campaign_def_memo $key $t
+  return $t
+}
+# What `Re-run Point` says when cells of `k` other points read `-` because a
+# definition is no longer the one those points ran with; `made`: one of those
+# cells is of a measurement whose own text is the record's (it is made of a
+# changed one, or stands behind other Resample rows).
+proc ase::campaign_changed_line {k {made 1}} {
+  set m [expr {$made ? { (and under one made of it)} : {}}]
+  if {$k == 1} {
+    return "ase: 1 other point of the campaign ran before a measurement's definition changed, so its cells\
+ under that measurement$m read - in the table: press Re-run Point on that row, or\
+ Run Campaign"
+  }
+  return "ase: $k other points of the campaign ran before a measurement's definition changed, so their cells\
+ under that measurement$m read - in the table: press Re-run Point on those rows, or\
+ Run Campaign"
+}
+# The rows of a table's text `was` by point name, when its header is, whole,
+# the one this campaign writes now; else an empty dict.
+proc ase::campaign_index_rows_was {sim state was} {
+  set hdr {}
+  foreach c [ase::campaign_index_header $sim $state] { lappend hdr [ase::campaign_index_cell $c] }
+  set out [dict create]
+  set first 1
+  foreach l [split [string trimright $was "\n"] "\n"] {
+    if {[string index $l 0] eq {#}} { continue }
+    set c [split $l \t]
+    if {$first} {
+      if {$c ne $hdr} { return [dict create] }
+      set first 0
+      continue
+    }
+    dict set out [lindex $c 0] $c
+  }
+  return $out
+}
 proc ase::campaign_index_header {sim state} {
   set cols [list shard]
   foreach a [ase::campaign_axes $state] { lappend cols [ase::campaign_axis_label $a] }
@@ -33057,10 +33325,22 @@ proc ase::campaign_index_row {sim state idx exitcode {started 1}} {
     }
   }
   lappend row $rawrel
-  foreach r [ase::meas_rows $state] {
+  ## ISSUE 2056: A VALUE STANDS UNDER A NAME ONLY WHEN THE NAME MEANS WHAT IT MEANT
+  ## WHEN THE POINT RAN (ase::campaign_point_defs: the definitions the point's
+  ## folder holds). A measurement renamed and its name given to another, or
+  ## redefined under its name, showed the earlier value under the new meaning in
+  ## every row that was not run again; so did a measurement made of another
+  ## (ase::campaign_point_def_how). A FOLDER THAT HOLDS NO RECORD (a point run
+  ## before the record was kept) IS READ AS IT WAS BEFORE: nobody knows what its
+  ## values meant, and a `-` for that took every other row's figures out of the
+  ## table's file at the first `Re-run Point` of an old campaign.
+  set defs unread
+  if {$sst ne {}} { catch {set defs [ase::campaign_point_defs $state $idx]} }
+  set mrows [ase::meas_rows $state]
+  foreach r $mrows {
     if {![ase::meas_enabled $r]} { continue }
     set v -
-    if {$sst ne {}} {
+    if {$sst ne {} && [ase::campaign_point_def_how $defs $r $mrows $sim] in {same none}} {
       catch {
         set got [ase::meas_result $sim $sst [ase::meas_name $r]]
         if {$got ne {}} { set v $got }
@@ -33077,6 +33357,28 @@ proc ase::campaign_index_row {sim state idx exitcode {started 1}} {
 # its right and nothing downstream can tell.
 proc ase::campaign_index_cell {v} {
   return [string map [list \t { } \n { } \r { }] $v]
+}
+# ISSUE 2055: THE PLACE OF THE `exit` COLUMN IN AN INDEX HEADER, OR -1. The readers
+# of the table looked for the first column called `exit`, and an axis may carry
+# any name the bench has: over a campaign whose axis variable is called `exit`
+# they took the axis column for the exit codes (`Re-run Point` was refused with
+# `the campaign's table was run with = at its point 1 and the campaign has =1
+# there now`, a stop wrote `-` over the axis value of the stopped point). The
+# header is `shard`, one column per axis, `exit`, `raw`, then the measurements
+# (ase::campaign_index_header): with `naxes`, how many axes the campaign of the
+# asker has, the column is the one behind them when the header reads `exit raw`
+# there; else, and for a reader with no campaign at hand, it is the first `exit`
+# that `raw` follows (what ase::ui::campres_exit_col reads too).
+proc ase::campaign_index_exit_col {hdr {naxes {}}} {
+  if {[string is integer -strict $naxes]} {
+    set i [expr {$naxes + 1}]
+    if {[lindex $hdr $i] eq {exit} && [lindex $hdr [expr {$i + 1}]] eq {raw}} { return $i }
+  }
+  set n [llength $hdr]
+  for {set i 1} {$i < $n - 1} {incr i} {
+    if {[lindex $hdr $i] eq {exit} && [lindex $hdr [expr {$i + 1}]] eq {raw}} { return $i }
+  }
+  return -1
 }
 proc ase::campaign_index_text {sim state rows {stopped {}}} {
   set out {}
@@ -33104,7 +33406,9 @@ proc ase::campaign_index_stopped_mark {} { return {# stopped while it ran (shown
 # Of the point names `stopped`, those whose row in `rows` has `-` as its exit code.
 proc ase::campaign_index_stopped_of {sim state rows stopped} {
   if {![llength $stopped]} { return {} }
-  set xi [lsearch -exact [ase::campaign_index_header $sim $state] exit]
+  ## issue 2055: by its place, not by the first column of that name
+  set xi [ase::campaign_index_exit_col [ase::campaign_index_header $sim $state] \
+            [llength [ase::campaign_axes $state]]]
   set out {}
   foreach r $rows {
     if {[lsearch -exact $stopped [lindex $r 0]] >= 0 && $xi >= 0 && [lindex $r $xi] eq {-}} {
@@ -33359,7 +33663,7 @@ proc ase::campaign_stop_note {} {
         set c [split $l \t]
         if {!$hdr} {
           set hdr 1
-          set xi [lsearch -exact $c exit]
+          set xi [ase::campaign_index_exit_col $c]   ;# issue 2055
         } elseif {$xi >= 0 && [lsearch -exact $ids [lindex $c 0]] >= 0} {
           set m [lrange $c 0 [expr {$xi - 1}]]
           while {[llength $m] < [llength $c]} { lappend m - }
@@ -33757,6 +34061,16 @@ proc ase::campaign_exit {id} {
 # the re-run was asked with, `{}` for a script's), so that a second session
 # window neither shows nor empties another session's points.
 namespace eval ase { variable campaign_nostart {} }
+# ISSUE 2058: THE REASON AS IT STANDS BEHIND "did not start:" IN THE COMMAND WINDOW.
+# What a point's run raises opens with `ase: ` (every sentence of ASE-L does),
+# and the line that carries it opens with `ase: ` too, so the Command window
+# read `ase: campaign shard-0001 did not start: ase: the run directory ...`.
+# The reason's own `ase: ` is left off there; the record of what did not start
+# (ase::campaign_nostart) keeps the reason as it was raised.
+proc ase::campaign_reason_bare {why} {
+  regsub {^\s*ase:\s+} $why {} why
+  return $why
+}
 proc ase::campaign_nostart {{session {}}} {
   variable campaign_nostart
   if {![dict exists $campaign_nostart $session]} { return {} }
@@ -33805,7 +34119,7 @@ proc ase::campaign_step {sim state netlist_text idx {session {}}} {
     catch {set why [ase::rundir_write_why $sst $werr $nlpath]}
     if {$why eq $werr} { return -options $wopts $werr }
     if {[file isdirectory $dir] && [file writable $dir]} { return -code error $why }
-    ::ase::echo "ase: campaign $tok did not start: $why" error
+    ::ase::echo "ase: campaign $tok did not start: [ase::campaign_reason_bare $why]" error   ;# issue 2058
     variable campaign_nostart
     dict lappend campaign_nostart $session [list $tok $why]
     return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0 started 0]
@@ -33819,12 +34133,15 @@ proc ase::campaign_step {sim state netlist_text idx {session {}}} {
   ## the alternative is losing every point behind the first bad one. The message
   ## is said by `run_deck` itself, per shard, in its own words.
   if {[catch {ase::run_deck $sst $nlpath [list ase::campaign_woke $tok]} id]} {
-    ::ase::echo "ase: campaign $tok did not start: $id" error
+    ::ase::echo "ase: campaign $tok did not start: [ase::campaign_reason_bare $id]" error   ;# issue 2058
     ## issue 1968, the second pass: remembered for the form (ase::campaign_nostart)
     variable campaign_nostart
     dict lappend campaign_nostart $session [list $tok $id]
     return [dict create idx $idx exit -1 dir $dir netlist $nlpath timedout 0 started 0]
   }
+  ## issue 2056: what this point's measurements mean, kept in its folder from the
+  ## moment its simulator is started (the files of its last run are gone by then)
+  catch {ase::campaign_point_defs_write $state $idx}
   ## issue 1946: the campaign under way knows which simulator is this point's
   catch {ase::campaign_live_point $idx $id}
   catch {ase::campaign_supply_told}   ;# issue 1967: what this point's deck said is its window's
@@ -35091,11 +35408,13 @@ proc ase::campaign_export_formats {} { return {tsv csv} }
 # column is read anew from each point's own files (ase::campaign_index_row), so
 # a row that was not run again reads `-` under a measurement its run never took.
 proc ase::campaign_index_same_points {sim state hdr} {
-  set xi [lsearch -exact $hdr exit]
+  ## issue 2055: the column by its place (an axis may be called `exit`)
+  set na [llength [ase::campaign_axes $state]]
+  set xi [ase::campaign_index_exit_col $hdr $na]
   if {$xi < 1} { return 0 }
   set now {}
   foreach c [ase::campaign_index_header $sim $state] { lappend now [ase::campaign_index_cell $c] }
-  if {[lsearch -exact $now exit] != $xi} { return 0 }
+  if {[ase::campaign_index_exit_col $now $na] != $xi} { return 0 }
   return [expr {[lrange $hdr 0 [expr {$xi + 1}]] eq [lrange $now 0 [expr {$xi + 1}]] ? 1 : 0}]
 }
 # The points the index on disk gives as NOT STARTED: an exit code of `-1` and
@@ -35108,7 +35427,7 @@ proc ase::campaign_index_unstarted {sim state} {
   if {[llength $rows] < 2} { return [dict create] }
   set hdr [lindex $rows 0]
   if {![ase::campaign_index_same_points $sim $state $hdr]} { return [dict create] }   ;# issue 2017
-  set xi [lsearch -exact $hdr exit]
+  set xi [ase::campaign_index_exit_col $hdr [llength [ase::campaign_axes $state]]]   ;# issue 2055
   if {$xi < 0} { return [dict create] }
   set out [dict create]
   foreach r [lrange $rows 1 end] {
@@ -35123,7 +35442,7 @@ proc ase::campaign_index_exits {sim state} {
   if {[llength $rows] < 2} { return [dict create] }
   set hdr [lindex $rows 0]
   if {![ase::campaign_index_same_points $sim $state $hdr]} { return [dict create] }   ;# issue 2017
-  set xi [lsearch -exact $hdr exit]
+  set xi [ase::campaign_index_exit_col $hdr [llength [ase::campaign_axes $state]]]   ;# issue 2055
   if {$xi < 0} { return [dict create] }
   set out [dict create]
   foreach r [lrange $rows 1 end] {
@@ -35177,7 +35496,7 @@ proc ase::campaign_rerun_undash {state idx pre} {
     if {[string index $l 0] eq {#}} { continue }
     set c [split $l \t]
     if {$xi < 0} {
-      set xi [lsearch -exact $c exit]
+      set xi [ase::campaign_index_exit_col $c [llength [ase::campaign_axes $state]]]   ;# issue 2055
       if {$xi < 0} { break }
       continue
     }
@@ -35225,12 +35544,15 @@ proc ase::campaign_rerun_other {sim state} {
   set rows [ase::campaign_index_read $state]
   if {[llength $rows] < 2} { return {} }
   set hdr [lindex $rows 0]
-  set xi [lsearch -exact $hdr exit]
+  ## issue 2055: the columns by their place: an axis called `exit` was read as the
+  ## exit codes, and the table's axes then read as none
+  set na [llength [ase::campaign_axes $state]]
+  set xi [ase::campaign_index_exit_col $hdr $na]
   if {$xi < 1} { return {} }
   set was [lrange $hdr 1 [expr {$xi - 1}]]
   set nh [ase::campaign_index_header $sim $state]
   set now {}
-  foreach c [lrange $nh 1 [expr {[lsearch -exact $nh exit] - 1}]] { lappend now [ase::campaign_index_cell $c] }
+  foreach c [lrange $nh 1 $na] { lappend now [ase::campaign_index_cell $c] }
   if {$was ne $now} { return [list axes $was $now] }
   set pts [ase::campaign_points $state]
   set i 0
@@ -35368,9 +35690,19 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   } else {
     dict set old [ase::campaign_shard_id $idx] [dict get $r exit]
   }
+  ## ISSUE 2056: A PRESS THAT STARTED NOTHING LEAVES THE OTHER ROWS AS THE TABLE'S
+  ## FILE HELD THEM (the text read before the press: ase::campaign_rerun_dash),
+  ## when that table has this campaign's columns: nothing ran, so nothing of
+  ## another point is judged anew. The point's own row is the one of a point
+  ## that did not start.
+  set kept [dict create]
+  if {![ase::campaign_step_started $r] && [llength $pre]} {
+    catch {set kept [ase::campaign_index_rows_was $sim $state [lindex $pre 0]]}
+  }
   set rows {}
   for {set i 0} {$i < $n} {incr i} {
     set sid [ase::campaign_shard_id $i]
+    if {$i != $idx && [dict exists $kept $sid]} { lappend rows [dict get $kept $sid] ; continue }
     set ec {}
     if {[dict exists $old $sid]} { set ec [dict get $old $sid] }
     ## issue 1939, the second pass: the point just run says itself whether it
@@ -35382,6 +35714,36 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   ## issue 1946: the points a stop interrupted stay named, but for the one run
   ## again now (ase::campaign_index_text keeps a name only beside a `-`)
   ase::campaign_index_write $sim $state $rows $stp
+  ## ISSUE 2056: ONE SENTENCE FOR THE PRESS when cells of the OTHER rows read `-`
+  ## because a definition is no longer the one their points ran with: how many
+  ## points, the cause, the cure. Counted over the rows as they were written (a
+  ## point that ran, a `-` under a measurement its record holds otherwise), so
+  ## nothing is said of a table with no such cell, of a folder with no record,
+  ## or of a new column.
+  catch {
+    set mrows [ase::meas_rows $state]
+    set mi [expr {[llength [ase::campaign_axes $state]] + 3}]
+    set k 0
+    set made 0
+    for {set i 0} {$i < $n} {incr i} {
+      set row [lindex $rows $i]
+      set x [lindex $row [expr {$mi - 2}]]
+      if {$i == $idx || $x eq {-} || $x eq {} || ($x eq {-1} && [lindex $row [expr {$mi - 1}]] eq {-})} { continue }
+      set defs [ase::campaign_point_defs $state $i]
+      set j $mi
+      set hit 0
+      foreach mr $mrows {
+        if {![ase::meas_enabled $mr]} { continue }
+        if {[lindex $row $j] eq {-} && [ase::campaign_point_def_how $defs $mr $mrows $sim] eq {changed}} {
+          set hit 1
+          if {[ase::campaign_point_def_made $defs $mr]} { set made 1 }
+        }
+        incr j
+      }
+      incr k $hit
+    }
+    if {$k > 0} { ::ase::echo [ase::campaign_changed_line $k $made] }
+  }
   if {$rstopped} {
     return [dict create status stopped idx $idx exit [dict get $r exit] refusals {} stopped 1]
   }

@@ -1,6 +1,6 @@
 # 2016 — Re-run Point into an empty read-only point folder names the cure
 
-**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-09 fix=taken open=3`
 
 Item K of the ninth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the morning of 2026-12-08
@@ -25,6 +25,10 @@ the code before this change, on a stand-in simulator (the suite below, run on th
    point behind it was run: both rows of a campaign of two read `-`.
 
 ## What it does now
+
+(Since issue 2057, the tenth round, the sentences of a point's folder call it `the point's
+folder` and end with their one cure; `, or set another in Setup > Run Directory…` is said of
+the session's run directory alone. The sentences below are quoted as this issue shipped them.)
 
 The point is filed as one that **did not start**, in the words the seventh round gave a
 read-only point folder that holds its files. Over the status bar and on the line above the
@@ -101,7 +105,8 @@ point as `ase::run_deck`'s refusal is filed (`ase::campaign_nostart`).
 1. **`Run Campaign` no longer ends at such a point.** It files the point as not started and runs
    the others, as it does when the folder holds the point's files. The other way: end the
    campaign there, with the sentence.
-2. **The second cure of the sentence, "or set another in Setup > Run Directory…"**, is the
+2. (Settled on 2026-12-08, built in issue 2057: a point's folder has a sentence of its own that
+   names the one cure.) **The second cure of the sentence, "or set another in Setup > Run Directory…"**, is the
    session's run directory. Followed right after the failure on the suite's bench (another
    folder typed in Setup > Run Directory…, OK, `Re-run Point` pressed again with the row still
    selected): both lines and `Status: Error` stand until the press; the point then runs in the

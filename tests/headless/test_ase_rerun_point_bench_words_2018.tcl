@@ -251,7 +251,7 @@ exit 0}]
                 file attributes $S1 -permissions 0755
                 lappend b2 [list $how $r $rc [expr {[dict exists $res status] ? [dict get $res status] : $res}] \
                     [string match $WAYHOME [lindex $::during 2]] \
-                    [string match "ase: point shard-0001 of the campaign did not start: the run directory * cannot be written: make it writable, or set another in *" $l2] \
+                    [string match "ase: point shard-0001 of the campaign did not start: the point's folder * cannot be written: make it writable" $l2] \
                     [parts $l2] [expr {$tl2 eq "$HOMEWORDS $l2"}] [shown $BTN] \
                     [$::gtop.status.stat cget -text] [$::gtop.status.stat cget -background] [at] [has RD] [xschem get modified]]
                 event generate $::gtop.campres.tv <<TreeviewSelect>> ; update

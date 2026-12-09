@@ -1,6 +1,6 @@
 # 2017 — Re-run Point after a measurement was added, renamed or removed keeps the other rows
 
-**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-09 fix=taken open=3`
 
 Item K of the ninth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the morning of 2026-12-08
@@ -63,7 +63,8 @@ before.
 - **A renamed measurement reads `-` in the rows that were not run again**: their files hold the
   value under the earlier name, and the table cannot know that a name was a rename. `Run
   Campaign` fills the column for every point.
-- **A measurement's NAME given to another thing.** A measurement is renamed and a new one is
+- (Cured in issue 2056, the tenth round: such a row now reads `-` under the name until its
+  point runs again.) **A measurement's NAME given to another thing.** A measurement is renamed and a new one is
   given its old name (or one's definition is changed under the same name), then `Re-run
   Point`: a row that was not run again shows, under that name, the value its own run took
   under that name, which is the EARLIER measurement's. Before this issue such a row read `-`
@@ -88,7 +89,7 @@ before.
    it, both by a script and not through the Measurements table) at 1920x1080 and 1366x768: the
    second row read `shard-0002 27 0 shard-0002/tb_bandgap_ase.raw 1.30572e+00 -` after the
    re-run of the first. The user's own eyes on their own screen have not seen it.
-4. **A value kept under a name only when the definition is the one its point was run with**
+4. (Chosen on 2026-12-08 and built in issue 2056.) **A value kept under a name only when the definition is the one its point was run with**
    (the limit above). It needs each point's folder to hold the definitions it was run with (a
    small file written when the point runs, read when the table is written), with the fence
    of the saved results told of it: an item of its own, about a builder's pass and a reader.

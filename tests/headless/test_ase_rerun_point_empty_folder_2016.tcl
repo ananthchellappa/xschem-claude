@@ -10,7 +10,9 @@
 ## with no cure. With the point's files in the folder the seventh round's sentence
 ## was said (issue 1968): `ase: point shard-0001 of the campaign did not start: the
 ## run directory ... cannot be written: make it writable, or set another in Setup >
-## Run Directory...`. The same failure, two readings.
+## Run Directory...`. The same failure, two readings. (Since issue 2057 the sentence
+## of a point's folder is its own: `the point's folder ... cannot be written: make it
+## writable`, and the rows below read that.)
 ## Rows C read the product's answer and the index file on disk (both arms); rows D
 ## press in the windows.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -25,7 +27,9 @@ proc t_how {r} {
   foreach k {status exit} { lappend o [expr {[dict exists $r $k] ? [dict get $r $k] : {NONE}}] }
   return $o
 }
-set CURE "or set another in Setup > Run Directory…"
+## issue 2057: a point's folder has a sentence of its own, which names the one cure
+## that makes the point run; "or set another in Setup > Run Directory…" is the
+## session's run directory and is no longer said of a point
 
 if {[catch {
 
@@ -42,7 +46,7 @@ file delete -force $S1 ; file mkdir $S1 ; file attributes $S1 -permissions 0555
 if {[file writable $S1]} {
   puts "skip: C1 C1b C2 C3 C3b C4 C5 C6 a read-only folder can be written here (a privileged user)"
 } else {
-  set SAID1 "ase: the run directory $S1 cannot be written: make it writable, $CURE"
+  set SAID1 "ase: the point's folder $S1 cannot be written: make it writable"
   ## C1: THE POINT'S FOLDER EMPTY AND READ-ONLY. The point did not start; the reason is
   ## the sentence with the cure; no deck was handed over; the row reads as a point that
   ## did not start, the other row as it was.
@@ -86,10 +90,10 @@ if {[file writable $S1]} {
   file attributes $CAMP3 -permissions 0555
   set c3 [t_ans ase::campaign_rerun $SIM $st3 $NL 0 $gkey]
   file attributes $CAMP3 -permissions 0755
-  set WHOLE3 "ase: the run directory $S3 is not there and cannot be made, because $CAMP3 cannot be written: make that folder writable, $CURE"
+  set WHOLE3 "ase: the point's folder $S3 is not there and cannot be made, because $CAMP3 cannot be written: make that folder writable"
   set shown3 [t_ans ase::ui::camp_nostart_line $gkey]
   set HEAD3 "ase: point shard-0001 of the campaign did not start: "
-  set TAIL3 " cannot be written: make that folder writable, $CURE (the Command window has the whole reason)"
+  set TAIL3 " cannot be written: make that folder writable (the Command window has the whole reason)"
   check "C3 the point's folder gone and the campaign's folder read-only, the point folder's path of 120\
  characters or more: the point did not start; the reason filed (what the Command window is told) is\
  whole, with both paths and the cure; the line the windows show keeps the cure whole and the start and\
@@ -97,7 +101,7 @@ if {[file writable $S1]} {
  whole reason, and its reason is no longer than the windows' limit (the path's length; the answer;\
  the reason filed; the line's start; its end; a path shortened; the folder's end kept; the limit held)" \
     [list [expr {[string length $S3] >= 120}] [t_how $c3] [ase::campaign_nostart $gkey] \
-          [string equal -length [string length "${HEAD3}the run directory /"] "${HEAD3}the run directory /" $shown3] \
+          [string equal -length [string length "${HEAD3}the point's folder /"] "${HEAD3}the point's folder /" $shown3] \
           [expr {[string range $shown3 end-[expr {[string length $TAIL3] - 1}] end] eq $TAIL3}] \
           [expr {[string first "…" [string range $shown3 0 end-[string length $TAIL3]]] >= 0}] \
           [expr {[string first "campaign/shard-0001 is not there and cannot be made, because /" $shown3] >= 0}] \
@@ -140,7 +144,7 @@ if {[file writable $S1]} {
  file and the cure is raised (no line of the system's), nothing is filed as not started, the table on\
  disk is as it stood; the file deleted as it says: the point runs" \
     [list $had $c4 $c4said $same4 [t_how $c4b]] \
-    [list 1 "RAISED:ase: $NLF cannot be written, the file is read-only: make it writable or delete it, $CURE" {} 1 {done 0}]
+    [list 1 "RAISED:ase: $NLF cannot be written, the file is read-only: make it writable or delete it" {} 1 {done 0}]
   ## C6: A LINK THAT LEADS NOWHERE STANDS WHERE THE POINT'S FOLDER SHOULD BE (a disk that is
   ## not mounted reads like this). It said `couldn't open ...: no such file or
   ## directory` and a campaign ended there. The point is filed as not started with a
@@ -170,7 +174,7 @@ if {[file writable $S1]} {
  place: the campaign goes to its end, the second point filed as not started with the sentence, the\
  first and the third run; the link removed as the sentence says, the point run again: it runs" \
       [list $c6v $c6said $c6decks $c6rows [t_how $c6b]] \
-      [list {done 3 3} [list [list shard-0002 "ase: the run directory $S62 is a link to [file join $R6 nowhere], which is not there: make that folder or remove the link, $CURE"]] 2 \
+      [list {done 3 3} [list [list shard-0002 "ase: the point's folder $S62 is a link to [file join $R6 nowhere], which is not there: make that folder or remove the link"]] 2 \
             {{shard-0001 1 0 shard-0001/bench_ase.raw} {shard-0002 2 -1 -} {shard-0003 3 0 shard-0003/bench_ase.raw}} {done 0}]
   }
   ## C5: RUN CAMPAIGN OVER SUCH A FOLDER. The campaign ended at that point with the raw
@@ -188,7 +192,7 @@ if {[file writable $S1]} {
   check "C5 Run Campaign of two points, the first point's folder empty and read-only: the campaign\
  goes to its end, the first point filed as not started with the sentence, the second run" \
     [list $c5v [ase::campaign_nostart $gkey] [t_points] [lrange [t_index $R5] 1 end]] \
-    [list {done 2 2} [list [list shard-0001 "ase: the run directory $S51 cannot be written: make it writable, $CURE"]] 1 \
+    [list {done 2 2} [list [list shard-0001 "ase: the point's folder $S51 cannot be written: make it writable"]] 1 \
           {{shard-0001 1 -1 - -} {shard-0002 2 0 shard-0002/bench_ase.raw 5}}]
 }
 
@@ -233,7 +237,7 @@ if {!$GUI} {
   if {[file writable $G1]} {
     puts "skip: D1 D1b D2 D3 a read-only folder can be written here (a privileged user)"
   } else {
-    set LINE "ase: point shard-0001 of the campaign did not start: the run directory $G1 cannot be written: make it writable, $CURE"
+    set LINE "ase: point shard-0001 of the campaign did not start: the point's folder $G1 cannot be written: make it writable"
     set stat2 [$gtop2.status.stat cget -text]
     catch {file delete $TALLY}
     set d1 [t_ans ase::ui::campres_rerun $gkey]
@@ -283,7 +287,7 @@ if {!$GUI} {
       t_until [list winfo ismapped $gtop.camp] 8000 ; update
       catch {file delete $TALLY}
       set d3 [t_ans ase::ui::camp_run $gkey] ; update
-      set SAID3 "ase: $NLG cannot be written, the file is read-only: make it writable or delete it, $CURE"
+      set SAID3 "ase: $NLG cannot be written, the file is read-only: make it writable or delete it"
       check "D3 Run Campaign in the form, the first point's netlist file read-only in a folder that can\
  be written: the campaign ends there with Error on red, and the sentence with its cure stands over\
  the status bar, on screen, and as the first line of the form's note (the answer; the status; the\

@@ -692,7 +692,8 @@ $gtop.camp.btns2.run invoke
 t_camp_wait
 set w8 [list [t_sc] [t_shards]]
 set S1 [file join $GRUN campaign shard-0001]
-set PLINE "ase: point shard-0001 of the campaign did not start: the run directory [file normalize $S1] cannot be written: make it writable, or set another in Setup > Run Directory…"
+## issue 2057: a point's folder has a sentence of its own, with the one cure
+set PLINE "ase: point shard-0001 of the campaign did not start: the point's folder [file normalize $S1] cannot be written: make it writable"
 file attributes $S1 -permissions 0555
 $gtop.camp.btns2.run invoke
 t_camp_wait

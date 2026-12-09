@@ -55,7 +55,9 @@ proc t_until {script {ms 20000}} {
 ## writes the canned results file where the deck's `write` line says and, when the
 ## file `measv` holds a value, the measurement `vavg` of that value in the point's
 ## measurement file, and `vtwo` beside it only while the file `meas2` is there (a
-## measurement added after the campaign ran is not in the files of its points).
+## measurement added after the campaign ran is not in the files of its points), and
+## `vthree` only while the file `meas3` is there too (issue 2056: a measurement made
+## of others).
 set BIN [file join $scratch bin]
 file mkdir $BIN
 set RAW "Title: campaign stand-in\nDate: Sat Sep 13 00:00:00  2026\nPlotname: Operating Point\nFlags: real\nNo. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tv(a)\tvoltage\nValues:\n 0\t1.000000e+00\n"
@@ -64,6 +66,7 @@ set TALLY [file join $scratch tally.txt]
 set HOLDF [file join $scratch holdpt]
 set MEASV [file join $scratch measv]
 set MEAS2 [file join $scratch meas2]
+set MEAS3 [file join $scratch meas3]
 set STUB {#!/bin/sh
 deck=
 for a in "$@"; do
@@ -80,11 +83,12 @@ esac
 if [ -n "$out" ]; then cat @RAW@ > "$out"; fi
 if [ -f @MEASV@ ]; then printf 'ASE-MEAS\nvavg = %s\n' "`cat @MEASV@`" > "$d/bench_ase.meas"; fi
 if [ -f @MEASV@ ] && [ -f @MEAS2@ ]; then printf 'vtwo = %s\n' "`cat @MEASV@`" >> "$d/bench_ase.meas"; fi
+if [ -f @MEASV@ ] && [ -f @MEAS3@ ]; then printf 'vthree = %s\n' "`cat @MEASV@`" >> "$d/bench_ase.meas"; fi
 echo CAMP2016-STUB-RAN
 exit 0
 }
 t_wr [file join $BIN campsim] \
-  [string map [list @RAW@ $RAWF @TALLY@ $TALLY @HOLDF@ $HOLDF @MEASV@ $MEASV @MEAS2@ $MEAS2] $STUB] 0755
+  [string map [list @RAW@ $RAWF @TALLY@ $TALLY @HOLDF@ $HOLDF @MEASV@ $MEASV @MEAS2@ $MEAS2 @MEAS3@ $MEAS3] $STUB] 0755
 catch {ase::sim_register camp2016 [file join $BIN campsim]}
 catch {ase::sim_select camp2016}
 ## how many decks of points the simulator was handed
