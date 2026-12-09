@@ -534,6 +534,9 @@ mistake; the process was ended by its pid). A suite driver with no timeout would
    sentence quoted in issue 2090 name today's words of this copy (`the run directory …/shard-0001 cannot be
    written: make it writable, or set another in Setup > Run Directory…`). The rows match on `did not start` and
    on `$HOMEWORDS $REASON` built from the product's own line, so they hold either way.
+   **Done at the join J_KW** (`R10-JOIN-JK.md`): steps 8 of Look W2 and 7 and 9 of Look W4 were read against
+   what the merged code prints and now quote the whole sentence; nothing they said before was untrue of it.
+   Issue 2090's own quotation ends in `...` and holds.
 
 ## Cards
 
@@ -687,7 +690,10 @@ ended. Before: the other window kept the table and the count of the campaign bef
    row `shard-0001 27 -1 -` (the file `~/r10try_wa/run/campaign/index.tsv` holds that row: read by a script of
    its own, one point with exit code 0 and one with another). Before: it still read `2 of 2 points ran, 0
    failed.` The second window's status word is as it was (`Status: Ready`). The first window's own line above
-   the table says why the point did not start.
+   the table says why the point did not start:
+   `ase: point shard-0001 of the campaign did not start: the point's folder /home/<you>/r10try_wa/run/campaign/shard-0001 cannot be written: make it writable`
+   (the words of the merged code, the join J_KW: `ase:` once, one cure; row W2088-P1 prints that line, rows
+   W2087-A9 and W2090-D14 read it word for word).
 9. In another terminal: `cd ~/r10try_wa/run/campaign` and `chmod u+w shard-0001`. Minimize the second window's
    Campaign Results; in the first window's form press `Run Campaign` again and wait for `2 of 2 done — 2 ran,
    0 failed`. The second Campaign Results is still minimized; brought back, it reads `... 2 of 2 points ran, 0
@@ -781,9 +787,10 @@ point was clicked.
    `chmod a-w run/campaign/shard-0001`.
 7. Click Campaign Results (the schematic window lies over it), click the first row and press `Re-run Point`. The
    point does not start: `Status: Error` on red, and the line above the table reads `File > Save first (autosave
-   file not writable): the schematic window is left on 'tb_bandgap.sch', not back in 'x1'.` and then the reason,
-   which begins `ase: point shard-0001 of the campaign did not start:`, names the folder
-   `/home/<you>/r10try_wa/run/campaign/shard-0001` as one that `cannot be written` and says `make it writable`.
+   file not writable): the schematic window is left on 'tb_bandgap.sch', not back in 'x1'.` and then the reason:
+   `ase: point shard-0001 of the campaign did not start: the point's folder /home/<you>/r10try_wa/run/campaign/shard-0001 cannot be written: make it writable`
+   (the words of the merged code, the join J_KW: `ase:` once, one cure and no `or set another in Setup > Run
+   Directory…`; row W2090-D14 reads the whole line word for word on the suites' bench).
    The schematic window is on `tb_bandgap.sch*`.
 8. In the schematic window click `x1` and press Ctrl-x: the way down is refused (the autosave file is still
    read-only), the window stays on `tb_bandgap.sch*`, and the line above the table (click Campaign Results to
@@ -791,8 +798,8 @@ point was clicked.
 9. In another terminal: `cd ~/r10try_wa` and
    `chmod u+w sky130A/xschem_libs/sky130_tests_ase/tb_bandgap/schematic/tb_bandgap~.sch`. In the schematic
    window click `x1` and press Ctrl-x: the block opens. Click Campaign Results: the line above the table now
-   reads the reason alone, from `ase: point shard-0001 of the campaign did not start` on. Before: the words
-   still stood in front of it.
+   reads the reason alone, from `ase: point shard-0001 of the campaign did not start` on to `make it writable`
+   (the sentence of step 7, word for word: row W2090-D14). Before: the words still stood in front of it.
 10. Click the second row of the table: the line reads `The run written …: 1 of 2 points ran, 1 failed.`
 11. To leave: in another terminal `cd ~/r10try_wa` and `chmod u+w run/campaign/shard-0001`; File > `Quit Xschem`; `No` at `Ask Save` (the bench's edit) and `No` at `Save State?`. Then in
    the second terminal: `cd` and `rm -r ~/r10try_wa`.

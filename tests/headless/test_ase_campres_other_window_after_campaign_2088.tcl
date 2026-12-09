@@ -31,6 +31,10 @@
 #             second campaign, its Close
 #   W2088-P9  the same door at Re-run Point
 #   W2088-P11 the pressing window's own Campaign Results without a table gets it in place too
+#   W2088-P12 the join with issues 2068 and 2056: while a run of the session is under way,
+#             Run Campaign and Re-run Point refuse in their first arms with issue 2068's
+#             raise; no window is repainted or raised behind them and the table's file is
+#             byte for byte what it was
 #
 # Needs a display (windows); rows P3 and P7 need a window manager too (they minimize a window).
 source [file join [file dirname [info script]] scratch.tcl]
@@ -40,7 +44,7 @@ source [file join [file dirname [info script]] campres_fixture_2087.tcl]
 ## a stand-in simulator is registered below: not into the user's own list
 catch {test_sim_registry_isolate}
 
-set ROWS {W2088-P1 W2088-P2 W2088-P3 W2088-P4 W2088-P5 W2088-P6 W2088-P7 W2088-P8 W2088-P10 W2088-P9 W2088-P11}
+set ROWS {W2088-P1 W2088-P2 W2088-P3 W2088-P4 W2088-P5 W2088-P6 W2088-P7 W2088-P8 W2088-P10 W2088-P9 W2088-P11 W2088-P12}
 if {!$GUI} {
     puts "skip: $ROWS the other session windows' Campaign Results after Run Campaign (windows: only with a display)"
 } else {
@@ -229,6 +233,50 @@ if {!$GUI} {
                 {{0 done} 1 1 1 1 1 {}}
             cr_results $gkey ; catch {ase::ui::campres_refresh $gkey} ; update
             cr_results $gkey2 ; update
+            # --- P12 (the join with issues 2068 and 2056): a run of the first session is
+            # under way (the product's own record of one, ase::run_lock_set, with a stand-in
+            # for the simulator's pipe: issue 2068's suite measures the real run). Run Campaign
+            # and Re-run Point refuse in their first arms, with issue 2068's raise of the
+            # Command window; nothing of issues 2087 and 2088 runs behind them, and nothing
+            # is written: the table's file is byte for byte what it was.
+            set IDX12 [file join $::RUNDIR campaign index.tsv]
+            set idx12 [rbin $IDX12] ; set r2_12 [cr_shown_rows $top2] ; set l2_12 [$top2.campres.run cget -text]
+            set lk12 [ase::run_lock_key [ase::session_state $::gkey]]
+            set ::execute(pipe,jkw12) 1
+            ase::run_lock_set $lk12 jkw12
+            array unset ::n12 ; array set ::n12 {ciw 0 w 0 k 0}
+            proc ::n12_ciw {args} { incr ::n12(ciw) }
+            proc ::n12_w {args} { incr ::n12(w) }
+            proc ::n12_k {args} { incr ::n12(k) }
+            set W12 {::ase::ui::campres_others_repaint ::ase::ui::campres_above_form ::ase::ui::campres_refresh ::ase::ui::campres_follow}
+            set K12 {::ase::campaign_run ::ase::campaign_rerun ::ase::campaign_rerun_dash ::ase::campaign_index_write ::ase::campaign_point_defs_write ::ase::campaign_step}
+            trace add execution ::ase::ui::ciw_front enter ::n12_ciw
+            foreach p $W12 { trace add execution $p enter ::n12_w }
+            foreach p $K12 { trace add execution $p enter ::n12_k }
+            set ::said12 {}
+            rename ::ase::echo ::ase::echo_12
+            proc ::ase::echo {msg args} { lappend ::said12 $msg ; return [::ase::echo_12 $msg {*}$args] }
+            set busy12 [expr {[ase::ui::run_busy $::gkey] ne {}}]
+            set ::cr_mode product
+            set res {} ; set rc [catch {set res [ase::ui::camp_run $::gkey]} e] ; update
+            set a12 [list $rc [expr {[dict exists $res status] ? [dict get $res status] : $res}] $::n12(ciw) $::n12(w) $::n12(k)]
+            set res {} ; set rc [catch {set res [ase::ui::campres_rerun $::gkey]} e] ; update
+            set b12 [list $rc $res $::n12(ciw) $::n12(w) $::n12(k)]
+            rename ::ase::echo {} ; rename ::ase::echo_12 ::ase::echo
+            trace remove execution ::ase::ui::ciw_front enter ::n12_ciw
+            foreach p $W12 { trace remove execution $p enter ::n12_w }
+            foreach p $K12 { trace remove execution $p enter ::n12_k }
+            ase::run_lock_clear $lk12 ; unset -nocomplain ::execute(pipe,jkw12)
+            set s12 {}
+            foreach m $::said12 {
+                if {[string match {ase: a simulation is already running for *} $m]} { lappend s12 [regexp -inline {so (?:the campaign starts nothing|no point can be re-run) now} $m] }
+                if {[string match {*definition changed*} $m] || [string match {*did not start*} $m]} { lappend s12 $m }
+            }
+            catch {ase::ui::door_done $::gkey} ; update
+            check "W2088-P12 (the join with issues 2068 and 2056) a run of the first session is under way; RUN CAMPAIGN in its form, then RE-RUN POINT in its Campaign Results: each refuses with its sentence and asks for issue 2068's raise of the Command window once; nothing of issues 2087 and 2088 runs (no repaint of this or of the other window, no raise of Campaign Results), no campaign, point or table is started or written, nothing is said of a definition or of a point that did not start; the table's file is byte for byte what it was and the second window shows the rows and the line it showed; a press with the run over works again (a run under way; Run Campaign: raised, status, the raise asked, repaints and raises, the campaign's writers; Re-run Point: raised, answer, the raise asked twice by now, repaints and raises, writers; said; the file as it was; the second window's rows; its line; a run under way afterwards)" \
+                [list $busy12 $a12 $b12 $s12 [expr {[rbin $IDX12] eq $idx12}] [expr {[cr_shown_rows $top2] eq $r2_12}] \
+                    [expr {[$top2.campres.run cget -text] eq $l2_12}] [expr {[ase::ui::run_busy $::gkey] ne {}}] $::t_bg] \
+                [list 1 {0 busy 1 0 0} {0 {} 2 0 0} {{{so the campaign starts nothing now}} {{so no point can be re-run now}}} 1 1 1 0 {}]
             # --- P5: the second session window closed while the campaign runs
             wfile $::HOLDF 1 ; catch {file delete $::TALLYF}
             catch {file attributes $S1 -permissions 0755}

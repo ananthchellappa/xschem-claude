@@ -69,6 +69,12 @@ again holds its new figure.
 - **Two measurements of one name** (a state written by hand; the Measurements form refuses the
   second): the simulator runs the first row of a name, so the first column holds the value
   and the second reads `-`. Before, the second column showed the first one's value.
+- **Every session window on the run directory shows it** (the join with issue 2088): the
+  Campaign Results of a second session window is painted when the point starts again and
+  when it has ended, and reads the file's rows, `-` under the changed name in the rows not
+  run again and never their earlier figure, also when it showed no table before the
+  campaign (it is built in place) and when it is minimized. The sentence is said once per
+  press, in the Command window, not once per window (rows D2 to D4).
 - A measurement added, renamed or removed reads as issue 2017 left it (a new or renamed column
   `-` in the rows not run again, the other columns kept; nothing is said of those).
 - **A press that starts nothing** (the point's folder cannot be written, the simulator's file
@@ -153,5 +159,6 @@ definition still shows the earlier value under the new meaning, as the code befo
 fixture `tests/headless/campaign_point_fixture_2016.tcl`. Rows M read the table's file on disk
 (before a press, after a press that started nothing, while the point runs with the simulator
 held, after the point ended), the points' own measurement files and their records (read by the
-suite, not by the product) and run on both arms; row D presses in the windows. The
-tip-of-the-day question is `campaign-value-only-under-its-own-meaning`.
+suite, not by the product) and run on both arms; row D presses in the windows; rows D2 to D4 are
+the join with issue 2088 (a second session window on the run directory: shown, built in place,
+minimized). The tip-of-the-day question is `campaign-value-only-under-its-own-meaning`.

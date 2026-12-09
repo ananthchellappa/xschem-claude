@@ -21,6 +21,9 @@
 #             that then works lifts the reason
 #   W2090-D7  the words written anew by a second press after the first were taken down
 #             come down again at the next way down (the mark is this press's)
+#   W2090-D14 the join with issues 2057 and 2058: the product's own point that did not start
+#             (not the stand-in that raises): the words in front of that point's sentence,
+#             and the sentence alone after the way down, word for word
 #   W2090-D8  a sentence put over the words on the status bar, the way down, the sentence
 #             lifted: the line given back is the reason alone
 #   W2090-D9  the way into the block's symbol takes the words down
@@ -37,7 +40,7 @@ source [file join [file dirname [info script]] campres_fixture_2087.tcl]
 ## a stand-in simulator is registered below: not into the user's own list
 catch {test_sim_registry_isolate}
 
-set ROWS {W2090-D2 W2090-D3 W2090-D1 W2090-D6 W2090-D4 W2090-D5 W2090-D7 W2090-D8 W2090-D9 W2090-D13 W2090-D10 W2090-D12 W2090-D11}
+set ROWS {W2090-D2 W2090-D3 W2090-D1 W2090-D6 W2090-D4 W2090-D5 W2090-D7 W2090-D14 W2090-D8 W2090-D9 W2090-D13 W2090-D10 W2090-D12 W2090-D11}
 if {!$GUI} {
     puts "skip: $ROWS the way-home words come down at a way down (the trip of the netlist is made only with a display)"
 } else {
@@ -104,6 +107,42 @@ if {!$GUI} {
                 [list $r $up7 $rd [expr {[seen $RUNL] eq $REASON}]] {1 1 1 1}
             event generate $::gtop.campres.tv <<TreeviewSelect>> ; update
             catch {ase::ui::entry_done $::gkey} ; update
+            # --- D14 (the join with issues 2057 and 2058; the card Look W4, steps 7 and 9): the
+            # PRODUCT's own point that did not start (its folder read-only), not the stand-in
+            # that raises. The reason is that point's sentence in the words of those issues
+            # (`the point's folder ... cannot be written: make it writable`, `ase:` once);
+            # the words stand in front of it and come down at the way down, word for word.
+            set S14 [file join $::RUNDIR campaign shard-0001]
+            file mkdir $S14 ; file attributes $S14 -permissions 0555
+            if {[file writable $S14]} {
+                puts "skip: W2090-D14 the product's own point that did not start (a read-only folder is writable here: a privileged user)"
+            } else {
+                set r [cr_road 1]
+                set ::cr_mode product
+                catch {file delete $::HOLDF} ; catch {file delete $::TALLYF}
+                set res {}
+                set rc [catch {set res [ase::ui::campres_rerun $::gkey]} e]
+                update ; after 100 ; update
+                set R14 "ase: point shard-0001 of the campaign did not start: the point's folder $S14 cannot be written: make it writable"
+                set l14 [seen $RUNL] ; set at14 [at]
+                set word14 [list [$::gtop.status.stat cget -text] [$::gtop.status.stat cget -background]]
+                puts "note: D14 the line above the table after the press: $l14"
+                set rd [back_down]
+                puts "note: D14 the line above the table after the way down: [seen $RUNL]"
+                check "W2090-D14 (the join with issues 2057 and 2058) RE-RUN POINT from inside the block on a point whose folder cannot be written, the product's own re-run: the point does not start and no simulator is started; the line above the table reads the way-home words and then that point's sentence with its one cure, `ase:` once; Error on red; the window is on the bench. The autosave file made writable and the window taken back down: the line reads that sentence alone, word for word (the road; raised; the status and exit; a simulator started; the line; the window; the status; the way down; the window; the line then)" \
+                    [list $r $rc [expr {[dict exists $res status] ? [list [dict get $res status] [dict get $res exit]] : $res}] [file exists $::TALLYF] \
+                        [expr {$l14 eq "$HOMEWORDS $R14"}] $at14 $word14 $rd [at] [expr {[seen $RUNL] eq $R14}] $::t_bg] \
+                    {1 0 {done -1} 0 1 {0 bench.sch} {{Status: Error} red} 1 {1 mblk.sch} 1 {}}
+                # the table and the folder as the rows below found them
+                event generate $::gtop.campres.tv <<TreeviewSelect>> ; update
+                catch {ase::ui::entry_done $::gkey} ; update
+                catch {ase::campaign_nostart_reset $::gkey}
+                set ::cr_mode raise
+            }
+            catch {file attributes $S14 -permissions 0755}
+            file delete -force $S14
+            cr_leaves_index $gkey ; catch {ase::ui::campres_refresh $gkey} ; update
+            catch {ase::ui::set_status $::gkey idle}
             # --- D4: the Campaign form's note (Run Campaign, its netlist cannot be written)
             set r [cr_road 1]
             file attributes $::RUNDIR -permissions 0555

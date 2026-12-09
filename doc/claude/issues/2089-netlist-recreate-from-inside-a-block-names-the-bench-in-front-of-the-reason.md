@@ -78,4 +78,7 @@ the line's record, so the entry that then works lifts it as one sentence
 
 `tests/headless/test_ase_recreate_names_the_bench_2089.tcl` (registered in `dcases`: the trip
 of the netlist is made only with a display; without one it prints a `skip:` line). The
-tip-of-the-day question is `recreate-in-block-names-the-bench`.
+tip-of-the-day question is `recreate-in-block-names-the-bench`. Row W2089-N7 is the join with
+issue 2056: over a campaign table that holds `-` under a measurement whose definition changed,
+with Campaign Results open, the press says the same line and leaves the table as it was, in
+its file (none of its writers is called) and in the window.

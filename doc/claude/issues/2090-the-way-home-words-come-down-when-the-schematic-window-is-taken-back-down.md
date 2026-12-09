@@ -100,4 +100,7 @@ first test while no words stand.
 
 `tests/headless/test_ase_way_home_words_come_down_2090.tcl` (registered in `dcases`: the trip of
 the netlist is made only with a display; without one it prints a `skip:` line). The
-tip-of-the-day question is `way-home-words-come-down`.
+tip-of-the-day question is `way-home-words-come-down`. Row W2090-D14 is the join with issues
+2057 and 2058: the product's own point that did not start (the other rows use a stand-in that
+raises), the words in front of that point's sentence and the sentence alone after the way down,
+word for word.

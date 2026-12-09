@@ -24,6 +24,10 @@
 #   W2089-N5  a second session window on the same run directory shows none of it
 #   W2089-N6  the way out the words name first, followed (File > Save, down again, Recreate
 #             again): the words go at the way down, the second press says the reason alone
+#   W2089-N7  the join with issue 2056: the campaign's table holds `-` under a measurement
+#             whose definition changed; Recreate from inside the block says the short form
+#             in front of the reason and leaves the table as it was, in its file and in
+#             Campaign Results
 #
 # Needs a display: the trip of the netlist is made only with one.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -33,7 +37,7 @@ source [file join [file dirname [info script]] campres_fixture_2087.tcl]
 ## a stand-in simulator is registered below: not into the user's own list
 catch {test_sim_registry_isolate}
 
-set ROWS {W2089-N1 W2089-N2 W2089-N3 W2089-N4 W2089-N5 W2089-N6}
+set ROWS {W2089-N1 W2089-N2 W2089-N3 W2089-N4 W2089-N5 W2089-N6 W2089-N7}
 if {!$GUI} {
     puts "skip: $ROWS Netlist > Recreate from inside a block with a netlist that cannot be written (the trip of the netlist is made only with a display)"
 } else {
@@ -100,6 +104,56 @@ if {!$GUI} {
             set l4 [seen $WHY]
             check "W2089-N4 from inside the block with the bench's autosave file writable, the run directory read-only: the trip comes home into the block and the line reads the reason alone (the road; the line is the reason; no way-home words; the window)" \
                 [list $r [string match "ase: the run directory * cannot be written: make it writable, or set another in *" $l4] [regexp {left on} $l4] [at]] {1 1 0 {1 mblk.sch}}
+            catch {ase::ui::door_done $::gkey} ; update
+            # --- N7 (the join with issue 2056): the bench's campaign table holds `-` cells
+            # under a measurement whose definition changed since its points ran, and its
+            # Campaign Results is open. Recreate from inside the block, the netlist not
+            # written: the short form in front of the reason as in N1, and the table
+            # untouched, in its file and in the window. The two points' folders are made as
+            # their runs leave them: the measurement file is the simulator's part (written
+            # here), the record of the definitions is the product's own writer's.
+            set M7 {name vavg kind avg enabled 1 analysis op target v(a)}
+            set st7 [ase::session_state $::gkey]
+            dict set st7 measurements [list $M7]
+            ase::session_update $::gkey $st7
+            set sim7 [ase::ui::camp_sim $::gkey]
+            set cst7 [ase::campaign_ticked [ase::session_state $::gkey]]
+            for {set i 0} {$i < 2} {incr i} {
+                file mkdir [ase::campaign_shard_dir $cst7 $i]
+                wfile [ase::meas_path [ase::campaign_shard_state $sim7 $cst7 $i]] "ASE-MEAS\nvavg = 5"
+                ase::campaign_point_defs_write $cst7 $i
+            }
+            cr_leaves_index $::gkey
+            set fig7 {} ; foreach r7 [cr_disk_rows $::RUNDIR] { lappend fig7 [lindex $r7 end] }
+            dict set st7 measurements [list [dict replace $M7 kind max]]
+            ase::session_update $::gkey $st7
+            cr_results $::gkey
+            set IDX7 [file join $::RUNDIR campaign index.tsv]
+            set idx7 [rbin $IDX7] ; set shown7 [cr_shown_rows $::gtop]
+            set dash7 {} ; foreach r7 $shown7 { lappend dash7 [lindex $r7 end] }
+            set r [cr_road 1]
+            file attributes $::RUNDIR -permissions 0555
+            set ::said {}
+            # (the same bytes written again would read as untouched: the table's writers are counted)
+            set ::n7 0
+            proc ::n7_count {args} { incr ::n7 }
+            set W7 {::ase::campaign_index_write ::ase::campaign_point_defs_write ::ase::campaign_rerun_dash}
+            foreach p7 $W7 { trace add execution $p7 enter ::n7_count }
+            set rc [catch {set res [ase::ui::do_netlist_recreate $::gkey]} e]
+            update
+            foreach p7 $W7 { trace remove execution $p7 enter ::n7_count }
+            file attributes $::RUNDIR -permissions 0755
+            set l7 [seen $WHY]
+            check "W2089-N7 (the join with issue 2056) the campaign's table holds - under vavg in both rows (the points ran with vavg an average, 5 each; vavg is a maximum now) and Campaign Results is open; NETLIST > RECREATE from inside the block, the bench's autosave file and the run directory read-only: the line over the status bar reads the short form of the way-home words in front of the reason; the table's file is byte for byte what it was and none of its writers was called, Campaign Results shows the rows it showed, still - under vavg and the file's own; nothing is said of a definition (the cells before the change; after it; the road; raised; the line; the file as it was; its writers called; the window's rows as they were; they are the file's; said of a definition; the window)" \
+                [list $fig7 $dash7 $r $rc [string match "$HOMEWORDS ase: the run directory * cannot be written: make it writable, or set another in *" $l7] \
+                    [expr {[rbin $IDX7] eq $idx7}] $::n7 [expr {[cr_shown_rows $::gtop] eq $shown7}] [expr {[cr_shown_rows $::gtop] eq [cr_disk_rows $::RUNDIR]}] \
+                    [saidn "*definition changed*"] [at] $::t_bg] \
+                [list {5 5} {- -} 1 0 1 1 0 1 1 0 {0 bench.sch} {}]
+            # the bench as the rows below found it: no measurement, no campaign, no Campaign Results
+            catch {destroy $::gtop.campres} ; update
+            dict set st7 measurements {}
+            ase::session_update $::gkey $st7
+            file delete -force [file join $::RUNDIR campaign]
             catch {ase::ui::door_done $::gkey} ; update
             # --- N6: the way out the words name first, followed right after the failure with
             # the windows as it left them: File > Save on the bench (the autosave file still

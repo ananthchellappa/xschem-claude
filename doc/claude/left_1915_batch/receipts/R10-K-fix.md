@@ -733,7 +733,10 @@ Confirm K-C2's steps are those pressed in `K3.txt`, Defect K-O2's those pressed 
 below). What a card says is seen is what its record holds. One thing a hand does differently: after a `Re-run
 Point` that ran, the Campaign form lies over the lower part of Campaign Results (older; item W's card), and the
 rehearsal pressed the covered `Re-run Point` by its event; a hand clicks on Campaign Results first, and the
-cards say so where it matters.
+cards say so where it matters. (THE JOIN J_KW: with item W merged, issue 2087, Campaign Results comes back
+above the form when a point that ran has ended, and after a point that did not start too, by issue 2018's
+raise: rows W2087-A1 and W2087-A9. The cards' "click on Campaign Results first if the Campaign form lies over
+it" stays true where another window was brought in front meanwhile.)
 
 ### Look K1: a campaign over a variable called `exit` takes `Re-run Point` (issue 2055)
 
@@ -757,7 +760,9 @@ with a sentence about axis values that had not changed.
    `The run written …: 2 of 2 points ran, 0 failed.`
 6. Click the first row and press `Re-run Point`. When the point has run: the ASE-L window reads `Status: Ready`
    on green, both rows are as they were, and the line above the table counts `2 of 2 points ran, 0 failed.` with
-   a new time. (The Campaign form then lies over a part of Campaign Results: older, another card.) Before: at
+   a new time. (Since the join J_KW with item W, issue 2087: Campaign Results is back above the Campaign form
+   when the point has ended, so the line and the buttons are in view; in this item's own copy the form lay
+   over a part of it.) Before: at
    once `Status: Error` on red and, above the table, `ase: the table was run with = at its point 1 and this
    session's campaign has =1 there now, so the table is not this campaign's and its point 1 cannot be run
    again: …`.

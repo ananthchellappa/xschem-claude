@@ -74,7 +74,13 @@ window in front of every window; under those three tests it moves nothing but th
   words in front of it when the press was made from inside a block) is still under the form
   where the form is the upper one: the card's other option (`clear`) was not chosen.
 - The press that ran no point (issue 2018) is as it was: there Campaign Results comes in
-  front by a plain raise whenever the form is above it.
+  front by a plain raise whenever the form is above it. A point that did NOT start (its
+  folder cannot be written) is such a press: Campaign Results is above the form afterwards
+  by that raise, this issue's own is not asked, and the line above the table is the point's
+  sentence (`ase: point shard-0001 of the campaign did not start: the point's folder ...
+  cannot be written: make it writable`, issues 2057 and 2058); in the table's file the
+  pressed row is the one of a point that did not start and the other rows' lines are what
+  they were (row W2087-A9, the join with issues 2056 to 2058).
 - The line over the status bar of the session window can lie under the two windows (the card
   `line-over-the-status-bar-behind-the-campaign-windows-at-1366x768` was left by the user).
 
@@ -95,4 +101,8 @@ window in front of every window; under those three tests it moves nothing but th
 
 `tests/headless/test_ase_campres_above_form_after_point_2087.tcl` (registered in `dcases`:
 windows and a stacking order need a display and a window manager; without a display it prints a
-`skip:` line). The tip-of-the-day question is `campres-above-form-after-point`.
+`skip:` line). The tip-of-the-day question is `campres-above-form-after-point`. Rows W2087-A9 and W2087-A10
+are the join with issues 2056 to 2058 of the same round: a point that did not start (above), and the
+press at which the Command window is told that cells of the other row read `-` because a
+measurement's definition changed: that sentence brings no window forward, so Campaign Results
+still comes back above the form.

@@ -11,7 +11,10 @@
 ## it: the EARLIER measurement's value under the new meaning, and nothing marked it.
 ## Rows M read the index file ON DISK, and the points' own measurement and
 ## definition files (read here, not by the product), on both arms; rows D press in
-## the windows.
+## the windows. Rows D2 to D4 are the join with issue 2088 (item W of the same round):
+## the Campaign Results of a SECOND session window on the run directory, which that
+## issue paints after every point (shown, built in place, minimized), reads - under
+## the changed name as the file does, and the sentence is said once per press.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name meas2056
 catch {test_sim_registry_isolate}
@@ -624,6 +627,7 @@ check "M10 a second session of the same bench, on the same run directory, whose 
 ## ── D: THE WINDOWS ─────────────────────────────────────────────────────────────
 if {!$GUI} {
   puts "skip: D1 Re-run Point pressed in Campaign Results after a measurement's name was given to another thing: the other row as the table shows it, the line above the table, the status (no DISPLAY)"
+  puts "skip: D2 D3 D4 the join with issue 2088: a second session window's Campaign Results (shown, built in place, minimized) under the name whose definition changed, the sentence once (no DISPLAY)"
 } else {
   set GRUN [t_ran grun [list [t_m vavg avg]]]
   ase::open_state glib bench ngspice_state1
@@ -664,6 +668,128 @@ if {!$GUI} {
           {shard-0002 2 0 shard-0002/bench_ase.raw - -} "The run written WHEN: 2 of 2 points ran, 0 failed." \
           {{Status: Ready} Green} {}]
   catch {destroy $RES}
+
+  ## ── THE JOIN WITH ISSUES 2088 AND 1985 (the Campaign Results of EVERY session window on
+  ## the run directory is painted when a point starts again and when it has ended, and a
+  ## window that shows no table yet gets it built in place): what a SECOND window's table
+  ## reads under the name whose definition changed in the FIRST, and how often the
+  ## sentence is said. The second session is row M10's, on the first one's run directory.
+  proc t_tv {top} {
+    if {![winfo exists $top.campres.tv]} { return NO-TABLE }
+    set o {}
+    foreach it [$top.campres.tv children {}] { lappend o [$top.campres.tv item $it -values] }
+    return $o
+  }
+  proc t_second {rundir} {
+    global gkey2
+    set s [ase::session_state $gkey2]
+    dict set s rundir $rundir
+    dict set s analyses {{type op enabled 1}}
+    dict set s sim_entry {name camp2016}
+    dict set s sweep [t_axis {1 2}]
+    dict set s measurements [list [t_m vavg avg]]
+    ase::session_update $gkey2 $s
+  }
+  ## the window manager that is live, by the root window's own word; {} when none
+  proc t_wm {} {
+    set r {}
+    catch {set r [exec sh -c {xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | head -1}]}
+    if {![regexp {window id # (0x[0-9a-f]+)} $r -> id]} { return {} }
+    return $id
+  }
+  set FIG5 {{shard-0001 1 0 shard-0001/bench_ase.raw 5} {shard-0002 2 0 shard-0002/bench_ase.raw 5}}
+  ## D2: BOTH WINDOWS SHOW THE TABLE. The definition changes in the first window, Re-run
+  ## Point there on row 1, read while the simulator is held and after the point.
+  set JRUN [t_ran jrun [list [t_m vavg avg]]]
+  t_second $JRUN
+  ase::open_state glib bench ngspice_state2
+  update
+  set top2 [ase::ui::window_for $gkey2]
+  if {$top2 eq {} || ![winfo exists $top2]} { error "fixture: no second session window" }
+  catch {ase::ui::campaign_results $gkey} ; catch {ase::ui::campaign_results $gkey2}
+  t_until [list winfo ismapped $RES] 8000 ; t_until [list winfo ismapped $top2.campres] 8000 ; update
+  set d2before [list [t_tv $gtop] [t_tv $top2]]
+  t_bench $JRUN [t_axis {1 2}] [list [t_m vavg max]]
+  $RES.tv selection set [lindex [$RES.tv children {}] 0] ; update
+  t_wr $MEASV 7 ; catch {file delete $TALLY} ; t_wr $HOLDF 1
+  t_when_point { update ; return [list [t_tv $::gtop] [t_tv $::top2]] }
+  set ::t_echo {}
+  set d2 [t_ans ase::ui::campres_rerun $gkey] ; update
+  catch {file delete $HOLDF}
+  ## (the line above the tables says nothing of the - cells: issue 2056, Open 2; printed,
+  ## not asserted, so that the open card has its measurement)
+  puts "note: D2 after the press the line above the first window's table reads: [$RES.run cget -text]"
+  puts "note: D2 after the press the line above the second window's table reads: [$top2.campres.run cget -text]"
+  set DASH1 {{shard-0001 1 - - -} {shard-0002 2 0 shard-0002/bench_ase.raw -}}
+  set NEW7 {{shard-0001 1 0 shard-0001/bench_ase.raw 7} {shard-0002 2 0 shard-0002/bench_ase.raw -}}
+  check "D2 (the join with issue 2088) two session windows on one run directory, each with its Campaign\
+ Results open over a campaign of two points with vavg (5 in both rows, in both windows); vavg made a\
+ maximum in the FIRST window, the first row, Re-run Point there. While the point's simulator runs BOTH\
+ tables read - under vavg in the row that is not run again (never its 5, a figure of the earlier\
+ meaning); after the point both tables are the file's: the new figure in the first row, - in the second.\
+ The Command window is told why ONCE (not once per window), nothing was raised (before; the press;\
+ {first window, second window} meanwhile; the first window after; the second after; the file; said)" \
+    [list $d2before [t_how $d2] $::t_pressed [t_tv $gtop] [t_tv $top2] [lrange [t_index $JRUN] 1 2] [t_said_any] $::t_bg] \
+    [list [list $FIG5 $FIG5] {done 0} [list $DASH1 $DASH1] $NEW7 $NEW7 $NEW7 [list $CHG1] {}]
+
+  ## D3: THE SECOND WINDOW'S Campaign Results SHOWED NO TABLE BEFORE THE CAMPAIGN (it was
+  ## opened over a run directory in which none had run) and got its table in place (issue
+  ## 2088). The campaign is the Campaign form's Run Campaign of the first window.
+  catch {destroy $RES} ; catch {destroy $top2.campres} ; update
+  set KRUN [t_newdir krun]
+  t_bench $KRUN [t_axis {1 2}] [list [t_m vavg avg]]
+  t_second $KRUN
+  catch {ase::ui::campaign_results $gkey2} ; update
+  t_until [list winfo exists $top2.campres.none] 5000
+  set d3none [list [winfo exists $top2.campres.none] [winfo exists $top2.campres.tv]]
+  set d3id [winfo id $top2.campres]
+  t_wr $MEASV 5 ; catch {file delete $HOLDF} ; catch {file delete $TALLY}
+  catch {ase::ui::campaign_dialog $gkey}
+  t_until [list winfo ismapped $gtop.camp] 8000 ; update
+  set d3c [t_ans ase::ui::camp_run $gkey] ; update
+  set d3camp [list [expr {[dict exists $d3c status] ? [dict get $d3c status] : $d3c}] \
+                   [t_tv $top2]]
+  catch {ase::ui::campaign_results $gkey}
+  t_until [list winfo ismapped $RES] 8000 ; update
+  t_bench $KRUN [t_axis {1 2}] [list [t_m vavg max]]
+  $RES.tv selection set [lindex [$RES.tv children {}] 0] ; update
+  t_wr $MEASV 7 ; catch {file delete $TALLY}
+  set ::t_echo {}
+  set d3 [t_ans ase::ui::campres_rerun $gkey] ; update
+  check "D3 (the join with issue 2088) the second window's Campaign Results was opened before any campaign\
+ ran in the run directory (no table); Run Campaign in the first window's form: the second window holds\
+ the table in the window that was there (5 in both rows). vavg made a maximum in the first window, the\
+ first row, Re-run Point there: the table that was built in place reads the file's rows, - under vavg in\
+ the row not run again; the same window still; told once (no table before; the campaign and the second\
+ window's rows after it; the press; the second window after; the file; the same window; said)" \
+    [list $d3none $d3camp [t_how $d3] [t_tv $top2] \
+          [lrange [t_index $KRUN] 1 2] [expr {[winfo exists $top2.campres] && [winfo id $top2.campres] eq $d3id}] [t_said_any] $::t_bg] \
+    [list {1 0} [list done $FIG5] {done 0} $NEW7 $NEW7 1 [list $CHG1] {}]
+
+  ## D4: THE SECOND WINDOW'S Campaign Results MINIMIZED. vavg is given a third meaning and
+  ## the SECOND row is run again: the first row's 7 (run as a maximum) must go from the
+  ## minimized window's table too.
+  if {[t_wm] eq {}} {
+    puts "skip: D4 the second window's Campaign Results minimized while a definition changes and a point runs again (no window manager is live: a window is minimized by the window manager)"
+  } else {
+    wm iconify $top2.campres ; update
+    t_until {expr {[wm state $::top2.campres] eq {iconic}}} 3000
+    set d4before [t_tv $top2]
+    t_bench $KRUN [t_axis {1 2}] [list [t_m vavg min]]
+    $RES.tv selection set [lindex [$RES.tv children {}] 1] ; update
+    t_wr $MEASV 9 ; catch {file delete $TALLY}
+    set ::t_echo {}
+    set d4 [t_ans ase::ui::campres_rerun $gkey] ; update
+    set NEW9 {{shard-0001 1 0 shard-0001/bench_ase.raw -} {shard-0002 2 0 shard-0002/bench_ase.raw 9}}
+    check "D4 (the join with issue 2088) the same with the second window's Campaign Results minimized: vavg\
+ made a minimum in the first window, the SECOND row, Re-run Point there. The minimized window's table no\
+ longer holds the first row's 7 (run as a maximum): it reads - there and the new figure in the second\
+ row, as the file does; it is still minimized; told once (its rows before; the press; its rows after; the\
+ file; its state; said)" \
+      [list $d4before [t_how $d4] [t_tv $top2] [lrange [t_index $KRUN] 1 2] [wm state $top2.campres] [t_said_any] $::t_bg] \
+      [list $NEW7 {done 0} $NEW9 $NEW9 iconic [list $CHG1] {}]
+  }
+  catch {destroy $gtop.camp} ; catch {destroy $RES} ; catch {destroy $top2.campres}
 }
 
 } err]} {

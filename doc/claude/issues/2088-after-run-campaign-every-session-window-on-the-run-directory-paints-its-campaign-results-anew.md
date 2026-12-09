@@ -88,4 +88,9 @@ toplevel is made); before, that proc always made the toplevel anew.
 `tests/headless/test_ase_campres_other_window_after_campaign_2088.tcl` (registered in
 `dcases`: the windows need a display; without one it prints a `skip:` line, and so does row
 W2088-P3 with no window manager live). The tip-of-the-day
-question is `campaign-paints-other-windows`.
+question is `campaign-paints-other-windows`. Rows of the join with items K and R of the same
+round: W2088-P12 (while a run of the session is under way, `Run Campaign` and `Re-run Point`
+refuse in their first arms with issue 2068's raise of the Command window; no window is
+repainted or raised behind them and the table's file is byte for byte what it was), and rows
+D2 to D4 of `tests/headless/test_ase_campaign_meas_meaning_2056.tcl` (what the other window's
+table reads under a measurement whose definition changed: `-`, as the file does).
