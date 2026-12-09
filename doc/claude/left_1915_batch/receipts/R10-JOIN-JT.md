@@ -169,7 +169,8 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    go down again, and press Ctrl-w. Before: `Schematic "tb.sch" has unsaved changes. Save
    changes before closing?`, and `Yes` wrote the bench's file from that second tab and
    removed the autosave file, while the first tab still showed `*` (no edit was lost; its `*`
-   stood on no file). Now: the tab closes at once, nothing is written or removed, and the
+   stood on no file). Now: the tab closes at once, and the close writes and removes nothing
+   (what that tab's way DOWN wrote before is another matter: the HIGH open card below); the
    bench is asked about in the first tab, at its own Ctrl-w and at Quit; `Yes` there writes
    the bench with all of the first tab's edits (driven: `JT/probe/p3.tcl`). If you changed
    the bench in the second tab while it was up, its close still asks. It is issue 2077's
@@ -179,6 +180,42 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    which issue 2040's card left as it is). To confirm: the silent close.
 
 ## Open cards
+
+**HIGH, first on the page: the first tab SAVES the bench while a block's tab is up on it, and
+the block's tab then writes its older bench over that save.** Older than the round (the fresh
+reader measured the same on the tree of before); found by the fresh read of this join
+(`/home/analog/gbs15/driver/verify10_JT.md`, F1 and F2). Steps, as a user meets them: delete
+a device on the bench; File > `Open selected schematic in new window` on a block; in the new
+tab press Ctrl-e (it shows the bench with its `*`); in the first tab delete another device
+and save. Then:
+   - Ctrl-w in the second tab, still on the bench: `Schematic "tb.sch" has unsaved changes.
+     Save changes before closing?`; `Yes` writes the bench as that tab took it, the second
+     device is back on the disk, nothing says that the file was saved meanwhile, the first
+     tab reads clean. A saved edit is lost.
+   - Or go down into the block in the second tab first: its way down writes the autosave file
+     anew with that older bench; its Ctrl-w asks the same question and `Yes` does the same.
+   - With no save in the first tab (only the second deletion), the second tab's way down
+     alone puts the older bench in the autosave file while the first tab reads `*` without
+     that device. Nothing is lost while the session lives; a crash before the first tab's
+     next edit would offer the older bench.
+   Measured on the second commit's build (`JT/probe/p4.tcl`, `JT/logs/p4_before.log`: S1, S2,
+   S3, F2). **The one-condition cure the driver ruled was tried in the working tree and NOT
+   built** (the stop of the ruling; `JT/logs/p4_t1.log`): with no autosave write at the way
+   down of a tab that only carried the bench and did not edit it, the second and third roads
+   are gone (no file made, Ctrl-w asks nothing, the disk keeps the first tab's save; the
+   autosave file stays byte for byte and time for time what the first tab wrote) and a window
+   alone on its bench writes as before; but the FIRST road has no way down in it and stays
+   as it is, and the change alters what a tab shows: the second tab's next way up comes to the
+   first tab's bench with nothing said when that bench was edited while the second tab was
+   up, and after the first tab closed with `No` the edit that was answered `No` comes back
+   in the second tab, unsaid (it stayed dropped before). Options: (a) the cause one step
+   earlier: a tab that only carries a bench does not read `*` for it (after its way up it
+   shows the line, and its close and its way down neither ask nor write), with the first
+   tab's save telling it; (b) the save itself asks when another tab of this session saved the
+   file since this tab read it (the same test as open card 5 below); (c) the way-down change
+   alone, with a sentence at the next way up. Recommendation: (b) first, because it stops
+   the loss at the one place where it happens (the write of the cell) on all three roads,
+   then (c).
 
 1. **Ctrl-Shift-x (and the File menu's entry) pressed while a KEY's dialog waits still asks
    `Already open` and makes a window.** This is the state of U's card O3 and of issue 2078's
@@ -195,6 +232,11 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    (c) the rc's keys go through the editor's key table. Recommendation: (a), with a row in
    U's state (Shift+B, then the rc's own binding), because it asks the fact itself; it needs
    a read of every caller of the two doors that sits inside a wait of its own.
+   ONE MORE DOOR (the fresh reader's F6): File > `Open selected schematic in new window` with
+   NOTHING selected while a form of a menu's command waits (Tools > `Insert text`) still asks
+   `Already open` and makes a tab on the bench, with no sentence: that arm of
+   `open_sub_schematic` does not call `newwin_refused_first`. With a block selected the same
+   press is refused first (rows J1, J2).
 2. (Moved to the confirm cards, number 5: built at the follow-up, by the driver's ruling.)
 3. **The Descend form's command pressed while the window is busy says nothing.** `hi_descend`
    returns at its first line when the window's count is 2 or more (older than both issues):
@@ -208,6 +250,30 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    autosave names (issue 2041's test). Recommendation: build it with a row on issue 2041's
    fixture; it is small, and was left out here only because no row could be written in the
    time.
+
+5. **Two tabs that BOTH edited the bench: the later `Yes` writes over the other tab's saved
+   edit with no word.** (The fresh reader's F3; older.) The block's tab goes up, deletes a
+   device on the bench and goes down; its Ctrl-w asks about the bench (rightly). `Yes` saves
+   the bench with that deletion and removes the autosave file while the first tab still reads
+   `*`; the first tab's own `Yes` afterwards writes ITS sheet (the device back) over that save,
+   and nothing says that the file changed. `No` leaves the autosave file holding the edit
+   that was answered `No`. Options: the save asks when another tab of this session wrote the
+   file since this tab read it; or it refuses with one sentence. Recommendation: it asks.
+6. **File > `Close schematic` and the tab menu's `Close` ask the engine's box and name the
+   bench.** (The fresh reader's F4; left as it was.) In a block's tab after an up-and-down
+   with nothing edited: `tb.sch: UNSAVED data: want to exit?`, where Ctrl-w and the close
+   button are silent; with the block edited: `blk.sch, tb.sch: UNSAVED data: want to exit?`,
+   where Ctrl-w asks about the block alone. `OK` closes the tab and drops the block's edit
+   (the box cannot save); the bench, its `*` and its autosave file are untouched in every
+   case. Two doors of one tab ask differently. Recommendation: those two doors follow
+   Ctrl-w's rule. (Beside it, a Limit that stays: File > `Quit Xschem` asks about the bench
+   once per tab that holds it; nothing is lost on any mix of answers.)
+
+## Defect cards
+
+1. **`quit_xschem` with two tabs and no display raises `invalid command name "winfo"` after
+   its first answer.** Older, not the join's; met by the fresh reader without a display
+   (`--nogui`). A user with a display does not meet it.
 
 ## Follow-up (9 December, the driver's ruling on open card 2; a second commit on `1ca31408e`)
 
@@ -288,4 +354,55 @@ my first form of the `go_back()` line broke the text `!load_backup_mine(filename
 set_title)` that the proof of `descend-refused-autosave-off` reads word for word; the answer
 was shortened, the line put back as it was with `else took = 1;` under it, and everything
 was built and run again. No wait on the load in the follow-up (11 waits in all for the join).
+
+## Second follow-up (9 December, after the fresh read; a third commit on `9a59644e9`)
+
+**T1 STOPPED, by the ruling's own stop; the code is as the second commit left it.** The ruled
+cure (no autosave write at the way down from a level the window only carried and did not
+edit) was put in the working tree as ONE condition at the one write of `carry_check()`
+(`walk == 0 && xctx->backup_from_tab == 2 && xctx->backup_from_tab_seq == xctx->modify_seq &&
+xctx->backup_shared`), built, measured with `JT/probe/p4.tcl` beside the second commit's own
+build, and taken out again (`git checkout src/save.c`; logs `p4_before.log`, `p4_t1.log`):
+
+| road | on `9a59644e9` | with the one condition |
+|---|---|---|
+| S1: tab 2 up; tab 1 deletes R1 and saves; Ctrl-w in tab 2 ON THE BENCH, Yes | one question; the cell holds R1 again | THE SAME: there is no way down on this road |
+| S2: the same, tab 2 goes down first | the way down makes `tb~.sch` anew (R1 in it); one question; Yes: R1 again | no file made, no question, the cell without R1 |
+| S3: tab 1 saves with no further edit; tab 2 down | the file made anew; one question | no file, no question |
+| F2: tab 1 deletes R1, no save; tab 2 down | the file is not what tab 1 wrote (R1 in it) | bytes and time as tab 1 wrote; but tab 2's next way up shows R1 gone, `*`, and says nothing |
+| tab 2 up, down; THEN tab 1 deletes R1; tab 2 up | R1 gone, the sentence said | the same |
+| tab 1 deletes R1 and closes with No; tab 2 down, up | R1 there (the edit stays dropped) | R1 GONE: the edit answered No comes back, unsaid |
+| a window alone: delete, way down | the file written again, same bytes | the same |
+
+Two clauses of the stop are met: the cure of F1 needs more than that one condition at that
+one write (S1), and it changes what a tab shows (the last-but-one row, and F2's way up).
+So F1 and F2 are ONE open card, HIGH, first under `## Open cards`, with these measurements.
+No row was added: a row that held the present behaviour would hold a defect.
+
+**T2, papers and comments (this commit).**
+
+- Issue 2077: the sentence about a bench saved meanwhile has its condition; a first Limit
+  (open, HIGH) with the three roads; the Limit about `No` says what the autosave file holds
+  afterwards and what the two `Yes` do in turn. Issue 2076, Limits: a primitive selected at
+  the File menu's entry is told `Descend:` (older).
+- This receipt: confirm card 5 says that it is the CLOSE that writes and removes nothing;
+  open card 1 has one more door; open cards 5 and 6 and a defect card are new.
+- Source comments of the two commits (`src/save.c`, `src/actions.c`, `src/scheduler.c`,
+  `src/xschem.h`, `src/xschem.tcl`): every label of a pass is gone (`the join of`, `the
+  follow-up of the join`, `the reader's F2 of item T`, `second half`, `Open 1`); each says
+  what the code does and why, with its issue numbers. No line of code changed (`git diff
+  9a59644e9 -- src`: comment text only); one serial niced `make` after it.
+
+**What ran** (`JT/t3.txt`, one at a time, the load read before each start): on the
+build made after the comment change, the suites of items T, E and J
+(`git show --name-only --format= 7baf5d8c5 d4716133e d5d707e9f -- tests/headless`), the
+suites that `/usr/bin/grep -l 'write_backup\|autosave\|~.sch' tests/headless/test_*.tcl | head
+-40` lists, `test_descend_doors_1228` and `test_startup_quiz`, each on the arms it is
+registered for (lists and arms in `JT/t3.arms`): 51 runs on the display arm, 44 without a
+display, and the 2077 suite with `--logdir`: 96 runs, 96 PASS. Three of the listed suites
+are not registered in `tests/run_regression.tcl` and were not run
+(`test_actionlog_suppress_gate`, `test_audit_classifier`, `test_autosave_hook`).
+`check_lists.tcl`: `quiz: complete=1 questions=366 dups=`; `issue_stamp.tcl`: `ISSUE-STAMP: ok
+(0 problems)`. The probe `p4.tcl` ran twice (the second commit's build; the trial build).
+No wait on the load in this pass.
 

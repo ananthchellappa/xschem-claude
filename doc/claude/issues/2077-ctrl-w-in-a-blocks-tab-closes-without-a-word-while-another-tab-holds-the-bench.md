@@ -79,7 +79,9 @@ the engine's box):
 - a walk of the hierarchy is under way in some window.
 
 When the bench was saved in the first tab meanwhile, nothing is unsaved and the block's tab
-closes with nothing asked, as it always did.
+closes with nothing asked, as it always did: this holds for a block's tab that never went
+up, and for one that went up and came down BEFORE that save. It does not hold when the save
+comes while the block's tab is up on the bench (first Limit).
 
 **The cause.** The door gives the new tab the bench with its unsaved edits and goes down in
 it, and the way down marks the bench as a sheet whose edits are in a file of this window. So
@@ -94,13 +96,32 @@ read, written or removed. The `exit` command without `closewindow` and without `
 
 ## Limits
 
+- **OPEN, HIGH, older than this issue (measured the same before the round): the first tab
+  SAVES the bench while the block's tab is up on it.** The first tab deletes a device; File >
+  `Open selected schematic in new window`; the block's tab goes up to the bench (Ctrl-e); the
+  first tab deletes another device and saves (its autosave file is removed; the block's tab
+  still shows the bench as it took it, with its `*`). Then (1) Ctrl-w in the block's tab,
+  still on the bench, asks about the bench, and `Yes` writes the older bench over the first
+  tab's saved edit; (2) or the block's tab goes down first: its way down writes the autosave
+  file anew with that older bench, its Ctrl-w asks, and `Yes` does the same. Nothing says that
+  the file was saved meanwhile, and the first tab reads clean. (3) With no save in the first
+  tab, the way down of the block's tab alone puts the older bench in the autosave file while
+  the first tab reads `*` (the first tab keeps its sheet, and its next edit or way down writes
+  the file again). Not cured: leaving out the write at that way down was tried and takes away
+  (2) and (3), but not (1), and it brings an edit that the first tab answered `No` back into
+  the block's tab with nothing said. The first open card of
+  `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`.
 - Ctrl-w, File > `Close schematic` and the tab menu's `Close`. File > `Quit Xschem` asks
   about the bench in each tab that holds it, as before, and a window's own close button is
   not changed by this issue.
 - At the question about the bench that still comes (the tab went up, EDITED the bench and
   came down) `Cancel` leaves the tab and `No` closes it; both leave the first tab its `*`,
-  its own sheet and an autosave file (row G2n). `Yes` saves the bench as the block's tab has
-  it, with that tab's own edit: the tab holds an edit of its own there.
+  its own sheet and an autosave file (row G2n). After `No` that file still holds the bench
+  of the block's tab, WITH the edit that was answered `No`, while the first tab shows its own
+  sheet; the first tab's next edit or way down writes it again. `Yes` saves the bench as the
+  block's tab has it, with that tab's own edit, and removes the autosave file while the first
+  tab still reads `*`; the first tab's own `Yes` afterwards writes its sheet over that saved
+  edit with no word (an open card of the receipt).
 - A tab that went up to the bench and came down again with nothing edited there closes
   without a word through Ctrl-w and the close button on a tab only; File > `Close
   schematic` and the tab menu's `Close` ask the engine's box there, as before.

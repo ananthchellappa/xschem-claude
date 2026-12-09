@@ -95,6 +95,10 @@ for the window they are pressed in, before anything is made (`newwin_refused_fir
   Where it can, this item leaves the door as it was (the second tab's sheet is written into
   the file the two tabs share and the block opens); issue 2040 of this round changes that
   door.
+- With a device that is no block selected (a resistor), File > `Open selected schematic in new
+  window` says the way down's refusal with the other door's first word (`Descend: not going
+  down. 'R1' is not a block: ...`): it comes from the test that says a way down is sure to be
+  refused, older than this issue, and is not one of the refusals about the autosave file.
 - The sentence an EDIT in the second tab says when its autosave cannot be written still
   names `File > Save` first (issue 1992's sentence): not one of the card's two corners.
 

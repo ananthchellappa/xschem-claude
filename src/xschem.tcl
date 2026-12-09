@@ -8209,7 +8209,7 @@ proc newwin_restore_unsaved {src} {
 # bytes that file holds another xschem session's sheet (level_backup_return(), src/save.c).
 # Refused before anything is written, asked or opened, with the sentence the way down says
 # there (`xschem backup foreign`). Returns 1 when it refused.
-## The join of issues 2040 and 2075: `verb` is the first words of the sentence, which name
+## Issues 2040 and 2075: `verb` is the first words of the sentence, which name
 ## the door the hand used, as newwin_refused_first has them (`Open in new window` at the File
 ## menu's entry; `Descend` and `Descend symbol` at the Descend form's doors, which said `Open
 ## in new window:` here and `Descend:` one line further on).
@@ -8238,7 +8238,7 @@ proc newwin_foreign_refusal {{verb {Open in new window}}} {
 ## begin; `Descend` and `Descend symbol` at the Descend form's doors). Returns 1 when the door
 ## is refused.
 proc newwin_refused_first {{rawline {}} {verb Descend}} {
-  ## The join of issues 2078 and 2075: A FORM WAITS IN THE WINDOW IN FRONT, AND THE DOOR REFUSES
+  ## Issues 2078 and 2075: A FORM WAITS IN THE WINDOW IN FRONT, AND THE DOOR REFUSES
   ## FIRST. The window carries a mark that is not this key's own (alt2::other_mark, issue
   ## 1981's test: a key whose dialog is open, a wait). The door went on: the box `Already
   ## open`, a tab made, the way down refused there because the window is busy, the tab taken
@@ -9037,7 +9037,7 @@ proc hi_descend_newwin {instname row dest iter mode} {
   if {!$sure && ([newwin_refused_first "hi_descend: cannot descend into $instname" $doorverb] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
-  if {[newwin_foreign_refusal $doorverb]} { return 0 }   ;# issue 1999; the form's own first word (the join of 2040 and 2075)
+  if {[newwin_foreign_refusal $doorverb]} { return 0 }   ;# issue 1999; the form's own first word (issues 2040, 2075)
   set src_unsaved [newwin_capture_unsaved]
 
   # Open the CURRENT (parent) schematic in the new window, then descend -- NOT the
@@ -20018,7 +20018,7 @@ proc hierarchy_close {action} {
   # only then is anything that was answered No removed.
   set answers [hierarchy_ask $action]
   if {$answers eq {cancel}} { return 0 }
-  ## the join of issues 2077 and 2050: the sheets above that were not asked about
+  ## issues 2077 and 2050: the sheets above that were not asked about
   ## (hierarchy_level_carried) are let go before the walk, as the silent close lets them go
   ## (`xschem backup carried_release above`: this tab's record only, no file is touched, the
   ## autosave file stays for the tab that holds the edit). The walk then comes up to such a
@@ -20029,7 +20029,7 @@ proc hierarchy_close {action} {
   return [hierarchy_carry $action $answers]
 }
 
-## The join of issues 2077 (Ctrl-w in a block's tab) and 2050 (the close button on a tab):
+## Issues 2077 (Ctrl-w in a block's tab) and 2050 (the close button on a tab):
 ## A CLOSE DOES NOT ASK ABOUT A SHEET ABOVE THAT ANOTHER TAB IS STILL EDITING, ALSO WHEN THE
 ## BLOCK ON SCREEN WAS EDITED. With the block edited in its tab the close asked about the block
 ## and then about the bench the tab took from another tab and never edited; Yes there wrote
@@ -20150,7 +20150,7 @@ proc hierarchy_ask {action {old {}}} {
   set answers [dict create]
   foreach lv [hierarchy_unsaved_sheets] {
     lassign $lv l f
-    if {$l != $cur && [hierarchy_level_carried $action $l]} { continue }   ;# the join of issues 2077 and 2050
+    if {$l != $cur && [hierarchy_level_carried $action $l]} { continue }   ;# issues 2077, 2050: a sheet this tab only carries
     if {[hierarchy_answer_stands $old $l $f]} {
       dict set answers $l [dict get $old $l]
       dict set answers file,$l $f

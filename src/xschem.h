@@ -1984,7 +1984,7 @@ typedef struct {
                                     * door was pressed in (copy_hierarchy_data()). Set where
                                     * sch_backup_mine[] is set (level_from_tab(), save.c), cleared
                                     * by go_back(), read by carried_levels_release() (Ctrl-w).
-                                    * 2 (the follow-up of the round's join): the window came up
+                                    * 2 (issue 2077, the same after a way up): the window came up
                                     * to such a level and left it again with no edit; read by
                                     * carried_level() alone, with sch_backup_tab[] == 3. */
   Undo_park undo_park[CADMAXHIER]; /* ISSUE 2008: the undo list of level i while the window is below it */
@@ -4045,7 +4045,7 @@ extern int descend_carry_check(const char *verb); /* issues 1951, 1952: 1 = the 
 extern int door_unwritable_check(const char *verb); /* issue 2075: `xschem backup unwritable`, asked before the box `Already open` */
 extern int level_from_tab(void);               /* issue 2077: the level being left holds nothing of this window's own */
 extern int carried_levels_release(void);       /* issue 2077: `xschem backup carried_release` (Ctrl-w in a block's tab) */
-extern int carried_level(int l);               /* the join of issues 2077 and 2050: `xschem backup carried_level <l>` */
+extern int carried_level(int l);               /* issues 2077, 2050: `xschem backup carried_level <l>` */
 extern int carried_levels_let_go(void);        /* ...and `xschem backup carried_release above` (a close that asked) */
 extern int level_holds_edits(Xschem_ctx *c, int level); /* issue 1999: a level above with unsaved edits (save.c) */
 extern int hierarchy_modified(void);

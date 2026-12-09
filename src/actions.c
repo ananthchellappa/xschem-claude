@@ -8077,8 +8077,8 @@ void go_back(int what)
      * file is gone without this process' doing, or cannot be read (level_backup_replaced(),
      * level_backup_return(), save.c, which says so) */
     int theirs = (mine && !from_embedded_sym) ? level_backup_replaced(xctx->currsch, filename) : 0;
-    /* the follow-up of the join (issue 2077, its Open 1): was this level one the window was only
-     * given (by a door, or by an earlier way up like this one) and never edited? */
+    /* issue 2077: was this level one the window was only given (by a door into a new tab, or by
+     * an earlier way up like this one) and never edited? Read before the mark is cleared. */
     int carried = xctx->sch_backup_from_tab[xctx->currsch];
     int took = 0;
     xctx->sch_backup_mine[xctx->currsch] = 0;  /* consumed: this level is current again */
@@ -8090,8 +8090,9 @@ void go_back(int what)
       load_schematic(1, filename, set_title, 1);
     }
     else took = 1; /* the level's own file was read (load_backup_mine() answered 1) */
-    /* the follow-up of the join (issue 2077, its Open 1): THE WINDOW CAME UP TO A SHEET IT ONLY
-     * CARRIES. The level was given to it and never edited here (carried), and the sheet was
+    /* issue 2077: THE WINDOW CAME UP TO A SHEET IT ONLY CARRIES. Without this note a block's tab
+     * that went up to the bench and down again, with nothing edited there, was asked about the
+     * bench at its close, and Yes wrote the bench from that tab. The level was given to it and never edited here (carried), and the sheet was
      * read just now from the file of the line of edits it shares with another tab (issue 2040:
      * xctx->backup_shared, set by that load for a level whose sch_backup_tab[] was 3). Noted
      * with the count of edits, which the load took (load_backup_as_1()): a way down again with

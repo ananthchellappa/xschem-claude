@@ -6985,7 +6985,7 @@ int backup_file_name(char *dest, int destsize, const char *src)
 }
 
 static int backup_claimed_elsewhere(const char *bak);
-static int sheet_edits_held_elsewhere(const char *file); /* the join of issues 2076 and 2040 */
+static int sheet_edits_held_elsewhere(const char *file); /* issues 2076, 2077: asked by carry_check() too */
 static const char *load_content_from = NULL; /* issue 1999, see the read in load_schematic() */
 
 /* ISSUE 1980 -- IS THE FILE STILL THE ONE THIS WINDOW WROTE. A window knew its autosave file by
@@ -8457,7 +8457,7 @@ static int carry_check(const char *verb, int walk)
   char *slash;
   int on, have, exists, mine, nosave;
   int held = 0, door = 0; /* issue 1992 */
-  int also = 0;           /* the join of issues 2076 and 2040, below */
+  int also = 0;           /* issues 2076, 2040: this window's file, and another tab holds the sheet too (below) */
 
   if(!xctx->modified) return 1; /* nothing to carry */
   if(!name || !name[0]) return 1;
@@ -8474,14 +8474,14 @@ static int carry_check(const char *verb, int walk)
    * tests/headless/test_autosave_sentence_names_the_cause_1992.tcl). */
   held = exists && !mine && backup_claimed_elsewhere(bak);
   door = held && xctx->backup_carried && !file_writable(bak);
-  /* THE JOIN OF ISSUES 2076 AND 2040 (the reader's F2 of item T): A TAB THAT TOOK THE FILE OVER
-   * AT ITS WAY UP IS NOT ALONE ON THE SHEET. The tab a door made beside the bench, gone up
-   * (Edit > Pop), names the autosave file as its own (load_backup_as_1(): mine), while the tab
-   * the door was pressed in still shows the bench with its edits. When that file can then not
-   * be written and this tab holds an edit of its own, the refusal named the file and `File >
-   * Save first`, and that save removes the autosave file the other tab relies on. Both items'
-   * tests are asked, and only where both say yes are the words about the other tab said
-   * (below): another tab or window relies on the file (backup_claimed_elsewhere(): the file,
+  /* ISSUES 2076 AND 2040: A TAB THAT TOOK THE FILE OVER AT ITS WAY UP IS NOT ALONE ON THE
+   * SHEET. The tab a door made beside the bench, gone up (Edit > Pop), names the autosave
+   * file as its own (load_backup_as_1(): mine), while the tab the door was pressed in still
+   * shows the bench with its edits. When that file can then not be written and this tab
+   * holds an edit of its own, the refusal named the file and `File > Save first`, and that
+   * save removes the autosave file the other tab relies on. Two tests are asked, and only
+   * where both say yes are the words about the other tab said (below): another tab or
+   * window relies on the file (backup_claimed_elsewhere(), issue 2040: the file,
    * not its spelling) AND holds the sheet with unsaved edits of its own
    * (sheet_edits_held_elsewhere(): a tab that only took the sheet from a door does not
    * count, and File > Save first stays right beside it). */
@@ -8584,7 +8584,7 @@ static int carry_check(const char *verb, int walk)
        * and a folder under the autosave file's name have their own words; the others are as
        * they were */
       why = (walk == 3) ? "file" : backup_last_write_why();
-      /* the join of issues 2076 and 2040: the file cannot be written and another tab still holds
+      /* issues 2076, 2040: the file cannot be written and another tab still holds
        * this sheet with edits of its own (also, above): the words about that tab, as the way
        * down says them for a file that is not this window's. A full disk, a link and a folder
        * under the file's name keep their own words: no plain save is the way out there. */
@@ -8714,7 +8714,7 @@ int level_from_tab(void)
 {
   int r = xctx->backup_from_tab && xctx->backup_from_tab_seq == xctx->modify_seq &&
           level_backup_is_mine();
-  /* the follow-up of the join: 1 for a sheet a door gave this window; 2 for a sheet the window
+  /* issue 2077: 1 for a sheet a door gave this window; 2 for a sheet the window
    * came up to that it only carried (go_back(), actions.c), and did not edit while up */
   if(r) r = xctx->backup_from_tab;
   xctx->backup_from_tab = 0;
@@ -8791,8 +8791,8 @@ int carried_levels_release(void)
   return 1;
 }
 
-/* THE JOIN OF ISSUES 2077 AND 2050 (the reader's F3 of item T, second half): THE BLOCK'S TAB
- * WITH THE BLOCK ITSELF EDITED. carried_levels_release() answers 0 there (the sheet on screen
+/* ISSUES 2077 AND 2050 (Ctrl-w and the close button on a tab): THE BLOCK'S TAB WITH THE BLOCK
+ * ITSELF EDITED. carried_levels_release() answers 0 there (the sheet on screen
  * holds an edit), so Ctrl-w and the close button on a tab asked about the block and then
  * about the bench that another tab is still editing, and Yes wrote the bench from this tab
  * and removed the autosave file the other tab relies on. The same rule, level by level.
@@ -8804,8 +8804,8 @@ int carried_level(int l)
   int only;
 
   if(l < 0 || l >= xctx->currsch || l >= CADMAXHIER) return 0;
-  /* THE FOLLOW-UP OF THE JOIN (issue 2077, its Open 1 answered by that issue's own rule): A
-   * BLOCK'S TAB THAT WENT UP TO THE BENCH AND CAME DOWN AGAIN, WITH NOTHING EDITED THERE.
+  /* ISSUE 2077, THE SAME RULE AFTER A WAY UP (the tab that holds the edit asks): A BLOCK'S
+   * TAB THAT WENT UP TO THE BENCH AND CAME DOWN AGAIN, WITH NOTHING EDITED THERE.
    * go_back() takes issue 2077's mark off, so that tab's close asked about the bench, and
    * Yes wrote it from that tab and removed the autosave file the first tab relies on. Beside
    * that mark (1), a level is one this window ONLY CARRIES when both hold:
