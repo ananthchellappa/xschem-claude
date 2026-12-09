@@ -105,7 +105,7 @@ no display): one question about the bench; `Cancel` leaves all; `No` closes the 
 autosave file is written again (its time moves); `Yes` closes the tab, writes the cell
 without the deleted device and removes the autosave file, the first tab still `*`. As the
 card says.
-- File > `Close schematic` and the tab menu's `Close` (the `exit` command with no
+- File > `Close schematic` and the tab menu's `Close tab` (the `exit` command with no
   `closewindow` and no `force`) ask the same condition and close with no box (the repair
   pass, R3).
 - Ctrl-w's road asks `close_without_a_word` first. The conditions are in the issue file. The
@@ -259,7 +259,7 @@ the first words at each door.)
   view), while E's refusal there is said by `newwin_foreign_refusal` with its own literal
   `{Open in new window}`: for one first word at the form's doors too, the join hands the
   door's word into that proc (T's `newwin_refused_first` has it as its second argument).
-- **File > `Close schematic` and the tab menu's `Close`** (ruling R3, built): one line in the
+- **File > `Close schematic` and the tab menu's `Close tab`** (ruling R3, built): one line in the
   `exit` arm of `xschem_cmds_e()` (`src/scheduler.c`), after `if(!force)
   end_live_fluid_drag();`: `if(!force && !closewindow && has_x && !windows_in_walk())
   carried_levels_release();`. Neither E nor J has a line in that arm (J's change in
@@ -342,8 +342,8 @@ A3, A4 and C3 red on the first cut (it said `Descend:` there).
 **R3, built (the STOP RULE was not reached).** One line at that door (above) and its
 comment; no row outside this item's suites changed its expectation: every suite of the first
 cut is green on the pass's build as it stands. File > `Close schematic` runs `xschem exit`;
-so does the tab menu's `Close`, which therefore follows the same rule. Rows K5 (the File
-menu's own command) and K6 (the tab menu's `Close`), a display: red on the first cut's
+so does the tab menu's `Close tab`, which therefore follows the same rule. Rows K5 (the File
+menu's own command) and K6 (the tab menu's `Close tab`), a display: red on the first cut's
 binary (`p1red-test_block_tab_closes_without_a_word_2077-disp.log`: the box `tb.sch: UNSAVED
 data: want to exit?`, the tab not closed); without a display the engine never asked. In the
 user's form: card T2, step 5. The second half of the reader's F3 (the block edited in its
@@ -417,7 +417,7 @@ Logs: `/home/analog/gbs15/R10/T/logs/` (`p2red-2077-*`, `p3-*`), the cards as ty
 the function answers 1: `for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i)
 log_action("xschem go_back 0");`, with six lines of comment. Both doors of the silent close
 ask that function (Ctrl-w through `xschem backup carried_release`; File > `Close schematic`
-and the tab menu's `Close` in the `exit` arm), so both write the way up, one line for each
+and the tab menu's `Close tab` in the `exit` arm), so both write the way up, one line for each
 level the tab is down, before the close's own line `xschem new_schematic destroy <tab>`. The
 log line only: the tab is not walked up, no file is read or written (in card T2's run the
 autosave file's time is the same to the nanosecond before and after each close), and a close
@@ -735,7 +735,7 @@ Steps:
   2077 at Ctrl-w and File > `Close schematic` (T2) and in three more states (T7), the full
   house at File > `Open` (T4; the recent-file entry by its row only). Not driven in the user's form: the door from a second tab
   opened on the saved bench (2076's met case: the fixture's rows C3, C4 and the reader's
-  probe); a read-only library (rows R1 to R4 only); the tab menu's `Close` (row K6 only);
+  probe); a read-only library (rows R1 to R4 only); the tab menu's `Close tab` (row K6 only);
   the form's door into a symbol view (row A8 only); separate windows in a full house.
 - Not driven at all: File > `Open` (setting on) from an untouched untitled tab in a full
   house; the autosave off before the door at 2077; something in hand at the silent close (a

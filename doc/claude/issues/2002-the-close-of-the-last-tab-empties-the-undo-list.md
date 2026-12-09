@@ -31,7 +31,7 @@ The step files of the closed sheet are removed from the disk, with their folder;
 edit starts a new list (and, on disk, a new folder).
 
 It is the same at every door that closes the last tab: Ctrl-w (`close_schematic_window`),
-File > `Close schematic` and a typed `xschem exit`, the tab menu's `Close` (`tab_ctx_cmd`);
+File > `Close schematic` and a typed `xschem exit`, the tab menu's `Close tab` (`tab_ctx_cmd`);
 from inside a block (the questions about the block and the bench come first, as before);
 and, with the tabbed interface off, the close of the only window when it leaves an empty
 sheet (probes `probe/block-mine.txt`, `probe/doors-gui.txt` line S2). The cause was one: `clear_schematic()` empties the sheet and keeps the undo list,
@@ -67,7 +67,7 @@ steps kept in memory).
 undo kept in memory.
 
 - U1 (Ctrl-w's road, `No`), U1b (the step files on disk), U2 (`Yes`: saved, closed),
-  U3 (`xschem exit force`), U4 (the tab menu's `Close`; a display): after each, `u` until
+  U3 (`xschem exit force`), U4 (the tab menu's `Close tab`; a display): after each, `u` until
   nothing changes and Shift-u until nothing changes leave the empty sheet as it is. Red on
   the code before this issue.
 - G1: two wires drawn in the empty window: `u` takes back those two steps and no more,

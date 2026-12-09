@@ -30,7 +30,7 @@ bench's autosave file is untouched (its bytes and its time). The first tab goes 
 before: its next edit is in the autosave file, its way down and back up keeps its edits, and
 Ctrl-w there (or File > `Quit Xschem`) asks about the bench.
 
-File > `Close schematic` and the tab menu's `Close` in the block's tab do the same: they
+File > `Close schematic` and the tab menu's `Close tab` in the block's tab do the same: they
 asked `tb.sch: UNSAVED data: want to exit?` (OK / Cancel) about the bench, and now close the
 tab with no box, under the same conditions.
 
@@ -61,7 +61,7 @@ that it shares one line of edits with another tab (`sch_backup_tab[]` is 3) and 
 window came up to as a sheet it had only been given and left again with no edit
 (`sch_backup_from_tab[]` is 2: `go_back()`, `src/actions.c`; `level_from_tab()`). With the
 bench EDITED in the block's tab while it was up, the close asks about the bench, as before.
-The two menu entries (File > `Close schematic`, the tab menu's `Close`) ask the engine's box
+The two menu entries (File > `Close schematic`, the tab menu's `Close tab`) ask the engine's box
 in that state, as before (read from `carried_levels_release()`, which still knows this
 issue's own mark alone; not driven).
 
@@ -92,7 +92,7 @@ nothing but such sheets that another tab still holds (`close_without_a_word`,
 `src/xschem.tcl`; `xschem backup carried_release`, `carried_levels_release()`,
 `src/save.c`). When it does, the tab lets go of its record of them and closes; no file is
 read, written or removed. The `exit` command without `closewindow` and without `force` (File >
-`Close schematic`, the tab menu's `Close`) asks the same function before it looks for edits.
+`Close schematic`, the tab menu's `Close tab`) asks the same function before it looks for edits.
 
 ## Limits
 
@@ -111,7 +111,7 @@ read, written or removed. The `exit` command without `closewindow` and without `
   (2) and (3), but not (1), and it brings an edit that the first tab answered `No` back into
   the block's tab with nothing said. The first open card of
   `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`.
-- Ctrl-w, File > `Close schematic` and the tab menu's `Close`. File > `Quit Xschem` asks
+- Ctrl-w, File > `Close schematic` and the tab menu's `Close tab`. File > `Quit Xschem` asks
   about the bench in each tab that holds it, as before, and a window's own close button is
   not changed by this issue.
 - At the question about the bench that still comes (the tab went up, EDITED the bench and
@@ -124,7 +124,7 @@ read, written or removed. The `exit` command without `closewindow` and without `
   edit with no word (an open card of the receipt).
 - A tab that went up to the bench and came down again with nothing edited there closes
   without a word through Ctrl-w and the close button on a tab only; File > `Close
-  schematic` and the tab menu's `Close` ask the engine's box there, as before.
+  schematic` and the tab menu's `Close tab` ask the engine's box there, as before.
 - With the block edited in its tab the close asks about the block alone (the join of this
   round with issue 2050, rows G5n and G5y): Ctrl-w and the close button on a tab left the
   bench in their questions, and `Yes` there wrote the bench from the block's tab and removed
@@ -159,7 +159,7 @@ read, written or removed. The `exit` command without `closewindow` and without `
 K3: the block's tab opened by each door, Ctrl-w: no question, the tab closed, the first tab
 and the autosave file as they were. K2, K4: the first tab's next edit, its way down and back
 up, and its own Ctrl-w, which asks. K5, K6 (a display): File > `Close schematic` (the File
-menu's own command) and the tab menu's `Close` in the block's tab: no box. L1, L2 (a display, the action log open): the session's
+menu's own command) and the tab menu's `Close tab` in the block's tab: no box. L1, L2 (a display, the action log open): the session's
 log after a silent close by Ctrl-w and by File > `Close schematic`, replayed on the bench as
 saved, ends on the bench at level 0 with the edit. The tab that went up and down with
 nothing edited (the follow-up of the join): G1 (no question, the tab closed), G1n (`No`

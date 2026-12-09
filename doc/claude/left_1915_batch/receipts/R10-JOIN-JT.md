@@ -130,7 +130,7 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
 - **The user's form at the user's screen sizes** (1366x768, the user's key set): no card was
   rehearsed as typed. The rows drive the doors by their own commands (the File menu's entry
   through `menu_action_logged`, the Descend form's doors, `close_schematic_window`).
-- **File > `Close schematic` and the tab menu's `Close` with the block edited**: they ask
+- **File > `Close schematic` and the tab menu's `Close tab` with the block edited**: they ask
   the engine's box, as before; only Ctrl-w's road and the close button on a tab (the one
   function) leave the bench out. Not driven.
 - **File > `Quit Xschem`** with a door's tab: asks about the bench in each tab that holds
@@ -259,7 +259,7 @@ and save. Then:
    and nothing says that the file changed. `No` leaves the autosave file holding the edit
    that was answered `No`. Options: the save asks when another tab of this session wrote the
    file since this tab read it; or it refuses with one sentence. Recommendation: it asks.
-6. **File > `Close schematic` and the tab menu's `Close` ask the engine's box and name the
+6. **File > `Close schematic` and the tab menu's `Close tab` ask the engine's box and name the
    bench.** (The fresh reader's F4; left as it was.) In a block's tab after an up-and-down
    with nothing edited: `tb.sch: UNSAVED data: want to exit?`, where Ctrl-w and the close
    button are silent; with the block edited: `blk.sch, tb.sch: UNSAVED data: want to exit?`,
