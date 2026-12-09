@@ -84,13 +84,13 @@ if {$GUI} {
         rw_select $key $::rw_raw tran lastrun
         ur_key $key <Control-Key-r>
         check "V2086-2 Ctrl-R onto the transient takes the AC row out and says it (issue 2021)" \
-            [list [rw_cur $key] [rw_legend $key] [llength [rw_said {ase: no curve after the reload for 'acv'*}]] [rw_cell $key acv]] {tran {lp phlp} 1 {no curve}}
+            [list [rw_cur $key] [rw_legend $key] [llength [rw_said {ase: no curve for 'acv'*}]] [rw_cell $key acv]] {tran {lp phlp} 1 {no curve}}
         set had [ur_key $key <Key-u>]
         check "V2086-2 THE CARD: u puts the plot of before the typed Y back, LESS the AC row: `acv` is not drawn from the transient (it was, under its name: a wrong curve)" \
             [list $had [rw_cur $key] [rw_legend $key] [rw_texts $key]] {1 tran {lp phlp} {lp ph(lp)}}
         check "V2086-2 ...IT IS SAID, in the reload's own words, with what plots it again" \
-            [rw_said {ase: no curve after the reload for 'acv'*}] \
-            [list "ase: no curve after the reload for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; $SEL_AC"]
+            [rw_said {ase: no curve for 'acv'*}] \
+            [list "ase: no curve for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; $SEL_AC"]
         check "V2086-2 ...AND THE CELLS FOLLOW: the AC row and the phase row read `no curve`, the signal reads its figure" \
             [list [rw_cell $key acv] [rw_cell $key phlp] [expr {[rw_cell $key lp] ni {wave {no curve} {}}}]] {{no curve} {no curve} 1}
         check "V2086-2 no background error" $::rw_bg {}
@@ -101,13 +101,13 @@ if {$GUI} {
         for {set i 0} {$i < 6} {incr i} {
             ur_key $key <Key-u>
             lappend seen [rw_texts $key]
-            incr saidrows [llength [rw_said {ase: no curve after the reload for 'acv'*}]]
+            incr saidrows [llength [rw_said {ase: no curve for 'acv'*}]]
         }
         set d2 [pcall wviewer::history_depth $key]
         for {set i 0} {$i < 8} {incr i} {
             ur_key $key <Key-U>
             lappend seen [rw_texts $key]
-            incr saidrows [llength [rw_said {ase: no curve after the reload for 'acv'*}]]
+            incr saidrows [llength [rw_said {ase: no curve for 'acv'*}]]
         }
         set d3 [pcall wviewer::history_depth $key]
         set wrong 0

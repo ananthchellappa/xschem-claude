@@ -31,7 +31,7 @@ rule and no second one: the rows the analysis in view refuses are taken out of t
 `ase::ui::reload_undrawn`). In the card's steps `u` shows the plot of before the edit less the
 AC row, the Command window says
 
-`ase: no curve after the reload for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; select a result that holds an AC analysis in Results > Select and press ~ to plot the AC rows`
+`ase: no curve for 'acv' (vf(lp)): Cannot plot vf(): the waveform viewer shows transient; select a result that holds an AC analysis in Results > Select and press ~ to plot the AC rows`
 
 and the cells of the AC row and of the phase row read `no curve`.
 
