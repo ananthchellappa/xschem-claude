@@ -169,7 +169,10 @@ group A {
     xschem set_modify 0
 
     # another xschem session's file beside the bench: refused before the box, the block still selected
-    foreach {row door} {A6 menu A7 form} {
+    # A7 TURNED AT THE JOIN WITH ISSUE 2040: the Descend form's door begins this refusal with
+    # `Descend:` too (newwin_foreign_refusal takes the door's word from newwin_refused_first);
+    # it began `Open in new window:` at both doors, the literal of issue 2040.
+    foreach {row door WORD} {A6 menu {Open in new window:} A7 form {Descend:}} {
         fresh
         set ::autosave_backup 0
         xschem wire 2000 2000 2100 2000
@@ -183,8 +186,8 @@ group A {
             set r [by_hand {open_sub_schematic}]
         }
         upd
-        check "T2075-$row ANOTHER XSCHEM SESSION'S AUTOSAVE FILE BESIDE THE EDITED BENCH, THE DOOR ($door): refused before the box, in the words about the other session, and everything is as it was, the block still selected (the answer; `Already open` asked; a tab given the edits; the sentence; everything as it was; selected)" \
-            [list $r $::asked $::restored [said {^Open in new window: not going down\..*another xschem session}] \
+        check "T2075-$row ANOTHER XSCHEM SESSION'S AUTOSAVE FILE BESIDE THE EDITED BENCH, THE DOOR ($door): refused before the box, in the words about the other session, which begin with the door's own word, and everything is as it was, the block still selected (the answer; `Already open` asked; a tab given the edits; the sentence; everything as it was; selected)" \
+            [list $r $::asked $::restored [said "^$WORD not going down\\..*another xschem session"] \
                   [expr {[stands] eq $s0}] [lindex [xschem selected_set] 0]] \
             {0 0 0 1 1 x1}
         file delete -force $TBB
@@ -365,6 +368,76 @@ group B {
     xschem set_modify 0
     tabs_gone $w0
     if {$GUI} { check "T2075-B9 NOTHING RAISED IN THE BACKGROUND" $::BG {} }
+}
+
+# ── J: THE JOIN WITH ISSUE 2078 ── A FORM WAITS IN THE WINDOW IN FRONT: THE DOOR REFUSES FIRST.
+# newwin_refused_first (src/xschem.tcl) asks alt2::other_mark (src/alt2_toggle_view.tcl: the
+# window carries a mark that is not the key's own) before every other test of the door. The
+# form that waits is the one of Tools > Insert text (its own command, `xschem place_text`,
+# which marks the window while its dialog is up); the doors are pressed by their own commands
+# while it waits (the File menu's entry; the Descend form's New tab; the command the user's
+# Ctrl-Shift-x runs, the Descend form's New window). Seen red on the code before the join:
+# doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md.
+group J {
+    if {!$GUI} {
+        puts "skip: T2075-J1 T2075-J2 T2075-J3 a form that waits needs a display"
+    } else {
+        proc jd_poll {} {
+            if {$::jd_did ne {}} { return }
+            if {[winfo exists .dialog]} {
+                set ::jd_did BUSY
+                set ::jd_sem [expr {[xschem get semaphore] > 0}]
+                sel x1
+                quiet
+                set ::jd_other -1 ; catch {set ::jd_other [alt2::other_mark]}
+                if {[catch {uplevel #0 $::jd_door} e]} { set ::jd_did "RAISED:$e" } else { set ::jd_did done }
+                catch {update}
+                set ::jd_seen [list $::asked $::boxes $::restored [said {^Close the dialog of the command under way first}] \
+                                   [said "nothing was opened \\($::jd_verb\\)\$"] [sline]]
+                catch {destroy .dialog}
+                return
+            }
+            if {[clock milliseconds] - $::jd_t0 < 20000} { after 30 jd_poll } else { set ::jd_did TIMEOUT }
+        }
+        foreach {row door name VERB} {
+            J1 {menu_action_logged open_sub_schematic} {File > Open selected schematic in new window (the File menu's own command)} {Open in new window}
+            J2 {hi_descend_newwin x1 [list schematic schematic $::BLK] tab 1 edit} {the Descend form's New tab} {Descend}
+            J3 {hi_descend target=new_window mode=readonly} {the Descend form's New window, as the user's Ctrl-Shift-x runs it} {}
+        } {
+            fresh
+            del RD
+            set w0 [cur]
+            set n0 [llength [xschem windows]]
+            set b0 [bak]
+            set sem0 [xschem get semaphore]
+            set ::jd_did {} ; set ::jd_t0 [clock milliseconds] ; set ::jd_door $door ; set ::jd_verb $VERB
+            set ::jd_seen {} ; set ::jd_sem {} ; set ::jd_other {}
+            after 30 jd_poll
+            catch {xschem place_text}        ;# Tools > Insert text: its dialog waits, the door is pressed, the dialog is closed
+            upd
+            if {$::jd_did eq {}} { set ::jd_did NOFORM }
+            set after [list [expr {[llength [xschem windows]] - $n0}] [expr {[cur] eq $w0}] [at] [xschem get modified] \
+                            [expr {[bak] eq $b0}] [expr {[xschem get semaphore] == $sem0}]]
+            if {$VERB ne {}} {
+                check "T2075-$row A FORM WAITS IN THE WINDOW IN FRONT (Tools > Insert text; the window is marked busy), $name: THE DOOR REFUSES FIRST with one sentence, the one Alt-2 says there, and nothing else: `Already open` is not asked, no box, no tab is made or given the edits, nothing is written ({the door ran; the window marked while the form waited; alt2::other_mark there}; {`Already open` asked; boxes; a tab given the edits; the sentence in the Command window; it names the door; the status line}; {tabs made; in front; level and sheet; `*`; the autosave file's bytes and time; the window's mark afterwards})" \
+                    [list [list $::jd_did $::jd_sem $::jd_other] $::jd_seen $after] \
+                    [list {done 1 1} [list 0 0 0 1 1 "Close the dialog of the command under way first, or let it end ($VERB)"] \
+                          {0 1 {0 tb.sch} 1 1 1}]
+            } else {
+                # the command of the form (`hi_descend ...`) has a guard of its own, older than both
+                # issues, which stops it before the door while the window is busy: what must hold
+                # there is that nothing is asked, made or written (what it SAYS there is an open
+                # card of the join's receipt, so this row does not look at the words)
+                check "T2075-$row A FORM WAITS IN THE WINDOW IN FRONT, $name: nothing is asked, made or written ({the command ran; the window marked while the form waited}; {`Already open` asked; boxes; a tab given the edits}; {tabs made; in front; level and sheet; `*`; the autosave file's bytes and time; the window's mark afterwards})" \
+                    [list [list $::jd_did $::jd_sem] [lrange $::jd_seen 0 2] $after] \
+                    [list {done 1} {0 0 0} {0 1 {0 tb.sch} 1 1 1}]
+            }
+            catch {destroy .dialog}
+            tabs_gone $w0
+            xschem set_modify 0
+        }
+        check "T2075-J9 NOTHING RAISED IN THE BACKGROUND" $::BG {}
+    }
 }
 
 set ::tabbed_interface $tabs0

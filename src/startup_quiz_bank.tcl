@@ -6047,12 +6047,16 @@ startup_quiz::add ctrl-w-in-block-tab-asks-about-bench {
   why {The tab that holds the edit asks. The block's tab closes without a word while the
        first tab still shows the bench with its edits; the bench keeps its * and its
        autosave file there, and is asked about when that tab is closed or at Quit. The
-       block's tab does ask when it went up to the bench itself, when the block was edited
-       in it, or when the first tab is gone.}
+       block's tab does ask about the bench when it went up to the bench itself or when
+       the first tab is gone. When the block was edited in it, it asks about the block
+       alone.}
   proof {[P_proc close_without_a_word]
          && [P_body close_schematic_window {if {[close_without_a_word]} { xschem exit force ; return }}]
          && [P_body close_without_a_word {xschem backup carried_release}]
-         && [P_has src/save.c {int carried_levels_release(void)}]}
+         && [P_has src/save.c {int carried_levels_release(void)}]
+         && [P_body hierarchy_ask {[hierarchy_level_carried $action $l]}]
+         && [P_body hierarchy_level_carried {xschem backup carried_level $l}]
+         && [P_has src/save.c {int carried_level(int l)}]}
 }
 
 # Issues 2032, 2033, 2035 and 2036: a never-saved sheet answered Yes, the read-only mark, the box

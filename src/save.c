@@ -6985,6 +6985,7 @@ int backup_file_name(char *dest, int destsize, const char *src)
 }
 
 static int backup_claimed_elsewhere(const char *bak);
+static int sheet_edits_held_elsewhere(const char *file); /* the join of issues 2076 and 2040 */
 static const char *load_content_from = NULL; /* issue 1999, see the read in load_schematic() */
 
 /* ISSUE 1980 -- IS THE FILE STILL THE ONE THIS WINDOW WROTE. A window knew its autosave file by
@@ -8456,6 +8457,7 @@ static int carry_check(const char *verb, int walk)
   char *slash;
   int on, have, exists, mine, nosave;
   int held = 0, door = 0; /* issue 1992 */
+  int also = 0;           /* the join of issues 2076 and 2040, below */
 
   if(!xctx->modified) return 1; /* nothing to carry */
   if(!name || !name[0]) return 1;
@@ -8472,6 +8474,18 @@ static int carry_check(const char *verb, int walk)
    * tests/headless/test_autosave_sentence_names_the_cause_1992.tcl). */
   held = exists && !mine && backup_claimed_elsewhere(bak);
   door = held && xctx->backup_carried && !file_writable(bak);
+  /* THE JOIN OF ISSUES 2076 AND 2040 (the reader's F2 of item T): A TAB THAT TOOK THE FILE OVER
+   * AT ITS WAY UP IS NOT ALONE ON THE SHEET. The tab a door made beside the bench, gone up
+   * (Edit > Pop), names the autosave file as its own (load_backup_as_1(): mine), while the tab
+   * the door was pressed in still shows the bench with its edits. When that file can then not
+   * be written and this tab holds an edit of its own, the refusal named the file and `File >
+   * Save first`, and that save removes the autosave file the other tab relies on. Both items'
+   * tests are asked, and only where both say yes are the words about the other tab said
+   * (below): another tab or window relies on the file (backup_claimed_elsewhere(): the file,
+   * not its spelling) AND holds the sheet with unsaved edits of its own
+   * (sheet_edits_held_elsewhere(): a tab that only took the sheet from a door does not
+   * count, and File > Save first stays right beside it). */
+  also = exists && mine && backup_claimed_elsewhere(bak) && sheet_edits_held_elsewhere(name);
   if(walk == 1 && !(on && exists && !mine && !held)) return 1;
   /* issue 2040: walk = 2 asks for a DOOR into a new tab or window (newwin_foreign_refusal,
    * xschem.tcl), which writes this sheet's autosave file as a walk does. Refused beside
@@ -8538,17 +8552,11 @@ static int carry_check(const char *verb, int walk)
      *         tab's file away;
      *   else  another session's file: refused as before.
      * (held and door are asked above, before the line for a walk.) */
+    int tabwords = 0; /* the words about the other tab are said (at the end of this block) */
     if(exists && !mine && !door) {
       code = "foreign-autosave-file";
       if(held) {
-        my_snprintf(brief, S(brief), "Not going down: save in the other tab and Reload here, or close it and Save here.");
-        my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits, and the autosave file beside it "
-          "(%s) holds the edits of another tab or window of this session on the same sheet. Two tabs on one "
-          "sheet do not keep their unsaved edits apart, and only one of them can keep the sheet: either save "
-          "in the other tab and take its sheet here (File > Reload, which gives up this tab's edits), or close "
-          "the other tab without saving and then %s here. A save here while the other tab is open removes "
-          "that autosave file, and the other tab's edits are then in its window only. Nothing was changed.",
-          verb, cell, bakcell, save_way);
+        tabwords = 1;
       } else {
       /* closing pass (the reader's S2, measured with two xschem processes): NO ORDER OF SAVING
        * KEEPS BOTH SESSIONS' EDITS IN THE FILE. The other session saves, a save here then asks
@@ -8576,6 +8584,14 @@ static int carry_check(const char *verb, int walk)
        * and a folder under the autosave file's name have their own words; the others are as
        * they were */
       why = (walk == 3) ? "file" : backup_last_write_why();
+      /* the join of issues 2076 and 2040: the file cannot be written and another tab still holds
+       * this sheet with edits of its own (also, above): the words about that tab, as the way
+       * down says them for a file that is not this window's. A full disk, a link and a folder
+       * under the file's name keep their own words: no plain save is the way out there. */
+      if(also && strcmp(why, "full") && strcmp(why, "link") && strcmp(why, "dir")) {
+        code = "foreign-autosave-file";
+        tabwords = 1;
+      }
       my_snprintf(brief, S(brief), "Not going down: %s (%s).", save_brief,
                   nosave ? "folder not writable" : "autosave file not writable");
       if(!strcmp(why, "full")) {
@@ -8603,6 +8619,16 @@ static int carry_check(const char *verb, int walk)
           "back up would lose the edits. The sheet is as it was.", verb, cell,
           have ? bak : "this sheet's name gives none", save_way);
       }
+    }
+    if(tabwords) {
+      my_snprintf(brief, S(brief), "Not going down: save in the other tab and Reload here, or close it and Save here.");
+      my_snprintf(msg, S(msg), "%s: not going down. '%s' has unsaved edits, and the autosave file beside it "
+        "(%s) holds the edits of another tab or window of this session on the same sheet. Two tabs on one "
+        "sheet do not keep their unsaved edits apart, and only one of them can keep the sheet: either save "
+        "in the other tab and take its sheet here (File > Reload, which gives up this tab's edits), or close "
+        "the other tab without saving and then %s here. A save here while the other tab is open removes "
+        "that autosave file, and the other tab's edits are then in its window only. Nothing was changed.",
+        verb, cell, bakcell, save_way);
     }
   } else {
     if(mine && exists && !xctx->backup_ahead) return 1;
@@ -8757,6 +8783,40 @@ int carried_levels_release(void)
    * is not walked, and nothing else of the session changes. */
   for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
   return 1;
+}
+
+/* THE JOIN OF ISSUES 2077 AND 2050 (the reader's F3 of item T, second half): THE BLOCK'S TAB
+ * WITH THE BLOCK ITSELF EDITED. carried_levels_release() answers 0 there (the sheet on screen
+ * holds an edit), so Ctrl-w and the close button on a tab asked about the block and then
+ * about the bench that another tab is still editing, and Yes wrote the bench from this tab
+ * and removed the autosave file the other tab relies on. The same rule, level by level.
+ * carried_level(): `xschem backup carried_level <l>`; 1 when the sheet on level l, above the
+ * sheet on screen, holds edits that are nothing of this window's own and that another tab or
+ * window still holds (the two tests of carried_levels_release()). Reads only. */
+int carried_level(int l)
+{
+  if(l < 0 || l >= xctx->currsch || l >= CADMAXHIER) return 0;
+  return level_holds_edits(xctx, l) && level_nothing_of_its_own(xctx, l) &&
+         sheet_edits_held_elsewhere(xctx->sch[l]);
+}
+
+/* `xschem backup carried_release above`, asked by a close that asks when its questions are
+ * answered and none was cancelled (hierarchy_close, xschem.tcl): this window gives up its
+ * record of every such level, as carried_levels_release() does (the mark and the bytes it
+ * kept; NO FILE IS TOUCHED), whatever the sheet on screen holds. No log line is written: that
+ * close walks the tab up itself, and its walk writes them. Returns how many were let go. */
+int carried_levels_let_go(void)
+{
+  int i, n = 0;
+
+  for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) {
+    if(!carried_level(i)) continue;
+    xctx->sch_backup_mine[i] = 0;
+    xctx->sch_backup_from_tab[i] = 0;
+    level_backup_forget(xctx, i);
+    ++n;
+  }
+  return n;
 }
 
 /* Return 1 if the current hierarchy has unsaved edits the user must be warned about

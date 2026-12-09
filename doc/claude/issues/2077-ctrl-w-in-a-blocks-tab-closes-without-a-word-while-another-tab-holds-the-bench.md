@@ -78,13 +78,22 @@ read, written or removed. The `exit` command without `closewindow` and without `
 - Ctrl-w, File > `Close schematic` and the tab menu's `Close`. File > `Quit Xschem` asks
   about the bench in each tab that holds it, as before, and a window's own close button is
   not changed by this issue.
-- At the question that still comes (the tab went up and came down; the block edited) `No`
-  closes the tab and leaves the first tab's edit and its autosave file, as before; `Yes`
-  saves the bench from the block's tab as the first tab last autosaved it, as before.
+- At the question about the bench that still comes (the tab went up to the bench and came
+  down again) `No` closes the tab and leaves the first tab's edit and its autosave file, as
+  before; `Yes` saves the bench from the block's tab as the first tab last autosaved it and
+  removes that autosave file while the first tab still reads `*`, as before (the cell then
+  holds those edits; an open card of the join's receipt, with Open 1 below).
 - A tab that went up to the bench and came down again asks even when nothing was edited
   there: the editor does not compare the two tabs' sheets.
-- With the block edited in its tab the questions are as before: about the block, and about
-  the bench.
+- With the block edited in its tab the close asks about the block alone (the join of this
+  round with issue 2050, rows G5n and G5y): Ctrl-w and the close button on a tab left the
+  bench in their questions, and `Yes` there wrote the bench from the block's tab and removed
+  the autosave file the first tab relies on. The bench is left out for each sheet above that
+  the tab took from another tab, never edited, and that the other tab still holds with its
+  edits (`hierarchy_level_carried`, `src/xschem.tcl`; `carried_level()`, `src/save.c`), and
+  the tab lets its record of it go before it walks up (`xschem backup carried_release
+  above`: no file is touched). File > `Quit Xschem` and the doors that put another sheet in
+  the window (File > `Open`, File > `Clear Schematic`) ask about the bench there as before.
 - Two tabs are told to hold one sheet by the path as it is spelled. The same bench under two
   spellings of its path: asked, as before.
 - With the autosave off the door gives the new tab the bench as saved, and nothing was ever
@@ -112,5 +121,7 @@ log after a silent close by Ctrl-w and by File > `Close schematic`, replayed on 
 saved, ends on the bench at level 0 with the edit. Guards: G1 (the
 tab went up and down; G1n: `No` there closes the tab and leaves the first tab's edit and its
 autosave file), G2 (it edited the bench), G3 (the first tab closed first), G4 (two tabs on
-the block, the first tab closed), G5 (the block edited; G5n: `No` at both questions), G6 (the
+the block, the first tab closed), G5 (the block edited: asked, Cancel leaves the tab; G5n:
+ONE question, about the block, `No` drops the block's edit; G5y: `Yes` saves the block, and
+the bench's file, the first tab's edit and its autosave file are as they were), G6 (the
 bench saved meanwhile).

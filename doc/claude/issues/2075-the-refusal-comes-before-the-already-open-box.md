@@ -101,8 +101,38 @@ nothing where the open needs a tab and none can be made; the makers say the sent
 did after the box. `menu_action_logged` (`src/action_registry.tcl`) does not show the answer
 of `open_sub_schematic`.
 
+**The join of this round (with issues 2040 and 2078).**
+
+- *One first word at each door.* The refusal beside an autosave file that is not this
+  window's (another xschem session's, or another tab's after a way up that showed this tab's
+  own bench: issue 2040) began `Open in new window:` at the Descend form's doors too. It now
+  begins with the door's own word there, `Descend:` (`Descend symbol:` for a symbol view), as
+  that door's other refusals do; the File menu's entry keeps `Open in new window:`
+  (`newwin_foreign_refusal` takes the word from `newwin_refused_first` and from
+  `hi_descend_newwin`). Row A7, and row T3c of the suite of issue 2040.
+- *A form waits in the window in front: the door refuses first.* With the window marked busy
+  by a command whose form is up (Tools > `Insert text`, a key's dialog), File > `Open selected
+  schematic in new window` and the Descend form's `New tab` and `New window` went on: the box
+  `Already open`, a tab made and given the bench's edits. `newwin_refused_first` now asks
+  first whether the window carries a mark that is not the door's own key's
+  (`alt2::other_mark`, `src/alt2_toggle_view.tcl`, issue 1981's test), and then says one
+  sentence, the one Alt-2 says there with the door's name, in the Command window and in the
+  status line (`Close the dialog of the command under way first, or let it end (Open in new
+  window)`): no box, no tab, nothing written or unselected. Rows J1, J2; J3 holds that the
+  form's own command (`hi_descend target=new_window ...`), which an older guard of its own
+  stops before the door, makes and asks nothing.
+
 ## Limits
 
+- **A door pressed while a KEY's dialog waits, by a menu entry or by a key that Tk binds
+  itself (the Cadence-style Ctrl-Shift-x of `src/cadence_style_rc`), is NOT refused first.**
+  With Shift+B's dialog `Text input` up the window's count is 1 and `::key_mark_win` names
+  the window, so `alt2::other_mark` takes that one mark for the key's own and answers 0: the
+  door goes on as before the join (`Already open` is asked). Measured at the join with the
+  three doors (`/home/analog/gbs15/R10/JT/probe/p2.tcl`); the first open card of
+  `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`. The clause holds where the mark is
+  not a key's (a form of a menu's command, a wait of a run) and for a second key that goes
+  through the editor's own key handler.
 - Only a plain autosave file that is there and cannot be written is refused first. A full
   disk, a link or a folder under the autosave file's name, and a folder that takes no new
   file while no autosave file is there are found by the write alone: at those the box still
@@ -149,7 +179,8 @@ of `open_sub_schematic`.
 `tests/headless/test_refusal_before_already_open_2075.tcl`, registered on both arms. Rows A:
 the two doors with the autosave file read-only, each with its first words (A1 to A4), the
 form's door into a symbol view (A8), the File menu's own command (A5), another session's file
-(A6, A7). Rows R1 to R4: the bench's own file read-only too (the cell file; the whole
+(A6, A7: each door with its own first word). Rows J1 to J3 (a display): a form waits in the
+window in front, the door refuses first (the join with issue 2078). Rows R1 to R4: the bench's own file read-only too (the cell file; the whole
 folder), at the File menu's door and at the form's `New tab`: the door opens. Rows B: the full house, the doors that go to the tab (B1 to
 B3), the sentence where only the tab in front shows the sheet (B4), a recent-file entry, File
 > `Open` with the setting on and `xschem load_new_window` (B5 to B7, a display). Rows G: what

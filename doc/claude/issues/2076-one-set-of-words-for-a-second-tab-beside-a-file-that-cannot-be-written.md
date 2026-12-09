@@ -70,18 +70,22 @@ for the window they are pressed in, before anything is made (`newwin_refused_fir
 
 ## Limits
 
-- **A second tab that a hand makes with the door itself is still told `File > Save first`.**
-  The bench edited; File > `Open selected schematic in new window`, `OK`; Edit > `Pop` in the
-  new tab (it shows the bench with the first tab's edit); the autosave file made read-only;
-  an edit of its own there. Then File > `Open selected schematic in new window`, the Descend
-  form's `New tab` and the way down by the key all say `Not going down: File > Save first
-  (autosave file not writable).`, as before this issue. Following it (File > Save in that
-  tab) writes the cell and removes the autosave file; the first tab still reads `*` and its
-  edits are in its window only. After its way up the tab holds the file as its own, so
-  neither of the two other sets of words is taken. Not cured here: it needs the test of whose
-  file it is, which issue 2040 of this round owns. The second tab for which this issue holds
-  is one opened on the bench as saved (File > `Open`, `xschem new_schematic create`), with an
-  edit of its own.
+- **A second tab that a hand makes with the door itself** (cured at the join of this round
+  with issue 2040; rows F1 to F4). The bench edited; File > `Open selected schematic in new
+  window`, `OK`; Edit > `Pop` in the new tab (it shows the bench with the first tab's edit);
+  the autosave file made read-only; an edit of its own there. The way down, File > `Open
+  selected schematic in new window` and the Descend form's `New tab` said `Not going down:
+  File > Save first (autosave file not writable).`, and that save removes the autosave file
+  the first tab relies on. They now say the words about the other tab (`Not going down: save
+  in the other tab and Reload here, or close it and Save here.`), and so does the first tab
+  when it is edited again beside it: `carry_check()` (`src/save.c`) asks, for a file this
+  tab names as its own, whether another tab relies on the file (`backup_claimed_elsewhere()`,
+  issue 2040's test) and holds the sheet with edits of its own
+  (`sheet_edits_held_elsewhere()`, issue 2077's test). What stays: both tests must say yes,
+  and the second compares the sheets' paths as they are spelled, so the same bench under two
+  spellings is still told `File > Save first`; a full disk, a link and a folder under the
+  autosave file's name keep their own words; and File > Save pressed by hand in a second tab
+  removes the shared autosave file as it always did (the sentence says so).
 - The state of corner 1 (a tab that holds the first tab's edits and none of its own, beside a
   file that cannot be written) is no longer made by the door when the file is read-only at
   that moment (issue 2075 refuses first); the rows make it with the typed commands such a
@@ -108,4 +112,7 @@ edit of its own (the File menu's own command; the Descend form's door), each wit
 words. Guards: G1 (an edit
 of its own in the first kind of tab: the way down speaks of the other tab), C2 (the file made
 writable: a walk, then the way down goes), G2 (the way down from the second tab says the
-same words as its doors).
+same words as its doors). The join with issue 2040, rows F: the tab the door made, gone up
+with Edit > `Pop`, the file read-only, an edit of its own: the way down (F1), the File menu's
+own command and the Descend form's door, each with its first words (F2, F3), and the first
+tab edited again beside it (F4).

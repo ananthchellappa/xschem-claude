@@ -70,6 +70,12 @@ held the old box at this button were brought to the new question:
 `test_ase_campaign_stop_and_front_1946` (B5 to B8, a stand-in for `Ask Save` beside the one for
 the old box).
 
+The join of this round with issue 2077: in a block's tab that a door opened beside its bench,
+with the block edited there and the bench still edited in the first tab, the button asks
+about the block alone, as Ctrl-w does (the one function `close_schematic_window`); the bench
+is the first tab's to ask about. Rows G5n and G5y of
+`tests/headless/test_block_tab_closes_without_a_word_2077.tcl`.
+
 ## Limits
 
 - With the tabbed interface on and ONE tab plus a separate schematic window, the main window's

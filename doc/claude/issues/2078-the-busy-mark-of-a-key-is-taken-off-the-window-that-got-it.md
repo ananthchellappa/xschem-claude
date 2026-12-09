@@ -157,3 +157,11 @@ forms' answers; display arm; without a display every row is a `skip:`).
    (`open_sub_schematic`, `hi_descend_newwin`), rebuilt by another item of this round; the
    join of the round is to make it refuse first, with one sentence, while a form waits in
    the window in front.
+   **After the join (9 December): built as written, and this state is NOT cured by it.** The
+   door now asks `alt2::other_mark` first (`newwin_refused_first`; rows J1 to J3 of
+   `tests/headless/test_refusal_before_already_open_2075.tcl`) and refuses with one sentence
+   where the window's mark is not a key's own (the form of Tools > `Insert text`, a wait of a
+   run). In the state of this point the mark IS a key's (Shift+B's) and Ctrl-Shift-x is a Tk
+   binding of `src/cadence_style_rc` that carries no mark: the test answers 0 and the box
+   still comes (measured, `/home/analog/gbs15/R10/JT/probe/p2.tcl`). Still open: the first
+   open card of `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`.

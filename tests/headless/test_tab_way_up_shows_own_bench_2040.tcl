@@ -284,10 +284,14 @@ group T {
     set ::walk_refused_msg {}
     set r [press {ok ok ok} [list hi_descend target=$target mode=readonly]]
     xschem unselect_all
+    # TURNED AT THE JOIN WITH ISSUE 2075 (the first words of a refusal name the door the hand
+    # used): at the Descend form's doors and the key the sentence begins `Descend:`, as that
+    # door's other refusals do (newwin_refused_first); it began `Open in new window:` here,
+    # the File menu's entry's words (row T3b keeps those).
     lappend doors [list [llength [xschem windows]] [xschem get current_win_path] [at] [kept $::TBB $::THEIRS] \
-      [string match {Open in new window: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) holds the edits of another tab or window of this session on the same sheet.*} $::walk_refused_msg]]
+      [string match {Descend: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) holds the edits of another tab or window of this session on the same sheet.*} $::walk_refused_msg]]
   }
-  check "T3c ...and so are the Descend form's New window (the Cadence-style Ctrl-Shift-x) and New tab on that block: no window or tab is made, the other tab's file is as it was, the same sentence" \
+  check "T3c ...and so are the Descend form's New window (the Cadence-style Ctrl-Shift-x) and New tab on that block: no window or tab is made, the other tab's file is as it was, the same sentence with the form's own first word (`Descend:`)" \
     $doors [list {2 .drw {0 tb.sch} 1 1} {2 .drw {0 tb.sch} 1 1}]
   # THE CADENCE-STYLE Ctrl-Shift-N runs `xschem schematic_in_new_window force window` itself:
   # it writes no autosave file, so there is nothing to refuse (a fence: the file stays)
@@ -516,10 +520,17 @@ group D {
   xschem save ; update
   del l1 ; update
   xschem new_schematic switch $::TABB ; update
+  # TURNED AT THE JOIN WITH ISSUE 2077 (Ctrl-w in a block's tab is silent about the bench
+  # another tab still holds with its edits). This row expected ONE question about the bench,
+  # answered Yes, which wrote the cell as tab 1's sheet shows it and removed the autosave
+  # file while tab 1 still read `*`. By issue 2077's rule nothing is asked: the tab closes,
+  # the cell stays as tab 1 SAVED it (V1 and R1 gone, l1 still there), and tab 1 keeps its
+  # edit (l1 deleted), its `*` and its autosave file. The answers stay armed: none is taken.
   set r [press {yes yes} {close_schematic_window}]
-  check "D5 the same road, then Ctrl-w in the block's tab from inside its block answered Yes for the bench: no alert stops the close, the tab closes, and the cell holds what tab 1's sheet shows (V1, R1 and l1 gone)" \
-    [list $door [lindex $r 0] [llength $::ALERTS] [llength [xschem windows]] [saved_has $::TB V1] [saved_has $::TB R1] [saved_has $::TB l1]] \
-    [list 1 save:tb.sch 0 1 0 0 0]
+  check "D5 the same road, then Ctrl-w in the block's tab from inside its block (issue 2077): NOTHING is asked and no alert stops the close, the tab closes, the cell holds what tab 1 SAVED (V1 and R1 gone, l1 there), and tab 1 is in front on the bench with its edit (l1 gone), its mark and its autosave file" \
+    [list $door [lindex $r 0] [llength $::ALERTS] [llength [xschem windows]] [saved_has $::TB V1] [saved_has $::TB R1] [saved_has $::TB l1] \
+          [xschem get current_win_path] [at] [has l1] [xschem get modified] [bak_names]] \
+    [list 1 {} 0 1 0 0 1 .drw {0 tb.sch} 0 1 tb~.sch]
   xschem set_modify 0
   one_window
 

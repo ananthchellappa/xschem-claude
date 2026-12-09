@@ -4041,6 +4041,8 @@ extern int descend_carry_check(const char *verb); /* issues 1951, 1952: 1 = the 
 extern int door_unwritable_check(const char *verb); /* issue 2075: `xschem backup unwritable`, asked before the box `Already open` */
 extern int level_from_tab(void);               /* issue 2077: the level being left holds nothing of this window's own */
 extern int carried_levels_release(void);       /* issue 2077: `xschem backup carried_release` (Ctrl-w in a block's tab) */
+extern int carried_level(int l);               /* the join of issues 2077 and 2050: `xschem backup carried_level <l>` */
+extern int carried_levels_let_go(void);        /* ...and `xschem backup carried_release above` (a close that asked) */
 extern int level_holds_edits(Xschem_ctx *c, int level); /* issue 1999: a level above with unsaved edits (save.c) */
 extern int hierarchy_modified(void);
 extern int backup_is_this_sessions(void); /* issue 1959: `xschem backup mine` (save.c) */

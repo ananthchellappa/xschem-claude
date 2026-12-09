@@ -92,7 +92,10 @@ questions are as before: when the first tab edits the bench again, the block's t
 to the bench as the first tab has it; when the first tab saves the bench, the block's tab
 counts nothing, is asked nothing at Quit and comes up to the saved cell; when the first tab
 saves the bench and then edits it again, the block's tab comes up to the bench as the first
-tab has it then, and Ctrl-w's `Yes` in the block's tab saves that bench and closes the tab.
+tab has it then. Ctrl-w in the block's tab asks nothing there and closes the tab, the bench
+staying with the first tab, its `*` and its autosave file (issue 2077 of this round; this
+issue's row D5 expected one question and a `Yes` that saved that bench, and was turned at
+the join).
 The same the other way round (the tab made from inside a block goes up to the bench, edits
 it, saves it, edits it again: the first tab's way up reads the file or the saved cell). Only
 when the block's tab makes an edit of ITS OWN on the bench and goes down again does it hold
@@ -119,6 +122,9 @@ written or opened; it used to write this tab's
 sheet over the other tab's autosave file with nothing said:
 
 > Open in new window: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) holds the edits of another tab or window of this session on the same sheet. Two tabs on one sheet do not keep their unsaved edits apart, and only one of them can keep the sheet: either save in the other tab and take its sheet here (File > Reload, which gives up this tab's edits), or close the other tab without saving and then File > Save here. A save here while the other tab is open removes that autosave file, and the other tab's edits are then in its window only. Nothing was changed.
+
+(That is the File menu's entry. At the Descend form's doors the sentence begins `Descend:`,
+the form's own first word, since the join of this round with issue 2075; row T3c.)
 
 Two tabs that both SHOW the bench (neither below it) still write one autosave file in turn.
 What File > `Save` removes is not changed (the card

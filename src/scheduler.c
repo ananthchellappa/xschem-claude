@@ -3264,7 +3264,17 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
        * (carried_levels_release(), save.c; close_schematic_window, xschem.tcl). 0 otherwise,
        * and nothing changed. */
       else if(!strcmp(argv[2], "carried_release")) {
-        Tcl_SetResult(interp, carried_levels_release() ? "1" : "0", TCL_STATIC);
+        /* the join of issues 2077 and 2050: `carried_release above` -> a close that asked lets
+         * go of every sheet above that it left out of its questions (carried_levels_let_go(),
+         * save.c); answers their count */
+        if(argc > 3 && !strcmp(argv[3], "above")) Tcl_SetResult(interp, my_itoa(carried_levels_let_go()), TCL_VOLATILE);
+        else Tcl_SetResult(interp, carried_levels_release() ? "1" : "0", TCL_STATIC);
+      }
+      /* the join of issues 2077 and 2050: carried_level <l> -> 1 when the sheet on level l above
+       * the one on screen is nothing of this window's own and another tab or window still
+       * holds it with its edits (carried_level(), save.c). Reads only. */
+      else if(!strcmp(argv[2], "carried_level")) {
+        Tcl_SetResult(interp, carried_level(argc > 3 ? atoi(argv[3]) : -1) ? "1" : "0", TCL_STATIC);
       }
       else if(!strcmp(argv[2], "discard_note")) discard_backup_note();
       else if(!strcmp(argv[2], "discard_done")) discard_backup_done();

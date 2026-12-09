@@ -304,7 +304,13 @@ group G {
     tabs_gone $w0
     foreach p [glob -nocomplain -directory $scratch blk~*] { file delete -force $p }
 
-    # ...and No at both questions: the block's edit is dropped, the first tab's bench stays
+    # ...and No at the question: the block's edit is dropped, the first tab's bench stays.
+    # TURNED AT THE JOIN WITH ISSUE 2050 (the close button on a tab asks as Ctrl-w does, one
+    # box for each sheet of hierarchy_unsaved_sheets): this row expected TWO questions, about
+    # the block and then about the bench. The bench is nothing of this tab's own and the first
+    # tab still holds it with its edit, so by this issue's rule it is not asked about here
+    # either (hierarchy_level_carried, src/xschem.tcl; carried_level(), src/save.c): ONE
+    # question, about the block.
     lassign [open_block_tab menu] w0 w1 r
     del R1
     set n1 [xschem get ntabs]
@@ -313,12 +319,36 @@ group G {
     set ::asked {} ; set ::answer no
     close_schematic_window ; upd
     catch {xschem new_schematic switch $w0} ; upd
-    check "T2077-G5n THE SAME STATE, No AT THE QUESTIONS: the tab closes and the block's edit is dropped, as answered; the first tab keeps the bench with its `*`, its edit and its autosave file (questions; about the block first; tabs closed; the first tab: level and sheet, `*`, RD on the sheet; the bench's autosave file there with the same bytes; the block's file as it was; an autosave file of the block left)" \
+    check "T2077-G5n THE SAME STATE, No AT THE QUESTION: ONE question, about the block, none about the bench the first tab still edits; the tab closes and the block's edit is dropped, as answered; the first tab keeps the bench with its `*`, its edit and its autosave file (questions; about the block; tabs closed; the first tab: level and sheet, `*`, RD on the sheet; the bench's autosave file there with the same bytes; the block's file as it was; an autosave file of the block left)" \
         [list [llength $::asked] [regexp {"blk\.sch"} [lindex $::asked 0]] [expr {$n1 - [xschem get ntabs]}] [at] \
               [xschem get modified] [has RD] [expr {[lindex [bak] 0] eq $f1}] [expr {[rbin $BLK] eq $blk0}] \
               [llength [glob -nocomplain -directory $scratch blk~*]]] \
-        [list 2 1 1 {0 tb.sch} 1 0 1 1 0]
+        [list 1 1 1 {0 tb.sch} 1 0 1 1 0]
     tabs_gone $w0
+    foreach p [glob -nocomplain -directory $scratch blk~*] { file delete -force $p }
+
+    # ...and Yes (the join's row; the second reader's F3 of this item, second half, and point 6
+    # of item J's reader): Yes saved the block, a second question came about the bench, and Yes
+    # there wrote the bench's file from this tab and removed the autosave file the first tab
+    # relies on, the first tab still `*`. Now the one question is about the block: the block
+    # is saved, the tab closes, and the bench's file, the first tab's edit, its `*` and its
+    # autosave file (bytes and time) are as they were.
+    lassign [open_block_tab menu] w0 w1 r
+    del R1
+    set n1 [xschem get ntabs]
+    set f1 [bak]
+    set tb0 [rbin $TB]
+    set blk0 [rbin $BLK]
+    set ::asked {} ; set ::answer yes ; set ::boxes 0
+    close_schematic_window ; upd
+    catch {xschem new_schematic switch $w0} ; upd
+    check "T2077-G5y THE SAME STATE, Yes: ONE question, about the block; the block is saved without R1 and the tab closes; NOTHING of the bench is written or removed: its file as it was, the first tab on it with its `*` and its edit, the autosave file there with the same bytes and time (questions; about the block; boxes; tabs closed; the block's file changed, R1 in it; the bench's file as it was; the first tab: level and sheet, `*`, RD on the sheet; the autosave file as it was)" \
+        [list [llength $::asked] [regexp {"blk\.sch"} [lindex $::asked 0]] $::boxes [expr {$n1 - [xschem get ntabs]}] \
+              [list [expr {[rbin $BLK] ne $blk0}] [regexp {name=R1\M} [rbin $BLK]]] [expr {[rbin $TB] eq $tb0}] \
+              [at] [xschem get modified] [has RD] [expr {[bak] eq $f1}]] \
+        [list 1 1 0 1 {1 0} 1 {0 tb.sch} 1 0 1]
+    tabs_gone $w0
+    wfile $BLK [string trimright $blk0 \n]
     foreach p [glob -nocomplain -directory $scratch blk~*] { file delete -force $p }
 
     # the bench saved in the first tab meanwhile: nothing is unsaved, nothing was ever asked
