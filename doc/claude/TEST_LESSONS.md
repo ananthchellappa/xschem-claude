@@ -1658,6 +1658,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   - Remove a clone, a worktree or a build copy when its stage is done. Save first what
     its source repository lacks: `git diff --binary HEAD`, the untracked files, and any
     commit the source has no object for.
+  - Make every copy of the tree a linked worktree (`git -C <tree> worktree add --detach
+    <dir> <commit>`; `git worktree remove <dir>` when its run ends), never `git clone`
+    or `cp -a`. 2026-12-08, the user's measurement: the 22 full clones a round made that
+    evening took 701 MB each, 410 MB of it git history that nothing shared, about 16 GB
+    in all; as worktrees each costs its working files, about 0.3 GB. A copy that already
+    exists as a clone can be turned in place (the driver's `to_worktree.sh` of that
+    round kept each copy's uncommitted work). A worktree's commits live in the source
+    repository: cherry-pick them by hash, and never push from one.
   - Deleting in Linux gives Windows nothing back; the file shrinks only when it is
     compacted with WSL shut down (`diskpart`, `compact vdisk`).
   - To see when the space went, read Windows' own log: event 142 of

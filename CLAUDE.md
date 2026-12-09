@@ -189,6 +189,9 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `df -h /mnt/c` (never `df /`) before making one: the WSL disk, `/tmp` included, is one
   file on C: that deleting does not shrink, and a full C: kills every session
   (`TEST_LESSONS.md` §5).
+- **A copy of this tree is a linked worktree, never `git clone` or `cp -a`**:
+  `git -C <this tree> worktree add --detach <dir> <commit>`, removed with
+  `git worktree remove`, so the copies share one history (`TEST_LESSONS.md` §5).
 - **Run T1 detached (`setsid`) and poll in the foreground** (a bounded `grep` for
   `T1-RUN-END` plus a `/proc/<pid>` test): the harness kills background waiters with
   "system is running low on memory", which is not a memory report: never shrink a run
