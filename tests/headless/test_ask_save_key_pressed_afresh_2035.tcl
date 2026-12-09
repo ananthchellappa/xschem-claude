@@ -18,6 +18,9 @@
 #        with NumLock on, a key with no time stamp, the box of two buttons
 #   D*   the doors: Ctrl-n on an edited sheet and inside a block below an edited bench, the key
 #        held: nothing is cleared, the autosave file stays
+#   J*   THE JOIN WITH ISSUE 2078 (the box marks the window it is asked in, and the mark comes
+#        off that window): the box asked for again while it is up, and the box closed by its
+#        corner: the safe answer, one mark, and the releases the box has seen are kept
 #
 # A display-only suite (`dcases`): the box is a window. Seen red on the code before the cure:
 # doc/claude/left_1915_batch/receipts/R10-C-fix.md.
@@ -45,6 +48,7 @@ proc hand {steps {n 0}} {
         if {![winfo exists .dialog]} { return }
         lassign $s kind k t st
         if {$kind eq {?}} { lappend ::UP 1 ; continue }
+        if {$kind eq {!}} { uplevel #0 $k ; continue }   ;# band J: a script run while the box is up
         event generate .dialog [expr {$kind eq {P} ? {<KeyPress>} : {<KeyRelease>}}] -keysym $k -time $t -state $st
     }
     if {[winfo exists .dialog]} { set tctx::rcode left-up ; destroy .dialog }
@@ -111,6 +115,30 @@ group D {
     xschem go_back 0
     check "D3 ...and back up, the bench has its edit" [list [at] [has RD] [xschem get modified]] {{0 tb.sch} 0 1}
     xschem set_modify 0
+}
+
+# ---------------------------------------------------------------------------
+# J -- THE JOIN WITH ISSUE 2078. ask_save (src/xschem.tcl) answers Cancel at once when a box is
+#      up already, BEFORE it forgets the releases (issue 2035) and BEFORE it marks the window
+#      (issue 2078): a door pressed a second time, or a second typed line, while the box waits
+#      leaves the box, its memory of the held key and the window's one mark as they were.
+# ---------------------------------------------------------------------------
+group J {
+    fresh
+    set ::AGAIN {}
+    set r [box {{R n 5000 0}
+                {! {set ::AGAIN [list [ask_save {a second question}] [xschem get semaphore] [winfo exists .dialog]]}}
+                {P n 5000 0} {?} {P y 6000 0}}]
+    check "J1 THE BOX ASKED FOR AGAIN WHILE IT IS UP (the door pressed a second time, a second typed line): the second question is answered Cancel at once, the window carries one mark and not two, the box stays up" \
+        $::AGAIN {{} 1 1}
+    check "J2 ...the box has not forgotten the release it saw before: the held n that follows is still no answer; y pressed afresh is the first door's answer, Yes; and the window is not left busy" \
+        [list $r [xschem get semaphore]] {{yes 1} 0}
+    set r [box {{! {if {[wm protocol .dialog WM_DELETE_WINDOW] ne {}} { uplevel #0 [wm protocol .dialog WM_DELETE_WINDOW] } else { destroy .dialog }}}}]
+    check "J3 THE BOX CLOSED BY ITS CORNER (the window manager's close request): the answer is Cancel, and the window is not left busy" \
+        [list $r [xschem get semaphore]] {{{} {}} 0}
+    set r [box {{! {if {[wm protocol .dialog WM_DELETE_WINDOW] ne {}} { uplevel #0 [wm protocol .dialog WM_DELETE_WINDOW] } else { destroy .dialog }}}} "Schematic file: tb.sch\nHas been changed since opening.\nSave anyway?" 0]
+    check "J4 the box of two buttons closed by its corner: neither Yes nor No (the save does not happen), the window is not left busy" \
+        [list $r [xschem get semaphore]] {{{} {}} 0}
 }
 
 finish

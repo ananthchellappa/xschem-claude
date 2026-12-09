@@ -26,6 +26,13 @@
 #        saved, the form's line and then the door's own line; the lines REPLAYED end where the
 #        session ended; a form given up logs what a Cancel at the question logs, and at File >
 #        Save (picked in the menu itself) it logs nothing
+#   J*   THE JOIN WITH ISSUES 2028 AND 2029 (a save gives up a move or a copy under way first;
+#        a typed clear and a typed reload ask or refuse as the menu does): with a move, a copy
+#        or a wire in hand on a never-saved sheet, at every door that saves: what was under
+#        way is given up FIRST, as at every other save and with its sentence, then the form
+#        comes, and the file holds the sheet as drawn; the form given up leaves the sheet, its
+#        `*` and its undo list as they were. A typed clear inside a block below a never-saved
+#        bench: the bench's `Yes` opens the form, and the form given up clears nothing
 #   L*   nothing named untitled*.sch was written in the startup folder
 #
 # The questions need a display: a display-only suite (`dcases`). Rows read the FILE from the
@@ -55,11 +62,13 @@ proc ask_save {args} {
 }
 # the Save as form: what it was called with, how busy the window was while it was up, and the
 # name it gives ({}: the form given up)
-set ::FORM {} ; set ::FORMS {}
+set ::FORM {} ; set ::FORMS {} ; set ::FORMHAND {}
 rename save_as_cellview_dialog save_as_cellview_dialog_2032
 proc form_stub {} {
     proc ::save_as_cellview_dialog {seed type} {
         lappend ::FORMS [list [regexp {^untitled(-[0-9]+)?\.sch$} [file tail $seed]] $type [expr {[xschem get semaphore] > 0}]]
+        # band J: the wire (1), the move (32) or the copy (64) under way while the form is up
+        lappend ::FORMHAND [expr {[xschem get ui_state] & 97}]
         return $::FORM
     }
 }
@@ -575,6 +584,281 @@ group G {
         wfile $TB [string trimright $TB0 \n]
     }
 }
+
+# ---------------------------------------------------------------------------
+# J -- THE JOIN WITH ISSUES 2028 AND 2029. A thing in hand on a never-saved sheet, at the doors
+#      that save. Before the join never_saved_form() (src/actions.c) gave up with issue 1996's
+#      give_up_in_hand(): no sentence was said at File > Save, at the toolbar's Save and at the
+#      `Yes` of the close and of Quit, and a wire being drawn was dropped there, where every
+#      other save says issue 2028's sentence and leaves the wire. Now it is issue 2028's own
+#      give-up (door_gives_up_in_hand()), before the form, and its sentence after it.
+# ---------------------------------------------------------------------------
+set JRES [file join $repo xschem_library devices res.sym]
+proc scr {x y} {
+    set xo [xschem get xorigin]; set yo [xschem get yorigin]; set zm [xschem get zoom]
+    list [expr {int(round(($x+$xo)/$zm))}] [expr {int(round(($y+$yo)/$zm))}]
+}
+set LAST {400 300}
+proc key {k {st 0}} { lassign $::LAST mx my ; xschem callback .drw 2 $mx $my $k 0 0 $st ; update idletasks }
+proc hover {x y} { lassign [scr $x $y] sx sy ; set ::LAST [list $sx $sy] ; xschem callback .drw 6 $sx $sy 0 0 0 0 }
+proc clickat {x y} { lassign [scr $x $y] sx sy ; set ::LAST [list $sx $sy]
+    xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 4 $sx $sy 0 1 0 0
+    xschem callback .drw 5 $sx $sy 0 1 0 256 ; update idletasks }
+proc jat {} { if {[catch {xschem instance_coord R9} c]} { return GONE } ; return [lrange $c 2 3] }
+proc jwires {} {
+    set o {} ; set n [xschem get wires]
+    for {set i 0} {$i < $n} {incr i} { lappend o [join [xschem wire_coord $i] ,] }
+    return [lsort $o]
+}
+# the sheet as a designer sees it: devices, every wire, where R9 is
+proc jsheet {} { list [xschem get instances] [jwires] [jat] }
+# what a file holds: where its resistors are, and how many wires
+proc jfile {f} {
+    if {![file isfile $f]} { return nofile }
+    set t [rbin $f] ; set r {}
+    foreach ln [split $t \n] { if {[string match {C \{*res*} $ln]} { lappend r [lrange $ln 2 3] } }
+    return [list $r [regexp -all -line {^N } $t]]
+}
+# a never-saved sheet with R9, a wire on its upper pin, unsaved; the user's settings of the
+# gestures (src/cadence_style_rc), fluid editing on or off
+proc jnever {{fluid 0}} {
+    never 0
+    foreach v {cadence_compat orthogonal_wiring autotrim_wires fluid_enforce_invariants intuitive_interface} { set ::$v 1 }
+    set ::enable_stretch 0 ; set ::escape_deselects 0 ; set ::fluid_editing $fluid
+    xschem instance $::JRES 300 200 0 0 {name=R9 value=9k}
+    xschem wire 300 170 300 100
+    xschem set_modify 1
+    xschem zoom_full ; update idletasks
+    xschem statusmsg {idle}
+    set ::FORMS {} ; set ::FORMHAND {} ; set ::ASKED {} ; set ::JCIW {} ; set ::JBOXES {}
+    return [jsheet]
+}
+proc g_move {} { clickat 300 200 ; key 109 ; hover 380 260 }
+proc g_copy {} { clickat 300 200 ; key 99 ; hover 380 260 }
+proc g_wire {} { hover 500 300 ; key 119 ; hover 560 300 }
+proc hand {} { expr {[xschem get ui_state] & 97} }
+proc jline {} { xschem get statusmsg }
+proc jtold {} { set n 0 ; foreach l $::JCIW { if {[string match {*given up*} $l]} { incr n } } ; return $n }
+# the next actions: `u` twice; what the sheet is after each (the undo list, read by what it does)
+proc jwalk {} { set o {} ; key 117 ; lappend o [jsheet] ; key 117 ; lappend o [jsheet] ; return $o }
+# a line a person types (the Command window's mark, issue 1930), in a session a person drives
+proc jtyped {script} {
+    set had [info exists ::cli_opt_pipe] ; if {$had} { set p0 $::cli_opt_pipe }
+    set ::cli_opt_pipe 0
+    set m [typed_mark_on]
+    set rc [catch {uplevel #0 $script} r]
+    typed_mark_off $m
+    if {$had} { set ::cli_opt_pipe $p0 } else { unset -nocomplain ::cli_opt_pipe }
+    return $rc
+}
+set JCIW {} ; set JBOXES {}
+set JHADCIW [llength [info procs ciw_echo]]
+if {$JHADCIW} { rename ciw_echo ciw_echo_2032j }
+proc ciw_echo {line {tag {}}} { lappend ::JCIW $line ; return }
+rename tk_messageBox tk_messageBox_2032j
+proc tk_messageBox {args} { lappend ::JBOXES 1 ; return no }
+set SAID(move) {Move given up, as Escape does: the file is saved from the sheet as drawn}
+set SAID(copy) {Copy given up, as Escape does: the file is saved from the sheet as drawn}
+
+group J {
+    # the undo list of the sheet these rows stand on, read by what `u`, `u` does
+    jnever ; set WALK0 [jwalk]
+    check "J0 (the rows below stand on it) the never-saved sheet: R9 and its wire; `u` takes the wire back, a second `u` R9" \
+        $WALK0 {{1 {} {300 200}} {0 {} GONE}}
+
+    foreach {tag door doorname} {
+        J1 {menu_action_logged {xschem save}} {FILE > SAVE FROM THE MENU}
+        J2 {save_door} {THE TOOLBAR'S SAVE}
+    } {
+        foreach fluid {0 1} {
+            set s0 [jnever $fluid]
+            g_move ; set was [hand]
+            set ::FORM [file join $DEST j_$tag$fluid.sch]
+            uplevel #0 $door
+            check "$tag.$fluid $doorname ON A NEVER-SAVED SHEET WITH A MOVE UNDER WAY (fluid editing $fluid): the move is given up BEFORE the form comes; the file holds the sheet as drawn; the sheet is as drawn, its title clean, nothing in hand" \
+                [list $was $::FORMHAND [jfile $::FORM] [expr {[jsheet] eq $s0}] [xschem get modified] [hand]] \
+                [list 32 0 {{{300 200}} 1} 1 0 0]
+            check "$tag.$fluid.s ...AND IT IS SAID, as at every other save (it was given up with no word): the status line, and the Command window once" \
+                [list [jline] [jtold]] [list $SAID(move) 1]
+            xschem set_modify 0
+        }
+    }
+
+    set s0 [jnever]
+    g_copy ; set was [hand]
+    set ::FORM {}
+    menu_action_logged {xschem save}
+    check "J3 FILE > SAVE WITH A COPY UNDER WAY, THE FORM GIVEN UP: the copy was given up before the form; nothing is written; the sheet and its `*` are as they were" \
+        [list $was $::FORMHAND [expr {[jsheet] eq $s0}] [xschem get modified] [hand] [untitled_files]] [list 64 0 1 1 0 $LITTER0]
+    check "J3.s ...and it is said, with no word about a file (none was written)" [list [jline] [jtold]] [list {Copy given up, as Escape does} 1]
+    check "J3.u THE NEXT ACTIONS, `u` and `u`: the undo list is as it was (the wire, then R9)" [jwalk] $WALK0
+    xschem set_modify 0
+
+    set s0 [jnever]
+    g_move
+    set ::ANS yes ; set ::FORM [file join $DEST j4.sch]
+    set a [hierarchy_ask close]
+    check "J4 THE CLOSE'S QUESTION WITH A MOVE UNDER WAY, Yes: given up before the form; the file holds the sheet as drawn; the answer is `saved`; and it is said" \
+        [list $::FORMHAND [jfile $::FORM] [expr {$a ne {cancel} && [dict get $a 0] eq {saved}}] [expr {[jsheet] eq $s0}] [jline] [jtold]] \
+        [list 0 {{{300 200}} 1} 1 1 $SAID(move) 1]
+    xschem set_modify 0
+
+    set s0 [jnever]
+    g_move
+    set ::ANS yes ; set ::FORM {}
+    set a [hierarchy_ask quit]
+    check "J5 QUIT'S QUESTION WITH A MOVE UNDER WAY, Yes AND THE FORM GIVEN UP: Quit stops (`cancel`); the sheet and its `*` are as they were, nothing in hand; it is said, with no word about a file" \
+        [list $::FORMHAND $a [expr {[jsheet] eq $s0}] [xschem get modified] [hand] [jline] [jtold]] \
+        [list 0 cancel 1 1 0 {Move given up, as Escape does} 1]
+    check "J5.u THE NEXT ACTIONS, `u` and `u`: the undo list is as it was" [jwalk] $WALK0
+    xschem set_modify 0
+
+    # a wire being drawn is none of a save's give-ups (nothing of it is on the sheet): it goes
+    # on, as at Ctrl-s and at a save of a sheet that has a file
+    foreach {tag form} {J6 save J7 cancel} {
+        set s0 [jnever]
+        g_wire ; set was [hand]
+        set ::FORM [expr {$form eq {save} ? [file join $DEST $tag.sch] : {}}]
+        menu_action_logged {xschem save}
+        check "$tag FILE > SAVE WITH A WIRE BEING DRAWN, the form's $form: the wire is still under way after the form (it was dropped), nothing is said of a give-up, and the file holds the sheet as drawn" \
+            [list $was $::FORMHAND [hand] [jtold] [expr {$form eq {save} ? [jfile $::FORM] : [xschem get modified]}]] \
+            [list 1 1 1 0 [expr {$form eq {save} ? {{{300 200}} 1} : 1}]]
+        key 65307 ; key 65307
+        check "$tag.e Escape: nothing of the wire is left" [list [hand] [expr {[jsheet] eq $s0}]] {0 1}
+        xschem set_modify 0
+    }
+
+    # the key and File > Save as: the form comes first (the move goes on behind it), and the
+    # save that follows gives up before it writes (issue 2028's own order at these two doors)
+    foreach {tag door doorname} {
+        J8 {key 115 4} {THE KEY Ctrl-s}
+        J9 {xschem saveas} {FILE > SAVE AS}
+    } {
+        set s0 [jnever 1]
+        g_move
+        set ::FORM [file join $DEST $tag.sch]
+        uplevel #0 $door
+        check "$tag $doorname ON A NEVER-SAVED SHEET WITH A MOVE UNDER WAY (fluid editing on): the form comes with the window marked busy and the move still under way; its Save gives the move up before the write: the file holds the sheet as drawn, and it is said" \
+            [list $::FORMS $::FORMHAND [jfile $::FORM] [expr {[jsheet] eq $s0}] [xschem get modified] [hand] [jline] [jtold]] \
+            [list {{1 schematic 1}} 32 {{{300 200}} 1} 1 0 0 $SAID(move) 1]
+        xschem set_modify 0
+        set s0 [jnever 1]
+        g_move
+        set ::FORM {}
+        uplevel #0 $door
+        check "$tag.c ...the form given up: the move is still under way, nothing is written, the `*` stands, nothing is said" \
+            [list $::FORMHAND [hand] [xschem get modified] [jtold] [untitled_files]] [list 32 32 1 0 $LITTER0]
+        key 65307
+        check "$tag.e ...and Escape gives it up: the sheet is as drawn; `u`, `u` find the undo list as it was" [list [expr {[jsheet] eq $s0}] [jwalk]] [list 1 $WALK0]
+        xschem set_modify 0
+    }
+
+    # a typed clear (issue 2029 asks as the menu does): its `Yes` gives up by issue 1996, then the form
+    set s0 [jnever]
+    g_move
+    set ::ANS yes ; set ::FORM [file join $DEST j10.sch]
+    jtyped {xschem clear schematic}
+    check "J10 `xschem clear schematic` TYPED WITH A MOVE UNDER WAY, Yes: one question; nothing is in hand when the form comes; the file holds the sheet as drawn; the window is cleared" \
+        [list [llength $::ASKED] $::FORMHAND [jfile $::FORM] [xschem get instances] [xschem get modified] [hand]] [list 1 0 {{{300 200}} 1} 0 0 0]
+    set s0 [jnever]
+    g_move
+    set ::ANS yes ; set ::FORM {}
+    jtyped {xschem clear schematic}
+    check "J11 ...Yes AND THE FORM GIVEN UP: nothing is cleared; the sheet and its `*` are as they were; `u`, `u` find the undo list as it was" \
+        [list [llength $::FORMS] [expr {[jsheet] eq $s0}] [xschem get modified] [hand] [jwalk]] [list 1 1 1 0 $WALK0]
+    xschem set_modify 0
+
+    # a typed reload of a sheet that has no file is refused before any question (issue 2029,
+    # issue 1995): what is in hand stays in hand
+    set s0 [jnever]
+    g_move
+    set ::load_refused_said {}
+    jtyped {xschem reload}
+    check "J12 `xschem reload` TYPED ON A NEVER-SAVED SHEET WITH A MOVE UNDER WAY: refused with the reload's own sentence (one alert), nothing asked, no form; the move is still under way and the `*` stands" \
+        [list [llength $::JBOXES] [llength $::ASKED] [llength $::FORMS] [string match {Reload: 'untitled*.sch' has no file on the disk*} $::load_refused_said] [llength $::ALERTS] [hand] [xschem get modified]] {0 0 0 1 1 32 1}
+    key 65307
+    check "J12.e ...and Escape gives it up: the sheet is as drawn" [expr {[jsheet] eq $s0}] 1
+    xschem set_modify 0
+
+    # the other things a hand can hold at File > Save on a never-saved sheet: a symbol, a text
+    # or a paste in hand is given up before the form and said (it was given up with no word);
+    # a line, a rectangle or a polygon begun goes on (it was dropped); nothing of any of them
+    # is in the file
+    if {[llength [info commands enter_text]]} { rename enter_text enter_text_2032j }
+    proc enter_text {args} { set ::tctx::retval HANDTEXT ; set ::props {} ; return }
+    proc jobj {f} {
+        if {![file isfile $f]} { return nofile }
+        set t [rbin $f] ; set o {}
+        foreach k {C N L B P A T} { lappend o $k=[regexp -all -line "^$k " $t] }
+        return $o
+    }
+    proc g_symbol {} { xschem place_symbol $::JRES ; hover 700 200 }
+    proc g_text {} { key 116 ; hover 700 200 }
+    proc g_paste {} { clickat 300 200 ; key 99 4 ; key 118 4 ; hover 380 60 }
+    proc g_line {} { hover 500 300 ; xschem line gui ; hover 560 320 }
+    proc g_rect {} { hover 500 300 ; xschem rect gui ; hover 560 320 }
+    proc g_poly {} { hover 500 300 ; xschem polygon gui ; hover 560 320 ; clickat 560 320 ; hover 600 380 }
+    jnever ; set ::FORM [file join $DEST j16.sch]
+    menu_action_logged {xschem save}
+    set OBJ0 [jobj $::FORM]
+    xschem set_modify 0
+    foreach {g gn bit said} {
+        g_symbol {A SYMBOL BEING PLACED} 8192 {Placement given up, as Escape does: the file is saved from the sheet as drawn}
+        g_text   {A TEXT BEING PLACED}   1024 {Placement given up, as Escape does: the file is saved from the sheet as drawn}
+        g_paste  {A PASTE NOT PUT DOWN}  256  {Paste given up, as Escape does: the file is saved without it; paste or merge it again to place it}
+        g_line   {A LINE BEGUN}          4    {}
+        g_rect   {A RECTANGLE BEGUN}     2    {}
+        g_poly   {A POLYGON BEGUN}       2048 {}
+    } {
+        set s0 [jnever]
+        $g ; set was [expr {([xschem get ui_state] & $bit) != 0}]
+        set ::FORM [file join $DEST j16_$g.sch]
+        menu_action_logged {xschem save}
+        check "J16.$g FILE > SAVE WITH $gn: the file holds what the sheet as drawn holds and nothing more; [expr {$said eq {} ? {it goes on behind the form and nothing is said of a give-up} : {it is given up, and the status line says so}}]" \
+            [list $OBJ0 $was [expr {[jobj $::FORM] eq $OBJ0}] [expr {([xschem get ui_state] & $bit) != 0}] [expr {$said eq {} ? [jtold] : [jline]}]] \
+            [list {C=1 N=1 L=0 B=0 P=0 A=0 T=0} 1 1 [expr {$said eq {}}] [expr {$said eq {} ? 0 : $said}]]
+        key 65307 ; key 65307
+        check "J16.$g.e Escape: nothing is in hand and the sheet is as drawn" [list [expr {[xschem get ui_state] & ~8}] [expr {[jsheet] eq $s0}]] {0 1}
+        xschem set_modify 0
+    }
+    rename enter_text {} ; if {[llength [info commands enter_text_2032j]]} { rename enter_text_2032j enter_text }
+
+    # INSIDE A BLOCK BELOW A NEVER-SAVED BENCH. The bench is named into the scratch folder (a
+    # script's load of a name that has no file), so that its autosave file lands there.
+    proc jbench {} {
+        fresh
+        set ::autosave_backup 1
+        set d [file join $::DEST sub2] ; file delete -force $d ; file mkdir $d
+        catch {xschem load [file join $d untitled.sch]}
+        xschem instance $::JRES 300 200 0 0 {name=R9 value=9k}
+        xschem instance [file join $::scratch blk.sym] 500 0 0 0 {name=x1}
+        xschem set_modify 1
+        set never [xschem get never_saved]
+        down x1
+        set ::FORMS {} ; set ::FORMHAND {} ; set ::ASKED {} ; set ::typed_line_declined 0
+        return [list $never [at] [lsort [glob -nocomplain -tails -directory $d *]]]
+    }
+    set b0 [jbench]
+    check "J13 (the rows below stand on it) a never-saved bench with an unsaved device, and the window one level down in its block; the bench's edits are in its autosave file" \
+        $b0 {1 {1 blk.sch} untitled~.sch}
+    set ::ANS yes ; set ::FORM {}
+    jtyped {xschem clear schematic}
+    check "J14 `xschem clear schematic` TYPED INSIDE THE BLOCK, Yes FOR THE NEVER-SAVED BENCH, THE FORM GIVEN UP: the bench was asked about with the clear's words, the form came once, and NOTHING IS CLEARED: the window stands on the bench with its device and its `*`, its autosave file is there, and the line is noted as declined" \
+        [list [llength $::ASKED] [string match {*"untitled.sch" has unsaved changes*before the window is cleared*} [lindex $::ASKED 0]] [llength $::FORMS] \
+              [at] [has R9] [xschem get modified] [lsort [glob -nocomplain -tails -directory [file join $DEST sub2] *]] $::typed_line_declined] \
+        [list 1 1 1 {0 untitled.sch} 1 1 untitled~.sch 1]
+    xschem set_modify 0
+    jbench
+    set ::ANS yes ; set ::FORM [file join $DEST j15.sch]
+    jtyped {xschem clear schematic}
+    check "J15 ...the form's Save: the bench is written under the name given, its autosave file is gone, and the window is cleared" \
+        [list [llength $::FORMS] [holds $::FORM] [xschem get instances] [xschem get modified] [xschem get currsch] \
+              [lsort [glob -nocomplain -tails -directory [file join $DEST sub2] *]]] [list 1 1 0 0 0 {}]
+    xschem set_modify 0
+    set ::autosave_backup 0
+}
+rename tk_messageBox {} ; rename tk_messageBox_2032j tk_messageBox
+rename ciw_echo {} ; if {$JHADCIW} { rename ciw_echo_2032j ciw_echo }
 
 group L {
     check "L1 the suite wrote nothing named untitled into the folder xschem was started from" [untitled_files] $LITTER0

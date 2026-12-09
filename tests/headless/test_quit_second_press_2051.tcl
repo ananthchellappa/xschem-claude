@@ -20,6 +20,9 @@
 #   X   THE BOX OF A RUNNING SIMULATION comes to the front at a second press by itself, one
 #       box, nothing asked. FAIL SAFE: a count left standing with no form on screen does not
 #       stop a Quit.
+#   J   THE JOIN WITH ISSUES 2035 AND 2078: two edited tabs, two real boxes `Ask Save` one
+#       after the other: the key that answered the first, still held, is no answer to the
+#       second; after Cancel no tab is left busy.
 #
 # `Ask Save` is a stand-in that records (quit_road_lib.tcl), the session's boxes are the real
 # ones, answered by a poll. `exit` is a stand-in that counts.
@@ -66,7 +69,7 @@ proc t_second {form door {lower 1}} {
 if {[catch {
 
 if {!$GUI} {
-  puts "skip: P1 P2 P3 P4 P5 W1 W2 W3 W4 W5 W6 W7 X1 X2 X3 the forms of Quit's road and the close button need a display"
+  puts "skip: P1 P2 P3 P4 P5 W1 W2 W3 W4 W5 W6 W7 X1 X2 X3 J1 J2 the forms of Quit's road and the close button need a display"
 } else {
 
 set tab0 $::tabbed_interface
@@ -189,6 +192,68 @@ group X {
   set ::quit_under_way 0
   check "X3 FAIL SAFE: a count left standing with no form of a Quit on the screen does not stop a Quit: the press asks as it always did" \
     [list [kinds] [lindex $r 1] [has V1]] [list {save:tb.sch} 0 0]
+  fresh
+}
+
+# THE JOIN WITH ISSUES 2035 (the box takes a key as its answer only when pressed afresh) AND 2078
+# (the box marks the window it is asked in): Quit with two edited tabs asks twice, one real box
+# `Ask Save` after the other. The key that answered the first box, still held when the second
+# comes up, is no answer to it; a second press of Quit under the second box asks nothing; and
+# after Cancel no tab is left busy.
+group J {
+  fresh ; del V1 ; update
+  xschem new_schematic create {} $::OTHER ; update
+  del R7 ; update
+  set ::t_two {}
+  catch {unset ::t_sight}
+  proc t_two_poll {t0 stage} {
+    if {[winfo exists .dialog] && [winfo ismapped .dialog] && [winfo exists .dialog.f1.b3]} {
+      if {![info exists ::t_sight]} { set ::t_sight 1 ; after 250 [list t_two_poll $t0 $stage] ; return }
+      unset ::t_sight
+      catch {focus -force .dialog} ; catch {update}
+      set cell {} ; regexp {"([^"]*)"} [.dialog.l1 cget -text] -> cell
+      if {$stage == 1} {
+        # the first box: n pressed afresh answers No, and is not let go
+        lappend ::t_two [list first $cell]
+        event generate .dialog <KeyPress> -keysym n -time 5000 -state 0
+        after 80 [list t_two_poll $t0 2]
+        return
+      }
+      # the second box: the held key repeats (a release and a press at one time stamp)
+      foreach t {5500 5540 5580 5620} {
+        if {![winfo exists .dialog]} break
+        event generate .dialog <KeyRelease> -keysym n -time $t -state 0
+        if {![winfo exists .dialog]} break
+        event generate .dialog <KeyPress> -keysym n -time $t -state 0
+      }
+      lappend ::t_two [list second $cell up=[winfo exists .dialog]]
+      if {![winfo exists .dialog]} { return }   ;# the held key was taken as an answer: the rows say so
+      # Quit pressed a second time under it
+      catch {raise .} ; catch {update}
+      catch {uplevel #0 quit_xschem} ; catch {update}
+      set n 0 ; foreach w [winfo children .] { if {[winfo class $w] eq {Dialog}} { incr n } }
+      lappend ::t_two [list again boxes=$n up=[winfo exists .dialog]]
+      if {[winfo exists .dialog]} {
+        # the key let go, then Escape pressed afresh: Cancel
+        event generate .dialog <KeyRelease> -keysym n -time 5700 -state 0
+        event generate .dialog <KeyPress> -keysym Escape -time 6000 -state 0
+      }
+      return
+    }
+    if {[clock milliseconds] - $t0 < 15000} { after 80 [list t_two_poll $t0 $stage] }
+  }
+  after 80 [list t_two_poll [clock milliseconds] 1]
+  with_real_ask_save { set r [press {} {quit_xschem}] }
+  set st {}
+  foreach w [xschem windows] {
+    catch {xschem new_schematic switch [lindex $w 0] {} 0}
+    lappend st [list [file tail [xschem get schname]] mod=[xschem get modified] busy=[xschem get semaphore]]
+  }
+  check "J1 two tabs, both edited, File > Quit Xschem with the real box: the first question is answered No by n pressed afresh; THE SAME KEY, STILL HELD, IS NO ANSWER TO THE SECOND QUESTION (the box stays up); Quit pressed again under it asks nothing (one box)" \
+    $::t_two [list {first other.sch} {second tb.sch up=1} {again boxes=1 up=1}]
+  check "J2 ...Escape pressed afresh then cancels: xschem does not end, the guard is let go, both tabs stand with their edits, and NO TAB IS LEFT BUSY (each box's mark came off the tab that got it)" \
+    [list [lindex $r 1] [guard] [lsort $st]] [list 0 0 {{other.sch mod=1 busy=0} {tb.sch mod=1 busy=0}}]
+  foreach w [xschem windows] { catch {xschem new_schematic switch [lindex $w 0] {} 0} ; catch {xschem set_modify 0} }
   fresh
 }
 

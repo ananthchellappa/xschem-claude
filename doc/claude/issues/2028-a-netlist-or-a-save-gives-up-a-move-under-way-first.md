@@ -142,6 +142,12 @@ do: until the next click, or a few seconds and a move of the pointer.
 - **A sheet with no unsaved edit and Ctrl-s:** nothing is written, as before, and the move
   goes on; Escape or a click then ends it. Chosen because it is the least change and writes
   nothing.
+- **A sheet that was never saved** (issue 2032 opens the Save as form there). File > `Save`,
+  the toolbar's Save and the `Yes` of the close and of Quit give the move up BEFORE the
+  form and say the sentence when the form is done, with no word about a file when the form
+  was given up (`Move given up, as Escape does`). Ctrl-s and File > `Save as` open the form
+  first and give up when its Save writes: a form given up there leaves the move under way.
+  Rows J of `tests/headless/test_yes_on_never_saved_sheet_opens_save_as_2032.tcl`.
 - **A wire, a line or a shape being drawn** is left as it was at a netlist and at a save:
   nothing of it is on the sheet, the netlist and the file are right, and the wire still
   follows the pointer afterwards.

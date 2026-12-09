@@ -947,8 +947,24 @@ int never_saved_form(void)
   const char *name = xctx->sch[xctx->currsch];
   size_t l = name ? strlen(name) : 0;
   int type = (l > 4 && !strcmp(name + l - 4, ".sym")) ? SYMBOL : SCHEMATIC;
-  give_up_in_hand(); /* issue 1996: a Yes saves what is put down; given up before the form */
-  return saveas(NULL, type);
+  Xschem_ctx *asked_in = xctx; /* the window the door was pressed in (compared, never read) */
+  int gave_up, wrote;
+  /* THE JOIN OF ISSUES 2028 AND 2032: what is under way is given up BEFORE the form, by the
+   * save's own give-up (door_gives_up_in_hand(), callback.c: a move, a copy, a thing being
+   * placed, a paste), and its one sentence is said when the form is done. It was issue 1996's
+   * give_up_in_hand(), which says nothing and drops a wire being drawn too: File > Save, the
+   * toolbar's Save and the `Yes` of the close and of Quit gave a move up with no word on a
+   * never-saved sheet, where the same doors say it on a sheet that has a file. The `Yes` of
+   * save() has given up already (issue 1996) when it comes here: nothing is left to say there.
+   * Before the form and not after it as in saveas(): a `Yes` goes on to another sheet, so the
+   * thing in hand goes whatever the form answers; a form that is given up then leaves the
+   * sheet as drawn, its `*` and its undo list, and the sentence has no word about a file.
+   * saveas() gives up nothing more (nothing is left) and says nothing a second time. Not said
+   * when another window came in front while the form waited: saveas() wrote nothing then. */
+  gave_up = door_gives_up_in_hand("Save", 1);
+  wrote = saveas(NULL, type);
+  if(xctx == asked_in) door_gave_up_say(gave_up, door_save_tail(gave_up, wrote));
+  return wrote;
 }
 
 /* ISSUE 2033 -- A RELOAD KEEPS A READ-ONLY SHEET READ-ONLY. load_schematic() of a sheet that

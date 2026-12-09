@@ -45,6 +45,15 @@ startup folder. Measured at every door of the table above.
 - **A symbol sheet** (`untitled.sym`) gets the form for a symbol.
 - What is in hand (a symbol being placed, a text, a paste) is given up before the form comes,
   as at every `Yes` that saves (issue 1996).
+- **A move or a copy under way** (the join with issue 2028). At File > `Save`, the toolbar's
+  and the tab menu's Save and at the `Yes` of the close and of Quit it is given up before
+  the form comes, by the save's own give-up, and one sentence says so when the form is done:
+  `Move given up, as Escape does: the file is saved from the sheet as drawn` after the
+  form's Save, `Move given up, as Escape does` after a form that is given up (the sheet,
+  its `*` and its undo list are then as they were before the move). It was given up there
+  with no word. A wire being drawn goes on behind the form, as at every other save. At
+  Ctrl-s and File > `Save as` the form comes first and its Save gives up before the write,
+  as on a sheet that has a file: a form given up there leaves the move under way.
 - While the form is up the window is marked busy: no key edits the sheet and no click on
   another tab puts another sheet under the save.
 

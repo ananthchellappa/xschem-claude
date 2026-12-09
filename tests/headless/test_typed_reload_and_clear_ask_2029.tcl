@@ -4,7 +4,9 @@
 #   R*  `xschem reload` typed by a person over a sheet with unsaved edits: asked File >
 #       Reload's question first; No and the box given up reload nothing; Yes reloads and the
 #       autosave file of the dropped edits goes; a script's reload, a typed one over a sheet
-#       with no edit and one in a session started with --pipe are not asked
+#       with no edit and one in a session started with --pipe are not asked; R14 to R17
+#       (the join with issue 2033): on a sheet made read-only the typed reload keeps the
+#       read-only mark, on its Yes too, and the autosave file of the dropped edits still goes
 #   C*  `xschem clear schematic` typed inside a block below an edited bench: asked about the
 #       bench first, as at File > Clear Schematic; Cancel leaves all as it was
 #   K*  the clears that ask nothing (`xschem clear force`, a script's `xschem clear
@@ -322,6 +324,34 @@ group R {
     xschem go_back 0
     check "R13 THE NEXT ACTION, back up (Ctrl-e): the bench with its edit and its mark" \
         [state R1] [list {0 tb.sch} has=0 mod=1 files=tb~.sch]
+    # THE JOIN WITH ISSUE 2033 (a reload keeps a read-only sheet read-only): the typed reload
+    # reads the mode before the load and puts it back after it, on the Yes path too, and the
+    # autosave file of the dropped edits still goes. An edited sheet made read-only (Edit >
+    # Make Read Only) holds unsaved edits.
+    proc romark {} { list ro=[xschem get readonly] title=[string match {*(read-only)*} [wm title [winfo toplevel [xschem get topwindow]]]] }
+    proc roedit {} { set n [xschem get instances] ; xschem unselect_all ; catch {xschem select instance 0} ; catch {xschem delete} ; xschem unselect_all ; expr {$n - [xschem get instances]} }
+    fresh ; del R1 ; xschem set readonly 1
+    set ::ANSWER yes
+    set asked [typed {xschem reload} {}]
+    check "R14 `xschem reload` TYPED OVER UNSAVED EDITS ON A SHEET MADE READ-ONLY, Yes: asked once; the bench as saved, no `*`, the autosave file of the dropped edits gone (issue 2029), AND THE SHEET IS READ-ONLY STILL, its title says so, the next edit is refused (issue 2033)" \
+        [list $asked {*}[state R1] {*}[romark] edit=[roedit]] [list box {0 tb.sch} has=1 mod=0 files= ro=1 title=1 edit=0]
+    fresh ; del R1 ; xschem set readonly 1
+    set ::ANSWER no
+    set asked [typed {xschem reload} {}]
+    check "R15 ...answered No: nothing is reloaded; the edit, the `*` and the autosave file are as they were, and the sheet is read-only still" \
+        [list $asked {*}[state R1] {*}[romark]] [list box {0 tb.sch} has=0 mod=1 files=tb~.sch ro=1 title=1]
+    fresh ; del R1 ; xschem set readonly 1
+    set ::ANSWER yes
+    set asked [typed {action_reload} {}]
+    check "R16 FILE > RELOAD (its own proc, typed by name) on the same sheet, its question answered Yes: one question (the alert), reloaded, the autosave file gone, read-only still" \
+        [list $asked alerts=[llength $::ALERTS] {*}[state R1] {*}[romark]] [list {} alerts=1 {0 tb.sch} has=1 mod=0 files= ro=1 title=1]
+    fresh ; del R1 ; xschem set readonly 1
+    file delete -force $TB
+    set asked [typed {xschem reload} {}]
+    check "R17 the read-only bench's file gone: refused before any question; the edit, the `*`, the autosave file and the read-only mark are as they were" \
+        [list $asked [string match {Reload: 'tb.sch' has no file on the disk*} [said]] {*}[state R1] {*}[romark]] \
+        [list {} 1 {0 tb.sch} has=0 mod=1 files=tb~.sch ro=1 title=1]
+    xschem set readonly 0
     set ::ANSWER no
 }
 } else {
@@ -332,7 +362,7 @@ group R {
     typed_mark_off $m
     check "R1n with no display nothing is asked: a reload under the typed mark reloads, as before" \
         [list $rc $::ASKS [at] has=[has R1] mod=[xschem get modified]] [list 0 {} {0 tb.sch} has=1 mod=0]
-    puts "skip: R0-R13 the typed reload's question needs a display"
+    puts "skip: R0-R17 the typed reload's question needs a display"
 }
 
 # ---------------------------------------------------------------------------
