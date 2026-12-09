@@ -207,7 +207,15 @@ group L {
 }
 
 group G {
-    # the tab went up to the bench and came down again: it asks, as before
+    # the tab went up to the bench and came down again, with nothing edited there.
+    # G1 AND G1n TURNED AT THE FOLLOW-UP OF THE JOIN (this issue's Open 1, answered by this
+    # issue's own rule: Ctrl-w in a block's tab is silent while another tab holds the bench
+    # with its edits). They expected ONE question about the bench (G1: Cancel leaves the tab;
+    # G1n: No closes it). The way up takes this issue's mark off, so the rule could not be
+    # applied there; issue 2040's mark (sch_backup_tab[]: 3) and what the way down notes of
+    # the sheet it leaves (level_backup_note(), src/save.c) tell that the tab only carried
+    # the bench and did not edit it: carried_level() leaves it out of the close's questions.
+    # The answers stay armed (Cancel, No, Yes): none is taken.
     lassign [open_block_tab menu] w0 w1 r
     xschem go_back 0 ; upd
     set up [list [at] [xschem get modified]]
@@ -215,13 +223,12 @@ group G {
     set n1 [xschem get ntabs]
     set ::asked {} ; set ::answer {}
     close_schematic_window ; upd
-    check "T2077-G1 THE BLOCK'S TAB WENT UP TO THE BENCH AND DOWN AGAIN, CTRL-W THERE: asked about the bench, as before; Cancel leaves the tab ({on the bench, `*`}; down; questions; about the bench; tabs closed; in front: the block's tab, one level down)" \
-        [list $up $d [llength $::asked] [regexp {"tb\.sch"} [lindex $::asked 0]] [expr {$n1 - [xschem get ntabs]}] \
-              [expr {[cur] eq $w1}] [at]] \
-        [list {{0 tb.sch} 1} 1 1 1 0 1 {1 blk.sch}]
+    check "T2077-G1 THE BLOCK'S TAB WENT UP TO THE BENCH AND DOWN AGAIN, NOTHING EDITED THERE, CTRL-W: no question; the tab is closed and the first tab is in front on the bench ({on the bench, `*`} while up; down; questions; tabs closed; in front: the first tab; level and sheet)" \
+        [list $up $d [llength $::asked] [expr {$n1 - [xschem get ntabs]}] [expr {[cur] eq $w0}] [at]] \
+        [list {{0 tb.sch} 1} 1 0 1 1 {0 tb.sch}]
     tabs_gone $w0
 
-    # ...and No at that question: the tab closes, the first tab's edit and its autosave file stay
+    # ...with No armed: nothing is asked either; the first tab's edit and its autosave file stay
     lassign [open_block_tab menu] w0 w1 r
     xschem go_back 0 ; upd
     set d [down x1]
@@ -230,10 +237,86 @@ group G {
     set ::asked {} ; set ::answer no
     close_schematic_window ; upd
     catch {xschem new_schematic switch $w0} ; upd
-    check "T2077-G1n THE SAME STATE, THE QUESTION ANSWERED No: the tab closes, and the first tab keeps the bench with its `*`, its edit and its autosave file (down; questions; tabs closed; the first tab: level and sheet, `*`, RD on the sheet; the autosave file there with the same bytes; the saved cell still holds RD)" \
+    check "T2077-G1n THE SAME STATE, No ARMED: nothing is asked; the tab closes, and the first tab keeps the bench with its `*`, its edit and its autosave file (down; questions; tabs closed; the first tab: level and sheet, `*`, RD on the sheet; the autosave file there with the same bytes; the saved cell still holds RD)" \
         [list $d [llength $::asked] [expr {$n1 - [xschem get ntabs]}] [at] [xschem get modified] [has RD] \
               [expr {[lindex [bak] 0] eq $f1}] [regexp -all -line {name=RD\M} [rbin $TB]]] \
-        [list 1 1 1 {0 tb.sch} 1 0 1 1]
+        [list 1 0 1 {0 tb.sch} 1 0 1 1]
+    tabs_gone $w0
+
+    # ...with Yes armed, the answer that wrote the bench from this tab and removed the autosave
+    # file the first tab relies on: nothing is asked, nothing is written, nothing is removed,
+    # and the bench is asked about where its edit is held, at the first tab's own close
+    lassign [open_block_tab menu] w0 w1 r
+    xschem go_back 0 ; upd
+    set d [down x1]
+    set n1 [xschem get ntabs]
+    set f1 [bak]
+    set tb0 [rbin $TB]
+    set ::asked {} ; set ::answer yes ; set ::boxes 0
+    close_schematic_window ; upd
+    set closed [list [llength $::asked] $::boxes [expr {$n1 - [xschem get ntabs]}]]
+    catch {xschem new_schematic switch $w0} ; upd
+    set first [list [at] [xschem get modified] [has RD] [expr {[bak] eq $f1}] [expr {[rbin $TB] eq $tb0}]]
+    set n0 [xschem get ntabs]
+    set ::asked {} ; set ::answer {}
+    close_schematic_window ; upd
+    check "T2077-G1s AFTER THAT SILENT CLOSE (Yes was armed): the first tab's autosave file is there with the same bytes and time, the first tab reads `*` with its edit, the cell's file is byte for byte what it was, and the first tab's OWN Ctrl-w asks about the bench ({questions, boxes, tabs closed} at the block tab's close; the first tab: {level and sheet, `*`, RD on the sheet, the autosave file as it was, the cell's file as it was}; its own Ctrl-w: {questions, about the bench, tabs closed (Cancel)})" \
+        [list $d $closed $first [list [llength $::asked] [regexp {"tb\.sch"} [lindex $::asked 0]] [expr {$n0 - [xschem get ntabs]}]]] \
+        [list 1 {0 0 1} {{0 tb.sch} 1 0 1 1} {1 1 0}]
+    tabs_gone $w0
+    # the cell's file as the fixture wrote it, whatever that close did (on the code before the
+    # follow-up it was written here, and the rows below would have started from another bench)
+    xschem set_modify 0
+    wfile $TB [string trimright $TB0 \n]
+
+    # THE SAFE SIDE (a guard): the bench EDITED in the block's tab while it was up. That tab
+    # holds an edit of its own on the bench, so its close still asks; Cancel leaves the tab,
+    # No closes it, and both leave the first tab its `*`, its sheet and an autosave file
+    lassign [open_block_tab menu] w0 w1 r
+    xschem go_back 0 ; upd
+    del R1
+    set d [down x1]
+    set tb0 [rbin $TB]
+    set ::asked {} ; set ::answer {}
+    close_schematic_window ; upd
+    set can [list [llength $::asked] [regexp {"tb\.sch"} [lindex $::asked 0]] [expr {[cur] eq $w1}] [at]]
+    to $w0
+    lappend can [xschem get modified] [file exists $TBB]
+    to $w1
+    set n1 [xschem get ntabs]
+    set ::asked {} ; set ::answer no
+    close_schematic_window ; upd
+    set no [list [llength $::asked] [regexp {"tb\.sch"} [lindex $::asked 0]] [expr {$n1 - [xschem get ntabs]}]]
+    catch {xschem new_schematic switch $w0} ; upd
+    check "T2077-G2n THE BLOCK'S TAB WENT UP, EDITED THE BENCH (R1 deleted) AND CAME DOWN: its close STILL ASKS about the bench; Cancel leaves the tab and No closes it, and after each the first tab has its `*` and an autosave file; the first tab's sheet is its own (RD gone, R1 there) and the cell's file is as it was (down; Cancel: {questions, about the bench, in front: the block's tab, level and sheet, the first tab `*`, an autosave file}; No: {questions, about the bench, tabs closed}; the first tab: {level and sheet, `*`, RD, R1, an autosave file, the cell's file as it was})" \
+        [list $d $can $no [list [at] [xschem get modified] [has RD] [has R1] [file exists $TBB] [expr {[rbin $TB] eq $tb0}]]] \
+        [list 1 {1 1 1 {1 blk.sch} 1 1} {1 1 1} {{0 tb.sch} 1 0 1 1 1}]
+    tabs_gone $w0
+
+    # THE SAFE SIDE (a guard), the road where issue 2040's mark alone cannot tell: the FIRST
+    # tab edited the bench and went down into the block itself; the door's tab then went up
+    # and took that bench from the file, byte for byte, which puts the mark 3 on the first
+    # tab's bench from outside (level_backup_taken(), src/save.c). The first tab DID edit
+    # the bench: its close asks about it, as before
+    lassign [open_block_tab menu] w0 w1 r
+    to $w0
+    set d [down x1]
+    to $w1
+    xschem go_back 0 ; upd
+    set up [list [at] [xschem get modified]]
+    to $w0
+    set ::asked {} ; set ::answer {}
+    close_schematic_window ; upd
+    check "T2077-G1c THE FIRST TAB EDITED THE BENCH AND WENT DOWN ITSELF, THE DOOR'S TAB THEN WENT UP TO THAT BENCH: Ctrl-w in the FIRST tab, inside the block, still asks about the bench it edited; Cancel leaves it (the first tab down; the door's tab: {on the bench, `*`}; questions; about the bench; in front: the first tab, one level down)" \
+        [list $d $up [llength $::asked] [regexp {"tb\.sch"} [lindex $::asked 0]] [expr {[cur] eq $w0}] [at]] \
+        [list 1 {{0 tb.sch} 1} 1 1 1 {1 blk.sch}]
+    foreach {w name} [xschem tab_list] {
+        if {[catch {xschem new_schematic switch $w}] || [cur] ne $w} continue
+        set g 0
+        while {[xschem get currsch] > 0 && [incr g] < 20} { xschem set_modify 0 ; xschem go_back 0 }
+        xschem set_modify 0
+    }
+    catch {xschem new_schematic switch $w0} ; upd
     tabs_gone $w0
 
     # the tab went up, edited the bench and came down: it asks

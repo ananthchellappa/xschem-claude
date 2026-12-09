@@ -1983,7 +1983,10 @@ typedef struct {
                                     * the way down, or the level was copied from the window the
                                     * door was pressed in (copy_hierarchy_data()). Set where
                                     * sch_backup_mine[] is set (level_from_tab(), save.c), cleared
-                                    * by go_back(), read by carried_levels_release() (Ctrl-w). */
+                                    * by go_back(), read by carried_levels_release() (Ctrl-w).
+                                    * 2 (the follow-up of the round's join): the window came up
+                                    * to such a level and left it again with no edit; read by
+                                    * carried_level() alone, with sch_backup_tab[] == 3. */
   Undo_park undo_park[CADMAXHIER]; /* ISSUE 2008: the undo list of level i while the window is below it */
   int undo_level; /* ISSUE 2008: the level whose sheet the list in the window is of: where it was last
                    * emptied (undo_park_cleared()), given back (undo_park_back()) or started by its
@@ -2810,7 +2813,8 @@ typedef struct {
   unsigned int backup_from_tab_seq; /* autosave file that another tab or window of this session holds
                                      * (a door into a new tab), and the count of edits (modify_seq)
                                      * at that moment: level_from_tab() answers 1 only while no edit
-                                     * was made since */
+                                     * was made since. 2: the same after a way up to a level the
+                                     * window only carried (go_back(), actions.c) */
   int backup_ahead; /* ISSUE 1952: 1 while the sheet shown holds an edit that its cellName~ autosave
                      * file does not hold: the write after that edit was skipped (the autosave off)
                      * or failed (a read-only file, a full disk). Set by set_modify() (actions.c) and

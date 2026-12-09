@@ -8047,6 +8047,10 @@ void go_back(int what)
      * file is gone without this process' doing, or cannot be read (level_backup_replaced(),
      * level_backup_return(), save.c, which says so) */
     int theirs = (mine && !from_embedded_sym) ? level_backup_replaced(xctx->currsch, filename) : 0;
+    /* the follow-up of the join (issue 2077, its Open 1): was this level one the window was only
+     * given (by a door, or by an earlier way up like this one) and never edited? */
+    int carried = xctx->sch_backup_from_tab[xctx->currsch];
+    int took = 0;
     xctx->sch_backup_mine[xctx->currsch] = 0;  /* consumed: this level is current again */
     xctx->sch_backup_from_tab[xctx->currsch] = 0; /* issue 2077: a tab that went up asks as before */
     /* issue 1951: the file the descend noted as this window's is read whatever the autosave
@@ -8055,6 +8059,16 @@ void go_back(int what)
     else if(from_embedded_sym || !mine || !load_backup_mine(filename, set_title)) {
       load_schematic(1, filename, set_title, 1);
     }
+    else took = 1; /* the level's own file was read (load_backup_mine() answered 1) */
+    /* the follow-up of the join (issue 2077, its Open 1): THE WINDOW CAME UP TO A SHEET IT ONLY
+     * CARRIES. The level was given to it and never edited here (carried), and the sheet was
+     * read just now from the file of the line of edits it shares with another tab (issue 2040:
+     * xctx->backup_shared, set by that load for a level whose sch_backup_tab[] was 3). Noted
+     * with the count of edits, which the load took (load_backup_as_1()): a way down again with
+     * no edit in between marks the level 2 (level_from_tab(), save.c), and a close in the
+     * block's tab then leaves it out of its questions (carried_level(), save.c). An edit on
+     * this sheet moves the count and the level asks, as before. */
+    if(took && carried && xctx->backup_shared) xctx->backup_from_tab = 2;
     /* issue 1999: consumed with the mark; bytes that could not be shown stay held */
     if(!theirs) level_backup_forget(xctx, xctx->currsch);
   }

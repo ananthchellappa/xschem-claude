@@ -49,11 +49,30 @@ The tab closes without a word only when all of this holds:
 - another tab or window still holds each of those sheets with its edits: it shows the sheet
   with its `*`, or went down from it with the edits in the autosave file.
 
+**The tab went up to the bench and came down again (the follow-up of this round's join; this
+issue's Open 1, answered by the card's own rule).** With NOTHING edited on the bench while the
+tab was up, Ctrl-w and the close button on a tab close it without a question too: the bench
+stays with the first tab, with its `*` and its autosave file, and is asked about at that
+tab's own close and at Quit. It used to ask, and `Yes` there wrote the bench from the block's
+tab and removed the autosave file while the first tab still read `*`. The way up takes this
+issue's mark off, so the rule could not be applied there; it is now applied where the close
+asks: `carried_level()` (`src/save.c`) also leaves out a level whose mark of issue 2040 says
+that it shares one line of edits with another tab (`sch_backup_tab[]` is 3) and that the
+window came up to as a sheet it had only been given and left again with no edit
+(`sch_backup_from_tab[]` is 2: `go_back()`, `src/actions.c`; `level_from_tab()`). With the
+bench EDITED in the block's tab while it was up, the close asks about the bench, as before.
+The two menu entries (File > `Close schematic`, the tab menu's `Close`) ask the engine's box
+in that state, as before (read from `carried_levels_release()`, which still knows this
+issue's own mark alone; not driven).
+
 In every other case the close asks as before (Ctrl-w its `Ask Save`, the two menu entries
 the engine's box):
 
-- the tab went up to the bench (Ctrl-e) and came down again, with or without an edit there;
-- the block itself was edited in the tab;
+- the tab went up to the bench (Ctrl-e), edited it there and came down again;
+- the block itself was edited in the tab (the block is asked about, alone: Limits);
+- the first tab edited the bench and went down into the block itself, and the door's tab then
+  went up to that bench: the FIRST tab's close inside the block asks about the bench it
+  edited (issue 2040's mark is put on its level from outside there; row G1c);
 - the first tab is gone (closed with `No` for the bench): the block's tab asks about the
   bench, as before; so does each of two tabs that the door opened on the block when the
   first tab is gone (they do not stand for each other);
@@ -78,13 +97,13 @@ read, written or removed. The `exit` command without `closewindow` and without `
 - Ctrl-w, File > `Close schematic` and the tab menu's `Close`. File > `Quit Xschem` asks
   about the bench in each tab that holds it, as before, and a window's own close button is
   not changed by this issue.
-- At the question about the bench that still comes (the tab went up to the bench and came
-  down again) `No` closes the tab and leaves the first tab's edit and its autosave file, as
-  before; `Yes` saves the bench from the block's tab as the first tab last autosaved it and
-  removes that autosave file while the first tab still reads `*`, as before (the cell then
-  holds those edits; an open card of the join's receipt, with Open 1 below).
-- A tab that went up to the bench and came down again asks even when nothing was edited
-  there: the editor does not compare the two tabs' sheets.
+- At the question about the bench that still comes (the tab went up, EDITED the bench and
+  came down) `Cancel` leaves the tab and `No` closes it; both leave the first tab its `*`,
+  its own sheet and an autosave file (row G2n). `Yes` saves the bench as the block's tab has
+  it, with that tab's own edit: the tab holds an edit of its own there.
+- A tab that went up to the bench and came down again with nothing edited there closes
+  without a word through Ctrl-w and the close button on a tab only; File > `Close
+  schematic` and the tab menu's `Close` ask the engine's box there, as before.
 - With the block edited in its tab the close asks about the block alone (the join of this
   round with issue 2050, rows G5n and G5y): Ctrl-w and the close button on a tab left the
   bench in their questions, and `Yes` there wrote the bench from the block's tab and removed
@@ -106,9 +125,12 @@ read, written or removed. The `exit` command without `closewindow` and without `
 
 ## Open (the user's to decide)
 
-1. A block's tab that went up to the bench and down again, with nothing edited there, asks
-   about the bench (built: in doubt it asks). The alternative: it closes without a word
-   while the other tab holds the bench, whatever the tab looked at.
+1. ANSWERED at the follow-up of the round's join (9 December), by this issue's own rule: a
+   block's tab that went up to the bench and down again, with nothing edited there, closes
+   without a word while the other tab holds the bench (it asked, and its `Yes` removed the
+   first tab's autosave file while that tab still read `*`). The other way, not built: the
+   question stays and its `Yes` leaves the autosave file while another tab holds the sheet.
+   A confirm card of `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`.
 
 ## Rows
 
@@ -118,9 +140,13 @@ and the autosave file as they were. K2, K4: the first tab's next edit, its way d
 up, and its own Ctrl-w, which asks. K5, K6 (a display): File > `Close schematic` (the File
 menu's own command) and the tab menu's `Close` in the block's tab: no box. L1, L2 (a display, the action log open): the session's
 log after a silent close by Ctrl-w and by File > `Close schematic`, replayed on the bench as
-saved, ends on the bench at level 0 with the edit. Guards: G1 (the
-tab went up and down; G1n: `No` there closes the tab and leaves the first tab's edit and its
-autosave file), G2 (it edited the bench), G3 (the first tab closed first), G4 (two tabs on
+saved, ends on the bench at level 0 with the edit. The tab that went up and down with
+nothing edited (the follow-up of the join): G1 (no question, the tab closed), G1n (`No`
+armed: nothing asked, the first tab's edit and its autosave file stay), G1s (`Yes` armed:
+nothing asked, written or removed; the first tab's own Ctrl-w asks about the bench). Guards:
+G2 (it edited the bench: asked; G2n: `Cancel` and `No` there leave the first tab its `*` and
+an autosave file), G1c (the first tab edited the bench and went down itself, the door's tab
+went up: the first tab's close asks), G3 (the first tab closed first), G4 (two tabs on
 the block, the first tab closed), G5 (the block edited: asked, Cancel leaves the tab; G5n:
 ONE question, about the block, `No` drops the block's edit; G5y: `Yes` saves the block, and
 the bench's file, the first tab's edit and its autosave file are as they were), G6 (the

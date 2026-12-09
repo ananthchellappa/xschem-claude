@@ -8714,6 +8714,9 @@ int level_from_tab(void)
 {
   int r = xctx->backup_from_tab && xctx->backup_from_tab_seq == xctx->modify_seq &&
           level_backup_is_mine();
+  /* the follow-up of the join: 1 for a sheet a door gave this window; 2 for a sheet the window
+   * came up to that it only carried (go_back(), actions.c), and did not edit while up */
+  if(r) r = xctx->backup_from_tab;
   xctx->backup_from_tab = 0;
   return r;
 }
@@ -8722,7 +8725,10 @@ int level_from_tab(void)
  * window's own (it was taken from another tab's file and never edited there). */
 static int level_nothing_of_its_own(Xschem_ctx *c, int l)
 {
-  return c->sch_backup_from_tab[l] ? 1 : 0;
+  /* the mark of issue 2077 as that issue built it: 1 (a door's level). The value 2, a level
+   * left again after a way up with no edit, is read by carried_level() alone: the silent
+   * close of carried_levels_release() and what one tab vouches for another are as they were */
+  return c->sch_backup_from_tab[l] == 1;
 }
 
 /* 1 when a tab or window OTHER than the current one holds the sheet `file` with unsaved edits
@@ -8795,9 +8801,25 @@ int carried_levels_release(void)
  * window still holds (the two tests of carried_levels_release()). Reads only. */
 int carried_level(int l)
 {
+  int only;
+
   if(l < 0 || l >= xctx->currsch || l >= CADMAXHIER) return 0;
-  return level_holds_edits(xctx, l) && level_nothing_of_its_own(xctx, l) &&
-         sheet_edits_held_elsewhere(xctx->sch[l]);
+  /* THE FOLLOW-UP OF THE JOIN (issue 2077, its Open 1 answered by that issue's own rule): A
+   * BLOCK'S TAB THAT WENT UP TO THE BENCH AND CAME DOWN AGAIN, WITH NOTHING EDITED THERE.
+   * go_back() takes issue 2077's mark off, so that tab's close asked about the bench, and
+   * Yes wrote it from that tab and removed the autosave file the first tab relies on. Beside
+   * that mark (1), a level is one this window ONLY CARRIES when both hold:
+   *   issue 2040's mark: sch_backup_tab[] is 3, the level shares one line of edits with
+   *     another tab (the way down left the sheet as it was taken from that line's file);
+   *   sch_backup_from_tab[] is 2: the window came up to a level it had been given and never
+   *     edited, and went down again with no edit in between (go_back(), level_from_tab()).
+   * THE SECOND IS NEEDED because issue 2040's mark alone cannot tell "carried and not edited"
+   * from "edited here": level_backup_taken() puts 3, from outside, on the level of a window
+   * that DID edit the sheet, when another tab takes that sheet byte for byte. That level
+   * holds no 2 and asks, as before; so does a level edited while the window was up. */
+  only = level_nothing_of_its_own(xctx, l) ||
+         (xctx->sch_backup_tab[l] == 3 && xctx->sch_backup_from_tab[l] == 2);
+  return level_holds_edits(xctx, l) && only && sheet_edits_held_elsewhere(xctx->sch[l]);
 }
 
 /* `xschem backup carried_release above`, asked by a close that asks when its questions are

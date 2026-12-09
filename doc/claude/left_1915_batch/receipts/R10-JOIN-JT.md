@@ -163,6 +163,20 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    whole sentence in the Command window. To confirm: the words, taken from Alt-2's refusal.
 4. **The quiz answer of `ctrl-w-in-block-tab-asks-about-bench`** says that an edited block is
    asked about alone.
+5. **A block's tab that went up to the bench and came down again, with nothing changed
+   there, closes without a question.** (The follow-up; it was open card 2.) You delete a
+   device on the bench, open a block in a second tab, press Ctrl-e there to look at the bench,
+   go down again, and press Ctrl-w. Before: `Schematic "tb.sch" has unsaved changes. Save
+   changes before closing?`, and `Yes` wrote the bench's file from that second tab and
+   removed the autosave file, while the first tab still showed `*` (no edit was lost; its `*`
+   stood on no file). Now: the tab closes at once, nothing is written or removed, and the
+   bench is asked about in the first tab, at its own Ctrl-w and at Quit; `Yes` there writes
+   the bench with all of the first tab's edits (driven: `JT/probe/p3.tcl`). If you changed
+   the bench in the second tab while it was up, its close still asks. It is issue 2077's
+   answered rule, applied where the way up had hidden the state. **The other way**, not
+   built: the question stays as it was, and its `Yes` saves the bench but leaves the
+   autosave file while another tab still holds the sheet (that changes what a save removes,
+   which issue 2040's card left as it is). To confirm: the silent close.
 
 ## Open cards
 
@@ -181,19 +195,7 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    (c) the rc's keys go through the editor's key table. Recommendation: (a), with a row in
    U's state (Shift+B, then the rc's own binding), because it asks the fact itself; it needs
    a read of every caller of the two doors that sits inside a wait of its own.
-2. **A block's tab that went up to the bench and came down again: `Yes` at the question
-   about the bench removes the first tab's autosave file while the first tab still reads
-   `*`.** Measured (`p1.tcl`): one question (`Schematic "tb.sch" has unsaved changes.`), `Yes`
-   writes the bench's file from the block's tab (the first tab's edit is in it), `tb~.sch`
-   is GONE, the first tab reads `*`. No edit is lost (the cell holds what the first tab
-   shows, and its next edit writes the file anew), but its `*` stands on no file. It is T's
-   Open 1 (does that tab ask at all) seen from its `Yes`, and E's "one line of edits". More
-   than one cure, each touching a decision that is the user's: (a) T's Open 1, the other
-   way: that tab closes without a word; E's mark `sch_backup_tab[] == 3` tells that nothing
-   was edited there, which T's own mark cannot after a way up (row G1 turns); (b) the
-   question stays and its `Yes` leaves the autosave file while another tab holds the sheet
-   (changes what a save removes, which E's card left as it is). Recommendation: (a), asked
-   in `carried_level()` beside T's mark.
+2. (Moved to the confirm cards, number 5: built at the follow-up, by the driver's ruling.)
 3. **The Descend form's command pressed while the window is busy says nothing.** `hi_descend`
    returns at its first line when the window's count is 2 or more (older than both issues):
    nothing is asked or made (row J3), and nothing is said. Options: the JOIN TASK's sentence
@@ -206,3 +208,84 @@ was 14 or more: 11 waits, 660 seconds in all (`waits.log`).
    autosave names (issue 2041's test). Recommendation: build it with a row on issue 2041's
    fixture; it is small, and was left out here only because no row could be written in the
    time.
+
+## Follow-up (9 December, the driver's ruling on open card 2; a second commit on `1ca31408e`)
+
+**The ruling.** Cure (a) of open card 2 is issue 2077's answered rule applied where T's own
+mark could not see the state; built, nothing else. Open cards 1, 3 and 4 stay open.
+
+**What was changed, by function.**
+
+- `carried_level()` (`src/save.c`): beside T's mark, a level is one the window only carries
+  when `xctx->sch_backup_tab[l] == 3` (E's mark: the level shares one line of edits with
+  another tab) AND `xctx->sch_backup_from_tab[l] == 2`; then, as before, another tab must
+  still hold the sheet with its edits (`sheet_edits_held_elsewhere()`).
+- The value 2, and why E's mark alone is not enough: `level_backup_taken()` puts 3, from
+  outside, on the level of a window that DID edit the sheet, when another tab takes that
+  sheet byte for byte. So the window notes for itself that it only carried the level:
+  `go_back()` (`src/actions.c`) remembers T's mark before it clears it (`carried`), and when
+  the sheet was then read from the shared line's file (`took`, `xctx->backup_shared`) it
+  sets `xctx->backup_from_tab = 2`; `level_from_tab()` hands that value on at the next way
+  down, only while the count of edits has not moved since the load (T's own test). An edit
+  while up, a level the window edited itself, a way up that showed the window's own bytes:
+  no 2, and the level asks.
+- `level_nothing_of_its_own()` reads `== 1`: T's silent close (`carried_levels_release()`),
+  the two menu entries and what one tab vouches for another (`sheet_edits_held_elsewhere()`)
+  are exactly as they were. Two comments in `src/xschem.h`.
+- No Tcl changed: the close leaves the level out through `hierarchy_level_carried`, lets it
+  go (`xschem backup carried_release above`) and walks the tab up, so the way up is in the
+  session log before the destroy line.
+- `src/startup_quiz_bank.tcl`, `ctrl-w-in-block-tab-asks-about-bench`: the `why` said the
+  tab asks about the bench "when it went up to the bench itself"; now "when it edited the
+  bench itself"; two proof clauses.
+
+**Rows** (suite of issue 2077), red on `1ca31408e`'s own build before the C change, both arms
+(`JT/red_values2.txt`):
+
+| row | on `1ca31408e` | now |
+|---|---|---|
+| G1 (turned) | `... 1 1 0 0 {1 blk.sch}`: one question, Cancel left the tab | no question, the tab closed, the first tab in front |
+| G1n (turned) | one question (answered No) | none |
+| G1s (new) | `{1 0 1} {{0 tb.sch} 1 0 0 0}`: one question, Yes taken: the cell's file written, the autosave file gone, the first tab `*` | `{0 0 1} {{0 tb.sch} 1 0 1 1} {1 1 0}`: nothing asked, written or removed; the first tab's own Ctrl-w asks about the bench |
+| G2n (new, a guard) | green: the bench edited while up, the close asks; Cancel and No leave the first tab its `*`, its sheet and an autosave file | green |
+| G1c (new, a guard) | green: the first tab edited the bench and went down itself, the door's tab went up; the first tab's close asks | green |
+
+G2n and G1c cannot be red on the old state: they hold what must stay. G1c is the road where
+E's mark alone cannot tell (the level carries 3 and was edited here); it asks.
+
+**The probe** (`JT/probe/p3.tcl`, `logs/p3.log`): the first tab deletes RD; the block's tab
+goes up and down; the first tab then deletes R1; Ctrl-w in the block's tab with Yes armed:
+0 questions, the tab closed, the cell as it was, the autosave file there; the first tab's own
+question answered Yes: the cell holds neither RD nor R1 (V1 and x1 there), the first tab
+reads clean, its autosave file is gone by its own save.
+
+**Roads where the marks cannot tell, and what they do.**
+
+- A level the window edited, which another tab then took byte for byte (E's mark 3 from
+  outside): no 2, asks (row G1c).
+- The same window after it went up to that level again and came down with no edit: its own
+  mark was 0 when it came up, so no 2: asks, also when every edit it made is on the other
+  tab's sheet. The safe side.
+- A door's tab that went up, where `go_back()` showed the window's own bytes instead of the
+  file (the file was written or removed by another tab meanwhile: marks 1, 2): no 2, asks.
+- The same bench under two spellings: `sheet_edits_held_elsewhere()` says no, asks (open
+  card 4).
+- The two menu entries in the state of row G1: the engine's box, as before (read, not driven).
+
+**What ran** (`JT/fu.txt`, one at a time, the load read before each start): on the
+follow-up's build (one serial niced `make` after each C change) the suites of issues 2077,
+2075, 2076 on both arms and 2040 on the display arm, the 2077 suite with `--logdir`,
+`test_startup_quiz` on both arms, and item J's eight suites on the arms they are registered
+for (`test_ase_campaign_stop_and_front_1946`, `test_ask_save_file_gone_2053`,
+`test_session_asked_again_2052`, `test_simulate_stop_line_2054` on both;
+`test_close_button_quits_1997`, `test_close_button_tab_asks_2050`,
+`test_close_other_window_1720`, `test_quit_second_press_2051` on the display arm): 22 runs,
+22 PASS. `check_lists.tcl`: `quiz: complete=1 questions=366 dups=`; `issue_stamp.tcl`:
+`ISSUE-STAMP: ok (0 problems)`. A first start of these runs was stopped by me (my own
+process, by its pid) when `test_startup_quiz` showed two reds of my own making on the display
+arm (`fu_stopped.txt`): the corrected answer was 448 characters against a budget of 420, and
+my first form of the `go_back()` line broke the text `!load_backup_mine(filename,
+set_title)` that the proof of `descend-refused-autosave-off` reads word for word; the answer
+was shortened, the line put back as it was with `else took = 1;` under it, and everything
+was built and run again. No wait on the load in the follow-up (11 waits in all for the join).
+
