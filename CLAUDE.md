@@ -41,11 +41,11 @@ cd src && ./xschem   # run directly from the source tree, no install needed
   `Makefile.in`).
 - A `CMakeLists.txt` exists as an alternative build but the Makefile path is canonical.
 - **Editing `src/Makefile.in` obliges you to re-run `./configure`.** `src/Makefile`
-  and `config.h` are generated and gitignored, so `make` never notices a stale `Makefile`.
-  In-tree the miss is invisible; installed, `xschem.tcl` sources a file `make install`
-  never shipped and the binary segfaults at startup (exit 139; issues 0423, 0424). Verify
-  with `/usr/bin/grep -c <newfile> src/Makefile`: expect 2, an install and an uninstall
-  line.
+  and `config.h` are generated and gitignored with no self-regeneration rule, so `make`
+  never notices a stale `Makefile`. In-tree the miss is invisible; installed, `xschem.tcl`
+  sources a file `make install` never shipped and the binary segfaults at startup
+  (exit 139; issues 0423, 0424). Verify with `/usr/bin/grep -c <newfile> src/Makefile`:
+  expect 2, an install and an uninstall line.
 - Concurrent `make` is unmeasured; nothing here declares it safe.
 
 ### Generated parsers (do not hand-edit the .c)
@@ -79,8 +79,9 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `PATH`** (issue 0147) and runs it headless (`--pipe -q --script <file>`).
 - **Always give the binary a path** (`./src/xschem`, `$XSCHEM`, `devdisplay.sh exec
   ./src/xschem`), never a bare `xschem`, which is not this tree: none is on PATH unless
-  someone ran `make install` (so `command not found` is not a broken harness), and an old
-  installed build rewrites `~/.xschem/recent_files` whatever its flags (issue 0924).
+  someone ran `make install` (so `command not found` is not a broken harness), and an
+  installed build older than issue 0119 rewrites `~/.xschem/recent_files` despite
+  `--pipe`/`--nogui`/`--norecent` (issue 0924).
 - **`create_save`, `open_close` and `netlisting` have no committed `gold/` baseline**:
   they report `NOGOLD` and verify nothing. Trust the headless cases
   (`tests/headless/gold/`), run as `tests/headless/run_suites.sh --nogui <t>` (drop
@@ -146,7 +147,7 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `dcases` run in a second process, the *display lane*, while the run does the `hcases`.
   Only the run writes the verdict. `1`, a real/custom home, an empty list or no Xvfb is
   the serial run. A suite whose text says `# T1 LANES: runs alone` is run by the run
-  after the lane (row VL8 of `test_regression_concurrency_1476`).
+  after the lane (row VL8). Fenced by rows VL (`test_regression_concurrency_1476`).
 - The lock is only a publish mutex around the final copy. Knobs: `T1_LOG_LOCK_WAIT`
   (60 s), `T1_LOG_LOCK_TTL` (300 s), `T1_VERDICT_KEEP` (86400 s; sweeps dead runs'
   `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken only
@@ -234,9 +235,10 @@ sparing your clipboard, `~/.xschem/simulations` netlists and geometry.
 
 **What your real HOME still sees (D13.2):** the dev display writes
 `~/.claude/xschem_dev_display` and `~/.cache/openbox`, started by hand
-(`devdisplay.sh start`) or by T1; an existing `~/.claude/gui_test_gate` is used. Neither
-is created for someone who lacks it (T1 then uses a private Xvfb from `:100`). A `TMPDIR`
-inside your HOME puts the throwaway there, and the banner says so. Rules and reasons: D4–D20.
+(`devdisplay.sh start`) or by T1 (it must outlive the run); an existing
+`~/.claude/gui_test_gate` is used. Neither is created for someone who lacks it (T1 then
+uses a private Xvfb from `:100` and removes it). A `TMPDIR` inside your HOME puts the
+throwaway there, and the banner says so. Rules and reasons: D4–D20.
 
 ### The persistent dev display (`tests/headless/devdisplay.sh`)
 Keeps GUI testing off your screen. A bare `./src/xschem --pipe -q --script
@@ -313,8 +315,9 @@ owed.sh add|clear … --repo <clone>     # ANOTHER clone's entry: path, basename
 - **An unstamped entry is evidence, not legacy**: another clone's older `owed.sh`
   overwrote something, so never claim it for this clone, whatever `owed.sh` offers. Find
   them with `/usr/bin/grep -L '^repo:' ~/.claude/xschem_owed/{rule,look,suite}/*`.
-  **Read the mtimes first**, then `cleared.log` in the state dir root; the rest of the
-  method and the known innocent entries: `doc/claude/specs/owed.md` §7.
+  **Read the mtimes first**, then `cleared.log` in the state dir root. Known innocent:
+  `rule/1357`, `look/hier_pdf_nav_1357_H6.…`, `suite/test_hier_pdf_links_1333`,
+  `rule/1357@xschem-claude`. The rest of the method: `doc/claude/specs/owed.md` §7.
 - **Back up before any pass that touches the ledger** (`cp -r ~/.claude/xschem_owed …`).
   The guard lives in each clone's own `owed.sh` and a third clone would arrive
   unrepaired: re-check every clone's script rather than trust this paragraph.
@@ -407,7 +410,7 @@ open** (no `DISPLAY`, `GUI_GATE=0`, or a closed panel). Spec:
 One global, `Xschem_ctx *xctx` (`xschem.h`, ~`Xschem_ctx` struct), holds the state:
 objects (`wire`, `inst`, `sym`, `rect[layer]`, `line[layer]`, `poly`, `arc`, `text`),
 hierarchy (`sch[CADMAXHIER]`, `sch_path[]`, `currsch`), selection (`sel_array`), view,
-undo, highlights, GCs. Fields are commented with the owning `.c` file (`/* move.c */`,
+undo, highlights, GCs. Fields are commented with the owning `.c` file (e.g. `/* move.c */`,
 `/* callback.c */`). One context per window/tab: `get_save_xctx()` / `get_old_xctx()`,
 tabs in `xinit.c`. Object types (`xWire`, `xRect`, `xLine`, `xPoly`, `xArc`, `xText`,
 `xInstance`, `xSymbol`): top of `xschem.h`.
@@ -416,7 +419,7 @@ tabs in `xinit.c`. Object types (`xWire`, `xRect`, `xLine`, `xPoly`, `xArc`, `xT
 `xschem`, the one Tcl command over the C core: registered in `xinit.c`
 (`Tcl_CreateCommand(interp, "xschem", ...)`), implemented by `scheduler()` in
 `scheduler.c` (function `xschem(...)`), used everywhere as
-`xschem <subcommand> ...` (`xschem load`, `xschem netlist`, `xschem hilight`,
+`xschem <subcommand> ...` (e.g. `xschem load`, `xschem netlist`, `xschem hilight`,
 `xschem get xorigin`, `xschem callback ...`). **When adding a new user-facing
 operation, you add a branch in `scheduler.c` and usually wire it up from Tcl** rather
 than inventing a new C entry point. GUI events arrive as
@@ -427,7 +430,7 @@ than inventing a new C entry point. GUI events arrive as
   (search `MIRRORED IN TCL` in `xschem.h`): keep both sides in sync when changing one.
 - Other `.tcl` files: loadable helpers (`mouse_bindings.tcl`, `place_pins.tcl`,
   `create_graph.tcl`, `*_backannotate.tcl`, custom menu/button hooks).
-- C reads/writes Tcl variables via `tclgetvar`, `tclgetboolvar`, `tcleval`.
+- C reads/writes Tcl variables via e.g. `tclgetvar`, `tclgetboolvar`, `tcleval`.
 
 ### Drawing
 `draw.c`: rendering over Xlib (`#if HAS_CAIRO` paths for text/images); `svgdraw.c`,
@@ -531,7 +534,8 @@ ls ~/dev/*/doc/claude/issues/"$n"-* ~/private/*/doc/claude/issues/"$n"-* \
 - `~/dev/*` plus `~/private/*` is every checkout today; add any clone living elsewhere.
   The `[ -e "$f" ]` loop catches a glob matching nothing (grep would exit 2 with silent
   stdout, reading "free").
-- A batch's worktree mints too: the third `ls` glob is for it (issue 1760).
+- A batch's worktree mints too: the third `ls` glob is for it (`NUMBERING.md` at "1750 to
+  1759": 1750 to 1752 were held there, unseen).
 - **Use `/usr/bin/grep`, never the bare `grep`**: here `grep` is a function routing to
   ugrep, which misses forms like `-lE "(^|[^0-9])$n([^0-9]|$)"`.
 - **`1500–1599` is reserved for the op-wcard branch: after 1499 the next number here

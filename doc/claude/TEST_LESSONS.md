@@ -1723,9 +1723,9 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   as another live run on the dev display an `xschem` with `DISPLAY=:99`, or a T1,
   `run_suites.sh` or `full_audit.sh` on the same state dir, matched by `/proc` identity;
   with one lane the `hcases` rows gated on `devdisplay.sh status` follow the run to its
-  private Xvfb. With `T1_LANES=2` the display lane is given its own throwaway HOME, a
-  startup `$PWD` for its cases and the display `T1_DISPLAY` picks, and the display rows of
-  the `hcases` get a private Xvfb; the verdict, which only the run writes, reads as a
+  private Xvfb. With `T1_LANES=2` the display lane is given the display `T1_DISPLAY` picks
+  (its own HOME and `$PWD`: the two-lanes bullets above), and the display rows of the
+  `hcases` get a private Xvfb; the verdict, which only the run writes, reads as a
   one-lane run's once `lanes=`, pids and times are masked. Fences: rows VL
   (`test_regression_concurrency_1476`), TDL (`test_t1_display_arm`), H8 and X5
   (`test_home_isolation`). A stale publish lock is broken only on evidence: the owner pid
