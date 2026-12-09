@@ -917,6 +917,10 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   orders. Anything a timer callback does that runs the event loop (`update`, a `tkwait`, a
   command that asks) can be overtaken by the callback's own next round: reserve the place in
   the list first and fill it in after, or keep the next round out until the first is back.
+- **One `wm geometry` is not one `<Configure>` everywhere** (as CLAUDE.md held it until
+  2026-12-08): one `wm geometry` gives 3 `<Configure>` events on `:0`, 1 on Xvfb. It was
+  that file's example of an Xwayland quirk Xvfb does not show, under "Xvfb is not a
+  substitute for `:0`".
 
 ## 4. `xschem` command and data traps
 
@@ -1704,11 +1708,25 @@ registration with no `test_sim_registry_isolate` (or redirect) above it, and wen
 the full regression. When a row is added that calls `ase::sim_register`, put
 `catch {test_sim_registry_isolate}` after the suite's `source` lines and run that fence.
 
+- **A stale `src/Makefile` is invisible in the tree** (the why of CLAUDE.md's "Editing
+  `src/Makefile.in` obliges you to re-run `./configure`", as that file held it until
+  2026-12-08): `src/Makefile` and `config.h` are generated and gitignored with no
+  self-regeneration rule, and in-tree `XSCHEM_SHAREDIR` resolves to `src/`, so a Tcl file
+  that `make install` never shipped is still found. Only an installed build shows it.
+- **How a binary goes stale without anyone building wrong**: `git stash` → build →
+  `git stash pop` leaves the binary of the stashed tree under the restored sources, and no
+  harness builds. The audit that follows is plausible, with wrong answers.
+- **Why `full_audit.sh` counts crash and timeout in one column** (`crash/timeout` in
+  `SUMMARY:`): a startup Tcl error popup hangs rather than failing.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB
   swap; concurrent T1s add no measurable peak and no OOM kill is recorded. "~7.8 GB" in
   older briefs and ledgers is a fossil; leave dated records carrying it unedited.
+- **The harness's "system is running low on memory" is not a memory report** (as
+  CLAUDE.md held it until 2026-12-08): it kills background waiters at ~80% of RAM free.
+  Hence T1 runs detached (`setsid`) and is polled in the foreground.
 - **A break harness that puts a file back with `cp -p` leaves the break in the binary.** The
   restored file carries its old time, older than the object the break built, so `make`
   compiles nothing and the next break is measured on top of the last one. Copy without
