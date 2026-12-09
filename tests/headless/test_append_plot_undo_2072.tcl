@@ -391,8 +391,11 @@ if {$GUI} {
         update
         rw_key $key <Key-u>
         rw_key $key <Key-U>
+        ## (the `#=` lines are left out, as au_logrun leaves them out: the viewer writes a
+        ## window report into the log 700 ms after it opens, and on a busy machine that
+        ## report falls between the count above and this reading)
         check "S2072-11 an ordinary step (Graph > Add Graph) taken back with u and brought back with U: the log holds `wviewer::undo` and `wviewer::redo` with the session's name, as before" \
-            [lrange [au_loglines] $n0 end] [list [list wviewer::add_graph $key] [list wviewer::undo $key] [list wviewer::redo $key]]
+            [lsearch -all -inline -not -glob [lrange [au_loglines] $n0 end] {#=*}] [list [list wviewer::add_graph $key] [list wviewer::undo $key] [list wviewer::redo $key]]
         au_close $key
     }
     ## A PLOT TYPED IN THE COMMAND WINDOW is a live line of the session log
