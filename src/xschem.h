@@ -1994,6 +1994,16 @@ typedef struct {
                    * first step (push_undo(), mem_push_undo()). A quiet way down
                    * (`xschem descend <n> 0`) keeps the list of the sheet above in the window: such a
                    * list is never put aside for the level shown (undo_park_level()). */
+  /* ISSUE 2048: `u` ON A LIST THAT A LOOK GAVE UP SAYS WHY. undo_why[i] is noted at the way down
+   * from level i (undo_park_level(), save.c): 0 when the level has no step that `u` could take
+   * back or the way down keeps the list in the window (a quiet walk), else what would be said if
+   * the list does not come back (UNDO_WHY_*). The way up (undo_park_leave(), undo_park_back())
+   * turns it into undo_gone for the sheet that came back, named in undo_gone_cell; 0 = nothing
+   * to say. Taken off by everything that empties or deletes the list (undo_park_cleared(),
+   * undo_park_drop_all()); said by undo_park_say() only while the list is still empty. */
+  unsigned char undo_why[CADMAXHIER];
+  int undo_gone;
+  char undo_gone_cell[PATH_MAX];
   /* ISSUE 1999: WHAT THE FILE OF LEVEL i WAS WHEN THIS WINDOW LEFT THE LEVEL (level_backup_note(),
    * save.c, called where sch_backup_mine[] is set): what backup_owned_st holds for the sheet
    * on screen (device, inode, size, time), and the file's bytes. Another xschem
@@ -4047,6 +4057,15 @@ extern void undo_park_back(void);
 extern void undo_park_drop_all(void);
 extern void undo_park_cleared(void);
 extern int undo_park_emergency(void);
+/* issue 2048: see xctx->undo_why */
+#define UNDO_WHY_KEPT 1     /* the list is put aside: the way up says why if it does not come back */
+#define UNDO_WHY_BELOW 2    /* a sheet below, or its file, was changed during the look */
+#define UNDO_WHY_HAND 3     /* something was in hand at the way down */
+#define UNDO_WHY_SHEET 4    /* it could not be proved that the sheet came back as it was left */
+#define UNDO_WHY_EMBEDDED 5 /* the look went into an embedded symbol */
+#define UNDO_WHY_KIND 6     /* the undo was switched during the look */
+extern void undo_park_say(void);
+extern int undo_park_other_level(const char *what); /* issue 2047: the list in the window is of a sheet above */
 extern void mem_undo_park(Undo_slot **slots, int *init);
 extern void mem_undo_unpark(Undo_slot **slots, int init);
 extern void mem_undo_park_free(Undo_slot **slots, int init);

@@ -353,7 +353,7 @@ group L {
 # block). The form `Descend into ...` drops the selection and goes down in one step
 # (hi_descend_current). A block that was CUT and hangs is written at that door and comes back
 # put down, with the list: its steps on top are the paste's and the cut's. A COPY that hangs
-# is given up there, and the list is not kept (issue 2008, Open 1: something was in hand).
+# is given up there; its one step is taken back and the rest of the list is kept (issue 2049).
 set BLKPAT {^C \{colib/blk\.sym\}}
 proc formdown {inst} { hi_descend_current $inst [list schematic schematic [file join $::scratch blk.sch]] 1 edit }
 proc wayup {} { key 101 4 }
@@ -419,7 +419,8 @@ group J-$K {
     check "J8 $K: an edit, three devices cut and in hand, the look: all twelve after the way back; `u` walks the paste (9), the cut (12), the edit (3 wires), and a fourth changes nothing" \
         $o {12 {9 4} {12 4} {12 3} {12 3}}
 
-    # a COPY in hand at the way down: given up, in no file; the list is not kept
+    # a COPY in hand at the way down: given up, in no file; its one step is taken back and the
+    # rest of the list is kept (issue 2049; before it the list was empty)
     start_kind $K
     clickat 0 0 ; key 65535 ; xschem unselect_all
     edit
@@ -431,8 +432,8 @@ group J-$K {
         [list [at] [xschem get instances] [xschem get wires] [has V1] [bit 256] [infile $BLKPAT] [xschem get modified]] \
         {{0 tb.sch} 11 4 0 0 1 1}
     ukey ; set a [seen] ; Ukey
-    check "J11 $K: ...and `u` and `U` change nothing: with something in hand at the way down the list is not kept (issue 2008, Open 1)" \
-        [list $a [seen]] {{11 4 0 1} {11 4 0 1}}
+    check "J11 $K: ...and `u` takes the wire back, `U` draws it again: the copy cost its one step only (issue 2049)" \
+        [list $a [seen]] {{11 3 0 1} {11 4 0 1}}
 
     # the place of the cut's step comes back with the list
     start_kind $K
@@ -452,8 +453,9 @@ group J-$K {
         [list [xschem get instances] [bit 256] [res_in_file]] {12 1 2}
     esc
 
-    # the verb typed with the cut block in hand (no deselect before it): the block comes back,
-    # the list does not
+    # the verb typed with the cut block in hand (no deselect before it): the block comes back
+    # put down, and the list with it, as through the form (issue 2049; before it the list was
+    # empty)
     start_kind $K
     clickat 500 0 ; xschem cut
     key 118 4 ; hover 600 200
@@ -461,8 +463,8 @@ group J-$K {
     wayup
     set a [list [xschem get instances] [has x1]]
     ukey
-    check "J15 $K: the block cut and in hand, `xschem descend` typed, Ctrl-e: the block is on the bench; `u` changes nothing (in hand at the way down: the list is not kept)" \
-        [list $r $a [xschem get instances] [has x1]] {1 {12 1} 12 1}
+    check "J15 $K: the block cut and in hand, `xschem descend` typed, Ctrl-e: the block is on the bench; `u` takes it off (the paste's step: the list is kept, as through the form)" \
+        [list $r $a [xschem get instances] [has x1]] {1 {12 1} 11 0}
 }
 }
 start ; xschem undo_type memory ; xschem undo_type $kind0 ; set ::undo_type $kind0

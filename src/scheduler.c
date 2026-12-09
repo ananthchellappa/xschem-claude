@@ -1533,6 +1533,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
      * still there for the next `U` (undo_gives_up_gesture(), above) */
     if(wire_run_step(1)) return TCL_OK; /* issue 2007: a piece of the run in hand is made again */
     if(undo_gives_up_gesture("Redo")) return TCL_OK;
+    if(undo_park_other_level("Redo")) return TCL_OK; /* issue 2047: as the undo arm below */
     pop_undo_keep_selection(1, 1); /* issue 0007: keep selection across redo */
     return TCL_OK;
   }
@@ -1595,6 +1596,9 @@ static int run_core(const char *verb, int argc, const char *argv[])
     } else {
       leave_placement_for("Undo");
     }
+    /* issue 2047: the list in the window is of a sheet above (a quiet way down left it): nothing is popped */
+    if((redo == 0 || redo == 1) && undo_park_other_level(redo ? "Redo" : "Undo")) return TCL_OK;
+    if(redo == 0) undo_park_say(); /* issue 2048: `u` on a list that a way down and up gave up says why */
     pop_undo_keep_selection(redo, set_modify); /* issue 0007: keep selection across undo */
     return TCL_OK;
   }

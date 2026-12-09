@@ -15,8 +15,9 @@
 #       it), a saved sheet with a list, a walk to both ends against the same walk made
 #       with no trip
 #   B*  below: `u` and `U` there never bring the sheet above; a netlist made below, a
-#       step taken and given back below cost nothing; an edit below (answered No, or
-#       saved) empties the list, as before
+#       step taken and given back below cost nothing; an edit below that was saved empties
+#       the list, as before; one given up with No or taken back with u keeps it (issue 2047:
+#       the sheet below is compared with what it was, not its `*`)
 #   C*  the sheet that comes back is not the one that was left (the cell's file or the
 #       autosave file written meanwhile, or the cell's file written right after the save
 #       and before the way down): the list is empty, the sheet is the file's
@@ -199,7 +200,8 @@ group B-$K {
     xschem undo
     check "B4 $K: after a netlist made below u brings the source back" [has V1] 1
 
-    # an edit below, given up at the way up (No): the list is empty, as before
+    # an edit below, given up at the way up (No): the block is as it was, the list is kept
+    # (issue 2047; before it the list was empty)
     start $K
     del V1
     set s1 [sheet]
@@ -208,11 +210,11 @@ group B-$K {
     set ::answer no
     up
     check "B5 $K: an edit below answered No: the bench is back as it was left" [list [at] [expr {[sheet] eq $s1}]] {{0 tb.sch} 1}
-    xschem undo ; xschem undo ; xschem redo
-    check "B6 $K: ...and u u U change nothing there: the list is empty after an edit below" [expr {[sheet] eq $s1}] 1
+    xschem undo
+    check "B6 $K: ...and u brings the source back: an edit below that was given up costs nothing (issue 2047)" [has V1] 1
     check "B6b $K: ...the block's file is as it was" [expr {[rbin $BLK] eq $BLK0}] 1
 
-    # an edit below taken back with u before the way up: still an edit below
+    # an edit below taken back with u before the way up: the block is as it was (issue 2047)
     start $K
     del V1
     set s1 [sheet]
@@ -221,7 +223,7 @@ group B-$K {
     set ::answer no
     up
     xschem undo
-    check "B7 $K: an edit below taken back with u, then up: the list is empty" [expr {[sheet] eq $s1}] 1
+    check "B7 $K: an edit below taken back with u, then up: u brings the source back" [has V1] 1
 
     # an edit below that is saved
     start $K
@@ -308,7 +310,7 @@ group D-$K {
     set ::answer no
     up
     xschem undo
-    check "D6 $K: back on the bench after that edit below: the list is empty" [list [at] [expr {[sheet] eq $s1}]] {{0 tb2.sch} 1}
+    check "D6 $K: back on the bench after that edit below was taken back and given up: u brings the source back (issue 2047)" [list [at] [has V1]] {{0 tb2.sch} 1}
 
     # an edit two levels down, saved; the level between untouched
     start $K $TB2
@@ -408,8 +410,8 @@ group F-$K {
     xschem unselect_all
     set b1 [sheet]
     xschem undo
-    check "F1 $K: an edit below, then a script's `xschem go_back 2`, u: the block's sheet does not come into the bench's window" \
-        [list [at] [expr {[sheet] eq $b1}] [has xm]] {{0 tb2.sch} 1 1}
+    check "F1 $K: an edit below, then a script's `xschem go_back 2`, u: the block's sheet does not come into the bench's window; the bench's own step is taken back (issue 2047: the edit below was dropped)" \
+        [list [at] [expr {[sheet] ne $b1}] [has xm] [has V1] [has RD]] {{0 tb2.sch} 1 1 1 1}
     start $K $TB2
     del V1
     down x1
@@ -530,7 +532,7 @@ group L-$K {
     up
     set n4 [llength [undo_dirs]]
     set exp [expr {$K eq {disk} ? {1 1 2 1} : {0 0 0 0}}]
-    check "L1 $K: folders of undo steps: after an edit, below, after a step below, back up (the list given up)" \
+    check "L1 $K: folders of undo steps: after an edit, below, after a step below, back up (the block's own removed)" \
         [list $n1 $n2 $n3 $n4] $exp
     start $K
     del V1

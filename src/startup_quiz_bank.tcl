@@ -5364,12 +5364,53 @@ startup_quiz::add undo-kept-across-a-look {
   ok  true
   why {The undo list of the sheet you leave is put aside on the way down and comes back with
        the sheet, with what you could redo. It is empty, as it always was, after an edit
-       made below, or when the sheet that comes back is not the one you left because its
+       saved below, or when the sheet that comes back is not the one you left because its
        file was written meanwhile.}
   proof {[P_has src/save.c {void undo_park_level(const char *below, int titled)}]
          && [P_has src/save.c {void undo_park_back(void)}]
          && [P_has src/actions.c {undo_park_leave();}]
          && [P_has src/actions.c {undo_park_back();}]}
+}
+
+# Issues 2047, 2048 and 2049, under a topic of their own ({Undo} is full).
+startup_quiz::add undo-kept-after-edit-below-taken-back {
+  type tf  kind shipped  topic {Undo and blocks}
+  q   {You delete a device on the bench, go down into a block, try a change there and take
+       it straight back with u (or answer No at the way up). Back on the bench, u still
+       brings the deleted device back.}
+  ok  true
+  why {The block is compared with what it was when you went down, not its star: a change
+       that was taken back or given up leaves the block's file as it was, and the bench
+       keeps its undo list. A change you SAVE in the block writes that file, and then the
+       bench's list is empty, as before.}
+  proof {[P_has src/save.c {changed = strcmp(now, p->below_stamp) ? 1 : 0;}]
+         && [P_has src/save.c {void undo_park_leave(void)}]}
+}
+startup_quiz::add undo-says-why-after-a-way-up {
+  type tf  kind myth  topic {Undo and blocks}
+  q   {You save a change inside a block and come back up. u on the bench then does nothing,
+       and nothing tells you why.}
+  ok  false
+  why {u does nothing, because the bench's undo list was given up when the block changed,
+       but the status line says so: 'Undo: nothing to take back after going down and up: a
+       sheet below, or its file, was changed.' The Command window has the same sentence with
+       the sheet's name. Edits made from then on can be undone as usual.}
+  proof {[P_has src/save.c {void undo_park_say(void)}]
+         && [P_has src/save.c {Undo: nothing to take back after going down and up: %s.}]
+         && [P_has src/save.c {a sheet below, or its file, was changed}]
+         && [P_has src/scheduler.c {if(redo == 0) undo_park_say();}]}
+}
+startup_quiz::add undo-in-hand-costs-one-step {
+  type tf  kind myth  topic {Undo and blocks}
+  q   {With a new symbol still hanging on the pointer you go down into a block and come back
+       up. The edits you made before you picked the symbol up can no longer be undone.}
+  ok  false
+  why {The symbol in hand is given up by the way down and does not come back, and only the
+       one undo step it took is taken back with it. Everything before it is still on the
+       list: u walks it as if the symbol had never been picked up. The same for a text
+       being placed and for a copy that hangs after Ctrl-v.}
+  proof {[P_has src/save.c {undo_gesture_drop(xctx->gest_undo_kind)}]
+         && [P_has src/save.c {static int undo_park_in_hand(void)}]}
 }
 
 # Issue 2002. The topic {Undo} is full with issue 2008's question; {Windows and tabs} is full too.

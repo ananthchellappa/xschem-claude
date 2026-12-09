@@ -10267,6 +10267,19 @@ int undo_gesture_drop(int kind)
  * tests/headless/test_undo_kept_across_a_look_2008.tcl. */
 static int undo_park_keep = 0; /* set while undo_park_back() gives up the storage of the level
                                 * below: the lists put aside for the levels above stay */
+static int undo_park_why = 0;  /* issue 2048: what undo_park_leave() found (UNDO_WHY_*), for the
+                                * undo_park_back() of the same way up */
+
+/* issue 2048: the way up is over and the list of the sheet that came back is not there (why != 0):
+ * noted with the sheet's name, for `u` (undo_park_say()) */
+static void undo_park_gone(int why)
+{
+  if(why == UNDO_WHY_KEPT) why = 0;
+  xctx->undo_gone = why;
+  xctx->undo_gone_cell[0] = '\0';
+  if(why && xctx->sch[xctx->currsch])
+    my_strncpy(xctx->undo_gone_cell, xctx->sch[xctx->currsch], S(xctx->undo_gone_cell));
+}
 
 /* a record is given up, with the storage of a list that is put aside in it */
 static void undo_park_free(Undo_park *p)
@@ -10298,7 +10311,9 @@ static void undo_park_free(Undo_park *p)
 void undo_park_drop_all(void)
 {
   int i;
-  if(!xctx || undo_park_keep) return;
+  if(!xctx) return;
+  xctx->undo_gone = 0; /* issue 2048: the list is deleted for another reason now */
+  if(undo_park_keep) return;
   for(i = 0; i < CADMAXHIER; ++i) undo_park_free(&xctx->undo_park[i]);
 }
 
@@ -10310,6 +10325,7 @@ void undo_park_cleared(void)
   int i;
   if(!xctx) return;
   xctx->undo_level = xctx->currsch; /* the list starts anew, for the sheet of this level */
+  xctx->undo_gone = 0; /* issue 2048: emptied for another reason now (a way up notes its own afterwards) */
   if(undo_park_keep) return;
   for(i = xctx->currsch < 0 ? 0 : xctx->currsch; i < CADMAXHIER; ++i) {
     if(xctx->undo_park[i].on != 2) undo_park_free(&xctx->undo_park[i]);
@@ -10340,28 +10356,39 @@ int undo_park_emergency(void)
   return n;
 }
 
-/* is something in hand that will not come back with the sheet? What a placement made and has not
- * put down is left out of the autosave file by the way down's write (in_hand_begin(), issue 1956),
- * and a move, a copy or a paste under way took a step when it started. */
+/* is something in hand that will not come back with the sheet?
+ * 1: a thing that a placement or a copy made and has not put down (a symbol, a text, a pin, a
+ *    copy after Ctrl-v). The way down's write leaves it out of the autosave file (in_hand_begin(),
+ *    issues 1956, 2005) and it does not come back; the one step it took when it started is the
+ *    caller's to take back (issue 2049).
+ * 2: a move or a copy under way, or a placement that the writers do not know: as before issue
+ *    2049, the list is not kept.
+ * 0: nothing; also a block that was CUT and hangs (a paste with no creator's note): it is
+ *    written, comes back put down, and its step is the one `u` takes it off with. */
 static int undo_park_in_hand(void)
 {
-  int r;
+  int skip;
   in_hand_begin();
-  r = backup_skip_in_hand;
+  skip = backup_skip_in_hand;
   backup_skip_in_hand = 0;
-  if(xctx->ui_state & (STARTMOVE | STARTCOPY | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT | START_SYMPIN)) r = 1;
-  return r;
+  if(skip) return 1;
+  if(xctx->ui_state & STARTMERGE) return 0;
+  if(xctx->ui_state & (STARTMOVE | STARTCOPY | PLACE_SYMBOL | PLACE_TEXT | START_SYMPIN)) return 2;
+  return 0;
 }
 
 /* 1 when the file holds, byte for byte, the sheet as it is written now: the way up reads that
- * file, and a second tab on the same cell, another session or another program can write it */
+ * file, and a second tab on the same cell, another session or another program can write it.
+ * Written as the way down's own write does (write_backup_leaving()): without what is in hand */
 static int undo_park_file_is_sheet(const char *bak)
 {
   FILE *a, *b;
   int ca, cb, same = 1;
   a = tmpfile();
   if(!a) return 0;
+  in_hand_begin();
   write_xschem_file(a);
+  backup_skip_in_hand = 0;
   if(ferror(a) || fflush(a)) { fclose(a); return 0; }
   rewind(a);
   b = fopen(bak, "r");
@@ -10388,7 +10415,7 @@ static int undo_park_file_is_sheet(const char *bak)
  * What that file is (device, inode, size, time) is noted for the way up. */
 void undo_park_level(const char *below, int titled)
 {
-  int i, lev = xctx->currsch;
+  int i, lev = xctx->currsch, hand;
   Undo_park *p;
   char bak[PATH_MAX];
   const char *name, *file;
@@ -10397,7 +10424,14 @@ void undo_park_level(const char *below, int titled)
   if(lev < 0 || lev >= CADMAXHIER) return;
   /* a record of an earlier way down from this level or from one below it is over */
   for(i = lev; i < CADMAXHIER; ++i) undo_park_free(&xctx->undo_park[i]);
-  if(!titled) return;
+  xctx->undo_why[lev] = 0; /* issue 2048: nothing to say, unless a line below notes a list that `u` could walk */
+  if(!titled) {
+    /* no file below: an embedded symbol, whose load empties the list (a quiet walk names a file
+     * and keeps the list in the window) */
+    if(!below && !xctx->no_undo && xctx->undo_level == lev && xctx->cur_undo_ptr > xctx->tail_undo_ptr)
+      xctx->undo_why[lev] = UNDO_WHY_EMBEDDED;
+    return;
+  }
   p = &xctx->undo_park[lev];
   p->way = 1;
   my_strdup2(_ALLOC_ID_, &p->below, below ? below : "");
@@ -10409,7 +10443,19 @@ void undo_park_level(const char *below, int titled)
    * would come back to THIS level, and `u` would put the sheet above under this sheet's name.
    * The load that follows empties it, as it did */
   if(xctx->undo_level != lev) return;
-  if(undo_park_in_hand()) return;
+  /* ISSUE 2049: A THING IN HAND COSTS ITS ONE STEP ONLY. What a placement or a copy made and has
+   * not put down does not come back, so the step it took when it started would show nothing at
+   * `u`: that step is taken back here, as Escape takes it back (undo_gesture_drop(), issues 1976,
+   * 1977), and the rest of the list is kept. Only while the note of that step still holds (one
+   * push since it was taken and nothing else); otherwise, and for a move or a copy under way,
+   * the list is not kept, as before. */
+  hand = undo_park_in_hand();
+  if(hand == 1 && !((xctx->gest_undo_kind == GEST_UNDO_PLACE || xctx->gest_undo_kind == GEST_UNDO_PASTE) &&
+                    undo_gesture_drop(xctx->gest_undo_kind))) hand = 2;
+  /* issue 2048: from here on a list that does not come back is one `u` could have walked */
+  if(xctx->cur_undo_ptr > xctx->tail_undo_ptr) xctx->undo_why[lev] = hand == 2 ? UNDO_WHY_HAND : UNDO_WHY_SHEET;
+  if(hand == 2) return;
+  if(xctx->head_undo_ptr <= 0) return; /* that one step was the whole list */
   name = xctx->sch[lev];
   if(!name || !name[0]) return;
   if(xctx->modified) {
@@ -10445,6 +10491,7 @@ void undo_park_level(const char *below, int titled)
   }
   xctx->cur_undo_ptr = xctx->head_undo_ptr = xctx->tail_undo_ptr = 0;
   p->on = 1;
+  if(xctx->undo_why[lev]) xctx->undo_why[lev] = UNDO_WHY_KEPT; /* issue 2048: the way up says why, if it does not come back */
 }
 
 /* THE WAY BACK UP, BEFORE THE LOAD. Called by go_back() once the level counter is back on the
@@ -10458,32 +10505,58 @@ void undo_park_level(const char *below, int titled)
  * the same cell. */
 void undo_park_leave(void)
 {
-  int i, lev = xctx->currsch, changed;
+  int i, lev = xctx->currsch, changed, why;
   Undo_park *p;
   char now[160];
 
+  undo_park_why = 0;
   if(lev < 0 || lev >= CADMAXHIER) return;
+  /* issue 2048: what was noted at the way down. A list that was put aside and whose record is
+   * gone went with the window's undo (undo_park_drop_all(): the undo kind switched below) */
+  why = xctx->undo_why[lev];
+  xctx->undo_why[lev] = 0;
   p = &xctx->undo_park[lev];
-  if(!p->way) return; /* left by a quiet walk or into an embedded symbol: as it was */
-  changed = xctx->cur_undo_ptr || xctx->head_undo_ptr || xctx->tail_undo_ptr || xctx->modified;
+  if(!p->way) { /* left by a quiet walk or into an embedded symbol: as it was */
+    undo_park_why = why == UNDO_WHY_KEPT ? UNDO_WHY_KIND : why;
+    return;
+  }
+  /* ISSUE 2047: THE SHEET BELOW IS COMPARED WITH WHAT IT WAS AT THE WAY DOWN, NOT ITS `*`. What
+   * the window holds of the sheet below leaves it now: an edit that was taken back with `u`, or
+   * given up with No a moment ago, is gone, and the sheet below is what its file holds. That
+   * file is compared with what it was at the way down (device, inode, size, time): the same, and
+   * nothing was changed below. A save below wrote the file: changed, as before. With no file to
+   * compare (the way down opened none) the rule of before stays: a step left on the list below
+   * or a sheet with unsaved edits is a change. */
   backup_file_stamp(p->below, now, S(now));
-  if(strcmp(now, p->below_stamp)) changed = 1;
+  changed = strcmp(now, p->below_stamp) ? 1 : 0;
+  if(!p->below_stamp[0] &&
+     (xctx->cur_undo_ptr || xctx->head_undo_ptr || xctx->tail_undo_ptr || xctx->modified)) changed = 1;
   if(changed) {
-    for(i = 0; i <= lev; ++i) undo_park_free(&xctx->undo_park[i]);
+    for(i = 0; i <= lev; ++i) {
+      /* issue 2048: ...and that is what `u` says on every sheet above whose list goes with it */
+      if(xctx->undo_why[i] == UNDO_WHY_KEPT) xctx->undo_why[i] = UNDO_WHY_BELOW;
+      undo_park_free(&xctx->undo_park[i]);
+    }
+    undo_park_why = why == UNDO_WHY_KEPT ? UNDO_WHY_BELOW : why;
     /* the steps left in the window are of the sheet below, which leaves it now. The load that
      * follows empties them, except after a way up that does not reset (`xschem go_back 2`),
      * where `u` then put the sheet below under this level's name: emptied here for both */
     xctx->clear_undo();
     return;
   }
-  if(!p->on) { undo_park_free(p); return; }
-  backup_file_stamp(p->file, now, S(now));
-  if(p->kind != xctx->undo_type || xctx->no_undo || !xctx->sch[lev] || strcmp(p->cell, xctx->sch[lev]) ||
+  if(p->on) backup_file_stamp(p->file, now, S(now));
+  if(!p->on || p->kind != xctx->undo_type || xctx->no_undo || !xctx->sch[lev] || strcmp(p->cell, xctx->sch[lev]) ||
      p->mine != (xctx->sch_backup_mine[lev] ? 1 : 0) || strcmp(now, p->stamp)) {
+    if(why == UNDO_WHY_KEPT) why = (p->kind != xctx->undo_type || xctx->no_undo) ? UNDO_WHY_KIND : UNDO_WHY_SHEET;
+    undo_park_why = why;
     undo_park_free(p);
+    /* issue 2047: steps of the sheet below can stand in the window here now (an edit taken back
+     * or given up): they leave with it, as in the arm above */
+    xctx->clear_undo();
     return;
   }
   p->on = 2;
+  undo_park_why = why; /* undo_park_back() may still find the sheet came back otherwise */
 }
 
 /* ...AND AFTER IT. The sheet is in the window: with unsaved edits when it was carried in the
@@ -10492,19 +10565,27 @@ void undo_park_leave(void)
  * numbers: `u` and `U` go on where they stood before the way down. */
 void undo_park_back(void)
 {
-  int lev = xctx->currsch, ok;
+  int lev = xctx->currsch, ok, why = undo_park_why;
   Undo_park *p;
   char now[160];
 
+  undo_park_why = 0;
   if(lev < 0 || lev >= CADMAXHIER) return;
   p = &xctx->undo_park[lev];
-  if(p->on != 2) { undo_park_free(p); return; }
+  /* a note is only ever put up here: a way up that has none to give (a quiet walk made on the
+   * sheet afterwards) leaves the one that stands */
+  if(p->on != 2) { undo_park_free(p); if(why) undo_park_gone(why); return; }
   ok = p->kind == xctx->undo_type && !xctx->no_undo && (xctx->modified ? 1 : 0) == p->mine;
   if(ok && !p->mine) {
     backup_file_stamp(p->file, now, S(now));
     if(strcmp(now, p->stamp)) ok = 0;
   }
-  if(!ok) { undo_park_free(p); return; }
+  if(!ok) {
+    undo_park_free(p);
+    xctx->clear_undo(); /* issue 2047: steps of the sheet below may stand in the window (undo_park_leave()) */
+    if(why == UNDO_WHY_KEPT) undo_park_gone(UNDO_WHY_SHEET);
+    return;
+  }
   undo_park_keep = 1;
   if(p->kind == 0) {
     delete_undo(); /* the folder and the ids of the level below */
@@ -10529,6 +10610,58 @@ void undo_park_back(void)
   op_values_undo_cleared();
   p->on = 0;
   undo_park_free(p);
+}
+
+/* ISSUE 2048 -- `u` ON A LIST THAT A WAY DOWN AND UP GAVE UP SAYS WHY. Called for the user's `u`
+ * (run_core(), scheduler.c) just before the pop, which does nothing on an empty list. Said only
+ * while it is true: the sheet shown is the one that came back (undo_gone_cell), its list did not
+ * come back with it (undo_park_gone()) and nothing has been put on the list since (the three
+ * numbers are still zero). Everything that empties or deletes the list for another reason takes
+ * the note off (undo_park_cleared(), undo_park_drop_all()). One sentence in the status line; the
+ * Command window gets it with the sheet's name (undo_say()). */
+void undo_park_say(void)
+{
+  static const char *why[] = { "", "",
+    "a sheet below, or its file, was changed",
+    "something was in hand at the way down",
+    "this sheet may not be as it was left",
+    "it went into an embedded symbol",
+    "the undo was switched while below" };
+  char msg[PATH_MAX + 300], brief[300];
+  const char *name;
+
+  if(!xctx || xctx->no_undo) return;
+  if(xctx->undo_gone < UNDO_WHY_BELOW || xctx->undo_gone > UNDO_WHY_KIND) return;
+  if(xctx->cur_undo_ptr || xctx->head_undo_ptr || xctx->tail_undo_ptr) return;
+  name = xctx->sch[xctx->currsch];
+  if(!name || strcmp(name, xctx->undo_gone_cell)) return;
+  my_snprintf(brief, S(brief), "Undo: nothing to take back after going down and up: %s.",
+              why[xctx->undo_gone]);
+  my_snprintf(msg, S(msg), "Undo: nothing to take back on %s after going down and up: %s. "
+              "Edits made from now on can be undone.", get_cell_w_ext(name, 0), why[xctx->undo_gone]);
+  undo_say(msg, brief);
+}
+
+/* ISSUE 2047 -- THE LIST IN THE WINDOW IS THE LIST OF A SHEET ABOVE THE ONE SHOWN. A way down that
+ * keeps the list in the window (a script's `xschem descend <n> 0`; the annotations' walk comes
+ * back up before anyone presses a key) leaves the list of the sheet it left there, and `u` then
+ * put that sheet into the window of the block and wrote it to the block's autosave file. Asked
+ * where a `u` or a `U` starts its pop (run_core(), scheduler.c; not in pop_undo() or
+ * mem_pop_undo(), which the netlister and the quiet walks call). Returns 1 when the list is of a
+ * level above (xctx->undo_level, issue 2008's record) and holds something: nothing is taken back
+ * or put again, no file is written, and one sentence says why. An empty list is nobody's: 0. */
+int undo_park_other_level(const char *what)
+{
+  char msg[PATH_MAX + 300], brief[200];
+
+  if(!xctx || xctx->no_undo || xctx->undo_level < 0 || xctx->undo_level >= xctx->currsch) return 0;
+  if(!xctx->cur_undo_ptr && !xctx->head_undo_ptr && !xctx->tail_undo_ptr) return 0;
+  my_snprintf(brief, S(brief), "%s: nothing done: the undo list in this window is of a sheet above.", what);
+  my_snprintf(msg, S(msg), "%s: not done, the sheet is as it was. The undo list in this window is not this "
+              "sheet's: it is the list of %s, a sheet above, left here by a way down that keeps it.", what,
+              xctx->sch[xctx->undo_level] ? get_cell_w_ext(xctx->sch[xctx->undo_level], 0) : "");
+  undo_say(msg, brief);
+  return 1;
 }
 
 /* given a 'symname' component instantiation in a LCC schematic instance

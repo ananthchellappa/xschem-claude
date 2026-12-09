@@ -429,6 +429,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `test_netlist_lacks_said_at_run_end_2011`: the first form of T1a read the tab's own
   sentence in the label on a build that had written over it).
 
+- **`u u U` and a look at the last sheet cannot tell an empty undo list from a kept one.**
+  With one step on the list the three presses end on the sheet they started from either
+  way (`u` takes it back, `u` does nothing, `U` makes it again), so a row "u u U change
+  nothing: the list is empty" stayed green when the list began to be kept (row B6 of
+  `test_undo_kept_across_a_look_2008`, issue 2047). A row about an undo list reads the sheet
+  after ONE press, or walks to the list's end and compares the sheets it passed with a hand
+  list. And a sheet's signature must hold the kind of object the step touches: a pin is a
+  rectangle, and a signature of names, wires and texts saw no step where `u` took a pin off
+  (row T2 of `test_in_hand_costs_one_step_2049`).
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **An `expr` ternary hands a text that reads as a number back as that number.**

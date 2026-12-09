@@ -9,6 +9,12 @@ look `/home/analog/gbs15/driver/look8_L.md`, its third part). The receipt is
 `doc/claude/left_1915_batch/receipts/R9-H-fix.md`; the probes and logs are in
 `/home/analog/gbs15/R9/H/`.
 
+**Since the tenth round** three things this file leaves open are built, and where the text
+below differs their files hold: an edit below that was taken back with `u` or given up
+with `No` keeps the list (issue 2047: Limits, first point, and Open 3); `u` on a list that
+was given up says why (issue 2048: Open 2); something in hand at the way down costs its
+one step only (issue 2049: Open 1).
+
 ## What a user did and saw
 
 On the bench (`tb_bandgap`, the Cadence profile, undo on disk): click `V4`, Delete; click
