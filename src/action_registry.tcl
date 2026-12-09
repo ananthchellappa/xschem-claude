@@ -843,6 +843,17 @@ proc menu_action_logged {cmd} {
     save_readonly_say
     return
   }
+  ## issue 2032: File > Save on a sheet that was never saved opens the Save as form, as the
+  ## key does (save_never_saved_door, xschem.tcl). The form that saved has logged its own line
+  ## (`xschem saveas {<name>} schematic`). A form that was given up logs NOTHING, as at the
+  ## toolbar's button and the key: a line here was replayed as a save the session never made
+  ## (it waited at the form, or wrote untitled.sch with no display). The pick is noted as
+  ## recorded, so that the wrapper of every menu pick (menu_invoke_logged) adds no line either.
+  if {[string trim $cmd] eq {xschem save} && [llength [info procs ::save_never_saved_door]] \
+      && [save_never_saved_door]} {
+    if {![xschem log_action -emitted]} { xschem log_action -nothing }
+    return
+  }
   ## issue 1954: a menu entry is a door a hand uses (by_hand, xschem.tcl)
   if {[catch {uplevel #0 [list by_hand $cmd]} err]} {
     if {![xschem log_action -emitted]} { xschem log_action "# failed: $cmd" }

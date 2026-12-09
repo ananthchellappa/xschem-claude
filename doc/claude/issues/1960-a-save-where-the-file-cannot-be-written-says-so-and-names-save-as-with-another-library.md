@@ -41,7 +41,8 @@ says why, and names the way out. As the product prints it, on a fixture sheet `t
 > To keep them, save the sheet in a library that can be written: File > Save as, and choose another Library in the form.
 
 The same sentence goes to the Command window. The sheet keeps its edit and its `*`; the file is
-as it was. After the Save as form's alert the sheet is read-only again, as before.
+as it was. After the Save as form's alert the sheet is as it was before the form: editable, with its edit
+(since issue 2033 a Save as that wrote nothing leaves the mode; it used to come back read-only).
 
 **The sentence on a read-only sheet with unsaved edits whose file cannot be written** (File >
 `Save`, Ctrl-s, the toolbar, the tab menu, and `xschem save` typed, which raises with it):

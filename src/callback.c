@@ -8970,6 +8970,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
                  "-message {Are you sure you want to reload from disk?}");
         if(strcmp(tclresult(),"ok")==0) {
           char filename[PATH_MAX];
+          int was_readonly = xctx->readonly; /* issue 2033 */
           /* issue 1995: a sheet whose file cannot be read is not reloaded (it emptied the
            * window): said, and everything is as it was */
           my_strncpy(filename, abs_sym_path(xctx->sch[xctx->currsch], ""), S(filename));
@@ -8982,6 +8983,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           remove_symbols();
           text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
           discard_backup_after_load(load_schematic(1, filename, 1, 1));
+          reload_keeps_readonly(was_readonly); /* issue 2033: a read-only sheet stays read-only */
           text_unworked_hand(0);
           draw();
           /* self-log Alt-S (0062): inline reload bypasses the scheduler branch;

@@ -137,11 +137,14 @@ group A {
     set rc [catch {xschem saveas $RO} r]
     check "A3 SAVE AS WITH THE LIBRARY THE FORM PROPOSES (the sheet's own): the same alert, word for word the same\
            way out" [list $rc [llength $::ALERTS] [names [lindex $::ALERTS 0]]] [list 0 1 {1 1 1 1 0 0}]
-    check "A4 and after it the sheet is read-only again with its edit and its mark, the file as it was" \
-        [list [xschem get readonly] [state]] [list 1 {1 0 1}]
-    # the next Save on that sheet: the sentence of a read-only sheet, with the same way out
+    check "A4 and after it the sheet is as it was before the form: editable, with its edit and its mark, the file as it was\
+           (issue 2033: a Save as that wrote nothing leaves the mode; it used to come back read-only)" \
+        [list [xschem get readonly] [state]] [list 0 {1 0 1}]
+    # the sheet made read-only again by the user (Edit > Make Read Only), and the next Save on
+    # it: the sentence of a read-only sheet, with the same way out
+    xschem set readonly 1
     set rc [catch {xschem save} r]
-    check "A5 THE NEXT `xschem save` THERE: it raises with a sentence that says the file cannot be written and\
+    check "A5 MADE READ-ONLY AGAIN, THE NEXT `xschem save` THERE: it raises with a sentence that says the file cannot be written and\
            names File > Save as and another Library, not Edit > Make Editable (a cure that ends at the alert)" \
         [list $rc [names $r]] [list 1 {1 1 1 1 0 0}]
     puts "note: the sentence as the product says it: $r"

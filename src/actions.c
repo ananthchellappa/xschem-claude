@@ -903,6 +903,56 @@ int discard_backup_noted(void)
   return discard_ctx == xctx && discard_bak[0];
 }
 
+/* ISSUE 2032 -- `Yes` ON A SHEET THAT WAS NEVER SAVED OPENS THE `Save as` FORM FIRST. A sheet
+ * that was never saved has a name all the same, the one the tool gave it: untitled.sch (or
+ * untitled-<n>.sch, .sym) in the folder xschem was started from. `Yes` at a question that
+ * saves wrote it there under that name, with no form and no word of where the design went,
+ * and the door went on. The form came only for the empty name.
+ * sheet_never_saved(): the sheet on screen has the tool's untitled name and no file stands
+ * under it (a file there was written by the user's own File > Save, or is the user's own
+ * untitled.sch: that sheet is saved as any other).
+ * never_saved_form(): the form of File > Save as (saveas()), for a symbol sheet the symbol's;
+ * 1 when the sheet was written under the name the user gave, 0 when the form was given up or
+ * the write did not happen: the door that asked then stops, as for any Yes whose save did not
+ * happen, and nothing is taken. The form waits with no grab; saveas() marks the window busy
+ * for that wait (see there): no switch of tabs puts another sheet under the save or under
+ * the door that goes on after it. */
+int sheet_never_saved(void)
+{
+  struct stat sb;
+  const char *name;
+  if(!xctx) return 0;
+  name = xctx->sch[xctx->currsch];
+  if(!name || !name[0]) return 0; /* the empty name has the form already */
+  if(!is_untitled_basename(name)) return 0; /* the one test of the tool's name (scheduler.c) */
+  return stat(name, &sb) != 0;
+}
+
+int never_saved_form(void)
+{
+  const char *name = xctx->sch[xctx->currsch];
+  size_t l = name ? strlen(name) : 0;
+  int type = (l > 4 && !strcmp(name + l - 4, ".sym")) ? SYMBOL : SCHEMATIC;
+  give_up_in_hand(); /* issue 1996: a Yes saves what is put down; given up before the form */
+  return saveas(NULL, type);
+}
+
+/* ISSUE 2033 -- A RELOAD KEEPS A READ-ONLY SHEET READ-ONLY. load_schematic() of a sheet that
+ * is read anew sets the window editable and then read-only only when the file cannot be
+ * written: right for a sheet that is opened, wrong for a reload, which reads THE SAME sheet
+ * again. A sheet the user had made read-only (Edit > Make Read Only), one opened read-only
+ * (the recent files, a block in browse mode) came back editable, with nothing said. The two
+ * reloads (the dispatcher's `reload` branch; the reload key, callback.c) note the mode before
+ * the load and hand it here after it: a sheet that was read-only is read-only again and its
+ * title says so. A sheet that was editable is as the load left it (read-only when its file
+ * cannot be written any more: the protection of any open). */
+void reload_keeps_readonly(int was_readonly)
+{
+  if(!xctx || !was_readonly || xctx->readonly) return;
+  xctx->readonly = 1;
+  set_modify(-1); /* the title's mark */
+}
+
 int save(int confirm, int fast)
 {
   struct stat buf;
@@ -962,6 +1012,22 @@ int save(int confirm, int fast)
          * a device nobody had placed. The doors that ask go on to another sheet, where what is
          * in hand is given up anyway; it is given up here, before the write. */
         give_up_in_hand();
+        /* issue 2032: a sheet that was never saved gets the Save as form first; the form
+         * given up, or a write that did not happen, stops the door (never_saved_form()) */
+        if(has_x && sheet_never_saved()) {
+          if(!never_saved_form()) return -1;
+          /* THE DOOR'S OWN LINE OF THE ACTION LOG IS STILL TO COME. The form's save has logged
+           * `xschem saveas {<name>} ...` (saveas()). The wrappers that log a menu pick, a key
+           * or a typed line write their line only when nothing logged itself meanwhile
+           * (actionlog_cmd_logged): they took the form's line for the door's, the log held no
+           * `xschem clear schematic`, and replayed it ended on the saved cell with the design
+           * on it. The record is taken back here, so the door's line follows the form's and a
+           * replay clears a sheet that was just saved, with no question. Only at a door that
+           * goes on to something else (this `Yes`); where the save is the whole action (File >
+           * Save, the close's and Quit's `Yes`: `xschem save asked`) the form's line stands. */
+          actionlog_cmd_logged = 0;
+          return 1;
+        }
         if(save_schematic(xctx->sch[xctx->currsch], fast)) return 1;
         return save_schematic_failed() ? -1 : 0;
       }
@@ -992,8 +1058,12 @@ int saveas(const char *f, int type) /*  changed name from ask_save_file to savea
     char filename[PATH_MAX];
     char res[PATH_MAX];
     char *p;
+    int tok; /* issue 2032: the mark of the form's wait */
+    Xschem_ctx *asked_in = xctx; /* issue 2032: the window the form is opened for (compared, never read) */
+    char asked_name[PATH_MAX];   /* its sheet, for the sentence */
     if(!f && has_x) {
       my_strncpy(filename , xctx->sch[xctx->currsch], S(filename));
+      my_strncpy(asked_name, filename, S(asked_name));
       /* Library/Cell/View Save-As form (doc/claude/specs/save_as_cellview.md): returns
        * the chosen <cell>.<ext> datafile path (dir already created), or "" to abort; its
        * Legacy button falls back to the old save_file_dialog. One hook covers every
@@ -1007,8 +1077,37 @@ int saveas(const char *f, int type) /*  changed name from ask_save_file to savea
       } else {
         my_snprintf(name, S(name), "save_as_cellview_dialog {%s} schematic", filename);
       }
+      /* ISSUE 2032 -- THE WINDOW IS MARKED BUSY WHILE THE FORM WAITS. The form has no grab and
+       * File > Save as did not mark its window: a click on another tab while the form waited
+       * was taken, and the form's Save then wrote THAT tab's sheet under the name given (the
+       * save below takes whatever window is current) and left the sheet that was meant
+       * unsaved, with nothing said. The mark is raised for this one call, at every road to
+       * the form (File > Save as and Save as symbol, File > Save and `xschem save` on a sheet
+       * with no name, the keys' roads, the `Yes` of a never-saved sheet), and given back on
+       * the window it was raised on, whatever is current then (window_wait_mark(),
+       * window_wait_unmark(): issue 1963). A key's handler holds the window's count itself;
+       * the mark comes on top of it and goes again. `xschem saveas <name>`, typed or
+       * replayed, shows no form and marks nothing. */
+      tok = window_wait_mark();
       tcleval(name);
       my_strncpy(res, tclresult(), S(res));
+      window_wait_unmark(tok);
+      /* ISSUE 2032 -- ANOTHER WINDOW CAME IN FRONT WHILE THE FORM WAITED: NOTHING IS WRITTEN. The
+       * mark stops a click on a tab and the keys; a pick in the menu bar (File > Create new
+       * window/tab, a recent file, the Library Manager's open) still makes another tab
+       * current, and the save below would write THAT tab's sheet under the name the form
+       * gave; at the form of a `Yes` the door would then go on in that tab. The window is
+       * compared with the one the form was opened for (the pointer is compared, never read:
+       * that window may be gone): when it is another, the folders the form made go again,
+       * one sentence says so (save_other_tab_alert, xschem.tcl) and the answer is that of a
+       * form given up, so the door of a `Yes` stops as for Cancel. */
+      if(xctx != asked_in) {
+        if(res[0]) {
+          tcleval("catch {saveform::drop_made_dirs}");
+          tcl_call("save_other_tab_alert", asked_name, NULL, NULL);
+        }
+        return 0;
+      }
     }
     else if(f) {
       my_strncpy(res, f, S(res));

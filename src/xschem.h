@@ -26,15 +26,11 @@
 #define XSCHEM_VERSION "3.4.8RC"
 #define XSCHEM_FILE_VERSION "1.3" /* 1.3 introduces F {..} field for global Spectre attribute */
 
-#if HAS_PIPE == 1
-/* fdopen() */
-#define _POSIX_C_SOURCE 200112L
-#endif
-
-#if  HAS_POPEN==1
-/* popen() , pclose(), */
-#define _POSIX_C_SOURCE 200112L
-#endif
+/* issue 2036: two lines stood here that asked for the feature level of POSIX 2001 when the
+ * build has pipes (fdopen()) or popen(). They never took effect: they stood before config.h,
+ * where HAS_PIPE and HAS_POPEN are set, so their conditions were never true. Those calls are
+ * declared through config.h's own _XOPEN_SOURCE. A file that needs a later level asks for it
+ * at its own head, before any header (save.c). */
 
 #define TCL_WIDE_INT_TYPE long
 
@@ -3402,6 +3398,10 @@ extern int saveas(const char *f, int type); /* issue 1993: 1 when the file was w
 extern const char *get_file_path(char *f);
 extern int save(int confirm, int fast);
 extern int save_answered_no(void); /* issue 1980: the last save() ended on `No` at `save file?` (actions.c) */
+extern int sheet_never_saved(void);  /* issue 2032: the tool's untitled name, and no file under it (actions.c) */
+extern int is_untitled_basename(const char *path); /* untitled.sch, untitled-<n>.sch, the same with .sym (scheduler.c) */
+extern int never_saved_form(void);   /* issue 2032: the Save as form for such a sheet; 1 when it was written */
+extern void reload_keeps_readonly(int was_readonly); /* issue 2033 (actions.c) */
 /* issue 1980, the one rule of the removal: (a) the user's answer, noted before the load;
  * (b) the load that followed gave the sheet; (c) the file is still the one this window wrote */
 extern void discard_backup_note(void);       /* (a), actions.c */

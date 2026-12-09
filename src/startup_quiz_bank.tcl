@@ -4670,7 +4670,7 @@ startup_quiz::add close-button-last-window-can-save {
   proof {[P_body ::session_close_ask quit_xschem] && [P_body ::session_close_ask close_ends]
          && [P_body ::main_window_close session_close_ask]
          && [P_body ::hierarchy_ask ask_save]
-         && [P_body ::ask_save {bind .dialog <Return> {.dialog.f1.b1 invoke}}]}
+         && [P_body ::ask_save {bind .dialog <Return> {ask_save_key .dialog.f1.b1 %K %t 0}}]}
 }
 startup_quiz::add quit-asks-again-after-no {
   type tf  kind shipped  topic {Quit and the close button}
@@ -5492,6 +5492,95 @@ startup_quiz::add ctrl-w-in-block-tab-asks-about-bench {
          && [P_body close_schematic_window {if {[close_without_a_word]} { xschem exit force ; return }}]
          && [P_body close_without_a_word {xschem backup carried_release}]
          && [P_has src/save.c {int carried_levels_release(void)}]}
+}
+
+# Issues 2032, 2033, 2035 and 2036: a never-saved sheet answered Yes, the read-only mark, the box
+# Ask Save and a held key, the save's last look at the name.
+startup_quiz::add never-saved-sheet-yes-opens-save-as {
+  type mc  kind howto  topic {Save as}
+  q   {A sheet you never saved holds a design. At File > Open you answer Yes to the question
+       "save file?". What happens?}
+  a   {{The Save as form opens first; the open goes on once the sheet is saved under the name you gave}
+       {The sheet is written as untitled.sch in the folder xschem was started from}
+       {Nothing is saved: Yes only lets the open go on}
+       {The open is refused until you use File > Save as yourself}}
+  ok  0
+  why {A never-saved sheet is untitled.sch in the folder xschem was started from. Before issue
+       2032 Yes wrote it there, with no form. Now every question that saves at its Yes (Open,
+       Clear Schematic, a close, Quit) brings the Save as form for such a sheet; Cancel in it
+       stops the door and all is as it was. File > Save and the toolbar's Save open the form
+       there too, as Ctrl-s does.}
+  proof {[P_has src/actions.c {if(!never_saved_form()) return -1;}]
+         && [P_has src/actions.c {int sheet_never_saved(void)}]
+         && [P_body ::hierarchy_ask {xschem save asked}]
+         && [P_has src/scheduler.c {else if(asked && has_x && sheet_never_saved())}]
+         && [P_proc ::save_never_saved_door] && [P_body ::save_door save_never_saved_door]
+         && [P_body ::menu_action_logged {&& [save_never_saved_door]}]}
+}
+startup_quiz::add save-as-form-keeps-its-tab {
+  type tf  kind myth  topic {Save as}
+  q   {While the Save as form is up, a click on another tab brings that tab in front, and the
+       form's Save then writes that tab's sheet.}
+  ok  false
+  why {It did, at File > Save as: the form has no grab, the click was taken, and the sheet of
+       the other tab was written under the name you gave while the one you meant stayed
+       unsaved. Since issue 2032 the window is busy while the form is up: no tab click and
+       no key is taken. A menu pick can still bring another tab in front; Save then writes
+       nothing and says so.}
+  proof {[P_order src/actions.c {tok = window_wait_mark();} {window_wait_unmark(tok);}]
+         && [P_hasre src/actions.c {tok = window_wait_mark\(\);\s+tcleval\(name\);}]
+         && [P_has src/actions.c {tcl_call("save_other_tab_alert", asked_name, NULL, NULL);}]
+         && [P_proc ::save_other_tab_alert]}
+}
+startup_quiz::add reload-keeps-a-read-only-sheet-read-only {
+  type tf  kind shipped  topic {Read-only files}
+  q   {File > Reload on a sheet that is read-only in the window gives it back read-only.}
+  ok  true
+  why {A reload reads the same sheet again, so its mode stays: a sheet you made read-only, one
+       opened read-only, a block shown in browse mode. Before issue 2033 it came back editable
+       whenever its file could be written, with nothing said. The mode is yours to change:
+       Edit > Make Editable and Edit > Make Read Only.}
+  proof {[P_has src/actions.c {void reload_keeps_readonly(int was_readonly)}]
+         && [P_has src/scheduler.c {reload_keeps_readonly(was_readonly);}]
+         && [P_has src/callback.c {reload_keeps_readonly(was_readonly);}]
+         && [P_body ::toggle_readonly {xschem set readonly $v}]}
+}
+startup_quiz::add cancelled-save-as-does-not-make-read-only {
+  type tf  kind myth  topic {Save as}
+  q   {Cancelling the File > Save as form on an untitled sheet makes the sheet read-only.}
+  ok  false
+  why {It did before issue 2033: the title then read (read-only), and edits and File > Save
+       were refused, though nothing had been saved or opened read-only. Now a Save as that
+       writes nothing leaves the mode and the title as they were; after one that writes, the
+       window is on the new file and can be edited.}
+  proof {[P_hasre src/scheduler.c {if\(xctx && saved\) \{\s+xctx->readonly = !file_writable}]}
+}
+startup_quiz::add ask-save-held-key-is-no-answer {
+  type tf  kind myth  topic {The box Ask Save}
+  q   {While the question "save file?" is up, holding Ctrl-n down answers it No.}
+  ok  false
+  why {With the stock keys Ctrl-n is File > Clear Schematic, and before issue 2035 the Ctrl-n
+       that opened the question, held or pressed once more, was taken as the box's n: the
+       sheet was cleared. Now the box takes n, y, Return and Escape only when pressed afresh;
+       a key that is held and a letter with Control or Alt do nothing while it is up.}
+  proof {[P_proc ::ask_save_key] && [P_proc ::ask_save_key_up]
+         && [P_body ::ask_save {bind .dialog <n> {ask_save_key .dialog.f1.b3 %K %t %s}}]
+         && [P_body ::ask_save {bind .dialog <KeyRelease> {ask_save_key_up %K %t}}]
+         && [P_body ::ask_save_key {$state & 12}]}
+}
+startup_quiz::add save-looks-at-the-name-once-more {
+  type tf  kind shipped  topic {File permissions}
+  q   {A save is called good only when, after the new file is put in place, the cell's name
+       leads to the file that was just written.}
+  ok  true
+  why {A save writes a hidden file beside the cell and renames it into place. In a folder
+       that others can write, a link swapped in at that instant used to take the cell's place
+       while the save answered 1. Since issue 2036 the name is looked at once more: when it is
+       not that file, the save answers 0, the title keeps its *, nothing is removed, and the
+       alert names File > Save as with another name.}
+  proof {[P_has src/save.c {static int save_name_holds_it(const char *name, const Beside_write *w)}]
+         && [P_has src/save.c {if(ok && !save_name_holds_it(schname, &bw))}]
+         && [P_proc ::save_not_in_place_alert] && [P_body ::save_not_in_place_words {File > Save as}]}
 }
 
 # ---------------------------------------------------------------------- This quiz

@@ -418,6 +418,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_undo_kept_when_block_is_as_it_was_2047" \
                  "headless/test_u_says_why_after_a_way_up_2048" \
                  "headless/test_in_hand_costs_one_step_2049" \
+                 "headless/test_readonly_mark_changes_only_when_asked_2033" \
+                 "headless/test_save_looks_at_the_name_once_more_2036" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2043,6 +2045,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_undo_kept_when_block_is_as_it_was_2047" \
                  "headless/test_u_says_why_after_a_way_up_2048" \
                  "headless/test_in_hand_costs_one_step_2049" \
+                 "headless/test_yes_on_never_saved_sheet_opens_save_as_2032" \
+                 "headless/test_readonly_mark_changes_only_when_asked_2033" \
+                 "headless/test_ask_save_key_pressed_afresh_2035" \
+                 "headless/test_save_looks_at_the_name_once_more_2036" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

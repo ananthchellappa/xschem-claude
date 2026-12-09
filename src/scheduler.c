@@ -6077,6 +6077,10 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx->format) Tcl_SetResult(interp, "<NULL>", TCL_STATIC);
             else Tcl_SetResult(interp, xctx->format, TCL_VOLATILE);
           }
+          else if(!strcmp(argv[2], "never_saved")) { /* 1: the sheet has the tool's untitled name and no file under it (issue 2032) */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, sheet_never_saved() ? "1" : "0", TCL_STATIC);
+          }
           else if(!strcmp(argv[2], "netlist_type")) { /* get current netlist type (spice/vhdl/verilog/tedax) */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             if(xctx->netlist_type == CAD_SPICE_NETLIST) {
@@ -8816,7 +8820,7 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
  * "untitled.sch" / "untitled-<n>.sch" (and the .sym variants). Compared on the
  * BASENAME, not strstr of the whole path, so a real file under a directory whose
  * name merely contains "untitled" is not mistaken for a scratch buffer (issue 0023). */
-static int is_untitled_basename(const char *path)
+int is_untitled_basename(const char *path) /* issue 2032: asked by sheet_never_saved() (actions.c) too */
 {
   const char *base, *p;
   if(!path) return 0;
@@ -9748,6 +9752,11 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       /* -reset: clear the dedup flag before a wrapper evaluates a command. */
       else if(argc > 2 && !strcmp(argv[2], "-reset")) actionlog_cmd_logged = 0;
+      /* -nothing: THIS PICK'S WHOLE RECORD IS NO LINE (issue 2032). The dedup flag is raised
+       * with nothing written, so that the wrappers which log a pick only when nothing logged
+       * itself (menu_action_logged, menu_invoke_logged in action_registry.tcl) add no line:
+       * the Save as form given up at File > Save on a never-saved sheet. */
+      else if(argc > 2 && !strcmp(argv[2], "-nothing")) actionlog_cmd_logged = 1;
       /* (issue 0207) A value-taking flag with its VALUE MISSING must NOT fall through to the
        * bare-line arm below. Every flag arm above is gated on argc > 3, so
        * `xschem log_action -result` with no text used to write the literal line `-result`
@@ -13998,6 +14007,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "reload"))
     {
       int typed_yes = 0; /* issue 2029: a person typed it and answered Yes */
+      int was_readonly; /* issue 2033 */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* issue 1995: a sheet whose file is gone, cannot be read or was never saved is not
        * reloaded: the reload emptied the window. Refused for a script too: nothing is
@@ -14029,8 +14039,10 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
       unselect_all(1);
       remove_symbols();
       text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
+      was_readonly = xctx->readonly; /* issue 2033 */
       /* issue 1980: the load's answer, for a door that noted the user's Yes before this reload */
       discard_backup_loaded(load_schematic(1, xctx->sch[xctx->currsch], 1, 1));
+      reload_keeps_readonly(was_readonly); /* issue 2033: a read-only sheet stays read-only */
       if(typed_yes) discard_backup_done(); /* issue 2029 */
       text_unworked_hand(0);
       if(argc > 2 && !strcmp(argv[2], "zoom_full") ) {
@@ -14267,16 +14279,21 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
 static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *cmd_found)
 {
   int i;
-    /* save [fast]
+    /* save [fast] [asked]
      *   Save schematic if modified. Does not ask confirmation!
      *   if 'fast' is given it is passed to save_schematic() to avoid
      *   updating window/tab/sim button states
+     *   'asked' is the save a hand asks for at a door of the window (a question
+     *   answered Yes, File > Save, the toolbar's Save): with a display, a sheet that
+     *   was never saved (untitled, no file under that name) gets the Save as form
+     *   first (issue 2032)
      *   Returns 1 when the file holds the sheet after the command (it was written, or
      *   there was nothing to write), 0 when the save did not happen (issue 1993).
      *   A read-only sheet raises an error, as before. */
     if(!strcmp(argv[1], "save"))
     {
       int fast = 0;
+      int asked = 0; /* issue 2032: the save of a `Yes` */
       int saved; /* issue 1993: what the script is answered */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(xctx->readonly) {
@@ -14302,12 +14319,25 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       dbg(1, "scheduler(): saving: current schematic\n");
       for(i = 2; i < argc; i++) {
         if(!strcmp(argv[i], "fast")) fast |= 1;
+        else if(!strcmp(argv[i], "asked")) asked = 1; /* issue 2032 */
       }
 
       if(!strcmp(xctx->sch[xctx->currsch], "")) {   /* check if unnamed schematic, use saveas in this case... */
         /* not logged here: saveas() records the resolved `xschem saveas {f} schematic`
          * at its dialog arm; a bare `xschem save` line would re-open the dialog on replay */
         saved = saveas(NULL, SCHEMATIC);
+      } else if(asked && has_x && sheet_never_saved()) {
+        /* ISSUE 2032: `xschem save asked` IS THE SAVE OF A `Yes` (the close's, Quit's and the
+         * walk's questions: hierarchy_ask, hierarchy_carry_saves, hierarchy_carry_drops in
+         * xschem.tcl) AND OF THE WINDOW'S OWN SAVE DOORS (File > Save, the toolbar's and the
+         * tab menu's Save: save_never_saved_door in xschem.tcl), which wrote untitled.sch into
+         * the startup folder where the key opens the form. A sheet that was never saved gets
+         * the Save as form first, as at the
+         * `Yes` of `save file?` (save(), actions.c); the form given up leaves the sheet
+         * modified, which those callers read as a save that did not happen. A plain
+         * `xschem save` (typed, or a script's) writes under the name the sheet has, as
+         * before. Logged by saveas(), as above. */
+        saved = never_saved_form();
       } else {
         saved = (save(0, fast) == 1);
         /* issue 1950: a save that worked takes down the status line of an earlier refusal
@@ -14377,9 +14407,15 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         saved = saveas(fptr, SCHEMATIC);
       }
       else saved = saveas(NULL, SCHEMATIC);
-      /* after Save As the current file may have changed: re-derive read-only from
-       * the new file's writability (a cancelled dialog leaves the file unchanged) */
-      if(xctx) {
+      /* after Save As the current file has changed: re-derive read-only from the new
+       * file's writability.
+       * ISSUE 2033: ONLY AFTER A SAVE AS THAT WROTE. It was done after every one, also when
+       * the form was given up or the write did not happen: an untitled sheet (no file under
+       * its name, so "not writable") then read `(read-only)` with nothing saved and nothing
+       * opened read-only, a sheet the user had made read-only came back editable, and one
+       * made editable over a file that cannot be written came back read-only. A Save as that
+       * did not write leaves the mode and the title as they were. */
+      if(xctx && saved) {
         xctx->readonly = !file_writable(xctx->sch[xctx->currsch]);
         set_modify(-1); /* refresh title marker */
       }

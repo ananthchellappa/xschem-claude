@@ -7451,8 +7451,13 @@ static void backup_part_sweep(const char *bak)
  * the same call as before. It leads nowhere else; nothing in the product sets the variable.
  * It is asked last, when the file is as the writer gets it. */
 #ifdef __unix__
+/* issue 2036: THE BUILD STOPS WHERE THE FLAG IS MISSING. A fallback stood here that gave the
+ * flag the value 0 on a unix whose headers do not declare it at the level asked for at the
+ * head of this file: the build went on, and an autosave file written in place was then opened
+ * through a link with nothing said. A build that cannot refuse a link says so when it is
+ * made. (The other platform's branch does not use the flag.) */
 #ifndef O_NOFOLLOW
-#define O_NOFOLLOW 0
+#error "save.c: no O_NOFOLLOW at _POSIX_C_SOURCE 200809L on this system: a write could follow a symbolic link (issue 2036). Name the feature level that declares the flag at the head of this file; do not define the flag as 0."
 #endif
 /* what stands under a name, a link not followed (0: something is there), and what the name
  * leads to; both asked of Tcl */
@@ -9122,6 +9127,47 @@ static int beside_close(const char *name, Beside_write *w, int ok)
   return 1;
 }
 
+/* ISSUE 2036 -- ONE MORE LOOK AT THE CELL'S NAME AFTER THE FILE IS PUT IN PLACE. beside_close()
+ * looks at the hidden name right before the rename (part_is_ours()); a link put under that
+ * name in the instant between that look and the rename was renamed into the cell's place:
+ * the cell was then a link to a file elsewhere, the file that was written was gone with the
+ * swapped name, and the save was called good (the answer 1, the `*` taken off) while the sheet
+ * was in no file. Now the name the save was asked for is asked once more what it leads to,
+ * and that must be the file this save made: by what the open file was (its device and file
+ * number, taken from the descriptor when it was made), not by a path. 1: it is, or the write
+ * went in place, or no identity was taken (the other platform). 0: something else stands
+ * under the name, or nothing; save_schematic() then answers 0, keeps the `*`, the autosave
+ * file and the window's name, and says so (save_not_in_place_alert()). NOTHING IS REMOVED OR
+ * WRITTEN by the look: what stands under the name is another writer's.
+ * Only the save asks (save_schematic()); the autosave write and the other writers of
+ * beside_close() are as they were.
+ * THE CHECKS' DOOR: the Tcl variable ::save_last_look_for_test is read here and nothing is
+ * done with it. A suite puts a read trace on it to swap the name at this very call, as issue
+ * 1990's checks do with ::part_file_full_for_test. Nothing in the product sets it. */
+static int save_name_holds_it(const char *name, const Beside_write *w)
+{
+#ifdef __unix__
+  Tcl_StatBuf sb;
+  if(!w->beside || !w->id.known) return 1;
+  (void)Tcl_GetVar(interp, "save_last_look_for_test", TCL_GLOBAL_ONLY);
+  if(name_stat(name, &sb)) return 0;
+  return S_ISREG(sb.st_mode) && sb.st_dev == w->id.st.st_dev && sb.st_ino == w->id.st.st_ino;
+#else
+  (void)name; (void)w;
+  return 1;
+#endif
+}
+
+/* issue 2036: the sentence of a save whose file is not under the cell's name after it was
+ * put there (save_not_in_place_alert, xschem.tcl) */
+static void save_not_in_place_alert(const char *name)
+{
+  tclsetvar("save_unwritable_file", name ? name : "");
+  tcleval("if {[info procs save_not_in_place_alert] ne {}} "
+          "{save_not_in_place_alert $save_unwritable_file} "
+          "else {alert_ {the file is not under its name after the save!} {}}");
+}
+
 /* issue 1974: does the sheet in the window hold nothing at all? */
 static int sheet_is_empty(void)
 {
@@ -9203,6 +9249,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   Beside_write bw;      /* the write beside the file and its putting in place (beside_open()) */
   char *oldname = NULL;  /* issue 1975: the name the window had, when this save changes it */
   int renamed = 0, exists, ok = 1;
+  int swapped = 0;       /* issue 2036: the name is not the file that was written */
 
   save_did_fail = 0;
   if(!schname || !strcmp(schname, "")) return 0;
@@ -9279,8 +9326,12 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   if(fflush(fd)) ok = 0;
   beside_last_bits(fd, &bw); /* issue 1990 */
   if(fclose(fd)) ok = 0;
-  if(!beside_close(schname, &bw, ok)) {
-    dbg(0, "save_schematic(): the write of %s failed%s\n", schname,
+  ok = beside_close(schname, &bw, ok);
+  /* issue 2036: one more look at the name, now that the file is in place */
+  if(ok && !save_name_holds_it(schname, &bw)) { ok = 0; swapped = 1; }
+  if(!ok) {
+    if(swapped) dbg(0, "save_schematic(): %s is not the file that was written\n", schname);
+    else dbg(0, "save_schematic(): the write of %s failed%s\n", schname,
         bw.cut ? "" : "; the saved file is as it was");
     /* issue 1974: a write in place that failed has changed the file's time, and it was this
      * window that changed it: the next File > Save is not asked whether the file "has been
@@ -9295,7 +9346,8 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
      * so, as make_schematic() and create_sch_from_sym() do */
     if(bw.cut && !bw.exists) unlink_made(schname);
     save_did_fail = 1;
-    save_write_failed_alert(schname, bw.cut && bw.exists, bw.exists, 0);
+    if(swapped) save_not_in_place_alert(schname); /* issue 2036 */
+    else save_write_failed_alert(schname, bw.cut && bw.exists, bw.exists, 0);
     return 0;
   }
   if(renamed) {

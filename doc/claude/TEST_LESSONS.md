@@ -920,6 +920,25 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   a refusal, and left its column in the index for rows GT2 and GT3b). A red like that in
   an old row is a finding about the product first: the second reader read it as one, and
   the form now ticks the box again when an axis is back.
+- **A key that is HELD is not a press followed by its release.** The X server repeats a held
+  key as a release and a press WITH ONE TIME STAMP, again and again, carrying the chord's
+  modifier bit for as long as the modifier is down; `event generate <KeyPress>` then
+  `<KeyRelease>` is a tap and tests nothing about a hold. The box `Ask Save` took the repeat
+  of the Ctrl-n that had opened it for its `n` (issue 2035), and every probe that pressed
+  the key "twice" with a tap saw only half of it. Measure the stream first with real keys
+  (a small XTEST helper: `XTestFakeKeyEvent`, key down with no key up, on the private Xvfb;
+  log `%K %t %s` of every press and release), then generate that shape in the suite with
+  `-time` and `-state` on each event (`held` in `test_ask_save_key_pressed_afresh_2035`). A
+  generated key carries time 0 unless it is given one.
+- **A door that gains a step which logs itself loses its own line of the action log.** The
+  wrappers that log a menu pick, a key and a typed line write their line only when nothing
+  logged itself during the pick (`actionlog_cmd_logged`; `menu_action_logged`). Issue 2032 put
+  the Save as form inside the `Yes` of File > `Clear Schematic`; the form's save logged
+  `xschem saveas {...}`, the pick's `xschem clear schematic` was dropped, and the log replayed
+  ended on the saved cell with the design on it. No row saw it, because no row read the log:
+  the suite was green with `--logdir`. A row for a door reads the lines the door wrote (the
+  log's file, between two marks) AND replays them with `replay_action_log_run` on the state
+  the session started from: the window must end where the session ended.
 - **A poll that records what it did must take the record's place when the thing STARTS,
   not when it comes back.** `press_poll` of `test_doors_ask_before_sheet_goes_1994` answers
   the product's boxes from an `after` timer and, between two answers, does what a hand does
