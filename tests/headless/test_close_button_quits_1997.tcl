@@ -16,8 +16,10 @@
 #       file is gone. Yes: the file holds the edit, xschem ends. The road is quit_xschem.
 #   B   INSIDE AN EDITED BLOCK, THE BENCH EDITED ABOVE: one `Ask Save` for each sheet; Cancel
 #       at the second leaves the window in the block with both edits and both autosave files.
-#   C   THE DOORS THAT STAY: with a second tab the close button closes the tab in front and
-#       asks with the engine's box, as before; File > `Close schematic` and `Close tab` too.
+#   C   WITH A SECOND TAB the close button closes the tab in front and Quit's road is not
+#       taken; since issue 2050 it asks there as Ctrl-w does, with `Ask Save` (its suite is
+#       tests/headless/test_close_button_tab_asks_2050.tcl). THE DOORS THAT STAY: File >
+#       `Close schematic` and `Close tab` ask with the engine's box, as before.
 #   D   AN UNSAVED ASE-L SESSION: the sheet is asked about first, `Save State?` afterwards
 #       (Quit's order); Cancel at `Save State?` leaves the sheet's autosave file and the
 #       session window.
@@ -256,12 +258,12 @@ group C {
   set ::QUITS 0
   set ends [xschem get close_ends]
   set r [press {cancel} $CLOSE]
-  check "C1 a second tab behind, the bench edited in front, the close button: it would close the tab in front only, so it asks what it always asked (the box with OK and Cancel, naming the bench) and Quit's road is not taken; Cancel: both tabs are there, the bench keeps its edit" \
+  check "C1 a second tab behind, the bench edited in front, the close button: it would close the tab in front only, so Quit's road is not taken; it asks as Ctrl-w does, with `Ask Save` (issue 2050); Cancel: both tabs are there, the bench keeps its edit" \
     [list $ends [kinds] $::QUITS [tabs] [has V1] [xschem get modified] [lindex $r 1]] \
-    [list 0 {box:tb.sch} 0 {other.sch tb.sch} 0 1 0]
-  set r [press {ok} $CLOSE]
-  check "C2 OK there: the tab in front is closed, the other sheet is in the window, xschem is not ended" \
-    [list [kinds] [tabs] [lindex $r 1]] [list {box:tb.sch} {other.sch} 0]
+    [list 0 {save:tb.sch} 0 {other.sch tb.sch} 0 1 0]
+  set r [press {no} $CLOSE]
+  check "C2 No there: the tab in front is closed, the other sheet is in the window, xschem is not ended" \
+    [list [kinds] [tabs] [lindex $r 1]] [list {save:tb.sch} {other.sch} 0]
   fresh ; del V1 ; update
   set ::QUITS 0
   set r [press {cancel} {xschem exit}]

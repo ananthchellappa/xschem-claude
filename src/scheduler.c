@@ -506,6 +506,7 @@ static int move_objects_args_reject(Tcl_Interp *interp, int argc, const char *ar
 /* Forward decl: pin_scope_resolve() is defined below (after the xschem_cmds_a group) but
  * run_core's apply_pin_prop arm (Refactor B atom 18) calls it above its definition. */
 static int pin_scope_resolve(const char *scope, int *primary_out, int **targets_out);
+static int is_untitled_basename(const char *path); /* defined below; the getter file_gone asks it */
 
 /* run_core -- the EFFECT half of the perform_action boundary. Dispatches a
  * migrated verb to its raw core with no readonly check and no log_action of its
@@ -5332,7 +5333,34 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           break;
           case 'f':
-          if(!strcmp(argv[2], "first_sel")) { /* get data about first selected object */
+          /* issue 2053: the levels of the current window, the one on screen included, whose
+           * file was on the disk when this window read or wrote it and is not there now. `Ask
+           * Save` says so for such a sheet (hierarchy_gone_words, xschem.tcl). A sheet that
+           * never had a file is not named: a sheet opened under a name with no file has no
+           * time of its file (time_last_modify is 0), and the sheet a clear leaves keeps the
+           * time of the sheet before it but carries the name only a clear gives
+           * (is_untitled_basename()). For a level above the one on screen the time
+           * is the one noted on the way down beside its autosave file (level_backup_note(),
+           * save.c); a level with no such note is not named. Only "not on the disk" is looked
+           * at: stat() of the sheet's path fails because the file, or a folder of its path, is
+           * not there (ENOENT, ENOTDIR). A file in a folder that cannot be searched is there,
+           * and is not named. Reads only. */
+          if(!strcmp(argv[2], "file_gone")) { /* levels whose file was on the disk and is gone (list, top first; empty: none) */
+            int i;
+            struct stat sb;
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_ResetResult(interp);
+            for(i = 0; i <= xctx->currsch && i < CADMAXHIER; ++i) {
+              time_t t = 0;
+              if(i == xctx->currsch) t = xctx->time_last_modify;
+              else if(xctx->sch_backup_known[i]) t = xctx->sch_backup_cell_time[i];
+              if(t && xctx->sch[i] && xctx->sch[i][0] && !is_untitled_basename(xctx->sch[i]) &&
+                 stat(xctx->sch[i], &sb) && (errno == ENOENT || errno == ENOTDIR)) {
+                Tcl_AppendElement(interp, my_itoa(i));
+              }
+            }
+          }
+          else if(!strcmp(argv[2], "first_sel")) { /* get data about first selected object */
             char res[40];
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             my_snprintf(res, S(res), "%hu %d %u", xctx->first_sel.type, xctx->first_sel.n, xctx->first_sel.col);

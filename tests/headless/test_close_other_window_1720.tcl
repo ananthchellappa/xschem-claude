@@ -377,12 +377,15 @@ proc baks {} {
 ## Issue 1978: Quit asks about EVERY sheet with this question now, one after the other; a row
 ## that answers them differently gives the answers in turn in $::ASLIST (the word `cancel` is
 ## Cancel), and when that list is used up, or was never set, every question gets $::ASANS.
+## ::ASOVER: the window each question came up over (the box is a transient of the window of the
+## context that is current when it is asked, `xschem get topwindow`, as the engine's box is)
 rename ::ask_save ::cow_real_ask_save
-set ::AS {}; set ::ASANS {}; set ::ASLIST {}
+set ::AS {}; set ::ASANS {}; set ::ASLIST {}; set ::ASOVER {}
 proc ::ask_save {args} {
     set cell {}
     regexp {"([^"]*)"} [lindex $args 0] -> cell
     lappend ::AS [list $cell [xschem get current_win_path]]
+    lappend ::ASOVER [xschem get topwindow]
     if {[llength $::ASLIST]} {
         set a [lindex $::ASLIST 0]; set ::ASLIST [lrange $::ASLIST 1 end]
         return [expr {$a eq "cancel" ? {} : $a}]
@@ -1354,43 +1357,52 @@ band Q {
 # C -- the main window's close button while a separate window is current (tabbed interface on)
 # ================================================================================================
 band C {
-    foreach {row ans} {C1 cancel C2 ok} {
+    ## Issue 2050: with the tabbed interface on, a close of the main window that does not end xschem
+    ## asks as Ctrl-w does, with `Ask Save` (the stand-in above records {cell context}); the engine's
+    ## box is no longer asked there. What these rows hold is unchanged: the question is about the
+    ## MAIN window's sheet, with the main window's context current.
+    foreach {row ans} {C1 cancel C2 no} {
         reset_all; tabbed 1
         edit
         set k [second]; set top [winfo toplevel $k]; edit
         set pre [list [xschem get current_win_path] [baks]]
-        set ::MB {}; set ::ANS $ans
+        set ::MB {}; set ::ANS cancel
+        set ::AS {}; set ::ASLIST {}; set ::ASOVER {}; set ::ASANS [expr {$ans eq "cancel" ? {} : "no"}]
         set err [press_close .drw]
-        set got [list $err [asked_names] [winfo exists $top] [xschem get current_win_path]]
+        set got [list $err [asked_names] $::AS $::ASOVER [winfo exists $top] [xschem get current_win_path]]
+        set ::ASANS {}
         xschem new_schematic switch .drw; update
         lappend got [file tail [xschem get schname]] [xschem get modified] [baks]
         if {$ans eq "cancel"} {
-            set want [list {} {{tb_bandgap.sch . .drw}} 1 $k tb_bandgap.sch 1 {b t}]
+            set want [list {} {} {{tb_bandgap.sch .drw}} . 1 $k tb_bandgap.sch 1 {b t}]
             set says "nothing is closed, and the separate window is current again"
         } else {
-            set want [list {} {{tb_bandgap.sch . .drw}} 0 .drw bandgap.sch 1 b]
+            set want [list {} {} {{tb_bandgap.sch .drw}} . 0 .drw bandgap.sch 1 b]
             set says "the main window's sheet and its ~ go, and the other window's sheet, with its edit, moves in"
         }
         check "$row tabbed interface on, the main window and a separate window both modified, the SEPARATE window\
                current, the MAIN window's close button, answered $ans: one question about the main window's\
-               sheet, on the main window; $says\
-               (err/question/the separate window/current/the main window's sheet, modified/~ files; before: $pre)" \
+               sheet, on the main window, asked with `Ask Save`; $says\
+               (err/the engine's box/question/the window it came up over/the separate window/current/the main window's sheet, modified/~ files; before: $pre)" \
             $got $want
     }
     ## C3: with tabs it is the tab in front
-    foreach ans {cancel ok} {
+    foreach ans {cancel no} {
         reset_all; tabbed 1
         set t [tab2 $LV]; edit
         set k [win2 $BG]; set top [winfo toplevel $k]
         set pre [list [xschem get current_win_path] [frontwin]]
-        set ::MB {}; set ::ANS $ans
+        set ::MB {}; set ::ANS cancel
+        set ::AS {}; set ::ASLIST {}; set ::ASOVER {}; set ::ASANS [expr {$ans eq "cancel" ? {} : "no"}]
         set err [press_close .drw]
+        set ::ASANS {}
         check "C3.$ans tabbed interface on, a modified tab in front in the main window, a clean separate window\
-               current, the MAIN window's close button, answered $ans: one question about the tab in front;\
-               [expr {$ans eq "ok" ? "that tab goes" : "nothing is closed"}], the separate window stays and is current\
-               again (err/question/tabs and windows left/the separate window/current; before: $pre)" \
-            [list $err [asked_names] [xschem new_schematic ntabs] [winfo exists $top] [xschem get current_win_path]] \
-            [list {} [list [list lvnand.sch . $t]] [expr {$ans eq "ok" ? 1 : 2}] 1 $k]
+               current, the MAIN window's close button, answered $ans: one question about the tab in front,\
+               over the main window, asked with `Ask Save` (issue 2050);\
+               [expr {$ans eq "no" ? "that tab goes" : "nothing is closed"}], the separate window stays and is current\
+               again (err/the engine's box/question/the window it came up over/tabs and windows left/the separate window/current; before: $pre)" \
+            [list $err [asked_names] $::AS $::ASOVER [xschem new_schematic ntabs] [winfo exists $top] [xschem get current_win_path]] \
+            [list {} {} [list [list lvnand.sch $t]] . [expr {$ans eq "no" ? 1 : 2}] 1 $k]
     }
 }
 
@@ -1720,13 +1732,15 @@ band F {
                    pointer/sheet; before: $pre)" $got [list $k $t1 $t1 lvnand.sch]
         } else {
             set ::MB {}; set ::ANS cancel
+            set ::AS {}; set ::ASLIST {}; set ::ASOVER {}; set ::ASANS {}
             set err [press_close .drw]
-            lappend got $err [asked_names] [xschem new_schematic ntabs]
+            lappend got $err [asked_names] $::AS $::ASOVER [xschem new_schematic ntabs]
             check "F6 the same tabs, the tab in front modified, the menu posted on the hidden tab (its two\
-                   switches), then the main window's close button, Cancel: the question is about the tab in\
-                   FRONT and nothing is closed (it used to close the hidden tab, unasked)\
-                   (current after the menu/tab in front/err/question/tabs and windows left; before: $pre)" \
-                $got [list $k $t1 {} [list [list lvnand.sch . $t1]] 3]
+                   switches), then the main window's close button, Cancel: the question (`Ask Save`, issue\
+                   2050) is about the tab in FRONT, over the main window, and nothing is closed (it used to\
+                   close the hidden tab, unasked) (current after the menu/tab in front/err/the engine's\
+                   box/question/the window it came up over/tabs and windows left; before: $pre)" \
+                $got [list $k $t1 {} {} [list [list lvnand.sch $t1]] . 3]
         }
     }
 

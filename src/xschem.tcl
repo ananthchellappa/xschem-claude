@@ -18645,7 +18645,7 @@ proc setup_tabbed_interface {} {
   # restore non tabbed window close function for main window
   } else {
     wm protocol . WM_DELETE_WINDOW {
-     if {[campaign_close_ask [wm protocol . WM_DELETE_WINDOW]]} {
+     if {![quit_second_press] && [campaign_close_ask [wm protocol . WM_DELETE_WINDOW]]} { ;# issue 2051
       set old  [xschem get current_win_path]
       save_ctx $old
       restore_ctx .drw
@@ -19659,7 +19659,7 @@ proc hierarchy_ask {action {old {}}} {
     }
     set cell [get_cell $f 0]
     incr ::hierarchy_asked
-    set ans [ask_save "[hierarchy_ask_head $old $l $f $cell]\n\nSave changes before $verb?"]
+    set ans [ask_save "[hierarchy_ask_head $old $l $f $cell][hierarchy_gone_words $l]\n\nSave changes before $verb?"]
     if {$ans eq {}} { return cancel }
     if {$ans ne {yes}} { set ans no }                   ;# anything but Yes and Cancel is No, as ever
     if {$ans eq {yes} && $l == $cur} {
@@ -19708,6 +19708,23 @@ proc hierarchy_ask_head {old level file cell} {
     return $plain
   }
   return "Schematic \"$cell\" has changed since you answered No for it."
+}
+
+# Issue 2053. THE QUESTION SAYS THAT THE SHEET'S FILE IS GONE. `Ask Save` for the sheet on
+# `level` of the current window gains one paragraph when the sheet's file was on the disk when
+# this window read or wrote it and is not there now (`xschem get file_gone`, scheduler.c): a
+# No then leaves neither the saved file, nor the edits, nor the autosave file, and it was
+# given without knowing. Only "not on the disk" is looked at. A sheet that never had a file
+# (a new one, not saved yet) is asked about as before. Returns the paragraph with the blank
+# line before it, or {}. The words hold at every door that asks through hierarchy_ask: Quit
+# and the close button of the last window, Ctrl-w and the close button on a tab, and, for the
+# sheets above the one on screen, the doors that put another sheet in the window: at each of
+# them Yes writes the file and No drops this window's edits with their autosave file.
+proc hierarchy_gone_words {level} {
+  set gone {}
+  catch {set gone [xschem get file_gone]}
+  if {[lsearch -exact $gone $level] < 0} { return {} }
+  return "\n\nIts file is no longer on the disk: Yes writes it anew, No leaves nothing of this sheet."
 }
 
 # Issue 1998. How many times a window of this xschem went down or up a level (`xschem get
@@ -20197,10 +20214,32 @@ proc box_asks_top {w} {
 # delete request). It used to be a bare `xschem exit closewindow`. If xschem is still running
 # afterwards and the window that was current is still open, that window is current again, as it
 # is after the same button with the tabbed interface off.
+# Issue 2050: ON A TAB THE CLOSE BUTTON ASKS AS Ctrl-w DOES. With another tab open the button
+# closes the tab in front, and it asked with the engine's box `<cell>: UNSAVED data: want to
+# exit?` (OK, Cancel), which cannot save and whose OK dropped the tab's edits. Now a close
+# that does not end xschem (session_close_ask answers 1) takes Ctrl-w's road, the one
+# function close_schematic_window: `Ask Save` with Yes, Cancel and No for each sheet of the
+# tab with unsaved edits; Yes saves and then the tab closes, a Yes whose save does not happen
+# and a Cancel leave the tab. A tab's own `Close tab` and File > `Close schematic` ask what
+# they asked. While a window is inside a walk of its hierarchy (a netlist, a print, a list)
+# the button does what it did: the engine refuses the close of that window before anything
+# is asked (issue 1924), which Ctrl-w's road would find out after its questions. A tab with
+# no unsaved edit on any of its sheets (hierarchy_unsaved_sheets) is closed directly, as before.
+# Suite tests/headless/test_close_button_tab_asks_2050.tcl.
 proc main_window_close {} {
+  if {[quit_second_press]} return ;# issue 2051: a Quit is under way, its form comes to the front
   if {![campaign_close_ask main_window_close]} return
   set old [main_window_current]
-  if {[session_close_ask]} { xschem exit closewindow } ;# issue 1997: Quit's road when it ends xschem
+  if {[session_close_ask]} { ;# issue 1997: Quit's road when it ends xschem
+    if {[catch {xschem get walk_hold} wh] || $wh > 0} {
+      xschem exit closewindow
+    } else {
+      # a tab with nothing unsaved is closed directly, as before: Ctrl-w's road walks the tab up
+      # to its top sheet first, and a sheet above that cannot be read then raised an alert
+      xschem end_live_drag ;# a drag under way is ended first, so that its edit counts (hierarchy_ask)
+      if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window } else { xschem exit closewindow }
+    }
+  }
   if {$old eq {}} return
   foreach w [xschem windows] {
     if {[lindex $w 0] eq $old} { xschem new_schematic switch $old; return }
@@ -20225,11 +20264,12 @@ proc main_window_close {} {
 # session; a sheet or a session that holds unsaved changes and has no standing answer (it was
 # clean when it was looked at, or it was saved at its Yes and edited since) is asked about
 # now, the same way, and the look is repeated until one finds nothing to ask. A Cancel there
-# ends the Quit like any other. A session answered No is not asked again. A sheet answered No
+# ends the Quit like any other. A sheet answered No
 # is asked about a second time when it changed after its No (issue 1998: the sheet's mark
-# noted beside the No, hierarchy_answer_stands), and a Cancel there ends the Quit like any
-# other. The looks are bounded; a look at the bound that still had something to ask ends the
-# Quit (below).
+# noted beside the No, hierarchy_answer_stands), and so is a session (issue 2052: what the
+# session was at its No is noted, ase::ui::askclose_no_stands); a Cancel there ends the Quit
+# like any other. The looks are bounded; a look at the bound that still had something to ask
+# ends the Quit (below).
 proc quit_ask_all {} {
   set pressed [xschem get current_win_path]
   set display [expr {[info exists ::has_x] && $::has_x}]
@@ -20285,11 +20325,23 @@ proc quit_ask_all {} {
     if {!$go} { return cancel }
     set plan $new
     if {[info commands ase::ui::close_ask_sessions] ne {}} {
+      # issue 2052: a No stands only while the session is as it was at its No (what it was is
+      # noted there, ase::ui::close_ask_each); one that changed since is asked about again,
+      # and its box says so (ase::ui::askclose_words)
+      set stands {} ; set again {}
+      foreach key $said_no {
+        if {![catch {ase::ui::askclose_no_stands $key} s] && $s} { lappend stands $key } else { lappend again $key }
+      }
+      set said_no $stands
       set pending {}
       catch {set pending [ase::ui::close_ask_pending $said_no]}
       if {[llength $pending]} {
         incr asked [llength $pending]
-        if {![ase::ui::close_ask_sessions $said_no]} { return cancel }
+        catch {set ::ase::ui::askclose_again $again}
+        set rc [catch {ase::ui::close_ask_sessions $said_no} went opts]
+        catch {set ::ase::ui::askclose_again {}}
+        if {$rc} { return -options $opts $went }
+        if {!$went} { return cancel }
         # a session that still reads unsaved after its question was answered No
         foreach key $pending {
           if {![catch {ase::session_dirty $key} d] && $d} { lappend said_no $key }
@@ -20346,6 +20398,59 @@ proc quit_carry {plan} {
   return 1
 }
 
+# Issue 2051: A QUIT THAT IS UNDER WAY ANSWERS A SECOND PRESS WITH ITS OWN FORM. A question
+# of Quit can stand while the window manager still hands on the close button (`Ask Save` and
+# `Save State?` hold the window but not its close request), and the form `Save State` leaves
+# the editor and its menus free. A second press of File > Quit Xschem or of the main
+# window's close button then asked everything again, and its answers were carried out with
+# the first press's form still up. Now, while quit_xschem is between its first question and
+# its last answer carried out (::quit_under_way, counted), a second press brings the form of
+# the first press to the front, gives it the keyboard and asks nothing: quit_second_press
+# answers 1. The forms looked for (quit_forms_up): the form `Save State` of a session window
+# with its browser and its confirmation, the box `Save State?`, and whatever window holds
+# the grab (`Ask Save`, a message box). The boxes `A simulation is running` and `A campaign
+# is running` come to the front by themselves at a second press, as before; no Quit is under
+# way while one of them is up.
+# FAIL SAFE: with no such form on screen the press goes on as it always did, so a count
+# that were ever left standing cannot make an xschem that cannot be quit. The count comes
+# off on every way out of quit_xschem's questions (a Cancel, a form closed by its corner,
+# an error). Asked first by quit_xschem and by the three scripts of the main window's close
+# button. A forced quit is not asked. Suite tests/headless/test_quit_second_press_2051.tcl.
+set quit_under_way 0
+proc quit_forms_up {} {
+  set out {}
+  if {[info commands winfo] eq {}} { return $out }
+  catch {
+    foreach top [dict values $::ase::ui::wins] {
+      if {[winfo exists $top.saveas]} {
+        foreach f [list $top.saveas $top.saveas.br $top.confirm] {
+          if {[winfo exists $f]} { lappend out $f }
+        }
+      }
+      if {[winfo exists $top.askclose]} { lappend out $top.askclose }
+    }
+  }
+  catch {
+    set g [grab current]
+    if {$g ne {}} {
+      set g [winfo toplevel $g]
+      if {[lsearch -exact $out $g] < 0} { lappend out $g }
+    }
+  }
+  return $out
+}
+proc quit_second_press {} {
+  if {![info exists ::quit_under_way] || $::quit_under_way <= 0} { return 0 }
+  set up [quit_forms_up]
+  if {![llength $up]} { return 0 }
+  foreach f $up {
+    catch { if {[wm state $f] eq {iconic}} { wm deiconify $f } }
+    catch {raise $f}
+  }
+  catch {focus [focus -lastfor [lindex $up end]]}
+  return 1
+}
+
 proc quit_xschem { {force {}} {door {}}} {
   global tabbed_interface
 
@@ -20356,6 +20461,9 @@ proc quit_xschem { {force {}} {door {}}} {
   # the box keeps Quit's sentences (ase::ui::lbl_runquit_text).
   set again quit_xschem
   if {$door ne {}} { set again [list quit_xschem {} $door] }
+
+  # Issue 2051: a Quit is under way and its form is up: that form comes to the front
+  if {$force eq {} && [quit_second_press]} return
 
   # Issue 1924: QUIT ASKS FIRST. A window that is inside a walk of its hierarchy (a netlist,
   # a hierarchical print, a hierarchy list) is not closed, and Quit used to find that out
@@ -20389,16 +20497,23 @@ proc quit_xschem { {force {}} {door {}}} {
   # quit_carry saves and drops what the answers say, and the forced teardown below asks
   # nothing more. A forced quit (a script that asks for the end) is not asked.
   if {$force eq {}} {
-    set plan [quit_ask_all]
-    if {$plan eq {cancel}} return
     # Issue 1998: a simulation or a campaign that was STARTED WHILE THE QUESTIONS WERE UP (the
     # form `Save State` leaves the editor and the session windows free) is asked about before
     # anything is closed or dropped: the two boxes are looked at once more. A box that comes
     # up ends this Quit with nothing closed; its `Stop it and close` presses the door again
     # from its first question.
-    if {![campaign_close_ask $again]} return
-    if {![run_close_ask $again]} return
-    if {![quit_carry $plan]} return
+    # Issue 2051: the Quit is under way from here to its last answer carried out; the count
+    # comes off whatever way the questions end, an error included (quit_second_press).
+    incr ::quit_under_way
+    set rc [catch {
+      set go 0
+      set plan [quit_ask_all]
+      if {$plan ne {cancel} && [campaign_close_ask $again] && [run_close_ask $again]
+          && [quit_carry $plan]} { set go 1 }
+    } err opts]
+    incr ::quit_under_way -1
+    if {$rc} { return -options $opts $err }
+    if {!$go} return
     set force force
   }
   xschem new_schematic destroy_all $force
@@ -23071,7 +23186,7 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
     wm protocol $rootwin WM_DELETE_WINDOW main_window_close ;# issue 1720: see main_window_close
   } else {
     wm protocol $rootwin WM_DELETE_WINDOW {
-      if {[campaign_close_ask [wm protocol . WM_DELETE_WINDOW]]} {
+      if {![quit_second_press] && [campaign_close_ask [wm protocol . WM_DELETE_WINDOW]]} { ;# issue 2051
        set old  [xschem get current_win_path]
        save_ctx $old
        restore_ctx .drw

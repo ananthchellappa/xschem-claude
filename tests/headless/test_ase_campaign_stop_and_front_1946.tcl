@@ -795,6 +795,16 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
                          [expr {[catch {ase::campaign_under_way} u] ? {?} : $u}]]
     return cancel
   }
+  ## issue 2050: with another tab open the main window's close button asks as Ctrl-w does,
+  ## with `Ask Save`; this stand-in notes that question the same way and answers Cancel. Its
+  ## flag is the word `asksave` (the engine's box above writes 1), so that a row tells which of
+  ## the two boxes came
+  rename ::ask_save ::t_real_ask_save
+  proc ::ask_save {{ask {save file?}} {cancel 1}} {
+    lappend ::t_mb [list [expr {[string match {*has unsaved changes.*Save changes before closing?*} $ask] ? {asksave} : 0}] [t_index_stopline $::GRUN] \
+                         [expr {[catch {ase::campaign_under_way} u] ? {?} : $u}]]
+    return {}
+  }
   set ::t_mb {}
   t_open
   t_wr $SLOWF 2 ; catch {file delete $TALLY}
@@ -812,7 +822,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
  campaign is stopped and its index names the stopped point before the editor's own question\
  comes; Cancel there keeps xschem, the edit and its wire; the form says what happened" \
     [list $::t_pressed $::t_mb [winfo exists .] [xschem get modified] [expr {[xschem get wires] == $b5w}] [t_prog] [t_stat]] \
-    [list {0 0} [list [list 1 [list "# stopped while it ran (shown as not run): shard-0002"] {}]] 1 1 1 \
+    [list {0 0} [list [list asksave [list "# stopped while it ran (shown as not run): shard-0002"] {}]] 1 1 1 \
           "stopped after 1 of 4 — 0 failed, 1 stopped" {Status: Ready}]
 
   ## B6 (the repair pass): `Stop it and close` DURING Re-run Point, the same way. The
@@ -846,7 +856,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
  question comes, and Cancel keeps xschem" \
     [list $::t_pressed $b6v $::t_mb [lindex [t_cols $GRUN] 0] [winfo exists .]] \
     [list {{A point of a campaign is being run again.} 0 0} stopped \
-          [list [list 1 [list "# stopped while it ran (shown as not run): shard-0001 shard-0002"] {}]] \
+          [list [list asksave [list "# stopped while it ran (shown as not run): shard-0001 shard-0002"] {}]] \
           {shard-0001 - - -} 1]
   ## B6b (the closing pass): ...AND THE SESSION WINDOW SAYS IT, as after the form's own
   ## Stop of a campaign with no failed point: Ready on green, no line.
@@ -907,7 +917,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   check "B7 'Let it finish', the campaign ends by itself, and the close button pressed again:\
  no box, the editor's own question comes once (Cancel), xschem stays" \
     [list $::t_pressed $b7a [winfo exists .asecampquit] [llength $::t_mb] [lindex [lindex $::t_mb 0] 0] [winfo exists .]] \
-    [list {0 0} [list "2 of 2 done — 2 ran, 0 failed" 0] 0 1 1 1]
+    [list {0 0} [list "2 of 2 done — 2 ran, 0 failed" 0] 0 1 asksave 1]
   ## B8 (the closing pass): AT THE BOUND. The close does not wait for ever for what it
   ## stopped (here the wait is none at all, and the row holds the stack as a slow
   ## machine would): the close goes on with the campaign still under way, and the
@@ -934,9 +944,10 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
  the campaign still under way, and the index already names the stopped point; after Cancel\
  the campaign ends stopped, as ever" \
     [list $::t_pressed [lrange $b8q 0 1] [expr {[lindex $b8q 2] ne {}}] [t_prog] [winfo exists .]] \
-    [list 1 [list 1 [list "# stopped while it ran (shown as not run): shard-0002"]] 1 \
+    [list 1 [list asksave [list "# stopped while it ran (shown as not run): shard-0002"]] 1 \
           "stopped after 1 of 4 — 0 failed, 1 stopped" 1]
   rename ::tk_messageBox {} ; rename ::t_real_mb ::tk_messageBox
+  rename ::ask_save {} ; rename ::t_real_ask_save ::ask_save
   check "B4 nothing raised in the background" $::t_bg {}
 }
 

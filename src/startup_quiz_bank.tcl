@@ -1344,9 +1344,9 @@ startup_quiz::add close-in-block-asks-autosave-off {
   ok  false
   why {The close asks about every sheet above that this window left with unsaved edits,
        whatever the autosave setting says then, and Cancel keeps the window. The close
-       button of the last window asks with Ask Save (Yes, Cancel, No), as File > Quit
-       Xschem; a tab's close asks '<sheet>: UNSAVED data: want to exit?'. Before issue
-       1959 it asked only with the autosave on.}
+       button asks with Ask Save (Yes, Cancel, No): of the last window as File > Quit
+       Xschem, with another tab open as Ctrl+W. A tab's own Close tab asks '<sheet>:
+       UNSAVED data: want to exit?'. Before issue 1959 it asked only with the autosave on.}
   proof {[P_has src/save.c {int hierarchy_modified(void)}]
          && [P_body ::session_close_ask quit_xschem]
          && ![P_hasre src/save.c {if\(xctx->modified\) return 1;\s*if\(!tclgetboolvar\("autosave_backup"\)\) return 0;}]
@@ -4537,7 +4537,7 @@ startup_quiz::add quit-asks-first-closes-after {
        it when the closing starts, after a check that its file can be written. A sheet
        edited while a question was up is asked about too. (Issue 1978.)}
   proof {[P_proc ::quit_ask_all] && [P_proc ::quit_carry] && [P_proc ::hierarchy_ask]
-         && [P_order src/xschem.tcl {set plan [quit_ask_all]} {if {![quit_carry $plan]} return}]
+         && [P_order src/xschem.tcl {set plan [quit_ask_all]} {[quit_carry $plan]}]
          && ![P_body ::hierarchy_ask {xschem backup drop}]
          && ![P_body ::quit_ask_all {new_schematic destroy}]
          && [P_body ::quit_carry hierarchy_saves_can_write]
@@ -4614,8 +4614,8 @@ startup_quiz::add close-button-last-window-can-save {
        Ask Save for each sheet with unsaved edits, then Save State? for each unsaved
        session; Cancel at any of them leaves all as it was. Before issue 1997 that
        button brought a box with OK and Cancel that could not save, and its first
-       button dropped the edits. A tab's close button and File > Close schematic still
-       ask with that box.}
+       button dropped the edits. A tab's own Close tab and File > Close schematic
+       still ask with that box.}
   proof {[P_body ::session_close_ask quit_xschem] && [P_body ::session_close_ask close_ends]
          && [P_body ::main_window_close session_close_ask]
          && [P_body ::hierarchy_ask ask_save]
@@ -4631,8 +4631,7 @@ startup_quiz::add quit-asks-again-after-no {
        it. Each window's own count of its edits is noted beside each No and looked at
        again when the last question is answered, so an undo counts too, with the
        autosave on or off. Cancel at the second question keeps everything. Before issue
-       1998 the later edit went with the No. An ASE-L session answered No is not asked
-       about a second time.}
+       1998 the later edit went with the No. An ASE-L session is asked again as well.}
   proof {[P_has src/scheduler.c {!strcmp(argv[2], "edit_marks")}] && [P_proc ::hierarchy_edit_mark]
          && [P_body ::hierarchy_answer_stands hierarchy_edit_mark]
          && [P_body ::hierarchy_ask {dict set answers mark,$l}]
@@ -4657,6 +4656,93 @@ startup_quiz::add quit-asks-about-simulate-button-run {
          && [P_body ::ase::ui::lbl_runquit_text {started with the Simulate button}]
          && [P_body ::ase::ui::runquit_answer {kill_running_cmds $id -15}]
          && [P_body ::simulate_runs_under_way {lindex $terminal 0}]}
+}
+
+# Issues 2050, 2051 and 2053: the topic {Quit and the close button} is full with these.
+startup_quiz::add close-button-on-a-tab-asks-as-ctrl-w {
+  type mc  kind howto  topic {Quit and the close button}
+  q   {Two tabs are open and the tab in front has unsaved edits. You press the close
+       button of the window. What are you asked?}
+  a   {{Ask Save with Yes, Cancel and No, as Ctrl+W asks; Yes saves and then closes that tab}
+       {A box with OK and Cancel only, whose OK drops the edits of that tab}
+       {Ask Save for every tab, and then xschem ends}
+       {Nothing: the tab closes and its edits wait in the autosave file}}
+  ok  0
+  why {With another tab open the close button closes the tab in front and xschem stays.
+       It takes the road of Ctrl+W: Ask Save for each sheet of that tab with unsaved
+       edits; Yes saves and then the tab closes; Cancel, and a Yes whose save does not
+       happen, leave the tab. Before issue 2050 the box there had OK and Cancel only and
+       could not save. A tab's own Close tab and File > Close schematic still ask with
+       that box.}
+  proof {[P_body ::main_window_close close_schematic_window]
+         && [P_body ::close_schematic_window {hierarchy_close close}]
+         && [P_body ::hierarchy_close hierarchy_ask] && [P_body ::hierarchy_ask ask_save]}
+}
+startup_quiz::add quit-second-press-asks-again {
+  type tf  kind myth  topic {Quit and the close button}
+  q   {While the form Save State of a Quit is up, a second press of File > Quit Xschem
+       asks about every sheet and every session once more.}
+  ok  false
+  why {A Quit that is under way answers a second press, of File > Quit Xschem or of the
+       main window's close button, with its own form: the form or box of the first press
+       comes to the front with the keyboard, and nothing new is asked. Answer it and the
+       first Quit goes on. Before issue 2051 the second press asked everything again,
+       and its answers were carried out with the first press's form still up.}
+  proof {[P_proc ::quit_second_press] && [P_body ::quit_xschem quit_second_press]
+         && [P_body ::main_window_close quit_second_press]
+         && [P_body ::quit_xschem {incr ::quit_under_way -1}]}
+}
+startup_quiz::add ask-save-says-the-file-is-gone {
+  type mc  kind howto  topic {Quit and the close button}
+  q   {You edit a sheet whose file was removed from the disk after you opened it, and
+       press File > Quit Xschem. What does Ask Save tell you?}
+  a   {{That the file is no longer on the disk: Yes writes it anew, No leaves nothing of the sheet}
+       {Nothing more than for any sheet: it has unsaved changes}
+       {That the sheet can no longer be saved}
+       {It does not come up: a sheet with no file is not asked about}}
+  ok  0
+  why {No at that question leaves neither the saved file, nor the edits, nor the autosave
+       file, so the box says so before you answer; Yes writes the file anew. The same
+       paragraph comes at Ctrl+W and at the close button. A new sheet that never had a
+       file is asked about as before. (Issue 2053.)}
+  proof {[P_proc ::hierarchy_gone_words] && [P_body ::hierarchy_ask hierarchy_gone_words]
+         && [P_has src/scheduler.c {!strcmp(argv[2], "file_gone")}]
+         && [P_body ::hierarchy_gone_words {no longer on the disk}]}
+}
+# Issues 2052 and 2054, in a topic of their own.
+startup_quiz::add quit-asks-again-about-a-changed-session {
+  type tf  kind shipped  topic {Quit: runs and sessions}
+  q   {At File > Quit Xschem you answer No at Save State? for one ASE-L session and change
+       that session while the form Save State of another session is up. Quit asks about
+       the first session a second time.}
+  ok  true
+  why {What a session is at its No is noted, and when the last question is answered Quit
+       looks again: a session that changed since is asked about once more, and its box
+       says that it has changed since you answered No for it. Cancel there keeps
+       everything. A change that is taken back again is not asked about. Before issue
+       2052 the change went with the No.}
+  proof {[P_proc ::ase::ui::askclose_no_stands] && [P_body ::quit_ask_all askclose_no_stands]
+         && [P_body ::ase::ui::close_ask_each askclose_no]
+         && [P_body ::ase::ui::askclose_words {has changed since you answered No for it.}]}
+}
+startup_quiz::add stopped-simulate-run-leaves-a-line {
+  type mc  kind howto  topic {Quit: runs and sessions}
+  q   {A run started with the Simulate button is under way. At the close button you
+       choose Stop it and close, then Cancel at the next question, so xschem stays open.
+       Where does it say what stopped the run?}
+  a   {{In one line of the Command window, and of the action log, that names the sheet and the door}
+       {Nowhere: only the red Simulate button shows it}
+       {In the Simulation Log window of ASE-L}
+       {In a box that must be answered before the next question}}
+  ok  0
+  why {The line says that the simulation of that sheet, started with the Simulate button,
+       stopped: this run was ended with Stop it and close, at the close button. At File >
+       Quit Xschem it names that door. A run of ASE-L has the same words as the last line
+       of its Simulation Log window. Let it finish says nothing. (Issue 2054.)}
+  proof {[P_proc ::ase::ui::lbl_button_run_stopped]
+         && [P_body ::ase::ui::runquit_close_when_ended runquit_say_stopped]
+         && [P_body ::ase::ui::runquit_say_stopped {::ase::echo}]
+         && [string match {*Stop it and close, at the close button.} [ase::ui::lbl_button_run_stopped tb close]]}
 }
 
 # Issue 1963. A myth, so the answer is false.

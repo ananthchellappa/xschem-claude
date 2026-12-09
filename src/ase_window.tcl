@@ -941,6 +941,11 @@ proc ase::ui::askclose_words {key} {
   } else {
     set what "The simulation setup of $who"
   }
+  ## issue 2052: a session asked about a second time in one Quit (askclose_again)
+  variable askclose_again
+  if {[lsearch -exact $askclose_again $key] >= 0} {
+    return "$what has changed since you answered No for it.\n\nSave changes before closing?"
+  }
   return "$what has unsaved changes.\n\nSave changes before closing?"
 }
 proc ase::ui::ask_save_close {key} {
@@ -1059,8 +1064,28 @@ proc ase::ui::close_ask_pending {{skip {}}} {
   }
   return $out
 }
+## ISSUE 2052 -- A SESSION THAT CHANGED AFTER ITS No IS ASKED ABOUT AGAIN. A later
+## question of the same Quit can stand with the session windows free (the form
+## `Save State` of another session holds no grab), and a session answered No
+## and changed meanwhile went with its No. What the session is at its No is
+## noted here (askclose_no: its state as Save State would write it), and Quit
+## lets the No stand only while the session is still that
+## (ase::ui::askclose_no_stands, asked by quit_ask_all in xschem.tcl). A session
+## asked about a second time is named in askclose_again for the time of its
+## question, and its box says that it changed (ase::ui::askclose_words). A
+## session changed and changed back is what the No was given for: not asked.
+namespace eval ase::ui { variable askclose_no [dict create] ; variable askclose_again {} }
+proc ase::ui::askclose_mark {key} {
+  return [ase::state_serialize [ase::session_state $key]]
+}
+proc ase::ui::askclose_no_stands {key} {
+  variable askclose_no
+  if {![dict exists $askclose_no $key]} { return 0 }
+  return [expr {[dict get $askclose_no $key] eq [ase::ui::askclose_mark $key]}]
+}
 proc ase::ui::close_ask_each {{skip {}}} {
   variable wins
+  variable askclose_no
   foreach key [dict keys $wins] {
     if {![dict exists $wins $key]} { continue }
     if {[lsearch -exact $skip $key] >= 0} { continue }
@@ -1070,7 +1095,7 @@ proc ase::ui::close_ask_each {{skip {}}} {
     ## comes to the top by itself (ase::ui::ask_save_close).
     switch -- [ase::ui::ask_save_close $key] {
       yes     { if {![ase::ui::save_state_modal $key]} { return 0 } }
-      no      { }
+      no      { catch {dict set askclose_no $key [ase::ui::askclose_mark $key]} }
       default { return 0 }
     }
   }
@@ -30370,7 +30395,7 @@ proc ase::ui::lbl_runquit_text {runs {door {}}} {
   return "$head.\n\n[ase::ui::lbl_campquit_finish]: nothing is closed and $fin; $self.\n\n[ase::ui::lbl_campquit_close]:\
  $stop. $then"
 }
-namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {}} }
+namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {} button {}} }
 namespace eval ase::ui { variable stopby stop }   ;# issue 2014: the door ase::ui::do_stop stops for
 # 1: the close goes on (no run is under way, the answer was given, or there is
 # no window to ask in). 0: the box is up and the close waits for it; `door` is
@@ -30442,6 +30467,7 @@ proc ase::ui::runquit_answer {how} {
   ## File > Quit Xschem, or of the main window's close button: every door but
   ## File > Quit's own script, the close button on Quit's road included)
   set by [expr {$runquit(door) eq {quit_xschem} ? {quit} : {close}}]
+  set runquit(button) {}
   foreach r [ase::ui::runs_under_way] {
     lassign $r key id
     lappend runquit(stopped) $id
@@ -30451,6 +30477,8 @@ proc ase::ui::runquit_answer {how} {
       ## signal goes to the process of the id's open pipe, a child of this
       ## xschem that has not been reaped
       catch {kill_running_cmds $id -15}
+      ## issue 2054: noted for the line that names the door (ase::ui::runquit_say_stopped)
+      lappend runquit(button) [list $id [lindex $r 4] $by]
     } elseif {$key ne {}} {
       set stopby $by
       catch {ase::ui::do_stop $key}
@@ -30467,6 +30495,36 @@ proc ase::ui::runquit_answer {how} {
   after 20 [list ase::ui::runquit_close_when_ended $runquit(door) [clock milliseconds]]
   return close
 }
+## ISSUE 2054 -- A RUN OF THE Simulate BUTTON THAT THE BOX STOPPED LEAVES ONE LINE.
+## A run of ASE-L that `Stop it and close` ends has the door named in the last
+## line of its Simulation Log (issue 2014); a run of the editor's own Simulate
+## button has no such window, and nothing said what had stopped it: after a
+## Cancel at a later question xschem stayed open with the button red and no
+## word anywhere. Now each such run gets one line, in the Command window and
+## with it in the action log (ase::echo), in the words of the Simulation Log's
+## line (ase::ui::lbl_run_stopped_log) with the sheet's name. It is said when
+## the stopped run has ended, before the door is pressed again, so it stands
+## whatever the later questions are answered. Not said for a run that ended
+## well by itself before the signal reached it (exit code 0: it was not
+## stopped), nor for one that has not ended at the bound of the wait.
+proc ase::ui::lbl_button_run_stopped {cell by} {
+  set how [string trim [string map [list === {}] [ase::ui::lbl_run_stopped_log $by]]]
+  if {$cell eq {}} { return "A simulation started with the Simulate button $how." }
+  return "Simulation of “$cell” (started with the Simulate button) $how."
+}
+proc ase::ui::runquit_say_stopped {} {
+  variable runquit
+  set said 0
+  foreach b $runquit(button) {
+    lassign $b id cell by
+    if {[info exists ::execute(pipe,$id)]} { continue }
+    if {![info exists ::execute(exitcode,$id)] || $::execute(exitcode,$id) == 0} { continue }
+    catch {::ase::echo [ase::ui::lbl_button_run_stopped $cell $by]}
+    incr said
+  }
+  set runquit(button) {}
+  return $said
+}
 proc ase::ui::runquit_close_when_ended {door t0} {
   variable runquit
   if {[llength [ase::ui::runs_under_way]]
@@ -30474,6 +30532,7 @@ proc ase::ui::runquit_close_when_ended {door t0} {
     after 50 [list ase::ui::runquit_close_when_ended $door $t0]
     return 0
   }
+  catch {ase::ui::runquit_say_stopped}   ;# issue 2054
   set runquit(agreed) 1
   set rc [catch {uplevel #0 $door} r]
   ## still here: a later question of the close was answered Cancel
