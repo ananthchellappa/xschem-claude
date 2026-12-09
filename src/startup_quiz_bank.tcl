@@ -5096,6 +5096,8 @@ startup_quiz::add netlist-or-save-in-mid-move {
          && [P_has src/actions.c {int gave_up = door_gives_up_in_hand("Save", 1);}]
          && [P_has src/callback.c {%s given up, as Escape does}]
          && [P_bind key 110 0 canvas toolbar.netlist]}
+}
+
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).
 startup_quiz::add netlist-block-definition-left-out {
   type mc  kind howto  topic {Netlist names and notes}
