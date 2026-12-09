@@ -373,7 +373,8 @@ exit 0}]
             # --- B9: the fourth end of a press that ran no point: the netlist cannot be written
             # (the session's run directory read-only), pressed from inside the block. The trip
             # was made before the write failed: the window is on the bench. Pressed with the
-            # windows as B7 left them (the form above Campaign Results, as after a point that ran)
+            # windows as B7 left them (after a point that ran: Campaign Results above the form
+            # since issue 2087, the form above it before)
             set RD9 [file join $scratch mrun]
             set r [road 1]
             file attributes $RD9 -permissions 0555

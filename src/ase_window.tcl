@@ -24478,7 +24478,26 @@ proc ase::ui::do_netlist_recreate {key} {
   if {[ase::ui::camp_busy $key netlist] ne {}} { return {} }
   if {![ase::ui::route_design $key]} { return {} }
   if {[catch {ase::netlist [ase::session_state $key]} nl]} {
-    ase::ui::door_refused $key $nl
+    ## ISSUE 2089: PRESSED FROM INSIDE A BLOCK, THE TRIP CAN HAVE ENDED ABOVE BEFORE THE
+    ## NETLIST COULD NOT BE WRITTEN (ase::netlist, ::ase::left_above_failed): the
+    ## schematic window is on the bench, and the one line this door has in view
+    ## said the reason alone. The short form of the way-home words stands in front
+    ## of the reason there (the user's choice of 8 December 2026), as it does above
+    ## the table at `Re-run Point` and in the form's note at `Run Campaign`. The
+    ## Command window gets the reason as before (it holds the whole way-home
+    ## sentence already); the line and its record are one sentence, so the entry
+    ## that then works lifts it (ase::ui::door_done).
+    set home {}
+    catch {set home [ase::ui::left_above_failed_short]}
+    if {$home eq {}} {
+      ase::ui::door_refused $key $nl
+    } else {
+      catch {ase::ui::door_note $key "$home $nl"}
+      catch {::ase::echo $nl error}
+      catch {ase::ui::set_status $key fail}
+      ase::ui::door_refused $key "$home $nl" 1 1
+      catch {ase::ui::home_mark $key why $home $nl [ase::ui::home_here]}   ;# issue 2090
+    }
     return {}
   }
   catch {::ase::echo "ase: netlist written: $nl"}
@@ -31495,7 +31514,10 @@ proc ase::ui::camp_run {key} {
     ## `Re-run Point`; the line over the status bar keeps the reason alone
     catch {
       set home [ase::ui::left_above_failed_short]
-      if {$home ne {}} { $w.note configure -text "$home $nl" }
+      if {$home ne {}} {
+        $w.note configure -text "$home $nl"
+        ase::ui::home_mark $key note $home $nl [ase::ui::home_here]   ;# issue 2090
+      }
     }
     return [dict create status nonetlist ran 0 of 0]
   }
@@ -31525,12 +31547,22 @@ proc ase::ui::camp_run {key} {
   ## window, by ase::ui::route_design above), so Stop and the progress are in
   ## reach while the campaign runs (ase::ui::camp_front).
   catch {ase::ui::camp_front $key}
+  ## issue 2088: the run directory, noted before the run (the session can be
+  ## closed by the time the campaign has ended), for the other session windows
+  set rdir {}
+  catch {set rdir [ase::state_get $st rundir]}
   set res {}
   set rc [catch {ase::campaign_run [ase::ui::camp_sim $key] $st $nl \
             [list ase::ui::camp_step $key $st] $key} res]
   set dlg($key,camp,running) 0
   catch {ase::ui::camp_busy_lift}   ;# issue 1939: the refusals said meanwhile
   catch {ase::ui::campres_follow $key end}
+  ## ISSUE 2088: ...AND THE Campaign Results OF EVERY OTHER SESSION WINDOW ON THAT RUN
+  ## DIRECTORY IS PAINTED ANEW, as after `Re-run Point` (ase::ui::campres_others_repaint:
+  ## the table is the run directory's one index file, which this campaign has just
+  ## written). It kept the table and the count of the campaign before. However the
+  ## campaign ended (done, stopped, raised): the file is what it is now.
+  catch {ase::ui::campres_others_repaint $key $rdir}
   catch {ase::ui::campquit_drop}    ;# issue 1946: the box that asked says nothing true now
   ## ⚠ THE DIALOG MAY HAVE BEEN CLOSED WHILE THE CAMPAIGN RAN -- `camp_cancel`
   ## sets the stop flag and destroys the window, and the loop then finishes its
@@ -32000,13 +32032,23 @@ proc ase::ui::campres_default_xy {key {rows {}}} {
   return [list $x $y]
 }
 
-proc ase::ui::campaign_results {key} {
+proc ase::ui::campaign_results {key {inplace 0}} {
   variable wins; variable dlg
   if {![dict exists $wins $key]} { return }
   set rows [ase::ui::campres_rows $key]
   set cols [ase::stat_columns $rows]
-  set w [ase::ui::dialog_frame [dict get $wins $key].campres \
-           [ase::ui::lbl_campres_title]]
+  set w [dict get $wins $key].campres
+  if {$inplace && [winfo exists $w]} {
+    ## issue 2088: IN THE WINDOW THAT IS THERE. A window that shows no table yet
+    ## (`no campaign has run`) gets its table when a campaign has run
+    ## (ase::ui::campres_refresh). Made anew it came to the front with the
+    ## keyboard and was no longer minimized; so only what it holds is taken
+    ## out, and the table is built into the same toplevel: its place in the
+    ## stacking order, its state, its position and the keyboard are as before.
+    foreach c [winfo children $w] { catch {destroy $c} }
+  } else {
+    set w [ase::ui::dialog_frame $w [ase::ui::lbl_campres_title]]
+  }
   if {![llength $rows]} {
     label $w.none -text [ase::ui::lbl_campres_none] -anchor w -wraplength 420
     grid $w.none -row 0 -column 0 -columnspan 2 -sticky w -padx 12 -pady 12
@@ -32174,7 +32216,7 @@ proc ase::ui::campres_refresh {key} {
     set pos {}
     catch {regexp {[+-]-?[0-9]+[+-]-?[0-9]+$} [wm geometry $w] pos}
     set dlg($key,campres,building) 1
-    catch {ase::ui::campaign_results $key}
+    catch {ase::ui::campaign_results $key 1}   ;# issue 2088: in the window that is there
     unset -nocomplain dlg($key,campres,building)
     set w [ase::ui::campres_win $key]
     if {$w ne {} && $pos ne {}} { catch {wm geometry $w $pos} }
@@ -32853,8 +32895,121 @@ proc ase::ui::campres_others_repaint {key {dir {}}} {
     catch {set d [ase::state_get [ase::session_state $k] rundir]}
     if {$d eq {} || [file normalize $d] ne $dir} { continue }
     if {[ase::ui::campres_win $k] eq {}} { continue }
+    ## issue 2088: IN PLACE. A window that shows a table is painted where it
+    ## stands; one that shows no table yet gets it built into the window that
+    ## is there (ase::ui::campres_refresh, ase::ui::campaign_results with its
+    ## `inplace`): nothing is raised, given the keyboard or taken out of its
+    ## minimized state.
     catch {ase::ui::campres_refresh $k}
     incr n
+  }
+  return $n
+}
+# ISSUE 2090: THE WAY-HOME WORDS COME DOWN WHEN THE SCHEMATIC WINDOW IS NO LONGER ON THE
+# SHEET THEY NAME (the user's choice of 8 December 2026). The short form `the schematic
+# window is left on 'bench.sch', not back in 'x1'.` stands in front of a reason in
+# three places: above the table of Campaign Results (ase::ui::campres_home_front),
+# in the Campaign form's note (ase::ui::camp_run) and over the status bar at
+# Netlist > Recreate (ase::ui::do_netlist_recreate, issue 2089). It stood there
+# after the window had been taken back down by hand, until a point was clicked or
+# the line was written anew: nothing told the session window of the way down.
+#  * The mark, `homewas(<key>,<place>)` = {window number, sheet, words, reason}: the
+#    schematic window by its NUMBER (`xschem get window_number`: never used twice)
+#    and its sheet by the file's NAME, both read at the press, right after the
+#    trip (ase::ui::home_at, ase::ui::home_here). In this namespace's own array:
+#    no tab switch swaps it, and no window is asked by a path that may be gone.
+#  * The editor tells where it writes a window's title: set_modify()
+#    (src/actions.c) calls ase::ui::home_words_down. That is every way a window
+#    comes onto another sheet for the user: the way down, the way up, the way
+#    into a symbol, a sheet loaded into the window, and the tab or window that
+#    becomes current when another is closed. A mark whose window is on another
+#    sheet now, or is gone, loses its words: the line reads the reason alone, as
+#    if the trip had come home, and only when it still reads what was put there
+#    (the words and the reason, unchanged). Nothing else is touched: not the
+#    status word, not the keyboard, no window is raised, nothing is written to
+#    the session log.
+#  * A mark whose line was written anew meanwhile is spent when its window has
+#    left the sheet.
+namespace eval ase::ui { variable homewas ; array set homewas {} ; variable homeat ; array set homeat {} }
+# {number sheet} of the schematic window that is current now; {} {} where unknown
+proc ase::ui::home_here {} {
+  set n {} ; set s {}
+  catch {set n [xschem get window_number]}
+  catch {set s [xschem get schname]}
+  return [list $n $s]
+}
+# the press of `key` notes the window its trip has just left above
+proc ase::ui::home_at {key} {
+  variable homeat
+  set homeat($key) [ase::ui::home_here]
+}
+# `home` now stands in front of `rest` at `place` (campres, note, why) of the
+# session `key`; `here` {}: the window noted at the press (ase::ui::home_at)
+proc ase::ui::home_mark {key place home rest {here {}}} {
+  variable homewas
+  variable homeat
+  if {$here eq {} && [info exists homeat($key)]} { set here $homeat($key) }
+  unset -nocomplain homewas($key,$place)
+  if {$home eq {} || [lindex $here 0] eq {} || [lindex $here 1] eq {}} { return 0 }
+  set homewas($key,$place) [list [lindex $here 0] [lindex $here 1] $home $rest]
+  return 1
+}
+# Called by the editor where it writes a window's title (see above). How many lines
+# lost their words.
+#  * `xschem windows` names every window that is open with its number and the
+#    sheet it is on: a mark whose window is on its sheet stays (a reload of the
+#    same sheet, a switch to another tab, a way down in another window), a mark
+#    whose window is on another sheet or is gone loses its words. No window is
+#    asked by a path, so one that was closed is never read.
+#  * THE RECORDS LOSE THE WORDS TOO. A line over the status bar that stands UNDER
+#    another sentence is given back when that sentence is lifted
+#    (ase::ui::line_back asks the records `doorwas`, `statwas`, `keptwhy`): the
+#    text those records hold is rewritten as the reason alone, so what comes
+#    back after the window went down is the reason and never the words.
+proc ase::ui::home_words_down {} {
+  variable homewas
+  variable dlg
+  variable doorwas
+  variable statwas
+  variable keptwhy
+  if {![array size homewas]} { return 0 }
+  set on [dict create]
+  if {[catch {
+    foreach e [xschem windows] { dict set on [lindex $e 5] [lindex $e 4] }
+  }]} { return 0 }
+  set n 0
+  foreach id [array names homewas] {
+    lassign $homewas($id) wnum wsch home rest
+    if {[dict exists $on $wnum] && [dict get $on $wnum] eq $wsch} { continue }
+    unset homewas($id)
+    set i [string last , $id]
+    set key [string range $id 0 [expr {$i - 1}]]
+    set full "$home $rest"
+    switch -- [string range $id [expr {$i + 1}] end] {
+      campres {
+        set w [ase::ui::campres_win $key]
+        if {$w eq {} || ![winfo exists $w.run] || [$w.run cget -text] ne $full} { continue }
+        if {![info exists dlg($key,campres,said)] || $dlg($key,campres,said) ne $full} { continue }
+        if {[ase::ui::campres_say $key $rest]} { incr n }
+      }
+      note {
+        set w [ase::ui::camp_win $key]
+        if {$w eq {} || ![winfo exists $w.note] || [$w.note cget -text] ne $full} { continue }
+        $w.note configure -text $rest
+        incr n
+      }
+      why {
+        set did 0
+        if {[info exists doorwas($key)]} {
+          if {[lindex $doorwas($key) 0] eq $full} { lset doorwas($key) 0 $rest ; set did 1 }
+          if {[lindex $doorwas($key) 3] eq $full} { lset doorwas($key) 3 $rest ; set did 1 }
+        }
+        if {[info exists statwas($key)] && [lindex $statwas($key) 3] eq $full} { lset statwas($key) 3 $rest ; set did 1 }
+        if {[info exists keptwhy($key)] && [lindex $keptwhy($key) 5] eq $full} { lset keptwhy($key) 5 $rest ; set did 1 }
+        if {[ase::ui::status_why_up $key] eq $full} { ase::ui::status_why $key $rest ; set did 1 }
+        incr n $did
+      }
+    }
   }
   return $n
 }
@@ -32884,6 +33039,7 @@ proc ase::ui::campres_home_front {key home} {
   if {[lindex $dlg($key,campres,why) 0] ne $msg} { return 0 }
   set w [ase::ui::campres_win $key]
   if {$w eq {} || ![winfo exists $w.run] || [$w.run cget -text] ne $msg} { return 0 }
+  catch {ase::ui::home_mark $key campres $home $msg}   ;# issue 2090
   return [ase::ui::campres_say $key "$home $msg"]
 }
 # ISSUE 2018: ...AND THE LINE IS IN VIEW WHEN IT IS SAID. The press brings the Campaign
@@ -33024,7 +33180,7 @@ proc ase::ui::campres_rerun {key} {
         set hm $::ase::left_above_failed
         set ::ase::left_above_failed {}
       }
-      if {$hm ne {}} { set home [ase::ui::left_above_short $hm] }
+      if {$hm ne {}} { set home [ase::ui::left_above_short $hm] ; ase::ui::home_at $key }
     }
     ase::ui::campres_refused $key $nl
     catch {ase::ui::campres_home_front $key $home}
@@ -33059,7 +33215,7 @@ proc ase::ui::campres_rerun {key} {
   set home {}
   catch {
     set hm [ase::ui::camp_left_above_said $key 1]
-    if {$hm ne {}} { set home [ase::ui::left_above_short $hm] }
+    if {$hm ne {}} { set home [ase::ui::left_above_short $hm] ; ase::ui::home_at $key }
   }
   catch {ase::ui::campres_front $key}
   ## ISSUE 1985: the table is painted once the index says `-` for the point
@@ -33140,5 +33296,48 @@ proc ase::ui::campres_rerun {key} {
     return $res
   }
   ase::ui::campres_refresh $key
+  ## ISSUE 2087: AFTER A POINT THAT RAN, Campaign Results COMES BACK ABOVE THE FORM (the
+  ## user's choice of 8 December 2026). While the point ran the form was the upper
+  ## one where Campaign Results lies over its Stop (ase::ui::campres_front); no
+  ## Stop is live now, and the line above the table, which says how the point
+  ## ended, lay under the form until Campaign Results was clicked. At every end
+  ## of a point that ran: to its end, or stopped (ase::ui::campres_above_form).
+  catch {ase::ui::campres_above_form $key}
   return $res
+}
+# ISSUE 2087: Campaign Results PUT BACK ABOVE THE FORM, AND ABOVE NOTHING ELSE. A plain
+# raise brings a window in front of every window, so it is made only when that
+# moves nothing but the two:
+#  * the form is above Campaign Results and covers a part of it (side by side
+#    nothing is under the form, and nothing moves);
+#  * no window but the form and the session window lies above Campaign Results:
+#    a window the user brought in front while the point ran (the schematic
+#    window, to go on working) stays in front, with the pointer's place and the
+#    keyboard as they are; the form then still covers the line above the table
+#    until Campaign Results is clicked, as before this issue.
+# The keyboard stays where it is; a window that is not on the screen is left so.
+# 1 when it raised. (A raise just above the form, `raise <window> <form>`, would
+# serve the second case too; it is a restack relative to another window, which
+# no raise of ASE-L uses and not every window manager honours.)
+proc ase::ui::campres_above_form {key} {
+  variable wins
+  set w [ase::ui::campres_win $key]
+  set fw [ase::ui::camp_win $key]
+  if {$w eq {} || $fw eq {} || ![dict exists $wins $key]} { return 0 }
+  if {![winfo ismapped $w] || ![winfo ismapped $fw]} { return 0 }
+  set so {}
+  catch {set so [wm stackorder .]}
+  set i [lsearch -exact $so $w]
+  if {$i < 0 || [lsearch -exact $so $fw] < $i} { return 0 }
+  set ax0 [winfo rootx $fw] ; set ay0 [winfo rooty $fw]
+  set ax1 [expr {$ax0 + [winfo width $fw]}] ; set ay1 [expr {$ay0 + [winfo height $fw]}]
+  set bx0 [winfo rootx $w] ; set by0 [winfo rooty $w]
+  set bx1 [expr {$bx0 + [winfo width $w]}] ; set by1 [expr {$by0 + [winfo height $w]}]
+  if {!($ax0 < $bx1 && $bx0 < $ax1 && $ay0 < $by1 && $by0 < $ay1)} { return 0 }
+  set top [dict get $wins $key]
+  foreach o [lrange $so [expr {$i + 1}] end] {
+    if {$o ne $fw && $o ne $top} { return 0 }
+  }
+  catch {raise $w}
+  return 1
 }

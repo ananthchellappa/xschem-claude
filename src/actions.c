@@ -336,6 +336,20 @@ int set_modify(int mod)
       dbg(1, "modified=%d, schname=%s\n", xctx->modified, xctx->current_name);
       if(xctx->modified) tcleval("set_tab_names *");
       else tcleval("set_tab_names");
+      /* ISSUE 2090: THE EDITOR TELLS ASE-L THAT A WINDOW'S TITLE WAS WRITTEN. A session window of
+       * ASE-L can say, in front of a reason, on which sheet a trip of its netlist left a schematic
+       * window (`the schematic window is left on 'bench.sch', not back in 'x1'.`); the words stood
+       * on after that window had left the sheet. Every way a window comes onto another sheet for
+       * the user writes its title here: the way down, the way up, the way into a symbol, a sheet
+       * loaded into the window, and the tab or window that becomes current when another is closed.
+       * ase::ui::home_words_down (src/ase_window.tcl) then asks `xschem windows` on which sheet
+       * the window of each mark is now, and takes the words down where it is on another sheet or
+       * gone. The guards are this block's own: a display; a title that is written (a walk that
+       * goes down quietly, the netlister's walk and a way down that was refused write none for
+       * another sheet). The proc is there at every start and returns at its first test while no
+       * such words stand; under `catch`, so one that raises breaks nothing; it writes nothing to
+       * the session log and changes nothing of a sheet. */
+      tcleval("if {[info procs ::ase::ui::home_words_down] ne {}} {catch {ase::ui::home_words_down}}");
     }
   }
   if(!held) xctx->prev_set_modify = xctx->modified;

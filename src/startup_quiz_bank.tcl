@@ -4871,6 +4871,69 @@ startup_quiz::add rerun-point-no-start-names-the-bench {
          && [P_body ::ase::ui::campres_rerun {after idle [list catch [list ase::ui::campres_home_front $key $home]]}]
          && [P_body ::ase::ui::campres_home_front {ase::ui::campres_say}]}
 }
+startup_quiz::add campres-above-form-after-point {
+  type mc  kind howto  topic {Campaign Results}
+  q   {You press Re-run Point in Campaign Results while the Campaign form is open, and the
+       two windows overlap. Which of them is in front where they overlap?}
+  a   {{The form while the point runs, to keep its Stop in reach; Campaign Results once the point has ended}
+       {The form, until you click Campaign Results}
+       {Campaign Results, also over the Stop of a point that is running}
+       {Neither: the schematic window covers both}}
+  ok  0
+  why {While the point runs the form is in front where Campaign Results would lie over
+       its Stop, so that Stop is in reach. When the point has ended (run to its end, or
+       stopped) no Stop is live any more, and Campaign Results comes back above the form:
+       the line above the table says how the point ended. A window you brought in front
+       meanwhile stays in front, and a click on the form brings the form back.}
+  proof {[P_proc ::ase::ui::campres_above_form]
+         && [P_bodyre ::ase::ui::campres_rerun {ase::ui::campres_refresh \$key\s+(##[^\n]*\s+)*catch \{ase::ui::campres_above_form \$key\}\s+return \$res\s*$}]}
+}
+startup_quiz::add campaign-paints-other-windows {
+  type tf  kind myth  topic {Campaign Results}
+  q   {Two ASE-L session windows share one run directory, each with Campaign Results open.
+       After Run Campaign in one of them, the other goes on showing the table of the
+       campaign before until you close Campaign Results and open it again.}
+  ok  false
+  why {The table is the run directory's one file. When a campaign has ended, every
+       session window on that run directory paints its Campaign Results anew, as after
+       Re-run Point, where it stands: nothing is raised, and a minimized one stays
+       minimized. A session window on another run directory keeps its own table. One
+       that showed no table yet gets it in the window that is there.}
+  proof {[P_proc ::ase::ui::campres_others_repaint]
+         && [P_body ::ase::ui::camp_run {catch {ase::ui::campres_others_repaint $key $rdir}}]}
+}
+startup_quiz::add way-home-words-come-down {
+  type tf  kind shipped  topic {Campaign Results}
+  q   {After a Re-run Point from inside a block, the line above the table can start with
+       the words that the schematic window was left on the bench. When you take the window
+       back down into the block, those words come down and the reason stays.}
+  ok  true
+  why {The words say where the window is, so they go when it is no longer there: at a
+       way down, a way up, the way into a symbol, another sheet opened in that window,
+       or when that window is closed. The reason stays until a point is clicked or its
+       cause is cured. The same holds for the Campaign form's note after Run Campaign and
+       for the line over the status bar after Netlist > Recreate.}
+  proof {[P_proc ::ase::ui::home_words_down]
+         && [P_has src/actions.c {ase::ui::home_words_down}]
+         && [P_body ::ase::ui::campres_home_front {ase::ui::home_mark $key campres $home $msg}]}
+}
+startup_quiz::add recreate-in-block-names-the-bench {
+  type mc  kind howto  topic {ASE-L from inside a block}
+  q   {You pick Netlist > Recreate from inside a block. The bench above has unsaved edits,
+       its autosave file cannot be written, and the run directory is read-only. What does
+       the line over the status bar of the session window say?}
+  a   {{Where the schematic window was left (on the bench), then why no netlist was written}
+       {Only why no netlist was written}
+       {Nothing; a box asks you to save the bench first}
+       {That the netlist was written without the block}}
+  ok  0
+  why {The trip for the netlist ended on the bench, and that door has one line in view. It
+       starts with the short way-home words (File > Save first, where the window is) and
+       then gives the reason with its cure. The Command window has the whole sentence.
+       Recreate pressed again once the run directory can be written takes the line down.}
+  proof {[P_body ::ase::ui::do_netlist_recreate {ase::ui::left_above_failed_short}]
+         && [P_body ::ase::ui::do_netlist_recreate {ase::ui::door_refused $key "$home $nl" 1 1}]}
+}
 startup_quiz::add rerun-point-keeps-rows-after-new-measurement {
   type tf  kind shipped  topic {Measurements}
   q   {After a campaign has run you add a measurement, select one row of Campaign Results
