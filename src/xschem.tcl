@@ -6245,6 +6245,76 @@ proc sim_cmd {cmd} {
   return [subst $cmd]
 }
 
+# issue 2061: Simulate with a command that opens a terminal (`$terminal -e {ngspice ...}`, the
+# first simulator of the list as it ships) on a machine where the terminal program is not
+# installed. It started nothing and said, in a box with no title, `Can not execute 'xterm -e
+# {...}': ensure it is available on the system`, which names no way on. Asked by `simulate`
+# before it starts anything: `template` is the simulator's command as the setting writes it,
+# `cmd` the command about to be started. Answers 1, having said it in a box with a title (on
+# the standard error where there is no display), only when the setting's command begins with
+# `$terminal`, the terminal setting's first word is a plain name, and no file of that name
+# can be executed: on no folder of PATH, or, for a name with a folder in it, not there. Every
+# other command, and every other failure to start, goes on to `execute` and its own words, as
+# before. A first word with a `$` or a `[` in it (`set terminal {$env(MYTERM)}`) is worked
+# out only when the command is started: it names no file here and goes on to `execute`.
+# PATH is read anew at every press (auto_execok remembers a program it did not find, and
+# remembers it by its name whatever folder it was asked from: it is not used here), so a
+# press after the program was installed starts the run. The look is made from the folder the
+# command is started in, the netlist folder (`./myterm` there, a `.` in PATH), without going
+# there. The box says what was found: nothing
+# on PATH; no such file; a file that is there and cannot be executed (and then it does not
+# say to install it).
+proc simulate_no_terminal {template cmd} {
+  global has_x terminal netlist_dir
+  if {$::tcl_platform(platform) ne {unix}} { return 0 }
+  if {![regexp {^\s*\$(terminal\M|\{terminal\}|::terminal\M|\{::terminal\})} $template]} { return 0 }
+  if {[catch {lindex $cmd 0} prog] || $prog eq {}} { return 0 }
+  # the program is the first word of the terminal setting (an empty setting names none)
+  if {![info exists terminal] || [catch {lindex $terminal 0} named] || $named ne $prog} { return 0 }
+  if {[regexp {[$\[]} $prog]} { return 0 }
+  # `simulate` starts the command from the netlist folder: a name with a folder, and a folder
+  # of PATH, that do not begin at the root are looked for from there. Nothing here changes
+  # the folder xschem works in.
+  set from [pwd]
+  if {[info exists netlist_dir] && $netlist_dir ne {}} { set from [file join [pwd] $netlist_dir] }
+  set there {}   ;# a file of that name that is there and cannot be executed
+  if {[string first / $prog] >= 0} {
+    set f [file join $from $prog]
+    if {[file executable $f] && ![file isdirectory $f]} { return 0 }
+    if {[file exists $f]} { set there $prog }
+    set what [expr {$there ne {} ? {is there and cannot be executed} : {is not there}}]
+    set short $what
+  } else {
+    set path {} ; catch {set path $::env(PATH)}
+    foreach d [split $path :] {
+      if {$d eq {}} { set d . }
+      set f [file join $from $d $prog]
+      if {[file executable $f] && ![file isdirectory $f]} { return 0 }
+      if {$there eq {} && [file isfile $f]} { set there $f }
+    }
+    if {$there ne {}} {
+      set what "is there ($there) and cannot be executed" ; set short {is there and cannot be executed}
+    } else {
+      set what {was not found in any folder of PATH} ; set short {was not found}
+    }
+  }
+  # to install it is a way on only where nothing of that name was found on PATH
+  set install [expr {$there eq {} && [string first / $prog] < 0 ? " or install '$prog'," : {}}]
+  set say "Simulate started nothing: the simulator's command opens a terminal, and the\
+terminal program '$prog' $what.\n\nChoose another simulator in Simulation >\
+Configure simulators and tools (one whose command does not begin with \$terminal),$install\
+or name the terminal program you have with `set terminal` in your xschemrc."
+  puts stderr $say
+  # the session log holds a comment for the press, not the button's own words (the menus'
+  # wrapper adds no line once one is written): nothing was started
+  catch {xschem log_action -noecho "# Simulate started nothing: the terminal program '$prog' $short"}
+  if {[info exists has_x]} {
+    tk_messageBox -title {Simulate: no terminal program} -message $say -icon error \
+        -parent [xschem get topwindow] -type ok
+  }
+  return 1
+}
+
 # wrapper to proc simulate, if called from button.
 proc simulate_from_button {{callback {}}} {
    global simulate_bg
@@ -6324,6 +6394,8 @@ proc simulate {{callback {}}} {
     set compose [sim_compose_cmd $tool $sim($tool,$def,cmd) $cmd]
     set cmd [dict get $compose cmd]
     sim_compose_report $compose
+    ## issue 2061: the command opens a terminal and the terminal program is not there
+    if {[simulate_no_terminal $sim($tool,$def,cmd) $cmd]} { return -1 }
 
     # window interface       tabbed interface
     # -----------------------------------------
@@ -22726,8 +22798,10 @@ proc build_widgets { {topwin {} } } {
      -command {xschem set en_pin_select $en_pin_select}
   $topwin.menubar.option add checkbutton -label "Enable infix-interface" -variable infix_interface \
      -selectcolor $selectcolor
+  ## issue 2059: no key text. The entry was built showing Shift-L, and Shift+L inserts a line
+  ## (the key of Tools > `Insert line`); no key of the table as it ships toggles this setting.
   $topwin.menubar.option add checkbutton -label "Enable orthogonal wiring" -variable orthogonal_wiring \
-     -selectcolor $selectcolor  -accelerator Shift-L \
+     -selectcolor $selectcolor \
      -command {
        # Route through toggle_orthogonal_wiring_cmd: applies the manhattan_lines + rubber
        # redraw side effects AND self-logs the ABSOLUTE resolved state (atom 16 / 0062 tail).
@@ -23271,7 +23345,9 @@ proc build_widgets { {topwin {} } } {
   $topwin.menubar.tools add command -label "Insert snap wire" -command "xschem snap_wire" -accelerator Shift+W
   $topwin.menubar.tools add command -label "Insert line" -command "xschem line gui" -accelerator Shift+L
   $topwin.menubar.tools add command -label "Insert rect" -command "xschem rect" -accelerator R
-  $topwin.menubar.tools add command -label "Insert polygon" -command "xschem polygon" -accelerator P
+  ## issue 2059: Shift+P, the key of the table as it ships (it showed P, the key of Symbol >
+  ## `Place symbol pin`)
+  $topwin.menubar.tools add command -label "Insert polygon" -command "xschem polygon" -accelerator Shift+P
   $topwin.menubar.tools add command -label "Insert arc" -command "xschem arc" -accelerator Shift+C
   $topwin.menubar.tools add command -label "Insert circle" -command "xschem circle" -accelerator Ctrl+Shift+C
   $topwin.menubar.tools add command -label "Insert JPG/PNG/SVG image" -command "xschem add_image"

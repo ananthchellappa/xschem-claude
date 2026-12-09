@@ -1319,6 +1319,46 @@ void devlim_clamp(int i, const char *new_prop, const char *old_prop)
   my_free(_ALLOC_ID_, &model);
 }
 
+/* issue 2062: is <val> a value the limits would not take for <tok> of instance <i>: no number,
+ * for a token the limits keep a count (devlim::not_taken, src/property_form.tcl)? Asked by
+ * `xschem setprop instance` before it pushes an undo step or writes anything. Answers 1 with
+ * the sentence in *why (the caller frees it), 0 when the value is taken or corrected as
+ * before; no provider registered: 0. Reads only. */
+int devlim_not_taken(int i, const char *tok, const char *val, char **why)
+{
+  char *cell = NULL, *model = NULL, *new_prop = NULL, *dot;
+  const char *base, *res;
+  int not_taken = 0;
+  if(!tcleval("info procs ::devlim::not_taken")[0]) return 0;
+  if(!xctx->inst[i].name || xctx->inst[i].ptr < 0) return 0;
+  base = strrchr(xctx->inst[i].name, '/');
+  my_strdup2(_ALLOC_ID_, &cell, base ? base + 1 : xctx->inst[i].name);
+  dot = strstr(cell, ".sym");
+  if(dot && !dot[4]) *dot = '\0';
+  my_strdup2(_ALLOC_ID_, &model, get_tok_value(xctx->inst[i].prop_ptr, "model", 0));
+  if(!model[0])
+    my_strdup2(_ALLOC_ID_, &model, get_tok_value(xctx->sym[xctx->inst[i].ptr].templ, "model", 0));
+  my_strdup2(_ALLOC_ID_, &new_prop, subst_token(xctx->inst[i].prop_ptr, tok, val));
+  tclsetvar("devlim::a_inst", xctx->inst[i].instname ? xctx->inst[i].instname : "");
+  tclsetvar("devlim::a_cell", cell);
+  tclsetvar("devlim::a_model", model);
+  tclsetvar("devlim::a_old", xctx->inst[i].prop_ptr ? xctx->inst[i].prop_ptr : "");
+  tclsetvar("devlim::a_new", new_prop);
+  tclsetvar("devlim::a_tok", tok);
+  /* a rule that fails must not stop the command: an error here is "taken" */
+  res = tcleval("if {[catch {devlim::not_taken $devlim::a_inst $devlim::a_cell $devlim::a_model"
+                " $devlim::a_old $devlim::a_new $devlim::a_tok} devlim::a_why]} {set devlim::a_why {}}"
+                " ; set devlim::a_why");
+  if(res && res[0]) {
+    my_strdup2(_ALLOC_ID_, why, res);
+    not_taken = 1;
+  }
+  my_free(_ALLOC_ID_, &cell);
+  my_free(_ALLOC_ID_, &model);
+  my_free(_ALLOC_ID_, &new_prop);
+  return not_taken;
+}
+
 static int apply_symbol_prop(const char *new_prop, const char *old_prop,
                              int displayed_inst, const char *scope, int keep_name)
 {

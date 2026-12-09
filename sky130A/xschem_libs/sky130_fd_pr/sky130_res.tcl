@@ -32,9 +32,9 @@
 # with its model name prefixed `ns_not_expanded__`, which no model file defines, under a
 # comment line giving the reason, so the simulator stops on that line; the reason also
 # goes to stderr. That is an ns that is not a whole number >= 1 in plain decimal (a
-# parameter name, an expression, 2.5): the property form and `xschem setprop` correct
-# such a value when it is entered (sky130_res_limits below), so this is what a hand-edited
-# sheet gets.
+# parameter name, an expression, 2.5): the property form corrects such a value when it is
+# entered, and `xschem setprop` corrects a number and refuses anything else
+# (sky130_res_limits below), so this is what a hand-edited sheet gets.
 #
 # A BUSSED instance (R1[3:0]) arrives as xschem hands every bussed instance on: the name
 # as a comma list (R1[3],R1[2],R1[1],R1[0]) and each pin as `?1 <net>[,<net>...]`, which

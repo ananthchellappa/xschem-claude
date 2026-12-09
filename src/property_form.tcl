@@ -2473,3 +2473,39 @@ proc devlim::clamp_edit {inst cell model old new prop} {
   if {$out eq $prop} { return {} }
   return $out
 }
+# issue 2062: is the value an edit <old> -> <new> gives <tok> one the limits would not take:
+# no number at all (a stray brace, `ns=3}`; a word) for a token the limits keep a COUNT? The
+# limits put such a value back to what the token held, or to the rule's minimum where it held
+# nothing (devlim::corrections). `xschem setprop instance` answered the instance's name all
+# the same, and a script could not tell. Asked by that command BEFORE it writes anything.
+# Answers the sentence the command raises, or {} when the value is taken as typed. A NUMBER
+# the limits correct (2.5 to 3, a width below the minimum, with or without a unit) is not
+# asked about here: it is corrected and said as before (clamp_edit). Only a rule of the kind
+# `count` corrects what is no number, and a number is what devlim::corrections reads as one
+# there. Says nothing and sets nothing.
+proc devlim::not_taken {inst cell model old new tok} {
+  set was [xschem get_tok $old $tok]
+  set typed [xschem get_tok $new $tok]
+  set t [string trim $typed]
+  if {$typed eq $was || $t eq {}} { return {} }
+  # a number is what devlim::corrections can read as one: it cannot round inf, nan or a
+  # number too large to hold, and puts those back as it does a word
+  if {[regexp {^\+?0*[0-9]+$} $t] || ([string is double -strict $t] && ![catch {expr {round($t)}}])} { return {} }
+  set d [devlim::spec $cell $model]
+  if {![llength $d]} { return {} }
+  set count 0
+  foreach rule [dict get $d rules] {
+    if {[lindex $rule 0] eq $tok && [lindex $rule 4] eq {count}} { set count 1 }
+  }
+  if {!$count} { return {} }
+  lassign [devlim::corrections $inst $cell $model $old $new $new] out fixes
+  foreach fix $fixes {
+    lassign $fix f v msg
+    if {$f ne $tok || $msg eq {}} continue
+    # the rule's own words up to what it would have set
+    regsub {; [^;]*$} $msg {} why
+    set still [expr {$was eq {} ? "$tok is still not set" : "$tok is still $was"}]
+    return "xschem setprop: the value was not taken. $why. $still and nothing was changed"
+  }
+  return {}
+}

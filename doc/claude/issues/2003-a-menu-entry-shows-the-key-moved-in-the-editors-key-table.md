@@ -130,9 +130,11 @@ that very label (Tools > `Insert line`, row `tools.insert_line`).
    card's other option, `keys`, was not chosen).
 5. The Command palette's key column: follow it too?
 6. Tools > `Insert polygon` shows `P` in the stock form, and the key is Shift+P: correct the
-   text in the stock form as well?
+   text in the stock form as well? (Answered and built: issue 2059; the entry shows `Shift+P`.)
 7. Options > `Enable orthogonal wiring` shows `Shift-L` in the stock form and in the user's,
    and Shift+L inserts a line (older, untrue): take the text away, or give the entry a key.
+   (Answered and built: issue 2059; the text is gone. What this file says above about the two
+   texts is the state before that.)
 
 ## Suite
 

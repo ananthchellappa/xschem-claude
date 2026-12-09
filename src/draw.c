@@ -143,6 +143,15 @@ void print_image()
     }
     else return;
   }
+  /* issue 2060: the look before the write (export_refused, src/action_registry.tcl). A folder
+   * that is not there or cannot be written wrote nothing and said nothing; it is said now, in
+   * the words of the Selection entries and of `SVG Export`, and nothing is drawn. The
+   * destination is forgotten as after every print, so the next press asks for a file. */
+  if(tcleval("info procs ::export_refused")[0] &&
+     tcl_call("export_refused", xctx->plotfile, NULL, NULL)[0] == '1') {
+    my_strncpy(xctx->plotfile, "", S(xctx->plotfile));
+    return;
+  }
   save_draw_grid = tclgetboolvar("draw_grid");
   tclsetvar("draw_grid", "0");
   save_draw_window = xctx->draw_window;

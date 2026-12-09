@@ -271,6 +271,37 @@ proc export_not_written {file} {
   return $say
 }
 
+# issue 2060: the look before the write, for File > Image export > `PNG Export` and `PDF/PS
+# Export` (the engine's print_image() and ps_draw() ask this once they have their file, so
+# the print keys, `Hierarchical PDF/PS Export` and the typed `xschem print png|pdf|ps ...`
+# ask it too). A picture is written into its file: a file that is there is asked about
+# itself, the folder for a new name (export_selection's rule). `folder` 1, a PDF or a
+# PostScript file: it is put in place by a rename, which asks the folder alone, whatever the
+# file's own permissions are. Answers 1 when nothing can be written: it is then said with
+# export_not_written's two sentences (on the standard error too where there is no display)
+# and the engine writes nothing.
+proc export_refused {file {folder 0}} {
+  set dir [file dirname [file normalize $file]]
+  set nodir [expr {![file isdirectory $dir] || ![file writable $dir]}]
+  # a name that is a folder takes no export: a picture wrote nothing there without a word, a
+  # PDF or PostScript file was put inside that folder under a temporary name
+  if {![file isdirectory $file]} {
+    if {$folder || ![file exists $file]} {
+      if {!$nodir} { return 0 }
+    } elseif {[file writable $file]} {
+      return 0
+    }
+  }
+  set say [export_not_written $file]
+  if {![llength [info commands winfo]]} { puts stderr $say }
+  # the session log holds a comment for it, in place of the pick's or the typed line's own
+  # words (menu_action_logged, ciw_log_outcome and the menus' wrapper add no line once one is
+  # written): nothing was exported, and those words given again from the log would ask for a
+  # file, or write one
+  catch {xschem log_action -noecho "# nothing was written: export to [string map [list \n { }] $file]"}
+  return 1
+}
+
 # --- issue 1981: the key a menu entry shows is the key the form has for it -----
 # The accelerator beside a menu entry is a static string (actions.csv's `accel` column for the
 # File menu, `-accelerator` in xschem.tcl for the others). A form that gives a key another job
@@ -506,16 +537,17 @@ proc menukeys::engine_for {was k job eng} {
     return [menukeys::engine_key $mine $eng 0]
   }
   # the shown key has the action it had. An entry whose text does not name the key of its job
-  # as the table spells it (Tools > `Insert polygon` shows P; the table has Shift+P) follows
-  # the keys of its job.
+  # as the table spells it (Tools > `Insert polygon` showed P until issue 2059; the table has
+  # Shift+P) follows the keys of its job.
   if {$mine eq $a0 || [menukeys::keys_of $mine $stock] eq [menukeys::keys_of $mine $now]} { return $was }
   return [menukeys::engine_key $mine $eng 0]
 }
 
 # The action of the engine's table that is an entry's own. The action its shown key `k` has in
 # the table as it ships; but the entry's job (menukeys::job_of) where the table has, or
-# shipped with, a key for that job: the text of such an entry names another job's key (Tools >
-# `Insert polygon`). A job the table holds no key for is no guide: the action table names
+# shipped with, a key for that job: the text of such an entry names another job's key (as
+# Tools > `Insert polygon` did until issue 2059). A job the table holds no key for is no
+# guide: the action table names
 # many menu entries by an id of their own (`edit.rotate_in_place_selected_objects`), and the
 # key's action is the engine's (`edit.rotate_in_place`).
 proc menukeys::action_of {k job eng} {
@@ -529,9 +561,10 @@ proc menukeys::action_of {k job eng} {
 # Is the key `k` that an entry shows another entry's: the menus do not know this entry's job,
 # and they know that another entry showing the same key does the job the key has in the table
 # as it ships (`owned`, noted by menukeys::owners). Options > `Enable orthogonal wiring`
-# shows Shift-L, the key of Tools > `Insert line`: the follower leaves such an entry as it was
-# built and does not put Insert line's new key beside it. An entry whose job is known follows
-# its job (Tools > `Insert polygon` shows P, the key of Symbol > `Place symbol pin`).
+# showed Shift-L, the key of Tools > `Insert line`, until issue 2059 took the text away: the
+# follower leaves such an entry as it was built and does not put Insert line's new key beside
+# it. An entry whose job is known follows its job (as Tools > `Insert polygon` did while it
+# showed P, the key of Symbol > `Place symbol pin`).
 proc menukeys::not_its_key {k job eng} {
   if {$job ne {} || $k eq {} || ![dict exists $eng owned]} { return 0 }
   return [dict exists [dict get $eng owned] $k]

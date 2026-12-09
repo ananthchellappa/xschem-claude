@@ -2581,6 +2581,17 @@ int ps_draw(int what, int fullzoom, int eps)
      }
      else return 0;
    }
+   /* issue 2060: the look before the write (export_refused, src/action_registry.tcl): a PDF
+    * or PostScript file is put in place by a rename (convert_to_pdf), which a folder that is
+    * not there or cannot be written refuses, and nothing said so. It is said now, nothing is
+    * written (no temporary file either), and the answer is 0, the answer a cancelled file
+    * dialog gives above: hier_psprint() stops at its prolog. With no name (no display, no
+    * --plotfile) the engine's own plot.pdf is written in the folder xschem runs in, as before. */
+   if(xctx->plotfile[0] && tcleval("info procs ::export_refused")[0] &&
+      tcl_call("export_refused", xctx->plotfile, NULL, "1")[0] == '1') {
+     my_strncpy(xctx->plotfile, "", S(xctx->plotfile));
+     return 0;
+   }
  }
  create_ps(&psfile, what, fullzoom, eps);
  /* Issue 1706, the open_tmpfile() callers: the prolog could not open its temporary file

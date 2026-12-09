@@ -388,13 +388,16 @@ xschem instance [symf res_high_po_0p69] 0 0 0 0 $P10
 set ::devlim::last {}
 xschem setprop instance R1 ns 2.5
 set sp1 [list [xschem getprop instance 0 ns] $::devlim::last]
-xschem setprop instance R1 ns NSEG
+# issue 2062: a parameter name is not taken, and the command says so (it answered the
+# instance's name over a count it had left as it was)
+set sp2rc [catch {xschem setprop instance R1 ns NSEG} sp2say]
 set sp2 [xschem getprop instance 0 ns]
 set ::devlim::last {}
 xschem setprop instance R1 ns 12
-check {RS16b xschem setprop goes through the rule: ns 2.5 is stored as 3 with the sentence, a parameter name goes back to 3, and 12 is stored as typed with nothing said} \
-  [list $sp1 $sp2 [xschem getprop instance 0 ns] $::devlim::last] \
-  [list [list 3 [list {R1 (res_high_po_0p69): ns=2.5 must be a whole number >= 1; ns set to 3}]] 3 12 {}]
+check {RS16b xschem setprop goes through the rule: ns 2.5 is stored as 3 with the sentence, a parameter name is not taken (the command raises its sentence and ns stays 3), and 12 is stored as typed with nothing said} \
+  [list $sp1 $sp2rc $sp2say $sp2 [xschem getprop instance 0 ns] $::devlim::last] \
+  [list [list 3 [list {R1 (res_high_po_0p69): ns=2.5 must be a whole number >= 1; ns set to 3}]] 1 \
+        {xschem setprop: the value was not taken. R1 (res_high_po_0p69): ns=NSEG must be a whole number >= 1. ns is still 3 and nothing was changed} 3 12 {}]
 
 # RS17 -- a bussed instance on a real sheet
 set labsym [file join $repo xschem_library devices lab_pin.sym]

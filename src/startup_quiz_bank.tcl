@@ -6178,6 +6178,75 @@ startup_quiz::add ase-save-device-current-spelling {
          && [P_body ase::output_card_sources {[ase::output_card_spelling [ase::output_signal $ex]] plain}]}
 }
 
+# ---------------------------------------------------------------------- Menu key texts
+# Issue 2059.
+startup_quiz::add menu-polygon-key {
+  type mc  kind howto  topic {Menu key texts}
+  q   {Which key starts a polygon, as Tools > Insert polygon does?}
+  a   {{Shift+P} {P} {Ctrl+P} {Shift+L}}
+  ok  0
+  why {Shift+P, and the menu entry says so. P places a symbol pin, Ctrl+P a schematic input
+       port, and Shift+L inserts a line. Options > Enable orthogonal wiring shows no key: no
+       key toggles it in the key table as it ships.}
+  proof {[P_bind key 80 0 canvas tools.insert_polygon] && [P_bind key 112 0 canvas sym.place_symbol_pin]
+         && [P_bind key 76 0 canvas tools.insert_line]
+         && [P_has src/xschem.tcl {-label "Insert polygon" -command "xschem polygon" -accelerator Shift+P}]
+         && [P_has src/xschem.tcl {-command "xschem net_label 2" -accelerator Ctrl+P}]
+         && ![P_has src/xschem.tcl {-accelerator Shift-L}]}
+}
+# Issue 2060.
+startup_quiz::add export-no-folder-said {
+  type tf  kind myth  topic {Image export}
+  q   {File > Image export > PNG Export with a name in a folder that does not exist makes
+       the folder and writes the picture there.}
+  ok  false
+  why {No export makes a folder. PNG Export, PDF/PS Export and SVG Export look first and say
+       'Nothing was written: the folder ... is not there. Export again and choose another
+       folder' in the Command window, with a short form on the status line. The next press
+       asks for a file again.}
+  proof {[P_proc ::export_refused] && [P_body ::export_refused export_not_written]
+         && ![P_body ::export_refused {file mkdir}] && ![P_body ::export_not_written {file mkdir}]
+         && [P_has src/draw.c {tcl_call("export_refused", xctx->plotfile, NULL, NULL)}]
+         && [P_has src/psprint.c {tcl_call("export_refused", xctx->plotfile, NULL, "1")}]
+         && [P_body ::export_not_written {Export again and choose another folder}]}
+}
+# Issue 2061.
+startup_quiz::add simulate-no-terminal {
+  type mc  kind howto  topic {Simulate button}
+  q   {The Simulate button says that the terminal program (xterm, as shipped) was not found.
+       What gets the run started?}
+  a   {{Another simulator chosen in Simulation > Configure simulators and tools}
+       {The terminal program installed}
+       {Another terminal program named with 'set terminal' in your xschemrc}
+       {Any of these}}
+  ok  3
+  last 3
+  why {The first simulator of the list opens a terminal window for ngspice. Where no
+       terminal program is installed, choose a simulator whose command does not begin with
+       $terminal, install the program, or name the one you have. The box says so; before,
+       it only said that it could not execute the command.}
+  proof {[P_proc ::simulate_no_terminal] && [P_body ::simulate {simulate_no_terminal $sim($tool,$def,cmd) $cmd}]
+         && [P_body ::simulate_no_terminal {Configure simulators and tools}]
+         && [P_has src/xschem.tcl {-label {Configure simulators and tools} -command {simconf}}]
+         && [P_default terminal xterm]}
+}
+# Issue 2062.
+startup_quiz::add setprop-count-not-taken {
+  type tf  kind myth  topic {Scripts}
+  q   {A script that gives a sky130 resistor a segment count that is no number ('xschem
+       setprop instance R1 ns abc') always gets the instance's name back, as for any value.}
+  ok  false
+  why {Where a count rule stands (in the sky130 workarea from the start; else from the first
+       netlist of a sheet with such resistors) such a value is not taken: the command raises
+       'xschem setprop: the value was not taken ...', nothing is changed, and the script
+       stops there unless it catches the error. A number that is not whole is corrected
+       instead (2.5 becomes 3), with a warning in the Command window.}
+  proof {[P_proc ::devlim::not_taken] && [P_body ::devlim::not_taken {the value was not taken}]
+         && [P_has src/scheduler.c {devlim_not_taken(inst, argv[4], argv[5], &why)}]
+         && [P_has src/editprop.c {int devlim_not_taken(int i, const char *tok, const char *val, char **why)}]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_res.tcl {rules [list [list ns 1 {} {} count]]}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

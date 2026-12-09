@@ -15740,6 +15740,9 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   If '-fast' argument if given does not redraw and is not undoable
      *   A device W/L set past its PDK limit is corrected to the limit, with a
      *   CIW warning, as in the property form (devlim_clamp)
+     *   A value that is no number, given for an attribute the PDK keeps a count
+     *   (a resistor's segments), is not taken: the command raises an error that
+     *   says so, and nothing is changed (devlim_not_taken)
      *
      * setprop symbol name tok [val]
      *   Set attribute 'tok' of symbol name 'name' to 'val'
@@ -15813,7 +15816,20 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
           char *subst = NULL, *old_name = NULL;;
           char *old_lab = NULL; /* pin name before the edit (pin-rename propagation) */
           char *old_prop = NULL, *new_prop = NULL; /* before/after, for devlim_clamp */
+          char *why = NULL;
 
+          /* issue 2062: a value the limits would not take (a count typed with a stray brace
+           * or as a word: they put it back to what the token held) is not taken, and the
+           * command says so by raising the sentence: it answered the instance's name as if it
+           * had set it. Asked before the undo step and the write, so the sheet, its modified
+           * mark and the undo list are as they were. A value that is taken, or a number that
+           * is corrected, is answered with the instance's name as before. */
+          if(argc > 5 && strcmp(argv[4], "allprops") &&
+             devlim_not_taken(inst, argv[4], argv[5], &why)) {
+            Tcl_SetResult(interp, why, TCL_VOLATILE);
+            my_free(_ALLOC_ID_, &why);
+            return TCL_ERROR;
+          }
           /* copied before the property write: get_tok_value's buffer is rotating
            * (doc/claude/specs/pin_rename_propagation.md) */
           my_strdup2(_ALLOC_ID_, &old_lab, get_tok_value(xctx->inst[inst].prop_ptr, "lab", 0));
