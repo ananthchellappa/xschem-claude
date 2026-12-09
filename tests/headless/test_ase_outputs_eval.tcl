@@ -374,9 +374,12 @@ group OE5 {
         [pcall ase::ui::results_from_disk $key] \
         {DC 3.000000e+00 LP 0.000000e+00 ID -8.703500e-04}
     set deck [oe_deck $st]
-    check "OE5 ...and its deck carries its save cards verbatim and no print" \
+    ## (issue 2095: the row -i(@m1[id]) is saved as the simulator takes it, the name without the
+    ## wrapper and the sign; `.save -i(@m1[id])` was a line the simulator ignored. The other
+    ## cards are the rows' texts)
+    check "OE5 ...and its deck carries its save cards, a device's current in the spelling the simulator takes, and no print" \
         [list [oe_lines $deck {^\.save }] [oe_lines $deck {^print(\s|$)}]] \
-        [list {{.save all} {.save v(dcmid)} {.save -i(@m1[id])} {.save lp}} {}]
+        [list {{.save all} {.save v(dcmid)} {.save @m1[id]} {.save lp}} {}]
     catch {ase::session_close $key}
 }
 

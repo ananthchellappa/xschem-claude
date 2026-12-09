@@ -1414,6 +1414,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   create noconfirm <file>`: with an empty second word the editor goes to the tab that shows
   the sheet instead (there is no box to ask). Rows of two tabs on one bench then run on
   both arms (`test_one_set_of_words_second_tab_2076`).
+- **A suite loads its scratch sheets with the plain `xschem load <file>`, not `xschem load
+  -gui`.** `-gui` is the asking form (it asks about a modified sheet and warns for a file
+  that is already open), so on the display arm a suite that loads one scratch sheet after
+  another with it stands at a box until the launcher's timeout, with no output to read (the
+  first cut of `test_one_level_netlist_says_it_2094`, issue 2094: `TIMEOUT` after 200 s on
+  the display arm, green without a display).
 
 ## 5. Registration, gates and flakes
 

@@ -23453,7 +23453,37 @@ proc ase::ui::netlist_lacks_why {key {form long}} {
   if {$rd eq {} && [info exists ::netlist_dir]} { set rd $::netlist_dir }
   if {$rd eq {} && [info exists ::USER_CONF_DIR]} { set rd [file join $::USER_CONF_DIR simulations] }
   if {$rd eq {} || ![file isdirectory $rd]} { return {} }
-  return [::netlist_unworked_file_why [file join [file normalize $rd] [dict get $design cell].spice] $form]
+  set nlf [file join [file normalize $rd] [dict get $design cell].spice]
+  ## issue 2094: A NETLIST OF ONE LEVEL (the key for a netlist of the current level wrote
+  ## the sheet alone into this file) says so in its head, and that is asked of the file
+  ## first (ase::ui::one_level_why). ONE sentence per door: beside a run of such a file
+  ## that FAILED its sentence, with the cure, stands alone in the long and the short
+  ## form; in every other case issue 1989's question is asked as before (a run of such a
+  ## file that ends well may still have gone on without a device). The Campaign form,
+  ## Campaign Results and the export have no words of this kind and ask as before.
+  ## (form `onelevel`: this sentence alone in its long form, or {}: what the end of a
+  ## failed run says in the Command window, ase::ui::run_finished)
+  set one [ase::ui::one_level_why $key $nlf [expr {$form eq {onelevel} ? {long} : $form}]]
+  if {$one ne {} || $form eq {onelevel}} { return $one }
+  return [::netlist_unworked_file_why $nlf $form]
+}
+# ISSUE 2094 -- THE SENTENCE OF A NETLIST OF ONE LEVEL IS SAID ONLY BESIDE A RUN THAT
+# FAILED. The file says what it is whenever the sheet holds a block
+# (netlist_one_level_file_why, src/xschem.tcl); whether its run fails is the
+# simulator's to say: a bench that brings its block's netlist in itself (a code block
+# on the sheet, an included file) gives a netlist of one level that is complete, and
+# a sentence over its green `Ready` would be untrue. So: the sentence of the file
+# `nlf` when no run of this session is under way (ase::ui::run_busy) and the run
+# whose result is in view failed (ase::run_failed: the log's own last line; a run
+# that was stopped is no failure), else {}. Asks Tk nothing.
+proc ase::ui::one_level_why {key nlf {form long}} {
+  set one {}
+  catch {set one [::netlist_one_level_file_why $nlf $form]}
+  if {$one eq {}} { return {} }
+  set busy x ; set failed {}
+  catch {set busy [ase::ui::run_busy $key]}
+  catch {set failed [ase::run_failed $key]}
+  return [expr {$busy eq {} && $failed ne {} ? $one : {}}]
 }
 # ISSUE 2011 -- AT THE END OF A RUN THE SCHEMATIC WINDOW'S STATUS LINE SAYS AGAIN
 # WHAT THE NETLIST LACKS. The short form (`The netlist lacks R12: ...`) is said
@@ -24029,6 +24059,12 @@ proc ase::ui::log_notice {key {when end}} {
     foreach l [split $why "\n"] {
       if {$l ne {} && [string first $l $start] < 0} { set say [string trim "$say\n$l"] }
     }
+    ## issue 2094: beside the failed run of a netlist of one level its sentence stands in
+    ## the place of issue 1989's (ase::ui::netlist_lacks_why): the end says what stands
+    ## over the status bar now, and not again what the run was started with
+    set one {}
+    catch {set one [ase::ui::netlist_lacks_why $key onelevel]}
+    if {$one ne {} && [lsearch -exact [split $why "\n"] $one] >= 0} { set say $why }
     set lognote($key) [dict create id {} start $start end $say at [clock seconds]]
   }
   if {$say eq {}} { return {} }
@@ -26261,6 +26297,12 @@ proc ase::ui::run_finished {key} {
           [ase::session_state $key] simulator] log_file] [ase::session_state $key]]}
       }
       catch {::ase::echo [ase::ui::lbl_run_failed $_rf] error}
+      ## issue 2094: ...and the reason with its cure, when the netlist that ran is of one
+      ## level (the line over the status bar went up with the status just above)
+      catch {
+        set _ol [ase::ui::netlist_lacks_why $key onelevel]
+        if {$_ol ne {}} { ::ase::echo $_ol note }
+      }
       catch {ase::ui::results_refill $key}
     }
   }
@@ -27438,7 +27480,9 @@ proc ase::ui::do_run_existing {key} {
   ## over the status bar at the change of the status just below
   set lacks {}
   catch {set lacks [ase::ui::netlist_lacks_why $key]}
-  if {$lacks ne {}} { catch {::ase::echo $lacks note} }
+  ## (issue 2094: the sentence of a netlist of one level is the END's of a run that failed,
+  ## ase::ui::run_finished: never said here)
+  if {$lacks ne {} && $lacks ne [ase::ui::netlist_lacks_why $key onelevel]} { catch {::ase::echo $lacks note} }
   ase::ui::run_started $key $id
 }
 

@@ -1780,6 +1780,43 @@ static int spice_netlist(FILE *fd, int spice_stop )
   return err;
 }
 
+/* Issue 2094: A NETLIST OF ONE LEVEL SAYS WHAT IT IS, in one comment line under its title line.
+ * The key for a netlist of the current level (Shift-N in the stock key set) and `xschem netlist -nohier` write the
+ * sheet on screen alone, under the name and into the folder of the whole netlist: the file an
+ * ASE-L session with no run directory of its own simulates at `Run`. The simulator then stops
+ * at the first block (`unknown subckt`) and nothing named the cause: the file did not say what
+ * it was. It says it now when the sheet holds a block that the whole netlist expands below the
+ * sheet and this one does not; the test is the whole netlist's own (an instance that is
+ * netlisted, of a symbol of type subcircuit that is not spice_primitive, of a library that is
+ * netlisted). The line says what the file IS (the netlist of this sheet alone), not that a
+ * definition is missing: a sheet may bring its block's netlist in itself. A sheet with no such
+ * block gives a netlist that is whole: it is written as before, and so is every whole netlist. The words are Tcl's (the proc
+ * netlist_one_level_comment, src/xschem.tcl), beside the proc that reads them back from the
+ * file (netlist_one_level_file_why): no brace and no quote, and shorter than the width at
+ * which src/break.awk breaks a line. SPICE only: a netlist of one level in another format is
+ * as it was. */
+static void netlist_one_level_note(FILE *fd, int lvs_ignore)
+{
+  int i, blocks = 0;
+  char *abs_path = NULL;
+
+  if(!interp) return;
+  for(i = 0; i < xctx->instances && !blocks; ++i) {
+    xSymbol *sym;
+    if(skip_instance(i, 1, lvs_ignore)) continue;
+    sym = xctx->inst[i].ptr + xctx->sym;
+    if(!sym->type || strcmp(sym->type, "subcircuit")) continue;
+    if(!strboolcmp(get_tok_value(sym->prop_ptr, "spice_primitive", 0), "true")) continue;
+    my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(sym->name, ""));
+    if(check_lib(1, abs_path)) blocks = 1;
+  }
+  my_free(_ALLOC_ID_, &abs_path);
+  if(!blocks) return;
+  /* (a share directory older than this binary has no such proc: then no line, not an error's text) */
+  if(tcleval("info procs netlist_one_level_comment")[0] == '\0') return;
+  fprintf(fd, "* %s\n", tcleval("netlist_one_level_comment"));
+}
+
 /* alert: if set show alert if file missing */
 int global_spice_netlist(int global, int alert)  /* netlister driver */
 {
@@ -1864,6 +1901,7 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
    return 1;
  }
  fprintf(fd, "** sch_path: %s\n", xctx->sch[xctx->currsch]);
+ if(!global) netlist_one_level_note(fd, lvs_ignore); /* issue 2094: a netlist of one level says what it is */
 
  if(xctx->netlist_name[0]) {
    my_snprintf(cellname, S(cellname), "%s", get_cell_w_ext(xctx->netlist_name, 0));

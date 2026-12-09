@@ -11315,7 +11315,7 @@ proc ase::output_card_sources {state} {
     if {$ex eq {}} { continue }
     if {[ase::output_is_plain $ex]} {
       if {[ase::state_get $o save 0] eq {1} && ![ase::output_is_probe $ex]} {
-        lappend plain [list $ex [ase::output_signal $ex] plain]
+        lappend plain [list $ex [ase::output_card_spelling [ase::output_signal $ex]] plain]
       }
       continue
     }
@@ -11323,11 +11323,27 @@ proc ase::output_card_sources {state} {
     foreach sg [calc::eval_text_signals [ase::output_calc_text $ex]] {
       if {[ase::probe_split $sg] ne {}} { continue }
       if {[regexp {[='{}]} $sg]} { continue }
-      if {[ase::output_is_signal $sg]} { lappend reads [list $ex $sg read] }
+      if {[ase::output_is_signal $sg]} { lappend reads [list $ex [ase::output_card_spelling $sg] read] }
     }
   }
   if {![llength $plain]} { return {} }
   return [concat $plain $reads]
+}
+
+# ISSUE 2095 -- A DEVICE'S CURRENT IS SAVED IN THE SPELLING THE SIMULATOR TAKES. The results
+# name a device's current `i(@<device>[<parameter>])` (`i(@m.x4.xm1.msky130_fd_pr__nfet_01v8[id])`),
+# and that is the name the viewer and the Calculator read, so a Saves row is typed that
+# way. On a `.save` card the simulator takes the name WITHOUT the wrapper,
+# `@<device>[<parameter>]`, and nothing else: with the wrapper the card alone ends the run
+# with `no data saved`, and beside other saves it is ignored without a word and the current
+# is missing from the results. So the card of such a signal is the name inside the wrapper;
+# one leading `-` of the row (ase::output_is_plain) is no part of a save. Every other
+# spelling is the card it was.
+proc ase::output_card_spelling {sig} {
+  if {[regexp -nocase {^-?i\((@[^\s()\[\]]+\[[^\s()\[\]]+\])\)$} [string trim $sig] -> inner]} {
+    return $inner
+  }
+  return $sig
 }
 
 # A PLAIN output row names one signal, optionally negated (`-i(v1)`, the one

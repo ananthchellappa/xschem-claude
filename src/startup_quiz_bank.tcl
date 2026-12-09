@@ -5867,6 +5867,40 @@ startup_quiz::add save-looks-at-the-name-once-more {
          && [P_proc ::save_not_in_place_alert] && [P_body ::save_not_in_place_words {File > Save as}]}
 }
 
+# Issue 2094 (a topic of its own).
+startup_quiz::add netlist-one-level-says-it {
+  type tf  kind shipped  topic {Netlist of one level}
+  q   {You press Shift-N at the top of a bench that holds a block, then Run in an ASE-L session
+       with no run directory of its own. The run fails, and the session window says that the
+       netlist is of one sheet alone and names Netlist and Run.}
+  ok  true
+  why {That key writes the sheet on screen alone into the netlist folder, under the whole
+       netlist's name: the file such a session runs. The file
+       says what it is in a comment line at its head; when its run fails, the sentence stands
+       over the status bar, in the Simulation Log and in the Command window. Netlist and Run
+       writes the whole netlist again. A run of such a file that ends well says nothing.}
+  proof {[P_proc netlist_one_level_file_why] && [P_body ase::ui::netlist_lacks_why {ase::ui::one_level_why}]
+         && [P_body ase::ui::one_level_why {netlist_one_level_file_why}]
+         && [P_body ase::ui::one_level_why {ase::run_failed}]
+         && [P_has src/spice_netlist.c {if(!global) netlist_one_level_note(fd, lvs_ignore);}]
+         && [P_body netlist_one_level_words_for {Simulation > Netlist and Run writes the}]}
+}
+
+# Issue 2095 (a topic of its own).
+startup_quiz::add ase-save-device-current-spelling {
+  type tf  kind myth  topic {ASE-L saves}
+  q   {In ASE-L, a Saves row typed as the results name a device's current, i(@m1[id]), saves
+       nothing when its Save is ticked: the simulator does not take that spelling on a save
+       line.}
+  ok  false
+  why {The simulator takes only @m1[id] on a save line, so that is what ASE-L writes for such a
+       row: .save @m1[id]. The current is then in the results under the name i(@m1[id]), the
+       one the row has. A row typed @m1[id] is written as before, and both rows save the same
+       current.}
+  proof {[P_proc ase::output_card_spelling]
+         && [P_body ase::output_card_sources {[ase::output_card_spelling [ase::output_signal $ex]] plain}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

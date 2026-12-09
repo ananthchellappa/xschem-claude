@@ -13290,6 +13290,92 @@ proc text_unworked_drop {what} {
   return
 }
 
+## Issue 2094: A NETLIST OF ONE LEVEL SAYS WHAT IT IS, AND THE DOOR THAT RUNS IT READS THAT.
+## The key for a netlist of the current level (and `xschem netlist -nohier`) writes the sheet
+## on screen alone into <netlist folder>/<cell>.spice: the whole netlist's own file, and the
+## one an ASE-L session with no run directory of its own simulates at `Run`. With a block on
+## the sheet the simulator stops (`unknown subckt`), and nothing named the cause. Now the
+## netlister writes ONE comment line under the title line of such a file
+## (netlist_one_level_note(), src/spice_netlist.c; the words are netlist_one_level_comment's:
+## no brace, no quote, shorter than the line breaker's width), and whoever is about to USE a
+## netlist asks its file (netlist_one_level_file_why), beside issue 1989's question
+## (netlist_unworked_file_why). SPICE only, and only for a sheet that holds a block: a netlist
+## of one level of a sheet with no block is whole and is written as it was, as is every whole
+## netlist. The writer's words and the reader's are side by side here.
+## THE COMMENT SAYS WHAT THE FILE IS, NOT WHAT IT LACKS: a sheet can bring its block's netlist
+## in itself (a code block, an included file), and its netlist of one level is then complete.
+## Whether the sentence is SAID is the door's matter: ASE-L says it only beside a run that
+## failed (ase::ui::one_level_why, src/ase_window.tcl).
+proc netlist_one_level_marker {} { return {NETLIST OF ONE LEVEL} }
+
+proc netlist_one_level_comment {} {
+  return "[netlist_one_level_marker]: the netlist of this sheet alone, the blocks placed on it are not expanded here"
+}
+
+## 1 when a netlist's TEXT says it is of one level: the writer's own line, whole, where the
+## writer puts it (the file's second line), whatever the case. The words anywhere else (a
+## user's own comment, a title line, a device's value) say nothing. (A FLAT netlist of one
+## level holds no such line: src/flatten.awk drops the comments. It says nothing, as before.)
+proc netlist_one_level_read {text} {
+  set l [string trim [lindex [split $text \n] 1]]
+  return [string equal -nocase $l "* [netlist_one_level_comment]"]
+}
+
+## THE KEY, AS HELP > KEYS NAMES IT: the key column of the line of src/keys.help that reads
+## `Top level only netlist` (`shift 'N'` there), or {} when the table holds no such line. The
+## key is the engine's own arm of callback() and no row of the key table (src/actions.csv),
+## so the words a designer can look up are Help's.
+proc netlist_one_level_key {} {
+  global XSCHEM_SHAREDIR
+  set k {}
+  catch {
+    set fd [open [file join $XSCHEM_SHAREDIR keys.help] r] ; set t [read $fd] ; close $fd
+    if {[regexp -line {^(\S.*?)\s+Top level only netlist\s*$} $t -> k]} { set k [join $k { }] }
+  }
+  return $k
+}
+
+## THE WORDS, `what` being the netlist file's name. Forms: long (the Command window, the line
+## over the ASE-L status bar, the Simulation Log) and brief (the design window's status
+## line). The Campaign form's note, the Campaign Results line and Export for Optimizer have
+## none ({}): those doors write the whole netlist anew before they use it.
+## THE CURE IS SAID AS A CONDITION: the sentence stands beside every failed run of such a
+## file, also one that failed for another reason (a model that is not there), where the
+## whole netlist would fail the same way.
+proc netlist_one_level_words_for {what {form long}} {
+  switch -- $form {
+    long {
+      set k [netlist_one_level_key]
+      if {$k ne {}} { set k " ($k)" }
+      return "The netlist $what is of one sheet alone: the key that Help > Keys lists as Top\
+level only netlist$k, or the command xschem netlist -nohier, wrote it, and the blocks on that\
+sheet are not expanded in it. If the simulator stopped at a block that is not defined,\
+Simulation > Netlist and Run writes the whole netlist and runs it."
+    }
+    brief {
+      ## (it starts as issue 1989's short forms do: netlist_unworked_end(), src/token.c, takes
+      ## a status line that starts so down when a netlist asked from that window lacks nothing)
+      return "The netlist lacks the expansion of its blocks (it is of one sheet alone): if a\
+block is not defined, ASE-L's Simulation > Netlist and Run writes the whole netlist"
+    }
+  }
+  return {}
+}
+
+## THE NETLIST FILE IS ASKED: the sentence when `file` says it is a netlist of one level, or {}
+## (no such file, a whole netlist, a netlist written before this line existed). Its head is
+## read at every question: the next netlist into the file is the answer's only memory.
+proc netlist_one_level_file_why {file {form long}} {
+  if {$file eq {} || ![file isfile $file]} { return {} }
+  set head {}
+  if {![catch {open $file r} fd]} {
+    catch {set head [read $fd 8192]}
+    catch {close $fd}
+  }
+  if {![netlist_one_level_read $head]} { return {} }
+  return [netlist_one_level_words_for [file tail $file] $form]
+}
+
 ## Issue 1989: A DEVICE WHOSE NETLIST LINE CANNOT BE WORKED OUT IS SAID AT THE NETLIST, ONCE, AND
 ## AT EVERY DOOR THAT USES THE NETLIST: THE NETLIST FILE IS ASKED.
 ## netlist_unworked_note() (src/token.c) writes a comment where the device's line should be
