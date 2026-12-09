@@ -155,6 +155,12 @@ them, which the longer texts would have turned into hundreds of megabytes on a l
 - **A row typed in postfix is not translated**: `vf(a) vf(b) -` is still the difference of the
   two magnitudes, with no mark, as before. So is the Waveform Viewer's own expression typed in
   postfix.
+- **A campaign's table written before this change keeps its earlier figures.** A table holds
+  each point's figures as the point's own run computed them. A measurement whose argument adds
+  or subtracts AC signals, computed before this change, stays in the table as it was until its
+  point is run again (`Re-run Point`); nothing marks it, because the measurement's text is the
+  same and the text is what issue 2056 compares. By reading (the receipts of issue 2056 say so
+  from both sides); no row drives it.
 - **`mag(vf(a))-mag(vf(b))` is the difference of the magnitudes**, as its text says: a function
   reads the figure of its argument. `abs()`, `sqrt()`, `max()` and the others do the same, and a
   comparison compares magnitudes.
