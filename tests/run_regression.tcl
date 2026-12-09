@@ -403,6 +403,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_netlist_block_definition_said_2091" \
                  "headless/test_netlist_value_question_mark_said_2092" \
                  "headless/test_generator_name_no_tail_2093" \
+                 "headless/test_way_up_short_form_2042" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2009,7 +2010,16 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_netlist_block_definition_said_2091" \
                  "headless/test_netlist_value_question_mark_said_2092" \
                  "headless/test_generator_name_no_tail_2093" \
+                 "headless/test_tab_way_up_shows_own_bench_2040" \
+                 "headless/test_two_spellings_one_file_2041" \
+                 "headless/test_way_up_short_form_2042" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
+## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:
+## every row needs a second tab, and a tab needs a display. Under --nogui each prints a
+## `skip:` line and runs no check (`RESULT: SKIP (no X)`), so a counted entry would measure
+## nothing. `headless/test_way_up_short_form_2042` IS ALSO IN `hcases`: this entry is its
+## display arm, which adds the rows that read the status line's label in pixels.
 ## `headless/test_ase_run_writes_and_deletes_1968` IS ALSO IN `hcases` (see the note
 ## there): this arm adds the rows at the session window and the Delete dialog (W).
 ## `headless/test_wait_marks_same_window_1963` AND

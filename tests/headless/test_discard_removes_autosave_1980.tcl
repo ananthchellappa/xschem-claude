@@ -328,16 +328,26 @@ group G {
     set ::autosave_backup 1
 
     if {$GUI} {
-        # another tab relies on the file: it went down from the bench with unsaved edits
+        # another tab went down from the bench with unsaved edits of its own. Since issue 2040
+        # that tab keeps its bench (the file holds the second tab's sheet by then, and that tab
+        # does not rely on it): the file goes with the sheet that was thrown away, and the
+        # first tab's way up shows its own bench
         fresh ; del V1
         down x1
         xschem new_schematic create {} $TB 0
         del R1
         set mine [xschem get current_win_path]
         set asked [file_open no $OTHER]
+        set g2 [list $asked [at] files=[baks]]
+        xschem new_schematic switch .drw
+        set counted [xschem get hierarchy_modified]
+        xschem go_back 1
         check "G2 a second tab on the bench, edited, File > Open answered No there, while the first tab went\
-               down from the bench with its own unsaved edits: the bench's autosave file stays for the first tab" \
-            [list $asked [at] files=[baks]] [list {save dialog} {0 other.sch} files=tb~.sch]
+               down from the bench with its own unsaved edits: the autosave file, which held the second tab's\
+               sheet, goes with it; the first tab still counts its bench, and its way up shows it (V1 gone, R1 there)" \
+            [list $g2 $counted [at] has=[has V1] has=[has R1] [xschem get modified]] \
+            [list [list {save dialog} {0 other.sch} files=] 1 {0 tb.sch} has=0 has=1 1]
+        xschem set_modify 0
         one_window
 
         # (pass 2) two tabs on the bench, both edited: one file, written by each in turn. What

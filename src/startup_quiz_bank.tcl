@@ -1088,11 +1088,69 @@ startup_quiz::add other-session-save-keeps-my-bench {
   why {That save removes the bench's autosave file, the only file your edit was in. Your
        window kept the bench as you left it when it went down: it shows that, with its *,
        and the Command window says that the file is gone. File > Save then asks first,
-       because the cell on the disk has changed. The same when that file cannot be read.
-       Inside one xschem a second tab's save still gives the first tab the saved cell.}
+       because the cell on the disk has changed. The same when that file cannot be read,
+       and since issue 2040 when a second tab of your own xschem saved the bench.}
   proof {[P_has src/save.c {static void level_backup_removed_here(const char *bak)}]
          && [P_has src/save.c {if(stat(bak, &sb)) return kept ? 2 : 0;}]
          && [P_has src/save.c {load_content_from = tmp;}]}
+}
+# Issues 2040, 2041 and 2042: a topic of their own.
+startup_quiz::add tab-way-up-shows-own-bench {
+  type tf  kind myth  topic {Two tabs on one bench}
+  q   {One xschem, two tabs. In the first you delete a device on a bench and go down into a
+       block; in the second you open the same bench and edit it. Back up with Ctrl-e in the
+       first tab, it shows the second tab's sheet.}
+  ok  false
+  why {Each tab keeps the bench as it left it when it went down. When another tab has
+       written the bench's autosave file with a sheet of its own, or removed it by a save,
+       the first tab shows its own bench with its *, leaves that file alone and says so in
+       the Command window. Only one of the two tabs can keep the sheet: save in one of them
+       and File > Reload in the other.}
+  proof {[P_has src/xschem.h {int sch_backup_tab[CADMAXHIER];}]
+         && [P_has src/save.c {if(xctx->sch_backup_tab[level] == 1) return 1;}]
+         && [P_has src/save.c {else c->sch_backup_tab[i] = 2;}]
+         && [P_has src/save.c {xschem has written it since, and that tab's sheet is in it.}]}
+}
+startup_quiz::add door-tab-one-line-of-edits {
+  type tf  kind shipped  topic {Two tabs on one bench}
+  q   {You opened a block in a new tab beside its bench (File > Open selected schematic in new
+       window) and went on editing the bench in the first tab. Ctrl-e in the block's tab
+       shows the bench with those edits, and the Command window says so.}
+  ok  true
+  why {The new tab took the bench with its unsaved edits along: the two tabs are one line of
+       edits, and a save in one of them is the other's too. When the bench comes back with
+       edits the other tab made since, one sentence says so, also for edits that were thrown
+       away there. Only an edit of its own on the bench makes the block's tab keep a bench
+       of its own.}
+  proof {[P_has src/save.c {static void level_backup_taken(const char *bak)}]
+         && [P_has src/save.c {comes back with the edits that another tab or window of this }]
+         && [P_has src/save.c {else if(c->sch_backup_tab[i] == 3) c->sch_backup_known[i] = 0;}]}
+}
+startup_quiz::add two-spellings-one-autosave-file {
+  type tf  kind shipped  topic {Two tabs on one bench}
+  q   {One xschem has a bench open in two tabs, once by its own path and once through a
+       linked folder. XSCHEM knows that the two tabs share one autosave file, although the
+       two paths are spelled differently.}
+  ok  true
+  why {Whose an autosave file is, is asked of the file itself (device and inode), not of the
+       path as it is spelled. So a save in the tab that came through the link is told to the
+       other tab, and the offer to recover an earlier session's edits is not made for a
+       file that a tab of this xschem holds, whichever way the bench was opened.}
+  proof {[P_has src/save.c {static int backup_same_file(const char *a, const char *b)}]
+         && [P_has src/save.c {if(!theirs && backup_same_file(bak, c->backup_owned)) return 1;}]
+         && [P_has src/save.c {!backup_same_file(bak, other)) continue;}]}
+}
+startup_quiz::add way-up-short-form-pointer-first {
+  type tf  kind myth  topic {Two tabs on one bench}
+  q   {When a way back up has something to say about a bench's autosave file, the short form
+       on the status line ends with "(see the Command window)".}
+  ok  false
+  why {It begins with "See the Command window:". The status line holds a short form and the
+       Command window the whole sentence. A narrow window cuts the end of the line, and
+       since issue 2042 that is the reason, not the words that say where the whole sentence
+       is.}
+  proof {[P_has src/save.c {"See the Command window: '%s' shows this %s's own edits; its autosave "}]
+         && ![P_has src/save.c {its autosave file %s (see the Command window).}]}
 }
 # Issue 1994. The topic {Files} is full.
 startup_quiz::add typed-load-asks-save-file {

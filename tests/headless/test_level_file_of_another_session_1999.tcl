@@ -44,9 +44,9 @@
 #       way down is; nothing is written over the other session's file. On a display: the
 #       doors into a new tab (Alt-e) likewise.
 #   O   ONE XSCHEM ALONE IS AS BEFORE: the way up, the Yes, the No and the OK with nobody else
-#       on the bench; on a display, a second TAB of this session that wrote the bench's file
-#       (its sheet is what the way up shows, as before, nothing said) or saved the bench (the
-#       first tab reads the saved cell, as before).
+#       on the bench. On a display, a second TAB of this session that wrote the bench's file
+#       or saved the bench: since issue 2040 the first tab shows its OWN bench and says so, as
+#       beside another session (tests/headless/test_tab_way_up_shows_own_bench_2040.tcl).
 #
 # `exit` is a stand-in that counts. Every wait is a poll with a bound. Rows read the sheet, the
 # level and the FILES beside the cells from disk.
@@ -344,7 +344,7 @@ group U {
   check "U2 the sentence names the two ways out, and the status line's short form names the cell" \
     [list [string match {*This window shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now.*Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here.*} $::way_up_file_msg] \
        $::way_up_file_brief] \
-    [list 1 {'tb.sch' shows this window's own edits; its autosave file is not this window's (see the Command window).}]
+    [list 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file is not this window's.}]
   puts "note: U the sentence of the way up, as said: $::way_up_file_msg"
   puts "note: U on the status line: $::way_up_file_brief"
   if {!$GUI} {
@@ -544,7 +544,7 @@ group L {
     [list $two [at] [has V1] [has R1] [xschem get modified] [kept $::TBB $::THEIRS] [lindex [said] 0] \
        [string match {*This window's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (*): the sheet is shown as saved, without them. This window still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.} $::way_up_file_msg] \
        $::way_up_file_brief] \
-    [list 1 {0 tb.sch} 1 1 0 1 lost 1 {'tb.sch' is shown as saved: this window's unsaved edits of it are not on the sheet (see the Command window).}]
+    [list 1 {0 tb.sch} 1 1 0 1 lost 1 {See the Command window: 'tb.sch' is shown as saved; this window's unsaved edits of it are not on the sheet.}]
   puts "note: L the sentence when the bytes cannot be read back, as said: $::way_up_file_msg"
   puts "note: L on the status line: $::way_up_file_brief"
   # THE CURE THAT SENTENCE NAMES, followed
@@ -662,7 +662,7 @@ group G {
     [string match {Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.} $::way_up_file_msg] \
     $::way_up_file_brief]
   check "G2 another xschem deleted R1 on the bench and SAVED it while this window, which had deleted V1, was in the block (its save removes the autosave file): this window's way up shows its OWN bench (V1 gone, R1 there) with its mark, and the sentence says that the file is gone" \
-    $got [list 1 {0 tb.sch} 0 1 1 kept {} 1 {'tb.sch' shows this window's own edits; its autosave file is gone (see the Command window).}]
+    $got [list 1 {0 tb.sch} 0 1 1 kept {} 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file is gone.}]
   puts "note: G the sentence when the file is gone, as said: $::way_up_file_msg"
   puts "note: G on the status line: $::way_up_file_brief"
   if {$GUI} {
@@ -674,6 +674,13 @@ group G {
   set r [press {cancel} {xschem save}]
   check "G2c the cure it names: File > Save there asks first (the cell on the disk is the other session's saved sheet); not answered Yes: the cell is as that session saved it and this window keeps its edit and its mark" \
     [list [llength $::ASKED] [expr {[rbin $::TB] eq $cell0}] [has V1] [xschem get modified]] [list 1 1 0 1]
+  # ...and the question is not lost by one more way down and up from there (issue 2040: the way
+  # up that reads this window's own file keeps the cell file's time as the window knew it)
+  set a [down x1]
+  xschem go_back 1
+  set r [press {cancel} {xschem save}]
+  check "G2c-E2040 after one more way down and up from that bench (this window's own autosave file, written anew, is read), File > Save STILL asks first; not answered Yes: the cell is as the other session saved it and this window keeps its edit and its mark" \
+    [list $a [at] [llength $::ASKED] [expr {[rbin $::TB] eq $cell0}] [has V1] [xschem get modified]] [list {1 blk.sch} {0 tb.sch} 1 1 0 1]
   reload_discard_backup
   check "G2d the other cure it names: File > Reload gives the edits up and shows the cell as it is on the disk (V1 there, R1 gone), no mark" \
     [list [at] [has V1] [has R1] [xschem get modified]] [list {0 tb.sch} 1 0 0]
@@ -702,7 +709,7 @@ group G {
   puts "note: G the sentence when the file cannot be read, as said: $::way_up_file_msg"
   puts "note: G on the status line then: $::way_up_file_brief"
   check "G4 one xschem, the bench's autosave file made unreadable while it is in the block: the way up shows the bench with its edit (not an empty sheet) and its mark, the sentence says that the file could not be read, no alert names a file that cannot be opened, and the status line does not advise a save of an empty sheet" \
-    $got [list {0 tb.sch} 8 0 1 1 kept 0 1 {'tb.sch' shows this window's own edits; its autosave file cannot be read (see the Command window).}]
+    $got [list {0 tb.sch} 8 0 1 1 kept 0 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file cannot be read.}]
   check "G4b and that file is as it was, byte for byte" [kept $::TBB $mine] 1
   xschem save
   check "G4c the cure it names: File > Save writes the bench with its edit into the cell (no V1, R1 there), no mark" [list [saved_has $::TB V1] [saved_has $::TB R1] [xschem get modified]] {0 1 0}
@@ -925,8 +932,18 @@ group R {
     check "R3 (a fence) the first tab inside its block with the bench edited above, the bench opened in a second tab: the offer of an earlier session's file is not made there (nothing asked, the file stays), and the first tab's bench is still counted" \
       [list $mine $r $::KBOX [bak_names] $else] [list 1 0 0 tb~.sch tb.sch]
     del R1 ; update
-    check "R4 (a fence) and after an edit in the second tab its close has no file to remove later while the first tab relies on that file (xschem backup droppable names none)" \
-      [list [xschem backup droppable] [bak_names]] [list {} tb~.sch]
+    check "R4 after an edit in the second tab the file holds the second tab's sheet and the first tab keeps its own bench (issue 2040): the second tab's close may remove its own file later (xschem backup droppable names it)" \
+      [list [file tail [xschem backup droppable]] [bak_names]] [list tb~.sch tb~.sch]
+    xschem set_modify 0
+    one_window
+    # the guard where it matters: a tab that holds the very sheet the first tab left
+    fresh ; del V1 ; down x1 ; update
+    xschem unselect_all ; xschem select instance [idx x2]
+    set ::ANSWERS {ok ok} ; open_sub_schematic ; update ; set ::ANSWERS {}
+    xschem go_back 1 ; xschem go_back 1 ; update
+    check "R4b-E2040 (a fence) a tab made from inside the block that went up to the bench holds the very sheet the first tab left: its close has no file to remove later while the first tab relies on that file (xschem backup droppable names none)" \
+      [list [expr {[xschem get current_win_path] ne {.drw}}] [at] [xschem get modified] [xschem backup droppable] [bak_names]] \
+      [list 1 {0 tb.sch} 1 {} tb~.sch]
     xschem set_modify 0
     one_window
 
@@ -942,8 +959,8 @@ group R {
     set cnt [list $::KBOX [bak_names] [xschem get hierarchy_modified] [xschem get unsaved_levels]]
     set ::way_up_file {}
     xschem go_back 1 ; update
-    check "R2 behind the guard of R3 (its answer stood in for), the No of `Recover unsaved changes?` in the second tab removes the bench's autosave file and tells the engine: the first tab's bench is not counted, and its way up reads the saved cell with nothing said" \
-      [list $cnt [at] [has V1] [xschem get modified] [lindex [said] 0]] [list {1 {} 0 {}} {0 tb.sch} 1 0 {}]
+    check "R2 behind the guard of R3 (its answer stood in for), the No of `Recover unsaved changes?` in the second tab removes the bench's autosave file and tells the engine: since issue 2040 the first tab keeps its bench (it is still counted), and its way up shows it (V1 gone, its mark) and says so" \
+      [list $cnt [at] [has V1] [xschem get modified] [lindex [said] 0]] [list {1 {} 1 0} {0 tb.sch} 0 1 kept]
     rename ::tk_messageBox {} ; rename ::t_box_k ::tk_messageBox
     xschem set_modify 0
     one_window
@@ -1087,7 +1104,8 @@ group O {
       [list $::ASKED [bak_names]] [list box:tb.sch {}]
     xschem set_modify 0
 
-    # A SECOND TAB OF THIS SESSION on the bench writes the bench's file: this session's still
+    # A SECOND TAB OF THIS SESSION on the bench writes the bench's file (issue 2040: the first
+    # tab's record says that another tab's sheet is in it)
     set tab0 $::tabbed_interface
     if {!$tab0} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
     fresh ; del V1 ; down x1 ; update
@@ -1101,9 +1119,9 @@ group O {
     xschem new_schematic switch .drw ; update
     set ::way_up_file {}
     xschem go_back 1 ; update
-    check "O7 a second tab of THIS session deleted R1 on the bench while the first tab was in the block: the first tab's way up shows what the file holds (V1 there, R1 gone), as before, with nothing said" \
+    check "O7 a second tab of THIS session deleted R1 on the bench while the first tab was in the block: since issue 2040 the first tab's way up shows its OWN bench (V1 gone, R1 there) with its mark, the file the second tab wrote is as it was, and it says so" \
       [list $two [at] [has V1] [has R1] [xschem get modified] [kept $::TBB $theirs] [lindex [said] 0]] \
-      [list 1 {0 tb.sch} 1 0 1 1 {}]
+      [list 1 {0 tb.sch} 0 1 1 1 kept]
     # and the close from inside the block of the first tab leaves a file the second tab holds
     xschem set_modify 0
     fresh ; del V1 ; down x1 ; update
@@ -1119,8 +1137,8 @@ group O {
     xschem set_modify 0
     one_window
 
-    # A SECOND TAB OF THIS SESSION SAVES the bench while the first tab is in the block: this
-    # xschem removed the file itself, so the first tab reads the saved cell, as it always did
+    # A SECOND TAB OF THIS SESSION SAVES the bench while the first tab is in the block: its
+    # save removed the file, and since issue 2040 the first tab keeps its own bench
     fresh ; del V1 ; down x1 ; update
     set ::ANSWERS {ok ok}
     xschem new_schematic create {} $::TB ; update
@@ -1130,12 +1148,12 @@ group O {
     xschem new_schematic switch .drw ; update
     set ::way_up_file {}
     set r [press {} {quit_xschem}]
-    check "O10b ...and before its way up the first tab, inside the block, does NOT count the bench (this xschem removed the file itself: the edit it held was replaced by a save, there is nothing to ask about), and File > Quit Xschem there asks nothing, as before" \
-      [list [xschem get hierarchy_modified] [xschem get unsaved_levels] [lindex $r 0] [lindex $r 1]] [list 0 {} {} 1]
+    check "O10b ...and before its way up the first tab, inside the block, COUNTS the bench since issue 2040 (another tab removed the file; this tab's edit is unsaved and held), and File > Quit Xschem there asks about it; Cancel closes nothing" \
+      [list [xschem get hierarchy_modified] [xschem get unsaved_levels] [lindex $r 0] [lindex $r 1]] [list 1 0 save:tb.sch 0]
     xschem go_back 1 ; update
-    check "O10 a second tab of THIS session deleted R1 on the bench and saved it while the first tab was in the block: the first tab's way up reads the saved cell (V1 there, R1 gone), no mark, nothing said (as before)" \
+    check "O10 a second tab of THIS session deleted R1 on the bench and saved it while the first tab was in the block: since issue 2040 the first tab's way up shows its OWN bench (V1 gone, R1 there) with its mark, and says so" \
       [list [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0] [bak_names]] \
-      [list {0 tb.sch} 1 0 0 {} {}]
+      [list {0 tb.sch} 0 1 1 kept {}]
     xschem set_modify 0
     one_window
 

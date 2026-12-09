@@ -1,6 +1,6 @@
 # 1999 — Two xschem on one bench: the way back up, Quit's `Yes` and a close look at the file of the level above
 
-**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=6`
 
 Item E of the ninth round of the batch `doc/claude/left_1915_batch/`: two cards of the batch's
 decision page, answered by the user on the morning of 2026-12-08 with `repair`:
@@ -56,20 +56,20 @@ cases:
 
    > Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this window wrote when it went down: something else has written it since, most likely another xschem session that is editing this cell, and then that session's unsaved edits are in it. That file was left as it is. This window shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here. While the other session is open, a save here removes its autosave file and an edit here is written over it.
 
-   Status line: `'tb.sch' shows this window's own edits; its autosave file is not this window's (see the Command window).`
+   Status line: `See the Command window: 'tb.sch' shows this window's own edits; its autosave file is not this window's.` (the pointer stands first since issue 2042)
 
 2. The file is gone and this xschem did not remove it (another xschem saved the bench or
    closed it; a file removed by hand):
 
    > Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.
 
-   Status line: `'tb.sch' shows this window's own edits; its autosave file is gone (see the Command window).`
+   Status line: `See the Command window: 'tb.sch' shows this window's own edits; its autosave file is gone.`
 
 3. The file is this window's own and cannot be read:
 
    > Going up: the autosave file of 'tb.sch' (tb~.sch) could not be read. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.
 
-   Status line: `'tb.sch' shows this window's own edits; its autosave file cannot be read (see the Command window).`
+   Status line: `See the Command window: 'tb.sch' shows this window's own edits; its autosave file cannot be read.`
 
 From there:
 
@@ -106,7 +106,7 @@ shown as saved, the bytes stay with this window, and the sentence says how to ge
 
 > Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this window wrote when it went down: something else has written it since, most likely another xschem session that is editing this cell, and then that session's unsaved edits are in it. That file was left as it is. This window's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (/tmp): the sheet is shown as saved, without them. This window still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.
 
-Status line: `'tb.sch' is shown as saved: this window's unsaved edits of it are not on the sheet (see the Command window).`
+Status line: `See the Command window: 'tb.sch' is shown as saved; this window's unsaved edits of it are not on the sheet.`
 
 A Quit or Ctrl-w that was answered `Yes` for that bench stops there, on the bench, with that
 sentence in the alert a stopped close uses, headed `Quit stopped.` (or `Close stopped.`):
@@ -132,13 +132,15 @@ sheet with unsaved edits and asks about it before anything is closed:
   above: `Cancel` leaves the tab as it was, `OK` closes it and the edit goes, as answered.
 - Quit pressed in another tab asks about that bench too.
 
-A file this xschem removed itself (a save in another tab, a discard) does not count: that
+A file this window or tab removed itself (its own save, its own discard) does not count: that
 edit is saved or thrown away already, and nothing is asked about it, as before.
 
-**One xschem with two tabs is as before**: a second tab that writes the bench's file keeps it
-this session's (the first tab's way up reads it), and a second tab that saves the bench removes
-the file itself, so the first tab's way up reads the saved cell, with nothing said. With nobody
-else on the bench there is no new question, no new sentence and no file left.
+**One xschem with two tabs** was left as before by this issue (a second tab that wrote the
+bench's file kept it this session's, and the first tab's way up read it; a second tab that
+saved the bench removed the file, and the first tab's way up read the saved cell, with nothing
+said). SINCE ISSUE 2040 a tab's way up does what is written above for another session, in
+words about the other tab: see that issue. With one tab alone on the bench there is no new
+question, no new sentence and no file left.
 
 **The walks ask about another session's file only.** The question a walk and a door into a
 new tab ask before they write (`xschem backup foreign`) reads and writes nothing. A file that
@@ -175,15 +177,9 @@ from such a tab is refused in words about the other tab (issue 1992).
   The cure it names, followed: the trip is made, shows the bench with the edit, comes back
   into the block and writes the bench's autosave file anew. Driven through
   `ase::with_design_current`, not through the session window's buttons.
-- ONE XSCHEM, THE SAME BENCH UNDER TWO SPELLINGS OF ITS PATH. "Removed by this xschem" is
-  told by the path as it is spelled. The bench edited in the first tab and left for its
-  block; the same bench opened in a second tab through a LINKED folder (another spelling of
-  the same file), edited and saved there: that save removes the autosave file under the other
-  spelling, so the first tab is not told. From inside its block the first tab then counts
-  its bench, Quit asks about it, and `Yes` followed by `Yes` at `Save anyway?` writes the
-  first tab's bench over what the second tab saved. Before this issue nothing was counted
-  and nothing asked, and the cell stayed as the second tab saved it. With one spelling
-  nothing is asked, as before. Open 7.
+- One xschem, the same bench under two spellings of its path (a linked folder): "removed by
+  this xschem" was told by the path as it is spelled. Cured by issue 2041: the file itself
+  is asked.
 - After such a way up this window's edits of the bench are on the screen and in no file,
   until its next edit or save: a crash in between loses them. Beside another session's file
   an edit there is written over that file, and a save there removes it (both older: two
@@ -194,7 +190,8 @@ from such a tab is refused in words about the other tab (issue 1992).
   own way down, the product's walks and ASE-L's way home are refused there instead.
 - Two tabs of one xschem on one bench still write one autosave file in turn: a walk from the
   second tab is not refused, and its write puts that tab's sheet over the first tab's (as
-  before; only another session's file stops a walk).
+  before; only another session's file stops a walk). Since issue 2040 the first tab's way
+  up then shows its own bench and says so.
 - There is no second look between the look at the file and its read: a file replaced in
   that moment is read as this window's, as before.
 - Where the system gives no time below the second, a file another session rewrote in place
@@ -215,9 +212,8 @@ from such a tab is refused in words about the other tab (issue 1992).
 - The sentence is on the status line and in the Command window. At the user's saved window
   size the status line is below the screen's edge, and the Command window can be behind
   (the card `status-line-below-the-screen-edge-at-the-saved-window-size`, left by the user).
-  In a narrow window the status line cuts the short form's end: where its label is 677 px
-  wide the short form needs 729 px, and what is cut is `(see the Command window)` (at the
-  user's window size, 874 px, it is whole).
+  In a narrow window the status line cuts the short form's end; since issue 2042 the
+  pointer to the Command window stands first, and what is cut is the end of the reason.
 - The way back up from an embedded symbol is not looked at (it reads the cell from the disk,
   as before).
 - At Quit answered `Yes` the sentence of the way up goes to the Command window, which closes
@@ -248,12 +244,8 @@ from such a tab is refused in words about the other tab (issue 1992).
    the window was in the block now comes back with its edits and a sentence (built; it used
    to come back as saved, or empty).
 
-7. One xschem, the bench open in two tabs under two spellings of its path (a linked folder),
-   saved in the second tab while the first is inside its block (Limits): the first tab is
-   asked about its bench at Quit, and its `Yes`, `Yes` writes over the second tab's save
-   (not built). Should the two spellings be told as one file (by device and inode), so that
-   nothing is asked there, as with one spelling; or is the question, behind `Save anyway?`,
-   right for an edit that is unsaved?
+(A seventh point, one bench under two spellings of its path, was answered on 2026-12-08:
+issue 2041.)
 
 ## Suite
 

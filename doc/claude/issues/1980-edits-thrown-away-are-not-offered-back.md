@@ -63,7 +63,10 @@ The file STAYS, by the three parts of the rule:
 - (c) The file is not, beyond doubt, the one this window wrote (`remove_backup_file_if_owned()`):
   - a file another tab or window of this session still relies on (a tab that went down from the
     sheet with its own unsaved edits, or that wrote the file last): the window gives up its
-    claim, the file stays;
+    claim, the file stays. Since issue 2040 a tab below the sheet relies on the file only
+    while the file holds ITS sheet (or one line of edits with it): when this window has
+    written a sheet of its own into the file, the file goes with that sheet, and the tab
+    below keeps its own bench and shows it at its way up;
   - a file an earlier session or another session left beside the sheet (a sheet edited with the
     autosave off wrote none: the file found there is left, byte for byte);
   - a file ANOTHER SESSION has written since this window wrote it. Two sessions on one bench

@@ -3135,7 +3135,9 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
        * that file (quiet_walk_refusal, xschem.tcl). */
       else if(!strcmp(argv[2], "foreign")) {
         extern int walk_carry_check(const char *verb); /* save.c */
-        if(walk_carry_check(argc > 3 ? argv[3] : "This command")) Tcl_ResetResult(interp);
+        extern int door_carry_check(const char *verb); /* save.c, issue 2040: `foreign <verb> door` */
+        if(argc > 4 && !strcmp(argv[4], "door") ? door_carry_check(argv[3]) :
+           walk_carry_check(argc > 3 ? argv[3] : "This command")) Tcl_ResetResult(interp);
         else Tcl_SetResult(interp, (char *)tclgetvar("walk_refused_msg"), TCL_VOLATILE);
       }
       /* issue 1999: held <file> -> the bytes this window still holds of the sheet on screen
@@ -5224,6 +5226,17 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
                 if(l == ctx->currsch) {
                   my_snprintf(mark, S(mark), "edits %d %u %d", ctx->window_number,
                               ctx->modify_seq, ctx->cur_undo_ptr);
+                } else if(ctx->sch_backup_copy[l] && (ctx->sch_backup_tab[l] == 1 || ctx->sch_backup_tab[l] == 2)) {
+                  /* issue 2040: a level whose file another tab of this xschem wrote or removed
+                   * comes back from the bytes this tab kept, whatever happens to the file: the
+                   * mark is of those bytes. A No given for such a sheet stood only until the
+                   * other tab's Yes removed the file in the same Quit, and was asked again. */
+                  unsigned int sum = 2166136261u;
+                  size_t k;
+                  for(k = 0; k < ctx->sch_backup_copy_len[l]; ++k) {
+                    sum ^= (unsigned int)(unsigned char)ctx->sch_backup_copy[l][k]; sum *= 16777619u;
+                  }
+                  my_snprintf(mark, S(mark), "kept %d %u", ctx->window_number, sum);
                 } else {
                   char stamp[160];
                   unsigned int sum = 2166136261u; /* FNV-1a over the file's bytes */

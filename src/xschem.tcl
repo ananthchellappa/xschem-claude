@@ -8097,7 +8097,7 @@ proc newwin_restore_unsaved {src} {
 # there (`xschem backup foreign`). Returns 1 when it refused.
 proc newwin_foreign_refusal {} {
   set theirs {}
-  catch {set theirs [xschem backup foreign {Open in new window}]}
+  catch {set theirs [xschem backup foreign {Open in new window} door]}   ;# issue 2040: also beside another tab's file
   if {$theirs eq {}} { return 0 }
   newwin_refuse $theirs
   return 1
@@ -19492,9 +19492,12 @@ proc already_open_words {f showing shown same} {
   } else {
     set head "$cell is already open in $who, which went down from it into a block and now shows $now."
   }
-  append head "\n\nTwo tabs or windows on one sheet do not keep their unsaved edits apart. "
-  append head "When one of them goes down into a block and comes back up, it shows the edits "
-  append head "the other one made last, and its own can be gone, with nothing said."
+  # issue 2040: a tab that comes back up says whose edits it shows (it used to show the other
+  # one's with nothing said, and these words said so)
+  append head "\n\nTwo tabs or windows on one sheet do not keep their unsaved edits apart: "
+  append head "only one of them can keep the sheet. When one of them comes back up from a "
+  append head "block while the autosave file holds edits the other one made meanwhile, the "
+  append head "Command window says whose edits it shows."
   append head "\n\nTo be safe, edit this sheet in one of them only."
   append head "\n\nOK opens it all the same. Cancel opens nothing."
   return $head
@@ -19576,7 +19579,13 @@ proc hierarchy_answer_stands {old level file {win {}}} {
   if {[dict get $old file,$level] ne $file} { return 0 }
   if {[dict get $old $level] eq {no} && [dict exists $old mark,$level]} {
     if {$win eq {}} { set win [xschem get current_win_path] }
-    if {[hierarchy_edit_mark $win $level] ne [dict get $old mark,$level]} { return 0 }
+    set now [hierarchy_edit_mark $win $level]
+    set was [dict get $old mark,$level]
+    # issue 2040: `file <n> <sum> ...` and `kept <n> <sum>` with the same n and sum are the same
+    # answer: what the tab holds is what it held at its No, whatever became of its file (another
+    # tab's Yes in this Quit saved the cell and removed it)
+    if {$now ne $was && !([lsort [list [lindex $was 0] [lindex $now 0]]] eq {file kept}
+        && [llength $was] > 2 && [llength $now] > 2 && [lrange $was 1 2] eq [lrange $now 1 2])} { return 0 }
   }
   return [expr {[dict get $old $level] in {no yes}}]
 }

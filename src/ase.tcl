@@ -24048,7 +24048,13 @@ proc ase::with_design_current {dpath script} {
     catch {
       foreach l [xschem get unsaved_levels] {
         if {![string is integer -strict $l] || $l < $lev || $l >= $cur} { continue }
-        if {[llength [hierarchy_edit_mark [xschem get current_win_path] $l]] < 3} {
+        set mk [hierarchy_edit_mark [xschem get current_win_path] $l]
+        if {[lindex $mk 0] eq {kept}} {
+          ## issue 2040: the mark of a sheet this window holds in its own bytes
+          set where "that sheet's\
+ edits are held by this window (its autosave file is another tab's, or gone),\
+ and your own way up shows them"
+        } elseif {[llength $mk] < 3} {
           set where "that sheet's\
  autosave file is gone (most likely another xschem saved the cell or closed\
  it), its edits are held by this window, and your own way up shows them"

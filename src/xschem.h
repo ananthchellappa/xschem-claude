@@ -2001,6 +2001,15 @@ typedef struct {
   size_t sch_backup_copy_len[CADMAXHIER];
   time_t sch_backup_cell_time[CADMAXHIER]; /* the cell file's time as this window knew it then */
   char *sch_backup_held_for[CADMAXHIER]; /* the cell whose bytes stayed held here (not shown at the way up) */
+  int sch_backup_tab[CADMAXHIER]; /* ISSUE 2040: what ANOTHER TAB OR WINDOW OF THIS XSCHEM did to that file
+                                   * since this window left the level: 0 nothing (it is this window's sheet),
+                                   * 1 wrote a sheet of its own into it (backup_note_identity()), 2 removed
+                                   * it (level_backup_removed_here()). The way back up then shows this
+                                   * window's own sheet from the bytes and says so (level_backup_replaced(),
+                                   * level_backup_return()). 3: the level shares ONE LINE OF EDITS with
+                                   * another tab (a tab a door opened beside the sheet took it from the
+                                   * file: level_backup_taken(), level_backup_note()): as before that
+                                   * issue, the file is the sheet whichever of them wrote it. */
   int sch_readonly[CADMAXHIER]; /* ISSUE 1905: the read-only state of level i at the moment it was descended
                                  * FROM. go_back() reloads the level it returns to, and the load sets the
                                  * flag from the file's writability alone, which made a sheet that had been
@@ -2768,6 +2777,10 @@ typedef struct {
   int backup_owned_known;      /* 1 while backup_owned_st is of the file named by backup_owned */
   char backup_said_path[PATH_MAX]; /* save.c, issue 1992: the autosave file and the cause that the */
   char backup_said_why[16];        /* sentence was last said for in this window (backup_failed_once()) */
+  int backup_shared;  /* save.c, issue 2040: 1 while the sheet shown was taken from an autosave file
+                       * that another window or tab of this xschem relies on (a door's new tab; the
+                       * way up of a level marked 3 in sch_backup_tab[]) and no edit of its own was
+                       * made since (write_backup() takes it off; write_backup_leaving() keeps it) */
   int backup_carried; /* save.c, issue 1992: 1 while the sheet shown was taken from an autosave
                        * file that another window or tab of this session holds and that this
                        * one could not write, and no edit of its own was made since

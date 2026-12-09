@@ -48,11 +48,13 @@ bandgap bench:
 
   > tb_bandgap.sch is already open in this tab or window.
   >
-  > Two tabs or windows on one sheet do not keep their unsaved edits apart. When one of them goes down into a block and comes back up, it shows the edits the other one made last, and its own can be gone, with nothing said.
+  > Two tabs or windows on one sheet do not keep their unsaved edits apart: only one of them can keep the sheet. When one of them comes back up from a block while the autosave file holds edits the other one made meanwhile, the Command window says whose edits it shows.
   >
   > To be safe, edit this sheet in one of them only.
   >
   > OK opens it all the same. Cancel opens nothing.
+
+(The box's second paragraph reads so since issue 2040, which made a tab that comes back up show its own sheet or say whose edits it shows. Before, its second sentence was: `When one of them goes down into a block and comes back up, it shows the edits the other one made last, and its own can be gone, with nothing said.`)
 
 - **`OK`** (the default; Enter takes it) opens the tab or window on the block, as before.
 - **`Cancel`** opens nothing: no tab, no window, and the sheet, the level, the selection, the
