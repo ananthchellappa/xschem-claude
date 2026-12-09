@@ -602,16 +602,40 @@ static int undo_gives_up_gesture(const char *what)
  * pieces down back one point; what comes here is a wire with no piece of its run to step back, a
  * wire command that waits for its first click, and `m` or `c` pressed with nothing selected.
  * Given up as Escape gives it up (escape_gesture(), callback.c), without stopping a simulation.
+ * Issue 2045: a line (STARTLINE; Shift-L in the user's form) follows the same rule, with its
+ * run of pieces stepped by the same wire_run_step().
  * Returns 1 when something was given up: that is then the whole key. */
+/* ISSUE 2045, THE SESSION LOG -- A `u` THAT ONLY GAVE UP WHAT WAS BEGUN IS NOT WRITTEN AS AN UNDO.
+ * The start of a wire, a line, a shape or a zoom box begun by its key and a click, of a command
+ * that waits for its first click, and of a move or a copy taken by its key or by a drag is not
+ * in the log. So `xschem undo`, given again from the log, found nothing in hand and took back
+ * the edit the session had kept. The `undo` arm of run_core() notes here that its press only
+ * gave such a thing up, and the one log site (the `undo` arm of core_log_action()) writes a
+ * comment line in its place. A line written through log_action() counts as the press's own, so
+ * neither the key's wrapper (dispatch_input_action(), callback.c) nor the Command window
+ * (ciw_log_outcome, ciw.tcl) writes `xschem undo` after it. A give-up whose start IS in the log
+ * (a paste, a symbol, a text or a pin placed by its command) keeps its `xschem undo`: the replay
+ * has the thing in hand and the line gives it up there too. */
+static int undo_only_gave_up;
+
 static int undo_gives_up_wire_or_waiting(void)
 {
-  int wire, waiting;
+  int wire, waiting, line;
+  char word[] = "Undo: in-progress line abandoned";
   if(!xctx) return 0;
-  wire = (xctx->ui_state & STARTWIRE) ||
-         ((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE)));
+  /* issue 2045: a line begun, and the line command that waits for its first click, as a wire */
+  wire = (xctx->ui_state & (STARTWIRE | STARTLINE)) ||
+         ((xctx->ui_state & MENUSTART) &&
+          (xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE | MENUSTARTLINE)));
   waiting = (xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY));
   if(!wire && !waiting) return 0;
+  line = (xctx->ui_state & STARTLINE) ||
+         ((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & MENUSTARTLINE));
   escape_gesture_keeping_selection(); /* `u` never dropped a selection; Escape may (escape_deselects) */
+  /* issue 2045: a line says its word as a shape does (leave_shape_draw_for(), callback.c), so
+   * that the designer is told this press took no edit back; a wire is as issue 2007 has it */
+  if(line) statusmsg_hold(word, 1);
+  undo_only_gave_up = 1; /* the session log: this press was no undo */
   return 1;
 }
 
@@ -1532,15 +1556,24 @@ static int run_core(const char *verb, int argc, const char *argv[])
     int redo = 0, set_modify = 1;
     if(argc > 2) redo = atoi(argv[2]);
     if(argc > 3) set_modify = atoi(argv[3]);
+    undo_only_gave_up = 0; /* issue 2045: raised below where the press only gives something up */
     /* issue 0242 -- same siting argument as the redo arm above (at the verb, before the stack
      * pointer moves). Needed on the undo side too even though a DISK undo happens to clean up on
      * its own: it does so only via clear_drawing()'s sympin_preview reset (actions.c) on the
      * reload, which does not run for the MEMORY backend, for `xschem undo 1 1` (a redo wearing
      * the undo verb) or for an empty stack -- while the unconditional unselect_all(0) at the end
      * of pop_undo_keep_selection() drops START_SYMPIN on every one of those paths. */
-    leave_shape_draw_for(redo ? "Redo" : "Undo");   /* issue 0269 -- phase 3; see the redo
-                                                    * verb above for why undo/redo gate the
-                                                    * shape draw but not the merge */
+    /* issue 0269 -- phase 3; see the redo verb above for why undo/redo gate the shape draw but
+     * not the merge.
+     * ISSUE 2045 -- `u` WITH A SHAPE BEGUN GIVES THE SHAPE UP AND TAKES BACK NOTHING ELSE: a
+     * rectangle, a polygon, an arc, a circle or a zoom box begun, or its command waiting for
+     * the first click (abort_shape_draw(), callback.c). The gate gave it up and the pop then
+     * took back the edit made before, in one press; the wire's rule (issue 2007) is that the
+     * key first lets go of what is under way. `U` and the two forms only scripts use are as
+     * they were: the shape goes and the list moves. */
+    undo_only_gave_up = 1; /* the session log, for the return of the next line */
+    if(leave_shape_draw_for(redo ? "Redo" : "Undo") && redo == 0) return TCL_OK;
+    undo_only_gave_up = 0;
     /* ISSUES 1976, 1977 -- `u` WITH A THING IN HAND OR A MOVE UNDER WAY GIVES IT UP, AND THAT IS
      * THE UNDO: nothing else is taken back, no step to redo is made, and what could be redone
      * before the gesture still can (undo_gives_up_gesture(), above). One rule for every thing in
@@ -1552,7 +1585,12 @@ static int run_core(const char *verb, int argc, const char *argv[])
        * of the run down, `u` gives the wire (or a move that waits for its click) up */
       if(wire_run_step(redo)) return TCL_OK;
       if(!redo && undo_gives_up_wire_or_waiting()) return TCL_OK;
+      /* the session log: a move or a copy on the pointer, taken by its key or by a drag, has no
+       * line in the log either (a paste and a thing being placed have: they keep `xschem undo`) */
+      undo_only_gave_up = !redo && (xctx->ui_state & (STARTMOVE | STARTCOPY)) &&
+          !(xctx->ui_state & (STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT));
       if(undo_gives_up_gesture(redo ? "Redo" : "Undo")) return TCL_OK;
+      undo_only_gave_up = 0;
     } else {
       leave_placement_for("Undo");
     }
@@ -1926,7 +1964,11 @@ static void core_log_action(const char *verb, int argc, const char *argv[])
     int redo = 0, set_modify = 1;
     if(argc > 2) redo = atoi(argv[2]);
     if(argc > 3) set_modify = atoi(argv[3]);
-    if(argc == 2) log_action("xschem undo");
+    if(undo_only_gave_up) { /* issue 2045: the press only gave up what was begun (see undo_only_gave_up) */
+      undo_only_gave_up = 0;
+      log_action("# undo: what was begun is given up, no edit is taken back");
+    }
+    else if(argc == 2) log_action("xschem undo");
     else          log_action("xschem undo %d %d", redo, set_modify);
   } else {
     log_action("xschem %s", verb);
@@ -2180,6 +2222,19 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *dir = NULL;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(scheduler_readonly_reject(interp, "add_symbol_pin")) return TCL_ERROR;
+      /* ISSUE 2046 -- THE COMMAND THAT MAKES A SYMBOL PIN, TYPED BY A PERSON ON A SHEET THAT IS NO
+       * SYMBOL, REFUSES. The name text of such a pin is kept only on a symbol sheet
+       * (symbol_sheet(), actions.c): elsewhere the pin came back from `u`, `U` without its name.
+       * The Add Pin form never gives this command there (addpin::place_verb picks add_sch_pin),
+       * so only a line typed at a door reaches this (typed_load_asks(), actions.c: the Command
+       * window, the Execute TCL dialog). The bare command opens the form and is let through;
+       * a script, a suite and a session with no display place the pin as before. */
+      if((argc > 5 || (argc == 3 && !strcmp(argv[2], "-place"))) && !symbol_sheet() && typed_load_asks()) {
+        Tcl_SetResult(interp, "add_symbol_pin: not done. This sheet is a schematic, not a symbol: "
+          "the name of a symbol pin would not stay on it. For a schematic pin use Symbol > Place "
+          "symbol pin.", TCL_STATIC);
+        return TCL_ERROR;
+      }
       if(argc > 6) draw = atoi(argv[6]);
       if(argc > 7) noline = atoi(argv[7]);
       if(argc > 5) {
@@ -2202,7 +2257,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
            * and, under the SAME symbol-view condition the move-time sync uses
            * (actions.c pin-view writeback loop), write the tokens back -> the replay
            * saves byte-identically to the drop. */
-          if(xctx->netlist_type == CAD_SYMBOL_ATTRS) {
+          if(symbol_sheet()) { /* issue 2046: the test the move-time sync asks */
             int vi = (ri >= 0) ? pin_name_view_of(xctx->rect[PINLAYER][ri].id) : -1;
             if(vi >= 0) pin_view_writeback(vi);
           }
@@ -2227,6 +2282,9 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           xctx->draw_window = save;
         }
+        /* issue 2046: the pin is an edit as any other. The sheet was left unmarked: no `*`, no
+         * autosave file, and a close asked nothing and the pin was gone. */
+        set_modify(1);
       } else if(argc == 3 && !strcmp(argv[2], "-place")) {
         /* Interactive, MODELESS placement driven by the Add-Pin dialog (addpin:: in
          * xschem.tcl): the dialog re-issues this command on every Name/Direction change so

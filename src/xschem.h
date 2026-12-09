@@ -2134,6 +2134,11 @@ typedef struct {
    * Written by new_wire() at every click of a run, read by wire_run_step() (actions.c). */
   int wire_run_n, wire_run_top, wire_run_cur, wire_run_head;
   double wire_run_x[WIRE_RUN_MAX + 1], wire_run_y[WIRE_RUN_MAX + 1];
+  /* issue 2045: a run of LINE pieces is noted in the same fields (new_line()). wire_run_what is
+   * whose run the note is (STARTWIRE or STARTLINE: the one that clicked last): it decides when
+   * both a wire and a line hang (`w` pressed with a line begun leaves the line's bit set, and
+   * Shift-L with a wire begun the wire's) */
+  unsigned int wire_run_what;
   unsigned int preview_modify_seq; /* ISSUE 1956: modify_seq as it stood when preview_sel was stamped
                        * (stamp_placement_preview(), select.c). While it still matches, no edit
                        * was declared since the thing was taken in hand, so no write of an edit
@@ -3641,7 +3646,7 @@ extern int abort_wire_line_command(void); /* issue 0240 */
  * + bit clear, no delete and no undo baseline: a shape draw stores nothing until it completes);
  * leave_shape_draw_for() is the gate every ARM calls. See callback.c. */
 extern int abort_shape_draw(void);
-extern void leave_shape_draw_for(const char *what);
+extern int leave_shape_draw_for(const char *what); /* 1: a shape begun was given up (issue 2045) */
 /* issue 0257: the FIFTH teardown, for a persistent CLICK MODE (NET_HILIGHT / NET_UNHILIGHT /
  * DESEL_MODE) -- the three gestures that own Button-1 from a resting ui_state bit and whose press
  * arms `return` ahead of check_menu_start_commands(), so an armed descend pick never sees its
@@ -4326,6 +4331,7 @@ extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front
 extern int place_text(int draw_text, double mx, double my);
 extern int create_text(int draw_text, double x, double y, int rot, int flip, const char *txt,
        const char *props, double hsize, double vsize);
+extern int symbol_sheet(void); /* issue 2046: the one test of what a symbol sheet is */
 extern void synth_pin_views(void);
 extern int create_pin(double x, double y, const char *name, const char *dir, unsigned short sel);
 extern int pin_idx_by_id(unsigned int id);

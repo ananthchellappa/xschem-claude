@@ -383,13 +383,17 @@ xschem abort_operation ; xschem abort_operation
 # E4 -- undo/redo ARE gated (unlike the merge gate, which they deliberately skip). A shape
 #    teardown runs no delete() and pushes no undo, so there is nothing for the pop to invert --
 #    and the pop's own unselect_all(0) would otherwise drop the bits with the band still stroked.
-#    The control: undo must still do its job with a shape armed on top of it.
+#    Issue 2045: the gate is then the whole undo: the shape is given up and nothing else is taken
+#    back (the wire's rule of issue 2007); the NEXT undo does its job. Before, the same undo went
+#    on and took back the wire too.
 mkdoc ; xschem wire 2000 2000 2100 2000
 check "E4 control: wire committed"        [xschem get wires] 3
 arm_live rect
 xschem undo
 check "E4 shape gone at the undo"         [shape] 0
-check "E4 undo still undid the wire"      [xschem get wires] 2
+check "E4 that undo took back nothing else (issue 2045)" [xschem get wires] 3
+xschem undo
+check "E4 the next undo undid the wire"   [xschem get wires] 2
 xschem abort_operation ; xschem abort_operation
 
 # E5 -- the teardown consumes no undo slot of its own: abandoning a shape then undoing must reach

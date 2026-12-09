@@ -3431,6 +3431,22 @@ int pin_name_view_of(unsigned int pin_id)
   return -1;
 }
 
+/* ISSUE 2046 -- ONE TEST OF WHAT A SYMBOL SHEET IS, for everything that makes or keeps the name
+ * text a symbol pin owns: the sheet's netlist mode is the symbol mode, OR the sheet is named as
+ * a symbol (editing_symbol_view(): a `.sym` name, which is what the Add Pin form asks). The
+ * places that make the name texts again (synth_pin_views(), pin_views_reconcile_all()) and the
+ * one that keeps them in step with a moved pin (pin_views_reconcile_after_move()) asked the mode
+ * alone, while the form that makes the pins asks the name. Where the two differed (a `.sym`
+ * sheet after Options > Netlist format / Symbol mode > `Spice netlist`) the first `u` with the
+ * undo on disk took the name of EVERY pin off the sheet: pop_undo() (save.c) reads the sheet
+ * back in the file format, which holds no such text (save_text()), and synth_pin_views() made
+ * none. The pins kept their `name` attribute; the names came back at the next `u` or `U` after
+ * the symbol mode was chosen again. */
+int symbol_sheet(void)
+{
+  return xctx && (xctx->netlist_type == CAD_SYMBOL_ATTRS || editing_symbol_view());
+}
+
 /* (Re)materialize editable pin-name views for the symbol being edited. Way A: only the
  * live edited document gets views; placed instances draw their names directly from pin
  * tokens in draw_symbol (P6). Idempotent: pins that already have a view are skipped. */
@@ -3438,7 +3454,7 @@ void synth_pin_views(void)
 {
   int j, rects;
   if(!xctx) return;
-  if(xctx->netlist_type != CAD_SYMBOL_ATTRS) return;  /* only while editing a symbol */
+  if(!symbol_sheet()) return;  /* only while editing a symbol (issue 2046: symbol_sheet()) */
   pin_names_sync_cache();                             /* freshen the global tri-state gate */
   rects = xctx->rects[PINLAYER];
   for(j = 0; j < rects; ++j) {
@@ -3656,7 +3672,7 @@ void pin_view_apply(int pi)
 void pin_views_reconcile_all(void)
 {
   int j, rects, deleted = 0;
-  if(!xctx || xctx->netlist_type != CAD_SYMBOL_ATTRS) return;
+  if(!xctx || !symbol_sheet()) return; /* issue 2046: symbol_sheet() */
   pin_names_sync_cache();                             /* freshen the global tri-state gate */
   rects = xctx->rects[PINLAYER];
   for(j = 0; j < rects; ++j) {
@@ -3680,7 +3696,7 @@ void pin_views_reconcile_all(void)
 void pin_views_reconcile_after_move(void)
 {
   int i;
-  if(xctx->netlist_type != CAD_SYMBOL_ATTRS) return;
+  if(!symbol_sheet()) return; /* issue 2046: symbol_sheet() */
   for(i = 0; i < xctx->texts; ++i) {
     xText *v = &xctx->text[i];
     int pi;
@@ -8456,19 +8472,28 @@ static void restore_selection(double x1, double y1, double x2, double y2)
  * Returns 1 when the key is used up. */
 int wire_run_step(int redo)
 {
-  unsigned int ui2;
+  unsigned int ui2, what;
   int lc, before;
-  if(!xctx || !(xctx->ui_state & STARTWIRE) || xctx->no_undo) return 0;
+  if(!xctx || xctx->no_undo) return 0;
+  /* issue 2045: a run of LINE pieces is stepped the same way; its points are noted in the same
+   * place (line_run_note(), below). When both a wire and a line hang (`w` pressed with a line
+   * begun, Shift-L with a wire begun: neither key gives the other up) the run is the one that
+   * clicked last (xctx->wire_run_what) */
+  what = xctx->ui_state & (STARTWIRE | STARTLINE);
+  if(what == (STARTWIRE | STARTLINE)) what = xctx->wire_run_what;
+  if(what != STARTWIRE && what != STARTLINE) return 0;
   if(xctx->cur_undo_ptr != xctx->wire_run_cur || xctx->head_undo_ptr != xctx->wire_run_head) return 0;
   if(!redo && xctx->wire_run_n <= 0) return 0;
   if(redo && xctx->wire_run_n >= xctx->wire_run_top) return 0;
   ui2 = xctx->ui_state2;
   lc = xctx->last_command;
   before = xctx->cur_undo_ptr;
-  new_wire(RUBBER|CLEAR, xctx->mousex_snap, xctx->mousey_snap); /* the band goes before the sheet is replaced */
+  /* the band goes before the sheet is replaced */
+  if(what == STARTWIRE) new_wire(RUBBER|CLEAR, xctx->mousex_snap, xctx->mousey_snap);
+  else new_line(RUBBER|CLEAR, xctx->mousex_snap, xctx->mousey_snap);
   pop_undo_keep_selection(redo, 1);
   /* the pop ends in an unselect that can zero ui_state: the wire is still in hand */
-  xctx->ui_state |= STARTWIRE;
+  xctx->ui_state |= what;
   xctx->ui_state2 = ui2;
   xctx->last_command = lc;
   if(xctx->cur_undo_ptr == before) {
@@ -8476,16 +8501,19 @@ int wire_run_step(int redo)
     xctx->wire_run_n = xctx->wire_run_top = 0;
     xctx->wire_run_x[0] = xctx->nl_x1; xctx->wire_run_y[0] = xctx->nl_y1;
     xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
-    new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
+    if(what == STARTWIRE) new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
+    else new_line(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
     return 0;
   }
   xctx->wire_run_n += redo ? 1 : -1;
   xctx->nl_x1 = xctx->nl_x2 = xctx->mx_double_save = xctx->wire_run_x[xctx->wire_run_n];
   xctx->nl_y1 = xctx->nl_y2 = xctx->my_double_save = xctx->wire_run_y[xctx->wire_run_n];
-  xctx->rubber_shown &= ~STARTWIRE;
+  xctx->rubber_shown &= ~what;
   xctx->wire_run_cur = xctx->cur_undo_ptr;
   xctx->wire_run_head = xctx->head_undo_ptr;
-  new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap); /* the band from the new start to the pointer */
+  /* the band from the new start to the pointer */
+  if(what == STARTWIRE) new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
+  else new_line(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
   return 1;
 }
 
@@ -8577,6 +8605,7 @@ void new_wire(int what, double mx_snap, double my_snap)
     if(!(xctx->ui_state & STARTWIRE) || modified) xctx->rubber_shown &= ~STARTWIRE;
     xctx->nl_x1 = xctx->nl_x2=mx_snap; xctx->nl_y1 = xctx->nl_y2=my_snap;
     xctx->ui_state |= STARTWIRE;
+    xctx->wire_run_what = STARTWIRE; /* issue 2045: the note below is a wire's (wire_run_step()) */
     /* ISSUE 2007: THE RUN'S POINTS, for wire_run_step() above. A first click starts a run; a click
      * that put a piece down adds the point the wire in hand now starts at, and cuts off what `U`
      * could have made again of this run. A piece put down after something else moved the undo
@@ -8759,6 +8788,39 @@ void new_arc(int what, double sweep, double mousex_snap, double mousey_snap)
   }
 }
 
+/* ISSUE 2045: THE POINTS OF A RUN OF LINE PIECES, for wire_run_step() above: what new_wire()
+ * notes for a wire at every click, in the same place (xctx->wire_run_*; each first click starts
+ * the note afresh, and wire_run_what says whose it is). run_was: a line was in hand
+ * before this click; run_holds: the undo list then still read as the run left it; x0, y0: where
+ * the line in hand started; modified: the click put a piece down; x, y: the point clicked. */
+static void line_run_note(int run_was, int run_holds, double x0, double y0, int modified, double x, double y)
+{
+  xctx->wire_run_what = STARTLINE;
+  if(!run_was) {
+    xctx->wire_run_n = xctx->wire_run_top = 0;
+    xctx->wire_run_x[0] = x; xctx->wire_run_y[0] = y;
+  } else if(modified) {
+    if(!run_holds) {
+      xctx->wire_run_n = 0;
+      xctx->wire_run_x[0] = x0; xctx->wire_run_y[0] = y0;
+    }
+    if(xctx->no_undo) {
+      xctx->wire_run_n = 0;
+      xctx->wire_run_x[0] = x; xctx->wire_run_y[0] = y;
+    } else {
+      if(xctx->wire_run_n >= WIRE_RUN_MAX) { /* a very long run: its oldest point is forgotten */
+        memmove(xctx->wire_run_x, xctx->wire_run_x + 1, WIRE_RUN_MAX * sizeof(double));
+        memmove(xctx->wire_run_y, xctx->wire_run_y + 1, WIRE_RUN_MAX * sizeof(double));
+        xctx->wire_run_n--;
+      }
+      xctx->wire_run_n++;
+      xctx->wire_run_x[xctx->wire_run_n] = x; xctx->wire_run_y[xctx->wire_run_n] = y;
+    }
+    xctx->wire_run_top = xctx->wire_run_n;
+  } else return;
+  xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
+}
+
 void new_line(int what, double mx_snap, double my_snap)
 {
   int modified = 0;
@@ -8766,6 +8828,11 @@ void new_line(int what, double mx_snap, double my_snap)
 
   if( (what & PLACE) )
   {
+    /* issue 2045: is the undo list still as this run last left it? (read before the push below) */
+    int run_was = (xctx->ui_state & STARTLINE) != 0;
+    int run_holds = run_was && !xctx->no_undo && xctx->cur_undo_ptr == xctx->wire_run_cur &&
+                    xctx->head_undo_ptr == xctx->wire_run_head;
+    double run_x0 = xctx->nl_x1, run_y0 = xctx->nl_y1;
     if( (xctx->nl_x1!=xctx->nl_x2 || xctx->nl_y1!=xctx->nl_y2) && (xctx->ui_state & STARTLINE) )
     {
       xctx->push_undo();
@@ -8825,6 +8892,7 @@ void new_line(int what, double mx_snap, double my_snap)
        xctx->nl_x2 != mx_snap || xctx->nl_y2 != my_snap) xctx->rubber_shown &= ~STARTLINE;
     xctx->nl_x1=xctx->nl_x2=mx_snap;xctx->nl_y1=xctx->nl_y2=my_snap;
     xctx->ui_state |= STARTLINE;
+    line_run_note(run_was, run_holds, run_x0, run_y0, modified, mx_snap, my_snap); /* issue 2045 */
   }
   if( what & END)
   {

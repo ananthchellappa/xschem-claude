@@ -246,9 +246,14 @@ startup_quiz::add log-what {
   q   {XSCHEM writes what you do to a log as Tcl commands, which can be replayed like a macro.}
   ok  true
   why {Each session keeps an action log of replayable commands, mirrored live in the CIW.
-       Tools > Replay action log... runs one back into the session.}
+       Tools > Replay action log... runs one back into the session. A wire, a line or a shape
+       you draw is written once, as its result, when it is put down: beginning it (by its key
+       or from a menu) writes no command, and a u that only gives it up writes a comment.}
   proof {[P_sub log_action] && [P_proc ::replay_action_log] && [P_palette tools.replay_action_log]
-         && [P_has src/xschem.tcl {menubar.tools add command -label "Replay action log..."}]}
+         && [P_has src/xschem.tcl {menubar.tools add command -label "Replay action log..."}]
+         && [P_proc ::menu_pick_begins_gesture]
+         && [P_body ::menu_invoke_logged {menu_pick_begins_gesture}]
+         && [P_has src/scheduler.c {log_action("# undo: what was begun is given up, no edit is taken back");}]}
 }
 startup_quiz::add log-where {
   type mc  kind howto  topic {CIW and action log}
@@ -535,6 +540,28 @@ startup_quiz::add undo-gives-up-a-wire-begun {
          && [P_has src/callback.c {void escape_gesture_keeping_selection(void) { escape_do(0, 0); }}]}
 }
 
+# ---------------------------------------------------------------- Lines and shapes
+# Issue 2045.
+startup_quiz::add undo-gives-up-a-shape-begun {
+  type mc  kind howto  topic {Lines and shapes}
+  q   {You make an edit, then begin a rectangle (r): one corner is fixed and the rectangle
+       hangs on the pointer. You press u. What happens?}
+  a   {{The rectangle is given up and your edit stays}
+       {The rectangle is given up and your edit is taken back with it}
+       {Your edit is taken back and the rectangle stays on the pointer}
+       {The rectangle is put down as it stands}}
+  ok  0
+  why {u first lets go of what is under way: a rectangle, a polygon, an arc, a circle, a zoom
+       box or a line (Shift+L) begun is given up and nothing else is taken back; the status
+       line says so (Undo: in-progress shape abandoned, or line abandoned). The next u takes
+       your edit. In a run of line pieces u steps back one point, as it does for a wire.}
+  proof {[P_has src/scheduler.c {if(leave_shape_draw_for(redo ? "Redo" : "Undo") && redo == 0) return TCL_OK;}]
+         && [P_has src/actions.c {static void line_run_note(int run_was}]
+         && [P_has src/scheduler.c {(xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE | MENUSTARTLINE))}]
+         && [P_has src/scheduler.c {char word[] = "Undo: in-progress line abandoned";}]
+         && [P_has src/callback.c {"%s: in-progress shape abandoned"}]}
+}
+
 # ---------------------------------------------------------------- Labels and pins
 startup_quiz::add wire-label {
   type mc  kind howto  topic {Labels and pins}
@@ -556,6 +583,21 @@ startup_quiz::add pin-rename {
        switch is Symbol > Renaming a pin renames its net labels.}
   proof {[P_default pin_rename_propagate 1]
          && [P_has src/xschem.tcl {-label "Renaming a pin renames its net labels"}]}
+}
+# Issue 2046.
+startup_quiz::add pin-names-stay-in-any-netlist-mode {
+  type tf  kind myth  topic {Labels and pins}
+  q   {On a symbol sheet the names of the pins are kept on the sheet only while Options >
+       Netlist format / Symbol mode is set to Symbol global attrs: in another mode the first u
+       takes them off.}
+  ok  false
+  why {The names of the pins stay on a symbol sheet through u and U in every netlist mode,
+       with the undo kept on disk or in memory, and a pin you move takes its name along. A
+       symbol sheet is one whose file is a .sym, or any sheet in the mode Symbol global attrs.}
+  proof {[P_has src/actions.c {int symbol_sheet(void)}]
+         && [P_has src/actions.c {if(!symbol_sheet()) return;  /* only while editing a symbol}]
+         && [P_has src/xschem.tcl {-label "Symbol global attrs"}]
+         && [P_has src/xschem.tcl {-label "Netlist format / Symbol mode"}]}
 }
 
 # ---------------------------------------------------------------------- Hierarchy

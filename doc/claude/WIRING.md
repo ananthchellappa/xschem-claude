@@ -165,8 +165,7 @@ first (it's built only there).
   waits for its first click (`MENUSTART` with `MENUSTARTWIRE`) and a waiting move or copy
   (`MENUSTARTMOVE`, `MENUSTARTCOPY`) through `escape_gesture()` (callback.c: Escape without
   `tclstop`; for `u` without the deselect of `escape_deselects`:
-  `escape_gesture_keeping_selection()`). A line (`STARTLINE`) and the shapes are NOT on this
-  road. Rows:
+  `escape_gesture_keeping_selection()`). Rows:
   `tests/headless/test_u_steps_a_wire_run_2007.tcl`. A row that reads where the next piece
   starts must turn a corner: with `autotrim_wires` two pieces in one line are merged.
 - **A netlist or a save the designer asks for gives up a move or a copy under way first (issue
@@ -212,6 +211,37 @@ first (it's built only there).
   and asks (`end_live_fluid_drag()`, issue 1716); a wire, a line or a shape being drawn (nothing
   of it is on the sheet); a save on a sheet with no unsaved edit, which writes nothing and
   leaves the move under way. Rows: `tests/headless/test_netlist_or_save_gives_up_a_move_2028.tcl`.
+- **A line and a shape follow the wire's rule (issue 2045).** `new_line()` notes its run in the
+  SAME fields (`line_run_note()`, actions.c: each first click starts the note afresh, and
+  `xctx->wire_run_what` says whose note it is), so `wire_run_step()` steps a run of line pieces
+  too: it asks which of `STARTWIRE` and `STARTLINE` is set. BOTH can be set: `w` pressed with
+  a line begun does not give the line up, and Shift-L with a wire begun leaves the wire's bit
+  (older; the clicks go to the command pressed last). The run is then the one that clicked
+  last, so a wire run is still stepped with a stale line bit beside it (rows X9, X10).
+  `undo_gives_up_wire_or_waiting()` takes `STARTLINE` and a waiting `MENUSTARTLINE` as a wire.
+  A rectangle, a polygon, an arc, a circle or a zoom box begun (or its command waiting for the
+  first click) is given up by the gate the `undo` arm always called (`leave_shape_draw_for()`,
+  callback.c, which now answers whether it gave something up), and for `u` that is then the
+  whole key: before, the pop ran on and took back the edit made before. `U` with a shape begun
+  is as it was (the shape goes and the step is made again). A line given up says `Undo:
+  in-progress line abandoned` on the status line, as a shape says its word; a wire says none.
+  Rows: `tests/headless/test_u_gives_up_a_line_or_a_shape_2045.tcl`.
+- **A `u` that only gave something up is a comment in the session log, not `xschem undo`
+  (issue 2045).** The start of a wire, a line or a shape begun by its key, of a waiting
+  command and of a move or a copy taken by its key or a drag is not in the log, so the line
+  given again took back an edit the session kept. The `undo` arm of `run_core()` raises
+  `undo_only_gave_up` at its three returns of that kind (the shape gate,
+  `undo_gives_up_wire_or_waiting()`, and `undo_gives_up_gesture()` when what hangs is a move or
+  a copy alone: no paste, nothing being placed), and the `undo` arm of `core_log_action()`
+  writes `# undo: what was begun is given up, no edit is taken back`. A paste and a thing
+  being placed keep `xschem undo` (their start can be in the log: a command). The start is
+  not in the log whichever door of a hand begins the gesture: a pick of the menu bar that
+  only begins one (Tools > `Insert wire`, `Insert line` ..., Edit > `Move objects`, View >
+  `Zoom box`) writes no line (`menu_pick_begins_gesture`, action_registry.tcl), as the key,
+  the context menu and the toolbar write none; before, the menu's `xschem line gui` given
+  again left a command waiting for ever and the next `xschem undo` of the log only let it
+  go. Only a line typed in the Command window is still written as typed. Rows G and G-menu
+  of the same suite, by replay, under `--logdir`.
 - **A door that replaces the sheet in the window gives up what is in hand (issue 1996).**
   `give_up_in_hand()` (callback.c) is called by `ask_new_file()` and `clear_schematic()`, by
   the in-place road of the dispatcher's `load` branch (not at its `-nodraw` / `-noundoreset`

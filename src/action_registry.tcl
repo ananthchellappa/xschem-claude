@@ -897,6 +897,17 @@ proc menu_action_logged {cmd} {
 # `::menu_action_log 0` turns it off wholesale.
 set_ne ::menu_action_log 1
 
+# issue 2045: A PICK THAT ONLY BEGINS A GESTURE WRITES NO LINE. The command of such an entry
+# (Tools > Insert wire, Insert line, Insert rect ..., Edit > Move objects, Duplicate objects,
+# View > Zoom box) is in the log only as the gesture's RESULT, written when it ends: so it is
+# for the key, the context menu and the toolbar. The bare command, given again from the log,
+# left a command waiting for ever (its clicks and its Escape are not in the log), and the next
+# `xschem undo` of the log only let that command go: the replay kept an edit the session had
+# taken back. A line typed in the Command window is still written as typed (ciw_exec).
+proc ::menu_pick_begins_gesture {cmd} {
+  return [regexp {^\s*xschem\s+(wire|snap_wire|line(\s+gui)?|rect|polygon|arc|circle|zoom_box|(move|copy)_objects(\s+(stretch|kissing))*)\s*$} $cmd]
+}
+
 # The intercepted `invoke`. `$real` is the renamed widget command; everything
 # that is not an `invoke` is passed straight through untouched.
 proc ::menu_invoke_logged {w real args} {
@@ -919,7 +930,7 @@ proc ::menu_invoke_logged {w real args} {
   if {!$emitted} {
     if {$rc} {
       catch {xschem log_action "# failed: $cmd"}
-    } else {
+    } elseif {![::menu_pick_begins_gesture $cmd]} {
       catch {xschem log_action $cmd}
     }
   }

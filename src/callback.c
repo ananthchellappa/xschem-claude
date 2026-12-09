@@ -1303,12 +1303,14 @@ int abort_shape_draw(void)
   return 1;
 }
 
-/* The shape twin of leave_wire_draw_for() (scheduler.c) and, like it, `void`: this gate can never
+/* The shape twin of leave_wire_draw_for() (scheduler.c) and, like it, a gate that can never
  * decline. The other two gates return int because their teardown is a delete() they may have to
  * refuse; this one deletes nothing, so there is no refusal to express -- including no `readonly`
  * check. That asymmetry is deliberate and load-bearing for the zoom box: `z` / `xschem zoom_box` is
  * a VIEW gesture and is the one shape arm a read-only window can actually reach, so a readonly
  * refusal here would leave exactly that case ungated. Issue 0269.
+ * What it answers is whether a shape begun was given up (issue 2045: for `u` that is then the
+ * whole key, the `undo` arm of run_core(), scheduler.c); every other caller ignores it.
  * Called from every ARM -- key, menu, toolbar, context menu, scripted verb -- and never from the
  * shared per-click primitives (new_rect(PLACE) and friends are also the CONTINUATION of a running
  * draw, so a teardown there would kill a gesture on an ordinary mouse click; the same rule keeps
@@ -1316,14 +1318,15 @@ int abort_shape_draw(void)
  * (`xschem rect x1 y1 x2 y2`, `xschem polygon ...`, `xschem arc x y r a b layer`,
  * `xschem zoom_box x1 y1 x2 y2`): those are the replay/test seams. Gate by BRANCH, not by verb --
  * a truncated form (`xschem rect 10 20`) falls into the ARM branch. */
-void leave_shape_draw_for(const char *what)
+int leave_shape_draw_for(const char *what)
 {
   char msg[128];
-  if(!xctx) return;
-  if(xctx->gate_bypass) return;   /* test-only construction seam, see xschem.h gate_bypass */
-  if(!abort_shape_draw()) return;
+  if(!xctx) return 0;
+  if(xctx->gate_bypass) return 0;   /* test-only construction seam, see xschem.h gate_bypass */
+  if(!abort_shape_draw()) return 0;
   my_snprintf(msg, S(msg), "%s: in-progress shape abandoned", what);
   statusmsg_hold(msg, 1);
+  return 1;
 }
 
 int leave_merge_for(const char *what)

@@ -1,6 +1,6 @@
 # 2007 — `u` with a wire begun gives the wire up, or steps its run back one point
 
-**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-08 fix=taken open=2`
 
 Item G of the ninth round of the batch `doc/claude/left_1915_batch/`: the card
 `u-with-a-wire-begun-takes-back-the-edit-before-it` of the batch's decision page, answered by
@@ -71,10 +71,11 @@ up through what Escape does, without stopping a simulation and without dropping 
 - **`U` with a wire begun and nothing of its run to make again is not changed:** it makes again
   what could be redone before, and the wire stays in hand. Open 1.
 - **A line (Shift-L in the user's form), a rectangle, a polygon, an arc or a circle begun, then
-  `u`:** not changed. A rectangle is given up and the edit before is taken back by the same
-  press (the gate of issue 0269; measured); a line behaves as a wire did before this issue
-  (measured: the edit before is taken back and the line still hangs). A polygon, an arc and a
-  circle were not measured. Open 2.
+  `u`:** not changed by this issue. A rectangle was given up and the edit before was taken
+  back by the same press (the gate of issue 0269; measured); a line behaved as a wire did
+  before this issue (measured: the edit before was taken back and the line still hung). The
+  user answered Open 2 on 2026-12-08: a line and a shape follow the wire's rule since issue
+  2045 (`doc/claude/issues/2045-u-with-a-line-or-a-shape-begun-gives-it-up-and-nothing-else.md`).
 - **When something else moved the undo list in the middle of a run** (a command typed in the
   Command window), or with the undo switched off, `u` gives the wire up and does not step:
   the pieces of the run are then ordinary steps for the next `u`.
@@ -95,8 +96,9 @@ up through what Escape does, without stopping a simulation and without dropping 
 
 1. **`U` with a wire begun and nothing of the run to make again.** Left as it was. The other
    way, the rule issue 1976 gave `U` with a move under way: that press only gives the wire up.
-2. **A line and a shape begun.** The other way: the same rule as for a wire (`u` gives the
-   line or the shape up and nothing else; in a run of line pieces it steps back).
+2. **A line and a shape begun.** Answered on 2026-12-08 with the other way, the same rule as
+   for a wire (`u` gives the line or the shape up and nothing else; in a run of line pieces it
+   steps back): built as issue 2045. No longer open.
 3. **`u` with a wire command that only waits for its first click** gives the command up and
    takes back nothing. The other way: with no wire in hand yet, `u` takes back the last edit
    and leaves the command on, as it did.

@@ -275,10 +275,20 @@ by `tests/headless/test_replay_door_1619.tcl`:
   rotate/flip-during-move, shape control-point drag (issue 0005). Known
   accepted deltas: replay undo granularity differs (per-segment pushes),
   line/rect replay layer = rectcolor at replay time (layer switches are not
-  yet logged), and Layer A's gesture-START commands (`xschem wire`, no-arg
-  `xschem move_objects`, …) still precede the END line in the log — replaying
-  them leaves benign MENUSTART state; whether to csv-`nolog` them is a
-  Phase 3 reconciliation question. (The no-arg arm is still a legal, still
+  yet logged). **Gesture-START commands (`xschem wire`, `xschem line gui`,
+  `xschem rect`, no-arg `xschem move_objects`, …) are written by no door of a
+  hand** (answered by issue 2045; before it this was "a Phase 3 reconciliation
+  question"): the keys' rows are nolog'd (Slice D below), the context menu's
+  table holds nothing for them, the toolbar has no logger, and the menubar's
+  interceptor writes no line for a pick that only begins a gesture
+  (`menu_pick_begins_gesture`, `src/action_registry.tcl`). The state such a
+  line left in a replay was NOT benign: the command waited for ever (its clicks
+  and its Escape are not in the log), and since issue 2045 the next
+  `xschem undo` of the log only lets a waiting command go, so the replay kept
+  an edit the session had taken back. A press of `u` that only gives a begun
+  gesture up is written as a `#` comment for the same reason. A line TYPED in
+  the Command window (`xschem line gui`) is still written as typed, and a
+  replay of it is still one undo short. (The no-arg arm is still a legal, still
   unvalidated form — but as of issue **0266** a `move_objects` line whose
   FIRST TWO SLOTS are mis-cased or missing — `move_objects END`,
   `move_objects 40` — is a `TCL_ERROR` on replay instead of a silent

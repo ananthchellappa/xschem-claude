@@ -1731,6 +1731,23 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   (`test_home_isolation`). A stale publish lock is broken only on evidence: the owner pid
   is gone, or `/proc/<pid>/cmdline` is no longer the script; one that can be neither taken
   nor broken lets the run proceed UNLOCKED with a warning.
+- **"Both arms" means the arms a suite is registered for.** A suite that stands in `hcases`
+  alone can wait for ever on a display: `test_shape_draw_gate` arms `xschem place_text` in
+  its table of competing commands, and with a display that is the modal `Enter text` dialog
+  (issue 2045: started on the display arm with a family of suites, it sat there until it was
+  stopped; without a display it takes seconds). Before a family is run on the display arm,
+  read each suite's line in the two lists of `tests/run_regression.tcl` and leave out the
+  ones that are in `hcases` only; give every first run on an arm a time limit.
+- **A row about the session log needs an edit that IS in the log, and a start that is not
+  can be the whole point** (issue 2045). `xschem wire x1 y1 x2 y2` given by the suite writes
+  no line; a wire drawn with `w` and two clicks writes `xschem wire ...`. The start of a
+  gesture (a wire, a line, a shape, a move by its key, from the menu bar, the context menu
+  or the toolbar; a paste by Ctrl-v) writes nothing, so
+  a press that only gives the gesture up must not be written as `xschem undo`: given again,
+  that line finds nothing in hand and takes back an edit. Compare the SHEETS (the session's
+  and the one the log's lines leave on the bench as saved), as rows G of
+  `test_u_gives_up_a_line_or_a_shape_2045` do; the rows print `skip:` under `--nolog` and
+  run under `--logdir` and on the display lane.
 
 ## 6. Measuring
 
