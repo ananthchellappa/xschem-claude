@@ -521,7 +521,8 @@ static int move_objects_args_reject(Tcl_Interp *interp, int argc, const char *ar
 /* Forward decl: pin_scope_resolve() is defined below (after the xschem_cmds_a group) but
  * run_core's apply_pin_prop arm (Refactor B atom 18) calls it above its definition. */
 static int pin_scope_resolve(const char *scope, int *primary_out, int **targets_out);
-static int is_untitled_basename(const char *path); /* defined below; the getter file_gone asks it */
+/* is_untitled_basename() (defined below; the getter file_gone asks it) is declared in xschem.h
+ * since issue 2032 made it the one test that actions.c asks too: no static declaration here. */
 
 /* run_core -- the EFFECT half of the perform_action boundary. Dispatches a
  * migrated verb to its raw core with no readonly check and no log_action of its
