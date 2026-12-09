@@ -399,6 +399,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_typed_load_unreadable_refused_2030" \
                  "headless/test_clear_empties_undo_2031" \
                  "headless/test_ac_sum_of_magnitudes_2019" \
+                 "headless/test_ac_real_difference_2043" \
                  "headless/test_row_legend_and_value_cell_2020" \
                  "headless/test_reload_row_with_no_curve_2021" \
                  "headless/test_phase_own_strip_2022" \
@@ -2022,6 +2023,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_typed_load_unreadable_refused_2030" \
                  "headless/test_clear_empties_undo_2031" \
                  "headless/test_ac_sum_of_magnitudes_2019" \
+                 "headless/test_ac_real_difference_2043" \
                  "headless/test_row_legend_and_value_cell_2020" \
                  "headless/test_reload_row_with_no_curve_2021" \
                  "headless/test_phase_own_strip_2022" \

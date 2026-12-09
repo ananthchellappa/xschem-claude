@@ -1069,11 +1069,14 @@ group CE5 {
         [list $good $bad] {1 1}
     pcall xschem raw del __calc_t_ce5a
     pcall xschem raw del __calc_t_ce5b
-    # L1: STACKMAX is 200 and overflow is caught at STACKMAX-2.  210 tokens
-    # overflows; the C prints "stack overflow in graph expression parsing" and
-    # returns -1, which again reaches Tcl as a zero column rather than an error.
+    # L1: overflow is caught at STACKMAX-2 (issue 2043 raised STACKMAX from 200
+    # to 2000; band CE13 reads it out of the C).  Twelve tokens more than the
+    # limit overflow; the C prints "stack overflow in graph expression parsing"
+    # and returns -1, which again reaches Tcl as a zero column rather than an
+    # error.
     set long {}
-    for {set i 0} {$i < 210} {incr i} { append long "v(ramp) " }
+    set ce5n [expr {[pcall calc::rpn_maxtokens] + 12}]
+    for {set i 0} {$i < $ce5n} {incr i} { append long "v(ramp) " }
     pcall xschem raw del __calc_t_ce5L
     pcall xschem raw add __calc_t_ce5L [string trim $long]
     check "CE5 L1 more than STACKMAX tokens yields a zero column in the engine, not a wrong number" \
@@ -1086,7 +1089,7 @@ group CE5 {
     set mx [pcall calc::rpn_maxtokens]
     set pat "REFUSED:*$mx*"
     check "CE5 L1 ...and the PRODUCT refuses it by COUNT instead, because that class has no failing token to name (band CE13)" \
-        [list [string match {REFUSED:*210*} [ev $long 0]] \
+        [list [string match "REFUSED:*$ce5n*" [ev $long 0]] \
               [string match $pat [ev $long 0]]] {1 1}
     # ...and the bound is a BOUND, not "long is bad": 50 copies of v(ramp) with
     # 49 `+` is 99 tokens, under STACKMAX-2, and sums to 50 x 10 V at k=100.
@@ -1957,8 +1960,10 @@ group CE12 {
 #
 # THE ONE CLASS `validate_rpn` CANNOT SEE is landmine L1: the engine's token
 # limit.  `plot_raw_custom_data()` refuses at `stackptr1 >= STACKMAX - 2` with
-# STACKMAX 200, so 198 tokens evaluate and 199 do not -- and `add_trace` returns
-# {} (success) for the 199-token expression while the engine wrote nothing.
+# STACKMAX (200 when this band was written, 2000 since issue 2043), so
+# STACKMAX - 2 tokens evaluate and one more does not -- and `add_trace` returned
+# {} (success) for the expression a token over the limit while the engine wrote
+# nothing (since issue 2043 `wviewer::validate_rpn` counts the tokens as well).
 # `calc::rpn_maxtokens` is that guard and the rows below drive the boundary from
 # BOTH sides and read STACKMAX out of the C, so neither the number nor the
 # arithmetic can drift.
@@ -2004,7 +2009,7 @@ group CE13 {
         }
     }
     check "CE13 L1 STACKMAX read out of src/save.c, and calc::rpn_maxtokens is STACKMAX minus 2" \
-        [list $smax [pcall calc::rpn_maxtokens]] {200 198}
+        [list $smax [pcall calc::rpn_maxtokens]] {2000 1998}
     # ⚠ THE SHAPE OF THE PROBE EXPRESSION IS LOAD-BEARING, and the first draft of
     # these two rows got it wrong.  `v(sq)` repeated N times pushes N values and
     # the engine answers the LAST push, so 198 copies and 199 copies both read
@@ -2015,13 +2020,14 @@ group CE13 {
     # reference, exactly 1 at every frequency -- so an evaluated expression reads
     # 1 and a refused one reads issue 0325's zero.  Distinguishable, and neither
     # value is the token count.
-    foreach {n want val} {198 ok 1 199 over 0} {
+    set ce13mx [pcall calc::rpn_maxtokens]
+    foreach {n want val} [list $ce13mx ok 1 [expr {$ce13mx + 1}] over 0] {
         set e "v(sq)[string repeat { abs()} [expr {$n - 1}]]"
         set nm "__calc_t_ce13_$n"
         pcall xschem raw del $nm
         pcall xschem raw add $nm $e
         set got [expr {[near [pcall xschem raw value $nm 9 0] $val 1e-7] eq {ok} ? {ok} : {other}}]
-        check "CE13 L1 the engine's own boundary: $n parse-stack tokens is $want -- 198 evaluates to 1, 199 writes nothing and reads issue 0325's zero" \
+        check "CE13 L1 the engine's own boundary: $n parse-stack tokens is $want -- the limit evaluates to 1, one more writes nothing and reads issue 0325's zero" \
             [list [llength [pcall calc::rpn_tokens $e]] $got] [list $n ok]
         pcall xschem raw del $nm
     }
@@ -2044,15 +2050,17 @@ group CE13 {
     # wrong thing.  One operand plus N-1 unary `abs()` tokens drives the PARSE
     # stack -- which is what L1 is a bound on -- while leaving the value stack at
     # depth 1, so this row is about the limit and nothing else.
-    set ce13t198 "v(sq)[string repeat { abs()} 197]"
-    set ce13t199 "v(sq)[string repeat { abs()} 198]"
-    check "CE13 R607 ...and the L1 clause names the COUNT and the LIMIT, because that class has no failing token to name -- driven at 199 and 198 parse-stack tokens on a WELL-FORMED expression, so the limit is the only thing either leg can be answering about" \
+    ## (the two names keep the figures of the limit when it was 198: `ce13t198`
+    ## is the expression AT the limit, `ce13t199` the one a token over it)
+    set ce13t198 "v(sq)[string repeat { abs()} [expr {$ce13mx - 1}]]"
+    set ce13t199 "v(sq)[string repeat { abs()} $ce13mx]"
+    check "CE13 R607 ...and the L1 clause names the COUNT and the LIMIT, because that class has no failing token to name -- driven one parse-stack token over the limit and at it on a WELL-FORMED expression, so the limit is the only thing either leg can be answering about" \
         [list [llength [pcall calc::rpn_tokens $ce13t199]] \
               [llength [pcall calc::rpn_tokens $ce13t198]] \
               [expr {[pcall calc::rpn_bad_token $ce13t199] ne {}}] \
-              [string match {*199*} [pcall calc::rpn_bad_token $ce13t199]] \
-              [string match {*198*} [pcall calc::rpn_bad_token $ce13t199]] \
-              [pcall calc::rpn_bad_token $ce13t198]] {199 198 1 1 1 {}}
+              [string match "*[expr {$ce13mx + 1}]*" [pcall calc::rpn_bad_token $ce13t199]] \
+              [string match "*$ce13mx*" [pcall calc::rpn_bad_token $ce13t199]] \
+              [pcall calc::rpn_bad_token $ce13t198]] [list [expr {$ce13mx + 1}] $ce13mx 1 1 1 {}]
     # --- L1's RESERVE: a caller that APPENDS a token must say so -------------
     # ⚠⚠ THE PRODUCT EXCEEDED ITS OWN STATED LIMIT, and this is the headless
     # half of the fence.  `calc::gainMargin` and `calc::phaseMargin` pre-flight
@@ -2063,9 +2071,9 @@ group CE13 {
     check "CE13 R607 L1 the reserve makes the gate count the tokens the ENGINE will see and not only the ones the user typed: the same expression at exactly the limit is APPROVED with no reserve and REFUSED with a reserve of one, the refusal naming the user's own count and the reduced limit; a reserve of one accepts one token fewer; and a negative or non-integer reserve is treated as none rather than widening the gate" \
         [list [pcall calc::rpn_bad_token $ce13t198] \
               [expr {[pcall calc::rpn_bad_token $ce13t198 {} 1] ne {}}] \
-              [string match {*198*} [pcall calc::rpn_bad_token $ce13t198 {} 1]] \
-              [string match {*197*} [pcall calc::rpn_bad_token $ce13t198 {} 1]] \
-              [pcall calc::rpn_bad_token "v(sq)[string repeat { abs()} 196]" {} 1] \
+              [string match "*$ce13mx*" [pcall calc::rpn_bad_token $ce13t198 {} 1]] \
+              [string match "*[expr {$ce13mx - 1}]*" [pcall calc::rpn_bad_token $ce13t198 {} 1]] \
+              [pcall calc::rpn_bad_token "v(sq)[string repeat { abs()} [expr {$ce13mx - 2}]]" {} 1] \
               [pcall calc::rpn_bad_token $ce13t198 {} 0] \
               [pcall calc::rpn_bad_token $ce13t198 {} -3] \
               [pcall calc::rpn_bad_token $ce13t198 {} xx]] \
@@ -2073,8 +2081,8 @@ group CE13 {
     check "CE13 R607 L1 ...and with no reserve the clause is UNCHANGED, which is why no caller that appends nothing had to be touched" \
         [list [pcall calc::rpn_bad_token $ce13t199] \
               [pcall calc::rpn_bad_token $ce13t199 {} 0]] \
-        [list "that expression has 199 tokens and the engine takes at most 198" \
-              "that expression has 199 tokens and the engine takes at most 198"]
+        [list "that expression has [expr {$ce13mx + 1}] tokens and the engine takes at most $ce13mx" \
+              "that expression has [expr {$ce13mx + 1}] tokens and the engine takes at most $ce13mx"]
     check "CE13 R607 ...and an EMPTY expression is not this proc's refusal -- eval_rpn's own `empty` sentence owns that" \
         [pcall calc::rpn_bad_token {   }] {}
     # --- through calc::eval_rpn: the sentence the user actually gets ---------

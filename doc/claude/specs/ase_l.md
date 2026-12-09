@@ -4439,7 +4439,8 @@ its rows.
   GI1 to GI6, GI8, GY1 to GY4, GU4, GU5, GV1, GV2, GT10, GG1 to GG10, GG12 to GG16, GYA1 to GYA4.
 - **R-PD7 — AC is the complex difference.** An AC database holds a node as a magnitude
   column and a phase column, and the expression language has no complex type: the
-  Calculator's translation of `vf(b) - vf(a)` is the difference of the two magnitudes.
+  Calculator's translation of `vf(b) - vf(a)` was the difference of the two magnitudes
+  (since issue 2043 the translator writes that text out as the postfix this rule hands).
   Measured on two nodes that differ in phase, that is not the magnitude of the difference
   of the two voltages. So the AC text is the engine's postfix for that magnitude, formed
   from each voltage's real and imaginary part (`re()`, `im()` over the magnitude and

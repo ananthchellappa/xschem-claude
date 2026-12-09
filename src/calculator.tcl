@@ -2531,7 +2531,12 @@ proc calc::rpn_tokens {rpn} {
 # MEASURED, and it is not theoretical -- `wviewer::add_trace` returns {}
 # (success) for a 199-token expression while the engine wrote nothing, so Plot
 # needs this guard as much as Evaluate does.
-proc calc::rpn_maxtokens {} { return 198 }
+#
+# issue 2043: STACKMAX is 2000 since a sum of AC signals is written out by its
+# real and imaginary parts (it was 200, and this number 198).  The viewer's own
+# check, `wviewer::validate_rpn`, reads this number too now and refuses a
+# longer text, so `add_trace` no longer takes one.
+proc calc::rpn_maxtokens {} { return 1998 }
 
 # ---------------------------------------------------------------------------
 # THE ENGINE'S PER-TOKEN STACK CONTRACT -- `{pops pushes}` for every token
@@ -2593,7 +2598,7 @@ proc calc::rpn_opstack {} {
         avg()    {1 1}  db20()   {1 1}  deriv()  {1 1}  deriv0() {1 1} \
         deriv2() {1 1}  deriv20() {1 1} prev()   {1 1} \
         ravg()   {2 1}  max()    {2 1}  min()    {2 1}  im()     {2 1} \
-        re()     {2 1}  del()    {2 1} \
+        re()     {2 1}  del()    {2 1}  atan2d() {2 1} \
         exch()   {2 2}  dup()    {1 2} \
         pi()     {0 1}  k()      {0 1}  e()      {0 1}  q()      {0 1} \
         idx()    {0 1}]
@@ -17072,13 +17077,14 @@ proc calc::ix_msg {kind {a {}} {b {}}} {
         nestbad { return "Cannot evaluate: $a's answer is not a number ($b)." }
         case { return "Cannot evaluate: write '$b', not '$a'." }
         deep { return "Cannot evaluate: the expression is nested more than $a deep." }
-        phasearg { return "Cannot evaluate: $a takes one AC signal, such as vf(out) or -vf(out)." }
+        phasearg { return "Cannot evaluate: $a takes an AC signal or an expression of AC signals, such as vf(out) or vf(out)-vf(minus)." }
         phasean { return "Cannot evaluate: $a needs an AC signal; write $b." }
-        pharg { return "Cannot evaluate: ph() reads the phase of one AC signal; the phase of an expression cannot be formed ('$a')." }
-        phnet { return "Cannot evaluate: ph() reads the phase of one AC signal. If '$a' is one net, write $b; the phase of an expression cannot be formed." }
+        pharg { return "Cannot evaluate: ph() reads the phase of an AC signal or of an expression of AC signals written with vf() or if(), such as ph(vf(out)-vf(minus)); '$a' is not one." }
+        phnet { return "Cannot evaluate: ph() reads the phase of one AC signal. If '$a' is one net, write $b; for the phase of an expression write each signal with vf(), as in ph(vf(out)-vf(minus))." }
         phnone { return "Cannot evaluate: ph() reads the phase of one AC signal, and none is named." }
         simfn { return "Cannot evaluate: unknown function '$a'; write $b." }
         aritycure { return "Cannot evaluate: $a takes 2 arguments, a magnitude and a phase; write $b." }
+        cxlong { return "Cannot evaluate: this expression of AC signals is too long for the engine once its real and imaginary parts are written out ($a tokens, the limit is $b): every sum inside a product or a ratio is written out again wherever it is used; write it so that each sum stands once, as 1/(1+1/(x)) for x/(1+x)." }
     }
     return {}
 }
@@ -17246,7 +17252,15 @@ proc calc::ix_lex {s} {
                 # issue 1986: the phase the reader keeps as a column, a name
                 set e [calc::ix_close $s $j2]
                 if {$e < 0} { return {ok 0} }
-                lappend toks [calc::ix_ph_tok [string range $s [expr {$j2 + 1}] [expr {$e - 1}]]]
+                set pt [calc::ix_ph_tok [string range $s [expr {$j2 + 1}] [expr {$e - 1}]]]
+                if {[lindex $pt 2] eq {pharg}} {
+                    # issue 2043: the phase of an EXPRESSION is a call, and
+                    # its argument is read like any other (calc::ix_ph_call)
+                    lappend toks [list fn ph $m [lindex $pt 1]]
+                    set i $j2
+                    continue
+                }
+                lappend toks $pt
                 set i [expr {$e + 1}]
                 continue
             }
@@ -17339,7 +17353,7 @@ proc calc::ix_expr {minprec} {
         set rhs [calc::ix_expr $next]
         set op [lindex $t 1]
         if {$op eq {^}} { set op ** }
-        set lhs [concat $lhs $rhs [list $op]]
+        set lhs [calc::ix_cx_join $lhs $rhs $op]
     }
     incr ix_depth -1
     return $lhs
@@ -17358,7 +17372,9 @@ proc calc::ix_unary {} {
             if {[string index $v 0] eq {-}} { return [list [string range $v 1 end]] }
             return [list "-$v"]
         }
-        return [concat $x {-1 *}]
+        set out [concat $x {-1 *}]
+        if {[calc::ix_cx_of $x] ne {}} { calc::ix_cx_note $out [list p [calc::ix_cx_angle $x]] }
+        return $out
     }
     return [calc::ix_primary]
 }
@@ -17370,7 +17386,12 @@ proc calc::ix_primary {} {
     lassign $t ty tx flag lo
     switch -exact -- $ty {
         num { incr ix_p ; return [list $tx] }
-        sig { incr ix_p ; return [list $tx] }
+        sig {
+            incr ix_p
+            set ph [calc::ix_ac_phase $tx]
+            if {$ph ne {}} { calc::ix_cx_note [list $tx] [list p [list $ph]] }
+            return [list $tx]
+        }
         bad {
             if {$flag eq {capM}} { calc::ix_fault capM $tx }
             if {$flag eq {case}} { calc::ix_fault case $tx $lo }
@@ -17406,6 +17427,7 @@ proc calc::ix_primary {} {
 proc calc::ix_call {} {
     variable ix_p
     set nm [lindex [calc::ix_peek] 1]
+    if {$nm eq {ph}} { return [calc::ix_ph_call] }
     set fns [calc::ix_fns]
     # issue 1986: the name as the user typed it (the token keeps it beside the
     # lowercased one), and the call's ONE argument where it is one signal
@@ -17462,13 +17484,16 @@ proc calc::ix_call {} {
 # ADE's `-w` negates the complex wave, i.e. adds 180 degrees to its phase, so
 # a negated signal reads `ph(..) 180 + dup() 180 > 360 * -`: the phase plus
 # 180, folded from [0,360] back into (-180,180] so it anchors like a raw one.
-# Nothing else is accepted: this
-# language has no complex type, so the phase of any other expression (a sum,
-# a scaled signal) is not something the engine can form, and the refusal says
-# what to write rather than answering the phase of the magnitude.  A plain
+# issue 2043: ANY OTHER EXPRESSION OF AC SIGNALS (a sum, a difference, a
+# ratio, a scaled signal) is a complex value the translator carries
+# (`calc::ix_cx_of`): its phase is the angle of its real and imaginary parts
+# (`calc::ix_cx_wrapped`), and the same recipe follows.  What holds no AC
+# signal (a number, a transient signal) is refused, and the refusal says what
+# to write rather than answering the phase of the magnitude.  A plain
 # `v(..)` is refused too, naming `vf(..)`: the analysis check (R208d) reads the
 # translated postfix, where the signal has already become its phase column.
 proc calc::ix_phase_call {nm arg suffix} {
+    set whole $arg
     set neg 0
     if {[llength $arg] == 3 && [lrange $arg 1 2] eq {-1 *}} {
         set neg 1
@@ -17476,6 +17501,8 @@ proc calc::ix_phase_call {nm arg suffix} {
     }
     if {[llength $arg] != 1
         || ![regexp {^([vViI])([a-zA-Z]*)\((.+)\)$} [lindex $arg 0] -> fam q net]} {
+        # issue 2043: an expression of AC signals has a phase too
+        if {[calc::ix_cx_of $whole] ne {}} { return [concat [calc::ix_cx_wrapped $whole] $suffix] }
         calc::ix_fault phasearg phaseDegUnwrapped
     }
     set fam [string tolower $fam]
@@ -17486,6 +17513,168 @@ proc calc::ix_phase_call {nm arg suffix} {
     set out [list $col]
     if {$neg} { lappend out 180 + dup() 180 > 360 * - }
     return [concat $out $suffix]
+}
+
+# ---------------------------------------------------------------------------
+# issue 2043: AN AC SIGNAL IS ITS MAGNITUDE AND ITS PHASE, AND `+` AND `-` ADD
+# AND SUBTRACT THE SIGNALS THEMSELVES.  The user's card: "`vf(out)-vf(minus)`
+# becomes the difference of the signals, and the old rows change their numbers.
+# Magnitude and dB of `out - minus`, and its phase with one engine function
+# more."  Before, `vf(out)-vf(minus)` was `vf(out) vf(minus) -`, the difference
+# of the two MAGNITUDES (0 on a deck whose `minus` is the inverted `out`, where
+# the differential signal is twice either).
+#
+# The engine still has no complex value; the translator writes the arithmetic
+# out.  The results reader keeps every AC signal as a magnitude column and a
+# phase column (`ph(<net>)`, degrees; a current's `ph(i(<name>))`), and the
+# engine has `re()`, `im()`, `sqrt()` and `atan2d()`.  While a text is parsed,
+# every postfix the parser builds that stands for a COMPLEX value is noted in
+# `ix_cx` (keyed by the postfix itself, so the parser's procs still hand each
+# other one postfix, the value's real figure, as they always did):
+#   {p <phase>}    the value is <postfix> at the angle <phase> (degrees).  The
+#                  postfix is what it always was: one AC signal `vf(out)`, a
+#                  product, a ratio, a power or a negation of such.
+#   {r <re> <im>}  the value was added or subtracted: its real and imaginary
+#                  part, and the postfix is their magnitude.
+# The rules, each the smallest that is true:
+#   an AC signal   a signal named for the AC analysis, `vf(net)` or `if(dev)`.
+#                  Nothing else: a transient or DC signal, a number, a
+#                  measurement's figure and what a function returns are real.
+#   + -            where a side is complex: part by part (a real side has no
+#                  imaginary part), and the row's figure is the MAGNITUDE of
+#                  the result.  Both sides real: as before.
+#   * / ** sign    the figures as before (`-vf(out)` is still minus the
+#                  magnitude, `vf(a)/vf(b)` the ratio of the magnitudes); the
+#                  angles are added, subtracted, multiplied, or kept.
+#   a function     reads the figure: `db(vf(a)-vf(b))` is the dB of the
+#                  magnitude of the difference, `mag(vf(a))-mag(vf(b))` is
+#                  still the difference of two magnitudes, and says so itself.
+#   ph(x), phaseDegUnwrapped(x)   the phase of a complex `x`, wrapped into
+#                  (-180,180] by `atan2d()` of its parts, then unwrapped by
+#                  the second; one signal reads its phase column as before.
+# A text with no `+` or `-` at an AC signal translates byte for byte as before.
+# A postfix text is not translated at all: `vf(a) vf(b) -` is still the
+# difference of the magnitudes.
+# ---------------------------------------------------------------------------
+
+# The phase column of signal token `$tok` where it is an AC signal by its own
+# letter (`vf(net)` -> `ph(net)`, `if(dev)` -> `ph(i(dev))`, as
+# `calc::ix_phase_call` reads one), else {}.
+proc calc::ix_ac_phase {tok} {
+    if {![regexp {^([vViI])([a-zA-Z]*)\((.+)\)$} $tok -> fam q net]} { return {} }
+    if {[string tolower $q] ne {f}} { return {} }
+    set net [string trim [string trim $net] {"}]
+    if {$net eq {} || [regexp {\s} $net]} { return {} }
+    if {[string tolower $fam] eq {v}} { return "ph($net)" }
+    return "ph(i($net))"
+}
+
+# What postfix `$x` was noted as: {} (real), `{p <phase>}` or `{r <re> <im>}`.
+proc calc::ix_cx_of {x} {
+    variable ix_cx
+    set k [join $x { }]
+    if {[dict exists $ix_cx $k]} { return [dict get $ix_cx $k] }
+    return {}
+}
+
+proc calc::ix_cx_note {x form} {
+    variable ix_cx
+    dict set ix_cx [join $x { }] $form
+    return $x
+}
+
+# The angle `$x` stands at, as postfix (degrees, any branch), {} for a real.
+proc calc::ix_cx_angle {x} {
+    set f [calc::ix_cx_of $x]
+    switch -exact -- [lindex $f 0] {
+        p { return [lindex $f 1] }
+        r { return [concat [lindex $f 2] [lindex $f 1] atan2d()] }
+    }
+    return {}
+}
+
+# `{<re> <im>}`, the real and the imaginary part of `$x` as postfix; `<im>` is
+# {} for a real.
+proc calc::ix_cx_parts {x} {
+    set f [calc::ix_cx_of $x]
+    switch -exact -- [lindex $f 0] {
+        p { return [list [concat $x [lindex $f 1] re()] [concat $x [lindex $f 1] im()]] }
+        r { return [lrange $f 1 2] }
+    }
+    return [list $x {}]
+}
+
+# The phase of complex `$x` as a row shows it: degrees, wrapped into
+# (-180,180], whatever sign its figure carries.
+proc calc::ix_cx_wrapped {x} {
+    lassign [calc::ix_cx_parts $x] re im
+    return [concat $im $re atan2d()]
+}
+
+# `lhs op rhs` in postfix, as `calc::ix_expr` always wrote it, and what the
+# result is where a side is complex (the rules in the block header).
+proc calc::ix_cx_join {lhs rhs op} {
+    set out [concat $lhs $rhs [list $op]]
+    set cl [calc::ix_cx_of $lhs]
+    set cr [calc::ix_cx_of $rhs]
+    if {$cl eq {} && $cr eq {}} { return $out }
+    switch -exact -- $op {
+        + - - {
+            lassign [calc::ix_cx_parts $lhs] lre lim
+            lassign [calc::ix_cx_parts $rhs] rre rim
+            set re [concat $lre $rre [list $op]]
+            if {$lim eq {}} {
+                set im $rim
+                if {$op eq {-}} { set im [concat $rim {-1 *}] }
+            } elseif {$rim eq {}} {
+                set im $lim
+            } else {
+                set im [concat $lim $rim [list $op]]
+            }
+            set out [concat $re {dup() *} $im {dup() * + sqrt()}]
+            return [calc::ix_cx_note $out [list r $re $im]]
+        }
+        * - / {
+            set pl [calc::ix_cx_angle $lhs]
+            set pr [calc::ix_cx_angle $rhs]
+            if {$pl eq {}} {
+                set p $pr
+                if {$op eq {/}} { set p [concat $pr {-1 *}] }
+            } elseif {$pr eq {}} {
+                set p $pl
+            } else {
+                set p [concat $pl $pr [list [expr {$op eq {*} ? {+} : {-}}]]]
+            }
+            return [calc::ix_cx_note $out [list p $p]]
+        }
+        ** {
+            # a power of a complex base by a real exponent; anything else is
+            # the figure alone, as before
+            if {$cl ne {} && $cr eq {}} {
+                return [calc::ix_cx_note $out [list p [concat [calc::ix_cx_angle $lhs] $rhs {*}]]]
+            }
+        }
+    }
+    return $out
+}
+
+# `ph(<expression>)`: the phase of a complex value, in degrees, wrapped.  The
+# lexer hands `ph(` on as a call only where its argument is not one signal
+# (`calc::ix_ph_tok`); the call token's fourth element is the text as typed.
+proc calc::ix_ph_call {} {
+    variable ix_p
+    set typed [lindex [calc::ix_peek] 3]
+    incr ix_p 2
+    calc::ix_need (
+    set x [calc::ix_expr 0]
+    set t [calc::ix_peek]
+    if {[lindex $t 0] eq {comma}} { calc::ix_fault arity ph "1 argument" }
+    # anything else that is not the closing parenthesis (two values side by
+    # side: a postfix text inside) is not an expression: the sentence of `ph()`
+    if {[lindex $t 0] ne {rp}} { calc::ix_fault pharg $typed }
+    incr ix_p
+    if {[calc::ix_cx_of $x] eq {}} { calc::ix_fault pharg $typed }
+    return [calc::ix_cx_wrapped $x]
 }
 
 # The placeholder a nested measurement's number replaces at evaluation time.
@@ -17502,6 +17691,7 @@ proc calc::ix_parse {toks} {
     variable ix_p 0
     variable ix_subs {}
     variable ix_depth 0
+    variable ix_cx [dict create]
     if {![llength $toks]} { return [dict create ok 0 side 0 kind empty msg [calc::et_msg empty]] }
     if {[catch {calc::ix_expr 0} out]} {
         if {[lindex $out 0] ne {IX}} { return -code error $out }
@@ -17513,6 +17703,15 @@ proc calc::ix_parse {toks} {
         if {$ty eq {rp}} { return [dict create ok 0 side 0 kind close msg [calc::ix_msg close]] }
         if {$ty eq {comma}} { return [dict create ok 0 side 0 kind noleft msg [calc::ix_msg noleft ,]] }
         return [dict create ok 0 side 1 kind side msg [calc::ix_msg side $tx]]
+    }
+    # issue 2043: a sum of AC signals is written out by its real and imaginary
+    # parts and can pass the engine's limit where the typed text is short; the
+    # engine then writes nothing, so the row is refused here, at every door.
+    # Only a text that holds such a sum: any other is as long as it was typed
+    if {[llength $out] > [calc::rpn_maxtokens]
+        && [lsearch -glob [dict values $ix_cx] {r *}] >= 0} {
+        return [dict create ok 0 side 0 kind cxlong \
+                    msg [calc::ix_msg cxlong [llength $out] [calc::rpn_maxtokens]]]
     }
     return [dict create ok 1 rpn $out subs $ix_subs]
 }

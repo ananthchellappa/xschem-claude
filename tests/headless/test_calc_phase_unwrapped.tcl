@@ -153,15 +153,23 @@ check {PU8 infix reads the signal's phase column: vf(out), a quoted net, if(name
            {phaseDegUnwrapped(-vf(out))+180} {PHASEDEGUNWRAPPED( vf(out) )}} {infix $t}] \
   [list "ph(out) $R" "ph(out) $R" "ph(i(@m1\[id\])) $R" "ph(out) 180 + dup() 180 > 360 * - $R 180 +" "ph(out) $R"]
 
-# PU9 -- infix refusals: no shape answers the phase of anything but one AC signal.
-set e1 {Cannot evaluate: phaseDegUnwrapped takes one AC signal, such as vf(out) or -vf(out).}
-check {PU9 refused: an expression, a scaled signal, a constant, a non-AC or plain signal, two arguments} \
-  [lmap t {{phaseDegUnwrapped(vf(a)/vf(b))} {phaseDegUnwrapped(2*vf(out))} {phaseDegUnwrapped(-1)}
+# PU9 -- infix refusals: what holds no AC signal has no phase.
+# issue 2043: an expression of AC signals HAS one since the translator carries
+# every AC signal as a magnitude and a phase: a ratio and a scaled signal,
+# refused before, are the angle of their real and imaginary parts (the
+# engine's `atan2d()`), then the same recipe.
+set e1 {Cannot evaluate: phaseDegUnwrapped takes an AC signal or an expression of AC signals, such as vf(out) or vf(out)-vf(minus).}
+check {PU9 refused: a constant, a non-AC or plain signal, two arguments} \
+  [lmap t {{phaseDegUnwrapped(-1)} {phaseDegUnwrapped(1+2)}
            {phaseDegUnwrapped(vt(out))} {phaseDegUnwrapped(v(out))} {phaseDegUnwrapped(vf(a),1)}} {infix $t}] \
-  [list [list refuse $e1] [list refuse $e1] [list refuse $e1] \
+  [list [list refuse $e1] [list refuse $e1] \
         {refuse {Cannot evaluate: phaseDegUnwrapped needs an AC signal; write vf(out).}} \
         {refuse {Cannot evaluate: phaseDegUnwrapped needs an AC signal; write vf(out).}} \
         {refuse {Cannot evaluate: phaseDegUnwrapped takes 1 argument.}}]
+check {PU9 taken since issue 2043 (they were refused): a ratio of two AC signals and a scaled signal read the angle of their parts, then the recipe} \
+  [lmap t {{phaseDegUnwrapped(vf(a)/vf(b))} {phaseDegUnwrapped(2*vf(out))}} {infix $t}] \
+  [list "vf(a) vf(b) / ph(a) ph(b) - im() vf(a) vf(b) / ph(a) ph(b) - re() atan2d() $R" \
+        "2 vf(out) * ph(out) im() 2 vf(out) * ph(out) re() atan2d() $R"]
 
 # PU10 -- `phaseDegUnwrapped(-vf(x)) + 180`, the translator's own postfix,
 # evaluated on 1/(1+s)^3.  Negating the wave adds 180 to its phase.

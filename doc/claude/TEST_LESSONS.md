@@ -608,6 +608,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   of `test_startup_quiz` for questions nobody touched (issue 2075). Before changing a line,
   grep the bank for its text; where the questions are still right, shape the change so that
   the quoted line stays (`if(new case) { } else if(write_backup_leaving()) return 1;`).
+- **`expr` reads a formatted figure back as a number.** `[expr {$ok ? [format %.2f $v] : $v}]` answers
+  `-135.0` for `-135.00`: the branch's text looks like a number, so `expr` returns the number and the
+  format is gone. A row that compares a figure as text formats it OUTSIDE `expr` (`if`, or a small proc:
+  `cd_fmt` of `tests/headless/test_ac_real_difference_2043.tcl`). Seen as a red on a row whose figure
+  was right (issue 2043).
 
 ## 3. Tk and event traps
 

@@ -3213,8 +3213,16 @@ proc ase::ui::plot_map_expr {ex} {
   ## qualifiers are rewritten to `v(...)`/`i(...)` before the viewer sees them.
   if {[info commands ::calc::aq_strip] ne {}} { set ex [calc::aq_strip $ex] }
   set one [expr {[llength [regexp -all -inline {\S+} $ex]] == 1}]
-  if {$one && [string index $ex 0] eq {-} && [string length $ex] > 1} {
-    return "[string range $ex 1 end] -1 *"
+  ## issue 2043: the negated single signal (`-i(v1)`), and a negative number, as
+  ## they always were. Every one-word text that starts with a minus sign was
+  ## taken for one, so `-vf(a)+vf(b)`, `-(vf(a)-vf(b))`, `-2*vf(a)`,
+  ## `-vt(a)+vt(b)` were handed to the viewer as `<the rest> -1 *`, one word it
+  ## cannot read, and the row had no curve. Such a row is an expression: the
+  ## translator below reads it as it reads the row's Value.
+  set rest_ [string range $ex 1 end]
+  if {$one && [string index $ex 0] eq {-} && [string length $ex] > 1
+      && ([ase::output_is_signal $rest_] || [string is double -strict $rest_])} {
+    return "$rest_ -1 *"
   }
   ## R610: an ADE-style infix row (`db(if(vd)/if(vg))`) reaches the viewer as
   ## the Calculator's own postfix translation, which the viewer's RPN reads; a
@@ -3223,6 +3231,17 @@ proc ase::ui::plot_map_expr {ex} {
       && ![catch {calc::ix_route $typed} r]
       && [dict get $r mode] eq {infix} && ![llength [dict get $r subs]]} {
     return [calc::aq_strip [dict get $r rpn]]
+  }
+  ## issue 2043, FAIL SAFE: a text that names an AC signal and that the
+  ## translator REFUSES as typed (a sum of AC signals too long for the engine)
+  ## is never translated without its letters: without them it is the arithmetic
+  ## of the magnitudes, another curve. It goes on as one word, which the
+  ## viewer refuses.
+  if {$typed ne $ex && [info exists r] && ![catch {dict get $r mode} m_] && $m_ eq {refuse}
+      && [info commands ::calc::aq_ids] ne {} && [info commands ::calc::aq_analysis] ne {}} {
+    foreach id_ [calc::aq_ids $typed] {
+      if {[calc::aq_analysis $id_] eq {ac}} { return $ex }
+    }
   }
   if {[info commands ::calc::ix_route] ne {} && ![catch {calc::ix_route $ex} r]
       && [dict get $r mode] eq {infix} && ![llength [dict get $r subs]]} {
@@ -22322,6 +22341,9 @@ proc ase::ui::viewer_restore {key} {
   set st [ase::session_state $key]
   set vd [ase::state_get $st viewer]
   if {[ase::state_get $vd open 0] ne {1}} { return 0 }
+  ## issue 2043: the waveforms ASE-L made are drawn from their rows' texts of
+  ## now (the copy handed to the viewer; the state is not touched)
+  catch {set vd [ase::ui::viewer_rehand $st $vd]}
   if {[ase::ui::viewer_refused $key 0]} { return 0 }   ;# issue 1947: a campaign's point is waited for (a notice)
   # --- R604 / R201: THE RESOLVER, NOT A SECOND COPY OF IT ------------------
   # doc/claude/specs/results_selection.md section 4. This block used to
@@ -24831,9 +24853,10 @@ proc ase::ui::lbl_value_nocurve {} { return "no curve" }
 # rules and every reader of the session's results see the Value):
 #   issue 2020  a ticked row whose Value is `wave` and that the last plot gave
 #               no curve reads `no curve` (ase::ui::nocurve_note);
-#   issue 2019  a row that adds or subtracts two AC signals says what it holds:
-#               `wave |a|-|b|`, and the same signs after a measurement's
-#               figure (ase::ui::ac_mags_word).
+#   issue 2019  a word after `wave` or after a measurement's figure where
+#               ase::ui::ac_mags_word answers one. Since issue 2043 it answers
+#               none: a row that adds or subtracts AC signals holds the sum of
+#               the signals themselves.
 # The words are short on purpose: the Value column is about thirteen
 # characters wide in a session window of the default size, and a cell cuts
 # what does not fit. No Tk.
@@ -24860,165 +24883,84 @@ proc ase::ui::value_cell {key row results} {
   return [ase::format_value $v]
 }
 
-# issue 2019: DOES THE ROW ADD OR SUBTRACT TWO AC SIGNALS? The user's card:
-# "A row that adds or subtracts two AC signals says where you look what it is
-# (the difference of the magnitudes), so that no differential gain is read from
-# it by mistake". The Calculator has no complex value: `vf(out)` is the
-# magnitude of the signal, one real curve, so `vf(out)-vf(minus)` is the
-# difference of the two magnitudes and not the magnitude of the difference
-# (on a deck whose `minus` is the inverted `out` it reads 0 where the
-# differential signal is 2). Nothing of what the row computes is changed here.
-# -> {} for a row that does neither, else what it holds, in the signs a
-# designer writes a magnitude with: `|a|-|b|` (the difference of the
-# magnitudes), `|a|+|b|` (their sum), or the two signs in one for a row that
-# does both. PURE.
-#
-# WHAT COUNTS (ase::ui::ac_sum_scan). An AC signal is a qualified token of the
-# AC analysis (`vf(net)`, `if(dev)`; calc::aq_analysis), also multiplied or
-# divided by anything, in parentheses, or with a sign. A `+` or `-` with such a
-# signal on BOTH sides is named. What a function returns is a figure of its
-# own and is not a signal: `db(vf(a))-db(vf(b))` is the dB of the ratio and
-# `ph(a)-ph(b)` the phase between the two, both right as they stand, and
-# `mag(vf(a))-mag(vf(b))` says itself what it is. The arguments of a function
-# are looked into, so `db(vf(a)-vf(b))` and `value(vf(a)-vf(b),1k)` are named.
-# A signal and a number (`1+vf(loop)`) is not named: the card names two
-# signals.
-proc ase::ui::ac_mags_word {ex} {
-  set ops [lindex [ase::ui::ac_sum_scan $ex] 1]
-  if {![llength $ops]} { return {} }
-  set minus [expr {[lsearch -exact $ops -] >= 0}]
-  set plus [expr {[lsearch -exact $ops +] >= 0}]
-  if {$minus && $plus} { return "|a|\u00b1|b|" }
-  if {$minus} { return "|a|-|b|" }
-  return "|a|+|b|"
-}
-# PURE: infix `text` -> {sig ops sign}: `sig` 1 when the text stands for an AC
-# signal; `ops` one `+` or `-` for each AC signal after the first at one
-# level, at any depth: `+` where it stands with the SAME sign as the signal
-# before it (their magnitudes are added), `-` where the signs differ (they are
-# subtracted); `sign` 1 or -1, the sign the first AC signal stands with (for
-# the text that holds this one in parentheses). The text is cut at its
-# top-level `+` and `-` into terms and each term at its `*` and `/` into
-# factors; a sign after an operator or an opening parenthesis is the term's
-# own and is counted into its sign with the operator before it, so
-# `-vf(a)+vf(b)` and `vf(a)+-vf(b)` are differences and `vf(a)--vf(b)` and
-# `-vf(a)-vf(b)` sums. The sign of an exponent (`1e-3`) cuts nothing. A
-# negative number in parentheses (`(-2)*vf(a)`) is not read as a sign.
-proc ase::ui::ac_sum_scan {text {depth 0}} {
-  if {$depth > 40} { return {0 {} 1} }
-  set s [string trim $text]
-  set terms {} ; set tops {} ; set cur {} ; set d 0 ; set q 0 ; set prev {}
-  set n [string length $s]
-  for {set i 0} {$i < $n} {incr i} {
-    set c [string index $s $i]
-    if {$c eq "\""} { set q [expr {!$q}] ; append cur $c ; set prev $c ; continue }
-    if {$q} { append cur $c ; continue }
-    if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
-    if {$d == 0 && ($c eq "+" || $c eq "-") && $prev ne {}
-        && [string first $prev "+-*/^(,<>=?:!&|"] < 0
-        && ![regexp {(^|[^A-Za-z0-9_.])[0-9][0-9.]*[eE]$} [string trimright $cur]]} {
-      lappend terms $cur ; lappend tops $c ; set cur {} ; set prev {}
-      continue
-    }
-    append cur $c
-    if {![string is space $c]} { set prev $c }
+# issue 2043: NO ROW IS MARKED AS A SUM OF MAGNITUDES ANY MORE. Issue 2019
+# marked a row that adds or subtracts two AC signals (`vf(out)-vf(minus)`)
+# with `|a|-|b|`, because the row held the difference of the two MAGNITUDES.
+# The Calculator's translator now adds and subtracts the signals themselves,
+# by their real and imaginary parts, and the row's figure is the magnitude of
+# the result (calc::ix_cx_join): the row holds what it says, with a number
+# (`1+vf(loop)`) as with a second signal, and the mark would be untrue. This
+# proc is the one place the Value cell (ase::ui::value_cell), the legend
+# (ase::ui::plot_legend_name) and the lines of a plot (ase::ui::mags_lines)
+# ask what to say; it answers {} and they say nothing. A row typed in postfix
+# (`vf(a) vf(b) -`) is not translated: it is still the difference of the
+# magnitudes, and was never marked. PURE.
+proc ase::ui::ac_mags_word {ex} { return {} }
+
+# issue 2043: THE STRIPS OF A STATE SAVED WITH ITS WAVEFORMS WINDOW OPEN, as
+# they are restored. A state saved before issue 2043 stores, for a row that
+# adds or subtracts AC signals, the text the viewer was handed THEN: the
+# arithmetic of the magnitudes (`v(lp) v(sq) -`), under a name that carries
+# the mark of issue 2019 (`vf(lp)-vf(sq) |a|-|b|`). Restored as stored, the
+# strip showed the old curve beside cells that read the new figures, until
+# the next plot. So a waveform that ASE-L made (`byase 1`) whose row is found
+# (by the name the legend shows for it: the row's name, else its expression;
+# a stored mark in bars is taken off first) and whose stored text is not what
+# that row is handed now (ase::ui::plot_map_expr) gets the row's text of now,
+# and the name without the mark. Everything else is as stored: a waveform the
+# user made, a waveform whose row is gone or is refused now, every other key,
+# every tab. A state with no such row is handed on byte for byte. `st` the
+# state, `vd` its `viewer` field -> the field to restore. PURE; nothing is
+# written: the state file keeps what it stored until the next Save State.
+proc ase::ui::viewer_rehand {st vd} {
+  set now [dict create]
+  foreach o [ase::state_get $st outputs] {
+    set e [string trim [ase::state_get $o expr]]
+    if {$e eq {} || [catch {calc::et_check [ase::output_calc_text $e]} c] || ![dict get $c ok]} { continue }
+    set nm [string trim [ase::state_get $o name]]
+    dict set now [expr {$nm ne {} ? $nm : $e}] [ase::ui::plot_map_expr $e]
   }
-  lappend terms $cur
-  set ops {} ; set sig 0 ; set ti -1 ; set firstsign 1 ; set lastsign 1
-  foreach term $terms {
-    incr ti
-    # the factors of the term
-    set fs {} ; set cur {} ; set d 0 ; set q 0
-    set m [string length $term]
-    for {set i 0} {$i < $m} {incr i} {
-      set c [string index $term $i]
-      if {$c eq "\""} { set q [expr {!$q}] ; append cur $c ; continue }
-      if {$q} { append cur $c ; continue }
-      if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
-      if {$d == 0 && ($c eq "*" || $c eq "/")} {
-        if {$c eq "*" && [string index $term [expr {$i + 1}]] eq "*"} {
-          append cur "^" ; incr i ; continue
-        }
-        lappend fs $cur ; set cur {} ; continue
+  if {![dict size $now] || [catch {dict size $vd}]} { return $vd }
+  if {[dict exists $vd graphs]} {
+    lassign [ase::ui::viewer_rehand_graphs $now [dict get $vd graphs]] hit gs
+    if {$hit} { dict set vd graphs $gs }
+  }
+  if {[dict exists $vd tabs]} {
+    set tabs {} ; set any 0
+    foreach t [dict get $vd tabs] {
+      if {![catch {dict get $t layout graphs} gs]} {
+        lassign [ase::ui::viewer_rehand_graphs $now $gs] hit gs
+        if {$hit} { dict set t layout graphs $gs ; set any 1 }
       }
-      append cur $c
+      lappend tabs $t
     }
-    lappend fs $cur
-    set tsig 0
-    set tsign 1
-    foreach f $fs {
-      lassign [ase::ui::ac_factor_scan $f $depth] fsig fops fsign
-      if {$fsig} { set tsig 1 }
-      if {$fsign eq {-1}} { set tsign [expr {-$tsign}] }
-      foreach o $fops { lappend ops $o }
-    }
-    # the sign the term stands with: the operator before it and the signs it
-    # carries itself (`-vf(a)+vf(b)` is a difference, `vf(a)--vf(b)` a sum)
-    if {$ti > 0 && [lindex $tops [expr {$ti - 1}]] eq {-}} { set tsign [expr {-$tsign}] }
-    if {$tsig} {
-      if {$sig} { lappend ops [expr {$tsign == $lastsign ? {+} : {-}}] } else { set firstsign $tsign }
-      set lastsign $tsign
-      set sig 1
-    }
+    if {$any} { dict set vd tabs $tabs }
   }
-  return [list $sig $ops $firstsign]
+  return $vd
 }
-# PURE: one factor of ase::ui::ac_sum_scan -> {sig ops sign}: `sign` -1 where
-# the factor carries an odd number of minus signs of its own, counted with
-# the sign of what it holds in parentheses.
-proc ase::ui::ac_factor_scan {f depth} {
-  set f [string trim $f]
-  set sign 1
-  while {[string index $f 0] in {+ -}} {
-    if {[string index $f 0] eq {-}} { set sign [expr {-$sign}] }
-    set f [string trim [string range $f 1 end]]
-  }
-  # a power: the base says what the factor is
-  set d 0
-  set n [string length $f]
-  for {set i 0} {$i < $n} {incr i} {
-    set c [string index $f $i]
-    if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
-    if {$d == 0 && $c eq "^"} { set f [string trim [string range $f 0 [expr {$i - 1}]]] ; break }
-  }
-  if {$f eq {}} { return [list 0 {} $sign] }
-  if {![regexp {^([A-Za-z_][A-Za-z0-9_]*)?\s*\((.*)\)$} $f -> fn inner]} { return [list 0 {} $sign] }
-  # the first parenthesis has to close at the end of the text
-  set d 0 ; set n [string length $f] ; set i0 [string first ( $f]
-  for {set i $i0} {$i < $n} {incr i} {
-    set c [string index $f $i]
-    if {$c eq "("} { incr d } elseif {$c eq ")"} {
-      incr d -1
-      if {$d == 0 && $i != $n - 1} { return [list 0 {} $sign] }
+# PURE: the strips `gs` with the rule of ase::ui::viewer_rehand applied
+# (`now`: legend name -> the text its row is handed now) -> {changed strips}.
+# A strip with nothing to change is the stored value itself.
+proc ase::ui::viewer_rehand_graphs {now gs} {
+  set out {} ; set any 0
+  foreach G $gs {
+    if {![catch {dict get $G traces} trs]} {
+      set new {} ; set hit 0
+      foreach t $trs {
+        if {![catch {dict get $t byase} by] && $by eq {1} && ![catch {dict get $t expr} was] && ![catch {dict get $t name} lbl]} {
+          if {![dict exists $now $lbl]} { regexp {^(.*\S) \|\S{1,8}$} $lbl -> lbl }
+          if {[dict exists $now $lbl] && [dict get $now $lbl] ne $was
+              && [llength [regexp -all -inline {\S+} $was]] > 1} {
+            dict set t expr [dict get $now $lbl] ; dict set t name $lbl ; set hit 1
+          }
+        }
+        lappend new $t
+      }
+      if {$hit} { dict set G traces $new ; set any 1 }
     }
+    lappend out $G
   }
-  if {$fn eq {}} {
-    lassign [ase::ui::ac_sum_scan $inner [expr {$depth + 1}]] gsig gops gsign
-    if {$gsign eq {-1}} { set sign [expr {-$sign}] }
-    return [list $gsig $gops $sign]
-  }
-  set an {}
-  if {[info commands ::calc::aq_analysis] ne {}} {
-    catch {set an [calc::aq_analysis [string tolower $fn]]}
-  } elseif {[string tolower $fn] in {vf if}} { set an ac }
-  if {$an eq {ac}} { return [list 1 {} $sign] }
-  # a function: each argument is looked into, and what it returns is no signal
-  set ops {} ; set cur {} ; set d 0 ; set q 0
-  set args_ {}
-  set n [string length $inner]
-  for {set i 0} {$i < $n} {incr i} {
-    set c [string index $inner $i]
-    if {$c eq "\""} { set q [expr {!$q}] ; append cur $c ; continue }
-    if {$q} { append cur $c ; continue }
-    if {$c eq "("} { incr d } elseif {$c eq ")"} { incr d -1 }
-    if {$d == 0 && $c eq ","} { lappend args_ $cur ; set cur {} ; continue }
-    append cur $c
-  }
-  lappend args_ $cur
-  foreach a $args_ {
-    foreach o [lindex [ase::ui::ac_sum_scan $a [expr {$depth + 1}]] 1] { lappend ops $o }
-  }
-  return [list 0 $ops $sign]
+  return [list $any $out]
 }
 
 # issue 2020: THE NAME THE LEGEND OF THE WAVEFORMS WINDOW SHOWS FOR A ROW, where
@@ -25031,12 +24973,10 @@ proc ase::ui::ac_factor_scan {f depth} {
 # name to the room the legend's line has for it, in its middle
 # (wviewer::legend_fit), and shows the whole name on its readout bar.
 #
-# issue 2019: a row that adds or subtracts two AC signals carries the short
-# mark of its Value cell after its name, `|a|-|b|` (ase::ui::ac_mags_word; the
-# two signs in one are written `+-` here, in plain letters for the legend's
-# text). A row with a plain name carries it too: `vd |a|-|b|`. The curve is
-# the difference of the magnitudes, and the legend titled it with the
-# expression of the difference of the signals.
+# issue 2019: a row carries the short mark of its Value cell after its name
+# where ase::ui::ac_mags_word answers one. Since issue 2043 it answers none:
+# the curve of `vf(out)-vf(minus)` is the magnitude of the difference of the
+# signals, which is what the legend titles it with.
 #
 # A text with a quote, a semicolon or a backslash cannot be carried in a
 # strip's `node` token: such a row keeps the viewer's own name
@@ -25054,13 +24994,10 @@ proc ase::ui::plot_legend_name {row} {
   return $base
 }
 # issue 2019: THE LINES THE COMMAND WINDOW IS TOLD AT A PLOT about the rows
-# drawn that add or subtract two AC signals (`rows`: the rows this plot put a
-# waveform in the viewer for). The user's card: "A row that adds or subtracts
-# two AC signals says where you look what it is (the difference of the
-# magnitudes), so that no differential gain is read from it by mistake". The
-# Value cell and the legend carry the short mark; the whole sentence stood
-# nowhere. One line a row, once per plot, the row named as the plot's other
-# lines name one; NO FLOOD: after four rows one last line counts the rest. PURE.
+# drawn that ase::ui::ac_mags_word marks (`rows`: the rows this plot put a
+# waveform in the viewer for). One line a row, once per plot, the row named as
+# the plot's other lines name one; NO FLOOD: after four rows one last line
+# counts the rest. Since issue 2043 no row is marked and no line is said. PURE.
 proc ase::ui::mags_lines {rows {each 4}} {
   set out {}
   set rest 0

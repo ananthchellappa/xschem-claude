@@ -108,6 +108,11 @@ write. An unknown name comes back in the sentence as it was typed.
 | `ph(in+)` | `Cannot evaluate: unknown function 'ph'.` | `Cannot evaluate: ph() reads the phase of one AC signal. If 'in+' is one net, write ph(vf(in+)); the phase of an expression cannot be formed.` | left out, named |
 | `ph(out*2)` | `Cannot evaluate: unknown function 'ph'.` | `Cannot evaluate: ph() reads the phase of one AC signal; the phase of an expression cannot be formed ('ph(out*2)').` | left out, named |
 
+**Since issue 2043** the two `ph()` sentences of this table end otherwise: the phase of an
+expression of AC signals IS formed (`ph(vf(out)-vf(minus))`, `ph(vf(out)*2)`), and the sentences
+write that form. `ph(out*2)` is still refused, because `out` is not written `vf(out)`; the
+sentences as the product prints them now are in `doc/claude/issues/2043-*.md`.
+
 Nothing of the Calculator's arithmetic changed (the user's ruling of 2026-12-02 on the areas
 stands untouched): the translations of every verb that was read before are the same texts (band
 PH3 of the suite), and the second reader found every waveform that plotted before to hold the

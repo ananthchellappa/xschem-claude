@@ -4897,7 +4897,9 @@ proc wviewer::predict_colors {token n} {
 #   dB   RPN ending `db20()` or `log10() 10 *` / `log10() 20 *` (the
 #        Calculator's dB20/dB10 translations); an infix db/dB20/dB10/vdb call
 #   deg  a `ph(...)` raw column (the AC reader writes degrees); RPN ending
-#        `cph()`; an infix ph/phase/phaseDeg/vp/cph call
+#        `cph()`, or `atan2d()` (issue 2043: the phase of a sum or a difference
+#        of AC signals, `ph(vf(a)-vf(b))`); an infix ph/phase/phaseDeg/vp/cph
+#        call
 proc wviewer::trace_yunit {ex} {
   set ex [string trim $ex]
   set toks [regexp -all -inline {\S+} $ex]
@@ -4905,6 +4907,7 @@ proc wviewer::trace_yunit {ex} {
     set last [string tolower [lindex $toks end]]
     if {$last eq {db20()}} { return dB }
     if {$last eq {cph()}} { return deg }
+    if {$last eq {atan2d()}} { return deg }
     if {[llength $toks] >= 3 && $last eq {*}
         && [string tolower [lindex $toks end-2]] eq {log10()}
         && [lindex $toks end-1] in {10 20}} { return dB }
@@ -5316,7 +5319,7 @@ proc wviewer::validate_rpn {rpn varlist {fuzzy {}}} {
   # operator/function tokens verbatim from plot_raw_custom_data
   # in src/save.c — case-SENSITIVE like the C strcmp table
   set ops {+ - * / ** == != > < >= <= ?}
-  set funcs {atan() cph() asin() acos() tan() sin() cos() abs() sgn()
+  set funcs {atan() atan2d() cph() asin() acos() tan() sin() cos() abs() sgn()
              sqrt() tanh() cosh() sinh() atanh() acosh() asinh() exp()
              ln() log10() integ() avg() ravg() max() min() im() re()
              pi() k() e() q() del() db20() deriv() deriv0() deriv2()
@@ -5329,6 +5332,12 @@ proc wviewer::validate_rpn {rpn varlist {fuzzy {}}} {
   if {$fuzzy eq {}} { set fuzzy [wviewer::db_fuzzy] }
   set toks [regexp -all -inline {\S+} $rpn]
   if {![llength $toks]} { return "empty expression" }
+  ## issue 2043: the engine reads so many tokens (calc::rpn_maxtokens) and
+  ## writes a column of zeros for more: refused by count, in the Calculator's
+  ## own words (calc::rpn_bad_token)
+  if {[info commands ::calc::rpn_maxtokens] ne {} && [llength $toks] > [calc::rpn_maxtokens]} {
+    return "that expression has [llength $toks] tokens and the engine takes at most [calc::rpn_maxtokens]"
+  }
   foreach t $toks {
     if {[lsearch -exact $ops $t] >= 0} { continue }
     if {[lsearch -exact $funcs $t] >= 0} { continue }

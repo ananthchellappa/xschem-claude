@@ -1137,16 +1137,20 @@ group PL7 {
     # 199-token expression it returns {} (success) while the engine wrote
     # nothing, so without `calc::rpn_maxtokens` Plot would report a trace it had
     # just filled with issue 0325's zeros.
-    set long [string trim [string repeat {vf(sq) } 199]]
+    ## (issue 2043 raised the limit from 198; the expression is one token over
+    ## whatever it is)
+    set mx [pcall calc::rpn_maxtokens]
+    set long [string trim [string repeat {vf(sq) } [expr {$mx + 1}]]]
     pcall bufset $long
     set said2 [press .calc.mode.plot]
-    set mx [pcall calc::rpn_maxtokens]
     check "PL7 R607/L1 an over-long expression is refused by COUNT, naming the count and the limit, because that class has no failing token to name" \
-        [list [string match {*199*} $said2] [string match "*$mx*" $said2]] {1 1}
+        [list [string match "*[expr {$mx + 1}]*" $said2] [string match "*$mx*" $said2]] {1 1}
     check "PL7 ...and nothing was plotted for it either" [llength [alltraces $::tok]] $n0
-    # ...and the CONTROL: `wviewer::add_trace` really does accept it, so the
-    # guard is measured against the gap it exists for and not against a
-    # hypothetical one.
+    # ...and the CONTROL. `wviewer::add_trace` accepted such a text, which is
+    # why the Calculator's guard was written; since issue 2043 the viewer's own
+    # check (`wviewer::validate_rpn`) counts the tokens too and refuses it in
+    # the Calculator's words, so no caller that skips the guard can hand the
+    # engine a text it would write zeros for.
     set t {}
     set addsaid NORUN
     if {[catch {wviewer::enter_ctx $::tok} t]} { set t {0 {}} }
@@ -1154,8 +1158,8 @@ group PL7 {
         catch {set addsaid [wviewer::add_trace $::tok 0 [calc::aq_strip $long]]}
         catch {wviewer::leave_ctx $::tok $t}
     }
-    check "PL7 ...and the CONTROL for that guard: wviewer::add_trace ACCEPTS the 199-token expression, which is exactly why calc::rpn_maxtokens has to exist" \
-        $addsaid {}
+    check "PL7 ...and the CONTROL for that guard: wviewer::add_trace REFUSES the expression of one token over the limit by the same count since issue 2043 (it accepted it, and the engine wrote zeros)" \
+        $addsaid "that expression has [expr {$mx + 1}] tokens and the engine takes at most $mx"
     # the empty buffer, which is a different sentence from a bad token
     pcall bufset {}
     set said3 [press .calc.mode.plot]

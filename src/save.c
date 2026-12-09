@@ -4732,29 +4732,55 @@ static double ravg_store(int what , int i, int p, int last, double value)
   dbg(0, "ravg_store: what= %d i= %d p= %d last= %d value=%g\n",
               what, i, p, last, value);
   */
+  /* issue 2043: ONE ARRAY OF POINTS PER TOKEN THAT STORES, made at its first
+   * store. The table is indexed by the token's place in the expression, and
+   * every slot up to the storing token's used to get an array of last + 1
+   * doubles of its own: a ravg() or a del() late in a long expression asked
+   * for (its place + 4) arrays, and with the limit of tokens raised (STACKMAX)
+   * that is hundreds of megabytes on a long sweep. The slots of the tokens
+   * that never store stay NULL. A slot never stored to reads 0.0; an
+   * allocation that fails stores nothing (it was written through). */
   if(what == 2) {
+    if(i < 0 || i >= imax || !arr[i]) return 0.0;
     return arr[i][p];
   } else if(what == 1) {
     if(i >= imax) {
       int new_size = i + 4;
-      my_realloc(_ALLOC_ID_, &arr, sizeof(double *) * new_size);
-      for(j = imax; j < new_size; ++j) {
-        arr[j] = my_calloc(_ALLOC_ID_, last + 1, sizeof(double));
-      }
+      double **grown = my_calloc(_ALLOC_ID_, new_size, sizeof(double *));
+      if(!grown) return 0.0;
+      for(j = 0; j < imax; ++j) grown[j] = arr[j];
+      my_free(_ALLOC_ID_, &arr);
+      arr = grown;
       imax = new_size;
     }
-    arr[i][p] = value;
+    if(!arr[i]) arr[i] = my_calloc(_ALLOC_ID_, last + 1, sizeof(double));
+    if(arr[i]) arr[i][p] = value;
   } else if(what == 0 && imax) {
+    int made = 0;
     for(j = 0; j < imax; ++j) {
+      if(arr[j]) made++;
       my_free(_ALLOC_ID_, &arr[j]);
     }
+    /* level 1: read by band CD13 of tests/headless/test_ac_real_difference_2043.tcl */
+    dbg(1, "ravg_store(): %d array(s) of points made for a table of %d\n", made, imax);
     my_free(_ALLOC_ID_, &arr);
     imax = 0;
   }
   return 0.0;
 }
 
-#define STACKMAX 200
+/* issue 2043: the most tokens of one expression, plus 2. It was 200. A sum of AC
+ * signals is written out by its real and imaginary parts (calc::ix_cx_join in
+ * src/calculator.tcl), and a designer's row is then far longer than its text:
+ * the phase of a closed-loop gain T/(1+T) with T a ratio of two differences is
+ * 757 tokens. The bound sizes the two arrays of plot_raw_custom_data() below:
+ * one Stack1 per token (parse stack) and one double per operand (value stack,
+ * never deeper than the tokens). It also bounds the table of ravg_store()
+ * above: one pointer per token up to the last ravg() or del() of the
+ * expression, and one array of points for each of those tokens alone.
+ * calc::rpn_maxtokens mirrors the bound, and band CE13 of
+ * tests/headless/test_calc_engine.tcl reads this line. */
+#define STACKMAX 2000
 #define SPICE_NODE 1
 #define NUMBER 2
 #define PLUS 3
@@ -4809,6 +4835,7 @@ static double ravg_store(int what , int i, int p, int last, double value)
 #define K 52
 #define E 53
 #define Q 54
+#define ATAN2D 55 /* issue 2043: Y X atan2d() --> angle of the point (X, Y), degrees, in (-180, 180] */
 
 
 #define ORDER_DERIV 1 /* 1 or 2: 1st order or 2nd order differentiation. 1st order is faster */
@@ -4929,6 +4956,7 @@ int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, c
     else if(!strcmp(n, "**")) stack1[stackptr1++].i = POW;
     else if(!strcmp(n, "?")) stack1[stackptr1++].i = COND; /* conditional expression */
     else if(!strcmp(n, "atan()")) stack1[stackptr1++].i = ATAN;
+    else if(!strcmp(n, "atan2d()")) stack1[stackptr1++].i = ATAN2D;
     else if(!strcmp(n, "cph()")) stack1[stackptr1++].i = CPH;
     else if(!strcmp(n, "asin()")) stack1[stackptr1++].i = ASIN;
     else if(!strcmp(n, "acos()")) stack1[stackptr1++].i = ACOS;
@@ -5294,6 +5322,20 @@ int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, c
             break;
           case IMAG:
             stack2[stackptr2 - 2] = stack2[stackptr2 - 2] * sin(stack2[stackptr2 - 1] * XSCH_PI / 180.);
+            stackptr2--;
+            break;
+          case ATAN2D:
+            /* issue 2043: the inverse of re() and im(): the phase, in degrees,
+             * of the value whose imaginary part is the first operand and whose
+             * real part is the second (`im re atan2d()`, C's atan2(y, x)).
+             * Zero for the value 0, as read_raw_data_block() writes the phase
+             * column of an AC variable: atan2() answers pi for (0, -0.0). */
+            /* an imaginary part of minus zero is zero: a negative real value is
+             * at 180 degrees, never at -180 (atan2() answers -pi for (-0.0, -1)) */
+            tmp = stack2[stackptr2 - 2];
+            if(tmp == 0.0) tmp = 0.0;
+            if(tmp == 0.0 && stack2[stackptr2 - 1] == 0.0) stack2[stackptr2 - 2] = 0.0;
+            else stack2[stackptr2 - 2] = atan2(tmp, stack2[stackptr2 - 1]) * 180.0 / XSCH_PI;
             stackptr2--;
             break;
           case EXCH:

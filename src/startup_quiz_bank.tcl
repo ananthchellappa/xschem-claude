@@ -3326,27 +3326,71 @@ startup_quiz::add ase-out-value-cell-no-curve {
          && [P_body ::ase::ui::refresh_output_values {ase::ui::value_cell $key [lindex $rows $i] $results}]
          && [P_body ::ase::ui::auto_plot {ase::ui::nocurve_note $key $nocv_}]}
 }
-# issue 2019: a row that adds or subtracts two AC signals.
-startup_quiz::add ase-out-ac-difference-is-of-magnitudes {
+# issue 2043: a row that adds or subtracts AC signals holds the sum of the signals
+# (the question of issue 2019, `ase-out-ac-difference-is-of-magnitudes`, said the
+# opposite and left with the mark it named; its id is not used again).
+startup_quiz::add ase-out-ac-difference-is-of-signals {
   type tf  kind myth  topic {ASE-L outputs}
-  q   {An ASE-L output row vf(out)-vf(minus) on an AC bench is the differential signal:
-       the magnitude of out minus minus.}
+  q   {An ASE-L output row vf(out)-vf(minus) on an AC bench is the difference of the two
+       magnitudes: for two equal and opposite signals it reads 0.}
   ok  false
-  why {The Calculator has no complex value: vf(out) is the magnitude of the signal, so
-       the row is the difference of the two magnitudes. For two equal and opposite
-       signals it reads 0 where the differential signal is twice either. The row's
-       Value cell says so: 'wave |a|-|b|', '|a|+|b|' for a sum. The legend carries
-       the mark, and the Command window says it at the plot. A ratio of two AC
-       signals is right as it stands.}
-  proof {[P_body ::ase::ui::ac_mags_word {return "|a|-|b|"}]
-         && [P_body ::ase::ui::value_cell {return "wave $m"}]
-         && [ase::ui::ac_mags_word {vf(out)-vf(minus)}] eq {|a|-|b|}
-         && [ase::ui::ac_mags_word {-vf(out)+vf(minus)}] eq {|a|-|b|}
-         && [ase::ui::plot_legend_name {name vd expr vf(out)-vf(minus)}] eq {vd |a|-|b|}
-         && [P_body ::ase::ui::auto_plot {ase::ui::mags_lines $drawn_}]
-         && [ase::ui::ac_mags_word {vf(out)+vf(minus)}] eq {|a|+|b|}
-         && [ase::ui::ac_mags_word {vf(out)/vf(minus)}] eq {}
-         && [ase::ui::ac_mags_word {db(vf(out))-db(vf(minus))}] eq {}}
+  why {The row is the difference of the signals themselves: each AC signal is taken
+       with its phase, and the row shows the magnitude of the result. For two equal
+       and opposite signals it reads twice either. db() of it is its dB, and
+       1+vf(loop) is the magnitude of the sum as well. A row of an older state reads
+       the new figures. For the difference of the magnitudes write
+       mag(vf(out))-mag(vf(minus)).}
+  proof {[P_proc ::calc::ix_cx_join]
+         && [P_body ::calc::ix_expr {calc::ix_cx_join $lhs $rhs $op}]
+         && [dict get [calc::ix_route {vf(out)-vf(minus)}] rpn] eq {vf(out) ph(out) re() vf(minus) ph(minus) re() - dup() * vf(out) ph(out) im() vf(minus) ph(minus) im() - dup() * + sqrt()}
+         && [dict get [calc::ix_route {1+vf(loop)}] rpn] eq {1 vf(loop) ph(loop) re() + dup() * vf(loop) ph(loop) im() dup() * + sqrt()}
+         && [dict get [calc::ix_route {mag(vf(out))-mag(vf(minus))}] rpn] eq {vf(out) abs() vf(minus) abs() -}
+         && [dict get [calc::ix_route {vf(out)/vf(minus)}] rpn] eq {vf(out) vf(minus) /}
+         && [ase::ui::ac_mags_word {vf(out)-vf(minus)}] eq {}
+         && [ase::ui::plot_legend_name {name vd expr vf(out)-vf(minus)}] eq {}}
+}
+# issue 2043: a minus sign in front of a row, and a minus sign between two operands.
+startup_quiz::add ase-out-minus-in-front-and-between {
+  type tf  kind myth  topic {ASE-L AC rows}
+  q   {On an AC bench the ASE-L output rows -(vf(a)-vf(b)) and 0-(vf(a)-vf(b)) are the
+       same curve.}
+  ok  false
+  why {A minus sign in front flips the curve, as -vf(a) always was minus the magnitude:
+       -(vf(a)-vf(b)) is minus the magnitude of the difference, drawn below zero. A minus
+       sign between two operands subtracts the signals themselves, and the row shows a
+       magnitude, never negative: 0-(vf(a)-vf(b)) is the magnitude of the difference.
+       A row that starts with a minus sign is drawn like any other.}
+  proof {[P_body ::ase::ui::plot_map_expr {ase::output_is_signal $rest_}]
+         && [string match {* sqrt() -1 \*} [ase::ui::plot_map_expr {-(vf(a)-vf(b))}]]
+         && [string match {* sqrt()} [ase::ui::plot_map_expr {0-(vf(a)-vf(b))}]]
+         && [ase::ui::plot_map_expr {-i(v1)}] eq {i(v1) -1 *}
+         && [ase::ui::plot_map_expr {-vf(a)}] eq {v(a) -1 *}
+         && [calc::rpn_maxtokens] == 1998 && [P_has src/save.c {#define STACKMAX 2000}]}
+}
+# issue 2043: the phase of a difference of AC signals.
+startup_quiz::add ase-out-phase-of-a-difference {
+  type mc  kind howto  topic {ASE-L AC rows}
+  q   {On an AC bench, which ASE-L output row is the phase of the differential signal,
+       out minus minus?}
+  a   {{ph(vf(out)-vf(minus))}
+       {ph(out)-ph(minus)}
+       {ph(out-minus)}
+       {atan(vf(out)-vf(minus))}}
+  ok  0
+  why {ph() of an expression of AC signals is the phase of its result, in degrees,
+       wrapped: write each signal with vf(). phaseDegUnwrapped(vf(out)-vf(minus)) is
+       the same curve without the jumps of 360. ph(out)-ph(minus) is the phase between
+       the two signals. ph(out-minus) is refused: it may be one net called out-minus,
+       and the sentence writes both forms. atan() takes one figure and answers in
+       radians.}
+  proof {[P_proc ::calc::ix_ph_call] && [P_body ::calc::ix_call {return [calc::ix_ph_call]}]
+         && [P_has src/save.c {"atan2d()"}]
+         && [dict get [calc::ix_route {ph(vf(out)-vf(minus))}] rpn] eq {vf(out) ph(out) im() vf(minus) ph(minus) im() - vf(out) ph(out) re() vf(minus) ph(minus) re() - atan2d()}
+         && [string match {* atan2d() dup() -180 == 360 \* + cph()} [dict get [calc::ix_route {phaseDegUnwrapped(vf(out)-vf(minus))}] rpn]]
+         && [dict get [calc::ix_route {ph(out)-ph(minus)}] rpn] eq {ph(out) ph(minus) -}
+         && [dict get [calc::ix_route {ph(out-minus)}] mode] eq {refuse}
+         && [dict get [calc::ix_route {ph(vf(out-minus))}] rpn] eq {ph(out-minus)}
+         && [wviewer::trace_yunit {v(a) ph(a) im() v(a) ph(a) re() atan2d()}] eq {deg}}
 }
 # The double-click grow is the Cadence profile's (`set cadence_compat 1` in its rc),
 # so this one is asked where the others above are.

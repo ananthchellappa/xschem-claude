@@ -184,7 +184,7 @@ evaluation left there (L2).
 
 | # | Landmine |
 |---|---|
-| L1 | `STACKMAX` is 200; overflow is caught at `STACKMAX-2` and returns `-1`. Guard your generated expressions. |
+| L1 | `STACKMAX` is 2000 (200 before issue 2043, which writes a sum of AC signals out by its parts); overflow is caught at `STACKMAX-2` and returns `-1`. Guard your generated expressions. |
 | L2 | **The result lands in a single shared scratch column**, `raw->values[raw->nvars]`. It is overwritten by the *next* evaluation. `get_raw_value()` on an expression trace returns whatever was evaluated last (`src/draw.c:5885`, `:8235`). **Re-evaluate immediately before reading.** |
 | L3 | Callers detect "this token is an expression" with `if(strpbrk(express, " \n\t"))` — i.e. **a token counts as an expression only if it contains whitespace**. A single-token formula (`2`, or a bare vector name) is not treated as one. Emit expressions with spaces; never rely on a lone token. |
 | L4 | `raw_add_vector()` **reallocs `raw->values`, `raw->names`, `raw->cursor_b_val`**. Any cached pointer into those arrays dangles afterwards (see the note at `src/save.c:1335`). Never hold a `SPICE_DATA *` across an add. |
@@ -2095,8 +2095,11 @@ it into a silent `-1` for the whole expression.
     `info procs ::calc::*_msg` and call each with THREE arguments. Taking fewer puts a sentence beyond
     the only instrument that checks it fits the status line. Same family as the one-physical-line
     `pattern { return` shape those sweeps also require.
-- **R504** The stack is unbounded in the model but capped at 200 entries in the UI,
-  matching `STACKMAX`; pushing at the cap drops the oldest and says so.
+- **R504** The stack is unbounded in the model but capped at 200 entries in the UI
+  (`calc::stk_max`); pushing at the cap drops the oldest and says so. (The cap was chosen
+  to match the engine's `STACKMAX` of the time. The engine's own bound on the tokens of one
+  expression is another number since issue 2043: `calc::rpn_maxtokens`, read from the C by
+  band CE13 of `test_calc_engine`.)
 - **R505** Undo/redo (W22) cover buffer edits **and** stack operations, as one history.
   They are disabled exactly when their history is empty.
 - **R506** Every operation that changes the buffer or the stack updates the status area
@@ -2374,7 +2377,15 @@ below are the ones a caller cannot answer for itself and so must not have to.
   is exact — `db`/`db20` = 20·log10 of the magnitude (`abs() db20()`), `db10` =
   10·log10 of it, `log` = natural log (SKILL's), `mag` = `abs()`, `pow(a,b)` = `a b **`;
   an unknown function or a wrong argument count is refused with a sentence
-  (`calc::ix_msg`). **A measurement call may be an operand** (`bandwidth(vf(out),3,
+  (`calc::ix_msg`). **A `+` or a `-` at an AC signal adds the signals themselves**
+  (issue 2043, 2026-12-09): `vf(net)` and `if(dev)` are taken with their phase column,
+  the real and the imaginary parts are added or subtracted (`re()`, `im()`), and the
+  figure is the magnitude of the result; a number has no imaginary part; `*`, `/`, `**`
+  and a sign keep their figure and carry the angle; `ph(x)` and `phaseDegUnwrapped(x)`
+  of such an expression are the angle of its parts (the engine's `atan2d()`). A text
+  with no `+` or `-` at an AC signal translates as before, and a postfix text is not
+  translated (`calc::ix_cx_join`; `tests/headless/test_ac_real_difference_2043.tcl`).
+  **A measurement call may be an operand** (`bandwidth(vf(out),3,
   magnitude,low,0)*2`): it is measured first, in the same analysis, and its number
   replaces it; one answering a waveform there is refused, and so is a measurement inside
   a measurement's argument. A measurement call's expression arguments may themselves be
@@ -2492,7 +2503,7 @@ These are the bulk, and they are where the value is. Run as
 | `test_calc_alg2rpn.tcl` | R521–R524 | **Table-driven.** ~60 infix→RPN pairs incl. precedence, associativity of `**`, unary minus, nested calls, and 15 malformed inputs that must fail with a named token. Pure function, no raw file needed. |
 | `test_calc_rpn_emit.tcl` | R510–R513 | Stack/buffer state machine. Assert operand order (R511) explicitly. |
 | `test_calc_stack.tcl` | R501–R506 | push/pop/swap/roll/clear/undo, incl. the 200-entry cap. |
-| `test_calc_engine.tcl` | §3, L1–L4 | Evaluate known expressions against a **committed tiny `.raw`** fixture with hand-computed answers. Include: unknown vector ⇒ error path; >200 tokens ⇒ error; SPICE suffix `1u`; `X cond Y ?` truth table. |
+| `test_calc_engine.tcl` | §3, L1–L4 | Evaluate known expressions against a **committed tiny `.raw`** fixture with hand-computed answers. Include: unknown vector ⇒ error path; more tokens than `calc::rpn_maxtokens` ⇒ error; SPICE suffix `1u`; `X cond Y ?` truth table. |
 | `test_calc_scratch_reuse.tcl` | L2 / R605 | Evaluate A, evaluate B, read — assert you get B. Then interleave a plot between evaluate and read and assert the guard catches it. **This test exists because the bug is invisible without it.** |
 | `test_calc_tmpvec_leak.tcl` | R402 | Run every T-route function, then assert `xschem raw info` shows no `__calc_tmp*`. Include a forced-error path. |
 | `test_calc_measure.tcl` | §7.2 T route | Golden values for `cross` `riseTime` `delay` `dutyCycle` `bandwidth` `rms` `average` on the fixture raw. |

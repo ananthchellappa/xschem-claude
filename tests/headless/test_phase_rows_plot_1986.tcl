@@ -213,19 +213,22 @@ group PH2 {
     check "PH2 the phase of a transient signal is refused, and the sentence writes the AC spelling" \
         [list [dg $a ok] [string match {*ph(vf(lp))*} [dg $a msg]] [string match {Cannot evaluate:*} [dg $a msg]]] {0 1 1}
     set a [pcall calc::eval_text {ph(lp*2)} $fixture {}]
-    check "PH2 the phase of an expression is refused with a sentence that names one signal" \
-        [list [dg $a ok] [string match {*one AC signal*} [dg $a msg]] [string match {*unknown function*} [dg $a msg]]] {0 1 0}
-    check "PH2 ...and says that the phase of an expression cannot be formed, naming no net the bench may not have (pass 2)" \
-        [dg $a msg] {Cannot evaluate: ph() reads the phase of one AC signal; the phase of an expression cannot be formed ('ph(lp*2)').}
+    check "PH2 the phase of an expression that names no AC signal is refused with a sentence about AC signals" \
+        [list [dg $a ok] [string match {*AC signal*} [dg $a msg]] [string match {*unknown function*} [dg $a msg]]] {0 1 0}
+    ## issue 2043: the phase of an expression of AC signals can be formed
+    ## (`ph(vf(lp)*2)`); the sentence says which form has one, and still names
+    ## no net the bench may not have beyond its own example
+    check "PH2 ...and says what the phase of an expression needs: its signals written with vf() or if() (issue 2043; it said that the phase of an expression cannot be formed)" \
+        [dg $a msg] {Cannot evaluate: ph() reads the phase of an AC signal or of an expression of AC signals written with vf() or if(), such as ph(vf(out)-vf(minus)); 'ph(lp*2)' is not one.}
     set a [pcall calc::eval_text {ph()} $fixture {}]
     check "PH2 `ph()` is refused: no signal is named" \
         [list [dg $a ok] [dg $a msg]] {0 {Cannot evaluate: ph() reads the phase of one AC signal, and none is named.}}
     ## pass 2 (the reader's F5): one word that is not a plain name may be a net
     foreach {t net} {ph(in+) in+ ph(net-1) net-1 ph(1out) 1out ph(lp-sq) lp-sq} {
         set a [pcall calc::eval_text $t $fixture {}]
-        check "PH2 `$t`: the sentence writes the user's own text in the vf() form, and says an expression has no phase (pass 2)" \
+        check "PH2 `$t`: the sentence writes the user's own text in the vf() form, and the form the phase of an expression takes (issue 2043; it said that an expression has no phase)" \
             [list [dg $a ok] [dg $a msg]] \
-            [list 0 "Cannot evaluate: ph() reads the phase of one AC signal. If '$net' is one net, write ph(vf($net)); the phase of an expression cannot be formed."]
+            [list 0 "Cannot evaluate: ph() reads the phase of one AC signal. If '$net' is one net, write ph(vf($net)); for the phase of an expression write each signal with vf(), as in ph(vf(out)-vf(minus))."]
         set r [pcall calc::ix_route "ph(vf($net))"]
         check "PH2 the cure of `$t` is read as one name (pass 2)" [list [dg $r mode] [dg $r rpn]] [list infix "ph($net)"]
         ## pass 3 (the closing read's C3): quotes say it is ONE name; it was

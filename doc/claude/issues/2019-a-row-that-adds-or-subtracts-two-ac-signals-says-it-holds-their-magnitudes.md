@@ -10,6 +10,14 @@ difference of the signals themselves is NOT built; it is sized below and comes b
 The receipt is `doc/claude/left_1915_batch/receipts/R9-P-fix.md`; the probes, logs and pictures
 are in `/home/analog/gbs15/R9/P/`.
 
+**Since issue 2043 (the tenth round) this file describes what WAS.** The user chose the real
+cure: a row that adds or subtracts AC signals now holds the sum or the difference of the signals
+themselves, with its dB and its phase. The mark described below (`|a|-|b|` in the Value cell and
+the legend, the line at the plot) is gone with what it named: it would be untrue. A signal and a
+number (`1+vf(loop)`, Open 2 below) is right with it. What is still as written here: the rows
+that were never named, and a row typed in postfix, which keeps the arithmetic of the magnitudes.
+Read `doc/claude/issues/2043-*.md` for what the product does now.
+
 ## What a user did and saw
 
 An output row that subtracts two AC signals, `vf(out)-vf(minus)`, does not give the

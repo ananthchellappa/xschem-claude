@@ -1516,7 +1516,7 @@ group CX12 {
               [cx_len [cx_col __cx_rejected 0]] \
               [pcall xschem raw del __cx_rejected]] {1 0 101 1}
     check "CX12 D11 a token count over the engine's STACKMAX is refused as well, which is landmine L1 and the one rejection class a token-level test cannot see" \
-        [cx_disp [cx_call [string repeat {1 } 300] 0.5 1 either]] refused
+        [cx_disp [cx_call [string repeat {1 } [expr {[pcall calc::rpn_maxtokens] + 102}]] 0.5 1 either]] refused
     # ---- rule 4: the destination is checked with `xschem raw index` BEFORE
     # the add, because `raw add` is register-OR-FIND and then evaluate, so by
     # the time its return says "that column was already there" the engine has

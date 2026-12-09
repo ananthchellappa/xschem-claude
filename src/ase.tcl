@@ -30496,8 +30496,9 @@ proc ase::diff_net {ex} {
 # AC IS NOT THAT TEXT, and the reason is measured (issue 1727, C8).  An AC
 # database holds each node as a magnitude column `v(net)` and a phase column
 # `ph(net)`, in degrees, and this expression language has no complex type: the
-# Calculator translates `vf(b) - vf(a)` to `v(b) v(a) -`, which is the
-# difference of the two MAGNITUDES.  On two nodes of equal magnitude a quarter
+# Calculator translated `vf(b) - vf(a)` to `v(b) v(a) -`, which is the
+# difference of the two MAGNITUDES (since issue 2043 its translator writes the
+# typed text out as the postfix below; this proc still hands the postfix).  On two nodes of equal magnitude a quarter
 # turn apart that is zero, while the two voltages differ by more than either
 # (row PT5 of tests/headless/test_ase_plot_difference_1727.tcl measures that
 # pair).  So the AC text is the engine's postfix for the
