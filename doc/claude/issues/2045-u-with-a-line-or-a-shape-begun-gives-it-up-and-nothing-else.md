@@ -125,6 +125,13 @@ The menu bar's logger (`::menu_invoke_logged`, src/action_registry.tcl) asks
   the pieces of the run are then ordinary steps for the next `u`.
 - A run remembers a bounded number of points (`WIRE_RUN_MAX`, src/xschem.h); in a longer run
   the oldest pieces are ordinary steps.
+- **After a look into a block** (issues 2047, 2048): with a line or a shape begun on the
+  sheet that came back, the first `u` gives it up with its word and says nothing about the
+  undo list; the next `u` takes the last edit back, or says why the list is empty (issue
+  2048's sentence). **A line or a wire begun IN the block stays in hand across the way up**
+  (older); the run it noted below is over there: `u` on the sheet above gives it up and
+  steps nothing (`undo_park_back()`, src/save.c, starts the run's note anew when it gives a
+  list back). Rows J-1 to J-6 of the suite.
 - `xschem undo` typed, Edit > `Undo` and the toolbar give the key's own command and go the
   same road: a script that begins a shape and then calls `xschem undo` now needs a second
   `xschem undo` to take back the edit before. The two forms only scripts use (`xschem undo 2`,

@@ -438,6 +438,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   list. And a sheet's signature must hold the kind of object the step touches: a pin is a
   rectangle, and a signature of names, wires and texts saw no step where `u` took a pin off
   (row T2 of `test_in_hand_costs_one_step_2049`).
+- **The status line cannot show the ORDER of two writers; the Command window can.** Two
+  sentences written by one press leave only the last in the status line, so a row "the press
+  says A and not B" that reads the status line passes with B said first. Rows J-1 to J-3 of
+  `test_u_gives_up_a_line_or_a_shape_2045` (the give-up's word against issue 2048's
+  sentence) are red on the wrong order only with a display, where a stand-in for `ciw_echo`
+  counts what the Command window was told; without one they pass either way, and the
+  suite's comment says so. Build the wrong order once and read which arm goes red.
+- **A note that compares two counters is not a note of WHOSE list it is.** A run of wire
+  pieces noted "the list reads cur, head"; a list given back by a way up read the same two
+  numbers and was taken for the run's own (rows J-5, J-6 there). A row for such a note makes
+  the counts EQUAL on purpose: two steps on the sheet above, two pieces below.
 
 ## 2. Text scans, names and Tcl parse traps
 

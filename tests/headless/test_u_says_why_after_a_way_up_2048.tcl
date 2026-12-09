@@ -223,6 +223,35 @@ group W4 {
     }
 }
 
+# THE JOIN WITH ISSUE 2031 (a clear empties the undo list). The note of this issue names the
+# sheet by its file name, and a new sheet after File > New on an untitled sheet has the same
+# name: on this issue's code alone `u` said the sentence on a sheet that never went down.
+# clear_schematic() (src/actions.c) ends a clear that happened with last_sheet_given_up(),
+# the undo's own delete, whose first call (undo_park_drop_all(), src/save.c) takes the note
+# off. The untitled sheet is edited with the autosave on (the way down needs it), so its
+# autosave file stands in the startup folder until the clear removes it: row J2.
+group J {
+    foreach K {disk memory} {
+        start $K
+        xschem set_modify 0 ; xschem clear force
+        set first [at]
+        xschem instance colib/blk.sym 0 0 0 0 {name=x9} ; xschem instance devices/res.sym 300 0 0 0 {name=R9 value=1k}
+        del R9
+        set r [down x9]
+        set where [at]
+        if {[xschem get currsch] > 0} { xschem wire 2000 2000 2100 2000 ; xschem save ; up }
+        set back [at]
+        set a [u_says]
+        xschem set_modify 0 ; xschem clear force
+        set b [u_says]
+        check "H-2048 J1 $K: an untitled sheet with a block and one edit, down, an edit saved in the block, up: u says why; then File > New (the clear): on the new untitled sheet u says nothing (issue 2031 took the note off)" \
+            [list $first $r $where $back $a [at] [names] $b] [list {0 untitled.sch} 1 {1 blk.sch} {0 untitled.sch} [brief below] {0 untitled.sch} {} -]
+        check "H-2048 J2 $K: ...and nothing named untitled is left in the startup folder" \
+            [glob -nocomplain -directory [test_startup_dir] -tails untitled*] {}
+        wbin $BLK $BLK0
+    }
+}
+
 group P {
     if {!$::GUI || ![winfo exists .statusbar.1]} {
         puts "skip: H-2048 P1 the short forms against the status line in pixels (no window on this arm)"

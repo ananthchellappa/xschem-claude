@@ -226,6 +226,19 @@ first (it's built only there).
   is as it was (the shape goes and the step is made again). A line given up says `Undo:
   in-progress line abandoned` on the status line, as a shape says its word; a wire says none.
   Rows: `tests/headless/test_u_gives_up_a_line_or_a_shape_2045.tcl`.
+- **The run's note does not outlive the list it was taken on (join of issues 2007, 2045 with
+  2047).** A wire or a line begun in a block stays in hand across the way up (`go_back()`
+  ends in an unselect that keeps `ui_state` when nothing is selected). The note compares only
+  the two numbers `wire_run_cur`/`wire_run_head`, and the list that `undo_park_back()`
+  (save.c) gives back to the sheet above can read the same two: `wire_run_step()` then popped
+  a step of the sheet above as a piece of the run below. `undo_park_back()` starts the note
+  anew where it gives a list back (`wire_run_n = wire_run_top = 0`, the start at `nl_x1/nl_y1`,
+  the two numbers of the list that came back), as `wire_run_step()` does for a run it cannot
+  step. A list that does NOT come back is empty, and a note with a piece in it never reads an
+  empty list. In the `undo` arm of `run_core()` the order is: the shape gate,
+  `wire_run_step()`, `undo_gives_up_wire_or_waiting()`, `undo_gives_up_gesture()`, and only
+  then `undo_park_other_level()` and `undo_park_say()` (issues 2047, 2048), so that a press
+  which gives something up says nothing about the list. Rows J-1 to J-6 of the same suite.
 - **A `u` that only gave something up is a comment in the session log, not `xschem undo`
   (issue 2045).** The start of a wire, a line or a shape begun by its key, of a waiting
   command and of a move or a copy taken by its key or a drag is not in the log, so the line

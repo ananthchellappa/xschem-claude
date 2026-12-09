@@ -10760,6 +10760,16 @@ void undo_park_back(void)
    * a copy of a block that is on the sheet, and stays out of every write while it hangs */
   xctx->cut_undo_cur = p->cut_cur;
   xctx->gest_undo_kind = 0; /* a gesture's note is of a list that is not this one */
+  /* ...and so is the note of a run of wire or line pieces (issues 2007, 2045): a wire or a line
+   * begun below stays in hand across the way up, and its note of the list below can read the
+   * same two numbers as the list that comes back here (issue 2047 gives it back after pieces
+   * put down below and answered No). `u` then took a step of THIS sheet back as a piece of that
+   * run and left the line in hand (wire_run_step(), actions.c). The run starts anew where the
+   * thing in hand starts, as where that function finds a run it cannot step: `u` gives the
+   * thing up and takes nothing back. Row J-5, J-6 of test_u_gives_up_a_line_or_a_shape_2045. */
+  xctx->wire_run_n = xctx->wire_run_top = 0;
+  xctx->wire_run_x[0] = xctx->nl_x1; xctx->wire_run_y[0] = xctx->nl_y1;
+  xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
   xctx->undo_level = lev;
   op_values_undo_cleared();
   p->on = 0;

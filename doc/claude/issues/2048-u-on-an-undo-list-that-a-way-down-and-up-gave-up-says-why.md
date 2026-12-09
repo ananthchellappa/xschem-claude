@@ -73,13 +73,17 @@ the note stands, the sheet is the one named and the list is still empty.
 
 ## Limits
 
-- **A new sheet made over an UNTITLED sheet** (File > `Clear Schematic`, Ctrl-n): when the
-  sentence stood on the untitled sheet, `u` on the new empty sheet says it too, though that
-  sheet never went down: the two sheets have the same name, and the clear does not empty
-  the undo list (older; issue 2008's Limits). On a named sheet the name keeps it silent.
-  The round's item about File > `Clear Schematic` gives the cleared sheet's undo up at
-  every clear (its `last_sheet_given_up()`, which deletes the window's undo), and that
-  takes the note off in `undo_park_drop_all()`; to be seen on the merged build.
+- **A new sheet made over an UNTITLED sheet** (File > `Clear Schematic`, Ctrl-n): on this
+  issue's code alone, when the sentence stood on the untitled sheet, `u` on the new empty
+  sheet said it too, though that sheet never went down (the two sheets have the same name).
+  Together with issue 2031 it is silent there: every clear that happened ends with
+  `last_sheet_given_up()` (`clear_schematic()`, src/actions.c), the undo's own delete, whose
+  first call (`undo_park_drop_all()`) takes the note off. Rows J1 and J2 of the suite, both
+  undo kinds, both arms; red with that call taken out of `clear_schematic()`.
+- **With a line, a wire or a shape begun, or a thing in hand, the first `u` only gives it up**
+  (issues 2007, 2045, 1976, 1977) and says that issue's own word; the sentence of this issue
+  comes at the next `u`. In `run_core()` the call of `undo_park_say()` stands after every
+  give-up's return (rows J-1 to J-3 of `test_u_gives_up_a_line_or_a_shape_2045`).
 - A `u` that only says the sentence is written to the session log as `xschem undo`, as any
   `u` and as before; a replay of the log takes nothing back there either.
 

@@ -424,6 +424,117 @@ group G {
             [list [xschem get wires] [expr {[lsearch -exact [loggained $n0] {xschem undo}] >= 0}]] {3 1}
     }
 }
+
+# THE JOIN WITH THE UNDO LIST ACROSS A LOOK INTO A BLOCK (issues 2047, 2048; rows J).
+# The `undo` arm of run_core() (src/scheduler.c) first gives up what is begun (this issue) and
+# only then asks whether the list in the window is this sheet's (undo_park_other_level()) and
+# says why an empty list is empty (undo_park_say(), issue 2048): a press that gives a line or a
+# shape up says this issue's word and no sentence of issue 2048, its line in the session log is
+# this issue's comment; the NEXT press says the sentence and is written `xschem undo`.
+# WHICH ARM HOLDS THE ORDER: with the two calls of issues 2047 and 2048 placed before this
+# issue's returns, the press that gives the line up also tells the Command window the sentence
+# (rows J-1 to J-3 red, with a display and with --logdir). Without a display nothing is told
+# to the Command window and this issue's word is written to the status line after the
+# sentence, so the rows pass there either way: there they hold only what stands in the status
+# line after each press.
+#   J-1  a Delete, a look with a change saved below, Shift-L and a click, `u`, `u`
+#   J-2  the same with the line command of the menu waiting for its first click (`xschem line gui`)
+#   J-3  the same with a rectangle begun
+#   J-4  a look that changed nothing (the list came back): `u` gives the line up, the next `u`
+#        takes the Delete back
+#   J-5  the run's note against a list that came back (seen red on the merged code of the two
+#        items): two Deletes on the bench; in the block a run of two line pieces, the line
+#        still in hand; the way up answered No: the bench's list comes back (issue 2047) with
+#        the same two numbers the run noted below, and `u` took a Delete of the bench back as
+#        if it were a piece of the run, the line still in hand. undo_park_back() (src/save.c)
+#        now starts the run's note anew when it gives a list back.
+#   J-6  the same with a wire (issue 2007's run)
+set JSENT {Undo: nothing to take back after going down and up: a sheet below, or its file, was changed.}
+set JBLK [file join $scratch blk.sch]
+set JBLK0 [rbin $JBLK]
+set JTOLD [expr {$GUI ? 1 : 0}]
+set JLOG [expr {[logfile] ne {}}]
+proc jdel {nm} { xschem unselect_all ; xschem select instance [idx $nm] ; xschem delete ; xschem unselect_all }
+proc jup {} { xschem go_back ; xschem unselect_all }
+proc jsaved_below {} { down x1 ; xschem wire 2000 2000 2100 2000 ; xschem save ; jup }
+proc jrestore {} { set f [open $::JBLK w] ; fconfigure $f -translation binary ; puts -nonewline $f $::JBLK0 ; close $f }
+# one press of `u`: {the status line} {how often the Command window was told the sentence of
+# issue 2048} {with a session log: a comment line among the lines gained, an `xschem undo` among them}
+proc jpress {} {
+    xschem statusmsg {-}
+    set ::jsaid {}
+    set n0 [logsize]
+    ukey
+    set lg -
+    if {$::JLOG} {
+        set lines [loggained $n0]
+        set lg [list [expr {[lsearch -glob $lines {# undo:*}] >= 0}] [expr {[lsearch -exact $lines {xschem undo}] >= 0}]]
+    }
+    list [word] [llength [lsearch -all -glob $::jsaid {Undo: nothing to take back*}]] $lg
+}
+proc jlog {comment undo} { expr {$::JLOG ? [list $comment $undo] : {-}} }
+rename ciw_echo ciw_echo_join
+proc ciw_echo {args} { lappend ::jsaid [lindex $args 0] ; return }
+rename ask_save ask_save_join
+proc ask_save {args} { incr ::jasks ; return no }
+set ::jsaid {} ; set ::jasks 0
+if {!$JLOG} { puts "skip: J rows, the two lines of the session log -- the log is off here (--nolog); they run with --logdir and on the display lane of the full regression" }
+foreach undo {disk memory} {
+    group J-$undo {
+        foreach {k what begun given} [list \
+            1 {Shift-L and a click}                        {begin 600 -300 ; hover 650 -300}  $LINEWORD \
+            2 {the menu's line command waiting (`xschem line gui`)} {xschem line gui}          $LINEWORD \
+            3 {a rectangle begun}                          {shape rect}                       {Undo: in-progress shape abandoned}] {
+            cfg $undo 1
+            jdel V1
+            jsaved_below
+            eval $begun
+            set held [expr {[lining] || [waiting] || [shaping]}]
+            set p1 [jpress]
+            set s1 [list [expr {[lining] || [waiting] || [shaping]}] [has V1]]
+            set p2 [jpress]
+            check "J-$undo-$k a Delete, a look with a change saved below, $what, `u`: it is given up with its own word, nothing of issue 2048 is said, the log has the comment; `u` again: the sentence of issue 2048, the log has `xschem undo`; the Delete stays" \
+                [list $held $p1 $s1 $p2 [has V1]] \
+                [list 1 [list $given 0 [jlog 1 0]] {0 0} [list $JSENT $JTOLD [jlog 0 1]] 0]
+            esc ; esc
+            jrestore
+        }
+        cfg $undo 1
+        jdel V1
+        down x1 ; jup
+        begin 600 -300 ; hover 650 -300
+        set p1 [jpress]
+        set s1 [list [lining] [has V1]]
+        set p2 [jpress]
+        check "J-$undo-4 a Delete, a look that changed nothing (the list came back), Shift-L and a click, `u`: the line is given up, the Delete stays; `u` again takes the Delete back and says nothing of issue 2048" \
+            [list [lindex $p1 0] [lindex $p1 1] $s1 [expr {[lindex $p2 0] eq $JSENT}] [lindex $p2 1] [has V1]] [list $LINEWORD 0 {0 0} 0 0 1]
+        esc ; esc
+
+        foreach {k what run inhand} {
+            5 {a run of two line pieces, the line still in hand} {begin 300 300 ; point 400 300 ; point 400 400 ; hover 400 450} 4
+            6 {a run of two wire pieces, the wire still in hand} {wkey ; hover 300 300 ; clickat 300 300 ; point 400 300 ; point 400 400 ; hover 400 450} 1
+        } {
+            cfg $undo 1
+            jdel V1 ; jdel RD
+            down x1
+            xschem zoom_full ; update idletasks
+            eval $run
+            set below [list [at] [bit $inhand] [xschem get modified]]
+            set ::jasks 0
+            jup
+            set back [list [at] $::jasks [bit $inhand] [has V1] [has RD]]
+            ukey
+            set u1 [list [bit $inhand] [has V1] [has RD]]
+            ukey
+            set u2 [list [bit $inhand] [has V1] [has RD]]
+            check "J-$undo-$k two Deletes on the bench; in the block $what; the way up answered No (the bench's list comes back, issue 2047); `u`: what is in hand is given up and NO Delete of the bench is taken back; `u` again takes the last Delete back" \
+                [list $below $back $u1 $u2] [list [list {1 blk.sch} 1 1] [list {0 tb.sch} 1 1 0 0] {0 0 0} {0 0 1}]
+            esc ; esc
+        }
+    }
+}
+rename ask_save {} ; rename ask_save_join ask_save
+rename ciw_echo {} ; rename ciw_echo_join ciw_echo
 catch {xschem undo_type disk}
 xschem set_modify 0
 finish

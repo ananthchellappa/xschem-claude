@@ -116,6 +116,14 @@ receipt, "The time of the way up".
   - The state this issue refuses (the bench's list in the window under the block), then an
     edit in the block and a quiet way up: the edit's step went onto the bench's list, and
     `u` on the bench brings the block's sheet before it walks the bench's own steps.
+- **A wire or a line begun in the block stays in hand across the way up** (older, not
+  changed). When the list of the sheet above comes back, the note of that run of pieces
+  (issues 2007, 2045) is started anew (`undo_park_back()`, src/save.c): `u` on the sheet
+  above gives the wire or the line up and takes nothing back, the next `u` takes the last
+  edit of that sheet back. Before the join of this issue with those two, pieces put down
+  below and answered `No`, on a bench whose list had as many steps as the run had noted,
+  made `u` take an edit of the bench back with the line still in hand (once per piece).
+  Rows J-5 and J-6 of `tests/headless/test_u_gives_up_a_line_or_a_shape_2045.tcl`.
 - The forms of `xschem undo` that only scripts use (`xschem undo 4`, `xschem undo 2`) are
   not asked by the test: in the refused state they still put the sheet above into the
   block's window, as before.
