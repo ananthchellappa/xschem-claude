@@ -753,3 +753,22 @@ What *is* a real difference, and what R603 is built around: a look clears with
 no artefact, whereas a ruling clears by landing text in a spec or an issue and
 usually code after it. That is an argument for the rule entry being a **pointer**
 into `doc/claude/issues/`, not an argument for a second ledger in a second file.
+
+## 7. Note of 2026-12-08: reading unstamped entries (the text `CLAUDE.md` gave up)
+
+`CLAUDE.md` keeps the rule (an unstamped entry is evidence that another clone's older
+`owed.sh` overwrote something: never claim it for this clone), the grep that finds such
+entries, and the order: mtimes first, then `cleared.log`. The rest of its bullet moved
+here at that file's third condensation; this is the bullet word for word as it stood at
+`e6f193a84`. The four known innocent entries were all still in the ledger that day.
+
+> - **An unstamped entry is evidence, not legacy**: another clone's older `owed.sh`
+> overwrote something, so never claim it for this clone, whatever `owed.sh` offers. Find
+> them with `/usr/bin/grep -L '^repo:' ~/.claude/xschem_owed/{rule,look,suite}/*`;
+> `-h '^repo:' … | sort | uniq -c` splits entries by clone (re-run; never quote counts).
+> **Read the mtimes first** (entries milliseconds apart are one filing), then
+> `cleared.log` in the state dir root (append-only pre-images of this script's clears
+> and overwrites; silence about a missing debt means the other clone did it). Known
+> innocent: `rule/1357`, `look/hier_pdf_nav_1357_H6.…`, `suite/test_hier_pdf_links_1333`
+> (one op-wcard filing) and `rule/1357@xschem-claude` (the collision guard working); a
+> `ref:` to an op-wcard branch nobody here has is not evidence either.

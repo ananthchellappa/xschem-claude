@@ -95,7 +95,7 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
 - **Counted lines** (`summarize_all`): ending `FAIL`, `GOLD?` or `RESULT?`, or starting
   `FATAL`.
 - **Uncounted lines** (`summarize_all`): `NOGOLD`/`NODISPLAY` (the case verified nothing)
-  and, since issue 1487, every `skip:` line a case printed plus that case's last `RESULT:`
+  and every `skip:` line a case printed plus that case's last `RESULT:`
   line with its check count, inside that case's own block. A `skip:` names a row that did
   **not** run and is never a failure. **`counted_failures=0` is a claim about correctness,
   not coverage**: read `skips=` with it, and `/usr/bin/grep -n '^skip:'` the verdict for
@@ -139,24 +139,19 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   run is live in this tree (pid: …)`), so **zero such lines in your run's output is
   positive evidence it ran solo.**
 - **`T1_DISPLAY=auto|dev|private` (default `auto`) picks the display arm.** `auto` attaches
-  to the dev display unless another live run is on it (an `xschem` with `DISPLAY=:99`, or a
-  T1, `run_suites.sh` or `full_audit.sh` on the same state dir, matched by `/proc` identity),
-  then takes a private Xvfb and prints `display arm: the dev display :99 is IN USE by …`; with
-  one lane the `hcases` rows gated on `devdisplay.sh status` follow it there. `dev` attaches
-  regardless; `private` never attaches. Fenced by `test_t1_display_arm`.
+  to the dev display unless another live run is on it, then takes a private Xvfb and prints
+  `display arm: the dev display :99 is IN USE by …`. `dev` attaches regardless; `private`
+  never attaches. Fenced by `test_t1_display_arm`.
 - **`T1_LANES=1|2` (default `2`) runs the two arms side by side**: after the `tcases`, the
-  `dcases` run in a second process, the *display lane* (its own throwaway HOME, a startup
-  `$PWD` for its cases, the display `T1_DISPLAY` picks), while the run does the `hcases`,
-  whose display rows get a private Xvfb. Only the run writes the verdict, which reads as a
-  one-lane run's once `lanes=`, pids and times are masked. `1`, a real/custom home, an
-  empty list or no Xvfb is the serial run. A suite whose text says `# T1 LANES: runs alone`
-  is run by the run after the lane (row VL8). Fenced by rows VL of
-  `test_regression_concurrency_1476`.
+  `dcases` run in a second process, the *display lane*, while the run does the `hcases`.
+  Only the run writes the verdict. `1`, a real/custom home, an empty list or no Xvfb is
+  the serial run. A suite whose text says `# T1 LANES: runs alone` is run by the run
+  after the lane (row VL8 of `test_regression_concurrency_1476`).
 - The lock is only a publish mutex around the final copy. Knobs: `T1_LOG_LOCK_WAIT`
   (60 s), `T1_LOG_LOCK_TTL` (300 s), `T1_VERDICT_KEEP` (86400 s; sweeps dead runs'
-  `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken
-  only on evidence (owner pid gone, or `/proc/<pid>/cmdline` no longer the script); one
-  that can be neither taken nor broken lets the run proceed UNLOCKED with a warning.
+  `results.<pid>.log`, never one whose `/proc/<pid>` exists). A stale lock is broken only
+  on evidence; a run that can neither take nor break it proceeds UNLOCKED with a warning.
+  Mechanics of these three bullets: `TEST_LESSONS.md` §5.
 - **Diagnose a T1 red by case, never by count.** A red can be a flake or a real collision
   (a suite hand-run while T1 was live); shared globals beyond
   `/tmp/xschem_emergencysave_*` are unswept. **A failing-row set that moves between runs
@@ -237,13 +232,11 @@ sparing your clipboard, `~/.xschem/simulations` netlists and geometry.
 | `XSCHEM_TEST_KEEP_HOME=1` | keep the throwaway and print its path; `.keep` is written at arm time, so a killed run's is kept too |
 | `XSCHEM_TEST_REAL_HOME` | **set by the arm**: your real HOME, for **read-only** fixture lookups (`test_real_home` in `scratch.tcl`: the fork ngspice, VCD fixtures, `test_launch_context`'s geometry); a row that finds nothing prints `skip:`, never a silent pass |
 
-**What your real HOME still sees (D13.2):** the dev display itself, which writes
-`~/.claude/xschem_dev_display` and `~/.cache/openbox` whether started by hand
-(`devdisplay.sh start`) or by T1 (which attaches to or auto-starts it only if that state
-dir exists); likewise an existing `~/.claude/gui_test_gate`. Neither is created for
-someone who lacks it (T1 then uses a
-private Xvfb from `:100` and removes it). A `TMPDIR` inside your HOME puts the throwaway
-there, and the banner says so instead of "untouched". Rules and reasons: D4–D20.
+**What your real HOME still sees (D13.2):** the dev display writes
+`~/.claude/xschem_dev_display` and `~/.cache/openbox`, started by hand
+(`devdisplay.sh start`) or by T1; an existing `~/.claude/gui_test_gate` is used. Neither
+is created for someone who lacks it (T1 then uses a private Xvfb from `:100`). A `TMPDIR`
+inside your HOME puts the throwaway there, and the banner says so. Rules and reasons: D4–D20.
 
 ### The persistent dev display (`tests/headless/devdisplay.sh`)
 Keeps GUI testing off your screen. A bare `./src/xschem --pipe -q --script
@@ -314,19 +307,14 @@ owed.sh add|clear … --repo <clone>     # ANOTHER clone's entry: path, basename
 - **One ledger (`~/.claude/xschem_owed/`) for every clone.** Entries are stamped with the
   filing clone; an `add` or `clear` that would write another clone's entry **refuses,
   exit 5**, saying what is there and what to type, unless you pass `--repo <clone>`
-  (issue 1400; `owed.md` §R6b). The stamp
+  (`owed.md` §R6b). The stamp
   is an absolute path, so a moved or renamed clone sees its own entries as foreign;
   there is no re-stamp, only `--repo`.
 - **An unstamped entry is evidence, not legacy**: another clone's older `owed.sh`
   overwrote something, so never claim it for this clone, whatever `owed.sh` offers. Find
-  them with `/usr/bin/grep -L '^repo:' ~/.claude/xschem_owed/{rule,look,suite}/*`;
-  `-h '^repo:' … | sort | uniq -c` splits entries by clone (re-run; never quote counts).
-  **Read the mtimes first** (entries milliseconds apart are one filing), then
-  `cleared.log` in the state dir root (pre-images of this script's clears
-  and overwrites; silence about a missing debt means the other clone did it). Known
-  innocent: `rule/1357`, `look/hier_pdf_nav_1357_H6.…`, `suite/test_hier_pdf_links_1333`
-  and `rule/1357@xschem-claude`; a
-  `ref:` to an op-wcard branch nobody here has is not evidence either.
+  them with `/usr/bin/grep -L '^repo:' ~/.claude/xschem_owed/{rule,look,suite}/*`.
+  **Read the mtimes first**, then `cleared.log` in the state dir root; the rest of the
+  method and the known innocent entries: `doc/claude/specs/owed.md` §7.
 - **Back up before any pass that touches the ledger** (`cp -r ~/.claude/xschem_owed …`).
   The guard lives in each clone's own `owed.sh` and a third clone would arrive
   unrepaired: re-check every clone's script rather than trust this paragraph.
@@ -416,63 +404,52 @@ open** (no `DISPLAY`, `GUI_GATE=0`, or a closed panel). Spec:
 ## Architecture
 
 ### The `xctx` global context
-Almost all program state hangs off a single global `Xschem_ctx *xctx` (defined in
-`xschem.h`, ~`Xschem_ctx` struct). It holds the current schematic's object arrays
-(`wire`, `inst`, `sym`, `rect[layer]`, `line[layer]`, `poly`, `arc`, `text`),
-the hierarchy stack (`sch[CADMAXHIER]`, `sch_path[]`, `currsch`), zoom/pan state,
-selection (`sel_array`), spatial hash tables, undo slots, highlight/node tables, and
-the drawing GCs/colors. The fields are grouped in the struct with comments naming the
-owning `.c` file (e.g. `/* move.c */`, `/* callback.c */`). Each open window/tab has its
-own context: see `get_save_xctx()` / `get_old_xctx()` and the tabbed-interface logic in
-`xinit.c`.
-
-Core object types (`xWire`, `xRect`, `xLine`, `xPoly`, `xArc`, `xText`, `xInstance`,
-`xSymbol`) are all defined together near the top of `xschem.h`.
+One global, `Xschem_ctx *xctx` (`xschem.h`, ~`Xschem_ctx` struct), holds the state:
+objects (`wire`, `inst`, `sym`, `rect[layer]`, `line[layer]`, `poly`, `arc`, `text`),
+hierarchy (`sch[CADMAXHIER]`, `sch_path[]`, `currsch`), selection (`sel_array`), view,
+undo, highlights, GCs. Fields are commented with the owning `.c` file (`/* move.c */`,
+`/* callback.c */`). One context per window/tab: `get_save_xctx()` / `get_old_xctx()`,
+tabs in `xinit.c`. Object types (`xWire`, `xRect`, `xLine`, `xPoly`, `xArc`, `xText`,
+`xInstance`, `xSymbol`): top of `xschem.h`.
 
 ### The `xschem` Tcl command — central dispatcher
-The C core exposes essentially all functionality through one Tcl command, `xschem`,
-registered in `xinit.c` (`Tcl_CreateCommand(interp, "xschem", ...)`) and implemented
-by the giant dispatcher `scheduler()` in `scheduler.c` (function `xschem(...)`). Tcl
-scripts, menus, keybindings and tests all drive the editor by calling
-`xschem <subcommand> ...` (e.g. `xschem load`, `xschem netlist`, `xschem hilight`,
+`xschem`, the one Tcl command over the C core: registered in `xinit.c`
+(`Tcl_CreateCommand(interp, "xschem", ...)`), implemented by `scheduler()` in
+`scheduler.c` (function `xschem(...)`), used everywhere as
+`xschem <subcommand> ...` (`xschem load`, `xschem netlist`, `xschem hilight`,
 `xschem get xorigin`, `xschem callback ...`). **When adding a new user-facing
 operation, you add a branch in `scheduler.c` and usually wire it up from Tcl** rather
-than inventing a new C entry point. GUI events are funneled in as
+than inventing a new C entry point. GUI events arrive as
 `xschem callback <win> <event> ...` → `callback()` in `callback.c`.
 
 ### Layering: C engine ↔ Tcl GUI
-- `src/xschem.tcl` is the Tcl GUI: menus, dialogs, simulation launchers,
-  preferences. Many config variables are deliberately **mirrored between C and Tcl**
-  (search `MIRRORED IN TCL` in `xschem.h`) — keep both sides in sync when changing one.
-- Other `.tcl` files are loadable helpers (`mouse_bindings.tcl`, `place_pins.tcl`,
+- `src/xschem.tcl` is the Tcl GUI. Config variables **mirrored between C and Tcl**
+  (search `MIRRORED IN TCL` in `xschem.h`): keep both sides in sync when changing one.
+- Other `.tcl` files: loadable helpers (`mouse_bindings.tcl`, `place_pins.tcl`,
   `create_graph.tcl`, `*_backannotate.tcl`, custom menu/button hooks).
-- The C side reads/writes Tcl variables via helpers like `tclgetvar`,
-  `tclgetboolvar`, `tcleval`.
+- C reads/writes Tcl variables via `tclgetvar`, `tclgetboolvar`, `tcleval`.
 
 ### Drawing
-`draw.c` is the rendering core over Xlib (with `#if HAS_CAIRO` paths for text/images;
-`svgdraw.c` and `psprint.c` produce SVG and PostScript/PDF output). `font.c` holds the
-vector font. Spatial hash tables in `xctx` (`*_spatial_table[NBOXES][NBOXES]`)
-accelerate hit-testing and selection.
+`draw.c`: rendering over Xlib (`#if HAS_CAIRO` paths for text/images); `svgdraw.c`,
+`psprint.c`: SVG and PostScript/PDF; `font.c`: the vector font. Spatial hashes in
+`xctx` (`*_spatial_table[NBOXES][NBOXES]`): hit-testing and selection.
 
 ### Netlisting
-`netlist.c` is the shared hierarchy traversal and node-naming machinery; per-format
-backends are separate files: `spice_netlist.c`, `spectre_netlist.c`,
-`vhdl_netlist.c`, `verilog_netlist.c`, `tedax_netlist.c`. Label/bus expansion goes
-through the bison/flex parsers. Highlighting and node tracing live in `hilight.c`,
+`netlist.c`: shared hierarchy traversal and node naming. Backends: `spice_netlist.c`,
+`spectre_netlist.c`, `vhdl_netlist.c`, `verilog_netlist.c`, `tedax_netlist.c`. Label/bus
+expansion: the bison/flex parsers. Highlighting and node tracing: `hilight.c`,
 `findnet.c`, `node_hash.c`.
 
 ### Editing pipeline
-`actions.c` (largest file — high-level edit ops), `move.c`, `paste.c`, `clip.c`,
-`select.c`, `editprop.c` (property/attribute editing), `store.c` (object allocation),
-`save.c` (the `.sch`/`.sym` file format I/O), `check.c` (ERC/symbol consistency),
-`in_memory_undo.c` (undo can be on-disk or in-memory; chosen via the `push_undo`/
-`pop_undo` function pointers in `xctx`).
+`actions.c` (high-level edit ops), `move.c`, `paste.c`, `clip.c`, `select.c`,
+`editprop.c` (properties), `store.c` (object allocation), `save.c` (`.sch`/`.sym` file
+I/O), `check.c` (ERC/symbol consistency), `in_memory_undo.c` (undo is on-disk or
+in-memory, chosen via the `push_undo`/`pop_undo` function pointers in `xctx`).
 
 ### awk scripts
-The many `*.awk` scripts in `src/` are import/convert/flatten utilities (e.g.
-`gschemtoxschem.awk`, `make_sym_from_spice.awk`, `flatten.awk`). They are part of the
-shipped toolchain, invoked from Tcl, not build-time codegen.
+The `*.awk` scripts in `src/` (`gschemtoxschem.awk`, `make_sym_from_spice.awk`,
+`flatten.awk`, ...) are import/convert/flatten tools: shipped, invoked from Tcl, not
+build-time codegen.
 
 ## Symbol & schematic libraries
 `xschem_library/` holds the standard device symbols (`devices/`) plus example

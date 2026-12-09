@@ -1718,6 +1718,19 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   harness builds. The audit that follows is plausible, with wrong answers.
 - **Why `full_audit.sh` counts crash and timeout in one column** (`crash/timeout` in
   `SUMMARY:`): a startup Tcl error popup hangs rather than failing.
+- **T1's display arm, lanes and lock, the mechanics** (as CLAUDE.md held them until
+  2026-12-08; the knobs, their values and defaults stay there). `T1_DISPLAY=auto` counts
+  as another live run on the dev display an `xschem` with `DISPLAY=:99`, or a T1,
+  `run_suites.sh` or `full_audit.sh` on the same state dir, matched by `/proc` identity;
+  with one lane the `hcases` rows gated on `devdisplay.sh status` follow the run to its
+  private Xvfb. With `T1_LANES=2` the display lane is given its own throwaway HOME, a
+  startup `$PWD` for its cases and the display `T1_DISPLAY` picks, and the display rows of
+  the `hcases` get a private Xvfb; the verdict, which only the run writes, reads as a
+  one-lane run's once `lanes=`, pids and times are masked. Fences: rows VL
+  (`test_regression_concurrency_1476`), TDL (`test_t1_display_arm`), H8 and X5
+  (`test_home_isolation`). A stale publish lock is broken only on evidence: the owner pid
+  is gone, or `/proc/<pid>/cmdline` is no longer the script; one that can be neither taken
+  nor broken lets the run proceed UNLOCKED with a warning.
 
 ## 6. Measuring
 
