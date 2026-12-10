@@ -53,8 +53,13 @@ speak by): in the user's window places that window covers the session window's l
 session's status bar it is not put up over another reason that is up there; nothing comes to the
 front; it goes from both places at the next PLOT (a run that plots, the plot button, a Direct
 Plot that draws: `ase::ui::plot_why` with no text, called by `ase::ui::auto_plot` and, since
-repair pass 3, by `ase::ui::dp_finish`), so it stands through a run that fails or is stopped;
-on the viewer's row it also goes with that row's next word and the viewer's next edit. The plot button says the same and leaves the viewer the same. `ase::ui::noplace_line` is the sentence; `ase::ui::auto_plot` asks it before
+repair pass 3, by `ase::ui::dp_finish`). Over the session's status bar it goes sooner: at the
+session's next status word, which is the START of the next run (`ase::ui::set_status` takes any
+line there down, issue 1933's rule), so after a run that fails only the Waveforms window's row
+still carries it (driven in issue 2148, rows `T2148-G`; until then this paragraph said that
+both stand through such a run, which was read and not driven);
+on the viewer's row it also goes with that row's next word and the viewer's next edit (a trace
+that a Direct Plot only queues is such an edit). The plot button says the same and leaves the viewer the same. `ase::ui::noplace_line` is the sentence; `ase::ui::auto_plot` asks it before
 any row is looked at. Not where the press reads a file picked by path, a result noted as an
 analysis in Results > `Select…`, or a saved result in view: the sentence speaks of the run's own
 file.
@@ -223,8 +228,8 @@ reads` of `test_ase_row_other_kind_cause_2067` pins the call's text one characte
   beside the sweep as before the round, beside the operating point it says `op results have no
   sweep — nothing to plot`), the viewer's restore, the Select form's status, a reload's
   refusals, the rows' lines. **With a spectrum's row ticked on the DC bench a Direct Plot of a
-  net is refused in the Calculator's words** (`unknown token …`): the viewer shows noise there
-  by the card (Open 4); issue 2148's door.
+  net was refused in the Calculator's words** (`unknown token …`): the viewer shows noise there
+  by the card (Open 4). Since issue 2148 it is told the cause and its cure after them.
 - **With another reason up over the session's status bar the short form is not put there, and
   nothing comes when that reason goes**; the next press of the plot button puts it. The
   Waveforms window's row carries it meanwhile, where that window is up. A Waveforms window
@@ -252,8 +257,8 @@ reads` of `test_ase_row_other_kind_cause_2067` pins the call's text one characte
   strips stay.
 - **A spectrum row beside AC** (`onoise_spectrum` ticked, AC and noise both ticked) is refused
   with issue 2067's line, `… the row needs a noise result in view (select a noise result in
-  Results > Select… and press ~)`: whether Results > `Select…` offers one for the last run is
-  issue 2148's. Unticking AC and pressing the plot button draws it (the last run's file holds the
+  Results > Select… and press ~)`: Results > `Select…` lists the last run once, as `(ac)`, and
+  offers no noise entry for it (issue 2148, Limits and Open 5). Unticking AC and pressing the plot button draws it (the last run's file holds the
   noise result).
 - **A result saved before this issue** from noise beside the operating point is noted `op` in its
   `result.meta`. The note is not written again. Selected in Results > `Select…`, the plot button

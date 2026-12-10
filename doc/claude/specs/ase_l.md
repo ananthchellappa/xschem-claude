@@ -1343,9 +1343,25 @@ They should not influence the input to the simulator."* ADE-L is the floor
     names a spectrum the result holds. The sentence's short form also goes over the session
     window's status bar and, where the Waveforms window is up, on that window's own status
     row (`ase::ui::plot_why`, `wviewer::status_note`), until the next plot (a run that plots,
-    the plot button, a Direct Plot that draws). A result that Results > Select noted `noise`
+    the plot button, a Direct Plot that draws); over the session's status bar it goes sooner,
+    at the next run's start (`ase::ui::set_status` takes any line there down), and on the
+    viewer's row with that row's next word or the viewer's next edit. A result that Results > Select noted `noise`
     is read as noted where its file holds a spectrum (`ase::ui::noted_noise_held`). The plot button
     says the same. `tests/headless/test_noise_run_plots_2147.tcl`.
+    **The doors beside that plot** (issue 2148): the plot button and Ctrl-R draw what the run
+    drew, Results > Select lists the last run as the analysis the viewer loaded, and a saved
+    noise result is read as noise, all by the one rule above. **A Direct Plot of a net where
+    the viewer shows noise** draws nothing and is told the cause (`… is not in a noise
+    result, which holds noise spectra and no nets or currents`) and a cure that can be
+    followed, after the Calculator's words (`ase::ui::dp_noise_words`, asked by
+    `ase::ui::dp_finish`; `ase::ui::dp_noise_look` reads the result once): over the run's own
+    result what a row is told there, in a Direct Plot's words (the DC sweep ticked beside
+    noise, or AC or a transient ticked beside it, a run, `then make the Direct Plot again`);
+    over a result selected in Results > Select or picked by path issue 2067's kept sentence
+    and `; then make the Direct Plot again`. With a result noted as another analysis selected
+    in Results > Select a Direct Plot reads it as noted and draws the net, also where that
+    result's file holds spectra.
+    `tests/headless/test_noise_other_doors_2148.tcl`.
     **Results > Select plots nothing** (issue 1780; the user, 2026-11-26: *"Selecting should
     not plot. If user selects a saved result, she must also press plot button to have new
     results plotted"*). The Outputs, the title, the status and the schematic's annotation

@@ -9390,7 +9390,12 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     if {$np_ ne {} && $nt_ ni {{} op <NULL>} && $nt_ ne $sim_t} {
       set holds_ {}
       catch {set holds_ [calc::raw_analyses [ase::last_rawfile $key]]}
-      if {$nt_ in $holds_ && $sim_t ni $holds_} { set sim_t $nt_ }
+      ## issue 2148: ...or the session's analysis is noise. Before noise had
+      ## its place the session's analysis was never noise, so a result noted
+      ## as another analysis that also holds spectra (a DC sweep saved beside
+      ## noise) was read as noted; it is again, and the cure a refused net is
+      ## told (select a result of another analysis) can be followed.
+      if {$nt_ in $holds_ && ($sim_t ni $holds_ || $sim_t eq {noise})} { set sim_t $nt_ }
     }
   }
   if {$sim_t eq {op}} {
@@ -9521,7 +9526,17 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   foreach pair [wviewer::plot_signals $key $queue $qcolors [ase::ui::dp_dest]] {
     lassign $pair ex err
     incr refused
-    catch {::ase::echo "ase: cannot plot '$ex': $err$from" error}
+    ## issue 2148: the viewer shows a noise result and the signal is a net or
+    ## a current: the true cause and a cure that can be followed
+    ## (ase::ui::dp_noise_words). The result's vectors and the run's own word
+    ## are read once for all the refused signals of this Direct Plot (issue
+    ## 2023's shape, ase::ui::dp_noise_look)
+    set nz2148 {}
+    if {$sim_t eq {noise}} {
+      if {![info exists look2148]} { set look2148 {} ; catch {set look2148 [ase::ui::dp_noise_look $key $pf $rf]} }
+      catch {set nz2148 [ase::ui::dp_noise_words $key $pf $err $look2148]}
+    }
+    catch {::ase::echo "ase: cannot plot '$ex': $err$nz2148$from" error}
   }
   # issue 1906: a plot of which the viewer refused every trace drew nothing.
   # issue 1908: ...and leaves nothing behind: the strips made for its nets go
@@ -9540,6 +9555,61 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   if {$attached} { catch {ase::ui::plot_why $key} }
   return 1
 }
+## issue 2148: WHAT A DIRECT PLOT SAYS OF A NET WHERE THE VIEWER SHOWS NOISE.
+## `err` is the viewer's refusal of one signal. Where it is the Calculator's
+## `unknown token` for a net or a current, the answer is `; `, the true cause
+## (a noise result holds spectra and no nets) and a cure that can be followed,
+## both from ase::ui::plot_unknown_words; {} for every other refusal (a noise
+## name the result lacks keeps the Calculator's words). A Direct Plot's signal
+## is a net of the sheet, so a bare name counts as one.
+##   * over the RUN'S OWN noise result (ase::ui::dp_noise_look: `own`) the
+##     cure is the one a row is told there, without the words that are true of
+##     a row only: the DC sweep ticked beside noise, or AC or a transient
+##     ticked beside it, a run, `then make the Direct Plot again`. Results >
+##     Select offers no result of another analysis for such a run.
+##   * over a result selected in Results > Select or picked by path: the
+##     sentence the user kept in issue 2067, word for word, and after it, at a
+##     Direct Plot only, `; then make the Direct Plot again` (`~` draws the
+##     ticked rows, not the picked net).
+## `look` is ase::ui::dp_noise_look's answer, read once by the caller for all
+## the refused signals of one Direct Plot ({}: nothing is added). Never throws.
+proc ase::ui::dp_noise_words {key pf err look} {
+  set tok [ase::ui::plot_unknown_token $err]
+  if {$tok eq {} || $look eq {}} { return {} }
+  set w [ase::ui::plot_unknown_words $tok [dict get $look low] 1 measures \
+           [dict get $look allv] 1 [dict get $look from] {} noise [dict get $look own]]
+  if {![string match {*is not in a noise result*} $w]} { return {} }
+  if {[string match {*the row needs a result of another analysis in view*} $w]} {
+    append w {; then make the Direct Plot again}
+  }
+  return "; $w"
+}
+## issue 2148: what ase::ui::dp_noise_words needs of the result a Direct Plot
+## read as noise, read ONCE: the vectors (ase::ui::plot_unknown_vars) and
+## `own`, the last word ase::ui::plot_unknown_words takes. `own` is
+## {noise <the analysis ticked below noise> dp} where the result is the run's
+## own (no file picked by path, no saved result in view, and the session's
+## plot shows noise: ase::ui::plot_shown, as ase::ui::auto_plot takes it; the
+## last run picked again in Results > Select is the run's own too), else {}.
+## The third word, `dp`, asks the cure in a Direct Plot's words. `raw` is the
+## results file the Direct Plot read (the caller's; this proc names no file of
+## a run directory itself).
+proc ase::ui::dp_noise_look {key pf raw} {
+  set look [ase::ui::plot_unknown_vars $key $pf noise]
+  set own {}
+  if {$pf eq {} && [dict get $look from] eq {}} {
+    catch {
+      set st [ase::session_state $key]
+      if {[ase::plot_sim_type $st] eq {noise}} {
+        set r [ase::ui::plot_shown $st noise $raw]
+        if {[llength $r] == 4 && [lindex $r 0] eq {noise}} { set own [list noise [lindex $r 3] dp] }
+      }
+    }
+  }
+  dict set look own $own
+  return $look
+}
+
 
 # PURE: what the mode says when it ends with nothing picked (issue 1908).
 proc ase::ui::dp_nothing_words {} {
@@ -25750,16 +25820,22 @@ proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alo
   ## be replaced by the row's formula: no formula over a net draws a curve
   ## from a noise result either)
   ## (`own`: {noise <the analysis ticked below noise>} from ase::ui::auto_plot)
+  ## issue 2148: a third word, `dp`, from a Direct Plot (ase::ui::dp_noise_look):
+  ## its signal was picked on the sheet and has no row, so the two cures below
+  ## are said without the words that are true of a row only
   set below [lindex $own 1]
+  set dp2148 [expr {[lindex $own 2] eq {dp}}]
   set own [lindex $own 0]
   if {$an eq {noise} && $own eq {noise} && $from eq {} && !$nzname && ![regexp {[()]} $tok]} { set net 1 }
   if {$an eq {noise} && $net} {
     if {$own eq {noise} && $from eq {} && $below eq {dc}} {
       ## a DC sweep is ticked beside noise: it draws the row, and the plot
       ## shows noise only because a row that names a spectrum is ticked Plot
+      if {$dp2148} { return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: the DC sweep ticked beside noise is shown when no row that names a noise spectrum is ticked Plot (untick the Plot of those rows and run); then make the Direct Plot again" }
       return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: the DC sweep ticked beside noise draws the row when no row that names a noise spectrum is ticked Plot (untick the Plot of those rows and run), or untick this row's Plot"
     }
     if {$own eq {noise} && $from eq {}} {
+      if {$dp2148} { return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: tick AC or a transient beside noise and run (the run then shows that analysis); then make the Direct Plot again" }
       return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: tick AC or a transient beside noise and run to plot the row (the run then shows that analysis), or untick its Plot"
     }
     return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: the row needs a result of another analysis in view ($pick)"

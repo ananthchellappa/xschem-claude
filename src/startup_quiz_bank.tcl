@@ -5788,6 +5788,28 @@ startup_quiz::add ase-noise-run-plots-spectra {
          && [P_body ::ase::ui::auto_plot {set np2147 [ase::ui::noplace_line $st [ase::last_rawfile $key]]}]
          && [P_body ::ase::ui::plot_unknown_words {tick AC or a transient beside noise and run to plot the row}]}
 }
+startup_quiz::add ase-noise-direct-plot-of-a-net {
+  type mc  kind howto  topic {ASE-L analyses}
+  q   {The Waveform Viewer shows the spectra of a noise run of ASE-L. With Direct
+       Plot you pick the net out on the sheet. What happens?}
+  a   {{Nothing is drawn; the Command window says a noise result holds no nets, and how to see the net}
+       {The net is drawn over the spectra, against frequency}
+       {The viewer moves to the run's DC sweep by itself and draws the net there}
+       {The spectra are taken out and the run is made again}}
+  ok  0
+  why {A noise result holds noise spectra and no nets or currents. The refusal says
+       so and what to do: with a DC sweep ticked beside noise, untick the Plot of
+       the spectrum rows and run; else tick AC or a transient and run; then make
+       the Direct Plot again. With a saved result of another analysis selected in
+       Results > Select the Direct Plot reads that analysis and draws the net.}
+  proof {[P_proc ::ase::ui::dp_noise_words]
+         && [P_proc ::ase::ui::dp_noise_look]
+         && [P_body ::ase::ui::dp_finish {set nz2148 [ase::ui::dp_noise_words $key $pf $err $look2148]}]
+         && [P_body ::ase::ui::dp_finish {if {$nt_ in $holds_ && ($sim_t ni $holds_ || $sim_t eq {noise})} { set sim_t $nt_ }}]
+         && [P_body ::ase::ui::dp_noise_words {if {![string match {*is not in a noise result*} $w]} { return {} }}]
+         && [P_body ::ase::ui::dp_noise_words {append w {; then make the Direct Plot again}}]
+         && [P_body ::ase::ui::dp_noise_look {set own [list noise [lindex $r 3] dp]}]}
+}
 startup_quiz::add temp-typed-taken-at-run {
   type mc  kind howto  topic {ASE-L Run and the sheet}
   q   {You type a new figure into the ASE-L window's Temp field, press no Return, and

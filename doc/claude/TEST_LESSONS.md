@@ -468,6 +468,21 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   instead, every row that typed "for strip 0" wrote the last one. A helper sets the box
   whenever it does not read the strip it wants (`if {[$aw.graph get] ne $gi}`), and a row
   about the form's own choice is the only one that reads the box without setting it.
+- **How long a line over the ASE-L status bar stands is driven, never read from the callers
+  that take it down.** Issue 2147's papers said the short form of a fail-safe sentence "stands
+  through a run that fails", read from the two callers of `ase::ui::plot_why` with no text.
+  `ase::ui::set_status` takes ANY line over that status bar down at every status word, so the
+  line went at the next run's start while the Waveforms window's own row kept it. Drive the
+  next thing the user does (a run that fails, a run that plots, a press) and read both places
+  after it (rows `T2148-G` of `test_noise_other_doors_2148`).
+- **A row for a cure a sentence names FOLLOWS the cure AS THE LINE IS TYPED, from the state the
+  line is said in.** Issue 2148's first cut told a refused Direct Plot "select a result of
+  another analysis in Results > Select… and press ~". Its row saved such a result BEFORE the
+  refusal and made the Direct Plot again without pressing `~`: green, while on the ordinary
+  bench the list offers no such result and `~` draws the ticked rows, not the picked net (the
+  second reader's F1). A row that makes the cure possible by its own setup, or that does one
+  step more or less than the line names, passes on a cure nobody can follow (rows `T2148-DP
+  THE CURE FOLLOWED`, `THE KEPT CURE FOLLOWED AS TYPED`, `T2148-DA THE CURE FOLLOWED`).
 
 ## 2. Text scans, names and Tcl parse traps
 
