@@ -82,6 +82,14 @@ among the analyses whose strip stays linear and was brought along (AX2 of `test_
   `noise` no place among those the run brings into the viewer (`ase::plot_sim_type`), before
   this change and after it. The rule is reached through Results > `Select…` and then the plot
   button or Ctrl-R, through the viewer's bar, or by a trace put on a strip by hand (Open 6).
+  Measured again on 9 December 2026 (look N of the tenth round): for a results file that an
+  ASE-L run wrote, Results > `Select…` and then the plot button or Ctrl-R give no curve
+  either. Such a file holds the totals first (one point) and the spectra after them, a read
+  that asks for noise is handed the first of the two (`read_dataset()`), and the viewer says
+  `holds one point: no curve is drawn from it`. That road holds for a file whose curves stand
+  first, which is the file this change was rehearsed with. With noise alone ticked the run's
+  plot also empties ASE-L's strip. The cures are a card of the decisions page; nothing is
+  built.
 - **The rule does not look at the sweep.** A noise sweep made with linear steps is drawn on a
   logarithmic X too, and one that starts at 0 Hz loses its first point from view (measured by
   the second reader: `0 .. 1e+06` on a linear X before, `4.699 .. 6` now). An AC result is

@@ -3941,3 +3941,42 @@ over both, alone, comes last.
 Kept for the next round: a card that says "press" names the window, and says whether the
 thing pressed is a key or a button; a look card's helper script lives in a folder that stays;
 the full regression of the first merged copy is run before the joins.
+
+## The tenth round's look N: the keyboard after a run key, and a noise run of ASE-L
+
+Look N (16:59 to 17:35 on 9 December, on the landed code, off screen in the user's form at
+both sizes; nothing built, no tree changed) measured the two things the user had asked to
+have looked into first. Both became open cards with sized cures, and the state lines of the
+two cards the user chose say what was found.
+
+- The keyboard after a run key that is taken. The Simulation Log window takes the keyboard
+  only at a press that has to MAKE that window (the first run key of a session, or after the
+  window was closed): 20 of 20; with the window already up the keyboard stays on the sheet,
+  10 of 10. What the card did not know: three seconds after the end of every run that plots,
+  the keyboard is on the Waveforms window, 32 of 32 (`wviewer::open` brings the window
+  forward and hands it the keyboard). The tree of before the round does the same. Keys typed
+  then are lost and change nothing, except Ctrl-w, which closes the log window. The reader
+  who first met this used a stand-in simulator that never ended, so only the first half had
+  been seen. Cures sized: both halves about 4 hours (tried in memory, 6 of 6 at 1366x768),
+  the first half alone about 2.5 hours. The user's own X server needs a look either way.
+- A noise run made in ASE-L. It ends well, and its totals read as Values. The results file
+  holds the totals first (one point) and the spectra after them; `noise` has no place in the
+  order by which a run picks the analysis to show, and `read_dataset()` hands a noise read
+  the first of the two. So the run plots nothing of the noise, and with noise ALONE ticked
+  it hands the viewer the one point, empties ASE-L's strip and gives each row advice that
+  does not fit. And the road by hand that issue 2024's Limits named (Results > `Select…`,
+  then the plot button or Ctrl-R) gives no curve either for a file an ASE-L run wrote: that
+  sentence held only for a file whose curves stand first, the one issue 2024 was rehearsed
+  with. Issue 2024 says so now. Cures sized: the run plots its spectra, 8 to 10 hours with a
+  change in the C reader; the fail-safe half alone (the viewer left as it is, one sentence),
+  about 1.5 hours.
+- Beside it, low: the check that refuses noise when a bench's own options tick `klu` rests on
+  a measurement of 12 September; under the simulator's own start file with `option klu` the
+  noise analysis ran. A card asks whether to measure it again.
+
+The page was built again at 17:38 with the three cards (89 open questions, 1032 cards); the
+header now says that all four things the user asked to have looked into were looked into.
+
+Kept for the next round: a sentence in an issue's Limits that names a road ("reached
+through ...") is a claim like any other: drive the road on a file the product itself writes
+before it is written down.
