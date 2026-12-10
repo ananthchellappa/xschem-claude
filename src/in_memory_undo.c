@@ -117,6 +117,27 @@ static void free_undo_instances(Undo_slot *s)
   s->instances = 0;
 }
 
+/* Issue 2151: a copy of a whole symbol list keeps the mark of every symbol the netlister
+ * made for a `schematic` attribute (xSymbol.base_name). copy_symbol() clears that mark in
+ * each copy, because it is not allocated: it points at the base symbol's `name` in the SAME
+ * list. Here the whole list is copied, so the mark is given back BY PLACE: the base stands
+ * at the same place in the copy as in the source, and the copy's mark points at THAT
+ * copy's name. The pointer lives and dies with its list (nothing frees it: free_undo_symbols(),
+ * remove_symbol()). A mark whose base is not in the source list stays cleared.
+ * Without it a made copy came back from the undo in memory as a symbol with no base, and a
+ * netlist then wrote its definition from the stale copy against an instance line made from
+ * the saved symbol (netlist_reread_changed_symbols(), save.c). */
+static void keep_made_symbol_marks(xSymbol *dest, const xSymbol *src, int n)
+{
+  int i, b;
+
+  for(i = 0; i < n; ++i) {
+    if(!src[i].base_name) continue;
+    for(b = 0; b < n; ++b) if(src[b].name == src[i].base_name) break;
+    if(b < n) dest[i].base_name = dest[b].name;
+  }
+}
+
 static void free_undo_symbols(Undo_slot *s)
 {
   int i, j, c, symbols;
@@ -130,6 +151,7 @@ static void free_undo_symbols(Undo_slot *s)
     my_free(_ALLOC_ID_, &sym->type);
     my_free(_ALLOC_ID_, &sym->templ);
     my_free(_ALLOC_ID_, &sym->parent_prop_ptr);
+    my_free(_ALLOC_ID_, &sym->file_path); /* issue 2151 */
 
     for(c = 0;c<cadlayers; ++c) {
       for(j = 0;j<sym->polygons[c]; ++j) {
@@ -488,6 +510,7 @@ void mem_serialize_slot(Undo_slot *s)
   for(i = 0;i<xctx->symbols; ++i) {
     copy_symbol(&s->symptr[i], &xctx->sym[i]);
   }
+  keep_made_symbol_marks(s->symptr, xctx->sym, xctx->symbols); /* issue 2151 */
   /* texts */
   for(i = 0;i<xctx->texts; ++i) {
     s->tptr[i] = xctx->text[i];
@@ -634,6 +657,7 @@ void mem_restore_slot(Undo_slot *s, int set_modify_status)
   for(i = 0;i<xctx->symbols; ++i) {
     copy_symbol(&xctx->sym[i], &s->symptr[i]);
   }
+  keep_made_symbol_marks(xctx->sym, s->symptr, xctx->symbols); /* issue 2151 */
 
   /* texts */
   xctx->maxt = xctx->texts = s->texts;

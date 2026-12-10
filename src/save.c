@@ -10152,6 +10152,284 @@ void link_symbols_to_instances(int from)
   }
 }
 
+/* Issue 2151: THE SHEET'S SYMBOLS ARE READ AGAIN BEFORE A NETLIST STARTS, those whose file is
+ * another one than the one that was read, EACH INTO THE PLACE IT HAS IN THE SHEET'S LIST.
+ * A sheet holds a copy of every symbol it places, read when the sheet was read. The SPICE,
+ * Spectre and tEDAx drivers write the sheet's own lines from those copies, and only then drop
+ * the copies and read the files (remove_symbols() and pop_undo(2, 0), to be rid of symbols no
+ * longer placed before the walk down); the definitions below are written from the files. So a
+ * symbol saved from another tab, another xschem or an editor reached the instance lines one
+ * netlist after it reached the definitions, a netlist of one level (which never drops the
+ * copies) never took it, and with the undo kept in memory (whose pop gives the copies back,
+ * not the files) no netlist took it. Now the doors of a netlist (the `netlist` arm of
+ * scheduler.c: the key, the menu, the command, ASE-L; the key of a netlist of this level,
+ * callback.c) call netlist_reread_changed_symbols() before the driver: a symbol whose file is
+ * no longer the one load_sym_def() noted (xSymbol.file_path, file_st, file_nsec: device,
+ * inode, size, time and mode, as issue 1980 notes an autosave file) is read again, the others
+ * stay as they are, and a netlist with no such file costs one stat() per symbol (the path is
+ * kept, not asked again: abs_sym_path() is a Tcl call for each).
+ * THE PLACE IS KEPT. The drivers write ONE definition for a cell name, from the first symbol of
+ * the list that has the name, and none when that one is a primitive of the format: so the
+ * list's order is part of the netlist. A symbol read again is therefore read at the list's end
+ * (load_sym_def() appends one record), and only when it is in hand is it put where the old one
+ * stood and the old one freed from the end: no other entry moves, no instance's link
+ * (xInstance.ptr) is written, the names of the list in order are the same before and after.
+ * The instances of that symbol get what link_symbols_to_instances() gives every instance:
+ * their nodes freed while the old pins still say how many there are, the label mark and the
+ * box worked out again.
+ * WHAT load_sym_def() READS OF THE LIST, AND THE TWO STEPS THAT FOLLOW FROM IT. For a sheet
+ * placed as a symbol (sch_placed_as_symbol(): the test align_sch_pins_with_sym() makes)
+ * load_sym_def() asks get_sym_type() twice: for the pins of the cell's `.sym`, whose ORDER the
+ * sheet's pins take, and for the type of every symbol the sheet places (a `.sym` FILE that places
+ * symbols is asked the same and is NOT among step 2's: a Limit). get_sym_type() answers from the
+ * list when it has a symbol of that name, else from the file. So the copy of such a sheet hangs on
+ * other symbols' files, not noted on it, and on what the list holds when it is read. Therefore:
+ *   step 1: every changed symbol that is NOT such a sheet is read again, into its place;
+ *   step 2: when step 1 read one, or when the own file of such a sheet is another one, EVERY
+ *           sheet placed as a symbol is read again, into its place: it then meets the new
+ *           copies in the list, or the files where the list has none.
+ * All of them, not the changed ones: which other files a sheet's copy was made from is not
+ * known here, and reading one more is the same copy again.
+ * A FILE THAT CANNOT BE READ KEEPS THE COPY. A file that is gone, is a folder now or cannot be
+ * opened leaves the copy in memory as it is. The file that could not be opened is noted on
+ * the copy as it was found, so the door does not try it again while it is the same file: it
+ * is tried when it is another one (its mode counts).
+ * The sheet is not touched: nothing is selected or unselected, no undo step is made, the sheet
+ * is not marked changed and nothing is drawn.
+ * A symbol whose file was not there when the sheet was read is noted as such (file_nsec -1,
+ * no path) and is read, into its place, when a file of its name is there.
+ * NOT read again, as before: an embedded symbol (the sheet's own copy is the symbol), a
+ * generator, a symbol from the web (no file of its own was looked for: file_path NULL), and
+ * every symbol while `keep_symbols` is set (the drivers keep the copies too then). A file of
+ * the same name put earlier on the search path is not seen. A cell placed ONLY as its sheet
+ * whose `.sym` is saved elsewhere is not seen either (nothing of the list is another file).
+ * Where the system gives no fine time and no inode, a file written in place within the second
+ * it was read in, with the same size, is not seen as another one.
+ * ONE STATE IN WHICH NOTHING IS READ AGAIN: a symbol the netlister made for a `schematic`
+ * attribute (base_name; left in the list by a netlist under keep_symbols) is a changed copy
+ * of its base. When that base would be read again the made one could only be renewed by
+ * dropping the whole list, and that loses a symbol the sheet holds embedded (measured: a file
+ * of its name takes its place, in the netlist and in what the sheet would save). So there the
+ * copies stay, the netlist is what it was before this issue, and one sentence says so and
+ * what to do (netlist_reread_kept_say()). The state is seen with either undo: the copy the
+ * undo in memory makes of the list keeps the made symbol's mark (keep_made_symbol_marks(),
+ * in_memory_undo.c). It is entered by any netlist that kept its symbols: the option, and
+ * `xschem netlist -keep_symbols` (the operating-point annotation's own netlist).
+ * Returns how many symbols were read again. */
+
+/* a sheet placed as a symbol: THE test of align_sch_pins_with_sym() (load_sym_def()), which
+ * calls this; the name is the symbol's, as the list holds it */
+static int sch_placed_as_symbol(const char *name)
+{
+  const char *ptr;
+
+  return name && (ptr = strrchr(name, '.')) && !strcmp(ptr, ".sch");
+}
+
+/* what the file of the symbol at place j is against the note load_sym_def() took.
+ * 0: no file to look at (embedded, made by the netlister, no file of its own, gone, a folder);
+ * 1: the file that was noted; 2: another one, or a file is there now where none was.
+ * For 1 and 2 *path is where the file is and *buf what it is. */
+static int reread_file_state(int j, char **path, struct stat *buf)
+{
+  xSymbol *sym = &xctx->sym[j];
+
+  if((sym->flags & EMBEDDED) || sym->base_name || !sym->name) return 0;
+  if(!sym->file_path) {
+    /* -1: its file was not there when the sheet was read. Where a file of that name is now
+     * is asked again (one Tcl call for each such symbol): a library gives a place only for
+     * a file that is there, so the place that was looked at then is not the one */
+    if(sym->file_nsec != -1) return 0; /* no file of its own was looked for */
+    my_strdup2(_ALLOC_ID_, path, abs_sym_path(sym->name, ""));
+    if(stat(*path, buf) || !S_ISREG(buf->st_mode)) return 0;
+    return 2;
+  }
+  my_strdup2(_ALLOC_ID_, path, sym->file_path);
+  if(stat(*path, buf) || !S_ISREG(buf->st_mode)) return 0; /* gone, or a folder: the copy stays */
+  if(buf->st_dev == sym->file_st.st_dev && buf->st_ino == sym->file_st.st_ino &&
+     buf->st_size == sym->file_st.st_size && buf->st_mtime == sym->file_st.st_mtime &&
+     buf->st_mode == sym->file_st.st_mode &&
+     backup_stat_nsec(buf) == sym->file_nsec) return 1;
+  return 2;
+}
+
+/* the symbol at place j is read again from its file (path, buf: reread_file_state()) INTO ITS
+ * PLACE. 1: it was; 0: the copy stays (the file cannot be read: noted as it was found);
+ * -1: the list is not as long as it must be after load_sym_def() (not reached). */
+static int reread_symbol_in_place(int j, const char *path, const struct stat *buf)
+{
+  int i, k;
+  int nsym = xctx->symbols; /* the list's length; it is this again when the function returns */
+  char *name = NULL;
+  FILE *fd;
+  xSymbol old;
+
+  /* nothing is dropped before the new one is in hand: can the file be opened at all? */
+  fd = my_fopen(path, fopen_read_mode);
+  if(fd) {
+    fclose(fd);
+    /* xctx->sym[] may be moved by the load (check_symbol_storage()): places, not pointers */
+    my_strdup2(_ALLOC_ID_, &name, xctx->sym[j].name);
+    load_sym_def(name, NULL); /* one record at the list's end, place nsym */
+    my_free(_ALLOC_ID_, &name);
+    if(xctx->symbols != nsym + 1) return -1;
+    if(!xctx->sym[nsym].file_path) {
+      remove_symbol(nsym); /* it was not read from a file after all: the last one goes, nothing moves */
+      fd = NULL;
+    }
+  }
+  if(!fd) {
+    /* there, and it cannot be read: the copy stays, and the file is noted as it was found */
+    my_strdup2(_ALLOC_ID_, &xctx->sym[j].file_path, path);
+    xctx->sym[j].file_st = *buf;
+    xctx->sym[j].file_nsec = backup_stat_nsec(buf);
+    return 0;
+  }
+  dbg(1, "reread_symbol_in_place(): %s, place %d\n", xctx->sym[j].name, j);
+  /* the instances' nodes, while the old symbol still says how many pins they were made for */
+  for(i = 0; i < xctx->instances; ++i) if(xctx->inst[i].ptr == j) delete_inst_node(i);
+  /* the name the instances are linked by stays letter for letter */
+  if(strcmp(xctx->sym[nsym].name, xctx->sym[j].name)) {
+    my_strdup2(_ALLOC_ID_, &xctx->sym[nsym].name, xctx->sym[j].name);
+  }
+  /* (the caller reads no base of a made symbol; were one read, its made ones must not keep
+   * a pointer into the freed name) */
+  for(k = 0; k < nsym; ++k) {
+    if(xctx->sym[k].base_name && xctx->sym[k].base_name == xctx->sym[j].name) {
+      xctx->sym[k].base_name = xctx->sym[nsym].name;
+    }
+  }
+  old = xctx->sym[j];
+  xctx->sym[j] = xctx->sym[nsym];
+  xctx->sym[nsym] = old;
+  remove_symbol(nsym); /* frees the old one from the end: nothing moves */
+  return 1;
+}
+
+/* the one state in which nothing is read again (see above): ONE sentence. symname is a symbol
+ * whose file IS another one (never the base of the made copy when that one did not change).
+ * What to do is said by the undo's kind, because it is another thing: with the undo on disk a
+ * whole netlist drops the made copy, and that netlist itself is written half from the
+ * sheet's copies and half from the saved files, so the SECOND one is the one to use; with the
+ * undo in memory the made copy comes back from the undo at every netlist (with its mark:
+ * keep_made_symbol_marks(), in_memory_undo.c), so every netlist is the old one until the
+ * sheet is read again.
+ * Where it goes: into the Command window's pane when the pane exists (so it is there when the
+ * window is opened), and ALSO on stderr when the pane cannot be seen (the window was closed:
+ * its corner withdraws it); on stderr when there is no pane, and without a display. It is
+ * also left in the Tcl variable netlist_reread_said (what a check reads). The Tcl result
+ * under way is kept. */
+static void netlist_reread_kept_say(const char *symname)
+{
+  char *msg = NULL;
+  Tcl_Obj *saved = Tcl_GetObjResult(interp);
+
+  Tcl_IncrRefCount(saved);
+  my_mstrcat(_ALLOC_ID_, &msg, "Symbol ", symname,
+    " was saved elsewhere and is NOT read again for this netlist: a copy of a symbol made for"
+    " a schematic= attribute is still held from a netlist that kept its symbols",
+    xctx->undo_type == 1 ?
+    ", and with the undo buffer in memory it stays until the sheet is read again"
+    " (File > Reload)." :
+    ". A whole netlist drops that copy, but that netlist itself can mix the sheet's lines"
+    " with the saved definitions: make the whole netlist a second time and use the second.",
+    NULL);
+  tclsetvar("netlist_reread_said", msg);
+  if(has_x) {
+    tcleval("if {[info procs ciw_echo] ne {} && [winfo exists .ciw.l.t]} {"
+            "ciw_echo $netlist_reread_said note; "
+            "if {![winfo viewable .ciw.l.t]} {puts stderr $netlist_reread_said}"
+            "} else {puts stderr $netlist_reread_said}");
+  } else {
+    dbg(0, "%s\n", msg);
+  }
+  my_free(_ALLOC_ID_, &msg);
+  Tcl_SetObjResult(interp, saved);
+  Tcl_DecrRefCount(saved);
+}
+
+int netlist_reread_changed_symbols(void)
+{
+  int i, j, k, b, r, n = 0, stop = 0;
+  int first = -1;             /* the first symbol of the list whose file is another one */
+  int sheets = 0, others = 0; /* a sheet placed as a symbol, another symbol: its file is another one */
+  int nsym = xctx->symbols;   /* the list's length; it is this again after every step below */
+  struct stat buf;
+  char *again;      /* again[j] = 1: the symbol at place j was read again */
+  char *state;      /* state[j]: reread_file_state() of the symbol at place j, before anything is read */
+  char *path = NULL;
+  const char *type;
+
+  if(tclgetboolvar("keep_symbols") || nsym <= 0) return 0;
+  again = my_calloc(_ALLOC_ID_, nsym, sizeof(char));
+  state = my_calloc(_ALLOC_ID_, nsym, sizeof(char));
+  for(j = 0; j < nsym; ++j) {
+    state[j] = (char)reread_file_state(j, &path, &buf);
+    if(state[j] == 2) {
+      if(first < 0) first = j;
+      if(sch_placed_as_symbol(xctx->sym[j].name)) sheets = 1;
+      else others = 1;
+    }
+  }
+  if(sheets || others) {
+    /* the one state in which nothing is read: a made symbol whose base would be read again
+     * (a base that is a sheet placed as a symbol is read in step 2 whether it changed or not) */
+    for(k = 0; k < nsym && !stop; ++k) {
+      if(!xctx->sym[k].base_name) continue;
+      for(b = 0; b < nsym; ++b) if(xctx->sym[b].name == xctx->sym[k].base_name) break;
+      if(b < nsym && (sch_placed_as_symbol(xctx->sym[b].name) ? state[b] >= 1 : state[b] == 2)) {
+        /* the sentence names a file that WAS saved: the first one, not this base, which
+         * may be a sheet placed as a symbol whose own file is the noted one */
+        netlist_reread_kept_say(xctx->sym[first].name);
+        stop = 1;
+      }
+    }
+    /* step 1: the changed symbols that are not sheets placed as symbols */
+    for(j = 0; j < nsym && !stop; ++j) {
+      if(state[j] != 2 || sch_placed_as_symbol(xctx->sym[j].name)) continue;
+      if(reread_file_state(j, &path, &buf) != 2) continue;
+      r = reread_symbol_in_place(j, path, &buf);
+      if(r < 0) stop = 1;
+      else if(r) { again[j] = 1; n++; }
+    }
+    /* step 2: every sheet placed as a symbol, after them (get_sym_type() answers from the list) */
+    if(n || sheets) {
+      for(j = 0; j < nsym && !stop; ++j) {
+        if(!state[j] || !sch_placed_as_symbol(xctx->sym[j].name)) continue;
+        if(!reread_file_state(j, &path, &buf)) continue;
+        r = reread_symbol_in_place(j, path, &buf);
+        if(r < 0) stop = 1;
+        else if(r) { again[j] = 1; n++; }
+      }
+    }
+  }
+  if(n) {
+    annot_data_changed(); /* as remove_symbols() tells the annotation */
+    /* what link_symbols_to_instances() gives every instance, for those of the symbols read
+     * again: the label mark first, the boxes last (symbol_bbox() may ask for the nets) */
+    for(i = 0; i < xctx->instances; ++i) {
+      if(xctx->inst[i].ptr < 0 || xctx->inst[i].ptr >= nsym || !again[xctx->inst[i].ptr]) continue;
+      type = xctx->sym[xctx->inst[i].ptr].type;
+      if(type && IS_LABEL_SH_OR_PIN(type)) {
+        xctx->inst[i].flags |= PIN_OR_LABEL;
+        my_strdup2(_ALLOC_ID_, &xctx->inst[i].lab, get_tok_value(xctx->inst[i].prop_ptr,"lab",0));
+      }
+      else xctx->inst[i].flags &= ~PIN_OR_LABEL;
+    }
+    for(i = 0; i < xctx->instances; ++i) {
+      if(xctx->inst[i].ptr < 0 || xctx->inst[i].ptr >= nsym || !again[xctx->inst[i].ptr]) continue;
+      symbol_bbox(i, &xctx->inst[i].x1, &xctx->inst[i].y1, &xctx->inst[i].x2, &xctx->inst[i].y2);
+    }
+    xctx->prep_hash_inst = 0; /* a symbol's box may be another one */
+    xctx->prep_hi_structs = 0;
+    xctx->prep_net_structs = 0;
+  }
+  my_free(_ALLOC_ID_, &path);
+  my_free(_ALLOC_ID_, &again);
+  my_free(_ALLOC_ID_, &state);
+  return n;
+}
+
 /* issue 1817: a replay must see the recorded sheet, not a tidied one (load_sheet_as_is()) */
 static int load_as_is = 0;
 
@@ -11751,14 +12029,13 @@ void get_sym_type(const char *symname, char **type,
  * as in corresponding .sym file if it exists */
 static void align_sch_pins_with_sym(const char *name, int pos)
 {
-  char *ptr;
   char symname[PATH_MAX];
   char *symtype = NULL;
   const char *pinname;
   int i, fail = 0, sym_n_pins=0;
   Int_hashtable pintable = {NULL, 0};
 
-  if ((ptr = strrchr(name, '.')) && !strcmp(ptr, ".sch")) {
+  if (sch_placed_as_symbol(name)) { /* issue 2151: the one test, netlist_reread_changed_symbols() makes it too */
     my_strncpy(symname, add_ext(name, ".sym"), S(symname));
     int_hash_init(&pintable, HASHSIZE);
     /* hash all symbol pins with their position into pintable hash*/
@@ -12022,6 +12299,9 @@ int load_sym_def(const char *name, FILE *embed_fd)
   char *transl_name = NULL;
   char *translated_cmd = NULL;
   int is_floater = 0;
+  struct stat symstat;  /* issue 2151 */
+  int file_read = 0;    /* 1: a file of its own was read; -1: it was looked for and is not there */
+  char *file_path = NULL;
 
   if(!name) {
     dbg(0, "l_s_d(): Warning: name parameter set to NULL, returning with no action\n");
@@ -12064,8 +12344,19 @@ int load_sym_def(const char *name, FILE *embed_fd)
           tcl_call("try_download_url", xctx->current_dirname, transl_name, NULL);
         }
         lcc[level].fd=my_fopen(sympath,fopen_read_mode);
+      } else {
+        file_read = -1; /* issue 2151: noted as not there, so that a file saved there later is seen */
       }
     }
+#ifdef __unix__
+    else if(!fstat(fileno(lcc[level].fd), &symstat)) /* issue 2151: the file that was opened, whatever */
+#else                                               /* the name holds by now */
+    else if(!stat(sympath, &symstat))
+#endif
+    {
+      file_read = 1; /* which file this is, for netlist_reread_changed_symbols() above */
+    }
+    if(file_read == 1) my_strdup2(_ALLOC_ID_, &file_path, sympath); /* (sympath is reused below) */
     dbg(1, "l_s_d(): fopen1(%s), level=%d, fd=%p\n",sympath, level, lcc[level].fd);
   } else { /* embedded symbol (defined after instantiation within [...] ) */
     dbg(1, "l_s_d(): getting embed_fd, level=%d\n", level);
@@ -12096,6 +12387,10 @@ int load_sym_def(const char *name, FILE *embed_fd)
   symbol[symbols].parent_prop_ptr = NULL;
   symbol[symbols].base_name=NULL;
   symbol[symbols].name=NULL;
+  symbol[symbols].file_path = file_path; /* issue 2151: the symbol's record owns the string from here */
+  if(file_read != 1) memset(&symstat, 0, sizeof(symstat));
+  symbol[symbols].file_st = symstat;
+  symbol[symbols].file_nsec = file_read == 1 ? backup_stat_nsec(&symstat) : file_read; /* -1: was not there */
 
   symbol[symbols].line=my_calloc(_ALLOC_ID_, cadlayers, sizeof(xLine *));
   symbol[symbols].poly=my_calloc(_ALLOC_ID_, cadlayers, sizeof(xPoly *));

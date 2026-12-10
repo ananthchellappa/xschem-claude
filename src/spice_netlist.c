@@ -1421,14 +1421,24 @@ static int hier_seen_file(Str_hashtable *seen, const char *filename)
 static int hier_instances_expands(int i, int lvs_ignore)
 {
   xSymbol *sym = xctx->sym + i;
+  char *abs_path = NULL;
+  int in_netlist;
 
   if(sym->flags & (SPICE_IGNORE | SPICE_SHORT)) return 0;
   if(lvs_ignore && (sym->flags & LVS_IGNORE)) return 0;
   if(!sym->type || strcmp(sym->type, "subcircuit")) return 0;
   if(!sym->name || !sym->name[0]) return 0;
-  /* spelled with the index: row P3 of tests/headless/test_vhdl_component_index_1611.tcl
-   * reads which symbol every such line of the netlisters tests */
-  if(!check_lib(1, abs_sym_path(xctx->sym[i].name, ""))) return 0;
+  /* issue 2152: a copy of the path, as global_spice_netlist() keeps one. abs_sym_path() answers
+   * Tcl's own result string, and check_lib() (netlist.c) evaluates Tcl before it reads its
+   * argument: what it read then was Tcl's last answer, each pattern of xschem_libs itself, so
+   * with any pattern in that list every block counted as left out of the netlist. */
+  my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(sym->name, ""));
+  /* spelled with the index, as global_spice_netlist() spells it: row P3 of
+   * tests/headless/test_vhdl_component_index_1611.tcl reads which symbol every such line of the
+   * netlisters tests. The type was tested above already; it stands a second time for that row. */
+  in_netlist = (strcmp(xctx->sym[i].type, "subcircuit") == 0 && check_lib(1, abs_path));
+  my_free(_ALLOC_ID_, &abs_path);
+  if(!in_netlist) return 0;
   if(!strboolcmp(get_tok_value(sym->prop_ptr, "spice_primitive", 0), "true")) return 0;
   if(!strcmp(get_tok_value(sym->prop_ptr, "format", 0), "")) return 0;
   if(!strcmp(get_tok_value(sym->prop_ptr, "default_schematic", 0), "ignore")) return 0;

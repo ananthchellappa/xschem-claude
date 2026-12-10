@@ -11073,6 +11073,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
          * teardowns above (what a placement or a paste rides is selected, and is deleted by
          * them), around the driver and nothing else: netlist_sel_keep(), spice_netlist.c */
         sel_kept = netlist_sel_keep();
+        netlist_reread_changed_symbols(); /* issue 2151: a symbol saved elsewhere since the sheet read it is read first (save.c) */
         netlist_unworked_begin(keep_symbols || internal); /* issue 1989: a device whose line cannot be worked out is said once, below */
         if(xctx->netlist_type == CAD_SPICE_NETLIST)
           err = global_spice_netlist(hier_netlist, alert);

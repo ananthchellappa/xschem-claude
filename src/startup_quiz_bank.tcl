@@ -7143,6 +7143,23 @@ startup_quiz::add netlist-notice-asked-when-netlist-written {
          && [P_body ::ase::ui::netlist_written_ask {catch {ase::ui::nocards_show $key}}]}
 }
 
+# Issue 2151 (a topic of its own).
+startup_quiz::add netlist-reads-symbol-saved-elsewhere {
+  type tf  kind myth  topic {Netlist and saved symbols}
+  q   {A bench places a block. You correct the block's symbol in another tab and save it
+       there. Back in the bench's tab, the first netlist still has the instance line of the
+       symbol as the bench read it; only the next netlist is right.}
+  ok  false
+  why {It was so. Now a netlist first looks at the file of every symbol the sheet holds, and
+       one saved elsewhere (another tab, another xschem, an editor) since the sheet read it
+       is read again: the first netlist has the saved symbol in the instance line and in the
+       definition, a netlist of one level too. An embedded symbol is the sheet's own copy
+       and stays; with keep_symbols set nothing is read again.}
+  proof {[P_has src/save.c {state[j] = (char)reread_file_state(j, &path, &buf);}]
+         && [P_has src/scheduler.c {netlist_reread_changed_symbols();}]
+         && [P_has src/callback.c {netlist_reread_changed_symbols();}]}
+}
+
 # Issue 2095 (a topic of its own).
 startup_quiz::add ase-save-device-current-spelling {
   type tf  kind myth  topic {ASE-L saves}

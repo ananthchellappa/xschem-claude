@@ -8866,6 +8866,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if( set_netlist_dir(0, NULL) ) {
           dbg(1, "callback(): -------------\n");
           made = 1;
+          netlist_reread_changed_symbols(); /* issue 2151: as the `netlist` command does (scheduler.c) */
           netlist_unworked_begin(0); /* issue 1989: as the `netlist` command does (scheduler.c) */
           if(xctx->netlist_type == CAD_SPICE_NETLIST)
             err = global_spice_netlist(0, 1);

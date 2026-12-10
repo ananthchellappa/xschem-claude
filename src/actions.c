@@ -1540,6 +1540,7 @@ void remove_symbol(int j)
   my_free(_ALLOC_ID_, &xctx->sym[j].prop_ptr);
   my_free(_ALLOC_ID_, &xctx->sym[j].templ);
   my_free(_ALLOC_ID_, &xctx->sym[j].parent_prop_ptr);
+  my_free(_ALLOC_ID_, &xctx->sym[j].file_path); /* issue 2151 */
   my_free(_ALLOC_ID_, &xctx->sym[j].type);
   my_free(_ALLOC_ID_, &xctx->sym[j].name);
   /*  /20150409 */
@@ -5483,6 +5484,10 @@ void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym)
   dest_sym->maxy = src_sym->maxy;
   dest_sym->flags = src_sym->flags;
   dest_sym->texts = src_sym->texts;
+  dest_sym->file_path = NULL; /* issue 2151: a copy is of the file its original was read from */
+  my_strdup(_ALLOC_ID_, &dest_sym->file_path, src_sym->file_path);
+  dest_sym->file_st = src_sym->file_st;
+  dest_sym->file_nsec = src_sym->file_nsec;
 
   dest_sym->name = NULL;
   dest_sym->base_name = NULL; /* this is not allocated and points to the base symbol */

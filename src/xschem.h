@@ -1120,7 +1120,11 @@ typedef struct
                 * bit 10: LVS_IGNORE_SHORT: short together all nets connected to symbol if lvs_ignore tcl var set
                 * bit 11: LVS_IGNORE_OPEN: remove symbol leaving all connected nets open if lvs_ignore tcl var set
                 */
-
+  char *file_path;     /* issue 2151: the file load_sym_def() read the symbol from, and what that file was then */
+  struct stat file_st; /* (device, inode, size, time, mode; file_nsec: the time's fine part where the system has */
+  long file_nsec;      /* one). file_path NULL: no file of its own was read (embedded, a generator, from the web), */
+                       /* or, with file_nsec -1, its file was not there. netlist_reread_changed_symbols() (save.c) */
+                       /* reads these, and notes here a file it found and could not open (the copy stays then). */
 } xSymbol;
 
 typedef struct
@@ -4026,6 +4030,7 @@ extern int verilog_block_netlist(FILE *fd, int i, int alert);
 extern int spice_block_netlist(FILE *fd, int i, int alert);
 extern int spectre_block_netlist(FILE *fd, int i, int alert);
 extern void remove_symbols(void);
+extern int netlist_reread_changed_symbols(void); /* issue 2151 */
 extern void remove_symbol(int i);
 extern void clear_drawing(void);
 extern void get_sym_type(const char *symname, char **type,       
