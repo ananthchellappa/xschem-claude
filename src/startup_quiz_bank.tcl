@@ -3706,7 +3706,7 @@ startup_quiz::add ase-out-ac-difference-is-of-signals {
          && [dict get [calc::ix_route {1+vf(loop)}] rpn] eq {1 vf(loop) ph(loop) re() + dup() * vf(loop) ph(loop) im() dup() * + sqrt()}
          && [dict get [calc::ix_route {mag(vf(out))-mag(vf(minus))}] rpn] eq {vf(out) abs() vf(minus) abs() -}
          && [dict get [calc::ix_route {vf(out)/vf(minus)}] rpn] eq {vf(out) vf(minus) /}
-         && [ase::ui::ac_mags_word {vf(out)-vf(minus)}] eq {}
+         && [ase::ui::plot_legend_name {expr vf(out)-vf(minus)}] eq {vf(out)-vf(minus)}
          && [ase::ui::plot_legend_name {name vd expr vf(out)-vf(minus)}] eq {}}
 }
 # issue 2043: a minus sign in front of a row, and a minus sign between two operands.
@@ -3726,6 +3726,22 @@ startup_quiz::add ase-out-minus-in-front-and-between {
          && [ase::ui::plot_map_expr {-i(v1)}] eq {i(v1) -1 *}
          && [ase::ui::plot_map_expr {-vf(a)}] eq {v(a) -1 *}
          && [calc::rpn_maxtokens] == 1998 && [P_has src/save.c {#define STACKMAX 2000}]}
+}
+# issue 2145: a measurement of an expression, typed into the Calculator window.
+startup_quiz::add calc-measure-of-an-expression {
+  type tf  kind myth  topic {ASE-L AC rows}
+  q   {value(vf(out)-vf(minus),1e6) reads a figure as an ASE-L output row, but typed into
+       the Calculator window it is refused: there a measurement takes one signal only.}
+  ok  false
+  why {The Calculator window reads a measurement's expression as an output row does, so
+       for a text that names its analysis the same text gives the same figure in both
+       places. value(), cross(), ymax() and the other measurements take an expression
+       such as vf(out)-vf(minus) or db(vf(out)); a postfix argument is read as before.
+       The status line and the stack keep the call as you typed it.}
+  proof {[P_body ::calc::meas_eval {dict set g mvals [dict get $x vals]}]
+         && [P_body ::calc::meas_apply {catch {set call [dict get $g mvals]}}]
+         && [P_body ::calc::et_check_text {set p [calc::ix_meas_prep $m]}]
+         && [dict get [calc::ix_meas_prep [calc::meas_split {value(vf(out)-vf(minus),1e6)}]] vals] eq [list rpn [dict get [calc::ix_route {vf(out)-vf(minus)}] rpn] x 1e6]}
 }
 # issue 2043: the phase of a difference of AC signals.
 startup_quiz::add ase-out-phase-of-a-difference {

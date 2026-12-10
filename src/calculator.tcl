@@ -16343,7 +16343,12 @@ proc calc::meas_apply {name vals g {src {}}} {
     set an {}
     catch {set an [dict get $g analysis]}
     set extra [expr {$an eq {} ? {} : [list $an]}]
-    if {[catch {calc::meas_in_token $tok $name [calc::meas_numeric $name $vals] {*}$extra} d]} {
+    # issue 2145: the verb is handed the arguments as an output row reads them
+    # (`calc::meas_eval` puts them in `$g`); the sentence and the stack below
+    # keep `$vals`, the arguments as they were typed.
+    set call $vals
+    catch {set call [dict get $g mvals]}
+    if {[catch {calc::meas_in_token $tok $name [calc::meas_numeric $name $call] {*}$extra} d]} {
         return [calc::arg_msg failed $name $d]
     }
     set ok 0
@@ -16395,9 +16400,32 @@ proc calc::meas_apply {name vals g {src {}}} {
 }
 
 # Eval's measurement arm: parse, refuse legibly, then apply.
+#
+# issue 2145: THE ARGUMENTS ARE READ AS AN ASE-L OUTPUT ROW READS THEM.  A row
+# hands every expression argument of a measurement through the translator
+# (`calc::ix_meas_prep`, in `calc::et_check_text`); this arm handed them on as
+# typed, so `value(vf(out)-vf(minus), 1e6)` reached the engine as one unknown
+# name and was refused here while the same text as a row read a figure.  The
+# row's mapping is CALLED, not copied: a postfix argument and a single signal
+# go through it unchanged, an expression is translated, and an argument of
+# several words that the row's road refuses is refused with the row's sentence
+# before the result is asked.  ONE WORD that the row's road refuses goes on as
+# typed (the mapping's `$asword`), so it reads here what it read before the
+# issue; a row still refuses it.
+# The translated arguments ride in `$g` (`mvals`) to `calc::meas_apply`, which
+# hands them to the verb; `$vals` stays what was typed, for the sentence and
+# the stack.  A raise below is a refusal naming it, as in `calc::et_check`.
+#
+# DECLARED LIMIT: a device's parameter typed bare (`@m1[id]`) is read through
+# its `i(...)` spelling by the row's reader only (`calc::et_resolve_vals`,
+# inside the row's own read of the file); the window does not, in a
+# measurement as in a plain expression.
 proc calc::meas_eval {m g {src {}}} {
     set p [calc::meas_prepare $m]
     if {![dict get $p ok]} { return [dict get $p msg] }
+    if {[catch {calc::ix_meas_prep $m 1} x]} { return [calc::et_msg internal $x] }
+    if {![dict get $x ok]} { return [dict get $x msg] }
+    dict set g mvals [dict get $x vals]
     return [calc::meas_apply [dict get $m verb] [dict get $p vals] $g $src]
 }
 
@@ -17748,7 +17776,16 @@ proc calc::ix_route {text} {
 # A measurement call's checked arguments, each expression argument translated
 # by `calc::ix_route` -- so `cross(v(a)-v(b), 0, 1, rising)` reads as ADE writes
 # it.  Answers `{ok 1 vals <vals>}` or `{ok 0 msg <sentence>}`.
-proc calc::ix_meas_prep {m} {
+#
+# issue 2145, `$asword` (the Calculator window's arm, `calc::meas_eval`, and
+# nobody else): an expression argument that is ONE WORD (no blank in it) and
+# that this reading REFUSES is kept as it was typed and goes to the engine, as
+# it did in that window before the issue -- a net whose name ends in a sign or
+# holds parentheses (`in+`, `a(b)`), a lone number in a spelling the translator
+# refuses (`1M`, `1k5`).  An argument this reading ACCEPTS is translated either
+# way, and a refused argument of several words keeps the sentence.  A row
+# (`$asword` 0) refuses as it always did.
+proc calc::ix_meas_prep {m {asword 0}} {
     set p [calc::meas_prepare $m]
     if {![dict get $p ok]} { return $p }
     set name [dict get $m verb]
@@ -17757,13 +17794,17 @@ proc calc::ix_meas_prep {m} {
     foreach {k v} [dict get $p vals] {
         if {$k in $keys} {
             set r [calc::ix_route $v]
+            set word [expr {$asword && ![regexp {\s} [string trim $v]]}]
             switch -exact -- [dict get $r mode] {
-                refuse { return [dict create ok 0 msg [dict get $r msg]] }
+                refuse {
+                    if {!$word} { return [dict create ok 0 msg [dict get $r msg]] }
+                }
                 infix {
-                    if {[llength [dict get $r subs]]} {
+                    if {![llength [dict get $r subs]]} {
+                        set v [dict get $r rpn]
+                    } elseif {!$word} {
                         return [dict create ok 0 msg [calc::ix_msg nestarg $name]]
                     }
-                    set v [dict get $r rpn]
                 }
             }
         }

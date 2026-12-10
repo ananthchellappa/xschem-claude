@@ -13,7 +13,7 @@
 #          calc::ix_ph_call, calc::ix_phase_call, calc::ix_lex, calc::ix_parse;
 #          src/save.c plot_raw_custom_data (the token `atan2d()`);
 #          src/wave_viewer.tcl wviewer::validate_rpn, wviewer::trace_yunit;
-#          src/ase_window.tcl ase::ui::ac_mags_word
+#          src/ase_window.tcl ase::ui::value_cell, ase::ui::plot_legend_name
 # Fixture  tests/headless/data/calc_fixture.raw (AC: `lp` a low-pass with its
 #          corner at 1 kHz, `sq` the source) and data/phase_wrap_1986.raw
 #          (`in` the source, `out` three poles: around 500 Hz the two stand

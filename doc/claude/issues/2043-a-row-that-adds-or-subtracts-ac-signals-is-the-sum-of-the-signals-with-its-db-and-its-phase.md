@@ -1,6 +1,6 @@
 # 2043 — An output row that adds or subtracts AC signals is the sum or the difference of the signals themselves, with its dB and its phase
 
-**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-09 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=bf872871b stamped=2026-12-09 fix=taken open=6`
 
 **Every existing row that adds or subtracts at an AC signal reads other numbers than before
 this change: the right ones.** `vf(out)-vf(minus)`, `vf(a)+vf(b)`, `1+vf(loop)`, `vf(out)-1`,
@@ -87,7 +87,8 @@ Measured on the code before this change, on the test results file
    (`value(vf(out)-vf(minus),1k)`, `ymax(...)`), the Calculator window's buffer on Eval and on
    Plot for an expression, and the text handed to the Waveform Viewer at the plot. The suite
    holds that the Calculator window evaluates the same postfix as the row. (A MEASUREMENT typed
-   into the Calculator window with such an argument is refused, as before this change: Open 7.)
+   into the Calculator window with such an argument was refused at this change; issue 2145
+   made the window read it as the row does: Open 7, closed.)
 10. **The mark of issue 2019 is gone**: the Value cell reads `wave` (or the figure alone), the
     legend shows the row's expression or its name with nothing after it, and no line about
     magnitudes is said at the plot. The row holds what its text says.
@@ -222,6 +223,9 @@ them, which the longer texts would have turned into hundreds of megabytes on a l
    carry products and ratios of sums by their parts, or read the reader's `re(<net>)` and
    `im(<net>)` columns, which shortens every such row and changes the text of
    `vf(a)-vf(b)` itself.
-7. **A measurement with an infix argument typed into the Calculator window is refused**
+7. **CLOSED by issue 2145** (the user's answer `fix`, eleventh round). It read: a measurement
+   with an infix argument typed into the Calculator window is refused
    (`value(vf(lp)-vf(sq),1000)`: `Cannot measure: unknown token 'v(lp)-v(sq)' ...`), where the
-   same text as an output row gives its figure. Older than this change and not built.
+   same text as an output row gives its figure. The window now reads a measurement's expression
+   as a row does and gives the row's figure:
+   `doc/claude/issues/2145-a-measurement-typed-into-the-calculator-window-reads-its-arguments-as-an-output-row-does.md`.

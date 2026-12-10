@@ -25653,23 +25653,21 @@ proc ase::ui::nowave_seen {key} {
 }
 
 # WHAT THE VALUE CELL OF AN OUTPUT ROW SHOWS (the populate and the refresh
-# shape, once): the row's Value as it is formatted, and two words where the
-# user looks, neither of which changes the Value itself (the sort, the plot's
+# shape, once): the row's Value as it is formatted, and one word where the
+# user looks, which does not change the Value itself (the sort, the plot's
 # rules and every reader of the session's results see the Value):
 #   issue 2020  a ticked row whose Value is `wave` and that the last plot gave
-#               no curve reads `no curve` (ase::ui::nocurve_note);
-#   issue 2019  a word after `wave` or after a measurement's figure where
-#               ase::ui::ac_mags_word answers one. Since issue 2043 it answers
-#               none: a row that adds or subtracts AC signals holds the sum of
-#               the signals themselves.
-# The words are short on purpose: the Value column is about thirteen
+#               no curve reads `no curve` (ase::ui::nocurve_note).
+# A row that adds or subtracts AC signals holds the sum of the signals
+# themselves (issue 2043) and reads `wave`, or its figure, like any other: the
+# word issue 2019 put after it is gone with its code (issue 2144).
+# The word is short on purpose: the Value column is about thirteen
 # characters wide in a session window of the default size, and a cell cuts
 # what does not fit. No Tk.
 proc ase::ui::value_cell {key row results} {
   set v [ase::ui::output_value $row $results]
   set t [string trim $v]
   if {$t eq {}} { return [ase::format_value $v] }
-  set ex [ase::state_get $row expr]
   if {$t eq {wave}} {
     ## issue 2137: nothing is in the viewer since a plot found no row ticked
     if {[ase::ui::nowave_is $key]} { return [ase::ui::lbl_value_nocurve] }
@@ -25677,32 +25675,9 @@ proc ase::ui::value_cell {key row results} {
         && [lsearch -exact [ase::ui::nocurve_rows $key] [ase::ui::output_result_key $row]] >= 0} {
       return [ase::ui::lbl_value_nocurve]
     }
-    set m {}
-    catch {set m [ase::ui::ac_mags_word $ex]}
-    if {$m ne {}} { return "wave $m" }
-    return [ase::format_value $v]
-  }
-  if {[ase::ui::value_rank $v] == 0} {
-    set m {}
-    catch {set m [ase::ui::ac_mags_word $ex]}
-    if {$m ne {}} { return "[ase::format_value $v] $m" }
   }
   return [ase::format_value $v]
 }
-
-# issue 2043: NO ROW IS MARKED AS A SUM OF MAGNITUDES ANY MORE. Issue 2019
-# marked a row that adds or subtracts two AC signals (`vf(out)-vf(minus)`)
-# with `|a|-|b|`, because the row held the difference of the two MAGNITUDES.
-# The Calculator's translator now adds and subtracts the signals themselves,
-# by their real and imaginary parts, and the row's figure is the magnitude of
-# the result (calc::ix_cx_join): the row holds what it says, with a number
-# (`1+vf(loop)`) as with a second signal, and the mark would be untrue. This
-# proc is the one place the Value cell (ase::ui::value_cell), the legend
-# (ase::ui::plot_legend_name) and the lines of a plot (ase::ui::mags_lines)
-# ask what to say; it answers {} and they say nothing. A row typed in postfix
-# (`vf(a) vf(b) -`) is not translated: it is still the difference of the
-# magnitudes, and was never marked. PURE.
-proc ase::ui::ac_mags_word {ex} { return {} }
 
 # issue 2043: THE STRIPS OF A STATE SAVED WITH ITS WAVEFORMS WINDOW OPEN, as
 # they are restored. A state saved before issue 2043 stores, for a row that
@@ -25780,10 +25755,10 @@ proc ase::ui::viewer_rehand_graphs {now gs} {
 # name to the room the legend's line has for it, in its middle
 # (wviewer::legend_fit), and shows the whole name on its readout bar.
 #
-# issue 2019: a row carries the short mark of its Value cell after its name
-# where ase::ui::ac_mags_word answers one. Since issue 2043 it answers none:
-# the curve of `vf(out)-vf(minus)` is the magnitude of the difference of the
-# signals, which is what the legend titles it with.
+# A row that adds or subtracts AC signals is titled like any other: the curve
+# of `vf(out)-vf(minus)` is the magnitude of the difference of the signals
+# (issue 2043), and the mark issue 2019 wrote after such a name is gone with
+# its code (issue 2144).
 #
 # A text with a quote, a semicolon or a backslash cannot be carried in a
 # strip's `node` token: such a row keeps the viewer's own name
@@ -25792,45 +25767,8 @@ proc ase::ui::plot_legend_name {row} {
   set nm {}
   if {[dict exists $row name]} { set nm [string trim [dict get $row name]] }
   set e [string trim [ase::state_get $row expr]]
-  set mark {}
-  catch {set mark [string map [list \u00b1 +-] [ase::ui::ac_mags_word $e]]}
-  set plain [regexp {^[A-Za-z_][A-Za-z0-9_]*$} $nm]
-  if {$plain && $mark eq {}} { return {} }
-  set base [expr {$nm ne {} ? $nm : $e}]
-  if {$mark ne {}} { return "$base $mark" }
-  return $base
-}
-# issue 2019: THE LINES THE COMMAND WINDOW IS TOLD AT A PLOT about the rows
-# drawn that ase::ui::ac_mags_word marks (`rows`: the rows this plot put a
-# waveform in the viewer for). One line a row, once per plot, the row named as
-# the plot's other lines name one; NO FLOOD: after four rows one last line
-# counts the rest. Since issue 2043 no row is marked and no line is said. PURE.
-proc ase::ui::mags_lines {rows {each 4}} {
-  set out {}
-  set rest 0
-  foreach o $rows {
-    set ex [ase::state_get $o expr]
-    set m {}
-    catch {set m [ase::ui::ac_mags_word $ex]}
-    if {$m eq {}} { continue }
-    if {[llength $out] >= $each} { incr rest ; continue }
-    set nm [ase::state_get $o name]
-    set who "'$ex'"
-    if {$nm ne {} && $nm ne $ex} { set who "'$nm' ($ex)" }
-    set mk [string map [list \u00b1 +-] $m]
-    switch -exact -- $mk {
-      {|a|-|b|} { set what "the difference of the two magnitudes, $mk, not of the two signals: do not read a differential gain from it" }
-      {|a|+|b|} { set what "the sum of the two magnitudes, $mk, not of the two signals: do not read the gain of their sum from it" }
-      default   { set what "sums and differences of magnitudes, $mk, not of the signals: do not read the gain of their sum or difference from it" }
-    }
-    lappend out "ase: $who is $what"
-  }
-  if {$rest == 1} {
-    lappend out "ase: 1 more plotted row adds or subtracts the magnitudes of AC signals; its Value cell says which"
-  } elseif {$rest > 1} {
-    lappend out "ase: $rest more plotted rows add or subtract the magnitudes of AC signals; the Value cell of each says which"
-  }
-  return $out
+  if {[regexp {^[A-Za-z_][A-Za-z0-9_]*$} $nm]} { return {} }
+  return [expr {$nm ne {} ? $nm : $e}]
 }
 
 # ISSUE 2074: THE HAND-OVER OF A ROW THAT IS A DEVICE'S PARAMETER (the user's
@@ -26982,11 +26920,6 @@ proc ase::ui::auto_plot {key {why user}} {
       }
     }
   }
-  ## issue 2019: the rows drawn that add or subtract two AC signals are said,
-  ## once per plot (ase::ui::mags_lines)
-  set drawn_ {}
-  foreach o $rows { if {[dict exists $plt_ [ase::ui::output_result_key $o]]} { lappend drawn_ $o } }
-  foreach line [ase::ui::mags_lines $drawn_] { catch {::ase::echo $line note} }
   # issue 1734: the rows are in. The expression traces the quiet load above
   # could not evaluate and that are still there, still empty, are told of now;
   # one that names a vector a row has just made is evaluated, and the strips

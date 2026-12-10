@@ -16,16 +16,24 @@
 # read from it by mistake; the difference of the signals themselves is sized
 # and comes back as a card."
 #
-# Issue    doc/claude/issues/2019-*.md
-# Code     src/ase_window.tcl ase::ui::ac_mags_word, ase::ui::ac_sum_scan,
-#          ase::ui::ac_factor_scan, ase::ui::value_cell, ase::ui::mags_lines,
-#          ase::ui::plot_legend_name, ase::ui::auto_plot
+# SINCE ISSUE 2144 THE CODE OF THE MARK IS GONE TOO (the proc that answered the
+# mark's word, the proc that made the Command window's lines and its call at
+# the plot, the branches of the Value cell and of the legend's name that asked
+# for the word). Rows SM1, SM2 and the last row of SM8 asked those procs; they
+# now ask the places a user looks: the legend's name of a row with the text,
+# and what the Command window is told at a plot. Band S2144 holds that the
+# code is gone and names the one piece that stays, with what still reaches it.
+#
+# Issue    doc/claude/issues/2019-*.md, doc/claude/issues/2144-*.md
+# Code     src/ase_window.tcl ase::ui::value_cell, ase::ui::plot_legend_name,
+#          ase::ui::auto_plot; src/wave_viewer.tcl wviewer::name_cut
 # Fixture  tests/headless/ase_rows_lib.tcl (its header)
 #
 # Bands (both arms unless said)
 #   SM1  the rows issue 2019 named (two AC signals with a `+` or a `-`
-#        between them, at any depth) carry no mark any more
-#   SM2  nor do the others: a ratio, a product, a signal and a number, what a
+#        between them, at any depth): the legend's name of each is its text
+#        alone
+#   SM2  and of the others: a ratio, a product, a signal and a number, what a
 #        function returns, a transient, a postfix text
 #   SM3  the Value cell of such a waveform row and of such a measurement row:
 #        `wave`, and the figure alone
@@ -36,6 +44,9 @@
 #        signals' real and imaginary parts; a row with no curve says that
 #   SM8  the legend carries no mark, and the Command window is told no line
 #        about magnitudes at the plot
+#   S2144  the code of the mark is gone from `src/`; the legend's cut still
+#        keeps a mark in bars whole, for a name a state of before issue 2043
+#        stored on a waveform whose row is gone
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
@@ -61,15 +72,16 @@ group SM1 {
         -vf(lp)+vf(sq) $MINUS  vf(lp)--vf(sq) $PLUS  vf(lp)+-vf(sq) $MINUS  1e-3-vf(sq)+vf(lp) $MINUS \
         -vf(a)+-vf(b) $PLUS  vf(a)-2*-vf(b) $PLUS  vf(a)-(vf(b)-vf(c)) $MINUS  -(-vf(a))-vf(b) $MINUS \
         {vf(a)-vf("in+")} $MINUS  VF(a)-Vf(b) $MINUS  vf(a)**2-vf(b)**2 $MINUS] {
-        check "SM1 `$ex` adds or subtracts two AC signals: since issue 2043 it holds the sum of the signals themselves and carries no mark (it was `$exp`)" [pcall ase::ui::ac_mags_word $ex] {}
+        check "SM1 `$ex` adds or subtracts two AC signals: since issue 2043 it holds the sum of the signals themselves, and the legend's name of a row with this text is the text alone (issue 2019 wrote `$exp` after it)" \
+            [pcall ase::ui::plot_legend_name [list expr $ex plot 1]] [string trim $ex]
     }
 }
 group SM2 {
     foreach ex {vf(out)/vf(minus) vf(out)*vf(minus) 1+vf(loop) vf(out)-1 vf(a)-2e-3 db(vf(out))-db(vf(minus))
                 ph(out)-ph(minus) mag(vf(out))-mag(vf(minus)) re(vf(out),ph(out))-re(vf(minus),ph(minus))
                 vt(out)-vt(minus) vdc(a)-vdc(b) vf(a)-vt(b) out phout ph(out) vf(out) db(vf(out)) {v(a) v(b) -} {} ( )(} {
-        check "SM2 `$ex` is not named (a ratio or a product of magnitudes is the magnitude of the ratio or the product; a function returns a figure of its own; one AC signal, or none)" \
-            [pcall ase::ui::ac_mags_word $ex] {}
+        check "SM2 `$ex` was never marked (a ratio or a product of magnitudes is the magnitude of the ratio or the product; a function returns a figure of its own; one AC signal, or none): the legend's name of a row with this text is the text alone" \
+            [pcall ase::ui::plot_legend_name [list expr $ex plot 1]] [string trim $ex]
     }
 }
 
@@ -137,15 +149,53 @@ group SM3 {
     check "SM8 THE COMMAND WINDOW is told no line about magnitudes at the plot (it was told one a row)" \
         [rw_said {ase: * magnitudes*}] {}
     rw_row_set $key vsum plot 0
-    set many {}
-    foreach n {a b c d e f} { lappend many [list name d$n expr vf(lp)-vf(div) plot 1 save 0] }
-    check "SM8 the lines of a plot for six such rows, and for a row that adds and subtracts: none" \
-        [list [pcall ase::ui::mags_lines $many] [pcall ase::ui::mags_lines [list $R_B $R_LP $R_Q]]] [list {} {}]
+    ## the row that adds AND subtracts, plotted as well: issue 2019 said a
+    ## line of its own for it; the proc that made the lines is gone (issue
+    ## 2144), so the claim is what the Command window is told at the plot
+    rw_row_set $key vmix plot 1
+    rw_hush
+    rw_plot $key
+    check "SM8 a plot with the row that adds and subtracts as well: the Command window is told no line about magnitudes, and the legend shows that row under its name with nothing after it" \
+        [list [rw_said {ase: * magnitudes*}] [expr {{vmix} in [concat {*}[rw_legend $key]]}] [lsearch -all -inline -glob [concat {*}[rw_legend $key]] {* |*}]] [list {} 1 {}]
+    rw_row_set $key vmix plot 0
     rw_analyses $key $::RW_BOTH
     rw_plot $key
     check "SM6 the transient in view: the row has no curve, and its cell says that first" [rw_cell $key vf(lp)-vf(div)] {no curve}
     if {$GUI} { catch {wviewer::close $key} ; catch {ase::ui::close $key} ; update } else { rw_unstub $key }
     catch {ase::session_close $key}
+}
+group S2144 {
+    set src [file join [file dirname [file dirname [file normalize [file dirname [info script]]]]] src]
+    set gone [list ase::ui::ac_mags[join {_ word} {}] ase::ui::mags[join {_ lines} {}]]
+    set defined {} ; set named {}
+    foreach p $gone {
+        if {[llength [info commands ::$p]]} { lappend defined $p }
+        set w [namespace tail $p]
+        foreach f [glob -nocomplain -directory $src *.tcl *.c *.h *.awk] {
+            set fh [open $f r] ; set txt [read $fh] ; close $fh
+            if {[string first $w $txt] >= 0} { lappend named "[file tail $f]:$w" }
+        }
+    }
+    check "S2144-1 fixture: the sources are found beside the tests (the Tcl of the session window among them)" \
+        [file isfile [file join $src ase_window.tcl]] 1
+    check "S2144-1 the proc that answered the mark's word and the proc that made the Command window's lines are not defined, and no file of `src/` names either (code, comment or proof)" \
+        [list $defined $named] [list {} {}]
+    check "S2144-2 the Value cell's proc and the legend's proc ask for no word after a row: neither body holds a branch for one" \
+        [list [regexp {\$m\M|\$mark\M} [info body ::ase::ui::value_cell]] [regexp {\$m\M|\$mark\M} [info body ::ase::ui::plot_legend_name]]] {0 0}
+    check "S2144-3 the legend's name is what it was: {} for a row whose name can name a vector, the name where it holds a blank, the expression where there is none" \
+        [list [pcall ase::ui::plot_legend_name {name vd expr vf(out)-vf(minus)}] [pcall ase::ui::plot_legend_name {name {v d} expr vf(out)-vf(minus)}] [pcall ase::ui::plot_legend_name {expr vf(out)-vf(minus)}]] \
+        [list {} {v d} vf(out)-vf(minus)]
+    ## THE ONE PIECE THAT STAYS: a state saved before issue 2043 stores the
+    ## name with the mark; restored, a waveform whose row is gone keeps it
+    ## (ase::ui::viewer_rehand takes the mark off only where the row is found),
+    ## and the legend's cut (wviewer::name_cut) keeps such a last word whole
+    set old [dict create graphs [list [dict create traces [list \
+        [dict create expr {v(lp) v(sq) -} name "vf(lp)-vf(sq) $MINUS" vec expr1 color 5 byase 1]]]]]
+    set st [dict create outputs [list {name lp expr lp plot 1 save 0}]]
+    set back [pcall ase::ui::viewer_rehand $st $old]
+    set nm [pcall dict get [lindex [pcall dict get [lindex [pcall dict get $back graphs] 0] traces] 0] name]
+    check "S2144-4 a state of before issue 2043 whose row is gone: the waveform is restored under the name it stored, mark and all, and the legend's cut of that name keeps the mark whole (the piece of the mark's code that is still reached, and stays)" \
+        [list $nm [pcall wviewer::name_cut $nm 20]] [list "vf(lp)-vf(sq) $MINUS" "vf(lp...(sq) $MINUS"]
 }
 rw_bgcheck
 catch {test_scratch_drop $scratch}
