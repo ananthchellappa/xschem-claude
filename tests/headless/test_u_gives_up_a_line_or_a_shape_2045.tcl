@@ -246,16 +246,17 @@ group X {
     ukey ; ukey
     check "X7 ...`u`, `u`: the first piece goes, then the wire is given up; the edit stays" \
         [list [xschem get wires] [bit 1]] {4 0}
-    # `w` pressed with a line begun does not give the line up, and Shift-L with a wire begun
-    # leaves the wire's bit set: the run that `u` steps is the one that clicked last
+    # issue 2115: `w` pressed with a line begun gives the line up, and Shift-L with a wire begun
+    # gives the wire up (before it both hung on the pointer, and the run that `u` stepped was the
+    # one that clicked last): the run that `u` steps is the one command's that is on
     cfg disk 1
     edit
     begin 600 -300 ; point 700 -300 ; hover 700 -250
     wkey ; hover 800 -300 ; clickat 800 -300 ; point 900 -300 ; point 900 -200 ; hover 900 -150
     set w0 [xschem get wires]
     ukey
-    check "X9 a line begun, then `w` and a wire run of two pieces, `u`: the wire's last piece goes, the wire is in hand (issue 2007 holds)" \
-        [list $w0 [xschem get wires] [bit 1] [nlines]] {6 5 1 1}
+    check "X9 a line begun, then `w` (the line is given up, issue 2115) and a wire run of two pieces, `u`: the wire's last piece goes, the wire is in hand and no line is (issue 2007 holds)" \
+        [list $w0 [xschem get wires] [bit 1] [nlines] [lining]] {6 5 1 1 0}
     esc ; esc
     cfg disk 1
     edit
@@ -263,8 +264,8 @@ group X {
     Lkey ; hover 800 -300 ; clickat 800 -300 ; point 900 -300 ; point 900 -200 ; hover 900 -150
     set l0 [nlines]
     ukey
-    check "X10 a wire begun, then Shift-L and a line run of two pieces, `u`: the line's last piece goes, the line is in hand" \
-        [list $l0 [nlines] [lining] [xschem get wires]] {2 1 1 5}
+    check "X10 a wire begun, then Shift-L (the wire is given up, issue 2115) and a line run of two pieces, `u`: the line's last piece goes, the line is in hand and no wire is" \
+        [list $l0 [nlines] [lining] [xschem get wires] [bit 1]] {2 1 1 5 0}
     esc ; esc
     # the line command that stays on after the give-up, as after the first Escape
     cfg disk 1
@@ -447,7 +448,10 @@ group G {
 #        still in hand; the way up answered No: the bench's list comes back (issue 2047) with
 #        the same two numbers the run noted below, and `u` took a Delete of the bench back as
 #        if it were a piece of the run, the line still in hand. undo_park_back() (src/save.c)
-#        now starts the run's note anew when it gives a list back.
+#        starts the run's note anew when it gives a list back. SINCE ISSUE 2114 the way up
+#        gives the line up when the level is left (it stayed in hand across it): on the bench
+#        nothing is in hand, so the first `u` takes the last Delete back, the second the
+#        first, and neither is taken for a piece of the run below.
 #   J-6  the same with a wire (issue 2007's run)
 set JSENT {Undo: nothing to take back after going down and up: a sheet below, or its file, was changed.}
 set JBLK [file join $scratch blk.sch]
@@ -527,8 +531,8 @@ foreach undo {disk memory} {
             set u1 [list [bit $inhand] [has V1] [has RD]]
             ukey
             set u2 [list [bit $inhand] [has V1] [has RD]]
-            check "J-$undo-$k two Deletes on the bench; in the block $what; the way up answered No (the bench's list comes back, issue 2047); `u`: what is in hand is given up and NO Delete of the bench is taken back; `u` again takes the last Delete back" \
-                [list $below $back $u1 $u2] [list [list {1 blk.sch} 1 1] [list {0 tb.sch} 1 1 0 0] {0 0 0} {0 0 1}]
+            check "J-$undo-$k two Deletes on the bench; in the block $what; the way up answered No (the bench's list comes back, issue 2047) gives what is in hand up (issue 2114); `u` takes the last Delete of the bench back, `u` again the first: the list is the bench's own, read as it is" \
+                [list $below $back $u1 $u2] [list [list {1 blk.sch} 1 1] [list {0 tb.sch} 1 0 0 0] {0 0 1} {0 1 1}]
             esc ; esc
         }
     }

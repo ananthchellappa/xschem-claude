@@ -170,6 +170,19 @@ void statusmsg_front_paint(void)
              "unset -nocomplain ::statusmsg_front_text", NULL);
 }
 
+/* issue 2115: is what abort_wire_line_command() is about to take down a LINE (begun, its
+ * command waiting for the first click, or its command resting with no wire begun)? The gates
+ * said `wire` for either; they name what went. */
+static int wire_line_is_line(void)
+{
+  if(!xctx) return 0;
+  if(xctx->ui_state & STARTWIRE) return 0;
+  if(xctx->ui_state & STARTLINE) return 1;
+  if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE | MENUSTARTLINE)))
+    return (xctx->ui_state2 & MENUSTARTLINE) ? 1 : 0;
+  return xctx->last_command == STARTLINE;
+}
+
 /* A modal PLACEMENT and a wire/line draw cannot usefully coexist: end_place_move_copy_zoom()
  * tests STARTWIRE (callback.c:2872) BEFORE the placement arm (:2927), and under
  * `persistent_command` the press handler (callback.c:7843) seizes the click one step earlier
@@ -199,11 +212,13 @@ void statusmsg_front_paint(void)
 void leave_wire_draw_for(const char *what)
 {
   char msg[128];
+  int line;
   if(xctx && xctx->gate_bypass) return;  /* test-only construction seam, see xschem.h gate_bypass */
+  line = wire_line_is_line(); /* issue 2115: the gate names what went, read before the teardown */
   if(!abort_wire_line_command()) return;
   /* not wrapped in `if(has_x)`: statusmsg() no-ops without a display anyway, and arming the hold
    * unconditionally is what makes the gate observable headlessly (issue 0248) */
-  my_snprintf(msg, S(msg), "%s: in-progress wire abandoned", what);
+  my_snprintf(msg, S(msg), "%s: in-progress %s abandoned", what, line ? "line" : "wire");
   statusmsg_hold(msg, 1);
 }
 
@@ -4145,10 +4160,11 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
        * not measured -- see doc/claude/issues/0257-* for the next door if one ever is.
        * gate_bypass is the test-only construction seam (xschem.h), honoured the same way
        * leave_wire_draw_for() honours it; abort_click_mode() checks it itself. */
-      int wire_gone;
+      int wire_gone, was_line;
       const char *mode_ended;
       char msg[192];
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      was_line = wire_line_is_line(); /* issue 2115: the sentence names what went */
       wire_gone = xctx->gate_bypass ? 0 : abort_wire_line_command();
       mode_ended = abort_click_mode();
       xctx->ui_state |= MENUSTART;
@@ -4160,15 +4176,16 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!wire_gone && !mode_ended) {
         statusmsg_hold("Descend: click the instance to descend into (ESC to cancel)", 1);
       } else if(wire_gone && !mode_ended) {
-        statusmsg_hold("Descend: in-progress wire abandoned -- "
-                       "click the instance to descend into (ESC to cancel)", 1);
+        my_snprintf(msg, S(msg), "Descend: in-progress %s abandoned -- "
+                    "click the instance to descend into (ESC to cancel)", was_line ? "line" : "wire");
+        statusmsg_hold(msg, 1);
       } else if(!wire_gone) {
         my_snprintf(msg, S(msg), "Descend: %s mode ended -- "
                     "click the instance to descend into (ESC to cancel)", mode_ended);
         statusmsg_hold(msg, 1);
       } else {
-        my_snprintf(msg, S(msg), "Descend: in-progress wire abandoned and %s mode ended -- "
-                    "click the instance to descend into (ESC to cancel)", mode_ended);
+        my_snprintf(msg, S(msg), "Descend: in-progress %s abandoned and %s mode ended -- "
+                    "click the instance to descend into (ESC to cancel)", was_line ? "line" : "wire", mode_ended);
         statusmsg_hold(msg, 1);
       }
       Tcl_ResetResult(interp);
@@ -4460,7 +4477,10 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       /* issue 1716 G1: File > Close and, with the tabbed interface on, the main window's close
        * button (`xschem exit closewindow`) end a live fluid drag first, so the UNSAVED prompt below sees
-       * it -- see end_live_fluid_drag() (callback.c). A forced exit has answered already. */
+       * it -- see end_live_fluid_drag() (callback.c). A forced exit has answered already.
+       * issue 2113: the hand's two entries (the tab menu's `Close tab`, File > `Close
+       * schematic`) have given a move or a copy up before they come here (`xschem
+       * give_up_under_way door`), so this finds nothing; a typed `xschem exit` keeps this rule. */
       if(!force) end_live_fluid_drag();
       /* issue 2077: File > `Close schematic` and the tab menu's `Close` (this command with no
        * `closewindow` and no `force`) in a tab that shows a block asked `<bench>: UNSAVED data:
@@ -7437,7 +7457,7 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
        * my_snprintf_spec_ok(). */
     }
 
-    /* give_up_under_way [save | said <what> <saved>]
+    /* give_up_under_way [save | door | said <what> <saved>]
      *   A move or a copy under way in this window is given up, as Escape gives it up
      *   (the block goes back, what was selected stays selected, no undo step is left),
      *   and one status-line sentence says so. For a script that is about to leave the
@@ -7449,6 +7469,9 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   said <what> <saved>: the sentence of a save that gave <what> up (the answer of
      *     `save`); <saved> 0 when the save did not happen, 2 when nothing was to write
      *     (the sentence then says only that the checks read the sheet as drawn).
+     *   door: for the questions of a close, a Quit, an open or a clear (issue 2113): a move
+     *     or a copy is given up; what that leaves alone keeps the rule of issue 1716 (a live
+     *     drag is ended as its release would). The sentence is said.
      *   Returns 1 for a move, 2 for a copy, 3 for a placement, 4 for a paste, 0 when
      *   none was under way, -1 when one is under way and could not be given up (a
      *   move with nothing selected): the caller then leaves the sheet alone. */
@@ -7459,6 +7482,11 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc > 4 && !strcmp(argv[2], "said")) {
         gave = atoi(argv[3]);
         door_gave_up_say(gave, door_save_tail(gave, atoi(argv[4])));
+      } else if(argc > 2 && !strcmp(argv[2], "door")) {
+        /* issue 2113: before the box of a door that can save (hierarchy_ask, xschem.tcl) */
+        int with = 0;
+        gave = door_before_box("Close", &with);
+        door_before_box_say(gave, with);
       } else {
         if(argc > 2 && !strcmp(argv[2], "save")) all = 1;
         gave = door_gives_up_in_hand(all ? "Save" : "Netlist", all);
@@ -9047,6 +9075,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 0243 F2 -- see leave_placement_for() (callback.c). Only the ARM forms below gate:
          * the `argc > 5` coordinate form above commits a line outright and is the replay seam. */
         leave_shape_draw_for("Line");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Line", 0);   /* issue 2115: a wire begun is given up */
         if(!leave_placement_for("Line")) return TCL_OK;
         /* issue 0265 / plan_modal_gesture_exclusion.md phase 4 -- a DRAW cancels a live merge, the
          * direction that was missing (the reverse already worked: merge_file() calls
@@ -9068,6 +9097,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       else {
         leave_shape_draw_for("Line");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Line", 0);   /* issue 2115: a wire begun is given up */
         if(!leave_placement_for("Line")) return TCL_OK;  /* issue 0243 F2 */
         if(!leave_merge_for("Line")) return TCL_OK;      /* issue 0265 -- phase 4 */
         xctx->last_command = 0;
@@ -16419,6 +16449,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       leave_shape_draw_for("Snap wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+      leave_other_draw_for("Snap wire", 1);   /* issue 2115: a line begun is given up */
       if(!leave_placement_for("Snap wire")) return TCL_OK;  /* issue 0243 F2 */
       if(!leave_merge_for("Snap wire")) return TCL_OK;      /* issue 0265 -- phase 4 */
       xctx->ui_state |= MENUSTART;
@@ -18044,6 +18075,7 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 0243 F2 -- see leave_placement_for() (callback.c). Only the ARM forms below gate:
          * the `argc > 5` coordinate form above commits a wire outright and is the replay seam. */
         leave_shape_draw_for("Wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Wire")) return TCL_OK;
         if(!leave_merge_for("Wire")) return TCL_OK;   /* issue 0265 -- phase 4, see the `line gui`
                                                        * arm above for the branch discipline */
@@ -18061,6 +18093,7 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
       } else {
         leave_shape_draw_for("Wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Wire")) return TCL_OK;  /* issue 0243 F2 */
         if(!leave_merge_for("Wire")) return TCL_OK;      /* issue 0265 -- phase 4 */
         xctx->last_command = 0;

@@ -286,3 +286,17 @@ the half-dragged positions reach the cell file and Escape can no longer undo the
 or refuse the live gesture at the start of the save the way `end_live_fluid_drag()` does for the
 verbs above, and needs its own ruling on which (save the shapes where the screen has them, or
 save the sheet as it was before the drag). Open.
+
+## Follow-up: the doors whose box can save give the move up instead (issue 2113, 2026-12-09)
+
+The user chose (card `move-under-way-at-quit-the-close-button-and-the-way-up-is-put-down-and-yes-saves-it`,
+option `give-up`) that File > `Quit Xschem`, the main window's close button when it ends
+xschem, and the way up give a move under way up BEFORE their box, as a netlist and a save do
+since issue 2028, where G1 above put the drag down and asked. By the rulings of that issue's
+repair pass the same holds at every door whose box has a Yes that saves: Ctrl-w, the close
+button with another tab open, an open and a clear in place, the way down into an embedded
+symbol; and, by the last pass of that issue, the tab menu's `Close tab` and File > `Close
+schematic` before the engine's box. The rule of G1 stands for `xschem exit` typed or run by
+a script, the close of another tab or window, and the ways down that ask nothing. The rows of this issue's suite that
+turned, each with its old and its new claim, are listed in
+`doc/claude/issues/2113-quit-the-close-button-and-the-way-up-give-a-move-under-way-up-before-their-box.md`.

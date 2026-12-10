@@ -114,10 +114,10 @@ The menu bar's logger (`::menu_invoke_logged`, src/action_registry.tcl) asks
   shapes. Before, `u` with a zoom box begun also took back the edit made before. Open 3.
 - **`u` with a command that only waits for its first click** (Shift-L, `r`, Shift-P, Shift-C
   pressed, no click yet) gives the command up and takes back nothing. Open 4.
-- **A line and a wire can both hang** (older, not changed): `w` pressed with a line begun
-  does not give the line up, and Shift-L with a wire begun does not give the wire up; the
-  clicks go to the command pressed last. `u` then steps the run of that command, as it did
-  for a wire before this issue; when no piece of it is left, `u` gives both up.
+- **A line and a wire could both hang** when this issue was built: `w` pressed with a line
+  begun did not give the line up, and Shift-L with a wire begun did not give the wire up.
+  Since issue 2115 the second command gives the first one up, so only one hangs, and `u`
+  steps the run of that command.
 - **A polygon begun is given up whole,** with every point clicked so far: `u` does not take
   one point of it back. (Escape closes a polygon and stores it, as before.) Open 5.
 - **When something else moved the undo list in the middle of a run** (a command typed in the
@@ -128,10 +128,12 @@ The menu bar's logger (`::menu_invoke_logged`, src/action_registry.tcl) asks
 - **After a look into a block** (issues 2047, 2048): with a line or a shape begun on the
   sheet that came back, the first `u` gives it up with its word and says nothing about the
   undo list; the next `u` takes the last edit back, or says why the list is empty (issue
-  2048's sentence). **A line or a wire begun IN the block stays in hand across the way up**
-  (older); the run it noted below is over there: `u` on the sheet above gives it up and
-  steps nothing (`undo_park_back()`, src/save.c, starts the run's note anew when it gives a
-  list back). Rows J-1 to J-6 of the suite.
+  2048's sentence). **A line or a wire begun IN the block stayed in hand across the way up**
+  when this issue was built; since issue 2114 the way up a hand makes gives it up, so on the
+  sheet above nothing is in hand and `u` reads the list of that sheet as it is. A script's
+  way up still carries it, and the run it noted below is over there
+  (`undo_park_back()`, src/save.c, starts the run's note anew when it gives a list back).
+  Rows J-1 to J-6 of the suite.
 - `xschem undo` typed, Edit > `Undo` and the toolbar give the key's own command and go the
   same road: a script that begins a shape and then calls `xschem undo` now needs a second
   `xschem undo` to take back the edit before. The two forms only scripts use (`xschem undo 2`,

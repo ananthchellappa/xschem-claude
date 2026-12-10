@@ -214,6 +214,8 @@ do: until the next click, or a few seconds and a move of the pointer.
    (issue 1716); they do not give it up.** The alternative: these doors give the move up
    before their box, as the netlist and Ctrl-s now do; then the box asks only about the
    edits made before the move. Not built: it replaces a rule of issue 1716 at five doors.
+   (Chosen by the user on 2026-12-09 and built as issue 2113 at File > `Quit Xschem`, the
+   close button when it ends xschem, and the way up.)
 2. **Ctrl-s on a sheet with no unsaved edit leaves the move under way.** The alternative:
    give the move up there too, for one behaviour of the key (nothing would be written either
    way).

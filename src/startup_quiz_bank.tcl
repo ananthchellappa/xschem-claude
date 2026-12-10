@@ -5790,6 +5790,58 @@ startup_quiz::add netlist-or-save-in-mid-move {
          && [P_bind key 110 0 canvas toolbar.netlist]}
 }
 
+# Issues 2113, 2114 and 2115 (a topic of their own).
+startup_quiz::add move-in-hand-at-quit-or-way-up {
+  type mc  kind howto  topic {Something in hand}
+  q   {You click a block, press m, move the pointer, and with the block still on the pointer
+       you press the window's close button (or File > Quit Xschem, or Ctrl-e in a block).
+       The sheet has an earlier edit. What does Yes in the box save?}
+  a   {{The sheet as drawn before the move: the move is given up before the box comes}
+       {The sheet with the block where the pointer was}
+       {Nothing: the box only asks whether the block should be put down}}
+  ok  0
+  why {Every door that asks about unsaved edits (Quit, the close button, Ctrl-w, Close tab,
+       the way up, Open or Clear in place) gives a move or a copy up first, as a netlist
+       and a save do: the block goes back, no undo step is left, and the status line says
+       "Move given up, as Escape does". The box then asks only about edits made before the
+       move; with none, no box comes. To keep the move, click to put the block down first.}
+  proof {[P_has src/actions.c {gave_up = door_before_box("Go up", &with_move);}]
+         && [P_body ::hierarchy_ask {catch {xschem give_up_under_way door}}]
+         && [P_body ::tab_ctx_cmd {catch {xschem give_up_under_way door}}]
+         && [P_has src/callback.c {%s given up, as Escape does}]}
+}
+startup_quiz::add wire-begun-at-the-way-up {
+  type mc  kind howto  topic {Something in hand}
+  q   {One level down in a block you press w and click once: a wire hangs on the pointer.
+       Now you press Ctrl-e to go back up. What happens to the wire?}
+  a   {{It is given up when the block is left, and the status line says so}
+       {It stays on the pointer, and the next click on the sheet above ends it there}
+       {It is ended where the pointer is and saved with the block}}
+  ok  0
+  why {A wire, a line or a shape begun in a block starts at a point of that block, so the way
+       up gives it up: nothing of it is stored, and the status line says "Wire given up, as
+       Escape does: it was begun on the sheet below". Pieces you had already put down stay, and
+       the box asks about them as about any edit; Cancel there leaves the wire on the pointer.}
+  proof {[P_has src/actions.c {door_gave_up_say(gave_draw, "it was begun on the sheet below");}]
+         && [P_has src/callback.c {"Placement", "Paste", "Wire", "Line"}]}
+}
+startup_quiz::add wire-key-with-a-line-begun {
+  type mc  kind howto  topic {Something in hand}
+  q   {You press Shift-L and click once: a line hangs on the pointer. Then you press w for a
+       wire instead. What is on the pointer after your next two clicks?}
+  a   {{Only a wire: w gave the line up, and the status line said so}
+       {Both a wire and a line, until you press Escape}
+       {Only the line: w is refused while a line is begun}}
+  ok  0
+  why {The wire command and the line command give each other up, as every other pair of
+       drawing commands does: the status line says "Wire: in-progress line abandoned" (or
+       "Line: in-progress wire abandoned"). A piece that was already put down stays, and one
+       Escape then lets go of the one thing in hand.}
+  proof {[P_has src/callback.c {int leave_other_draw_for(const char *what, int line)}]
+         && [P_has src/callback.c {leave_other_draw_for("Wire", 1);}]
+         && [P_has src/scheduler.c {leave_other_draw_for("Line", 0);}]}
+}
+
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).
 startup_quiz::add netlist-block-definition-left-out {
   type mc  kind howto  topic {Netlist names and notes}

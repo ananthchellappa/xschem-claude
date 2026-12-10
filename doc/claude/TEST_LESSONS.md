@@ -1462,6 +1462,38 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   first cut of `test_one_level_netlist_says_it_2094`, issue 2094: `TIMEOUT` after 200 s on
   the display arm, green without a display).
 
+- **A move that was given up leaves its last pointer place behind, and a row that repeats
+  one gesture loses its live step** (issue 2113). `move_objects()` makes a live step only
+  when the pointer's grid point is another one than at the step before (`x2`, `y2`), and
+  neither Escape nor a door's give-up clears those. A helper `click, m, hover P` run a second
+  time in one session, after the first move was given up at P, starts a move that is under
+  way and does not follow: the sheet reads as drawn and every "it was given up, the sheet is
+  as drawn" row after it passes with nothing to give back. Move the pointer in two steps
+  (`hover Q ; hover P`) and keep the leg that says the sheet was NOT the one drawn in
+  mid-move (rows `.0` of `test_move_given_up_at_quit_and_way_up_2113`: the leg was red on
+  the first run of the suite, on every case but the first).
+- **A file count is derived from a control save, not from the file before plus the edit.**
+  A save writes the wires as it coalesces them, so the cell file after "an edit and a save"
+  need not hold one line more than the file a row started from, nor as many as the sheet
+  in memory has wires (row V2 of `test_drag_abort_backup_1716` was red twice that way).
+  Save the sheet as drawn with the same edit and nothing in hand first, and compare.
+
+- **"One more device" does not say where it is.** A copy that was put down ON the device it
+  was copied from counts as one more instance, and a row that counted instances was green
+  on the code with the defect (row F3 of `test_move_given_up_at_quit_and_way_up_2113`, first
+  form). Read the place of the thing a gesture made, not only that it was made.
+- **A source put back with `cp -p` is not rebuilt.** To see new rows red on the code before
+  a cure, the cure was switched off in `src/callback.c`, the binary built and the rows run;
+  the file was then put back from a copy made with `cp -p`, whose date is older than the
+  object just built, so `make` did nothing and the next runs were still of the binary
+  without the cure (the first sign: rows of the cure red in a run that was meant to be
+  green). Put a file back with plain `cp`, or `touch` it, and see its name in the `make`
+  output before any run that is meant as evidence.
+- **A stand-in for `tk_messageBox` is how a row answers the engine's own box** (`<cell>:
+  UNSAVED data: want to exit?` of `xschem exit`): it is asked through Tcl, so the row counts
+  the calls and answers `ok` or `cancel`; the stand-in for `ask_save` does not see it (rows
+  T1 to T7 of `test_move_given_up_at_quit_and_way_up_2113`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

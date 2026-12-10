@@ -1874,6 +1874,7 @@ void copy_objects(int what)
    xctx->deltax = xctx->deltay = 0.0;
    xctx->movelastsel = xctx->lastsel;
    xctx->x1=xctx->mousex_snap;xctx->y1=xctx->mousey_snap;
+   xctx->x2 = xctx->x1; xctx->y2 = xctx->y1; /* issue 2113: see move_objects(START) */
    xctx->move_flip = 0;xctx->move_rot = 0;
    sel_drag_start();
    xctx->ui_state|=STARTCOPY;
@@ -11705,6 +11706,11 @@ void move_objects(int what, int merge, double dx, double dy)
      xctx->x1 = xctx->arc[c][n].x;
      xctx->y1 = xctx->arc[c][n].y;
    } else {xctx->x1=xctx->mousex_snap;xctx->y1=xctx->mousey_snap;}
+   /* issue 2113: the live step below is made when the pointer's grid point is another one than
+    * at the step before (x2, y2). END clears those; a move that was given up (Escape, `u`, a
+    * door) left them, and the next move's first step was missed when the pointer went straight
+    * to the place where the last one was given up. The step before a move's first is its start. */
+   xctx->x2 = xctx->x1; xctx->y2 = xctx->y1;
    xctx->move_flip = 0;xctx->move_rot = 0;
    sel_drag_start();
    xctx->ui_state|=STARTMOVE;

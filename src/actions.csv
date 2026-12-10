@@ -56,7 +56,7 @@ file.save_as_symbol,command,file,Save as symbol,Ctrl+Alt+S,xschem saveas {} symb
 file.image_export,cascade,file,Image export,,,file.im_exp,,Export the drawing as an image (EPS/PDF/PNG/SVG),
 file.sep1,separator,file,,,,,,,
 file.new_process,command,file,Start new Xschem process,X,xschem new_process,,,Launch a separate Xschem process,,1
-file.close,command,file,Close schematic,Ctrl+W,xschem exit,,,Close the current schematic window,,1
+file.close,command,file,Close schematic,Ctrl+W,catch {xschem give_up_under_way door}; xschem exit,,,Close the current schematic window,,1
 file.quit,command,file,Quit Xschem,Ctrl+Q,quit_xschem,,,Quit Xschem,,1
 file.im_exp.eps,command,file.im_exp,EPS Selection Export,,export_selection eps,,,Export the selection as EPS,,1
 file.im_exp.svg_sel,command,file.im_exp,SVG Selection Export,,export_selection svg,,,Export the selection as an SVG image,,1

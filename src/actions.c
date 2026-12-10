@@ -1384,7 +1384,12 @@ void ask_new_file(int in_new_window, char *filename)
     /* issue 1716 G1: an open IN PLACE (Ctrl-O, File > Open) replaces this buffer, so a live fluid
      * drag is ended first and the save prompt below asks about it -- see end_live_fluid_drag()
      * (callback.c). An open into a new window leaves this buffer, and its drag, alone. */
-    if(!(in_new_window || tclgetboolvar("open_in_new_window"))) end_live_fluid_drag();
+    /* issue 2113: ... and since that issue a move or a copy under way is GIVEN UP there
+     * (door_before_box(), callback.c): the `save file?` below has a Yes that saves */
+    if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
+      int with = 0, gave = door_before_box("Open", &with);
+      door_before_box_say(gave, with);
+    }
     /* issue 1994: inside a block the open leaves every sheet above too: asked here, where the
      * window stands, and carried out below when a file is really loaded. Asked BEFORE `save
      * file?` about the sheet on screen: that question saves at its Yes, and a Cancel at a
@@ -7988,6 +7993,17 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
  return descend_ok;
 }
 
+/* issue 2116: the one sentence of go_back()'s guard, in the Command window, and its short form,
+ * the way out first, in the status line of the window in front (xschem::field_say, issue 1970) */
+static void go_back_other_tab_say(void)
+{
+  tcleval("catch {ciw_echo {Go up: nothing was saved or dropped and no level was left, because "
+          "another tab came in front while the question was up. Go to the tab of the block and "
+          "go up again.} error}; "
+          "catch {xschem::field_say {Go to the tab of the block and go up again: nothing was "
+          "saved or dropped (Go up)}}");
+}
+
 /*
  * what:
  * 1: ask gui user confirm if schematic modified
@@ -8003,31 +8019,70 @@ void go_back(int what)
  int prev_sch_type;
  int confirm = what & 1;
  int set_title = !(what & 2);
+ int gave_up = 0;   /* issue 2113: a move (1) or a copy (2) given up, or a cut block put back (4), before the question */
+ int had_draw = 0;  /* issue 2114: a wire (5), a line (6), a rectangle (7), a polygon (8) or an
+                     * arc (9) was begun when the door was pressed */
+ int with_move = 0; /* ... and went with the move, as with Escape (the same numbers) */
+ int gave_draw = 0; /* ... or was given up when the level was left */
 
  save_ok=1;
  dbg(1,"go_back(): sch[xctx->currsch]=%s\n", xctx->sch[xctx->currsch]);
  prev_sch_type = xctx->netlist_type; /* if CAD_SYMBOL_ATTRS do not hilight_parent_pins */
  if(xctx->currsch>0)
  {
-  /* issue 1716 G1: a fluid drag still live here (Ctrl-E with Button-1 held, BackSpace or Pop during
-   * an 'm' move) is ended as its release would end it, so the prompt below asks about it -- see
-   * end_live_fluid_drag() (callback.c). Only when asking: go_back(0|2) is the scripted form, which
-   * drops the level's edits unasked. */
-  if(confirm) end_live_fluid_drag();
+  /* ISSUE 2113 -- THE WAY UP GIVES A MOVE OR A COPY UNDER WAY UP BEFORE ITS QUESTION, as a netlist
+   * and a save do (door_gives_up_in_hand(), callback.c: the block goes back where it was, no
+   * undo step is left, the title is as before the move, what was selected stays selected until
+   * the level is left). It replaces the rule of issue 1716 at this door: there a live fluid drag
+   * was put down where the pointer was and the question asked about it, and a `Yes` pressed in
+   * passing wrote the displaced block into the cell. The question below now asks only about
+   * edits made before the move; with none, no box comes. One sentence says it when the door's
+   * work is done (door_gave_up_say(), below at each way out).
+   * What the give-up leaves alone keeps the old rule (end_live_fluid_drag(), callback.c): a
+   * move's bit with nothing selected, a placement or a paste in hand (given up at the `Yes`
+   * by save_schematic_asked(), issue 2028). Only when asking: go_back(0|2) is the scripted
+   * form, which drops the level's edits unasked. */
+  if(confirm) {
+    /* issue 2114, read FIRST: the save of a `Yes` below unselects, which takes the bit of a
+     * wire, a line or a shape begun off without its teardown when something is selected */
+    had_draw = (xctx->ui_state & STARTWIRE) ? 5 : (xctx->ui_state & STARTLINE) ? 6 :
+               (xctx->ui_state & STARTRECT) ? 7 : (xctx->ui_state & STARTPOLYGON) ? 8 :
+               (xctx->ui_state & STARTARC) ? 9 : 0;
+    /* a move or a copy under way goes before the question, and a drawing begun with it
+     * (door_before_box(), callback.c: both went, the wire or line command with them) */
+    gave_up = door_before_box("Go up", &with_move);
+    if(with_move) had_draw = 0;
+  }
   /* if current sym/schematic is changed ask save before going up */
   if(xctx->modified)
   {
     if(confirm) {
       char as[PATH_MAX+100];
+      int own_n = xctx->window_number; /* issue 2116: the window the question is asked in */
       /* name the cell being left, so the user knows which level this is about */
       my_snprintf(as, S(as), "ask_save {Schematic \"%s\" has unsaved changes.\n\nSave changes to this cell before returning to the upper level?}",
                   get_cell(xctx->sch[xctx->currsch], 0));
       tcleval(as);
+      /* ISSUE 2116 -- AN ANSWER GIVEN AFTER ANOTHER TAB OR WINDOW CAME IN FRONT SAVES NOTHING,
+       * DROPS NOTHING AND LEAVES NO LEVEL. No hand gets there (the box holds the pointer and
+       * the keyboard); a script that made a tab while the box was up did, and the `Yes` then
+       * saved and went up in THAT tab's context, which stands at its top sheet: xschem ended
+       * with `free(): invalid pointer`. The number of a window is never given twice
+       * (xctx->window_number, issue 2078), so a tab closed and another made in its place is
+       * another window too. Only the current context is read. One sentence when the box was
+       * answered Yes or No (go_back_other_tab_say()); a Cancel asked for nothing. */
+      if(xctx->window_number != own_n) {
+        if(strcmp(tclresult(), "")) go_back_other_tab_say();
+        return;
+      }
       /* issue 2028: a symbol, a text or a paste still in hand is given up before this save too
        * (save_schematic_asked()); it was written into the cell put down. A move in mid-air was
-       * put down above, before the question (issue 1716), and is saved as the box showed it */
+       * given up above, before the question (issue 2113) */
       if(!strcmp(tclresult(), "yes") ) save_ok = save_schematic_asked(xctx->sch[xctx->currsch]);
-      else if(!strcmp(tclresult(), "") ) return;
+      else if(!strcmp(tclresult(), "") ) {
+        door_before_box_say(gave_up, with_move); /* issue 2113: the level stays, the move is given up */
+        return;
+      }
       /* "No": discard this level's edits -> drop its cellName~ backup, BUT ONLY IF
        * THIS SESSION WROTE IT (issue 1486). The two usually coincide -- a modified
        * buffer normally means write_backup() ran -- but not when the write was
@@ -8051,6 +8106,7 @@ void go_back(int what)
      * save_schematic() has said what was not written, why and the way out (issues 1960, 1974);
      * here the level stays as it is and one line says that the way up was not made. */
     fprintf(errfp, "go_back(): %s was not saved: not going up\n", xctx->current_name);
+    door_before_box_say(gave_up, with_move); /* issue 2113: before the line below, which then stands */
     my_snprintf(msg, S(msg), "Not going up: '%s' was not saved, and its unsaved edits are "
         "still in the window. Save it under another name (File > Save as), or go up again "
         "and answer No to drop the edits.", get_cell_w_ext(xctx->sch[xctx->currsch], 0));
@@ -8060,6 +8116,24 @@ void go_back(int what)
       tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $ciw_line note}");
     }
     return;
+  }
+  /* ISSUE 2114 -- A WIRE OR A LINE BEGUN IS GIVEN UP WHEN THE LEVEL IS LEFT. It stayed in hand
+   * across the way up (the unselect below keeps ui_state when nothing is selected) with its
+   * start point on the sheet that was left: the next click stored a wire from there on the
+   * sheet above. Given up here, when it is known that the level goes (after the question: at
+   * a Cancel, and when the save of a `Yes` does not happen, the level stays and nothing is
+   * given up here), by the teardown the
+   * other gates use (abort_wire_line_command(), callback.c: the wire or line command goes
+   * off too, nothing is stored, no undo step). Only at the door a hand uses (confirm): a
+   * script's trip up and down again (go_back(0|2)) comes back to the sheet the wire was
+   * begun on. A rectangle, a polygon, an arc or a circle begun goes the same way, by the
+   * shapes' own teardown (abort_shape_draw(): a polygon is dropped, not closed and stored).
+   * had_draw was read before the question: the drawing was in hand then and the level goes
+   * now, so it is given up whatever the save's unselect left of its bits, and the teardown
+   * takes the command mode off. A zoom box being dragged is no drawing and is as before. */
+  if(had_draw) {
+    if(had_draw <= 6) abort_wire_line_command(); else abort_shape_draw();
+    gave_draw = had_draw;
   }
   unselect_all(1);
   if(!tclgetboolvar("keep_symbols")) remove_symbols();
@@ -8187,6 +8261,10 @@ void go_back(int what)
    * doc/claude/code_analysis/action_log_coverage_audit_and_core_selflog_refactor.md */
   if(what == 1) log_action("xschem go_back");
   else log_action("xschem go_back %d", what);
+  /* issues 2113, 2114: what the way up gave up, said now that the sheet above is shown, so
+   * that it is what stands in the status line; the Command window once */
+  door_before_box_say(gave_up, with_move);
+  door_gave_up_say(gave_draw, "it was begun on the sheet below");
 
   dbg(1, "go_back(): current path: %s\n", xctx->sch_path[xctx->currsch]);
  }
@@ -8196,7 +8274,10 @@ void clear_schematic(int cancel, int symbol)
 {
       int above = 0; /* issue 1994: answers about the edited sheets above are held */
       if(cancel == 1) {
-        end_live_fluid_drag(); /* issue 1716 G1: Ctrl-N / Ctrl-Shift-N mid-drag ask -- see end_live_fluid_drag() (callback.c) */
+        /* issue 2113: the `save file?` below has a Yes that saves: a move or a copy under way is
+         * given up before it (door_before_box(), callback.c; it was put down, issue 1716 G1) */
+        int with = 0, gave = door_before_box("Clear", &with);
+        door_before_box_say(gave, with);
         /* issue 1994: inside a block, at a hand's door, the edited sheets above are asked
          * about first (clear_asks_above()), then the sheet on screen; nothing is saved,
          * cleared or removed before the last answer */

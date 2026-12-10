@@ -182,7 +182,8 @@ first (it's built only there).
   that the netlist then keeps the selection too (issue 1923); and by `save_schematic_asked()`
   (actions.c), which is `save_schematic()` for the saves a person asks for: `save()` when it is
   neither asked a question nor `fast`, `saveas()`, the save `Make symbol` makes first, and the
-  `Yes` of the way up in `go_back()` (after `end_live_fluid_drag()` has put a live drag down). There
+  `Yes` of the way up in `go_back()` (a move under way was given up before the question there,
+  issue 2113 below). There
   a placement and a paste in hand are given up as well (`all` != 0: issue 0358's door).
   `door_gave_up_say()` says one sentence when the door's work is done. So ABORT is now reached
   from a third family of doors, in mid-move, with or without the pointer moved.
@@ -207,17 +208,83 @@ first (it's built only there).
   same crash. A placement or a paste in hand at the trip is left to the trip, as before (it
   drops it; a block that was cut comes back where it was cut from). NOT changed:
   `save_schematic()` itself, `xschem save fast` and the autosave write (they leave a thing in
-  hand out and in hand: issues 1956, 1962, 2005); the way up, which puts a live fluid drag down
-  and asks (`end_live_fluid_drag()`, issue 1716); a wire, a line or a shape being drawn (nothing
+  hand out and in hand: issues 1956, 1962, 2005); a wire, a line or a shape being drawn (nothing
   of it is on the sheet); a save on a sheet with no unsaved edit, which writes nothing and
   leaves the move under way. Rows: `tests/headless/test_netlist_or_save_gives_up_a_move_2028.tcl`.
+- **Every door whose box can save gives a move under way up before its question (issue 2113);
+  the way up gives a wire, a line or a shape begun up when the level is left (issue 2114).**
+  From issue 1716 to issue 2113 these doors ENDED a live fluid drag as its release would
+  (`end_live_fluid_drag()`: the block put down where the pointer was, the question then asked
+  about it, and a `Yes` wrote the displaced block into the cell). Now they call
+  `door_before_box()` (callback.c: the one function of every such door: the way up, the verb
+  of `hierarchy_ask`, the open and the clear in place, the embedded way down, and before
+  their `xschem exit` the tab menu's close and File > `Close schematic`; a typed `xschem exit`
+  keeps the old rule). It is `door_gives_up_move()` and, after a move or a copy was given up,
+  the teardown of a wire or a line begun with it (the command goes off, as at Escape).
+  **A shape begun is dropped BEFORE the move is aborted**: `door_gives_up_in_hand()` calls
+  `abort_shape_draw()` first, because `abort_operation()` runs `new_polygon(END)` ahead of
+  its move arm, which stores the polygon with a `push_undo()` of the sheet in mid-move, and
+  the block was then not back (Escape on the canvas still does that: open).
+  `door_gives_up_move()` is `door_gives_up_in_hand(what, 0)`, i.e.
+  `abort_operation(0)` and so `move_objects(ABORT)` / `copy_objects(ABORT)` for a move or a
+  copy with something selected, and only when that gave nothing up `end_live_fluid_drag()` (a
+  move's bit with nothing selected, a placement or a paste in hand: a no-op unless a dirty
+  fluid stretch is still live). The question asks only about edits made before the move; with
+  none, no box comes. The doors: `go_back(confirm)` (actions.c); every question of
+  `hierarchy_ask` and its two callers that look before it asks, `close_without_a_word` and
+  `main_window_close` (xschem.tcl: Quit, Ctrl-q, the main window's close button on either
+  road, Ctrl-w; `xschem give_up_under_way door`); `ask_new_file()` in place and
+  `clear_schematic(cancel)` (their `save file?`); the embedded arm of `descend_symbol()`
+  (save.c). So ABORT is now reached from a fourth family of doors, again with the button
+  possibly still held (Ctrl-e, Ctrl-q or Ctrl-w in mid-drag): the release that follows finds
+  no move. NOT changed, and still on the rule of issue 1716 (`end_live_fluid_drag()`), because
+  their box cannot save or they ask nothing: `xschem exit` without `force` (File > `Close
+  schematic`, the tab menu's `Close tab`), `destroy_window()` / `destroy_tab()` and the closing
+  of the other tabs and windows at a Quit, `descend_schematic()` and the plain arm of
+  `descend_symbol()`; and a script's way up (`go_back(0|2)`), which asks and gives up nothing.
+  A paste in hand (also a block that was CUT and taken up again) is left to the door, as
+  before: the `Yes` gives it up at its save (issue 2028; the user's answer on its Open 6).
+  A wire, a line, a rectangle, a polygon or an arc begun stayed in hand across the way up
+  (`go_back()` ends in an unselect that keeps `ui_state` when nothing is selected) with its
+  start point on the sheet that was left: the next click stored a wire from there on the
+  sheet above. `go_back(confirm)` reads what is begun FIRST (the give-up of a move takes the
+  bit with it, as Escape does, and the save of a `Yes` unselects), and right before its
+  `unselect_all(1)`, i.e. AFTER the question, calls `abort_wire_line_command()` or
+  `abort_shape_draw()` (the gates' teardowns: rubber erased, the bit and the command mode off,
+  nothing stored, no undo step; a polygon is dropped, not closed): at a Cancel, and when the
+  save of a `Yes` does not happen, the level stays and nothing is given up there. With a move also under way both go before the
+  question and one sentence names both. `go_back()` also notes the number of its window
+  before the question and leaves nothing when another window is current after it (issue
+  2116: a script made a tab while the box was up; the `Yes` then ran in that tab's context
+  at its top sheet and `xctx->currsch` went below 0). `door_gave_up_say()` says each give-up
+  once (kinds 5 to 9 are the wire, the line and the three shapes; a new kind goes at the end
+  of its table), `door_before_box_say()` the move's and the pair's.
+  **A move and a copy start their count of live steps at their own start**: `move_objects(START)`
+  and `copy_objects(START)` set `x2`, `y2` to the start point. END cleared them and ABORT did
+  not, so after any give-up the next move's first step was missed when the pointer went
+  straight to the place of the last one (the no-motion test at the head of RUBBER). The two
+  scripted seams (`xschem move_objects start`, the wire label's form) already seeded them.
+  Rows: `tests/headless/test_move_given_up_at_quit_and_way_up_2113.tcl`,
+  `test_wire_or_line_begun_given_up_at_way_up_2114.tcl`,
+  `test_way_up_answered_after_another_tab_2116.tcl`; bands O, V and K of
+  `test_drag_abort_backup_1716.tcl` hold both rules side by side.
 - **A line and a shape follow the wire's rule (issue 2045).** `new_line()` notes its run in the
   SAME fields (`line_run_note()`, actions.c: each first click starts the note afresh, and
   `xctx->wire_run_what` says whose note it is), so `wire_run_step()` steps a run of line pieces
-  too: it asks which of `STARTWIRE` and `STARTLINE` is set. BOTH can be set: `w` pressed with
-  a line begun does not give the line up, and Shift-L with a wire begun leaves the wire's bit
-  (older; the clicks go to the command pressed last). The run is then the one that clicked
-  last, so a wire run is still stepped with a stale line bit beside it (rows X9, X10).
+  too: it asks which of `STARTWIRE` and `STARTLINE` is set. Until issue 2115 BOTH could be set:
+  `w` pressed with a line begun did not give the line up, and Shift-L with a wire begun left
+  the wire's bit (the clicks went to the command pressed last, and both hung on the pointer).
+  Now every arm of the wire command (`w`, the snap wire's keys, the context menu's
+  `Insert wire`, `xschem wire`, `xschem wire gui`, `xschem snap_wire`) and of the line command
+  (the `l` fallback, the context menu's `Insert line`, `xschem line`, `xschem line gui`, which
+  is Shift-L) calls `leave_other_draw_for()` (callback.c) beside `leave_shape_draw_for()`: a
+  draw of the OTHER kind that is begun goes through `abort_wire_line_command()` and one held
+  sentence names it (`Wire: in-progress line abandoned`). Every gate names what went since
+  then: `leave_wire_draw_for()` and the Descend pick's sentence ask `wire_line_is_line()`
+  (scheduler.c) BEFORE `abort_wire_line_command()` and say `line` or `wire`. A command pressed with its own
+  kind begun (the next piece of the run) is not touched, and a command of the other kind
+  that only waits for its click is replaced by the arm, as before. A new arm of either
+  command needs the call (rows X9, X10; `tests/headless/test_wire_and_line_give_each_other_up_2115.tcl`).
   `undo_gives_up_wire_or_waiting()` takes `STARTLINE` and a waiting `MENUSTARTLINE` as a wire.
   A rectangle, a polygon, an arc, a circle or a zoom box begun (or its command waiting for the
   first click) is given up by the gate the `undo` arm always called (`leave_shape_draw_for()`,
@@ -227,8 +294,10 @@ first (it's built only there).
   in-progress line abandoned` on the status line, as a shape says its word; a wire says none.
   Rows: `tests/headless/test_u_gives_up_a_line_or_a_shape_2045.tcl`.
 - **The run's note does not outlive the list it was taken on (join of issues 2007, 2045 with
-  2047).** A wire or a line begun in a block stays in hand across the way up (`go_back()`
-  ends in an unselect that keeps `ui_state` when nothing is selected). The note compares only
+  2047).** A wire or a line begun in a block stayed in hand across the way up (`go_back()`
+  ends in an unselect that keeps `ui_state` when nothing is selected); since issue 2114 the
+  way up a hand makes gives it up (above), and it still crosses a script's way up
+  (`go_back(0|2)`). The note compares only
   the two numbers `wire_run_cur`/`wire_run_head`, and the list that `undo_park_back()`
   (save.c) gives back to the sheet above can read the same two: `wire_run_step()` then popped
   a step of the sheet above as a piece of the run below. `undo_park_back()` starts the note
@@ -266,7 +335,8 @@ first (it's built only there).
   reached from a load and from that save; a wire begun
   (`STARTWIRE`) no longer survives into another sheet, nor does a selection rectangle being
   dragged (`STARTSELECT`). The ways down and up, a new tab and a new window do not call it
-  themselves; the way down into an embedded symbol reaches it through `save()` when its
+  themselves (the way up has lines of its own for a move, a copy, a wire, a line and a
+  shape: issues 2113 and 2114 above); the way down into an embedded symbol reaches it through `save()` when its
   `save file?` is answered `Yes`. Rows: `tests/headless/test_in_hand_given_up_when_sheet_replaced_1996.tcl`.
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
   `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.

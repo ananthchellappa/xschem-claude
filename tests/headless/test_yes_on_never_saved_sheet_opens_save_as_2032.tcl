@@ -698,9 +698,13 @@ group J {
     g_move
     set ::ANS yes ; set ::FORM [file join $DEST j4.sch]
     set a [hierarchy_ask close]
-    check "J4 THE CLOSE'S QUESTION WITH A MOVE UNDER WAY, Yes: given up before the form; the file holds the sheet as drawn; the answer is `saved`; and it is said" \
+    # (issue 2113: the close's questions give a move up BEFORE their box, as Quit's do in J5;
+    # the sentence is said then, before any file is written, so it has no word about a file.
+    # Before that issue the save of the Yes gave it up and said `...: the file is saved from
+    # the sheet as drawn`.)
+    check "J4 THE CLOSE'S QUESTION WITH A MOVE UNDER WAY, Yes: given up before the box and so before the form; the file holds the sheet as drawn; the answer is `saved`; and it is said, once" \
         [list $::FORMHAND [jfile $::FORM] [expr {$a ne {cancel} && [dict get $a 0] eq {saved}}] [expr {[jsheet] eq $s0}] [jline] [jtold]] \
-        [list 0 {{{300 200}} 1} 1 1 $SAID(move) 1]
+        [list 0 {{{300 200}} 1} 1 1 {Move given up, as Escape does} 1]
     xschem set_modify 0
 
     set s0 [jnever]

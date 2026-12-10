@@ -18046,6 +18046,11 @@ proc tab_ctx_cmd {tab_but what} {
       set old [xschem get current_win_path]
       set ntabs [xschem get ntabs]
       xschem new_schematic switch $win_path {} 0 ;# no draw
+      # issue 2113: a move or a copy under way in that tab is given up before the box, as
+      # Ctrl-w gives it up in the same tab (it was put down and asked about). At the hand's
+      # two doors only (here and File > `Close schematic`, actions.csv): `xschem exit` typed
+      # or run by a script keeps the rule of issue 1716
+      catch {xschem give_up_under_way door}
       set remaining_tabs [xschem exit]
       if { $old != $win_path || $remaining_tabs == $ntabs} {
         # don't switch if we were on the tab that has been closed.
@@ -20215,6 +20220,14 @@ proc hierarchy_ask {action {old {}}} {
   # keyboard 'm' move) reach here with a fluid drag LIVE, whose shapes are committed on screen
   # while the sheet still reads clean. End it as its release would, so the prompts below ask about
   # it (end_live_fluid_drag() in src/callback.c).
+  # Issue 2113: AT EVERY DOOR THAT ASKS HERE (File > Quit Xschem, Ctrl-q, the main window's close
+  # button, Ctrl-w; an open or a clear inside a block) A MOVE OR A COPY UNDER WAY IS GIVEN UP
+  # FIRST, as a netlist and a save give it up (`xschem give_up_under_way door`: the block goes
+  # back where it was, no undo step, the title as before the move, one sentence in the status
+  # line and the Command window). The questions below then ask only about edits made before
+  # the move; with none, no box comes. What that leaves alone (a move's bit with nothing
+  # selected, a placement or a paste in hand) keeps the rule of issue 1716 below.
+  catch {xschem give_up_under_way door}
   xschem end_live_drag
   set ::hierarchy_asked 0
   set verb [lindex [hierarchy_door_words $action] 0]
@@ -20681,8 +20694,10 @@ proc load_refused_say {door f} {
 # the tab went up and came down again, the tab that held the edit is gone, the block itself
 # was edited.
 proc close_without_a_word {} {
-  # a drag that is live is ended first, as the close's questions end it (hierarchy_ask, issue
-  # 1716): what it committed marks the sheet, and a marked sheet is asked about
+  # issue 2113: a move or a copy under way is given up first, as the close's questions give it
+  # up (hierarchy_ask); a drag that is still live after that is ended (issue 1716): what it
+  # committed marks the sheet, and a marked sheet is asked about
+  catch {xschem give_up_under_way door}
   catch {xschem end_live_drag}
   # a window inside a walk of the hierarchy is not closed (the engine refuses, issue 1924):
   # nothing is let go for a close that will not happen
@@ -20875,7 +20890,8 @@ proc main_window_close {} {
     } else {
       # a tab with nothing unsaved is closed directly, as before: Ctrl-w's road walks the tab up
       # to its top sheet first, and a sheet above that cannot be read then raised an alert
-      xschem end_live_drag ;# a drag under way is ended first, so that its edit counts (hierarchy_ask)
+      catch {xschem give_up_under_way door} ;# issue 2113: a move under way is given up first, whichever road the button takes
+      xschem end_live_drag ;# a drag still live is ended, so that its edit counts (hierarchy_ask)
       if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window } else { xschem exit closewindow }
     }
   }

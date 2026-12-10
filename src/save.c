@@ -12371,7 +12371,12 @@ int descend_symbol(void)
      * declared: for an embedded symbol the save prompt below must see them, otherwise the ~ the
      * go_back adopts must hold them. The embedded case ends it before its prompt; every other one
      * after the missing-symbol refusal, which leaves the drag live, as before. */
-    if((xctx->inst[n].ptr+ xctx->sym)->flags & EMBEDDED || xctx->inst[n].embed) end_live_fluid_drag();
+    /* issue 2113: the embedded arm asks `save file?`, whose Yes saves: a move or a copy under way
+     * is given up before it (door_before_box(), callback.c), and the sentence is said */
+    if((xctx->inst[n].ptr+ xctx->sym)->flags & EMBEDDED || xctx->inst[n].embed) {
+      int with = 0, gave = door_before_box("Descend", &with);
+      door_before_box_say(gave, with);
+    }
     if(((xctx->inst[n].ptr+ xctx->sym)->flags & EMBEDDED || xctx->inst[n].embed) &&
        xctx->modified) {
       int ret = save(1, 1);

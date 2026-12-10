@@ -1,0 +1,360 @@
+--- a/src/callback.c
++++ b/src/callback.c
+@@ -1506,13 +1506,51 @@
+   return gave;
+ }
+ 
+-/* issue 2113: the ONE function a door of the way up and of hierarchy_ask calls before its box
+- * (go_back(), actions.c; `xschem give_up_under_way door`). Today it is door_gives_up_move().
+- * A block that was CUT and taken up again and is still in hand is NOT put back here: the
+- * user chose, for a save, that such a block is saved as cut with the sentence that names the
+- * way back (issue 2028, Open 6), and these doors' `Yes` is that save. */
++/* ISSUE 2113 -- A BLOCK THAT WAS CUT AND TAKEN UP AGAIN, IN HAND AT A DOOR THAT CAN END THE
++ * SESSION OR LEAVE THE SHEET, IS PUT BACK WHERE IT WAS CUT FROM. Such a paste is given up by
++ * the save of the door's `Yes` (issue 2028) and the file was then saved WITHOUT the block, which
++ * lives nowhere but in the clipboard; at Quit the sentence that says so was in a window that
++ * was gone. The block is put back by taking the CUT back (one undo step), never by placing what
++ * hangs on the pointer, and only where it is sure that this is the cut's own step:
++ *   the paste in hand is the cut of this very sheet in this window (xctx->merge_is_cut:
++ *     merge_file() asked clipboard_holds_this_cut(), save.c);
++ *   the paste's own push is the one thing that happened to the undo list since Ctrl-v
++ *     (undo_gesture_holds()), and it stands right on the place the list had after the cut
++ *     (xctx->cut_undo_cur): nothing was edited, undone, loaded or left between the two;
++ *   undo is on.
++ * Then the paste is given up as Escape gives it up (abort_pending_merge(): its step goes with
++ * it) and one step is popped: the sheet is the one of before the cut, Shift-u gives the cut
++ * again, and the list is otherwise as before the cut. A sheet that was clean before the cut
++ * (xctx->cut_pre_modified, noted at the cut) is clean again and the autosave file this window
++ * wrote for the cut goes, as abort_pending_merge() does for a paste on a clean sheet.
++ * Anywhere else (a block cut in another tab or another xschem, an edit between, undo off) 0
++ * is answered and nothing is touched: the door does what it did. Answers 1 when the block is
++ * back. Called by door_before_box() only. */
++static int door_takes_cut_back(void)
++{
++  int clean;
++
++  if(!xctx || xctx->gate_bypass) return 0;
++  if(!(xctx->ui_state & STARTMERGE) || !xctx->merge_is_cut) return 0;
++  if(xctx->no_undo || xctx->cut_undo_cur < 0) return 0;
++  if(!undo_gesture_holds(GEST_UNDO_PASTE) || xctx->gest_undo_cur != xctx->cut_undo_cur) return 0;
++  clean = !xctx->cut_pre_modified;
++  if(!abort_pending_merge()) return 0;
++  if(xctx->cur_undo_ptr != xctx->cut_undo_cur) return 0; /* the paste's step did not go: leave the list */
++  xctx->pop_undo(0, 1);
++  if(clean) {
++    set_modify(0);
++    remove_backup_if_owned();
++  }
++  return 1;
++}
++
++/* issue 2113: the two together, for the doors where the session can end or the sheet is left
++ * (the way up; Quit, the close button and Ctrl-w through `xschem give_up_under_way door`).
++ * Answers 4 when a cut block was put back, else door_gives_up_move()'s answer. */
+ int door_before_box(const char *what)
+ {
++  if(door_takes_cut_back()) return 4;
+   return door_gives_up_move(what);
+ }
+ 
+@@ -1525,7 +1563,9 @@
+   char msg[200];
+ 
+   if(!xctx) return;
+-  if((gave == 1 || gave == 2) && draw >= 5 && draw <= 9) {
++  if(gave == 4) {
++    door_gave_up_say(4, "the block you cut is back where it was");
++  } else if((gave == 1 || gave == 2) && draw >= 5 && draw <= 9) {
+     my_snprintf(msg, S(msg), "%s and %s given up, as Escape does", gave == 1 ? "Move" : "Copy", low[draw]);
+     statusmsg_hold(msg, 1);
+     tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+--- a/src/save.c
++++ b/src/save.c
+@@ -12497,6 +12497,10 @@
+    name = sel_file;
+  else /* what=2 */
+    name = clip_file;
++ /* issue 2113: the sheet's flag before a cut (the clipboard is written first, the delete
++  * follows): read back when the cut is taken back at a door (door_takes_cut_back(),
++  * callback.c). A copy writes it too, and writes the clipboard, so that no cut is noted. */
++ if(what == 2) xctx->cut_pre_modified = xctx->modified;
+ 
+  if(!(fd=fopen(name,"w")))
+  {
+--- a/src/xschem.h
++++ b/src/xschem.h
+@@ -2244,6 +2244,8 @@
+                            * while it hangs, as every paste was before that issue, because a cut
+                            * block lives nowhere else. Read by abort_pending_merge() (callback.c). */
+   int cut_noted;          /* ISSUE 2005: the note a cut takes of the clipboard it wrote (clipboard_cut_note()) */
++  int cut_pre_modified;   /* ISSUE 2113: the sheet's flag before that cut (save_selection(), save.c;
++                           * door_takes_cut_back(), callback.c) */
+   unsigned int cut_serial;
+   int cut_undo_cur;       /* ...and where the undo list stood right after the cut's step: below it, `u`
+                            * has taken the cut back and a paste is a copy; -1 = not known (the list
+@@ -3669,7 +3671,7 @@
+ extern int door_gives_up_in_hand(const char *what, int all);
+ extern int leave_other_draw_for(const char *what, int line); /* issue 2115: the wire and the line command give each other up (callback.c) */
+ extern int door_gives_up_move(const char *what);  /* issue 2113: a move or a copy is given up before a door's box (callback.c) */
+-extern int door_before_box(const char *what);     /* issue 2113: what the way up and hierarchy_ask call before their box */
++extern int door_before_box(const char *what);     /* issue 2113: ... and a cut block still in hand is put back first */
+ extern void door_before_box_say(int gave, int draw);
+ extern void door_gave_up_say(int gave, const char *how);
+ extern int door_in_hand_left(int all);
+--- a/src/startup_quiz_bank.tcl
++++ b/src/startup_quiz_bank.tcl
+@@ -5809,6 +5809,23 @@
+          && [P_body ::hierarchy_ask {catch {xschem give_up_under_way door}}]
+          && [P_has src/callback.c {%s given up, as Escape does}]}
+ }
++startup_quiz::add cut-block-in-hand-at-quit {
++  type mc  kind howto  topic {Something in hand}
++  q   {You cut a block and paste it at once: it hangs on the pointer. Before you put it down
++       you press File > Quit Xschem and answer Yes. Where is the block in the saved file?}
++  a   {{Where it was cut from: Quit takes the cut back before its box}
++       {Nowhere: the file is saved without it}
++       {Where the pointer was when you pressed Quit}}
++  ok  0
++  why {A block you cut lives only in the clipboard. With it still on the pointer, Quit, the
++       close button, Ctrl-w and the way up put it back where it was cut from by taking the cut
++       back, and say "Paste given up, as Escape does: the block you cut is back where it was".
++       Shift-u gives the cut again. It is done only when the cut was the last edit on this
++       sheet; a pasted copy stays on the pointer.}
++  proof {[P_has src/callback.c {static int door_takes_cut_back(void)}]
++         && [P_has src/callback.c {door_gave_up_say(4, "the block you cut is back where it was");}]
++         && [P_has src/save.c {if(what == 2) xctx->cut_pre_modified = xctx->modified;}]}
++}
+ startup_quiz::add wire-begun-at-the-way-up {
+   type mc  kind howto  topic {Something in hand}
+   q   {One level down in a block you press w and click once: a wire hangs on the pointer.
+--- a/src/scheduler.c
++++ b/src/scheduler.c
+@@ -7461,8 +7461,9 @@
+      *     `save`); <saved> 0 when the save did not happen, 2 when nothing was to write
+      *     (the sentence then says only that the checks read the sheet as drawn).
+      *   door: for the questions of a close, a Quit, an open or a clear (issue 2113): a move
+-     *     or a copy is given up; what that leaves alone keeps the rule of issue 1716 (a live
+-     *     drag is ended as its release would). The sentence is said.
++     *     or a copy is given up; a block that was cut on this sheet and is still in hand is
++     *     put back by taking the cut back (answer 4) when that is sure; else a live drag is
++     *     ended as its release would (issue 1716). The sentence is said.
+      *   Returns 1 for a move, 2 for a copy, 3 for a placement, 4 for a paste, 0 when
+      *   none was under way, -1 when one is under way and could not be given up (a
+      *   move with nothing selected): the caller then leaves the sheet alone. */
+--- a/src/xschem.tcl
++++ b/src/xschem.tcl
+@@ -20147,9 +20147,10 @@
+   # button, Ctrl-w; an open or a clear inside a block) A MOVE OR A COPY UNDER WAY IS GIVEN UP
+   # FIRST, as a netlist and a save give it up (`xschem give_up_under_way door`: the block goes
+   # back where it was, no undo step, the title as before the move, one sentence in the status
+-  # line and the Command window). The questions below then ask only about edits made before
+-  # the move; with none, no box comes. What that leaves alone (a move's bit with nothing
+-  # selected, a placement or a paste in hand) keeps the rule of issue 1716 below.
++  # line and the Command window), and a block that was cut on this sheet and is still on the
++  # pointer is put back where it was cut from. The questions below then ask only about edits
++  # made before; with none, no box comes. What that leaves alone (a move's bit with nothing
++  # selected, a placement or another paste in hand) keeps the rule of issue 1716 below.
+   catch {xschem give_up_under_way door}
+   xschem end_live_drag
+   set ::hierarchy_asked 0
+--- a/tests/headless/test_move_given_up_at_quit_and_way_up_2113.tcl
++++ b/tests/headless/test_move_given_up_at_quit_and_way_up_2113.tcl
+@@ -25,11 +25,13 @@
+ #   C*  the memory undo, and fluid editing off (a plain move), at Quit and at the way up
+ #   X*  the autosave off; Quit pressed twice
+ #   W*  Ctrl-w and the close button with another tab open: the same rule
++#   P*  a block that was cut and taken up again, still on the pointer at Quit, at the way up
++#       and at Ctrl-w: it is put back where it was cut from (the cut is taken back), with both
++#       undo kinds; where that is not sure (an edit between, a copy, undo off, a block cut in
++#       another tab) nothing changes
+ #   F*  a move's first live step at the place where the last move was given up
+-#   K*  what is as before: a symbol in hand at the way up and a block that was cut and taken
+-#       up again at Quit (both left in hand at a Cancel; at Yes the save gives the cut block
+-#       up, issue 2028: the user's own answer there). A script's way up (`xschem go_back 2`)
+-#       in mid-drag is row O13 of test_drag_abort_backup_1716.
++#   K*  what is as before: a symbol in hand at the way up (left in hand at a Cancel). A
++#       script's way up (`xschem go_back 2`) in mid-drag is row O13 of test_drag_abort_backup_1716.
+ #   L*  the session log (with --logdir): the way up with a move in hand writes its own line and
+ #       no line of a move; the lines a session wrote, given again on the bench as saved, end
+ #       on the session's level, sheet and file
+@@ -377,6 +379,148 @@
+     }
+ }
+ 
++# A BLOCK THAT WAS CUT AND TAKEN UP AGAIN, STILL ON THE POINTER AT A DOOR: it is put back where it
++# was cut from, by taking the cut back, where that is sure (door_takes_cut_back(), src/callback.c)
++set SENT(cut) {Paste given up, as Escape does: the block you cut is back where it was}
++proc g_cutpaste {} { clickat 350 0 ; key 120 4 ; key 118 4 ; hover 380 60 }
++proc rd_infile {f} {
++    if {![regexp -line {^C \{devices/res(?:\.sym)?\} (\S+) (\S+) \S+ \S+ \{name=RD } [rbin $f] -> x y]} { return NORD }
++    return [list $x $y]
++}
++group P {
++    foreach undo {disk memory} {
++        set ::CFG_UNDO $undo
++        begin_case
++        cfg_apply
++        edit
++        xschem backup write
++        set s0 [sheet] ; set w0 [xschem get wires]
++        g_cutpaste
++        set was [list [bit 256] [has RD]]
++        set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
++        d_quit
++        check "P-$undo-1 an edit, RD cut and taken up again (it hangs on the pointer), File > Quit Xschem, Cancel: one box; nothing is in hand and RD is back where it was cut from, the sheet the one of before the cut; the sentence once" \
++            [list $was $::ASKED [bit 256] [at_of RD] [expr {[sheet] eq $s0}] [xschem get modified] [line] [told]] [list {1 1} 1 0 {350 0} 1 1 $::SENT(cut) 1]
++        set walk {}
++        Ukey ; lappend walk [list [has RD] [xschem get wires]]
++        ukey ; lappend walk [list [has RD] [xschem get wires]]
++        ukey ; lappend walk [list [has RD] [xschem get wires]]
++        ukey ; lappend walk [list [has RD] [xschem get wires]]
++        Ukey ; lappend walk [list [has RD] [xschem get wires]]
++        check "P-$undo-2 then Shift-u, `u`, `u`, `u`, Shift-u: the cut again, RD back, the edit taken back, nothing, the edit again: the list is the one of before the cut, with the cut to make again" \
++            $walk [list [list 0 $w0] [list 1 $w0] [list 1 [expr {$w0 - 1}]] [list 1 [expr {$w0 - 1}]] [list 1 $w0]]
++        xschem unselect_all ; xschem set_modify 0
++        begin_case
++        cfg_apply
++        edit
++        g_cutpaste
++        set ::ANSWER yes ; set ::CIW {} ; set ::QC {}
++        d_quit
++        check "P-$undo-3 the same, Yes: the file on disk holds RD at its place and the edit; Quit goes on to its closing; the sentence once" \
++            [list $::ASKED [rd_infile $::TB] [infile_n $::TB] [llength $::QC] [told {Paste given up*}] [lindex $::CIW [lsearch -glob $::CIW {Paste given up*}]]] [list 1 {350 0} 4 1 1 $::SENT(cut)]
++        xschem unselect_all
++        put_back $::TB $::TB0
++        xschem set_modify 0
++        begin_case
++        cfg_apply
++        g_cutpaste
++        set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
++        d_quit
++        check "P-$undo-4 no edit before the cut, RD cut and taken up again, File > Quit Xschem: no box; RD is back, the sheet is clean and no autosave file is left; Quit goes on to its closing" \
++            [list $::ASKED [at_of RD] [bit 256] [titled] [llength $::QC] [told]] {0 {350 0} 0 {0 0} 1 1}
++        xschem unselect_all
++    }
++    set ::CFG_UNDO disk
++    cfg_apply
++    # the way up and Ctrl-w: the same
++    begin_case
++    down x1
++    xschem zoom_full ; update idletasks
++    edit
++    set s0 [sheet]
++    clickat 100 0 ; key 120 4 ; key 118 4 ; hover 160 60
++    set was [list [bit 256]]
++    set ::ANSWER {} ; set ::CIW {}
++    d_up
++    check "P5 in the block, an edit, R1 cut and taken up again, the way up, Cancel: one box; R1 is back where it was cut from, the sheet the one of before the cut, the sentence once" \
++        [list $was $::ASKED [at] [bit 256] [at_of R1] [expr {[sheet] eq $s0}] [line] [told]] [list 1 1 {1 blk.sch} 0 {100 0} 1 $::SENT(cut) 1]
++    xschem unselect_all ; xschem set_modify 0
++    begin_case
++    edit
++    set s0 [sheet]
++    g_cutpaste
++    set ::ANSWER {} ; set ::CIW {}
++    set r [hierarchy_ask close]
++    check "P6 an edit, RD cut and taken up again, the questions of Ctrl-w, Cancel: RD is back, the sentence once" \
++        [list $r $::ASKED [bit 256] [at_of RD] [expr {[sheet] eq $s0}] [told]] {cancel 1 0 {350 0} 1 1}
++    xschem unselect_all ; xschem set_modify 0
++    # WHERE IT IS NOT SURE NOTHING CHANGES: an edit made between the cut and the paste
++    begin_case
++    clickat 350 0 ; key 120 4
++    edit
++    key 118 4 ; hover 380 60
++    set was [bit 256]
++    set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
++    d_quit
++    check "P7 (as before) RD cut, THEN an edit, then the paste, File > Quit Xschem, Cancel: one box; the paste is still in hand and nothing is said: the cut is not the last step" \
++        [list $was $::ASKED [bit 256] [told]] {1 1 1 0}
++    hover 350 0 ; clickat 350 0
++    xschem unselect_all ; xschem set_modify 0
++    # a paste of a COPY is no cut
++    begin_case
++    edit
++    clickat 350 0 ; key 99 4 ; key 118 4 ; hover 380 60
++    set was [bit 256]
++    set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
++    d_quit
++    check "P8 (as before) RD copied and pasted, the copy in hand, File > Quit Xschem, Cancel: one box; the copy is still in hand and nothing is said" \
++        [list $was $::ASKED [bit 256] [has RD] [told]] {1 1 1 1 0}
++    esc
++    xschem unselect_all ; xschem set_modify 0
++    # undo off: nothing can be taken back
++    begin_case
++    edit
++    xschem set no_undo 1
++    g_cutpaste
++    set was [bit 256]
++    set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
++    d_quit
++    check "P9 (as before) undo off, RD cut and taken up again, File > Quit Xschem, Cancel: one box; the block is still in hand and nothing is said" \
++        [list $was $::ASKED [bit 256] [told]] {1 1 1 0}
++    hover 350 0 ; clickat 350 0
++    xschem set no_undo 0
++    xschem unselect_all ; xschem set_modify 0
++    # the block cut in ANOTHER tab is no cut of this sheet
++    if {!$GUI} {
++        puts "skip: P10 a block cut in another tab -- a tab needs a window: the row runs with a display"
++    } else {
++        set tabs0 $::tabbed_interface
++        set ::tabbed_interface 1
++        setup_tabbed_interface ; update
++        begin_case
++        .tabs.add invoke ; update
++        set t2 [xschem get current_win_path]
++        xschem load [file join $::scratch blk.sch] ; update
++        user_settings ; xschem zoom_full ; update idletasks
++        clickat 100 0 ; key 120 4
++        xschem set_modify 0
++        xschem new_schematic switch .drw ; update
++        edit
++        key 118 4 ; hover 380 60
++        set was [bit 256]
++        set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
++        d_quit
++        check "P10 (as before) a block cut in ANOTHER tab and pasted here, in hand at File > Quit Xschem, Cancel: it is still in hand and nothing is said" \
++            [list $was [bit 256] [told]] {1 1 0}
++        esc
++        xschem unselect_all ; xschem set_modify 0
++        catch {xschem new_schematic switch $t2} ; update
++        catch {xschem set_modify 0 ; xschem new_schematic destroy $t2 {}} ; update
++        catch {xschem new_schematic switch .drw} ; update
++        set ::tabbed_interface $tabs0
++    }
++}
++
+ # A MOVE'S FIRST LIVE STEP AT THE PLACE WHERE THE LAST MOVE WAS GIVEN UP (move_objects(START)
+ # starts the step count at the move's own start; the pointer goes STRAIGHT there: one motion)
+ group F {
+@@ -431,31 +575,6 @@
+         [list $was $::ASKED [at] [bit 8192] [expr {[xschem get instances] - $n0}] [told]] {1 1 {1 blk.sch} 1 1 0}
+     esc
+     xschem unselect_all ; xschem set_modify 0
+-    # a block that was CUT and taken up again, in hand at Quit, Cancel: left in hand
+-    begin_case
+-    edit
+-    clickat 350 0 ; key 120 4 ; key 118 4 ; hover 380 60
+-    set was [list [bit 256] [has RD]]
+-    set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
+-    d_quit
+-    check "K3 (as before) RD cut and taken up again, in hand at File > Quit Xschem, Cancel: one box; it is still in hand, nothing is said" \
+-        [list $was $::ASKED [bit 256] [has RD] [told]] {{1 1} 1 1 1 0}
+-    hover 350 0 ; clickat 350 0
+-    xschem unselect_all ; xschem set_modify 0
+-    # ... and Yes: the save gives the paste up (issue 2028; the user's answer on its Open 6) and
+-    # Quit goes on: the block is in no file
+-    begin_case
+-    edit
+-    clickat 350 0 ; key 120 4 ; key 118 4 ; hover 380 60
+-    set was [list [bit 256] [has RD]]
+-    set ::ANSWER yes ; set ::CIW {} ; set ::QC {}
+-    d_quit
+-    check "K4 (as before; the user's to decide) RD cut and taken up again, in hand at File > Quit Xschem, Yes: the save gives it up with its sentence, the file is saved without RD, and Quit goes on to its closing" \
+-        [list $was $::ASKED [told {Paste given up, as Escape does: the file is saved without it; paste or merge it again to place it}] \
+-             [regexp -all -line {\{name=RD } [rbin $::TB]] [llength $::QC]] {{1 1} 1 1 0 1}
+-    xschem unselect_all
+-    put_back $::TB $::TB0
+-    xschem set_modify 0
+ }
+ 
+ group L {

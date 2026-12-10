@@ -89,25 +89,32 @@
 #            written for a document the verb replaced, and nothing is declared on the new one;
 #        O12/O13  `descend 1 0` and `go_back 2` (no-title forms, which load WITHOUT an undo reset):
 #            neither the child nor the parent is declared for the other level's gesture.
-#      O11 is go_back mid-drag answered "no": since G1 it ASKS, because the drag is ended first.
+#      O11 is go_back mid-drag: since issue 2113 the way up GIVES THE DRAG UP before its question
+#      (it replaces G1's rule at that door), so with nothing edited before the drag nothing is asked.
 #   L  G1's door, `xschem end_live_drag` (the call hierarchy_close makes): L1 ends a live drag as a
 #        release would; L2 no gesture, L3 a plain (non-fluid) move, L4 an orphaned gesture: it
 #        answers 0 and changes nothing.
 #   V  G1 on the scripted verbs (finding G1 of doc/claude/drag_perf_batch/receipts/D2-verify.md):
 #        a verb that leaves or discards the document mid-drag asks about the moved shapes.
-#        V1/V2  go_back answered Cancel / Yes;  V3/V4  `clear schematic` answered Cancel / No;
+#        V1/V2  go_back answered Cancel / Yes: since issue 2113 the drag is GIVEN UP before the
+#            question, which asks about the edit made before it;
+#        V3/V4  `clear schematic` answered Cancel / No;
 #        V5/V6  descend and descend_symbol: the go_back brings the parent back as the screen had it;
 #        V7  descend_symbol on an EMBEDDED symbol asks first, Cancel keeps the shapes.
 #   K  G1 through REAL Tk events (display arm only), sky130A/cadence_style_rc sourced as for E:
 #        K1-K9  Ctrl-Q and Ctrl-W at the top and Ctrl-E in the child, Button-1 held, each answered
-#            Cancel, No and Yes (K*n: the drag was live and undeclared before the key);
+#            Cancel, No and Yes in the product's own box, with an edit made before the drag. Since
+#            issue 2113 the three keys give the drag up before their box, which asks about that
+#            edit (K*n: the edit had flagged the sheet, the drag was live). K10 and K18 press Ctrl-Q
+#            and Edit > Pop with nothing edited before: nothing is asked;
 #        K10  Ctrl-Q in the child; K11/K12  File > Close and File > Clear Schematic during an 'm'
 #            move; K13  Ctrl-O held; K14  Quit with another tab's drag left live; K15/K15b  a separate
 #            window's window-manager close, tabbed interface on / off (`new_schematic destroy
 #            <window>` in both since issue 1720); K16  `new_schematic destroy` of the current tab;
 #        K17  Quit with the tabbed interface off and another window's drag live;
-#        K18  Edit > Pop: the action log keeps the move line AND the menu's own line (needs the
-#            action log, so it prints SKIP under --nolog, which is run_suites.sh's default).
+#        K18  Edit > Pop: since issue 2113 the move is given up, so the action log gains the menu's
+#            own line and no line of a move (needs the action log, so it prints SKIP under --nolog,
+#            which is run_suites.sh's default).
 #   E  the display arm, through REAL Tk events, with sky130A/cadence_style_rc sourced as in the
 #      issue's reproduction (its library registry replaced by the scratch one before anything loads):
 #        E1  press on l1, twelve motions, Escape, release, on a CLEAN sheet: never modified, no
@@ -192,7 +199,31 @@ set RB  [file join $RD refuse~.sch]
 ## the user's answers: ask_save counts and answers $::ANSWER; a crash-recovery prompt can never
 ## block (a tk_messageBox would hang the display arm), it is counted and declined
 set ::ANSWER no; set ::asks 0
-proc ::ask_save {args} { incr ::asks; return $::ANSWER }
+## (band K, rows K1 to K9, asks with the product's own box `Ask Save`, pressed by a timer's script:
+## ::K_REAL; the real proc is kept aside for it)
+catch {rename ::ask_save ::real_ask_save}
+set ::K_REAL 0; set ::k_boxes {}
+proc ::ask_save {args} {
+    incr ::asks
+    if {$::K_REAL && [llength [info commands winfo]]} {
+        set ::k_box_done 0; set ::k_box_tries 0
+        after 100 ::k_box
+        return [::real_ask_save {*}$args]
+    }
+    return $::ANSWER
+}
+## the box is up: its words are noted and the button of $::ANSWER is pressed (the record is taken
+## when the press starts, so that a later round of the poll does not press again)
+proc ::k_box {} {
+    if {$::k_box_done} return
+    if {![winfo exists .dialog.f1.b1] || ![winfo ismapped .dialog.f1.b1]} {
+        if {[incr ::k_box_tries] < 150} { after 100 ::k_box }
+        return
+    }
+    set ::k_box_done 1
+    lappend ::k_boxes [string map [list \n { }] [.dialog.l1 cget -text]]
+    switch -- $::ANSWER { yes { .dialog.f1.b1 invoke } no { .dialog.f1.b3 invoke } default { .dialog.f1.b2 invoke } }
+}
 ## the product's own offer is kept aside for band Z, which drives it with its dialog answered here
 catch {rename ::xschem_recover_backup ::z_real_recover}
 proc ::xschem_recover_backup {args} { incr ::recovers; return 0 }
@@ -470,15 +501,18 @@ check "O10 'xschem clear force' mid-drag BELOW the top (at $o10_lvl): no backup 
        level -- not tb_bandgap~.sch (clear resets currsch before it unselects), not bandgap~.sch" \
     [list [file exists $TBB] [file exists $BGB]] {0 0}
 
-## (go_back is a verb that LEAVES the level, so since the G1 follow-up it ends the live drag first and
-## asks about it, as base did -- band V holds the Cancel and Yes answers; ask_save answers "no" here)
+## (go_back is a verb that LEAVES the level. From G1 to issue 2113 it ended the live drag first and
+## asked about it. Since issue 2113 the way up GIVES THE DRAG UP before its question, as a netlist
+## and a save do: nothing was edited before this drag, so nothing is asked -- band V holds the
+## Cancel and Yes answers with an edit made before the drag)
 down1
 lassign [odrag3] s p0
 set ::asks 0
 xschem go_back
-check "O11 go_back mid-drag ASKS about the drag (G1), and answered No: the parent is clean, and no\
-       bandgap~.sch nor tb_bandgap~.sch is left behind (asks/level/modified/~/tb~)" \
-    [list $::asks [xschem get currsch] [xschem get modified] [file exists $BGB] [file exists $TBB]] {1 0 0 0 0}
+check "O11 go_back mid-drag gives the drag up (issue 2113) and, with nothing edited before it, asks\
+       nothing: the parent is clean, and no bandgap~.sch nor tb_bandgap~.sch is left behind\
+       (asks/level/modified/~/tb~)" \
+    [list $::asks [xschem get currsch] [xschem get modified] [file exists $BGB] [file exists $TBB]] {0 0 0 0 0}
 
 ## descend mid-drag at the top, in a no-title form ('descend 1 0': bit 0 of the last argument clear,
 ## as src/op_annot.tcl's own descend has it): the child is then loaded WITHOUT an undo reset, so no
@@ -581,37 +615,64 @@ proc vstate {} {
 }
 check "V0 the comparand is real: the scratch bandgap.sch is the pristine copy" [md5f $BG] $BG0
 
+## Issue 2113 replaces G1's rule at the way up: the drag is GIVEN UP before the question (it was
+## ended as its release would end it, and Yes saved the dragged shapes). The question is then
+## about the edit made BEFORE the drag, so these two rows make one first (a wire far from
+## everything), which the old rows did not need.
 down1
+xschem wire 5000 5000 5100 5000
+set v_w0 [xschem get wires]
 lassign [odrag3] s p0
+set v_live [ixy p2]
 set ::ANSWER {}; set ::asks 0
 xschem go_back
-check "V1 'xschem go_back' (Edit > Pop, Ctrl-E) mid-drag in the child, answered CANCEL: it asked, the\
-       child stays, the gesture is over, the sheet is modified with a ~ holding the screen, the cell\
-       file is untouched (asks/level/STARTMOVE/modified/~/file)" [vstate] {1 1 0 1 1 1}
+check "V1 'xschem go_back' (Edit > Pop, Ctrl-E) mid-drag in the child, an edit made before the drag,\
+       answered CANCEL: it asked once, the child stays, the drag is GIVEN UP (issue 2113: p2 is back\
+       where it was before the drag, $p0, from $v_live, and the sheet has the wires it had), the sheet\
+       is modified with a ~ holding the screen, the cell file is untouched\
+       (asks/level/STARTMOVE/modified/~/file, p2-back/p2-had-moved/wires-as-before)" \
+    [list {*}[vstate] [expr {[ixy p2] eq $p0}] [expr {$v_live ne $p0}] [expr {[xschem get wires] == $v_w0}]] {1 1 0 1 1 1 1 1 1}
 set ::ANSWER no
 
+## (the comparand: the cell file as a save writes the sheet as drawn with the same edit and no drag)
 down1
+xschem wire 5000 5000 5100 5000
+xschem save
+set v_ctl [lrange [filed $BG] 0 2]
+pristine_bg
+down1
+xschem wire 5000 5000 5100 5000
 lassign [odrag3] s p0
 set plive [ixy p2]
 set ::ANSWER yes; set ::asks 0
 xschem go_back
 set ::ANSWER no
-check "V2 the same answered YES: the cell file holds p2 where the screen had it ($plive), no ~, back at\
-       the top and clean (asks/level/modified/file-p2/~)" \
-    [list $::asks [xschem get currsch] [xschem get modified] [lindex [filed $BG] 0] [file exists $BGB]] \
-    [list 1 0 0 $plive 0]
+check "V2 the same answered YES: the cell file holds p2 where it was BEFORE the drag ($p0, not $plive)\
+       and is, device and wire lines counted, the file a save writes of the sheet as drawn with that\
+       edit; no ~, back at the top and clean (asks/level/modified/file-p2/file {p2 devices wires}/~)" \
+    [list $::asks [xschem get currsch] [xschem get modified] [lindex [filed $BG] 0] [lrange [filed $BG] 0 2] [file exists $BGB]] \
+    [list 1 0 0 $p0 $v_ctl 0]
 pristine_bg
 
+## Issue 2113: `save file?` has a Yes that saves, so a clear and an open in place GIVE THE DRAG UP
+## before it, as the way up does (the drag was ended as its release would end it and asked
+## about). The question is about the edit made BEFORE the drag: these rows make one first.
 fresh $BG
+xschem wire 5000 5000 5100 5000
 lassign [odrag3] s p0
+set v_live [ixy p2]
 set ::ANSWER {}; set ::asks 0
 xschem clear schematic
-check "V3 'xschem clear schematic' (File > Clear Schematic, Ctrl-N) mid-drag, answered CANCEL: it asked\
-       and the sheet is kept, modified, the gesture over (asks/level/STARTMOVE/modified/~/file, sheet)" \
-    [list {*}[vstate] [file tail [xschem get schname]]] {1 0 0 1 1 1 bandgap.sch}
+check "V3 'xschem clear schematic' (File > Clear Schematic, Ctrl-N) mid-drag, an edit made before the\
+       drag, answered CANCEL: it asked once and the sheet is kept, modified by the edit alone, the drag\
+       GIVEN UP (issue 2113: p2 back at $p0, from $v_live)\
+       (asks/level/STARTMOVE/modified/~/file, sheet, p2-back/p2-had-moved)" \
+    [list {*}[vstate] [file tail [xschem get schname]] [expr {[ixy p2] eq $p0}] [expr {$v_live ne $p0}]] \
+    {1 0 0 1 1 1 bandgap.sch 1 1}
 set ::ANSWER no
 
 fresh $BG
+xschem wire 5000 5000 5100 5000
 lassign [odrag3] s p0
 set ::asks 0
 xschem clear schematic
@@ -619,6 +680,14 @@ check "V4 the same answered NO: the sheet is cleared, and this session's bandgap
        (asks/sheet/~/file)" \
     [list $::asks [file tail [xschem get schname]] [file exists $BGB] [expr {[md5f $BG] eq $BG0}]] \
     {1 untitled.sch 0 1}
+fresh $BG
+lassign [odrag3] s p0
+set ::asks 0
+xschem clear schematic
+check "V4b with nothing edited before the drag: the drag is given up, nothing is asked, the sheet is\
+       cleared, no ~ is left and the cell file is untouched (asks/sheet/~/file)" \
+    [list $::asks [file tail [xschem get schname]] [file exists $BGB] [expr {[md5f $BG] eq $BG0}]] \
+    {0 untitled.sch 0 1}
 
 ## descend LEAVES the level downwards: the parent's moved shapes must be in a ~ the go_back adopts.
 ## x1 of tb_bandgap stretched by (+20, 0) in two live steps, a gesture whose END is accepted
@@ -650,6 +719,9 @@ xschem setprop instance x1 embed true
 xschem saveas $TE
 fresh $TE
 set v7_pre [list [xschem getprop instance x1 embed] [xschem get modified]]
+## issue 2113: the embedded arm asks `save file?`, whose Yes saves: the drag is GIVEN UP before
+## it, and the question is about the edit made before the drag (a wire, made here first)
+xschem wire 5000 5000 5100 5000
 xschem unselect_all; xschem select instance x1
 lassign [ixy x1] ax ay
 xschem move_objects start $ax $ay stretch
@@ -657,12 +729,13 @@ foreach k {1 2} { xschem move_objects step [expr {$ax + 10 * $k}] $ay }
 set xl [ixy x1]
 set ::ANSWER {}; set ::asks 0
 xschem descend_symbol
-check "V7 'xschem descend_symbol' mid-drag on an EMBEDDED x1 (fixture: embed=$v7_pre, clean), answered\
-       CANCEL: it asked, stayed at the top, the gesture is over, x1 stays where the screen had it\
-       ($xl), modified, its ~ written (asks/level/STARTMOVE/x1/modified/~)" \
+check "V7 'xschem descend_symbol' mid-drag on an EMBEDDED x1 (fixture: embed=$v7_pre), an edit made\
+       before the drag, answered CANCEL: it asked once, stayed at the top, the drag is GIVEN UP (issue\
+       2113: x1 is back at $ax $ay, from $xl), modified by the edit, its ~ written\
+       (asks/level/STARTMOVE/x1/x1-had-moved/modified/~)" \
     [list $::asks [xschem get currsch] [expr {[xschem get ui_state] & 32}] \
-         [expr {[catch {ixy x1} v7x] ? "-" : $v7x}] [xschem get modified] [file exists $TEB]] \
-    [list 1 0 0 $xl 1 1]
+         [expr {[catch {ixy x1} v7x] ? "-" : $v7x}] [expr {$xl ne [list $ax $ay]}] [xschem get modified] [file exists $TEB]] \
+    [list 1 0 0 [list $ax $ay] 1 1 1]
 set ::ANSWER no
 xschem clear force
 file delete -force $TE $TEB
@@ -757,8 +830,8 @@ check "R5 (control) the same gesture with enforcement OFF is accepted: modified,
 
 ## the G1 door ends a refusable gesture through the same END: refused, it declares nothing either
 set r [rdrag steps 0 1 {xschem end_live_drag}]
-check "R7 a stepwise gesture ended by 'xschem end_live_drag' (what a quit, close, go-up or clear does\
-       with a drag live) is refused exactly as its release would be: the door answered 1, the sheet\
+check "R7 a stepwise gesture ended by 'xschem end_live_drag' (what a close, a clear or an open in place\
+       does with a drag live) is refused exactly as its release would be: the door answered 1, the sheet\
        is clean with no backup at any step or after, the refusal fired and R18 is back" \
     [list $::r_ended [deviations [lindex $r 0] 0 -] {*}[refused $r]] {1 {} 1 1}
 
@@ -1165,11 +1238,14 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
     ## one drive: the drag live at $lvl (top: bandgap.sch; child: tb_bandgap -> x1, editable), then
     ## the key with modifier state $mods (Button1Mask added when held) or a menu entry
     ## (menu:<label>), the user answering $ans. Then, when held, two more motions and the release.
-    proc kdrive {lvl mode key mods ans} {
-        set ::ANSWER $ans; set ::asks 0; set ::k_hc {}; set ::k_mb {}; set ::k_lfd 0
+    ## edit: an edit made BEFORE the drag (a wire beside the sheet); real: the product's own box
+    proc kdrive {lvl mode key mods ans {edit 0} {real 0}} {
+        set ::ANSWER $ans; set ::asks 0; set ::k_hc {}; set ::k_mb {}; set ::k_lfd 0; set ::k_boxes {}
         if {$lvl eq "top"} { fresh $::BG } else {
             fresh $::TB; xschem unselect_all; xschem select instance x1; xschem descend
         }
+        if {$edit} { xschem wire 1500 100 1600 100 }
+        set ::K_REAL $real
         set g [klive $mode]
         if {$g eq {}} { return [dict create hit 0] }
         lassign $g mx my p0
@@ -1187,7 +1263,8 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
             event generate .drw <KeyRelease-$key> -x $mx -y $my -state [expr {$mods | $bst}] -when now
         }
         update
-        set ::ANSWER no
+        set ::ANSWER no; set ::K_REAL 0
+        dict set d boxes $::k_boxes
         dict set d post [list $::asks $::k_hc [llength $::k_mb] $::k_lfd [xschem get currsch] \
             [expr {[xschem get ui_state] & 32}] [xschem get modified]]
         dict set d bak [expr {[filed $::BGB] eq [list [kp2] [xschem get instances] [xschem get wires]]}]
@@ -1212,67 +1289,85 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
     }
     ## the three answers to each of the three keys; Ctrl-E goes up, so it is driven one level down
     set ::descend_readonly 0
+    ## ISSUE 2113: Ctrl-Q, Ctrl-W AND Ctrl-E GIVE THE DRAG UP BEFORE THEIR BOX (G1 ended it as its
+    ## release would and asked about it; the rule is replaced at every door whose box can save).
+    ## Real Tk events with Button-1 still held, an edit made BEFORE the drag (a wire), and the
+    ## product's own box `Ask Save` pressed by its buttons: Cancel, No and Yes differ again.
     foreach {key lvl verb rows} {q top quit {K1 K2 K3} w top close {K4 K5 K6} e child up {K7 K8 K9}} {
         foreach ans {{} no yes} row $rows {
-            set d [kdrive $lvl hold $key 4 $ans]
+            set d [kdrive $lvl hold $key 4 $ans 1 1]
             if {![dict get $d hit]} { check "$row a click point on l1 was found" 0 1; continue }
             set aname [expr {$ans eq {} ? {CANCEL} : [string toupper $ans]}]
             lassign [dict get $d post] asks hc nmb nlfd lvlafter live mod
-            set hc1 [lindex $hc 0 1]
             set pre [dict get $d pre]
+            set p0 [dict get $d p0]
+            set words [expr {$key eq {e} ? {Save changes to this cell before returning to the upper level?} : \
+                             $key eq {q} ? {Save changes before quitting?} : {Save changes before closing?}}]
+            set box [list [llength [dict get $d boxes]] [string match "*$words" [lindex [dict get $d boxes] 0]]]
             if {$ans eq {}} {
-                set want [list 1 [expr {$key eq "e" ? 1 : 0}] 0 1 1 [list 1 [dict get $d p0]] 1 {0 1 1}]
-                set got [list $asks $lvlafter $live $mod [dict get $d bak] [dict get $d file] \
+                set want [list 1 {1 1} [expr {$key eq "e" ? 1 : 0}] 0 1 1 [list 1 $p0] 0 {0 1 0}]
+                set got [list $asks $box $lvlafter $live $mod [dict get $d bak] [dict get $d file] \
                     [dict get $d kept] [dict get $d release]]
-                set what "it asked; the gesture is over, the sheet stays modified with a ~ holding the\
-                          screen, the cell file is untouched, p2 stays where the drag put it; the release\
-                          after it changes nothing (asks/level/STARTMOVE/modified/~/file/p2-kept/release)"
+                set what "the drag is GIVEN UP before the product's own box (asked once, about the edit made\
+                          before the drag); the sheet stays modified by that edit with a ~ holding the screen, the\
+                          cell file is untouched, p2 is back where it was; the release after it changes nothing\
+                          (asks/box and its words/level/STARTMOVE/modified/~/file/p2-kept/release)"
             } elseif {$ans eq "no"} {
                 ## (at the top a No leaves the buffer to the teardown this test refuses, so only the child's
                 ## go-up has a "modified" to read: the parent it lands on)
-                set want [list 1 0 [expr {$key eq "e" ? 0 : $mod}] 0 [list 1 [dict get $d p0]]]
-                set got [list $asks $lvlafter $mod [file exists $::BGB] [dict get $d file]]
-                set what "it asked, the drag is dropped with the level's other edits: no ~ is left, the\
-                          cell file is untouched (asks/level/modified-parent/~/file)"
+                set want [list 1 {1 1} 0 [expr {$key eq "e" ? 0 : $mod}] 0 [list 1 $p0]]
+                set got [list $asks $box $lvlafter $mod [file exists $::BGB] [dict get $d file]]
+                set what "the drag is given up before the box; No drops the edit made before it: no ~ is left,\
+                          the cell file is untouched (asks/box/level/modified-parent/~/file)"
             } else {
-                set want [list 1 0 0 [list 0 [dict get $d plive]]]
-                set got [list $asks $mod [file exists $::BGB] [dict get $d file]]
-                set what "it asked, and the cell file now holds p2 where the screen had it, clean, no ~\
-                          (asks/modified/~/file-untouched+p2)"
+                set want [list 1 {1 1} 0 0 [list 0 $p0]]
+                set got [list $asks $box $mod [file exists $::BGB] [dict get $d file]]
+                set what "the drag is given up before the box; Yes saves the edit made before it: the cell file\
+                          is written and holds p2 where it was BEFORE the drag, clean, no ~\
+                          (asks/box/modified/~/file-untouched+p2)"
                 kpristine
             }
             if {$key ne "e"} { lappend want [list [list $verb [expr {$ans eq {} ? 0 : 1}]]]; lappend got $hc }
             check "$row Ctrl-[string toupper $key] with Button-1 still held mid-drag ([expr {$lvl eq {top} ? {at the top} : {in the child}}]),\
-                   answered $aname: $what[expr {$key ne {e} ? {, and hierarchy_close answered} : {}}]" $got $want
-            check "${row}n non-vacuity: before the key the drag was live, unflagged, with no ~, and p2 had\
-                   moved (STARTMOVE/modified/~/p2-moved)" $pre {32 0 0 1}
+                   an edit made before the drag, answered $aname in the product's own box: $what[expr {$key ne {e} ? {, and the door's walk answered} : {}}]" $got $want
+            check "${row}n non-vacuity: before the key the edit had flagged the sheet and written its ~, the\
+                   drag was live and p2 had moved (STARTMOVE/modified/~/p2-moved)" $pre {32 1 1 1}
         }
     }
     ## Ctrl-Q one level down: the walk up asks at the child first, and Cancel stops it there
     set d [kdrive child hold q 4 {}]
     if {[dict get $d hit]} {
         lassign [dict get $d post] asks hc nmb nlfd lvlafter live mod
-        check "K10 Ctrl-Q held mid-drag in the CHILD, answered CANCEL at the child's prompt: the walk stops\
-               there, the child modified with its ~, the gesture over (asks/hierarchy_close/level/STARTMOVE/modified/~)" \
-            [list $asks $hc $lvlafter $live $mod [dict get $d bak]] {1 {{quit 0}} 1 0 1 1}
+        ## issue 2113: Quit gives the drag up before its questions; nothing was edited, so none comes
+        check "K10 Ctrl-Q held mid-drag in the CHILD: the drag is given up (issue 2113) and, with nothing\
+               edited before it, nothing is asked: Quit goes on to its closing, the child is clean with no ~,\
+               the gesture over (asks/quit/STARTMOVE/modified/~ exists)" \
+            [list $asks $hc $live $mod [file exists $::BGB]] {0 {{quit 1}} 0 0 0}
     } else { check "K10 a click point on l1 was found" 0 1 }
-    ## File > Close schematic is `xschem exit`: in the main window it asks through tk_messageBox
-    set d [kdrive top m {menu:Close schematic} 0 {}]
+    ## File > Close schematic is `xschem exit`: in the main window it asks through tk_messageBox.
+    ## issue 2113 (the last pass, ruling C6): the menu's entry gives the move up before that box,
+    ## as Ctrl-w does, so the question is about the edit made before the move (kdrive's wire);
+    ## a typed `xschem exit` keeps the old rule (row T7 of test_move_given_up_at_quit_and_way_up_2113.tcl)
+    set d [kdrive top m {menu:Close schematic} 0 {} 1]
     if {[dict get $d hit]} {
         lassign [dict get $d post] asks hc nmb nlfd lvlafter live mod
-        check "K11 File > Close schematic during a keyboard 'm' move: the UNSAVED prompt appears and,\
-               declined, the sheet stays, modified, the gesture over (prompts/sheet/STARTMOVE/modified/~)" \
-            [list $nmb [dict get $d sheet] $live $mod [dict get $d bak]] {1 bandgap.sch 0 1 1}
+        check "K11 File > Close schematic during a keyboard 'm' move, an edit made before it: the UNSAVED\
+               prompt appears and, declined, the sheet stays, modified by the edit, the move GIVEN UP (issue\
+               2113: p2 back where it was) (prompts/sheet/STARTMOVE/modified/~/p2-kept)" \
+            [list $nmb [dict get $d sheet] $live $mod [dict get $d bak] [dict get $d kept]] {1 bandgap.sch 0 1 1 0}
     } else { check "K11 a click point on l1 was found" 0 1 }
     ## (under the rc Ctrl-N opens a new WINDOW, which discards nothing: File > Clear Schematic is the
     ## clear here; band V drives it scripted, and without the rc Ctrl-N reaches the same clear_schematic)
     foreach {row key mods mode name} {K12 {menu:Clear Schematic} 0 m {File > Clear Schematic during an 'm' move} K13 o 4 hold {Ctrl-O (open in place) held}} {
-        set d [kdrive top $mode $key $mods {}]
+        ## issue 2113: `save file?` has a Yes that saves: the move is given up before it, and the
+        ## question is about the edit made before the move (kdrive's wire)
+        set d [kdrive top $mode $key $mods {} 1]
         if {![dict get $d hit]} { check "$row a click point on l1 was found" 0 1; continue }
         lassign [dict get $d post] asks hc nmb nlfd lvlafter live mod
-        check "$row $name mid-drag, answered CANCEL: it asked before anything else, no file dialog opened,\
-               the sheet stays, modified, the gesture over (asks/dialogs/sheet/STARTMOVE/modified/~)" \
-            [list $asks $nlfd [dict get $d sheet] $live $mod [dict get $d bak]] {1 0 bandgap.sch 0 1 1}
+        check "$row $name mid-drag, an edit made before it, answered CANCEL: it asked before anything else,\
+               no file dialog opened, the sheet stays, modified by the edit, the move GIVEN UP (issue 2113: p2\
+               back where it was) (asks/dialogs/sheet/STARTMOVE/modified/~/p2-kept)" \
+            [list $asks $nlfd [dict get $d sheet] $live $mod [dict get $d bak] [dict get $d kept]] {1 0 bandgap.sch 0 1 1 0}
     }
     ## a TAB left with its drag live: an 'm' move in a second tab, a click on the main tab, then the
     ## part of Quit that closes the other tabs (xschem new_schematic destroy_all, as quit_xschem calls it)
@@ -1310,12 +1405,14 @@ if {[info commands winfo] eq {} || ![winfo exists .drw]} {
             set tl [klogtail]
             set im [lsearch -regexp $tl {^xschem move_objects }]
             set ig [lsearch -all -exact $tl {xschem go_back}]
-            check "K18 Edit > Pop in the child during an 'm' move, answered Cancel: it asked, and the action\
-                   log gains the move line and then the menu's own 'xschem go_back' line, once\
-                   (asked/move found/go_back count/in order; the lines: $tl)" \
-                [list [lindex [dict get $d post] 0] [expr {$im >= 0}] [llength $ig] \
-                     [expr {$im >= 0 && [llength $ig] == 1 && $im < [lindex $ig 0]}]] \
-                {1 1 1 1}
+            ## issue 2113: the way up gives the move up before its question. Nothing was edited
+            ## before the move, so nothing is asked and the way up is made; a move that was given up
+            ## writes no line, and the menu keeps its own
+            check "K18 Edit > Pop in the child during an 'm' move: the move is given up (issue 2113), nothing\
+                   is asked, and the action log gains the menu's own 'xschem go_back' line, once, and no\
+                   line of a move (asked/move found/go_back count; the lines: $tl)" \
+                [list [lindex [dict get $d post] 0] [expr {$im >= 0}] [llength $ig]] \
+                {0 0 1}
         }
     }
     xschem new_schematic destroy_all force; update

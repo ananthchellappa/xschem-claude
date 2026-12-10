@@ -3674,6 +3674,10 @@ extern int abort_pending_merge(void);
 extern int leave_merge_for(const char *what);
 /* issue 2028: a netlist or a save the designer asks for gives up what is under way first */
 extern int door_gives_up_in_hand(const char *what, int all);
+extern int leave_other_draw_for(const char *what, int line); /* issue 2115: the wire and the line command give each other up (callback.c) */
+extern int door_gives_up_move(const char *what);  /* issue 2113: a move or a copy is given up before a door's box (callback.c) */
+extern int door_before_box(const char *what, int *with);     /* issue 2113: what the way up and hierarchy_ask call before their box */
+extern void door_before_box_say(int gave, int draw);
 extern void door_gave_up_say(int gave, const char *how);
 extern int door_in_hand_left(int all);
 extern const char *door_save_tail(int gave, int wrote);

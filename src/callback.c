@@ -1329,6 +1329,32 @@ int leave_shape_draw_for(const char *what)
   return 1;
 }
 
+/* ISSUE 2115 -- THE WIRE COMMAND AND THE LINE COMMAND GIVE EACH OTHER UP, AS EVERY OTHER PAIR OF
+ * DRAWING COMMANDS DOES (the gates above). This pair did not: `w` pressed with a line begun left
+ * the line's bit up beside the wire's, Shift-L with a wire begun left the wire's, the clicks
+ * went to the command pressed last and both hung on the pointer until Escape.
+ * Called at every arm of the wire command with line != 0 (a line begun is given up) and at
+ * every arm of the line command with line == 0 (a wire begun is given up), beside
+ * leave_shape_draw_for(). The teardown is abort_wire_line_command(), the one the placements and
+ * the shapes use: the rubber is erased, the bit and the command mode go off (the arm that
+ * called puts its own command on right after), nothing is stored, no undo step is pushed and
+ * the selection is not touched. One held sentence names what went. A wire command pressed with
+ * a wire begun (the next piece of the run) and a line command pressed with a line begun find
+ * nothing of the other kind and are not touched; a command of the other kind that only waits
+ * for its first click is replaced by the arm itself, as before, with no word.
+ * Answers 1 when something was given up. */
+int leave_other_draw_for(const char *what, int line)
+{
+  char msg[128];
+  if(!xctx) return 0;
+  if(xctx->gate_bypass) return 0;   /* test-only construction seam, see xschem.h gate_bypass */
+  if(!(xctx->ui_state & (line ? STARTLINE : STARTWIRE))) return 0;
+  if(!abort_wire_line_command()) return 0;
+  my_snprintf(msg, S(msg), "%s: in-progress %s abandoned", what, line ? "line" : "wire");
+  statusmsg_hold(msg, 1);
+  return 1;
+}
+
 int leave_merge_for(const char *what)
 {
   char msg[128];
@@ -1361,7 +1387,8 @@ int leave_merge_for(const char *what)
  * `hier_psprint` branches, whose walk reads the sheet back the same way; save_schematic_asked()
  * (actions.c: the saves a person asks for); and `xschem give_up_under_way` for a script that
  * reads or leaves the sheet on the designer's behalf (Check and Save before its checks, ASE-L's
- * trip to the bench). NOT in
+ * trip to the bench). Since issue 2113 also before the question of every door whose box can
+ * save (door_gives_up_move(), below), with all == 0. NOT in
  * save_schematic() and not in the autosave write (write_backup(), save.c): what the program
  * writes by itself leaves a thing in hand out and in hand (issues 1956, 1962, 2005).
  *   all == 0 (the netlist's doors, whose placement and paste teardowns are the caller's own
@@ -1374,7 +1401,8 @@ int leave_merge_for(const char *what)
  *     and leave_merge_for(): they were written into the file put down (issue 0358).
  * Not given up, because nothing of them is on the sheet and the doors leave them as they are: a
  * wire, a line or a shape being drawn, a selection or zoom box, a menu command that waits for
- * its click.
+ * its click. One exception (issue 2113): a shape begun TOGETHER WITH a move or a copy that is
+ * given up is dropped first, see the call of abort_shape_draw() below.
  * Answers what was given up, for door_gave_up_say(): 0 nothing, 1 a move, 2 a copy, 3 a
  * placement, 4 a paste. */
 int door_gives_up_in_hand(const char *what, int all)
@@ -1403,6 +1431,12 @@ int door_gives_up_in_hand(const char *what, int all)
     rebuild_selected_array();
     if(xctx->lastsel) {
       gave = (xctx->ui_state & STARTMOVE) ? 1 : 2;
+      /* issue 2113: a shape begun together with the move is dropped FIRST, by its own drop
+       * (nothing stored, no undo step, the title untouched). Escape's road below closes and
+       * STORES a polygon begun before it comes to the move (new_polygon(END): an undo step of
+       * the sheet in mid-move), and the block was then not back, under a sentence that said
+       * it was. With the shape gone the road below is the one of a move alone. */
+      abort_shape_draw();
       abort_operation(0);
     }
   }
@@ -1449,14 +1483,90 @@ const char *door_save_tail(int gave, int wrote)
 
 void door_gave_up_say(int gave, const char *how)
 {
-  static const char *thing[] = { "", "Move", "Copy", "Placement", "Paste" };
+  /* 5 to 9 (issue 2114): a wire, a line, a rectangle, a polygon or an arc begun, given up by the
+   * way up (go_back(), actions.c). A new kind goes at the END of the table. */
+  static const char *thing[] = { "", "Move", "Copy", "Placement", "Paste", "Wire", "Line",
+                                 "Rectangle", "Polygon", "Arc" };
   char msg[200];
 
-  if(!xctx || gave < 1 || gave > 4) return;
-  if(how) my_snprintf(msg, S(msg), "%s given up, as Escape does: %s", thing[gave], how);
+  if(!xctx || gave < 1 || gave > 9) return;
+  if(gave == 8) {
+    /* a polygon is dropped where Escape closes and stores it: its sentence does not name Escape */
+    if(how) my_snprintf(msg, S(msg), "Polygon given up: %s", how);
+    else    my_snprintf(msg, S(msg), "Polygon given up");
+  }
+  else if(how) my_snprintf(msg, S(msg), "%s given up, as Escape does: %s", thing[gave], how);
   else    my_snprintf(msg, S(msg), "%s given up, as Escape does", thing[gave]);
   statusmsg_hold(msg, 1);
   tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+}
+
+/* ISSUE 2113 -- WHAT A DOOR THAT ASKS `Save ...?` DOES WITH A MOVE OR A COPY UNDER WAY BEFORE ITS
+ * BOX: it gives it up (door_gives_up_in_hand() with all == 0), so that the box asks only about
+ * edits made before the move and its `Yes` cannot write the displaced block. What that give-up
+ * leaves alone (a move's bit with nothing selected, a placement or a paste in hand) keeps the
+ * rule of issue 1716: a live fluid drag is ended as its release would (end_live_fluid_drag()).
+ * The doors (all through door_before_box(), below): the way up (go_back(confirm)), every
+ * question of hierarchy_ask (xschem.tcl: Quit, the main window's close button, Ctrl-w;
+ * `xschem give_up_under_way door`), File > Open in place (ask_new_file()), File > Clear
+ * Schematic (clear_schematic()), the way down into an embedded symbol (descend_symbol(),
+ * save.c), and the tab menu's `Close tab` and File > `Close schematic` before their `xschem
+ * exit` (tab_ctx_cmd, xschem.tcl; the row file.close of actions.csv). `xschem exit` itself,
+ * typed or run by a script, keeps the rule of issue 1716. Answers 1 for a move, 2 for a
+ * copy, 0. */
+int door_gives_up_move(const char *what)
+{
+  int gave = door_gives_up_in_hand(what, 0);
+  if(!gave) end_live_fluid_drag();
+  return gave;
+}
+
+/* issue 2113: the ONE function a door that asks `Save ...?` calls before its box: the way up
+ * (go_back(), actions.c), every question of hierarchy_ask (`xschem give_up_under_way door`),
+ * the open and the clear in place and the way down into an embedded symbol. It is
+ * door_gives_up_move(), and with a move or a copy given up a wire, a line or a shape begun
+ * together with it goes too, as Escape takes both (issue 2114): its bit went with the move
+ * (abort_operation()), here the wire or line command is taken off as well, and `*with` names
+ * it for the sentence (5 a wire, 6 a line, 7 a rectangle, 8 a polygon, 9 an arc; 0 none).
+ * A drawing begun with NO move under way is not touched here. A block that was CUT and taken
+ * up again and is still in hand is NOT put back here: the user chose, for a save, that such
+ * a block is saved as cut with the sentence that names the way back (issue 2028, Open 6),
+ * and these doors' `Yes` is that save. */
+int door_before_box(const char *what, int *with)
+{
+  int had, gave;
+
+  if(with) *with = 0;
+  if(!xctx) return 0;
+  /* read FIRST: the give-up of the move takes the drawing's bit */
+  had = (xctx->ui_state & STARTWIRE) ? 5 : (xctx->ui_state & STARTLINE) ? 6 :
+        (xctx->ui_state & STARTRECT) ? 7 : (xctx->ui_state & STARTPOLYGON) ? 8 :
+        (xctx->ui_state & STARTARC) ? 9 : 0;
+  gave = door_gives_up_move(what);
+  if((gave == 1 || gave == 2) && had) {
+    if(had <= 6) abort_wire_line_command(); else abort_shape_draw();
+    if(with) *with = had;
+  }
+  return gave;
+}
+
+/* issue 2113: the one sentence of door_before_box(). `draw`: what it answered in `*with`, a
+ * drawing that was begun and went with the move, or 0. A polygon (8) is dropped where Escape
+ * would have closed and stored it, so that sentence does not name Escape. */
+void door_before_box_say(int gave, int draw)
+{
+  static const char *low[] = { "", "", "", "", "", "wire", "line", "rectangle", "polygon", "arc" };
+  char msg[200];
+
+  if(!xctx) return;
+  if((gave == 1 || gave == 2) && draw >= 5 && draw <= 9) {
+    if(draw == 8) my_snprintf(msg, S(msg), "%s and polygon given up", gave == 1 ? "Move" : "Copy");
+    else my_snprintf(msg, S(msg), "%s and %s given up, as Escape does", gave == 1 ? "Move" : "Copy", low[draw]);
+    statusmsg_hold(msg, 1);
+    tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+  } else {
+    door_gave_up_say(gave, NULL);
+  }
 }
 
 /* THE FIFTH TEARDOWN of the family (issue 0257), after abort_wire_line_command(),
@@ -4242,11 +4352,19 @@ static void end_move_copy_logged(int is_copy)
 /* ISSUE 1716, finding G1 of doc/claude/drag_perf_batch/receipts/D2-verify.md: end a LIVE fluid drag
  * as the committed edit its release would make, so that a verb about to leave or discard the
  * document asks "save changes?" about it. Called at the START of those verbs and nowhere else:
- * go_back(confirm), clear_schematic(cancel), ask_new_file() loading in place, descend_schematic()
- * with a title, descend_symbol(), `xschem exit` without force, destroy_window() of the window it is
- * given (issue 1720: it makes that window current first), destroy_tab() of the current tab,
- * destroy_all_windows()/destroy_all_tabs() without force for each other one, and
- * hierarchy_close (quit and close, xschem.tcl) through `xschem end_live_drag`.
+ * descend_schematic() with a title, the plain arm of descend_symbol(), `xschem exit` without
+ * force, destroy_window() of the window it is given (issue 1720: it makes that window current
+ * first), destroy_tab() of the current tab, destroy_all_windows()/destroy_all_tabs() without
+ * force for each other one, and through `xschem end_live_drag`.
+ * ISSUE 2113: at every door whose box has a Yes that SAVES this rule is REPLACED by the
+ * give-up of issue 2028 (door_gives_up_move(): the move is given up before the question,
+ * which then asks only about edits made before it): the way up (go_back(confirm), actions.c),
+ * every question of hierarchy_ask (xschem.tcl: Quit, the main window's close button, Ctrl-w),
+ * ask_new_file() in place, clear_schematic(cancel) and the embedded arm of descend_symbol().
+ * Those call this function only AFTER their give-up, for what the give-up leaves alone (a
+ * move's bit with nothing selected, a placement or a paste in hand): there it is a no-op
+ * unless a dirty fluid stretch is still live. The doors listed first keep it: they ask
+ * nothing, or their box cannot save.
  * Why: the live steps of a fluid stretch commit the moved geometry under xctx->modify_hold, so the
  * sheet reads clean until the gesture ends. Before the hold every live step declared it, so a quit,
  * close, go-up, clear or open reached while the drag was live (a key pressed with Button-1 still
@@ -5909,6 +6027,7 @@ static void context_menu_action(double mx, double my)
       break;
     case 2:
       leave_shape_draw_for("Insert wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+      leave_other_draw_for("Insert wire", 1);   /* issue 2115: a line begun is given up */
       if(!leave_placement_for("Insert wire")) break;  /* issue 0243 F2 -- see leave_placement_for() */
       /* issue 0265 / plan_modal_gesture_exclusion.md phase 4 -- one direction: a DRAW cancels a
        * live merge. Without this the paste stayed armed UNDER the new draw -- measured ui_state
@@ -5927,6 +6046,7 @@ static void context_menu_action(double mx, double my)
       break;
     case 3:
       leave_shape_draw_for("Insert line");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+      leave_other_draw_for("Insert line", 0);   /* issue 2115: a wire begun is given up */
       if(!leave_placement_for("Insert line")) break;  /* issue 0243 F2 -- see leave_placement_for() */
       if(!leave_merge_for("Insert line")) break;      /* issue 0265 -- phase 4, see the wire pick */
       prev_state = xctx->ui_state;
@@ -8492,6 +8612,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
         leave_shape_draw_for("Line");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Line", 0);   /* issue 2115: a wire begun is given up */
         if(!leave_placement_for("Line")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Line")) break;       /* issue 0265 -- phase 4, a draw cancels a paste */
         prev_state = xctx->ui_state;    /* the teardowns just cleared the placement/merge bits */
@@ -8953,6 +9074,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
         leave_shape_draw_for("Snap wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Snap wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Snap wire")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Snap wire")) break;       /* issue 0265 -- phase 4 */
         snapped_wire(c_snap);
@@ -9205,6 +9327,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
         leave_shape_draw_for("Wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Wire")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Wire")) break;       /* issue 0265 -- phase 4, a draw cancels a paste */
         prev_state = xctx->ui_state;   /* the teardowns just cleared the placement/merge bits */
@@ -9240,6 +9363,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
         leave_shape_draw_for("Snap wire");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        leave_other_draw_for("Snap wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Snap wire")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Snap wire")) break;       /* issue 0265 -- phase 4 */
         snapped_wire(c_snap);
