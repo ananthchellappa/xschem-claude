@@ -3980,3 +3980,50 @@ header now says that all four things the user asked to have looked into were loo
 Kept for the next round: a sentence in an issue's Limits that names a road ("reached
 through ...") is a claim like any other: drive the road on a file the product itself writes
 before it is written down.
+
+## The port of the ninth and tenth rounds is ready: two whole runs of that tree, and what the port found here
+
+- 21:02 on 9 December: that tree's full regression over both rounds ended with 887 cases
+  and no counted failure, alone among this session's test jobs, with no line of a live
+  peer. The ninth round's patch and the tenth's were committed in order on a built copy,
+  as the hand-over types them. Both hand-over folders were marked ready at 21:03. That
+  tree gained 11 commits while the port was cut, none in a file of either patch; the
+  tenth patch was cut again on the new head, the ninth fitted it unchanged.
+- It was the second whole run. The first (18:35 to 19:27) had five counted lines in two
+  cases, both on the display arm, both the port's own:
+  - A suite of that tree replaces the text editor's form with a stand-in that did not set
+    the form's return code. A line of the tenth round (issue 2078) reads that code right
+    after the editor returns, and xschem ended with signal 11. The stand-in sets the code
+    now; no product line of that tree was wrong. What it says about THIS tree is the third
+    find below.
+  - The tenth round's rule that a form given up at File > `Save` writes no line of the
+    session log is keyed on this tree's menu wrapper. That tree's File > `Save` goes
+    through a door of its own, so the rule never matched there. The port enters the same
+    rule inside that door.
+- Why the port's own suite runs had not shown the second: they had no arm with the session
+  log on, and the whole regression's display arm has it on. Every ported suite that has
+  rows for the session log (20 of them) was then run with the log on, and the hand-over's
+  commands carry that run as a second suite line.
+- While the second run was under way the eleventh round's builders wrote and read only: a
+  file `HOLD` beside the round's `GO` makes every start of theirs wait, so a whole
+  regression can run alone without stopping them.
+- Three finds of the port about THIS tree:
+  - Row CV5 of `test_wave_axis_zoom` passes only because its wheel notch joins the burst
+    of the row before it; on a loaded machine the notch is a step of its own and the row
+    is red. Its sentence ("a zoom is outside a viewer undo snapshot") is not what the
+    product does since `wviewer::zoom_step`. A card; the user answered `fix` on the short
+    page, and it is built in the eleventh round.
+  - `test_shape_draw_gate` is registered for the arm without a display only. Through
+    `run_suites.sh` on a private display it stood at a wait in that tree's copy. Not
+    measured here: it goes to a look of the eleventh round.
+  - `src/editprop.c` reads `strcmp(tclgetvar("tctx::rcode"), "")` where a properties form
+    or editor returns, and `tclgetvar()` answers NULL for a variable that does not exist.
+    The product's own procs set it, so a user does not meet it. A script that replaces
+    one of those forms and leaves it unset ends xschem in a session that has shown no
+    form yet. The tenth round added the read on the editor's road, so it is the round's
+    own: repaired in the eleventh round, with a row.
+- Not carried by this port: the papers commit of the tenth round's look N. It goes with
+  the next port.
+
+Kept for the next round: a port's suites are run on every arm the whole regression runs
+them on, the arm with the session log among them, before the whole run is started.
