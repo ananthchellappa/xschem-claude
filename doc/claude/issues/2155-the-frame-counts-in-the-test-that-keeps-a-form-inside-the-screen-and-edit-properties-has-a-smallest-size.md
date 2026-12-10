@@ -126,7 +126,17 @@ the Waveform Viewer (`set_geom`), the Calculator, the forms that open by the poi
 - A form that grows past the screen after it is shown is lifted by the window manager, not by
   this rule, and ends 5 pixels above the edge under openbox: as before.
 - The smallest size is read when the form is built. `Prev` and `Next` onto a device whose
-  form has other fixed rows do not read it again.
+  form has other fixed rows do not read it again. Measured at the round's join (a form opened
+  on a plain resistor, `Prev` onto a library resistor, whose form has the Library, Cell and
+  View rows where the other has the one Symbol row): dragged to its smallest the form keeps `OK`, `Apply`, `Cancel`, `Prev` and `Next`
+  whole and inside the screen, and its field area keeps less than the two rows (row JN6 of
+  `test_count_correction_said_2154` holds the buttons; the other way round the form only
+  stops higher than it need). At that `Prev` the form grows downwards by the rows it gains
+  and is not brought inside again (the Limit above): opened by a pointer low on the screen
+  its foot then stands in the band the rule keeps free for a task bar. Both are one open
+  card of the join (`doc/claude/left_1915_batch/receipts/R11-JOIN-JN.md`, O1). A sentence
+  about a corrected count (issue 2154) stands in the schematic window's status line and adds
+  no line to the form (rows JN4 and JN5 there).
 - The questions (`alert_`) have no smallest size: a question asked to be 60 pixels high has
   its `Yes` and `No` cut (measured: `/home/analog/gbs15/R11/X/probes/p_short.tcl`). The forms
   for a text and a wire stop at the size they ask for, the sheet's own properties at 40 lines

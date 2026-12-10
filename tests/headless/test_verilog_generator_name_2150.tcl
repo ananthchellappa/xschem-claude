@@ -105,6 +105,67 @@ check "VG4 Verilog, a generator that makes a block: each instance names the modu
     [list [vg_lines $vl {^symbolgen_tcl_(inv|buf)_\S*$}] [vg_lines $vl {^module symbolgen_tcl_(inv|buf)_}] [regexp -all {@ROUT} $vl]] \
     [list {symbolgen_tcl_inv_1200 symbolgen_tcl_buf_1200} {{module symbolgen_tcl_inv_1200} {module symbolgen_tcl_buf_1200}} 0]
 
+# ---------------------------------------------------------------------------
+# THE JOIN WITH ISSUE 2151 (a symbol saved elsewhere is read again before the netlist, into
+# the place it has in the sheet's list; a generator's symbol is never read again). The read
+# stands in front of the Verilog driver too, and the names this issue works out are taken
+# from the sheet's list after it. The rows fence what stands
+# (doc/claude/left_1915_batch/receipts/R11-JOIN-JN.md).
+# VG5: the scratch sheet above; its ordinary symbol is saved elsewhere, now with a prefix
+# for Verilog. VG6: a scratch copy of the tree's test_generators with its two generators and
+# a copy of the resistor's symbol, which is saved elsewhere; with either undo.
+# ---------------------------------------------------------------------------
+## the text of a netlist without its comment lines (they hold the paths)
+proc vg_body {nl} { set o {} ; foreach l [split $nl \n] { if {![regexp {^\s*//} $l]} { lappend o $l } } ; return [join $o \n] }
+proc vg_syms {} { set r {} ; foreach {i n} [join [pcall xschem symbols]] { lappend r $n } ; return $r }
+## the save from elsewhere: the file is written, and its time is another one whatever the clock's grain
+proc vg_save {f body} {
+    global vg_t
+    set fp [open $f w] ; fconfigure $fp -encoding iso8859-1 ; puts -nonewline $fp $body ; close $fp
+    if {![info exists vg_t($f)]} { set vg_t($f) [file mtime $f] }
+    file mtime $f [incr vg_t($f) 3]
+}
+pcall xschem load [file join $tmp vtop.sch]
+set vl [vg_netlist verilog]
+set y0 [vg_syms]
+set held [vg_lines $vl {^(pre_|pp_|vgen|vpre|vplain)\S*$}]
+vg_save [file join $sdir vplain.sym] "[string map [list "\\\"" "\""] [format $SYM "verilogprefix=pp_\n"]]\n"
+set vl [vg_netlist verilog]
+check "VG5 the sheet's ordinary symbol is saved elsewhere with a prefix for Verilog: the FIRST Verilog netlist names it with the prefix, the generators' names beside it are worked out as before, no line holds a token or a backslash, and the sheet's list of symbols is as it was" \
+    [list $held [vg_lines $vl {^(pre_|pp_|vgen|vpre|vplain)\S*$}] [regexp -all {@} $vl] [regexp -all {\\} $vl] [expr {[vg_syms] eq $y0}]] \
+    [list {vgen_tcl_VDD vgen_tcl_VSS pre_vpre_tcl_VDD vplain} {vgen_tcl_VDD vgen_tcl_VSS pre_vpre_tcl_VDD pp_vplain} 0 0 1]
+
+set gdir [file join $tmp gens]
+file mkdir $gdir
+foreach f {test_generators.sch tier.tcl res.tcl} { file copy -force [file join $repo xschem_library generators $f] $gdir }
+set RES [vg_slurp [file join $repo xschem_library devices res.sym]]
+set ::pathlist [linsert $::pathlist 0 $gdir]
+## the resistor's line and the generators' names, each with its runs of blanks made one
+proc vg_two {nl} {
+    set o {}
+    foreach l [vg_lines $nl {^(tran\S*\s+R1\s|(tier|res)_tcl_\S*$)}] { lappend o [regsub -all {\s+} $l { }] }
+    return $o
+}
+set got {}
+foreach undo {disk memory} {
+    pcall xschem undo_type $undo
+    vg_save [file join $gdir res.sym] $RES
+    pcall xschem load [file join $gdir test_generators.sch]
+    set here_res [expr {[file normalize [pcall abs_sym_path res.sym]] eq [file normalize [file join $gdir res.sym]]}]
+    set a [vg_netlist verilog]
+    vg_save [file join $gdir res.sym] [string map [list {verilog_format="tran @name (} {verilog_format="tranif1 @name (}] $RES]
+    set b [vg_netlist verilog]
+    set c [vg_netlist verilog]
+    pcall xschem load [file join $gdir test_generators.sch]
+    set d [vg_netlist verilog]
+    lappend got [list $here_res [vg_two $a] [vg_two $b] [regexp -all {@} $b] [regexp -all {\\} $b] \
+        [expr {[vg_body $c] eq [vg_body $b]}] [expr {[vg_body $d] eq [vg_body $b]}]]
+}
+pcall xschem undo_type disk
+set want [list 1 {{tran R1 ( VDD , VSS );} res_tcl_100} {{tranif1 R1 ( VDD , VSS );} res_tcl_100} 0 0 1 1]
+check "VG6 a scratch copy of the tree's test_generators, the resistor's symbol saved elsewhere with another word in its verilog_format, undo on disk and in memory: the FIRST Verilog netlist has the saved symbol's line and the generator's name worked out (res_tcl_100), no line holds a token or a backslash, the netlist after it is the same text, and a fresh read of the sheet gives the same text" \
+    $got [list $want $want]
+
 } err]} {
     puts "FATAL: $err\n$::errorInfo"
     incr fail

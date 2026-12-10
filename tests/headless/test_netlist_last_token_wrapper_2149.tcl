@@ -58,16 +58,16 @@ proc lt_sheet {name insts} {
     }
     return [lt_put [file join $tmp $name.sch] $t]
 }
-## one netlist of the sheet in the window; answers its text
+## one netlist of the sheet in the window; answers its text (args: flags of `xschem netlist`)
 set nl_n 0
-proc lt_netlist {{type spice}} {
+proc lt_netlist {{type spice} args} {
     global tmp nl_n
     set ::netlist_dir [file join $tmp nl]
     file mkdir $::netlist_dir
     set name nl[incr nl_n].$type
     pcall xschem set netlist_type $type
     pcall xschem set netlist_name $name
-    pcall xschem netlist
+    pcall xschem netlist {*}$args
     update idletasks
     set f [file join $::netlist_dir $name]
     if {![file exists $f]} { return "NO NETLIST $name" }
@@ -257,6 +257,61 @@ check "LT18 the card's format typed on the INSTANCE of a plain source: the value
     [lt_line $nl {V4 }] {V4 A 0 1}
 check "LT19 a last token whose name is one letter (@v): its value is on the line" \
     [lt_line $nl {V5 }] {V5 A 0 9}
+
+# ---------------------------------------------------------------------------
+# JN: THE JOIN WITH ISSUE 2151 (a symbol saved elsewhere is read again before the netlist).
+# A symbol whose format is plain when the sheet is read, and is then saved from elsewhere
+# (its file is written: another program) with a format that closes right after its last
+# token. The FIRST netlist after it reads the symbol again (netlist_reread_changed_symbols(),
+# src/save.c) and the line is this issue's: the last token's value is on it. Taken from the
+# instance (V1) and, where the instance has none, from the template of the symbol that was
+# read again (V2): format_part_wrapper() looks both up. The rows fence what stands: they
+# were seen red with the read switched off (keep_symbols), and with the parting taken out
+# for one build (doc/claude/left_1915_batch/receipts/R11-JOIN-JN.md).
+# JN1 SPICE, JN2 Spectre, JN3 a primitive's VHDL and Verilog formats, JN4 a netlist of one
+# level and the template's value ending in a backslash.
+# ---------------------------------------------------------------------------
+proc jn_syms {} { set r {} ; foreach {i n} [join [pcall xschem symbols]] { lappend r $n } ; return $r }
+## the save from elsewhere: the file is written, and its time is another one whatever the clock's grain
+proc jn_save {name type attrs templ} {
+    global sdir jn_t
+    lt_sym $name $type $attrs $templ
+    set f [file join $sdir $name.sym]
+    if {![info exists jn_t($name)]} { set jn_t($name) [file mtime $f] }
+    file mtime $f [incr jn_t($name) 3]
+}
+lt_sym jn_src  voltage_source [list format {@name @pinlist @value} spectre_format {@name ( @pinlist ) vsource dc=@value}] {name=V1 value=1}
+lt_sym jn_dly  delay [list verilog_format {assign #@delay @@p = @@m} vhdl_format {@@p <= transport @@m after 1 ns * @delay}] {name=D1 delay=1}
+lt_sym jn_late voltage_source [list format {@name @pinlist @value}] {name=V9 value=9}
+pcall xschem load [lt_sheet jn [list jn_src.sym {name=V1 value=3} jn_dly.sym {name=D1 delay=4} jn_src.sym {name=V2} jn_late.sym {name=V9}]]
+set nl [lt_netlist]
+set y0 [jn_syms]
+set held [list [lt_line $nl {V1 }] [lt_line $nl {V2 }] [lt_line $nl {V9 }]]
+jn_save jn_src voltage_source [list format {tcleval(@name @pinlist dc=@value)} spectre_format {tcleval(@name ( @pinlist ) vsource dc=@value)}] {name=V1 value=7}
+set nl [lt_netlist]
+check "JN1 a source whose symbol is saved elsewhere with the format tcleval(@name @pinlist dc=@value) while the sheet is open: the FIRST netlist has the saved format's line with the value on it, from the instance and from the saved symbol's template; the device after it and the sheet's list of symbols are as they were" \
+    [list $held [lt_line $nl {V1 }] [lt_line $nl {V2 }] [lt_line $nl {V9 }] [expr {[jn_syms] eq $y0}]] \
+    [list {{V1 A 0 3} {V2 A 0 1} {V9 A 0 9}} {V1 A 0 dc=3} {V2 A 0 dc=7} {V9 A 0 9} 1]
+jn_save jn_src voltage_source [list format {tcleval(@name @pinlist dc=@value)} spectre_format {tcleval(@name ( @pinlist ) vsource ac=@value)}] {name=V1 value=8}
+set nl [lt_netlist spectre]
+check "JN2 Spectre: the symbol saved elsewhere with a spectre_format that closes right after ac=@value: the first netlist has that line with the value on it" \
+    [list [lt_line $nl {V1 }] [lt_line $nl {V2 }]] [list {V1 ( A 0 ) vsource ac=3} {V2 ( A 0 ) vsource ac=8}]
+jn_save jn_dly delay [list verilog_format {tcleval(assign #@delay @@p = @@m)} vhdl_format {tcleval(@@p <= transport @@m after 2 ns * @delay)}] {name=D1 delay=1}
+set nl [lt_netlist vhdl]
+set a [lt_line $nl {A <= }]
+jn_save jn_dly delay [list verilog_format {tcleval(assign #2 @@p = @@m + @delay)} vhdl_format {tcleval(@@p <= transport @@m after 2 ns * @delay)}] {name=D1 delay=1}
+set nl [lt_netlist verilog]
+check "JN3 a primitive saved elsewhere with a vhdl_format, then a verilog_format, that closes right after @delay: the first VHDL netlist and the first Verilog netlist have the saved line with the value on it" \
+    [list $a [lt_line $nl {assign }]] [list {A <= transport 0 after 2 ns * 4} {assign #2 A = 0 + 4}]
+## the template's value ends in a backslash (as LT14 has it on the instance): parted by a blank.
+## The line alone cannot tell that value from a plain 1, so the row also reads the value the
+## sheet's copy of the symbol holds after the netlist: it is the saved one, backslash and all
+jn_save jn_src voltage_source [list format {tcleval(@name @pinlist @value)}] {name=V1 value=1\\\\\\\\}
+set nl [lt_netlist spice -nohier]
+check "JN4 a netlist of one level after the symbol is saved elsewhere with tcleval(@name @pinlist @value) and a template value that ends in a backslash: the sheet's copy holds that value, both devices' lines are in the netlist as the blank form writes them, and the device after them has a line of its own" \
+    [list [pcall xschem get_tok [pcall xschem getprop symbol jn_src.sym template] value] \
+          [lt_line $nl {V1 }] [lt_line $nl {V2 }] [lt_line $nl {V9 }] [expr {[jn_syms] eq $y0}]] \
+    [list "1\\" {V1 A 0 3} {V2 A 0 1} {V9 A 0 9} 1]
 
 } err]} {
     puts "FATAL: $err\n$::errorInfo"

@@ -467,6 +467,75 @@ set nl [v_nl spice -nohier]
 check "V2151-S3 a save elsewhere that keeps the file's size (a later time alone) is seen too" [v_line $nl x1] {x1 A B blk_s w=9}
 
 # ---------------------------------------------------------------------------
+# J (the join of the round's netlist items; the second reader's note on this issue): WHAT THE
+# READ LEANS ON. A symbol is read again at the list's END and then put where the old one
+# stood: load_sym_def() must go on appending ONE record there, and remove_symbol() on the
+# LAST entry must go on moving nothing (reread_symbol_in_place(), src/save.c, checks the
+# first and counts on the second). Both stand; the rows fence them.
+# J1: load_sym_def() through the one command that calls it for a file (`xschem
+# load_symbol`): a symbol's file, and a sheet placed as a symbol that places symbols the
+# list does not hold. J2: the FIRST and the LAST symbol of the list saved elsewhere at
+# once (the last one is read again right behind itself), a third between them not.
+# ---------------------------------------------------------------------------
+set y0 [v_syms]
+v_sym blk_j1 $PLAIN
+set r1 [pcall xschem load_symbol [v_path blk_j1 symbol sym]]
+set y1 [v_syms]
+set r2 [pcall xschem load_symbol [v_path blk_s schematic sch]]
+set y2 [v_syms]
+check "V2151-J1 held: `xschem load_symbol` of a symbol's file, then of a sheet placed as a symbol (it places symbols of its own): each time the sheet's list is ONE longer, the names it had are the same in the same places and the new one is last" \
+    [list $r1 [expr {[llength $y1] - [llength $y0]}] [expr {[lrange $y1 0 end-1] eq $y0}] [string match *blk_j1* [lindex $y1 end]] \
+          $r2 [expr {[llength $y2] - [llength $y1]}] [expr {[lrange $y2 0 end-1] eq $y1}] [string match *blk_s.sch [lindex $y2 end]]] \
+    {1 1 1 1 1 1 1 1}
+foreach c {ja jb jc} { v_block blk_$c $PLAIN }
+set b [format $HDR {}] ; set x 0
+foreach c {ja jb jc} {
+    append b "\nC {t/blk_$c} $x 200 0 0 {name=x$c m=1}\nC {devices/lab_pin} [expr {$x - 40}] 200 0 0 {name=la$c lab=A}\nC {devices/lab_pin} [expr {$x + 40}] 200 0 0 {name=lb$c lab=B}"
+    incr x 300
+}
+pcall xschem load [v_put top_j schematic sch $b]
+set y0 [v_syms]
+set nl [v_nl spice -nohier]
+set held [list [v_line $nl xja] [v_line $nl xjb] [v_line $nl xjc]]
+v_sym blk_ja "$PLAIN w=1"
+v_sym blk_jc "$PLAIN w=3"
+set nl [v_nl spice -nohier]
+set y1 [v_syms]
+set nl2 [v_nl spice -nohier]
+check "V2151-J2 the first and the last symbol of the sheet's list saved elsewhere at once: both are read again into their places (the list's names, in order, are the same list, the first still first and the last still last), the netlist has both saved lines and the line between them as it was, and the netlist after it is the same file" \
+    [list [lindex $y0 0] [lindex $y0 end] $held [expr {$y1 eq $y0}] [v_line $nl xja] [v_line $nl xjb] [v_line $nl xjc] [expr {$nl2 eq $nl}]] \
+    [list t/blk_ja t/blk_jc {{xja A B blk_ja} {xjb A B blk_jb} {xjc A B blk_jc}} 1 {xja A B blk_ja w=1} {xjb A B blk_jb} {xjc A B blk_jc w=3} 1]
+## J3: the road where this issue meets issue 2149 (the last token before tcleval's closing
+## parenthesis), for a block: its symbol is saved elsewhere with a format that closes right
+## after @symname. The line is the saved format's (this issue) with the name on it (2149)
+v_block blk_j3 $PLAIN
+pcall xschem load [v_top top_j3 blk_j3]
+set nl [v_nl spice]
+set held [v_line $nl x1]
+v_sym blk_j3 {tcleval(@name @pinlist w=1 @symname)}
+set nl1 [v_nl spice]
+set nl2 [v_nl spice]
+set sp [v_nl spectre]
+check "V2151-J3 a block whose symbol is saved elsewhere with the format tcleval(@name @pinlist w=1 @symname), which closes right after its last token: the FIRST whole netlist has the saved format's instance line with the block's name on it and one definition of the block, the next is the same file, and the Spectre netlist has the same line and one definition" \
+    [list $held [v_line $nl1 x1] [v_defs $nl1 blk_j3] [expr {$nl2 eq $nl1}] [v_line $sp x1] [v_defs $sp blk_j3]] \
+    [list {x1 A B blk_j3} {x1 A B w=1 blk_j3} 1 1 {x1 A B w=1 blk_j3} 1]
+## J4: where this issue meets the standing check of the limits that a netlist makes (issue
+## 1788; its lines are grouped since issue 2153, drc_check_as(), src/editprop.c): the
+## checker a symbol names in drc= is asked from the copy the sheet holds, so after a save
+## elsewhere it is the saved symbol's at the FIRST netlist
+proc ::v_j4_drc {inst} { return "$inst (blk): w=0 is below what the device allows" }
+v_block blk_j4 $PLAIN
+pcall xschem load [v_top top_j4 blk_j4]
+set nl [v_nl spice]
+set d0 {} ; catch {set d0 $::devlim::netlist_drc}
+v_put blk_j4 symbol sym "[format $HDR "[v_k $PLAIN]drc=\"v_j4_drc @name\"\n"]\n$BOX"
+set nl [v_nl spice]
+set d1 {} ; catch {set d1 $::devlim::netlist_drc}
+check "V2151-J4 a block whose symbol is saved elsewhere with a drc= checker it did not have: the netlist before the save collects no finding, the FIRST netlist after it collects the checker's finding for the instance, with the sheet's cell in front" \
+    [list $d0 $d1] [list {} [list {top_j4: x1 (blk): w=0 is below what the device allows}]]
+rename ::v_j4_drc {}
+
+# ---------------------------------------------------------------------------
 # T: THE PLACE IN THE LIST IS KEPT. The drivers write one definition for a cell name, from
 # the first symbol of the sheet's list that has the name, and none when that one is a
 # primitive of the format. A symbol read again at the list's END took a block's definition

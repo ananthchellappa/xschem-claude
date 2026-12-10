@@ -390,6 +390,228 @@ if {$GUI} {
     puts "skip: F1 F2 F3 F4 F5 G1 G2 G3 G4 the property form is a Tk dialog: the display arm runs them"
 }
 
+# ---- JN: the join with issue 2155 (the form's smallest size), and who reads a correction ----------
+# A corrected COUNT's fix has four elements (the short form), every other fix three. JN1 lists
+# who asks devlim::corrections; JN2 and JN3 hand each of them a list that holds BOTH kinds.
+# JN4 to JN6: the form in a room of 1366x768 with this issue's sentence up. The sentence stands
+# in the schematic window's status line, so the form gains no line for it and the smallest
+# size issue 2155 read when the form was built (slickprop::min_size) still holds. The one
+# place where the form DOES gain a line after it is built is Prev/Next onto a device with
+# more fixed rows (a Limit of issue 2155): JN6 holds that the buttons stay whole there too.
+# The rows fence what stands (doc/claude/left_1915_batch/receipts/R11-JOIN-JN.md).
+proc jn_all_procs {{ns ::}} {
+    set r [info procs [string trimright $ns :]::*]
+    foreach c [namespace children $ns] { lappend r {*}[jn_all_procs $c] }
+    return $r
+}
+## the size rule first and the count second, then the other way round (cell `res`: R9)
+proc ::s2154_mixed {cell model} {
+    if {$cell ne {res}} { return {} }
+    return [dict create unit u rules [list [list value 1 {} {} {}] [list m 1 1000 {} count]]]
+}
+proc ::s2154_mixed2 {cell model} {
+    if {$cell ne {res}} { return {} }
+    return [dict create unit u rules [list [list m 1 1000 {} count] [list value 1 {} {} {}]]]
+}
+proc jn_drop {p} { set ::devlim::providers [lsearch -all -inline -not -exact $::devlim::providers $p] }
+set JSL {m set to 1000 on R9: m=5000 must be a whole number from 1 to 1000}
+group JN {
+    ## a reader CALLS it: the name right after an opening bracket (a text that only names the
+    ## proc, as a proof of the quiz bank does, is no reader). Every proc this session holds,
+    ## and every Tcl file of src/ (some are read only when their window opens); the sweep
+    ## says how many it went through, so that an emptied one is seen
+    set call {\[\s*(::)?devlim::corrections\M}
+    set readers {} ; set nprocs 0
+    foreach p [jn_all_procs] {
+        incr nprocs
+        if {[regexp $call [info body $p]]} { lappend readers $p }
+    }
+    set files {} ; set nfiles 0
+    foreach f [lsort [glob -nocomplain -directory [file join $repo src] *.tcl]] {
+        incr nfiles
+        set fp [open $f r] ; set txt [read $fp] ; close $fp
+        foreach l [split $txt \n] {
+            if {![regexp {^\s*#} $l] && [regexp $call $l]} { lappend files [file tail $f] ; break }
+        }
+    }
+    check "JN1 who reads a correction: three procs call devlim::corrections (the form's check of a field that is left, the clamp of an edit, the typed command's refusal), all in one file of the program; the sweep went through the session's procs and the Tcl files of src/" \
+        [list [lsort $readers] $files [expr {$nprocs > 500}] [expr {$nfiles > 20}]] \
+        [list {::devlim::clamp_edit ::devlim::not_taken ::slickprop::limits_check} property_form.tcl 1 1]
+
+    ## (R9 is as the rows above left it: what it holds is read here and must be back at the end)
+    set v0 [pcall xschem getprop instance R9 value] ; set m0 [pcall xschem getprop instance R9 m]
+    devlim::register ::s2154_mixed
+    set old [xschem getprop instance R9]
+    set new [xschem subst_tok [xschem subst_tok $old value 0.5u] m 5000]
+    set a {} ; foreach f [lindex [devlim::corrections R9 res {} $old $new $new] 1] { lappend a [llength $f] }
+    clear_line
+    set r [typed xschem setprop instance R9 allprops $new]
+    set b [list $r [pcall xschem getprop instance R9 value] [pcall xschem getprop instance R9 m] [llength [warnings]] \
+        [string match {warning: R9 *value set to 1u} [lindex [warnings] 0]] \
+        [string match {warning: R9 *m=5000 must be a whole number from 1 to 1000; m set to 1000} [lindex [warnings] 1]] [sline]]
+    pcall xschem undo
+    jn_drop ::s2154_mixed
+    devlim::register ::s2154_mixed2
+    set a2 {} ; foreach f [lindex [devlim::corrections R9 res {} $old $new $new] 1] { lappend a2 [llength $f] }
+    clear_line
+    set r [typed xschem setprop instance R9 allprops $new]
+    set b2 [list $r [pcall xschem getprop instance R9 value] [pcall xschem getprop instance R9 m] [llength [warnings]] [sline]]
+    pcall xschem undo
+    clear_line
+    set r [typed xschem setprop instance R9 m abc]
+    set c [list [lindex $r 0] [string match {xschem setprop: the value was not taken. *} [lindex $r 1]] [pcall xschem getprop instance R9 m] [warnings] [corrected_line]]
+    jn_drop ::s2154_mixed2
+    check "JN2 one edit the limits correct twice, a size (a fix of three elements) and a count (a fix of four), through the whole-string form: both are corrected and told once each, and the status line holds the count's short form whichever rule comes last; the typed command's refusal reads the same list and raises as before" \
+        [list $a $b $a2 $b2 $c [pcall xschem getprop instance R9 value]] \
+        [list {3 4} [list [done R9] 1u 1000 2 1 1 $JSL] {4 3} [list [done R9] 1u 1000 2 $JSL] [list 1 1 $m0 {} 0] $v0]
+}
+if {$GUI} {
+    ## a bounded wait for `cond` (an expression), then until the form has kept one geometry for 300 ms
+    proc jn_wait {cond {bound_ms 3000}} {
+        set t0 [clock milliseconds]
+        while {[clock milliseconds] - $t0 < $bound_ms} { settle 2 ; if {[uplevel #0 [list expr $cond]]} { return 1 } ; after 40 }
+        return 0
+    }
+    proc jn_stable {w {bound_ms 4000}} {
+        set t0 [clock milliseconds] ; set last {} ; set since $t0
+        while {[clock milliseconds] - $t0 < $bound_ms} {
+            settle 2
+            if {![winfo exists $w]} { return 0 }
+            set g [wm geometry $w]
+            if {$g ne $last} { set last $g ; set since [clock milliseconds] }
+            if {[clock milliseconds] - $since >= 300} { return 1 }
+            after 40
+        }
+        return 0
+    }
+    proc jn_in_room {w} {
+        lassign $::jn_room x0 y0 x1 y1
+        set x [winfo rootx $w] ; set y [winfo rooty $w]
+        expr {$x >= $x0 && $y >= $y0 && $x + [winfo width $w] <= $x1 && $y + [winfo height $w] <= $y1}
+    }
+    ## 1 when the widget is drawn whole inside the form: at the size it asks for, in the form's own area
+    proc jn_whole {b} {
+        if {![winfo exists $b] || ![winfo viewable $b]} { return 0 }
+        set x [winfo rootx $b] ; set y [winfo rooty $b] ; set tx [winfo rootx .dialog] ; set ty [winfo rooty .dialog]
+        expr {[winfo width $b] >= [winfo reqwidth $b] && [winfo height $b] >= [winfo reqheight $b]
+              && $x >= $tx && $y >= $ty && $x + [winfo width $b] <= $tx + [winfo width .dialog]
+              && $y + [winfo height $b] <= $ty + [winfo height .dialog]}
+    }
+    proc jn_buttons {} {
+        set r {}
+        foreach b {.dialog.fb.ok .dialog.fb.apply .dialog.fb.cancel .dialog.fnav.prev .dialog.fnav.next} { lappend r [jn_whole $b] }
+        foreach b {.dialog.fb.ok .dialog.fb.cancel .dialog} { lappend r [jn_in_room $b] }
+        return $r
+    }
+    ## type into a field with the keyboard there: the focus is read back, with a bound, before
+    ## the keys (the window manager gives it; doc/claude/TEST_LESSONS.md section 3)
+    proc jn_type {tok v} {
+        set ::jn_e [ent $tok]
+        focus -force $::jn_e
+        jn_wait {[focus] eq $::jn_e}
+        $::jn_e delete 0 end ; $::jn_e insert 0 $v
+        event generate $::jn_e <KeyRelease> -keysym 0
+        settle
+        return [expr {[focus] eq $::jn_e}]
+    }
+    ## Edit Properties over several instances (Prev and Next go through them)
+    proc jn_form_on {args} {
+        close_form
+        xschem unselect_all
+        foreach i $args { xschem select instance $i }
+        xschem edit_prop
+        settle
+        return [winfo exists .dialog]
+    }
+    ## the form's fixed rows: all it asks for but its field area
+    proc jn_fixed {} { return [expr {[winfo reqheight .dialog] - [winfo reqheight .dialog.fa.c]}] }
+    ## the room issue 2155's rule keeps a form in: a screen of 1366x768, whatever this display is
+    set ::jn_room {0 0 1366 768}
+    if {[llength [info commands ::screen_room]]} { rename ::screen_room ::jn_real_screen_room }
+    proc ::screen_room {win} { return $::jn_room }
+    group JNF {
+        ## one field's check with BOTH kinds of fix in its list: the keyboard in the count's
+        ## field, the size written into its field without the keyboard, the count's field left
+        devlim::register ::s2154_mixed
+        form_on R9
+        clear_line
+        set kb [jn_type m 5000]
+        set e [ent value] ; $e delete 0 end ; $e insert 0 0.5u ; event generate $e <KeyRelease> -keysym 0 ; settle
+        tab_out m
+        set a [list $kb [[ent value] get] [[ent m] get] [llength [warnings]] [sline] [pcall xschem getprop instance R9 value] [pcall xschem getprop instance R9 m]]
+        close_form
+        jn_drop ::s2154_mixed
+        check "JN3 the form's check of a field that is left, with a size and a count both off their limits: both fields are corrected, each is told once, the status line says the count's short form as a thing of the form, and nothing is on the sheet" \
+            $a [list 1 1u 1000 2 "In the form: $JSL" $v0 $m0]
+
+        ## the pointer low in the room, so that the form is one the rule has to move up: where
+        ## the pointer is, is read back, and a form of this height put by it would pass the room
+        wm geometry . 900x600+200+40 ; settle
+        raise . ; settle
+        set ptr0 [winfo pointerxy .]
+        event generate . <Motion> -warp 1 -x 300 -y 560
+        jn_wait {abs([winfo pointery .] - ([winfo rooty .] + 560)) <= 2}
+        set low [expr {abs([winfo pointery .] - ([winfo rooty .] + 560)) <= 2}]
+        pcall xschem setprop instance RD2 ns 2
+        unset -nocomplain ::slickprop_geometry
+        set up [form_on RD2] ; jn_stable .dialog
+        set past [expr {[winfo pointery .] - 100 + [winfo height .dialog] > [lindex $::jn_room 3]}]
+        set m0 [wm minsize .dialog] ; set q0 [list [winfo reqwidth .dialog] [winfo reqheight .dialog]]
+        clear_line
+        set kb [jn_type ns 5000]
+        tab_out ns
+        jn_stable .dialog
+        set a [list $up $low $past $kb [sline] [[ent ns] get] [expr {[list [winfo reqwidth .dialog] [winfo reqheight .dialog]] eq $q0}] [expr {[wm minsize .dialog] eq $m0}]]
+        catch {slickprop::min_size} ; settle
+        check "JN4 in a room of 1366x768, the pointer low in it (a form put by the pointer would pass the room), `5000` typed into ns and the field left: the sentence stands in the status line and the form has gained no line for it (it asks for the size it asked for, its smallest size is the one read when it was built, and a second reading gives the same); OK, Apply, Cancel, Prev and Next are whole in the form, and the form with its buttons is inside the room" \
+            [list $a [expr {[wm minsize .dialog] eq $m0}] [jn_buttons]] [list [list 1 1 1 1 [SLF RD2 5000 1000] 1000 1 1] 1 {1 1 1 1 1 1 1 1}]
+        set ::jn_h0 [winfo height .dialog]
+        wm geometry .dialog [winfo width .dialog]x150
+        jn_wait {[winfo height .dialog] != $::jn_h0} ; jn_stable .dialog
+        check "JN5 with that sentence up the form asked to be 150 pixels high stops at its smallest height: the five buttons whole, the field area still there, all inside the room" \
+            [list [expr {[winfo height .dialog] == [lindex $m0 1] ? 1 : "[winfo height .dialog] high, smallest [lindex $m0 1]"}] \
+                  [jn_buttons] [expr {[winfo viewable .dialog.fa.c] && [winfo height .dialog.fa.c] >= 20}]] \
+            {1 {1 1 1 1 1 1 1 1} 1}
+        close_form
+        ## a Limit of issue 2155, at the join: the form opened on a device with fewer fixed rows,
+        ## then Prev or Next onto the counted resistor. The form gains a line there and the
+        ## smallest size is not read again: the rule that holds is the buttons'
+        pcall xschem setprop instance RD2 ns 2
+        unset -nocomplain ::slickprop_geometry
+        jn_form_on R9 RD2 ; jn_stable .dialog
+        set on0 [lindex [.dialog.hdr cget -text] 0] ; set fx0 [jn_fixed] ; set m0 [wm minsize .dialog]
+        foreach dir {-1 1} {
+            if {[lindex [.dialog.hdr cget -text] 0] eq {RD2}} break
+            catch {slickprop::nav $dir} ; settle ; jn_stable .dialog
+        }
+        set on1 [lindex [.dialog.hdr cget -text] 0] ; set fx1 [jn_fixed]
+        clear_line
+        jn_type ns 5000
+        tab_out ns
+        set line [sline]
+        set ::jn_h0 [winfo height .dialog]
+        wm geometry .dialog [winfo width .dialog]x150
+        jn_wait {[winfo height .dialog] != $::jn_h0} ; jn_stable .dialog
+        set ih [winfo reqheight .dialog.fa.c] ; set keep [expr {$ih < [slickprop::min_fields] ? $ih : [slickprop::min_fields]}]
+        puts "note: JN6 the form opened on $on0 with fixed rows of $fx0 and a smallest height of [lindex $m0 1]; on $on1 the fixed rows are $fx1; asked to be 150 high it stands at [winfo height .dialog] with a field area of [winfo height .dialog.fa.c]; a reading of the smallest height now would give [expr {[winfo reqheight .dialog] - $ih + $keep}]"
+        check "JN6 the form opened on the plain resistor, then moved onto the counted one (the form gains a line; issue 2155 reads its smallest size when it is built), the sentence up, asked to be 150 pixels high: OK, Apply, Cancel, Prev and Next are whole in the form, the field area is still there, and all of it is inside the room" \
+            [list $on0 $on1 [expr {$fx1 > $fx0}] $line [jn_buttons] [expr {[winfo viewable .dialog.fa.c] && [winfo height .dialog.fa.c] >= 20}]] \
+            [list R9 RD2 1 [SLF RD2 5000 1000] {1 1 1 1 1 1 1 1} 1]
+        close_form
+        pcall xschem setprop instance RD2 ns 2
+        pcall xschem unselect_all
+        unset -nocomplain ::slickprop_geometry
+        ## the pointer back where it was
+        event generate . <Motion> -warp 1 -x [expr {[lindex $ptr0 0] - [winfo rootx .]}] -y [expr {[lindex $ptr0 1] - [winfo rooty .]}]
+        settle
+    }
+    catch {jn_drop ::s2154_mixed}
+    rename ::screen_room {}
+    if {[llength [info commands ::jn_real_screen_room]]} { rename ::jn_real_screen_room ::screen_room }
+} else {
+    puts "skip: JN3 JN4 JN5 JN6 the property form is a Tk dialog: the display arm runs them"
+}
+
 # ---- L: the session log ---------------------------------------------------------------------------
 if {$GUI && ![winfo exists .ciw.l.t]} { catch {ciw_create} }
 set LOG {} ; catch {set LOG [xschem get actionlog_filename]}
