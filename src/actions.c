@@ -235,6 +235,9 @@ int set_modify(int mod)
        * that the proc keeps its one argument) */
       tclsetvar("autosave_failed_why", backup_last_write_why());
       tclsetvar("autosave_failed_sys", backup_last_write_sys());
+      /* issue 2099: ...and whether the file holds the edits of another tab of this xschem: the
+       * sentence then names the two ways the way down names there, not File > Save */
+      tclsetvar("autosave_failed_tab", my_itoa(autosave_file_is_another_tabs())); /* 0, 1; 2 that tab is below */
       tcleval("if {[info procs autosave_failed_say] ne {}} {catch {autosave_failed_say $save_unwritable_file}}");
       Tcl_SetObjResult(interp, saved);
       Tcl_DecrRefCount(saved);
@@ -7268,6 +7271,42 @@ void descend_set_error(const char *code, const char *detail, const char *msg, in
     my_snprintf(xctx->descend_err, S(xctx->descend_err), "%s", code);
   }
   if(descend_speak_p(speak)) descend_speak(msg);
+}
+
+/* ISSUE 2103: A WAY DOWN PRESSED WHILE A POINT OF A CAMPAIGN RUNS SAYS THE TRUE REASON. For the
+ * time of a point (ASE-L's Campaign, Re-run Point) the schematic window is marked busy, and a
+ * way down pressed then is not entered: the dispatcher's `descend` and `descend_symbol` arms
+ * answer 0 with the token `busy`, the keys `e` and `i` return (callback.c). Nothing was said,
+ * and what stood in the status line was the reason of an EARLIER refusal: after ASE-L's trip
+ * could not come back into the block beside an autosave file that could not be written, the
+ * line read `Not going down: File > Save first (autosave file not writable).` through the
+ * whole point, also once the file could be written again. The refusal stays (the window
+ * stays where it is while the point runs); the words are descend_busy_say's (xschem.tcl):
+ * one sentence when a campaign or a point of one is under way, nothing otherwise (a dialog
+ * of another command: as before). The Tcl result of the command under way is kept.
+ * THE SESSION LOG: where the sentence is said, the way down that was not made is no live
+ * line. The menu's entry (Edit > Push schematic: menu_action_logged) wrote `xschem descend
+ * -fallback` for a press that was not entered, and a replay of the log went down where the
+ * session stayed. A comment is written the first time the sentence is said for a point, and
+ * at every press the wrapper is told that its line is taken care of (actionlog_cmd_logged). */
+void descend_busy_say(const char *verb)
+{
+  Tcl_Obj *saved;
+  char said;
+  if(!xctx) return;
+  saved = Tcl_GetObjResult(interp);
+  Tcl_IncrRefCount(saved);
+  tclsetvar("descend_busy_verb", verb ? verb : "Descend");
+  tclsetvar("descend_busy_told", "");
+  tcleval("if {[info procs descend_busy_say] ne {}} {catch {descend_busy_say $descend_busy_verb}}");
+  said = tclgetvar("descend_busy_told") ? tclgetvar("descend_busy_told")[0] : '\0';
+  Tcl_SetObjResult(interp, saved);
+  Tcl_DecrRefCount(saved);
+  if(said == '1') {
+    log_action_flush_pending(); /* a click that selected the block comes before this line */
+    log_action_noecho("# not going down while a point of a campaign runs: xschem descend");
+  }
+  else if(said == '0') actionlog_cmd_logged = 1;
 }
 
 /* issue 1982: a refusal with a sentence of its own. The token and the short form (the status line,

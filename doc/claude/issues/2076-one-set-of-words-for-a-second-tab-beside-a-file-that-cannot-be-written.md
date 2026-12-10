@@ -106,7 +106,9 @@ for the window they are pressed in, before anything is made (`newwin_refused_fir
 
 1. The sentence of an edit in a second tab beside the first tab's read-only autosave file
    names `File > Save`, which removes that file (Limits, fourth point). It could speak of
-   the other tab as the way down does.
+   the other tab as the way down does. (Built as issue 2099.)
+   When that other tab is down in a block, the edit's sentence says to go up there first
+   (issue 2099); the way down's own sentence does not.
 
 ## Rows
 

@@ -2804,6 +2804,13 @@ typedef struct {
                        * that is no longer that: something else has replaced it since. */
   long backup_owned_nsec;      /* the same file's time below the second, where the system gives it */
   int backup_owned_known;      /* 1 while backup_owned_st is of the file named by backup_owned */
+  char backup_line_of[PATH_MAX]; /* save.c, issue 2100: the autosave file whose sheet this window TOOK
+                       * as its own (a door's new tab, `xschem load_backup`, the way up of a level
+                       * that shares one line of edits with another tab: backup_line_note()), or "".
+                       * Unlike backup_shared it stays through this window's own edits: what it
+                       * edits from there is the same line of edits. Taken off when the window
+                       * reads that cell from its own file again (backup_line_read()) and at a
+                       * clear. Read by drop_owned_backup() alone. */
   char backup_said_path[PATH_MAX]; /* save.c, issue 1992: the autosave file and the cause that the */
   char backup_said_why[16];        /* sentence was last said for in this window (backup_failed_once()) */
   int backup_shared;  /* save.c, issue 2040: 1 while the sheet shown was taken from an autosave file
@@ -4043,6 +4050,7 @@ extern void remove_backup(void);
 extern void remove_backup_if_owned(void);
 extern void remove_backup_file_if_owned(const char *bak); /* issue 1980: the same for a file noted before a load (save.c) */
 extern void drop_owned_backup(void);
+extern int autosave_file_is_another_tabs(void); /* issue 2099: the sentence of an edit speaks of the other tab (save.c); 2: that tab is below the sheet */
 extern void backup_keep_above(void); /* issue 2029: an autosave file of a sheet above stays at a clear that asked nothing */
 extern int level_backup_is_mine(void);
 /* issue 1999 (save.c): the record of a level above, taken at the way down */
@@ -4200,6 +4208,7 @@ extern void descend_clear_error(void);   /* both verbs call this on entry */
 extern int  descend_speak_p(int speak);  /* the loud/silent PREDICATE */
 extern void descend_speak(const char *msg); /* statusmsg_hold(): 0248-safe, never dbg(0) */
 extern void descend_set_error(const char *code, const char *detail, const char *msg, int speak);
+extern void descend_busy_say(const char *verb); /* issue 2103: the true reason while a point of a campaign runs (actions.c) */
 /* Resolve WHICH instance to descend into from the VISIBLE selection (ELEMENT
  * entries only -- xctx->lastsel also counts INST_PIN pseudo-selections the user
  * cannot see). Never reads sel_array[0] before proving an entry is live: that is

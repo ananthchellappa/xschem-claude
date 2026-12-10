@@ -8221,6 +8221,62 @@ proc newwin_foreign_refusal {{verb {Open in new window}}} {
   return 1
 }
 
+## Issue 2103: THE WAY DOWN PRESSED WHILE A POINT OF A CAMPAIGN RUNS SAYS THE TRUE REASON
+## (descend_busy_say(), src/actions.c, called where a way down is not entered because the
+## window is busy: the dispatcher's `descend` and `descend_symbol` arms, the keys `e` and
+## `i`). While ASE-L runs a campaign, or one of its points again (Re-run Point), the
+## schematic window stays where it is; a way down pressed then did nothing and said nothing,
+## and the status line still showed the reason of an earlier refusal (`autosave file not
+## writable`, from the trip that could not come back into the block), also after that file
+## could be written again. Now one sentence: the short form in the status line at every
+## press, the whole sentence in the Command window once for each point (a key held down
+## does not fill the window). What is under way is asked of ASE-L (ase::campaign_under_way),
+## and the sentence is said only in the window that the campaign's own wait holds busy
+## (::ase::campaign_wait_win, ase::campaign_wait): a window that is busy with a dialog of
+## its own while a campaign runs elsewhere says nothing, as before, and so does every window
+## when nothing of that kind is under way. Nothing is written, selected or changed; the
+## answer of the way down is as it was.
+proc descend_busy_words {verb} {
+  set u {}
+  if {[llength [info commands ::ase::campaign_under_way]]} { catch {set u [::ase::campaign_under_way]} }
+  if {$u eq {}} { return {} }
+  if {![info exists ::ase::campaign_wait_win] || [catch {xschem get current_win_path} here] ||
+      $::ase::campaign_wait_win ne $here} { return {} }
+  set point 0
+  catch {set point [expr {[dict get $u what] eq {point}}]}
+  if {$point} {
+    set head {a point of a campaign is being run again} ; set it {the point}
+  } else {
+    set head {a campaign is running} ; set it {the campaign}
+  }
+  set brief "Not going down: $head. Wait for it to end, then go down again."
+  set msg "$verb: not going down. [string toupper $head 0 0] in ASE-L, and the schematic window\
+ stays where it is until $it has ended: wait for it to end, then go down again. Nothing was\
+ changed."
+  return [list $brief $msg $u]
+}
+proc descend_busy_say {verb} {
+  set w [descend_busy_words $verb]
+  if {$w eq {}} { return {} }
+  lassign $w brief msg u
+  set ::descend_busy_msg $msg
+  set ::descend_busy_brief $brief
+  ## said once for what is under way: the campaign's (or the point's) own number in ASE-L's
+  ## record and the point it stands at; a point that is run again later is said again
+  set id [list {} {}]
+  catch {set id [list [lindex [dict keys $::ase::campaign_live] 0] [dict get $u at]]}
+  ## ::descend_busy_told, for descend_busy_say() (src/actions.c) and the session log: 1 the
+  ## whole sentence was said now, 0 the status line alone (it was said before for this point)
+  set ::descend_busy_told 0
+  if {![info exists ::descend_busy_said] || $::descend_busy_said ne $id} {
+    set ::descend_busy_said $id
+    set ::descend_busy_told 1
+    catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg error } }
+  }
+  catch {xschem statusmsg -hold $brief}
+  return $msg
+}
+
 ## Issue 2075: THE REFUSAL COMES BEFORE THE BOX `Already open`. The doors that open a block
 ## beside its bench (open_sub_schematic, hi_descend_newwin) asked the box, were answered OK,
 ## and were then refused where the tab they make could not open: beside another xschem
@@ -18769,7 +18825,33 @@ proc save_over_other_tab_say {f} {
 # read-only file or a link away when its folder can be written, and not otherwise.
 # Each has its own way out, and its own short form for the status line
 # (autosave_failed_short).
-proc autosave_failed_words {f {why {}} {sys {}}} {
+#
+# issue 2099: THE SENTENCE SPEAKS OF THE OTHER TAB WHERE THE WAY DOWN DOES. With `tab` set
+# (::autosave_failed_tab, from set_modify(): autosave_file_is_another_tabs(), src/save.c:
+# the file holds the edits of another tab or window of this xschem on the same sheet) the way
+# out is not File > Save, which removes the file that tab relies on: it is the two ways the
+# way down's refusal names in that state (carry_check(), src/save.c), in its words
+# (autosave_failed_tab_way). A full disk, a link and a folder under the file's name keep
+# their own ways, as they do at the way down. With no other tab on the sheet the sentence is
+# as it was.
+# `tab` 2 (the other tab is DOWN IN A BLOCK below this sheet): a save in that tab saves the
+# block, and the Reload named next then drops this tab's edit while the other tab's edits
+# are not in the cell. The first way then begins with the way up in that tab. Only the
+# whole sentence: the short form (autosave_failed_short) is the same for 1 and 2.
+proc autosave_failed_tab_way {{tab 1}} {
+  set first {save in the other tab}
+  if {$tab == 2} {
+    set first {go up to this sheet in the other tab (it is down in a block, and a save there\
+ now saves the block), save it there}
+  }
+  return "That file holds the edits of another tab or window of this session on the same\
+ sheet. Two tabs on one sheet do not keep their unsaved edits apart, and only one of them\
+ can keep the sheet: either $first and take its sheet here (File > Reload,\
+ which gives up this tab's edits), or close the other tab without saving and then File >\
+ Save here. A save here while the other tab is open removes that autosave file, and the\
+ other tab's edits are then in its window only."
+}
+proc autosave_failed_words {f {why {}} {sys {}} {tab 0}} {
   set name {This sheet}
   if {$f ne {}} { set name "'[file tail $f]'" }
   set dir {} ; set bak {its autosave file}
@@ -18815,10 +18897,23 @@ proc autosave_failed_words {f {why {}} {sys {}}} {
       set way "File > Save, or File > Save as into another Library"
     }
   }
+  if {$tab && $why ni {full link dir}} {
+    return "$name: the autosave file of this edit could not be written$cause. This edit and the\
+ ones after it are in the window only, and a crash would lose them. [autosave_failed_tab_way $tab]"
+  }
   return "$name: the autosave file of this edit could not be written$cause. This edit and the\
  ones after it are in the window only, and a crash would lose them. To keep them: $way."
 }
-proc autosave_failed_short {{why {}}} {
+proc autosave_failed_short {{why {}} {tab 0}} {
+  ## issue 2099: beside another tab's edits, the way down's short form after the cause
+  if {$tab && $why ni {full link dir}} {
+    set way {save in the other tab and Reload here, or close it and Save here.}
+    switch -- $why {
+      file    { return "Autosave file is read-only: $way" }
+      folder  { return "Autosave file not written, folder read-only: $way" }
+      default { return "Autosave file not written: $way" }
+    }
+  }
   switch -- $why {
     file    { return {Autosave file is read-only: File > Save.} }
     link    { return {Autosave file not written, a link stands under its name: File > Save.} }
@@ -18832,13 +18927,15 @@ proc autosave_failed_say {f} {
   set why {} ; set sys {}
   if {[info exists ::autosave_failed_why]} { set why $::autosave_failed_why }
   if {[info exists ::autosave_failed_sys]} { set sys $::autosave_failed_sys }
-  set msg [autosave_failed_words $f $why $sys]
+  set tab 0
+  if {[info exists ::autosave_failed_tab] && $::autosave_failed_tab in {1 2}} { set tab $::autosave_failed_tab }
+  set msg [autosave_failed_words $f $why $sys $tab]
   set ::autosave_failed_said $msg
   catch {
     if {[info procs ciw_echo] ne {}} { ciw_echo $msg error }
   }
   save_say_terminal $msg
-  catch {xschem statusmsg -hold [autosave_failed_short $why]}
+  catch {xschem statusmsg -hold [autosave_failed_short $why $tab]}
   return $msg
 }
 # issue 1975: the alert of three writes that are not a Save of the sheet and cannot open

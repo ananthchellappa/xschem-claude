@@ -4089,6 +4089,7 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
          * same "0" as a refusal, but nothing was even attempted. Give it its own
          * token so a caller can tell "I was ignored" from "I was declined". */
         descend_set_error("busy", NULL, NULL, 0);
+        descend_busy_say("Descend"); /* issue 2103: while a point of a campaign runs, the true reason */
       }
       Tcl_SetResult(interp, dtoa(ret), TCL_VOLATILE);
     }
@@ -4126,6 +4127,7 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
         ret = descend_symbol();
       } else {
         descend_set_error("busy", NULL, NULL, 0); /* never entered the function */
+        descend_busy_say("Descend symbol"); /* issue 2103 */
       }
       Tcl_SetResult(interp, dtoa(ret), TCL_VOLATILE);
     }

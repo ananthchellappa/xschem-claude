@@ -6986,6 +6986,42 @@ int backup_file_name(char *dest, int destsize, const char *src)
 
 static int backup_claimed_elsewhere(const char *bak);
 static int sheet_edits_held_elsewhere(const char *file); /* issues 2076, 2077: asked by carry_check() too */
+static int backup_being_taken = 0; /* issue 2099: 1 while load_backup_as() takes a sheet from an autosave file */
+static int backup_same_file(const char *a, const char *b); /* issue 2041; asked by backup_line_note() too */
+
+/* ISSUE 2100: WHICH LINE OF EDITS THE SHEET IN THIS WINDOW IS OF. A window that took its sheet
+ * from an autosave file another window or tab relies on (xctx->backup_shared after the take)
+ * goes on from that tab's very sheet (issue 2040): the file's name is kept, through this
+ * window's own edits too (xctx->backup_line_of). A window that read the cell from its own
+ * file is of another line: what it writes into the autosave file is its own sheet.
+ * backup_line_note(): after a take that worked (load_backup_as(), load_backup_mine()).
+ * backup_line_read(): at every read (load_schematic()); the name goes when the file read is
+ * that cell itself. A read of the autosave file, of another cell or of a level below leaves it. */
+static void backup_line_note(const char *cellfile)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  char bak[PATH_MAX], other[PATH_MAX];
+  int w;
+  if(!xctx->backup_shared || !backup_file_name(bak, S(bak), cellfile)) return;
+  my_strncpy(xctx->backup_line_of, bak, S(xctx->backup_line_of));
+  /* ...and the tab it was taken from, where that tab shows the sheet (a tab that is below it
+   * notes itself at its way up): the two are one line from now on, whichever is cleared */
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx || !c->backup_owned[0] || !c->sch[c->currsch] ||
+       !backup_file_name(other, S(other), c->sch[c->currsch]) || !backup_same_file(other, bak) ||
+       !backup_same_file(c->backup_owned, bak)) continue;
+    my_strncpy(c->backup_line_of, c->backup_owned, S(c->backup_line_of)); /* in its own spelling (issue 2041) */
+  }
+}
+
+static void backup_line_read(const char *file)
+{
+  char bak[PATH_MAX];
+  if(xctx->backup_line_of[0] && backup_file_name(bak, S(bak), file) &&
+     backup_same_file(bak, xctx->backup_line_of)) xctx->backup_line_of[0] = '\0';
+}
 static const char *load_content_from = NULL; /* issue 1999, see the read in load_schematic() */
 
 /* ISSUE 1980 -- IS THE FILE STILL THE ONE THIS WINDOW WROTE. A window knew its autosave file by
@@ -8075,12 +8111,28 @@ void drop_owned_backup(void)
   if(!xctx->backup_owned[0]) return;
   /* issue 1980: not a file that something else has replaced since this session wrote it
    * (backup_is_as_noted()): another session's edits are in it. The claim is given up. */
-  if(backup_is_as_noted(xctx->backup_owned)) {
+  /* ISSUE 2100: NOR A FILE THAT ANOTHER OPEN WINDOW OR TAB STILL RELIES ON
+   * (backup_claimed_elsewhere()), as every other removal that goes by ownership
+   * (remove_backup_file_if_owned(), ask_drop_unsaved()). A sheet cleared in a second tab on
+   * the bench (File > Clear Schematic, `xschem clear`, `xschem clear force`) removed the
+   * autosave file while the first tab was down in a block with its edits in that file: its
+   * way up then showed the bench as saved, the edits gone, with nothing said. The file
+   * stays for that tab, this window gives up its claim, and with no other tab on the sheet
+   * the file goes with the clear, as before. */
+  /* ...AND ONLY WHILE THE SHEET THAT IS THROWN AWAY IS OF THAT TAB'S OWN LINE OF EDITS
+   * (xctx->backup_line_of: this window took it from that file). A tab that opened the cell
+   * again from its own file, edited and is cleared has written ITS sheet into the file: kept,
+   * the file held the sheet just thrown away and the first tab came up to it. Such a file
+   * goes with the clear, as it does at that tab's close. */
+  if(!(backup_claimed_elsewhere(xctx->backup_owned) && xctx->backup_line_of[0] &&
+       backup_same_file(xctx->backup_owned, xctx->backup_line_of)) &&
+     backup_is_as_noted(xctx->backup_owned)) {
     xunlink(xctx->backup_owned);
     level_backup_removed_here(xctx->backup_owned); /* issue 1999 */
     backup_part_sweep(xctx->backup_owned); /* issue 1958 */
   }
   xctx->backup_owned[0] = '\0';
+  xctx->backup_line_of[0] = '\0';
 }
 
 /* Issue 2029: A CLEAR THAT ASKED NOTHING ABOUT THE SHEETS ABOVE LEAVES THEIR AUTOSAVE FILES.
@@ -8268,7 +8320,12 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
 
 int load_backup_as(const char *cellfile, int set_title)
 {
-  return load_backup_as_1(cellfile, set_title, 0);
+  int r;
+  backup_being_taken = 1; /* issue 2099: see autosave_file_is_another_tabs() */
+  r = load_backup_as_1(cellfile, set_title, 0);
+  backup_being_taken = 0;
+  if(r) backup_line_note(cellfile); /* issue 2100 */
+  return r;
 }
 
 /* ISSUE 1951 (shape 1): THE WAY UP READS THE FILE THIS WINDOW WROTE, WHATEVER THE SETTING SAYS AT
@@ -8280,7 +8337,26 @@ int load_backup_as(const char *cellfile, int set_title)
  * the edit was left only in the file. Nothing is written by this with the autosave off. */
 int load_backup_mine(const char *cellfile, int set_title)
 {
-  return load_backup_as_1(cellfile, set_title, 1);
+  int r = load_backup_as_1(cellfile, set_title, 1);
+  if(r) backup_line_note(cellfile); /* issue 2100 */
+  return r;
+}
+
+/* issue 2102: 1 when the window that shows the current sheet shows tabs: the main window with
+ * its tab strip (`.tabs`, setup_tabbed_interface in xschem.tcl). 0 for a window of its own
+ * (xctx->top_path is not empty: it has no strip) and with no display. Reads only. */
+static int window_shows_tabs(void)
+{
+  int r;
+  Tcl_Obj *saved;
+  if(!has_x || !xctx || (xctx->top_path && xctx->top_path[0])) return 0;
+  saved = Tcl_GetObjResult(interp);
+  Tcl_IncrRefCount(saved);
+  tcleval("expr {[info commands winfo] ne {} && [winfo exists .tabs]}");
+  r = !strcmp(tclresult(), "1");
+  Tcl_SetObjResult(interp, saved);
+  Tcl_DecrRefCount(saved);
+  return r;
 }
 
 /* ISSUE 1999: THE WAY BACK UP TO A LEVEL WHOSE AUTOSAVE FILE IS NOT THERE TO BE TAKEN
@@ -8326,6 +8402,7 @@ int level_backup_return(const char *cellfile, int set_title, int why)
   /* issue 2096: what this level was told of another tab's save of the cell; the bytes shown
    * below are the sheet as it was left, so it holds for them */
   int told = (level >= 0 && level < CADMAXHIER) ? xctx->sch_saved_elsewhere[level] : 0;
+  const char *bwho;   /* issue 2102: the word of the short forms */
 
   if(!cellfile || !backup_file_name(bak, S(bak), cellfile)) bak[0] = '\0';
   if(bak[0] && level >= 0 && level < CADMAXHIER) {
@@ -8334,6 +8411,12 @@ int level_backup_return(const char *cellfile, int set_title, int why)
   }
   who = tab ? "tab" : "window";
   Who = tab ? "This tab" : "This window";
+  /* ISSUE 2102: THE SHORT FORMS SAY `tab` WHEREVER THE SCHEMATIC WINDOW SHOWS TABS. They said
+   * `this window's` in a tab of the window with the tab strip, where the window holds several
+   * sheets and the sentence is about one of them. Only the word, and only in the short forms
+   * (the status line, ::way_up_file_brief); a window of its own (no strip) and a session
+   * with no display keep `this window's`. */
+  bwho = (tab || window_shows_tabs()) ? "tab" : "window";
   if(why == 1 && bak[0] && !strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
   tmp[0] = '\0';
   if(level >= 0 && level < CADMAXHIER && xctx->sch_backup_copy[level] &&
@@ -8385,14 +8468,14 @@ int level_backup_return(const char *cellfile, int set_title, int why)
                : "is no longer the file this window wrote when it went down: something else has written it "
                  "since, most likely another xschem session that is editing this cell, and then that session's "
                  "unsaved edits are in it. That file was left as it is";
-    swhat = tab ? "is another tab's" : "is not this window's";
+    swhat = tab ? "is another tab's" : !strcmp(bwho, "tab") ? "is not this tab's" : "is not this window's";
   }
   /* ISSUE 2042: THE POINTER TO THE COMMAND WINDOW COMES FIRST IN THE SHORT FORMS. It stood last,
    * and in a window narrower than the short form the status line cut exactly that: the one
    * part that says where the whole sentence is. A cut now takes the end of the reason. */
   if(ok) {
     my_snprintf(brief, S(brief), "See the Command window: '%s' shows this %s's own edits; its autosave "
-      "file %s.", cell, who, swhat);
+      "file %s.", cell, bwho, swhat);
     if(why == 1 && tab) {
       /* issue 2040: the words of the way down's refusal beside another tab's file (carry_check()) */
       my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This tab shows '%s' with its "
@@ -8417,7 +8500,7 @@ int level_backup_return(const char *cellfile, int set_title, int why)
     }
   } else if(held) {
     my_snprintf(brief, S(brief), "See the Command window: '%s' is shown as saved; this %s's unsaved "
-      "edits of it are not on the sheet.", cell, who);
+      "edits of it are not on the sheet.", cell, bwho);
     my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This %s's unsaved edits of "
       "'%s' are in a copy it kept, and that copy could not be read back through the temporary folder "
       "(%s): the sheet is shown as saved, without them. This %s still holds them until it goes down "
@@ -8426,7 +8509,7 @@ int level_backup_return(const char *cellfile, int set_title, int why)
       cell, bakcell, what, who, cell, tclgetvar("XSCHEM_TMP_DIR") ? tclgetvar("XSCHEM_TMP_DIR") : "", who);
   } else {
     my_snprintf(brief, S(brief), "See the Command window: '%s' is shown as saved; this %s's unsaved "
-      "edits of it are gone.", cell, who);
+      "edits of it are gone.", cell, bwho);
     my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This %s's unsaved edits of "
       "'%s' were in the file it wrote, and it kept no copy of them: the sheet is shown as saved, without "
       "them, and they have to be made again. %s", cell, bakcell, what, who, cell,
@@ -8774,7 +8857,23 @@ static int level_nothing_of_its_own(Xschem_ctx *c, int l)
  * of its own: it shows the sheet, marked, or it left the sheet on its way down with its edits
  * in the autosave file and that level is not itself one it took from another tab (two tabs
  * opened by a door do not vouch for each other when the tab that held the edit is gone).
- * Compares names, as backup_claimed_elsewhere() does; reads only. */
+ * Reads only.
+ * ISSUE 2101: THE SHEET IS ASKED AS ISSUE 2041 ASKS THE FILE, NOT BY ITS SPELLING. The two
+ * names were compared as they are spelled, so with one bench open under two spellings of its
+ * path (through a linked folder) the answer was 0: the silent close of a block's tab asked
+ * about the bench (carried_levels_release()), the close of a block's tab with the block
+ * edited asked about it too (carried_level()), and the way down from a tab that went up fell
+ * back to `File > Save first` (carry_check(): also), the save that removes the autosave file
+ * the other tab relies on. sheet_same_file() asks backup_same_file() on the two autosave
+ * names: one spelling, or one file under two. */
+static int sheet_same_file(const char *a, const char *b)
+{
+  char ba[PATH_MAX], bb[PATH_MAX];
+  if(!a || !b || !a[0] || !b[0]) return 0;
+  if(!strcmp(a, b)) return 1;
+  return backup_file_name(ba, S(ba), a) && backup_file_name(bb, S(bb), b) && backup_same_file(ba, bb);
+}
+
 static int sheet_edits_held_elsewhere(const char *file)
 {
   Xschem_ctx **ctxs = get_save_xctx();
@@ -8785,13 +8884,63 @@ static int sheet_edits_held_elsewhere(const char *file)
   for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
     c = ctxs[w];
     if(!c || c == xctx) continue;
-    if(c->modified && c->sch[c->currsch] && !strcmp(c->sch[c->currsch], file)) return 1;
+    if(c->modified && c->sch[c->currsch] && sheet_same_file(c->sch[c->currsch], file)) return 1;
     for(l = 0; l < c->currsch && l < CADMAXHIER; ++l) {
-      if(c->sch[l] && !strcmp(c->sch[l], file) && !level_nothing_of_its_own(c, l) &&
+      if(c->sch[l] && sheet_same_file(c->sch[l], file) && !level_nothing_of_its_own(c, l) &&
          level_holds_edits(c, l)) return 1;
     }
   }
   return 0;
+}
+
+/* issue 2099: 1 when another window or tab went down from the sheet `file` with unsaved edits
+ * in its autosave file (sch_backup_mine[]) and no other one shows that sheet with edits. Reads only. */
+static int sheet_other_tab_is_below(const char *file)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  int w, l, below = 0;
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx) continue;
+    if(c->modified && c->sch[c->currsch] && sheet_same_file(c->sch[c->currsch], file)) return 0;
+    for(l = 0; l < c->currsch && l < CADMAXHIER; ++l) {
+      if(c->sch_backup_mine[l] && c->sch[l] && sheet_same_file(c->sch[l], file)) below = 1;
+    }
+  }
+  return below;
+}
+
+/* ISSUE 2099: WOULD THE WAY DOWN FROM THIS SHEET SPEAK OF ANOTHER TAB? Asked by set_modify()
+ * (actions.c) for the sentence of an edit whose autosave file could not be written
+ * (autosave_failed_say, xschem.tcl): that sentence named `File > Save` also where the file
+ * holds the edits of another tab of this xschem, and the save it named removes that file,
+ * with the other tab's edits then in its window only. The two tests are the ones
+ * carry_check() makes for its words about the other tab, so that one state has one set of
+ * words: a file under this window's name that another tab or window relies on, while that
+ * tab holds the sheet with edits of its own (also); or a file that is not this window's and
+ * that another tab or window holds (held). Not while load_backup_as() is taking a sheet from
+ * that file (backup_being_taken: `xschem load_backup`, a door that opens the sheet itself in a
+ * new tab; that tab holds no edit of its own yet, and its way down names the file and File >
+ * Save, issue 1992). The way up of a tab that a door opened on a BLOCK is not that road
+ * (load_backup_mine()): with the file read-only before its way up, that tab is told the other
+ * tab's words when it takes the sheet, as its way down says them. Reads only. */
+int autosave_file_is_another_tabs(void)
+{
+  char bak[PATH_MAX];
+  struct stat sb;
+  const char *name = xctx->sch[xctx->currsch];
+  int r;
+  if(!name || !name[0] || !backup_file_name(bak, S(bak), name) || stat(bak, &sb)) return 0;
+  if(strcmp(bak, xctx->backup_owned)) r = !backup_being_taken && backup_claimed_elsewhere(bak);
+  else r = backup_claimed_elsewhere(bak) && sheet_edits_held_elsewhere(name);
+  /* 2: ...and that tab is DOWN IN A BLOCK below this sheet, with no other tab showing the
+   * sheet with edits. "Save in the other tab" would save the block there, and the Reload
+   * the sentence names next would drop this tab's edit with the other tab's not in the
+   * cell: the whole sentence then says to go up to the sheet there first
+   * (autosave_failed_tab_way, xschem.tcl). */
+  if(r && sheet_other_tab_is_below(name)) r = 2;
+  return r;
 }
 
 /* `xschem backup carried_release`, asked by Ctrl-w's road before its questions
@@ -9737,6 +9886,7 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
   xctx->prep_hash_inst=0;
   xctx->prep_hash_wires=0;
   my_strdup2(_ALLOC_ID_, &ffname, trim_chars(fname, " \t\n"));
+  backup_line_read(ffname); /* issue 2100: the cell read from its own file is not another tab's line */
   if(reset_undo) {
     xctx->clear_undo();
     /* issue 1716: a new document instance -- an orphaned drag's geometry went with the old one, so

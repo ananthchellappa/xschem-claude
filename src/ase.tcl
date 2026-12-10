@@ -34032,7 +34032,11 @@ proc ase::campaign_wait {id tok ms} {
   ## raised, `xschem wait_unmark` lowers that window and no other, and writes
   ## nothing when its tab was closed meanwhile.
   set mark [xschem wait_mark]
+  ## issue 2103: which window this wait holds busy, for the sentence of a way down pressed
+  ## there meanwhile (descend_busy_words, xschem.tcl); gone when the wait has ended
+  catch {set ::ase::campaign_wait_win [xschem get current_win_path]}
   vwait ::ase::campaign_wake($tok)
+  unset -nocomplain ::ase::campaign_wait_win
   xschem wait_unmark $mark
   set how $::ase::campaign_wake($tok)
   if {$tid ne {}} { catch {after cancel $tid} }

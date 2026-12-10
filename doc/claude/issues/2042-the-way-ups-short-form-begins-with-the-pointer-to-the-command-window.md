@@ -37,6 +37,9 @@ Command window is as it was. Rows P5 and P6 of the suite measure, in the label's
 that the pointer and the words up to `own edits;` end inside the 677 px at which the pointer
 used to be cut, for the fixture's bench and for one named `a_bench_with_a_long_name.sch`.
 
+Since issue 2102 the five short forms above say `this tab's` (and `is not this tab's`)
+wherever the schematic window shows tabs; a window without tabs keeps the word `window`.
+
 ## Limits
 
 - The short forms are as long as they were: in a narrow window the end is still cut, and it

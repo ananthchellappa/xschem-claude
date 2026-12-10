@@ -1232,6 +1232,80 @@ startup_quiz::add way-up-short-form-pointer-first {
   proof {[P_has src/save.c {"See the Command window: '%s' shows this %s's own edits; its autosave "}]
          && ![P_has src/save.c {its autosave file %s (see the Command window).}]}
 }
+# Issues 2099 to 2102 (the topic {Two tabs on one bench} is full): two tabs, one autosave file.
+startup_quiz::add edit-beside-other-tabs-autosave-file {
+  type tf  kind myth  topic {Two tabs, one autosave file}
+  q   {Two tabs show the same bench, each with an edit of its own, and the bench's autosave
+       file is read-only. The next edit says in the Command window that File > Save is the
+       way to keep it.}
+  ok  false
+  why {File > Save there writes the cell from that tab and removes the autosave file the
+       other tab relies on. So the sentence names the two ways that lose no tab's edit
+       unsaid: save in the other tab and File > Reload here, or close the other tab and
+       File > Save here. With no other tab on the sheet it names File > Save, as before.}
+  proof {[P_proc ::autosave_failed_tab_way]
+         && [P_body ::autosave_failed_tab_way {set first {save in the other tab}}]
+         && [P_has src/save.c {int autosave_file_is_another_tabs(void)}]
+         && [P_has src/actions.c {my_itoa(autosave_file_is_another_tabs())}]}
+}
+startup_quiz::add clear-leaves-other-tabs-autosave-file {
+  type tf  kind shipped  topic {Two tabs, one autosave file}
+  q   {The first tab went down into a block with unsaved edits on its bench. A tab opened
+       beside it (File > Open selected schematic in new window) shows that bench and is
+       cleared, No at the question. Up in the first tab, its edits are there.}
+  ok  true
+  why {A clear removes the autosave file of the sheet it throws away, but not while
+       another tab still relies on that file and the cleared tab took its sheet from it:
+       the first tab's edits are in it. With no other tab on the sheet the file goes with
+       the clear, and so does the file of a tab that opened the cell again and wrote its
+       own sheet there. The cleared tab starts with an empty undo list.}
+  proof {[P_has src/save.c {backup_same_file(xctx->backup_owned, xctx->backup_line_of)}]
+         && [P_has src/save.c {if(r) backup_line_note(cellfile);}]
+         && [P_has src/actions.c {drop_owned_backup();}]}
+}
+startup_quiz::add way-up-short-form-says-tab {
+  type tf  kind shipped  topic {Two tabs, one autosave file}
+  q   {After a way up beside an autosave file that another xschem session wrote, the status
+       line of a schematic window that shows tabs says that the sheet shows this tab's own
+       edits.}
+  ok  true
+  why {The short form says "tab" wherever the schematic window shows its tab strip, and
+       "this window's" in a window of its own. The whole sentence, with the two ways out,
+       is in the Command window.}
+  proof {[P_has src/save.c {bwho = (tab || window_shows_tabs()) ? "tab" : "window";}]
+         && [P_has src/save.c {static int window_shows_tabs(void)}]}
+}
+startup_quiz::add two-spellings-silent-close {
+  type tf  kind myth  topic {Two tabs, one autosave file}
+  q   {A bench is open in one tab by its own path, with an edit. A tab that shows one of its
+       blocks and only carries that bench was opened through a linked folder. Ctrl-w in the
+       block's tab asks about the bench.}
+  ok  false
+  why {The two paths are one file, and the bench's edit is the other tab's to keep: the
+       block's tab closes without a question, as it does when both tabs spell the path the
+       same way. The way down from a second tab beside the other tab's read-only autosave
+       file speaks of the other tab there too, not of File > Save.}
+  proof {[P_has src/save.c {static int sheet_same_file(const char *a, const char *b)}]
+         && [P_has src/save.c {sheet_same_file(c->sch[c->currsch], file)}]}
+}
+# Issue 2103 (the topics {A campaign under way} and {ASE-L during a campaign} are full).
+startup_quiz::add way-down-while-a-point-runs {
+  type mc  kind howto  topic {While a campaign runs}
+  q   {ASE-L is running a point of a campaign again, and in the schematic window you press
+       the key that goes down into a block. What happens?}
+  a   {{The window stays where it is, and the status line says that a point is being run again}
+       {The window goes down, and the point is stopped}
+       {The window goes down by itself when the point has ended}
+       {A box asks whether to stop the point}}
+  ok  0
+  why {While a campaign or one of its points runs, the schematic window stays where it is.
+       The press says why, in the status line and once in the Command window: wait for the
+       point to end, then go down again.}
+  proof {[P_proc ::descend_busy_say]
+         && [P_body ::descend_busy_words {a point of a campaign is being run again}]
+         && [P_has src/scheduler.c {descend_busy_say("Descend");}]
+         && [P_has src/ase.tcl {set ::ase::campaign_wait_win [xschem get current_win_path]}]}
+}
 # Issue 1994. The topic {Files} is full.
 startup_quiz::add typed-load-asks-save-file {
   type tf  kind shipped  topic {Opening a sheet}

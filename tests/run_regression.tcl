@@ -455,6 +455,10 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_move_given_up_at_quit_and_way_up_2113" \
                  "headless/test_wire_or_line_begun_given_up_at_way_up_2114" \
                  "headless/test_wire_and_line_give_each_other_up_2115" \
+                 "headless/test_edit_beside_other_tabs_file_2099" \
+                 "headless/test_clear_leaves_other_tabs_autosave_2100" \
+                 "headless/test_way_up_short_form_says_tab_2102" \
+                 "headless/test_way_down_while_a_point_runs_2103" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2128,6 +2132,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wire_or_line_begun_given_up_at_way_up_2114" \
                  "headless/test_wire_and_line_give_each_other_up_2115" \
                  "headless/test_way_up_answered_after_another_tab_2116" \
+                 "headless/test_edit_beside_other_tabs_file_2099" \
+                 "headless/test_clear_leaves_other_tabs_autosave_2100" \
+                 "headless/test_way_up_short_form_says_tab_2102" \
+                 "headless/test_way_down_while_a_point_runs_2103" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

@@ -83,6 +83,13 @@ set repo [file normalize [file join $here .. ..]]
 set scratch [test_scratch level_file_1999]
 catch {test_sim_registry_isolate}
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+# issue 2102: the way up's short forms say `tab` wherever the schematic window shows tabs (the
+# main window with its tab strip); `window` in a window of its own and with no display
+proc b2102 {s} {
+  set w window
+  if {$::GUI && [winfo exists .tabs] && ![catch {xschem get top_path} t] && $t eq {}} { set w tab }
+  return [string map [list @W@ $w] $s]
+}
 # the Command window as the user has it, so that what it shows can be read (U2b, G2b)
 if {$GUI && ![winfo exists .ciw.l.t]} { catch {ciw_create} ; catch {update} }
 
@@ -344,7 +351,7 @@ group U {
   check "U2 the sentence names the two ways out, and the status line's short form names the cell" \
     [list [string match {*This window shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now.*Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here.*} $::way_up_file_msg] \
        $::way_up_file_brief] \
-    [list 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file is not this window's.}]
+    [list 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file is not this @W@'s.}]]
   puts "note: U the sentence of the way up, as said: $::way_up_file_msg"
   puts "note: U on the status line: $::way_up_file_brief"
   if {!$GUI} {
@@ -544,7 +551,7 @@ group L {
     [list $two [at] [has V1] [has R1] [xschem get modified] [kept $::TBB $::THEIRS] [lindex [said] 0] \
        [string match {*This window's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (*): the sheet is shown as saved, without them. This window still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.} $::way_up_file_msg] \
        $::way_up_file_brief] \
-    [list 1 {0 tb.sch} 1 1 0 1 lost 1 {See the Command window: 'tb.sch' is shown as saved; this window's unsaved edits of it are not on the sheet.}]
+    [list 1 {0 tb.sch} 1 1 0 1 lost 1 [b2102 {See the Command window: 'tb.sch' is shown as saved; this @W@'s unsaved edits of it are not on the sheet.}]]
   puts "note: L the sentence when the bytes cannot be read back, as said: $::way_up_file_msg"
   puts "note: L on the status line: $::way_up_file_brief"
   # THE CURE THAT SENTENCE NAMES, followed
@@ -662,7 +669,7 @@ group G {
     [string match {Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.} $::way_up_file_msg] \
     $::way_up_file_brief]
   check "G2 another xschem deleted R1 on the bench and SAVED it while this window, which had deleted V1, was in the block (its save removes the autosave file): this window's way up shows its OWN bench (V1 gone, R1 there) with its mark, and the sentence says that the file is gone" \
-    $got [list 1 {0 tb.sch} 0 1 1 kept {} 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file is gone.}]
+    $got [list 1 {0 tb.sch} 0 1 1 kept {} 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file is gone.}]]
   puts "note: G the sentence when the file is gone, as said: $::way_up_file_msg"
   puts "note: G on the status line: $::way_up_file_brief"
   if {$GUI} {
@@ -709,7 +716,7 @@ group G {
   puts "note: G the sentence when the file cannot be read, as said: $::way_up_file_msg"
   puts "note: G on the status line then: $::way_up_file_brief"
   check "G4 one xschem, the bench's autosave file made unreadable while it is in the block: the way up shows the bench with its edit (not an empty sheet) and its mark, the sentence says that the file could not be read, no alert names a file that cannot be opened, and the status line does not advise a save of an empty sheet" \
-    $got [list {0 tb.sch} 8 0 1 1 kept 0 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file cannot be read.}]
+    $got [list {0 tb.sch} 8 0 1 1 kept 0 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file cannot be read.}]]
   check "G4b and that file is as it was, byte for byte" [kept $::TBB $mine] 1
   xschem save
   check "G4c the cure it names: File > Save writes the bench with its edit into the cell (no V1, R1 there), no mark" [list [saved_has $::TB V1] [saved_has $::TB R1] [xschem get modified]] {0 1 0}

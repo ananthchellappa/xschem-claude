@@ -49,7 +49,7 @@ proc t_finish {} {
 
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
 if {!$GUI} {
-  puts "skip: L1 L2 L3 L3b L4 L5 L6 -- a second tab needs a display; this suite runs on the display arm"
+  puts "skip: L1 L2 L3 L3b L4 L5 L6 B2101-S1 B2101-S1b B2101-S2 B2101-S3 B2101-S4 B2101-S5 B2101-S6 B2101-S7 -- a second tab needs a display; this suite runs on the display arm"
   puts "OVERALL: ok ($npass checks)"
   puts "RESULT: SKIP (no X)"
   flush stdout
@@ -226,6 +226,14 @@ proc two_tabs {file} {
   set ::THEIRS {} ; catch {set ::THEIRS [rbin $::TBB]}
   return [expr {$::TAB2 ne {.drw} && $::THEIRS ne {} && $::THEIRS ne $::MINE}]
 }
+# issue 2101: tab 1 deletes V1 on the bench (opened by its own path) and STAYS on it; tab 2
+# opens the bench by `file` and deletes R1. Leaves tab 2 in front. 1 when both hold an edit.
+proc two_tabs_up {file} {
+  fresh ; del V1 ; update
+  set t [tab2 $file]
+  del R1 ; update
+  return [expr {$t ne {.drw} && [xschem get modified] && [file exists $::TBB]}]
+}
 # what tab 1 does after tab 2 (on `file`) saved the bench: what it counts from inside its
 # block, what Quit asks, and what its way up shows and says
 proc after_the_save {file} {
@@ -304,6 +312,133 @@ group L {
   check "L6 a path that ends in a link (a link to the cell itself, opened in tab 2 and edited there): its autosave file is another file, tab 1's file is as tab 1 left it, and tab 1's way up reads it (V1 gone, R1 there, its mark) with nothing said" \
     [list [expr {$t2 ne {.drw}}] $baks [kept $::TBB $mine] [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0]] \
     [list 1 {lnk_tb~.sch tb~.sch} 1 {0 tb.sch} 0 1 1 {}]
+  xschem set_modify 0
+  one_window
+}
+
+# ISSUE 2101 (item B of the eleventh round; the card `two-spellings-of-one-bench-are-not-known-
+# to-the-silent-close-and-the-new-words`, answered `build`): THE THREE PLACES THAT ASK WHETHER
+# ANOTHER TAB HOLDS THE SHEET WITH EDITS OF ITS OWN (sheet_edits_held_elsewhere(), src/save.c)
+# KNOW THE TWO SPELLINGS AS ONE FILE. They compared the two paths as spelled: the silent
+# close of a block's tab asked about the bench (carried_levels_release()), the close of a
+# block's tab with the block edited asked about it too (carried_level()), and the way down
+# from a tab beside the other tab's file fell back to `File > Save first` (carry_check()).
+# Each row drives the road twice, the second tab once through the linked folder and once by
+# the bench's own path, and holds the two to the same answers.
+#
+# a block's tab that only CARRIES the bench: tab 1 holds the bench by its own path with an
+# edit (V1 deleted); the bench is opened in a second tab by `file`, takes tab 1's edits from
+# the autosave file as a door gives them, and goes down into x1. Leaves that tab in front.
+proc carried_tab {file} {
+  fresh ; del V1 ; update
+  set t [tab2 $file]
+  set name [xschem get schname]
+  xschem load_backup $file ; update
+  set took [list [has V1] [xschem get modified]]
+  set a [down x1] ; update
+  return [list $t $name $took $a]
+}
+group B2101 {
+  set BRIEF_FILE {Not going down: File > Save first (autosave file not writable).}
+  set BRIEF_TAB  {Not going down: save in the other tab and Reload here, or close it and Save here.}
+  foreach {tag file} [list two $::TB2 one $::TB] {
+    # S1: Ctrl-w in the block's tab, nothing edited there
+    lassign [carried_tab $file] t name took a
+    set f0 [rbin $::TBB]
+    set n1 [xschem get ntabs]
+    set r [press {cancel} {close_schematic_window}]
+    set s1($tag) [list [expr {$t ne {.drw}}] [expr {$name eq $file}] $took $a [lindex $r 0] [expr {$n1 - [xschem get ntabs]}] \
+                       [xschem get current_win_path] [at] [has V1] [xschem get modified] [kept $::TBB $f0]]
+    xschem set_modify 0
+    one_window
+    # S2: the block edited in that tab, then Ctrl-w (No at the block's question, Cancel at any other)
+    lassign [carried_tab $file] t name took a
+    set f0 [rbin $::TBB]
+    del R1 ; update
+    set lvl 0 ; catch {set lvl [hierarchy_level_carried close 0]}
+    set n1 [xschem get ntabs]
+    set r [press {no cancel} {close_schematic_window}]
+    set s2($tag) [list $a $lvl [lindex $r 0] [expr {$n1 - [xschem get ntabs]}] [kept $::TBB $f0]]
+    xschem set_modify 0
+    one_window
+    # S3: a second tab that edits the bench itself; the autosave file read-only; its way down
+    set two [two_tabs_up $file]
+    file attributes $::TBB -permissions 0444
+    if {[file writable $::TBB]} {
+      set s3($tag) privileged
+    } else {
+      set f0 [rbin $::TBB]
+      set ::descend_refused_brief {} ; set ::descend_refused_msg {}
+      set a [down x1]
+      set s3($tag) [list $two $a [xschem get descend_error] $::descend_refused_brief \
+                         [string match {*another tab or window of this session*} $::descend_refused_msg] [kept $::TBB $f0]]
+    }
+    catch {file attributes $::TBB -permissions 0644}
+    xschem set_modify 0
+    one_window
+  }
+  check "B2101-S1 one xschem; tab 1 holds the bench by its own path with an edit; a block's tab that only CARRIES the bench, opened THROUGH THE LINKED FOLDER, is closed with Ctrl-w: no question (the bench is the other tab's to keep), the tab is closed, tab 1 is in front on the bench with its edit and its mark, and the autosave file is as it was ({a second tab, under the second spelling, {V1 there, mark} when it took the sheet, went down, questions, tabs closed, in front, level and sheet, V1, mark, the file as it was})" \
+    $s1(two) [list 1 1 {0 1} {1 blk.sch} {} 1 .drw {0 tb.sch} 0 1 1]
+  check "B2101-S1b ...and each of those answers is the one the same road gives with ONE spelling of the path (but for the spelling itself)" \
+    [lreplace $s1(one) 1 1] [lreplace $s1(two) 1 1]
+  check "B2101-S2 the same tab with the BLOCK edited in it, Ctrl-w: the bench is left out of the close's questions under the second spelling too: one question, about the block (No), the tab is closed and the autosave file is as it was ({went down, the bench is only carried, questions, tabs closed, the file as it was}); and the same with one spelling" \
+    [list $s2(two) [expr {$s2(one) eq $s2(two)}]] [list [list {1 blk.sch} 1 save:blk.sch 1 1] 1]
+  if {$s3(two) eq {privileged}} {
+    puts "skip: B2101-S3 the autosave file is writable although read-only (a privileged user)"
+  } else {
+    check "B2101-S3 tab 2 opened the bench THROUGH THE LINKED FOLDER and edited it beside tab 1's edit; the autosave file read-only; the way down from tab 2 is refused in the words about the other tab, not with `File > Save first`, the save that would remove the file tab 1 relies on ({two tabs with an edit each, stayed on the bench, the reason, the short form, words about another tab, the file as it was}); and the same with one spelling" \
+      [list $s3(two) [expr {$s3(one) eq $s3(two)}] [expr {[lindex $s3(two) 3] ne $BRIEF_FILE}]] \
+      [list [list 1 {0 tb.sch} foreign-autosave-file $BRIEF_TAB 1 1] 1 1]
+  }
+  # two more spellings at the silent close: `..` in the path, and a path relative to the folder
+  set here [pwd]
+  cd $::real
+  foreach {tag file} [list dd [file join $::real .. [file tail $::real] tb.sch] rel tb.sch] {
+    lassign [carried_tab $file] t name took a
+    set f0 [rbin $::TBB]
+    set n1 [xschem get ntabs]
+    set r [press {cancel} {close_schematic_window}]
+    set s4($tag) [list [expr {$t ne {.drw}}] $took $a [lindex $r 0] [expr {$n1 - [xschem get ntabs]}] \
+                       [xschem get current_win_path] [at] [has V1] [xschem get modified] [kept $::TBB $f0]]
+    xschem set_modify 0
+    one_window
+  }
+  cd $here
+  check "B2101-S4 the block's tab that only carries the bench was opened by a path WITH `..` IN IT, Ctrl-w: no question, the tab is closed, tab 1 and the autosave file are as they were, as through the linked folder ({a second tab}; {V1 on the sheet, `*`} when it took the sheet; went down; questions; tabs closed; the tab in front; level and sheet; V1; `*`; the file as it was)" \
+    $s4(dd) [list 1 {0 1} {1 blk.sch} {} 1 .drw {0 tb.sch} 0 1 1]
+  check "B2101-S5 ...and by a RELATIVE path (from the bench's own folder): the same answers" \
+    $s4(rel) [list 1 {0 1} {1 blk.sch} {} 1 .drw {0 tb.sch} 0 1 1]
+  # issue 2100 under the second spelling: tab 1 (its own path) goes down with its edit; a tab
+  # that took the sheet through the linked folder is cleared
+  fresh ; del V1 ; update
+  set d [down x1]
+  set t [tab2 $::TB2]
+  xschem load_backup $::TB2 ; update
+  set took [list [has V1] [xschem get modified]]
+  set f0 [rbin $::TBB]
+  xschem clear force ; update
+  set k [kept $::TBB $f0]
+  back1
+  xschem go_back ; update
+  check "B2101-S6 THE CLEAR (issue 2100) UNDER THE SECOND SPELLING: tab 1 went down with its edit by the bench's own path; a tab that took the sheet THROUGH THE LINKED FOLDER is cleared: the autosave file stays, byte for byte, and tab 1 comes up with its edit (went down; a second tab; {V1, `*`} when it took the sheet; the file as it was; tab 1: level and sheet, V1, `*`)" \
+    [list $d [expr {$t ne {.drw}}] $took $k [at] [has V1] [xschem get modified]] [list {1 blk.sch} 1 {0 1} 1 {0 tb.sch} 0 1]
+  xschem set_modify 0
+  one_window
+  # issue 2099 under the second spelling: the sentence of an edit in the tab that holds the
+  # bench through the linked folder, beside tab 1's edit, the autosave file read-only
+  set two [two_tabs_up $::TB2]
+  file attributes $::TBB -permissions 0444
+  if {[file writable $::TBB]} {
+    puts "skip: B2101-S7 the autosave file is writable although read-only (a privileged user)"
+  } else {
+    set ::autosave_failed_said {}
+    del V1 ; update
+    set s $::autosave_failed_said
+    check "B2101-S7 THE SENTENCE OF AN EDIT (issue 2099) UNDER THE SECOND SPELLING: tab 2 holds the bench through the linked folder beside tab 1's edit, the autosave file read-only, one more edit in tab 2: the sentence speaks of the other tab and does not name File > Save as the way to keep the edits (both tabs hold an edit; the other tab named; the old way named)" \
+      [list $two [string match {*That file holds the edits of another tab or window of this session on the same sheet*} $s] [string match {*To keep them: File > Save*} $s]] \
+      [list 1 1 0]
+  }
+  catch {file attributes $::TBB -permissions 0644}
   xschem set_modify 0
   one_window
 }

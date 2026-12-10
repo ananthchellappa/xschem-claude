@@ -47,6 +47,13 @@ set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 set scratch [test_scratch way_up_short_form_2042]
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+# issue 2102: the way up's short forms say `tab` wherever the schematic window shows tabs (the
+# main window with its tab strip); `window` in a window of its own and with no display
+proc b2102 {s} {
+  set w window
+  if {$::GUI && [winfo exists .tabs] && ![catch {xschem get top_path} t] && $t eq {}} { set w tab }
+  return [string map [list @W@ $w] $s]
+}
 catch {test_sim_registry_isolate}
 
 proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
@@ -201,7 +208,7 @@ group P {
   xschem go_back 1 ; catch {update}
   check "P1 the bench's autosave file was written by something else while this window was in the block: the way up shows this window's bench (V1 gone) with its mark, and the short form begins with the pointer to the Command window and ends with the reason" \
     [list [at] [has V1] [has R77] [xschem get modified] $::way_up_file [ptr_first $::way_up_file_brief] $::way_up_file_brief] \
-    [list {0 tb.sch} 0 0 1 kept 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file is not this window's.}]
+    [list {0 tb.sch} 0 0 1 kept 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file is not this @W@'s.}]]
   set brief1 $::way_up_file_brief
   if {!$GUI} {
     puts "skip: P5 P6 the status line's label and the Command window are read on a display"
@@ -222,7 +229,7 @@ group P {
   xschem go_back 1 ; catch {update}
   check "P2 the file removed behind xschem's back: the short form begins with the pointer" \
     [list [has V1] [xschem get modified] $::way_up_file_brief] \
-    [list 0 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file is gone.}]
+    [list 0 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file is gone.}]]
   xschem set_modify 0
 
   below
@@ -235,7 +242,7 @@ group P {
   } else {
     check "P3 the file made unreadable: the short form begins with the pointer" \
       [list [has V1] [xschem get modified] $::way_up_file_brief] \
-      [list 0 1 {See the Command window: 'tb.sch' shows this window's own edits; its autosave file cannot be read.}]
+      [list 0 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file cannot be read.}]]
   }
   xschem set_modify 0
 
@@ -247,7 +254,7 @@ group P {
   set ::XSCHEM_TMP_DIR $keep
   check "P4 the temporary folder takes no file, so the bench is shown as saved: that short form begins with the pointer too" \
     [list [has V1] [xschem get modified] $::way_up_file $::way_up_file_brief] \
-    [list 1 0 lost {See the Command window: 'tb.sch' is shown as saved; this window's unsaved edits of it are not on the sheet.}]
+    [list 1 0 lost [b2102 {See the Command window: 'tb.sch' is shown as saved; this @W@'s unsaved edits of it are not on the sheet.}]]
   xschem set_modify 0
 
   if {$GUI} {
@@ -260,7 +267,7 @@ group P {
     puts "note: P6 a long name: `$upto` ends at [font measure $f $upto] px, the whole short form at [font measure $f $b] px"
     check "P6 a bench with a long name: the pointer still stands first, and with the words up to `own edits;` it ends inside 677 px in the label's font" \
       [list [.statusbar.1 cget -text] [ptr_first $b] [expr {[font measure $f $upto] <= 677}]] \
-      [list {See the Command window: 'a_bench_with_a_long_name.sch' shows this window's own edits; its autosave file is not this window's.} 1 1]
+      [list [b2102 {See the Command window: 'a_bench_with_a_long_name.sch' shows this @W@'s own edits; its autosave file is not this @W@'s.}] 1 1]
     xschem set_modify 0
   }
 }

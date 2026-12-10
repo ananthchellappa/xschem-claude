@@ -8414,7 +8414,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
 
     case 'e':
       if(rstate == 0) { /* descend to schematic */
-        if(xctx->semaphore >= 2) break;
+        if(xctx->semaphore >= 2) { descend_busy_say("Descend"); break; } /* issue 2103 */
         descend_schematic(0, 1, 1, 1);
       }
       else if(rstate == ControlMask) {
@@ -8533,7 +8533,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
 
     case 'i':
       if(rstate==0) { /* descend to  symbol */
-        if(xctx->semaphore >= 2) break;
+        if(xctx->semaphore >= 2) { descend_busy_say("Descend symbol"); break; } /* issue 2103 */
         descend_symbol();
       }
       else if(rstate == ControlMask) { /* insert sym */
