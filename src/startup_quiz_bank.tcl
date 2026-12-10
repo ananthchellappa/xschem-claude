@@ -849,6 +849,41 @@ startup_quiz::add window-brought-inside-keeps-saved-place {
          && [P_body ::set_geom {set ::geom_brought_inside($win) [list $_saved $geom [wm geometry $win]]}]}
 }
 
+# ------------------------------------------------------------------ Forms in view
+startup_quiz::add form-frame-counted-at-screen-edge {
+  type tf  kind shipped  topic {Forms in view}
+  q   {Edit Properties opened with the pointer low on the screen comes up with OK, Apply
+       and Cancel whole, also where only its frame would pass the lower edge of the screen.}
+  ok  true
+  why {A form that opens by the pointer is moved up just far enough when it would pass an
+       edge, and what the window manager draws round it (the title bar, the border) counts
+       as part of it. A form that fits stays where the pointer put it, and the next form of
+       the session opens where you left the last one.}
+  proof {[P_proc ::screen_frame_drawn] && [P_body ::geom_inside_screen {screen_frame_drawn $win}]}
+}
+startup_quiz::add form-smallest-size-keeps-buttons {
+  type tf  kind myth  topic {Forms in view}
+  q   {The Edit Properties form can be dragged so short that its OK, Apply and Cancel
+       buttons are no longer drawn.}
+  ok  false
+  why {The form has a smallest size. Dragged short, its list of fields gives way and
+       scrolls, down to two rows; there the form stops, with Prev, Next, OK, Apply and
+       Cancel whole.}
+  proof {[P_proc ::slickprop::min_size] && [P_body ::slickprop::edit_form {slickprop::min_size}]
+         && [P_body ::slickprop::min_size {wm minsize .dialog}]}
+}
+startup_quiz::add info-window-dismiss-in-view {
+  type tf  kind myth  topic {Forms in view}
+  q   {On a small screen (1366x768) the Info window that comes up with the netlister's
+       remarks has its Dismiss button below the screen.}
+  ok  false
+  why {Each time the Info window comes up it is kept inside the screen: moved up just far
+       enough for Dismiss to be in view. A place you left it at that fits is kept, and its
+       size is never changed. Escape closes it too.}
+  proof {[P_proc ::infowindow_inside] && [P_body ::infowindow {after idle {catch infowindow_inside}}]
+         && [P_body ::infowindow_inside {geom_inside_screen $z}]}
+}
+
 # -------------------------------------------------------------------------- Files
 startup_quiz::add autosave {
   type tf  kind myth  topic {Files}
@@ -5694,7 +5729,7 @@ startup_quiz::add form-answer-in-its-own-tab {
        the other tab, and q on a text could end xschem.}
   proof {[P_proc ::form_other_tab_say]
          && [P_has src/xinit.c {int window_form_elsewhere(int own_number, int confirmed, const char *what)}]
-         && [P_has src/editprop.c {window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit text")}]
+         && [P_has src/editprop.c {window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit text")}]
          && [P_body ::update_schematic_header {form_other_tab_say {Header text}}]
          && [P_has src/property_form.tcl {[xschem get window_number] ne $nav(win)}]}
 }

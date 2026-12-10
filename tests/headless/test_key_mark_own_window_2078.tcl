@@ -610,4 +610,159 @@ if {!$GUI} {
   puts $::errorInfo
   incr fail
 }
+
+## ---------------------------------------------------------------------------
+## X2078 (found by the port of the tenth round): A FORM PROC REPLACED BY ONE THAT
+## SETS NOTHING. Every return of a form or of the editor compared `tctx::rcode`
+## with strcmp(), and tclgetvar() answers NULL for a variable that is not there:
+## in a session that had shown no form yet, a script or a suite that replaces
+## `edit_vi_prop`, `text_line` or `attach_labels_to_inst` and leaves the variable
+## unset ended xschem with signal 11. Now the variable that is not there reads as
+## a form given up (form_rcode(), editprop.c): nothing is changed. On the
+## instance's editor road the engine also takes what the proc ANSWERED, so the
+## stand-in comes in two shapes: ending with a bare `return`, and ending with a
+## command that answers something; with the variable not there neither is written
+## (edit_symbol_property()). X2078-5 is the text beside it: a stand-in that UNSETS
+## `tctx::retval` (form_retval(), editprop.c: read as an empty text).
+##
+## A FRESH xschem is started for it (this one has shown forms), on the display
+## this suite has: the roads need one. Its end is a named outcome: `lives ...`,
+## `died: ...` (what the engine or the shell said of the death) or `TIMED OUT`.
+if {!$GUI} {
+  puts "skip: X2078-1 X2078-2 X2078-3 X2078-4 X2078-5 a form proc replaced by one that sets nothing, in a fresh xschem (no display: the editor's road and the forms need one)"
+} else {
+  set xchild [file join $scratch x2078_child.tcl]
+  t_wr $xchild [string map [list @REPO@ $repo] {
+    set ::autosave_backup 0 ; set no_recent_files 1
+    proc say {road args} { puts "X2078CHILD $road $args" ; flush stdout }
+    proc marks {} {
+      foreach m [xschem get edit_marks] { if {[lindex $m 0] eq [xschem get current_win_path]} { return [lindex $m 2] } }
+      return ?
+    }
+    xschem load [file join {@REPO@} xschem_library examples cmos_inv.sch]
+    set i -1
+    for {set k 0} {$k < [xschem get instances]} {incr k} {
+      if {[string match M* [xschem getprop instance $k name]]} { set i $k ; break }
+    }
+    set had [info exists ::tctx::rcode]
+    unset -nocomplain ::tctx::rcode
+    # stand-ins that set nothing of what the engine reads back but a changed text
+    proc edit_vi_prop {txtlabel} { set ::tctx::retval "name=X2078_NOT_TAKEN" ; return }
+    proc text_line {args} { set ::tctx::retval "lab=X2078_NOT_TAKEN" ; return }
+    proc attach_labels_to_inst {args} { return }
+    set nm [xschem getprop instance $i name] ; set m0 [marks] ; set d0 [xschem get modified]
+    xschem unselect_all ; xschem select instance $i
+    xschem edit_vi_prop
+    say instance [expr {$i >= 0}] $had [info exists ::tctx::rcode] [expr {[xschem getprop instance $i name] eq $nm}]         [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    xschem unselect_all
+    set g0 [xschem get schprop] ; set m0 [marks]
+    xschem edit_vi_prop
+    say sheet [expr {[xschem get schprop] eq $g0}] [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    xschem unselect_all ; xschem select wire 0
+    set w0 [xschem getprop wire 0 lab] ; set m0 [marks]
+    xschem edit_prop
+    say wire [expr {[xschem getprop wire 0 lab] eq $w0}] [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    xschem unselect_all ; xschem select instance $i
+    set n0 [xschem get instances] ; set m0 [marks]
+    xschem attach_labels 1
+    say labels [expr {[xschem get instances] == $n0}] [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    # the second shape: the stand-in's LAST COMMAND ANSWERS something, the variable still not there
+    unset -nocomplain ::tctx::rcode
+    proc edit_vi_prop {txtlabel} { append ::tctx::retval " x2078tok=1" }
+    xschem unselect_all ; xschem select instance $i
+    set p0 [xschem getprop instance $i] ; set m0 [marks] ; set d0 [xschem get modified]
+    xschem edit_vi_prop
+    say instance2 [info exists ::tctx::rcode] [expr {[xschem getprop instance $i] eq $p0}] [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    # kept as it was: the variable THERE and empty, and an answer: the text is taken
+    if {[xschem getprop instance $i] ne $p0} { xschem undo }
+    proc edit_vi_prop {txtlabel} { set ::tctx::rcode {} ; append ::tctx::retval " x2078tok=1" }
+    xschem unselect_all ; xschem select instance $i
+    xschem edit_vi_prop
+    say instance3 [xschem getprop instance $i x2078tok]
+    say end
+    exit 0
+  }]
+  # Start a fresh xschem on a child script; what it said is left in xr(), how it ended in xrc/xcode/xout.
+  proc x_run {file} {
+    upvar #0 xrc rc xcode code xout out xr xr
+    set rc [catch {exec timeout 60 [info nameofexecutable] --pipe -q --nolog --script $file 2>@1} out]
+    set code $::errorCode
+    array unset xr
+    foreach line [split $out \n] {
+      if {[regexp {^X2078CHILD (\S+) ?(.*)$} $line -> road rest]} { set xr($road) [string trim $rest] }
+    }
+  }
+  x_run $xchild
+  # How the fresh xschem ended, in words.
+  proc x_end {} {
+    upvar #0 xrc rc xcode code xout out xr xr
+    if {[info exists xr(end)]} { return lives }
+    if {[lindex $code 0] eq {CHILDSTATUS} && [lindex $code 2] == 124} { return {TIMED OUT} }
+    if {[regexp -line {^.*(FATAL: signal [0-9]+|[Ss]egmentation[^\n]*|child killed[^\n]*)} $out -> why]} { return "died: $why" }
+    return "died: [lrange $code 0 2]"
+  }
+  proc x_road {road} {
+    upvar #0 xr xr
+    if {[info exists xr($road)]} { return "lives $xr($road)" }
+    return [x_end]
+  }
+  check "X2078-1 a fresh xschem, `edit_vi_prop` replaced by a proc that sets nothing, `xschem edit_vi_prop`\
+ on a selected instance, in both shapes of the stand-in (ending with a bare `return`; ending with a command\
+ that answers something): xschem lives; nothing is written to the instance, the undo list and the edited\
+ mark are as before ({lives: an instance found; tctx::rcode was there at the start; is there after; the\
+ name as before; edits and undo position as before; the edited mark as before} {lives: tctx::rcode there\
+ after; the instance's attributes as before; edits and undo position; the edited mark} and, kept as it\
+ was, {lives: with the variable there and empty and an answer, the text is taken})" \
+    [list [x_road instance] [x_road instance2] [x_road instance3]] {{lives 1 0 0 1 1 1} {lives 0 1 1 1} {lives 1}}
+  check "X2078-2 the same with nothing selected (the sheet's own property, where the variable alone decides):\
+ lives, the property, the undo list and the edited mark as before" \
+    [x_road sheet] {lives 1 1 1}
+  check "X2078-3 `text_line` replaced the same way, `xschem edit_prop` on a selected wire: lives, the wire's\
+ label, the undo list and the edited mark as before" \
+    [x_road wire] {lives 1 1 1}
+  check "X2078-4 `attach_labels_to_inst` replaced the same way, `xschem attach_labels 1` on a selected\
+ instance: lives, no label is added, the undo list and the edited mark as before; and the fresh xschem\
+ ended by itself" \
+    [list [x_road labels] [x_end]] {{lives 1 1 1} lives}
+
+  # X2078-5: the text beside the answer. A stand-in that UNSETS tctx::retval (and leaves
+  # tctx::rcode not there): the text form's return compared the text with strcmp() before the
+  # answer was read. A fresh xschem of its own, so that its end is this row's alone.
+  set xchild2 [file join $scratch x2078_child2.tcl]
+  t_wr $xchild2 [string map [list @REPO@ $repo] {
+    set ::autosave_backup 0 ; set no_recent_files 1
+    proc say {road args} { puts "X2078CHILD $road $args" ; flush stdout }
+    proc marks {} {
+      foreach m [xschem get edit_marks] { if {[lindex $m 0] eq [xschem get current_win_path]} { return [lindex $m 2] } }
+      return ?
+    }
+    xschem load [file join {@REPO@} xschem_library examples cmos_inv.sch]
+    unset -nocomplain ::tctx::rcode
+    foreach p {edit_vi_prop text_line enter_text} { proc $p {args} { unset -nocomplain ::tctx::retval ; return } }
+    set d0 [xschem get modified]
+    set had [expr {![catch {xschem getprop text 0 txt_ptr} t0] && $t0 ne {}}]
+    foreach {road cmd} {text edit_prop textvi edit_vi_prop} {
+      xschem unselect_all ; xschem select text 0 ; set m0 [marks]
+      xschem $cmd
+      say $road $had [expr {[xschem getprop text 0 txt_ptr] eq $t0}] [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    }
+    xschem unselect_all
+    set g0 [xschem get schprop]
+    foreach {road cmd} {sheet edit_prop sheetvi edit_vi_prop} {
+      set m0 [marks]
+      xschem $cmd
+      say $road [expr {[xschem get schprop] eq $g0}] [expr {[marks] eq $m0}] [expr {[xschem get modified] == $d0}]
+    }
+    say end
+    exit 0
+  }]
+  x_run $xchild2
+  check "X2078-5 a fresh xschem, the form procs replaced by ones that UNSET `tctx::retval` and set nothing:\
+ `xschem edit_prop` and `xschem edit_vi_prop` on a selected text, then with nothing selected (the sheet's\
+ own property): xschem lives; the text, the property, the undo list and the edited mark are as before\
+ ({lives: a text found; the text as before; edits and undo position; the edited mark} twice, {lives: the\
+ property as before; edits and undo position; the edited mark} twice; and the fresh xschem ended by itself)" \
+    [list [x_road text] [x_road textvi] [x_road sheet] [x_road sheetvi] [x_end]] \
+    {{lives 1 1 1 1} {lives 1 1 1 1} {lives 1 1 1} {lives 1 1 1} lives}
+}
 t_finish

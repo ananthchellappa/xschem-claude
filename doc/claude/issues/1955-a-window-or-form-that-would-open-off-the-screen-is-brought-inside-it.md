@@ -73,6 +73,13 @@ The rule is in `src/xschem.tcl`: `screen_room` (the display as Tk reports it),
 `place_inside_screen` with `place_inside_screen_grew` (for a form that is built and has its
 place).
 
+**Since issue 2155 (10 December 2026)** the test for "inside" counts what the window manager
+draws round the window, where the place a window reports is its frame's corner: a form whose
+frame passes an edge at all is moved, also when its own height at that place would still
+fit (the band of a title bar's height that this issue left). Where the frame reads as
+nothing the test is as described here. And the `Info window` goes through the rule each time
+it comes up (issue 2156).
+
 ## Which windows go through it
 
 | window | where its place comes from | before | now |

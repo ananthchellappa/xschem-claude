@@ -1053,6 +1053,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   that command's line out of the log on every tree, and a row that compares the log with
   and without a press inside the wait then compares nothing. Select before the opener, or
   drive a door that needs no selection.
+- **A toplevel that is withdrawn and laid out before it is given a place comes up at the
+  screen's corner** (issue 2155's suite, its helper `form_at`; Tk 8.6, Xvfb with openbox):
+  `toplevel .t ; wm withdraw .t ; pack ... ; update idletasks ; wm geometry .t +200+500 ;
+  wm deiconify .t` shows the window at `+0+0`, and a row about where a form comes up then
+  reads a place nobody asked for. Give the place before the first `update`, and let the
+  product hide the form (`place_inside_screen` withdraws it itself and tells it its place
+  again before it shows it); take the form's size from a first copy shown at a harmless place.
 
 ## 4. `xschem` command and data traps
 
@@ -1565,6 +1572,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   UNSAVED data: want to exit?` of `xschem exit`): it is asked through Tcl, so the row counts
   the calls and answers `ok` or `cancel`; the stand-in for `ask_save` does not see it (rows
   T1 to T7 of `test_move_given_up_at_quit_and_way_up_2113`).
+- **A stand-in for a form proc must CHANGE what the engine reads back, not only return
+  nothing** (issue 2078, later lines). `tclgetvar()` of a variable that is not there leaves
+  `can't read "<name>": no such variable` as the interpreter's result, and C code that reads
+  `tclresult()` after it takes that message for a value: a first cut that made the read of
+  `tctx::rcode` safe through `tclgetvar()` lived, and wrote the stand-in's text into the
+  instance. Row X2078-1 saw it only because its stand-in sets `tctx::retval` to another text
+  and the row reads the instance, the undo position and the edited mark afterwards.
+  **And try the stand-in in both shapes**: on the instance's editor road the engine takes
+  what the proc ANSWERED (`edit_symbol_property()`), so a proc ending with a bare `return`
+  and one whose last command answers something (`append`, `set`) are two different cases;
+  the first row had only the first shape and was green for less than its name. A token the
+  engine wrote is read back by its name (`xschem getprop instance $i <token>`), not by a
+  pattern over the whole text: the engine puts it on a line of its own.
 
 ## 5. Registration, gates and flakes
 

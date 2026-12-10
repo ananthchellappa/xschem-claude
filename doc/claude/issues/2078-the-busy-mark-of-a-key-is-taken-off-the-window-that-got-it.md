@@ -143,6 +143,47 @@ forms' answers; display arm; without a display every row is a `skip:`).
   not have this corner.
 - `test_key_mark_own_window_2078` drives the stock key set. In the user's key set the same
   doors were pressed once each off screen (the receipt, "The user's form" and `## Cards`).
+- The safe read of `tctx::rcode` (see Later) cures the session that has shown no form; a
+  later session reads the last form's answer. Where the last form was confirmed the variable
+  still holds `ok`, and a script or a suite that replaces a form proc by one that sets
+  nothing but the text has that text written at the sheet, the wire and the text. Not
+  changed: a stand-in is expected to set the answer, as the forms do.
+
+## Later
+
+- **10 December 2026, item X of the eleventh round (found by the port of the tenth round to
+  the user's other tree).** Every return of a form or of the editor in `src/editprop.c`
+  compared `tctx::rcode` through `tclgetvar()`, which answers NULL for a variable that is not
+  there, and this issue added that read on the editor's road (the
+  `window_form_elsewhere(own_n, ...)` lines). A script or a suite that replaces a form proc
+  (`edit_vi_prop`, `text_line`, `attach_labels_to_inst`) and leaves the variable unset ended
+  xschem with signal 11, in a session that had shown no form yet. Now every such read goes
+  through `form_rcode()` (`src/editprop.c`; the one read of `attach_labels_to_inst()` in
+  `src/actions.c` too): a variable that is not there reads as a form given up, and nothing is
+  changed. It is read with no error message left behind: `tclgetvar()` leaves `can't read
+  ...` as the interpreter's result, and the instance road takes that result for what the
+  editor returned, so the first cut of this repair lived and wrote the stand-in's text into
+  the instance (seen by row X2078-1, which makes its stand-in change the text). `tclgetvar()`
+  itself is as it was. Rows X2078-1 to X2078-4 of
+  `tests/headless/test_key_mark_own_window_2078.tcl` start a fresh xschem for it and name its
+  end (`lives`, `died: FATAL: signal 11` on the code before, `TIMED OUT`); they need a
+  display, as the roads do.
+- **The same day, after the second reading of that item.** On the instance's editor road the
+  engine also takes what the proc ANSWERED: `edit_symbol_property()` hands the interpreter's
+  result to `update_symbol()`. With the variable not there, a stand-in whose last command
+  answers something (`proc edit_vi_prop {args} { append ::tctx::retval ... }`) had its text
+  written into the instance, with an undo step; one ending with a bare `return` did not.
+  Now, where `tctx::rcode` is not there, the answer is dropped and nothing is written
+  (`form_rcode_there()`, asked in `edit_symbol_property()`). With the variable there and
+  empty and an answer, the text is taken as before; the editors of the tree return
+  `$tctx::rcode`, so the two never differ in the product. The text beside the answer,
+  `tctx::retval`, is read the same way where it is compared or copied (`form_retval()`,
+  `src/editprop.c`): a stand-in that UNSETS it ended xschem with signal 11 on a selected
+  text, where `edit_text_property()` compares the text before it reads the answer. The calls
+  that hand the text to `set_different_token()` keep `tclgetvar()`, since that function
+  takes a NULL as "nothing changed"; the two reads of `place_text()` (`src/actions.c`) test
+  the NULL themselves and are as they were. Row X2078-1 tries both shapes of the stand-in,
+  row X2078-5 the text and the sheet with `tctx::retval` unset.
 
 ## Open (the user's to decide)
 

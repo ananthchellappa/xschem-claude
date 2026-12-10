@@ -1770,6 +1770,23 @@ proc slickprop::bind_identity_rows {} {
   }
 }
 
+# Issue 2155: THE FORM HAS A SMALLEST SIZE. Dragged short, the field area gives
+# way first and scrolls; the form had no smallest size, and dragged further the
+# rows above the fields took what was left and no button was drawn at all. The
+# smallest height is everything the form asks for but its field area, and of
+# that area two rows (all of it where it asks for less); the smallest width is
+# the button row's. Read when the form is built, the read-only line included.
+# (The forms with no part that can give way stop at the size they ask for:
+# `dialog_minsize_floor`, xschem.tcl, issue 0006.)
+proc slickprop::min_fields {} { return 66 }
+proc slickprop::min_size {} {
+  if {![winfo exists .dialog.fa.c] || ![winfo exists .dialog.fb]} return
+  update idletasks
+  set ih [winfo reqheight .dialog.fa.c] ; set keep [slickprop::min_fields]
+  if {$ih < $keep} { set keep $ih }
+  wm minsize .dialog [winfo reqwidth .dialog.fb] [expr {[winfo reqheight .dialog] - $ih + $keep}]
+}
+
 # The slick replacement for the legacy edit_prop dialog: one single-line entry
 # per declared symbol attribute (Cadence-style, strict), Enter=OK / Escape=Cancel.
 # Same C contract as the old edit_prop: reads tctx::retval (current property
@@ -2053,6 +2070,7 @@ proc slickprop::edit_form {txtlabel} {
     if {$e0 ne {}} { catch {focus $e0} }
   }
 
+  catch {slickprop::min_size}   ;# issue 2155: dragged short, the form stops with its buttons whole
   raise .dialog                 ;# M2: float in front initially (no transient), non-capturing
   # M2 (issue 0009): NON-BLOCKING. We deliberately do NOT `tkwait` here — edit_form
   # returns immediately and the launching callback unwinds, so callback()'s

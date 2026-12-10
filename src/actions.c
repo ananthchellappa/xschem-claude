@@ -4606,7 +4606,7 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
       if(interactive == 1 && !do_all_inst) {
         dbg(1,"attach_labels_to_inst(): invoking tcl attach_labels_to_inst\n");
         tcleval("attach_labels_to_inst");
-        if(!strcmp(tclgetvar("tctx::rcode"),"") ) {
+        if(!strcmp(form_rcode(),"") ) {
           bbox(END, 0., 0., 0., 0.);
           my_free(_ALLOC_ID_, &prop);
           return;

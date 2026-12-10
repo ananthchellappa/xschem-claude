@@ -15632,6 +15632,9 @@ proc schpin::edit_form {} {
     ro_view_mark .dialog
   }
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
+  # issue 2155: a smallest size, as Edit Properties has (slickprop::min_size): this form has
+  # no part that can give way, so its smallest size is the one it asks for (issue 0006's floor)
+  catch {dialog_minsize_floor .dialog}
   raise .dialog
   focus .dialog.f.en
   return {}
@@ -16437,6 +16440,40 @@ proc show_infotext {{err 0}} {
   }
 }
 
+# Issue 2156: THE `Info window` IS KEPT INSIDE THE SCREEN WHEN IT COMES UP. Its
+# first place is the program's (`+0+400`, a size in characters): on a screen 768
+# pixels high its `Dismiss` button was below the screen. Each time the window
+# appears (after a netlist, from View > Show / Hide, at the start: its <Map>),
+# it is looked at once it is on the screen and has its size, as a form that grew
+# is (`place_inside_screen_grew`), by the one rule of issue 1955
+# (`geom_inside_screen`): moved just far enough when it passes an edge; a place
+# that fits is kept to the pixel. The program's own place has no tolerance, a
+# place the user left the window at has the tolerance of a saved place. The
+# size is never changed. A window taller than the room (with what is drawn
+# round it): the rule would keep its top; here it is asked about the window's
+# FOOT (as much of it as can be moved wholly inside), so `Dismiss`, the
+# window's only button, is in view first and the top is what is past the edge.
+# Answers 1 when it moved the window.
+proc infowindow_inside {} {
+  set z .infotext
+  if {![winfo exists $z] || ![winfo ismapped $z]} { return 0 }
+  if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $z] pos x y]} { return 0 }
+  set w [winfo width $z] ; set h [winfo height $z] ; set up 0
+  set tol [expr {[info exists ::infowindow_place0] && $pos eq $::infowindow_place0 ? 0 : [screen_tolerance]}]
+  if {![catch {screen_room $z} room] && ![catch {screen_frame $z} f] && [llength $f] == 4
+      && ![catch {screen_frame_drawn $z} d] && [llength $d] == 2} {
+    lassign $room x0 y0 x1 y1 ; lassign $f fw fh top bottom
+    set most [expr {$y1 - $y0 - $top - $fh - $bottom}]
+    if {$most > 0 && $h + [lindex $d 1] + $top > $y1 - $y0} { set up [expr {$h - $most}] }
+  }
+  set new [geom_inside_screen $z +${x}+[expr {$y + $up}] $w [expr {$h - $up}] {} $tol]
+  if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} $new -> nx ny]} { return 0 }
+  set new +${nx}+[expr {$ny - $up}]
+  if {$new eq $pos} { return 0 }
+  wm geometry $z $new
+  return 1
+}
+
 proc infowindow {} {
   global infowindow_text has_x
   set infowindow_text [xschem get infowindow_text]
@@ -16451,9 +16488,12 @@ proc infowindow {} {
     toplevel $z
     wm title $z {Info window}
     # wm transient $z [xschem get topwindow]
-    wm geometry $z 90x24+0+400 ;# gridded window: grid units, not pixels
+    set ::infowindow_place0 +0+400 ;# the program's own place: no tolerance at an edge (issue 2156)
+    wm geometry $z 90x24$::infowindow_place0 ;# gridded window: grid units, not pixels
     wm iconname $z {Info window}
     wm withdraw $z
+    # issue 2156: each time the window comes up it is kept inside the screen
+    bind $z <Map> {+if {"%W" eq ".infotext"} { after idle {catch infowindow_inside} }}
     wm protocol .infotext WM_DELETE_WINDOW "wm withdraw $z; set show_infowindow 0"
     #  button $z.dismiss -text Dismiss -command  "destroy $z"
     frame $z.f1
@@ -19837,18 +19877,37 @@ proc screen_menubar {win {shown 0}} {
 #    reach; fh is the menu bar and the lower border.
 # `bottom` is a task bar of the usual size in both cases: the room is the whole
 # screen and a task bar lies inside it.
-proc screen_frame {win} {
-  set border [screen_usual border] ; set usual [screen_usual title]
-  set mh [screen_menubar $win]
-  set title {} ; set l 0
+#
+# `screen_frame_read`: that measurement, ONE reading for the margins and for the
+# test: {l title}, the border's width and the title bar's height as this display
+# reports them, or {0 {}} where the frame reads as nothing.
+proc screen_frame_read {win} {
   foreach probe [list . $win] {
     if {![winfo exists $probe] || ![winfo ismapped $probe]} continue
     if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $probe] -> gx gy]} continue
     set l [expr {[winfo rootx $probe] - $gx}]
     set title [expr {[winfo rooty $probe] - $gy - [screen_menubar $probe 1]}]
-    break
+    if {$title < 8 || $title > 200 || $l < 0 || $l > 64} break
+    return [list $l $title]
   }
-  if {$title eq {} || $title < 8 || $title > 200 || $l < 0 || $l > 64} {
+  return [list 0 {}]
+}
+# `screen_frame_drawn` (issue 2155): {dw dh}, what is drawn round $win's own area
+# and is part of the window on the screen where the place `wm geometry` answers
+# is the FRAME's: a border on each side; the title bar, the window's menu bar
+# and the lower border. {0 0} where the frame reads as nothing: the place is
+# then the own area's and the own size is the whole span. As measured, with no
+# floor: a window whose frame is inside the screen is inside.
+proc screen_frame_drawn {win} {
+  lassign [screen_frame_read $win] l title
+  if {$title eq {}} { return {0 0} }
+  return [list [expr {2 * $l}] [expr {$title + $l + [screen_menubar $win]}]]
+}
+proc screen_frame {win} {
+  set border [screen_usual border] ; set usual [screen_usual title]
+  set mh [screen_menubar $win]
+  lassign [screen_frame_read $win] l title
+  if {$title eq {}} {
     return [list [expr {2 * $border}] [expr {$mh + 2 * $border}] $usual [screen_usual taskbar]]
   }
   set fw [expr {2 * $l > 2 * $border ? 2 * $l : 2 * $border}]
@@ -19861,11 +19920,20 @@ proc screen_frame {win} {
 # none (or is in grid units). A geometry that is inside, or past an edge by no
 # more than $tol (`screen_tolerance` unless the caller says), or one this cannot
 # read (anchored to the right or the bottom edge with `-X-Y`), comes back
-# character for character: "inside" is judged on the window's own size. Each
-# axis for itself: one that is inside stays to the pixel when the other has to
-# move. Only an axis that has to move is given room for what is drawn round the
-# window ($frame; `screen_frame` unless the caller says).
-proc geom_inside_screen {win geom {w {}} {h {}} {frame {}} {tol {}}} {
+# character for character. Each axis for itself: one that is inside stays to the
+# pixel when the other has to move. Only an axis that has to move is given room
+# for what is drawn round the window ($frame; `screen_frame` unless the caller
+# says).
+#
+# Issue 2155: "INSIDE" IS JUDGED ON WHAT IS ON THE SCREEN. Where the place is
+# the frame's corner (a window manager that draws a title bar), the window's own
+# height at that place ends a title bar above where the window ends, and a form
+# whose lower edge was 1 to 20 pixels past the screen was judged inside and left
+# there with its buttons cut. The span tested is the own size and what is drawn
+# round it ($drawn, {dw dh}; `screen_frame_drawn` unless the caller says; a
+# caller that gives $frame and no $drawn says there is none, and where the frame
+# reads as nothing there is none: the own size is then the span, as it was).
+proc geom_inside_screen {win geom {w {}} {h {}} {frame {}} {tol {}} {drawn {}}} {
   if {![regexp {^(([0-9]+)x([0-9]+))?\+(-?[0-9]+)\+(-?[0-9]+)$} $geom -> size gw gh x y]} {
     return $geom
   }
@@ -19875,16 +19943,22 @@ proc geom_inside_screen {win geom {w {}} {h {}} {frame {}} {tol {}}} {
   if {[catch {screen_room $win} room]} { return $geom }
   lassign $room x0 y0 x1 y1
   if {$tol eq {}} { set tol [screen_tolerance] }
-  set nx [screen_axis_inside $x $w $x0 $x1 $tol]
-  set ny [screen_axis_inside $y $h $y0 $y1 $tol]
+  if {[llength $drawn] != 2 && ([llength $frame] == 4 \
+      || [catch {screen_frame_drawn $win} drawn] || [llength $drawn] != 2)} { set drawn {0 0} }
+  lassign $drawn dw dh
+  set sw [expr {$w + $dw}] ; set sh [expr {$h + $dh}]
+  set nx [screen_axis_inside $x $sw $x0 $x1 $tol]
+  set ny [screen_axis_inside $y $sh $y0 $y1 $tol]
   if {$nx == $x && $ny == $y} { return $geom }
   if {[llength $frame] != 4 && ([catch {screen_frame $win} frame] || [llength $frame] != 4)} {
     set frame [list [expr {2 * [screen_usual border]}] [expr {2 * [screen_usual border]}] \
                     [screen_usual title] [screen_usual taskbar]]
   }
   lassign $frame fw fh top bottom
-  if {$nx != $x} { set nx [screen_axis_inside $x $w $x0 $x1 $tol 0 $fw] }
-  if {$ny != $y} { set ny [screen_axis_inside $y $h $y0 $y1 $tol $top [expr {$fh + $bottom}]] }
+  # the room kept for the frame holds what is drawn: the rest of it is added
+  set fw [expr {$fw > $dw ? $fw - $dw : 0}] ; set fh [expr {$fh > $dh ? $fh - $dh : 0}]
+  if {$nx != $x} { set nx [screen_axis_inside $x $sw $x0 $x1 $tol 0 $fw] }
+  if {$ny != $y} { set ny [screen_axis_inside $y $sh $y0 $y1 $tol $top [expr {$fh + $bottom}]] }
   return ${size}+${nx}+${ny}
 }
 # `place_inside_screen`: the same for a form that is built and has its place

@@ -3598,6 +3598,7 @@ extern int window_ctx_alive(const Xschem_ctx *ctx);     /* 1: ctx is still a win
 extern void window_mark_lower(Xschem_ctx *ctx);         /* the busy count of ctx goes down by one, on that window (issue 2078) */
 extern void window_mark_put(Xschem_ctx *ctx, int count); /* the busy count of ctx is set, if that window is still there */
 extern int window_form_elsewhere(int own_number, int confirmed, const char *what); /* 1: a form's window is not the current one any more; said once when confirmed (issue 2078) */
+extern const char *form_rcode(void); /* tctx::rcode, "" where the variable is not there (issue 2078) */
 extern void windows_redraw_owed(void);                  /* the redraws refused while a window was busy (issue 1924) */
 extern const char *main_window_ctx_path(void);          /* the context the main window shows: .drw, or its tab in front (issue 1720) */
 /* Adaptive net-highlight tick bounds (ms): floor caps the wake rate near a blink edge; the

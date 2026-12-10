@@ -335,6 +335,39 @@ int count_lines_bytes(int fd, size_t *lines, size_t *bytes)
   return 1;
 }
 
+/* What a form or the editor left in tctx::rcode, "" where the variable is not there (issue 2078,
+ * later lines). tclgetvar() answers NULL for a variable that does not exist, and every return
+ * of a form compared that answer with strcmp(): a script or a suite that replaces a form proc
+ * (edit_vi_prop, text_line, the property form, attach_labels_to_inst) and sets nothing ended
+ * xschem there, in a session that had shown no form yet. A variable that is not there reads as
+ * a form given up: nothing is changed. Read with no error message left behind: tclgetvar()
+ * leaves "can't read ..." as the interpreter's result, and the instance road takes that result
+ * for what the editor returned (edit_symbol_property(): it wrote the text into the instance).
+ * tclgetvar() itself is as it was; other callers test its NULL. */
+const char *form_rcode(void)
+{
+  const char *r = Tcl_GetVar(interp, "tctx::rcode", TCL_GLOBAL_ONLY);
+  return r ? r : "";
+}
+
+/* 1 where tctx::rcode is there at all. edit_symbol_property() asks it: the instance's editor
+ * road takes what the proc ANSWERED, and a proc that left the variable not there gave no
+ * answer to take. */
+static int form_rcode_there(void)
+{
+  return Tcl_GetVar(interp, "tctx::rcode", TCL_GLOBAL_ONLY) != NULL;
+}
+
+/* The text a form or the editor left in tctx::retval, "" where the variable is not there
+ * (issue 2078, later lines): the returns of the forms compare it with strcmp() and copy it.
+ * Read like form_rcode(), with no error message left behind. The calls that hand the text to
+ * set_different_token() keep tclgetvar(): that function takes a NULL as "nothing changed". */
+static const char *form_retval(void)
+{
+  const char *r = Tcl_GetVar(interp, "tctx::retval", TCL_GLOBAL_ONLY);
+  return r ? r : "";
+}
+
 static int edit_rect_property(int x)
 {
   int i, c, n;
@@ -366,12 +399,12 @@ static int edit_rect_property(int x)
   else if(x==2) tcleval("viewdata $tctx::retval");
   else tcleval("edit_vi_prop {Text:}"); /* x == 1 */
   /* issue 2078: a form (or the editor) answered after another tab came in front changes nothing */
-  if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+  if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) {
     my_free(_ALLOC_ID_, &oldprop);
     return 0;
   }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
-  if(strcmp(tclgetvar("tctx::rcode"),"") )
+  if(strcmp(form_rcode(),"") )
   {
     xctx->push_undo();
     for(i=0; i<xctx->lastsel; ++i) {
@@ -386,7 +419,7 @@ static int edit_rect_property(int x)
         set_different_token(&xctx->rect[c][n].prop_ptr, (char *) tclgetvar("tctx::retval"), oldprop);
       } else {
         my_strdup(_ALLOC_ID_, &xctx->rect[c][n].prop_ptr,
-               (char *) tclgetvar("tctx::retval"));
+               (char *) form_retval());
       }
       bus = xctx->rect[c][n].bus = get_attr_val(get_tok_value(xctx->rect[c][n].prop_ptr,"bus",0));
 
@@ -486,13 +519,13 @@ static int edit_line_property(void)
     tcleval("text_line {Input property:} 0 normal");
     window_mark_lower(own);
     /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
-    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+    if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) {
       my_free(_ALLOC_ID_, &oldprop);
       return 0;
     }
   }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
-  if(strcmp(tclgetvar("tctx::rcode"),"") )
+  if(strcmp(form_rcode(),"") )
   {
     double y1, y2;
     xctx->push_undo();
@@ -506,7 +539,7 @@ static int edit_line_property(void)
         set_different_token(&xctx->line[c][n].prop_ptr, (char *) tclgetvar("tctx::retval"), oldprop);
       } else {
         my_strdup(_ALLOC_ID_, &xctx->line[c][n].prop_ptr,
-               (char *) tclgetvar("tctx::retval"));
+               (char *) form_retval());
       }
       bus = xctx->line[c][n].bus = get_attr_val(get_tok_value(xctx->line[c][n].prop_ptr,"bus",0));
 
@@ -558,13 +591,13 @@ static int edit_wire_property(void)
     tcleval("text_line {Input property:} 0 normal");
     window_mark_lower(own);
     /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
-    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+    if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) {
       my_free(_ALLOC_ID_, &oldprop);
       return 0;
     }
   }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
-  if(strcmp(tclgetvar("tctx::rcode"),"") )
+  if(strcmp(form_rcode(),"") )
   {
     xctx->push_undo();
     bbox(START, 0.0 , 0.0 , 0.0 , 0.0);
@@ -580,7 +613,7 @@ static int edit_wire_property(void)
       if(oldprop && preserve == 1) {
         set_different_token(&xctx->wire[k].prop_ptr, (char *) tclgetvar("tctx::retval"), oldprop);
       } else {
-        my_strdup(_ALLOC_ID_, &xctx->wire[k].prop_ptr,(char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->wire[k].prop_ptr,(char *) form_retval());
       }
       xctx->wire[k].bus = bus = get_attr_val(get_tok_value(xctx->wire[k].prop_ptr,"bus",0));
       set_wire_flags(&xctx->wire[k]);
@@ -626,13 +659,13 @@ static int edit_arc_property(void)
     tcleval("text_line {Input property:} 0 normal");
     window_mark_lower(own);
     /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
-    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+    if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) {
       my_free(_ALLOC_ID_, &oldprop);
       return 0;
     }
   }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
-  if(strcmp(tclgetvar("tctx::rcode"),"") )
+  if(strcmp(form_rcode(),"") )
   {
    xctx->push_undo();
    for(ii=0; ii<xctx->lastsel; ii++) {
@@ -645,7 +678,7 @@ static int edit_arc_property(void)
         set_different_token(&xctx->arc[c][i].prop_ptr, (char *) tclgetvar("tctx::retval"), oldprop);
 
      } else {
-        my_strdup(_ALLOC_ID_, &xctx->arc[c][i].prop_ptr, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->arc[c][i].prop_ptr, (char *) form_retval());
      }
      old_fill = xctx->arc[c][i].fill;
      fill_ptr = get_tok_value(xctx->arc[c][i].prop_ptr,"fill",0);
@@ -715,13 +748,13 @@ static int edit_polygon_property(void)
     tcleval("text_line {Input property:} 0 normal");
     window_mark_lower(own);
     /* and a form answered after another tab came in front changes nothing (window_form_elsewhere()) */
-    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+    if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) {
       my_free(_ALLOC_ID_, &oldprop);
       return 0;
     }
   }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
-  if(strcmp(tclgetvar("tctx::rcode"),"") )
+  if(strcmp(form_rcode(),"") )
   {
    xctx->push_undo();
    for(ii=0; ii<xctx->lastsel; ii++) {
@@ -735,7 +768,7 @@ static int edit_polygon_property(void)
      if(oldprop && preserve == 1) {
         set_different_token(&xctx->poly[c][i].prop_ptr, (char *) tclgetvar("tctx::retval"), oldprop);
      } else {
-        my_strdup(_ALLOC_ID_, &xctx->poly[c][i].prop_ptr, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->poly[c][i].prop_ptr, (char *) form_retval());
      }
      old_fill = xctx->poly[c][i].fill;
      old_dash = xctx->poly[c][i].dash;
@@ -828,7 +861,7 @@ static int edit_text_property(int x)
      * the form was opened in; the tab in front may hold no text at all (xschem ended with
      * signal 11 here, at Cancel and at the corner too). Nothing of xctx->text[] is read or
      * written from here on: the answer is dropped (window_form_elsewhere(), xinit.c). */
-    if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit text")) {
+    if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit text")) {
       my_free(_ALLOC_ID_, &oldprop);
       return 0;
     }
@@ -843,18 +876,18 @@ static int edit_text_property(int x)
   else if(x==2) tcleval("viewdata $tctx::retval");
   else tcleval("edit_vi_prop {Text:}"); /* x == 1 */
   /* issue 2078: the same after the editor, before xctx->text[sel] is read again */
-  if(x != 0 && window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit text")) {
+  if(x != 0 && window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit text")) {
     my_free(_ALLOC_ID_, &oldprop);
     return 0;
   }
   preserve = tclgetboolvar("preserve_unchanged_attrs");
   if(x == 0 || x == 1) {
-    if(strcmp(xctx->text[sel].txt_ptr, tclgetvar("tctx::retval") ) ) {
+    if(strcmp(xctx->text[sel].txt_ptr, form_retval() ) ) {
       dbg(1, "edit_text_property(): x=%d, text_changed=1\n", x);
       text_changed=1;
     }
   }
-  if(strcmp(tclgetvar("tctx::rcode"),"") )
+  if(strcmp(form_rcode(),"") )
   {
     char *estr = NULL;
     dbg(1, "edit_text_property(): tctx::rcode !=\"\"\n");
@@ -907,12 +940,12 @@ static int edit_text_property(int x)
               ) {
                 my_strdup(_ALLOC_ID_, &xctx->rect[PINLAYER][l].prop_ptr,
                   subst_token(xctx->rect[PINLAYER][l].prop_ptr, "name",
-                  (char *) tclgetvar("tctx::retval")) );
+                  (char *) form_retval()) );
               }
             }
           }
         }
-        my_strdup2(_ALLOC_ID_, &xctx->text[sel].txt_ptr, (char *) tclgetvar("tctx::retval"));
+        my_strdup2(_ALLOC_ID_, &xctx->text[sel].txt_ptr, (char *) form_retval());
       }
       if(props_changed) {
         if(oldprop && preserve)
@@ -1581,11 +1614,11 @@ static int update_symbol(const char *result, int x, int selected_inst)
   /* create new_prop updated attribute string */
   if(*netl_com && x==1) {
     my_strdup(_ALLOC_ID_,  &new_prop,
-      subst_token(xctx->old_prop, "value", (char *) tclgetvar("tctx::retval") )
+      subst_token(xctx->old_prop, "value", (char *) form_retval() )
     );
   }
   else {
-    my_strdup(_ALLOC_ID_, &new_prop, (char *) tclgetvar("tctx::retval"));
+    my_strdup(_ALLOC_ID_, &new_prop, (char *) form_retval());
   }
   /* legacy/vim path keeps the prior "all selected" semantics, which combined
    * with changed-fields-only reproduces the old behavior. */
@@ -1658,11 +1691,14 @@ static int edit_symbol_property(int x, int first_sel)
       * window it was started for, so nothing is written (update_symbol() below would write into
       * the tab in front). What that window noted for the form is given up if it is still there;
       * `ii` points into it and is not written through after its window may be gone. */
-     if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) {
+     if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) {
        if(window_ctx_alive(own)) { own->edit_sym_i = -1; my_free(_ALLOC_ID_, &own->old_prop); }
        return 0;
      }
-     my_strdup(_ALLOC_ID_, &result, tclresult());
+     /* issue 2078, later lines: a proc that left tctx::rcode not there gave no answer; what
+      * its last command happened to return is dropped and nothing is written (update_symbol()
+      * gives the edit up on a NULL). The editors of the tree always set the variable. */
+     my_strdup(_ALLOC_ID_, &result, form_rcode_there() ? tclresult() : NULL);
      dbg(1, "edit_symbol_property(): before update_symbol, modified=%d\n", xctx->modified);
      modified = update_symbol(result, x, *ii);
      my_free(_ALLOC_ID_, &result);
@@ -1697,11 +1733,11 @@ void change_elem_order(int n)
          * below would be the selection of that other tab (window_form_elsewhere(), xinit.c) */
         {
           const char *ok = tclgetvar("input_line_ok"); /* 1: the form was left by its OK, not by its corner */
-          if(window_form_elsewhere(own_n, ok && ok[0] == '1' && strcmp(tclgetvar("tctx::retval"),"") != 0,
+          if(window_form_elsewhere(own_n, ok && ok[0] == '1' && strcmp(form_retval(),"") != 0,
                                    "Change order")) return;
         }
       }
-      if(strcmp(tclgetvar("tctx::retval"),"") )
+      if(strcmp(form_retval(),"") )
       {
         int c = 0;
         xctx->push_undo();
@@ -1710,7 +1746,7 @@ void change_elem_order(int n)
         xctx->prep_net_structs=0;
         xctx->prep_hi_structs=0;
         xctx->prep_hash_wires=0;
-        c = sscanf(tclgetvar("tctx::retval"), "%d",&new_n);
+        c = sscanf(form_retval(), "%d",&new_n);
         if(c != 1 ) return;
         if(new_n < 0) new_n = 0;
       } else {
@@ -1953,52 +1989,52 @@ void edit_property(int x)
    /* issue 2078: the form (or the editor) was answered after another tab came in front: the
     * property typed for this sheet is not written into that tab's (window_form_elsewhere(),
     * xinit.c; the form's own write is held back the same way in text_line_legacy, xschem.tcl) */
-   if(window_form_elsewhere(own_n, strcmp(tclgetvar("tctx::rcode"),"") != 0, "Edit properties")) return;
+   if(window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit properties")) return;
    dbg(1, "edit_property(): done executing edit_vi_prop, result=%s\n",tclresult());
-   dbg(1, "edit_property(): tctx::rcode=%s\n",tclgetvar("tctx::rcode") );
+   dbg(1, "edit_property(): tctx::rcode=%s\n",form_rcode() );
 
-   my_strdup(_ALLOC_ID_, &new_prop, (char *) tclgetvar("tctx::retval"));
+   my_strdup(_ALLOC_ID_, &new_prop, (char *) form_retval());
    tclsetvar("tctx::retval", new_prop);
    my_free(_ALLOC_ID_, &new_prop);
 
 
-   if(x == 1 && strcmp(tclgetvar("tctx::rcode"),"") )
+   if(x == 1 && strcmp(form_rcode(),"") )
    {
      if(xctx->netlist_type==CAD_SYMBOL_ATTRS &&
-        (!xctx->schsymbolprop || strcmp(xctx->schsymbolprop, tclgetvar("tctx::retval") ) ) ) {
+        (!xctx->schsymbolprop || strcmp(xctx->schsymbolprop, form_retval() ) ) ) {
         xctx->push_undo();
         modified = 1;
-        my_strdup(_ALLOC_ID_, &xctx->schsymbolprop, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->schsymbolprop, (char *) form_retval());
 
      } else if(xctx->netlist_type==CAD_VERILOG_NETLIST &&
-        (!xctx->schverilogprop || strcmp(xctx->schverilogprop, tclgetvar("tctx::retval") ) ) ) {
+        (!xctx->schverilogprop || strcmp(xctx->schverilogprop, form_retval() ) ) ) {
         modified = 1;
         xctx->push_undo();
-        my_strdup(_ALLOC_ID_, &xctx->schverilogprop, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->schverilogprop, (char *) form_retval());
 
      } else if(xctx->netlist_type==CAD_SPECTRE_NETLIST &&
-        (!xctx->schspectreprop || strcmp(xctx->schspectreprop, tclgetvar("tctx::retval") ) ) ) {
+        (!xctx->schspectreprop || strcmp(xctx->schspectreprop, form_retval() ) ) ) {
         modified = 1;
         xctx->push_undo();
-        my_strdup(_ALLOC_ID_, &xctx->schspectreprop, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->schspectreprop, (char *) form_retval());
 
      } else if(xctx->netlist_type==CAD_SPICE_NETLIST &&
-        (!xctx->schprop || strcmp(xctx->schprop, tclgetvar("tctx::retval") ) ) ) {
+        (!xctx->schprop || strcmp(xctx->schprop, form_retval() ) ) ) {
         modified = 1;
         xctx->push_undo();
-        my_strdup(_ALLOC_ID_, &xctx->schprop, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->schprop, (char *) form_retval());
 
      } else if(xctx->netlist_type==CAD_TEDAX_NETLIST &&
-        (!xctx->schtedaxprop || strcmp(xctx->schtedaxprop, tclgetvar("tctx::retval") ) ) ) {
+        (!xctx->schtedaxprop || strcmp(xctx->schtedaxprop, form_retval() ) ) ) {
         modified = 1;
         xctx->push_undo();
-        my_strdup(_ALLOC_ID_, &xctx->schtedaxprop, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->schtedaxprop, (char *) form_retval());
 
      } else if(xctx->netlist_type==CAD_VHDL_NETLIST &&
-        (!xctx->schvhdlprop || strcmp(xctx->schvhdlprop, tclgetvar("tctx::retval") ) ) ) {
+        (!xctx->schvhdlprop || strcmp(xctx->schvhdlprop, form_retval() ) ) ) {
         modified = 1;
         xctx->push_undo();
-        my_strdup(_ALLOC_ID_, &xctx->schvhdlprop, (char *) tclgetvar("tctx::retval"));
+        my_strdup(_ALLOC_ID_, &xctx->schvhdlprop, (char *) form_retval());
      }
    }
 
@@ -2023,7 +2059,7 @@ void edit_property(int x)
     * self-log; on replay the command re-sets the field and records nothing extra. */
    if(modified) {
      const char *av[4];
-     const char *val = tclgetvar("tctx::retval");
+     const char *val = form_retval();
      av[0] = "xschem"; av[1] = "set";
      av[2] = xctx->netlist_type == CAD_SYMBOL_ATTRS    ? "schsymbolprop"  :
              xctx->netlist_type == CAD_VHDL_NETLIST    ? "schvhdlprop"    :
