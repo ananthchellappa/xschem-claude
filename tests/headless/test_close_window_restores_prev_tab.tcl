@@ -6,17 +6,28 @@
 # RED before fix: after closing the focused window, current context is .drw.
 # GREEN after fix: current context is the previously-active tab (.x1.drw).
 #
-# Needs X. Run from the repo ROOT:
-#   ./src/xschem --pipe -q --nolog --script tests/headless/test_close_window_restores_prev_tab.tcl
+# Issue 2108: every row needs a display (a separate window and the tab row are made by Tk).
+# Without one the check used to print `FAIL: CW2 ...` and no result line (`NORESULT`), and it
+# was in no list of tests/run_regression.tcl. Now it says `skip:` in words there, ends with
+# the banner the regression reads, and is registered on the display arm.
+#
+# Run from the repo ROOT:
+#   tests/headless/run_suites.sh test_close_window_restores_prev_tab
+source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
 proc check {name ok detail} {
   global fail npass
-  if {$ok} { puts "ok:   $name $detail"; incr npass } else { puts "FAIL: $name $detail"; incr fail }
+  if {$ok} { puts "ok:   $name $detail"; incr npass } else { puts "FAIL: $name $detail : FAIL"; incr fail }
 }
 set here [file dirname [file normalize [info script]]]
 set repo [file normalize [file join $here .. ..]]
 proc ex {n} { global repo; return [file join $repo xschem_library examples $n] }
+set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+
+if {!$GUI} {
+  puts "skip: CW0 CW1 CW2 CW2b a separate window beside a tab is made only with a display"
+} elseif {[catch {
 
 set ::tabbed_interface 1
 catch {xschem new_schematic destroy_all {}}
@@ -46,5 +57,16 @@ check "CW2b the window's toplevel is gone (no zombie)" \
   [expr {![winfo exists .x2]}] "(.x2 exists=[winfo exists .x2])"
 
 catch {xschem new_schematic destroy_all {}}
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
-else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }
+
+} err]} {
+  puts "FAIL: the check raised: $err : FAIL"
+  incr fail
+}
+
+if {$fail == 0} {
+  puts "OVERALL: ok ($npass checks)"
+  puts "RESULT: ALL PASS ($npass checks)"
+  exit 0
+}
+puts "RESULT: $fail FAILED ($npass passed)"
+exit 1

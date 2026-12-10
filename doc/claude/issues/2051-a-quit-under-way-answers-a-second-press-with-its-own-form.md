@@ -80,6 +80,8 @@ two close scripts for the tabbed interface off in `setup_tabbed_interface` and `
   the form `Save State` still closes the tab in front; when the form is then answered the
   Quit asks about the bench a second time, and a `No` there does not end xschem (older, the
   same before this issue; measured).
+  (2026-12-10: no longer so. These doors answer a Quit's form with that form, a separate
+  window's close button where the window holds a schematic: issue 2105.)
 - `xschem exit` typed or run by a script, and a forced quit, are not held, as before.
 
 ## Open (the user's to decide)

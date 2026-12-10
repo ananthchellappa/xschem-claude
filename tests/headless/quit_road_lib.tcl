@@ -197,8 +197,9 @@ proc press {answers script} {
   set ::ANSWERS {}
   return [list $::ASKED $::EXITS]
 }
-# how often xschem ended. Without a display quit_xschem's teardown asks Tk for a window and
-# raises, as it always did; the end of xschem is read on a display.
+# how often xschem ended. The suites of issues 2050 to 2054 read the end of xschem on a display
+# only: without one quit_xschem's teardown asked Tk for a window and raised, until issue 2106
+# (tests/headless/test_quit_without_display_2106.tcl reads the end there).
 set END1 [expr {$GUI ? 1 : {no-display}}]
 set END0 [expr {$GUI ? 0 : {no-display}}]
 proc ended {r} { if {!$::GUI} { return no-display } ; return [lindex $r 1] }

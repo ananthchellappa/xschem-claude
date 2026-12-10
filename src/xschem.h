@@ -4068,6 +4068,8 @@ extern int level_from_tab(void);               /* issue 2077: the level being le
 extern int carried_levels_release(void);       /* issue 2077: `xschem backup carried_release` (Ctrl-w in a block's tab) */
 extern int carried_level(int l);               /* issues 2077, 2050: `xschem backup carried_level <l>` */
 extern int carried_levels_let_go(void);        /* ...and `xschem backup carried_release above` (a close that asked) */
+extern int carried_levels_release_wide(void);  /* issue 2107: File > `Close schematic` and the tab menu's `Close tab` */
+extern void close_names_own_sheets(int on);    /* issue 2107: the engine's box leaves a carried sheet out of its names */
 extern int level_holds_edits(Xschem_ctx *c, int level); /* issue 1999: a level above with unsaved edits (save.c) */
 extern int hierarchy_modified(void);
 extern int backup_is_this_sessions(void); /* issue 1959: `xschem backup mine` (save.c) */

@@ -4490,7 +4490,13 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
        * without a word. The same condition is asked here (carried_levels_release(), save.c):
        * when it holds the tab lets its record of those sheets go, no file is touched, and
        * nothing below finds an edit to ask about. Otherwise nothing changes. */
-      if(!force && !closewindow && has_x && !windows_in_walk()) carried_levels_release();
+      if(!force && !closewindow && has_x && !windows_in_walk()) {
+        /* issue 2107: the same rule in the two states that were left: a tab that went up to
+         * the bench and came down with nothing edited closes with no box
+         * (carried_levels_release_wide()); with the block edited the box below names the
+         * block alone (close_names_own_sheets(), taken off at the end of this arm) */
+        if(!carried_levels_release() && !carried_levels_release_wide()) close_names_own_sheets(1);
+      }
       if(!strcmp(xctx->current_win_path, ".drw")) {
         /* non tabbed interface */
         if(!tclgetboolvar("tabbed_interface")) {
@@ -4582,6 +4588,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
         new_schematic("destroy", xctx->current_win_path, NULL, 1);
       }
+      close_names_own_sheets(0); /* issue 2107 */
       Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
     }
 

@@ -9029,6 +9029,44 @@ int carried_levels_let_go(void)
   return n;
 }
 
+/* ISSUE 2107: FILE > `Close schematic` AND THE TAB MENU'S `Close tab` FOLLOW CTRL-W'S RULE IN
+ * A BLOCK'S TAB (`xschem exit` with no `closewindow` and no `force`; the engine's box
+ * `<cells>: UNSAVED data: want to exit?` with OK and Cancel stays their box). Two states were
+ * left where the two entries named the bench another tab is still editing:
+ *   the tab went up to the bench and came down again with nothing edited: the entries asked
+ *     `<bench>: UNSAVED data: want to exit?` where Ctrl-w is silent;
+ *   the block itself edited: `<block>, <bench>: ...` where Ctrl-w asks about the block alone.
+ * carried_levels_release_wide(): the first state. As carried_levels_release(), with the test
+ * Ctrl-w's questions make level by level (carried_level(): issue 2077's mark, or a level
+ * left again after a way up with no edit): 1 when the sheet on screen has no unsaved edit, a
+ * level above holds edits and EVERY such level is one this window only carries while another
+ * tab or window still holds it with its edits. Then the window's record of those levels is
+ * let go (NO FILE IS TOUCHED), the session log gets the way up the tab does not make, and
+ * the entry closes the tab with no box. In every other case 0 and nothing changed.
+ * close_names_own_sheets(): the second state. While it is on (the `exit` arm of the two
+ * entries sets it for the time of its question), the engine's box leaves such a level out
+ * of the cells it names (ask_drop_unsaved()); Cancel leaves all as it was, OK closes the tab
+ * and drops what was named, and the level left out is neither written nor removed. */
+static int close_own_sheets_only = 0;
+void close_names_own_sheets(int on) { close_own_sheets_only = on; }
+
+int carried_levels_release_wide(void)
+{
+  int i, any = 0;
+
+  if(xctx->modified || xctx->currsch <= 0) return 0;
+  for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) {
+    if(!level_holds_edits(xctx, i)) continue;
+    if(!carried_level(i)) return 0;
+    any = 1;
+  }
+  if(!any) return 0;
+  carried_levels_let_go();
+  /* the log line only, one for each level the tab is down: see carried_levels_release() */
+  for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
+  return 1;
+}
+
 /* Return 1 if the current hierarchy has unsaved edits the user must be warned about
  * before closing/quitting: the current level (xctx->modified) OR any ANCESTOR level
  * on the descend stack whose cellName~ autosave backup still exists. Before B5,
@@ -9218,6 +9256,9 @@ int ask_drop_unsaved(void)
       /* issue 1999: also a level whose file went without this process' doing and whose bytes
        * this window still holds (level_holds_edits()): OK drops those bytes, as answered */
       if(level_holds_edits(xctx, i)) {
+        /* issue 2107: at the two entries that follow Ctrl-w's rule, not a sheet this tab only
+         * carries while another tab still holds it with its edits (close_names_own_sheets()) */
+        if(close_own_sheets_only && carried_level(i)) continue;
         named[i] = 1;
         if(msg) my_strcat(_ALLOC_ID_, &msg, ", ");
         my_strcat(_ALLOC_ID_, &msg, get_cell_w_ext(xctx->sch[i], 0));

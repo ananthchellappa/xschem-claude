@@ -5283,6 +5283,65 @@ startup_quiz::add quit-second-press-asks-again {
          && [P_body ::main_window_close quit_second_press]
          && [P_body ::quit_xschem {incr ::quit_under_way -1}]}
 }
+# Issues 2104 to 2107.
+startup_quiz::add quit-question-names-its-tab {
+  type tf  kind shipped  topic {The box Ask Save}
+  q   {One bench is open in two tabs, each with an edit of its own. File > Quit Xschem asks
+       about it twice, and each box says which tab it is about.}
+  ok  true
+  why {Under its first sentence each question has a line with the number of its tab, the
+       one the title bar shows in brackets while that tab is in front (xschem [4] - bench).
+       For a tab that is inside a block the line names the block the tab shows. So a Yes
+       saves the bench of the tab you mean. With the bench in one tab only, the question
+       reads as it always did.}
+  proof {[P_proc ::hierarchy_tab_words]
+         && [P_body ::hierarchy_ask {[hierarchy_tab_words $action $l $f]}]
+         && [P_body ::hierarchy_tab_words {(the title bar has its number).}]}
+}
+startup_quiz::add ctrl-w-under-quits-form-closes-tab {
+  type tf  kind myth  topic {Quit: runs and sessions}
+  q   {A Quit waits with its form Save State open. Ctrl+W pressed in the editor meanwhile
+       closes the tab in front.}
+  ok  false
+  why {While a Quit is under way and one of its forms is up, Ctrl+W, File > Close
+       schematic, a tab's Close tab and the window's close button all answer with that
+       form: it comes to the front with the keyboard and nothing is closed. Answer the
+       form and the Quit goes on as it was answered. Before issue 2105 the tab closed, and
+       the Quit then asked about the bench again and did not end.}
+  proof {[P_body ::close_schematic_window {if {[quit_second_press]} return}]
+         && [P_proc ::close_schematic_entry] && [P_body ::close_schematic_entry quit_second_press]
+         && [P_body ::tab_ctx_cmd {if {[quit_second_press]} { return }}]
+         && [P_has src/actions.csv {close_schematic_entry,,,Close the current schematic window}]}
+}
+startup_quiz::add quit-xschem-in-script-without-display {
+  type tf  kind shipped  topic {Scripts}
+  q   {In a session with no display (--nogui) a script calls quit_xschem while nothing is
+       unsaved in its window. xschem ends.}
+  ok  true
+  why {It does now. Until issue 2106 quit_xschem asked Tk for a window after its questions
+       and raised invalid command name "winfo" where there is no display: the other tabs
+       were closed and xschem went on running. A sheet with unsaved edits cannot be asked
+       about there: save it first (xschem save), or end with quit_xschem force.}
+  proof {[P_body ::quit_xschem {[info commands winfo] ne {} && [winfo exists .ins]}]}
+}
+startup_quiz::add close-entries-in-block-tab-name-block-alone {
+  type mc  kind howto  topic {Closing a tab}
+  q   {You edit a bench, open one of its blocks in a second tab and edit the block there.
+       File > Close schematic in that tab: which sheets does its box name?}
+  a   {{The block alone: the bench is asked about in the tab that holds its edit}
+       {The block and the bench}
+       {The bench alone}
+       {None: the tab closes without a word}}
+  ok  0
+  why {File > Close schematic and a tab's Close tab follow the rule of Ctrl+W: a sheet
+       above that the tab only carries, while another tab still holds it with its edits,
+       is left out. Their box still has OK and Cancel only, and OK drops the block's
+       edit: File > Save first keeps it. A block's tab with nothing of its own closes
+       without a box.}
+  proof {[P_has src/save.c {int carried_levels_release_wide(void)}]
+         && [P_has src/save.c {if(close_own_sheets_only && carried_level(i)) continue;}]
+         && [P_has src/scheduler.c {!carried_levels_release_wide()) close_names_own_sheets(1);}]}
+}
 startup_quiz::add ask-save-says-the-file-is-gone {
   type mc  kind howto  topic {Quit and the close button}
   q   {You edit a sheet whose file was removed from the disk after you opened it, and

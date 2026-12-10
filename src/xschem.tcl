@@ -18099,6 +18099,7 @@ proc tab_ctx_cmd {tab_but what} {
       save_door   ;# issue 1950: a read-only tab says the cure and the way back below is still made
       xschem new_schematic switch $old {} 0 ;# no draw
     } elseif {$what eq {close}} {
+      if {[quit_second_press]} { return }   ;# issue 2105: a Quit is under way, its form comes to the front
       set old [xschem get current_win_path]
       set ntabs [xschem get ntabs]
       xschem new_schematic switch $win_path {} 0 ;# no draw
@@ -20342,7 +20343,7 @@ proc hierarchy_ask {action {old {}}} {
     }
     set cell [get_cell $f 0]
     incr ::hierarchy_asked
-    set ans [ask_save "[hierarchy_ask_head $old $l $f $cell][hierarchy_gone_words $l]\n\nSave changes before $verb?"]
+    set ans [ask_save "[hierarchy_ask_head $old $l $f $cell][hierarchy_tab_words $action $l $f][hierarchy_gone_words $l]\n\nSave changes before $verb?"]
     if {$ans eq {}} { return cancel }
     if {$ans ne {yes}} { set ans no }                   ;# anything but Yes and Cancel is No, as ever
     if {$ans eq {yes} && $l == $cur} {
@@ -20393,6 +20394,68 @@ proc hierarchy_ask_head {old level file cell} {
     return $plain
   }
   return "Schematic \"$cell\" has changed since you answered No for it."
+}
+
+# Issue 2104. THE QUESTION OF A QUIT SAYS WHICH TAB IT IS ABOUT, WHERE TWO OF ITS QUESTIONS
+# WOULD READ THE SAME. With one bench open in two tabs, each with an edit of its own, Quit
+# asked twice `Schematic "<bench>" has unsaved changes.`, and a Yes at the wrong one writes
+# one tab's bench over the other's. Now the question about the sheet `file` on `level` of
+# the current tab or window gains one line, under its first sentence, when another tab or
+# window of this xschem holds that same sheet, on screen or on a level above (edited or not:
+# the words do not depend on the order of the answers). The line names the tab by the number
+# its title bar shows (`xschem [4] - <cell>`, the engine's window number: it stays with the
+# tab for as long as the tab lives); for a tab that is inside a block it says the sheet the
+# tab shows, which is what the tab's label reads. Quit brings each tab it asks about to the
+# front, so the title bar reads that number while the box is up; for a tab that is not in
+# front when it is asked about (a script can do that) the line names the number and says
+# nothing of the title bar. A window of its own is named `window [n]`.
+# Only at a Quit (`action` quit): the other doors ask about the tab they were pressed in.
+# Without a display nothing is added: Quit then asks about one window alone. Returns the line
+# with the newline before it, or {}. Two spellings of one file (a linked folder, issue 2041)
+# are one sheet here too (hierarchy_same_sheet: the same name, or both files there and one
+# file by device and inode). A new sheet that was never saved (`untitled.sch` with no file)
+# is not told as one sheet with another window's: the question about it reads as it did.
+proc hierarchy_same_sheet {a b} {
+  if {$a eq {} || $b eq {}} { return 0 }
+  # a new sheet that was never saved is no file: two of them are two sheets with one name
+  # (the buffer of a Waveform Viewer's window is such a sheet too)
+  if {$a eq $b} { return [expr {[file tail $a] ne {untitled.sch} || [file exists $a]}] }
+  if {[catch {file stat $a sa}] || [catch {file stat $b sb}]} { return 0 }
+  return [expr {$sa(dev) == $sb(dev) && $sa(ino) == $sb(ino)}]
+}
+proc hierarchy_tab_words {action level file} {
+  if {$action ne {quit}} { return {} }
+  if {![info exists ::has_x] || !$::has_x} { return {} }
+  set line {}
+  catch {
+    set me [xschem get current_win_path]
+    set twice 0 ; set top . ; set n {} ; set shown {}
+    foreach w [xschem windows] {
+      lassign $w path top_ group xwin name num hier
+      if {$path eq $me} { set top $top_ ; set n $num ; set shown $name ; continue }
+      foreach f $hier { if {[hierarchy_same_sheet $f $file]} { set twice 1 } }
+    }
+    if {$twice && [string is integer -strict $n] && $n > 0} {
+      set what [expr {$top eq {.} && [info exists ::tabbed_interface] && $::tabbed_interface ? {tab} : {window}}]
+      # what is said of the title bar is said only where it holds: a window of its own
+      # carries its number there; a tab only while it is the tab in front
+      set where { (the title bar has its number).}
+      if {$what eq {tab}} {
+        set front {} ; catch {set front [xschem get drw_front_win]}
+        set where [expr {$front eq $me ? {, the tab in front (the title bar has its number).} : {.}}]
+      }
+      if {$level != [xschem get currsch]} {
+        # one level up it is "the sheet above"; further up the count is said (a tab two
+        # levels down asks about two sheets above the one it shows)
+        set up [expr {[xschem get currsch] - $level}]
+        set above [expr {$up > 1 ? "$up levels above" : {above}}]
+        set line "\nIt is the sheet $above \"[get_cell $shown 0]\" in $what \[$n\]$where"
+      } else {
+        set line "\nIt is the sheet of $what \[$n\]$where"
+      }
+    }
+  }
+  return $line
 }
 
 # Issue 2053. THE QUESTION SAYS THAT THE SHEET'S FILE IS GONE. `Ask Save` for the sheet on
@@ -20804,8 +20867,51 @@ proc close_without_a_word {} {
   return [expr {$r eq {1}}]
 }
 
+# Issue 2105: UNDER A FORM OF A QUIT THE DOORS ONTO A TAB'S CLOSE ANSWER WITH THAT FORM. Quit's
+# form `Save State` (and its `Overwrite State`) leaves the editor free: Ctrl-w, File > `Close
+# schematic` and the tab menu's `Close tab` closed a tab under it, the Quit then looked again,
+# asked about the bench a second time and did not end xschem. Now each of them asks issue
+# 2051's rule first (quit_second_press, the one the main window's close button asks): while a
+# Quit is under way and a form of it is up, that form comes to the front with the keyboard
+# and nothing is closed, switched or asked. With no Quit under way, or none of its forms on
+# the screen, each door does what it did.
+# close_schematic_entry is the command of File > `Close schematic` (the row `file.close` of
+# src/actions.csv): `xschem exit`, as before, behind that rule. It answers what `xschem exit`
+# answers, the number of tabs or windows beside the main one; a press that was answered with
+# the Quit's form closed nothing and answers that number as it is. The tab menu's `Close tab`
+# asks the rule first thing in its arm of tab_ctx_cmd, before it switches to its tab; Ctrl-w
+# and the close button with another tab open ask it in close_schematic_window, below.
+# Suite tests/headless/test_tab_close_under_quit_form_2105.tcl.
+# is `win` the window of a Waveform Viewer (wviewer::open registers it; a viewer stays a
+# viewer): it holds no schematic of its own, and a Quit under way does not hold its close
+proc window_is_viewer {win} {
+  set v 0
+  catch { dict for {tok w} $::wviewer::windows { if {[dict get $w win_path] eq $win} { set v 1 } } }
+  return $v
+}
+proc close_schematic_entry {} {
+  if {[quit_second_press]} {
+    # the press closed nothing, and its record in the session log is no line: the wrapper of
+    # every menu pick (menu_invoke_logged) writes the entry's command when nothing else was
+    # written, and a replay of that line would close a tab the session did not close
+    catch {xschem log_action -nothing}
+    return [xschem get ntabs]
+  }
+  catch {xschem give_up_under_way door}   ;# issue 2113 (item E): after the refusal, as at Ctrl-w
+  set r [xschem exit]
+  # the session log keeps the line it always had for this entry where the engine wrote none
+  # of its own (the box answered Cancel): `xschem exit`, not this proc's name
+  catch {
+    if {[info exists ::menu_action_log] && $::menu_action_log && ![xschem log_action -emitted]} {
+      xschem log_action {xschem exit}
+    }
+  }
+  return $r
+}
+
 # Ctrl-W: close the current schematic window/tab, walking up the hierarchy first.
 proc close_schematic_window {} {
+  if {[quit_second_press]} return   ;# issue 2105: a Quit is under way, its form comes to the front
   if {[close_without_a_word]} { xschem exit force ; return }   ;# issue 2077
   if {![hierarchy_close close]} return
   xschem exit force   ;# prompts already handled above -> force skips the generic one
@@ -21233,6 +21339,27 @@ proc quit_xschem { {force {}} {door {}}} {
     return
   }
 
+  # Issue 2106: WITHOUT A DISPLAY the other tabs and windows cannot be asked about
+  # (quit_ask_all asks the context Quit is called in alone, issue 1978) and the teardown
+  # below closes them by force: their unsaved changes went with no question. A Quit there
+  # while a sheet in ANOTHER tab or window has unsaved changes closes nothing, ends nothing
+  # and RAISES one sentence that names those sheets and the cure: a `catch` is told, a
+  # script without one stops at the Quit, the sentence is in errorInfo. The error is the
+  # saying: nothing else is written. A name that stands for more than one sheet (the same
+  # file name in two folders) says how many. A forced quit is not asked. Rows W5, W8 and
+  # R of tests/headless/test_quit_without_display_2106.tcl.
+  if {$force eq {} && !([info exists ::has_x] && $::has_x)} {
+    set files [dict create] ; set count [dict create] ; set names {}
+    foreach e [xschem get unsaved_elsewhere] { dict set files [lindex $e 1] 1 }
+    foreach f [dict keys $files] { dict incr count [file tail $f] }
+    dict for {n k} $count { lappend names [expr {$k > 1 ? "$n ($k sheets)" : $n}] }
+    if {[llength $names]} {
+      return -code error "Quit: unsaved changes in another tab or window ([join [lsort $names] {, }]),\
+ and without a display Quit cannot ask about them. Nothing was closed. Save them first, or\
+ end without saving: quit_xschem force"
+    }
+  }
+
   # Issue 1946: a campaign of ASE-L is running: ask before anything is closed
   if {$force eq {} && ![campaign_close_ask $again]} return
 
@@ -21270,7 +21397,10 @@ proc quit_xschem { {force {}} {door {}}} {
   }
   xschem new_schematic destroy_all $force
   xschem new_schematic switch .drw
-  if {[winfo exists .ins]} { .ins.bottom.dismiss invoke }
+  # issue 2106: a session without a display has no Tk to ask for a window. This line raised
+  # `invalid command name "winfo"` there, after the other tabs were closed and before xschem
+  # ended: the Quit of a script stopped half way
+  if {[info commands winfo] ne {} && [winfo exists .ins]} { .ins.bottom.dismiss invoke }
   set remaining [xschem exit closewindow $force]
   return $remaining
 }
@@ -23936,8 +24066,12 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
   # was moved into the main window), or xschem itself that quit when nothing could be moved in.
   # destroy_window() (xinit.c) asks about the window it is given. Band T of
   # tests/headless/test_close_other_window_1720.tcl.
+  # Issue 2105: under a form of a Quit the close button of a window that holds a SCHEMATIC of its
+  # own (a second schematic window, a detached tab) answers with that form too, as the doors onto
+  # a tab's close do (quit_second_press, issue 2051): the window stays, the Quit ends as answered.
+  # A Waveform Viewer's window holds none and closes as it always did (window_is_viewer).
   if { $rootwin ne {.} } {
-    wm protocol $rootwin WM_DELETE_WINDOW "xschem new_schematic destroy $topwin.drw {}"
+    wm protocol $rootwin WM_DELETE_WINDOW "if {\[window_is_viewer $topwin.drw\] || !\[quit_second_press\]} {xschem new_schematic destroy $topwin.drw {}}"
   } elseif {$tabbed_interface} {
     wm protocol $rootwin WM_DELETE_WINDOW main_window_close ;# issue 1720: see main_window_close
   } else {

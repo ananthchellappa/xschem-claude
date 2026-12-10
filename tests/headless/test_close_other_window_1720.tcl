@@ -458,7 +458,7 @@ band T.$tname {
     set k [second]
     check "T0.$tname the close script of a separate window names that window, with the tabbed\
            interface $tname (window made: [winfo exists $k])" \
-        [string trim [wm protocol [winfo toplevel $k] WM_DELETE_WINDOW]] "xschem new_schematic destroy $k {}"
+        [string trim [wm protocol [winfo toplevel $k] WM_DELETE_WINDOW]] "if {\[window_is_viewer $k\] || !\[quit_second_press\]} {xschem new_schematic destroy $k {}}"
 
     ## T1 T2: the other window has a completed, unsaved edit; the main window is clean and current
     foreach {row ans} {T1 cancel T2 ok} {

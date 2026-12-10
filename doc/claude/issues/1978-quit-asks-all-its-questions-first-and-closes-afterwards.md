@@ -149,6 +149,12 @@ xschem; rows J3 drive a `Yes` whose save fails as issue 1974's save fails (a ful
   next open of that cell offers it (`Recover unsaved changes?`).
 - Without a display `quit_xschem` asks nothing about other windows and raises at its
   teardown, as before; `xschem exit` from a script is never asked.
+  (2026-12-10: no longer so. Its teardown does not raise, and with unsaved changes in
+  another tab or window it closes nothing and raises one sentence: issue 2106.)
+  (2026-12-10, a limit that was not written here: `xschem exit` typed in the LAST tab or
+  window without a display, its sheet edited, the autosave on, clears the sheet and REMOVES
+  its autosave file with nothing asked, where `quit_xschem force` keeps that file. Older;
+  not changed; an open card of the eleventh round's item C.)
 
 ## Open (the user's to decide)
 
