@@ -69,7 +69,7 @@ second reader's.) The receipt has the figures.
   `top` of `sky130_tests_ase`, and `test_generators` of `sky130_tests`.
 - **Verilog** names the symbol of such an instance without working the token out at all
   (`mosgen_tcl_@model\`, `print_verilog_element`): another defect, older, not this card's;
-  the receipt has it as a finding.
+  the receipt has it as a finding. Cured since: issue 2150.
 - **Other readers of that buffer** were looked for by the second reader (every call of
   `get_cell`, `get_cell_w_ext`, `get_sym_name` and `get_trailing_path`): none reads the
   pointer after a call that fills the buffer again. One place holds it over a call:

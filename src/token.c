@@ -1692,6 +1692,56 @@ char *is_expr(const char *str)
   return ret;
 }
 
+/* ISSUE 2149: THE WRAPPER'S CLOSING PARENTHESIS IS NOT A LETTER OF THE LAST TOKEN. The element
+ * printers replace the tokens of a format first, wrapper included, and hand the line to Tcl
+ * afterwards. A token ends at a blank, a `;`, the next token or an escaped character, so in
+ * `tcleval(@name @pinlist @value)` the last token was read as `@value)`: no such attribute,
+ * nothing written for it, and tclpropeval2 did not miss the parenthesis (`V1 A 0`, a source
+ * the simulator runs as 0 V and ends well). Here, on the printer's own copy of the format:
+ * when the text starts `tcleval(`, its last character before blanks, tabs and newlines is `)`
+ * (the one tclpropeval2 takes off), and a token's plain name runs right into it, that
+ * parenthesis is escaped: an escaped character is how the printers' loops end a token, and
+ * they print the character itself after the token's value. The line is then the one the
+ * same format gives without its wrapper. A name is plain when nothing between its `@` or `%`
+ * and the parenthesis is a parenthesis, a bracket, a brace, a double quote or a backslash; a
+ * text of another shape is read as before (doc/claude/issues/2149-*.md, Limits).
+ * Two names are kept from that, so that the device's line stays in the netlist:
+ * `spiceprefix` is not parted (its value is a tag that must start a line; the token is read
+ * as before), and an attribute whose value on the instance, or else in the symbol's template,
+ * ends in a backslash is parted by a blank, as a designer's own blank before the parenthesis
+ * does (a backslash right before the wrapper's end would take the line's end with it).
+ * Called by print_spice_element(), print_spectre_element(), print_vhdl_primitive() and
+ * print_verilog_primitive(), each on the format it is about to read. */
+static void format_part_wrapper(int inst, char **format)
+{
+  char *f = *format;
+  size_t len, cl, p, ts;
+  const char *v;
+  char part = '\\';
+
+  if(!f || strstr(f, "tcleval(") != f) return;
+  len = strlen(f);
+  cl = len;
+  while(cl > 8 && (f[cl - 1] == ' ' || f[cl - 1] == '\t' || f[cl - 1] == '\n')) --cl;
+  if(cl <= 8 || f[cl - 1] != ')') return;
+  --cl; /* the wrapper's closing parenthesis */
+  p = cl;
+  while(p > 8 && !SPACE(f[p - 1]) && !strchr("@%()[]{}\"\\", f[p - 1])) --p; /* the name's letters */
+  if(p == cl || p <= 8 || (f[p - 1] != '@' && f[p - 1] != '%')) return;
+  if(cl - p == 11 && !strncmp(f + p, "spiceprefix", 11)) return;
+  ts = xctx->tok_size;
+  f[cl] = '\0'; /* the name alone, for the two lookups */
+  v = get_tok_value(xctx->inst[inst].prop_ptr, f + p, 2);
+  if(!xctx->tok_size) v = get_tok_value(xctx->sym[xctx->inst[inst].ptr].templ, f + p, 2);
+  if(v[0] && v[strlen(v) - 1] == '\\') part = ' ';
+  f[cl] = ')';
+  xctx->tok_size = ts;
+  my_realloc(_ALLOC_ID_, format, len + 2);
+  f = *format;
+  memmove(f + cl + 1, f + cl, len - cl + 1);
+  f[cl] = part;
+}
+
 static void print_vhdl_primitive(FILE *fd, int inst) /* netlist  primitives, 20071217 */
 {
  int i=0, multip, tmp;
@@ -1729,6 +1779,7 @@ static void print_vhdl_primitive(FILE *fd, int inst) /* netlist  primitives, 200
    return; /*do no netlist unwanted insts(no format) */
  }
  no_of_pins= (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
+ format_part_wrapper(inst, &format); /* issue 2149 */
  s=format;
  dbg(1, "print_vhdl_primitive(): name=%s, format=%s xctx->netlist_count=%d\n",name,format, xctx->netlist_count);
 
@@ -4987,6 +5038,7 @@ int print_spice_element(FILE *fd, int inst)
   warn_unused_instance_attr(inst, format);
   netlist_unworked_uses(fd, inst, "*"); /* issue 2091: this netlist prints an instance of that symbol */
   no_of_pins= (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
+  format_part_wrapper(inst, &format); /* issue 2149 */
   s=format;
   dbg(1, "print_spice_element(): name=%s, format=%s xctx->netlist_count=%d\n",name,format, xctx->netlist_count);
   /* begin parsing format string */
@@ -5371,6 +5423,7 @@ int print_spectre_element(FILE *fd, int inst)
   }
   netlist_unworked_uses(fd, inst, "//"); /* issue 2091: this netlist prints an instance of that symbol */
   no_of_pins= (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
+  format_part_wrapper(inst, &format); /* issue 2149 */
   s=format;
   dbg(1, "print_spectre_element(): name=%s, format=%s xctx->netlist_count=%d\n",name,format, xctx->netlist_count);
   /* begin parsing format string */
@@ -6118,6 +6171,7 @@ static void print_verilog_primitive(FILE *fd, int inst) /* netlist switch level 
     return; /*do no netlist unwanted insts(no format) */
   }
   no_of_pins= (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
+  format_part_wrapper(inst, &format); /* issue 2149 */
   s=format;
   dbg(1, "print_verilog_primitive(): name=%s, format=%s xctx->netlist_count=%d\n",name,format, xctx->netlist_count);
 
@@ -6438,11 +6492,14 @@ void print_verilog_element(FILE *fd, int inst)
  my_strdup(_ALLOC_ID_, &extra, get_tok_value(xctx->sym[xctx->inst[inst].ptr].prop_ptr, "extra", 0));
  my_strdup(_ALLOC_ID_, &verilogprefix,
     get_tok_value(xctx->sym[xctx->inst[inst].ptr].prop_ptr, "verilogprefix", 0));
+ /* issue 2150: the name is worked out as the other three writers do (translate(), which
+  * reads from a copy of its own: issue 2093), so a generator symbol placed with a token in
+  * its argument (`gen.tcl(@lab\)`) is named `gen_tcl_VDD` here too, not `gen_tcl_@lab\` */
  if(verilogprefix) {
    my_strdup(_ALLOC_ID_, &symname, verilogprefix);
-   my_strcat(_ALLOC_ID_, &symname, get_sym_name(inst, 0, 0, 0));
+   my_strcat(_ALLOC_ID_, &symname, translate(inst, get_sym_name(inst, 0, 0, 0)));
  } else {
-   my_strdup(_ALLOC_ID_, &symname, get_sym_name(inst, 0, 0, 0));
+   my_strdup(_ALLOC_ID_, &symname, translate(inst, get_sym_name(inst, 0, 0, 0)));
  }
  my_free(_ALLOC_ID_, &verilogprefix);
  my_strdup(_ALLOC_ID_, &template, (xctx->inst[inst].ptr + xctx->sym)->templ);

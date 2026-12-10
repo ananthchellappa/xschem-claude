@@ -6158,6 +6158,43 @@ startup_quiz::add generator-name-no-tail {
   proof {[P_has src/token.c {s = s_own;}] && [P_has src/token.c {my_free(_ALLOC_ID_, &s_own);}]}
 }
 
+# Issues 2149 and 2150.
+startup_quiz::add netlist-last-token-before-wrapper-paren {
+  type mc  kind howto  topic {Netlist names and notes}
+  q   {A voltage source of your own has value=1 and the format
+       tcleval(@name @pinlist @value), with no blank before the closing parenthesis.
+       What is its line in the SPICE netlist?}
+  a   {{V1 A 0 1: the value is on the line}
+       {V1 A 0: the value is left out, and the simulator runs the source as 0 V}
+       {A comment says that the line cannot be worked out}}
+  ok  0
+  why {It used to be V1 A 0: the closing parenthesis was read as the last letter of the
+       token's name, nothing was written for it and nothing was said, so the run ended
+       well on 0 V. The last token is now parted from the wrapper's parenthesis where the
+       line is written, in SPICE, Spectre, and the Verilog and VHDL formats of a
+       primitive. A token inside a Tcl command still wants a blank:
+       [expr (@value)] is not worked out.}
+  proof {[P_has src/token.c {static void format_part_wrapper(int inst, char **format)}]
+         && [regexp -all {format_part_wrapper\(inst, &format\); /\* issue 2149 \*/} [P_text src/token.c]] == 4}
+}
+
+startup_quiz::add verilog-generator-name-worked-out {
+  type mc  kind howto  topic {Netlist names and notes}
+  q   {A sheet places the generator symbol tier.tcl(@lab) with lab=VDD. What does a
+       Verilog netlist call the module of that instance?}
+  a   {{tier_tcl_VDD, as the SPICE, Spectre and VHDL netlists do}
+       {tier_tcl_@lab, with the token as it was typed}
+       {tier.tcl(VDD), with the parentheses}}
+  ok  0
+  why {It used to be tier_tcl_@lab and a backslash: the Verilog writer took the name
+       without working the token out, so for a generator that makes a block the instance
+       named a module the netlist defines under another name. It now works the name out
+       as the other three writers do. A Verilog netlist of a sheet with such a symbol
+       changes in those lines, once.}
+  proof {[P_has src/token.c {my_strcat(_ALLOC_ID_, &symname, translate(inst, get_sym_name(inst, 0, 0, 0)));}]
+         && [P_has src/token.c {my_strdup(_ALLOC_ID_, &symname, translate(inst, get_sym_name(inst, 0, 0, 0)));}]}
+}
+
 startup_quiz::add sky-geometry-guards {
   type mc  kind howto  topic {sky130 symbols}
   q   {You type W=1 for a sky130 precision poly resistor (res_high_po) and leave the field.
