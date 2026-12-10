@@ -5621,6 +5621,78 @@ startup_quiz::add temp-typed-taken-at-run {
          && [P_body ::ase::ui::camp_run {ase::ui::temp_take $key}]
          && [P_body ::ase::ui::campres_rerun {ase::ui::temp_take $key}]}
 }
+# Issues 2122 to 2125.
+startup_quiz::add run-from-ase-windows-stay {
+  type mc  kind howto  topic {A run from the ASE-L window}
+  q   {A loaded state has brought the Waveforms window up. You click the ASE-L window
+       and pick Simulation > Netlist and Run. What happens to the schematic window?}
+  a   {{It stays where it is: the ASE-L window stays in front of it and keeps the keyboard}
+       {It comes in front of the ASE-L window and takes the keyboard}
+       {It is minimized until the run ends}
+       {It is closed and opened again}}
+  ok  0
+  why {Since issue 2122. The netlist is still made from the schematic window, which
+       becomes the editor's current one, but a window that is on the screen is no longer
+       raised or given the keyboard, as long as all sheets stand in one window (with
+       separate windows or a tab taken out into its own window the design's window still
+       comes in front). The same holds for Run Campaign and Re-run Point.}
+  proof {[P_body ::ase::ui::do_run {ase::ui::route_design $key stay}]
+         && [P_body ::ase::ui::route_design {if {$how eq {stay} && [ase::ui::sheets_in_more_than_one_window]} { set how ifhidden }}]
+         && [P_body ::ase::ui::sheets_in_more_than_one_window {if {$tok ne {}} { continue }}]
+         && [P_body ::ase::ui::camp_run {ase::ui::route_design $key stay}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::route_design $key stay}]
+         && [P_body ::ase::ui::raise_window_entry {if {$raise_mode eq {stay} && $vis} { return 1 }}]}
+}
+startup_quiz::add ciw-names-waveforms-window {
+  type mc  kind howto  topic {The end of a run}
+  q   {The Waveforms window becomes the active one, as after a run's plot, and the
+       Command window says `window 5 activated:`. Which name follows?}
+  a   {{The window's own title, `Waveforms` with the cell and the state}
+       {`untitled.sch`}
+       {The name of the bench's schematic}
+       {None: the line ends at the colon}}
+  ok  0
+  why {Since issue 2123. The Waveforms window is an editor window with a sheet of no
+       name, so the line used to read `untitled.sch`, a sheet nobody made. It is now
+       named as its title names it, at every door that makes the window the active one.}
+  proof {[P_body ::notify_window_active {set name [wviewer::title_for $tok]}]
+         && [P_body ::notify_window_active {wviewer::token_for_canvas [xschem get current_win_path]}]
+         && [P_body ::wviewer::open {set ::wviewer::making [list $token $before]}]}
+}
+startup_quiz::add run-key-says-when-busy {
+  type mc  kind howto  topic {Run key on the sheet}
+  q   {A campaign is under way and you press the run key (Ctrl+Alt+Shift+R) on the
+       sheet. What answers the key?}
+  a   {{The campaign's sentence, in the Command window and over the ASE-L status bar, as for the menu entry}
+       {Nothing: the key is passed over while the editor is busy}
+       {A second run starts beside the campaign}
+       {The campaign is stopped}}
+  ok  0
+  why {Since issue 2124. The key says the sentence of the state it is pressed in: the
+       editor busy, a campaign under way, a point being run again. Until then only Tools >
+       Netlist and Run (ASE-L) said it, and the key did nothing without a word. The
+       keyboard stays on the sheet, and a key that is held down says its sentence once.}
+  proof {[P_has src/callback.c {static int key_chord_answers_busy(int code, int mods, int ctx)}]
+         && [P_has src/callback.c {!(key_chord_carries_run((int)key, kmods) &&}]
+         && [P_body ::ase::ui::run_for_current {if {$now - $last < 1000}}]}
+}
+startup_quiz::add run-key-refused-log-comment {
+  type mc  kind howto  topic {Run key on the sheet}
+  q   {You press the run key while a run is under way, and the press is refused. What
+       does the session log hold for that press?}
+  a   {{A comment, `# refused: ase::ui::run_for_current`: a replay starts no run there}
+       {The live line `ase::ui::run_for_current`: a replay starts a run there}
+       {Nothing at all}
+       {The line `xschem netlist`}}
+  ok  0
+  why {Since issue 2125. The line is live only when the press starts the session's run; a
+       refused press, of the key or of Tools > Netlist and Run (ASE-L), is a comment.
+       Before, every press was a live line, and Tools > Replay action log... started a
+       run where the session had refused one. A log written before replays as it did.}
+  proof {[P_body ::ase::ui::run_for_current {xschem log_action -nothing}]
+         && [P_body ::ase::ui::run_key_logged {xschem log_action -noecho "# refused: $line"}]
+         && [P_body ::ase::ui::run_for_window {ase::ui::run_key_logged [expr {$ase_run_started || (!$rc && $r eq {1})}] $mine}]}
+}
 # Issues 2013, 2014, 2015.
 startup_quiz::add run-key-refused-minimized-ciw {
   type mc  kind howto  topic {Run key on the sheet}

@@ -113,10 +113,10 @@ key was not taken at all.
 - **A campaign and `Re-run Point`** make no Simulation Log window and plot nothing at their
   end: neither door is passed, nothing is changed there.
 - **A run started from the session window while another window of xschem is the editor's
-  current one** brings the schematic window forward first (older; the card `keep` of this
-  round, issue 2122): measured, that leaves the keyboard on the schematic window's FRAME,
-  where the sheet's keys do not arrive until a click (older, the same on the code before);
-  at the run's end the watch gives the keyboard back to where it was, which is that frame.
+  current one** brought the schematic window forward first and left the keyboard on the
+  schematic window's FRAME, where the sheet's keys do not arrive until a click (older).
+  Issue 2122 cures it: such a run leaves the windows as they are, so "where the keyboard
+  was" is the session window, at the run's start and at its end.
 - **What counts as a click on the plot** is a plain or Ctrl left press and a right press: a
   middle-button press, Shift+left, Alt+left, the wheel and the Waveforms window's bar are
   not noted, and with the pointer over the plot the keys are the plot's anyway.

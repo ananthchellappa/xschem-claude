@@ -23224,7 +23224,12 @@ proc ase::ui::raise_window_entry {e {raise_mode always}} {
   if {$tp eq {}} { set tp . }
   set vis 0
   catch {set vis [winfo ismapped $tp]}
-  if {$raise_mode ne {ifhidden} || !$vis} {
+  ## issue 2122: `stay` is job 1 alone for a toplevel that is on the screen: no
+  ## raise, no activation, and the keyboard is not moved (a run started in the
+  ## ASE-L window leaves the windows as they are; ase::ui::route_design). A
+  ## toplevel that is NOT on the screen is put back as `ifhidden` does.
+  if {$raise_mode eq {stay} && $vis} { return 1 }
+  if {($raise_mode ne {ifhidden} && $raise_mode ne {stay}) || !$vis} {
     raise_activate_toplevel $tp
   } else {
     catch {raise $tp}
@@ -27886,7 +27891,7 @@ proc ase::ui::repair_confirm_cancel {key} {
 # Answers 1 when the design is on this window's hierarchy stack and the caller
 # may netlist; 0 when it is not, having already said the refusal and reddened
 # the status segment.
-proc ase::ui::route_design {key} {
+proc ase::ui::route_design {key {how ifhidden}} {
   set dpath [ase::ui::design_path $key]
   if {$dpath eq {}} {
     ase::ui::door_refused $key [ase::ui::lbl_design_unresolved $key]
@@ -27942,8 +27947,28 @@ proc ase::ui::route_design {key} {
   ## that really IS hidden, and still `raise`s a visible one to the front (the
   ## cheap half of the raise -- see raise_window_entry), so the schematic ends
   ## up on screen either way and no user is left hunting the Session menu.
+  ## ISSUE 2122: `how` is the raise mode of that step, `ifhidden` unless the
+  ## door says otherwise. The doors that START A RUN (ase::ui::do_run,
+  ## ase::ui::camp_run, ase::ui::campres_rerun) pass `stay`: the design's window
+  ## becomes the editor's current one for the netlist, as before, and a window
+  ## that is on the screen is neither raised nor given the keyboard
+  ## (ase::ui::raise_window_entry). Until this a run started in the ASE-L
+  ## window while another window of xschem was the current one (the Waveforms
+  ## window a loaded state brings up) put the schematic window over the ASE-L
+  ## window and the keyboard on its frame, where no key of the sheet arrives.
   if {[ase::stack_level $dpath] < 0} {
-    ase::ui::design_window $key ifhidden
+    ## Issue 2122. The mode `stay` leaves the design the editor's own sheet without bringing
+    ## its window forward. That is safe only while every sheet of the editor stands in ONE
+    ## window (tabs: the one canvas shows the editor's tab). When a sheet stands in a window
+    ## of its own (separate windows, a tab taken out by `Detach to window`, the design
+    ## itself taken out), `stay` would leave the design the editor's own BEHIND the window in
+    ## front, and Edit > `Delete` in the menu bar of the window in front would delete on the
+    ## design's sheet, which nobody is looking at. There the step is taken as it was before
+    ## this issue (`ifhidden`: the design's window comes in front with the keyboard), so
+    ## that the window in front is the editor's. The Waveforms window does not count: with
+    ## it alone beside the schematic window, `stay` holds.
+    if {$how eq {stay} && [ase::ui::sheets_in_more_than_one_window]} { set how ifhidden }
+    ase::ui::design_window $key $how
     update
     ## The surviving refusal is for a design that is genuinely NOWHERE on this
     ## window's stack -- and it is reached only AFTER the routing above has
@@ -27970,6 +27995,28 @@ proc ase::ui::route_design {key} {
   return 1
 }
 
+# ISSUE 2122. Do the editor's sheets stand in more than one window? Asked of the WINDOWS,
+# not of the setting `tabbed_interface`: the editor's own list of its sheets (`xschem
+# windows`), each counted by the toplevel it is drawn in (a tab that shares the one canvas
+# has no window of its own: it stands in the main window), the Waveforms windows left out
+# (the viewer's own test, wviewer::token_for_canvas). 1 with separate windows and with a tab
+# taken out into a window of its own; 0 with tabs alone, also when a Waveforms window is up.
+proc ase::ui::sheets_in_more_than_one_window {} {
+  set tops {}
+  set wins {}
+  catch {set wins [xschem windows]}
+  foreach e $wins {
+    set w [lindex $e 0]
+    set tok {}
+    catch {set tok [wviewer::token_for_canvas $w]}
+    if {$tok ne {}} { continue }
+    set top .
+    catch { if {[winfo exists $w]} { set top [winfo toplevel $w] } }
+    if {[lsearch -exact $tops $top] < 0} { lappend tops $top }
+  }
+  return [expr {[llength $tops] > 1}]
+}
+
 # Simulation > Netlist and Run: re-netlist the design, then run.
 namespace eval ase::ui { variable runfrom window }
 proc ase::ui::do_run {key} {
@@ -27989,7 +28036,7 @@ proc ase::ui::do_run {key} {
   ## 1939: NOR UNDER A CAMPAIGN (ase::ui::camp_busy), before the routing and
   ## the netlist for the reasons of the line above
   if {[ase::ui::camp_busy $key run] ne {}} { return }
-  if {![ase::ui::route_design $key]} { return }
+  if {![ase::ui::route_design $key stay]} { return }   ;# issue 2122: the windows stay as they are
   ## Issue 1937, second pass: a block on the way holds unsaved edits. Asked
   ## HERE and said as Recreate says it (ase::ui::door_refused: the sentence over
   ## the status bar too), for the menu entry, the button and the key on the
@@ -28004,8 +28051,12 @@ proc ase::ui::do_run {key} {
     ase::ui::run_raised $key $id
     return
   }
+  ## issue 2125: the simulator was started, whatever comes after: said to the CALLER (the
+  ## key's work reads it), so that it is this call's word and not the session's
+  if {[info level] > 1} { upvar 1 ase_run_started started ; set started 1 }
   ase::ui::run_started $key $id
   ase::ui::left_above_said $key 1   ;# issue 1957: the trip ended above; the run goes on
+  return 1   ;# issue 2125: the run started (ase::ui::run_for_window writes the key's log line by it)
 }
 
 # --- the run key on the design (issue 1764) -----------------------------------
@@ -28070,17 +28121,72 @@ proc ase::ui::last_used {keys} {
 # `ase::ui::run_for_window` does it once the handler has returned. Rows RK1
 # and RK2 of tests/headless/test_ase_run_key_1764.tcl press the real key.
 proc ase::ui::run_for_current {{win {}}} {
+  variable runlines
+  set line ase::ui::run_for_current
   if {$win eq {}} {
     catch {set win [xschem get current_win_path]}
+    ## ISSUE 2124: THE KEY IS ANSWERED WHILE THE EDITOR IS BUSY TOO (the key table
+    ## lets this one action through: key_chord_answers_busy, src/callback.c), and
+    ## a key that is held down repeats. Inside a key press the editor counts the
+    ## press itself, so a busy editor reads 2 or more here. A press that comes
+    ## less than a second after the last press on a busy editor is the same key
+    ## still held: it says nothing more and writes no line.
+    set sem 0
+    catch {set sem [xschem get semaphore]}
+    if {$sem >= 2} {
+      variable keybusy_at
+      set now [clock milliseconds]
+      set last $keybusy_at
+      set keybusy_at $now
+      if {$now - $last < 1000} { catch {xschem log_action -nothing} ; return {} }
+    }
   } else {
+    append line " $win"   ;# issue 2125: the menu entry's own command, as the log had it
     ## (where issues 2068 and 2079 meet: the menu bar of a window with tabs names the
     ## window's first sheet; the entry is asked of the tab in front at the click, as the
     ## key is. Decided HERE, at the gesture: the work below is given that tab by name, and
     ## still runs for it when another one has come in front by then)
     set win [ase::menu_win $win]
   }
+  ## ISSUE 2125: THE PRESS WRITES NO LINE INTO THE SESSION LOG HERE. Whether it
+  ## starts the session's run is known only when the work below has been done,
+  ## and that work writes the line (ase::ui::run_key_logged): live when the run
+  ## started, a comment when the press was refused. Written here, as the key
+  ## table and the menu's wrapper did after this call, a refused press was a
+  ## live line, and a replay of the log started a run the session had refused.
+  catch {xschem log_action -nothing}
+  ## (a press made while the log writes nothing, as inside a replay of a session
+  ## log, writes no line later either: the work is done after that scope ended)
+  set quiet 0
+  catch {set quiet [xschem get actionlog_suppress]}
+  if {$quiet ne {0}} { set line {} }
+  lappend runlines $line
   after idle [list ase::ui::run_for_window $win]
   return {}
+}
+namespace eval ase::ui {
+  variable runlines {}    ;# issue 2125: the log lines of the presses whose work is still to do
+  variable keybusy_at 0   ;# issue 2124: when the key was last pressed on a busy editor (ms)
+}
+# ISSUE 2125: the session log's line of the press whose work `ase::ui::run_for_window`
+# has just done. `took` 1: the run started, the line is live, as it always was
+# (`ase::ui::run_for_current`, with the window's canvas after it for the menu
+# entry). `took` 0: nothing was started (the editor busy, a campaign, a run
+# under way, no session, a refusal of the step into the design, a run that
+# could not start): the line is a comment, `# refused: ...`, in the file alone,
+# so that the Command window's last line is still the refusal's sentence. A
+# call of `ase::ui::run_for_window` that no press asked for writes nothing.
+# `line` is the press's line, which the work took OUT of the queue when it began
+# ({}: no press noted one): work that ends by an error before its verdict leaves
+# nothing behind for the next press.
+proc ase::ui::run_key_logged {took line} {
+  if {$line eq {}} { return {} }
+  if {$took} {
+    catch {xschem log_action $line}
+  } else {
+    catch {xschem log_action -noecho "# refused: $line"}
+  }
+  return $line
 }
 
 # The work of `ase::ui::run_for_current`, for the schematic window whose
@@ -28088,6 +28194,8 @@ proc ase::ui::run_for_current {{win {}}} {
 # {} when it pressed none.
 proc ase::ui::run_for_window {win} {
   variable wins; variable meta
+  variable runlines
+  set mine [lindex $runlines 0] ; set runlines [lrange $runlines 1 end]   ;# issue 2125: this press's line, out of the queue before any way out
   set busy 1
   catch {set busy [xschem get semaphore]}
   if {$busy ne {0}} {
@@ -28110,9 +28218,11 @@ proc ase::ui::run_for_window {win} {
     ## the `editor is busy` sentence brings the Command window forward too: it
     ## was said there alone, under the sheet, and nothing on the screen
     ## answered the menu entry)
-    if {$said ne {}} { catch {ase::ui::ciw_front} ; return {} }
+    ## (issue 2125: a refused press is a comment in the session log, after its sentence)
+    if {$said ne {}} { ase::ui::run_key_logged 0 $mine ; catch {ase::ui::ciw_front} ; return {} }
     catch {::ase::echo "ase: the editor is busy; Netlist and Run was not\
  started. Press the key again." error}
+    ase::ui::run_key_logged 0 $mine
     catch {ase::ui::ciw_front}
     return {}
   }
@@ -28125,6 +28235,7 @@ proc ase::ui::run_for_window {win} {
       catch {set cur [xschem get current_win_path]}
       if {$cur ne $win} {
         catch {::ase::echo "ase: could not switch to the design window $win" error}
+        ase::ui::run_key_logged 0 $mine
         return {}
       }
     }
@@ -28134,7 +28245,7 @@ proc ase::ui::run_for_window {win} {
   foreach k [lrange $r 4 end] {
     if {[dict exists $wins $k]} { lappend keys $k }
   }
-  if {![llength $keys]} { ase::no_session_notice ; return {} }
+  if {![llength $keys]} { ase::no_session_notice ; ase::ui::run_key_logged 0 $mine ; return {} }
   set key [ase::ui::last_used $keys]
   if {[llength $keys] > 1} {
     set name $key
@@ -28145,8 +28256,13 @@ proc ase::ui::run_for_window {win} {
   ## issue 1948: this call is the run key's (ase::ui::do_run reads `runfrom`)
   variable runfrom
   set runfrom sheet
+  set ase_run_started 0   ;# issue 2125: ase::ui::do_run sets it, in this frame, once the simulator is started
   set rc [catch {ase::ui::do_run $key} r o]
   set runfrom window
+  ## issue 2125: the press's line in the session log, live only when the run
+  ## started: the simulator was started (ase::ui::do_run notes it, and answers
+  ## 1 at its end), whatever was raised after that
+  ase::ui::run_key_logged [expr {$ase_run_started || (!$rc && $r eq {1})}] $mine
   if {$rc} { return -options $o $r }
   return $key
 }
@@ -31913,7 +32029,7 @@ proc ase::ui::camp_run {key} {
   ## `Netlist and Run` works -- issue 0643's complaint on a new button. A
   ## campaign netlists exactly as that door does, so it routes exactly as that
   ## door does.
-  if {![ase::ui::route_design $key]} {
+  if {![ase::ui::route_design $key stay]} {   ;# issue 2122: the windows stay as they are
     return [dict create status unreachable ran 0 of 0]
   }
   ## Issue 1937, second pass: a block on the way holds unsaved edits, which
@@ -33624,7 +33740,8 @@ proc ase::ui::campres_rerun {key} {
   ## another window it re-ran nothing and said so in the Command window alone.
   ## issue 1940, the sixth pass: the step's refusal is this entry's own
   set tok [ase::ui::entry_begin $key]
-  if {![ase::ui::route_design $key]} { ase::ui::entry_own $key $tok ; return {} }
+  ## (issue 2122: `stay`, the windows are left as they are)
+  if {![ase::ui::route_design $key stay]} { ase::ui::entry_own $key $tok ; return {} }
   catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the deck
   set st [ase::session_state $key]
   set nl {}

@@ -1565,7 +1565,14 @@ proc wviewer::open {token} {
   # `invalid command name "..wvmenubar"` out of build_menubar.
   set before [xschem get current_win_path]
   set tops0 [winfo children .]
-  xschem load_new_window -window {}
+  ## issue 2123: the window the next statement makes is this session's Waveforms
+  ## window, and it is not in the record of windows yet when it is first made the
+  ## active one: the Command window's line of that moment asks here
+  ## (notify_window_active, src/ciw.tcl), for the length of the statement alone
+  set ::wviewer::making [list $token $before]
+  set _mk [catch {xschem load_new_window -window {}} _mr _mo]
+  unset -nocomplain ::wviewer::making
+  if {$_mk} { return -options $_mo $_mr }
   set wp [xschem get current_win_path]
   if {$wp eq $before} {
     # the window exists but the context did not follow: find the toplevel that

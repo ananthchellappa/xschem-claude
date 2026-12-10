@@ -5130,6 +5130,13 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(!strcmp(argv[2], "actionlog_filename")) { /* path of the open action log, empty if disabled */
             Tcl_SetResult(interp, actionlog_filename, TCL_VOLATILE);
           }
+          /* (xschem get actionlog_suppress) how deep the scopes are that write no line into the
+           * session log (a replay: `xschem log_action -suppress push`); 0 when lines are written.
+           * Asked by a door that writes its line later than its press (issue 2125,
+           * ase::ui::run_for_current): a press made inside such a scope writes none. */
+          else if(!strcmp(argv[2], "actionlog_suppress")) {
+            Tcl_SetResult(interp, my_itoa(actionlog_suppress), TCL_VOLATILE);
+          }
           /* (xschem get annot_show) annotation-class visibility mask: bit0 device OP
            * info -- hide=op AND content-classified branch currents (issue 0678) --
            * bit1 node voltages (hide=voltage and content-classified node voltages).

@@ -7010,6 +7010,39 @@ static int set_input_binding_idle(int device, int code, int mods, int ctx, const
   return r;
 }
 
+/* issue 2124: the run key of an ASE-L design (action `ase.netlist_and_run`) is answered while
+ * the editor is busy too. Its command starts nothing inside the key press: it notes the press
+ * and hands the work to the event loop (ase::ui::run_for_current, src/ase_window.tcl), where a
+ * busy editor, a campaign under way and a point being run again are each answered with their
+ * sentence, as the menu entry Tools > `Netlist and Run (ASE-L)` is. Until this the key table
+ * passed the key over and nothing was said. Asked of the ACTION, not of the row: a key set
+ * that moves the chord keeps the answer, and the row stays idle-only in `xschem bindings`.
+ * Asked of the ONE row dispatch_input_action() will take for the pointer's place `ctx` (its
+ * own lookup: the context's row, else the context-independent one), not of any row of the
+ * chord: a chord that carries this action for a pointer over a graph and another action on
+ * the sheet is still passed over on a busy sheet.
+ * key_chord_carries_run() stands in front of it in handle_key_press(): the pointer's context
+ * is asked (current_input_ctx(), that is waves_selected(), which has side effects) only for a
+ * chord that has SOME row with this action. For every other chord the busy editor passes the
+ * key over before waves_selected() runs, as it did before this action was let through. */
+static int key_chord_carries_run(int code, int mods)
+{
+  int i;
+  for(i = 0; i < num_input_bindings; ++i) {
+    InputBinding *b = &input_bindings[i];
+    if(b->device==DEV_KEY && b->code==code && b->mods==mods &&
+       !strcmp(b->action_id, "ase.netlist_and_run")) return 1;
+  }
+  return 0;
+}
+
+static int key_chord_answers_busy(int code, int mods, int ctx)
+{
+  InputBinding *b = find_binding(DEV_KEY, code, mods, ctx);
+  if(!b && ctx != ACTX_GLOBAL) b = find_binding(DEV_KEY, code, mods, ACTX_GLOBAL);
+  return b && !strcmp(b->action_id, "ase.netlist_and_run");
+}
+
 /* true if any DEV_KEY binding for this chord is idle-only (busy-skip) */
 static int key_chord_is_idle_only(int code, int mods)
 {
@@ -8158,9 +8191,16 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
      * (semaphore>=2), BEFORE current_input_ctx (=waves_selected, side-effectful)
      * runs — matching the `if(semaphore>=2) break;` that preceded the waves guard in
      * these branches. Skipping falls through to the switch, whose own sem check (or
-     * absence of a case) reproduces the old no-op. */
+     * absence of a case) reproduces the old no-op.
+     * Issue 2124: the one exception is a chord that has a row of `ase.netlist_and_run`
+     * (key_chord_carries_run()): for it alone the context is asked on a busy editor, to
+     * learn whether the row the dispatch would take is that action's. */
     if(key_chord_has_binding((int)key, kmods) &&
-       !(xctx->semaphore >= 2 && key_chord_is_idle_only((int)key, kmods))) {
+       !(xctx->semaphore >= 2 && key_chord_is_idle_only((int)key, kmods) &&
+         !(key_chord_carries_run((int)key, kmods) &&
+           key_chord_answers_busy((int)key, kmods,
+              find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH)
+              ? current_input_ctx(event, key, state, button) : ACTX_CANVAS)))) {
       ActionEvent ae;
       ae.device = DEV_KEY; ae.code = (int)key; ae.mods = kmods;
       ae.ctx = find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH)

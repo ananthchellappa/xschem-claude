@@ -579,6 +579,23 @@ proc notify_window_active {num {name {}}} {
   global last_active_window
   if {[info exists last_active_window] && $last_active_window eq $num} return
   set last_active_window $num
+  ## issue 2123: the Waveforms window is named as its title names it. It is an
+  ## editor window with a sheet of no name, so the line read `untitled.sch`,
+  ## a sheet nobody made. Asked of the viewer's own record of its canvas
+  ## (wviewer::token_for_canvas), at every door that activates the window.
+  if {$name eq {}} {
+    catch {
+      set tok [wviewer::token_for_canvas [xschem get current_win_path]]
+      ## (a Waveforms window that is being made is not in that record yet:
+      ## wviewer::open names its session, and the window it was asked from,
+      ## for the length of the statement that makes the window)
+      if {$tok eq {} && [info exists ::wviewer::making]
+          && [xschem get current_win_path] ne [lindex $::wviewer::making 1]} {
+        set tok [lindex $::wviewer::making 0]
+      }
+      if {$tok ne {}} { set name [wviewer::title_for $tok] }
+    }
+  }
   if {$name eq {}} { catch {set name [file tail [xschem get schname]]} }
   ciw_echo "window $num activated: $name" result
 }

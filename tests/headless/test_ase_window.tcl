@@ -52,11 +52,11 @@
 #          (issue 0616) while still making it current and still running --
 #          the discriminating assertion is a private-bindtag <Unmap>
 #          COUNTER on `.`, because `winfo ismapped`/`wm state` read
-#          normal/1 with the defect live; W6m5 pins the OTHER half --
+#          normal/1 with the defect live; W6m5 (turned by issue 2122):
 #          the design is deliberately LOWERED under the ASE window before
-#          the press and must end up above it, because "still mapped but
-#          still buried under the waveform viewer" is the same symptom
-#          from the user's seat; W6m6/W6m7 pin the always-raise
+#          the press and is left where it was (a run started in the ASE-L
+#          window leaves the windows as they are; until issue 2122 the row
+#          held that it must end up above); W6m6/W6m7 pin the always-raise
 #          default (Session > Design Window) and the hidden-window
 #          recovery. W6m5/W6m6/W6m7 skip only after probing the
 #          MECHANISM directly (can this X session restack / re-map at
@@ -3347,32 +3347,19 @@ Values:
       # is green with the defect live on a synchronous WM (see above).
       check "W6m4 design toplevel still mapped/normal after the run (weak row)" \
         [list [winfo ismapped .] [wm state .]] {1 normal}
-      # W6m5: the OTHER half of the acceptance -- "still mapped" is worthless if
-      # the schematic is still not on screen. The press started with the design
-      # deliberately lowered under the ASE window; it must end above it. A plain
-      # `raise` is free (no unmap, W6m1 covers that) and is an inert no-op on
-      # WSLg (issue 0054), so keeping it cannot bring the vanish back.
+      # W6m5, TURNED BY ISSUE 2122 (the user's card `keep`, answered 9 December 2026:
+      # "The run leaves the windows as they are: the ASE-L window stays in front and
+      # keeps the keyboard"). Until then this row held the opposite: the press started
+      # with the design deliberately lowered under the ASE window and had to end above
+      # it, which is what put the schematic window over the ASE-L window at every run
+      # started there while another window of xschem was the editor's current one.
+      # Issue 0616's own complaint, the window that VANISHED, is rows W6m1 and W6m4
+      # (not unmapped, still on the screen) and W6m7 (a hidden one is put back); the
+      # design is still made the current schematic (W6m2). Session > Design Window is
+      # the door that brings the window forward (W6m6).
       if {$w6m_mapped} {
-        if {$relpost eq {design-above-ase}} {
-          check "W6m5 the run brings the BURIED design window back to the front" \
-            $relpost design-above-ase
-        } else {
-          # Distinguish "the product did not raise" (a REGRESSION, red) from
-          # "this X session cannot restack a mapped window at all" (WSLg's
-          # documented raise no-op, skip). Probe the MECHANISM directly rather
-          # than retrying blindly -- a blind retry-then-skip is why W4 degrades
-          # to SKIP on a real never-raise regression (see the W4 comment).
-          raise .
-          w6m_settle 300
-          if {[w6m_relorder $top] eq {design-above-ase}} {
-            check "W6m5 the run brings the BURIED design window back to the front" \
-              $relpost design-above-ase
-          } else {
-            puts "SKIPPED: W6m5 raise assertion (a direct `raise .` does not restack\
-                  a mapped window on this display -- WSLg no-op, issue 0054).\
-                  relpre=$relpre relpost=$relpost"
-          }
-        }
+        check "W6m5 the run leaves the BURIED design window where it was (issue 2122)" \
+          $relpost $relpre
       }
 
       # W6m6: the DEFAULT stays always-raise. Session > Design Window IS the
@@ -3790,7 +3777,10 @@ if {[info commands ase::stack_level] eq {}} {
   r_dw_off ; r_run_off ; r_echo_off
   check "R7 a design that is nowhere on this window's stack is still refused" \
     [list [llength $r7_ran] $r7_new] {0 1}
-  check "R7 ...after ONE routing attempt, and it is ifhidden (issue 0616)" $r7_dw {ifhidden}
+  ## (issue 2122: the doors that start a run ask the step as `stay`, the mode that
+  ## leaves a window on the screen where it is and puts back one that is not, as
+  ## `ifhidden` does; this row held `ifhidden` until then)
+  check "R7 ...after ONE routing attempt, and it is `stay` (issue 0616's rule for a hidden window; issue 2122)" $r7_dw {stay}
   # THE USER'S ACTUAL COMPLAINT WAS THE SENTENCE. It told them to do the thing
   # they had already done; it must never be said again, in either arm.
   check "R8 the words `is not the current schematic` are gone from this door" $r7_old 0
@@ -3810,7 +3800,7 @@ if {[info commands ase::stack_level] eq {}} {
   set r10_ref [r_echoed_n {*not open in this window*}]
   r_dw_off ; r_run_off ; r_echo_off
   check "R10 an unreachable design that Design Window CAN reach runs after one route" \
-    [list $r10_ran $r10_dw $r10_ref] {1 ifhidden 0}
+    [list $r10_ran $r10_dw $r10_ref] {1 stay 0}
 
   # --- R11: 1389's run_busy is still the FIRST statement ---------------------
   # A refused launch must not withdraw+deiconify anything on its way to saying
