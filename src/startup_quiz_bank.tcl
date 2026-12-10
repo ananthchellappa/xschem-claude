@@ -5371,7 +5371,7 @@ startup_quiz::add quit-second-press-asks-again {
 }
 # Issues 2104 to 2107.
 startup_quiz::add quit-question-names-its-tab {
-  type tf  kind shipped  topic {The box Ask Save}
+  type tf  kind shipped  topic {Quit: runs and sessions}
   q   {One bench is open in two tabs, each with an edit of its own. File > Quit Xschem asks
        about it twice, and each box says which tab it is about.}
   ok  true
