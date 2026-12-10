@@ -1272,6 +1272,9 @@ proc wviewer::forget {token} {
   }
   array unset fszshown ${token},*
   foreach a {textlast flick fszcells fszhover fszover fszlast} { catch {unset ${a}($token)} }
+  # issue 2137: the Waveforms window is gone: the mark of a plot that found no
+  # row and left it empty goes with it, and the Value cells are filled again
+  if {[info commands ::ase::ui::nowave_seen] ne {}} { catch {::ase::ui::nowave_seen $token} }
   return {}
 }
 
@@ -7062,6 +7065,13 @@ proc wviewer::reload {{token {}}} {
     wviewer::echo "wviewer: a simulation of this session is running; reload when it has finished" error
     return 0
   }
+  # issue 2139: a result chosen in Results > Select that is out of reach (its
+  # folder moved, deleted or without rights) is said below, once something
+  # else is read
+  set gone2139 {}
+  if {[info commands ::ase::ui::reload_sel_gone] ne {}} {
+    catch {set gone2139 [::ase::ui::reload_sel_gone $token]}
+  }
   set src [wviewer::reload_source $token]
   if {![llength $src]} {
     # issue 2064: a result file that was attached and is no longer on the
@@ -7167,6 +7177,30 @@ proc wviewer::reload {{token {}}} {
   }
   wviewer::echo $msg
   wviewer::log_action [list wviewer::reload $token]
+  # issue 2139: THE SELECTED RESULT IS OUT OF REACH, AND SOMETHING ELSE WAS
+  # READ INSTEAD (the user's answer of 2026-12-09: "Ctrl-R says that the
+  # selected result is gone and names what it read instead. The title then
+  # follows what is in view"). ase::ui::reload_sel_gone answered before the
+  # read: the result by the name the session showed it under, and the part of
+  # its path that is no longer on the disk, or the folder on it that cannot be
+  # read (not called gone: ase::ui::lbl_reload_sel_away). Said at every reload
+  # that read something else; the selection stays, and the session's title
+  # stops naming the result until a reload reads it again
+  # (ase::ui::viewaway_note)
+  if {[llength $gone2139] == 4} {
+    set g_say {}
+    catch {set g_say [::ase::ui::lbl_reload_sel_away $token {*}$gone2139]}
+    set g_live 0
+    catch {set g_live [expr {[file normalize $rf] eq [file normalize [::ase::live_rawpath $token]]}]}
+    if {$g_say ne {}} {
+      if {$g_live} {
+        wviewer::echo "wviewer: $g_say; the last run was read instead: [wviewer::db_label $rf $type]" error
+      } else {
+        wviewer::echo "wviewer: $g_say; [wviewer::db_label $rf $type] was read instead" error
+      }
+    }
+    catch {::ase::ui::viewaway_note $token 1}
+  }
   # issue 1987: a reload that brought a waveform to another analysis (a saved
   # result of another analysis selected in ASE-L, a file that no longer holds
   # the analysis shown): the strips take the axis of the analysis in view,
@@ -7260,7 +7294,7 @@ proc wviewer::raw_short {path} {
 # `exprs` 1: an expression with no curve is said too (a file typed in the
 # bar: no load of wviewer::attach_raw spoke of it). -> how many waveforms the
 # viewer's own line names.
-proc wviewer::door_undrawn {token {rf {}} {type {}} {refuse 0} {same 0} {exprs 0}} {
+proc wviewer::door_undrawn {token {rf {}} {type {}} {refuse 0} {same 0} {exprs 0} {only 0}} {
   variable windows
   if {$token eq {} || ![dict exists $windows $token]} { return 0 }
   if {$rf eq {} || $type eq {}} {
@@ -7296,10 +7330,16 @@ proc wviewer::door_undrawn {token {rf {}} {type {}} {refuse 0} {same 0} {exprs 0
   # `same` 1: the door read the data that was in view already (a second Direct
   # Plot on one result): with nothing taken out there is nothing new to say
   if {$same && ![llength $took]} { return 0 }
+  # `only` 1 (the tab that came back, issue 2138): no result was read at this
+  # door, so what has no curve on the result in view was said by the door that
+  # read it; here the rows taken out now are said, and nothing a second time.
+  # The Value cells are still told of every waveform with no curve
+  # (wviewer::undrawn_say's `quiet`): a row whose signal the result lacks
+  # keeps its `no curve` across the door.
   set dead {}
   catch {set dead [wviewer::undrawn $token]}
   set n 0
-  catch {set n [wviewer::undrawn_say $token $dead $rf $type $exprs]}
+  catch {set n [wviewer::undrawn_say $token $dead $rf $type $exprs $only]}
   return $n
 }
 # issue 2064: DID THE LAST LOAD OF `token` BRING OTHER DATA IN VIEW than the
@@ -7643,11 +7683,15 @@ proc wviewer::held_keys {token} {
 # waveforms and counts the rest. An expression that could not be computed
 # again was told of by the load (wviewer::expr_remake's sentence) and gets no
 # second line. -> how many waveforms the viewer's own line names.
-proc wviewer::undrawn_say {token dead rf type {exprs 0}} {
+# `quiet` 1 (issue 2138, a door that read nothing): ASE-L is asked all the
+# same, for the Value cells and for the rows this door took out, and nothing
+# is said of a waveform of `dead`: the door that read the result said it.
+proc wviewer::undrawn_say {token dead rf type {exprs 0} {quiet 0}} {
   set rest $dead
   if {[info commands ::ase::ui::reload_undrawn] ne {}} {
-    catch {set rest [::ase::ui::reload_undrawn $token $type $dead $exprs]}
+    catch {set rest [::ase::ui::reload_undrawn $token $type $dead $exprs $quiet]}
   }
+  if {$quiet} { return 0 }
   set whos {}
   set exw {}
   foreach d $rest {
@@ -10418,6 +10462,17 @@ proc wviewer::regenerate {token {keep {}}} {
   variable fillwh
   variable drawn
   if {![dict exists $windows $token]} { return 0 }
+  # issue 2137: the strips are rebuilt from a model that changed. Where a plot
+  # that found no row had left this viewer empty and a waveform is in it now
+  # (a Direct Plot, a waveform plotted by hand, a state read back), that plot's
+  # mark is over and the Value cells are filled again at once
+  # (ase::ui::nowave_seen). Not inside a `u` or a `U`: there the mark stays
+  # and wviewer::history_step fills the cells. A rebuild that comes while `u`
+  # has the waveforms back (a resize of the window) is inside neither and ends
+  # the mark: the issue's Limits.
+  if {[info commands ::ase::ui::nowave_seen] ne {} && ![wviewer::stepping]} {
+    catch {::ase::ui::nowave_seen $token}
+  }
   set wp [dict get $windows $token win_path]
   set lay [wviewer::layout_for $token]
   set gs [dict get $lay graphs]
@@ -10791,6 +10846,10 @@ proc wviewer::attach_raw {token rawfile sim_type {vcdfiles {}} {leave {}} {quiet
     catch {wviewer::expr_remake $token $leave 0 $quiet}
     # issue 2065: a result of one point draws no curve, and that is said
     catch {wviewer::one_point_say $token}
+    # issue 2139: the result the session's selection names was read, whoever
+    # asked for this load: the window's title and status bar name it again
+    # where a reload that could not reach it had taken the name off
+    if {[info commands ::ase::ui::viewaway_read] ne {}} { catch {::ase::ui::viewaway_read $token $rawfile} }
   } else {
     set same 0
     catch {unset attached($token)}
@@ -16805,6 +16864,14 @@ proc wviewer::plot_undo_back {token was} {
 # own stack, pushes the CURRENT state onto the other one (so the pair is
 # symmetric and repeatable), applies it, logs one resolved line. Returns 1, or
 # {} when there is nothing to do / no viewer / a busy ctx.
+# 1 while a `u` or `U` of the viewer is at work (wviewer::history_step is among
+# the callers): asked by wviewer::regenerate for issue 2137.
+proc wviewer::stepping {} {
+  for {set i [expr {[info level] - 1}]} {$i >= 1} {incr i -1} {
+    if {[string match *history_step [lindex [info level $i] 0]]} { return 1 }
+  }
+  return 0
+}
 proc wviewer::history_step {dir token} {
   variable windows
   variable undo_hist; variable redo_hist
@@ -16893,6 +16960,9 @@ proc wviewer::history_step {dir token} {
   # issue 2086: a row of another analysis that the step brought back is not
   # drawn from the result in view, is said, and its Value cell follows
   catch {wviewer::step_rows $token $sr_was}
+  # issue 2137: the Value cells that read `no curve` beside a viewer with
+  # nothing in it are filled again: the step may have brought waveforms back
+  if {[info commands ::ase::ui::nowave_follow] ne {}} { catch {::ase::ui::nowave_follow $token} }
   # A PRESS THAT SHOWS NOTHING SAYS SO in the viewer's status line (issue
   # 1971, the user's answer of 2026-12-07: "A word in the status line at a
   # press that shows nothing. The count of presses stays as it is."): the
@@ -32964,7 +33034,35 @@ proc wviewer::select_tab {id {token {}}} {
   catch {wviewer::status_refresh $token}
   wviewer::echo "wviewer: tab '[wviewer::dget $rec name $id]'"
   wviewer::log_action [list wviewer::select_tab $id $token]
+  # issue 2138: the rows of another analysis than the result in view leave the
+  # tab that came back, and are said (wviewer::tab_rows)
+  catch {wviewer::tab_rows $token}
   return 1
+}
+# issue 2138: BACK ON A TAB, THE RULE OF CTRL-R HOLDS FOR ITS ROWS. The user's
+# answer of 2026-12-09: "Coming back to a tab, the rows of another analysis
+# than the result in view are taken out and said, by the rule of Ctrl-R".
+# That rule (issue 2021) and the doors of issue 2064 look at the tab shown: a
+# row of the session whose waveform stood on a tab that was not in front
+# stayed there, and back on its tab it was drawn from the result in view under
+# its own name, its Value cell `wave`, with no line. Called by
+# wviewer::select_tab and wviewer::close_tab once the tab that came back is on
+# screen. It writes no rule of its own: ONE call of wviewer::door_undrawn, as
+# a Direct Plot asks it (`refuse` 1: the rows the analysis in view refuses
+# leave, by ase::ui::reload_refuse, the strips folded first; `same` 1: with
+# nothing taken out nothing is said and nothing changes, so a switch back and
+# forth is silent). What leaves is said once, with its cure, and the Value
+# cells follow (wviewer::undrawn_say). The strip a row leaves stays, empty:
+# its Y is automatic again, as on a strip Ctrl-R empties, and its X is as the
+# reload left it on that tab (on a tab that was not in front the strip took
+# the X of the analysis in view while its row was still on it, issue 1987;
+# the issue's Limits). No undo step of its own and none taken off:
+# a tab switch is navigation, and `u` on that tab afterwards goes to the step
+# before, where the same rule holds (wviewer::step_rows). No log line: the
+# switch's own line replays it. -> how many waveforms the viewer's own line
+# names.
+proc wviewer::tab_rows {token} {
+  return [wviewer::door_undrawn $token {} {} 1 1 0 1]
 }
 
 # Open a new tab and make it active. It starts with ONE empty strip -- exactly
@@ -33096,6 +33194,8 @@ proc wviewer::close_tab {{id {}} {token {}}} {
   catch {wviewer::status_refresh $token}
   wviewer::echo "wviewer: closed tab '$name' ([llength $recs] left)"
   wviewer::log_action [list wviewer::close_tab $id $token]
+  # issue 2138: the tab that came to the front is asked as a tab switch asks it
+  catch {wviewer::tab_rows $token}
   return 1
 }
 

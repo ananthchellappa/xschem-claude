@@ -5141,14 +5141,23 @@ group OV34 {
     set rel [ov34_state $key]
     set seq {}
     set n 0
+    ## issue 2140: under Replace the plot button's plot into a viewer that is
+    ## up and holds none of ASE-L's rows is an undo step of its own. Two of
+    ## this walk's plots are such: the fixture's first plot (after Clear All)
+    ## and the plot pressed for the release (the rows were deleted by hand). So
+    ## the walk is two presses longer: the release plot's rows go first, and
+    ## the empty viewer of before the first plot is its last step. What the
+    ## step that holds IN and OUT shows is read while it is on screen.
+    set io_runs {}
     while {$n < 12 && [lindex [pcall wviewer::history_depth $key] 0] > 0} {
         ov_key $key <Key-u>
         incr n
         lappend seq [ov_noday [ov_names $key]]
+        if {[lindex $seq end] eq {IN OUT}} { set io_runs [ov_runs_by $key v(vb)] }
     }
-    check "OV34 ...the same, and ASE-L's plot button for the release: its rows are drawn from run 2 beside VB, nothing kept, one database. Real u down to the first step: the Direct Plot is taken back (the viewer as it was after the two deletes, empty), then the step that holds IN and the step that holds IN and OUT come back, on run 2, with no time in a name, nothing kept, one database (with run 1 left loaded they came back on it, with its time)" \
-        [list $rel $seq [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [ov_ndbs $key]] \
-        {{{v(vb) IN OUT} {v(vb) 2 v(in) 2 v(out) 2} 0 1} {{} IN {IN OUT}} {v(in) 2 v(out) 2} 0 1}
+    check "OV34 ...the same, and ASE-L's plot button for the release: its rows are drawn from run 2 beside VB, nothing kept, one database. Real u down to the first step: the release plot's rows go (issue 2140: that plot is a step), the Direct Plot is taken back (the viewer as it was after the two deletes, empty), then the step that holds IN and the step that holds IN and OUT come back, on run 2, with no time in a name, nothing kept, one database (with run 1 left loaded they came back on it, with its time); last the empty viewer of before the first plot" \
+        [list $rel $seq $io_runs [pcall wviewer::held_traces $key] [ov_ndbs $key]] \
+        {{{v(vb) IN OUT} {v(vb) 2 v(in) 2 v(out) 2} 0 1} {v(vb) {} IN {IN OUT} {}} {v(in) 2 v(out) 2} 0 1}
     check "OV34 no background error" $::ov_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}
@@ -5542,7 +5551,10 @@ group OV34 {
     pcall ase::ui::set_plot_after_sim $key 0
     check "OV34 OUT and IN by ASE-L from run 1; VB plotted by hand in the viewer and taken out with a real u (one step to redo); Auto Plot on, Replace; run 2 finishes: OUT and IN show run 2, the step to redo is gone, and one database is loaded, with no kept copy on record and none loaded that neither a waveform nor a step names; the Signal Browser lists the result alone (run 1 stayed loaded under a kept name for the step the plot threw away, and the Signal Browser listed it by its time)" \
         [list $hand $undone [ov34_state $key] [pcall wviewer::history_depth $key] [ov34_nrecs $key] [ov34_unnamed $key] [ov34_labels $key]] \
-        {{{v(vb) IN OUT} {1 0}} {{IN OUT} {0 1}} {{IN OUT} {v(in) 2 v(out) 2} 0 1} {1 0} 0 {} {{tbov34y4_ase.raw (tran)}}}
+        {{{v(vb) IN OUT} {2 0}} {{IN OUT} {1 1}} {{IN OUT} {v(in) 2 v(out) 2} 0 1} {2 0} 0 {} {{tbov34y4_ase.raw (tran)}}}
+    ## (issue 2140: every count of undo steps in this row and the next is one
+    ## more than before it: the fixture's first plot, the plot button into the
+    ## viewer emptied by Clear All, is a step of its own now)
     ## the next gestures: U, u; then VB plotted by hand again and DELETED, which
     ## leaves its step on the undo side, and run 3
     ov_key $key <Shift-Key-U>
@@ -5561,7 +5573,7 @@ group OV34 {
     set n [ov34_u_until $key v(vb)]
     check "OV34 ...a real U finds no step to redo, and a real u takes the run's plot back: still one database and no kept copy on record. VB plotted by hand again and deleted this time (its step can still be reached by u), run 3 finishes: run 2 stays loaded for that step, one kept copy, which a step names. Real u until VB is back: it shows run 2, its name ending in run 2's time, beside OUT and IN on run 3" \
         [list $uu $fin $n [ov34_state $key]] \
-        {{{1 0} {0 1} {{IN OUT} {v(in) 2 v(out) 2} 0 1} 0} {{{IN OUT} {v(in) 3 v(out) 3} 0 2} 1 {}} 2 {{v(vb)@01:03 IN OUT} {v(vb) 2 v(in) 3 v(out) 3} 1 2}}
+        {{{2 0} {1 1} {{IN OUT} {v(in) 2 v(out) 2} 0 1} 0} {{{IN OUT} {v(in) 3 v(out) 3} 0 2} 1 {}} 2 {{v(vb)@01:03 IN OUT} {v(vb) 2 v(in) 3 v(out) 3} 1 2}}
     check "OV34 no background error" $::ov_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}

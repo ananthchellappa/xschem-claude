@@ -2526,6 +2526,50 @@ startup_quiz::add wv-u-does-not-draw-a-row-of-another-analysis {
          && [P_body ::wviewer::step_rows {wviewer::undrawn_say $token $dead $rf $type}]
          && [P_proc ::ase::ui::reload_refuse]}
 }
+# issue 2138: back on a tab, the rows of another analysis leave it and are said.
+startup_quiz::add wv-tab-back-takes-rows-of-another-analysis-out {
+  type mc  kind howto  topic {Waveform viewer reload}
+  q   {An AC plot of ASE-L's rows stands on the first tab of the Waveform Viewer. With a
+       second tab in front, Ctrl-R brings the viewer to a transient. You click the first
+       tab again. What has happened to the AC row vf(out) there?}
+  a   {{It has left the tab: the Command window names it with what plots it again, and its Value cell reads no curve}
+       {It is drawn from the transient under its own name}
+       {The first tab still shows the AC analysis: each tab keeps its own result}
+       {The tab is emptied: every waveform of it leaves}}
+  ok  0
+  why {Coming back to a tab, the rule of Ctrl-R is asked for it: a row written for another
+       analysis than the one in view is not drawn from it. Its waveform leaves the tab, one
+       line names it with the cure, and its Value cell reads no curve. Rows that name no
+       analysis and waveforms plotted by hand stay. A switch with nothing to take out says
+       nothing and changes nothing, and the switch is no undo step.}
+  proof {[P_proc ::wviewer::tab_rows]
+         && [P_body ::wviewer::select_tab {catch {wviewer::tab_rows $token}}]
+         && [P_body ::wviewer::close_tab {catch {wviewer::tab_rows $token}}]
+         && [P_body ::wviewer::tab_rows {wviewer::door_undrawn $token {} {} 1 1}]}
+}
+# issue 2139: Ctrl-R with the selected saved result's folder gone.
+startup_quiz::add wv-reload-says-the-selected-result-is-gone {
+  type mc  kind howto  topic {Waveform viewer reload}
+  q   {A saved result is selected in Results > Select, and its folder is then moved away in
+       a terminal. You press Ctrl-R in the Waveform Viewer. What happens?}
+  a   {{The last run is read; one line says that the selected result is gone, and the title stops naming it}
+       {The last run is read without a word, under a title that still names the saved result}
+       {Nothing is read: the viewer waits until the folder is back}
+       {The saved result is read from memory}}
+  ok  0
+  why {Ctrl-R reads the last run and says so: the line names the selected result, the folder
+       that is no longer there and the file read instead, at every Ctrl-R while it is so.
+       The selection stays: put the folder back and press Ctrl-R (or the plot button), and
+       the saved result is read and named in the title again. A folder that only cannot be
+       read is not called gone.}
+  proof {[P_proc ::ase::ui::reload_sel_gone]
+         && [P_body ::ase::ui::lbl_reload_sel_away {is gone: $what is no longer in $dir}]
+         && [P_body ::wviewer::reload {; the last run was read instead: [wviewer::db_label $rf $type]}]
+         && ![P_body ::ase::ui::reload_sel_gone {ase::result_view_reset}]
+         && [P_body ::ase::ui::result_view_suffix {if {[ase::ui::viewaway_is $key]} { return {} }}]
+         && [P_body ::wviewer::reload {catch {::ase::ui::viewaway_note $token 1}}]
+         && [P_body ::wviewer::attach_raw {catch {::ase::ui::viewaway_read $token $rawfile}}]}
+}
 # issue 2022: a phase stands apart in single-plot mode.
 startup_quiz::add wv-phase-row-gets-its-own-strip {
   type mc  kind howto  topic {Waveform viewer strips}
@@ -2587,6 +2631,47 @@ startup_quiz::add wv-append-plot-is-an-undo-step {
          && [P_body ::ase::ui::auto_plot {wviewer::plot_step_mark $key}]
          && [P_proc ::wviewer::plot_step_mark]
          && [P_proc ::wviewer::plot_undo_open] && [P_proc ::wviewer::plot_undo_close]}
+}
+# issue 2140: under Replace the plot button into a viewer with none of ASE-L's rows is a step.
+startup_quiz::add wv-replace-plot-into-an-emptied-viewer-is-a-step {
+  type mc  kind howto  topic {Plot destinations}
+  q   {Under the destination Replace you untick every Plot box and press the plot button:
+       the strip is empty. You tick one row again and press the plot button: the row is
+       drawn. What does one u in the Waveforms window show?}
+  a   {{The empty strip: the sheet before the last plot}
+       {The plot of before the emptying: two plots back}
+       {Nothing changes: a plot is no undo step}
+       {The row stays and its strip is removed}}
+  ok  0
+  why {Each press of the plot button that draws a row is one undo step, also where it finds
+       none of ASE-L's rows to take out first. u takes that plot off and nothing more: a
+       waveform plotted by hand and an edit made before the plot stay. Not a step: the
+       plot that opens the Waveforms window, and a finished run's own plot into a viewer
+       with none of ASE-L's rows.}
+  proof {[P_body ::ase::ui::auto_plot {wviewer::plot_undo_close $key $ut2140}]
+         && [P_body ::ase::ui::auto_plot {if {$none2140} { catch {set ut2140 [wviewer::plot_undo_open $key]} }}]
+         && [P_body ::ase::ui::auto_plot {if {$dest eq {replace} && $wasup && !$run}}]}
+}
+# issue 2137: no Value cell reads wave beside a viewer with nothing in it.
+startup_quiz::add ase-out-no-row-ticked-cells-read-no-curve {
+  type mc  kind howto  topic {Plot destinations}
+  q   {Under the destination Replace you untick the Plot box of every ASE-L output row and
+       press the plot button: the Waveforms window is left with one empty strip. What do
+       the Value cells of the rows that read wave show now?}
+  a   {{no curve}
+       {wave}
+       {Nothing: the cells are empty}
+       {The value at the last point}}
+  ok  0
+  why {With nothing in the viewer a cell does not read wave: it reads no curve, the words
+       of a ticked row that the plot gave no curve. The row's Value itself is unchanged.
+       The cells read wave again at the next plot that draws a row, and when u in the
+       Waveforms window brings the waveforms back. A waveform plotted by hand that stays
+       in the viewer keeps them on wave.}
+  proof {[P_proc ::ase::ui::nowave_is] && [P_proc ::ase::ui::nowave_note]
+         && [P_body ::ase::ui::value_cell {if {[ase::ui::nowave_is $key]} { return [ase::ui::lbl_value_nocurve] }}]
+         && [P_body ::ase::ui::auto_plot {ase::ui::nowave_note $key 1}]
+         && [P_body ::wviewer::history_step {::ase::ui::nowave_follow $token}]}
 }
 # issue 2073: a logarithmic strip made for a second results file shows that file's X.
 startup_quiz::add wv-log-strip-of-a-second-file-shows-its-own-range {
@@ -3593,7 +3678,8 @@ startup_quiz::add ase-out-value-cell-no-curve {
   why {A ticked row that the last plot gave no curve says so where you look: its
        Value cell reads 'no curve' instead of 'wave'. The Command window still has
        the line that says why and what to untick. The cell reads 'wave' again at
-       the plot that draws the row; a row whose Plot box is not ticked reads 'wave'.}
+       the plot that draws the row; a row whose Plot box is not ticked reads 'wave',
+       unless the last plot found no row ticked and left the viewer with nothing in it.}
   proof {[P_body ::ase::ui::lbl_value_nocurve {return "no curve"}]
          && [P_body ::ase::ui::value_cell {return [ase::ui::lbl_value_nocurve]}]
          && [P_body ::ase::ui::populate {ase::ui::value_cell $key $row $results}]

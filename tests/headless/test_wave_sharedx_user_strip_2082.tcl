@@ -269,8 +269,12 @@ if {$GUI} {
         update
         set marks {}
         catch {set marks [lmap s $::wviewer::undo_hist($key) {lindex $s 3}]}
-        check "V2082-10 fixture: the user's first strip (Log X, X typed 1n .. 10n), Shared X, the session's row plotted on a strip of its own; in the undo list, after the two edits, a step marked a run's plot, one named a plot's (Append), one of a plot typed in the Command window, and an ordinary one (a strip added)" \
-            [list $marks [lindex [ms_strips $key] 0] [sx_plain $key]] {{{} {} replace plot replace-live {}} {v(a) 1 {-9 -8} user} {{0 1e-08}}}
+        check "V2082-10 fixture: the user's first strip (Log X, X typed 1n .. 10n), Shared X, the session's row plotted on a strip of its own; in the undo list, after the two edits, a step named a plot's (the plot button into the viewer with none of ASE-L's rows, issue 2140), a step marked a run's plot (the plot button again), one named a plot's (Append), one of a plot typed in the Command window, and an ordinary one (a strip added)" \
+            [list $marks [lindex [ms_strips $key] 0] [sx_plain $key]] {{{} {} plot replace plot replace-live {}} {v(a) 1 {-9 -8} user} {{0 1e-08}}}
+        ## (issue 2140: one step more than before it, at the head of the plots:
+        ## the fixture's first press of the plot button, into a viewer that is
+        ## up and holds none of ASE-L's rows, is a step of its own now, named a
+        ## plot's step because it kept the transient in view)
         ms_select $key ac
         ms_key $key <Control-Key-r>
         set seen [list [sx_plain $key]]

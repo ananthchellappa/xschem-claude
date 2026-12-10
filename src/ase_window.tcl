@@ -834,6 +834,12 @@ proc ase::ui::close {key} {
   catch {unset nocurve($key)}
   variable reloadout
   catch {unset reloadout($key)}
+  ## issues 2137 and 2139: the mark of a plot with no row, the saved view's name
+  variable nowave; variable viewname
+  catch {unset nowave($key)}
+  catch {dict unset viewname $key}
+  variable viewaway
+  catch {dict unset viewaway $key}
   # issue 1737: the records of this window's two paned windows go; the split
   # the user left (panesplit) stays for the next window of this session.
   variable panepress; variable panearmed
@@ -11793,6 +11799,9 @@ proc ase::ui::saved_fmt_time {t} {
 
 # " — <name>" while a saved result is in view, else {} (R914).
 proc ase::ui::result_view_suffix {key} {
+  ## issue 2139: not while the viewer's last reload read something else than
+  ## the result selected, which was out of reach (ase::ui::viewaway_note)
+  if {[ase::ui::viewaway_is $key]} { return {} }
   set v {}
   catch {set v [ase::result_view $key]}
   if {$v eq {}} { return {} }
@@ -11813,6 +11822,9 @@ proc ase::ui::result_view_changed {key} {
   set v {}
   catch {set v [ase::result_view $key]}
   dict set viewpainted $key $v
+  ## issue 2139: the selection was changed or painted anew: the mark of a
+  ## reload that read something else is over (the repaint below is its own)
+  catch {ase::ui::viewaway_note $key 0 0}
   catch {ase::quiet [list ase::ui::results_refill $key]}
   catch {ase::ui::meas_fill $key}
   catch {ase::ui::health_refresh $key}
@@ -11828,7 +11840,168 @@ proc ase::ui::result_view_changed {key} {
     catch {::ase::echo [ase::ui::lbl_results_view [ase::state_get $m name] \
                          [ase::ui::saved_fmt_time [ase::state_get $m saved]]]}
   }
+  ## issue 2139: the saved result now shown and its name, for ase::ui::reload_sel_gone
+  catch {ase::ui::viewname_note $key $v}
   return $v
+}
+# issue 2139: THE RESULT CHOSEN IN RESULTS > SELECT IS OUT OF REACH, AND THE
+# VIEWER'S RELOAD IS ABOUT TO READ SOMETHING ELSE IN ITS PLACE (wviewer::reload
+# asks here before it looks for its file). A saved result was selected and its
+# folder then moved or deleted in a terminal: nothing on disk names it any
+# more, so the session's view is the last run again (ase::result_view), and
+# Ctrl-R read that and said `reloaded` of it alone, under a window title that
+# went on naming the saved result.
+# -> {} when the session's selection is the last run, is still on the disk, or
+# is a saved result whose folder stands (its FILE alone gone is said by
+# wviewer::reload_gone, issue 2064); else `{name what dir why}`: the name the
+# result was shown under and
+#   why `gone`:   the first part of its path that is no longer there, `what`,
+#                 with the folder it was in, `dir`;
+#   why `unread`: a folder on its path, `dir`, that IS there and cannot be
+#                 searched or listed (`what` is {}): what it holds cannot be
+#                 called gone, and issue 2070's words say it
+#                 (ase::ui::lbl_reload_sel_away).
+# The viewer says them once it has read. NOTHING IS CHANGED HERE: the
+# selection, and the analysis the dialog chose for it, stay, so a result that
+# is in reach again (the folder moved back, the rights given back) is read by
+# the next Ctrl-R with no step by hand, and while it is out of reach every
+# Ctrl-R that read something else says so again.
+#   A SAVED RESULT is the one the window last showed as its view
+#   (ase::ui::viewname_note, written by ase::ui::result_view_changed: the
+#   folder and the name the title had), when the session's view is the last
+#   run now and the results file the view named, in that folder, cannot be
+#   found.
+#   A FILE PICKED BY PATH (the session's recorded selection, no saved result)
+#   that cannot be found is named by its file name.
+# THE TITLE FOLLOWS WHAT IS IN VIEW (ase::ui::viewaway_note): the reload that
+# read something else marks the session, and while the mark stands for the
+# selection it was set on, the title and the status bar do not name the saved
+# result (ase::ui::result_view_suffix). The mark goes where a read of the
+# selection itself succeeds, whoever asked for it (ase::ui::viewaway_read), and
+# at any change of the selection (ase::ui::result_view_changed). The Outputs
+# pane is not repainted here.
+namespace eval ase::ui {
+  variable viewname
+  if {![info exists viewname]} { set viewname [dict create] }
+  variable viewaway
+  if {![info exists viewaway]} { set viewaway [dict create] }
+}
+# the results file the session's view names: the recorded selection, else the
+# one the state itself names (ase::result_view derives the view the same way)
+proc ase::ui::view_file {key} {
+  lassign [ase::result_sel_get $key] has what
+  if {!$has} {
+    set st [ase::session_state $key]
+    set what {}
+    catch {set what [ase::state_get [ase::state_get $st viewer] rawfile]}
+    if {[string trim $what] eq {}} { return {} }
+    if {[file pathtype $what] ne {absolute}} { set what [file join [ase::state_get $st rundir] $what] }
+  }
+  if {[string trim $what] eq {}} { return {} }
+  return [file normalize $what]
+}
+proc ase::ui::viewname_note {key v} {
+  variable viewname
+  if {$v eq {}} {
+    # the selection still names a file of the folder on record, which is out
+    # of reach for now: its name is kept for the reload's sentence
+    if {[dict exists $viewname $key]} {
+      set f {}
+      catch {set f [ase::ui::view_file $key]}
+      if {$f ne {} && [file dirname $f] eq [lindex [dict get $viewname $key] 0]} { return {} }
+    }
+    catch {dict unset viewname $key}
+    return {}
+  }
+  dict set viewname $key [list $v [ase::state_get [ase::saved_meta $v] name]]
+  return {}
+}
+# the mark: `on` 1 after a reload that read something else than the selection,
+# 0 once the selection itself was read; `paint` 0 where the caller repaints
+proc ase::ui::viewaway_note {key on {paint 1}} {
+  variable viewaway
+  set was [dict exists $viewaway $key]
+  if {$on} {
+    set f {}
+    catch {set f [ase::ui::view_file $key]}
+    dict set viewaway $key $f
+  } elseif {$was} {
+    dict unset viewaway $key
+  }
+  if {$paint && ($on || $was)} {
+    catch {ase::ui::refresh_title $key}
+    catch {ase::ui::refresh_status $key}
+  }
+  return {}
+}
+proc ase::ui::viewaway_is {key} {
+  variable viewaway
+  if {![dict exists $viewaway $key]} { return 0 }
+  set f {}
+  catch {set f [ase::ui::view_file $key]}
+  return [expr {$f ne {} && $f eq [dict get $viewaway $key]}]
+}
+# A READ OF THE RESULT THE SELECTION NAMES HAS SUCCEEDED (wviewer::attach_raw
+# asks here, the load every door shares: the plot button, a Direct Plot, a
+# Plot Difference, the key that draws the result beside what is shown, File >
+# Reload, Ctrl-R). `path` is the file read. The mark comes off and the title
+# and the status bar name the result again. A read of another file (the last
+# run, read in the selection's place) leaves the mark, and so does a title
+# painted by something that read nothing: the viewer still shows the last run.
+# -> 1 when the mark came off.
+proc ase::ui::viewaway_read {key path} {
+  variable viewaway
+  if {![dict exists $viewaway $key] || $path eq {}} { return 0 }
+  set f {}
+  catch {set f [ase::ui::view_file $key]}
+  if {$f eq {} || $f ne [file normalize $path]} { return 0 }
+  ase::ui::viewaway_note $key 0
+  return 1
+}
+proc ase::ui::reload_sel_gone {key} {
+  variable viewname
+  if {[catch {ase::session_exists $key} ok] || !$ok} { return {} }
+  if {[ase::result_view $key] ne {}} { return {} }
+  lassign [ase::result_sel_get $key] has
+  set what [ase::ui::view_file $key]
+  if {$what eq {}} { return {} }
+  if {[file exists $what]} { return {} }
+  set saved [expr {[dict exists $viewname $key] && [lindex [dict get $viewname $key] 0] eq [file dirname $what]}]
+  if {$saved} {
+    set name [lindex [dict get $viewname $key] 1]
+  } elseif {$has} {
+    set name [file tail $what]
+  } else {
+    return {}
+  }
+  while {1} {
+    set up [file dirname $what]
+    if {$up eq $what} { break }
+    if {[file exists $up]} {
+      # a folder that is there and cannot be searched or listed: whether it
+      # still holds the result cannot be told
+      if {[file isdirectory $up] && (![file readable $up] || ![file executable $up])} {
+        return [list $name {} $up unread]
+      }
+      break
+    }
+    set what $up
+  }
+  return [list $name [file tail $what] [file dirname $what] gone]
+}
+# ...its sentence, without the door's own prefix and without what was read
+# instead (wviewer::reload adds both). `unread`: issue 2070's words for the
+# folder of the saved results where it is that folder, with the cure.
+proc ase::ui::lbl_reload_sel_away {key name what dir why} {
+  if {$why ne {unread}} {
+    return "the selected result '$name' is gone: $what is no longer in $dir"
+  }
+  set root {}
+  catch {set root [ase::saved_unreadable $key]}
+  if {$root ne {} && $root eq $dir} {
+    return "the folder of the saved results, $dir, cannot be read, so the selected result '$name' was not read: check that folder's rights, then press Ctrl-R again"
+  }
+  return "the folder $dir cannot be read, so the selected result '$name' was not read: check that folder's rights, then press Ctrl-R again"
 }
 
 # What `result_view_changed` last painted, per session (absent = never).
@@ -25230,6 +25403,74 @@ proc ase::ui::nocurve_rows {key} {
   return {}
 }
 proc ase::ui::lbl_value_nocurve {} { return "no curve" }
+# issue 2137: NO VALUE CELL READS `wave` BESIDE A VIEWER WITH NOTHING IN IT. The
+# user's answer of 2026-12-09: "the cells do not read `wave` when nothing is
+# in the viewer". With the Plot box of every row unticked the plot button
+# (and a finished run's plot) takes ASE-L's waveforms out of the Waveforms
+# window under Replace and says `no waveform output has Plot ticked`; the
+# cell of a row whose Value is `wave` went on reading `wave` beside the empty
+# strip, because the record of issue 2020 (ase::ui::nocurve_note) is of
+# TICKED rows. The cell now reads that rule's own words, `no curve`
+# (ase::ui::lbl_value_nocurve), while BOTH hold:
+#   the session's last plot found no row to draw (nowave(key), noted by
+#   ase::ui::auto_plot where it ends with none and a viewer is up; taken off
+#   by the next plot that has its rows in), AND
+#   the session's Waveforms window is up and no tab of it holds a waveform,
+#   asked of the viewer when the cell is filled (wviewer::all_graphs).
+# ase::ui::nowave_note writes the mark and fills the cells of this session's
+# window when it changed; ase::ui::nowave_follow fills them again where the
+# mark stands (the viewer asks after `u` and `U`, wviewer::history_step: `u`
+# brings the waveforms back with `wave`, `U` right after it the empty viewer
+# with `no curve`); ase::ui::nowave_seen drops the mark where a waveform came
+# into the viewer by hand, where the strips were rebuilt while `u` had the
+# waveforms back (a resize of the window: the issue's Limits), or where the
+# window was closed. The
+# row's Value itself stays `wave`. View state: nothing of it is saved. No Tk.
+namespace eval ase::ui {
+  variable nowave
+  if {![array exists nowave]} { array set nowave {} }
+}
+proc ase::ui::nowave_note {key on} {
+  variable nowave
+  set was [info exists nowave($key)]
+  if {$on} { set nowave($key) 1 } else { catch {unset nowave($key)} }
+  if {$was != [info exists nowave($key)] || $on} { catch {ase::ui::refresh_output_values $key} }
+  return {}
+}
+proc ase::ui::nowave_is {key} {
+  variable nowave
+  if {![info exists nowave($key)]} { return 0 }
+  if {[catch {wviewer::window_for $key} top] || $top eq {}} { return 0 }
+  if {[catch {wviewer::all_graphs $key} gs]} { return 0 }
+  foreach G $gs {
+    foreach tr [wviewer::dget $G traces {}] {
+      if {![catch {dict size $tr}]} { return 0 }
+    }
+  }
+  return 1
+}
+proc ase::ui::nowave_follow {key} {
+  variable nowave
+  if {[info exists nowave($key)]} { catch {ase::ui::refresh_output_values $key} }
+  return {}
+}
+# THE MARK ENDS WHEN THE VIEWER IS NO LONGER THE EMPTY ONE THAT PLOT LEFT: a
+# waveform came into it by hand (a Direct Plot, the Signal Browser, Add Trace,
+# a paste, a state read back) or the Waveforms window was closed. The mark is
+# dropped and the cells are filled again AT ONCE, so they read `wave` as they
+# did before this issue, whatever the user does next: a waveform cleared by
+# hand afterwards leaves `wave` beside the emptied viewer (the issue's Limits:
+# the rule is about the plot that found no row), and a window opened again
+# shows `wave`. Asked by wviewer::regenerate, the one place every change of a
+# tab's waveforms goes through, and by wviewer::forget; not inside a `u` or a
+# `U` (ase::ui::nowave_follow). -> 1 when the mark was dropped.
+proc ase::ui::nowave_seen {key} {
+  variable nowave
+  if {![info exists nowave($key)]} { return 0 }
+  if {[ase::ui::nowave_is $key]} { return 0 }
+  ase::ui::nowave_note $key 0
+  return 1
+}
 
 # WHAT THE VALUE CELL OF AN OUTPUT ROW SHOWS (the populate and the refresh
 # shape, once): the row's Value as it is formatted, and two words where the
@@ -25250,6 +25491,8 @@ proc ase::ui::value_cell {key row results} {
   if {$t eq {}} { return [ase::format_value $v] }
   set ex [ase::state_get $row expr]
   if {$t eq {wave}} {
+    ## issue 2137: nothing is in the viewer since a plot found no row ticked
+    if {[ase::ui::nowave_is $key]} { return [ase::ui::lbl_value_nocurve] }
     if {[ase::state_get $row plot 0] eq {1}
         && [lsearch -exact [ase::ui::nocurve_rows $key] [ase::ui::output_result_key $row]] >= 0} {
       return [ase::ui::lbl_value_nocurve]
@@ -25601,7 +25844,10 @@ proc ase::ui::plot_apart_append {key gis apart} {
 # stays as it was (a reload adds no waveform).
 # -> the entries of `dead` that are not a row of this session, for the viewer
 # to speak of.
-proc ase::ui::reload_undrawn {key type dead {exprs 0}} {
+# `quiet` 1 (issue 2138, the tab that came back: a door that read nothing):
+# the rows of `dead` are counted for the Value cells and get no line, which
+# the door that read the result said; a row this door took out is said.
+proc ase::ui::reload_undrawn {key type dead {exprs 0} {quiet 0}} {
   if {[catch {ase::session_exists $key} ok] || !$ok} { return $dead }
   set st [ase::session_state $key]
   # a waveform is a row's by its text AND the name it is shown under
@@ -25642,7 +25888,7 @@ proc ase::ui::reload_undrawn {key type dead {exprs 0}} {
       # an expression is told of by the load itself (wviewer::expr_remake);
       # issue 2064: not at a file typed in the viewer's own bar, which makes
       # no such load: `exprs` 1 asks for its line here
-      if {$isexpr && !$exprs} { continue }
+      if {$quiet || ($isexpr && !$exprs)} { continue }
       set rex [ase::state_get $o expr]
       set nm [ase::state_get $o name]
       set who "'$rex'"
@@ -26238,6 +26484,9 @@ proc ase::ui::auto_plot {key {why user}} {
         catch {wviewer::door_undrawn $key $zrf $sim_t}
       }
     }
+    ## issue 2137: this plot found no row to draw: where it leaves nothing in
+    ## the viewer the Value cells do not read `wave` (ase::ui::nowave_note)
+    catch {ase::ui::nowave_note $key 1}
     return
   }
   if {$sim_t eq {op}} {
@@ -26276,6 +26525,10 @@ proc ase::ui::auto_plot {key {why user}} {
   ## the step a plot under Append takes (where that step is closed, below)
   set was2072 {}
   if {$dest eq {append}} { catch {set was2072 [wviewer::dget [wviewer::attach_db_of $key] type {}]} }
+  ## issue 2140: the same, for the step the plot button takes under Replace
+  ## where it finds none of ASE-L's rows to take out (below)
+  set was2140 {}
+  if {$dest eq {replace} && $wasup && !$run} { catch {set was2140 [wviewer::dget [wviewer::attach_db_of $key] type {}]} }
   if {$run} {
     if {$dest eq {replace}} { wviewer::hold_manual $key $rf $sim_t $vcds }
     # issue 1780, the seventeenth choice as ruled ("Yes, they move"): under the
@@ -26390,6 +26643,29 @@ proc ase::ui::auto_plot {key {why user}} {
   ## strip made for them land, where Replace takes its own
   ## (wviewer::owned_clear); it is closed once the rows are in, below
   set ut2072 {}
+  ## issue 2140 (the user's answer of 2026-12-09: "Such a plot takes a step
+  ## too. Each plot is then one `u`"): under Replace the step of a plot is the
+  ## one taken where ASE-L's rows leave the viewer (wviewer::owned_clear), and
+  ## a plot that found none to take out took no step: `u` after it went back
+  ## across the plot before it as well. Where the target subwindow holds none
+  ## of ASE-L's traces (owned_clear's own test, asked before it), the step is
+  ## taken here, as Append's is, and closed with it below.
+  ## NOT IN A VIEWER THIS PRESS OPENED (`wasup` 0): there is no sheet before
+  ## that plot to go back to, and it is no step, as before.
+  ## AT THE PLOT BUTTON ONLY, NOT AT A FINISHED RUN'S PLOT (`run`): a run's
+  ## plot that takes no point leaves the redo side standing, and the run kept
+  ## for it (issue 1780, wviewer::hold_manual's own test of this case); the
+  ## plot button has let every kept copy go before it comes here
+  ## (wviewer::hold_release), so its step has nothing to strand
+  set ut2140 {}
+  set none2140 0
+  if {$dest eq {replace} && $wasup && !$run} {
+    catch {
+      set gs2140 [dict get [wviewer::layout_for $key] graphs]
+      lassign [wviewer::sw_range $gs2140 [wviewer::target_index $key]] f2140 l2140
+      set none2140 [expr {[wviewer::owned_in $gs2140 $f2140 $l2140] ? 0 : 1}]
+    }
+  }
   if {$dest eq {replace}} { catch {wviewer::target_unit_note $key} }
   switch -exact -- $dest {
     newtab    { if {$wasup} { wviewer::new_tab $key } }
@@ -26397,6 +26673,7 @@ proc ase::ui::auto_plot {key {why user}} {
     replace   { wviewer::owned_clear $key }
     append    { catch {set ut2072 [wviewer::plot_undo_open $key]} }
   }
+  if {$none2140} { catch {set ut2140 [wviewer::plot_undo_open $key]} }
   # casemode item 12: map every row FIRST, then repair the batch in ONE pass —
   # wviewer::repair_currents reads the whole database inventory per call, so a
   # per-row call would pay that once per output row instead of once per attach.
@@ -26478,6 +26755,8 @@ proc ase::ui::auto_plot {key {why user}} {
     if {$err eq {}} { dict set plt_ [ase::ui::output_result_key $o] $ex }
   }
   catch {ase::ui::nocurve_note $key $nocv_}
+  ## issue 2137: this plot had rows to draw: the mark of a plot with none goes
+  catch {ase::ui::nowave_note $key 0}
   ## issue 2072: the rows are in: the step of a plot under Append stands when
   ## the plot changed something (wviewer::plot_undo_close gives it back when
   ## every row was refused and no strip was made). Closed here, right after
@@ -26496,6 +26775,24 @@ proc ase::ui::auto_plot {key {why user}} {
     catch {
       if {[wviewer::plot_undo_close $key $ut2072]} {
         if {$was2072 ni {{} <NULL>} && $was2072 ne [wviewer::dget [wviewer::attach_db_of $key] type {}]} {
+          wviewer::replace_step_mark $key
+        } else {
+          wviewer::plot_step_mark $key
+        }
+      }
+    }
+  }
+  ## issue 2140: the step of a plot under Replace that found none of ASE-L's
+  ## rows to take out stands when the plot changed something (a plot that drew
+  ## nothing gives it back, wviewer::plot_undo_close), and it is marked by
+  ## Append's own rule, just above: a plot that KEPT the data in view leaves a
+  ## step that `u` puts back exactly (a zoom nobody typed on a strip that a
+  ## row joined among it), named a plot's step; a plot that put ANOTHER
+  ## ANALYSIS in view leaves the step of a run's plot, as owned_clear's is
+  if {$ut2140 ne {}} {
+    catch {
+      if {[wviewer::plot_undo_close $key $ut2140]} {
+        if {$was2140 ni {{} <NULL>} && $was2140 ne [wviewer::dget [wviewer::attach_db_of $key] type {}]} {
           wviewer::replace_step_mark $key
         } else {
           wviewer::plot_step_mark $key

@@ -2587,6 +2587,12 @@ group GZ {
 proc gg_lost {} { return [lsearch -all -inline -glob $::notices {wviewer: trace * is empty*}] }
 # Graph > Clear SubWin on the viewer's target subwindow, then a real click on
 # the ~ button; and the same before the plot a finished run makes
+# (issue 2140: the ~ button's plot into a subwindow that holds none of ASE-L's
+# rows is an undo step of its own, so after gg_clear_tilde the first press of
+# the undo key takes that plot off -- the cleared subwindow -- and the next
+# one undoes the clearing. Rows GG2, GG4, GG10, GG14, GG15 and GG17 count that
+# press; before that issue one press crossed both. gg_clear_runend's plot, a
+# finished run's own, takes no step, as before.)
 proc gg_clear_tilde {} {
     pcall wviewer::clear_target_subwin $::key
     update
@@ -2647,9 +2653,9 @@ group GG {
         [list [gg_labels] [gg_lost] [near [rd_at NEG $::RT] [at_rt [gg_neg $::T2(e)]] 2e-3]] {NEG {} ok}
     set ::notices {}
     set n [gg_undo_until $dvec]
-    check "GG2 one press of the real undo key on the viewer brings the emptied plots back, the difference among them, and the bar reads the new run's b minus a under its label; nothing is said about an empty trace" \
+    check "GG2 two presses of the real undo key on the viewer (the ~ button's plot is a step of its own, issue 2140; then the cleared subwindow) bring the emptied plots back, the difference among them, and the bar reads the new run's b minus a under its label; nothing is said about an empty trace" \
         [list $n [label_of $dvec] [near [rd_at $dlab $::RT] [at_rt [pd_sub $::T2(b) $::T2(a)]] 2e-3] [gg_lost]] \
-        [list 1 $dlab ok {}]
+        [list 2 $dlab ok {}]
     # run again with net b no longer saved: the plot removes the difference,
     # and nothing is to be said of it
     set gone "wviewer: trace 'v(b)-v(a)' is empty: v(b) is not in the results the viewer now shows (the transient analysis of [file tail $::rawpath]); save it in ASE-L (Outputs > To Be Saved) and run again, and the trace draws again"
@@ -2661,8 +2667,8 @@ group GG {
         [list [gg_labels] [gg_lost] [near [rd_at NEG $::RT] [at_rt [gg_neg $::T2(e)]] 2e-3]] {NEG {} ok}
     set ::notices {}
     set n [gg_undo_until $dvec]
-    check "GG4 one press of the real undo key then brings the difference back into its strip, where it is empty (net b is not in the result): the bar has no entry for it, and the sentence that names the trace, the net and what to do is said now, once" \
-        [list $n [label_of $dvec] [rd_at $dlab {1e-9}] [nsaid $gone] [llength [gg_lost]]] [list 1 $dlab MISSING 1 1]
+    check "GG4 two presses of the real undo key (the plot's step, then the cleared subwindow's) then bring the difference back into its strip, where it is empty (net b is not in the result): the bar has no entry for it, and the sentence that names the trace, the net and what to do is said now, once" \
+        [list $n [label_of $dvec] [rd_at $dlab {1e-9}] [nsaid $gone] [llength [gg_lost]]] [list 2 $dlab MISSING 1 1]
     # the next run is of another analysis: the difference was computed on the
     # transient and the plot of the DC sweep's run removes it
     set ::OMIT {}
@@ -2710,8 +2716,8 @@ group GG {
     gg_clear_tilde
     set mid [list [gg_labels] [llength [gg_lost]]]
     set n [gg_undo_until $dvec]
-    check "GG10 a difference that was already told of as empty, then removed (the subwindow cleared, then the ~ button under Replace; nothing is said) and brought back by one press of the undo key, is told of once more: what was on record about it went when it left the strips" \
-        [list $mid $n [label_of $dvec] [rd_at $dlab {1e-9}] [nsaid $gone] [llength [gg_lost]]] [list {NEG 0} 1 $dlab MISSING 1 1]
+    check "GG10 a difference that was already told of as empty, then removed (the subwindow cleared, then the ~ button under Replace; nothing is said) and brought back by two presses of the undo key (the plot's step, then the cleared subwindow's), is told of once more: what was on record about it went when it left the strips" \
+        [list $mid $n [label_of $dvec] [rd_at $dlab {1e-9}] [nsaid $gone] [llength [gg_lost]]] [list {NEG 0} 2 $dlab MISSING 1 1]
     # Append, and a run of another analysis: the row's trace of the run before
     # stays, and the row is plotted again into the same vector, on the DC
     # sweep. Of that trace nothing is to be said. The difference, computed on
@@ -2829,14 +2835,18 @@ group GG {
     set ::notices {}
     # every difference is one undo step (issue 1780, as ruled): the first
     # press takes the later difference out, the second brings the first back
+    # (issue 2140: the second takes the ~ button's plot off, the third undoes
+    # the clearing)
     gz_vkeys 0 1 u 0
     set one [gg_labels]
     gz_vkeys 0 1 u 0
+    set two [gg_labels]
+    gz_vkeys 0 1 u 0
     set undone [list [gg_labels] [near [rd_at {v(b)-v(a)} $::RT] $wb 2e-3]]
-    gz_vkeys 0 2 U $::SHIFT
-    check "GG14 a difference removed (the subwindow cleared, then the ~ button under Replace) after a run, a second difference of two other nets computed into the vector name the first one left free, and two presses of the real undo key (the first takes the later difference out: it is a step of its own): the first difference is back under its label and the bar reads the new run's b minus a there, which the row's own numbers put well apart from e minus a; two presses of the real redo key then put the later difference back, and the bar reads e minus a under that label; nothing is said about an empty trace" \
-        [list [expr {$v1 ne {} && $v1 eq $v2}] $had $r2 [expr {[apart $wb $we] > 0.3}] $one $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
-        {1 {NEG v(e)-v(a)} ok 1 NEG {{NEG v(b)-v(a)} ok} {NEG v(e)-v(a)} ok {}}
+    gz_vkeys 0 3 U $::SHIFT
+    check "GG14 a difference removed (the subwindow cleared, then the ~ button under Replace) after a run, a second difference of two other nets computed into the vector name the first one left free, and three presses of the real undo key (the first takes the later difference out: it is a step of its own; the second takes the ~ button's plot off and leaves the cleared subwindow, issue 2140): the first difference is back under its label and the bar reads the new run's b minus a there, which the row's own numbers put well apart from e minus a; three presses of the real redo key then put the later difference back, and the bar reads e minus a under that label; nothing is said about an empty trace" \
+        [list [expr {$v1 ne {} && $v1 eq $v2}] $had $r2 [expr {[apart $wb $we] > 0.3}] $one $two $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
+        {1 {NEG v(e)-v(a)} ok 1 NEG {} {{NEG v(b)-v(a)} ok} {NEG v(e)-v(a)} ok {}}
     # the same with net b gone from the result: the first difference, brought
     # back, cannot be evaluated, and the later trace's numbers are not its own
     set ::OMIT {} ; set ::RUNSEL 1
@@ -2855,12 +2865,14 @@ group GG {
     gz_vkeys 0 1 u 0
     set one [gg_labels]
     gz_vkeys 0 1 u 0
+    set two [gg_labels]
+    gz_vkeys 0 1 u 0
     set undone [list [gg_labels] [rd_at {v(b)-v(a)} $::RT] [nsaid $gone] [llength [gg_lost]]]
     set ::notices {}
-    gz_vkeys 0 2 U $::SHIFT
-    check "GG15 the same with net b not in the new result: the first press of the undo key takes the later difference out, and the first difference, back by the second press, is empty -- the bar has no entry under its label, where the later difference's numbers would stand -- and the sentence that names it, the net and what to do is said once; after two presses of the redo key the later difference reads e minus a again, with nothing said" \
-        [list $had $one $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
-        [list {NEG v(e)-v(a)} NEG [list {NEG v(b)-v(a)} {MISSING MISSING MISSING} 1 1] {NEG v(e)-v(a)} ok {}]
+    gz_vkeys 0 3 U $::SHIFT
+    check "GG15 the same with net b not in the new result: the first press of the undo key takes the later difference out, the second the ~ button's plot (issue 2140), and the first difference, back by the third press, is empty -- the bar has no entry under its label, where the later difference's numbers would stand -- and the sentence that names it, the net and what to do is said once; after three presses of the redo key the later difference reads e minus a again, with nothing said" \
+        [list $had $one $two $undone [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3] [gg_lost]] \
+        [list {NEG v(e)-v(a)} NEG {} [list {NEG v(b)-v(a)} {MISSING MISSING MISSING} 1 1] {NEG v(e)-v(a)} ok {}]
     # the same across analyses: the first difference is of the transient, the
     # run that follows is the DC sweep's, and an expression added while the
     # viewer shows the sweep takes the vector's name. Brought back, the first
@@ -2919,7 +2931,7 @@ group GG {
     pcall wviewer::select_tab $idA $::key
     update
     set ::notices {}
-    gz_vkeys 0 1 u 0
+    gz_vkeys 0 2 u 0
     set nv {}
     foreach t [traces] { if {[label_of [lindex $t 0]] eq {v(b)-v(a)}} { set nv [lindex $t 0] } }
     set undone [list [gg_labels] [near [rd_at {v(b)-v(a)} $::RT] $wb 2e-3]]
@@ -2929,7 +2941,7 @@ group GG {
     pcall wviewer::select_tab $idB $::key
     update
     set inB [list [gg_labels] [near [rd_at {v(e)-v(a)} $::RT] $we 2e-3]]
-    check "GG17 the same with the later difference plotted in a second tab, so that it is still there after the undo: back on the first tab, one press of the real undo key brings the first difference back under its label with a vector of its own, and the bar reads the new run's b minus a there, not e minus a; a real Direct Plot after it leaves that so; and the second tab's difference still reads e minus a; nothing is said about an empty trace" \
+    check "GG17 the same with the later difference plotted in a second tab, so that it is still there after the undo: back on the first tab, two presses of the real undo key (the ~ button's plot, issue 2140, then the cleared subwindow) bring the first difference back under its label with a vector of its own, and the bar reads the new run's b minus a there, not e minus a; a real Direct Plot after it leaves that so; and the second tab's difference still reads e minus a; nothing is said about an empty trace" \
         [list [expr {$v1 ne {} && $v1 eq $v2}] [expr {$idB ne {} && $idB ne $idA}] $r2 [expr {[apart $wb $we] > 0.3}] $undone [expr {$nv ne {} && $nv ne $v2}] $m $loaded $inB [gg_lost]] \
         {1 1 ok 1 {{NEG v(b)-v(a)} ok} 1 plot ok {v(e)-v(a) ok} {}}
     pcall wviewer::select_tab $idA $::key
