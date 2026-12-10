@@ -234,10 +234,20 @@ Select what to export first, or use [dict get $view $fmt] for the whole view."
   }
   # a file that is there is asked about itself; the folder only for a new name, and for a PDF,
   # which is written through a second file beside it
-  set dir [file dirname [file normalize $file]]
-  if {[file exists $file] && ![file writable $file]} { export_not_written $file ; return 0 }
+  # issue 2157: a PDF or an EPS is put in place by a rename, which does not follow a link; a
+  # picture and an SVG file are written through a link, so the folder asked is the one the
+  # link's target lies in. A name the PDF and PostScript writer cannot be handed is said
+  # here too: all before the engine is asked, which unselects first.
+  set kind [expr {$fmt eq {pdf} || $fmt eq {eps} ? {rename} : {}}]
+  set dir [file dirname [file normalize [expr {$kind eq {} ? [export_lands_in $file] : $file}]]]
+  if {$kind eq {rename} && [export_name_braces [file normalize $file]]} {
+    export_not_written $file brace
+    return 0
+  }
+  if {$kind eq {} && [export_link_loops $file]} { export_not_written $file ; return 0 }
+  if {[file exists $file] && ![file writable $file]} { export_not_written $file $kind ; return 0 }
   if {(![file exists $file] || $fmt eq {pdf}) && (![file isdirectory $dir] || ![file writable $dir])} {
-    export_not_written $file
+    export_not_written $file $kind
     return 0
   }
   xschem print $fmt $file
@@ -256,19 +266,84 @@ proc export_in_hand {} {
 # issue 2004: an export could not open its file (the engine's SVG writer calls this, and
 # export_selection before it asks the engine): said in the Command window and on the status
 # line, with the way on. Answers the sentence.
-proc export_not_written {file} {
+# issue 2157: the sentence says what the name is, and its way on is true for it. `kind`
+# empty: the file is opened and written into, through a link if the name is one (a picture,
+# an SVG file): a link is said as a link, with the folder its target lies in. `rename`: a
+# PDF or PostScript file, put in place by a rename, which does not follow a link. `brace`:
+# a name the PDF and PostScript writer cannot be handed (export_name_braces).
+proc export_not_written {file {kind {}}} {
   set dir [file dirname [file normalize $file]]
-  if {![file isdirectory $dir]} {
+  set to [expr {$kind eq {} ? [export_lands_in $file] : $file}]
+  set cure {Export again and choose another folder}
+  if {$kind eq {brace}} {
+    set what [expr {[export_name_braces [file tail $file]] ? [file tail $file] : $file}]
+    set why "the name $what holds a brace or a backslash that a PDF or PostScript export cannot write"
+    set short "the name holds a brace or a backslash"
+    set cure {Export again and choose a name without them}
+  } elseif {$kind eq {} && [export_link_loops $file]} {
+    set why "[file tail $file] is a link that leads back to itself or through too many links"
+    set short "the name is a link that leads nowhere"
+    set cure {Export again and choose another name}
+  } elseif {$to ne $file} {
+    set to [file normalize $to]
+    set cure {Export again and choose another name}
+    if {![file isdirectory [file dirname $to]]} {
+      set why "[file tail $file] is a link to $to, and the folder [file dirname $to] is not there"
+      set short "the name is a link into a folder that is not there"
+    } else {
+      set why "[file tail $file] is a link to $to, which cannot be written"
+      set short "the name is a link to a file that cannot be written"
+    }
+  } elseif {![file isdirectory $dir]} {
     set why "the folder $dir is not there"
     set short "the folder is not there"
   } else {
     set why "[file tail $file] cannot be written in $dir"
     set short "the file cannot be written there"
   }
-  set say "Nothing was written: $why. Export again and choose another folder (export)"
+  set say "Nothing was written: $why. $cure (export)"
   catch {ciw_echo $say error}
   catch {xschem statusmsg -hold "Nothing was written: $short (export)"}
   return $say
+}
+
+# issue 2157: the file a write into `file` lands in: a link is followed to its end, whether
+# its target is there or not (the engine's picture writers open the name and write through
+# it). A name that is no link is answered as it is.
+proc export_lands_in {file} {
+  set f $file
+  for {set i 0} {$i < 40 && ![catch {file readlink $f} t]} {incr i} {
+    set f [file join [file dirname $f] $t]
+  }
+  return $f
+}
+
+# issue 2157: 1 when the name is a link that leads nowhere: back to itself (a link to itself,
+# a pair), or through more links than the system follows when it opens a file (the walk of
+# export_lands_in ends on a link still). A write through such a name writes nothing.
+proc export_link_loops {file} {
+  return [expr {![catch {file readlink [export_lands_in $file]}]}]
+}
+
+# issue 2157: 1 when the name cannot be handed to the PDF and PostScript writer. The engine
+# gives it on as a braced word (ps_draw(), psprint.c, to convert_to_pdf): a brace without
+# its pair, or a backslash that takes a brace away, loses the word, and nothing was written
+# without a word. A pair of braces, a space, a dollar, a bracket are carried as they are.
+proc export_name_braces {file} {
+  return [expr {[catch {llength "{$file}"} n] || $n != 1 || [lindex "{$file}" 0] ne $file}]
+}
+
+# issue 2158: an export wrote its file (asked by the writers once the file is there: the
+# engine's print_image() and svg_draw(), and convert_to_pdf for ps_draw()). A line `Nothing
+# was written: ... (export)` that a refused export left on the status line is taken down,
+# when it is that line this tab's record still reads: it said that nothing was written over
+# a file that was just written. A sentence of another door stays. Answers 1 when it took
+# the line down.
+proc export_wrote {} {
+  if {[catch {xschem get statusmsg} now]} { return 0 }
+  if {![string match {Nothing was written: * (export)} $now]} { return 0 }
+  catch {xschem statusmsg { }}
+  return 1
 }
 
 # issue 2060: the look before the write, for File > Image export > `PNG Export` and `PDF/PS
@@ -281,19 +356,31 @@ proc export_not_written {file} {
 # export_not_written's two sentences (on the standard error too where there is no display)
 # and the engine writes nothing.
 proc export_refused {file {folder 0}} {
-  set dir [file dirname [file normalize $file]]
+  # issue 2157: a picture is written through a link, so the folder asked is the one the
+  # link's target lies in (a link into a folder that is not there wrote nothing without a
+  # word); a PDF or PostScript file takes the link's place, in the link's own folder
+  set dir [file dirname [file normalize [expr {$folder ? $file : [export_lands_in $file]}]]]
   set nodir [expr {![file isdirectory $dir] || ![file writable $dir]}]
-  # a name that is a folder takes no export: a picture wrote nothing there without a word, a
-  # PDF or PostScript file was put inside that folder under a temporary name
-  if {![file isdirectory $file]} {
+  set kind [expr {$folder ? {rename} : {}}]
+  if {$folder && [export_name_braces $file]} {
+    # issue 2157: a name the PDF and PostScript writer cannot be handed
+    set kind brace
+  } elseif {!$folder && [export_link_loops $file]} {
+    # issue 2157: a link that leads nowhere: a picture written through it wrote nothing
+    # without a word (said below)
+  } elseif {![file isdirectory $file]} {
+    # a name that is a folder takes no export: a picture wrote nothing there without a word, a
+    # PDF or PostScript file was put inside that folder under a temporary name
     if {$folder || ![file exists $file]} {
       if {!$nodir} { return 0 }
     } elseif {[file writable $file]} {
       return 0
     }
   }
-  set say [export_not_written $file]
-  if {![llength [info commands winfo]]} { puts stderr $say }
+  set say [export_not_written $file $kind]
+  # issue 2157: the start line's print (--pdf, --png with --plotfile) says it on the terminal
+  # also with a window: -q closes the window, and the Command window with it, at once
+  if {![llength [info commands winfo]] || [info exists ::export_start_line]} { puts stderr $say }
   # the session log holds a comment for it, in place of the pick's or the typed line's own
   # words (menu_action_logged, ciw_log_outcome and the menus' wrapper add no line once one is
   # written): nothing was exported, and those words given again from the log would ask for a

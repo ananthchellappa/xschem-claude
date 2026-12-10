@@ -69,6 +69,7 @@ that is not there, and a command that names a missing terminal program by its ow
   dir. term.`
   (`Can not execute 'xterm': ensure it is available on the system. ...`, blank title), and the
   Waves button where its viewer's command begins with `$terminal`.
+  Since issue 2159 these doors show the same box in their own words.
 - The command is read as the setting writes it: one that reaches the terminal through another
   variable or a script of its own is started as before and says the old words when it fails.
 - A terminal setting whose first word holds a `$` or a `[` (`set terminal {$env(MYTERM)}`, a
@@ -82,6 +83,7 @@ that is not there, and a command that names a missing terminal program by its ow
   runs nothing; and a setting that raises when it is worked out (`{${HOME}/bin/x}`) leaves
   xschem working in the netlist folder. Both older, the same before this issue: defect card
   O11 of the receipt.
+  Since issue 2160 the folder is put back; such a setting is still silent.
 - A terminal setting with a folder (`/opt/x/xterm`) is asked as a file. A program that has
   the execute bit and cannot run on this machine is started and fails as before. An empty
   terminal setting names no program: the old words.
@@ -93,7 +95,7 @@ that is not there, and a command that names a missing terminal program by its ow
 ## Open (the user's to decide)
 
 1. The same words at the other terminal doors (`Shell [simulation path]`, the tab's two
-   entries, the Waves button).
+   entries, the Waves button). Built: issue 2159.
 2. The card's option `batch` was not chosen: where no terminal program is found, Simulate could
    start the batch simulator by itself.
 

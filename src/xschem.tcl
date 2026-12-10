@@ -136,8 +136,11 @@ proc inutile_translate {f} {
   set p $XSCHEM_SHAREDIR/utile
   set savedir [pwd]
   cd $netlist_dir
-  eval exec awk -f $p/preprocess.awk \"$f\" | awk -f $p/expand_alias.awk | awk -f $p/param.awk | awk -f $p/clock.awk | awk -f $p/stimuli.awk
+  # issue 2160: the folder xschem works in is put back whatever the translation did (a
+  # stimuli file that is not there raised here and left xschem working in the netlist folder)
+  set rc [catch {eval exec awk -f $p/preprocess.awk \"$f\" | awk -f $p/expand_alias.awk | awk -f $p/param.awk | awk -f $p/clock.awk | awk -f $p/stimuli.awk} res opts]
   cd $savedir
+  if {$rc} { return -options $opts $res }
 }
 
 proc inutile { {filename {}} {wait {}} } {
@@ -2487,6 +2490,7 @@ proc convert_to_pdf {filename dest} {
       set cmd "exec $to_pdf \$pdffile \$filename"
       if { ![catch {eval $cmd} msg] } {
         file rename -force $pdffile $dest
+        catch {export_wrote}   ;# issue 2158
         # ps2pdf succeeded, so remove original .ps file
         if { ![xschem get debug_var] } {
           file delete $filename
@@ -2498,6 +2502,7 @@ proc convert_to_pdf {filename dest} {
       eval execute_wait 0 $to_pdf [list $filename $pdffile]
       if {$execute(status,last) == 0} {
         file rename -force $pdffile $dest
+        catch {export_wrote}   ;# issue 2158
         if { ![xschem get debug_var] } {
           file delete $filename
         }
@@ -2528,6 +2533,9 @@ proc convert_to_pdf {filename dest} {
   } else {
     # puts "rename  $filename $dest"
     file rename -force $filename $dest
+    # issue 2158: the file is there: a line `Nothing was written` of a refused export before
+    # it is taken off the status line (export_wrote, action_registry.tcl)
+    catch {export_wrote}
   }
 }
 
@@ -6264,7 +6272,14 @@ proc sim_cmd {cmd} {
 # there. The box says what was found: nothing
 # on PATH; no such file; a file that is there and cannot be executed (and then it does not
 # say to install it).
-proc simulate_no_terminal {template cmd} {
+# issue 2159: the other doors that start the terminal program ask it too, and get the same
+# box in their own words: `door` is the door as its menu names it (the box's title, the
+# first word of the sentence, the session log's comment), `from` the folder the door starts
+# the command in when that is not the netlist folder. Waves > `External viewer` has a list
+# to choose another viewer from, as Simulate has; Simulation > `Shell [simulation path]`
+# and a tab's `Open circuit dir. term.` and `Open sim. dir. term.` only open the terminal:
+# their ways on are to install it and `set terminal`.
+proc simulate_no_terminal {template cmd {door Simulate} {from {}}} {
   global has_x terminal netlist_dir
   if {$::tcl_platform(platform) ne {unix}} { return 0 }
   if {![regexp {^\s*\$(terminal\M|\{terminal\}|::terminal\M|\{::terminal\})} $template]} { return 0 }
@@ -6275,8 +6290,12 @@ proc simulate_no_terminal {template cmd} {
   # `simulate` starts the command from the netlist folder: a name with a folder, and a folder
   # of PATH, that do not begin at the root are looked for from there. Nothing here changes
   # the folder xschem works in.
-  set from [pwd]
-  if {[info exists netlist_dir] && $netlist_dir ne {}} { set from [file join [pwd] $netlist_dir] }
+  if {$from ne {}} {
+    set from [file join [pwd] $from]
+  } else {
+    set from [pwd]
+    if {[info exists netlist_dir] && $netlist_dir ne {}} { set from [file join [pwd] $netlist_dir] }
+  }
   set there {}   ;# a file of that name that is there and cannot be executed
   if {[string first / $prog] >= 0} {
     set f [file join $from $prog]
@@ -6300,16 +6319,22 @@ proc simulate_no_terminal {template cmd} {
   }
   # to install it is a way on only where nothing of that name was found on PATH
   set install [expr {$there eq {} && [string first / $prog] < 0 ? " or install '$prog'," : {}}]
-  set say "Simulate started nothing: the simulator's command opens a terminal, and the\
-terminal program '$prog' $what.\n\nChoose another simulator in Simulation >\
+  if {$door eq {Simulate} || $door eq {Waves > External viewer}} {
+    set kind [expr {$door eq {Simulate} ? {simulator} : {viewer}}]
+    set say "$door started nothing: the $kind's command opens a terminal, and the\
+terminal program '$prog' $what.\n\nChoose another $kind in Simulation >\
 Configure simulators and tools (one whose command does not begin with \$terminal),$install\
 or name the terminal program you have with `set terminal` in your xschemrc."
+  } else {
+    set say "$door started nothing: the terminal program '$prog' $what.\n\n[expr {$install ne {} ?\
+"Install '$prog', or name" : {Name}}] the terminal program you have with `set terminal` in your xschemrc."
+  }
   puts stderr $say
   # the session log holds a comment for the press, not the button's own words (the menus'
   # wrapper adds no line once one is written): nothing was started
-  catch {xschem log_action -noecho "# Simulate started nothing: the terminal program '$prog' $short"}
+  catch {xschem log_action -noecho "# $door started nothing: the terminal program '$prog' $short"}
   if {[info exists has_x]} {
-    tk_messageBox -title {Simulate: no terminal program} -message $say -icon error \
+    tk_messageBox -title "$door: no terminal program" -message $say -icon error \
         -parent [xschem get topwindow] -type ok
   }
   return 1
@@ -6415,8 +6440,12 @@ proc simulate {{callback {}}} {
     set save [pwd]
     cd $netlist_dir
     # Note: Windows $cmd cannot be surrounded by {} as exec will change forward slash to backward slash
-    set id [eval execute $st $cmd]   ;# Start simulation process
+    # issue 2160: the folder xschem works in is put back whatever the start did. A terminal
+    # setting that raises when it is worked out (`set terminal {${HOME}/bin/x}`) left xschem
+    # working in the netlist folder; the press raises what it raised.
+    set rc [catch {eval execute $st $cmd} id opts]   ;# Start simulation process
     cd $save
+    if {$rc} { return -options $opts $id }
 
     if {[info exists has_x] && $id >= 0 } {
       set tctx::[xschem get current_win_path]_simulate_id $id
@@ -6657,11 +6686,15 @@ proc waves {{type {}}} {
       set fg {execute}
     }
     set cmd [subst -nobackslashes $sim($tool,$def,cmd)]
+    ## issue 2159: the viewer's command opens a terminal and the terminal program is not there
+    if {[simulate_no_terminal $sim($tool,$def,cmd) $cmd {Waves > External viewer}]} { return }
 
     set save [pwd]
     cd $netlist_dir
-    set id [eval execute $st $cmd]
+    # issue 2160: the folder xschem works in is put back whatever the start did (see simulate)
+    set rc [catch {eval execute $st $cmd} id opts]
     cd $save
+    if {$rc} { return -options $opts $id }
 
     if {$fg eq {execute_wait}} {
       if {$id >= 0} {
@@ -7961,14 +7994,15 @@ proc get_shell { {curpath {}} } {
  global  terminal
 
  regsub {/$} $netlist_dir {} netlist_dir
+ # issue 2159: no terminal program: the box of the Simulate button, in this door's words
+ if {[simulate_no_terminal {$terminal} $terminal {Shell [simulation path]} \
+        [expr {$curpath ne {} ? $curpath : [pwd]}]]} { return }
  set save [pwd]
- if { $curpath ne {} } {
-   cd $curpath
-   eval execute 0 $terminal
- } else {
-   eval execute 0 $terminal
- }
+ if { $curpath ne {} } { cd $curpath }
+ # issue 2160: the folder xschem works in is put back whatever the start did (see simulate)
+ set rc [catch {eval execute 0 $terminal} res opts]
  cd $save
+ if {$rc} { return -options $opts $res }
 }
 
 proc edit_netlist {netlist } {
@@ -7987,13 +8021,17 @@ proc edit_netlist {netlist } {
    }
    set save [pwd]
    cd $netlist_dir
-   if {$OS == "Windows"} {
-     set cmd "$editor \"${netlist}\""
-     eval exec $cmd &
-   } else {
-     eval execute 0 $editor $ftype  \"${netlist}\"
-   }
+   # issue 2160: the folder xschem works in is put back whatever the start did (see simulate)
+   set rc [catch {
+     if {$OS == "Windows"} {
+       set cmd "$editor \"${netlist}\""
+       eval exec $cmd &
+     } else {
+       eval execute 0 $editor $ftype  \"${netlist}\"
+     }
+   } res opts]
    cd $save
+   if {$rc} { return -options $opts $res }
  }
  return {}
 }
@@ -10474,13 +10512,38 @@ proc file_dialog_recent_pick {path} {
   file_dialog_entry_enter
 }
 
+# issue 2157: the OK button with a typed name that starts with `~` and is a folder once read
+# (`~`, `~/`, `~/pics`): the dialog goes into that folder and stays, as at Return in the name
+# field (file_dialog_entry_enter is asked: it goes in and answers nothing). 1 when it went
+# in. Any other name: 0, and the button does what it did.
+proc file_dialog_ok_goes_in {} {
+  if { ![winfo exists .load.buttons_bot.entry] } { return 0 }
+  set p [string trim [.load.buttons_bot.entry get]]
+  if { [string index $p 0] ne {~} } { return 0 }
+  if { [catch {file normalize $p} d] || ![file isdirectory $d] } { return 0 }
+  file_dialog_entry_enter
+  return 1
+}
+
 proc file_dialog_getresult {loadfile confirm_overwrt} {
   global file_dialog_dir1 file_dialog_retval file_dialog_ext has_x
   if { $file_dialog_retval ne {}} {
+    # issue 2157: `~` at the start of the typed name is the home folder at the OK button too,
+    # as it is at Return in the name field (file_dialog_entry_enter): `~/pics/x.png` was read
+    # as a folder called `~` under the folder in view
+    set typed $file_dialog_retval
+    if { [string index $typed 0] eq {~} } {
+      # a folder (`~`, `~/`, `~/pics`) is no file to answer: the OK button goes into it and
+      # the dialog stays (file_dialog_ok_goes_in); asked without the dialog, nothing is answered
+      if { ![catch {set typed [file normalize $typed]}] && [file isdirectory $typed] } {
+        set file_dialog_retval {}
+        return {}
+      }
+    }
     if { [regexp {^https?://} $file_dialog_retval] } {
       set fname $file_dialog_retval
-    } elseif { [regexp {^/} $file_dialog_retval]} {
-      set fname $file_dialog_retval
+    } elseif { [regexp {^/} $typed]} {
+      set fname $typed
     } else {
       regsub {/*$} $file_dialog_dir1 {/} file_dialog_dir1
       set fname "${file_dialog_dir1}${file_dialog_retval}"
@@ -10861,10 +10924,12 @@ proc load_file_dialog {{msg {}} {ext {}} {global_initdir {INITIALINSTDIR}}
   frame .load.buttons -takefocus 0
   frame .load.buttons_bot -takefocus 0
   button .load.buttons_bot.ok -width 5 -text OK -takefocus 0 -command "
-    set file_dialog_retval \[.load.buttons_bot.entry get\]
-    xschem preview_window destroy .load.l.paneright.draw {}
-    destroy .load
-    set $global_initdir \"\$file_dialog_dir1\"
+    if {!\[file_dialog_ok_goes_in\]} {
+      set file_dialog_retval \[.load.buttons_bot.entry get\]
+      xschem preview_window destroy .load.l.paneright.draw {}
+      destroy .load
+      set $global_initdir \"\$file_dialog_dir1\"
+    }
   "
   button .load.buttons_bot.cancel -width 5 -text Cancel -takefocus 0 -command "
     set file_dialog_retval {}
@@ -18199,10 +18264,17 @@ proc tab_ctx_cmd {tab_but what} {
         exec {*}$command &
         cd $save
       } else {
+        # issue 2159: no terminal program: the box of the Simulate button, in this door's words.
+        # The setting is handed as ONE word: this arm starts the whole setting as one program
+        # name (no eval), so a path that holds a space is one program here, and it is started
+        if {[simulate_no_terminal {$terminal} [list $terminal] {Open circuit dir. term.} \
+               [file dirname $filename]]} { return }
         set save [pwd]
         cd [file dirname $filename]
-        execute 0 $terminal
+        # issue 2160: the folder xschem works in is put back whatever the start did
+        set rc [catch {execute 0 $terminal} res opts]
         cd $save
+        if {$rc} { return -options $opts $res }
       }
     } elseif {$what eq {simterm}} {
       if {$OS == "Windows" } {
@@ -18212,10 +18284,13 @@ proc tab_ctx_cmd {tab_but what} {
         exec {*}$command &
         cd $save
       } else {
+        # issue 2159: as above (the setting as one word), for the netlist folder
+        if {[simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir]} { return }
         set save [pwd]
         cd $netlist_dir
-        execute 0 $terminal
+        set rc [catch {execute 0 $terminal} res opts]   ;# issue 2160
         cd $save
+        if {$rc} { return -options $opts $res }
       }
     } elseif {$what eq {edit}} {
       if {![editor_exists]} {
@@ -18232,8 +18307,11 @@ proc tab_ctx_cmd {tab_but what} {
           textwindow [file join $netlist_dir [xschem get netlist_name fallback]]
         } else {
           cd $netlist_dir
-          eval execute 0 $editor \"[xschem get netlist_name fallback]\"
+          # issue 2160: the folder xschem works in is put back whatever the start did, and the
+          # way back to the tab in front is made
+          set rc [catch {eval execute 0 $editor \"[xschem get netlist_name fallback]\"} res opts]
           cd $save
+          if {$rc} { xschem new_schematic switch $old {} 0 ; return -options $opts $res }
         }
       } else {
         if {[info exists has_x]} {

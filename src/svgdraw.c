@@ -1535,7 +1535,14 @@ void svg_draw(void)
   }
   dbg(1, "svg_draw(): INT_LINE_W(lw)=%d\n",INT_LINE_W(xctx->lw));
   fprintf(fd, "</svg>\n");
-  fclose(fd);
+  {
+    /* issue 2158: the file is written: a line `Nothing was written` of a refused export before
+     * it is taken off the status line (export_wrote, src/action_registry.tcl). Only when the
+     * stream took every write and its close is good: a device that is full wrote nothing */
+    int wrote = !ferror(fd);
+    if(fclose(fd)) wrote = 0;
+    if(wrote) tcleval("if {[info procs ::export_wrote] ne {}} {export_wrote}");
+  }
   tclsetboolvar("draw_grid", old_grid);
   my_free(_ALLOC_ID_, &svg_colors);
   my_free(_ALLOC_ID_, &unused_layer);

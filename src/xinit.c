@@ -5391,6 +5391,10 @@ int Tcl_AppInit(Tcl_Interp *inter)
     * sync it so a show_pin_names on/off set in xschemrc is honored (png uses the draw() path). */
    pin_names_sync_cache();
    annot_show_sync_cache(); /* S7: same, for the annotation-class mask */
+   /* issue 2157: a print of the start line that writes nothing says its sentence on the
+    * terminal also with a window (export_refused, src/action_registry.tcl reads the mark):
+    * -q closes the window, and the Command window that holds the sentence, at once */
+   tclsetvar("export_start_line", "1");
    if(cli_opt_do_print==1) {
 
      xctx->xrect[0].x = 0;
@@ -5417,6 +5421,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
      tcleval("tkwait visibility .drw");
      svg_draw();
    }
+   tcleval("unset -nocomplain export_start_line"); /* issue 2157 */
  }
 
  if(cli_opt_do_simulation) {

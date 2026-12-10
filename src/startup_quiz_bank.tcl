@@ -7227,6 +7227,80 @@ startup_quiz::add simulate-no-terminal {
          && [P_has src/xschem.tcl {-label {Configure simulators and tools} -command {simconf}}]
          && [P_default terminal xterm]}
 }
+# Issue 2157.
+startup_quiz::add file-dialog-tilde-is-home {
+  type tf  kind shipped  topic {Image export}
+  q   {In the file dialog of File > Image export, the name ~/pics/x.png typed in the File
+       field and OK writes the picture in the folder pics of your home folder.}
+  ok  true
+  why {A ~ at the start of the typed name is your home folder, at the OK button as at Return
+       in the File field, and at every door that uses this dialog. Before, OK read it as a
+       folder called ~ under the folder in view, and the export said that this folder was
+       not there.}
+  proof {[P_body ::file_dialog_getresult {![catch {set typed [file normalize $typed]}] && [file isdirectory $typed]}]
+         && [P_proc ::file_dialog_ok_goes_in]
+         && [P_body ::file_dialog_entry_enter {if { [string index $p 0] eq {~} } { catch {set p [file normalize $p]} }}]}
+}
+startup_quiz::add export-name-with-a-brace-said {
+  type tf  kind myth  topic {Image export}
+  q   {File > Image export > PDF/PS Export writes its file under any name the folder takes,
+       a name with a single opening brace in it included.}
+  ok  false
+  why {A name with a brace that has no pair cannot be handed to the PDF and PostScript
+       writer. Nothing is written, and the export says so: 'Nothing was written: the name
+       ... holds a brace or a backslash that a PDF or PostScript export cannot write. Export
+       again and choose a name without them'. PNG Export takes such a name. A picture
+       exported onto a link into a folder that is not there says what the name is.}
+  proof {[P_proc ::export_name_braces] && [P_body ::export_refused {$folder && [export_name_braces $file]}]
+         && [P_body ::export_not_written {holds a brace or a backslash that a PDF or PostScript export cannot write}]
+         && [P_body ::export_not_written {is a link to $to, and the folder}]}
+}
+# Issue 2158.
+startup_quiz::add export-that-writes-takes-line-away {
+  type tf  kind shipped  topic {Image export}
+  q   {After an export that wrote nothing, the status line says 'Nothing was written ...
+       (export)'. The next export that writes its file takes that line away.}
+  ok  true
+  why {The line said that nothing was written over a file that was just written. An export
+       that writes now takes it down, in the tab whose line it is; a sentence of another
+       door that stands there stays, and so does the line of another tab.}
+  proof {[P_proc ::export_wrote] && [P_body ::export_wrote {Nothing was written: * (export)}]
+         && [P_has src/draw.c {if(wrote) tcleval("if {[info procs ::export_wrote] ne {}} {export_wrote}");}]
+         && [P_body ::convert_to_pdf {catch {export_wrote}   ;# issue 2158}]}
+}
+# Issue 2159.
+startup_quiz::add terminal-doors-no-terminal {
+  type mc  kind howto  topic {Simulate button}
+  q   {No terminal program is installed and you pick Simulation > Shell [simulation path].
+       What comes up?}
+  a   {{A box titled 'Shell [simulation path]: no terminal program' that names the program and the ways on}
+       {A box with no title: Can not execute 'xterm'}
+       {Nothing at all}}
+  ok  0
+  why {The doors that start the terminal program show the box of the Simulate button, each
+       in its own words: this entry, a tab's 'Open circuit dir. term.' and 'Open sim. dir.
+       term.', and Waves > External viewer where the viewer's command begins with $terminal.
+       The ways on: install the program, or name the one you have with 'set terminal' in
+       your xschemrc.}
+  proof {[P_body ::get_shell {simulate_no_terminal {$terminal} $terminal {Shell [simulation path]}}]
+         && [P_body ::waves {simulate_no_terminal $sim($tool,$def,cmd) $cmd {Waves > External viewer}}]
+         && [P_body ::tab_ctx_cmd {simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir}]
+         && [P_body ::simulate_no_terminal {-title "$door: no terminal program"}]}
+}
+# Issue 2160.
+startup_quiz::add working-folder-put-back {
+  type tf  kind myth  topic {Simulate button}
+  q   {A press of Simulate that fails to start its command can leave xschem working in the
+       netlist folder, so that a relative path typed afterwards starts from there.}
+  ok  false
+  why {Simulate, Waves > External viewer, Simulation > Shell [simulation path] and a tab's
+       two terminal entries go to their folder, start the command and come back. The folder
+       xschem works in is put back also when the start raises, as with a terminal setting
+       that names a variable that does not exist.}
+  proof {[P_body ::simulate {set rc [catch {eval execute $st $cmd} id opts]   ;# Start simulation process}]
+         && [P_body ::get_shell {set rc [catch {eval execute 0 $terminal} res opts]}]
+         && [P_body ::waves {if {$rc} { return -options $opts $id }}]}
+}
 # Issue 2062.
 startup_quiz::add setprop-count-not-taken {
   type tf  kind myth  topic {Scripts}

@@ -65,12 +65,17 @@ in place of the pick's or the typed line's own words; an export that wrote is lo
 - The short sentence is held on the status line until the pointer moves in the sheet, as every
   held line is: an export that worked right after the refused one does not take it down by
   itself.
+  Since issue 2158 an export that writes its file takes it down.
 - The name field of the file dialog does not take `~`: `~/pics/x.png` is read as a folder
   called `~` under the folder xschem was started in, and the export says that this folder is
   not there. Older; type the whole path.
+  Since issue 2157 the `OK` button takes `~` as the home folder, as Return in the field did.
 - On the start line (`xschem --pdf --plotfile <file>`, `--png`, `--svg`) a plot file in a
   folder that is not there still ends with exit 0 and no message: the look is not loaded yet
   when that print is made (measured before and after).
+  Measured again for issue 2157: on a terminal the sentence was printed; the trial's output
+  went to a file, and xschem then sends all its output to nowhere. Since issue 2157 the print
+  with a window says it on the terminal too; the exit code is still 0.
 - A PDF or PostScript export onto a file that is there, in a folder that cannot be written,
   is refused and said; before, it wrote nothing without a word. A PNG export onto such a file
   writes it, as before. A PNG export onto a file that cannot be written says so (before:
@@ -82,14 +87,15 @@ in place of the pick's or the typed line's own words; an export that wrote is lo
   target is not there; a PDF or PostScript export whose name holds a brace (`a{b.pdf`), in a
   folder that is there; and a PDF or PostScript export onto a link puts a file in the link's
   place, the link's target as it was (a PNG export writes through the link).
+  Since issue 2157 the first two say their sentence; the third is as it was.
 - A folder that goes away between the look and the write still writes nothing without a word.
 - Not looked at: a disk that is full (the folder is there and can be written).
 
 ## Open (the user's to decide)
 
 1. The held short sentence after an export that then worked: take it down at the next export
-   that writes (it is the status line's rule for every held line, not only this one).
-2. The file dialog's name field and `~`.
+   that writes (it is the status line's rule for every held line, not only this one). Built: issue 2158.
+2. The file dialog's name field and `~`. Built: issue 2157.
 3. The session log's comment for a refused `SVG Export` and for the Selection entries too.
 
 ## Suite

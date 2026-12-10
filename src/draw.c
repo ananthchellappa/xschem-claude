@@ -125,6 +125,7 @@ void print_image()
   char cmd[PATH_MAX+100];
   #endif
   int save, save_draw_grid, save_draw_window;
+  int wrote = 0; /* issue 2158: the picture's file was written */
   static char lastdir[PATH_MAX] = "";
   const char *r;
 
@@ -180,9 +181,9 @@ void print_image()
     #endif
 
     if(xctx->plotfile[0])
-      cairo_surface_write_to_png(png_sfc, xctx->plotfile);
+      wrote = (cairo_surface_write_to_png(png_sfc, xctx->plotfile) == CAIRO_STATUS_SUCCESS);
     else
-      cairo_surface_write_to_png(png_sfc, "plot.png");
+      wrote = (cairo_surface_write_to_png(png_sfc, "plot.png") == CAIRO_STATUS_SUCCESS);
 
     cairo_surface_destroy(png_sfc);
   }
@@ -209,6 +210,10 @@ void print_image()
   xctx->draw_pixmap=1;
   xctx->draw_window=save_draw_window;
   xctx->do_copy_area=save;
+  /* issue 2158: an export that wrote its file takes the line `Nothing was written` of a
+   * refused export before it off the status line (export_wrote, src/action_registry.tcl).
+   * Asked where the write itself answers (the cairo writer). */
+  if(wrote) tcleval("if {[info procs ::export_wrote] ne {}} {export_wrote}");
 }
 
 #if defined(__unix__) && HAS_CAIRO==1
