@@ -895,6 +895,10 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
   int integ_is_op = 1;  /* an Integrated Noise plot answers "op" in this pass */
   int integ_held = 0;   /* this pass met one and held it back */
   int taken = 0;        /* this pass took a plot */
+  /* issue 2146 -- which plot answers "noise". The rule is written above the
+   * `integrated noise` arm below, under the one of issue 1657. */
+  int noise_asked = 0;    /* the caller ASKED for "noise": `type` as given on entry */
+  int integ_is_noise = 1; /* an Integrated Noise plot answers "noise" wherever it stands in this pass */
   /* the caller named NO type. Remembered here, on entry, because `type` is
    * overwritten below by the first plot the file holds. */
   int untyped = (type == NULL || !type[0]);
@@ -926,6 +930,10 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
     op_asked = 1;
     integ_is_op = 0;
   }
+  if(type && !strcmp(type, "noise")) {
+    noise_asked = 1;
+    integ_is_noise = 0;
+  }
   hdr_case_mode_on_entry = raw->hdr_case_mode;
   startpos = xftell(fd);
   read_dataset_pass:
@@ -944,6 +952,11 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
         my_strdup(_ALLOC_ID_, &raw->sim_type, sim_type);
         done_header = 1;
         dbg(dbglev, "read_dataset(): read binary block, nvars=%d npoints=%d\n", nvars, npoints);
+        if((double)nvars * (double)npoints > (double)INT_MAX) { /* issue 2146: see the `No. Variables:` arm */
+          dbg(0, "read_dataset(): WARNING (block of %d x %d values): malformed raw file, aborting\n", nvars, npoints);
+          exit_status = 0;
+          goto read_dataset_refused;
+        }
         if(!read_raw_data_block(0, fd, raw, ac)) {
           /* issue 0213: a malformed ascii `Values:` block is a read FAILURE.
            * Leave exit_status as it is (same rule as the nvars mismatch below):
@@ -974,6 +987,11 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
         my_strdup(_ALLOC_ID_, &raw->sim_type, sim_type);
         done_header = 1;
         dbg(dbglev, "read_dataset(): read binary block, nvars=%d npoints=%d\n", nvars, npoints);
+        if((double)nvars * (double)npoints > (double)INT_MAX) { /* issue 2146: see the `No. Variables:` arm */
+          dbg(0, "read_dataset(): WARNING (block of %d x %d values): malformed raw file, aborting\n", nvars, npoints);
+          exit_status = 0;
+          goto read_dataset_refused;
+        }
         if(!read_raw_data_block(1, fd, raw, ac)) {
           /* same as the ascii case above. The binary reader itself is bounded by
            * rawvars and still only warns on a short fread, so this fires only on
@@ -987,6 +1005,17 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
         if(totals_now && !strcmp(sim_type, "op")) raw->totals_as_op = 1; /* issue 1657 */
       } else {
         dbg(dbglev, "read_dataset(): skip binary block, nvars=%d npoints=%d\n", nvars, npoints);
+        /* issue 2146: the two counts are checked where they are read (below),
+         * so neither is negative here; a product that the seek's arithmetic
+         * cannot hold is a header that lies and refuses the read (what this
+         * read took is given back; the tables loaded before it stay, as they
+         * did when the seek went astray). The block is stepped over forwards,
+         * never backwards; a count of 0 steps over nothing, as it always did. */
+        if((double)nvars * (double)npoints > (double)INT_MAX) {
+          dbg(0, "read_dataset(): WARNING (block of %d x %d values): malformed raw file, aborting\n", nvars, npoints);
+          exit_status = 0;
+          goto read_dataset_refused;
+        }
         xfseek(fd, nvars * npoints * sizeof(double), SEEK_CUR); /* skip binary block */
       }
       sim_type = NULL; /* ready for next header */
@@ -1083,10 +1112,9 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
      *  - a read that names no type (`type` NULL on entry) takes the first plot
      *    of the file and every later one of that plot's type, this one
      *    included, in every order;
-     *  - a read asking for "noise" takes this plot and the spectral density
-     *    curves alike, first in file order (which of the two a noise read
-     *    should be given is an open ruling recorded above the `noise` entry of
-     *    ASE-L's analysis registry in src/ase.tcl, and is not decided here);
+     *  - a read asking for "noise" was left as it was by issue 1657 (this
+     *    plot and the spectral density curves alike, first in file order) and
+     *    has had a rule of its own since issue 2146: see below;
      *  - a file that holds no operating point, and no plot named after the
      *    type (above), still answers "op" with the totals;
      *  - the multi-point promotion of "op" to "dc", the casemode rules, issue
@@ -1115,11 +1143,77 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
      * rows; op_trb there is the same refusal on a file that holds no totals,
      * where nothing moved.
      *
-     * Fenced by band M of tests/headless/test_raw_ascii_point_bounds.tcl. */
+     * Fenced by band M of tests/headless/test_raw_ascii_point_bounds.tcl.
+     *
+     * ISSUE 2146 -- WHICH PLOT ANSWERS "noise".
+     *
+     * A read asking for "noise" used to be given this plot and the spectral
+     * density curves alike, first in file order, and the second of the two was
+     * dropped at the variable-count mismatch. A deck that writes the plot the
+     * analysis leaves current and then steps back -- ASE-L's does -- writes
+     * the totals FIRST, so such a read was handed one point of totals and no
+     * spectrum: the Waveform Viewer said the file holds one point and drew
+     * nothing.
+     *
+     * THE RULE. For a caller that ASKED for "noise" (`noise_asked`: the type
+     * argument as given on entry), a totals plot that stands before the first
+     * plot the pass takes is held back (`integ_held`) and its block is skipped
+     * like that of a plot of another type; the spectral density curves behind
+     * it are then the first plot taken. In such a file -- one whose totals
+     * stand before its spectra -- every later totals plot is held back too,
+     * so a file that holds several noise runs gives the spectra of each as a
+     * dataset of its own, as it gives the sweeps of several AC or transient
+     * runs. A pass that reaches the end of the file having taken nothing and
+     * held totals back is run again from where it began with this arm
+     * answering as it always did (the block after the loop), so a file that
+     * holds totals and no spectrum still answers "noise" with the totals.
+     *
+     * WHAT IS LEFT AS IT WAS, on purpose:
+     *  - a file whose curves stand FIRST: once the pass has taken a plot
+     *    (`taken`) with no totals held back, this arm answers as it always
+     *    did, to the last consequence. The totals behind the curves meet the
+     *    mismatch rule and END the read there (or, with as many variables as
+     *    the curves, are appended as a further dataset); a second run of such
+     *    a file is not read and a header that stands behind those totals is
+     *    not met;
+     *  - a read that names no type: `noise_asked` is 0 for it even when the
+     *    file's first plot makes its type "noise";
+     *  - a read asking for any other type, and every rule of issue 1657.
+     *
+     * CONSEQUENCES, stated rather than hidden (each is issue 1657's, met by a
+     * noise read of a totals-first file now):
+     *  - the read goes on behind the spectra, so every later header of the
+     *    file is met. A header line that cannot be read (`No. Points:` holding
+     *    no number, or a count that lies: see the `No. Variables:` arm), in
+     *    the spectrum's own header or in a later plot, used to stand behind
+     *    the mismatch and was never met: the totals answered. It is met now,
+     *    the file is refused and every loaded database is cleared, as a read
+     *    of that spectrum alone always did. A `casemode` line inside the held
+     *    totals' header belongs to a plot that is not taken and is not
+     *    recorded;
+     *  - the held totals' own counts size the step over their block: a count
+     *    that lies there (negative, or a product the seek cannot hold) is
+     *    refused where it is read or at the step, never followed backwards;
+     *  - a plot whose whole name is the word `noise` (the plot-name arm below)
+     *    is taken where the totals standing before it used to answer;
+     *  - totals whose ascii block is damaged used to refuse the read; they are
+     *    stepped over now and the spectrum behind them is read. An ascii block
+     *    with CRLF line ends cannot be stepped over (issue 0300): the pass
+     *    takes nothing and the totals answer, as before;
+     *  - a spectrum whose block is cut short used to stand behind the totals'
+     *    answer; it is read now as a spectrum that stands first always was:
+     *    an ascii block is refused, a binary block is read at its header's
+     *    count with the points that are not in the file made up (issue 0299,
+     *    which is the user's to rule and is not touched here).
+     *
+     * Fenced by the noise cells of band M (kind `spectra`) of
+     * tests/headless/test_raw_ascii_point_bounds.tcl and by
+     * tests/headless/test_raw_noise_read_2146.tcl. */
     else if(!strncmp(line, "Plotname:", 9) && strstr(lowerline, "integrated noise")) {
       if(!type) type = "op";
       else if(!strcmp(type, "noise")) {
-        sim_type = "noise";
+        if(integ_is_noise || (taken && !integ_held)) sim_type = "noise";
+        else integ_held = 1; /* issue 2146: the totals of a file whose totals stand before its spectra */
       }
       if(!strcmp(type, "op")) {
         if(integ_is_op) {
@@ -1207,6 +1301,7 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
     else if(!strncmp(line, "No. of Data Rows :", 18)) {
       /* array of number of points of datasets (they are of varialbe length) */
       n = sscanf(line, "No. of Data Rows : %d", &npoints);
+      if(n >= 1 && npoints < 0) n = 0; /* issue 2146: a count that lies is a count that cannot be read */
       if(n < 1) {
         dbg(0, "read_dataset(): WARNING (No. of Data Rows): malformed raw file, aborting, line:\n%s\n", line);
         extra_rawfile(3, NULL, NULL, -1.0, -1.0);
@@ -1228,6 +1323,33 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
       int multiplier = 1;
       n = sscanf(line, "No. Variables: %d", &nvars);
       dbg(dbglev, "read_dataset(): nvars=%d\n", nvars);
+      /* ISSUE 2146 -- A COUNT THAT LIES. The counts of a header size a buffer
+       * (a plot that is taken) or a seek (a plot that is stepped over: one of
+       * another type, or the totals that issues 1657 and 2146 hold back). A
+       * NEGATIVE count of variables or of points (the two lines below), and
+       * a count of variables beyond what the four columns of a complex
+       * variable can index, used to end in a seek BACKWARDS that read the
+       * same header for ever, in a dead process, or in a table of -5 points.
+       * They are refused here as a line that holds no number is, for a plot
+       * that is taken and for one that is stepped over.
+       *
+       * A count of 0 is no such lie. 0 points: the plot is a dataset of no
+       * points (a simulator writes that count for a run that was stopped),
+       * or is stepped over. 0 variables in a plot that is stepped over:
+       * stepped over, as it always was. 0 variables in a plot that is TAKEN
+       * used to be refused at its block when the plot was as empty as its
+       * count, and to kill the process when variable lines stood behind the
+       * count: it is refused below, once the mismatch rule had its say, and
+       * the tables that were loaded stay, as they did.
+       *
+       * A PRODUCT of the two counts that the reader's own arithmetic cannot
+       * hold (more values than INT_MAX) refuses where it is used: at the
+       * step over a binary block and before a block that is taken. A count
+       * that is only too large for the file, and fits, is left as it was. */
+      if(n >= 1 && (nvars < 0 || nvars > INT_MAX / 4)) {
+        n = 0;
+        nvars = 0;
+      }
 
       if(ac) {
         nvars <<= 1;
@@ -1247,6 +1369,11 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
         exit_status = 0;
         goto read_dataset_done;
       }
+      if(sim_type && nvars < 1) { /* issue 2146: a taken plot of no variables (the comment above) */
+        dbg(0, "read_dataset(): WARNING (No. Variables: 0 in the plot asked for): malformed raw file, aborting\n");
+        exit_status = 0;
+        goto read_dataset_refused;
+      }
       if(sim_type) {
         raw->nvars = nvars;
         if(ac) raw->nvars <<= 1; /* we store mag, phase, real and imag from raw real and imag */
@@ -1254,6 +1381,7 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
     }
     else if(!done_points && !strncmp(line, "No. Points:", 11)) {
       n = sscanf(line, "No. Points: %d", &npoints);
+      if(n >= 1 && npoints < 0) n = 0; /* issue 2146: a count that lies is a count that cannot be read */
       if(n < 1) {
         dbg(0, "read_dataset(): WARNING (No. Points): malformed raw file, aborting, line:\n%s\n", line);
         extra_rawfile(3, NULL, NULL, -1.0, -1.0);
@@ -1386,11 +1514,11 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
     my_free(_ALLOC_ID_, &line);
   } /*  while((line = my_fgets(fd, NULL))  */
 
-  /* ISSUE 1657, THE SECOND PASS (the rule is above the `integrated noise` arm).
-   * The caller asked for "op", the pass ran to the end of the file, took no
-   * plot and held an Integrated Noise plot back: the totals are this file's
-   * answer, as they always were. Run the pass again from where it began, with
-   * that arm answering.
+  /* ISSUES 1657 AND 2146, THE SECOND PASS (the rules are above the `integrated
+   * noise` arm). The caller asked for "op" or for "noise", the pass ran to
+   * the end of the file, took no plot and held an Integrated Noise plot back:
+   * the totals are this file's answer, as they always were. Run the pass
+   * again from where it began, with that arm answering.
    *
    * WHAT THE FIRST PASS LEFT BEHIND, and why nothing read has to be thrown
    * away. A pass that took no plot never had `sim_type` set, and every write to
@@ -1408,9 +1536,12 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
    * never gets here; one that stopped at a malformed block had taken a plot.
    * If the stream cannot be put back the read ends as a read that found
    * nothing ends. */
-  if(op_asked && !integ_is_op && integ_held && !taken && !xfseek(fd, startpos, SEEK_SET)) {
-    dbg(dbglev, "read_dataset(): no operating point in the file: the integrated noise plot answers op\n");
+  if(((op_asked && !integ_is_op) || (noise_asked && !integ_is_noise)) &&
+     integ_held && !taken && !xfseek(fd, startpos, SEEK_SET)) {
+    dbg(dbglev, "read_dataset(): no %s in the file: the integrated noise plot answers %s\n",
+        op_asked ? "operating point" : "noise spectrum", op_asked ? "op" : "noise");
     integ_is_op = 1;
+    integ_is_noise = 1;
     integ_held = 0;
     variables = 0;
     done_points = 0;
@@ -1427,6 +1558,9 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
     goto read_dataset_pass;
   }
 
+  /* issue 2146: a count that lies where it is used ends the read here: what
+   * the read took is freed below, and no second pass is made */
+  read_dataset_refused:
   /* no analysis was found: delete */
   if(exit_status != 1) {
     free_rawfile(rawptr, 0, no_warning);

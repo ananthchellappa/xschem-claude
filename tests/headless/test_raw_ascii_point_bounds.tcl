@@ -42,7 +42,9 @@
 #       `op` beside `Operating Point`; a caller that asked for `op` is given
 #       the operating point, and the noise totals only when the read took no
 #       other plot (no operating point, and no plot named `op`: the `named`
-#       cells). Hand-written files in both block forms.
+#       cells). Hand-written files in both block forms. Issue 2146: a caller
+#       that asked for `noise` is given the spectra standing behind the totals
+#       (the `spectra` cells).
 #
 # NOT covered here, on purpose: skip_raw_ascii_points(), the sibling that walks
 # past a dataset xschem did not ask for. It has the same two weaknesses this
@@ -621,7 +623,8 @@ eqcheck L16-recovers [load1 $tmp/good.raw] 1
 #      answers only when the read took no other plot as `op` -- which, for
 #      every plot name a simulator writes, is "the file holds no `Operating
 #      Point` plot". A read that names no type, and a read asking for any other
-#      type, answer what they answered before.
+#      type, answered what they answered before; a read asking for `noise` has
+#      had a rule of its own since issue 2146 (the `spectra` cells, below).
 #
 #      HOW THE EXPECTED ANSWERS WERE MADE, because a leg that only repeats the
 #      binary under test proves nothing. m_want's `same` cells are the answers
@@ -662,6 +665,26 @@ eqcheck L16-recovers [load1 $tmp/good.raw] 1
 #      of that operating point alone always did. Hand-made files only; this is
 #      the consequence written above the `integrated noise` arm of
 #      read_dataset(), pinned as built.
+#
+#      ISSUE 2146 -- WHICH PLOT ANSWERS `noise` (the `spectra` cells). A read
+#      asking for `noise` used to be given the totals and the spectral density
+#      curves alike, first in file order. In a file whose totals stand before
+#      its spectra the totals are held back now, and answer only when the read
+#      took no plot at all; in a file whose curves stand first the reader's arm
+#      answers as it always did. Each `spectra` cell holds the answer the binary WITHOUT
+#      that rule gave a read asking `noise` for the SAME file with its
+#      `Integrated Noise` plots taken out (measured on that binary, not read
+#      off the one that carries the rule). The cells it leaves `same`: a file
+#      whose curves stand first (nsd_in, nsd_in_op), totals and no spectrum
+#      (in, in_pno, whose other plot is named `op`; ins, whose totals are a
+#      value short), no noise plot at all (op), and the files refused for a
+#      header line that cannot be read, in the totals themselves (op_inb) or in
+#      a plot of a file that holds no spectrum (op_trb, in_opb). op_in_nsb is
+#      the consequence written over
+#      the reader's arm: the damaged `No. Points:` line of its spectrum stood
+#      behind the variable-count mismatch and was never met; it is met now and
+#      the file is refused. The rule's own suite is
+#      tests/headless/test_raw_noise_read_2146.tcl.
 #
 #      The fixtures are built by procs so that a measurement script can lift
 #      them out of this file by name and write the very same bytes.
@@ -820,17 +843,17 @@ proc m_ans {f asked} {
 proc m_want {} {
   return {
     in_nsd_op      op    rule {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    in_nsd_op      noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    in_nsd_op      noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     in_nsd_op      -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     in_nsd_op      tran  same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_op      dc    same {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsd      op    same {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    op_in_nsd      noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    op_in_nsd      noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     op_in_nsd      -     same {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
     op_in_nsd      tran  same {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsd      dc    same {refused(0) left=<ERR:No raw file loaded>}
     tr_in_nsd_op   op    rule {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    tr_in_nsd_op   noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    tr_in_nsd_op   noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     tr_in_nsd_op   -     same {tran ds=1 pts=2 cm=unknown names=<time v(in) v(out) i(v1)> values=<0 0.5 | 3 3.5 | 2.25 2.5 | -0.75 -0.875>}
     tr_in_nsd_op   tran  same {tran ds=1 pts=2 cm=unknown names=<time v(in) v(out) i(v1)> values=<0 0.5 | 3 3.5 | 2.25 2.5 | -0.75 -0.875>}
     tr_in_nsd_op   dc    same {refused(0) left=<ERR:No raw file loaded>}
@@ -840,7 +863,7 @@ proc m_want {} {
     nsd_in_op      tran  same {refused(0) left=<ERR:No raw file loaded>}
     nsd_in_op      dc    same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd         op    same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
-    in_nsd         noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    in_nsd         noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     in_nsd         -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     in_nsd         tran  same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd         dc    same {refused(0) left=<ERR:No raw file loaded>}
@@ -860,52 +883,52 @@ proc m_want {} {
     in             tran  same {refused(0) left=<ERR:No raw file loaded>}
     in             dc    same {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsd_op2  op    rule {op ds=2 pts=2 cm=unknown names=<v(in) v(out) i(v1)> values=<1 2 | 0.75 1.5 | -0.25 -0.5>}
-    op_in_nsd_op2  noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    op_in_nsd_op2  noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     op_in_nsd_op2  -     same {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
     op_in_nsd_op2  tran  same {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsd_op2  dc    same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_op_op2  op    rule {op ds=2 pts=2 cm=unknown names=<v(in) v(out) i(v1)> values=<1 2 | 0.75 1.5 | -0.25 -0.5>}
-    in_nsd_op_op2  noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    in_nsd_op_op2  noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     in_nsd_op_op2  -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     in_nsd_op_op2  tran  same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_op_op2  dc    same {refused(0) left=<ERR:No raw file loaded>}
     in_op_nsd_op2  op    rule {op ds=2 pts=2 cm=unknown names=<v(in) v(out) i(v1)> values=<1 2 | 0.75 1.5 | -0.25 -0.5>}
-    in_op_nsd_op2  noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    in_op_nsd_op2  noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     in_op_nsd_op2  -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     in_op_nsd_op2  tran  same {refused(0) left=<ERR:No raw file loaded>}
     in_op_nsd_op2  dc    same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_opm     op    rule {dc ds=1 pts=3 cm=unknown names=<v(in) v(out) i(v1)> values=<0.5 1 1.5 | 0.375 0.75 1.125 | -0.125 -0.25 -0.375>}
-    in_nsd_opm     noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    in_nsd_opm     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     in_nsd_opm     -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     in_nsd_opm     tran  same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_opm     dc    same {refused(0) left=<ERR:No raw file loaded>}
     opm_in_nsd     op    same {dc ds=1 pts=3 cm=unknown names=<v(in) v(out) i(v1)> values=<0.5 1 1.5 | 0.375 0.75 1.125 | -0.125 -0.25 -0.375>}
-    opm_in_nsd     noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    opm_in_nsd     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     opm_in_nsd     -     same {dc ds=1 pts=3 cm=unknown names=<v(in) v(out) i(v1)> values=<0.5 1 1.5 | 0.375 0.75 1.125 | -0.125 -0.25 -0.375>}
     opm_in_nsd     tran  same {refused(0) left=<ERR:No raw file loaded>}
     opm_in_nsd     dc    same {refused(0) left=<ERR:No raw file loaded>}
     cm_in_nsd      op    same {op ds=1 pts=1 cm=distinguish names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
-    cm_in_nsd      noise same {noise ds=1 pts=1 cm=distinguish names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    cm_in_nsd      noise spectra {noise ds=1 pts=3 cm=distinguish names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     cm_in_nsd      -     same {op ds=1 pts=1 cm=distinguish names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     cm_in_nsd      tran  same {refused(0) left=<ERR:No raw file loaded>}
     cm_in_nsd      dc    same {refused(0) left=<ERR:No raw file loaded>}
     cm_inc_nsd     op    same {op ds=1 pts=1 cm=distinguish names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
-    cm_inc_nsd     noise same {noise ds=1 pts=1 cm=distinguish names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    cm_inc_nsd     noise spectra {noise ds=1 pts=3 cm=distinguish names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     cm_inc_nsd     -     same {op ds=1 pts=1 cm=distinguish names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     cm_inc_nsd     tran  same {refused(0) left=<ERR:No raw file loaded>}
     cm_inc_nsd     dc    same {refused(0) left=<ERR:No raw file loaded>}
     inc_nsd        op    same {op ds=1 pts=1 cm=preserve names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
-    inc_nsd        noise same {noise ds=1 pts=1 cm=preserve names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    inc_nsd        noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     inc_nsd        -     same {op ds=1 pts=1 cm=preserve names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     inc_nsd        tran  same {refused(0) left=<ERR:No raw file loaded>}
     inc_nsd        dc    same {refused(0) left=<ERR:No raw file loaded>}
     inc_nsd_op     op    rule {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    inc_nsd_op     noise same {noise ds=1 pts=1 cm=preserve names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    inc_nsd_op     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     inc_nsd_op     -     same {op ds=1 pts=1 cm=preserve names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     inc_nsd_op     tran  same {refused(0) left=<ERR:No raw file loaded>}
     inc_nsd_op     dc    same {refused(0) left=<ERR:No raw file loaded>}
     ins_nsd        op    same {refused(0) left=<ERR:No raw file loaded>}
-    ins_nsd        noise same {refused(0) left=<ERR:No raw file loaded>}
+    ins_nsd        noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     ins_nsd        -     same {refused(0) left=<ERR:No raw file loaded>}
     ins_nsd        tran  same {refused(0) left=<ERR:No raw file loaded>}
     ins_nsd        dc    same {refused(0) left=<ERR:No raw file loaded>}
@@ -915,27 +938,27 @@ proc m_want {} {
     ins            tran  same {refused(0) left=<ERR:No raw file loaded>}
     ins            dc    same {refused(0) left=<ERR:No raw file loaded>}
     ins_nsd_op     op    rule {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    ins_nsd_op     noise same {refused(0) left=<ERR:No raw file loaded>}
+    ins_nsd_op     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     ins_nsd_op     -     same {refused(0) left=<ERR:No raw file loaded>}
     ins_nsd_op     tran  same {refused(0) left=<ERR:No raw file loaded>}
     ins_nsd_op     dc    same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_ops     op    rule {refused(0) left=<ERR:No raw file loaded>}
-    in_nsd_ops     noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    in_nsd_ops     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     in_nsd_ops     -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     in_nsd_ops     tran  same {refused(0) left=<ERR:No raw file loaded>}
     in_nsd_ops     dc    same {refused(0) left=<ERR:No raw file loaded>}
     inq_nsq_op     op    rule {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    inq_nsq_op     noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    inq_nsq_op     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     inq_nsq_op     -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     inq_nsq_op     tran  same {refused(0) left=<ERR:No raw file loaded>}
     inq_nsq_op     dc    same {refused(0) left=<ERR:No raw file loaded>}
     op_inq_nsq     op    same {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
-    op_inq_nsq     noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    op_inq_nsq     noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     op_inq_nsq     -     same {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
     op_inq_nsq     tran  same {refused(0) left=<ERR:No raw file loaded>}
     op_inq_nsq     dc    same {refused(0) left=<ERR:No raw file loaded>}
     inq_nsq        op    same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
-    inq_nsq        noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    inq_nsq        noise spectra {noise ds=1 pts=3 cm=unknown names=<frequency v(onoise_spectrum) v(inoise_spectrum)> values=<1000 10000 100000 | 0.5 0.25 0.125 | 0.0625 0.03125 0.0078125>}
     inq_nsq        -     same {op ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
     inq_nsq        tran  same {refused(0) left=<ERR:No raw file loaded>}
     inq_nsq        dc    same {refused(0) left=<ERR:No raw file loaded>}
@@ -955,7 +978,7 @@ proc m_want {} {
     op_inb         tran  same {refused(0) left=<ERR:No raw file loaded>}
     op_inb         dc    same {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsb      op    rule {refused(0) left=<ERR:No raw file loaded>}
-    op_in_nsb      noise same {noise ds=1 pts=1 cm=unknown names=<v(onoise_total) v(inoise_total)> values=<0.015625 | 0.03125>}
+    op_in_nsb      noise spectra {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsb      -     same {op ds=1 pts=1 cm=unknown names=<v(in) v(out) i(v1)> values=<1 | 0.75 | -0.25>}
     op_in_nsb      tran  same {refused(0) left=<ERR:No raw file loaded>}
     op_in_nsb      dc    same {refused(0) left=<ERR:No raw file loaded>}

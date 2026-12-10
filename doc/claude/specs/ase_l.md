@@ -685,8 +685,10 @@ lists the node voltages, the annotation publishes them and an Outputs row
 rule (issue 1657) the totals won by standing first: no node voltage was
 annotated and such a row could not be evaluated. What the rule leaves alone: a
 read that names no type takes the type of the file's first plot, and a read
-asking for `noise` is given whichever noise plot stands first, which in this
-deck's files is the totals and not the spectrum. Band M of
+asking for `noise` was given whichever noise plot stands first, which in this
+deck's files is the totals and not the spectrum (since issue 2146 such a read
+is given the spectrum, and the totals only where the file holds no spectrum:
+`tests/headless/test_raw_noise_read_2146.tcl`). Band M of
 `tests/headless/test_raw_ascii_point_bounds.tcl`. **Where the totals are still
 what such a caller is shown**, each case measured and each in issue 1657's
 list: a results file whose blocks are ascii with CRLF line ends and whose totals

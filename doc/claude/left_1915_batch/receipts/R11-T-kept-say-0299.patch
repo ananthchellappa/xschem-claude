@@ -1,0 +1,167 @@
+--- src/save.c
++++ src/save.c
+@@ -654,11 +654,54 @@
+  * block that does not deliver rawvars values per point is a read FAILURE, not a
+  * warning, so no half populated dataset is reported as success.
+  */
++/* issue 2146 -- A BLOCK THAT ENDS BEFORE ITS COUNT (a run stopped while it
++ * wrote, a file cut, a count in a header that is larger than the data).
++ *
++ * The binary reader used to keep the header's count whatever the file held:
++ * a point that fread() could not fill was stored with what the buffer held
++ * (zeros, or the point before it), so a file cut inside a sweep read as a
++ * sweep of full length whose tail goes flat, with a warning on stderr for
++ * each made-up point and nothing a designer sees. Now, for EVERY analysis: the
++ * points that are whole in the file are kept, the rest are not made up, the
++ * dataset's count is the count kept, and raw_read() says ONE sentence with
++ * the file's name (raw_short_want, raw_short_have: the first short block of
++ * the read in hand; read_dataset() clears them on entry). A block with no
++ * whole point is a dataset of no points, as a header that counts 0 is.
++ *
++ * raw_bytes_left() is how much of the file stands behind the read position
++ * (asked of the file, no seek), or -1 where that cannot be asked: there the
++ * short fread() itself ends the block, and only the bound on the allocation
++ * below is lost. An ascii block is not changed: a short ascii point refuses
++ * the read (issue 0213).
++ *
++ * NOT cured: a count that is only too LARGE in a file that goes on behind the
++ * block (other plots): the bytes of what follows are read as points up to the
++ * end of the file, as they always were; the sentence then counts them. */
++static int raw_short_want = 0; /* the header's count of the first block that ended early */
++static int raw_short_have = 0; /* the whole points kept of it */
++
++static double raw_bytes_left(FILE *fd)
++{
++  #ifdef __unix__
++  struct stat st;
++  long pos = xftell(fd);
++  if(pos < 0 || fstat(fileno(fd), &st) || !S_ISREG(st.st_mode)) return -1.0;
++  return (double)st.st_size - (double)pos;
++  #else
++  (void)fd;
++  return -1.0;
++  #endif
++}
++
+ static int read_raw_data_block(int binary, FILE *fd, Raw *raw, int ac)
+ {
+   int i, p, v;
+   double *tmp;
+   int offset = 0;
++  int want;           /* issue 2146: the header's count for this block */
++  int cut = 0;        /* issue 2146: the binary block ended before that count */
++  int whole = 0;      /* issue 2146: the whole points of a block that did */
++  double left;        /* issue 2146: bytes of the file behind the block's first byte, or -1 */
+   #ifdef __unix__
+     long filepos;
+   #else
+@@ -680,6 +723,21 @@
+     dbg(0, "read_raw_data_block(): no variables in data block\n");
+     return 0;
+   }
++  /* issue 2146: what the file can still hold bounds what is asked of it, so
++   * that a count that lies cannot size the buffers: a binary point is
++   * rawvars doubles, an ascii point at least one byte. A binary block that is
++   * shorter than its count is cut to its whole points here; where the size
++   * cannot be asked the short fread() below does the same. */
++  want = raw->npoints[raw->datasets];
++  left = raw_bytes_left(fd);
++  if(left >= 0.0 && want > 0) {
++    double room = binary ? floor(left / ((double)rawvars * sizeof(double))) : left;
++    if(binary && room < (double)want) {
++      cut = 1;
++      whole = (int)room;
++      raw->npoints[raw->datasets] = whole;
++    }
++  }
+   /* read buffer */
+   tmp = my_calloc(_ALLOC_ID_, rawvars, (sizeof(double) ));
+ 
+@@ -692,7 +750,8 @@
+     for(p = 0; p < raw->npoints[raw->datasets]; p++) {
+       if(binary) {
+         if(fread(tmp, sizeof(double), rawvars, fd) != rawvars) {
+-           dbg(0, "Warning: binary block is not of correct size\n");
++           cut = 1; /* issue 2146: the block ends here: this point is not whole */
++           break;
+         }
+       } else {
+         if(read_raw_ascii_point(ac, tmp, rawvars, fd) != rawvars) {
+@@ -719,16 +778,23 @@
+   }
+   /* allocate storage for binary block, add one data column for custom data plots */
+   if(!raw->values) raw->values = my_calloc(_ALLOC_ID_, raw->nvars + 1, sizeof(SPICE_DATA *));
+-  for(p = 0 ; p <= raw->nvars; p++) {
+-    my_realloc(_ALLOC_ID_,
+-       &raw->values[p], (offset + npoints) * sizeof(SPICE_DATA));
++  {
++    /* issue 2146: an ascii block cannot hold more points than it has bytes */
++    int room = npoints;
++    if(!binary && left >= 0.0 && (double)room > left) room = (int)left;
++    for(p = 0 ; p <= raw->nvars; p++) {
++      my_realloc(_ALLOC_ID_,
++         &raw->values[p], (offset + room) * sizeof(SPICE_DATA));
++    }
+   }
+   /* read binary block */
+   p = 0;
+   for(i = 0; i < raw->npoints[raw->datasets]; i++) {
+     if(binary) {
+       if(fread(tmp, sizeof(double), rawvars, fd) != rawvars) {
+-        dbg(0, "Warning: binary block is not of correct size\n");
++        cut = 1; /* issue 2146: the block ends here: this point is not whole */
++        whole = i;
++        break;
+       }
+     } else {
+       if(read_raw_ascii_point(ac, tmp, rawvars, fd) != rawvars) {
+@@ -770,6 +836,16 @@
+   }
+   /* if sweeep1 and sweep2 are given less points are read */
+   if(res) raw->npoints[raw->datasets] = npoints;
++  /* issue 2146: a binary block that ended early holds the points stored, and
++   * the first such block of a read is what raw_read() names */
++  if(res && cut) {
++    raw->npoints[raw->datasets] = p;
++    dbg(1, "read_raw_data_block(): the binary block ends before its count: %d of %d points\n", whole, want);
++    if(!raw_short_want) {
++      raw_short_want = want;
++      raw_short_have = whole;
++    }
++  }
+   my_free(_ALLOC_ID_, &tmp);
+   return res;
+ }
+@@ -936,6 +1012,7 @@
+   }
+   hdr_case_mode_on_entry = raw->hdr_case_mode;
+   startpos = xftell(fd);
++  raw_short_want = raw_short_have = 0; /* issue 2146: see read_raw_data_block() */
+   read_dataset_pass:
+   while((line = my_fgets(fd, NULL))) {
+     my_strdup2(_ALLOC_ID_, &lowerline, line);
+@@ -1876,6 +1953,24 @@
+       dbg(0, "Raw file data read: %s\n", f);
+       dbg(0, "points=%d, vars=%d, datasets=%d sim_type=%s\n",
+              raw->allpoints, raw->nvars, raw->datasets, raw->sim_type ? raw->sim_type : "<NULL>");
++      /* issue 2146: a binary block of this file ended before its count (see
++       * read_raw_data_block()). ONE sentence, once per read, with the file's
++       * name: on stderr and in the Command window where there is one. The
++       * text is handed over as a variable: a path is not Tcl. */
++      if(raw_short_want) {
++        char msg[PATH_MAX + 300];
++        const char *tail = strrchr(f, '/');
++        my_snprintf(msg, S(msg),
++          "%s ends before the count in its header: %d of %d points of its %s data were read "
++          "(the points that are not in the file are left out)",
++          tail ? tail + 1 : f, raw_short_have, raw_short_want,
++          raw->sim_type ? raw->sim_type : "first");
++        dbg(0, "%s\n", msg);
++        tclsetvar("raw_short_msg", msg);
++        tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::raw_short_msg error}");
++        Tcl_UnsetVar(interp, "raw_short_msg", TCL_GLOBAL_ONLY);
++        raw_short_want = raw_short_have = 0;
++      }
+ 
+       /* ISSUES 0865 / 0868 -- GUARD G1: LOADING A WAVEFORM FILE IS NOT A REQUEST.
+        *

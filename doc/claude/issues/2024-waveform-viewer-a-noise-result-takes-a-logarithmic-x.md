@@ -90,6 +90,11 @@ among the analyses whose strip stays linear and was brought along (AX2 of `test_
   first, which is the file this change was rehearsed with. With noise alone ticked the run's
   plot also empties ASE-L's strip. The cures are a card of the decisions page; nothing is
   built.
+  Since issue 2146 (eleventh round, the first part of that card's cure) the reader gives a
+  read that asks for noise the spectra of such a file too. One door of ASE-L asks for noise
+  already and shows them since: a SAVED result of a noise-alone run, picked in Results >
+  `Select…`, draws its spectra at the plot button and at Ctrl-R. The run itself, and the last
+  run in Results > `Select…`, do not ask for noise yet: issues 2147 and 2148.
 - **The rule does not look at the sweep.** A noise sweep made with linear steps is drawn on a
   logarithmic X too, and one that starts at 0 Hz loses its first point from view (measured by
   the second reader: `0 .. 1e+06` on a linear X before, `4.699 .. 6` now). An AC result is

@@ -1047,6 +1047,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   name, so only a byte comparison of the inventory sees a case error. `raw loaded` answers
   −1 silently where `raw index` and `raw list` raise `No raw file loaded`.
 - `xschem raw value` rounds through `%.8g`; compare with `xschem raw values` (`%.16g`).
+- **An ASCII results fixture is parsed in single precision** (`my_atof()` in
+  `read_raw_ascii_point()`), a binary one is not: a fixture written in both block forms must
+  hold numbers that parser takes exactly, or the two forms print differently. `0.046875` came
+  back as `0.0468749962747097` from an ASCII block and exactly from a binary one; `0.0625`,
+  `0.03125`, `0.140625`, `0.1875` come back as written (issue 2146, the first run of
+  `test_raw_noise_read_2146`: 28 ASCII rows red on a correct reader).
 - **`xschem get current_win_path` is a context identifier, not a Tk path**: in the tabbed
   interface it answers `.x2.drw` for a schematic drawn on `.drw`, and `bind` on it raises
   (inside `catch` it binds nothing and the mode only looks armed). Resolve the widget from
