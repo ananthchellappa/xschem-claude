@@ -85,6 +85,27 @@ group S {
     check "F2120-S6 the line of a session that is not open: no error, 0, nothing is read into the window in front, and the sentence says why" \
         [list $rc $res $::said] [list 0 0 [list "ase: the replay did not select the result '[file tail $::ms_raw]' again (its ASE-L session is not open); it goes on with the result that is in view, and Results > Select picks another."]]
     catch {ase::session_close $key}
+    ## THE JOIN OF THE ELEVENTH ROUND (J_VIEW) WITH ISSUES 2146 TO 2148: since
+    ## those issues a noise result is read as its spectra and can be picked in
+    ## Results > `Select…`; the line of such a pick names `noise`, and given
+    ## again it makes the same pick (the display rows of the replay itself are
+    ## group T2148-JL of test_noise_other_doors_2148.tcl)
+    set key [ms_session sn tbms]
+    file copy -force [file join [file dirname [file normalize [info script]]] data noise_stock_ngspice_2146.raw] $::ms_raw
+    set ::logged {}
+    pcall ase::ui::rsel_arm $key $::ms_raw noise lastrun
+    set r [pcall ase::ui::rsel_commit $key]
+    set after_nz [noted $key]
+    set line [lindex [picks] 0]
+    pcall ase::ui::rsel_arm $key {} {} path
+    pcall ase::ui::rsel_commit $key
+    set ::logged {}
+    set rc [catch {uplevel #0 $line} res]
+    check "F2120-S7 (the join with issue 2146) a pick of the NOISE analysis of the last run (a results file of stock ngspice with its spectra) writes one line that names `noise`; the line given again makes the same pick with no dialog, and writes its own line once more as every pick does" \
+        [list $r $line $after_nz $rc $res [noted $key] [picks] [winfo_rsel $key]] \
+        [list 1 [list ase::ui::rsel_replay $key $::ms_raw noise lastrun] [list [file tail $::ms_raw] noise lastrun] 0 1 [list [file tail $::ms_raw] noise lastrun] \
+              [list [list ase::ui::rsel_replay $key $::ms_raw noise lastrun]] 0]
+    catch {ase::session_close $key}
 }
 
 set logf [pcall xschem get actionlog_filename]

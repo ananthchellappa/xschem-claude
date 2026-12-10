@@ -40,6 +40,11 @@
 #            stands on a window it had before
 #   R2141-11 the mirror state: an AC result whose FIRST strip the user put on
 #            Linear X, Shared X on
+#   R2141-N  the join of the eleventh round with issue 2146: a NOISE result,
+#            the strip of a spectrum (logarithmic by the analysis) beside a
+#            strip the user put on Linear X: a box, a pan and a drag under
+#            the X axis, both ways; and the right button's press seen by the
+#            keyboard's watch of issue 2121
 #   R2141-B  two graphs embedded in a SHEET: the engine's arrow keys and wheel,
 #            the pointer in the logarithmic graph and then in the linear one.
 #            NOT the Waveforms window: there the wheel and the arrow keys are
@@ -231,6 +236,22 @@ group R2141-A {
     check "R2141-A two graphs of ONE scale are handed the numbers as they are, as before (both logarithmic: -6 .. -3), the linear one the values" \
         [list $r [r_rect 0] [r_rect 2] [r_same [r_span [r_rect 1] 0] {1e-6 1e-3}]] {1 {-6 -3} {-6 -3} 1}
     r_wipe
+    ## THE JOIN OF THE ELEVENTH ROUND (J_VIEW): waves_callback() is where a
+    ## noise strip's zoom (issue 2146) meets this issue. In the merged source
+    ## no arm of that function writes an X window by itself: every write goes
+    ## through waves_put_x(), which asks graph_x_hand() for the other scale.
+    set cb [file join [file dirname [file dirname [file normalize [file dirname [info script]]]]] src callback.c]
+    set ctext {}
+    catch {set fh [open $cb r] ; set ctext [read $fh] ; close $fh}
+    set at [string first "\nstatic int waves_callback(" $ctext]
+    set body {}
+    if {$at >= 0 && [regexp {(?s)^(.*?\n\})\n} [string range $ctext [expr {$at + 1}] end] -> m]} { set body $m }
+    set put {}
+    set pa [string first "\nstatic int waves_put_x(" $ctext]
+    if {$pa >= 0 && [regexp {(?s)^(.*?\n\})\n} [string range $ctext [expr {$pa + 1}] end] -> m]} { set put $m }
+    check "R2141-A (the join, the merged source) waves_callback() was found in src/callback.c; NO statement of it writes the token x1 or x2 of a graph by itself; it calls waves_put_x(), which is defined once and asks graph_x_hand() with the two graphs' own scales (graph_rect_logx()) before it writes" \
+        [list [expr {[string length $body] > 1000}] [regexp -all {subst_token\([^;]*"x[12]"} $body] [expr {[regexp -all {waves_put_x\(} $body] > 0}] \
+              [regexp -all -line {^static int waves_put_x\(} $ctext] [regexp {graph_x_hand\(graph_rect_logx\(xctx->graph_master\), graph_rect_logx\(i\), &x1, &x2\)} $put]] {1 0 1 1 1}
 }
 
 ## --- a graph embedded in a sheet: the engine's own keys and wheel -----------
@@ -516,8 +537,77 @@ if {$GUI} {
         check "R2141-11 no background error" $::ms_bg {}
         ms_done $key
     }
+    ## THE JOIN WITH ISSUE 2146 (the eleventh round's join J_VIEW): since that
+    ## issue a read that asks for noise is given the spectra, and a strip of a
+    ## noise result is on a logarithmic X by the analysis (issue 2024). The
+    ## hand-over between strips of two scales on THAT result: the strip of a
+    ## spectrum beside a strip the user put on Linear X.
+    group R2141-N {
+        set key [ms_session rn tbms]
+        file copy -force [file join [file dirname [file normalize [info script]]] data noise_stock_ngspice_2146.raw] $::ms_raw
+        pcall wviewer::open $key
+        ms_ready $key
+        pcall wviewer::attach_raw $key $::ms_raw noise
+        set e0 [pcall wviewer::add_trace $key 0 onoise_spectrum]
+        pcall wviewer::add_graph $key
+        set e1 [pcall wviewer::add_trace $key 1 inoise_spectrum]
+        update
+        set l0 [ms_logs $key]
+        ms_axis $key 1 {Linear X}
+        update
+        pcall wviewer::clear_history $key
+        check "R2141-N fixture: a NOISE result (stock ngspice, the spectra of issue 2146) on two strips, each a spectrum on the analysis' logarithmic X; the second put on Linear X by the user (its axis menu)" \
+            [list [ms_cur $key] $e0 $e1 $l0 [ms_logs $key] [lindex [ms_by $key] 1]] {noise {} {} {1 1} {1 0} user}
+        set full [r_spans $key]
+        set d0 [pcall wviewer::history_depth $key]
+        ## the keyboard's watch of issue 2121 goes on for this window, as it
+        ## does after a run's plot brought it forward (the join with item G:
+        ## the right button's press is seen by the watch through
+        ## wviewer::btn3_filter, where issue 2142 notes the strip worked on)
+        set vtop [winfo toplevel [ms_drw $key]]
+        catch {unset ::ase::ui::kbdclick($vtop)}
+        pcall ase::ui::kbd_back .drw {} 0 0 [list $vtop]
+        set said [r_said {set b [r_box $key 0 0.35 0.7]}]
+        set sp [r_spans $key]
+        set noted [expr {[info exists ::ase::ui::kbdclick($vtop)] && $::ase::ui::kbdclick($vtop) >= $::ase::ui::kbdsince}]
+        check "R2141-N (the join with issues 2121 and 2142) THE RIGHT BUTTON'S PRESS OF THAT BOX, made while the keyboard's watch of a run's plot goes on for the Waveforms window, is noted by the watch as a click in that window (so the window the hand went to keeps the keyboard), and the strip pressed is the strip worked on last (where Graph > `Axes...` opens)" \
+            [list $noted [pcall wviewer::worked_strip $key] [lsearch -exact [trace info execution ::wviewer::btn3_filter] {enter ::ase::ui::kbd_click_seen}]] {1 0 0}
+        for {set i 0} {$i < 120 && $::ase::ui::kbdback} {incr i} { update ; after 25 }
+        check "R2141-N A RIGHT-BUTTON BOX INSIDE THE NOISE STRIP (logarithmic X): the linear strip beside it shows the SAME SPAN of frequency, a real one inside the sweep (it would read the box's powers of ten as hertz); one undo step, nothing said" \
+            [list $b [r_agree $sp [lindex $sp 0]] [r_inside [lindex $sp 1] 0.5 2e6] [expr {![r_same [lindex $sp 0] [lindex $full 0]]}] \
+                  [expr {[lindex [pcall wviewer::history_depth $key] 0] - [lindex $d0 0]}] $said] {ok {1 1} 1 1 1 {}}
+        set was [r_raw $key 0]
+        set b [r_mmb $key 0 60 -30]
+        set sp [r_spans $key]
+        check "R2141-N ...A PAN on the noise strip (a middle-button drag in its plot): it moves, and the linear strip shows the same span" \
+            [list $b [expr {[r_raw $key 0] ne $was}] [r_agree $sp [lindex $sp 0]] [r_inside [lindex $sp 1] 0.5 2e6]] {ok 1 {1 1} 1}
+        set b [r_box $key 1 0.3 0.6]
+        set sp [r_spans $key]
+        check "R2141-N ...THE MIRROR: a box inside the LINEAR strip: the noise strip shows the same span in its powers of ten, and its own numbers are powers (not hertz)" \
+            [list $b [r_agree $sp [lindex $sp 1]] [r_inside [lindex $sp 0] 0.5 2e6] [expr {[lindex [r_raw $key 0] 1] < 7}]] {ok {1 1} 1 1}
+        set was [r_raw $key 1]
+        set b [r_mmb $key 1 -40 -30]
+        set sp [r_spans $key]
+        check "R2141-N ...and a pan on the linear strip, towards higher frequencies: the noise strip shows the same span" \
+            [list $b [expr {[r_raw $key 1] ne $was}] [expr {[lindex $sp 1 0] > 0}] [r_agree $sp [lindex $sp 1]]] {ok 1 1 {1 1}}
+        set got {}
+        foreach gi {0 1} {
+            set was [r_raw $key $gi]
+            set b [r_mmb $key $gi 40 8]
+            set sp [r_spans $key]
+            lappend got [list $b [expr {[r_raw $key $gi] ne $was}] [r_agree $sp [lindex $sp $gi]] [r_inside [lindex $sp 0] 0.5 2e6]]
+        }
+        check "R2141-N ...a middle-button drag UNDER THE X AXIS (the engine moves the window by the pointer), under the noise strip and then under the linear one: the strip moves and the other shows the same real span of frequency" \
+            $got {{ok 1 {1 1} 1} {ok 1 {1 1} 1}}
+        set k1 [ms_keyu $key]
+        set k2 [ms_keyu $key]
+        check "R2141-N ...`u` twice (the two boxes; a pan is no step) puts both strips back on the whole sweep, each in its own scale" \
+            [list $k1 $k2 [r_agree [r_spans $key] [lindex $full 0]] [ms_logs $key]] {ok ok {1 1} {1 0}}
+        check "R2141-N no background error" $::ms_bg {}
+        ms_done $key
+    }
 } else {
-    puts "skip: R2141-1 to R2141-11 need a display (the real viewer, a right-button drag)"
+    puts "skip: R2141-1 to R2141-11 and R2141-N need a display (the real viewer, a right-button drag)"
 }
 
 set logf [pcall xschem get actionlog_filename]

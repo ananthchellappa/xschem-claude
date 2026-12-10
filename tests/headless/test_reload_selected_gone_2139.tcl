@@ -43,6 +43,9 @@
 #   tests/headless/run_suites.sh --nogui test_reload_selected_gone_2139
 #   tests/headless/run_suites.sh test_reload_selected_gone_2139
 
+# Rows G2139-J (display) are the join of the eleventh round with issues 2146 to
+# 2148: the selected result that is gone is a saved result of a noise run.
+
 source [file join [file dirname [info script]] scratch.tcl]
 source [file join [file dirname [info script]] ase_rows_lib.tcl]
 source [file join [file dirname [info script]] wave_sentences_lib.tcl]
@@ -354,8 +357,43 @@ if {$GUI} {
     } else {
         puts "skip: G2139-8 and G2139-9 (this user reads a folder whatever its rights)"
     }
+    ## THE JOIN OF THE ELEVENTH ROUND (J_VIEW) WITH ISSUES 2146 TO 2148: a saved
+    ## result of a NOISE run can be the selected result that is gone. The reload
+    ## then reads the last run by issue 2147's rule, and this issue's line
+    ## names the analysis that was read.
+    group G2139-J {
+        set F_NOISE [file join [file normalize [file dirname [info script]]] data noise_stock_ngspice_2146.raw]
+        set A_NZ {{type op enabled 0} {type dc enabled 0} {type ac enabled 0 start 1 stop 1e6 points 5} {type tran enabled 0 stop 10m step 100u} {type noise enabled 1 out v(out) insrc V1 sweep dec points 10 start 1 stop 1e6}}
+        set key [rw_session gj [list {name on expr onoise_spectrum plot 1 save 0}] $A_NZ]
+        file copy -force $F_NOISE $::rw_raw
+        ws_results $key
+        rw_window $key
+        rw_finished $key
+        set f [rw_save_as $key nzres]
+        set sel [rw_select $key $f noise saved]
+        rw_hush
+        rw_key $key <Control-Key-r>
+        set r0 [list [rw_said {wviewer: reloaded*}] [string match {*nzres*} [sg_title $key]] [rw_cur $key]]
+        set dir [file dirname $f]
+        file rename $dir [file join $::scratch gj_away]
+        rw_hush
+        rw_key $key <Control-Key-r>
+        set line [sg_gone_line nzres [file tail $dir] [file dirname $dir] {tbrw_ase.raw (noise)}]
+        check "G2139-J A SAVED RESULT OF A NOISE RUN, SELECTED, ITS FOLDER MOVED AWAY, CTRL-R (noise alone on the bench): the last run is read as noise, its spectrum stays drawn on the logarithmic X, and ONE line says that the selected result is gone and that the last run was read instead, with the analysis that was read; the title no longer names the saved result, the pick stays" \
+            [list $sel $r0 [rw_said {wviewer: reloaded*}] [rw_said {wviewer: the *selected result*}] [rw_cur $key] [concat {*}[rw_legend $key]] [rw_logs $key] \
+                  [pcall wviewer::undrawn $key] [string match {*nzres*} [sg_title $key]] [expr {[sg_sel $key] eq $f}]] \
+            [list 1 {{{wviewer: reloaded nzres (noise)}} 1 noise} {{wviewer: reloaded tbrw_ase.raw (noise)}} [list $line] noise on 1 {} 0 1]
+        file rename [file join $::scratch gj_away] $dir
+        rw_hush
+        rw_key $key <Control-Key-r>
+        check "G2139-J ...the folder put back, Ctrl-R: the saved noise result is read again as noise, nothing is said of a result that is gone, and the title names it again" \
+            [list [rw_said {wviewer: reloaded*}] [rw_said {wviewer: the *selected result*}] [rw_cur $key] [string match {*nzres*} [sg_title $key]]] \
+            {{{wviewer: reloaded nzres (noise)}} {} noise 1}
+        check "G2139-J no background error" $::rw_bg {}
+        ws_close $key
+    }
 } else {
-    puts "skip: G2139-2 to G2139-10 need a display (the viewer's reload by Ctrl-R, the ASE-L window's title)"
+    puts "skip: G2139-2 to G2139-10 and G2139-J need a display (the viewer's reload by Ctrl-R, the ASE-L window's title)"
 }
 
 rw_bgcheck

@@ -36,6 +36,10 @@
 #   tests/headless/run_suites.sh --nogui test_replace_plot_step_2140
 #   tests/headless/run_suites.sh test_replace_plot_step_2140
 
+# Rows U2140-J (both arms) and U2140-JD (display) are the join of the eleventh
+# round with issues 2146 and 2147: the same steps on a bench with noise alone,
+# where the plot draws spectra.
+
 source [file join [file dirname [info script]] scratch.tcl]
 source [file join [file dirname [info script]] ase_rows_lib.tcl]
 set scratch [test_scratch replace_plot_step_2140]
@@ -126,7 +130,81 @@ group U2140-4 {
     us_close $key
 }
 
+## THE JOIN WITH ISSUES 2146 AND 2147 (the eleventh round's join J_VIEW): since
+## those issues a noise run plots its spectra. The card's steps on a bench with
+## noise alone: the plot of spectra into the emptied viewer is one step too.
+set D_NZ [file join [file normalize [file dirname [info script]]] data noise_stock_ngspice_2146.raw]
+set A_NZ {{type op enabled 0} {type dc enabled 0} {type ac enabled 0 start 1 stop 1e6 points 5} {type tran enabled 0 stop 10m step 100u} {type noise enabled 1 out v(out) insrc V1 sweep dec points 10 start 1 stop 1e6}}
+set R_ON {name on expr onoise_spectrum plot 1 save 0}
+set R_IN {name inz expr inoise_spectrum plot 1 save 0}
+proc us_noise {key} {
+    file copy -force $::D_NZ $::rw_raw
+    catch {ase::session_setattr $key results [ase::ui::results_from_disk $key]}
+}
+group U2140-J {
+    set key [us_open uj [list $R_ON $R_IN] $A_NZ]
+    us_noise $key
+    rw_plot $key
+    set l1 [rw_legend $key]
+    set d1 [us_depth $key]
+    rw_row_set $key on plot 0
+    rw_row_set $key inz plot 0
+    rw_hush
+    rw_plot $key
+    set l2 [rw_legend $key]
+    set d2 [us_depth $key]
+    set s2 [rw_said {ase: nothing is plotted*}]
+    rw_row_set $key on plot 1
+    rw_plot $key
+    check "U2140-J THE CARD'S STEPS ON A NOISE BENCH (noise alone; a plot of the two spectra; both Plot boxes unticked and the plot button: an empty strip, and the sentence of a plot that is not made is NOT said, for no row is ticked; `on` ticked again and the plot button): the plot of a spectrum into the emptied viewer adds ONE step, named a plot's step (the noise result stayed in view)" \
+        [list $l1 $l2 $s2 [rw_legend $key] [expr {$d2 - $d1}] [expr {[us_depth $key] - $d2}] [us_mark $key]] {{{on inz}} {{}} {} on 1 1 plot}
+    us_close $key
+}
+
 if {$GUI} {
+    group U2140-JD {
+        set key [us_open ujd [list $R_ON $R_IN] $A_NZ]
+        us_noise $key
+        rw_plot $key
+        rw_row_set $key on plot 0
+        rw_row_set $key inz plot 0
+        rw_plot $key
+        rw_row_set $key on plot 1
+        set b [list [rw_legend $key] [rw_logs $key]]
+        rw_plot $key
+        set p [list [rw_cur $key] [rw_legend $key] [rw_logs $key]]
+        set had [rw_key $key <Key-u>]
+        set u1 [list [rw_legend $key] [rw_logs $key]]
+        rw_key $key <Key-u>
+        set u2 [rw_legend $key]
+        rw_key $key <Key-U>
+        rw_key $key <Key-U>
+        check "U2140-JD (display) ONE `u` AFTER THE PLOT OF A SPECTRUM INTO THE EMPTIED VIEWER ends on the empty strip, still on the logarithmic X (it went back across two plots); a second `u` takes the emptying back: both spectra; `U` twice brings the empty strip and then the spectrum back" \
+            [list $b $p $had [expr {$u1 eq $b}] $u2 [list [rw_legend $key] [rw_logs $key]]] {{{{}} 1} {noise on 1} 1 1 {{on inz}} {on 1}}
+        check "U2140-JD no background error" $::rw_bg {}
+        us_close $key
+        ## the emptied viewer showed ANOTHER analysis: the AC plot emptied, the bench set to noise
+        set key [us_open uje [list $R_LP $R_ON] $::RW_AC]
+        rw_row_set $key on plot 0
+        rw_plot $key
+        rw_row_set $key lp plot 0
+        rw_plot $key
+        rw_analyses $key $A_NZ
+        us_noise $key
+        rw_row_set $key on plot 1
+        set b [list [rw_cur $key] [rw_legend $key]]
+        set d0 [us_depth $key]
+        rw_hush
+        rw_plot $key
+        set p [list [rw_cur $key] [rw_legend $key] [rw_logs $key] [expr {[us_depth $key] - $d0}] [us_mark $key]]
+        rw_key $key <Key-u>
+        set u1 [rw_legend $key]
+        rw_key $key <Key-U>
+        check "U2140-JD (display) A PLOT OF A SPECTRUM INTO A VIEWER EMPTIED OF AN AC PLOT (the bench set to noise alone, not run through the viewer): one step, the step of a run's plot (another analysis came in view), as issue 2140's row U2140-8 has it for a transient; `u` ends on the empty strip and `U` brings the spectrum back on its logarithmic X" \
+            [list $b $p $u1 [list [rw_legend $key] [rw_logs $key]]] {{ac {{}}} {noise on 1 1 replace} {{}} {on 1}}
+        check "U2140-JD no background error (another analysis)" $::rw_bg {}
+        us_close $key
+    }
     group U2140-8 {
         set key [us_open u8 [list $R_LP $R_DIV] $::RW_AC]
         rw_plot $key
@@ -212,7 +290,7 @@ if {$GUI} {
         us_close $key
     }
 } else {
-    puts "skip: U2140-5 to U2140-8 need a display (the real viewer's u and U)"
+    puts "skip: U2140-5 to U2140-8 and U2140-JD need a display (the real viewer's u and U)"
 }
 
 rw_bgcheck

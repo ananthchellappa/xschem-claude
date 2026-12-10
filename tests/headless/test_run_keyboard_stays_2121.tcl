@@ -222,6 +222,47 @@ check "T1 (WHEN THIS FAILS: a proc began to call one of the four; name it in thi
   [list {::ase::ui::run_started ::ase::ui::show_log} {::ase::ui::do_run ::ase::ui::do_run_existing} \
         {::ase::ui::run_finished} {::ase::ui::auto_plot_idle ::ase::ui::plot_outputs}]
 
+## ── J1, J2: THE JOIN OF THE ELEVENTH ROUND (J_VIEW; both arms) ───────────────────
+## J1: the closing reader's four points for the merge with items P and R, which change
+## src/wave_viewer.tcl (R notes the strip worked on INSIDE the two procs): the two
+## commands the watch traces exist under these names; the first argument of each is the
+## plot's canvas; the canvas's bindings call them first, with %W; and nothing else calls
+## them (they are called for a press of a button and for nothing else).
+set jsb [info body ::wviewer::strip_bindings]
+check "J1 (the merged viewer) the two procs the keyboard's watch sees a click on the plot by:\
+ both exist; the first argument of each is the canvas (`W`); the canvas's <ButtonPress-1>\
+ script begins with the call of wviewer::strip_drag_press with %W, and <ButtonPress-3>,\
+ <ButtonRelease-3> and <Double-Button-3> each call wviewer::btn3_filter with %W; the\
+ bindings and the watch's own seam are the only procs that name them" \
+  [list [llength [info commands ::wviewer::strip_drag_press]] [llength [info commands ::wviewer::btn3_filter]] \
+        [lindex [info args ::wviewer::strip_drag_press] 0] [lindex [info args ::wviewer::btn3_filter] 0] \
+        [regexp {bind \$wp <ButtonPress-1> \{\s*if \{!\[wviewer::strip_drag_press %W %x %y %s\]\}} $jsb] \
+        [regexp -all -line {^\s*bind \$wp <(?:ButtonPress-3|ButtonRelease-3|Double-Button-3)>\s+\{wviewer::btn3_filter %W } $jsb] \
+        [t_callers wviewer::strip_drag_press] [t_callers wviewer::btn3_filter]] \
+  [list 1 1 W W 1 3 {::ase::ui::kbd_click_seams ::wviewer::strip_bindings} {::ase::ui::kbd_click_seams ::wviewer::strip_bindings}]
+## J2: items P (issues 2137 to 2140) and T (issue 2147) changed ase::ui::auto_plot around
+## this item's two lines. The merged proc asks for the Waveforms window ONCE, notes right
+## after that call that it was brought forward (so that ase::ui::auto_plot_idle starts the
+## watch), and notes it nowhere else; T's two plots that are not made and P's plot with no
+## row to draw return BEFORE that call (no window moved, no watch), P's step of a plot
+## under Replace is read after it.
+set jap [regsub -all -line {;\s*#.*$} [regsub -all -line {^\s*#.*$} [info body ::ase::ui::auto_plot] {}] {}]
+set jcall {if {![wviewer::open $key]} { return }}
+set jopen [string first $jcall $jap]
+set jafter [string trim [string range $jap [expr {$jopen + [string length $jcall]}] end]]
+check "J2 (the merged plot of a run) ase::ui::auto_plot asks for the Waveforms window once;\
+ the two statements right after that call are `variable plotfront` and `set plotfront 1`,\
+ and it is set nowhere else in the proc; the sentence of a run with no waveform, the rule\
+ of a noise run and the mark of a plot with no row all stand BEFORE the call, the analysis\
+ in view for the step of a plot under Replace is read AFTER it" \
+  [list [regexp -all {wviewer::open \$key} $jap] [expr {$jopen >= 0}] [regexp {^variable plotfront\s*\n\s*set plotfront 1\s*\n} $jafter] \
+        [regexp -all {set plotfront} $jap] \
+        [expr {[string first {ase::ui::noplace_line} $jap] >= 0 && [string first {ase::ui::noplace_line} $jap] < $jopen}] \
+        [expr {[string first {ase::ui::plot_shown} $jap] >= 0 && [string first {ase::ui::plot_shown} $jap] < $jopen}] \
+        [expr {[string first {ase::ui::nowave_note $key 1} $jap] >= 0 && [string first {ase::ui::nowave_note $key 1} $jap] < $jopen}] \
+        [expr {[string first {set was2140 {}} $jap] > $jopen}]] \
+  {1 1 1 1 1 1 1 1}
+
 if {!$HAVEX} {
   ## the run's own doors without a display: a run that starts and ends raises nothing
   set r [t_ans ase::ui::do_run $gkey]

@@ -68,6 +68,13 @@ off screen at 1366x768, on the tree of before the round and on this one (the rec
   where it carries the row's own name). One line names the row; `u` does not bring the hand's
   waveform back (the switch is no undo step), and the named cure brings back the row's only.
 - A state loaded, or a viewer state restored, shows the tab it stored: the rule is not asked there.
+- **With a noise result in view (issues 2146, 2147) the rule finds nothing to take out.** A noise
+  result holds no net and no current, so no row of the tab can be drawn from it under its own
+  name: a net's row and a row written for another analysis stay on the tab under their names
+  with no curve (the run's plot named each once, with its cure), and a spectrum's row on a tab
+  that comes back under a transient stays the same way. Where a DC sweep ticked beside noise is
+  what the run shows, the rule works as on any sweep, and the row's line carries that bench's
+  own cure, `tick the AC analysis and run` (the join of the eleventh round, rows `T2138-J`).
 - A second ASE-L session window on the same bench has its own Waveforms window and tabs.
 - A viewer with no ASE-L session behind it has no rows, and nothing leaves it.
 

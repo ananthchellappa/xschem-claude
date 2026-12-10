@@ -196,6 +196,35 @@ group S2144 {
     set nm [pcall dict get [lindex [pcall dict get [lindex [pcall dict get $back graphs] 0] traces] 0] name]
     check "S2144-4 a state of before issue 2043 whose row is gone: the waveform is restored under the name it stored, mark and all, and the legend's cut of that name keeps the mark whole (the piece of the mark's code that is still reached, and stays)" \
         [list $nm [pcall wviewer::name_cut $nm 20]] [list "vf(lp)-vf(sq) $MINUS" "vf(lp...(sq) $MINUS"]
+    ## THE JOIN OF THE ELEVENTH ROUND (J_VIEW): items P (issue 2137), T (issue
+    ## 2147) and this one changed the same procs. What the merged copy keeps,
+    ## by the second reader's join lines: the Value cell's proc has P's test
+    ## of the mark of a plot with no row as the first statement of its `wave`
+    ## branch and reads no expression of the row; the plot's proc keeps P's
+    ## step for a plot under Replace (issue 2140) and T's rule for a noise run
+    ## (issue 2147), and the lines that made the Command window's lines after
+    ## the rows are not back; the measurement's apply hands the translated
+    ## arguments to the evaluation and the typed ones to the two that show them.
+    set vb [info body ::ase::ui::value_cell]
+    set w_at [string first "if {\$t eq {wave}} \{" $vb]
+    set p_at [string first {if {[ase::ui::nowave_is $key]} { return [ase::ui::lbl_value_nocurve] }} $vb]
+    set stm 0
+    if {$w_at >= 0 && $p_at > $w_at} {
+        foreach l [lrange [split [string range $vb $w_at [expr {$p_at - 1}]] \n] 1 end] {
+            set l [string trim $l]
+            if {$l ne {} && [string index $l 0] ne {#}} { incr stm }
+        }
+    }
+    check "S2144-J1 (the join with issue 2137) the Value cell's proc: the test of the mark of a plot with no row is the FIRST statement inside its `wave` branch (only comment lines stand before it), and the proc reads no expression of the row (`set ex` is not back)" \
+        [list [expr {$w_at >= 0}] [expr {$p_at > $w_at}] $stm [regexp {\mset ex\M} $vb]] {1 1 0 0}
+    set ab [info body ::ase::ui::auto_plot]
+    check "S2144-J2 (the join with issues 2140 and 2147) the plot's proc: the lines that told the Command window of the rows drawn that add or subtract are not back (`drawn_` is named nowhere in it), while P's step of a plot under Replace and T's rule for a noise run stand in it" \
+        [list [regexp {drawn_} $ab] [expr {[string first {## issue 2019: the rows drawn that add or subtract} $ab] >= 0}] \
+              [expr {[string first "if {\$ut2140 ne {}} \{" $ab] >= 0}] [expr {[string first {[ase::ui::plot_shown $st $sim_t [ase::last_rawfile $key]]} $ab] >= 0}]] {0 0 1 1}
+    set mb [info body ::calc::meas_apply]
+    check "S2144-J3 (issue 2145 in the merged Calculator) the measurement's apply hands the translated arguments (`\$call`) to the evaluation, never the typed ones, and the typed ones (`\$vals`) to the line of what was computed and to the text that is kept" \
+        [list [regexp {calc::meas_numeric \$name \$call\]} $mb] [regexp {calc::meas_numeric \$name \$vals\]} $mb] \
+              [regexp {calc::arg_provenance \$name \$vals \$num} $mb] [regexp {calc::meas_compose \$name \$vals\]} $mb]] {1 0 1 1}
 }
 rw_bgcheck
 catch {test_scratch_drop $scratch}

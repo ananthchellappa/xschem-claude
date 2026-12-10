@@ -49,6 +49,9 @@
 #        makes for the phase shows the result's whole sweep on its logarithmic
 #        X, under Replace and under Append; the user's strip keeps its range;
 #        with Shared X on the subwindow's strips are in one window
+#   OS23 (display) the join of the eleventh round with issue 2142: where Graph >
+#        `Axes...` and Graph > `Add Trace...` open after ASE-L's plots and the
+#        viewer's own doors (the states of three look cards)
 #   OS22 (display) the same with the range typed while a transient was in
 #        view, the phase appended once the session plots its AC analysis
 #
@@ -457,8 +460,101 @@ if {$GUI} {
         pcall ase::ui::set_plot_dest $key replace
         os_close $key
     }
+    ## THE JOIN OF THE ELEVENTH ROUND (J_VIEW) WITH ISSUE 2142: Graph > `Axes...`
+    ## and Graph > `Add Trace...` open on the strip WORKED ON LAST, else on the
+    ## last strip. The states of three look cards of the tenth round that type
+    ## into `Axes...`, each made with ASE-L's own doors (a run's plot, the plot
+    ## button that makes a strip for the phase, Ctrl-R) and the viewer's
+    ## (Graph > Add Graph, a right click on a strip's X numbers): where the
+    ## form opens in each, so that the cards say when a strip must be picked.
+    ## the box `Graph:` of both forms, each opened and closed again
+    proc oj_forms {key} {
+        set aw [pcall wviewer::axes_dialog $key]
+        update
+        set a [expr {[winfo exists $aw] ? [list [$aw.graph get] [$aw.graph cget -values]] : "NO FORM: $aw"}]
+        catch {wviewer::axes_cancel $key}
+        update
+        set w [pcall wviewer::add_trace_dialog $key]
+        update
+        set t [expr {[winfo exists $w] ? [$w.graph get] : "NO FORM: $w"}]
+        catch {destroy $w}
+        update
+        return [list $a $t]
+    }
+    ## the axis menu of strip gi posted at a pixel of its X numbers, as a right
+    ## click there posts it (the popup itself is stood in for: a posted menu
+    ## would hold the pointer of the test display)
+    proc oj_axis_post {key gi} {
+        set drw [rw_drw $key]
+        update
+        set hit {}
+        set W [winfo width $drw] ; set H [winfo height $drw]
+        for {set y 1} {$y < $H && $hit eq {}} {incr y 3} {
+            for {set x 1} {$x < $W} {incr x 5} {
+                if {[wviewer::strip_at_pixel $drw $x $y] != $gi} { continue }
+                if {[wviewer::axis_at $drw $gi $x $y] eq {x}} { set hit [list $x $y] ; break }
+            }
+        }
+        if {$hit eq {}} { return NOAXIS }
+        rename ::tk_popup ::oj_real_popup
+        proc ::tk_popup {args} {}
+        set r [pcall wviewer::axis_menu_post $drw {*}$hit]
+        rename ::tk_popup {}
+        rename ::oj_real_popup ::tk_popup
+        catch {wviewer::axis_menu_unpost $key}
+        update
+        return $r
+    }
+    group OS23 {
+        ## card `look-u-after-a-reload-does-not-draw-a-row-of-another-analysis`:
+        ## a run's transient, then the AC analysis and the plot button with an
+        ## AC row and a phase: two strips, and no strip worked on since
+        set R_ACV {name acv expr vf(lp) plot 1 save 0}
+        set key [os_open os23 [list $R_LP $R_PH] $::RW_TR]
+        rw_finished $key
+        set n0 [llength [rw_gs $key]]
+        rw_analyses $key $::RW_AC
+        pcall ase::session_update $key [dict replace [ase::session_state $key] outputs [list $R_LP $R_PH $R_ACV]]
+        rw_plot $key
+        set leg [rw_legend $key]
+        set d0 [lindex [pcall wviewer::history_depth $key] 0]
+        set f [oj_forms $key]
+        set t [os_axes $key 0 {x1 1k x2 100k}]
+        set s [os_strips $key]
+        check "OS23 (issue 2142 after ASE-L's plot; the card of `u` after a reload) the run's plot made one strip, the plot button with a phase ticked made a second for it; no strip was worked on since: Graph > `Axes...` and Graph > `Add Trace...` open on the LAST strip, the phase's, so the FIRST strip (the rows) is picked in the box `Graph:` before `1k` and `100k` are typed; typed so, the range lands on the first strip alone, one edit to take back" \
+            [list $n0 $leg $f $t [lindex $s 0 2] [expr {[lindex $s 1 2] ne [lindex $s 0 2]}] [expr {[lindex [pcall wviewer::history_depth $key] 0] - $d0}]] \
+            {1 {{lp acv} phlp} {{1 {0 1}} 1} ok {3 5} 1 1}
+        os_close $key
+        ## cards `look-a-range-typed-on-your-own-strip-...` and
+        ## `look-under-shared-x-a-first-strip-...`: a run's transient, a strip
+        ## added by hand, right clicks on the X numbers, a third strip
+        set key [os_open os23b [list $R_LP] $::RW_TR]
+        rw_finished $key
+        pcall wviewer::add_graph $key
+        update
+        set made [oj_forms $key]
+        pcall wviewer::add_trace $key 1 v(sq)
+        update
+        set p1 [oj_axis_post $key 1]
+        set a1 [os_axis $key 1 {Log X}]
+        set own [oj_forms $key]
+        set p0 [oj_axis_post $key 0]
+        set a0 [os_axis $key 0 {Log X}]
+        set first [oj_forms $key]
+        rw_key $key <Control-Key-r>
+        pcall wviewer::add_graph $key
+        update
+        set third [oj_forms $key]
+        set t [os_axes $key 1 {x1 1n x2 10n}]
+        set s [os_strips $key]
+        check "OS23 (the cards of a range typed on your own strip, and of Shared X) after a run's plot: Graph > `Add Graph` and both forms open on the strip just added (`1`); a right click on the X numbers of that strip, `Log X`, and `Axes...` opens on it with no pick (`1`); a right click on the X numbers of the FIRST strip, `Log X`, and `Axes...` opens on the first (`0`) with no pick; after a Ctrl-R and a third strip by Graph > `Add Graph` both forms open on the strip just added (`2`), so the SECOND strip is picked in the box before a range is typed for it, and typed so it lands there" \
+            [list $made $p1 $a1 $own $p0 $a0 $first $third $t [lindex $s 1 4] [lindex $s 2 4]] \
+            {{{1 {0 1}} 1} 1 1 {{1 {0 1}} 1} 1 1 {{0 {0 1}} 0} {{2 {0 1 2}} 2} ok {-9 -8} {{} {}}}
+        check "OS23 no background error" $::rw_bg {}
+        os_close $key
+    }
 } else {
-    puts "skip: OS3, OS9, OS10, OS11, OS16, OS17, OS18, OS21, OS22 and the New Win half of OS13 need a display (the real viewer: the Y window drawn, a real Ctrl-R, u and U, a new tab, a strip added by hand, Shared X, the axis menu and Graph > Axes)"
+    puts "skip: OS3, OS9, OS10, OS11, OS16, OS17, OS18, OS21, OS22, OS23 and the New Win half of OS13 need a display (the real viewer: the Y window drawn, a real Ctrl-R, u and U, a new tab, a strip added by hand, Shared X, the axis menu and Graph > Axes)"
 }
 
 rw_bgcheck

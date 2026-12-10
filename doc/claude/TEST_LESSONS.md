@@ -1073,6 +1073,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   hold on a smaller screen than the run's stands in for the product's one proc of the room
   (`screen_room`) for its own length only (rows A2096-B4x, B5q; issue 2155's suite does the
   same).
+- **A row that reads where the keyboard is after a window came up rests the POINTER first.** A
+  sheet's canvas takes the keyboard whenever the pointer comes into it (its `<Enter>` binding
+  in `src/xschem.tcl`, `autofocus_mainwindow`, and `callback.c` on an `EnterNotify` that
+  switches the window: the product's rule between its canvases), and a window that maps or
+  restacks under a pointer at rest sends that event with no hand moving. Seen at the join
+  J_VIEW of the eleventh round (row `T2148-J` of `test_noise_other_doors_2148`): the keyboard on
+  the session window's Outputs table, the pointer left where the test display starts it, over the
+  schematic window; a run's plot; the watch of issue 2121 gave the keyboard back to the table,
+  and the sheet took it right after. Warp the pointer into the widget the row types in
+  (`event generate $w <Motion> -warp 1 -x .. -y ..`) before the gesture, as a hand that works
+  there has it; the rows of `test_run_keyboard_stays_2121` rest it on a free spot the same way.
 
 ## 4. `xschem` command and data traps
 

@@ -21,6 +21,11 @@
 #       the run's own cure (ase::ui::reload_refuse), with a control
 #   U   a reload that reads noise where the sweep was drawn says which row
 #       has no curve (ase::ui::reload_undrawn)
+#   J   the join of the eleventh round: the keyboard after a noise run's plot
+#       (issue 2121), a plot that is not made leaves the undo list and the
+#       Value cells' mark alone (issues 2137, 2140)
+#   JL  the pick of a saved noise result is a line of the session log, and
+#       that line with the Ctrl-R after it replays (issue 2120)
 #
 # Fixtures: data/noise_stock_ngspice_2146.raw, data/dcnoise_stock_ngspice_2147.raw
 # and the rows library's calc_fixture.raw (a transient, AC, an operating point).
@@ -425,8 +430,155 @@ if {$GUI} {
         check "T2148-U no background error" $::rw_bg {}
         np_close $key
     }
+    # -----------------------------------------------------------------------
+    # J -- THE JOIN OF THE ELEVENTH ROUND (J_VIEW): the plot of a noise run
+    # where it meets issue 2121 (the keyboard stays where it was when a
+    # finished run's plot brings the Waveforms window forward), issues 2137 and
+    # 2140 (the Value cells' mark and the undo step of a plot: a plot that is
+    # not made leaves both alone) and issue 2120 (the pick of Results > Select
+    # is a line of the session log, and the line makes the pick again)
+    # -----------------------------------------------------------------------
+    ## the first calls of the keyboard's watch (it calls itself again by a timer
+    ## with a start time; the call of a plot has none), and the watch over
+    set ::nj_kb {}
+    trace add execution ::ase::ui::kbd_back enter {apply {{cmd op} { if {[lindex $cmd 2] eq {}} { lappend ::nj_kb [lrange $cmd 1 end] } }}}
+    proc nj_watch_over {} {
+        for {set i 0} {$i < 400} {incr i} {
+            update
+            if {![info exists ::ase::ui::kbdback] || !$::ase::ui::kbdback} { break }
+            after 25
+        }
+        after 250
+        update
+    }
+    ## the keyboard and the pointer put on widget w of a window in front, as a
+    ## hand that works there has them. THE POINTER TOO: a sheet's canvas takes
+    ## the keyboard whenever the pointer comes into it (callback.c, the
+    ## product's own rule between its canvases), and a pointer left at rest over
+    ## the schematic window meets that rule when the Waveforms window comes up
+    proc nj_kbd_on {w} {
+        catch {raise [winfo toplevel $w]}
+        update
+        catch {event generate $w <Motion> -warp 1 -x 30 -y 30}
+        update
+        focus -force $w
+        for {set i 0} {$i < 200 && [focus -displayof $w] ne $w} {incr i} { update ; after 10 }
+        update
+        return [expr {[focus -displayof $w] eq $w}]
+    }
+    ## a window manager is there when it minimizes a window that asks for it
+    proc nj_wm {} {
+        catch {destroy .nj2148wm}
+        toplevel .nj2148wm ; update
+        for {set i 0} {$i < 150 && ![winfo ismapped .nj2148wm]} {incr i} { update ; after 20 }
+        catch {wm iconify .nj2148wm} ; update
+        for {set i 0} {$i < 100 && [wm state .nj2148wm] ne {iconic}} {incr i} { update ; after 20 }
+        set r [expr {[wm state .nj2148wm] eq {iconic}}]
+        catch {destroy .nj2148wm} ; update
+        return $r
+    }
+    group T2148-J {
+        set key [np_open j [list $R_ON $R_IN $R_LP] $A_NZ]
+        np_file $key $F_NOISE
+        set top [pcall ase::ui::window_for $key]
+        set kw $top.body.outs.tv
+        set on0 [nj_kbd_on $kw]
+        set ::nj_kb {}
+        rw_finished $key
+        nj_watch_over
+        set vtop [wviewer::window_for $key]
+        set calls $::nj_kb
+        set kb1 [focus -displayof $top]
+        if {![nj_wm]} {
+            puts "skip: T2148-J the keyboard after a noise run's plot: no window manager on this display (which window gets the keyboard when the Waveforms window comes up is a window manager's doing)"
+        } else {
+            check "T2148-J THE KEYBOARD AFTER A NOISE RUN'S PLOT (issue 2121 on the road of issue 2147): the keyboard on the Outputs table of the session window, the run ends and plots its spectra, the Waveforms window is made and comes forward: the plot asked the keyboard's watch ONCE, for that window, and when the watch is over the keyboard is on the Outputs table still" \
+                [list $on0 [rw_cur $key] [expr {{on} in [concat {*}[rw_legend $key]]}] [llength $calls] [expr {[lindex $calls 0 0] eq $kw}] [expr {[lindex $calls 0 4] eq [list $vtop]}] [expr {$kb1 eq $kw}]] \
+                {1 noise 1 1 1 1 1}
+        }
+        ## the plot that is NOT made: no spectrum's row ticked on a bench with noise alone
+        rw_row_set $key on plot 0
+        rw_row_set $key inz plot 0
+        set v0 [list [np_view $key] [rw_cur $key]]
+        set d0 [pcall wviewer::history_depth $key]
+        set c0 [rw_cell $key lp]
+        set on1 [nj_kbd_on $kw]
+        set ::nj_kb {}
+        rw_hush
+        rw_finished $key
+        nj_watch_over
+        set run [list [llength [rw_said {ase: nothing is plotted and the Waveform Viewer is left as it is: the viewer would show the noise analysis*}]] [llength $::nj_kb] [expr {[focus -displayof $top] eq $kw}] \
+                      [expr {[list [np_view $key] [rw_cur $key]] eq $v0}] [expr {[pcall wviewer::history_depth $key] eq $d0}] [pcall ase::ui::nowave_is $key]]
+        rw_hush
+        rw_plot $key
+        check "T2148-J A PLOT THAT IS NOT MADE CHANGES NOTHING OF ITS NEIGHBOURS' (noise alone and no spectrum's row ticked; the Waveforms window up with the spectra of the run before): at the run's end the sentence is said, the keyboard's watch is NOT asked and the keyboard stays, the viewer is as it was, no undo step is taken and the Value cells' mark of a plot with no row (issue 2137) is not set; at the plot button the same: the sentence, the viewer as it was, no step (issue 2140), no mark, the net's cell as it was" \
+            [list $on1 $run [llength [rw_said {ase: nothing is plotted and the Waveform Viewer is left as it is: the viewer would show the noise analysis*}]] \
+                  [expr {[list [np_view $key] [rw_cur $key]] eq $v0}] [expr {[pcall wviewer::history_depth $key] eq $d0}] [pcall ase::ui::nowave_is $key] [expr {[rw_cell $key lp] eq $c0}]] \
+            {1 {1 0 1 1 1 0} 1 1 1 0 1}
+        ## the other plot that is not made: the ticked analysis has no place in
+        ## the viewer (a transfer function alone), the spectra of before still up
+        rw_analyses $key [concat $A_OFF {{type tf enabled 1 out v(out) insrc V1}}]
+        np_file $key [file join $D tf_stock_ngspice_2147.raw]
+        set on2 [nj_kbd_on $kw]
+        set ::nj_kb {}
+        rw_hush
+        rw_finished $key
+        nj_watch_over
+        set run [list [llength [rw_said {ase: nothing is plotted and the Waveform Viewer is left as it is: the tf analysis has no waveform for it*}]] [llength $::nj_kb] [expr {[focus -displayof $top] eq $kw}] \
+                      [expr {[list [np_view $key] [rw_cur $key]] eq $v0}] [expr {[pcall wviewer::history_depth $key] eq $d0}] [pcall ase::ui::nowave_is $key]]
+        rw_hush
+        rw_plot $key
+        check "T2148-J ...and the same for a run whose ticked analysis has no place in the viewer (a transfer function alone): its sentence at the run's end and at the plot button, no watch, the keyboard where it was, the viewer as it was, no undo step, no mark" \
+            [list $on2 $run [llength [rw_said {ase: nothing is plotted and the Waveform Viewer is left as it is: the tf analysis has no waveform for it*}]] \
+                  [expr {[list [np_view $key] [rw_cur $key]] eq $v0}] [expr {[pcall wviewer::history_depth $key] eq $d0}] [pcall ase::ui::nowave_is $key]] \
+            {1 {1 0 1 1 1 0} 1 1 1 0}
+        check "T2148-J no background error" $::rw_bg {}
+        np_close $key
+    }
+    group T2148-JL {
+        ## the seam: what a pick writes into the session log
+        set ::nj_logged {}
+        rename ::ase::ui::log_action ::nj_log_action
+        proc ::ase::ui::log_action {line} { lappend ::nj_logged $line ; ::nj_log_action $line }
+        set key [np_open jl [list $R_ON $R_LP] $A_NZ]
+        np_file $key $F_NOISE
+        rw_finished $key
+        set saved [rw_save_as $key nzs]
+        set row [np_saved_row $key nzs]
+        rw_analyses $key $A_AC
+        np_file $key $::rw_fixture
+        rw_finished $key
+        set start [list [np_view $key] [rw_cur $key]]
+        ## the session: Select of the saved noise result, Ctrl-R
+        set ::nj_logged {}
+        set sel [rw_select $key [wviewer::dget $row path {}] [wviewer::dget $row type {}] saved]
+        set line [lsearch -inline -glob $::nj_logged {ase::ui::rsel_replay *}]
+        rw_hush
+        rw_key $key <Control-Key-r>
+        set sess [list [np_view $key] [rw_cur $key] [pcall ase::ui::rsel_noted $key] [llength [rw_said {wviewer: reloaded nzs (noise)*}]]]
+        ## the same start again (the last run selected, the run's own plot), then
+        ## the two lines given again by the door of Tools > `Replay action log...`
+        rw_select $key $::rw_raw ac lastrun
+        rw_finished $key
+        set again [list [np_view $key] [rw_cur $key]]
+        set lf [file join $scratch replay_2148.log]
+        set fh [open $lf w] ; puts $fh $line ; puts $fh [list wviewer::reload $key] ; close $fh
+        rw_hush
+        set r [pcall replay_action_log $lf]
+        update
+        file delete -force $lf
+        check "T2148-JL A REPLAY OF A SESSION LOG THAT HOLDS A PICK OF A NOISE RESULT (issue 2120's line on the road of issue 2148): Results > Select of a saved noise result under a session that plots AC writes ONE line, which names the file, `noise` and `saved`; that line and the line of the Ctrl-R after it, given again on the viewer as it stood before them, end on the session's strips, on the noise result in view, with the same result noted for the next Ctrl-R and the same `reloaded nzs (noise)` said, and with no dialog" \
+            [list $sel [lrange $line 0 1] [file tail [lindex $line 2]] [lrange $line 3 4] [lindex $sess 1] [expr {$again eq $start}] [string match ERR:* $r] \
+                  [expr {[list [np_view $key] [rw_cur $key] [pcall ase::ui::rsel_noted $key] [llength [rw_said {wviewer: reloaded nzs (noise)*}]]] eq $sess}] \
+                  [llength [rw_said {ase: the replay did not select*}]] [winfo exists $top.rsel]] \
+            [list 1 [list ase::ui::rsel_replay $key] [file tail $::rw_raw] {noise saved} noise 1 0 1 0 0]
+        check "T2148-JL no background error" $::rw_bg {}
+        rename ::ase::ui::log_action {}
+        rename ::nj_log_action ::ase::ui::log_action
+        np_close $key
+    }
 } else {
-    puts "skip: T2148-S, T2148-N, T2148-DP, T2148-DA, T2148-G, T2148-R, T2148-U need a display (the real viewer: a saved and a noted result, a Direct Plot, the status row, a reload)"
+    puts "skip: T2148-S, T2148-N, T2148-DP, T2148-DA, T2148-G, T2148-R, T2148-U, T2148-J, T2148-JL need a display (the real viewer: a saved and a noted result, a Direct Plot, the status row, a reload, the keyboard, a replay)"
 }
 
 rw_bgcheck
