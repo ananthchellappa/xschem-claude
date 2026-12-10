@@ -249,6 +249,10 @@ if {!$GUI} {
     return [list height $h at $x $y minsize [wm minsize $w] table [winfo rooty $w.tv] [winfo height $w.tv] \
               Close [winfo rooty $w.btns.close] line [winfo height $w.run]]
   }
+  ## the join with issue 2133: a Campaign Results window made anew may be put beside the other one while
+  ## that rule still looks (ase::ui::campres_aside_arm sets the mark, ase::ui::campres_aside_end drops it);
+  ## where the windows stand is read after that, so a move of that rule is not taken for a move by the count
+  t_until [list expr {![info exists ::ase::ui::dlg($::gkey,campres,aside)] && ![info exists ::ase::ui::dlg($::gkey2,campres,aside)]}] 4000
   set p0 [t_where $RES] ; set tip0 [ase::ui::tip_text $RES.run 1 1]
   ## the definition changes in the FIRST window's session only
   t_bench $JRUN [t_axis {1 2}] [list [t_m vavg max]]
