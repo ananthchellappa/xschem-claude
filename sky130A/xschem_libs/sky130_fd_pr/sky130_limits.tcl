@@ -100,7 +100,7 @@ proc sky130_limits::spec {cell model} {
       range   { lappend rules [list $tok $a $b] }
       pick    { lappend rules [list $tok {} {} {} pick $v] }
       fixed   { lappend rules [list $tok $a $a {} fixed] }
-      count   { lappend rules [list $tok $a {} {} count] }
+      count   { lappend rules [list $tok $a $b {} count] }
       whole   { lappend rules [list $tok $a {} {} whole] }
       sizes   {
         set pairs {}

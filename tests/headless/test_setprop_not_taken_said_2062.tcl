@@ -73,8 +73,8 @@ proc typed {args} { set rc [catch {uplevel #0 $args} r] ; return [list $rc $r] }
 set LOGON 0 ; catch {set LOGON [expr {[xschem get actionlog_filename] ne {}}]}
 proc done {name} { return [list 0 [expr {$::LOGON ? {} : $name}]] }
 
-set SAY_BRACE "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=3\} must be a whole number >= 1. ns is still 2 and nothing was changed"
-set SAY_WORD  "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=abc must be a whole number >= 1. ns is still 2 and nothing was changed"
+set SAY_BRACE "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=3\} must be a whole number from 1 to 1000. ns is still 2 and nothing was changed"
+set SAY_WORD  "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=abc must be a whole number from 1 to 1000. ns is still 2 and nothing was changed"
 
 if {!$have_res} {
     puts "skip: B1-S1 the sky130 resistor symbols are not in this tree"
@@ -138,7 +138,7 @@ group K {
     set r [typed xschem setprop instance RD2 ns 2.5]
     check "K2 a number that is not whole is corrected to another value, with the rule's own sentence and the instance's name as the answer" \
         [list $r [ns RD2] $::devlim::last] \
-        [list [done RD2] 3 [list {RD2 (res_high_po_0p35): ns=2.5 must be a whole number >= 1; ns set to 3}]]
+        [list [done RD2] 3 [list {RD2 (res_high_po_0p35): ns=2.5 must be a whole number from 1 to 1000; ns set to 3}]]
     set r [typed xschem setprop instance RD2 ns 0]
     check "K3 a number below the rule's minimum is corrected to the minimum" [list $r [ns RD2]] [list [done RD2] 1]
     set r [typed xschem setprop instance RD2 ns 1]
@@ -155,11 +155,11 @@ group K {
     set r [typed xschem setprop instance RD2 ns "3\}"]
     check "K7b an attribute that is not set: a value that is no number is not taken either, and the attribute stays unset (it was given the rule's minimum, 1)" \
         [list $r [ns RD2] [expr {[pcall xschem get modified] eq $m0}]] \
-        [list [list 1 "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=3\} must be a whole number >= 1. ns is still not set and nothing was changed"] {} 1]
+        [list [list 1 "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=3\} must be a whole number from 1 to 1000. ns is still not set and nothing was changed"] {} 1]
     set r [typed xschem setprop instance RD2 ns inf]
     check "K7c nor is inf there: the attribute stays unset (it was given 1)" \
         [list $r [ns RD2]] \
-        [list [list 1 "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=inf must be a whole number >= 1. ns is still not set and nothing was changed"] {}]
+        [list [list 1 "xschem setprop: the value was not taken. RD2 (res_high_po_0p35): ns=inf must be a whole number from 1 to 1000. ns is still not set and nothing was changed"] {}]
     # a size the limits correct is a number, with or without a unit: corrected as before
     proc ::s2062_sizes {cell model} {
         if {$cell ne {res}} { return {} }

@@ -63,8 +63,10 @@ says it at the netlist).
   was not taken. ...`; the lines before it are applied.
 - A number the rule corrects to the value the attribute already holds (`ns 0` on `ns=1`; a
   width below the minimum on a device at the minimum) changes nothing and still answers the
-  instance's name, with the rule's warning in the Command window; without a display, and in a
-  script, nothing is said for a corrected number. As before.
+  instance's name, with the rule's warning in the Command window. Without a display the
+  same warning is written once on the standard error for every number the rule corrects
+  (issue 2153; it was silent there when this issue was written), and nothing is added to
+  the standard output or to the answer.
 - The whole-string form (`xschem setprop instance R1 allprops {...}`) is not asked: the rule
   corrects the count inside it as before, with the warning in the Command window only and
   the instance's name as the answer. The OP Analyzer's Apply goes this way.

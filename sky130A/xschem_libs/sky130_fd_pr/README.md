@@ -82,11 +82,16 @@ segments; `mult` is the number of parallel copies. `L` and `W` are those of one 
   internal nets `R1_s1[3]`, `R1_s2[3]`, ... between that bit's two nets.
 - The symbol's `R=` text is the total: one segment x `ns` / `mult`. An `ns=` text is
   shown only when `ns` is not 1.
-- `ns` is kept a whole number, 1 or more: the property form (on leaving the field and
-  on OK/Apply) and `xschem setprop` correct anything else, with a warning in the CIW.
-  2.5 becomes 3, 0 becomes 1, and a parameter name or an expression goes back to the
-  value the field held before. A count of devices has to be a number when the netlist
-  is written; it cannot be a design variable.
+- `ns` is kept a whole number from 1 to 1000: the property form (on leaving the field and
+  on OK/Apply) and `xschem setprop` correct anything else, with a warning in the CIW and
+  a short form of it in the schematic window's status line. 2.5 becomes 3, 0 becomes 1, a
+  count above the ceiling becomes the ceiling, and a parameter name or an expression goes
+  back to the value the field held before (the typed `xschem setprop instance <name> ns
+  <value>` does not take those and says so). A count of devices has to be a number when
+  the netlist is written; it cannot be a design variable. The ceiling is there because a
+  count typed too large by a slip of the hand made a netlist that did not end; a count
+  above it that is already in a file is left as it is and named when the sheet is loaded
+  (three such resistors a line each, more of them one closing line with their count).
 - The expansion is done by `sky130_res_series` in `sky130_res.tcl`, in this library
   directory. Each resistor symbol loads that file by itself the first time it is
   netlisted, so `ns` works in any session that can find the symbol, whichever rc or

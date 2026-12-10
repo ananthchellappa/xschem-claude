@@ -1057,8 +1057,11 @@ proc slickprop::limits_check {} {
   lassign [slickprop::limits_inputs $new] inst cell model
   lassign [devlim::corrections $inst $cell $model $loaded_prop $new $new] out fixes
   foreach fix $fixes {
-    lassign $fix tok value msg
-    if {[slickprop::set_field $tok $value] && $msg ne {}} { devlim::say $msg }
+    lassign $fix tok value msg short
+    # issue 2154: the status line's short form of a corrected count. It is the form's field
+    # that is set here; nothing is on the sheet until OK or Apply, and the line says so
+    if {$short ne {}} { set short "In the form: $short" }
+    if {[slickprop::set_field $tok $value] && $msg ne {}} { devlim::say $msg $short }
   }
 }
 
@@ -2091,7 +2094,7 @@ proc slickprop::edit_form {txtlabel} {
 #            fixed  the value is min and nothing else
 #            sizes  the device comes in fixed sizes: the value and the token named in
 #                   the finger-token slot are together one of the pairs of <list>
-#            count  a whole number (below)
+#            count  a whole number (below); with a max it is the count's ceiling
 #            whole  a whole number where it is a number; a parameter is left alone
 #                   (a finger count, which may be a parameter of the cell)
 #   grid   optional: what a width shared among fingers is rounded down to, in microns
@@ -2147,12 +2150,21 @@ proc devlim::fmt {um unit} {
   set v [format %.6g $um]
   return [expr {$unit eq {} ? $v : "${v}u"}]
 }
+# What a count may be, as the end of "must be ...": `a whole number >= <min>`, and where
+# the rule states a ceiling too (issue 2153) `a whole number from <min> to <max>`. One form
+# of words for the clamp (corrections), the standing check (violations), the form's hover
+# line (rule_text) and, through corrections, the typed command's refusal (not_taken).
+proc devlim::whole_text {lo max} {
+  return [expr {$max ne {} ? "a whole number from $lo to $max" : "a whole number >= $lo"}]
+}
 # The limits rule, once. Apply (clamp_edit, below) and the instance form's focus-out
 # check (slickprop::limits_check) both call it, so the two cannot disagree about a
 # value. It says nothing and sets nothing. It checks the tokens of <prop> that the
 # edit <old> -> <new> changed (a rule's finger token counts for the rule) and answers
 # {out fixes}: <out> is <prop> with every correction made, <fixes> one
-# {token value message} per correction, in rule order.
+# {token value message} per correction, in rule order. A correction of a COUNT carries a
+# fourth element: the short form of its message for the schematic window's status line
+# (issue 2154; devlim::say), what the count now is first.
 #
 # A rule is {token min max ?finger-token? ?kind?}. With kind `count` the token is a
 # COUNT (a resistor's series segments, user request 2026-11-16): a whole number in
@@ -2199,7 +2211,10 @@ proc devlim::corrections {inst cell model old new prop} {
       if {$max ne {} && $v > $max} { set v $max }
       if {$v eq $t} continue
       set out [xschem subst_tok $out $tok $v]
-      lappend fixes [list $tok $v "$inst ($model): $tok=$t must be a whole number >= $lo; $tok set to $v"]
+      set must "$tok=$t must be [devlim::whole_text $lo $max]"
+      set fix [list $tok $v "$inst ($model): $must; $tok set to $v"]
+      if {$kind eq {count}} { lappend fix "$tok set to $v on $inst: $must" }
+      lappend fixes $fix
       continue
     }
     # was the rule's second token (the finger count) part of this edit? An old count
@@ -2409,7 +2424,7 @@ proc devlim::violations {inst cell model prop} {
       set lo [expr {$min ne {} ? $min : 1}]
       set pat [expr {$kind eq {whole} ? {^\+?0*([0-9]+)$} : {^([1-9][0-9]*)$}}]
       if {![regexp $pat $t -> v] || $v < $lo || ($max ne {} && $v > $max)} {
-        lappend out "$inst ($model): $tok=$t must be a whole number >= $lo"
+        lappend out "$inst ($model): $tok=$t must be [devlim::whole_text $lo $max]"
       }
       continue
     }
@@ -2426,7 +2441,10 @@ proc devlim::rule_text {rule unit} {
   set lo [expr {$min ne {} ? "[devlim::fmt $min $unit]$u" : {}}]
   set hi [expr {$max ne {} ? "[devlim::fmt $max $unit]$u" : {}}]
   switch -- $kind {
-    count - whole { return "a whole number, [expr {$min ne {} ? $min : 1}] or more" }
+    count - whole {
+      if {$max ne {}} { return [devlim::whole_text [expr {$min ne {} ? $min : 1}] $max] }
+      return "a whole number, [expr {$min ne {} ? $min : 1}] or more"
+    }
     pick  { return "one of [devlim::fmt_list $list $unit]$u" }
     fixed { return [expr {$lo ne {} ? "fixed at $lo" : {}}] }
     sizes { return "$tok and $ftok together, one of [devlim::fmt_sizes $list $unit]$u" }
@@ -2455,8 +2473,53 @@ proc devlim::rule_text {rule unit} {
   return [join $parts {, }]
 }
 # Say one correction in the CIW. Apply and the form's focus-out check both say it here.
-proc devlim::say {msg} {
+# issue 2154: with a <short> form (a corrected count has one: devlim::corrections) it is
+# said where the user looks too, in the status line of the schematic window, by issue
+# 1988's rule (xschem::field_say: one held line, taken down by the editor's own rule; the
+# Command window keeps the whole sentence). Several corrections at one press leave the
+# last one in the status line.
+# Without a display there is no Command window: the same sentence goes to stderr, once,
+# as the standing check's lines do there (issue 2153: a script must not have a count
+# corrected without a word).
+proc devlim::say {msg {short {}}} {
   catch {ciw_echo "warning: $msg" note}
+  if {![info exists ::has_x] || !$::has_x} { catch {puts stderr "warning: $msg"} }
+  if {$short ne {}} { catch {xschem::field_say $short} }
+}
+# issue 2153: what the standing check says of a sheet, without a flood. <lines> are its
+# findings, one per device and rule broken: "<inst> (<model>): <attribute>=<value> <the
+# rule's words>", with "<cell>: " in front when a netlist is made. Up to three devices that
+# break the same rule (the same attribute, the same words) keep a line each; from the fourth
+# on they are said in ONE closing line, with their count and the first three of their
+# names. Called by drc_check_as() (src/editprop.c), the one place those lines are printed;
+# `rename ::devlim::drc_group {}` gives every device its line back.
+proc devlim::drc_group {lines} {
+  set seen [dict create]
+  set more [dict create]
+  set out {}
+  foreach l $lines {
+    set who {}
+    set key [list {} {} $l]
+    if {[regexp {^(.*?)(\S+) \(([^()]*)\): (.*)$} $l -> pre who model what]} {
+      if {[regexp {^(\S+)=(\S+) (.*)$} $what -> tok val words]} {
+        set key [list $pre $tok $words]
+      } else {
+        set key [list $pre {} $what]
+      }
+    }
+    dict incr seen $key
+    if {$who eq {} || [dict get $seen $key] <= 3} { lappend out $l ; continue }
+    dict lappend more $key $who
+  }
+  dict for {key names} $more {
+    lassign $key pre tok words
+    set n [llength $names]
+    set first [join [lrange $names 0 2] {, }]
+    if {$n > 3} { append first {, ...} }
+    lappend out "${pre}and $n more [expr {$n == 1 ? {device} : {devices}}] the same way\
+ ([string trim "$tok $words"]): $first"
+  }
+  return $out
 }
 # Clamp the tokens this edit changed. <old>/<new> are the form's before/after strings,
 # <prop> the instance's property string as written. Answers the corrected string, or
@@ -2468,7 +2531,7 @@ proc devlim::clamp_edit {inst cell model old new prop} {
   foreach fix $fixes {
     if {[lindex $fix 2] eq {}} continue
     lappend last [lindex $fix 2]
-    devlim::say [lindex $fix 2]
+    devlim::say [lindex $fix 2] [lindex $fix 3]
   }
   if {$out eq $prop} { return {} }
   return $out

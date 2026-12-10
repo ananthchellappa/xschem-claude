@@ -655,6 +655,16 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
             text = work[tok].strip()
             low = int(vals[0]) if vals else 1
             m = WHOLE.match(text)
+            # the words of the property form's rule (devlim::whole_text), and its ceiling
+            # (issue 2153): a count this utility itself writes (the file's is not the plain
+            # whole number the netlister reads: 1e30, 1001.5, +5000, 0) is the count the form
+            # gives for the same text, so at most the ceiling. A PLAIN whole count above the
+            # ceiling that is already in a file is the designer's: it is left, and not named
+            high = int(vals[1]) if rule == 'count' and len(vals) > 1 and vals[1] != '-' else None
+            def whole_text(new):
+                if high is not None:
+                    return 'a whole number from %d to %d' % (low, high)
+                return 'a whole number >= %d' % low
             if rule == 'whole':
                 # a finger count is the simulator's to read: 08 is eight. One that is a
                 # number but not a whole one is rounded, as the form does; a parameter
@@ -667,15 +677,17 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
                 if re.match(r'^[1-9][0-9]*$', text) and int(text) >= low:
                     continue
                 if not (m or is_plain(text)):
-                    f.cannot.append('%s=%s must be a whole number >= %d, and the netlister can read no '
-                                    'other: correct it by hand' % (tok, text, low))
+                    f.cannot.append('%s=%s must be %s, and the netlister can read no '
+                                    'other: correct it by hand' % (tok, text, whole_text(low)))
                     continue
                 value = int(m.group(1)) if m else int(math.floor(float(text) + 0.5))
                 new = str(max(low, value))
+                if high is not None and int(new) > high:
+                    new = str(high)
                 kind = KEEP if (m and int(m.group(1)) == int(new)) else ALTER
                 if kind == KEEP:
                     f.keeps.append('the same count, written as the netlister reads it')
-            f.why.append('%s=%s must be a whole number >= %d' % (tok, text, low))
+            f.why.append('%s=%s must be %s' % (tok, text, whole_text(new)))
             f.before.setdefault(tok, work[tok])
             work[tok] = new
             f.edit(tok, new, kind)

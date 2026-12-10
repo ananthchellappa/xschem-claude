@@ -376,7 +376,7 @@ rename sky130_limits::spec sky130_limits::spec_hidden
 lappend t10 [sky130_res_limits res_high_po res_high_po] [sky130_res_limits nfet_01v8 nfet_01v8]
 rename sky130_limits::spec_hidden sky130_limits::spec
 check {T10 the resistor file's own rule for ns answers only where the limits table is not loaded} \
-  $t10 {{} {unit {} rules {{ns 1 {} {} count}}} {}}
+  $t10 {{} {unit {} rules {{ns 1 1000 {} count}}} {}}
 
 # ------------------------------------------------------------------ E: an edit
 set ::ciw {}
@@ -548,7 +548,7 @@ check {R1 the hover line of each kind of rule: a range, one open end, a list, a 
   [list {0.15 um to 20.2 um} {at least 0.5 um} {one of 0.35, 0.69, 1.41, 2.85, 5.73 um} {fixed at 2.65 um} \
         {each finger (W/nf) at least 0.42 um, the whole width at most 1010 um} \
         {at least 0.42 um, all fingers together (W x nf) at most 1010 um} \
-        {a whole number, 1 or more} {a whole number, 1 or more} \
+        {a whole number from 1 to 1000} {a whole number, 1 or more} \
         {W and L together, one of 20.35/0.165, 40.31/0.165, 5.4/0.18 um}]
 
 # ------------------------------------------------------------------ L: the standing check

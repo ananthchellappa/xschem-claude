@@ -1009,6 +1009,11 @@ static int drc_check_as(int i, const char *cell)
             " if {[string trim $l] eq {}} continue ;"
             " if {$devlim::a_cell ne {}} { set l \"$devlim::a_cell: $l\" } ;"
             " lappend devlim::drc_lines $l }");
+    /* issue 2153: no flood. More than three devices that break the same rule keep three
+     * lines and get one closing line with the count of the rest (devlim::drc_group,
+     * src/property_form.tcl) */
+    tcleval("if {[llength [info procs ::devlim::drc_group]]} {"
+            " catch {set devlim::drc_lines [devlim::drc_group $devlim::drc_lines]} }");
     if(has_x) {
       /* to the CIW, one warning line per finding: a popup at every load of a design
        * that carries an old violation would be noise (user request 2026-11-12) */

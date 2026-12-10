@@ -361,7 +361,7 @@ foreach f $syms {
   set d [devlim::spec $cell $cell]
   set rule {}
   if {[llength $d]} { foreach r [dict get $d rules] { if {[lindex $r 0] eq {ns}} { set rule $r } } }
-  if {$rule ne {ns 1 {} {} count}} { lappend norule $cell }
+  if {$rule ne {ns 1 1000 {} count}} { lappend norule $cell }
 }
 set fetrule {}
 set d [devlim::spec nfet_01v8 nfet_01v8]
@@ -382,7 +382,7 @@ check "RS16a each of the [llength $syms] resistor cells answers the count rule f
         [lindex [devlim::corrections R1 res_high_po_0p69 res_high_po_0p69 $o25 $nL $nL] 1] \
         [lindex [devlim::corrections R1 res_high_po_0p69 res_high_po_0p69 $o10 [xschem subst_tok $o10 ns 2.5] [xschem subst_tok $o10 ns 2.5]] 1 0 2]] \
   [list {} {} {3 1} {2 1} {1 1} {1 1} {10 1} {1 1} {7 1} {10 1} {4 1} {7 0} {} {} \
-        {R1 (res_high_po_0p69): ns=2.5 must be a whole number >= 1; ns set to 3}]
+        {R1 (res_high_po_0p69): ns=2.5 must be a whole number from 1 to 1000; ns set to 3}]
 xschem clear force schematic
 xschem instance [symf res_high_po_0p69] 0 0 0 0 $P10
 set ::devlim::last {}
@@ -396,8 +396,8 @@ set ::devlim::last {}
 xschem setprop instance R1 ns 12
 check {RS16b xschem setprop goes through the rule: ns 2.5 is stored as 3 with the sentence, a parameter name is not taken (the command raises its sentence and ns stays 3), and 12 is stored as typed with nothing said} \
   [list $sp1 $sp2rc $sp2say $sp2 [xschem getprop instance 0 ns] $::devlim::last] \
-  [list [list 3 [list {R1 (res_high_po_0p69): ns=2.5 must be a whole number >= 1; ns set to 3}]] 1 \
-        {xschem setprop: the value was not taken. R1 (res_high_po_0p69): ns=NSEG must be a whole number >= 1. ns is still 3 and nothing was changed} 3 12 {}]
+  [list [list 3 [list {R1 (res_high_po_0p69): ns=2.5 must be a whole number from 1 to 1000; ns set to 3}]] 1 \
+        {xschem setprop: the value was not taken. R1 (res_high_po_0p69): ns=NSEG must be a whole number from 1 to 1000. ns is still 3 and nothing was changed} 3 12 {}]
 
 # RS17 -- a bussed instance on a real sheet
 set labsym [file join $repo xschem_library devices lab_pin.sym]
@@ -590,7 +590,7 @@ if {[catch {winfo exists .}]} {
   set c7 [list [xschem getprop instance 0 ns] [llength $::rs_ciw]]
   check {F7 in the form: ns=2.5 typed and the field left shows 3 with one CIW warning; a parameter name typed and the field left shows 10, the value the form opened with; 0 typed and OK pressed stores 1 with one warning} \
     [list $a7 $b7 $c7] \
-    [list [list 3 [list {warning: R1 (res_high_po_0p69): ns=2.5 must be a whole number >= 1; ns set to 3}]] {10 1} {1 1}]
+    [list [list 3 [list {warning: R1 (res_high_po_0p69): ns=2.5 must be a whole number from 1 to 1000; ns set to 3}]] {10 1} {1 1}]
   close_form
   rename ::ciw_echo {}
   if {$rs_had_ciw} { rename ::rs_ciw_echo_saved ::ciw_echo }

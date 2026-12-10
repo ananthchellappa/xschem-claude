@@ -22,6 +22,7 @@
 #   GC7b with no git program a file is held as one under no revision control
 #   GC8  the utility and xschem judge by one rule: for instances of every kind of rule its
 #        corrections and its reasons are those of devlim::corrections
+#   GC8c a count the utility itself writes is held to the table's ceiling (issue 2153)
 #   GC9  a path that is not there, a table that is not there, no path at all: exit 2 with
 #        the reason, nothing written
 #   GC10 what a file may look like: CRLF line ends, no last newline, an empty file, a
@@ -372,6 +373,8 @@ if {[auto_execok python3] eq {}} {
     res_generic_po res_generic_po {W=1 L=2 ns=0}       res_generic_po res_generic_po {W=1 L=2 ns=+3}
     nfet_01v8 nfet_01v8 {L=0.15 nf=3000}               nfet_01v8_esd esd_nfet_01v8 {L=0.17 nf=1}
     nfet_01v8 nfet_01v8 {W=" 0.3 " L=0.15 nf=1}        nfet_01v8 nfet_01v8 {W=08 L=0.15 nf=1}
+    res_generic_po res_generic_po {W=1 L=2 ns=1e30}    res_generic_po res_generic_po {W=1 L=2 ns=1001.5}
+    res_generic_po res_generic_po {W=1 L=2 ns=5e3}     res_generic_po res_generic_po {W=1 L=2 ns=+5000}
   }
   set sheet "v {xschem version=3.4.8RC file_version=1.2}\n"
   set mine {}
@@ -408,6 +411,28 @@ if {[auto_execok python3] eq {}} {
   if {[llength $cur]} { lappend theirs $cur }
   check {GC8 for instances of every kind of rule (a range, a fixed value, fingers on a whole width and on one finger, more fingers than fit also with the width a parameter or not written, a finger count that is no whole number or is written 08, a number in quotes with blanks, a series count that is not the plain number the netlister reads, a device's sizes also with one half a parameter, an unread length) the utility's corrected values and its reasons are those of xschem's own clamp (devlim::corrections), instance for instance} \
     [list [expr {[llength $mine] > 30}] $theirs] [list 1 $mine]
+
+  # ---------------------------------------------------------------- GC8c (issue 2153)
+  # A count the utility itself writes is the count the form gives: above the ceiling of the
+  # table it is the ceiling. A PLAIN whole count above the ceiling is left and not named.
+  set f4 [file join $scr ceil]
+  file mkdir $f4
+  set csheet "v {xschem version=3.4.8RC file_version=1.2}\n"
+  set ci 0
+  foreach v {1e30 1001.5 5e3 5000 1000} {
+    append csheet "C {sky130_fd_pr/res_generic_po} 0 0 0 0 {name=RC[incr ci] W=1 L=2 ns=$v model=res_generic_po spiceprefix=X}\n"
+  }
+  spit [file join $f4 c.sch] $csheet
+  lassign [tool $f4 c.sch] rcp outp
+  lassign [tool $f4 --apply-all --allow-unversioned c.sch] rca outa
+  set written {}
+  foreach {- nm v} [regexp -all -inline {name=(RC[0-9]) W=1 L=2 ns=(\S+)} [slurp [file join $f4 c.sch]]] { lappend written $nm=$v }
+  set whys {}
+  foreach line [split $outp \n] { if {[regexp {^\s+because (ns=.*)$} $line -> why]} { lappend whys $why } }
+  check {GC8c a count the utility itself writes is held to the table's ceiling, as the form holds it: 1e30, 1001.5 and 5e3 are previewed and then written as 1000 with the range in the reason; a plain 5000 in the file is left as it is and nothing is said of it; 1000 is left} \
+    [list $rca $written $whys [regexp {RC4} $outp]] \
+    [list 0 {RC1=1000 RC2=1000 RC3=1000 RC4=5000 RC5=1000} \
+          {{ns=1e30 must be a whole number from 1 to 1000} {ns=1001.5 must be a whole number from 1 to 1000} {ns=5e3 must be a whole number from 1 to 1000}} 0]
 
   # ---------------------------------------------------------------- GC9
   set before [slurp [file join $f3 a.sch]]

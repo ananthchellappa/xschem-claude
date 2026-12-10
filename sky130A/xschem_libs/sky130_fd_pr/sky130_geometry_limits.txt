@@ -26,8 +26,9 @@
 #                           is at least <min>, the whole width at most <max>. On a cell whose
 #                           name ends in _nf the token is ONE finger's width (its netlist
 #                           multiplies by <count>), and the rule is the same rule
-#   count   <min>           a whole number, <min> or more (the netlister writes that many
-#                           devices, so nothing else will do)
+#   count   <min> [<max>]   a whole number, <min> or more (the netlister writes that many
+#                           devices, so nothing else will do), and at most <max> where one
+#                           is given: the count's ceiling
 #   whole   <min>           a whole number, <min> or more, where it is a number at all; a
 #                           parameter of the cell is left alone
 # A line that states a count comes before the line of the width it divides.
@@ -97,8 +98,9 @@ pfet_20v0                       W  range   30 1010        # bins
 nfet_20v0,nfet_20v0_iso,nfet_20v0_nvt,nfet_20v0_zvt,pfet_20v0  L  fixed 0.5 unread   # the wrapper's own parameter
 
 # ---------------------------------------------------------------------------- resistors
-# series segments: the netlister writes that many devices
-res_*                           ns count   1
+# series segments: the netlister writes that many devices. The ceiling is no process rule:
+# a count typed too large by a slip of the hand made a netlist that did not end (issue 2153)
+res_*                           ns count   1 1000
 # Precision poly: the process has five widths and no other (rpm.1b .. rpm.1f are a minimum
 # AND a maximum); the DRC decks check only the minimum, so an off-list width has no layout
 # and nothing else says so.

@@ -144,7 +144,7 @@ proc sky130_res::field_fixed {} {
 
 proc sky130_res::field_tips {} {
   return {
-    ns   {Number of series segments (a whole number, 1 or more)}
+    ns   {Number of series segments (a whole number from 1 to 1000)}
     mult {Number of parallel copies}
     L    {Length of one segment, in microns}
     W    {Width of one segment, in microns}
@@ -201,9 +201,11 @@ proc sky130_res::total_r {vals} {
   return $r
 }
 
-# `ns` is a count: the property form and `xschem setprop` keep it a whole number >= 1
-# (devlim, src/property_form.tcl: on leaving the field, on OK/Apply, on setprop), saying
-# so in the CIW. <cell> is the bare cell name, as devlim hands it to every provider.
+# `ns` is a count: the property form and `xschem setprop` keep it a whole number from 1
+# to a ceiling (devlim, src/property_form.tcl: on leaving the field, on OK/Apply, on
+# setprop), saying so in the CIW. The ceiling is the limits table's (issue 2153; row T1 of
+# tests/headless/test_count_ceiling_2153.tcl holds the two to one number).
+# <cell> is the bare cell name, as devlim hands it to every provider.
 # Where the library's limits table is loaded (sky130_limits.tcl, as sky130_procs.tcl loads
 # it) the table states this rule with the resistors' sizes, and this provider stands
 # aside: devlim takes the first provider that answers, so two would hide one another.
@@ -214,6 +216,6 @@ proc sky130_res_limits {cell model} {
       && ![regexp {^res_(generic_(po|nd|pd|l1|m[1-5])|x?high_po(_[0-9]p[0-9][0-9])?|iso_pw)$} $cell]} {
     return {}
   }
-  return [dict create unit {} rules [list [list ns 1 {} {} count]]]
+  return [dict create unit {} rules [list [list ns 1 1000 {} count]]]
 }
 if {[info procs ::devlim::register] ne {}} { devlim::register sky130_res_limits }

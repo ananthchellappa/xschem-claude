@@ -51,6 +51,14 @@ two callers themselves. The utility has its own copy of the rule in Python, and 
 `test_sky130_geometry_cleanup` holds its corrections and its sentences to
 `devlim::corrections`, instance for instance.
 
+A count the netlist writes out can state a ceiling after its minimum (`count <min> <max>`:
+issue 2153, the resistors' `ns`). The form and `xschem setprop` hold an edited count to it;
+the standing check names a count above it. A count the utility itself writes (the file's
+value is not a plain whole number in range) is held to the ceiling as the form's is, row
+GC8; a plain whole count above the ceiling in a file is left by the utility, which says
+nothing of it. The standing check prints through `devlim::drc_group`: up to three devices
+that break the same rule have a line each, the rest one closing line with their count.
+
 What the guards leave alone, on purpose: an instance out of range as it stands is named and
 never changed by xschem; at an edit only the token edited is judged (and the token a rule
 ties to it: the finger count, a size's other half), so an old finger count that no width

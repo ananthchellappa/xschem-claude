@@ -6198,6 +6198,39 @@ startup_quiz::add sky-res-series {
   proof {[P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym {ns=@ns}]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/res_high_po/symbol/res_high_po.sym sky130_res_series]}
 }
+startup_quiz::add sky-res-count-ceiling {
+  type tf  kind myth  topic {sky130 symbols}
+  q   {A sky130 resistor's ns takes any whole number: set ns to 100000 in the property
+       form and the netlist writes a hundred thousand segments.}
+  ok  false
+  why {The limits table gives the count a ceiling of 1000: a count typed too large by a
+       slip made a netlist that did not end. A count above it is set to 1000, in the
+       property form (q) and by xschem setprop, with one sentence: ns=100000 must be a
+       whole number from 1 to 1000; ns set to 1000. A count above 1000 that is already in
+       a file is left as it is; the check at the load of the sheet names it.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_limits.txt {(?n)^res_\*\s+ns\s+count\s+1\s+1000\s}]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_limits.tcl {lappend rules [list $tok $a $b {} count]}]
+         && [P_body ::devlim::whole_text {a whole number from $lo to $max}]}
+}
+startup_quiz::add propform-count-corrected-said {
+  type mc  kind howto  topic {Property form}
+  q   {In the property form (q) you type abc into a sky130 resistor's ns and press OK. The
+       count is put back to what it was. Where is that said?}
+  a   {{In the Command window, and in the schematic window's status line}
+       {In the Command window alone}
+       {In a box that waits for OK}}
+  ok  0
+  why {The count is still corrected: what is no number goes back to what the count held,
+       and a count above 1000 becomes 1000. The warning stays in the Command window, and
+       the schematic window's status line says a short form, what the count now is first:
+       ns set to 2 on R1: ns=abc must be a whole number from 1 to 1000. A typed xschem
+       setprop instance R1 ns abc is not taken at all, and says so.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_body ::devlim::say {catch {xschem::field_say $short}}]
+         && [P_body ::devlim::corrections {lappend fix "$tok set to $v on $inst: $must"}]
+         && [P_body ::slickprop::limits_check {set short "In the form: $short"}]}
+}
 startup_quiz::add sky-npn-multiplier {
   type tf  kind shipped  topic {sky130 symbols}
   q   {The sky130 npn (npn_05v5) shows its multiplier on the sheet only when it is not 1:
@@ -7151,7 +7184,7 @@ startup_quiz::add setprop-count-not-taken {
   proof {[P_proc ::devlim::not_taken] && [P_body ::devlim::not_taken {the value was not taken}]
          && [P_has src/scheduler.c {devlim_not_taken(inst, argv[4], argv[5], &why)}]
          && [P_has src/editprop.c {int devlim_not_taken(int i, const char *tok, const char *val, char **why)}]
-         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_res.tcl {rules [list [list ns 1 {} {} count]]}]}
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_res.tcl {rules [list [list ns 1 1000 {} count]]}]}
 }
 
 # Issues 2109 to 2112: the doors into a new tab or window.
