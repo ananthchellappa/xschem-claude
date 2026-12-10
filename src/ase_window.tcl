@@ -3623,6 +3623,20 @@ proc ase::ui::results_refill {key} {
   return $res
 }
 
+# Issue 2121: A DOOR THAT STARTS A RUN TAKES THE `Temp` ENTRY'S PENDING TEXT FIRST, by the
+# entry's own rule (ase::ui::temp_commit, what leaving the field does), before the deck
+# is written. A figure typed and not confirmed with Return was taken a moment AFTER the
+# run had started (the Simulation Log window took the keyboard, the entry read that as
+# "left"): the deck said the old figure and the session window the new one, beside a
+# result made at the old. A text the rule refuses is refused with its line, and the run
+# is made at the figure the window then shows. Nothing pending: nothing is done.
+proc ase::ui::temp_take {key} {
+  variable wins
+  if {![dict exists $wins $key] || ![winfo exists [dict get $wins $key].tb.temp]} { return }
+  if {[string trim [[dict get $wins $key].tb.temp get]]
+      ne [ase::state_get [ase::session_state $key] temperature 27]} { ase::ui::temp_commit $key }
+}
+
 # Return/FocusOut on the toolbar temperature entry: numeric -> straight into
 # the session state (the harvest model is gone — this is the entry's own
 # commit); garbage -> restore the entry from the state + report.
@@ -23742,25 +23756,137 @@ proc ase::ui::ciw_raise_plain {kw} {
 # It ends at once when the keyboard is on a third window of xschem (the user
 # put it there), and it never takes the keyboard from another program.
 # `kbdback` is 1 while the watch goes on. Answers how often it gave it back.
-namespace eval ase::ui { variable kbdback 0 }
+#
+# ISSUE 2121 -- THE SAME WATCH FOR THE TWO WINDOWS A RUN BRINGS FORWARD. A run
+# that starts makes the Simulation Log window, and the plot of a run that ended
+# well brings the Waveforms window forward: the window manager gave each the
+# keyboard, and the keys typed next for the sheet were lost (the user's choice
+# of 9 December 2026: both windows come forward as before, only the keyboard
+# stays where it was). `from` is the list of windows the keyboard is taken
+# back from, the Command window when none is named; ase::ui::run_started and
+# ase::ui::auto_plot_idle name theirs.
+#  * ONE WATCH AT A TIME. A run that ends within the time of the watch its
+#    start began meets the keyboard on its way to the log window, and two
+#    watches side by side would each take the other's window for a third one
+#    and end. So a call that finds a watch still going on takes it over: that
+#    watch's widget is where the keyboard was before the first window came
+#    forward, and its windows are watched on beside the new ones. Not when
+#    the caller found the keyboard on a third window (`kw` is neither that
+#    watch's widget nor in one of its windows): that watch is over.
+#  * The rule is as it was: at most three times, a third window of xschem ends
+#    it, another program's keyboard is never taken, and nothing is waited for
+#    (a window manager that hands the keyboard over later than
+#    ase::ui::kbd_back_ms after the call keeps it on that window).
+#  * A WINDOW THE USER GOES TO KEEPS THE KEYBOARD; ONE THAT CAME UP UNDER THE
+#    POINTER NEVER KEEPS IT BY A MOVE (ase::ui::kbd_went_there). Two signs end
+#    the watch at a run's window that holds the keyboard. A button pressed in
+#    that window since the watch began, the pointer moved or not: a click on
+#    the plot right after it came up (ase::ui::kbd_clicked, bound by the watch
+#    on the window itself; `kbdsince` is when the watch began). And the
+#    pointer inside the window now when it was OUTSIDE it as the watch began
+#    (`kbdptr`, the pointer's place then, asked against the window as it
+#    stands now, its frame counted in): the pointer was taken into it. A
+#    window that came up over the pointer's place has the pointer inside it
+#    from the start, so no move within it, by a pixel or by more, makes it
+#    keep the keyboard: on a small screen the new Simulation Log window comes
+#    up over the pointer, and a hand that leaves the mouse for the run key's
+#    chord moves it. A watch that is joined notes the pointer's place anew:
+#    what counts is where the pointer was before the newest window came.
+namespace eval ase::ui {
+  variable kbdback 0 ; variable kbdwatch {} ; variable kbdptr {} ; variable kbdsince 0
+  variable kbdclick ; array set kbdclick {}
+}
 proc ase::ui::kbd_back_ms {} { return 1500 }
-proc ase::ui::kbd_back {kw {t0 {}} {gave 0} {tg 0}} {
+proc ase::ui::kbd_clicked {w {b 1}} {
+  variable kbdclick
+  if {$b <= 3} { set kbdclick($w) [clock milliseconds] }   ;# a turn of the wheel (4 and up) is no click
+}
+# Where a button pressed in a run's window is seen (asked at the start of each
+# watch, each seam made once). The window's own binding sees a press on any of
+# its widgets that lets it through. The plot's canvas ends its button
+# bindings with `break` (wviewer::strip_bindings), so a press on the plot never
+# gets that far: the two procs those bindings call first are watched instead
+# (wviewer::strip_drag_press for the left button, wviewer::btn3_filter for the
+# right one; the canvas is their first argument).
+proc ase::ui::kbd_click_seams {from} {
+  foreach w $from {
+    if {$w eq {} || $w eq {.ciw} || ![winfo exists $w]} { continue }
+    if {[string first ase::ui::kbd_clicked [bind $w <ButtonPress>]] < 0} {
+      bind $w <ButtonPress> +[list ase::ui::kbd_clicked $w %b]
+    }
+  }
+  foreach p {::wviewer::strip_drag_press ::wviewer::btn3_filter} {
+    if {[llength [info commands $p]]
+        && [lsearch -exact [trace info execution $p] {enter ::ase::ui::kbd_click_seen}] < 0} {
+      trace add execution $p enter ::ase::ui::kbd_click_seen
+    }
+  }
+}
+proc ase::ui::kbd_click_seen {cmd op} {
+  catch {ase::ui::kbd_clicked [winfo toplevel [lindex $cmd 1]]}
+}
+proc ase::ui::kbd_went_there {w} {
+  variable kbdclick
+  variable kbdsince
+  variable kbdptr
+  if {[info exists kbdclick($w)] && $kbdclick($w) >= $kbdsince} { return 1 }
+  if {[llength $kbdptr] != 2} { return 0 }
+  set pw {}
+  catch {set pw [winfo containing {*}[winfo pointerxy $w]]}
+  if {$pw eq {} || [winfo toplevel $pw] ne $w} { return 0 }
+  lassign $kbdptr px py
+  set x0 [winfo rootx $w]
+  set y0 [winfo rooty $w]
+  return [expr {$px < $x0 - 16 || $px > $x0 + [winfo width $w] + 16
+                || $py < $y0 - 48 || $py > $y0 + [winfo height $w] + 16}]
+}
+proc ase::ui::kbd_back {kw {t0 {}} {gave 0} {tg 0} {from .ciw}} {
   variable kbdback
-  set kbdback 0
-  if {$kw eq {} || ![winfo exists $kw]} { return $gave }
+  variable kbdwatch
+  variable kbdptr
+  variable kbdsince
+  if {![llength [info commands winfo]]} { return $gave }
   set now [clock milliseconds]
-  if {$t0 eq {}} { set t0 $now }
+  if {$t0 eq {}} {
+    set t0 $now
+    lassign $kbdwatch okw ofrom oid
+    catch {after cancel $oid}
+    if {$okw ne {} && [winfo exists $okw] && ($kw eq {} || $kw eq $okw
+        || ([winfo exists $kw] && [winfo toplevel $kw] in $ofrom))} {
+      set kw $okw
+      foreach w $ofrom { if {$w ni $from} { lappend from $w } }
+    } else {
+      set kbdsince $now
+    }
+    set kbdptr {}
+    catch {set kbdptr [winfo pointerxy .]}
+    catch {ase::ui::kbd_click_seams $from}
+  }
+  set kbdback 0
+  set kbdwatch {}
+  if {$kw eq {} || ![winfo exists $kw]} { return $gave }
   set f {}
   catch {set f [focus -displayof $kw]}
   if {$f ne {} && $f ne $kw} {
-    if {[winfo toplevel $f] ne {.ciw} || $gave >= 3} { return $gave }
+    if {[winfo toplevel $f] ni $from || $gave >= 3} { return $gave }
+    ## (issue 2121: a window of a run the user went to since the watch began
+    ## keeps the keyboard; one that came up under the pointer does not)
+    if {$from ne {.ciw} && [ase::ui::kbd_went_there [winfo toplevel $f]]} { return $gave }
     catch {focus -force $kw}
     incr gave
     set tg $now
   }
-  if {$gave ? ($now - $tg >= 400) : ($now - $t0 >= [ase::ui::kbd_back_ms])} { return $gave }
+  ## (issue 2121: a window of a run is handed the keyboard more than once, when
+  ## it is shown and when it is made the active one, and the second time can
+  ## come later than the wait after the first: its watch goes on for the whole
+  ## of ase::ui::kbd_back_ms as well. The Command window's alone ends as it did)
+  if {$from eq {.ciw}} {
+    if {$gave ? ($now - $tg >= 400) : ($now - $t0 >= [ase::ui::kbd_back_ms])} { return $gave }
+  } elseif {$now - $t0 >= [ase::ui::kbd_back_ms] && (!$gave || $now - $tg >= 400)} {
+    return $gave
+  }
   set kbdback 1
-  after 50 [list ase::ui::kbd_back $kw $t0 $gave $tg]
+  set kbdwatch [list $kw $from [after 50 [list ase::ui::kbd_back $kw $t0 $gave $tg $from]]]
   return $gave
 }
 # ISSUE 1938, THIRD PASS -- A NETLIST WRITTEN WITHOUT ITS DEVICE OP SAVE CARDS
@@ -26498,6 +26624,8 @@ proc ase::ui::auto_plot {key {why user}} {
   ## (a refusal); a run's end is a notice over the run's own word
   if {[ase::ui::viewer_refused $key [expr {$run ? 0 : 1}]]} { return }
   if {![wviewer::open $key]} { return }
+  variable plotfront
+  set plotfront 1   ;# issue 2121: the Waveforms window was brought forward (ase::ui::auto_plot_idle asks)
   catch {ase::ui::camp_said_done $key viewer}   ;# issue 1947: the plot is made: its sentence goes
   set rf [ase::last_rawfile $key]
   if {$pf ne {}} { set rf $pf }
@@ -26849,9 +26977,27 @@ proc ase::ui::auto_plot {key {why user}} {
 # ISSUE 1765: it is the plot of a FINISHED RUN (`run`), and it is not made at
 # all when the session says a finished run does not plot (Results > Auto Plot
 # Outputs After Simulation, ase::ui::plot_after_sim).
+#
+# ISSUE 2121: the plot of a finished run brings the Waveforms window forward as
+# before (wviewer::open, asked by ase::ui::auto_plot), and the keyboard stays on
+# the widget that holds it when the plot starts: ase::ui::kbd_back, with the
+# Waveforms window as the window it is taken back from. Nobody pressed for
+# this plot; the plot button's (ase::ui::plot_outputs) is pressed for, and
+# gives the Waveforms window the keyboard as before.
+# Only when this plot did bring it forward (`plotfront`, set by
+# ase::ui::auto_plot where it asks for the window): a run with no row to
+# plot, an operating point alone, a plot that waits for a campaign's point
+# move no window, and no watch is started for them.
+namespace eval ase::ui { variable plotfront 0 }
 proc ase::ui::auto_plot_idle {key} {
+  variable plotfront
   if {![ase::ui::plot_after_sim $key]} { return }
+  set plotfront 0
+  set kw2121 {}
+  catch {set kw2121 [focus]}
   catch {ase::ui::auto_plot $key run}
+  if {$plotfront} { catch {ase::ui::kbd_back $kw2121 {} 0 0 [list [wviewer::window_for $key]]} }
+  set plotfront 0
 }
 
 # ase run completion callback (eval'd at #0 by ase::run_done AFTER the log
@@ -27077,7 +27223,19 @@ proc ase::ui::run_started {key id} {
   ase::session_setattr $key run_id $id
   ase::session_setattr $key stopped 0
   ase::ui::touch $key   ;# issue 1764: the session that ran is the one used last
-  ase::ui::log_open $key
+  ## issue 2121: the Simulation Log comes forward, made anew or put back on the
+  ## screen, and the keyboard stays on the widget that holds it now (the sheet
+  ## after the run key, the session window after its own entry, a form, the
+  ## Command window): ase::ui::kbd_back, with the log window as the one window
+  ## it is taken back from
+  ## (only when the window was not on the screen: one that is up is raised,
+  ## and that moves no keyboard)
+  set kw2121 {}
+  set up2121 0
+  catch {set kw2121 [focus]}
+  catch {set up2121 [winfo ismapped [dict get $::ase::ui::wins $key].logwin]}
+  set lw2121 [ase::ui::log_open $key]
+  if {!$up2121} { catch {ase::ui::kbd_back $kw2121 {} 0 0 [list $lw2121]} }
   ase::ui::log_clear $key
   ase::ui::attach_trace $key $id
   catch {ase::cosim_supply_take $key}   ;# issue 1949: what this run's deck said is this window's
@@ -27841,6 +27999,7 @@ proc ase::ui::do_run {key} {
   set why {}
   catch {set why [ase::block_edits_refusal [ase::ui::design_path $key]]}
   if {$why ne {}} { ase::ui::door_refused $key $why ; return }
+  catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the deck
   if {[catch {ase::run [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
     return
@@ -28159,6 +28318,7 @@ proc ase::ui::do_run_existing {key} {
     catch {set stale [ase::ui::runsaved_ask $key]}
     set saved [expr {$stale ne {}}]
   }
+  catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the deck
   if {[catch {ase::run_existing [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
     return
@@ -31774,6 +31934,7 @@ proc ase::ui::camp_run {key} {
   ## Everything the form is showing becomes the session's state BEFORE the
   ## campaign runs: the campaign that runs is the one on screen, and the one
   ## that is saved is the one that ran.
+  catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the decks
   set st [ase::ui::camp_form_state $key]
   ## ⚠ 1469: EXCEPT A SEED THE SIMULATOR WILL NOT HONOUR, WHICH IS ASKED FIRST.
   ## The commit below is deliberate for every other refusal -- the bench's own
@@ -33464,6 +33625,7 @@ proc ase::ui::campres_rerun {key} {
   ## issue 1940, the sixth pass: the step's refusal is this entry's own
   set tok [ase::ui::entry_begin $key]
   if {![ase::ui::route_design $key]} { ase::ui::entry_own $key $tok ; return {} }
+  catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the deck
   set st [ase::session_state $key]
   set nl {}
   if {[catch {ase::ui::camp_netlist_text $key} nl]} {

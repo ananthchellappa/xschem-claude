@@ -5578,6 +5578,49 @@ startup_quiz::add run-end-back-to-pointer-window {
          && [P_body ::ase::ui::run_finished {ase::ui::back_to_pointer_win}]
          && [P_body ::ase::ui::back_to_pointer_win {xschem callback_key_window $w}]}
 }
+startup_quiz::add run-key-keyboard-stays {
+  type mc  kind howto  topic {The end of a run}
+  q   {You press the run key (Ctrl+Alt+Shift+R) on the sheet and leave the pointer at
+       rest, clear of where the Waveforms window stands. The Simulation Log window comes
+       up; at the end of the run the plot comes forward. Where does the next key go?}
+  a   {{To the sheet: the keyboard stays where it was}
+       {To the Simulation Log window during the run, to the Waveforms window after it}
+       {To the Command window}
+       {Nowhere, until you click in a window}}
+  ok  0
+  why {Since issue 2121. Both windows come forward as before, and the keyboard is given
+       back to where it was: the sheet after the run key, the ASE-L window after its own
+       Netlist and Run. Before, the keys typed next were lost. Where the plot comes up
+       over the pointer, the keys are the plot's: the pointer decides between the windows
+       of xschem. A left or right click in a window that came forward keeps it there.}
+  proof {[P_body ::ase::ui::run_started {ase::ui::kbd_back $kw2121 {} 0 0 [list $lw2121]}]
+         && [P_body ::ase::ui::auto_plot_idle {ase::ui::kbd_back $kw2121 {} 0 0 [list [wviewer::window_for $key]]}]
+         && [P_body ::ase::ui::kbd_back {[winfo toplevel $f] ni $from}]
+         && [P_body ::ase::ui::kbd_back {ase::ui::kbd_went_there [winfo toplevel $f]}]
+         && [P_body ::ase::ui::kbd_went_there {$kbdclick($w) >= $kbdsince}]
+         && ![P_body ::ase::ui::plot_outputs {kbd_back}]}
+}
+startup_quiz::add temp-typed-taken-at-run {
+  type mc  kind howto  topic {ASE-L Run and the sheet}
+  q   {You type a new figure into the ASE-L window's Temp field, press no Return, and
+       start a run with the strip's button `N&>`. At which temperature is the run made?}
+  a   {{At the figure you typed: it is taken when the run is started}
+       {At the old figure; the new one is taken when the run ends}
+       {At 27, whatever the field says}
+       {No run starts until you press Return}}
+  ok  0
+  why {Since issue 2121. Every door that starts a run of the session (Netlist and Run,
+       Run, the run key, Run Campaign, Re-run Point) takes the field's text first, as
+       leaving the field does: the deck and the window say one figure. Before, the deck
+       had the old figure and the window showed the new one a moment later. A text that
+       is no number is refused with its line; the run is made at the figure shown.}
+  proof {[P_proc ::ase::ui::temp_take]
+         && [P_body ::ase::ui::temp_take {ase::ui::temp_commit $key}]
+         && [P_body ::ase::ui::do_run {ase::ui::temp_take $key}]
+         && [P_body ::ase::ui::do_run_existing {ase::ui::temp_take $key}]
+         && [P_body ::ase::ui::camp_run {ase::ui::temp_take $key}]
+         && [P_body ::ase::ui::campres_rerun {ase::ui::temp_take $key}]}
+}
 # Issues 2013, 2014, 2015.
 startup_quiz::add run-key-refused-minimized-ciw {
   type mc  kind howto  topic {Run key on the sheet}
