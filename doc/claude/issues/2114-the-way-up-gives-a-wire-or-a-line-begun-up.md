@@ -66,6 +66,14 @@ those doors.
 **The Shift-u road** goes with it: after the way up nothing is in hand, so Shift-u on the
 sheet above only makes its step again.
 
+**At the way up of a tab that only carried the bench** (issue 2097: another tab saved the
+bench, and this tab comes up to the bench as saved) both sentences are said at that one way
+up: issue 2097's first, whole in the Command window, then this one, which is the one that
+stands in the status line. `u` right after it is an undo (nothing is in hand any more; its
+line in the session log is a live `xschem undo`), and the lines that tab wrote, given again,
+end on its level and sheet. Rows J1 to J4 of this issue's suite (the join of the eleventh
+round).
+
 ## How
 
 `go_back()` (`src/actions.c`), when it asks (`confirm`), notes what is begun before anything
@@ -84,7 +92,10 @@ first.
 ## Limits
 
 - **A Cancel at the box of the way up** leaves the wire or the line in hand, as before: the
-  block is not left. When the save of a `Yes` does not happen the block is not left either,
+  block is not left. The session log then holds the comment of issue 2098 (`# declined:
+  xschem go_back`), and a `u` that gives the wire up afterwards the comment of issue 2045:
+  two comments and no live line (rows J5, J6). When the save of a `Yes` does not happen the
+  block is not left either,
   and the way up gives nothing up (by the code; not driven).
 - **A script's way up** (`xschem go_back 0`, `xschem go_back 2`: ASE-L's trips and the
   walks of the hierarchy, which come back to the sheet they left) leaves it in hand, as

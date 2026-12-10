@@ -55,6 +55,12 @@ When the form is answered the Quit goes on as it was answered: with `No` for the
 A press that was answered with the form writes no line into the session log: a replay of
 the log closes nothing there.
 
+A press that was answered with the form gives nothing up either: with a block on the pointer
+in mid-move, issue 2113's give-up stands after this rule in every one of these doors, so the
+block is still on the pointer and no sentence of a give-up is said. `OK` in the form with the
+block still on the pointer: the Quit's look again gives the move up then (rows F10, F11, the
+join of the eleventh round).
+
 With no Quit under way, or with none of its forms on the screen, each door does what it did
 (issue 2051's fail safe: a count that were ever left standing cannot make a tab that cannot
 be closed).

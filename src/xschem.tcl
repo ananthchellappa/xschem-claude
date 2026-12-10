@@ -18333,7 +18333,7 @@ proc tab_ctx_cmd {tab_but what} {
       xschem new_schematic switch $win_path {} 0 ;# no draw
       # issue 2113: a move or a copy under way in that tab is given up before the box, as
       # Ctrl-w gives it up in the same tab (it was put down and asked about). At the hand's
-      # two doors only (here and File > `Close schematic`, actions.csv): `xschem exit` typed
+      # two doors only (here and File > `Close schematic`, close_schematic_entry): `xschem exit` typed
       # or run by a script keeps the rule of issue 1716
       catch {xschem give_up_under_way door}
       set remaining_tabs [xschem exit]

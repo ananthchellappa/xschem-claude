@@ -47,6 +47,11 @@ as well). So on that road:
 A tab that edited the bench itself after its way up is not one that only carried: its way down
 writes the file and its close asks, as before. A window alone is as before.
 
+When that way up also gives something up (issue 2114: a wire, a line or a shape begun in the
+block; issue 2113: a move under way), both sentences are said: this one first, whole in the
+Command window, then the give-up's, which is the one that stands on the status line (rows J1
+to J4 of `test_wire_or_line_begun_given_up_at_way_up_2114`, the join of the eleventh round).
+
 ## Limits
 
 - ONLY WHEN NO FILE IS THERE (the other tab saved). When the first tab edits the bench again

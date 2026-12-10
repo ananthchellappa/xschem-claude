@@ -17,6 +17,8 @@
 #       F7, a sibling door: the close button of a SEPARATE window that holds a schematic.
 #       F8, a Waveform Viewer's window is no such window: its close button closes it.
 #       F9, Ctrl-w through the key's own arm of the engine (`xschem callback`).
+#       F10, a move in hand when the doors are pressed: none gives it up (the join with
+#       issue 2113); F11, the move still in hand at OK: the Quit's look again gives it up.
 #   O   UNDER `Overwrite State` of that form: the same.
 #   A   UNDER THE REAL BOX `Ask Save` of the Quit: the same, for a script that presses them
 #       (a hand cannot: the box holds the window).
@@ -162,7 +164,7 @@ proc t_doors_log {form} {
 if {[catch {
 
 if {!$GUI} {
-  puts "skip: F1 F2 F3 F4 F5 F6 F7 F8 F8b F9 O1 A1 X1 X2 J1 the forms of Quit's road and the tab row need a display"
+  puts "skip: F1 F2 F3 F4 F5 F6 F7 F8 F8b F9 F10 F11 O1 A1 X1 X2 J1 the forms of Quit's road and the tab row need a display"
 } else {
 
 set tab0 $::tabbed_interface
@@ -281,6 +283,58 @@ group L {
     xschem set_modify 0
     fresh
   }
+}
+
+# THE JOIN OF ISSUES 2105 AND 2113 (the eleventh round's join J_HAND; close_schematic_entry,
+# close_schematic_window, the `close` arm of tab_ctx_cmd, main_window_close, src/xschem.tcl):
+# A MOVE IN HAND when a door onto a tab's close is pressed under the form `Save State`. Each
+# door asks issue 2105's rule BEFORE issue 2113's give-up: a press that is answered with the
+# Quit's form closes nothing and gives nothing up. The block is still on the pointer, no
+# sentence of a give-up is said, and the session log gains no line.
+proc j_move_doors {form {esc 1}} {
+  dict set ::DOORS quit {quit_xschem}
+  set w [xschem get current_win_path]
+  xschem unselect_all ; xschem select instance [idx R9]
+  set at0 [lrange [xschem instance_coord R9] 2 3]
+  xschem callback $w 2 400 300 109 0 0 0
+  xschem callback $w 6 430 320 0 0 0 0 ; xschem callback $w 6 460 340 0 0 0 0 ; catch {update}
+  set ::j_was [expr {([xschem get ui_state] & 32) != 0}]
+  set ::CIW {} ; set ::j_still {}
+  set n0 [llength [loglines]]
+  foreach d {menu tabmenu ctrlw button quit} {
+    t_door $form $d
+    lappend ::j_still [expr {([xschem get ui_state] & 32) != 0}]
+  }
+  set ::j_logged [expr {$::LOG eq {} ? {} : [lrange [loglines] $n0 end]}]
+  set ::j_told [list [llength [lsearch -all -glob $::CIW {*given up*}]] [string match {*given up*} [xschem get statusmsg]]]
+  # Escape then puts the block back, as it always did, and the Quit goes on (F10); or the
+  # block stays on the pointer and OK is pressed in the form (F11)
+  if {$esc} { xschem callback $w 2 460 340 65307 0 0 0 ; catch {update} }
+  set ::j_then [list [expr {([xschem get ui_state] & 96) != 0}] [expr {[lrange [xschem instance_coord R9] 2 3] eq $at0}] [xschem get modified]]
+  if {$esc} { xschem unselect_all }
+  set ::CIW {}
+}
+group J {
+  set t2 [c_setup]
+  set ::j_was ? ; set ::j_still ? ; set ::j_told ? ; set ::j_then ? ; set ::j_logged ?
+  set r [c_quit {no cancel cancel} {yes} [list j_move_doors $::t_top.saveas]]
+  check "F10 (the join of issues 2105 and 2113) the Quit of F1 waiting at the form `Save State`, A MOVE IN HAND in the tab in front (R9 on the pointer), then File > `Close schematic`, the tab menu's `Close tab`, Ctrl-w, the close button and File > Quit Xschem a second time, one after the other: each is answered with the form and closes nothing, and NONE GIVES THE MOVE UP: it is still in hand after each, no sentence of a give-up is said, the session log gains no line; Escape then puts R9 back and leaves no mark; OK in the form: the Quit ends as answered (a move was in hand; the five doors; still in hand after each; {sentences of a give-up in the Command window, in the status line}; the log's new lines; after Escape: {in hand, R9 in its place, the mark}; raised; what was asked; xschem ended; the guard)" \
+    [list $::j_was $::t_door $::j_still $::j_told $::j_logged $::j_then $r [kinds] $::EXITS [guard]] \
+    [list 1 [list $REFUSED $REFUSED $REFUSED $REFUSED $REFUSED] {1 1 1 1 1} {0 0} {} {0 1 0} {} {save:bench.sch} 1 0]
+  xschem set_modify 0
+  s_close_all ; one_window
+
+  # the same with the block left on the pointer when OK is pressed in the form: the Quit looks
+  # again at every tab (quit_ask_all), and that look gives the move up as the first one would
+  # have (hierarchy_ask): nothing was edited in that tab, so nothing more is asked
+  set t2 [c_setup]
+  set ::j_was ? ; set ::j_still ? ; set ::j_told ? ; set ::j_then ? ; set ::j_logged ?
+  set r [c_quit {no cancel cancel} {yes} [list j_move_doors $::t_top.saveas 0]]
+  check "F11 the same, the block LEFT ON THE POINTER, OK in the form: the Quit's look again gives the move up, the sentence once, and asks nothing more (the tab holds no edit): the Quit ends as answered (a move was in hand; still in hand after each door; before OK: {in hand, the mark}; the sentence after OK; raised; what was asked; xschem ended; the guard)" \
+    [list $::j_was $::j_still [list [lindex $::j_then 0] [lindex $::j_then 2]] [llength [lsearch -all -exact $::CIW {Move given up, as Escape does}]] $r [kinds] $::EXITS [guard]] \
+    [list 1 {1 1 1 1 1} {1 0} 1 {} {save:bench.sch} 1 0]
+  xschem set_modify 0
+  s_close_all ; one_window
 }
 
 group O {

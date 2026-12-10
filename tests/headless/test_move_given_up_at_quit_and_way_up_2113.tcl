@@ -39,6 +39,8 @@
 #       names both, the command goes off, the next two clicks draw nothing
 #   T*  the tab menu's `Close tab` and File > `Close schematic` (with a display): the move is
 #       given up before the engine's box; `xschem exit` typed keeps the rule of issue 1716
+#   J*  the join with issues 2104, 2045, 2117 and 2107: Quit with the bench in two tabs, `u`
+#       after the give-up, the session's lines given again; the log at the two close entries
 #
 # Quit must not end xschem here: the questions run for real (quit_ask_all, hierarchy_ask) and
 # the carrying out (quit_carry) is counted and refused.
@@ -728,6 +730,215 @@ group T {
         xschem unselect_all ; xschem set_modify 0
         t_one_tab
         rename ::tk_messageBox {} ; rename ::t_real_mb ::tk_messageBox
+        set ::tabbed_interface $tabs0
+        setup_tabbed_interface ; update
+    }
+}
+
+# THE JOIN OF THE ELEVENTH ROUND (J_HAND): this issue's give-up where it meets issue 2104 (the
+# box of a Quit names its tab when two tabs hold one bench), issues 2045 and 2117 (`u` and the
+# session log) and issue 2107 (File > `Close schematic` is the proc close_schematic_entry).
+#   J1 to J4  the bench in two tabs, an edit and then a move in hand in the first, File > Quit
+#             Xschem: the move is given up before the box that names the tab; Cancel, then `u`:
+#             the edit goes and nothing else; the session's lines given again on the saved
+#             bench end on the session's sheet; Yes: the file holds R1 in its place
+#   J5, J6    the session log's lines for File > `Close schematic` and the tab menu's `Close
+#             tab` answered Cancel at the engine's box with a move in hand: what they are with
+#             no move in hand, and no line of a move
+#   J7        the move in hand in the tab Quit is NOT pressed in: given up before that tab's
+#             box, and left in hand when the Quit is cancelled before it comes to that tab
+#   J8        the road of issues 2096 and 2098 with a move in hand: the autosave file written
+#             at the `No` is of the sheet as drawn before the move
+#   J9        the tab menu's `Close tab` on the OTHER tab: the move in the tab in front stays
+proc j_edit {} { key 119 ; hover 1000 -300 ; clickat 1000 -300 ; hover 1100 -300 ; clickat 1100 -300 ; esc ; esc }
+proc j_again {lines} { foreach l $lines { if {[string match {xschem *} $l] && ![string match {xschem exit*} $l]} { catch {uplevel #0 $l} } } }
+group J {
+    if {!$GUI} {
+        puts "skip: J1 to J9 two tabs on one bench, a tab and a menu need a window: the rows run with a display"
+    } else {
+        set tabs0 $::tabbed_interface
+        set ::tabbed_interface 1
+        setup_tabbed_interface ; update
+        rename ::tk_messageBox ::j_real_mb
+        proc ::tk_messageBox {args} { lappend ::MBX [dict get $args -message] ; return $::MBANS }
+        # the bench in a second tab (the box `Already open` answered OK); the first in front
+        proc j_two_tabs {} {
+            t_one_tab
+            begin_case
+            set ::MBX {} ; set ::MBANS ok
+            xschem new_schematic create {} $::TB ; update
+            set t2 [xschem get current_win_path]
+            xschem new_schematic switch .drw ; update
+            return $t2
+        }
+        set t2 [j_two_tabs]
+        set n0 [logsize]
+        set s0 [sheet]
+        j_edit
+        set s1 [sheet]
+        g_move
+        set was [under_way]
+        set ::ANSWER {} ; set ::QC {} ; set ::CIW {} ; set ::ASKED 0 ; set ::ASKED_WORDS {}
+        d_quit ; update
+        check "J1 the bench in two tabs, a wire drawn and then a move in hand in the first, File > Quit Xschem, Cancel: ONE box, about the wire, and it names this tab (issue 2104's line); the move was given up before it: nothing in hand, the sheet is the one with the wire, the sentence once and in the status line; both tabs stand (a second tab; a move was in hand; boxes; the box names the tab; in hand; the sheet; told; the status line; tabs; Quit's closing reached)" \
+            [list [expr {$t2 ne {.drw}}] $was $::ASKED [string match "*It is the sheet of tab \\\[*\\\], the tab in front*" [lindex $::ASKED_WORDS 0]] \
+                  [under_way] [expr {[sheet] eq $s1}] [told] [line] [llength [xschem windows]] [llength $::QC]] \
+            [list 1 1 1 1 0 1 1 $::SENT(move) 2 0]
+        ukey
+        set sess [sheet]
+        check "J2 then `u`: the wire goes and nothing else: the step is the one before the thing that was in hand, the sheet is the bench as saved, nothing is in hand" \
+            [list [expr {$sess eq $s0}] [under_way]] {1 0}
+        if {[logfile] eq {}} {
+            puts "skip: J3 the session's lines given again -- the log is off here (--nolog); the row runs with --logdir and on the display lane of the full regression"
+        } else {
+            set lines [loggained $n0]
+            xschem unselect_all ; xschem set_modify 0
+            t_one_tab
+            begin_case
+            j_again $lines
+            set rep [sheet]
+            check "J3 the lines that session wrote (the wire, no line of a move, `u`'s own line), given again on the bench as saved, end on the session's sheet (no line of a move; one `xschem undo`; the replay's sheet is the session's; the lines: $lines)" \
+                [list [llength [lsearch -all -glob $lines {xschem move_objects*}]] [llength [lsearch -all -exact $lines {xschem undo}]] [expr {$rep eq $sess}]] {0 1 1}
+        }
+        xschem unselect_all ; xschem set_modify 0
+        # the same Quit answered Yes: the save is of the sheet as drawn before the move
+        set t2 [j_two_tabs]
+        j_edit
+        g_move
+        set ::ANSWER yes ; set ::QC {} ; set ::CIW {} ; set ::ASKED 0 ; set ::ASKED_WORDS {}
+        d_quit ; update
+        check "J4 the same, Yes: one box, the one that names the tab; the file on disk holds R1 where it was before the move and the wires of the sheet as drawn (3 and the wire); Quit's closing is reached once (boxes; the box names the tab; R1 in the file; wires in the file; the mark; told; Quit's closing)" \
+            [list $::ASKED [string match "*It is the sheet of tab \\\[*\\\], the tab in front*" [lindex $::ASKED_WORDS 0]] \
+                  [infile_r1 $::TB] [infile_n $::TB] [xschem get modified] [told] [llength $::QC]] \
+            [list 1 1 {200 0} 4 0 1 1]
+        xschem unselect_all
+        put_back $::TB $::TB0
+        xschem set_modify 0
+        # THE MOVE IN HAND IN THE TAB QUIT IS NOT PRESSED IN: the second tab has an edit of its
+        # own and is in front; the first holds the wire and R1 on the pointer. Quit asks the tab
+        # in front first: a Cancel there never comes to the first tab, whose move stays in
+        # hand. Answered No, Quit goes on to the first tab and gives its move up before that
+        # tab's box (hierarchy_ask runs for each tab it asks about)
+        set t2 [j_two_tabs]
+        xschem new_schematic switch $t2 ; update
+        xschem wire 3000 3000 3100 3000
+        xschem new_schematic switch .drw ; update
+        j_edit
+        set s1 [sheet]
+        g_move
+        set was [under_way]
+        xschem new_schematic switch $t2 ; update
+        set ::ANSWER {} ; set ::QC {} ; set ::CIW {} ; set ::ASKED 0 ; set ::ASKED_WORDS {}
+        d_quit ; update
+        set c1 [list $::ASKED [told]]
+        xschem new_schematic switch .drw ; update
+        lappend c1 [under_way]
+        xschem new_schematic switch $t2 ; update
+        set ::ANSWER no ; set ::QC {} ; set ::CIW {} ; set ::ASKED 0 ; set ::ASKED_WORDS {}
+        d_quit ; update
+        set c2 [list $::ASKED [told] [llength $::QC] [xschem get current_win_path]]
+        set named {}
+        foreach w $::ASKED_WORDS { set k {} ; regexp {It is the sheet of tab \[([0-9]+)\], the tab in front} $w -> k ; lappend named $k }
+        xschem new_schematic switch .drw ; update
+        check "J7 the bench in two tabs, the second in front with an edit of its own, a wire and then A MOVE IN HAND IN THE FIRST; File > Quit Xschem in the second. Cancel at its first box: one box, nothing said, and the first tab's move is still in hand (it was not asked about). The Quit again, No and No: two boxes, each names its own tab; the first tab's move was given up before its box, the sentence once; back in the first tab nothing is in hand, the sheet is the one with the wire and the sentence stands in its status line (a move was in hand; Cancel: {boxes, told, the move in hand}; No, No: {boxes, told, Quit's closing, the tab in front}; the two boxes name two tabs; in the first tab: in hand, the sheet, the status line)" \
+            [list $was $c1 $c2 [expr {[llength $named] == 2 && [lindex $named 0] ne {} && [lindex $named 1] ne {} && [lindex $named 0] ne [lindex $named 1]}] \
+                  [under_way] [expr {[sheet] eq $s1}] [line]] \
+            [list 1 {1 0 1} [list 2 1 1 $t2] 1 0 1 $::SENT(move)]
+        foreach w [list $t2 .drw] { xschem new_schematic switch $w ; update ; xschem unselect_all ; xschem set_modify 0 }
+        # THE ROAD WITH ISSUES 2096 AND 2098: the second tab deleted V1 and SAVED the bench; the
+        # first tab then draws a wire and takes R1 on the pointer; File > Quit Xschem there. The
+        # move is given up before the box that names the tab; Yes; issue 2096's question (the
+        # other tab saved the file since this tab read it); No: the Quit stops and issue 2098
+        # writes this tab's autosave file: of the sheet as drawn BEFORE the move
+        set t2 [j_two_tabs]
+        xschem new_schematic switch $t2 ; update
+        xschem unselect_all ; xschem select instance [idx V1] ; xschem delete ; xschem unselect_all
+        set sv [xschem save] ; update
+        xschem new_schematic switch .drw ; update
+        j_edit
+        set s1 [sheet]
+        g_move
+        set was [under_way]
+        rename ask_save j_held_ask_save
+        proc ask_save {args} { incr ::ASKED ; lappend ::ASKED_WORDS [lindex $args 0] ; set a [lindex $::J_ANS 0] ; set ::J_ANS [lrange $::J_ANS 1 end] ; return $a }
+        set ::J_ANS {yes no} ; set ::QC {} ; set ::CIW {} ; set ::ASKED 0 ; set ::ASKED_WORDS {}
+        # as a hand: issue 2096's question is asked of a hand, not of a script or a line on the
+        # pipe (the suites of issues 2096 to 2098 press their doors the same way)
+        set had [info exists ::cli_opt_pipe] ; if {$had} { set p0 $::cli_opt_pipe }
+        set ::cli_opt_pipe 0
+        set m [typed_mark_on]
+        catch { d_quit }
+        typed_mark_off $m
+        if {$had} { set ::cli_opt_pipe $p0 } else { unset -nocomplain ::cli_opt_pipe }
+        update
+        rename ask_save {} ; rename j_held_ask_save ask_save
+        check "J8 the bench in two tabs, the second deleted V1 and SAVED; in the first a wire and then a move in hand, File > Quit Xschem: the move is given up before the first box, which names this tab; Yes; then the question of issue 2096 (the other tab saved the file); No: the Quit stops, nothing is closed, the cell is as the second tab saved it, and the autosave file issue 2098 writes holds R1 IN ITS PLACE and the wire: the sheet as drawn before the move (the other tab's save; a move was in hand; boxes; the first names the tab; the second is issue 2096's; Quit's closing; in hand; the sheet; told; V1 in the cell; {R1, wires} in the autosave file)" \
+            [list $sv $was $::ASKED [string match "*It is the sheet of tab \\\[*\\\], the tab in front*" [lindex $::ASKED_WORDS 0]] \
+                  [string match {Another tab or window of this xschem has saved '*' since this tab read it.*} [lindex $::ASKED_WORDS 1]] \
+                  [llength $::QC] [under_way] [expr {[sheet] eq $s1}] [told] [regexp -all -line {\{name=V1 } [rbin $::TB]] \
+                  [expr {[file exists $::TBB] ? [list [infile_r1 $::TBB] [infile_n $::TBB]] : {nofile}}]] \
+            [list 1 1 2 1 1 0 0 1 1 0 {{200 0} 4}]
+        foreach w [list $t2 .drw] { xschem new_schematic switch $w ; update ; xschem unselect_all ; xschem set_modify 0 }
+        put_back $::TB $::TB0
+        # THE TAB MENU'S `Close tab` ON THE OTHER TAB while a move is in hand in the tab in front
+        # (tab_ctx_cmd switches to the tab it closes, gives up what is in hand THERE, closes it
+        # and comes back): the move in the tab in front is not that door's to give up
+        proc j_tabbut {w} { set tb {} ; foreach b [winfo children .tabs] { if {![catch {$b cget -command} c] && [lindex $c 3] eq $w} { set tb $b } } ; return $tb }
+        set got {}
+        foreach other {0 1} {
+            t_one_tab
+            begin_case
+            .tabs.add invoke ; update
+            set t2 [xschem get current_win_path]
+            if {$other} { xschem wire 3000 3000 3100 3000 }
+            xschem new_schematic switch .drw ; update
+            edit
+            set s1 [sheet]
+            g_move
+            set mid [sheet]
+            set ::MBX {} ; set ::MBANS cancel ; set ::CIW {}
+            tab_ctx_cmd [j_tabbut $t2] close ; update
+            set r [list [llength $::MBX] [llength [xschem windows]] [xschem get current_win_path] [under_way] [expr {[sheet] eq $mid}] [told]]
+            hover 300 90
+            lappend r [at_of R1]
+            esc
+            lappend r [under_way] [expr {[sheet] eq $s1}]
+            lappend got $r
+            foreach w [xschem windows] { catch {xschem new_schematic switch [lindex $w 0] {} 0} ; catch {xschem unselect_all} ; catch {xschem set_modify 0} }
+        }
+        check "J9 an edit and a move in hand in the tab in front, the tab menu's `Close tab` ON THE OTHER TAB: that tab closes with no box when it holds no edit, and asks the engine's box when it does (Cancel: it stays); the move in the tab in front is NOT given up: still in hand, the sheet as in mid-move, nothing said; the pointer moved: the block follows; Escape: nothing in hand, the sheet is the one with the edit (for the other tab clean, then edited: boxes, tabs, the tab in front, in hand, the sheet in mid-move, told, R1 after the pointer moved, in hand after Escape, the sheet)" \
+            $got [list {0 1 .drw 1 1 0 {300 90} 0 1} {1 2 .drw 1 1 0 {300 90} 0 1}]
+        # the session log at the hand's two doors of `xschem exit`, the box answered Cancel
+        if {[logfile] eq {}} {
+            puts "skip: J5 J6 the session log's lines at File > `Close schematic` and the tab menu's `Close tab` -- the log is off here (--nolog); the rows run with --logdir and on the display lane of the full regression"
+        } else {
+            set n 4
+            foreach {dn d} [list {File > `Close schematic`} {.menubar.file invoke {Close schematic}} {the tab menu's `Close tab`} {tab_ctx_cmd .tabs.x0 close}] {
+                set got {}
+                foreach mv {0 1} {
+                    t_one_tab
+                    begin_case
+                    .tabs.add invoke ; update
+                    xschem new_schematic switch .drw ; update
+                    edit
+                    if {$mv} { g_move }
+                    set ::MBX {} ; set ::MBANS cancel ; set ::CIW {}
+                    set n0 [logsize]
+                    eval $d ; update
+                    # the click that took R1 writes its own line (`xschem select_at`) when the next
+                    # line is written: it is the click's, not the door's, and is left out here
+                    set new {}
+                    foreach l [loggained $n0] { if {![string match {xschem select_at *} $l]} { lappend new $l } }
+                    lappend got [list [llength $::MBX] [under_way] [llength [xschem windows]] $new]
+                    xschem unselect_all ; xschem set_modify 0
+                }
+                check "J[incr n] an edit, $dn, Cancel at the engine's box, with the session log on: with a move in hand the door's press writes into the log what it writes with none (no line of a move, and the give-up wrote no line that takes the entry's own away); one box, nothing in hand afterwards, both tabs there (boxes; in hand; tabs; {boxes, in hand, tabs, the door's lines} the same without a move and with one; lines of a move; with one: [lindex $got 1])" \
+                    [list [lindex [lindex $got 1] 0] [lindex [lindex $got 1] 1] [lindex [lindex $got 1] 2] [expr {[lindex $got 0] eq [lindex $got 1]}] \
+                          [llength [lsearch -all -glob [lindex [lindex $got 1] 3] {xschem move_objects*}]]] {1 0 2 1 0}
+            }
+        }
+        t_one_tab
+        rename ::tk_messageBox {} ; rename ::j_real_mb ::tk_messageBox
         set ::tabbed_interface $tabs0
         setup_tabbed_interface ; update
     }

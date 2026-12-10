@@ -89,6 +89,37 @@ before the box. To keep the move, click to put the block down before the door.
 The session log holds no line of the move that was given up; the way up writes its own line
 (`xschem go_back`) as before.
 
+### Where the door itself is refused, and where this rule meets its neighbours (the join of the eleventh round)
+
+- **A door that is answered with a Quit's form gives nothing up** (issue 2105): while a Quit
+  waits at its form `Save State`, Ctrl-w, File > `Close schematic`, the tab menu's `Close
+  tab`, the close button with another tab open and File > `Quit Xschem` pressed a second
+  time bring that form to the front and close nothing; the block stays on the pointer and
+  no sentence is said. When `OK` is then pressed in the form with the block still on the
+  pointer, the Quit's look again at every tab gives the move up, with the sentence, and
+  asks nothing more when the tab holds no edit. Rows F10, F11 of
+  `test_tab_close_under_quit_form_2105`.
+- **A Quit that is refused without a display** because another tab or window holds unsaved
+  changes (issue 2106) asks nothing, closes nothing and gives nothing up: the move is still
+  in hand after the error. Row W9 of `test_quit_without_display_2106`.
+- **With the bench in two tabs** the box that comes after the give-up names its tab (issue
+  2104). After its `Yes`, a `No` at the question of issue 2096 (the other tab saved the
+  file) stops the Quit, and the autosave file that issue 2098 writes then is of the sheet as
+  drawn before the move. A move left under way in the tab Quit is NOT pressed in is given up
+  before that tab's box, and stays in hand when the Quit is cancelled before it comes to
+  that tab. Rows J1, J4, J7, J8 of this issue's suite.
+- **The tab menu's `Close tab` on another tab than the one in front** gives up what is in
+  hand in the tab it closes; a move in the tab in front stays in hand (row J9).
+- **`u` right after the give-up** is an undo: it takes the edit made before the move, and
+  its line in the session log is a live `xschem undo` (the comment of issue 2045 is for a
+  `u` that only gives something up). The lines of such a session, given again, end on the
+  session's sheet (rows J2, J3). At Edit > `Pop` answered Cancel the log holds the comment
+  of issue 2098 (`# declined: xschem go_back`) and no line of the move (row A2098-G1m of
+  `test_no_at_a_save_writes_autosave_2098`).
+- **At File > `Close schematic` and the tab menu's `Close tab`** the give-up writes no line
+  of its own: the session log holds for the press what it holds with no move in hand (rows
+  J5, J6).
+
 ### A block that was cut and taken up again, still on the pointer: not changed
 
 Edit > `Cut`, Edit > `Paste`: the block hangs on the pointer and is in no file. With it
@@ -115,7 +146,8 @@ nothing. A move and a copy now start their count of steps at their own start
 (`src/callback.c`) where it called `end_live_fluid_drag()`, and `door_before_box_say()` at
 each way out. `hierarchy_ask`, `close_without_a_word` and `main_window_close`
 (`src/xschem.tcl`) call `xschem give_up_under_way door`, the same function; so do the close
-entry of `tab_ctx_cmd` and the row `file.close` of `src/actions.csv`, before their `xschem
+entry of `tab_ctx_cmd` and `close_schematic_entry` (the command of the row `file.close` of
+`src/actions.csv` since issue 2105), each after issue 2105's refusal and before its `xschem
 exit`. `ask_new_file()`, `clear_schematic()` (`src/actions.c`) and the embedded arm of
 `descend_symbol()` (`src/save.c`) call `door_before_box()` and `door_before_box_say()` too.
 `door_before_box()` is `door_gives_up_move()` (issue 2028's `door_gives_up_in_hand()` and,

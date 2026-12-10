@@ -1564,6 +1564,23 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (`hover Q ; hover P`) and keep the leg that says the sheet was NOT the one drawn in
   mid-move (rows `.0` of `test_move_given_up_at_quit_and_way_up_2113`: the leg was red on
   the first run of the suite, on every case but the first).
+- **A door pressed by a script is not asked what a hand is asked, and the row then reads
+  the script's road** (the join J_HAND of the eleventh round). Issue 2096's question
+  (`Another tab or window of this xschem has saved ...`) comes only for a hand: a row that
+  called `quit_xschem` from the suite got no question, the `Yes` wrote over the other tab's
+  save, and the row was red for a fault of its own. Press as a hand (`::cli_opt_pipe 0`
+  and `typed_mark_on` / `typed_mark_off` around the door: `hand` in the suites of issues
+  2096 to 2098, row J8 of `test_move_given_up_at_quit_and_way_up_2113`).
+- **A click's `xschem select_at` line is written into the session log when the NEXT line is
+  written**, so "the lines the door's press gained" holds the line of a click made before
+  the door. A row that compares a press with and without a move in hand (the move begins
+  with a click) leaves that line out (rows J5, J6 of the same suite).
+- **A plain move changes no stored place before its end**: with fluid editing off
+  (`quit_road_lib.tcl`'s fixture, the stock settings) `xschem instance_coord` reads the old
+  place in mid-move, so "the device is displaced" cannot be read there and "it is in its
+  place" proves nothing. Read `ui_state` for "in hand" (bit 32), and use the settings of
+  the user's form (`user_settings`, `in_hand_keys_2005.tcl`) where the displaced sheet
+  matters (the file of a `Yes`, an autosave file).
 - **A file count is derived from a control save, not from the file before plus the edit.**
   A save writes the wires as it coalesces them, so the cell file after "an edit and a save"
   need not hold one line more than the file a row started from, nor as many as the sheet

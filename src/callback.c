@@ -1511,7 +1511,8 @@ void door_gave_up_say(int gave, const char *how)
  * `xschem give_up_under_way door`), File > Open in place (ask_new_file()), File > Clear
  * Schematic (clear_schematic()), the way down into an embedded symbol (descend_symbol(),
  * save.c), and the tab menu's `Close tab` and File > `Close schematic` before their `xschem
- * exit` (tab_ctx_cmd, xschem.tcl; the row file.close of actions.csv). `xschem exit` itself,
+ * exit` (tab_ctx_cmd and close_schematic_entry, xschem.tcl, each after issue 2105's refusal
+ * under a Quit's form; the latter is the command of the row file.close of actions.csv). `xschem exit` itself,
  * typed or run by a script, keeps the rule of issue 1716. Answers 1 for a move, 2 for a
  * copy, 0. */
 int door_gives_up_move(const char *what)

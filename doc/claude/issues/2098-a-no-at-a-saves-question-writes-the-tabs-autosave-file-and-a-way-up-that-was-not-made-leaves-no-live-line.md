@@ -71,6 +71,11 @@ menu's, the toolbar's or the typed line's wrapper wrote:
 A replay of such a log in a fresh xschem ends in the block with its edit, where the session
 ended. A way up that is made writes `xschem go_back`, once, as before.
 
+With a move in hand at that way up (issue 2113 gives it up before the question) the comment
+is written all the same, after the give-up's sentence, and the log holds no line of the move:
+the replay ends in the block with its edit and the device in its place (row A2098-G1m, the
+join of the eleventh round).
+
 ## Limits
 
 - A file that stands under the autosave file's name is never written by this, so with two

@@ -13,7 +13,8 @@
 #       answered by a stand-in: nothing is raised and xschem ends; Yes saved, No dropped,
 #       Cancel leaves all. With an edit in ANOTHER tab or window the Quit asks nothing,
 #       closes nothing and RAISES one sentence that names the sheets and the cure (W5); a
-#       name that stands for two sheets says so (W8).
+#       name that stands for two sheets says so (W8). With a move in hand in the tab the
+#       Quit is called in, that refused Quit gives nothing up (W9: the join with issue 2113).
 #   R   the same through the REAL end, in a child xschem without a display: the edit in the
 #       main sheet and the Quit in the other context, and the other way round, each with
 #       the autosave on and off: a `catch` gets rc 1 and the sentence, the process is up
@@ -106,6 +107,40 @@ group T {
       [list 1 "RAISED:[sentence tb.sch]" {} 2 0 1 1 1]
   }
   clean_all
+}
+
+# THE JOIN OF ISSUES 2106 AND 2113 (the eleventh round's join J_HAND; quit_xschem,
+# src/xschem.tcl): the refused Quit of W5 with a MOVE IN HAND in the tab the Quit is called
+# in. The refusal returns before Quit's questions (quit_ask_all, hierarchy_ask), where issue
+# 2113's give-up stands: a Quit that asks nothing and closes nothing gives nothing up. The
+# block is still on the pointer, no sentence of a give-up is said, and Escape then puts it
+# back as it always did.
+group M {
+  if {$GUI} {
+    puts "skip: W9 the row of a move in hand at the refused Quit runs on the arm without a display"
+  } else {
+    fresh ; del V1
+    set mk [catch {xschem new_schematic create {} $::OTHER} e]
+    set t2 [xschem get current_win_path]
+    del R7
+    xschem unselect_all ; xschem select instance [idx R9]
+    set at0 [lrange [xschem instance_coord R9] 2 3]
+    xschem callback $t2 2 400 300 109 0 0 0
+    xschem callback $t2 6 430 320 0 0 0 0 ; xschem callback $t2 6 460 340 0 0 0 0
+    set was [expr {([xschem get ui_state] & 32) != 0}]
+    set ::CIW {}
+    set r [press {} {quit_xschem}]
+    set still [expr {([xschem get ui_state] & 32) != 0}]
+    set told [llength [lsearch -all -glob $::CIW {*given up*}]]
+    set line [string match {*given up*} [xschem get statusmsg]]
+    xschem callback $t2 2 460 340 65307 0 0 0
+    set then [list [expr {([xschem get ui_state] & 96) != 0}] [expr {[lrange [xschem instance_coord R9] 2 3] eq $at0}] [has R7] [xschem get modified]]
+    check "W9 (the join of issues 2106 and 2113) WITHOUT A DISPLAY, two tabs, each with an edit, A MOVE IN HAND in the second (R9 on the pointer), Quit called there: the Quit RAISES its sentence, asks nothing and closes nothing, and GIVES NOTHING UP: the move is still in hand, no sentence of a give-up is said; Escape then puts R9 back in its place, and the tab's own edit is as it was (the second tab made; a move was in hand; what the Quit raised; what was asked; the move still in hand; sentences of a give-up in the Command window, in the status line; tabs; xschem ended; after Escape: {in hand, R9 in its place, R7 on the sheet, the mark})" \
+      [list [expr {!$mk && $t2 ne {.drw}}] $was $r [kinds] $still $told $line [llength [xschem windows]] $::EXITS $then] \
+      [list 1 1 "RAISED:[sentence tb.sch]" {} 1 0 0 2 0 {0 1 0 1}]
+    xschem unselect_all
+    clean_all
+  }
 }
 
 group N {

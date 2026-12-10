@@ -470,7 +470,7 @@ group G {
         return $out
     }
     if {$LOG eq {} || !$GUI} {
-        puts "skip: A2098-G1 A2098-G1k A2098-G2 A2098-G2n A2098-G3 A2098-G4 A2098-G5 the session log is not open on this run, or there is no display (they run with --logdir on the display arm)"
+        puts "skip: A2098-G1 A2098-G1m A2098-G1k A2098-G2 A2098-G2n A2098-G3 A2098-G4 A2098-G5 the session log is not open on this run, or there is no display (they run with --logdir on the display arm)"
     } else {
         # the session's log replayed by Tools' replay in a FRESH xschem on the bench as saved
         # (bounded: a box or a form that waits is the outcome `waiting`, no file is `nofile`)
@@ -536,6 +536,34 @@ after 500 { catch {replay_action_log_run {@REC@}} ; update ; r_out ended }
                 [list {{1 blk.sch} 0 1} {{1 blk.sch} 0 1} 1 0 {ended level 1 sheet blk.sch modified 1 R1 0}]
             file delete -force $rec
         }
+        # THE JOIN OF ISSUES 2113 AND 2098 (the eleventh round's join J_HAND; go_back(),
+        # src/actions.c): the Cancel of G1 with a MOVE IN HAND. The way up gives the move up
+        # before its question (door_before_box()), the Cancel keeps the level, the give-up's
+        # sentence is said and the comment of issue 2098 is written after it: no live line of
+        # the way up and none of a move, so the log given again does not go up and moves nothing
+        reset
+        set n0 [llength [loglines]]
+        xschem select_at 500 0 ; xschem descend ; upd
+        xschem select_at 100 0 ; xschem delete ; upd
+        xschem unselect_all ; xschem select instance [idx p1]
+        set p1at [lrange [xschem instance_coord p1] 2 3]
+        xschem callback [cur] 2 400 300 109 0 0 0
+        xschem callback [cur] 6 430 320 0 0 0 0 ; xschem callback [cur] 6 460 340 0 0 0 0 ; upd
+        set was [expr {([xschem get ui_state] & 32) != 0}]
+        set a [press {{}} {emenu Pop}]
+        set new [lrange [loglines] $n0 end]
+        set live [llength [lsearch -all -regexp $new {^xschem (go_back|move_objects)}]]
+        set kept [list [at] [has R1] [xschem get modified] [expr {([xschem get ui_state] & 96) != 0}] \
+                      [expr {[lrange [xschem instance_coord p1] 2 3] eq $p1at}]]
+        set told [list [llength [lsearch -all -exact $::ciw {Move given up, as Escape does}]] [xschem get statusmsg]]
+        set fd [open $rec w] ; puts $fd [join $new \n] ; close $fd
+        xschem unselect_all ; xschem set_modify 0
+        reset
+        set got [fresh_replay $rec]
+        check "A2098-G1m (the join of issues 2113 and 2098) Edit > Pop in an edited block WITH A MOVE IN HAND, Cancel: one question; the move is given up (p1 in its place, nothing in hand), the sentence is in the Command window once and stands in the status line; the tab stays in the block with its edit; the log holds the comment and no live line of the way up or of a move; that log replayed in a fresh xschem ends where the session ended (a move was in hand; what was asked; {level, R1, the mark, in hand, p1 in its place}; {the sentence in the Command window, the status line}; the comment; live lines; the replay)" \
+            [list $was $a $kept $told [expr {[lsearch -exact $new {# declined: xschem go_back}] >= 0}] $live $got] \
+            [list 1 unsaved {{1 blk.sch} 0 1 0 1} {1 {Move given up, as Escape does}} 1 0 {ended level 1 sheet blk.sch modified 1 R1 0}]
+        file delete -force $rec
         # Yes, then No at part 1's question (the other tab saved the block): the same comment
         reset
         xschem unselect_all ; xschem select instance [idx x1]

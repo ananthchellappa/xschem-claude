@@ -73,6 +73,10 @@ xschem, as the sentence says ("end without saving"). `xschem exit closewindow fo
 that command with two tabs or windows: it closes the one it is called in and xschem stays
 up with the other.
 
+That refused Quit gives nothing up: a move under way in the tab the Quit is called in is
+still in hand after the error (issue 2113's give-up stands at Quit's questions, which this
+Quit does not reach; row W9, the join of the eleventh round).
+
 What stays as it was: a Quit with nothing unsaved elsewhere ends (no raise); the question
 about the tab or window the Quit is called in (a script's own `ask_save` answers it; the
 real box still raises there, Open 1); a forced quit and `xschem exit` are never asked.
