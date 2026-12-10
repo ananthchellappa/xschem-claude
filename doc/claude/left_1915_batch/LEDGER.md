@@ -3885,3 +3885,59 @@ cleared), the page with the round's cards (32 choices taken for the user overnig
 This entry and four paper corrections are a commit of their own on top of the gated one,
 text only: the tab menu's entry is `Close tab`, and issue 2077, issue 2002 and two receipts
 of the round named it `Close`.
+
+## The tenth round after the landing: the rehearsal, the page, the debts
+
+The rehearsal of the look cards, 16:05 to 17:07 on 9 December, AFTER the gate and the landing
+this time (the gate had to run alone among the round's jobs, and four agents are the most
+that work at once on this machine): four agents on the gated copy at `b64161898`, shared and
+read only, each with a throwaway home of its own holding a copy of the user's settings; off
+screen in the user's form at 1366x768 and at 1920x1080 with the Tip of the day on. All 58
+cards ran as they now read, at both sizes; 35 ran as written and 23 were changed in their
+steps on the way; four that took a hand longer than three minutes were cut. Each card ran
+once on the tree of before the round too, and every sentence that says what was before
+holds. Most corrections stand where two items of the round met and no single builder could
+have known: every unit has its own strip now (issue 2071), so cards of two other items said
+two strips where there are three; the legend cuts long names by the window's width (issue
+2066), so cards that quoted names quote them at a width; a sentence that issue 2064 replaced
+was still quoted. No defect of the round's own work was found.
+
+Three older things, each the same on the tree of before the round, became open cards and
+were not repaired: Graph > `Axes...` opens on the first strip also right after a right-click
+on another strip's axis; a run started from the session window raises the schematic window
+over it and moves the keyboard to the sheet when a Waveforms window was the current one; on
+a screen 768 pixels high the `Info window`'s `Dismiss` lies below the screen. Three open
+cards that rested on a measurement made before the items were merged were driven on the
+merged copy: each does what its card says.
+
+One thing the rehearsal taught about the cards themselves: with the user's keys, the
+keyboard stays in the Command window after Alt+F5 and after a line typed there. A card that
+then says "press" must say where: three cards now click the schematic window's title bar
+first, and nine steps that said to press `~` name the plot button of the session window,
+which is what the rehearsal pressed.
+
+The debts, filed after a backup of the owed ledger: one ruling per issue of the round (66:
+2028 to 2033, 2035 to 2043, 2045 to 2095) and one look per look card (58). Nothing was
+cleared.
+
+The page, 17:10: the round's 261 cards in four groups at its head (32 choices taken for the
+user overnight, to keep or to overrule; 58 things to look at; 85 choices made while
+building, to confirm; 86 open questions: the 83 drafted and fact-checked and the three of
+the rehearsal), 1029 cards with the older ones; built, smoke-checked and published to the
+user's own page. The state lines of the 77 cards the user chose say what each became: 68
+built, 2 looked into, 2 not looked into yet, 2 done without a build, 3 not built.
+
+The copies: the twenty-eight copies of the tree that the items, the joins and the gate used
+were removed at 17:11 (all linked worktrees of the user's tree, sharing its history). Two
+stay until their work ends: the copy of look N and the one these papers are committed in.
+
+Still open at this entry: look N (the keyboard on the Simulation Log window after a run key
+that was taken; a noise run made in ASE-L that the run does not plot), started at 16:59 on
+the landed code; and the port, started at 16:54: the other tree gained thirty commits since
+the ninth round's patch was cut, two of them in files of that patch, so the ninth patch is
+cut again on its new head and the tenth on top of it, and one whole regression of that tree
+over both, alone, comes last.
+
+Kept for the next round: a card that says "press" names the window, and says whether the
+thing pressed is a key or a button; a look card's helper script lives in a folder that stays;
+the full regression of the first merged copy is run before the joins.
