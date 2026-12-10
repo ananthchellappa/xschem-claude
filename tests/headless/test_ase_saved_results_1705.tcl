@@ -1106,12 +1106,14 @@ group SVR33 {
   }
   check {SVR33 every sentence key the pure layer uses has an lbl_* proc, and none is inline} \
     [list [expr {[llength $names] >= 12}] $missing $inline [expr {$scanned >= 20}]] {1 {} 0 1}
-  check {SVR33 plurals are spelled for 1 and 3; echo sentences start with ase:} \
-    [list [ase::ui::lbl_rdel_confirm 1] [ase::ui::lbl_rdel_confirm 3] [ase::ui::lbl_rdel_done 3] \
+  ## (issue 2131: the Delete box names its results; it read `Delete 1 saved result?` and
+  ## `Delete 3 saved results?`, and this row asked the sentence by a count)
+  check {SVR33 the Delete box names one result and counts three; the done sentence spells the plural; echo sentences start with ase:} \
+    [list [ase::ui::lbl_rdel_confirm {r1}] [ase::ui::lbl_rdel_confirm {r1 r2 r3}] [ase::ui::lbl_rdel_done 3] \
           [string match {ase: *} [ase::ui::lbl_results_live]] \
           [string match {ase: *} [ase::ui::lbl_results_view n d]] \
           [string match {ase: *} [ase::ui::lbl_rsave_pinned d]]] \
-    {{Delete 1 saved result?} {Delete 3 saved results?} {Deleted 3 saved results.} 1 1 1}
+    {{Delete r1?} {Delete 3 saved results: r1, r2, r3?} {Deleted 3 saved results.} 1 1 1}
 }
 
 # =============================================================================
@@ -1866,10 +1868,13 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     $tv selection set $pick
     press $W.btns.delete
     press $cw.btns.proceed
-    check {SVR47 Delete's confirm spells the count; Cancel keeps both, OK deletes both} \
-      [list [llength $pick] $txt $kept [file exists [file join $DROOT second]] \
+    ## (issue 2131: the box names the two results after the count; the row compared the
+    ## box with the sentence of a count alone)
+    check {SVR47 Delete's confirm spells the count and names both; Cancel keeps both, OK deletes both} \
+      [list [llength $pick] [expr {$txt in {{Delete 2 saved results: second, third?} {Delete 2 saved results: third, second?}}}] \
+            $kept [file exists [file join $DROOT second]] \
             [file exists [file join $DROOT third]]] \
-      [list 2 [ase::ui::lbl_rdel_confirm 2] {1 1} 0 0]
+      [list 2 1 {1 1} 0 0]
     ase::ui::rdel_close $DK
     update
   }

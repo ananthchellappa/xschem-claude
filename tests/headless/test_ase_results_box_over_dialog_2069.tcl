@@ -4,9 +4,13 @@
 ## given no place of its own, so the window manager placed it: at 1366x768 in the top
 ## left corner of the screen, away from the dialog whose button had just been pressed.
 ## It now comes up centred on the dialog that asked, kept inside the screen, above the
-## dialog, with the keyboard on its `OK` as before; so does the other box of the
-## Results dialogs, `<name> exists. Overwrite?` of Results > `Save…`. And a box goes
-## away with its dialog: left up after `Close` in the dialog, its `OK` still deleted.
+## dialog; so does the other box of the Results dialogs, `<name> exists. Overwrite?` of
+## Results > `Save…`. And a box goes away with its dialog: left up after `Close` in the
+## dialog, its `OK` still deleted.
+## TURNED BY ISSUES 2131 AND 2132 (rows W1 W2 W3 W6): the Delete box names its result
+## (`Delete first?`, it read `Delete 1 saved result?`), and both boxes start with the
+## keyboard on `Cancel` (they started on `OK`). The rows read the same places and now
+## expect the name and `cancel` where they expected the count and the keyboard on `OK`.
 ##
 ## RED FIRST, on the code before the repair (this suite run with a copy of that source
 ## folder, XSCHEM_SHAREDIR): G1 (no such proc), W1 W3 W6 W7 (the box where the window
@@ -216,7 +220,8 @@ proc t_still {w} {
 proc t_settled {w} { set ::t_g0 {} ; return [t_until [list t_still $w] 3000] }
 ## where the box is against the window `over`, as a designer sees it: {centred on it
 ## (its middle within 12 pixels of the other's across, and within `ytol` down), whole
-## inside the screen with its frame, above it, the keyboard on its OK}
+## inside the screen with its frame, above it, the button that holds the keyboard
+## (`proceed` is OK, `cancel` is Cancel; {} when the keyboard is not on a button of the box)}
 proc t_where {over {ytol 12}} {
   global bx SW SH
   update
@@ -235,16 +240,19 @@ proc t_where {over {ytol 12}} {
     && [winfo rooty $bx] + [winfo height $bx] + $fx <= $SH}]
   set kb {}
   catch {set kb [focus -displayof $bx]}
-  return [list $cen $ins [wm stackorder $bx isabove $over] [expr {$kb eq "$bx.btns.proceed"}]]
+  set btn {}
+  if {[string match $bx.btns.* $kb]} { set btn [lindex [split $kb .] end] }
+  return [list $cen $ins [wm stackorder $bx isabove $over] $btn]
 }
 proc t_geo {w} { return "[winfo width $w]x[winfo height $w]+[winfo rootx $w]+[winfo rooty $w]" }
 
 ## ── W1: the Delete dialog where it came up, a row, `Delete` ───────────────────────
 set up [t_ask first]
 puts "say: `Delete`, the box -> [t_geo $bx] {[$bx.msg cget -text]}; the dialog [t_geo $dw]; centred/inside/above/keyboard on OK [t_where $dw]"
-check "W1 Results > Delete…, a row, `Delete`: the box `Delete 1 saved result?` is\
- centred on the dialog, whole inside the screen, above the dialog, and the keyboard\
- is on its OK" [list $up [$bx.msg cget -text] [t_where $dw]] {1 {Delete 1 saved result?} {1 1 1 1}}
+check "W1 Results > Delete…, a row, `Delete`: the box `Delete first?` (issue 2131: it names\
+ the result) is centred on the dialog, whole inside the screen, above the dialog, and\
+ the keyboard is on its Cancel (issue 2132: it was on OK)" \
+  [list $up [$bx.msg cget -text] [t_where $dw]] {1 {Delete first?} {1 1 1 cancel}}
 
 ## ── W2: the dialog dragged into a corner of the screen ────────────────────────────
 catch {destroy $bx} ; update
@@ -261,8 +269,9 @@ if {!$HAVEWM} {
   puts "skip: W2 no window manager on this display (none gives a new box the keyboard)"
 } else {
 check "W2 with the dialog dragged most of the way off the screen (bottom right, then top\
- left): the box is whole inside the screen, above the dialog, the keyboard on its OK" \
-  $w2 {{1 1 1} {1 1 1}}
+ left): the box is whole inside the screen, above the dialog, the keyboard on its\
+ Cancel (issue 2132: it was on OK)" \
+  $w2 {{1 1 cancel} {1 1 cancel}}
 }
 catch {destroy $bx} ; update
 wm geometry $dw +300+200 ; update
@@ -315,8 +324,8 @@ if {!$min || ![winfo ismapped $dw]} {
   wm deiconify $gtop ; wm deiconify $main ; update
   t_until [list winfo ismapped $gtop] 8000
   check "W6 with the session window and the schematic window minimized and the Delete\
- dialog still up: the box comes up on the dialog all the same, and the session window\
- stays minimized" $w6 {1 {1 1 1 1} iconic}
+ dialog still up: the box comes up on the dialog all the same (the keyboard on its\
+ Cancel, issue 2132), and the session window stays minimized" $w6 {1 {1 1 1 cancel} iconic}
 }
 
 ## ── W7: a dialog that is not on the screen: the session window instead ────────────
@@ -406,8 +415,9 @@ if {!$HAVEWM} {
 } else {
 check "W3 Results > Save… onto a name that exists, OK: the box `keep exists.\
  Overwrite?` is centred on the Save dialog, inside the screen, above it, the keyboard\
- on its OK; `Cancel` in the dialog takes the box away with it" \
-  $w3 {1 1 {keep exists. Overwrite?} {1 1 1 1} 1}
+ on its Cancel (issue 2132: it was on OK); `Cancel` in the dialog takes the box away\
+ with it" \
+  $w3 {1 1 {keep exists. Overwrite?} {1 1 1 cancel} 1}
 }
 
 ## the keyboard taken from `OK` to `Cancel` with Tab, as a designer does; 1 when it is there

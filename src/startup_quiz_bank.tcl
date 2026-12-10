@@ -5064,6 +5064,24 @@ startup_quiz::add campres-above-form-after-point {
   proof {[P_proc ::ase::ui::campres_above_form]
          && [P_bodyre ::ase::ui::campres_rerun {ase::ui::campres_refresh \$key\s+(##[^\n]*\s+)*catch \{ase::ui::campres_above_form \$key\}\s+return \$res\s*$}]}
 }
+startup_quiz::add campres-second-beside-first {
+  type mc  kind howto  topic {Campaign Results}
+  q   {Two ASE-L session windows are open and the first shows its Campaign Results. You
+       open Campaign Results in the second, and it would come up exactly where the first
+       one lies. Where does it go?}
+  a   {{Beside the first where the screen has the width, else a step off it}
+       {Exactly on the first, covering it whole}
+       {Nowhere: the first one is raised instead}
+       {It comes up minimized}}
+  ok  0
+  why {Two windows of the same size and title, one exactly on the other, read as one. A
+       Campaign Results that comes up on another session's is moved once, inside the
+       screen: beside it, or by a step so that both title bars show. Nothing is raised,
+       and a place you drag a window to afterwards is kept.}
+  proof {[P_proc ::ase::ui::campres_aside]
+         && [P_body ::ase::ui::campaign_results {ase::ui::campres_aside_arm $key $w}]
+         && [ase::ui::campres_aside_place {679 0 671 720} {{679 0 671 720}} {0 0 1350 720}] eq {8 0}}
+}
 startup_quiz::add campaign-paints-other-windows {
   type tf  kind myth  topic {Campaign Results}
   q   {Two ASE-L session windows share one run directory, each with Campaign Results open.
@@ -5943,16 +5961,16 @@ startup_quiz::add run-entry-with-tabs-asks-tab-in-front {
 }
 startup_quiz::add results-delete-box-over-dialog {
   type mc  kind howto  topic {ASE-L saved results}
-  q   {In Results > Delete... you select a row and press Delete. Where does the box
-       'Delete 1 saved result?' come up?}
+  q   {In Results > Delete... you select the row r10a and press Delete. Where does the
+       box 'Delete r10a?' come up?}
   a   {{Over the Delete Results dialog, centred on it and kept inside the screen}
        {Where the window manager puts it, often a corner of the screen}
        {At the pointer}
        {Over the schematic window}}
   ok  0
-  why {The question comes up on its dialog and stays above it, with the keyboard on OK.
-       Cancel, Escape, the close button, and Return with the keyboard on Cancel delete
-       nothing. The box goes away with its dialog. 'exists. Overwrite?' of Results >
+  why {The question comes up on its dialog and stays above it, with the keyboard on
+       Cancel. Cancel, Escape, the close button and Return delete nothing; OK is one
+       click away. The box goes away with its dialog. 'exists. Overwrite?' of Results >
        Save... comes up over the Save dialog the same way. With another name typed in
        the dialog, its OK writes over nothing: it asks about that name if it
        exists, and saves if it is new.}
@@ -5965,7 +5983,56 @@ startup_quiz::add results-delete-box-over-dialog {
          && [P_body ::ase::ui::rdel_delete {ase::ui::rdel_win $key}]
          && [P_body ::ase::ui::confirm_over {ase::ui::confirm_drop $over $w %W}]
          && [P_body ::ase::ui::confirm_over {wm geometry $w +$x+$y}]
-         && [ase::ui::lbl_rdel_confirm 1] eq {Delete 1 saved result?}}
+         && [ase::ui::lbl_rdel_confirm {r10a}] eq {Delete r10a?}}
+}
+# -------------------------------------------------------------------- ASE-L boxes
+startup_quiz::add delete-box-names-what-it-deletes {
+  type mc  kind howto  topic {ASE-L boxes}
+  q   {In Results > Delete... you select five saved results and press Delete. What does
+       the box ask?}
+  a   {{The count and the first three names: 'Delete 5 saved results: a, b, c and 2 more?'}
+       {'Delete 5 saved results?', with no name}
+       {Five boxes, one for each result}
+       {Nothing: several results are deleted without a question}}
+  ok  0
+  why {The box names what its OK deletes. One result is named alone ('Delete r10a?');
+       several get the count and the first three names. OK deletes the results the box
+       named, also when you click another row in the dialog under it meanwhile.}
+  proof {[P_body ::ase::ui::rdel_delete {[ase::ui::lbl_rdel_confirm $names]}]
+         && [ase::ui::lbl_rdel_confirm {a b c d e}] eq {Delete 5 saved results: a, b, c and 2 more?}
+         && [ase::ui::lbl_rdel_confirm {r10a}] eq {Delete r10a?}}
+}
+startup_quiz::add results-boxes-start-on-cancel {
+  type tf  kind myth  topic {ASE-L boxes}
+  q   {In Results > Save... of ASE-L, a name that exists typed in Save As, Return, and
+       Return once more writes over the saved result.}
+  ok  false
+  why {The first Return raises 'exists. Overwrite?' with the keyboard on Cancel, so the
+       second Return cancels and nothing is written. The box of Results > Delete...
+       starts on Cancel too: Return right after Delete deletes nothing. OK is one click
+       away, or one Tab and the space bar.}
+  proof {[P_body ::ase::ui::rsave_ok {ase::ui::confirm_safe_default $cw}]
+         && [P_body ::ase::ui::rdel_delete {ase::ui::confirm_safe_default $cw}]
+         && [P_body ::ase::ui::confirm_safe_default {focus $w.btns.cancel}]}
+}
+startup_quiz::add state-boxes-over-their-window {
+  type mc  kind howto  topic {ASE-L boxes}
+  q   {Session > Load State on an ASE-L session with unsaved changes asks 'Discard unsaved
+       edits of this session and load ...?'. Where does that box come up?}
+  a   {{Over the session window, centred on it and kept inside the screen}
+       {Where the window manager puts it, often a corner of the screen}
+       {Over the schematic window}
+       {Over the Load State browser, which stays open under it}}
+  ok  0
+  why {The browser has closed by then, so the box stands on the session window and stays
+       above it. The overwrite question of Session > Save State comes up over the Save
+       State dialog the same way. Both are kept whole inside the screen, as the box of
+       Results > Delete... is, and come up in front of the other windows.}
+  proof {[P_body ::ase::ui::load_state_ok {set over [dict get $wins $key]}]
+         && [P_body ::ase::ui::load_state_ok {[list ase::ui::do_load_state_from $key $path] $over}]
+         && [P_body ::ase::ui::confirm_over {catch {raise $w}}]
+         && [P_body ::ase::ui::save_state_ok {[ase::ui::lbl_overwrite_state $l $c $v] $go $w]}]
+         && [P_body ::ase::ui::save_state_ok {[ase::ui::lbl_overwrite_readonly $l $c $v] $go $w]}]}
 }
 startup_quiz::add saved-results-folder-unreadable {
   type tf  kind shipped  topic {ASE-L saved results}

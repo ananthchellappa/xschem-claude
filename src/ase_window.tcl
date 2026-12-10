@@ -12300,8 +12300,11 @@ proc ase::ui::rsave_ok {key {confirmed 0} {asked {}} {askdir {}}} {
   set r [ase::saved_save $key $name $comment $dir $confirmed]
   set how [ase::state_get $r how refused]
   if {$how eq {needconfirm}} {
-    ase::ui::confirm $key [ase::ui::lbl_rsave_title] [ase::state_get $r msg] \
-      [list ase::ui::rsave_ok $key 1 $name $dir] $w   ;# issue 2069: over this dialog
+    set cw [ase::ui::confirm $key [ase::ui::lbl_rsave_title] [ase::state_get $r msg] \
+      [list ase::ui::rsave_ok $key 1 $name $dir] $w]   ;# issue 2069: over this dialog
+    ## issue 2132: the keyboard starts on `Cancel`, and Return cancels: Return
+    ## in `Save As` raised this box and a second Return wrote over the result
+    ase::ui::confirm_safe_default $cw
     return $r
   }
   if {![ase::state_get $r ok 0]} {
@@ -12609,10 +12612,15 @@ proc ase::ui::rdel_delete {key} {
     ase::ui::rdel_status $key [ase::ui::lbl_rdel_none]
     return {}
   }
-  return [ase::ui::confirm $key [ase::ui::lbl_rdel_title] \
-            [ase::ui::lbl_rdel_confirm [llength $names]] \
+  ## issue 2131: the box names the results its `OK` deletes (the same list)
+  set cw [ase::ui::confirm $key [ase::ui::lbl_rdel_title] \
+            [ase::ui::lbl_rdel_confirm $names] \
             [list ase::ui::rdel_go $key $names [ase::ui::rsel_saved_dir $key rdel]] \
             [ase::ui::rdel_win $key]]   ;# issue 2069: over this dialog
+  ## issue 2132: the keyboard starts on `Cancel`, and Return cancels: Return
+  ## right after `Delete` deleted (the box came up with the keyboard on `OK`)
+  ase::ui::confirm_safe_default $cw
+  return $cw
 }
 
 proc ase::ui::rdel_go {key names dir} {
@@ -14043,10 +14051,53 @@ proc ase::ui::confirm_over {key w over} {
   if {$y + $bh + $fy + $fx > $sh} { set y [expr {$sh - $bh - $fy - $fx}] }
   if {$x < 0} { set x 0 }
   if {$y < 0} { set y 0 }
+  ## issue 2130: the row of its buttons is never under the pointer
+  catch {set y [ase::ui::confirm_off_pointer $w $over $x $y $bw $bh $fx $fy]}
   wm geometry $w +$x+$y
   catch {wm transient $w $over}
   wm deiconify $w
+  ## issue 2130: and it is in front, once, at its making
+  catch {raise $w}
   return [list $x $y]
+}
+# ISSUE 2130 -- TWO THINGS A BOX PLACED OVER ITS WINDOW DID, AND ONE PLACED BY THE
+# WINDOW MANAGER DID NOT (the second reading of 10 December 2026).
+# IT CAME UP UNDER ANOTHER WINDOW. A box tied to its window (`wm transient`) is put
+# just above that window, so under a window lying over it: Session > `Load State`
+# is answered in the browser, which is gone by then, and with another window over
+# the session window the question was never in view while it held the keyboard.
+# The box is raised once, where it is made (ase::ui::confirm_over); only the box,
+# and the keyboard is not asked for. After that it is stacked as any window.
+# IT CAME UP WITH A BUTTON UNDER THE POINTER. The box is centred on the dialog whose
+# `OK` was just pressed, so its own `OK` could lie on that button: the second
+# click of a double click answered the question (Session > `Save State` on a
+# state opened read-only wrote it over). When the pointer would lie in the row of
+# the box's buttons (the gaps around them counted in), the box is put higher or
+# lower, the shorter way that keeps it inside the screen and on its window, so
+# that the pointer lies above or below that row; with no such place it stays.
+# A box whose row is not under the pointer is not moved.
+# The place down for the box (the frame's top, as `y`).
+proc ase::ui::confirm_off_pointer {w over x y bw bh fx fy} {
+  lassign [winfo pointerxy $w] px py
+  ## (-1 -1: the pointer is on another screen)
+  if {$px < $x || $px >= $x + $bw + 2 * $fx || $py < 0} { return $y }
+  set all [expr {$fy + $bh + $fx}]
+  set row [expr {[winfo reqheight $w.btns] + 16}]
+  set oy [winfo rooty $over]
+  set lo [expr {max(0, $oy + 1 - $all)}]
+  set hi [expr {min([winfo screenheight $w] - $all, $oy + [winfo height $over] - 1)}]
+  return [ase::ui::confirm_clear_y $y $py [expr {$all - $row}] $all $lo $hi]
+}
+## The same in figures (no window is asked): a box whose top is at `y` has its
+## row of buttons from `r0` to `r1` below that; `py` is the pointer; the top may
+## go from `lo` to `hi`.
+proc ase::ui::confirm_clear_y {y py r0 r1 lo hi} {
+  if {$py < $y + $r0 || $py > $y + $r1} { return $y }
+  set up [expr {$py - $r1 - 1}] ; set down [expr {$py - $r0 + 1}]
+  set c [list $up $down]
+  if {$down - $y < $y - $up} { set c [list $down $up] }
+  foreach t $c { if {$t >= $lo && $t <= $hi} { return $t } }
+  return $y
 }
 
 proc ase::ui::confirm_ok {w oncmd} {
@@ -21487,9 +21538,45 @@ proc ase::ui::lbl_rsave_overwrite {name} { return "$name exists. Overwrite?" }
 proc ase::ui::lbl_rsave_done {name} { return "Saved $name." }
 proc ase::ui::lbl_rsave_source_live {when} { return "Last run, $when" }
 proc ase::ui::lbl_rsave_source_saved {name} { return "$name (saved)" }
-proc ase::ui::lbl_rdel_confirm {n} {
-  if {$n == 1} { return "Delete 1 saved result?" }
-  return "Delete $n saved results?"
+# ISSUE 2131 -- THE DELETE BOX NAMES WHAT IT DELETES (the user's choice of 9
+# December 2026). It read `Delete 1 saved result?` and named none. `names` are
+# the results the box's `OK` deletes (ase::ui::rdel_delete hands the same list
+# to ase::ui::rdel_go). One is named: `Delete r10a?`; several get the count and
+# the first three names: `Delete 5 saved results: a, b, c and 2 more?`. A name
+# longer than Results > `Save…` takes (a folder made by hand) is shown cut with
+# `…`, and the sentence is folded into lines (ase::ui::lbl_fold), so the box
+# with three of the longest names is still inside a screen 1366 pixels wide.
+proc ase::ui::lbl_rdel_confirm {names} {
+  set n [llength $names]
+  set shown {}
+  foreach nm [lrange $names 0 2] {
+    if {[string length $nm] > 64} { set nm "[string range $nm 0 62]…" }
+    lappend shown $nm
+  }
+  if {$n == 1} { return [ase::ui::lbl_fold "Delete [lindex $shown 0]?"] }
+  set s "Delete $n saved results: [join $shown {, }]"
+  ## (`and 2 more?` is kept on one line: its blanks are given back after the fold)
+  if {$n > 3} { append s " and\u00a0[expr {$n - 3}]\u00a0more" }
+  return [string map [list \u00a0 { }] [ase::ui::lbl_fold "$s?"]]
+}
+# A sentence in lines of at most `n` characters: broken at the last blank that
+# fits, and inside a word only where a word alone is longer than a line.
+proc ase::ui::lbl_fold {s {n 72}} {
+  set out {}
+  foreach line [split $s "\n"] {
+    while {[string length $line] > $n} {
+      set cut [string last { } $line $n]
+      if {$cut < 1} {
+        lappend out [string range $line 0 [expr {$n - 1}]]
+        set line [string range $line $n end]
+      } else {
+        lappend out [string range $line 0 [expr {$cut - 1}]]
+        set line [string trimleft [string range $line $cut end]]
+      }
+    }
+    lappend out $line
+  }
+  return [join $out "\n"]
 }
 proc ase::ui::lbl_rdel_done {n} {
   if {$n == 1} { return "Deleted 1 saved result." }
@@ -22316,9 +22403,11 @@ proc ase::ui::load_state_ok {key} {
   }
   destroy $w
   if {[ase::session_dirty $key]} {
+    ## issue 2130: over the session window (the browser is gone)
+    set over [dict get $wins $key]
     ase::ui::confirm $key {Load State} \
       "Discard unsaved edits of this session\nand load $lib/$cell/$view?" \
-      [list ase::ui::do_load_state_from $key $path]
+      [list ase::ui::do_load_state_from $key $path] $over
   } else {
     ase::ui::do_load_state_from $key $path
   }
@@ -22796,9 +22885,10 @@ proc ase::ui::save_state_ok {key} {
   set go [list ase::ui::do_save_state_as $key $l $c $v]
   set cw {}
   if {[ase::ui::save_as_needs_confirm $key $l $c $v]} {
-    set cw [ase::ui::confirm $key $title [ase::ui::lbl_overwrite_readonly $l $c $v] $go]
+    ## issue 2130: both questions come up over this dialog (ase::ui::confirm_over)
+    set cw [ase::ui::confirm $key $title [ase::ui::lbl_overwrite_readonly $l $c $v] $go $w]
   } elseif {[ase::ui::save_as_overwrites_other $key $l $c $v]} {
-    set cw [ase::ui::confirm $key $title [ase::ui::lbl_overwrite_state $l $c $v] $go]
+    set cw [ase::ui::confirm $key $title [ase::ui::lbl_overwrite_state $l $c $v] $go $w]
   } else {
     ase::ui::do_save_state_as $key $l $c $v
     return
@@ -33294,6 +33384,7 @@ proc ase::ui::campaign_results {key {inplace 0}} {
     foreach c [winfo children $w] { catch {destroy $c} }
   } else {
     set w [ase::ui::dialog_frame $w [ase::ui::lbl_campres_title]]
+    catch {ase::ui::campres_aside_arm $key $w}   ;# issue 2133: a window made anew
   }
   if {![llength $rows]} {
     label $w.none -text [ase::ui::lbl_campres_none] -anchor w -wraplength 420
@@ -33624,6 +33715,148 @@ proc ase::ui::campres_onscreen {w} {
   if {$nx == $gx && $ny == $gy} { return 0 }
   wm geometry $w +$nx+$ny
   return 1
+}
+# ISSUE 2133 -- THE CAMPAIGN RESULTS OF A SECOND SESSION WINDOW COMES UP BESIDE THE
+# FIRST, OR A STEP OFF IT (the user's choice of 9 December 2026). At 1366x768 the
+# window is as tall as the room and is brought to the room's right edge
+# (ase::ui::campres_onscreen), so the windows of two sessions came up at one
+# place, one covering the other whole, with the same title.
+# WHEN A WINDOW MADE ANEW COMES ON THE SCREEN (ase::ui::campres_aside_arm, called
+# by ase::ui::campaign_results where it makes the toplevel): it is brought
+# inside the room first, by the rule of issue 1932; then, if its corner is less
+# than a step from the corner of another session's Campaign Results (one on the
+# screen, or minimized), it is moved: beside that window where the room has the
+# width (left of it, else right of it), else by steps until its corner is a step
+# clear of every other's, inside the room. Nothing is raised and the keyboard is
+# not asked for.
+# FOR A SECOND AND A HALF FROM ITS FIRST LOOK ON THE SCREEN, at every event that
+# gives the window a place (as ase::ui::campres_resized answers a window that
+# grew): the place the window manager gives a new window can arrive after the
+# window is shown, and one look would then have read the place of before. After
+# that the place is the user's. A window repainted where it stands (issue 2088),
+# one raised after a point (issue 2087) and one the user moved are never asked:
+# the mark is set only where the toplevel is made.
+proc ase::ui::campres_aside_step {} { return 32 }
+proc ase::ui::campres_aside_ms {} { return 1500 }
+proc ase::ui::campres_aside_arm {key w} {
+  variable dlg
+  if {[info commands winfo] eq {} || ![winfo exists $w]} { return }
+  set dlg($key,campres,aside) 1
+  bind $w <Map> +[list ase::ui::campres_aside_later $key %W]
+  bind $w <Configure> +[list ase::ui::campres_aside_later $key %W]
+  bind $w <Destroy> +[list ase::ui::campres_aside_end $key $w %W]
+}
+## The mark goes when its time is over (the timer that ase::ui::campres_aside
+## sets at the first look) and with its window (`ev` is the window of the event:
+## a child's is not it). A window that goes takes its two timers with it, so no
+## timer of this rule outlives the window it was set for.
+proc ase::ui::campres_aside_end {key w {ev {}}} {
+  variable dlg
+  if {$ev ne {}} {
+    if {$ev ne $w} { return }
+    after cancel [list ase::ui::campres_aside $key $w]
+    after cancel [list ase::ui::campres_aside_end $key $w]
+    unset -nocomplain dlg($key,campres,asidet)
+  }
+  unset -nocomplain dlg($key,campres,aside)
+}
+## not from inside the event (as ase::ui::campres_resized has it); one call is
+## pending at most, and it runs after that proc's own
+proc ase::ui::campres_aside_later {key win} {
+  variable dlg
+  if {![info exists dlg($key,campres,aside)]} { return }
+  if {$win ne [ase::ui::campres_win $key]} { return }
+  ## (the mark is 1 until the first look on the screen, then the time of that look)
+  if {$dlg($key,campres,aside) != 1
+      && [clock milliseconds] - $dlg($key,campres,aside) > [ase::ui::campres_aside_ms]} {
+    unset dlg($key,campres,aside)
+    return
+  }
+  if {[info exists dlg($key,campres,asidet)]} { return }
+  set dlg($key,campres,asidet) [after 60 [list ase::ui::campres_aside $key $win]]
+}
+## The place it was moved to, or {} when it was left where it came up.
+proc ase::ui::campres_aside {key w} {
+  variable dlg
+  variable wins
+  unset -nocomplain dlg($key,campres,asidet)
+  if {![info exists dlg($key,campres,aside)]} { return {} }
+  if {![winfo exists $w]} { unset dlg($key,campres,aside) ; return {} }
+  ## not on the screen yet: the next event of the window asks again
+  if {![winfo ismapped $w]} { return {} }
+  set now [clock milliseconds]
+  if {$dlg($key,campres,aside) == 1} {
+    set dlg($key,campres,aside) $now
+    after [expr {[ase::ui::campres_aside_ms] + 60}] [list ase::ui::campres_aside_end $key $w]
+  }
+  if {$now - $dlg($key,campres,aside) > [ase::ui::campres_aside_ms]} {
+    unset dlg($key,campres,aside)
+    return {}
+  }
+  catch {ase::ui::campres_onscreen $w}
+  set re {^[0-9]+x[0-9]+\+(-?[0-9]+)\+(-?[0-9]+)$}
+  if {![regexp $re [wm geometry $w] -> gx gy]} { return {} }
+  ## the frame the window manager draws: the border and the title bar that
+  ## ase::ui::campres_onscreen allows for
+  set me [list $gx $gy [expr {[winfo width $w] + 8}] [expr {[winfo height $w] + 30}]]
+  set others {}
+  dict for {k top} $wins {
+    if {$k eq $key} { continue }
+    set o $top.campres
+    if {![winfo exists $o]} { continue }
+    if {![winfo ismapped $o] && [wm state $o] ne {iconic}} { continue }
+    if {![regexp $re [wm geometry $o] -> ox oy]} { continue }
+    lappend others [list $ox $oy [expr {[winfo width $o] + 8}] [expr {[winfo height $o] + 30}]]
+  }
+  if {![llength $others]} { return {} }
+  lassign [ase::ui::fit_room $w] y0 y1
+  lassign [ase::ui::fit_room_w $w] x0 x1
+  set p [ase::ui::campres_aside_place $me $others [list $x0 $y0 $x1 $y1]]
+  if {$p eq {}} { return {} }
+  wm geometry $w +[lindex $p 0]+[lindex $p 1]
+  return $p
+}
+## 1 when the corner {x y} is less than a step from the corner of one of `others`
+proc ase::ui::campres_aside_on {x y others} {
+  set s [ase::ui::campres_aside_step]
+  foreach o $others {
+    lassign $o ox oy
+    if {abs($x - $ox) < $s && abs($y - $oy) < $s} { return 1 }
+  }
+  return 0
+}
+## Where a window `me` {x y width height}, frame included, goes when it lies on
+## one of `others` (each {x y width height}), inside `room` {x0 y0 x1 y1}: {x y};
+## {} when it lies on none or no place is free. No window is asked: every
+## figure is given.
+proc ase::ui::campres_aside_place {me others room} {
+  lassign $me x y w h
+  lassign $room x0 y0 x1 y1
+  if {![ase::ui::campres_aside_on $x $y $others]} { return {} }
+  set s [ase::ui::campres_aside_step]
+  set cand {}
+  foreach o $others {
+    lassign $o ox oy ow oh
+    lappend cand [list [expr {$ox - $w}] $oy 1] [list [expr {$ox + $ow}] $oy 1]
+  }
+  for {set k 1} {$k <= 12} {incr k} {
+    set d [expr {$k * $s}]
+    lappend cand [list [expr {$x + $d}] [expr {$y + $d}] 0] \
+                 [list [expr {$x - $d}] [expr {$y + $d}] 0] \
+                 [list [expr {$x + $d}] [expr {$y - $d}] 0] \
+                 [list [expr {$x - $d}] [expr {$y - $d}] 0]
+  }
+  foreach c $cand {
+    lassign $c cx cy beside
+    ## beside: whole inside the room across, or it is no place
+    if {$beside && ($cx < $x0 || $cx + $w > $x1)} { continue }
+    if {$cx + $w > $x1} { set cx [expr {$x1 - $w}] }
+    if {$cx < $x0} { set cx $x0 }
+    if {$cy + $h > $y1} { set cy [expr {$y1 - $h}] }
+    if {$cy < $y0} { set cy $y0 }
+    if {![ase::ui::campres_aside_on $cx $cy $others]} { return [list $cx $cy] }
+  }
+  return {}
 }
 proc ase::ui::campres_follow_ms {} { return 1000 }
 proc ase::ui::campres_follow {key {phase end}} {
