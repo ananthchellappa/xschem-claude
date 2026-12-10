@@ -30,6 +30,12 @@
 #             happened at 1366x768 in the user's form); it is put a step clear
 #   K2133-A7  the mark of a window made anew is gone when the window is closed, and when
 #             its time is over with the window left alone (the second reading: it stayed)
+#   K2133-J1  the join of the eleventh round (issues 2133, 2135 and 2127): two session
+#             windows on one run directory whose table holds the count of a point that
+#             reads `-`, the whole way-home sentence over the first window's status bar:
+#             the second Campaign Results is put a step clear of the first, each line
+#             above its table holds the count, the sentence stands; the way down takes
+#             the sentence down and leaves the windows and their lines as they are
 #
 # RED FIRST on the code before the repair (this suite with a copy of that source folder
 # as XSCHEM_SHAREDIR): P1 P2 (no such proc), A2 A3 A4 A6 (the windows at one place), at
@@ -81,7 +87,7 @@ group P {
         [list $ok $inside [clear $all] [llength $all]] {1 1 1 7}
 }
 
-set ROWS {K2133-A1 K2133-A2 K2133-A3 K2133-A4 K2133-A5 K2133-A6 K2133-A7}
+set ROWS {K2133-A1 K2133-A2 K2133-A3 K2133-A4 K2133-A5 K2133-A6 K2133-A7 K2133-J1}
 if {!$GUI} {
     puts "skip: $ROWS the Campaign Results of two session windows (windows: only with a display)"
 } else {
@@ -228,6 +234,52 @@ if {!$GUI} {
         foreach id [after info] { if {[string match *campres_aside* [lindex [after info $id] 0]]} { incr timers } }
         check "K2133-A7 the mark that a Campaign Results made anew is looked at: set when the window is made; gone when the window is closed, and no timer of the rule left then; set again for the next one; gone within 3 seconds with the window left alone, and no timer of the rule left" \
             [list $m0 $m1 $t1 $m2 $gone [winfo exists $c2] $timers] {1 0 0 1 1 1 0}
+        # --- J1: THE JOIN OF THE ELEVENTH ROUND, where three items meet in this window: where it
+        # comes up (this issue), the count behind the line above its table (issue 2135,
+        # ase::ui::campres_run_line) and the whole way-home sentence over the session
+        # window's status bar (issue 2127, ase::ui::left_above_said), which comes down at
+        # the way down by the rule that also reads the line above the table
+        # (ase::ui::home_words_down).
+        catch {destroy $c1} ; catch {destroy $c2} ; update
+        set ::t_at {}
+        # the table of two points with the count 1 in it, by the product's own writer
+        set jsim [ase::ui::camp_sim $gkey]
+        set jst [ase::campaign_ticked [ase::session_state $gkey]]
+        set jrows {}
+        for {set i 0} {$i < [ase::campaign_count $jst]} {incr i} { lappend jrows [ase::campaign_index_row $jsim $jst $i 0] }
+        ase::campaign_index_write $jsim $jst $jrows {} 1
+        set COUNT [ase::ui::lbl_campres_changed 1]
+        set HEADW "ase: this window is left on 'bench.sch', above the sheet you were on: it was not taken back down into 'x1'."
+        # Netlist > Recreate from inside the block, the bench's autosave file read-only: the
+        # window is left on the bench and the whole sentence stands over the status bar
+        set jroad [cr_road 1]
+        set jrc [catch {ase::ui::do_netlist_recreate $gkey} jerr] ; update
+        if {[file writable $::MBF]} {
+            puts "skip: K2133-J1 the bench's autosave file is writable although read-only (a privileged user): the way-home sentence is not said"
+        } else {
+            set j0 [list $jroad $jrc [at] [string match "$HEADW *" [seen $::gtop.why]]]
+            catch {ase::ui::campaign_results $gkey}
+            t_until [list winfo ismapped $c1] 8000 ; update
+            set p1 [place $c1]
+            set ::t_at $p1
+            catch {ase::ui::campaign_results $gkey2}
+            t_until [list winfo ismapped $c2] 8000
+            set p2 [place_clear $c2 [list $c1]]
+            set ::t_at {}
+            t_until [list expr "!\[info exists ::ase::ui::dlg($gkey,campres,aside)\] && !\[info exists ::ase::ui::dlg($gkey2,campres,aside)\]"] 4000
+            set l1 [$c1.run cget -text] ; set l2 [$c2.run cget -text]
+            puts "note: J1 the first at $p1 ([wm geometry $c1]), the second, given that place, at $p2 ([wm geometry $c2]); the line above the first table: $l1"
+            set j1 [list [clear [list $p1 $p2]] [inroom $c2] [expr {[place $c1] eq $p1}] \
+                         [string match "The run written *$COUNT" $l1] [string match "The run written *$COUNT" $l2] \
+                         [string match "$HEADW *" [seen $::gtop.why]] [shown $c1.btns.close] [shown $c2.btns.close]]
+            # the cure the sentence names, then the way down by hand
+            catch {file attributes $::MBF -permissions 0644}
+            set jd [down x1] ; update
+            set j2 [list $jd [at] [regexp {left on} [seen $::gtop.why]] [expr {[place $c1] eq $p1}] [expr {[place $c2] eq $p2}] \
+                         [expr {[$c1.run cget -text] eq $l1}] [expr {[$c2.run cget -text] eq $l2}] $::t_bg]
+            check "K2133-J1 two session windows on one run directory whose table holds the count of one point that reads -; Netlist > Recreate from inside the block with the bench's autosave file read-only (the window left on the bench, the whole way-home sentence over the first window's status bar); Campaign Results opened in the first window and then in the second, which is given the first one's place: the second is put a step clear of the first and whole inside the room, the first is where it was, the line above EACH table reads the table's own line with the count behind it, the sentence still stands over the status bar and both Close buttons are in view; then the way down by hand: the sentence is down, both windows are where they were and both lines read as they did; nothing was raised" \
+                [list $j0 $j1 $j2] [list {1 0 {0 bench.sch} 1} {1 1 1 1 1 1 1 1} {1 {1 mblk.sch} 0 1 1 1 1 {}}]
+        }
         catch {destroy $c2} ; catch {destroy $c3}
         catch {ase::ui::close $gkey2} ; catch {ase::ui::close $gkey3}
         cr_teardown

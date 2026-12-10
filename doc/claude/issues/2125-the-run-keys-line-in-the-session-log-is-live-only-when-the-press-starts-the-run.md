@@ -43,6 +43,19 @@ their own line.
 A replay of a log with refused presses starts no run for them. A log written before this
 issue replays as it did: its live lines press the key's command again.
 
+**The join of the eleventh round** (items G, J, E and F at the run key; rows R1 to R5 of the
+suite, with the session log on). The live line is written late, so it closes the wait for the
+line of the start of a thing that came in hand since the press (`xschem log_action -reset`
+before it, in `ase::ui::run_key_logged`; issue 2117, row F2117-Z10 of that issue's suite). On
+one road: the sentence of a netlist of one level stands through a press refused on a busy
+editor and goes down when the menu bar's `Netlist` has written the file whole (issue 2126); a
+line begun with Shift-L is still begun after a refused press, `w` gives it up (issue 2115),
+and `u` on a copy taken by Ctrl-v is its comment (issue 2117); the key is taken, then refused
+during the run from the sheet and from the session window; the part of the log from the first
+refused press to the taken press's line, given again, ends on the session's sheet and starts
+one run. The key typed while Tools > `Insert text` waits at its form is refused as on any
+busy editor (row R5).
+
 ## Limits
 
 - **The Command window no longer shows the line of a refused press**: the comment goes into
@@ -59,6 +72,18 @@ issue replays as it did: its live lines press the key's command again.
   was not started, and no refusal was said either).
 - `ase::ui::run_for_current` typed into the Command window is written by the same rule:
   live or a comment, when the work is done.
+- **The session window's own entries are not written by this rule** (measured at the join of
+  the eleventh round, not changed; an open card of `R11-JOIN-JR.md`). Simulation > `Netlist and
+  Run` in the ASE-L window, refused while a run is under way, is the live line
+  `ase::ui::do_run <session>` in the log, written by the menu's own wrapper; taken, the log
+  holds the netlist's line `xschem netlist <file>` and no line of the run (that line takes the
+  wrapper's). A replay starts a run for the refused pick and none for the taken one.
+  Simulation > `Run` is its own live line taken or refused; the strip's `N&>` and `>` write
+  no line of their own.
+- **A pick that waits loses its own line when the run key is typed in its wait** (Tools >
+  `Insert text` at its form): the key's record takes it, as any line written inside a wait
+  does (item D's finding F5 of this round, older than this issue). The text then given up by
+  `u` is a comment, so the log given again is still right (row R5).
 
 ## Open
 

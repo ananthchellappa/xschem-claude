@@ -58,6 +58,13 @@ first, the second is put clear as well (row K2133-A6).
 - A window that comes up clear of every other is left where the window manager put it (row
   K2133-A1: on the suite's bench openbox itself places the two apart, at both screen sizes).
 
+**The join of the eleventh round** (row K2133-J1 of the suite; nothing changed). With the
+count of points that read `-` standing behind the line above each table (issue 2135) and the
+whole way-home sentence over the first session window's status bar (issue 2127), the second
+window's Campaign Results is still put a step clear of the first; each line holds the count;
+the way down by hand takes the sentence down and leaves both windows and both lines as they
+were.
+
 ## The cause
 
 The window had no rule of its own for a second window: the window manager places it, and the

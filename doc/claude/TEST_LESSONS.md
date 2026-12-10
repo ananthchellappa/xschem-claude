@@ -483,6 +483,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   second reader's F1). A row that makes the cure possible by its own setup, or that does one
   step more or less than the line names, passes on a cure nobody can follow (rows `T2148-DP
   THE CURE FOLLOWED`, `THE KEPT CURE FOLLOWED AS TYPED`, `T2148-DA THE CURE FOLLOWED`).
+- **The count of decks does not say which line of a replayed log started the run** (the join
+  of the eleventh round, row R4 of `test_run_key_log_line_2125`): with the refused presses of
+  the run key written as live lines (the fault of issue 2125, put back in a copy of the Tcl)
+  the replay still handed the simulator ONE deck, because the first live line starts the run
+  and every later one is refused while it goes. Read also what the replay said (the refusals
+  of a run under way among the lines the log gained) and the lines of the replayed part.
 
 ## 2. Text scans, names and Tcl parse traps
 
@@ -1084,6 +1090,23 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   and the sheet took it right after. Warp the pointer into the widget the row types in
   (`event generate $w <Motion> -warp 1 -x .. -y ..`) before the gesture, as a hand that works
   there has it; the rows of `test_run_keyboard_stays_2121` rest it on a free spot the same way.
+- **"Above its own window" does not say a box is in view** (issue 2130, row K2130-F1): a
+  box tied to a window (`wm transient`) is stacked just above THAT window, under whatever lies
+  over it, so `wm stackorder <box> isabove <window>` is true for a box nobody can see. Put a
+  second window over the first and read what is on the screen at the box's own buttons
+  (`winfo containing` at the centre of `OK`, of `Cancel` and between them).
+- **A box placed on the dialog whose button raised it is tried with the pointer in the TOP and
+  the BOTTOM row of that button, and with a second click once the box is up** (issue 2130's
+  repair pass, `ase::ui::confirm_off_pointer`, rows K2130-P2 and P3), the dialog at the screen's edges too: the box
+  is centred on the dialog, so only the edges of the button put the pointer in the row of the
+  box's own buttons. The middle of the button proves nothing: the first pass and a reader's
+  160 cases there were all clean while a double click on `OK` answered the question.
+- **Keys typed "before the editor is idle" are typed with no `update` between them, not even
+  `update idletasks`** (the join of issues 2117 and 2125, row F2117-Z10): `update idletasks`
+  runs the `after idle` scripts, so a key helper that ends in it lets the work a key left for
+  the idle moment (the run key's `ase::ui::run_for_window`) run before the next key, and the
+  order a fast hand makes (the key, Ctrl-v, then the work) is never reached. Call `xschem
+  callback` for each key in a row and `update` once after the last.
 
 ## 4. `xschem` command and data traps
 
@@ -2242,6 +2265,14 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   would have gone to the gate one line short). `touch` every restored source before `make`,
   read the build log for the file's compile line, and run the suite once more on the
   restored build.
+- **A probe run through `run_suites.sh` leaves nothing but its verdict line** (the join J_RUN
+  of the eleventh round): the launcher prints a passing run's verdict and, of a red one, its
+  `FAIL:` lines. A probe that measures writes what it reads to a file of its own.
+- **A key sent to the sheet while the Waveforms window is the current one is the viewer's**
+  (`viewer_takes_foreign_key()`, src/callback.c; the same join): after a run that plotted,
+  `xschem callback $cv 2 ...` with the run key started nothing, and the probe went on as if
+  its run were held. `xschem new_schematic switch $cv` before the key, as the suites of
+  issues 2122 to 2125 do before every press.
 
 ## 7. Scope
 

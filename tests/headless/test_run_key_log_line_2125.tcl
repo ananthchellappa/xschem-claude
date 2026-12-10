@@ -21,6 +21,12 @@
 #   L4   the key on a busy editor: the comment; five presses at once: no line more
 #   L5   the replay of the part of the log that holds the refused presses: no run
 #   L6   the replay of a log of before (the bare live line): the run starts, as before
+#   R1 to R5  the join of the eleventh round, one road where the items meet at the run key
+#        (issues 2121 to 2125 with 2126, 2113 to 2115 and 2117): the sentence of a netlist
+#        of one level, the key refused on a busy editor, the netlist made whole; a line
+#        begun, the key refused, `w`, a wire, a copy given up by `u`; the key taken, the
+#        key and the session window's entry refused, the entry taken; the log given again;
+#        the key typed inside the wait of a menu's pick
 #
 # Run:  tests/headless/run_suites.sh --logdir test_run_key_log_line_2125
 set here [file normalize [file dirname [info script]]]
@@ -57,9 +63,9 @@ t_settle 1200
 
 set LOGFN [t_ans xschem get actionlog_filename]
 if {!$HAVEX} {
-  puts "skip: L1 L2 L3 L4 L5 L6 L7 L8 L9 L0 the run key's line in the session log (no DISPLAY: the key needs the session window)"
+  puts "skip: L1 L2 L3 L4 L5 L6 L7 L8 L9 L0 R1 R2 R3 R4 R5 the run key's line in the session log (no DISPLAY: the key needs the session window)"
 } elseif {$LOGFN eq {} || [string match RAISED:* $LOGFN] || ![file exists $LOGFN]} {
-  puts "skip: L1 L2 L3 L4 L5 L6 L7 L8 L9 L0 the run key's line in the session log needs the session log (run with --logdir)"
+  puts "skip: L1 L2 L3 L4 L5 L6 L7 L8 L9 L0 R1 R2 R3 R4 R5 the run key's line in the session log needs the session log (run with --logdir)"
 } else {
 t_windows
 catch {xschem new_schematic switch $cv}
@@ -263,6 +269,244 @@ check "L0 ase::ui::run_for_window called with no press before it (an empty queue
  session log holds neither a live line nor a comment for them (the run started; {live\
  lines; comments}; the queue; the run ended)" \
   [list $live [t_lines $T0] [llength $::ase::ui::runlines] $ended] {1 {0 0} 0 1}
+
+## ── R: THE JOIN OF THE ELEVENTH ROUND: ONE ROAD WHERE THE ITEMS MEET AT THE RUN KEY ──────
+## Item G (issues 2121 to 2125: the key's sentence in each state, its late line in the
+## session log), item J (issue 2126: a notice over the session window's status bar is asked
+## again when a netlist has been written), item E (issues 2113 to 2115: the keys `w` and
+## Shift-L, arms of the same handle_key_press() the run key's gate stands in) and item F
+## (issue 2117: `u` on a thing in hand; every other line of the log). The rows read the
+## screen and the session log on the way, then the log is given again.
+## The bench gets a block for it, and the session a stand-in simulator that fails as a
+## simulator does on a deck that calls a block it does not define (the sentence of a
+## netlist of one level is said beside a run that failed, issue 2094); it can be held and
+## it notes its decks as the fixture's own does.
+t_until {expr {![t_running]}} 60000 ; t_settle 500
+file mkdir [file join $glib mblk schematic] [file join $glib mblk symbol]
+t_wr [file join $glib mblk schematic mblk.sch] "$head\nC {devices/iopin} 100 -100 0 0 {name=p1 lab=A}\nC {devices/iopin} 100 100 0 0 {name=p2 lab=B}\nC {devices/res} 100 0 0 0 {name=R1 value=1k}\nC {devices/lab_pin} 100 -30 0 0 {name=l3 lab=A}\nC {devices/lab_pin} 100 30 0 0 {name=l4 lab=B}\n"
+t_wr [file join $glib mblk symbol mblk.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -40 0 -20 0 {}\nL 4 20 0 40 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=inout}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=inout}\n"
+t_wr $SCH "$head\nC {devices/vsource} 0 0 0 0 {name=V1 value=1}\nC {devices/lab_pin} 0 -30 0 0 {name=l1 lab=LP}\nC {devices/lab_pin} 0 30 0 0 {name=l2 lab=0}\nC {glib/mblk} 500 0 0 0 {name=x1}\nC {devices/lab_pin} 460 0 0 0 {name=l5 lab=LP}\nC {devices/lab_pin} 540 0 0 2 {name=l6 lab=0}\n"
+set STUBR {#!/bin/sh
+deck=
+for a in "$@"; do
+  if [ -f "$a" ]; then deck="$a"; fi
+done
+[ -z "$deck" ] && exit 0
+case "$deck" in *_ase.spice) echo "$deck" >> @TALLY@ ;; esac
+if grep -qi '^x1 ' "$deck" && ! grep -qi '^\.subckt mblk' "$deck"; then
+  echo "Error: unknown subckt: x1 in 0 mblk"
+  exit 1
+fi
+out=`grep -E '^[ 	]*write[ 	]' "$deck" | head -1 | sed -e 's/^[ 	]*write[ 	][ 	]*//' -e 's/[ 	]*$//'`
+case "$deck" in *_ase.spice)
+  n=0
+  while [ -f @SLOWRUN@ ] && [ $n -lt 900 ]; do sleep 0.1; n=`expr $n + 1`; done ;;
+esac
+if [ -n "$out" ]; then cat @RAW@ > "$out"; fi
+echo G2122-STUB-RAN
+exit 0
+}
+t_wr [file join $BIN jrsim] [string map [list @RAW@ $RAWF @SLOWRUN@ $SLOWRUN @TALLY@ $TALLY] $STUBR] 0755
+catch {ase::sim_register jr2125 [file join $BIN jrsim]}
+set st [ase::session_state $gkey] ; dict set st sim_entry {name jr2125} ; ase::session_update $gkey $st
+catch {xschem new_schematic switch $cv}
+xschem set_modify 0
+t_ans xschem reload ; update
+xschem zoom_full ; update
+set ::netlist_dir $RUND
+xschem set netlist_type spice
+## the line over the session window's status bar ({}: none in view)
+proc t_why {} {
+  set w $::gtop.why
+  update
+  if {![winfo exists $w] || ![winfo ismapped $w]} { return {} }
+  return [$w cget -text]
+}
+## 1 when that line is the sentence of a netlist of one level (issue 2094 owns the words)
+proc t_one {} { return [string match {The netlist bench.spice is of one sheet alone: *} [t_why]] }
+proc t_len {} { return [string length [t_rd $::LOGFN]] }
+proc t_from {n} { return [string range [t_rd $::LOGFN] $n end] }
+proc t_live {text} {
+  set o {}
+  foreach l [split $text \n] { if {[string trim $l] ne {} && [string index $l 0] ne {#}} { lappend o $l } }
+  return $o
+}
+## the decks of ordinary runs the simulator was handed since `::t0`
+proc t_decks {} { return [expr {[lindex [t_tally] 1] - [lindex $::t0 1]}] }
+proc t_bit {b} { return [expr {([xschem get ui_state] & $b) != 0}] }
+## a key, the pointer's move and a click as the editor gets them, at a place of the sheet
+proc t_scr {x y} {
+  set xo [xschem get xorigin] ; set yo [xschem get yorigin] ; set zm [xschem get zoom]
+  return [list [expr {int(round(($x + $xo) / $zm))}] [expr {int(round(($y + $yo) / $zm))}]]
+}
+set ::t_at {400 300}
+proc t_k {k {st 0}} { lassign $::t_at mx my ; xschem callback $::cv 2 $mx $my $k 0 0 $st ; catch {update idletasks} }
+proc t_hover {x y} { set ::t_at [t_scr $x $y] ; lassign $::t_at mx my ; xschem callback $::cv 6 $mx $my 0 0 0 0 }
+proc t_click {x y} {
+  t_hover $x $y ; lassign $::t_at mx my
+  xschem callback $::cv 4 $mx $my 0 1 0 0 ; xschem callback $::cv 5 $mx $my 0 1 0 256 ; catch {update idletasks}
+}
+## the run key pressed once while the editor is busy
+proc t_busykey {} {
+  set s0 [xschem get semaphore] ; xschem set semaphore [expr {$s0 + 1}]
+  catch {t_callkey $::cv} ; catch {update}
+  xschem set semaphore $s0 ; t_settle 400
+}
+set INHAND [expr {256 | 1024 | 8192 | 16384}]   ;# a paste, a text, a symbol or a pin on the pointer
+
+## ── R1 (J and G): the sentence of a netlist of one level, the key refused, the file whole ──
+xschem callback $cv 2 0 0 78 0 0 0 ; catch {update idletasks}   ;# the key for a netlist of this level alone
+set t0 [t_tally]
+$gtop.mb.sim invoke [$gtop.mb.sim index [ase::ui::lbl_run]] ; update
+t_until {expr {![t_running]}} 60000 ; t_settle 800
+set r1 [list [t_status] [t_one] [t_decks]]
+set ROAD0 [t_len] ; set t0 [t_tally]
+t_busykey
+lappend r1 [t_lines [t_from $ROAD0]] [t_one] [t_decks] [t_status]
+catch {xschem new_schematic switch $cv}
+[xschem get top_path].menubar invoke Netlist ; catch {update}
+t_until {expr {[t_why] eq {}}} 5000
+lappend r1 [t_why] [t_status]
+check "R1 the key for a netlist of this level alone, then Simulation > Run: the run fails and\
+ the sentence of a netlist of one level stands over the session window's status bar; the run\
+ key on a busy editor: refused, a comment in the log and no live line, and the sentence still\
+ stands, true of the file, beside the red Error; the menu bar's Netlist of the schematic\
+ window: the file is whole, the sentence is down at once and the word still reads Error (the\
+ word; the sentence; decks; {live lines; comments} of the refused press; the sentence; decks;\
+ the word; the line after Netlist; the word)" \
+  $r1 [list {Status: Error} 1 1 {0 1} 1 0 {Status: Error} {} {Status: Error}]
+
+## ── R2 (E, F and G): a line begun, the key refused, `w`, a wire, a copy given up by `u` ───
+t_settle 1200
+set infix_was [expr {[info exists ::infix_interface] ? $::infix_interface : 0}]
+set ::infix_interface 0       ;# the user's form: a command starts at its first click
+t_k 76 1                      ;# Shift-L
+t_click 1000 -400 ; t_hover 1050 -400   ;# a line is begun and hangs on the pointer
+set r2 [list [t_bit 4]]
+set m2 [t_len]
+t_busykey
+lappend r2 [t_bit 4] [t_lines [t_from $m2]]
+t_k 119                       ;# `w`: the line begun is given up (issue 2115)
+lappend r2 [t_bit 4]
+t_click 1000 -300 ; t_click 1100 -300 ; t_k 65307 ; t_k 65307
+set wsess [xschem get wires]
+lappend r2 [expr {$wsess > 0}]
+xschem unselect_all ; xschem select instance 0
+t_k 99 4 ; t_k 118 4 ; t_hover 1200 -200   ;# Ctrl-c, Ctrl-v: a copy on the pointer
+lappend r2 [t_bit $INHAND]
+t_k 117                       ;# `u`
+lappend r2 [t_bit $INHAND] [expr {[xschem get wires] == $wsess}]
+t_k 65307 ; t_k 65307
+set ::infix_interface $infix_was
+set T2 [t_from $m2]
+lappend r2 [regexp -all -line {^xschem undo$} $T2] [regexp -all -line {^# undo:} $T2]
+check "R2 Shift-L and a click (a line is begun); the run key on a busy editor: refused, the\
+ comment and no live line, and the line is still begun (a refused press takes nothing from\
+ the hand); `w`: the line is given up; two clicks and Escape: a wire; a device copied and\
+ Ctrl-v (its copy on the pointer), `u`: the copy is given up, the wire stays, and the log\
+ holds the comment of that press, not `xschem undo` (line begun; still begun; {live lines;\
+ comments}; begun after `w`; a wire drawn; the copy in hand; in hand after `u`; the wire\
+ kept; `xschem undo` lines; comments of `u`)" \
+  $r2 [list 1 1 {0 1} 0 1 1 0 1 0 1]
+
+## ── R3 (G and J): the key taken; the key and the session window's entry refused; taken ───
+t_hold
+set m3 [t_len] ; set t0 [t_tally]
+t_callkey $cv ; update
+set live [t_until {t_running} 30000] ; t_settle 400
+set r3 [list $live [t_lines [t_from $m3]] [t_status] [t_why]]
+set ROAD1 [t_len]
+set m5 [t_len]
+t_callkey $cv ; update ; t_settle 400
+lappend r3 [t_lines [t_from $m5]] [string match {*a simulation is already running for*} [t_ciw_last]]
+set m6 [t_len]
+t_ans $gtop.mb.sim invoke [$gtop.mb.sim index [ase::ui::lbl_netlist_and_run]] ; update ; t_settle 400
+set T6 [t_from $m6]
+lappend r3 [string match {*a simulation is already running for*} [t_why]] [t_status] [t_decks]
+set ended [t_release] ; t_settle 2200
+lappend r3 $ended [t_why] [t_status]
+set m8 [t_len] ; set t0 [t_tally]
+t_ans $gtop.mb.sim invoke [$gtop.mb.sim index [ase::ui::lbl_netlist_and_run]] ; update
+t_until {expr {[t_decks] >= 1}} 30000
+t_until {expr {![t_running]}} 60000 ; t_settle 2200
+lappend r3 [t_decks] [t_status] [t_why]
+puts "say: R3 the session window's own Netlist and Run in the session log (not the key's line; an open card of the join): refused -> {[t_live $T6]}; taken -> {[t_live [t_from $m8]]}"
+check "R3 the run key on the sheet with the netlist whole: the run starts, the log holds the\
+ key's live line once, the word reads Running and no line stands over the bar; the key again:\
+ refused, the comment, the Command window's last line names the run; Simulation > Netlist and\
+ Run in the session window: refused, its sentence stands over the status bar beside Running\
+ and no deck more is run; the run ends: the line is down and the word reads Ready; the entry\
+ again: one deck, Ready, no line (started; {live lines; comments}; the word; the line; {live\
+ lines; comments} of the second press; the Command window; the refusal over the bar; the\
+ word; decks; the run ended; the line; the word; decks of the entry; the word; the line)" \
+  $r3 [list 1 {1 0} {Status: Running} {} {0 1} 1 1 {Status: Running} 1 1 {} {Status: Ready} 1 {Status: Ready} {}]
+
+## ── R4 (all four): the log of the road given again ────────────────────────────────────
+## From the first refused press (after the failed run of R1, whose own line starts a run)
+## to the line of the press that started the run: on the bench as it is on disk the replay
+## ends on the session's sheet (the wire; nothing in hand), the two refused presses start
+## nothing and the one taken press starts one run.
+set ROADT [string range [t_rd $LOGFN] $ROAD0 [expr {$ROAD1 - 1}]]
+set F4 [file join $scratch road.log]
+t_wr $F4 $ROADT
+catch {xschem new_schematic switch $cv} ; update
+set sess [list [xschem get instances] [xschem get wires]]
+xschem set_modify 0
+t_ans xschem reload ; update
+set base [list [xschem get instances] [xschem get wires]]
+set t0 [t_tally] ; set ::BG {} ; set m4 [t_len]
+set a4 [t_ans replay_action_log_run $F4]
+update
+t_until {expr {[t_decks] >= 1}} 30000
+t_until {expr {![t_running]}} 60000 ; t_settle 2200
+catch {xschem new_schematic switch $cv} ; update
+puts "say: R4 the replayed part holds [llength [split [string trim $ROADT] \n]] lines; live: {[t_live $ROADT]}"
+check "R4 the session log of the road, from the first refused press to the line of the press\
+ that started the run, given to Tools > Replay action log... 's own proc on the bench as it is\
+ on disk: the replay ends on the session's sheet (the wire is there again, nothing in hand),\
+ the refused presses start nothing and the taken press starts one run; no background error\
+ (the replay's answer; decks; the sheet is the session's; it differed before the replay;\
+ something in hand; background errors; {live lines; comments} of the key in the part; refusals\
+ of a run under way said during the replay)" \
+  [list $a4 [t_decks] [expr {[list [xschem get instances] [xschem get wires]] eq $sess}] [expr {$base ne $sess}] \
+        [t_bit $INHAND] [llength $::BG] [t_lines $ROADT] \
+        [regexp -all {a simulation is already running} [t_from $m4]]] [list 1 1 1 1 0 0 {1 2} 0]
+
+## ── R5 (G and F, where D's finding F5 lies): the run key typed inside the wait of a pick ──
+## Tools > `Insert text` waits at its form. The run key typed meanwhile is answered there
+## (the editor is busy): the comment of a refused press. The pick's own line is then not
+## written (the log's "already written" flag is one for the session: older, a card of item
+## D's receipt, said below and not checked), so the text's start is no line of the log, and
+## `u` on the text in hand writes the comment, not `xschem undo`: the log given again takes
+## no edit back.
+t_until {expr {![t_running]}} 60000 ; t_settle 1200
+rename ::enter_text ::t_real_et
+proc ::enter_text {args} {
+  set ::t_inwait 1
+  after 300 { catch {t_callkey $::cv} }
+  after 1500 { set ::t_go 1 }
+  vwait ::t_go
+  set ::tctx::retval hello ; set ::props {} ; return
+}
+catch {xschem new_schematic switch $cv} ; update
+set ::t_go 0 ; set ::t_inwait 0
+set m5 [t_len] ; set t0 [t_tally]
+set mt [xschem get top_path].menubar.tools
+t_ans $mt invoke [$mt index {Insert text}] ; update ; t_settle 400
+rename ::enter_text {} ; rename ::t_real_et ::enter_text
+set r5 [list $::t_inwait [t_lines [t_from $m5]] [t_decks] [t_bit $INHAND]]
+t_k 117
+lappend r5 [t_bit $INHAND]
+t_k 65307 ; t_k 65307
+set T5 [t_from $m5]
+lappend r5 [regexp -all -line {^xschem undo$} $T5] [regexp -all -line {^# undo:} $T5]
+puts "say: R5 lines of the pick's own command in the log: [regexp -all -line {^xschem place_text} $T5] (0: the key's record took the pick's line; item D's finding F5, older)"
+check "R5 the run key typed while Tools > Insert text waits at its form: the press is refused\
+ (the editor is busy), the comment and no live line, no deck; the form answered, the text is\
+ on the pointer; `u`: it is given up and the log holds the comment of that press, not `xschem\
+ undo` (the form waited; {live lines; comments}; decks; the text in hand; in hand after `u`;\
+ `xschem undo` lines; comments of `u`)" \
+  $r5 [list 1 {0 1} 0 1 0 0 1]
 }
 } err]} {
   puts "FATAL-ERR: $err"

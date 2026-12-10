@@ -202,6 +202,17 @@ if {[logfile] eq {}} {
         set r [replayed {clickat 350 0 ; key 99 4 ; key 118 4 ; xschem log_action -noecho "# one\n\n   # two"}]
         check "F2117-Z9 Ctrl-v, the pointer not moved, a text of two comment lines and a blank one written to the log, `u`: the comment, not `xschem undo`; the replay leaves the session's sheet" \
             $r {1 1 1 0 1 0}
+        # THE JOIN OF THE ELEVENTH ROUND (issues 2117 and 2125): THE RUN KEY'S LINE IS WRITTEN LATE.
+        # A press of the run key writes nothing at once; the work it leaves for the editor's next
+        # idle moment writes `ase::ui::run_for_current` when the run started
+        # (ase::ui::run_key_logged, called by ase::ui::run_for_window). With Ctrl-v typed between
+        # the press and that work, the pointer not moved, that live line came while the copy's
+        # start was still waited for and was taken for it: `u` wrote `xschem undo`, and the log
+        # given again took back the edit the session had kept. The row calls the work's own
+        # writer, as the work does after a press that started the run.
+        set r [replayed {clickat 350 0 ; key 99 4 ; key 118 4 ; ase::ui::run_key_logged 1 ase::ui::run_for_current} lines]
+        check "F2117-Z10 Ctrl-v, the pointer not moved, the run key's late line written by its work (a run that started), `u`: the comment, not `xschem undo`; the run's line is in the log; the replay leaves the session's sheet" \
+            [list $r [expr {[lsearch -exact $lines {ase::ui::run_for_current}] >= 0}]] {{1 1 1 0 1 0} 1}
         if {!$GUI} {
             puts "skip: F2117-Z5 -- a menu's pick needs a display"
         } else {

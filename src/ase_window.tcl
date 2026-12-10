@@ -28880,6 +28880,14 @@ namespace eval ase::ui {
 proc ase::ui::run_key_logged {took line} {
   if {$line eq {}} { return {} }
   if {$took} {
+    ## issue 2117 (the join of the eleventh round): THIS LINE IS WRITTEN LATE, by the work the
+    ## press left for the editor's next idle moment, and it is that work's own line. A
+    ## thing that came in hand between the press and the work (Ctrl-v typed right after
+    ## the key) still waited for the line of its start, and took this one: `u` then wrote
+    ## `xschem undo` where the session had only given the thing up, and the log given
+    ## again took back one edit more. `-reset` closes that wait, as a typed line and a
+    ## menu's pick do where they begin; the flag it lowers is raised again by the line.
+    catch {xschem log_action -reset}
     catch {xschem log_action $line}
   } else {
     catch {xschem log_action -noecho "# refused: $line"}

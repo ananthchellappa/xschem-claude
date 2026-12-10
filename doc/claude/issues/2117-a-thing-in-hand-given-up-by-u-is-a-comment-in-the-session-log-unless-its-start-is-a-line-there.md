@@ -100,6 +100,14 @@ The `undo` arm asks `hand_start_in_log()`.
   the wait for the start's line is closed, as a key, a click and a pointer move close it. A
   `xschem paste` typed there still counts: its note comes during the command, its line after
   it (rows C-paste, C-text, C-symbol, C-menu unchanged; rows Z4, Z5 for the new cut).
+- **The run key's late line is its own line too** (the join of the eleventh round with issue
+  2125). The line of a press of the run key that started the run is written by the work the
+  press left for the editor's next idle moment, not inside the press. With Ctrl-v typed
+  between the press and that work, the pointer not moved, that live line was taken for the
+  line of the copy's start: `u` wrote `xschem undo`, and the log given again took back the
+  edit the session had kept. The work now closes the wait before it writes its line
+  (`ase::ui::run_key_logged`: `xschem log_action -reset`). Row F2117-Z10, red before
+  (`{1 1 0 1 0 0}`: `xschem undo` among the lines, the replay off the session's sheet).
 
 ## Limits
 
