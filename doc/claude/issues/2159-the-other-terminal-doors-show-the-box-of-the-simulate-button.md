@@ -1,6 +1,6 @@
 # 2159 — The other doors that start the terminal program show the box of the Simulate button
 
-**STAMP:** `v1 claim=fixed tree=3dc409451 stamped=2026-12-10 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=1`
 
 Item Y of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `shell-in-the-simulation-path-with-no-terminal-program-says-the-old-words` (issue 2061,

@@ -1,6 +1,6 @@
 # 2133 — The Campaign Results of a second session window comes up beside the first, or a step off it
 
-**STAMP:** `v1 claim=fixed tree=ead893747 stamped=2026-12-10 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=86f251d48 stamped=2026-12-10 fix=taken open=4`
 
 Item K of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `second-campaign-results-comes-up-exactly-where-the-first-one-lies` of the batch's decision

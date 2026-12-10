@@ -1,6 +1,6 @@
 # 2135 — The count of points that read `-` is kept with the campaign's table, and the line above the table reads it in every session window
 
-**STAMP:** `v1 claim=fixed tree=de78822f8 stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=8166c5e15 stamped=2026-12-10 fix=taken open=2`
 
 Item M of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09

@@ -1,6 +1,6 @@
 # 2148 — Beside a noise run's plot: the plot button, Ctrl-R, Results > Select and a saved result draw the same, and a Direct Plot of a net is told why it is refused
 
-**STAMP:** `v1 claim=fixed tree=5b8c1a2ed stamped=2026-12-10 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=99a424a62 stamped=2026-12-10 fix=taken open=6`
 
 Item T, part 3, of the eleventh round of the batch `doc/claude/left_1915_batch/`. Issue 2146
 (part 1) gave the reader of results files its rule for a noise run; issue 2147 (part 2) made a

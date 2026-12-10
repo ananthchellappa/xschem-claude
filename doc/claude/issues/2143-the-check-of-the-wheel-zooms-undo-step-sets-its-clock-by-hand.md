@@ -1,6 +1,6 @@
 # 2143 — The check of the Waveform Viewer's wheel zoom sets its clock by hand: a notch alone is an undo step, a notch within half a second of another is not
 
-**STAMP:** `v1 claim=fixed tree=c06c62266 stamped=2026-12-10 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=de3d4feaf stamped=2026-12-10 fix=taken open=0`
 
 Item R of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09

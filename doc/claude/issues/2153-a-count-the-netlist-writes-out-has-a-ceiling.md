@@ -1,6 +1,6 @@
 # 2153 — A count the netlist writes out has a ceiling: a sky130 resistor's `ns` is at most 1000
 
-**STAMP:** `v1 claim=fixed tree=3dc409451 stamped=2026-12-10 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=5`
 
 Item W of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `count-of-a-resistor-has-a-minimum-and-no-ceiling` (issue 2062, beside it; met at the last

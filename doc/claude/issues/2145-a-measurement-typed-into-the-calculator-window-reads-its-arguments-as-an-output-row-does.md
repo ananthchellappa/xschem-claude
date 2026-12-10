@@ -1,6 +1,6 @@
 # 2145 — A measurement typed into the Calculator window reads its arguments as an output row does
 
-**STAMP:** `v1 claim=fixed tree=6e40a7f86 stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=fe261bc8a stamped=2026-12-10 fix=taken open=2`
 
 Item S of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09

@@ -1,6 +1,6 @@
 # 2142 — Waveform Viewer: Graph > `Axes...` and Graph > `Add Trace...` open on the strip worked on last
 
-**STAMP:** `v1 claim=fixed tree=c06c62266 stamped=2026-12-10 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=de3d4feaf stamped=2026-12-10 fix=taken open=3`
 
 Item R of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09

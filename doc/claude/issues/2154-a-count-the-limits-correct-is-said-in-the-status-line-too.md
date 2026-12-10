@@ -1,6 +1,6 @@
 # 2154 — A count the limits correct is said where you look: the status line says it too
 
-**STAMP:** `v1 claim=fixed tree=3dc409451 stamped=2026-12-10 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=4`
 
 Item W of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `property-form-still-corrects-a-count-that-is-no-number-with-a-warning-in-the-command-window-alone`

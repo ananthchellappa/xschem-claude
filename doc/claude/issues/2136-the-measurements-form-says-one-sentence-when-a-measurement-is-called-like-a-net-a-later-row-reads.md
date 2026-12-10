@@ -1,6 +1,6 @@
 # 2136 — The Measurements form says one sentence when a measurement is called like a net that a later row reads through `v( )`
 
-**STAMP:** `v1 claim=fixed tree=de78822f8 stamped=2026-12-10 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=8166c5e15 stamped=2026-12-10 fix=taken open=4`
 
 Item M of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09

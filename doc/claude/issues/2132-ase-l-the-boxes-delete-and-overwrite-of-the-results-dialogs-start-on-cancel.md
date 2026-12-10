@@ -1,6 +1,6 @@
 # 2132 — ASE-L: the boxes `Delete …?` and `<name> exists. Overwrite?` of the Results dialogs start on `Cancel`
 
-**STAMP:** `v1 claim=fixed tree=ead893747 stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=86f251d48 stamped=2026-12-10 fix=taken open=2`
 
 Item K of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `return-twice-in-save-as-writes-over-a-saved-result-and-return-after-delete-deletes` of the

@@ -1,6 +1,6 @@
 # 2158 — An export that writes its file takes the line `Nothing was written` away
 
-**STAMP:** `v1 claim=fixed tree=3dc409451 stamped=2026-12-10 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=0`
 
 Item Y of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `status-line-keeps-nothing-was-written-over-an-export-that-then-worked` (issue 2060, Limits;

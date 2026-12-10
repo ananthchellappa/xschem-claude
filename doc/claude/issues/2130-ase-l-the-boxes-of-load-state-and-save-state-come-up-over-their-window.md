@@ -1,6 +1,6 @@
 # 2130 — ASE-L: the boxes of Session > `Load State` and `Save State` come up over their window
 
-**STAMP:** `v1 claim=fixed tree=ead893747 stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=86f251d48 stamped=2026-12-10 fix=taken open=2`
 
 Item K of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `boxes-of-load-state-and-save-state-come-up-where-the-window-manager-puts-them` of the batch's

@@ -1,6 +1,6 @@
 # 2131 — ASE-L: the Delete box of saved results names what it deletes
 
-**STAMP:** `v1 claim=fixed tree=ead893747 stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=86f251d48 stamped=2026-12-10 fix=taken open=2`
 
 Item K of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `delete-box-of-saved-results-names-no-result` of the batch's decision page, answered by the user

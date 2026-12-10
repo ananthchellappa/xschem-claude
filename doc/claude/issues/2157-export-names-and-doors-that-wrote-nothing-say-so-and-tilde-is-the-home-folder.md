@@ -1,6 +1,6 @@
 # 2157 — The names and doors at which an export still wrote nothing say so, and `~` is the home folder
 
-**STAMP:** `v1 claim=fixed tree=3dc409451 stamped=2026-12-10 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=4`
 
 Item Y of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `exports-that-still-write-nothing-without-a-word` (issue 2060, Limits), answered `say`: "These

@@ -1,6 +1,6 @@
 # 2141 — Waveform Viewer: a zoom or a pan on one strip hands its X window to the strips beside it in each strip's own scale
 
-**STAMP:** `v1 claim=fixed tree=c06c62266 stamped=2026-12-10 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=de3d4feaf stamped=2026-12-10 fix=taken open=5`
 
 Item R of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09

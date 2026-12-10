@@ -1,6 +1,6 @@
 # 2160 — The folder xschem works in is put back when a press fails
 
-**STAMP:** `v1 claim=fixed tree=3dc409451 stamped=2026-12-10 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=0`
 
 Item Y of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `terminal-started-through-another-program-says-nothing-and-a-setting-that-raises-leaves-xschem-in-the-netlist-folder`
