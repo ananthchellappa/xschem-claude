@@ -483,6 +483,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_descend_command_says_why_when_busy_2111" \
                  "headless/test_calc_meas_expr_arg_2145" \
                  "headless/test_noise_run_plots_2147" \
+                 "headless/test_ase_notice_asked_at_netlist_2126" \
+                 "headless/test_ase_load_reads_unchanged_2128" \
+                 "headless/test_ase_bus_save_says_it_2129" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2189,6 +2192,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_typed_load_new_window_unreadable_2112" \
                  "headless/test_calc_meas_expr_arg_2145" \
                  "headless/test_noise_run_plots_2147" \
+                 "headless/test_ase_notice_asked_at_netlist_2126" \
+                 "headless/test_ase_way_home_sentence_comes_down_2127" \
+                 "headless/test_ase_load_reads_unchanged_2128" \
+                 "headless/test_ase_bus_save_says_it_2129" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

@@ -11346,6 +11346,72 @@ proc ase::output_card_spelling {sig} {
   return $sig
 }
 
+# ISSUE 2129 -- A SAVES ROW OF A DEVICE'S CURRENT UNDER AN INSTANCE OF A BUS SAVES NOTHING, AND
+# SAYS SO. A block placed as a bus (`x1[1:0]` on the sheet) gives the instances `x1[1]` and
+# `x1[0]` in the netlist, and a device inside then has a bracket in the path of its name:
+# `i(@m.x1[1].m1[id])`. The simulator reads a device's name up to its first `[`: it ignores
+# the save line without a word, with the wrapper and without it, and `.options savecurrents`
+# leaves such a device out too (measured on the user's build and on a stock one; row
+# J2129-P6 asks the simulator on PATH at every run of its suite). The row is written as
+# typed (ase::output_card_spelling keeps it) and holds nothing.
+# ase::output_bus_current answers the path of the instances up to and with the last
+# bracketed level (`x1[1]` for `x1[1].m1` and for `x1[1].x2.m1`; `x1.x2[0]`; `x1[1].x2[0]`;
+# `x4[1]` for a PDK's device `x4[1].xm1.msky130_fd_pr__nfet_01v8`) when `ex` is such a row,
+# else {}: one signal, one leading `-` allowed, the
+# current's wrapper `i( )` round `@<device>[<parameter>]`, with a `]` before a later `.` in
+# the device's name. A bracket in the device's own name (a device that is itself placed as
+# a bus) is not this case and answers {}. PURE.
+proc ase::output_bus_current {ex} {
+  set e [string trim $ex]
+  if {[string index $e 0] eq {-} && [string index $e 1] ne {-}} { set e [string range $e 1 end] }
+  if {![regexp -nocase {^i\(\s*@([^\s()]+)\[[^\s()\[\]]+\]\s*\)$} $e -> dev]} { return {} }
+  if {![regexp {\].*\.} $dev]} { return {} }
+  set parts [split $dev .]
+  set lev [lrange $parts [expr {[llength $parts] >= 3 ? 1 : 0}] end-1]
+  ## repair pass 1: the path UP TO AND WITH THE LAST BRACKETED LEVEL. What lies below it
+  ## (a block inside the instance, the wrapper a PDK puts round its device: `x4[1].xm1`)
+  ## is not the instance of the bus, and nothing can be placed in a PDK's wrapper.
+  for {set i [expr {[llength $lev] - 1}]} {$i >= 0} {incr i -1} {
+    if {[string first \] [lindex $lev $i]] >= 0} { return [join [lrange $lev 0 $i] .] }
+  }
+  return {}
+}
+# The rows of `state` that are such a save now: a plain row with its Save ticked
+# (ase::output_card_sources' own test of a plain save), each row's text once, in the order
+# of the table. PURE.
+proc ase::bus_save_rows {state} {
+  set out {}
+  if {$state eq {}} { return $out }
+  foreach o [ase::state_get $state outputs] {
+    if {![dict exists $o expr] || [ase::state_get $o save 0] ne {1}} { continue }
+    set ex [string trim [dict get $o expr]]
+    if {$ex eq {} || [ase::output_bus_current $ex] eq {}} { continue }
+    if {[lsearch -exact $out $ex] < 0} { lappend out $ex }
+  }
+  return $out
+}
+# THE ONE SENTENCE, for the rows `rows` (their texts; the first is named, the others are
+# counted: one sentence for many). It says what the row will hold, why, and the two cures
+# that were followed through both simulators (issue 2095, Limits): a 0 V source in series
+# with the device inside the block, whose current IS saved under an instance of a bus (the
+# row is named as the results name it), or the instances under names of their own. `form`
+# long: for the Command window; cell: for the row's cell, which shows its first words and
+# the whole sentence in its tip. {} for no row. PURE.
+proc ase::bus_save_why {rows {form long}} {
+  if {![llength $rows]} { return {} }
+  set ex [lindex $rows 0]
+  set path [ase::output_bus_current $ex]
+  if {$path eq {}} { return {} }
+  set tail "the simulator saves no current of a device under an instance of a bus\
+ ($path); put a 0 V source in series with the device inside the block and save that\
+ source's current (a source Vsense there is the row i(v.[string tolower $path].vsense)),\
+ or place the block's instances one by one under names of their own"
+  if {$form eq {cell}} { return "not saved: $tail" }
+  set n [llength $rows]
+  if {$n == 1} { return "ase: the Saves row $ex will hold nothing: $tail" }
+  return "ase: $n Saves rows will hold nothing ($ex and [expr {$n - 1}] more): $tail"
+}
+
 # A PLAIN output row names one signal, optionally negated (`-i(v1)`, the one
 # ngspice idiom committed benches rely on; ngspice saves it as `i(v1)`):
 # see ase::output_is_signal.  Anything else -- `Vcc/I(Vr)`, `v(a) 2 *`,
@@ -30079,6 +30145,26 @@ proc ase::session_adopt {key newpath} {
   dict set sessions $key path $newpath
   dict set sessions $key saved [dict get $sessions $key state]
   dict set sessions $key untitled 0
+  ase::session_notify_fire $key
+  return 1
+}
+
+# ISSUE 2128 -- A SESSION WITH NO STATE NAME READS AS UNCHANGED RIGHT AFTER A LOAD (the user's
+# choice of 9 December 2026). Session > Load State puts the chosen file's content into the
+# session (ase::ui::do_load_state_from); a session that Tools > Launch ASE-L opened has no
+# file of its own, so `saved` was still the blank setup of the launch, the title read `*`
+# right after the load and Quit asked `Save State?` though nothing had been changed by
+# hand. Called when the whole load has ended well: saved <- state, so the session is
+# unchanged until the next change by hand (ase::session_dirty compares the two as before).
+# ONLY FOR A SESSION WITH NO STATE FILE OF ITS OWN (path {}). One that has a state name
+# keeps the rule it had (ase::ui::do_load_state_from: its `*` says that the content differs
+# from its own file, which Save State would write over). Returns 1 when the session was
+# marked, 0 for an unknown key and for a session with a file of its own.
+proc ase::session_loaded {key} {
+  variable sessions
+  if {![dict exists $sessions $key]} { return 0 }
+  if {[dict get $sessions $key path] ne {}} { return 0 }
+  dict set sessions $key saved [dict get $sessions $key state]
   ase::session_notify_fire $key
   return 1
 }

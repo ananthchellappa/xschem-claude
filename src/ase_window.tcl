@@ -840,6 +840,10 @@ proc ase::ui::close {key} {
   catch {dict unset viewname $key}
   variable viewaway
   catch {dict unset viewaway $key}
+  ## issues 2127 and 2129: the mark of the whole way-home sentence, the rows said
+  variable homewas; variable bussaid
+  catch {unset homewas($key,whole)}
+  catch {unset bussaid($key)}
   # issue 1737: the records of this window's two paned windows go; the split
   # the user left (panesplit) stays for the next window of this session.
   variable panepress; variable panearmed
@@ -2368,6 +2372,8 @@ proc ase::ui::pane_click {key pane x y} {
     # click falls through and selects the row
     if {[ase::ui::meas_item_index $item] >= 0} { return 0 }
     ase::ui::toggle_flag $key outputs $item $cname
+    ## issue 2129: a Save ticked on a row that will hold nothing says so, once per row
+    if {$cname eq {save}} { catch {ase::ui::bus_saves_say $key} }
     return 1
   }
   return 0
@@ -2681,6 +2687,47 @@ proc ase::ui::save_options_cell {state row} {
     return alli
   }
   return {}
+}
+
+# ISSUE 2129 -- THE CELL OF A SAVES ROW THAT WILL HOLD NOTHING SAYS SO. A row of the Saves tab
+# has no Value (a save is not a computation); its one cell of words is `Save Options`.
+# For a row with its Save ticked that names a device's current under an instance of a
+# bus (ase::output_bus_current) that cell holds the sentence (ase::bus_save_why, form
+# `cell`): the column shows its first words, `not saved:`, and the cell's tip the whole
+# sentence (ase::ui::cell_tip_text: a cell that is cut shows its text). Every other row,
+# and such a row with its Save not ticked, reads what it read (ase::ui::save_options_cell).
+# The blanket `Save all currents` saves no such device either (`.options savecurrents`,
+# measured on both simulators), so the sentence stands in the place of `alli` there.
+proc ase::ui::bus_save_cell {state row} {
+  set ex [string trim [ase::state_get $row expr]]
+  if {[ase::state_get $row save 0] eq {1} && ![catch {ase::output_bus_current $ex} p] && $p ne {}} {
+    set m {}
+    catch {set m [ase::bus_save_why [list $ex] cell]}
+    if {$m ne {}} { return $m }
+  }
+  return [ase::ui::save_options_cell $state $row]
+}
+# ...AND THE COMMAND WINDOW, ONCE PER ROW. Asked where a Save is ticked by a click
+# (ase::ui::pane_click) and where the netlist is made or a run is started
+# (ase::ui::do_netlist_recreate, ase::ui::do_run, ase::ui::do_run_existing): the rows of
+# that kind that were not said yet are said in ONE sentence (the first named, the others
+# counted). `bussaid(<key>)` holds the rows said while they stay such a row: a row
+# unticked, changed or deleted leaves it, and is said again when it comes back. Answers
+# the sentence said, or {}.
+namespace eval ase::ui { variable bussaid ; array set bussaid {} }
+proc ase::ui::bus_saves_say {key} {
+  variable bussaid
+  set rows {}
+  catch {set rows [ase::bus_save_rows [ase::session_state $key]]}
+  set had [expr {[info exists bussaid($key)] ? $bussaid($key) : {}}]
+  set new {}
+  foreach r $rows { if {[lsearch -exact $had $r] < 0} { lappend new $r } }
+  if {[llength $rows]} { set bussaid($key) $rows } else { unset -nocomplain bussaid($key) }
+  if {![llength $new]} { return {} }
+  set m [ase::bus_save_why $new]
+  if {$m eq {}} { return {} }
+  catch {::ase::echo $m error}
+  return $m
 }
 
 # Analyses Arguments summary (view-only): THE LINE THE DECK WILL CARRY.
@@ -3368,7 +3415,7 @@ proc ase::ui::populate {key} {
           [list [ase::ui::output_display_name $row] \
             [ase::ui::chk_glyph [ase::state_get $row plot 0]] \
             [ase::ui::chk_glyph [ase::state_get $row save 0]] \
-            [ase::ui::save_options_cell $st $row]]
+            [ase::ui::bus_save_cell $st $row]]
       }
       incr i
     }
@@ -22201,6 +22248,10 @@ proc ase::ui::do_load_state_from {key path} {
   # is (minimal contract arm — viewer_restore gates internally)
   ase::ui::viewer_restore $key
   catch {ase::ui::camp_said_done $key loadstate}   ;# issue 1947: its own sentence
+  ## issue 2128: the load has ended well: a session with no state name of its own reads
+  ## as unchanged from here on (ase::session_loaded). Last, so a load that raises on its
+  ## way (the panes, the viewer) leaves the session reading as changed.
+  catch {ase::session_loaded $key}
   return 1
 }
 
@@ -24033,6 +24084,59 @@ proc ase::ui::nocards_show {key} {
   if {$why ne $had || $unw ne $hadunw} { catch {ase::ui::camp_note_notice $key} }
   return $show
 }
+# ISSUE 2126 -- A NOTICE THAT STANDS IS ASKED AGAIN WHEN A NETLIST HAS BEEN WRITTEN (the user's
+# choice of 9 December 2026: "Ask the file again when the netlist file is written anew. The
+# line then goes down as soon as the file is whole"). The sentence of a netlist of one
+# level (issue 2094) and the notice of a netlist that lacks a device (issue 1989) are asked
+# of the netlist FILE, and until this they were asked only when the session window's own
+# status changed: after a failed `Run`, when the menu bar's `Netlist` of the schematic
+# window or `Netlist and Run` in another session window of the same cell had written the
+# whole netlist, the first window still read the sentence, no longer true of the file,
+# until its own next run. The editor calls this proc where a netlist it was asked for has
+# been written (netlist_unworked_end(), src/token.c: the `netlist` command, the key of the
+# current level's netlist; not for a tool's own netlist).
+#  * WHICH WINDOWS: every session window whose own notice stands over its status bar
+#    (`nocards(<key>)` is the line shown). It is asked again by the one way
+#    (ase::ui::nocards_show): what has stopped being true goes, the line that is left
+#    says what is true now, and a line with nothing left comes down. The status word and
+#    its colour are not touched: the red `Error` of the last run stays, it is true of
+#    that run.
+#  * NOTHING NEW GOES UP HERE. A window with no line, and one whose line is a refusal's
+#    sentence, is not asked: a notice whose cause begins with this netlist comes at the
+#    window's next change of status, as before (and when a refusal over it is lifted,
+#    ase::ui::line_back).
+#  * WHEN: when the editor is next idle, once for a burst of netlists, as the notice of
+#    issue 1950 follows the editor's events (ase::ui::runstale_event): the door that
+#    asked for the netlist has then finished what it does with it (the device OP save
+#    cards, the facts of the circuit), and the window the netlister held is free. No
+#    file is watched. Nothing is queued while no notice stands in any window.
+# 1 when the question was queued.
+namespace eval ase::ui { variable nlwritten_pending 0 }
+proc ase::ui::netlist_written {} {
+  variable nocards
+  variable nlwritten_pending
+  if {$nlwritten_pending || ![array size nocards]} { return 0 }
+  set nlwritten_pending 1
+  after idle [list catch ase::ui::netlist_written_ask]
+  return 1
+}
+# The question itself: how many session windows were asked.
+proc ase::ui::netlist_written_ask {} {
+  variable wins
+  variable nocards
+  variable nlwritten_pending
+  set nlwritten_pending 0
+  set n 0
+  foreach key [array names nocards] {
+    if {![dict exists $wins $key]} { continue }
+    set up {}
+    catch {set up [ase::ui::status_why_up $key]}
+    if {$up eq {} || $up ne $nocards($key)} { continue }
+    catch {ase::ui::nocards_show $key}
+    incr n
+  }
+  return $n
+}
 # ISSUE 1989 -- THE NETLIST FILE IS ASKED. What the netlist this session's `Run`
 # simulates says it lacks (a device whose line could not be worked out left a
 # comment there: netlist_unworked_file_why, src/xschem.tcl), in the words of
@@ -24866,6 +24970,7 @@ proc ase::ui::do_netlist_recreate {key} {
   ase::ui::door_done $key
   catch {ase::ui::nocards_show $key}   ;# issue 1938: written without its cards, said in view
   ase::ui::left_above_said $key
+  catch {ase::ui::bus_saves_say $key}   ;# issue 2129: a save that will hold nothing, said once per row
   return $nl
 }
 # Issue 1957, second pass. The trip of the netlist ended above the sheet the window
@@ -24881,8 +24986,25 @@ proc ase::ui::left_above_said {key {run 0}} {
   if {$run} {
     catch {ase::ui::entry_refused $key $m 0 {} 1}
   } else {
+    ## ISSUE 2127, the last pass -- ...AND THE SAME FOR A CAMPAIGN AND A POINT RUN AGAIN. `Run
+    ## Campaign` and `Re-run Point` say this sentence beside `Running` too
+    ## (ase::ui::camp_left_above_said), and their ends do not pass ase::ui::run_finished:
+    ## the record stayed, and this door's sentence, the same text, was then lifted with
+    ## `Status: Running` and nothing running (rows J2127-D13 and D14). So a record of
+    ## this very sentence that noted `Running` is spent when the door says it with no
+    ## run, campaign or point of the session under way (ase::ui::status_resting). While
+    ## one goes, nothing is dropped: a refusal said meanwhile gets its word back.
+    variable statwas
+    if {[info exists statwas($key)] && [lindex $statwas($key) 0] eq $m
+        && [lindex $statwas($key) 1] eq {Status: Running} && [ase::ui::status_resting $key] ne {running}} {
+      unset statwas($key)
+    }
     catch {ase::ui::door_refused $key $m 0 1}
   }
+  ## issue 2127: the sentence names the sheet the schematic window was left on; it comes
+  ## down when that window is no longer on that sheet (ase::ui::home_words_down, place
+  ## `whole`). The window is the one the trip has just left above: the current one.
+  catch {ase::ui::home_mark $key whole $m {} [ase::ui::home_here]}
   return $m
 }
 # Issue 1983, repair pass 2. THE SHORT FORM OF THE WAY-HOME SENTENCE, THE WAY OUT FIRST, for
@@ -27288,6 +27410,22 @@ proc ase::ui::run_finished {key} {
   ## issue 1968, the second pass: a line in ANOTHER session window that says a
   ## simulation is running is asked of its cause now (ase::ui::busy_line_lift)
   catch {ase::ui::busy_line_lift}
+  ## ISSUE 2127, repair pass 1 -- A RECORD NOTED BESIDE A RUN DOES NOT OUTLIVE THAT RUN. A
+  ## sentence said beside the run that goes on (ase::ui::entry_refused with `keep`: the
+  ## way-home sentence of Netlist and Run, ase::ui::left_above_said) notes the word
+  ## `Status: Running` in `statwas`. The status written below takes that sentence down,
+  ## but the record stayed; and when the SAME sentence was then said through a door
+  ## (Netlist > Recreate from inside the block), ase::ui::status_mine took it for the
+  ## record's own, and its lift (ase::ui::status_back: an entry that works, or the way
+  ## down of ase::ui::home_words_down) wrote `Status: Running` with no run going. The
+  ## run has ended: a record whose noted word is `Running` is dropped here. Not in
+  ## ase::ui::set_status: a refusal said WHILE the run goes writes its `Error` through
+  ## that proc, and its lift must still give `Running` back (rows R1 and A7 of
+  ## tests/headless/test_ase_campaign_form_follows_1940.tcl).
+  variable statwas
+  if {[info exists statwas($key)] && [lindex $statwas($key) 1] eq {Status: Running}} {
+    unset statwas($key)
+  }
   # ISSUE 1705 (R911a): the finished run is what the user is waiting for. A
   # saved result selected WHILE it ran must not hide it from the Outputs, the
   # auto-plot and the annotation below (SVR27f).
@@ -28331,6 +28469,7 @@ proc ase::ui::do_run {key} {
   if {[info level] > 1} { upvar 1 ase_run_started started ; set started 1 }
   ase::ui::run_started $key $id
   ase::ui::left_above_said $key 1   ;# issue 1957: the trip ended above; the run goes on
+  catch {ase::ui::bus_saves_say $key}   ;# issue 2129: a save that will hold nothing, said once per row
   return 1   ;# issue 2125: the run started (ase::ui::run_for_window writes the key's log line by it)
 }
 
@@ -28746,6 +28885,7 @@ proc ase::ui::do_run_existing {key} {
   ## ase::ui::run_finished: never said here)
   if {$lacks ne {} && $lacks ne [ase::ui::netlist_lacks_why $key onelevel]} { catch {::ase::echo $lacks note} }
   ase::ui::run_started $key $id
+  catch {ase::ui::bus_saves_say $key}   ;# issue 2129: a save that will hold nothing, said once per row
 }
 
 # Stop the session's live run: kill through the execute pipe pid
@@ -33864,6 +34004,29 @@ proc ase::ui::home_words_down {} {
         if {[info exists statwas($key)] && [lindex $statwas($key) 3] eq $full} { lset statwas($key) 3 $rest ; set did 1 }
         if {[info exists keptwhy($key)] && [lindex $keptwhy($key) 5] eq $full} { lset keptwhy($key) 5 $rest ; set did 1 }
         if {[ase::ui::status_why_up $key] eq $full} { ase::ui::status_why $key $rest ; set did 1 }
+        incr n $did
+      }
+      whole {
+        ## ISSUE 2127: THE WHOLE WAY-HOME SENTENCE OVER THE STATUS BAR (issues 1957 and 1983;
+        ## ase::ui::left_above_said) comes down by the same rule. It stands alone, with
+        ## no reason behind it, so it is LIFTED, by the lift of the entry that put it
+        ## up: ase::ui::status_back for one said beside a run (`statwas`),
+        ## ase::ui::door_back for the others (`doorwas`). The status word and its
+        ## colour are given back as they were noted and the line that stood before
+        ## is asked again (ase::ui::line_back). Only while the line still reads this
+        ## sentence. Where it stands UNDER another sentence, the records that would
+        ## give it back when that one is lifted lose it.
+        set did 0
+        if {[info exists doorwas($key)] && [lindex $doorwas($key) 3] eq $home} { lset doorwas($key) 3 {} ; set did 1 }
+        if {[info exists statwas($key)] && [lindex $statwas($key) 3] eq $home} { lset statwas($key) 3 {} ; set did 1 }
+        if {[info exists keptwhy($key)] && [lindex $keptwhy($key) 5] eq $home} { lset keptwhy($key) 5 {} ; set did 1 }
+        if {[ase::ui::status_why_up $key] eq $home} {
+          if {[ase::ui::status_mine $key]} {
+            if {[ase::ui::status_back $key]} { set did 1 }
+          } elseif {[ase::ui::door_back $key]} {
+            set did 1
+          }
+        }
         incr n $did
       }
     }

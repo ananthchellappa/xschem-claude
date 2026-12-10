@@ -409,6 +409,14 @@ void netlist_unworked_end(void)
   netlist_unworked_on = 0;
   if(netlist_used) my_free(_ALLOC_ID_, &netlist_used);
   if(netlist_wait) my_free(_ALLOC_ID_, &netlist_wait);
+  /* issue 2126: A NETLIST A DOOR WAS ASKED FOR HAS BEEN WRITTEN. An ASE-L session window whose
+   * notice about its netlist FILE stands over its status bar asks that notice again (the Tcl
+   * proc ase::ui::netlist_written, src/ase_window.tcl), so that a sentence about the file
+   * goes down as soon as the file no longer is what it says. Not for a tool's own netlist
+   * (quiet), which goes into a file of its own. The proc is asked for by name: it is not
+   * there before ASE-L's file is read (the command line's -n), and then nothing is called. */
+  if(interp && !netlist_unworked_quiet)
+    tcleval("if {[llength [info procs ::ase::ui::netlist_written]]} {catch {::ase::ui::netlist_written}}");
   /* issue 2011: THE SHORT FORM GOES WHEN IT HAS STOPPED BEING TRUE. The end of a run says the
    * short form again in this window's status line, where it stands until the pointer moves in
    * the sheet. A netlist a hand asked for from this window that holds every device (the cure

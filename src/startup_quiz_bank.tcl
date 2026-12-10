@@ -5093,6 +5093,21 @@ startup_quiz::add way-home-words-come-down {
          && [P_has src/actions.c {ase::ui::home_words_down}]
          && [P_body ::ase::ui::campres_home_front {ase::ui::home_mark $key campres $home $msg}]}
 }
+# Issue 2127.
+startup_quiz::add way-home-sentence-comes-down {
+  type tf  kind myth  topic {ASE-L from inside a block}
+  q   {After Netlist > Recreate from inside a block, the ASE-L window can say over its
+       status bar that the schematic window was left on the bench. That sentence stays
+       until the next run, also after you took the window back down into the block.}
+  ok  false
+  why {The sentence names the sheet the window was left on, so it comes down when that
+       window is no longer on that sheet: at a way down, a way up, another sheet opened
+       there, or when the window is closed. The status word stays as it was, and a notice
+       that stood under the sentence shows again. While the window is on that sheet the
+       sentence stays.}
+  proof {[P_body ::ase::ui::left_above_said {ase::ui::home_mark $key whole $m}]
+         && [P_body ::ase::ui::home_words_down {[ase::ui::status_why_up $key] eq $home}]}
+}
 startup_quiz::add recreate-in-block-names-the-bench {
   type mc  kind howto  topic {ASE-L from inside a block}
   q   {You pick Netlist > Recreate from inside a block. The bench above has unsaved edits,
@@ -5495,6 +5510,21 @@ startup_quiz::add stopped-simulate-run-leaves-a-line {
          && [P_body ::ase::ui::runquit_close_when_ended runquit_say_stopped]
          && [P_body ::ase::ui::runquit_say_stopped {::ase::echo}]
          && [string match {*Stop it and close, at the close button.} [ase::ui::lbl_button_run_stopped tb close]]}
+}
+# Issue 2128.
+startup_quiz::add loaded-state-reads-unchanged {
+  type tf  kind myth  topic {Quit: runs and sessions}
+  q   {You start ASE-L with Tools > Launch ASE-L, load a saved state with Session > Load
+       State and change nothing. File > Quit Xschem then asks Save State? for that session.}
+  ok  false
+  why {A session with no state name of its own reads as unchanged right after a load: its
+       title has no * and Quit does not ask. After a change of the setup made by hand it
+       asks, as before. Work in the Waveforms window alone is not such a change, as for a
+       session with a state name: a Save State keeps it. A session with a state name that
+       loads another state's content still reads as changed.}
+  proof {[P_proc ::ase::session_loaded]
+         && [P_body ::ase::ui::do_load_state_from {catch {ase::session_loaded $key}}]
+         && [P_body ::ase::session_loaded {if {[dict get $sessions $key path] ne {}} { return 0 }}]}
 }
 
 # Issue 1963. A myth, so the answer is false.
@@ -6841,6 +6871,22 @@ startup_quiz::add netlist-one-level-says-it {
          && [P_has src/spice_netlist.c {if(!global) netlist_one_level_note(fd, lvs_ignore);}]
          && [P_body netlist_one_level_words_for {Simulation > Netlist and Run writes the}]}
 }
+# Issue 2126.
+startup_quiz::add netlist-notice-asked-when-netlist-written {
+  type tf  kind shipped  topic {Netlist of one level}
+  q   {An ASE-L window reads the red Error of a failed Run and, over its status bar, the
+       sentence that the netlist is of one sheet alone. You press Netlist in the schematic
+       window's menu bar. The sentence goes down at once; the red Error stays.}
+  ok  true
+  why {The sentence is about the netlist file, so it is asked of the file again when a
+       netlist is written anew: by the menu bar's Netlist, or by Netlist and Run in another
+       session window of the same cell. The red Error is about the last run and stays until
+       the next one. The notice that the netlist lacks a device follows the same rule.
+       Nothing new goes up at a netlist: that waits for the window's next change of status.}
+  proof {[P_proc ::ase::ui::netlist_written]
+         && [P_has src/token.c {::ase::ui::netlist_written}]
+         && [P_body ::ase::ui::netlist_written_ask {catch {ase::ui::nocards_show $key}}]}
+}
 
 # Issue 2095 (a topic of its own).
 startup_quiz::add ase-save-device-current-spelling {
@@ -6855,6 +6901,23 @@ startup_quiz::add ase-save-device-current-spelling {
        current.}
   proof {[P_proc ase::output_card_spelling]
          && [P_body ase::output_card_sources {[ase::output_card_spelling [ase::output_signal $ex]] plain}]}
+}
+# Issue 2129.
+startup_quiz::add bus-instance-device-current-says-it {
+  type tf  kind shipped  topic {ASE-L saves}
+  q   {A block is placed as a bus, x1[1:0]. In ASE-L you tick Save on the row
+       i(@m.x1[1].m1[id]), the current of a device inside one instance. ASE-L says in the
+       Command window and in the row's Save Options cell that the row will hold nothing.}
+  ok  true
+  why {The simulator reads a device's name up to its first bracket, so it saves no current of
+       a device under an instance of a bus, in any spelling. The sentence names two ways
+       that work: a 0 V source in series with the device inside the block, whose current is
+       saved, or the instances placed one by one under names of their own. It is said once
+       per row; the cell shows 'not saved:' and its tip the whole sentence.}
+  proof {[P_proc ::ase::output_bus_current]
+         && [P_body ::ase::ui::pane_click {catch {ase::ui::bus_saves_say $key}}]
+         && [P_body ::ase::ui::populate {[ase::ui::bus_save_cell $st $row]}]
+         && [P_body ::ase::bus_save_why {the simulator saves no current of a device under an instance of a bus}]}
 }
 
 # ---------------------------------------------------------------------- Menu key texts
