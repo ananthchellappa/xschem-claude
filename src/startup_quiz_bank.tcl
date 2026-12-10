@@ -6603,6 +6603,46 @@ startup_quiz::add save-anyway-no-stops-the-door {
   proof {[P_has src/save.c {save_did_fail = 4;}]
          && [P_body ::ask_save {$::ask_save_escape_is_no}]}
 }
+startup_quiz::add no-at-a-save-writes-the-autosave-file {
+  type tf  kind shipped  topic {The box Ask Save}
+  q   {After No at a save's question (another tab saved the file, or Save anyway?) a tab that
+       made an edit of its own has its sheet written to its autosave file when none stands
+       beside the cell.}
+  ok  true
+  why {The other tab's save removes the autosave file, so after a No the edit you kept was in
+       the window alone: a crash there lost it. Since issue 2098 the No writes the file at
+       once, at Quit, Ctrl-w, Ctrl-s and File > Save alike. A file that stands there already
+       is left as it is. A tab that only carried another tab's sheet and made no edit of its
+       own writes nothing: its sheet is older than the saved cell.}
+  proof {[P_has src/save.c {static void backup_after_declined_save(void)}]
+         && [P_has src/save.c {if(xctx == asked_in) backup_after_declined_save(); /* issue 2098 */}]
+         && [P_has src/save.c {if(sheet_only_carried(bak)) return;}]}
+}
+startup_quiz::add way-up-not-made-leaves-a-live-log-line {
+  type tf  kind myth  topic {The box Ask Save}
+  q   {Cancel at the question of Edit > Pop leaves the line xschem go_back in the session
+       log, so a replay of that log runs the way up once more.}
+  ok  false
+  why {Since issue 2098 a way up that was not made is a comment in the session log: after
+       Cancel, after a Yes whose save did not happen (a No at the save's own question, a
+       write that failed) and after an answer given once another tab came in front. A replay
+       stays in the block with its edits, where the session ended.}
+  proof {[P_has src/actions.c {static void go_back_stop_log(int what)}]
+         && [P_has src/actions.c {go_back_stop_log(what); /* issue 2098: a Cancel leaves no live line */}]}
+}
+startup_quiz::add way-down-of-a-tab-that-only-carried {
+  type tf  kind myth  topic {Two tabs, one autosave file}
+  q   {A block's tab that went up to the bench and made no edit there writes the bench's
+       autosave file anew at its next way down, also after the other tab has saved the bench.}
+  ok  false
+  why {That tab only carries the other tab's sheet. Since issue 2097 its way down writes no
+       autosave file once the other tab's save has removed it: its close asks nothing about
+       the bench, and its next way up shows the bench as saved and says so in one sentence.
+       A tab that edited the bench itself writes the file and is asked, as before.}
+  proof {[P_has src/save.c {static int only_carried_and_no_file(void)}]
+         && [P_has src/save.c {else if(walk == 0 && only_carried_and_no_file()) return 1;}]
+         && [P_has src/save.c {is shown as it is saved: this tab only carried}]}
+}
 startup_quiz::add save-looks-at-the-name-once-more {
   type tf  kind shipped  topic {File permissions}
   q   {A save is called good only when, after the new file is put in place, the cell's name

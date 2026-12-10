@@ -2034,6 +2034,13 @@ typedef struct {
                                    * it (save_schematic()); a level that comes back from its autosave file
                                    * or from the bytes kept keeps it. save_schematic() asks before it
                                    * writes such a sheet over the file (save_saved_elsewhere_ask). */
+  int sch_backup_unwritten[CADMAXHIER]; /* ISSUE 2097: 1 when this window went down from level i showing a
+                                   * sheet it ONLY CARRIED (taken from the file of another tab's line of edits
+                                   * at a way up, no edit made here) with NO autosave file beside the cell,
+                                   * and so wrote none (carry_check(), level_from_tab(), level_backup_note(),
+                                   * save.c): nothing of that sheet was kept. go_back() reads it for the one
+                                   * sentence of the way back up (way_up_carried_say()) and takes it off, as
+                                   * does everything that voids the level's record (level_backup_forget()). */
   int sch_readonly[CADMAXHIER]; /* ISSUE 1905: the read-only state of level i at the moment it was descended
                                  * FROM. go_back() reloads the level it returns to, and the load sets the
                                  * flag from the file's writability alone, which made a sheet that had been
@@ -4050,6 +4057,7 @@ extern void remove_backup(void);
 extern void remove_backup_if_owned(void);
 extern void remove_backup_file_if_owned(const char *bak); /* issue 1980: the same for a file noted before a load (save.c) */
 extern void drop_owned_backup(void);
+extern void way_up_carried_say(const char *cellfile, int took); /* issue 2097: the one sentence of that way up (save.c) */
 extern int autosave_file_is_another_tabs(void); /* issue 2099: the sentence of an edit speaks of the other tab (save.c); 2: that tab is below the sheet */
 extern void backup_keep_above(void); /* issue 2029: an autosave file of a sheet above stays at a clear that asked nothing */
 extern int level_backup_is_mine(void);

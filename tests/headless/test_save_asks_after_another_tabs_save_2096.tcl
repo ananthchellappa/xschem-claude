@@ -204,19 +204,31 @@ group R {
     check "A2096-R1y the same close answered Yes at both: this tab's sheet is written (R1 is back in the cell: the user said so), the tab is closed" \
         [list $a [tabs] [saved_has $::TB R1] [saved_has $::TB RD]] {{unsaved new} 1 1 0}
 
-    # road two: the same, and the block's tab goes DOWN again before its close. The way up of
-    # the close takes the file's time anew, so the older box never came here, at any pace
+    # road two: the same, and the block's tab goes DOWN again before its close. Since issue 2097
+    # the way down of a tab that only carried the bench makes no autosave file once the other
+    # tab's save removed it: the close has nothing to ask about (the rows of that road are in
+    # test_way_down_of_a_tab_that_only_carried_2097.tcl)
     set d [door] ; xschem go_back 0 ; upd
     to .drw ; del R1 ; xschem save ; upd ; to $w1
     set dn [down x1] ; upd
     set a [press {yes no} {close_schematic_window}]
-    check "A2096-R2 ROAD TWO, THE SAVES A WHILE APART: the block's tab went up, tab 1 deleted R1 and saved, the block's tab went down again; its Ctrl-w asks about the bench, Yes: the save ASKS; No: nothing is written, the tab stays (on the bench the close walked up to) with its sheet and its mark" \
+    check "A2096-R2 ROAD TWO: the block's tab went up, tab 1 deleted R1 and saved, the block's tab went down again (issue 2097: its way down writes no autosave file); its Ctrl-w asks NOTHING and closes the tab; the cell is as tab 1 saved it" \
         [list $d $dn $a [tabs] [at] [has R1] [xschem get modified] [saved_has $::TB R1] [saved_has $::TB RD]] \
-        [list 1 1 {unsaved new} 2 {0 tb.sch} 1 1 0 0]
+        [list 1 1 {} 1 {0 tb.sch} 0 0 0 0]
+    # ...and with an edit of the tab's own on the bench (V1 deleted there) the tab is no longer
+    # one that only carries: its way down writes the file, its close asks, and the save asks.
+    # The way up of the close takes the file's time anew, so the older box never came here
+    set d [door] ; xschem go_back 0 ; upd ; del V1 ; upd
+    to .drw ; del R1 ; xschem save ; upd ; to $w1
+    set dn [down x1] ; upd
+    set a [press {yes no} {close_schematic_window}]
+    check "A2096-R2e ROAD TWO WITH AN EDIT OF THE TAB'S OWN, THE SAVES A WHILE APART: the block's tab went up and deleted V1, tab 1 deleted R1 and saved, the block's tab went down again; its Ctrl-w asks about the bench, Yes: the save ASKS; No: nothing is written, the tab stays (on the bench the close walked up to) with its sheet and its mark" \
+        [list $d $dn $a [tabs] [at] [has R1] [has V1] [xschem get modified] [saved_has $::TB R1] [saved_has $::TB RD] [saved_has $::TB V1]] \
+        [list 1 1 {unsaved new} 2 {0 tb.sch} 1 0 1 0 0 1]
     set dn [down x1] ; upd
     set a [press {yes yes} {close_schematic_window}]
-    check "A2096-R2y the same close answered Yes at both: this tab's bench is written, the tab is closed" \
-        [list $dn $a [tabs] [saved_has $::TB R1] [saved_has $::TB RD]] {1 {unsaved new} 1 1 0}
+    check "A2096-R2y the same close answered Yes at both: this tab's bench is written (R1 back, V1 gone), the tab is closed" \
+        [list $dn $a [tabs] [saved_has $::TB R1] [saved_has $::TB RD] [saved_has $::TB V1]] {1 {unsaved new} 1 1 0 0}
 
     # road three: no save in tab 1: nothing was saved elsewhere, and nothing more is asked
     set d [door] ; xschem go_back 0 ; upd
@@ -759,7 +771,9 @@ after 500 { catch {replay_action_log_run {@REC@}} ; update ; r_out ended }
 
         # ROAD TWO BY THE COMMANDS A HAND'S CLICKS RUN, ITS LOG REPLAYED on the bench as saved,
         # in one tab (Tools > Replay action log...: replay_action_log). The session log holds no
-        # tab switch (older), so a replay runs every line in the tab in front.
+        # tab switch (older), so a replay runs every line in the tab in front. Since issue 2097
+        # the block's tab makes an edit of its own on the bench (V1 deleted, after tab 1's save):
+        # a tab that only carried the bench is asked nothing on this road any more.
         foreach {row ans} {L4 no L5 yes} {
             reset
             set n0 [llength [loglines]]
@@ -767,7 +781,8 @@ after 500 { catch {replay_action_log_run {@REC@}} ; update ; r_out ended }
             xschem select_at 500 0 ; open_sub_schematic ; upd ; set w1 [cur]
             xschem go_back ; upd
             to .drw ; xschem select_at 200 0 ; xschem delete ; xschem save ; upd
-            to $w1 ; xschem select_at 500 0 ; xschem descend ; upd
+            to $w1 ; xschem select_at 0 0 ; xschem delete
+            xschem select_at 500 0 ; xschem descend ; upd
             set a [press [list yes $ans] {close_schematic_window}]
             set ended [list $a [tabs] [saved_has $::TB RD] [saved_has $::TB R1]]
             set new [lrange [loglines] $n0 end]
@@ -779,7 +794,7 @@ after 500 { catch {replay_action_log_run {@REC@}} ; update ; r_out ended }
             if {$rc} { puts "note: the replay raised: [string range $e 0 200]" }
             set got [list $ended $live $rc [saved_has $::TB RD] [saved_has $::TB R1]]
             if {$row eq {L4}} {
-                check "A2096-L4 ROAD TWO ANSWERED No, ITS LOG REPLAYED: the session's log holds ONE live `xschem save` (tab 1's) and the declined one as a comment; the replay ends with the cell as the session left it (RD and R1 gone: tab 1's save), nothing written over it" \
+                check "A2096-L4 ROAD TWO (WITH AN EDIT OF THE TAB'S OWN) ANSWERED No, ITS LOG REPLAYED: the session's log holds ONE live `xschem save` (tab 1's) and the declined one as a comment; the replay ends with the cell as the session left it (RD and R1 gone: tab 1's save), nothing written over it" \
                     $got [list {{unsaved new} 2 0 0} 1 0 0 0]
             } else {
                 puts "skip: A2096-L5 road two answered Yes, its log replayed, is measured and not asserted: the session log holds no switch of tabs (older), so the replay makes both saves in one tab and cannot end on the session's file. Session {$ended}, live `xschem save` lines $live, replay rc $rc, cell after the replay RD=[saved_has $::TB RD] R1=[saved_has $::TB R1] (the session's Yes left R1 in the cell)"

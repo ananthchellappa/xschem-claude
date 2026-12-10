@@ -7122,6 +7122,7 @@ static int backup_claimed_elsewhere(const char *bak);
 static int sheet_edits_held_elsewhere(const char *file); /* issues 2076, 2077: asked by carry_check() too */
 static int backup_being_taken = 0; /* issue 2099: 1 while load_backup_as() takes a sheet from an autosave file */
 static int backup_same_file(const char *a, const char *b); /* issue 2041; asked by backup_line_note() too */
+static int level_unwritten_pending = 0; /* issue 2097: level_from_tab() to level_backup_note() */
 
 /* ISSUE 2100: WHICH LINE OF EDITS THE SHEET IN THIS WINDOW IS OF. A window that took its sheet
  * from an autosave file another window or tab relies on (xctx->backup_shared after the take)
@@ -7307,6 +7308,7 @@ void level_backup_forget(Xschem_ctx *c, int level)
   if(!c || level < 0 || level >= CADMAXHIER) return;
   c->sch_backup_known[level] = 0;
   c->sch_backup_tab[level] = 0; /* issue 2040 */
+  c->sch_backup_unwritten[level] = 0; /* issue 2097 */
   c->sch_backup_copy_len[level] = 0;
   if(c->sch_backup_copy[level]) my_free(_ALLOC_ID_, &c->sch_backup_copy[level]);
   if(c->sch_backup_held_for[level]) my_free(_ALLOC_ID_, &c->sch_backup_held_for[level]);
@@ -7335,6 +7337,9 @@ void level_backup_note(int level)
 
   if(level < 0 || level >= CADMAXHIER) return;
   level_backup_forget(xctx, level);
+  /* issue 2097: what level_from_tab() found a moment ago for the level being left */
+  xctx->sch_backup_unwritten[level] = level_unwritten_pending;
+  level_unwritten_pending = 0;
   if(!xctx->sch_backup_mine[level] || !xctx->sch[level] ||
      !backup_file_name(bak, S(bak), xctx->sch[level]) || strcmp(bak, xctx->backup_owned)) return;
   xctx->sch_backup_known[level] = xctx->backup_owned_known;
@@ -8660,6 +8665,73 @@ int level_backup_return(const char *cellfile, int set_title, int why)
   return ok;
 }
 
+/* ISSUE 2097 -- THE WAY DOWN OF A TAB THAT ONLY CARRIED THE SHEET DOES NOT MAKE ITS AUTOSAVE FILE
+ * ANEW. A tab that a door opened on a block and that went up to the bench shows the bench with
+ * the other tab's unsaved edits, taken from the autosave file of that tab's line of edits, and
+ * reads `*` for it. When the other tab then SAVED the bench (its save removes the autosave
+ * file) and this tab went down again, the way down wrote the file anew with the older sheet
+ * this tab still showed: the tab's close then asked about the bench, and its Yes wrote the
+ * older sheet over what the other tab had saved (the save asks first since issue 2096).
+ * 1 when the sheet on screen is such a sheet: it came up from the file of a line of edits
+ * this window shares with another tab (xctx->backup_from_tab is 2, xctx->backup_shared), no
+ * edit was made here since (the count of edits), the autosave is on, the file's name is the
+ * one this window took the sheet from, and NOTHING stands under that name now. The way down
+ * then writes nothing (carry_check()): nothing of that sheet is kept, the level counts as
+ * holding no edit (level_holds_edits()), and the way back up reads the cell as it is saved,
+ * or the file another tab has written since, and says one sentence (way_up_carried_say()).
+ * A file that IS there is written as before, whoever wrote it last: the way down of such a
+ * tab still goes over the other tab's newer autosave file (the issue's Limits). Reads only. */
+
+/* issues 2097 and 2098: THE ONE TEST OF "THIS TAB ONLY CARRIED THE SHEET". 1 when the sheet on
+ * screen holds nothing of this window's own: it came up from the file of a line of edits this
+ * window shares with another tab (xctx->backup_from_tab is 2, xctx->backup_shared), no edit
+ * was made here since (the count of edits), and bak, the autosave file's name of the sheet,
+ * is the name this window took the sheet from. Asked by the way down that writes nothing
+ * (only_carried_and_no_file()) and by the No at a save's question that writes nothing
+ * (backup_after_declined_save()), so the two answer alike. Reads only. */
+static int sheet_only_carried(const char *bak)
+{
+  return xctx->backup_from_tab == 2 && xctx->backup_from_tab_seq == xctx->modify_seq &&
+         xctx->backup_shared && !strcmp(bak, xctx->backup_owned);
+}
+
+static int only_carried_and_no_file(void)
+{
+  char bak[PATH_MAX];
+  struct stat sb;
+  const char *name = xctx->sch[xctx->currsch];
+  if(!xctx->modified || !name || !name[0] || !tclgetboolvar("autosave_backup")) return 0;
+  if(!backup_file_name(bak, S(bak), name) || !sheet_only_carried(bak)) return 0;
+  return stat(bak, &sb) != 0;
+}
+
+/* issue 2097: the one sentence of the way back up to such a level (go_back(), actions.c).
+ * took: the level's file was read (another tab or window has written it since); else the cell
+ * was read as it is saved. Whole to the Command window and ::way_up_carried_msg, a short form
+ * on the status line. */
+void way_up_carried_say(const char *cellfile, int took)
+{
+  char cell[PATH_MAX];
+  char msg[PATH_MAX + 500];
+  char brief[PATH_MAX + 200];
+  my_strncpy(cell, get_cell_w_ext(cellfile, 0), S(cell));
+  if(took) {
+    my_snprintf(msg, S(msg), "Going up: '%s' comes back with the edits that another tab or window of "
+      "this xschem has made to it: this tab only carried the unsaved sheet it showed before, made no "
+      "edit of its own to it and kept none of it.", cell);
+    my_snprintf(brief, S(brief), "See the Command window: '%s' comes back with another tab's edits.", cell);
+  } else {
+    my_snprintf(msg, S(msg), "Going up: '%s' is shown as it is saved: this tab only carried the unsaved "
+      "sheet it showed before, made no edit of its own to it, and kept none of it once the autosave "
+      "file of that sheet was gone (a save of the cell in another tab or window removes it).", cell);
+    my_snprintf(brief, S(brief), "See the Command window: '%s' is shown as saved; this tab only "
+      "carried the sheet it showed before.", cell);
+  }
+  statusmsg_hold(brief, 1);
+  tclsetvar("way_up_carried_msg", msg);
+  if(has_x) tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::way_up_carried_msg note}");
+}
+
 /* ISSUES 1951 AND 1952: MAY THE USER'S OWN WAY DOWN LEAVE THIS SHEET? Going down throws the sheet
  * away and the way up reads it again; the one thing that brings unsaved edits back is the sheet's
  * autosave file. So before descend_schematic() (the titled forms: Ctrl-x, `e`, the menu and
@@ -8833,6 +8905,9 @@ static int carry_check(const char *verb, int walk)
       /* issue 2075: a door that asks before its box (walk 3) tries no write: the file is there
        * and cannot be written, which is the cause a write would measure */
       if(walk == 3) { /* nothing is written */ }
+      /* issue 2097: a sheet this tab only carried, whose autosave file is gone, is not written
+       * anew by the way down (only_carried_and_no_file(), above) */
+      else if(walk == 0 && only_carried_and_no_file()) return 1;
       else if(write_backup_leaving()) return 1; /* issue 1956: without what is in hand */
       code = "autosave-write-failed";
       /* issue 1992: the cause the write measured (backup_last_write_why()), so that the edit's
@@ -8973,6 +9048,7 @@ int level_from_tab(void)
   /* issue 2077: 1 for a sheet a door gave this window; 2 for a sheet the window
    * came up to that it only carried (go_back(), actions.c), and did not edit while up */
   if(r) r = xctx->backup_from_tab;
+  level_unwritten_pending = only_carried_and_no_file(); /* issue 2097: noted by level_backup_note() */
   xctx->backup_from_tab = 0;
   return r;
 }
@@ -9763,6 +9839,50 @@ int save_schematic_declined(int clear)
   return was;
 }
 
+/* ISSUE 2098 -- AFTER A No AT ONE OF THE SAVE'S TWO QUESTIONS THE TAB'S EDIT IS IN A FILE AGAIN.
+ * Two tabs on one bench, an edit in each; one tab saves, and that save removes the bench's
+ * autosave file. The other tab's save then asks (the question above, or `Save anyway?`), and a
+ * No left that tab on its sheet with its `*` and with no autosave file: the edit the No was
+ * said to keep was in the window alone until the next edit or way down wrote the file, and a
+ * crash in between lost it. So at Quit, at Ctrl-w, at the window's close button, at Ctrl-s, at
+ * File > Save, at the way up and at every other door whose save asks.
+ * Now the No writes the tab's autosave file, by the writer of a moment that is no edit
+ * (write_backup_leaving(): what is in hand stays out, the marks of a sheet taken from another
+ * tab stay). Only when NOTHING stands under the autosave file's name: a file that is there is
+ * this tab's own (it holds the sheet, or the sentence of the edit it does not hold was said),
+ * another tab's or another xschem's, and is left as it is. Nothing is written when the sheet
+ * holds no edit, with the autosave off, or for a sheet with no name. NOR FOR A TAB THAT ONLY
+ * CARRIED THE SHEET (sheet_only_carried(), issue 2097's rule): it holds nothing of its own,
+ * and its sheet is older than what the other tab saved, so it keeps its marks and no file;
+ * a file of that sheet would be offered at the next start as edits newer than the cell.
+ * A write that fails says the sentence of an edit whose autosave failed (autosave_failed_say,
+ * xschem.tcl), once. Called with the context the question was asked in still current. */
+static void backup_after_declined_save(void)
+{
+  char bak[PATH_MAX];
+  struct stat sb;
+  const char *name = xctx->sch[xctx->currsch];
+  int ahead;
+
+  if(!xctx->modified || !name || !name[0]) return;
+  if(!tclgetboolvar("autosave_backup") || !backup_file_name(bak, S(bak), name)) return;
+  if(sheet_only_carried(bak)) return; /* nothing of this tab's own is on the sheet: no older bench in a file */
+  if(!stat(bak, &sb)) return;
+#ifdef __unix__
+  if(name_is_link(bak)) return; /* a link that leads nowhere: not written through, not replaced here */
+#endif
+  ahead = xctx->backup_ahead;
+  if(write_backup_leaving()) return;
+  xctx->backup_ahead = 1;
+  if(!ahead && backup_last_write_failed() && !backup_last_write_repeat()) {
+    tclsetvar("save_unwritable_file", name);
+    tclsetvar("autosave_failed_why", backup_last_write_why());
+    tclsetvar("autosave_failed_sys", backup_last_write_sys());
+    tclsetvar("autosave_failed_tab", my_itoa(autosave_file_is_another_tabs()));
+    tcleval("if {[info procs autosave_failed_say] ne {}} {catch {autosave_failed_say $save_unwritable_file}}");
+  }
+}
+
 static void save_tell_other_tabs(const char *schname)
 {
   Xschem_ctx **ctxs = get_save_xctx();
@@ -9829,6 +9949,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
           if(strcmp(tclresult(), "yes") || xctx != asked_in) {
             save_was_declined = 1;
             save_did_fail = 3; /* the door that asked stops, as for a save that failed (save()) */
+            if(xctx == asked_in) backup_after_declined_save(); /* issue 2098 */
             return 0;
           }
           over = 1;
@@ -9840,6 +9961,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
        * File > Clear Schematic and File > Open went on, and the edit was in no file */
       if(!asked && xctx->time_last_modify && xctx->time_last_modify != buf.st_mtime) {
         int yes;
+        Xschem_ctx *asked_in = xctx; /* issue 2098 */
         my_snprintf(msg, S(msg),
             "Schematic file: %s\nHas been changed since opening.\nSave anyway?",
             xctx->sch[xctx->currsch]);
@@ -9850,6 +9972,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
         if(!yes) {
           save_was_declined = 1;
           save_did_fail = 4;
+          if(xctx == asked_in) backup_after_declined_save(); /* issue 2098 */
           return 0;
         }
       }

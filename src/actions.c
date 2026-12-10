@@ -8043,6 +8043,22 @@ static void go_back_other_tab_say(void)
           "saved or dropped (Go up)}}");
 }
 
+/* ISSUE 2098 -- A WAY UP THAT WAS NOT MADE LEAVES NO LIVE LINE IN THE SESSION LOG. go_back()
+ * writes its own line (`xschem go_back`) only when the level was left. Where it returned with
+ * the level kept (Cancel at its question; a Yes whose save did not happen: a No at one of the
+ * save's two questions, a write that failed; an answer given after another tab came in front)
+ * it wrote nothing, and the wrapper of the menu pick, the toolbar button or the typed line then
+ * wrote the door's live line because nothing had logged itself: a replay of that log ran the
+ * way up once more, and its question came up where the session had been answered. Now the way up writes a comment
+ * in its place, as File > Clear Schematic and File > Open do (door_stop_log(), above):
+ * `# declined: xschem go_back` after a Cancel and after an answer given in another tab,
+ * `# not saved, answered No: xschem go_back` and `# failed: xschem go_back` after a Yes whose
+ * save did not happen. Only the asking form writes it (go_back(1), go_back(3)). */
+static void go_back_stop_log(int what)
+{
+  door_stop_log(what == 1 ? "xschem go_back" : "xschem go_back 3");
+}
+
 /*
  * what:
  * 1: ask gui user confirm if schematic modified
@@ -8101,6 +8117,7 @@ void go_back(int what)
       /* name the cell being left, so the user knows which level this is about */
       my_snprintf(as, S(as), "ask_save {Schematic \"%s\" has unsaved changes.\n\nSave changes to this cell before returning to the upper level?}",
                   get_cell(xctx->sch[xctx->currsch], 0));
+      door_stop_begin(); /* issue 2098: what go_back_stop_log() reads is this question's save */
       tcleval(as);
       /* ISSUE 2116 -- AN ANSWER GIVEN AFTER ANOTHER TAB OR WINDOW CAME IN FRONT SAVES NOTHING,
        * DROPS NOTHING AND LEAVES NO LEVEL. No hand gets there (the box holds the pointer and
@@ -8112,6 +8129,7 @@ void go_back(int what)
        * answered Yes or No (go_back_other_tab_say()); a Cancel asked for nothing. */
       if(xctx->window_number != own_n) {
         if(strcmp(tclresult(), "")) go_back_other_tab_say();
+        go_back_stop_log(what); /* issue 2098: no level was left */
         return;
       }
       /* issue 2028: a symbol, a text or a paste still in hand is given up before this save too
@@ -8120,6 +8138,7 @@ void go_back(int what)
       if(!strcmp(tclresult(), "yes") ) save_ok = save_schematic_asked(xctx->sch[xctx->currsch]);
       else if(!strcmp(tclresult(), "") ) {
         door_before_box_say(gave_up, with_move); /* issue 2113: the level stays, the move is given up */
+        go_back_stop_log(what); /* issue 2098: a Cancel leaves no live line */
         return;
       }
       /* "No": discard this level's edits -> drop its cellName~ backup, BUT ONLY IF
@@ -8146,6 +8165,7 @@ void go_back(int what)
      * here the level stays as it is and one line says that the way up was not made. */
     fprintf(errfp, "go_back(): %s was not saved: not going up\n", xctx->current_name);
     door_before_box_say(gave_up, with_move); /* issue 2113: before the line below, which then stands */
+    go_back_stop_log(what); /* issue 2098: the save of a Yes did not happen and the level stays */
     my_snprintf(msg, S(msg), "Not going up: '%s' was not saved, and its unsaved edits are "
         "still in the window. Save it under another name (File > Save as), or go up again "
         "and answer No to drop the edits.", get_cell_w_ext(xctx->sch[xctx->currsch], 0));
@@ -8225,6 +8245,8 @@ void go_back(int what)
     /* issue 2077: was this level one the window was only given (by a door into a new tab, or by
      * an earlier way up like this one) and never edited? Read before the mark is cleared. */
     int carried = xctx->sch_backup_from_tab[xctx->currsch];
+    /* issue 2097: ...and did its way down write nothing of a sheet it only carried? */
+    int unwritten = xctx->sch_backup_unwritten[xctx->currsch];
     int took = 0;
     xctx->sch_backup_mine[xctx->currsch] = 0;  /* consumed: this level is current again */
     xctx->sch_backup_from_tab[xctx->currsch] = 0; /* issue 2077: a tab that went up asks as before */
@@ -8245,6 +8267,11 @@ void go_back(int what)
      * block's tab then leaves it out of its questions (carried_level(), save.c). An edit on
      * this sheet moves the count and the level asks, as before. */
     if(took && carried && xctx->backup_shared) xctx->backup_from_tab = 2;
+    /* issue 2097: the sheet that comes up is not the one this tab showed when it went down:
+     * one sentence (way_up_carried_say(), save.c). Only at the door a hand uses (confirm): the
+     * walk of a close that asks nothing goes up unasked (go_back(0)) in a tab that is then gone */
+    xctx->sch_backup_unwritten[xctx->currsch] = 0;
+    if(unwritten && confirm && mine && !theirs && !from_embedded_sym) way_up_carried_say(filename, took);
     /* issue 1999: consumed with the mark; bytes that could not be shown stay held */
     if(!theirs) level_backup_forget(xctx, xctx->currsch);
   }
