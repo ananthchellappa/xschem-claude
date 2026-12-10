@@ -8277,6 +8277,104 @@ proc descend_busy_say {verb} {
   return $msg
 }
 
+## Issue 2110: THE DOOR ASKS THE FACT ITSELF: IS ANOTHER COMMAND WAITING. The test of issues
+## 2075 and 2078 (alt2::other_mark: the window carries a mark that is not the pressing key's
+## own) is right for a key of the editor's table, which puts its own mark on the window and
+## says so in ::key_mark_win for the length of its script. That length includes the key's
+## dialog: while `Text input` of Shift+B waits, the one mark on the window is still called
+## the key's own, and a door pressed THEN (a Tk binding such as the Cadence-style
+## Ctrl-Shift-x, a menu's entry, the Descend form) carries no mark and was let through: the
+## box `Already open` came over the dialog and a tab could be made while it waited. So, where
+## that test answers no and the window IS marked, the door asks where its press came from
+## (newwin_inside_wait): out of the event loop of a command that waits, or from a key of the
+## editor's own handler. No new mark is put on anything.
+## newwin_inside_wait: 1 when, going outward from the door through the commands under way
+## (`info frame`), a `tkwait` or a `vwait` is met before the editor's key handler (`xschem
+## callback`): the press was handed out by the event loop of a command that waits for its
+## dialog or its run. A key of the editor's handler met first answers 0: the key's word about
+## its own mark decides, as before (Alt-e takes its mark off for the door and withdraws that
+## word for it: callback(), src/callback.c). It calls nothing of Tk, so it holds without a
+## display. A wait made in C with no `tkwait` or `vwait` under it is not seen (the issue's
+## Limits).
+proc newwin_inside_wait {} {
+  for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr] || ![dict exists $fr cmd]} { continue }
+    set c [string trimleft [dict get $fr cmd]]
+    if {[regexp {^(::)?xschem\s+callback\M} $c]} { return 0 }
+    if {[regexp {^(::)?(tkwait|vwait)\M} $c]} { return 1 }
+  }
+  return 0
+}
+proc newwin_other_command_waits {} {
+  if {[llength [info commands alt2::other_mark]] && [alt2::other_mark]} { return 1 }
+  if {[catch {xschem get semaphore} sem] || ![string is integer -strict $sem] || $sem < 1} { return 0 }
+  return [newwin_inside_wait]
+}
+## The one sentence of a door into a new tab or window that is pressed while another command
+## waits in the window in front: the whole sentence in the Command window, its short form,
+## the way out first, in the status line. `verb` names the door. Said by newwin_busy_refusal
+## and by the command of the Descend form (hi_descend, issue 2111).
+proc newwin_busy_say {verb} {
+  if {[info procs ciw_echo] ne {}} {
+    catch {ciw_echo "Close the dialog of the command under way first, or let that command end: this window is busy with it, so nothing was opened ($verb)" error}
+  }
+  catch {xschem::field_say "Close the dialog of the command under way first, or let it end ($verb)"}
+  return 0
+}
+## The wrapper that will write this press into the session log after the fact, when the press
+## came through one: `menu_action_logged` (the File menu's entry, action_registry.tcl) or
+## `ciw_exec` (a line typed in the Command window, ciw.tcl); empty otherwise. Looked for going
+## outward from the door, up to the first `tkwait` or `vwait`: a wrapper beyond that wait
+## belongs to the command that waits, not to this press.
+proc newwin_press_wrapper {} {
+  for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr] || ![dict exists $fr cmd]} { continue }
+    set c [string trimleft [dict get $fr cmd]]
+    if {[regexp {^(::)?(tkwait|vwait)\M} $c]} { return {} }
+    if {[regexp {^(::)?(menu_action_logged|ciw_exec)\M} $c m colons w]} { return $w }
+  }
+  return {}
+}
+## A press that was refused opened nothing, and its wrapper is told so: the File menu's entry
+## writes no live line (`xschem log_action -nothing`), the Command window writes the typed
+## line as a comment (typed_line_declined). A replay of the log, which finds no command
+## waiting, opened a tab the session never had. A press that no wrapper writes (a Tk binding,
+## the Descend form) leaves the log, and the line of the command that waits, as they are.
+proc newwin_press_not_logged {} {
+  switch -- [newwin_press_wrapper] {
+    menu_action_logged { catch {xschem log_action -nothing} }
+    ciw_exec           { catch {typed_line_declined} }
+  }
+}
+## The same door given up at its question: `Already open` answered Cancel opened nothing, and
+## the wrapper that writes the press is told so. The File menu's entry leaves the comment
+## `# declined: <its command>`, the form the tree writes for a door that did nothing
+## (door_stop_log(), src/actions.c); the Command window writes the typed line as its comment
+## (typed_line_declined). The live line that stood there asked the box again at a replay of
+## the log and, at OK, made a tab the session never had. Called by already_open_beside_ask.
+## Looked for as newwin_press_wrapper looks: outward from the door, up to the first wait. A
+## wrapper whose command cannot be read off its own line is left to write what it wrote.
+proc newwin_press_declined {} {
+  for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr] || ![dict exists $fr cmd]} { continue }
+    set c [string trimleft [dict get $fr cmd]]
+    if {[regexp {^(::)?(tkwait|vwait)\M} $c]} { return }
+    if {[regexp {^(::)?ciw_exec\M} $c]} { catch {typed_line_declined} ; return }
+    if {[regexp {^(::)?menu_action_logged\s+(\{[^{}$]+\}|[^{}$\s]+)\s*$} $c m colons line]} {
+      catch {xschem log_action "# declined: [string trim $line {{}}]"} ; return
+    }
+  }
+}
+## 1 when the door is refused because another command waits (newwin_other_command_waits): the
+## sentence is said, the press is kept out of the session log (newwin_press_not_logged), and
+## nothing else happens.
+proc newwin_busy_refusal {verb} {
+  if {![newwin_other_command_waits]} { return 0 }
+  newwin_busy_say $verb
+  newwin_press_not_logged
+  return 1
+}
+
 ## Issue 2075: THE REFUSAL COMES BEFORE THE BOX `Already open`. The doors that open a block
 ## beside its bench (open_sub_schematic, hi_descend_newwin) asked the box, were answered OK,
 ## and were then refused where the tab they make could not open: beside another xschem
@@ -8301,13 +8399,8 @@ proc newwin_refused_first {{rawline {}} {verb Descend}} {
   ## down again behind the engine's box with the empty title. Now one sentence, the one Alt-2
   ## says there with this door's name, and nothing else: no box, no tab, nothing written or
   ## unselected. Asked before every other refusal of the door.
-  if {[llength [info commands alt2::other_mark]] && [alt2::other_mark]} {
-    if {[info procs ciw_echo] ne {}} {
-      catch {ciw_echo "Close the dialog of the command under way first, or let that command end: this window is busy with it, so nothing was opened ($verb)" error}
-    }
-    catch {xschem::field_say "Close the dialog of the command under way first, or let it end ($verb)"}
-    return 1
-  }
+  ## Issue 2110: also while the dialog of a KEY waits (newwin_busy_refusal above).
+  if {[newwin_busy_refusal $verb]} { return 1 }
   if {[newwin_foreign_refusal $verb]} { return 1 }
   set go 1
   catch {set go [xschem backup unwritable $verb]}
@@ -8472,6 +8565,9 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
     if {[hi_descend_house_full] && [newwin_shown_elsewhere $f] eq {}} {
       return [newwin_refuse "Open in new window: could not open a new window or tab"]
     }
+    ## issue 2110: with nothing selected too the door refuses while another command waits
+    ## (it asked `Already open` and made a tab on the sheet under that command's form)
+    if {[newwin_busy_refusal {Open in new window}]} { return 0 }
     if {[newwin_foreign_refusal]} { return 0 }   ;# issue 1999
     set src_unsaved [newwin_capture_unsaved]
     xschem new_schematic create {} $f
@@ -9249,7 +9345,21 @@ proc hi_descend_do_body {instname view type target iter mode} {
 
 # Public command. No args -> dialog; else scripted.
 proc hi_descend {args} {
-  if {[xschem get semaphore] >= 2} return
+  ## issue 2111: THE COMMAND SAYS WHY WHEN ITS TARGET IS A NEW TAB OR WINDOW. With the window
+  ## busy with more than one command it returned here and said nothing. For `target=new_tab`
+  ## and `target=new_window` it now says the sentence of those doors (newwin_busy_say); with
+  ## the target `current` and with no argument (the form) it stays silent, as before. Nothing
+  ## is asked, opened or changed, and the answer is as it was.
+  if {[xschem get semaphore] >= 2} {
+    foreach a $args {
+      if {$a in {target=new_tab target=new_window}} {
+        newwin_busy_say Descend
+        newwin_press_not_logged   ;# a line typed in the Command window goes into the log as a comment
+        break
+      }
+    }
+    return
+  }
   if {![llength $args]} { return [hi_descend_dialog] }
 
   set view {}; set type {}; set target current; set inst {}; set iter 1; set mode readonly
@@ -20168,12 +20278,15 @@ proc already_open_question {f showing win shown same} {
 ## and gets the tab it got), and without a display nothing can be asked.
 ## Returns 1 to go on, 0 when the user answered Cancel. It is called BEFORE the door unselects,
 ## writes the autosave file or makes a window, so Cancel leaves everything as it was. It writes
-## nothing. See doc/claude/issues/1961-*.md.
+## nothing beside the bench; a Cancel is noted for the session log (newwin_press_declined, issue
+## 2110: a comment, no live line). See doc/claude/issues/1961-*.md.
 proc already_open_beside_ask {} {
   if {![info exists ::has_x] || !$::has_x} { return 1 }
   if {![already_open_by_hand]} { return 1 }
   set f [xschem get schname]
-  return [expr {[already_open_question $f $f [xschem get current_win_path] 1 1] eq {ok}}]
+  if {[already_open_question $f $f [xschem get current_win_path] 1 1] eq {ok}} { return 1 }
+  newwin_press_declined
+  return 0
 }
 
 # Cadence-style hierarchy close: when closing/quitting while descended, walk UP the

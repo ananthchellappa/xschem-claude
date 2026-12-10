@@ -9716,9 +9716,25 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             * taken over by the open and needs no place: asked as before. */
            int full = !(is_pristine_untitled() && tcl_braceable(f)) && no_place_left(0);
            dbg(1, "f=%s\n", f);
+           /* issue 2112: A LINE A PERSON TYPED FOR A FILE THAT IS THERE AND CANNOT BE READ MAKES
+            * NO TAB. It made a tab with an empty sheet under the file's name and said nothing.
+            * Asked as the typed load into the window asks it (load_refused_there(), actions.c,
+            * issue 2030: the sentence of File > Open), before any question, and only of a line
+            * a person typed (typed_load_asks()): a script's line, the keys of the reopen
+            * shortcuts and a session with no display are answered as before; a name that is
+            * not there still starts a cell in a new tab. In an untouched untitled window the
+            * line loads into that window (below) and the typed load refuses it there itself,
+            * so it is not asked twice. The line is noted as one that did not run, for the
+            * session log. */
+           if(has_x && !(is_pristine_untitled() && tcl_braceable(f)) &&
+              typed_load_asks() && load_refused_there(f)) {
+             typed_line_declined();
+             continue;
+           }
            if(full) { /* nothing is asked */ }
            else if(check_loaded(f, win_path) && xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
-             if(!already_open_box(f)) continue; /* issue 1954: asked as before, with the one text */
+             /* issue 2109: not when File > Open asked this box at this press and was answered OK */
+             if(!already_open_answered(f) && !already_open_box(f)) continue; /* issue 1954: asked as before, with the one text */
            }
            /* issue 1954, the two new cases, at a door a hand uses only; the case above is as it was */
            else {

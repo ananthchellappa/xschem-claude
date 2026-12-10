@@ -8464,9 +8464,20 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       else if(EQUAL_MODMASK) { /* edit schematic in new window */
         Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
         int save = own->semaphore;
+        /* issue 2110: this key's mark is off for the door, so NO mark that stands on the window
+         * is this key's own. The word ::key_mark_win that stands is another key's, whose dialog
+         * waits (Shift+B's `Text input`): it is withdrawn for the door, which then refuses
+         * (newwin_other_command_waits, xschem.tcl) instead of asking `Already open`, and is
+         * put back afterwards. */
+        const char *kw_var = Tcl_GetVar(interp, "key_mark_win", TCL_GLOBAL_ONLY);
+        char kw_was[WINDOW_PATH_SIZE];
+        int kw_had = 0;
+        if(kw_var) { kw_had = 1; my_strncpy(kw_was, kw_var, S(kw_was)); }
+        if(kw_had) Tcl_UnsetVar(interp, "key_mark_win", TCL_GLOBAL_ONLY);
         xctx->semaphore--; /* so semaphore for current context wll be saved correctly */
         /*  schematic_in_new_window(0, 1, 0); */
         tcleval("open_sub_schematic");
+        if(kw_had) Tcl_SetVar(interp, "key_mark_win", kw_was, TCL_GLOBAL_ONLY);
         window_mark_put(own, save);
       }
       break;

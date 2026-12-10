@@ -100,6 +100,8 @@ sentence is `load_refused_words` with the door `load` (xschem.tcl), said by
 
 1. `xschem load_new_window <file>` of a file that cannot be read still makes a tab with an
    empty sheet under its name and says nothing. It could say the sentence and make no tab.
+   **Built on 10 December 2026 as issue 2112** (the card answered `say`): a line a person
+   typed says the sentence and makes no tab; a script's line is as it was.
 
 ## Suite
 

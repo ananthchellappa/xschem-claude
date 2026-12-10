@@ -165,3 +165,6 @@ forms' answers; display arm; without a display every row is a `skip:`).
    binding of `src/cadence_style_rc` that carries no mark: the test answers 0 and the box
    still comes (measured, `/home/analog/gbs15/R10/JT/probe/p2.tcl`). Still open: the first
    open card of `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`.
+   **Built on 10 December 2026 as issue 2110** (the card answered `inside`): the door asks
+   whether its press came out of the event loop of a command that waits, and refuses with the
+   one sentence under a key's dialog too.

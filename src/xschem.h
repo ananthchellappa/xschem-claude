@@ -3448,6 +3448,7 @@ extern void typed_line_declined(void);       /* issue 2029: a typed line answere
 /* issue 1995: a file that cannot be read is not loaded over the sheet in the window (actions.c) */
 extern int load_refused_unreadable(const char *door, const char *f);
 extern int load_refused_there(const char *f); /* issue 2030: a typed load of a file that is there and cannot be read */
+extern int already_open_answered(const char *f); /* issue 2109: File > Open asked `Already open` at this press, answered OK */
 extern int discard_backup_noted(void);       /* issue 2029: a door's note of the user's answer stands for this window */
 extern int give_up_in_hand(void);           /* issue 1996: another sheet takes the window (callback.c) */
 extern void save_ascii_string(const char *ptr, FILE *fd, int newline);

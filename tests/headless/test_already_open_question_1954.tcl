@@ -25,7 +25,8 @@
 #       again in a file the door's handler reads. Both arms.
 #   O   the older case on each road, as script text and through a door (O1 to O10, O8a):
 #       asked as before the issue -- the same count of boxes, the same windows after
-#       Cancel and after OK; run on the code before the issue these legs read the same --
+#       Cancel and after OK; run on the code before the issue these legs read the same
+#       (O8a since issue 2109: one box where that road asked twice) --
 #       and, by the ruling of 7 December, with the NEW words (that leg is red there).
 #   N   the new cases through the doors: keys on the schematic window (Ctrl-o, Alt-o,
 #       Ctrl-Shift-O, generated through `xschem callback`), the File menu's entries
@@ -347,8 +348,10 @@ group O {
     check "O8 the older case, File > Open with `open in new window` set: Cancel at the first box opens nothing" [list $nb [nwin]] [list 1 $n0]
     fx_older ; set n0 [nwin]
     set nb [entry ok .menubar.file Open]
-    check "O8a and with OK that road asks twice, as before the issue, both times with the new words, then opens the window" \
-        [list $nb [neww [words 0] {another tab or window}] [neww [words 1] {another tab or window}] [nwin] [at]] [list 2 1 1 [expr {$n0 + 1}] {0 tb.sch}]
+    # issue 2109: this road asked twice (the Open command, then the command it runs, for the
+    # same file); the second box is gone, and one OK opens the window
+    check "O8a and with OK that road asks once (issue 2109: the command the Open command runs asks no second time), with the new words, then opens the window" \
+        [list $nb [neww [words 0] {another tab or window}] [nwin] [at]] [list 1 1 [expr {$n0 + 1}] {0 tb.sch}]
     set ::open_in_new_window $keep_oinw
     fx_older ; set n0 [nwin]
     set nb [entry cancel .menubar.file {Open in new window}]

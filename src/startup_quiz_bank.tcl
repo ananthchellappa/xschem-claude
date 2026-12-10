@@ -6884,6 +6884,59 @@ startup_quiz::add setprop-count-not-taken {
          && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_res.tcl {rules [list [list ns 1 {} {} count]]}]}
 }
 
+# Issues 2109 to 2112: the doors into a new tab or window.
+startup_quiz::add open-into-new-tab-asks-already-open-once {
+  type tf  kind shipped  topic {Already open}
+  q   {With the setting open_in_new_window on, File > Open of a sheet that another tab
+       already shows asks Already open once: one OK opens the sheet in a new tab.}
+  ok  true
+  why {The Open command asks, and the command it then runs used to ask the same box a second
+       time (issue 2109). Now one OK is enough; Cancel opens nothing and leaves the tab in
+       front. With every place for a tab taken there is no box, only the sentence.}
+  proof {[P_has src/actions.c {int already_open_answered(const char *f)}]
+         && [P_has src/scheduler.c {if(!already_open_answered(f) && !already_open_box(f)) continue;}]
+         && [P_default open_in_new_window 0]}
+}
+startup_quiz::add new-tab-door-refused-while-a-dialog-waits {
+  type tf  kind myth  topic {Busy windows}
+  q   {While the dialog of another command waits in the schematic window (Text input, say),
+       File > Open selected schematic in new window still opens the selected block in a
+       new tab.}
+  ok  false
+  why {It opens nothing and says: Close the dialog of the command under way first, or let it
+       end. So do New tab and New window of the Descend form, Alt-e with the stock keys and
+       Ctrl-Shift-x with the Cadence-style keys, where Alt-e is Return to top (issue 2110).
+       Nothing is asked, written or unselected. Close the dialog, then press again.}
+  proof {[P_proc newwin_inside_wait] && [P_body newwin_other_command_waits {newwin_inside_wait}]
+         && [P_body newwin_refused_first {newwin_busy_refusal $verb}]
+         && [P_body open_sub_schematic {newwin_busy_refusal {Open in new window}}]
+         && [P_has src/callback.c {if(kw_had) Tcl_UnsetVar(interp, "key_mark_win"}]}
+}
+startup_quiz::add descend-command-says-why-when-busy {
+  type tf  kind shipped  topic {Busy windows}
+  q   {The command hi_descend target=new_tab, run while the window is busy with other
+       commands, says why nothing opened: Close the dialog of the command under way first,
+       or let it end.}
+  ok  true
+  why {It used to return without a word (issue 2111). The sentence comes for target=new_tab
+       and target=new_window. With target=current, and with no argument (the Descend form),
+       the command stays silent there, as before.}
+  proof {[P_body hi_descend {newwin_busy_say Descend}]
+         && [P_body newwin_busy_say {so nothing was opened ($verb)}]}
+}
+startup_quiz::add typed-load-new-window-of-an-unreadable-file {
+  type tf  kind myth  topic {Typed commands}
+  q   {Typing xschem load_new_window <file> in the Command window, for a file that is there
+       and that you may not read, opens an empty sheet under that name in a new tab.}
+  ok  false
+  why {It makes no tab and says the sentence of File > Open: the file cannot be read; make
+       the file and the folders of its path readable, then open it again (issue 2112). A
+       name that is not there still starts a new cell in a new tab. A script that runs the
+       command is answered as before.}
+  proof {[P_has src/scheduler.c {typed_load_asks() && load_refused_there(f))}]
+         && [P_proc load_refused_say]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

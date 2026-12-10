@@ -988,6 +988,27 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `<title>:unexpected`, gives the box up by its corner (the `WM_DELETE_WINDOW` protocol, or
   `destroy`), and the row fails with what came up in place of what it expected.
 
+- **A key generated on the canvas while a dialog holds the keyboard never reaches the
+  canvas** (issue 2110, row K2): `event generate .drw <Control-Shift-Key-X>` with the
+  keyboard in `.dialog` ran no binding of `.drw`, and the row read "nothing asked" for the
+  wrong reason. Give the canvas the keyboard first (`focus -force .drw ; update`), as the
+  hand's click does, and pin that the door ran (the sentence it says), not only what it did
+  not do.
+- **`info frame` sees across the event loop** (issue 2110, `newwin_inside_wait`): from a
+  binding or a timer that fires inside another command's `tkwait` or `vwait`, the frames of
+  the waiting command are listed after the caller's own (measured in the editor: a probe
+  put Shift+B's dialog up, ran a proc from a timer inside that wait and printed
+  `info frame <n>` for every level: the timer's own callers came first, then `tkwait window
+  .dialog` and the key's `xschem callback` line). A test of "am I inside a wait" is then
+  true for a suite's own `vwait` as well: a row that drives a door from a timer says whether
+  the window is marked.
+- **A line logged inside a wait hides the waiting command's own line** (issue 2110, row
+  L3): the session log's "already written" flag is one for the session, so a probe that
+  selects with `xschem unselect_all` inside the wait of a menu pick or of a typed line takes
+  that command's line out of the log on every tree, and a row that compares the log with
+  and without a press inside the wait then compares nothing. Select before the opener, or
+  drive a door that needs no selection.
+
 ## 4. `xschem` command and data traps
 
 - **A result file written again inside one second, to the same size, is "the same data"

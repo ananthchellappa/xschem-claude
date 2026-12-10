@@ -1364,11 +1364,27 @@ int load_refused_there(const char *f)
   return 1;
 }
 
+/* ISSUE 2109 -- `Already open` IS ASKED ONCE AT File > Open INTO A NEW TAB. With the setting
+ * `open_in_new_window` on, ask_new_file() below asks the box for a sheet another tab or
+ * window shows, and the command it then runs (`xschem load_new_window <file>`, scheduler.c)
+ * asked the same box again for the same file. While ask_new_file() runs that command after
+ * an OK at its own box, this answers 1, once, for that file's name as the command spells it,
+ * and the command does not ask a second time. At every other press, for every other file
+ * and at a second read it answers 0, and the command asks as it did. */
+static char already_open_answered_for[PATH_MAX] = "";
+int already_open_answered(const char *f)
+{
+  int r = already_open_answered_for[0] && f && !strcmp(already_open_answered_for, f);
+  already_open_answered_for[0] = '\0'; /* one press, one file: read once */
+  return r;
+}
+
 void ask_new_file(int in_new_window, char *filename)
 {
     char f[PATH_MAX]; /*  overflow safe 20161125 */
     int said_no = 0; /* issue 1980: `No` at `save file?` below */
     int above = 0;   /* issue 1994: answers about the edited sheets above are held */
+    int asked_ok = 0; /* issue 2109: `Already open` was asked here and answered OK */
 
     if(!has_x) return;
     /* issue 0172: NEVER load in place over a waveform-viewer window. This is the fourth
@@ -1428,7 +1444,11 @@ void ask_new_file(int in_new_window, char *filename)
       else if((in_new_window || tclgetboolvar("open_in_new_window")) && no_place_left(0)) { /* nothing is asked */ }
       else if(check_loaded(f, win_path) && !filename &&
           xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
-        if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
+        /* issue 1954: asked as before, with the one text. Issue 2109: a Cancel here is a comment
+         * in the session log, door_stop_log()'s form: the live `xschem load` that the menu's
+         * wrapper wrote for it waited at the Load form when the log was replayed */
+        if(!already_open_box(f)) { skip = 1; log_action("# declined: xschem load"); }
+        else asked_ok = 1; /* issue 2109 */
       }
       /* issue 1954, the new case at the open OVER this window: another window went down from the
        * sheet (already_open_ask, xinit.c). The file dialog's button is a door a hand uses, so the
@@ -1438,7 +1458,7 @@ void ask_new_file(int in_new_window, char *filename)
         tcleval("hand_mark_push");
         go = already_open_ask(f, 0);
         tcleval("hand_mark_pop");
-        if(!go) skip = 1;
+        if(!go) { skip = 1; log_action("# declined: xschem load"); } /* issue 2109: as above */
       }
       if(!skip) {
         if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
@@ -1494,7 +1514,10 @@ void ask_new_file(int in_new_window, char *filename)
           /* issue 1954: a name the file dialog gave is a hand's request; `xschem load_new_window`
            * asks the two new cases itself */
           if(!filename && has_x) tcleval("hand_mark_push");
+          /* issue 2109: the box is not asked a second time (the name as the command spells it) */
+          if(asked_ok) my_strncpy(already_open_answered_for, abs_sym_path(f, ""), S(already_open_answered_for));
           tcl_call("xschem load_new_window", f, NULL, NULL);
+          already_open_answered_for[0] = '\0';
           if(!filename && has_x) tcleval("hand_mark_pop");
           /* the with-filename arm of load_new_window does not log (it is the
            * replay form); record this dialog-resolved new-window open here */
