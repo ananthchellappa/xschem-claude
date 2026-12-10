@@ -1821,7 +1821,11 @@ proc ase::ui::cell_tip_text {W x y} {
 # The same question for a LABEL (the status bar's segments), through the tree's
 # own `label_clipped` gate rather than a second measurement.
 proc ase::ui::label_tip_text {W} {
+  variable linecut
   if {[catch {winfo exists $W} e] || !$e} { return {} }
+  ## a label that keeps its height says itself whether its text is cut
+  ## (ase::ui::label_keep_height): the whole text then, else no tip
+  if {[info exists linecut($W)]} { return [expr {$linecut($W) ? [$W cget -text] : {}}] }
   set txt {}
   catch {set txt [$W cget -text]}
   if {[string trim $txt] eq {}} { return {} }
@@ -18039,8 +18043,10 @@ proc ase::ui::measurements_dialog {key {sel {}}} {
   # THE VERDICT ROW IS RESERVED WHETHER OR NOT IT HAS TEXT, so the button bar
   # does not jump as a refusal appears and goes -- issue 1435's `$w.note` rule,
   # inherited rather than re-derived.
-  label $w.note -text {} -anchor w -justify left -wraplength 620
+  label $w.note -text {} -anchor nw -justify left -wraplength 620
   grid $w.note -row 7 -column 0 -columnspan 2 -sticky w -padx 8 -pady 2
+  ase::ui::tip_attach $w.note   ;# issue 2136: the whole sentence where the note is cut (ase::ui::label_keep_height)
+  bind $w.note <Destroy> {+ase::ui::label_forget %W}
   ase::ui::dialog_buttons $w 9 [list ase::ui::meas_ok $key] \
     [list ase::ui::meas_cancel $key]
   grid rowconfigure $w 1 -weight 1
@@ -18246,6 +18252,7 @@ proc ase::ui::meas_show_rows {key} {
   label $w.form.lname -text Name: -font AseLabelFont -anchor w
   entry $w.form.name -width 16 -font AseEntryFont
   $w.form.name insert 0 [ase::meas_name $row]
+  bind $w.form.name <FocusOut> [list ase::ui::meas_name_left $key %W]   ;# issue 2136
   grid $w.form.lname -row $r -column 0 -sticky w -padx {8 6} -pady 2
   grid $w.form.name  -row $r -column 1 -sticky we -padx {0 8} -pady 2
   incr r
@@ -18553,10 +18560,121 @@ proc ase::ui::meas_note {key} {
       set v [ase::meas_verdict [ase::ui::meas_sim $key] \
                [ase::ui::meas_state $key] [lindex $rows $sel]]
       if {[lindex $v 0] ne {ok}} { set txt [lindex $v 1] }
+      ## ISSUE 2136: ONE SENTENCE WHEN THIS MEASUREMENT'S NAME IS READ AS A NET BY A
+      ## ROW BEHIND IT (ase::meas_name_shadows; the user's choice of 9 December
+      ## 2026). Only where the row has no refusal of its own, which stays alone;
+      ## the name is not refused. Said where the row's verdict is said: when
+      ## the row is shown, and when the Name field is left (ase::ui::meas_name_left),
+      ## never at a key.
+      if {$txt eq {}} {
+        set later [ase::ui::meas_shadows $key [ase::ui::meas_sim $key] [ase::ui::meas_state $key] $sel]
+        if {[llength $later]} {
+          set txt [ase::meas_name_shadow_line [ase::meas_name [lindex $rows $sel]] $later]
+        }
+      }
     }
   }
-  catch {$w.note configure -text $txt}
+  catch {ase::ui::label_free_height $w.note $txt}
   return $txt
+}
+# ISSUE 2136: THE ROWS BEHIND ROW `sel` THAT READ ITS NAME AS A NET, FOR THE FORM
+# (ase::meas_name_shadows). The bench's nets are those of the netlist ASE-L has
+# in hand; WHERE NONE IS IN HAND THE DRAWN SHEET IS ASKED (ase::ui::meas_sheet_nets),
+# so that a designer who types the measurements before the bench's first
+# netlist reads the sentence then, not after the run that already read `-` or
+# a wrong figure. The sheet is asked only when a row behind does read
+# `v(<name>)` (the finder asked with `*`: any name), never for a list with no
+# such row; nothing is netlisted.
+proc ase::ui::meas_shadows {key sim state sel} {
+  set later [ase::meas_name_shadows $sim $state $sel]
+  if {[llength $later]} { return $later }
+  set known {}
+  catch {set known [ase::output_known_nodes $state]}
+  if {[llength $known]} { return {} }
+  if {![llength [ase::meas_name_shadows $sim $state $sel *]]} { return {} }
+  set nets [ase::ui::meas_sheet_nets $key]
+  if {![llength $nets]} { return {} }
+  return [ase::meas_name_shadows $sim $state $sel $nets]
+}
+# THE NETS OF THE BENCH AS THE DRAWN SHEET HAS THEM (`xschem nets`, as the Saves
+# pick asks them in ase::ui::sod_hi_saved), or {}: no nets known. Only when the
+# sheet the editor shows IS the bench's own sheet, at its top (another design
+# in front, or a block of the bench descended into, would name other nets),
+# and only while the editor is not in the middle of an operation. It reads the
+# sheet as drawn, saved or not; nothing is netlisted and nothing is written. A
+# net inside a block is not seen. Any error of the asking reads as no nets known.
+proc ase::ui::meas_sheet_nets {key} {
+  set out {}
+  if {[catch {
+    set dpath [ase::ui::design_path $key]
+    set busy [xschem get ui_state]
+    if {$dpath ne {} && ($busy & ~8) == 0 && [xschem get currsch] == 0
+        && [file normalize [xschem get schname 0]] eq $dpath} {
+      foreach n [xschem nets] { lappend out [dict get $n name] }
+    }
+  }]} { return {} }
+  return $out
+}
+# ISSUE 2136: the Name field of the form was left for another field of the
+# form: what is in the form is read into the working copy, as at every rebuild
+# (ase::ui::meas_harvest), and the row's note is written anew, so the sentence
+# about a name read as a net stands once the name is typed, and goes once it is
+# changed. Nothing is rebuilt and nothing is selected, AND THE FORM KEEPS ITS
+# SIZE AND ITS PLACE: the note keeps the height it has (ase::ui::label_keep_height);
+# a sentence that needs more shows its first lines there and its tip holds the
+# whole, until the next rebuild fits the form as it always did
+# (ase::ui::meas_show). When the keyboard only went to another window nothing
+# is done.
+proc ase::ui::meas_name_left {key e} {
+  variable wins; variable dlg
+  if {![winfo exists $e] || ![info exists dlg($key,msel)] || ![dict exists $wins $key]} { return }
+  set f [focus]
+  if {$f eq {} || [string first "[winfo toplevel $e]." "$f."] != 0} { return }
+  set w [dict get $wins $key].meas
+  if {![winfo exists $w.note]} { return }
+  set h [winfo reqheight $w.note]
+  catch {ase::ui::meas_harvest $key}
+  catch {ase::ui::meas_note $key}
+  catch {ase::ui::label_keep_height $w.note [$w.note cget -text] $h}
+}
+# A LABEL TAKES `text` AND KEEPS THE HEIGHT `h` (what `winfo reqheight` gave for
+# it), so that what stands under it does not move: a text that needs more
+# lines shows its first ones (the label is anchored `nw`) and is marked as cut
+# for the label's tip, which then holds the whole (ase::ui::label_tip_text;
+# the label is armed with ase::ui::tip_attach). A writer that lets the label
+# take the height of its text again configures `-height 0` and clears the mark
+# (ase::ui::label_free_height). Answers 1 when the text is cut.
+proc ase::ui::label_keep_height {l text h} {
+  variable linecut
+  $l configure -text $text -height 0
+  set linecut($l) [expr {[winfo reqheight $l] > $h ? 1 : 0}]
+  for {set n 1} {$n < 40} {incr n} {
+    $l configure -height $n
+    if {[winfo reqheight $l] >= $h} { break }
+  }
+  return $linecut($l)
+}
+# The label is gone: its marks go with it, so that a label made again at the
+# same path starts with none (bound to `<Destroy>` where such a label is made).
+proc ase::ui::label_forget {l} {
+  variable linecut; variable linebase
+  unset -nocomplain linecut($l) linebase($l)
+}
+proc ase::ui::label_free_height {l text} {
+  variable linecut; variable linebase
+  unset -nocomplain linebase($l)
+  $l configure -text $text -height 0
+  set linecut($l) 0
+}
+# The label shows `whole` in the height that `base`, its first words, takes
+# alone: what is added behind `base` never makes the label taller. The base
+# is kept for a later change of the label's width (ase::ui::campres_line_width).
+proc ase::ui::label_put_over {l base whole} {
+  variable linebase
+  if {$base eq $whole} { ase::ui::label_free_height $l $whole ; return 0 }
+  set linebase($l) $base
+  $l configure -text $base -height 0
+  return [ase::ui::label_keep_height $l $whole [winfo reqheight $l]]
 }
 
 proc ase::ui::meas_ok {key} {
@@ -25064,7 +25182,7 @@ proc ase::ui::camp_left_above_said {key {results 0}} {
       set w [ase::ui::campres_win $key]
       if {$w ne {} && [winfo exists $w.run] && [info exists dlg($key,camp,rerunline)]} {
         set dlg($key,camp,rerunline) "[ase::ui::left_above_short $m] $dlg($key,camp,rerunline)"
-        $w.run configure -text $dlg($key,camp,rerunline)
+        ase::ui::label_free_height $w.run $dlg($key,camp,rerunline)
       }
     }
   } else {
@@ -31564,7 +31682,7 @@ proc ase::ui::campres_again_line {key on {k 0} {n 0}} {
   if {$on} {
     if {$w eq {} || ![winfo exists $w.run]} { return 0 }
     set dlg($key,camp,rerunline) [ase::ui::lbl_campres_again $k $n]
-    $w.run configure -text $dlg($key,camp,rerunline)
+    ase::ui::label_free_height $w.run $dlg($key,camp,rerunline)
     return 1
   }
   if {![info exists dlg($key,camp,rerunline)]} { return 0 }
@@ -31573,7 +31691,8 @@ proc ase::ui::campres_again_line {key on {k 0} {n 0}} {
   if {$w eq {} || ![winfo exists $w.run] || [$w.run cget -text] ne $msg} { return 0 }
   set rows {}
   catch {set rows [ase::ui::campres_rows $key]}
-  $w.run configure -text [ase::ui::campres_run_line $key $rows]
+  set _lb {}
+  ase::ui::campres_line_put $w.run [ase::ui::campres_run_line $key $rows _lb] $_lb
   return 1
 }
 # THE SECOND PASS -- THE FORM'S LINE AFTER A POINT WAS RUN AGAIN FOLLOWS THE TABLE,
@@ -32728,6 +32847,17 @@ proc ase::ui::campres_rows {key} {
   if {[ase::ui::campres_running $key]} {
     catch {set r [ase::ui::campres_running_rows $key $r]}
   }
+  ## issues 2055 and 2134: where the table is this session's own campaign's, the
+  ## place of its exit codes is the one behind that campaign's axes, also when
+  ## two axes are called `exit` and `raw` (ase::ui::campres_exit_col)
+  variable campres_ecol
+  set campres_ecol {}
+  catch {
+    set st [ase::campaign_ticked [ase::session_state $key]]
+    if {[ase::campaign_index_same_points [ase::ui::camp_sim $key] $st [lindex $r 0]]} {
+      set campres_ecol [list [lindex $r 0] [ase::campaign_index_exit_col [lindex $r 0] [llength [ase::campaign_axes $st]]]]
+    }
+  }
   catch {set r [ase::ui::campres_unrun_rows $r]}
   return $r
 }
@@ -32760,8 +32890,16 @@ proc ase::ui::campres_running {key} {
 }
 # The place of the `exit` column in an index header: the one that `raw`
 # follows (ase::campaign_index_header writes them side by side after the
-# axes), or -1.
+# axes), or -1. For the header of the rows last read for a session window
+# whose own campaign the table is, the place that reader found with the
+# campaign's number of axes (ase::ui::campres_rows); for any other header the
+# first `exit` that `raw` follows, which is a guess where two axes are called
+# `exit` and `raw` side by side.
 proc ase::ui::campres_exit_col {hdr} {
+  variable campres_ecol
+  if {[info exists campres_ecol] && [llength $campres_ecol] == 2 && [lindex $campres_ecol 0] eq $hdr} {
+    return [lindex $campres_ecol 1]
+  }
   set n [llength $hdr]
   for {set i 1} {$i < $n - 1} {incr i} {
     if {[lindex $hdr $i] eq {exit} && [lindex $hdr [expr {$i + 1}]] eq {raw}} { return $i }
@@ -32806,7 +32944,7 @@ proc ase::ui::campres_running_rows {key rows} {
   return $rows
 }
 # The line above the table (issue 1932, part B).
-proc ase::ui::campres_run_line {key rows} {
+proc ase::ui::campres_run_line {key rows {basevar {}}} {
   variable dlg
   ## issue 1965, the closing pass: WHILE A POINT IS RUN AGAIN THE LINE SAYS HOW TO
   ## STOP IT (ase::ui::campres_again_line), also through a repaint of the window:
@@ -32852,14 +32990,112 @@ proc ase::ui::campres_run_line {key rows} {
   ## issue 1989: the deck these points were rendered from says what its netlist lacks
   set lacks {}
   catch {set lacks [::netlist_unworked_file_why [ase::campaign_deck_path [ase::session_state $key]] results]}
-  return [string trim "[ase::ui::lbl_campres_of $when $ran $n $bad $stp] $lacks"]
+  set line [string trim "[ase::ui::lbl_campres_of $when $ran $n $bad $stp] $lacks"]
+  ## ISSUE 2135: THE COUNT THE TABLE'S FILE HOLDS OF POINTS THAT READ `-` UNDER A
+  ## MEASUREMENT WHOSE MEANING CHANGED (ase::campaign_index_changed: written by the
+  ## press that turned the cells, never counted by this window's own
+  ## measurements), behind the table's own line and behind what the line says
+  ## the netlist lacks. Only here: a refusal takes the whole line
+  ## (ase::ui::campres_say), a run under way has its own line above.
+  ## `basevar` takes the line as it is without the count: the window shows the
+  ## count in the height that line has (ase::ui::campres_line_put).
+  if {$basevar ne {}} { upvar 1 $basevar base ; set base $line }
+  catch {
+    set k [ase::campaign_index_changed [ase::session_state $key]]
+    if {$k > 0} { append line " [ase::ui::lbl_campres_changed $k]" }
+  }
+  return $line
+}
+# THE LINE ABOVE THE TABLE IS WRITTEN, AND IT IS NO TALLER FOR THE COUNT (issue
+# 2135): the window, the table and the button row stand where they stood when
+# the count comes and when it goes. The count's words take the room the
+# table's own line leaves in its height; what does not fit is cut, and the
+# line's tip then holds the whole (ase::ui::label_put_over). Any other text
+# of the line (a reason, a run under way) takes the height it needs, as before.
+# `line` is what ase::ui::campres_run_line answered and `base` what it handed
+# out as the line without the count ({}: the line holds no count).
+proc ase::ui::campres_line_put {l line {base {}}} {
+  if {$base eq {}} { set base $line }
+  ase::ui::label_put_over $l $base $line
+  return $line
+}
+# The line's width changed: it wraps at the width it has, and a count that
+# stands on it is fitted anew.
+proc ase::ui::campres_line_width {l wpx} {
+  variable linebase
+  catch {$l configure -wraplength [expr {$wpx > 40 ? $wpx - 4 : 560}]}
+  if {[info exists linebase($l)]} { catch {ase::ui::label_put_over $l $linebase($l) [$l cget -text]} }
+}
+# The count's words: THE CURE STANDS BEFORE THE REASON, so that where the line
+# is cut at the window's edge (ase::ui::campres_line_put) what goes out of
+# sight is the reason, never what to press.
+proc ase::ui::lbl_campres_changed {k} {
+  if {$k == 1} {
+    return "1 point reads -: press [ase::ui::lbl_campres_rerun] on that row, or\
+ [ase::ui::lbl_camp_run] (a measurement's meaning changed since it ran)."
+  }
+  return "$k points read -: press [ase::ui::lbl_campres_rerun] on those rows, or\
+ [ase::ui::lbl_camp_run] (a measurement's meaning changed since they ran)."
 }
 # THE PICKS OF THE WINDOW (Column, X, Y) AGAINST THE COLUMNS IT NOW HAS: a
 # pick that still names a column is the user's and stays; one that does not
 # (the first build, or a run with other axes or measurements) takes the
 # default the window opens on.
+#
+# ISSUE 2134: TWO COLUMNS OF ONE NAME ARE TOLD APART IN THE THREE LISTS, AND EACH
+# PICKS ITS OWN COLUMN (the user's choice of 9 December 2026). An axis may carry
+# any name the bench has (issue 2055), a measurement too: over an axis called
+# `exit` the table's header is `shard exit exit raw`, the lists read `exit`
+# twice, and a pick was looked up by its name, which is the first column so
+# called: whichever `exit` was picked, the Distribution and the Scatter read the
+# axis, and the exit codes could not be picked. So the lists hold the PICK NAMES
+# of the columns (ase::ui::campres_pick_names) and a pick is read from the
+# rows under those names (ase::ui::campres_pick_rows):
+#   * a header whose names all differ gives the header itself: nothing changes
+#     for a table with no such clash;
+#   * a name that stands twice keeps its bare form for the table's own column
+#     (`shard`, the exit codes, `raw`), and reads `<name> (axis)` for an axis and
+#     `<name> (measurement)` for a measurement, by the column's place (the axes
+#     stand in front of the exit codes, the measurements behind `raw`:
+#     ase::campaign_index_header, ase::ui::campres_exit_col);
+#   * what is still not apart after that (two axes of one name, a header that
+#     is not a campaign's) reads `<name> (column <n>)`, counted from 1.
+# The table's headings and the file an Export writes keep the names the index has.
+proc ase::ui::campres_pick_names {hdr} {
+  set cnt [dict create]
+  foreach c $hdr { dict incr cnt $c }
+  if {[dict size $cnt] == [llength $hdr]} { return $hdr }
+  set e [ase::ui::campres_exit_col $hdr]
+  set out {}
+  set i 0
+  foreach c $hdr {
+    if {[dict get $cnt $c] > 1 && $e >= 0 && $i != 0 && $i != $e && $i != $e + 1} {
+      set c "$c ([expr {$i < $e ? {axis} : {measurement}}])"
+    }
+    lappend out $c
+    incr i
+  }
+  set cnt [dict create]
+  foreach c $out { dict incr cnt $c }
+  if {[dict size $cnt] == [llength $out]} { return $out }
+  set i 0
+  foreach c $out {
+    incr i
+    if {[dict get $cnt $c] > 1} { lset out [expr {$i - 1}] "$c (column $i)" }
+  }
+  return $out
+}
+# The rows with the pick names as their header: what a pick is read from.
+proc ase::ui::campres_pick_rows {rows} {
+  if {![llength $rows]} { return $rows }
+  set hdr [lindex $rows 0]
+  set p [ase::ui::campres_pick_names $hdr]
+  if {$p eq $hdr} { return $rows }
+  return [lreplace $rows 0 0 $p]
+}
 proc ase::ui::campres_picks {key rows cols} {
   variable dlg
+  set cols [ase::ui::campres_pick_names $cols]   ;# issue 2134
   if {![info exists dlg($key,campres,col)] ||
       [lsearch -exact $cols $dlg($key,campres,col)] < 0} {
     set dlg($key,campres,col) [ase::ui::campres_default_col $key]
@@ -32899,8 +33135,9 @@ proc ase::ui::campres_fit_columns {key rows} {
     }
     ## the cell's own padding on both sides, and room for the last glyph
     incr need 14
-    if {$need > [$w.tv column $c -width]} {
-      $w.tv column $c -width $need
+    ## issue 2134: the column by its place (two columns may share a name)
+    if {$need > [$w.tv column #[expr {$i + 1}] -width]} {
+      $w.tv column #[expr {$i + 1}] -width $need
       incr n
     }
     incr i
@@ -32924,19 +33161,22 @@ proc ase::ui::campres_columns {key rows} {
     return 0
   }
   $w.tv configure -columns $cols
+  set _ci 0   ;# issue 2134: by its place (ase::ui::campaign_results)
   foreach c $cols {
-    $w.tv heading $c -text $c
-    $w.tv column $c -width [ase::ui::colw 10 $c] \
+    incr _ci
+    $w.tv heading #$_ci -text $c
+    $w.tv column #$_ci -width [ase::ui::colw 10 $c] \
       -minwidth [ase::ui::colw 0 $c] -anchor w -stretch 0
   }
   foreach cb [list $w.hist.col $w.sc.x $w.sc.y] {
-    catch {$cb configure -values $cols}
+    catch {$cb configure -values [ase::ui::campres_pick_names $cols]}   ;# issue 2134
   }
   ase::ui::campres_picks $key $rows $cols
   return 1
 }
 proc ase::ui::campres_cols {key} {
-  return [ase::stat_columns [ase::ui::campres_rows $key]]
+  ## issue 2134: as the three lists name them (ase::ui::campres_pick_names)
+  return [ase::ui::campres_pick_names [ase::stat_columns [ase::ui::campres_rows $key]]]
 }
 # The SI suffix set this bench's simulator declares -- so `1k` in a swept axis
 # column is a number to the statistics. `{}` for a backend that declares none.
@@ -32983,6 +33223,7 @@ proc ase::ui::campres_data_cols {key} {
 # The columns that hold at least one number, in index order.
 proc ase::ui::campres_numeric_cols {key {rows {}}} {
   if {$rows eq {}} { set rows [ase::ui::campres_rows $key] }
+  set rows [ase::ui::campres_pick_rows $rows]   ;# issue 2134: each column under its pick name
   set sufs [ase::ui::campres_suffixes $key]
   set out {}
   foreach c [ase::stat_columns $rows] {
@@ -32997,9 +33238,17 @@ proc ase::ui::campres_numeric_cols {key {rows {}}} {
 proc ase::ui::campres_pref_cols {key {rows {}}} {
   if {$rows eq {}} { set rows [ase::ui::campres_rows $key] }
   set data [ase::ui::campres_data_cols $key]
+  ## issue 2134: a column is the bench's own by the name the index gives it; where
+  ## two columns share a name, the table's own (`shard`, the exit codes, `raw`)
+  ## is not the bench's data for being called like an axis or a measurement
+  set names [ase::stat_columns $rows]
+  set picks [ase::ui::campres_pick_names $names]
+  set e [ase::ui::campres_exit_col $names]
   set out {}
   foreach c [ase::ui::campres_numeric_cols $key $rows] {
-    if {[lsearch -exact $data $c] >= 0} { lappend out $c }
+    set i [lsearch -exact $picks $c]
+    if {$picks ne $names && ($i == 0 || ($e >= 0 && ($i == $e || $i == $e + 1)))} { continue }
+    if {[lsearch -exact $data [lindex $names $i]] >= 0} { lappend out $c }
   }
   return $out
 }
@@ -33017,7 +33266,7 @@ proc ase::ui::campres_default_col {key} {
 # holds numbers, so the picture is never a column against itself.
 proc ase::ui::campres_default_xy {key {rows {}}} {
   if {$rows eq {}} { set rows [ase::ui::campres_rows $key] }
-  set cols [ase::stat_columns $rows]
+  set cols [ase::ui::campres_pick_names [ase::stat_columns $rows]]   ;# issue 2134
   set y [ase::ui::campres_default_col $key]
   if {$y eq {}} { return [list [lindex $cols 0] [lindex $cols end]] }
   set cand {}
@@ -33064,9 +33313,13 @@ proc ase::ui::campaign_results {key {inplace 0}} {
   ## was as tall as a 1366x768 screen has room for, and a line added on top
   ## put its Close button under the screen's lower edge there (measured in
   ## the user's form; row R1 reads where Close stands).
-  label $w.run -text {} -anchor w -justify left -font AseBodyFont -wraplength 560
+  ## issue 2135: and no taller for the count of cells turned to `-`
+  ## (ase::ui::campres_line_put); what is cut of it is in the line's tip.
+  label $w.run -text {} -anchor nw -justify left -font AseBodyFont -wraplength 560
   grid $w.run -row 0 -column 0 -columnspan 2 -sticky we -padx 8 -pady 0
-  bind $w.run <Configure> {catch {%W configure -wraplength [expr {%w > 40 ? %w - 4 : 560}]}}
+  bind $w.run <Configure> {ase::ui::campres_line_width %W %w}
+  ase::ui::tip_attach $w.run
+  bind $w.run <Destroy> {+ase::ui::label_forget %W}
   ## --- the table ----------------------------------------------------------
   ## ISSUE 1932, THE THIRD PASS: THE WINDOW IS NEVER LARGER THAN THE SCREEN HAS
   ## ROOM FOR, AND THE TABLE SCROLLS. The window was as wide as its columns:
@@ -33082,9 +33335,14 @@ proc ase::ui::campaign_results {key {inplace 0}} {
     -height 8 -style Ase.Treeview \
     -yscrollcommand [list ase::ui::campres_scroll $w.sb] \
     -xscrollcommand [list ase::ui::campres_scroll $w.hsb]
+  ## issue 2134: each column by its place (`#<n>`), not by its name: the table
+  ## takes a name for the LAST column so called, and over an axis called `exit`
+  ## the heading of the axis column stayed empty
+  set _ci 0
   foreach c $cols {
-    $w.tv heading $c -text $c
-    $w.tv column $c -width [ase::ui::colw 10 $c] \
+    incr _ci
+    $w.tv heading #$_ci -text $c
+    $w.tv column #$_ci -width [ase::ui::colw 10 $c] \
       -minwidth [ase::ui::colw 0 $c] -anchor w -stretch 0
   }
   scrollbar $w.sb -orient vertical -command [list $w.tv yview]
@@ -33102,7 +33360,7 @@ proc ase::ui::campaign_results {key {inplace 0}} {
   grid $w.hist -row 3 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
   grid columnconfigure $w.hist 1 -weight 1
   label $w.hist.lc -text [ase::ui::lbl_campres_col] -font AseLabelFont
-  ttk::combobox $w.hist.col -state readonly -width 16 -values $cols \
+  ttk::combobox $w.hist.col -state readonly -width 16 -values [ase::ui::campres_pick_names $cols] \
     -textvariable ::ase::ui::dlg($key,campres,col)
   bind $w.hist.col <<ComboboxSelected>> [list ase::ui::campres_refresh $key]
   grid $w.hist.lc  -row 0 -column 0 -sticky w -padx {6 4} -pady 2
@@ -33132,10 +33390,10 @@ proc ase::ui::campaign_results {key {inplace 0}} {
   grid $w.sc -row 4 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
   grid columnconfigure $w.sc 4 -weight 1
   label $w.sc.lx -text [ase::ui::lbl_campres_x] -font AseLabelFont
-  ttk::combobox $w.sc.x -state readonly -width 14 -values $cols \
+  ttk::combobox $w.sc.x -state readonly -width 14 -values [ase::ui::campres_pick_names $cols] \
     -textvariable ::ase::ui::dlg($key,campres,x)
   label $w.sc.ly -text [ase::ui::lbl_campres_y] -font AseLabelFont
-  ttk::combobox $w.sc.y -state readonly -width 14 -values $cols \
+  ttk::combobox $w.sc.y -state readonly -width 14 -values [ase::ui::campres_pick_names $cols] \
     -textvariable ::ase::ui::dlg($key,campres,y)
   bind $w.sc.x <<ComboboxSelected>> [list ase::ui::campres_refresh $key]
   bind $w.sc.y <<ComboboxSelected>> [list ase::ui::campres_refresh $key]
@@ -33231,7 +33489,8 @@ proc ase::ui::campres_refresh {key} {
     incr i
   }
   if {$sel ne {} && $sel < $i} { catch {$w.tv selection set $sel} }
-  catch {$w.run configure -text [ase::ui::campres_run_line $key $rows]}
+  set _lb {}
+  catch {ase::ui::campres_line_put $w.run [ase::ui::campres_run_line $key $rows _lb] $_lb}
   ## the close pass: `Re-run Point` is greyed while a campaign of the session
   ## runs (ase::ui::campres_rerun says why); the other controls of the window
   ## only read the rows or write a file the user names, and stay as they are
@@ -33248,7 +33507,7 @@ proc ase::ui::campres_refresh {key} {
     catch {ase::ui::campres_bounds $key}
   }
   set col $dlg($key,campres,col)
-  set vals [ase::stat_column $rows $col]
+  set vals [ase::stat_column [ase::ui::campres_pick_rows $rows] $col]   ;# issue 2134: the column picked
   set s [ase::stat_summary $vals $sufs]
   if {[dict get $s n]} {
     catch {$w.hist.s.stats configure -text [ase::ui::lbl_campres_stats $s]}
@@ -33478,7 +33737,8 @@ proc ase::ui::campres_scatter_draw {key rows {sufs {}} {width {}}} {
   }
   set dlg($key,campres,scw) $cw
   set dlg($key,campres,scargs) [list $rows $sufs]
-  set pts [ase::stat_pairs $rows $dlg($key,campres,x) $dlg($key,campres,y) $sufs]
+  ## issue 2134: X and Y are pick names (ase::ui::campres_pick_names), read from the rows under them
+  set pts [ase::stat_pairs [ase::ui::campres_pick_rows $rows] $dlg($key,campres,x) $dlg($key,campres,y) $sufs]
   if {![llength $pts]} {
     $c create text [expr {$cw/2}] [expr {$ch/2}] -anchor center -fill $ax \
       -text [ase::ui::lbl_campres_nostat] -font AseBodyFont
@@ -33782,7 +34042,7 @@ proc ase::ui::campres_say {key msg} {
   set w [ase::ui::campres_win $key]
   if {$w eq {} || ![winfo exists $w.run]} { return 0 }
   set dlg($key,campres,said) $msg
-  $w.run configure -text $msg
+  ase::ui::label_free_height $w.run $msg
   return 1
 }
 # The line above the table is the window's own again, written as the window
@@ -33803,7 +34063,8 @@ proc ase::ui::campres_unsay {key} {
   } else {
     catch {set rows [ase::ui::campres_rows $key]}
   }
-  $w.run configure -text [ase::ui::campres_run_line $key $rows]
+  set _lb {}
+  ase::ui::campres_line_put $w.run [ase::ui::campres_run_line $key $rows _lb] $_lb
   return 1
 }
 # ISSUE 1965: A POINT OF THE TABLE THAT THE SESSION'S CAMPAIGN DOES NOT HAVE.

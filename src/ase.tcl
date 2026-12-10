@@ -10399,6 +10399,77 @@ proc ase::meas_emits {sim state row} {
   return [expr {[lindex [ase::meas_verdict $sim $state $row] 0] in {ok caution}}]
 }
 
+# ISSUE 2136: THE LATER ROWS THAT READ `v(<name>)` BEHIND A MEASUREMENT CALLED
+# <name>. The simulator keeps a measurement's result as a vector called by the
+# measurement's name, and `v(x)` reads a vector called `x`: behind a measurement
+# called like a net, `v(<that net>)` is the measurement, not the net (measured
+# with the simulator on a net `vbg`: `vbg` the average of v(vbg), then the
+# maximum of v(vbg) reads no value on the user's build and the average on a
+# stock one, and `2*v(vbg)` twice the average; a row in FRONT of `vbg` reads the
+# net). Naming a measurement like its net is the commonest naming, so nothing
+# is refused: the Measurements form says one sentence (ase::ui::meas_note).
+# For row `i` of the measurements of `state`: the names of the rows behind it
+# that reach the deck, read the same analysis and hold `v(<its name>)` in a
+# field, case and blanks aside; {} when the row does not reach the deck, has no
+# name, or no such row stands behind it (a row that reaches the deck has a name).
+#   * ONLY WHERE THE BENCH HAS A NET OF THAT NAME, as far as ASE-L knows the
+#     bench's nets without a netlist run (ase::output_known_nodes: the top-level
+#     nodes and the globals of the netlist in hand; nothing is netlisted for
+#     this). A name that is no net is a measurement a later row USES through
+#     `v( )`, which is right as it stands; and where no current netlist is in
+#     hand the nets are not known and nothing is said.
+#   * A ROW OF THE KIND `Expression over other measurements` (`param`) IS NOT
+#     COUNTED: for that kind the measurement is what `v(<name>)` is for.
+# `sheetnets` is for a caller that knows the bench's nets another way where no
+# netlist is in hand (the form asks the drawn sheet: ase::ui::meas_shadows): a
+# list of net names, used only then; `*` asks for the rows whatever the nets
+# (is there a row behind that reads `v(<name>)` at all).
+proc ase::meas_name_shadows {sim state i {sheetnets {}}} {
+  set rows [ase::meas_rows $state]
+  if {![string is integer -strict $i] || $i < 0 || $i >= [llength $rows]} { return {} }
+  set row [lindex $rows $i]
+  set n [string tolower [ase::meas_name $row]]
+  if {$n eq {} || ![ase::meas_emits $sim $state $row]} { return {} }
+  if {$sheetnets ne {*}} {
+    set nets {}
+    catch {set nets [ase::output_known_nodes $state]}
+    if {![llength $nets]} { set nets $sheetnets }
+    if {[lsearch -exact -nocase $nets $n] < 0} { return {} }
+  }
+  set b [ase::meas_binding $sim $state $row]
+  if {$b eq {}} { return {} }
+  set out {}
+  set j -1
+  foreach r $rows {
+    incr j
+    if {$j <= $i || [catch {dict size $r}] || ![ase::meas_emits $sim $state $r]} { continue }
+    if {[ase::state_get $r kind] eq {param}} { continue }
+    if {[ase::meas_binding $sim $state $r] ne $b} { continue }
+    set hit 0
+    dict for {k v} $r {
+      if {$k in {name kind analysis id row enabled}} { continue }
+      set t [string tolower [regsub -all {\s+} $v {}]]
+      set at 0
+      while {!$hit && [set p [string first "v($n)" $t $at]] >= 0} {
+        if {$p == 0 || ![string match {[a-z0-9_]} [string index $t [expr {$p - 1}]]]} { set hit 1 }
+        set at [expr {$p + 1}]
+      }
+      if {$hit} { break }
+    }
+    if {$hit} { lappend out [ase::meas_name $r] }
+  }
+  return $out
+}
+# The sentence of ase::meas_name_shadows for the measurement `name`: `later` is
+# what that proc answered (not empty).
+proc ase::meas_name_shadow_line {name later} {
+  set more [expr {[llength $later] - 1}]
+  set who "'[lindex $later 0]' below[expr {$more > 0 ? " (and $more more)" : {}}]"
+  return "ase: $who reads v($name), and behind a measurement called $name the simulator\
+ takes that for this measurement's result, not for the net $name (it then reads - or a figure of this\
+ measurement): to read the net there, give this measurement another name"
+}
+
 # Did the run `runstate` describes measure `row` of `state` as it stands now?
 # The row reaches the deck now, and it STANDS AS IT STOOD in that run
 # (ase::meas_standing).
@@ -33495,6 +33566,39 @@ proc ase::campaign_changed_line {k {made 1}} {
  under that measurement$m read - in the table: press Re-run Point on those rows, or\
  Run Campaign"
 }
+# `{k made}` over the rows `rows` of a table of `n` points as `Re-run Point` of
+# point `idx` is about to write it: how many OTHER points ran and read `-` under
+# a measurement whose definition is no longer the one the point ran with (the
+# record of its folder says so), and whether one of those cells is of a
+# measurement made of a changed one (ase::campaign_changed_line's two arguments;
+# issue 2135: the count that is kept with the table).
+proc ase::campaign_changed_count {sim state rows idx n} {
+  set mrows [ase::meas_rows $state]
+  set mi [expr {[llength [ase::campaign_axes $state]] + 3}]
+  set k 0
+  set made 0
+  for {set i 0} {$i < $n} {incr i} {
+    set row [lindex $rows $i]
+    set x [lindex $row [expr {$mi - 2}]]
+    if {$i == $idx || $x eq {-} || $x eq {} || ($x eq {-1} && [lindex $row [expr {$mi - 1}]] eq {-})} { continue }
+    ## a row with no `-` under a measurement has nothing to count: its folder's
+    ## record is not read (the count is made twice a press, issue 2135)
+    if {[lsearch -exact [lrange $row $mi end] -] < 0} { continue }
+    set defs [ase::campaign_point_defs $state $i]
+    set j $mi
+    set hit 0
+    foreach mr $mrows {
+      if {![ase::meas_enabled $mr]} { continue }
+      if {[lindex $row $j] eq {-} && [ase::campaign_point_def_how $defs $mr $mrows $sim] eq {changed}} {
+        set hit 1
+        if {[ase::campaign_point_def_made $defs $mr]} { set made 1 }
+      }
+      incr j
+    }
+    incr k $hit
+  }
+  return [list $k $made]
+}
 # The rows of a table's text `was` by point name, when its header is, whole,
 # the one this campaign writes now; else an empty dict.
 proc ase::campaign_index_rows_was {sim state was} {
@@ -33617,7 +33721,7 @@ proc ase::campaign_index_exit_col {hdr {naxes {}}} {
   }
   return -1
 }
-proc ase::campaign_index_text {sim state rows {stopped {}}} {
+proc ase::campaign_index_text {sim state rows {stopped {}} {changed 0}} {
   set out {}
   lappend out "# ASE-L campaign index -- one row per point, run or not"
   lappend out "# a '-' in exit or raw means that point produced nothing"
@@ -33629,6 +33733,19 @@ proc ase::campaign_index_text {sim state rows {stopped {}}} {
   ## row still says `-` (a point run again since is no longer a stopped one).
   set stp [ase::campaign_index_stopped_of $sim $state $rows $stopped]
   if {[llength $stp]} { lappend out "[ase::campaign_index_stopped_mark] [join $stp { }]" }
+  ## ISSUE 2135: HOW MANY POINTS READ `-` UNDER A MEASUREMENT WHOSE MEANING CHANGED
+  ## SINCE THEY RAN, KEPT WITH THE TABLE IN A COMMENT LINE (the user's choice of 9
+  ## December 2026: "The press keeps its count with the table, and every window's
+  ## line reads it"). Only the press that wrote the table knows which cells it
+  ## turned (`changed`, ase::campaign_changed_count): a session window on this run
+  ## directory holds its own measurements, which need not be the writer's, and a
+  ## count made there said nothing over cells that read `-`, or spoke of a change
+  ## that session never made. A `#` line, as the stopped points are kept: a
+  ## reader of the rows sees the file it always saw. Every write of the table
+  ## says it anew or leaves it out, so it goes when the points have run again.
+  if {[string is integer -strict $changed] && $changed > 0} {
+    lappend out "[ase::campaign_index_changed_mark] $changed"
+  }
   set hdr {}
   foreach c [ase::campaign_index_header $sim $state] { lappend hdr [ase::campaign_index_cell $c] }
   lappend out [join $hdr \t]
@@ -33671,13 +33788,38 @@ proc ase::campaign_index_stopped {state} {
   }
   return {}
 }
-proc ase::campaign_index_write {sim state rows {stopped {}}} {
+proc ase::campaign_index_write {sim state rows {stopped {}} {changed 0}} {
   set p [ase::campaign_index_path $state]
   file mkdir [file dirname $p]
   set f [open $p w]
-  puts -nonewline $f [ase::campaign_index_text $sim $state $rows $stopped]
+  puts -nonewline $f [ase::campaign_index_text $sim $state $rows $stopped $changed]
   close $f
   return $p
+}
+# ISSUE 2135: the comment line of the table's file that holds the count of
+# ase::campaign_index_text, and its reader: how many points the table on disk
+# names as reading `-` under a measurement whose meaning changed since they ran;
+# 0 for a file with no such line (every table written before issue 2135, and one
+# whose cells all read what their points measured), for a line that does not
+# read as it is written, and for no file.
+proc ase::campaign_index_changed_mark {} { return {# points that read - under a measurement whose meaning changed since they ran:} }
+proc ase::campaign_index_changed {state} {
+  set p [ase::campaign_index_path $state]
+  if {![file isfile $p]} { return 0 }
+  set f {}
+  if {[catch {open $p r} f]} { return 0 }
+  set text [read $f]
+  catch {close $f}
+  set mark [ase::campaign_index_changed_mark]
+  foreach l [split $text "\n"] {
+    if {[string index $l 0] ne {#}} { break }
+    if {[string first $mark $l] == 0} {
+      set k [string trim [string range $l [string length $mark] end]]
+      if {[regexp {^[1-9][0-9]{0,8}$} $k]} { return $k }
+      return 0
+    }
+  }
+  return 0
 }
 # The index back as a list of rows, header included, `#` lines dropped. Total:
 # a missing or unreadable file answers `{}`, which is what "no campaign has run
@@ -35720,7 +35862,12 @@ proc ase::campaign_rerun_dash {sim state idx n old unst stp} {
       if {[dict exists $old $s]} { set ec [dict get $old $s] }
       lappend rows [ase::campaign_index_row $sim $state $i $ec [expr {![dict exists $unst $s]}]]
     }
-    ase::campaign_index_write $sim $state $rows [concat $stp [list $sid]]
+    ## issue 2135: this write is the one that turns the other rows' cells to `-`
+    ## under a changed definition, so the count is written with it already (the
+    ## write at the point's end says it anew)
+    set chg {0 0}
+    catch {set chg [ase::campaign_changed_count $sim $state $rows $idx $n]}
+    ase::campaign_index_write $sim $state $rows [concat $stp [list $sid]] [lindex $chg 0]
   }]} { return {} }
   return [list $was]
 }
@@ -35952,39 +36099,22 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
     if {$i == $idx && $rstopped} { set ec {} }
     lappend rows [ase::campaign_index_row $sim $state $i $ec $st1]
   }
-  ## issue 1946: the points a stop interrupted stay named, but for the one run
-  ## again now (ase::campaign_index_text keeps a name only beside a `-`)
-  ase::campaign_index_write $sim $state $rows $stp
   ## ISSUE 2056: ONE SENTENCE FOR THE PRESS when cells of the OTHER rows read `-`
   ## because a definition is no longer the one their points ran with: how many
-  ## points, the cause, the cure. Counted over the rows as they were written (a
+  ## points, the cause, the cure. Counted over the rows as they are written (a
   ## point that ran, a `-` under a measurement its record holds otherwise), so
   ## nothing is said of a table with no such cell, of a folder with no record,
   ## or of a new column.
-  catch {
-    set mrows [ase::meas_rows $state]
-    set mi [expr {[llength [ase::campaign_axes $state]] + 3}]
-    set k 0
-    set made 0
-    for {set i 0} {$i < $n} {incr i} {
-      set row [lindex $rows $i]
-      set x [lindex $row [expr {$mi - 2}]]
-      if {$i == $idx || $x eq {-} || $x eq {} || ($x eq {-1} && [lindex $row [expr {$mi - 1}]] eq {-})} { continue }
-      set defs [ase::campaign_point_defs $state $i]
-      set j $mi
-      set hit 0
-      foreach mr $mrows {
-        if {![ase::meas_enabled $mr]} { continue }
-        if {[lindex $row $j] eq {-} && [ase::campaign_point_def_how $defs $mr $mrows $sim] eq {changed}} {
-          set hit 1
-          if {[ase::campaign_point_def_made $defs $mr]} { set made 1 }
-        }
-        incr j
-      }
-      incr k $hit
-    }
-    if {$k > 0} { ::ase::echo [ase::campaign_changed_line $k $made] }
-  }
+  ## ISSUE 2135: the count is made before the table is written and is written
+  ## with it (ase::campaign_index_text), for the line above the table of every
+  ## session window on this run directory.
+  set chg {0 0}
+  catch {set chg [ase::campaign_changed_count $sim $state $rows $idx $n]}
+  lassign $chg k made
+  ## issue 1946: the points a stop interrupted stay named, but for the one run
+  ## again now (ase::campaign_index_text keeps a name only beside a `-`)
+  ase::campaign_index_write $sim $state $rows $stp $k
+  if {$k > 0} { catch {::ase::echo [ase::campaign_changed_line $k $made]} }
   if {$rstopped} {
     return [dict create status stopped idx $idx exit [dict get $r exit] refusals {} stopped 1]
   }

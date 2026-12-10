@@ -5178,6 +5178,64 @@ startup_quiz::add campaign-value-only-under-its-own-meaning {
          && [P_body ::ase::campaign_point_defs_name {measurements.defs}]}
 }
 
+# Issues 2134 to 2136: an axis called like a column in the pick lists, the count of cells
+# that read -, a measurement called like its net.
+startup_quiz::add campaign-results-axis-called-like-a-column {
+  type mc  kind howto  topic {Campaign table}
+  q   {A campaign runs over a design variable called exit, so the table of Campaign Results
+       has two columns called exit: the axis, and the exit code of each point. How do you
+       pick the exit codes for the Distribution?}
+  a   {{In the list beside Column the axis reads 'exit (axis)' and the exit codes read 'exit':
+        pick 'exit'}
+       {You cannot: whichever exit you pick, the Distribution reads the axis}
+       {Rename the design variable and run the campaign again}
+       {Pick the second exit and press Re-run Point}}
+  ok  0
+  why {Where two columns of the table share a name, the lists beside Column, X and Y tell
+       them apart: the table's own column keeps its name, an axis so called reads
+       '<name> (axis)' and a measurement '<name> (measurement)', and each picks its own
+       column. The table's headings and an exported file keep the names as they are.}
+  proof {[P_proc ::ase::ui::campres_pick_names]
+         && [P_body ::ase::ui::campres_pick_names {? {axis} : {measurement}}]
+         && [P_body ::ase::ui::campres_refresh {ase::ui::campres_pick_rows $rows}]}
+}
+startup_quiz::add campaign-dash-count-on-the-line-above-the-table {
+  type tf  kind myth  topic {Campaign table}
+  q   {You change what a measurement measures and press Re-run Point on one row of Campaign
+       Results. The other rows now read - under it, and only the Command window says so:
+       the line above the table counts the points that ran, nothing else.}
+  ok  false
+  why {The press writes its count into the table's file, and the line above the table reads
+       it in every session window on that run directory: '1 point reads -: press Re-run
+       Point on that row, or Run Campaign (a measurement's meaning changed since it ran).'
+       It stands behind the table's own line and goes when the points have run again. A
+       refusal still takes the whole line.}
+  proof {[P_proc ::ase::campaign_index_changed]
+         && [P_body ::ase::ui::campres_run_line {ase::campaign_index_changed [ase::session_state $key]}]
+         && [P_body ::ase::campaign_rerun {ase::campaign_changed_count $sim $state $rows $idx $n}]}
+}
+startup_quiz::add measurement-called-like-its-net {
+  type mc  kind howto  topic {Measurements}
+  q   {In Outputs > Measurements the first row is vbg, the average of v(vbg), and a row below
+       it takes the maximum of v(vbg). What does the row below read?}
+  a   {{Not the net: behind a measurement called vbg, v(vbg) is that measurement;
+        the form says so at the row vbg}
+       {The maximum of the net vbg, as it is written}
+       {Nothing: the form refuses a measurement called like a net}
+       {The maximum of the net, but only after the measurements are sorted by name}}
+  ok  0
+  why {A measurement's result is a vector called by the measurement's name, and v(x) reads the
+       vector called x. So the row below reads - or a figure of the measurement vbg. The name
+       is not refused (it is the commonest naming); where vbg is a net of the bench (by its
+       netlist, or before the first one by the drawn sheet) the note under the form names the
+       row below and the cure: give the measurement another name.}
+  proof {[P_proc ::ase::meas_name_shadows]
+         && [P_body ::ase::ui::meas_note {ase::ui::meas_shadows $key [ase::ui::meas_sim $key]}]
+         && [P_body ::ase::ui::meas_shadows {ase::meas_name_shadows $sim $state $sel}]
+         && [P_body ::ase::ui::meas_shadows {ase::ui::meas_sheet_nets $key}]
+         && [P_body ::ase::meas_name_shadow_line {give this measurement another name}]}
+}
+
 # Issue 1966: the Campaign form's buttons, a box above the form, the close button.
 startup_quiz::add campaign-form-buttons-in-view {
   type tf  kind shipped  topic {ASE-L forms}

@@ -69,7 +69,9 @@ writes at once), the first `exit` that `raw` follows. Every reader of the table 
   stopped point's row loses its cells from there on until the campaign's own write a moment
   later), and Campaign Results' own count and its `-` for a point that did not run
   (`ase::ui::campres_exit_col`, item W's window). Not cured: it needs the count of axes in the
-  file.
+  file. (Issue 2134 since cured the window's part for a table that is the session's own
+  campaign's, where the count of axes is the campaign's: rows `M2134-E1`, `E2` there. The line a
+  stop writes, and a table with no campaign known, are as said here.)
 - In Campaign Results the pick lists (Column, X, Y) and the histogram take a column by its
   name: with an axis called `exit` the lists read `shard exit exit raw` and a pick of either
   `exit` shows the axis (measured: `min 1 max 2`); the exit codes cannot be picked. The rows of

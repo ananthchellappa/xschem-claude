@@ -661,11 +661,13 @@ if {!$GUI} {
   check "D1 Campaign Results of a campaign of two points with vavg; vavg renamed vold and a new\
  measurement given the name vavg; the first row, Re-run Point. Before: the second row with its 5.\
  After: the first row shows its new figure under vavg, the second row shows - under vavg and keeps its\
- exit code and results file, the line above the table counts 2 of 2 points run, the status reads Ready\
- on green, nothing was raised" \
+ exit code and results file, the line above the table counts 2 of 2 points run and says behind that\
+ that 1 point reads - (issue 2135: the count the press keeps with the table; until then the line said\
+ nothing of it), the status reads Ready on green, nothing was raised" \
     [list $d1before [t_how $d1] [t_tvrow 0] [t_tvrow 1] [t_line] [t_stat] $::t_bg] \
     [list {shard-0002 2 0 shard-0002/bench_ase.raw 5} {done 0} {shard-0001 1 0 shard-0001/bench_ase.raw - 7} \
-          {shard-0002 2 0 shard-0002/bench_ase.raw - -} "The run written WHEN: 2 of 2 points ran, 0 failed." \
+          {shard-0002 2 0 shard-0002/bench_ase.raw - -} \
+          "The run written WHEN: 2 of 2 points ran, 0 failed. 1 point reads -: press Re-run Point on that row, or Run Campaign (a measurement's meaning changed since it ran)." \
           {{Status: Ready} Green} {}]
   catch {destroy $RES}
 
@@ -716,8 +718,8 @@ if {!$GUI} {
   set ::t_echo {}
   set d2 [t_ans ase::ui::campres_rerun $gkey] ; update
   catch {file delete $HOLDF}
-  ## (the line above the tables says nothing of the - cells: issue 2056, Open 2; printed,
-  ## not asserted, so that the open card has its measurement)
+  ## (the lines above the two tables: printed here; since issue 2135 they read the count the
+  ## press keeps with the table, asserted by row M2135-D1 of test_ase_campres_dash_count_2135)
   puts "note: D2 after the press the line above the first window's table reads: [$RES.run cget -text]"
   puts "note: D2 after the press the line above the second window's table reads: [$top2.campres.run cget -text]"
   set DASH1 {{shard-0001 1 - - -} {shard-0002 2 0 shard-0002/bench_ase.raw -}}
