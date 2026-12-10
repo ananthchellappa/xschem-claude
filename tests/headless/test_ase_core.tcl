@@ -5581,11 +5581,31 @@ check "AG13 a type this simulator does not describe contributes no cell at all,\
 ## `no-viewer-mapping`. THE ROW WAS RIGHT AND THE REGISTRY WAS WRONG.
 check "AG14 a type the adapter cannot emit expresses no preference about which\
  analysis the viewer should show, because it can never put data there" \
-  [list [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1}}]] \
+  [list [ase::plot_sim_type [dict create simulator ngspice analyses {{type pss enabled 1}}]] \
         [ase::plot_sim_type [dict create simulator ngspice analyses {{type op enabled 1}}]] \
-        [dict exists [ase::analysis_entry ngspice noise] viewrank] \
+        [dict exists [ase::analysis_entry ngspice pss] viewrank] \
         [dict exists [ase::analysis_entry ngspice op] viewrank]] \
   {{} op 0 1}
+## ISSUE 2147 TURNED THE ROW ABOVE FROM `noise` TO `pss`, with this reason: the
+## row's claim is about a type the adapter CANNOT EMIT, and `noise` has been
+## emitted since Stage 6; what kept it without a place was the reader of
+## results files, which handed a noise read the one-point totals. Since issue
+## 2146 that read is given the spectra, so `noise` declares its place: above
+## the operating point and a DC sweep, below S-parameters, AC and a transient.
+## (repair pass 1 of that issue: this is the REGISTRY'S order. What a plot
+## shows with it is asked of the results file by ase::ui::plot_shown: noise
+## only where a row ticked Plot names a spectrum the result holds, else the
+## analysis below it. Rows T2147-N1 and T2147-D of test_noise_run_plots_2147.)
+check "AG14n noise has its place in the registry's order by which a run picks the analysis to show: above op and dc, below sp, ac and tran (issue 2147; what a plot shows with it: ase::ui::plot_shown)" \
+  [list [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1}}]] \
+        [ase::plot_sim_type_reason [dict create simulator ngspice analyses {{type noise enabled 1}}]] \
+        [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1} {type op enabled 1}}]] \
+        [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1} {type dc enabled 1}}]] \
+        [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1} {type sp enabled 1}}]] \
+        [ase::plot_sim_type [dict create simulator ngspice analyses {{type ac enabled 1} {type noise enabled 1}}]] \
+        [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1} {type tran enabled 1}}]] \
+        [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 0} {type op enabled 1}}]]] \
+  {noise {} noise noise sp ac tran op}
 
 ## --- AG15: THE PROBE WORD COMES FROM A `role probe` CARD -----------------
 ## ⚠ THE ROLE TAG DOING THE JOB IT WAS ADDED FOR, rather than a re-added `verb`

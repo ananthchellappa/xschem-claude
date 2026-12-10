@@ -95,6 +95,13 @@ among the analyses whose strip stays linear and was brought along (AX2 of `test_
   already and shows them since: a SAVED result of a noise-alone run, picked in Results >
   `Select…`, draws its spectra at the plot button and at Ctrl-R. The run itself, and the last
   run in Results > `Select…`, do not ask for noise yet: issues 2147 and 2148.
+  Since issue 2147 (the second part) the run asks for noise: with noise ticked and neither
+  AC, S-parameters nor a transient, the plot of a finished run draws the ticked rows that name
+  a spectrum, on this issue's logarithmic X, and the plot button does too; where no ticked
+  row names one, or the ticked analyses have no waveform at all, the viewer is left as it is
+  and one sentence says so. The first sentence of this point ("is not plotted by the run at
+  all") is true of the code before that issue only. The last run in Results > `Select…`:
+  issue 2148.
 - **The rule does not look at the sweep.** A noise sweep made with linear steps is drawn on a
   logarithmic X too, and one that starts at 0 Hz loses its first point from view (measured by
   the second reader: `0 .. 1e+06` on a linear X before, `4.699 .. 6` now). An AC result is
@@ -133,3 +140,6 @@ among the analyses whose strip stays linear and was brought along (AX2 of `test_
    noise and for AC alike.
 6. **A noise run made in ASE-L is not brought into the viewer by the run** (Limits; older). The
    alternative: the run plots its noise rows as it plots an AC run's. A question of its own.
+   Answered by the user on 2026-12-09 (the card `a-noise-run-of-ase-l-what-the-run-plots-and-what-it-says`,
+   `plot`); built in issues 2146 (the reader) and 2147 (the run's plot and the plot button);
+   the last run in Results > `Select…` is issue 2148's.

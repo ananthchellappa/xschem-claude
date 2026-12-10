@@ -774,3 +774,1728 @@ After repair pass 2:
   that pin the clearing turned.
 - Part 2 starts from this copy: the binary is built from the source as it stands
   (`p2/build4.log`).
+
+---
+
+## Part 2
+
+Issue 2147: the plot of a finished run. Built in this copy on top of part 1 (`9df6424da`) and the
+two commits the driver picked into it (item P `79889182f`, part 1 of item G `8fb040f4f`). Clock:
+started 04:19 on 10 December 2026 (`date`), the last suite run ended 05:31 and this receipt was closed at 05:33 (`date`); the limit was 130 minutes, the guard's waits (7 minutes) not counted. Probes and logs of this part:
+`/home/analog/gbs15/R11/T/p2b/`.
+
+### Procs changed or added in this part (full names)
+
+`src/ase_window.tcl`
+- ADDED `ase::ui::noplace_line` (PURE: the sentence of a run whose analyses have no waveform for
+  the viewer) and `ase::ui::nospectrum_line` (PURE: the sentence where the viewer would show the
+  session's own noise analysis and no ticked row is a vector of the spectra).
+- CHANGED `ase::ui::auto_plot`: two branches of their own right after the block `if {!$run} { …
+  set pf [ase::ui::plot_picked $key] }` (each asks one of the two procs, says the sentence and
+  returns), and one more word at the end of its call of `ase::ui::plot_unknown_words`.
+- CHANGED `ase::ui::plot_unknown_words`: one more optional last parameter `own`, one `if` before
+  its noise branch and one branch inside it.
+- CHANGED `ase::ui::plot_outputs`: one test before its sentence `could not plot from …: nothing
+  was read` (not said where `ase::ui::nospectrum_line` has just spoken).
+- CHANGED `ase::ui::reload_source` (what Ctrl-R in the viewer is told to read): one block before
+  its `if {$rf eq {}} { return {} }`: where nothing is noted by Results > `Select…`, the
+  analysis is the session's own noise and `ase::ui::nospectrum_line` speaks, it answers nothing,
+  as it does for an operating point.
+
+`src/ase.tcl`
+- CHANGED the registry (`ase::backend::ngspice::analysis_types`): the `noise` entry declares
+  `viewrank 22`; the paragraph over it is rewritten, one sentence about the entries without a
+  rank is brought up to date. `ase::plot_sim_type`, `ase::plot_sim_type_reason` and
+  `ase::saved_viewtype` are NOT changed; their answers for a bench with noise ticked are.
+
+`src/calculator.tcl`
+- ADDED `calc::nz_name` (is this name one the simulator gives a noise vector).
+- CHANGED `calc::uq_say` (a noise vector is not offered the four spellings) and `calc::aq_msg`
+  (one arm, `nzvec`).
+
+`src/startup_quiz_bank.tcl`: one question, `ase-noise-run-plots-spectra`, topic `ASE-L analyses`
+(four questions before it, the cap is six), after item G's `run-key-keyboard-stays`.
+
+No C in this part: the binary is part 1's.
+
+### What is built
+
+**The fail-safe half (first).** Measured first: what a read that names no analysis gives for the
+results file of each analysis without a place, both simulators (`p2b/sim/`, `p2b/rdx_after.txt`):
+
+| ticked alone | first plot of the file | points | what the run's plot did before |
+|---|---|---|---|
+| `tf` | `Transfer Function`, real | 1 | `holds one point`, strip emptied, `unknown token` per row |
+| `pz` | `Pole-Zero Analysis`, complex | 1 | the same |
+| `sens`, DC | `Sensitivity Analysis`, real | 1 | the same |
+| `sens`, AC | `Sensitivity Analysis`, complex | 5 (a sweep) | the rows that name its vectors are drawn |
+| `disto` | `DISTORTION - 3rd harmonic`, complex | 5 (a sweep) | the same: drawn |
+
+So the cure is narrower than "every analysis without a place" (COMMON.md points 18 and 24): the
+sentence is said, and the viewer left, only where the ticked analyses have no place AND the first
+plot of the results file holds one point; a distortion analysis and an AC sensitivity go on as
+before (row `T2147-F3`). `ase::ui::auto_plot` asks `ase::ui::noplace_line` before
+`ase::ui::plot_targets`: nothing is read, no strip is emptied, no row is refused. The sentence
+names the ticked analyses as the Analyses pane does, the results file by its name, and the
+Outputs pane where the registry gives the analysis values a row reads.
+
+**Then the plot.** `noise` declares `viewrank 22`. Everything else was already in the product for
+a noise result brought in by hand (issues 2024, 2067, 1986): the logarithmic X, the lines of a
+phase row and of a row written for another analysis. What this part adds on that road:
+- a net's row and a bare name over THE RUN'S OWN noise result are told what brings them a curve
+  (the last parameter `own` of `ase::ui::plot_unknown_words`); a bare name with its Save unticked
+  was told there that it is a script's value, to be replaced by the row's formula;
+- a formula over a noise vector is told what is so (`calc::uq_say`);
+- **a second fail-safe that the first measurement of the built plot asked for**: with noise in
+  the order, a bench whose rows are nets and that has noise beside the operating point (for the
+  totals) had every row refused and ASE-L's strip emptied, where the run had said `op results
+  have no sweep` and left the viewer alone. `ase::ui::nospectrum_line`: where the viewer would
+  show the session's own noise analysis and no ticked row is a vector of the spectra, the viewer
+  is left as it is and one sentence says so. At the run and at the plot button; and
+  `ase::ui::plot_outputs` does not go on to say `could not plot from …: nothing was read`.
+  Ctrl-R on such a bench is answered as it was before the part (`ase::ui::reload_source` answers
+  nothing, the viewer reloads what it holds): without that, the rank alone had Ctrl-R bring the
+  noise result in over ASE-L's nets, which a press that said `could not reload …; the viewer
+  shows what it showed` had never done.
+
+The sentences, as the product prints them, are in the issue file.
+
+### Join (part 2; for the driver, for part 3 and for the join with P and G)
+
+**Every place I changed in a proc that item P or item G built or changed:**
+- `ase::ui::auto_plot` (P's five hunks and G's `plotfront` lines are untouched; none is inside
+  mine): (1) two `if` blocks right after `set pf [ase::ui::plot_picked $key]` and the `}` that
+  closes `if {!$run} {`, ABOVE the comment `# R208c/R208d:` and the call of
+  `ase::ui::plot_targets`, so above every hunk of P's (the nearest is P's hunk 1, in the branch
+  for no row to draw) and above G's `set plotfront 1`: `set sv2147 {}`, `if {!$run} { catch {set
+  sv2147 [ase::result_view $key]} }`, `if {$sim_t eq {} && $pf eq {} && $sv2147 eq {}} { …
+  [ase::ui::noplace_line $st [ase::last_rawfile $key]] … return }` and `if {$sim_t eq {noise} &&
+  $pf eq {}} { … [ase::ui::nospectrum_line $st $sim_t] … return }`. Both return before `wviewer::open`, before
+  P's `was2140` and before anything is noted: a plot that returns there has changed nothing.
+  (2) the call of `ase::ui::plot_unknown_words` near the end: its last line reads
+  `[dict get $look2023 iq] $sim_t \` and one line follows,
+  `[expr {$sim_t eq [ase::plot_sim_type $st] ? $sim_t : {}}]]`.
+- `ase::ui::plot_outputs` (P's receipt: "not changed"; G changes nothing in it): four lines
+  before `if {$otype ni {op {}}} {` in its last `elseif`, and that test gains `&& $ns2147 eq {}`.
+- `ase::ui::reload_source` (older, issue 1780; neither P's nor G's, but Ctrl-R is part 3's door
+  and its sentences are P's): one block, named in the list at the top of this part.
+- Nothing in `wviewer::undrawn_say`, `ase::ui::reload_undrawn`, `wviewer::attach_raw`,
+  `wviewer::reload`, `wviewer::open`, `ase::ui::auto_plot_idle`, `ase::ui::kbd_back`, nor in any
+  proc of G's second part (`ase::ui::raise_window_entry`, `ase::ui::route_design`,
+  `ase::ui::run_for_current`, `ase::ui::run_for_window`, `ase::ui::run_key_logged`,
+  `ase::ui::do_run`, `notify_window_active`).
+
+**Other shared files:**
+- `tests/run_regression.tcl`: one line in each list, `"headless/test_noise_run_plots_2147"`,
+  after `"headless/test_run_keyboard_stays_2121"` and before `"headless/test_no_untitled_litter"`.
+- `src/startup_quiz_bank.tcl`: one entry after G's `run-key-keyboard-stays`. Its proof quotes
+  `set np2147 [ase::ui::noplace_line $st [ase::last_rawfile $key]]` (a line of mine alone in
+  `ase::ui::auto_plot`) and `tick AC or a transient beside noise and run to plot the row` (mine
+  alone in `ase::ui::plot_unknown_words`).
+- `tests/headless/test_ase_row_other_kind_cause_2067.tcl` (the tenth round's suite): row `P2067-1
+  the plot hands the line the analysis it reads` pinned `[dict get $look2023 iq] $sim_t]`; the
+  pin now reads `[dict get $look2023 iq] $sim_t ` (a blank where the bracket was), with the
+  reason over it. The quiz question that proves on the same call (`… iq] $sim_t`, no bracket)
+  holds as it is.
+- `tests/headless/test_ase_core.tcl`: row `AG14` is turned from `noise` to `pss` (a type the
+  adapter still cannot emit, which is the row's claim), with the reason; row `AG14n` is new (the
+  order). Row D7k, which the look named, drives `pss` and needed nothing.
+- `src/calculator.tcl`: `calc::aq_msg` has one more arm; row AT9 of `test_calc_analysis_tokens`
+  walks every arm with the arguments `vf` and `tran` and wants at most 80 characters: the new arm
+  gives 73.
+
+**For part 3 (issue 2148), measured or read here:**
+- The plot button and Ctrl-R ask `ase::plot_sim_type` as the run does (`ase::ui::auto_plot`,
+  `ase::ui::reload_source`), so on a noise bench they read the last run as noise SINCE THIS PART:
+  the plot button draws the two spectra (rows `T2147-N2 the plot button draws the same …`, and
+  step P of the rehearsal). Part 3 adds the rows and the question of those doors; it does not
+  build them twice.
+- A result saved before, noted `op` (row group `T2147-S`): see the card below.
+- A spectrum row beside AC keeps issue 2067's line, whose cure is Results > `Select…` of a noise
+  result: whether the last run offers one there is part 3's door.
+- `ase::saved_viewtype` now answers `noise` for a result saved from noise beside the operating
+  point or a DC sweep (it asks `ase::plot_sim_type` first).
+- Ctrl-R on a bench with a transfer function alone: `ase::ui::reload_source` answers nothing
+  for a session whose analyses have no place, so the viewer's reload falls back on what it
+  holds; the fail-safe sentence is at the run and at the plot button only (step E3 of the
+  rehearsal says what Ctrl-R did).
+
+### Cards (part 2)
+
+#### CONFIRM 1: where noise stands against a DC sweep and S-parameters
+Built: above a DC sweep, below S-parameters (`viewrank 22`, between `dc` 20 and `sp` 25). The
+card's words are "with noise ticked and neither AC nor a transient": a DC sweep beside noise now
+shows noise (it showed the sweep). S-parameters are read by the viewer as an AC analysis, so I
+left them above. The alternative for the DC sweep: a rank between `op` and `dc` (the look's
+trial put noise "above the operating point" only): the sweep is then shown as before. One number
+in the registry and one row (`AG14n`, `T2147-N1`).
+
+#### CONFIRM 2: the fail-safe sentence is said only where the results file has one point to give
+Measured: a distortion analysis and an AC sensitivity ticked alone are plotted today (the table
+above). The look's wording ("tf, pz, sens, disto always") would have stopped them. Built: the
+sentence where the first plot of the results file holds one point. The alternative: the sentence
+for every analysis without a place, which takes the plot of those two away.
+
+#### CONFIRM 3: the plot button says the same sentence
+The card names the plot of a finished run. The plot button runs the same proc and emptied the
+strip the same way; the branch serves both. The alternative: the run only, with the plot button
+left to empty the strip.
+
+#### OPEN 4: a bench whose rows are nets, with noise beside the operating point: the viewer is left as it is
+Not in the card. Before this part such a run said `op results have no sweep` and left the viewer
+alone. With noise in the order, and nothing more built, every row is refused with its line and
+ASE-L's strip is emptied of the earlier run's curves (the product's rule of a plot whose every
+row is refused). I built the fail-safe reading, because the other one makes a run that worked
+quietly empty a strip: where no ticked row is a vector of the spectra, the viewer is left and
+one sentence says so (`ase::ui::nospectrum_line`; rows `T2147-N4`). The alternative: the rule of
+every other analysis (a line for each row, the strip emptied). Taking it out is the second `if`
+block of `ase::ui::auto_plot`, the proc, four lines of `ase::ui::plot_outputs` and group N4.
+
+#### OPEN 5: a result saved before this issue from noise beside the operating point (noted `op`)
+Rows `T2147-S` (display). The note in `result.meta` is not written again and the total reads as
+before. Selected in Results > `Select…`, the plot button NOW DRAWS that result's two spectra;
+before this part it said `op results have no sweep` (seen on the code before: the row is red
+there for that reason). Why: a noted `op` has never named the analysis to read
+(`ase::ui::auto_plot`: `$nt_ ni {{} op <NULL>}`), the session's own choice does, and that is
+noise now. Nothing is lost and no figure is wrong (the spectra are that result's own). The
+alternative: a new rule that a noted `op` of a saved result is the analysis to read, so that such
+a result goes on saying the op sentence. Not built: it changes what a noted `op` means for every
+saved result.
+
+#### OPEN (the card's three, none built): noise beside AC; a logarithmic Y; a strip for each spectrum in single plot mode
+The card asked for a note and there was none. With AC ticked the run shows AC; the strips are
+linear in Y; in single plot mode the two spectra share one strip.
+
+#### `defect` (older rule, met on this road; LOW; not built): in multi plot mode a refused net's row leaves an empty strip
+The strips of a plot are made before the viewer is asked, one for each row in multi plot mode,
+and a row the viewer then refuses leaves its strip empty (every analysis; older than the
+round). On a noise bench every net's row is refused by the viewer: on `test_ac`, two spectra and
+two nets ticked gave four strips, two empty (rehearsal, step M; the look took its two empty
+strips for an effect of how it switched the mode). The cure would refuse a net's row over a
+noise result before the strips are made, from the result's own list of vectors (a noise result
+holds the saved device currents too): not built, it is in `ase::ui::auto_plot`'s rows, P's
+ground. Limits of issue 2147, Open 7.
+
+#### `defect` (older; for part 3 or a card): a spectrum row beside AC is told a cure that part 3 must check
+`onoise_spectrum` ticked with AC and noise both ticked: `… the row needs a noise result in view
+(select a noise result in Results > Select… and press ~)` (issue 2067). Whether Results >
+`Select…` offers a noise entry for the last run is part 3's door. What works today: untick AC
+and press the plot button.
+
+### What changed that nobody asked for (the code before this part against now)
+
+Every difference a designer can notice that the card's chosen text does not name:
+1. A DC sweep beside noise: the run shows noise, it showed the sweep (CONFIRM 1).
+2. Noise beside the operating point with no spectrum row ticked: the sentence of
+   `ase::ui::nospectrum_line`, where the run said `ase: op results have no sweep — nothing to
+   auto-plot`; the viewer is left in both (OPEN 4).
+3. The plot button on a bench with a transfer function alone says the fail-safe sentence, where
+   it emptied the strip (CONFIRM 3).
+4. Ctrl-R, the plot button, a Direct Plot, the restore of a viewer and the sentence of Results >
+   `Select…` about which gestures reach a result all ask `ase::plot_sim_type`: on a bench with
+   noise ticked (and nothing above it) they now read `noise`. The plot button is measured here
+   (rows, rehearsal), and Ctrl-R on the bench with the spectra ticked (rehearsal, step R); on a
+   bench with no spectrum row ticked Ctrl-R is answered as before (row `T2147-N4 Ctrl-R …`).
+   The others are part 3's doors and are named for it in `### Join`.
+5. A result saved from noise beside the operating point or a DC sweep is noted `noise` from now
+   on (`ase::saved_viewtype`); one saved before keeps its note `op`, and the plot button draws
+   its spectra (OPEN 5).
+6. The Calculator's own doors (Eval, Plot, a measurement over a buffer) say the new sentence for
+   a noise vector too: `calc::uq_say` is theirs as well.
+7. A bare name with its Save unticked over the run's own noise result is told to tick AC or a
+   transient, where it was told to write the row's formula.
+Not changed: the Values (the totals are read with no analysis named, `ase::raw_scalars` and
+`calc::eval_texts … {}`); `ase::optexport_datasets`; what a read that names no analysis returns.
+
+### Rows, and how each was seen red
+
+`tests/headless/test_noise_run_plots_2147.tcl` (new; both lists). RED was seen twice, each on both
+arms, with this copy's suite: on **the code before this part** (this copy's binary with the Tcl
+files of `HEAD` as its share directory, `p2b/src_head`: the commits of part 1, P and G) and on
+**the code before the round** (`/home/analog/g11o`'s binary and Tcl). The two give the same rows
+(`p2b/red_head3.txt`, `p2b/red_before3.txt`, logs `p2b/logs/head3_*`, `before3_*`, the suite as
+it stands at the end; the rows compared name by name, `p2b/logs/rows_*`):
+22 of the 35 rows of the arm without a display and 27 of the 41 rows of the display arm are red
+on each; on this copy all pass (35, 41, and 41 with the action log on).
+
+| group | what it holds | red on both before-codes because |
+|---|---|---|
+| `T2147-F1` | `ase::ui::noplace_line`: the sentence for tf, for tf and pz, for pz; nothing for a sweep, for an analysis with a place, for none ticked, for no file | the proc is not there |
+| `T2147-F2` | a transient plotted, then a run with tf alone: the two curves stay, the sentence once, no `holds one point`, no `unknown token`, no `cannot auto-plot`; the plot button the same; back on the transient the run plots as before | with a display the strip is emptied and the advice is said; without one the sentences alone are red (the model that stands in for the viewer takes every row: `TEST_LESSONS.md`, section 1) |
+| `T2147-F3` | distortion alone: not stopped | NOT red before (the neighbour that must still go through) |
+| `T2147-N1` | the order, and the four analyses that keep no place | noise answered nothing |
+| `T2147-N2` | noise alone: both spectra on one strip, logarithmic X; the lines of the phase row and of the transient row; the total's Value; (display) the viewer shows noise, 61 points; (display) the net's row is told to tick AC or a transient; multi plot mode: a strip each; the plot button | the totals were read: `{op 1}`, an empty strip, `holds one point` |
+| `T2147-N4` | `ase::ui::nospectrum_line`; a bench whose rows are nets with noise beside op: the viewer left, the sentence once, no row refused, the total's Value; the plot button, which does not go on to say `could not plot`; what Ctrl-R is told to read on that bench (nothing, as before) and with a spectrum ticked (the run's file, as noise) | the proc is not there; the run said the op sentence; Ctrl-R was told nothing in both cases |
+| `T2147-N3` | noise beside op with the spectra ticked: drawn; AC beside noise: AC | the op sentence (first row); the AC row is NOT red before |
+| `T2147-C1`, `C2` | the two sentences, pure and on the bench (the Value cell, the plot's line) | the old sentences |
+| `T2147-S` (display) | a result saved before, noted `op`: listed as `op`, Select takes it, the plot button draws its spectra, its total reads as before, `result.meta` is byte for byte what it was | on the before-codes the plot says `op results have no sweep` (the card OPEN 5 is this row) |
+
+The row for a result saved before makes its fixture with the product's own Save and then writes
+`viewtype op` into `result.meta`, which is what the code before wrote for such a run (seen: on
+the before-codes the suite's own replacement finds nothing to replace, the note is `op` already).
+`test_ase_core`: `AG14n` red before (noise answered nothing); `AG14` green before and after.
+
+### The bench in the user's form (part 2)
+
+The user's start line on a scratch copy of the workarea inside a throwaway HOME (a copy of the
+user's settings), 1366x768 under openbox, the simulator the copy of the user's build
+(`/home/analog/gbs15/R9/simbin/ngspice`, `set num_threads=2`), one run at a time. Probe
+`p2b/reh/t2.tcl` (part 1's libraries, read only), log `p2b/reh/logs/t2_after.txt`, pictures
+`p2b/reh/shots/t2_after_*.png`, the run folders `p2b/reh/out/t2_after_*`. Tools > `Launch
+ASE-L`, Session > `Load State`, `ngspice_state1` (op, AC, a transient; rows `out`, `minus`,
+`ph(out)` ticked Plot); the noise analysis through Analyses > `Choose…` as the look made it; the
+rows for the totals and the spectra added through the session's state (Outputs > Add was not
+driven). Every run: Simulation > `Netlist and Run`, `Status: Ready` on green after about 2 s.
+
+| step | ticked | what the run's plot did |
+|---|---|---|
+| A0, D0 | op, AC, transient (D0: and noise) | the transient, as before: `out minus`, X `0 .. 1e-07`; `ph(out)` refused with its line; D0: totals `4.54m`, `42.77u` |
+| B0 | op, noise; no spectrum row | the viewer is left (`out minus`, X `0 .. 1e-07`); the one sentence of `ase::ui::nospectrum_line`; totals `4.54m`, `42.77u` |
+| B | op, noise; `onoise_spectrum`, `inoise_spectrum` ticked, `onoise_total*2` ticked | ONE strip `{onoise_spectrum inoise_spectrum}`, X `0 .. 6` logarithmic, Y `3.5e-08 .. 0.0012` (the look's figures; picture `t2_after_B.png`); one line each for `phout`, `twice`, `out`, `minus` |
+| C | noise alone | the same strip; the same four lines |
+| M | noise alone, multi plot mode | `inoise_spectrum` Y `3.5e-08 .. 1.1e-05`, `onoise_spectrum` Y `3.5e-06 .. 0.0012`, both logarithmic X; two empty strips, one for each net's row the viewer refused (card) |
+| P | the plot button | the same strip and the same lines as the run |
+| R | Ctrl-R in the viewer, then `u`, then `U` | the two spectra again; `u` goes back to the sheet of step M (four strips), `U` comes back; Results > `Select…` lists `test_ac_ase.raw (noise)` |
+| D | AC, noise | AC, as before: `out minus` and `ph(out)`, X `0 .. 12`; the two spectrum rows refused with issue 2067's line |
+| E | a transfer function alone | the viewer is left (the AC strips of D); the one sentence of `ase::ui::noplace_line` with `test_ac_ase.raw`; row `transfer_function` reads `0`, which is what the file holds (0.0; output impedance 17296) |
+| E2 | the plot button | the same sentence, the viewer left |
+| E3 | Ctrl-R in the viewer | `viewer: could not reload test_ac_ase.raw: nothing was read as its ac analysis; the viewer shows what it showed`; the strips stay |
+
+The cures named by the sentences, followed: "tick AC … beside noise and run" is step D (the nets
+are drawn); "tick the AC analysis and run to plot the AC rows" is step D (`ph(out)` is drawn);
+"a row of it alone does" is the rows `ontot` (`4.54m`) and `onoise` (drawn); "a row of the
+Outputs pane that names one of them reads it as its Value" is the row `tfg` of step E. Not
+followed by hand: "tick the transient analysis and run" (the transient row of the suite).
+No autosave file and no change in the tree after the run (`start.sh`'s last line).
+
+### States beside the item that I tried (part 2)
+
+- No display (the `--nogui` arm of every suite below; no `winfo`, `wm`, `focus` or `raise` in a
+  line of mine); the action log on (`--logdir`).
+- Single and multi plot mode; the plot button; Ctrl-R, `u` and `U` in the viewer (rehearsal).
+- Noise beside the operating point, beside AC, beside every analysis of the state; a DC sweep
+  beside noise (the order only, rows `AG14n`, `T2147-N1`); a distortion analysis alone.
+- A result saved before, noted `op` (rows `T2147-S`).
+- NOT tried: a second ASE-L session window on the bench (my sentences go to the Command window
+  alone; no line over a status bar is put up or taken down), a campaign, `Re-run Point`, a block
+  one level down, a read-only sheet, a run directory that cannot be written, the destinations
+  Append, New SubWin and New Win, 1920x1080 (no form or box is added or changed).
+
+### Time and memory (part 2)
+
+No new read of a results file on the plot's road but one: `ase::cap_raw_plots` (it steps over
+the numbers, it does not load them) in `ase::ui::noplace_line`, and only where no analysis with
+a place is ticked. `ase::ui::nospectrum_line` walks the output rows once. The runs of the bench
+took 1.8 to 2.4 s from the entry to `Status: Ready` (the first, with the transient, 2.4 s; the
+noise runs 1.8 to 2.1 s); part 1's log of the same bench has 1.8 to 2.0 s for its noise runs.
+Not measured on a large design: nothing of the plot's own work changed.
+
+### The search of COMMON.md point 76
+
+`/usr/bin/grep -rln` under `doc/claude/issues` for `viewrank`, `no-viewer-mapping`, `noise
+spectr`, `onoise_spectrum`, `nothing to auto-plot`, `has no sweep`: issues 1242, 1410, 1426,
+1427, 1428, 1432, 1452, 1724, 2023, 2024, 2067, 2073, 2146. Among the issues that hold `THE
+RULING IS STILL THE USER'S` or `for me`: 0836, 0807, 0860, 0636 (the operating-point annotation
+and its gate, not this subject) and 2146 (issue 0299's card). `tests/headless/owed.sh show` and the `rule` entries
+read (read only): `1657` and `issue_1657_cure_not_taken` (what a read that names NO analysis
+stores for a file of noise totals: not touched, no read that names no analysis is changed, and
+the fail-safe makes one fewer of them); `2024` (the logarithmic X: the ninth round's sentences);
+`1430`, `1432` (labels and sentences of the analyses' forms); `0299` (a results file cut in its
+data: nothing built). None covers which analysis a run plots, the question the user answered
+with `plot`; the three notes the card asked for (noise beside AC, a logarithmic Y, a strip each)
+are not built.
+
+### What I ran in this part, with the verdict lines
+
+Every start behind `ok_to_run.sh`, niced, one process tree at a time, each suite under the
+launcher's timeout (`p2b/suites.sh`; logs `p2b/logs/<tag>_<arm>_<suite>.log`). The guard waited
+420 s, four waits (`p2b/logs/guard_*.txt`), in all (load at or over 14).
+
+- **The new suite**, on this copy: `--nogui` 35 checks, the display 41, `--logdir` 41, all pass
+  (`p2b/fin1.txt`). Its `skip:` lines without a display: `T2147-N2 (display)` and `T2147-S`; both
+  run, and pass, on the display arm and with the action log on.
+- **Red first**, the suite as it stands at the end: `p2b/red_head3.txt` (the code before this
+  part) and `p2b/red_before3.txt` (the code before the round): `RESULT: 22 FAILED (13 passed)`
+  without a display and `RESULT: 27 FAILED (14 passed)` with one, on each, the same rows on
+  both. Two earlier red runs of the suite while it grew (17 of 28 and 22 of 34; then 21 of 34
+  and 26 of 40) are `p2b/red_head*.txt`, `p2b/red_before*.txt`.
+- **A probe of the Calculator's sentence** (`p2b/ymax.tcl`, `p2b/ymax_out.txt`, no display):
+  `ymax(onoise_spectrum)`, `onoise_total*2`, `onoise_spectrum*2` and `value(onoise_spectrum, 1k)`
+  asked with no analysis named each answer `Cannot evaluate: no formula reads a noise vector
+  (<name>); a row of it alone does`; the same measurement asked with noise named: finding F7.
+- **The small simulations** (`p2b/sim/run.sh`, `tf`, `pz`, `sens` AC and DC, `disto`; the user's
+  build and stock ngspice 45.2): the same first plot and point count on both (the table above).
+- **The bench in the user's form**: one run of `p2b/reh/t2.tcl` on this copy (the table above).
+- **The last pass** on the code as it stands (`p2b/fin2.txt`, `p2b/fin1.txt`):
+  **every run passes.** First the suites found by grep, each on the arms it is registered on:
+  45 runs of 30 suites (`p2b/fin2.txt`). Its first ten runs (`test_ase_core`,
+  `test_ase_optier_0963`, `test_ase_outputs_eval`, `test_ase_persist` on two arms,
+  `test_ase_plot`, `test_ase_plot_difference_1727` on two, `test_ase_plot_outputs` on two) ended
+  before my last edit of `src/ase_window.tcl` (the block of `ase::ui::reload_source`), so they
+  were run again on the code as it stands (`p2b/fin3.txt`): the same check counts, all pass.
+  Then the family, the fences and the suites of P and G on the three arms: 73 runs of 27 suites
+  (`p2b/fin1.txt`, `FIN-END 05:23:03`), all after that edit. Nothing was changed in `src/` or
+  `tests/` after 05:05:50 (`ls -l`); the papers alone were.
+
+  | suite | `--nogui` | display | `--logdir` |
+  |---|---|---|---|
+  | `test_noise_run_plots_2147` (new) | 35 | 41 | 41 |
+  | `test_wave_noise_log_x_2024` | 11 | 26 | 26 |
+  | `test_wave_one_point_said_2065` | 3 | 8 | 8 |
+  | `test_ase_row_other_kind_cause_2067` | 8 | 15 | 15 |
+  | `test_ase_plot_row_cure_2023` | 12 | 32 | 32 |
+  | `test_wave_other_doors_no_curve_2064` | 6 | 50 | 50 |
+  | `test_unit_own_strip_2071` | 31 | 43 | 43 |
+  | `test_phase_own_strip_2022` | 24 | 45 | 45 |
+  | `test_ase_saved_results_1705` | 79 | 92 | 92 |
+  | `test_wave_follow_at_reload_1987` | 5 | 36 | 36 |
+  | `test_reload_row_with_no_curve_2021` | 19 | 63 | 63 |
+  | `test_ase_trnoise_1466` | 91 | (not registered) | (not registered) |
+  | `test_ase_trnoise_gui_1467` | 19 | 65 | 65 |
+  | `test_wave_expr_reattach_1734` | 35 | 76 | 76 |
+  | `test_issue_stamp`, `test_home_isolation`, `test_registered_banner_1626` | 102, 123, 10 | | |
+  | `test_startup_quiz` | 581 | 666 | 666 |
+  | `test_wave_grid` | 520 | 774 | 774 |
+  | `test_no_untitled_litter` | 21 | 21 | 21 |
+  | `test_ase_simchoice_1395` | 31 | 31 | 31 |
+  | `test_plot_no_row_cells_2137` (P) | 8 | 22 | 22 |
+  | `test_reload_selected_gone_2139` (P) | 14 | 38 | 38 |
+  | `test_replace_plot_step_2140` (P) | 6 | 16 | 16 |
+  | `test_tab_back_rows_rule_2138` (P) | 2 | 20 | 20 |
+  | `test_run_keyboard_stays_2121` (G) | 3 | 30 | 30 |
+  | `test_raw_noise_read_2146` (part 1) | 163 | 168 | 168 |
+
+  The 30 suites found by grep (`p2b/fin2.txt`, `--nogui` then the display where registered):
+  `test_ase_core` 697; `test_ase_optier_0963` 111; `test_ase_outputs_eval` 73; `test_ase_persist`
+  64, 172; `test_ase_plot` (display) 161; `test_ase_plot_difference_1727` 53, 209;
+  `test_ase_plot_outputs` 131, 295; `test_ase_replace_keeps_1765` 78, 274; `test_ase_sp_1452` 73;
+  `test_phase_rows_plot_1986` 189, 189; `test_pin_marker_1724` 81, 151; `test_wave_ac_axes` 54,
+  67; `test_wave_empty_strip_and_undo_1945` 29, 70; `test_wave_modes` 212, 489;
+  `test_wave_overlay_latest_1780` 167, 801; `test_wave_reload_1766` 8, 43;
+  `test_calc_analysis_tokens` 107, 112; `test_calc_eval_text` 109; `test_calc_pick` (display)
+  177; `test_calc_event_verbs_1760` 55; `test_calc_strobe_1787` 102;
+  `test_wave_undo_row_rule_2086` 4, 51; `test_raw_ascii_point_bounds` 511;
+  `test_ase_effective_1442` 102; `test_ase_meas_1443` 117; `test_ase_number_readers_1941` 37, 59;
+  `test_ase_optsheet_1441` 72, 105; `test_ase_preflight` 381; `test_ase_probe_deck_1724` 230;
+  `test_ase_simcaps_0948` 211.
+
+  The `skip:` lines of each run are counted in the result files (`skip-lines=`); the new
+  suite's two are named above. No run timed out; no run was stopped by me.
+- **Simulators.** No row of the new suite starts a simulator (the run is the row library's
+  stand-in; its fixtures are files stock ngspice 45.2 wrote). The small decks ran on both
+  simulators, the bench in the user's form on the copy of the user's build.
+- After the last change of a paper (05:33): `tclsh tests/headless/issue_stamp.tcl` prints
+  `ISSUE-STAMP: ok (0 problems)`; `/home/analog/gbs15/R11/check_lists.tcl` prints `hcases: 398
+  entries, last=headless/test_no_untitled_litter, dups=0`, `dcases: 354 entries,
+  last=headless/test_no_untitled_litter, dups=0`, `quiz: complete=1 questions=384 dups=`;
+  `git status --short` has 15 lines; `HEAD` is `8fb040f4f`, as it was handed to me.
+
+Suites found by grep for the procs I changed and the sentences I reworded (COMMON.md point 68),
+beyond the brief's family: `test_ase_core` (rows `AG14`, `AG14n`), `test_ase_optier_0963`,
+`test_ase_outputs_eval`, `test_ase_persist`, `test_ase_plot`, `test_ase_plot_difference_1727`,
+`test_ase_plot_outputs`, `test_ase_replace_keeps_1765`, `test_ase_sp_1452`,
+`test_phase_rows_plot_1986`, `test_pin_marker_1724`, `test_wave_ac_axes`,
+`test_wave_empty_strip_and_undo_1945`, `test_wave_modes`, `test_wave_overlay_latest_1780`,
+`test_wave_reload_1766`, `test_wave_undo_row_rule_2086` (they ask `ase::plot_sim_type` or hold a
+sentence of the plot); `test_calc_analysis_tokens`, `test_calc_eval_text`, `test_calc_pick`,
+`test_calc_event_verbs_1760`, `test_calc_strobe_1787` (`calc::uq_say`, `calc::aq_msg`); the
+suites that tick a noise analysis (`test_ase_effective_1442`, `test_ase_meas_1443`,
+`test_ase_number_readers_1941`, `test_ase_optsheet_1441`, `test_ase_preflight`,
+`test_ase_probe_deck_1724`, `test_ase_simcaps_0948`); P's and G's suites
+(`test_plot_no_row_cells_2137`, `test_reload_selected_gone_2139`,
+`test_replace_plot_step_2140`, `test_tab_back_rows_rule_2138`, `test_run_keyboard_stays_2121`);
+part 1's (`test_raw_noise_read_2146`, `test_raw_ascii_point_bounds`).
+
+A first pass of the family and the fences ran while the part was still being built
+(`p2b/run1.txt`): it showed two reds made by this part, both repaired before the last pass: the
+text pin of `test_ase_row_other_kind_cause_2067` (turned, `### Join`) and row A9 of
+`test_startup_quiz` (my question's explanation was 533 characters, the budget is 420; it is 382).
+
+### Not run
+
+The whole regression (the driver's). The bench on the code before the round in the user's form
+for THIS part's steps (part 1's and the look's logs hold "today" for noise; the two fail-safes'
+"today" was seen through the suite's red rows on both before-codes, not on the bench). Stock
+ngspice through ASE-L's window. 1920x1080.
+
+### Files of this part (`git status --short`: 15 lines)
+
+```
+ M doc/claude/TEST_LESSONS.md                      two lessons (a pin on the end of a call; "left as it is" needs the real viewer)
+ M doc/claude/issues/2024-…-logarithmic-x.md       its fourth Limit and Open 6 brought to the last state
+ M doc/claude/left_1915_batch/receipts/R11-T-fix.md  this section
+ M doc/claude/specs/ase_l.md                       one paragraph: which analysis a finished run plots
+ M src/ase.tcl
+ M src/ase_window.tcl
+ M src/calculator.tcl
+ M src/startup_quiz_bank.tcl
+ M tests/headless/test_ase_core.tcl
+ M tests/headless/test_ase_row_other_kind_cause_2067.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2147-a-noise-run-of-ase-l-plots-its-spectra-….md
+?? tests/headless/data/disto_stock_ngspice_2147.raw   619 bytes, stock ngspice 45.2, a generic RC deck with a diode
+?? tests/headless/data/tf_stock_ngspice_2147.raw      340 bytes, the same deck
+?? tests/headless/test_noise_run_plots_2147.tcl
+```
+Nothing outside this copy and `/home/analog/gbs15/R11/T/p2b/` was written. No commit, no stash,
+no schematic of the tree saved (the rehearsal works on a scratch copy of the workarea inside its
+throwaway HOME, removed at its end). Issue numbers: 2147 used; 2148 is part 3's.
+
+### Gaps I know of (part 2)
+
+- The two fail-safes' "today" was seen through the suite on both before-codes, not on the bench
+  in the user's form.
+- No row drives the first sentence's exception at the plot button (a saved result in view on a
+  bench with a transfer function alone): three lines of `ase::ui::auto_plot`, read, not driven.
+- A second session window, a campaign, `Re-run Point`, the destinations other than Replace, a
+  block one level down: not tried (the brief leaves the campaign and the limits to part 3).
+- The per-device contributor table: its vectors are taken for vectors of the spectra by the name
+  rule of `ase::ui::nospectrum_line` (`onoise.<device>`); what the simulator names them was read
+  in the code's own comments (`ase::ui::plot_unknown_words`), not measured.
+- Stock ngspice was run on the small decks and wrote the suite's fixtures; the bench in ASE-L's
+  window was run with the user's build only.
+- The session log: the suite passes with the action log on; a replay of a logged noise run in a
+  fresh xschem (COMMON.md point 61) was not made. This part logs nothing new: the sentences go
+  through `ase::echo`, the plot of a finished run is not a logged action, and the plot button's
+  logged line is the one it had.
+
+### Findings (part 2)
+
+#### F4 LOW (older rule on this road): an empty strip for each refused net's row in multi plot mode
+The card above. Rehearsal step M.
+
+#### F5 LOW (older, beside the item): the Value cell of a phase row on a bench with no AC result
+`ph(out)` on the noise bench reads `Cannot evaluate: unknown token 'ph(out)' (not an
+operator/function, number or raw variable).` in its Value cell (rehearsal, steps B0 to M; the
+plot's own line for the row is the fitting one). The Calculator's sentence for a phase column
+the result lacks; not on the plot's road, not changed.
+
+#### F6 LOW (older, beside the item): two sentences of the run's report on a noise-alone run
+`ase: result -- the results file holds no single-point value for out, minus, onoise_spectrum,
+inoise_spectrum, so those rows have no value: a multi-point vector is not a scalar, and a run
+that computed nothing writes only the constants plot.` is said at every noise run for the
+spectrum rows, which are waveforms and are drawn (rehearsal, steps B to M). Older than the
+round; the run's report, not the plot. Named for part 3's papers.
+
+#### F7 LOW (older, beside the item): a measurement of a noise spectrum asked with noise named
+`calc::eval_text {ymax(onoise_spectrum)} <file> noise` answers `Cannot measure: that result has
+no sweep for ymax to read an X on (sim_type noise).` (`p2b/ymax_out.txt`). The spectrum has a
+sweep (61 points over the frequency); the sentence is the Calculator's declared limit for noise.
+No row of ASE-L takes this road (a row is evaluated with no analysis named and is told this
+part's sentence: the first six lines of `p2b/ymax_out.txt`); a script does. On the same road
+of a script `onoise_spectrum*2` with noise named IS evaluated (`ok 1 kind wave … points 61`),
+so this part's sentence `no formula reads a noise vector` is true of a row and of the
+Calculator's own Eval, Plot and measurement (which refuse a name with no analysis token, and
+noise has none), and not of a script that names noise; and `onoise_total` with noise named is
+`unknown token` (the totals are the file's other plot). Not changed; a limit of issue 2147's
+file. A card if formulas or measurements over noise spectra are wanted.
+
+### What the driver must decide (part 2)
+
+- OPEN 4 (the viewer left where no ticked row names a spectrum) and OPEN 5 (a result saved
+  before, noted `op`, now draws its spectra): two things the card does not say; each is built
+  the way that loses nothing, with the way out named.
+- CONFIRM 1 (noise above a DC sweep), CONFIRM 2 (the sentence only where the file has one point
+  to give), CONFIRM 3 (the plot button says it too).
+- The empty strips of multi plot mode: a card, or a pass in `ase::ui::auto_plot`'s rows.
+- F7 (a measurement over a noise spectrum asked by a script with noise named is told `no sweep`):
+  a card if formulas or measurements over noise spectra are wanted; nothing built.
+- Part 3 starts from this copy; `### Join` says what this part already gives its doors.
+
+### Repair pass 1 (part 2)
+
+WHERE THIS SECTION AND THE TEXT OF PART 2 ABOVE DIFFER, THIS SECTION HOLDS. Superseded above:
+`ase::ui::nospectrum_line` (gone), the cards CONFIRM 1 and OPEN 4 and 5, points 1 and 2 of "What
+changed that nobody asked for", the sentences quoted for the first fail-safe and for a formula
+over a noise vector, the suite's counts.
+
+Rulings `/home/analog/gbs15/R11/rulings11_T2.md` (R1 to R8) on the second reading
+`/home/analog/gbs15/driver/verify11_T2.md`. Clock: started 06:40 on 10 December 2026 (`date`),
+the last suite run ended 07:28 and this section was closed at 07:28 (`date`), the guard's waits (7 minutes) not counted; the limit was 75 minutes. In this copy on top of `8fb040f4f`, nothing committed. Probes
+and logs: `/home/analog/gbs15/R11/T/p2b/` (`r1*.txt`, `red_pass0.txt`, `logs/r1_*`, `logs/pass0_*`,
+`reh/t3.tcl`, `reh/logs/t3_after.txt`, `reh/shots/t3_after_*.png`). "The build before this pass"
+below is this copy's binary with the Tcl files as they stood when the pass began
+(`p2b/src_pass0`, a snapshot taken before the first edit) under this copy's suites.
+
+#### Procs changed or added in this pass (full names)
+
+`src/ase_window.tcl`
+- ADDED `ase::ui::plot_shown` (THE ONE RULE, R1), `ase::ui::noise_absent_words` (PURE: the line
+  of a noise name the result does not hold, F2), `ase::ui::plot_why` (the short form over the
+  session's status bar, R3).
+- REMOVED `ase::ui::nospectrum_line`: its sentence is the `stop` answer of `ase::ui::plot_shown`.
+- CHANGED `ase::ui::noplace_line` (its sentence, R5), `ase::ui::auto_plot`,
+  `ase::ui::plot_outputs`, `ase::ui::reload_source`, `ase::ui::plot_unknown_words` (the places
+  are in `#### Join` below).
+
+`src/calculator.tcl`: CHANGED `calc::uq_say` (R2, F8) and `calc::aq_msg` (the arm `nzvec` of
+this part is gone: the sentences are made in `calc::uq_say`).
+`src/startup_quiz_bank.tcl`: the explanation of this part's question, to the rule (392
+characters). No C. `src/ase.tcl` is not touched by this pass (the registry's rank stays 22).
+
+#### R1: THE RULE is built, not the floor
+
+**One rule, asked of the results file, in one proc: `ase::ui::plot_shown {st sim_t raw}`.** It
+answers `{type lines stop below}`. Where `sim_t` is the session's own noise analysis
+(`ase::plot_sim_type` says noise): `type` is `noise` if a row ticked Plot names a vector that a
+plot of MORE THAN ONE POINT in the file `raw` holds (`ase::cap_raw_plots`, which steps over the
+numbers); else `type` is the highest analysis ticked BELOW noise, which is `ase::plot_sim_type`
+asked of the same state without its noise analyses (so the answer is the one of before this
+part: `dc`, `op` or nothing). `stop` is the second fail-safe's sentence, only where nothing is
+below and a row is ticked. `lines` is one line for each ticked row that names a noise vector the
+file does not hold, where no plot follows that gives the row a line of its own (not beside a DC
+sweep). For any other `sim_t` the answer is `sim_t` itself.
+
+Who asks it:
+- `ase::ui::auto_plot` (the run's plot and the plot button): where it would read the session's
+  own noise analysis and no file is picked by path.
+- `ase::ui::plot_outputs` (the plot button's own sentences `could not plot …` and `no row is
+  ticked`): the type it reasons with.
+- `ase::ui::reload_source` (what Ctrl-R is told to read), with the file it is about to answer,
+  also for a result that Results > `Select…` noted (F3).
+
+- `ase::ui::plot_targets` (the rows of a plot and their refusals) is HANDED the answer by those
+  two, through a new last parameter `own`; asked by anyone else it answers as before.
+
+`ase::plot_sim_type`'s other callers, one by one, are AS THEY WERE (none follows the rule):
+`ase::ui::dp_finish` (Direct Plot), `ase::ui::rsel_kept_how` (the sentence of Results >
+`Select…` about which gestures reach a result), `ase::ui::viewer_restore` (a viewer restored at
+Load State), `ase::ui::reload_refuse` and
+`ase::ui::reload_nocurve_why` (P's; they compare the session's own choice with the analysis a
+reload read), `ase::saved_viewtype` (what a save notes: a result saved from a DC sweep beside
+noise is noted `noise`; its plot button and Ctrl-R ask the rule) and `ase::ui::noplace_line`.
+Those are part 3's doors or P's ground; each is in part 3's list.
+[UNTRUE as the closing reader measured: the plot button and Ctrl-R of a selected result read
+its note, so such a result drew nothing; and a Direct Plot beside a DC sweep drew nothing.
+Repaired and said again in `### Repair pass 2 (part 2)`, M1 and M2.]
+
+The stop rule ("more than about 40 lines of Tcl, or a suite of P's, G's or the noise family red
+because of it"): `ase::ui::plot_shown` is 31 lines of code; with its three callers the rule adds
+about 50 lines and takes 29 away (`ase::ui::nospectrum_line` and the three places that asked
+it). No suite of P's, G's or the noise family is red because of it (below). It is at the edge
+of "about 40"; I built it because every suite stayed green, and the floor stays one number in
+the registry if the driver prefers it (CONFIRM 1 below names it).
+
+The four states, each with rows that read the strips and the lines at the user's next action
+(the undo steps too in the DC state, against the steps of the sweep's own run; in the other
+three the row compares the whole strip list with the one of before the press), and each RED on
+the build before this pass:
+
+| state (the reader's row) | before the round | the build before this pass | now | rows |
+|---|---|---|---|---|
+| F1 a DC sweep and noise, the bench's net rows (`DCN0`, `DCN0p`, `ODN0`) | the sweep drawn | nothing drawn, the second fail-safe's sentence | the sweep drawn at the run and at the plot button, the undo steps of a sweep's run, Ctrl-R told to read the file as `dc` | `T2147-D A DC SWEEP BESIDE NOISE …`, `T2147-D the plot button draws the sweep too …`, `T2147-D (display) the viewer shows the DC sweep, its 11 points` |
+| F1 the same with a spectrum's row ticked (`DCN`) | the sweep | the spectrum, and the nets told `tick AC or a transient beside noise …` | the spectrum on a logarithmic X; a net's row told `… the DC sweep ticked beside noise draws the row when no row that names a noise spectrum is ticked Plot (untick the Plot of those rows and run), or untick this row's Plot`; followed, the sweep is back | `T2147-D (display) WITH A SPECTRUM'S ROW TICKED TOO …`, `T2147-D the way back followed …`, `T2147-C1 PURE (F1)` |
+| F2 a ticked contributor the file does not hold, op and noise (`CT0`) | `op results have no sweep`, the viewer left | the strip emptied, `write the row's formula instead` | `op results have no sweep`, the viewer left, and ONE line for that row that names the contributor table; the plot button the same | `T2147-N4 (F2) A TICKED CONTRIBUTOR …`, `T2147-N4 (F2) the plot button the same`, `T2147-N4 PURE (F2)` |
+| F3 a result saved before whose file holds the totals and no spectra (`b_tot`) | `op results have no sweep`, the viewer left | `holds one point`, the strip emptied, `write the row's formula` | `op results have no sweep`, the viewer left; Ctrl-R is told nothing to read | `T2147-S (F3) …` (display), `T2147-N4 Ctrl-R on that bench …`, `T2147-N1 THE ONE RULE …` |
+
+And noise beside the operating point with the bench's net rows (the reader's `B0`, the first
+build's OPEN 4): the operating point's old sentence and the viewer left, as before the round
+(`T2147-N4 NOISE BESIDE THE OPERATING POINT …`); the second fail-safe's sentence stands only
+where nothing is ticked below noise (`T2147-N4 NOISE ALONE AND NO SPECTRUM ROW …`).
+`T2147-N1` now pins the registry's order AND the rule's eleven answers; `AG14n` of
+`test_ase_core` pins the registry's order and says in its name where the rule is
+(`ase::plot_sim_type` itself is unchanged, so its assertion did not move).
+
+F2's line, as the product prints it (`ase::ui::noise_absent_words`; said by
+`ase::ui::plot_shown` where the viewer is left or the operating point's sentence follows, and by
+`ase::ui::plot_unknown_words` where the run's own noise result is shown):
+- a device's share: `ase: not plotted: 'dev0' (onoise.m.xm1.msky130_fd_pr__nfet_01v8_lvt):
+  '<name>' is not in this noise result: a device's share of the noise is written when
+  'Per-device contributor table' is ticked (under Advanced, in the noise analysis of Analyses >
+  Choose…): tick it and run, or untick the row's Plot`. The label is the registry's
+  (`src/ase.tcl`, the field `contributors` of the noise entry, `advanced 1`). Proven by
+  following it on the bench (rehearsal, steps CT0 and CT1): with the table off the row gets
+  this line and the viewer is left; with the table on (set through the state, the form's box
+  was not clicked) the next run draws the row, X `0 .. 6` logarithmic, Y `2.3e-06 .. 0.00085`
+  (the reader's row `C2` drew the same contributor).
+- another noise name: `'inoise' is not in this noise result, which holds no vector of that name
+  (its spectra are onoise_spectrum and inoise_spectrum): check the name in the row, or untick
+  its Plot`; a spectrum's own name over a file without spectra: `'onoise_spectrum' is not in
+  this result, whose file holds no noise spectra: a run of the noise analysis writes them; or
+  untick the row's Plot`; a total ticked Plot: `'onoise_total' names a total of the noise
+  analysis, one number and no curve: a total reads as the Value of its row; untick its Plot`.
+- NOT changed, and said so in the issue's Limits: over a noise result PICKED BY HAND (and a
+  saved one) a noise name the result lacks keeps `… names no vector of the results … write the
+  row's formula instead`. My first cut of this pass changed it there too and row `P2067-1 THE
+  NEIGHBOURS KEEP THEIR SENTENCES` of `test_ase_row_other_kind_cause_2067` went red on all three
+  arms; I took the change back to the run's own result instead of turning the neighbour's row.
+  A card below.
+
+#### R2 and F8: `calc::uq_say`, the forms word for word
+
+By what the results file holds (`calc::raw_analyses`):
+1. a TOTAL, on every bench: `Cannot evaluate: no formula reads a noise vector (onoise_total); a
+   row of it alone reads it as its Value`
+2. a SPECTRUM where the file holds neither a transient nor an AC analysis (the run shows noise
+   once a row of the spectrum alone is ticked: noise alone, beside the operating point, beside a
+   DC sweep): `Cannot evaluate: no formula reads a noise vector (onoise_spectrum); a row of it
+   alone draws it`
+3. a SPECTRUM where the file holds a transient, else an AC analysis (S-parameters are read as
+   AC by `calc::analysis_of_plot`): `Cannot evaluate: no formula reads a noise vector
+   (onoise_spectrum), and a row of it alone is not drawn while the run shows the AC analysis:
+   it is drawn where noise is ticked with neither AC, a transient nor S-parameters beside it`
+   (`the transient analysis` for a transient)
+4. F8, a formula over a NET on a result that holds noise and no analysis a token names:
+   `Cannot evaluate: out names no analysis, and this result holds noise alone: tick AC or a
+   transient beside noise, run, and write vf(out) or vt(out)` (`if(v1) or it(v1)` for a
+   current). Eight lines of code. Beside an operating point the spelling it holds is offered as
+   before (`write vdc(out)`).
+`Cannot plot:` and `Cannot measure:` take the place of `Cannot evaluate:` at the Calculator's
+Plot and at a measurement. Rows `T2147-C1 PURE (R2)`, `T2147-C1 PURE (F8)`, `T2147-C1 PURE: a
+formula over a noise result's own vector …`, `T2147-C2 THE VALUE CELL …`, `T2147-C2 (R2) …`.
+Followed on the bench: rehearsal steps R6c (AC and noise: form 3 in the
+Command window and in the cell of `onoise_spectrum*2`, and the row `onoise_spectrum` alone IS
+refused there, with issue 2067's kept sentence), R6 (noise alone: form 2, and the row
+`onoise_spectrum` alone is drawn; form 4 for `out*2`), R6d (a DC sweep beside noise, the
+spectrum's row ticked: form 2, the row drawn; `out*2` is offered `write vs(out)`, which that
+file holds), and form 1 in the cell of `onoise_total*2` on all three, beside `ontot` `4.54m`.
+These are longer than the 80 characters row AT9 of `test_calc_analysis_tokens` holds the arms
+of `calc::aq_msg` to; they are made in `calc::uq_say` and are no arms of it (the arm `nzvec`
+is gone). Not seen in the Calculator's own status line: a Limits line.
+
+#### R3: BUILT, through `ase::ui::status_why`
+
+`ase::ui::plot_why {key {text {}}}` puts the short form over the session window's status bar
+with `ase::ui::status_why` (the proc the reasons of a refused door use) and remembers its own
+text. It is NOT put up over another reason that is up (so no line of item J's is replaced, and
+`ase::ui::line_back`, `ase::ui::left_above_said`, `ase::ui::home_words_down` are not touched or
+called); nothing comes to the front and the keyboard is not moved (no `raise`, `focus` or
+`ase::ui::status_front`); it goes at the next status change (`ase::ui::set_status` takes every
+such line down: the next run) and at the next plot (`ase::ui::auto_plot` calls
+`ase::ui::plot_why $key` first, which takes down only a line that is still its own).
+- first fail-safe: `ASE-L: nothing is plotted, the ticked analyses have no waveform for the
+  viewer; see the Command window`
+- second fail-safe: `ASE-L: nothing is plotted, no row ticked Plot names a noise spectrum of
+  the result; see the Command window`
+- NOT for the operating point's old sentence: it is said at another place of
+  `ase::ui::auto_plot` and every bench with an operating point alone would gain the line; one
+  more call if the driver wants it.
+Rows (display): `T2147-F2 (R3) THE SHORT FORM IS ON THE SESSION WINDOW …`, `T2147-F2 (R3) …and
+the line is gone after the next run that plots`, `T2147-N4 NOISE ALONE AND NO SPECTRUM ROW …`,
+`T2147-N4 the plot button the same …`, `T2147-N4 the sentence followed …`. On the bench at 1366x768 in the user's form (rehearsal, steps N0, N0p, N1, TF, TFp; picture
+`p2b/reh/shots/t3_after_N0.png`): after the run with noise alone and the bench's own rows the
+line is over the ASE-L window's status bar and stays at the plot button; after the next run that
+plots (N1) it is gone; the window in front is the Waveforms window before and after (`in front:
+.x1` in each step: nothing was raised). SEEN IN THE PICTURE, and a limit of it: with the user's
+window places the Waveforms window covers the left part of the ASE-L window, so the line's end
+is what is in view (`…es a noise spectrum of the result; see the Command window`), like the
+status bar under it; the Command window is not in view at all.
+
+#### R4 (papers), R5, R6
+
+- R4: three Limits lines in issue 2147 (F5 the strip on screen is the earlier run's; F7 two
+  noise analyses drawn as two data sets, for part 3's list; F11 the run's report). F11 is NOT
+  one condition: `missing_note` (`src/ase.tcl`) is written when the Values are read, before the
+  plot is made, and has neither the ticked rows' plot outcome nor the rule to ask. F12: nothing.
+- R5: `ase::ui::noplace_line` says `ase: nothing is plotted and the Waveform Viewer is left as
+  it is: the tf analysis has no waveform for it; its numbers are in the results file
+  test_ac_ase.raw of the run directory (plot 'Transfer Function')`: the file, its plots by the
+  names the file gives them, nothing about rows. Measured with the user's build (rehearsal, step TF: the sentence
+  as quoted, `transfer_function` reads `0`, `output_impedance_at_v(out)` reads `Cannot evaluate:
+  the results file holds no analysis`); a DC sensitivity's sentence has no clause about rows
+  either now; on stock ngspice the tf fixture of the suite is stock's own file. A DC sensitivity
+  was not run again in this pass (the reader ran it: the first build's sentence had no clause
+  there). pz cannot be run under the user's
+  `option klu` (the reader's F12): its sentence was seen on the suite's fixture only. The older
+  cell (`output_impedance_at_v(out)` reads `Cannot evaluate: the results file holds no
+  analysis`) is a defect card below.
+- R6: THE TWO KEPT SENTENCES ARE UNTOUCHED. Row `T2147-C1 PURE (R6)` compares each, word for
+  word, in the states it was said in (a net's row over a noise result picked by hand; a noise
+  vector's row over an AC result and over a DC sweep); the row is GREEN on the build before
+  this pass and on the code before the round's Tcl would be too (the strings are the tenth
+  round's), and the rows of `test_ase_row_other_kind_cause_2067` that pin them pass unturned.
+  [WRONG about the code before the round: there the row is RED for the count of arguments,
+  as the closing reader measured; see `### Repair pass 2 (part 2)`, M6.]
+  The new wording is in two strings of its own in `ase::ui::plot_unknown_words`, reached only
+  with the last parameter `own` (the run's own noise result). Issue 2067's file has one dated
+  line that points at issue 2147's Open 8. Card CONFIRM 6 below.
+
+#### Join (repair pass 1; every place changed in a proc of P or G)
+
+- `ase::ui::auto_plot` (P's five hunks and G's `plotfront` lines untouched; all of mine stand
+  above the comment `# R208c/R208d:` and the call of `ase::ui::plot_targets`, as before):
+  (1) one new line `catch {ase::ui::plot_why $key}` right before `set sv2147 {}`; (2) in the
+  first fail-safe's block one new line `catch {ase::ui::plot_why $key {…}}` before its
+  `return`; (3) the second block is rewritten: `set below2147 {}`, then `if {$sim_t eq {noise}
+  && $pf eq {}} { … [ase::ui::plot_shown $st $sim_t [ase::last_rawfile $key]] … }`, which sets
+  `sim_t` to the rule's answer, says the rule's lines, and where the rule answers a `stop`
+  says it, calls `ase::ui::plot_why` and returns before `wviewer::open`; (4) the last line of
+  the call of `ase::ui::plot_unknown_words` reads `[expr {$sim_t eq [ase::plot_sim_type $st] ?
+  [list $sim_t $below2147] : {}}]]` (it read `? $sim_t : {}`). The pin of row `P2067-1 the plot
+  hands the line the analysis it reads` is the line above it and holds.
+- `ase::ui::plot_outputs` (P: "not changed"): after `set sim_t [ase::plot_sim_type …]` three
+  lines (`if {$pf eq {}} { catch {set sim_t [lindex [ase::ui::plot_shown …] 0]} }`); in its last
+  `elseif` the four lines of this part's first build are one `catch {set otype [lindex
+  [ase::ui::plot_shown … $otype …] 0]}` and the test is `if {$otype ni {op {}}} {` again, as P
+  left it.
+- `ase::ui::reload_source` (older; Ctrl-R is part 3's door and its sentences are P's): this
+  part's block is `if {$sim_t eq {noise}} { catch {set sim_t [lindex [ase::ui::plot_shown … $sim_t
+  $rf] 0]} ; if {$sim_t in {op {}}} { return {} } }`, also where Results > `Select…` noted a
+  result.
+- `ase::ui::plot_unknown_words` (the tenth round's; P's sentences pass through it): `own` is a
+  list now (`{noise <the analysis below>}`); two lines read it; one new branch for a net's row
+  with a DC sweep below; one new line for a noise name the run's own result lacks.
+- `ase::ui::plot_targets` (older; P's rows pass through it): one more optional last parameter
+  `own` (default `-`) and one line after `set sim_t [ase::plot_sim_type $st]`: `if {$own ne {-}}
+  { set sim_t $own }`. `ase::ui::auto_plot` hands it the rule's answer (`$own2147`, `-` where
+  the rule was not asked) and `ase::ui::plot_outputs` its own `sim_t` where no file is picked
+  and no result is noted. With `-` it answers as before, for every other caller.
+- NOT touched: `ase::ui::reload_refuse`, `ase::ui::reload_nocurve_why`,
+  `wviewer::*`, `ase::ui::auto_plot_idle`, `ase::ui::kbd_back`, `ase::ui::status_why`,
+  `ase::ui::set_status`, item J's three procs, any proc of G's second part.
+- Rows of other items: NONE turned in this pass. `tests/headless/test_ase_core.tcl`: the NAME
+  of row `AG14n` (this part's own row) and a comment over it; its assertion is as it was.
+  `tests/headless/ase_rows_lib.tcl` (the tenth round's row library) is not changed: its
+  stand-in viewer takes a strip's axis from `ase::plot_sim_type`, so group `T2147-D` reads the
+  axis on the display arm only (`TEST_LESSONS.md`, one bullet).
+- `src/startup_quiz_bank.tcl`: the `why` of `ase-noise-run-plots-spectra`; its proof is as it was.
+- A new fixture: `tests/headless/data/dcnoise_stock_ngspice_2147.raw` (2865 bytes; stock ngspice
+  45.2, the generic RC deck with a diode of this part: a DC sweep of 11 points and a noise
+  analysis; `p2b/sim/dcnz.cir`).
+- For part 3: Results > `Select…` (`ase::ui::rsel_kept_how`, `ase::saved_viewtype`), Direct Plot
+  and the restore of a viewer still ask `ase::plot_sim_type` alone; the rule is one call for
+  each (`ase::ui::plot_shown $st $sim_t $file`).
+
+#### Cards (repair pass 1): changed and added
+
+**S0, the start of every card** (as the user types it): in a terminal at the root of the tree,
+`./sky130A/run.sh sky130A/xschem_libs/sky130_tests_ase/test_ac/schematic/test_ac.sch
+--norecent`; in the xschem window Tools > `Launch ASE-L`; in the ASE-L window Session > `Load
+State`, `ngspice_state1`, `OK`. S1, the noise analysis: in the ASE-L window Analyses >
+`Choose…`, `noise`, `Output` `v(out)`, `Input source` `V4`, `Points per decade` `10`, `Start
+frequency` `1`, `Stop frequency` `1e6`, tick `Enable`, `OK`. A run is Simulation > `Netlist and
+Run` in the ASE-L window. In my rehearsal the noise form was typed as here; the other analyses
+were ticked and the rows added THROUGH THE SESSION'S STATE (the forms of dc and tf and the
+Outputs pane's `Add…` were not driven by hand): the steps below name the product's own labels,
+read from the registry, and that is their gap.
+
+**CONFIRM 1 (rewritten): a DC sweep beside noise.** S0, S1; Analyses > `Choose…`, `dc`, `Sweep
+variable` `Component`, `Component name` `V3`, `Start` `0.85`, `Stop value` `0.95`, `Step size`
+`0.01`, tick `Enable`, `OK`; untick `Enable` of `op`, `ac` and `tran` the same way; run.
+- Built: with the bench's own rows the Waveforms window shows the sweep (`out minus` on one
+  strip, X `0.85 .. 0.95`), as before this round. Add a row `onoise_spectrum` in the Outputs
+  pane (right-click, `Add…`), tick its Plot, run: the spectrum on a logarithmic X (`0 .. 6`),
+  and the Command window tells `out` and `minus` `… the DC sweep ticked beside noise draws the
+  row when no row that names a noise spectrum is ticked Plot …`. Untick that row's Plot, run:
+  the sweep again.
+- The alternative (the floor, one number: the rank between `op` and `dc`): the sweep at every
+  run, whatever is ticked; the spectrum row is then refused with issue 2067's sentence and is
+  drawn only with the sweep unticked.
+- S-parameters beside noise show S-parameters in both (the viewer reads them as an AC analysis).
+
+**CONFIRM 2 (steps added): the first fail-safe speaks only where the file has one point to
+give.** S0; Analyses > `Choose…`, `tf`, `Output` `v(out)`, `Input source` `V4`, tick `Enable`,
+`OK`; untick `Enable` of `op`, `ac`, `tran`; run.
+- Built: the Waveforms window keeps what it showed; the Command window says the one sentence
+  (R5's words) and the ASE-L window shows its short form over the status bar. A distortion
+  analysis or an AC sensitivity ticked alone is plotted as before (its file gives a sweep).
+- The alternative: the sentence for every analysis without a place: a distortion analysis and
+  an AC sensitivity alone then draw nothing.
+
+**CONFIRM 3 (steps added): the plot button says it too.** After CONFIRM 2's run, press the
+plot button of the ASE-L window (the mouse; `~` with the keyboard in the ASE-L window).
+- Built: the same sentence, the same short form, the viewer as it was.
+- The alternative: the plot button left as before the round: ASE-L's strip is emptied, `holds
+  one point` and one `unknown token` line a row.
+
+**OPEN 4 (rewritten; most of it falls away).** Beside the operating point and beside a DC sweep
+the question is gone: the run does what it did before the round (R1). What is left: S0, S1,
+untick `Enable` of `op`, `ac`, `tran` (noise ALONE), the bench's own rows; run.
+- Built: the Waveforms window keeps what it showed; the Command window says `… the viewer would
+  show the noise analysis, and no row ticked Plot names a noise spectrum that the result holds
+  …`, the ASE-L window its short form.
+- The alternative (the rule of every other analysis, and what the round's start did here):
+  ASE-L's strip is emptied and each row gets a line.
+
+**OPEN 5 (rewritten): a result saved before this issue, noted `op`.** With a build of before
+the round: S0, S1, tick `op` and `noise` only, add the rows `onoise_spectrum` and
+`inoise_spectrum` with Plot ticked, run, Results > `Save…` (name `b_opnz`). With this build:
+S0, Results > `Select…`, `b_opnz`, `OK`; then the plot button; then Ctrl-R with the keyboard in
+the Waveforms window. (Not driven by hand by me: the suite's rows `T2147-S` make the result
+with the product's own save and write the note `op`; the reader's `s7o` did the steps.)
+- Built, the file holds spectra: the plot button draws the two spectra and Ctrl-R says `viewer:
+  reloaded b_opnz (noise)` and draws them (before the round: `op results have no sweep`; Ctrl-R
+  `holds one point`). The file holds the totals and NO spectra (an older file, or one cut
+  after the totals): the plot button says `op results have no sweep`, the viewer is left, and
+  Ctrl-R reloads what the viewer holds: as before the round.
+- The alternative: a noted `op` of a saved result names the analysis to read: such a result
+  goes on saying `op results have no sweep` at the plot button whatever its file holds.
+
+**CONFIRM 6 (new, R6): the line of a net's row over the run's own noise result.** S0, S1, untick
+`op`, `ac`, `tran`, add a row `onoise_spectrum` with Plot ticked; run.
+- Built: `out` and `minus` are told `'out' is not in a noise result, which holds noise spectra
+  and no nets or currents: tick AC or a transient beside noise and run to plot the row (the run
+  then shows that analysis), or untick its Plot` (followed: tick `ac`, run: `out minus` are
+  drawn).
+- The alternative, the sentence the user kept, there too: `… the row needs a result of another
+  analysis in view (select a result of another analysis in Results > Select… and press ~)`;
+  on this bench Results > `Select…` offers no result of another analysis.
+
+**CONFIRM 7 (new, R3): the short form over the session's status bar.** CONFIRM 2's steps, or
+OPEN 4's.
+- Built: one line over the ASE-L window's status bar until the next run or plot.
+- The alternative: the Command window alone, as before.
+
+**`defect` (older; LOW; not built): one of the transfer function's three numbers has no Value.**
+S0, the tf analysis as in CONFIRM 2, a row `output_impedance_at_v(out)`; run: its cell reads
+`Cannot evaluate: the results file holds no analysis` (the same before the round, the reader's
+F6); `transfer_function` and `v4#input_impedance` read their numbers.
+
+**`defect` (made by this part; LOW; read, not measured; not built) [WITHDRAWN in repair pass 2,
+M9]: at Ctrl-R on a bench with a
+DC sweep beside noise, a row refused for the sweep may be given the Select cure.**
+`ase::ui::reload_refuse` and `ase::ui::reload_nocurve_why` (P's, issue 2064) give a refused row
+the run's own cure where the analysis the reload read is the one `ase::plot_sim_type` names;
+on that bench the registry names noise and the reload reads the sweep, so a phase row would be
+told `select … in Results > Select…` where it was told `tick the AC analysis and run` before
+the round. S0, S1, the DC sweep as in CONFIRM 1, a row `ph(out)` ticked, run, Ctrl-R with the
+keyboard in the Waveforms window. Cure: one call of `ase::ui::plot_shown` in each (P's procs:
+not changed in this pass). On the bench Ctrl-R said `viewer: reloaded test_ac_ase.raw (dc)` and
+no line for the phase row was in the Command window's next 1500 characters (step DCN0r).
+
+**`defect` (the tenth round's sentence, pinned by its suite; not built): a noise name that a
+noise result PICKED BY HAND lacks is still told `write the row's formula instead`.** S0, S1,
+tick `ac` and `noise`, run; Results > `Select…`, the last run as `noise`, the plot button, with a
+row `onoise.m.xm1.msky130_fd_pr__nfet_01v8_lvt` ticked and the contributor table off. Cure: the
+line of `ase::ui::noise_absent_words` there too, and row `P2067-1 THE NEIGHBOURS KEEP THEIR
+SENTENCES` turned (one `string match`).
+
+The cards of the first build that stand as they were: the card's three not built (noise beside
+AC, a logarithmic Y, a strip each), the empty strips of multi plot mode, a spectrum row beside
+AC (part 3).
+
+#### What changed that nobody asked for, after this pass (the code before the round against now)
+
+The seven points of the first build, as this pass leaves them, and what the reader named:
+1. A DC sweep beside noise: the sweep is drawn as before, unless a spectrum's row is ticked
+   Plot: then the spectrum (CONFIRM 1). Point 1 of the first build is true only in that half.
+2. Noise beside the operating point with no spectrum row: as before the round (the operating
+   point's sentence). Point 2 of the first build is gone.
+3. The plot button on a bench with a transfer function alone: the sentence (CONFIRM 3).
+4. Ctrl-R and the plot button read the last run as noise where the rule says noise; Direct
+   Plot, the restore of a viewer and the sentence of Results > `Select…` ask the registry's
+   order alone (part 3).
+5. A result saved from noise beside the operating point or a DC sweep is noted `noise`.
+6. The Calculator's sentence for a formula over a noise vector: three forms by what the file
+   holds (R2); on a bench with AC and noise the one line that differs from before the round is
+   form 3 (it was `onoise_spectrum names no analysis; write vf(onoise_spectrum)`).
+7. A bare name with its Save unticked over the run's own noise result is told to tick AC or a
+   transient (CONFIRM 6).
+8. Two noise analyses in one bench are drawn, as two data sets under one name (before: `holds
+   one point in each of its 2 data sets`); part 3's list.
+9. A result saved before from noise ALONE (noted `noise` by the code before too) now draws its
+   spectra where it said `holds one point` (part 1's reader with this part's plot).
+10. A formula over a net on a noise-only result is told what brings an analysis (F8).
+11. A line over the session window's status bar after a plot that is not made (R3).
+12. The first fail-safe's sentence names the file's plots.
+
+#### The bench in the user's form (repair pass 1)
+
+The user's start line on a scratch copy of the workarea inside a throwaway HOME, 1366x768
+under openbox, the copy of the user's simulator build, one run at a time; probe
+`p2b/reh/t3.tcl`, log `p2b/reh/logs/t3_after.txt` (it ran to `END`; no autosave file, the tree
+unchanged), pictures `p2b/reh/shots/t3_after_{N0,N1,DCN0,DCN,CT1,TF}.png`. The noise analysis
+through Analyses > `Choose…`; the other ticks, the DC sweep's fields, the rows and the
+contributor table through the session's state. Every run Simulation > `Netlist and Run`, `Status:
+Ready` on green after about 2 s.
+
+| step | ticked, rows | what the run's plot did |
+|---|---|---|
+| A0 | the state as loaded | the transient, as before |
+| N0, N0p | noise alone, the bench's own rows; the plot button | the viewer left (`out minus`, X `0 .. 1e-07`); the second fail-safe's sentence; the short form over the ASE-L status bar at both; totals `4.54m`, `42.77u` |
+| N1 | the two spectra ticked | one strip `{onoise_spectrum inoise_spectrum}`, X `0 .. 6` logarithmic, Y `3.5e-08 .. 0.0012`; the line gone |
+| DC0 | a DC sweep alone (`V3`, 0.85 to 0.95) | `out minus`, X `0.85 .. 0.95`; `ph(out)` told `… shows DC sweep; tick the AC analysis and run …` |
+| DCN0, DCN0p, DCN0r | noise ticked beside the sweep, no spectrum row; the plot button; Ctrl-R | the sweep at each (`analysis=dc`, the same strip); the same one line for `ph(out)`; Ctrl-R `viewer: reloaded test_ac_ase.raw (dc)`; no line over the status bar |
+| DCN | `onoise_spectrum` ticked too | the spectrum, X `0 .. 6` logarithmic; `out`, `minus` told `… the DC sweep ticked beside noise draws the row when no row that names a noise spectrum is ticked Plot …` |
+| DCNb | its Plot unticked | the sweep again |
+| CT0, CT0p | op and noise, a real contributor's row ticked, the table off; the plot button | the viewer left (the sweep of DCNb stays); `ase: not plotted: 'dev0' (…): … 'Per-device contributor table' …` once and `ase: op results have no sweep — nothing to auto-plot` once, at both; no line for any other row |
+| CT1 | the table on | the contributor's spectrum drawn, Y `2.3e-06 .. 0.00085` |
+| R6c | AC and noise; `onoise_spectrum*2`, `onoise_total*2`, `onoise_spectrum` | AC (`out minus`, `ph(out)`); form 3 for the formula; the spectrum's own row refused with issue 2067's kept sentence |
+| R6 | noise alone; and `out*2` | the spectrum drawn; forms 2 and 4; the nets told to tick AC or a transient |
+| R6d | a DC sweep and noise, the spectrum's row ticked | the spectrum; form 2; `out*2` offered `write vs(out)`; the nets told the DC sweep's line |
+| TF, TFp | a transfer function alone; the plot button | the viewer left; R5's sentence with `(plot 'Transfer Function')`; the short form over the status bar at both |
+
+The first rehearsal of this pass showed two things, both repaired before the last pass. (1) My
+helper set the DC sweep without its fields and the product put `key "source" not known in
+dictionary` over the status bar (an analysis entry without its fields, which no form makes:
+older, not this part's; the helper now fills them). (2) MADE BY THIS PASS'S FIRST CUT: on the
+fallback to the operating point a phase row was told `Cannot plot ph(): the waveform viewer
+shows noise …`, because `ase::ui::plot_targets` asked the registry's order by itself. It now
+takes the rule's answer (its fourth parameter `own`; `#### Join`), and the rows `T2147-N4 NOISE
+BESIDE THE OPERATING POINT …` (a phase row ticked: no `cannot auto-plot` line) and `T2147-D …and
+a phase row ticked on that bench is told the one line it is told with the sweep alone` hold it.
+
+#### What I ran in this pass, with the verdict lines
+
+Every start behind `ok_to_run.sh`, niced, one process tree at a time (`p2b/suites.sh`). The
+guard waited 420 s in five waits that its logs hold (`p2b/logs/guard_*.txt`; load at or over 14).
+
+- **The new suite**, the code as it stands (`p2b/r3.txt`): `--nogui` 57 checks, the display 65,
+  `--logdir` 65, all pass. Its `skip:` lines without a display: `T2147-N2 (display)`, `T2147-D
+  (display)` and `T2147-S`; each runs and passes on the two arms with a display.
+- **The last pass**, every run after the last edit of `src/` (`src/ase_window.tcl`, 07:13:33;
+  `ls -l`): the family on three arms, 28 runs, ALL PASS (`p2b/r2_fam.txt`, `FAM-END 07:20:38`):
+
+  | suite | `--nogui` | display | `--logdir` |
+  |---|---|---|---|
+  | `test_noise_run_plots_2147` | 57 | 65 | 65 |
+  | `test_raw_noise_read_2146` (part 1) | 163 | 168 | 168 |
+  | `test_plot_no_row_cells_2137` (P) | 8 | 22 | 22 |
+  | `test_reload_selected_gone_2139` (P) | 14 | 38 | 38 |
+  | `test_replace_plot_step_2140` (P) | 6 | 16 | 16 |
+  | `test_tab_back_rows_rule_2138` (P) | 2 | 20 | 20 |
+  | `test_run_keyboard_stays_2121` (G) | 3 | 30 | 30 |
+  | `test_ase_row_other_kind_cause_2067` | 8 | 15 | 15 |
+  | `test_wave_noise_log_x_2024` | 11 | 26 | 26 |
+  | `test_ase_core` | 697 | (not registered) | (not registered) |
+
+  and the neighbours, 29 runs, ALL PASS (`p2b/r2_nb.txt`, `NB-END 07:26:34`; `--nogui` then the
+  display where both ran): `test_calc_analysis_tokens` 107, 112; `test_calc_eval_text` 109;
+  `test_startup_quiz` 581, 666; `test_ase_plot_row_cure_2023` 12, 32;
+  `test_ase_saved_results_1705` 79, 92; `test_wave_reload_1766` 8, 43;
+  `test_reload_row_with_no_curve_2021` 19, 63; `test_wave_other_doors_no_curve_2064` 6, 50;
+  `test_wave_follow_at_reload_1987` 5, 36; `test_ase_plot` (display) 161; `test_ase_window` 72,
+  392; `test_issue_stamp` 102; `test_no_untitled_litter` 21, 21; `test_phase_rows_plot_1986`
+  189, 189; `test_wave_overlay_latest_1780` 167, 801; `test_ase_plot_outputs` 131, 295.
+- **An earlier pass of the same two lists** ran while the pass was still being built
+  (`p2b/r1_fam.txt`, `p2b/r1_nb.txt`). It showed the one red this pass made in a neighbour:
+  `test_ase_row_other_kind_cause_2067`, `1 FAILED` on each of its three arms, row `P2067-1 THE
+  NEIGHBOURS KEEP THEIR SENTENCES` (my line for a noise name the result lacks reached a noise
+  result picked by hand). Cured by taking my change back to the run's own result, not by
+  turning the row; green in the last pass. Every other run of that earlier pass passed.
+- **The rehearsal** (the section above), run twice (the first with the helper's fault).
+- **A fixture made with stock ngspice 45.2** (`p2b/sim/dcnz.cir`, rc 0).
+- After the last change of a paper: `tclsh tests/headless/issue_stamp.tcl` prints `ISSUE-STAMP:
+  ok (0 problems)`; the round's `check_lists.tcl` prints `hcases: 398 entries,
+  last=headless/test_no_untitled_litter, dups=0`, `dcases: 354 entries, …, dups=0`, `quiz:
+  complete=1 questions=384 dups=`. No run timed out; none was stopped by me; no `kill`.
+
+#### Red on the build before this pass
+
+`p2b/red_pass0b.txt` (this copy's binary, the Tcl of before the pass, the suite as it stands
+at the end): `RESULT: 28 FAILED (29 passed)` without a display, `RESULT: 30 FAILED (35 passed)`
+with one (by group on the display arm: F1 3, F2 3, N1 1, N4 10, D 5, C1 4, C2 3, S 1). An
+earlier red run of the suite as it grew is `p2b/red_pass0.txt` (27 and 29). The rows of the four states of R1, of R2, R3, R5 and F8 are among them; `T2147-C1 PURE
+(R6)` is green there, which is its claim.
+
+#### Not run, and gaps (repair pass 1)
+
+- NOT RUN: the whole regression (the driver's). Stock ngspice through ASE-L's window in this
+  pass (the reader ran it on the first build). pz, an AC sensitivity and a distortion analysis
+  with a real run (the user's `option klu`; the reader's F12). A DC sensitivity again. The
+  rehearsal at 1920x1080. The bench on the build before this pass (its "today" is the reader's
+  report and the suite's red rows).
+- Not driven by hand: the forms of dc and tf, the box `Per-device contributor table` (set
+  through the state), Outputs > `Add…`, Results > `Save…` and `Select…` (the suite drives the
+  procs their forms call).
+- No row for: the line over the status bar NOT replacing another reason that is up (read: one
+  `if`); a noted `noise` result under a session whose own choice is another analysis; the plot
+  button on a bench whose `plot_targets` is handed `{}` (noise alone, no row ticked).
+- The Calculator's own Eval, Plot and measurement doors were not opened: the sentences of R2
+  were seen in ASE-L's cells and lines and in pure rows.
+- Time and memory: the rule reads the file's headers once more at a plot that would read noise
+  (`ase::cap_raw_plots`, which steps over the numbers) and walks the ticked rows once; the runs
+  of the bench took 1.8 to 2.1 s from the entry to `Status: Ready`, as before the pass. Not
+  measured on a large design.
+
+#### Files (`git status --short`: 15 lines before this pass, 17 after)
+
+One more untracked file: `tests/headless/data/dcnoise_stock_ngspice_2147.raw`. One more
+modified file: `doc/claude/issues/2067-…-is-told-the-true-cause.md` (one dated line). Changed
+again: `src/ase_window.tcl`, `src/calculator.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_noise_run_plots_2147.tcl`, `tests/headless/test_ase_core.tcl` (a row's
+name), `doc/claude/issues/2147-….md` (stamp `open=9`), `doc/claude/specs/ase_l.md`,
+`doc/claude/TEST_LESSONS.md`, this receipt. `src/ase.tcl`, `tests/run_regression.tcl` and
+`tests/headless/test_ase_row_other_kind_cause_2067.tcl` are as the first build left them.
+
+### Repair pass 2 (part 2)
+
+Rulings `/home/analog/gbs15/R11/rulings11_T2c.md` (M1 to M9) on the closing reader's report
+`/home/analog/gbs15/driver/verify11_T2c.md`. Clock by `date`: started 08:08:23 MST on
+2026-12-10, limit 70 minutes, this section written at 08:50:40 MST. Nothing is committed and no snapshot is taken. Probes,
+logs and pictures: `/home/analog/gbs15/R11/T/p2b/`; the Tcl as it was at the start of this pass
+is `p2b/src_pass1/` (the red runs below use it with this copy's binary).
+
+In one line each: **M1 BUILT, M2 BUILT, M3 BUILT (another way: there is no `own` any more), M4
+BUILT (both halves, inside its stop rule), M5 and M7 LEFT with a Limits line each, M6 rows
+written, M8 done, M9 withdrawn.**
+
+#### Procs changed or added in this pass (full names)
+
+- `src/ase.tcl`: NEW `ase::noise_plot_rows` (the rows ticked Plot that name a noise spectrum,
+  split by whether a plot of more than one point of the file holds the vector: the rule's one
+  reading of the file), NEW `ase::plot_state_shown` (the session's state as a plot reads it: the
+  state itself, or the state without its noise analyses where noise is the highest ticked, no
+  such row is held and an analysis with a place stands below), NEW `ase::plot_shown_type`
+  (`ase::plot_sim_type` of that); CHANGED `ase::saved_viewtype` (a third parameter `raw`,
+  default empty) and its one caller `ase::saved_save_body` (hands the results file).
+- `src/ase_window.tcl`: CHANGED `ase::ui::plot_shown` (the same four answers, now over
+  `ase::noise_plot_rows`), `ase::ui::noise_absent_words` (the box's label from the registry),
+  `ase::ui::plot_why` (the viewer's row too), `ase::ui::plot_targets` (pass 1's parameter `own`
+  is gone; one line asks the rule), `ase::ui::auto_plot` and `ase::ui::plot_outputs` (the call
+  of `ase::ui::plot_targets` as it read before pass 1; the two short forms),
+  `ase::ui::dp_finish`, `ase::ui::rsel_kept_how`, `ase::ui::viewer_restore`,
+  `ase::ui::reload_undrawn`, `ase::ui::reload_refuse` (one line each); NEW
+  `ase::ui::noise_table_label`.
+- `src/startup_quiz_bank.tcl`: the `why` and the `proof` of `ase-noise-run-plots-spectra`.
+- `src/calculator.tcl`, `src/wave_viewer.tcl`: not changed in this pass.
+
+#### M1 BUILT: a save notes what the rule answers
+
+`ase::saved_viewtype` is handed the results file by the save and notes `ase::plot_shown_type` of
+the result's own state and that file where the file holds that analysis; in the registry's
+order below, noise counts only where a row ticked Plot names a spectrum the file holds; the
+fall-back list is as it was (a file that holds noise alone is noted `noise`).
+
+| saved from | rows ticked Plot | noted before the round | pass 1 | now |
+|---|---|---|---|---|
+| a DC sweep beside noise | nets | `dc` | `noise` | `dc` |
+| a DC sweep beside noise | a net and a spectrum | `dc` | `noise` | `noise` |
+| noise beside the operating point | nets | `op` | `noise` | `op` |
+| noise alone | any | `noise` | `noise` | `noise` |
+
+On the bench (`p2b/reh/logs/t4_1366.txt`, `t4_1920.txt`; steps `DCN0s`, `S3`, `S3p`, `S3r`,
+`S4p`, `S4r`): saved from the DC sweep beside noise with the bench's rows, Results > Select
+lists `{dcn1 saved dc}`; with `ac` and `noise` ticked and run, then that result selected
+(`selected dcn1 (dc)`), the plot button draws `{out minus}` on X `0.85 .. 0.95` (the phase row
+is told `… the waveform viewer shows DC sweep; select a result that holds an AC analysis in
+Results > Select and press ~ to plot the AC rows`) and Ctrl-R says `viewer: reloaded dcn1
+(dc)`; under `op` alone the same curves and the same `reloaded dcn1 (dc)`. A result saved
+before the round is read as it is noted (rows `T2147-S`, green as they were).
+
+Rows: `T2147-N1 (M1) A SAVE NOTES WHAT THE RULE ANSWERS` (pure, six states; on the copy as it
+was it is RED FOR THE COUNT OF ARGUMENTS, `wrong # args: should be "ase::saved_viewtype state
+types"`, so its red proves only that the door was not there) and, on a display, group
+`T2147-SD`: `a result saved from a DC sweep beside noise … is NOTED dc and listed as dc in
+Results > Select` (red before: `{noise saved noise}`), `SELECTED UNDER AC AND NOISE, THE PLOT
+BUTTON DRAWS ITS SWEEP …` (red before: `{1 {{{}} 0} noise 0 noise}`, an emptied strip),
+`...and under the operating point alone the same` (red before: `{{{{}} 0} noise 0 noise}`).
+
+**The two untrue sentences of pass 1** (marked in place above): under `#### R1`, "`ase::saved_viewtype`
+(what a save notes: a result saved from a DC sweep beside noise is noted `noise`; its plot
+button and Ctrl-R ask the rule)": the plot button and Ctrl-R of a SELECTED result read it as it
+is noted (`ase::ui::plot_picked_as`, `ase::ui::reload_source`'s noted type), so pass 1 drew
+nothing of such a result. What holds now: the note is the rule's answer at the save, and the
+doors of a selected result read the note, as before the round [UNTRUE for a note of `noise`
+until repair pass 3, N1: see `### Repair pass 3 (part 2)` for what a note of `noise` is asked
+of]. The Limits line of issue 2147
+that said the same is rewritten, and one Limits line is added: a result noted `dc` that also
+holds spectra shows them only on the bench that ran it.
+
+#### M2 BUILT: every door that reads which analysis the viewer shows
+
+`ase::plot_state_shown` hands a door the session's state as a plot reads it, so the door's own
+line (`ase::plot_sim_type $st`, two of them pinned by proofs of the quiz bank) stays as it is
+and answers the rule. Where nothing with a place stands below noise the state is handed back
+whole: the session's own analysis is noise still (the run says the second fail-safe; a Direct
+Plot of a spectrum reads the result as noise). Every reader of the registry's order, by
+`/usr/bin/grep -n 'plot_sim_type\|viewrank' src/*.tcl` once more (no reader in
+`src/wave_viewer.tcl`, `src/calculator.tcl` or any other file but the quiz bank's proofs):
+
+| reader | now | lines | what the designer sees on a DC sweep beside noise, net rows |
+|---|---|---|---|
+| `ase::ui::auto_plot` (the run's plot) | ASKS (pass 1, `ase::ui::plot_shown`) | 0 new | the sweep |
+| `ase::ui::plot_outputs` (the plot button) | ASKS (pass 1) | 0 new | the sweep |
+| `ase::ui::reload_source` (Ctrl-R) | ASKS (pass 1) | 0 new | `reloaded … (dc)` |
+| `ase::ui::dp_finish` (Direct Plot) | ASKS | 1 | answer 1, a second strip `{v(out)}` on X `0.85 .. 0.95`, the viewer still on the sweep, no line (steps `DCN0d`); beside the operating point `ase: op results have no sweep — nothing to plot` (step `S6d`). Before the round the same (the reader's `S2`, `S6` Before); pass 1 drew nothing and moved the viewer to the noise result |
+| `ase::ui::rsel_kept_how` (the Select form's status) | ASKS | 1 | not driven on the bench; by row `T2147-D (M2) THE SELECT FORM READS THE SESSION AS PLOTTING THE SWEEP THERE` a result of the sweep is of the analysis the session plots (`all`: all three gestures named), as before the round, and a noise result is not (`keys`); pass 1 answered `keys` and `all` |
+| `ase::ui::viewer_restore` (Load State, the session window opened again) | ASKS | 1 | READ, NOT MEASURED: on the bench the call answered 0 and the viewer kept the sweep and the Direct Plot's strip (step `DCN0v`), but the state there holds no viewer noted open, so the call returned above the new line |
+| `ase::ui::reload_refuse` (a row refused at a reload) | ASKS | 1 | READ, NOT MEASURED on a bench with noise: the session's own analysis it compares with the one the reload read is `dc` again, so a row refused for the sweep keeps the run's own cure as before the round. On the bench Ctrl-R said `reloaded … (dc)` and no row's line (pass 1's step `DCN0r`) |
+| `ase::ui::reload_nocurve_why` (a row with no curve at a reload) | ASKS through its one caller `ase::ui::reload_undrawn`, which hands it the state | 1 (in the caller) | the same |
+| `ase::ui::plot_targets` (the rows a plot draws and refuses) | ASKS | 1 | `ph(out)` told `… the waveform viewer shows DC sweep; tick the AC analysis and run to plot the AC rows` (step `DCN0`; the same on pass 1's code, `p2b/reh/logs/t3_after.txt`, and on the code before the round, the reader's table) |
+| `ase::saved_viewtype` (the note of a save) | ASKS (M1) | see M1 | Select lists the result as `dc` |
+| `ase::ui::plot_refusal_cure` (the cure's words: which ticked analysis stands in the way) | REGISTRY'S ORDER | 0 | it is reached only for a row whose analysis is not the one shown; where the rule fell back it is handed the state without noise (by `ase::ui::plot_targets`), and where noise is shown noise does stand above the sweep; the line above is its answer on both trees |
+| `ase::plot_sim_type_reason`, `ase::ui::noplace_line` (the first fail-safe) | REGISTRY'S ORDER | 0 | they ask why the order has NO place for the ticked analyses; noise has one, so a bench with noise never reaches them |
+| `ase::ui::plot_shown`, `ase::plot_state_shown`, `ase::plot_shown_type` | the rule itself | | |
+
+WHICH FILE EACH DOOR ASKS THE RULE ABOUT. `ase::ui::rsel_kept_how`, `ase::ui::plot_targets`,
+`ase::ui::reload_refuse` and `ase::ui::reload_undrawn` read "the analysis the session itself
+plots", so they ask about the session's own last run (`ase::live_rawfile`, the live run's file
+whatever result is in view). `ase::ui::dp_finish` asks about the result in view
+(`ase::last_rawfile`: the file it goes on to read, as it already did), `ase::ui::viewer_restore`
+about the file it restores, the save about the file it saves. My first cut asked
+`ase::last_rawfile` in all of them and turned row `SVR-D1 every artifact-path caller is
+classified …` of `test_ase_saved_results_1705` RED on both arms (four new callers of a
+results-file proc that its list does not classify: `p2b/p2a_nb.txt`). The repair is the file
+named above, not four new entries in that row's list: the row is not touched and is green.
+
+Whatever opens the Waveforms window: `wviewer::open` is called by `ase::ui::auto_plot`,
+`ase::ui::dp_finish` (above), `ase::ui::open_viewer` (opens, reads no analysis) and
+`ase::ui::pd_finish` (Plot Difference: the analysis is the one its key chose from the file,
+never the registry's order). `ase::ui::viewer_restore` is called by `ase::ui::open` and
+`ase::ui::do_load_state_from`. No caller went over the stop rule (the most is one line).
+
+Rows: `T2147-N1 (M2) THE ANALYSIS EVERY OTHER DOOR READS IS THE RULE'S` (pure, five states),
+`T2147-D (display, M2) A DIRECT PLOT OF A NET ON THAT BENCH DRAWS BESIDE THE SWEEP …` (red
+before: `{0 0 0 noise 1 1}`), `T2147-N4 (M2) A DIRECT PLOT OF A NET BESIDE THE OPERATING POINT
+…` (both arms), `T2147-D (M2) THE SELECT FORM READS THE SESSION AS PLOTTING THE SWEEP THERE`
+(both arms). NOT in a row: `ase::ui::viewer_restore`, `ase::ui::reload_refuse` and
+`ase::ui::reload_undrawn` on a bench with noise; their suites (1780, 2021, 2064, 1766, 1987)
+are green and hold no noise state. That is a gap.
+
+NOT built, as ruled: with a spectrum's row ticked on the DC bench a Direct Plot of a net is
+refused in the Calculator's words (the viewer shows noise there by the card). One defect-card
+line below; issue 2148's door.
+
+#### M3 BUILT, another way: `ase::ui::plot_targets` asks the rule itself
+
+Pass 1's parameter `own` of `ase::ui::plot_targets` is gone, and so are the two places that
+handed it (`ase::ui::auto_plot`'s `own2147`, `ase::ui::plot_outputs`' fourth argument: both
+calls read as they did before pass 1). `ase::ui::plot_targets` asks `ase::plot_state_shown` of
+the session's own ticks in one line, so "the session's own analysis" is never the analysis of
+a result picked by hand. On the bench (steps `M3`, `M3p`): a noise result picked in Results >
+Select under `ac` and `noise`, the plot button: `ase: cannot auto-plot 'phout' (ph(out)): Cannot
+plot ph(): the waveform viewer shows noise; select a result that holds an AC analysis in
+Results > Select and press ~ to plot the AC rows`, word for word as the reader measured on the
+code before the round (its `S1`). Group `T2147-SN` (display): the phase row and a row written
+for AC (`vf(lp)`) keep that cure (red before: `{1 noise 0 0}`), and under the operating point
+alone no row is told `tick the AC analysis and run` (red before: 2 such lines).
+`ase::ui::plot_unknown_words` still takes the list `{noise <below>}` from
+`ase::ui::auto_plot` for the run's own noise result (pass 1, unchanged).
+
+#### M4 BUILT: a shorter form, and the Waveforms window's own status row
+
+- The forms: `Nothing plotted: no waveform to draw; see the Command window` (the first
+  fail-safe) and `Nothing plotted: tick a spectrum row; see the Command window` (the second):
+  36 characters each before `; see the Command window`. My first second form (`… tick a noise
+  spectrum row …`) measured 709 px in the viewer's row of 683 px at 1366x768 and was shortened.
+- The second place: `ase::ui::plot_why` hands the same form to `wviewer::status_note` (the
+  viewer's own call for a word on its status row, the one `u` and `U` speak by) where the
+  Waveforms window is up, also while another reason is up over the session's status bar; it is
+  taken off at the next run and the next plot (where it is still this word), and it goes with
+  the viewer's next word there and the viewer's next edit. Two lines of Tcl and their
+  comments in `ase::ui::plot_why`; nothing in `src/wave_viewer.tcl`. Nothing is raised or
+  focused.
+- Measured in the user's window places (`p2b/reh/t4.tcl`, the user's start line, a copy of the
+  user's settings, the real simulator; logs `p2b/reh/logs/t4_1366.txt`, `t4_1920.txt`):
+
+| screen | Waveforms window | its status row | second form | first form | in the row, on the screen |
+|---|---|---|---|---|---|
+| 1366x768 | `683x652+60+60` | 683 px at y=741, h=24 | 659 px | 670 px | whole, both |
+| 1920x1080 | `960x918+60+60` | 960 px at y=1007, h=24 | 659 px | 670 px | whole, both |
+
+  The row reads `Plot: single    Nothing plotted: tick a spectrum row; see the Command window`.
+  Pictures: `p2b/reh/shots/t4_1366_N0_1366x768.png`, `t4_1366_TF_1366x768.png`,
+  `t4_1920_N0_1920x1080.png`, `t4_1920_TF_1920x1080.png` (I looked at the first: the whole
+  form is readable in the viewer's row; the ASE-L window's line is covered as the reader
+  found). After the next run that plots both are gone (step `N1`: row `Plot: single`).
+- Window in front and keyboard: in front the Waveforms window before and after in both steps.
+  The keyboard: step `TF` `.x1.drw` before and after; step `N0` `.ase4` before, `.x1.drw` after
+  the run, which is the same on pass 1's code in the reader's log (its `c3` step `N0`), so it is
+  not this pass's; suite 2121 is green on three arms (below).
+- Limits (in issue 2147): with another reason up over the session's status bar the line is not
+  put there, and nothing comes when that reason goes; the next press of the plot button puts
+  it. On the viewer's row the word gives way to the pointer's readout while the pointer is over
+  the plot and both do not fit (the viewer's own rule for a word there; margins at 1366x768: 24
+  and 13 px with no readout).
+- Rows: `T2147-F2 (R3, M4) THE SHORT FORM IS ON THE SESSION WINDOW … AND ON THE WAVEFORMS
+  WINDOW'S OWN STATUS ROW`, `...and both are gone after the next run that plots`, and the two
+  `T2147-N4` rows of the second fail-safe read `::wviewer::stnote` (both arms; the session
+  window's line needs a display).
+
+#### M5, M7 LEFT; M6 rows; M8; M9
+
+- M5 LEFT. Limits line in issue 2147: the contributor's row beside a DC sweep keeps issue
+  2067's sentence; followed, its select cannot draw a contributor the file does not hold; the
+  table is switched on by its own box.
+- M7 LEFT. Limits line: a formula row's Value cell shows the sentence's first characters, as
+  before the round; the whole sentence is in the Command window.
+- M6: the rows of M1, M2, M3 above; the R3 rows read the viewer's row too; the contributor
+  sentence takes the box's label from the registry's entry (`ase::ui::noise_table_label`: field
+  `contributors` of the noise analysis) and row `T2147-N4 (M6) the sentence names the
+  contributors' box by the label the registry gives the form` reads it from the same entry, so
+  `L_DEV` in the suite holds no copy of the label (`rule 1432` is open on that label).
+- **M6, the sentence of pass 1 on `T2147-C1 PURE (R6)` was wrong** (marked in place above). On
+  the code before the round the row is RED FOR THE COUNT OF ARGUMENTS (the closing reader
+  measured it): `ase::ui::plot_unknown_words` took no `own` there. The two kept sentences are
+  the same word for word on that code; the row's green on pass 1's code is its claim, and its
+  red before the round proves nothing about the words.
+- M8: the question `ase-noise-run-plots-spectra`: its `proof` now names `ase::ui::plot_shown`
+  and what it reads (`P_body ::ase::ui::plot_shown {lassign [ase::noise_plot_rows $st $raw]
+  held absent n}`, `P_body ::ase::noise_plot_rows {foreach p [ase::cap_raw_plots $raw]}`) and
+  asks `ase::plot_shown_type` of a DC sweep beside noise with a net's row (`dc`); its `why`
+  says for noise alone that the viewer is left as it was and one sentence is said (393
+  characters).
+- M9: **the defect card "Ctrl-R on a bench with a DC sweep beside noise" is WITHDRAWN.** It was
+  read, not measured; the closing reader could not make it happen on either tree, and
+  `ase::ui::reload_refuse` and `ase::ui::reload_undrawn` ask the rule since this pass. Its
+  Limits line in issue 2147 is gone.
+
+#### Join (repair pass 2; every place changed in a proc of P or G)
+
+- `ase::ui::auto_plot` (P's five hunks and G's `plotfront` lines untouched): the two lines of
+  pass 1 that made `own2147` are gone and the call reads `[ase::ui::plot_targets $key [expr
+  {$pf ne {}}] $sim_t]` again, as before pass 1; the two literals handed to
+  `ase::ui::plot_why` are the shorter forms. Nothing else.
+- `ase::ui::plot_outputs` (P: "not changed"): the call reads `[ase::ui::plot_targets $key
+  [expr {$pf ne {}}] $view_]` again, as before pass 1; pass 1's three lines after `set sim_t
+  …` and its `otype` line stand.
+- `ase::ui::plot_targets` (older; P's rows pass through it): the signature is `{key {picked
+  0} {view {}}}` again; one new line `catch {set st [ase::plot_state_shown $st
+  [ase::live_rawfile $key]]}` before `set sim_t [ase::plot_sim_type $st]`; pass 1's `if {$own
+  ne {-}} …` is gone.
+- `ase::ui::reload_refuse` (P's, issue 2064): one new line `catch {set st2064
+  [ase::plot_state_shown $st2064 [ase::live_rawfile $key]]}` after `set st2064
+  [ase::session_state $key]`.
+- `ase::ui::reload_undrawn` (P's, issue 2021/2064): one new line `catch {set stc2064
+  [ase::plot_state_shown $st [ase::live_rawfile $key]]}` after `set stc2064 $st`.
+  `ase::ui::reload_nocurve_why` itself is NOT touched.
+- `ase::ui::dp_finish`, `ase::ui::rsel_kept_how` (older; issue 1780's, pinned by two proofs of
+  the quiz bank): one new line after `set st [ase::session_state $key]` in each, `catch {set st
+  [ase::plot_state_shown $st [ase::last_rawfile $key]]}` in `ase::ui::dp_finish` and the same
+  with `ase::live_rawfile` in `ase::ui::rsel_kept_how`; the pinned lines are untouched
+  (`test_startup_quiz` green).
+- `ase::ui::viewer_restore` (older): one new line `catch {set sim_t [ase::plot_shown_type $st
+  $rf]}` after `set sim_t [ase::plot_sim_type $st]`.
+- `ase::ui::plot_shown`, `ase::ui::noise_absent_words`, `ase::ui::plot_why` (this part's own).
+- NOT touched: `wviewer::*` (the viewer's `wviewer::status_note` is called, not changed),
+  `ase::ui::reload_source`, `ase::ui::plot_unknown_words`, `ase::ui::plot_refusal_cure`,
+  `ase::ui::reload_nocurve_why`, `ase::ui::status_why`, `ase::ui::auto_plot_idle`,
+  `ase::ui::kbd_back`, item J's procs, any proc of G's second part, `src/calculator.tcl`.
+- Rows of other items: NONE turned. `tests/headless/ase_rows_lib.tcl` not changed.
+
+#### Cards (repair pass 2): changed, added, withdrawn
+
+**CONFIRM 7 (rewritten, M4): the short form is said in two places.** CONFIRM 2's steps (a
+transfer function alone) or noise alone with the bench's own rows; run.
+- Built: `Nothing plotted: no waveform to draw; see the Command window` (or `… tick a spectrum
+  row …`) over the ASE-L window's status bar AND on the Waveforms window's own status row,
+  behind `Plot: single`, until the next run or plot. Pictures:
+  `/home/analog/gbs15/R11/T/p2b/reh/shots/t4_1366_N0_1366x768.png` and
+  `t4_1920_N0_1920x1080.png` (the transfer function: `t4_1366_TF_1366x768.png`,
+  `t4_1920_TF_1920x1080.png`).
+- The alternative: the ASE-L window only (in the user's window places the Waveforms window
+  covers that line: the reader's pictures of pass 1).
+
+**CONFIRM 1 (steps added, M1 and M2): a DC sweep beside noise.** After its run with the
+bench's net rows: (a) Results > `Save…`, a name, `OK`; Results > `Select…` lists it as `dc`;
+tick `ac` beside `noise`, run, select the saved result, press the plot button: its sweep is
+drawn and Ctrl-R in the viewer says `reloaded <name> (dc)`. (b) A Direct Plot of the net `out`
+draws a second strip beside the sweep. In my rehearsal (a) and (b) were driven through
+`ase::saved_save`, `ase::ui::rsel_arm`/`ase::ui::rsel_commit` and `ase::ui::dp_finish`, not
+through the forms and the schematic's key: that is their gap.
+
+**`defect` WITHDRAWN (M9): "at Ctrl-R on a bench with a DC sweep beside noise, a row refused
+for the sweep may be given the Select cure".** Read, not measured; not reproduced by the
+closing reader on either tree.
+
+**`defect` (made by this part's order; not built, part 3, issue 2148): with a spectrum's row
+ticked on a bench with a DC sweep beside noise, a Direct Plot of a net is refused in the
+Calculator's words** (`cannot plot 'v(out)': unknown token 'v(out)' …`): the viewer shows
+noise there by the card (Open 4). Before the round it drew the net beside the sweep (the
+reader's `c1` step `DCSd`).
+
+The other cards of pass 1 stand as they were (CONFIRM 2, 3, 6; OPEN 4, 5; the two older
+`defect` cards).
+
+#### The bench in the user's form (repair pass 2)
+
+`p2b/reh/t4.tcl` through `p2b/step_reh4.sh <tag> <tree> <WxH>` (the user's start line, a copy of
+the user's settings in a throwaway HOME, a private display with openbox, the real simulator of
+COMMON.md), at 1366x768 (twice: before and after the second form was shortened) and at
+1920x1080. Both ran to `END`; `Command window errors: 0`; no autosave file; the tree unchanged.
+Steps: `A0`, `N0` (the second fail-safe), `TF` (the first), `N1` (a spectrum's row: drawn, both
+lines gone), `N1s` (saved: `{nz1 saved noise}`), `DCN0` (the sweep), `DCN0d` (Direct Plot),
+`DCN0v` (the restore), `DCN0s` (saved: `{dcn1 saved dc}`), `S3`/`S3p`/`S3r`, `S4p`/`S4r`,
+`M3`/`M3p`/`M3bp`, `S6`/`S6d`. The analyses were ticked and the rows set through the session's
+state, the saves and selects through the product's procs, as said in the card above.
+Four rehearsals. Three ran on earlier cuts of this pass: 1366x768 ended 08:21:37 (the longer
+second form: 709 px in the row of 683), 1920x1080 ended 08:23:40 and 1366x768 ended 08:24:35
+(the forms as they stand; before the two last changes of the pass: the state handed back whole
+where nothing with a place stands below noise, and the live run's file at four doors). The
+fourth, `t4f_1366` at 1366x768 (ended 08:38:32), ran on the code as it stands and reads the
+same in every step named here; its pictures are `p2b/reh/shots/t4f_1366_N0_1366x768.png`,
+`t4f_1366_TF_1366x768.png`, `t4f_1366_DCN0d_1366x768.png`. At 1920x1080 the code as it stands
+was NOT run again: the row's words and widths there are of the cut of 08:23 (the two later
+changes do not touch `ase::ui::plot_why`).
+`/home/analog/g11o` was NOT run in this pass: what "before the round" shows is the closing
+reader's measurement (its report's tables) and pass 1's logs.
+
+#### What I ran in this pass, with the verdict lines
+
+Every run: this copy's binary, `sh /home/analog/gbs15/R11/ok_to_run.sh && nice -n 15 ionice -c
+3 env -u DISPLAY AUDIT_DISPLAY=private SUITE_TIMEOUT=900 tests/headless/run_suites.sh
+[--nogui|--logdir] <suite>`, one at a time (`p2b/suites.sh`); verdict files `p2b/p2_fam.txt`,
+`p2b/p2_nb.txt`, `p2b/p2_core.txt`, logs `p2b/logs/p2_<arm>_<suite>.log`.
+
+The last pass, on the code as it stands (08:38:32 to 08:49:38 by `date`): 62 runs, 61 PASS, one
+FAIL that is older.
+
+| suite | `--nogui` | display | `--logdir` |
+|---|---|---|---|
+| `test_noise_run_plots_2147` | 62 (4 skip) | 78 | 78 |
+| `test_raw_noise_read_2146` | 163 (1 skip) | 168 | 168 |
+| `test_plot_no_row_cells_2137` | 8 (1 skip) | 22 | 22 |
+| `test_reload_selected_gone_2139` | 14 (1 skip) | 38 | 38 |
+| `test_replace_plot_step_2140` | 6 (1 skip) | 16 | 16 |
+| `test_tab_back_rows_rule_2138` | 2 (1 skip) | 20 | 20 |
+| `test_run_keyboard_stays_2121` | 3 (1 skip) | 30 | 30 |
+| `test_ase_row_other_kind_cause_2067` | 8 (1 skip) | 15 | 15 |
+| `test_wave_noise_log_x_2024` | 11 (1 skip) | 26 | 26 |
+| `test_ase_core` | 697 | 697 | 2 FAILED (695 passed): `NT17`, `NT18`, older (below) |
+| `test_reload_row_with_no_curve_2021` | 19 (1 skip) | 63 | 63 |
+| `test_wave_other_doors_no_curve_2064` | 6 (1 skip) | 50 | 50 |
+| `test_startup_quiz` | 581 | 666 | 666 |
+| `test_calc_analysis_tokens` | 107 | 112 | - |
+| `test_calc_eval_text` | 109 | - | - |
+| `test_ase_plot_row_cure_2023` | 12 (1 skip) | 32 | - |
+| `test_ase_saved_results_1705` | 79 | 92 | - |
+| `test_wave_reload_1766` | 8 (1 skip) | 43 | - |
+| `test_wave_follow_at_reload_1987` | 5 (1 skip) | 36 | - |
+| `test_ase_plot` | - | 161 | - |
+| `test_ase_window` | 72 | 392 | - |
+| `test_issue_stamp` | 102 | - | - |
+| `test_no_untitled_litter` | 21 (1 skip) | 21 (1 skip) | - |
+| `test_phase_rows_plot_1986` | 189 | 189 | - |
+| `test_wave_overlay_latest_1780` | 167 (1 skip) | 801 | - |
+| `test_ase_plot_outputs` | 131 | 295 | - |
+
+- A `-` is an arm not run. The skip lines are the rows that need a display (each printed with
+  its reason).
+- **`test_ase_core` on `--logdir`: `2 FAILED (695 passed)`, rows `NT17` and `NT18`** (they expect
+  an empty list of sinks, as with `--nolog`; on that arm the list holds `log`). With the Tcl of
+  before this part (`p2b/src_head`, the same suite and binary) the same two rows are red on
+  that arm, with this part's own `AG14n` (`p2b/p2_core_head.txt`: `3 FAILED (694 passed)`). Not
+  made by this part and not repaired; a find beside the item (below).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+  `/home/analog/gbs15/R11/check_lists.tcl`: `terminators: 2`, `hcases: 398 … dups=0`, `dcases:
+  354 … dups=0`, `quiz: complete=1 questions=384`.
+- An earlier whole pass of the same 60 runs on the cut before the last change
+  (`p2b/p2a_fam.txt`, `p2b/p2a_nb.txt`): 58 PASS and `test_ase_saved_results_1705` `1 FAILED`
+  on both arms, row `SVR-D1` (the red my first cut made, M2 above); its last run, `display
+  test_ase_plot_outputs`, was still going when I changed `src/ase_window.tcl` (my wait ended
+  before it did), so that one verdict is of mixed code and is not counted anywhere.
+- No guard wait was recorded in this pass.
+
+**Find beside the item (not built): `test_ase_core` is red on the `--logdir` arm**, rows `NT17`
+and `NT18` (issue 0658's): they expect `notify_last`'s sink list to be empty, which holds with
+`--nolog` only. Older than this part.
+
+#### Red on the copy as it was at the start of this pass
+
+`p2b/red_pass1b.txt` (this copy's binary, `XSCHEM_SHAREDIR=p2b/src_pass1`, the suite as it
+stands): `RESULT: 7 FAILED (55 passed)` without a display, `RESULT: 16 FAILED (62 passed)` with
+one. By row on the display arm: `T2147-F2 (R3, M4)` 1; `T2147-N1 (M1)` 1 (for the count of
+arguments); `T2147-N1 (M2)` 1 (`invalid command name "ase::plot_shown_type"`: the door was not
+there); `T2147-N4 (M6)` 1 (the proc is not there); the two `T2147-N4` rows of the second
+fail-safe (the short form); `T2147-N4 (M2)` 1 (`{0 {} 1}`: no sentence of the operating point,
+one `cannot plot` line); two `T2147-N4 (F2)` rows that follow it (that Direct Plot moved the
+viewer); `T2147-D (M2)` 1 (`{keys all}` against `{all keys}`); `T2147-D (display, M2)` 1; the
+three `T2147-SD` rows; the two `T2147-SN` rows. The first red run of the pass, of the suite as
+it stood then, is `p2b/red_pass1.txt` (4 and 11).
+
+#### Not run, and gaps (repair pass 2)
+
+- The full regression: never (the driver's).
+- `/home/analog/g11o` (the code before the round): not run in this pass; the closing reader's
+  measurements stand for it.
+- At 1920x1080 the code as it stands (above).
+- No row of this pass starts a simulator; the rehearsals ran the copy of the user's build that
+  COMMON.md names (the `ngspice` of `/home/analog/gbs15/R9/simbin`). Stock ngspice: not run in
+  this pass (the fixtures of the suite are its files).
+- By hand: Results > `Save…`, Results > `Select…` and the Direct Plot's key were driven through
+  the product's procs, not through the forms and the schematic.
+- The user's Windows X server: its fonts are not measured. On the private display the two
+  forms leave 24 and 13 px of the viewer's row free at 1366x768; a wider font there would cut
+  the end of the line (`… Command window`), and the row would then show the word only while it
+  fits beside the pointer's readout. The pointer over the plot was not driven.
+- No row holds `ase::ui::viewer_restore`, `ase::ui::reload_refuse` or `ase::ui::reload_undrawn`
+  on a bench with noise (read, and their own suites green).
+- The time of the rule at the new doors was not measured again. Where noise is the highest
+  ticked analysis, `ase::ui::plot_targets`, `ase::ui::dp_finish`, `ase::ui::rsel_kept_how`,
+  `ase::ui::viewer_restore`, the reload's two procs and the save each read the plots of the
+  results file once more (the closing reader: 139 us a call on the bench's file, 2.78 s on a
+  115 MB ASCII file).
+- A state I did not try: a spectrum's row ticked, a DC sweep beside noise, and a saved result
+  of another analysis in view: the four doors that ask about the live run then answer `noise`
+  (what a run of the session shows), the Direct Plot answers for the file in view.
+
+#### Files (`git status --short`: 17 lines before this pass, 17 after)
+
+Changed in this pass: `src/ase.tcl`, `src/ase_window.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_noise_run_plots_2147.tcl`, `doc/claude/issues/2147-…md`,
+`doc/claude/specs/ase_l.md`, this receipt. No new file in the tree.
+
+### Repair pass 3 (part 2)
+
+The LAST pass of part 2. Rulings `/home/analog/gbs15/R11/rulings11_T2d.md` (N1 to N6) on the
+second closing reader's report `/home/analog/gbs15/driver/verify11_T2d.md`. Clock by `date`:
+started 09:41:45 MST on 2026-12-10, limit 45 minutes, this section written at 10:07:07 MST; the guard waited 120 s (two waits of 60 s, during the suites).
+Nothing is committed and no snapshot is taken. Probes, logs and pictures:
+`/home/analog/gbs15/R11/T/p2b/`; the Tcl as it was at the start of this pass is
+`p2b/src_pass2/` (the red runs below use it with this copy's binary). Nothing was written into
+`Tv/`: the reader's probes `d4.tcl` and `c5.tcl` were copied to `p2b/reh/` with their output
+pointed there.
+
+In one line: **N1 BUILT, N2 BUILT, N3 BUILT (it is the one call), N4 `np_vnote` reads the
+label and ONE of the three rows is written (the restore; the reload's two are a gap), N5 papers
+done, N6 no change.**
+
+#### Procs changed or added in this pass (full names)
+
+- `src/ase.tcl`: NEW `ase::noise_plot_vars` (the vectors of the file's NOISE plots of more
+  than one point); CHANGED `ase::noise_plot_rows` (its first lines are one call of it).
+- `src/ase_window.tcl`: NEW `ase::ui::noted_noise_held`; CHANGED `ase::ui::reload_source` (the
+  condition of pass 1's block), `ase::ui::auto_plot` (pass 1's second block: four new lines and
+  one condition; one new line before it; the last line of the call of
+  `ase::ui::plot_unknown_words`), `ase::ui::plot_outputs` (pass 1's `otype` line is four
+  lines), `ase::ui::dp_finish` (one new line before its last `return 1`).
+- `src/startup_quiz_bank.tcl`: the proof of `ase-noise-run-plots-spectra` pins the new text
+  (`P_body ::ase::noise_plot_rows {set have [ase::noise_plot_vars $raw]}`, `P_body
+  ::ase::noise_plot_vars {[calc::analysis_of_plot [lindex $p 0]] eq {noise}}`).
+- Not changed: `src/calculator.tcl`, `src/wave_viewer.tcl`, `ase::ui::plot_shown`,
+  `ase::ui::plot_targets`, `ase::ui::plot_why`, `ase::saved_viewtype`, `ase::plot_state_shown`.
+
+#### N1 BUILT: a selected result NOTED `noise` is read as noted where its FILE holds a spectrum
+
+`ase::ui::noted_noise_held key raw` answers 1 where Results > Select noted a result
+(`ase::ui::reload_noted`), the note is `noise`, and the file holds a noise plot of more than
+one point (`ase::noise_plot_vars`). WHAT "NOTED" IS ASKED OF: the result's FILE alone, never
+the rows the session ticks now.
+
+- `ase::ui::reload_source` (Ctrl-R): pass 1's block is entered only where that answer is 0.
+- `ase::ui::auto_plot` (the plot button): where that answer is 1 and the rule has no `stop`
+  sentence, pass 1's block is skipped: the result is read as noise and the rule's lines are not
+  said. Where the rule has a `stop` (noise alone, rows ticked, no spectrum's row) the block
+  runs as before: the second fail-safe's sentence is KEPT, as ruled. For such a result the
+  row-line proc is handed no session analysis (the last line of the call of
+  `ase::ui::plot_unknown_words`), so a net keeps issue 2067's sentence also where the noted
+  result is the last run.
+- A THIRD PLACE, not named in the ruling: `ase::ui::plot_outputs` asks the rule of a noted
+  type too (pass 1's `otype` line, for the analysis named by `could not plot from …: nothing
+  was read as its <analysis> analysis`). The same test is applied there, so that sentence names
+  the analysis the plot tried. It is not reached in the reader's five states (the file is
+  read). Said here because the ruling's "Where" names two places.
+- A noted `noise` whose file holds the totals and no spectrum is asked the rule of the
+  session's rows, as pass 1 built (row below; rows `T2147-S` green).
+
+The reader's table on this copy, by a copy of its probe (`p2b/reh/d4.tcl`, log
+`p2b/reh/logs/d4_p3.txt`, 1366x768, ran to `END`, `Command window errors: 0`), against Before
+(`Tv/p2d/logs/d4_before.txt`):
+
+| ticks | door | Before | now |
+|---|---|---|---|
+| `dc` + `noise` | Ctrl-R | `reloaded x_nz (noise)` | `reloaded x_nz (noise)` |
+| `dc` + `noise` | plot button | read as noise; `phout` the Select cure; `out`, `minus` issue 2067's sentence | the same three lines, word for word in the 640 characters read |
+| `op` + `noise` | Ctrl-R | `reloaded x_nz (noise)` | `reloaded x_nz (noise)` |
+| `op` + `noise` | plot button | read as noise; `out`, `minus` issue 2067's sentence | the same |
+| `noise` alone | Ctrl-R | `reloaded x_nz (noise)` | `reloaded x_nz (noise)` |
+| `noise` alone | plot button | read as noise | the second fail-safe's sentence, KEPT as ruled |
+
+Differences from Before that are not this pass's: Before reads the noted file as one point
+(`holds one point: no curve is drawn`, issue 2146's fault, part 1 of this item) where this
+copy reads its 61 points; and after Ctrl-R under `dc` + `noise` this copy also says `no curve
+for 'out', 'minus': the result in view does not hold their signals …` (Before said it too).
+
+MUST STILL HOLD, checked:
+- the table of `c5`: a copy of the probe on this copy (`p2b/reh/c5.tcl`, log
+  `p2b/reh/logs/c5_p3.txt`) gives the reader's `Tv/p2d/logs/c5_after.txt` line for line (0
+  lines differ outside the three `TIME` lines; the two large files are gone), so 68 of 84 as
+  before the round and the same 16;
+- steps `S3`, `S4d`, `DCN0d`, `S6`, `S4n`: my probe `p2b/reh/t4.tcl` drives the same
+  states (its steps `S3`/`S3p`/`S3r`, `S4p`/`S4r`, `DCN0d`, `S6d`, `M3p`, `M3bp`). Run on the
+  code as it stands (`p2b/reh/logs/t4_p3.txt`, 1366x768, to `END`) it equals pass 2's log of
+  the same probe on pass 2's code (`t4f_1366.txt`) in all 71 lines of those steps and of
+  `N0`, `TF`, `N1` (the lines that carry a time, a byte count or a folder name left out);
+- the reader's own probes, copied to `p2b/reh/c4.tcl` and `p2b/reh/c1.tcl` and run on the code
+  as it stands (1366x768, both to `END`, logs `p2b/reh/logs/c4_p3.txt`, `c1_p3.txt`), against
+  the reader's logs of pass 2's code (`Tv/p2d/logs/c4_after.txt`, `c1_after.txt`, which it
+  found equal to Before in these steps), with the times, the folders, the log file's name and
+  the Tip of the day's place masked (`p2b/join3/*.norm`): `c4` 1 line of 266 differs (a
+  folder cut short by the probe's own character limit), `c1` 2 lines of 902 (the clock times
+  of a save and of a kept waveform's name). So `S3`, `S4d`, `S4n`, `S6`, `DCN0d` and `SEL`
+  read word for word as they did. `c3` (M4's two screen sizes) was NOT run again.
+
+Rows (display; group `T2147-SX`, the reader's five states and one more), red on the code as
+it stood at the start of this pass (`p2b/red_pass2.txt`), green now:
+- `T2147-SX (N1) A RESULT NOTED noise WHOSE FILE HOLDS A SPECTRUM, SELECTED UNDER A DC SWEEP
+  BESIDE NOISE, IS READ AS NOTED` (red: Ctrl-R told `dc`, one `nothing was read as its` line,
+  one `tick the AC analysis and run` line, no Select cure);
+- `T2147-SX (N1) ...UNDER THE OPERATING POINT BESIDE NOISE …` (red: Ctrl-R told nothing, the
+  plot button said `op results have no sweep`). The phase row gets no Select cure there, as
+  before the round: the session's own analysis is the operating point, so
+  `ase::ui::plot_targets` refuses no row and the viewer answers `unknown token 'ph(out)' …`
+  (the reader's Before line 131 says the same);
+- `T2147-SX (N1) ...UNDER NOISE ALONE Ctrl-R reads it as noise, and the plot button KEEPS the
+  second fail-safe's sentence` (red: Ctrl-R told nothing);
+- `T2147-SX (N1) a result noted noise whose file holds the totals and NO spectrum is not read
+  as noise at Ctrl-R` (red only because `ase::ui::noted_noise_held` was not there; its claim,
+  `dc`, held before).
+
+Papers: the sentence of pass 2 under M1 ("the doors of a selected result read the note, as
+before the round") is true now, with this to add: a note of `noise` is asked of the file, and
+where the file holds no spectrum the rule is asked of the session's rows. The issue's Limits
+line says the same.
+
+#### N2 BUILT: a net named like a noise vector is a net
+
+`ase::noise_plot_rows` takes the names it can hold from `ase::noise_plot_vars`, which counts
+only the plots that `calc::analysis_of_plot` answers `noise` for (more than one point). THE
+PROC ASKED: `calc::analysis_of_plot` (`src/calculator.tcl`), the one test by which
+`calc::raw_analyses` and `ase::diff_names` read a `Plotname:` record; its literal (`noise
+spectral density curves`) is the one the C reader of issue 2146 matches (`read_dataset` in
+`src/save.c`). No second pattern is written. Without the Calculator's file loaded the answer
+is "no spectrum held" (the rule then answers what stands below noise).
+
+Rows (both arms; the suite writes its own file, a DC sweep's plot holding `v(inoise)` and
+`v(onoise_ref)`, three points):
+- `T2147-N1 (N2) A NET NAMED LIKE A NOISE VECTOR IS A NET`: for the rows `v(inoise)`, `inoise`,
+  `v(onoise_ref)`, `onoise_ref` with `dc` + `noise` ticked, `ase::plot_shown_type` answers
+  `dc`, held 0, a save notes `dc`. Red at the start of the pass: `{noise 1 noise}` four times.
+- `T2147-N1 (N2) only the file's NOISE plots are asked (ase::noise_plot_vars)` (red only
+  because the proc was not there).
+Not measured on a bench (the reader's gap too).
+
+#### N3 BUILT: the ASE-L line goes when a Direct Plot draws
+
+It is the one call: `if {$attached} { catch {ase::ui::plot_why $key} }` before the last
+`return 1` of `ase::ui::dp_finish` (where at least one signal was drawn into an attached
+result; not where the traces were only queued because no result is there). Row (display)
+`T2147-DP (N3) THE WORD GOES WHEN A DIRECT PLOT DRAWS`: noise alone, the second fail-safe up
+in both places (read on screen), a Direct Plot of `onoise_spectrum` answers 1, and both places
+are without the word. Red at the start of the pass: the session window kept `Nothing plotted:
+tick a spectrum row; see the Command window`.
+
+#### N4 rows
+
+- `np_vnote` reads the label on screen (`<top>.wvstatus.l`, the text behind `Plot: <mode>`);
+  without a display it answers `-` and the four rows that read it say so, as `np_why` does.
+- `ase::ui::viewer_restore`: WRITTEN. `T2147-D (display, N4) THE RESTORE ON THAT BENCH BRINGS
+  THE SWEEP BACK` (the viewer noted open by `ase::ui::viewer_snapshot`, its window closed, the
+  restore answers 1 and the viewer shows `dc`). Green on the code of the start of this pass
+  (pass 2 built it); red on pass 1's Tcl (`p2b/red_pass1c.txt`: `{1 1 noise}`).
+- `ase::ui::reload_refuse` and `ase::ui::reload_undrawn` on a noise bench: NOT WRITTEN, a
+  GAP. Each needs a curve of a row on the strip that the reload's analysis refuses (an AC run
+  drawn first, then the ticks moved to a sweep beside noise, then the reload): more than a few
+  lines with the row library. The closing reader measured both equal to Before (its `K1r`,
+  `K3r`).
+
+#### N5 papers and cards (nothing built)
+
+**CONFIRM 7 (corrected): when the word goes.** Over the ASE-L window's status bar and on the
+Waveforms window's row the short form stands until the next PLOT: a run that plots, the plot
+button, a Direct Plot that draws. It stands through a run that fails or is stopped (read
+from the two callers of `ase::ui::plot_why` with no text, `ase::ui::auto_plot` and
+`ase::ui::dp_finish`; no failing or stopped run was driven). (Pass 2 wrote "until the next
+run or plot".) On the viewer's row it also goes with that row's next
+word and the viewer's next edit. Built and alternative as in pass 2's card.
+
+**CONFIRM 1 (corrected).** (a) … press the plot button: its sweep is drawn; then Ctrl-R with
+the keyboard in the Waveforms window: the Command window says `viewer: reloaded <name> (dc)`.
+(b) Results > `Direct Plot`, then the net `out` on the schematic: a second strip beside the
+sweep. Driven through the product's procs in my rehearsals, not by hand, as pass 2 says.
+
+Limits lines added to issue 2147: a Waveforms window closed at the press and opened by hand
+after does not carry the word until the next press; a save after the ticks moved on notes what
+the ticks and the file show at the save, not what the run showed; the second form's cure is
+loose where a noise row is ticked and the file lacks it (the Command window's line says the
+true cause); and N1's line (what a note of `noise` is asked of). The issue's sentence on when
+the word goes and the spec's are corrected the same way; the rule's sentence in the issue now
+says "a NOISE plot of more than one point".
+
+#### Join (repair pass 3)
+
+The trunk is at `ead893747` (in this copy's shared history). Measured in this pass
+(`p2b/join3/`, each proc cut out of the trunk's file, this copy's, `/home/analog/g11s`'s and
+`/home/analog/g11j`'s, `git merge-file`):
+- The trunk holds this copy's base (`8fb040f4f`) text of `ase::ui::auto_plot`,
+  `ase::ui::plot_outputs`, `ase::ui::dp_finish`, `ase::ui::reload_source`,
+  `ase::ui::status_why_up` and `ase::ui::value_cell`.
+- **S (`/home/analog/g11s`)** changes `ase::ui::auto_plot` (its five lines out) and
+  `ase::ui::value_cell`. Mine, the trunk's and S's `ase::ui::auto_plot` merge with 0
+  conflicts, this pass's lines included (the block of pass 1 and the last line of the call of
+  `ase::ui::plot_unknown_words`). S's `ase::ui::value_cell` change does not touch M7's Limits
+  line (the reader's reading; I do not change that proc).
+- **J (`/home/analog/g11j`)** calls `ase::ui::status_why_up`, which `ase::ui::plot_why` reads;
+  J does not change that proc's text, and I do not either.
+- S and J change none of `ase::ui::plot_outputs`, `ase::ui::dp_finish`,
+  `ase::ui::reload_source`.
+- Places changed in this pass in a proc of P or G: `ase::ui::auto_plot` (inside pass 1's
+  second block, one line before it, and the last line of the call named above; P's hunks and
+  G's `plotfront` lines untouched), `ase::ui::plot_outputs` (pass 1's `otype` line),
+  `ase::ui::reload_source` (the condition of pass 1's block), `ase::ui::dp_finish` (one line
+  before the last `return 1`). The line pinned by row `P2067-1 the plot hands the line the
+  analysis it reads` is untouched (suite 2067 green).
+- Rows of other items: NONE turned.
+
+#### What I ran in this pass, with the verdict lines
+
+Every run: this copy's binary, behind the guard, niced, on a private display or none, one at a
+time (`p2b/suites.sh`, `p2b/step_p3.sh`); verdict files `p2b/p3_display.txt`,
+`p2b/p3_nogui.txt`, `p2b/p3_logdir.txt`.
+
+On the code as it stands (09:53:29 to 10:06:39 by `date`): 56 runs, ALL PASS: the reader's
+family of 14 suites on the display arm first, then `--nogui`, then `--logdir`; the quiz on two
+arms; the stamps; the reload and overlay neighbours on the display arm (`p2b/p3_extra.txt`).
+
+| suite | `--nogui` | display | `--logdir` |
+|---|---|---|---|
+| `test_noise_run_plots_2147` | 64 (4 skip) | 88 | 88 |
+| `test_run_keyboard_stays_2121` | 3 (1 skip) | 30 | 30 |
+| `test_plot_no_row_cells_2137` | 8 (1 skip) | 22 | 22 |
+| `test_tab_back_rows_rule_2138` | 2 (1 skip) | 20 | 20 |
+| `test_reload_selected_gone_2139` | 14 (1 skip) | 38 | 38 |
+| `test_replace_plot_step_2140` | 6 (1 skip) | 16 | 16 |
+| `test_reload_row_with_no_curve_2021` | 19 (1 skip) | 63 | 63 |
+| `test_wave_other_doors_no_curve_2064` | 6 (1 skip) | 50 | 50 |
+| `test_ase_saved_results_1705` | 79 | 92 | 92 |
+| `test_ase_plot_outputs` | 131 | 295 | 295 |
+| `test_ase_row_other_kind_cause_2067` | 8 (1 skip) | 15 | 15 |
+| `test_wave_noise_log_x_2024` | 11 (1 skip) | 26 | 26 |
+| `test_raw_noise_read_2146` | 163 (1 skip) | 168 | 168 |
+| `test_ase_window` | 72 | 392 | 392 |
+| `test_startup_quiz` | 581 | 666 | - |
+| `test_ase_core` | 697 | - | - |
+| `test_issue_stamp` | 102 | - | - |
+| `test_wave_overlay_latest_1780` | 167 (1 skip) | 801 | - |
+| `test_ase_plot_row_cure_2023` | 12 (1 skip) | 32 | - |
+| `test_wave_reload_1766` | - | 43 | - |
+| `test_wave_follow_at_reload_1987` | - | 36 | - |
+| `test_phase_rows_plot_1986` | - | 189 | - |
+| `test_ase_plot` | - | 161 | - |
+| `test_calc_analysis_tokens` | - | 112 | - |
+| `test_no_untitled_litter` | 21 (1 skip) | - | - |
+
+- A `-` is an arm not run in this pass. The skip lines are the rows that need a display.
+- `test_noise_run_plots_2147`: 64 / 88 / 88 (pass 2: 62 / 78 / 78).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+  `/home/analog/gbs15/R11/check_lists.tcl`: `hcases: 398 … dups=0`, `dcases: 354 … dups=0`,
+  `quiz: complete=1 questions=384`.
+- The rehearsal `t4_p3` (1366x768) and the copies of the reader's `d4.tcl`, `c4.tcl`, `c1.tcl`
+  (bench) and `c5.tcl` (no display) ran to their ends on this code; the tree was unchanged
+  after each.
+
+Red on the Tcl of the start of this pass (`p2b/red_pass2.txt`, the suite as it stands bar the
+restore's row, which was added after): `2 FAILED (62 passed)` without a display (the two N2
+rows), `7 FAILED (81 passed)` with one (N2 two, `T2147-SX` four, `T2147-DP` one).
+
+#### Not run, and gaps (repair pass 3)
+
+- The full regression: never (the driver's).
+- The reader's probes `c3.tcl`, `d1.tcl`, `d3.tcl`: not run again (`d1`'s state of N2 and
+  `d3`'s step `P3s` are rows of the suite; `c3` is M4's two screen sizes, whose words did not
+  change).
+- `/home/analog/g11o`: not run; Before is the reader's logs.
+- 1920x1080: not rehearsed in this pass (the row's words are pass 2's).
+- N2 on a real bench (a net named `inoise` beside a noise analysis): a file of the suite's own.
+- No row for `ase::ui::reload_refuse` and `ase::ui::reload_undrawn` on a noise bench (N4).
+- The third place of N1 (`ase::ui::plot_outputs`' `otype` lines) has no row: its sentence is
+  said only when nothing was read, which none of the five states makes.
+- A result noted `noise` that is the LAST RUN, not a saved one: the same test reads it as
+  noted; neither a row nor the bench holds that state.
+- N3 where the Direct Plot only queues its traces (no result attached): the word stays, by the
+  condition; not driven.
+- Stock ngspice; the user's Windows X server; the forms by hand (as pass 2).
+- Arms not run in this pass: `test_ase_core` on the display and `--logdir` (pass 2: 697 with
+  a display; on `--logdir` the older red of `NT17`, `NT18`); `test_startup_quiz` on
+  `--logdir`; the `--logdir` arm of every neighbour outside the family.
+- Suites of pass 2's second list not run in this pass: `test_calc_eval_text`; the `--nogui`
+  arm of `test_wave_reload_1766`, `test_wave_follow_at_reload_1987`,
+  `test_phase_rows_plot_1986`, `test_calc_analysis_tokens`; the display arm of
+  `test_no_untitled_litter`.
+
+#### Files (`git status --short`: 17 lines before this pass, 17 after)
+
+Changed in this pass: `src/ase.tcl`, `src/ase_window.tcl`, `src/startup_quiz_bank.tcl`,
+`tests/headless/test_noise_run_plots_2147.tcl`, issue 2147, the spec paragraph, this receipt.
+No new file in the tree.

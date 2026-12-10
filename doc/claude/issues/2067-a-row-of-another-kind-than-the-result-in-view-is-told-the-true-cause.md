@@ -71,3 +71,8 @@ empty (measured on `test_ac`).
    spectra and no nets or currents: the row needs a result of another analysis in view (…)` and
    `… is a vector of a noise result and the viewer shows an AC analysis: the row needs a noise
    result in view (…)`.
+   2026-12-10: issue 2147 (a noise run of ASE-L plots its spectra) says a third wording on this
+   road, only for a net's row over the RUN'S OWN noise result (`… tick AC or a transient beside
+   noise and run to plot the row …`); the two sentences above are word for word what they were
+   in the states they were said in (row `T2147-C1 PURE (R6)` of `test_noise_run_plots_2147`).
+   The choice between that wording and the kept sentence there too is that issue's Open 8.

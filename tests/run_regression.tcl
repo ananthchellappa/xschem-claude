@@ -482,6 +482,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_door_refuses_while_another_command_waits_2110" \
                  "headless/test_descend_command_says_why_when_busy_2111" \
                  "headless/test_calc_meas_expr_arg_2145" \
+                 "headless/test_noise_run_plots_2147" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2187,6 +2188,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_descend_command_says_why_when_busy_2111" \
                  "headless/test_typed_load_new_window_unreadable_2112" \
                  "headless/test_calc_meas_expr_arg_2145" \
+                 "headless/test_noise_run_plots_2147" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

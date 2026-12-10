@@ -449,6 +449,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   pieces noted "the list reads cur, head"; a list given back by a way up read the same two
   numbers and was taken for the run's own (rows J-5, J-6 there). A row for such a note makes
   the counts EQUAL on purpose: two steps on the sheet above, two pieces below.
+- **A row "the viewer is left as it is" needs something on the strip first, and the real viewer.**
+  The model that stands in for the viewer without a display (`rw_stub` of `ase_rows_lib.tcl`) takes
+  every row it is handed, so a plot that empties ASE-L's strip and fills it again with rows the real
+  viewer would refuse reads "unchanged" there: row `T2147-F2 ... LEAVES THE VIEWER AS IT IS` passes
+  on the unrepaired code without a display and is red with one. Plot an earlier run first, compare
+  the strips before and after, and count the row as proven only on the display arm; the sentences
+  (said once, no `unknown token`, no `could not plot`) are what the arm without a display proves.
+- **The row library's stand-in viewer decides a strip's axis from `ase::plot_sim_type`, not from
+  the data** (`rw_stub`'s `wviewer::add_trace` in `tests/headless/ase_rows_lib.tcl`), and its
+  `wviewer::attach_raw` notes a read every time. So without a display a row cannot read whether
+  a DC sweep drawn on a bench that also ticks noise has a linear X, nor whether the plot button
+  "read nothing": read the names of the strips there, and the axis and the `could not plot` line
+  on the display arm (group `T2147-D` of `test_noise_run_plots_2147`).
 
 ## 2. Text scans, names and Tcl parse traps
 
@@ -632,6 +645,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (the expected kinds came out wrong for every door with two questions, and the "corner"
   row gave no answer at all). Name loop variables of a group so that they cannot be a
   helper's global (`ans`), or put the loop in a proc.
+- **A pin on the END of a call reddens when the call gains an argument.** Row `P2067-1 the plot hands
+  the line the analysis it reads` pinned `[dict get $look2023 iq] $sim_t]`, closing bracket included;
+  issue 2147 handed the same call one more word after `$sim_t` and the row went red though its claim
+  still held. Pin the words that carry the claim, not the bracket after them; and before adding an
+  argument to a call, grep `tests/` and the quiz bank for the call's last words.
+- **A row that is red on the older code for `wrong # args` or `invalid command name` proves only
+  that a door was not there, not what the older code did.** Row `T2147-C1 PURE (R6)` was written
+  up as "green before the round too" from reading; run on that code it was red for the count of
+  arguments of `ase::ui::plot_unknown_words`. Say which kind of red a row had; where the claim
+  is "it answered X and now answers Y", drive the bench (a save, a select, a plot) and read X
+  in the red run's output (group `T2147-SD`: `{noise saved noise}` against `{dc saved dc}`).
 
 ## 3. Tk and event traps
 

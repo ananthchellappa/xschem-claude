@@ -3960,9 +3960,59 @@ proc calc::uq_offer {fam name have} {
     return [calc::et_join $ok or]
 }
 
+# ISSUE 2147: A NOISE RESULT'S OWN VECTOR IS NOT OFFERED THE FOUR SPELLINGS.
+# `onoise_total*2` on a bench that runs a noise analysis was told to write
+# `vt(onoise_total), vf(onoise_total), vdc(onoise_total) or vs(onoise_total)`:
+# none of those analyses holds a noise vector, so the cure could not be
+# followed.  No token names the noise analysis (the declared limit), so the
+# sentence says what is so: no formula reads such a vector, and a row of
+# ASE-L's Outputs pane that is the name alone shows it (a total as its Value,
+# a spectrum as a waveform).  The names are the simulator's own
+# (`calc::nz_name`), not any name that holds the word.
+proc calc::nz_name {name} {
+    return [regexp -nocase {^(onoise([._].*)?|inoise(_spectrum|_total([._].*)?)?)$} [string trim $name]]
+}
+
 # The refusal, in `calc::aq_msg`'s `$kind` (`unqual`, `unqualplot`, `unqualmeas`).
+# `have` is what the results file holds (`calc::raw_analyses`).
+#
+# ISSUE 2147, repair pass 1: THE SECOND HALF OF THE NOISE SENTENCE SAYS WHAT IS
+# SO ON THAT BENCH.  "a row of it alone does" was said beside AC and beside a
+# transient, where a row of a spectrum alone is refused (the run shows that
+# analysis).  A TOTAL reads as its row's Value on every bench.  A SPECTRUM is
+# drawn by a row of it alone where the run shows noise, which it does where
+# the file holds neither a transient, an AC analysis nor S-parameters (read as
+# AC); where it holds one, the sentence names it and what brings the spectrum.
+# And a formula over a NET on a result that holds noise and no analysis a
+# token names was offered the four spellings, none of which that run holds:
+# it is told what brings one.  These are longer than `calc::aq_msg`'s arms
+# and are not arms of it.
 proc calc::uq_say {u have {kind unqual}} {
     lassign $u typed fam name
+    set verb evaluate
+    if {$kind eq {unqualplot}} { set verb plot }
+    if {$kind eq {unqualmeas}} { set verb measure }
+    if {[calc::nz_name $name]} {
+        set s "Cannot $verb: no formula reads a noise vector ($typed)"
+        if {[regexp -nocase {^[oi]noise_total} [string trim $name]]} {
+            return "$s; a row of it alone reads it as its Value"
+        }
+        foreach an {tran ac} {
+            if {$an ni $have} continue
+            set w $an
+            catch {set w [dict get [calc::analysis_words] $an]}
+            return "$s, and a row of it alone is not drawn while the run shows the $w analysis: it is drawn where noise is ticked with neither AC, a transient nor S-parameters beside it"
+        }
+        return "$s; a row of it alone draws it"
+    }
+    if {{noise} in $have} {
+        set any 0
+        foreach id {vt vf vdc vs} { if {[calc::aq_analysis $id] in $have} { set any 1 } }
+        if {!$any} {
+            set q [expr {$fam eq {i} ? "if($name) or it($name)" : "vf($name) or vt($name)"}]
+            return "Cannot $verb: $typed names no analysis, and this result holds noise alone: tick AC or a transient beside noise, run, and write $q"
+        }
+    }
     return [calc::aq_msg $kind $typed [calc::uq_offer $fam $name $have]]
 }
 

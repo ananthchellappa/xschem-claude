@@ -1,0 +1,13 @@
+Title: * issue 2147 probe: tf
+Date: Thu Dec 10 04:27:03  2026
+Command: ngspice-45.2, Build Fri Sep 12 11:58:13 UTC 2025
+Plotname: Transfer Function
+Flags: real
+No. Variables: 3
+No. Points: 1
+Variables:
+	0	v(transfer_function)	voltage
+	1	v(output_impedance_at_v(out))	voltage
+	2	v(v1#input_impedance)	voltage
+Binary:
+¸l³?.rçŸˆ÷R@µ>Mxbè@

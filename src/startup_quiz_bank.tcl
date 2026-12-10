@@ -5616,6 +5616,32 @@ startup_quiz::add run-key-keyboard-stays {
          && [P_body ::ase::ui::kbd_went_there {$kbdclick($w) >= $kbdsince}]
          && ![P_body ::ase::ui::plot_outputs {kbd_back}]}
 }
+startup_quiz::add ase-noise-run-plots-spectra {
+  type mc  kind howto  topic {ASE-L analyses}
+  q   {In ASE-L a noise analysis is ticked, and neither AC nor a transient. What does
+       the plot of a finished run show in the Waveform Viewer?}
+  a   {{The ticked rows that name a noise spectrum (onoise_spectrum, inoise_spectrum), on a logarithmic X}
+       {Nothing: a noise analysis has only its totals, which read as Values}
+       {The operating point, as one point on every strip}
+       {The curves of the run before, drawn again from the new file}}
+  ok  0
+  why {Noise is shown where a row ticked Plot names a spectrum the result holds and no
+       S-parameters, AC or transient is ticked: one strip in single plot mode, a strip
+       each in multi. With no such row a DC sweep beside noise is drawn as before, and
+       noise alone leaves the viewer as it was and says one sentence, as a transfer
+       function alone does. The totals (onoise_total, inoise_total) read as Values.}
+  proof {[ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1} {type op enabled 1}}]] eq {noise}
+         && [ase::plot_sim_type [dict create simulator ngspice analyses {{type noise enabled 1} {type ac enabled 1}}]] eq {ac}
+         && [ase::plot_sim_type_reason [dict create simulator ngspice analyses {{type tf enabled 1}}]] eq {no-viewer-mapping}
+         && [ase::plot_shown_type [dict create simulator ngspice analyses {{type noise enabled 1} {type dc enabled 1}} outputs {{name o expr out plot 1}}] {}] eq {dc}
+         && [P_proc ::ase::ui::plot_shown]
+         && [P_body ::ase::ui::plot_shown {lassign [ase::noise_plot_rows $st $raw] held absent n}]
+         && [P_body ::ase::noise_plot_rows {set have [ase::noise_plot_vars $raw]}]
+         && [P_body ::ase::noise_plot_vars {[calc::analysis_of_plot [lindex $p 0]] eq {noise}}]
+         && [P_proc ::ase::ui::noplace_line]
+         && [P_body ::ase::ui::auto_plot {set np2147 [ase::ui::noplace_line $st [ase::last_rawfile $key]]}]
+         && [P_body ::ase::ui::plot_unknown_words {tick AC or a transient beside noise and run to plot the row}]}
+}
 startup_quiz::add temp-typed-taken-at-run {
   type mc  kind howto  topic {ASE-L Run and the sheet}
   q   {You type a new figure into the ASE-L window's Temp field, press no Return, and

@@ -9313,6 +9313,8 @@ proc ase::ui::dedupe_plot_queue {exprs {colors {}}} {
 # it set aside back for the second (issue 1906, sod_end).
 proc ase::ui::dp_finish {key queue {qcolors {}}} {
   set st [ase::session_state $key]
+  ## issue 2147: the analysis the session's own plot shows (the one rule)
+  catch {set st [ase::plot_state_shown $st [ase::last_rawfile $key]]}
   lassign [ase::ui::plot_picked_as $key [ase::plot_sim_type $st]] pf sim_t
   # WITH NO PICK IN FORCE, A RESULT THAT DOES NOT HOLD THE ANALYSIS THE SESSION
   # PLOTS IS READ AS THE ANALYSIS OF THE ROW RESULTS > SELECT NOTED (the check
@@ -9482,6 +9484,9 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   catch {wviewer::plot_undo_close $key $ut}
   # ...and a net that landed in a window the result does not reach is named
   catch {ase::ui::plot_unseen_say $key $had}
+  ## issue 2147, repair pass 3 (N3): it drew, so the word that nothing is
+  ## plotted goes from both places, by the call the run's plot uses.
+  if {$attached} { catch {ase::ui::plot_why $key} }
   return 1
 }
 
@@ -21110,6 +21115,8 @@ proc ase::ui::rsel_kept_how {key kind type shown} {
     return [expr {$bypath ? {button} : {reload}}]
   }
   set st [ase::session_state $key]
+  ## issue 2147: the analysis the session's own plot shows (the one rule)
+  catch {set st [ase::plot_state_shown $st [ase::live_rawfile $key]]}
   if {$type eq {} || $type eq [ase::plot_sim_type $st]} { return all }
   return [expr {$bypath ? {all} : {keys}}]
 }
@@ -22888,6 +22895,8 @@ proc ase::ui::viewer_restore {key} {
     catch {::ase::echo "ase: [ase::state_get $res msg]"}
   }
   set sim_t [ase::plot_sim_type $st]
+  ## issue 2147: of the file it restores (the one rule)
+  catch {set sim_t [ase::plot_shown_type $st $rf]}
   ## ISSUE 1705 (R915): a saved view restores as the type it was saved as
   catch {
     set _sv [ase::result_view $key]
@@ -25145,8 +25154,36 @@ proc ase::ui::reload_source {key} {
     if {$nt ni {{} op <NULL>}} { set sim_t $nt }
   }
   if {$sim_t in {op {}}} { return {} }
+  ## issue 2147: the session's own noise analysis would be read: it is where
+  ## the result to be read holds a spectrum that a row ticked Plot names; else
+  ## Ctrl-R is answered as it was before noise had its place in
+  ## ase::plot_sim_type (ase::ui::plot_shown, the one rule): a DC sweep ticked
+  ## beside noise is read, and for an operating point or nothing below noise
+  ## the viewer reloads what it holds. A result that Results > Select noted is
+  ## asked the same way: one saved before, whose file holds the totals and no
+  ## spectra, is not read as noise.
+  ## repair pass 3 (N1): a result NOTED `noise` whose file holds a spectrum is
+  ## read as noted, whatever the session ticks (ase::ui::noted_noise_held).
+  if {$sim_t eq {noise} && ![ase::ui::noted_noise_held $key $rf]} {
+    catch {set sim_t [lindex [ase::ui::plot_shown [ase::session_state $key] $sim_t $rf] 0]}
+    if {$sim_t in {op {}}} { return {} }
+  }
   if {$rf eq {}} { return {} }
   return [list $rf $sim_t $vcds]
+}
+## repair pass 3 (N1): WHETHER THE RESULT THAT RESULTS > SELECT NOTED IS NOTED
+## `noise` AND ITS FILE `raw` HOLDS A SPECTRUM (a noise plot of more than one
+## point: ase::noise_plot_vars). Such a result is read as it is noted, as
+## before noise had its place in ase::plot_sim_type: the question is asked of
+## the FILE alone, not of the rows the session ticks now (the Select's own
+## sentence names Ctrl-R as the way to it). A noted `noise` whose file holds
+## the totals and no spectrum is asked the rule as before (ase::ui::plot_shown).
+## 0 with no note (ase::ui::reload_noted). Never throws.
+proc ase::ui::noted_noise_held {key raw} {
+  if {[catch {ase::ui::reload_noted $key} noted] || !$noted} { return 0 }
+  if {[catch {lindex [ase::ui::rsel_noted $key] 1} nt] || $nt ne {noise}} { return 0 }
+  if {[catch {ase::noise_plot_vars $raw} have]} { return 0 }
+  return [expr {[llength $have] > 0}]
 }
 
 # IS THE ANALYSIS ase::ui::reload_source ANSWERS THE ROW'S THAT RESULTS > SELECT
@@ -25195,6 +25232,12 @@ proc ase::ui::reload_noted {key} {
 proc ase::ui::plot_targets {key {picked 0} {view {}}} {
   set st [ase::session_state $key]
   set results [ase::session_getattr $key results]
+  ## issue 2147: the session's own analysis is the one its plot shows (the
+  ## one rule, ase::plot_state_shown: not noise where the result holds no
+  ## spectrum a ticked row names). Asked here, of the session's own ticks,
+  ## so a result of another analysis picked in Results > Select keeps the
+  ## Select cure (repair pass 2: pass 1 had the callers hand the answer in)
+  catch {set st [ase::plot_state_shown $st [ase::live_rawfile $key]]}
   set sim_t [ase::plot_sim_type $st]
   set own_t $sim_t
   if {$view ni {{} op <NULL>} && $sim_t ni {op {}}} { set sim_t $view }
@@ -25339,7 +25382,15 @@ proc ase::ui::plot_refusal_cure {st ex sim_t} {
 #     design;
 #   * anything else (a bare name, which no result holds): the formula, or the
 #     Plot tick off, whichever result is in view.
-proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alone 1} {from {}} {iq {}} {an {}}} {
+# `own` (issue 2147) is the analysis the session's own run plots
+# (ase::plot_sim_type) where THIS plot reads that run's own result as that
+# analysis, {} for every other plot. Over the run's own noise result a net's
+# row was told to select a result of another analysis in Results > Select:
+# the last run of a bench whose view is noise holds no other analysis with a
+# curve, so that could not be followed. Such a row is told what brings it a
+# curve: AC or a transient ticked beside noise (the run then shows that
+# analysis, by the order of ase::plot_sim_type), or its Plot unticked.
+proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alone 1} {from {}} {iq {}} {an {}} {own {}}} {
   if {$tok eq {} || [catch {dict size $low} n] || !$n} { return {} }
   set door "double-click it in the [expr {$tab eq {saves} ? {Saves} : {Measures}}] tab"
   # issue 2067: A ROW OF ANOTHER KIND THAN THE RESULT IN VIEW (`an` is the
@@ -25364,7 +25415,23 @@ proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alo
   if {!$net && !$nzname && ![regexp {[()]} $tok]
       && ([string is true -strict $saved] || $tab eq {saves})} { set net 1 }
   if {$net && [regexp -nocase {^[vi]\([oi]noise_total} $tok]} { set net 0 }
+  ## issue 2147: over the run's own noise result a bare name is such a row
+  ## too, whatever its Save says (it was told that it is a script's value, to
+  ## be replaced by the row's formula: no formula over a net draws a curve
+  ## from a noise result either)
+  ## (`own`: {noise <the analysis ticked below noise>} from ase::ui::auto_plot)
+  set below [lindex $own 1]
+  set own [lindex $own 0]
+  if {$an eq {noise} && $own eq {noise} && $from eq {} && !$nzname && ![regexp {[()]} $tok]} { set net 1 }
   if {$an eq {noise} && $net} {
+    if {$own eq {noise} && $from eq {} && $below eq {dc}} {
+      ## a DC sweep is ticked beside noise: it draws the row, and the plot
+      ## shows noise only because a row that names a spectrum is ticked Plot
+      return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: the DC sweep ticked beside noise draws the row when no row that names a noise spectrum is ticked Plot (untick the Plot of those rows and run), or untick this row's Plot"
+    }
+    if {$own eq {noise} && $from eq {}} {
+      return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: tick AC or a transient beside noise and run to plot the row (the run then shows that analysis), or untick its Plot"
+    }
     return "'$tok' is not in a noise result, which holds noise spectra and no nets or currents: the row needs a result of another analysis in view ($pick)"
   }
   if {$an ni {{} noise} && $nzname} {
@@ -25372,6 +25439,12 @@ proc ase::ui::plot_unknown_words {tok low {saved 0} {tab measures} {allv 0} {alo
     catch {set word [calc::analysis_word $an]}
     return "'$tok' is a vector of a noise result and the viewer shows [ase::ui::an_article $word] analysis: the row needs a noise result in view ($pick)"
   }
+  ## issue 2147 (the reader's F2): a noise vector's name that the RUN'S OWN
+  ## noise result does not hold is told what brings it, never to write a
+  ## formula. Over a noise result picked by hand and over a saved one the row
+  ## keeps the sentence it had (row P2067-1 THE NEIGHBOURS KEEP THEIR
+  ## SENTENCES of test_ase_row_other_kind_cause_2067).
+  if {$an eq {noise} && $own eq {noise} && $from eq {} && $nzname} { return [ase::ui::noise_absent_words $tok] }
   set k "i([string tolower $tok])"
   if {[dict exists $low $k]} {
     set name [dict get $low $k]
@@ -25979,6 +26052,8 @@ proc ase::ui::reload_undrawn {key type dead {exprs 0} {quiet 0}} {
   # is chosen in Results > Select: with one chosen the reload's cure is the
   # one that can be followed (ase::ui::reload_refuse has the same rule)
   set stc2064 $st
+  ## issue 2147: as the session's own plot reads it (the one rule)
+  catch {set stc2064 [ase::plot_state_shown $st [ase::live_rawfile $key]]}
   if {[lindex [ase::ui::rsel_noted $key] 0] ne {}} { set stc2064 {} }
   set rest {}
   set by [dict create]
@@ -26110,6 +26185,8 @@ proc ase::ui::reload_refuse {key type {drop 1}} {
   }
   if {![llength $ticked]} { return {} }
   set st2064 [ase::session_state $key]
+  ## issue 2147: as the session's own plot reads it (the one rule)
+  catch {set st2064 [ase::plot_state_shown $st2064 [ase::live_rawfile $key]]}
   set own2064 {}
   catch {set own2064 [ase::plot_sim_type $st2064]}
   # ...and only where NO result is chosen in Results > Select (ase::ui::rsel_noted):
@@ -26372,6 +26449,10 @@ proc ase::ui::plot_outputs {key} {
     catch {ase::quiet [list ase::ui::results_refill $key]}
   }
   set sim_t [ase::plot_sim_type [ase::session_state $key]]
+  ## issue 2147: the analysis the plot below shows (ase::ui::plot_shown)
+  if {$pf eq {}} {
+    catch {set sim_t [lindex [ase::ui::plot_shown [ase::session_state $key] $sim_t [ase::last_rawfile $key]] 0]}
+  }
   ## issue 2021: the rows as the plot below will take them: refused for the
   ## analysis of the row Results > Select noted, where there is one
   ## (ase::ui::auto_plot reads it the same way)
@@ -26429,6 +26510,13 @@ proc ase::ui::plot_outputs {key} {
     set otype $sim_t
     lassign [ase::ui::rsel_noted $key] np_ nt_
     if {$np_ ne {} && $nt_ ni {{} op <NULL>}} { set otype $nt_ }
+    ## issue 2147: as ase::ui::auto_plot has just read it (ase::ui::plot_shown:
+    ## not noise where the result holds no spectrum a ticked row names)
+    set r2147 {}
+    catch {set r2147 [ase::ui::plot_shown [ase::session_state $key] $otype [ase::last_rawfile $key]]}
+    if {[llength $r2147] == 4 && !([lindex $r2147 2] eq {} && [ase::ui::noted_noise_held $key [ase::last_rawfile $key]])} {
+      set otype [lindex $r2147 0]
+    }
     if {$otype ni {op {}}} {
       catch {::ase::echo [ase::ui::lbl_plot_picked_unread [ase::last_rawfile $key] $otype 0 $ticked] error}
     }
@@ -26461,6 +26549,167 @@ proc ase::ui::plot_read_since {key ms0} {
   set p {}
   catch {set p [wviewer::dget [wviewer::attach_record $key] path {}]}
   return [list $p $shown]
+}
+
+# ISSUE 2147: THE TICKED ANALYSES HAVE NO PLACE IN THE WAVEFORM VIEWER, AND
+# THE RESULTS FILE HAS NO CURVE TO GIVE IT (the user's answer of 2026-12-09:
+# "where the ticked analyses have no place in the viewer the run leaves the
+# viewer as it is and says one sentence"). A transfer function, a pole-zero
+# analysis or a DC sensitivity ticked alone: ase::plot_sim_type answers
+# nothing (ase::plot_sim_type_reason: `no-viewer-mapping`), so the plot read
+# the results file with no analysis named and was handed its first plot, ONE
+# point. The viewer said `holds one point: no curve is drawn from it`, ASE-L's
+# strip was emptied (the curves of the earlier run were gone from it) and each
+# ticked row was told `unknown token ... write the row's formula instead`.
+# PURE: the one sentence ase::ui::auto_plot says instead, {} where the plot is
+# to go on as it did: an analysis with a place is ticked, or none is ticked,
+# or the first plot of the results file `raw` holds more than one point (a
+# distortion analysis or an AC sensitivity ticked alone: the read that names
+# no analysis is given that sweep, and the rows that name its vectors are
+# drawn as before), or there is no such file (said further down, as before).
+# The sentence names the ticked analyses as the Analyses pane does and says
+# where their numbers are: the results file, by its name; and the Outputs
+# pane, where the registry says the analysis has values a row reads.
+proc ase::ui::noplace_line {st raw} {
+  if {[catch {ase::plot_sim_type_reason $st} why] || $why ne {no-viewer-mapping}} { return {} }
+  if {$raw eq {} || ![file isfile $raw]} { return {} }
+  set np {}
+  catch {set np [lindex [ase::cap_raw_plots $raw] 0 1]}
+  if {![string is integer -strict $np] || $np > 1} { return {} }
+  set types {}
+  foreach a [ase::state_get $st analyses] {
+    if {[ase::state_get $a enabled 0] ne {1}} { continue }
+    set ty [ase::state_get $a type]
+    if {$ty eq {} || $ty in $types} { continue }
+    lappend types $ty
+  }
+  if {![llength $types]} { return {} }
+  set many [expr {[llength $types] > 1}]
+  set who [lindex $types 0]
+  if {$many} { set who "[join [lrange $types 0 end-1] {, }] and [lindex $types end]" }
+  ## (repair pass 1, the reader's F6: the sentence said that a row of the
+  ## Outputs pane reads each of the numbers as its Value, and one of the
+  ## transfer function's three does not. It names the file and its plots, by
+  ## the names the file gives them, and promises nothing about rows.)
+  set pn {}
+  catch {foreach p [ase::cap_raw_plots $raw] { lappend pn "'[lindex $p 0]'" }}
+  set s "ase: nothing is plotted and the Waveform Viewer is left as it is: the $who [expr {$many ? {analyses have} : {analysis has}}] no waveform for it; [expr {$many ? {their} : {its}}] numbers are in the results file [file tail $raw] of the run directory"
+  if {[llength $pn]} { append s " ([expr {[llength $pn] > 1 ? {plots} : {plot}}] [join $pn {, }])" }
+  return $s
+}
+
+# ISSUE 2147: WHICH ANALYSIS A PLOT SHOWS, ASKED OF THE RESULTS FILE -- THE ONE
+# RULE (the run's plot, the plot button and Ctrl-R ask it: ase::ui::auto_plot,
+# ase::ui::plot_outputs, ase::ui::reload_source).
+# Noise has its place in the order by which a run picks the analysis to show
+# (ase::plot_sim_type). A bench gains a noise analysis for its TOTALS, beside
+# the operating point or a DC sweep, and its rows are nets: read as noise,
+# every row is refused and ASE-L's strip is emptied, where the run drew the
+# sweep or said the operating point's sentence. So the plot shows noise ONLY
+# WHERE IT HAS A SPECTRUM TO DRAW: a row ticked Plot names a vector that a
+# plot of more than one point in the results file `raw` holds. In every other
+# case the choice is what it was before noise had its place: the highest
+# analysis below noise (a DC sweep is drawn; the operating point says its
+# sentence), and where none is ticked below it the viewer is left as it is
+# and one sentence says so.
+# `sim_t` is the analysis the caller is about to read. Answer: {type lines
+# stop below}. `type` is the analysis to read: `sim_t` itself where it is not
+# the session's own noise analysis (a noise result selected by hand on a
+# bench that plots another analysis: issue 2067's lines). `lines`: one line
+# for each ticked row that names a noise vector the file does not hold, where
+# no plot follows that says its own (ase::ui::noise_absent_words). `stop`:
+# the sentence of a plot that is not made. `below`: the analysis below noise,
+# for the line of a net's row (ase::ui::plot_unknown_words). PURE but for the
+# read of the file's headers (ase::cap_raw_plots steps over the numbers).
+proc ase::ui::plot_shown {st sim_t raw} {
+  if {$sim_t ne {noise} || [catch {ase::plot_sim_type $st} own] || $own ne {noise}} { return [list $sim_t {} {} {}] }
+  ## (repair pass 2: the test of the rows and the analysis below noise are
+  ## the core's, ase::noise_plot_rows and ase::plot_state_shown, which every
+  ## other door that reads the analysis shown asks too)
+  set below {}
+  catch {
+    set an {}
+    foreach a [ase::state_get $st analyses] { if {[ase::state_get $a type] ne {noise}} { lappend an $a } }
+    set below [ase::plot_sim_type [dict replace $st analyses $an]]
+  }
+  lassign [ase::noise_plot_rows $st $raw] held absent n
+  if {[llength $held]} { return [list noise {} {} $below] }
+  set lines {}
+  if {$below ne {dc}} {
+    foreach r $absent {
+      lassign $r nm ex0
+      lappend lines "ase: not plotted: '$nm' ($ex0): [ase::ui::noise_absent_words $ex0 [ase::state_get $st simulator ngspice]]"
+    }
+  }
+  set stop {}
+  if {$below eq {} && $n} {
+    set stop "ase: nothing is plotted and the Waveform Viewer is left as it is: the viewer would show the noise analysis, and no row ticked Plot names a noise spectrum that the result holds (onoise_spectrum, inoise_spectrum); the totals read as the Values of the rows that name them (onoise_total, inoise_total)"
+  }
+  return [list $below $lines $stop $below]
+}
+# ISSUE 2147, PURE: what a row is told whose name `tok` is one the simulator
+# gives a noise vector and that the noise result does not hold (the reader's
+# F2). A device's share is written only with the analysis' contributor table
+# switched on; a total is one number. Never "write the row's formula": no
+# formula reads a noise vector.
+proc ase::ui::noise_absent_words {tok {sim ngspice}} {
+  if {[regexp -nocase {^(v\()?[oi]noise_total} $tok]} {
+    return "'$tok' names a total of the noise analysis, one number and no curve: a total reads as the Value of its row; untick its Plot"
+  }
+  if {[regexp -nocase {^(v\()?[oi]noise_spectrum\)?$} $tok]} {
+    return "'$tok' is not in this result, whose file holds no noise spectra: a run of the noise analysis writes them; or untick the row's Plot"
+  }
+  if {[regexp -nocase {^onoise[._]} $tok]} {
+    return "'$tok' is not in this noise result: a device's share of the noise is written when '[ase::ui::noise_table_label $sim]' is ticked (under Advanced, in the noise analysis of Analyses > Choose\u2026): tick it and run, or untick the row's Plot"
+  }
+  return "'$tok' is not in this noise result, which holds no vector of that name (its spectra are onoise_spectrum and inoise_spectrum): check the name in the row, or untick its Plot"
+}
+# The words beside the box that switches the contributors on, READ FROM THE
+# REGISTRY (the field `contributors` of the noise entry): the sentence above
+# names the box by the label the form shows, whatever it is reworded to.
+proc ase::ui::noise_table_label {{sim ngspice}} {
+  set lab {the contributor table}
+  catch {
+    foreach f [dict get [ase::analysis_entry $sim noise] fields] {
+      if {[dict get $f name] eq {contributors}} { set lab [dict get $f label] }
+    }
+  }
+  return $lab
+}
+# ISSUE 2147 (repair pass 1, the reader's F13): THE SHORT FORM OF A PLOT THAT
+# IS NOT MADE, WHERE THE DESIGNER LOOKS. The sentence of either fail-safe is
+# said in the Command window, which the other windows cover: old curves on the
+# screen and nothing in view that says they are old. `text` goes over the
+# session's status bar (ase::ui::status_why), with `see the Command window`
+# at its end; it is not put up over another reason that is up (the lines of a
+# refused door, of a run left above), nothing comes to the front, and it goes
+# at the next status change (ase::ui::set_status: the next run) and at the
+# next plot (ase::ui::auto_plot calls this with no text).
+namespace eval ase::ui { variable plotwhy ; array set plotwhy {} }
+proc ase::ui::plot_why {key {text {}}} {
+  variable plotwhy
+  set up {}
+  catch {set up [ase::ui::status_why_up $key]}
+  if {$text eq {}} {
+    if {[info exists plotwhy($key)]} {
+      if {$up ne {} && $up eq $plotwhy($key)} { catch {ase::ui::status_why $key {}} }
+      ## (and the viewer's row, where the word there is still this one)
+      catch {if {$::wviewer::stnote($key) eq $plotwhy($key)} { wviewer::status_note $key {} }}
+      unset plotwhy($key)
+    }
+    return {}
+  }
+  set plotwhy($key) "$text; see the Command window"
+  ## repair pass 2 (the reader's F4): THE WAVEFORMS WINDOW'S OWN STATUS ROW
+  ## SAYS IT TOO, where that window is up: in the user's window places it
+  ## covers the session window's line. Through the viewer's own call for a
+  ## word on that row (wviewer::status_note, the one `u` and `U` speak by):
+  ## it goes with the viewer's next word there and at its next edit, and at
+  ## the next plot (above). Nothing is raised.
+  catch {if {[wviewer::window_for $key] ne {}} { wviewer::status_note $key $plotwhy($key) }}
+  if {$up ne {}} { return {} }
+  catch {ase::ui::status_why $key $plotwhy($key)}
+  return $plotwhy($key)
 }
 
 # Auto-plot after a successful run (item 13, D5): every outputs row with
@@ -26529,6 +26778,49 @@ proc ase::ui::auto_plot {key {why user}} {
     lassign [ase::ui::rsel_noted $key] np_ nt_ nk_
     if {$np_ ne {} && $nt_ ni {{} op <NULL>}} { set sim_t $nt_ }
     set pf [ase::ui::plot_picked $key]
+  }
+  ## issue 2147: the ticked analyses have no place in the viewer and the
+  ## results file has one point to give: nothing is read, no strip is emptied,
+  ## no row is told of an unknown token; one sentence (ase::ui::noplace_line).
+  ## At a finished run's plot and at the plot button alike; not where a file
+  ## picked by path, a result noted as an analysis or a saved result in view
+  ## is what this press reads (the sentence speaks of the run's own file)
+  catch {ase::ui::plot_why $key}
+  set sv2147 {}
+  if {!$run} { catch {set sv2147 [ase::result_view $key]} }
+  if {$sim_t eq {} && $pf eq {} && $sv2147 eq {}} {
+    set np2147 {}
+    catch {set np2147 [ase::ui::noplace_line $st [ase::last_rawfile $key]]}
+    if {$np2147 ne {}} {
+      catch {::ase::echo $np2147}
+      catch {ase::ui::plot_why $key {Nothing plotted: no waveform to draw}}
+      return
+    }
+  }
+  ## issue 2147: the plot would read the session's own noise analysis: it does
+  ## where the result holds a spectrum that a ticked row names; else it reads
+  ## what it read before noise had its place, or leaves the viewer and says
+  ## one sentence (ase::ui::plot_shown, the one rule)
+  set below2147 {}
+  set noted2147 0
+  if {$sim_t eq {noise} && $pf eq {}} {
+    set r2147 {}
+    catch {set r2147 [ase::ui::plot_shown $st $sim_t [ase::last_rawfile $key]]}
+    ## repair pass 3 (N1): a result NOTED `noise` whose file holds a spectrum
+    ## is read as noted (ase::ui::noted_noise_held); the second fail-safe's
+    ## sentence stays where it speaks (noise alone and no spectrum's row).
+    if {!$run && [lindex $r2147 2] eq {}} {
+      catch {set noted2147 [ase::ui::noted_noise_held $key [ase::last_rawfile $key]]}
+    }
+    if {[llength $r2147] == 4 && !$noted2147} {
+      lassign $r2147 sim_t lines2147 stop2147 below2147
+      foreach l2147 $lines2147 { catch {::ase::echo $l2147 error} }
+      if {$stop2147 ne {}} {
+        catch {::ase::echo $stop2147}
+        catch {ase::ui::plot_why $key {Nothing plotted: tick a spectrum row}}
+        return
+      }
+    }
   }
   # R208c/R208d: a row qualified for an analysis the viewer does not show is
   # refused with a sentence (plot_row_refusal), never drawn from the shown one.
@@ -26864,7 +27156,8 @@ proc ase::ui::auto_plot {key {why user}} {
                           [ase::state_get $o save 0] [ase::output_tab [ase::state_get $o expr]] \
                           [dict get $look2023 allv] \
                           [expr {[llength [regexp -all -inline {\S+} $ex]] == 1}] [dict get $look2023 from] \
-                          [dict get $look2023 iq] $sim_t]
+                          [dict get $look2023 iq] $sim_t \
+                          [expr {!$noted2147 && $sim_t eq [ase::plot_sim_type $st] ? [list $sim_t $below2147] : {}}]]
         }
       }
       catch {::ase::echo [ase::ui::plot_refused_line [ase::state_get $o expr] $err [ase::state_get $o name] $cure2023] error}

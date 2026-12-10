@@ -82,7 +82,10 @@ group P2067-1 {
               [string match "'inoise_total_r1' is a vector of a noise result *" [pcall ase::ui::plot_unknown_words inoise_total_r1 $ac 0 measures 0 1 {} {} ac]] \
               [string match "'onoise_r1' is a vector of a noise result *" [pcall ase::ui::plot_unknown_words onoise_r1 $ac 0 measures 0 1 {} {} dc]]] \
         [list 1 "'v(onoise)' is not in the results of this run though the row's Save is ticked: check the name against the design" 1 1 1]
-    check "P2067-1 the plot hands the line the analysis it reads" [ws_body ::ase::ui::auto_plot {[dict get $look2023 iq] $sim_t]}] 1
+    ## (issue 2147: the call goes on after the analysis with one more word, the
+    ## analysis of the session's own run where this plot reads that run; the
+    ## pin read `$sim_t]`, the end of the call)
+    check "P2067-1 the plot hands the line the analysis it reads" [ws_body ::ase::ui::auto_plot {[dict get $look2023 iq] $sim_t }] 1
 }
 
 if {$GUI} {

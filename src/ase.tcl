@@ -26424,6 +26424,81 @@ proc ase::plot_sim_type {state} {
   return $best
 }
 
+# ISSUE 2147: WHAT A PLOT OF THE SESSION'S OWN TICKS SHOWS IS ASKED OF THE
+# RESULTS FILE TOO -- THE ONE RULE, for every door that reads which analysis
+# the viewer shows (the run's plot, the plot button, Ctrl-R, a Direct Plot,
+# the restore of a viewer, the cures of a reload, the sentence of Results >
+# Select, and what a save notes).
+# Noise has its place in the registry's order (ase::plot_sim_type). A bench
+# gains a noise analysis for its TOTALS beside the operating point or a DC
+# sweep, and its rows are nets: read as noise, every row is refused. So a
+# plot shows noise ONLY WHERE IT HAS A SPECTRUM TO DRAW: a row ticked Plot
+# names a vector that a plot of MORE THAN ONE POINT in the results file `raw`
+# holds. In every other case the choice is what it was before noise had its
+# place: the highest analysis ticked below noise.
+#
+# ase::noise_plot_rows -> {held absent n}: the rows ticked Plot that name a
+# noise vector the file holds, and does not hold (each `{name expr}`; a total
+# is one number and a formula is no name: neither is listed), and the count
+# of the rows ticked Plot. The names are the simulator's own
+# (`onoise_spectrum`, `inoise_spectrum`, a device's share `onoise.<device>`).
+# Reads the file's headers only (ase::cap_raw_plots steps over the numbers).
+## repair pass 3 (N2): THE VECTORS OF THE FILE'S NOISE PLOTS of more than one
+## point, in lower case; {} for a file that holds no spectrum (the totals
+## alone, another analysis, no file). A plot is told as issue 2146's reader
+## tells it (calc::analysis_of_plot, the one test `calc::raw_analyses` and
+## `ase::diff_names` read a record by): the plots of the other analyses are
+## not counted, so a net of a DC sweep that is named like a noise vector
+## (`inoise`, `onoise_ref`) is a net.
+proc ase::noise_plot_vars {raw} {
+  set have {}
+  if {[info commands ::calc::analysis_of_plot] eq {}} { return $have }
+  catch {
+    foreach p [ase::cap_raw_plots $raw] {
+      if {[lindex $p 1] > 1 && [calc::analysis_of_plot [lindex $p 0]] eq {noise}} {
+        foreach v [lindex $p 2] { lappend have [string tolower $v] }
+      }
+    }
+  }
+  return $have
+}
+proc ase::noise_plot_rows {state raw} {
+  set have [ase::noise_plot_vars $raw]
+  set held {} ; set absent {} ; set n 0
+  foreach o [ase::state_get $state outputs] {
+    if {[ase::state_get $o plot 0] ne {1} || ![dict exists $o expr]} { continue }
+    incr n
+    set ex0 [string trim [ase::state_get $o expr]]
+    set ex [string tolower $ex0]
+    regexp {^v\((.*)\)$} $ex -> ex
+    if {![regexp {^(onoise([._][a-z0-9_.:#]*)?|inoise(_spectrum)?)$} $ex] || [regexp {^[oi]noise_total} $ex]} { continue }
+    set row [list [ase::state_get $o name $ex0] $ex0]
+    if {$ex in $have || "v($ex)" in $have} { lappend held $row } else { lappend absent $row }
+  }
+  return [list $held $absent $n]
+}
+# The state as that plot reads it: `state` itself, or -- where the registry's
+# order answers noise and no ticked row names a spectrum the file holds --
+# the state WITHOUT its noise analyses, so that ase::plot_sim_type of the
+# answer IS the rule's answer and a caller that asks the order of the state
+# it holds needs one line. Nothing is written back: a caller hands it on only
+# to the questions about what is plotted.
+proc ase::plot_state_shown {state raw} {
+  if {[catch {ase::plot_sim_type $state} t] || $t ne {noise}} { return $state }
+  if {[llength [lindex [ase::noise_plot_rows $state $raw] 0]]} { return $state }
+  set an {}
+  foreach a [ase::state_get $state analyses] { if {[ase::state_get $a type] ne {noise}} { lappend an $a } }
+  set below [dict replace $state analyses $an]
+  ## with nothing below, the session's own analysis is noise still (the run
+  ## says the second fail-safe; a Direct Plot of a spectrum reads the result)
+  if {[catch {ase::plot_sim_type $below} b] || $b eq {}} { return $state }
+  return $below
+}
+# The analysis a plot of the session's own ticks shows for the file `raw`.
+proc ase::plot_shown_type {state raw} {
+  return [ase::plot_sim_type [ase::plot_state_shown $state $raw]]
+}
+
 # 1401: WHY IT ANSWERED {} -- a second question, not a different answer.
 #
 # `{}` from ase::plot_sim_type has always meant two different things and the
@@ -26966,14 +27041,26 @@ proc ase::saved_raw_types {raw} {
 # The best-ranked type present in TYPES: the session's own preference
 # (`ase::plot_sim_type`) when present, else the registry's viewrank, else the
 # fixed fall-back order.
-proc ase::saved_viewtype {state types} {
+##
+## ISSUE 2147 (repair pass 2): THE NOTE IS WHAT THE RULE ANSWERS for the
+## session's own ticked rows and the saved file `raw` (ase::plot_shown_type),
+## the analysis the run showed: a result saved from a DC sweep beside noise
+## with the bench's net rows is noted `dc` (it was noted `noise` once noise
+## had its place in the order, and selected under other ticks every row of it
+## was refused); with a spectrum's row ticked it is noted `noise`. In the
+## registry's order below, noise counts only where such a row is ticked; a
+## file that holds noise alone is noted `noise` by the fall-back, as ever.
+proc ase::saved_viewtype {state types {raw {}}} {
   if {![llength $types]} { return {} }
   set pref {}
-  catch {set pref [ase::plot_sim_type $state]}
+  catch {set pref [ase::plot_shown_type $state $raw]}
   if {$pref ne {} && $pref in $types} { return $pref }
+  set nz2147 0
+  catch {set nz2147 [llength [lindex [ase::noise_plot_rows $state $raw] 0]]}
   set sim [ase::state_get $state simulator ngspice]
   set best {} ; set bestrank {}
   foreach ty $types {
+    if {$ty eq {noise} && !$nz2147} { continue }
     set e {}
     catch {set e [ase::analysis_entry $sim $ty]}
     if {$e eq {} || ![dict exists $e viewrank]} { continue }
@@ -27392,7 +27479,7 @@ proc ase::saved_save_body {key name comment dir confirmed} {
               design [list $lib $cell $view_] \
               simulator [ase::state_get $src simulator] \
               source [dict get $art dir] exit $exit stopped $stopped \
-              types $types viewtype [ase::saved_viewtype $src $types] \
+              types $types viewtype [ase::saved_viewtype $src $types $raw] \
               state_source $ssrc files $files skipped [dict get $art skipped]]
   if {[catch {ase::saved_write_meta [file join $stage result.meta] $meta} err]} {
     catch {file delete -force -- $stage}
@@ -40228,8 +40315,9 @@ $_leg
   # PROBED rather than assumed.
   # Each departed entry carries `emitorder`, `fields` and a `role analysis`
   # card, so every "NO x" below is answered for it in its own block -- with one
-  # exception that is NOT a relaxation and is measured five times over: every
-  # one of them still declares NO `viewrank`. See there.
+  # exception that is NOT a relaxation and is measured: `tf`, `pz`, `sens` and
+  # `disto` still declare NO `viewrank` (`sp` and, since issue 2147, `noise`
+  # declare one, each for a reason given at its entry). See there.
   # ⚠ THIS COUNT IS THE ONE THING IN THIS BLOCK THAT ROTS. It read SIX after
   # `tf` landed and stayed SIX through `pz`'s commit, while row EM7 of
   # tests/headless/test_ase_core.tcl -- which COUNTS them -- correctly read
@@ -40678,16 +40766,21 @@ $_leg
   # has no AC value` -- and a deck with ten other AC sources satisfies
   # `ac_source` while that run still dies.
   #
-  # ⚠ NO `viewrank`, FOR THE FOURTH TIME AND WITH A NEW REASON. `src/save.c`'s
-  # read_dataset() DOES have a `noise spectral density curves` arm, so unlike
-  # `tf`, `pz` and `sens` a `noise` type name is not simply unmapped. The reason
-  # is one step on: the same function's `integrated noise` arm takes that plot
-  # for a read asking `noise` just as the spectrum's arm takes the spectrum,
-  # first in file order, and this walk writes `Integrated Noise` FIRST. So a
-  # read asking `noise` is handed the one-point totals, and the spectrum is
-  # dropped behind them at the variable-count mismatch (written the other way
-  # round, the spectrum is what it gets). Which plot a multi-plot file offers a
-  # surface is ⚖ R3's reader question, not the writer's.
+  # ⚠ `viewrank 22` SINCE ISSUE 2147: ABOVE THE OPERATING POINT AND A DC SWEEP,
+  # BELOW `sp`, `ac` AND `tran`. Until issue 2146 the entry declared none, and
+  # for a reason of the reader's: read_dataset() in `src/save.c` handed a read
+  # asking `noise` whichever of the two noise plots stood first, and this walk
+  # writes `Integrated Noise` FIRST, so the viewer was given the one-point
+  # totals. Since issue 2146 such a read is given the spectral density curves
+  # wherever they stand (the totals only when the file holds no curves), so
+  # the analysis has something to draw and takes its place in the order by
+  # which a run picks what to show (`ase::plot_sim_type`): with noise ticked
+  # and neither AC, S-parameters nor a transient, the plot of a finished run
+  # reads the file as `noise` and draws the ticked rows that name a spectrum,
+  # on a logarithmic X (issue 2024). With AC or a transient ticked too the
+  # run shows those, as before (the user's answer of 2026-12-09). The totals
+  # are NOT read through this place: the Outputs pane reads them from the
+  # file itself (`ase::raw_scalars`), which names no type.
   #
   # ⚠ THAT ARM ALSO READS THE TOTALS BACK AS **`op`**, AND SINCE ISSUE 1657 ONLY
   # WHERE THERE IS NO OPERATING POINT TO GIVE. A read that names no type takes
@@ -40977,7 +41070,7 @@ $_leg
         stimuli [noise_contract] \
         plots  {{select {Transient Analysis} role sweep results viewer label tran}}] \
       noise [dict create \
-        label noise  baseline 1  registered 1  emitorder 40 \
+        label noise  baseline 1  registered 1  emitorder 40  viewrank 22 \
         resultvecs own \
         needs  {noise_out noise_insrc noise_klu lin_points vecsaves cider_klu} \
         fields {{name out    kind outvar required 1 label {Output}} \

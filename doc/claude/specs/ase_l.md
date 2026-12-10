@@ -1325,6 +1325,27 @@ They should not influence the input to the simulator."* ADE-L is the floor
     a finished run changes nothing in the viewer; the viewer's Overlay Latest (Alt-Shift-P,
     issue 1780) then draws the new run beside what each waveform shows, and `~` or Ctrl-R
     replaces.
+    **Which analysis a finished run plots** is the ticked one that stands highest in the
+    registry's order (`ase::plot_sim_type`): a transient, then AC, S-parameters, noise, a DC
+    sweep, the operating point (which has no sweep, and says so). Noise has its place since
+    issue 2147, and what a plot shows with it is asked of the results file
+    (`ase::plot_state_shown` in the core: the session's state as a plot reads it;
+    `ase::ui::plot_shown` words it for the run's plot, the plot button and Ctrl-R, and a
+    Direct Plot, the viewer's restore, the Select form's status, a reload's refusals and
+    the note a save writes, `ase::saved_viewtype`, ask it too): noise only
+    where a row ticked Plot names a spectrum the result holds, drawn on a logarithmic X with
+    the other rows refused with a line each; else the analysis below noise, as before that
+    issue (a DC sweep is drawn, the operating point says its sentence). **Where the run has
+    no waveform for the viewer it leaves the viewer as it is and says one sentence** (issue
+    2147): the ticked analyses have no place in that order and the results file's first plot
+    holds one point (a transfer function, a pole-zero analysis, a DC sensitivity alone:
+    `ase::ui::noplace_line`), or noise is ticked with nothing below it and no row ticked Plot
+    names a spectrum the result holds. The sentence's short form also goes over the session
+    window's status bar and, where the Waveforms window is up, on that window's own status
+    row (`ase::ui::plot_why`, `wviewer::status_note`), until the next plot (a run that plots,
+    the plot button, a Direct Plot that draws). A result that Results > Select noted `noise`
+    is read as noted where its file holds a spectrum (`ase::ui::noted_noise_held`). The plot button
+    says the same. `tests/headless/test_noise_run_plots_2147.tcl`.
     **Results > Select plots nothing** (issue 1780; the user, 2026-11-26: *"Selecting should
     not plot. If user selects a saved result, she must also press plot button to have new
     results plotted"*). The Outputs, the title, the status and the schematic's annotation
