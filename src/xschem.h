@@ -2027,6 +2027,13 @@ typedef struct {
                                    * another tab (a tab a door opened beside the sheet took it from the
                                    * file: level_backup_taken(), level_backup_note()): as before that
                                    * issue, the file is the sheet whichever of them wrote it. */
+  int sch_saved_elsewhere[CADMAXHIER]; /* ISSUE 2096: 1 when ANOTHER TAB OR WINDOW OF THIS XSCHEM has saved the
+                                   * cell file of level i since this window read it (i == currsch is the
+                                   * sheet on screen). Set by that save (save_tell_other_tabs(), save.c),
+                                   * taken off when this window reads the file (load_schematic()) or writes
+                                   * it (save_schematic()); a level that comes back from its autosave file
+                                   * or from the bytes kept keeps it. save_schematic() asks before it
+                                   * writes such a sheet over the file (save_saved_elsewhere_ask). */
   int sch_readonly[CADMAXHIER]; /* ISSUE 1905: the read-only state of level i at the moment it was descended
                                  * FROM. go_back() reloads the level it returns to, and the load sets the
                                  * flag from the file's writability alone, which made a sheet that had been
@@ -4016,6 +4023,8 @@ extern const char *backup_last_write_why(void); /* save.c, issue 1992: file, fol
 extern const char *backup_last_write_sys(void); /* save.c, issue 1992: what the system said */
 extern int backup_last_write_repeat(void); /* save.c, issue 1992: this cause was said for this file */
 extern int save_schematic_failed(void); /* save.c, issue 1974 */
+extern int save_schematic_declined(int clear); /* save.c, issue 2096: the last save was answered No */
+extern void save_schematic_failed_forget(void); /* save.c, issue 2096 */
 extern int unselect_partial_sel_wires(void);
 extern void delete_files(void);
 extern int sym_vs_sch_pins(int all);

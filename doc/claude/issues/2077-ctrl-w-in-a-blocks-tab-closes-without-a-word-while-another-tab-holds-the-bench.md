@@ -111,6 +111,10 @@ read, written or removed. The `exit` command without `closewindow` and without `
   (2) and (3), but not (1), and it brings an edit that the first tab answered `No` back into
   the block's tab with nothing said. The first open card of
   `doc/claude/left_1915_batch/receipts/R10-JOIN-JT.md`.
+  SINCE ISSUE 2096 THE SAVE ITSELF ASKS on (1) and (2), at any pace: `Yes` at the question
+  about the bench is followed by `Another tab or window of this xschem has saved 'tb.sch'
+  since this tab read it.` / `Save this tab's sheet over it?`; `No` writes nothing and the tab
+  stays. (3) is issue 2097.
 - Ctrl-w, File > `Close schematic` and the tab menu's `Close tab`. File > `Quit Xschem` asks
   about the bench in each tab that holds it, as before, and a window's own close button is
   not changed by this issue.
@@ -121,7 +125,7 @@ read, written or removed. The `exit` command without `closewindow` and without `
   sheet; the first tab's next edit or way down writes it again. `Yes` saves the bench as the
   block's tab has it, with that tab's own edit, and removes the autosave file while the first
   tab still reads `*`; the first tab's own `Yes` afterwards writes its sheet over that saved
-  edit with no word (an open card of the receipt).
+  edit with no word (an open card of the receipt). Since issue 2096 that save asks first.
 - A tab that went up to the bench and came down again with nothing edited there closes
   without a word through Ctrl-w and the close button on a tab only; File > `Close
   schematic` and the tab menu's `Close tab` ask the engine's box there, as before.

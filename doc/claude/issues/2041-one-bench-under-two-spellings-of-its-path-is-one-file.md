@@ -64,6 +64,7 @@ So the bench opened through the link does what the bench opened by its own path 
   followed by `Yes` at `Has been changed since opening. Save anyway?` writes the first tab's
   bench over what the second tab saved. The two spellings do the same; what they do is issue
   2040's (its Open 1).
+  (Since issue 2096 a hand reads the question about the other tab's save there instead.)
 - A path that ENDS in a link (a link to the cell itself, `lnk_tb.sch -> tb.sch`) is another
   cell name with another autosave file (`lnk_tb~.sch`): the two tabs do not meet in a file,
   and each tab's way up reads its own, with nothing said. A save through such a link is not

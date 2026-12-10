@@ -7101,6 +7101,11 @@ static void backup_note_identity(const char *bak)
       if(c != xctx && c->sch_backup_tab[i] != 3) {
         c->sch_backup_tab[i] = (ok && level_backup_same_bytes(c, i, bak, &sb)) ? 0 : 1;
       }
+      /* issue 2096: a level that shares this line of edits takes the file as it is now at its
+       * way up: its sheet is then the one this window has just written or taken, and as old */
+      else if(c != xctx && ok && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) {
+        c->sch_saved_elsewhere[i] = xctx->sch_saved_elsewhere[xctx->currsch];
+      }
     }
   }
 }
@@ -8124,6 +8129,30 @@ int level_backup_is_mine(void)
   return !strcmp(bak, xctx->backup_owned);
 }
 
+/* issue 2096: the autosave file `bak` is about to be taken as this window's sheet, and it is
+ * not a level of this window's own. 1 when another tab or window of this xschem that holds the
+ * sheet with its unsaved edits (it shows it, marked, or left it in the file at its way down) was
+ * told that the cell was saved elsewhere since it read it: the sheet in the file is that older
+ * sheet. A file no tab of this session holds (an earlier session's) answers 0. Reads only. */
+static int backup_holder_saved_elsewhere(const char *bak)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  char other[PATH_MAX];
+  int w, i;
+
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx) continue;
+    for(i = 0; i <= c->currsch && i < CADMAXHIER; ++i) {
+      if(!c->sch_saved_elsewhere[i] || !c->sch[i]) continue;
+      if(i < c->currsch ? !c->sch_backup_mine[i] : !c->modified) continue;
+      if(backup_file_name(other, S(other), c->sch[i]) && backup_same_file(bak, other)) return 1;
+    }
+  }
+  return 0;
+}
+
 /* Load cellfile's "~" backup as the current buffer's CONTENT while keeping the
  * buffer's logical identity = cellfile (name, title, dir, mtime), flagged modified.
  * Reuses the full load_schematic() (symbol linking, prep flags, viewport) and then
@@ -8138,6 +8167,7 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
   int on;
   int shared; /* issue 2040 */
   int since;  /* issue 2040: another tab of the same line of edits has written the file since */
+  int told;   /* issue 2096: another tab has saved the cell since the sheet in the file was read */
   if(!cellfile || !cellfile[0]) return 0;
   on = tclgetboolvar("autosave_backup");
   if(!mine && !on) return 0;
@@ -8145,9 +8175,14 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
   if(stat(bak, &sb)) return 0; /* no backup present */
   since = mine && xctx->sch_backup_tab[xctx->currsch] == 3 && xctx->sch_backup_copy[xctx->currsch] &&
           !level_backup_same_bytes(xctx, xctx->currsch, bak, &sb);
+  /* issue 2096: the sheet in the file is as old as it was when it was left there: a level of
+   * this window keeps what it was told (a file another tab of the same line wrote since has
+   * handed its own over: backup_note_identity()); a file another tab holds is that tab's sheet */
+  told = mine ? xctx->sch_saved_elsewhere[xctx->currsch] : backup_holder_saved_elsewhere(bak);
   annot_show_backup_load(1);  /* issue 1953: the sheet's own autosave file is the sheet (actions.c) */
   load_schematic(1, bak, set_title, 1);             /* content from the ~ file   */
   annot_show_backup_load(0);
+  xctx->sch_saved_elsewhere[xctx->currsch] = told; /* issue 2096: the cell's file was not read */
   /* issue 2040: is this sheet another tab's line of edits? The way up of a level that was
    * (sch_backup_tab[]: 3), or a sheet taken from a file another tab of this xschem relies on;
    * and the tabs that went down from this very sheet share the line from now on */
@@ -8288,6 +8323,9 @@ int level_backup_return(const char *cellfile, int set_title, int why)
   int tab = 0;        /* issue 2040: another tab or window of THIS xschem wrote the file (1), removed it (2) */
   const char *who;    /* ...and then the words are a tab's */
   const char *Who;
+  /* issue 2096: what this level was told of another tab's save of the cell; the bytes shown
+   * below are the sheet as it was left, so it holds for them */
+  int told = (level >= 0 && level < CADMAXHIER) ? xctx->sch_saved_elsewhere[level] : 0;
 
   if(!cellfile || !backup_file_name(bak, S(bak), cellfile)) bak[0] = '\0';
   if(bak[0] && level >= 0 && level < CADMAXHIER) {
@@ -8323,6 +8361,7 @@ int level_backup_return(const char *cellfile, int set_title, int why)
     set_modify(1);
     xctx->no_autosave = save_no_autosave;
     xctx->backup_ahead = 1;
+    xctx->sch_saved_elsewhere[level] = told; /* issue 2096: the cell's file was not read */
     level_backup_forget(xctx, level); /* shown: consumed */
   } else {
     load_schematic(1, cellfile, set_title, 1);
@@ -9358,10 +9397,63 @@ static int file_holds_objects(const char *name)
  * title is set to it only after the file is written. */
 /* issue 1974: did the last save_schematic() answer 0 because the file could not be opened or
  * written (1), or because the question before an empty sheet goes over a design was answered
- * No (2)? 0: the user declined "Has been changed since opening. Save anyway?", or nothing was
- * to do. Read by save() (actions.c): a Yes whose save did not happen stops the door that asked. */
+ * No (2), or the question about another tab's save (3, issue 2096), or "Has been changed since
+ * opening. Save anyway?" (4, issue 2096: it answered 0 here, and a door that puts another sheet
+ * in the window went on)? 0: nothing was to do. Read by save() (actions.c): a Yes whose save
+ * did not happen stops the door that asked. */
 static int save_did_fail = 0;
 int save_schematic_failed(void) { return save_did_fail; }
+/* issue 2096: for a door that reads the answer after its own save(): what an earlier save left */
+void save_schematic_failed_forget(void) { save_did_fail = 0; }
+
+/* ISSUE 2096 -- THE SAVE ASKS WHEN ANOTHER TAB OF THIS XSCHEM SAVED THE FILE SINCE THIS TAB READ
+ * IT. Two tabs (or windows) on one cell each hold a sheet of their own, and a save wrote the
+ * sheet of the tab that saved over the file whatever another tab had saved there meanwhile. The
+ * one question that could come, `Has been changed since opening.` / `Save anyway?` below, rests
+ * on the file's time in whole seconds as the tab knew it, and it does not come when the tab took
+ * the time anew without reading the file (load_backup_as_1(): the way up of a level that shares
+ * its line of edits with another tab takes the time of that moment), nor when the two saves
+ * fall in one second. A saved edit was written over with nothing asked.
+ * What the session itself knows is noted instead: a save that worked tells every OTHER tab that
+ * holds the same file, as the sheet it shows or as a level above it (save_tell_other_tabs():
+ * xctx->sch_saved_elsewhere[]; two spellings of one file are one file, backup_same_file()). The
+ * note of a level is taken off when the tab reads that file (load_schematic()) or writes it
+ * (here); a level that comes back from its autosave file or from the bytes kept is still the
+ * older sheet and keeps it (load_backup_as_1(), level_backup_return()), and a tab that takes
+ * its sheet from a file another tab wrote is as old as that tab's sheet (backup_note_identity(),
+ * backup_holder_saved_elsewhere()). The note travels with the levels into a new tab
+ * (copy_hierarchy_data()).
+ * save_schematic() asks before it writes such a sheet over the file (save_saved_elsewhere_ask,
+ * xschem.tcl: the file is named; Yes writes this tab's sheet; No, Escape and the box closed by
+ * its corner write nothing, leave the `*` and stop the door that asked, as a save that failed
+ * does). ONE question per save: this one comes whenever the session knows that another tab
+ * saved the file, at any pace; `Has been changed since opening.` comes only for a change no tab
+ * of this session is known to have made. Asked only of a hand in a session with a display; a
+ * script, and a session with no display, are not asked and are as before (the older box when
+ * the file's time differs, else the save they asked for). */
+static int save_was_declined = 0; /* the last save was answered No at one of the two questions */
+int save_schematic_declined(int clear)
+{
+  int was = save_was_declined;
+  if(clear) save_was_declined = 0;
+  return was;
+}
+
+static void save_tell_other_tabs(const char *schname)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  int w, i;
+
+  if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) xctx->sch_saved_elsewhere[xctx->currsch] = 0;
+  for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
+    c = ctxs[w];
+    if(!c || c == xctx) continue;
+    for(i = 0; i <= c->currsch && i < CADMAXHIER; ++i) {
+      if(c->sch[i] && backup_same_file(schname, c->sch[i])) c->sch_saved_elsewhere[i] = 1;
+    }
+  }
+}
 
 int save_schematic(const char *schname, int fast) /* 20171020 added return value */
 {
@@ -9374,6 +9466,8 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   char *oldname = NULL;  /* issue 1975: the name the window had, when this save changes it */
   int renamed = 0, exists, ok = 1;
   int swapped = 0;       /* issue 2036: the name is not the file that was written */
+  int over = 0;          /* issue 2096: the question about another tab's save was answered Yes:
+                          * one note is said after the write (save_over_other_tab_say) */
 
   save_did_fail = 0;
   if(!schname || !strcmp(schname, "")) return 0;
@@ -9394,12 +9488,46 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   }
   else { /* user asks to save to same filename */
     if(!stat(xctx->sch[xctx->currsch], &buf)) {
-      if(xctx->time_last_modify && xctx->time_last_modify != buf.st_mtime) {
+      int asked = 0; /* issue 2096: ONE question per save */
+      /* issue 2096: another tab of this xschem has saved the file since this tab read it. THAT
+       * is asked, whatever the file's time says, before anything is written (a hand's two
+       * saves lie seconds apart, and the box below does not say who changed the file). An
+       * answer given after another window came in front is no Yes for this one. `unasked`: not
+       * a hand (a script, a session started with --pipe): the test below holds, as before. */
+      if(has_x && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
+         xctx->sch_saved_elsewhere[xctx->currsch]) {
+        Xschem_ctx *asked_in = xctx;
+        tclsetvar("save_unwritable_file", schname);
+        tcleval("if {[info procs save_saved_elsewhere_ask] ne {}} "
+                "{save_saved_elsewhere_ask $save_unwritable_file} else {set _x_ unasked}");
+        if(strcmp(tclresult(), "unasked")) {
+          asked = 1;
+          if(strcmp(tclresult(), "yes") || xctx != asked_in) {
+            save_was_declined = 1;
+            save_did_fail = 3; /* the door that asked stops, as for a save that failed (save()) */
+            return 0;
+          }
+          over = 1;
+        }
+      }
+      /* the file changed and no tab or window of this session is known to have saved it
+       * (another program, another xschem). Issue 2096: Escape answers No in this box
+       * (ask_save, xschem.tcl), and its No stops the door that asked, as the No above does:
+       * File > Clear Schematic and File > Open went on, and the edit was in no file */
+      if(!asked && xctx->time_last_modify && xctx->time_last_modify != buf.st_mtime) {
+        int yes;
         my_snprintf(msg, S(msg),
             "Schematic file: %s\nHas been changed since opening.\nSave anyway?",
             xctx->sch[xctx->currsch]);
+        tclsetvar("ask_save_escape_is_no", "1");
         tcl_call("ask_save", msg, NULL, "0");
-        if(strcmp(tclresult(), "yes") ) return 0;
+        yes = !strcmp(tclresult(), "yes");
+        tclsetvar("ask_save_escape_is_no", "0");
+        if(!yes) {
+          save_was_declined = 1;
+          save_did_fail = 4;
+          return 0;
+        }
       }
     }
   }
@@ -9491,6 +9619,28 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   /* update time stamp */
   if(!stat(schname, &buf)) {
     xctx->time_last_modify =  buf.st_mtime;
+  }
+  save_tell_other_tabs(schname); /* issue 2096: the file is this tab's sheet now, and nobody else's */
+  if(over) {
+    /* issue 2096: ONE NOTE AT THE Yes OF THE QUESTION ABOUT ANOTHER TAB'S SAVE, after the write
+     * that worked: the Command window (save_over_other_tab_say, xschem.tcl) and, as a comment,
+     * the session log. The tab whose save was written over is NOT marked: a mark made Quit ask
+     * about it, its Yes brought the question, and that Yes marked the first tab again, look
+     * after look. No box, nothing brought in front. The log's line is written without its
+     * mirror in the Command window and without telling the door's wrapper that the door has
+     * logged itself (the door's own line is still to come). */
+    int logged = actionlog_cmd_logged;
+    const char *said;
+    Tcl_Obj *res = Tcl_GetObjResult(interp);
+    Tcl_IncrRefCount(res);
+    tclsetvar("save_unwritable_file", schname);
+    tclsetvar("save_over_other_tab_said", "");
+    tcleval("if {[info procs save_over_other_tab_say] ne {}} {catch {save_over_other_tab_say $save_unwritable_file}}");
+    said = tclgetvar("save_over_other_tab_said");
+    if(said && said[0]) log_action_noecho("# %s", said);
+    actionlog_cmd_logged = logged;
+    Tcl_SetObjResult(interp, res);
+    Tcl_DecrRefCount(res);
   }
   my_strncpy(xctx->current_name, rel_sym_path(schname), S(xctx->current_name));
   my_strncpy(xctx->current_dirname, tcl_call("get_directory", schname, NULL, NULL),
@@ -9666,6 +9816,9 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
         xctx->time_last_modify = 0; /* file does not exist, set mtime to 0 (undefined)*/
       }
     } else {xctx->time_last_modify = 0;} /* undefined */
+    /* issue 2096: the sheet of this level is read now; what another tab saved before is in it.
+     * The walks that load other sheets do so one level further down (the netlisters) */
+    if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) xctx->sch_saved_elsewhere[xctx->currsch] = 0;
     if(generator) {
       char *cmd;
       cmd = get_generator_command(ffname);
@@ -9730,6 +9883,7 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
   } else { /* ffname == NULL or empty */
     /* if(reset_undo) xctx->time_last_modify = time(NULL); */ /* no file given, set mtime to current time */
     if(reset_undo) xctx->time_last_modify = 0; /* no file given, set mtime to 0 (undefined) */
+    if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) xctx->sch_saved_elsewhere[xctx->currsch] = 0; /* issue 2096 */
     clear_drawing();
     /* Resolve the destination directory FIRST: the untitled namer probes it for a free
      * number, and probing anywhere else than where we are about to write is how issue 0323

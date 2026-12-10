@@ -184,7 +184,9 @@ names, content.
 
 (Not open, for the record: a `Yes` at File > `New` or at an open in place whose save FAILED
 stops the door. `No` to "Has been changed since opening. Save anyway?" goes on without saving,
-as before.)
+as before. SINCE ISSUE 2096 (a ruling of 2026-12-09, taken on the user's behalf) that `No` stops
+the door too: File > `Clear Schematic` and File > `Open` went on after it, and at a clear the
+edit was then in no file.)
 
 ## Rows
 

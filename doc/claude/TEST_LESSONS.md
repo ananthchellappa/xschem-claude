@@ -624,6 +624,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   format is gone. A row that compares a figure as text formats it OUTSIDE `expr` (`if`, or a small proc:
   `cd_fmt` of `tests/headless/test_ac_real_difference_2043.tcl`). Seen as a red on a row whose figure
   was right (issue 2043).
+- **A `foreach` in a `group` body runs at global level: its loop variables ARE globals.** A
+  loop `foreach {row name answers script} {...}` in a group of
+  `test_save_asks_after_another_tabs_save_2096` shared the name `answers` with the list the
+  suite's stand-in for `ask_save` takes its answers from (`::answers`): the helper that
+  presses the door emptied it, and the next line of the loop body read an empty `$answers`
+  (the expected kinds came out wrong for every door with two questions, and the "corner"
+  row gave no answer at all). Name loop variables of a group so that they cannot be a
+  helper's global (`ans`), or put the loop in a proc.
 
 ## 3. Tk and event traps
 
@@ -2051,6 +2059,24 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   it: the folder had been made before `src/ase_window.tcl` was touched, so that file was
   still a link to the changed one. Make the folder from `git diff --name-only` at the
   time of the red, not at the start.
+- **Two saves "in one second" are made by setting the file's time back, never by racing the
+  clock.** The box `Has been changed since opening.` compares the file's time in whole
+  seconds, and issue 2096's question comes only where that box does not. A row that needs
+  "both saves fell in one second" would pass or fail by the machine's pace: on a loaded
+  machine the second ticks over between the two saves and the other box comes. Give the
+  file the time it had before the other tab's save (`file mtime $f $t0`), which is what one
+  second leaves; and give the fixture's files an old time first, so that "a while apart" is
+  as sure (`same_second` and `reset` in
+  `tests/headless/test_save_asks_after_another_tabs_save_2096.tcl`).
+- **A source put back with its old time is not compiled again.** A check that switches one
+  line off, builds, runs a suite and restores the file with `cp -p` (or from a copy that
+  keeps its time) leaves the object file of the switched-off build NEWER than the restored
+  source: `make` builds nothing, the next round runs with the last round's line still off,
+  and after the last restore the tree's own binary is the mutated one (item A of the
+  eleventh round: two of six rounds listed a neighbour's red rows, and the "restored" build
+  would have gone to the gate one line short). `touch` every restored source before `make`,
+  read the build log for the file's compile line, and run the suite once more on the
+  restored build.
 
 ## 7. Scope
 

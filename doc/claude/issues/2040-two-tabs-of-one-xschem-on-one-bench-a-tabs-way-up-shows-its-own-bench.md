@@ -68,6 +68,9 @@ From there:
   a level of the tab's own keeps the cell file's time as the tab knew it when it went down
   (it took the time of that moment, and the save then wrote over the other tab's cell with
   nothing asked; the same with another xschem session, issue 1999).
+  Since issue 2096 a hand reads the question about the other tab's save in that box's place
+  (`Another tab or window of this xschem has saved ...`), at any pace; its `No` and `Yes` do the
+  same.
 - From inside its block the tab now counts such a bench (its file removed by another tab, its
   bytes held): File > `Quit Xschem`, Ctrl-w, the close button and a tab's close ask about it
   before anything is closed, as they do when another xschem session removed the file (issue
@@ -189,6 +192,8 @@ the level of a tab whose very sheet another tab has just read from the file
   holds is what it held at its `No`: a mark of its file and a mark of the bytes it kept with
   the same sum are the same answer). A sheet above whose file was really written after its
   `No` is asked about again, as before (issue 1998).
+  Since issue 2096 the second save of such a Quit, pressed by hand, asks the question about
+  the other tab's save in place of `Save anyway?`.
 - The two questions of such a Quit read the same (`Schematic "tb.sch" has unsaved changes.`):
   the tab in front is the only hint, and for the tab below that is its block.
 - After a Quit that stopped at `Save anyway?` answered `No`, the tab stands on its bench with

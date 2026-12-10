@@ -4306,10 +4306,16 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       rebuild_selected_array();
       if(xctx->lastsel==0 ) {
+        /* issue 2096: a save answered No (the question about another tab's save, `Save
+         * anyway?`) stops this door as it stops the others: the editor was opened on the file
+         * the user had just declined to write, which is not the sheet on screen */
+        save_schematic_declined(1);
         save_schematic(xctx->sch[xctx->currsch], 0); /* sync data with disk file before editing file */
-        my_snprintf(name, S(name), "edit_file {%s}",
-            abs_sym_path(xctx->sch[xctx->currsch], ""));
-        tcleval(name);
+        if(!save_schematic_declined(1)) {
+          my_snprintf(name, S(name), "edit_file {%s}",
+              abs_sym_path(xctx->sch[xctx->currsch], ""));
+          tcleval(name);
+        }
       }
       else if(xctx->sel_array[0].type==ELEMENT) {
         my_snprintf(name, S(name), "edit_file {%s}",
@@ -14404,6 +14410,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
          * before. Logged by saveas(), as above. */
         saved = never_saved_form();
       } else {
+        save_schematic_declined(1); /* issue 2096: asked afresh by this save */
         saved = (save(0, fast) == 1);
         /* issue 1950: a save that worked takes down the status line of an earlier refusal
          * of this window's Save (save_readonly_clear, xschem.tcl) */
@@ -14421,7 +14428,12 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
          * `save fast` stays SILENT: fast is passed only by internal cellview/attr
          * machinery that saves a temporarily-loaded file between unlogged `load
          * -keep_symbols` calls -- a logged line would replay against the wrong file
-         * (same machinery axis as the setprop -fast gate, slice 5). */
+         * (same machinery axis as the setprop -fast gate, slice 5).
+         * Issue 2096: a save that was answered No (the question about another tab's save, or
+         * `Save anyway?`) wrote nothing: it is a comment, so that a replay of the log does not
+         * write the file the session left as it was. */
+        if(save_schematic_declined(1)) { if(!fast) log_action("# not saved, answered No: xschem save"); }
+        else
         if(!fast) log_action("xschem save");
       }
       /* ISSUE 1993: THE COMMAND ANSWERS A SCRIPT. It answered nothing, also when the file could

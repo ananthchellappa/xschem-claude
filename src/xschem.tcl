@@ -14072,7 +14072,10 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
    set tctx::rcode {no}
    destroy .dialog
   }
-  pack .dialog.l1 .dialog.f1 -side top -fill x
+  ## issue 2096: the buttons' row is packed first, at the bottom: a box dragged short keeps
+  ## its buttons in view and cuts its text (it lost the buttons under the text)
+  pack .dialog.f1 -side bottom -fill x
+  pack .dialog.l1 -side top -fill x
   pack .dialog.f1.b1 -side left -fill x -expand yes
   ## issue 2035: a key answers only when pressed afresh (ask_save_key)
   bind .dialog <KeyRelease> {ask_save_key_up %K %t}
@@ -14085,6 +14088,20 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   pack .dialog.f1.b3 -side left -fill x -expand yes
   if {$cancel} {
     bind .dialog <Escape> {ask_save_key .dialog.f1.b2 %K %t 0}
+  } elseif {[info exists ::ask_save_escape_is_no] && $::ask_save_escape_is_no} {
+    ## issue 2096: in the two boxes of a save over a file that changed (the question about
+    ## another tab's save, save_saved_elsewhere_ask; `Has been changed since opening.` /
+    ## `Save anyway?`, save_schematic() in src/save.c) Escape is the answer No, as the box
+    ## closed by its corner is. No other box with two buttons takes Escape.
+    bind .dialog <Escape> {ask_save_key .dialog.f1.b3 %K %t 0}
+  }
+  if {!$cancel && [info exists ::ask_save_return_is_no] && $::ask_save_return_is_no} {
+    ## issue 2096: in the question about another tab's save, and there alone, Return answers
+    ## No and the default ring is on No: a Return pressed afresh after the door's own box
+    ## wrote this tab's sheet over the other tab's save, the box unread. y is still Yes.
+    bind .dialog <Return> {ask_save_key .dialog.f1.b3 %K %t 0}
+    .dialog.f1.b3 configure -default active
+    .dialog.f1.b1 configure -default normal
   }
   # needed, otherwise problems when descending with double clixk 23012004
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
@@ -18671,6 +18688,61 @@ proc save_empty_over_design_ask {f} {
     }
   }
   return $ans
+}
+# ISSUE 2096: THE QUESTION BEFORE A SHEET GOES OVER WHAT ANOTHER TAB OF THIS XSCHEM SAVED
+# (save_schematic(), src/save.c, which calls this only with a display, for a sheet whose file
+# another tab or window of this session has saved since this one read it, at any pace; the
+# older box `Has been changed since opening.` then does not come as well: one question per
+# save). Answers yes, no or unasked. The box is `Ask Save` with two buttons: Yes (the key y)
+# writes this tab's sheet; No, Return, Escape and the box closed by its corner write nothing,
+# and the door that asked stops with the sheet and its `*` as they are. Asked only of a hand
+# (a menu, a key, the toolbar, a close button, a command typed in the Command window:
+# typed_by_hand), as the question before an empty sheet goes over a design: a file that is
+# being read as a script, and a session started with --pipe, are not asked (unasked) and are
+# as before: the older box when the file's time differs, else the save they asked for.
+proc save_saved_elsewhere_words {f} {
+  return "Another tab or window of this xschem has saved '[file tail $f]' since this tab\
+ read it.\n\nSave this tab's sheet over it?\n\nNo leaves the file as it was saved there and\
+ this tab's sheet as it is; File > Save as then writes this tab's sheet under another name."
+}
+proc save_saved_elsewhere_ask {f} {
+  if {![info exists ::has_x] || !$::has_x} { return unasked }
+  if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return unasked }
+  if {![typed_by_hand]} { return unasked }
+  set msg [save_saved_elsewhere_words $f]
+  set ::save_saved_elsewhere_asked $msg
+  set ans {}
+  set ::ask_save_escape_is_no 1 ; set ::ask_save_return_is_no 1
+  catch {set ans [ask_save $msg 0]}
+  set ::ask_save_escape_is_no 0 ; set ::ask_save_return_is_no 0
+  if {$ans eq {yes}} { return yes }
+  catch {
+    if {[info procs ciw_echo] ne {}} {
+      ciw_echo "Not saved: another tab or window of this xschem has saved '[file tail $f]'\
+ since this tab read it. The file is as it was saved there, and this tab keeps its sheet. To\
+ keep both, save this tab's sheet under another name (File > Save as)." note
+    }
+  }
+  return no
+}
+# issue 2096: THE ONE NOTE AFTER A Yes AT THAT QUESTION (save_schematic(), src/save.c, after
+# the write that worked). The tab or window whose save was written over still shows the sheet
+# it had saved, and it is not marked: when it holds no edit it reads as saved until its file's
+# time is looked at again, and a Quit pressed elsewhere closes it with nothing asked. The note
+# says so in words that hold whatever became of that tab, and names the way to keep its
+# sheet. The Command window only (the save writes the same words into the session log as a
+# comment); no box, nothing brought in front. Not said after a No, nor for a save that was
+# not asked (a script's).
+proc save_over_other_tab_words {f} {
+  return "Saved over what another tab or window of this xschem had saved in '[file tail $f]'. A\
+ tab or window that still shows that sheet holds it in its window alone: closing it, or a\
+ Quit, may not ask about it. File > Save as there keeps it under another name."
+}
+proc save_over_other_tab_say {f} {
+  set msg [save_over_other_tab_words $f]
+  set ::save_over_other_tab_said $msg
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg note } }
+  return {}
 }
 # issue 1974: the sentence at the first edit whose autosave file could not be written
 # (set_modify(), src/actions.c: said once, when the sheet first gets ahead of that file).

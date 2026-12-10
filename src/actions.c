@@ -1167,6 +1167,33 @@ int saveas(const char *f, int type) /*  changed name from ask_save_file to savea
     return 1;
 }
 
+/* ISSUE 2096 -- A DOOR THAT WAS STOPPED LEAVES NO LIVE LINE IN THE SESSION LOG. File > Clear
+ * Schematic (and Clear Symbol) and File > Open ask through save(1, 0) and do nothing when it
+ * answers -1. They logged nothing then, and the wrapper of the menu pick wrote the door's own
+ * line (`xschem clear schematic`, `xschem load`) because nothing had logged itself: a replay
+ * of that log cleared the sheet the session had kept, or waited at the Load form. Since a No
+ * at `Save anyway?` stops these doors too, that line was untrue on one more road. Now the
+ * door writes a comment in its place: `# not saved, answered No: <line>` after a No (or
+ * Escape, or the corner) at one of the save's two questions, `# failed: <line>` after a Yes
+ * whose write failed, `# declined: <line>` after anything else that stopped it (Cancel at
+ * `save file?`, the Save as form given up, Cancel at the box of a read-only sheet): the form
+ * the Command window writes for a typed line that did not run (issue 2029); for a typed line
+ * this comment is the one line (the Command window adds its own only when nothing was
+ * written). door_stop_begin() before the save(), so that the two answers read afterwards are
+ * this save's. */
+static void door_stop_begin(void)
+{
+  save_schematic_declined(1);
+  save_schematic_failed_forget();
+}
+
+static void door_stop_log(const char *line)
+{
+  if(save_schematic_declined(1)) log_action("# not saved, answered No: %s", line);
+  else if(save_schematic_failed() == 1) log_action("# failed: %s", line);
+  else log_action("# declined: %s", line);
+}
+
 /* ISSUE 1994 -- IS THIS `xschem load` A LINE A PERSON TYPED. The plain `xschem load <file>`
  * loads over the window and never asked: every script and suite calls it. A person who types
  * it (the Command window, the Execute TCL dialog: issue 1930's mark, typed_load_by_hand in
@@ -1368,7 +1395,8 @@ void ask_new_file(int in_new_window, char *filename)
       if(above == -1) return;
     }
     if(!(in_new_window || tclgetboolvar("open_in_new_window")) && xctx->modified) {
-      if(save(1, 0) == -1 ) return; /*  user cancels save, so do nothing. */
+      door_stop_begin(); /* issue 2096 */
+      if(save(1, 0) == -1 ) { door_stop_log("xschem load"); return; } /*  user cancels save, so do nothing. */
       said_no = save_answered_no(); /* issue 1980 */
     }
     if(!filename || !filename[0]) {
@@ -5193,6 +5221,10 @@ int copy_hierarchy_data(const char *from_win_path, const char *to_win_path)
      * nothing of the new window's own */
     to->sch_backup_from_tab[i] = (i < from->currsch && from->sch_backup_mine[i]) ? 1 : 0;
     level_backup_copy_to(to, from, i); /* issue 1999: and what each of those files is */
+    /* issue 2096: and what each level above was told of another tab's save. Not the sheet on
+     * screen: the new window has read it from the cell, or takes it from the autosave file
+     * (load_backup_as_1(), save.c, which asks the tab that holds it) */
+    if(i < from->currsch) to->sch_saved_elsewhere[i] = from->sch_saved_elsewhere[i];
     to->sch_readonly[i] = from->sch_readonly[i]; /* issue 1905: and how each level above was open */
     to->zoom_array[i].x = zoom_array[i].x;
     to->zoom_array[i].y = zoom_array[i].y;
@@ -8173,8 +8205,10 @@ void clear_schematic(int cancel, int symbol)
           if(typed_load_asks()) typed_line_declined(); /* issue 2029: for the action log */
           return;
         }
+        door_stop_begin(); /* issue 2096 */
         cancel=save(1, 0);
         if(cancel == -1 && typed_load_asks()) typed_line_declined(); /* issue 2029 */
+        if(cancel == -1) door_stop_log(symbol ? "xschem clear symbol" : "xschem clear schematic"); /* issue 2096 */
       }
       if(cancel != -1) { /* -1 means user cancel save request */
         char name[PATH_MAX];

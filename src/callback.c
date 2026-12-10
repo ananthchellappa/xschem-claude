@@ -8972,10 +8972,14 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            * (save_readonly_say, xschem.tcl). With no unsaved edit the key says nothing, as
            * before. A save that worked takes that status line down (save_readonly_clear). */
           if(xctx->readonly && xctx->modified) tcleval("catch {save_readonly_say}");
+          save_schematic_declined(1); /* issue 2096: asked afresh by this save */
           save(0, 0);
           if(!xctx->readonly && !xctx->modified) tcleval("catch {save_readonly_clear}");
           /* self-log Ctrl-S (0062): inline path bypasses the scheduler save branch
-           * (the branch rejects read-only before its log; mirror that here) */
+           * (the branch rejects read-only before its log; mirror that here).
+           * Issue 2096: a save answered No is a comment, as at that branch */
+          if(save_schematic_declined(1)) { if(!xctx->readonly) log_action("# not saved, answered No: xschem save"); }
+          else
           if(!xctx->readonly) log_action("xschem save");
         }
       }
