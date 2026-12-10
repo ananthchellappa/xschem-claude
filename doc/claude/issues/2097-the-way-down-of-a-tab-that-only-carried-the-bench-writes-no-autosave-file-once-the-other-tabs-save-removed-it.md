@@ -104,3 +104,10 @@ asked about from both tabs, issue 2077's Limit; `Yes` to each saves the first ta
 sheet). K1 to K5: a window alone, a tab that edited the bench,
 a file that is there, and the first tab closed with `No` in both orders (the edit that was
 answered `No` stays dropped). The road of Open 1 is measured and printed, not asserted.
+
+The join of the eleventh round (`doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md`) added J1
+and J2 (J2 with the action log open): ONE way down of the tab that only carried the bench,
+read for four items: refused with the true reason while a point of a campaign holds the
+window (issue 2103), then entered on a block whose `schematic` attribute names a file that
+is not there (`xschem descend -own -inst <name>` in the session log, issue 2119), with no
+autosave file made (this issue) and the words of an ASE-L trip taken down (issue 2127).

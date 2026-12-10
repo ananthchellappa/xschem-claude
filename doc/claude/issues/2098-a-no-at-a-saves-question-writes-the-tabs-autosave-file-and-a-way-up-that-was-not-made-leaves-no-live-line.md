@@ -99,6 +99,13 @@ ended. A way up that is made writes `xschem go_back`, once, as before.
   up to save it). Not changed here: the way down's step (issue 2097) takes the road away for
   a tab that only carried the bench; for a tab that edited the bench itself, putting it back
   in the block needs the close's walk to note where it started.
+- A Quit pressed in ANOTHER tab than the one whose save asks (one bench in two tabs, an edit
+  in each, `Yes`, `Yes`, `No`): the Quit stops and, as a Quit that stops always did, the tab
+  it was pressed in comes back in front. The Command window's `Not saved: ... this tab keeps
+  its sheet ... (File > Save as)` then stands under that tab, though it speaks of the other
+  one (the tab the box named by its number). Nothing is lost: the other tab has its `*` and
+  its sheet is in the autosave file. Row A2098-J1; an open card of the eleventh round's join
+  (`doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md`).
 
 ## Open (the user's to decide)
 
@@ -123,3 +130,11 @@ with no edit, a symbol in hand) and a write that fails. G1 to G5, G1k and G2n (a
 action log open): the session log after each way up that was not made (by the menu, Cancel by
 Ctrl-e, `No` at each of the save's two questions), the menu's logs of G1 to G4 replayed in a
 fresh xschem, and the way up that is made.
+
+The join of the eleventh round (`doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md`) added J1
+to J6. J1 to J4: the road where this issue meets issues 2096, 2104, 2041 and 2099: one bench
+in two tabs, an edit in each, File > `Quit Xschem` in the first tab, `Yes`, `Yes`, `No`:
+each box names its tab, the second `Yes` meets the save's question, and after the `No` the
+autosave file holds the second tab's sheet; the same under two spellings of the bench's
+path, and with the first tab's autosave file read-only. J5, J6 (J6 with the action log
+open): File > `Open` into the window (issue 2109's door with `open_in_new_window` off).

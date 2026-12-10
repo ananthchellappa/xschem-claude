@@ -14,6 +14,8 @@
 #   T2109-O3 O4 O5  (guards) the command typed or run by another door asks its own question
 #             once, also right after a press of File > Open; the setting off: once, in place
 #   T2109-L1  the session log of the press of O1 (runs with --logdir)
+#   T2109-J*  the join of the eleventh round (items D and Y): the two doors through the
+#             real Load form, whose OK button now runs file_dialog_ok_goes_in (issue 2157)
 #
 # Seen red on the code before the cure: doc/claude/left_1915_batch/receipts/R11-D-fix.md.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -107,6 +109,75 @@ group O {
         set ::open_in_new_window $oinw
         set ::new_file_browser $nfb
         check "T2109-O9 NOTHING RAISED IN THE BACKGROUND" $::BG {}
+    }
+}
+
+# THE JOIN OF THE ELEVENTH ROUND (items D and Y): THE TWO DOORS THROUGH THE REAL LOAD FORM.
+# Since issue 2157 the form's OK button runs file_dialog_ok_goes_in before it answers (a
+# typed name that begins with `~` and is a folder keeps the form up). The rows above stand
+# in for the form; these press the real form's OK button with the bench's name typed in its
+# field, at File > Open and at File > Open in new window, and count the box `Already open`.
+# They fence what stands on the merged code (R11-JOIN-JT.md says how they were seen red).
+#   T2109-J1  File > Open, the setting on: asked once; OK opens the tab, Cancel opens nothing
+#   T2109-J2  File > Open in new window: asked once where the tab in front shows the sheet
+#             itself; where ANOTHER tab shows it nothing is asked on this road, as before
+#             (issue 1954, its Open point 4: the user's question, not built here)
+group J {
+    if {!$GUI} {
+        puts "skip: T2109-J1 T2109-J2 the Load form, the box `Already open` and a tab need a display"
+    } else {
+        # the real Load form: a poll types the name and presses its OK button; ::jt_forms
+        # counts the forms that came, ::jt_ok notes that the button's script asks
+        # file_dialog_ok_goes_in and whether the form went at the press
+        proc jt_ok_poll {name} {
+            if {[incr ::jt_n] > 300} { catch {destroy .load} ; return }
+            if {![winfo exists .load.buttons_bot.ok] || ![winfo viewable .load]} { after 50 [list jt_ok_poll $name] ; return }
+            incr ::jt_forms
+            .load.buttons_bot.entry delete 0 end
+            .load.buttons_bot.entry insert 0 $name
+            lappend ::jt_ok [string match {*file_dialog_ok_goes_in*} [.load.buttons_bot.ok cget -command]]
+            .load.buttons_bot.ok invoke
+            lappend ::jt_ok [expr {![winfo exists .load]}]
+            if {[winfo exists .load]} { after 300 {catch {.load.buttons_bot.cancel invoke}} }
+        }
+        # a door pressed with the real form: {raised, forms, the OK button, `Already open`
+        # asked, other boxes, tabs made, the tab in front is a new one, what it shows}
+        proc jt_door {cmd ans others} {
+            quiet ; set ::aoq $ans ; set n0 [xschem get ntabs]
+            set ::jt_n 0 ; set ::jt_forms 0 ; set ::jt_ok {}
+            after 50 [list jt_ok_poll $::TB]
+            set rc [catch {menu_action_logged $cmd} r] ; update
+            after cancel [list jt_ok_poll $::TB]
+            return [list $rc $::jt_forms $::jt_ok $::asked $::boxes [expr {[xschem get ntabs] - $n0}] [expr {[cur] ni $others}] [at]]
+        }
+        set oinw 0 ; catch {set oinw $::open_in_new_window}
+        set nfb 0 ; catch {set nfb $::new_file_browser}
+        set ::new_file_browser 0
+        if {[llength [info commands ::load_additional_files]]} { rename ::load_additional_files ::load_additional_files_j2109 }
+        proc ::load_additional_files {args} { return }
+
+        set ::open_in_new_window 1
+        set t2 [two_tabs]
+        set ok [jt_door {xschem load} ok [list .drw $t2]]
+        set t2 [two_tabs]
+        set no [jt_door {xschem load} cancel [list .drw $t2]]
+        check "T2109-J1 THE JOIN (items D and Y): File > Open THROUGH THE REAL LOAD FORM, its OK button pressed with the bench's name typed (the button asks file_dialog_ok_goes_in first, issue 2157), `open_in_new_window` on, the bench shown in the first tab: `Already open` IS ASKED ONCE; OK opens the bench in a third tab, Cancel opens nothing ({raised, forms, {the button asks, the form went}, asked, other boxes, tabs made, the tab in front is a new one, what it shows}: OK; Cancel)" \
+            [list $ok $no] [list {0 1 {1 1} 1 0 1 1 {0 tb.sch}} {0 1 {1 1} 1 0 0 0 {0 oth.sch}}]
+
+        set ::open_in_new_window 0
+        tabs_gone .drw ; fresh
+        set same [jt_door {xschem load_new_window} ok [list .drw]]
+        set t2 [two_tabs]
+        set other [jt_door {xschem load_new_window} ok [list .drw $t2]]
+        check "T2109-J2 ...AND File > Open in new window THROUGH THE SAME FORM: pressed in the tab that shows the bench itself it asks `Already open` ONCE and OK opens a second tab; pressed where ANOTHER tab shows the bench it asks nothing and opens the tab, as before this round and the one before (issue 1954, Open point 4: not built here) (the same list: from the bench's own tab; from another tab)" \
+            [list $same $other] [list {0 1 {1 1} 1 0 1 1 {0 tb.sch}} {0 1 {1 1} 0 0 1 1 {0 tb.sch}}]
+
+        tabs_gone .drw ; xschem set_modify 0
+        rename ::load_additional_files {}
+        if {[llength [info commands ::load_additional_files_j2109]]} { rename ::load_additional_files_j2109 ::load_additional_files }
+        set ::open_in_new_window $oinw
+        set ::new_file_browser $nfb
+        check "T2109-J9 NOTHING RAISED IN THE BACKGROUND" $::BG {}
     }
 }
 

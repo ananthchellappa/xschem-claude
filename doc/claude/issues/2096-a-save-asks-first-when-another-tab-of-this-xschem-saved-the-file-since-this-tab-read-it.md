@@ -238,3 +238,9 @@ card's second road answered `No`, replayed, and the two doors stopped by `No`, E
 Cancel: the comment, no live line, and the log replayed in a fresh xschem ends on the bench
 with the edit. With no display the suite runs S1 alone and says
 so (`skip:`): the question needs a display.
+
+The join of the eleventh round (items A, C and X; `doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md`)
+added B4x and B5q: this box, and the box of a two-tab Quit with issue 2104's line put up by
+the Quit itself, on a 1366x768 screen by the pointer at its lower right corner: each comes up
+inside the screen by the test that counts the frame (issue 2155), and dragged to its least
+height it keeps its buttons whole inside its edge and stays inside.

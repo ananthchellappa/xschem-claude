@@ -16,6 +16,9 @@
 #   A2097-K*  what is as it was: a window alone, a tab that edited the bench, a file that is
 #             there, and the first tab closed with No (the edit answered No stays dropped)
 #   A2097-M   measured, not asserted: the road with NO save in the first tab (the issue's Limits)
+#   A2097-J*  the join of the eleventh round: one way down of the tab that only carried, read
+#             for items A part 2, B (issue 2103), F (issue 2119) and J (issue 2127); J2 reads
+#             the session log (--logdir)
 #
 # Seen red on the code before: doc/claude/left_1915_batch/receipts/R11-A-fix.md, `## Part 2`.
 
@@ -32,7 +35,7 @@ proc to {w} { xschem new_schematic switch $w ; upd }
 proc tabs {} { return [expr {[llength [xschem tab_list]] / 2}] }
 proc saved_has {file nm} { if {![file exists $file]} { return nofile } ; return [regexp "name=$nm\\M" [rbin $file]] }
 
-set ::asked {} ; set ::answers {}
+set ::asked {} ; set ::answers {} ; set ::texts {}
 proc kind {ask} {
     if {[string match {*Has been changed since opening*} $ask]} { return old }
     if {[string match {Another tab or window of this xschem has saved '*' since this tab read it.*} $ask]} { return new }
@@ -40,7 +43,7 @@ proc kind {ask} {
 }
 rename ::ask_save ::ask_save_2097
 proc ::ask_save {{ask {save file?}} {cancel 1}} {
-    lappend ::asked [kind $ask]
+    lappend ::asked [kind $ask] ; lappend ::texts $ask   ;# ::texts: the words, for the rows J
     if {![llength $::answers]} { return {} }
     set a [lindex $::answers 0] ; set ::answers [lrange $::answers 1 end]
     return $a
@@ -250,6 +253,96 @@ group K {
         [list $c $dn $a [tabs] $a2 [at] [has R1] [has RD] [xschem get modified] [said $SAVED] [said $TOOK]] \
         [list $CARRY 1 unsaved 1 {} {0 tb.sch} 1 0 1 0 0]
     xschem set_modify 0
+}
+# ── J: THE JOIN OF THE ELEVENTH ROUND: ONE WAY DOWN THAT READS FOUR ITEMS' LINES ────
+# The tab that only carried the bench (this issue, item A part 2) presses the way down on a
+# block whose `schematic` attribute names a file that is not there, with words of an ASE-L
+# trip standing for this window on this sheet, first while a point of a campaign holds the
+# window and then with the window free:
+#   item B (issue 2103, descend_busy_say): the press under the point is not entered and says
+#     the true reason; the session log holds a comment and no live line;
+#   item F (issue 2119, descend_schematic()): the way down that took the cell's own schematic
+#     after `Yes` is the line `xschem descend -own -inst x9` in the session log;
+#   item A part 2 (issue 2097, carry_check()): that way down writes no autosave file of the
+#     bench this tab only carried, and its way up shows the bench as saved, with the sentence;
+#   item J (issue 2127, set_modify() -> ase::ui::home_words_down): the words of the trip stay
+#     at the refused press and come down when the window has gone down.
+# The rows fence what stands on the merged code (R11-JOIN-JT.md says how each was seen red).
+group J {
+    set B_BRIEF {Not going down: a point of a campaign is being run again. Wait for it to end, then go down again.}
+    set B_WHOLE {Descend: not going down. A point of a campaign is being run again in ASE-L, and the schematic window stays where it is until the point has ended: wait for it to end, then go down again. Nothing was changed.}
+    set ::JLF {} ; catch {set ::JLF [xschem get actionlog_filename]}
+    if {$::JLF ne {} && ![file exists $::JLF]} { set ::JLF {} }
+    proc jsize {} { expr {$::JLF eq {} ? 0 : [file size $::JLF]} }
+    # the session log's lines from byte n0 to byte n1: {the live lines of a way down or up} {the comments}
+    proc jlog {n0 n1} {
+        set live {} ; set notes {}
+        if {$n1 ne {end}} { incr n1 -1 }
+        foreach l [split [string trim [string range [rbin $::JLF] $n0 $n1]] \n] {
+            if {[string match {#=*} $l]} continue
+            if {[string index $l 0] eq {#}} { lappend notes $l } \
+            elseif {[string match {*descend*} $l] || [string match {*go_back*} $l]} { lappend live $l }
+        }
+        return [list $live $notes]
+    }
+    proc jsline {} { set t {} ; catch {set t [[xschem get top_path].statusbar.1 cget -text]} ; return [string trim $t] }
+    proc jmark {} { info exists ::ase::ui::homewas(jt2097,whole) }
+    # the bench with a second block, x9, whose `schematic` attribute names a file that is not there
+    reset
+    wfile $TB "[string trimright $TB0 \n]\nC {colib/blk.sym} 700 0 0 0 {name=x9 schematic=colib/gone.sch}"
+    file mtime $TB [expr {[clock seconds] - 100}]
+    xschem load $TB ; xschem unselect_all
+    del RD
+    xschem unselect_all ; xschem select instance [idx x1]
+    open_sub_schematic ; upd
+    set w1 [cur]
+    xschem go_back 0 ; upd
+    set c [list [expr {$w1 ne $W0}] [at] [has RD] [has R1] [has x9] [xschem get modified]]
+    to $W0 ; del R1 ; set r [xschem save] ; upd ; to $w1
+    lappend c $r [file exists $TBB]
+    # item J: the words of a trip stand for this window on this sheet
+    set jm [list [catch {ase::ui::home_mark jt2097 whole {the schematic window is left on 'tb.sch', not back in 'x1'.} {a reason} [ase::ui::home_here]} e] $e [jmark]]
+    # item B: a point of a campaign runs and holds this window
+    set have [llength [info commands ::ase::campaign_under_way]]
+    if {$have} { rename ::ase::campaign_under_way ::ase::campaign_under_way_2097 }
+    proc ::ase::campaign_under_way {} { return {what point n 2 at 0 session s sim 1} }
+    set live0 {} ; catch {set live0 $::ase::campaign_live}
+    set ::ase::campaign_live [dict create 2097 {what point n 2 at 0 session s sim 1}]
+    set ::ase::campaign_wait_win [cur]
+    unset -nocomplain ::descend_busy_said
+    catch {xschem statusmsg { }}
+    set n0 [jsize]
+    set mark [xschem wait_mark]
+    xschem unselect_all ; xschem select instance [idx x9]
+    set ::texts {}
+    set a [press {yes} {xschem descend -fallback}]
+    set refused [list $a [xschem get descend_error] [jsline] [expr {[lsearch -exact $::ciw $B_WHOLE] >= 0}] [at] [file exists $TBB] [jmark]]
+    xschem wait_unmark $mark
+    rename ::ase::campaign_under_way {}
+    if {$have} { rename ::ase::campaign_under_way_2097 ::ase::campaign_under_way }
+    catch {set ::ase::campaign_live $live0}
+    unset -nocomplain ::ase::campaign_wait_win
+    set n1 [jsize]
+    # the window free: the same press goes down
+    xschem unselect_all ; xschem select instance [idx x9]
+    set ::texts {}
+    set a [press {yes} {xschem descend -fallback}] ; upd
+    set down [list $a [string match "*Do you want to open this cell's own schematic instead?*" [lindex $::texts 0]] [at] [file exists $TBB] [jmark]]
+    set n2 [jsize]
+    set a [press {yes yes} {xschem go_back}]
+    set up [list $a [at] [has R1] [has RD] [xschem get modified] [said $SAVED]]
+    check "A2097-J1 THE JOIN'S WAY DOWN, ONE TAB, FOUR ITEMS: the tab that only carried the bench (the first tab then saved); WHILE A POINT OF A CAMPAIGN HOLDS THE WINDOW the way down on x9 is not entered and says the true reason (B), the words of an ASE-L trip stay (J), no autosave file is made; WITH THE WINDOW FREE the same press asks about the cell's own schematic (x9 names a file that is not there), Yes: the tab is in the block, NO AUTOSAVE FILE of the bench it only carried is made (A part 2), the words of the trip are down (J); the way up shows the bench as saved with this issue's sentence, nothing asked ({a second tab, on the bench, RD, R1, x9, `*`, the first tab's save, the autosave file}; {the mark of the words: raised, set, there}; the refused press; the way down; the way up)" \
+        [list $c $jm $refused $down $up] \
+        [list {1 {0 tb.sch} 0 1 1 1 1 0} {0 1 1} [list {} busy $B_BRIEF 1 {0 tb.sch} 0 1] {unsaved 1 {1 blk.sch} 0 0} {{} {0 tb.sch} 0 0 0 1}]
+    if {$::JLF eq {}} {
+        puts "skip: A2097-J2 the session log is read only in a session started with --logdir (run_suites.sh --logdir)"
+    } else {
+        check "A2097-J2 ...AND THE SESSION LOG OF THOSE THREE PRESSES: the refused press is ONE COMMENT and no live line (B); the way down that took the cell's own schematic is the line `xschem descend -own -inst x9` (F), alone; the way up is `xschem go_back`, alone ({live lines of a way down or up} {comments}, for each press)" \
+            [list [jlog $n0 $n1] [jlog $n1 $n2] [jlog $n2 end]] \
+            [list {{} {{# not going down while a point of a campaign runs: xschem descend}}} {{{xschem descend -own -inst x9}} {}} {{{xschem go_back}} {}}]
+    }
+    unset -nocomplain ::ase::ui::homewas(jt2097,whole)
+    xschem set_modify 0 ; to $W0 ; xschem set_modify 0
 }
 check "A2097-Z1 no background error in the whole run" $::BG {}
 }

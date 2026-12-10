@@ -23,6 +23,9 @@
 #             edit's sentence
 #   A2098-G*  the way up that was not made: the session log's lines, and each log replayed
 #             in a fresh xschem (--logdir)
+#   A2098-J*  the join of the eleventh round (items A, B and C on one road): one bench in two
+#             tabs, an edit in each, Quit: the box names its tab, the save asks, its No writes
+#             the autosave file; under two spellings; beside a read-only autosave file
 #
 # "As a hand": see test_save_asks_after_another_tabs_save_2096.tcl.
 # Seen red on the code before: doc/claude/left_1915_batch/receipts/R11-A-fix.md, `## Part 2`.
@@ -46,7 +49,7 @@ proc emenu {label} { set m [xschem get top_path].menubar.edit ; $m invoke [$m in
 # THE STAND-INS. Every question of `Ask Save` is noted by its kind and answered with the next
 # of ::answers; with none left the box is closed by its corner ({}). An answer `swap:<a>`
 # brings the tab ::swap_to in front first (an answer given after another tab came in front).
-set ::asked {} ; set ::answers {} ; set ::swap_to {}
+set ::asked {} ; set ::answers {} ; set ::swap_to {} ; set ::texts {}
 proc kind {ask} {
     if {[string match {*Has been changed since opening*} $ask]} { return old }
     if {[string match {Another tab or window of this xschem has saved '*' since this tab read it.*} $ask]} { return new }
@@ -54,7 +57,7 @@ proc kind {ask} {
 }
 rename ::ask_save ::ask_save_2098
 proc ::ask_save {{ask {save file?}} {cancel 1}} {
-    lappend ::asked [kind $ask]
+    lappend ::asked [kind $ask] ; lappend ::texts $ask   ;# ::texts: the words, for the rows J
     if {![llength $::answers]} { return {} }
     set a [lindex $::answers 0] ; set ::answers [lrange $::answers 1 end]
     if {[string match swap:* $a]} { xschem new_schematic switch $::swap_to ; set a [string range $a 5 end] }
@@ -174,6 +177,125 @@ group W {
         [list $had $a [at] [has R1] [xschem get modified] $::EXITS [file exists $TBB] [saved_has $TBB R1]] \
         [list 1 {unsaved old} {0 tb.sch} 0 1 0 1 0]
     xschem set_modify 0
+}
+
+# ── J: THE JOIN OF THE ELEVENTH ROUND: THE ROAD WHERE ITEMS A, B AND C MEET ─────────
+# One bench in two tabs, an edit in each, nobody saved; File > Quit Xschem in the first tab.
+#   item C (issue 2104): each of Quit's two boxes names its tab under its first sentence;
+#   item A (issues 2096, 2098): the first Yes saves the first tab's bench at once, so the
+#     second Yes meets the save's question (another tab saved the file), and its No stops the
+#     Quit and writes the second tab's sheet into the bench's autosave file;
+#   item B (issues 2041, 2101, 2099): the second tab may hold the bench under another spelling
+#     of its path (a linked folder), and its edit beside the first tab's READ-ONLY autosave
+#     file says the sentence that speaks of the other tab.
+# The rows fence what stands on the merged code: the join changed nothing of the product for
+# them (doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md says how each was seen red).
+set JNOT {Not saved: another tab or window of this xschem has saved 'tb.sch' since this tab read it. The file is as it was saved there, and this tab keeps its sheet. To keep both, save this tab's sheet under another name (File > Save as).}
+set JTABWAY {That file holds the edits of another tab or window of this session on the same sheet. Two tabs on one sheet do not keep their unsaved edits apart, and only one of them can keep the sheet: either save in the other tab and take its sheet here (File > Reload, which gives up this tab's edits), or close the other tab without saving and then File > Save here. A save here while the other tab is open removes that autosave file, and the other tab's edits are then in its window only.}
+# the number the title bar shows for a tab, and the whole question of a Quit about its bench
+proc jnum {w} { foreach e [xschem windows] { if {[lindex $e 0] eq $w} { return [lindex $e 5] } } ; return {} }
+proc jbox {n} { return "Schematic \"tb.sch\" has unsaved changes.\nIt is the sheet of tab \[$n\], the tab in front (the title bar has its number).\n\nSave changes before quitting?" }
+# THE ROAD. `file`: the name the second tab opens the bench under; `ro`: the first tab's
+# autosave file is made read-only before the second tab's edit. Answers
+#   {the autosave file after the first tab's edit {there, R1, RD}}
+#   {what the second tab's edit said about its autosave file (the folder as `*`)}
+#   {what was asked; box 1 is the first tab's; box 2 is the second tab's; two numbers; box 3
+#    is the save's question; xschem ended; tabs; the Command window was told `Not saved`;
+#    RD, R1 in the cell; the autosave file {there, R1, RD}; it can be written; the tab in
+#    front after the stop is the FIRST tab, the one the Quit was pressed in (as a Quit that
+#    stops always left it: the sentence `Not saved: ... this tab keeps its sheet` then stands
+#    in the Command window under another tab: an open card of the join's receipt)}
+#   {the second tab: level and sheet, R1, RD, `*`} {the first tab: the same}
+#   {a second Quit, Cancel: what was asked; its box is the second tab's; xschem ended}
+proc jroad {file ro} {
+    reset
+    del RD ; upd
+    set own [inbak]
+    if {$ro} { file attributes $::TBB -permissions 0444 }
+    xschem new_schematic create {} $file ; upd
+    set ::w1 [cur]
+    set ::autosave_failed_said {}
+    del R1 ; upd
+    set said [string map [list " in [file dirname $file] is " { in * is }] $::autosave_failed_said]
+    to .drw
+    set n1 [jnum .drw] ; set n2 [jnum $::w1]
+    set ::texts {}
+    set a [press {yes yes no} {quit_xschem}]
+    set t $::texts
+    set road [list $a [expr {[lindex $t 0] eq [jbox $n1]}] [expr {[lindex $t 1] eq [jbox $n2]}] \
+        [expr {$n1 ne {} && $n2 ne {} && $n1 ne $n2}] \
+        [string match {Another tab or window of this xschem has saved 'tb.sch' since this tab read it.*} [lindex $t 2]] \
+        $::EXITS [tabs] [expr {[lsearch -exact $::ciw $::JNOT] >= 0}] [saved_has $::TB RD] [saved_has $::TB R1] \
+        [inbak] [file writable $::TBB] [expr {[cur] eq {.drw}}]]
+    to $::w1 ; set second [list [at] [has R1] [has RD] [xschem get modified]]
+    to .drw  ; set first  [list [at] [has R1] [has RD] [xschem get modified]]
+    set ::texts {}
+    set a2 [press {{}} {quit_xschem}]
+    set again [list $a2 [expr {[lindex $::texts 0] eq [jbox $n2]}] $::EXITS]
+    catch {file attributes $::TBB -permissions 0644}
+    xschem set_modify 0 ; catch {to $::w1 ; xschem set_modify 0} ; catch {to .drw}
+    return [list $own $said $road $second $first $again]
+}
+set JROAD [list {unsaved unsaved new} 1 1 1 1 0 2 1 0 1 $INBAK 1 1]
+set JWANT [list {1 1 0} {} $JROAD {{0 tb.sch} 0 1 1} {{0 tb.sch} 1 0 0} {unsaved 1 0}]
+group J {
+    set one [jroad $::TB 0]
+    check "A2098-J1 THE JOIN'S ROAD (items A, B, C): one bench in two tabs, RD deleted in the first, R1 in the second, nobody saved; File > Quit Xschem in the first tab, Yes, Yes, No: THE FIRST BOX NAMES THE FIRST TAB and its Yes saves that bench at once; THE SECOND BOX NAMES THE SECOND TAB; its Yes meets the save's question (another tab saved the file); No: the Quit stops, both tabs stay, the cell is as the first tab saved it, AND THE AUTOSAVE FILE HOLDS THE SECOND TAB'S SHEET; a second Quit asks about the second tab alone, by its number" \
+        $one $JWANT
+    set lnk [file join $scratch jlnk]
+    catch {file delete $lnk}
+    if {[catch {file link -symbolic $lnk $scratch}]} {
+        puts "skip: A2098-J2 A2098-J4 a linked folder could not be made in the scratch folder"
+    } else {
+        set two [jroad [file join $lnk tb.sch] 0]
+        check "A2098-J2 ...UNDER TWO SPELLINGS of the bench's path (the second tab opened it through a linked folder): every answer of that road is the one a single spelling gives" \
+            [list [expr {[file join $lnk tb.sch] ne $::TB}] $two] [list 1 $one]
+    }
+    # the first tab's autosave file read-only: is a read-only file refused to this user at all
+    reset ; del RD ; upd
+    file attributes $::TBB -permissions 0444
+    set priv [file writable $::TBB]
+    file attributes $::TBB -permissions 0644
+    xschem set_modify 0
+    if {$priv} {
+        puts "skip: A2098-J3 A2098-J4 a read-only file can be written here (a privileged user)"
+    } else {
+        set SAID "'tb.sch': the autosave file of this edit could not be written: tb~.sch in * is read-only. This edit and the ones after it are in the window only, and a crash would lose them. $JTABWAY"
+        set ro [jroad $::TB 1]
+        check "A2098-J3 THE SAME ROAD WITH THE FIRST TAB'S AUTOSAVE FILE READ-ONLY: the second tab's edit says, once, the sentence that speaks of the other tab and its two ways (item B); the Quit's boxes and the save's question are the road's; the first tab's Yes removed the read-only file with its save, and after the No THE AUTOSAVE FILE IS THERE AGAIN, WRITABLE, WITH THE SECOND TAB'S SHEET" \
+            $ro [lreplace $JWANT 1 1 $SAID]
+        if {[file exists $lnk]} {
+            set ro2 [jroad [file join $lnk tb.sch] 1]
+            check "A2098-J4 ...AND UNDER TWO SPELLINGS: every answer is the one a single spelling gives (the sentence names the folder as the tab spells it)" $ro2 $ro
+        }
+    }
+    catch {file delete $lnk}
+    # item D's door that loads another sheet INTO the window (File > Open with the setting
+    # `open_in_new_window` off) reaches the save through its own `save file?`: the rows D
+    # below have File > Clear Schematic and a typed load, not this door (R11-A-fix.md,
+    # `Part 2: Join`, for D)
+    set oinw 0 ; catch {set oinw $::open_in_new_window}
+    set ::open_in_new_window 0
+    set jlf {} ; catch {set jlf [xschem get actionlog_filename]}
+    if {$jlf ne {} && ![file exists $jlf]} { set jlf {} }
+    set p [pair] ; set ::loadform 0
+    set jn0 [expr {$jlf eq {} ? 0 : [file size $jlf]}]
+    set a [press {yes no} {fmenu Open}]
+    check "A2098-J5 THE JOIN (items A and D): File > Open in the tab that was told (`save file?` answered Yes, then No at the save's question): the door stopped before its Load form, nothing is opened, the tab stands as it was, and its sheet is in the bench's autosave file again" \
+        [list $p $a [stands] $::EXITS [inbak] $::loadform] [list $PAIR {unsaved new} $STANDS 0 $INBAK 0]
+    if {$jlf eq {}} {
+        puts "skip: A2098-J6 the session log is read only in a session started with --logdir (run_suites.sh --logdir)"
+    } else {
+        set live {} ; set notes {}
+        foreach l [split [string trim [string range [rbin $jlf] $jn0 end]] \n] {
+            if {[string match {#=*} $l]} continue
+            if {[string index $l 0] eq {#}} { lappend notes $l } elseif {[string match {xschem load*} $l] || [string match {xschem save*} $l]} { lappend live $l }
+        }
+        check "A2098-J6 ...AND THE SESSION LOG OF THAT PRESS: no live line of an open or a save, and ONE comment says what was not done (live lines; the comments)" \
+            [list $live $notes] [list {} {{# not saved, answered No: xschem load}}]
+    }
+    set ::open_in_new_window $oinw
+    xschem set_modify 0 ; to .drw ; xschem set_modify 0
 }
 
 # ── D: ONE ROW PER DOOR WHOSE SAVE ASKS ─────────────────────────────────────────────

@@ -28,7 +28,8 @@
 #   A2096-S*  a script and a session with no display are asked nothing; `xschem save` answers 1
 #   A2096-B*  the box itself (display): its buttons and keys (Return is No here, and here
 #             alone), Escape, the corner, where it stands, dragged short; Escape in the
-#             older box
+#             older box; B4x and B5q (the join of the eleventh round, items A, C and X): this
+#             box and the box of a two-tab Quit on a 1366x768 screen, dragged short
 #   A2096-L*  the session log after a No and after a Yes, replayed (--logdir); a door that a
 #             No, Escape or Cancel stopped leaves a comment and no live line, and its log
 #             replayed in a fresh xschem ends where the session ended
@@ -626,6 +627,81 @@ group B {
     set r [box_do short-cancel {ask_save "Schematic \"tb.sch\" has unsaved changes.\n\nSave changes before closing?"}]
     check "A2096-B5 a door's own box (Yes, Cancel, No): Return is Yes, Escape is Cancel, y Yes, n No, no default ring, as before; dragged to its least height it keeps its three buttons in view" \
         [list $r $::box_keys $::box_short] [list {} {Return Yes Escape Cancel y Yes n No ring {}} {1 1}]
+    # THE JOIN OF THE ELEVENTH ROUND (items A, C and X; rulings R5 of item A and R4 of item C):
+    # the two boxes on a 1366x768 screen, by the pointer at its lower right corner, where a
+    # box by the pointer would pass both edges. Item X's test (issue 2155: the frame counts,
+    # geom_inside_screen) must answer that the box IS inside, as it comes up and again after
+    # it was dragged to its least height (`wm minsize`), and there the buttons' row, packed
+    # first (this issue), is whole inside the box's edge. On a larger screen the product's
+    # one proc for the room (screen_room) answers 1366x768 for the length of the rows; the
+    # same figures were measured on a real 1366x768 screen (R11-JOIN-JT.md).
+    # jbox_do answers {the box's answer} and leaves ::jb: text, kids, by (1: by the pointer it
+    # would pass an edge of the room), full (1: inside as it came up), short {made shorter,
+    # every button whole inside the box's edge, inside after the drag}.
+    proc jbox_poll {} {
+        if {[incr ::jb_n] > 400} { catch {destroy .dialog} ; return }
+        if {![winfo exists .dialog] || ![winfo exists .dialog.f1.b3] || ![winfo viewable .dialog]} { after 50 ::jbox_poll ; return }
+        update
+        lassign [screen_room .dialog] x0 y0 x1 y1
+        set w [winfo width .dialog] ; set h [winfo height .dialog]
+        set kids {} ; foreach c [winfo children .dialog.f1] { lappend kids [$c cget -text] }
+        set ::jb(text) [.dialog.l1 cget -text] ; set ::jb(kids) $kids
+        set ::jb(by) [expr {[lindex $::jb_ptr 0] - 60 + $w > $x1 && [lindex $::jb_ptr 1] - 35 + $h > $y1}]
+        regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry .dialog] pos
+        set ::jb(full) [expr {[geom_inside_screen .dialog $pos $w $h {} 0] eq $pos}]
+        wm geometry .dialog ${w}x[lindex [wm minsize .dialog] 1]
+        for {set k 0} {$k < 60 && [winfo height .dialog] >= $h} {incr k} { update ; after 50 }
+        for {set k 0} {$k < 6} {incr k} { update ; after 50 }
+        update
+        set inview 1
+        foreach c [winfo children .dialog.f1] {
+            set y [expr {[winfo y .dialog.f1] + [winfo y $c]}]
+            if {![winfo ismapped $c] || $y < 0 || $y + [winfo height $c] > [winfo height .dialog]} { set inview 0 }
+        }
+        regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry .dialog] pos
+        set ::jb(short) [list [expr {[winfo height .dialog] < $h}] $inview \
+            [expr {[geom_inside_screen .dialog $pos [winfo width .dialog] [winfo height .dialog] {} 0] eq $pos}]]
+        if {[winfo exists .dialog.f1.b2]} { .dialog.f1.b2 invoke } else { .dialog.f1.b3 invoke }
+    }
+    proc jbox_do {script} {
+        array unset ::jb ; array set ::jb {text {} kids {} by {} full {} short {}} ; set ::jb_n 0
+        after 50 ::jbox_poll
+        rename ::ask_save ::ask_save_standin ; rename ::ask_save_2096 ::ask_save
+        set r [hand $script]
+        rename ::ask_save ::ask_save_2096 ; rename ::ask_save_standin ::ask_save
+        after cancel ::jbox_poll
+        return $r
+    }
+    set jroom 0
+    if {[winfo screenwidth .] > 1366 || [winfo screenheight .] > 768} {
+        rename screen_room screen_room_2096
+        proc screen_room {win} { return {0 0 1366 768} }
+        set jroom 1
+    }
+    set jptr0 [winfo pointerxy .]
+    proc jwarp {x y} { event generate . <Motion> -warp 1 -x [expr {$x - [winfo rootx .]}] -y [expr {$y - [winfo rooty .]}] ; update }
+    lassign [screen_room .] jx0 jy0 jx1 jy1
+    jwarp [expr {$jx1 - 6}] [expr {$jy1 - 6}]
+    set ::jb_ptr [winfo pointerxy .]
+    reset
+    set r [jbox_do {save_saved_elsewhere_ask $::TB}]
+    check "A2096-B4x THE JOIN (items A and X): THE TEN-LINE BOX ON A 1366x768 SCREEN, BY THE POINTER AT ITS LOWER RIGHT CORNER: it comes up INSIDE the screen by the test that counts the frame (issue 2155), and DRAGGED TO ITS LEAST HEIGHT there it keeps both buttons whole inside its edge and stays inside (the pointer is at the corner; the answer; the buttons; by the pointer it would pass both edges; inside as it came up; {made shorter, the buttons in view, inside})" \
+        [list [expr {$::jb_ptr eq [list [expr {$jx1 - 6}] [expr {$jy1 - 6}]]}] $r $::jb(kids) $::jb(by) $::jb(full) $::jb(short)] \
+        [list 1 no {Yes No} 1 1 {1 1 1}]
+    # the box of a two-tab Quit, put up by the Quit itself: the bench in two tabs, an edit in each
+    reset
+    xschem new_schematic create {} $::TB ; upd ; set jw1 [cur]
+    del R1 ; upd
+    to .drw ; del RD ; upd
+    set ::EXITS 0
+    set r [jbox_do {quit_xschem}]
+    check "A2096-B5q THE JOIN (items A and C, ruling R4 of item C): THE BOX OF A TWO-TAB QUIT WITH ISSUE 2104'S LINE (the bench in two tabs, an edit in each, File > Quit Xschem), on a 1366x768 screen by the pointer at its lower right corner: inside the screen as it comes up, and DRAGGED TO ITS LEAST HEIGHT it keeps its THREE buttons whole inside its edge and stays inside; Cancel: both tabs stand, xschem did not end (the buttons; the box carries the line of its tab; by the pointer it would pass both edges; inside as it came up; {made shorter, the buttons in view, inside}; tabs; xschem ended)" \
+        [list $::jb(kids) [string match "Schematic \"tb.sch\" has unsaved changes.\nIt is the sheet of tab \\\[*\\\], the tab in front (the title bar has its number).\n\nSave changes before quitting?" $::jb(text)] \
+              $::jb(by) $::jb(full) $::jb(short) [tabs] $::EXITS] \
+        [list {Yes Cancel No} 1 1 1 {1 1 1} 2 0]
+    xschem set_modify 0 ; catch {to $jw1 ; xschem set_modify 0} ; catch {to .drw}
+    jwarp [lindex $jptr0 0] [lindex $jptr0 1]
+    if {$jroom} { rename screen_room {} ; rename screen_room_2096 screen_room }
     set r [box_do corner {ask_save "Do you want to open this cell's own schematic instead?" 0}]
     check "A2096-B6 any other box with two buttons (the way down's question about a view that is not there): Return is Yes, Escape does nothing, as before" \
         [list $r $::box_keys] [list {} {Return Yes Escape - y Yes n No ring {}}]

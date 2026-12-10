@@ -77,3 +77,10 @@ display there is no file dialog and no box, and the suite says so in a `skip:` l
 (the session log of the press that opens), L2 (`Cancel` at the File menu's own entry: no
 live line, the comment) and L3 (a replay of that part: no Load form, no box, no tab). Row O8a of `tests/headless/test_already_open_question_1954.tcl` said
 "asks twice" and now says once.
+
+The join of the eleventh round (items D and Y; `doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md`)
+added J1, J2 and J9 (a display): the two doors through the REAL Load form, whose OK button
+runs `file_dialog_ok_goes_in` since issue 2157. File > `Open` with the setting on asks
+`Already open` once (OK opens the tab, Cancel nothing). File > `Open in new window` asks it
+once where the tab in front shows the sheet itself and not where another tab shows it, as
+before (issue 1954, its Open point 4, the user's).

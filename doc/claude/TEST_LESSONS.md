@@ -1060,6 +1060,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   reads a place nobody asked for. Give the place before the first `update`, and let the
   product hide the form (`place_inside_screen` withdraws it itself and tells it its place
   again before it shows it); take the form's size from a first copy shown at a harmless place.
+- **`tkwait visibility` on a window that is already on the screen never returns** (the join
+  J_TABS of the eleventh round, a probe of its own): `toplevel .f ; pack ... ; update ;
+  tkwait visibility .f` waits for a change of visibility that has already happened, no row is
+  printed after it, and the run ends at its `timeout` (`FATAL: signal 15`). For a stand-in
+  window of a row wait with a bound: `for {set k 0} {$k < 40 && ![winfo viewable .f]} {incr
+  k} { update ; after 50 }` (row J1 of `test_tab_close_under_quit_form_2105`).
+- **A box put up by the pointer is measured with the pointer put where the row needs it.**
+  `ask_save` places its box by the pointer, so a row about a box near a screen's edge warps
+  the pointer first (`event generate . <Motion> -warp 1 -x .. -y ..`, coordinates of `.`),
+  reads `winfo pointerxy .` back, and puts the pointer back afterwards; and a row that must
+  hold on a smaller screen than the run's stands in for the product's one proc of the room
+  (`screen_room`) for its own length only (rows A2096-B4x, B5q; issue 2155's suite does the
+  same).
 
 ## 4. `xschem` command and data traps
 

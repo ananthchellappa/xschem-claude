@@ -22,6 +22,8 @@
 #       (a hand cannot: the box holds the window).
 #   X   WITH NO QUIT UNDER WAY each door closes its tab as before; a count left standing with
 #       no form of a Quit on the screen does not stop them (issue 2051's fail safe).
+#   J   THE JOIN OF THE ELEVENTH ROUND: the entries of one tab's menu on the merged
+#       tab_ctx_cmd (items C, E and Y).
 #
 # `Ask Save` is a stand-in that records (quit_road_lib.tcl), the session's boxes are the real
 # ones, answered by a poll. `exit` is a stand-in that counts.
@@ -160,7 +162,7 @@ proc t_doors_log {form} {
 if {[catch {
 
 if {!$GUI} {
-  puts "skip: F1 F2 F3 F4 F5 F6 F7 F8 F8b F9 O1 A1 X1 X2 the forms of Quit's road and the tab row need a display"
+  puts "skip: F1 F2 F3 F4 F5 F6 F7 F8 F8b F9 O1 A1 X1 X2 J1 the forms of Quit's road and the tab row need a display"
 } else {
 
 set tab0 $::tabbed_interface
@@ -365,6 +367,72 @@ group X {
     lappend out [expr {$n1 - [xschem get ntabs]}]
   }
   check "X2 FAIL SAFE: a count left standing with no form of a Quit on the screen does not stop a tab's close: each door closes its tab" $out {1 1 1}
+  fresh
+}
+
+# THE JOIN OF THE ELEVENTH ROUND (items C, E and Y on tab_ctx_cmd, src/xschem.tcl). Three
+# items changed that one proc: C its arm `close` (this issue's guard, the arm's first line),
+# E the same arm (issue 2113: a move under way is given up before the engine's box, after
+# the guard), Y the arms `term`, `simterm` and `netlist` (issues 2159, 2160: no terminal
+# program is said in the door's own words, the working folder is put back). The row presses
+# the entries of ONE tab's menu one after the other and reads each item's rule. It fences
+# what stands on the merged proc (R11-JOIN-JT.md says how it was seen red).
+group J {
+  proc j_under_way {} { expr {([xschem get ui_state] & (32 | 64)) != 0} }
+  proc j_scr {x y} { list [expr {int(($x + [xschem get xorigin]) / [xschem get zoom])}] [expr {int(($y + [xschem get yorigin]) / [xschem get zoom])}] }
+  # a move of R1 by the key m: the block follows the pointer
+  proc j_move {} {
+    xschem unselect_all ; xschem select instance [idx R1]
+    lassign [j_scr 200 0] sx sy
+    xschem callback .drw 6 $sx $sy 0 0 0 0
+    xschem callback .drw 2 $sx $sy 109 0 0 0
+    lassign [j_scr 240 30] sx sy
+    xschem callback .drw 6 $sx $sy 0 0 0 0
+    catch {update}
+  }
+  fresh
+  xschem new_schematic create {} $::OTHER ; update
+  set t2 [xschem get current_win_path]
+  xschem new_schematic switch .drw ; update
+  set b [tabbut .drw]
+  # item Y: the tab's two terminal entries with a terminal program that is not there
+  set term0 $::terminal ; set pwd0 [pwd]
+  set ::terminal jt_no_such_terminal_program
+  set y {}
+  foreach arm {term simterm} {
+    set ::ASKED {} ; set ::ANSWERS {}
+    set rc [catch {tab_ctx_cmd $b $arm} r] ; catch {update}
+    lappend y [list $rc $::ASKED [expr {[pwd] eq $pwd0}] [llength [xschem windows]]]
+  }
+  set ::terminal $term0
+  # item C before item E: a Quit under way with a form up (a window that holds the grab, as
+  # `Ask Save` does), and a move under way in the tab whose `Close tab` is pressed
+  del V1 ; catch {update}
+  j_move
+  set mv [j_under_way]
+  toplevel .jtq ; wm title .jtq {a form of a Quit} ; label .jtq.l -text {a form of a Quit} ; pack .jtq.l
+  for {set k 0} {$k < 40 && ![winfo viewable .jtq]} {incr k} { update ; after 50 }
+  grab set .jtq
+  set ::quit_under_way 1
+  catch {xschem statusmsg { }}
+  set ::ASKED {} ; set ::ANSWERS {} ; set n0 [llength [xschem windows]]
+  set rc [catch {tab_ctx_cmd $b close} r] ; catch {update}
+  set c [list $rc $::ASKED [expr {$n0 - [llength [xschem windows]]}] [j_under_way] [string match {*given up*} [xschem get statusmsg]] \
+              [xschem get current_win_path] [expr {[pwd] eq $pwd0}] [winfo exists .jtq]]
+  set ::quit_under_way 0
+  catch {grab release .jtq} ; destroy .jtq ; catch {update}
+  # item E: with no Quit under way the same entry gives the move up before the engine's box
+  catch {xschem statusmsg { }}
+  set ::ASKED {} ; set ::ANSWERS {cancel} ; set n0 [llength [xschem windows]]
+  set rc [catch {tab_ctx_cmd $b close} r] ; catch {update}
+  set e [list $rc $::ASKED [expr {$n0 - [llength [xschem windows]]}] [j_under_way] [xschem get statusmsg] \
+              [xschem get current_win_path] [has R1] [has V1] [xschem get modified]]
+  check "J1 THE JOIN (items C, E, Y): THE ENTRIES OF ONE TAB'S MENU ON THE MERGED tab_ctx_cmd. `Open circuit dir. term.` and `Open sim. dir. term.` with a terminal program that is not there: one box each in the door's own words, the working folder as it was, no tab closed (Y). An edit, A MOVE UNDER WAY, A QUIT UNDER WAY WITH A FORM UP, `Close tab`: nothing asked, nothing closed, THE MOVE STILL UNDER WAY and no sentence of a give-up: the guard comes before the give-up (C). THE QUIT GONE, `Close tab`, Cancel: the move is given up BEFORE the engine's one box, with its sentence, and the tab stays with the edit made before the move (E) (the two terminal entries: {raised, boxes, the folder as it was, tabs}; the move under way; under the Quit: {raised, boxes, tabs closed, the move under way, a give-up said, the tab in front, the folder as it was, the form there}; with no Quit: {raised, boxes, tabs closed, the move under way, the status line, the tab in front, R1, V1, `*`})" \
+    [list $y $mv $c $e] \
+    [list [list {0 {{box {Open circuit dir. term. started nothing}}} 1 2} {0 {{box {Open sim. dir. term. started nothing}}} 1 2}] 1 \
+          {0 {} 0 1 0 .drw 1 1} {0 {{box tb.sch}} 0 0 {Move given up, as Escape does} .drw 1 0 1}]
+  xschem unselect_all
+  foreach w [xschem windows] { catch {xschem new_schematic switch [lindex $w 0] {} 0} ; catch {xschem set_modify 0} }
   fresh
 }
 
