@@ -2154,6 +2154,10 @@ typedef struct {
    * could be redone before still can. The note is good only while that one push is the only
    * thing that happened to the list; gest_undo_kind says whose it is (GEST_UNDO_*), 0 = none. */
   int gest_undo_kind, gest_undo_cur, gest_undo_head, gest_undo_tail;
+  /* issue 2117: is the start of the thing in hand in THIS window a line of the session log?
+   * fresh: it came in hand and no event of the user came since; logged: a line was written to
+   * the log while it was fresh (hand_start_note() and its three neighbours, save.c) */
+  int hand_start_fresh, hand_start_logged;
   int gest_undo_gave;    /* set by undo_gesture_drop() when it put the list back: lets the `u` and
                        * `U` keys know that giving the thing up was the whole undo (scheduler.c) */
   /* ISSUE 2007: THE RUN OF A WIRE THAT IS BEING DRAWN, SO THAT `u` CAN STEP IT BACK ONE POINT.
@@ -4091,6 +4095,15 @@ extern void pop_undo(int redo, int set_modify_status);
 #define GEST_UNDO_PASTE 2
 #define GEST_UNDO_PLACE 3
 extern void undo_gesture_note(int kind);
+/* issue 2117: is the start of the thing in hand a line of the session log (save.c) */
+extern void hand_start_note(void);
+extern void hand_start_event(void);
+extern void hand_start_line(void);
+extern int hand_start_in_log(void);
+/* issue 2118: the undo list of the sheet ASE-L's trip to the bench leaves from (save.c) */
+extern int undo_trip_park(void);
+extern int undo_trip_back(void);
+extern void undo_trip_drop(void);
 /* issue 2008: see Undo_park */
 extern void undo_park_level(const char *below, int titled);
 extern void undo_park_leave(void);

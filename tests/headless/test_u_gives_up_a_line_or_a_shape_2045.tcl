@@ -367,13 +367,12 @@ group G {
             check "G-$k an edit, $what begun, `u`: the edit is kept; the log's lines given again leave the same sheet; no `xschem undo` among them, a comment line in its place" \
                 [replayed $begin] {1 1 0 1}
         }
-        # a paste given up by `u` is left as it was: its line is still `xschem undo`. Pasted by
-        # its keys the paste's start is NOT in the log, so the two sheets differ today: that is
-        # defect card G9 of the receipt R10-G-fix.md, not built, and why this row does not
-        # compare them. When G9 is cured this row turns.
-        set r [replayed {copy_paste}]
-        check "G-paste an edit, RD copied and pasted (the copy on the pointer), `u`: the edit is kept and the log still says `xschem undo`, no comment line" \
-            [list [lindex $r 0] [lindex $r 2] [lindex $r 3]] {1 1 0}
+        # a paste by its keys: the paste's start is NOT in the log, so its give-up is the comment
+        # too (issue 2117, which turned this row: it pinned `xschem undo` and did not compare
+        # the sheets). A paste whose start IS a line of the log keeps `xschem undo`: the rows of
+        # test_thing_in_hand_given_up_by_u_2117.tcl.
+        check "G-paste an edit, RD copied and pasted by the keys (the copy on the pointer), `u`: the edit is kept; the log's lines given again leave the same sheet; no `xschem undo` among them, a comment line in its place" \
+            [replayed {copy_paste}] {1 1 0 1}
         # A GESTURE BEGUN FROM A MENU. The menu's pick wrote its command (`xschem line gui`) to
         # the log; given again it left a command waiting for ever (its clicks and its Escape are
         # not in the log), and the next `xschem undo` of the log only let that command go. Now a

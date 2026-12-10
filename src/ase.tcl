@@ -23808,7 +23808,21 @@ proc ase::hier_left_above_msg {inst} {
 # window is there and what to do (ase::hier_left_above_msg). With 0 the form is the
 # one of issue 1951 (`9`: not asked), for the trip that parked the autosave: nothing
 # is carried there, and a sheet that a load alone flagged must not stop the way home.
-proc ase::hier_redescend {names target {passed {}} {ask 0}} {
+#
+# `sheets` (issue 2118 with 2119) is the sheet each level of the path stood on, by level.
+# A block whose `schematic` attribute names a file that is not there is entered through a
+# question (`Yes`: the cell's own schematic). The user answered it once; `-fallback` asked
+# it AGAIN in the middle of the trip, and `No` there left the window on the bench. The way
+# down is `-own` (issue 2119's word: the question answered `Yes`, nothing asked) ONLY FOR
+# THE LEVEL `Yes` OPENED, which is read from two facts about the instance on its parent's
+# sheet: the file its way down names is not there (`xschem get_sch_from_sym <name>`: the
+# plain way down would ask), AND the sheet the level stood on is the cell's own schematic
+# (`xschem get_sch_from_sym -1 <symbol>`, paths normalised). Every other level goes down
+# with `-fallback`, as before: a level entered plainly; a level that stood on no file (the
+# blank page of a script's own way down, or no record); and a level the question did NOT
+# open, entered through a view picked in the form `Descend into ...` or through the symbol
+# on such a block: there the question comes in the trip, because nobody has answered it.
+proc ase::hier_redescend {names target {passed {}} {ask 0} {sheets {}}} {
   set form [expr {$ask ? 1 : 9}]
   set guard 0
   while {1} {
@@ -23831,7 +23845,19 @@ proc ase::hier_redescend {names target {passed {}} {ask 0}} {
     ## its own gate (ase::with_design_current) and comes home as it did before.
     ## Issue 1957: that holds for the trip that parked the autosave; a trip that
     ## carries unsaved edits asks ($form is 1, see `ask` above).
-    if {[catch {xschem descend -fallback -inst $n $form} ok]} {
+    set s [lindex $sheets [expr {$c + 1}]]
+    set own 0
+    catch {
+      set want [xschem get_sch_from_sym $n]
+      set base [xschem get_sch_from_sym -1 [xschem getprop instance $n cell::name]]
+      set own [expr {$s ne {} && $want ne {} && ![file exists $want] && [file normalize $base] eq [file normalize $s]}]
+    }
+    if {$own} {
+      set rc [catch {xschem descend -own -inst $n $form} ok]
+    } else {
+      set rc [catch {xschem descend -fallback -inst $n $form} ok]
+    }
+    if {$rc} {
       return -code error [ase::hier_stranded_msg $n $ok]
     }
     if {$ok != 1} {
@@ -24159,6 +24185,10 @@ proc ase::with_design_current {dpath script} {
   ## THE PATH HOME, READ BEFORE THE FIRST go_back. After the ascent sch_path no
   ## longer remembers where we came from, and there is nothing else that does.
   set names [ase::hier_instnames]
+  ## Issue 2118 (with 2119) -- THE SHEET OF EVERY LEVEL OF THAT PATH, BY LEVEL, read here
+  ## too: the way home takes a level's own sheet again (ase::hier_redescend, `sheets`).
+  set sheets {}
+  catch {for {set l 0} {$l <= [xschem get currsch]} {incr l} { lappend sheets [xschem get schname $l] }}
 
   ## Issue 1935 -- THE OP ANNOTATION SWITCH IS PART OF THE ENTRY STATE TOO. A sheet
   ## with unsaved edits is read on the way up from its autosave file, and for the
@@ -24196,6 +24226,14 @@ proc ase::with_design_current {dpath script} {
   catch {set view [xschem get view]}
   set parked {}
   catch {set parked [xschem selection_park]}
+  ## Issue 2118 -- AND THE UNDO LIST. The way up empties it and the way back down reads the
+  ## sheet afresh, so after the trip `u` took nothing back: an edit made in a block before
+  ## Results > `Highlight Non-Converged Nodes` stayed on the sheet with its `*`. The list of
+  ## the sheet the trip leaves from goes aside here, whole, and is given back below when the
+  ## window shows that sheet again as it was left (undo_trip_park(), undo_trip_back() in
+  ## src/save.c hold the checks). 1 when a list went aside.
+  set undokept 0
+  catch {set undokept [xschem undo_trip park]}
 
   ## no_draw FOR THE TRIP. Without it every level on the way up and every level
   ## on the way back repaints -- on the user's two-level bench that is four full
@@ -24251,7 +24289,7 @@ proc ase::with_design_current {dpath script} {
     ## issue 1957: a trip that carries unsaved edits (not parked) asks its way home
     set ::ase::hier_left_above_last {}
     set back [catch {ase::hier_redescend $names $cur $passed \
-                       [expr {![llength $park]}]} berr]
+                       [expr {![llength $park]}] $sheets} berr]
     ## issue 1957: the mode found at the start is the ENTRY sheet's. Given back only
     ## when the trip came home: a trip that ended above (the way home refused, a
     ## descend that failed) gave the block's read-only mode to the sheet it ended
@@ -24266,6 +24304,11 @@ proc ase::with_design_current {dpath script} {
     catch {set home [expr {[xschem get currsch] == $cur}]}
     if {$home} { catch {xschem load_backup $entrysch 0} }
   }
+  ## issue 2118: the undo list put aside above. The engine gives it back only to the window,
+  ## the level and the sheet it was taken from, as that sheet was left; otherwise it is given
+  ## up there (a window that is gone, a way home that was refused, a sheet that came back
+  ## otherwise) and `u` finds the list the trip left, as before this issue.
+  if {$undokept eq {1}} { catch {xschem undo_trip back} }
   if {[llength $park]} {
     if {[lindex $park 0]} {
       catch {set ::autosave_backup [lindex $park 1]}

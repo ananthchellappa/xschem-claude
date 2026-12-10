@@ -6843,6 +6843,13 @@ static int descend_sch_origin = 0;
  * from get_sch_from_sym() until the sheet is opened (descend_schematic(), after the load); "" when
  * none waits */
 static char descend_fallback_whole[2 * PATH_MAX + 512] = "";
+/* issue 2119: THE WAY DOWN TOOK THE CELL'S OWN SCHEMATIC IN PLACE OF A FILE THAT A `schematic`
+ * ATTRIBUTE NAMES AND THAT IS NOT THERE (after `Yes` at the question, or with no display, where
+ * nobody is asked). Set by get_sch_from_sym(), read where descend_schematic() writes the way
+ * down to the session log: the line is then `xschem descend -own -inst <name>`, which takes the
+ * cell's own schematic again without the question. The plain line, given again from the log,
+ * went down into the file that is not there and ended one level down on an empty sheet. */
+static int descend_took_own = 0;
 static char descend_sch_value[PATH_MAX] = "";
 static char descend_sch_base[PATH_MAX] = ""; /* the cell's own schematic file, where an attribute named another */
 
@@ -6950,6 +6957,10 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
    * in a walk, with or without a display, and the walk does not land on a sheet that the netlist
    * may not have been made from (issue 1233). Refused as `view-missing`, with its sentence. */
   int stay = (fallback == 2);
+  /* issue 2119: the form a session log holds for a way down that took the cell's own schematic
+   * (fallback 3: `xschem descend -own`): as the user's own way down, with the question answered
+   * `Yes` where it would be asked */
+  int own = (fallback == 3);
 
   my_strncpy(filename, "", PATH_MAX);
   basefile[0] = '\0';
@@ -7063,7 +7074,8 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
         int base_ok = is_generator(basefile) || web_url || descend_sch_file_opens(basefile);
         int yes = 0;
         descend_view_missing_sentence(sentence, S(sentence), iname, wantshort, baseshort);
-        if(base_ok && !stay) {
+        if(base_ok && own) yes = 1; /* issue 2119: the session answered `Yes` here; nothing is asked */
+        else if(base_ok && !stay) {
           my_snprintf(msg, S(msg),
             "%s\n\nThe file it is looking for:\n    %s"
             "\n\nThis cell's own schematic file:\n    %s"
@@ -7104,6 +7116,7 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
          * copy names. Before issue 0979 this path said nothing whatsoever. */
         descend_view_missing_sentence(sentence, S(sentence), iname, wantshort, baseshort);
         my_snprintf(msg, S(msg), "%s Opened the cell's own schematic instead.", sentence);
+        descend_took_own = 1; /* issue 2119: for the line of this way down in the session log */
         if(has_x) {
           /* issue 2038: ON A DISPLAY THE STATUS LINE GETS A SHORT FORM THAT SAYS WHAT WAS DONE FIRST.
            * The sentence above is some 1400 pixels in a status line of under 900 at 1366x768, and
@@ -7643,7 +7656,9 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
  *                 concatenate instance name as is to path and descend.
  *              == 8 a script's own way home (ase::hier_redescend): the sheet left is not asked
  *                 whether its autosave file holds it (issues 1951, 1952; descend_carry_check())
- *              above flags can be ORed together */
+ *              above flags can be ORed together
+ * fallback = 3 (issue 2119, `xschem descend -own`): as 1, and the question about the cell's own
+ *              schematic is not asked: it is taken (the line a session log holds after `Yes`) */
 int descend_schematic(int instnumber, int fallback, int alert, int set_title)
 {
  char *str = NULL;
@@ -7656,6 +7671,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
 
  descend_clear_error();
  descend_fallback_whole[0] = '\0'; /* issue 2038: no sentence of an earlier way down waits */
+ descend_took_own = 0;
  if(xctx->currsch + 1 >= CADMAXHIER) {
    char msg[128];
    my_snprintf(msg, S(msg), "Descend: maximum hierarchy depth (%d) reached", CADMAXHIER);
@@ -7938,8 +7954,11 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
       * selecting click stashed (n = the parent instance it selected). Empty name
       * (rare, unnamed instance) falls back to the plain form + a flushed
       * select_at. doc/claude/specs/action_log_absorb.md */
-     if(descend_logname[0]) log_action_descend("descend", n, descend_logname);
-     else log_action("xschem descend");
+     /* issue 2119: a way down that took the cell's own schematic says so (descend_took_own) */
+     if(descend_logname[0] && descend_took_own) log_action_descend("descend -own", n, descend_logname);
+     else if(descend_logname[0]) log_action_descend("descend", n, descend_logname);
+     else log_action(descend_took_own ? "xschem descend -own" : "xschem descend");
+     descend_took_own = 0;
      /* issue 2038: the sheet is open: the whole sentence of a way down that took the cell's own
       * schematic after `Yes` is said in the Command window, once (the status line has its short
       * form: get_sch_from_sym()). Not for a walk that goes down quietly (no title bit), by the

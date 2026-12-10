@@ -11202,6 +11202,10 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    * event entry and of xschem() (scheduler.c), the two funnels every actor passes through, so a
    * door reached by a keystroke, a click, a menu or a script is caught wherever it lives. */
   check_placement_preview_invariant("callback()");
+  /* issue 2117: a line written to the session log from now on is not the line of the start of
+   * what is in hand (hand_start_note(), save.c) */
+  if(event == KeyPress || event == ButtonPress || event == ButtonRelease || event == MotionNotify)
+    hand_start_event();
 
   /* ISSUE 0227 (with 0834 and 0467, which the item-A map settles as the same site).
    * update_statusbar() calls XGetKeyboardControl(display, ...) on the unix arm and then

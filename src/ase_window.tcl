@@ -11360,6 +11360,9 @@ proc ase::ui::rsel_commit {key} {
         [ase::state_get [ase::saved_meta [file dirname $abs]] name]]
       catch {ase::ui::result_view_changed $key}
       ase::ui::rsel_fill $key
+      ## issue 2120: the pick is a line of the session log (ase::ui::rsel_replay)
+      ase::ui::log_action [list ase::ui::rsel_replay $key $abs \
+        [ase::ui::rsel_type_norm [ase::state_get $cand type]] $ckind]
       return 1
     }
   }
@@ -11461,7 +11464,53 @@ proc ase::ui::rsel_commit {key} {
   # R406: the dialog STAYS OPEN and refreshes -- the current-slot mark has
   # moved, and a first select of a new file has added a row to both lists.
   ase::ui::rsel_fill $key
+  ## issue 2120: the pick is a line of the session log (ase::ui::rsel_replay);
+  ## a pick that was refused writes nothing
+  if {$how ne {refused}} {
+    set ltype [ase::state_get $res type]
+    if {$ltype eq {}} { set ltype $type }
+    ase::ui::log_action [list ase::ui::rsel_replay $key $abs $ltype $ckind]
+  }
   return [expr {$how eq {refused} ? 0 : 1}]
+}
+
+# ISSUE 2120 -- THE PICK OF Results > `Select…` IS A LINE OF THE SESSION LOG.
+# The log held the viewer's Ctrl-R (`wviewer::reload ...`) and no line for the
+# pick that says WHICH result that Ctrl-R reads, so the log given again
+# (Tools > `Replay action log...`) read whatever was selected then and ended on
+# other strips than the session. ase::ui::rsel_commit now writes this line for a
+# pick that was taken (never for one that was refused or given up), and the
+# line makes the same pick again without the dialog: the file, the analysis the
+# engine answered and the kind of row (`lastrun`, `saved`, `path`, as
+# ase::ui::rsel_arm takes them).
+# A result that is gone at the replay is not an error: one sentence in the
+# Command window says so, with the way to pick another, and the replay goes on
+# with the result in view.
+# Returns 1 when the result was selected, else 0. Never raises.
+proc ase::ui::rsel_replay {key path type kind} {
+  variable dlg
+  set ok 0
+  set why {}
+  set st {}
+  catch {set st [ase::session_state $key]}
+  if {$st eq {}} {
+    ## the pick was this session's: with the session not open nothing is read
+    ## into whatever window is in front
+    set why "its ASE-L session is not open"
+  } else {
+    catch {
+      ase::ui::rsel_arm $key $path $type $kind
+      set ok [ase::ui::rsel_commit $key]
+    }
+    if {$ok ne {1}} { catch {set why $dlg($key,rselstatus)} }
+  }
+  if {$ok ne {1}} {
+    catch {::ase::echo "ase: the replay did not select the result\
+ '[file tail $path]' again ([string trimright $why { .}]); it goes on with\
+ the result that is in view, and Results > Select picks another."}
+    return 0
+  }
+  return 1
 }
 
 # ISSUE 1705 (R910) -- the select options for a row of KIND bound to ABS. A

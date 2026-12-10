@@ -10991,12 +10991,62 @@ void pop_undo(int redo, int set_modify_status)
   dbg(2, "pop_undo(): returning\n");
 }
 
+/* ISSUE 2117 -- IS THE START OF THE THING IN HAND A LINE OF THE SESSION LOG?
+ * A copy after Ctrl-v, a symbol or a text taken in hand by its key, and a script's `xschem paste`
+ * write no line when they start; the same thing asked in the Command window or picked in a menu
+ * has its command written by the wrapper of that door (ciw_log_outcome, menu_invoke_logged,
+ * dispatch_input_action()) right after the command returns. `u` gives the thing up either way,
+ * and the `undo` arm of run_core() (scheduler.c) must write that press so that the log, given
+ * again, ends on the session's sheet: `xschem undo` when the start is in the log (the replay
+ * has the thing in hand and the line gives it up there too), a comment when it is not (the
+ * replay has nothing in hand, and `xschem undo` took back an edit the session had kept).
+ * So the start is noted here (hand_start_note(), from undo_gesture_note(), which every thing
+ * that comes in hand calls), and a line written to the log before the next event of the user
+ * is the line of that start (hand_start_line(), from the two writers in util.c;
+ * hand_start_event(), from callback()). A line written later (a zoom's, with the thing still in
+ * hand) is not, and a text that is a comment AS A WHOLE never is: it has a line that starts
+ * with `#` and no live line (a report of the Waveforms window that a timer writes, a
+ * `# failed:` or `# declined:` line; log_text_is_comment() in util.c, asked by the two
+ * writers). A text with one live line counts, whatever its first line is: two lines put into
+ * the Command window as one text, the first a comment and the second `xschem paste`, are that
+ * paste's start (rows C-comment-first of the suite). A typed line of the Command window
+ * and a menu's pick close the wait where they BEGIN (`xschem log_action -reset`, scheduler.c,
+ * calls hand_start_event()): a `xschem paste` typed there still counts (its note comes during
+ * the command, its line after it), a line typed AFTER a keyed Ctrl-v does not.
+ * THE NOTE IS THE WINDOW'S (xctx->hand_start_fresh, xctx->hand_start_logged, beside
+ * gest_undo_kind): each tab and window answers for its own thing in hand. As one record for
+ * the whole program, a thing taken in hand in a second tab took it, and the first tab's `u`
+ * wrote the comment for a paste whose start IS a line of the log: that replay ended with the
+ * copy in hand (rows TT1, TT2 of test_thing_in_hand_given_up_by_u_2117). */
+void hand_start_note(void)
+{
+  if(!xctx) return;
+  xctx->hand_start_fresh = 1;
+  xctx->hand_start_logged = 0;
+}
+
+void hand_start_event(void)
+{
+  if(xctx) xctx->hand_start_fresh = 0;
+}
+
+void hand_start_line(void)
+{
+  if(xctx && xctx->hand_start_fresh) xctx->hand_start_logged = 1;
+}
+
+int hand_start_in_log(void)
+{
+  return xctx && xctx->hand_start_logged;
+}
+
 /* ISSUES 1976, 1977 -- see xctx->gest_undo_kind (xschem.h). The three counters are the whole
  * state of the undo list for both engines (disk here, memory in in_memory_undo.c), so these work
  * for either. Called just BEFORE the push a gesture makes when it starts. */
 void undo_gesture_note(int kind)
 {
   if(!xctx) return;
+  if(kind == GEST_UNDO_PLACE || kind == GEST_UNDO_PASTE) hand_start_note(); /* issue 2117 */
   xctx->gest_undo_kind = kind;
   xctx->gest_undo_cur = xctx->cur_undo_ptr;
   xctx->gest_undo_head = xctx->head_undo_ptr;
@@ -11085,6 +11135,8 @@ static void undo_park_free(Undo_park *p)
   memset(p, 0, sizeof(Undo_park));
 }
 
+static void undo_trip_gone(void); /* issue 2118, below */
+
 /* the window's undo is deleted (a close, Quit, the engine switched): every list put aside goes */
 void undo_park_drop_all(void)
 {
@@ -11093,6 +11145,7 @@ void undo_park_drop_all(void)
   xctx->undo_gone = 0; /* issue 2048: the list is deleted for another reason now */
   if(undo_park_keep) return;
   for(i = 0; i < CADMAXHIER; ++i) undo_park_free(&xctx->undo_park[i]);
+  undo_trip_gone(); /* issue 2118: and the list a trip of ASE-L put aside from this window */
 }
 
 /* the list was emptied (a load): what was put aside for the level now shown, or for one below
@@ -11449,6 +11502,146 @@ int undo_park_other_level(const char *what)
               "sheet's: it is the list of %s, a sheet above, left here by a way down that keeps it.", what,
               xctx->sch[xctx->undo_level] ? get_cell_w_ext(xctx->sch[xctx->undo_level], 0) : "");
   undo_say(msg, brief);
+  return 1;
+}
+
+/* ISSUE 2118 -- THE UNDO LIST OF THE SHEET THAT ASE-L'S TRIP LEAVES FROM IS KEPT ACROSS THE TRIP.
+ * ASE-L netlists the design from wherever the window stands: from inside a block it goes up to
+ * the bench and comes back down (ase::with_design_current, ase.tcl). The way up empties the list
+ * (the load of go_back()), the way back down reads the block afresh, and its unsaved edits come
+ * back from the autosave file (`xschem load_backup`): the sheet is as it was, and `u` found
+ * nothing to take back. The trip now puts the list of the sheet it leaves from aside before it
+ * moves (undo_trip_park(), `xschem undo_trip park`): whole and out of reach, as a look into a
+ * block keeps the list of the sheet above (Undo_park, xschem.h), together with the sheet as it
+ * is written at that moment. Home again, undo_trip_back() (`xschem undo_trip back`) gives the
+ * list back only when the window, the level and the cell are the ones it was taken from, the
+ * undo engine is the same, nothing is in hand, and the sheet in the window is, byte for byte,
+ * the sheet that was left: so `u` after the trip can never put another sheet (the bench's) into
+ * the block's window. In every doubt the list is given up and `u` finds what it found before
+ * this issue. One record: a trip is over before the next one starts, and a record nobody asked
+ * for again is given up at the next trip. Only the trip calls these: a script's own quiet way up
+ * and down is as it was. */
+static Undo_park undo_trip;          /* on = 1: a list is put aside here */
+static void *undo_trip_ctx = NULL;   /* the window it was taken from */
+static int undo_trip_lev = -1;       /* ...and the level */
+static FILE *undo_trip_sheet = NULL; /* the sheet as it was written when the list went aside */
+
+void undo_trip_drop(void)
+{
+  if(undo_trip_sheet) { fclose(undo_trip_sheet); undo_trip_sheet = NULL; }
+  undo_park_free(&undo_trip);
+  undo_trip_ctx = NULL;
+  undo_trip_lev = -1;
+}
+
+/* the undo of the window in front is deleted (undo_park_drop_all()): a list of that window that
+ * waits here goes with it */
+static void undo_trip_gone(void)
+{
+  if(undo_trip.on && undo_trip_ctx == (void *)xctx) undo_trip_drop();
+}
+
+/* the sheet as a save would write it now, in a file of its own; NULL when it cannot be written */
+static FILE *undo_trip_written(void)
+{
+  FILE *fp = tmpfile();
+  if(!fp) return NULL;
+  in_hand_begin();
+  write_xschem_file(fp);
+  backup_skip_in_hand = 0;
+  if(ferror(fp) || fflush(fp)) { fclose(fp); return NULL; }
+  return fp;
+}
+
+/* Returns 1 when the list went aside. */
+int undo_trip_park(void)
+{
+  int lev;
+  Undo_park *p = &undo_trip;
+
+  undo_trip_drop();
+  if(!xctx) return 0;
+  lev = xctx->currsch;
+  if(lev < 0 || lev >= CADMAXHIER) return 0;
+  if(xctx->no_undo || xctx->head_undo_ptr <= 0) return 0; /* no step: nothing to keep */
+  if(xctx->undo_type == 0 && (!xctx->undo_initialized || !xctx->undo_dirname)) return 0;
+  if(xctx->undo_level != lev) return 0; /* the list in the window is not this sheet's (issue 2047) */
+  if(undo_park_in_hand()) return 0;     /* what is in hand does not come back with the sheet */
+  if(!xctx->sch[lev] || !xctx->sch[lev][0]) return 0;
+  if(!(undo_trip_sheet = undo_trip_written())) return 0;
+  undo_trip_ctx = xctx;
+  undo_trip_lev = lev;
+  my_strdup2(_ALLOC_ID_, &p->cell, xctx->sch[lev]);
+  p->kind = xctx->undo_type;
+  p->cur = xctx->cur_undo_ptr;
+  p->head = xctx->head_undo_ptr;
+  p->tail = xctx->tail_undo_ptr;
+  p->cut_cur = xctx->cut_undo_cur;
+  if(p->kind == 0) {
+    p->dirname = xctx->undo_dirname;
+    p->ids = xctx->undo_ids;
+    xctx->undo_dirname = NULL;
+    xctx->undo_ids = NULL;
+    xctx->undo_initialized = 0;
+  } else {
+    mem_undo_park(&p->slots, &p->slots_init);
+  }
+  xctx->cur_undo_ptr = xctx->head_undo_ptr = xctx->tail_undo_ptr = 0;
+  p->on = 1;
+  return 1;
+}
+
+/* Returns 1 when the list is the window's again. */
+int undo_trip_back(void)
+{
+  int lev, ca, cb, same = 1;
+  FILE *now;
+  Undo_park *p = &undo_trip;
+
+  if(!p->on || !xctx) { undo_trip_drop(); return 0; }
+  lev = xctx->currsch;
+  if(undo_trip_ctx != (void *)xctx || lev != undo_trip_lev || p->kind != xctx->undo_type || xctx->no_undo ||
+     !xctx->sch[lev] || !p->cell || strcmp(p->cell, xctx->sch[lev]) || !undo_trip_sheet ||
+     undo_park_in_hand() || !(now = undo_trip_written())) {
+    undo_trip_drop();
+    return 0;
+  }
+  rewind(now);
+  rewind(undo_trip_sheet);
+  do {
+    ca = fgetc(now);
+    cb = fgetc(undo_trip_sheet);
+    if(ca != cb) { same = 0; break; }
+  } while(ca != EOF);
+  fclose(now);
+  if(!same) { undo_trip_drop(); return 0; }
+  /* what the window holds now is the list of the trip's own loads: given up; the storage put
+   * aside is the window's again with its three numbers, as undo_park_back() gives a list back */
+  undo_park_keep = 1;
+  if(p->kind == 0) {
+    delete_undo();
+    xctx->undo_dirname = p->dirname;
+    xctx->undo_ids = p->ids;
+    p->dirname = NULL;
+    p->ids = NULL;
+    xctx->undo_initialized = 1;
+  } else {
+    mem_undo_unpark(&p->slots, p->slots_init);
+  }
+  undo_park_keep = 0;
+  xctx->cur_undo_ptr = p->cur;
+  xctx->head_undo_ptr = p->head;
+  xctx->tail_undo_ptr = p->tail;
+  xctx->cut_undo_cur = p->cut_cur;
+  xctx->gest_undo_kind = 0; /* a gesture's note is of a list that is not this one */
+  xctx->wire_run_n = xctx->wire_run_top = 0;
+  xctx->wire_run_x[0] = xctx->nl_x1; xctx->wire_run_y[0] = xctx->nl_y1;
+  xctx->wire_run_cur = xctx->cur_undo_ptr; xctx->wire_run_head = xctx->head_undo_ptr;
+  xctx->undo_level = lev;
+  xctx->undo_gone = 0; /* issue 2048: the list is there: nothing to say about an empty one */
+  op_values_undo_cleared();
+  p->on = 0;
+  undo_trip_drop();
   return 1;
 }
 

@@ -483,9 +483,31 @@ void log_action_descend(const char *verb, int inst_n, const char *instname)
   log_action("xschem %s -inst %s", verb, instname);
 }
 
+/* issue 2117: 1 WHEN THE TEXT IS A COMMENT AS A WHOLE: it has a line that starts with `#` (after
+ * blanks and tabs) and every other physical line of it is blank. Such a text is never the line of
+ * a thing's start (log_action(), log_action_noecho()). One live line makes the text a command:
+ * two lines put into the Command window's entry, the first a comment, are written here as ONE
+ * text, and the copy its second line takes in hand has that text for its start. Read line by
+ * line and nothing cleverer: a backslash at the end of a comment's line is not followed, so the
+ * line after it counts as live. */
+static int log_text_is_comment(const char *s)
+{
+  int seen = 0;
+  if(!s) return 0;
+  while(*s) {
+    while(*s == ' ' || *s == '\t' || *s == '\r') s++;
+    if(*s == '#') seen = 1;
+    else if(*s && *s != '\n') return 0;
+    while(*s && *s != '\n') s++;
+    if(*s) s++;
+  }
+  return seen;
+}
+
 /* Append one action to the log as a single line and mirror it to the CIW
  * log pane. No-op when logging is disabled. Each call is one line; the
  * trailing newline is added here. */
+
 /* ⚠ THE PANE COPY IS SIZED FROM THE FILE WRITE, AND THAT IS A FIX FOR A REAL
  * CRASH, MEASURED (the `annotate` merge, 2026-09-01). This buffer was
  * `char buf[4096]` with the comment "action lines are short xschem commands",
@@ -533,6 +555,13 @@ void log_action(const char *fmt, ...)
   n = vfprintf(actionlog_fp, fmt, args);
   va_end(args);
   fputc('\n', actionlog_fp);
+  /* issue 2117: a text right after a thing came in hand is the line of its start; a text that is
+   * a comment as a whole (a report a timer writes, a `# failed:` line) never is */
+  {
+    const char *s = fmt;
+    if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
+    if(!log_text_is_comment(s)) hand_start_line();
+  }
   /* a command line was recorded: let a wrapper (dispatch/context-menu/CIW/menu)
    * skip its own duplicate of the same command (self-log-at-core dedup). */
   actionlog_cmd_logged = 1;
@@ -558,6 +587,11 @@ void log_action_noecho(const char *fmt, ...)
   vfprintf(actionlog_fp, fmt, args);
   va_end(args);
   fputc('\n', actionlog_fp);
+  { /* issue 2117: as in log_action() */
+    const char *s = fmt;
+    if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
+    if(!log_text_is_comment(s)) hand_start_line();
+  }
   actionlog_cmd_logged = 1;
 }
 

@@ -6476,6 +6476,57 @@ startup_quiz::add undo-in-hand-costs-one-step {
   proof {[P_has src/save.c {undo_gesture_drop(xctx->gest_undo_kind)}]
          && [P_has src/save.c {static int undo_park_in_hand(void)}]}
 }
+# Issue 2118, under the same topic.
+startup_quiz::add undo-kept-across-ase-trip {
+  type tf  kind shipped  topic {Undo and blocks}
+  q   {Inside a block you made editable you draw a wire. Then ASE-L's Results > Highlight
+       Non-Converged Nodes takes the design window up to the bench and back down. u still
+       takes the wire back.}
+  ok  true
+  why {ASE-L puts the block's undo list aside before it moves the window and gives it back
+       when the window shows the block again as you left it. If the block did not come back
+       as it was, or something was in hand when the entry was used, the list is given up and
+       u finds nothing to take back, as it did before.}
+  proof {[P_sub undo_trip] && [P_body ::ase::with_design_current {xschem undo_trip park}]
+         && [P_has src/save.c {int undo_trip_back(void)}]}
+}
+# Issues 2117, 2119 and 2120, under a topic of their own ({CIW and action log} is full).
+startup_quiz::add replay-keeps-edit-after-copy-given-up {
+  type tf  kind shipped  topic {Replaying the session log}
+  q   {You draw a wire, copy a device with Ctrl-c and Ctrl-v, and give the copy up with u.
+       Tools > Replay action log... on that session's log keeps the wire.}
+  ok  true
+  why {The paste by its keys has no line in the log, so the u that only gave the copy up is
+       written as a comment, not as an undo. Asked in the Command window or picked in the
+       Edit menu, the paste has its line, and the u stays an undo that gives the copy up in
+       the replay too.}
+  proof {[P_has src/scheduler.c {undo_only_gave_up = !redo && !hand_start_in_log();}]
+         && [P_has src/save.c {int hand_start_in_log(void)}]}
+}
+startup_quiz::add replay-after-yes-at-own-schematic {
+  type tf  kind myth  topic {Replaying the session log}
+  q   {You answer Yes at 'Do you want to open this cell's own schematic instead?'. A replay
+       of that session's log goes down into the file that is not there and ends on an empty
+       sheet.}
+  ok  false
+  why {The log says that the cell's own schematic was taken: its line is 'xschem descend
+       -own -inst <name>', and given again it opens the cell's own schematic with no
+       question. A log written before this still goes down into the missing file.}
+  proof {[P_has src/actions.c {log_action_descend("descend -own", n, descend_logname)}]
+         && [P_has src/scheduler.c {!strcmp(argv[a], "-own")}]}
+}
+startup_quiz::add replay-reads-the-result-selected {
+  type tf  kind myth  topic {Replaying the session log}
+  q   {A pick in ASE-L's Results > Select writes nothing to the session log, so a replay
+       with a Ctrl-R in the Waveforms window reads whatever result is selected then.}
+  ok  false
+  why {A pick that is taken writes one line, 'ase::ui::rsel_replay ...', with the file and
+       the analysis; a replay makes the same pick with no dialog before the Ctrl-R. If the
+       result is gone by then, one sentence in the Command window says so and the replay
+       goes on. A pick that was refused or given up writes nothing.}
+  proof {[P_proc ::ase::ui::rsel_replay]
+         && [P_body ::ase::ui::rsel_commit {ase::ui::rsel_replay $key $abs $ltype $ckind}]}
+}
 
 # Issue 2002. The topic {Undo} is full with issue 2008's question; {Windows and tabs} is full too.
 startup_quiz::add last-tab-closed-undo-empty {

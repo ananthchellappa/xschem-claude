@@ -647,7 +647,9 @@ static int undo_gives_up_gesture(const char *what)
  * neither the key's wrapper (dispatch_input_action(), callback.c) nor the Command window
  * (ciw_log_outcome, ciw.tcl) writes `xschem undo` after it. A give-up whose start IS in the log
  * (a paste, a symbol, a text or a pin placed by its command) keeps its `xschem undo`: the replay
- * has the thing in hand and the line gives it up there too. */
+ * has the thing in hand and the line gives it up there too. Issue 2117: whether that start is in
+ * the log is asked of the log's own writers (hand_start_in_log(), save.c), not taken from the
+ * kind of thing: a copy after Ctrl-v has no line for its start, and its give-up is the comment. */
 static int undo_only_gave_up;
 
 static int undo_gives_up_wire_or_waiting(void)
@@ -1619,9 +1621,13 @@ static int run_core(const char *verb, int argc, const char *argv[])
       if(wire_run_step(redo)) return TCL_OK;
       if(!redo && undo_gives_up_wire_or_waiting()) return TCL_OK;
       /* the session log: a move or a copy on the pointer, taken by its key or by a drag, has no
-       * line in the log either (a paste and a thing being placed have: they keep `xschem undo`) */
-      undo_only_gave_up = !redo && (xctx->ui_state & (STARTMOVE | STARTCOPY)) &&
-          !(xctx->ui_state & (STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT));
+       * line in the log either. Issue 2117: nor has a paste or a thing being placed that was
+       * taken by its key, or by a command that wrote no line (hand_start_in_log(), save.c); the
+       * one whose start IS a line of the log keeps `xschem undo`, which gives it up in a replay */
+      if(xctx->ui_state & (STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))
+        undo_only_gave_up = !redo && !hand_start_in_log();
+      else
+        undo_only_gave_up = !redo && (xctx->ui_state & (STARTMOVE | STARTCOPY));
       if(undo_gives_up_gesture(redo ? "Redo" : "Undo")) return TCL_OK;
       undo_only_gave_up = 0;
     } else {
@@ -4047,6 +4053,11 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
         a++;
       } else if(argc > a && !strcmp(argv[a], "-stay")) {
         fallback = 2; /* issue 2039: a walk's form (get_sch_from_sym(), actions.c) */
+        a++;
+      } else if(argc > a && !strcmp(argv[a], "-own")) {
+        /* issue 2119: the form the session log holds for a way down that took the cell's own
+         * schematic after `Yes` at the own-schematic question: as -fallback, nothing asked */
+        fallback = 3;
         a++;
       }
       if(xctx->semaphore == 0) {
@@ -9864,7 +9875,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         else actionlog_suppress = atoi(argv[3]);   /* -suppress 0|1 absolute */
       }
       /* -reset: clear the dedup flag before a wrapper evaluates a command. */
-      else if(argc > 2 && !strcmp(argv[2], "-reset")) actionlog_cmd_logged = 0;
+      /* issue 2117: `-reset` is where a typed line of the Command window and a menu's pick BEGIN
+       * (ciw_exec, menu_invoke_logged, menu_action_logged), before their command runs: a line
+       * they write is theirs, not the line of the start of a thing that was already in hand */
+      else if(argc > 2 && !strcmp(argv[2], "-reset")) { actionlog_cmd_logged = 0; hand_start_event(); }
       /* -nothing: THIS PICK'S WHOLE RECORD IS NO LINE (issue 2032). The dedup flag is raised
        * with nothing written, so that the wrappers which log a pick only when nothing logged
        * itself (menu_action_logged, menu_invoke_logged in action_registry.tcl) add no line:
@@ -17249,6 +17263,21 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "undo"))
     {
       return perform_action("undo", argc, argv);
+    }
+
+    /* undo_trip park|back|drop
+     *   For ASE-L's trip from inside a block to the bench and back (ase::with_design_current,
+     *   issue 2118). park: put the undo list of the sheet shown aside; back: give it back if
+     *   the window shows that sheet again as it was left; drop: give it up.
+     *   Returns 1 when the list went aside (park) or is the window's again (back), else 0 */
+    else if(!strcmp(argv[1], "undo_trip"))
+    {
+      int r = 0;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc > 2 && !strcmp(argv[2], "park")) r = undo_trip_park();
+      else if(argc > 2 && !strcmp(argv[2], "back")) r = undo_trip_back();
+      else undo_trip_drop();
+      Tcl_SetResult(interp, r ? "1" : "0", TCL_STATIC);
     }
 
     /* undo_type disk|memory
