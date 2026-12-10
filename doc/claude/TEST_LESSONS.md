@@ -462,6 +462,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   a DC sweep drawn on a bench that also ticks noise has a linear X, nor whether the plot button
   "read nothing": read the names of the strips there, and the axis and the `could not plot` line
   on the display arm (group `T2147-D` of `test_noise_run_plots_2147`).
+- **A helper that rests on where a form opens breaks when the form opens elsewhere** (issue
+  2142): nine suite helpers opened Graph > `Axes...` and picked a strip in its box only
+  `if {$gi != 0}`, because the form opened on the first strip; when it took the last strip
+  instead, every row that typed "for strip 0" wrote the last one. A helper sets the box
+  whenever it does not read the strip it wants (`if {[$aw.graph get] ne $gi}`), and a row
+  about the form's own choice is the only one that reads the box without setting it.
 
 ## 2. Text scans, names and Tcl parse traps
 

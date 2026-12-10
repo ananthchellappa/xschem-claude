@@ -190,7 +190,7 @@ proc ms_axes {key gi fields} {
     set aw [pcall wviewer::axes_dialog $key]
     update
     if {![winfo exists $aw]} { return "NO DIALOG: $aw" }
-    if {$gi != 0} {
+    if {[$aw.graph get] ne $gi} {
         $aw.graph set $gi
         event generate $aw.graph <<ComboboxSelected>>
         update

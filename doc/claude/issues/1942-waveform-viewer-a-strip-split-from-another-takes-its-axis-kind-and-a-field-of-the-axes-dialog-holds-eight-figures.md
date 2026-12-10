@@ -200,6 +200,7 @@ line it writes carry the word `kind2`).
 - **A box zoom or a drag on the axis numbers in a subwindow of two kinds made on purpose**
   still writes one pair of numbers onto every strip (issue 1930, Open 11; the user chose
   the split, not the engine's gestures).
+  **Answered since by issue 2141**: each strip is handed the window in its own scale.
 - **A replayed log leaves Graph > `Axes...` open** when it holds the line the menu wrote
   for opening it. Older.
 - The rows drive synthetic events on a private display. The item was also driven as the

@@ -1384,6 +1384,10 @@ if {$::have_x && [winfo exists .drw]} {
     set ::fx_wrote {}
     set aw [pcall {wviewer::axes_dialog $tok}]
     update
+    # the first strip, picked in the box (issue 2142: the form opens on the last strip)
+    $aw.graph set 0
+    pcall {wviewer::axes_load $tok}
+    update
     foreach {en v_} {x1 0 x2 1 y1 1 y2 2} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
     $aw.$field delete 0 end
     $aw.$field insert 0 $val
@@ -1408,6 +1412,10 @@ if {$::have_x && [winfo exists .drw]} {
   } {
     set ::fx_wrote {}
     set aw [pcall {wviewer::axes_dialog $tok}]
+    update
+    # the first strip, picked in the box (issue 2142: the form opens on the last strip)
+    $aw.graph set 0
+    pcall {wviewer::axes_load $tok}
     update
     foreach {en v_} $vals_ { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
     set r [pcall {wviewer::axes_ok $tok}]
@@ -1537,6 +1545,10 @@ if {$::have_x && [winfo exists .drw]} {
   # control: the same two doors with numbers still do what they did
   set aw [pcall {wviewer::axes_dialog $tok}]
   update
+  # the first strip, picked in the box (issue 2142: the form opens on the last strip)
+  $aw.graph set 0
+  pcall {wviewer::axes_load $tok}
+  update
   foreach {en v_} {x1 0.25 x2 7.5e-1 y1 {} y2 {}} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
   pcall {wviewer::axes_ok $tok}
   update
@@ -1549,6 +1561,10 @@ if {$::have_x && [winfo exists .drw]} {
   # order, a whole number with a leading zero is the decimal number it says
   fresh
   set aw [pcall {wviewer::axes_dialog $tok}]
+  update
+  # the first strip, picked in the box (issue 2142: the form opens on the last strip)
+  $aw.graph set 0
+  pcall {wviewer::axes_load $tok}
   update
   foreach {en v_} {x1 0.75 x2 0.25 y1 05 y2 01} { $aw.$en delete 0 end ; $aw.$en insert 0 $v_ }
   pcall {wviewer::axes_ok $tok}

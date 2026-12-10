@@ -3856,6 +3856,10 @@ extern int  graph_axis_zoom(int i, int axis, double lo, double hi);
  * and graph_fullxzoom()'s joint domain. */
 extern int  graph_same_xgroup(int a, int b);
 extern int  graph_shares_x(int master, int k);
+/* issue 2141: a graph's X scale off its rect, and a window handed to a graph
+ * of another X scale (draw.c) */
+extern int  graph_rect_logx(int k);
+extern int  graph_x_hand(int from, int to, double *x1, double *x2);
 extern void draw_graph_snap_cursor(int mx, int my);
 extern void graph_snap_clear(void);
 extern void draw_string(int layer,int what, const char *str, short rot, short flip, int hcenter, int vcenter,

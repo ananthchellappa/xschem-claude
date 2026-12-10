@@ -710,6 +710,9 @@ namespace eval wviewer {
   # deleting a strip can never leave a dangling target.
   variable mode;    array set mode {}
   variable target;  array set target {}
+  # the strip worked on last, per window, with the count of strips it was
+  # taken in (wviewer::worked_strip): where the Graph menu's forms open
+  variable worked;  array set worked {}
   # NO per-window plot DESTINATION (user ruling 2026-10-16, a Cadence fact:
   # ViVA has no destination setting; a plot lands in the active subwindow
   # unless its SOURCE says otherwise). Signal browser item 7 kept one here
@@ -1221,6 +1224,7 @@ proc wviewer::forget {token} {
   wviewer::casemode_forget $token
   catch {unset mode($token)}
   catch {unset target($token)}
+  catch {unset ::wviewer::worked($token)}
   catch {unset selected($token)}
   catch {unset browser($token)}
   catch {unset browsershow($token)}
@@ -11671,6 +11675,10 @@ proc wviewer::add_graph {token} {
   set gs [linsert $gs $at [wviewer::empty_graph]]
   wviewer::set_graphs $token $gs
   if {$at < [llength $gs] - 1} { wviewer::wavehl_remap_apply $token $hl }
+  # the strip just made is the strip worked on last: Graph > Axes... and
+  # Graph > Add Trace... open on it (wviewer::form_strip), in a tab of several
+  # sub-windows too, where it is not the last of the stack
+  wviewer::strip_worked $token $at
   wviewer::regenerate $token [wviewer::view_keep $token $view]
   wviewer::log_action [list wviewer::add_graph $token]
   return 1
@@ -11707,6 +11715,7 @@ proc wviewer::new_subwin {{token {}}} {
   wviewer::set_graphs $token $gs
   # appended at the end, so no stored index moved; the new strip is the target
   set target($token) $gi
+  wviewer::strip_worked $token $gi                    ;# and where a form opens next
   wviewer::regenerate $token [wviewer::view_keep $token $view]
   wviewer::log_action [list wviewer::new_subwin $token]
   return $gi
@@ -13877,6 +13886,9 @@ proc wviewer::move_strip {from to {token {}}} {
     set target($token) \
       [wviewer::reordered_index [wviewer::target_index $token] $from $to]
   }
+  # the strip worked on last moves with the others (wviewer::form_strip)
+  set ws [wviewer::worked_strip $token]
+  if {$ws ne {}} { wviewer::strip_worked $token [wviewer::reordered_index $ws $from $to] }
   # the trace highlights are keyed by (gi, ni) and `gi` just moved (§8). Remapped
   # IN PLACE, never through set_wave_hilights, for the same reason the target is:
   # that proc emits its own replay line, and this is an internal consequence of
@@ -14253,6 +14265,7 @@ proc wviewer::strip_drag_press {W px py state} {
   wviewer::strip_drag_reset $token                    ;# a stale arm must never survive
   wviewer::trace_drag_reset $token
   catch {focus $W}
+  wviewer::strip_worked $token $gi                    ;# where a form opens next
   wviewer::set_target_strip $gi $token
   xschem callback $W 4 $px $py 0 1 0 $state
   if {[wviewer::strip_handle_at_pixel $W $px $py] != $gi} {
@@ -17548,7 +17561,9 @@ proc wviewer::btn2_filter {W T px py state} {
   if {$T == 4} {
     set mmb($token) 0
     if {$state & 12} { return }                       ;# Control | Mod1
-    if {[wviewer::strip_at_pixel_inset $W $px $py [wviewer::pan_inset_px]] < 0} { return }
+    set s [wviewer::strip_at_pixel_inset $W $px $py [wviewer::pan_inset_px]]
+    if {$s < 0} { return }
+    wviewer::strip_worked $token $s                   ;# where a form opens next
     set mmb($token) 1
     catch {focus $W}
   }
@@ -25566,6 +25581,12 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   if {[llength $delg] && [info exists target($token)]} {
     set tgt [wviewer::index_after_removal [wviewer::target_index $token] $delg]
   }
+  # the strip worked on last (wviewer::form_strip), in the same pre-deletion
+  # index space: dropped when it is one of the strips that go, moved up with
+  # the others when a strip above it goes
+  set wkd [wviewer::worked_strip $token]
+  if {$wkd ne {} && [lsearch -exact $delg $wkd] >= 0} { set wkd {} }
+  if {$wkd ne {}} { set wkd [wviewer::index_after_removal $wkd $delg] }
   # §8: the highlight set, in the SAME pre-deletion index space `delg`/`delt`
   # speak. The TRACE half runs first, per source strip and in NODE indices
   # measured before any trace leaves (landmine 34, exactly as delete_in_graphs
@@ -25601,6 +25622,7 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   # consequence of this one command. delete_ok never remapped at all — a strip
   # deleted below the target left the target pointing one strip too high.
   if {$tgt ne {}} { set target($token) $tgt }
+  if {[llength $delg]} { wviewer::strip_worked $token $wkd }
   wviewer::regenerate $token
   # A selected marker that just died points at nothing — clear_all's reset,
   # narrowed to the only case that can dangle. regenerate left the viewer as the
@@ -28947,6 +28969,12 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
   variable windows
   if {![dict exists $windows $token]} { return }
   set gi [wviewer::graph_at_pointer $wp]
+  # the strip under a notch (or under the pointer at an arrow key) is the strip
+  # worked on last (wviewer::form_strip); by the event's own pixel when it has
+  # one, since the mouse mirror answers 0 for a pointer in no strip
+  set ws $gi
+  if {$px ne {} && $py ne {}} { set ws [wviewer::strip_at_pixel $wp $px $py] }
+  if {$ws >= 0} { wviewer::strip_worked $token $ws }
   if {$mods eq {ctrlshift} || $mods eq {altshift}} {
     # issue 1910: the one-axis chords take the strip from the EVENT's own pixel
     # (wviewer::strip_at_pixel) when it lies in one. The mouse mirror
@@ -29672,8 +29700,63 @@ proc wviewer::searchbar_forget {w} {
 # widget paths under the viewer toplevel, transient state cleaned on
 # OK/cancel. Modeless (no grab) — test-drivable.
 
+# The strip a form of the Graph menu opens on, as its box `Graph:` names it
+# (issue 2142): the strip WORKED ON LAST in the tab that is shown, and with no
+# such strip the last strip of the stack. ONE answer for Graph > Add Trace...
+# and Graph > Axes...: Axes... opened on the first strip whatever was done
+# since, and a range typed without a look at the box landed there. 0 in a
+# viewer with one strip or none. Asked when a form opens, of the strips the
+# viewer has then: a strip removed since is never named.
+#
+# "Worked on" is a press of any of the three buttons in a strip, a wheel notch
+# or an arrow key over it, its axis menu, and the strip Graph > Add Graph or
+# Graph > New SubWin just made (wviewer::strip_worked, called by each of those
+# doors). It is NOT the target strip (the marked one): only a left press moves
+# that, and a designer who zooms a strip with the right button and then opens
+# Axes... means the strip zoomed.
+proc wviewer::form_strip {token} {
+  set gi [wviewer::worked_strip $token]
+  if {$gi ne {}} { return $gi }
+  set n 0
+  catch {set n [llength [dict get [wviewer::layout_for $token] graphs]]}
+  return [expr {$n > 0 ? $n - 1 : 0}]
+}
+
+# The strip worked on last, {} when there is none to name. The record is kept
+# with the count of strips it was taken in and answers only while the stack
+# still has that count: a split, a closed sub-window, a plot that makes strips
+# or an undo that changes the count would otherwise leave an index that names
+# another strip, and no record is better than a wrong one (the form then opens
+# on the last strip). A delete and a reorder keep it right themselves
+# (wviewer::delete_items, wviewer::move_strip); a tab switch drops it
+# (wviewer::tab_drop_transients): its index is the outgoing tab's.
+proc wviewer::worked_strip {token} {
+  variable worked
+  if {![info exists worked($token)]} { return {} }
+  set n 0
+  catch {set n [llength [dict get [wviewer::layout_for $token] graphs]]}
+  lassign $worked($token) gi was
+  if {$was != $n || $gi < 0 || $gi >= $n} { return {} }
+  return $gi
+}
+
+# Record strip `gi` as the one worked on last; anything that is not a strip of
+# the stack (an empty string too) drops the record. Never logged and never
+# saved: it changes where a form OPENS and nothing a session log line means
+# (the lines of both forms carry the strip's number).
+proc wviewer::strip_worked {token gi} {
+  variable worked
+  set n 0
+  catch {set n [llength [dict get [wviewer::layout_for $token] graphs]]}
+  if {![string is integer -strict $gi] || $gi < 0 || $gi >= $n} {
+    catch {unset worked($token)}
+    return
+  }
+  set worked($token) [list $gi $n]
+}
+
 # Graph > Add Trace… (D11): expression entry + pick-from-raw-vars listbox
-# + optional name + target-graph combobox (default LAST graph; hidden when
+# + optional name + target-graph combobox (default wviewer::form_strip; hidden when
 # fewer than 2 graphs). Double-click on a var copies it into the
 # expression entry; OK with an empty entry uses the listbox selection.
 # Bad expressions surface in the in-dialog error label (D4) — the dialog
@@ -29714,12 +29797,12 @@ proc wviewer::add_trace_dialog {token} {
     set vals {}
     for {set i 0} {$i < $gcount} {incr i} { lappend vals $i }
     $w.graph configure -values $vals
-    $w.graph set [expr {$gcount - 1}]
+    $w.graph set [wviewer::form_strip $token]
     grid $w.lgraph -row 1 -column 0 -sticky w -padx {8 6} -pady 2
     grid $w.graph  -row 1 -column 1 -sticky w -padx {0 8} -pady 2
   } else {
     $w.graph configure -values 0
-    $w.graph set [expr {$gcount > 0 ? $gcount - 1 : 0}]
+    $w.graph set [wviewer::form_strip $token]
   }
   set ee [ase::ui::dialog_row $w 2 Expression: expr]
   set ne [ase::ui::dialog_row $w 3 {Name (optional):} name]
@@ -30168,7 +30251,8 @@ proc wviewer::axes_dialog {token} {
   for {set i 0} {$i < $gcount} {incr i} { lappend vals $i }
   label $w.lgraph -text Graph: -font AseLabelFont -anchor w
   ttk::combobox $w.graph -state readonly -width 6 -values $vals
-  if {$gcount > 0} { $w.graph set 0 }
+  # issue 2142: on the strip Graph > Add Trace... opens on (wviewer::form_strip)
+  if {$gcount > 0} { $w.graph set [wviewer::form_strip $token] }
   grid $w.lgraph -row 0 -column 0 -sticky w -padx {8 6} -pady 2
   grid $w.graph  -row 0 -column 1 -sticky w -padx {0 8} -pady 2
   ase::ui::dialog_row $w 1 {X min (blank=auto):} x1
@@ -32216,6 +32300,7 @@ proc wviewer::axis_menu_post {W px py {rx -1} {ry -1}} {
   if {$token eq {}} { return 0 }
   lassign [wviewer::axis_menu_pick $W $px $py] gi ax
   if {$gi < 0} { return 0 }
+  wviewer::strip_worked $token $gi                    ;# where a form opens next
   return [wviewer::ctx_menu_popup $W \
             [wviewer::axis_menu_build $token $gi $ax] $px $py $rx $ry]
 }
@@ -32260,6 +32345,14 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
     set b3s0($W) $s
     # BEFORE the forward below, which aborts an armed marker drag
     set b3mk($W) [wviewer::marker_grabbed $W]
+    # the strip pressed is the strip worked on last (wviewer::form_strip): a
+    # box zoom or a context menu moves no target strip, and Graph > Axes...
+    # opened after one means that strip
+    set b3tok [wviewer::token_for_canvas $W]
+    if {$b3tok ne {}} {
+      set b3gi [wviewer::strip_at_pixel $W $x $y]
+      if {$b3gi >= 0} { wviewer::strip_worked $b3tok $b3gi }
+    }
   }
   # C FIRST — this is what makes the menu safe (see the block comment above): by
   # the time the gate below runs, the engine has already erased any rubber
@@ -32836,6 +32929,9 @@ proc wviewer::tab_drop_transients {token} {
   # (wviewer::zoom_step joins on the text of the newest point alone)
   variable zoomstep
   catch {unset zoomstep($token)}
+  # the strip worked on last is an index of the outgoing tab's stack
+  # (wviewer::form_strip then answers the last strip of the incoming one)
+  catch {unset ::wviewer::worked($token)}
   catch {wviewer::strip_drag_reset $token}
   catch {wviewer::trace_drag_clear $token}
   catch {set ::wviewer::mmb($token) 0}

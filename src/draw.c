@@ -4187,6 +4187,57 @@ int graph_shares_x(int master, int k)
   return member ? 1 : 0;
 }
 
+/* Whether graph rect `k` has a logarithmic X: its `logx` token, read straight
+ * OFF THE RECT as setup_graph_data() reads it. Not through a scratch Graph_ctx:
+ * that parse sits below setup_graph_data()'s off-screen early return, so a
+ * graph out of view would answer 0. An index out of range answers 0. */
+int graph_rect_logx(int k)
+{
+  if(!xctx || k < 0 || k >= xctx->rects[GRIDLAYER]) return 0;
+  return get_tok_value(xctx->rect[GRIDLAYER][k].prop_ptr, "logx", 0)[0] == '1';
+}
+
+/* ISSUE 2141: A WINDOW HANDED FROM ONE GRAPH TO ANOTHER GOES IN THE OTHER'S OWN
+ * SCALE. The two ends of an X window are stored as the values on a linear X
+ * and as their powers of ten on a logarithmic one (`logx=1`). The doors that
+ * give one graph's window to the graphs that share its X (the right-button box
+ * and the middle-button drag under the X axis in callback.c waves_callback(),
+ * and graph_axis_zoom() below) wrote the numbers as they were: a box on a
+ * logarithmic graph left the linear ones on the powers, seconds below zero,
+ * and empty.
+ *
+ * `from`, `to`: whether the X of the graph the window was made on, and of the
+ * graph it is handed to, is logarithmic. Answers 1 with *x1 and *x2 as `to`
+ * stores the same span (untouched when the two scales are one), or 0 when
+ * `to` has no place for the span and KEEPS ITS WINDOW: an end of zero or less
+ * going to a logarithmic X, a power no number holds going to a linear one, an
+ * end that is not a finite number in EITHER direction (the logarithm of an
+ * infinite end is infinite too, and passed), two ends that come out as one
+ * number. Nothing is said then; the viewer's typed door of the same hand-over
+ * leaves such a strip as it is too (wviewer::zoom_wins_shared in
+ * src/wave_viewer.tcl). */
+int graph_x_hand(int from, int to, double *x1, double *x2)
+{
+  double a, b;
+
+  if(!x1 || !x2) return 0;
+  if(!from == !to) return 1;
+  if(to) {
+    if(!(*x1 > 0.0) || !(*x2 > 0.0)) return 0;
+    a = log10(*x1);
+    b = log10(*x2);
+  } else {
+    a = pow(10, *x1);
+    b = pow(10, *x2);
+  }
+  if(a != a || b != b || a >= HUGE_VAL || b >= HUGE_VAL ||
+     a <= -HUGE_VAL || b <= -HUGE_VAL) return 0;
+  if(a == b) return 0;
+  *x1 = a;
+  *x2 = b;
+  return 1;
+}
+
 /* ONE CONTRIBUTION to the joint X domain: the extent of the sweep variable
  * `sweep_name` (absent -> column 0) in the database that is CURRENT right now,
  * for dataset `dataset` (-1 = dataset 0).
@@ -7992,11 +8043,16 @@ int graph_axis_zoom(int i, int axis, double lo, double hi)
      * loop used to hold the second hand-written copy of it, and
      * graph_fullxzoom() now needs the same answer to know which databases its
      * union has to span. One predicate, three callers. */
+    int ilog = graph_rect_logx(i);
     for(k = 0; k < xctx->rects[GRIDLAYER]; ++k) {
+      /* issue 2141: each graph is handed the window in its OWN scale; one
+       * that has no place for it keeps its window (graph_x_hand()) */
+      double klo = lo, khi = hi;
       rk = &xctx->rect[GRIDLAYER][k];
       if(!graph_shares_x(i, k)) continue;
-      my_strdup(_ALLOC_ID_, &rk->prop_ptr, subst_token(rk->prop_ptr, "x1", dtoa(lo)));
-      my_strdup(_ALLOC_ID_, &rk->prop_ptr, subst_token(rk->prop_ptr, "x2", dtoa(hi)));
+      if(!graph_x_hand(ilog, graph_rect_logx(k), &klo, &khi)) continue;
+      my_strdup(_ALLOC_ID_, &rk->prop_ptr, subst_token(rk->prop_ptr, "x1", dtoa(klo)));
+      my_strdup(_ALLOC_ID_, &rk->prop_ptr, subst_token(rk->prop_ptr, "x2", dtoa(khi)));
       wrote = 1;
     }
   } else {

@@ -2472,6 +2472,29 @@ static void graph_axis_press_arm(int i, int mx, int my)
  * 512: move y-cursor1
  * 1024: move y-cursor2
  */
+/* ISSUE 2141: THE ONE WRITE OF AN X WINDOW IN waves_callback()'s LOOP OVER THE
+ * GRAPHS. In that loop every graph that shares the master's X (the graph under
+ * the pointer) is given the MASTER'S new window: the loop works each arm out
+ * from the master's gx1/gx2. The two ends are the values on a linear X and
+ * their powers of ten on a logarithmic one, so a graph whose X scale is not
+ * the master's is handed the same span in ITS scale (graph_x_hand() in
+ * draw.c); written as they were, a box or a pan on a logarithmic graph left
+ * the linear ones on the powers, seconds below zero, and empty. A graph with
+ * no place for the span (zero or less on a logarithmic X) keeps its window:
+ * 0 is answered and nothing is written. Graphs of one scale get the numbers
+ * as before. */
+static int waves_put_x(int i, double x1, double x2)
+{
+  xRect *r;
+
+  if(i < 0 || i >= xctx->rects[GRIDLAYER]) return 0;
+  if(!graph_x_hand(graph_rect_logx(xctx->graph_master), graph_rect_logx(i), &x1, &x2)) return 0;
+  r = &xctx->rect[GRIDLAYER][i];
+  my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(x1)));
+  my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(x2)));
+  return 1;
+}
+
 static int waves_callback(int event, int mx, int my, KeySym key, int button, int aux, int state)
 {
   Graph_ctx *gr;
@@ -3622,9 +3645,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           if(fabs(xctx->mx_double_save - xctx->mousex_snap) > fabs(gr->cx * delta) * delta_threshold) {
             xx1 = gr->gx1 + (xctx->mx_double_save - xctx->mousex_snap) / gr->cx;
             xx2 = gr->gx2 + (xctx->mx_double_save - xctx->mousex_snap) / gr->cx;
-            my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-            my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-            need_redraw = 1;
+            if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
           }
         }
       }
@@ -3668,9 +3689,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           delta_threshold = 0.05;
           xx1 = gr->gx1 - delta * delta_threshold;
           xx2 =gr->gx2 - delta * delta_threshold;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3706,9 +3725,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           delta_threshold = 0.05;
           xx1 = gr->gx1 + delta * delta_threshold;
           xx2 = gr->gx2 + delta * delta_threshold;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3746,9 +3763,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           double var = 0.2 * gr->gw;
           xx2 = gr->gx2 + var * (1 - zoom_m);
           xx1 = gr->gx1 - var * zoom_m;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3785,9 +3800,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           double var = 0.2 * gr->gw;
           xx2 = gr->gx2 - var * (1 - zoom_m);
           xx1 = gr->gx1 + var * zoom_m;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3865,9 +3878,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           delta_threshold = 0.05;
           xx1 = gr->gx1 - delta * delta_threshold;
           xx2 = gr->gx2 - delta * delta_threshold;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3892,9 +3903,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           delta_threshold = 0.05;
           xx1 = gr->gx1 + delta * delta_threshold;
           xx2 = gr->gx2 + delta * delta_threshold;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3905,9 +3914,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           double var = 0.2 * gr->gw;
           xx2 = gr->gx2 + var * (1 - zoom_m);
           xx1 = gr->gx1 - var * zoom_m;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3918,9 +3925,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           double var = 0.2 * gr->gw;
           xx2 = gr->gx2 - var * (1 - zoom_m);
           xx1 = gr->gx1 + var * zoom_m;
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3945,9 +3950,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
         if(xlink) {
 
           /* xx1 and xx2 calculated for master graph above */
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }
@@ -3969,9 +3972,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
         if(xmoved && (xlink)) {
           clear_graphpan_at_end = 1;
           /* xx1 and xx2 calculated for master graph above */
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(xx1)));
-          my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(xx2)));
-          need_redraw = 1;
+          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
         /* Y: master graph only */
         if(ymoved && i == xctx->graph_master) {

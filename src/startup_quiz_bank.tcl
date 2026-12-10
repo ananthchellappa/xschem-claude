@@ -2760,6 +2760,46 @@ startup_quiz::add wv-axes-ok-undo {
          && [P_body ::wviewer::axes_write {wviewer::view_keep $token $view $drop}]
          && [P_body ::wviewer::axes_write {if {!$eff} { return 0 }}]}
 }
+startup_quiz::add wv-zoom-on-log-strip-other-strips {
+  type tf  kind myth  topic {Waveform viewer Log X}
+  q   {In the Waveform Viewer, a zoom box dragged with the right button inside a
+       strip on Log X leaves the linear strips beside it on the box's powers of
+       ten, so they read seconds below zero and come up empty.}
+  ok  false
+  why {A box, a middle-button pan and a drag over the X numbers hand every strip
+       that shares the X axis the same span in its own scale: the values on a
+       linear X, their powers of ten on Log X. The wheel and the arrow keys do
+       not yet: they step each strip by itself, so the two part a little at each
+       notch. A strip on Log X has no place for a time of zero or less: handed
+       such a span it keeps its window.}
+  proof {[P_has src/draw.c {int graph_x_hand(int from, int to, double *x1, double *x2)}]
+         && [P_has src/callback.c {if(waves_put_x(i, xx1, xx2)) need_redraw = 1;}]
+         && [P_has src/draw.c {if(!graph_x_hand(ilog, graph_rect_logx(k), &klo, &khi)) continue;}]}
+}
+startup_quiz::add wv-forms-open-on-strip-worked-on-last {
+  type mc  kind howto  topic {Waveform viewer forms}
+  q   {The Waveform Viewer shows three strips. You zoom into the second one with
+       a right-button box and then open Graph > Axes.... Which strip does the
+       form open on?}
+  a   {{The second strip: the one you worked on last}
+       {The first strip, always}
+       {The last strip, always}
+       {None: you must pick one before the fields can be typed in}}
+  ok  0
+  why {Graph > Axes... and Graph > Add Trace... open on the strip you worked on
+       last: a press of any mouse button in it, a wheel notch over it, its axis
+       menu, or the strip Graph > Add Graph just made. With no such strip (a
+       viewer just opened, or after a tab switch) they open on the last strip.
+       The box Graph: at the top of the form names the strip OK will write to:
+       pick another strip there when you mean another.}
+  proof {[P_proc ::wviewer::form_strip] && [P_proc ::wviewer::worked_strip]
+         && [P_body ::wviewer::form_strip {set gi [wviewer::worked_strip $token]}]
+         && [P_body ::wviewer::btn3_filter {wviewer::strip_worked $b3tok $b3gi}]
+         && [P_body ::wviewer::strip_drag_press {wviewer::strip_worked $token $gi}]
+         && [P_body ::wviewer::add_graph {wviewer::strip_worked $token $at}]
+         && [P_body ::wviewer::axes_dialog {$w.graph set [wviewer::form_strip $token]}]
+         && [P_body ::wviewer::add_trace_dialog {$w.graph set [wviewer::form_strip $token]}]}
+}
 
 # --------------------------------------------------------------- Waveform markers
 startup_quiz::add wv-markers {

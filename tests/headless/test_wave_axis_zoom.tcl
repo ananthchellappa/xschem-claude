@@ -3008,16 +3008,49 @@ check_true "CV4 the zoom really wrote (teeth)" \
 check "CV4 a regenerate (what a window resize does) does NOT discard it -- the\
  viewer wrote its Tcl MODEL, like its body zoom does" $cv4r $cv4a
 
-# --- CV5/CV6: no undo point, and the fixed point ----------------------------
+# --- CV5/CV6: the undo step of a notch, and the fixed point -----------------
+# ISSUE 2143. Since issue 1917 a wheel notch IS a step of the viewer's undo,
+# unless it follows the notch before it within half a second (`zoom_gap`
+# milliseconds, wviewer::zoom_burst): then it joins that notch's step. The row
+# that stood here said "wviewer::history_depth did not move", and it passed
+# only while its notch joined the notch of CV4 above: on a loaded machine the
+# two came more than half a second apart, a step was taken, and the row was
+# red with no fault in the viewer.
+# The rows below set the clock of a burst by hand (wviewer::zoom_clock, as
+# tests/headless/test_wave_zoom_steps_1917.tcl and
+# tests/headless/test_wave_fit_zoom_undo_1922.tcl do) and give the real one
+# back after them, so no row waits and none needs a quiet machine. They stand
+# on the two edges of the half second: 499 ms joins, 500 ms does not.
 cv_stage $tok
 ax_scan $tok
+set ::cv5clock [expr {[clock milliseconds] + 3600000}]
+set cv5real [expr {[info commands wviewer::zoom_clock] ne {} ? 1 : 0}]
+if {$cv5real} { rename wviewer::zoom_clock wviewer::__cv5_zoom_clock }
+proc wviewer::zoom_clock {} { return $::cv5clock }
 set cv5d [pcall {wviewer::history_depth $tok}]
 set cv6qb [pcall {ax_ctx; az_coord 0 $cvpx $cvcy 0}]
 cv_wheel $vdrw $cvpx $cvxmy 1
-check "CV5 wviewer::history_depth did not move (D-35: a zoom is view state and\
- is deliberately outside a viewer undo snapshot)" \
-  [pcall {wviewer::history_depth $tok}] $cv5d
+set cv5d1 [pcall {wviewer::history_depth $tok}]
+check "CV5a R2143 a notch ALONE (the clock an hour after every notch before it)\
+ takes ONE step of the viewer's undo (before=$cv5d after=$cv5d1)" \
+  [list [pexpr {[lindex $cv5d1 0] - [lindex $cv5d 0]}] [lindex $cv5d1 1]] {1 0}
 set cv6qa [pcall {ax_ctx; az_coord 0 $cvpx $cvcy 0}]
+incr ::cv5clock 499
+set cv5w1 [pcall {cv_wins 2}]
+cv_wheel $vdrw $cvpx $cvxmy 1
+check "CV5b R2143 a notch that FOLLOWS another within half a second (499 ms\
+ later by the clock) takes NO new step: it joins the step of the notch before\
+ it, and it did zoom" \
+  [list [pcall {wviewer::history_depth $tok}] [pexpr {[pcall {cv_wins 2}] ne $cv5w1}]] [list $cv5d1 1]
+incr ::cv5clock 500
+cv_wheel $vdrw $cvpx $cvxmy 1
+check "CV5c R2143 ...and a notch half a second after that one (500 ms) is alone\
+ again: one more step" \
+  [pexpr {[lindex [pcall {wviewer::history_depth $tok}] 0] - [lindex $cv5d1 0]}] 1
+rename wviewer::zoom_clock {}
+if {$cv5real} { rename wviewer::__cv5_zoom_clock wviewer::zoom_clock }
+check "CV5d R2143 the viewer's own clock of a burst is back for the rows below" \
+  [pexpr {[wviewer::zoom_clock] <= [clock milliseconds] + 1000}] 1
 check_true "CV6 THE FIXED POINT in the viewer: the data x under the pointer\
  pixel is unchanged (before=$cv6qb after=$cv6qa)" \
   [pexpr {[az_close $cv6qa $cv6qb 1e-6 1.0]}]

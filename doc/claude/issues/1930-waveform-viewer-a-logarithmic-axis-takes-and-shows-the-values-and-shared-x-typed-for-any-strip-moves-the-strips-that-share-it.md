@@ -302,3 +302,5 @@ Shared X the range is in every strip of the subwindow).
     linear X** (older, not built): the engine writes one pair of numbers onto every
     strip, which misplaces the strip of the other scale. The alternative: the viewer
     converts the window for such a strip after the gesture, as the typed doors now do.
+    **Answered by issue 2141**: the engine hands each strip the window in that strip's own
+    scale at a box, a pan and the drags (not at the viewer's own wheel and arrow keys).
