@@ -72,6 +72,11 @@ replay of the log ends on the sheet where the session stayed.
 
 1. A way down pressed in a window that is busy for another reason says nothing (Limits,
    first point): one sentence there too, or leave it.
+   **Answered `cure` in the twelfth round (2026-12-11): built as issue 2172**; the first
+   point of the Limits above no longer holds, and rows U3 and U3b of this issue's suite were
+   turned to hold the new sentence. This file's stamp line counts this point until the landing.
+   Since issue 2172 the Descend form's raw line `hi_descend: cannot descend into <name>
+   (busy)` is no longer said under this issue's sentence on a display (the rule of issue 1956).
 2. Name `Stop` (the Campaign form's) in the sentence where it can be pressed, or leave
    "wait for it to end".
 3. A held line of the status line stays after its cause is gone, until something else is

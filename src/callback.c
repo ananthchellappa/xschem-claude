@@ -9791,7 +9791,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->semaphore >= 2) break;
         xctx->semaphore = 0;
         /* tcleval("next_tab"); */
-        new_schematic("switch", "previous", "", 1);
+        /* issue 2171: a hand's change of tab is a line of the session log (tab_by_hand, xschem.tcl) */
+        tcleval("tab_by_hand new_schematic switch previous");
         window_mark_put(own, save);
       }
 #ifndef __unix__

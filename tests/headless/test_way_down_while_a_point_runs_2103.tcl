@@ -96,31 +96,36 @@ group U {
         check "B2103-$row THE WINDOW BUSY WHILE A POINT OF A CAMPAIGN IS BEING RUN AGAIN, [string toupper $name] PRESSED: not entered, and the true reason is said (raised; the status line; the whole sentence in the Command window once; it begins `$verb:`; level and sheet; `*`; the file as it was)" \
             $got [list 0 $B_POINT 1 1 {0 tb.sch} 1 1]
     }
-    # busy for another reason (a dialog of another command, a wait): nothing is said, as before
+    # busy for another reason (a dialog of another command, a wait). Until issue 2172 nothing
+    # was said there, and this row held that; that issue's card (`cure`) gives the press one
+    # sentence of its own (descend_busy_other_say), and the row now holds that the sentence
+    # is NOT the campaign's. Its own rows: test_way_down_busy_other_reason_2172.tcl.
     set ::UNDER {}
     set ::ase::campaign_live [dict create]
     unset -nocomplain ::ase::campaign_wait_win
+    unset -nocomplain ::descend_busy_said
     catch {xschem statusmsg { }} ; set ::said {}
     set mark [xschem wait_mark]
     sel x1
     set d [xschem descend -fallback]
-    set got [list $d [xschem get descend_error] [string match {*ot going down*} [sline]] [said {*not going down*}]]
+    set got [list $d [xschem get descend_error] [string match {Not going down: another command is under way*} [sline]] [said {*not going down. Another command is under way*}] [said {*campaign*}]]
     xschem wait_unmark $mark
-    check "B2103-U3 THE WINDOW BUSY FOR ANOTHER REASON (no campaign, no point): not entered, and nothing is said, as before (answer, reason, a refusal in the status line, a refusal in the Command window)" \
-        $got [list 0 busy 0 0]
+    check "B2103-U3 THE WINDOW BUSY FOR ANOTHER REASON (no campaign, no point): not entered, and the sentence is issue 2172's, with nothing of a campaign in it (answer, reason, that refusal in the status line, its sentence in the Command window, a campaign named)" \
+        $got [list 0 busy 1 1 0]
     # ...and the same while a point runs whose wait holds ANOTHER window: this window's own
-    # reason is not the point, and nothing is said here
+    # reason is not the point, and nothing is said about the point here
     set ::UNDER {what point n 2 at 0 session s sim 1}
     set ::ase::campaign_live [dict create 74 $::UNDER]
     set ::ase::campaign_wait_win .another.drw
+    unset -nocomplain ::descend_busy_said
     catch {xschem statusmsg { }} ; set ::said {}
     set mark [xschem wait_mark]
     sel x1
     set d [xschem descend -fallback]
-    set got [list $d [xschem get descend_error] [string match {*ot going down*} [sline]] [said {*not going down*}]]
+    set got [list $d [xschem get descend_error] [string match {Not going down: another command is under way*} [sline]] [said {*not going down. Another command is under way*}] [said {*campaign*}]]
     xschem wait_unmark $mark
-    check "B2103-U3b THIS WINDOW BUSY WITH A WAIT OF ITS OWN WHILE A POINT RUNS IN ANOTHER WINDOW: not entered, and nothing is said about the point here (answer, reason, a refusal in the status line, a refusal in the Command window)" \
-        $got [list 0 busy 0 0]
+    check "B2103-U3b THIS WINDOW BUSY WITH A WAIT OF ITS OWN WHILE A POINT RUNS IN ANOTHER WINDOW: not entered, and nothing is said about the point here: the sentence is issue 2172's (answer, reason, that refusal in the status line, its sentence in the Command window, a campaign named)" \
+        $got [list 0 busy 1 1 0]
     unset -nocomplain ::ase::campaign_wait_win
     set ::UNDER {}
     set ::ase::campaign_live [dict create]

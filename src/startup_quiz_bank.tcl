@@ -7783,6 +7783,72 @@ startup_quiz::add new-tab-door-refused-while-a-dialog-waits {
          && [P_body open_sub_schematic {newwin_busy_refusal {Open in new window}}]
          && [P_has src/callback.c {if(kw_had) Tcl_UnsetVar(interp, "key_mark_win"}]}
 }
+startup_quiz::add new-tab-door-while-form-holds-typed {
+  type mc  kind howto  topic {Property form}
+  q   {Edit Properties is open on a block (the key q) and holds a new name you typed, not
+       applied yet. You press File > Open selected schematic in new window (or Ctrl-Shift-x
+       with the Cadence-style keys). What happens?}
+  a   {{Nothing opens: the status line says to press OK or Cancel in the form first; the form keeps the name}
+       {The block opens in a new tab and the typed name is applied}
+       {The block opens in a new tab and the form closes with the typed name dropped}
+       {A box asks whether to apply the change first}}
+  ok  0
+  why {A form that holds something typed and not applied stops the doors into a new tab or
+       window: nothing is asked, opened or unselected, and the form stays as it is. Press OK
+       (the edit is written) or Cancel there, then press the door again. With nothing typed
+       the door opens as before (issue 2170).}
+  proof {[P_proc newwin_form_typed] && [P_body newwin_form_typed {slickprop::is_dirty}]
+         && [P_body newwin_busy_refusal {if {![newwin_form_typed]} { return 0 }}]
+         && [P_body newwin_form_typed_say {Press OK or Cancel in the Edit Properties form first ($verb)}]}
+}
+startup_quiz::add way-down-in-a-busy-window {
+  type tf  kind myth  topic {Busy windows}
+  q   {While the dialog of another command waits in the schematic window (Text input, say),
+       a way down into a block (Push schematic in the command palette, say) does nothing
+       and says nothing.}
+  ok  false
+  why {It still does not go down, and it says why. The status line reads: Not going down:
+       another command is under way in this window. Close its dialog or let it end, then go
+       down again. The Command window has the whole sentence once. The session log keeps a
+       comment for it, not a line that a replay would run (issue 2172).}
+  proof {[P_proc descend_busy_other_say]
+         && [P_body descend_busy_other_say {Not going down: another command is under way in this window.}]
+         && [P_has src/actions.c {catch {descend_busy_other_say $descend_busy_verb}}]
+         && [P_has src/scheduler.c {else descend_busy_say_walk("Descend");}]}
+}
+startup_quiz::add new-tab-door-in-session-log {
+  type mc  kind howto  topic {Doors into a new tab}
+  q   {You open a block in a new tab with File > Open selected schematic in new window.
+       Which line does the session log keep for it, so that Tools > Replay action log
+       makes that tab again?}
+  a   {{open_sub_schematic and the block's name}
+       {xschem descend -inst and the block's name}
+       {xschem new_schematic create}
+       {No line: a new tab is not written into the log}}
+  ok  0
+  why {The door writes one line of its own, by the block's name. A replay runs it as a
+       script: nothing is asked, the tab is made and the block is opened in it, with the
+       bench's unsaved edits above. The way down inside the door no longer writes a line of
+       its own (a replay ran it on the bench's tab and stopped). The Descend form's New tab
+       and New window write their own line the same way (issue 2171).}
+  proof {[P_body open_sub_schematic {set doorline [list open_sub_schematic $inst]}]
+         && [P_body newwin_door_descend {xschem log_action -suppress push}]
+         && [P_body hi_descend_newwin {set doorline [list hi_descend_newwin $instname $row $dest $iter $mode]}]}
+}
+startup_quiz::add tab-click-in-session-log {
+  type tf  kind myth  topic {Replaying the session log}
+  q   {A click on a tab is not written into the session log, so a replay makes every
+       later edit in whatever tab it has in front.}
+  ok  false
+  why {A click on a tab, the keys to the next and the previous tab, and Ctrl-Tab (back to
+       the tab that was in front before) write xschem new_schematic switch and the tab's
+       window when the tab in front really changed. A replay follows the session from tab
+       to tab, so an edit made on the bench after a look into a block's tab is on the bench
+       again (issue 2171).}
+  proof {[P_body tab_by_hand {xschem log_action "xschem $args"}]
+         && [P_has src/xinit.c {tab_by_hand new_schematic switch .x}]
+         && [P_has src/callback.c {tcleval("tab_by_hand new_schematic switch previous");}]}
+}
 startup_quiz::add descend-command-says-why-when-busy {
   type tf  kind shipped  topic {Busy windows}
   q   {The command hi_descend target=new_tab, run while the window is busy with other

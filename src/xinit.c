@@ -3170,7 +3170,7 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
   if(has_x) {
     tclvareval(
       "button ", ".tabs.x", nn, " -padx 2 -pady 0 -takefocus 0 -anchor nw -text Tab2 "
-      "-command \"xschem new_schematic switch .x", nn, ".drw\"", NULL);
+      "-command \"tab_by_hand new_schematic switch .x", nn, ".drw\"", NULL); /* issue 2171: a hand's change of tab is logged */
     tclvareval("bind .tabs.x",nn," <ButtonPress-1> {swap_tabs %X %Y press}", NULL);
     tclvareval("bind .tabs.x",nn," <ButtonRelease-1> {swap_tabs %X %Y release}", NULL);
     tclvareval("bind .tabs.x",nn," <ButtonPress-3> {tab_context_menu %W}", NULL);

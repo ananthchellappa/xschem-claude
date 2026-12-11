@@ -7285,9 +7285,22 @@ int change_sch_path(int instnumber, int dr)
 
 /* Both verbs call this on entry, so a stale reason can never be read as a fresh
  * one and the SUCCESS path needs no bookkeeping of its own. */
+/* issue 2172: 1 after the sentence of a window busy for another reason was said (descend_busy_say()
+ * below); a way down that is entered then lets it be said whole again at the next such press */
+static int descend_busy_other_told = 0;
+
 void descend_clear_error(void)
 {
   if(xctx) xctx->descend_err[0] = '\0';
+  if(descend_busy_other_told) {
+    descend_busy_other_told = 0;
+    Tcl_UnsetVar(interp, "descend_busy_said", TCL_GLOBAL_ONLY);
+    /* and its short form comes off the status line if it still stands there: the window is free
+     * and a way down is being entered under a line that says `Not going down` */
+    tcleval("catch { if {[info exists ::descend_busy_brief] && $::descend_busy_brief ne {} && "
+            "[xschem get statusmsg] eq $::descend_busy_brief} { xschem statusmsg { } } }");
+    Tcl_ResetResult(interp);
+  }
 }
 
 /* The loud/silent predicate. Trivial by design: it exists as a named callee so
@@ -7338,10 +7351,11 @@ void descend_set_error(const char *code, const char *detail, const char *msg, in
  * -fallback` for a press that was not entered, and a replay of the log went down where the
  * session stayed. A comment is written the first time the sentence is said for a point, and
  * at every press the wrapper is told that its line is taken care of (actionlog_cmd_logged). */
-void descend_busy_say(const char *verb)
+static void descend_busy_say_how(const char *verb, int hand)
 {
   Tcl_Obj *saved;
   char said;
+  int other = 0;
   if(!xctx) return;
   saved = Tcl_GetObjResult(interp);
   Tcl_IncrRefCount(saved);
@@ -7349,13 +7363,44 @@ void descend_busy_say(const char *verb)
   tclsetvar("descend_busy_told", "");
   tcleval("if {[info procs descend_busy_say] ne {}} {catch {descend_busy_say $descend_busy_verb}}");
   said = tclgetvar("descend_busy_told") ? tclgetvar("descend_busy_told")[0] : '\0';
+  if(said != '1' && said != '0' && hand) {
+    /* ISSUE 2172: nothing of a campaign holds this window, and a hand pressed the way down: the
+     * sentence of a window busy for another reason (descend_busy_other_say, xschem.tcl) */
+    tcleval("if {[info procs descend_busy_other_say] ne {}} {catch {descend_busy_other_say $descend_busy_verb}}");
+    said = tclgetvar("descend_busy_told") ? tclgetvar("descend_busy_told")[0] : '\0';
+    other = (said == '1' || said == '0');
+  }
   Tcl_SetObjResult(interp, saved);
   Tcl_DecrRefCount(saved);
-  if(said == '1') {
+  if(said == '1' && other) {
+    /* the way down that was not entered is the comment of a door that was stopped, in that
+     * door's own form (door_stop_log() above; no save was asked here, so the answers of an
+     * earlier save are put away first), and no live line: the wrapper of the press finds its
+     * line taken care of */
+    log_action_flush_pending(); /* a click that selected the block comes before this line */
+    door_stop_begin();
+    door_stop_log(verb && !strcmp(verb, "Descend symbol") ? "xschem descend_symbol" : "xschem descend");
+  }
+  else if(said == '1') {
     log_action_flush_pending(); /* a click that selected the block comes before this line */
     log_action_noecho("# not going down while a point of a campaign runs: xschem descend");
   }
   else if(said == '0') actionlog_cmd_logged = 1;
+  if(said == '1' || said == '0') descend_busy_other_told = other;
+}
+
+/* a way down in the form a hand's door uses (the keys, the dispatcher's plain forms) */
+void descend_busy_say(const char *verb)
+{
+  descend_busy_say_how(verb, 1);
+}
+
+/* ISSUE 2172: a way down in the form of a feature's walk or of a script (`-stay`, `-own`, `-inst`,
+ * a sheet's number): the campaign's sentence as before, and nothing where the window is busy for
+ * another reason: nobody pressed a way down */
+void descend_busy_say_walk(const char *verb)
+{
+  descend_busy_say_how(verb, 0);
 }
 
 /* issue 1982: a refusal with a sentence of its own. The token and the short form (the status line,
@@ -7994,6 +8039,9 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
      if(descend_logname[0] && descend_took_own) log_action_descend("descend -own", n, descend_logname);
      else if(descend_logname[0]) log_action_descend("descend", n, descend_logname);
      else log_action(descend_took_own ? "xschem descend -own" : "xschem descend");
+     /* issue 2171: for a door into a new tab, whose own line carries this answer (its way down's
+      * line is kept out of the log): newwin_door_answers, hi_descend_newwin (xschem.tcl) */
+     tclsetvar("descend_took_own_last", descend_took_own ? "1" : "0");
      descend_took_own = 0;
      /* issue 2038: the sheet is open: the whole sentence of a way down that took the cell's own
       * schematic after `Yes` is said in the Command window, once (the status line has its short

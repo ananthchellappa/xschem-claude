@@ -144,6 +144,8 @@ read, written or removed. The `exit` command without `closewindow` and without `
   asked there. Not driven.
 - The making of the door's tab is not in the session log (older): a replay of the log goes
   down in the tab it runs in, and comes back up there.
+  **Repaired in the twelfth round (2026-12-11) as issue 2171**: the door writes the line
+  that makes its tab.
 - With separate windows instead of tabs Ctrl-w in the block's window closes it the same way
   (row B8.window of `tests/headless/test_close_other_window_1720.tcl`); the window's own
   close button is not one of these doors.

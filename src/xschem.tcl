@@ -8293,6 +8293,43 @@ proc descend_busy_words {verb} {
  changed."
   return [list $brief $msg $u]
 }
+## Issue 2172: A WAY DOWN PRESSED IN A WINDOW BUSY FOR ANOTHER REASON SAYS ONE SENTENCE TOO.
+## Where nothing of a campaign is under way in this window (descend_busy_say above answers
+## nothing) and the way down is still not entered, the window is busy with another command:
+## the dialog of a key or of a menu's command waits in it, or a wait of another feature
+## holds it. The press did nothing and said nothing, and a press that came through a
+## wrapper of the session log (the command palette's `Push schematic`, a line typed in the
+## Command window) left its live line there, which a replay ran as a way down the session
+## never made. Now the rule of issue 2103 holds here too: the short form in the status line
+## at every press, the whole sentence in the Command window once (again after a way down
+## was next entered, or after the sentence of a campaign was said: descend_clear_error(),
+## descend_busy_say(), src/actions.c), and the engine writes the comment of a door that was
+## stopped into the session log (door_stop_log(), src/actions.c). Called by the engine
+## after descend_busy_say said nothing, and only for a way down in the form a hand's door
+## uses: the keys `e` and `i`, `xschem descend` with no argument, `xschem descend -fallback`
+## (the toolbar, the command palette, the Descend form's OK) and `xschem descend_symbol`.
+## A walk of a feature (`-stay`, `-own`, a block given by name with `-inst`, a number of a
+## sheet) is no press: it is answered 0 and `busy` and nothing is said, as before. Nothing
+## is written, selected or changed; the answer of the way down is as it was. The line is
+## held as every refusal's is and carries no mark of a cause (issue 2174): what is said
+## next stands in its place.
+proc descend_busy_other_say {verb} {
+  set here {} ; catch {set here [xschem get current_win_path]}
+  set brief {Not going down: another command is under way in this window. Close its dialog or let it end, then go down again.}
+  set msg "$verb: not going down. Another command is under way in this window: close its\
+ dialog, or let it end, then go down again. Nothing was changed."
+  set ::descend_busy_msg $msg
+  set ::descend_busy_brief $brief
+  set id [list other $here]
+  set ::descend_busy_told 0
+  if {![info exists ::descend_busy_said] || $::descend_busy_said ne $id} {
+    set ::descend_busy_said $id
+    set ::descend_busy_told 1
+    catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg error } }
+  }
+  catch {xschem statusmsg -hold $brief}
+  return $msg
+}
 proc descend_busy_say {verb} {
   set w [descend_busy_words $verb]
   if {$w eq {}} { return {} }
@@ -8362,18 +8399,89 @@ proc newwin_busy_say {verb} {
   return 0
 }
 ## The wrapper that will write this press into the session log after the fact, when the press
-## came through one: `menu_action_logged` (the File menu's entry, action_registry.tcl) or
-## `ciw_exec` (a line typed in the Command window, ciw.tcl); empty otherwise. Looked for going
-## outward from the door, up to the first `tkwait` or `vwait`: a wrapper beyond that wait
-## belongs to the command that waits, not to this press.
-proc newwin_press_wrapper {} {
+## came through one, AND THAT WRAPPER'S OWN COMMAND: {ciw_exec <the line typed in the Command
+## window>}, {menu_action_logged <its argument>} (the File menu's entry of the door,
+## action_registry.tcl), {menu_invoke_logged <the entry's command>} (every other menu entry);
+## empty otherwise. Looked for going outward from the door, up to the first `tkwait` or
+## `vwait`: a wrapper beyond that wait belongs to the command that waits, not to this press.
+## The typed line is the Command window's last history entry (ciw_exec puts it there before
+## it runs it); a menu entry's command is the one Tk is running for it, where it is the whole
+## `-command` of an entry of that menu.
+proc door_press_wrapper {} {
+  set inner {}
   for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
-    if {[catch {info frame $i} fr] || ![dict exists $fr cmd]} { continue }
-    set c [string trimleft [dict get $fr cmd]]
+    if {[catch {info frame $i} fr]} { continue }
+    set c {} ; if {[dict exists $fr cmd]} { set c [string trimleft [dict get $fr cmd]] }
     if {[regexp {^(::)?(tkwait|vwait)\M} $c]} { return {} }
-    if {[regexp {^(::)?(menu_action_logged|ciw_exec)\M} $c m colons w]} { return $w }
+    if {[regexp {^(::)?ciw_exec\M} $c]} {
+      set line {} ; catch {set line [lindex $::ciw_history end]}
+      return [list ciw_exec $line]
+    }
+    if {[regexp {^(::)?menu_action_logged\s+(\{[^{}$]+\}|[^{}$\s]+)\s*$} $c m colons line]} {
+      return [list menu_action_logged [string trim $line {{}}]]
+    }
+    if {[regexp {^(::)?menu_action_logged\M} $c]} { return [list menu_action_logged {}] }
+    if {[dict exists $fr proc] && [string trimleft [dict get $fr proc] :] eq {menu_invoke_logged}} {
+      ## The entry's command and Tk's own `invoke` both run in this proc's name. The command
+      ## that Tk runs for the entry is the frame met last before the frame of that `invoke`;
+      ## it is the wrapper's own command only where it is the WHOLE `-command` of an entry of
+      ## that menu (an entry of several commands shows one of them here). The entry is NOT
+      ## read back through the index of the `invoke`: a hand's press is `invoke active`, and
+      ## the entry is no longer the active one once a question's own loop has run.
+      if {[regexp {^(::menu_real_\S+)\s+invoke\s} $c m real]} {
+        set own {} ; set last -1 ; catch {set last [$real index end]}
+        if {$inner ne {} && [string is integer -strict $last]} {
+          for {set k 0} {$k <= $last} {incr k} {
+            if {![catch {$real entrycget $k -command} ec] && [string trim $ec] eq $inner} { set own $inner ; break }
+          }
+        }
+        return [list menu_invoke_logged $own]
+      }
+      if {[regexp {^(::)?uplevel\M} $c]} { return [list menu_invoke_logged {}] }
+      set inner [string trim $c]
+    }
   }
   return {}
+}
+## ISSUE 2171, RULING R1 OF ITS REPAIR PASS: A TYPED LINE THAT DID WORK IS NEVER TURNED INTO A
+## COMMENT. The three helpers below told the wrapper "this press did nothing" whatever the
+## wrapper's own command was. A line typed in the Command window that did work first and then
+## met a door that was refused or given up (`source <file>`, `replay_action_log_run <file>`,
+## a line of several commands, a proc that calls the door) was written as its comment, whole,
+## and a replay of the log lost that work. Now the wrapper is told only where its own command
+## IS the door: one command, and its first word one of the door's names. Every other line is
+## left to the wrapper, which writes it live, as before the doors were taught to speak.
+## The last pass (ruling L1): "ONE COMMAND" IS DECIDED BY CUTTING THE TEXT INTO TCL COMMANDS,
+## not by its list words. The words let `open_sub_schematic x1;xschem wire ...` through as the
+## door alone (the `;` sat inside the second word), so a wire that was drawn became part of
+## one comment; and they took `open_sub_schematic x1 ;# a look` and `quit_xschem;` for more
+## than the door, so a door that opened nothing stayed a live line.
+## door_line_commands walks the text and cuts at a newline or a `;` only where the piece so
+## far is complete (`info complete`: a `;` inside braces, quotes or brackets cuts nothing) and
+## the character is not escaped by a backslash; an empty piece is no command, and a piece that
+## begins with `#` runs to the end of its line and is no command. Nothing is run or rewritten.
+proc door_line_commands {text} {
+  set out {} ; set piece {} ; set n [string length $text]
+  for {set i 0} {$i <= $n} {incr i} {
+    set ch [expr {$i < $n ? [string index $text $i] : "\n"}]
+    set comment [expr {[string index [string trimleft $piece] 0] eq {#}}]
+    set esc [expr {$i < $n && [regexp {(\\+)$} $piece -> bs] && [string length $bs] % 2}]
+    if {!$esc && ($ch eq "\n" || ($ch eq {;} && !$comment)) && ($comment || [info complete $piece] || $i == $n)} {
+      if {!$comment && [string trim $piece] ne {}} { lappend out [string trim $piece] }
+      set piece {}
+      continue
+    }
+    append piece $ch
+  }
+  return $out
+}
+set ::newwin_door_lines {open_sub_schematic hi_descend_newwin hi_descend}
+proc door_is_whole_line {text names} {
+  set cmds [door_line_commands $text]
+  if {[llength $cmds] != 1} { return 0 }
+  set c [lindex $cmds 0]
+  if {[catch {lindex $c 0} w]} { set w {} ; regexp {^\s*(\S+)} $c -> w }
+  return [expr {[string trimleft $w :] in $names}]
 }
 ## A press that was refused opened nothing, and its wrapper is told so: the File menu's entry
 ## writes no live line (`xschem log_action -nothing`), the Command window writes the typed
@@ -8381,9 +8489,10 @@ proc newwin_press_wrapper {} {
 ## waiting, opened a tab the session never had. A press that no wrapper writes (a Tk binding,
 ## the Descend form) leaves the log, and the line of the command that waits, as they are.
 proc newwin_press_not_logged {} {
-  switch -- [newwin_press_wrapper] {
-    menu_action_logged { catch {xschem log_action -nothing} }
-    ciw_exec           { catch {typed_line_declined} }
+  lassign [door_press_wrapper] w line
+  switch -- $w {
+    menu_action_logged { if {$line eq {} || [door_is_whole_line $line $::newwin_door_lines]} { catch {xschem log_action -nothing} } }
+    ciw_exec           { if {[door_is_whole_line $line $::newwin_door_lines]} { catch {typed_line_declined} } }
   }
 }
 ## The same door given up at its question: `Already open` answered Cancel opened nothing, and
@@ -8392,16 +8501,33 @@ proc newwin_press_not_logged {} {
 ## (door_stop_log(), src/actions.c); the Command window writes the typed line as its comment
 ## (typed_line_declined). The live line that stood there asked the box again at a replay of
 ## the log and, at OK, made a tab the session never had. Called by already_open_beside_ask.
-## Looked for as newwin_press_wrapper looks: outward from the door, up to the first wait. A
-## wrapper whose command cannot be read off its own line is left to write what it wrote.
+## A wrapper whose command cannot be read off its own line is left to write what it wrote.
 proc newwin_press_declined {} {
-  for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
-    if {[catch {info frame $i} fr] || ![dict exists $fr cmd]} { continue }
-    set c [string trimleft [dict get $fr cmd]]
-    if {[regexp {^(::)?(tkwait|vwait)\M} $c]} { return }
-    if {[regexp {^(::)?ciw_exec\M} $c]} { catch {typed_line_declined} ; return }
-    if {[regexp {^(::)?menu_action_logged\s+(\{[^{}$]+\}|[^{}$\s]+)\s*$} $c m colons line]} {
-      catch {xschem log_action "# declined: [string trim $line {{}}]"} ; return
+  lassign [door_press_wrapper] w line
+  switch -- $w {
+    ciw_exec           { if {[door_is_whole_line $line $::newwin_door_lines]} { catch {typed_line_declined} } }
+    menu_action_logged { if {$line ne {} && [door_is_whole_line $line $::newwin_door_lines]} { catch {xschem log_action "# declined: $line"} } }
+  }
+}
+## issue 2171: THE SAME FOR A DOOR WHOSE MENU ENTRY IS THE BARE COMMAND (File > `Quit Xschem`
+## is `quit_xschem`, with no menu_action_logged around it). The wrapper of every menu pick
+## (menu_invoke_logged, action_registry.tcl) writes the entry's command where nothing else was
+## written, so the comment `# declined: <line>` is written here in its place; a line typed in
+## the Command window becomes its comment (typed_line_declined). A press that no wrapper writes
+## (the key, the main window's close button, a script) writes nothing, as before; so does a
+## wrapper whose own command is not this door (ruling R1 above: a typed `source` of a file
+## that ends in the Quit, a replay that item C's rule sends through the Quit).
+## `how` is `declined` (the comment) or `nothing` (a menu's entry writes no line at all: the
+## second press of a door whose question is up).
+proc door_press_declined {line {how declined}} {
+  lassign [door_press_wrapper] w own
+  set names [list [lindex $line 0]]
+  if {$w eq {} || ![door_is_whole_line $own $names]} { return }
+  switch -- $w {
+    ciw_exec           { catch {typed_line_declined} }
+    menu_invoke_logged -
+    menu_action_logged {
+      if {$how eq {nothing}} { catch {xschem log_action -nothing} } else { catch {xschem log_action "# declined: [string trim $own]"} }
     }
   }
 }
@@ -8409,10 +8535,46 @@ proc newwin_press_declined {} {
 ## sentence is said, the press is kept out of the session log (newwin_press_not_logged), and
 ## nothing else happens.
 proc newwin_busy_refusal {verb} {
-  if {![newwin_other_command_waits]} { return 0 }
+  if {![newwin_other_command_waits]} {
+    ## issue 2170: nothing waits, and the `Edit Properties` form holds something typed
+    if {![newwin_form_typed]} { return 0 }
+    newwin_form_typed_say $verb
+    newwin_press_not_logged
+    return 1
+  }
   newwin_busy_say $verb
   newwin_press_not_logged
   return 1
+}
+## Issue 2170: THE DOOR IS ALSO REFUSED WHILE THE INSTANCE'S `Edit Properties` FORM HOLDS
+## SOMETHING TYPED THAT IS NOT APPLIED. That form (the key `q` on an instance) floats: no
+## command waits under it and the window carries no mark, so the door asked `Already open`
+## over it and at OK made its tab. The form then stood over another tab than its own, and
+## its OK wrote nothing: the typed edit was on neither sheet (after Ctrl-Shift-x the form
+## closed without a word; after the File menu's entry it said issue 2078's sentence).
+## newwin_form_typed: 1 when that form is up (told as form_up_say tells it: its mark and its
+## own row of Prev and Next), shows an instance of the window in front (slickprop's nav(win),
+## issue 2078) and holds something typed and not applied (slickprop::is_dirty, the test the
+## form's own question is asked by). With nothing typed, with the form on another tab's
+## instance, and where there is no display, the door is as it was: answer 0.
+## newwin_form_typed_say: the one sentence, as newwin_busy_say says its own: whole in the
+## Command window, the short form, the way out first, in the status line. `verb` names the
+## door. The form stays as it is and keeps what was typed: its OK then writes it.
+proc newwin_form_typed {} {
+  if {![info exists ::slickprop_form_open] || !$::slickprop_form_open} { return 0 }
+  if {![llength [info commands winfo]] || ![winfo exists .dialog.fnav]} { return 0 }
+  if {![info exists ::slickprop::nav(win)] || [catch {xschem get window_number} here]
+      || $::slickprop::nav(win) ne $here} { return 0 }
+  set typed 0
+  catch {set typed [slickprop::is_dirty]}
+  return [expr {$typed ? 1 : 0}]
+}
+proc newwin_form_typed_say {verb} {
+  if {[info procs ciw_echo] ne {}} {
+    catch {ciw_echo "Press OK or Cancel in the Edit Properties form first: it holds changes that are not applied, so nothing was opened ($verb)" error}
+  }
+  catch {xschem::field_say "Press OK or Cancel in the Edit Properties form first ($verb)"}
+  return 0
 }
 
 ## Issue 2075: THE REFUSAL COMES BEFORE THE BOX `Already open`. The doors that open a block
@@ -8599,6 +8761,72 @@ proc newwin_descend_failed {src_win new_win} {
   return 0
 }
 
+## Issue 2171: THE DOOR WRITES THE LINE THAT MAKES ITS TAB INTO THE SESSION LOG. File > `Open
+## selected schematic in new window` (and its key Alt-e, and the door's line typed in the
+## Command window) left `xschem unselect_all` and the way down's own line `xschem descend
+## -inst <name>` in the log and no line that makes the tab: a replay of the log stopped at
+## that way down (`instance not found`: it ran on the bench's tab, one level too high) and
+## ended with one tab where the session had more. Now the door that made its tab and went
+## down writes ONE line of its own, by the block's name: `open_sub_schematic <name>`, the
+## form a script uses, which asks nothing at a replay and makes the tab as the session did
+## (the bench's unsaved edits and the levels above ride along as at the press). The way
+## down inside the door runs with its own line kept out of the log (newwin_door_descend:
+## `xschem log_action -suppress`, the scope a composite command uses), so that it does not
+## run a second time behind the door's line. `xschem unselect_all` is written as before,
+## ahead of the door's line: it is what the door did to the bench's tab. A door that was
+## refused or given up at `Already open` writes what it wrote; one whose tab was made and
+## taken down again: newwin_door_taken_down below.
+## The Descend form's `New tab` and `New window` and the Cadence-style Ctrl-Shift-x
+## (hi_descend_newwin) had the same two lines and no line that makes the tab: that door
+## writes its own call the same way (`hi_descend_newwin <name> <view> <tab|window> <n>
+## <mode>`), its way down and its teardown run in the same scope.
+## Ruling R3 of the repair pass: THE DOOR'S LINE CARRIES WHAT WAS ANSWERED. The way down's
+## own line was the only place that held the copy of a bus instance that was taken (the form
+## `Input number`) and the `Yes` of the own-schematic question (issue 2119: `xschem descend
+## -own`); with that line kept out, a replay of the door's line stood at the form or at the
+## question. The door now reads both after its way down (`xschem get sch_inst_number`;
+## ::descend_took_own_last, which descend_schematic() of src/actions.c sets) and writes them
+## behind the block's name: `open_sub_schematic <name> <copy>` for a bus instance,
+## `open_sub_schematic <name> <copy> own` after `Yes`. Given back, `n` goes to the way down
+## as its copy (nothing is asked) and `own` makes it `xschem descend -own`.
+proc newwin_door_descend {{n 0} {own {}}} {
+  set cmd [list xschem descend [expr {$own eq {own} ? {-own} : {-fallback}}]]
+  if {[string is integer -strict $n] && $n != 0} { lappend cmd $n }
+  set ::descend_took_own_last 0
+  catch {xschem log_action -suppress push}
+  set rc [catch {{*}$cmd} r o]
+  catch {xschem log_action -suppress pop}
+  return -options $o $r
+}
+## what the door's line carries behind its first words: the copy that was taken (a bus
+## instance, or the own-schematic answer after it) and `own`. Asked right after the way down.
+proc newwin_door_answers {inst} {
+  set took 0 ; catch {set took $::descend_took_own_last}
+  set mult 1 ; catch {set mult [lindex [xschem expandlabel $inst] end]}
+  if {![string is integer -strict $mult]} { set mult 1 }
+  set o {}
+  if {$mult > 1 || $took eq {1}} {
+    set copy 1 ; catch {set copy [xschem get sch_inst_number]}
+    lappend o $copy
+  }
+  if {$took eq {1}} { lappend o own }
+  return $o
+}
+## The same door refused at its way down AFTER its tab was made (a schematic file that is
+## not there or cannot be read): the tab is taken down again (newwin_descend_failed), and the
+## teardown wrote its own live line, `xschem new_schematic destroy <tab>`, into a log that
+## holds no line which made that tab: a replay stopped there, or closed a tab of that name
+## which the session had kept. The teardown runs with its line kept out of the log, and the
+## door that opened nothing is the comment of a door that was stopped (`# declined: <the
+## door's line>`, door_stop_log()'s form). `line` is the door's own line.
+proc newwin_door_taken_down {line src_win new_win} {
+  catch {xschem log_action -suppress push}
+  set rc [catch {newwin_descend_failed $src_win $new_win} r o]
+  catch {xschem log_action -suppress pop}
+  catch {xschem log_action "# declined: $line"}
+  return -options $o $r
+}
+
 # opens indicated instance (or selected one) into a separate tab/window
 # keeping the hierarchy path, as it was descended into (as with 'e' key).
 #
@@ -8613,7 +8841,7 @@ proc newwin_descend_failed {src_win new_win} {
 #      open had worked at all.
 # The results of `xschem select instance` and `xschem descend` were both discarded and
 # the tail `return 1` was unconditional.
-proc open_sub_schematic {{inst {}} {inst_number 0}} {
+proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
   global search_schematic
   set rawfile {}
   set n_sel [xschem get lastsel]
@@ -8708,10 +8936,13 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
   xschem select instance $inst fast
   # -fallback, issue 0979: this is a control a person presses, so it must never
   # leave them one level down on a blank page.
-  if {![xschem descend -fallback]} {
+  # issue 2171: through newwin_door_descend, which keeps the way down's own line out of
+  # the session log; the door writes its own line below
+  if {![newwin_door_descend $inst_number $own]} {
     # before newwin_defer_fullzoom, so no `after` is scheduled against a window path
     # that is about to disappear
-    return [newwin_descend_failed $current_win_path $new_window_path]
+    # issue 2171: the teardown's own line stays out of the session log (newwin_door_taken_down)
+    return [newwin_door_taken_down [list open_sub_schematic $inst] $current_win_path $new_window_path]
   }
   # In window mode the just-created window has not settled to its real size, so the
   # descend's zoom_full used a transient geometry (blank / off-screen until F). A new tab
@@ -8719,6 +8950,8 @@ proc open_sub_schematic {{inst {}} {inst_number 0}} {
   if {!([info exists ::tabbed_interface] && $::tabbed_interface)} {
     newwin_defer_fullzoom $new_window_path
   }
+  set doorline [list open_sub_schematic $inst]   ;# issue 2171: the line that makes this tab
+  catch {xschem log_action [concat $doorline [newwin_door_answers $inst]]}
   return 1
 }
 
@@ -8986,7 +9219,7 @@ proc hi_descend_iters {instname} {
 # Do the actual descend into the chosen view + iteration, then apply the edit mode.
 # vtype: schematic|symbol; iter: 1-based bit (leftmost=1), 1 for a plain instance;
 # mode: readonly|edit (read-only browse is the default).
-proc hi_descend_finish {instname vtype vpath iter mode} {
+proc hi_descend_finish {instname vtype vpath iter mode {own {}}} {
   # Only schematic/symbol views descend. Anything else (e.g. an ngspice_state
   # ASE view) is routed by hi_descend_do to its own handler before it can get
   # here; refuse rather than fall into the binary schematic/symbol branch
@@ -9011,7 +9244,9 @@ proc hi_descend_finish {instname vtype vpath iter mode} {
     # copy whose "schematic" setting names a file that is not there resolves to a
     # dangling path -- and without the flag E would go from opening the WRONG sheet
     # to opening a BLANK one, one level down, with no way back but Pop schematic.
-    set ok [xschem descend -fallback $iter]
+    # issue 2171 (ruling R3): `own` is the `Yes` of the own-schematic question that the door's
+    # line carries; given back, nothing is asked (`xschem descend -own`, issue 2119)
+    set ok [xschem descend [expr {$own eq {own} ? {-own} : {-fallback}}] $iter]
     set ::hi_descend_view_path {}              ;# belt-and-suspenders if descend bailed early
   }
   if {$ok} {
@@ -9236,6 +9471,15 @@ proc descend_sch_home {symref} {
 # Without a display the editor does not echo that sentence (there is no Command window
 # to read it in), so there the caller's own line is still all that is said.
 proc descend_refusal_said {why} {
+  # issue 2172: and a busy window whose reason was said AT THIS PRESS (the status line at every
+  # press, the whole sentence once: descend_busy_say and descend_busy_other_say set
+  # ::descend_busy_told to 1 or 0 then; descend_busy_say() of src/actions.c empties it before
+  # it asks them, so a press at which nothing was said leaves it empty). The Descend form's OK
+  # said `hi_descend: cannot descend into <name> (busy)` under that sentence, at every press.
+  if {$why eq {busy}} {
+    if {![info exists ::has_x] || !$::has_x} { return 0 }
+    return [expr {[info exists ::descend_busy_told] && $::descend_busy_told in {0 1}}]
+  }
   # issue 1982: and the two refusals descend_refusal_say() (src/actions.c) says the same way
   if {$why ni {unsaved-not-carried autosave-write-failed foreign-autosave-file schematic-file-missing
                schematic-file-unreadable primitive-no-schematic view-missing not-a-schematic}
@@ -9257,7 +9501,7 @@ proc hi_descend_current {instname row iter mode} {
 # Descend into the chosen view in a NEW window ($dest==window) or NEW tab
 # ($dest==tab), keeping the hierarchy path and copying highlights -- generalizes
 # open_sub_schematic to honor the view + iteration + window/tab + edit mode.
-proc hi_descend_newwin {instname row dest iter mode} {
+proc hi_descend_newwin {instname row dest iter mode {own {}}} {
   lassign $row vname vtype vpath
   set current_win_path [xschem get current_win_path]
   ## issue 1988: with every place for a window or a tab taken the editor opens nothing and
@@ -9328,7 +9572,16 @@ proc hi_descend_newwin {instname row dest iter mode} {
   }
   xschem select instance $instname fast
   set lvl0 [xschem get currsch]
-  set ok [hi_descend_finish $instname $vtype $vpath $iter $mode]
+  ## issue 2171: the way down's own lines stay out of the session log; the door writes its
+  ## own line at its end (the comment over newwin_door_descend)
+  catch {xschem log_action -suppress push}
+  set ::descend_took_own_last 0
+  set rcf [catch {hi_descend_finish $instname $vtype $vpath $iter $mode $own} ok fo]
+  catch {xschem log_action -suppress pop}
+  if {$rcf} { return -options $fo $ok }
+  set doorline [list hi_descend_newwin $instname $row $dest $iter $mode]
+  ## ruling R3: the `Yes` of the own-schematic question is the line's last word
+  if {![catch {set took $::descend_took_own_last}] && $took eq {1}} { lappend doorline own }
   # issue 1982: THE WAY DOWN WAS REFUSED AND NOTHING WAS OPENED IN THE NEW WINDOW OR TAB (a
   # schematic file that is not there, a device that is not a block, a symbol not found): it
   # is not left standing on a copy of the sheet the user came from. Taken down as
@@ -9343,9 +9596,12 @@ proc hi_descend_newwin {instname row dest iter mode} {
   if {!$ok && [xschem get currsch] == $lvl0} {
     set why [xschem get descend_error]
     if {$made_here} {
+      catch {xschem log_action -suppress push}   ;# issue 2171: no line of the log made this tab
       catch { xschem new_schematic switch $new_window_path }
       catch { xschem set_modify 0 }
       catch { xschem new_schematic destroy $new_window_path }
+      catch {xschem log_action -suppress pop}
+      catch {xschem log_action "# declined: $doorline"}
     }
     catch { xschem new_schematic switch $current_win_path }
     catch { xschem select instance $instname fast }
@@ -9367,6 +9623,7 @@ proc hi_descend_newwin {instname row dest iter mode} {
   # geometry and the window comes up blank / grid-only / off-screen until a manual zoom-full
   # (F). A new TAB shares the already-sized main canvas and has no such race. issue 0035/0037.
   if {$ok && $dest eq {window}} { newwin_defer_fullzoom $new_window_path }
+  if {$ok} { catch {xschem log_action $doorline} }   ;# issue 2171: the line that makes this tab or window
   return $ok
 }
 
@@ -19570,6 +19827,35 @@ proc edit_menu_post {topwin} {
   }
 }
 
+## Issue 2171, ruling R2 of its repair pass: A HAND'S CHANGE OF TAB IS A LINE OF THE SESSION
+## LOG. The tab buttons ran the bare `xschem new_schematic switch <window>`, which writes
+## nothing (the product's own switches use it at every turn). A session that pressed a door
+## into a new tab, clicked the bench's tab and went on had no line for that click, and a
+## replay ran the next door and the next edit in the tab the door had left in front. Every
+## tab button's command is now this proc with the same three words behind it (the window
+## stays the fourth word of the button's command: tab_ctx_cmd and the suites read it there).
+## It brings the tab in front and, WHEN THE TAB IN FRONT REALLY CHANGED, writes `xschem
+## new_schematic switch <window>`, as the hop of the Cadence-style keys does
+## (cadence::focus_window). The keys that go to the next and the previous tab (next_tab,
+## prev_tab) invoke the button and follow; Ctrl-Tab, which goes to the tab that was in front
+## before, runs this proc from handle_key_press() with `previous` in the window's place (the last
+## pass, ruling L2: it ran new_schematic() in C and wrote nothing). Nothing is written when the tab was in front already; inside a scope
+## that writes nothing and in a replay's own run `xschem log_action` writes nothing. The
+## product's own switches (ASE-L, the viewer, the walks) do not come through the button.
+## The other tabs' buttons: create_new_tab() of src/xinit.c.
+proc tab_by_hand {args} {
+  set before {} ; catch {set before [xschem get current_win_path]}
+  set r [xschem {*}$args]
+  set after {} ; catch {set after [xschem get current_win_path]}
+  ## Ctrl-Tab (handle_key_press(), src/callback.c) asks for `previous`: the line names the window
+  ## that came in front, as a click on that tab's button writes it
+  if {[lindex $args end] eq {previous} && $after ne {}} { set args [lreplace $args end end $after] }
+  if {$after ne $before && $after eq [lindex $args end]} {
+    catch {xschem log_action "xschem $args"}
+  }
+  return $r
+}
+
 proc setup_tabbed_interface {} {
   global tabbed_interface toolbar_horiz has_x
 
@@ -19577,7 +19863,7 @@ proc setup_tabbed_interface {} {
     if { [info exists has_x] && ![winfo exists .tabs] } {
       frame .tabs -takefocus 0
       button .tabs.x0 -padx 2 -pady 0 -anchor nw -takefocus 0 \
-          -text Main -command "xschem new_schematic switch .drw"
+          -text Main -command "tab_by_hand new_schematic switch .drw"
       bind .tabs.x0 <ButtonPress-3> {tab_context_menu %W}
       bind .tabs.x0 <ButtonPress-1> {swap_tabs %X %Y press}
       bind .tabs.x0 <ButtonRelease-1> {swap_tabs %X %Y release}
@@ -21232,6 +21518,17 @@ proc window_is_viewer {win} {
   catch { dict for {tok w} $::wviewer::windows { if {[dict get $w win_path] eq $win} { set v 1 } } }
   return $v
 }
+## what close_schematic_entry compares before and after its `xschem exit` (issue 2171): the
+## number of tabs, the tab in front, its sheet, whether that sheet holds unsaved changes,
+## whether ANY level of the window does (what the engine's box asks by: ruling R4), the level
+proc close_schematic_entry_state {} {
+  set s {}
+  foreach what {ntabs current_win_path schname modified hierarchy_modified currsch} {
+    if {[catch {xschem get $what} v]} { set v ? }
+    lappend s $v
+  }
+  return $s
+}
 proc close_schematic_entry {} {
   if {[quit_second_press]} {
     # the press closed nothing, and its record in the session log is no line: the wrapper of
@@ -21241,12 +21538,23 @@ proc close_schematic_entry {} {
     return [xschem get ntabs]
   }
   catch {xschem give_up_under_way door}   ;# issue 2113 (item E): after the refusal, as at Ctrl-w
+  set was [close_schematic_entry_state]
   set r [xschem exit]
   # the session log keeps the line it always had for this entry where the engine wrote none
-  # of its own (the box answered Cancel): `xschem exit`, not this proc's name
+  # of its own: `xschem exit`, not this proc's name.
+  # issue 2171 (the same class at another door): THE BOX ANSWERED Cancel closed nothing, and
+  # its line is the comment of a door that was stopped, `# declined: xschem exit`. The live
+  # line that stood there asked the box again at a replay of the log and, answered OK there,
+  # dropped edits the session kept. Told by what is there: a sheet with unsaved changes, and
+  # after the command the same tabs, the same tab in front, the same sheet, still unsaved.
+  # Rows D2171-Q of tests/headless/test_new_tab_door_writes_its_line_2171.tcl.
   catch {
     if {[info exists ::menu_action_log] && $::menu_action_log && ![xschem log_action -emitted]} {
-      xschem log_action {xschem exit}
+      if {([lindex $was 3] ne {0} || [lindex $was 4] ni {0 ?}) && $was eq [close_schematic_entry_state]} {
+        xschem log_action {# declined: xschem exit}
+      } else {
+        xschem log_action {xschem exit}
+      }
     }
   }
   return $r
@@ -21664,7 +21972,8 @@ proc quit_xschem { {force {}} {door {}}} {
   if {$door ne {}} { set again [list quit_xschem {} $door] }
 
   # Issue 2051: a Quit is under way and its form is up: that form comes to the front
-  if {$force eq {} && [quit_second_press]} return
+  # (issue 2171, ruling R5: and the press writes no line of its own into the session log)
+  if {$force eq {} && [quit_second_press]} { catch {door_press_declined quit_xschem nothing} ; return }
 
   # Issue 1924: QUIT ASKS FIRST. A window that is inside a walk of its hierarchy (a netlist,
   # a hierarchical print, a hierarchy list) is not closed, and Quit used to find that out
@@ -21679,6 +21988,7 @@ proc quit_xschem { {force {}} {door {}}} {
       ciw_echo "Quit: a window is busy, a netlist, a print or a list of its hierarchy is\
  under way in it. Quit when that has ended." error
     }
+    catch {door_press_declined quit_xschem}   ;# issue 2171, ruling R5
     return
   }
 
@@ -21704,10 +22014,10 @@ proc quit_xschem { {force {}} {door {}}} {
   }
 
   # Issue 1946: a campaign of ASE-L is running: ask before anything is closed
-  if {$force eq {} && ![campaign_close_ask $again]} return
+  if {$force eq {} && ![campaign_close_ask $again]} { catch {door_press_declined quit_xschem} ; return }
 
   # Issue 1979: a simulation of ASE-L is under way: ask before anything is asked or closed
-  if {$force eq {} && ![run_close_ask $again]} return
+  if {$force eq {} && ![run_close_ask $again]} { catch {door_press_declined quit_xschem} ; return }
 
   # Issue 1978: ALL THE QUESTIONS FIRST, THEN THE CLOSING. Quit used to ask and close in one
   # pass: the window it was pressed in, then each unsaved ASE-L session (closed at once at Yes
@@ -21735,7 +22045,21 @@ proc quit_xschem { {force {}} {door {}}} {
     } err opts]
     incr ::quit_under_way -1
     if {$rc} { return -options $opts $err }
-    if {!$go} return
+    if {!$go} {
+      ## issue 2171 (the same class at another door): A QUIT THAT ENDED NOTHING is the comment
+      ## of a door that was stopped, where the wrapper's own command is the Quit
+      ## (door_press_declined): File > `Quit Xschem` leaves `# declined: quit_xschem`, the
+      ## Command window writes a typed `quit_xschem` as its comment. The live line that stood
+      ## there asked the questions again at a replay of the log and, answered No there, ended
+      ## an xschem that the session kept. So for every way the Quit ends nothing (ruling R5):
+      ## its questions answered Cancel, a run or a campaign kept at its box, a save of its
+      ## carry that could not be made (then some sheets may have been saved: the comment
+      ## stands for the Quit, a replay does not save them), and above a busy window, a run
+      ## kept before the questions and a second press (which writes no line at all).
+      ## Rows D2171-Q and D2171-R of test_new_tab_door_writes_its_line_2171.tcl.
+      catch {door_press_declined quit_xschem}
+      return
+    }
     set force force
   }
   xschem new_schematic destroy_all $force

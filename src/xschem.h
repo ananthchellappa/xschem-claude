@@ -4255,6 +4255,7 @@ extern int  descend_speak_p(int speak);  /* the loud/silent PREDICATE */
 extern void descend_speak(const char *msg); /* statusmsg_hold(): 0248-safe, never dbg(0) */
 extern void descend_set_error(const char *code, const char *detail, const char *msg, int speak);
 extern void descend_busy_say(const char *verb); /* issue 2103: the true reason while a point of a campaign runs (actions.c) */
+extern void descend_busy_say_walk(const char *verb); /* issue 2172: the same for a walk's form: nothing where no campaign holds the window */
 /* Resolve WHICH instance to descend into from the VISIBLE selection (ELEMENT
  * entries only -- xctx->lastsel also counts INST_PIN pseudo-selections the user
  * cannot see). Never reads sel_array[0] before proving an entry is live: that is

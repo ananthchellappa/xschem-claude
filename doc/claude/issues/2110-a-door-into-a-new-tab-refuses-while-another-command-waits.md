@@ -72,6 +72,12 @@ open_sub_schematic`, and the door's line typed in the Command window goes in as 
 A press that no wrapper writes (Alt-e, Ctrl-Shift-x, the Descend form) left no line and
 leaves none. The press answered `OK` logs what it logged.
 
+**Narrowed in the twelfth round (issue 2171, 2026-12-11).** Both comments are written only
+where the typed line IS the door's line. A typed line that did other work and then met the
+refused door (`source <file>`, a line of several commands) was written whole as a comment,
+and a replay of the log lost that work; it stays the live typed line now (row `D2171-R3`
+of `test_new_tab_door_writes_its_line_2171`).
+
 What was not changed: with no other command under way each door asks `Already open` and opens
 at `OK`; a key of the editor's table whose own script runs the door is not refused for its
 own mark; a door run from the event loop of a wait while the window is not marked (a script
@@ -129,6 +135,8 @@ that waits) opens as before.
    neither sheet, `*` stays off on both, and nothing is said. Without the door the same
    `OK` renames the block. `refuse`: the door says its sentence while the property form is
    up. `leave`: as it is.
+   **Answered `refuse` in the twelfth round (2026-12-11): built as issue 2170.** This file's
+   stamp line counts this point until the landing.
 
 ## Suite
 

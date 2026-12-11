@@ -4251,7 +4251,12 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
          * same "0" as a refusal, but nothing was even attempted. Give it its own
          * token so a caller can tell "I was ignored" from "I was declined". */
         descend_set_error("busy", NULL, NULL, 0);
-        descend_busy_say("Descend"); /* issue 2103: while a point of a campaign runs, the true reason */
+        /* issue 2103: while a point of a campaign runs, the true reason. Issue 2172: one sentence
+         * also where the window is busy for another reason, for the forms a hand's door uses
+         * (no argument, or -fallback with at most a sheet's number); a walk's form is no press */
+        if(((fallback == 0 && argc == a) || (fallback == 1 && argc <= a + 1)) &&
+           !(argc > a && !strcmp(argv[a], "-inst"))) descend_busy_say("Descend");
+        else descend_busy_say_walk("Descend");
       }
       Tcl_SetResult(interp, dtoa(ret), TCL_VOLATILE);
     }
@@ -4289,7 +4294,8 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
         ret = descend_symbol();
       } else {
         descend_set_error("busy", NULL, NULL, 0); /* never entered the function */
-        descend_busy_say("Descend symbol"); /* issue 2103 */
+        if(argc > 2) descend_busy_say_walk("Descend symbol"); /* issue 2172: by name, a script's form */
+        else descend_busy_say("Descend symbol"); /* issue 2103 */
       }
       Tcl_SetResult(interp, dtoa(ret), TCL_VOLATILE);
     }
