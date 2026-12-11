@@ -6947,7 +6947,11 @@ void make_symbol(void)
 
 /* ISSUE 1974: one write that goes BESIDE the file and takes its place only when it is whole
  * (beside_open(), beside_close(), below save_failed_alert()). */
-typedef struct { int known; struct stat st; } Part_id; /* issue 1990: part_open_new() */
+/* issue 2219: fd is a second descriptor on the file that was made, taken when it was made and
+ * held until the last look at a name is done (part_id_done()); -1: none. A file's number is
+ * free the moment its last name and its last descriptor are gone, and is given to the next
+ * file made there: device and number tell "our file" only while this descriptor is open. */
+typedef struct { int known; struct stat st; int fd; } Part_id; /* issue 1990: part_open_new() */
 typedef struct {
   char target[PATH_MAX]; /* the file that is replaced: the name, or what a symbolic link leads to */
   char part[PATH_MAX];   /* the hidden file beside it that is written */
@@ -6963,6 +6967,9 @@ typedef struct {
   int err;               /* the errno of that refusal, or of a putting in place that failed */
   int cut;               /* after a 0 of beside_close(): the write was in place, the file may be cut */
   Part_id id;            /* issue 1990: what the hidden file is, as it was made (part_is_ours()) */
+  int look;              /* issue 2219: 1: the caller looks at the name once more after a 1 of
+                          * beside_close() (save_schematic(): save_name_holds_it()) and gives
+                          * id.fd back itself; 0: beside_close() gives it back on every road */
 } Beside_write;
 static FILE *beside_open(const char *name, Beside_write *w);
 static void beside_last_bits(FILE *fd, Beside_write *w);
@@ -7778,15 +7785,35 @@ static int name_is_link(const char *name)
 }
 #endif
 
+/* issue 2219: the descriptor that holds the made file's number is given back. Called on every
+ * road once the last look that needs it is done (beside_close(), save_schematic(),
+ * write_backup()), and before bytes are put in place: a removed part file gives its room back
+ * only when nothing holds it open (part_bytes_in_place()). */
+static void part_id_done(Part_id *id)
+{
+#ifdef __unix__
+  if(id && id->fd >= 0) close(id->fd);
+#endif
+  if(id) id->fd = -1;
+}
+
 /* issue 1990: is the hidden name still the file part_open_new() made? Asked before the name
  * is given a group or bits, read back or renamed: each of those goes by the name, and a link
  * put under it meanwhile would be followed or put in the file's place. 1 also where the
- * file's identity was not taken (no such thing on this system). */
+ * file's identity was not taken (no such thing on this system).
+ * issue 2219: BY DEVICE AND NUMBER, WHICH HOLD ONLY WHILE THE FILE IS HELD OPEN. The writers
+ * close their stream before they ask; a hidden file deleted and made again by another program
+ * in that instant was given the freed number, and that file was renamed into the cell's place
+ * as "ours". id->fd (part_open_new()) is open during this look, so no other file can have the
+ * number. THE CHECKS' DOOR: the Tcl variable ::part_last_look_for_test is read here and nothing
+ * is done with it (a suite's read trace swaps the hidden name at this very call, as
+ * ::save_last_look_for_test does for the look after the rename). Nothing in the product sets it. */
 static int part_is_ours(const char *part, const Part_id *id)
 {
 #ifdef __unix__
   Tcl_StatBuf sb;
   if(!id || !id->known) return 1;
+  (void)Tcl_GetVar(interp, "part_last_look_for_test", TCL_GLOBAL_ONLY);
   if(name_lstat(part, &sb)) return 0;
   return S_ISREG(sb.st_mode) && sb.st_dev == id->st.st_dev && sb.st_ino == id->st.st_ino;
 #else
@@ -7803,7 +7830,7 @@ static FILE *part_open_new(const char *part, const struct stat *like, int bits, 
   const char *full;
   int d = -1, tries, e, have;
 
-  if(id) id->known = 0;
+  if(id) { id->known = 0; id->fd = -1; }
   if(nogroup) *nogroup = 0;
   for(tries = 0; tries < 2 && d < 0; tries++) {
     unlink(part);
@@ -7812,7 +7839,14 @@ static FILE *part_open_new(const char *part, const struct stat *like, int bits, 
   }
   if(d < 0) return NULL;
   have = !fstat(d, &sb);
-  if(id && have) { id->known = 1; id->st = sb; }
+  if(id && have) {
+    id->known = 1; id->st = sb;
+    /* issue 2219: a second descriptor on this very file, before the stand-in below can turn
+     * the first elsewhere; not handed to a program this one starts. Where none can be had the
+     * looks go by device and number alone, as they did */
+    id->fd = dup(d);
+    if(id->fd >= 0) fcntl(id->fd, F_SETFD, FD_CLOEXEC);
+  }
   if(like) {
     if((!have || sb.st_gid != like->st_gid) && fchown(d, (uid_t)-1, like->st_gid)) {
       if(nogroup) *nogroup = 1;
@@ -7829,6 +7863,7 @@ static FILE *part_open_new(const char *part, const struct stat *like, int bits, 
   if(!(fd = fdopen(d, "w"))) {
     e = errno;
     close(d);
+    part_id_done(id); /* issue 2219 */
     unlink(part);
     errno = e;
     return NULL;
@@ -7836,7 +7871,7 @@ static FILE *part_open_new(const char *part, const struct stat *like, int bits, 
   return fd;
 #else
   (void)like; (void)bits;
-  if(id) id->known = 0;
+  if(id) { id->known = 0; id->fd = -1; }
   if(nogroup) *nogroup = 0;
   return fopen(part, "w");
 #endif
@@ -7867,7 +7902,8 @@ static FILE *part_open_new(const char *part, const struct stat *like, int bits, 
  * window's) or that cannot be replaced (beside_close()). The part file is read back and removed
  * first, so the room it took is there for the write. 1: the file holds them. 0: the part file
  * could not be read back, or the file could not be opened: it is as it was. -1: the write in
- * place failed and the file may be cut. The part file is gone in every case. */
+ * place failed and the file may be cut. The part file is gone in every case but one: a folder
+ * that refuses the removal (it refused the rename too) keeps it until backup_part_sweep(). */
 /* issue 1990: nofollow 1 (the autosave file's own name): the file is opened ONCE, with a link
  * not followed and nothing made, looked at through its descriptor (a plain file), cut and
  * written through it, and given the group and the bits of `like` through it where it is this
@@ -8032,6 +8068,7 @@ int write_backup(void)
   backup_write_errno = 0;
   backup_write_repeat = 0;
   id.known = 0;
+  id.fd = -1; /* issue 2219 */
   xctx->backup_carried = 0; /* issue 1992: from here on the sheet holds an edit of its own */
   xctx->backup_shared = 0;  /* issue 2040: the same; write_backup_leaving() keeps it */
   if(xctx->no_autosave) return 0; /* e.g. during load: not a user edit */
@@ -8141,6 +8178,9 @@ int write_backup(void)
   /* issue 1990: the name must still be the file that was made here before it is read back or
    * takes the autosave file's place (part_is_ours()) */
   if(beside && ok && !part_is_ours(part, &id)) { ok = 0; werr = 0; }
+  /* issue 2219: the look is done (or not wanted): the made file is let go on every road from
+   * here, before its bytes are put in place or it is removed */
+  part_id_done(&id);
   if(beside && ok && keep) {
     /* issue 1974: the whole part file's bytes into the file that is not this window's */
     /* issue 1990: ...opened once, no link followed; this user's own file gets the cell's group
@@ -9628,6 +9668,7 @@ static FILE *beside_open(const char *name, Beside_write *w)
 
   w->beside = 0; w->keep = 0; w->refused = 0; w->err = 0; w->cut = 0; w->part[0] = '\0';
   w->id.known = 0;
+  w->id.fd = -1; w->look = 0; /* issue 2219 */
   w->exists = !stat(name, &w->old);
   my_strncpy(w->target, name, S(w->target));
 #ifdef __unix__
@@ -9712,11 +9753,15 @@ static void beside_last_bits(FILE *fd, Beside_write *w)
 static int beside_close(const char *name, Beside_write *w, int ok)
 {
   int placed = 1;
+  /* issue 2219: w->id.fd holds the made file open through the look below and, for a caller that
+   * looks once more (w->look), through the rename; every other road gives it back here */
   if(!w->beside) {
+    part_id_done(&w->id);
     if(!ok) w->cut = 1;
     return ok;
   }
   if(!ok) {
+    part_id_done(&w->id);
     xunlink(w->part); /* never left behind: the file is the one of the last good write */
     return 0;
   }
@@ -9724,6 +9769,7 @@ static int beside_close(const char *name, Beside_write *w, int ok)
    * back, given its last bits or renamed (part_is_ours()): what stands there instead is taken
    * away, and the file is as it was */
   if(!part_is_ours(w->part, &w->id)) {
+    part_id_done(&w->id);
     xunlink(w->part);
     w->err = 0;
     return 0;
@@ -9737,12 +9783,28 @@ static int beside_close(const char *name, Beside_write *w, int ok)
      * nothing is given by the name here */
     if(placed && rename(w->part, w->target)) placed = 0;
     if(!placed) w->err = errno;
+    /* issue 2219: A RENAME THAT IS REFUSED WHILE THE MADE FILE IS HELD OPEN IS TRIED ONCE MORE
+     * WITH THE FILE LET GO. A file system that will not rename a file that is open then renames
+     * as it did before the file was held (and the caller's look after it goes by device and
+     * number alone, as where no second descriptor could be had). A rename that fails again goes
+     * on below, as a rename that failed always did. The checks' door is read once more between
+     * the two tries, for a suite that opens the folder again there; nothing is done with it. */
+    if(!placed && w->id.fd >= 0) {
+      part_id_done(&w->id);
+#ifdef __unix__
+      (void)Tcl_GetVar(interp, "part_last_look_for_test", TCL_GLOBAL_ONLY);
+#endif
+      if(!rename(w->part, w->target)) { placed = 1; w->err = 0; }
+      else w->err = errno;
+    }
   }
   if(!placed) {
     /* the new file is whole and must not, or cannot, take the file's place: its bytes go in
      * place (part_bytes_in_place(): the part file is removed first, so the room it took is
      * there for them) */
-    int r = part_bytes_in_place(w->part, name, 0, NULL, 0);
+    int r;
+    part_id_done(&w->id); /* issue 2219: let go first, or the removed file keeps its room */
+    r = part_bytes_in_place(w->part, name, 0, NULL, 0);
     if(!r) return 0; /* the file is as it was */
     w->beside = 0;
     if(r < 0) { w->cut = 1; return 0; }
@@ -9750,6 +9812,7 @@ static int beside_close(const char *name, Beside_write *w, int ok)
     return 1;
   }
   backup_part_sweep(w->target); /* what a killed process left beside the file */
+  if(!w->look) part_id_done(&w->id); /* issue 2219: nobody looks again */
   return 1;
 }
 
@@ -9760,7 +9823,9 @@ static int beside_close(const char *name, Beside_write *w, int ok)
  * swapped name, and the save was called good (the answer 1, the `*` taken off) while the sheet
  * was in no file. Now the name the save was asked for is asked once more what it leads to,
  * and that must be the file this save made: by what the open file was (its device and file
- * number, taken from the descriptor when it was made), not by a path. 1: it is, or the write
+ * number, taken from the descriptor when it was made), not by a path. Issue 2219: the file is
+ * STILL HELD OPEN at this look (w->id.fd; save_schematic() gives it back right after), or a
+ * file made by another program in the name's place could be given the number. 1: it is, or the write
  * went in place, or no identity was taken (the other platform). 0: something else stands
  * under the name, or nothing; save_schematic() then answers 0, keeps the `*`, the autosave
  * file and the window's name, and says so (save_not_in_place_alert()). NOTHING IS REMOVED OR
@@ -10088,9 +10153,11 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   if(fflush(fd)) ok = 0;
   beside_last_bits(fd, &bw); /* issue 1990 */
   if(fclose(fd)) ok = 0;
+  bw.look = 1; /* issue 2219: the made file stays open until the look below is done */
   ok = beside_close(schname, &bw, ok);
   /* issue 2036: one more look at the name, now that the file is in place */
   if(ok && !save_name_holds_it(schname, &bw)) { ok = 0; swapped = 1; }
+  part_id_done(&bw.id); /* issue 2219: on every road, right after the look */
   if(!ok) {
     if(swapped) dbg(0, "save_schematic(): %s is not the file that was written\n", schname);
     else dbg(0, "save_schematic(): the write of %s failed%s\n", schname,

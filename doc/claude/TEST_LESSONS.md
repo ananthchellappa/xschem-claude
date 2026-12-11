@@ -2085,6 +2085,22 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   and the one the log's lines leave on the bench as saved), as rows G of
   `test_u_gives_up_a_line_or_a_shape_2045` do; the rows print `skip:` under `--nolog` and
   run under `--logdir` and on the display lane.
+- **A file's number is free the moment its last name and its last descriptor are gone, and
+  the disk hands it to the next file made there** (issue 2219). A row that swaps a file by
+  delete and create must not count on the new file's number differing from the old one's:
+  which number it gets depends on what else is free in the folder, and that moves with every
+  other writer (the other lane of a whole regression, a suite beside yours). Row `L4` of
+  `test_save_looks_at_the_name_once_more_2036` was green alone and red in a whole run for
+  exactly that. The same holds for the product: an identity "by device and file number"
+  noted from a descriptor is sound only while a descriptor on that file is still open; after
+  the close another file can have it. To test such an identity, FORCE the bad order instead
+  of waiting for it: take the lower free numbers first with files of the suite's own
+  (`take_below` in that suite), then delete and create; prove the fixture on a file nobody
+  holds (`reuse_shown`: the new file has the deleted file's number, read with `file stat`),
+  print `skip:` where the file system does not hand numbers over, and read which files the
+  process holds open from `/proc/self/fd` (`held`). A row that reads a file which the bad
+  order removes guards the read (`file exists` first), or the group aborts where the row
+  should be red.
 
 ## 6. Measuring
 
