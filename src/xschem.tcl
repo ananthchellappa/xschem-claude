@@ -8501,6 +8501,37 @@ proc form_other_tab_say {what {cure {}}} {
   return 0
 }
 
+# issue 2166: A SECOND DOOR INTO THE PROPERTIES DOES NOTHING WHILE A FORM IS UP, AND THIS SAYS SO.
+# The forms the engine opens for a text, a wire, a shape, the sheet's own property and a
+# pin placed on the sheet are all the one window `.dialog`. A second door into
+# edit_property() (the menu's Properties > Edit, Edit with editor and View, Ctrl+Shift+Q,
+# the context menu) could not open a second one, but on its way it wrote the variables the
+# form that is up is bound to: with the form `Enter text` up the size field went back to
+# the stored size and the ticks with it, and OK wrote the typed text at the old size. The
+# key `q` was refused before it got there (the window is marked busy while a form waits).
+# Now edit_property() asks here first: 1 while such a form is up, and the status line of
+# the window in front says the one line; the door then opens nothing and touches nothing.
+# The ONE form left out is the instance's `Edit Properties`: it floats and follows the
+# selection, its fields are its own, and a key bound to `xschem edit_prop selected` sets
+# its `Apply to` while it is up. With that form up the doors are as they were: answer 0.
+# (It is told by its mark AND by its own row of Prev and Next: the mark alone stays set
+# when something else takes the form's window away.)
+# `door` is edit, editor or view. The text's form (`Enter text`) stops every door: it is the
+# one form a second door did harm to. With any other form up only the door `edit` is stopped
+# (it did nothing and said nothing; now the line says why): View and Ctrl+Shift+Q open
+# `View data` beside the form and `Edit with editor` does what it did, as before.
+# The line goes to the Command window and to the status line (the status line of a window
+# taller than the screen is under its edge).
+proc form_up_say {{door edit}} {
+  if {![llength [info commands winfo]] || ![winfo exists .dialog]} { return 0 }
+  if {[info exists ::slickprop_form_open] && $::slickprop_form_open && [winfo exists .dialog.fnav]} { return 0 }
+  if {$door ne {edit} && [wm title .dialog] ne {Enter text}} { return 0 }
+  set line {Close the form that is open first}
+  catch {::ciw_echo $line error}
+  catch {xschem::field_say $line}
+  return 1
+}
+
 proc newwin_no_place {} {
   set msg {New window or tab: could not open one, every place is taken (close a window or tab first)}
   if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
@@ -15634,6 +15665,7 @@ namespace eval schpin {
   variable dir  {}   ;# form Direction label (input/output/inout)
   variable name0 {}  ;# values at open / last apply, for change detection
   variable dir0 {}
+  variable home {}   ;# the sheet the form was opened for (issue 2165, below)
 }
 
 # symbol basename -> Direction label, and label -> set_pin_type token
@@ -15650,9 +15682,32 @@ proc schpin::dirtok {lbl} {
   return [expr {[dict exists $map $lbl] ? [dict get $map $lbl] : {inout}}]
 }
 
+# issue 2165 (the guard of issue 2078, which this form had not been given): THE FORM IS
+# FOR A PIN OF ONE SHEET. It does not wait, so a click on another tab, a sheet loaded in
+# place and the way down into a block are all taken while it is up, and the pin is addressed
+# by its name in the sheet IN FRONT: OK and Apply wrote the typed name into that sheet's pin
+# of the same name, marked it edited and said nothing. With another sheet in front (another
+# window, level or file: slickprop::home_away) nothing is written now, the sentence of issue
+# 2078 says where to go (slickprop::refused_say), and the form stays up with what was typed
+# (the answer -1; OK and Return close the form only after an apply that was taken). When the
+# form's tab was closed there is nowhere to go: nothing is written, one sentence says the
+# typed changes were not applied, and the form closes. Asked only with the form up: a call
+# with no form writes as before.
 proc schpin::apply {} {
-  variable inst; variable name; variable dir; variable name0; variable dir0
+  variable inst; variable name; variable dir; variable name0; variable dir0; variable home
   if {$inst eq {}} return
+  if {$home ne {} && [winfo exists .dialog.f.cd]} {
+    set away [slickprop::home_away $home]
+    if {$away eq {closed}} {
+      if {($name ne $name0 && [string trim $name] ne {}) || $dir ne $dir0} { slickprop::closed_say {Edit Pin} $inst }
+      destroy .dialog
+      return -1
+    }
+    if {$away ne {}} {
+      slickprop::refused_say {Edit Pin} [expr {$away eq {tab} ? {tab} : {sheet}}]
+      return -1
+    }
+  }
   set changed 0
   if {$name ne $name0 && [string trim $name] ne {}} {
     xschem setprop instance $inst lab [string trim $name]
@@ -15671,10 +15726,11 @@ proc schpin::apply {} {
 }
 
 proc schpin::edit_form {} {
-  variable inst; variable name; variable dir; variable name0; variable dir0
+  variable inst; variable name; variable dir; variable name0; variable dir0; variable home
   global symbol
   set ::tctx::rcode {}
   if {[winfo exists .dialog]} { return {} }
+  set home {} ; catch {set home [slickprop::sheet_mark]}   ;# issue 2165: the sheet this form is for
   catch {slickprop::init_fonts}
   set inst  [xschem get_tok $::tctx::retval name 2]
   set name  [xschem get_tok $::tctx::retval lab 2]
@@ -15701,12 +15757,12 @@ proc schpin::edit_form {} {
   grid columnconfigure .dialog.f 1 -weight 1
   pack .dialog.f -side top -fill x
   frame .dialog.b
-  button .dialog.b.ok     -text OK     -command {schpin::apply; destroy .dialog}
+  button .dialog.b.ok     -text OK     -command {if {[schpin::apply] ne {-1}} { destroy .dialog }}
   button .dialog.b.apply  -text Apply  -command {schpin::apply}
   button .dialog.b.cancel -text Cancel -command {destroy .dialog}
   pack .dialog.b.ok .dialog.b.apply .dialog.b.cancel -side left -expand 1 -fill x
   pack .dialog.b -side bottom -fill x -pady 3
-  bind .dialog <Return> {schpin::apply; destroy .dialog}
+  bind .dialog <Return> {if {[schpin::apply] ne {-1}} { destroy .dialog }}
   bind .dialog <Escape> {destroy .dialog}
   # read-only sheet: a viewer, as the instance form (slickprop::edit_form)
   if {[xschem get readonly]} {

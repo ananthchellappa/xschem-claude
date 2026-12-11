@@ -5979,7 +5979,53 @@ startup_quiz::add form-answer-in-its-own-tab {
          && [P_has src/xinit.c {int window_form_elsewhere(int own_number, int confirmed, const char *what)}]
          && [P_has src/editprop.c {window_form_elsewhere(own_n, strcmp(form_rcode(),"") != 0, "Edit text")}]
          && [P_body ::update_schematic_header {form_other_tab_say {Header text}}]
-         && [P_has src/property_form.tcl {[xschem get window_number] ne $nav(win)}]}
+         && [P_body ::slickprop::do_apply {slickprop::home_away $nav(home)}]
+         && [P_body ::slickprop::home_away {[xschem get window_number] ne $win}]}
+}
+# Issue 2165.
+startup_quiz::add propform-typed-stays-other-tab {
+  type tf  kind shipped  topic {Property form}
+  q   {The property form (q) of a device holds a value you typed and did not apply. You
+       click another tab and a device there. The form stays on its own device with what
+       you typed, and one sentence says where to go.}
+  ok  true
+  why {Since issue 2165. With something typed the form does not follow a click in another
+       tab: no question is asked and nothing is written. Go back to the form's own tab and
+       press OK or Cancel there. With nothing typed the form follows the click as before.
+       Before, a box asked about a device of the other tab, and Yes and No both dropped
+       what was typed.}
+  proof {[P_body ::slickprop::maybe_apply_then {set st [slickprop::stays_elsewhere]}]
+         && [P_body ::slickprop::stays_elsewhere {that are not applied. Go back to its $w and press OK or Cancel there.}]}
+}
+# Issue 2166.
+startup_quiz::add text-form-second-door {
+  type tf  kind myth  topic {Property form}
+  q   {The form Enter text of a text is up and you typed a new size. Properties > Edit
+       from the menu now opens a second form for the text.}
+  ok  false
+  why {Since issue 2166 a second door into the properties does nothing while the form of a
+       text is up: Properties > Edit, Edit with editor and View, and Ctrl+Shift+Q. The
+       status line and the Command window say: Close the form that is open first. What you
+       typed stays, and OK writes it. Before, the size field went back to the stored size.}
+  proof {[P_proc ::form_up_say]
+         && [P_has src/editprop.c {"form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return;}]
+         && [P_body ::form_up_say {set line {Close the form that is open first}}]
+         && [P_body ::form_up_say {[wm title .dialog] ne {Enter text}}]}
+}
+# Issue 2165, the form of a pin placed on the sheet.
+startup_quiz::add pin-form-ok-other-tab {
+  type tf  kind myth  topic {Property form}
+  q   {The form Edit Pin (q on a pin placed on the sheet) holds a name you typed. You
+       click another tab and press OK in the form. The pin of the same name in the tab in
+       front is renamed.}
+  ok  false
+  why {Since issue 2165 nothing is written with another tab in front: one sentence says to
+       go back to the form's own tab and press OK there, and the form stays up with the
+       name you typed. The same holds one level down in a block and for a sheet loaded in
+       place. Before, the name went into the other sheet's pin of the same name, and nothing
+       was said.}
+  proof {[P_body ::schpin::apply {slickprop::refused_say {Edit Pin}}]
+         && [P_body ::schpin::edit_form {if {[schpin::apply] ne {-1}} { destroy .dialog }}]}
 }
 # Issue 2079.
 startup_quiz::add status-line-follows-tab {

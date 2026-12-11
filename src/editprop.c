@@ -1946,6 +1946,13 @@ void edit_property(int x)
  int presel_n = 0;           /* count captured (lastsel may change in the x==0 slick loop) */
 
  if(!has_x) return;
+ /* issue 2166: a second door does nothing while a form is up. Asked before anything is
+  * set: the variables written below (tctx::retval, props, tctx::hsize, tctx::vsize) are the
+  * ones the form that is up is bound to. One line says it (form_up_say, xschem.tcl); with
+  * the instance's own form up, which floats, the answer is 0. The door is named: the text's
+  * form stops all three, any other form only the door `edit` (the view doors and the editor
+  * are as they were there). */
+ if(tcleval(x == 2 ? "form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return;
  /* x==1 hands the text to an external editor and commits whatever comes back, with no
   * viewer mode; on a read-only sheet refuse it here, so every door (Q, the context
   * menu, `xschem edit_vi_prop`) is covered. x==0 opens the form as a viewer. */

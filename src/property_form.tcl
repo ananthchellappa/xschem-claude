@@ -1078,16 +1078,34 @@ proc slickprop::do_apply {} {
   variable loaded_prop
   variable identity_pending
   global symbol prev_symbol copy_cell user_wants_copy_cell
-  if {[xschem get readonly]} { return 0 }  ;# read-only viewer: never commit (issue 0051)
   ## issue 2078: THE FORM SHOWS AN INSTANCE OF ONE WINDOW. It does not wait, so a click on
   ## another tab is taken while it is up; the id it holds then names another instance of the
   ## sheet in front, which it does not show, and OK or Apply wrote the typed values there. With
   ## another window current nothing is written, one sentence says so, and the form stays up
   ## (the answer -1, as for an instance that is gone): back in its own tab OK writes as ever.
-  if {[info exists nav(win)] && [xschem get window_number] ne $nav(win)} {
-    catch {form_other_tab_say {Edit properties} {Go back to the form's own tab and press OK there}}
-    return -1
+  ## issue 2165: the form is of one SHEET (slickprop::home_away): the same holds one level
+  ## down or up in the form's own window, and it is asked BEFORE the read-only state of the
+  ## sheet in front, which is another sheet's (a read-only tab in front closed the form, or
+  ## showed a device of that tab in it, without a word). The form's tab closed: nothing is
+  ## written, one sentence says so, and the form closes as Cancel does.
+  ## ANOTHER FILE in the form's own window and level (the way up and then down into another
+  ## cell; a sheet loaded in place) is another sheet too: nothing is written and the form
+  ## stays. It must not reach slickprop::refind below, which goes by the name: another
+  ## cell's device of the same name, symbol and text would take the typed values.
+  if {[info exists nav(home)]} {
+    switch -- [slickprop::home_away $nav(home)] {
+      tab    { slickprop::refused_say {Edit properties} tab ; return -1 }
+      level  -
+      file   { slickprop::refused_say {Edit properties} sheet ; return -1 }
+      closed {
+        if {[slickprop::is_dirty]} { slickprop::closed_say {Edit properties} [slickprop::home_name] }
+        slickprop::cancel
+        return -1
+      }
+    }
   }
+  if {[xschem get readonly]} { return 0 }  ;# read-only viewer: never commit (issue 0051)
+  slickprop::refind                 ;# issue 2165: a device made anew is found again by its name
   slickprop::lcv_compose_symbol     ;# fold any Library/Cell/View edit into the ref
   set symbol [.dialog.f1.e2 get]
   set abssymbol [abs_sym_path $symbol]
@@ -1289,11 +1307,149 @@ proc slickprop::disp_name {} {
   return "this instance"
 }
 
+# Issue 2165: THE FORM HOLDS SOMETHING TYPED AND ANOTHER TAB IS IN FRONT: IT STAYS AS IT IS.
+# The form shows an instance of ONE window (nav(win), issue 2078). A click on a device of
+# another tab, or Prev / Next pressed with another tab in front, asked `Apply your changes
+# to ... before switching?` there: the name was looked up in the sheet in front (another
+# device with the same number), Yes wrote nothing (issue 2078's guard) and went over to
+# the device clicked, No went over too, and what was typed was gone; Cancel selected the
+# old numbers again in the sheet in front. Now, with something typed and not applied
+# (slickprop::is_dirty, the test the question is asked by), the form does not leave its
+# instance while another window is current: no question, nothing is selected again, and
+# one sentence says where to go: the whole of it in the Command window, its short form,
+# the way out first, in the status line of the window in front. It is said once, not at
+# every click there: again only after the form's own tab was current at this question
+# or the form loaded an instance anew. The name is the one noted
+# when the form loaded the instance (nav(name), slickprop::load_pos). With nothing typed,
+# and in the form's own tab, everything is as it was. Answers 1 when the form stays.
+# The form's own sheet is one window, one level, one file (slickprop::home_away): one level
+# down or up in the form's own window the form stays the same way, and the sentence says
+# `sheet` where it says `tab`. When the form's tab was CLOSED there is nowhere to go back
+# to: the typed changes are given up, one sentence says so, and the answer is 2: the form
+# then follows the click as a clean form does.
+proc slickprop::stays_elsewhere {} {
+  variable nav
+  set away {}
+  if {[info exists nav(home)]} { set away [slickprop::home_away $nav(home)] }
+  ## another file in the form's own window and level (the way up and down into another cell,
+  ## a sheet loaded in place) is another sheet as well: the form stays and says `sheet`
+  if {$away eq {}} { set nav(stay_said) {} ; return 0 }
+  if {![slickprop::is_dirty]} { return 0 }
+  set nm [slickprop::home_name]
+  if {$away eq {closed}} { slickprop::closed_say {Edit properties} $nm ; return 2 }
+  set front [list [xschem get window_number] [xschem get currsch]]
+  if {![info exists nav(stay_said)] || $nav(stay_said) ne $front} {
+    set nav(stay_said) $front
+    set w [expr {$away eq {tab} ? {tab} : {sheet}}]
+    set msg "Edit properties: the form holds changes for $nm that are not applied. Go back to its $w and press OK or Cancel there."
+    catch {::ciw_echo $msg error}
+    catch {xschem::field_say "Go back to the form's own $w and press OK or Cancel there: it holds changes for $nm"}
+  }
+  return 1
+}
+
+# Issue 2165: THE FORM BELONGS TO A SHEET: ONE WINDOW, ONE LEVEL, ONE FILE.
+# slickprop::sheet_mark notes the sheet in front (taken where a form takes its device).
+# slickprop::home_away says where that sheet is against the one in front now:
+#   {}      it is in front
+#   closed  no window carries its number any more (a number is never given twice)
+#   tab     another window or tab is in front
+#   level   its own window is in front at another level (the way down into a block, or up)
+#   file    its own window and level hold another file (a sheet loaded in place)
+# Asked by the instance's form (slickprop::stays_elsewhere, slickprop::do_apply) and by the
+# form of a pin placed on the sheet (schpin::apply, xschem.tcl).
+proc slickprop::sheet_mark {} {
+  return [list [xschem get window_number] [xschem get currsch] [xschem get schname]]
+}
+proc slickprop::home_away {mark} {
+  lassign $mark win lev file
+  if {$win eq {}} { return {} }
+  if {[xschem get window_number] ne $win} {
+    if {[catch {xschem windows} l]} { return tab }
+    foreach e $l { if {[lindex $e 5] eq $win} { return tab } }
+    return closed
+  }
+  if {[xschem get currsch] ne $lev} { return level }
+  if {[xschem get schname] ne $file} { return file }
+  return {}
+}
+# the name the form's sentences say: the one noted when the form loaded its instance
+proc slickprop::home_name {} {
+  variable nav
+  if {[info exists nav(name)] && $nav(name) ne {}} { return $nav(name) }
+  return {this instance}
+}
+# Issue 2165: THE FORM'S OWN SHEET IS IN FRONT AGAIN AND ITS DEVICE WAS MADE ANEW. The form
+# holds its device by the session's own number, and the way down into a block and up again
+# (an undo too) makes the sheet's devices anew: the number then names nothing, and OK
+# answered `The object being edited no longer exists ... NOT applied` where the form's own
+# sentence had said to go back and press OK. Asked by slickprop::do_apply once the form's
+# sheet is in front (slickprop::home_away) and it may write: when no device carries the
+# number, the form takes the device of that NAME on the sheet, only if all three hold:
+#   1. exactly one instance of the sheet carries the name;
+#   2. its symbol is the one the form loaded;
+#   3. its stored properties are, character for character, the ones the form loaded
+#      (the old text slickprop::do_apply hands to `xschem apply_properties`): what is
+#      written is then exactly what was typed over what was seen.
+# Then the number the form holds is that device's (answer 1) and the apply goes on as ever.
+# If one fails nothing is changed here (answer 0), and the apply ends at the box as before.
+# With `Apply to` on `All Selected` it is not tried: the way down and up leaves nothing
+# selected, the engine then writes nothing and answers "nothing to do", and the form closed
+# without a word over what was typed. The box (nothing written, the form stays with what
+# was typed) is the answer there, as before.
+proc slickprop::refind {} {
+  variable nav
+  variable loaded_prop
+  if {[info exists ::slickprop_apply_scope] && $::slickprop_apply_scope eq {selected}} { return 0 }
+  if {![info exists nav(disp_id)] || $nav(disp_id) eq {} || $nav(disp_id) < 0} { return 0 }
+  if {![catch {xschem instance_index $nav(disp_id)} ix] && $ix >= 0} { return 0 }
+  if {![info exists nav(name)] || $nav(name) eq {} || ![info exists nav(sym)] || ![info exists loaded_prop]} { return 0 }
+  set hits {}
+  set n 0 ; catch {set n [xschem get instances]}
+  for {set i 0} {$i < $n} {incr i} {
+    if {[xschem get_tok [xschem getprop instance $i] name 2] eq $nav(name)} { lappend hits $i }
+  }
+  if {[llength $hits] != 1} { return 0 }
+  set i [lindex $hits 0]
+  if {[xschem getprop instance $i cell::name] ne $nav(sym)} { return 0 }
+  if {[xschem getprop instance $i] ne $loaded_prop} { return 0 }
+  set id [xschem instance_id $i]
+  if {$id eq {} || $id < 0} { return 0 }
+  if {[info exists nav(ids)] && [info exists nav(pos)] && [lindex $nav(ids) $nav(pos)] eq $nav(disp_id)} {
+    set nav(ids) [lreplace $nav(ids) $nav(pos) $nav(pos) $id]
+  }
+  set nav(disp_id) $id
+  return 1
+}
+
+# Issue 2078's sentence for a form whose own sheet is not in front. `where` is tab, or sheet
+# for the form's own window on another sheet (one true sentence each).
+proc slickprop::refused_say {what where} {
+  if {$where ne {sheet}} {
+    catch {form_other_tab_say $what {Go back to the form's own tab and press OK there}}
+    return
+  }
+  set cure {Go back to the form's own sheet and press OK there}
+  catch {::ciw_echo "$what: nothing was changed, because another sheet came in front while the form was open. $cure." error}
+  catch {xschem::field_say "$cure: nothing was changed ($what)"}
+}
+# The form's tab was closed while it held something typed: there is no tab to go back to,
+# so the sentence names none. Said where the typed changes are given up, once.
+proc slickprop::closed_say {what nm} {
+  catch {::ciw_echo "$what: the changes typed for $nm were not applied, because its tab was closed." error}
+  catch {xschem::field_say "The tab of $nm was closed: the changes typed for it were not applied ($what)"}
+}
+
 # If the form is dirty, ask whether to apply pending edits before leaving the
 # current instance, then run <action> (Apply: do_apply first; Discard: just
 # <action>) or <cancelaction> (Cancel: stay put / restore). Not dirty -> just
 # <action>. Next/Prev and selection changes both route through here.
 proc slickprop::maybe_apply_then {action cancelaction} {
+  # issue 2165: something typed and the form's own sheet not in front: the form stays, nothing
+  # is asked (1); its tab was closed: the changes were given up, the form follows (2)
+  set st [slickprop::stays_elsewhere]
+  if {$st == 1} { return }
+  if {$st == 2} { uplevel #0 $action ; return }
   # Read-only viewer (issue 0051): there is nothing to apply, so never prompt —
   # just proceed (adopt the new selection / move to the next instance).
   if {[xschem get readonly]} { uplevel #0 $action; return }
@@ -1524,6 +1680,8 @@ proc slickprop::load_pos {pos} {
   ## issue 2078: the window this instance is of (its number is never given twice): noted where
   ## the instance shown is noted, and nowhere else, so the two always go together
   set nav(win) [xschem get window_number]
+  set nav(home) [slickprop::sheet_mark]   ;# issue 2165: the sheet (window, level, file) the instance is of
+  set nav(stay_said) {}   ;# issue 2165: an instance loaded anew: nothing was said about it yet
   set idx [xschem instance_index $id]
   if {$idx < 0} return   ;# stale id (should not happen during a modal session)
   set prop [xschem getprop instance $idx]
@@ -1537,6 +1695,8 @@ proc slickprop::load_pos {pos} {
     .dialog.f1.e2 insert 0 $sym
   }
   set inst_name [xschem get_tok $prop name 2]
+  set nav(name) $inst_name   ;# issue 2165: the name the sentence of slickprop::stays_elsewhere says
+  set nav(sym) $sym          ;# issue 2165: the symbol the form loaded (slickprop::refind)
   set hdr $sym
   if {$inst_name ne {}} { set hdr "$inst_name  —  $sym" }
   if {[winfo exists .dialog.hdr]} { .dialog.hdr configure -text "  $hdr" }
